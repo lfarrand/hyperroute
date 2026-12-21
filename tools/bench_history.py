@@ -50,7 +50,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import corpus  # noqa: E402
 from gap_report import GROUP_ORDER, counts_text  # noqa: E402
-from kicad_roundtrip import run_hidden  # noqa: E402
+from kicad_roundtrip import DRC_TYPE_CAP, run_hidden  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
 HISTORY = os.path.join(ROOT, "bench", "history")
@@ -128,6 +128,8 @@ def condense(row):
         out["stopped_early"] = True
     new = row.get("new_violations", [])
     out["new_violations"] = len(new)
+    if row.get("checker_comparison") is not None:
+        out["checker_comparison"] = row["checker_comparison"]
     # kicad-cli lists at most DRC_TYPE_CAP violations of a type. Whether the routed board's list
     # hit that limit has to come from the raw report: new violations exclude baseline matches.
     truncated = sorted(t for t, n in (row.get("drc", {}).get("violation_types") or {}).items() if n >= DRC_TYPE_CAP)
@@ -238,6 +240,25 @@ def stage_table(rows, boards, synthetic=False):
         share = f"{100.0 * (total - st.get('route', 0.0)) / total:.0f}%" if total and all(k in st for k in keys) else "–"
         out.append(f"| {corpus.board_label(SHORT.get(r['board'], r['board']), synthetic)} | " + " | ".join(cells) +
                    f" | {share} |")
+    return out
+
+
+def checker_table(rows, boards, synthetic=False, *, latest=False):
+    """Only rows from a run with verifier and KiCad results can have a count."""
+    if not latest and not any("checker_comparison" in r for r in rows):
+        return []
+    out = ["| board | clearance disagreements | within tolerance | unresolved groups | DRC at limit |",
+           "|---|---|---|---|---|"]
+    for r in sorted(rows, key=lambda r: boards.index(r["board"]) if r["board"] in boards else len(boards)):
+        board = corpus.board_label(SHORT.get(r["board"], r["board"]), synthetic)
+        c = r.get("checker_comparison")
+        if c is None:
+            out.append(f"| {board} | unavailable | | | |")
+            continue
+        count = len(c["disagreements"])
+        unresolved = len(c["uncompared"])
+        limit = "yes" if c["truncated"] else "no"
+        out.append(f"| {board} | {count} | {c['matched']} | {unresolved} | {limit} |")
     return out
 
 
@@ -423,10 +444,6 @@ def by_board(rows):
     return {r["board"]: r for r in rows}
 
 
-# kicad-cli lists at most this many violations of one type, so a count that reaches it is a floor.
-DRC_TYPE_CAP = 199
-
-
 def capped(r):
     """True if the run's violation count may be a floor: the routed board's DRC list hit
     kicad-cli's limit for some type (older records: judged from the new-violation counts)."""
@@ -544,7 +561,7 @@ def entry_board_off(e):
     return out
 
 
-def version_block(e, boards, previous, synthetic=False, level="###"):
+def version_block(e, boards, previous, synthetic=False, level="###", *, latest=False):
     """The lines of one recorded run: a table per router, with the change against that router's
     rows in `previous` (label -> (run label, rows)), which this run then replaces. A synthetic
     run says so in its heading and on every board."""
@@ -611,7 +628,9 @@ def version_block(e, boards, previous, synthetic=False, level="###"):
         off = sum(entry_board_off(e).get(r["board"], 0) for r in rows)
         block.append(f"| **total** | **{routed}/{conns}**{off_text(off)} |{' |' * (2 * gaps + grouped + pours)} {pct} | | {secs:.1f} | | | | "
                      f"{violations_text(viol, any(capped(r) for r in rows))} |")
-        for extra in (quality_table(rows, boards, synthetic), phase_table(rows, boards, synthetic),
+        for extra in (checker_table(rows, boards, synthetic, latest=latest and label == OURS),
+                      quality_table(rows, boards, synthetic),
+                      phase_table(rows, boards, synthetic),
                       stage_table(rows, boards, synthetic)):
             if extra:
                 block += [""] + extra
@@ -666,7 +685,8 @@ def series_section(name, runs):
                   "are runs the router's own `--time-limit-s` cut short: the result is what it had by then, not "
                   "a failure to route. (cap) and (timeout) are runs the harness stopped.", ""]
     previous = {}
-    sections = [version_block(e, boards, previous, synthetic=bool(e.get("synthetic"))) for e in runs]
+    sections = [version_block(e, boards, previous, synthetic=bool(e.get("synthetic")),
+                              latest=e is runs[-1] and name in (PC_SERIES, "krt-boards")) for e in runs]
     for block in reversed(sections):
         lines += block
     return lines
@@ -680,6 +700,10 @@ def render(entries, series=None):
              "Each cell is connections routed / connections to route on one KiCad demo board, as counted",
              "by KiCad on the routed board (older runs: as counted by the router). ⚠n marks n new KiCad",
              "DRC violations. Times are the router's wall-clock time in seconds.",
+             "",
+             "**Clearance disagreements (item 108).** Each table counts different measurements and",
+             "findings from one checker only. The count excludes unresolved groups. See the JSON record",
+             "for the items and distances. If the table is absent, all board counts are unavailable.",
              "",
              "**Pads off the board (plan item 36, Lee 2026-11-22).** A pad that is not wholly inside the",
              "board outline is off the board: nothing is routed to it and its connections are not counted,",

@@ -137,6 +137,29 @@ bool candidates_conflict(const Board& board,
                          int net_b,
                          const CandidateRoute& cand_b);
 
+// One exact continuous-geometry conflict site between two candidates of distinct nets.
+struct CandidateConflictSite {
+    std::string kind;   // "track", "via", or "cell" (claimable mask aperture)
+    int layer = -1;
+    double x_um = 0.0;
+    double y_um = 0.0;
+    double x2_um = 0.0;
+    double y2_um = 0.0;
+
+    bool operator==(const CandidateConflictSite&) const = default;
+};
+
+// Extract exact geometric conflict sites (tracks, vias, or shared claimable apertures) between
+// two candidates of distinct nets, using the same SES-quantized rules as `candidates_conflict()`.
+std::vector<CandidateConflictSite> find_candidate_conflict_sites(
+    const Board& board,
+    const RouterOptions& router_opt,
+    int net_a,
+    const CandidateRoute& cand_a,
+    int net_b,
+    const CandidateRoute& cand_b,
+    int max_sites = 32);
+
 // Precomputed canonical pairwise incompatibility graph for a ConflictZone.
 // Nets are sorted ascending by `net_id`; each net's candidates are sorted ascending by
 // `(candidate_id, source_candidate_index)`.

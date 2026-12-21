@@ -168,6 +168,11 @@ struct PlacerOptions {
     bool enable_utilization_gate = false;
     double utilization_warn_ratio = 0.62;
     double utilization_refuse_ratio = 0.95;
+
+    // Item 126: opposite-side PTH pad overlap check (+0.4 mm margin) with intended-overlap allow-list.
+    bool check_opposite_side_pth_overlap = false;
+    double opposite_side_pth_margin_um = 400.0;
+    std::vector<std::pair<std::string, std::string>> allowed_opposite_side_overlaps;
 };
 
 // --- Declarative functional-block floorplan schema (schema_version = 1) ---

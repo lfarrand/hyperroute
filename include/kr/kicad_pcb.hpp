@@ -272,6 +272,8 @@ struct KiCadZone {
     std::size_t top_level_index = 0;
     std::size_t byte_start = 0;
     std::size_t byte_end = 0;
+
+    bool on_layer(std::string_view layer) const;
 };
 
 // Deterministic RFC-4122 UUIDv5 derived from (net_name, layer_spec, index).

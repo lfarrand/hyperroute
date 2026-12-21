@@ -638,6 +638,23 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
     return out;
 }
 
+std::vector<ThermalPartSpec> placement_part_thermal_specs(
+    const KiCadPcb& pcb, const PlaceRouteLoopOptions& options,
+    const CurrentInferReport* infer_report, std::string& provenance_summary) {
+    const PlacementBoard initial_placement = extract_placement_board(pcb);
+    PlaceRouteLoopAssumptions tmp_assumptions;
+    auto out = merge_part_thermal_specs(
+        pcb,
+        initial_placement,
+        options.part_data_cache,
+        infer_report,
+        options.part_thermal_specs,
+        options.thermal_materials.ambient_c,
+        tmp_assumptions);
+    provenance_summary = std::move(tmp_assumptions.part_data_provenance);
+    return out;
+}
+
 namespace {
 
 std::string summarize_copper_thickness_source(const std::vector<PlaceRouteLoopLayerCopper>& layers) {
@@ -2151,6 +2168,173 @@ CopperCurrentCheckResult check_routed_copper_currents(
 // Closed-loop place -> route -> solve -> verify driver
 // ---------------------------------------------------------------------------
 
+namespace {
+
+struct PreparedPlacement {
+    std::optional<CurrentInferReport> currents;
+    std::vector<NetCurrentSpec> net_specs;
+    std::vector<ThermalPartSpec> part_specs;
+    std::optional<RegionInferReport> regions;
+    std::string svg;
+};
+
+PreparedPlacement prepare_placement(const KiCadPcb& pcb, const PlacementBoard& placement,
+                                    const PlaceRouteLoopOptions& options,
+                                    PlaceRouteLoopAssumptions& assumptions, bool draw) {
+    // 2. Circuit current & power inference (Item 44) + PartDataCache (Item 43).
+    PreparedPlacement data;
+    auto& infer_report = data.currents;
+    if (options.enable_current_inference) {
+        InferCircuitBoard icb = build_infer_circuit_from_kicad_pcb(pcb);
+        infer_report = infer_circuit_currents(icb, options.current_infer_options);
+    }
+
+    data.net_specs = merge_net_currents(
+        infer_report ? &(*infer_report) : nullptr,
+        options.net_currents,
+        options.current_sizing_config.delta_t_c,
+        options.thermal_materials.ambient_c);
+
+    data.part_specs = merge_part_thermal_specs(
+        pcb,
+        placement,
+        options.part_data_cache,
+        infer_report ? &(*infer_report) : nullptr,
+        options.part_thermal_specs,
+        options.thermal_materials.ambient_c,
+        assumptions);
+
+    // 3. Functional region inference (Item 47) when placement is active.
+    if (options.enable_region_inference && (draw || options.placement_mode != PlacementMode::Off)) {
+        InferBoard ib = build_infer_board_from_kicad_pcb(pcb, options.design_rules ? &*options.design_rules : nullptr);
+        ib.floorplan = to_infer_floorplan_hint(options.floorplan);
+        // Enrich InferBoard with resolved part powers and net currents.
+        std::map<std::string, double> pwr_map;
+        for (const auto& power : assumptions.operating_power) {
+            if (power.watts) pwr_map[power.ref] = *power.watts;
+        }
+        for (auto& part : ib.parts) {
+            if (const auto it = pwr_map.find(part.refdes); it != pwr_map.end()) {
+                part.power_diss_w = it->second;
+            }
+        }
+        std::map<std::string, double> cur_map;
+        for (const auto& nc : data.net_specs) {
+            cur_map[nc.net] = std::max(cur_map[nc.net], nc.current_a);
+        }
+        for (auto& net : ib.nets) {
+            if (const auto it = cur_map.find(net.name); it != cur_map.end()) {
+                net.current_a = it->second;
+            }
+        }
+        data.regions = discover_functional_regions(ib, options.region_infer_options);
+        if (draw) data.svg = format_floorplan_svg(placement, ib, *data.regions, options.floorplan);
+    }
+    return data;
+}
+
+}  // namespace
+
+FloorplanPreview preview_floorplan(const KiCadPcb& pcb, const PlaceRouteLoopOptions& options) {
+    if (!options.enable_region_inference) throw std::invalid_argument("Preview requires region inference");
+    PlaceRouteLoopAssumptions assumptions;
+    auto data = prepare_placement(pcb, extract_placement_board(pcb), options, assumptions, true);
+    return {std::move(*data.regions), std::move(data.svg)};
+}
+
+PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions& options) {
+    PlaceOnlyResult res;
+    const PlacementBoard initial_placement = extract_placement_board(pcb);
+    const PlacementClassificationReport cls =
+        classify_placement_parts(initial_placement, options.placement_mode);
+    if (!cls.ok) {
+        res.invalid_input = true;
+        res.error = cls.error_message.empty() ? cls.error_code : cls.error_message;
+        return res;
+    }
+
+    const KiCadDesignRules* rules_ptr = options.design_rules ? &(*options.design_rules) : nullptr;
+    const ResolvedBoardDesignRules br = resolve_board_design_rules(
+        rules_ptr, options.default_width_um, options.default_clearance_um,
+        options.default_via_diameter_um, options.default_via_drill_um);
+
+    PlaceRouteLoopAssumptions assumptions;
+    auto data = prepare_placement(
+        pcb, initial_placement, options, assumptions,
+        options.capture_floorplan_svg && options.placement_mode != PlacementMode::Off);
+    res.floorplan_svg = std::move(data.svg);
+
+    FloorplanSpec base_floorplan = options.floorplan;
+    if (data.regions) {
+        res.region_count = static_cast<int>(data.regions->regions.size());
+        res.region_other_parts = data.regions->other_parts;
+        base_floorplan = merge_region_rules_into_floorplan(options.floorplan, *data.regions);
+    }
+
+    PlacerBoard initial_placer_board = build_placer_board_from_placement(
+        initial_placement, pcb, rules_ptr, data.regions ? &(*data.regions) : nullptr);
+
+    PlacerOptions base_placer_opt = options.placer_options;
+    if (options.placement_mode == PlacementMode::Missing) {
+        const std::set<std::string> movable_set(cls.movable_refs.begin(), cls.movable_refs.end());
+        for (auto& pp : initial_placer_board.parts) {
+            if (movable_set.find(pp.ref) == movable_set.end()) {
+                pp.locked = true;
+            }
+        }
+        base_placer_opt.mode = movable_set.empty() ? PlacerMode::Off : PlacerMode::All;
+    } else {
+        base_placer_opt.mode = to_placer_mode(options.placement_mode);
+    }
+
+    if (initial_placer_board.has_valid_outline()) {
+        const Box ob = initial_placer_board.outline_bbox();
+        const double min_dim = std::min(ob.x1 - ob.x0, ob.y1 - ob.y0);
+        const double desired_margin =
+            std::max(br.edge_clearance_um, options.router_options.edge_clearance_um) + 100.0;
+        if (min_dim > desired_margin * 4.0) {
+            base_placer_opt.outline_margin_um =
+                std::max(base_placer_opt.outline_margin_um, desired_margin);
+        }
+    }
+
+    if (options.placement_mode != PlacementMode::Off && !options.floorplan.empty()) {
+        const FloorplanFeasibilityResult feas =
+            check_floorplan_feasibility(initial_placer_board, options.floorplan, base_placer_opt);
+        if (!feas.ok) {
+            res.invalid_input = true;
+            res.error = feas.diagnostics.empty() ? "floorplan feasibility check failed"
+                                                 : feas.diagnostics.front().detail;
+            return res;
+        }
+    }
+
+    res.placer = place_board(initial_placer_board, base_floorplan, base_placer_opt);
+    const std::vector<PlacementMove> moves =
+        extract_placement_moves(initial_placement, res.placer.board);
+    const PlacementWriteResult pwr = apply_placement_moves_to_pcb_text(pcb.raw_text, moves);
+    if (pwr.ok) {
+        res.placed_pcb_text = pwr.pcb_text;
+        const KiCadPcb placed_pcb = read_kicad_pcb(pwr.pcb_text);
+        res.kicad_legality = check_placement_legality(extract_placement_board(placed_pcb));
+    } else {
+        res.placed_pcb_text = pcb.raw_text;
+        res.error = pwr.errors.empty() ? "failed to apply placement moves" : pwr.errors.front();
+    }
+
+    res.ok = pwr.ok && res.placer.ok && res.placer.report.legality.ok && res.kicad_legality.legal;
+    if (!res.ok && res.error.empty()) {
+        if (!res.placer.report.error.empty()) {
+            res.error = res.placer.report.error;
+        } else if (!res.placer.report.legality.violations.empty()) {
+            res.error = res.placer.report.legality.violations.front().detail;
+        } else if (!res.kicad_legality.violations.empty()) {
+            res.error = res.kicad_legality.violations.front().detail;
+        }
+    }
+    return res;
+}
+
 PlaceRouteLoopResult run_place_route_verify_loop(
     const KiCadPcb& pcb,
     const PlaceRouteLoopOptions& options) {
@@ -2209,54 +2393,15 @@ PlaceRouteLoopResult run_place_route_verify_loop(
     res.assumptions.default_temp_rise_c = options.current_sizing_config.delta_t_c;
     res.assumptions.via_plating_um = options.thermal_materials.via_plating_um;
 
-    // 2. Circuit current & power inference (Item 44) + PartDataCache (Item 43).
-    std::optional<CurrentInferReport> infer_report;
-    if (options.enable_current_inference) {
-        InferCircuitBoard icb = build_infer_circuit_from_kicad_pcb(pcb);
-        infer_report = infer_circuit_currents(icb, options.current_infer_options);
-    }
-
-    const std::vector<NetCurrentSpec> effective_currents = merge_net_currents(
-        infer_report ? &(*infer_report) : nullptr,
-        options.net_currents,
-        options.current_sizing_config.delta_t_c,
-        options.thermal_materials.ambient_c);
-
-    std::vector<ThermalPartSpec> base_part_specs = merge_part_thermal_specs(
-        pcb,
-        initial_placement,
-        options.part_data_cache,
-        infer_report ? &(*infer_report) : nullptr,
-        options.part_thermal_specs,
-        options.thermal_materials.ambient_c,
-        res.assumptions);
-
-    // 3. Functional region inference (Item 47) when placement is active.
-    std::optional<RegionInferReport> region_report;
+    auto data = prepare_placement(pcb, initial_placement, options, res.assumptions,
+                                  options.capture_floorplan_svg && options.placement_mode != PlacementMode::Off);
+    res.floorplan_svg = std::move(data.svg);
+    const auto& infer_report = data.currents;
+    const auto& effective_currents = data.net_specs;
+    const auto& base_part_specs = data.part_specs;
+    const auto& region_report = data.regions;
     FloorplanSpec base_floorplan = options.floorplan;
-    if (options.placement_mode != PlacementMode::Off && options.enable_region_inference) {
-        InferBoard ib = build_infer_board_from_kicad_pcb(pcb, rules_ptr);
-        ib.floorplan = to_infer_floorplan_hint(options.floorplan);
-        // Enrich InferBoard with resolved part powers and net currents.
-        std::map<std::string, double> pwr_map;
-        for (const auto& power : res.assumptions.operating_power) {
-            if (power.watts) pwr_map[power.ref] = *power.watts;
-        }
-        for (auto& part : ib.parts) {
-            if (const auto it = pwr_map.find(part.refdes); it != pwr_map.end()) {
-                part.power_diss_w = it->second;
-            }
-        }
-        std::map<std::string, double> cur_map;
-        for (const auto& nc : effective_currents) {
-            cur_map[nc.net] = std::max(cur_map[nc.net], nc.current_a);
-        }
-        for (auto& net : ib.nets) {
-            if (const auto it = cur_map.find(net.name); it != cur_map.end()) {
-                net.current_a = it->second;
-            }
-        }
-        region_report = discover_functional_regions(ib, options.region_infer_options);
+    if (region_report) {
         res.region_count = static_cast<int>(region_report->regions.size());
         res.region_other_parts = region_report->other_parts;
         base_floorplan = merge_region_rules_into_floorplan(options.floorplan, *region_report);
