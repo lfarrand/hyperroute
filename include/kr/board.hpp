@@ -6,10 +6,12 @@
 
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include "kr/geometry.hpp"
+#include "kr/input_facts.hpp"
 #include "kr/via_spans.hpp"
 
 namespace kr {
@@ -191,6 +193,8 @@ struct Board {
     // them beside those counts; a board with any is not routed in full.
     std::vector<PinNotFound> pins_not_found;
     int connections_not_attempted = 0;
+    // Synthetic boards have no reader. Imported boards keep their diagnostics on copies.
+    std::optional<InputFacts> input;
 
     int layer_index(const std::string& name) const;  // -1 if unknown
     int net_index(const std::string& name) const;    // -1 if unknown

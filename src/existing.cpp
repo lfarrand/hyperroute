@@ -98,16 +98,6 @@ bool touch_pad_pad(const Pad& p, const Pad& q) {
     return false;
 }
 
-// Inside a pour of the net on that layer (the outline less its windows).
-bool in_plane(const Board& b, int net, int layer, Vec2 p) {
-    for (const auto& pl : b.planes) {
-        if (pl.net != net || pl.layer != layer || !point_in_polygon(p, pl.outline)) continue;
-        bool hole = false;
-        for (const auto& w : pl.windows) hole |= point_in_polygon(p, w);
-        if (!hole) return true;
-    }
-    return false;
-}
 
 struct UnionFind {
     std::vector<int> parent;
@@ -1308,18 +1298,56 @@ ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& rero
                     adj[els[x]].push_back(els[y]);
                     adj[els[y]].push_back(els[x]);
                 }
-    // Pours the copper reaches: they connect it as a pad would (a via into a ground plane).
-    std::vector<int> pours(E, 0);
-    for (std::size_t s = 0; s < S; ++s) {
-        const ExistingSeg& g = ec.segs[s];
-        if (g.net < 0) continue;
-        pours[P + s] = (in_plane(b, g.net, g.layer, g.a) || in_plane(b, g.net, g.layer, g.b)) ? 1 : 0;
+    // Pours the copper reaches: they connect it as a pad would (a via into a ground plane,
+    // or a trace that crosses a same-net pour even when neither endpoint lies inside it).
+    struct PlaneRegion {
+        int net = -1;
+        int layer = -1;
+        Shape shape;
+        Box bb;
+    };
+    std::vector<PlaneRegion> plane_regions;
+    plane_regions.reserve(b.planes.size());
+    for (const auto& pl : b.planes) {
+        if (pl.net < 0 || pl.outline.size() < 3) continue;
+        Shape sh = Shape::polygon(pl.outline);
+        sh.holes.reserve(pl.windows.size());
+        for (const auto& w : pl.windows) {
+            if (w.size() >= 3) sh.holes.push_back(Shape::polygon(w));
+        }
+        const Box bb = sh.bbox();
+        if (!bb.empty()) plane_regions.push_back({pl.net, pl.layer, std::move(sh), bb});
     }
-    for (std::size_t v = 0; v < V; ++v) {
-        const FixedVia& fv = b.fixed_vias[v];
-        if (fv.net < 0) continue;
-        for (int l = 0; l < static_cast<int>(b.layers.size()); ++l)
-            if (via_spans(b, fv, l) && in_plane(b, fv.net, l, fv.pos)) ++pours[P + S + v];
+
+    std::vector<int> pours(E, 0);
+    if (!plane_regions.empty()) {
+        for (std::size_t s = 0; s < S; ++s) {
+            const ExistingSeg& g = ec.segs[s];
+            if (g.net < 0 || !finite_pt(g.a) || !finite_pt(g.b)) continue;
+            const double reach = std::max(0.0, g.width) * 0.5 + kTouchTol;
+            Box sbb;
+            sbb.add(g.a);
+            sbb.add(g.b);
+            sbb = sbb.inflated(reach);
+            int count = 0;
+            for (const PlaneRegion& pr : plane_regions) {
+                if (pr.net != g.net || pr.layer != g.layer) continue;
+                if (sbb.x1 < pr.bb.x0 || pr.bb.x1 < sbb.x0 || sbb.y1 < pr.bb.y0 || pr.bb.y1 < sbb.y0) continue;
+                if (dist_segment_shape(g.a, g.b, pr.shape) <= reach) ++count;
+            }
+            pours[P + s] = count;
+        }
+        for (std::size_t v = 0; v < V; ++v) {
+            const FixedVia& fv = b.fixed_vias[v];
+            if (fv.net < 0 || !finite_pt(fv.pos)) continue;
+            const double vr = via_r(b, fv) + kTouchTol;
+            for (const PlaneRegion& pr : plane_regions) {
+                if (pr.net != fv.net || !via_spans(b, fv, pr.layer)) continue;
+                if (fv.pos.x + vr < pr.bb.x0 || pr.bb.x1 < fv.pos.x - vr ||
+                    fv.pos.y + vr < pr.bb.y0 || pr.bb.y1 < fv.pos.y - vr) continue;
+                if (dist_point_shape(fv.pos, pr.shape) <= vr) ++pours[P + S + v];
+            }
+        }
     }
 
     // Dangling copper. A loose end is an element touching at most one other kept element (a

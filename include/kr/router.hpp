@@ -24,6 +24,7 @@
 #include "kr/dru_rules.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/escape_lanes.hpp"
+#include "kr/unrouted_explain.hpp"
 
 namespace kr {
 
@@ -44,6 +45,13 @@ enum class PinOrder {
     Prim = 0,      // nearest pad to the current tree first (default)
     Farthest = 1,  // farthest pad from the current tree first
     Dsn = 2,       // order the pads appear in the DSN
+};
+
+// The plan resolves pin names to positions in Net::pads before the first search.
+struct PinTree {
+    enum class Kind { Chain, Star, Tee };
+    Kind kind = Kind::Chain;
+    std::vector<std::size_t> order;  // First pin is the source or star hub.
 };
 
 // Experiments of plan item 28 (convergence of negotiation). Each is off by default, changes the
@@ -105,17 +113,22 @@ struct RouterOptions {
     // Automatic and explicit power-plane planning (plan items 17, 65, 68). Off by default so
     // default routing stays 100% byte-identical.
     bool auto_planes = false;
+    bool power_stage_pours = false;              // opt-in switching power-stage polygon bridges & nested zone families (Item 192)
+    std::vector<ZoneFamilySpec> zone_families;   // declarative priority-nested power-stage zone families (Item 192)
     bool allow_split_planes = true;
     bool edge_pad_windows = false;
     std::vector<std::string> plane_specs;        // explicit NET:LAYER assignments
     double plane_share_um = 0.0;                 // hierarchical leader/follower plane-via sharing radius in um (0 = off)
     std::vector<std::string> plane_solid_nets;   // nets using solid pad connections (connect_pads yes) instead of thermals
+    bool plane_thru_hole_only = false;           // emit connect_pads thru_hole_only (solid SMD, thermal PTH) on non-solid zones
     std::vector<std::pair<std::string, double>> layer_copper_thickness_um;  // optional per-layer copper thickness from KiCadStackup
     // IPC-2152 copper-weight current sizing, plane stitching/return vias, and foreign obstacle zones (Step W3).
     // All off / empty by default so default routing stays 100% byte-identical.
     std::vector<NetCurrentSpec> net_currents;    // declared net/connection currents (--net-current / --currents-file)
     double temp_rise_c = kDefaultDeltaTC;        // default IPC-2152 temperature rise in C (--temp-rise-c, default 10 C)
     double stitch_spacing_mm = 0.0;              // deterministic stitching via grid spacing in mm (0 = off)
+    bool auto_stitch_pitch = false;              // opt-in auto 2-5 mm ground stitch pitch avoiding foreign pours (item 115)
+    bool power_width_fallback = false;           // opt-in retry incomplete wide power nets at netclass width (item 115)
     bool obstacle_zones = false;                 // treat pre-existing foreign copper pour zones as hard copper obstacles
     std::optional<KiCadStackup> stackup;         // optional native KiCadStackup for copper thickness & via barrel span
     // Nets not to route at all (e.g. ones a copper pour will connect). Their pads still
@@ -291,6 +304,7 @@ struct RouterOptions {
     bool count_target_failures = false;
     // Plan item 33, count 3: order in which a net's pads join its tree (default: Prim).
     PinOrder pin_order = PinOrder::Prim;
+    std::vector<PinTree> pin_trees;  // Indexed by net. An empty order keeps pin_order.
     // Tests only (no command-line option): check the tables the router keeps beside the
     // occupancy maps against the maps themselves, and the conflict counts it keeps per net
     // against a fresh count, at every place the endgame, the second chance and clean-up rely on
@@ -443,6 +457,8 @@ struct UnroutedExplain {
     int path_vias = 0;
     double max_history = 0;           // highest negotiation history cost along that path
     Vec2 where;                       // first conflicting vertex (or the pad when none)
+    // Plan item 130: bounded-window minimal UNSAT core or explicit stated reason.
+    ScopedUnroutedCore scoped_core;
 };
 
 struct NetRoute {
@@ -460,10 +476,17 @@ struct NetRoute {
     bool complete() const { return connections_routed == connections; }
 };
 
+struct ClearanceMeasurement {
+    double actual_um;
+    std::optional<Vec2> other_where;  // some extra clearance shapes have no pin origin
+    int layer;  // -1 if the pair spans several layers
+};
+
 struct Violation {
     std::string what;
     int net_a = -1, net_b = -1;
     Vec2 where;
+    std::optional<ClearanceMeasurement> clearance = std::nullopt;
 };
 
 // Existing copper removed before routing, per net and reason.
@@ -1052,6 +1075,26 @@ struct RouteResult {
     std::vector<std::string> escalated_nets;
     std::string escalation_report_json;
     int kelvin_violations = 0;
+    // Plan item 115: wide power-net fallback retry telemetry.
+    struct PowerWidthFallbackEntry {
+        std::string net_name;
+        double wide_width_um = 0.0;
+        double fallback_width_um = 0.0;
+        int connections_before = 0;
+        int connections_after = 0;
+        int total_connections = 0;
+        bool kept_narrow = false;
+        std::string reason;
+    };
+    struct PowerWidthFallbackReport {
+        bool enabled = false;
+        int nets_tried = 0;
+        int nets_left_narrow = 0;
+        int connections_recovered = 0;
+        std::vector<PowerWidthFallbackEntry> entries;
+        std::vector<std::string> narrow_nets;
+    };
+    PowerWidthFallbackReport power_width_fallback;
 };
 
 // Route `board` with `opt`. `opt.initial_session` must be empty here (apply it to `board`

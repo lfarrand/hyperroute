@@ -344,22 +344,22 @@ TEST_CASE("power_planes: 4-layer auto-planes with 3-rail split, zero overlap, co
     REQUIRE(r1.power_planes.zones.size() == 4);
 
     SECTION("The router also applies the split plane limit without a plan") {
-        RouterOptions opt;
-        opt.auto_planes = true;
-        opt.threads = 1;
-        opt.allow_split_planes = false;
-        const auto single = route_board(b, opt);
+        RouterOptions single_opt;
+        single_opt.auto_planes = true;
+        single_opt.threads = 1;
+        single_opt.allow_split_planes = false;
+        const auto single = route_board(b, single_opt);
         REQUIRE(single.power_planes.zones.size() == 2);
         CHECK(single.power_planes.zones[0].layer != single.power_planes.zones[1].layer);
-        CHECK(verify_routes(b, single, opt).empty());
+        CHECK(verify_routes(b, single, single_opt).empty());
         CHECK(copper_connected(b, single, b.net_index("SIG_A")));
-        opt.auto_planes = false;
-        opt.plane_specs = {"+3V3:In2.Cu", "+5V:In2.Cu"};
-        const auto limited = plan_power_planes(b, opt);
+        single_opt.auto_planes = false;
+        single_opt.plane_specs = {"+3V3:In2.Cu", "+5V:In2.Cu"};
+        const auto limited = plan_power_planes(b, single_opt);
         REQUIRE(limited.zones.size() == 1);
         CHECK(limited.zones[0].net_name == "+3V3");
-        opt.protected_nets = {"+3V3"};
-        const auto unlocked = plan_power_planes(b, opt);
+        single_opt.protected_nets = {"+3V3"};
+        const auto unlocked = plan_power_planes(b, single_opt);
         REQUIRE(unlocked.zones.size() == 1);
         CHECK(unlocked.zones[0].net_name == "+5V");
     }
@@ -2651,4 +2651,373 @@ TEST_CASE("power_planes PR3 review regressions: threads #1-#19 and MSVC 19.52 Bo
         CHECK(cres.power_planes.auto_outer_rollback);
         CHECK(cres.power_planes.zones.empty());
     }
+}
+
+
+// ---------------------------------------------------------------------------
+// Plan Item 93: Concave geodesic split planes, castellated edge pins,
+// outer-layer starved-thermal relaxation, boxed SMD island drop, width steps
+// ---------------------------------------------------------------------------
+
+TEST_CASE("power_planes item93: geodesic split planes around concave cutout, castellated edge pins, and bridge channels",
+          "[power_planes][item93]") {
+    // 4-layer U-shaped board with a deep concave slot cutout separating left and right wings,
+    // plus castellated edge pads sitting within the edge_inset band along the outer rim.
+    Board b;
+    b.name = "concave_castellated_split";
+    b.resolution_unit = "um";
+    b.resolution_value = 10.0;
+    b.default_width = 200.0;
+    b.default_clearance = 200.0;
+    b.layers = {{"F.Cu", false}, {"In1.Cu", false}, {"In2.Cu", false}, {"B.Cu", false}};
+    b.vias = {{"Via[0-3]_600:300_um", 600.0, 300.0, 0, 3}};
+    // U-shaped board: 40 mm x 24 mm with a deep cutout [16..24 mm] x [8..24 mm]
+    b.boundaries = {{{0, 0}, {40000, 0}, {40000, 24000}, {24000, 24000},
+                     {24000, 8000}, {16000, 8000}, {16000, 24000}, {0, 24000}}};
+
+    auto add_n = [&](const std::string& name) {
+        Net n;
+        n.name = name;
+        n.width = 200.0;
+        n.clearance = 200.0;
+        n.via = 0;
+        const int idx = static_cast<int>(b.nets.size());
+        b.nets.push_back(std::move(n));
+        return idx;
+    };
+    auto add_p = [&](const std::string& ref, const std::string& pin, int net, Vec2 pos, int layer, double r = 450.0) {
+        Pad p;
+        p.ref = ref;
+        p.pin = pin;
+        p.net = net;
+        p.pos = pos;
+        p.copper.push_back({layer, Shape::circle(pos, r)});
+        const int idx = static_cast<int>(b.pads.size());
+        b.pads.push_back(std::move(p));
+        b.nets[static_cast<std::size_t>(net)].pads.push_back(idx);
+        return idx;
+    };
+
+    const int n_gnd = add_n("GND");
+    const int n_3v3 = add_n("+3V3");
+    const int n_5v = add_n("+5V");
+
+    // GND pads on both wings.
+    add_p("G1", "1", n_gnd, {4000, 4000}, -1);
+    add_p("G2", "1", n_gnd, {36000, 4000}, -1);
+    add_p("G3", "1", n_gnd, {6000, 20000}, -1);
+    add_p("G4", "1", n_gnd, {34000, 20000}, -1);
+
+    // +3V3 on left wing top (including a castellated edge pad at x=250 inside edge_inset=600!)
+    // AND on right wing top, while +5V occupies the lower connecting bridge [12..28 mm, y=2..6 mm].
+    add_p("P3_C1", "1", n_3v3, {250, 18000}, 0, 500.0);    // castellated edge pin on left rim
+    add_p("P3_L1", "1", n_3v3, {7000, 19000}, 0);
+    add_p("P3_L2", "1", n_3v3, {11000, 15000}, 0);
+    add_p("P3_R1", "1", n_3v3, {29000, 19000}, 0);
+    add_p("P3_R2", "1", n_3v3, {39750, 18000}, 0, 500.0);  // castellated edge pin on right rim
+
+    add_p("P5_M1", "1", n_5v, {12000, 4000}, 0);
+    add_p("P5_M2", "1", n_5v, {20000, 4000}, 0);
+    add_p("P5_M3", "1", n_5v, {28000, 4000}, 0);
+
+    RouterOptions opt;
+    opt.edge_clearance_um = 600.0;
+    opt.plane_specs = {"GND:In1.Cu", "+3V3:In2.Cu", "+5V:In2.Cu"};
+    opt.threads = 1;
+
+    const PowerPlanePlanReport plan = plan_power_planes(b, opt);
+    REQUIRE(plan.enabled);
+    int n_3v3_zones = 0, n_5v_zones = 0;
+    std::vector<Shape> in2_3v3, in2_5v;
+    for (const auto& pz : plan.zones) {
+        REQUIRE(pz.outline_dsn.size() >= 3);
+        // No zone vertex may enter the concave cutout region (16000..24000, 8000..24000).
+        for (const Vec2& pt : pz.outline_dsn) {
+            CHECK_FALSE((pt.x > 16050.0 && pt.x < 23950.0 && pt.y > 8050.0));
+        }
+        if (pz.layer_name == "In2.Cu" && pz.net_name == "+3V3") {
+            ++n_3v3_zones;
+            in2_3v3.push_back(Shape::polygon(pz.outline_dsn));
+        }
+        if (pz.layer_name == "In2.Cu" && pz.net_name == "+5V") {
+            ++n_5v_zones;
+            in2_5v.push_back(Shape::polygon(pz.outline_dsn));
+        }
+    }
+    // Multi-component geodesic split preserves +3V3 on BOTH wings and records a bridge channel!
+    CHECK(n_3v3_zones >= 2);
+    CHECK(n_5v_zones >= 1);
+    CHECK(plan.bridge_channels_detected >= 1);
+    CHECK_FALSE(plan.split_bridge_channels.empty());
+    // Exact clearance holds between every +3V3 and +5V split zone.
+    for (const Shape& s3 : in2_3v3) {
+        for (const Shape& s5 : in2_5v) {
+            CHECK(dist_shape_shape(s3, s5) >= 200.0 - 1.0);
+        }
+    }
+
+    // Route at 1t and 4t: 0 verifier violations, deterministic 1t == 4t.
+    RouteResult r1 = route_board(b, opt);
+    RouterOptions opt4 = opt;
+    opt4.threads = 4;
+    RouteResult r4 = route_board(b, opt4);
+    CHECK(verify_routes(b, r1, opt).empty());
+    CHECK(verify_routes(b, r4, opt4).empty());
+    std::ostringstream os1, os4;
+    write_ses(os1, b, r1, "det", "det.dsn");
+    write_ses(os4, b, r4, "det", "det.dsn");
+    CHECK(os1.str() == os4.str());
+}
+
+TEST_CASE("power_planes item93: bounded outer-layer starved-thermal local clearance relaxation before solid fallback",
+          "[power_planes][kicad_pcb][item93]") {
+    BoardSpec s;
+    s.w = 34000;
+    s.h = 18000;
+    s.layers = 2;
+    s.comps = {
+        {"TP1", "G1", 5000, 9000},
+        {"TP1", "G2", 16000, 9000},   // relaxable outer-layer starved thermal pad
+        {"TP1", "G3", 27000, 9000},   // tightly boxed -> must fall back to solid connect
+        {"TP1", "G4", 21500, 14000},  // anchor pad
+    };
+    s.nets = {{"GND", {"G1-1", "G2-1", "G3-1", "G4-1"}}, {"SIG", {}}};
+    Board b = read_dsn(make_dsn(s));
+    const int gi = b.net_index("GND");
+    const int si = b.net_index("SIG");
+    REQUIRE(gi >= 0);
+    REQUIRE(si >= 0);
+
+    // Give GND a wide thermal relief (gap=300 um, spoke=350 um) on B.Cu so foreign tracks placed
+    // at an intermediate distance starve the wide 350 um spokes on G2 while permitting relaxed
+    // 200..240 um spokes with full legal clearance!
+    RouterOptions opt;
+    opt.plane_specs = {"GND:B.Cu"};
+    opt.threads = 1;
+    PowerPlanePlanReport rep = plan_power_planes(b, opt);
+    REQUIRE(rep.zones.size() == 1);
+    rep.zones[0].thermal_gap_um = 300.0;
+    rep.zones[0].thermal_bridge_width_um = 350.0;
+    rep.zones[0].clearance_um = 200.0;
+    rep.zones[0].min_thickness_um = 150.0;
+
+    RouteResult res;
+    res.nets.resize(b.nets.size());
+    // G2 is at (16000, 9000), TP1 pad radius ~850 um -> pad edge at 850.
+    // Block East & West of G2 completely, and place two vertical tracks flanking the North/South
+    // spoke corridors at x = 16000 +/- 480 (width 200 -> inner edge at +/- 380):
+    //   - Baseline spoke half_w=175 + clr=200 + 20 = 395 > 380 => BLOCKED (0 spokes)!
+    //   - Relaxed spoke (0.8x -> spoke=280 -> half_w=140) + clr=200 + 20 = 360 < 380 => CLEAR (2 spokes)!
+    res.nets[static_cast<std::size_t>(si)].wires.push_back({1, 200.0, {{14800, 7800}, {14800, 10200}}});
+    res.nets[static_cast<std::size_t>(si)].wires.push_back({1, 200.0, {{17200, 7800}, {17200, 10200}}});
+    res.nets[static_cast<std::size_t>(si)].wires.push_back({1, 200.0, {{15520, 9750}, {15520, 9950}}});
+    res.nets[static_cast<std::size_t>(si)].wires.push_back({1, 200.0, {{16480, 9750}, {16480, 9950}}});
+    res.nets[static_cast<std::size_t>(si)].wires.push_back({1, 200.0, {{15520, 8050}, {15520, 8250}}});
+    res.nets[static_cast<std::size_t>(si)].wires.push_back({1, 200.0, {{16480, 8050}, {16480, 8250}}});
+
+    // Tightly box G3 at (27000, 9000) on all 4 sides at distance 1150 from center -> even relaxed fails -> solid!
+    res.nets[static_cast<std::size_t>(si)].wires.push_back({1, 200.0, {{25850, 7850}, {28150, 7850}}});
+    res.nets[static_cast<std::size_t>(si)].wires.push_back({1, 200.0, {{25850, 10150}, {28150, 10150}}});
+    res.nets[static_cast<std::size_t>(si)].wires.push_back({1, 200.0, {{25850, 7850}, {25850, 10150}}});
+    res.nets[static_cast<std::size_t>(si)].wires.push_back({1, 200.0, {{28150, 7850}, {28150, 10150}}});
+
+    verify_and_stitch_power_planes(b, opt, opt, res, rep);
+    CHECK(rep.starved_thermals_detected >= 2);
+    CHECK(rep.starved_thermals_relaxed >= 1);
+    CHECK(rep.starved_thermals_upgraded >= 1);
+
+    bool g2_relaxed = false, g2_solid = false, g3_solid = false;
+    for (const auto& tp : rep.thermal_pad_overrides) {
+        if (tp.ref == "G2") {
+            g2_relaxed = true;
+            CHECK(tp.thermal_gap_um < 300.0);
+            CHECK(tp.thermal_bridge_width_um < 350.0);
+            CHECK(tp.valid_spokes_before < 2);
+            CHECK(tp.valid_spokes_after >= 2);
+        }
+    }
+    for (const auto& sp : rep.solid_pad_overrides) {
+        if (sp.ref == "G2") g2_solid = true;
+        if (sp.ref == "G3") g3_solid = true;
+    }
+    CHECK(g2_relaxed);
+    CHECK_FALSE(g2_solid);
+    CHECK(g3_solid);
+
+    // High-current ampacity guard: if G2 carries 10 A, relaxed spokes cannot satisfy ampacity -> falls back to solid.
+    RouterOptions hi_opt = opt;
+    hi_opt.net_currents.push_back({"GND", 10.0, 10.0, 25.0, "", ""});
+    PowerPlanePlanReport hi_rep = plan_power_planes(b, hi_opt);
+    REQUIRE(hi_rep.zones.size() == 1);
+    hi_rep.zones[0].thermal_gap_um = 300.0;
+    hi_rep.zones[0].thermal_bridge_width_um = 350.0;
+    hi_rep.zones[0].clearance_um = 200.0;
+    hi_rep.zones[0].min_thickness_um = 150.0;
+    RouteResult hi_res;
+    hi_res.nets.resize(b.nets.size());
+    hi_res.nets[static_cast<std::size_t>(si)].wires = res.nets[static_cast<std::size_t>(si)].wires;
+    verify_and_stitch_power_planes(b, hi_opt, hi_opt, hi_res, hi_rep);
+    bool g2_solid_hi = false;
+    for (const auto& sp : hi_rep.solid_pad_overrides) {
+        if (sp.ref == "G2") g2_solid_hi = true;
+    }
+    CHECK(g2_solid_hi);
+
+    // Lossless KiCadPcb round-trip of KiCadPadThermalEdit (insert + in-place replace).
+    const std::string minimal_pcb =
+        "(kicad_pcb (version 20240108) (generator pcbnew)\n"
+        "  (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n"
+        "  (net 0 \"\") (net 1 \"GND\")\n"
+        "  (footprint \"Test:Pad\" (layer \"F.Cu\") (at 16 9)\n"
+        "    (property \"Reference\" \"G2\" (at 0 0) (layer \"F.SilkS\"))\n"
+        "    (pad \"1\" thru_hole circle (at 0 0) (size 1.7 1.7) (drill 0.8) (layers \"*.Cu\") (net 1 \"GND\"))\n"
+        "  )\n"
+        ")\n";
+    KiCadPcb doc = read_kicad_pcb(minimal_pcb);
+    KiCadEditSet ed;
+    ed.set_pad_thermal_relief.push_back({"G2", "1", 200.0, 220.0, Vec2{16000.0, 9000.0}});
+    const std::string out1 = doc.write_with_edits(ed);
+    KiCadPcb doc2 = read_kicad_pcb(out1);
+    REQUIRE(doc2.footprints.size() == 1);
+    REQUIRE(doc2.footprints[0].pads.size() == 1);
+    REQUIRE(doc2.footprints[0].pads[0].thermal_gap_um.has_value());
+    REQUIRE(doc2.footprints[0].pads[0].thermal_bridge_width_um.has_value());
+    CHECK(std::abs(*doc2.footprints[0].pads[0].thermal_gap_um - 200.0) < 1e-3);
+    CHECK(std::abs(*doc2.footprints[0].pads[0].thermal_bridge_width_um - 220.0) < 1e-3);
+
+    // Second edit updates in place cleanly.
+    KiCadEditSet ed2;
+    ed2.set_pad_thermal_relief.push_back({"G2", "1", 150.0, 180.0, Vec2{16000.0, 9000.0}});
+    const std::string out2 = doc2.write_with_edits(ed2);
+    KiCadPcb doc3 = read_kicad_pcb(out2);
+    REQUIRE(doc3.footprints[0].pads[0].thermal_gap_um.has_value());
+    CHECK(std::abs(*doc3.footprints[0].pads[0].thermal_gap_um - 150.0) < 1e-3);
+    CHECK(std::abs(*doc3.footprints[0].pads[0].thermal_bridge_width_um - 180.0) < 1e-3);
+
+    // Unmatched thermal override throws cleanly.
+    KiCadEditSet bad_ed;
+    bad_ed.set_pad_thermal_relief.push_back({"NOPE", "1", 150.0, 180.0, std::nullopt});
+    CHECK_THROWS_AS(doc.write_with_edits(bad_ed), std::invalid_argument);
+}
+
+TEST_CASE("power_planes item93: single-plane boxed SMD thermal pad drops via into opposing pour and width stepping works",
+          "[power_planes][current_sizing][item93]") {
+    // 2-layer board with GND:B.Cu pour and a boxed F.Cu SMD thermal pad completely ringed on
+    // F.Cu by foreign traces so only a direct via drop into the surviving B.Cu pour can stitch it.
+    BoardSpec s;
+    s.w = 24000;
+    s.h = 16000;
+    s.layers = 2;
+    s.comps = {
+        {"TP1", "G1", 4000, 8000},
+        {"TP1", "G2", 20000, 8000},
+        {"SMD1", "U1", 12000, 8000},  // boxed F.Cu SMD pad
+    };
+    s.nets = {{"GND", {"G1-1", "G2-1", "U1-1"}}, {"SIG", {}}};
+    Board b = read_dsn(make_dsn(s));
+    const int si = b.net_index("SIG");
+    REQUIRE(si >= 0);
+
+    RouterOptions opt;
+    opt.plane_specs = {"GND:B.Cu"};
+    opt.threads = 1;
+    PowerPlanePlanReport rep = plan_power_planes(b, opt);
+    REQUIRE(rep.zones.size() == 1);
+
+    RouteResult res;
+    res.nets.resize(b.nets.size());
+    // Box U1-1 on F.Cu on all 4 sides with a closed ring of foreign traces (x=10000..14000, y=6000..10000).
+    res.nets[static_cast<std::size_t>(si)].wires.push_back({0, 250.0, {{10000, 6000}, {14000, 6000}, {14000, 10000}, {10000, 10000}, {10000, 6000}}});
+
+    verify_and_stitch_power_planes(b, opt, opt, res, rep);
+    CHECK(rep.islands_remaining == 0);
+    CHECK(rep.bridge_vias_placed >= 1);
+    CHECK(verify_routes(b, res, opt).empty());
+
+    // Per-branch and per-layer width stepping plan via plan_net_width_steps().
+    BoardSpec s4;
+    s4.w = 24000;
+    s4.h = 16000;
+    s4.layers = 4;
+    s4.comps = {{"TP1", "U1", 4000, 8000}, {"TP1", "U2", 12000, 8000}, {"TP1", "R1", 20000, 8000}};
+    s4.nets = {{"+5V", {"U1-1", "U2-1", "R1-1"}}};
+    Board b4 = read_dsn(make_dsn(s4));
+    const int p5 = b4.net_index("+5V");
+    REQUIRE(p5 >= 0);
+    RouterOptions wopt;
+    wopt.layer_copper_thickness_um = {{"F.Cu", 35.0}, {"In1.Cu", 17.5}, {"In2.Cu", 17.5}, {"B.Cu", 35.0}};
+    wopt.net_currents = {
+        {"+5V", 3.0, 10.0, 25.0, "U1-1", "U2-1"},
+        {"+5V", 0.5, 10.0, 25.0, "U2-1", "R1-1"},
+    };
+    const NetWidthStepPlan wplan = plan_net_width_steps(b4, p5, wopt);
+    CHECK(wplan.net_name == "+5V");
+    REQUIRE(wplan.branches.size() >= 2);
+    REQUIRE(wplan.governing_per_layer.size() == 4);
+    // 0.5 oz inner layers require strictly wider traces than 1 oz outer layers.
+    CHECK(wplan.governing_per_layer[1].required_width_um > wplan.governing_per_layer[0].required_width_um);
+    CHECK(wplan.governing_per_layer[0].required_width_um == wplan.governing_per_layer[3].required_width_um);
+    // 3.0 A trunk requires strictly wider trace than 0.5 A branch.
+    CHECK(wplan.branches[0].per_layer[0].required_width_um > wplan.branches[1].per_layer[0].required_width_um);
+}
+
+TEST_CASE("power_planes item93: ambiguous thermal edit, DSN alias stripping, and CLI bridge/thermal JSON",
+          "[power_planes][kicad_pcb][cli][item93]") {
+    const std::string dup_pcb =
+        "(kicad_pcb (version 20240108) (generator pcbnew)\n"
+        "  (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n"
+        "  (net 0 \"\") (net 1 \"GND\")\n"
+        "  (footprint \"Test:Dual\" (layer \"F.Cu\") (at 10 10)\n"
+        "    (property \"Reference\" \"J1\" (at 0 0) (layer \"F.SilkS\"))\n"
+        "    (pad \"1\" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers \"*.Cu\") (net 1 \"GND\"))\n"
+        "    (pad \"1\" thru_hole circle (at 5 0) (size 1.6 1.6) (drill 0.8) (layers \"*.Cu\") (net 1 \"GND\"))\n"
+        "  )\n"
+        ")\n";
+    KiCadPcb doc = read_kicad_pcb(dup_pcb);
+    KiCadEditSet amb;
+    amb.set_pad_thermal_relief.push_back({"J1", "1", 180.0, 200.0, std::nullopt});
+    CHECK_THROWS_AS(doc.write_with_edits(amb), std::invalid_argument);
+
+    // DSN alias "1@0" resolves cleanly with position disambiguation.
+    KiCadEditSet alias_ed;
+    alias_ed.set_pad_thermal_relief.push_back({"J1", "1@0", 190.0, 210.0, Vec2{10000.0, 10000.0}});
+    const std::string alias_out = doc.write_with_edits(alias_ed);
+    CHECK(alias_out.find("(thermal_gap 0.19)") != std::string::npos);
+    CHECK(alias_out.find("(thermal_bridge_width 0.21)") != std::string::npos);
+
+    // End-to-end CLI report emission for split_bridge_channels & starved_thermals_relaxed.
+    const std::filesystem::path tmp = std::filesystem::temp_directory_path() / "hr_item93_cli_cov";
+    std::error_code ec;
+    std::filesystem::remove_all(tmp, ec);
+    std::filesystem::create_directories(tmp);
+    const std::string dsn_path = (tmp / "split.dsn").string();
+    const std::string ses_path = (tmp / "split.ses").string();
+    const std::string rep_path = (tmp / "split.json").string();
+    {
+        BoardSpec s = four_layer_split_spec();
+        s.comps.push_back({"SMD1", "P3_FAR_SMD", 44000, 18000});
+        s.comps.push_back({"TP1", "P3_FAR_THT", 44000, 10000});
+        for (auto& n : s.nets) {
+            if (n.name == "+3V3") {
+                n.pins.push_back("P3_FAR_SMD-1");
+                n.pins.push_back("P3_FAR_THT-1");
+            }
+        }
+        std::ofstream(dsn_path) << make_dsn(s);
+    }
+    std::ostringstream out_s, err_s;
+    const int rc = run_cli({"--input", dsn_path, "--output", ses_path, "--report", rep_path,
+                            "--auto-planes", "--threads", "1"}, out_s, err_s);
+    CHECK(rc == 0);
+    std::string rep_text;
+    {
+        std::ifstream rf(rep_path);
+        rep_text.assign((std::istreambuf_iterator<char>(rf)), std::istreambuf_iterator<char>());
+        rf.close();
+    }
+    CHECK(rep_text.find("\"bridge_channels_detected\"") != std::string::npos);
+    CHECK(rep_text.find("\"starved_thermals_relaxed\"") != std::string::npos);
+    CHECK(rep_text.find("\"thermal_pad_overrides\"") != std::string::npos);
+    CHECK(rep_text.find("\"split_bridge_channels\"") != std::string::npos);
+    std::filesystem::remove_all(tmp);
 }

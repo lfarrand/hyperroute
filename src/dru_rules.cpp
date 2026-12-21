@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstdio>
 #include <fstream>
+#include <functional>
 #include <limits>
 #include <map>
 #include <memory>
@@ -916,6 +917,35 @@ FabFloorSpec fab_tier_preset(FabTier tier) {
     return {};
 }
 
+double copper_weight_oz_from_thickness_um(double thickness_um) {
+    if (!std::isfinite(thickness_um) || thickness_um <= 0.0) return 0.0;
+    return thickness_um / 35.0;
+}
+
+FabFloorSpec fab_floor_for_copper_weight(FabFloorSpec base, double copper_oz) {
+    if (!std::isfinite(copper_oz) || copper_oz <= 1.0 + 1e-6) return base;
+    double weight_floor_um = 0.0;
+    if (copper_oz >= 4.0 - 1e-6) {
+        weight_floor_um = 300.0;
+    } else if (copper_oz >= 3.0 - 1e-6) {
+        weight_floor_um = 254.0;
+    } else if (copper_oz >= 2.0 - 1e-6) {
+        weight_floor_um = 200.0;  // 0.2 mm minimum track and clearance at 2 oz
+    } else if (copper_oz >= 1.5 - 1e-6) {
+        weight_floor_um = 150.0;
+    } else {
+        // Linear interpolation between 1 oz (127 um) and 1.5 oz (150 um).
+        weight_floor_um = 127.0 + (copper_oz - 1.0) * (150.0 - 127.0) / 0.5;
+    }
+    base.min_track_width_um = std::max(base.min_track_width_um, weight_floor_um);
+    base.min_clearance_um = std::max(base.min_clearance_um, weight_floor_um);
+    return base;
+}
+
+FabFloorSpec fab_tier_preset_for_copper_weight(FabTier tier, double copper_oz) {
+    return fab_floor_for_copper_weight(fab_tier_preset(tier), copper_oz);
+}
+
 bool parse_kelvin_group_name(std::string_view group_name, std::string& out_ref, std::string& out_pad) {
     const std::string trimmed = trim_ascii(group_name);
     if (!starts_with_ci(trimmed, "sense:")) return false;
@@ -986,6 +1016,33 @@ std::vector<DruRule> parse_dru_rules(std::string_view dru_text, std::vector<std:
                                            con->items[k].atom + "'");
                             constraint_invalid = true;
                         }
+                    }
+                }
+            } else if (c.kind == "min_resolved_spokes") {
+                for (std::size_t k = 2; k < con->size(); ++k) {
+                    const auto& b = con->items[k];
+                    if (!b.is_list || b.size() < 2 || b.items[1].is_list) {
+                        report_invalid("rule '" + rule.name + "': malformed bound in " + c.kind);
+                        constraint_invalid = true;
+                        continue;
+                    }
+                    const std::string bk = to_lower_ascii(b.head());
+                    const std::string& bv = b.items[1].atom;
+                    if (bk != "min" && bk != "opt" && bk != "max") {
+                        report_invalid("rule '" + rule.name + "': unrecognized bound '" + bk + "' in " + c.kind);
+                        constraint_invalid = true;
+                        continue;
+                    }
+                    double cnt = 0.0;
+                    if (parse_number(bv, cnt) && std::isfinite(cnt) && cnt >= 0.0 &&
+                        std::abs(cnt - std::round(cnt)) < 1e-6) {
+                        const int iv = static_cast<int>(std::llround(cnt));
+                        if (bk == "min") c.min_count = iv;
+                        else if (bk == "opt") c.opt_count = iv;
+                        else if (bk == "max") c.max_count = iv;
+                    } else {
+                        report_invalid("rule '" + rule.name + "': invalid spoke count '" + bv + "' in " + c.kind);
+                        constraint_invalid = true;
                     }
                 }
             } else if (c.kind == "via_span") {
@@ -1570,6 +1627,13 @@ struct DruRuleEngine::Impl {
                 }
                 if (method == "hasnetclass") {
                     return build_net_class_match(side == 2 ? 0 : side, arg0, false);
+                }
+                if (method == "memberoffootprint") {
+                    if (side == 1) uses_b_ = true;
+                    auto node = make_node(CompiledExpr::Op::FootprintMatch);
+                    node->side = (side == 2) ? 0 : side;
+                    node->pattern = arg0;
+                    return node;
                 }
                 if (method == "existsonlayer") {
                     if (side == 1) uses_b_ = true;
@@ -3637,7 +3701,11 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
                 sigs[i][r] = bits;
             }
         }
-        std::map<std::vector<std::uint8_t>, int> sig_to_group;
+        // The signatures have one byte per rule. Compare them in rule order.
+        const auto signature_less = [](const auto& a, const auto& b) {
+            return std::lexicographical_compare(a.begin(), a.end(), b.begin(), b.end(), std::less<>{});
+        };
+        std::map<std::vector<std::uint8_t>, int, decltype(signature_less)> sig_to_group(signature_less);
         std::vector<std::vector<std::uint8_t>> group_sigs;
         d.keep_away_group.assign(N, -1);
         for (std::size_t i = 0; i < N; ++i) {
@@ -3785,7 +3853,11 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
         return true;
     };
     validate_policy_dim("neckdown_width_um", d.escalation.neckdown_width_um);
+    validate_policy_dim("copper_weight_oz", d.escalation.copper_weight_oz);
     FabFloorSpec floor = fab_tier_preset(d.escalation.fab_tier);
+    if (d.escalation.copper_weight_oz > 0.0) {
+        floor = fab_floor_for_copper_weight(floor, d.escalation.copper_weight_oz);
+    }
     if (d.escalation.overrides.min_track_width_um &&
         validate_policy_dim("min_track_width_um", *d.escalation.overrides.min_track_width_um)) {
         floor.min_track_width_um = *d.escalation.overrides.min_track_width_um;
@@ -4769,6 +4841,38 @@ KelvinRoutingAudit DruRuleEngine::verify_kelvin_routing(const KiCadPcb& pcb,
 
 const EscalationPolicy& DruRuleEngine::escalation_policy() const { return impl_->escalation; }
 FabFloorSpec DruRuleEngine::active_fab_floor() const { return impl_->active_fab_floor; }
+
+ResolvedSpokeRule DruRuleEngine::query_min_resolved_spokes(int net_idx, int layer_idx,
+                                                           std::string_view footprint_ref,
+                                                           std::optional<Vec2> pos_um) const {
+    const Impl& d = *impl_;
+    ResolvedSpokeRule out;
+    EvalEnv env;
+    env.net_a = net_idx;
+    env.layer_a = layer_idx;
+    env.layer_b = layer_idx;
+    env.type_a = DruItemType::Pad;
+    env.type_b = DruItemType::Pad;
+    env.fp_a = footprint_ref;
+    env.point_a_um = pos_um;
+
+    for (const auto& r : d.compiled_rules) {
+        if (r.uses_b) continue;
+        for (const auto& c : r.raw.constraints) {
+            if (c.kind != "min_resolved_spokes") continue;
+            if (!c.min_count && !c.opt_count) continue;
+            if (d.rule_matches(r, env, false)) {
+                out.min_spokes = c.min_count.value_or(c.opt_count.value_or(0));
+                out.has_rule = true;
+                out.source_kind = RuleSourceKind::CustomDruRule;
+                out.source_name = r.raw.name;
+                out.rule_priority = r.raw.priority;
+                return out;
+            }
+        }
+    }
+    return out;
+}
 
 EscalationDisclosureEntry DruRuleEngine::evaluate_escalation(const EscalationRequest& req) const {
     const Impl& d = *impl_;

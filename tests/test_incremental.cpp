@@ -203,8 +203,10 @@ TEST_CASE("removed copper at an absurd coordinate still has a finite length (rev
     s.comps = {{"TP1", "T1", 3000, 5000}, {"TP1", "T2", 12000, 5000}};
     s.nets = {{"A", {"T1-1", "T2-1"}}};
     s.wiring = "    (wire (path F.Cu 250 3000 5000 12000 5000) (net A))\n"
-               "    (wire (path F.Cu 250 8000 5000 8000 1e155) (net A))\n";
+               "    (wire (path F.Cu 250 8000 5000 8000 6000) (net A))\n";
     Board b = read_dsn(make_dsn(s));
+    // Inject the extreme value after import to test the length calculation.
+    b.fixed_wires.at(1).pts.at(1).y = 1e155;
     const auto ec = detail::analyse_existing(b, {}, flags(b, {"A"}));
     std::vector<FixedWire> wires;
     std::vector<FixedVia> vias;
@@ -606,7 +608,7 @@ const std::string manual_json = R"({
 })";
 }  // namespace
 
-TEST_CASE("checked manual paths and via join the pads and survive a local rip-up", "[incremental][manual]") {
+TEST_CASE("checked manual paths and via join the pads and survive a local rip-up", "[incremental][manual][preroute]") {
     Board b = manual_board();
     detail::apply_preroute_json(b, manual_json, opts());
     REQUIRE(b.fixed_wires.size() == 3);
@@ -638,7 +640,7 @@ TEST_CASE("checked manual paths and via join the pads and survive a local rip-up
     CHECK(text.find("(via Via[0-1]_600:300_um 70000 40000)") != std::string::npos);
 }
 
-TEST_CASE("manual copper errors identify the JSON field and commit nothing", "[incremental][manual]") {
+TEST_CASE("manual copper errors identify the JSON field and commit nothing", "[incremental][manual][preroute]") {
     Board b = manual_board();
     auto reject = [&](const std::string& data, const std::string& path) {
         INFO(data);
@@ -686,11 +688,14 @@ TEST_CASE("manual copper errors identify the JSON field and commit nothing", "[i
     reject(R"({"schema_version":1,"paths":[],"vias":null})", "$.vias");
     reject(R"({"schema_version":1,"paths":[null],"vias":[]})", "$.paths[0]");
     reject(R"({"schema_version":1,"paths":[],"vias":[{"locked":1}]})", "$.vias[0].locked");
+    change("\"at\":[7000,4000]", "\"at\":[-100,4000]", "$.vias[0]");
+    b.vias.front().bot = b.vias.front().top;
+    reject(manual_json, "$.vias[0].padstack");
     b.nets[net_of(b, "A")].min_width = 260;
     reject(manual_json, "$.paths[0].width_um");
 }
 
-TEST_CASE("manual copper respects protection and existing copper", "[incremental][manual]") {
+TEST_CASE("manual copper respects protection and existing copper", "[incremental][manual][preroute]") {
     Board b = manual_board();
     RouterOptions opt = opts();
     opt.protected_nets = {"A"};
@@ -703,7 +708,7 @@ TEST_CASE("manual copper respects protection and existing copper", "[incremental
     CHECK(b.fixed_vias.empty());
 }
 
-TEST_CASE("box rip-up keeps boundary, crossing, protected and other-net copper", "[incremental][manual]") {
+TEST_CASE("box rip-up keeps boundary, crossing, protected and other-net copper", "[incremental][manual][reroute_box]") {
     BoardSpec s = joins();
     s.wiring = R"(
         (wire (path F.Cu 250 1000 5000 3000 5000 7000 5000 9000 5000) (net N1))
@@ -743,7 +748,33 @@ TEST_CASE("box rip-up keeps boundary, crossing, protected and other-net copper",
     CHECK(guarded.via_removed[0] == keep);
 }
 
-TEST_CASE("box edges keep millimetre DSN copper after conversion to micrometres", "[incremental][manual]") {
+TEST_CASE("box rip-up reconnects the two retained ends of a wire", "[incremental][existing][reroute_box]") {
+    BoardSpec spec;
+    spec.comps = {{"SMD1", "S1", 2000, 5000}, {"SMD1", "S2", 12000, 5000}};
+    spec.nets = {{"A", {"S1-1", "S2-1"}}};
+    spec.wiring = R"(
+        (wire (path F.Cu 250 2000 5000 4000 5000 10000 5000 12000 5000) (net A))
+        (via "Via[0-1]_600:300_um" 7000 5000 (net A))
+    )";
+    const Board b = read_dsn(make_dsn(spec));
+    auto opt = opts();
+    opt.only_nets = opt.reroute_nets = {"A"};
+    opt.reroute_box = Box{3000, 4000, 11000, 6000};
+    const auto result = route_board(b, opt);
+    REQUIRE(result.fixed_wire_removed == std::vector<uint8_t>{1});
+    REQUIRE(result.fixed_via_removed == std::vector<uint8_t>{1});
+    REQUIRE(result.fixed_wire_kept_parts.size() == 2);
+    const auto kept = detail::board_as_written(b, result);
+    REQUIRE(kept.fixed_wires.size() == 2);
+    CHECK(kept.fixed_wires.front().pts.back().x == 4000);
+    CHECK(kept.fixed_wires.back().pts.front().x == 10000);
+    CHECK(kept.fixed_vias.empty());
+    CHECK(result.connections_existing == 0);
+    CHECK(copper_connected(b, result, net_of(b, "A"), true));
+    CHECK(verify_routes(b, result, opt).empty());
+}
+
+TEST_CASE("box edges keep millimetre DSN copper after conversion to micrometres", "[incremental][manual][reroute_box]") {
     // In binary floating point, 2.007 * 1000 rounds up and 4.004 * 1000 rounds down.
     const Board b = read_dsn(R"((pcb box.dsn (resolution mm 10000) (unit mm)
         (structure (layer F.Cu (type signal)) (layer B.Cu (type signal))
