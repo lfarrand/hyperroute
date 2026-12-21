@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -428,7 +429,7 @@ std::string build_usbc_channel_board(const UsbcFixtureConfig& cfg) {
 }  // namespace
 
 TEST_CASE("Multi-span USB-C channel distinguishes cumulative skew cancellation from compounding",
-          "[diff_channel_audit]") {
+          "[diff_channel][diff_channel_audit]") {
     const DiffChannelSpec spec = make_usbc_channel_spec(/*model_all_pkg_delays=*/false);
 
     SECTION("opposing skews across AC caps cancel end-to-end") {
@@ -483,7 +484,7 @@ TEST_CASE("Multi-span USB-C channel distinguishes cumulative skew cancellation f
 }
 
 TEST_CASE("Plug-A vs Plug-B mux asymmetry, via barrels and explicit unmodeled package delay markers",
-          "[diff_channel_audit]") {
+          "[diff_channel][diff_channel_audit]") {
     UsbcFixtureConfig cfg;
     cfg.plug_b_p_vias = true;
     const KiCadPcb pcb = read_kicad_pcb(build_usbc_channel_board(cfg));
@@ -562,7 +563,7 @@ TEST_CASE("Plug-A vs Plug-B mux asymmetry, via barrels and explicit unmodeled pa
 }
 
 TEST_CASE("Injected P/N polarity inversions are detected across series passives, muxes and connectors",
-          "[diff_channel_audit]") {
+          "[diff_channel][diff_channel_audit]") {
     const DiffChannelSpec spec = make_usbc_channel_spec();
 
     SECTION("polarity swap across series AC coupling capacitors") {
@@ -620,7 +621,102 @@ TEST_CASE("Injected P/N polarity inversions are detected across series passives,
     }
 }
 
-TEST_CASE("ESD T-stub 2.2 mm fails while 0 mm flow-through ESD pad passes", "[diff_channel_audit]") {
+TEST_CASE("Channel transitions count each change in physical polarity once", "[diff_channel][diff_channel_audit]") {
+    auto spec = make_usbc_channel_spec();
+    auto& mux = spec.mux_states[0].mux_mappings[0];
+    std::swap(mux.p_out, mux.n_out);
+    UsbcFixtureConfig cfg;
+    std::string expected_kind = "mux_swap";
+
+    SECTION("A crossed mux restores polarity after a leg swap") {
+        cfg.swap_after_ac_caps = true;
+    }
+    SECTION("A four-pin common-mode choke restores polarity after a leg swap") {
+        cfg.swap_after_ac_caps = true;
+        spec.series_components.push_back({"U2", "common_mode_choke", mux.p_in, mux.p_out,
+                                          mux.n_in, mux.n_out, std::nullopt, std::nullopt});
+        spec.mux_states[0].mux_mappings.clear();
+        expected_kind = "series_component_swap";
+    }
+    SECTION("The mux inversion flag cancels the crossed output pins") {
+        mux.polarity_inverted = true;
+    }
+
+    const auto rep = inspect_diff_channel(read_kicad_pcb(build_usbc_channel_board(cfg)), spec);
+    const auto& state = rep.states.at(0);
+    REQUIRE(state.complete);
+    CHECK_FALSE(state.end_to_end_polarity_inverted);
+    CHECK(state.legs.at(2).source_p == "U2.5");
+    CHECK(state.polarity_inversions_count == (cfg.swap_after_ac_caps ? 2 : 0));
+    REQUIRE(state.polarity_events.size() == (cfg.swap_after_ac_caps ? 2 : 0));
+    if (cfg.swap_after_ac_caps) {
+        CHECK(state.polarity_events[0].location == "ac_caps");
+        CHECK(state.polarity_events[1].location == "U2");
+        CHECK(state.polarity_events[1].kind == expected_kind);
+    }
+}
+
+TEST_CASE("ESD pad contacts use the copper width and the connected path", "[diff_channel][diff_channel_audit]") {
+    auto spec = make_usbc_channel_spec();
+    spec.legs[2].esd_pads_p = {"D1.1"};
+    UsbcFixtureConfig cfg;
+    cfg.esd_stub_t_branch = true;
+    auto pcb = read_kicad_pcb(build_usbc_channel_board(cfg));
+    const auto branch = std::find_if(pcb.segments.begin(), pcb.segments.end(), [](const auto& seg) {
+        return seg.net_name == "USBC_TX1_P" && seg.start_um.x == seg.end_um.x;
+    });
+    REQUIRE(branch != pcb.segments.end());
+
+    SECTION("The tap starts 80 um from the center of a 190 um trunk") {
+        branch->start_um.y -= 80;
+        // The end cap overlaps D1.1 by 45 um.
+        branch->end_um.y += 200;
+        const auto rep = inspect_diff_channel(pcb, spec);
+        const auto& state = rep.states.at(0);
+        REQUIRE(state.complete);
+        const auto& stubs = state.legs.at(2).stubs;
+        REQUIRE(stubs.size() == 1);
+        CHECK(stubs[0].pad_ref == "D1.1");
+        CHECK(stubs[0].stub_length_um == Approx(1920.0));
+        CHECK(stubs[0].exceeds_limit);
+        CHECK(state.check_esd_stubs.status == CheckStatus::Fail);
+    }
+    SECTION("The trunk edge touches the pad away from the centerline") {
+        pcb.segments.erase(branch);
+        for (auto& fp : pcb.footprints) {
+            if (fp.reference == "D1") fp.pads.at(0).position_um.y = 9800;
+        }
+        const auto rep = inspect_diff_channel(pcb, spec);
+        const auto& state = rep.states.at(0);
+        CHECK(state.check_esd_stubs.status == CheckStatus::Pass);
+        CHECK(state.legs.at(2).stubs.at(0).flow_through);
+    }
+    SECTION("An isolated trace to a declared pad fails both checks") {
+        branch->start_um.y -= 500;
+        const auto rep = inspect_diff_channel(pcb, spec);
+        const auto& state = rep.states.at(0);
+        CHECK_FALSE(state.complete);
+        CHECK(state.check_connectivity.status == CheckStatus::Fail);
+        CHECK(state.check_esd_stubs.status == CheckStatus::Fail);
+        CHECK(state.stub_violations_count == 1);
+        CHECK_THAT(state.legs.at(2).errors.at(0), ContainsSubstring("D1.1"));
+        CHECK(state.legs.at(2).stubs.empty());
+        const auto finding = std::find_if(state.findings.begin(), state.findings.end(), [](const auto& f) {
+            return f.kind == "channel_esd_pad_disconnected" && f.component == "D1.1";
+        });
+        REQUIRE(finding != state.findings.end());
+        CHECK_FALSE(finding->measured_value.has_value());
+    }
+    SECTION("An isolated pad on the net also fails without an explicit declaration") {
+        spec.legs[2].esd_pads_p.clear();
+        pcb.segments.erase(branch);
+        const auto rep = inspect_diff_channel(pcb, spec);
+        CHECK(rep.states.at(0).check_connectivity.status == CheckStatus::Fail);
+        CHECK(rep.states.at(0).check_esd_stubs.status == CheckStatus::Fail);
+    }
+}
+
+TEST_CASE("ESD T-stub 2.2 mm fails while 0 mm flow-through ESD pad passes", "[diff_channel][diff_channel_audit]") {
     const DiffChannelSpec spec = make_usbc_channel_spec();
 
     SECTION("2.2 mm T-branched ESD stub exceeds 1.5 mm limit") {
@@ -673,7 +769,7 @@ TEST_CASE("ESD T-stub 2.2 mm fails while 0 mm flow-through ESD pad passes", "[di
 }
 
 TEST_CASE("Uncoupled fine-pitch pad launch impedance excursion and reference-plane coverage audit",
-          "[diff_channel_audit]") {
+          "[diff_channel][diff_channel_audit]") {
     const DiffChannelSpec spec = make_usbc_channel_spec();
 
     SECTION("uncompensated 0.19 mm uncoupled fine-pitch pad launch fails") {
@@ -757,7 +853,7 @@ TEST_CASE("Uncoupled fine-pitch pad launch impedance excursion and reference-pla
 }
 
 TEST_CASE("RoutingPlan channels schema round-trips, validates strictly, and integrates with board_audit and CLI",
-          "[diff_channel_audit][cli]") {
+          "[diff_channel][diff_channel_audit][cli]") {
     RoutingPlan plan = make_default_autoroute_plan();
     plan.channels.push_back(make_usbc_channel_spec(/*model_all_pkg_delays=*/false));
 
@@ -860,15 +956,55 @@ TEST_CASE("RoutingPlan channels schema round-trips, validates strictly, and inte
         CHECK(brep.diff_channels[0].overall_status == CheckStatus::Pass);
         CHECK_THAT(format_board_audit_json(brep), ContainsSubstring("\"diff_channels\": ["));
 
-        auto [code, out, err] =
-            run_args({"--pcb-in", pcb_path, "--audit-board", "--plan", plan_path, "--audit-json", audit_path});
+        auto html_plan = plan;
+        html_plan.channels[0].name = "USB<3>&TX";
+        html_plan.channels[0].mux_states[0].state = "plug<a>";
+        html_plan.channels[0].legs[2].esd_pads_p = {"D<1>.1"};
+        const auto html_plan_path = td.write("html-plan.json", serialize_routing_plan_json(html_plan));
+        const auto html_path = td.at("audit.html");
+        auto [code, out, err] = run_args({"--pcb-in", pcb_path, "--audit-board", "--plan", html_plan_path,
+                                         "--audit-json", audit_path, "--report-html", html_path});
         INFO(err);
         CHECK((code == kExitOk || code == 2 || code == 3));
         CHECK_THAT(read_text(audit_path), ContainsSubstring("\"diff_channels\": ["));
+        const auto html = read_text(html_path);
+        CHECK_THAT(html, ContainsSubstring("Differential channels"));
+        CHECK_THAT(html, ContainsSubstring("USB&lt;3&gt;&amp;TX"));
+        CHECK_THAT(html, ContainsSubstring("plug&lt;a&gt;"));
+        CHECK_THAT(html, ContainsSubstring("plug_b"));
+        CHECK_THAT(html, ContainsSubstring("Channel findings 1"));
+        CHECK_THAT(html, ContainsSubstring("<td>ESD stubs</td><td>fail</td>"));
+        CHECK_THAT(html, ContainsSubstring("D&lt;1&gt;.1"));
+        CHECK(html.find("D<1>") == std::string::npos);
+        CHECK(html.find("USB<3>") == std::string::npos);
+        CHECK(html.find("No signal-integrity findings.") == std::string::npos);
     }
+
+    // A conflict must fail before either mode reads input or writes output.
+    for (const auto& conflict : std::vector<std::vector<std::string>>{
+             {"--inspect-diff-pair", "USB3_TX"}, {"--match-lengths", pcb_path}, {"--audit-board"},
+             {"--pcb-in", pcb_path}, {"--pcb-out", rep_path}, {"--add-teardrops"}, {"--repair-hygiene"},
+             {"--place", "all"}, {"--floorplan", plan_path}, {"--save-plan", rep_path}, {"--autoroute"},
+             {"--inspect-gerber", pcb_path}, {"--cross-format-report", rep_path}, {"--report-html", rep_path},
+             {"--inspect-channel", "all"}, {"--preflight"}, {"--plan-report", rep_path}}) {
+        CAPTURE(conflict.front());
+        for (bool first : {false, true}) {
+            std::vector<std::string> args{"--input", pcb_path, "--inspect-channel", "USB3_TX", "--plan", plan_path};
+            args.insert(first ? args.begin() : args.end(), conflict.begin(), conflict.end());
+            const auto [code, out, err] = run_args(args);
+            CHECK(code == kExitUsage);
+            CHECK(out.empty());
+            CHECK_THAT(err, ContainsSubstring("--inspect-channel"));
+        }
+    }
+    CHECK(read_text(pcb_path) == pcb_bytes);
 
     // 6. CLI error handling.
     {
+        const auto [dup_code, dup_out, dup_err] = run_args(
+            {"--input", pcb_path, "--input", pcb_path, "--inspect-channel", plan_path});
+        CHECK(dup_code == kExitUsage);
+        CHECK_THAT(dup_err, ContainsSubstring("--input"));
         auto [c1, o1, e1] = run_args({"--inspect-channel", "USB3_TX", "--plan", plan_path});
         CHECK(c1 == kExitUsage);
         auto [c2, o2, e2] =
@@ -883,7 +1019,7 @@ TEST_CASE("RoutingPlan channels schema round-trips, validates strictly, and inte
 }
 
 TEST_CASE("Channel audit edge cases: default state, implicit passives, missing stackup, open leg and delay failure",
-          "[diff_channel_audit]") {
+          "[diff_channel][diff_channel_audit]") {
     SECTION("empty legs channel reports unavailable with warning") {
         DiffChannelSpec empty_spec;
         empty_spec.name = "EMPTY";

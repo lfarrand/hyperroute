@@ -229,7 +229,8 @@ void measure_leg_stubs(const KiCadPcb& pcb,
                        const RoutedPairLeg& routed_leg,
                        const std::vector<std::string>& declared_esd_pads,
                        double max_stub_um,
-                       std::vector<ChannelStubMeasurement>& out_stubs) {
+                       std::vector<ChannelStubMeasurement>& out_stubs,
+                       const auto& disconnected) {
     if (!routed_leg.complete || net_name.empty() || !src_pad || !dst_pad) return;
 
     // Collect all extra copper pads on this net (ESD diodes, test pads, etc.).
@@ -246,9 +247,9 @@ void measure_leg_stubs(const KiCadPcb& pcb,
 
     for (const auto& ep_str : declared_esd_pads) {
         const ParsedPin pp = parse_pin_ref(ep_str);
-        if (const auto* pad = find_pad(pcb, pp)) {
-            if (pad->net_name == net_name) add_pad_if_new(pad);
-        }
+        const auto* pad = find_pad(pcb, pp);
+        if (pad && pad->net_name == net_name) add_pad_if_new(pad);
+        else disconnected(leg_label, ep_str, net_name);
     }
     for (const auto& fp : pcb.footprints) {
         for (const auto& pad : fp.pads) {
@@ -274,6 +275,7 @@ void measure_leg_stubs(const KiCadPcb& pcb,
         Vec2 a;
         Vec2 b;
         std::string layer;
+        double half_width_um;
     };
     std::vector<SubSeg> subsegs;
     for (std::size_t i = 0; i < all_segs.size(); ++i) {
@@ -286,7 +288,7 @@ void measure_leg_stubs(const KiCadPcb& pcb,
             const double t = std::clamp(dot(p - s.start_um, d) / len2, 0.0, 1.0);
             if (t <= 1e-6 || t >= 1.0 - 1e-6) return;
             const Vec2 proj = s.start_um + d * t;
-            if (norm(p - proj) <= kConnectTolUm) cuts.push_back(t);
+            if (norm(p - proj) <= 0.5 * s.width_um + kConnectTolUm) cuts.push_back(t);
         };
         for (std::size_t j = 0; j < all_segs.size(); ++j) {
             if (i == j || all_segs[j].layer != s.layer) continue;
@@ -309,37 +311,39 @@ void measure_leg_stubs(const KiCadPcb& pcb,
         for (std::size_t k = 1; k < uniq.size(); ++k) {
             const Vec2 pa = s.start_um + d * uniq[k - 1];
             const Vec2 pb = s.start_um + d * uniq[k];
-            if (norm(pb - pa) > kEpsUm) subsegs.push_back({pa, pb, s.layer});
+            if (norm(pb - pa) > kEpsUm) subsegs.push_back({pa, pb, s.layer, 0.5 * s.width_um});
         }
     }
 
     struct Vertex {
         std::string layer;
         Vec2 pos;
+        double radius_um;
     };
     std::vector<Vertex> verts;
-    auto intern_vertex = [&](const std::string& layer, Vec2 pos) -> int {
+    auto intern_vertex = [&](const std::string& layer, Vec2 pos, double radius_um) -> int {
         for (std::size_t i = 0; i < verts.size(); ++i) {
             if (verts[i].layer == layer && norm(verts[i].pos - pos) <= kConnectTolUm) {
+                verts[i].radius_um = std::max(verts[i].radius_um, radius_um);
                 return static_cast<int>(i);
             }
         }
-        verts.push_back({layer, pos});
+        verts.push_back({layer, pos, radius_um});
         return static_cast<int>(verts.size() - 1);
     };
 
     std::vector<std::pair<int, int>> seg_edges;
     seg_edges.reserve(subsegs.size());
     for (const auto& ss : subsegs) {
-        const int u = intern_vertex(ss.layer, ss.a);
-        const int v = intern_vertex(ss.layer, ss.b);
+        const int u = intern_vertex(ss.layer, ss.a, ss.half_width_um);
+        const int v = intern_vertex(ss.layer, ss.b, ss.half_width_um);
         seg_edges.emplace_back(u, v);
     }
 
     std::vector<std::vector<int>> via_nodes(net_vias.size());
     for (std::size_t vi = 0; vi < net_vias.size(); ++vi) {
         for (const auto& l : net_vias[vi]->span_layers) {
-            via_nodes[vi].push_back(intern_vertex(l, net_vias[vi]->position_um));
+            via_nodes[vi].push_back(intern_vertex(l, net_vias[vi]->position_um, 0.5 * net_vias[vi]->size_um));
         }
     }
 
@@ -374,7 +378,7 @@ void measure_leg_stubs(const KiCadPcb& pcb,
     for (std::size_t k = 0; k < verts.size(); ++k) {
         for (const auto& sp : routed_leg.spans) {
             if (sp.layer == verts[k].layer &&
-                dist_point_segment(verts[k].pos, sp.start_um, sp.end_um) <= kConnectTolUm) {
+                dist_point_segment(verts[k].pos, sp.start_um, sp.end_um) <= 0.5 * sp.width_um + kConnectTolUm) {
                 on_trunk[k] = true;
                 break;
             }
@@ -436,7 +440,8 @@ void measure_leg_stubs(const KiCadPcb& pcb,
         // Check direct flow-through contact: trunk span or trunk via passes directly over the pad.
         bool direct_flow_through = false;
         for (const auto& sp : routed_leg.spans) {
-            if (ep->on_layer(sp.layer) && dist_segment_shape(sp.start_um, sp.end_um, pad_shape) <= kConnectTolUm) {
+            if (ep->on_layer(sp.layer) &&
+                dist_segment_shape(sp.start_um, sp.end_um, pad_shape) <= 0.5 * sp.width_um + kConnectTolUm) {
                 direct_flow_through = true;
                 m.layer = sp.layer;
                 m.tap_pos_um = ep->position_um;
@@ -468,7 +473,8 @@ void measure_leg_stubs(const KiCadPcb& pcb,
         int best_v = -1;
         for (std::size_t k = 0; k < N; ++k) {
             if (!std::isfinite(dist[k])) continue;
-            if (ep->on_layer(verts[k].layer) && dist_point_shape(verts[k].pos, pad_shape) <= kConnectTolUm) {
+            if (ep->on_layer(verts[k].layer) &&
+                dist_point_shape(verts[k].pos, pad_shape) <= verts[k].radius_um + kConnectTolUm) {
                 pad_touched_verts.insert(static_cast<int>(k));
                 if (dist[k] < best_d) {
                     best_d = dist[k];
@@ -476,16 +482,18 @@ void measure_leg_stubs(const KiCadPcb& pcb,
                 }
             }
         }
-        if (best_v >= 0) {
-            m.stub_length_um = best_d;
-            m.flow_through = (best_d <= kConnectTolUm);
-            m.exceeds_limit = !m.flow_through && (best_d > max_stub_um + 1e-3);
-            m.layer = verts[static_cast<std::size_t>(best_v)].layer;
-            const int tr = tap_root[static_cast<std::size_t>(best_v)];
-            m.tap_pos_um = (tr >= 0) ? verts[static_cast<std::size_t>(tr)].pos : ep->position_um;
-            m.end_pos_um = verts[static_cast<std::size_t>(best_v)].pos;
-            out_stubs.push_back(std::move(m));
+        if (best_v < 0) {
+            disconnected(leg_label, m.pad_ref, net_name);
+            continue;
         }
+        m.stub_length_um = best_d;
+        m.flow_through = (best_d <= kConnectTolUm);
+        m.exceeds_limit = !m.flow_through && (best_d > max_stub_um + 1e-3);
+        m.layer = verts[static_cast<std::size_t>(best_v)].layer;
+        const int tr = tap_root[static_cast<std::size_t>(best_v)];
+        m.tap_pos_um = (tr >= 0) ? verts[static_cast<std::size_t>(tr)].pos : ep->position_um;
+        m.end_pos_um = verts[static_cast<std::size_t>(best_v)].pos;
+        out_stubs.push_back(std::move(m));
     }
 
     // Also detect open/dangling T-stubs off the trunk that do not terminate on any pad.
@@ -495,12 +503,14 @@ void measure_leg_stubs(const KiCadPcb& pcb,
         if (on_trunk[k] || !std::isfinite(dist[k]) || dist[k] <= kConnectTolUm) continue;
         if (adj[k].size() != 1) continue;
         if (pad_touched_verts.count(static_cast<int>(k))) continue;
-        if (src_pad->on_layer(verts[k].layer) && dist_point_shape(verts[k].pos, src_shape) <= kConnectTolUm) continue;
-        if (dst_pad->on_layer(verts[k].layer) && dist_point_shape(verts[k].pos, dst_shape) <= kConnectTolUm) continue;
+        if (src_pad->on_layer(verts[k].layer) &&
+            dist_point_shape(verts[k].pos, src_shape) <= verts[k].radius_um + kConnectTolUm) continue;
+        if (dst_pad->on_layer(verts[k].layer) &&
+            dist_point_shape(verts[k].pos, dst_shape) <= verts[k].radius_um + kConnectTolUm) continue;
         bool touches_any_extra = false;
         for (const auto* ep : extra_pads) {
             if (ep->on_layer(verts[k].layer) &&
-                dist_point_shape(verts[k].pos, ep->copper_shape_world()) <= kConnectTolUm) {
+                dist_point_shape(verts[k].pos, ep->copper_shape_world()) <= verts[k].radius_um + kConnectTolUm) {
                 touches_any_extra = true;
                 break;
             }
@@ -810,6 +820,23 @@ ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
         if (prev_valid) {
             bool matched_transition = false;
 
+            // Compare physical pins after all swaps in this component.
+            auto apply_transition = [&](const ParsedPin& out_p, const ParsedPin& out_n, const char* kind) {
+                actual_src_p = out_p;
+                actual_src_n = out_n;
+                const bool next_inverted = out_p == decl_src_n && out_n == decl_src_p;
+                if (next_inverted != polarity_currently_inverted) {
+                    ChannelPolarityEvent ev;
+                    ev.location = incoming_transition_name;
+                    ev.kind = kind;
+                    ev.summary = incoming_transition_name + " routes P to " + canonical_pin_str(out_p) +
+                                 " (declared " + (next_inverted ? "N" : "P") + " source of leg '" + leg_id + "')";
+                    st.polarity_events.push_back(std::move(ev));
+                    ++st.polarity_inversions_count;
+                }
+                polarity_currently_inverted = next_inverted;
+            };
+
             // 1. Check mux mappings declared for this state.
             for (const auto& mm : state_spec.mux_mappings) {
                 const ParsedPin mp_in = parse_pin_ref(mm.p_in);
@@ -826,34 +853,8 @@ ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
 
                 ParsedPin out_p = direct_in ? mp_out : mn_out;
                 ParsedPin out_n = direct_in ? mn_out : mp_out;
-                if (mm.polarity_inverted) {
-                    std::swap(out_p, out_n);
-                    polarity_currently_inverted = !polarity_currently_inverted;
-                    ChannelPolarityEvent ev;
-                    ev.location = incoming_transition_name;
-                    ev.kind = "mux_swap";
-                    ev.summary = "mux " + incoming_transition_name + " state '" + state_spec.state +
-                                 "' inverts P/N polarity";
-                    st.polarity_events.push_back(std::move(ev));
-                    ++st.polarity_inversions_count;
-                }
-
-                // Check whether mux output crosses relative to the next leg's declared entry pins.
-                if (out_p == decl_src_n && out_n == decl_src_p) {
-                    if (!polarity_currently_inverted) {
-                        polarity_currently_inverted = true;
-                        ChannelPolarityEvent ev;
-                        ev.location = incoming_transition_name;
-                        ev.kind = "mux_swap";
-                        ev.summary = "mux " + incoming_transition_name + " state '" + state_spec.state +
-                                     "' outputs P on " + canonical_pin_str(out_p) +
-                                     " (declared N source of leg '" + leg_id + "')";
-                        st.polarity_events.push_back(std::move(ev));
-                        ++st.polarity_inversions_count;
-                    }
-                }
-                actual_src_p = out_p;
-                actual_src_n = out_n;
+                if (mm.polarity_inverted) std::swap(out_p, out_n);
+                apply_transition(out_p, out_n, "mux_swap");
 
                 if (mm.package_delay_p_ps && mm.package_delay_n_ps) {
                     modeled_pkg_delay_p_sum += *mm.package_delay_p_ps;
@@ -907,20 +908,7 @@ ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
                     incoming_transition_name = sc.id.empty() ? (sp_in.ref + "/" + sn_in.ref) : sc.id;
                     incoming_transition_kind = sc.kind.empty() ? "series_passive" : sc.kind;
 
-                    // Detect swap if the physical output pin of P matches the declared N source of the next leg.
-                    const bool declared_crossed = (out_p == decl_src_n && out_n == decl_src_p);
-                    if (declared_crossed && !polarity_currently_inverted) {
-                        polarity_currently_inverted = true;
-                        ChannelPolarityEvent ev;
-                        ev.location = incoming_transition_name;
-                        ev.kind = "series_component_swap";
-                        ev.summary = "series component " + incoming_transition_name + " routes P to " +
-                                     canonical_pin_str(out_p) + " (declared N source of leg '" + leg_id + "')";
-                        st.polarity_events.push_back(std::move(ev));
-                        ++st.polarity_inversions_count;
-                    }
-                    actual_src_p = out_p;
-                    actual_src_n = out_n;
+                    apply_transition(out_p, out_n, "series_component_swap");
 
                     if (sc.package_delay_p_ps && sc.package_delay_n_ps) {
                         modeled_pkg_delay_p_sum += *sc.package_delay_p_ps;
@@ -952,19 +940,8 @@ ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
                     matched_transition = true;
                     incoming_transition_name = current_p_pin.ref + "/" + current_n_pin.ref;
                     incoming_transition_kind = "series_passive";
-                    if (same_refs_swapped && !polarity_currently_inverted) {
-                        polarity_currently_inverted = true;
-                        ChannelPolarityEvent ev;
-                        ev.location = incoming_transition_name;
-                        ev.kind = "series_component_swap";
-                        ev.summary = "implicit two-pin series passives " + incoming_transition_name +
-                                     " cross P/N into leg '" + leg_id + "'";
-                        st.polarity_events.push_back(std::move(ev));
-                        ++st.polarity_inversions_count;
-                    }
-                    actual_src_p = same_refs_swapped ? decl_src_n : decl_src_p;
-                    actual_src_n = same_refs_swapped ? decl_src_p : decl_src_n;
-
+                    apply_transition(same_refs_swapped ? decl_src_n : decl_src_p,
+                                     same_refs_swapped ? decl_src_p : decl_src_n, "series_component_swap");
                     ChannelUnmodeledPackageDelay u;
                     u.component = incoming_transition_name;
                     u.role = "series_passive";
@@ -1154,10 +1131,26 @@ ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
 
         // Per-leg ESD / test-pad T-stubs vs flow-through pads.
         const double max_stub_um = spec.max_stub_mm * 1000.0;
+        auto disconnected = [&](const std::string& label, const std::string& pad, const std::string& net) {
+            ChannelFinding f;
+            f.kind = "channel_esd_pad_disconnected";
+            f.check = "esd_stubs";
+            f.leg_id = leg_id;
+            f.leg = label;
+            f.component = pad;
+            f.summary = "Pad " + pad + " has no connection to the trunk of net " + net + ".";
+            lr.errors.push_back(f.summary);
+            lr.complete = false;
+            st.complete = false;
+            ++st.stub_violations_count;
+            add_finding(std::move(f));
+        };
+        // The declarations follow net names even if the physical P and N paths cross.
+        const bool reversed = !leg_spec.net_n.empty() && lr.net_p == leg_spec.net_n;
         measure_leg_stubs(pcb, leg_id, "P", lr.net_p, src_p_pad, actual_dst_p_pad, view.leg_p,
-                          leg_spec.esd_pads_p, max_stub_um, lr.stubs);
+                          reversed ? leg_spec.esd_pads_n : leg_spec.esd_pads_p, max_stub_um, lr.stubs, disconnected);
         measure_leg_stubs(pcb, leg_id, "N", lr.net_n, src_n_pad, actual_dst_n_pad, view.leg_n,
-                          leg_spec.esd_pads_n, max_stub_um, lr.stubs);
+                          reversed ? leg_spec.esd_pads_p : leg_spec.esd_pads_n, max_stub_um, lr.stubs, disconnected);
 
         for (const auto& sm : lr.stubs) {
             if (sm.stub_length_um > st.max_stub_um) st.max_stub_um = sm.stub_length_um;
@@ -1268,7 +1261,8 @@ ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
         last_dst_n = actual_dst_n_pad;
         last_comp = actual_dst_p_pad->footprint_ref;
 
-        if (!lr.complete) {
+        // An open pad already has a specific finding. Report a separate open leg only for the trunk.
+        if (!pair_rep.geometry_complete) {
             ChannelFinding f;
             f.kind = "channel_open_leg";
             f.check = "connectivity";
@@ -1543,7 +1537,7 @@ ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
     }
 
     // 6. ESD / test-pad T-stubs
-    if (!st.complete) {
+    if (!st.complete && st.stub_violations_count == 0) {
         st.check_esd_stubs.status = CheckStatus::Unavailable;
         st.check_esd_stubs.unavailable_reason = "channel connectivity incomplete";
         st.check_esd_stubs.summary = "ESD stub audit unavailable: channel incomplete";
@@ -1555,9 +1549,8 @@ ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
     } else {
         st.check_esd_stubs.status = CheckStatus::Fail;
         st.check_esd_stubs.findings_count = st.stub_violations_count;
-        st.check_esd_stubs.summary = std::to_string(st.stub_violations_count) + " stub(s) exceed " +
-                                     format_clean_num(spec.max_stub_mm, 3) + " mm limit (max " +
-                                     format_clean_num(st.max_stub_um / 1000.0, 3) + " mm)";
+        st.check_esd_stubs.summary = "Pad or stub failures: " + std::to_string(st.stub_violations_count) +
+                                     ". The stub limit is " + format_clean_num(spec.max_stub_mm, 3) + " mm.";
     }
 
     // 7. Uncoupled launch impedance compensation
