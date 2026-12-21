@@ -677,6 +677,11 @@ bool write_atomic_bytes(const fs::path& dst,
                         const std::vector<fs::path>& protected_paths,
                         const char* label,
                         std::ostream& err) {
+    if (lower_extension(dst) == ".kicad_pcb" && detail::kicad_editor_lock_exists(dst)) {
+        err << "preflight.editor-lock: " << detail::kicad_editor_lock_path(dst).string()
+            << ": Close KiCad before writing this board.\n";
+        return false;
+    }
     std::error_code ec;
     fs::path tmp;
     std::FILE* f = nullptr;

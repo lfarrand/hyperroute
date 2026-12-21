@@ -1671,6 +1671,18 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
         vi.unrouted_connections = final_grade.unrouted_connections;
         vi.drc_violations = final_grade.drc_violations;
     }
+    if (res.board_audit.si.check_impedance == CheckStatus::Unavailable) {
+        vi.checks_not_run.push_back("impedance");
+    }
+    if (res.board_audit.si.check_reference_planes == CheckStatus::Unavailable) {
+        vi.checks_not_run.push_back("reference_planes");
+    }
+    if (res.board_audit.si.check_return_vias == CheckStatus::Unavailable) {
+        vi.checks_not_run.push_back("return_vias");
+    }
+    if (std::string_view(res.board_audit.inside_corners.status()) == "not_run") {
+        vi.checks_not_run.push_back("inside_corners");
+    }
     res.verdict = classify_board_verdict(vi);
     // Align unified audit exit codes with HyperRoute's non-overlapping CLI contract:
     // 0 = clean, 2 = incomplete (outputs written), 3 = drc-failed (outputs written),
@@ -2153,6 +2165,9 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "    \"rule_checks\": " << v.rule_checks.to_json() << ",\n";
     o << "    \"reasons\": ";
     write_string_array_json(o, v.reasons);
+    o << ",\n";
+    o << "    \"checks_not_run\": ";
+    write_string_array_json(o, v.checks_not_run);
     o << ",\n";
     o << "    \"summary\": " << json_escape(v.summary) << ",\n";
     o << "    \"verdict\": " << json_escape(vname) << "\n";

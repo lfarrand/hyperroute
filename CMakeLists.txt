@@ -105,6 +105,7 @@ add_library(kr_core STATIC
   src/preflight.cpp
   src/zone_signature.cpp
   src/input_referee.cpp
+  src/workflow_parity.cpp
 )
 # The version, written once (project() above), reaches the code through a generated header.
 configure_file(include/kr/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/kr/version.hpp @ONLY)

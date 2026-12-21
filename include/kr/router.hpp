@@ -117,6 +117,7 @@ struct RouterOptions {
     std::vector<std::string> plane_specs;        // explicit NET:LAYER assignments
     double plane_share_um = 0.0;                 // hierarchical leader/follower plane-via sharing radius in um (0 = off)
     std::vector<std::string> plane_solid_nets;   // nets using solid pad connections (connect_pads yes) instead of thermals
+    bool plane_thru_hole_only = false;           // emit connect_pads thru_hole_only (solid SMD, thermal PTH) on non-solid zones
     std::vector<std::pair<std::string, double>> layer_copper_thickness_um;  // optional per-layer copper thickness from KiCadStackup
     // IPC-2152 copper-weight current sizing, plane stitching/return vias, and foreign obstacle zones (Step W3).
     // All off / empty by default so default routing stays 100% byte-identical.

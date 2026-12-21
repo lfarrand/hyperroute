@@ -286,8 +286,14 @@ void GridRouter::apply_power_planes(RouteResult& res) {
         if (pz.connect_pads_mode != "yes") {
             const Net& bn = work_.nets[static_cast<std::size_t>(pz.net)];
             static constexpr std::array<Vec2, 4> kSpokeDirs = {{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}};
+            auto is_th_pad = [](const Pad& p) {
+                return !p.copper.empty() && std::any_of(p.copper.begin(), p.copper.end(), [&](const auto& cs) {
+                    return cs.layer == -1 || cs.layer != p.copper.front().layer;
+                });
+            };
             for (int pi : bn.pads) {
                 const Pad& pad = work_.pads[static_cast<std::size_t>(pi)];
+                if (pz.connect_pads_mode == "thru_hole_only" && !is_th_pad(pad)) continue;
                 if (work_.pad_place(pad) != PadPlace::OnBoard) continue;
                 if (!point_in_polygon(pad.pos, pz.outline_dsn)) continue;
                 Box pad_bb;
