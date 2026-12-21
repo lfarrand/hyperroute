@@ -116,7 +116,7 @@ def extract_native_zones(pcb_text):
                     elif tok == "no":
                         pad_connection = "none"
                     elif tok == "thru_hole_only":
-                        pad_connection = "thermal"
+                        pad_connection = "thru_hole_only"
                 elif isinstance(tok, list) and len(tok) >= 2 and tok[0] == "clearance":
                     clearance = _mm_to_nm(tok[1])
         nm = _sexpr_child(node, "name")
@@ -133,6 +133,24 @@ def extract_native_zones(pcb_text):
             "name": zone_name,
         })
     return zones
+
+
+def _zone_connection_styles():
+    from kipy.board_types import ZoneConnectionStyle
+    return {"solid": ZoneConnectionStyle.ZCS_FULL, "thermal": ZoneConnectionStyle.ZCS_THERMAL,
+            "none": ZoneConnectionStyle.ZCS_NONE, "thru_hole_only": ZoneConnectionStyle.ZCS_PTH_THERMAL}
+
+
+def _zone_rules(zone):
+    connection = getattr(zone, "connection", None)
+    if connection is None:
+        pad_connection = zone.pad_connection
+    else:
+        style = connection.zone_connection
+        # Keep distinct IPC values if the native file has no equivalent.
+        pad_connection = next((name for name, value in _zone_connection_styles().items() if value == style), style)
+    return {"priority": zone.priority, "clearance": zone.clearance,
+            "min_thickness": zone.min_thickness, "pad_connection": pad_connection}
 
 
 def _zone_signature(z):
@@ -482,10 +500,7 @@ class LiveBoard:
             z.name = str(item["name"])
         pad_conn = item.get("pad_connection")
         if pad_conn and getattr(z, "connection", None) is not None:
-            from kipy.board_types import ZoneConnectionStyle
-            styles = {"solid": ZoneConnectionStyle.ZCS_FULL, "thermal": ZoneConnectionStyle.ZCS_THERMAL,
-                      "none": ZoneConnectionStyle.ZCS_NONE}
-            z.connection.zone_connection = styles[pad_conn]
+            z.connection.zone_connection = _zone_connection_styles()[pad_conn]
         elif pad_conn and hasattr(z, "pad_connection"):
             z.pad_connection = pad_conn
         try:
@@ -551,9 +566,10 @@ class LiveBoard:
 
         add_items = list(changes.get("add") or ())
         remove_items = list(changes.get("remove") or ())
-        if any(it.get("kind") == "zone" for it in add_items) and not self.supports_native_zone_commit():
+        if (any(it.get("kind") == "zone" for it in add_items + remove_items)
+                and not self.supports_native_zone_commit()):
             raise NotImplementedError(
-                "this KiCad IPC host does not support native zone creation in one commit"
+                "this KiCad IPC host does not support native zone changes in one commit"
             )
 
         create = []
@@ -615,7 +631,7 @@ class LiveBoard:
             has_zone_removals = any(it.get("kind") == "zone" for it in remove_items)
             tracks = [t for t in self.board.get_tracks() if type(t).__name__ == "Track"] if has_non_zone_removals else []
             vias = list(self.board.get_vias()) if has_non_zone_removals else []
-            zones = list(self.board.get_zones()) if has_zone_removals else []
+            zones = [z for z in self.board.get_zones() if not z.is_rule_area()] if has_zone_removals else []
             taken = set()
             problems = []
             for item in remove_items:
@@ -638,13 +654,12 @@ class LiveBoard:
                     }
                     want_pts = self._zone_outline_points(item)
                     found = []
+                    kinds = set()
                     for z in zones:
                         zid = getattr(getattr(z, "id", None), "value", None)
                         if zid is not None and zid in taken:
                             continue
-                        if want_id is not None:
-                            if zid == want_id:
-                                found.append(z)
+                        if want_id is not None and zid != want_id:
                             continue
                         znet = getattr(getattr(z, "net", None), "name", None)
                         if znet != item["net"]:
@@ -656,10 +671,11 @@ class LiveBoard:
                         if want_pts and (len(zpts) != len(want_pts)
                                          or not all(_near(a, b) for a, b in zip(zpts, want_pts))):
                             continue
+                        rules = _zone_rules(z)
+                        if any(item.get(key) is not None and item[key] != value for key, value in rules.items()):
+                            continue
                         found.append(z)
-                    kinds = {(getattr(getattr(z, "net", None), "name", ""),
-                              tuple(sorted(getattr(z, "layers", ()) or ())),
-                              tuple(self._existing_zone_points(z))) for z in found}
+                        kinds.add((znet, frozenset(zlayers), tuple(zpts), tuple(rules.items())))
                     where = want_pts[0] if want_pts else (0, 0)
                 else:
                     found = [v for v in vias

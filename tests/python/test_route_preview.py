@@ -514,6 +514,37 @@ class DrcSeparationAndApplyGateTest(unittest.TestCase):
         self.assertEqual(res["created"], 1)
         self.assertEqual(len(live.commits), 1)
 
+    def test_pair_tune_allows_retry_after_clean_rollback(self):
+        live = StatefulMockLive(fail_apply=RuntimeError("write failed"))
+        ctrl = rp.DiffPairTunePreviewController(
+            "USB", {}, {}, {"add": [make_track("D+", "F.Cu", 1, 1, 2, 1)]},
+            live=live, initial_state=rp.capture_board_state(live),
+        )
+        result = ctrl.apply()
+        self.assertFalse(result["applied"])
+        self.assertIn("unchanged", result["message"])
+        live.fail_apply = None
+        self.assertTrue(ctrl.apply()["applied"])
+
+    def test_pair_tune_blocks_retry_if_rollback_fails(self):
+        error = RuntimeError("write failed")
+        error.rollback_error = RuntimeError("drop failed")
+        live = StatefulMockLive(fail_apply=error)
+        changes = {"add": [make_track("D+", "F.Cu", 1, 1, 2, 1)]}
+        ctrl = rp.DiffPairTunePreviewController(
+            "USB", {}, {}, changes, live=live, initial_state=rp.capture_board_state(live),
+        )
+        result = ctrl.apply()
+        self.assertFalse(result["applied"])
+        self.assertIn("rollback", result["message"])
+        self.assertIn("write failed", result["message"])
+        self.assertIn("drop failed", result["message"])
+        self.assertNotIn("unchanged", result["message"])
+        self.assertNotEqual(ctrl.status, "open")
+        live.fail_apply = None
+        self.assertFalse(ctrl.apply()["applied"])
+        self.assertEqual(live.commits, [])
+
     def test_verification_failure_plan_failure_and_rollback_errors_block_apply(self):
         # 1. Pad identity drift fails verification
         preview, changes = self._build_drc_preview(include_new_drc=False, pad_drift=True)
@@ -1404,6 +1435,19 @@ class NativePluginTest(unittest.TestCase):
         board.push_commit.assert_called_once_with(board.begin_commit.return_value, "Add zone")
         board.get_zones.return_value = [new]
         self.assertEqual(live.plan({"remove": changes["add"]})[1], [new])
+
+        # The two thermal connection modes must stay distinct in the preview and the editor.
+        pth = zone.replace("connect_pads yes", "connect_pads thru_hole_only")
+        thermal = zone.replace("connect_pads yes", "connect_pads")
+        pair = hr_kicad.extract_native_zones("(kicad_pcb " + thermal + pth + ")")
+        self.assertEqual([z["pad_connection"] for z in pair], ["thermal", "thru_hole_only"])
+        preview = rp._native_changes(rt._noswig().parse_board(_kicad_board_shell(["", "GND"], "")), {"add": pair})
+        self.assertEqual([z["pad_connection"] for z in hr_kicad.extract_native_zones(preview)],
+                         ["thermal", "thru_hole_only"])
+        zones = live.plan({"add": pair})[0]
+        self.assertEqual(zones[1].connection.zone_connection, ZoneConnectionStyle.ZCS_PTH_THERMAL)
+        board.get_zones.return_value = zones
+        self.assertIs(live.plan({"remove": [pair[1]]})[1][0], zones[1])
 
     @unittest.skipUnless(os.environ.get("KR_ROUTER") and HAVE_KIPY and KICAD_CLI, "Router, KiCad CLI and kicad-python required")
     def test_fb_t2q_human_selected_part_one_undo(self):

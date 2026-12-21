@@ -1787,7 +1787,8 @@ def _native_changes(board, changes):
             names = zone_layers(item)
             clause = "layer" if len(names) == 1 else "layers"
             pts = " ".join("(xy %s)" % xy(p) for p in item["outline"])
-            mode = {"thermal": "", "solid": "yes", "none": "no"}[item.get("pad_connection", "thermal")]
+            modes = {"thermal": "", "solid": "yes", "none": "no", "thru_hole_only": "thru_hole_only"}
+            mode = modes[item.get("pad_connection", "thermal")]
             clearance = "" if item.get("clearance") is None else "(clearance %s)" % mm(item["clearance"])
             thickness = "" if item.get("min_thickness") is None else "(min_thickness %s)" % mm(item["min_thickness"])
             expr = (f'zone ({clause} {" ".join(map(quote, names))}) (priority {int(item.get("priority", 0))}) '
@@ -2291,9 +2292,16 @@ class DiffPairTunePreviewController:
             create, remove, notes = self.live.plan(copy.deepcopy(self.reviewed_changes))
             created, removed = self.live.apply(create, remove, commit_msg)
         except Exception as e:
-            msg = "Could not apply differential pair tuning; board unchanged.\n%s: %s" % (type(e).__name__, e)
+            rollback_error = getattr(e, "rollback_error", None)
+            if rollback_error is not None:
+                self.status = "rollback uncertain"
+                msg = ("KiCad could not apply the pair adjustment and did not confirm rollback. "
+                       "Check the board before you continue.\n%s\nRollback error: %s" % (e, rollback_error))
+            else:
+                msg = "KiCad could not apply the pair adjustment. The board is unchanged.\n%s: %s" % (type(e).__name__, e)
             self.last_block_reasons = [msg]
-            return {"applied": False, "stale": False, "reasons": [msg], "message": msg}
+            return {"applied": False, "stale": False, "reasons": [msg], "message": msg,
+                    "rollback_error": rollback_error}
         self.status = "applied"
         self.last_block_reasons = []
         self.apply_result = {

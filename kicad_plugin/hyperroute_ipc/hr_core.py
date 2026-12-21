@@ -320,8 +320,10 @@ def should_preview(ui, env):
 
 def _merge_native_zone_changes(before_pcb_path, after_pcb_path, changes):
     """Append native copper zone additions/removals from `--pcb-out` into `changes`."""
-    if not after_pcb_path or not os.path.isfile(after_pcb_path) or not os.path.isfile(before_pcb_path):
+    if not after_pcb_path:
         return changes
+    if not os.path.isfile(after_pcb_path):
+        raise Problem("The router did not write the requested board file %s." % after_pcb_path)
     with open(before_pcb_path, encoding="utf-8") as f:
         before_text = f.read()
     with open(after_pcb_path, encoding="utf-8") as f:
@@ -333,6 +335,27 @@ def _merge_native_zone_changes(before_pcb_path, after_pcb_path, changes):
         merged["remove"] = list(changes.get("remove") or ()) + list(zdiff["remove"])
         return merged
     return changes
+
+
+def _action_selection(action, live):
+    nets, refs = set(), set()
+    if action in ("route_selected_nets", "reroute_selected_parts"):
+        nets, refs = live.selection()
+        if action == "route_selected_nets" and not nets:
+            raise Problem("Select pads, tracks or parts first: their nets are routed.")
+        if action == "reroute_selected_parts" and not refs:
+            raise Problem("Select the parts you moved first.")
+    return nets, refs
+
+
+def _run_with_cancel(cmd, progress, cancel_file, poll_s):
+    def cancel_unless(keep_going):
+        if not keep_going and not os.path.exists(cancel_file):
+            open(cancel_file, "w").close()
+
+    return rt.run_router(cmd + ["--cancel-file", cancel_file],
+                         lambda p: cancel_unless(progress.update(progress_text(p))),
+                         tick=lambda: cancel_unless(progress.pump()), poll_s=poll_s)
 
 
 def run(
@@ -356,13 +379,7 @@ def run(
     if not router:
         raise Problem("hyperroute was not found. Put it in the plugin's bin/ folder, on the PATH, or set "
                       "HYPERROUTE to its path.")
-    nets, refs = set(), set()
-    if action in ("route_selected_nets", "reroute_selected_parts"):
-        nets, refs = live.selection()
-        if action == "route_selected_nets" and not nets:
-            raise Problem("Select pads, tracks or parts first: their nets are routed.")
-        if action == "reroute_selected_parts" and not refs:
-            raise Problem("Select the parts you moved first.")
+    nets, refs = _action_selection(action, live)
     original = live.path()
     name = os.path.splitext(os.path.basename(original))[0] if original else "board"
     copy = os.path.join(workdir, name + ".kicad_pcb")
@@ -426,7 +443,10 @@ def run(
                          or eff_settings.matching_audit.hygiene_audit
                          or eff_settings.matching_audit.html_audit_report))
             )
-            pcb_out = os.path.join(workdir, name + ".routed.kicad_pcb") if needs_native_out else None
+            if needs_native_out:
+                pcb_out = os.path.join(workdir, name + ".routed.kicad_pcb")
+                if os.path.exists(pcb_out):
+                    os.remove(pcb_out)
             plan_report = (
                 os.path.join(workdir, name + ".plan.report.json")
                 if (eff_autoroute or eff_settings.log_plan.plan_path or eff_settings.auto.single_verdict
@@ -470,15 +490,9 @@ def run(
                 plan_report=plan_report,
             )
         _, cmd = rt.router_command(router, dsn, ses, report_path, rules, act_args + ["--progress"])
-        cmd += ["--cancel-file", cancel_file]
-
-        def cancel_unless(keep_going):
-            if not keep_going and not os.path.exists(cancel_file):
-                open(cancel_file, "w").close()
-
-        cancel_unless(progress.update("Routing"))
-        code, err = rt.run_router(cmd, lambda p: cancel_unless(progress.update(progress_text(p))),
-                                  tick=lambda: cancel_unless(progress.pump()), poll_s=poll_s)
+        if not progress.update("Routing"):
+            open(cancel_file, "w").close()
+        code, err = _run_with_cancel(cmd, progress, cancel_file, poll_s)
         if code not in (0, 2) or not os.path.exists(ses):
             raise Problem("hyperroute exited with code %d.\n\n%s" % (code, err[-1500:]))
         with open(report_path, encoding="utf-8") as f:
@@ -639,6 +653,7 @@ def run_multi_candidate_preview(
     router = rt.find_router(HERE, env)
     if not router:
         raise Problem("hyperroute was not found.")
+    nets, refs = _action_selection(action, live)
     original = live.path()
     name = os.path.splitext(os.path.basename(original))[0] if original else "board"
     os.makedirs(workdir, exist_ok=True)
@@ -674,8 +689,8 @@ def run_multi_candidate_preview(
             extra = list(spec.get("extra_args") or ())
             act_args = router_args(
                 action,
-                set(),
-                set(),
+                nets,
+                refs,
                 cdir,
                 extra,
                 autoroute=bool(spec.get("autoroute", False)),
@@ -684,7 +699,13 @@ def run_multi_candidate_preview(
             _, cmd = rt.router_command(router, dsn, ses, report_path, rules, act_args + ["--progress"])
             if not progress.update("Routing candidate %d/%d: %s" % (idx + 1, len(candidate_specs), label)):
                 raise Problem("Cancelled during candidate routing: nothing was changed.")
-            code, err = rt.run_router(cmd, lambda p: progress.update(progress_text(p)), tick=progress.pump, poll_s=poll_s)
+            cancel_file = os.path.join(cdir, "cancel")
+            for stale in (ses, report_path, cancel_file):
+                if os.path.exists(stale):
+                    os.remove(stale)
+            code, err = _run_with_cancel(cmd, progress, cancel_file, poll_s)
+            if os.path.exists(cancel_file):
+                raise Problem("Cancelled during candidate routing. The board is unchanged.")
             if code not in (0, 2) or not os.path.exists(ses):
                 raise Problem("Candidate %s failed with code %d.\n\n%s" % (label, code, err[-1000:]))
             with open(report_path, encoding="utf-8") as f:
