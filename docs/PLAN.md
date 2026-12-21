@@ -45,6 +45,10 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**21 December 2026, against `main` = `b63f69ec` ([#331](https://github.com/lfarrand/hyperroute/pull/331)), item 148.**
+[PR #327](https://github.com/lfarrand/hyperroute/pull/327) records the Windows phase data for item 148.
+Of **202 items, 135 are done, 10 are in progress, 56 are open and 1 is blocked**.
+
 **21 December 2026, against `main` = `da5f5180` ([#392](https://github.com/lfarrand/hyperroute/pull/392)), item 150.**
 [PR #331](https://github.com/lfarrand/hyperroute/pull/331) completes item 150 (`done 2026-12-21`).
 Of **202 items, 135 are done, 9 are in progress, 57 are open and 1 is blocked**.
@@ -1484,7 +1488,7 @@ item's work can be done on a cloud machine.
 | 145 | Structure-aware fuzzing of the native `.kicad_pcb` reader with semantic assertions | CI | fuzz harness, kicad_pcb, CI workflow | 88 | open |
 | 146 | Static analysis, hardened standard library and targeted mutation testing in CI | CI | CI workflows, build files, tests | | open |
 | 147 | Fabrication-output connectivity check: Gerber and drill against the IPC-D-356 netlist | VM | tools, Python tests, BENCHMARK_HISTORY | 107, 167 | done 2026-12-20 |
-| 148 | Per-phase peak-memory and endgame retry telemetry in the report | CI, PC | page_alloc, router report, CLI, bench_history | | open |
+| 148 | Per-phase peak-memory and endgame retry telemetry in the report | CI, PC | page_alloc, router report, CLI, bench_history | | in progress |
 | 149 | Versioned dirty queue with bounded attempts for endgame and repair | VM, PC | router_endgame, router_repair, tests | 148 | open |
 | 150 | Thermal verification cases, independent trace comparison and routed-demo resources | CI, VM, PC | tests, thermal_dc, bench, docs | 45 | done 2026-12-21 |
 | 151 | Sub-layers through thick dielectric in the thermal solver | CI, VM | thermal_dc, tests | 45, 150 | open |
@@ -9752,20 +9756,19 @@ Sever an annulus, shift drill registration and mislabel an island while leaving 
 
 ### 148. Per-phase peak-memory and endgame retry telemetry in the report
 
-**Status:** open
+**Status:** in progress
 
-**Draft (2026-12-20).** The report and history now include the process peak at each phase
-boundary, array capacities and attempts per source pad. See [the profile](ARCHITECTURE.md)
-for the scope. Native Linux `clang++-18` checks verified the full `hyperroute` and `kr_tests`
-builds with `-DKR_WERROR=ON`. Synthetic multi-net small boards confirmed non-null phase memory
-(`peak_working_set_bytes >= grid_bytes`), all four array capacities, exact `1t == 4t == 8t`
-and `--speculate 3` retry histograms, and byte-identical `.ses` files against `main`
-(`e59f0390`). Changed-line coverage reached `97.1%` in C++ and `100.0%` in Python. The
-histogram does not show whether nearby copper changed between attempts. Keep item 149 open
-until the repeat work is measured.
+**Windows measurements (2026-12-21).** The [phase records](../bench/sweeps/2026-12-21_item148-memory-retries/README.md)
+cover all 29 boards and synthetic `video` at 4× and 16×. The PC was in use.
+All 29 default sessions, routed counts and expansions matched `pc/0034` and `krt-boards/0027`.
+KiCad 10.0.9 found zero new DRC violations. The [profile](ARCHITECTURE.md) gives the scope of each counter.
 
-**Pending.** Measure overhead below `0.1%` in an exclusive PC timing slot. Record all 29
-boards and tiled `video` at `4×` and `16×` on the PC.
+For item 149, the `endgame` phase had zero repeat attempts and zero exact repeat expansions on all 31 inputs.
+The 29 boards had 1,394 endgame attempts. The synthetic boards had 1,218 and 4,646.
+Repair alone used 24.81% of its expansions on exact repeats. Failed exact repeats used 5.60% of repair expansions.
+
+**Pending.** Check the 0.1% overhead limit under M2 in an exclusive PC slot.
+Include the new fields in the next available PC history records for both suites.
 
 **PR review (2026-12-17).** Keep #63’s `pool_tasks`, `pool_stolen`, `worker_busy_seconds` and `conflict_nets` when `tools/bench_history.py` condenses each phase from `src/cli.cpp`. Test zero and absent fields separately. Exclude scheduling and timing fields from route identity. Measure the corridor profile separately in 180.
 

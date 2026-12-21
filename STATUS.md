@@ -1,10 +1,14 @@
 # HyperRoute: status
 
-**2026-12-21, after [#392](https://github.com/lfarrand/hyperroute/pull/392) (`da5f5180`), item 150.**
+**2026-12-21, after [#331](https://github.com/lfarrand/hyperroute/pull/331) (`b63f69ec`), item 148.**
 The [plan](docs/PLAN.md#4-the-items) has **135 completed items out of 202**.
-Of the remaining 67, 9 are in progress, 57 are open and item 5 is blocked.
+Of the remaining 67, 10 are in progress, 56 are open and item 5 is blocked.
 The default router completed 15 of 29 boards. KiCad 10.0.9 counted 30 open
 connections on the demos and 748 on the KRT boards, with no new DRC violations.
+
+**21 December 2026.** [PR #327](https://github.com/lfarrand/hyperroute/pull/327) keeps item 148 in progress.
+The [Windows records](bench/sweeps/2026-12-21_item148-memory-retries/README.md) cover 29 boards and two synthetic boards.
+The PC was in use. The exclusive overhead check and the next PC history records remain open.
 
 **21 December 2026.** [PR #331](https://github.com/lfarrand/hyperroute/pull/331) completes item 150 (`done 2026-12-21`).
 The [thermal verification record](bench/sweeps/2026-12-19_item150-thermal/README.md) includes the plate, disc, FieldCraft trace and Windows resource measurements for `ecc83-pp`.
@@ -676,7 +680,7 @@ are not done.
 ## Order of work
 
 The plan's section 4 gives the reasons and dependencies. 67 items remain
-(`9` in progress, `57` open, `1` blocked).
+(`10` in progress, `56` open, `1` blocked).
 
 1. Wave 1 covers **17** (`W5` awaits item 5), **41** (`C10` / `C11`), **81** (`MC9` synthetic losses, fragment joins and timing), and **82** (`MC10` Track A IBS measurements).
 2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements), **84** (`GPU2` synthetic screen complete), and **5** (Lee's boards for `W5` and real-board `GPU2` evaluation).
@@ -703,7 +707,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 - **Historical snapshot, 2026-12-17, `405fe26a`.** The [numbered plan](docs/PLAN.md) includes the research in PRs #260 and #265. The [93-step queue](docs/NEXT_STEPS.md) still has 80 done. Of the four open steps, `C10` is ready and `C11`, `W5` and `V1` have unmet dependencies. Five steps are in progress, three wait for Lee and one is conditional.
 - **Router fix.** [PR #264](https://github.com/lfarrand/hyperroute/pull/264) fixed the soft keep-away data race reported by ThreadSanitizer on #260. The PR reports five passing ThreadSanitizer runs and 29 unchanged default sessions. Only the targeted tests exercise the race.
 - **Item 89 (done 2026-12-17).** [PR #270](https://github.com/lfarrand/hyperroute/pull/270) adds the M2 checks, SWIG-free scores, refill controls, compact reports and placement zones. [CI](https://github.com/lfarrand/hyperroute/actions/runs/50063031659/job/154338507253) reported 94% Python coverage at `1defdb06`.
-- **In progress (9 plan items, `7, 17, 41, 81–84, 94, 96`)**
+- **In progress (10 plan items, `7, 17, 41, 81–84, 94, 96, 148`)**
   - **7 (`P1`):** IPC plugin merged; awaits Lee's live KiCad GUI edit-loop check on the PC (`< 10 s`, single undo).
   - **17 (`W5`):** `W1` settled, `W2` (`#208`) and `W3` (`#210`, `#225`, `#240`) merged; `W5` post-refill power copper verification awaits Lee's private boards (`W4`, item `5`).
   - **41 (`C10` / `C11`).** [PR #274](https://github.com/lfarrand/hyperroute/pull/274) closes two of the 32 demo connections from [PR #263](https://github.com/lfarrand/hyperroute/pull/263). The [pad list](bench/sweeps/2026-12-17_c10-final-access/demo_pads.csv) shows 24 open connections on `video`, four on `StickHub` and two on `interf_u`. Step C10 needs a fix or physical evidence for each. Step C11 follows C10.
@@ -723,11 +727,12 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **84 (`GPU2`).** The [synthetic screen](bench/sweeps/2026-12-17_gpu2-synthetic/README.md) passed on the RX 9070 XT. KiCad 10.0.9 found zero new errors and zero opens on both 300-net boards. The 5,000-net carrier passed the escape and layer checks only. Full routing, real boards (`W4`) and exclusive Step M2 tests remain open.
   - **94.** [Escape lanes](bench/sweeps/2026-12-19_item94-escape-lanes/README.md) lost 25 connections overall and used 264 more vias. Check OrangeCrab and Glasgow, recovery after smoothing, GND negotiation, pruning and rollback before exclusive PC tests.
   - **96.** [Solver and placement checks](bench/sweeps/2026-12-17_item96-thermal-placement/README.md) reached 2,000 parts and over 250,000 cells. Mesh refinement, independent labels, platform tests and exclusive profiles remain.
+  - **148.** The Windows phase data show no repeat attempts in the endgame. The exclusive M2 overhead check remains open.
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Test local blockers on the 13 pads where the audit found a full-width exit only without the saved copper.
-- **Open (57 plan items, `20, 92, 95, 103, 106, 109–113, 116, 118–123, 128, 129, 131–139, 142–146, 148–149, 151, 155–156, 162, 169, 171, 177, 179, 181, 183–185, 187, 189, 193–195, 197, 199–202`)**
+- **Open (56 plan items, `20, 92, 95, 103, 106, 109–113, 116, 118–123, 128, 129, 131–139, 142–146, 149, 151, 155–156, 162, 169, 171, 177, 179, 181, 183–185, 187, 189, 193–195, 197, 199–202`)**
   - **20 (`V1` / `V2`).** Item 20 needs the live plugin check in item 7 and both release gates at the proposed tag commit.
   - **Phases R, S, T.** Open work covers pre-ship checks (`92, 95`), Copperhead features (`103, 106, 109–113`) and `kicad-pcb-workflow` features (`116, 118–123`).
-  - **Phase U (`128, 129, 131–139, 142–146, 148–149`) and decision 42 (`162`).** Item 130 is done. Item 128 is below its threshold. Item 131 has 69 same-bus cases. Item 136 can use the KiCad 10.0.9 reference results. Use KiCad 11 only for comparison. The migration requires a change to decision 42.
+  - **Phase U (`128, 129, 131–139, 142–146, 149`) and decision 42 (`162`).** Item 130 is done. Item 128 is below its threshold. Item 131 has 69 same-bus cases. Item 136 can use the KiCad 10.0.9 reference results. Use KiCad 11 only for comparison. The migration requires a change to decision 42.
   - **Phase V (`151, 155–156`).** Items 150, 152 to 154 and 157 to 161 are done. Three thermal items remain.
   - **Phase W (`169, 171`).** Items 147, 163, 164, 165, 166, 167, 168 and 170 are done. Rated heatsinks and chassis contacts (`169`) and preview replay (`171`) can start now.
   - **Phase X (`177, 179, 181, 183`).** Items 174, 175, 176, 178, 180 and 182 are done (leaving 177 waiting only for item 5). Check the placement and current models against independent references. Test the sequential stop rule at scale. Trace KRT losses by pad. The current comparison in 177 and thermal loop in 179 need Lee’s boards.
