@@ -9,6 +9,46 @@ python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600
 Every version's results are kept in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md), one table per
 version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
 
+## Item 5. Private MPS boards (21 December 2026)
+
+KiCad 10.0.9 counted **3,316 of 3,950 connections** and zero new DRC errors on four private boards.
+The [sweep](../bench/sweeps/2026-12-21_item5-mps-corpus/README.md) lists all 29 initial rule notes, input revisions and session hashes.
+The [record](../bench/history/lee-boards/0001_2026-12-21_mps-private-boards_d02ed31.json) excludes private net lists and rule expressions.
+Lee keeps the projects outside HyperRoute. All runs used ordinary pages on the **PC in use**. Times give no speed comparison.
+
+| Board | Routed | Open | Vias | Track mm | A* expansions | New DRC | Stored vias | Stored track mm | Stored open |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 13s-bms | 123/124 | 1 | 145 | 2,038.3 | 33,366,706 | 0 | 0 | 89.1 | 96 |
+| MPS_Switching_Cell_Controller | 2,179/2,227 | 48 | 1,431 | 18,050.9 | 3,785,038,775 | 0 | 2,819 | 17,192.1 | 103 |
+| MPS_Switching_Cell | 647/1,231 | 584 | 254 | 8,599.0 | 218,271,516 | 0 | 1,515 | 11,976.1 | 0 |
+| FaradynePortCell | 367/368 | 1 | 205 | 1,902.5 | 65,572,712 | 0 | 1,197 | 1,506.5 | 0 |
+
+The source boards include their original copper and fills. The benchmark removes tracks, vias and pours.
+KiCad measures connections after import. All four sessions and expansion counts matched at one and four threads.
+The 12-layer controller used all four workers with the default scratch budget (item 95).
+
+The first cell route failed with 330 clearance and 28 creepage errors.
+The DSN harness now passes grouped net selectors, plated-object minima and conservative clearance floors for selected creepage rules.
+The cell lost 442 connections against that invalid route. Items 67 and 142 cover rule scope and surface checks.
+The 11 mm floor applies on all layers and can rule out legal paths.
+
+| Board | Open connections with pours stripped | Plan items |
+|---|---|---|
+| BMS | One fine-pitch conflict | 70, 128 |
+| Controller | 46 congestion, one fine-pitch conflict, one clear path | 81, 82, 84, 94, 128 |
+| Cell | 60 without terminals, 439 ambiguous, 85 absent from the DRC list | 67, 127, 128, 183 |
+| Port | One open that only KiCad reported | 37, 52, 127 |
+
+With `--keep-pours`, KiCad found zero new errors after refill on all three boards.
+The controller left 211 open (1,209/1,420), the cell 675 (481/1,156) and the port 58 (180/238).
+Refill changes the initial connection count. At least 302 opens belong to nets left to pours.
+Item 17 must check each pad and tap. Items 177 and 179 still need independent load and thermal evidence.
+
+The [synthetic controls](../bench/history/synthetic-mps/0001_2026-12-21_mps-widths-and-clearances_644a7bc.json) gave 2,392/2,610 and zero new errors across 17 cases.
+Decision 15 uses widths of 1 and 3 mm and clearances of 2 and 8 mm.
+Only two demos had room for 2 mm. None had an eligible 8 mm gap.
+These synthetic cases do not measure MPS performance.
+
 ## Item 112, designer comparison (19 December 2026)
 
 The [live check](../bench/sweeps/2026-12-21_item112-29boards/README.md) on 21 December 2026 used KiCad 10.0.9 and 16 threads.

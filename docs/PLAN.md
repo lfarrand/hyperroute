@@ -1293,7 +1293,7 @@ kept for the record.
 | 12 | Keep item numbers and add 21 to 26, or renumber in order of work? | Keep. | Other documents and the benchmark records' labels cite items by number. | Lee prefers one numbered order: renumber, and fix every citation in the same pull request. |
 | 13 | A weekly run of all 8 demos in CI (item 26)? | Yes, weekly and by hand, not required on pull requests. Measured in item 26: 13 to 17 runner minutes a run (two runs; the guess was 30 to 60), plus one run for each pull request that edits the baselines. | G4. | Lee prefers the minutes: the run is by hand only, before a release. |
 | 14 | Should the planner and incremental gates also run on pull requests that touch their source files (item 21)? | Yes, by path filter, not as required checks. | G2: "run it by hand before merging" was not done for #17 or #18. | Lee prefers the minutes: the rule stays a rule. |
-| 15 | The synthetic high-voltage stand-in (item 25): what widths and clearances? | Proposals in the item, taken from the rules corpus already here (a 1.5 mm clearance rule and a wide POWER class), plus one wider and one higher step. As built by item 25: POWER at 0.8 and 1.6 mm, HV clearance at 1.5 and 3.0 mm. Still Lee's to decide; since 2026-11-20 the figures are options (`--stand-in --power-widths MM,MM --hv-clearances MM,MM`), so real classes need no code change. | Lee's real figures are not in the repository. | Lee gives the classes of a real board: the stand-in uses those. |
+| 15 | **Settled by Lee, 2026-12-21.** Which values apply to the synthetic stand-in? | Use MPS widths of 1.0 and 3.0 mm and HV clearances of 2.0 and 8.0 mm. | `synthetic-mps/0001` records 17 cases. No eligible demo net had 8 mm of clearance. | Use a separate series for other values or source files. |
 | 16 | **Reversed by Lee, 2026-11-20** ("we should be taking advantage of parallelisation"): the cores come first. Items 27, 12 and 13 are taken before items 9, 14 and 10 when sessions are short (section 4). The row as it stood: Speed that the VM can measure (items 9 and 11) before thread scaling (item 13)? | Yes: item 13 is the eleventh, after the ten. | The target is set on the 2-core VM, and the 8-thread figures of items 12 and 13 cannot be measured until a session can run the Windows build on the PC. | Lee gives the PC's core count and a way to run the build there: item 13 moves ahead of item 14, and item 12's build-out is judged on the PC. |
 | 17 | Is the plugin (item 7) outside the next ten? | Yes. It is not counted in the ten and can run beside them in a session of its own. | Lee asked for performance and completeness; the plugin is neither, though it is how the re-route in seconds reaches him. | Lee wants it first: it goes to the head of the order. |
 | 18 | What "match and exceed the other routers" means. | On every demo: no new DRC violation; at least as many routed as any other router routes there cleanly; and no slower than the fastest router that routes at least as many cleanly. Times of routers that leave violations are shown beside and are to be passed where the cores allow, without a promise. In total at least 2835/2875 (fastroute: 2818, with violations) and all 8 demos in under 622 s on the 2-core VM (AutoRoute's total; the phase C targets come to about 430 s). The bar per board is in section 1, "2026-11-20". **Proposal for the PC, not in force until Lee sets it (item 35, 2026-11-21).** Measured, one run, record `pc/0001`: all 8 demos in 268.0 s. Proposed: all 8 demos in under 90 s on the PC, with the 2835/2875 bar kept. The 90 s is the implementing agent's figure (about 3x), with no measurement behind it. Until Lee sets a total for the PC, the bar above stands as written. | It is the comparison Lee asked for, held to this project's own rule that a new violation is a regression. | Lee sets another bar, or another router's new version moves it: the comparison is re-run and the table follows. |
@@ -1378,7 +1378,7 @@ item's work can be done on a cloud machine.
 | 2 | Checks that nothing performs today | CI | CI, tests, tools, version | | done 2026-11-18 |
 | 3 | Per-phase profile, round-trip timing, thread sweep | VM, PC | router report, bench tools | 1 | done 2026-11-18 |
 | 4 | Split `router.cpp` (pure move) | CI | router | 3 | done 2026-11-18 |
-| 5 | Lee's boards as the second corpus | VM, Lee | corpus | 25, Lee | blocked |
+| 5 | Lee's boards as the second corpus | PC | corpus | 25 | done 2026-12-21 |
 | 6 | Incremental routing in the engine | VM | router, reader, writer, CLI | 4 | done 2026-11-19 |
 | 7 | Plugin on the IPC API, with incremental modes | VM, PC | plugin, exporter | 6 | in progress |
 | 8 | A* memory layout and heap, identical output | VM | router search | 3, 4 | done 2026-11-19 |
@@ -1592,15 +1592,14 @@ approved `--wide-batch` default promotion (`64`) and Phase P CPU compute. Where 
 than a wave has items, take them in the order the wave lists them.
 
 1. **Wave 1 (active in-progress compute & demo completion closeout):**
-   **17** (`W1`–`W3` merged; `W5` post-refill verification awaits item 5),
+   **17** (`W1`–`W3` merged; `W5` can use the MPS refill results),
    **41** (check the 30 open demo connections in `C10` and set the final limits in `C11`),
    **81** (`MC9` recover the synthetic losses and join fragments before timing), and
    **82** (`MC10` Track B passed, Track A needs exclusive IBS measurements).
    (Items 14, 15, 18, 42–49, 53, 55, 61, 64–72, 79, 80, and 85–87 closed `done 2026-12-16`.)
-2. **Wave 2 (scoped GPU Phase 2 & Lee's corpus):**
-   **83** (`GPU1` Phase 1 MIS engine merged; Phase 2 RX 9070 XT kernel after 81),
-   **84** (`GPU2` synthetic screen complete, full routing and exclusive tests remain), and
-   **5** when Lee's boards arrive (unblocking 17's `W5` and the real-board evaluation in 84).
+2. **Wave 2 (scoped GPU Phase 2):**
+   **83** (`GPU1` Phase 1 MIS engine merged; Phase 2 RX 9070 XT kernel after 81) and
+   **84** (`GPU2` synthetic screen complete, MPS evaluation and exclusive tests remain).
 3. **Wave 3 (`v0.2` release gate):**
    **20** (`v0.2.0` release after the live plugin check in 7 and a green full gate and release dry run at the proposed tag commit).
 4. **Wave 4 (Phase R pre-ship hardening, CLI/plugin, recovery and scaling follow-ups, audited from PRs #1–#252):**
@@ -1627,7 +1626,7 @@ than a wave has items, take them in the order the wave lists them.
    Coordinate changes in shared CLI and report files.
 10. **Wave 10 (Phase X, PR follow-ups).**
     **177**, **179**, **181** and **183**.
-    Items 174, 175, 176, 178, 180 and 182 are done. Start 181 independently. Item 177 waits only for 5.
+    Items 174, 175, 176, 178, 180 and 182 are done. Start 177 and 181 independently.
     Item 179 follows 17 and 177.
     Item 183 uses the current pad ledger from 127.
 11. **Wave 11 (Phase Y, AI layout benchmark research).**
@@ -1728,7 +1727,6 @@ flowchart LR
     i187["187 Unmatched net-class pattern and slash check"]
   end
   subgraph later ["Boards, editor, power, release and demos"]
-    i5["5 Private boards and current data (blocked)"]
     i7["7 Test one undo in the live editor (in progress)"]
     i17["17 Check refilled power copper on item 5 boards (in progress)"]
     i20[20 v0.2 release]
@@ -1743,12 +1741,14 @@ flowchart LR
   i20 --> i137
   i148 --> i149
   i136 --> i162
-  i5 --> i177
   i17 --> i179
   i177 --> i179
   i83 --> i202
   i84 --> i202
 ```
+
+**21 December 2026, item 5.** The graph now has 50 unfinished items and 13 dependencies.
+Item 177 can start. Of 202 items, 152 are done, 9 are in progress, 41 are open and none are blocked.
 
 **21 December 2026, item 197.** [PR #359](https://github.com/lfarrand/hyperroute/pull/359) adds the semantic pin-1 and connector-polarity silkscreen audit.
 Of **202 items, 151 are done, 9 are in progress, 41 are open and 1 is blocked**.
@@ -1873,7 +1873,7 @@ Item 199 has no open dependency. Items 200 and 201 each need the list from item 
 **20 December 2026, Phase Z.** The graph shows 106 unfinished items and 60 dependencies after adding seven Phase Z items (`192–198`) and seven arrows onto `7536b774` (`#346`, which had 99 unfinished items and 53 dependencies). Item 197 has no open dependency.
 
 **20 December 2026, Phase Y.** The graph shows 99 unfinished items and 53 dependencies after adding eight Phase Y items (`184–191`) and seven arrows onto `165cd5e3` (`#293`, which had 91 unfinished items and 46 dependencies). Items 184, 185 and 191 have no open dependency.
-Labels identify work in progress and the one blocked item. Unmarked items are open.
+Labels identify work in progress. Unmarked items are open.
 Items 41, 94 and 96 now show the remaining work after their partial results.
 
 **2026-12-18, items 91 and 173.** Items 176 and 181 can start. Only item 174 still blocks item 182.
@@ -2250,32 +2250,21 @@ workers read. No routing change, so no benchmark record.
 
 ### 5. Lee's boards as the second corpus
 
-**Status:** blocked
+**Status:** done 2026-12-21
 
-**Why.** Finding 4 of the reassessment. Its results may reorder items 10, 15 and 17.
+**Result.** Lee keeps the four MPS projects on his PC outside HyperRoute (decision 1).
+The [findings](BENCHMARKS.md#item-5-private-mps-boards-21-december-2026) compare each result with the original copper.
+KiCad 10.0.9 counted 3,316/3,950 connections and zero new errors in `lee-boards/0001`.
+All three refill trials also had zero new errors. Item 17 must still check the open pour connections.
 
-**Do.** The tooling was built by item 25 on 2026-11-19, so what is left starts with putting the
-boards in a folder:
-- `python3 tools/corpus.py manifest DIR --keep-pours BOARD...` (name the boards to route with
-  their pours kept), then `python3 tools/bench.py --router build/hyperroute --boards DIR
-  --route-timeout S --json run.json -- --time-limit-s S`, then
-  `python3 tools/bench_history.py record run.json --series lee-boards ...`. The manifest gives
-  the rule notes; [BENCHMARKS.md](BENCHMARKS.md#a-corpus-of-your-own-boards) has the details.
-- Once real classes are known, decision 15: the stand-in is made with them
-  (`tools/rule_corpus.py OUT --stand-in --power-widths MM,MM --hv-clearances MM,MM`) and recorded
-  as a series of its own (a set with other figures is another set, not a next run of
-  `synthetic-hv`).
-- Per board, beyond what the run records (routed count, time, new DRC, rule notes): add
-  `--explain-unrouted` to the `bench.py` command for a table of each pad left and why; the
-  comparison with Lee's own routing (vias, track length, and the connections each leaves open)
-  is in every run's output and record where the board comes routed. Both are in the tooling
-  since 2026-11-20 and have been run on synthetic boards only.
-- A findings section in `docs/BENCHMARKS.md`: what failed and which item covers it.
+The [sweep](../bench/sweeps/2026-12-21_item5-mps-corpus/README.md) maps the 29 original rule notes and all open connection categories to plan items.
+Decision 15 gave 17 synthetic cases in `synthetic-mps/0001`. No demo had an eligible 8 mm gap.
+Item 177 needs reference loads. Item 179 needs thermal evidence.
 
-**Tests.** Item 25's; none new unless a board needs a tool change.
+**Tests.** Two regression tests cover grouped selectors, conservative creepage floors and plated objects near tracks.
+The four stripped sessions matched at one and four threads, including the expansion counts.
 
-**Done when.** Every board round-trips with 0 new DRC, results are recorded, and each gap is mapped
-to an item or added as a new one. Blocked on decision 1.
+**Done when.** Every board round-trips with zero new DRC errors, the records exist and each gap has a plan item.
 
 **First board, 2026-11-24 (roadmap step 31).** Lee's first private board ran on
 HyperRoute `d9a879a` with the project's own harness. Each configuration ran once, on the PC
@@ -2290,7 +2279,7 @@ verifier removed 20 to 41 nets for via-hole spacing. How many a search change wo
 is unknown. The scratch budget limited this grid to one worker (items 12 and 31).
 Congestion remains under items 14, 15 and 39. A net-specific keep-out on one layer and a
 different-net hole rule are gaps near item 17. Differential-pair routing and length matching
-remain outside the plan. Item 5 stays open pending the corpus decision and the remaining boards.
+remain outside the plan. At that date, the corpus decision and the other boards were still pending.
 
 ### Phase B: iteration workflow
 
