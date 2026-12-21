@@ -1,10 +1,15 @@
 # HyperRoute: status
 
-**2026-12-21, after [#398](https://github.com/lfarrand/hyperroute/pull/398) (`148472de`), item 169.**
-The [plan](docs/PLAN.md#4-the-items) has **140 completed items out of 202**.
-Of the remaining 62, 9 are in progress, 52 are open and item 5 is blocked.
+**2026-12-21, after [#391](https://github.com/lfarrand/hyperroute/pull/391) (`d6bede45`), item 156.**
+The [plan](docs/PLAN.md#4-the-items) has **141 completed items out of 202**.
+Of the remaining 61, 9 are in progress, 51 are open and item 5 is blocked.
 The default router completed 15 of 29 boards. KiCad 10.0.9 counted 30 open
 connections on the demos and 748 on the KRT boards, with no new DRC violations.
+
+**21 December 2026.** [PR #341](https://github.com/lfarrand/hyperroute/pull/341) completes item 156 (`done 2026-12-21`).
+The [C++ example](docs/USER_GUIDE.md#compare-thermal-edits-in-c) shows how to request heat paths and compare via arrays, copper fill, copper weight and part loads.
+The [four cases](bench/sweeps/2026-12-20_item156-verify/README.md) use the item 49 power fixture and KiCad 10.0.9 demos.
+The temperatures are simulated. The edits leave the board and the default report unchanged.
 
 **Item 169 (done 2026-12-20).** [PR #391](https://github.com/lfarrand/hyperroute/pull/391) adds opt-in rated heatsinks and explicit chassis contacts in `include/kr/thermal_contacts.hpp` and `src/thermal_contacts.cpp`, with additive hooks in `thermal_dc` and `thermal_placement`. Active contacts mask covered convection and radiation once, solve nonlinear `R_sa(Q)` curves, report per-contact heat flows, sink temperatures, residuals, assumptions and simulated rises with and without the sink, and give unconfirmed or gapped contacts zero cooling credit. Removing contacts restores the baseline bit-for-bit. Default routing did not change. All temperatures are simulation results.
 
@@ -696,8 +701,8 @@ are not done.
 
 ## Order of work
 
-The plan's section 4 gives the reasons and dependencies. 62 items remain
-(`9` in progress, `52` open, `1` blocked).
+The plan's section 4 gives the reasons and dependencies. 61 items remain
+(`9` in progress, `51` open, `1` blocked).
 
 1. Wave 1 covers **17** (`W5` awaits item 5), **41** (`C10` / `C11`), **81** (`MC9` synthetic losses, fragment joins and timing), and **82** (`MC10` Track A IBS measurements).
 2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements), **84** (`GPU2` synthetic screen complete), and **5** (Lee's boards for `W5` and real-board `GPU2` evaluation).
@@ -706,7 +711,7 @@ The plan's section 4 gives the reasons and dependencies. 62 items remain
 5. Wave 5 (Phase S Copperhead feature-parity additions and existing-item follow-ups): **103**, **106**, **109**, **110**, **111**, **112** and **113** (items 93, 98, 102, 104, 108 and 115 are done; all remaining Phase S items have no open dependency).
 6. Wave 6 (Phase T `kicad-pcb-workflow` feature-parity additions and existing-item follow-ups): **116**, **118**, **119**, **120**, **121**, **122** and **123** (items 124 and 126 are done; 118 follows 17).
 7. Wave 7 (Phase U, the 2026-12-16 research round): **128**, **129**, **131**, **132**, **133**, **134**, **135**, **136**, **137**, **138**, **139**, **142**, **143**, **144**, **145**, **146**, **148**, **149** and **162** (item 130 is done; 135 follows 134; 139 follows 138; 149 follows 148; 145 can now start; 147 moves to Wave 9; 137 follows 20 and 7; fourteen Phase U items have no open dependency. Item 162 follows 136. Decision 42 keeps all remaining work on KiCad 10.0.9).
-8. Wave 8 (Phase V, the 2026-12-16 trawl of FYTA and Sculta): **151** and **156**. Items 150, 152 to 155 and 157 to 161 are done. Both open items can start now.
+8. Wave 8 (Phase V, the 2026-12-16 trawl of FYTA and Sculta): **151**. Items 150 and 152 to 161 are done. Item 151 can start now.
 9. Wave 9 (Phase W plus fabrication verification) covers **171**. Items 147, 163, 164, 165, 166, 167, 168, 169 and 170 are done. Start 171 independently.
 10. Wave 10 (Phase X) covers **177**, **179**, **181** and **183**. Items 174, 175, 176, 178, 180 and 182 are done. Start 181 independently. Item 177 waits only for 5. Item 179 follows 17 and 177. Item 183 can use the item 127 ledger.
 11. Wave 11 (Phase Y) covers **184**, **185**, **187** and **189**. Items 147, 186, 188, 190 and 191 are done. Start 184, 185, 187 and 189 independently.
@@ -745,11 +750,11 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **94.** [Escape lanes](bench/sweeps/2026-12-19_item94-escape-lanes/README.md) lost 25 connections overall and used 264 more vias. Check OrangeCrab and Glasgow, recovery after smoothing, GND negotiation, pruning and rollback before exclusive PC tests.
   - **96.** [Solver and placement checks](bench/sweeps/2026-12-17_item96-thermal-placement/README.md) reached 2,000 parts and over 250,000 cells. Mesh refinement, independent labels, platform tests and exclusive profiles remain.
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Test local blockers on the 13 pads where the audit found a full-width exit only without the saved copper.
-- **Open (52 plan items, `20, 92, 95, 103, 106, 109–113, 116, 118–123, 128, 129, 131–139, 142–146, 148–149, 151, 156, 162, 171, 177, 179, 181, 183–185, 187, 189, 193–195, 197, 202`)**
+- **Open (51 plan items, `20, 92, 95, 103, 106, 109–113, 116, 118–123, 128, 129, 131–139, 142–146, 148–149, 151, 162, 171, 177, 179, 181, 183–185, 187, 189, 193–195, 197, 202`)**
   - **20 (`V1` / `V2`).** Item 20 needs the live plugin check in item 7 and both release gates at the proposed tag commit.
   - **Phases R, S, T.** Open work covers pre-ship checks (`92, 95`), Copperhead features (`103, 106, 109–113`) and `kicad-pcb-workflow` features (`116, 118–123`).
   - **Phase U (`128, 129, 131–139, 142–146, 148–149`) and decision 42 (`162`).** Item 130 is done. Item 128 is below its threshold. Item 131 has 69 same-bus cases. Item 136 can use the KiCad 10.0.9 reference results. Use KiCad 11 only for comparison. The migration requires a change to decision 42.
-  - **Phase V (`151, 156`).** Items 150, 152 to 155 and 157 to 161 are done. Two thermal items remain.
+  - **Phase V (`151`).** Items 150 and 152 to 161 are done. One thermal item remains.
   - **Phase W (`171`).** Items 147, 163, 164, 165, 166, 167, 168, 169 and 170 are done. Preview replay (`171`) can start now.
   - **Phase X (`177, 179, 181, 183`).** Items 174, 175, 176, 178, 180 and 182 are done (leaving 177 waiting only for item 5). Check the placement and current models against independent references. Test the sequential stop rule at scale. Trace KRT losses by pad. The current comparison in 177 and thermal loop in 179 need Lee’s boards.
   - **Phase Y (`184, 185, 187, 189`).** Items 186, 188, 190 and 191 are done (unblocking 194). Open work covers the external `ai-pcb-layout-boards` fixed-kit adapter, `gpuroute` harness integration, unmatched `.kicad_pro` slash-pattern pre-flight, and whole-channel differential-pair skew.

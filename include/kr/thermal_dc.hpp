@@ -25,6 +25,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 #include "kr/current_sizing.hpp"
@@ -289,6 +290,35 @@ struct SurfaceLossReport {
     std::string to_json() const;
 };
 
+// Each edit starts from the original board. Vias and fill have no electrical net.
+struct ThermalViaArray {
+    std::string ref;
+    int columns = 1;
+    int rows = 1;
+    double drill_um = 300.0;
+    double diameter_um = 600.0;
+};
+
+struct ThermalCopperFill {
+    std::string layer;
+    Box region_um;
+};
+
+struct ThermalCopperWeight {
+    std::string layer;
+    double oz_per_ft2 = 1.0;
+};
+
+struct ThermalPartLoad {
+    std::string ref;
+    double power_w = 0.0;
+};
+
+struct ThermalEdit {
+    std::string name;
+    std::variant<ThermalViaArray, ThermalCopperFill, ThermalCopperWeight, ThermalPartLoad> change;
+};
+
 struct ThermalDcOptions {
     double cell_size_um = 250.0;
     int max_cells_per_layer = 250000;
@@ -326,6 +356,8 @@ struct ThermalDcOptions {
     double grid_refinement_threshold_c = 1.0;
     // The solver checks this function before assembly and at each PCG iteration.
     std::function<bool()> cancelled = {};
+    bool report_heat_paths = false;
+    std::vector<ThermalEdit> thermal_edits;  // Also request the heat paths.
 
     // Leave this empty to use the fixed film coefficients.
     std::optional<NaturalSurfaceLoss> surface_loss;
@@ -548,6 +580,35 @@ struct NetThermalDcSummary {
     std::optional<BottleneckResult> bottleneck;
 };
 
+struct PartHeatPaths {
+    std::string ref;
+    double power_w = 0.0;
+    double lateral_w = 0.0;
+    double laminate_w = 0.0;
+    double barrel_w = 0.0;
+    double face_w = 0.0;
+    double fixed_w = 0.0;
+};
+
+struct PartRiseChange {
+    std::string ref;
+    double avg_delta_c = 0.0;
+    double max_delta_c = 0.0;
+};
+
+struct ThermalScenario {
+    std::string name;
+    std::vector<PartRiseChange> parts;
+};
+
+// An analysis error leaves both tables empty. It does not change the base solve.
+struct ThermalAnalysis {
+    std::string error;
+    std::vector<PartHeatPaths> paths;
+    std::vector<ThermalScenario> scenarios;
+    std::string to_json() const;
+};
+
 struct PartGridRefinementDelta {
     std::string ref;
     double coarse_max_temp_c = 0.0;
@@ -604,6 +665,7 @@ struct ThermalDcReport {
     std::vector<MaterialConstantRef> materials;
     std::optional<ThermalGridRefinementReport> grid_refinement;
     std::optional<ThermalContactsReport> contacts_report;
+    std::optional<ThermalAnalysis> analysis;
 
     // Locale-independent deterministic JSON report (std::locale::classic()).
     std::string to_json() const;

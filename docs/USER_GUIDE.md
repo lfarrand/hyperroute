@@ -791,6 +791,81 @@ becomes `--class-clearance-um HV=2500 --class-width-um POWER=800`. A net with a 
 never necked down below it, so it may not reach a pad that is narrower than the floor: keep
 such a rule to the nets that need it.
 
+## Compare thermal edits in C++
+
+All temperatures are simulated. The report gives the decision 39 warning
+`simulation, not validated against a measurement`.
+Each edit starts with the same base board. The edit changes only the thermal model
+and, for copper weight and load, the coupled DC solution.
+The edit does not change the board file, the routes or the loop verdict.
+
+### Request an edit
+
+Use the C++ interface in `kr/place_route_loop.hpp`.
+This example uses a `kr::KiCadPcb` named `pcb` with a fitted part `U1`.
+The base load is 1 W. The example assumes that the rectangle is inside the board.
+
+```cpp
+kr::PlaceRouteLoopOptions options;
+auto& source = options.part_thermal_specs.emplace_back();
+source.ref = "U1";
+source.power_w = 1.0;
+auto& thermal = options.thermal_dc_options;
+thermal.thermal_edits = {
+    {"four vias", kr::ThermalViaArray{"U1", 2, 2, 300, 600}},
+    {"front fill", kr::ThermalCopperFill{"F.Cu", {1000, -5000, 5000, -1000}}},
+    {"heavy front", kr::ThermalCopperWeight{"F.Cu", 2.0}},
+    {"lower load", kr::ThermalPartLoad{"U1", 0.5}}
+};
+const auto result = kr::run_place_route_verify_loop(pcb, options);
+const auto json = kr::format_place_route_loop_json(result);
+```
+
+Give each edit a unique name. Use the layer names from the stackup.
+
+- For `ThermalViaArray`, specify the part, columns, rows, drill diameter and outer diameter.
+  Use micrometres for both diameters. The solver puts one through via at the centre of each array cell under the part.
+  The array must fit the footprint. The limit is 100000 vias per edit.
+- For `ThermalCopperFill`, specify the layer and the rectangle `{x_min, y_min, x_max, y_max}` in micrometres.
+  For the placement loop, reverse the sign of each KiCad Y coordinate before you order the limits.
+- For `ThermalCopperWeight`, specify the layer and its new weight in ounces per square foot.
+  One ounce per square foot gives 35 µm of copper.
+- For `ThermalPartLoad`, specify the part and its new power in watts.
+  Use an explicit base load of 0 W to include a probe.
+
+The added vias and fill transfer heat only. They do not connect nets.
+Check the clearances, electrical connections and fabrication limits separately.
+
+For a `kr::ThermalDcBoard`, use `kr::solve_coupled_thermal_dc(board, thermal)` with the same options.
+For heat paths alone, set `thermal.report_heat_paths = true` and omit the edits.
+With both options off, the JSON has no `thermal_analysis` field.
+
+### Read the report
+
+Check the base result first. Use the tables only if `thermal_analysis.error` is `null`.
+An analysis error clears both tables. The loop gives the data for its last thermal solve.
+
+Each row of `thermal_analysis.paths` gives the heat that leaves one part's footprint.
+The solver isolates that source. It excludes Joule heat and heat from other parts.
+The paths show the first heat transfer across the footprint boundary.
+They do not identify the final heat sink.
+
+| Heat path | JSON field | What the field includes |
+|---|---|---|
+| Vias (`vias`) | `barrel_w` | Via barrels and plated holes, with lead and bore conductance if applicable |
+| Lateral copper (`lateral_copper`) | `lateral_w` | Heat flow along the layer through copper and substrate |
+| Laminate (`laminate`) | `laminate_w` | Heat flow between layers through the dielectric |
+| Surface (`surface`) | `face_w` | Heat loss from the exposed faces under the part |
+| Fixed contacts | `fixed_w` | Heat flow to fixed-temperature cells inside the footprint |
+
+The five values in watts sum to `power_w` within the solver tolerance.
+For a positive load, divide each value by `power_w` to get its share.
+For a zero load, all five values are zero.
+
+Each row of `thermal_analysis.scenarios` gives the edit name and a list of parts.
+For each part, `avg_delta_c` and `max_delta_c` give the changes in mean and peak temperature rise in °C.
+The solver subtracts the base rise from the new rise. A negative value means that the part is cooler.
+
 ## Tips
 
 - **Big or dense boards:** set `--time-limit-s`. Negotiation gets 70% of it, settling the
