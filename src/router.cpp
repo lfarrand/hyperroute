@@ -14,6 +14,7 @@
 #include "kr/copperhead_parity.hpp"
 
 #include <unordered_set>
+#include <utility>
 #ifdef KR_NATIVE_GPU
 #include <iostream>
 #endif
@@ -468,7 +469,16 @@ RouteResult GridRouter::run(long long test_budget) {
     if (opt_.route_tidy) {
         phase("route tidy");
         progress("route tidy");
-        const RouteTidyReport tidy_rep = run_route_tidy(b_, res, raw_opt_);
+        RouterOptions tidy_opt = raw_opt_;
+        tidy_opt.escalation.mode = verify_opt.escalation.mode;
+        // The masks refer to the input board. plan_existing already applied them to b_.
+        auto removed_wires = std::exchange(res.fixed_wire_removed, {});
+        auto removed_vias = std::exchange(res.fixed_via_removed, {});
+        auto kept_parts = std::exchange(res.fixed_wire_kept_parts, {});
+        const RouteTidyReport tidy_rep = run_route_tidy(b_, res, tidy_opt);
+        res.fixed_wire_removed = std::move(removed_wires);
+        res.fixed_via_removed = std::move(removed_vias);
+        res.fixed_wire_kept_parts = std::move(kept_parts);
         res.route_tidy_report_json = route_tidy_report_json(tidy_rep);
         if (tidy_rep.total_edits_committed > 0) {
             note(res, "route-tidy committed " + std::to_string(tidy_rep.total_edits_committed) +

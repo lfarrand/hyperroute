@@ -2,8 +2,9 @@
 // Copyright (C) 2026 Lee Farrand
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
-#include <cstdio>
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -12,6 +13,7 @@
 
 #include "kr/diff_pair_tuner.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/length_match.hpp"
 #include "kr/route_tidy.hpp"
 #include "kr/cli.hpp"
 #include "kr/router.hpp"
@@ -842,11 +844,190 @@ TEST_CASE("route_tidy exercises line-slide, 3-point acute shortcut, via-pair dog
     REQUIRE(kr::route_tidy_connectivity_preserved(b, r, r, -1));
 }
 
+TEST_CASE("route_tidy applies reroute and dangling removals once", "[route_tidy][incremental]") {
+    auto b = make_tidy_board();
+    const int sig = add_net(b, "SIG");
+    const int old = add_net(b, "OLD");
+    const int trim = add_net(b, "TRIM");
+    add_round_pad(b, sig, "U1", "1", {2000, 3000}, 0);
+    add_round_pad(b, sig, "U2", "1", {5000, 3000}, 0);
+    add_rect_pad(b, sig, "U3", "1", {10000, 5000}, 1600, 600);
+    // Put the kept part of TRIM across the new route or far from it.
+    const bool blocked = GENERATE(false, true);
+    CAPTURE(blocked);
+    const kr::Vec2 start = blocked ? kr::Vec2{7500, 4100} : kr::Vec2{2000, 15000};
+    const kr::Vec2 end = blocked ? kr::Vec2{7500, 6000} : kr::Vec2{5000, 15000};
+    add_round_pad(b, trim, "T1", "1", start, 1);
+    add_round_pad(b, trim, "T2", "1", end, 0);
+    b.fixed_wires.push_back({old, 0, 200, {{6800, 5000}, {6800, 5500}}});
+    b.fixed_wires.push_back({sig, 0, 200, {{2000, 3000}, {5000, 3000}}});
+    b.fixed_wires.push_back({trim, 0, 200, {start, end, end + kr::Vec2{3000, 0}}});
+    b.fixed_vias.push_back({old, 0, {6800, 5500}});
+    b.fixed_vias.push_back({trim, 0, start});
+
+    auto opt = default_opt();
+    opt.threads = 1;
+    opt.reroute_nets = {"OLD"};
+    opt.drop_dangling = true;
+    auto direct = kr::route_board(b, opt);
+    opt.route_tidy = true;
+    const auto integrated = kr::route_board(b, opt);
+    const auto report = kr::run_route_tidy(b, direct, opt);
+    auto check_result = [&](const kr::RouteResult& result) {
+        REQUIRE(result.fixed_wire_removed == std::vector<uint8_t>{1, 0, 1});
+        REQUIRE(result.fixed_via_removed == std::vector<uint8_t>{1, 0});
+        REQUIRE(result.fixed_wire_kept_parts.size() == 1);
+        REQUIRE(result.fixed_wire_kept_parts.front().first == 2);
+        REQUIRE(kr::verify_routes(b, result, opt).empty());
+        REQUIRE(krtest::copper_connected(b, result, sig, true));
+        REQUIRE(krtest::copper_connected(b, result, trim, true));
+    };
+    check_result(direct);
+    check_result(integrated);
+    if (blocked) {
+        CHECK(report.passes.back().edits_rolled_back_clearance > 0);
+    } else {
+        CHECK(report.passes.back().edits_rolled_back_clearance == 0);
+        CHECK(report.total_edits_committed > 0);
+        CHECK(report.total_guard.refused_locked_or_kept > 0);
+    }
+    CHECK(integrated.route_tidy_report_json == kr::route_tidy_report_json(report));
+    std::ostringstream first, second;
+    kr::write_ses(first, b, direct, "tidy", "tidy.dsn");
+    kr::write_ses(second, b, integrated, "tidy", "tidy.dsn");
+    CHECK(first.str() == second.str());
+}
+
+TEST_CASE("route_tidy checks the first segment of a pad entry slide", "[route_tidy]") {
+    auto b = make_tidy_board();
+    const int n = add_net(b, "SIDE");
+    add_rect_pad(b, n, "U1", "1", {10000, 5000}, 1600, 600);
+    auto r = init_result(b);
+    r.nets[0].wires.push_back({0, 200, {{11000, 2600}, {9400, 4200}, {9800, 4200}, {9400, 4600}}});
+    kr::RouteTidyOptions opts;
+    opts.max_rounds_per_pass = 1;
+    bool protected_slide = true;
+    SECTION("tuned section clear of the second point") {
+        opts.intent.tuned_segments.push_back({n, 0, {10800, 2800}, {10500, 3100}, 1});
+    }
+    SECTION("teardrop at the first point") {
+        opts.intent.teardrop_junctions.push_back({n, 0, {11000, 2600}, 10, true, false});
+    }
+    SECTION("locked first point") {
+        opts.intent.locked_junctions.push_back({n, 0, {11000, 2600}, 10, false, true});
+    }
+    SECTION("intersection behind the first point") {
+        protected_slide = false;
+        r.nets[0].wires[0].pts[0] = {9000, 4600};
+    }
+    SECTION("intersection inside the pad") {
+        protected_slide = false;
+        r.nets[0].wires[0].pts[0] = {7800, 2600};
+    }
+    SECTION("slide longer than six track widths") {
+        protected_slide = false;
+        r.nets[0].wires[0].pts = {{11000, 1600}, {9400, 3200}, {9800, 3200}, {9400, 4600}};
+    }
+    SECTION("unprotected slide") {
+        REQUIRE(kr::run_route_tidy(b, r, default_opt(), opts).total_edits_committed == 1);
+        return;
+    }
+    std::ostringstream before, after;
+    kr::write_ses(before, b, r, "side", "side.dsn");
+    const auto report = kr::run_route_tidy(b, r, default_opt(), opts);
+    kr::write_ses(after, b, r, "side", "side.dsn");
+    if (protected_slide) CHECK(report.total_guard.total() > 0);
+    CHECK(report.total_edits_committed == 0);
+    CHECK(before.str() == after.str());
+}
+
+TEST_CASE("route_tidy preserves each pad connection to a shared plane", "[route_tidy]") {
+    auto b = make_tidy_board();
+    const int n = add_net(b, "GND");
+    add_rect_pad(b, n, "U1", "1", {10000, 5000}, 1600, 600);
+    add_round_pad(b, n, "U2", "1", {13000, 5000}, 0);
+    kr::Plane plane;
+    plane.net = n;
+    plane.layer = 1;
+    plane.outline = {{5000, 2000}, {15000, 2000}, {15000, 6000}, {5000, 6000}};
+    b.planes.push_back(plane);
+    auto r = init_result(b);
+    r.nets[0].wires.push_back({0, 200, {{2000, 3000}, {9600, 3000}, {9600, 4800}}});
+    r.nets[0].vias = {{0, {6500, 3000}}, {0, {13000, 5000}}};
+    auto lost = r;
+    lost.nets[0].vias.erase(lost.nets[0].vias.begin());
+    CHECK_FALSE(kr::route_tidy_connectivity_preserved(b, r, lost, n));
+
+    // Check the pad-to-plane connection separately. The second via has no pad here.
+    auto single = b;
+    single.nets[0].pads.pop_back();
+    single.pads.pop_back();
+    CHECK_FALSE(kr::route_tidy_connectivity_preserved(single, r, lost, n));
+
+    // The new diagonal bypasses the first via. The second via still touches the plane.
+    std::ostringstream before, after;
+    kr::write_ses(before, b, r, "plane", "plane.dsn");
+    const auto report = kr::run_route_tidy(b, r, default_opt());
+    kr::write_ses(after, b, r, "plane", "plane.dsn");
+    CHECK(report.passes.back().edits_rolled_back_connectivity > 0);
+    CHECK(report.total_edits_committed == 0);
+    CHECK(before.str() == after.str());
+}
+
+TEST_CASE("route_tidy applies native and explicit protection only to the correct copper", "[route_tidy]") {
+    auto b = make_tidy_board();
+    const int n = add_net(b, "SIG");
+    add_round_pad(b, n, "U1", "1", {2000, 3000}, 0);
+    add_rect_pad(b, n, "U2", "1", {10000, 5000}, 1600, 600);
+    auto r = init_result(b);
+    r.nets[0].wires.push_back({0, 200, {{2000, 3000}, {7700, 3000}, {9500, 4800}}});
+    auto opt = default_opt();
+    kr::KiCadPcb pcb;
+    SECTION("netless and unmapped copper cannot protect SIG") {
+        pcb = kr::read_kicad_pcb(R"((kicad_pcb (version 20241229) (generator "test")
+            (layers (0 "F.Cu" signal) (1 "In1.Cu" signal) (31 "B.Cu" signal))
+            (net 0 "") (net 1 "SIG") (net 2 "OTHER")
+            (footprint "Mount" (layer "F.Cu") (at 9.5 -4.8)
+              (pad "" np_thru_hole circle (at 0 0) (size 1 1) (layers "*.Cu") (locked yes))
+              (pad "1" smd rect (at 0 0) (size 1 1) (layers "In1.Cu") (net 1 "SIG") (locked yes))
+              (pad "2" smd rect (at 0 0) (size 1 1) (layers "B.Cu") (net 1 "SIG") (locked yes)
+                (teardrops (best_length_ratio 0.5))))
+            (segment (start 9.5 -4.8) (end 10 -5) (width 0.2) (layer "In1.Cu") (net 1) (locked yes))
+            (via (at 9.5 -4.8) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 2) (locked yes))
+            (zone (net 1) (net_name "SIG") (layer "In1.Cu") (attr (teardrop (type padvia)))
+              (polygon (pts (xy 9 -4) (xy 10 -4) (xy 10 -5) (xy 9 -5))))))");
+        const auto intent = kr::collect_protected_intent(b, r, opt, {}, &pcb);
+        CHECK(intent.locked_segments.empty());
+        CHECK(intent.locked_junctions.size() == 1);
+        CHECK(intent.teardrop_junctions.size() == 1);
+        CHECK(intent.locked_junctions.at(0).layer == 1);
+        CHECK(intent.teardrop_junctions.at(0).layer == 1);
+        CHECK(kr::run_route_tidy(b, r, opt, {}, &pcb).total_edits_committed > 0);
+    }
+    SECTION("--protect-nets") {
+        opt.protected_nets = {"SIG"};
+        const auto report = kr::run_route_tidy(b, r, opt);
+        CHECK(report.total_guard.refused_locked_or_kept > 0);
+        CHECK(report.total_edits_committed == 0);
+    }
+    SECTION("length match property") {
+        pcb.properties.push_back(kr::encode_protected_nets_property({{"DATA", "D0", {"SIG"}, {}}}));
+        const auto report = kr::run_route_tidy(b, r, opt, {}, &pcb);
+        CHECK(report.total_guard.refused_tuned > 0);
+        CHECK(report.total_edits_committed == 0);
+    }
+    REQUIRE(kr::verify_routes(b, r, opt).empty());
+    REQUIRE(krtest::copper_connected(b, r, n));
+}
+
 TEST_CASE("route_tidy CLI --route-tidy flag runs end-to-end and emits route_tidy report block", "[route_tidy]") {
-    const auto dir = std::filesystem::temp_directory_path();
-    const std::string dsn_path = (dir / "kr_test_route_tidy_cli.dsn").string();
-    const std::string ses_path = (dir / "kr_test_route_tidy_cli.ses").string();
-    const std::string rep_path = (dir / "kr_test_route_tidy_cli.json").string();
+    namespace fs = std::filesystem;
+    const auto tmp = fs::temp_directory_path() /
+                     ("kr_route_tidy_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    REQUIRE(fs::create_directory(tmp));
+    const std::string dsn_path = (tmp / "kr_test_route_tidy_cli.dsn").string();
+    const std::string ses_path = (tmp / "kr_test_route_tidy_cli.ses").string();
+    const std::string rep_path = (tmp / "kr_test_route_tidy_cli.json").string();
     {
         std::ofstream os(dsn_path);
         REQUIRE(os.good());
@@ -887,7 +1068,10 @@ TEST_CASE("route_tidy CLI --route-tidy flag runs end-to-end and emits route_tidy
     const std::string rep_str((std::istreambuf_iterator<char>(rep_in)), std::istreambuf_iterator<char>());
     REQUIRE(rep_str.find("\"route_tidy\"") != std::string::npos);
     REQUIRE(rep_str.find("\"straight_pad_entry\"") != std::string::npos);
-    std::remove(dsn_path.c_str());
-    std::remove(ses_path.c_str());
-    std::remove(rep_path.c_str());
+    rep_in.close();
+    REQUIRE_FALSE(rep_in.is_open());
+    std::error_code ec;
+    fs::remove_all(tmp, ec);
+    REQUIRE(!ec);
+    REQUIRE(!fs::exists(tmp));
 }

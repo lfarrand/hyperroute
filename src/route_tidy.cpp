@@ -19,7 +19,9 @@
 #include "kr/diff_pair_tuner.hpp"
 #include "kr/dru_rules.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/length_match.hpp"
 #include "kr/via_spans.hpp"
+#include "existing.hpp"
 #include "obstacles.hpp"
 #include "route_quality.hpp"
 
@@ -334,6 +336,7 @@ NetTidyMetrics measure_net_metrics(const Board& board, const NetRoute& nr, int n
 // Compute connected components of pads and touched same-net planes for a single net.
 struct NetConnectivitySig {
     std::vector<int> pad_root;
+    std::vector<int> plane_root;
     std::vector<bool> plane_touched;
 };
 
@@ -405,6 +408,14 @@ NetConnectivitySig compute_net_connectivity(const Board& board, const RouteResul
         }
     }
 
+    // Each plane can connect separate groups of pads.
+    const std::size_t first_plane = items.size();
+    for (const auto& pl : board.planes) {
+        if (pl.net != net_idx || pl.outline.size() < 3) continue;
+        items.push_back({make_layer_span(pl.layer), make_plane_poly(pl), -1});
+    }
+    sig.plane_touched.resize(items.size() - first_plane);
+
     std::vector<int> parent(items.size());
     for (std::size_t idx = 0; idx < parent.size(); ++idx) parent[idx] = static_cast<int>(idx);
     std::function<int(int)> find_root = [&](int x) -> int {
@@ -436,6 +447,7 @@ NetConnectivitySig compute_net_connectivity(const Board& board, const RouteResul
             if (bi.x1 < bj.x0 || bi.x0 > bj.x1 || bi.y1 < bj.y0 || bi.y0 > bj.y1) continue;
             if (dist_shape_shape(items[i].shape, items[j].shape) <= 1e-6) {
                 unite(static_cast<int>(i), static_cast<int>(j));
+                if (i < first_plane && j >= first_plane) sig.plane_touched[j - first_plane] = true;
             }
         }
     }
@@ -445,20 +457,8 @@ NetConnectivitySig compute_net_connectivity(const Board& board, const RouteResul
         if (first_pad_item[pi] >= 0) sig.pad_root[pi] = find_root(first_pad_item[pi]);
     }
 
-    // Track same-net plane contacts so no via/wire anchoring to a copper plane is lost.
-    for (const auto& pl : board.planes) {
-        if (pl.net != net_idx || pl.outline.size() < 3) continue;
-        const Shape psh = make_plane_poly(pl);
-        const LayerSpan pspan = make_layer_span(pl.layer);
-        bool touched = false;
-        for (const auto& it : items) {
-            if (!spans_overlap(it.span, pspan)) continue;
-            if (dist_shape_shape(it.shape, psh) <= 1e-6) {
-                touched = true;
-                break;
-            }
-        }
-        sig.plane_touched.push_back(touched);
+    for (std::size_t i = first_plane; i < items.size(); ++i) {
+        sig.plane_root.push_back(find_root(static_cast<int>(i)));
     }
     return sig;
 }
@@ -470,6 +470,11 @@ bool connectivity_sig_preserved(const NetConnectivitySig& before, const NetConne
         if (before.pad_root[i] < 0) continue;
         for (std::size_t j = i + 1; j < before.pad_root.size(); ++j) {
             if (before.pad_root[i] == before.pad_root[j] && after.pad_root[i] != after.pad_root[j]) {
+                return false;
+            }
+        }
+        for (std::size_t p = 0; p < before.plane_root.size(); ++p) {
+            if (before.pad_root[i] == before.plane_root[p] && after.pad_root[i] != after.plane_root[p]) {
                 return false;
             }
         }
@@ -668,7 +673,11 @@ public:
           pol_(detail::PolicyContext::build(board, opt_)),
           pol_on_(pol_.active),
           rm_(detail::routed_margin(board, opt_)) {
-        statics_ = detail::build_static_items(board_, opt_, true);
+        if (result.fixed_wire_removed.empty() && result.fixed_via_removed.empty()) {
+            statics_ = detail::build_static_items(board_, opt_, true);
+        } else {
+            statics_ = detail::build_static_items(detail::board_as_written(board_, result), opt_, true);
+        }
         std::vector<Box> sboxes;
         sboxes.reserve(statics_.size());
         Box area;
@@ -1657,9 +1666,17 @@ void run_straight_pad_entry_step(TransactionCtx& ctx, RouteResult& result) {
                             }
                             // (d) Slide along the preceding segment onto the pad axis when approaching from the side.
                             if (anc >= 1 && anchors.count(pt_key(a_pt)) == 0) {
+                                const GuardBlock slide = ctx.guard.check_wire_range(net_idx, w.layer, pts, anc - 1, last);
+                                if (slide != GuardBlock::None) {
+                                    record_guard_block(ctx.summary.guard, slide);
+                                    continue;
+                                }
+                                const Vec2 prev = pts[anc - 1];
                                 Vec2 hit;
-                                if (intersect_lines(pts[anc - 1], a_pt, center, center + u, hit) &&
-                                    octilinear_seg(pts[anc - 1], hit, oct_tol) &&
+                                if (intersect_lines(prev, a_pt, center, center + u, hit) &&
+                                    dot(hit - prev, a_pt - prev) > 0.0 &&
+                                    norm(hit - a_pt) <= 6.0 * w.width && mid_outside_pad(hit) &&
+                                    octilinear_seg(prev, hit, oct_tol) &&
                                     octilinear_seg(hit, center, oct_tol) &&
                                     norm(hit - center) > kZeroGap) {
                                     if (try_tail(anc - 1, {hit, center})) {
@@ -1724,6 +1741,7 @@ ProtectedIntent collect_protected_intent(const Board& board,
                                          const ProtectedIntent& user_intent,
                                          const KiCadPcb* pcb) {
     ProtectedIntent out = user_intent;
+    out.locked_net_names.insert(router_opt.protected_nets.begin(), router_opt.protected_nets.end());
 
     // 1. Auto-protect policy Kelvin and soft keep-away nets.
     if (out.auto_protect_policy_nets) {
@@ -1832,6 +1850,9 @@ ProtectedIntent collect_protected_intent(const Board& board,
     // 4. Optional native KiCad PCB extraction: tuned meander spans, locked copper, teardrop junctions.
     if (pcb != nullptr) {
         auto to_dsn_pos = [](Vec2 kicad_um) -> Vec2 { return {kicad_um.x, -kicad_um.y}; };
+        for (const auto& group : read_protected_nets_from_pcb(*pcb)) {
+            out.tuned_net_names.insert(group.nets.begin(), group.nets.end());
+        }
         const auto tuned_spans = read_tuned_spans_from_pcb(*pcb);
         std::set<std::string> tuned_uuids;
         for (const auto& ts : tuned_spans) {
@@ -1841,6 +1862,7 @@ ProtectedIntent collect_protected_intent(const Board& board,
         for (const auto& seg : pcb->segments) {
             const int nidx = board.net_index(seg.net_name);
             const int lyr = board.layer_index(seg.layer);
+            if (nidx < 0 || lyr < 0) continue;
             const Vec2 a = to_dsn_pos(seg.start_um);
             const Vec2 b = to_dsn_pos(seg.end_um);
             if (!seg.uuid.empty() && tuned_uuids.count(seg.uuid) != 0) {
@@ -1851,31 +1873,37 @@ ProtectedIntent collect_protected_intent(const Board& board,
         }
         for (const auto& via : pcb->vias) {
             const int nidx = board.net_index(via.net_name);
+            const bool single = via.span_layers.size() == 1;
+            const int lyr = single ? board.layer_index(via.span_layers.front()) : -1;
+            if (nidx < 0 || (single && lyr < 0)) continue;
             const Vec2 pos = to_dsn_pos(via.position_um);
             const double rad = std::max(10.0, via.size_um * 0.5);
             if (via.locked) {
-                out.locked_junctions.push_back({nidx, -1, pos, rad, false, true});
+                out.locked_junctions.push_back({nidx, lyr, pos, rad, false, true});
             }
             if (via.byte_end > via.byte_start && via.byte_end <= pcb->raw_text.size()) {
                 const std::string_view slice(pcb->raw_text.data() + via.byte_start, via.byte_end - via.byte_start);
                 if (slice.find("(teardrops") != std::string_view::npos) {
-                    out.teardrop_junctions.push_back({nidx, -1, pos, rad + 10.0, true, false});
+                    out.teardrop_junctions.push_back({nidx, lyr, pos, rad + 10.0, true, false});
                 }
             }
         }
         for (const auto& fp : pcb->footprints) {
             for (const auto& pad : fp.pads) {
                 const int nidx = board.net_index(pad.net_name);
+                const bool single = pad.copper_layers.size() == 1;
+                const int lyr = single ? board.layer_index(pad.copper_layers.front()) : -1;
+                if (nidx < 0 || (single && lyr < 0)) continue;
                 const Vec2 pos = to_dsn_pos(pad.position_um);
                 const double rad = std::max(10.0, 0.5 * std::max(pad.size_um.x, pad.size_um.y));
                 if (pad.locked) {
-                    out.locked_junctions.push_back({nidx, -1, pos, rad, false, true});
+                    out.locked_junctions.push_back({nidx, lyr, pos, rad, false, true});
                 }
                 if (pad.byte_end > pad.byte_start && pad.byte_end <= pcb->raw_text.size()) {
                     const std::string_view slice(pcb->raw_text.data() + pad.byte_start,
                                                  pad.byte_end - pad.byte_start);
                     if (slice.find("(teardrops") != std::string_view::npos) {
-                        out.teardrop_junctions.push_back({nidx, -1, pos, rad + 10.0, true, false});
+                        out.teardrop_junctions.push_back({nidx, lyr, pos, rad + 10.0, true, false});
                     }
                 }
             }
@@ -1890,7 +1918,9 @@ ProtectedIntent collect_protected_intent(const Board& board,
             const Vec2 center{(zbb.x0 + zbb.x1) * 0.5, (zbb.y0 + zbb.y1) * 0.5};
             const double rad = 0.5 * norm(Vec2{zbb.x1 - zbb.x0, zbb.y1 - zbb.y0}) + 10.0;
             const int nidx = board.net_index(zone.net_name);
-            const int lyr = zone.layers.size() == 1 ? board.layer_index(zone.layers.front()) : -1;
+            const bool single = zone.layers.size() == 1;
+            const int lyr = single ? board.layer_index(zone.layers.front()) : -1;
+            if (nidx < 0 || (single && lyr < 0)) continue;
             out.teardrop_junctions.push_back({nidx, lyr, center, rad, true, false});
         }
     }

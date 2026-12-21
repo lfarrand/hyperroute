@@ -138,8 +138,8 @@ ProtectedIntent collect_protected_intent(const Board& board,
                                          const ProtectedIntent& user_intent = {},
                                          const KiCadPcb* pcb = nullptr);
 
-// Return true iff every pair of pads connected on net `net_index` in `before` stays connected
-// in `after`, and every same-net copper plane contacted in `before` stays contacted in `after`.
+// Each pad must stay connected to the same pads and planes on its net.
+// Each plane that touches copper on its net must keep a contact.
 bool route_tidy_connectivity_preserved(const Board& board,
                                        const RouteResult& before,
                                        const RouteResult& after,
