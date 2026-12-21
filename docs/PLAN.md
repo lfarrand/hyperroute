@@ -7759,6 +7759,21 @@ no-go with exclusive M2 PC figures recorded.
 
 **Status:** in progress
 
+**21 December 2026, [PC checks](../bench/sweeps/2026-12-21_item81-pc-functional/README.md) at `82dbb849`.**
+All 29 default sessions matched `ddc12eee` byte for byte.
+The parallel endgame kept 6,745 of 7,523 connections and matched all 1,663 second chance attempts.
+KiCad 10.0.9 found zero new DRC violations in 103 runs.
+
+The synthetic RND sessions matched at 1, 8 and 16 requested threads on each board.
+Portal joins added seven connections on `video-4x` and 48 on `video-8x` with one negotiation pass on the latter.
+The parallel endgame made 667 attempts against 645 with global routing on `video-4x`.
+All five bounded `video-8x` runs made 3,087 attempts each.
+The parallel endgame lost two individual connections on the first board and ten on the second despite gains in both totals.
+The portal joins lost none against the parallel endgame.
+
+Keep both options off by default. Trace the losses and repeat the full `video-8x` comparison.
+The PC was in use. The 1.5× Step M2 test needs an exclusive slot.
+
 **20 December 2026, [PR #297](https://github.com/lfarrand/hyperroute/pull/297) offline audit and fixes (synced with `main` at `e59f0390`).**
 The [offline audit](../bench/sweeps/2026-12-19_mc9-fragment-joins/README.md#offline-audit-and-fixes-20-december-2026)
 found the causes of both open findings and fixed them in `src/router_endgame.cpp`:

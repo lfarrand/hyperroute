@@ -6,12 +6,10 @@ Of the remaining 57, 9 are in progress, 47 are open and item 5 is blocked.
 The default router completed 15 of 29 boards. KiCad 10.0.9 counted 30 open
 connections on the demos and 748 on the KRT boards, with no new DRC violations.
 
-**20 December 2026.** The [item 81 offline audit](bench/sweeps/2026-12-19_mc9-fragment-joins/README.md#offline-audit-and-fixes-20-december-2026)
-in [PR #297](https://github.com/lfarrand/hyperroute/pull/297) fixed pass-2 partial re-queues
-and pre-trim bounding-box retries in parallel second chance, and updated portal fragment
-joins to check dynamic exact clearance, alternate layers, component endpoints and seam-line
-loops. Both options stay off by default and item 81 stays in progress pending the PC
-`video-4x`, `video-8x`, 29-board KiCad 10.0.9 and exclusive-PC Step M2 checks.
+**21 December 2026.** The [item 81 checks](bench/sweeps/2026-12-21_item81-pc-functional/README.md)
+confirmed identical default sessions on 29 boards and zero new DRC violations in 103 runs.
+Portal joins added seven connections on synthetic `video-4x` and 48 on synthetic `video-8x` with one negotiation pass on the latter.
+Item 81 stays in progress for individual net losses, the full `video-8x` check and the exclusive PC test.
 
 **21 December 2026.** [PR #320](https://github.com/lfarrand/hyperroute/pull/320) completes item 138 (`done 2026-12-21`).
 The [route quality report](docs/BENCHMARKS.md#route-quality) compares the router and the original copper by board and net class.
@@ -99,6 +97,12 @@ Live synthetic tiled `video` checks (`1×` to `16×`, `PC in use`, ordinary page
 Placemate guides manual assembly. [OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) gives the product details.
 The proposed checks cover the parts for each variant, pick-and-place coordinates and access for a vertical tool.
 Item 197 gets a note on polarity evidence. Default routing stays the same.
+
+**20 December 2026.** The [item 81 offline audit](bench/sweeps/2026-12-19_mc9-fragment-joins/README.md#offline-audit-and-fixes-20-december-2026)
+in [PR #297](https://github.com/lfarrand/hyperroute/pull/297) fixed pass-2 partial re-queues
+and pre-trim bounding-box retries in parallel second chance, and updated portal fragment
+joins to check dynamic exact clearance, alternate layers, component endpoints and seam-line
+loops.
 
 **20 December 2026.** [PR #364](https://github.com/lfarrand/hyperroute/pull/364) completes item 188 (`done 2026-12-20`), unblocking item 194.
 HyperRoute adds per-pin loaded power-rail `V_min` sign-off (`V_pin = V_source_min - dV_supply - dV_return`), optional return-net voltage drop, configurable plated-via wall thickness, split-pour series-neck detection, parallel stitching-via cluster ampacity, and high-impedance sense-branch separation with `max_sense_mohm` Kelvin checks in `include/kr/vmin_signoff.hpp` and `src/vmin_signoff.cpp`.
