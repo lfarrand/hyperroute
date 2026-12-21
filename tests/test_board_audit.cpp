@@ -13,10 +13,12 @@
 #include <string>
 #include <vector>
 
+#include "kr/audit_report.hpp"
 #include "kr/board.hpp"
 #include "kr/board_audit.hpp"
 #include "kr/routing_plan.hpp"
 #include "kr/teardrops.hpp"
+#include "kr/workflow_parity.hpp"
 
 using namespace kr;
 using Catch::Approx;
@@ -620,6 +622,14 @@ TEST_CASE("board_audit: whole-board SI audit flags impedance, reference splits, 
     CHECK_THAT(full_json, ContainsSubstring("\"impedance_deviations\""));
     CHECK_THAT(full_json, ContainsSubstring("\"return_via_findings\""));
 
+    UnifiedAuditResult unified;
+    unified.board_audit = full_rep;
+    const auto html = render_unified_audit_html(unified);
+    CHECK_THAT(html, ContainsSubstring("<h3>Impedance Deviations</h3>"));
+    CHECK_THAT(html, ContainsSubstring("<h3>Return-Via Proximity</h3>"));
+    CHECK_THAT(html, ContainsSubstring("<td>plane_void</td>"));
+    CHECK_THAT(html, ContainsSubstring("<td>plane_net_split</td>"));
+
     // Power layer with zero filled polygons -> NoReferenceCopper, plus zero return vias and net-class target.
     MiniPcbBuilder bb_nocu;
     bb_nocu.num_layers = 4;
@@ -643,6 +653,9 @@ TEST_CASE("board_audit: whole-board SI audit flags impedance, reference splits, 
     CHECK(rep_nocu.reference_splits[0].kind == ReferenceSplitKind::NoReferenceCopper);
     REQUIRE(rep_nocu.return_via_findings.size() == 1);
     CHECK_FALSE(rep_nocu.return_via_findings[0].nearest_return_via_um.has_value());
+    unified.board_audit.si = rep_nocu;
+    CHECK_THAT(format_unified_audit_json(unified), ContainsSubstring(R"("kind":"no_reference_copper")"));
+    CHECK_THAT(render_unified_audit_html(unified), ContainsSubstring("<td>no_reference_copper</td>"));
 }
 
 // ===========================================================================
@@ -766,6 +779,20 @@ TEST_CASE("board_audit: hygiene audit detects all 10 hazard classes with exact c
     CHECK_THAT(hjson, ContainsSubstring("\"mounting_hole_clearance\""));
     CHECK_THAT(hjson, ContainsSubstring("\"solder_mask_hazard\""));
     CHECK_THAT(hjson, ContainsSubstring("\"silkscreen_hazard\""));
+
+    UnifiedAuditResult unified;
+    unified.board_audit = hrep;
+    const auto html = render_unified_audit_html(unified);
+    const auto json = format_unified_audit_json(unified);
+    for (const std::string kind : {"orphan_stub", "redundant_loop", "acute_acid_trap", "soft_sliver_joint",
+                                   "dangling_via", "long_off_grid_segment", "awkward_pad_entry",
+                                   "mounting_hole_clearance", "solder_mask_hazard", "silkscreen_hazard"}) {
+        CAPTURE(kind);
+        const auto field = "\"kind\":\"" + kind + "\"";
+        CHECK_THAT(hjson, ContainsSubstring(field));
+        CHECK_THAT(json, ContainsSubstring(field));
+        CHECK_THAT(html, ContainsSubstring("<td><code>" + kind + "</code></td>"));
+    }
 
     // Spot-check exact coordinates of key findings.
     auto find_kind = [&](HygieneKind k, const std::string& net) -> const HygieneFinding* {
@@ -2513,7 +2540,7 @@ TEST_CASE("board_audit: limits of the electrical and manufacturing checks", "[bo
         }
     }
 
-    SECTION("The board report does not distinguish single-ended parallel runs or surface gaps") {
+    SECTION("Changes in parallel length or surface gap change geometry without an audit fault") {
         const auto report = [](double gap_mm, double overlap_mm) {
             MiniPcbBuilder bb;
             bb.add_rect_zone("In1.Cu", "GND", 0, 0, 50, 30);
@@ -2535,11 +2562,15 @@ TEST_CASE("board_audit: limits of the electrical and manufacturing checks", "[bo
             const auto audit = audit_board(pcb, nullptr, opt);
             REQUIRE(audit.si.audited_net_count == 2);
             REQUIRE(audit.si.check_reference_planes == CheckStatus::Pass);
-            return format_board_audit_json(audit);
+            REQUIRE(audit.hygiene.findings.empty());
+            REQUIRE(audit.fab_profile.hard_limits_passed());
+            REQUIRE(audit.si.reference_splits.empty());
+            return audit.finding_witnesses.board_geometry_digest;
         };
         const auto close = report(0.3, 20);
-        CHECK(close == report(3, 20));
-        CHECK(close == report(0.3, 2));
+        CHECK_FALSE(close.empty());
+        CHECK(close != report(3, 20));
+        CHECK(close != report(0.3, 2));
     }
 
     SECTION("The supply distance does not include the return path") {
@@ -2576,7 +2607,7 @@ TEST_CASE("board_audit: limits of the electrical and manufacturing checks", "[bo
         }
     }
 
-    SECTION("The board report does not distinguish copper imbalance or a gap in a via fence") {
+    SECTION("Zone signatures record fill changes without a balance or fence warning") {
         const auto report = [](double bottom_width, double middle_x) {
             MiniPcbBuilder bb;
             bb.num_layers = 2;
@@ -2595,10 +2626,173 @@ TEST_CASE("board_audit: limits of the electrical and manufacturing checks", "[bo
             REQUIRE(pcb.vias[2].position_um.x - pcb.vias[1].position_um.x == Approx((11 - middle_x) * 1000));
             const auto audit = audit_board(pcb);
             REQUIRE(audit.hygiene.counts.dangling_vias == 0);
-            return format_board_audit_json(audit);
+            REQUIRE(audit.hygiene.findings.empty());
+            REQUIRE(audit.fab_profile.hard_limits_passed());
+            REQUIRE(audit.antipad_sliver.total_findings() == 0);
+            REQUIRE(audit.zone_signature.zones.size() == 2);
+            return audit.zone_signature.to_json();
         };
         const auto balanced = report(20, 7);
-        CHECK(balanced == report(10, 7));
+        CHECK(balanced != report(10, 7));
         CHECK(balanced == report(20, 4));
+    }
+}
+
+TEST_CASE("A matched trace over a solid reference has no SI or hygiene faults", "[board_audit][item142]") {
+    MiniPcbBuilder bb;
+    bb.add_smd_pad_fp("U1", 5, 10, 1, 1, "F.Cu", "CLK");
+    bb.add_smd_pad_fp("U2", 25, 10, 1, 1, "F.Cu", "CLK");
+    bb.add_seg(5, 10, 25, 10, 0.35, "F.Cu", "CLK");
+    bb.add_rect_zone("In1.Cu", "GND", 0, 0, 30, 20);
+    UnifiedAuditOptions opt;
+    opt.board_audit.si.targets.push_back({"CLK", "", false, "", 50, 10, std::nullopt});
+    const auto result = run_unified_board_audit(read_kicad_pcb(bb.build()), nullptr, opt);
+    const auto& board = result.board_audit;
+    CHECK(board.si.audited_net_count == 1);
+    CHECK(board.si.check_impedance == CheckStatus::Pass);
+    CHECK(board.si.check_reference_planes == CheckStatus::Pass);
+    CHECK(board.si.impedance_deviations.empty());
+    CHECK(board.si.reference_splits.empty());
+    CHECK(board.hygiene.counts.total() == 0);
+    CHECK(board.hygiene.findings.empty());
+    const auto html = render_unified_audit_html(result);
+    CHECK_THAT(html, ContainsSubstring("No signal-integrity findings."));
+    CHECK_THAT(html, ContainsSubstring("No hygiene hazards detected."));
+    const auto json = format_unified_audit_json(result);
+    CHECK_THAT(json, ContainsSubstring(R"("impedance_deviations": [])"));
+    CHECK_THAT(json, ContainsSubstring(R"("reference_splits": [])"));
+}
+
+TEST_CASE("A filled bridge meets its terminal and transfer limits", "[board_audit][item142]") {
+    MiniPcbBuilder bb;
+    bb.add_smd_pad_fp("L1", 5, 5, 1, 1, "F.Cu", "OUT");
+    bb.add_smd_pad_fp("C1", 15, 5, 1, 1, "F.Cu", "OUT");
+    bb.add_rect_zone("F.Cu", "OUT", 3, 3, 17, 7);
+    bb.add_rect_zone("B.Cu", "OUT", 3, 3, 17, 7);
+    bb.add_via(7, 5, 0.6, 0.3, "F.Cu", "B.Cu", "OUT");
+    auto pcb = read_kicad_pcb(bb.build());
+    ZoneFamilyMemberSpec bus;
+    bus.name = "output";
+    bus.net = "OUT";
+    bus.layers = {"F.Cu"};
+    bus.required_pads = {"L1-1", "C1-1"};
+    bus.max_load_vias = 1;
+    auto& transfer = bus.parallel_transfer.emplace();
+    transfer.target_zone_name = "parallel";
+    transfer.target_layers = {"B.Cu"};
+    transfer.anchor_pad = "L1-1";
+    transfer.min_vias = 1;
+    BoardAuditOptions options;
+    options.zone_families.push_back({"rail", true, 250, {bus}});
+    const auto good = audit_board(pcb, nullptr, options);
+    const auto& report = good.power_stage_pours;
+    REQUIRE(report.enabled);
+    REQUIRE(report.members.size() == 1);
+    CHECK(report.members.front().all_terminals_connected);
+    CHECK(report.members.front().measured_neck_um >= 250);
+    CHECK(report.members.front().transfer_vias_found == 1);
+    CHECK(report.passed);
+    CHECK(report.findings.empty());
+    CHECK_THAT(format_board_audit_json(good), ContainsSubstring("\"power_stage_pours\""));
+
+    pcb.vias.clear();
+    const auto bad = audit_board(pcb, nullptr, options);
+    CHECK_FALSE(bad.power_stage_pours.passed);
+    REQUIRE(bad.power_stage_pours.findings.size() == 1);
+    CHECK(bad.power_stage_pours.findings.front().code == PowerStageAuditCode::TransferViaShortfall);
+    CHECK_THAT(format_board_audit_json(bad), ContainsSubstring("power_stage.transfer_via_shortfall"));
+}
+
+TEST_CASE("IMU spacing and power width each use their own limit", "[board_audit][item142]") {
+    MiniPcbBuilder bb;
+    bb.add_smd_pad_fp("U1", 5, 5, 1, 1, "F.Cu", "GND");
+    bb.add_smd_pad_fp("L1", 35, 5, 1, 1, "F.Cu", "+5V");
+    bb.add_smd_pad_fp("C1", 45, 5, 1, 1, "F.Cu", "+5V");
+    bb.add_seg(35, 5, 45, 5, 0.4, "F.Cu", "+5V");
+    const auto pcb = read_kicad_pcb(bb.build());
+    ImuSpacingOptions imu;
+    imu.imu_refs = {"U1"};
+    imu.inductor_refs = {"L1"};
+    imu.high_current_nets = {"+5V"};
+    const auto safe = audit_imu_spacing(pcb, {}, imu);
+    CHECK(safe.checked_imus == 1);
+    CHECK(safe.checked_inductors == 1);
+    CHECK(safe.checked_high_current_nets == 1);
+    CHECK(safe.findings.empty());
+    imu.min_inductor_distance_um = 31000;
+    imu.min_high_current_distance_um = 31000;
+    CHECK(audit_imu_spacing(pcb, {}, imu).findings.size() == 2);
+    PowerThinRunOptions power;
+    power.power_nets = {"+5V"};
+    CHECK(list_power_net_thin_runs(pcb, power).runs.size() == 1);
+    power.thin_width_threshold_um = 350;
+    CHECK(list_power_net_thin_runs(pcb, power).runs.empty());
+}
+
+TEST_CASE("Silk text on the height limit and outside the body passes", "[board_audit][item142]") {
+    for (bool fault : {true, false}) {
+        MiniPcbBuilder bb;
+        bb.add_smd_pad_fp("U1", 10, 10, 1, 1, "F.Cu", "GND", "rect", 0,
+                          R"((fp_rect (start -3 -3) (end 3 3) (layer "F.Fab")))");
+        const std::string x = fault ? "12" : "20";
+        const std::string height = fault ? "0.7" : "0.8";
+        bb.graphics.push_back("(gr_text \"X\" (at " + x + " 10) (layer \"F.SilkS\")"
+                              " (effects (font (size 1 " + height + ") (thickness 0.1))))\n");
+        const auto result = run_unified_board_audit(read_kicad_pcb(bb.build()));
+        CHECK(result.board_audit.hygiene.counts.silkscreen_hazards == (fault ? 2 : 0));
+        const auto html = render_unified_audit_html(result);
+        const auto json = format_unified_audit_json(result);
+        for (const auto* reason : {"gr_text:X height", "lies under part body U1"}) {
+            CHECK((json.find(reason) != std::string::npos) == fault);
+            CHECK((html.find(reason) != std::string::npos) == fault);
+        }
+    }
+}
+
+TEST_CASE("Return current below the warning limit still has a measurement", "[board_audit][item142]") {
+    MiniPcbBuilder bb;
+    bb.num_layers = 2;
+    bb.graphics.push_back("(gr_rect (start 0 0) (end 20 10) (layer \"Edge.Cuts\"))\n");
+    bb.add_smd_pad_fp("J1", 2, 5, 1, 1, "B.Cu", "GND");
+    bb.add_smd_pad_fp("J2", 18, 5, 1, 1, "B.Cu", "GND");
+    bb.add_smd_pad_fp("U1", 10, 5, 1, 1, "F.Cu", "S");
+    bb.add_seg(2, 5, 18, 5, 2, "B.Cu", "GND");
+    const auto pcb = read_kicad_pcb(bb.build());
+    auto board = ThermalDcBoard::from_kicad_pcb(pcb);
+    board.pad_currents = {{"GND", "J1", "1", 0.1, std::nullopt}, {"GND", "J2", "1", -0.1, 0.0}};
+    ThermalDcOptions dc;
+    dc.cell_size_um = 250;
+    const auto result = solve_dc_net(board, "GND", dc);
+    REQUIRE(result.ok);
+    SensitivePartReturnCurrentOptions limits;
+    limits.explicit_part_refs = {"U1"};
+    const auto report = analyze_return_current_under_sensitive_parts(pcb, board, {result}, limits);
+    REQUIRE(report.entries.size() == 1);
+    CHECK(report.entries.front().ref == "U1");
+    CHECK(report.entries.front().peak_linear_a_mm > 0);
+    CHECK_FALSE(report.entries.front().exceeds_threshold);
+}
+
+TEST_CASE("A module over a screw and nearby vias give distinct report rows", "[board_audit][item142]") {
+    for (bool crowded : {true, false}) {
+        MiniPcbBuilder bb;
+        bb.add_th_pad_fp("MH1", 10, 10, 3.2, 3.2, "", "np_thru_hole", "MountingHole:M3");
+        bb.add_smd_pad_fp("MOD1", crowded ? 10 : 30, 10, 1, 1, "F.Cu", "S", "rect", 0,
+                          R"((fp_rect (start -6 -6) (end 6 6) (layer "F.CrtYd")))");
+        const double x = crowded ? 13 : 18;
+        bb.add_via(x, 10, 0.6, 0.3, "F.Cu", "B.Cu", "GND");
+        bb.add_via(x, crowded ? 10.45 : 12, 0.6, 0.3, "F.Cu", "B.Cu", "GND");
+        const auto result = run_unified_board_audit(read_kicad_pcb(bb.build()));
+        const auto& counts = result.board_audit.assembly_placement.counts;
+        CHECK((counts.hole_covered > 0) == crowded);
+        CHECK((counts.hole_head_clear > 0) == crowded);
+        const auto json = format_unified_audit_json(result);
+        const auto html = render_unified_audit_html(result);
+        for (const std::string rule : {"hole-covered", "hole-head-clear", "via_to_via"}) {
+            CAPTURE(rule);
+            const std::string key = rule == "via_to_via" ? "code" : "class";
+            CHECK((json.find("\"" + key + "\":\"" + rule + "\"") != std::string::npos) == crowded);
+            CHECK((html.find("<td><code>" + rule + "</code></td>") != std::string::npos) == crowded);
+        }
     }
 }

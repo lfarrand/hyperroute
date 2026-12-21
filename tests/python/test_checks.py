@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
-"""Unit tests for tools/check_options.py, tools/check_version.py and tools/check_release_zip.py,
-and the first two run on this repository (no KiCad needed)."""
+"""Offline checks for options, finding codes, versions and release archives."""
 import io
 import os
+import re
 import sys
 import tempfile
 import unittest
 import unittest.mock
 from contextlib import redirect_stdout
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
+import check_findings as cf  # noqa: E402
 import check_options as co  # noqa: E402
 import check_release_zip as cz  # noqa: E402
 import check_version as cv  # noqa: E402
@@ -118,6 +120,229 @@ class OptionParsing(unittest.TestCase):
     def test_this_repository(self):
         code, out = run_main(co, [])
         self.assertEqual(code, 0, out)
+
+
+class FindingCodes(unittest.TestCase):
+    HEADER = "| Code | Meaning | Measurement | Correction |\n| --- | --- | --- | --- |\n"
+    ROW = "| `plane_void` | Gap | Length | Refill |\n"
+    SOURCE = """
+        // const char* old_kind_name() { return "old"; }
+        const char* split_kind_name(Kind k) {
+            switch (k) {
+                /* case Kind::Removed: return "removed"; } */
+                case Kind::Void: return "plane_void";
+            }
+            return "plane_void";
+        }
+        const char* unrelated() { return "other"; }
+    """
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        (self.root / "src").mkdir()
+        (self.root / "docs").mkdir()
+        self.source = self.root / "src" / "audit.cpp"
+        self.source.write_text(self.SOURCE, encoding="utf-8")
+        self.guide = self.root / "docs" / "USER_GUIDE.md"
+        self.guide.write_text(self.HEADER + self.ROW, encoding="utf-8")
+
+    def check_tree(self):
+        return run_main(cf, ["--root", str(self.root)])
+
+    def test_added_name_requires_a_row(self):
+        self.assertEqual(self.check_tree()[0], 0)
+        self.source.write_text(self.SOURCE.replace("switch (k) {", 'switch (k) { case Kind::New: return "new";'),
+                               encoding="utf-8")
+        code, out = self.check_tree()
+        self.assertEqual(code, 1)
+        self.assertIn("new is missing", out)
+
+    def test_added_file_and_dotted_refusal(self):
+        new = self.root / "src" / "checks" / "preflight.cpp"
+        new.parent.mkdir()
+        new.write_text('const char* refusal_code_name() noexcept { return "input.pad-count"; }\n'
+                       'const char* refusal_code(int) { return "input.units"; }',
+                       encoding="utf-8")
+        code, out = self.check_tree()
+        self.assertEqual(code, 1)
+        self.assertIn("input.pad-count is missing", out)
+        self.assertIn("input.units is missing", out)
+        self.guide.write_text(
+            self.HEADER + self.ROW + self.ROW.replace("plane_void", "input.pad-count")
+            + self.ROW.replace("plane_void", "input.units"),
+            encoding="utf-8")
+        self.assertEqual(self.check_tree()[0], 0)
+
+    def test_preflight_and_file_errors_require_separate_rows(self):
+        (self.root / "src" / "preflight.cpp").write_text("""
+            faults.push_back({
+                "preflight.pad-count", ref, "The footprint has no pads."});
+            // faults.push_back({"preflight.removed", ref, message});
+        """, encoding="utf-8")
+        (self.root / "src" / "cli.cpp").write_text("""
+            const char* board_error = "input.read";
+            const auto bytes = read_primary(path);
+            board_error = "input.invalid";
+            return fail(board_error, input, e.what());
+        """, encoding="utf-8")
+        rows = self.HEADER + self.ROW
+        for name in ("preflight.pad-count", "input.read", "input.invalid"):
+            code, out = self.check_tree()
+            self.assertEqual(code, 1)
+            self.assertIn(f"{name} is missing", out)
+            rows += self.ROW.replace("plane_void", name)
+            self.guide.write_text(rows, encoding="utf-8")
+        code, out = self.check_tree()
+        self.assertEqual(code, 0, out)
+
+    def test_cli_failure_sites_ignore_objects_and_messages(self):
+        path = self.root / "src" / "cli.cpp"
+        for text, expected in [
+            ('return fail("preflight.rules", "board.kicad_dru", "input.read");', {"preflight.rules"}),
+            ('return status.fail(report, err, "output.write", output, "Cannot write the board.");',
+             {"output.write"}),
+            ('const std::string code = parsed ? "operation.failed" :\n'
+             '    status.revision.empty() ? "input.read" : "input.invalid";',
+             {"operation.failed", "input.read", "input.invalid"}),
+        ]:
+            with self.subTest(source=text):
+                path.write_text(text, encoding="utf-8")
+                self.assertEqual(cf.source_codes(path), expected)
+
+    def test_extra_row_and_mentions_outside_table(self):
+        self.guide.write_text(self.HEADER + self.ROW.replace("plane_void", "stale") + "\n" + self.ROW,
+                              encoding="utf-8")
+        code, out = self.check_tree()
+        self.assertEqual(code, 1)
+        self.assertIn("stale is in docs/USER_GUIDE.md but has no source", out)
+        self.assertIn("plane_void is missing", out)
+
+    def test_missing_table_duplicate_and_incomplete_rows(self):
+        for text, problem in [("", "missing"), (self.HEADER.splitlines()[0], "separator"),
+                              (self.HEADER + self.ROW * 2, "duplicate"),
+                              (self.HEADER + self.ROW.replace("Length", ""), "non-empty")]:
+            with self.subTest(problem=problem):
+                self.guide.write_text(text, encoding="utf-8")
+                code, out = self.check_tree()
+                self.assertEqual(code, 1)
+                self.assertIn(problem, out)
+
+    def test_unreadable_definitions_do_not_pass_silently(self):
+        for text in ["", 'auto audit_kind_name() { return "plane_void";',
+                     self.SOURCE.replace("switch (k)", "if (k) return variable; switch (k)")]:
+            with self.subTest(source=text):
+                self.source.write_text(text, encoding="utf-8")
+                self.assertEqual(self.check_tree()[0], 1)
+
+    def test_inline_json_rule_ids_require_rows(self):
+        self.source.write_text(r'''
+            o << "{\"rule_id\":\"fab-rules.max-drill-aspect\",";
+            o << ", \"rule_id\" : \"fab-rules.min-inside-radius\"}";
+            o << "\"rule_id\":" << json_escape(f.rule_id);
+            // o << "{\"rule_id\":\"removed\"}";
+            o << "{\"status\":\"partial\"}";
+        ''', encoding="utf-8")
+        self.assertEqual(cf.source_codes(self.source),
+                         {"fab-rules.max-drill-aspect", "fab-rules.min-inside-radius"})
+
+    def test_direct_codes(self):
+        for name, text, expected in [
+            ("via_spans.cpp", 'code = "bad_span"; issues.push_back({"bad_pair", msg});', {"bad_span", "bad_pair"}),
+            ("placer.cpp", 'add_diag("bad_fence", part, msg);', {"bad_fence"}),
+            ("audit.cpp", 'f.rule_id = "fab.min"; report.error_code = "no_data";', {"fab.min", "no_data"}),
+        ]:
+            with self.subTest(name=name):
+                path = self.root / "src" / name
+                path.write_text(text, encoding="utf-8")
+                self.assertEqual(cf.source_codes(path), expected)
+
+    def test_this_repository(self):
+        code, out = run_main(cf, [])
+        self.assertEqual(code, 0, out)
+
+
+class AuditCoverage(unittest.TestCase):
+    """Item 142. Keep the ledger in step with the guide, report fields and test cases."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = Path(ROOT)
+        cls.ledger = (cls.root / "docs/AUDIT_COVERAGE.md").read_text(encoding="utf-8")
+        evidence = cls.ledger.split("## Evidence by check\n", 1)[1]
+        cls.rows = [[cell.strip() for cell in line[1:-1].split("|")]
+                    for line in evidence.splitlines()
+                    if line.startswith("| ") and not line.startswith("| Check and identifiers |")]
+
+    def test_inventory(self):
+        # FindingCodes.test_this_repository already compares the guide with every source file.
+        expected = cf.guide_codes((self.root / cf.GUIDE).read_text(encoding="utf-8"))
+        headers = self.root / "include/kr"
+        for path in headers.rglob("*.hpp"):
+            text = path.read_text(encoding="utf-8")
+            expected.update(re.findall(r"^[\w:<>]+\s+(audit_\w+)\s*\(", text, re.M))
+
+        header = (headers / "board_audit.hpp").read_text(encoding="utf-8")
+        for name in ("BoardAuditReport", "SiAuditReport"):
+            body = header.split(f"struct {name} {{", 1)[1].split("\n};", 1)[0]
+            fields = set(re.findall(r"^\s*[\w:<>]+\s+(\w+)\s*(?:=[^;]*)?;", body, re.M))
+            metadata = {"schema_version", "read_only", "audited_net_count", "audited_segment_count",
+                        "audited_transition_count", "impedance_unavailable_reasons",
+                        "check_impedance", "check_reference_planes", "check_return_vias"}
+            expected.update("@" + field for field in fields - metadata)
+
+        # These writers use measurements, class labels or aggregate initializers.
+        # They bypass the literal name functions that check_findings reads.
+        for file, pattern in [
+            ("board_audit", r'"(\w+)"'),
+            ("net_bounds", r'\bcheck\("(\w+)"'),
+            ("assembly_placement_audit", r'case AssemblyAuditClass::\w+:\s*return "([^"]+)"'),
+            ("fab_profile_audit", r'"(\w+_to_copper(?:_inner|_outer)?)"'),
+            ("vmin_signoff", r'"(vmin\.\w+)"'),
+        ]:
+            source = (self.root / "src" / (file + ".cpp")).read_text(encoding="utf-8")
+            if file == "board_audit":
+                source = source.split("PlacementAudit audit_placement_intent(", 1)[1].split("\n}", 1)[0]
+                source = "\n".join(re.findall(r"\badd\(([^,]+),", source))
+            expected.update(re.findall(pattern, source))
+
+        listed = [key for row in self.rows for key in re.findall(r'`([^`]+)`', row[0])]
+        self.assertCountEqual(listed, expected)
+
+    def test_evidence(self):
+        ranks = re.findall(r"^\| (\d+)\. ", self.ledger, re.M)
+        self.assertEqual(ranks, [str(n) for n in range(1, 12)])
+        for row in self.rows:
+            with self.subTest(check=row[0]):
+                self.assertEqual(len(row), 5)
+                check, fault, clean, report, limit = row
+                self.assertTrue(check and limit)
+                fault_case = self.case(fault)
+                clean_case = fault_case if clean == "Same" else self.case(clean)
+                formats, ref = report.split(" ", 1)
+                self.assertIn(formats, ("JSON/HTML", "JSON", "API"))
+                case = {"Fault": fault_case, "Clean": clean_case}.get(ref)
+                if case is None:
+                    case = self.case(ref)
+                if formats != "API":
+                    for fmt in formats.split("/"):
+                        # CLI cases can assert literal JSON key/value pairs on stdout.
+                        pattern = r'json|"[^"]+":' if fmt == "JSON" else "html"
+                        self.assertTrue(re.search(pattern, case, re.I), report)
+
+    def case(self, ref):
+        stem, title = ref.strip("`").split(":", 1)
+        if stem.startswith("py/"):
+            path = self.root / "tests/python" / ("test_" + stem[3:] + ".py")
+            pattern = r"^    def test_(\w+)\("
+        else:
+            path = self.root / "tests" / ("test_" + stem + ".cpp")
+            pattern = r'^TEST_CASE\("([^"]+)"'
+        parts = re.split(pattern, path.read_text(encoding="utf-8"), flags=re.M)
+        matches = [body for name, body in zip(parts[1::2], parts[2::2]) if title in name]
+        self.assertEqual(len(matches), 1, ref)
+        return matches[0]
 
 
 class VersionParsing(unittest.TestCase):

@@ -222,6 +222,89 @@ std::string make_matching_dsn_and_pcb(std::string& out_pcb,
 
 }  // namespace
 
+TEST_CASE("Inside corners use the material side and original radii", "[fab158][board_audit]") {
+    const auto check = [](std::string shapes) {
+        return audit_inside_corners(read_kicad_pcb(
+            "(kicad_pcb (version 20260206) (generator pcbnew) "
+            "(gr_rect (start 0 0) (end 20 20) (layer Edge.Cuts)) " + shapes + ")"), 250);
+    };
+    const auto square = check("(gr_rect (start 2 2) (end 6 6) (layer Edge.Cuts))");
+    REQUIRE(square.findings.size() == 4);
+    CHECK(square.findings.front().radius_um == 0);
+    CHECK(square.min_radius_um == 250);
+    CHECK(square.contours == 2);
+    CHECK(square.skipped == 0);
+
+    const auto slot = check(R"(
+        (gr_line (start 2 4) (end 8 4) (layer Edge.Cuts))
+        (gr_arc (start 2 4) (mid 1.5 4.5) (end 2 5) (layer Edge.Cuts))
+        (gr_line (start 2 5) (end 8 5) (layer Edge.Cuts))
+        (gr_arc (start 8 5) (mid 8.5 4.5) (end 8 4) (layer Edge.Cuts))
+        (gr_circle (center 12 12) (end 12.25 12) (layer Edge.Cuts)))");
+    CHECK(slot.checked == 4);
+    CHECK(slot.smallest_um == 250);
+    CHECK(slot.findings.empty());
+    CHECK(slot.skipped == 0);
+
+    const auto notch = check(R"(
+        (gr_poly (pts (xy 40 0) (xy 30 0) (xy 30 5) (xy 35 5) (xy 35 10) (xy 40 10))
+          (layer Edge.Cuts))
+        (gr_line (start 50 0) (end 50 1) (layer Edge.Cuts)))");
+    REQUIRE(notch.findings.size() == 1);
+    CHECK(notch.findings[0].position_um.x == 35000);
+    CHECK(notch.findings[0].position_um.y == 5000);
+    CHECK(std::string(notch.status()) == "partial");
+
+    const auto fp = check(R"(
+        (footprint "Slot" (layer "F.Cu") (at 10 10 90)
+          (fp_rect (start 1 1) (end 2 2) (layer "Edge.Cuts"))
+          (pad "" np_thru_hole oval (at 0 0 90) (size 1 0.4) (drill oval 1 0.4) (layers "*.Cu"))))");
+    REQUIRE(fp.findings.size() == 6);
+    CHECK(fp.findings[0].radius_um == 200);
+    CHECK(fp.findings[0].position_um.y == 10500);
+}
+
+TEST_CASE("Fabrication advice reports measurements and missing depth", "[fab158][audit_report]") {
+    auto pcb = read_kicad_pcb(R"(
+        (kicad_pcb (version 20260206) (generator pcbnew) (general (thickness 1.6))
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+          (setup (stackup (layer "F.Cu" (type "copper")) (layer "B.Cu" (type "copper"))))
+          (gr_rect (start 0 0) (end 10 10) (layer Edge.Cuts))
+          (gr_circle (center 2 2) (end 2.125 2) (layer Edge.Cuts))
+          (via (at 5 5) (size 0.4) (drill 0.2) (layers "F.Cu" "B.Cu")
+            (tenting (front none) (back none)))
+          (via (at 7 7) (size 0.6) (drill 0.4) (layers "F.Cu" "B.Cu")
+            (tenting (front yes) (back yes)))))");
+    UnifiedAuditOptions opt;
+    opt.fab_drills.max_aspect_ratio = 7;
+    opt.board_audit.min_inside_radius_um = 300;
+    const auto res = run_unified_board_audit(pcb, nullptr, opt);
+    const auto json = format_unified_audit_json(res);
+    const auto html = render_unified_audit_html(res);
+    CHECK_THAT(json, ContainsSubstring("\"limit\":7.000000,\"worst_ratio\":8.000000"));
+    CHECK_THAT(json, ContainsSubstring("\"depth_mm\":1.600000,\"diameter_mm\":0.200000,\"ratio\":8.000000"));
+    CHECK_THAT(json, ContainsSubstring("\"limit_mm\":0.3"));
+    CHECK_THAT(json, ContainsSubstring("\"radius_mm\":0.125"));
+    CHECK_THAT(html, ContainsSubstring("mm = 8.000000</td><td>7.000000"));
+    CHECK_THAT(html, ContainsSubstring("0.125000 mm</td><td>0.300000 mm"));
+    CHECK(res.read_only);
+    TempDir dir("fab158");
+    const auto path = dir.write("input.kicad_pcb", pcb.raw_text);
+    const auto output = dir.at("advice.json");
+    const auto cli = run_cli_capture({"--pcb-in", path, "--audit-json", output,
+                                      "--max-drill-aspect", "6", "--min-inside-radius-mm", "0.2"});
+    REQUIRE(cli.code == kExitOk);
+    CHECK_THAT(read_text(output), ContainsSubstring("\"limit\":6.000000"));
+    CHECK_THAT(read_text(output), ContainsSubstring("\"limit_mm\":0.2"));
+    CHECK(read_text(path) == pcb.raw_text);
+    CHECK(run_cli_capture({"--max-drill-aspect", "0"}).code == kExitUsage);
+    CHECK(run_cli_capture({"--min-inside-radius-mm", "nan"}).code == kExitUsage);
+    pcb.stackup.has_stackup = false;
+    const auto skipped = run_unified_board_audit(pcb, nullptr, opt);
+    CHECK_THAT(format_unified_audit_json(skipped), ContainsSubstring("\"status\":\"not_run\",\"checked\":0"));
+    CHECK_THAT(render_unified_audit_html(skipped), ContainsSubstring("Drill aspect ratio (not_run)"));
+}
+
 TEST_CASE("audit_report: read-only unified audit, strict escalations, and real connectivity verdicts",
           "[audit_report]") {
     SECTION("fully-connected board reports complete-clean with real connection counts") {
@@ -266,6 +349,14 @@ TEST_CASE("audit_report: read-only unified audit, strict escalations, and real c
         CHECK_THAT(reasons_joined, ContainsSubstring("fab_drill_violations=1"));
         CHECK_THAT(reasons_joined, ContainsSubstring("decoupling_findings="));
         CHECK_THAT(reasons_joined, ContainsSubstring("hygiene_findings="));
+
+        const auto json = format_unified_audit_json(res);
+        const auto html = render_unified_audit_html(res);
+        for (const std::string rule : {"fab-rules.max-drill", "decoupling-review.net-uncoupled",
+                                       "decoupling-review.decoupling-too-far"}) {
+            CHECK_THAT(json, ContainsSubstring("\"rule_id\":\"" + rule + "\""));
+            CHECK_THAT(html, ContainsSubstring("<td><code>" + rule + "</code></td>"));
+        }
 
         // Strict fab drills and strict decoupling escalate to DrcFailed (exit 3)
         opt.strict_fab_drills = true;
@@ -1475,4 +1566,184 @@ TEST_CASE("audit_report: Round-2 DRU, geometry, partition, native DRC, and CLI r
         CHECK(saw_curved);
         CHECK(saw_collinear);
     }
+}
+
+TEST_CASE("Unified reports retain each placement measurement and net limit", "[audit_report][item142]") {
+    const auto pcb = read_kicad_pcb(make_synthetic_audit_pcb(false));
+    UnifiedAuditOptions options;
+    auto& intent = options.board_audit.placement_intent;
+    intent.hot_loops.push_back({"input", {{"U1", "+3V3"}, {"C1", "+3V3"},
+                                         {"C1", "GND"}, {"R1", "GND"}}, 1});
+    intent.chains.push_back({"path", {"U1", "C1", "R1"}, 1});
+    intent.crystal_min_edge_mm = {{"R1", 20}};
+    intent.radio_max_edge_mm = {{"C1", 1}};
+    intent.blocks.push_back({"stage", {"U1", "C1", "H1"}, {"R1"}});
+    options.board_audit.net_bounds["+3V3"] = NetBounds{1, 2, 0.5};
+    const auto result = run_unified_board_audit(pcb, nullptr, options);
+    const auto& rows = result.board_audit.placement_intent;
+    REQUIRE(rows.size() == 6);
+    const auto json = format_unified_audit_json(result);
+    const auto html = render_unified_audit_html(result);
+    for (const auto& row : rows) {
+        CAPTURE(row.check);
+        REQUIRE(row.measured.has_value());
+        CHECK(row.status == "fail");
+        CHECK_THAT(json, ContainsSubstring("\"check\":\"" + row.check + "\""));
+        CHECK_THAT(html, ContainsSubstring("<tr><td>" + row.check + "</td><td>" + row.subject + "</td>"));
+    }
+    REQUIRE(result.board_audit.net_bounds.size() == 1);
+    const auto& bounds = result.board_audit.net_bounds.front();
+    REQUIRE(bounds.checks.size() == 3);
+    for (const auto& check : bounds.checks) {
+        REQUIRE(check.measured.has_value());
+        CHECK_FALSE(check.passed);
+        CHECK_THAT(json, ContainsSubstring("\"" + check.bound + "\""));
+        CHECK_THAT(html, ContainsSubstring("<tr><td>" + check.bound + "</td>"));
+    }
+    options.board_audit.net_bounds["+3V3"] = NetBounds{100, 40, 0.2};
+    const auto clean = run_unified_board_audit(pcb, nullptr, options);
+    CHECK(clean.board_audit.net_bounds.at(0).passed);
+    CHECK_THAT(render_unified_audit_html(clean), ContainsSubstring("<code>+3V3</code> &mdash; PASS"));
+}
+
+TEST_CASE("Unified reports separate process costs from drill and ring faults", "[audit_report][item142]") {
+    auto pcb = read_kicad_pcb(make_synthetic_audit_pcb(false));
+    UnifiedAuditOptions options;
+    // The synthetic plane has no clearance holes. Remove it for the drill-only control.
+    const auto plane = run_unified_board_audit(pcb, nullptr, options);
+    const auto plane_json = format_unified_audit_json(plane);
+    const auto plane_html = render_unified_audit_html(plane);
+    for (const std::string code : {"npth_to_copper", "pth_to_copper_inner", "via_to_copper"}) {
+        CHECK_THAT(plane_json, ContainsSubstring("\"code\":\"" + code + "\""));
+        CHECK_THAT(plane_html, ContainsSubstring("<td><code>" + code + "</code></td>"));
+    }
+    pcb.zones.clear();
+    const auto clean = run_unified_board_audit(pcb, nullptr, options);
+    CHECK(clean.fab_drills.passed());
+    CHECK(clean.board_audit.fab_profile.hard_limits_passed());
+    CHECK_FALSE(clean.board_audit.fab_profile.has_surcharges());
+    auto& profile = options.board_audit.fab_profile;
+    profile.pth_to_copper_outer_um = 2200;
+    profile.pth_to_hole_um = 2300;
+    profile.min_pth_annular_ring_um = 450;
+    profile.min_via_pad_um = 850;
+    profile.min_via_drill_um = 450;
+    profile.small_via_drill_surcharge_um = 450;
+    options.fab_drills.min_drill_um = 450;
+    const auto result = run_unified_board_audit(pcb, nullptr, options);
+    const auto json = format_unified_audit_json(result);
+    const auto html = render_unified_audit_html(result);
+    const auto& fab = result.board_audit.fab_profile;
+    CHECK_FALSE(fab.hard_limits_passed());
+    REQUIRE(fab.surcharge_findings.size() == 1);
+    CHECK(fab.surcharge_findings.front().code == "small_via_surcharge");
+    for (const std::string code : {"pth_to_copper_outer", "pth_to_hole", "below_min_pth_annular_ring", "below_min_via_pad",
+                                   "below_min_via_drill", "small_via_surcharge"}) {
+        CHECK_THAT(json, ContainsSubstring("\"code\":\"" + code + "\""));
+        CHECK_THAT(html, ContainsSubstring("<td><code>" + code + "</code></td>"));
+    }
+    CHECK_THAT(json, ContainsSubstring(R"("rule_id":"fab-rules.min-drill")"));
+    CHECK_THAT(html, ContainsSubstring("<td><code>fab-rules.min-drill</code></td>"));
+}
+
+TEST_CASE("Loaded rail faults disappear at a safe current in both reports", "[audit_report][item142]") {
+    const auto pcb = read_kicad_pcb(make_synthetic_audit_pcb(false));
+    UnifiedAuditOptions options;
+    auto& spec = options.board_audit.vmin_signoff_cases.emplace_back();
+    spec.name = "supply";
+    spec.net = "+3V3";
+    spec.reference = {"U1", "1"};
+    spec.v_source_min_v = 3.3;
+    spec.v_source_nom_v = 3.3;
+    spec.grid_pitch_um = 200;
+    spec.coupled_thermal = false;
+    spec.terminals.push_back({"C1", "1", -5, 3.25, false, std::nullopt, std::nullopt, std::nullopt});
+    for (double load : {5.0, 0.1}) {
+        spec.terminals.front().current_a = -load;
+        const auto result = run_unified_board_audit(pcb, nullptr, options);
+        REQUIRE(result.board_audit.vmin_signoff.size() == 1);
+        const auto& rail = result.board_audit.vmin_signoff.front();
+        INFO(rail.error);
+        REQUIRE(rail.ok);
+        REQUIRE(rail.pins.size() == 1);
+        const bool overloaded = load == 5;
+        CHECK(rail.passed == !overloaded);
+        CHECK(rail.pins.front().vmin_passed == !overloaded);
+        const auto json = format_unified_audit_json(result);
+        const auto html = render_unified_audit_html(result);
+        for (const std::string code : {"vmin.pin_undervoltage", "vmin.power_track_ampacity"}) {
+            CHECK((json.find("\"code\":\"" + code + "\"") != std::string::npos) == overloaded);
+            CHECK((html.find("<li><code>" + code + "</code>") != std::string::npos) == overloaded);
+        }
+    }
+}
+
+TEST_CASE("Electrical contracts retain the status of each rule in both reports", "[audit_report][item142]") {
+    const auto pcb = read_kicad_pcb(make_synthetic_audit_pcb(false));
+    for (const bool tight : {false, true}) {
+        UnifiedAuditOptions options;
+        auto& intent = options.board_audit.witness_options.electrical_intent;
+        intent.power_bridges = {{"bridge", "+3V3", tight ? 0.4 : 0.2, "F.Cu", true}};
+        intent.gate_returns = {{"gate", "SIG_A", "GND", tight ? 10.0 : 15.0, 2}};
+        // The SIG_A trace starts at (13, 13), diagonally opposite the center of the supply pad.
+        intent.kelvin_senses = {{"tap", "SIG_A", "+3V3", "U1", "1", tight ? 4.0 : 5.0}};
+        intent.commutation_loops = {{"loop", "+3V3", "GND", tight ? 4.0 : 6.0, 5}};
+        intent.thermal_dc = ThermalDcSignoffInput{true, true, 30, 20, 50, tight ? 51.0 : 49.0};
+        const auto result = run_unified_board_audit(pcb, nullptr, options);
+        REQUIRE(result.finding_witnesses.obligations.size() == 5);
+        const auto json = format_unified_audit_json(result);
+        const auto html = render_unified_audit_html(result);
+        const std::string status = tight ? "violated" : "verified";
+        for (const std::string rule : {"electrical-intent.power-stage-bridge", "electrical-intent.gate-return-loop",
+                                       "electrical-intent.kelvin-sense-tap", "electrical-intent.commutation-loop",
+                                       "electrical-intent.thermal-dc-signoff"}) {
+            CAPTURE(rule, status);
+            CHECK_THAT(json, ContainsSubstring("\"rule_id\":\"" + rule + "\",\"status\":\"" + status + "\""));
+            CHECK_THAT(html, ContainsSubstring("data-rule-id=\"" + rule + "\" data-obligation-status=\"" + status + "\""));
+        }
+    }
+}
+
+// Detector cases use different boards. Exercise the serializer with all result
+// kinds together so a dropped row cannot hide behind a nonempty findings list.
+TEST_CASE("The board JSON preserves all eight power stage codes", "[audit_report][item142]") {
+    BoardAuditReport board;
+    auto& pours = board.power_stage_pours;
+    pours.enabled = true;
+    pours.passed = false;
+    for (const auto code : {PowerStageAuditCode::MissingZone, PowerStageAuditCode::UnfilledZone,
+                            PowerStageAuditCode::TerminalUnconnected, PowerStageAuditCode::TerminalDisconnected,
+                            PowerStageAuditCode::NeckTooNarrow, PowerStageAuditCode::PriorityOrder,
+                            PowerStageAuditCode::LoadViaExceeded, PowerStageAuditCode::TransferViaShortfall}) {
+        pours.findings.emplace_back().code = code;
+    }
+    const auto json = format_board_audit_json(board);
+    for (const std::string suffix : {"missing_zone", "unfilled_zone", "terminal_unconnected",
+                                     "terminal_disconnected", "neck_too_narrow", "priority_order",
+                                     "load_via_exceeded", "transfer_via_shortfall"}) {
+        const auto field = "\"code\":\"power_stage." + suffix + "\"";
+        CHECK_THAT(json, ContainsSubstring(field));
+        CHECK(json.find(field) == json.rfind(field));
+    }
+}
+
+TEST_CASE("Rail and process findings retain their identities in unified reports", "[audit_report][item142]") {
+    UnifiedAuditResult result;
+    auto& rail = result.board_audit.vmin_signoff.emplace_back();
+    rail.ok = true;
+    rail.passed = false;
+    rail.name = "supply";
+    rail.findings = {{"vmin.series_pour_neck", "error", "bridge", "narrow"},
+                     {"vmin.via_cluster_ampacity", "error", "transfer", "overload"},
+                     {"vmin.kelvin_sense_resistance", "error", "feedback", "resistance"}};
+    auto& surcharge = result.board_audit.fab_profile.surcharge_findings.emplace_back();
+    surcharge.code = "filled_capped_via_required";
+    const auto json = format_unified_audit_json(result);
+    const auto html = render_unified_audit_html(result);
+    for (const auto& f : rail.findings) {
+        CHECK_THAT(json, ContainsSubstring("\"code\":\"" + f.code + "\""));
+        CHECK_THAT(html, ContainsSubstring("<li><code>" + f.code + "</code>"));
+    }
+    CHECK_THAT(json, ContainsSubstring(R"("code":"filled_capped_via_required")"));
+    CHECK_THAT(html, ContainsSubstring("<td><code>filled_capped_via_required</code></td>"));
 }
