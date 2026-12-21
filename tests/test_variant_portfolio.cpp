@@ -17,6 +17,7 @@
 #include "route_checks.hpp"
 #include "kr/cli.hpp"
 #include "kr/dsn_reader.hpp"
+#include "kr/live_view.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
 #include "kr/variant_portfolio.hpp"
@@ -122,6 +123,7 @@ struct TempDir {
     TempDir() {
         path = fs::temp_directory_path() /
                ("kr_variant_portfolio_" + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
+        fs::remove_all(path);
         fs::create_directories(path);
     }
     ~TempDir() {
@@ -130,7 +132,10 @@ struct TempDir {
     }
     std::string file(const std::string& name, const std::string& content) const {
         auto p = path / name;
-        std::ofstream(p, std::ios::binary) << content;
+        std::ofstream file(p, std::ios::binary);
+        file << content;
+        file.close();
+        REQUIRE(file.good());
         return p.string();
     }
     std::string at(const std::string& name) const { return (path / name).string(); }
@@ -140,6 +145,7 @@ std::string read_file_text(const std::string& path) {
     std::ifstream is(path, std::ios::binary);
     std::ostringstream os;
     os << is.rdbuf();
+    is.close();
     return os.str();
 }
 
@@ -231,6 +237,26 @@ TEST_CASE("make_variant_arm_options enables only measured item 134 options witho
     check_untuned(gr);
     CHECK(gr.portfolio == 1);
     CHECK(gr.global_route);
+}
+
+TEST_CASE("Each variant arm uses only its own option", "[variant_portfolio]") {
+    RouterOptions base;
+    base.portfolio = 2;
+    base.pass_rollback = true;
+    base.prune_unroutable = true;
+    base.parallel_astar = true;
+    base.global_route = true;
+
+    for (const auto kind : {VariantArmKind::Default, VariantArmKind::Portfolio8, VariantArmKind::PassRollback,
+                            VariantArmKind::PruneUnroutable, VariantArmKind::ParallelAstar, VariantArmKind::GlobalRoute}) {
+        CAPTURE(variant_arm_label(kind));
+        const auto opt = make_variant_arm_options(base, kind);
+        CHECK(opt.portfolio == (kind == VariantArmKind::Portfolio8 ? 8 : 1));
+        CHECK(opt.pass_rollback == (kind == VariantArmKind::PassRollback));
+        CHECK(opt.prune_unroutable == (kind == VariantArmKind::PruneUnroutable));
+        CHECK(opt.parallel_astar == (kind == VariantArmKind::ParallelAstar));
+        CHECK(opt.global_route == (kind == VariantArmKind::GlobalRoute));
+    }
 }
 
 TEST_CASE("static board feature extraction and fixed table selection cover all profiles and caps",
@@ -468,6 +494,83 @@ TEST_CASE("conservative selector rejects unverified, violating, pad-losing, and 
     CHECK(empty_rep.winner_index == 0);
 }
 
+TEST_CASE("A verified variant takes priority over an invalid attempt 0", "[variant_portfolio]") {
+    VariantArmReport base;
+    base.verified = true;
+    base.connections = 2;
+    base.routed = 2;
+    base.track_mm = 10.0;
+    VariantArmReport clean = base;
+    clean.kind = VariantArmKind::PassRollback;
+    clean.index = 1;
+    clean.vias = 2;
+    clean.track_mm = 20.0;
+
+    SECTION("Attempt 0 has a violation") { base.violations = 1; }
+    SECTION("Attempt 0 has no verification") { base.verified = false; }
+    SECTION("Attempt 0 stopped early") { base.stopped_early = true; }
+
+    CHECK(variant_arm_better(clean, base));
+    CHECK_FALSE(variant_arm_better(base, clean));
+    const auto report = evaluate_variant_candidates({base, clean}, {});
+    CHECK_FALSE(report.arms[0].eligible);
+    CHECK(report.arms[1].eligible);
+    CHECK(report.oracle_index == 1);
+    CHECK(report.winner_index == report.oracle_index);
+    REQUIRE(report.rejected_arms.size() == 1);
+    CHECK(report.rejected_arms.front().index == 0);
+    CHECK(report.rejected_arms.front().rejection_reason == (base.violations ? "verifier_violation" : "unverified"));
+}
+
+TEST_CASE("If no arm passes, the report identifies the reason for each rejection", "[variant_portfolio]") {
+    VariantArmReport base;
+    base.stopped_early = true;
+    VariantArmReport other;
+    other.kind = VariantArmKind::PassRollback;
+    other.verified = true;
+    other.violations = 1;
+    const auto report = evaluate_variant_candidates({base, other}, {});
+    CHECK(report.winner_index == 0);
+    CHECK(report.oracle_index == 0);
+    CHECK_FALSE(report.arms[0].eligible);
+    CHECK_FALSE(report.arms[1].eligible);
+    REQUIRE(report.rejected_arms.size() == 2);
+    CHECK(report.rejected_arms[0].rejection_reason == "unverified");
+    CHECK(report.rejected_arms[1].rejection_reason == "verifier_violation");
+}
+
+TEST_CASE("The router returns the verified variant if attempt 0 stops with the same score", "[variant_portfolio]") {
+    const Board board = read_dsn(make_dsn(simple_two_net_board()));
+    LiveViewServer stop;
+    RouterOptions opt;
+    opt.threads = 1;
+    opt.live_stop_source = &stop;
+    // Stop only attempt 0 after the router counts the connections.
+    opt.progress = [&](const Progress& p) {
+        if (p.phase == "done") stop.request_stop();
+    };
+    VariantPortfolioOptions vp;
+    vp.explicit_arms = {VariantArmKind::PassRollback};
+    const auto run = route_variant_portfolio(board, opt, vp);
+    REQUIRE(run.report.arms.size() == 2);
+    const auto& base = run.report.arms[0];
+    const auto& clean = run.report.arms[1];
+    REQUIRE(base.stopped_early);
+    REQUIRE(clean.verified);
+    REQUIRE(clean.violations == 0);
+    REQUIRE(clean.lost_pad_connections == 0);
+    REQUIRE(clean.routed == base.routed);
+    REQUIRE(clean.vias == base.vias);
+    REQUIRE(clean.track_um_quantized == base.track_um_quantized);
+    CHECK(run.report.oracle_index == 1);
+    CHECK(run.report.winner_index == run.report.oracle_index);
+    CHECK_FALSE(run.result.stopped_early);
+    CHECK(verify_routes(board, run.result, opt).empty());
+    for (int ni = 0; ni < static_cast<int>(board.nets.size()); ++ni) {
+        CHECK(copper_connected(board, run.result, ni));
+    }
+}
+
 TEST_CASE("count_lost_pad_connections detects broken pad connectivity on real routed copper", "[variant_portfolio]") {
     const Board board = read_dsn(make_dsn(three_pad_and_two_pad_board()));
     RouterOptions opt;
@@ -641,7 +744,7 @@ TEST_CASE("CLI --variant-portfolio runs deterministically and writes variant_por
     {
         std::ostringstream out, err;
         CHECK(run_cli({"--input", dsn, "--output", ses_1t, "--report", rep_1t, "--threads", "1",
-                       "--variant-portfolio"},
+                       "--variant-portfolio", "--portfolio", "1"},
                       out, err) == 0);
     }
     {
@@ -664,13 +767,20 @@ TEST_CASE("CLI --variant-portfolio runs deterministically and writes variant_por
     CHECK_THAT(rep_json, ContainsSubstring("\"winner_label\": \"default\""));
     CHECK_THAT(rep_json, ContainsSubstring("\"oracle_gap_connections\": 0"));
     CHECK_THAT(rep_json, ContainsSubstring("\"arms\": ["));
+}
 
-    // Reject --variant-portfolio combined with --autoroute.
-    {
+TEST_CASE("The CLI rejects variant conflicts before it reads the board or plan", "[variant_portfolio][cli]") {
+    TempDir tmp;
+    const std::vector<std::vector<std::string>> conflicts{
+        {"--portfolio", "2"}, {"--pass-rollback"}, {"--prune-unroutable"}, {"--parallel-astar"},
+        {"--global-route"}, {"--plan", tmp.at("missing.json")}, {"--autoroute"}};
+    for (const auto& conflict : conflicts) {
+        CAPTURE(conflict.front());
+        std::vector<std::string> args{"--input", tmp.at("missing.dsn"), "--output", tmp.at("out.ses"),
+                                      "--variant-portfolio"};
+        args.insert(args.end(), conflict.begin(), conflict.end());
         std::ostringstream out, err;
-        const int rc = run_cli({"--input", dsn, "--output", tmp.at("bad.ses"), "--variant-portfolio", "--autoroute"},
-                               out, err);
-        CHECK(rc == 64);
-        CHECK_THAT(err.str(), ContainsSubstring("--variant-portfolio cannot be combined"));
+        CHECK(run_cli(args, out, err) == 64);
+        CHECK(err.str() == "error: --variant-portfolio conflicts with " + conflict.front() + "\n");
     }
 }

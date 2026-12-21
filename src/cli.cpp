@@ -245,6 +245,8 @@ Options:
   --variant-portfolio    plan item 135: run attempt 0 with exact default options, then try
                          measured item 134 variants ordered by static board features;
                          reject unverified, violating, or pad-losing candidates
+                         Do not combine this option with --portfolio N (N > 1), --pass-rollback,
+                         --prune-unroutable, --parallel-astar, --global-route, --plan or --autoroute.
   --pres-growth N        negotiation tuning: present-congestion factor growth per pass (default 1.7)
   --hist-increment N     negotiation tuning: history cost added per conflict per pass (default 0.5)
   --astar-weight N       A* heuristic weight (default 1; above 1 is faster and less optimal)
@@ -2831,6 +2833,20 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return kExitUsage;
         }
     }
+    if (variant_portfolio) {
+        const char* conflict = nullptr;
+        if (opt.portfolio > 1) conflict = "--portfolio";
+        else if (opt.pass_rollback) conflict = "--pass-rollback";
+        else if (opt.prune_unroutable) conflict = "--prune-unroutable";
+        else if (opt.parallel_astar) conflict = "--parallel-astar";
+        else if (opt.global_route) conflict = "--global-route";
+        else if (!plan_file.empty()) conflict = "--plan";
+        else if (autoroute) conflict = "--autoroute";
+        if (conflict) {
+            err << "error: --variant-portfolio conflicts with " << conflict << "\n";
+            return kExitUsage;
+        }
+    }
     const bool reuse = !reuse_file.empty();
     if (reuse_variant && !reuse) {
         err << "error: --reuse-variant requires --reuse-layout\n";
@@ -4322,10 +4338,6 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::optional<PlanExecutionReport> plan_exec_report;
     std::optional<VariantPortfolioReport> variant_portfolio_report;
     const bool use_plan_runner = autoroute || parsed_plan.has_value();
-    if (variant_portfolio && use_plan_runner) {
-        err << "error: --variant-portfolio cannot be combined with --plan or --autoroute\n";
-        return kExitUsage;
-    }
     const std::optional<RoutingPlan> active_plan_to_run =
         (use_plan_runner || !save_plan_file.empty())
             ? std::optional<RoutingPlan>(parsed_plan ? *parsed_plan : build_cli_autoroute_plan(opt))

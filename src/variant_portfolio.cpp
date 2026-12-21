@@ -186,6 +186,21 @@ VariantArmReport build_arm_report(int index, VariantArmKind kind, const Board& b
     return rep;
 }
 
+VariantRejection verification_rejection(const VariantArmReport& arm) noexcept {
+    if (!arm.verified || arm.stopped_early) return VariantRejection::Unverified;
+    if (arm.violations != 0) return VariantRejection::VerifierViolation;
+    return VariantRejection::None;
+}
+
+VariantRejection arm_rejection(const VariantArmReport& arm, const VariantArmReport& base) noexcept {
+    const auto rejection = verification_rejection(arm);
+    if (rejection != VariantRejection::None) return rejection;
+    if (arm.lost_pad_connections > 0) return VariantRejection::LostPadConnection;
+    if (arm.routed < base.routed || arm.open_connections > base.open_connections)
+        return VariantRejection::FewerRoutedConnections;
+    return VariantRejection::None;
+}
+
 }  // namespace
 
 const char* variant_arm_label(VariantArmKind kind) noexcept {
@@ -347,11 +362,15 @@ StaticSelectorChoice select_variant_arms(const BoardStaticFeatures& features, in
 }
 
 RouterOptions make_variant_arm_options(const RouterOptions& base_opt, VariantArmKind kind) {
-    // Attempt 0 runs the exact user/default RouterOptions at full budget.
-    if (kind == VariantArmKind::Default) return base_opt;
-
-    // Non-default arms run silently and enable strictly one measured option from Plan item 134.
     RouterOptions opt = base_opt;
+    opt.portfolio = kind == VariantArmKind::Portfolio8 ? 8 : 1;
+    opt.pass_rollback = kind == VariantArmKind::PassRollback;
+    opt.prune_unroutable = kind == VariantArmKind::PruneUnroutable;
+    opt.parallel_astar = kind == VariantArmKind::ParallelAstar;
+    opt.global_route = kind == VariantArmKind::GlobalRoute;
+    if (kind == VariantArmKind::Default) return opt;
+
+    // Only attempt 0 sends progress and writes checkpoints.
     opt.verbose = false;
     opt.log = nullptr;
     opt.progress = nullptr;
@@ -362,30 +381,6 @@ RouterOptions make_variant_arm_options(const RouterOptions& base_opt, VariantArm
     opt.live = false;
     opt.live_view = nullptr;
     opt.live_stop_source = nullptr;
-
-    switch (kind) {
-        case VariantArmKind::Default:
-            break;
-        case VariantArmKind::Portfolio8:
-            opt.portfolio = 8;
-            break;
-        case VariantArmKind::PassRollback:
-            opt.portfolio = 1;
-            opt.pass_rollback = true;
-            break;
-        case VariantArmKind::PruneUnroutable:
-            opt.portfolio = 1;
-            opt.prune_unroutable = true;
-            break;
-        case VariantArmKind::ParallelAstar:
-            opt.portfolio = 1;
-            opt.parallel_astar = true;
-            break;
-        case VariantArmKind::GlobalRoute:
-            opt.portfolio = 1;
-            opt.global_route = true;
-            break;
-    }
     return opt;
 }
 
@@ -434,6 +429,10 @@ int count_lost_pad_connections(const Board& board, const RouteResult& baseline, 
 }
 
 bool variant_arm_better(const VariantArmReport& a, const VariantArmReport& b) noexcept {
+    const bool a_verified = verification_rejection(a) == VariantRejection::None;
+    const bool b_verified = verification_rejection(b) == VariantRejection::None;
+    if (a_verified != b_verified) return a_verified;
+
     // 1. Fewest open connections.
     if (a.open_connections != b.open_connections) return a.open_connections < b.open_connections;
     // 2. Most routed connections (guards mismatched totals).
@@ -474,30 +473,14 @@ VariantPortfolioReport evaluate_variant_candidates(std::vector<VariantArmReport>
         arm.vias = std::max(0, arm.vias);
         arm.track_um_quantized = quantize_track_um(arm.track_mm);
         arm.selected = false;
-        arm.eligible = false;
-        arm.rejection = VariantRejection::None;
         arm.rejection_reason.clear();
     }
 
-    // Attempt 0 is always the conservative baseline incumbent.
     VariantArmReport& base = arms[0];
-    base.eligible = true;
     base.lost_pad_connections = 0;
-
-    for (std::size_t i = 1; i < arms.size(); ++i) {
-        VariantArmReport& arm = arms[i];
-        if (!arm.verified || arm.stopped_early) {
-            arm.rejection = VariantRejection::Unverified;
-        } else if (arm.violations > 0) {
-            arm.rejection = VariantRejection::VerifierViolation;
-        } else if (arm.lost_pad_connections > 0) {
-            arm.rejection = VariantRejection::LostPadConnection;
-        } else if (arm.routed < base.routed || arm.open_connections > base.open_connections) {
-            arm.rejection = VariantRejection::FewerRoutedConnections;
-        } else {
-            arm.eligible = true;
-        }
-
+    for (VariantArmReport& arm : arms) {
+        arm.rejection = arm_rejection(arm, base);
+        arm.eligible = arm.rejection == VariantRejection::None;
         if (!arm.eligible) {
             arm.rejection_reason = variant_rejection_text(arm.rejection);
             RejectedVariantSummary rej;
@@ -512,6 +495,7 @@ VariantPortfolioReport evaluate_variant_candidates(std::vector<VariantArmReport>
         }
     }
 
+    // If no arm passes the checks, return attempt 0 with its rejection reason.
     int winner_idx = 0;
     for (std::size_t i = 1; i < arms.size(); ++i) {
         if (!arms[i].eligible) continue;
@@ -525,7 +509,7 @@ VariantPortfolioReport evaluate_variant_candidates(std::vector<VariantArmReport>
     int oracle_idx = -1;
     for (std::size_t i = 0; i < arms.size(); ++i) {
         const VariantArmReport& arm = arms[i];
-        if (!arm.verified || arm.stopped_early || arm.violations > 0) continue;
+        if (verification_rejection(arm) != VariantRejection::None) continue;
         if (oracle_idx < 0 || variant_arm_better(arm, arms[static_cast<std::size_t>(oracle_idx)])) {
             oracle_idx = static_cast<int>(i);
         }
@@ -631,10 +615,8 @@ VariantPortfolioRun route_variant_portfolio(const Board& board, const RouterOpti
 
         VariantArmReport arm_rep =
             build_arm_report(static_cast<int>(i), kind, board, cand_res, cand_viols, cand_lost, execution_ok);
-        const bool arm_eligible = arm_rep.verified && !arm_rep.stopped_early && arm_rep.violations == 0 &&
-                                  arm_rep.lost_pad_connections == 0 && arm_rep.routed >= base_snapshot.routed &&
-                                  arm_rep.open_connections <= base_snapshot.open_connections;
-        if (arm_eligible && variant_arm_better(arm_rep, reports[static_cast<std::size_t>(best_idx)])) {
+        if (arm_rejection(arm_rep, base_snapshot) == VariantRejection::None &&
+            variant_arm_better(arm_rep, reports[static_cast<std::size_t>(best_idx)])) {
             best_idx = static_cast<int>(i);
             best_variant_res = std::move(cand_res);
             have_best_variant = true;
