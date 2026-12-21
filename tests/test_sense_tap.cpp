@@ -19,6 +19,7 @@
 #include "kr/ses_writer.hpp"
 #include "obstacles.hpp"
 #include "route_checks.hpp"
+#include "router_internal.hpp"
 
 using namespace kr;
 using Catch::Matchers::WithinAbs;
@@ -1222,4 +1223,213 @@ TEST_CASE("The shortest copper path follows the corners of a plane window", "[se
     const auto audit = audit_sense_taps_board(b, {}, {}, {loop});
     REQUIRE(audit.passed());
     CHECK_THAT(audit.decoupling_loops.front().supply_leg_mm, WithinAbs(expected, 1e-6));
+}
+
+namespace {
+RouterOptions kelvin_options() {
+    RouterOptions opt;
+    opt.grid_um = 250;
+    opt.threads = 1;
+    opt.only_nets = {"/VOUT"};
+    auto& st = opt.sense_taps.emplace_back();
+    st.net = "/VOUT";
+    st.sense_pin = "U1:FB";
+    st.allowed_tap_pads = {"C6:1"};
+    st.forbidden_shared_load_pads = {"L1:2"};
+    return opt;
+}
+
+RouterOptions feedback_options() {
+    RouterOptions opt;
+    opt.grid_um = 100;
+    opt.threads = 1;
+    opt.only_nets = {"/FB"};
+    auto& st = opt.sense_taps.emplace_back();
+    st.net = "/FB";
+    st.sense_pin = "U2:FB";
+    auto& rule = st.quiet_keep_away.emplace_back();
+    rule.net = "/SW";
+    rule.min_clearance_um = 500;
+    rule.adjacent_layer_guard = true;
+    rule.all_layers_projection = false;
+    return opt;
+}
+
+void check_sense_route(const Board& b, const RouterOptions& opt, const RouteResult& r, int net) {
+    CHECK(r.nets_dropped_by_verifier == 0);
+    CHECK(r.quiet_zone_violations == 0);
+    CHECK(r.sense_tap_violations == 0);
+    CHECK(krtest::copper_connected(b, r, net, true));
+    CHECK(verify_routes(b, r, opt).empty());
+    const auto audit = audit_sense_taps_board(b, r, opt.sense_taps);
+    INFO(format_sense_tap_audit_json(audit));
+    CHECK(audit.passed());
+}
+}  // namespace
+
+namespace kr::grid_router {
+struct SenseTapRepairTest {
+    static void check_corridor(const Board& b, const RouterOptions& opt) {
+        GridRouter router(b, detail::with_margin(opt), opt);
+        router.run();
+        auto& cx = router.worker_ctx(0);
+        router.begin_forbid(cx);
+        std::vector<int> barred;
+        router.bar_quiet_keep_away_envelopes(cx, 2, router.policy_.quiet_rules_by_net[2], {}, barred, true);
+        const int x = router.to_cx(15000);
+        CHECK(cx.forbid.get(1, x, router.to_cy(19000)) != cx.forbid_gen);
+        CHECK(cx.forbid.get(1, x, router.to_cy(18800)) == cx.forbid_gen);
+    }
+
+    static void reroute(const Board& b, const RouterOptions& opt, int net) {
+        GridRouter router(b, detail::with_margin(opt), opt);
+        const auto result = router.run();
+        REQUIRE(krtest::copper_connected(b, result, net));
+        auto& cx = router.worker_ctx(0);
+        GridRouter::RepairOverlay ov;
+        ov.init(router.states_.size(), static_cast<std::size_t>(router.blk_nx_) * router.blk_ny_);
+        ov.epoch = 1;
+        cx.ov = &ov;
+        router.ov_stamp_net(cx, net, -1);
+        router.begin_forbid(cx);
+        const auto generation = cx.forbid_gen;
+        REQUIRE(generation != 0);
+        router.route_net(cx, net);
+        CHECK(router.state_of(cx, net).routed == static_cast<int>(b.nets[net].pads.size()) - 1);
+        CHECK(cx.forbid_on);
+        CHECK(cx.forbid_gen == generation);
+        CHECK(cx.forbid_bars == 2);
+        CHECK(ov.forbid_seq == 3);
+        CHECK_FALSE(cx.forbid_any);
+        CHECK(cx.quiet_via_obstacles.empty());
+        router.ov_clear(cx, ov);
+        cx.ov = nullptr;
+    }
+};
+}  // namespace kr::grid_router
+
+TEST_CASE("Quiet clearance uses the trace width and the actual via span", "[sense_tap]") {
+    Board b = make_routable_buck_board();
+    b.layers = {{"F.Cu", false}, {"In1.Cu", false}, {"In2.Cu", false}, {"B.Cu", false}};
+    b.vias.front().bot = 3;
+    b.nets[2].width = 150;
+    RouterOptions opt = feedback_options();
+    auto pad = [&](int id, double x, int layer) {
+        b.pads[id].pos = {x, 19000};
+        b.pads[id].copper = {{layer, Shape::circle(b.pads[id].pos, 90)}};
+    };
+    auto block_vias = [&](double left, double right) {
+        auto& ko = b.keepouts.emplace_back();
+        ko.kind = Keepout::Kind::Via;
+        ko.shape = Shape::rect(left, 0, right, 26000);
+    };
+    SECTION("A via from In2 to B crosses the switch layer only with a through padstack") {
+        pad(5, 8000, 2);
+        pad(6, 22000, 3);
+        block_vias(0, 11000);
+        block_vias(19000, 34000);
+        b.planes.front().outline = {{9000, 18700}, {21000, 18700}, {21000, 19300}, {9000, 19300}};
+        SECTION("Standard through via") { opt.allow_partial_vias = false; }
+        SECTION("Through via in the partial via search") { opt.allow_partial_vias = true; }
+        SECTION("Blind via outside the guarded layers") {
+            opt.allow_partial_vias = true;
+            b.vias.front() = {"blind", 400, 200, 2, 3, ViaKind::Blind, 2, 3};
+        }
+        const auto r = route_board(b, opt);
+        check_sense_route(b, opt, r, 2);
+        REQUIRE_FALSE(r.nets[2].vias.empty());
+        for (const auto& via : r.nets[2].vias) {
+            const double gap = dist_point_shape(via.pos, Shape::polygon(b.planes.front().outline));
+            if (b.vias.front().kind == ViaKind::Through) CHECK(gap >= 800);
+            else CHECK(gap == 0);
+        }
+    }
+    SECTION("The 1400 um gap on In1 admits a 150 um trace but excludes a 600 um via") {
+        pad(5, 8000, 1);
+        pad(6, 22000, 1);
+        block_vias(0, 34000);
+        b.planes.front().outline = {{10000, 0}, {20000, 0}, {20000, 18300}, {10000, 18300}};
+        auto& upper = b.planes.emplace_back();
+        upper.net = 0;
+        upper.layer = 0;
+        upper.outline = {{10000, 19700}, {20000, 19700}, {20000, 26000}, {10000, 26000}};
+        const auto r = route_board(b, opt);
+        check_sense_route(b, opt, r, 2);
+        CHECK(r.nets[2].vias.empty());
+        REQUIRE_FALSE(r.nets[2].wires.empty());
+        for (const auto& wire : r.nets[2].wires) CHECK(wire.layer == 1);
+        grid_router::SenseTapRepairTest::check_corridor(b, opt);
+    }
+}
+
+TEST_CASE("A refilled rail island cannot supply a Kelvin tap", "[sense_tap]") {
+    Board b = make_routable_buck_board();
+    const auto opt = kelvin_options();
+    auto& island = b.keepouts.emplace_back();
+    island.kind = Keepout::Kind::All;
+    island.allowed_net = 1;
+    island.layer = 0;
+    SECTION("Polygon") { island.shape = Shape::rect(17000, 9000, 23500, 14000); }
+    SECTION("Circle") { island.shape = Shape::circle({20500, 11500}, 3000); }
+    SECTION("Capsule on all layers") {
+        island.layer = -1;
+        island.shape = Shape::capsule({18000, 13000}, {22500, 10375}, 1200);
+    }
+    // Both endpoints lie outside the island. The crossing touches the load before C6.
+    RouteResult crossing;
+    crossing.nets.resize(b.nets.size());
+    crossing.nets[1].wires = {{0, 300, {b.pads[2].pos, b.pads[3].pos}},
+                              {0, 300, {b.pads[4].pos, b.pads[3].pos}}};
+    CHECK_FALSE(audit_sense_taps_board(b, crossing, opt.sense_taps).passed());
+    check_sense_route(b, opt, route_board(b, opt), 1);
+}
+
+TEST_CASE("A new load preserves the kept Kelvin branch or its fanout", "[sense_tap]") {
+    Board b = make_routable_buck_board();
+    const auto opt = kelvin_options();
+    Pad cap = b.pads[3];
+    cap.ref = "C7";
+    cap.pos = {27000, 17000};
+    cap.copper = {{0, Shape::circle(cap.pos, 400)}};
+    b.nets[1].pads.push_back(static_cast<int>(b.pads.size()));
+    b.pads.push_back(cap);
+    const Vec2 tap = b.pads[3].pos;
+    const Vec2 sense = b.pads[4].pos;
+    b.fixed_wires = {{1, 0, 300, {b.pads[2].pos, tap}}};
+    SECTION("C6 already connects the load and sense pads") {
+        b.fixed_wires.push_back({1, 0, 200, {sense, tap}});
+    }
+    SECTION("The sense pad is the first pad of the kept group") {
+        std::swap(b.nets[1].pads[0], b.nets[1].pads[2]);
+        b.fixed_wires.push_back({1, 0, 200, {sense, tap}});
+    }
+    SECTION("Only the sense stub and its via exist") {
+        const Vec2 end{25000, 7000};
+        b.fixed_wires.push_back({1, 0, 200, {sense, end}});
+        b.fixed_vias.push_back({1, 0, end});
+    }
+    const auto r = route_board(b, opt);
+    check_sense_route(b, opt, r, 1);
+    CHECK(r.fixed_wire_removed.empty());
+    const auto& rail = r.nets[1];
+    if (b.fixed_vias.empty()) {
+        CHECK(rail.connections_existing == 2);
+        CHECK(rail.wires.size() == 1);
+    } else {
+        CHECK(rail.connections_existing == 1);
+        CHECK(r.fixed_via_removed.empty());
+        bool extended = false;
+        for (const auto& wire : rail.wires)
+            for (const auto& pt : wire.pts)
+                if (norm(pt - b.fixed_vias.front().pos) <= 300) extended = true;
+        CHECK(extended);
+    }
+    for (const auto& wire : rail.wires)
+        for (const auto& pt : wire.pts) CHECK(norm(pt - sense) > 350);
+}
+
+TEST_CASE("Repair distinguishes temporary sense restrictions from the outer search", "[sense_tap]") {
+    const auto b = make_routable_buck_board();
+    SECTION("Dedicated quiet net") { grid_router::SenseTapRepairTest::reroute(b, feedback_options(), 2); }
+    SECTION("Load and sense branches") { grid_router::SenseTapRepairTest::reroute(b, kelvin_options(), 1); }
 }

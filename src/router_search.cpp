@@ -453,12 +453,29 @@ bool GridRouter::via_static_ok(int net, int x, int y) const {
     return true;
 }
 
+// A via can cross a guarded layer even if neither endpoint is on it.
+bool GridRouter::quiet_via_blocked(const Ctx& cx, Vec2 pos, LayerSpan span, double diameter) const {
+    for (const auto& obstacle : cx.quiet_via_obstacles) {
+        if (span.to < obstacle.layers.from || span.from > obstacle.layers.to) continue;
+        const double reach = obstacle.clearance + 0.5 * diameter;
+        if (obstacle.bounds.inflated(reach).contains(pos) && dist_point_shape(pos, obstacle.shape) <= reach)
+            return true;
+    }
+    return false;
+}
+
+bool GridRouter::quiet_via_blocked(const Ctx& cx, int net, int x, int y) const {
+    if (cx.quiet_via_obstacles.empty()) return false;
+    const auto& via = b_.vias[plans_[net].via];
+    return quiet_via_blocked(cx, center(x, y), effective_via_span(b_, via), via.diameter);
+}
+
 bool GridRouter::via_ok_ro(const Ctx& cx, int net, int x, int y) const {
     const std::size_t c = static_cast<std::size_t>(y) * nx_ + x;
     if (no_via_[c] || cx.sites.get(x, y).own) return false;
     const NetPlan& p = plans_[net];
     const ViaClass& vc = via_classes_[p.via_class];
-    const bool ok = via_static_ok(net, x, y);
+    const bool ok = via_static_ok(net, x, y) && !quiet_via_blocked(cx, net, x, y);
     if (!ok || !is_hard(cx)) return ok;
     const int bx0 = std::max(0, x - vc.r) >> 3;
     const int bx1 = std::min(nx_ - 1, x + vc.r) >> 3;
@@ -1085,7 +1102,7 @@ int GridRouter::via_check_impl(Ctx& cx, int net, int x, int y) {
     // Free sites clear the whole disk on every layer and have no mask restriction; ExactStatic
     // sites (boxed-in SMD pad pockets) use precomputed exact static clearance; other sites check
     // the padded via disk and mask ownership.
-    const bool ok = via_static_ok(net, x, y);
+    const bool ok = via_static_ok(net, x, y) && !quiet_via_blocked(cx, net, x, y);
     int occ = 0;
     // Occupancy only matters when it can change the outcome: never while sharing is free
     // (pres_ == 0), and in no-sharing mode the first hit decides.
@@ -1282,7 +1299,7 @@ int GridRouter::via_check_ro(const Ctx& cx, int net, int x, int y, uint32_t sgen
     missed = true;
     const NetPlan& p = plans_[net];
     const ViaClass& vc = via_classes_[p.via_class];
-    const bool ok = via_static_ok(net, x, y);
+    const bool ok = via_static_ok(net, x, y) && !quiet_via_blocked(cx, net, x, y);
     int occ = 0;
     const bool hard = is_hard(cx);
     const float pres = cur_pres(cx);
@@ -3415,8 +3432,9 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
                         ++cx.via_checks;
                         bool hops_ok = true;
                         for (int hpvi : tr.hops) {
-                            if (!partial_via_static_ok(cx.qs, net, p.partial_vias[static_cast<std::size_t>(hpvi)],
-                                                       pos)) {
+                            const auto& via = p.partial_vias[static_cast<std::size_t>(hpvi)];
+                            if (quiet_via_blocked(cx, pos, via.eff_span, via.diameter) ||
+                                !partial_via_static_ok(cx.qs, net, via, pos)) {
                                 hops_ok = false;
                                 break;
                             }
@@ -4409,6 +4427,34 @@ void GridRouter::mark_net_terms(Ctx& cx, int net) {
     if (p.has_neck) mark_neck_zone(cx, net);
 }
 
+// A repair can already have a live forbid generation. Give each change to its
+// temporary rules a distinct search key, including the return to the outer set.
+struct GridRouter::QuietForbidGuard {
+    Ctx& cx;
+    bool had_forbid;
+    bool had_any;
+    std::vector<int> added;
+
+    QuietForbidGuard(const GridRouter& router, Ctx& context)
+        : cx(context), had_forbid(cx.forbid_on), had_any(cx.forbid_any) {
+        if (!had_forbid) router.begin_forbid(cx);
+    }
+
+    void mark_change() const {
+        if (had_forbid ? added.empty() && cx.quiet_via_obstacles.empty() : !cx.forbid_any) return;
+        ++cx.forbid_bars;
+        if (cx.ov) ++cx.ov->forbid_seq;
+    }
+
+    ~QuietForbidGuard() {
+        for (int nd : added) cx.forbid.mut_idx(static_cast<std::size_t>(nd)) = 0;
+        mark_change();
+        cx.quiet_via_obstacles.clear();
+        cx.forbid_on = had_forbid;
+        cx.forbid_any = had_any;
+    }
+};
+
 void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, std::vector<uint8_t> seed_pads) {
     NetState& st = state_mut(cx, net);
     const NetPlan& p = plans_[net];
@@ -4457,22 +4503,7 @@ void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, 
 
     // For dedicated quiet sense nets (for example "/FB"), bar hard quiet keep-away
     // envelopes around switching copper/pours for the duration of this net's searches.
-    struct QuietForbidGuard {
-        Ctx& ctx;
-        bool active = false;
-        bool had_forbid = false;
-        bool had_forbid_any = false;
-        std::vector<int> temp_barred;
-        ~QuietForbidGuard() {
-            if (!active) return;
-            if (!had_forbid) {
-                ctx.forbid_on = false;
-                ctx.forbid_any = had_forbid_any;
-            } else {
-                for (int nd : temp_barred) ctx.forbid.mut_idx(static_cast<std::size_t>(nd)) = 0;
-            }
-        }
-    } quiet_guard{cx, false, false, false, {}};
+    std::optional<QuietForbidGuard> quiet_guard;
     if (policy_.net_has_quiet_rules(net)) {
         const auto& qrules = policy_.quiet_rules_by_net[static_cast<std::size_t>(net)];
         bool any_hard = false;
@@ -4483,13 +4514,11 @@ void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, 
             }
         }
         if (any_hard) {
-            quiet_guard.active = true;
-            quiet_guard.had_forbid = cx.forbid_on;
-            quiet_guard.had_forbid_any = cx.forbid_any;
-            if (!quiet_guard.had_forbid) begin_forbid(cx);
+            quiet_guard.emplace(*this, cx);
             std::vector<int> exempt;
             for (const auto& tvec : terms) exempt.insert(exempt.end(), tvec.begin(), tvec.end());
-            bar_quiet_keep_away_envelopes(cx, net, qrules, exempt, quiet_guard.temp_barred, quiet_guard.had_forbid);
+            bar_quiet_keep_away_envelopes(cx, net, qrules, exempt, quiet_guard->added, quiet_guard->had_forbid);
+            quiet_guard->mark_change();
         }
     }
 
@@ -4951,27 +4980,24 @@ void GridRouter::bar_quiet_keep_away_envelopes(
         }
     };
 
-    double radius = 0.5 * p.w;
-    if (p.via >= 0 && static_cast<std::size_t>(p.via) < b_.vias.size())
-        radius = std::max(radius, 0.5 * b_.vias[static_cast<std::size_t>(p.via)].diameter);
     for (const auto& qr : rules) {
         if (!qr.hard || qr.min_clearance_um <= 0.0) continue;
-        const double reach = qr.min_clearance_um + radius + g_ * 0.85;
-        auto layer_hit = [&](int l, int l0, int l1) -> bool {
-            if (l >= l0 && l <= l1) return true;
-            if (qr.all_layers_projection) return true;
-            if (qr.adjacent_layer_guard && (std::abs(l - l0) <= 1 || std::abs(l - l1) <= 1)) return true;
-            return false;
-        };
+        const double clearance = qr.min_clearance_um + g_ * 0.85;
+        const double reach = clearance + 0.5 * p.w;
         auto bar_shape = [&](const Shape& sh, int l0, int l1) {
-            const Box bb = sh.bbox().inflated(reach);
+            const int extra = qr.adjacent_layer_guard ? 1 : 0;
+            const int first = qr.all_layers_projection ? 0 : std::max(0, l0 - extra);
+            const int last = qr.all_layers_projection ? nl_ - 1 : std::min(nl_ - 1, l1 + extra);
+            const Box bounds = sh.bbox();
+            cx.quiet_via_obstacles.push_back({sh, bounds, {first, last}, clearance});
+            cx.forbid_any = true;
+            const Box bb = bounds.inflated(reach);
             const int gx0 = std::max(0, static_cast<int>(std::floor((bb.x0 - origin_.x) / g_)));
             const int gx1 = std::min(nx_ - 1, static_cast<int>(std::ceil((bb.x1 - origin_.x) / g_)));
             const int gy0 = std::max(0, static_cast<int>(std::floor((bb.y0 - origin_.y) / g_)));
             const int gy1 = std::min(ny_ - 1, static_cast<int>(std::ceil((bb.y1 - origin_.y) / g_)));
             if (gx0 > gx1 || gy0 > gy1) return;
-            for (int l = 0; l < nl_; ++l) {
-                if (!layer_hit(l, l0, l1)) continue;
+            for (int l = first; l <= last; ++l) {
                 for (int gy = gy0; gy <= gy1; ++gy) {
                     for (int gx = gx0; gx <= gx1; ++gx) {
                         if (dist_point_shape(center(gx, gy), sh) <= reach) bar_node(l, gx, gy);
@@ -5066,12 +5092,36 @@ void GridRouter::route_sense_tap_net_work(Ctx& cx, int net) {
         return;
     }
 
-    connected[static_cast<std::size_t>(root_k)] = 1;
-    for (int n : terms[static_cast<std::size_t>(root_k)]) add_target(n, power_tree_nodes);
+    // A group representative can also contain terminals on distant pads and tracks.
+    // Use the physical pad footprint to select local terminals.
+    auto pad_distance = [&](std::size_t k, int l, Vec2 pt) {
+        const Pad& pad = b_.pads[static_cast<std::size_t>(bn.pads[k])];
+        double distance = std::numeric_limits<double>::infinity();
+        for (const auto& cs : pad.copper)
+            if (cs.layer < 0 || cs.layer == l) distance = std::min(distance, dist_point_shape(pt, cs.shape));
+        return distance;
+    };
+    auto on_pad = [&](std::size_t k, int n) {
+        int l, x, y;
+        decode(n, l, x, y);
+        return pad_distance(k, l, center(x, y)) <= 1e-6;
+    };
 
+    // A kept sense branch can share the root's group. Add its load pads once
+    // and keep the sense track out of the targets for the next load.
+    const int root_group = p.group.size() == np ? p.group[root_k] : -1;
+    const bool has_sense = root_group >= 0 && std::any_of(sinfos.begin(), sinfos.end(), [&](const auto& si) {
+        return p.group[si.sense_pad_k] == root_group;
+    });
     std::vector<int> remaining_power;
     for (std::size_t k = 0; k < np; ++k) {
-        if (static_cast<int>(k) == root_k || is_sense[k] || p.off(k) || terms[k].empty()) continue;
+        if (is_sense[k] || p.off(k) || terms[k].empty()) continue;
+        if (static_cast<int>(k) == root_k || (has_sense && p.group[k] == root_group)) {
+            connected[k] = 1;
+            for (int n : terms[k])
+                if (!has_sense || on_pad(k, n)) add_target(n, power_tree_nodes);
+            continue;
+        }
         remaining_power.push_back(static_cast<int>(k));
     }
     while (!remaining_power.empty() && !out_of_time()) {
@@ -5130,30 +5180,25 @@ void GridRouter::route_sense_tap_net_work(Ctx& cx, int net) {
         }
     }
 
-    // A group representative can also contain terminals on distant pads and tracks.
-    // Only cells on the specified pad can start or end a sense connection.
-    auto pad_distance = [&](std::size_t k, int l, Vec2 pt) {
-        const Pad& pad = b_.pads[static_cast<std::size_t>(bn.pads[k])];
-        double distance = std::numeric_limits<double>::infinity();
-        for (const auto& cs : pad.copper)
-            if (cs.layer < 0 || cs.layer == l) distance = std::min(distance, dist_point_shape(pt, cs.shape));
-        return distance;
-    };
-    auto on_pad = [&](std::size_t k, int n) {
-        int l, x, y;
-        decode(n, l, x, y);
-        return pad_distance(k, l, center(x, y)) <= 1e-6;
-    };
-
     // Phase B: route each sense_pin strictly to its allowed_tap_pads while barring
     // forbidden load pads, main load-branch copper outside allowed_tap_pads, and
     // any hard quiet_keep_away envelopes around switching copper/pours.
     for (const auto& si : sinfos) {
         const int sk = si.sense_pad_k;
         if (sk < 0 || static_cast<std::size_t>(sk) >= np || out_of_time()) continue;
+        const int group = p.group.size() == np ? p.group[sk] : -1;
+        if (group >= 0 && std::any_of(si.allowed_pad_ks.begin(), si.allowed_pad_ks.end(),
+                                     [&](int ak) { return p.group[ak] == group; })) {
+            // The kept branch already reaches its tap. Do not duplicate the trace.
+            continue;
+        }
+        // Only a group exclusive to the sense pad can supply extra start cells.
+        bool stub = group >= 0 && !existing_.group_pour[group];
+        for (std::size_t k = 0; stub && k < np; ++k)
+            if (static_cast<int>(k) != sk && p.group[k] == group) stub = false;
         std::vector<int> src;
         for (int n : terms[sk])
-            if (on_pad(sk, n)) src.push_back(n);
+            if (stub || on_pad(sk, n)) src.push_back(n);
         if (src.empty()) continue;
 
         std::vector<int> allowed_targets;
@@ -5176,10 +5221,7 @@ void GridRouter::route_sense_tap_net_work(Ctx& cx, int net) {
         std::vector<int> exempt_nodes = allowed_targets;
         exempt_nodes.insert(exempt_nodes.end(), src.begin(), src.end());
 
-        const bool had_forbid = cx.forbid_on;
-        const bool had_forbid_any = cx.forbid_any;
-        std::vector<int> temp_barred;
-        if (!had_forbid) begin_forbid(cx);
+        QuietForbidGuard guard(*this, cx);
 
         const int bar_r = std::max(1, detail::ceil_to_cell((p.w + p.c) / g_));
         auto bar_outside_allowed = [&](int l, int gx, int gy, bool halo) {
@@ -5192,7 +5234,7 @@ void GridRouter::route_sense_tap_net_work(Ctx& cx, int net) {
             if (cx.forbid.get_idx(static_cast<std::size_t>(nd)) != cx.forbid_gen) {
                 cx.forbid.mut_idx(static_cast<std::size_t>(nd)) = cx.forbid_gen;
                 cx.forbid_any = true;
-                if (had_forbid) temp_barred.push_back(nd);
+                if (guard.had_forbid) guard.added.push_back(nd);
             }
         };
 
@@ -5227,17 +5269,38 @@ void GridRouter::route_sense_tap_net_work(Ctx& cx, int net) {
                 for (int l = 0; l < nl_; ++l)
                     if (cs.layer < 0 || cs.layer == l) bar_shape(l, cs.shape, false);
         }
-        for (const auto& fw : work_.fixed_wires) {
+        auto bar_via = [&](const FixedVia& fv) {
+            if (fv.net != net || fv.padstack < 0 || static_cast<std::size_t>(fv.padstack) >= b_.vias.size()) return;
+            const auto span = resolve_via_span(b_, fv);
+            if (!span.valid(nl_)) return;
+            const Shape disk = Shape::circle(fv.pos, 0.5 * b_.vias[fv.padstack].diameter);
+            for (int l = span.from; l <= span.to; ++l) bar_shape(l, disk, true);
+        };
+        // Group indices refer to the original segments and vias, before removals.
+        // The escape planner appends its copper after the kept part of the board.
+        if (stub) {
+            for (std::size_t i = 0; i < existing_.segs.size(); ++i) {
+                const auto& seg = existing_.segs[i];
+                if (seg.net == net && existing_.seg_removed[i] == detail::Removal::Kept &&
+                    existing_.seg_group[i] != group)
+                    bar_shape(seg.layer, Shape::capsule(seg.a, seg.b, 0.5 * seg.width), true);
+            }
+            for (std::size_t i = 0; i < existing_vias_.size(); ++i)
+                if (existing_.via_removed[i] == detail::Removal::Kept && existing_.via_group[i] != group)
+                    bar_via(existing_vias_[i]);
+        }
+        for (std::size_t i = stub ? base_wires_ : 0; i < work_.fixed_wires.size(); ++i) {
+            const auto& fw = work_.fixed_wires[i];
             if (fw.net != net) continue;
             for (std::size_t k = 1; k < fw.pts.size(); ++k)
                 bar_shape(fw.layer, Shape::capsule(fw.pts[k - 1], fw.pts[k], 0.5 * fw.width), true);
         }
-        for (const auto& fv : work_.fixed_vias) {
-            if (fv.net != net || fv.padstack < 0 || static_cast<std::size_t>(fv.padstack) >= b_.vias.size()) continue;
-            const auto span = resolve_via_span(b_, fv);
-            if (!span.valid(nl_)) continue;
-            const Shape disk = Shape::circle(fv.pos, 0.5 * b_.vias[fv.padstack].diameter);
-            for (int l = span.from; l <= span.to; ++l) bar_shape(l, disk, true);
+        for (std::size_t i = stub ? base_vias_ : 0; i < work_.fixed_vias.size(); ++i)
+            bar_via(work_.fixed_vias[i]);
+        for (const auto& ko : b_.keepouts) {
+            if (ko.kind != Keepout::Kind::All || ko.allowed_net != net) continue;
+            for (int l = 0; l < nl_; ++l)
+                if (ko.layer < 0 || ko.layer == l) bar_shape(l, ko.shape, true);
         }
         for (const auto& pl : b_.planes) {
             if (pl.net != net || pl.outline.size() < 3) continue;
@@ -5249,8 +5312,9 @@ void GridRouter::route_sense_tap_net_work(Ctx& cx, int net) {
 
         // Bar hard quiet_keep_away envelopes around switching copper and pours.
         if (!si.quiet_rules.empty()) {
-            bar_quiet_keep_away_envelopes(cx, net, si.quiet_rules, exempt_nodes, temp_barred, had_forbid);
+            bar_quiet_keep_away_envelopes(cx, net, si.quiet_rules, exempt_nodes, guard.added, guard.had_forbid);
         }
+        guard.mark_change();
 
         std::vector<int> path;
         cx.route_pad = sk;
@@ -5273,13 +5337,6 @@ void GridRouter::route_sense_tap_net_work(Ctx& cx, int net) {
                     nc.via_padstacks = std::move(cx.last_path_vias);
                 st.conns.push_back(std::move(nc));
             }
-        }
-
-        if (!had_forbid) {
-            cx.forbid_on = false;
-            cx.forbid_any = had_forbid_any;
-        } else {
-            for (int nd : temp_barred) cx.forbid.mut_idx(static_cast<std::size_t>(nd)) = 0;
         }
     }
 

@@ -499,7 +499,7 @@ CopperBoardModel build_model_from_board(const Board& b, const RouteResult& r) {
         if (ko.kind != Keepout::Kind::All || ko.allowed_net < 0 ||
             static_cast<std::size_t>(ko.allowed_net) >= b.nets.size())
             continue;
-        if (ko.shape.kind != Shape::Kind::Polygon || ko.shape.pts.size() < 3) continue;
+        if (ko.shape.kind == Shape::Kind::Polygon && ko.shape.pts.size() < 3) continue;
         const int l0 = ko.layer < 0 ? 0 : ko.layer;
         const int l1 = ko.layer < 0 ? std::max(0, nl - 1) : ko.layer;
         for (int l = l0; l <= l1 && l < nl; ++l) {
@@ -737,7 +737,17 @@ CopperNetGraph build_net_copper_graph(const CopperBoardModel& model, const std::
                     }
                 }
             };
-            split_ring(z.pts);
+            if (z.shape.kind == Shape::Kind::Polygon) {
+                split_ring(z.pts);
+            } else {
+                // Both ends can be outside a round island. Split at the actual rim.
+                std::vector<double> cuts;
+                detail::split_round_boundary(s.a, s.b, z.shape, cuts);
+                for (double t : cuts) {
+                    const Vec2 contact = s.a + ds * t;
+                    if (point_in_or_on_zone(contact, z)) layer_points[s.layer].push_back(contact);
+                }
+            }
             for (const auto& hole : z.shape.holes) split_ring(hole.pts);
         }
     }

@@ -670,9 +670,12 @@ or noisy load copper.
 
 - HyperRoute connects `sense_pin` to a pad in `allowed_tap_pads`. A fixed track between
   two pads does not make both pads permitted targets.
+  The router keeps a complete sense connection. It can extend a track or via
+  that connects only to the sense pad.
 - Use `zone_name` in `quiet_keep_away` to select a zone by name. If you also specify
   `net`, the zone must match both filters. Other tracks on that net stay outside the rule.
-- A hard rule keeps the trace and the via clear of switch copper. For a soft rule,
+- A hard rule checks the trace width and the via diameter separately.
+  The router checks each layer that the via crosses. For a soft rule,
   the router adds a cost to paths that enter the specified area.
 - The audit checks tracks, arcs, vias, pads and copper in the refilled zones.
   It reports `SenseTapViolation` if the first junction is too far from a permitted pad
