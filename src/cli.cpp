@@ -266,7 +266,8 @@ Options:
                          and pre-route stub layer swapping (plan item 70, default off)
   --bus-lane-orders      try deterministic bus lane-order alternatives (default, middle-out,
                          reversed, outside-in, pad-row-position) within the expansion limit and
-                         keep the best verified result (plan item 131, default off)
+                         keep the best verified result (plan item 131, default off).
+                         Do not use this option with --portfolio values above 1.
   --guide-layer LAYER    parse User.* guide polylines from --pcb-in on LAYER (repeatable, e.g.
                          User.Drawings, User.1; requires --pcb-in)
   --guide-mode MODE      corridor adherence mode for User.* guide polylines: soft (default) or hard
@@ -2702,6 +2703,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             err << "error: unknown option '" << a << "'\n\n" << kUsage;
             return kExitUsage;
         }
+    }
+    if (opt.bus_lane_orders && opt.portfolio > 1) {
+        err << "error: Do not use --bus-lane-orders with --portfolio values above 1.\n";
+        return kExitUsage;
     }
     const bool reuse = !reuse_file.empty();
     if (reuse_variant && !reuse) {

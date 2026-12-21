@@ -1382,6 +1382,16 @@ TEST_CASE("bus_lane_orders: deterministic lane-order permutations and ranking", 
     CHECK(bus_lane_order_better(a, b));   // finite track_mm beats non-finite
 }
 
+TEST_CASE("bus_lane_orders: reject a portfolio size above one before the CLI reads the board",
+          "[bus_router][cli]") {
+    std::ostringstream out, err;
+    const int rc = run_cli({"--input", "missing.dsn", "--output", "bus.ses",
+                            "--bus-lane-orders", "--portfolio", "2"}, out, err);
+    CHECK(rc == kExitUsage);
+    CHECK(err.str() == "error: Do not use --bus-lane-orders with --portfolio values above 1.\n");
+    CHECK(out.str().empty());
+}
+
 TEST_CASE("bus_lane_orders: opt-in alternatives, 1t == 4t determinism, no-bus passthrough, and CLI report",
           "[bus_router][router]") {
     const Board b = make_stranded_last_bus_member_board();
@@ -1481,9 +1491,12 @@ TEST_CASE("bus_lane_orders: opt-in alternatives, 1t == 4t determinism, no-bus pa
     CHECK(small_r1.bus_lane_orders.clusters == 0);
     CHECK(small_r1.bus_lane_orders.attempts.empty());
 
-    // 5. CLI --bus-lane-orders emits bus_lane_orders JSON report cleanly.
+    // 5. The CLI writes the bus lane orders to the report with --portfolio 1.
     const std::filesystem::path tmp =
         std::filesystem::temp_directory_path() / "kr_test_bus_lane_orders_cli";
+    std::error_code ec;
+    std::filesystem::remove_all(tmp, ec);
+    REQUIRE(!ec);
     std::filesystem::create_directories(tmp);
     const std::filesystem::path dsn_p = tmp / "bus.dsn";
     const std::filesystem::path ses_p = tmp / "bus.ses";
@@ -1503,21 +1516,25 @@ TEST_CASE("bus_lane_orders: opt-in alternatives, 1t == 4t determinism, no-bus pa
         }
         std::ofstream f(dsn_p, std::ios::binary);
         f << make_dsn(s);
+        f.close();
+        REQUIRE(f);
     }
     std::ostringstream out_s, err_s;
     const int rc = run_cli(
         {"--input", dsn_p.string(), "--output", ses_p.string(), "--report", rep_p.string(),
-         "--bus-lane-orders", "--grid-um", "200", "--threads", "1"},
+         "--portfolio", "1", "--bus-lane-orders", "--grid-um", "200", "--threads", "1"},
         out_s, err_s);
     CHECK(rc == 0);
     std::ifstream rf(rep_p);
     std::ostringstream rep_buf;
     rep_buf << rf.rdbuf();
+    rf.close();
     const std::string rep_json = rep_buf.str();
     CHECK(rep_json.find("\"bus_lane_orders\"") != std::string::npos);
     CHECK(rep_json.find("\"winner_label\"") != std::string::npos);
-    std::error_code ec;
     std::filesystem::remove_all(tmp, ec);
+    REQUIRE(!ec);
+    REQUIRE(!std::filesystem::exists(tmp));
 
     // 6. Cooperative cancel stops before running extra alternatives, and mid-loop cancel stops cleanly.
     RouterOptions cancel_opt = on1;
