@@ -477,6 +477,51 @@ TEST_CASE("item95: Q=8 parallel CoarseHeuristic build is admissible and 1t == 4t
     }
 }
 
+TEST_CASE("item95: overlay workers keep the coarse heuristic on the current thread",
+          "[item95][router][parallel_coarse_heur][parallel_repair][endgame]") {
+    // Two separate buses let the workers repair both groups of nets in the same wave.
+    BoardSpec s;
+    s.layers = 1;
+    s.w = 24000;
+    s.h = 31000;
+    for (int bus = 0; bus < 2; ++bus) {
+        const double y = 3500 + bus * 18000;
+        for (int i = 0; i < 4; ++i) {
+            const std::string id = std::to_string(bus * 4 + i);
+            s.comps.push_back({"SMD1", "L" + id, 4000, y + i * 2000});
+            s.comps.push_back({"SMD1", "R" + id, 20000, y + (3 - i) * 2000});
+            s.nets.push_back({"N" + id, {"L" + id + "-1", "R" + id + "-1"}});
+        }
+    }
+    const Board b = read_dsn(make_dsn(s));
+    auto run = [&](int threads) {
+        CAPTURE(threads);
+        RouterOptions opt;
+        opt.threads = threads;
+        opt.grid_um = 200;
+        opt.max_iterations = 1;
+        opt.heuristic_trigger = 0;
+        opt.parallel_coarse_heur = true;
+        opt.parallel_endgame = true;
+        opt.wide_batch = true;
+        const RouteResult r = route_board(b, opt);
+        for (const char* name : {"endgame", "second chance", "repair"}) {
+            CAPTURE(name);
+            const auto phase = std::find_if(r.phases.begin(), r.phases.end(),
+                                            [&](const PhaseProfile& p) { return p.name == name; });
+            REQUIRE(phase != r.phases.end());
+            CHECK(phase->parallel_expansions > 0);
+            CHECK(phase->coarse_expansions > 0);
+        }
+        CHECK(verify_routes(b, r, opt).empty());
+        CHECK(all_copper_connected(b, r));
+        return ses_sha256(b, r);
+    };
+    const auto serial = run(1);
+    const auto parallel = run(4);
+    CHECK(parallel == serial);
+}
+
 TEST_CASE("item95: PortfolioThreadGovernor redistributes freed cores deterministically and keeps 1t == 8t == 16t",
           "[item95][portfolio]") {
     // 1. Exact thread-conservation and straggler ramp-up math.

@@ -2462,8 +2462,10 @@ bool GridRouter::activate_coarse_heuristic_impl(Ctx& cx, int net, const std::vec
     const float cadd = via_weighted ? 8.0f : kHeurCapAdd;
     const long long cmax = via_weighted ? (cx.heur_cap > 0 ? cx.heur_cap : 16000LL) : 0LL;
     bool ok = false;
+    // Overlay workers set cx.concurrent to false but still share the pool.
     const bool use_par_coarse =
-        opt_.parallel_coarse_heur && !cx.concurrent && !partial_vias_active_ && single && !p.has_neck;
+        opt_.parallel_coarse_heur && !spec_master_ && !cx.concurrent && !cx.ov && !cx.spec_record &&
+        !partial_vias_active_ && single && !p.has_neck;
     if (use_par_coarse) {
         constexpr int kShards = detail::ShardedSearchState::kShards;
         struct CoarseShardWork {
