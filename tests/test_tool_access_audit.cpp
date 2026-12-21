@@ -132,8 +132,16 @@ TEST_CASE("Tool access requires explicit dimensions and valid references", "[too
                              change(config, "[]", R"([["J_back","R_short"]])"),
                              change(config, R"("height_um":500)", R"("fixed":1)")})
         CHECK_THROWS_AS(kr::audit_tool_access(list, text), std::invalid_argument);
-    list.parts.push_back(list.parts.front());
+    const auto target = std::find_if(list.parts.begin(), list.parts.end(),
+                                     [](const auto& part) { return part.reference == "R_short"; });
+    REQUIRE(target != list.parts.end());
+    list.parts.push_back(*target);
     CHECK(kr::audit_tool_access(list, config).status == "unassessed");
+    list.parts.back().dnp = true;
+    CHECK(kr::audit_tool_access(list, config).status == "clear");
+    list.parts.back().dnp = false;
+    list.parts.back().layer = "B.Cu";
+    CHECK(kr::audit_tool_access(list, config).status == "clear");
 }
 
 TEST_CASE("Tool access uses stable IDs and reports a closed cycle without the tail", "[tool-access]") {
@@ -200,6 +208,9 @@ TEST_CASE("Tool reports are read-only and identical at one and four threads", "[
     for (const auto& args : std::vector<Refs>{{"--tool-access"}, {"--tool-access", file},
             {"--pcb-in", path, "--tool-access", file, "--tool-access", file},
             {"--pcb-in", path, "--tool-access", file, "--pcb-out", path},
+            {"--pcb-in", path, "--tool-access", file, "--initial-session", file},
+            {"--pcb-in", path, "--tool-access", file, "--cross-format-report", file},
+            {"--pcb-in", path, "--tool-access", file, "--plan-report", file},
             {"--pcb-in", path, "--tool-access", file, "--autoroute"},
             {"--pcb-in", path, "--tool-access", file, "--dc-cases", file}})
         CHECK(kr::run_cli(args, out, err) == kr::kExitUsage);

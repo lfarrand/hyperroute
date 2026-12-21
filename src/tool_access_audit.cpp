@@ -128,14 +128,18 @@ ToolAccessReport audit_tool_access(const AssemblyVariantReport& assembly, std::s
     std::map<std::string, Body> bodies;
     std::set<std::string> known, missing;
     for (const auto& p : assembly.parts) {
-        if (!known.insert(p.reference).second || p.reference.empty()) missing.insert(p.reference);
+        known.insert(p.reference);
         if (p.dnp) continue;
         if (p.layer != "F.Cu" && p.layer != "B.Cu") missing.insert(p.reference);
         if (p.layer != layer) continue;
+        if (p.reference.empty() || bodies.contains(p.reference)) {
+            missing.insert(p.reference);
+            continue;
+        }
         auto& b = bodies[p.reference];
         b.id = p.object_id;
-        if (!parts.obj_val.contains(p.reference) || !read_body(parts.obj_val.at(p.reference), b))
-            missing.insert(p.reference);
+        auto& data = parts.obj_val[p.reference];
+        if (data.kind == Json::Kind::Null || !read_body(data, b)) missing.insert(p.reference);
     }
     for (const auto& [ref, data] : parts.obj_val)
         if (!known.contains(ref)) missing.insert(ref);

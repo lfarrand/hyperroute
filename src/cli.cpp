@@ -3150,7 +3150,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         return kExitUsage;
     }
     if (!tool_access_path.empty() && (!pcb_out.empty() || !output.empty() || !save_plan_file.empty() ||
-                                      !verify_against_input.empty() || place_set || place_only)) {
+                                      !plan_report_path.empty() || !cross_format_report.empty() ||
+                                      !opt.initial_session.empty() || !verify_against_input.empty() ||
+                                      place_set || place_only)) {
         err << "error: --tool-access requires a read-only assembly audit\n";
         return kExitUsage;
     }
