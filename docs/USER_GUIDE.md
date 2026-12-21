@@ -256,6 +256,68 @@ hyperroute --input bank.kicad_pcb --part-data parts.json --report lookup.json
   for each distinct part and a copy of each matching record. A missing key differs
   from a stored negative result (`not_found`). The operation makes no network requests.
 
+### Read local data sheets
+
+Use only PDFs that you have permission to read and quote. Keep the folder and the
+cache private. The cache contains short extracts from the sheets.
+
+Install the optional pypdf package. Put each PDF in one folder. Use the manufacturer
+part number as the file name, for example `X1.pdf`. The reader ignores letter case.
+It skips subfolders and symbolic links. It rejects duplicate matches.
+
+For a family PDF, keep the family file name. The reader removes trailing letters
+from the file name before the extension. If the result ends in a digit and starts
+the part number, the reader checks the ordering table. For example, `Z42.pdf`
+can contain the order code `Z42AB/R`. The slash stays in the query.
+The full code must occur in a supported order row. A prefix alone is insufficient.
+
+Save a list of part keys in `queries.json`. To match a board, use the five fields
+in the part report key. Map `mpn`, `mfr`, `val`, `fp` and `pkg` to `mpn`,
+`manufacturer`, `value`, `footprint_name` and `package_hint`, in that order.
+This example selects the 16-pin column.
+
+```json
+[{"mpn":"X1","package_hint":"QFN-16"}]
+```
+
+```text
+python -m pip install "pypdf>=5"
+python tools/part_data_fetch.py --offline --datasheet-dir sheets --queries queries.json --cache parts.json --json
+```
+
+The folder option disables both online clients. It checks each matching file even
+on a cache hit. It fills gaps and replaces a negative result. It does not change
+a corrected entry. If the value, unit or qualification differs, the tool reports
+both readings, keeps the entire cached part and returns 1. Check the source before
+you correct the cache. The folder option takes precedence over `--refresh`.
+
+The PDF must contain text. The reader accepts tables such as this one.
+
+```text
+Parameter QFN-8 QFN-16 Unit
+ThetaJA   52    41     C/W
+ThetaJC   7     4.5    C/W
+ThetaJB   12    9      C/W
+TJmax     130   150    C
+```
+
+Use a package name with a pin count. If the hint is empty, the reader uses the
+footprint name before the first underscore, without the library prefix.
+A single `Value`, `Typ` or `Max` column can replace the package columns.
+For `Typ Max` or `Min Typ Max`, each row must have all columns. The reader takes
+the maximum. It accepts `TJ` only in a maximum column. It never takes a typical
+junction temperature as a limit. It skips scans and rows it cannot identify.
+For a `THERMAL METRIC` table, the order row must give the package name,
+drawing code and pin count. The reader checks all three against the column.
+It skips duplicate codes. It reads junction to case at the top of the package.
+In a table with separate EVM and JEDEC groups, it reads the JEDEC group.
+For junction limits, check the cited section. An absolute maximum can exceed
+the recommended operating limit. Do not use it as an operating target.
+
+Check the revision of the PDF. The reader does not verify revisions.
+Check the file name, page, header and row in each rating's `conditions`.
+For a family table, also check the cited order row.
+
 ### Select routing options
 
 ```text

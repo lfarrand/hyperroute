@@ -303,7 +303,7 @@ jobs:
         # Every command runs even after one fails, so the coverage figure is always reported.
         run: |
           sudo apt-get install -y xvfb
-          python3 -m pip install --break-system-packages coverage kicad-python
+          python3 -m pip install --break-system-packages coverage kicad-python 'pypdf>=5'
           rm -f .coverage .coverage.*
           mkdir -p py-logs
           rc=0
