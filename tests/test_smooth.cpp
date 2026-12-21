@@ -9,6 +9,7 @@
 #include "fixtures.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/router.hpp"
+#include "kr/sexpr.hpp"
 #include "obstacles.hpp"
 #include "route_checks.hpp"
 
@@ -405,7 +406,9 @@ TEST_CASE("router: an existing track ending 2e8 mm off the board routes legally"
     s.nets.push_back({"C", {"C-1"}});
     Board plain = read_dsn(make_dsn(s));
     s.wiring = "    (wire (path F.Cu 250 2000 2000 3000 200000000000000) (net C) (type protect))\n";
-    Board far = read_dsn(make_dsn(s));
+    CHECK_THROWS_AS(read_dsn(make_dsn(s)), ParseError);
+    Board far = plain;
+    far.fixed_wires.push_back({1, 0, 250, {{2000, 2000}, {3000, 2e14}}});
     REQUIRE(far.fixed_wires.size() == 1);
     for (int inc : {0, 1}) {
         RouterOptions o = opts();
@@ -435,7 +438,10 @@ TEST_CASE("pull-tight: existing copper far from the board does not size the inde
     Board plain = read_dsn(make_dsn(s));
     s.wiring = "    (wire (path F.Cu 250 25002000 2000 25003000 2000) (net C) (type protect))\n"
                "    (wire (path F.Cu 250 2000 -25002000 2000 -25003000) (net C) (type protect))\n";
-    Board far = read_dsn(make_dsn(s));
+    CHECK_THROWS_AS(read_dsn(make_dsn(s)), ParseError);
+    Board far = plain;
+    far.fixed_wires.push_back({1, 0, 250, {{25002000, 2000}, {25003000, 2000}}});
+    far.fixed_wires.push_back({1, 0, 250, {{2000, -25002000}, {2000, -25003000}}});
     REQUIRE(far.fixed_wires.size() == 2);
     RouterOptions o = opts();
     o.incremental = 0;  // the far copper is an obstacle only, as in the fuzz run
