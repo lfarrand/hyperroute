@@ -2457,6 +2457,12 @@ TEST_CASE("board_audit: PR #216 round-4 review regressions cover all 19 findings
     }
 }
 
+static std::vector<FindingWitness> pour_witnesses(const KiCadPcb& pcb, const BoardAuditReport& board) {
+    auto witnesses = build_finding_witness_bundle(pcb, board).witnesses;
+    std::erase_if(witnesses, [](const auto& w) { return w.rule_id != "pour_intrusion"; });
+    return witnesses;
+}
+
 TEST_CASE("board_audit: a track crosses the pour but its clearance band does not count",
           "[board_audit][pour_intrusion]") {
     MiniPcbBuilder bb;
@@ -2491,6 +2497,16 @@ TEST_CASE("board_audit: count foreign vias only on the zone layers they span",
     CHECK(report.pours[1].offending_nets == std::vector<std::string>{"DATA"});
     CHECK_FALSE(report.pours[0].cut);
     CHECK(report.pours[0].length_inside_um == 0);
+    BoardAuditReport board;
+    board.hygiene = audit_pour_intrusions(pcb);
+    const auto witnesses = pour_witnesses(pcb, board);
+    REQUIRE(witnesses.size() == 3);
+    for (const auto& w : witnesses) {
+        CHECK(w.object_id.starts_with("via|"));
+        CHECK(w.highlight_allowed);
+        CHECK(w.layer != "F.Cu");
+        CHECK(w.layer != "B.Cu");
+    }
 }
 
 TEST_CASE("board_audit: clip concave pours, cutouts, tangencies and edge overlap",
@@ -2500,6 +2516,7 @@ TEST_CASE("board_audit: clip concave pours, cutouts, tangencies and edge overlap
     bb.add_seg(-2, 6, 12, 6, 0.1, "F.Cu", "SIG");
     auto pcb = read_kicad_pcb(bb.build());
     auto& z = pcb.zones.front();
+    z.filled_polygons.clear();
     z.outline_um = {{0, 0}, {10000, 0}, {10000, 10000}, {7000, 10000},
                     {7000, 3000}, {3000, 3000}, {3000, 10000}, {0, 10000}};
     const auto report = audit_pour_intrusions(pcb);
@@ -2516,7 +2533,9 @@ TEST_CASE("board_audit: clip concave pours, cutouts, tangencies and edge overlap
     bb.add_seg(3, 5, 6, 5, 0.1, "F.Cu", "IN_HOLE");
     bb.add_seg(-1, -0.1, 11, -0.1, 0.2, "F.Cu", "TANGENT");
     bb.add_seg(-1, -0.09, 11, -0.09, 0.2, "F.Cu", "EDGE");
-    const auto cutout = audit_pour_intrusions(read_kicad_pcb(bb.build()));
+    auto unfilled = read_kicad_pcb(bb.build());
+    unfilled.zones.front().filled_polygons.clear();
+    const auto cutout = audit_pour_intrusions(unfilled);
     REQUIRE(cutout.pours.size() == 1);
     CHECK(cutout.pours[0].length_inside_um == Approx(4000));
     CHECK(cutout.pours[0].offending_nets == std::vector<std::string>{"EDGE", "SIG"});
@@ -2753,5 +2772,127 @@ TEST_CASE("board_audit: foreign arc DC mask, zero-length segments, collinear edg
         CHECK(gap == Approx(0.0).margin(1e-6));
         REQUIRE(ts.size() == 1);
         CHECK(ts[0] == Approx(0.5));
+        ts.clear();
+        Vec2 nearest;
+        CHECK(straight.edge_intersections({4000, 5500}, {4000, 6000}, ts, &nearest) == Approx(500));
+        CHECK(ts.empty());
+        CHECK(nearest.x == Approx(4000));
+        CHECK(nearest.y == Approx(5000));
     }
+}
+
+TEST_CASE("board_audit: saved fill islands and a bridged hole take precedence over the outline",
+          "[board_audit][pour_intrusion]") {
+    MiniPcbBuilder bb;
+    bb.zones.push_back(R"((zone (net "GND") (layers "F.Cu" "B.Cu")
+        (polygon (pts (xy 0 0) (xy 12 0) (xy 12 10) (xy 0 10)))
+        (filled_polygon (layer "F.Cu") (pts (xy 0 0) (xy 8 0) (xy 8 10) (xy 0 10)
+          (xy 0 5) (xy 2 5) (xy 2 8) (xy 6 8) (xy 6 2) (xy 2 2) (xy 2 5) (xy 0 5)))
+        (filled_polygon (layer "F.Cu") (island) (pts (xy 10 0) (xy 12 0) (xy 12 10) (xy 10 10)))
+        (filled_polygon (layer "B.Cu") (pts (xy 1 1) (xy 7 1) (xy 7 9) (xy 1 9)))))");
+    bb.add_seg(-1, 5, 13, 5, 0.1, "F.Cu", "CROSS");
+    bb.add_seg(3, 5, 5, 5, 0.1, "F.Cu", "HOLE");
+    bb.add_seg(9, 0, 9, 10, 0.1, "F.Cu", "GAP");
+    bb.add_via(4, 5, 0.6, 0.3, "F.Cu", "B.Cu", "DATA");
+    const auto pcb = read_kicad_pcb(bb.build());
+    BoardAuditReport board;
+    board.hygiene = audit_pour_intrusions(pcb);
+    const auto& rows = board.hygiene.pours;
+    REQUIRE(rows.size() == 2);
+    CHECK(rows[0].intrusions == 1);
+    CHECK(rows[0].offending_nets == std::vector<std::string>{"CROSS"});
+    CHECK(rows[0].length_inside_um == Approx(6000));
+    CHECK(rows[0].cut);
+    CHECK(rows[1].offending_nets == std::vector<std::string>{"DATA"});
+    const auto witnesses = pour_witnesses(pcb, board);
+    REQUIRE(witnesses.size() == 2);
+    for (const auto& w : witnesses) {
+        CHECK(w.rule_id == "pour_intrusion");
+        CHECK(w.highlight_allowed);
+        CHECK(w.location_um.y == Approx(5000));
+        CHECK(w.location_um.x == Approx(w.layer == "F.Cu" ? 1000 : 4000));
+        CHECK(w.net_name == (w.layer == "F.Cu" ? "CROSS" : "DATA"));
+    }
+}
+
+TEST_CASE("board_audit: unfilled multilayer pours respect priority and copper rule areas",
+          "[board_audit][pour_intrusion]") {
+    MiniPcbBuilder bb;
+    bb.zones.push_back(R"((zone (net "GND") (layers "F.Cu" "B.Cu") (priority 1)
+        (polygon (pts (xy 0 0) (xy 10 0) (xy 10 10) (xy 0 10)))))");
+    bb.zones.push_back(R"((zone (net "BUS") (layer "F.Cu") (priority 2)
+        (polygon (pts (xy 1 1) (xy 5 1) (xy 5 9) (xy 1 9)))
+        (polygon (pts (xy 2 2) (xy 4 2) (xy 4 8) (xy 2 8)))))");
+    bb.zones.push_back(R"((zone (layer "F.Cu") (keepout (copperpour not_allowed))
+        (polygon (pts (xy 6 0) (xy 11 0) (xy 11 10) (xy 6 10)))))");
+    bb.zones.push_back(R"((zone (layer "B.Cu") (keepout (tracks not_allowed) (copperpour allowed))
+        (polygon (pts (xy 0 0) (xy 10 0) (xy 10 10) (xy 0 10)))))");
+    bb.add_seg(-1, 5, 12, 5, 0.1, "F.Cu", "CLK");
+    bb.add_seg(8, 0, 9, 0, 0.2, "F.Cu", "MASKED_EDGE");
+    bb.add_via(1.5, 4, 0.3, 0.1, "F.Cu", "B.Cu", "NESTED");
+    bb.add_via(9.9, 4, 0.6, 0.3, "F.Cu", "B.Cu", "BLOCKED");
+    const auto r = audit_pour_intrusions(read_kicad_pcb(bb.build()));
+    REQUIRE(r.pours.size() == 2);
+    CHECK(r.pours[0].offending_nets == std::vector<std::string>{"CLK"});
+    CHECK(r.pours[0].length_inside_um == Approx(4000));
+    CHECK(r.pours[1].offending_nets == std::vector<std::string>{"BLOCKED", "NESTED"});
+}
+
+TEST_CASE("board_audit: blind, buried and micro vias stop at their inclusive endpoints",
+          "[board_audit][pour_intrusion]") {
+    MiniPcbBuilder bb;
+    bb.zones.push_back(R"((zone (net "GND") (layers "*.Cu")
+        (polygon (pts (xy 0 0) (xy 10 0) (xy 10 10) (xy 0 10)))))");
+    bb.add_via(1, 1, 0.4, 0.2, "F.Cu", "In1.Cu", "A");
+    bb.add_via(2, 2, 0.4, 0.2, "In2.Cu", "In1.Cu", "B");
+    bb.add_via(3, 3, 0.4, 0.2, "In2.Cu", "B.Cu", "C");
+    bb.vias[0].insert(bb.vias[0].find("(at"), "blind ");
+    bb.vias[1].insert(bb.vias[1].find("(at"), "buried ");
+    bb.vias[2].insert(bb.vias[2].find("(at"), "micro ");
+    const auto rows = audit_pour_intrusions(read_kicad_pcb(bb.build())).pours;
+    REQUIRE(rows.size() == 4);
+    CHECK(rows[0].offending_nets == std::vector<std::string>{"A"});
+    CHECK(rows[1].offending_nets == std::vector<std::string>{"A", "B"});
+    CHECK(rows[2].offending_nets == std::vector<std::string>{"B", "C"});
+    CHECK(rows[3].offending_nets == std::vector<std::string>{"C"});
+}
+
+TEST_CASE("board_audit: arc rim marker and escaped pour summaries in the HTML report",
+          "[board_audit][pour_intrusion][audit_report]") {
+    MiniPcbBuilder bb;
+    bb.add_rect_zone("F.Cu", "GND", -1, -3, 1, -2.05);
+    auto pcb = read_kicad_pcb(bb.build());
+    UnifiedAuditResult result;
+    result.board_audit.hygiene = audit_pour_intrusions(pcb);
+    CHECK_THAT(render_unified_audit_html(result), ContainsSubstring("No hygiene hazards detected."));
+    auto& arc = pcb.arcs.emplace_back();
+    arc.layer = "F.Cu";
+    arc.net_name = "CLK<&>";
+    arc.width_um = 200;
+    arc.start_um = {-2000, 0};
+    arc.mid_um = {0, -2000};
+    arc.end_um = {2000, 0};
+    auto& hygiene = result.board_audit.hygiene;
+    hygiene = audit_pour_intrusions(pcb);
+    REQUIRE(hygiene.findings.size() == 1);
+    CHECK(hygiene.findings[0].pos_um.y == Approx(-2000));
+    CHECK(hygiene.pours.at(0).length_inside_um == 0);
+    const auto witnesses = pour_witnesses(pcb, result.board_audit);
+    REQUIRE(witnesses.size() == 1);
+    CHECK(witnesses[0].highlight_allowed);
+    CHECK(witnesses[0].location_um.y == Approx(-2000));
+    auto& row = hygiene.pours.front();
+    row.net = "<GND>";
+    row.layer = "<F.Cu>";
+    auto& section = row.cross_sections.emplace_back();
+    section.error = "<error>";
+    section.from_pin = "A&B";
+    section.to_pin = "<pin>";
+    hygiene.findings.clear();
+    hygiene.counts = {};
+    const auto html = render_unified_audit_html(result);
+    CHECK(html.find("No hygiene hazards detected.") == std::string::npos);
+    for (const auto* escaped : {"CLK&lt;&amp;&gt;", "&lt;GND&gt;", "&lt;F.Cu&gt;",
+                                "&lt;error&gt;", "A&amp;B", "&lt;pin&gt;"})
+        CHECK_THAT(html, ContainsSubstring(escaped));
 }

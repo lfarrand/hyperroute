@@ -106,8 +106,7 @@ def inside_length(track, poly, sides):
     return length / 1000, cut
 
 
-def contacts(board, zone, layer):
-    poly = zone.Outline()
+def contacts(board, zone, layer, poly):
     hits, near = [], 0
     for track in board.GetTracks():
         if not track.IsOnLayer(layer) or track.GetNetname() == zone.GetNetname():
@@ -129,9 +128,16 @@ def compare(board, report, name):
     for row in report["pours"]:
         key = row["zone_index"], row["layer"]
         z, layer = layers.pop(key)
-        hits, near = contacts(board, z, layer)
-        sides = list(edges(z.Outline()))
-        clips = [inside_length(t, z.Outline(), sides) for t in hits]
+        # KiCad stores holes as rings joined by doubled edges. Restore
+        # the separate rings before the collision and interval checks.
+        poly = z.GetFilledPolysList(layer)
+        if poly.OutlineCount():
+            poly.Unfracture()
+        else:
+            poly = z.Outline()
+        hits, near = contacts(board, z, layer, poly)
+        sides = list(edges(poly))
+        clips = [inside_length(t, poly, sides) for t in hits]
         length = sum(n for n, _ in clips)
         cut = any(c for _, c in clips)
         require(z.GetNetname() == row["net"] and len(hits) == row["intrusions"] and
@@ -158,7 +164,7 @@ def refill(path, index, x, remove, save=None):
     board = k.LoadBoard(str(path))
     zone = board.Zones()[index]
     layer = zone.GetLayer()
-    hits, near = contacts(board, zone, layer)
+    hits, near = contacts(board, zone, layer, zone.Outline())
     if remove:
         for track in hits:
             board.Delete(track)
@@ -190,26 +196,28 @@ def sections(driver, path, index, x, pins):
     if path.stem == "ecc83-pp":
         require(base[4] > loaded[4] > 0 and areas[0] == areas[1] > 0, path.name)
     if path.stem == "StickHub":
-        require(base[4] == loaded[4] > 0 and areas[0] > areas[1] > 0, path.name)
+        require(base[4] == loaded[4] > 0 and areas[0] == areas[1] > 0, path.name)
     if fixture:
         require(base[:4] == (2, 1, 1, 0) and loaded[:4] == (2, 1, 3, 1), (base, loaded))
         require(base[4] > 0 and loaded[4] == 0 and areas[0] > 0 and areas[1] == 0, areas)
         require(row["cut"] and row["intrusions"] == 2 and row["length_inside_um"] == 8000, row)
-        require(audit(driver, [saved], pins)[0]["pours"] == [row], "Saved island changed the audit")
+        compare(k.LoadBoard(str(path)), report, path.stem)
+        filled = audit(driver, [saved])[0]
+        require(filled["intrusions"] == 0, filled)
         board = k.LoadBoard(str(saved))
         zone = board.Zones()[0]
         require(zone.Outline().HoleCount(0) == 1, "Lost the cutout")
         count = zone.GetFilledPolysList(k.F_Cu).OutlineCount()
         require(count == 3 and sum(zone.IsIsland(k.F_Cu, i) for i in range(count)) == 1,
                 "Lost the island")
-        compare(board, report, path.stem)
+        compare(board, filled, saved.stem)
         control = audit(driver, [clean])[0]
         require(control["segments"] == 2 and control["intrusions"] == 0, control)
         compare(k.LoadBoard(str(clean)), control, clean.stem)
 
 
 def main(driver, demos, krt):
-    require(k.GetBuildVersion() == "10.0.9", k.GetBuildVersion())
+    require(k.GetBuildVersion().split("-", 1)[0] == "10.0.9", k.GetBuildVersion())
     records = json.loads((HERE / "counts.json").read_text(encoding="utf-8"))
     require(len(records) == 29, "Expected 29 saved boards")
     with tempfile.TemporaryDirectory() as folder:

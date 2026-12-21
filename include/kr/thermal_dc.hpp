@@ -21,6 +21,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -29,6 +30,7 @@
 #include "kr/current_sizing.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/operating_power.hpp"
 
 namespace kr {
 
@@ -168,6 +170,9 @@ struct CopperPad {
     double drill_um = 0.0;
     double plating_um = -1.0;  // <= 0 uses materials.via_plating_um
     std::string id;
+    bool soldered_lead = false;
+    double soldered_lead_conductance_s = 50.0;
+    double soldered_lead_thermal_k_w_mk = 50.0;
 };
 
 struct CopperVia {
@@ -179,6 +184,11 @@ struct CopperVia {
     int bot_layer = 1;
     double plating_um = -1.0;  // <= 0 uses materials.via_plating_um
     std::string id;
+    std::string via_type = "through";  // "through", "blind", "buried", "micro"
+    bool filled = false;
+    bool capped = false;
+    double bore_fill_k_w_mk = 0.0;
+    double bore_fill_sigma_s_m = 0.0;
 };
 
 struct PartHeatSource {
@@ -221,6 +231,9 @@ struct ThermalDcBoard {
     std::vector<Vec2> thermal_outline_um;
     std::vector<std::vector<Vec2>> thermal_cutouts_um;
 
+    // Preserve the inputs when a named case changes the operating point.
+    std::map<std::string, PowerInputs> load_inputs;
+
     // Build copper geometry and physical stackup directly from a parsed KiCadPcb.
     static ThermalDcBoard from_kicad_pcb(const KiCadPcb& pcb);
 };
@@ -251,10 +264,19 @@ struct ThermalDcOptions {
 
     // Whether solve_coupled_thermal_dc also runs find_current_bottleneck per active net.
     bool compute_bottlenecks = true;
+    // Collect the lateral map and require one common reference for all terminals.
+    bool named_dc_case = false;
 
     // These options leave the grid limit and the default Jacobi method intact.
     bool geometric_multigrid = false;
     bool project_diagonal_tracks = false;
+    // Item 126 opt-in thermal/DC parity & FYTA additions:
+    bool model_soldered_pth_leads = false;
+    double pth_soldered_lead_conductance_s = 50.0;
+    double pth_barrel_plating_um = 25.0;
+    bool model_via_kind_and_fill = false;
+    bool check_grid_refinement = false;
+    double grid_refinement_threshold_c = 1.0;
     // The solver checks this function before assembly and at each PCG iteration.
     std::function<bool()> cancelled = {};
 };
@@ -280,6 +302,8 @@ struct ThermalDcAssumptions {
     int ny = 0;
     int num_layers = 0;
     Box domain_um;
+    std::string grid_pitch_disclosure;
+    std::vector<std::string> nonstandard_assumptions;
 };
 
 struct DcPadResult {
@@ -289,6 +313,19 @@ struct DcPadResult {
     Vec2 center_um;
     double current_a = 0.0;
     double voltage_v = 0.0;
+};
+
+struct DcViaResult {
+    std::string id;
+    Vec2 pos_um;
+    double drill_um = 0.0;
+    double diameter_um = 0.0;
+    double plating_um = 0.0;
+    int top_layer = 0;
+    int bot_layer = 0;
+    double current_a = 0.0;
+    double current_density_a_mm2 = 0.0;
+    double voltage_drop_v = 0.0;
 };
 
 struct DcNetSolveResult {
@@ -307,6 +344,7 @@ struct DcNetSolveResult {
     double total_joule_w = 0.0;
 
     double max_current_density_a_mm2 = 0.0;
+    double max_linear_current_density_a_mm = 0.0;
     Vec2 max_j_pos_um;
     int max_j_layer = 0;
     bool max_j_in_via = false;
@@ -317,10 +355,14 @@ struct DcNetSolveResult {
     int active_cells = 0;
 
     std::vector<DcPadResult> pads;
+    std::vector<DcViaResult> vias;
     // Full L * nx * ny grids indexed as (layer * ny + iy) * nx + ix.
     std::vector<std::uint8_t> cell_active;
     std::vector<double> cell_voltage_v;
     std::vector<double> cell_joule_w;
+    // Only for named DC cases. These exclude vertical barrel current.
+    std::vector<double> cell_linear_a_mm;
+    std::vector<double> cell_copper_mm2;
 };
 
 struct ThermalSolveResult {
@@ -412,6 +454,7 @@ struct NetThermalDcSummary {
     std::string net;
     double current_a = 0.0;
     double max_current_density_a_mm2 = 0.0;
+    double max_linear_current_density_a_mm = 0.0;
     Vec2 max_j_pos_um;
     int max_j_layer = 0;
     double voltage_drop_v = 0.0;
@@ -429,6 +472,29 @@ struct NetThermalDcSummary {
     int bottleneck_layer = 0;
     Vec2 bottleneck_pos_um;
     std::optional<BottleneckResult> bottleneck;
+};
+
+struct PartGridRefinementDelta {
+    std::string ref;
+    double coarse_max_temp_c = 0.0;
+    double fine_max_temp_c = 0.0;
+    double delta_max_temp_c = 0.0;
+    double coarse_avg_temp_c = 0.0;
+    double fine_avg_temp_c = 0.0;
+    double delta_avg_temp_c = 0.0;
+};
+
+struct ThermalGridRefinementReport {
+    bool performed = false;
+    double coarse_cell_um = 0.0;
+    double fine_cell_um = 0.0;
+    double max_part_temp_delta_c = 0.0;
+    std::string worst_part_ref;
+    double max_board_temp_delta_c = 0.0;
+    double grid_dependence_threshold_c = 1.0;
+    bool grid_dependent = false;
+    std::vector<PartGridRefinementDelta> parts;
+    std::string note;
 };
 
 struct ThermalDcReport {
@@ -462,6 +528,7 @@ struct ThermalDcReport {
     std::vector<DcNetSolveResult> dc_results;
     ThermalSolveResult thermal_result;
     std::vector<MaterialConstantRef> materials;
+    std::optional<ThermalGridRefinementReport> grid_refinement;
 
     // Locale-independent deterministic JSON report (std::locale::classic()).
     std::string to_json() const;
