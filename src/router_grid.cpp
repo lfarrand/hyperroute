@@ -3,6 +3,7 @@
 // Grid choice, static stamping, via classes and terminals.
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
+#include "kr/copperhead_parity.hpp"
 
 namespace kr::grid_router {
 
@@ -974,8 +975,18 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) {
     // 2. Deterministic plane stitching vias (and ground return vias beside signal vias) when --stitch-spacing-mm > 0.
     int stitching_placed = 0;
     int return_placed = 0;
-    if (raw_opt_.stitch_spacing_mm > 0.0 && std::isfinite(raw_opt_.stitch_spacing_mm)) {
-        const double requested_pitch_um = raw_opt_.stitch_spacing_mm * 1000.0;
+    const bool stitch_enabled =
+        (raw_opt_.stitch_spacing_mm > 0.0 && std::isfinite(raw_opt_.stitch_spacing_mm)) ||
+        raw_opt_.auto_stitch_pitch;
+    if (stitch_enabled) {
+        double eff_stitch_mm = raw_opt_.stitch_spacing_mm;
+        if (!(eff_stitch_mm > 0.0) || !std::isfinite(eff_stitch_mm)) {
+            const Box brd_bb = work_.outline_bbox();
+            const double bw_mm = brd_bb.empty() ? 0.0 : (brd_bb.x1 - brd_bb.x0) / 1000.0;
+            const double bh_mm = brd_bb.empty() ? 0.0 : (brd_bb.y1 - brd_bb.y0) / 1000.0;
+            eff_stitch_mm = compute_auto_stitch_pitch_mm(bw_mm, bh_mm);
+        }
+        const double requested_pitch_um = eff_stitch_mm * 1000.0;
         // Group all board planes (pre-existing + planned) by net index.
         std::map<int, std::vector<const Plane*>> planes_by_net;
         for (const Plane& pl : work_.planes) {
@@ -1038,6 +1049,7 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) {
                         for (const Vec2& d : kRetDirs) {
                             const Vec2 cand{sv.pos.x + d.x * ret_r, sv.pos.y + d.y * ret_r};
                             if (!covers_two_layers(cand)) continue;
+                            if (point_inside_foreign_pour(work_, ni, cand, zone_inset, &out)) continue;
                             if (!via_pos_legal(ni, via_ps, cand)) continue;
                             res.nets[static_cast<std::size_t>(ni)].vias.push_back({via_ps, cand});
                             ++return_placed;
@@ -1086,6 +1098,7 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) {
                     if (x > ubb.x1 - 0.25 * eff_pitch_um) break;
                     const Vec2 cand{x, y};
                     if (!covers_two_layers(cand)) continue;
+                    if (point_inside_foreign_pour(work_, ni, cand, zone_inset, &out)) continue;
                     if (!via_pos_legal(ni, via_ps, cand)) continue;
                     res.nets[static_cast<std::size_t>(ni)].vias.push_back({via_ps, cand});
                     ++stitching_placed;
@@ -1525,7 +1538,7 @@ void GridRouter::plan_nets() {
             c_def_ = std::min(c_def_, p.c);
         }
     }
-    const bool sizing_active = !raw_opt_.net_currents.empty() || planes_requested_ || raw_opt_.stitch_spacing_mm > 0.0;
+    const bool sizing_active = !raw_opt_.net_currents.empty() || planes_requested_ || raw_opt_.stitch_spacing_mm > 0.0 || raw_opt_.auto_stitch_pitch;
     if (sizing_active) {
         plane_plan_.enabled = true;
         apply_current_sizing();

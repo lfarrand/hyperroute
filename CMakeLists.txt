@@ -51,12 +51,18 @@ add_library(kr_core STATIC
   src/dc_cases.cpp
   src/length_match.cpp
   src/placer.cpp
+  src/antipad_sliver_audit.cpp
+  src/assembly_placement_audit.cpp
+  src/commutation_loop.cpp
   src/board_audit.cpp
+  src/fab_profile_audit.cpp
   src/finding_witness.cpp
+  src/copperhead_parity.cpp
   src/net_bounds.cpp
   src/audit_report.cpp
   src/conflict_sat.cpp
   src/region_infer.cpp
+  src/floorplan_svg.cpp
   src/thermal_placement.cpp
   src/place_route_loop.cpp
   src/obstacles.cpp
@@ -97,6 +103,8 @@ add_library(kr_core STATIC
   src/live_view_3d.cpp
   src/cli.cpp
   src/preflight.cpp
+  src/zone_signature.cpp
+  src/input_referee.cpp
   src/workflow_parity.cpp
 )
 # The version, written once (project() above), reaches the code through a generated header.
