@@ -1,0 +1,13 @@
+# File, SHA-256 of matching lines, reason (tab-separated). See check_local_paths.py.
+bench/sweeps/2026-12-13_unmerged-branches/files/receipts/horizon-summary.json	0173b06108593b190fbd929755947db2363264c0834f666b6ac9736af6bdcc30	Preserve the original Git blob recorded in branches.json.
+bench/sweeps/2026-12-13_unmerged-branches/files/receipts/summary.json	2427717cdcbb61248e137154f58f8e13d9b54055ef2ddc0cfcea9a6d9364ca92	Preserve the original Git blob recorded in branches.json.
+bench/sweeps/2026-12-13_unmerged-branches/files/wip-runs/baseline-8demos-main.json	02f7965eb49a0ca1b46bde2789c24f7707e617728d37550f153454d88f33cf0e	Preserve the original Git blob recorded in branches.json.
+bench/sweeps/2026-12-13_unmerged-branches/files/wip-runs/item-24/scripts/e_reroute.py	206d42a6e27f0afb01a1e040845c34cc7f63dce93424f07f30bf0bee286c3fa5	Preserve the original Git blob recorded in branches.json.
+bench/sweeps/2026-12-13_unmerged-branches/files/wip-runs/item-24/scripts/t1_reroute.py	206d42a6e27f0afb01a1e040845c34cc7f63dce93424f07f30bf0bee286c3fa5	Preserve the original Git blob recorded in branches.json.
+bench/sweeps/2026-12-13_unmerged-branches/files/wip-runs/other-routers-manifest.json	c93acaf4c8e46d1595fa4798cd8203fa08f00e0a2b62be64a7e1765f252ab27e	Preserve the original Git blob recorded in branches.json.
+bench/sweeps/2026-12-13_unmerged-branches/files/wip-runs/rules-corpus-first-run.json	38c25b6c1b9291740f959f20bcedad53f96b6c4813461b62b0fa3dab5e52c22f	Preserve the original Git blob recorded in branches.json.
+docs/research/grok-handover/HANDOVER_PACKAGE.md	b55b9b53007a8a40c086d8f100395168badcaed52c920f43a5659a885d5ca783	Keep the external research document unchanged.
+tests/python/test_pad_explain.py	ac20e8a8fd0fc90f437873ec0ffbe2a58ae5531a420aa5c1a8ff6df0f259bbbc	Synthetic paths test the removal of local details from pad reports.
+tests/python/test_placement_eval.py	fa7e019c3fc37e055a626de3648bd8f30aa40cf36919d49fa27419c5ddcade3b	Synthetic paths test the removal of local details from placement reports.
+tests/python/test_video_profile.py	f35b3f4796d3837a68050fa91856603e42614da92569fffa9b4ed840290cd81d	A synthetic source path tests the extraction of a file name.
+tests/python/test_visual_report.py	cd1cdb073e34d5bb9ee70c7204bc5f2ab2e9052d329ba2478f3bfd4e17c924c3	A synthetic Windows path tests the removal of local details from DRC reports.

@@ -1,0 +1,811 @@
+{
+ "schema": 1,
+ "synthetic": false,
+ "source": "Antmicro, Apache-2.0. See large-sources.json for commits and checksums",
+ "boards": [
+  {
+   "board": "jetson-agx-thor-baseboard",
+   "file": "jetson-agx-thor-baseboard/jetson-agx-thor-baseboard.kicad_pcb",
+   "layers": 10,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 0
+    },
+    {
+     "name": "85Ohm-diff_DP",
+     "track_width_mm": null,
+     "clearance_mm": null,
+     "patterns": 0
+    },
+    {
+     "name": "85Ohm-diff_PCIE",
+     "track_width_mm": null,
+     "clearance_mm": null,
+     "patterns": 0
+    },
+    {
+     "name": "85Ohm-diff_SFI",
+     "track_width_mm": null,
+     "clearance_mm": null,
+     "patterns": 0
+    },
+    {
+     "name": "85Ohm-diff_USB_SS",
+     "track_width_mm": null,
+     "clearance_mm": null,
+     "patterns": 0
+    },
+    {
+     "name": "90Ohm-diff_CSI",
+     "track_width_mm": null,
+     "clearance_mm": null,
+     "patterns": 0
+    },
+    {
+     "name": "90Ohm-diff_USB_2.0",
+     "track_width_mm": null,
+     "clearance_mm": null,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [
+    "--class-clearance-um",
+    "*diff*=1000.0"
+   ],
+   "rule_notes": [
+    "rule '(85_ohm_inner': track_width has no minimum; not applied",
+    "rule '(85_ohm_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '(85_ohm_outer': track_width has no minimum; not applied",
+    "rule '(85_ohm_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '(90_ohm_inner': track_width has no minimum; not applied",
+    "rule '(90_ohm_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '(90_ohm_outer': track_width has no minimum; not applied",
+    "rule '(90_ohm_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it"
+   ],
+   "largest_clearance_mm": 1,
+   "widest_track_mm": 0.1,
+   "pours": {
+    "zones": 109,
+    "nets": [
+     "+1V15",
+     "+1V8",
+     "+20V",
+     "+3V3",
+     "+5V",
+     "+5V_AON",
+     "+5V_SOM",
+     "/CSI/CSIA_3V3",
+     "/CSI/CSIA_5V",
+     "/CSI/CSIB_3V3",
+     "/CSI/CSIB_5V",
+     "/DCDC/12V_OUT",
+     "/DCDC/12V_SW",
+     "/DCDC/16V_OUT",
+     "/DCDC/16V_SW",
+     "/DCDC/1V15_OUT",
+     "/DCDC/1V15_SW",
+     "/DCDC/1V8_SW",
+     "/DCDC/20V_OUT",
+     "/DCDC/20V_SW",
+     "/DCDC/3V3_OUT",
+     "/DCDC/3V3_SW",
+     "/DCDC/5V_OUT",
+     "/DCDC/5V_SW",
+     "/DCDC/5V_{AON}_OUT",
+     "/DCDC/5V_{AON}_SW",
+     "/DCDC/FAN_DCDC_BST",
+     "/DCDC/FAN_DCDC_SW",
+     "/Expansion connector/+12V_FMC",
+     "/Expansion connector/+3V3_FMC",
+     "/Expansion connector/+5V_FMC",
+     "/Expansion connector/+VCC_FMC",
+     "/Expansion connector/+V_{ADJ}",
+     "/M.2/3V3_M2",
+     "/Power/USBPD1_HV",
+     "/Power/USBPD2_HV",
+     "/Recovery USB/USBC2_VBUS",
+     "/SFP/SH",
+     "/USB DP Alt mode/USBC1_VBUS",
+     "/USB Debug, PD/USBC0_VBUS",
+     "/USB Hub/USBC3_VBUS",
+     "/USB Hub/USBC4_VBUS",
+     "FAN_VDD_REG",
+     "GND",
+     "Net-(Q9-D)",
+     "SYS_VIN_HV",
+     "VCC",
+     "VCC_IN",
+     "VCC_NO_OVP"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "k410t-devboard",
+   "file": "kintex-410t-devboard/k410t-devboard.kicad_pcb",
+   "layers": 10,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 0
+    },
+    {
+     "name": "100Ohm-diff",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 30
+    },
+    {
+     "name": "40Ohm-se_DQ",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 36
+    },
+    {
+     "name": "50Ohm-se",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 107
+    },
+    {
+     "name": "80Ohm-diff_DQS",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 4
+    },
+    {
+     "name": "85Ohm-diff_PCIe",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 64
+    },
+    {
+     "name": "90Ohm-diff",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 60
+    },
+    {
+     "name": "POE",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.26,
+     "patterns": 8
+    },
+    {
+     "name": "Supply",
+     "track_width_mm": 0.4,
+     "clearance_mm": 0.1,
+     "patterns": 18
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [
+    "rule 'DDR_40OHM_SE_outer': track_width has no minimum; not applied",
+    "rule 'DDR_40OHM_SE_outer': clearance has no minimum; not applied",
+    "rule 'DDR_40OHM_SE_inner': track_width has no minimum; not applied",
+    "rule 'DDR_40OHM_SE_inner': clearance has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_outer': track_width has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'DDR_80OHM_diff_outer': clearance has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_inner': track_width has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'DDR_80OHM_diff_inner': clearance has no minimum; not applied",
+    "rule '50OHM_SE_outer': track_width has no minimum; not applied",
+    "rule '50OHM_SE_outer': clearance has no minimum; not applied",
+    "rule '50OHM_SE_inner': track_width has no minimum; not applied",
+    "rule '50OHM_SE_inner': clearance has no minimum; not applied",
+    "rule '100OHM_diff_outer': track_width has no minimum; not applied",
+    "rule '100OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '100OHM_diff_outer': clearance has no minimum; not applied",
+    "rule '100OHM_diff_inner': track_width has no minimum; not applied",
+    "rule '100OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '100OHM_diff_inner': clearance has no minimum; not applied",
+    "rule 'diff_BGA_fanout': track_width has no minimum; not applied",
+    "rule 'diff_BGA_fanout': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'diff_BGA_fanout': clearance has no minimum; not applied",
+    "rule '9OHM_diff_outer': track_width has no minimum; not applied",
+    "rule '9OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '9OHM_diff_outer': clearance has no minimum; not applied",
+    "rule '90OHM_diff_inner': track_width has no minimum; not applied",
+    "rule '90OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '90OHM_diff_inner': clearance has no minimum; not applied",
+    "rule '90OHM_diff_inner': track_width has no minimum; not applied",
+    "rule '90OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '90OHM_diff_inner': clearance has no minimum; not applied",
+    "rule '85OHM_diff_outer': track_width has no minimum; not applied",
+    "rule '85OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '85OHM_diff_outer': clearance has no minimum; not applied",
+    "rule '85OHM_diff_inner': track_width has no minimum; not applied",
+    "rule '85OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '85OHM_diff_inner': clearance has no minimum; not applied",
+    "rule '85OHM_diff_FMC_fanout_outer': track_width has no minimum; not applied",
+    "rule '85OHM_diff_FMC_fanout_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '85OHM_diff_FMC_fanout_outer': clearance has no minimum; not applied"
+   ],
+   "largest_clearance_mm": 0.26,
+   "widest_track_mm": 0.4,
+   "pours": {
+    "zones": 98,
+    "nets": [
+     "+0V675_VREF",
+     "+0V675_VTT",
+     "+1V0",
+     "+1V0_MGTAVCC",
+     "+1V2",
+     "+1V2_MGTAVTT",
+     "+1V35",
+     "+1V8",
+     "+3V3",
+     "+5V",
+     "/DC-DC Converters/1V0_BS",
+     "/DC-DC Converters/1V0_REG",
+     "/DC-DC Converters/1V0_SW",
+     "/DC-DC Converters/1V2_local",
+     "/DC-DC Converters/1V35_local",
+     "/DC-DC Converters/1V7",
+     "/DC-DC Converters/1V7_local",
+     "/DC-DC Converters/1V8_local",
+     "/DC-DC Converters/3V3_local",
+     "/DC-DC Converters/3V3_local_2",
+     "/DC-DC Converters/5V_local",
+     "/DC-DC Converters/MGTAVCC_local",
+     "/DC-DC Converters/MGTAVTT_OUT",
+     "/DC-DC Converters/POE_DC",
+     "/DC-DC Converters/VDDR_VTT",
+     "/HDMI + Ethernet/ETH_3V3",
+     "/HDMI + Ethernet/ETH_CONN_SH",
+     "/Power supply/DC_IN",
+     "/Power supply/PD_VBUS",
+     "/Power supply/USB_DBG_PD.VBUS",
+     "/Power supply/USB_PD_VBUS",
+     "/Power supply/VDD",
+     "/Power supply/VSS",
+     "12P0V",
+     "GND",
+     "GNDD",
+     "Net-(F1-Pad1)",
+     "VCC_USR_A",
+     "VCC_USR_B",
+     "VDC"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "lpddr4-test-board",
+   "file": "lpddr4-test-board/lpddr4-test-board.kicad_pcb",
+   "layers": 8,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.125,
+     "patterns": 0
+    },
+    {
+     "name": "50Ohm-se_LPDDR4_DQ",
+     "track_width_mm": 0.182,
+     "clearance_mm": 0.125,
+     "patterns": 0
+    },
+    {
+     "name": "80Ohm-diff_LPDDR4_DQS",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.125,
+     "patterns": 0
+    },
+    {
+     "name": "USB",
+     "track_width_mm": 0.15,
+     "clearance_mm": 0.125,
+     "patterns": 0
+    },
+    {
+     "name": "Z=100",
+     "track_width_mm": 0.14,
+     "clearance_mm": 0.125,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [],
+   "largest_clearance_mm": 0.125,
+   "widest_track_mm": 0.182,
+   "pours": {
+    "zones": 77,
+    "nets": [
+     "/Interfaces/1V8_FT",
+     "/Supply/0V6_REG",
+     "/Supply/1V0_REG",
+     "/Supply/1V0_SW",
+     "/Supply/1V1_REG",
+     "/Supply/1V1_SW",
+     "/Supply/1V2_REG",
+     "/Supply/1V2_SW",
+     "/Supply/1V8_REG",
+     "/Supply/1V8_SW",
+     "/Supply/3V3_REG",
+     "/Supply/3V3_SW",
+     "/Supply/VDD1V8",
+     "/Supply/VDD1_SW",
+     "/Supply/VDD2_SW",
+     "/Supply/VDDQ_0V6",
+     "0V6_DDR",
+     "1V0_SYS",
+     "1V1_DDR",
+     "1V1_SYS",
+     "1V2_SYS",
+     "1V8_DDR",
+     "1V8_SYS",
+     "3V3_SYS",
+     "GND",
+     "Net-(C141-Pad1)",
+     "Net-(IC2-SW)",
+     "Net-(J6-Pad1)",
+     "VCC5V0_INT",
+     "VDD1V1",
+     "VDDQ",
+     "VIN"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "polarfire-som",
+   "file": "polarfire-som/polarfire-som.kicad_pcb",
+   "layers": 14,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.09,
+     "clearance_mm": 0.09,
+     "patterns": 0
+    },
+    {
+     "name": "100Ohm-diff",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.09,
+     "patterns": 11
+    },
+    {
+     "name": "40Ohm-se_DQ",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.09,
+     "patterns": 0
+    },
+    {
+     "name": "50Ohm-se",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.09,
+     "patterns": 14
+    },
+    {
+     "name": "80Ohm-diff_DQS",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.09,
+     "patterns": 0
+    },
+    {
+     "name": "85Ohm-diff_PCIe",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.09,
+     "patterns": 4
+    },
+    {
+     "name": "90Ohm-diff",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.09,
+     "patterns": 7
+    },
+    {
+     "name": "POE",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.26,
+     "patterns": 0
+    },
+    {
+     "name": "Supply",
+     "track_width_mm": 0.4,
+     "clearance_mm": 0.1,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [
+    "rule '50OHM_SE_outer': track_width has no minimum; not applied",
+    "rule '50OHM_SE_outer': clearance has no minimum; not applied",
+    "rule '50OHM_SE_inner': track_width has no minimum; not applied",
+    "rule '50OHM_SE_inner': clearance has no minimum; not applied",
+    "rule '100OHM_diff_outer': track_width has no minimum; not applied",
+    "rule '100OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '100OHM_diff_outer': clearance has no minimum; not applied",
+    "rule '100OHM_diff_inner': track_width has no minimum; not applied",
+    "rule '100OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '100OHM_diff_inner': clearance has no minimum; not applied",
+    "rule '9OHM_diff_outer': track_width has no minimum; not applied",
+    "rule '9OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '9OHM_diff_outer': clearance has no minimum; not applied",
+    "rule '90OHM_diff_inner': track_width has no minimum; not applied",
+    "rule '90OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '90OHM_diff_inner': clearance has no minimum; not applied",
+    "rule '85OHM_diff_outer': track_width has no minimum; not applied",
+    "rule '85OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '85OHM_diff_outer': clearance has no minimum; not applied",
+    "rule '85OHM_diff_inner': track_width has no minimum; not applied",
+    "rule '85OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '85OHM_diff_inner': clearance has no minimum; not applied"
+   ],
+   "largest_clearance_mm": 0.26,
+   "widest_track_mm": 0.4,
+   "pours": {
+    "zones": 65,
+    "nets": [
+     "+1V05",
+     "+1V1",
+     "+1V2",
+     "+1V8",
+     "+2V5",
+     "+3V3",
+     "+5V",
+     "/Supply/1V05_REG",
+     "/Supply/1V05_SW",
+     "/Supply/SENSE1_P",
+     "/Supply/SENSE2_P",
+     "/Supply/SENSE3_P",
+     "/Supply/SENSE4_P",
+     "GND",
+     "Net-(Q3-D)",
+     "Net-(U7-SW1)",
+     "Net-(U7-SW2)",
+     "Net-(U7-SW3)",
+     "Net-(U7-SW4)",
+     "SD_VDD",
+     "VDD",
+     "VDDAUX"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "data-center-rdimm-ddr4-tester",
+   "file": "rdimm-ddr4-tester/data-center-rdimm-ddr4-tester.kicad_pcb",
+   "layers": 12,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.12,
+     "clearance_mm": 0.09,
+     "patterns": 0
+    },
+    {
+     "name": "100Ohm-diff",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 0
+    },
+    {
+     "name": "40Ohm-se_DQ",
+     "track_width_mm": 0.2,
+     "clearance_mm": 0.1,
+     "patterns": 0
+    },
+    {
+     "name": "50Ohm-se",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 0
+    },
+    {
+     "name": "80Ohm-diff_DQS",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 0
+    },
+    {
+     "name": "85Ohm-diff_PCIe",
+     "track_width_mm": 0.11,
+     "clearance_mm": 0.09,
+     "patterns": 0
+    },
+    {
+     "name": "90Ohm-diff_FMC",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 0
+    },
+    {
+     "name": "90Ohm-diff_USB",
+     "track_width_mm": 0.15,
+     "clearance_mm": 0.13,
+     "patterns": 0
+    },
+    {
+     "name": "POE",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.33,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [
+    "--class-clearance-um",
+    "40Ohm-se_DQ=100.0"
+   ],
+   "rule_notes": [
+    "rule 'PCIe_85Ohm_in2': track_width has no minimum; not applied",
+    "rule 'PCIe_85Ohm_in2': clearance has no minimum; not applied",
+    "rule 'PCIe_85Ohm_in2': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'PCIe_85Ohm_in2_BGA': track_width has no minimum; not applied",
+    "rule 'PCIe_85Ohm_in2_BGA': clearance has no minimum; not applied",
+    "rule 'PCIe_85Ohm_in2_BGA': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'PCIe_85Ohm_in9': track_width has no minimum; not applied",
+    "rule 'PCIe_85Ohm_in9': clearance has no minimum; not applied",
+    "rule 'PCIe_85Ohm_in9': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'PCIe_85Ohm_in9_BGA': track_width has no minimum; not applied",
+    "rule 'PCIe_85Ohm_in9_BGA': clearance has no minimum; not applied",
+    "rule 'PCIe_85Ohm_in9_BGA': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'PCIe_85Ohm_in5': track_width has no minimum; not applied",
+    "rule 'PCIe_85Ohm_in5': clearance has no minimum; not applied",
+    "rule 'PCIe_85Ohm_in5': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'PCIe_85Ohm_in5_BGA': track_width has no minimum; not applied",
+    "rule 'PCIe_85Ohm_in5_BGA': clearance has no minimum; not applied",
+    "rule 'PCIe_85Ohm_in5_BGA': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'PCIe_85Ohm_outer_BGA': track_width has no minimum; not applied",
+    "rule 'PCIe_85Ohm_outer_BGA': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'PCIe_85Ohm_outer_BGA': clearance has no minimum; not applied",
+    "rule 'PCIe_85Ohm_outer': track_width has no minimum; not applied",
+    "rule 'PCIe_85Ohm_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'PCIe_85Ohm_outer': clearance has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_outer': track_width has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'DDR_80OHM_diff_outer': clearance has no minimum; not applied",
+    "rule 'DDR_40OHM_SE_outer': track_width has no minimum; not applied",
+    "rule 'DDR_40OHM_SE_outer': clearance has no minimum; not applied",
+    "rule 'DDR_50OHM_SE_BGA_L5': track_width has no minimum; not applied",
+    "rule 'DDR_50OHM_SE_BGA_L5': clearance has no minimum; not applied",
+    "rule 'DDR_100OHM_diff_BGA_L5': track_width has no minimum; not applied",
+    "rule 'DDR_100OHM_diff_BGA_L5': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'DDR_100OHM_diff_BGA_L5': clearance has no minimum; not applied",
+    "rule 'DDR_40OHM_SE_L5': track_width has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_L5': track_width has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_L5': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'DDR_80OHM_diff_L5': clearance has no minimum; not applied",
+    "rule 'DDR_50OHM_SE_BGA_L2': track_width has no minimum; not applied",
+    "rule 'DDR_50OHM_SE_BGA_L2': clearance has no minimum; not applied",
+    "rule 'DDR_100OHM_diff_BGA_L2': track_width has no minimum; not applied",
+    "rule 'DDR_100OHM_diff_BGA_L2': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'DDR_100OHM_diff_BGA_L2': clearance has no minimum; not applied",
+    "rule 'DDR_40OHM_SE_L2': track_width has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_L2': track_width has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_L2': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'DDR_80OHM_diff_L2': clearance has no minimum; not applied",
+    "rule 'DDR_50OHM_SE_BGA_L9': track_width has no minimum; not applied",
+    "rule 'DDR_50OHM_SE_BGA_L9': clearance has no minimum; not applied",
+    "rule 'DDR_100OHM_diff_BGA_L9': track_width has no minimum; not applied",
+    "rule 'DDR_100OHM_diff_BGA_L9': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'DDR_100OHM_diff_BGA_L9': clearance has no minimum; not applied",
+    "rule 'DDR_40OHM_SE_L9': track_width has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_L9': track_width has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_L9': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'DDR_80OHM_diff_L9': clearance has no minimum; not applied",
+    "rule 'DDR_50OHM_SE_BGA_L7': track_width has no minimum; not applied",
+    "rule 'DDR_50OHM_SE_BGA_L7': clearance has no minimum; not applied",
+    "rule 'DDR_100OHM_diff_BGA_L7': track_width has no minimum; not applied",
+    "rule 'DDR_100OHM_diff_BGA_L7': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'DDR_100OHM_diff_BGA_L7': clearance has no minimum; not applied",
+    "rule 'DDR_40OHM_SE_L7': track_width has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_L7': track_width has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_L7': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'DDR_80OHM_diff_L7': clearance has no minimum; not applied",
+    "rule 'FMC_90OHM_diff_inner_BGA': track_width has no minimum; not applied",
+    "rule 'FMC_90OHM_diff_inner_BGA': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'FMC_90OHM_diff_inner_BGA': clearance has no minimum; not applied"
+   ],
+   "largest_clearance_mm": 0.33,
+   "widest_track_mm": 0.2,
+   "pours": {
+    "zones": 116,
+    "nets": [
+     "/Ethernet/AVDDL_PLL",
+     "/Ethernet/PAIR_12",
+     "/Ethernet/PAIR_36",
+     "/Ethernet/VDD",
+     "/Ethernet/VSS",
+     "/Supply/VTTREF",
+     "/Supply/VTT_CNTL",
+     "12P0V",
+     "1V0_SYS",
+     "1V2_SYS",
+     "1V8_FT",
+     "1V8_SYS",
+     "3V3_SYS",
+     "5V0_SYS",
+     "GND",
+     "GNDD",
+     "NC",
+     "Net-(IC1-SW)",
+     "Net-(U12-BST)",
+     "Net-(U12-FB)",
+     "Net-(U12-SW)",
+     "Net-(U2-BST)",
+     "Net-(U2-SW)",
+     "Net-(U2-SW_VPP)",
+     "Net-(U2-VTTSNS)",
+     "Net-(U4-BST)",
+     "Net-(U4-FB)",
+     "Net-(U4-SW)",
+     "Net-(U5-SW)",
+     "Net-(U9-BST)",
+     "Net-(U9-FB)",
+     "Net-(U9-SW)",
+     "VCC0V6",
+     "VCC1V0",
+     "VCC1V2",
+     "VCC1V8",
+     "VCC2V5",
+     "VCC3V3",
+     "VCC5V0",
+     "VDD1V2",
+     "VDDQ",
+     "VIN",
+     "VIN_POE",
+     "VIN_RAW",
+     "VPP",
+     "VTT"
+    ]
+   },
+   "keep_pours": false
+  },
+  {
+   "board": "data-center-rdimm-ddr5-tester",
+   "file": "rdimm-ddr5-tester/data-center-rdimm-ddr5-tester.kicad_pcb",
+   "layers": 12,
+   "classes": [
+    {
+     "name": "Default",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 0
+    },
+    {
+     "name": "100Ohm-diff",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 25
+    },
+    {
+     "name": "12V",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.2,
+     "patterns": 4
+    },
+    {
+     "name": "40Ohm-se_DQ",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 3
+    },
+    {
+     "name": "50Ohm-se",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 47
+    },
+    {
+     "name": "80Ohm-diff_DQS",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 1
+    },
+    {
+     "name": "85Ohm-diff_PCIe",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 30
+    },
+    {
+     "name": "90Ohm-diff",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 2
+    },
+    {
+     "name": "Supply",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.1,
+     "patterns": 42
+    },
+    {
+     "name": "tunning",
+     "track_width_mm": 0.1,
+     "clearance_mm": 0.15,
+     "patterns": 0
+    }
+   ],
+   "rule_floors": [],
+   "rule_notes": [
+    "rule '50OHM_SE_outer': track_width has no minimum; not applied",
+    "rule '50OHM_SE_outer': clearance has no minimum; not applied",
+    "rule '50OHM_SE_inner': track_width has no minimum; not applied",
+    "rule '50OHM_SE_inner': clearance has no minimum; not applied",
+    "rule 'PCIe_85Ohm_outer': track_width has no minimum; not applied",
+    "rule 'PCIe_85Ohm_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'PCIe_85Ohm_outer': clearance has no minimum; not applied",
+    "rule 'PCIe_85Ohm_outer_FPGA': track_width has no minimum; not applied",
+    "rule 'PCIe_85Ohm_outer_FPGA': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'PCIe_85Ohm_outer_FPGA': clearance has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_outer': track_width has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'DDR_80OHM_diff_outer': clearance has no minimum; not applied",
+    "rule 'DDR_40OHM_SE_outer': track_width has no minimum; not applied",
+    "rule 'DDR_40OHM_SE_outer': clearance has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_inner': track_width has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'DDR_80OHM_diff_inner': clearance has no minimum; not applied",
+    "rule 'DDR_40OHM_SE_inner': track_width has no minimum; not applied",
+    "rule 'DDR_40OHM_SE_inner': clearance has no minimum; not applied",
+    "rule '100OHM_diff_inner': track_width has no minimum; not applied",
+    "rule '100OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '100OHM_diff_inner': clearance has no minimum; not applied",
+    "rule '100OHM_diff_outer': track_width has no minimum; not applied",
+    "rule '100OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '100OHM_diff_outer': clearance has no minimum; not applied",
+    "rule '90OHM_diff_outer': track_width has no minimum; not applied",
+    "rule '90OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule '90OHM_diff_outer': clearance has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_inner': track_width has no minimum; not applied",
+    "rule 'DDR_80OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+    "rule 'DDR_80OHM_diff_inner': clearance has no minimum; not applied"
+   ],
+   "largest_clearance_mm": 0.2,
+   "widest_track_mm": 0.1,
+   "pours": {
+    "zones": 100,
+    "nets": [
+     "+0V85",
+     "+0V9_MGTAVCC",
+     "+12V",
+     "+1V2",
+     "+1V2_MGTAVTT",
+     "+1V8",
+     "+1V8_MGTVCCAUX",
+     "+3V3",
+     "+3V3_AON",
+     "+5V",
+     "/DDR5 RDIMM/VIN_BULK",
+     "/DDR5 RDIMM/VIN_MGMT",
+     "/Debug FTDI + VNA/FTDI_3V3",
+     "/HDMI + SD Card/HDMI_VDD",
+     "/HDMI + SD Card/VCCB",
+     "/Supply/12V_PCIE_fused",
+     "/Supply/12V_aux",
+     "/Supply/12V_aux_fused",
+     "/Supply/DC-DC AUX, MGT/1V8_local",
+     "/Supply/DC-DC AUX, MGT/MGTAVCCAUX_local",
+     "/Supply/DC-DC AUX, MGT/MGTAVCC_local",
+     "/Supply/DC-DC AUX, MGT/MGTAVTT_local",
+     "/Supply/DC-DC IO/1V2_local",
+     "/Supply/DC-DC IO/3V3_local",
+     "/Supply/DC-DC IO/5V_local",
+     "/Supply/DC-DC IO/VDDQ_local",
+     "/Supply/DC-DC VCCINT/0V85_REG0",
+     "/Supply/DC-DC VCCINT/0V85_REG1",
+     "/Supply/DC-DC VCCINT/V_{CC}",
+     "GND",
+     "Net-(C215-Pad2)",
+     "Net-(C216-Pad2)",
+     "Net-(Q29-D)",
+     "Net-(U36-BST)",
+     "Net-(U4-BST)",
+     "VDC",
+     "VDDQ"
+    ]
+   },
+   "keep_pours": false
+  }
+ ]
+}

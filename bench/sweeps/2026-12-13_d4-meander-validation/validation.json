@@ -228,7 +228,7 @@
   "all_s4p_quality_pass": true,
   "medium_variants": {
     "A": {
-      "source_path": "C:\\Users\\lee\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\b09b3860-6ee4-4c52-abe5-d4c1ec7fe2e6\\scratch\\copperhead\\build\\sparams\\medium\\A.s4p",
+      "source_path": "<S4P_DIR>/A.s4p",
       "z0_single_ohm": 50.0,
       "z0_diff_ohm": 100.0,
       "port_check": {
@@ -462,7 +462,7 @@
       }
     },
     "B": {
-      "source_path": "C:\\Users\\lee\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\b09b3860-6ee4-4c52-abe5-d4c1ec7fe2e6\\scratch\\copperhead\\build\\sparams\\medium\\B.s4p",
+      "source_path": "<S4P_DIR>/B.s4p",
       "z0_single_ohm": 50.0,
       "z0_diff_ohm": 100.0,
       "port_check": {
@@ -696,7 +696,7 @@
       }
     },
     "B_sl": {
-      "source_path": "C:\\Users\\lee\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\b09b3860-6ee4-4c52-abe5-d4c1ec7fe2e6\\scratch\\copperhead\\build\\sparams\\medium\\B_sl.s4p",
+      "source_path": "<S4P_DIR>/B_sl.s4p",
       "z0_single_ohm": 50.0,
       "z0_diff_ohm": 100.0,
       "port_check": {
@@ -930,7 +930,7 @@
       }
     },
     "C": {
-      "source_path": "C:\\Users\\lee\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\b09b3860-6ee4-4c52-abe5-d4c1ec7fe2e6\\scratch\\copperhead\\build\\sparams\\medium\\C.s4p",
+      "source_path": "<S4P_DIR>/C.s4p",
       "z0_single_ohm": 50.0,
       "z0_diff_ohm": 100.0,
       "port_check": {
@@ -1164,7 +1164,7 @@
       }
     },
     "C_cal": {
-      "source_path": "C:\\Users\\lee\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\b09b3860-6ee4-4c52-abe5-d4c1ec7fe2e6\\scratch\\copperhead\\build\\sparams\\medium\\C_cal.s4p",
+      "source_path": "<S4P_DIR>/C_cal.s4p",
       "z0_single_ohm": 50.0,
       "z0_diff_ohm": 100.0,
       "port_check": {
@@ -1398,7 +1398,7 @@
       }
     },
     "C_far": {
-      "source_path": "C:\\Users\\lee\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\b09b3860-6ee4-4c52-abe5-d4c1ec7fe2e6\\scratch\\copperhead\\build\\sparams\\medium\\C_far.s4p",
+      "source_path": "<S4P_DIR>/C_far.s4p",
       "z0_single_ohm": 50.0,
       "z0_diff_ohm": 100.0,
       "port_check": {
@@ -1632,7 +1632,7 @@
       }
     },
     "C_sl": {
-      "source_path": "C:\\Users\\lee\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\b09b3860-6ee4-4c52-abe5-d4c1ec7fe2e6\\scratch\\copperhead\\build\\sparams\\medium\\C_sl.s4p",
+      "source_path": "<S4P_DIR>/C_sl.s4p",
       "z0_single_ohm": 50.0,
       "z0_diff_ohm": 100.0,
       "port_check": {
@@ -1866,7 +1866,7 @@
       }
     },
     "D": {
-      "source_path": "C:\\Users\\lee\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\b09b3860-6ee4-4c52-abe5-d4c1ec7fe2e6\\scratch\\copperhead\\build\\sparams\\medium\\D.s4p",
+      "source_path": "<S4P_DIR>/D.s4p",
       "z0_single_ohm": 50.0,
       "z0_diff_ohm": 100.0,
       "port_check": {
@@ -2100,7 +2100,7 @@
       }
     },
     "D_cal": {
-      "source_path": "C:\\Users\\lee\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\b09b3860-6ee4-4c52-abe5-d4c1ec7fe2e6\\scratch\\copperhead\\build\\sparams\\medium\\D_cal.s4p",
+      "source_path": "<S4P_DIR>/D_cal.s4p",
       "z0_single_ohm": 50.0,
       "z0_diff_ohm": 100.0,
       "port_check": {
@@ -2334,7 +2334,7 @@
       }
     },
     "D_sl": {
-      "source_path": "C:\\Users\\lee\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\b09b3860-6ee4-4c52-abe5-d4c1ec7fe2e6\\scratch\\copperhead\\build\\sparams\\medium\\D_sl.s4p",
+      "source_path": "<S4P_DIR>/D_sl.s4p",
       "z0_single_ohm": 50.0,
       "z0_diff_ohm": 100.0,
       "port_check": {
@@ -2568,7 +2568,7 @@
       }
     },
     "E": {
-      "source_path": "C:\\Users\\lee\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\b09b3860-6ee4-4c52-abe5-d4c1ec7fe2e6\\scratch\\copperhead\\build\\sparams\\medium\\E.s4p",
+      "source_path": "<S4P_DIR>/E.s4p",
       "z0_single_ohm": 50.0,
       "z0_diff_ohm": 100.0,
       "port_check": {
@@ -2802,7 +2802,7 @@
       }
     },
     "F": {
-      "source_path": "C:\\Users\\lee\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\b09b3860-6ee4-4c52-abe5-d4c1ec7fe2e6\\scratch\\copperhead\\build\\sparams\\medium\\F.s4p",
+      "source_path": "<S4P_DIR>/F.s4p",
       "z0_single_ohm": 50.0,
       "z0_diff_ohm": 100.0,
       "port_check": {
@@ -3036,7 +3036,7 @@
       }
     },
     "F_cal": {
-      "source_path": "C:\\Users\\lee\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\b09b3860-6ee4-4c52-abe5-d4c1ec7fe2e6\\scratch\\copperhead\\build\\sparams\\medium\\F_cal.s4p",
+      "source_path": "<S4P_DIR>/F_cal.s4p",
       "z0_single_ohm": 50.0,
       "z0_diff_ohm": 100.0,
       "port_check": {
@@ -3270,7 +3270,7 @@
       }
     },
     "F_sl": {
-      "source_path": "C:\\Users\\lee\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\b09b3860-6ee4-4c52-abe5-d4c1ec7fe2e6\\scratch\\copperhead\\build\\sparams\\medium\\F_sl.s4p",
+      "source_path": "<S4P_DIR>/F_sl.s4p",
       "z0_single_ohm": 50.0,
       "z0_diff_ohm": 100.0,
       "port_check": {
@@ -3504,7 +3504,7 @@
       }
     },
     "S_loose": {
-      "source_path": "C:\\Users\\lee\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\b09b3860-6ee4-4c52-abe5-d4c1ec7fe2e6\\scratch\\copperhead\\build\\sparams\\medium\\S_loose.s4p",
+      "source_path": "<S4P_DIR>/S_loose.s4p",
       "z0_single_ohm": 50.0,
       "z0_diff_ohm": 100.0,
       "port_check": {
@@ -3738,7 +3738,7 @@
       }
     },
     "S_ref": {
-      "source_path": "C:\\Users\\lee\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\b09b3860-6ee4-4c52-abe5-d4c1ec7fe2e6\\scratch\\copperhead\\build\\sparams\\medium\\S_ref.s4p",
+      "source_path": "<S4P_DIR>/S_ref.s4p",
       "z0_single_ohm": 50.0,
       "z0_diff_ohm": 100.0,
       "port_check": {
@@ -3972,7 +3972,7 @@
       }
     },
     "S_tight": {
-      "source_path": "C:\\Users\\lee\\.t3\\userdata\\providers\\antigravity\\ac0a3dfd6dddb20962cecff6ee5fe65e19d3923be20e52c5ab52ff877f7e4c32\\antigravity-acp\\brain\\b09b3860-6ee4-4c52-abe5-d4c1ec7fe2e6\\scratch\\copperhead\\build\\sparams\\medium\\S_tight.s4p",
+      "source_path": "<S4P_DIR>/S_tight.s4p",
       "z0_single_ohm": 50.0,
       "z0_diff_ohm": 100.0,
       "port_check": {

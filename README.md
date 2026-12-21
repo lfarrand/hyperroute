@@ -215,6 +215,10 @@ python3 tools/compare_routes.py out/cap_chain.routed.kicad_pcb power.kicad_pcb -
 python3 tools/verify_power_refill.py power.kicad_pcb --report refill.json
 ```
 
+The comparison also shows route quality by board and net class. The route
+`--report` gives these measures in `quality`. Bus and pair estimates use net
+names. See docs/BENCHMARKS.md for the definitions.
+
 The sample has no plane nets. Expect an empty `nets` list in `refill.json`.
 Use a board with power pours to check the effect of a plane policy.
 
@@ -332,6 +336,9 @@ the write fails, read the error on standard error.
 ```bash
 hyperroute --input bank.kicad_pcb --infer-currents --report estimates.json
 hyperroute --input bank.kicad_pcb --part-data parts.json --report lookup.json
+hyperroute --pcb-in unit.kicad_pcb --position-csv unit.pos --position-profile mm,all,board,normal,all,include,include --audit-json positions.json
+hyperroute --pcb-in unit.kicad_pcb --assembly-variant A --tool-access tools.json --audit-json order.json --report-html order.html
+hyperroute --pcb-in unit.kicad_pcb --assembly-variant A --assembly-bom parts.csv --bom-revision C --bom-variant A --audit-json parts.json --report-html parts.html
 hyperroute --pcb-in bank.kicad_pcb --net-bounds limits.json --audit-json audit.json --report-html audit.html
 hyperroute --pcb-in routed.kicad_pcb --repair-hygiene --add-teardrops --pcb-out cleaned.kicad_pcb --audit-json cleaned.json
 ```
@@ -396,6 +403,15 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 | `--no-verify-against-input` | off | Disable the automatic input board check before `--pcb-out` write-back in `--autoroute` and `--plan`. |
 | `--audit-board` | off | Run read-only whole-board stackup impedance, signal-integrity, hygiene, fab-drill, and decoupling proximity audits on `--pcb-in` (standalone without `--input`, or post-route on the routed copper) and print a concise summary and verdict. |
 | `--audit-json FILE` | | Write the deterministic `schema_version = 1` unified audit JSON report to `FILE` (implies `--audit-board`; never aliases another input or output file). |
+| `--position-csv FILE` | off | Compare a KiCad 10 position CSV with the selected assembly. Supply `--pcb-in` and the adjacent project. |
+| `--position-profile SPEC` | unassessed | Give seven comma-separated fields in order. Use `mm` or `in`, `all` or `front` or `back`, `board` or `drill`, `normal` or `negate` for bottom X, `all` or `smd`, then `include` or `exclude` for through-hole pads and for DNP parts separately. |
+| `--tool-access FILE` | off | Check vertical tool access on one side with explicit body and tool dimensions. Supply the adjacent project. See docs/USER_GUIDE.md. |
+| `--assembly-list` | off | Show the base assembly in a read-only audit. Supply `--pcb-in` and the adjacent KiCad project. |
+| `--assembly-variant NAME` | base | Select a named variant for the assembly list. |
+| `--assembly-bom FILE` | off | Compare the list with a KiCad schematic BOM CSV. Use the columns Refs, Value, Footprint, Qty, DNP and MPN. |
+| `--bom-variant NAME` | | Check the variant name of the BOM export against the selected name. |
+| `--bom-revision REV` | | Check the BOM revision against the revision in the board title block. |
+| `--bom-exclude-dnp` | off | Omit DNP parts from both export sets. Use this option if the KiCad export excludes DNP parts. |
 | `--commutation-loops FILE` | off | Audit declared switching commutation loops from JSON on `--pcb-in` (implies `--audit-board`). Report exact copper loop geometry, return-plane slot crossings, and unvalidated closed-form `L_pcb_nh` estimates in `--audit-json` and `--report-html`. Refuse overshoot sign-off when `di_dt_a_per_ns` or `l_pkg_nh` is absent. |
 | `--net-bounds FILE` | off | Check the final copper on `--pcb-in` against JSON limits for each named net. Use `max_area_mm2`, `max_length_mm` and `min_width_mm`. This option implies `--audit-board`. The results appear in `--audit-json` and `--report-html`. They do not change the board verdict or the exit code. See docs/USER_GUIDE.md. |
 | `--report-html FILE` | | Write a self-contained HTML audit report (implies `--audit-board`) or the current and temperature maps for `--dc-cases`. Use a separate output file. |
@@ -454,6 +470,7 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 | `--partial-negotiation` | | Each negotiation pass reroutes only the conflicting connections of a net in conflict, keeping its clean ones. Better on StickHub (231/233 vs 217) and interf_u (+7), much worse on the dense 4-layer video board (965 vs 1349 in 600 s), so it is off by default. |
 | `--converge LIST` | none | Experiments of plan item 28, off by default; each changes the routes. A comma-separated list of: `order` (after the first pass, the nets in conflict longest are routed first), `handoff=N` (stop negotiating once at most N nets are in conflict and let the endgame settle them), `tail-partial=N` (a pass of at most N nets reroutes only their conflicting connections), `big-partial=N` (in every pass after the first, a net of at least N connections reroutes only its conflicting connections), `two-phase` (once conflicts stop falling, the present cost grows slower and history faster), `spread` (after a pass without progress, history is also added over the footprint round each conflict), `decay` (a history step that shrinks with the pass and the conflict left), `soft-margin` (sharing is priced on the wider margin map). What each did on the 8 demos is in docs/PERFORMANCE.md. |
 | `--repair-rounds N` | 3 | Rip-up repair after the endgame: each incomplete net takes its least-conflicting path and the nets in its way are rerouted around it; kept only if the board then routes more, conflict-free. 0 turns it off. |
+| `--shove` | off | Try to close the last open connection on a net. Move one or two new tracks by up to four grid cells. Check clearance, width and connectivity before you keep a move. |
 | `--conflict-repair` | off | After cleanup, the router tries joint repair in groups of 5 to 20 nets. Each new assignment must increase the connection count and pass exact clearance and copper connectivity checks. The `conflict_repair` report gives the work and the result, and `unrouted_details` adds `scoped_core` data for open connections. |
 | `--repair-bar-locked` | off | In repair, the copper of the nets already moved, and of the net that started the repair, is barred to the search of the next net moved: it goes round them instead of crossing them and being undone. |
 | `--explain-unrouted` | | For each pad left unrouted, list the nets blocking its cheapest path, the congestion there, the bounded window minimal UNSAT core or stated reason (`scoped_core`), and the stage that lost it, on stderr and in the `--report` JSON without changing any route. Bounded window cores state `no solution among K candidates in this window`; `no path` appears only after an obstacle-only bare-board proof. Each blocker also has the number of its own vertices the path would put in conflict (`reverse_cells`). |
@@ -621,6 +638,11 @@ python3 tools/bench.py --router build/hyperroute --boards bench/corpus/krt --rou
 Run the suites one at a time with KiCad 10.0.9. Each board is scored against
 its own unrouted copy. The PC records track HyperRoute over time. The
 [comparison above](#autorouter-comparison) uses separate GitHub Actions runners.
+
+The HyperRoute JSON rows compare track widths, wide track length, inner layers and
+vias with the original board. To check one saved pair, run
+`python3 tools/compare_routes.py survey ORIGINAL.kicad_pcb ROUTED.kicad_pcb`.
+Use two copies of the same board. See `docs/BENCHMARKS.md` for the definitions.
 
 For local comparisons, see [the build prerequisites](docs/OTHER_ROUTERS.md)
 for Freerouting, fastroute, AutoRoute, KiCad Routing Tools, pcb-routing,

@@ -1,0 +1,231 @@
+{
+  "scope": "Offline control only. Simulated. No item 49 placement or operating loads.",
+  "commit": "16c2123abd54cb38ec364147950e190fa737030b",
+  "platform": "Windows x64, MSVC 14.52.37025",
+  "original_demo_sha256": "c67047cd400b5ac498b5a94b41a5b597ce5ff1f9508181679dd12eb12fd4ba9d",
+  "session_sha256": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37",
+  "saved_board_sha256": "1ae14fb49194a205b8bb33e925656b5c12803282415cd4b13944d1344aaf0831",
+  "copper": {
+    "segments": 424,
+    "vias": 38,
+    "pads": 327,
+    "zones": 0
+  },
+  "placement": {
+    "mode_for_classification_only": "missing",
+    "unchanged_poses": 114,
+    "off_board_refs": [
+      "C15",
+      "C16",
+      "C17",
+      "C18",
+      "C19",
+      "C20",
+      "C21",
+      "IC3",
+      "R15",
+      "R16",
+      "R17",
+      "R18",
+      "R19",
+      "R20",
+      "R21",
+      "R22",
+      "R23",
+      "R24",
+      "R25"
+    ]
+  },
+  "heat_sources": [
+    {
+      "ref": "synthetic_uniform_1W_control",
+      "layer": 0,
+      "power_w": 1,
+      "region": "board outline bounding box"
+    }
+  ],
+  "pad_currents": [],
+  "operating_currents": "unknown",
+  "assumptions": {
+    "ambient_c": 25,
+    "via_plating_um": 25,
+    "dielectric_um": [
+      1600
+    ],
+    "cell_size_um": 2000,
+    "nx": 55,
+    "ny": 56,
+    "layers": [
+      {
+        "layer": "F.Cu",
+        "copper_order": 0,
+        "is_outer": true,
+        "thickness_um": 35,
+        "thickness_oz": 1,
+        "source": "default_fallback"
+      },
+      {
+        "layer": "B.Cu",
+        "copper_order": 1,
+        "is_outer": true,
+        "thickness_um": 35,
+        "thickness_oz": 1,
+        "source": "default_fallback"
+      }
+    ]
+  },
+  "runs": [
+    {
+      "model": "fixed",
+      "peak_rise_K": 4.22196493,
+      "film_top_W_m2K": 10,
+      "film_bottom_W_m2K": 10,
+      "surface_loss": null,
+      "energy_balance": {
+        "q_in_w": 1,
+        "q_parts_w": 1,
+        "q_joule_w": 0,
+        "q_out_w": 1,
+        "q_conv_top_w": 0.510470345,
+        "q_conv_bot_w": 0.489529655,
+        "q_dirichlet_w": 0,
+        "rel_err": 4.14113188e-14
+      }
+    },
+    {
+      "model": "vertical",
+      "peak_rise_K": 4.71971214,
+      "film_top_W_m2K": 8.93570467,
+      "film_bottom_W_m2K": 8.89827126,
+      "surface_loss": {
+        "model": "natural_convection_and_radiation",
+        "orientation": "vertical",
+        "emissivity": 0.9,
+        "initial_rise_c": 0,
+        "length_m": 0.111,
+        "rounds": 20,
+        "round_limit": 64,
+        "tolerance_c": 0.000001,
+        "residual_c": 6.00827529e-7,
+        "top": {
+          "temperature_c": 29.6779679,
+          "convection_w_m2k": 3.39677035,
+          "radiation_w_m2k": 5.53893433
+        },
+        "bottom": {
+          "temperature_c": 29.506396,
+          "convection_w_m2k": 3.36410344,
+          "radiation_w_m2k": 5.53416782
+        }
+      },
+      "energy_balance": {
+        "q_in_w": 1,
+        "q_parts_w": 1,
+        "q_joule_w": 0,
+        "q_out_w": 1,
+        "q_conv_top_w": 0.194016715,
+        "q_conv_bot_w": 0.185103395,
+        "q_rad_top_w": 0.316372828,
+        "q_rad_bot_w": 0.304507062,
+        "q_dirichlet_w": 0,
+        "rel_err": 6.40598685e-14
+      }
+    },
+    {
+      "model": "top_up",
+      "peak_rise_K": 4.53430173,
+      "film_top_W_m2K": 10.4834817,
+      "film_bottom_W_m2K": 7.98405633,
+      "surface_loss": {
+        "model": "natural_convection_and_radiation",
+        "orientation": "top_up",
+        "emissivity": 0.9,
+        "initial_rise_c": 0,
+        "length_m": 0.0276244344,
+        "rounds": 20,
+        "round_limit": 64,
+        "tolerance_c": 0.000001,
+        "residual_c": 6.4977946e-7,
+        "top": {
+          "temperature_c": 29.4990572,
+          "convection_w_m2k": 4.94951772,
+          "radiation_w_m2k": 5.53396402
+        },
+        "bottom": {
+          "temperature_c": 29.3504562,
+          "convection_w_m2k": 2.4542176,
+          "radiation_w_m2k": 5.52983874
+        }
+      },
+      "energy_balance": {
+        "q_in_w": 1,
+        "q_parts_w": 1,
+        "q_joule_w": 0,
+        "q_out_w": 1,
+        "q_conv_top_w": 0.271894315,
+        "q_conv_bot_w": 0.13036577,
+        "q_rad_top_w": 0.303999994,
+        "q_rad_bot_w": 0.293739921,
+        "q_dirichlet_w": 0,
+        "rel_err": 6.56141808e-14
+      }
+    },
+    {
+      "model": "top_down",
+      "peak_rise_K": 4.59576917,
+      "film_top_W_m2K": 8.01667193,
+      "film_bottom_W_m2K": 10.439112,
+      "surface_loss": {
+        "model": "natural_convection_and_radiation",
+        "orientation": "top_down",
+        "emissivity": 0.9,
+        "initial_rise_c": 0,
+        "length_m": 0.0276244344,
+        "rounds": 20,
+        "round_limit": 64,
+        "tolerance_c": 0.000001,
+        "residual_c": 8.51221614e-7,
+        "top": {
+          "temperature_c": 29.547615,
+          "convection_w_m2k": 2.48135931,
+          "radiation_w_m2k": 5.53531261
+        },
+        "bottom": {
+          "temperature_c": 29.3531799,
+          "convection_w_m2k": 4.90919772,
+          "radiation_w_m2k": 5.52991433
+        }
+      },
+      "energy_balance": {
+        "q_in_w": 1,
+        "q_parts_w": 1,
+        "q_joule_w": 0,
+        "q_out_w": 1,
+        "q_conv_top_w": 0.137780925,
+        "q_conv_bot_w": 0.260935306,
+        "q_rad_top_w": 0.307355927,
+        "q_rad_bot_w": 0.293927842,
+        "q_dirichlet_w": 0,
+        "rel_err": 6.62803146e-14
+      }
+    }
+  ],
+  "negative_controls": [
+    {
+      "input": "top_up, max_pcg_iters = 1",
+      "ok": false,
+      "converged": false,
+      "error": "thermal PCG solver failed to converge",
+      "reported_orientation": "top_up",
+      "reported_fixed_film_W_m2K": null
+    },
+    {
+      "input": "top_up, emissivity = 1.1",
+      "ok": false,
+      "converged": false,
+      "error": "invalid surface orientation, emissivity or temperature",
+      "reported_orientation": null,
+      "reported_fixed_film_W_m2K": 10
+    }
+  ]
+}

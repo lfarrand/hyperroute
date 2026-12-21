@@ -23,6 +23,9 @@
 #include <vector>
 
 #include "kr/antipad_sliver_audit.hpp"
+#include "kr/tool_access_audit.hpp"
+#include "kr/assembly_variant.hpp"
+#include "kr/pick_and_place_audit.hpp"
 #include "kr/assembly_placement_audit.hpp"
 #include "kr/board.hpp"
 #include "kr/diff_channel_audit.hpp"
@@ -30,6 +33,7 @@
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/fab_profile_audit.hpp"
 #include "kr/finding_witness.hpp"
+#include "kr/gate_loop.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/zone_signature.hpp"
@@ -283,6 +287,8 @@ struct SiAuditOptions {
     bool model_solder_mask = false;
     // Override only the advisory limit. By default use return_via_max_distance_um.
     std::optional<double> reference_transition_max_distance_um;
+    // Plan item 193: gate-drive and switching-return loop audit contracts.
+    std::vector<GateLoopSpec> gate_loops;
 };
 
 struct ConnectorStitchMetric {
@@ -310,6 +316,7 @@ struct SiAuditReport {
     CheckStatus check_impedance = CheckStatus::Unavailable;
     CheckStatus check_reference_planes = CheckStatus::Unavailable;
     CheckStatus check_return_vias = CheckStatus::Unavailable;
+    CheckStatus check_gate_loops = CheckStatus::Unavailable;
 
     int audited_net_count = 0;
     int audited_segment_count = 0;
@@ -321,6 +328,8 @@ struct SiAuditReport {
     std::vector<ReturnViaFinding> return_via_findings;
     std::vector<ReferenceTransition> reference_transitions;
     std::optional<TwoLayerReturnPathMetrics> two_layer_return_path = std::nullopt;
+    std::vector<GateLoopAuditSummary> gate_loops;
+    std::vector<GateLoopHazard> gate_loop_hazards;
 };
 
 const char* transition_status_name(CheckStatus status);
@@ -651,6 +660,9 @@ struct BoardAuditOptions {
     FabCapabilityProfile fab_profile{};
     std::vector<ZoneFamilySpec> zone_families{};
     std::vector<VminCaseSpec> vmin_signoff_cases{};
+    std::optional<AssemblyVariantOptions> assembly_variant;
+    std::optional<PickAndPlaceOptions> pick_and_place;
+    std::optional<std::string> tool_access_json;
     const PartDataCache* vmin_part_cache = nullptr;
     std::vector<DiffChannelSpec> channels{};
 };
@@ -674,6 +686,9 @@ struct BoardAuditReport {
     BoardZoneSignature zone_signature;
     FabProfileAuditReport fab_profile;
     PowerStageAuditReport power_stage_pours;
+    std::optional<AssemblyVariantReport> assembly_variant;
+    std::optional<PickAndPlaceReport> pick_and_place;
+    std::optional<ToolAccessReport> tool_access;
     std::vector<VminCaseSignoffResult> vmin_signoff;
 };
 
