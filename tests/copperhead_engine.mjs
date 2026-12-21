@@ -1,9 +1,11 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
 // Use the Copperhead build at the revision in docs/OTHER_ROUTERS.md.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -56,8 +58,42 @@ const job = {
 };
 
 assert.ok(jobSchema(job), JSON.stringify(jobSchema.errors));
-assert.equal(verifyDesign({ design }).metrics.unrouted_count, 14);
+const connections = verifyDesign({ design }).metrics.unrouted_count;
+assert.equal(connections, 14);
 const workDir = mkdtempSync(join(tmpdir(), 'hr completion '));
+const run = join(tools, 'copperhead/run');
+const header = ['// SPDX-License-Identifier: AGPL-3.0-or-later', '// Copyright (C) 2026 Lee Farrand'];
+assert.deepEqual(readFileSync(run, 'utf8').split(/\r?\n/, 3), ['#!/usr/bin/env node', ...header]);
+assert.deepEqual(readFileSync(new URL(import.meta.url), 'utf8').split(/\r?\n/, 2), header);
+
+for (const [option, other] of [['--job', '--out'], ['--out', '--job']]) {
+  for (const args of [[], [option + '=']]) {
+    const child = spawnSync(process.execPath, [run, other, 'absent.json', ...args], {
+      cwd: workDir, windowsHide: true, encoding: 'utf8',
+    });
+    assert.equal(child.status, 1, child.stderr);
+    assert.equal(child.stderr.trim(), 'Supply a file path for ' + option + '.');
+  }
+}
+
+const { missingNets } = createRequire(import.meta.url)(run);
+const report = {
+  connections, connections_routed: connections, unrouted_nets: [], pins_not_found: [], off_board_pads: [],
+};
+assert.deepEqual(missingNets(report), new Set());
+const invalidReport = { name: 'Error', message: 'Invalid HyperRoute report.' };
+assert.throws(() => missingNets(null), invalidReport);
+for (const field of ['pins_not_found', 'off_board_pads']) {
+  const net = design.nets[0].name;
+  assert.deepEqual(missingNets({ ...report, [field]: [{ net }] }), new Set([net]));
+  const incomplete = { ...report };
+  delete incomplete[field];
+  for (const invalid of [incomplete, { ...report, [field]: {} }, { ...report, [field]: '' }]) {
+    assert.throws(() => missingNets(invalid), invalidReport);
+  }
+}
+console.log('Copperhead adapter headers, file paths and report fields passed.');
+
 const ctx = { workDir, boardPath, log: console.log };
 const route = input => engine.plugin.route(input, ctx);
 const installed = process.env.COPPERHEAD_HYPERROUTE;

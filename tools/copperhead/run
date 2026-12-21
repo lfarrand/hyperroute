@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
 // Copperhead ExternalPlugin. Use the host's own converters for both file formats.
 async function main() {
   const { readFileSync, writeFileSync, mkdtempSync } = await import('node:fs');
@@ -7,6 +9,8 @@ async function main() {
   const { parseArgs } = await import('node:util');
   const { spawnSync } = await import('node:child_process');
   const { values } = parseArgs({ options: { job: { type: 'string' }, out: { type: 'string' } } });
+  if (typeof values.job !== 'string' || values.job.length === 0) throw Error('Supply a file path for --job.');
+  if (typeof values.out !== 'string' || values.out.length === 0) throw Error('Supply a file path for --out.');
   const job = JSON.parse(readFileSync(values.job, 'utf8'));
   const binary = process.env.COPPERHEAD_HYPERROUTE;
   const root = process.env.COPPERHEAD_ROOT;
@@ -75,11 +79,7 @@ async function main() {
     copperLayers, netIdByName, rules, namespace: design.designId + '/' + job.runId,
   });
 
-  // An incomplete multi-pin net can have wires in the session.
-  if (!Number.isInteger(report.connections) || !Number.isInteger(report.connections_routed) ||
-      !Array.isArray(report.unrouted_nets)) throw Error('Invalid HyperRoute report.');
-  const missing = new Set(report.unrouted_nets);
-  for (const pin of [...report.pins_not_found, ...report.off_board_pads]) missing.add(pin.net);
+  const missing = missingNets(report);
   const routed = new Set([...segments, ...vias].map(item => item.netId));
   const unroutedNetIds = design.nets.filter(n => n.padIds.length >= 2 &&
     (missing.has(n.name) || !routed.has(n.id))).map(n => n.id);
@@ -99,7 +99,23 @@ async function main() {
   writeFileSync(values.out, JSON.stringify(result));
 }
 
-main().catch(error => {
-  console.error(error.message);
-  process.exitCode = 1;
-});
+function missingNets(report) {
+  // An incomplete multi-pin net can have wires in the session.
+  if (!report || !Number.isInteger(report.connections) || !Number.isInteger(report.connections_routed) ||
+      !Array.isArray(report.unrouted_nets) || !Array.isArray(report.pins_not_found) ||
+      !Array.isArray(report.off_board_pads)) {
+    throw Error('Invalid HyperRoute report.');
+  }
+  const missing = new Set(report.unrouted_nets);
+  for (const pin of [...report.pins_not_found, ...report.off_board_pads]) missing.add(pin.net);
+  return missing;
+}
+
+if (typeof module === 'undefined' || require.main === module) {
+  main().catch(error => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+} else {
+  module.exports = { missingNets };
+}
