@@ -22,7 +22,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `fab_profile_audit.cpp`, `fab_profile_audit.hpp` | Item 190. Dated fabrication capability profiles, hole-class clearance rules (`pth_to_copper_outer`, `pth_to_copper_inner`, `npth_to_copper`, `pth_to_hole`, `via_to_via`, `via_to_copper`), process-option surcharge classification (`small_via_surcharge`, `filled_capped_via_required`) kept separate from hard capability failures, and width-eroded physical Gerber connectivity (`fragile_sliver_connection` without net-label repair). |
 | `dsn_reader` | Clean-room DSN → `Board`: layers (index 0 = top), outline, rules, net classes, padstacks, images, placement, network, wiring. A pin a net names that no placed part has is counted (`Board::pins_not_found`, `connections_not_attempted`), never only warned of. |
 | `board` | `Board` helpers, and rule floors (`apply_rule_floors`): widths and clearances the DSN can't carry, raised on the matched nets before routing, so the grid, the static obstacles and the verifier all see them. |
-| `pour_cost` | `src/pour_cost.cpp` and `src/pour_cost.hpp` measure the union of the pour outlines on each copper layer for `--pour-layer-cost` and run post-export off-grid narrow-gap recovery (`recover_narrow_gaps`) for open signal connections when poured inner-layer costs are active. |
+| `pour_cost` | `src/pour_cost.cpp` and `src/pour_cost.hpp` measure the union of the pour outlines on each copper layer for `--pour-layer-cost` and run post-export off-grid narrow-gap recovery (`recover_narrow_gaps`) for open signal connections when poured inner-layer costs are active or the operator selects `--c10-pad-recovery`. |
 | `via_spans` | Blind, buried and micro-via span data model (`include/kr/via_spans.hpp`, `src/via_spans.cpp`; plan item 66): `ViaKind`, `LayerSpan`, `DrillPairRule`, `ViaInPadPolicy`, `ViaSpanRules`, deterministic `parse_via_span_spec()`, `validate_via_span_rules()`, backdrill/stub-span checks, and `spans_overlap()` / `via_touches_layer()` helpers. |
 | `geometry` | Circles, capsules (tracks, ovals, paths) and polygons, with exact point/segment/shape distances. Micrometres, y up. |
 | `FabRuleCheck` | For a tier request, `src/verify.cpp` checks the same copper against the original and selected inputs. The CLI, plan and audit share the result. Only the round trip can supply native evidence. `tools/kicad_roundtrip.py` compares the original rule files and identifies the nets and dimensions for each new KiCad error. |
@@ -1258,6 +1258,20 @@ The `post-via recovery` phase uses only the remaining reserve after at least one
 removal. It skips guided nets, plane fan-out and nets with more than one open connection.
 The exact search must complete the net without a new conflict.
 It does not move other nets. `--no-cleanup` disables cleanup, via reduction and this search.
+
+**Off-grid pad access (item 41, C10).** With `--c10-pad-recovery`, the router tries the narrow-gap search after pull-tight and escape export.
+It adds local coordinates a quarter pitch on each side of the nearest terminals.
+The pitch for this offset is the grid pitch with limits of 80 and 150 µm.
+The board grid and the previous copper stay fixed.
+The search uses one layer per path and adds no vias.
+
+The two anchors must be at most 12 mm apart. The search adds a margin of 3 mm, then 6 mm.
+It skips windows with more than 1,024 obstacles or 220 anchor coordinates per axis.
+Each search stops at 40,000 expansions.
+
+The router adds the trial wires to the obstacle index only after all pads on the net connect and the board passes exact verification.
+If either check fails, the router discards all trial wires for that net and restores its count.
+`--no-cleanup` disables C10. If you select C10 and `--pour-layer-cost` together, C10 applies its checks to the narrow-gap search.
 
 The parallel pass can propose two changes to different paths on the same net in one wave.
 Before the router accepts a second path without vias, it splits the current tree again at the proposed cut.

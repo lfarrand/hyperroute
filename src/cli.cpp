@@ -334,6 +334,7 @@ Options:
   --place-seed N         deterministic integer seed for --place (1..1000000000, default 1)
   --global-route         plan congestion-aware coarse corridors before detailed negotiation
                          (plan item 11, opt-in); --no-global-route turns it off
+  --c10-pad-recovery     try off-grid pad access after cleanup and keep all prior copper
   --no-cleanup           skip the clean-up pass that removes vias the routing doesn't need
   --via-renegotiate      plan item 87: post-negotiation bounded soft high-via-cost renegotiation
                          (2.5x via cost, falling back to 1.6x on non-improvement; default off)
@@ -2685,6 +2686,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.global_route = true;
         } else if (a == "--no-global-route") {
             opt.global_route = false;
+        } else if (a == "--c10-pad-recovery") {
+            opt.c10_pad_recovery = true;
         } else if (a == "--no-cleanup") {
             opt.cleanup = false;
         } else if (a == "--via-renegotiate") {

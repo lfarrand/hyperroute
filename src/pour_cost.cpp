@@ -12,6 +12,7 @@
 #include <utility>
 
 #include "kr/board.hpp"
+#include "kr/cross_format.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/router.hpp"
 #include "kr/via_spans.hpp"
@@ -184,6 +185,8 @@ constexpr double kNarrowSafetyEps = 0.05;
 constexpr double kNarrowTouchTol = 0.05;
 constexpr double kNarrowSqrt2 = 1.4142135623730950488;
 constexpr int kNarrowMaxExpansions = 40000;
+constexpr double kC10MaxDistanceUm = 12000.0;
+constexpr std::size_t kC10MaxObstacles = 1024;
 constexpr std::size_t kNarrowMaxAxisLines = 220;
 
 double quantize_01um(double v) { return std::round(v * 10.0) * 0.1; }
@@ -392,9 +395,9 @@ std::vector<double> build_axis_coords(std::vector<double> anchors, std::vector<s
             bool near = false;
             if (it != kept.end() && std::abs(*it - cur) < 2.0) near = true;
             if (it != kept.begin() && std::abs(*(it - 1) - cur) < 2.0) near = true;
-            if (!near) kept.push_back(cur);
+            // The next lower_bound needs an ordered range, including this coordinate.
+            if (!near) kept.insert(it, cur);
         }
-        std::sort(kept.begin(), kept.end());
     }
     return kept;
 }
@@ -440,7 +443,9 @@ std::vector<double> pour_cover(const Board& board, const KiCadPcb* pcb) {
 }
 
 int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOptions& opt) {
-    if (opt.poured_inner_layers == 0 || result.nets.empty() || board.nets.empty() || board.layers.empty()) return 0;
+    const bool c10 = opt.c10_pad_recovery && opt.cleanup;
+    if ((!c10 && opt.poured_inner_layers == 0) || result.nets.empty() || board.nets.empty() || board.layers.empty())
+        return 0;
 
     const std::size_t num_nets = std::min(board.nets.size(), result.nets.size());
     std::vector<int> open_nets;
@@ -580,6 +585,10 @@ int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOpt
         const Net& bn = board.nets[uni];
         NetRoute& nr = result.nets[uni];
 
+        // The trial can only append wires. Do not publish them to the obstacle index
+        // until the entire net passes. Other nets and all previous pad pairs stay intact.
+        const auto first_wire = nr.wires.size();
+        const int before = nr.connections_routed;
         while (nr.connections_routed < nr.connections) {
             std::vector<int> onboard_pad_ks;
             const std::vector<NetCopper> copper = collect_net_copper(board, result, net_id, onboard_pad_ks);
@@ -664,6 +673,8 @@ int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOpt
                 };
                 for (std::size_t ci = 0; ci < copper.size(); ++ci) {
                     if (!spans_overlap(copper[ci].span, LayerSpan{layer, layer})) continue;
+                    // A loose stub cannot close a pad connection.
+                    if (c10 && std::find(comp_ids.begin(), comp_ids.end(), roots[ci]) == comp_ids.end()) continue;
                     if (roots[ci] == root_a) {
                         shapes_a.push_back(&copper[ci].shape);
                         add_item_anchors(copper[ci], anchors_a);
@@ -688,6 +699,7 @@ int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOpt
                     }
                 }
 
+                if (c10 && best_d2 > kC10MaxDistanceUm * kC10MaxDistanceUm) continue;
                 for (double win_margin : {3000.0, 6000.0}) {
                     if (joined_one) break;
                     Box win;
@@ -733,6 +745,8 @@ int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOpt
                         obs_boxes.push_back(other.shape.bbox().inflated(hw + need));
                     });
 
+                    // Bound the pairwise gap scan on dense boards.
+                    if (c10 && obs_boxes.size() > kC10MaxObstacles) continue;
                     std::vector<double> anchor_x, anchor_y;
                     for (const Vec2& pa : anchors_a) {
                         if (win.contains(pa)) {
@@ -745,6 +759,16 @@ int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOpt
                             anchor_x.push_back(pt.x);
                             anchor_y.push_back(pt.y);
                         }
+                    }
+                    if (c10) {
+                        // Add two local phases beside each terminal. Keep the board grid fixed.
+                        for (Vec2 pt : {best_pa, best_pt}) {
+                            for (double shift : {-base_pitch / 4, base_pitch / 4}) {
+                                anchor_x.push_back(quantize_01um(pt.x + shift));
+                                anchor_y.push_back(quantize_01um(pt.y + shift));
+                            }
+                        }
+                        if (anchor_x.size() > kNarrowMaxAxisLines) continue;
                     }
                     std::vector<std::pair<double, double>> slot_x, slot_y;
                     const double slot_cap = 3.0 * base_pitch;
@@ -989,16 +1013,27 @@ int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOpt
                     if (!final_ok) continue;
 
                     nr.wires.push_back({layer, width, raw_pts});
-                    for (std::size_t k = 0; k + 1 < raw_pts.size(); ++k)
-                        dyn.add({net_id, lsp, Shape::capsule(raw_pts[k], raw_pts[k + 1], hw), 0.0});
-                    nr.connections_routed = std::min(nr.connections, nr.connections_routed + 1);
-                    ++total_recovered;
+                    ++nr.connections_routed;
                     joined_one = true;
                 }
             }
             if (!joined_one) break;
         }
-        if (nr.connections_routed >= nr.connections) nr.issues.clear();
+        if (nr.connections_routed == before) continue;
+        if (c10 && (!nr.complete() || !check_copper_connected(board, result, net_id) ||
+                    !verify_routes_raw(board, result, opt).empty())) {
+            nr.wires.resize(first_wire);
+            nr.connections_routed = before;
+            continue;
+        }
+        for (std::size_t wi = first_wire; wi < nr.wires.size(); ++wi) {
+            const auto& wire = nr.wires[wi];
+            for (std::size_t k = 1; k < wire.pts.size(); ++k)
+                dyn.add({net_id, {wire.layer, wire.layer},
+                         Shape::capsule(wire.pts[k - 1], wire.pts[k], wire.width * 0.5), 0.0});
+        }
+        total_recovered += nr.connections_routed - before;
+        if (nr.complete()) nr.issues.clear();
     }
     return total_recovered;
 }

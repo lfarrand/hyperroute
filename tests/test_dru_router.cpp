@@ -1894,6 +1894,19 @@ TEST_CASE("Narrow-gap recovery closes a 32.8 um between-grid-columns pad corrido
     CHECK(res_off.nets[static_cast<std::size_t>(sig)].connections_routed == 0);
     CHECK_FALSE(krtest::copper_connected(b, res_off, sig));
 
+    SECTION("C10 uses the slot without a pour cost") {
+        kr::RouterOptions opt = base_opt;
+        opt.c10_pad_recovery = true;
+        const auto serial = kr::route_board(b, opt);
+        REQUIRE(serial.nets[sig].complete());
+        CHECK(krtest::copper_connected(b, serial, sig));
+        CHECK(kr::verify_routes(b, serial, opt).empty());
+        opt.threads = 4;
+        CHECK(render_ses(b, serial) == render_ses(b, kr::route_board(b, opt)));
+        opt.cleanup = false;
+        CHECK_FALSE(krtest::copper_connected(b, kr::route_board(b, opt), sig));
+    }
+
     // With poured_inner_layers active, narrow-gap recovery connects the pad cleanly through the 32.8 um slot.
     kr::RouterOptions opt_1t = base_opt;
     opt_1t.poured_inner_layers = (std::uint64_t{1} << 1) | (std::uint64_t{1} << 2);
@@ -2031,4 +2044,84 @@ TEST_CASE("Narrow-gap recovery handles horizontal slots, routed blockers, dogleg
     res.nets[static_cast<std::size_t>(locked)].connections_routed = 1;
     res.nets[static_cast<std::size_t>(kelvin)].connections_routed = 1;
     CHECK(kr::detail::recover_narrow_gaps(b, res, opt) == 0);
+}
+
+TEST_CASE("C10 keeps every previous pad pair or discards the trial", "[c10][narrow_gap]") {
+    kr::Board b = make_rect_board(2, 12, 12);
+    const int target = add_net(b, "target");
+    const int other = add_net(b, "other");
+    add_pad(b, target, "A", "1", {2000, 3000}, 0);
+    add_pad(b, target, "B", "1", {4000, 3000}, 0);
+    add_pad(b, target, "C", "1", {6000, 3000}, 0);
+    add_pad(b, other, "D", "1", {2000, 9000}, 0);
+    add_pad(b, other, "E", "1", {6000, 9000}, 0);
+    kr::RouteResult res;
+    res.nets.resize(b.nets.size());
+    auto& trial = res.nets[target];
+    trial.connections = 2;
+    trial.connections_routed = 1;
+    trial.wires.push_back({0, 200, {{2000, 3000}, {4000, 3000}}});
+    trial.issues = {"C-1 open"};
+    res.nets[other].connections = res.nets[other].connections_routed = 1;
+    res.nets[other].wires.push_back({0, 200, {{2000, 9000}, {6000, 9000}}});
+    kr::RouterOptions opt;
+    opt.c10_pad_recovery = true;
+    REQUIRE(krtest::copper_connected(b, res, other));
+    REQUIRE(kr::verify_routes(b, res, opt).empty());
+
+    auto check_rollback = [&] {
+        REQUIRE(kr::verify_routes(b, res, opt).empty());
+        const auto original = render_ses(b, res);
+        const int before = trial.connections_routed;
+        CHECK(kr::detail::recover_narrow_gaps(b, res, kr::detail::with_margin(opt)) == 0);
+        CHECK(render_ses(b, res) == original);
+        CHECK(kr::verify_routes(b, res, opt).empty());
+        CHECK(trial.connections_routed == before);
+        CHECK(trial.issues == std::vector<std::string>{"C-1 open"});
+        CHECK(krtest::copper_connected(b, res, other));
+        CHECK_FALSE(krtest::copper_connected(b, res, target));
+    };
+    SECTION("The third pad connects to the first pair") {
+        REQUIRE(kr::detail::recover_narrow_gaps(b, res, kr::detail::with_margin(opt)) == 1);
+        CHECK(trial.issues.empty());
+        CHECK(krtest::copper_connected(b, res, target));
+        CHECK(krtest::copper_connected(b, res, other));
+        CHECK(kr::verify_routes(b, res, opt).empty());
+    }
+    SECTION("The third pad can connect but the fourth pad needs a via") {
+        add_pad(b, target, "F", "1", {8000, 3000}, 1);
+        ++trial.connections;
+        check_rollback();
+    }
+    SECTION("The exact verifier rejects a trial across a copper dot") {
+        // A one-point wire has no segment in the search index. The verifier checks the dot.
+        res.nets[other].wires.push_back({0, 600, {{5000, 3000}}});
+        check_rollback();
+    }
+}
+
+TEST_CASE("A quarter pitch offset gives access to a rotated pad", "[c10][narrow_gap]") {
+    auto b = make_rect_board(4, 12, 12);
+    const int sig = add_net(b, "rail");
+    const int block = add_net(b, "block");
+    const int pin = add_pad(b, sig, "U1", "28", {4000, 4000}, 3);
+    b.pads[pin].copper.front().shape = kr::Shape::polygon({{3940, 4000}, {4000, 3940}, {4060, 4000}, {4000, 4060}});
+    add_pad(b, sig, "C13", "1", {4000, 7000}, 3);
+    // The track center must clear x = 4020 um. The next grid line at 4100 misses the pad.
+    b.fixed_wires.push_back({block, 3, 200, {{3610, 2000}, {3610, 9000}}});
+    kr::RouteResult res;
+    res.grid_um = 100;
+    res.nets.resize(b.nets.size());
+    res.nets[sig].connections = 1;
+    kr::RouterOptions opt;
+    opt.poured_inner_layers = 2;
+    CHECK(kr::detail::recover_narrow_gaps(b, res, kr::detail::with_margin(opt)) == 0);
+    CHECK_FALSE(krtest::copper_connected(b, res, sig));
+    opt.poured_inner_layers = 0;
+    opt.c10_pad_recovery = true;
+    REQUIRE(kr::detail::recover_narrow_gaps(b, res, kr::detail::with_margin(opt)) == 1);
+    REQUIRE_FALSE(res.nets[sig].wires.empty());
+    CHECK(res.nets[sig].wires.front().pts.front().x == Approx(4025));
+    CHECK(krtest::copper_connected(b, res, sig));
+    CHECK(kr::verify_routes(b, res, opt).empty());
 }
