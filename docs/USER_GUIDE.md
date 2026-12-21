@@ -199,6 +199,10 @@ The router takes the board-wide rules that the DSN doesn't carry from options. T
 Custom rules (`.kicad_dru`) are not in the DSN either; see [Custom design rules](#custom-design-rules).
 
 Run `hyperroute --help` for every option. The README has the full table.
+If an option, routing plan key or floorplan key is unknown, the command stops with exit code 64.
+It suggests a correction only when one valid name is one edit away. For example,
+`--threds` gives `--threads`. With `--report`, the JSON gives `ok: false` and the code `input.invalid`.
+Correct the name and run the command again.
 
 These exit codes apply to strict routing. For a tier, see [Check a fabrication tier](#check-a-fabrication-tier).
 
@@ -304,6 +308,9 @@ TJmax     130   150    C
 Use a package name with a pin count. If the hint is empty, the reader uses the
 footprint name before the first underscore, without the library prefix.
 A single `Value`, `Typ` or `Max` column can replace the package columns.
+The reader also parses structured electrical and thermal rows (`Imax`, `Iout`, `ID`, `IF`,
+`VIN`, `VDS`, `VRRM`, `Vout`, `RDS(on)`, `Pmax`, `VF`, `Isat`, `Irms`, `DCR`, `RthJA`,
+`RthJC`, `RthJB`, `TJ`, `TA`, `TC`, and nominal passives) with an optional trailing `Conditions` column.
 For `Typ Max` or `Min Typ Max`, each row must have all columns. The reader takes
 the maximum. It accepts `TJ` only in a maximum column. It never takes a typical
 junction temperature as a limit. It skips scans and rows it cannot identify.
@@ -892,8 +899,39 @@ The thermal model uses the rectangular copper domain and the solver's default co
 
 Omit `--report` to send JSON to standard output. The HTML shows both outer faces in board coordinates.
 The peaks and areas include inner layers. The maps show simulations without measurement validation.
-Exit code 4 indicates a board, case or solver error. No report is written for a failed simulation.
+Exit code 4 indicates a board, case or solver error. A failed simulation does not replace an earlier report.
+For an unknown field, the reader suggests a name if only one field differs by one edit.
+In this case, `--report` gives a JSON error with code `input.invalid`.
 Exit code 64 indicates a command error. Exit code 1 indicates a report write error.
+
+### Power-rail V_min sign-off and sense-branch separation
+
+Add optional fields to `--dc-cases` to check supplied pin voltages against minimum operating limits.
+You can also pass `--part-data CACHE` with `--dc-cases` so parts without an explicit `v_min` use
+cached `v_in_min_v` values when present.
+
+- `via_wall_um` (top-level or per-case): plated via barrel wall thickness in micrometers (default `25`).
+- `ambient_c` (top-level or per-case): reference temperature in degrees Celsius (default `25`).
+- `v_source_nom` and `v_source_min`: nominal and worst-case minimum source voltages in volts.
+- `return_net`, `include_return_drop`, `return_reference`, `return_terminals`, and terminal `return_pin`:
+  solve the return network and include return voltage rise in `V_pin = V_source_min - dV_supply - dV_return`.
+- `v_min` (per-terminal number, per-case number, or per-case object keyed by reference or `REF-PIN`) and `device_v_min`:
+  minimum required supply voltage at participating load pins.
+- `sense_pins` (array of `{"ref", "pin", "current_a", "max_sense_mohm", "kelvin_reference"}`), terminal `sense`,
+  `max_sense_mohm`, and `sense_current_threshold_a` (default `0.001` A): separate high-impedance sense, feedback,
+  and bias branches from power-delivery tracks and parallel stitching-via clusters so sense traces are not charged
+  with full rail current. Parallel stitching vias within `via_cluster_pitch_um` (default `2500` um) or bridging the
+  same pour pair share cluster current.
+
+When a case uses these fields, the JSON report includes a `vmin_signoff` object and the HTML report adds a
+`V_min sign-off` section. Both carry the Decision 39 simulation disclaimer, copper layer thicknesses and sources,
+via wall thickness, temperature, and solver grid pitch. Finding codes:
+
+- `vmin.pin_undervoltage`: a power load pin voltage falls below `v_min`.
+- `vmin.series_pour_neck`: a thin series track bridges split pours or a pour constriction falls below required width.
+- `vmin.power_track_ampacity`: a power-delivery track exceeds its IPC-2152 current limit.
+- `vmin.via_cluster_ampacity`: a parallel via cluster or its peak via exceeds its IPC-2152 barrel current limit.
+- `vmin.kelvin_sense_resistance`: a declared Kelvin-sense leg exceeds `max_sense_mohm`.
 
 ## Finding and refusal codes
 
@@ -1045,6 +1083,11 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `power_stage.priority_order` | Zone priorities violate the declared nesting order (`SW > VIN/VOUT > GND`). | Zone priority values across members that share a copper layer. | Set higher priority on `SW`, intermediate priority on `VIN` and `VOUT`, and lower priority on `GND`. |
 | `power_stage.load_via_exceeded` | A power-stage net uses more load-current vias than `max_load_vias` permits. | Total via count on the net against `max_load_vias`. | Keep the bridge on one layer so the net stays within `max_load_vias`. |
 | `power_stage.transfer_via_shortfall` | The parallel output transfer cluster has fewer vias than required at the anchor pad. | Same-net vias spanning source and parallel layers near the anchor pad against the IPC-2152 count. | Add clearance around the inductor pad so the full transfer via cluster fits. |
+| `power` | A pin, track or parallel via cluster is part of a loaded power-delivery branch in `V_min` sign-off. | Topological core membership between the source reference and power loads, with solved current above `sense_current_threshold_a`. | Size the power track or via cluster for its solved current and voltage drop. |
+| `sense` | A pin, track or via cluster belongs to a zero- or microamp-load high-impedance sense, feedback or bias branch. | Topological leaf pruning or solved branch current at or below `sense_current_threshold_a`. | Exempt from full-rail ampacity checks; keep Kelvin-sense leg resistance within `max_sense_mohm`. |
+| `split_pour_bridge` | A thin series power track bridges two separate same-net copper pour islands under load. | Bridge track width against half of the smaller pour span, IPC-2152 ampacity and series voltage drop across the split pours. | Merge the split pours, widen the bridge pour or add parallel stitching vias across a lower-resistance layer. |
+| `series_track_neck` | A series power-delivery track outside a pour exceeds its ampacity limit or drops excessive voltage. | Solved track current against IPC-2152 ampacity and track voltage drop against `25 mV` or `2%` of `v_source_min`. | Widen the series power track, shorten the run or replace the neck with a copper pour. |
+| `pour_constriction` | A single copper pour narrows internally below the IPC-2152 width needed for the total load current. | Min-cut equivalent copper neck width across the pour between source and load pads against the required IPC-2152 width. | Widen the pinched pour corridor or move clearances and cutouts that narrow the pour. |
 
 Some reports give a message without a code. For `impedance_deviations`,
 compare the calculated impedance with the target and tolerance. Check the

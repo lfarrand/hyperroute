@@ -297,6 +297,12 @@ struct ParallelViaEscalationResult {
     std::vector<std::string> notes;
 };
 
+// Prepare the same offline thermal inputs as the loop, without placement or routing.
+// The caller supplies an optional current estimate. This function never calls a provider.
+std::vector<ThermalPartSpec> placement_part_thermal_specs(
+    const KiCadPcb& pcb, const PlaceRouteLoopOptions& options,
+    const CurrentInferReport* infer_report, std::string& provenance_summary);
+
 struct PlaceRouteLoopBaselineMetrics {
     std::string label;
     bool available = false;
