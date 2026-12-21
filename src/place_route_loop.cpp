@@ -638,6 +638,23 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
     return out;
 }
 
+std::vector<ThermalPartSpec> placement_part_thermal_specs(
+    const KiCadPcb& pcb, const PlaceRouteLoopOptions& options,
+    const CurrentInferReport* infer_report, std::string& provenance_summary) {
+    const PlacementBoard initial_placement = extract_placement_board(pcb);
+    PlaceRouteLoopAssumptions tmp_assumptions;
+    auto out = merge_part_thermal_specs(
+        pcb,
+        initial_placement,
+        options.part_data_cache,
+        infer_report,
+        options.part_thermal_specs,
+        options.thermal_materials.ambient_c,
+        tmp_assumptions);
+    provenance_summary = std::move(tmp_assumptions.part_data_provenance);
+    return out;
+}
+
 namespace {
 
 std::string summarize_copper_thickness_source(const std::vector<PlaceRouteLoopLayerCopper>& layers) {
