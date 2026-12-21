@@ -1822,6 +1822,28 @@ std::string format_assembly_variant_json(const AssemblyVariantReport& report) {
     return o.str();
 }
 
+std::string format_pick_and_place_json(const PickAndPlaceReport& report) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << "{\"status\":" << json_escape(report.status)
+      << ",\"profile\":" << json_escape(report.profile)
+      << ",\"csv_sha256\":" << json_escape(report.csv_sha256)
+      << ",\"expected\":" << report.expected << ",\"matched\":" << report.matched
+      << ",\"findings\":[";
+    bool first = true;
+    for (const auto& f : report.findings) {
+        if (!first) o << ',';
+        first = false;
+        o << "{\"code\":" << json_escape(position_issue_code_name(f.issue))
+          << ",\"reference\":" << json_escape(f.reference) << ",\"row\":" << f.row
+          << ",\"object_id\":" << json_escape(f.object_id) << ",\"message\":" << json_escape(f.message)
+          << ",\"error\":" << json_opt_num(f.error, 1, 10) << ",\"limit\":" << json_opt_num(f.limit, 1, 10)
+          << ",\"units\":" << json_escape(f.units) << '}';
+    }
+    o << "]}";
+    return o.str();
+}
+
 std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     std::ostringstream o;
     o.imbue(std::locale::classic());
@@ -1839,6 +1861,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "{\n";
     o << "  \"antipad_sliver_audit\": "
       << format_antipad_sliver_audit_json(res.board_audit.antipad_sliver, 2) << ",\n";
+    if (res.board_audit.pick_and_place)
+        o << "  \"pick_and_place\": " << format_pick_and_place_json(*res.board_audit.pick_and_place) << ",\n";
     if (res.board_audit.assembly_variant)
         o << "  \"assembly_variant\": " << format_assembly_variant_json(*res.board_audit.assembly_variant) << ",\n";
     o << "  \"assembly_placement\": "
@@ -2454,6 +2478,25 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "</tbody></table>\n";
     }
     o << "</div>\n";
+
+    if (res.board_audit.pick_and_place) {
+        const auto& pos = *res.board_audit.pick_and_place;
+        o << "<h2>Pick-and-place coordinates</h2><div class=\"panel\"><p>" << html_escape(pos.status)
+          << " &middot; Matched " << pos.matched << " of " << pos.expected
+          << " &middot; Profile " << html_escape(pos.profile)
+          << "</p><p>CSV SHA-256 " << html_escape(pos.csv_sha256)
+          << "</p><table><thead><tr><th>Row</th><th>Reference</th><th>Finding</th><th>Signed error</th>"
+             "<th>Limit</th><th>Object ID</th></tr></thead><tbody>";
+        for (const auto& f : pos.findings) {
+            const auto suffix = " " + html_escape(f.units);
+            o << "<tr><td>" << (f.row ? std::to_string(f.row) : "-") << "</td><td>" << html_escape(f.reference)
+              << "</td><td>" << position_issue_code_name(f.issue) << " " << html_escape(f.message)
+              << "</td><td>" << html_opt_num(f.error, 1, 10, suffix)
+              << "</td><td>" << html_opt_num(f.limit, 1, 10, suffix)
+              << "</td><td><code>" << html_escape(f.object_id) << "</code></td></tr>";
+        }
+        o << "</tbody></table></div>";
+    }
 
     if (res.board_audit.assembly_variant) {
         const auto& list = *res.board_audit.assembly_variant;

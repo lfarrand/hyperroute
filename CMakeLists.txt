@@ -54,6 +54,7 @@ add_library(kr_core STATIC
   src/placer.cpp
   src/antipad_sliver_audit.cpp
   src/assembly_variant.cpp
+  src/pick_and_place_audit.cpp
   src/assembly_placement_audit.cpp
   src/commutation_loop.cpp
   src/board_audit.cpp

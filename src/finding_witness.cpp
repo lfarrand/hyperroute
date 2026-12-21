@@ -1610,22 +1610,33 @@ FindingWitnessBundle build_finding_witness_bundle(const KiCadPcb& pcb,
         bundle.witnesses.push_back(std::move(w));
     };
 
+    auto assembly_witness = [&](const auto& issue, const char* code) {
+        FindingWitness w;
+        w.category = "assembly";
+        w.rule_id = code;
+        w.reference = issue.reference;
+        w.object_id = issue.object_id;
+        w.message = issue.message;
+        w.witness_id = w.rule_id + "|" + w.object_id + "|" + std::to_string(issue.row) + "|" + w.message;
+        if (const auto* obj = bundle.geometry.find_object(w.object_id)) {
+            w.layer = w.layer_span = obj->layer;
+            w.layers = obj->layers;
+            w.location_um = obj->pos_um;
+        } else {
+            w.unavailable_reason = "no_unique_footprint";
+        }
+        return w;
+    };
     if (board_audit.assembly_variant) {
-        for (const auto& issue : board_audit.assembly_variant->findings) {
-            FindingWitness w;
-            w.category = "assembly";
-            w.rule_id = assembly_issue_code_name(issue.issue);
-            w.reference = issue.reference;
-            w.object_id = issue.object_id;
-            w.message = issue.message;
-            w.witness_id = w.rule_id + "|" + w.object_id + "|" + std::to_string(issue.row) + "|" + w.message;
-            if (const auto* obj = bundle.geometry.find_object(w.object_id)) {
-                w.layer = w.layer_span = obj->layer;
-                w.layers = obj->layers;
-                w.location_um = obj->pos_um;
-            } else {
-                w.unavailable_reason = "no_unique_footprint";
-            }
+        for (const auto& issue : board_audit.assembly_variant->findings)
+            push_witness(assembly_witness(issue, assembly_issue_code_name(issue.issue)));
+    }
+    if (board_audit.pick_and_place) {
+        for (const auto& issue : board_audit.pick_and_place->findings) {
+            auto w = assembly_witness(issue, position_issue_code_name(issue.issue));
+            w.measured_value = issue.error;
+            w.limit_value = issue.limit;
+            w.units = issue.units;
             push_witness(std::move(w));
         }
     }
