@@ -176,6 +176,13 @@ Options:
   --audit-board          run read-only whole-board stackup impedance, SI, hygiene, fab-drill, and
                          decoupling audit on --pcb-in (standalone or post-route) and print verdict
   --audit-json FILE      write deterministic schema_version=1 unified audit JSON (implies --audit-board)
+  --tool-access FILE     check vertical tool access for one side of the assembly
+  --assembly-list        list the base assembly on the input board
+  --assembly-variant NAME  select a named assembly instead of the base
+  --assembly-bom FILE    compare the assembly with a KiCad schematic BOM CSV
+  --bom-variant NAME     check the variant name of the BOM export
+  --bom-revision REV     check the BOM revision against the board title block
+  --bom-exclude-dnp      omit DNP parts from the two export sets
   --commutation-loops FILE  audit declared switching commutation loops from JSON (implies --audit-board)
   --net-bounds FILE      check the final copper against JSON net limits (implies --audit-board)
   --report-html FILE     write HTML for --dc-cases or an audit (otherwise implies --audit-board)
@@ -756,6 +763,12 @@ void print_audit_summary(std::ostream& out,
         const auto& rows = ures.board_audit.net_bounds;
         const auto passed = std::count_if(rows.begin(), rows.end(), [](const auto& row) { return row.passed; });
         out << ", net_bounds_passed=" << passed << "/" << rows.size();
+    }
+    if (ures.board_audit.tool_access)
+        out << ", tool_access=" << ures.board_audit.tool_access->status;
+    if (ures.board_audit.assembly_variant) {
+        const auto& list = *ures.board_audit.assembly_variant;
+        out << ", assembly_parts=" << list.parts.size() << ", assembly_findings=" << list.findings.size();
     }
     if (!ures.board_audit.commutation_loops.loops.empty()) {
         out << ", commutation_loops=" << ures.board_audit.commutation_loops.loops.size()
@@ -2023,6 +2036,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     detail::NetScopeFilter protection;
     std::string audit_json_path, report_html_path;
     std::string bounds_path;
+    std::string tool_access_path;
+    AssemblyVariantOptions assembly;
+    std::string bom_path;
+    bool assembly_list = false;
     std::string commutation_loops_path;
     std::string verify_against_input, eco_in_file;
     bool no_verify_against_input = false;
@@ -2133,6 +2150,44 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             bounds_path = args[++i];
             list_file_inputs.emplace_back(bounds_path);
             audit_board_flag = true;
+            continue;
+        }
+        if (a == "--tool-access") {
+            if (!tool_access_path.empty() || i + 1 >= args.size() || args[i + 1].empty() ||
+                args[i + 1].starts_with('-')) {
+                err << "error: specify --tool-access once with a file path\n";
+                return kExitUsage;
+            }
+            tool_access_path = args[++i];
+            list_file_inputs.emplace_back(tool_access_path);
+            assembly_list = audit_board_flag = true;
+            continue;
+        }
+        if (a == "--assembly-list" || a == "--bom-exclude-dnp") {
+            if (a == "--bom-exclude-dnp") assembly.exclude_dnp = true;
+            assembly_list = audit_board_flag = true;
+            continue;
+        }
+        if (a == "--assembly-variant" || a == "--assembly-bom" ||
+            a == "--bom-variant" || a == "--bom-revision") {
+            const bool identity = a == "--bom-variant" || a == "--bom-revision";
+            if (i + 1 >= args.size() || (!identity && args[i + 1].empty()) || args[i + 1].starts_with("--") ||
+                (a == "--assembly-variant" && !assembly.variant.empty()) ||
+                (a == "--assembly-bom" && !bom_path.empty()) ||
+                (a == "--bom-variant" && assembly.bom_variant) ||
+                (a == "--bom-revision" && assembly.bom_revision)) {
+                err << "error: specify one value for " << a << "\n";
+                return kExitUsage;
+            }
+            const auto& value = args[++i];
+            if (a == "--assembly-variant") assembly.variant = value;
+            if (a == "--bom-variant") assembly.bom_variant = value;
+            if (a == "--bom-revision") assembly.bom_revision = value;
+            if (a == "--assembly-bom") {
+                bom_path = value;
+                list_file_inputs.emplace_back(value);
+            }
+            assembly_list = audit_board_flag = true;
             continue;
         }
         if (a == "--commutation-loops") {
@@ -3360,6 +3415,21 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: --reuse-layout conflicts with " << reuse_conflict << "\n";
         return kExitUsage;
     }
+    if (!tool_access_path.empty() && (!pcb_out.empty() || !output.empty() || !save_plan_file.empty() ||
+                                      !plan_report_path.empty() || !cross_format_report.empty() ||
+                                      !opt.initial_session.empty() || !verify_against_input.empty() ||
+                                      place_set || place_only)) {
+        err << "error: --tool-access requires a read-only assembly audit\n";
+        return kExitUsage;
+    }
+    if (assembly_list && (pcb_in.empty() || !input.empty() || !inspect_diff_pair_name.empty() ||
+                          !match_lengths_file.empty() || !inspect_gerber_path.empty() || autoroute ||
+                          !plan_file.empty() || place_mode != PlacementMode::Off || !floorplan_file.empty() ||
+                          add_teardrops || repair_hygiene || native.active() || !dc_cases_file.empty() ||
+                          (bom_path.empty() && (assembly.bom_revision || assembly.bom_variant)))) {
+        err << "error: use a standalone assembly audit with --pcb-in. BOM identities require --assembly-bom.\n";
+        return kExitUsage;
+    }
     if (!dc_cases_file.empty())
         return run_dc_cases(args, pcb_in, dc_cases_file, native.cache, report, report_html_path, out, err);
     if (native.active()) {
@@ -4560,6 +4630,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
 
         UnifiedAuditResult ures;
         try {
+            if (assembly_list) {
+                assembly.project_json = read_file(fs::path(pcb_in).replace_extension(".kicad_pro").string());
+                if (!bom_path.empty()) assembly.bom_csv = read_file(bom_path);
+                if (!tool_access_path.empty()) uopt.board_audit.tool_access_json = read_file(tool_access_path);
+                uopt.board_audit.assembly_variant = std::move(assembly);
+            }
             ures = run_unified_board_audit(pcb_doc, &design_rules, uopt);
         } catch (const std::exception& e) {
             err << "error: audit failed: " << e.what() << "\n";

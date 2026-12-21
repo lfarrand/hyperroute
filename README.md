@@ -332,6 +332,8 @@ the write fails, read the error on standard error.
 ```bash
 hyperroute --input bank.kicad_pcb --infer-currents --report estimates.json
 hyperroute --input bank.kicad_pcb --part-data parts.json --report lookup.json
+hyperroute --pcb-in unit.kicad_pcb --assembly-variant A --tool-access tools.json --audit-json order.json --report-html order.html
+hyperroute --pcb-in unit.kicad_pcb --assembly-variant A --assembly-bom parts.csv --bom-revision C --bom-variant A --audit-json parts.json --report-html parts.html
 hyperroute --pcb-in bank.kicad_pcb --net-bounds limits.json --audit-json audit.json --report-html audit.html
 hyperroute --pcb-in routed.kicad_pcb --repair-hygiene --add-teardrops --pcb-out cleaned.kicad_pcb --audit-json cleaned.json
 ```
@@ -396,6 +398,13 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 | `--no-verify-against-input` | off | Disable the automatic input board check before `--pcb-out` write-back in `--autoroute` and `--plan`. |
 | `--audit-board` | off | Run read-only whole-board stackup impedance, signal-integrity, hygiene, fab-drill, and decoupling proximity audits on `--pcb-in` (standalone without `--input`, or post-route on the routed copper) and print a concise summary and verdict. |
 | `--audit-json FILE` | | Write the deterministic `schema_version = 1` unified audit JSON report to `FILE` (implies `--audit-board`; never aliases another input or output file). |
+| `--tool-access FILE` | off | Check vertical tool access on one side with explicit body and tool dimensions. Supply the adjacent project. See docs/USER_GUIDE.md. |
+| `--assembly-list` | off | Show the base assembly in a read-only audit. Supply `--pcb-in` and the adjacent KiCad project. |
+| `--assembly-variant NAME` | base | Select a named variant for the assembly list. |
+| `--assembly-bom FILE` | off | Compare the list with a KiCad schematic BOM CSV. Use the columns Refs, Value, Footprint, Qty, DNP and MPN. |
+| `--bom-variant NAME` | | Check the variant name of the BOM export against the selected name. |
+| `--bom-revision REV` | | Check the BOM revision against the revision in the board title block. |
+| `--bom-exclude-dnp` | off | Omit DNP parts from both export sets. Use this option if the KiCad export excludes DNP parts. |
 | `--commutation-loops FILE` | off | Audit declared switching commutation loops from JSON on `--pcb-in` (implies `--audit-board`). Report exact copper loop geometry, return-plane slot crossings, and unvalidated closed-form `L_pcb_nh` estimates in `--audit-json` and `--report-html`. Refuse overshoot sign-off when `di_dt_a_per_ns` or `l_pkg_nh` is absent. |
 | `--net-bounds FILE` | off | Check the final copper on `--pcb-in` against JSON limits for each named net. Use `max_area_mm2`, `max_length_mm` and `min_width_mm`. This option implies `--audit-board`. The results appear in `--audit-json` and `--report-html`. They do not change the board verdict or the exit code. See docs/USER_GUIDE.md. |
 | `--report-html FILE` | | Write a self-contained HTML audit report (implies `--audit-board`) or the current and temperature maps for `--dc-cases`. Use a separate output file. |

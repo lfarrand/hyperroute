@@ -427,7 +427,8 @@ priority over the field. The resolver gives a named case (`--dc-cases`) priority
 load is specified, the placement loop uses the larger positive value from the cached
 rating and the inferred maximum, if available. It does not add these values. A generic `Power` field and the part value do not
 specify operating power. A part marked DNP adds no device heat. Its copper can still
-produce Joule heat. Temperatures are simulation results. They have no measurement validation.
+produce Joule heat. Temperatures are simulation results. The placement report gives a separate
+comparison with published measurements in `assumptions.validation_comparison`.
 
 ## Inspect the floorplan before placement
 
@@ -898,7 +899,10 @@ The CLI reads `PowerDissipation` and `FYTA_POWER` footprint fields when loading 
 The thermal model uses the rectangular copper domain and the solver's default cooling assumptions.
 
 Omit `--report` to send JSON to standard output. The HTML shows both outer faces in board coordinates.
-The peaks and areas include inner layers. The maps show simulations without measurement validation.
+The peaks and areas include inner layers. The maps show simulated temperatures.
+The JSON field `assumptions.validation_comparison` gives the [reference boards](../bench/sweeps/2026-12-20_item155-thermal-validation/README.md)
+and their signed errors in still air. A positive error means that the simulation gives a higher temperature than the reference.
+This comparison does not certify the temperature of a part on your board.
 Exit code 4 indicates a board, case or solver error. A failed simulation does not replace an earlier report.
 For an unknown field, the reader suggests a name if only one field differs by one edit.
 In this case, `--report` gives a JSON error with code `input.invalid`.
@@ -933,6 +937,94 @@ via wall thickness, temperature, and solver grid pitch. Finding codes:
 - `vmin.via_cluster_ampacity`: a parallel via cluster or its peak via exceeds its IPC-2152 barrel current limit.
 - `vmin.kelvin_sense_resistance`: a declared Kelvin-sense leg exceeds `max_sense_mohm`.
 
+## Check an assembly variant
+
+Update the board from the schematic in KiCad 10. Save the board and the project together.
+The update puts the effective sheet and symbol overrides on each footprint.
+The audit reads the saved instance path and the footprint UUID. It does not change the pads or copper.
+The board must list the selected variant. If the project declares a variant list, it must also include that name.
+
+Export the BOM for the same revision and variant. Use the default CSV separators.
+For example, use these commands for variant A and revision C.
+
+```sh
+kicad-cli sch export bom --variant A --fields Reference,Value,Footprint,QUANTITY,DNP,MPN --labels Refs,Value,Footprint,Qty,DNP,MPN -o parts.csv unit.kicad_sch
+hyperroute --pcb-in unit.kicad_pcb --assembly-variant A --assembly-bom parts.csv --bom-variant A --bom-revision C --audit-json parts.json --report-html parts.html
+```
+
+For the base assembly, omit `--variant` and `--assembly-variant`.
+Use `--bom-variant ""` to check a base export. Use `--bom-revision ""` to check an empty revision.
+For a list without a BOM comparison, use `--assembly-list` or `--assembly-variant NAME`.
+If you use `--exclude-dnp` in KiCad, add `--bom-exclude-dnp` to the audit.
+This filter changes both export sets. It does not change the fit decision.
+
+Without the DNP filter, the audit needs the `DNP` column to check fit.
+A blank cell means fit. If the column is absent, the result is `unassessed`.
+
+Read `assembly_variant` in the JSON report or **Assembly parts** in the HTML report.
+Each part gives the source of its fields and flags. An explicit `no` overrides the base attribute.
+A manual part can appear in the BOM without a position row.
+
+The check expands lists such as `R1,R3-R5`. It compares each reference, value, footprint and manufacturer part number (MPN).
+Use the MPN field for the selected alternate. The check also accepts the field name `Manufacturer Part Number`.
+For each footprint or override, a nonempty `MPN` takes precedence over `Manufacturer Part Number`.
+
+The reports give SHA-256 digests of the input files.
+The standard CSV does not identify its source revision or variant. Supply the export identities to check them.
+
+The audit also checks optional `Revision`, `Variant` and `ExcludeDNP` columns on each row.
+Use an empty variant for the base and `true` or `false` for the filter.
+If an identity differs, the audit stops. Without these identities, the audit cannot detect a stale export with identical data.
+
+## Check vertical tool access
+
+Supply the board and its adjacent KiCad project. Select one side for each check.
+Use `--assembly-variant NAME` for a named variant. The default is the base assembly.
+
+```sh
+hyperroute --pcb-in unit.kicad_pcb --tool-access tools.json --audit-json order.json --report-html order.html
+```
+
+This example of `tools.json` specifies two parts and a fixed post.
+
+```json
+{
+  "side": "front",
+  "parts": {
+    "R1": {"outline_um":[9500,4500,10500,5500], "height_um":500,
+           "pickup_um":[10000,5000], "radius_um":1600, "gap_um":100, "tip_um":500},
+    "J1": {"outline_um":[11500,4500,12500,5500], "height_um":4000,
+           "pickup_um":[12000,5000], "radius_um":1700, "gap_um":100, "tip_um":4000}
+  },
+  "obstacles": {"Post":{"outline_um":[20000,4000,21000,6000], "height_um":5000}},
+  "before": [["R1","J1"]]
+}
+```
+
+Use integer micrometers. Use board X and Y coordinates on both sides.
+Specify each rectangular body as `[min_x,min_y,max_x,max_y]` and give its physical height above that face.
+Supply the actual outline. The check does not use a courtyard, a camera view or a model to estimate dimensions.
+The maximum absolute coordinate or dimension is 100000000 µm.
+
+Give each fitted part on that side a unique reference and a body.
+For a part already on the board, set `"fixed":true`. Use `obstacles` for other fixed bodies on that side.
+For each part to install, give the pickup point `[x,y]`, tool radius, minimum gap and lowest tip height.
+Height and radius must be positive. The minimum gap and tip height can be zero.
+The check skips DNP parts and parts on the other side. BOM and position export filters do not change fit.
+
+The tool moves along −Z for `front` and +Z for `back`.
+The cylinder extends from the tip away from the board.
+The larger of the radial and vertical gaps must equal or exceed the specified gap.
+A negative value indicates overlap. In this example, the tool for R1 overlaps J1 by 100 µm.
+Install R1 first. The tool for J1 can then pass above R1.
+
+Use optional `before` pairs to specify a partial order. Link consecutive steps to specify a complete order.
+Each pair must name two installation steps on the selected side.
+Read `tool_access` in JSON or **Vertical tool access** in HTML.
+The check replays each proposed order with all fixed bodies and each part already installed.
+A cycle, a fixed obstruction or incomplete data prevents an order.
+The result applies only to the specified dimensions and direction. The audit does not change the board.
+
 ## Finding and refusal codes
 
 Find the name from the report in the first column. Use the reported net, layer,
@@ -941,6 +1033,17 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 
 | Code | Meaning | What the check measures | Usual correction |
 | --- | --- | --- | --- |
+| `tool.before` | Install the target first. | Signed gap to the other part and the required gap in µm. | Install the target before the other part. |
+| `tool.fixed` | A fixed body blocks the tool. | Signed gap to the fixed body and the required gap in µm. | Check the tool dimensions and fixed body. |
+| `tool.cycle` | The order contains a cycle. | A closed sequence of constraints. | Check the specified order and tool radius. |
+| `tool.unassessed` | The check lacks reliable data. | Part identity, side, body dimensions and tool parameters. | Supply unique references and complete dimensions. |
+| `assembly.unassessed` | Evidence is missing or ambiguous. | Identity, fields, references and CSV structure. | Supply the missing data or correct the ambiguity. |
+| `assembly.duplicate` | A reference occurs more than once. | All references after range expansion. | Remove the duplicate from the BOM. |
+| `assembly.quantity` | The quantity is incorrect. | Reference count for the row. | Correct the group or quantity. |
+| `assembly.missing` | A part is absent from the BOM. | Board references after the export filters. | Check the variant and export the BOM again. |
+| `assembly.extra` | The BOM has an unexpected part. | Unknown or excluded references. | Check the export filters and board revision. |
+| `assembly.alternate` | The part data differs. | Value, footprint and MPN for the reference. | Check the alternate part and update the board. |
+| `assembly.fit` | The DNP flags differ. | The DNP column and the effective fit state. | Check the variant overrides. |
 | `input.read` | HyperRoute could not read an input. | File access and the read result for the specified object. | Check the path, file and read permissions. |
 | `input.invalid` | HyperRoute read the input but could not use its contents. | The reader or input check rejected the data. | Use the message to correct the file format or data. |
 | `operation.failed` | A processing step failed. | The result of the specified operation or its internal check. | Read the message. Correct the cause and run the operation again. |

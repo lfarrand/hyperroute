@@ -104,6 +104,7 @@ std::string make_feature_object_id(std::string_view object_type,
                                    std::string_view reference,
                                    Vec2 pos_um,
                                    std::optional<Vec2> end_um = std::nullopt);
+std::string make_assembly_object_id(const KiCadFootprint& fp, std::string_view path);
 std::string make_board_scope_object_id(std::string_view scope_name);
 
 struct BoardGeometryObject {
@@ -313,7 +314,7 @@ struct EligibilityWithUiState {
 };
 
 // Build a canonical, order-invariant geometry snapshot from a read-only KiCadPcb.
-BoardGeometrySnapshot build_board_geometry_snapshot(const KiCadPcb& pcb);
+BoardGeometrySnapshot build_board_geometry_snapshot(const KiCadPcb& pcb, bool include_assembly = false);
 
 // Check whether `pos_um` lies on board material (inside an outer outline and outside cutouts).
 // Returns true when the board has no closed outline.
