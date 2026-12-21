@@ -4231,6 +4231,72 @@ Round trip: KiCad's DSN export, the router (process wall time), the session impo
 | ulx3s | 0.46 | 123.69 | 0.21 | 3.79 | 3% |
 | watchy | 0.34 | 3.15 | 0.09 | 3.04 | 52% |
 
+## Series `lee-boards`
+
+Recorded apart from the demos above and never counted in their tables. Times marked (limit) are runs the router's own `--time-limit-s` cut short: the result is what it had by then, not a failure to route. (cap) and (timeout) are runs the harness stopped.
+
+### MPS private boards: 2026-12-21, `d02ed31`
+
+Windows 11 Pro, AMD Ryzen 9 9950X3D2, 16 cores, 32 threads, 128 GB installed; MinGW-w64 GCC 16.2.0 Release -O3 -DNDEBUG -ffp-contract=off; KiCad 10.0.9. Settings: PC in use, High performance, ordinary pages, --threads 4 (4 workers), default scratch budget, pours stripped, --explain-unrouted, 3600 s router guard. No early stops. Times carry no speed claim. Private net lists and rule expressions omitted. The harness at d02ed312 uses the Release binary from 644a7bc6.
+
+Source: Four private MPS projects on Lee’s PC.
+
+| board | layers | classes: track / clearance (mm) | custom-rule floors (mm) | largest clearance (mm) | widest track (mm) | pours | rules not passed to the router |
+|---|---|---|---|---|---|---|---|
+| 13s-bms | 2 |  |  |  |  | none | none |
+| MPS_Switching_Cell_Controller | 12 | Default 0.15/0.1, HV 0.3/0.17 |  | 0.17 | 0.3 | 8 (4 private nets), stripped | 1 |
+| MPS_Switching_Cell | 12 | Default 0.35/0.2, Driver_Sense 0.3/0.35, Gate 0.4/0.2, HV 1/2, High_Current_Input 3/0.2, High_Current_Output 3/0.35, Isolated_DC_Output 2.3/0.35, Low_Current_Input 1/0.2, Power 0.5/0.3, Signal_Input 1/0.2 | hole clearance 0.3, min clearance 0.25, HV clearance 11, Power clearance 0.3, Power width 0.5 | 11 | 3 | 66 (22 private nets), stripped | 23 |
+| FaradynePortCell | 8 | Default 0.15/0.15, GATE 0.3/0.15, PRE 0.3/0.15, PWR 0.2/0.15, AUX 0.25/0.15 |  | 0.15 | 0.3 | 35 (10 private nets), stripped | none |
+
+- 13s-bms: lfarrand/mps-soldier-pack at a30aaf270b84426924d6e23216c18c3acbe2776c
+- MPS_Switching_Cell_Controller: lfarrand/mps-switching-cell-controller at 4e4bf324d6185934ce4e166266f9265f142c0b22
+- MPS_Switching_Cell: lfarrand/mps-switching-cell at 86fd618bb6673b28028faebcb0580ebe27822d72
+- FaradynePortCell: lfarrand/mps-usbc-power-board at 5a6c5b0b785ad19c306c037e89f0ce966a16736e
+
+**hyperroute**
+
+| board | routed | open by cause (other edges) | off-board edges / excluded | open by group | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 13s-bms | 123/124 | fine-pitch 1 | 0 / 0 | pad access 1 | 99.2 |  | 3.3 |  | 145 | 2038.3 | 0 |
+| MPS_Switching_Cell_Controller | 2179/2227 | congestion 46 (5 with 1 blocking net, 2 with 13 blocking nets, 1 with 15 blocking nets, 5 with 2 blocking nets, 7 with 3 blocking nets, 5 with 4 blocking nets, 7 with 5 blocking nets, 2 with 6 blocking nets, 5 with 7 blocking nets, 4 with 8 blocking nets, 3 with 9 blocking nets), fine-pitch 1, no-blocker 1 | 0 / 0 | stripped pour 5, pad access 1, congestion 42 | 97.8 |  | 631.0 |  | 1431 | 18050.9 | 0 |
+| MPS_Switching_Cell | 647/1231 | indeterminate 524, no-terminal 60 | 0 / 0 | stripped pour 219, pad access 47, other 318 | 52.6 |  | 169.3 |  | 254 | 8599.0 | 0 |
+| FaradynePortCell | 367/368 | indeterminate 1 | 0 / 0 | other 1 | 99.7 |  | 6.9 |  | 205 | 1902.5 | 0 |
+| **total** | **3316/3950** | | | | 83.9 | | 810.5 | | | | 0 |
+
+| board | clearance disagreements | within tolerance | unresolved groups | DRC at limit |
+|---|---|---|---|---|
+| 13s-bms | 0 | 0 | 0 | no |
+| MPS_Switching_Cell_Controller | 0 | 0 | 0 | no |
+| MPS_Switching_Cell | 0 | 0 | 0 | no |
+| FaradynePortCell | 0 | 0 | 0 | no |
+
+Copper audit (final copper, report-only): *90°* and *acute* are degree-2 90° turns and acute (<85°) same-layer joints, *stubs* are loose track ends, *via-in-SMD* are vias whose hole centre lies inside a single-layer pad of their net, *width Δ* is neck-down / other width-change joints, and *close-run* is millimetres of track hugging a parallel foreign track while shifting opposite by min(w/4, clearance/2) stays clear.
+
+| board | vias | segments | track (mm) | 90° | acute | stubs | via-in-SMD | width Δ (neck/other) | close-run (mm) |
+|---|---|---|---|---|---|---|---|---|---|
+| 13s-bms | 145 | 696 | 2038.3 | 9 | 0 | 0 | 17 | 0/0 | 46.63 |
+| MPS_Switching_Cell_Controller | 1431 | 9470 | 18050.9 | 79 | 32 | 0 | 506 | 0/0 | 9.03 |
+| MPS_Switching_Cell | 254 | 2155 | 8599.0 | 37 | 11 | 3 | 72 | 4/13 | 13.39 |
+| FaradynePortCell | 205 | 1200 | 1902.5 | 9 | 9 | 1 | 81 | 0/0 | 17.77 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| 13s-bms | 3.2 | 0.1 (0%) | 1.7 (67%) | 0.1 (3%) | 0.4 (11%) | 0.4 (8%) | 0.4 (10%) | 0.1 (1%) | 140% |
+| MPS_Switching_Cell_Controller | 630.5 | 1.4 (0%) | 193.3 (58%) | 20.3 (2%) | 57.7 (9%) | 0.0 (0%) | 79.8 (6%) | 277.9 (26%) | 123% |
+| MPS_Switching_Cell | 168.7 | 34.4 (0%) | 40.5 (66%) | 0.1 (0%) | 34.3 (13%) | 40.8 (8%) | 18.3 (14%) | 0.2 (0%) | 137% |
+| FaradynePortCell | 6.7 | 0.3 (0%) | 3.9 (75%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 2.5 (25%) | 0.0 (0%) | 118% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| 13s-bms | 0.17 | 3.33 | 0.05 | 1.99 | 40% |
+| MPS_Switching_Cell_Controller | 6.31 | 631.00 | 0.48 | 2.68 | 1% |
+| MPS_Switching_Cell | 1.59 | 169.29 | 0.28 | 220.27 | 57% |
+| FaradynePortCell | 0.62 | 6.89 | 0.08 | 1.98 | 28% |
+
 ## Series `pc`
 
 Benchmarks of the KiCad demos measured on Lee's PC (plan decision 29). Times here are never compared with the cloud records above; `FULL_BASELINES` follows the newest default-settings record in this series.
