@@ -446,6 +446,10 @@ ThermalDcOptions make_dc_options(const ThermalPlacementOptions& opt) {
     dc_opt.pcg_rtol = opt.pcg_rtol;
     dc_opt.pcg_atol = 1e-13;
     dc_opt.compute_bottlenecks = false;
+    if (opt.max_dielectric_sublayers >= 0) {
+        dc_opt.max_dielectric_sublayers = opt.max_dielectric_sublayers;
+        dc_opt.dielectric_sublayer_threshold_um = opt.dielectric_sublayer_threshold_um;
+    }
     return dc_opt;
 }
 
@@ -1511,6 +1515,9 @@ ThermalSolveResult solve_placement_thermal_full(
         sl.convection_mode = ForcedAirConvectionMode::MixedWithNatural;
         dc_opt.surface_loss = sl;
     }
+    if (options.thermal_contacts && !options.thermal_contacts->empty()) {
+        dc_opt.thermal_contacts = options.thermal_contacts;
+    }
     return solve_thermal_steady(prep.board, dc_opt);
 }
 
@@ -1574,6 +1581,7 @@ FullSolveCorrection compute_full_solver_correction(
         sum_sq += delta * delta;
     }
 
+    corr.contacts_report = full_res.contacts_report;
     corr.max_abs_error_c = max_err;
     corr.rms_error_c = (n > 0) ? std::sqrt(sum_sq / static_cast<double>(n)) : 0.0;
     if (!std::isfinite(corr.rms_error_c) || !std::isfinite(corr.max_abs_error_c)) return corr;
@@ -1975,6 +1983,7 @@ ThermalPlacementResult refine_from_start_board(
     out.report.rotations_accepted = rots_accepted;
     out.report.legality = final_legality;
     out.report.parts = final_eval.parts;
+    out.report.contacts_report = corr.contacts_report;
     out.report.deterministic_hash =
         compute_state_hash(out.board, canon_to_orig, out.report.parts, final_hpwl);
 
@@ -2103,6 +2112,7 @@ ThermalPlacementResult place_board_with_thermals(
                     out.report.kernel_vs_full_max_err_c = out.final_correction.max_abs_error_c;
                     out.report.kernel_vs_full_rms_err_c = out.final_correction.rms_error_c;
                     out.report.full_solves_run = out.final_correction.full_solve_count;
+                    out.report.contacts_report = out.final_correction.contacts_report;
                 }
             }
         }
@@ -2686,7 +2696,12 @@ std::string ThermalPlacementReport::to_json() const {
         write_json_double(os, p.margin_violation_c);
         os << "}" << (i + 1 < parts.size() ? "," : "") << "\n";
     }
-    os << "  ]\n";
+    os << "  ]";
+    if (contacts_report.has_value()) {
+        os << ",\n  \"thermal_contacts\": " << contacts_report->to_json() << "\n";
+    } else {
+        os << "\n";
+    }
     os << "}\n";
     return os.str();
 }

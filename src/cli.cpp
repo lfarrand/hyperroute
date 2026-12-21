@@ -62,6 +62,7 @@
 #include "page_alloc.hpp"
 #include "pour_cost.hpp"
 #include "preflight.hpp"
+#include "route_quality.hpp"
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -176,6 +177,8 @@ Options:
   --audit-board          run read-only whole-board stackup impedance, SI, hygiene, fab-drill, and
                          decoupling audit on --pcb-in (standalone or post-route) and print verdict
   --audit-json FILE      write deterministic schema_version=1 unified audit JSON (implies --audit-board)
+  --position-csv FILE    check a KiCad position CSV against the selected assembly
+  --position-profile SPEC  units,side,origin,bottom-x,smd,through-hole,dnp (see README)
   --tool-access FILE     check vertical tool access for one side of the assembly
   --assembly-list        list the base assembly on the input board
   --assembly-variant NAME  select a named assembly instead of the base
@@ -764,6 +767,10 @@ void print_audit_summary(std::ostream& out,
         const auto passed = std::count_if(rows.begin(), rows.end(), [](const auto& row) { return row.passed; });
         out << ", net_bounds_passed=" << passed << "/" << rows.size();
     }
+    if (ures.board_audit.pick_and_place) {
+        const auto& pos = *ures.board_audit.pick_and_place;
+        out << ", positions=" << pos.status << ", position_findings=" << pos.findings.size();
+    }
     if (ures.board_audit.tool_access)
         out << ", tool_access=" << ures.board_audit.tool_access->status;
     if (ures.board_audit.assembly_variant) {
@@ -1271,6 +1278,53 @@ std::string parse_converge(const std::string& list, ConvergenceOptions& cv) {
     }
     return std::string();
 }
+
+}  // namespace
+
+std::string detail::quality_json(const detail::RouteQuality& quality) {
+    std::ostringstream out;
+    out << std::setprecision(12);
+    auto ratio = [&](double numerator, double denominator) {
+        if (denominator > 0) out << numerator / denominator;
+        else out << "null";
+    };
+    auto counts = [&](const detail::QualityCounts& q) {
+        out << "{\"connections\": " << q.connections << ", \"segments\": " << q.segments
+            << ", \"bends\": " << q.bends << ", \"right_angle_corners\": " << q.right
+            << ", \"acute_corners\": " << q.acute << ", \"jogs\": " << q.jogs
+            << ", \"bends_per_connection\": ";
+        ratio(q.bends, q.connections);
+        out << ", \"segments_per_connection\": ";
+        ratio(q.segments, q.connections);
+        out << ", \"wrong_way_share\": ";
+        ratio(q.wrong, q.length);
+        out << ", \"vias_per_connection\": [" << q.via_bins[0] << ", " << q.via_bins[1]
+            << ", " << q.via_bins[2] << ", " << q.via_bins[3] << "], \"two_pad_vias\": {";
+        const char* sep = "";
+        for (auto [vias, count] : q.two_pad_vias) {
+            out << sep << '"' << vias << "\": " << count;
+            sep = ", ";
+        }
+        out << "}, \"bus_coherence\": ";
+        ratio(q.bus_ordered, q.bus_length);
+        out << ", \"pair_uncoupled_mm\": ";
+        ratio(q.pair_uncoupled, q.pair_length > 0 ? 1000 : 0);
+        out << "}";
+    };
+    out << "{\"board\": ";
+    counts(quality.board);
+    out << ", \"classes\": {";
+    const char* sep = "";
+    for (const auto& [name, q] : quality.classes) {
+        out << sep << json_str(name) << ": ";
+        counts(q);
+        sep = ", ";
+    }
+    out << "}}";
+    return out.str();
+}
+
+namespace {
 
 std::string copper_audit_json(const CopperAudit& a) {
     std::ostringstream o;
@@ -2039,6 +2093,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string tool_access_path;
     AssemblyVariantOptions assembly;
     std::string bom_path;
+    std::string position_path, position_profile;
     bool assembly_list = false;
     std::string commutation_loops_path;
     std::string verify_against_input, eco_in_file;
@@ -2150,6 +2205,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             bounds_path = args[++i];
             list_file_inputs.emplace_back(bounds_path);
             audit_board_flag = true;
+            continue;
+        }
+        if (a == "--position-csv" || a == "--position-profile") {
+            auto& value = a == "--position-csv" ? position_path : position_profile;
+            if (!value.empty() || i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with("--")) {
+                err << "error: specify one value for " << a << "\n";
+                return kExitUsage;
+            }
+            value = args[++i];
+            if (a == "--position-csv") list_file_inputs.emplace_back(value);
+            assembly_list = audit_board_flag = true;
             continue;
         }
         if (a == "--tool-access") {
@@ -3415,6 +3481,13 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: --reuse-layout conflicts with " << reuse_conflict << "\n";
         return kExitUsage;
     }
+    if ((!position_profile.empty() && position_path.empty()) ||
+        (!position_path.empty() && (!pcb_out.empty() || !output.empty() || !save_plan_file.empty() ||
+                                    !plan_report_path.empty() || place_only || !verify_against_input.empty() ||
+                                    !cross_format_report.empty() || !reuse_file.empty()))) {
+        err << "error: use --position-csv for a read-only board audit\n";
+        return kExitUsage;
+    }
     if (!tool_access_path.empty() && (!pcb_out.empty() || !output.empty() || !save_plan_file.empty() ||
                                       !plan_report_path.empty() || !cross_format_report.empty() ||
                                       !opt.initial_session.empty() || !verify_against_input.empty() ||
@@ -4633,6 +4706,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             if (assembly_list) {
                 assembly.project_json = read_file(fs::path(pcb_in).replace_extension(".kicad_pro").string());
                 if (!bom_path.empty()) assembly.bom_csv = read_file(bom_path);
+                if (!position_path.empty())
+                    uopt.board_audit.pick_and_place = PickAndPlaceOptions{read_file(position_path), position_profile};
                 if (!tool_access_path.empty()) uopt.board_audit.tool_access_json = read_file(tool_access_path);
                 uopt.board_audit.assembly_variant = std::move(assembly);
             }
@@ -5835,7 +5910,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"phases\": " << phases_json(board, res) << ",\n  \"work\": " << work_json(res.work)
           << ",\n  \"large_pages\": " << pages
           << ",\n  \"scratch_tiles\": " << scratch_tiles_json(res.scratch_tiles)
-          << ",\n  \"copper_audit\": " << copper_audit_json(res.audit);
+          << ",\n  \"copper_audit\": " << copper_audit_json(res.audit)
+          << ",\n  \"quality\": " << quality_json(detail::route_quality(board, res));
         if (pour_layer_cost) r << ",\n  \"pour_layer_cost\": " << pour_json;
         if (res.portfolio.size > 0)
             r << ",\n  \"portfolio\": " << portfolio_json(res.portfolio);

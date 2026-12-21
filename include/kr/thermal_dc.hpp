@@ -25,6 +25,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <variant>
 #include <vector>
 
 #include "kr/current_sizing.hpp"
@@ -32,6 +33,7 @@
 #include "kr/kicad_pcb.hpp"
 #include "kr/operating_power.hpp"
 #include "kr/thermal_airflow.hpp"
+#include "kr/thermal_contacts.hpp"
 
 namespace kr {
 
@@ -288,6 +290,35 @@ struct SurfaceLossReport {
     std::string to_json() const;
 };
 
+// Each edit starts from the original board. Vias and fill have no electrical net.
+struct ThermalViaArray {
+    std::string ref;
+    int columns = 1;
+    int rows = 1;
+    double drill_um = 300.0;
+    double diameter_um = 600.0;
+};
+
+struct ThermalCopperFill {
+    std::string layer;
+    Box region_um;
+};
+
+struct ThermalCopperWeight {
+    std::string layer;
+    double oz_per_ft2 = 1.0;
+};
+
+struct ThermalPartLoad {
+    std::string ref;
+    double power_w = 0.0;
+};
+
+struct ThermalEdit {
+    std::string name;
+    std::variant<ThermalViaArray, ThermalCopperFill, ThermalCopperWeight, ThermalPartLoad> change;
+};
+
 struct ThermalDcOptions {
     double cell_size_um = 250.0;
     int max_cells_per_layer = 250000;
@@ -316,6 +347,13 @@ struct ThermalDcOptions {
     // These options leave the grid limit and the default Jacobi method intact.
     bool geometric_multigrid = false;
     bool project_diagonal_tracks = false;
+
+    // Conducting FR-4 sub-layers inserted into dielectric plies thicker than
+    // `dielectric_sublayer_threshold_um` (Plan Item 151).
+    // 0 disables internal sheets and preserves exact one-step coupling.
+    int max_dielectric_sublayers = 3;
+    double dielectric_sublayer_threshold_um = 400.0;
+
     // Item 126 opt-in thermal/DC parity & FYTA additions:
     bool model_soldered_pth_leads = false;
     double pth_soldered_lead_conductance_s = 50.0;
@@ -325,14 +363,25 @@ struct ThermalDcOptions {
     double grid_refinement_threshold_c = 1.0;
     // The solver checks this function before assembly and at each PCG iteration.
     std::function<bool()> cancelled = {};
+    bool report_heat_paths = false;
+    std::vector<ThermalEdit> thermal_edits;  // Also request the heat paths.
 
     // Leave this empty to use the fixed film coefficients.
     std::optional<NaturalSurfaceLoss> surface_loss;
+    // Leave this empty to omit heatsink and chassis contacts (Plan Item 169).
+    std::optional<ThermalContactsConfig> thermal_contacts;
 };
 
 // ---------------------------------------------------------------------------
 // Structured solver results & reports
 // ---------------------------------------------------------------------------
+
+struct DielectricSublayerRef {
+    int sublayers = 0;
+    double disc_error_pct = 0.0;
+    double plate_top_peak_error_pct = 0.0;
+    double plate_bot_peak_error_pct = 0.0;
+};
 
 struct ThermalDcAssumptions {
     std::string disclaimer = kThermalDcDisclaimer;
@@ -351,6 +400,11 @@ struct ThermalDcAssumptions {
     int ny = 0;
     int num_layers = 0;
     Box domain_um;
+    int max_dielectric_sublayers = 0;
+    double dielectric_sublayer_threshold_um = 400.0;
+    std::vector<int> dielectric_sublayers;
+    int total_thermal_sheets = 0;
+    std::vector<DielectricSublayerRef> dielectric_sublayer_reference;
     std::string grid_pitch_disclosure;
     std::vector<std::string> nonstandard_assumptions;
     std::optional<SurfaceLossReport> surface_loss;
@@ -450,7 +504,9 @@ struct ThermalSolveResult {
     double q_rad_top_w = 0.0;
     double q_rad_bot_w = 0.0;
     double q_dirichlet_w = 0.0;
+    double q_sink_w = 0.0;
     double energy_balance_rel_err = 0.0;
+    std::optional<ThermalContactsReport> contacts_report;
 
     int pcg_iters = 0;
     double pcg_rel_residual = 0.0;  // True norm of b - Ax relative to b.
@@ -543,6 +599,35 @@ struct NetThermalDcSummary {
     std::optional<BottleneckResult> bottleneck;
 };
 
+struct PartHeatPaths {
+    std::string ref;
+    double power_w = 0.0;
+    double lateral_w = 0.0;
+    double laminate_w = 0.0;
+    double barrel_w = 0.0;
+    double face_w = 0.0;
+    double fixed_w = 0.0;
+};
+
+struct PartRiseChange {
+    std::string ref;
+    double avg_delta_c = 0.0;
+    double max_delta_c = 0.0;
+};
+
+struct ThermalScenario {
+    std::string name;
+    std::vector<PartRiseChange> parts;
+};
+
+// An analysis error leaves both tables empty. It does not change the base solve.
+struct ThermalAnalysis {
+    std::string error;
+    std::vector<PartHeatPaths> paths;
+    std::vector<ThermalScenario> scenarios;
+    std::string to_json() const;
+};
+
 struct PartGridRefinementDelta {
     std::string ref;
     double coarse_max_temp_c = 0.0;
@@ -598,6 +683,8 @@ struct ThermalDcReport {
     ThermalSolveResult thermal_result;
     std::vector<MaterialConstantRef> materials;
     std::optional<ThermalGridRefinementReport> grid_refinement;
+    std::optional<ThermalContactsReport> contacts_report;
+    std::optional<ThermalAnalysis> analysis;
 
     // Locale-independent deterministic JSON report (std::locale::classic()).
     std::string to_json() const;

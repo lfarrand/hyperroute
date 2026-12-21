@@ -34,6 +34,7 @@ struct AssemblyPart {
     std::string status;
     Vec2 position_um;
     std::string layer;
+    std::size_t top_level_index = 0;  // Source footprint, also after sorting the list.
 };
 
 enum class AssemblyIssue { Unassessed, Duplicate, Quantity, Missing, Extra, Alternate, Fit };

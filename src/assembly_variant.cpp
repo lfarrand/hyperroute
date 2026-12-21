@@ -5,6 +5,7 @@
 #include "kr/board_input.hpp"
 #include "kr/finding_witness.hpp"
 #include "strict_json.hpp"
+#include "assembly_csv.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -110,6 +111,7 @@ AssemblyPart resolve(const KiCadPcb& pcb, const KiCadFootprint& fp, const Assemb
     p.path = child(node, "path");
     p.position_um = fp.position_um;
     p.layer = fp.layer;
+    p.top_level_index = fp.top_level_index;
     p.reference = fp.reference;
     p.package = fp.library_id;
     p.value = fp.value;
@@ -174,41 +176,7 @@ AssemblyPart resolve(const KiCadPcb& pcb, const KiCadFootprint& fp, const Assemb
     return p;
 }
 
-using Row = std::vector<std::string>;
-
-std::vector<Row> read_csv(std::string_view csv) {
-    if (csv.starts_with("\xef\xbb\xbf")) csv.remove_prefix(3);
-    std::vector<Row> rows;
-    Row row;
-    std::string cell;
-    bool quoted = false, closed = false;
-    for (std::size_t i = 0; i < csv.size(); ++i) {
-        const char c = csv[i];
-        if (quoted) {
-            if (c != '"') cell += c;
-            else if (i + 1 < csv.size() && csv[i + 1] == '"') { cell += c; ++i; }
-            else { quoted = false; closed = true; }
-        } else if (c == ',' || c == '\n' || c == '\r') {
-            row.push_back(cell);
-            cell.clear();
-            closed = false;
-            if (c != ',') {
-                if (row.size() != 1 || !row.front().empty()) rows.push_back(std::move(row));
-                row.clear();
-                if (c == '\r' && i + 1 < csv.size() && csv[i + 1] == '\n') ++i;
-            }
-        } else if (closed || (c == '"' && !cell.empty())) {
-            throw std::invalid_argument("Invalid quote in BOM");
-        } else if (c == '"') quoted = true;
-        else cell += c;
-    }
-    if (quoted) throw std::invalid_argument("Unclosed quote in BOM");
-    if (!row.empty() || !cell.empty() || closed) {
-        row.push_back(cell);
-        rows.push_back(std::move(row));
-    }
-    return rows;
-}
+using detail::Row;
 
 std::optional<unsigned> number(std::string_view text) {
     unsigned n = 0;
@@ -281,7 +249,7 @@ void compare(AssemblyVariantReport& report, const AssemblyVariantOptions& opt) {
     if (opt.bom_revision && *opt.bom_revision != report.revision)
         throw std::invalid_argument("BOM revision differs from the board revision");
 
-    auto rows = read_csv(*opt.bom_csv);
+    auto rows = detail::read_csv(*opt.bom_csv, "BOM");
     std::map<std::string, std::size_t> columns;
     if (!rows.empty()) {
         for (std::size_t i = 0; i < rows[0].size(); ++i) {
