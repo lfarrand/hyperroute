@@ -345,6 +345,7 @@ jobs:
           run_bg test_gap_report 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_gap_report.py || rc=1'
           run_bg test_native_contacts 'python3 bench/sweeps/2026-11-23_per-pad-clearance-qualification/test_native_contacts.py || rc=1'
           run_bg test_checks 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_checks.py || rc=1'
+          run_bg test_pcm_release 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_pcm_release.py || rc=1'
           run_bg test_ipc_plugin 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ipc_plugin.py || rc=1'
           run_bg test_connectivity_score 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_connectivity_score.py || rc=1'
           run_bg test_no_swig_harness 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_no_swig_harness.py || rc=1'

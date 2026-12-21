@@ -1,0 +1,160 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Lee Farrand
+"""Build a KiCad IPC package or check it and its separate download metadata offline."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import stat
+import zipfile
+
+import check_release_zip as release
+import check_version
+
+ROOT = Path(check_version.ROOT)
+VERSION = check_version.cmake_version((ROOT / "CMakeLists.txt").read_text(encoding="utf-8"))
+PROJECT = "https://github.com/lfarrand/hyperroute"
+LICENSE = "AGPL-3.0-or-later"
+PLATFORMS = ("windows-x86_64", "linux-x86_64", "macos-arm64")
+# Unmodified KiCad schema from https://go.kicad.org/pcm/schemas/v1 (21 December 2026).
+SCHEMA = json.loads(Path(__file__).with_name("pcm-v1.schema.json").read_bytes())
+
+
+def encode(data):
+    return (json.dumps(data, sort_keys=True, indent=2, allow_nan=False) + "\n").encode()
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def validate(value, rule=SCHEMA, path="metadata"):
+    """Check the v1 keywords that apply to this package. Accept only local definitions."""
+    if "$ref" in rule:
+        rule = SCHEMA["definitions"][rule["$ref"].split("/")[-1]]
+    types = {"object": dict, "array": list, "string": str, "integer": int}
+    if type(value) is not types[rule["type"]] or ("enum" in rule and value not in rule["enum"]):
+        raise ValueError(f"{path}: invalid type or value")
+    if isinstance(value, dict):
+        for key in rule.get("required", []):
+            if key not in value:
+                raise ValueError(f"{path}: missing {key}")
+        for key, child in value.items():
+            field = rule.get("properties", {}).get(key)
+            for pattern, spec in rule.get("patternProperties", {}).items():
+                if re.fullmatch(pattern, key):
+                    field = spec
+            if field:
+                validate(child, field, f"{path}.{key}")
+            elif rule.get("additionalProperties") is False:
+                raise ValueError(f"{path}: invalid key {key}")
+    elif isinstance(value, list):
+        if len(value) < rule.get("minItems", 0) or (rule.get("uniqueItems") and
+                                                  len({encode(v) for v in value}) != len(value)):
+            raise ValueError(f"{path}: invalid array")
+        for child in value:
+            validate(child, rule["items"], path + "[]")
+    elif isinstance(value, str):
+        if len(value) > rule.get("maxLength", len(value)) or not re.search(rule.get("pattern", ""), value):
+            raise ValueError(f"{path}: invalid string")
+    elif value < rule.get("minimum", value):
+        raise ValueError(f"{path}: below minimum")
+
+
+def metadata(platform, size):
+    # PCM v1 has no AGPL entry. Its open-source category covers other OSI licenses.
+    return {"$schema": SCHEMA["$id"], "name": "HyperRoute", "type": "plugin",
+            "identifier": "com.github.lfarrand.hyperroute",
+            "description": "Route a board from the KiCad PCB Editor.",
+            "description_full": f"HyperRoute IPC plugin and router for {platform}. License: {LICENSE}.",
+            "author": {"name": "Lee Farrand", "contact": {"web": PROJECT}},
+            "license": "open-source", "license_spdx": LICENSE, "resources": {"Source": PROJECT},
+            "versions": [{"version": VERSION, "status": "testing", "runtime": "ipc",
+                          "platforms": [platform.split("-")[0]], "install_size": size,
+                          "kicad_version": "10.0", "kicad_version_max": "10.0"}]}
+
+
+def download(path, platform, size):
+    # KiCad permits download_* only in the repository copy, outside the archive.
+    data = metadata(platform, size)
+    data["versions"][0].update(download_size=path.stat().st_size, download_sha256=digest(path.read_bytes()),
+                               download_url=f"{PROJECT}/releases/download/v{VERSION}/{path.name}")
+    return data
+
+
+def payload():
+    ipc = ROOT / release.IPC_DIR
+    files = {name: ipc / name for name in release.ipc_sources()}
+    files.update({name: ROOT / "tools" / name for name in release.IPC_SHARED})
+    files.update({name: ROOT / name for name in ("LICENSE", "NOTICE")})
+    return {"plugins/" + name: source for name, source in files.items()}
+
+
+def package_path(folder, platform):
+    return folder / f"hyperroute-kicad-pcm-v{VERSION}-{platform}.zip"
+
+
+def check(path, platform):
+    if path != package_path(path.parent, platform):
+        raise ValueError(f"Incorrect PCM name: {path.name}")
+    binary = "plugins/bin/" + release.exe_name(platform)
+    with zipfile.ZipFile(path) as archive:
+        sources = payload()
+        if sorted(archive.namelist()) != sorted([*sources, binary, "metadata.json"]):
+            raise ValueError(f"Incorrect PCM layout. Expected {binary} and all IPC files.")
+        if not archive.read(binary) or not archive.getinfo(binary).external_attr >> 16 & stat.S_IXUSR:
+            raise ValueError(f"Empty or non-executable router: {binary}")
+        for member, source in sources.items():
+            if archive.read(member) != source.read_bytes():
+                raise ValueError(f"Incorrect PCM file: {member}")
+        plugin = json.loads(archive.read("plugins/plugin.json"))
+        if plugin["identifier"] != metadata(platform, 0)["identifier"] or plugin["runtime"]["type"] != "python":
+            raise ValueError("Incorrect IPC identifier or runtime")
+        size = sum(info.file_size for info in archive.infolist() if info.filename.startswith("plugins/"))
+        inside = json.loads(archive.read("metadata.json"))
+        validate(inside)
+        if inside != metadata(platform, size):
+            raise ValueError("Incorrect PCM metadata or install_size")
+    outside = json.loads(path.with_suffix(".metadata.json").read_bytes())
+    validate(outside)
+    if outside != download(path, platform, size):
+        raise ValueError("Incorrect download metadata, size or SHA-256")
+
+
+def build(folder, platform, binary):
+    path = package_path(folder, platform)
+    folder.mkdir(parents=True, exist_ok=True)
+    files = {member: source.read_bytes() for member, source in payload().items()}
+    exe = "plugins/bin/" + release.exe_name(platform)
+    files[exe] = binary.read_bytes()
+    size = sum(map(len, files.values()))
+    files["metadata.json"] = encode(metadata(platform, size))
+    with zipfile.ZipFile(path, "w") as archive:
+        for name, data in sorted(files.items()):
+            info = zipfile.ZipInfo(name)
+            info.create_system = 3
+            info.external_attr = (stat.S_IFREG | (0o755 if name == exe else 0o644)) << 16
+            archive.writestr(info, data, compress_type=zipfile.ZIP_DEFLATED)
+    path.with_suffix(".metadata.json").write_bytes(encode(download(path, platform, size)))
+    check(path, platform)
+    return path
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("platform", choices=PLATFORMS)
+    parser.add_argument("--out", type=Path, default=Path("dist"))
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--binary", type=Path)
+    action.add_argument("--check", action="store_true")
+    args = parser.parse_args(argv)
+    if args.check:
+        check(package_path(args.out, args.platform), args.platform)
+    else:
+        build(args.out, args.platform, args.binary)
+
+
+if __name__ == "__main__":
+    main()

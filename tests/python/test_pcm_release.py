@@ -1,0 +1,193 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Lee Farrand
+"""Offline checks for KiCad packages, release records and signature status."""
+from contextlib import redirect_stdout
+import hashlib
+import io
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
+import build_pcm_package as pcm
+import build_release_attestation as attest
+
+COMMIT = "abcd" * 10
+LINUX = "linux-x86_64"
+
+
+class Release(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.folder = Path(tmp.name)
+        self.binary = self.folder / "router"
+        self.binary.write_bytes(b"test router")
+        self.args = ["--out", str(self.folder), "--commit", COMMIT]
+
+    def package(self, platform=LINUX):
+        return pcm.build(self.folder, platform, self.binary)
+
+    def releases(self, platform=LINUX):
+        package = self.package(platform)
+        exe = pcm.release.exe_name(platform)
+        for prefix, dirs in [("", [""]), ("kicad-plugin-", ["hyperroute/bin/", "hyperroute_ipc/bin/"])]:
+            path = self.folder / f"hyperroute-{prefix}v{pcm.VERSION}-{platform}.zip"
+            with zipfile.ZipFile(path, "w") as archive:
+                for folder in dirs:
+                    archive.write(self.binary, folder + exe)
+        return package
+
+    def rewrite(self, path, member, transform):
+        with zipfile.ZipFile(path) as archive:
+            items = [(info, archive.read(info)) for info in archive.infolist()]
+        with zipfile.ZipFile(path, "w") as archive:
+            for info, data in items:
+                if info.filename == member:
+                    data = transform(data)
+                if data is not None:
+                    archive.writestr(info, data)
+
+    def test_platforms_and_both_metadata_files(self):
+        for platform in pcm.PLATFORMS:
+            args = [platform, "--out", str(self.folder)]
+            pcm.main(args + ["--binary", str(self.binary)])
+            pcm.main(args + ["--check"])
+            path = pcm.package_path(self.folder, platform)
+            with zipfile.ZipFile(path) as archive:
+                exe = "plugins/bin/hyperroute" + (".exe" if platform.startswith("windows") else "")
+                self.assertEqual(archive.read(exe), self.binary.read_bytes())
+                self.assertEqual(archive.getinfo(exe).external_attr >> 16 & 0o777, 0o755)
+                for name in pcm.release.IPC_SHARED:
+                    self.assertIn("plugins/" + name, archive.namelist())
+                data = json.loads(archive.read("metadata.json"))
+                self.assertEqual(data["$schema"], "https://go.kicad.org/pcm/schemas/v1")
+                self.assertEqual(data["license_spdx"], "AGPL-3.0-or-later")
+                self.assertEqual(data["identifier"], json.loads(archive.read("plugins/plugin.json"))["identifier"])
+                version, = data["versions"]
+                self.assertEqual(version["runtime"], "ipc")
+                self.assertEqual(version["version"], pcm.VERSION)
+                self.assertEqual(version["platforms"], [platform.split("-")[0]])
+                self.assertEqual(version["install_size"], sum(i.file_size for i in archive.infolist()
+                                                              if i.filename != "metadata.json"))
+                self.assertFalse(any(key.startswith("download_") for key in version))
+            outside = json.loads(path.with_suffix(".metadata.json").read_bytes())["versions"][0]
+            self.assertEqual(outside["download_size"], path.stat().st_size)
+            self.assertEqual(outside["download_sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
+            self.assertEqual(path.read_bytes(), self.package(platform).read_bytes())
+
+    def test_v1_schema(self):
+        for change in ({"description": "x" * 501}, {"author": {}}, {"identifier": "bad/id"},
+                       {"type": "script"}, {"resources": {"bad/key": "bad"}}, {"versions": {}}):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                pcm.validate({**pcm.metadata(LINUX, 1), **change})
+        for change in ({"platforms": []}, {"platforms": ["linux", "linux"]}, {"platforms": ["bsd"]},
+                       {"runtime": "python"}, {"install_size": -1}, {"install_size": True},
+                       {"version": "v1"}, {"download_sha256": "a" * 63}):
+            data = pcm.metadata(LINUX, 1)
+            data["versions"][0].update(change)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                pcm.validate(data)
+
+    def test_bad_layout_empty_or_missing_binary_and_incorrect_manifest(self):
+        for name, value, message in (("plugins/bin/hyperroute", None, "layout"),
+                                     ("plugins/bin/hyperroute", b"", "Empty"),
+                                     ("plugins/plugin.json", b"{}", "Incorrect PCM file"),
+                                     ("metadata.json", b"{}", "missing name"),
+                                     ("metadata.json", pcm.encode(pcm.metadata(LINUX, 0)), "install_size")):
+            path = self.package()
+            self.rewrite(path, name, lambda _: value)
+            with self.subTest(name=name), self.assertRaisesRegex(ValueError, message):
+                pcm.check(path, LINUX)
+        with self.assertRaisesRegex(ValueError, "name"):
+            pcm.check(path, "macos-arm64")
+        with zipfile.ZipFile(path, "a") as archive:
+            archive.writestr("../outside", b"x")
+        with self.assertRaisesRegex(ValueError, "layout"):
+            pcm.check(path, LINUX)
+
+    def test_incorrect_download_hash_or_size(self):
+        path = self.package()
+        side = path.with_suffix(".metadata.json")
+        for change in ({"download_size": 0}, {"download_sha256": "0" * 64}):
+            data = json.loads(side.read_bytes())
+            data["versions"][0].update(change)
+            side.write_bytes(pcm.encode(data))
+            with self.assertRaisesRegex(ValueError, "download metadata"):
+                pcm.check(path, LINUX)
+            self.package()
+
+    def test_unsigned_dry_run_and_reproducible_records(self):
+        config = self.folder / "CMakeFiles" / "test" / "CMakeCXXCompiler.cmake"
+        config.parent.mkdir(parents=True)
+        config.write_text('set(CMAKE_CXX_COMPILER_ID "GNU")\nset(CMAKE_CXX_COMPILER_VERSION "13")')
+        with redirect_stdout(io.StringIO()) as summary:
+            for platform in pcm.PLATFORMS:
+                self.releases(platform)
+                attest.main(self.args + ["--platform", platform, "--build", str(self.folder)])
+                manifest = json.loads((self.folder / f"{platform}.manifest.json").read_bytes())
+                self.assertEqual(manifest["signature"], "unsigned")
+                self.assertEqual(manifest["compiler"], "GNU 13")
+                self.assertEqual(len(manifest["sha256"]), 3)
+                for name, sha in manifest["sha256"].items():
+                    path = self.folder / name
+                    self.assertEqual(sha, hashlib.sha256(path.read_bytes()).hexdigest())
+                    bom = json.loads(path.with_suffix(".sbom.json").read_bytes())
+                    self.assertEqual((bom["bomFormat"], bom["specVersion"]), ("CycloneDX", "1.5"))
+                    app = bom["metadata"]["component"]
+                    self.assertEqual(app["hashes"][0]["content"], sha)
+                    self.assertEqual(app["licenses"][0]["license"]["id"], pcm.LICENSE)
+                    with zipfile.ZipFile(path) as archive:
+                        self.assertEqual({f["name"]: f["hashes"][0]["content"] for f in bom["components"]},
+                                         {n: hashlib.sha256(archive.read(n)).hexdigest() for n in archive.namelist()})
+                    statement = json.loads(path.with_suffix(".provenance.json").read_bytes())
+                    self.assertEqual(statement["subject"], [{"name": name, "digest": {"sha256": sha}}])
+                    self.assertEqual(statement["predicateType"], "https://slsa.dev/provenance/v1")
+                    deps = statement["predicate"]["buildDefinition"]["resolvedDependencies"]
+                    self.assertEqual(deps[0]["digest"]["gitCommit"], COMMIT)
+            # Verify regenerates the canonical bytes and compares every file.
+            attest.main(self.args + ["--verify"])
+        self.assertEqual(summary.getvalue().count("unsigned"), 6)
+        config.write_text("")
+        with self.assertRaisesRegex(ValueError, "compiler"):
+            attest.compiler(self.folder)
+
+    def test_mismatch_and_signature_status(self):
+        path = self.releases()
+        args = [self.folder, LINUX, COMMIT, "GNU", "unsigned"]
+        attest.process(*args)
+        path.with_suffix(".sbom.json").write_bytes(b"{}")
+        with self.assertRaisesRegex(ValueError, "record mismatch"):
+            attest.process(*args, verify=True)
+        cli = self.folder / f"hyperroute-v{pcm.VERSION}-{LINUX}.zip"
+        self.rewrite(cli, "hyperroute", lambda _: b"different")
+        with self.assertRaisesRegex(ValueError, "Router mismatch"):
+            attest.process(*args)
+        with self.assertRaisesRegex(ValueError, "signature"):
+            attest.process(*args[:-1], "signed")
+        with self.assertRaisesRegex(ValueError, "commit"):
+            attest.process(self.folder, LINUX, "main", "GNU", "unsigned")
+        for platform, state in (("windows-x86_64", "signed"), ("macos-arm64", "signed and notarized")):
+            self.releases(platform)
+            self.assertEqual(attest.process(self.folder, platform, COMMIT, "compiler", state),
+                             f"{platform} router: {state}")
+
+    def test_workflow_gates_and_notes(self):
+        text = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+        self.assertIn('if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_TYPE" == tag ]]', text)
+        self.assertIn('[[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/main ]]', text)
+        for os, secret in (("windows", "WINDOWS_SIGN_CERT_PFX"), ("macos", "MACOS_SIGN_CERT_P12")):
+            self.assertIn(f"secrets.{secret} != ''", text)
+            self.assertIn(f"steps.config.outputs.{os} == 'true'", text)
+        self.assertIn("steps.macos.outputs.signature || 'unsigned'", text)
+        self.assertIn('--signature "$SIGNATURE" | tee -a "$GITHUB_STEP_SUMMARY"', text)
+        self.assertIn("--notes-file notes.md", text)
+        self.assertIn("if: github.event_name == 'push' && github.ref_type == 'tag'", text)
+
+
+if __name__ == "__main__":
+    unittest.main()
