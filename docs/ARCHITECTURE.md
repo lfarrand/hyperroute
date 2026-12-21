@@ -1260,7 +1260,11 @@ The exact search must complete the net without a new conflict.
 It does not move other nets. `--no-cleanup` disables cleanup, via reduction and this search.
 
 **Off-grid pad access (item 41, C10).** With `--c10-pad-recovery`, the router tries the narrow-gap search after pull-tight and escape export.
-It adds local coordinates a quarter pitch on each side of the nearest terminals.
+For each layer and connection, the router tries up to 64 pairs of anchors on a common diagonal.
+It checks the direct track first. It then tries up to 32 quarter-pitch offsets per side on each axis.
+Each offset moves both ends of the diagonal. Two short tracks connect the ends to the anchors.
+
+If these trials fail, the grid search adds local coordinates a quarter pitch on each side of the nearest terminals.
 The pitch for this offset is the grid pitch with limits of 80 and 150 µm.
 The board grid and the previous copper stay fixed.
 The search uses one layer per path and adds no vias.

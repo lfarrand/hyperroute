@@ -2125,3 +2125,32 @@ TEST_CASE("A quarter pitch offset gives access to a rotated pad", "[c10][narrow_
     CHECK(krtest::copper_connected(b, res, sig));
     CHECK(kr::verify_routes(b, res, opt).empty());
 }
+
+TEST_CASE("C10 shifts the whole diagonal between two rotated pad rows", "[c10][narrow_gap]") {
+    auto b = make_rect_board(2, 12, 12, 150, 150);
+    const int rail = add_net(b, "rail");
+    const int other = add_net(b, "other");
+    add_pad(b, rail, "C1", "1", {4000, 7000}, 1, 200);
+    add_pad(b, rail, "C2", "1", {5500, 5500}, 1, 200);
+    // Only the negative offset has space. The two rows leave 30 um for the track center.
+    for (int i : {1, 2}) {
+        const double x = 4000 + 500 * i, y = 7000 - 500 * i;
+        add_pad(b, other, "R" + std::to_string(i), "1", {x, y}, 1, 200);
+        add_pad(b, other, "R" + std::to_string(i), "2", {x - 636.4, y - 636.4}, 1, 200);
+        add_pad(b, other, "R" + std::to_string(i), "3", {x + 318.2, y + 318.2}, 1, 200);
+    }
+    kr::RouteResult res;
+    res.grid_um = 80;
+    res.nets.resize(b.nets.size());
+    res.nets[rail].connections = 1;
+    kr::RouterOptions opt;
+    opt.c10_pad_recovery = true;
+    REQUIRE(kr::detail::recover_narrow_gaps(b, res, kr::detail::with_margin(opt)) == 1);
+    REQUIRE(res.nets[rail].wires.size() == 1);
+    const auto& path = res.nets[rail].wires.front().pts;
+    REQUIRE(path.size() == 4);
+    CHECK(path[1].x == Approx(3680));
+    CHECK(path[2].x == Approx(5180));
+    CHECK(krtest::copper_connected(b, res, rail));
+    CHECK(kr::verify_routes(b, res, opt).empty());
+}

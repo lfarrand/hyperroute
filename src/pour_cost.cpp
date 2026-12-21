@@ -577,6 +577,31 @@ int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOpt
     };
 
     const double base_pitch = std::clamp(result.grid_um > 0.0 ? result.grid_um : 100.0, 80.0, 150.0);
+    // An irregular X/Y grid can miss a straight channel between two rows of rotated pads.
+    // Offset both ends by the same amount. Each short lead is normal to the diagonal.
+    auto diagonal_bridge = [&](int net, int layer, double width, const std::vector<Vec2>& from,
+                               const std::vector<Vec2>& to) -> std::vector<Vec2> {
+        int pairs_left = 64;
+        for (Vec2 a : from) {
+            for (Vec2 b : to) {
+                const Vec2 d = b - a;
+                if (std::abs(d.x) < 0.1 || std::abs(std::abs(d.x) - std::abs(d.y)) > 0.05 ||
+                    norm(d) > kC10MaxDistanceUm) continue;
+                if (pairs_left-- == 0) return {};
+                if (clear_seg(net, layer, a, b, width)) return {a, b};
+                for (int step = 1; step <= 32; ++step) {
+                    const double offset = quantize_01um(step * base_pitch / 4);
+                    for (double dx : {-offset, offset}) {
+                        const Vec2 shift{dx, d.x * d.y > 0 ? -dx : dx};
+                        const Vec2 u = a + shift, v = b + shift;
+                        if (clear_seg(net, layer, a, u, width) && clear_seg(net, layer, v, b, width) &&
+                            clear_seg(net, layer, u, v, width)) return {a, u, v, b};
+                    }
+                }
+            }
+        }
+        return {};
+    };
     int total_recovered = 0;
 
     for (int net_id : open_nets) {
@@ -684,6 +709,15 @@ int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOpt
                     }
                 }
                 if (anchors_a.empty() || anchors_t.empty()) continue;
+                if (c10) {
+                    auto path = diagonal_bridge(net_id, layer, width, anchors_a, anchors_t);
+                    if (!path.empty()) {
+                        nr.wires.push_back({layer, width, std::move(path)});
+                        ++nr.connections_routed;
+                        joined_one = true;
+                        break;
+                    }
+                }
 
                 double best_d2 = std::numeric_limits<double>::infinity();
                 Vec2 best_pa = anchors_a.front(), best_pt = anchors_t.front();
