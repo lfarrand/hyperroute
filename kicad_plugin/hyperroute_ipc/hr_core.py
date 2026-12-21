@@ -102,6 +102,8 @@ def python_candidates(env, kicad_cli=None, platform=None, executable=None, base_
 
 def _run_cancellable_export(cmd, cancel_event, active_proc, timeout=600, popen=None):
     """Run one hr_bridge.py export subprocess with immediate cancellation support."""
+    if cancel_event is None:
+        cancel_event = threading.Event()
     popen_fn = subprocess.Popen if popen is None else popen
     kwargs = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, "text": True}
     if os.name == "nt" and hasattr(subprocess, "CREATE_NO_WINDOW"):
@@ -111,7 +113,7 @@ def _run_cancellable_export(cmd, cancel_event, active_proc, timeout=600, popen=N
     deadline = time.monotonic() + float(timeout)
     try:
         while True:
-            if cancel_event is not None and cancel_event.is_set():
+            if cancel_event.is_set():
                 try:
                     proc.terminate()
                 except OSError:
@@ -134,7 +136,7 @@ def _run_cancellable_export(cmd, cancel_event, active_proc, timeout=600, popen=N
                 except OSError:
                     pass
                 raise subprocess.TimeoutExpired(cmd, timeout)
-            time.sleep(0.02)
+            cancel_event.wait(0.02)
     finally:
         active_proc[0] = None
 
@@ -208,7 +210,8 @@ def export_dsn_async(board_copy, dsn, candidates, progress, *, runner=None, brid
     worker = threading.Thread(target=_worker, name="hyperroute-dsn-export", daemon=True)
     worker.start()
     wait_s = max(0.005, float(poll_s)) if poll_s and poll_s > 0 else 0.005
-    while not done_event.wait(timeout=wait_s):
+    # Only the UI thread can pump wx. Process pending Cancel even for a completed export.
+    while True:
         if not progress.pump():
             cancel_event.set()
             proc = active_proc[0]
@@ -219,6 +222,8 @@ def export_dsn_async(board_copy, dsn, candidates, progress, *, runner=None, brid
                     pass
             worker.join(timeout=0.5)
             raise Problem("Cancelled while exporting the board: nothing was changed.")
+        if done_event.wait(timeout=wait_s):
+            break
     worker.join(timeout=1.0)
     if cancel_event.is_set():
         raise Problem("Cancelled while exporting the board: nothing was changed.")

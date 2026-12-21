@@ -491,71 +491,72 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
         cls.pt = plugin_tabs
         cls.rp = route_preview
 
+    def test_export_pumps_ui_even_if_worker_already_finished(self):
+        import subprocess
+        import threading
+        from unittest import mock
+
+        # Force the worker to finish before the UI thread enters its first poll.
+        start = threading.Thread.start
+
+        def start_and_finish(worker):
+            start(worker)
+            worker.join()
+
+        progress = mock.Mock()
+        runner = mock.Mock(return_value=subprocess.CompletedProcess([], 0, '{"pour_nets": []}', ""))
+        with mock.patch.object(threading.Thread, "start", start_and_finish):
+            result = self.hr_core.export_dsn_async("b.kicad_pcb", "b.dsn", ["py"], progress, runner=runner)
+        self.assertEqual(result, ([], "py"))
+        progress.pump.assert_called_once_with()
+
     def test_worker_thread_export_pumps_ui_and_cancels_immediately(self):
         import subprocess
         import threading
-        import time
+        from unittest import mock
 
-        main_tid = threading.get_ident()
-        seen = {"worker_tid": None, "pumps": 0, "terminated": False}
+        ui_thread = threading.current_thread()
+        export_started = threading.Event()
+        release_export = threading.Event()
 
-        class SlowProgress:
-            def __init__(self, cancel_after=None):
-                self.cancel_after = cancel_after
+        def runner(cmd, **kw):
+            self.assertIsNot(threading.current_thread(), ui_thread)
+            export_started.set()
+            release_export.wait()
+            return subprocess.CompletedProcess(cmd, 0, '{"pour_nets": ["GND"]}', "")
 
-            def pump(self):
-                assert threading.get_ident() == main_tid
-                seen["pumps"] += 1
-                if self.cancel_after is not None and seen["pumps"] >= self.cancel_after:
-                    return False
-                return True
+        def pump():
+            self.assertIs(threading.current_thread(), ui_thread)
+            if export_started.is_set():
+                release_export.set()
+            return True
 
-        def slow_runner(cmd, **kw):
-            seen["worker_tid"] = threading.get_ident()
-            time.sleep(0.06)
-            return subprocess.CompletedProcess(cmd, 0, '{"pour_nets": ["GND"]}\n', "")
+        progress = mock.Mock()
+        progress.pump.side_effect = pump
+        result = self.hr_core.export_dsn_async("b.kicad_pcb", "b.dsn", ["py"], progress, runner=runner, poll_s=0)
+        self.assertEqual(result, (["GND"], "py"))
+        progress.pump.assert_called()
 
-        pour_nets, py = self.hr_core.export_dsn_async(
-            "b.kicad_pcb", "b.dsn", ["/usr/bin/python3"], SlowProgress(), runner=slow_runner, poll_s=0.01
-        )
-        self.assertEqual((pour_nets, py), (["GND"], "/usr/bin/python3"))
-        self.assertIsNotNone(seen["worker_tid"])
-        self.assertNotEqual(seen["worker_tid"], main_tid)
-        self.assertGreaterEqual(seen["pumps"], 1)
+        # Count only pumps after the worker has published the subprocess.
+        first_poll = threading.Event()
+        active_pumps = 0
+        proc = mock.Mock()
+        proc.poll.side_effect = first_poll.set
 
-        # Immediate Cancel terminates a long-running export subprocess via Popen without hanging.
-        class FakePopen:
-            def __init__(self, cmd, **kw):
-                self.cmd = cmd
-                self._terminated = False
+        def cancel_on_second_pump():
+            nonlocal active_pumps
+            self.assertIs(threading.current_thread(), ui_thread)
+            if first_poll.is_set():
+                active_pumps += 1
+            return active_pumps < 2
 
-            def poll(self):
-                return -15 if self._terminated else None
-
-            def terminate(self):
-                self._terminated = True
-                seen["terminated"] = True
-
-            def wait(self, timeout=None):
-                return -15
-
-            def kill(self):
-                self._terminated = True
-
-            def communicate(self):
-                return ("", "")
-
-        seen["pumps"] = 0
+        progress.pump.side_effect = cancel_on_second_pump
         with self.assertRaisesRegex(self.hr_core.Problem, "Cancelled while exporting"):
             self.hr_core.export_dsn_async(
-                "b.kicad_pcb",
-                "b.dsn",
-                ["/usr/bin/python3"],
-                SlowProgress(cancel_after=2),
-                poll_s=0.01,
-                popen=FakePopen,
+                "b.kicad_pcb", "b.dsn", ["py"], progress, poll_s=0, popen=mock.Mock(return_value=proc)
             )
-        self.assertTrue(seen["terminated"])
+        self.assertEqual(active_pumps, 2)
+        proc.terminate.assert_called()
 
     def test_live_board_native_zone_commit_single_undo_and_host_refusal(self):
         from unittest import mock
