@@ -1486,18 +1486,22 @@ bool KiCadVia::spans_layer(std::string_view layer) const {
 
 namespace {
 
-// Match KiCad's copper stack order: F.Cu, In1.Cu..InN.Cu, other .Cu, B.Cu.
-std::pair<int, int> copper_stack_rank(std::string_view name) {
-    if (name == "F.Cu") return {0, 0};
-    if (name == "B.Cu") return {2, 0};
+// Match KiCad's copper stack order: F.Cu, inner copper ordered by declared
+// KiCad layer ID (with canonical In1.Cu..InN.Cu name as tie-breaker), B.Cu.
+std::tuple<int, int, int> copper_layer_rank(const KiCadLayer& layer) {
+    const std::string_view name = layer.canonical_name;
+    if (name == "F.Cu") return {0, 0, 0};
+    if (name == "B.Cu") return {2, 0, 0};
+    int name_rank = std::numeric_limits<int>::max();
     if (name.size() > 5 && name.starts_with("In") && name.ends_with(".Cu")) {
         const std::string_view num = name.substr(2, name.size() - 5);
         int n = 0;
         const auto* end = num.data() + num.size();
         const auto [ptr, ec] = std::from_chars(num.data(), end, n);
-        if (ec == std::errc{} && ptr == end && n >= 0) return {1, n};
+        if (ec == std::errc{} && ptr == end && n >= 0) name_rank = n;
     }
-    return {1, std::numeric_limits<int>::max()};
+    const int id_rank = layer.id >= 0 ? layer.id : std::numeric_limits<int>::max();
+    return {1, id_rank, name_rank};
 }
 
 }  // namespace
@@ -1558,7 +1562,7 @@ std::vector<std::string> KiCadPcb::copper_layer_names() const {
         const bool b_has = b->copper_order >= 0;
         if (a_has != b_has) return a_has;
         if (a_has && a->copper_order != b->copper_order) return a->copper_order < b->copper_order;
-        return copper_stack_rank(a->canonical_name) < copper_stack_rank(b->canonical_name);
+        return copper_layer_rank(*a) < copper_layer_rank(*b);
     });
     std::vector<std::string> out;
     out.reserve(copper.size());
@@ -1768,8 +1772,7 @@ KiCadPcb read_kicad_pcb(std::string_view text, UnknownBoardToken policy) {
             pcb.layers.push_back(std::move(l));
         }
         std::stable_sort(copper_indices.begin(), copper_indices.end(), [&](std::size_t a, std::size_t b) {
-            return copper_stack_rank(pcb.layers[a].canonical_name) <
-                   copper_stack_rank(pcb.layers[b].canonical_name);
+            return copper_layer_rank(pcb.layers[a]) < copper_layer_rank(pcb.layers[b]);
         });
         for (std::size_t order = 0; order < copper_indices.size(); ++order) {
             pcb.layers[copper_indices[order]].copper_order = static_cast<int>(order);
