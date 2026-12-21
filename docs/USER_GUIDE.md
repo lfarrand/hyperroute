@@ -427,7 +427,8 @@ priority over the field. The resolver gives a named case (`--dc-cases`) priority
 load is specified, the placement loop uses the larger positive value from the cached
 rating and the inferred maximum, if available. It does not add these values. A generic `Power` field and the part value do not
 specify operating power. A part marked DNP adds no device heat. Its copper can still
-produce Joule heat. Temperatures are simulation results. They have no measurement validation.
+produce Joule heat. Temperatures are simulation results. The placement report gives a separate
+comparison with published measurements in `assumptions.validation_comparison`.
 
 ## Inspect the floorplan before placement
 
@@ -898,7 +899,10 @@ The CLI reads `PowerDissipation` and `FYTA_POWER` footprint fields when loading 
 The thermal model uses the rectangular copper domain and the solver's default cooling assumptions.
 
 Omit `--report` to send JSON to standard output. The HTML shows both outer faces in board coordinates.
-The peaks and areas include inner layers. The maps show simulations without measurement validation.
+The peaks and areas include inner layers. The maps show simulated temperatures.
+The JSON field `assumptions.validation_comparison` gives the [reference boards](../bench/sweeps/2026-12-20_item155-thermal-validation/README.md)
+and their signed errors in still air. A positive error means that the simulation gives a higher temperature than the reference.
+This comparison does not certify the temperature of a part on your board.
 Exit code 4 indicates a board, case or solver error. A failed simulation does not replace an earlier report.
 For an unknown field, the reader suggests a name if only one field differs by one edit.
 In this case, `--report` gives a JSON error with code `input.invalid`.

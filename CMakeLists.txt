@@ -49,6 +49,7 @@ add_library(kr_core STATIC
   src/part_data.cpp
   src/thermal_airflow.cpp
   src/thermal_dc.cpp
+  src/thermal_validation.cpp
   src/dc_cases.cpp
   src/vmin_signoff.cpp
   src/length_match.cpp
