@@ -28,16 +28,18 @@ It is not a PC speed measurement and does not close the 29-board PC kill gate (`
 | watchy | 14 / 14 | 48 / 47* | 12 -> 11 | 8.3% | 73 -> 73 | 286 -> 208 | 27.3% | 0 |
 | splitflap_driver | 0 / 0 | 0 / 0 | 3 -> 2 | 33.3% | 96 -> 96 | 347 -> 237 | 31.7% | 0 |
 | fb_t2q_human | 21 / 21 | 0 / 0 | 32 -> 26 | 18.8% | 115 -> 115 | 184 -> 109 | 40.8% | 0 |
-| **Total (12 boards)** | **82 / 82** | **0 new vs off** | **90 -> 68** | **24.4%** | **482 -> 482** | **2838 -> 1627** | **42.7%** | **79** |
+| **Total (12 boards)** | **82 / 82** | **48 / 47** | **90 -> 68** | **24.4%** | **482 -> 482** | **2838 -> 1627** | **42.7%** | **79** |
 
-\* Bare `kicad_roundtrip.py` ran `watchy` without its project-rule CLI flags (`48` violations off vs `47` on; `-1` delta, zero new violations).
+\* The screen counted 48 violations with the option off and 47 with it on.
+The corpus has no project file for `watchy`. The counts alone cannot identify new violations.
+The [29-board check](../2026-12-21_item139-29boards/README.md) found zero new violations in both runs.
 
 ## Key observations
 
-- **Connectivity and DRC:** All 12 boards kept the exact same unconnected count (`82 / 82`) and added zero new KiCad 10.0.9 DRC violations.
+- **Connectivity and DRC:** All 12 boards kept the exact same unconnected count (`82 / 82`) and did not increase the KiCad 10.0.9 DRC count.
 - **Determinism:** `interf_u` with `--route-tidy` gave byte-identical `.ses` output at 1 thread and 4 threads (`SHA-256` prefix `286899fb9b57025e`).
 - **Protected-intent guard:** Coupled USB differential-pair segments were automatically protected on `StickHub` (`50` refusals) and `esp_prog` (`29` refusals).
 - **Per-pass screen summary:**
   - `straight_pad_entry` reduced non-straight pad entries by `42.7%` overall (`17.7%` to `75.0%` across all 12 boards).
   - `jog_removal` reduced jogs by `24.4%` overall (`90 -> 68`, improving 7 of 8 boards that had jogs, and `>= 10%` on 6 of 8).
-  - `via_pair_removal` removed `0` via pairs on these 12 default-routed boards because `src/router_cleanup.cpp` already ran grid via-pair reduction before smoothing. The full 29-board PC run will decide whether each pass meets the `>= 10%` on `>= 20/29` boards kill gate after item 138 closes.
+  - `via_pair_removal` removed `0` via pairs on these 12 default-routed boards because `src/router_cleanup.cpp` already ran grid via-pair reduction before smoothing. The 29-board check confirmed this result.

@@ -9,6 +9,35 @@ python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600
 Every version's results are kept in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md), one table per
 version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
 
+## Item 112, designer comparison (19 December 2026)
+
+The [live check](../bench/sweeps/2026-12-21_item112-29boards/README.md) on 21 December 2026 used KiCad 10.0.9 and 16 threads.
+All 29 boards matched the saved routed counts, expansion counts and session hashes.
+The [live tables](BENCHMARK_HISTORY.md#live-comparison-on-21-december-2026) show both the clearance comparison and the designer survey.
+PC in use (functional/count verification only, zero wall-clock speed claims).
+
+The [history](BENCHMARK_HISTORY.md) shows all 29 saved results from `pc/0034` and
+`krt-boards/0027`. The two JSON supplements use the record names in each series'
+`designer-parity` folder. They include SHA-256 hashes of the original board, session
+and routed board. The old records have not changed. The new benchmark writes
+`designer_parity` directly into each HyperRoute result that has a routed board.
+
+To compare one pair, run `python3 tools/compare_routes.py survey ORIGINAL.kicad_pcb ROUTED.kicad_pcb`.
+Use two copies of the same board. The tool measures each segment and arc of positive
+length once for the minimum, median and maximum widths. It uses track length for the
+shares on inner layers and at widths of 0.4 mm or more. It compares median widths
+only for named nets with track on both boards. The via ratio is the result count
+divided by the original count. An empty set or a zero denominator gives `null`.
+A measured zero stays zero. Check the connection counts before you compare routes.
+Some original boards have only part of the routing.
+
+To repeat the offline check, use KiCad 10.0.9 Python and the two saved output folders
+from the default run at `80b3995a`. Run the [survey script](../bench/sweeps/2026-12-19_item112-designer-parity/survey.py)
+with the demo folder first and the KRT folder second. It checks each session against
+the item 94 hash, imports it into the saved stripped board and compares the copper
+with the saved result. It also checks the track counts, lengths and via counts against
+the records. Run `python3 tools/bench_history.py report` to update the page.
+
 ## Item 94, escape lanes (19 December 2026)
 
 The [29-board comparison](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md)
@@ -495,6 +524,85 @@ under each run. Schema 1 records render as before. `bench.py` prints a stage tab
 results, and `--threads 1,2,4,8,16` sweeps one board over thread counts (hyperroute only; a
 column per count, then a sweep table of time, speed-up and expansions, which must not change).
 Where the time goes is in [PERFORMANCE.md](PERFORMANCE.md).
+
+## Public large boards (item 132)
+
+The [six Antmicro projects](../bench/corpus/large/README.md) form the `large-boards`
+development series. The series has no regression gate. Keep it separate from the demos,
+KRT and the sealed evaluation. Lee's boards remain the requirement for Step W5.
+
+Use `python tools/corpus.py show bench/corpus/large` to check the source files and read
+the classes, rule limits and unsupported rules. Some custom rules have no router equivalent.
+Use KiCad to check the result against the original project rules.
+
+Run `python tools/corpus.py check-large-rules` with KiCad 10.0.9 Python.
+
+The harness sets the PolarFire drill to the project minimum of 150 µm on a temporary copy.
+It keeps the 450 µm pad. The Jetson 1 mm floor applies to all copper on 293 differential nets.
+The original rule applies only to zones on the same layer and excludes 93 USB nets.
+See the [input checks](../bench/corpus/large/README.md#custom-rules-and-through-drills).
+
+Use `tools/bench.py --boards bench/corpus/large` with a time limit and a JSON output file.
+Record the peak resident memory of each router process.
+Use `tools/bench_history.py record` with `--series large-boards`.
+A timeout without a session gives no evidence of how many connections the router can make.
+
+### First record, 21 December 2026
+
+[large-boards/0001](../bench/history/large-boards/0001_2026-12-21_item-132-large-boards_4e43dc9.json) uses HyperRoute `4e43dc93` on Lee's PC with Ubuntu 24.04 under WSL 2.
+**PC in use (functional/DRC/memory record, zero wall-clock speed claims).**
+The run used ordinary pages, `--threads 16` and `--time-limit-s 15`.
+All other router options kept their defaults except for the project rules.
+The external limit was 120 seconds per process.
+
+All six runs stopped early.
+
+The time limit applies to negotiation. The elapsed time includes setup and final work.
+The time limit can change the results between runs.
+GNU time `%M` gives the peak resident memory of each router process.
+The harness compared KiCad 10.0.9 DRC results before and after session import without a zone refill.
+
+| Board | KiCad connections | New DRC | Route (s) | Peak RSS (KiB) | Workers |
+|---|---:|---:|---:|---:|---:|
+| jetson-agx-thor-baseboard | 1,713 / 3,462 | 1 | 22.91 | 6,326,160 | 8 |
+| k410t-devboard | 1,721 / 3,231 | 1 | 22.86 | 5,846,328 | 9 |
+| lpddr4-test-board | 1,305 / 1,331 | 1 | 16.56 | 2,160,480 | 14 |
+| polarfire-som | 871 / 1,667 | 1 | 17.45 | 3,669,156 | 16 |
+| data-center-rdimm-ddr4-tester | 1,231 / 2,209 | 0 | 18.81 | 4,700,148 | 9 |
+| data-center-rdimm-ddr5-tester | 1,527 / 2,544 | 0 | 20.10 | 4,735,200 | 8 |
+
+KiCad counted 8,368 of 14,444 connections and four new errors.
+Reject the four affected sessions. The JSON record gives the items and coordinates.
+
+- Jetson has 0.1581 mm from the track on `Net-(D65-C)` to the J2 hole. The minimum is 0.2200 mm.
+- On Kintex, a 0.0500 mm VDC segment has an open end at (186.05, 182.7) mm on B.Cu.
+- LPDDR4 has 0.1665 mm from the shield track to the J1 hole. The minimum is 0.2500 mm.
+- The PolarFire solder mask aperture at Y5 pad 3 overlaps a via on `/Bottom Connector/PCIE.TXD0_P`.
+
+### Check with stricter copper clearance
+
+[large-boards/0002](../bench/history/large-boards/0002_2026-12-21_item-132-stricter-copper-floors_e6fda26.json) uses HyperRoute `e6fda265` with the same DSNs, time limits, thread request and page mode.
+**PC in use (functional/DRC/memory record, zero wall-clock speed claims).**
+For the four affected boards, the router used the project hole clearance as the minimum clearance for all copper.
+The `--min-clearance-um` values were 220 for Jetson, 200 for Kintex, 250 for LPDDR4 and 190 for PolarFire.
+The RDIMM options did not change.
+
+The new floors also changed the grids on the four boards.
+Each JSON row gives the grid size and the project options.
+KiCad used the same project files and stripped baselines for both runs.
+
+| Board | KiCad connections | New DRC | Route (s) | Peak RSS (KiB) | Workers |
+|---|---:|---:|---:|---:|---:|
+| jetson-agx-thor-baseboard | 2,060 / 3,462 | 0 | 18.28 | 5,099,280 | 13 |
+| k410t-devboard | 1,227 / 3,231 | 0 | 27.02 | 9,241,936 | 11 |
+| lpddr4-test-board | 1,258 / 1,331 | 0 | 15.73 | 2,894,552 | 16 |
+| polarfire-som | 835 / 1,667 | 0 | 16.07 | 3,232,408 | 16 |
+| data-center-rdimm-ddr4-tester | 1,330 / 2,209 | 0 | 17.13 | 5,049,128 | 9 |
+| data-center-rdimm-ddr5-tester | 1,285 / 2,544 | 0 | 18.05 | 5,012,648 | 8 |
+
+KiCad counted 7,995 of 14,444 connections and no new DRC violations.
+The stricter floors can prevent valid routes. This result does not clear the errors at the original limits.
+The cap can change which connections the router attempts. Do not infer the cause of a change from these two runs.
 
 ## A corpus of your own boards
 

@@ -10,6 +10,8 @@
   "candidate_binary_sha256": "43e6e7e2ea02b96fea5377794c413f1d05316321647240706d986217635e2ef4",
   "minimum_percent": 10,
   "minimum_boards": 20,
+  "retained_commit": "be0e3d020b1580648743a47f22858ad6b245988e",
+  "retained_binary_sha256": "443374d564db5ed0125a82fa26392ceed973f8c5c1e68656987df1f0c85cb5b5",
   "summary": {
     "jog_removal": {
       "before": 622,
@@ -24,6 +26,11 @@
     "straight_pad_entry": {
       "before": 11360,
       "after": 7418,
+      "qualifying_boards": 27
+    },
+    "retained": {
+      "before": 11361,
+      "after": 7417,
       "qualifying_boards": 27
     }
   },
@@ -105,7 +112,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "346ed2c288af58b0c504b2053f4a0dbf57f836d2d8c633c7a8fead7ef7b09f02"
+      "dsn_body_sha256": "346ed2c288af58b0c504b2053f4a0dbf57f836d2d8c633c7a8fead7ef7b09f02",
+      "retained": {
+        "routed": 20,
+        "connections": 20,
+        "unconnected": 0,
+        "new_drc": 0,
+        "ses": "963c919732fc279edd2a30e27fe59b4c82e6a15cbfb16328a45d180a5ee3b750",
+        "expansions": 51955,
+        "router_routed": 20,
+        "straight_pad_entry": {
+          "before": 40,
+          "after": 10,
+          "percent": 75.0,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 0,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 0
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "963c919732fc279edd2a30e27fe59b4c82e6a15cbfb16328a45d180a5ee3b750",
+            "expansions": 51955,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "963c919732fc279edd2a30e27fe59b4c82e6a15cbfb16328a45d180a5ee3b750",
+            "expansions": 51955,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "interf_u",
@@ -184,7 +226,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "4698ca88c3831e8f78a529a523efe4f0240e6e897828cf0ad20794aacee23aba"
+      "dsn_body_sha256": "4698ca88c3831e8f78a529a523efe4f0240e6e897828cf0ad20794aacee23aba",
+      "retained": {
+        "routed": 198,
+        "connections": 200,
+        "unconnected": 2,
+        "new_drc": 0,
+        "ses": "ce7c18996b4ba6c19c6c25f95dad554e8ac03c26fc9c8444d28e1de6fa6776fb",
+        "expansions": 32889047,
+        "router_routed": 198,
+        "straight_pad_entry": {
+          "before": 387,
+          "after": 133,
+          "percent": 65.633,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 0,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 0
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "ce7c18996b4ba6c19c6c25f95dad554e8ac03c26fc9c8444d28e1de6fa6776fb",
+            "expansions": 32889047,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "ce7c18996b4ba6c19c6c25f95dad554e8ac03c26fc9c8444d28e1de6fa6776fb",
+            "expansions": 32889047,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "pic_programmer",
@@ -263,7 +340,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "0a75c58bc99c605b355c51365e963c716545eb5f9ceed6f6acb508746fcdb30c"
+      "dsn_body_sha256": "0a75c58bc99c605b355c51365e963c716545eb5f9ceed6f6acb508746fcdb30c",
+      "retained": {
+        "routed": 125,
+        "connections": 125,
+        "unconnected": 0,
+        "new_drc": 0,
+        "ses": "c78d511b1fbd8f2898ce91dbfb28d806aaa09fcfd104d9e774740eacb7ed15e7",
+        "expansions": 3247439,
+        "router_routed": 125,
+        "straight_pad_entry": {
+          "before": 236,
+          "after": 136,
+          "percent": 42.373,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 0,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 0
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "c78d511b1fbd8f2898ce91dbfb28d806aaa09fcfd104d9e774740eacb7ed15e7",
+            "expansions": 3247439,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "c78d511b1fbd8f2898ce91dbfb28d806aaa09fcfd104d9e774740eacb7ed15e7",
+            "expansions": 3247439,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "StickHub",
@@ -342,7 +454,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "d87bc702fe428ea345c131a36a641f37495872c542105d25ad145085f453f942"
+      "dsn_body_sha256": "d87bc702fe428ea345c131a36a641f37495872c542105d25ad145085f453f942",
+      "retained": {
+        "routed": 222,
+        "connections": 226,
+        "unconnected": 4,
+        "new_drc": 0,
+        "ses": "323bea9f4ff3a7d7b6c49db8a2cbfbc7cf38be1ae2fe4fd4bce844d8f0f233d5",
+        "expansions": 8840897,
+        "router_routed": 222,
+        "straight_pad_entry": {
+          "before": 378,
+          "after": 311,
+          "percent": 17.725,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 14,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 14
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "323bea9f4ff3a7d7b6c49db8a2cbfbc7cf38be1ae2fe4fd4bce844d8f0f233d5",
+            "expansions": 8840897,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "323bea9f4ff3a7d7b6c49db8a2cbfbc7cf38be1ae2fe4fd4bce844d8f0f233d5",
+            "expansions": 8840897,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "multichannel_mixer-unrouted",
@@ -412,7 +559,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "9909eddcfc2bc6d4cbb9f38886af9da704463fbb12c299ed6790dec204da587c"
+      "dsn_body_sha256": "9909eddcfc2bc6d4cbb9f38886af9da704463fbb12c299ed6790dec204da587c",
+      "retained": {
+        "routed": 160,
+        "connections": 160,
+        "unconnected": 0,
+        "new_drc": 0,
+        "ses": "62de1df88c5927d342359ad4634cab50001135549f9a1ce5a6210a68b53188f6",
+        "expansions": 4342918,
+        "router_routed": 160,
+        "straight_pad_entry": {
+          "before": 310,
+          "after": 163,
+          "percent": 47.419,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 0,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 0
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "62de1df88c5927d342359ad4634cab50001135549f9a1ce5a6210a68b53188f6",
+            "expansions": 4342918,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "62de1df88c5927d342359ad4634cab50001135549f9a1ce5a6210a68b53188f6",
+            "expansions": 4342918,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "complex_hierarchy",
@@ -491,7 +673,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "eaa9989f8eb8d060f717ac1f3dcb9f5a708ed48f4f0a6cb77301ab6f9b009b51"
+      "dsn_body_sha256": "eaa9989f8eb8d060f717ac1f3dcb9f5a708ed48f4f0a6cb77301ab6f9b009b51",
+      "retained": {
+        "routed": 112,
+        "connections": 112,
+        "unconnected": 0,
+        "new_drc": 0,
+        "ses": "4cc893308333fea398477ec2720bbcdb462e4726fa57f537a7cd29005a3a188c",
+        "expansions": 1029658,
+        "router_routed": 112,
+        "straight_pad_entry": {
+          "before": 221,
+          "after": 81,
+          "percent": 63.348,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 0,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 0
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "4cc893308333fea398477ec2720bbcdb462e4726fa57f537a7cd29005a3a188c",
+            "expansions": 1029658,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "4cc893308333fea398477ec2720bbcdb462e4726fa57f537a7cd29005a3a188c",
+            "expansions": 1029658,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "kit-dev-coldfire-xilinx_5213",
@@ -570,7 +787,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "cbfc54e2441c8def97d41d17da63f9379d9c827125c8dbec5ea5d04056a35a18"
+      "dsn_body_sha256": "cbfc54e2441c8def97d41d17da63f9379d9c827125c8dbec5ea5d04056a35a18",
+      "retained": {
+        "routed": 534,
+        "connections": 534,
+        "unconnected": 0,
+        "new_drc": 0,
+        "ses": "bfebfc7efc448f7eddaade71d1bc0369616df220cf7594d27a941eda5e0d6665",
+        "expansions": 251654514,
+        "router_routed": 534,
+        "straight_pad_entry": {
+          "before": 792,
+          "after": 441,
+          "percent": 44.318,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 0,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 0
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "bfebfc7efc448f7eddaade71d1bc0369616df220cf7594d27a941eda5e0d6665",
+            "expansions": 251654514,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "bfebfc7efc448f7eddaade71d1bc0369616df220cf7594d27a941eda5e0d6665",
+            "expansions": 251654514,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "video",
@@ -649,7 +901,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "23f2838c5c5d8ea162da00352672cca2fce225295698c6a4527f70b0f702d94b"
+      "dsn_body_sha256": "23f2838c5c5d8ea162da00352672cca2fce225295698c6a4527f70b0f702d94b",
+      "retained": {
+        "routed": 1434,
+        "connections": 1458,
+        "unconnected": 24,
+        "new_drc": 0,
+        "ses": "de4ca6b7e1a27c20ebdeb85672f2df8f7a3f8a46a7058be1581cf3629659705a",
+        "expansions": 1003230893,
+        "router_routed": 1434,
+        "straight_pad_entry": {
+          "before": 2503,
+          "after": 1567,
+          "percent": 37.395,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 0,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 0
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "de4ca6b7e1a27c20ebdeb85672f2df8f7a3f8a46a7058be1581cf3629659705a",
+            "expansions": 1003230893,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "de4ca6b7e1a27c20ebdeb85672f2df8f7a3f8a46a7058be1581cf3629659705a",
+            "expansions": 1003230893,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "cap_chain",
@@ -719,7 +1006,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "e39c979d83ae5b01820caa13527cdf165be6613b53628354d357b48379aa250d"
+      "dsn_body_sha256": "e39c979d83ae5b01820caa13527cdf165be6613b53628354d357b48379aa250d",
+      "retained": {
+        "routed": 4,
+        "connections": 4,
+        "unconnected": 0,
+        "new_drc": 0,
+        "ses": "9db648a043f31c05921de0e3c26fd74eb7ec71c5999d5d284772958744539970",
+        "expansions": 3252,
+        "router_routed": 4,
+        "straight_pad_entry": {
+          "before": 8,
+          "after": 0,
+          "percent": 100.0,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 0,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 0
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "9db648a043f31c05921de0e3c26fd74eb7ec71c5999d5d284772958744539970",
+            "expansions": 3252,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "9db648a043f31c05921de0e3c26fd74eb7ec71c5999d5d284772958744539970",
+            "expansions": 3252,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "esp_prog",
@@ -789,7 +1111,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "34e55b4398169ad1b24d5d996daa7ef0fb52bbd42f84bc5ec63600ed903aea41"
+      "dsn_body_sha256": "34e55b4398169ad1b24d5d996daa7ef0fb52bbd42f84bc5ec63600ed903aea41",
+      "retained": {
+        "routed": 45,
+        "connections": 46,
+        "unconnected": 1,
+        "new_drc": 0,
+        "ses": "0a7fcf1953b89e5ed93986aa656a2455c1762bf2a71e0a3c0d4c991d6ae231bb",
+        "expansions": 880948,
+        "router_routed": 45,
+        "straight_pad_entry": {
+          "before": 76,
+          "after": 37,
+          "percent": 51.316,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 4,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 4
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "0a7fcf1953b89e5ed93986aa656a2455c1762bf2a71e0a3c0d4c991d6ae231bb",
+            "expansions": 880948,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "0a7fcf1953b89e5ed93986aa656a2455c1762bf2a71e0a3c0d4c991d6ae231bb",
+            "expansions": 880948,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "fb_t2q_fresh",
@@ -868,7 +1225,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "7f79e3c66e05c8537acf70fc20e15421c64b9bab5f0fca97e218a057e9b5afe5"
+      "dsn_body_sha256": "7f79e3c66e05c8537acf70fc20e15421c64b9bab5f0fca97e218a057e9b5afe5",
+      "retained": {
+        "routed": 115,
+        "connections": 139,
+        "unconnected": 24,
+        "new_drc": 0,
+        "ses": "8cd07c87dae66a96abe067f34bc4b5266d43ba06ab42330f2c652548b295a7af",
+        "expansions": 155665937,
+        "router_routed": 115,
+        "straight_pad_entry": {
+          "before": 176,
+          "after": 101,
+          "percent": 42.614,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 0,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 0
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "8cd07c87dae66a96abe067f34bc4b5266d43ba06ab42330f2c652548b295a7af",
+            "expansions": 155665937,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "8cd07c87dae66a96abe067f34bc4b5266d43ba06ab42330f2c652548b295a7af",
+            "expansions": 155665937,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "fb_t2q_human",
@@ -947,7 +1339,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "a15c15627546a9663b05719813af12d0ac5abb6d117b7c3ad98df3afb320aa1e"
+      "dsn_body_sha256": "a15c15627546a9663b05719813af12d0ac5abb6d117b7c3ad98df3afb320aa1e",
+      "retained": {
+        "routed": 118,
+        "connections": 139,
+        "unconnected": 21,
+        "new_drc": 0,
+        "ses": "adde6c84f42da340f12d8e0e2ed2c92cc79287643462384d0b98f54171118319",
+        "expansions": 127439869,
+        "router_routed": 118,
+        "straight_pad_entry": {
+          "before": 184,
+          "after": 114,
+          "percent": 38.043,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 0,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 0
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "adde6c84f42da340f12d8e0e2ed2c92cc79287643462384d0b98f54171118319",
+            "expansions": 127439869,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "adde6c84f42da340f12d8e0e2ed2c92cc79287643462384d0b98f54171118319",
+            "expansions": 127439869,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "fb_t2q_pairs",
@@ -1026,7 +1453,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "7f79e3c66e05c8537acf70fc20e15421c64b9bab5f0fca97e218a057e9b5afe5"
+      "dsn_body_sha256": "7f79e3c66e05c8537acf70fc20e15421c64b9bab5f0fca97e218a057e9b5afe5",
+      "retained": {
+        "routed": 115,
+        "connections": 139,
+        "unconnected": 24,
+        "new_drc": 0,
+        "ses": "3472d9f0c0b44735407bdf12e46c1bd34885f3886b352c31d8c6ed178fa1c15d",
+        "expansions": 155665937,
+        "router_routed": 115,
+        "straight_pad_entry": {
+          "before": 176,
+          "after": 101,
+          "percent": 42.614,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 0,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 0
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "3472d9f0c0b44735407bdf12e46c1bd34885f3886b352c31d8c6ed178fa1c15d",
+            "expansions": 155665937,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "3472d9f0c0b44735407bdf12e46c1bd34885f3886b352c31d8c6ed178fa1c15d",
+            "expansions": 155665937,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "fb_t2q_pairs2",
@@ -1105,7 +1567,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "30e12b6ae997c34e98fca61f75c978295f496ad811bf733e9366d44e22ee91f5"
+      "dsn_body_sha256": "30e12b6ae997c34e98fca61f75c978295f496ad811bf733e9366d44e22ee91f5",
+      "retained": {
+        "routed": 118,
+        "connections": 139,
+        "unconnected": 21,
+        "new_drc": 0,
+        "ses": "981ea158c0351b0aca382c7e2d8db7867a6cf06454638a692ac277c8e764dde8",
+        "expansions": 117590150,
+        "router_routed": 118,
+        "straight_pad_entry": {
+          "before": 177,
+          "after": 103,
+          "percent": 41.808,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 0,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 0
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "981ea158c0351b0aca382c7e2d8db7867a6cf06454638a692ac277c8e764dde8",
+            "expansions": 117590150,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "981ea158c0351b0aca382c7e2d8db7867a6cf06454638a692ac277c8e764dde8",
+            "expansions": 117590150,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "flat_hierarchy",
@@ -1184,7 +1681,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "7943292b32af6a02ae31a03b5e76774bd0b3e374480cb4d5f1d31af69f07c00f"
+      "dsn_body_sha256": "7943292b32af6a02ae31a03b5e76774bd0b3e374480cb4d5f1d31af69f07c00f",
+      "retained": {
+        "routed": 127,
+        "connections": 127,
+        "unconnected": 0,
+        "new_drc": 0,
+        "ses": "ec3e4fcf84aefc2c00347dec38aaaa98923e58da2069d1dc51eddce353fc9d2e",
+        "expansions": 5283358,
+        "router_routed": 127,
+        "straight_pad_entry": {
+          "before": 245,
+          "after": 145,
+          "percent": 40.816,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 0,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 0
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "ec3e4fcf84aefc2c00347dec38aaaa98923e58da2069d1dc51eddce353fc9d2e",
+            "expansions": 5283358,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "ec3e4fcf84aefc2c00347dec38aaaa98923e58da2069d1dc51eddce353fc9d2e",
+            "expansions": 5283358,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "glasgow_revC",
@@ -1263,7 +1795,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "0003b74ffe848db4cb955c1964d00a1809b9467879c2aa84804f51126c6f7a7b"
+      "dsn_body_sha256": "0003b74ffe848db4cb955c1964d00a1809b9467879c2aa84804f51126c6f7a7b",
+      "retained": {
+        "routed": 745,
+        "connections": 811,
+        "unconnected": 66,
+        "new_drc": 0,
+        "ses": "52f1770c1a64c2c5c2ca63d2ddd636a6d8dabbbaa8f74eb6efea7809d5113d67",
+        "expansions": 221876514,
+        "router_routed": 813,
+        "straight_pad_entry": {
+          "before": 1305,
+          "after": 886,
+          "percent": 32.107,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 22,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 22
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "52f1770c1a64c2c5c2ca63d2ddd636a6d8dabbbaa8f74eb6efea7809d5113d67",
+            "expansions": 221876514,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "52f1770c1a64c2c5c2ca63d2ddd636a6d8dabbbaa8f74eb6efea7809d5113d67",
+            "expansions": 221876514,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "haasoscope_pro_max_test",
@@ -1333,7 +1900,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "a8d7dcf34c2e812b39cb0561b9c1e76a4b0603cbd56239fac02df4f52f4a1396"
+      "dsn_body_sha256": "a8d7dcf34c2e812b39cb0561b9c1e76a4b0603cbd56239fac02df4f52f4a1396",
+      "retained": {
+        "routed": 336,
+        "connections": 544,
+        "unconnected": 208,
+        "new_drc": 0,
+        "ses": "b55a473823896f02c6b6e8854d7a499fe421acfdbeca3a744f5525686030f023",
+        "expansions": 2043978323,
+        "router_routed": 336,
+        "straight_pad_entry": {
+          "before": 468,
+          "after": 414,
+          "percent": 11.538,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 2,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 2
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "b55a473823896f02c6b6e8854d7a499fe421acfdbeca3a744f5525686030f023",
+            "expansions": 2043978323,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "b55a473823896f02c6b6e8854d7a499fe421acfdbeca3a744f5525686030f023",
+            "expansions": 2043978323,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "lvds_converter_dualclk",
@@ -1403,7 +2005,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "c7a37aa80889224c5feab2a1af6d8336d211fd647b253d2cb06a69b30ab43a00"
+      "dsn_body_sha256": "c7a37aa80889224c5feab2a1af6d8336d211fd647b253d2cb06a69b30ab43a00",
+      "retained": {
+        "routed": 54,
+        "connections": 54,
+        "unconnected": 0,
+        "new_drc": 0,
+        "ses": "1d1bf85c995f345269809b9c2f413f4850b63d0c274afb6b218daee5efcf02ab",
+        "expansions": 1547820,
+        "router_routed": 54,
+        "straight_pad_entry": {
+          "before": 95,
+          "after": 56,
+          "percent": 41.053,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 10,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 10
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "1d1bf85c995f345269809b9c2f413f4850b63d0c274afb6b218daee5efcf02ab",
+            "expansions": 1547820,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "1d1bf85c995f345269809b9c2f413f4850b63d0c274afb6b218daee5efcf02ab",
+            "expansions": 1547820,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "orangecrab_ext_pll",
@@ -1473,7 +2110,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "c03fa9ee16e4961948dbddf25607a7b76548f4797dee96efc2f2d933d4fb7a63"
+      "dsn_body_sha256": "c03fa9ee16e4961948dbddf25607a7b76548f4797dee96efc2f2d933d4fb7a63",
+      "retained": {
+        "routed": 548,
+        "connections": 735,
+        "unconnected": 187,
+        "new_drc": 0,
+        "ses": "de23fbba1cae0c5496e7e6a7418210d2555b9c718ce10582a353f92e304fc9d1",
+        "expansions": 249558079,
+        "router_routed": 553,
+        "straight_pad_entry": {
+          "before": 829,
+          "after": 706,
+          "percent": 14.837,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 9,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 9
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "de23fbba1cae0c5496e7e6a7418210d2555b9c718ce10582a353f92e304fc9d1",
+            "expansions": 249558079,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "de23fbba1cae0c5496e7e6a7418210d2555b9c718ce10582a353f92e304fc9d1",
+            "expansions": 249558079,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "qfn_csi_underpad_diff",
@@ -1543,7 +2215,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "36db2ecff399039a90c791b53c0960ad1af9110a0707d18c81f0ca534ba2d97c"
+      "dsn_body_sha256": "36db2ecff399039a90c791b53c0960ad1af9110a0707d18c81f0ca534ba2d97c",
+      "retained": {
+        "routed": 4,
+        "connections": 4,
+        "unconnected": 0,
+        "new_drc": 0,
+        "ses": "d48cbee97f4994c62964f31da9371755dd354b3b23bf0f7f77718b5cc24a42f6",
+        "expansions": 1511886,
+        "router_routed": 4,
+        "straight_pad_entry": {
+          "before": 8,
+          "after": 4,
+          "percent": 50.0,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 4,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 4
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "d48cbee97f4994c62964f31da9371755dd354b3b23bf0f7f77718b5cc24a42f6",
+            "expansions": 1511886,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "d48cbee97f4994c62964f31da9371755dd354b3b23bf0f7f77718b5cc24a42f6",
+            "expansions": 1511886,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "qfn_diffpair_escape",
@@ -1613,7 +2320,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "4aef48f3a67ccd3ff42802e0118c37f79e2a7ef43849a96d5f57f7e3b02085fc"
+      "dsn_body_sha256": "4aef48f3a67ccd3ff42802e0118c37f79e2a7ef43849a96d5f57f7e3b02085fc",
+      "retained": {
+        "routed": 1,
+        "connections": 1,
+        "unconnected": 0,
+        "new_drc": 0,
+        "ses": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+        "expansions": 4,
+        "router_routed": 1,
+        "straight_pad_entry": {
+          "before": 2,
+          "after": 2,
+          "percent": 0.0,
+          "qualified": false,
+          "accepted": false,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 0,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 0
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+            "expansions": 4,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+            "expansions": 4,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "qfn_interior_pads",
@@ -1683,7 +2425,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "55870b8646dbba2c72ddc18b9ebd894d3b841096bf5e4c7d79e1603a2422efe0"
+      "dsn_body_sha256": "55870b8646dbba2c72ddc18b9ebd894d3b841096bf5e4c7d79e1603a2422efe0",
+      "retained": {
+        "routed": 3,
+        "connections": 3,
+        "unconnected": 0,
+        "new_drc": 0,
+        "ses": "c0748c4f4219749bea7c7b091d6e80a079e49368533b7091fcf78064c6a4e23b",
+        "expansions": 38,
+        "router_routed": 3,
+        "straight_pad_entry": {
+          "before": 6,
+          "after": 2,
+          "percent": 66.667,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 0,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 0
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "c0748c4f4219749bea7c7b091d6e80a079e49368533b7091fcf78064c6a4e23b",
+            "expansions": 38,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "c0748c4f4219749bea7c7b091d6e80a079e49368533b7091fcf78064c6a4e23b",
+            "expansions": 38,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "qfn_underpad_coupling",
@@ -1753,7 +2530,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "f3f86767881400d894748d0af85250b9e2cc992e08185a7e0d230dcbf38ec5d9"
+      "dsn_body_sha256": "f3f86767881400d894748d0af85250b9e2cc992e08185a7e0d230dcbf38ec5d9",
+      "retained": {
+        "routed": 0,
+        "connections": 0,
+        "unconnected": 0,
+        "new_drc": 0,
+        "ses": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+        "expansions": 0,
+        "router_routed": 0,
+        "straight_pad_entry": {
+          "before": 0,
+          "after": 0,
+          "percent": null,
+          "qualified": false,
+          "accepted": false,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 0,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 0
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+            "expansions": 0,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+            "expansions": 0,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "rp2350_fpga_eensy_prePlane",
@@ -1823,7 +2635,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "c22bba1c4549b4cb0dee374546b6537dd072a47aa8ae02276feaf6f66e503b37"
+      "dsn_body_sha256": "c22bba1c4549b4cb0dee374546b6537dd072a47aa8ae02276feaf6f66e503b37",
+      "retained": {
+        "routed": 181,
+        "connections": 227,
+        "unconnected": 46,
+        "new_drc": 0,
+        "ses": "818d475796f16027a23393fbd4b6f9515570a39c7d6346b5e166dad35af1a52d",
+        "expansions": 109520446,
+        "router_routed": 195,
+        "straight_pad_entry": {
+          "before": 293,
+          "after": 235,
+          "percent": 19.795,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 0,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 0
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "818d475796f16027a23393fbd4b6f9515570a39c7d6346b5e166dad35af1a52d",
+            "expansions": 109520446,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "818d475796f16027a23393fbd4b6f9515570a39c7d6346b5e166dad35af1a52d",
+            "expansions": 109520446,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "sonde_u",
@@ -1893,7 +2740,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "cabd9362078512d06f2992f3563d8b87c0622e86a8ba21e9272f40ae35d5b7d2"
+      "dsn_body_sha256": "cabd9362078512d06f2992f3563d8b87c0622e86a8ba21e9272f40ae35d5b7d2",
+      "retained": {
+        "routed": 66,
+        "connections": 66,
+        "unconnected": 0,
+        "new_drc": 0,
+        "ses": "a060d284250e8b11ce56344fe09cb4daf2edd0401d47ac1b40c23c43f05df294",
+        "expansions": 1221785,
+        "router_routed": 66,
+        "straight_pad_entry": {
+          "before": 128,
+          "after": 57,
+          "percent": 55.469,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 0,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 0
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "a060d284250e8b11ce56344fe09cb4daf2edd0401d47ac1b40c23c43f05df294",
+            "expansions": 1221785,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "a060d284250e8b11ce56344fe09cb4daf2edd0401d47ac1b40c23c43f05df294",
+            "expansions": 1221785,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "splitflap_driver",
@@ -1963,7 +2845,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "0ba1907e543cff105bf372a1886c1d1a1a481e3948972021a9fbe7d0253e3085"
+      "dsn_body_sha256": "0ba1907e543cff105bf372a1886c1d1a1a481e3948972021a9fbe7d0253e3085",
+      "retained": {
+        "routed": 201,
+        "connections": 201,
+        "unconnected": 0,
+        "new_drc": 0,
+        "ses": "e60f55d117fdb76c444d00a1d76449eab89ce363c1068f4571910f052f1bd88a",
+        "expansions": 9764432,
+        "router_routed": 201,
+        "straight_pad_entry": {
+          "before": 347,
+          "after": 237,
+          "percent": 31.7,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 0,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 0
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "e60f55d117fdb76c444d00a1d76449eab89ce363c1068f4571910f052f1bd88a",
+            "expansions": 9764432,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "e60f55d117fdb76c444d00a1d76449eab89ce363c1068f4571910f052f1bd88a",
+            "expansions": 9764432,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "tigard",
@@ -2033,7 +2950,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "9723e6494164099561e1e142aa28baf93e413f19a19e240779e9e6c954404e15"
+      "dsn_body_sha256": "9723e6494164099561e1e142aa28baf93e413f19a19e240779e9e6c954404e15",
+      "retained": {
+        "routed": 290,
+        "connections": 290,
+        "unconnected": 0,
+        "new_drc": 0,
+        "ses": "f0625e427d0a3c10883af9ea5e7c7364796ca65dda0c586d82166b46eabcef94",
+        "expansions": 16381098,
+        "router_routed": 311,
+        "straight_pad_entry": {
+          "before": 506,
+          "after": 332,
+          "percent": 34.387,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 0,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 0
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "f0625e427d0a3c10883af9ea5e7c7364796ca65dda0c586d82166b46eabcef94",
+            "expansions": 16381098,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "f0625e427d0a3c10883af9ea5e7c7364796ca65dda0c586d82166b46eabcef94",
+            "expansions": 16381098,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "ulx3s",
@@ -2103,7 +3055,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "e11ff9533719c38da06c95a8afe8bef592c05235e863a617183aaff03ef32480"
+      "dsn_body_sha256": "e11ff9533719c38da06c95a8afe8bef592c05235e863a617183aaff03ef32480",
+      "retained": {
+        "routed": 691,
+        "connections": 827,
+        "unconnected": 136,
+        "new_drc": 0,
+        "ses": "591fa835eafb4e097e03e9a28ebf8624e7d574850843cc107c5b73100f1a39e6",
+        "expansions": 578770111,
+        "router_routed": 695,
+        "straight_pad_entry": {
+          "before": 1179,
+          "after": 835,
+          "percent": 29.177,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 18,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 18
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "591fa835eafb4e097e03e9a28ebf8624e7d574850843cc107c5b73100f1a39e6",
+            "expansions": 578770111,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "591fa835eafb4e097e03e9a28ebf8624e7d574850843cc107c5b73100f1a39e6",
+            "expansions": 578770111,
+            "tidy_report_equal": true
+          }
+        }
+      }
     },
     {
       "board": "watchy",
@@ -2173,7 +3160,42 @@
       },
       "open_nets_equal": true,
       "clean": true,
-      "dsn_body_sha256": "49c41757c3044f8684347ac8e1bc1dad6ec23f572231c5067d0700b2cc3dc1db"
+      "dsn_body_sha256": "49c41757c3044f8684347ac8e1bc1dad6ec23f572231c5067d0700b2cc3dc1db",
+      "retained": {
+        "routed": 178,
+        "connections": 192,
+        "unconnected": 14,
+        "new_drc": 0,
+        "ses": "02359393063e857b90d63726dc8fc33c6a7301a142d3c13b97e06aed507ced6c",
+        "expansions": 7169693,
+        "router_routed": 178,
+        "straight_pad_entry": {
+          "before": 286,
+          "after": 208,
+          "percent": 27.273,
+          "qualified": true,
+          "accepted": true,
+          "protected": {
+            "tuned": 0,
+            "diff_pair": 0,
+            "locked_or_kept": 0,
+            "teardrop": 0,
+            "total": 0
+          }
+        },
+        "determinism": {
+          "1": {
+            "ses": "02359393063e857b90d63726dc8fc33c6a7301a142d3c13b97e06aed507ced6c",
+            "expansions": 7169693,
+            "tidy_report_equal": true
+          },
+          "4": {
+            "ses": "02359393063e857b90d63726dc8fc33c6a7301a142d3c13b97e06aed507ced6c",
+            "expansions": 7169693,
+            "tidy_report_equal": true
+          }
+        }
+      }
     }
   ]
 }

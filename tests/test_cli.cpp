@@ -144,6 +144,10 @@ TEST_CASE("cli: help, version and usage errors", "[cli]") {
     const auto unknown = cli({"--threads", "4", "--route-tidy", "--fab-tier", "hdi", "--bogus"});
     CHECK(unknown.code == kExitUsage);
     CHECK_THAT(unknown.err, StartsWith("error: unknown option '--bogus'"));
+    const auto mixed = cli({"--stall-iterations", "2", "--layer-direction-cost", "1", "--autoroute",
+                            "--wide-batch", "--unknown-after-groups"});
+    CHECK(mixed.code == kExitUsage);
+    CHECK_THAT(mixed.err, ContainsSubstring("unknown option '--unknown-after-groups'"));
     CHECK(cli({"--grid-um", "abc"}).code == kExitUsage);
     CHECK(cli({"--grid-um"}).code == kExitUsage);
     for (const char* opt : {"--grid-um", "--edge-clearance-um", "--min-clearance-um", "--hole-clearance-um", "--hole-to-hole-um",

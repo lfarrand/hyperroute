@@ -2180,3 +2180,116 @@ TEST_CASE("PlaceRouteLoop: natural surface loss runs cleanly and keeps model on 
     CHECK(bad_json.find("\"top\":null,\"bottom\":null") != std::string::npos);
     CHECK(bad_json.find("\"film_coeff_w_m2k\":") == std::string::npos);
 }
+
+// ---------------------------------------------------------------------------
+// 11. Item 156: heat paths and thermal edits on +5V_PWR known-current fixture
+// ---------------------------------------------------------------------------
+
+TEST_CASE("PlaceRouteLoop: item 156 heat paths and thermal edits on +5V_PWR fixture",
+          "[place_route_loop][thermal_dc][item156]") {
+    const std::vector<TestNetDecl> nets = {{1, "+5V_PWR"}, {2, "GND"}};
+    std::vector<TestPartDecl> parts;
+    {
+        TestPartDecl p;
+        p.ref = "J1"; p.value = "PWR_IN"; p.uuid_num = 10;
+        p.x_mm = 8.0; p.y_mm = 12.0; p.locked = true;
+        p.pad_dx_mm = 2.0; p.pad_w_mm = 2.0; p.pad_h_mm = 2.4;
+        p.crtyd_hx_mm = 3.5; p.crtyd_hy_mm = 2.0;
+        p.net1_id = 1; p.net1_name = "+5V_PWR";
+        p.net2_id = 2; p.net2_name = "GND";
+        parts.push_back(p);
+    }
+    {
+        TestPartDecl p;
+        p.ref = "R1"; p.value = "LOAD"; p.uuid_num = 20;
+        p.x_mm = 30.0; p.y_mm = 12.0; p.locked = true;
+        p.pad_dx_mm = 2.0; p.pad_w_mm = 2.0; p.pad_h_mm = 2.4;
+        p.crtyd_hx_mm = 3.5; p.crtyd_hy_mm = 2.0;
+        p.net1_id = 1; p.net1_name = "+5V_PWR";
+        p.net2_id = 2; p.net2_name = "GND";
+        parts.push_back(p);
+    }
+
+    const std::string pcb_text = make_kicad_board(40.0, 24.0, nets, parts, 0.035);
+
+    PlaceRouteLoopOptions base_opt;
+    base_opt.placement_mode = PlacementMode::Off;
+    base_opt.max_rounds = 4;
+    base_opt.threads = 1;
+    base_opt.initial_current_sizing = false;
+    base_opt.net_currents.push_back({"+5V_PWR", 2.5, 10.0, 25.0, "", ""});
+    base_opt.part_thermal_specs = {
+        {"J1", 0.10, 25.0, 105.0, 5.0, std::nullopt, std::nullopt},
+        {"R1", 0.50, 25.0, 125.0, 5.0, std::nullopt, std::nullopt},
+    };
+    base_opt.thermal_dc_options.cell_size_um = 1000.0;
+
+    // The locked load reaches 125.32 C with three internal sheets. Keep the 125 C rejection check.
+    const auto limited = run_place_route_verify_loop_from_text(pcb_text, base_opt);
+    REQUIRE(limited.verdict == LoopVerdict::Uncorrectable);
+    REQUIRE(limited.unmet_requirements.size() == 1);
+    const auto& unmet = limited.unmet_requirements.front();
+    CHECK(unmet.kind == "part_thermal");
+    CHECK(unmet.target == "R1");
+    CHECK(unmet.actual_value > 125.0);
+    CHECK(unmet.actual_value < 126.0);
+
+    // Use a 130 C limit for the edit comparison. Keep the same loads and copper limits.
+    base_opt.part_thermal_specs.back().temp_limit_c = 130.0;
+    const PlaceRouteLoopResult base = run_place_route_verify_loop_from_text(pcb_text, base_opt);
+    REQUIRE(base.verdict == LoopVerdict::Converged);
+    CHECK_FALSE(base.final_thermal_dc.analysis.has_value());
+    const std::string base_json = format_place_route_loop_json(base);
+    CHECK(base_json.find("thermal_analysis") == std::string::npos);
+    CHECK(base_json.find("\"temperatures_are_simulated\":true") != std::string::npos);
+    CHECK(base.final_thermal_dc.disclaimer == kThermalDcDisclaimer);
+
+    PlaceRouteLoopOptions opt1 = base_opt;
+    opt1.thermal_dc_options.thermal_edits = {
+        {"four_vias_R1", ThermalViaArray{"R1", 2, 2, 300.0, 600.0}},
+        {"front_fill", ThermalCopperFill{"F.Cu", base.final_thermal_dc.assumptions.domain_um}},
+        {"copper_2oz", ThermalCopperWeight{"F.Cu", 2.0}},
+        {"half_load_R1", ThermalPartLoad{"R1", 0.25}},
+    };
+    PlaceRouteLoopOptions opt4 = opt1;
+    opt4.threads = 4;
+
+    const PlaceRouteLoopResult res1 = run_place_route_verify_loop_from_text(pcb_text, opt1);
+    const PlaceRouteLoopResult res4 = run_place_route_verify_loop_from_text(pcb_text, opt4);
+    REQUIRE(res1.verdict == LoopVerdict::Converged);
+    REQUIRE(res4.verdict == LoopVerdict::Converged);
+    CHECK(res1.rounds.back().verifier_violations == 0);
+    CHECK(res1.rounds.back().copper_checks.all_passed);
+    CHECK(res1.final_thermal_dc.q_joule_w > 0.0);
+
+    const std::string json1 = format_place_route_loop_json(res1);
+    const std::string json4 = format_place_route_loop_json(res4);
+    CHECK(json1 == json4);
+    CHECK(res1.final_pcb_text == res4.final_pcb_text);
+
+    REQUIRE(res1.final_thermal_dc.analysis.has_value());
+    const ThermalAnalysis& ta = *res1.final_thermal_dc.analysis;
+    REQUIRE(ta.error.empty());
+    REQUIRE(ta.paths.size() == 2);
+    REQUIRE(ta.scenarios.size() == 4);
+
+    CHECK(std::abs(res1.final_thermal_dc.q_in_w - res1.final_thermal_dc.q_out_w) <=
+          1e-12 + 1e-6 * std::abs(res1.final_thermal_dc.q_in_w));
+    for (const auto& p : ta.paths) {
+        const double sum = p.lateral_w + p.laminate_w + p.barrel_w + p.face_w + p.fixed_w;
+        CHECK(sum == Approx(p.power_w).epsilon(1e-9));
+    }
+    for (const auto& sc : ta.scenarios) {
+        REQUIRE(sc.parts.size() == 2);
+        const auto it = std::find_if(sc.parts.begin(), sc.parts.end(),
+                                     [](const PartRiseChange& r) { return r.ref == "R1"; });
+        REQUIRE(it != sc.parts.end());
+        CHECK(it->avg_delta_c < 0.0);
+        CHECK(it->max_delta_c < 0.0);
+    }
+
+    PlaceRouteLoopResult stripped = res1;
+    stripped.final_thermal_dc.analysis.reset();
+    CHECK(format_place_route_loop_json(stripped) == base_json);
+    verify_all_nets_clean_and_connected(res1, opt1);
+}

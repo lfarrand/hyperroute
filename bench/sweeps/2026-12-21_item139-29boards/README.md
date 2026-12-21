@@ -16,7 +16,7 @@ A pass needs at least 20 boards with a reduction of 10% or more.
 The check uses the counts immediately before and after each pass.
 It compares integer counts before it rounds percentages.
 A zero initial count gives no credit (`n/a`).
-Jog removal missed the threshold by three boards. Via-pair removal removed no vias after grid cleanup.
+Jog removal missed the threshold by three boards. The via count did not change after grid cleanup.
 
 ## Method
 
@@ -68,3 +68,45 @@ Open connections and new DRC violations apply to both configurations.
 | `tigard` | 23 → 18 (21.7%) | 110 → 110 (0.0%) | 506 → 335 (33.8%) | 0 | 0 |
 | `ulx3s` | 40 → 32 (20.0%) | 264 → 264 (0.0%) | 1179 → 835 (29.2%) | 136 | 0 |
 | `watchy` | 12 → 11 (8.3%) | 73 → 73 (0.0%) | 286 → 208 (27.3%) | 14 | 0 |
+
+## Straight pad entry alone
+
+At `be0e3d02`, the router ran again on the same 29 boards with the option off and on.
+The default session bytes matched the first run on all boards.
+The pad counts differ from the first table because jog removal no longer changes the input to the pad pass.
+Straight pad entry alone reduced non-straight entries from 11,361 to 7,417.
+It met the 10% threshold on 27 of 29 boards.
+No board lost a connection or added a DRC violation.
+At 1, 4 and 16 threads, the session bytes, expansion count and tidy report matched on every board.
+
+| Board | Non-straight entries | Open | New DRC |
+|---|---:|---:|---:|
+| `ecc83-pp` | 40 → 10 (75.0%) | 0 | 0 |
+| `interf_u` | 387 → 133 (65.6%) | 2 | 0 |
+| `pic_programmer` | 236 → 136 (42.4%) | 0 | 0 |
+| `StickHub` | 378 → 311 (17.7%) | 4 | 0 |
+| `multichannel_mixer-unrouted` | 310 → 163 (47.4%) | 0 | 0 |
+| `complex_hierarchy` | 221 → 81 (63.3%) | 0 | 0 |
+| `kit-dev-coldfire-xilinx_5213` | 792 → 441 (44.3%) | 0 | 0 |
+| `video` | 2503 → 1567 (37.4%) | 24 | 0 |
+| `cap_chain` | 8 → 0 (100.0%) | 0 | 0 |
+| `esp_prog` | 76 → 37 (51.3%) | 1 | 0 |
+| `fb_t2q_fresh` | 176 → 101 (42.6%) | 24 | 0 |
+| `fb_t2q_human` | 184 → 114 (38.0%) | 21 | 0 |
+| `fb_t2q_pairs` | 176 → 101 (42.6%) | 24 | 0 |
+| `fb_t2q_pairs2` | 177 → 103 (41.8%) | 21 | 0 |
+| `flat_hierarchy` | 245 → 145 (40.8%) | 0 | 0 |
+| `glasgow_revC` | 1305 → 886 (32.1%) | 66 | 0 |
+| `haasoscope_pro_max_test` | 468 → 414 (11.5%) | 208 | 0 |
+| `lvds_converter_dualclk` | 95 → 56 (41.1%) | 0 | 0 |
+| `orangecrab_ext_pll` | 829 → 706 (14.8%) | 187 | 0 |
+| `qfn_csi_underpad_diff` | 8 → 4 (50.0%) | 0 | 0 |
+| `qfn_diffpair_escape` | 2 → 2 (0.0%) | 0 | 0 |
+| `qfn_interior_pads` | 6 → 2 (66.7%) | 0 | 0 |
+| `qfn_underpad_coupling` | 0 → 0 (n/a) | 0 | 0 |
+| `rp2350_fpga_eensy_prePlane` | 293 → 235 (19.8%) | 46 | 0 |
+| `sonde_u` | 128 → 57 (55.5%) | 0 | 0 |
+| `splitflap_driver` | 347 → 237 (31.7%) | 0 | 0 |
+| `tigard` | 506 → 332 (34.4%) | 0 | 0 |
+| `ulx3s` | 1179 → 835 (29.2%) | 136 | 0 |
+| `watchy` | 286 → 208 (27.3%) | 14 | 0 |

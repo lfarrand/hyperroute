@@ -20,6 +20,7 @@
 
 #include "kr/board.hpp"
 #include "kr/bus_guidance.hpp"
+#include "kr/gate_loop.hpp"
 #include "kr/current_sizing.hpp"
 #include "kr/dru_rules.hpp"
 #include "kr/power_planes.hpp"
@@ -191,6 +192,7 @@ struct RouterOptions {
     bool repair_bar_locked = false;
     // The optional serial pass accepts only complete, certified assignments.
     bool conflict_repair = false;
+    bool shove = false;  // Try short lateral moves with the remaining repair budget.
     // Escape planner: before routing, give every pin of a fine-pitch part (one whose pins are
     // too close for a track to pass between) a reserved stub and via, alternately outward and
     // inward; kept only where a connection uses it. Default on (Step C9, plan item 15);
@@ -420,6 +422,9 @@ struct RouterOptions {
     std::vector<KeepAwayRule> keep_away_rules;               // symmetric pairwise hard/soft keep-away rules
     std::vector<std::string> no_neckdown_classes;            // net-class globs forbidden from neckdown/narrowing
     EscalationPolicy escalation;                             // StrictSizes (default) vs Disclosed fab-tier ladder
+    // Plan item 193: opt-in asymmetric gate-drive and switching-return loop corridors.
+    // Empty by default so default routing stays byte-identical ([golden]).
+    std::vector<GateLoopSpec> gate_loops;
 };
 
 struct RoutedWire {
@@ -992,6 +997,14 @@ struct ConflictRepairStats {
     bool operator==(const ConflictRepairStats&) const = default;
 };
 
+struct ShoveStats {
+    int attempts = 0;
+    int verified_recoveries = 0;
+    int rollbacks = 0;
+    long long expansions = 0;
+    bool operator==(const ShoveStats&) const = default;
+};
+
 struct RouteResult {
     std::vector<NetRoute> nets;   // parallel to Board::nets
     double grid_um = 0;
@@ -1058,6 +1071,7 @@ struct RouteResult {
     int pruned_unroutable_nets = 0;
     int pass_rollbacks = 0;
     ConflictRepairStats conflict_repair;
+    ShoveStats shove;
     EscapeLaneReport escape_lanes;
     std::vector<std::string> notes;
     // Plan item 66 (PR 2): deterministic counts of surviving routed partial-span, micro, and via-in-pad vias.
@@ -1096,6 +1110,8 @@ struct RouteResult {
         std::vector<std::string> narrow_nets;
     };
     PowerWidthFallbackReport power_width_fallback;
+    // Plan item 193: count of gate-loop drive/gate nets guided in bounded return corridors.
+    int gate_loops_guided = 0;
 };
 
 // Route `board` with `opt`. `opt.initial_session` must be empty here (apply it to `board`

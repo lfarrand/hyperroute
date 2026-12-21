@@ -103,6 +103,9 @@ struct ThermalPlacementOptions {
     bool auto_coarsen = true;
     int max_pcg_iters = 5000;
     double pcg_rtol = 1e-8;
+    // Dielectric sub-layer override for thick laminate (-1 inherits ThermalDcOptions default).
+    int max_dielectric_sublayers = -1;
+    double dielectric_sublayer_threshold_um = 400.0;
 
     // Deterministic worker thread count (1t == 4t == 8t bit-identical).
     int threads = 1;
@@ -115,6 +118,9 @@ struct ThermalPlacementOptions {
     double air_speed_m_s = 0.0;
     double air_angle_deg = 0.0;
     double air_channel_height_m = kDefaultAirChannelHeightM;
+
+    // Leave this empty to omit heatsink and chassis contacts (Plan Item 169).
+    std::optional<ThermalContactsConfig> thermal_contacts;
 };
 
 // ---------------------------------------------------------------------------
@@ -185,6 +191,7 @@ struct FullSolveCorrection {
     std::vector<double> full_rise_c;
     std::vector<PackageThermalResult> packages;
     std::vector<double> residual_c;  // full_rise_c[i] - kernel_rise_c[i]
+    std::optional<ThermalContactsReport> contacts_report;
 
     double max_abs_error_c = 0.0;
     double rms_error_c = 0.0;
@@ -268,6 +275,7 @@ struct ThermalPlacementReport {
     PlacerReport placer_report;
     PlacerLegalityReport legality;
     std::vector<ThermalPartEval> parts;
+    std::optional<ThermalContactsReport> contacts_report;
 
     // Locale-independent deterministic JSON report (std::locale::classic()).
     std::string to_json() const;
