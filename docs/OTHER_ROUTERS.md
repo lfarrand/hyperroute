@@ -25,10 +25,18 @@ It keeps the Ubuntu package revision in the KiCad Python version.
 
 | Suite and test set | Boards | Router cap | Suite pass | Fully connected with no new violation by identity |
 |---|---:|---:|---:|---:|
-| [Koppar](https://github.com/Koppar-AI/autorouter-bench/tree/ac4b16dadfe6750e19af892acbb10242c1d2c8e9) placement | 8 | 1,200 s | - | - |
+| [Koppar](https://github.com/Koppar-AI/autorouter-bench/tree/ac4b16dadfe6750e19af892acbb10242c1d2c8e9) placement | 8 | 1,200 s | 1/8 | 1/8 |
 | Koppar zap25 placement | 25 | 1,200 s | - | - |
 | [pcb-corpus](https://github.com/punkfab/pcb-corpus/tree/1e999b4eefd5fdfcc90dc376d2882390245a8e0d) full manifest | 235 | 600 s | - | - |
 | [PCBWorld](https://github.com/LGAI-Research/PCBWorld/tree/b3d62f5c37e7528670d112e03d9a90029f23f4f3) D3 test, easy / medium / hard | 99 / 10 / 10 | local limit required | - | - |
+
+**21 December 2026.** [Koppar results and pad checks](../bench/sweeps/2026-12-21_item133-external-bench/README.md).
+KiCad 10.0.9, PC in use, ordinary pages, zero speed claims.
+Only `rp2040-minimal` passed both checks. The router made 3,681 of 3,696 connections.
+Four boards had 32 new errors in total. Four boards had 15 open connections in total.
+KiCad stopped at 199 zone intersections on the RK3328 reference. Its three open connections also prevent a pass.
+The PIC programmer matches a development board by hash and name. Without it, both scores are 1/7.
+The other two suites have input checks only.
 
 - Koppar removes pours. It counts the increase in each error type from the human board.
   A pass needs all connections and no increase in any type. The MIT licence covers the code only.
@@ -52,16 +60,15 @@ D3 uses [PCBench](https://github.com/PCBench/PCBench/tree/dec3be75cbdef74787625f
 and the two KiCad 10 patches from Koppar. The adapter selects all three D3 test lists.
 It puts the refill helper in the scratch tree. It does not load the GPL engine or a model.
 
-Use KiCad 10.0.9 on PATH. Set the paths for this example in PowerShell.
-Use one command at a time in the assigned router slot. Use a separate directory for each replay.
+Use KiCad 10.0.9 on PATH. In PowerShell, set `$router` to the executable and `$py` to the KiCad Python interpreter.
+Set `$scratch` to a directory outside the repository. Use a new subdirectory for each replay.
+Run one command at a time in the assigned router slot.
 
 ```powershell
-$router = 'D:/build/Release/hyperroute.exe'
-$py = 'C:/Program Files/KiCad/10.0/bin/python.exe'
-python tools/external_bench.py koppar --scratch D:/ext/k8 --router $router --kicad-python $py
-python tools/external_bench.py zap25 --scratch D:/ext/k25 --router $router --kicad-python $py
-python tools/external_bench.py pcb-corpus --scratch D:/ext/corpus --router $router
-python tools/external_bench.py pcbworld --scratch D:/ext/d3 --router $router --kicad-python $py --cap 1200
+python tools/external_bench.py koppar --scratch "$scratch/k8" --router $router --kicad-python $py
+python tools/external_bench.py zap25 --scratch "$scratch/k25" --router $router --kicad-python $py
+python tools/external_bench.py pcb-corpus --scratch "$scratch/corpus" --router $router
+python tools/external_bench.py pcbworld --scratch "$scratch/d3" --router $router --kicad-python $py --cap 1200
 ```
 
 The D3 example uses a local 1,200 s limit. Each limit covers the router process only.

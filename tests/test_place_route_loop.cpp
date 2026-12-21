@@ -1651,3 +1651,633 @@ TEST_CASE("PlaceRouteLoop item93: thermal_pad_overrides write-back and via escal
     CHECK(pvr.vias_added >= 2);
     CHECK(verify_routes(b, r, ropt).empty());
 }
+
+
+// ---------------------------------------------------------------------------
+// 11. Plan item 152: junction and case heat paths on Item 49 gate boards
+// ---------------------------------------------------------------------------
+
+TEST_CASE("PlaceRouteLoop: Item 152 package cache, exposed pad priority, multi-pad sharing, fallback, and 1t == 4t",
+          "[place_route_loop][item152]") {
+    std::string pcb_text;
+    pcb_text +=
+        "(kicad_pcb\n"
+        "\t(version 20241229)\n"
+        "\t(generator \"pcbnew\")\n"
+        "\t(generator_version \"10.0\")\n"
+        "\t(general (thickness 1.6) (legacy_teardrops no))\n"
+        "\t(paper \"A4\")\n"
+        "\t(layers\n"
+        "\t\t(0 \"F.Cu\" signal)\n"
+        "\t\t(31 \"B.Cu\" signal)\n"
+        "\t\t(36 \"B.Paste\" user)\n"
+        "\t\t(37 \"F.Paste\" user)\n"
+        "\t\t(38 \"B.Mask\" user)\n"
+        "\t\t(39 \"F.Mask\" user)\n"
+        "\t\t(44 \"Edge.Cuts\" user)\n"
+        "\t\t(46 \"B.CrtYd\" user)\n"
+        "\t\t(47 \"F.CrtYd\" user)\n"
+        "\t\t(48 \"B.Fab\" user)\n"
+        "\t\t(49 \"F.Fab\" user)\n"
+        "\t)\n"
+        "\t(setup\n"
+        "\t\t(stackup\n"
+        "\t\t\t(layer \"F.Cu\" (type \"copper\") (thickness 0.035))\n"
+        "\t\t\t(layer \"dielectric 1\" (type \"core\") (thickness 1.53) (material \"FR4\") (epsilon_r 4.5))\n"
+        "\t\t\t(layer \"B.Cu\" (type \"copper\") (thickness 0.035))\n"
+        "\t\t)\n"
+        "\t\t(pad_to_mask_clearance 0)\n"
+        "\t)\n"
+        "\t(net 0 \"\")\n"
+        "\t(net 1 \"+12V\")\n"
+        "\t(net 2 \"+5V_PWR\")\n"
+        "\t(net 3 \"DRV\")\n"
+        "\t(net 4 \"GND\")\n"
+        "\t(gr_rect (start 0 0) (end 56 32) (stroke (width 0.1) (type solid)) (fill none) (layer \"Edge.Cuts\") (uuid \"" +
+        make_uuid(9100) + "\"))\n"
+        "\t(footprint \"Connector:HDR_2P\"\n"
+        "\t\t(locked yes)\n"
+        "\t\t(layer \"F.Cu\")\n"
+        "\t\t(uuid \"" + make_uuid(9110) + "\")\n"
+        "\t\t(at 8 16 0)\n"
+        "\t\t(property \"Reference\" \"J1\" (at 0 -2.2 0) (layer \"F.Fab\") (uuid \"" + make_uuid(9111) + "\") (effects (font (size 1 1) (thickness 0.15))))\n"
+        "\t\t(property \"Value\" \"IN\" (at 0 2.2 0) (layer \"F.Fab\") (uuid \"" + make_uuid(9112) + "\") (effects (font (size 1 1) (thickness 0.15))))\n"
+        "\t\t(fp_rect (start -3.2 -1.8) (end 3.2 1.8) (stroke (width 0.05) (type solid)) (fill none) (layer \"F.CrtYd\") (uuid \"" + make_uuid(9113) + "\"))\n"
+        "\t\t(pad \"1\" smd rect (at -2 0 0) (size 1.8 2) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net 1 \"+12V\") (uuid \"" + make_uuid(9114) + "\"))\n"
+        "\t\t(pad \"2\" smd rect (at 2 0 0) (size 1.8 2) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net 4 \"GND\") (uuid \"" + make_uuid(9115) + "\"))\n"
+        "\t)\n"
+        "\t(footprint \"Package_DFN_QFN:QFN-4-1EP_5x5mm\"\n"
+        "\t\t(layer \"F.Cu\")\n"
+        "\t\t(uuid \"" + make_uuid(9120) + "\")\n"
+        "\t\t(at 22 16 0)\n"
+        "\t\t(property \"Reference\" \"U1\" (at 0 -2.2 0) (layer \"F.Fab\") (uuid \"" + make_uuid(9121) + "\") (effects (font (size 1 1) (thickness 0.15))))\n"
+        "\t\t(property \"Value\" \"BUCK_QFN\" (at 0 2.2 0) (layer \"F.Fab\") (uuid \"" + make_uuid(9122) + "\") (effects (font (size 1 1) (thickness 0.15))))\n"
+        "\t\t(property \"MPN\" \"GATE-BUCK-QFN\" (at 0 0 0) (layer \"F.Fab\") (hide yes) (uuid \"" + make_uuid(9123) + "\") (effects (font (size 1 1) (thickness 0.15))))\n"
+        "\t\t(fp_rect (start -3.2 -3.2) (end 3.2 3.2) (stroke (width 0.05) (type solid)) (fill none) (layer \"F.CrtYd\") (uuid \"" + make_uuid(9124) + "\"))\n"
+        "\t\t(pad \"1\" smd rect (at -2.2 -1.2 0) (size 0.8 0.5) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net 1 \"+12V\") (pinfunction \"VIN\") (uuid \"" + make_uuid(9125) + "\"))\n"
+        "\t\t(pad \"2\" smd rect (at 2.2 -1.2 0) (size 0.8 0.5) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net 2 \"+5V_PWR\") (pinfunction \"SW\") (uuid \"" + make_uuid(9126) + "\"))\n"
+        "\t\t(pad \"3\" smd rect (at 2.2 1.2 0) (size 0.8 0.5) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net 3 \"DRV\") (pinfunction \"FB\") (uuid \"" + make_uuid(9127) + "\"))\n"
+        "\t\t(pad \"4\" smd rect (at -2.2 1.2 0) (size 0.8 0.5) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net 4 \"GND\") (pinfunction \"GND\") (uuid \"" + make_uuid(9128) + "\"))\n"
+        "\t\t(pad \"5\" smd rect (at 0 0 0) (size 2.6 2.6) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net 4 \"GND\") (pinfunction \"Exposed_Pad\") (uuid \"" + make_uuid(9129) + "\"))\n"
+        "\t)\n"
+        "\t(footprint \"Package_SO:SOIC-4_4x4mm\"\n"
+        "\t\t(layer \"F.Cu\")\n"
+        "\t\t(uuid \"" + make_uuid(9130) + "\")\n"
+        "\t\t(at 38 16 0)\n"
+        "\t\t(property \"Reference\" \"U2\" (at 0 -2.2 0) (layer \"F.Fab\") (uuid \"" + make_uuid(9131) + "\") (effects (font (size 1 1) (thickness 0.15))))\n"
+        "\t\t(property \"Value\" \"DRV_SOIC\" (at 0 2.2 0) (layer \"F.Fab\") (uuid \"" + make_uuid(9132) + "\") (effects (font (size 1 1) (thickness 0.15))))\n"
+        "\t\t(property \"MPN\" \"GATE-DRV-SOIC\" (at 0 0 0) (layer \"F.Fab\") (hide yes) (uuid \"" + make_uuid(9133) + "\") (effects (font (size 1 1) (thickness 0.15))))\n"
+        "\t\t(fp_rect (start -2.8 -2.4) (end 2.8 2.4) (stroke (width 0.05) (type solid)) (fill none) (layer \"F.CrtYd\") (uuid \"" + make_uuid(9134) + "\"))\n"
+        "\t\t(pad \"1\" smd rect (at -1.8 -1 0) (size 1 0.6) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net 2 \"+5V_PWR\") (pinfunction \"VDD\") (uuid \"" + make_uuid(9135) + "\"))\n"
+        "\t\t(pad \"2\" smd rect (at 1.8 -1 0) (size 1 0.6) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net 3 \"DRV\") (pinfunction \"IN\") (uuid \"" + make_uuid(9136) + "\"))\n"
+        "\t\t(pad \"3\" smd rect (at -1.8 1 0) (size 1.4 0.8) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net 4 \"GND\") (pinfunction \"GND\") (uuid \"" + make_uuid(9137) + "\"))\n"
+        "\t\t(pad \"4\" smd rect (at 1.8 1 0) (size 1.4 0.8) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net 4 \"GND\") (pinfunction \"GND\") (uuid \"" + make_uuid(9138) + "\"))\n"
+        "\t)\n"
+        "\t(footprint \"Capacitor_SMD:C_1206\"\n"
+        "\t\t(layer \"F.Cu\")\n"
+        "\t\t(uuid \"" + make_uuid(9140) + "\")\n"
+        "\t\t(at 48 16 0)\n"
+        "\t\t(property \"Reference\" \"C1\" (at 0 -2.2 0) (layer \"F.Fab\") (uuid \"" + make_uuid(9141) + "\") (effects (font (size 1 1) (thickness 0.15))))\n"
+        "\t\t(property \"Value\" \"47uF\" (at 0 2.2 0) (layer \"F.Fab\") (uuid \"" + make_uuid(9142) + "\") (effects (font (size 1 1) (thickness 0.15))))\n"
+        "\t\t(fp_rect (start -2.4 -1.6) (end 2.4 1.6) (stroke (width 0.05) (type solid)) (fill none) (layer \"F.CrtYd\") (uuid \"" + make_uuid(9143) + "\"))\n"
+        "\t\t(pad \"1\" smd rect (at -1.4 0 0) (size 1.2 1.4) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net 2 \"+5V_PWR\") (uuid \"" + make_uuid(9144) + "\"))\n"
+        "\t\t(pad \"2\" smd rect (at 1.4 0 0) (size 1.2 1.4) (layers \"F.Cu\" \"F.Paste\" \"F.Mask\") (net 4 \"GND\") (uuid \"" + make_uuid(9145) + "\"))\n"
+        "\t)\n"
+        ")\n";
+
+    const KiCadPcb pcb = read_kicad_pcb(pcb_text);
+
+    auto make_cache = [&](bool with_package) {
+        PartDataCache cache;
+        for (const auto& q : extract_board_part_queries(pcb)) {
+            if (q.mpn == "GATE-BUCK-QFN") {
+                PartThermalElectricalRecord rec;
+                rec.key = q;
+                rec.role = PartRole::SwitchingRegulator;
+                rec.provenance.provider = "item152_gate_fixture";
+                rec.provenance.read_method = "structured_field";
+                rec.provenance.fetched_utc = "2026-12-20T00:00:00Z";
+                rec.max_power_w = {0.60, PartValueQualification::ExactMax, "fixture", "W"};
+                rec.theta_ja_c_per_w = {42.0, PartValueQualification::TypicalOnly, "fixture", "C/W"};
+                if (with_package) {
+                    rec.theta_jb_c_per_w = {8.0, PartValueQualification::TypicalOnly, "fixture", "C/W"};
+                    rec.theta_jc_c_per_w = {4.0, PartValueQualification::TypicalOnly, "fixture", "C/W"};
+                }
+                rec.t_j_max_c = {125.0, PartValueQualification::ExactMax, "fixture", "C"};
+                REQUIRE(cache.put(rec));
+            } else if (q.mpn == "GATE-DRV-SOIC") {
+                PartThermalElectricalRecord rec;
+                rec.key = q;
+                rec.role = PartRole::Unknown;
+                rec.provenance.provider = "item152_gate_fixture";
+                rec.provenance.read_method = "structured_field";
+                rec.provenance.fetched_utc = "2026-12-20T00:00:00Z";
+                rec.max_power_w = {0.35, PartValueQualification::ExactMax, "fixture", "W"};
+                rec.theta_ja_c_per_w = {75.0, PartValueQualification::TypicalOnly, "fixture", "C/W"};
+                if (with_package) {
+                    rec.theta_jb_c_per_w = {28.0, PartValueQualification::TypicalOnly, "fixture", "C/W"};
+                    rec.theta_jc_c_per_w = {20.0, PartValueQualification::TypicalOnly, "fixture", "C/W"};
+                }
+                rec.t_j_max_c = {125.0, PartValueQualification::ExactMax, "fixture", "C"};
+                REQUIRE(cache.put(rec));
+            }
+        }
+        return cache;
+    };
+
+    const PartDataCache pkg_cache = make_cache(true);
+    const PartDataCache fallback_cache = make_cache(false);
+
+    PlaceRouteLoopOptions opt;
+    opt.placement_mode = PlacementMode::All;
+    opt.max_rounds = 4;
+    opt.part_data_cache = &pkg_cache;
+    opt.net_currents.push_back({"+5V_PWR", 1.0, 10.0, 25.0, "", ""});
+    ThermalPartSpec c1_spec;
+    c1_spec.ref = "C1";
+    c1_spec.power_w = 0.0;
+    c1_spec.ambient_temp_c = 25.0;
+    c1_spec.temp_limit_c = 85.0;
+    c1_spec.margin_c = 5.0;
+    opt.part_thermal_specs = {c1_spec};
+    opt.thermal_placement_options.thermal_weight = 3.0;
+    opt.thermal_dc_options.cell_size_um = 1000.0;
+    opt.threads = 1;
+
+    const PlaceRouteLoopResult res1 = run_place_route_verify_loop(pcb, opt);
+    INFO("item152_qfn=" << format_place_route_loop_json(res1));
+    REQUIRE(res1.verdict == LoopVerdict::Converged);
+    CHECK(res1.recommended_exit_code == 0);
+    verify_all_nets_clean_and_connected(res1, opt);
+
+    const auto find_pt = [](const LoopRoundRecord& r, const std::string& ref)
+        -> const PlaceRouteLoopPartThermalCheck* {
+        for (const auto& pt : r.part_thermals) {
+            if (pt.ref == ref) return &pt;
+        }
+        return nullptr;
+    };
+
+    const auto& last = res1.rounds.back();
+    const auto* pt_u1 = find_pt(last, "U1");
+    const auto* pt_u2 = find_pt(last, "U2");
+    const auto* pt_c1 = find_pt(last, "C1");
+    REQUIRE(pt_u1 != nullptr);
+    REQUIRE(pt_u2 != nullptr);
+    REQUIRE(pt_c1 != nullptr);
+    REQUIRE(pt_u1->package.has_value());
+    REQUIRE(pt_u2->package.has_value());
+    REQUIRE(pt_c1->package.has_value());
+
+    // U1 uses the exposed thermal pad. U2 shares theta_jb across its four pads.
+    CHECK(pt_u1->package->exposed);
+    REQUIRE(pt_u1->package->junction_rise_c.has_value());
+    REQUIRE(pt_u1->package->case_rise_c.has_value());
+    REQUIRE(pt_u1->package->margin_used.has_value());
+    CHECK(pt_u1->package->to_air_w > 0.0);
+    CHECK(pt_u1->package->to_board_w + pt_u1->package->to_air_w == Approx(0.60).margin(1e-6));
+
+    CHECK_FALSE(pt_u2->package->exposed);
+    REQUIRE(pt_u2->package->junction_rise_c.has_value());
+    REQUIRE(pt_u2->package->case_rise_c.has_value());
+    REQUIRE(pt_u2->package->margin_used.has_value());
+    CHECK(pt_u2->package->to_air_w > 0.0);
+    CHECK(pt_u2->package->to_board_w + pt_u2->package->to_air_w == Approx(0.35).margin(1e-6));
+
+    // C1 lacks theta_jb and reports the footprint_flux fallback.
+    CHECK_FALSE(pt_c1->package->junction_rise_c.has_value());
+    CHECK_FALSE(pt_c1->package->case_rise_c.has_value());
+    CHECK_FALSE(pt_c1->package->margin_used.has_value());
+    CHECK(pt_c1->package->to_air_w == 0.0);
+
+    const std::string json1 = format_place_route_loop_json(res1);
+    CHECK(json1.find("\"model\": \"junction_pads\"") != std::string::npos);
+    CHECK(json1.find("\"model\": \"footprint_flux\"") != std::string::npos);
+    CHECK(json1.find("\"exposed\": true") != std::string::npos);
+    CHECK(json1.find("\"exposed\": false") != std::string::npos);
+
+    // Worker count must not change placement, routes, or JSON output.
+    PlaceRouteLoopOptions opt4 = opt;
+    opt4.threads = 4;
+    const PlaceRouteLoopResult res4 = run_place_route_verify_loop(pcb, opt4);
+    REQUIRE(res4.verdict == LoopVerdict::Converged);
+    CHECK(format_place_route_loop_json(res4) == json1);
+    CHECK(res4.final_pcb_text == res1.final_pcb_text);
+
+    // Control without theta_jb falls back to footprint_flux for every part.
+    PlaceRouteLoopOptions opt_fb = opt;
+    opt_fb.part_data_cache = &fallback_cache;
+    const PlaceRouteLoopResult res_fb = run_place_route_verify_loop(pcb, opt_fb);
+    REQUIRE(res_fb.verdict == LoopVerdict::Converged);
+    verify_all_nets_clean_and_connected(res_fb, opt_fb);
+    for (const auto& pt : res_fb.rounds.back().part_thermals) {
+        REQUIRE(pt.package.has_value());
+        CHECK_FALSE(pt.package->junction_rise_c.has_value());
+        CHECK(pt.package->to_air_w == 0.0);
+    }
+}
+
+TEST_CASE("PlaceRouteLoop: Item 152 back-side off-board placement and mounting-face exposed pad isolation",
+          "[place_route_loop][item152]") {
+    // Part A: back-side off-board C1 moves onto the board and uses junction_pads on B.Cu.
+    const std::vector<TestNetDecl> nets = {{1, "+5V_PWR"}, {2, "SIG_OUT"}, {3, "GND"}};
+    std::vector<TestPartDecl> parts;
+    {
+        TestPartDecl p;
+        p.ref = "J1"; p.value = "PWR_IN"; p.uuid_num = 10;
+        p.x_mm = 10.0; p.y_mm = 14.0; p.locked = true;
+        p.pad_dx_mm = 2.0; p.pad_w_mm = 2.0; p.pad_h_mm = 2.2;
+        p.crtyd_hx_mm = 3.5; p.crtyd_hy_mm = 2.0;
+        p.net1_id = 1; p.net1_name = "+5V_PWR";
+        p.net2_id = 3; p.net2_name = "GND";
+        parts.push_back(p);
+    }
+    {
+        TestPartDecl p;
+        p.ref = "R1"; p.value = "10k"; p.uuid_num = 20;
+        p.x_mm = 36.0; p.y_mm = 14.0; p.layer = "F.Cu"; p.locked = true;
+        p.pad_dx_mm = 2.0; p.pad_w_mm = 2.0; p.pad_h_mm = 2.2;
+        p.crtyd_hx_mm = 3.5; p.crtyd_hy_mm = 2.0;
+        p.net1_id = 1; p.net1_name = "+5V_PWR";
+        p.net2_id = 2; p.net2_name = "SIG_OUT";
+        parts.push_back(p);
+    }
+    {
+        TestPartDecl p;
+        p.ref = "C1"; p.value = "100nF"; p.uuid_num = 30;
+        p.x_mm = 60.0; p.y_mm = 14.0; p.layer = "B.Cu"; p.locked = false;
+        p.pad_dx_mm = 1.6; p.pad_w_mm = 1.2; p.pad_h_mm = 1.6;
+        p.crtyd_hx_mm = 2.8; p.crtyd_hy_mm = 1.6;
+        p.net1_id = 2; p.net1_name = "SIG_OUT";
+        p.net2_id = 3; p.net2_name = "GND";
+        parts.push_back(p);
+    }
+    const std::string pcb_text = make_kicad_board(46.0, 28.0, nets, parts, 0.035);
+
+    PlaceRouteLoopOptions opt;
+    opt.placement_mode = PlacementMode::Missing;
+    opt.max_rounds = 4;
+    opt.net_currents.push_back({"+5V_PWR", 1.8, 10.0, 25.0, "", ""});
+    ThermalPartSpec j1_sp;
+    j1_sp.ref = "J1"; j1_sp.power_w = 0.4; j1_sp.ambient_temp_c = 25.0;
+    j1_sp.package.theta_jb_c_per_w = 15.0;
+    j1_sp.package.theta_jc_c_per_w = 12.0;
+    j1_sp.package.t_j_max_c = 125.0;
+    ThermalPartSpec c1_sp;
+    c1_sp.ref = "C1"; c1_sp.power_w = 0.3; c1_sp.ambient_temp_c = 25.0;
+    c1_sp.package.theta_jb_c_per_w = 22.0;
+    c1_sp.package.theta_jc_c_per_w = 14.0;
+    c1_sp.package.t_j_max_c = 105.0;
+    ThermalPartSpec r1_sp;
+    r1_sp.ref = "R1"; r1_sp.power_w = 0.05; r1_sp.ambient_temp_c = 25.0; r1_sp.temp_limit_c = 105.0;
+    opt.part_thermal_specs = {j1_sp, c1_sp, r1_sp};
+    opt.thermal_dc_options.cell_size_um = 500.0;
+    opt.threads = 1;
+
+    const PlaceRouteLoopResult res1 = run_place_route_verify_loop_from_text(pcb_text, opt);
+    REQUIRE(res1.verdict == LoopVerdict::Converged);
+    verify_all_nets_clean_and_connected(res1, opt);
+
+    bool saw_j1 = false, saw_c1 = false, saw_r1 = false;
+    for (const auto& pt : res1.rounds.back().part_thermals) {
+        REQUIRE(pt.package.has_value());
+        if (pt.ref == "J1" || pt.ref == "C1") {
+            REQUIRE(pt.package->junction_rise_c.has_value());
+            REQUIRE(pt.package->case_rise_c.has_value());
+            REQUIRE(pt.package->margin_used.has_value());
+            CHECK(pt.package->to_air_w > 0.0);
+            CHECK(pt.package->to_board_w + pt.package->to_air_w == Approx(pt.power_w).margin(1e-6));
+            if (pt.ref == "J1") saw_j1 = true;
+            if (pt.ref == "C1") saw_c1 = true;
+        } else if (pt.ref == "R1") {
+            CHECK_FALSE(pt.package->junction_rise_c.has_value());
+            CHECK(pt.package->to_air_w == 0.0);
+            saw_r1 = true;
+        }
+    }
+    CHECK(saw_j1);
+    CHECK(saw_c1);
+    CHECK(saw_r1);
+
+    PlaceRouteLoopOptions opt4 = opt;
+    opt4.threads = 4;
+    const PlaceRouteLoopResult res4 = run_place_route_verify_loop_from_text(pcb_text, opt4);
+    REQUIRE(res4.verdict == LoopVerdict::Converged);
+    CHECK(format_place_route_loop_json(res4) == format_place_route_loop_json(res1));
+    CHECK(res4.final_pcb_text == res1.final_pcb_text);
+
+    // Part B: QFN footprint with F.Cu exposed pad, thermal via, opposite B.Cu pad, and signal pin.
+    const std::string qfn_pcb_text =
+        "(kicad_pcb\n"
+        "\t(version 20241229)\n"
+        "\t(generator \"pcbnew\")\n"
+        "\t(layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal) (44 \"Edge.Cuts\" user))\n"
+        "\t(setup (stackup\n"
+        "\t\t(layer \"F.Cu\" (type \"copper\") (thickness 0.035))\n"
+        "\t\t(layer \"dielectric 1\" (type \"core\") (thickness 1.53) (material \"FR4\"))\n"
+        "\t\t(layer \"B.Cu\" (type \"copper\") (thickness 0.035))\n"
+        "\t))\n"
+        "\t(net 0 \"\") (net 1 \"GND\") (net 2 \"SIG\")\n"
+        "\t(gr_rect (start 0 0) (end 20 20) (layer \"Edge.Cuts\"))\n"
+        "\t(footprint \"Package_DFN_QFN:QFN_ThermalVias\"\n"
+        "\t\t(layer \"F.Cu\") (at 10 10)\n"
+        "\t\t(property \"Reference\" \"U1\")\n"
+        "\t\t(pad \"1\" smd rect (at -4 0) (size 1.0 0.5) (layers \"F.Cu\") (net 2 \"SIG\") (pinfunction \"IO\"))\n"
+        "\t\t(pad \"57\" smd rect (at 0 0) (size 4.0 4.0) (layers \"F.Cu\") (net 1 \"GND\") (pinfunction \"EP\"))\n"
+        "\t\t(pad \"57\" thru_hole circle (at 0 0) (size 0.6 0.6) (drill 0.3) (layers \"*.Cu\") (net 1 \"GND\") (pinfunction \"EP\"))\n"
+        "\t\t(pad \"57\" smd rect (at 0 0) (size 4.0 4.0) (layers \"B.Cu\") (net 1 \"GND\") (pinfunction \"EP\"))\n"
+        "\t)\n"
+        ")\n";
+    const KiCadPcb qfn_pcb = read_kicad_pcb(qfn_pcb_text);
+    ThermalDcBoard tdc = ThermalDcBoard::from_kicad_pcb(qfn_pcb);
+    REQUIRE(tdc.pads.size() == 4);
+    CHECK_FALSE(tdc.pads[0].exposed);
+    CHECK(tdc.pads[1].exposed);
+    CHECK(tdc.pads[2].exposed);
+    CHECK(tdc.pads[3].exposed);
+    tdc.domain_um = {0, 0, 20000, 20000};
+    PartHeatSource hs;
+    hs.ref = "U1";
+    hs.layer = 0;
+    hs.footprint_um = {6000, 6000, 14000, 14000};
+    hs.power_w = 1.0;
+    hs.package.theta_jb_c_per_w = 10.0;
+    hs.package.theta_jc_c_per_w = 5.0;
+    hs.package.t_j_max_c = 125.0;
+    tdc.heat_sources.push_back(hs);
+    ThermalDcOptions dc_opt;
+    dc_opt.cell_size_um = 1000.0;
+    const ThermalSolveResult sol = solve_thermal_steady(tdc, dc_opt);
+    REQUIRE(sol.ok);
+    REQUIRE(sol.packages.size() == 1);
+    CHECK(sol.packages[0].exposed);
+    REQUIRE(sol.packages[0].junction_rise_c.has_value());
+    REQUIRE(sol.packages[0].case_rise_c.has_value());
+    CHECK(sol.packages[0].to_board_w + sol.packages[0].to_air_w == Approx(1.0).margin(1e-6));
+    CHECK(sol.q_in_w == Approx(sol.q_out_w).margin(1e-6));
+}
+
+TEST_CASE("A thermal-via QFN keeps its two copper faces across placement rounds",
+          "[place_route_loop][item152]") {
+    const auto pcb = read_kicad_pcb(make_kicad_board(22, 20, {}, {}, 0.035, true, R"pcb(
+    (footprint "QFN_ThermalVias" (locked yes) (layer "F.Cu") (at 10 10)
+      (property "Reference" "U1" (at 0 -4) (layer "F.Fab"))
+      (property "Value" "QFN" (at 0 4) (layer "F.Fab"))
+      (fp_rect (start -4 -3) (end 4 3) (stroke (width 0.05) (type solid)) (fill none) (layer "F.CrtYd"))
+      (pad "56" smd rect (at -1 0) (size 3 2) (layers "F.Cu") (pinfunction "EP"))
+      (pad "57" smd rect (at 1 0) (size 4 3) (layers "B.Cu") (pinfunction "EP"))
+      (pad "8" thru_hole circle (at 3 2) (size 0.8 0.8) (drill 0.4) (layers "*.Cu")))
+    )pcb"));
+    const auto placement = extract_placement_board(pcb);
+    const auto placer = build_placer_board_from_placement(placement, pcb);
+    const auto& pins = placer.parts.at(0).pins;
+    REQUIRE(pins.size() == 3);
+    CHECK(pins[0].layer == 0);
+    CHECK(pins[1].layer == 1);
+    CHECK(pins[0].exposed);
+    CHECK(pins[1].exposed);
+    CHECK(pins[2].top_layer == 0);
+    CHECK(pins[2].bot_layer == 1);
+    CHECK(pins[2].drill_um == 400);
+    CHECK_FALSE(pins[2].exposed);
+
+    ThermalPartSpec hot;
+    hot.ref = "U1";
+    hot.power_w = 0.1;
+    hot.package.theta_jb_c_per_w = 8;
+    hot.temp_limit_c = 26;  // Force a second placement with the routed copper.
+    PlaceRouteLoopOptions opt;
+    opt.max_rounds = 2;
+    opt.part_thermal_specs = {hot};
+    opt.thermal_placement_options.thermal_cell_size_um = opt.thermal_dc_options.cell_size_um = 500;
+    opt.thermal_placement_options.film_coeff_w_m2k = opt.thermal_materials.film_coeff_w_m2k;
+    opt.thermal_placement_options.pcg_rtol = opt.thermal_dc_options.pcg_rtol;
+    std::string source;
+    const auto specs = placement_part_thermal_specs(pcb, opt, nullptr, source);
+    CHECK(specs.at(0).package.exposed_pins == std::vector<std::string>{"56", "57"});
+    const auto result = run_place_route_verify_loop(pcb, opt);
+    INFO(format_place_route_loop_json(result));
+    REQUIRE(result.rounds.size() == 2);
+    CHECK(result.rounds.front().correction_action == CorrectionAction::RePlaceThermal);
+    const auto direct = build_thermal_dc_board_from_routed(
+        result.final_router_board, result.final_route_result, pcb.stackup,
+        result.final_placement, specs, {}, opt.thermal_materials);
+    REQUIRE(direct.pads.size() == 3);
+    CHECK(direct.pads[1].pin == "57");
+    CHECK(direct.pads[1].layer == 1);
+    const auto reference = solve_thermal_steady(direct, opt.thermal_dc_options);
+    REQUIRE(reference.ok);
+    REQUIRE(reference.packages.at(0).junction_rise_c);
+    const double rise = *reference.packages[0].junction_rise_c;
+    for (const auto& round : result.rounds) {
+        CHECK(round.placement_ran);
+        CHECK(round.placement_legal);
+        const auto& check = round.part_thermals.at(0);
+        REQUIRE(check.package);
+        CHECK(check.package->junction_rise_c == reference.packages[0].junction_rise_c);
+        CHECK(check.predicted_rise_c == Approx(rise).margin(1e-7));
+    }
+}
+
+TEST_CASE("An explicit exposed pin overrides the footprint and duplicate pins retain individual flags",
+          "[place_route_loop][item152]") {
+    const auto pcb = read_kicad_pcb(make_kicad_board(20, 20, {}, {}, 0.035, true, R"pcb(
+    (footprint "QFN" (layer "F.Cu") (at 10 10)
+      (property "Reference" "U1" (at 0 -4) (layer "F.Fab"))
+      (pad "1" smd rect (at -3 0) (size 1 1) (layers "F.Cu") (pinfunction "EP"))
+      (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (pinfunction "GND"))
+      (pad "2" smd rect (at 3 0) (size 1 1) (layers "F.Cu")))
+    )pcb"));
+    const auto placement = extract_placement_board(pcb);
+    const auto board = build_router_board_from_kicad_pcb(pcb, placement);
+    PlaceRouteLoopOptions opt;
+    ThermalPartSpec hot;
+    hot.ref = "U1";
+    hot.package.theta_jb_c_per_w = 10;
+    hot.power_w = 0.1;
+    for (bool override_pins : {false, true}) {
+        CAPTURE(override_pins);
+        if (override_pins) hot.package.exposed_pins = {"2"};
+        opt.part_thermal_specs = {hot};
+        std::string source;
+        const auto specs = placement_part_thermal_specs(pcb, opt, nullptr, source);
+        REQUIRE(specs.at(0).package.exposed_pins == hot.package.exposed_pins);
+        auto direct = build_thermal_dc_board_from_routed(board, {}, pcb.stackup, placement, specs, {});
+        REQUIRE(direct.pads.size() == 3);
+        CHECK(direct.pads[0].exposed);
+        CHECK_FALSE(direct.pads[1].exposed);
+        CHECK_FALSE(direct.pads[2].exposed);
+        direct.fixed_temps = {{0, {0, -20000, 8500, 0}, 25}, {0, {8500, -20000, 11500, 0}, 35},
+                              {0, {11500, -20000, 20000, 0}, 45}};
+        const auto result = solve_thermal_steady(direct, {});
+        REQUIRE(result.ok);
+        REQUIRE(result.packages.at(0).junction_rise_c);
+        CHECK(*result.packages[0].junction_rise_c == Approx(override_pins ? 21 : 1));
+    }
+}
+
+TEST_CASE("PlaceRouteLoop: natural surface loss runs cleanly and keeps model on early rejection",
+          "[place_route_loop][item153]") {
+    const std::vector<TestNetDecl> nets = {{1, "+5V_PWR"}, {2, "SIG_OUT"}, {3, "GND"}};
+    std::vector<TestPartDecl> parts;
+    {
+        TestPartDecl p;
+        p.ref = "J1"; p.value = "PWR_IN"; p.uuid_num = 10;
+        p.x_mm = 10.0; p.y_mm = 14.0; p.locked = true;
+        p.pad_dx_mm = 2.0; p.pad_w_mm = 2.0; p.pad_h_mm = 2.2;
+        p.crtyd_hx_mm = 3.5; p.crtyd_hy_mm = 2.0;
+        p.net1_id = 1; p.net1_name = "+5V_PWR";
+        p.net2_id = 3; p.net2_name = "GND";
+        parts.push_back(p);
+    }
+    {
+        TestPartDecl p;
+        p.ref = "R1"; p.value = "10k"; p.uuid_num = 20;
+        p.x_mm = 36.0; p.y_mm = 14.0; p.layer = "F.Cu"; p.locked = true;
+        p.pad_dx_mm = 2.0; p.pad_w_mm = 2.0; p.pad_h_mm = 2.2;
+        p.crtyd_hx_mm = 3.5; p.crtyd_hy_mm = 2.0;
+        p.net1_id = 1; p.net1_name = "+5V_PWR";
+        p.net2_id = 2; p.net2_name = "SIG_OUT";
+        parts.push_back(p);
+    }
+    {
+        TestPartDecl p;
+        p.ref = "C1"; p.value = "100nF"; p.uuid_num = 30;
+        p.x_mm = 60.0; p.y_mm = 14.0; p.layer = "B.Cu"; p.locked = false;
+        p.pad_dx_mm = 1.6; p.pad_w_mm = 1.2; p.pad_h_mm = 1.6;
+        p.crtyd_hx_mm = 2.8; p.crtyd_hy_mm = 1.6;
+        p.net1_id = 2; p.net1_name = "SIG_OUT";
+        p.net2_id = 3; p.net2_name = "GND";
+        parts.push_back(p);
+    }
+
+    const std::string pcb_text = make_kicad_board(46.0, 28.0, nets, parts, 0.035);
+    PlaceRouteLoopOptions opt;
+    opt.placement_mode = PlacementMode::Missing;
+    opt.max_rounds = 4;
+    opt.net_currents.push_back({"+5V_PWR", 1.8, 10.0, 25.0, "", ""});
+    opt.part_thermal_specs = {{"J1", 0.1, 25.0, 100.0, 5.0, std::nullopt, std::nullopt}};
+    opt.thermal_dc_options.cell_size_um = 500.0;
+    opt.thermal_dc_options.surface_loss = NaturalSurfaceLoss{BoardOrientation::TopUp, 0.9, 0.0};
+
+    const PlaceRouteLoopResult res = run_place_route_verify_loop_from_text(pcb_text, opt);
+    REQUIRE(res.verdict == LoopVerdict::Converged);
+    REQUIRE(res.final_thermal_dc.assumptions.surface_loss);
+    CHECK(res.final_thermal_dc.assumptions.surface_loss->rounds > 0);
+    const std::string json = format_place_route_loop_json(res);
+    CHECK(json.find("\"surface_loss\":") != std::string::npos);
+    CHECK(json.find("\"film_coeff_w_m2k\":") == std::string::npos);
+
+    // An early invalid-input rejection keeps the requested surface model without fixed films.
+    PlaceRouteLoopOptions bad = opt;
+    bad.max_rounds = 0;
+    const PlaceRouteLoopResult rejected = run_place_route_verify_loop_from_text(pcb_text, bad);
+    REQUIRE(rejected.verdict == LoopVerdict::InvalidInput);
+    REQUIRE(rejected.final_thermal_dc.assumptions.surface_loss);
+    CHECK(rejected.final_thermal_dc.assumptions.surface_loss->rounds == 0);
+    const std::string bad_json = format_place_route_loop_json(rejected);
+    CHECK(bad_json.find("\"surface_loss\":") != std::string::npos);
+    CHECK(bad_json.find("\"top\":null,\"bottom\":null") != std::string::npos);
+    CHECK(bad_json.find("\"film_coeff_w_m2k\":") == std::string::npos);
+}
+
+// ---------------------------------------------------------------------------
+// 11. Item 156: heat paths and thermal edits on +5V_PWR known-current fixture
+// ---------------------------------------------------------------------------
+
+TEST_CASE("PlaceRouteLoop: item 156 heat paths and thermal edits on +5V_PWR fixture",
+          "[place_route_loop][thermal_dc][item156]") {
+    const std::vector<TestNetDecl> nets = {{1, "+5V_PWR"}, {2, "GND"}};
+    std::vector<TestPartDecl> parts;
+    {
+        TestPartDecl p;
+        p.ref = "J1"; p.value = "PWR_IN"; p.uuid_num = 10;
+        p.x_mm = 8.0; p.y_mm = 12.0; p.locked = true;
+        p.pad_dx_mm = 2.0; p.pad_w_mm = 2.0; p.pad_h_mm = 2.4;
+        p.crtyd_hx_mm = 3.5; p.crtyd_hy_mm = 2.0;
+        p.net1_id = 1; p.net1_name = "+5V_PWR";
+        p.net2_id = 2; p.net2_name = "GND";
+        parts.push_back(p);
+    }
+    {
+        TestPartDecl p;
+        p.ref = "R1"; p.value = "LOAD"; p.uuid_num = 20;
+        p.x_mm = 30.0; p.y_mm = 12.0; p.locked = true;
+        p.pad_dx_mm = 2.0; p.pad_w_mm = 2.0; p.pad_h_mm = 2.4;
+        p.crtyd_hx_mm = 3.5; p.crtyd_hy_mm = 2.0;
+        p.net1_id = 1; p.net1_name = "+5V_PWR";
+        p.net2_id = 2; p.net2_name = "GND";
+        parts.push_back(p);
+    }
+
+    const std::string pcb_text = make_kicad_board(40.0, 24.0, nets, parts, 0.035);
+
+    PlaceRouteLoopOptions base_opt;
+    base_opt.placement_mode = PlacementMode::Off;
+    base_opt.max_rounds = 4;
+    base_opt.threads = 1;
+    base_opt.initial_current_sizing = false;
+    base_opt.net_currents.push_back({"+5V_PWR", 2.5, 10.0, 25.0, "", ""});
+    base_opt.part_thermal_specs = {
+        {"J1", 0.10, 25.0, 105.0, 5.0, std::nullopt, std::nullopt},
+        {"R1", 0.50, 25.0, 125.0, 5.0, std::nullopt, std::nullopt},
+    };
+    base_opt.thermal_dc_options.cell_size_um = 1000.0;
+
+    const PlaceRouteLoopResult base = run_place_route_verify_loop_from_text(pcb_text, base_opt);
+    REQUIRE(base.verdict == LoopVerdict::Converged);
+    CHECK_FALSE(base.final_thermal_dc.analysis.has_value());
+    const std::string base_json = format_place_route_loop_json(base);
+    CHECK(base_json.find("thermal_analysis") == std::string::npos);
+    CHECK(base_json.find("\"temperatures_are_simulated\":true") != std::string::npos);
+    CHECK(base.final_thermal_dc.disclaimer == kThermalDcDisclaimer);
+
+    PlaceRouteLoopOptions opt1 = base_opt;
+    opt1.thermal_dc_options.thermal_edits = {
+        {"four_vias_R1", ThermalViaArray{"R1", 2, 2, 300.0, 600.0}},
+        {"front_fill", ThermalCopperFill{"F.Cu", base.final_thermal_dc.assumptions.domain_um}},
+        {"copper_2oz", ThermalCopperWeight{"F.Cu", 2.0}},
+        {"half_load_R1", ThermalPartLoad{"R1", 0.25}},
+    };
+    PlaceRouteLoopOptions opt4 = opt1;
+    opt4.threads = 4;
+
+    const PlaceRouteLoopResult res1 = run_place_route_verify_loop_from_text(pcb_text, opt1);
+    const PlaceRouteLoopResult res4 = run_place_route_verify_loop_from_text(pcb_text, opt4);
+    REQUIRE(res1.verdict == LoopVerdict::Converged);
+    REQUIRE(res4.verdict == LoopVerdict::Converged);
+    CHECK(res1.rounds.back().verifier_violations == 0);
+    CHECK(res1.rounds.back().copper_checks.all_passed);
+    CHECK(res1.final_thermal_dc.q_joule_w > 0.0);
+
+    const std::string json1 = format_place_route_loop_json(res1);
+    const std::string json4 = format_place_route_loop_json(res4);
+    CHECK(json1 == json4);
+    CHECK(res1.final_pcb_text == res4.final_pcb_text);
+
+    REQUIRE(res1.final_thermal_dc.analysis.has_value());
+    const ThermalAnalysis& ta = *res1.final_thermal_dc.analysis;
+    REQUIRE(ta.error.empty());
+    REQUIRE(ta.paths.size() == 2);
+    REQUIRE(ta.scenarios.size() == 4);
+
+    CHECK(std::abs(res1.final_thermal_dc.q_in_w - res1.final_thermal_dc.q_out_w) <=
+          1e-12 + 1e-6 * std::abs(res1.final_thermal_dc.q_in_w));
+    for (const auto& p : ta.paths) {
+        const double sum = p.lateral_w + p.laminate_w + p.barrel_w + p.face_w + p.fixed_w;
+        CHECK(sum == Approx(p.power_w).epsilon(1e-9));
+    }
+    for (const auto& sc : ta.scenarios) {
+        REQUIRE(sc.parts.size() == 2);
+        const auto it = std::find_if(sc.parts.begin(), sc.parts.end(),
+                                     [](const PartRiseChange& r) { return r.ref == "R1"; });
+        REQUIRE(it != sc.parts.end());
+        CHECK(it->avg_delta_c < 0.0);
+        CHECK(it->max_delta_c < 0.0);
+    }
+
+    PlaceRouteLoopResult stripped = res1;
+    stripped.final_thermal_dc.analysis.reset();
+    CHECK(format_place_route_loop_json(stripped) == base_json);
+    verify_all_nets_clean_and_connected(res1, opt1);
+}

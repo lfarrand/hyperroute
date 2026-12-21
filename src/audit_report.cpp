@@ -1777,6 +1777,97 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
 // Public API: Deterministic schema_version = 1 JSON Serializer
 // ---------------------------------------------------------------------------
 
+std::string format_tool_access_json(const ToolAccessReport& report) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << std::setprecision(17) << "{\"side\":" << json_escape(report.side)
+      << ",\"status\":" << json_escape(report.status) << ",\"findings\":[";
+    bool first = true;
+    for (const auto& f : report.findings) {
+        if (!first) o << ',';
+        first = false;
+        o << "{\"code\":" << json_escape(tool_access_code_name(f.issue))
+          << ",\"target\":" << json_escape(f.target);
+        if (f.gap_um)
+            o << ",\"blocker\":" << json_escape(f.blocker) << ",\"gap_um\":" << *f.gap_um
+              << ",\"required_um\":" << f.required_um;
+        o << '}';
+    }
+    o << "],\"cycle\":";
+    write_string_array_json(o, report.cycle);
+    o << ",\"order\":";
+    write_string_array_json(o, report.order);
+    o << '}';
+    return o.str();
+}
+
+std::string format_assembly_variant_json(const AssemblyVariantReport& report) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << std::boolalpha << "{\"variant\":" << json_escape(report.variant)
+      << ",\"revision\":" << json_escape(report.revision)
+      << ",\"board_sha256\":" << json_escape(report.board_sha256)
+      << ",\"project_sha256\":" << json_escape(report.project_sha256)
+      << ",\"bom_sha256\":" << json_escape(report.bom_sha256)
+      << ",\"export_options\":{\"exclude_dnp\":" << report.exclude_dnp
+      << ",\"ref_delimiter\":\",\",\"ref_range_delimiter\":\"-\"},\"parts\":[";
+    bool first = true;
+    for (const auto& p : report.parts) {
+        if (!first) o << ',';
+        first = false;
+        o << "{\"object_id\":" << json_escape(p.object_id)
+          << ",\"uuid\":" << json_escape(p.uuid) << ",\"path\":" << json_escape(p.path)
+          << ",\"reference\":" << json_escape(p.reference) << ",\"package\":" << json_escape(p.package)
+          << ",\"value\":" << json_escape(p.value) << ",\"mpn\":" << json_escape(p.mpn)
+          << ",\"dnp\":" << p.dnp << ",\"fitted\":" << !p.dnp
+          << ",\"exclude_from_bom\":" << p.exclude_from_bom
+          << ",\"exclude_from_pos_files\":" << p.exclude_from_pos_files
+          << ",\"in_bom\":" << p.in_bom << ",\"in_position_file\":" << p.in_position_file
+          << ",\"bom_reason\":" << json_escape(p.bom_reason)
+          << ",\"position_reason\":" << json_escape(p.position_reason)
+          << ",\"status\":" << json_escape(p.status)
+          << ",\"sources\":{\"reference\":" << json_escape(p.reference_source)
+          << ",\"package\":" << json_escape(p.package_source)
+          << ",\"value\":" << json_escape(p.value_source)
+          << ",\"mpn\":" << json_escape(p.mpn_source) << ",\"dnp\":" << json_escape(p.dnp_source)
+          << ",\"exclude_from_bom\":" << json_escape(p.bom_source)
+          << ",\"exclude_from_pos_files\":" << json_escape(p.position_source) << "}}";
+    }
+    o << "],\"findings\":[";
+    first = true;
+    for (const auto& f : report.findings) {
+        if (!first) o << ',';
+        first = false;
+        o << "{\"code\":" << json_escape(assembly_issue_code_name(f.issue))
+          << ",\"object_id\":" << json_escape(f.object_id) << ",\"reference\":" << json_escape(f.reference)
+          << ",\"row\":" << f.row << ",\"message\":" << json_escape(f.message) << '}';
+    }
+    o << "]}";
+    return o.str();
+}
+
+std::string format_pick_and_place_json(const PickAndPlaceReport& report) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << "{\"status\":" << json_escape(report.status)
+      << ",\"profile\":" << json_escape(report.profile)
+      << ",\"csv_sha256\":" << json_escape(report.csv_sha256)
+      << ",\"expected\":" << report.expected << ",\"matched\":" << report.matched
+      << ",\"findings\":[";
+    bool first = true;
+    for (const auto& f : report.findings) {
+        if (!first) o << ',';
+        first = false;
+        o << "{\"code\":" << json_escape(position_issue_code_name(f.issue))
+          << ",\"reference\":" << json_escape(f.reference) << ",\"row\":" << f.row
+          << ",\"object_id\":" << json_escape(f.object_id) << ",\"message\":" << json_escape(f.message)
+          << ",\"error\":" << json_opt_num(f.error, 1, 10) << ",\"limit\":" << json_opt_num(f.limit, 1, 10)
+          << ",\"units\":" << json_escape(f.units) << '}';
+    }
+    o << "]}";
+    return o.str();
+}
+
 std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     std::ostringstream o;
     o.imbue(std::locale::classic());
@@ -1794,6 +1885,12 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "{\n";
     o << "  \"antipad_sliver_audit\": "
       << format_antipad_sliver_audit_json(res.board_audit.antipad_sliver, 2) << ",\n";
+    if (res.board_audit.pick_and_place)
+        o << "  \"pick_and_place\": " << format_pick_and_place_json(*res.board_audit.pick_and_place) << ",\n";
+    if (res.board_audit.tool_access)
+        o << "  \"tool_access\": " << format_tool_access_json(*res.board_audit.tool_access) << ",\n";
+    if (res.board_audit.assembly_variant)
+        o << "  \"assembly_variant\": " << format_assembly_variant_json(*res.board_audit.assembly_variant) << ",\n";
     o << "  \"assembly_placement\": "
       << format_assembly_placement_audit_json(res.board_audit.assembly_placement) << ",\n";
     o << "  \"board_name\": " << json_escape(res.board_name) << ",\n";
@@ -2408,6 +2505,79 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
     }
     o << "</div>\n";
 
+    if (res.board_audit.pick_and_place) {
+        const auto& pos = *res.board_audit.pick_and_place;
+        o << "<h2>Pick-and-place coordinates</h2><div class=\"panel\"><p>" << html_escape(pos.status)
+          << " &middot; Matched " << pos.matched << " of " << pos.expected
+          << " &middot; Profile " << html_escape(pos.profile)
+          << "</p><p>CSV SHA-256 " << html_escape(pos.csv_sha256)
+          << "</p><table><thead><tr><th>Row</th><th>Reference</th><th>Finding</th><th>Signed error</th>"
+             "<th>Limit</th><th>Object ID</th></tr></thead><tbody>";
+        for (const auto& f : pos.findings) {
+            const auto suffix = " " + html_escape(f.units);
+            o << "<tr><td>" << (f.row ? std::to_string(f.row) : "-") << "</td><td>" << html_escape(f.reference)
+              << "</td><td>" << position_issue_code_name(f.issue) << " " << html_escape(f.message)
+              << "</td><td>" << html_opt_num(f.error, 1, 10, suffix)
+              << "</td><td>" << html_opt_num(f.limit, 1, 10, suffix)
+              << "</td><td><code>" << html_escape(f.object_id) << "</code></td></tr>";
+        }
+        o << "</tbody></table></div>\n";
+    }
+
+    if (res.board_audit.tool_access) {
+        const auto& tool = *res.board_audit.tool_access;
+        o << "<h2>Vertical tool access</h2><div class=\"panel\"><p>"
+          << html_escape(tool.side) << " &middot; " << html_escape(tool.status) << "</p>";
+        for (const auto& f : tool.findings) {
+            o << "<p>" << tool_access_code_name(f.issue) << " " << html_escape(f.target);
+            if (f.gap_um)
+                o << " &rarr; " << html_escape(f.blocker) << ", gap " << *f.gap_um
+                  << " &micro;m, minimum " << f.required_um << " &micro;m";
+            o << "</p>";
+        }
+        const auto& steps = tool.cycle.empty() ? tool.order : tool.cycle;
+        if (!steps.empty()) {
+            o << (tool.cycle.empty() ? "<p>Verified order " : "<p>Cycle ");
+            for (std::size_t i = 0; i < steps.size(); ++i)
+                o << (i ? " &rarr; " : "") << html_escape(steps[i]);
+            o << "</p>";
+        }
+        o << "</div>\n";
+    }
+
+    if (res.board_audit.assembly_variant) {
+        const auto& list = *res.board_audit.assembly_variant;
+        o << "<h2>Assembly parts</h2><div class=\"panel\"><p>Variant "
+          << html_escape(list.variant.empty() ? "(base)" : list.variant)
+          << " &middot; Revision " << html_escape(list.revision)
+          << " &middot; Exclude DNP " << (list.exclude_dnp ? "yes" : "no")
+          << "</p><p>SHA-256 &middot; Board " << list.board_sha256 << "<br>Project " << list.project_sha256
+          << "<br>BOM " << (list.bom_sha256.empty() ? "No BOM" : list.bom_sha256)
+          << "</p><table><thead><tr><th>Reference</th><th>Footprint</th><th>Value</th><th>MPN</th>"
+             "<th>Fit</th><th>BOM</th><th>Position</th><th>Status</th><th>Object ID</th></tr></thead><tbody>";
+        for (const auto& p : list.parts) {
+            o << "<tr>";
+            auto cell = [&](const std::string& value, const std::string& source) {
+                o << "<td>" << html_escape(value) << "<br><small>" << html_escape(source) << "</small></td>";
+            };
+            cell(p.reference, p.reference_source);
+            cell(p.package, p.package_source);
+            cell(p.value, p.value_source);
+            cell(p.mpn, p.mpn_source);
+            cell(p.dnp ? "DNP" : "Fit", p.dnp_source);
+            cell(p.in_bom ? "Yes" : "No", p.bom_reason);
+            cell(p.in_position_file ? "Yes" : "No", p.position_reason);
+            o << "<td>" << html_escape(p.status) << "</td><td><code>" << html_escape(p.object_id)
+              << "</code></td></tr>";
+        }
+        o << "</tbody></table>";
+        for (const auto& f : list.findings) {
+            o << "<p>" << assembly_issue_code_name(f.issue) << " " << html_escape(f.reference);
+            if (f.row) o << " (BOM row " << f.row << ")";
+            o << " &middot; " << html_escape(f.message) << " <code>" << html_escape(f.object_id) << "</code></p>";
+        }
+        o << "</div>\n";
+    }
     {
         const auto& ap = res.board_audit.assembly_placement;
         o << "<h2>Assembly placement audit</h2>\n<div class=\"panel\">\n"

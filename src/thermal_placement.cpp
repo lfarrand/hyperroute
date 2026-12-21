@@ -180,6 +180,14 @@ bool validate_thermal_options(const ThermalPlacementOptions& opt, std::string& e
         err = "threads must be at least 1";
         return false;
     }
+    if (!validate_forced_air_params(
+            opt.air_speed_m_s,
+            opt.air_angle_deg,
+            opt.air_channel_height_m,
+            ForcedAirConvectionMode::MixedWithNatural,
+            err)) {
+        return false;
+    }
     return true;
 }
 
@@ -223,6 +231,76 @@ bool validate_copper_model(const ThermalPlacementCopperModel& copper, std::strin
     return true;
 }
 
+void mirror_pad_layers(CopperPad& pad, int layers) {
+    if (pad.top_layer >= 0 && pad.bot_layer >= pad.top_layer) {
+        const int top = layers - 1 - pad.bot_layer;
+        pad.bot_layer = layers - 1 - pad.top_layer;
+        pad.layer = pad.top_layer = top;
+    } else {
+        pad.layer = layers - 1 - pad.layer;
+    }
+}
+
+void place_package_pads(const PlacerPart& part, const ThermalPlacementCopperModel& copper,
+                        int layers, std::vector<CopperPad>& pads) {
+    const Transform pose{part.pos_um, part.angle_deg, part.side == PlacerSide::Back};
+    const auto origin = copper.pad_poses.find(part.ref);
+    if (origin != copper.pad_poses.end()) {
+        // Compose the new pose with the inverse of the actual routed pose.
+        // An X reflection changes the sign of the preceding rotation.
+        const Transform& old = origin->second;
+        const bool flip = pose.mirror_x != old.mirror_x;
+        Transform delta{{}, pose.rot_deg + (flip ? old.rot_deg : -old.rot_deg), flip};
+        delta.offset = pose.offset - delta.apply(old.offset);
+        for (auto& pad : pads) {
+            if (pad.ref != part.ref) continue;
+            pad.center_um = delta.apply(pad.center_um);
+            pad.shape_um = delta.apply(pad.shape_um);
+            if (flip) mirror_pad_layers(pad, layers);
+        }
+        return;
+    }
+
+    // Callers without a board pose can supply front-side shapes at each pin.
+    // Consume each occurrence once, in footprint order.
+    std::map<std::string, std::vector<std::size_t>> supplied;
+    for (std::size_t k = pads.size(); k > 0; --k) {
+        if (pads[k - 1].ref == part.ref) supplied[pads[k - 1].pin].push_back(k - 1);
+    }
+    for (const auto& pin : part.pins) {
+        const Vec2 pos = placer_part_pin_world(part, pin);
+        auto& matches = supplied[pin.name];
+        if (!matches.empty()) {
+            auto& pad = pads[matches.back()];
+            matches.pop_back();
+            Transform move = pose;
+            move.offset = pos - Transform{{}, pose.rot_deg, pose.mirror_x}.apply(pad.center_um);
+            pad.shape_um = move.apply(pad.shape_um);
+            pad.center_um = pos;
+            if (pose.mirror_x) mirror_pad_layers(pad, layers);
+        } else if (pin.local_shape_um || pin.pad_radius_um > 0) {
+            CopperPad pad;
+            pad.ref = part.ref;
+            pad.pin = pin.name;
+            pad.net = pin.net_name;
+            pad.layer = pin.layer >= 0 ? pin.layer : 0;
+            pad.top_layer = pin.top_layer;
+            pad.bot_layer = pin.bot_layer;
+            pad.drill_um = pin.drill_um;
+            pad.exposed = pin.exposed;
+            pad.center_um = pos;
+            pad.shape_um = pin.local_shape_um ? pose.apply(*pin.local_shape_um)
+                                              : Shape::circle(pos, pin.pad_radius_um);
+            if (part.side != pin.pad_side) mirror_pad_layers(pad, layers);
+            pads.push_back(std::move(pad));
+        }
+    }
+}
+
+bool needs_heat_source(const ThermalPartSpec* spec) {
+    return spec && (spec->power_specified || spec->power_w > 0 || spec->package.theta_jb_c_per_w);
+}
+
 bool validate_part_specs(const std::vector<ThermalPartSpec>& specs, std::string& err) {
     std::map<std::string, int> seen;
     for (const auto& s : specs) {
@@ -252,6 +330,10 @@ bool validate_part_specs(const std::vector<ThermalPartSpec>& specs, std::string&
         }
         if (s.package_area_mm2.has_value() && !is_finite_pos(*s.package_area_mm2)) {
             err = "part '" + s.ref + "' package_area_mm2 must be finite and positive";
+            return false;
+        }
+        if (!s.package.valid()) {
+            err = "invalid package thermal data for " + s.ref;
             return false;
         }
         if (s.theta_ja_c_per_w.has_value() && !is_finite_nonneg(*s.theta_ja_c_per_w)) {
@@ -377,16 +459,21 @@ struct PreparedThermalDcModel {
 PreparedThermalDcModel build_thermal_dc_model(
     const Box& domain,
     const ThermalPlacementCopperModel& copper,
-    const ThermalPlacementOptions& opt) {
+    const ThermalPlacementOptions& opt,
+    std::vector<CopperPad> pads) {
     PreparedThermalDcModel prep;
     ThermalDcBoard& dc = prep.board;
     dc.domain_um = domain;
     dc.stackup = copper.stackup;
-    dc.materials.film_coeff_w_m2k = opt.film_coeff_w_m2k;
+    dc.materials.film_coeff_w_m2k =
+        opt.air_speed_m_s > 0.0
+            ? forced_air_placement_film_w_m2k(
+                  domain, opt.air_speed_m_s, opt.air_angle_deg, opt.film_coeff_w_m2k)
+            : opt.film_coeff_w_m2k;
     dc.materials.ambient_c = opt.ambient_temp_c;
     dc.pours = copper.pours;
     dc.tracks = copper.tracks;
-    dc.pads = copper.pads;
+    dc.pads = std::move(pads);
     dc.vias = copper.vias;
     dc.fixed_temps = copper.fixed_temps;
 
@@ -404,7 +491,7 @@ PreparedThermalDcModel build_thermal_dc_model(
             prep.layer_used_explicit[static_cast<std::size_t>(t.layer)] = true;
         }
     }
-    for (const auto& pad : copper.pads) {
+    for (const auto& pad : dc.pads) {
         if (pad.top_layer >= 0 && pad.bot_layer >= pad.top_layer) {
             const int lo = std::clamp(pad.top_layer, 0, L - 1);
             const int hi = std::clamp(pad.bot_layer, 0, L - 1);
@@ -798,7 +885,7 @@ ThermalPlacementKernel build_thermal_placement_kernel(
         return kern;
     }
 
-    PreparedThermalDcModel prep = build_thermal_dc_model(domain, copper, options);
+    PreparedThermalDcModel prep = build_thermal_dc_model(domain, copper, options, copper.pads);
     if (options.empirical_green) {
         prep.board.thermal_outline_um = board.outline_um;
         prep.board.thermal_cutouts_um = board.cutouts_um;
@@ -877,7 +964,7 @@ ThermalPlacementKernel build_thermal_placement_kernel(
             -1, {pad_domain.x0, pad_domain.y1 - rim_y, pad_domain.x1, pad_domain.y1},
             options.ambient_temp_c});
     }
-    PreparedThermalDcModel kern_prep = build_thermal_dc_model(pad_domain, ref_copper, options);
+    PreparedThermalDcModel kern_prep = build_thermal_dc_model(pad_domain, ref_copper, options, ref_copper.pads);
 
     const int L = kern_prep.board.stackup.num_layers();
     const int bot_layer = L - 1;
@@ -1092,6 +1179,7 @@ ThermalSuperpositionResult evaluate_thermal_superposition(
         double residual_c = 0.0;
         double full_rise_c = 0.0;
         bool has_full_rise = false;
+        const PackageThermalResult* package = nullptr;
     };
 
     std::map<std::string_view, std::size_t> corr_idx_by_ref;
@@ -1133,6 +1221,15 @@ ThermalSuperpositionResult evaluate_thermal_superposition(
         if (cit != corr_idx_by_ref.end()) {
             const std::size_t ck = cit->second;
             pre[i].residual_c = correction->residual_c[ck];
+            if (ck < correction->packages.size()) {
+                pre[i].package = &correction->packages[ck];
+                if (pre[i].package->junction_rise_c) {
+                    // The correction already includes the package rise.
+                    pre[i].theta_ja.reset();
+                    if (sp && !sp->temp_limit_c && sp->package.t_j_max_c)
+                        pre[i].limit_c = sp->package.t_j_max_c;
+                }
+            }
             if (ck < correction->full_rise_c.size()) {
                 pre[i].full_rise_c = correction->full_rise_c[ck];
                 pre[i].has_full_rise = true;
@@ -1229,6 +1326,19 @@ ThermalSuperpositionResult evaluate_thermal_superposition(
                     }
                 }
 
+                if (options.air_speed_m_s > 0.0) {
+                    if (i == j) {
+                        k_ij *= forced_air_placement_self_factor(
+                            kernel.domain_um, pi.footprint,
+                            options.air_speed_m_s, options.air_angle_deg);
+                    } else {
+                        k_ij += forced_air_placement_advection_c_per_w(
+                            pj.pos_um, pj.footprint, pi.side == pj.side,
+                            pi.pos_um, pi.footprint,
+                            options.air_speed_m_s, options.air_angle_deg,
+                            options.air_channel_height_m);
+                    }
+                }
                 const double contrib = pj.power_w * k_ij;
                 if (i == j) {
                     self_rise = contrib;
@@ -1252,6 +1362,7 @@ ThermalSuperpositionResult evaluate_thermal_superposition(
             ev.side = pi.side;
             ev.pos_um = pi.pos_um;
             ev.power_w = pi.power_w;
+            if (pi.package) ev.package = *pi.package;
             ev.ambient_temp_c = pi.ambient_c;
             ev.simulated = true;
             ev.self_rise_c = self_rise;
@@ -1359,29 +1470,51 @@ ThermalSolveResult solve_placement_thermal_full(
         return res;
     }
 
-    PreparedThermalDcModel prep = build_thermal_dc_model(domain, copper, options);
-    if (options.empirical_green) {
-        prep.board.thermal_outline_um = board.outline_um;
-        prep.board.thermal_cutouts_um = board.cutouts_um;
-    }
-    const int L = prep.board.stackup.num_layers();
+    const int L = copper.stackup.num_layers();
+    auto pads = copper.pads;
+    std::vector<PartHeatSource> sources;
     const std::vector<std::size_t> canon_to_orig = build_canonical_part_order(board);
     const std::vector<const ThermalPartSpec*> matched =
         match_specs_canonical(board, canon_to_orig, part_specs);
 
     for (std::size_t ci = 0; ci < canon_to_orig.size(); ++ci) {
         const ThermalPartSpec* sp = matched[ci];
-        if (sp == nullptr || (!sp->power_specified && !(sp->power_w > 0.0))) continue;
+        if (!needs_heat_source(sp)) continue;
         const auto& part = board.parts[canon_to_orig[ci]];
         PartHeatSource hs;
         hs.ref = part.ref;
         hs.layer = side_to_layer(part.side, L);
         hs.footprint_um = part_thermal_footprint(part, sp, domain);
         hs.power_w = sp->power_w;
-        prep.board.heat_sources.push_back(std::move(hs));
+        hs.package = sp->package;
+        if (hs.package.theta_jb_c_per_w) {
+            place_package_pads(part, copper, L, pads);
+        }
+        sources.push_back(std::move(hs));
     }
 
-    return solve_thermal_steady(prep.board, make_dc_options(options));
+    // Determine the layers with explicit copper after all pad moves.
+    auto prep = build_thermal_dc_model(domain, copper, options, std::move(pads));
+    prep.board.heat_sources = std::move(sources);
+    if (options.empirical_green) {
+        prep.board.thermal_outline_um = board.outline_um;
+        prep.board.thermal_cutouts_um = board.cutouts_um;
+    }
+    ThermalDcOptions dc_opt = make_dc_options(options);
+    if (options.air_speed_m_s > 0.0) {
+        NaturalSurfaceLoss sl;
+        sl.orientation = BoardOrientation::TopUp;
+        sl.emissivity = 0.9;
+        sl.air_speed_m_s = options.air_speed_m_s;
+        sl.air_angle_deg = options.air_angle_deg;
+        sl.air_channel_height_m = options.air_channel_height_m;
+        sl.convection_mode = ForcedAirConvectionMode::MixedWithNatural;
+        dc_opt.surface_loss = sl;
+    }
+    if (options.thermal_contacts && !options.thermal_contacts->empty()) {
+        dc_opt.thermal_contacts = options.thermal_contacts;
+    }
+    return solve_thermal_steady(prep.board, dc_opt);
 }
 
 FullSolveCorrection compute_full_solver_correction(
@@ -1416,6 +1549,8 @@ FullSolveCorrection compute_full_solver_correction(
     corr.canonical_refs.resize(n);
     corr.kernel_rise_c.resize(n, 0.0);
     corr.full_rise_c.resize(n, 0.0);
+    corr.packages.resize(n);
+    std::size_t source = 0;
     corr.residual_c.resize(n, 0.0);
 
     double max_err = 0.0;
@@ -1425,8 +1560,10 @@ FullSolveCorrection compute_full_solver_correction(
         const ThermalPartSpec* sp = matched[i];
         const Box fp = part_thermal_footprint(part, sp, kernel.domain_um);
         const int layer = side_to_layer(part.side, L);
-        const double full_rise =
-            sample_part_full_rise_c(full_res, layer, fp, options.ambient_temp_c);
+        if (needs_heat_source(sp))
+            corr.packages[i] = full_res.packages.at(source++);
+        const double full_rise = corr.packages[i].junction_rise_c.value_or(
+            sample_part_full_rise_c(full_res, layer, fp, options.ambient_temp_c));
         const double kern_rise = bare.parts[i].kernel_rise_c;
         const double delta = full_rise - kern_rise;
 
@@ -1440,6 +1577,7 @@ FullSolveCorrection compute_full_solver_correction(
         sum_sq += delta * delta;
     }
 
+    corr.contacts_report = full_res.contacts_report;
     corr.max_abs_error_c = max_err;
     corr.rms_error_c = (n > 0) ? std::sqrt(sum_sq / static_cast<double>(n)) : 0.0;
     if (!std::isfinite(corr.rms_error_c) || !std::isfinite(corr.max_abs_error_c)) return corr;
@@ -1841,6 +1979,7 @@ ThermalPlacementResult refine_from_start_board(
     out.report.rotations_accepted = rots_accepted;
     out.report.legality = final_legality;
     out.report.parts = final_eval.parts;
+    out.report.contacts_report = corr.contacts_report;
     out.report.deterministic_hash =
         compute_state_hash(out.board, canon_to_orig, out.report.parts, final_hpwl);
 
@@ -1969,6 +2108,7 @@ ThermalPlacementResult place_board_with_thermals(
                     out.report.kernel_vs_full_max_err_c = out.final_correction.max_abs_error_c;
                     out.report.kernel_vs_full_rms_err_c = out.final_correction.rms_error_c;
                     out.report.full_solves_run = out.final_correction.full_solve_count;
+                    out.report.contacts_report = out.final_correction.contacts_report;
                 }
             }
         }
@@ -2541,6 +2681,7 @@ std::string ThermalPlacementReport::to_json() const {
         write_json_double(os, p.predicted_rise_c);
         os << ", \"full_solver_rise_c\": ";
         write_json_double(os, p.full_solver_rise_c);
+        if (p.package) os << ", \"package\": " << p.package->to_json();
         os << ", \"limit_c\": ";
         if (p.limit_c.has_value()) {
             write_json_double(os, *p.limit_c);
@@ -2551,7 +2692,12 @@ std::string ThermalPlacementReport::to_json() const {
         write_json_double(os, p.margin_violation_c);
         os << "}" << (i + 1 < parts.size() ? "," : "") << "\n";
     }
-    os << "  ]\n";
+    os << "  ]";
+    if (contacts_report.has_value()) {
+        os << ",\n  \"thermal_contacts\": " << contacts_report->to_json() << "\n";
+    } else {
+        os << "\n";
+    }
     os << "}\n";
     return os.str();
 }
