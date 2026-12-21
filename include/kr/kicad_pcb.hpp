@@ -156,10 +156,16 @@ struct KiCadPad {
     std::string pin_type;
     bool locked = false;
     std::optional<int> zone_connect;
+    std::optional<double> thermal_gap_um;
+    std::optional<double> thermal_bridge_width_um;
     std::size_t byte_start = 0;
     std::size_t byte_end = 0;
     std::size_t zone_connect_start = 0;
     std::size_t zone_connect_end = 0;
+    std::size_t thermal_gap_start = 0;
+    std::size_t thermal_gap_end = 0;
+    std::size_t thermal_bridge_start = 0;
+    std::size_t thermal_bridge_end = 0;
 
     bool on_layer(std::string_view layer) const;
     Shape copper_shape_world() const;
@@ -266,6 +272,8 @@ struct KiCadZone {
     std::size_t top_level_index = 0;
     std::size_t byte_start = 0;
     std::size_t byte_end = 0;
+
+    bool on_layer(std::string_view layer) const;
 };
 
 // Deterministic RFC-4122 UUIDv5 derived from (net_name, layer_spec, index).
@@ -308,6 +316,16 @@ struct KiCadPadZoneConnectEdit {
     std::optional<Vec2> position_um;
 };
 
+// Per-pad lossless `(thermal_gap <mm>)` / `(thermal_bridge_width <mm>)` override for
+// bounded outer-layer starved-thermal local clearance relaxation before solid-connect fallback.
+struct KiCadPadThermalEdit {
+    std::string footprint_ref;
+    std::string pad_number;
+    std::optional<double> thermal_gap_um;
+    std::optional<double> thermal_bridge_width_um;
+    std::optional<Vec2> position_um;
+};
+
 // Lossless edit specification applied onto an existing KiCadPcb's raw_text.
 struct KiCadEditSet {
     std::vector<std::size_t> remove_top_level_indices;
@@ -318,13 +336,14 @@ struct KiCadEditSet {
     std::vector<KiCadZone> add_zones;
     std::vector<KiCadBoardProperty> upsert_properties;
     std::vector<KiCadPadZoneConnectEdit> set_pad_zone_connect;
+    std::vector<KiCadPadThermalEdit> set_pad_thermal_relief;
     std::vector<std::string> append_raw_elements;
 
     bool empty() const {
         return remove_top_level_indices.empty() && replace_top_level_raw.empty() &&
                add_segments.empty() && add_arcs.empty() && add_vias.empty() && add_zones.empty() &&
                upsert_properties.empty() && set_pad_zone_connect.empty() &&
-               append_raw_elements.empty();
+               set_pad_thermal_relief.empty() && append_raw_elements.empty();
     }
 };
 

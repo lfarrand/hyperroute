@@ -53,6 +53,13 @@ struct UnifiedAuditOptions {
     std::string raw_dru_text;
 
     std::string board_name;
+
+    // Optional raw input board bytes and provenance labels (Plan item 115).
+    std::string input_board_bytes;
+    std::string benchmark_version;
+    std::string fab_profile;
+    std::map<std::string, std::string> checker_versions;
+    std::string budget;
 };
 
 struct UnifiedAuditResult {
@@ -60,6 +67,18 @@ struct UnifiedAuditResult {
     std::string board_name;
     bool read_only = true;
     bool unverified_pad_shapes = false;
+
+    // Board integrity digests and report provenance labels (Plan item 115).
+    std::string input_board_sha256;
+    std::string output_board_sha256;
+    std::string benchmark_version;
+    std::string fab_profile;
+    std::map<std::string, std::string> checker_versions;
+    std::string budget;
+    int drc_raw_count = 0;
+    int drc_unique_count = 0;
+    int drc_critical_count = 0;
+    int drc_advisory_count = 0;
 
     BoardAuditReport board_audit;
     FabDrillAuditReport fab_drills;
