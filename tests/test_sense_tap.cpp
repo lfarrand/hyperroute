@@ -749,6 +749,20 @@ TEST_CASE("RoutingPlan JSON schema, validation, serialization, and runner integr
       "stages": [{"id": "route", "stage": "route"}]
     })");
     CHECK_FALSE(bad_key.ok);
+    const auto typos = parse_routing_plan_json(R"({
+      "schema_version": 1,
+      "sense_tap": [], "decoupling_loop": [],
+      "sense_taps": [{"sense_pn": "U1:FB", "quiet_keep_away": [{"zone_nam": "switch"}]}],
+      "decoupling_loops": [{"max_loop_m": 2}],
+      "stages": [{"id": "route", "stage": "route"}]
+    })");
+    CHECK_FALSE(typos.ok);
+    for (const std::string key : {"sense_taps", "decoupling_loops", "sense_pin", "zone_name", "max_loop_mm"}) {
+        CAPTURE(key);
+        CHECK(std::any_of(typos.errors.begin(), typos.errors.end(), [&](const auto& error) {
+            return error.unknown_key && error.message.find("Did you mean '" + key + "'?") != std::string::npos;
+        }));
+    }
 
     RoutingPlan invalid = plan;
     invalid.sense_taps[0].tap_radius_um = -10.0;
@@ -1281,6 +1295,25 @@ struct SenseTapRepairTest {
         CHECK(cx.forbid.get(1, x, router.to_cy(18800)) == cx.forbid_gen);
     }
 
+    static RouteResult route_with_blind_aggressor(const Board& b, const RouterOptions& opt) {
+        GridRouter router(b, detail::with_margin(opt), opt);
+        auto result = router.run();
+        REQUIRE(router.plans_[0].via == -1);
+        REQUIRE(result.nets[0].vias.size() == 1);
+        const auto& via = result.nets[0].vias.front();
+        REQUIRE(via.padstack == 0);
+        auto& cx = router.worker_ctx(0);
+        router.begin_forbid(cx);
+        std::vector<int> barred;
+        router.bar_quiet_keep_away_envelopes(cx, 2, router.policy_.quiet_rules_by_net[2], {}, barred, true);
+        const int x = router.to_cx(via.pos.x);
+        const int y = router.to_cy(via.pos.y);
+        // At 700 um the switch trace clears the rule, but the wider via does not.
+        for (int l = 0; l <= 2; ++l) CHECK(cx.forbid.get(l, x, y + 7) == cx.forbid_gen);
+        CHECK(cx.forbid.get(3, x, y) != cx.forbid_gen);
+        return result;
+    }
+
     static void reroute(const Board& b, const RouterOptions& opt, int net) {
         GridRouter router(b, detail::with_margin(opt), opt);
         const auto result = router.run();
@@ -1298,8 +1331,10 @@ struct SenseTapRepairTest {
         CHECK(router.state_of(cx, net).routed == static_cast<int>(b.nets[net].pads.size()) - 1);
         CHECK(cx.forbid_on);
         CHECK(cx.forbid_gen == generation);
-        CHECK(cx.forbid_bars == 2);
-        CHECK(ov.forbid_seq == 3);
+        // The rail has two independent guards, one for each routing phase.
+        const unsigned changes = net == 1 ? 4 : 2;
+        CHECK(cx.forbid_bars == changes);
+        CHECK(ov.forbid_seq == 1 + changes);
         CHECK_FALSE(cx.forbid_any);
         CHECK(cx.quiet_via_obstacles.empty());
         router.ov_clear(cx, ov);
@@ -1432,4 +1467,115 @@ TEST_CASE("Repair distinguishes temporary sense restrictions from the outer sear
     const auto b = make_routable_buck_board();
     SECTION("Dedicated quiet net") { grid_router::SenseTapRepairTest::reroute(b, feedback_options(), 2); }
     SECTION("Load and sense branches") { grid_router::SenseTapRepairTest::reroute(b, kelvin_options(), 1); }
+}
+
+namespace {
+void move_sense_fixture_pad(Board& b, int id, Vec2 pos, int layer, double radius) {
+    b.pads[id].pos = pos;
+    b.pads[id].copper = {{layer, Shape::circle(pos, radius)}};
+}
+
+Board single_layer_bank(const std::string& ref, Vec2 pos) {
+    Board b = make_routable_buck_board();
+    b.layers.resize(1);
+    b.vias.clear();
+    for (auto& net : b.nets) net.via = -1;
+    move_sense_fixture_pad(b, 2, {30500, 17000}, 0, 400);
+    const int id = static_cast<int>(b.pads.size());
+    b.pads.push_back(b.pads[3]);
+    b.pads.back().ref = ref;
+    move_sense_fixture_pad(b, id, pos, 0, 400);
+    b.nets[1].pads.insert(b.nets[1].pads.begin(), id);
+    return b;
+}
+}  // namespace
+
+TEST_CASE("A new load detours around a kept sense trace on one layer", "[sense_tap]") {
+    Board b = single_layer_bank("C7", {20000, 10000});
+    const auto opt = kelvin_options();
+    const Vec2 tap = b.pads[3].pos;
+    const Vec2 bend{23000, 7000}, corner{23000, 13000};
+    b.fixed_wires = {{1, 0, 300, {b.pads[2].pos, tap}},
+                     {1, 0, 200, {b.pads[4].pos, bend, corner, tap}}};
+    bool load_side = false;
+    SECTION("C7 lies across the sense track") { load_side = false; }
+    SECTION("The load side of the same group stays accessible") {
+        move_sense_fixture_pad(b, b.nets[1].pads.front(), {30500, 20000}, 0, 400);
+        load_side = true;
+    }
+    const auto r = route_board(b, opt);
+    check_sense_route(b, opt, r, 1);
+    CHECK(r.fixed_wire_removed.empty());
+    CHECK(r.nets[1].connections_existing == 2);
+    REQUIRE(r.nets[1].wires.size() == 1);
+    const auto& path = r.nets[1].wires.front().pts;
+    REQUIRE(path.size() >= 2);
+    if (load_side) {
+        CHECK(std::min(norm(path.front() - b.pads[2].pos), norm(path.back() - b.pads[2].pos)) <= 400);
+    } else {
+        CHECK(path.size() > 2);
+    }
+    for (std::size_t k = 1; k < path.size(); ++k)
+        CHECK(dist_segment_segment(path[k - 1], path[k], bend, corner) > 250);
+}
+
+TEST_CASE("A capacitor outside the root group offers only its own pad to the load", "[sense_tap]") {
+    Board b = single_layer_bank("C5", {18000, 4500});
+    auto opt = kelvin_options();
+    opt.sense_taps.front().allowed_tap_pads = {"C5:1", "C6:1"};
+    const Vec2 tap = b.pads[3].pos;
+    const Vec2 sense = b.pads[4].pos;
+    b.fixed_wires = {{1, 0, 200, {sense, tap}}};
+    const auto r = route_board(b, opt);
+    check_sense_route(b, opt, r, 1);
+    CHECK(r.fixed_wire_removed.empty());
+    CHECK(r.nets[1].connections_existing == 1);
+    bool reaches_tap = false;
+    for (const auto& wire : r.nets[1].wires) {
+        REQUIRE_FALSE(wire.pts.empty());
+        bool at_c5 = false, at_c6 = false;
+        for (Vec2 pt : {wire.pts.front(), wire.pts.back()}) {
+            if (dist_point_shape(pt, b.pads.back().copper.front().shape) == 0) at_c5 = true;
+            if (dist_point_shape(pt, b.pads[3].copper.front().shape) == 0) at_c6 = true;
+            CHECK(norm(pt - sense) > 500);
+        }
+        if (at_c5 && at_c6) reaches_tap = true;
+    }
+    CHECK(reaches_tap);
+}
+
+TEST_CASE("A blind switch via protects its full diameter and only the guarded layers", "[sense_tap]") {
+    Board b = make_routable_buck_board();
+    b.layers = {{"F.Cu", false}, {"In1.Cu", false}, {"In2.Cu", false}, {"B.Cu", false}};
+    b.planes.clear();
+    b.vias = {{"blind", 400, 150, 0, 1, ViaKind::Blind, 0, 1}};
+    for (auto& net : b.nets) net.via = -1;
+    b.nets[0].width = b.nets[2].width = 100;
+    move_sense_fixture_pad(b, 0, {10000, 19000}, 0, 90);
+    move_sense_fixture_pad(b, 1, {22000, 19000}, 1, 90);
+    for (auto shape : {Shape::rect(0, 0, 14500, 26000), Shape::rect(17500, 0, 34000, 26000)}) {
+        auto& ko = b.keepouts.emplace_back();
+        ko.kind = Keepout::Kind::Via;
+        ko.shape = shape;
+    }
+    RouterOptions opt = feedback_options();
+    opt.allow_partial_vias = true;
+    opt.only_nets = {"/SW", "/FB"};
+    int layer = 0;
+    SECTION("F.Cu") { layer = 0; }
+    SECTION("In1.Cu") { layer = 1; }
+    SECTION("In2.Cu") { layer = 2; }
+    SECTION("B.Cu") { layer = 3; }
+    move_sense_fixture_pad(b, 5, {12000, 19700}, layer, 90);
+    move_sense_fixture_pad(b, 6, {20000, 19700}, layer, 90);
+    const auto r = grid_router::SenseTapRepairTest::route_with_blind_aggressor(b, opt);
+    check_sense_route(b, opt, r, 2);
+    CHECK(krtest::copper_connected(b, r, 0));
+    const auto pos = r.nets[0].vias.front().pos;
+    double gap = 1e9;
+    for (const auto& wire : r.nets[2].wires)
+        for (std::size_t k = 1; k < wire.pts.size(); ++k)
+            gap = std::min(gap, dist_point_segment(pos, wire.pts[k - 1], wire.pts[k]));
+    if (layer == 3) CHECK(gap < 750);
+    else CHECK(gap >= 750);
 }

@@ -4440,6 +4440,13 @@ struct GridRouter::QuietForbidGuard {
         if (!had_forbid) router.begin_forbid(cx);
     }
 
+    void bar(int nd) {
+        if (cx.forbid.get_idx(static_cast<std::size_t>(nd)) == cx.forbid_gen) return;
+        cx.forbid.mut_idx(static_cast<std::size_t>(nd)) = cx.forbid_gen;
+        cx.forbid_any = true;
+        if (had_forbid) added.push_back(nd);
+    }
+
     void mark_change() const {
         if (had_forbid ? added.empty() && cx.quiet_via_obstacles.empty() : !cx.forbid_any) return;
         ++cx.forbid_bars;
@@ -5013,9 +5020,6 @@ void GridRouter::bar_quiet_keep_away_envelopes(
             if (agg < 0 || static_cast<std::size_t>(agg) >= plans_.size()) continue;
             const NetState& ost = state_of(cx, agg);
             const NetPlan& ap = plans_[static_cast<std::size_t>(agg)];
-            const double via_r = (ap.via >= 0 && static_cast<std::size_t>(ap.via) < b_.vias.size())
-                                     ? 0.5 * b_.vias[static_cast<std::size_t>(ap.via)].diameter
-                                     : 0.5 * ap.w;
             for (const auto& c : ost.conns) {
                 const std::size_t sz = c.nodes.size();
                 for (std::size_t k = 0; k < sz; ++k) {
@@ -5025,7 +5029,13 @@ void GridRouter::bar_quiet_keep_away_envelopes(
                         int l1, x1, y1;
                         decode(c.nodes[k + 1], l1, x1, y1);
                         if (l1 != l0) {
-                            bar_shape(Shape::circle(center(x0, y0), via_r), 0, std::max(0, nl_ - 1));
+                            const int ps = partial_vias_active_
+                                               ? resolve_path_via_padstack(ap, c.nodes, c.via_padstacks, k)
+                                               : ap.via;
+                            if (ps < 0 || static_cast<std::size_t>(ps) >= b_.vias.size()) continue;
+                            const auto& via = b_.vias[ps];
+                            const auto span = effective_via_span(b_, via);
+                            bar_shape(Shape::circle(center(x0, y0), 0.5 * via.diameter), span.from, span.to);
                         } else {
                             bar_shape(Shape::capsule(center(x0, y0), center(x1, y1), 0.5 * ap.w), l0, l0);
                         }
@@ -5034,6 +5044,66 @@ void GridRouter::bar_quiet_keep_away_envelopes(
                     }
                 }
             }
+        }
+    }
+}
+
+// Follow kept copper from the sense pad. A load wire can belong to the
+// same group, but the search must stop where the two branches meet at a tap.
+template <class AtTap, class Protect>
+static void protect_sense_branch(const Board& board, const detail::ExistingCopper& existing,
+                                 const std::vector<FixedVia>& vias, int group, const Pad& sense,
+                                 AtTap at_tap, Protect protect) {
+    struct Piece {
+        LayerSpan span;
+        Shape shape;
+        bool seen = false;
+    };
+    std::vector<Piece> pieces;
+    std::vector<Box> boxes;
+    for (std::size_t i = 0; i < existing.segs.size(); ++i) {
+        if (existing.seg_group[i] != group) continue;
+        const auto& seg = existing.segs[i];
+        pieces.push_back({{seg.layer, seg.layer}, Shape::capsule(seg.a, seg.b, 0.5 * seg.width)});
+    }
+    const int layers = static_cast<int>(board.layers.size());
+    for (std::size_t i = 0; i < vias.size(); ++i) {
+        if (existing.via_group[i] != group) continue;
+        const auto& fv = vias[i];
+        if (fv.padstack < 0 || static_cast<std::size_t>(fv.padstack) >= board.vias.size()) continue;
+        const auto span = resolve_via_span(board, fv);
+        if (span.valid(layers))
+            pieces.push_back({span, Shape::circle(fv.pos, 0.5 * board.vias[fv.padstack].diameter)});
+    }
+    for (const auto& piece : pieces) boxes.push_back(piece.shape.bbox());
+    SpatialIndex index;
+    index.build(boxes, 2000);
+    std::vector<int> pending;
+    auto follow = [&](int layer, const Shape& shape, bool from_pad) {
+        index.query(shape.bbox().inflated(detail::kTouchTol), [&](int i) {
+            auto& next = pieces[i];
+            if (next.seen || !next.span.contains(layer) ||
+                dist_shape_shape(shape, next.shape) > detail::kTouchTol) return;
+            // An endpoint on the tap joins both branches. Do not follow it
+            // onto the load side. Interior crossings elsewhere stay protected.
+            if (!from_pad) {
+                for (Vec2 end : {shape.a, shape.b})
+                    if (at_tap(layer, end) && dist_point_shape(end, next.shape) <= shape.r + detail::kTouchTol)
+                        return;
+            }
+            next.seen = true;
+            pending.push_back(i);
+        });
+    };
+    for (const auto& cs : sense.copper)
+        for (int l = 0; l < layers; ++l)
+            if (cs.layer < 0 || cs.layer == l) follow(l, cs.shape, true);
+    while (!pending.empty()) {
+        const auto& cur = pieces[pending.back()];
+        pending.pop_back();
+        for (int l = cur.span.from; l <= cur.span.to; ++l) {
+            protect(l, cur.shape);
+            follow(l, cur.shape, false);
         }
     }
 }
@@ -5107,22 +5177,75 @@ void GridRouter::route_sense_tap_net_work(Ctx& cx, int net) {
         return pad_distance(k, l, center(x, y)) <= 1e-6;
     };
 
-    // A kept sense branch can share the root's group. Add its load pads once
-    // and keep the sense track out of the targets for the next load.
-    const int root_group = p.group.size() == np ? p.group[root_k] : -1;
-    const bool has_sense = root_group >= 0 && std::any_of(sinfos.begin(), sinfos.end(), [&](const auto& si) {
-        return p.group[si.sense_pad_k] == root_group;
-    });
-    std::vector<int> remaining_power;
-    for (std::size_t k = 0; k < np; ++k) {
-        if (is_sense[k] || p.off(k) || terms[k].empty()) continue;
-        if (static_cast<int>(k) == root_k || (has_sense && p.group[k] == root_group)) {
-            connected[k] = 1;
-            for (int n : terms[k])
-                if (!has_sense || on_pad(k, n)) add_target(n, power_tree_nodes);
-            continue;
+    auto visit_shape = [&](const Shape& shape, auto visit) {
+        const double reach = 0.5 * p.w + p.c + g_;
+        const Box bb = shape.bbox().inflated(reach);
+        const int x0 = std::max(0, to_cx(bb.x0)), x1 = std::min(nx_ - 1, to_cx(bb.x1));
+        const int y0 = std::max(0, to_cy(bb.y0)), y1 = std::min(ny_ - 1, to_cy(bb.y1));
+        for (int y = y0; y <= y1; ++y) {
+            for (int x = x0; x <= x1; ++x) {
+                const double d = dist_point_shape(center(x, y), shape);
+                if (d <= reach) visit(x, y, d);
+            }
         }
-        remaining_power.push_back(static_cast<int>(k));
+    };
+    auto group_of = [&](int k) { return p.group.size() == np ? p.group[k] : -1; };
+    auto in_window = [&](const auto& si, int l, Vec2 pos, double margin) {
+        for (int ak : si.allowed_pad_ks)
+            if (pad_distance(ak, l, pos) <= margin) return true;
+        return false;
+    };
+
+    // A representative can contain sense copper in any group, including one
+    // that is still waiting for its first connection to the load tree.
+    std::vector<uint8_t> sense_group(np, 0);
+    for (const auto& si : sinfos)
+        if (group_of(si.sense_pad_k) >= 0) sense_group[p.rep[si.sense_pad_k]] = 1;
+    auto mixed = [&](int k) { return group_of(k) >= 0 && sense_group[p.rep[k]]; };
+    auto connect_power = [&](int pk) {
+        const bool local_only = mixed(pk);
+        auto add_pad = [&](int k) {
+            connected[k] = 1;
+            for (int n : terms[k]) {
+                if (local_only && !on_pad(k, n)) continue;
+                add_target(n, power_tree_nodes);
+                if (pk != root_k) power_copper_nodes.push_back(n);
+            }
+        };
+        add_pad(pk);
+        if (!local_only) return;
+        for (std::size_t k = 0; k < np; ++k)
+            if (!is_sense[k] && !connected[k] && p.group[k] == p.group[pk]) add_pad(static_cast<int>(k));
+    };
+    connect_power(root_k);
+    std::vector<int> remaining_power;
+    for (std::size_t k = 0; k < np; ++k)
+        if (!connected[k] && !is_sense[k] && !p.off(k) && !terms[k].empty())
+            remaining_power.push_back(static_cast<int>(k));
+
+    // Same-net copper is normally passable. Protect the sense side during
+    // load searches, then restore the caller's restrictions before Phase B.
+    std::optional<QuietForbidGuard> load_guard;
+    if (!remaining_power.empty()) {
+        load_guard.emplace(*this, cx);
+        for (const auto& si : sinfos) {
+            const int sk = si.sense_pad_k;
+            auto protect = [&](int layer, const Shape& shape) {
+                visit_shape(shape, [&](int x, int y, double) {
+                    if (!in_window(si, layer, center(x, y), si.tap_radius_um))
+                        load_guard->bar(static_cast<int>(idx(layer, x, y)));
+                });
+            };
+            for (const auto& cs : b_.pads[bn.pads[sk]].copper)
+                for (int l = 0; l < nl_; ++l)
+                    if (cs.layer < 0 || cs.layer == l) protect(l, cs.shape);
+
+            const int group = group_of(sk);
+            if (group < 0) continue;
+            auto at_tap = [&](int layer, Vec2 pos) { return in_window(si, layer, pos, 0.0); };
+            protect_sense_branch(b_, existing_, existing_vias_, group, b_.pads[bn.pads[sk]], at_tap, protect);
+        }
+        load_guard->mark_change();
     }
     while (!remaining_power.empty() && !out_of_time()) {
         std::size_t best_idx = 0;
@@ -5141,7 +5264,13 @@ void GridRouter::route_sense_tap_net_work(Ctx& cx, int net) {
         }
         const std::size_t pk = static_cast<std::size_t>(remaining_power[best_idx]);
         remaining_power.erase(remaining_power.begin() + static_cast<std::ptrdiff_t>(best_idx));
-        const std::vector<int>& src = terms[pk];
+        if (connected[pk]) continue;
+        std::vector<int> local;
+        if (mixed(pk))
+            for (int n : terms[pk])
+                if (on_pad(pk, n)) local.push_back(n);
+        const auto& src = mixed(pk) ? local : terms[pk];
+        if (src.empty()) continue;
         bool touching = false;
         for (int n : src)
             if (cx.nodes.get_idx(static_cast<std::size_t>(n)).flags & kFlagTarget) touching = true;
@@ -5153,11 +5282,7 @@ void GridRouter::route_sense_tap_net_work(Ctx& cx, int net) {
             cx.route_pad = -1;
         }
         if (ok) {
-            connected[pk] = 1;
-            for (int n : src) {
-                add_target(n, power_tree_nodes);
-                power_copper_nodes.push_back(n);
-            }
+            connect_power(pk);
             if (!path.empty()) {
                 if (partial_vias_active_) mark_own_partial_vias(cx, net, path, cx.last_path_vias);
                 else mark_own_vias(cx, net, path);
@@ -5179,6 +5304,7 @@ void GridRouter::route_sense_tap_net_work(Ctx& cx, int net) {
             }
         }
     }
+    load_guard.reset();
 
     // Phase B: route each sense_pin strictly to its allowed_tap_pads while barring
     // forbidden load pads, main load-branch copper outside allowed_tap_pads, and
@@ -5186,7 +5312,7 @@ void GridRouter::route_sense_tap_net_work(Ctx& cx, int net) {
     for (const auto& si : sinfos) {
         const int sk = si.sense_pad_k;
         if (sk < 0 || static_cast<std::size_t>(sk) >= np || out_of_time()) continue;
-        const int group = p.group.size() == np ? p.group[sk] : -1;
+        const int group = group_of(sk);
         if (group >= 0 && std::any_of(si.allowed_pad_ks.begin(), si.allowed_pad_ks.end(),
                                      [&](int ak) { return p.group[ak] == group; })) {
             // The kept branch already reaches its tap. Do not duplicate the trace.
@@ -5213,9 +5339,7 @@ void GridRouter::route_sense_tap_net_work(Ctx& cx, int net) {
         if (allowed_targets.empty()) continue;
 
         auto in_tap_window = [&](int l, int gx, int gy, double margin) {
-            for (int ak : si.allowed_pad_ks)
-                if (pad_distance(ak, l, center(gx, gy)) <= margin) return true;
-            return false;
+            return in_window(si, l, center(gx, gy), margin);
         };
 
         std::vector<int> exempt_nodes = allowed_targets;
@@ -5231,11 +5355,7 @@ void GridRouter::route_sense_tap_net_work(Ctx& cx, int net) {
             if (in_tap_window(l, gx, gy, halo ? si.tap_radius_um : 0.0)) return;
             const int nd = static_cast<int>(idx(l, gx, gy));
             if (std::find(exempt_nodes.begin(), exempt_nodes.end(), nd) != exempt_nodes.end()) return;
-            if (cx.forbid.get_idx(static_cast<std::size_t>(nd)) != cx.forbid_gen) {
-                cx.forbid.mut_idx(static_cast<std::size_t>(nd)) = cx.forbid_gen;
-                cx.forbid_any = true;
-                if (guard.had_forbid) guard.added.push_back(nd);
-            }
+            guard.bar(nd);
         };
 
         // Bar main power-branch copper outside allowed_tap_pads.
@@ -5251,16 +5371,9 @@ void GridRouter::route_sense_tap_net_work(Ctx& cx, int net) {
             }
         }
         auto bar_shape = [&](int layer, const Shape& shape, bool load_copper) {
-            const double reach = 0.5 * p.w + p.c + g_;
-            const Box bb = shape.bbox().inflated(reach);
-            const int x0 = std::max(0, to_cx(bb.x0)), x1 = std::min(nx_ - 1, to_cx(bb.x1));
-            const int y0 = std::max(0, to_cy(bb.y0)), y1 = std::min(ny_ - 1, to_cy(bb.y1));
-            for (int y = y0; y <= y1; ++y) {
-                for (int x = x0; x <= x1; ++x) {
-                    const double d = dist_point_shape(center(x, y), shape);
-                    if (d <= reach) bar_outside_allowed(layer, x, y, load_copper && d > 0.0);
-                }
-            }
+            visit_shape(shape, [&](int x, int y, double d) {
+                bar_outside_allowed(layer, x, y, load_copper && d > 0.0);
+            });
         };
         // Use the physical pad shapes here. A representative can include the tap pad.
         for (std::size_t k = 0; k < np; ++k) {
