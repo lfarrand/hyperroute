@@ -1226,7 +1226,8 @@ void parse_route_params(const JsonValue& obj, const std::string& path, RouteStag
             }
         } else {
             push_unknown_key(errors, kp, v, "route parameter", k,
-                             {"wide_batch", "parallel_astar", "global_route", "portfolio", "threads",
+                             {"wide_batch", "parallel_astar", "global_route", "bus_corridors", "guide_layers",
+                              "guide_mode", "place_mode", "place_rounds", "floorplan", "portfolio", "threads",
                               "max_iterations", "clearance_scale", "net_patterns", "protect_nets", "incremental"});
         }
     }

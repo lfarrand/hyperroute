@@ -136,12 +136,15 @@ def begin_preview(live, *, inputs, **kwargs):
         live._preview_owner = owner
     generation = getattr(live, "_preview_generation", 0) + 1
     live._preview_generation = generation
-    live._preview_inputs = inputs
+    live._preview_inputs = None
     state = capture_board_state(live, **kwargs)
     state["owner"] = owner
     state["generation"] = generation
     state["inputs"] = inputs()
     state["board_revision"] = _digest([state["combined_digest"], owner, generation, state["inputs"]])
+    # A callback can start a new request during the board read.
+    if live._preview_owner == owner and live._preview_generation == generation:
+        live._preview_inputs = inputs
     return state
 
 
@@ -1754,6 +1757,12 @@ def apply_changes_to_pcbnew_board(pcbnew, board, changes):
     """
     exact_layers, folded_layers, cu_layers = _pcbnew_layer_map(board)
     nets = _pcbnew_net_map(board)
+    pad_connections = {
+        "thermal": pcbnew.ZONE_CONNECTION_THERMAL,
+        "solid": pcbnew.ZONE_CONNECTION_FULL,
+        "none": pcbnew.ZONE_CONNECTION_NONE,
+        "thru_hole_only": pcbnew.ZONE_CONNECTION_THT_THERMAL,
+    }
 
     def layer_of(name):
         return exact_layers.get(name, folded_layers.get(str(name).casefold()))
@@ -1774,6 +1783,9 @@ def apply_changes_to_pcbnew_board(pcbnew, board, changes):
             layers = [layer_of(name) for name in item["layers"]]
             if not layers or None in layers or len(item["outline"]) < 3:
                 errors.append("invalid zone layers or outline for %s" % item["net"])
+                continue
+            if item.get("pad_connection") not in pad_connections:
+                errors.append("invalid zone pad connection for %s" % item["net"])
                 continue
             planned_adds.append(("zone", ncode, layers, item))
         elif item["kind"] == "track":
@@ -1804,6 +1816,13 @@ def apply_changes_to_pcbnew_board(pcbnew, board, changes):
                     if (zone.GetIsRuleArea() or zone.m_Uuid.AsString() in taken
                             or _norm_net(zone.GetNetname()) != item_net
                             or set(zone.GetLayerSet().Seq()) != layers):
+                        continue
+                    rules = {"priority": zone.GetAssignedPriority(), "clearance": zone.GetLocalClearance(),
+                             "min_thickness": zone.GetMinThickness()}
+                    if any(item.get(key) is not None and item[key] != value for key, value in rules.items()):
+                        continue
+                    connection = item.get("pad_connection")
+                    if connection is not None and pad_connections.get(connection) != zone.GetPadConnection():
                         continue
                     outline = zone.Outline()
                     if outline.OutlineCount() != 1 or outline.HoleCount(0):
@@ -1896,11 +1915,7 @@ def apply_changes_to_pcbnew_board(pcbnew, board, changes):
                 zone.SetMinThickness(item["min_thickness"])
             if item["clearance"] is not None:
                 zone.SetLocalClearance(item["clearance"])
-            zone.SetPadConnection({
-                "thermal": pcbnew.ZONE_CONNECTION_THERMAL,
-                "solid": pcbnew.ZONE_CONNECTION_FULL,
-                "none": pcbnew.ZONE_CONNECTION_NONE,
-            }[item["pad_connection"]])
+            zone.SetPadConnection(pad_connections[item["pad_connection"]])
             outline = zone.Outline()
             outline.NewOutline()
             for x, y in item["outline"]:

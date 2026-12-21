@@ -1041,6 +1041,25 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
                 self.assertEqual(self.hr_core.run_with_settings_tabs(live, AutoUi(), {}, d), 0)
             self.assertTrue(seen["auto"])
 
+    def test_preview_releases_inputs_if_setup_or_export_fails(self):
+        from unittest import mock
+
+        live = mock.Mock(edit_generation=0, _preview_owner=None, _preview_generation=0)
+        live.path.return_value = None
+        live.kicad_binary.return_value = None
+        ui = mock.Mock(supports_preview=True)
+        with tempfile.TemporaryDirectory() as work, \
+                mock.patch.object(rt, "find_router", return_value="hyperroute"), \
+                mock.patch.object(self.hr_core, "export_dsn_async", side_effect=self.hr_core.Problem("Cancelled")):
+            with self.assertRaises(FileNotFoundError):
+                self.hr_core.run("route_unrouted", live, ui, {}, work, plan_path=os.path.join(work, "missing"))
+            self.assertIsNone(live._preview_inputs)
+            with self.assertRaisesRegex(self.hr_core.Problem, "Cancelled"):
+                self.hr_core.run("route_unrouted", live, ui, {}, work)
+            self.assertIsNone(live._preview_inputs)
+        ui.preview.assert_not_called()
+        live.apply.assert_not_called()
+
     def test_candidate_cancel_and_selection(self):
         from unittest import mock
 
@@ -1240,6 +1259,8 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
                                      runner=fake_export, settings=s, autoroute=True)
             self.assertEqual((len(live.planned), len(live.applied)), (1, 1))
 
+            self.assertIsNone(live._preview_inputs)
+
             # Multi-candidate preview orchestration (Apply selected candidate + Discard path).
             def preview_builder(copy_p, chg, pdir, kpy, kcli):
                 return {
@@ -1257,6 +1278,18 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
             with open(plan_file, "w", encoding="utf-8") as fh:
                 fh.write("{}")
             live.supports_native_zone_commit = lambda: True
+
+            with mock.patch.object(rt, "find_router", return_value="hyperroute"), \
+                    mock.patch.object(rt, "router_command", side_effect=patched_rc), \
+                    mock.patch.object(ui, "preview", side_effect=RuntimeError("dialog failed")) as show:
+                with self.assertRaisesRegex(RuntimeError, "dialog failed"):
+                    self.hr_core.run("route_unrouted", live, ui, {"HYPERROUTE_PREVIEW": "1"}, work,
+                                     runner=fake_export, poll_s=0, settings=s, preview_builder=preview_builder)
+            abandoned = show.call_args.args[0]
+            self.assertIsNone(live._preview_inputs)
+            self.assertEqual(abandoned.status, "discarded")
+            self.assertFalse(abandoned.apply()["applied"])
+            self.assertEqual(len(live.applied), 1)
 
             def edit_plan(ctrl):
                 self.assertNotEqual(ctrl.workdir, work)

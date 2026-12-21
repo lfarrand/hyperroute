@@ -399,6 +399,8 @@ def run(
     eff_autoroute = bool(autoroute or (env.get("HYPERROUTE_AUTOROUTE") or "").strip().lower() in ("1", "true", "yes"))
     eff_plan_path = plan_path or (env.get("HYPERROUTE_PLAN") or "").strip() or None
     pcb_out = None
+    initial_state = None
+    controller = None
 
     progress = ui.progress("HyperRoute: " + ACTIONS[action])
 
@@ -545,7 +547,6 @@ def run(
             # during preview preparation must not open a late result.
             stopped = os.path.exists(cancel_file)
             if not progress.update("Preparing route preview (refilling zones and running DRC)") and not stopped:
-                route_preview.cancel_preview(live, initial_state)
                 return 2
             try:
                 if preview_builder is not None:
@@ -558,7 +559,6 @@ def run(
                 raise Problem("Could not prepare route preview; the board is unchanged.\n%s: %s"
                               % (type(e).__name__, e))
             if not stopped and not progress.pump():
-                route_preview.cancel_preview(live, initial_state)
                 return 2
             preview = route_preview.build_route_preview(
                 name,
@@ -598,7 +598,6 @@ def run(
                 res = controller.apply_result
                 ui.info(result_text(report, res["created"], res["removed"], res["notes"], live.has_pours()))
                 return code
-            controller.discard()
             return 2
         progress.update("Adding the result to the board")
         if live.fingerprint() != before:
@@ -622,6 +621,11 @@ def run(
         ui.info(result_text(report, created, removed, notes, live.has_pours()))
         return code
     finally:
+        if controller is not None:
+            if controller.status == "open":
+                controller.discard()
+        elif initial_state is not None:
+            route_preview.cancel_preview(live, initial_state)
         if progress is not None:
             progress.close()
 

@@ -705,6 +705,17 @@ class PreviewReplayTest(unittest.TestCase):
                     self.assertFalse(ctrl.apply()["applied"])
                     apply.assert_called_once()
 
+    def test_replacement_during_setup_keeps_the_new_input_reader(self):
+        live = StatefulMockLive()
+
+        def start_replacement():
+            rp.begin_preview(live, inputs=lambda: "new")
+            return "old"
+
+        first = rp.begin_preview(live, inputs=start_replacement)
+        rp.cancel_preview(live, first)
+        self.assertEqual(live._preview_inputs(), "new")
+
     def test_refused_replacement_retires_even_a_delayed_success(self):
         # A failed worker can leave the previous session and comparison copies in place.
         # Rebuilding the same copper with the new revision must not approve it.
@@ -2398,6 +2409,39 @@ class LiveKiCadRoutePreviewTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.d = self.tmp.name
+
+    def test_zone_removal_requires_one_match_with_the_same_rules(self):
+        src = Path(self.d, "zones.kicad_pcb")
+        src.write_text(_kicad_board_shell(["", "GND"], ""), encoding="utf-8")
+        zone = _kicad_zone(1, "GND", [(1, 1), (5, 1), (5, 5)], "0001", clearance=0)
+        zone = zone.replace("(connect_pads ", "(connect_pads thru_hole_only ")
+        item, = hr_kicad.extract_native_zones("(kicad_pcb " + zone + ")")
+        self.assertEqual(item["pad_connection"], "thru_hole_only")
+        for key, value in (("priority", 1), ("clearance", 100000),
+                           ("min_thickness", 200000), ("pad_connection", "thermal")):
+            with self.subTest(rule=key):
+                board = pcbnew.LoadBoard(str(src))
+
+                def change(**changes):
+                    return rp.apply_changes_to_pcbnew_board(pcbnew, board, changes)
+
+                other = dict(item, **{key: value})
+                self.assertEqual(change(add=[other]), (1, 0, []))
+                other_id = board.Zones()[0].m_Uuid.AsString()
+                self.assertEqual(change(add=[dict(item, pad_connection="invalid")], remove=[other]),
+                                 (0, 0, ["invalid zone pad connection for GND"]))
+                refused = (0, 0, ["expected one matching zone for GND"])
+                self.assertEqual(change(remove=[item]), refused)
+                self.assertEqual(change(add=[item]), (1, 0, []))
+                zones = board.Zones()
+                self.assertEqual(len(zones), 2)
+                added = next(z for z in zones if z.m_Uuid.AsString() != other_id)
+                self.assertEqual(added.GetPadConnection(), pcbnew.ZONE_CONNECTION_THT_THERMAL)
+                partial = dict(item)
+                del partial[key]
+                self.assertEqual(change(remove=[partial]), refused)
+                self.assertEqual(change(remove=[item]), (0, 1, []))
+                self.assertEqual([z.m_Uuid.AsString() for z in board.Zones()], [other_id])
 
     def test_native_zone_and_track_on_comparison_copy(self):
         old = _kicad_zone(1, "GND", [(1, 1), (5, 1), (5, 5)], "0001")

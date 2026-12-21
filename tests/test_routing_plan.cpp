@@ -447,6 +447,23 @@ TEST_CASE("routing_plan: suggest only keys from the current object", "[routing_p
     }
 }
 
+TEST_CASE("routing_plan: suggest bus, guide and placement keys for a route", "[routing_plan][name_hint]") {
+    const auto parsed = parse_routing_plan_json(R"({
+        "schema_version":1, "stages":[{"stage":"route","params":{
+            "bus_corridor":true,"guide_layer":[],"guide_mod":"soft",
+            "place_mod":"auto","place_round":1,"floorpla":"board.json"
+        }}]
+    })");
+    REQUIRE_FALSE(parsed.ok);
+    const std::string path = "stages[0].params.";
+    CHECK(has_error_at(parsed.errors, path + "bus_corridor", "Did you mean 'bus_corridors'?"));
+    CHECK(has_error_at(parsed.errors, path + "guide_layer", "Did you mean 'guide_layers'?"));
+    CHECK(has_error_at(parsed.errors, path + "guide_mod", "Did you mean 'guide_mode'?"));
+    CHECK(has_error_at(parsed.errors, path + "place_mod", "Did you mean 'place_mode'?"));
+    CHECK(has_error_at(parsed.errors, path + "place_round", "Did you mean 'place_rounds'?"));
+    CHECK(has_error_at(parsed.errors, path + "floorpla", "Did you mean 'floorplan'?"));
+}
+
 TEST_CASE("routing_plan: constraint and zone hints stay in their objects", "[routing_plan][name_hint]") {
     const auto parsed = parse_routing_plan_json(R"({
         "schema_version":1, "pin_constraint":[],
