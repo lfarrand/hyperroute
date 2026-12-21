@@ -1,0 +1,1761 @@
+{
+  "date": "2026-12-21",
+  "plan_item": 41,
+  "status": "in progress",
+  "source_commit": "4b29a812649dd66c07a04a73490f012d01f25fd2",
+  "environment": {
+    "slot": "PC in use (functional/completion check, zero wall-clock speed claims)",
+    "cpu": "AMD Ryzen 9 9950X3D2",
+    "os": "WSL2 Ubuntu 24.04",
+    "kicad": "10.0.9-10.0.9~ubuntu24.04.1",
+    "compiler": "Ubuntu clang version 18.1.3 (1ubuntu1)",
+    "build": "Release, Ninja -j 3, KR_WERROR=ON",
+    "pages": "ordinary",
+    "router_sha256": "2803007eac653cd768243deb15a9b97f86b2ded395a221f84989217fd28f95f0"
+  },
+  "reference": "2026-12-20_item130-29boards/results.json",
+  "pad_list": "2026-12-17_c10-final-access/demo_pads.csv",
+  "boards": [
+    {
+      "board": "ecc83-pp",
+      "connections": 20,
+      "default_routed": 20,
+      "c10_routed": 20,
+      "closed": 0,
+      "open": 0,
+      "lost_pad_pairs": 0,
+      "new_kicad_drc": 0,
+      "class_width_issues": 0,
+      "verifier_violations": 0,
+      "default_ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+      "c10_by_threads": {
+        "16": {
+          "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+          "connections_routed": 20,
+          "expansions": 51955,
+          "searches": 35
+        },
+        "1": {
+          "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+          "connections_routed": 20,
+          "expansions": 51955,
+          "searches": 35
+        },
+        "4": {
+          "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+          "connections_routed": 20,
+          "expansions": 51955,
+          "searches": 35
+        }
+      },
+      "project_rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "comparison": "Identical session SHA-256 with item 130"
+    },
+    {
+      "board": "interf_u",
+      "connections": 200,
+      "default_routed": 198,
+      "c10_routed": 198,
+      "closed": 0,
+      "open": 2,
+      "lost_pad_pairs": 0,
+      "new_kicad_drc": 0,
+      "class_width_issues": 0,
+      "verifier_violations": 0,
+      "default_ses_sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+      "c10_by_threads": {
+        "16": {
+          "ses_sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+          "connections_routed": 198,
+          "expansions": 34049220,
+          "searches": 6099
+        },
+        "1": {
+          "ses_sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+          "connections_routed": 198,
+          "expansions": 34049220,
+          "searches": 6099
+        },
+        "4": {
+          "ses_sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+          "connections_routed": 198,
+          "expansions": 34049220,
+          "searches": 6099
+        }
+      },
+      "project_rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "comparison": "KiCad pad groups and copper on all nets",
+      "previous_pad_pairs": 1279,
+      "added_copper_items": 0,
+      "removed_copper_items": 0,
+      "added_tracks": []
+    },
+    {
+      "board": "pic_programmer",
+      "connections": 125,
+      "default_routed": 125,
+      "c10_routed": 125,
+      "closed": 0,
+      "open": 0,
+      "lost_pad_pairs": 0,
+      "new_kicad_drc": 0,
+      "class_width_issues": 0,
+      "verifier_violations": 0,
+      "default_ses_sha256": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733",
+      "c10_by_threads": {
+        "16": {
+          "ses_sha256": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733",
+          "connections_routed": 125,
+          "expansions": 3247439,
+          "searches": 1047
+        },
+        "1": {
+          "ses_sha256": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733",
+          "connections_routed": 125,
+          "expansions": 3247439,
+          "searches": 1047
+        },
+        "4": {
+          "ses_sha256": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733",
+          "connections_routed": 125,
+          "expansions": 3247439,
+          "searches": 1047
+        }
+      },
+      "project_rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "comparison": "Identical session SHA-256 with item 130"
+    },
+    {
+      "board": "StickHub",
+      "connections": 226,
+      "default_routed": 222,
+      "c10_routed": 224,
+      "closed": 2,
+      "open": 2,
+      "lost_pad_pairs": 0,
+      "new_kicad_drc": 0,
+      "class_width_issues": 0,
+      "verifier_violations": 0,
+      "default_ses_sha256": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
+      "c10_by_threads": {
+        "16": {
+          "ses_sha256": "ae1a227b0763fb265f276b51314cbe80be7702589966e90cfafab9f22fd31f0b",
+          "connections_routed": 224,
+          "expansions": 9008840,
+          "searches": 3940
+        },
+        "1": {
+          "ses_sha256": "ae1a227b0763fb265f276b51314cbe80be7702589966e90cfafab9f22fd31f0b",
+          "connections_routed": 224,
+          "expansions": 9008840,
+          "searches": 3940
+        },
+        "4": {
+          "ses_sha256": "ae1a227b0763fb265f276b51314cbe80be7702589966e90cfafab9f22fd31f0b",
+          "connections_routed": 224,
+          "expansions": 9008840,
+          "searches": 3940
+        }
+      },
+      "project_rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "150.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "comparison": "KiCad pad groups and copper on all nets",
+      "previous_pad_pairs": 4693,
+      "added_copper_items": 5,
+      "removed_copper_items": 0,
+      "added_tracks": [
+        {
+          "net": "+1V8",
+          "layer": "B.Cu",
+          "width_nm": 150000,
+          "start_nm": [
+            147298200,
+            103801800
+          ],
+          "end_nm": [
+            147618200,
+            103481800
+          ]
+        },
+        {
+          "net": "+1V8",
+          "layer": "B.Cu",
+          "width_nm": 150000,
+          "start_nm": [
+            147298200,
+            103801800
+          ],
+          "end_nm": [
+            148798200,
+            105301800
+          ]
+        },
+        {
+          "net": "+1V8",
+          "layer": "B.Cu",
+          "width_nm": 150000,
+          "start_nm": [
+            147863800,
+            103445700
+          ],
+          "end_nm": [
+            147915400,
+            103445700
+          ]
+        },
+        {
+          "net": "+1V8",
+          "layer": "B.Cu",
+          "width_nm": 150000,
+          "start_nm": [
+            147915400,
+            103445700
+          ],
+          "end_nm": [
+            148218200,
+            103142900
+          ]
+        },
+        {
+          "net": "+1V8",
+          "layer": "B.Cu",
+          "width_nm": 150000,
+          "start_nm": [
+            148798200,
+            105301800
+          ],
+          "end_nm": [
+            149118200,
+            104981800
+          ]
+        }
+      ]
+    },
+    {
+      "board": "multichannel_mixer-unrouted",
+      "connections": 160,
+      "default_routed": 160,
+      "c10_routed": 160,
+      "closed": 0,
+      "open": 0,
+      "lost_pad_pairs": 0,
+      "new_kicad_drc": 0,
+      "class_width_issues": 0,
+      "verifier_violations": 0,
+      "default_ses_sha256": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37",
+      "c10_by_threads": {
+        "16": {
+          "ses_sha256": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37",
+          "connections_routed": 160,
+          "expansions": 4342918,
+          "searches": 1202
+        },
+        "1": {
+          "ses_sha256": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37",
+          "connections_routed": 160,
+          "expansions": 4342918,
+          "searches": 1202
+        },
+        "4": {
+          "ses_sha256": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37",
+          "connections_routed": 160,
+          "expansions": 4342918,
+          "searches": 1202
+        }
+      },
+      "project_rules": [],
+      "comparison": "Identical session SHA-256 with item 130"
+    },
+    {
+      "board": "complex_hierarchy",
+      "connections": 112,
+      "default_routed": 112,
+      "c10_routed": 112,
+      "closed": 0,
+      "open": 0,
+      "lost_pad_pairs": 0,
+      "new_kicad_drc": 0,
+      "class_width_issues": 0,
+      "verifier_violations": 0,
+      "default_ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+      "c10_by_threads": {
+        "16": {
+          "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+          "connections_routed": 112,
+          "expansions": 1029658,
+          "searches": 551
+        },
+        "1": {
+          "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+          "connections_routed": 112,
+          "expansions": 1029658,
+          "searches": 551
+        },
+        "4": {
+          "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+          "connections_routed": 112,
+          "expansions": 1029658,
+          "searches": 551
+        }
+      },
+      "project_rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "comparison": "Identical session SHA-256 with item 130"
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "connections": 534,
+      "default_routed": 534,
+      "c10_routed": 534,
+      "closed": 0,
+      "open": 0,
+      "lost_pad_pairs": 0,
+      "new_kicad_drc": 0,
+      "class_width_issues": 0,
+      "verifier_violations": 0,
+      "default_ses_sha256": "4752d06027cb23f6d91a148acfe3aacddedd8c11cb68b6e6aa329a63796a0508",
+      "c10_by_threads": {
+        "16": {
+          "ses_sha256": "4752d06027cb23f6d91a148acfe3aacddedd8c11cb68b6e6aa329a63796a0508",
+          "connections_routed": 534,
+          "expansions": 251654514,
+          "searches": 15586
+        },
+        "1": {
+          "ses_sha256": "4752d06027cb23f6d91a148acfe3aacddedd8c11cb68b6e6aa329a63796a0508",
+          "connections_routed": 534,
+          "expansions": 251654514,
+          "searches": 15586
+        },
+        "4": {
+          "ses_sha256": "4752d06027cb23f6d91a148acfe3aacddedd8c11cb68b6e6aa329a63796a0508",
+          "connections_routed": 534,
+          "expansions": 251654514,
+          "searches": 15586
+        }
+      },
+      "project_rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "comparison": "Identical session SHA-256 with item 130"
+    },
+    {
+      "board": "video",
+      "connections": 1458,
+      "default_routed": 1434,
+      "c10_routed": 1434,
+      "closed": 0,
+      "open": 24,
+      "lost_pad_pairs": 0,
+      "new_kicad_drc": 0,
+      "class_width_issues": 0,
+      "verifier_violations": 0,
+      "default_ses_sha256": "dbdcbfef98067ba862b1e868dd92a8224da1837a69dac28adffb6d7351202ce3",
+      "c10_by_threads": {
+        "16": {
+          "ses_sha256": "dbdcbfef98067ba862b1e868dd92a8224da1837a69dac28adffb6d7351202ce3",
+          "connections_routed": 1434,
+          "expansions": 1119254317,
+          "searches": 47194
+        },
+        "1": {
+          "ses_sha256": "dbdcbfef98067ba862b1e868dd92a8224da1837a69dac28adffb6d7351202ce3",
+          "connections_routed": 1434,
+          "expansions": 1119254317,
+          "searches": 47194
+        },
+        "4": {
+          "ses_sha256": "dbdcbfef98067ba862b1e868dd92a8224da1837a69dac28adffb6d7351202ce3",
+          "connections_routed": 1434,
+          "expansions": 1119254317,
+          "searches": 47194
+        }
+      },
+      "project_rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "comparison": "KiCad pad groups and copper on all nets",
+      "previous_pad_pairs": 44618,
+      "added_copper_items": 0,
+      "removed_copper_items": 0,
+      "added_tracks": []
+    }
+  ],
+  "pads": [
+    {
+      "board": "StickHub",
+      "net": "/U7D-",
+      "pad": "U1-37",
+      "source_row": 1,
+      "default_pad_groups": [
+        [
+          "D13-2",
+          "J8-2"
+        ],
+        [
+          "U1-37"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "D13-2",
+          "J8-2"
+        ],
+        [
+          "U1-37"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "window_unsat_core",
+        "reason": null,
+        "core_nets": [
+          "+3.3V",
+          "/U7D-"
+        ],
+        "window": {
+          "x0_um": 143363.839,
+          "y0_um": -99464.286,
+          "x1_um": 149506.696,
+          "y1_um": -88535.714
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 2
+      }
+    },
+    {
+      "board": "StickHub",
+      "net": "/U3D-",
+      "pad": "U1-13",
+      "source_row": 2,
+      "default_pad_groups": [
+        [
+          "D5-2",
+          "J4-2"
+        ],
+        [
+          "U1-13"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "D5-2",
+          "J4-2"
+        ],
+        [
+          "U1-13"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "window_unsat_core",
+        "reason": null,
+        "core_nets": [
+          "GND",
+          "/U3D-"
+        ],
+        "window": {
+          "x0_um": 150578.125,
+          "y0_um": -101392.857,
+          "x1_um": 157506.696,
+          "y1_um": -89107.143
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 2
+      }
+    },
+    {
+      "board": "StickHub",
+      "net": "+1V8",
+      "pad": "C13-1",
+      "source_row": 3,
+      "default_pad_groups": [
+        [
+          "C11-1",
+          "C12-1",
+          "C4-1",
+          "U1-21",
+          "U1-25",
+          "U1-6"
+        ],
+        [
+          "C13-1"
+        ],
+        [
+          "U1-28"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "C11-1",
+          "C12-1",
+          "C13-1",
+          "C4-1",
+          "U1-21",
+          "U1-25",
+          "U1-28",
+          "U1-6"
+        ]
+      ],
+      "result": "closed",
+      "scoped_core": {
+        "status": "window_unsat_core",
+        "reason": null,
+        "core_nets": [
+          "+3.3V",
+          "+1V8"
+        ],
+        "window": {
+          "x0_um": 145792.411,
+          "y0_um": -105392.857,
+          "x1_um": 153720.982,
+          "y1_um": -98464.286
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 4
+      }
+    },
+    {
+      "board": "StickHub",
+      "net": "+1V8",
+      "pad": "U1-28",
+      "source_row": 4,
+      "default_pad_groups": [
+        [
+          "C11-1",
+          "C12-1",
+          "C4-1",
+          "U1-21",
+          "U1-25",
+          "U1-6"
+        ],
+        [
+          "C13-1"
+        ],
+        [
+          "U1-28"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "C11-1",
+          "C12-1",
+          "C13-1",
+          "C4-1",
+          "U1-21",
+          "U1-25",
+          "U1-28",
+          "U1-6"
+        ]
+      ],
+      "result": "closed",
+      "scoped_core": {
+        "status": "no_core",
+        "reason": "sat_solution_not_committed",
+        "core_nets": [],
+        "window": {
+          "x0_um": 147149.554,
+          "y0_um": -104035.714,
+          "x1_um": 153720.982,
+          "y1_um": -98464.286
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 14
+      }
+    },
+    {
+      "board": "interf_u",
+      "net": "/PC-A5",
+      "pad": "BUS1-57",
+      "source_row": 5,
+      "default_pad_groups": [
+        [
+          "U2-2",
+          "U9-J2"
+        ],
+        [
+          "BUS1-57"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "U2-2",
+          "U9-J2"
+        ],
+        [
+          "BUS1-57"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "window_unsat_core",
+        "reason": null,
+        "core_nets": [
+          "/PC-A3",
+          "/PC-A5"
+        ],
+        "window": {
+          "x0_um": 93821.25,
+          "y0_um": -139700,
+          "x1_um": 111760,
+          "y1_um": -120015
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 4
+      }
+    },
+    {
+      "board": "interf_u",
+      "net": "/DONE",
+      "pad": "U9-L11",
+      "source_row": 6,
+      "default_pad_groups": [
+        [
+          "U8-20"
+        ],
+        [
+          "U9-L11"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "U8-20"
+        ],
+        [
+          "U9-L11"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "window_unsat_core",
+        "reason": null,
+        "core_nets": [
+          "/DONE",
+          "/LED1"
+        ],
+        "window": {
+          "x0_um": 129222.5,
+          "y0_um": -109696.25,
+          "x1_um": 172720,
+          "y1_um": -82550
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 2
+      }
+    },
+    {
+      "board": "video",
+      "net": "/IRQ_SRL",
+      "pad": "U24-134",
+      "source_row": 7,
+      "default_pad_groups": [
+        [
+          "RR2-7",
+          "U11-57"
+        ],
+        [
+          "U24-134"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "RR2-7",
+          "U11-57"
+        ],
+        [
+          "U24-134"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "window_unsat_core",
+        "reason": null,
+        "core_nets": [
+          "/buspci.sch/P_INTA#",
+          "/IRQ_SRL"
+        ],
+        "window": {
+          "x0_um": 124369.286,
+          "y0_um": -134529.286,
+          "x1_um": 158840.714,
+          "y1_um": -81098.571
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 2
+      }
+    },
+    {
+      "board": "video",
+      "net": "/buspci.sch/EA9",
+      "pad": "U11-113",
+      "source_row": 8,
+      "default_pad_groups": [
+        [
+          "RR5-3"
+        ],
+        [
+          "U11-113"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "RR5-3"
+        ],
+        [
+          "U11-113"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "window_unsat_core",
+        "reason": null,
+        "core_nets": [
+          "/buspci.sch/EA9",
+          "/X_IRQ"
+        ],
+        "window": {
+          "x0_um": 87992.857,
+          "y0_um": -138520.714,
+          "x1_um": 136343.571,
+          "y1_um": -112213.571
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 2
+      }
+    },
+    {
+      "board": "video",
+      "net": "/DQ1",
+      "pad": "U24-22",
+      "source_row": 9,
+      "default_pad_groups": [
+        [
+          "RR7-3",
+          "U11-99",
+          "U23-12",
+          "U3-3",
+          "U8-15",
+          "U9-15"
+        ],
+        [
+          "U10-93"
+        ],
+        [
+          "U24-22"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "RR7-3",
+          "U11-99",
+          "U23-12",
+          "U3-3",
+          "U8-15",
+          "U9-15"
+        ],
+        [
+          "U10-93"
+        ],
+        [
+          "U24-22"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "window_unsat_core",
+        "reason": null,
+        "core_nets": [
+          "+5V",
+          "/DQ1"
+        ],
+        "window": {
+          "x0_um": 133622.143,
+          "y0_um": -114844.286,
+          "x1_um": 159838.571,
+          "y1_um": -89353.571
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 2
+      }
+    },
+    {
+      "board": "video",
+      "net": "/DQ1",
+      "pad": "U10-93",
+      "source_row": 10,
+      "default_pad_groups": [
+        [
+          "RR7-3",
+          "U11-99",
+          "U23-12",
+          "U3-3",
+          "U8-15",
+          "U9-15"
+        ],
+        [
+          "U10-93"
+        ],
+        [
+          "U24-22"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "RR7-3",
+          "U11-99",
+          "U23-12",
+          "U3-3",
+          "U8-15",
+          "U9-15"
+        ],
+        [
+          "U10-93"
+        ],
+        [
+          "U24-22"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "window_unsat_core",
+        "reason": null,
+        "core_nets": [
+          "/DQ1",
+          "/DQ2"
+        ],
+        "window": {
+          "x0_um": 326571.429,
+          "y0_um": -112122.857,
+          "x1_um": 336096.429,
+          "y1_um": -89353.571
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 2
+      }
+    },
+    {
+      "board": "video",
+      "net": "/DQ5",
+      "pad": "U10-97",
+      "source_row": 11,
+      "default_pad_groups": [
+        [
+          "RR7-7",
+          "U11-94",
+          "U23-8",
+          "U24-26",
+          "U3-7",
+          "U8-11",
+          "U9-19"
+        ],
+        [
+          "U10-97"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "RR7-7",
+          "U11-94",
+          "U23-8",
+          "U24-26",
+          "U3-7",
+          "U8-11",
+          "U9-19"
+        ],
+        [
+          "U10-97"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "window_unsat_core",
+        "reason": null,
+        "core_nets": [
+          "/DQ1",
+          "/DQ2"
+        ],
+        "window": {
+          "x0_um": 330290.714,
+          "y0_um": -117475,
+          "x1_um": 338545.714,
+          "y1_um": -89353.571
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 2
+      }
+    },
+    {
+      "board": "video",
+      "net": "/DQ12",
+      "pad": "U4-6",
+      "source_row": 12,
+      "default_pad_groups": [
+        [
+          "RR8-5",
+          "U11-80",
+          "U23-93",
+          "U24-36"
+        ],
+        [
+          "U4-6"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "RR8-5",
+          "U11-80",
+          "U23-93",
+          "U24-36"
+        ],
+        [
+          "U4-6"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "window_unsat_core",
+        "reason": null,
+        "core_nets": [
+          "/DQ14",
+          "/DQ12"
+        ],
+        "window": {
+          "x0_um": 147501.429,
+          "y0_um": -103867.857,
+          "x1_um": 166097.857,
+          "y1_um": -87357.857
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 2
+      }
+    },
+    {
+      "board": "video",
+      "net": "/graphic/HDOUT",
+      "pad": "U24-7",
+      "source_row": 13,
+      "default_pad_groups": [
+        [
+          "U24-7"
+        ],
+        [
+          "U7-1"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "U24-7"
+        ],
+        [
+          "U7-1"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "no_core",
+        "reason": "no_contending_blockers",
+        "core_nets": [],
+        "window": {
+          "x0_um": 125730,
+          "y0_um": -105319.286,
+          "x1_um": 167549.286,
+          "y1_um": -61957.857
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 0
+      }
+    },
+    {
+      "board": "video",
+      "net": "/graphic/HDREFOUT",
+      "pad": "U24-6",
+      "source_row": 14,
+      "default_pad_groups": [
+        [
+          "U24-6"
+        ],
+        [
+          "U7-2"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "U24-6"
+        ],
+        [
+          "U7-2"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "no_core",
+        "reason": "no_contending_blockers",
+        "core_nets": [],
+        "window": {
+          "x0_um": 127000,
+          "y0_um": -105319.286,
+          "x1_um": 167549.286,
+          "y1_um": -61957.857
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 0
+      }
+    },
+    {
+      "board": "video",
+      "net": "/TVG6",
+      "pad": "U10-68",
+      "source_row": 15,
+      "default_pad_groups": [
+        [
+          "U22-80",
+          "U8-34",
+          "U9-59"
+        ],
+        [
+          "U10-68"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "U22-80",
+          "U8-34",
+          "U9-59"
+        ],
+        [
+          "U10-68"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "window_unsat_core",
+        "reason": null,
+        "core_nets": [
+          "/TVG6",
+          "/TVG2"
+        ],
+        "window": {
+          "x0_um": 306886.429,
+          "y0_um": -96429.286,
+          "x1_um": 322398.571,
+          "y1_um": -72934.286
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 2
+      }
+    },
+    {
+      "board": "video",
+      "net": "/TVG4",
+      "pad": "U10-70",
+      "source_row": 16,
+      "default_pad_groups": [
+        [
+          "U22-71",
+          "U8-36",
+          "U9-57"
+        ],
+        [
+          "U10-70"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "U22-71",
+          "U8-36",
+          "U9-57"
+        ],
+        [
+          "U10-70"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "window_unsat_core",
+        "reason": null,
+        "core_nets": [
+          "/TVB6",
+          "/TVG4"
+        ],
+        "window": {
+          "x0_um": 315595,
+          "y0_um": -101418.571,
+          "x1_um": 331379.286,
+          "y1_um": -75746.429
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 2
+      }
+    },
+    {
+      "board": "video",
+      "net": "/TVG3",
+      "pad": "U10-71",
+      "source_row": 17,
+      "default_pad_groups": [
+        [
+          "U22-70",
+          "U8-45",
+          "U9-56"
+        ],
+        [
+          "U10-71"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "U22-70",
+          "U8-45",
+          "U9-56"
+        ],
+        [
+          "U10-71"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "window_unsat_core",
+        "reason": null,
+        "core_nets": [
+          "+5V",
+          "/TVG3"
+        ],
+        "window": {
+          "x0_um": 298177.857,
+          "y0_um": -98243.571,
+          "x1_um": 322398.571,
+          "y1_um": -80372.857
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 2
+      }
+    },
+    {
+      "board": "video",
+      "net": "/TVR5",
+      "pad": "U10-60",
+      "source_row": 19,
+      "default_pad_groups": [
+        [
+          "U22-87",
+          "U8-51",
+          "U9-50"
+        ],
+        [
+          "U10-60"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "U22-87",
+          "U8-51",
+          "U9-50"
+        ],
+        [
+          "U10-60"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "window_unsat_core",
+        "reason": null,
+        "core_nets": [
+          "/TVG7",
+          "/TVR5"
+        ],
+        "window": {
+          "x0_um": 315050.714,
+          "y0_um": -78921.429,
+          "x1_um": 322398.571,
+          "y1_um": -72027.143
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 4
+      }
+    },
+    {
+      "board": "video",
+      "net": "/TVR1",
+      "pad": "U10-64",
+      "source_row": 20,
+      "default_pad_groups": [
+        [
+          "U22-83",
+          "U8-55",
+          "U9-46"
+        ],
+        [
+          "U10-64"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "U22-83",
+          "U8-55",
+          "U9-46"
+        ],
+        [
+          "U10-64"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "window_unsat_core",
+        "reason": null,
+        "core_nets": [
+          "/TVR6",
+          "/TVR1"
+        ],
+        "window": {
+          "x0_um": 311694.286,
+          "y0_um": -82731.429,
+          "x1_um": 322398.571,
+          "y1_um": -74022.857
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 4
+      }
+    },
+    {
+      "board": "video",
+      "net": "/TVR0",
+      "pad": "U10-65",
+      "source_row": 21,
+      "default_pad_groups": [
+        [
+          "U22-82",
+          "U8-56",
+          "U9-45"
+        ],
+        [
+          "U10-65"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "U22-82",
+          "U8-56",
+          "U9-45"
+        ],
+        [
+          "U10-65"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "window_unsat_core",
+        "reason": null,
+        "core_nets": [
+          "/TVG2",
+          "/TVR0"
+        ],
+        "window": {
+          "x0_um": 298177.857,
+          "y0_um": -97608.571,
+          "x1_um": 322398.571,
+          "y1_um": -72934.286
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 2
+      }
+    },
+    {
+      "board": "video",
+      "net": "/CSYNC-OUT",
+      "pad": "U24-13",
+      "source_row": 22,
+      "default_pad_groups": [
+        [
+          "R30-2",
+          "U22-9",
+          "U9-8"
+        ],
+        [
+          "U24-13"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "R30-2",
+          "U22-9",
+          "U9-8"
+        ],
+        [
+          "U24-13"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "window_unsat_core",
+        "reason": null,
+        "core_nets": [
+          "GND",
+          "/CSYNC-OUT"
+        ],
+        "window": {
+          "x0_um": 114935,
+          "y0_um": -105319.286,
+          "x1_um": 141151.429,
+          "y1_um": -73206.429
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 2
+      }
+    },
+    {
+      "board": "video",
+      "net": "/BT812_WR-",
+      "pad": "U23-70",
+      "source_row": 24,
+      "default_pad_groups": [
+        [
+          "U10-83"
+        ],
+        [
+          "U23-70"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "U10-83"
+        ],
+        [
+          "U23-70"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "no_core",
+        "reason": "window_cell_limit_exceeded",
+        "core_nets": [],
+        "window": {
+          "x0_um": 97699.286,
+          "y0_um": -95159.286,
+          "x1_um": 326934.286,
+          "y1_um": -72299.286
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 0
+      }
+    },
+    {
+      "board": "video",
+      "net": "/F_PALIN",
+      "pad": "U24-43",
+      "source_row": 25,
+      "default_pad_groups": [
+        [
+          "U10-104"
+        ],
+        [
+          "U24-43"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "U10-104"
+        ],
+        [
+          "U24-43"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "window_unsat_core",
+        "reason": null,
+        "core_nets": [
+          "/DQ15",
+          "/F_PALIN"
+        ],
+        "window": {
+          "x0_um": 152309.286,
+          "y0_um": -103142.143,
+          "x1_um": 340450.714,
+          "y1_um": -89353.571
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 2
+      }
+    },
+    {
+      "board": "video",
+      "net": "/BE-2",
+      "pad": "U11-62",
+      "source_row": 26,
+      "default_pad_groups": [
+        [
+          "U23-36",
+          "U24-146"
+        ],
+        [
+          "U11-62"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "U23-36",
+          "U24-146"
+        ],
+        [
+          "U11-62"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "window_unsat_core",
+        "reason": null,
+        "core_nets": [
+          "GND",
+          "/BE-2"
+        ],
+        "window": {
+          "x0_um": 124369.286,
+          "y0_um": -131263.571,
+          "x1_um": 158840.714,
+          "y1_um": -88809.286
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 2
+      }
+    },
+    {
+      "board": "video",
+      "net": "/ADR4",
+      "pad": "U11-66",
+      "source_row": 27,
+      "default_pad_groups": [
+        [
+          "U23-43",
+          "U24-139"
+        ],
+        [
+          "U11-66"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "U23-43",
+          "U24-139"
+        ],
+        [
+          "U11-66"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "window_unsat_core",
+        "reason": null,
+        "core_nets": [
+          "GND",
+          "/buspci.sch/EA5"
+        ],
+        "window": {
+          "x0_um": 124369.286,
+          "y0_um": -128905,
+          "x1_um": 158840.714,
+          "y1_um": -84273.571
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 2
+      }
+    },
+    {
+      "board": "video",
+      "net": "/PTWR",
+      "pad": "U23-16",
+      "source_row": 28,
+      "default_pad_groups": [
+        [
+          "U11-108",
+          "U24-12"
+        ],
+        [
+          "U23-16"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "U11-108",
+          "U24-12"
+        ],
+        [
+          "U23-16"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "window_unsat_core",
+        "reason": null,
+        "core_nets": [
+          "GND",
+          "/PTWR"
+        ],
+        "window": {
+          "x0_um": 99967.143,
+          "y0_um": -105319.286,
+          "x1_um": 138974.286,
+          "y1_um": -92891.429
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 2
+      }
+    },
+    {
+      "board": "video",
+      "net": "/PTBE-1",
+      "pad": "U23-21",
+      "source_row": 29,
+      "default_pad_groups": [
+        [
+          "U11-118"
+        ],
+        [
+          "U23-21"
+        ],
+        [
+          "U24-157"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "U11-118"
+        ],
+        [
+          "U23-21"
+        ],
+        [
+          "U24-157"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "window_unsat_core",
+        "reason": null,
+        "core_nets": [
+          "/PTBE-0",
+          "/PTBE-1"
+        ],
+        "window": {
+          "x0_um": 104230.714,
+          "y0_um": -118472.857,
+          "x1_um": 133077.857,
+          "y1_um": -92891.429
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 2
+      }
+    },
+    {
+      "board": "video",
+      "net": "/PTBE-1",
+      "pad": "U24-157",
+      "source_row": 30,
+      "default_pad_groups": [
+        [
+          "U11-118"
+        ],
+        [
+          "U23-21"
+        ],
+        [
+          "U24-157"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "U11-118"
+        ],
+        [
+          "U23-21"
+        ],
+        [
+          "U24-157"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "window_unsat_core",
+        "reason": null,
+        "core_nets": [
+          "/PTRDY-",
+          "/PTBE-1"
+        ],
+        "window": {
+          "x0_um": 121738.571,
+          "y0_um": -116386.429,
+          "x1_um": 133077.857,
+          "y1_um": -96066.429
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 2
+      }
+    },
+    {
+      "board": "video",
+      "net": "/ADR6",
+      "pad": "U23-39",
+      "source_row": 31,
+      "default_pad_groups": [
+        [
+          "U11-132",
+          "U24-143"
+        ],
+        [
+          "U23-39"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "U11-132",
+          "U24-143"
+        ],
+        [
+          "U23-39"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "window_unsat_core",
+        "reason": null,
+        "core_nets": [
+          "+5V",
+          "/ADR6"
+        ],
+        "window": {
+          "x0_um": 112576.429,
+          "y0_um": -93617.143,
+          "x1_um": 119017.143,
+          "y1_um": -84908.571
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 2
+      }
+    },
+    {
+      "board": "video",
+      "net": "/X_CLK",
+      "pad": "U23-86",
+      "source_row": 32,
+      "default_pad_groups": [
+        [
+          "U22-74",
+          "U24-119"
+        ],
+        [
+          "U23-86"
+        ]
+      ],
+      "c10_pad_groups": [
+        [
+          "U22-74",
+          "U24-119"
+        ],
+        [
+          "U23-86"
+        ]
+      ],
+      "result": "open",
+      "scoped_core": {
+        "status": "no_core",
+        "reason": "no_contending_blockers",
+        "core_nets": [],
+        "window": {
+          "x0_um": 87811.429,
+          "y0_um": -86722.857,
+          "x1_um": 132442.857,
+          "y1_um": -68398.571
+        },
+        "bare_board_proven": false,
+        "total_candidates_tried": 0
+      }
+    }
+  ],
+  "terminal_offsets_only": {
+    "source_commit": "549c06e6c2d1ebc97e75e4971655006a5eb11c35",
+    "totals": {
+      "connections": 2835,
+      "default_routed": 2805,
+      "c10_routed": 2805,
+      "closed": 0,
+      "open": 30,
+      "lost_pad_pairs": 0,
+      "new_kicad_drc": 0,
+      "default_scoped_core": {
+        "window_unsat_core": 25,
+        "no_core": 5
+      }
+    },
+    "router_sha256": "64e8d99c2ad4626f7a0d88033c45e87fefc823c0fa1c295df1c12fee22510efe",
+    "all_sessions_match_default": true
+  },
+  "totals": {
+    "connections": 2835,
+    "default_routed": 2805,
+    "c10_routed": 2807,
+    "closed": 2,
+    "open": 28,
+    "lost_pad_pairs": 0,
+    "new_kicad_drc": 0,
+    "default_scoped_core": {
+      "window_unsat_core": 25,
+      "no_core": 5
+    }
+  }
+}

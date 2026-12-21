@@ -6,6 +6,12 @@ Of the remaining 73, 9 are in progress, 63 are open and item 5 is blocked.
 The default router completed 15 of 29 boards. KiCad 10.0.9 counted 30 open
 connections on the demos and 748 on the KRT boards, with no new DRC violations.
 
+**21 December 2026.** [Item 41](bench/sweeps/2026-12-21_item41-c10-recovery/README.md) adds the optional `--c10-pad-recovery` pass.
+It connected C13-1 and U1-28 on StickHub without a loss of previous connections.
+KiCad 10.0.9 counted 28 open connections across the eight demos and no new DRC violations.
+All eight sessions matched byte for byte at 1, 4 and 16 threads.
+The default router still has 30 open connections. Item 41 stays in progress.
+
 **20 December 2026.** [Item 41](bench/sweeps/2026-12-19_c10-demo-access/README.md) checked all 30 open demo connections and traced the saved copper diffs.
 Targeted reroutes connected two more pads on StickHub (`+1V8` via a `22.1 um` X-grid phase shift) and three on video (`/graphic/HDREFOUT`, `/TVG3`, `/X_CLK`) without a loss on any net.
 In the wider video trial, `/CSYNC-OUT` and `/DQ1` displaced `/PTWR`, while `/ADR4`, `/BE-2` and `/DQ5` (`U11-94`, `U24-26`) lost connections as `static` barriers with zero copper intrusion near their pads (`/DQ5` also closed `U10-97`).

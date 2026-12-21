@@ -5797,6 +5797,17 @@ or the reason it cannot be emptied is recorded with a count.
 
 **Status:** in progress
 
+**Step C10 (21 December 2026).** The [eight-demo check](../bench/sweeps/2026-12-21_item41-c10-recovery/README.md) tested `--c10-pad-recovery` after cleanup.
+The router moved a diagonal between rotated pads and added five tracks on the back of StickHub.
+This connected C13-1 and U1-28 on `+1V8` and kept all previous pad pairs.
+KiCad 10.0.9 counted 2,807 of 2,835 connections with no new DRC violations.
+
+The [pad list](../bench/sweeps/2026-12-21_item41-c10-recovery/results.json) gives the item 130 explanation for each of the 30 default gaps.
+With the option on, 24 gaps remain on video, two on StickHub and two on interf_u.
+The local cores do not prove that these boards have no legal route.
+Check local via access on video with the previous copper fixed.
+Keep the option off by default and C10 open. The C11 limits and decision 33 stay in effect.
+
 **Step C10 (19–20 December 2026).** The [targeted checks and copper-diff trace](../bench/sweeps/2026-12-19_c10-demo-access/README.md)
 connected all 27 target nets when the router omitted the other nets.
 With other copper fixed, one group on StickHub gained two connections on `+1V8` (`C13-1` and `U1-28`) with zero copper conflicts; the gain came from a `22.1 um` X-grid phase shift under `--only-nets`.
