@@ -333,7 +333,8 @@ def localize_zone_drc_violations(drc_report, board):
 def compare(a, b):
     """Per-net and per-connection comparison of two routed copies of one board.
 
-    Returns {"problems", "totals": [A, B], "nets": [...], "net_groups": [...], "missed": [...]}.
+    Returns {"problems", "totals": [A, B], "nets": [...], "net_groups": [...], "missed": [...],
+    "quality": [A, B]}. Each quality report gives the board totals and the results for each net class.
     `nets` has a row for every net both boards have; `net_groups` aggregates before/after length
     and vias by net group; `missed` has one row per connection either router left unrouted,
     with `missed_by` (0 for A, 1 for B) and `other_routed`."""
