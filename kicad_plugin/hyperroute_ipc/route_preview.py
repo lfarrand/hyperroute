@@ -75,11 +75,6 @@ def _near(a, b):
     return _close(a[0], b[0]) and _close(a[1], b[1])
 
 
-def _pcbnew():
-    import pcbnew  # noqa: lazy import so offline preview/tests need no KiCad
-    return pcbnew
-
-
 # ---------------------------------------------------------------------------
 # Live board & project rules fingerprinting (stale-preview detection)
 # ---------------------------------------------------------------------------
@@ -253,6 +248,29 @@ def compare_board_states(expected_state, current_state):
         reasons.append("live board design rules changed after the preview was created")
     return (not reasons), reasons
 
+
+def _recheck_live_state(live, initial_state, original_path, workdir, recheck_editor_rules=True):
+    """Re-read live board fingerprint and rules (including unsaved editor Board Setup rules)."""
+    recheck_copy = None
+    exp_editor_pro = (initial_state.get("rules") or {}).get("editor_pro_rules_sha256")
+    if recheck_editor_rules and workdir and (exp_editor_pro is not None or "generation" in initial_state):
+        recheck_dir = os.path.join(workdir, "_apply_recheck")
+        os.makedirs(recheck_dir, exist_ok=True)
+        recheck_copy = os.path.join(recheck_dir, "recheck.kicad_pcb")
+        for ext in (".kicad_pcb", ".kicad_pro", ".kicad_dru"):
+            old_file = os.path.join(recheck_dir, "recheck" + ext)
+            if os.path.exists(old_file):
+                os.remove(old_file)
+        try:
+            live.save_copy(recheck_copy)
+        except Exception as e:
+            return False, ["could not recheck live board rules: %s: %s" % (type(e).__name__, e)], None
+    try:
+        current = capture_board_state(live, original_path=original_path, copy_path=recheck_copy)
+    except Exception as e:
+        return False, ["could not recheck live board state: %s: %s" % (type(e).__name__, e)], None
+    is_fresh, stale_reasons = compare_board_states(initial_state, current)
+    return is_fresh, stale_reasons, current
 
 # ---------------------------------------------------------------------------
 # DRC classification: existing vs newly introduced findings with locations
@@ -1400,25 +1418,15 @@ class RoutePreviewController:
                 return False, ["request cancelled or replaced"], None
             if state["inputs"] != self.live._preview_inputs():
                 return False, ["preview inputs changed"], None
-        recheck_copy = None
-        exp_editor_pro = (self.initial_state.get("rules") or {}).get("editor_pro_rules_sha256")
-        if self.recheck_editor_rules and self.workdir and (exp_editor_pro is not None or "generation" in state):
-            recheck_dir = os.path.join(self.workdir, "_apply_recheck")
-            os.makedirs(recheck_dir, exist_ok=True)
-            recheck_copy = os.path.join(recheck_dir, "recheck.kicad_pcb")
-            for ext in (".kicad_pcb", ".kicad_pro", ".kicad_dru"):
-                old_file = os.path.join(recheck_dir, "recheck" + ext)
-                if os.path.exists(old_file):
-                    os.remove(old_file)
-            self.live.save_copy(recheck_copy)
-        current = capture_board_state(self.live, original_path=self.original_path, copy_path=recheck_copy)
+        result = _recheck_live_state(
+            self.live, state, self.original_path, self.workdir, self.recheck_editor_rules
+        )
         if "generation" in state and (
             state.get("owner") != getattr(self.live, "_preview_owner", None)
             or state["generation"] != getattr(self.live, "_preview_generation", None)
         ):
             return False, ["request cancelled or replaced"], None
-        is_fresh, stale_reasons = compare_board_states(self.initial_state, current)
-        return is_fresh, stale_reasons, current
+        return result
 
     def check_apply_readiness(self, *, recheck_live=True):
         """Evaluate every precondition for Apply and return explicit blocking reasons."""
@@ -1702,7 +1710,7 @@ def drc_table_rows(findings):
 # KiCad pcbnew + kicad-cli comparison copy builder (lazy pcbnew)
 # ---------------------------------------------------------------------------
 
-def _run_kicad_drc(board_path, report_path, *, refill=True, kicad_cli=None):
+def _run_kicad_drc(board_path, report_path, *, refill=True, kicad_cli=None, save=False):
     """Run kicad-cli DRC on `board_path` (with --refill-zones when refill=True) and return JSON."""
     if os.path.exists(report_path):
         os.remove(report_path)
@@ -1710,6 +1718,8 @@ def _run_kicad_drc(board_path, report_path, *, refill=True, kicad_cli=None):
            "--output", report_path]
     if refill:
         cmd.append("--refill-zones")
+        if save:
+            cmd.append("--save-board")
     proc = rt.run_hidden(cmd + [board_path], check=False, capture_output=True, text=True)
     if proc.returncode != 0 or not os.path.exists(report_path):
         raise RuntimeError("kicad-cli drc failed (%d): %s" % (proc.returncode, (proc.stderr or "").strip()[-500:]))
@@ -1917,6 +1927,100 @@ def apply_changes_to_pcbnew_board(pcbnew, board, changes):
     return len(planned_adds), len(to_delete), []
 
 
+def _native_changes(board, changes):
+    """Apply the reviewed delta to a private copy. Keep all other UUIDs and copper intact."""
+    ns = rt._noswig()
+    mm, quote = ns._nm_to_mm, ns._quote_kicad_str
+    layers = {name.casefold(): layer for name, layer in board["dsn_to_canonical"].items()}
+    nets = set(board["nets_by_name"])
+    for group in ("pads", "tracks", "vias", "zones"):
+        nets.update(it["net"] for it in board[group])
+
+    def layer(name):
+        if name.casefold() not in layers:
+            raise ValueError("Unknown copper layer %s" % name)
+        return layers[name.casefold()]
+
+    def xy(pt):
+        return mm(pt[0]) + " " + mm(pt[1])
+
+    def zone_layers(item):
+        return [layer(name) for name in (item.get("layers") or [item["layer"]])]
+
+    def matching(item):
+        if item["kind"] == "track":
+            a, b = item["start"], item["end"]
+            for t in board["tracks"]:
+                if t["kind"] != "segment" or t["layer"] != layer(item["layer"]):
+                    continue
+                if item.get("width") is not None and not _close(t["width_nm"], item["width"]):
+                    continue
+                s, e = t["start_nm"], t["end_nm"]
+                if (_near(s, a) and _near(e, b)) or (_near(s, b) and _near(e, a)):
+                    yield t, (t["width_nm"], frozenset((s, e)))
+        elif item["kind"] == "via":
+            for v in board["vias"]:
+                if not _near(v["pos_nm"], item["pos"]):
+                    continue
+                if item.get("diameter") is not None and not _close(v["size_nm"], item["diameter"]):
+                    continue
+                if item.get("drill") is not None and not _close(v["drill_nm"], item["drill"]):
+                    continue
+                yield v, (v["size_nm"], v["drill_nm"], tuple(v["layers"]))
+        elif item["kind"] == "zone":
+            for z in board["zones"]:
+                if z["is_rule_area"] or set(z["layers"]) != set(zone_layers(item)):
+                    continue
+                if list(map(tuple, item["outline"])) == z["outline"]:
+                    yield z, z["node"].start  # Coincident pours can have different rules.
+
+    edits = []
+    taken = set()
+    for item in changes.get("remove", ()):
+        found = [(obj["node"], key) for obj, key in matching(item)
+                 if obj["node"] not in taken and _norm_net(obj["net"]) == _norm_net(item["net"])]
+        if len({key for _, key in found}) != 1:
+            raise ValueError("Missing or ambiguous %s on %s" % (item["kind"], item["net"]))
+        node = found[0][0]
+        taken.add(node)
+        edits.append((node.start, node.end, ""))
+
+    additions = []
+    for item in changes.get("add", ()):
+        name = ns._resolve_board_net_name(board, item["net"])
+        if not name or name not in nets:
+            raise ValueError("Unknown net %s" % name)
+        net = ns._net_expr_for_board(board, name)
+        if item["kind"] == "track":
+            expr = (f'segment (start {xy(item["start"])}) (end {xy(item["end"])}) '
+                    f'(width {mm(item["width"])}) (layer {quote(layer(item["layer"]))})')
+        elif item["kind"] == "via":
+            if item.get("diameter") is None or item.get("drill") is None:
+                raise ValueError("Missing via size on %s" % name)
+            stack = board["copper_canonical"]
+            expr = (f'via (at {xy(item["pos"])}) (size {mm(item["diameter"])}) (drill {mm(item["drill"])}) '
+                    f'(layers {quote(stack[0])} {quote(stack[-1])})')
+        elif item["kind"] == "zone":
+            if len(item["outline"]) < 3:
+                raise ValueError("Incomplete zone outline on %s" % name)
+            names = zone_layers(item)
+            clause = "layer" if len(names) == 1 else "layers"
+            pts = " ".join("(xy %s)" % xy(p) for p in item["outline"])
+            modes = {"thermal": "", "solid": "yes", "none": "no", "thru_hole_only": "thru_hole_only"}
+            mode = modes[item.get("pad_connection", "thermal")]
+            clearance = "" if item.get("clearance") is None else "(clearance %s)" % mm(item["clearance"])
+            thickness = "" if item.get("min_thickness") is None else "(min_thickness %s)" % mm(item["min_thickness"])
+            expr = (f'zone ({clause} {" ".join(map(quote, names))}) (priority {int(item.get("priority", 0))}) '
+                    f'(connect_pads {mode} {clearance}) {thickness} (fill yes) (polygon (pts {pts}))')
+        else:
+            raise ValueError("Unknown copper type %s" % item["kind"])
+        uid = ns._deterministic_uuid("preview/%d/%s/%s" % (len(additions), net, expr))
+        additions.append(f'({expr} {net} (uuid "{uid}"))')
+    end = board["root"].end - 1
+    edits.append((end, end, "\n".join(additions)))
+    return ns._apply_span_edits(board["text"], edits)
+
+
 def prepare_kicad_preview_artifacts(
     before_src_path,
     outdir,
@@ -1929,7 +2033,7 @@ def prepare_kicad_preview_artifacts(
 ):
     """Build two KiCad comparison copies, refill zones on both under identical project rules,
     extract snapshots, and run KiCad DRC on both copies. Never modifies `before_src_path`."""
-    pcbnew = _pcbnew()
+    ns = rt._noswig()
     os.makedirs(outdir, exist_ok=True)
     stem = os.path.splitext(os.path.basename(before_src_path))[0]
     before_copy = os.path.join(outdir, stem + ".before.kicad_pcb")
@@ -1942,52 +2046,36 @@ def prepare_kicad_preview_artifacts(
 
     ver_errors = []
 
-    # 1. Refill zones on before_copy and save so both pcbnew and kicad-cli judge refilled copper.
-    b_board = pcbnew.LoadBoard(before_copy)
-    zones_b = list(b_board.Zones())
-    pour_count = sum(1 for z in zones_b if not z.GetIsRuleArea())
-    if refill_zones and zones_b:
-        pcbnew.ZONE_FILLER(b_board).Fill(b_board.Zones())
-    if not pcbnew.SaveBoard(before_copy, b_board):
-        raise RuntimeError("SaveBoard failed for before comparison copy")
-
-    # 2. Build after_copy under the exact same project rules and apply the proposal.
+    with open(before_copy, encoding="utf-8") as f:
+        board = ns.parse_board(f.read(), before_copy)
+    zones_b = board["zones"]
+    pour_count = sum(not z["is_rule_area"] for z in zones_b)
     if after_src_path is not None:
         shutil.copyfile(after_src_path, after_copy)
-        rt.copy_project_rules(before_src_path, after_copy)
-        a_board = pcbnew.LoadBoard(after_copy)
     elif changes is not None:
-        shutil.copyfile(before_src_path, after_copy)
-        rt.copy_project_rules(before_src_path, after_copy)
-        a_board = pcbnew.LoadBoard(after_copy)
-        _, _, apply_errs = apply_changes_to_pcbnew_board(pcbnew, a_board, changes)
-        ver_errors.extend(apply_errs)
+        try:
+            proposed = _native_changes(board, changes)
+        except ValueError as e:
+            ver_errors.append(str(e))
+            proposed = board["text"]  # Keep the error visible and block Apply.
+        with open(after_copy, "w", encoding="utf-8") as f:
+            f.write(proposed)
     elif ses_path is not None:
-        rt.import_ses(before_src_path, ses_path, after_copy)
-        rt.copy_project_rules(before_src_path, after_copy)
-        a_board = pcbnew.LoadBoard(after_copy)
+        ns.import_ses(before_src_path, ses_path, after_copy, same_file_fn=rt.same_file,
+                      copy_rules_fn=rt.copy_project_rules)
     else:
         raise ValueError("one of changes, ses_path, or after_src_path is required")
+    rt.copy_project_rules(before_src_path, after_copy)
+    with open(after_copy, encoding="utf-8") as f:
+        zones_a = ns.parse_board(f.read(), after_copy)["zones"]
 
-    zones_a = list(a_board.Zones())
-    if refill_zones and zones_a:
-        pcbnew.ZONE_FILLER(a_board).Fill(a_board.Zones())
-    if not pcbnew.SaveBoard(after_copy, a_board):
-        raise RuntimeError("SaveBoard failed for after comparison copy")
+    # Save fills only on the two private copies. Score exactly the copper that KiCad checked.
+    def check(path, report):
+        drc = _run_kicad_drc(path, report, refill=refill_zones, kicad_cli=kicad_cli, save=True)
+        return drc, cs.extract_kicad_board_snapshot(path, kicad_cli=kicad_cli, checked_drc=drc)
 
-    # 3. Extract connectivity & copper snapshots and run KiCad DRC on BOTH copies.
-    before_snapshot = cs.extract_kicad_board_snapshot(before_copy, refill=refill_zones)
-    after_snapshot = cs.extract_kicad_board_snapshot(after_copy, refill=refill_zones)
-
-    before_drc = after_drc = None
-    try:
-        before_drc = _run_kicad_drc(before_copy, before_drc_path, refill=refill_zones, kicad_cli=kicad_cli)
-    except Exception as e:
-        ver_errors.append("before-board DRC failed: %s" % e)
-    try:
-        after_drc = _run_kicad_drc(after_copy, after_drc_path, refill=refill_zones, kicad_cli=kicad_cli)
-    except Exception as e:
-        ver_errors.append("after-board DRC failed: %s" % e)
+    before_drc, before_snapshot = check(before_copy, before_drc_path)
+    after_drc, after_snapshot = check(after_copy, after_drc_path)
 
     return {
         "before_board_path": before_copy,
@@ -2014,7 +2102,7 @@ def prepare_preview_via_bridge(
     runner=None,
     bridge=None,
 ):
-    """Run `hr_bridge.py preview` in the interpreter that has `pcbnew` and return artifacts dict."""
+    """Run `hr_bridge.py preview` in the export interpreter and return artifacts dict."""
     runner = rt.run_hidden if runner is None else runner
     bridge = os.path.join(HERE, "hr_bridge.py") if bridge is None else bridge
     os.makedirs(outdir, exist_ok=True)
@@ -2301,7 +2389,7 @@ class DiffPairTunePreviewController:
                     float(peak.get("mismatch_ps", 0.0)),
                 ),
             })
-        for run in (insp.get("uncoupled_runs") or ()):
+        for run in (insp.get("geometry", {}).get("uncoupled_runs") or insp.get("uncoupled_runs") or ()):
             loc = run.get("location_mm") or (
                 {"x_mm": run["x_mm"], "y_mm": run["y_mm"]} if "x_mm" in run and "y_mm" in run else None
             )
@@ -2344,15 +2432,17 @@ class DiffPairTunePreviewController:
         return f
 
     def candidate_rows(self):
-        selected = str(self.tune_report.get("selected_candidate") or self.tune_report.get("selected") or "")
+        selected = str(self.tune_report.get("selected_kind") or self.tune_report.get("selected_candidate") or self.tune_report.get("selected") or "")
         rows = []
         for cand in (self.tune_report.get("candidates") or ()):
             kind = str(cand.get("kind") or cand.get("name") or "unknown")
             legal = "yes" if cand.get("legal", cand.get("ok", True)) else "no"
             is_sel = "yes" if (cand.get("selected") or (selected and kind == selected)) else "no"
-            skew_ps = cand.get("residual_skew_ps", cand.get("after_skew_ps"))
+            skew_ps = cand.get("metrics", {}).get("end_to_end_delay_skew_ps",
+                                                  cand.get("residual_skew_ps", cand.get("after_skew_ps")))
             skew_str = ("%.2f" % float(skew_ps)) if skew_ps is not None else "-"
-            area = cand.get("excursion_area_mm2", cand.get("area_mm2"))
+            area = cand.get("geometry", {}).get("excursion_area_mm2",
+                                                cand.get("excursion_area_mm2", cand.get("area_mm2")))
             area_str = ("%.3f" % float(area)) if area is not None else "0.000"
             note = str(cand.get("note") or cand.get("reason") or "")
             rows.append((kind, legal, is_sel, skew_str, area_str, note))
@@ -2361,10 +2451,12 @@ class DiffPairTunePreviewController:
     def format_summary(self):
         insp = self.inspect_report
         tune = self.tune_report
-        skew_mm = insp.get("signed_mismatch_mm", insp.get("skew_mm"))
-        skew_ps = insp.get("delay_skew_ps", insp.get("skew_ps"))
-        cal = insp.get("delay_calibration_status", "estimated")
-        selected = tune.get("selected_candidate") or tune.get("selected") or "NoChange"
+        skew_mm = insp.get("geometry", {}).get("end_to_end_length_mismatch_mm",
+                                               insp.get("signed_mismatch_mm", insp.get("skew_mm")))
+        delay = insp.get("delay", {})
+        skew_ps = delay.get("end_to_end_delay_skew_ps", insp.get("delay_skew_ps", insp.get("skew_ps")))
+        cal = delay.get("calibration_status", insp.get("delay_calibration_status", "estimated"))
+        selected = tune.get("selected_kind") or tune.get("selected_candidate") or tune.get("selected") or "NoChange"
         added = len(self.reviewed_changes.get("add") or ())
         removed = len(self.reviewed_changes.get("remove") or ())
         lines = [
@@ -2391,8 +2483,9 @@ class DiffPairTunePreviewController:
         if self.new_drc_findings:
             reasons.append("tuning introduces %d new DRC violation(s)" % len(self.new_drc_findings))
         if recheck_live and self.live is not None and self.initial_state is not None:
-            current = capture_board_state(self.live, original_path=self.original_path)
-            is_fresh, stale_reasons = compare_board_states(self.initial_state, current)
+            is_fresh, stale_reasons, _ = _recheck_live_state(
+                self.live, self.initial_state, self.original_path, self.workdir
+            )
             if not is_fresh:
                 stale = True
                 for sr in stale_reasons:
@@ -2420,9 +2513,16 @@ class DiffPairTunePreviewController:
             create, remove, notes = self.live.plan(copy.deepcopy(self.reviewed_changes))
             created, removed = self.live.apply(create, remove, commit_msg)
         except Exception as e:
-            msg = "Could not apply differential pair tuning; board unchanged.\n%s: %s" % (type(e).__name__, e)
+            rollback_error = getattr(e, "rollback_error", None)
+            if rollback_error is not None:
+                self.status = "rollback uncertain"
+                msg = ("KiCad could not apply the pair adjustment and did not confirm rollback. "
+                       "Check the board before you continue.\n%s\nRollback error: %s" % (e, rollback_error))
+            else:
+                msg = "KiCad could not apply the pair adjustment. The board is unchanged.\n%s: %s" % (type(e).__name__, e)
             self.last_block_reasons = [msg]
-            return {"applied": False, "stale": False, "reasons": [msg], "message": msg}
+            return {"applied": False, "stale": False, "reasons": [msg], "message": msg,
+                    "rollback_error": rollback_error}
         self.status = "applied"
         self.last_block_reasons = []
         self.apply_result = {

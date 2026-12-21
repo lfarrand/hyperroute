@@ -12,6 +12,7 @@ import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -1055,6 +1056,48 @@ class CliSynthesisAndValidationTest(unittest.TestCase):
 
 
 class DeclarativeRoutingPlanTest(unittest.TestCase):
+    def test_v1_optional_route_clearance_and_thread_limit(self):
+        plan = pt.settings_to_routing_plan(pt.PluginTabSettings())
+        opts = next(st["options"] for st in plan["stages"] if st["id"] == "route")
+        self.assertNotIn("clearance_scale", opts)
+        self.assertEqual(pt.routing_plan_to_settings(plan).route.clearance_scale, 1.0)
+        opts.update(clearance_scale=1.25, threads=256, bus_corridors=True, guide_layers=["User.1"])
+        settings = pt.routing_plan_to_settings(plan)
+        self.assertEqual(pt.settings_to_routing_plan(settings), plan)
+        self.assertIn("route.clearance_scale (requires --plan)", pt.unsupported_cli_features(settings))
+        for key, bad in (("threads", 257), ("clearance_scale", 0.99), ("clearance_scale", None)):
+            with self.subTest(key=key, value=bad), self.assertRaises(pt.ValidationError):
+                old = opts[key]
+                opts[key] = bad
+                try:
+                    pt.routing_plan_to_settings(plan)
+                finally:
+                    opts[key] = old
+
+    @unittest.skipUnless(os.environ.get("KR_ROUTER"), "Set KR_ROUTER to the real router")
+    def test_cpp_accepts_version_one_plugin_stages(self):
+        plan = pt.settings_to_routing_plan(pt.PluginTabSettings())
+        route = next(st["options"] for st in plan["stages"] if st["id"] == "route")
+        options = dict(bus_corridors=True, guide_layers=["User.1"], guide_mode="hard",
+                       place_mode="missing", place_rounds=7, floorplan="layout.json", clearance_scale=1.25)
+        with tempfile.TemporaryDirectory() as root:
+            src = os.path.join(root, "plugin.json")
+            dst = os.path.join(root, "pipeline.json")
+            for key in options:
+                route.pop(key, None)
+            for extra in ({}, options):
+                route.update(extra)
+                pt.save_routing_plan(plan, src)
+                done = subprocess.run([os.environ["KR_ROUTER"], "--plan", src, "--save-plan", dst],
+                                      capture_output=True, text=True)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                with open(dst, encoding="utf-8") as f:
+                    pipeline = json.load(f)
+                self.assertEqual(pipeline["schema_version"], 1)
+                params = next(st["params"] for st in pipeline["stages"] if st["id"] == "route")
+                for key in options:
+                    self.assertEqual(params.get(key), extra.get(key), key)
+
     def test_plan_roundtrip_canonical_bytes_and_1t_vs_nt_replay(self):
         s = _cli_supported_settings()
         plan1 = pt.settings_to_routing_plan(s)

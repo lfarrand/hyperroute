@@ -91,8 +91,8 @@ The actions:
 What to expect:
 - **Your file is not saved.** The plugin asks KiCad for a copy of the board as it stands in the
   editor, unsaved changes included, and routes the copy.
-- **One undo step.** The new tracks and vias, and the removal of dangling ones, arrive as one
-  commit: one **Undo** takes all of it back.
+- **One undo step.** The plugin puts track, via and supported zone changes in one IPC commit.
+  One **Undo** reverses this commit. A part move that you made before the action is a separate edit.
 - **Do not edit the board while it routes.** The progress window does not stop you, but the
   plugin compares the board before routing and before adding the result (footprints, tracks,
   vias, zone outlines, graphics; a pour's fill is not compared). If anything changed, the
@@ -114,8 +114,8 @@ What to expect:
 - All of the result or none of it. If a track or via the router added cannot be made on the
   board (its net or layer is not there, or the session does not give a via's size), nothing is
   added or removed, and the message names what could not be made.
-- The progress window does not repaint, and Cancel is not read, while the board is being
-  exported (the first step).
+- The plugin exports the DSN in a separate process. **Cancel** can stop the export before
+  routing starts. The board stays unchanged.
 - The project's design rules and custom rules go with the board, as described under
   [Custom design rules](#custom-design-rules).
 
@@ -131,44 +131,17 @@ folder.
 
 #### How the board reaches the router on KiCad 10
 
-KiCad's IPC API cannot export files in KiCad 9 and 10. KiCad's developer documentation ("For
-Add-on Developers", read 2026-11-19) says plotting and exporting arrive with KiCad 11, as does
-running without the editor, and that until then a plugin can call `kicad-cli`; `kicad-cli` in
-KiCad 10 has no Specctra export. The plan named three ways round this, in order. What was
-found:
+The IPC plugin saves a private copy of the open board and its project rules.
+The export bridge (`hr_bridge.py`) uses KiCad's `pcbnew` module if available.
+If the interpreter cannot import that module, `kicad_noswig.py` reads the board and writes the DSN.
+Set `KR_NO_SWIG=1` to select this path explicitly.
+Set `HYPERROUTE_KICAD_PYTHON` to select the Python interpreter for the bridge.
 
-1. **KiCad's `pcbnew` Python module exports the board: chosen.** Whether the plugin's own
-   interpreter can import it depends on how its virtual environment was made. In the
-   environment KiCad 10.0.8 builds on Linux it can: KiCad makes it with
-   `--system-site-packages`, so it sees what the interpreter it was made from sees (tried:
-   `import pcbnew` works there). In a plain virtual environment it cannot (tried: `No module
-   named 'pcbnew'`), and the interpreter the environment was made from can. The plugin
-   depends on neither case: the export is one small script, `hr_bridge.py`, run as a process
-   of its own with the first interpreter that has the module, looked for in this order:
-   `HYPERROUTE_KICAD_PYTHON`; the interpreter the environment was made from; the plugin's
-   own; the Python beside KiCad's programs; the usual install places. Everything else, reading
-   the session included, needs no `pcbnew`.
-   **On Windows and macOS this is untested.** KiCad's documentation says KiCad uses its own
-   bundled Python there, which is the one that has `pcbnew`, so the second or third candidate
-   should be right. If none works, the plugin says which interpreters it tried: set
-   `HYPERROUTE_KICAD_PYTHON` to KiCad's `python.exe` (in KiCad's `bin` folder).
-2. **Building the DSN from the objects the API returns: not built.** It would mean writing
-   KiCad's Specctra exporter again from pads, outlines, zones and rules, and proving it equal
-   to KiCad's on every board. Not needed while 1 works. One thing learned for whoever does it:
-   `kicad-python` 0.8.0 cannot read footprints from KiCad 10.0.8 through its own classes (it
-   fails on an item type it does not know, `ReferencePoint`); the plugin reads them as raw
-   messages.
-3. **A `.kicad_pcb` reader of our own: not built**, for the same reason.
-
-This lasts as long as KiCad ships `pcbnew`. The documentation's page on the old bindings
-(read 2026-11-19) says they are deprecated since KiCad 9 and that the plan is to remove them
-in KiCad 11, and a KiCad forum thread of September 2026 reports that the 10.99 nightly builds
-for Windows no longer carry them or a bundled Python. On KiCad 11 the export has to come from
-the API itself (plan item 18).
-
-The result does not come back through `pcbnew` at all. `tools/session_copper.py` reads the
-session and the DSN as text: the router repeats the DSN's wiring number for number, so the
-difference between the two is exactly what to add and what to remove.
+The plugin compares the DSN and the router session to identify the copper to add or remove.
+For a preview, `kicad-cli` refills the zones and checks the two comparison copies with the same project rules.
+The pair inspector and the skew tuner use the native board copy.
+A new DRC error prevents **Apply**. The plugin also checks for board edits and rule changes before **Apply**.
+If the IPC host cannot create zones in one commit, the plugin refuses the zone change.
 
 ### The older plugin (SWIG): route the whole board
 
@@ -310,6 +283,9 @@ TJmax     130   150    C
 Use a package name with a pin count. If the hint is empty, the reader uses the
 footprint name before the first underscore, without the library prefix.
 A single `Value`, `Typ` or `Max` column can replace the package columns.
+The reader also parses structured electrical and thermal rows (`Imax`, `Iout`, `ID`, `IF`,
+`VIN`, `VDS`, `VRRM`, `Vout`, `RDS(on)`, `Pmax`, `VF`, `Isat`, `Irms`, `DCR`, `RthJA`,
+`RthJC`, `RthJB`, `TJ`, `TA`, `TC`, and nominal passives) with an optional trailing `Conditions` column.
 For `Typ Max` or `Min Typ Max`, each row must have all columns. The reader takes
 the maximum. It accepts `TJ` only in a maximum column. It never takes a typical
 junction temperature as a limit. It skips scans and rows it cannot identify.
@@ -901,6 +877,35 @@ The peaks and areas include inner layers. The maps show simulations without meas
 Exit code 4 indicates a board, case or solver error. No report is written for a failed simulation.
 Exit code 64 indicates a command error. Exit code 1 indicates a report write error.
 
+### Power-rail V_min sign-off and sense-branch separation
+
+Add optional fields to `--dc-cases` to check supplied pin voltages against minimum operating limits.
+You can also pass `--part-data CACHE` with `--dc-cases` so parts without an explicit `v_min` use
+cached `v_in_min_v` values when present.
+
+- `via_wall_um` (top-level or per-case): plated via barrel wall thickness in micrometers (default `25`).
+- `ambient_c` (top-level or per-case): reference temperature in degrees Celsius (default `25`).
+- `v_source_nom` and `v_source_min`: nominal and worst-case minimum source voltages in volts.
+- `return_net`, `include_return_drop`, `return_reference`, `return_terminals`, and terminal `return_pin`:
+  solve the return network and include return voltage rise in `V_pin = V_source_min - dV_supply - dV_return`.
+- `v_min` (per-terminal number, per-case number, or per-case object keyed by reference or `REF-PIN`) and `device_v_min`:
+  minimum required supply voltage at participating load pins.
+- `sense_pins` (array of `{"ref", "pin", "current_a", "max_sense_mohm", "kelvin_reference"}`), terminal `sense`,
+  `max_sense_mohm`, and `sense_current_threshold_a` (default `0.001` A): separate high-impedance sense, feedback,
+  and bias branches from power-delivery tracks and parallel stitching-via clusters so sense traces are not charged
+  with full rail current. Parallel stitching vias within `via_cluster_pitch_um` (default `2500` um) or bridging the
+  same pour pair share cluster current.
+
+When a case uses these fields, the JSON report includes a `vmin_signoff` object and the HTML report adds a
+`V_min sign-off` section. Both carry the Decision 39 simulation disclaimer, copper layer thicknesses and sources,
+via wall thickness, temperature, and solver grid pitch. Finding codes:
+
+- `vmin.pin_undervoltage`: a power load pin voltage falls below `v_min`.
+- `vmin.series_pour_neck`: a thin series track bridges split pours or a pour constriction falls below required width.
+- `vmin.power_track_ampacity`: a power-delivery track exceeds its IPC-2152 current limit.
+- `vmin.via_cluster_ampacity`: a parallel via cluster or its peak via exceeds its IPC-2152 barrel current limit.
+- `vmin.kelvin_sense_resistance`: a declared Kelvin-sense leg exceeds `max_sense_mohm`.
+
 ## Finding and refusal codes
 
 Find the name from the report in the first column. Use the reported net, layer,
@@ -1051,6 +1056,11 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `power_stage.priority_order` | Zone priorities violate the declared nesting order (`SW > VIN/VOUT > GND`). | Zone priority values across members that share a copper layer. | Set higher priority on `SW`, intermediate priority on `VIN` and `VOUT`, and lower priority on `GND`. |
 | `power_stage.load_via_exceeded` | A power-stage net uses more load-current vias than `max_load_vias` permits. | Total via count on the net against `max_load_vias`. | Keep the bridge on one layer so the net stays within `max_load_vias`. |
 | `power_stage.transfer_via_shortfall` | The parallel output transfer cluster has fewer vias than required at the anchor pad. | Same-net vias spanning source and parallel layers near the anchor pad against the IPC-2152 count. | Add clearance around the inductor pad so the full transfer via cluster fits. |
+| `power` | A pin, track or parallel via cluster is part of a loaded power-delivery branch in `V_min` sign-off. | Topological core membership between the source reference and power loads, with solved current above `sense_current_threshold_a`. | Size the power track or via cluster for its solved current and voltage drop. |
+| `sense` | A pin, track or via cluster belongs to a zero- or microamp-load high-impedance sense, feedback or bias branch. | Topological leaf pruning or solved branch current at or below `sense_current_threshold_a`. | Exempt from full-rail ampacity checks; keep Kelvin-sense leg resistance within `max_sense_mohm`. |
+| `split_pour_bridge` | A thin series power track bridges two separate same-net copper pour islands under load. | Bridge track width against half of the smaller pour span, IPC-2152 ampacity and series voltage drop across the split pours. | Merge the split pours, widen the bridge pour or add parallel stitching vias across a lower-resistance layer. |
+| `series_track_neck` | A series power-delivery track outside a pour exceeds its ampacity limit or drops excessive voltage. | Solved track current against IPC-2152 ampacity and track voltage drop against `25 mV` or `2%` of `v_source_min`. | Widen the series power track, shorten the run or replace the neck with a copper pour. |
+| `pour_constriction` | A single copper pour narrows internally below the IPC-2152 width needed for the total load current. | Min-cut equivalent copper neck width across the pour between source and load pads against the required IPC-2152 width. | Widen the pinched pour corridor or move clearances and cutouts that narrow the pour. |
 
 Some reports give a message without a code. For `impedance_deviations`,
 compare the calculated impedance with the target and tolerance. Check the

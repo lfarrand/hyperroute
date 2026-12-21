@@ -9,6 +9,7 @@ import os
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..", "..")
@@ -432,6 +433,10 @@ def _install_fake_kipy():
             self.clearance = 0
             self.pad_connection = "thermal"
             self.name = ""
+            self.rule_area = False
+
+        def is_rule_area(self):
+            return self.rule_area
 
     geom_mod.Vector2 = Vector2
     geom_mod.PolyLine = PolyLine
@@ -491,71 +496,111 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
         cls.pt = plugin_tabs
         cls.rp = route_preview
 
+    def test_export_pumps_ui_even_if_worker_already_finished(self):
+        import subprocess
+        import threading
+        from unittest import mock
+
+        # Force the worker to finish before the UI thread enters its first poll.
+        start = threading.Thread.start
+
+        def start_and_finish(worker):
+            start(worker)
+            worker.join()
+
+        progress = mock.Mock()
+        runner = mock.Mock(return_value=subprocess.CompletedProcess([], 0, '{"pour_nets": []}', ""))
+        with mock.patch.object(threading.Thread, "start", start_and_finish):
+            result = self.hr_core.export_dsn_async("b.kicad_pcb", "b.dsn", ["py"], progress, runner=runner)
+        self.assertEqual(result, ([], "py"))
+        progress.pump.assert_called_once_with()
+
     def test_worker_thread_export_pumps_ui_and_cancels_immediately(self):
         import subprocess
         import threading
-        import time
+        from unittest import mock
 
-        main_tid = threading.get_ident()
-        seen = {"worker_tid": None, "pumps": 0, "terminated": False}
+        ui_thread = threading.current_thread()
+        export_started = threading.Event()
+        release_export = threading.Event()
 
-        class SlowProgress:
-            def __init__(self, cancel_after=None):
-                self.cancel_after = cancel_after
+        def runner(cmd, **kw):
+            self.assertIsNot(threading.current_thread(), ui_thread)
+            export_started.set()
+            release_export.wait()
+            return subprocess.CompletedProcess(cmd, 0, '{"pour_nets": ["GND"]}', "")
 
-            def pump(self):
-                assert threading.get_ident() == main_tid
-                seen["pumps"] += 1
-                if self.cancel_after is not None and seen["pumps"] >= self.cancel_after:
-                    return False
-                return True
+        def pump():
+            self.assertIs(threading.current_thread(), ui_thread)
+            if export_started.is_set():
+                release_export.set()
+            return True
 
-        def slow_runner(cmd, **kw):
-            seen["worker_tid"] = threading.get_ident()
-            time.sleep(0.06)
-            return subprocess.CompletedProcess(cmd, 0, '{"pour_nets": ["GND"]}\n', "")
+        progress = mock.Mock()
+        progress.pump.side_effect = pump
+        result = self.hr_core.export_dsn_async("b.kicad_pcb", "b.dsn", ["py"], progress, runner=runner, poll_s=0)
+        self.assertEqual(result, (["GND"], "py"))
+        progress.pump.assert_called()
 
-        pour_nets, py = self.hr_core.export_dsn_async(
-            "b.kicad_pcb", "b.dsn", ["/usr/bin/python3"], SlowProgress(), runner=slow_runner, poll_s=0.01
-        )
-        self.assertEqual((pour_nets, py), (["GND"], "/usr/bin/python3"))
-        self.assertIsNotNone(seen["worker_tid"])
-        self.assertNotEqual(seen["worker_tid"], main_tid)
-        self.assertGreaterEqual(seen["pumps"], 1)
+        # Count only pumps after the worker has published the subprocess.
+        first_poll = threading.Event()
+        active_pumps = 0
+        proc = mock.Mock()
+        proc.poll.side_effect = first_poll.set
 
-        # Immediate Cancel terminates a long-running export subprocess via Popen without hanging.
-        class FakePopen:
-            def __init__(self, cmd, **kw):
-                self.cmd = cmd
-                self._terminated = False
+        def cancel_on_second_pump():
+            nonlocal active_pumps
+            self.assertIs(threading.current_thread(), ui_thread)
+            if first_poll.is_set():
+                active_pumps += 1
+            return active_pumps < 2
 
-            def poll(self):
-                return -15 if self._terminated else None
-
-            def terminate(self):
-                self._terminated = True
-                seen["terminated"] = True
-
-            def wait(self, timeout=None):
-                return -15
-
-            def kill(self):
-                self._terminated = True
-
-            def communicate(self):
-                return ("", "")
-
-        seen["pumps"] = 0
+        progress.pump.side_effect = cancel_on_second_pump
         with self.assertRaisesRegex(self.hr_core.Problem, "Cancelled while exporting"):
             self.hr_core.export_dsn_async(
-                "b.kicad_pcb",
-                "b.dsn",
-                ["/usr/bin/python3"],
-                SlowProgress(cancel_after=2),
-                poll_s=0.01,
-                popen=FakePopen,
+                "b.kicad_pcb", "b.dsn", ["py"], progress, poll_s=0, popen=mock.Mock(return_value=proc)
             )
-        self.assertTrue(seen["terminated"])
+        self.assertEqual(active_pumps, 2)
+        proc.terminate.assert_called()
+
+    def test_native_zone_removal_checks_host_rule_areas_and_copper_rules(self):
+        from unittest import mock
+
+        modules = _install_fake_kipy()
+        with mock.patch.dict(sys.modules, modules):
+            bt = modules["kipy.board_types"]
+            board = mock.Mock(supports_zone_commit=True)
+            board.get_enabled_layers.return_value = [1]
+            board.get_layer_name.return_value = "F.Cu"
+            board.get_nets.return_value = [bt.Net("GND")]
+            live = self.hr_kicad.LiveBoard(mock.Mock(get_board=lambda: board))
+            item = {"kind": "zone", "net": "GND", "layer": "F.Cu",
+                    "outline": [[0, 0], [5000000, 0], [0, 5000000]], "priority": 0,
+                    "clearance": 200000, "min_thickness": 150000, "pad_connection": "solid"}
+            copper, other = live.plan({"add": [item, item]})[0]
+            copper.id.value, other.id.value = "copper", "other"
+            board.get_zones.return_value = [other, copper]
+            other.rule_area = True
+            self.assertIs(live.plan({"remove": [item]})[1][0], copper)
+            with self.assertRaisesRegex(ValueError, "no zone"):
+                live.plan({"remove": [dict(item, id="other")]})
+
+            other.rule_area = False
+            for key, value in (("priority", 1), ("clearance", 200001),
+                               ("min_thickness", 150001), ("pad_connection", "thermal")):
+                with self.subTest(rule=key):
+                    setattr(other, key, value)
+                    self.assertIs(live.plan({"remove": [item]})[1][0], copper)
+                    partial = dict(item)
+                    del partial[key]
+                    with self.assertRaisesRegex(ValueError, "2 different zones"):
+                        live.plan({"remove": [partial]})
+                    setattr(other, key, item[key])
+
+            board.supports_zone_commit = False
+            with self.assertRaises(NotImplementedError):
+                live.plan({"remove": [item]})
+            board.begin_commit.assert_not_called()
 
     def test_live_board_native_zone_commit_single_undo_and_host_refusal(self):
         from unittest import mock
@@ -881,6 +926,11 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
                             ')\n'
                         )
                     return subprocess.CompletedProcess(cmd, 0, "", "")
+                if "preview" in cmd:
+                    with open(cmd[cmd.index("--out-json") + 1], "w", encoding="utf-8") as f:
+                        json.dump({"before_drc": {"violations": []}, "after_drc": {"violations": []},
+                                   "verification_errors": []}, f)
+                    return subprocess.CompletedProcess(cmd, 0, "", "")
                 raise AssertionError("unexpected cmd %r" % (cmd,))
 
             # Discard path via LogUi leaves live board unchanged.
@@ -991,6 +1041,60 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
                 self.assertEqual(self.hr_core.run_with_settings_tabs(live, AutoUi(), {}, d), 0)
             self.assertTrue(seen["auto"])
 
+    def test_candidate_cancel_and_selection(self):
+        from unittest import mock
+
+        core = self.hr_core
+        live = mock.Mock()
+        live.path.return_value = None
+        live.kicad_binary.return_value = None
+        live.fingerprint.return_value = "initial"
+        live.rules_fingerprint.return_value = "rules"
+        live.selection.return_value = ({"B", "A,1"}, {"R2", "R1"})
+
+        def export(copy, dsn, *args, **kwargs):
+            Path(dsn).write_text("(pcb demo)", encoding="utf-8")
+            return [], sys.executable
+
+        with tempfile.TemporaryDirectory() as work, \
+                mock.patch.object(rt, "find_router", return_value="hyperroute"), \
+                mock.patch.object(core, "export_dsn_async", side_effect=export):
+            for action, option, names, cancel in (
+                ("route_selected_nets", "--only-nets", ["A,1", "B"], "update"),
+                ("reroute_selected_parts", "--only-parts", ["R1", "R2"], "pump"),
+            ):
+                with self.subTest(action=action):
+                    ui = mock.Mock()
+                    progress = ui.progress.return_value
+
+                    def route(cmd, on_progress, tick, poll_s):
+                        selector = cmd[cmd.index(option) + 1]
+                        self.assertTrue(selector.startswith("@"))
+                        self.assertEqual(Path(selector[1:]).read_text(encoding="utf-8").splitlines(), names)
+                        marker = Path(cmd[cmd.index("--cancel-file") + 1])
+                        self.assertFalse(marker.exists())
+                        progress.update.return_value = cancel != "update"
+                        progress.pump.return_value = cancel != "pump"
+                        on_progress({"progress": "search"})
+                        tick()
+                        self.assertTrue(marker.is_file())
+                        return 2, ""
+
+                    with mock.patch.object(rt, "run_router", side_effect=route) as run:
+                        with self.assertRaisesRegex(core.Problem, "Cancelled"):
+                            core.run_multi_candidate_preview(action, live, ui, {}, work, [{}, {}])
+                        run.assert_called_once()
+                    progress.close.assert_called_once()
+                    ui.preview.assert_not_called()
+            live.selection.return_value = (set(), set())
+            with mock.patch.object(rt, "run_router") as run:
+                for action in ("route_selected_nets", "reroute_selected_parts"):
+                    with self.assertRaisesRegex(core.Problem, "Select"):
+                        core.run_multi_candidate_preview(action, live, ui, {}, work, [{}])
+                run.assert_not_called()
+            live.plan.assert_not_called()
+            live.apply.assert_not_called()
+
     def test_hr_core_settings_native_zone_merge_and_multi_candidate_flow(self):
         import subprocess
         from unittest import mock
@@ -1097,6 +1201,24 @@ class Item92IpcOrchestrationTests(unittest.TestCase):
             self.assertIn("--autoroute", rep_data["argv"])
             self.assertIn("--bus-corridors", rep_data["argv"])
             self.assertIn("--plan-report", rep_data["argv"])
+
+            # Repeat the run with the previous output and a router that writes only a session.
+            pcb_out = Path(work, "demo.routed.kicad_pcb")
+            self.assertTrue(pcb_out.is_file())
+
+            def partial_route(cmd, *args, **kwargs):
+                self.assertEqual(cmd[cmd.index("--pcb-out") + 1], str(pcb_out))
+                self.assertFalse(pcb_out.exists())
+                Path(cmd[cmd.index("--output") + 1]).write_text(simple_ses, encoding="utf-8")
+                Path(cmd[cmd.index("--report") + 1]).write_text("{}", encoding="utf-8")
+                return 2, ""
+
+            with mock.patch.object(rt, "find_router", return_value="hyperroute"), \
+                    mock.patch.object(rt, "run_router", side_effect=partial_route):
+                with self.assertRaisesRegex(self.hr_core.Problem, "demo.routed.kicad_pcb"):
+                    self.hr_core.run("route_unrouted", live, ui, {}, work, runner=fake_export,
+                                     settings=s, autoroute=True)
+            self.assertEqual((len(live.planned), len(live.applied)), (1, 1))
 
             # Multi-candidate preview orchestration (Apply selected candidate + Discard path).
             def preview_builder(copy_p, chg, pdir, kpy, kcli):
