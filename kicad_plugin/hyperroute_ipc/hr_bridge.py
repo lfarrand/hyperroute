@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
-"""The steps of the IPC plugin that need KiCad's `pcbnew` Python module: exporting the DSN and
-building route-preview comparison copies with refilled zones and DRC.
+"""Export the DSN or prepare route-preview copies with refilled zones and DRC.
+
+Set KR_NO_SWIG=1 to export a supported board without pcbnew. Preview needs pcbnew.
 
 KiCad 10's IPC API cannot export files, and the plugin's own interpreter (a virtual environment
 KiCad makes for it) usually cannot import `pcbnew`. So the plugin runs this file with an
@@ -63,22 +64,27 @@ def main(argv, importer=__import__):
         if preview_args is None:
             print(__doc__, file=sys.stderr)
             return 64
-    try:
-        importer("pcbnew")
-    except ImportError as e:
-        print("no pcbnew in %s: %s" % (sys.executable, e), file=sys.stderr)
-        return NO_PCBNEW
     tools = tools_path()
     if tools is None:
         print("kicad_roundtrip.py was not found next to the plugin", file=sys.stderr)
         return 1
     if tools not in sys.path:
         sys.path.insert(0, tools)
+    import kicad_roundtrip as rt
+    if rt.no_swig_requested():
+        if cmd == "preview":
+            print("Route preview requires pcbnew to refill the comparison copies.", file=sys.stderr)
+            return 1
+    else:
+        try:
+            importer("pcbnew")
+        except ImportError as e:
+            print("no pcbnew in %s: %s" % (sys.executable, e), file=sys.stderr)
+            return NO_PCBNEW
     if cmd == "export":
-        import kicad_roundtrip as rt
         try:
             pour_nets = rt.export_for_routing(argv[1], argv[2], keep_pours=True)
-        except SystemExit as e:  # kicad_roundtrip reports a failed export this way
+        except (SystemExit, ValueError) as e:
             print("export failed: %s" % e, file=sys.stderr)
             return 1
         print(json.dumps({"pour_nets": pour_nets}))
