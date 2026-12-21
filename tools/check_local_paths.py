@@ -19,7 +19,9 @@ ALLOW = "tools/local_paths.allow"
 # Accept both separators and doubled backslashes in Windows strings. A POSIX
 # root must not be a component of a relative path or a URL. Ignore ellipses.
 HOME = re.compile(
-    r"(?:[a-z]:[\\/]+users[\\/]+|(?:file://|-[IL]|(?<![\w./\\]))/(?:home|users)/)"
+    r"(?:[a-z]:[\\/]+users[\\/]+"
+    r"|[\\/]{2,}wsl(?:\.localhost|\$)[\\/]+[^\\/\"'<>|]+[\\/]+home[\\/]+"
+    r"|(?:file://|-[IL]|(?<![\w./\\]))/(?:home|users|mnt/[a-z]/users)/)"
     r"(?!\.\.\.)[^\s/\\\"'<>|]+", re.IGNORECASE)
 
 
