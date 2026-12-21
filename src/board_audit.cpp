@@ -5485,6 +5485,17 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.fab_profile = audit_board_fab_profile(pcb, options.fab_profile);
     report.zone_signature = compute_board_zone_signature(pcb);
     if (!options.net_bounds.empty()) report.net_bounds = audit_net_bounds(pcb, options.net_bounds);
+    if (!options.vmin_signoff_cases.empty()) {
+        const auto dc_board = ThermalDcBoard::from_kicad_pcb(pcb);
+        std::map<std::string, double> part_vmin;
+        if (options.vmin_part_cache != nullptr) {
+            part_vmin = resolve_part_vmin_map(pcb, *options.vmin_part_cache);
+        }
+        for (const auto& vc : options.vmin_signoff_cases) {
+            report.vmin_signoff.push_back(evaluate_vmin_signoff_case(
+                dc_board, vc, options.vmin_part_cache != nullptr ? &part_vmin : nullptr));
+        }
+    }
     if (!options.zone_families.empty()) {
         report.power_stage_pours = audit_power_stage_pours(pcb, options.zone_families, rules);
     }
@@ -5823,6 +5834,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     o << "  \"finding_witnesses\": " << format_finding_witness_bundle_json(report.finding_witnesses) << ",\n";
     if (!report.net_bounds.empty())
         o << "  \"net_bounds\": " << format_net_bounds_json(report.net_bounds) << ",\n";
+    if (!report.vmin_signoff.empty())
+        o << "  \"vmin_signoff\": " << format_vmin_signoff_list_json(report.vmin_signoff) << ",\n";
     if (report.power_stage_pours.enabled)
         o << "  \"power_stage_pours\": " << format_power_stage_audit_json(report.power_stage_pours) << ",\n";
 

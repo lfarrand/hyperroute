@@ -38,6 +38,7 @@
 #include "kr/input_referee.hpp"
 #include "kr/thermal_dc.hpp"
 #include "dc_cases.hpp"
+#include "kr/vmin_signoff.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/length_match.hpp"
 #include "kr/live_view.hpp"
@@ -1964,9 +1965,11 @@ std::string explain_text(const Board& board, const RouteResult& res) {
 }
 
 int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, const std::string& cases,
-                 const std::string& report, const std::string& html, std::ostream& out, std::ostream& err) {
+                 const std::string& part_data_path, const std::string& report, const std::string& html,
+                 std::ostream& out, std::ostream& err) {
     // This standalone mode must never start a route or change a board.
-    std::set<std::string> allowed{"--pcb-in", "--dc-cases", "--threads", "--report", "--report-html"};
+    std::set<std::string> allowed{
+        "--pcb-in", "--dc-cases", "--threads", "--report", "--report-html", "--part-data"};
     for (std::size_t i = 0; i < args.size(); i += 2) {
         if (!allowed.erase(args[i]) || i + 1 == args.size() || args[i + 1].empty() ||
             args[i + 1].starts_with('-')) {
@@ -1980,6 +1983,7 @@ int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, c
     }
     std::vector<fs::path> paths{pcb, cases, fs::path(pcb).replace_extension(".kicad_pro"),
                                 fs::path(pcb).replace_extension(".kicad_dru")};
+    if (!part_data_path.empty()) paths.emplace_back(part_data_path);
 #ifdef _WIN32
     if (report.ends_with('.') || report.ends_with(' ') || html.ends_with('.') || html.ends_with(' ')) {
         err << "error: report paths must not end with a period or space on Windows\n";
@@ -1995,8 +1999,19 @@ int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, c
     if (!check_no_path_alias(html, "--report-html", paths, err)) return kExitUsage;
     paths.emplace_back(html);
     try {
-        const auto board = ThermalDcBoard::from_kicad_pcb(read_kicad_pcb_file(pcb));
-        const auto result = simulate_dc_cases(board, read_file(cases), !html.empty());
+        const auto parsed_pcb = read_kicad_pcb_file(pcb);
+        const auto board = ThermalDcBoard::from_kicad_pcb(parsed_pcb);
+        std::map<std::string, double> part_vmin;
+        if (!part_data_path.empty()) {
+            PartDataCache cache;
+            std::string cache_err;
+            if (!cache.load_from_file(part_data_path, &cache_err)) {
+                throw std::runtime_error("cannot load --part-data: " + cache_err);
+            }
+            part_vmin = resolve_part_vmin_map(parsed_pcb, cache);
+        }
+        const auto result = simulate_dc_cases(
+            board, read_file(cases), !html.empty(), part_data_path.empty() ? nullptr : &part_vmin);
         if (!html.empty() && !write_atomic_bytes(html, result.html, paths, "DC maps", err)) return kExitError;
         if (report.empty()) out << result.json;
         else if (!write_atomic_bytes(report, result.json, paths, "DC report", err)) return kExitError;
@@ -3128,7 +3143,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         return kExitUsage;
     }
     if (!dc_cases_file.empty())
-        return run_dc_cases(args, pcb_in, dc_cases_file, report, report_html_path, out, err);
+        return run_dc_cases(args, pcb_in, dc_cases_file, native.cache, report, report_html_path, out, err);
     if (native.active()) {
         if (!native_path_error.empty()) {
             err << "error: " << native_path_error << "\n";
