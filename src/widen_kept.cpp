@@ -1231,6 +1231,55 @@ WidenKeptReport widen_kept_copper(const Board& board,
         return g;
     };
 
+    auto verified_width = [&](ClearanceEnv& env, const ResolvedTarget& rt, const SegmentRef& ref,
+                              std::string& blocker) {
+        const double bound_w = env.max_legal_width_bound(rt.ni, ref.layer, ref.a, ref.b, ref.orig_width_um,
+                                                         ref.is_kept, rt.target_um, blocker);
+
+        double cand_w = 0.0;
+        if (bound_w >= rt.target_um - 1e-9) {
+            const double snapped_target = quantize_down_ses(rt.target_um, upu);
+            cand_w = (std::abs(snapped_target - rt.target_um) <= 1e-9) ? rt.target_um : snapped_target;
+        } else if (bound_w > ref.orig_width_um + kMinWidthGainUm) {
+            const double stepped = std::floor((bound_w + 1e-9) / step_um) * step_um;
+            cand_w = quantize_down_ses(std::min(stepped, bound_w), upu);
+        }
+
+        double accepted_w = ref.orig_width_um;
+        if (cand_w > ref.orig_width_um + kMinWidthGainUm) {
+            std::string verify_why;
+            if (env.verify_segment_width(rt.ni, ref.layer, ref.a, ref.b, ref.orig_width_um, cand_w,
+                                         ref.is_kept, &verify_why)) {
+                accepted_w = cand_w;
+            } else {
+                if (!verify_why.empty()) blocker = verify_why;
+                // Each rejection lowers the upper limit. Keep the reason for the lowest rejected width.
+                const long long lo_step = static_cast<long long>(std::floor(ref.orig_width_um / step_um)) + 1;
+                const long long hi_step = static_cast<long long>(std::floor(cand_w / step_um));
+                long long lo = lo_step;
+                long long hi = hi_step;
+                while (lo <= hi) {
+                    const long long mid = lo + (hi - lo) / 2;
+                    const double try_w = quantize_down_ses(static_cast<double>(mid) * step_um, upu);
+                    if (try_w <= ref.orig_width_um + kMinWidthGainUm) {
+                        lo = mid + 1;
+                        continue;
+                    }
+                    std::string mid_why;
+                    if (env.verify_segment_width(rt.ni, ref.layer, ref.a, ref.b, ref.orig_width_um, try_w,
+                                                 ref.is_kept, &mid_why)) {
+                        accepted_w = try_w;
+                        lo = mid + 1;
+                    } else {
+                        if (!mid_why.empty()) blocker = mid_why;
+                        hi = mid - 1;
+                    }
+                }
+            }
+        }
+        return accepted_w;
+    };
+
     // Per-target pass details populated during the candidate edit step.
     struct PassSnapshot {
         std::vector<WidenKeptNetReport> net_reports;
@@ -1286,50 +1335,7 @@ WidenKeptReport widen_kept_copper(const Board& board,
                 ++nr.segments_below_target_before;
 
                 std::string blocker;
-                const double bound_w = env.max_legal_width_bound(rt.ni, ref.layer, ref.a, ref.b, ref.orig_width_um,
-                                                                 ref.is_kept, rt.target_um, blocker);
-
-                double cand_w = 0.0;
-                if (bound_w >= rt.target_um - 1e-9) {
-                    const double snapped_target = quantize_down_ses(rt.target_um, upu);
-                    cand_w = (std::abs(snapped_target - rt.target_um) <= 1e-9) ? rt.target_um : snapped_target;
-                } else if (bound_w > ref.orig_width_um + kMinWidthGainUm) {
-                    const double stepped = std::floor((bound_w + 1e-9) / step_um) * step_um;
-                    cand_w = quantize_down_ses(std::min(stepped, bound_w), upu);
-                }
-
-                double accepted_w = ref.orig_width_um;
-                if (cand_w > ref.orig_width_um + kMinWidthGainUm) {
-                    std::string verify_why;
-                    if (env.verify_segment_width(rt.ni, ref.layer, ref.a, ref.b, ref.orig_width_um, cand_w,
-                                                 ref.is_kept, &verify_why)) {
-                        accepted_w = cand_w;
-                    } else {
-                        if (blocker.empty() && !verify_why.empty()) blocker = verify_why;
-                        // Binary search down in step_um increments for the largest verified width.
-                        const long long lo_step = static_cast<long long>(std::floor(ref.orig_width_um / step_um)) + 1;
-                        const long long hi_step = static_cast<long long>(std::floor(cand_w / step_um));
-                        long long lo = lo_step;
-                        long long hi = hi_step;
-                        while (lo <= hi) {
-                            const long long mid = lo + (hi - lo) / 2;
-                            const double try_w = quantize_down_ses(static_cast<double>(mid) * step_um, upu);
-                            if (try_w <= ref.orig_width_um + kMinWidthGainUm) {
-                                lo = mid + 1;
-                                continue;
-                            }
-                            std::string mid_why;
-                            if (env.verify_segment_width(rt.ni, ref.layer, ref.a, ref.b, ref.orig_width_um, try_w,
-                                                         ref.is_kept, &mid_why)) {
-                                accepted_w = try_w;
-                                lo = mid + 1;
-                            } else {
-                                if (blocker.empty() && !mid_why.empty()) blocker = mid_why;
-                                hi = mid - 1;
-                            }
-                        }
-                    }
-                }
+                const double accepted_w = verified_width(env, rt, ref, blocker);
 
                 if (accepted_w > ref.orig_width_um + kMinWidthGainUm) {
                     ref.cur_width_um = accepted_w;
@@ -1449,12 +1455,12 @@ WidenKeptReport widen_kept_copper(const Board& board,
     report.gate_rolled_back = rec.rolled_back && (pass_data.any_widened || static_cast<bool>(post_edit_hook));
     report.gate_reason = rec.reason;
 
-    if (rec.accepted) {
+    if (!report.gate_rolled_back) {
         report.nets = std::move(pass_data.net_reports);
         report.thin_runs = std::move(pass_data.thin_runs);
     } else {
-        // State was rolled back (or no segment could widen). Rebuild accurate post-state metrics
-        // and remaining thin runs from the surviving result.
+        // Check the restored copper. Other segments can have different widths after a rollback.
+        const std::string gate_blocker = "rolled back by ImprovementGate (" + rec.reason + ")";
         ClearanceEnv post_env(board, opt, result, active_target_nets);
         report.nets.resize(resolved.size());
         for (std::size_t ti = 0; ti < resolved.size(); ++ti) {
@@ -1473,8 +1479,7 @@ WidenKeptReport widen_kept_copper(const Board& board,
                 ++nr.segments_below_target_before;
                 ++nr.segments_rolled_back;
                 std::string blocker;
-                post_env.max_legal_width_bound(rt.ni, ref.layer, ref.a, ref.b, ref.orig_width_um, ref.is_kept,
-                                               rt.target_um, blocker);
+                verified_width(post_env, rt, ref, blocker);
                 WidenKeptThinRun tr;
                 tr.net = rt.net;
                 tr.layer = ref.layer;
@@ -1486,8 +1491,7 @@ WidenKeptReport widen_kept_copper(const Board& board,
                 tr.target_width_um = rt.target_um;
                 tr.shortfall_um = std::max(0.0, rt.target_um - ref.orig_width_um);
                 tr.kept_copper = ref.is_kept;
-                tr.blocker = report.gate_rolled_back ? ("rolled back by ImprovementGate (" + rec.reason + ")")
-                                                     : (blocker.empty() ? "no legal increase" : blocker);
+                tr.blocker = blocker.empty() ? gate_blocker : blocker;
                 ++nr.remaining_thin_runs;
                 report.thin_runs.push_back(std::move(tr));
             }

@@ -767,6 +767,85 @@ TEST_CASE("Edge, cutout, via hole, mask keepout, protected, missing, and already
     CHECK(rep.thin_runs[2].blocker.find("solder-mask opening") != std::string::npos);
 }
 
+TEST_CASE("Thin runs identify the DRU rule that limits the width", "[widen_kept]") {
+    Board b = make_simple_board();
+    const int pwr = add_net(b, "PWR");
+    add_smd_pad(b, pwr, "U1", "1", 0, {3000, 10000}, 200);
+    add_smd_pad(b, pwr, "U2", "1", 0, {15000, 10000}, 200);
+
+    // The keepout is 170 um from the track center. The 10 um margin gives a width limit of 320 um.
+    RuleAreaSpec area;
+    area.name = "PWR_LIMIT";
+    area.is_keepout = true;
+    area.keepout.disallow_tracks = true;
+    area.outline_um = {{8500, -10450}, {9500, -10450}, {9500, -10170}, {8500, -10170}};
+    DruEngineConfig cfg;
+    // The first keepout rejects 450 um. Only PWR_LIMIT rejects 321 um.
+    RuleAreaSpec outer = area;
+    outer.name = "OUTER_LIMIT";
+    outer.outline_um = {{8500, -10450}, {9500, -10450}, {9500, -10210}, {8500, -10210}};
+    cfg.extra_rule_areas.push_back(outer);
+    cfg.extra_rule_areas.push_back(area);
+    const DruRuleEngine dru = DruRuleEngine::compile({}, {}, cfg);
+    REQUIRE(dru.ok());
+
+    RouterOptions opt;
+    opt.widen_kept = {{"PWR", 500.0}};
+    opt.dru_engine = &dru;
+    RouteResult res;
+
+    SECTION("The DRU limit is below the pad limit") {
+        const int blk = add_net(b, "BLK");
+        add_smd_pad(b, blk, "U3", "1", 0, {9000, 9365}, 200);
+        b.fixed_wires.push_back({pwr, 0, 200.0, {{3000, 10000}, {15000, 10000}}});
+        res.nets.resize(b.nets.size());
+
+        RouterOptions pad_only = opt;
+        pad_only.dru_engine = nullptr;
+        RouteResult control = res;
+        const auto pad_report = widen_kept_copper(b, control, pad_only);
+        REQUIRE(pad_report.thin_runs.size() == 1);
+        CHECK(pad_report.thin_runs[0].actual_width_um == Catch::Approx(450.0));
+        CHECK(pad_report.thin_runs[0].blocker == "pad (net BLK)");
+
+        const auto rep = widen_kept_copper(b, res, opt);
+        REQUIRE(rep.gate_accepted);
+        CHECK(rep.segments_partial_widened == 1);
+        REQUIRE(rep.thin_runs.size() == 1);
+        CHECK(rep.thin_runs[0].actual_width_um == Catch::Approx(320.0));
+        CHECK(rep.thin_runs[0].blocker == "dru rule: DRU keepout/disallow: PWR_LIMIT");
+    }
+
+    SECTION("The DRU rule prevents all width increases") {
+        b.fixed_wires.push_back({pwr, 0, 320.0, {{3000, 10000}, {15000, 10000}}});
+        res.nets.resize(b.nets.size());
+        const auto rep = widen_kept_copper(b, res, opt);
+        CHECK_FALSE(rep.gate_accepted);
+        CHECK_FALSE(rep.gate_rolled_back);
+        CHECK(rep.segments_widened == 0);
+        REQUIRE(rep.nets.size() == 1);
+        CHECK(rep.nets[0].remaining_thin_runs == 1);
+        REQUIRE(rep.thin_runs.size() == 1);
+        CHECK(rep.thin_runs[0].actual_width_um == Catch::Approx(320.0));
+        CHECK(rep.thin_runs[0].blocker == "dru rule: DRU keepout/disallow: PWR_LIMIT");
+    }
+
+    SECTION("The gate restores a different segment after a loss of connectivity") {
+        res.nets.resize(b.nets.size());
+        res.nets[0].wires.push_back({0, 320.0, {{3000, 10000}, {11000, 10000}, {15000, 10000}}});
+        const auto rep = widen_kept_copper(b, res, opt, WidenKeptOptions{opt.widen_kept},
+                                           [](RouteResult& state) { state.nets[0].wires.clear(); });
+        REQUIRE(rep.gate_rolled_back);
+        CHECK(rep.segments_widened == 0);
+        REQUIRE(rep.thin_runs.size() == 2);
+        CHECK(rep.thin_runs[0].blocker == "dru rule: DRU keepout/disallow: PWR_LIMIT");
+        CHECK(rep.thin_runs[1].blocker.starts_with("rolled back by ImprovementGate"));
+    }
+
+    CHECK(verify_routes(b, res, opt).empty());
+    CHECK(krtest::copper_connected(b, res, pwr, true));
+}
+
 TEST_CASE("DRU rules, routed via hole, pad clearance override, claimable mask, and partial kept parts",
           "[widen_kept]") {
     Board b = make_simple_board();
