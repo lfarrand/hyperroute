@@ -45,6 +45,11 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**21 December 2026, against `main` at `a3279d30`.**
+[Item 138](#138-route-quality-report-beyond-completion)
+([PR #320](https://github.com/lfarrand/hyperroute/pull/320)) is `done 2026-12-21`.
+Of **198 items, 127 are done, 9 are in progress, 61 are open and 1 is blocked**.
+
 **20 December 2026, against `main` = `238c4c4b` ([#379](https://github.com/lfarrand/hyperroute/pull/379)), item 157.**
 [Item 157](#157-a-local-data-sheet-folder-as-a-part-data-source)
 ([PR #328](https://github.com/lfarrand/hyperroute/pull/328)) is `done 2026-12-20`. Of **198 items,
@@ -1403,7 +1408,7 @@ item's work can be done on a cloud machine.
 | 135 | Verified incumbent-plus-variant portfolio and conservative selector | VM, PC | router_portfolio, CLI, tools, tests | 134 | open |
 | 136 | KiCad 11.0.0 release-candidate readiness matrix | VM, PC | kicad_noswig, kicad_roundtrip, kicad_pcb, kicad_plugin, CI workflows | | open |
 | 137 | Signed and attested distribution: KiCad PCM package, Windows signing, macOS notarisation, SBOM and provenance | CI, Lee | release workflow, kicad_plugin, release check, README | 7, 20 | open |
-| 138 | Route-quality report beyond completion | CI, VM, PC | router report, compare_routes, bench_history, tests | | open |
+| 138 | Route-quality report beyond completion | CI, VM, PC | router report, compare_routes, bench_history, tests | | done 2026-12-21 |
 | 139 | Transactional post-route tidy passes with a protected-intent guard | VM, PC | router_cleanup, smooth, verify, CLI, tests | 138 | in progress |
 | 140 | Return-via audit at signal layer transitions | CI, VM | board_audit, audit_report, tests | | done 2026-12-20 |
 | 141 | Pin-pair topology and delay constraints (fly-by, T and star) | VM, PC | routing_plan, length_match, board_audit, router, tests | | done 2026-12-20 |
@@ -1501,9 +1506,9 @@ than a wave has items, take them in the order the wave lists them.
 6. **Wave 6 (Phase T `kicad-pcb-workflow` feature-parity additions and existing-item follow-ups, audited 2026-12-16):**
    **116**, **118**, **119**, **120**, **121**, **122** and **123** (items 124 and 126 are done; item 118 follows 17 in step 1; all other remaining Phase T items have no open dependencies and may be taken in parallel at any time).
 7. **Wave 7 (Phase U, the 2026-12-16 research round: completion, evaluation, platform, route quality, constraints, verification and scaling candidates):**
-   **128**, **129**, **131**, **132**, **133**, **134**, **135**, **136**, **137**, **138**,
+   **128**, **129**, **131**, **132**, **133**, **134**, **135**, **136**, **137**,
    **139**, **142**, **143**, **144**, **145**, **146**, **148**, **149** and **162** (item 130 is done;
-   inside this step 135 follows 134, 139 follows 138 and 149 follows 148,
+   item 139 can start. Inside this step, 135 follows 134 and 149 follows 148,
    and 137 follows 20 in step 3 and item 7. Item 147 moves to step 9 to use 167. Fourteen Phase U items have no open dependency and
    can start now. Item 136 can start with the KiCad 10.0.9 reference results. Item 162 follows 136.
    Decision 42 keeps the project on KiCad 10.0.9).
@@ -1595,7 +1600,6 @@ flowchart LR
     i135["135 Verified incumbent-plus-variant portfolio and selector"]
     i136["136 KiCad 11.0.0 release-candidate readiness matrix"]
     i137["137 Signed and attested distribution, KiCad PCM package"]
-    i138["138 Route-quality report beyond completion"]
     i139["139 Transactional post-route tidy passes"]
     i142["142 Coverage ledger for SI, power and manufacturing checks"]
     i143["143 Exact-boundary clearance oracle at 1 nm"]
@@ -1656,7 +1660,6 @@ flowchart LR
   i134 --> i135
   i7 --> i137
   i20 --> i137
-  i138 --> i139
   i148 --> i149
   i150 --> i151
   i153 --> i154
@@ -1850,7 +1853,7 @@ item 27.
 | pre-ship hardening | `.github/workflows/release.yml`, `.github/workflows/benchmark.yml`, `tools/check_release_zip.py`, `tools/check_version.py`, `tools/bench_history.py`, `tools/ab_bench.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `fuzz/fuzz_dsn.cpp`, `docs/DEVELOPMENT_DASHBOARD.md`, `include/kr/kicad_pcb.hpp`, `src/kicad_pcb.cpp`, `src/diff_pair_router.cpp`, `src/diff_pair_inspector.cpp`, `src/diff_pair_tuner.cpp`, `src/length_match.cpp`, `src/board_audit.cpp`, `src/cli.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/part_data.cpp`, `src/bus_router.cpp`, `kicad_plugin/hyperroute_ipc/`, `src/power_planes.cpp`, `src/place_route_loop.cpp`, `src/current_sizing.cpp`, `src/router_escape.cpp`, `src/escape_lanes.cpp`, `src/router_cleanup.cpp`, `src/router_repair.cpp`, `src/router_endgame.cpp`, `src/router_portfolio.cpp`, `src/heuristic.hpp`, `src/thermal_dc.cpp`, `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_placement.cpp`, `src/geometry.cpp`, `src/router_grid.cpp`, `tests/test_router.cpp`, `tests/test_geometry.cpp`, `tests/python/test_tools.py` | **92**, **94**, **95**, **96** | Live editor checks, power planes, escape losses, route recovery, memory use and solver scaling |
 | Copperhead parity | `src/router_grid.cpp`, `src/dru_rules.cpp`, `src/routing_plan.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/placer.cpp`, `src/placement_io.cpp`, `src/region_infer.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `src/power_planes.cpp`, `src/cli.cpp`, `tools/bench.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `bench/corpus/`, `docs/BENCHMARK_HISTORY.md`, `docs/OTHER_ROUTERS.md`, `README.md` | **103**, **106**, **109**, **110**, **111**, **112**, **113** | Pour costs, placement audits, pre-flight checks, verifier differences, CLI tools and designer survey |
 | workflow parity | `src/workflow_parity.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/thermal_dc.cpp`, `src/cli.cpp`, `src/router_cleanup.cpp`, `src/current_sizing.cpp`, `src/verify.cpp`, `src/router_grid.cpp`, `src/obstacles.cpp`, `src/router.cpp`, `src/board.cpp`, `src/region_infer.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/placement_io.cpp`, `src/placer.cpp`, `src/bus_guidance.cpp`, `src/dru_rules.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `tools/visual_report.py`, `tools/compare_routes.py`, `docs/PERFORMANCE.md`, `tests/test_board_audit.cpp`, `tests/test_thermal_dc.cpp` | **116**, **118**, **119**, **120**, **121**, **122**, **123** | Power-pour intrusion, checked width repair, point queries, detour/what-if diagnostics, manual pre-routes, assembly audit and bus swaps |
-| research round | `tools/gap_report.py`, `src/router_escape.cpp`, `src/router_grid.cpp`, `src/escape_lanes.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp`, `src/smooth.cpp`, `src/verify.cpp`, `src/conflict_sat.cpp`, `src/bus_guidance.cpp`, `src/bus_router.cpp`, `src/router_portfolio.cpp`, `src/router_endgame.cpp`, `src/cli.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/routing_plan.cpp`, `src/length_match.cpp`, `src/geometry.cpp`, `src/exact_copper_simd.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `include/kr/router.hpp`, `tools/heldout_corpus.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/determinism.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `fuzz/`, `bench/corpus/`, `bench/sweeps/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `kicad_plugin/hyperroute_ipc/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md` | **128**, **129**, **131**, **132**, **133**, **134**, **135**, **136**, **137**, **138**, **139**, **142**, **143**, **144**, **145**, **146**, **148**, **149**, **162** | The 2026-12-16 research round: why the last connections are open and three ways to close them, a larger and outside corpus, KiCad 11 and signed packages, route quality, two constraint audits, five verification additions and endgame memory and retries |
+| research round | `tools/gap_report.py`, `src/router_escape.cpp`, `src/router_grid.cpp`, `src/escape_lanes.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp`, `src/smooth.cpp`, `src/verify.cpp`, `src/conflict_sat.cpp`, `src/bus_guidance.cpp`, `src/bus_router.cpp`, `src/router_portfolio.cpp`, `src/router_endgame.cpp`, `src/cli.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/routing_plan.cpp`, `src/length_match.cpp`, `src/geometry.cpp`, `src/exact_copper_simd.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `include/kr/router.hpp`, `tools/heldout_corpus.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/determinism.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `fuzz/`, `bench/corpus/`, `bench/sweeps/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `kicad_plugin/hyperroute_ipc/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md` | **128**, **129**, **131**, **132**, **133**, **134**, **135**, **136**, **137**, **139**, **142**, **143**, **144**, **145**, **146**, **148**, **149**, **162** | The 2026-12-16 research round: why the last connections are open and three ways to close them, a larger and outside corpus, KiCad 11 and signed packages, route quality, two constraint audits, five verification additions and endgame memory and retries |
 | thermal and practice | `src/thermal_dc.cpp`, `include/kr/thermal_dc.hpp`, `src/thermal_placement.cpp`, `src/place_route_loop.cpp`, `include/kr/place_route_loop.hpp`, `include/kr/part_data.hpp`, `src/part_data.cpp`, `tools/part_data_fetch.py`, `tests/test_thermal_dc.cpp`, `tests/test_thermal_placement.cpp`, `src/teardrops.cpp`, `include/kr/teardrops.hpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/cli.cpp`, `src/routing_plan.cpp`, `src/placer.cpp`, `tools/check_options.py`, `docs/USER_GUIDE.md`, `.github/workflows/ci.yml`, `bench/sweeps/` | **150**, **151**, **152**, **153**, **154**, **155**, **156**, **160**, **161** | The 2026-12-16 trawl of FYTA and Sculta: how heat enters and leaves the board in the thermal solver, its verification and validation, two fabrication checks, and three small command-line and repository practices |
 | board inputs and review | `include/kr/board.hpp`, `src/board.cpp`, `include/kr/board_input.hpp`, `src/board_input.cpp`, `include/kr/cross_format.hpp`, `src/cross_format.cpp`, `src/cli.cpp`, `src/placement_io.cpp`, `src/place_route_loop.cpp`, `src/thermal_dc.cpp`, `src/thermal_placement.cpp`, `src/verify.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/audit_report.cpp`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_route_preview.py`, `tests/` | **169**, **171** | Footprint power, shared import checks, three independent reader modules, cross-format evidence, cooling contacts, finding locations and preview replay |
 | PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **176**, **177**, **179**, **180**, **181** and **183** | Coordinate shared CLI and report edits. |
@@ -1898,7 +1901,7 @@ The longest chains, which set how soon each gap can close:
 - KRT feature parity: 56, 65, 66, 70, 72 (and 17, 68, 71, 72; and 56–60, 69, 72).
 - Placement with thermals: 42, 43, 44, then 47 or 48, then 49; and 49 also waits for 17.
 - Items 88 to 91, 93 and 97 are complete. Items 92 and 94 to 96 follow their parent items.
-- The research round (Phase U, items 127–149): 128 and 131 can use the item 127 ledger. 134, then 135; 138, then 139; 148, then 149; 130 and 147 are done; 20 and 7, then 137; 136, then 162 (decision 42). Fourteen Phase U items have no open dependency.
+- The research round (Phase U, items 127–149): 128 and 131 can use the item 127 ledger. Item 139 can start. 134, then 135; 148, then 149; 130 and 147 are done; 20 and 7, then 137; 136, then 162 (decision 42). Fourteen Phase U items have no open dependency.
 - The FYTA and Sculta trawl (Phase V, items 150–161): 150, then 151; 153, then 154; 152 and 153, then 155. Items 157, 158 and 159 are done; the other six wait for nothing.
 - Board inputs and review (Phase W). Items 163, 164, 165, 166, 167, 168 and 170 are done. Start 171 independently. Items 152 and 153 enable 169.
 - PR follow-ups (Phase X). Items 174, 175, 178 and 182 are done. The current and placement checks meet at 179. Item 177 needs 5 and 176. Items 89 and 91 are complete. Item 179 waits for 17, 150 and 177.
@@ -9464,7 +9467,15 @@ Record per-board gains and losses even when the aggregate improves. Count skippe
 
 ### 138. Route-quality report beyond completion
 
-**Status:** open
+**Status:** done 2026-12-21
+
+**21 December 2026.** The [quality report](BENCHMARKS.md#route-quality) compares the session
+with the original copper on all 8 demos and 21 KRT boards. See the
+[PC records](BENCHMARK_HISTORY.md) `pc/0035` and `krt-boards/0028`.
+All 29 session hashes, routed counts and expansion counts match `pc/0034` and
+`krt-boards/0027`. KiCad 10.0.9 found no new DRC violations.
+The [earlier comparison](../bench/sweeps/2026-12-19_item138-route-quality/README.md)
+explains the direct pad contacts on five boards. Item 139 can now use these results.
 
 **Why.** The gates measure completion, new violations, vias, length and time. Items 99 (clearance margin), 112 (designer-parity survey) and 120 (detour outliers) add three views. [REPORT-07](research/parallel-deep-research-2026-12-16/REPORT-07-route-quality.md) lists fifteen measures; those that no item covers are bends and acute corners per connection, segments and jogs, length against a layer's preferred direction, the regularity of vias, whether a bus's members keep their order and spacing, and the uncoupled length of a pair. There is no human baseline for any of them here, so what a designer would change first is not known.
 
@@ -9480,7 +9491,7 @@ Record per-board gains and losses even when the aggregate improves. Count skippe
 
 **Status:** in progress
 
-**20 December 2026.** Branch `item-139-post-route-tidy` adds the opt-in `--route-tidy` passes (`include/kr/route_tidy.hpp`, `src/route_tidy.cpp`) behind `ImprovementGate` with the protected-intent guard. A [12-board WSL screen](../bench/sweeps/2026-12-20_item139-route-tidy/README.md) with KiCad 10.0.9 kept zero lost connections and zero new DRC violations (`straight_pad_entry` `-42.7%`, `jog_removal` `-24.4%`, `via_pair_removal` `0%` after grid cleanup; `interf_u` `1t == 4t` byte-identical). Item 139 stays `in progress` until the 29-board PC benchmark kill gate runs after item 138 closes.
+The [12-board screen](../bench/sweeps/2026-12-20_item139-route-tidy/README.md) preceded the 29-board check of all three passes.
 
 **Why.** [REPORT-07](research/parallel-deep-research-2026-12-16/REPORT-07-route-quality.md) describes clean-up in the manner of KiCad's interactive router: small local changes, each applied only if it is legal and makes a measure better, and none touching what the designer or an earlier stage fixed on purpose: tuned lengths and meanders, the coupling of a pair, locked or kept copper, teardrops. `src/router_cleanup.cpp` and `src/smooth.cpp` tidy already. What is left to gain is not known until item 138 measures it.
 
