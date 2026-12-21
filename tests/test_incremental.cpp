@@ -201,8 +201,10 @@ TEST_CASE("removed copper at an absurd coordinate still has a finite length (rev
     s.comps = {{"TP1", "T1", 3000, 5000}, {"TP1", "T2", 12000, 5000}};
     s.nets = {{"A", {"T1-1", "T2-1"}}};
     s.wiring = "    (wire (path F.Cu 250 3000 5000 12000 5000) (net A))\n"
-               "    (wire (path F.Cu 250 8000 5000 8000 1e155) (net A))\n";
+               "    (wire (path F.Cu 250 8000 5000 8000 6000) (net A))\n";
     Board b = read_dsn(make_dsn(s));
+    // Inject the extreme value after import to test the length calculation.
+    b.fixed_wires.at(1).pts.at(1).y = 1e155;
     const auto ec = detail::analyse_existing(b, {}, flags(b, {"A"}));
     std::vector<FixedWire> wires;
     std::vector<FixedVia> vias;

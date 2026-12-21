@@ -1,0 +1,12 @@
+%FSLAX46Y46*%
+%MOMM*%
+%TF.FileFunction,Copper,L3,Inr*%
+%TF.FilePolarity,Positive*%
+%TF.SameCoordinates,REG1*%
+%ADD14C,1.524000*%
+%LPD*%
+%TO.N,BURIED_NET*%
+D14*
+X25400000Y15240000D03*
+%TD*%
+M02*

@@ -1,0 +1,747 @@
+{
+  "date": "2026-12-20",
+  "environment": "WSL Ubuntu ext4 on AMD Ryzen 9 9950X3D2, Clang 18.1.3 Release, KiCad 10.0.9, --threads 4, ordinary pages",
+  "pc_state": "in use",
+  "speed_claims": false,
+  "demos_total": {
+    "boards": 8,
+    "routed": 2805,
+    "connections": 2835,
+    "complete": 5,
+    "new_drc": 0
+  },
+  "krt_total": {
+    "boards": 21,
+    "routed": 3940,
+    "connections": 4688,
+    "complete": 10,
+    "new_drc": 0
+  },
+  "stripped_boards": [
+    {
+      "board": "StickHub",
+      "suite": "demos",
+      "connections": 226,
+      "routed_off": 222,
+      "routed_on": 222,
+      "vias": 50,
+      "track_mm": 520.4,
+      "expansions": 8840897,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "e7218a362515ef23d65ae0a780ba83381552143622dec3c8533e229b99ab9a2c",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "complex_hierarchy",
+      "suite": "demos",
+      "connections": 112,
+      "routed_off": 112,
+      "routed_on": 112,
+      "vias": 1,
+      "track_mm": 1172.7,
+      "expansions": 1029658,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "bd3ddcb36c5294e8fa4e18821e7e769f90e62a7840c408f2a6064d7e28269be0",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "ecc83-pp",
+      "suite": "demos",
+      "connections": 20,
+      "routed_off": 20,
+      "routed_on": 20,
+      "vias": 0,
+      "track_mm": 206.0,
+      "expansions": 51955,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "28c58a7798af60c8917a210cc9fe53038ea825f26fb67e0c56209a50dc18ce7a",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "interf_u",
+      "suite": "demos",
+      "connections": 200,
+      "routed_off": 198,
+      "routed_on": 198,
+      "vias": 86,
+      "track_mm": 4697.7,
+      "expansions": 32889047,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "09cae336f87667f12f7acc1a638807fb43ccf6af580a802bb06fbebfa4615765",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "suite": "demos",
+      "connections": 534,
+      "routed_off": 534,
+      "routed_on": 534,
+      "vias": 359,
+      "track_mm": 8703.5,
+      "expansions": 251654514,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "cddc36c85515d3e8e9f689b298a047d47f5c0a9f71f872961ea16384274e3e07",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "multichannel_mixer-unrouted",
+      "suite": "demos",
+      "connections": 160,
+      "routed_off": 160,
+      "routed_on": 160,
+      "vias": 38,
+      "track_mm": 1644.4,
+      "expansions": 4342918,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "8aa29a36d0d7fb9a5e6dddceab6826d701f2aa3c45b50be5b9d52334f20b3fac",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "pic_programmer",
+      "suite": "demos",
+      "connections": 125,
+      "routed_off": 125,
+      "routed_on": 125,
+      "vias": 4,
+      "track_mm": 1781.5,
+      "expansions": 3247439,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "c434c0e2c2af221703a31a1ed974ca4c2980036017dd68da9ca9e34bcfcc36e6",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "video",
+      "suite": "demos",
+      "connections": 1458,
+      "routed_off": 1434,
+      "routed_on": 1434,
+      "vias": 927,
+      "track_mm": 33487.2,
+      "expansions": 1003230893,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "98436153cbe668e0ebe3927015c8856ad7b3e7c546a9c6baa0541c5b043f4ac5",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "cap_chain",
+      "suite": "krt",
+      "connections": 4,
+      "routed_off": 4,
+      "routed_on": 4,
+      "vias": 0,
+      "track_mm": 26.9,
+      "expansions": 3252,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "3b2ee82662395c1984dba96c3187d489ae14684a84acfb8ba6d6df323fdd318c",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "esp_prog",
+      "suite": "krt",
+      "connections": 46,
+      "routed_off": 45,
+      "routed_on": 45,
+      "vias": 14,
+      "track_mm": 274.5,
+      "expansions": 880948,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "2c11fae7df45d38a73afc1312210246ebb1a959955a088184441b894d9942bfc",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "fb_t2q_fresh",
+      "suite": "krt",
+      "connections": 139,
+      "routed_off": 115,
+      "routed_on": 115,
+      "vias": 124,
+      "track_mm": 1038.3,
+      "expansions": 155665937,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "ccdccfa79469128294ce5cbe93f25a5a79ee55d2e64ed0951c77d559ad46a057",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "fb_t2q_human",
+      "suite": "krt",
+      "connections": 139,
+      "routed_off": 118,
+      "routed_on": 118,
+      "vias": 115,
+      "track_mm": 1033.1,
+      "expansions": 127439869,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "5c9c4b3e88bfea36fb056f09d15b3bed36962fab51139e2ec6f926f65bc9a31e",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "fb_t2q_pairs",
+      "suite": "krt",
+      "connections": 139,
+      "routed_off": 115,
+      "routed_on": 115,
+      "vias": 124,
+      "track_mm": 1038.3,
+      "expansions": 155665937,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "f61f28b3a8f82d8fa29fd75d861fdd60748c75e804ab0ce81f9dcd8e28888757",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "fb_t2q_pairs2",
+      "suite": "krt",
+      "connections": 139,
+      "routed_off": 118,
+      "routed_on": 118,
+      "vias": 103,
+      "track_mm": 981.6,
+      "expansions": 117590150,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "c94f7b743b6c0dff874d350521dd1a812ac1d8019d823d003023928af3caa857",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "flat_hierarchy",
+      "suite": "krt",
+      "connections": 127,
+      "routed_off": 127,
+      "routed_on": 127,
+      "vias": 2,
+      "track_mm": 1813.6,
+      "expansions": 5283358,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "f483a65e0e883a8692e9e64dc3823c7cf422108d821a6ea45fd7f62a5949ac36",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "glasgow_revC",
+      "suite": "krt",
+      "connections": 811,
+      "routed_off": 745,
+      "routed_on": 745,
+      "vias": 279,
+      "track_mm": 3598.5,
+      "expansions": 221876514,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "debfd8f43a3282a1bfb1d270067e9716a95c69460758ba0e8aadef402b1883da",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "suite": "krt",
+      "connections": 544,
+      "routed_off": 336,
+      "routed_on": 336,
+      "vias": 173,
+      "track_mm": 2993.5,
+      "expansions": 2043978323,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "9a0cd8fb7b95a323d223b2993ed098be5a6403332e084411ea83f2f5bfb76875",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "lvds_converter_dualclk",
+      "suite": "krt",
+      "connections": 54,
+      "routed_off": 54,
+      "routed_on": 54,
+      "vias": 17,
+      "track_mm": 431.8,
+      "expansions": 1547820,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "605bdce479de067d49916793988bba9788a9e69c9b2f1ddac81f78ea77404245",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "suite": "krt",
+      "connections": 735,
+      "routed_off": 548,
+      "routed_on": 548,
+      "vias": 146,
+      "track_mm": 1544.3,
+      "expansions": 249558079,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "655a8151acdfb82ebccf8256fdcf278c5f95de97064732f30bdacfe4f2274672",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "qfn_csi_underpad_diff",
+      "suite": "krt",
+      "connections": 4,
+      "routed_off": 4,
+      "routed_on": 4,
+      "vias": 3,
+      "track_mm": 74.2,
+      "expansions": 1511886,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "66705ca3233388fd7c4019684023981a1e1700089d8cea0f68938ad11776b553",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "qfn_diffpair_escape",
+      "suite": "krt",
+      "connections": 1,
+      "routed_off": 1,
+      "routed_on": 1,
+      "vias": 0,
+      "track_mm": 0.3,
+      "expansions": 4,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "7bca7e9a0824aef83f30bde9ce3c18f10b97d0f22d486d8705d8832f40a9c5ec",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "qfn_interior_pads",
+      "suite": "krt",
+      "connections": 3,
+      "routed_off": 3,
+      "routed_on": 3,
+      "vias": 0,
+      "track_mm": 1.4,
+      "expansions": 38,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "7cd804912c960acc21ad59ba33bc621a09c3f453b745c5221687ec193dad5da4",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "qfn_underpad_coupling",
+      "suite": "krt",
+      "connections": 0,
+      "routed_off": 0,
+      "routed_on": 0,
+      "vias": 0,
+      "track_mm": 0.0,
+      "expansions": 0,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "08dffa8469ff6a5f0abb8da810c16c2b04aa9f4f1e2745359183e119e894ff57",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "rp2350_fpga_eensy_prePlane",
+      "suite": "krt",
+      "connections": 227,
+      "routed_off": 181,
+      "routed_on": 181,
+      "vias": 78,
+      "track_mm": 752.3,
+      "expansions": 109520446,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "bc3e6a996336b8d6e38f0942a1472fbc9d4e9214627eea195aa80bd8b582c757",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "sonde_u",
+      "suite": "krt",
+      "connections": 66,
+      "routed_off": 66,
+      "routed_on": 66,
+      "vias": 3,
+      "track_mm": 527.7,
+      "expansions": 1221785,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "17372e671d5e95449443a787725752919cbc7ee3143a4c6ce8a75814a8b4f08b",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "splitflap_driver",
+      "suite": "krt",
+      "connections": 201,
+      "routed_off": 201,
+      "routed_on": 201,
+      "vias": 96,
+      "track_mm": 2546.1,
+      "expansions": 9764432,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "1f8d3dfbc6dae1996d020fb706519b85518f4a2a8bbdf6b9e0dc86778729570a",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "tigard",
+      "suite": "krt",
+      "connections": 290,
+      "routed_off": 290,
+      "routed_on": 290,
+      "vias": 110,
+      "track_mm": 1619.2,
+      "expansions": 16381098,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "d4f3e17513c47792336717be65e460894db51466b6085deaf04217f428c55db9",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "ulx3s",
+      "suite": "krt",
+      "connections": 827,
+      "routed_off": 691,
+      "routed_on": 691,
+      "vias": 264,
+      "track_mm": 4450.0,
+      "expansions": 578770111,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "226986c3d6da7a3206bf10c03b3ef9a3d9bcfba90a2393da4730763a64633c5b",
+      "matches_2026_12_18_ref": true
+    },
+    {
+      "board": "watchy",
+      "suite": "krt",
+      "connections": 192,
+      "routed_off": 178,
+      "routed_on": 178,
+      "vias": 73,
+      "track_mm": 688.1,
+      "expansions": 7169693,
+      "new_drc_off": 0,
+      "new_drc_on": 0,
+      "off_eq_on_ses_body": true,
+      "ses_body_sha256": "4002fdaa081bb93a4e7f4927ff7b64dac07a9cf2460cc9bb631f17bfdc28f05f",
+      "matches_2026_12_18_ref": true
+    }
+  ],
+  "poured_boards": [
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "mode": "off",
+      "connections": 478,
+      "routed_kicad": 453,
+      "unconnected_kicad": 25,
+      "unconnected_nets": {
+        "+3.3V": 16,
+        "GND": 9
+      },
+      "vias": 446,
+      "track_mm": 7189.5,
+      "expansions": 144451753,
+      "new_drc": 0,
+      "total_drc_violations": 0,
+      "ses_sha256": "02eb567384d1252c7612bdfe6aa01581a7f07d4f7a48ca9e55e01f240e862b4e",
+      "ses_body_sha256": "0ac043b00c5aa731451e4c7b3743d5de8566e5c197b71eb29941aa3e6b0a4da6",
+      "pour_layer_cost": null,
+      "net_groups": {
+        "GND": {
+          "groups": 10,
+          "with_zone": 9,
+          "without_zone": 1,
+          "kicad_opens": 9
+        },
+        "+3.3V": {
+          "groups": 17,
+          "with_zone": 17,
+          "without_zone": 0,
+          "kicad_opens": 16
+        }
+      },
+      "router_notes": [
+        "2 nets skipped as requested (left to copper pours)",
+        "escape planner: 130 of 132 fine-pitch pins given an escape via",
+        "rip-up repair undid 1 moves whose new copper crossed a locked net and 0 that met more than 4 blockers",
+        "2 incomplete nets were completed further by ripping up and rerouting the nets in their way",
+        "clean-up rerouted 26 nets, removing 19 vias",
+        "via-pair removal rerouted 1 stretches, removing 2 vias",
+        "layer-change reroute considered 72 nets, removed 16 vias on 12 nets",
+        "2 incomplete nets gained connections from a whole-board detour after the endgame",
+        "coarse-grid corridors: 1752 of 1855 searches found a path inside their corridor",
+        "24 conflicting nets were rerouted without sharing after negotiation (7 kept their clean connections)",
+        "pull-tight straightened 321 wires",
+        "escape planner: 110 escapes used (89 vias, 21 same-layer stubs)"
+      ]
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "mode": "on",
+      "connections": 478,
+      "routed_kicad": 469,
+      "unconnected_kicad": 9,
+      "unconnected_nets": {
+        "+3.3V": 4,
+        "GND": 5
+      },
+      "vias": 488,
+      "track_mm": 6974.0,
+      "expansions": 262605853,
+      "new_drc": 0,
+      "total_drc_violations": 0,
+      "ses_sha256": "9ffbefb01e3ecaa292259f820e58c2dd3798772fc32b39919c1a6ba349bccf6b",
+      "ses_body_sha256": "018a249acfb4096b40196ad0b0676010a54f321c92362ba72995680d2cf8c4f3",
+      "pour_layer_cost": {
+        "reference": "route_without_pour_cost",
+        "inner_share_before": 0.423617340557123,
+        "inner_share_after": 0.0629464183921086,
+        "layers": [
+          {
+            "layer": "Top_layer",
+            "cover": 0,
+            "cost": 1,
+            "share_before": 0.378268142948434,
+            "share_after": 0.492542900794526
+          },
+          {
+            "layer": "In1.Cu",
+            "cover": 0.940286178315412,
+            "cost": 3,
+            "share_before": 0.223585572468207,
+            "share_after": 0.0319190510342393
+          },
+          {
+            "layer": "In2.Cu",
+            "cover": 0.95260607187881,
+            "cost": 3,
+            "share_before": 0.200031768088916,
+            "share_after": 0.0310273673578693
+          },
+          {
+            "layer": "B.Cu",
+            "cover": 0.982474187170597,
+            "cost": 1,
+            "share_before": 0.198114516494444,
+            "share_after": 0.444510680813365
+          }
+        ]
+      },
+      "net_groups": {
+        "GND": {
+          "groups": 6,
+          "with_zone": 6,
+          "without_zone": 0,
+          "kicad_opens": 5
+        },
+        "+3.3V": {
+          "groups": 5,
+          "with_zone": 5,
+          "without_zone": 0,
+          "kicad_opens": 4
+        }
+      },
+      "router_notes": [
+        "2 nets skipped as requested (left to copper pours)",
+        "escape planner: 130 of 132 fine-pitch pins given an escape via",
+        "clean-up rerouted 22 nets, removing 22 vias",
+        "via-pair removal rerouted 1 stretches, removing 2 vias",
+        "layer-change reroute considered 88 nets, removed 11 vias on 9 nets",
+        "coarse-grid corridors: 0 of 1042 searches found a path inside their corridor",
+        "pull-tight straightened 351 wires",
+        "escape planner: 102 escapes used (76 vias, 26 same-layer stubs)"
+      ]
+    },
+    {
+      "board": "video",
+      "mode": "off",
+      "connections": 1345,
+      "routed_kicad": 1204,
+      "unconnected_kicad": 141,
+      "unconnected_nets": {
+        "+5V": 63,
+        "GND": 67,
+        "/buspci.sch/EA5": 1,
+        "/DQ1": 1,
+        "/graphic/HDOUT": 1,
+        "/CSYNCIN-": 1,
+        "/CSYNC-OUT": 1,
+        "/CLKCDA": 1,
+        "/BT812_WR-": 1,
+        "/PTBE-1": 2,
+        "/X_DATA": 1,
+        "/graphic/CLK10MHz": 1
+      },
+      "vias": 1070,
+      "track_mm": 30901.3,
+      "expansions": 786314647,
+      "new_drc": 0,
+      "total_drc_violations": 0,
+      "ses_sha256": "53d38a350cf75ece58d886917828e9375cdb754a3b626fec81dd1484b4a4ec48",
+      "ses_body_sha256": "4c0d60933f814354b533c1f6c657cddb25e7b176f8694d7e8bf929590da28bed",
+      "pour_layer_cost": null,
+      "net_groups": {
+        "GND": {
+          "groups": 68,
+          "with_zone": 67,
+          "without_zone": 1,
+          "kicad_opens": 67
+        },
+        "+5V": {
+          "groups": 64,
+          "with_zone": 53,
+          "without_zone": 11,
+          "kicad_opens": 63
+        },
+        "/X_IRQ": {
+          "groups": 1,
+          "with_zone": 0,
+          "without_zone": 1,
+          "kicad_opens": 0
+        }
+      },
+      "router_notes": [
+        "2 nets skipped as requested (left to copper pours)",
+        "escape planner: 66 of 67 fine-pitch pins given an escape via",
+        "rip-up repair stopped at its work budget",
+        "clean-up rerouted 75 nets, removing 39 vias",
+        "via-pair removal rerouted 7 stretches, removing 14 vias",
+        "layer-change reroute considered 262 nets, removed 66 vias on 40 nets",
+        "13 incomplete nets gained connections from a whole-board detour after the endgame",
+        "coarse-grid corridors: 9379 of 9795 searches found a path inside their corridor",
+        "91 conflicting nets were rerouted without sharing after negotiation (54 kept their clean connections)",
+        "pull-tight straightened 977 wires",
+        "escape planner: 62 escapes used (48 vias, 14 same-layer stubs)"
+      ]
+    },
+    {
+      "board": "video",
+      "mode": "on",
+      "connections": 1345,
+      "routed_kicad": 1328,
+      "unconnected_kicad": 17,
+      "unconnected_nets": {
+        "+5V": 7,
+        "GND": 10
+      },
+      "vias": 1447,
+      "track_mm": 30789.5,
+      "expansions": 2416856351,
+      "new_drc": 0,
+      "total_drc_violations": 0,
+      "ses_sha256": "e53120e14a65785e3b8f704b9550769e78b329d0b7fb7938c9f2ce927a031584",
+      "ses_body_sha256": "da35c1422cb73f7955de365fa4588627e2ffc9318288dd0358b2e42a93c49573",
+      "pour_layer_cost": {
+        "reference": "route_without_pour_cost",
+        "inner_share_before": 0.487550374090244,
+        "inner_share_after": 0.108934305808889,
+        "layers": [
+          {
+            "layer": "top_copper",
+            "cover": 0,
+            "cost": 1,
+            "share_before": 0.272479840924764,
+            "share_after": 0.422177741210682
+          },
+          {
+            "layer": "In1.Cu",
+            "cover": 0.95601804490148,
+            "cost": 3,
+            "share_before": 0.250397271708531,
+            "share_after": 0.0558242554729001
+          },
+          {
+            "layer": "In2.Cu",
+            "cover": 0.939246218876948,
+            "cost": 3,
+            "share_before": 0.237153102381713,
+            "share_after": 0.0531100503359885
+          },
+          {
+            "layer": "B.Cu",
+            "cover": 0,
+            "cost": 1,
+            "share_before": 0.239969784984991,
+            "share_after": 0.46888795298043
+          }
+        ]
+      },
+      "net_groups": {
+        "GND": {
+          "groups": 11,
+          "with_zone": 10,
+          "without_zone": 1,
+          "kicad_opens": 10
+        },
+        "+5V": {
+          "groups": 8,
+          "with_zone": 4,
+          "without_zone": 4,
+          "kicad_opens": 7
+        },
+        "/X_IRQ": {
+          "groups": 1,
+          "with_zone": 0,
+          "without_zone": 1,
+          "kicad_opens": 0
+        }
+      },
+      "router_notes": [
+        "2 nets skipped as requested (left to copper pours)",
+        "escape planner: 66 of 67 fine-pitch pins given an escape via",
+        "rip-up repair undid 2 moves whose new copper crossed a locked net and 0 that met more than 4 blockers",
+        "1 incomplete nets were completed further by ripping up and rerouting the nets in their way",
+        "clean-up rerouted 68 nets, removing 78 vias",
+        "via-pair removal rerouted 5 stretches, removing 10 vias",
+        "layer-change reroute considered 275 nets, removed 22 vias on 17 nets",
+        "via reduction stopped at its work budget",
+        "coarse-grid corridors: 0 of 7320 searches found a path inside their corridor",
+        "3 conflicting nets were rerouted without sharing after negotiation",
+        "pull-tight straightened 1228 wires",
+        "escape planner: 65 escapes used (47 vias, 18 same-layer stubs)",
+        "narrow-gap recovery connected 1 open connections"
+      ]
+    }
+  ],
+  "determinism_pours_1t_vs_4t": {
+    "kit-dev-coldfire-xilinx_5213": {
+      "threads_1_sha256": "9ffbefb01e3ecaa292259f820e58c2dd3798772fc32b39919c1a6ba349bccf6b",
+      "threads_4_sha256": "9ffbefb01e3ecaa292259f820e58c2dd3798772fc32b39919c1a6ba349bccf6b",
+      "body_sha256": "018a249acfb4096b40196ad0b0676010a54f321c92362ba72995680d2cf8c4f3",
+      "byte_identical_1t_4t": true
+    },
+    "video": {
+      "threads_1_sha256": "e53120e14a65785e3b8f704b9550769e78b329d0b7fb7938c9f2ce927a031584",
+      "threads_4_sha256": "e53120e14a65785e3b8f704b9550769e78b329d0b7fb7938c9f2ce927a031584",
+      "body_sha256": "da35c1422cb73f7955de365fa4588627e2ffc9318288dd0358b2e42a93c49573",
+      "byte_identical_1t_4t": true
+    }
+  }
+}

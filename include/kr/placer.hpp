@@ -136,6 +136,11 @@ struct PlacerBoard {
     bool has_valid_outline() const;
 };
 
+struct PlacerSwapPair {
+    std::string ref_a;
+    std::string ref_b;
+};
+
 struct PlacerOptions {
     PlacerMode mode = PlacerMode::All;
     bool allow_side_flip = false;
@@ -153,10 +158,24 @@ struct PlacerOptions {
     double outline_weight = 4.0;
     double lse_gamma_um = 2000.0;
 
+    // Omit this option to keep the wirelength refiner. An explicit list selects
+    // position swaps only. An empty list measures crossings without moving parts.
+    std::optional<std::vector<PlacerSwapPair>> bus_swap_pairs;
+
     bool require_courtyard_in_outline = true;
     bool try_blocker_relocation = true;
     int max_blocker_relocations = 16;
     double copper_to_edge_um = 500.0;
+
+    // Opt-in per-side board utilization gate (62% warn, 95% refuse; Plan item 115).
+    bool enable_utilization_gate = false;
+    double utilization_warn_ratio = 0.62;
+    double utilization_refuse_ratio = 0.95;
+
+    // Item 126: opposite-side PTH pad overlap check (+0.4 mm margin) with intended-overlap allow-list.
+    bool check_opposite_side_pth_overlap = false;
+    double opposite_side_pth_margin_um = 400.0;
+    std::vector<std::pair<std::string, std::string>> allowed_opposite_side_overlaps;
 };
 
 // --- Declarative functional-block floorplan schema (schema_version = 1) ---
@@ -211,14 +230,29 @@ struct FloorplanConnector {
     std::optional<int> angle_deg;
 };
 
+struct FloorplanPartRule {
+    std::string ref;
+    std::optional<Vec2> fixed_point_um;
+    std::string board_edge;  // "", "north", "south", "east", "west", or "any"
+    double edge_margin_mm = 2.0;
+    std::string attach_to_part;
+    std::string attach_to_pin;
+    double max_distance_mm = 0.0;  // > 0 enforces distance to anchor part/pin
+    int source_page = 0;           // Optional datasheet page citation
+};
+
 struct FloorplanSpec {
     int schema_version = kPlacerFloorplanSchemaVersion;
     std::vector<FloorplanBlock> blocks;
     std::vector<FloorplanKeepAway> keep_away;
     std::vector<FloorplanAdjacency> adjacency;
     std::vector<FloorplanConnector> connectors;
+    std::vector<FloorplanPartRule> part_rules;
 
-    bool empty() const { return blocks.empty() && keep_away.empty() && adjacency.empty() && connectors.empty(); }
+    bool empty() const {
+        return blocks.empty() && keep_away.empty() && adjacency.empty() &&
+               connectors.empty() && part_rules.empty();
+    }
 };
 
 struct FloorplanDiagnostic {
@@ -333,6 +367,22 @@ struct PlacerKeepAwayReport {
     bool satisfied = true;
 };
 
+struct PlacerBusCrossings {
+    std::string name;
+    std::vector<std::string> nets;
+    int before = 0;
+    int after = 0;
+};
+
+struct PlacerBusSwap {
+    std::string ref_a;
+    std::string ref_b;
+    Vec2 from_a_um;
+    Vec2 from_b_um;
+    std::int64_t crossings_before = 0;
+    std::int64_t crossings_after = 0;
+};
+
 struct PlacerCandidateSummary {
     std::uint64_t seed = 0;
     bool legal = false;
@@ -385,6 +435,8 @@ struct PlacerReport {
     std::vector<PlacerKeepAwayReport> keep_away;
     std::vector<ConnectorPlacement> connectors;
     std::vector<PlacerCandidateSummary> candidates;
+    std::vector<PlacerBusCrossings> bus_airline_crossings;
+    std::vector<PlacerBusSwap> bus_swap_eco;
 
     std::string to_json() const;
 };
@@ -420,13 +472,15 @@ bool legalize_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
                         std::string* error = nullptr, PlacementPairCounts* counts = nullptr);
 
 // Stage 3: Deterministic post-legalization local refiner (quarter-turn rotations, legal
-// nudges, and bounded pairwise swaps) strictly improving the objective while keeping
-// verify_placement_legality().ok == true.
+// nudges and bounded pairwise swaps). With bus_swap_pairs, only exchange the positions
+// of listed pairs that reduce crossings. Both modes preserve hard constraints.
 struct PlacerRefineStats {
     int passes = 0;
     int rotations_improved = 0;
     int nudges_improved = 0;
     int swaps_improved = 0;
+    std::vector<PlacerBusCrossings> bus_airline_crossings;
+    std::vector<PlacerBusSwap> bus_swap_eco;
 };
 
 PlacerRefineStats refine_placement(PlacerBoard& board, const FloorplanSpec& floorplan,

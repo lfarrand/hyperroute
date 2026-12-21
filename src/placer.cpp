@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/placer.hpp"
+#include "kr/copperhead_parity.hpp"
 
 #include <algorithm>
 #include <array>
@@ -17,6 +18,7 @@
 #include <utility>
 
 #include "kr/board.hpp"
+#include "kr/bus_guidance.hpp"
 
 namespace kr {
 
@@ -767,6 +769,16 @@ struct CanonicalBlock {
 // Edge indices increase by a quarter turn in the placer's Y-up frame.
 constexpr std::array<std::string_view, 4> kEdges{"right", "top", "left", "bottom"};
 
+constexpr std::array<std::string_view, 4> kMechanicalEdges{"east", "north", "west", "south"};
+
+bool connector_rotation_allowed(const PlacerPart& part, double angle) {
+    if (part.allowed_rotations_deg.empty()) return true;
+    const double turn = normalize_angle_deg(angle);
+    return std::fmod(turn, 90.0) == 0.0 &&
+           std::any_of(part.allowed_rotations_deg.begin(), part.allowed_rotations_deg.end(),
+                       [turn](int r) { return normalize_angle_deg(r) == turn; });
+}
+
 struct ConnectorRule {
     ConnectorPlacement report;
     PlacerSide side;
@@ -798,6 +810,8 @@ int mating_face(const Box& body, const Box& copper) {
 struct CanonicalProblem {
     std::map<std::size_t, ConnectorRule> connectors;
     std::set<std::size_t> fixed_connectors;
+    FloorplanSpec connector_constraints;
+    std::map<std::string, std::size_t> constraint_parts;
     std::vector<int> canon_to_orig;
     std::vector<int> orig_to_canon;
     std::vector<std::uint8_t> movable;
@@ -859,12 +873,21 @@ void resolve_connectors(CanonicalProblem& cp, const PlacerBoard& board,
             continue;
         }
 
+        const auto mechanical = std::find_if(fp.part_rules.begin(), fp.part_rules.end(),
+            [&](const auto& r) {
+                return r.ref == part.ref && !r.board_edge.empty() && r.board_edge != "any";
+            });
         std::size_t edge = 0;
         if (stated) {
             const auto e = std::find(kEdges.begin(), kEdges.end(), intent->edge);
             if (e == kEdges.end()) continue;  // Invalid specs fail validation.
             edge = static_cast<std::size_t>(e - kEdges.begin());
             d.reason = "explicit";
+        } else if (mechanical != fp.part_rules.end()) {
+            const auto e = std::find(kMechanicalEdges.begin(), kMechanicalEdges.end(), mechanical->board_edge);
+            if (e == kMechanicalEdges.end()) continue;
+            edge = static_cast<std::size_t>(e - kMechanicalEdges.begin());
+            d.reason = "part_rule:" + mechanical->board_edge;
         } else {
             Vec2 center = cp.outline_centroid;
             d.reason = "board_center";
@@ -887,8 +910,7 @@ void resolve_connectors(CanonicalProblem& cp, const PlacerBoard& board,
         const Box copper = connector_copper(part);
         const Box& fab = part.local_body_um;
         const Box& body = (fab.x1 > fab.x0 && fab.y1 > fab.y0) ? fab : part.local_courtyard_um;
-        int face = mating_face(body, copper);
-        if (face >= 0 && rule.side == PlacerSide::Back) face = (2 - face + 4) % 4;
+        const int face = mating_face(body, copper);
         if (stated && intent->angle_deg) {
             d.angle_deg = *intent->angle_deg;
             d.rotation_reason = "explicit";
@@ -896,7 +918,15 @@ void resolve_connectors(CanonicalProblem& cp, const PlacerBoard& board,
             d.angle_deg = part.angle_deg;
             d.rotation_reason = vertical ? "vertical_header" : "no_unique_face";
         } else {
-            d.angle_deg = 90 * ((static_cast<int>(edge) - face + 4) % 4);
+            // Keep the original side if possible. Mirror local X before rotation.
+            for (PlacerSide side : effective_allowed_sides(part, options)) {
+                const int direction = side == PlacerSide::Back ? (6 - face) % 4 : face;
+                const int angle = 90 * ((static_cast<int>(edge) - direction + 4) % 4);
+                if (side != part.side && !connector_rotation_allowed(part, angle)) continue;
+                rule.side = side;
+                d.angle_deg = angle;
+                if (connector_rotation_allowed(part, angle)) break;
+            }
             d.rotation_reason = "outward";
         }
 
@@ -910,6 +940,20 @@ void resolve_connectors(CanonicalProblem& cp, const PlacerBoard& board,
             outline.x0 + d.gap_um - pads.x0, outline.y0 + d.gap_um - pads.y0};
         rule.normal_position = positions[edge];
         cp.connectors.emplace(i, std::move(rule));
+    }
+
+    if (fp.part_rules.empty() || cp.connectors.empty()) return;
+    for (std::size_t i = 0; i < cp.canon_to_orig.size(); ++i) {
+        cp.constraint_parts.emplace(board.parts[static_cast<std::size_t>(cp.canon_to_orig[i])].ref, i);
+    }
+    const auto at_edge = [&](const std::string& ref) {
+        const auto idx = cp.constraint_parts.find(ref);
+        if (idx == cp.constraint_parts.end()) return false;
+        const auto it = cp.connectors.find(idx->second);
+        return it != cp.connectors.end() && !it->second.report.edge.empty();
+    };
+    for (const auto& r : fp.part_rules) {
+        if (at_edge(r.ref) || at_edge(r.attach_to_part)) cp.connector_constraints.part_rules.push_back(r);
     }
 }
 
@@ -1284,15 +1328,19 @@ bool copper_bounds_inside(const PlacerBoard& board, const PlacerPart& part, doub
 bool connector_pose_ok(const PlacerBoard& board, const PlacerPart& part,
                        const ConnectorRule& rule, Box courtyard) {
     const auto& d = rule.report;
-    if (part.side != rule.side || part.angle_deg != d.angle_deg) return false;
-    if (!part.allowed_rotations_deg.empty()) {
-        const auto allowed = effective_allowed_rotations(part);
-        const double angle = normalize_angle_deg(part.angle_deg);
-        if (std::find(allowed.begin(), allowed.end(), angle) == allowed.end()) return false;
-    }
+    if (part.side != rule.side || normalize_angle_deg(part.angle_deg) != normalize_angle_deg(d.angle_deg) ||
+        !connector_rotation_allowed(part, part.angle_deg)) return false;
     if (d.edge.empty()) return true;
     const double normal = rule.horizontal ? part.pos_um.y : part.pos_um.x;
     if (std::abs(normal - rule.normal_position) > kCoordEps) return false;
+    // A mating tongue can extend beyond the courtyard in the fabrication drawing.
+    if (!part.local_body_um.empty()) {
+        const Box body = transform_local_box(part, part.local_body_um);
+        for (const auto& cut : board.cutouts_um) {
+            if (box_intersects_polygon(body, cut)) return false;
+        }
+        courtyard.add(body);
+    }
     const Box outline = board.outline_bbox();
     if (d.edge == "right") courtyard.x1 = std::min(courtyard.x1, outline.x1);
     if (d.edge == "top") courtyard.y1 = std::min(courtyard.y1, outline.y1);
@@ -1334,6 +1382,24 @@ bool is_part_pose_legal(const PlacerBoard& board, const FloorplanSpec& floorplan
     }
     if (!at_edge && !part.allow_body_overhang && (part.pins.empty() || options.require_courtyard_in_outline)) {
         if (!box_inside_polygon(cw, board.outline_um, edge_margin)) return false;
+    }
+
+    // An attachment applies as soon as both parts have a pose. Check either
+    // endpoint again on each later move, including blocker relocation.
+    if (!cp.connector_constraints.part_rules.empty()) {
+        FloorplanSpec applicable;
+        for (const auto& r : cp.connector_constraints.part_rules) {
+            if (r.ref != part.ref && r.attach_to_part != part.ref) continue;
+            const auto other = cp.constraint_parts.find(r.ref == part.ref ? r.attach_to_part : r.ref);
+            if (other != cp.constraint_parts.end() && !active_mask[other->second]) {
+                if (r.ref != part.ref) continue;
+                applicable.part_rules.push_back(r);
+                applicable.part_rules.back().attach_to_part.clear();
+            } else {
+                applicable.part_rules.push_back(r);
+            }
+        }
+        if (!applicable.part_rules.empty() && !evaluate_part_floorplan_rules(board, applicable).ok) return false;
     }
 
     // 3. Courtyard clear of cutouts.
@@ -1562,6 +1628,14 @@ LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec&
         const auto& rule = connector->second;
         const double lo = rule.horizontal ? bounds.x0 : bounds.y0;
         const double hi = rule.horizontal ? bounds.x1 : bounds.y1;
+        // A stated fixed point can fall between grid lines.
+        for (const auto& r : cp.connector_constraints.part_rules) {
+            if (r.ref != part.ref || !r.fixed_point_um) continue;
+            Vec2 pos = *r.fixed_point_um;
+            if (rule.horizontal) pos.y = rule.normal_position;
+            else pos.x = rule.normal_position;
+            eval_pose(pos, rule.report.angle_deg, rule.side);
+        }
         const double step = std::max(grid, (hi - lo) / 10000.0);
         for (double t = lo; t <= hi + kCoordEps && t + step > t; t += step) {
             const Vec2 pos = rule.horizontal ? Vec2{t, rule.normal_position}
@@ -1778,7 +1852,7 @@ bool parse_floorplan_json(std::string_view json_text, FloorplanSpec& out, std::s
     StrictJsonParser parser(json_text);
     if (!parser.parse(root, err)) return fail("floorplan JSON parse error: " + err);
     if (root.type != JsonVal::Type::Object) return fail("floorplan JSON root must be an object");
-    if (!check_allowed_keys(root, {"schema_version", "blocks", "keep_away", "adjacency", "connectors"},
+    if (!check_allowed_keys(root, {"schema_version", "blocks", "keep_away", "adjacency", "part_rules", "connectors"},
                             "floorplan root", err)) {
         return fail(err);
     }
@@ -1994,6 +2068,79 @@ bool parse_floorplan_json(std::string_view json_text, FloorplanSpec& out, std::s
         }
     }
 
+    if (const JsonVal* pr_v = root.find("part_rules")) {
+        if (pr_v->type != JsonVal::Type::Array) {
+            return fail("'part_rules' must be an array");
+        }
+        for (std::size_t i = 0; i < pr_v->arr_val.size(); ++i) {
+            const JsonVal& rv = pr_v->arr_val[i];
+            const std::string ctx = "part_rules[" + std::to_string(i) + "]";
+            if (rv.type != JsonVal::Type::Object) return fail(ctx + " must be an object");
+            if (!check_allowed_keys(rv,
+                                    {"ref", "fixed_point", "fixed_point_mm", "board_edge",
+                                     "edge_margin_mm", "attach_to_part", "attach_to_pin",
+                                     "max_distance_mm", "source_page"},
+                                    ctx, err)) {
+                return fail(err);
+            }
+            FloorplanPartRule pr;
+            const JsonVal* ref_v = rv.find("ref");
+            if (!ref_v || ref_v->type != JsonVal::Type::String || ref_v->str_val.empty()) {
+                return fail(ctx + ".ref must be a non-empty string");
+            }
+            pr.ref = ref_v->str_val;
+            const JsonVal* fp_v = rv.find("fixed_point_mm");
+            if (!fp_v) fp_v = rv.find("fixed_point");
+            if (fp_v) {
+                if (fp_v->type != JsonVal::Type::Array || fp_v->arr_val.size() != 2 ||
+                    fp_v->arr_val[0].type != JsonVal::Type::Number ||
+                    fp_v->arr_val[1].type != JsonVal::Type::Number) {
+                    return fail(ctx + ".fixed_point must be a 2-number array [x_mm, y_mm]");
+                }
+                pr.fixed_point_um = Vec2{fp_v->arr_val[0].num_val * 1000.0,
+                                         fp_v->arr_val[1].num_val * 1000.0};
+            }
+            if (const JsonVal* be = rv.find("board_edge")) {
+                if (be->type != JsonVal::Type::String) return fail(ctx + ".board_edge must be a string");
+                pr.board_edge = be->str_val;
+            }
+            if (const JsonVal* em = rv.find("edge_margin_mm")) {
+                if (em->type != JsonVal::Type::Number || !std::isfinite(em->num_val) || em->num_val < 0.0) {
+                    return fail(ctx + ".edge_margin_mm must be a non-negative number");
+                }
+                pr.edge_margin_mm = em->num_val;
+            }
+            if (const JsonVal* ap = rv.find("attach_to_part")) {
+                if (ap->type != JsonVal::Type::String) return fail(ctx + ".attach_to_part must be a string");
+                pr.attach_to_part = ap->str_val;
+            }
+            if (const JsonVal* pin = rv.find("attach_to_pin")) {
+                if (pin->type != JsonVal::Type::String) return fail(ctx + ".attach_to_pin must be a string");
+                const std::string& raw = pin->str_val;
+                const std::size_t sep = raw.find_first_of(".:");
+                if (pr.attach_to_part.empty() && sep != std::string::npos) {
+                    pr.attach_to_part = raw.substr(0, sep);
+                    pr.attach_to_pin = raw.substr(sep + 1);
+                } else {
+                    pr.attach_to_pin = raw;
+                }
+            }
+            if (const JsonVal* md = rv.find("max_distance_mm")) {
+                if (md->type != JsonVal::Type::Number || !std::isfinite(md->num_val) || md->num_val < 0.0) {
+                    return fail(ctx + ".max_distance_mm must be a non-negative number");
+                }
+                pr.max_distance_mm = md->num_val;
+            }
+            if (const JsonVal* sp = rv.find("source_page")) {
+                if (sp->type != JsonVal::Type::Number || !sp->is_int || sp->int_val < 0) {
+                    return fail(ctx + ".source_page must be a non-negative integer");
+                }
+                pr.source_page = static_cast<int>(sp->int_val);
+            }
+            spec.part_rules.push_back(std::move(pr));
+        }
+    }
+
     if (!validate_floorplan(spec, &err)) return fail(err);
     out = std::move(spec);
     return true;
@@ -2082,6 +2229,21 @@ bool validate_floorplan(const FloorplanSpec& spec, std::string* error) {
         if (!std::isfinite(adj.max_distance_um) || adj.max_distance_um < 0.0) {
             return fail("adjacency between '" + adj.block_a + "' and '" + adj.block_b +
                         "' requires max_distance_um >= 0");
+        }
+    }
+    for (const auto& pr : spec.part_rules) {
+        if (pr.ref.empty()) return fail("part_rules entry requires non-empty ref");
+        if (!pr.board_edge.empty()) {
+            const std::string& e = pr.board_edge;
+            if (e != "north" && e != "south" && e != "east" && e != "west" && e != "any") {
+                return fail("part_rules '" + pr.ref + "' has invalid board_edge '" + e + "'");
+            }
+        }
+        if (!std::isfinite(pr.edge_margin_mm) || pr.edge_margin_mm < 0.0) {
+            return fail("part_rules '" + pr.ref + "' requires edge_margin_mm >= 0");
+        }
+        if (!std::isfinite(pr.max_distance_mm) || pr.max_distance_mm < 0.0) {
+            return fail("part_rules '" + pr.ref + "' requires max_distance_mm >= 0");
         }
     }
     return true;
@@ -2320,6 +2482,23 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
         }
     }
 
+    // 5. Optional per-side board utilization gate (62% warn, 95% refuse; Plan item 115).
+    if (options.enable_utilization_gate) {
+        BoardUtilizationThresholds ut;
+        ut.warn_ratio = options.utilization_warn_ratio;
+        ut.refuse_ratio = options.utilization_refuse_ratio;
+        const BoardUtilizationGateReport ug = evaluate_board_utilization_gate(board, ut);
+        auto emit_side = [&](const SideUtilizationReport& sr, const char* label) {
+            if (sr.status == BoardUtilizationStatus::Refuse) {
+                add_diag("placement.utilization_refuse", label, sr.reason, /*fatal=*/true);
+            } else if (sr.status == BoardUtilizationStatus::Warn) {
+                add_diag("placement.utilization_warn", label, sr.reason, /*fatal=*/false);
+            }
+        };
+        emit_side(ug.front, "front");
+        emit_side(ug.back, "back");
+    }
+
     return res;
 }
 
@@ -2543,6 +2722,13 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
     const CanonicalProblem cp = build_canonical_problem(board, floorplan, options, reference_board);
     const int n = static_cast<int>(board.parts.size());
 
+    if (!cp.connector_constraints.part_rules.empty()) {
+        const auto checks = evaluate_part_floorplan_rules(board, cp.connector_constraints);
+        for (const auto& finding : checks.findings) {
+            add_v(PlacerViolationKind::HardFenceViolation, finding.ref, "", finding.detail);
+        }
+    }
+
     // 1. Check locked / fixed parts did not move against reference_board.
     if (reference_board != nullptr) {
         std::map<std::string, const PlacerPart*> ref_parts;
@@ -2687,7 +2873,35 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
                 board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(cj)])];
             const Box& bb = world_cw[static_cast<std::size_t>(cj)];
 
-            if (parts_share_side(pa, pb)) {
+            if (pa.side != pb.side && options.check_opposite_side_pth_overlap) {
+                const bool allowed_pair = std::any_of(
+                    options.allowed_opposite_side_overlaps.begin(),
+                    options.allowed_opposite_side_overlaps.end(),
+                    [&](const auto& entry) {
+                        return (entry.first == pa.ref && entry.second == pb.ref) ||
+                               (entry.first == pb.ref && entry.second == pa.ref);
+                    });
+                if (!allowed_pair) {
+                    const double margin = std::max(0.0, options.opposite_side_pth_margin_um);
+                    auto pth_overlaps_opposite = [&](const PlacerPart& pth_part, const Box& opp_cw) {
+                        for (const auto& pin : pth_part.pins) {
+                            if (!pin.through_hole) continue;
+                            const Vec2 w = placer_part_pin_world(pth_part, pin);
+                            const double r = std::max(0.0, pin.pad_radius_um);
+                            const Box pad_box{w.x - r, w.y - r, w.x + r, w.y + r};
+                            if (boxes_violate_margin(pad_box, opp_cw, margin)) {
+                                return true;
+                            }
+                        }
+                        return false;
+                    };
+                    if (pth_overlaps_opposite(pa, bb) || pth_overlaps_opposite(pb, ba)) {
+                        add_v(PlacerViolationKind::CourtyardOverlap, pa.ref, pb.ref,
+                              "opposite-side PTH pad of '" + pa.ref + "' / '" + pb.ref +
+                                  "' violates opposite-side overlap margin");
+                    }
+                }
+            } else if (parts_share_side(pa, pb)) {
                 const double req_margin =
                     (pa.locked && pb.locked) ? 0.0 : options.courtyard_margin_um;
                 if (boxes_violate_margin(ba, bb, req_margin)) {
@@ -3476,10 +3690,149 @@ bool legalize_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
 
 namespace {
 
+BusPlan placement_buses(const PlacerBoard& board, const CanonicalProblem& cp) {
+    std::vector<BusNetInput> inputs;
+    for (const auto& net : cp.nets) {
+        BusNetInput input;
+        input.net_id = static_cast<int>(inputs.size());
+        input.net_name = net.name;
+        for (const auto& pr : net.pins) {
+            const auto& part = board.parts[cp.canon_to_orig[pr.part_idx]];
+            const auto& pin = part.pins[pr.pin_idx];
+            input.pads.push_back({part.ref, pin.name, placer_part_pin_world(part, pin)});
+        }
+        inputs.push_back(std::move(input));
+    }
+    return cluster_buses(inputs);
+}
+
+std::vector<PlacerBusCrossings> crossing_report(const BusPlan& plan) {
+    std::vector<PlacerBusCrossings> rows;
+    for (const auto& cluster : plan.clusters) {
+        PlacerBusCrossings row;
+        row.name = cluster.name;
+        row.before = row.after = cluster.segment_crossings_before;
+        for (const auto& member : cluster.members) row.nets.push_back(member.net_name);
+        std::sort(row.nets.begin(), row.nets.end());
+        rows.push_back(std::move(row));
+    }
+    return rows;
+}
+
+bool equal_bus_parts(const PlacerPart& a, const PlacerPart& b) {
+    auto same_box = [](const Box& x, const Box& y) {
+        return x.x0 == y.x0 && x.x1 == y.x1 && x.y0 == y.y0 && x.y1 == y.y1;
+    };
+    if (a.footprint.empty() || a.footprint != b.footprint || a.value != b.value ||
+        a.side != b.side || a.angle_deg != b.angle_deg ||
+        !a.group_names.empty() || !b.group_names.empty() ||
+        !same_box(a.local_courtyard_um, b.local_courtyard_um) ||
+        !same_box(a.local_body_um, b.local_body_um) ||
+        !same_box(a.local_copper_um, b.local_copper_um) ||
+        a.local_keepouts_um.size() != b.local_keepouts_um.size() ||
+        !std::equal(a.local_keepouts_um.begin(), a.local_keepouts_um.end(),
+                    b.local_keepouts_um.begin(), same_box) ||
+        a.pins.size() != b.pins.size()) return false;
+    // Net assignments stay with the part. Check the physical pad pattern only.
+    for (std::size_t i = 0; i < a.pins.size(); ++i) {
+        const auto& x = a.pins[i];
+        const auto& y = b.pins[i];
+        if (x.name != y.name || x.local_pos_um.x != y.local_pos_um.x ||
+            x.local_pos_um.y != y.local_pos_um.y || x.pad_radius_um != y.pad_radius_um ||
+            x.through_hole != y.through_hole) return false;
+    }
+    return true;
+}
+
+PlacerRefineStats refine_bus_pairs(PlacerBoard& board, const FloorplanSpec& floorplan,
+                                    const PlacerOptions& options, const CanonicalProblem& cp,
+                                    const PlacerBoard* reference_board) {
+    PlacerRefineStats stats;
+    const auto plan = placement_buses(board, cp);
+    auto& rows = stats.bus_airline_crossings;
+    rows = crossing_report(plan);
+    if (rows.empty() || options.bus_swap_pairs->empty() || options.max_swap_passes <= 0 ||
+        options.mode == PlacerMode::Off) return stats;
+
+    // Keep the original clusters and pad identities. A move must not score a gain
+    // because a net left a cluster. Use the original pose to avoid cumulative drift.
+    std::map<std::string, int> indices;
+    std::vector<Vec2> origins(board.parts.size());
+    for (int i : cp.canon_to_orig) {
+        indices.emplace(board.parts[i].ref, i);
+        origins[i] = board.parts[i].pos_um;
+    }
+    std::set<std::pair<int, int>> pairs;
+    for (const auto& pair : *options.bus_swap_pairs) {
+        const auto a = indices.find(pair.ref_a);
+        const auto b = indices.find(pair.ref_b);
+        if (a == indices.end() || b == indices.end() || a == b) continue;
+        const int i = cp.orig_to_canon[a->second], j = cp.orig_to_canon[b->second];
+        if (!cp.movable[i] || !cp.movable[j]) continue;
+        if (equal_bus_parts(board.parts[a->second], board.parts[b->second]))
+            pairs.insert(std::minmax(i, j));
+    }
+
+    if (pairs.empty()) return stats;
+    auto update_pad = [&](BusEndpointPad& pad, const BusEndpointPad& original) {
+        const int i = indices.at(original.ref);
+        pad.pos_um = original.pos_um + (board.parts[i].pos_um - origins[i]);
+    };
+    // Reuse the member storage across trials. Do not copy lane waypoints per pair.
+    auto trial = plan.clusters;
+    std::int64_t total = 0;
+    for (const auto& row : rows) total += row.before;
+    std::vector<int> counts(rows.size());
+    for (int pass = 0; pass < options.max_swap_passes && total > 0; ++pass) {
+        ++stats.passes;
+        bool improved = false;
+        for (auto [i, j] : pairs) {
+            auto& a = board.parts[cp.canon_to_orig[i]];
+            auto& b = board.parts[cp.canon_to_orig[j]];
+            std::swap(a.pos_um, b.pos_um);
+            std::int64_t next = 0;
+            bool shared_bus = false;
+            for (std::size_t k = 0; k < rows.size(); ++k) {
+                auto& members = trial[k].members;
+                bool has_a = false, has_b = false;
+                for (std::size_t n = 0; n < members.size(); ++n) {
+                    auto& m = members[n];
+                    const auto& original = plan.clusters[k].members[n];
+                    has_a |= m.start_pad.ref == a.ref || m.end_pad.ref == a.ref;
+                    has_b |= m.start_pad.ref == b.ref || m.end_pad.ref == b.ref;
+                    update_pad(m.start_pad, original.start_pad);
+                    update_pad(m.end_pad, original.end_pad);
+                }
+                shared_bus |= has_a && has_b;
+                counts[k] = count_bus_segment_crossings(members);
+                next += counts[k];
+            }
+            if (!shared_bus || next >= total ||
+                !verify_placement_legality(board, floorplan, options, reference_board).ok) {
+                std::swap(a.pos_um, b.pos_um);
+                continue;
+            }
+            stats.bus_swap_eco.push_back({a.ref, b.ref, b.pos_um, a.pos_um, total, next});
+            for (std::size_t k = 0; k < rows.size(); ++k) rows[k].after = counts[k];
+            total = next;
+            ++stats.swaps_improved;
+            improved = true;
+            if (total == 0) break;
+        }
+        if (!improved) break;
+    }
+    return stats;
+}
+
 PlacerRefineStats refine_placement_impl(PlacerBoard& board, const FloorplanSpec& floorplan,
                                         const PlacerOptions& options,
                                         const PlacerBoard* reference_board) {
     PlacerRefineStats stats;
+    if (options.bus_swap_pairs) {
+        if (!validate_placer_board(board, options) || !validate_floorplan(floorplan)) return stats;
+        const auto cp = build_canonical_problem(board, floorplan, options, reference_board);
+        return refine_bus_pairs(board, floorplan, options, cp, reference_board);
+    }
     if (options.mode == PlacerMode::Off || options.max_swap_passes <= 0) return stats;
     if (!board.has_valid_outline()) return stats;
 
@@ -3838,6 +4191,7 @@ PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorpla
     res.report.movable_parts = movable_cnt;
 
     if (options.mode == PlacerMode::Off || movable_cnt == 0) {
+        res.report.bus_airline_crossings = crossing_report(placement_buses(res.board, cp));
         res.report.final_weighted_hpwl_um = res.report.initial_weighted_hpwl_um;
         res.report.final_objective = res.report.initial_objective;
         res.report.legality = verify_placement_legality(res.board, floorplan, options, &board);
@@ -3869,12 +4223,16 @@ PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorpla
 
     // Stage 3: Post-legalization refinement (only when all parts legalized cleanly).
     if (all_legalized) {
-        const PlacerRefineStats rstats = refine_placement_impl(res.board, floorplan, options, &board);
+        PlacerRefineStats rstats = refine_placement_impl(res.board, floorplan, options, &board);
         res.report.refine_passes = rstats.passes;
         res.report.rotations_improved = rstats.rotations_improved;
         res.report.nudges_improved = rstats.nudges_improved;
         res.report.swaps_improved = rstats.swaps_improved;
+        res.report.bus_airline_crossings = std::move(rstats.bus_airline_crossings);
+        res.report.bus_swap_eco = std::move(rstats.bus_swap_eco);
     }
+    if (all_legalized && !options.bus_swap_pairs)
+        res.report.bus_airline_crossings = crossing_report(placement_buses(res.board, cp));
 
     // Compute final metrics, displacement, legality, and block diagnostics.
     res.report.final_weighted_hpwl_um = compute_weighted_hpwl_canon(res.board, cp);
@@ -4053,6 +4411,43 @@ std::string PlacerReport::to_json() const {
     os << "  \"blockers_relocated\": " << blockers_relocated << ",\n";
     os << "  \"proxy_disagreed_with_routed\": "
        << (proxy_disagreed_with_routed ? "true" : "false") << ",\n";
+
+    os << "  \"bus_airline_crossings\": [";
+    for (std::size_t i = 0; i < bus_airline_crossings.size(); ++i) {
+        const auto& row = bus_airline_crossings[i];
+        if (i) os << ", ";
+        os << "{\"name\": " << json_escape(row.name) << ", \"nets\": [";
+        for (std::size_t j = 0; j < row.nets.size(); ++j) {
+            if (j) os << ", ";
+            os << json_escape(row.nets[j]);
+        }
+        os << "], \"before\": " << row.before << ", \"after\": " << row.after << "}";
+    }
+    os << "],\n";
+
+    os << "  \"bus_swap_eco\": [";
+    // ECO positions must round-trip exactly, including after repeated swaps.
+    auto write_point = [&](Vec2 p) {
+        os << std::defaultfloat << std::setprecision(std::numeric_limits<double>::max_digits10)
+           << "[" << (std::isfinite(p.x) ? p.x : 0.0) << ", "
+           << (std::isfinite(p.y) ? p.y : 0.0) << "]";
+    };
+    for (std::size_t i = 0; i < bus_swap_eco.size(); ++i) {
+        const auto& swap = bus_swap_eco[i];
+        if (i) os << ", ";
+        os << "{\"ref_a\": " << json_escape(swap.ref_a)
+           << ", \"ref_b\": " << json_escape(swap.ref_b) << ", \"from_a_um\": ";
+        write_point(swap.from_a_um);
+        os << ", \"to_a_um\": ";
+        write_point(swap.from_b_um);
+        os << ", \"from_b_um\": ";
+        write_point(swap.from_b_um);
+        os << ", \"to_b_um\": ";
+        write_point(swap.from_a_um);
+        os << ", \"crossings_before\": " << swap.crossings_before
+           << ", \"crossings_after\": " << swap.crossings_after << "}";
+    }
+    os << "],\n";
 
     os << "  \"feasibility\": {\n";
     os << "    \"ok\": " << (feasibility.ok ? "true" : "false") << ",\n";
