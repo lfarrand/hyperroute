@@ -45,8 +45,29 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
-**21 December 2026, item 132.** The first [large-board record](BENCHMARKS.md#public-large-boards-item-132) completes item 132.
-Of 202 items, 137 are done, 9 are in progress, 55 are open and 1 is blocked.
+**21 December 2026, against `main` = `99bebfe2` ([#341](https://github.com/lfarrand/hyperroute/pull/341)), item 132.**
+[PR #318](https://github.com/lfarrand/hyperroute/pull/318) files the first [large-board record](BENCHMARKS.md#public-large-boards-item-132) and completes item 132 (`done 2026-12-21`).
+Of **202 items, 142 are done, 9 are in progress, 50 are open and 1 is blocked**.
+
+**21 December 2026, against `main` = `d6bede45` ([#391](https://github.com/lfarrand/hyperroute/pull/391)), item 156.**
+[PR #341](https://github.com/lfarrand/hyperroute/pull/341) completes item 156 (`done 2026-12-21`).
+Of **202 items, 141 are done, 9 are in progress, 51 are open and 1 is blocked**.
+
+**21 December 2026, against `main` = `148472de` ([#398](https://github.com/lfarrand/hyperroute/pull/398)), item 169.**
+[PR #391](https://github.com/lfarrand/hyperroute/pull/391) completes item 169 (`done 2026-12-20`).
+Of **202 items, 140 are done, 9 are in progress, 52 are open and 1 is blocked**.
+
+**21 December 2026, against `main` = `ddc12eee` ([#397](https://github.com/lfarrand/hyperroute/pull/397)), item 200.**
+[PR #398](https://github.com/lfarrand/hyperroute/pull/398) completes item 200 (`done 2026-12-21`) and finishes Phase AA (items 199, 200 and 201).
+Of **202 items, 139 are done, 9 are in progress, 53 are open and 1 is blocked**.
+
+**21 December 2026, against `main` = `e831e5a4` ([#395](https://github.com/lfarrand/hyperroute/pull/395)), item 201.**
+[PR #397](https://github.com/lfarrand/hyperroute/pull/397) completes item 201 (`done 2026-12-21`).
+Of **202 items, 138 are done, 9 are in progress, 54 are open and 1 is blocked**.
+
+**21 December 2026, against `main` = `a12e10e3` ([#378](https://github.com/lfarrand/hyperroute/pull/378)), item 199.**
+[PR #395](https://github.com/lfarrand/hyperroute/pull/395) completes item 199 (`done 2026-12-21`).
+Of **202 items, 137 are done, 9 are in progress, 55 are open and 1 is blocked**.
 
 **21 December 2026, against `main` = `da5f5180` ([#392](https://github.com/lfarrand/hyperroute/pull/392)), item 150.**
 [PR #331](https://github.com/lfarrand/hyperroute/pull/331) completes item 150 (`done 2026-12-21`).
@@ -1495,7 +1516,7 @@ item's work can be done on a cloud machine.
 | 153 | Surface loss that depends on temperature: natural convection by orientation, and radiation | CI, VM | thermal_dc, place_route_loop, tests | 45 | done 2026-12-20 |
 | 154 | Forced air: flow speed and direction, and air warmed by the parts upstream | CI, VM | thermal_dc, thermal_placement, placer, tests | 48, 153 | done 2026-12-20 |
 | 155 | Thermal validation against published measured boards and JEDEC package boards | CI, VM | tests, new fixtures, thermal_dc report, docs | 45, 152, 153 | done 2026-12-20 |
-| 156 | Where each part's heat goes, and thermal what-if edits | CI, VM | thermal_dc, place_route_loop, report, tests | 45, 49 | open |
+| 156 | Where each part's heat goes, and thermal what-if edits | CI, VM | thermal_dc, place_route_loop, report, tests | 45, 49 | done 2026-12-21 |
 | 157 | A local data-sheet folder as a part-data source | VM | part_data_fetch, part-data cache, docs, tests | 43 | done 2026-12-20 |
 | 158 | Drill depth-to-diameter and outline inside-corner radius in the fabrication audit | CI | teardrops, board_audit, audit_report, CLI, tests | | done 2026-12-19 |
 | 159 | Finding-code reference in the user guide, checked against the source | CI | user guide, check_findings, test_checks | | done 2026-12-19 |
@@ -1508,7 +1529,7 @@ item's work can be done on a cloud machine.
 | 166 | Read native Cadence Allegro boards | CI | Allegro reader, import fixtures | 164 | done 2026-12-20 |
 | 167 | Read Gerber artwork, job files and drill data | CI | Gerber and drill readers, import fixtures | 164 | done 2026-12-20 |
 | 168 | Cross-format routing and verification without an installed editor | CI, PC | CLI, verifier, cross-format fixtures, CI | 163, 165, 166, 167 | done 2026-12-20 |
-| 169 | Rated heatsinks and explicit chassis contacts | CI, PC | thermal_dc, thermal_placement, tests | 152, 153 | open |
+| 169 | Rated heatsinks and explicit chassis contacts | CI, PC | thermal_contacts, thermal_dc, thermal_placement, tests | 152, 153 | done 2026-12-20 |
 | 170 | Locate each fabrication finding on the board | CI, PC | board_audit, finding_witness, audit_report, HTML, tests | 71, 158, 159 | done 2026-12-20 |
 | 171 | Replay preview, cancellation and undo sequences | CI, PC | IPC preview, plugin tests | 63, 86 | open |
 | 172 | Reconcile the missing +3V3 layer transition on Glasgow | CI, PC | Router clean-up, SES, connectivity, tests | 50, 52, 86 | done 2026-12-17 |
@@ -1538,9 +1559,9 @@ item's work can be done on a cloud machine.
 | 196 | Switching commutation-loop copper geometry and calibrated partial-inductance audit | CI, VM | board_audit, audit_report, region_infer, CLI, tests | 71, 102 | done 2026-12-20 |
 | 197 | Semantic pin-1 orientation and connector-polarity silkscreen audit | CI, VM | board_audit, audit_report, kicad_pcb, CLI, tests | 65, 71 | open |
 | 198 | Schematic-to-board parity and multilayer zone conversion gate | CI, VM | kicad_pcb, zone_signature, kicad_noswig, kicad_roundtrip, board_audit, tests | 65, 186 | done 2026-12-20 |
-| 199 | Check the parts list for each assembly variant | CI, VM | kicad_pcb, placement_io, board_audit, audit_report, CLI, tests | 42, 65, 163, 170 | open |
-| 200 | Check pick-and-place coordinates against the board | CI, VM | placement_io, board_audit, audit_report, CLI, tests | 107, 199 | open |
-| 201 | Check access for a vertical assembly tool | CI, VM | assembly_placement_audit, placement_io, board_audit, tests | 124, 199 | open |
+| 199 | Check the parts list for each assembly variant | CI, VM | kicad_pcb, placement_io, board_audit, audit_report, CLI, tests | 42, 65, 163, 170 | done 2026-12-21 |
+| 200 | Check pick-and-place coordinates against the board | CI, VM | placement_io, board_audit, audit_report, CLI, tests | 107, 199 | done 2026-12-21 |
+| 201 | Check access for a vertical assembly tool | CI, VM | assembly_placement_audit, placement_io, board_audit, tests | 124, 199 | done 2026-12-21 |
 | 202 | Apple Metal, NVIDIA CUDA and Intel GPU backends for surviving scoped-GPU kernels | PC, CI | CMakeLists.txt, experiments/native_gpu, gpu_mis, gpu_bga_escape, tests | 83, 84 | open |
 
 
@@ -1586,11 +1607,11 @@ than a wave has items, take them in the order the wave lists them.
    can start now. Item 136 can start with the KiCad 10.0.9 reference results. Item 162 follows 136.
    Decision 42 keeps the project on KiCad 10.0.9).
 8. **Wave 8 (Phase V, the 2026-12-16 trawl of FYTA and Sculta: how heat enters and leaves the board in the thermal solver, and its verification and validation):**
-   **151** and **156**. Items 150, 152 to 155 and 157 to 161 are done.
-   Both open items can start now.
+   **151**. Items 150 and 152 to 161 are done.
+   Item 151 can start now.
 9. **Wave 9 (Phase W and the fabrication check from Phase U).**
-   **169** and **171**.
-   Items 147, 163, 164, 165, 166, 167, 168 and 170 are done. Start 169 and 171 independently.
+   **171**.
+   Items 147, 163, 164, 165, 166, 167, 168, 169 and 170 are done. Start 171 independently.
    Coordinate changes in shared CLI and report files.
 10. **Wave 10 (Phase X, PR follow-ups).**
     **177**, **179**, **181** and **183**.
@@ -1604,7 +1625,7 @@ than a wave has items, take them in the order the wave lists them.
     **193**, **194**, **195** and **197**.
     Items 192, 196 and 198 are done. Start 193, 194, 195 and 197 independently.
 13. **Wave 13 (Phase AA, assembly checks).**
-    Start **199** first. Items **200** and **201** each depend on 199.
+    Complete: items 199, 200 and 201 are done.
 14. Wave 14 covers **202**. Wait for the StudyPC results from items 83 and 84.
 
 
@@ -1686,10 +1707,8 @@ flowchart LR
   end
   subgraph thermal_practice [Lane: thermal and practice]
     i151["151 Sub-layers through thick dielectric"]
-    i156["156 Heat paths per part and thermal what-ifs"]
   end
   subgraph inputs [Lane: board inputs and review]
-    i169["169 Heatsinks and chassis contacts"]
     i171["171 Preview and undo sequences"]
   end
   subgraph followups [Lane: PR follow-ups]
@@ -1709,11 +1728,6 @@ flowchart LR
     i194["194 Physical Kelvin sense-tap and quiet-zone contracts"]
     i195["195 Ordered repeated-channel placement macros"]
     i197["197 Semantic pin-1 and connector-polarity silkscreen audit"]
-  end
-  subgraph assembly [Lane: assembly checks]
-    i199["199 Parts list for each assembly variant"]
-    i200["200 Pick-and-place coordinate check"]
-    i201["201 Vertical tool access"]
   end
   subgraph later ["Boards, editor, power, release and demos"]
     i5["5 Private boards and current data (blocked)"]
@@ -1735,13 +1749,19 @@ flowchart LR
   i5 --> i177
   i17 --> i179
   i177 --> i179
-  i199 --> i200
-  i199 --> i201
   i83 --> i202
   i84 --> i202
 ```
 
-**21 December 2026, item 132.** The graph has 65 unfinished items and 17 dependencies. Item 132 had no open dependencies.
+**21 December 2026, item 132.** The graph shows 60 unfinished items and 15 dependencies after closing item 132 and removing `i132`. Item 132 had no open dependencies.
+
+**21 December 2026, item 169.** The graph shows 62 unfinished items and 15 dependencies after closing item 169 and removing `i169`.
+
+**21 December 2026, item 200.** The graph shows 63 unfinished items and 15 dependencies after closing item 200 and removing `i200` and the completed `assembly checks` lane. Phase AA (items 199, 200 and 201) is complete.
+
+**21 December 2026, item 201.** The graph shows 64 unfinished items and 15 dependencies after closing item 201 and removing `i201`. Item 200 has no open dependencies.
+
+**21 December 2026, item 199.** The graph shows 65 unfinished items and 15 dependencies after closing item 199 and removing `i199`, `i199 --> i200` and `i199 --> i201`. Items 200 and 201 have no open dependencies.
 
 **21 December 2026, item 155.** The graph has 66 unfinished items and 17 dependencies. Item 155 had no open dependencies.
 
@@ -1945,12 +1965,11 @@ item 27.
 | Copperhead parity | `src/router_grid.cpp`, `src/dru_rules.cpp`, `src/routing_plan.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/placer.cpp`, `src/placement_io.cpp`, `src/region_infer.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `src/power_planes.cpp`, `src/cli.cpp`, `tools/bench.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `bench/corpus/`, `docs/BENCHMARK_HISTORY.md`, `docs/OTHER_ROUTERS.md`, `README.md` | **103**, **106**, **109**, **110**, **111**, **112**, **113** | Pour costs, placement audits, pre-flight checks, verifier differences, CLI tools and designer survey |
 | workflow parity | `src/workflow_parity.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/thermal_dc.cpp`, `src/cli.cpp`, `src/router_cleanup.cpp`, `src/current_sizing.cpp`, `src/verify.cpp`, `src/router_grid.cpp`, `src/obstacles.cpp`, `src/router.cpp`, `src/board.cpp`, `src/region_infer.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/placement_io.cpp`, `src/placer.cpp`, `src/bus_guidance.cpp`, `src/dru_rules.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `tools/visual_report.py`, `tools/compare_routes.py`, `docs/PERFORMANCE.md`, `tests/test_board_audit.cpp`, `tests/test_thermal_dc.cpp` | **116**, **118**, **119**, **120**, **121**, **122**, **123** | Power-pour intrusion, checked width repair, point queries, detour/what-if diagnostics, manual pre-routes, assembly audit and bus swaps |
 | research round | `tools/gap_report.py`, `src/router_escape.cpp`, `src/router_grid.cpp`, `src/escape_lanes.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp`, `src/smooth.cpp`, `src/verify.cpp`, `src/conflict_sat.cpp`, `src/bus_guidance.cpp`, `src/bus_router.cpp`, `src/router_portfolio.cpp`, `src/router_endgame.cpp`, `src/cli.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/routing_plan.cpp`, `src/length_match.cpp`, `src/geometry.cpp`, `src/exact_copper_simd.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `include/kr/router.hpp`, `tools/heldout_corpus.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/determinism.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `fuzz/`, `bench/corpus/`, `bench/sweeps/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `kicad_plugin/hyperroute_ipc/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md` | **128**, **129**, **131**, **133**, **134**, **135**, **136**, **137**, **138**, **139**, **142**, **143**, **144**, **145**, **146**, **148**, **149**, **162** | The 2026-12-16 research round: why the last connections are open and three ways to close them, a larger and outside corpus, KiCad 11 and signed packages, route quality, two constraint audits, five verification additions and endgame memory and retries |
-| thermal and practice | `src/thermal_dc.cpp`, `include/kr/thermal_dc.hpp`, `include/kr/thermal_airflow.hpp`, `src/thermal_airflow.cpp`, `src/thermal_placement.cpp`, `src/place_route_loop.cpp`, `include/kr/place_route_loop.hpp`, `include/kr/part_data.hpp`, `src/part_data.cpp`, `tools/part_data_fetch.py`, `tests/test_thermal_dc.cpp`, `tests/test_thermal_placement.cpp`, `src/teardrops.cpp`, `include/kr/teardrops.hpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/cli.cpp`, `src/routing_plan.cpp`, `src/placer.cpp`, `tools/check_options.py`, `docs/USER_GUIDE.md`, `.github/workflows/ci.yml`, `bench/sweeps/` | **151**, **156** | The 2026-12-16 trawl of FYTA and Sculta: how heat enters and leaves the board in the thermal solver, and its verification and validation |
-| board inputs and review | `include/kr/board.hpp`, `src/board.cpp`, `include/kr/board_input.hpp`, `src/board_input.cpp`, `include/kr/cross_format.hpp`, `src/cross_format.cpp`, `src/cli.cpp`, `src/placement_io.cpp`, `src/place_route_loop.cpp`, `src/thermal_dc.cpp`, `src/thermal_placement.cpp`, `src/verify.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/audit_report.cpp`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_route_preview.py`, `tests/` | **169**, **171** | Footprint power, shared import checks, three independent reader modules, cross-format evidence, cooling contacts, finding locations and preview replay |
+| thermal and practice | `src/thermal_dc.cpp`, `include/kr/thermal_dc.hpp`, `include/kr/thermal_airflow.hpp`, `src/thermal_airflow.cpp`, `src/thermal_placement.cpp`, `src/place_route_loop.cpp`, `include/kr/place_route_loop.hpp`, `include/kr/part_data.hpp`, `src/part_data.cpp`, `tools/part_data_fetch.py`, `tests/test_thermal_dc.cpp`, `tests/test_thermal_placement.cpp`, `src/teardrops.cpp`, `include/kr/teardrops.hpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/cli.cpp`, `src/routing_plan.cpp`, `src/placer.cpp`, `tools/check_options.py`, `docs/USER_GUIDE.md`, `.github/workflows/ci.yml`, `bench/sweeps/` | **151** | The 2026-12-16 trawl of FYTA and Sculta: how heat enters and leaves the board in the thermal solver, and its verification and validation |
+| board inputs and review | `include/kr/board.hpp`, `src/board.cpp`, `include/kr/board_input.hpp`, `src/board_input.cpp`, `include/kr/cross_format.hpp`, `src/cross_format.cpp`, `src/cli.cpp`, `src/placement_io.cpp`, `src/place_route_loop.cpp`, `src/thermal_dc.cpp`, `src/thermal_contacts.cpp`, `src/thermal_placement.cpp`, `src/verify.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/audit_report.cpp`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_route_preview.py`, `tests/` | **171** | Footprint power, shared import checks, three independent reader modules, cross-format evidence, cooling contacts, finding locations and preview replay |
 | PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **177**, **179**, **181** and **183** | Coordinate shared CLI and report edits. |
 | layout gates and benchmarks | `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `src/board_audit.cpp`, `src/antipad_sliver_audit.cpp`, `src/fab_profile_audit.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/thermal_dc.cpp`, `src/current_sizing.cpp`, `src/diff_pair_inspector.cpp`, `src/length_match.cpp`, `src/routing_plan.cpp`, `src/teardrops.cpp`, `src/input_referee.cpp`, `src/cli.cpp`, `tools/other_routers.py`, `tools/bench.py`, `docs/OTHER_ROUTERS.md`, `bench/sweeps/`, `tests/` | **184**, **185**, **187**, **189** | External fixed-kit layout adapter, `gpuroute` comparator, circuit referee, `.kicad_pro` slash pre-flight, multi-net channel skew, Gerber sliver/surcharge checks and antipad plane-slot audits |
 | power intent and channels | `src/power_stage_pours.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `src/zone_signature.cpp`, `src/routing_plan.cpp`, `src/router.cpp`, `src/board_audit.cpp`, `src/commutation_loop.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/placer.cpp`, `src/region_infer.cpp`, `src/placement_io.cpp`, `src/cli.cpp`, `tools/placement_eval.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `docs/OTHER_ROUTERS.md`, `tests/` | **193**, **194**, **195**, **197** | Power-stage polygon bridges and priority-nested multilayer zone families, gate-drive return loops, Kelvin sense taps, ordered repeated-channel placement macros, commutation-loop inductance, semantic pin-1/polarity silkscreen checks and schematic-parity zone conversion gates |
-| assembly checks | `src/kicad_pcb.cpp`, `src/placement_io.cpp`, `src/assembly_placement_audit.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/audit_report.cpp`, `src/cli.cpp`, `tests/` | **199**, **200**, **201** | Variant parts lists, position files and tool access |
 
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
@@ -1994,9 +2013,9 @@ The longest chains, which set how soon each gap can close:
 - KRT feature parity: 56, 65, 66, 70, 72 (and 17, 68, 71, 72; and 56–60, 69, 72).
 - Placement with thermals: 42, 43, 44, then 47 or 48, then 49; and 49 also waits for 17.
 - Items 88 to 91, 93 and 97 are complete. Items 92 and 94 to 96 follow their parent items.
-- The research round (Phase U, items 127–149): 128 and 131 can use the item 127 ledger. 134, then 135; 138, then 139; 148, then 149; 130 and 147 are done; 20 and 7, then 137; 136, then 162 (decision 42). Thirteen Phase U items have no open dependency.
-- The FYTA and Sculta trawl (Phase V, items 150–161): items 150, 152 to 155 and 157 to 161 are done. Items 151 and 156 have no prerequisites.
-- Board inputs and review (Phase W). Items 163, 164, 165, 166, 167, 168 and 170 are done. Start 169 and 171 independently.
+- The research round (Phase U, items 127–149): 128 and 131 can use the item 127 ledger. 134, then 135; 138, then 139; 148, then 149; 130, 132 and 147 are done; 20 and 7, then 137; 136, then 162 (decision 42). Thirteen Phase U items have no open dependency.
+- The FYTA and Sculta trawl (Phase V, items 150–161): items 150 and 152 to 161 are done. Item 151 has no prerequisites.
+- Board inputs and review (Phase W). Items 163, 164, 165, 166, 167, 168, 169 and 170 are done. Start 171 independently.
 - PR follow-ups (Phase X). Items 174, 175, 176, 178, 180 and 182 are done. The current and placement checks meet at 179. Item 177 waits only for 5. Items 89 and 91 are complete. Item 179 waits for 17 and 177.
 - Layout gates and benchmarks (Phase Y). Items 186, 188, 190 and 191 are done. Start 184, 185, 187 and 189 independently.
 - Power intent and channels (Phase Z). Items 192, 196 and 198 are done. Start 193, 194, 195 and 197 independently.
@@ -9959,7 +9978,11 @@ Record signed local errors, worst probe, aggregate error, resolution and termina
 
 ### 156. Where each part's heat goes, and thermal what-if edits
 
-**Status:** open
+**Status:** done 2026-12-21
+
+**Result.** [PR #341](https://github.com/lfarrand/hyperroute/pull/341) adds heat paths and four independent edits to the C++ solver and the placement loop.
+The [gate replay](../bench/sweeps/2026-12-20_item156-verify/README.md) covers the known-current power fixture, both saved demo boards and the unrouted mixer in `missing` mode.
+The [user guide](USER_GUIDE.md#compare-thermal-edits-in-c) gives the calls and the report fields. All temperatures are simulated.
 
 **Why.** The solver's report gives totals for the board (`include/kr/thermal_dc.hpp:324-329`). It does not say how a hot part's heat leaves: through vias to the other side, sideways along the copper, through the laminate, or from the face above it. That split tells a designer whether more vias or more copper would help. FYTA reports it per part and solves named edits (a via array under a part, a layer made solid copper, another copper weight) to compare them part by part ([FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), rows 15 and 16). Item 121's what-if routes without optional parts and does not cover this.
 
@@ -10365,7 +10388,9 @@ writers and a fabrication release are outside this reader task.
 
 ### 169. Rated heatsinks and explicit chassis contacts
 
-**Status:** open
+**Status:** done 2026-12-20
+
+**Closeout (20 December 2026).** Added opt-in heatsink and chassis contacts in `include/kr/thermal_contacts.hpp` and `src/thermal_contacts.cpp`, with additive hooks in `thermal_dc` and `thermal_placement`. Active contacts attach package case nodes (`θJC`) or outer-face board regions to shared heatsink or lumped chassis nodes with constant or piecewise-linear natural-convection `R_sa(Q)` curves and explicit ambient or enclosure temperatures. Covered case and board areas are masked so natural convection and radiation are counted at most once. Unconfirmed, blocked, unfilled-gap, and zero-overlap contacts earn zero cooling credit. Invalid units, invalid parameters, missing targets, and forced airflow (deferred to item 154) are rejected cleanly with 11 documented `thermal_contact.*` codes. Reports give per-contact heat flow, sink node temperature, energy residual, explicit assumptions, and simulated temperature rises with and without the sink. Removing contacts restores the Item 152 and 153 baseline bit-for-bit. All reported temperatures are simulation results, not validated against hardware measurements.
 
 **Why.** Several parts can share a heatsink or conduct heat into a housing. Start this item
 when a documented assembly with contact data is available. Until then keep it open.
@@ -11070,7 +11095,20 @@ Add two LED fixtures with the cathode on opposite pad numbers and a third with c
 
 ### 199. Check the parts list for each assembly variant
 
-**Status:** open
+**Status:** done 2026-12-21
+
+**Result.** [PR #395](https://github.com/lfarrand/hyperroute/pull/395) adds the read-only [assembly check](USER_GUIDE.md#check-an-assembly-variant).
+Use `audit_assembly_variant` for the base or a named variant. Items 200 and 201 can use the same list.
+The check reads the effective overrides after a schematic update. It does not infer the source sheet from a reference.
+
+The synthetic tests check two sheet instances, opposite DNP overrides, alternate parts and BOM faults.
+KiCad 10.0.9 gave the same BOM and position sets for both synthetic variants with and without `--exclude-dnp`.
+On RoyalBlue54L-Feather, the sets matched all 59 BOM references and 50 position references.
+With `--exclude-dnp`, each set had the same 48 references.
+
+This comparison checks membership only. The demo lacks MPNs and the independent board audit reports DRC errors.
+The JSON and HTML reports matched byte for byte at one and four threads.
+The board bytes and the default golden sessions did not change.
 
 **Why.** The same board can give different lists of parts for purchase and machine placement.
 On [Cynthion r1.4.0](research/placemate-2026-12-21/NOTES.md), 13 footprints exclude position output alone.
@@ -11106,7 +11144,15 @@ One and four threads give identical reports for each input. The board and defaul
 
 ### 200. Check pick-and-place coordinates against the board
 
-**Status:** open
+**Status:** done 2026-12-21
+
+**Result.** [PR #398](https://github.com/lfarrand/hyperroute/pull/398) adds the [position check](USER_GUIDE.md#check-pick-and-place-coordinates).
+The check uses the variant from item 199 and the declared export profile.
+KiCad 10.0.9 exported the two-sided fixture in both units with both origins and both bottom X conventions.
+On StickHub, the two exports kept all 86 references. Only the 51 bottom X coordinates changed.
+With the incorrect profile, the check identified all 51 references. The separate board audit reported DRC errors.
+The audit reports the affected reference, source row and board object for each fault.
+The JSON and HTML reports match byte for byte at one and four threads.
 
 **Why.** A correct part count can hide a reflected bottom side or a wrong origin.
 On StickHub, `--bottom-negate-x` changes 51 X coordinates and keeps all 86 references.
@@ -11136,7 +11182,13 @@ One and four threads give identical reports. No check changes the board or the r
 
 ### 201. Check access for a vertical assembly tool
 
-**Status:** open
+**Status:** done 2026-12-21
+
+**Result.** [PR #397](https://github.com/lfarrand/hyperroute/pull/397) adds the [vertical access check](USER_GUIDE.md#check-vertical-tool-access).
+It uses the fitted parts from item 199, explicit rectangular bodies and a cylindrical tool.
+The synthetic connector blocks the resistor tool. Item 124 finds no heat or screw hazard on this board.
+The reverse order gives a cycle. A smaller tool permits both orders.
+The check replays each proposed order and leaves placement and copper unchanged.
 
 **Why.** Placemate shows a resistor below a light pipe. A change of view can reveal the resistor.
 It cannot tell the assembler if a tool can reach it. Item 124 checks heat and screw clearance.

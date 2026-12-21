@@ -22,6 +22,7 @@ add_executable(kr_tests
   test_current_infer.cpp
   test_part_data.cpp
   test_thermal_airflow.cpp
+  test_thermal_contacts.cpp
   test_thermal_dc.cpp
   test_thermal_validation.cpp
   test_thermal_verification.cpp
@@ -91,6 +92,9 @@ add_executable(kr_tests
   test_via_renegotiate.cpp
   test_region_infer.cpp
   test_placement_intent.cpp
+  test_tool_access_audit.cpp
+  test_assembly_variant.cpp
+  test_pick_and_place_audit.cpp
   test_assembly_placement_audit.cpp
   test_escape_lanes.cpp
   test_gpu_mis.cpp
@@ -223,6 +227,10 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_fab_rules COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_fab_rules.py)
   # Plan item 72 (PR 2): KiCad IPC plugin 8-tab headless state, settings persistence, JSON plan & preview integration.
   add_test(NAME python_plugin_tabs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_plugin_tabs.py)
+  add_test(NAME python_assembly_variant COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_assembly_variant.py)
+  set_tests_properties(python_assembly_variant PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_positions COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_pick_and_place.py)
+  set_tests_properties(python_positions PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_operating_power COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_operating_power.py)
   set_tests_properties(python_operating_power PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>")
   # Plan item 65 (PR 3): 29-board native .kicad_pcb lossless round-trip, silkscreen, DRC & DSN parity.
