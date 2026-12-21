@@ -61,6 +61,7 @@ add_library(kr_core STATIC
   src/net_bounds.cpp
   src/audit_report.cpp
   src/conflict_sat.cpp
+  src/unrouted_explain.cpp
   src/region_infer.cpp
   src/floorplan_svg.cpp
   src/thermal_placement.cpp
