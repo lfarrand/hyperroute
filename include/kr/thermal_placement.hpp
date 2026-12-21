@@ -109,6 +109,12 @@ struct ThermalPlacementOptions {
 
     // Use the board outline, cutouts and fixed temperatures for the response samples.
     bool empirical_green = false;
+
+    // Optional forced-air cooling for ranking-only placement (Plan Item 154).
+    // Zero air speed reproduces still-air placement bit for bit.
+    double air_speed_m_s = 0.0;
+    double air_angle_deg = 0.0;
+    double air_channel_height_m = kDefaultAirChannelHeightM;
 };
 
 // ---------------------------------------------------------------------------

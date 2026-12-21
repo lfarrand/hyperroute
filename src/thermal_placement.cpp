@@ -180,6 +180,14 @@ bool validate_thermal_options(const ThermalPlacementOptions& opt, std::string& e
         err = "threads must be at least 1";
         return false;
     }
+    if (!validate_forced_air_params(
+            opt.air_speed_m_s,
+            opt.air_angle_deg,
+            opt.air_channel_height_m,
+            ForcedAirConvectionMode::MixedWithNatural,
+            err)) {
+        return false;
+    }
     return true;
 }
 
@@ -457,7 +465,11 @@ PreparedThermalDcModel build_thermal_dc_model(
     ThermalDcBoard& dc = prep.board;
     dc.domain_um = domain;
     dc.stackup = copper.stackup;
-    dc.materials.film_coeff_w_m2k = opt.film_coeff_w_m2k;
+    dc.materials.film_coeff_w_m2k =
+        opt.air_speed_m_s > 0.0
+            ? forced_air_placement_film_w_m2k(
+                  domain, opt.air_speed_m_s, opt.air_angle_deg, opt.film_coeff_w_m2k)
+            : opt.film_coeff_w_m2k;
     dc.materials.ambient_c = opt.ambient_temp_c;
     dc.pours = copper.pours;
     dc.tracks = copper.tracks;
@@ -1314,6 +1326,19 @@ ThermalSuperpositionResult evaluate_thermal_superposition(
                     }
                 }
 
+                if (options.air_speed_m_s > 0.0) {
+                    if (i == j) {
+                        k_ij *= forced_air_placement_self_factor(
+                            kernel.domain_um, pi.footprint,
+                            options.air_speed_m_s, options.air_angle_deg);
+                    } else {
+                        k_ij += forced_air_placement_advection_c_per_w(
+                            pj.pos_um, pj.footprint, pi.side == pj.side,
+                            pi.pos_um, pi.footprint,
+                            options.air_speed_m_s, options.air_angle_deg,
+                            options.air_channel_height_m);
+                    }
+                }
                 const double contrib = pj.power_w * k_ij;
                 if (i == j) {
                     self_rise = contrib;
@@ -1475,7 +1500,18 @@ ThermalSolveResult solve_placement_thermal_full(
         prep.board.thermal_outline_um = board.outline_um;
         prep.board.thermal_cutouts_um = board.cutouts_um;
     }
-    return solve_thermal_steady(prep.board, make_dc_options(options));
+    ThermalDcOptions dc_opt = make_dc_options(options);
+    if (options.air_speed_m_s > 0.0) {
+        NaturalSurfaceLoss sl;
+        sl.orientation = BoardOrientation::TopUp;
+        sl.emissivity = 0.9;
+        sl.air_speed_m_s = options.air_speed_m_s;
+        sl.air_angle_deg = options.air_angle_deg;
+        sl.air_channel_height_m = options.air_channel_height_m;
+        sl.convection_mode = ForcedAirConvectionMode::MixedWithNatural;
+        dc_opt.surface_loss = sl;
+    }
+    return solve_thermal_steady(prep.board, dc_opt);
 }
 
 FullSolveCorrection compute_full_solver_correction(
