@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/board_audit.hpp"
+#include "kr/copperhead_parity.hpp"
+#include "kr/placement_io.hpp"
 
 #include <algorithm>
 #include <array>
@@ -4225,6 +4227,184 @@ HygieneAuditReport audit_board_hygiene(const KiCadPcb& pcb,
         if (!b_gen_masks.empty()) check_generated_mask_face("B.Mask", "B.Cu", b_gen_masks, b_cu_copper);
     }
 
+    // 11. Silkscreen text checks: text height < 0.8 mm and visible text under a part body.
+    if (options.check_silkscreen_text_height || options.check_silkscreen_under_body) {
+        struct PartBodyBox {
+            std::string ref;
+            std::string silk_layer;  // "F.SilkS" or "B.SilkS"
+            Box bbox_um;
+        };
+        std::vector<PartBodyBox> part_bodies;
+        if (options.check_silkscreen_under_body && pcb.root.is_list) {
+            for (const auto& fp : pcb.footprints) {
+                if (fp.top_level_index == 0 || fp.top_level_index >= pcb.root.size()) continue;
+                const KiCadSExpr& fp_node = pcb.root.items[fp.top_level_index];
+                const bool on_back = (fp.layer == "B.Cu");
+                const std::string fab_layer = on_back ? "B.Fab" : "F.Fab";
+                const std::string crtyd_layer = on_back ? "B.CrtYd" : "F.CrtYd";
+                const std::string silk_layer = on_back ? "B.SilkS" : "F.SilkS";
+
+                Box fab_bb;
+                Box crtyd_bb;
+                for (std::size_t ci = 1; ci < fp_node.size(); ++ci) {
+                    const KiCadSExpr& ch = fp_node.items[ci];
+                    if (!ch.is_list) continue;
+                    const std::string& h = ch.head();
+                    if (h != "fp_line" && h != "fp_rect" && h != "fp_poly" && h != "fp_circle") continue;
+                    const auto* ln = ch.find("layer");
+                    if (!ln || ln->size() < 2) continue;
+                    const std::string lay = ln->atom_at(1);
+                    Box* target_bb = (lay == fab_layer) ? &fab_bb : (lay == crtyd_layer ? &crtyd_bb : nullptr);
+                    if (!target_bb) continue;
+                    auto add_local_pt = [&](double lx_mm, double ly_mm) {
+                        const Vec2 w = fp.position_um + kicad_rotate(Vec2{lx_mm * 1000.0, ly_mm * 1000.0}, fp.rotation_deg);
+                        target_bb->add(w);
+                    };
+                    if (h == "fp_line" || h == "fp_rect") {
+                        const auto* sn = ch.find("start");
+                        const auto* en = ch.find("end");
+                        if (sn && en && sn->size() >= 3 && en->size() >= 3) {
+                            const double x0 = sn->number_at(1), y0 = sn->number_at(2);
+                            const double x1 = en->number_at(1), y1 = en->number_at(2);
+                            add_local_pt(x0, y0);
+                            add_local_pt(x1, y1);
+                            if (h == "fp_rect") {
+                                add_local_pt(x0, y1);
+                                add_local_pt(x1, y0);
+                            }
+                        }
+                    } else if (h == "fp_circle") {
+                        const auto* cn = ch.find("center");
+                        const auto* en = ch.find("end");
+                        if (cn && en && cn->size() >= 3 && en->size() >= 3) {
+                            const Vec2 c{cn->number_at(1) * 1000.0, cn->number_at(2) * 1000.0};
+                            const Vec2 e{en->number_at(1) * 1000.0, en->number_at(2) * 1000.0};
+                            const double r = norm(e - c);
+                            const Vec2 wc = fp.position_um + kicad_rotate(c, fp.rotation_deg);
+                            target_bb->add(Box{wc.x - r, wc.y - r, wc.x + r, wc.y + r});
+                        }
+                    } else if (h == "fp_poly") {
+                        if (const auto* pts = ch.find("pts")) {
+                            for (const auto* xy : pts->find_all("xy")) {
+                                if (xy->size() >= 3) add_local_pt(xy->number_at(1), xy->number_at(2));
+                            }
+                        }
+                    }
+                }
+                const Box chosen = !fab_bb.empty() ? fab_bb : crtyd_bb;
+                if (!chosen.empty()) {
+                    part_bodies.push_back({fp.reference, silk_layer, chosen});
+                }
+            }
+        }
+
+        auto is_hidden_text = [](const KiCadSExpr& node) -> bool {
+            if (const auto* hn = node.find("hide")) {
+                if (hn->size() == 1 || hn->atom_at(1) == "yes" || hn->atom_at(1) == "true") return true;
+            }
+            if (const auto* eff = node.find("effects")) {
+                if (const auto* eh = eff->find("hide")) {
+                    if (eh->size() == 1 || eh->atom_at(1) == "yes" || eh->atom_at(1) == "true") return true;
+                }
+            }
+            for (std::size_t k = 1; k < node.size(); ++k) {
+                if (!node.items[k].is_list && node.items[k].atom == "hide") return true;
+            }
+            return false;
+        };
+
+        auto extract_text_height_um = [](const KiCadSExpr& node) -> std::optional<double> {
+            const auto* eff = node.find("effects");
+            if (!eff) return std::nullopt;
+            const auto* font = eff->find("font");
+            if (!font) return std::nullopt;
+            const auto* sz = font->find("size");
+            if (!sz || sz->size() < 3) return std::nullopt;
+            const double h_mm = sz->number_at(1);
+            const double w_mm = sz->number_at(2);
+            const double eff_mm = (h_mm > 0.0 && w_mm > 0.0) ? std::min(h_mm, w_mm) : std::max(h_mm, w_mm);
+            if (!(eff_mm > 0.0) || !std::isfinite(eff_mm)) return std::nullopt;
+            return eff_mm * 1000.0;
+        };
+
+        auto check_silk_text_item = [&](const KiCadSExpr& node,
+                                        const std::string& label,
+                                        Vec2 world_pos_um,
+                                        std::size_t elem_idx) {
+            if (is_hidden_text(node)) return;
+            const auto* ln = node.find("layer");
+            if (!ln || ln->size() < 2) return;
+            const std::string lay = ln->atom_at(1);
+            if (lay != "F.SilkS" && lay != "B.SilkS") return;
+
+            if (options.check_silkscreen_text_height) {
+                const auto h_um = extract_text_height_um(node);
+                if (h_um.has_value() && *h_um < options.silkscreen_min_text_height_um - kEpsUm) {
+                    HygieneFinding f;
+                    f.kind = HygieneKind::SilkscreenHazard;
+                    f.severity = "warning";
+                    f.layer = lay;
+                    f.pos_um = world_pos_um;
+                    f.measured_value = *h_um;
+                    f.threshold_value = options.silkscreen_min_text_height_um;
+                    f.reference = label;
+                    f.element_index = elem_idx;
+                    f.reason = "silkscreen text " + label + " height is " + format_num(*h_um, 1) +
+                               " um (required >= " + format_num(options.silkscreen_min_text_height_um, 1) + " um)";
+                    record_finding(report, std::move(f));
+                }
+            }
+            if (options.check_silkscreen_under_body) {
+                for (const auto& body : part_bodies) {
+                    if (body.silk_layer != lay) continue;
+                    if (world_pos_um.x >= body.bbox_um.x0 + kEpsUm &&
+                        world_pos_um.x <= body.bbox_um.x1 - kEpsUm &&
+                        world_pos_um.y >= body.bbox_um.y0 + kEpsUm &&
+                        world_pos_um.y <= body.bbox_um.y1 - kEpsUm) {
+                        HygieneFinding f;
+                        f.kind = HygieneKind::SilkscreenHazard;
+                        f.severity = "warning";
+                        f.layer = lay;
+                        f.pos_um = world_pos_um;
+                        f.reference = label + " under " + body.ref;
+                        f.element_index = elem_idx;
+                        f.reason = "silkscreen text " + label + " lies under part body " + body.ref;
+                        record_finding(report, std::move(f));
+                        break;
+                    }
+                }
+            }
+        };
+
+        std::size_t text_idx = 0;
+        if (pcb.root.is_list) {
+            for (const auto* gt : pcb.root.find_all("gr_text")) {
+                const auto* at = gt->find("at");
+                if (!at || at->size() < 3) continue;
+                const Vec2 wp{at->number_at(1) * 1000.0, at->number_at(2) * 1000.0};
+                const std::string lbl = "gr_text:" + (gt->size() >= 2 ? gt->atom_at(1) : std::string("text"));
+                check_silk_text_item(*gt, lbl, wp, text_idx++);
+            }
+            for (const auto& fp : pcb.footprints) {
+                if (fp.top_level_index == 0 || fp.top_level_index >= pcb.root.size()) continue;
+                const KiCadSExpr& fp_node = pcb.root.items[fp.top_level_index];
+                for (std::size_t ci = 1; ci < fp_node.size(); ++ci) {
+                    const KiCadSExpr& ch = fp_node.items[ci];
+                    if (!ch.is_list) continue;
+                    const std::string& h = ch.head();
+                    if (h != "fp_text" && h != "property") continue;
+                    const auto* at = ch.find("at");
+                    if (!at || at->size() < 3) continue;
+                    const Vec2 local{at->number_at(1) * 1000.0, at->number_at(2) * 1000.0};
+                    const Vec2 wp = fp.position_um + kicad_rotate(local, fp.rotation_deg);
+                    const std::string tkey = (ch.size() >= 2) ? ch.atom_at(1) : h;
+                    const std::string lbl = fp.reference + ":" + tkey;
+                    check_silk_text_item(ch, lbl, wp, text_idx++);
+                }
+            }
+        }
+    }
+
     // Sort findings deterministically (stable_sort preserves deterministic order on tied keys).
     std::stable_sort(report.findings.begin(), report.findings.end(),
                      [](const HygieneFinding& a, const HygieneFinding& b) {
@@ -4860,6 +5040,10 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
     }
 
     out.verdict_name = board_verdict_name(out.verdict);
+    if (!input.checks_not_run.empty()) {
+        std::set<std::string> dedup(input.checks_not_run.begin(), input.checks_not_run.end());
+        out.checks_not_run.assign(dedup.begin(), dedup.end());
+    }
     return out;
 }
 
@@ -4868,6 +5052,104 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
 // ---------------------------------------------------------------------------
 
 namespace {
+
+using Points = std::vector<Vec2>;
+
+bool valid_position(Vec2 p) {
+    return std::isfinite(p.x) && std::isfinite(p.y);
+}
+
+// Return the area only for a simple loop. A crossing can cancel part of the
+// signed area. Do not treat this as a small loop.
+std::optional<double> simple_loop_area(const Points& points) {
+    double twice_area = 0;
+    const auto n = points.size();
+    for (std::size_t i = 0; i < n; ++i) {
+        const auto a = points[i], b = points[(i + 1) % n];
+        if (norm(b - a) == 0) return std::nullopt;
+        for (std::size_t j = i + 2; j < n; ++j) {
+            if (i == 0 && j == n - 1) continue;
+            if (segments_intersect(a, b, points[j], points[(j + 1) % n])) return std::nullopt;
+        }
+        twice_area += cross(a - points[0], b - points[0]);
+    }
+    if (twice_area == 0 || !std::isfinite(twice_area)) return std::nullopt;
+    return std::abs(twice_area) / 2e6;
+}
+
+using Footprints = std::map<std::string, const KiCadFootprint*>;
+
+const KiCadFootprint* lookup_part(const Footprints& parts, const std::string& ref) {
+    const auto it = parts.find(ref);
+    return it == parts.end() ? nullptr : it->second;
+}
+
+void measure_loop(const Footprints& parts, const HotLoopIntent& loop, PlacementMeasurement& row) {
+    // Limit both the number of segments and the complete Cartesian product.
+    // Never use a partial search to report a minimum.
+    if (loop.contacts.size() < 3 || loop.contacts.size() > 32) {
+        row.reason = "A loop needs 3 to 32 contacts";
+        return;
+    }
+    std::vector<Points> choices;
+    std::size_t count = 1;
+    for (const auto& contact : loop.contacts) {
+        const auto* part = lookup_part(parts, contact.reference);
+        Points pads;
+        if (part && !contact.net.empty()) {
+            for (const auto& pad : part->pads) {
+                if (pad.net_name != contact.net) continue;
+                if (!valid_position(pad.position_um)) {
+                    row.reason = "Invalid pad position";
+                    return;
+                }
+                pads.push_back(pad.position_um);
+            }
+        }
+        if (pads.empty()) {
+            row.reason = "Missing or ambiguous loop contact";
+            return;
+        }
+        if (pads.size() > 4096 / count) {
+            row.reason = "More than 4096 pad combinations";
+            return;
+        }
+        count *= pads.size();
+        choices.push_back(std::move(pads));
+    }
+
+    Points vertices(choices.size());
+    for (std::size_t k = 0; k < count; ++k) {
+        auto index = k;
+        for (std::size_t i = 0; i < choices.size(); ++i) {
+            vertices[i] = choices[i][index % choices[i].size()];
+            index /= choices[i].size();
+        }
+        const auto area = simple_loop_area(vertices);
+        if (area && (!row.measured || *area < *row.measured)) row.measured = area;
+    }
+    if (!row.measured) row.reason = "No simple loop with positive area";
+}
+
+// Andrew's monotone chain. Collinear sets have no interior.
+Points block_hull(Points points) {
+    std::sort(points.begin(), points.end(), [](Vec2 a, Vec2 b) {
+        return std::tie(a.x, a.y) < std::tie(b.x, b.y);
+    });
+    Points hull;
+    for (int pass = 0; pass < 2; ++pass) {
+        const auto start = hull.size();
+        for (Vec2 p : points) {
+            while (hull.size() >= start + 2 &&
+                   cross(hull.back() - hull[hull.size() - 2], p - hull.back()) <= 0)
+                hull.pop_back();
+            hull.push_back(p);
+        }
+        if (!hull.empty()) hull.pop_back();
+        std::reverse(points.begin(), points.end());
+    }
+    return hull;
+}
 
 // Use chords only for contour orientation and nesting. The original arc gives
 // the radius and the two tangents, so a smooth join has no artificial corner.
@@ -4991,6 +5273,126 @@ std::vector<OutlineLoop> outline_loops(const std::vector<OutlineEdge>& edges, in
 
 }  // namespace
 
+PlacementAudit audit_placement_intent(const KiCadPcb& pcb, const PlacementIntent& intent) {
+    PlacementAudit result;
+    if (intent.hot_loops.empty() && intent.chains.empty() && intent.blocks.empty() &&
+        intent.crystal_min_edge_mm.empty() && intent.radio_max_edge_mm.empty()) return result;
+
+    Footprints parts;
+    for (const auto& fp : pcb.footprints) {
+        if (fp.reference.empty()) continue;
+        auto [it, unique] = parts.emplace(fp.reference, &fp);
+        if (!unique || !valid_position(fp.position_um)) it->second = nullptr;
+    }
+    auto positions = [&](const std::vector<std::string>& refs) {
+        Points points;
+        for (const auto& ref : refs) {
+            const auto* part = lookup_part(parts, ref);
+            if (!part) return Points{};
+            points.push_back(part->position_um);
+        }
+        return points;
+    };
+    auto add = [&](std::string check, const std::string& subject, std::string unit,
+                   double limit, bool minimum = false) -> PlacementMeasurement& {
+        result.push_back({std::move(check), subject, std::move(unit), minimum ? ">=" : "<=",
+                          std::nullopt, limit, "skipped", ""});
+        return result.back();
+    };
+    for (const auto& loop : intent.hot_loops)
+        measure_loop(parts, loop, add("hot_loop_area", loop.name, "mm2", loop.max_area_mm2));
+
+    for (const auto& chain : intent.chains) {
+        const auto points = positions(chain.references);
+        add("chain_order", chain.name, "reversals", 0);
+        auto& detour = add("chain_detour", chain.name, "ratio", chain.max_detour_ratio);
+        auto& order = result[result.size() - 2];
+        if (points.size() < 3 || norm(points.back() - points.front()) == 0) {
+            order.reason = detour.reason = "Need three or more parts and distinct end positions";
+            continue;
+        }
+        const auto axis = points.back() - points.front();
+        double length = 0, reversals = 0;
+        for (std::size_t i = 1; i < points.size(); ++i) {
+            const auto step = points[i] - points[i - 1];
+            length += norm(step);
+            if (dot(step, axis) < 0) ++reversals;
+        }
+        order.measured = reversals;
+        detour.measured = length / norm(axis);
+    }
+
+    if (!intent.crystal_min_edge_mm.empty() || !intent.radio_max_edge_mm.empty()) {
+        const auto board = extract_placement_board(pcb);
+        auto edge = [&](const auto& limits, bool crystal) {
+            for (const auto& [ref, limit] : limits) {
+                auto& row = add(crystal ? "crystal_edge" : "radio_edge", ref, "mm", limit, crystal);
+                const auto* fp = lookup_part(parts, ref);
+                if (!fp || board.outlines.size() != 1 || !board.warnings.empty() ||
+                    !board.inside_outline(fp->position_um)) {
+                    row.reason = "Need one closed outline and a unique part on the board";
+                    continue;
+                }
+                row.measured = dist_point_polyline_closed(fp->position_um, board.outlines.front()) / 1000;
+            }
+        };
+        edge(intent.crystal_min_edge_mm, true);
+        edge(intent.radio_max_edge_mm, false);
+    }
+
+    for (const auto& block : intent.blocks) {
+        const auto hull = block_hull(positions(block.members));
+        for (const auto& ref : block.foreign_parts) {
+            auto& row = add("foreign_block_intrusion", block.name + "/" + ref, "mm", 0);
+            const auto* fp = lookup_part(parts, ref);
+            if (!fp || hull.size() < 3 ||
+                std::find(block.members.begin(), block.members.end(), ref) != block.members.end()) {
+                row.reason = "Need a valid block hull and a separate foreign part";
+                continue;
+            }
+            row.measured = point_in_polygon(fp->position_um, hull)
+                               ? dist_point_polyline_closed(fp->position_um, hull) / 1000 : 0;
+        }
+    }
+
+    for (auto& row : result) {
+        if (!std::isfinite(*row.permitted) || *row.permitted < 0) {
+            row.permitted.reset();
+            row.reason = "Invalid design limit";
+        } else if (row.measured && std::isfinite(*row.measured)) {
+            const bool pass = row.comparison == ">=" ? *row.measured >= *row.permitted
+                                                      : *row.measured <= *row.permitted;
+            row.status = pass ? "pass" : "fail";
+        } else if (row.reason.empty()) {
+            row.reason = "Invalid geometry";
+        }
+        if (row.status == "skipped") row.measured.reset();
+    }
+    return result;
+}
+
+std::string format_placement_audit_json(const PlacementAudit& audit) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << std::setprecision(std::numeric_limits<double>::max_digits10) << "[";
+    for (const auto& row : audit) {
+        if (&row != &audit.front()) o << ",";
+        o << "{\"check\":" << json_escape(row.check)
+          << ",\"subject\":" << json_escape(row.subject)
+          << ",\"unit\":" << json_escape(row.unit)
+          << ",\"comparison\":" << json_escape(row.comparison)
+          << ",\"measured\":";
+        if (row.measured) o << *row.measured;
+        else o << "null";
+        o << ",\"permitted\":";
+        if (row.permitted) o << *row.permitted;
+        else o << "null";
+        o << ",\"status\":" << json_escape(row.status)
+          << ",\"reason\":" << json_escape(row.reason) << "}";
+    }
+    return o.str() + "]";
+}
+
 InsideCornerReport audit_inside_corners(const KiCadPcb& pcb, double min_radius_um) {
     InsideCornerReport report;
     report.min_radius_um = min_radius_um;
@@ -5067,8 +5469,21 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.read_only = true;
     report.stackup_impedances = solve_stackup_impedances(pcb.stackup, options.impedance_request);
     report.si = audit_board_signal_integrity(pcb, rules, options.si);
+    {
+        const TwoLayerReturnPathMetrics tlrp = audit_two_layer_return_path(pcb, options.si.reference_nets);
+        if (tlrp.applicable) {
+            report.si.two_layer_return_path = tlrp;
+        }
+    }
     report.hygiene = audit_board_hygiene(pcb, rules, options.hygiene);
+    report.antipad_sliver = audit_antipad_slots_and_etch_slivers(pcb, rules, options.antipad_sliver);
+    report.commutation_loops =
+        audit_commutation_loops(pcb, rules, options.commutation_loops, &report.antipad_sliver);
+    report.placement_intent = audit_placement_intent(pcb, options.placement_intent);
+    report.assembly_placement = audit_assembly_placement(pcb, options.assembly_placement);
     report.inside_corners = audit_inside_corners(pcb, options.min_inside_radius_um);
+    report.fab_profile = audit_board_fab_profile(pcb, options.fab_profile);
+    report.zone_signature = compute_board_zone_signature(pcb);
     if (!options.net_bounds.empty()) report.net_bounds = audit_net_bounds(pcb, options.net_bounds);
     if (!options.zone_families.empty()) {
         report.power_stage_pours = audit_power_stage_pours(pcb, options.zone_families, rules);
@@ -5079,6 +5494,19 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.finding_witnesses =
         build_finding_witness_bundle(pcb, report, nullptr, nullptr, options.witness_options);
     return report;
+}
+
+ZoneComparisonReport audit_zone_conversion_parity(const KiCadPcb& before_pcb,
+                                                  const KiCadPcb& after_pcb) {
+    ZoneComparisonOptions opt;
+    opt.check_filled_parity = true;
+    return compare_pcb_zones(before_pcb, after_pcb, opt);
+}
+
+ZoneComparisonReport audit_zone_conversion_parity(const KiCadPcb& before_pcb,
+                                                  const KiCadPcb& after_pcb,
+                                                  const ZoneComparisonOptions& options) {
+    return compare_pcb_zones(before_pcb, after_pcb, options);
 }
 
 namespace {
@@ -5303,7 +5731,32 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
           << "\"reason\":" << json_escape(r.reason)
           << "}" << (i + 1 < report.si.return_via_findings.size() ? "," : "") << "\n";
     }
-    o << "    ]\n";
+    o << "    ]";
+    if (report.si.two_layer_return_path.has_value()) {
+        const auto& tl = *report.si.two_layer_return_path;
+        o << ",\n    \"two_layer_return_path\": {"
+          << "\"applicable\": " << (tl.applicable ? "true" : "false") << ", "
+          << "\"bottom_layer_signal_length_mm\": " << json_num(tl.bottom_layer_signal_length_mm, 4) << ", "
+          << "\"total_signal_length_mm\": " << json_num(tl.total_signal_length_mm, 4) << ", "
+          << "\"bottom_signal_ratio\": " << json_num(tl.bottom_signal_ratio, 4) << ", "
+          << "\"bottom_signal_segment_count\": " << tl.bottom_signal_segment_count << ", "
+          << "\"connector_radius_mm\": " << json_num(tl.connector_radius_mm, 3) << ", "
+          << "\"total_connectors\": " << tl.total_connectors << ", "
+          << "\"connectors_with_stitching\": " << tl.connectors_with_stitching << ", "
+          << "\"connectors_missing_stitching\": " << tl.connectors_missing_stitching << ", "
+          << "\"connectors\": [";
+        for (std::size_t ci = 0; ci < tl.connectors.size(); ++ci) {
+            const auto& cm = tl.connectors[ci];
+            if (ci) o << ", ";
+            o << "{\"ref\": " << json_escape(cm.ref)
+              << ", \"stitching_vias_within_radius\": " << cm.stitching_vias_within_radius
+              << ", \"nearest_stitch_via_mm\": " << json_opt_num(cm.nearest_stitch_via_mm, 1.0, 4)
+              << ", \"meets_minimum\": " << (cm.meets_minimum ? "true" : "false") << "}";
+        }
+        o << "]}\n";
+    } else {
+        o << "\n";
+    }
     o << "  },\n";
 
     // Hygiene audit.
@@ -5357,12 +5810,24 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     }
     o << "  ],\n";
 
+    o << "  \"antipad_sliver_audit\": "
+      << format_antipad_sliver_audit_json(report.antipad_sliver, 2) << ",\n";
+    o << "  \"assembly_placement\": "
+      << format_assembly_placement_audit_json(report.assembly_placement) << ",\n";
+    o << "  \"commutation_loop_audit\": "
+      << format_commutation_loop_audit_json(report.commutation_loops, 2) << ",\n";
+    if (!report.placement_intent.empty())
+        o << "  \"placement_intent\": " << format_placement_audit_json(report.placement_intent) << ",\n";
     o << "  \"inside_corners\": " << format_inside_corners_json(report.inside_corners) << ",\n";
+    o << "  \"fab_profile\": " << format_fab_profile_audit_json(report.fab_profile) << ",\n";
     o << "  \"finding_witnesses\": " << format_finding_witness_bundle_json(report.finding_witnesses) << ",\n";
     if (!report.net_bounds.empty())
         o << "  \"net_bounds\": " << format_net_bounds_json(report.net_bounds) << ",\n";
     if (report.power_stage_pours.enabled)
         o << "  \"power_stage_pours\": " << format_power_stage_audit_json(report.power_stage_pours) << ",\n";
+
+    if (!report.zone_signature.zones.empty())
+        o << "  \"zone_signature\": " << report.zone_signature.to_json() << ",\n";
 
     // Single designer verdict.
     o << "  \"verdict\": ";
@@ -5378,6 +5843,11 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
         for (std::size_t i = 0; i < v.reasons.size(); ++i) {
             if (i) o << ",";
             o << json_escape(v.reasons[i]);
+        }
+        o << "],\"checks_not_run\":[";
+        for (std::size_t i = 0; i < v.checks_not_run.size(); ++i) {
+            if (i) o << ",";
+            o << json_escape(v.checks_not_run[i]);
         }
         o << "]}\n";
     } else {

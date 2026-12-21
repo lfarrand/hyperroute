@@ -64,7 +64,7 @@ struct PlannedPlaneZone {
     double min_thickness_um = 200.0;
     double thermal_gap_um = 250.0;
     double thermal_bridge_width_um = 300.0;
-    std::string connect_pads_mode = "thermal";        // "thermal" or "yes"
+    std::string connect_pads_mode = "thermal";        // "thermal", "yes", or "thru_hole_only"
     double copper_thickness_um = 35.0;
     std::string copper_thickness_source = "default";  // "stackup" or "default"
     // Simple non-self-intersecting zone outline polygon in DSN coordinates (um, y up).

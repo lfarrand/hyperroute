@@ -34,6 +34,8 @@
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/diff_pair_tuner.hpp"
 #include "kr/dsn_reader.hpp"
+#include "kr/gerber_reader.hpp"
+#include "kr/input_referee.hpp"
 #include "kr/thermal_dc.hpp"
 #include "dc_cases.hpp"
 #include "kr/kicad_pcb.hpp"
@@ -43,6 +45,7 @@
 #include "kr/place_route_loop.hpp"
 #include "kr/placement_reuse.hpp"
 #include "kr/power_planes.hpp"
+#include "kr/copperhead_parity.hpp"
 #include "kr/router.hpp"
 #include "kr/routing_plan.hpp"
 #include "kr/ses_reader.hpp"
@@ -79,15 +82,21 @@ const char* kUsage = "hyperroute " KR_VERSION R"( - HyperRoute: hyper-accelerate
 Usage:
   hyperroute --input board.dsn --output board.ses [options]
   hyperroute --input board.kicad_pcb --inspect-diff-pair NAME [--report out.json]
+  hyperroute --inspect-gerber PATH [--report out.json]
   hyperroute --input board.kicad_pcb (--tune-diff-pair NAME | --pin-swap REF:PAD,PAD)
              [--output new.kicad_pcb] [--report out.json]
   hyperroute --input board.kicad_pcb (--preflight | --infer-currents | --part-data CACHE) [--report out.json]
   hyperroute --match-lengths board.kicad_pcb [--output tuned.kicad_pcb] [--time-matching]
              [--length-group SPEC]... [--length-report out.json]
   hyperroute --pcb-in board.kicad_pcb --audit-board [--pcb-out out.kicad_pcb] [--add-teardrops]
-             [--repair-hygiene] [--max-drill-mm N] [--return-via-mm N] [--audit-json out.json] [--report-html out.html]
-  hyperroute --pcb-in board.kicad_pcb --place missing|all [--floorplan fp.json] [--place-rounds N]
-             [--pcb-out out.kicad_pcb] [--place-report out.json]
+             [--repair-hygiene] [--max-drill-mm N] [--return-via-mm N] [--solder-heat-near-mm N]
+             [--hole-head-clear-mm N] [--audit-json out.json] [--report-html out.html]
+  hyperroute --pcb-in after.kicad_pcb --verify-against-input before.kicad_pcb [--eco-in eco.json]
+             [--report out.json]
+  hyperroute --pcb-in board.kicad_pcb --floorplan-svg out.svg [--floorplan fp.json] [--report regions.json]
+  hyperroute --pcb-in board.kicad_pcb --place missing|all [--place-only]
+             [--place-weights inferred|uniform] [--place-seed N] [--floorplan fp.json]
+             [--place-rounds N] [--pcb-out out.kicad_pcb] [--place-report out.json]
   hyperroute --pcb-in new.kicad_pcb --reuse-layout old.kicad_pcb [--reuse-variant keep|pull|ignore]
              [--floorplan fp.json] [--pcb-out out.kicad_pcb] [--place-report delta.json]
   hyperroute --save-plan plan.json [options]
@@ -145,15 +154,26 @@ Options:
   --stitch-spacing-mm N  deterministic plane stitching via grid spacing in mm bridging same-net
                          plane layers plus ground return vias beside signal vias (default 0 = off,
                          or 0.5..1000)
+  --auto-stitch          automatic ground stitching pitch (2-5 mm from board size) avoiding
+                         foreign copper pours (default off)
+  --power-width-fallback retry incomplete wide power nets at netclass width, keep the better
+                         result, and report nets left narrow (default off)
   --obstacle-zones       treat pre-existing foreign copper pour zones as explicit hard copper
                          obstacles so signal tracks never slice through kept zones (default off)
   --pcb-in FILE          optional native .kicad_pcb input for stackup copper-thickness reporting
                          and lossless zone/track/via write-back with --pcb-out
   --pcb-out FILE         write a lossless native .kicad_pcb (requires --pcb-in) containing all
                          generated power-plane zones plus routed tracks and vias
+  --verify-against-input FILE  Compare a native board against reference input FILE. Use with
+                         --pcb-in (read-only) or before --pcb-out write-back.
+  --eco-in FILE          Read authorized pin or equal-part swaps from ECO JSON FILE for
+                         --verify-against-input.
+  --no-verify-against-input  Skip the automatic input board check before --pcb-out write-back
+                         in --autoroute and --plan.
   --audit-board          run read-only whole-board stackup impedance, SI, hygiene, fab-drill, and
                          decoupling audit on --pcb-in (standalone or post-route) and print verdict
   --audit-json FILE      write deterministic schema_version=1 unified audit JSON (implies --audit-board)
+  --commutation-loops FILE  audit declared switching commutation loops from JSON (implies --audit-board)
   --net-bounds FILE      check the final copper against JSON net limits (implies --audit-board)
   --report-html FILE     write HTML for --dc-cases or an audit (otherwise implies --audit-board)
   --dc-cases FILE        simulate named loads on --pcb-in and write JSON to --report or stdout
@@ -163,9 +183,18 @@ Options:
   --repair-hygiene       apply safe deterministic hygiene repairs gated by ImprovementGate when
                          writing --pcb-out (requires --pcb-in and --pcb-out)
   --return-via-mm N      set the advisory return distance in mm (default 2.5, implies --audit-board)
+  --solder-heat-near-mm N
+                         minimum edge clearance in mm from small SMT parts to heavy thermal pads
+                         (default 2.7, implies --audit-board)
+  --hole-head-clear-mm N screw-head clearance radius in mm around mounting holes
+                         (default auto-scaled by metric drill with M3=3.3, implies --audit-board)
   --max-drill-aspect N   maximum drill depth divided by diameter (assumed 8)
   --min-inside-radius-mm N  minimum inside radius in mm (assumed 0.25)
   --max-drill-mm N       maximum allowed drill diameter in mm for fab-drill audit (default 6.3)
+  --fab-profile NAME     dated capability or layer-matched fabrication profile for hole-class
+                         clearances, surcharges, width-eroded Gerber connectivity, critical/advisory
+                         DRC splits, and report provenance (2026-standard-multilayer,
+                         2026-standard-2layer, jlcpcb_2l_standard, jlcpcb_4l_standard, etc.)
   --layer-cost SPEC      per-layer routing cost multiplier LAYER:MULT (repeatable, finite > 0,
                          e.g. In1.Cu:4.0)
   --pour-layer-cost      set the track cost to 3 on inner layers with at least 80% pour cover
@@ -294,9 +323,13 @@ Options:
                          (plan item 49): off (default), missing, or all
   --reuse-layout FILE    place unlocked parts of --pcb-in from a reference board without routing
   --reuse-variant MODE   keep legal poses (default), pull toward them, or ignore the reference
+  --floorplan-svg FILE   draw input poses and regions. Without --place, stop before placement.
   --floorplan FILE       JSON floorplan for --reuse-layout or --place (default mode missing)
   --place-rounds N       max closed-loop place-route-verify correction rounds (1..20, default 4)
   --place-report FILE    write the placement report or the layout reuse delta as JSON
+  --place-only           run placement and legality checks without routing or thermal solve
+  --place-weights MODE   net weights for --place: inferred (default) or uniform
+  --place-seed N         deterministic integer seed for --place (1..1000000000, default 1)
   --global-route         plan congestion-aware coarse corridors before detailed negotiation
                          (plan item 11, opt-in); --no-global-route turns it off
   --no-cleanup           skip the clean-up pass that removes vias the routing doesn't need
@@ -347,6 +380,9 @@ Options:
                          .kicad_pcb (--input): writes versioned JSON with lengths, signed
                          skew, peak mismatch, uncoupled runs, delay, impedance, reference gaps
                          and return vias to stdout or --report (plan item 58)
+  --inspect-gerber PATH  Read a Gerber and drill folder or job/manifest file (plan item 147).
+                         Write physical islands, plated drill contacts, connected groups and
+                         attribute conflicts as JSON to stdout or --report.
   --match-lengths FILE   single-ended length matching and bus/group delay matching on a native
                          .kicad_pcb (plan item 69): writes tuned copper with locked meanders to
                          --output (optional) and structured JSON to --length-report or stdout
@@ -644,6 +680,11 @@ bool write_atomic_bytes(const fs::path& dst,
                         const std::vector<fs::path>& protected_paths,
                         const char* label,
                         std::ostream& err) {
+    if (lower_extension(dst) == ".kicad_pcb" && detail::kicad_editor_lock_exists(dst)) {
+        err << "preflight.editor-lock: " << detail::kicad_editor_lock_path(dst).string()
+            << ": Close KiCad before writing this board.\n";
+        return false;
+    }
     std::error_code ec;
     fs::path tmp;
     std::FILE* f = nullptr;
@@ -706,6 +747,10 @@ void print_audit_summary(std::ostream& out,
         const auto& rows = ures.board_audit.net_bounds;
         const auto passed = std::count_if(rows.begin(), rows.end(), [](const auto& row) { return row.passed; });
         out << ", net_bounds_passed=" << passed << "/" << rows.size();
+    }
+    if (!ures.board_audit.commutation_loops.loops.empty()) {
+        out << ", commutation_loops=" << ures.board_audit.commutation_loops.loops.size()
+            << ", commutation_slot_crossings=" << ures.board_audit.commutation_loops.loops_with_slot_crossings;
     }
     if (ures.hygiene_repair) {
         out << ", hygiene_removed="
@@ -1809,17 +1854,30 @@ std::string off_board_json(const Board& board, const RouteResult& res) {
     return o.str();
 }
 
-std::string violations_json(const Board& board, const std::vector<Violation>& v) {
+}  // namespace
+
+std::string detail::violations_json(const Board& board, const std::vector<Violation>& v) {
     auto name = [&](int n) { return json_str(n >= 0 ? board.nets[n].name : std::string()); };
     std::ostringstream o;
-    o << "[";
-    for (std::size_t i = 0; i < v.size(); ++i)
+    o << std::setprecision(15) << "[";
+    for (std::size_t i = 0; i < v.size(); ++i) {
         o << (i ? ",\n    " : "\n    ") << "{\"what\": " << json_str(v[i].what) << ", \"net\": " << name(v[i].net_a)
-          << ", \"other\": " << name(v[i].net_b) << ", \"x_mm\": " << mm(v[i].where.x) << ", \"y_mm\": " << mm(v[i].where.y)
-          << "}";
+          << ", \"other\": " << name(v[i].net_b) << ", \"x_mm\": " << v[i].where.x / 1000.0
+          << ", \"y_mm\": " << v[i].where.y / 1000.0;
+        if (v[i].clearance) {
+            const auto& c = *v[i].clearance;
+            o << ", \"clearance\": {\"actual_um\": " << c.actual_um;
+            if (c.other_where)
+                o << ", \"other_x_mm\": " << c.other_where->x / 1000.0 << ", \"other_y_mm\": " << c.other_where->y / 1000.0;
+            o << ", \"layer\": " << (c.layer >= 0 ? json_str(board.layers.at(c.layer).name) : "null") << "}";
+        }
+        o << "}";
+    }
     o << (v.empty() ? "]" : "\n  ]");
     return o.str();
 }
+
+namespace {
 
 std::string explain_text(const Board& board, const RouteResult& res) {
     std::ostringstream o;
@@ -1894,7 +1952,7 @@ int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, c
 }  // namespace
 
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
-    std::string input, output, report, cancel_file, inspect_diff_pair_name, pcb_in, pcb_out, currents_file;
+    std::string input, output, report, cancel_file, inspect_diff_pair_name, inspect_gerber_path, pcb_in, pcb_out, currents_file;
     std::string match_lengths_file, length_report;
     NativeAction native;
     std::string native_path_error;
@@ -1905,13 +1963,22 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     detail::NetScopeFilter protection;
     std::string audit_json_path, report_html_path;
     std::string bounds_path;
-    std::string floorplan_file, place_report_path;
+    std::string commutation_loops_path;
+    std::string verify_against_input, eco_in_file;
+    bool no_verify_against_input = false;
+    std::string floorplan_file, place_report_path, floorplan_svg;
+    std::string_view preview_conflict;
     std::string reuse_file;
     std::string_view reuse_conflict, reuse_duplicate, reuse_missing_path;
     std::optional<ReuseVariant> reuse_variant;
     std::string plan_file, save_plan_file, plan_report_path;
     PlacementMode place_mode = PlacementMode::Off;
     bool place_set = false;
+    bool place_only = false;
+    bool place_weights_inferred = true;
+    bool place_weights_set = false;
+    std::uint64_t place_seed = 1;
+    bool place_seed_set = false;
     int place_rounds = 4;
     bool place_rounds_set = false;
     bool autoroute = false;
@@ -1922,8 +1989,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool repair_hygiene = false;
     double max_drill_mm = 6.3;
     double max_drill_aspect = FabDrillAuditOptions{}.max_aspect_ratio;
-    double min_inside_radius_um = BoardAuditOptions{}.min_inside_radius_um;
+    double min_inside_radius_um = kDefaultMinInsideRadiusUm;
+    FabCapabilityProfile fab_profile = standard_multilayer_fab_profile_2026();
+    std::string fab_profile_name;
     std::optional<double> transition_limit_um;
+    std::optional<double> solder_heat_near_mm;
+    std::optional<double> hole_head_clear_mm;
     std::vector<std::string> length_group_args;
     bool progress = false;
     RouterOptions opt;
@@ -1946,6 +2017,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool pour_layer_cost = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
+        if (a != "--floorplan-svg" && a != "--pcb-in" && a != "--floorplan" && a != "--report" &&
+            a != "--currents-file" && a != "--net-current" && a != "--temp-rise-c" &&
+            a != "--threads" && a != "--place" && a != "--place-only" &&
+            a != "--place-weights" && a != "--place-seed" &&
+            a != "--place-rounds" && a != "--place-report" && a != "--pcb-out") preview_conflict = a;
+        if ((a == "--currents-file" && (!currents_file.empty() || i + 1 >= args.size() ||
+                                       args[i + 1].empty() || args[i + 1].starts_with('-'))) ||
+            (a == "--place" && place_set)) preview_conflict = a;
         // The reuse option can follow the paths. Defer these checks until the mode is known.
         if (a == "--pcb-in" || a == "--pcb-out" || a == "--place-report" || a == "--floorplan" ||
             a == "--reuse-layout") {
@@ -1956,7 +2035,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             if (i + 1 < args.size() && (args[i + 1].empty() || args[i + 1].starts_with('-'))) {
                 reuse_missing_path = a;
             }
-        } else if (a != "--reuse-variant" && a != "--threads") {
+        } else if (a != "--reuse-variant" && a != "--threads" &&
+                   a != "--verify-against-input" && a != "--eco-in" && a != "--no-verify-against-input") {
             reuse_conflict = a;
         }
         if (a == "--dc-cases") {
@@ -1995,6 +2075,45 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             audit_board_flag = true;
             continue;
         }
+        if (a == "--commutation-loops") {
+            if (!commutation_loops_path.empty() || i + 1 >= args.size() || args[i + 1].empty() ||
+                args[i + 1].starts_with("--")) {
+                err << "error: specify one path for --commutation-loops\n";
+                return kExitUsage;
+            }
+            other_options = true;
+            commutation_loops_path = args[++i];
+            list_file_inputs.emplace_back(commutation_loops_path);
+            audit_board_flag = true;
+            continue;
+        }
+        if (a == "--verify-against-input") {
+            if (!verify_against_input.empty() || i + 1 >= args.size() || args[i + 1].empty() ||
+                args[i + 1].starts_with("--")) {
+                err << "error: specify one .kicad_pcb path for --verify-against-input\n";
+                return kExitUsage;
+            }
+            other_options = true;
+            verify_against_input = args[++i];
+            list_file_inputs.emplace_back(verify_against_input);
+            continue;
+        }
+        if (a == "--eco-in") {
+            if (!eco_in_file.empty() || i + 1 >= args.size() || args[i + 1].empty() ||
+                args[i + 1].starts_with("--")) {
+                err << "error: specify one JSON path for --eco-in\n";
+                return kExitUsage;
+            }
+            other_options = true;
+            eco_in_file = args[++i];
+            list_file_inputs.emplace_back(eco_in_file);
+            continue;
+        }
+        if (a == "--no-verify-against-input") {
+            other_options = true;
+            no_verify_against_input = true;
+            continue;
+        }
         double v = 0;
         const bool native_value = a == "--tune-diff-pair" || a == "--pin-swap" || a == "--part-data";
         if (!native_value && a != "--infer-currents" && a != "--preflight" && a != "--input" && a != "--output" && a != "--report")
@@ -2007,6 +2126,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (a == "--version") {
             out << "hyperroute " KR_VERSION "\n";
             return kExitOk;
+        }
+        if (a == "--floorplan-svg") {
+            if (!floorplan_svg.empty() || ++i >= args.size() || args[i].empty() || args[i].starts_with('-')) {
+                err << "error: specify --floorplan-svg once with a file path\n";
+                return kExitUsage;
+            }
+            floorplan_svg = args[i];
+            continue;
         }
         if (a == "--input" || a == "--output" || a == "--report") {
             if (i + 1 >= args.size()) {
@@ -2220,6 +2347,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             opt.stitch_spacing_mm = v;
+        } else if (a == "--auto-stitch") {
+            opt.auto_stitch_pitch = true;
+        } else if (a == "--power-width-fallback") {
+            opt.power_width_fallback = true;
         } else if (a == "--obstacle-zones") {
             opt.obstacle_zones = true;
         } else if (a == "--pcb-in") {
@@ -2262,6 +2393,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             transition_limit_um = v * 1000.0;
             audit_board_flag = true;
+        } else if (a == "--solder-heat-near-mm") {
+            if (!need(v, 0.0, 1000.0)) return kExitUsage;
+            solder_heat_near_mm = v;
+            audit_board_flag = true;
+        } else if (a == "--hole-head-clear-mm") {
+            if (!need(v, 0.0, 1000.0)) return kExitUsage;
+            hole_head_clear_mm = v;
+            audit_board_flag = true;
         } else if (a == "--max-drill-aspect" || a == "--min-inside-radius-mm") {
             if (!need(v, 0.0, 1000.0)) return kExitUsage;
             if (v <= 0.0) {
@@ -2277,6 +2416,48 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             max_drill_mm = v;
+        } else if (a == "--fab-profile") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --fab-profile needs a profile name\n";
+                return kExitUsage;
+            }
+            const std::string pname = args[++i];
+            if (const auto parsed_profile = lookup_fab_capability_profile(pname)) {
+                fab_profile = *parsed_profile;
+                fab_profile_name = parsed_profile->id;
+            } else {
+                const FabProfileSelectionResult probe_sel = select_fab_profile_for_layers(2, pname);
+                if (probe_sel.code == "dru.fab_profile_unknown") {
+                    err << "error: unknown --fab-profile '" << pname
+                        << "' (expected 2026-standard-multilayer, 2026-standard-2layer, or a built-in layer profile such as jlcpcb_2l_standard)\n";
+                    return kExitUsage;
+                }
+                fab_profile_name = pname;
+                for (const auto& bp : builtin_fab_profiles()) {
+                    bool eq = (bp.name.size() == pname.size());
+                    for (std::size_t ci = 0; eq && ci < pname.size(); ++ci) {
+                        const char ca = (bp.name[ci] >= 'A' && bp.name[ci] <= 'Z')
+                                            ? static_cast<char>(bp.name[ci] - 'A' + 'a')
+                                            : bp.name[ci];
+                        const char cb = (pname[ci] >= 'A' && pname[ci] <= 'Z')
+                                            ? static_cast<char>(pname[ci] - 'A' + 'a')
+                                            : pname[ci];
+                        if (ca != cb) eq = false;
+                    }
+                    if (eq) {
+                        fab_profile = (bp.expected_copper_layers <= 2)
+                                          ? standard_2layer_fab_profile_2026()
+                                          : standard_multilayer_fab_profile_2026();
+                        fab_profile.id = bp.name;
+                        fab_profile.min_track_width_um = bp.floor.min_track_width_um;
+                        fab_profile.min_copper_spacing_um = bp.floor.min_clearance_um;
+                        fab_profile.min_via_drill_um = bp.floor.min_via_drill_um;
+                        fab_profile.min_via_pad_um = bp.floor.min_via_diameter_um;
+                        fab_profile_name = bp.name;
+                        break;
+                    }
+                }
+            }
         } else if (a == "--layer-direction-cost") {
             if (!need(v, 0, 10)) return kExitUsage;
             opt.layer_direction_cost = v;
@@ -2467,6 +2648,31 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             place_report_path = args[++i];
+        } else if (a == "--place-only") {
+            place_only = true;
+        } else if (a == "--place-weights") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --place-weights needs inferred or uniform\n";
+                return kExitUsage;
+            }
+            const std::string pw = to_lower_ascii(args[++i]);
+            if (pw == "inferred") {
+                place_weights_inferred = true;
+            } else if (pw == "uniform") {
+                place_weights_inferred = false;
+            } else {
+                err << "error: --place-weights must be inferred or uniform (got '" << pw << "')\n";
+                return kExitUsage;
+            }
+            place_weights_set = true;
+        } else if (a == "--place-seed") {
+            if (!need(v, 1, 1000000000.0)) return kExitUsage;
+            if (std::floor(v) != v) {
+                err << "error: --place-seed must be an integer between 1 and 1000000000\n";
+                return kExitUsage;
+            }
+            place_seed = static_cast<std::uint64_t>(v);
+            place_seed_set = true;
         } else if (a == "--global-route") {
             opt.global_route = true;
         } else if (a == "--no-global-route") {
@@ -2566,6 +2772,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             inspect_diff_pair_name = args[++i];
+        } else if (a == "--inspect-gerber") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --inspect-gerber needs a Gerber folder or job/manifest path\n";
+                return kExitUsage;
+            }
+            inspect_gerber_path = args[++i];
         } else if (a == "--match-lengths") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --match-lengths needs a .kicad_pcb path\n";
@@ -2814,6 +3026,19 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return kExitUsage;
         }
     }
+    const bool preview_only = !floorplan_svg.empty() && !place_set;
+    if (!floorplan_svg.empty()) {
+        if (!preview_conflict.empty() || !reuse_duplicate.empty() || !reuse_missing_path.empty() ||
+            !native_path_error.empty() || (place_set && place_mode == PlacementMode::Off) ||
+            (preview_only && (!pcb_out.empty() || !place_report_path.empty() || place_rounds_set))) {
+            err << "error: --floorplan-svg needs unique paths and a board preview or active placement\n";
+            return kExitUsage;
+        }
+        if (lower_extension(floorplan_svg) != ".svg") {
+            err << "error: --floorplan-svg needs a .svg file\n";
+            return kExitUsage;
+        }
+    }
     const bool reuse = !reuse_file.empty();
     if (reuse_variant && !reuse) {
         err << "error: --reuse-variant requires --reuse-layout\n";
@@ -2962,7 +3187,95 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return fail("input.read", bounds_path, e.what());
         }
     }
+    std::vector<CommutationLoopSpec> declared_commutation_loops;
+    if (!commutation_loops_path.empty()) {
+        if (pcb_in.empty() || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
+            place_mode != PlacementMode::Off || !floorplan_file.empty()) {
+            err << "error: --commutation-loops requires a standalone or post-route audit with --pcb-in\n";
+            return kExitUsage;
+        }
+        if (!check_no_path_alias(commutation_loops_path, "--commutation-loops",
+                                 {pcb_out, output, report, audit_json_path, report_html_path,
+                                  save_plan_file, plan_report_path}, err)) return kExitUsage;
+        try {
+            declared_commutation_loops = parse_commutation_loops_json(read_file(commutation_loops_path));
+        } catch (const std::invalid_argument& e) {
+            err << "error: --commutation-loops '" << commutation_loops_path << "': " << e.what() << "\n";
+            return kExitUsage;
+        } catch (const std::exception& e) {
+            err << "error: --commutation-loops '" << commutation_loops_path << "': " << e.what() << "\n";
+            return fail("input.read", commutation_loops_path, e.what());
+        }
+    }
     if (!max_iterations_set) opt.max_iterations = opt.wide_batch ? 20 : 40;
+    if (!inspect_gerber_path.empty()) {
+        if (!output.empty()) {
+            err << "error: --inspect-gerber is read-only and cannot be used with --output "
+                   "(use --report FILE or omit it for stdout)\n";
+            return kExitUsage;
+        }
+        if (!input.empty() || !pcb_in.empty() || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
+            native.active() || audit_board_flag || place_mode != PlacementMode::Off || !reuse_file.empty() ||
+            !dc_cases_file.empty() || !cross_format_report.empty()) {
+            err << "error: --inspect-gerber cannot be combined with other board modes\n";
+            return kExitUsage;
+        }
+        fs::path gp(inspect_gerber_path);
+        if (!report.empty() && same_file(report, gp)) {
+            err << "error: --report must not be the input path\n";
+            return kExitUsage;
+        }
+        GerberReadResult gres;
+        try {
+            if (fs::is_directory(gp)) {
+                gres = read_gerber_directory(gp.string());
+            } else if (fs::is_regular_file(gp)) {
+                const fs::path parent = gp.parent_path().empty() ? fs::path(".") : gp.parent_path();
+                gres = read_gerber_directory(parent.string(), gp.filename().string());
+            } else {
+                throw std::invalid_argument("input.geometry: Gerber path not found: " + inspect_gerber_path);
+            }
+        } catch (const std::exception& e) {
+            err << "error: " << e.what() << "\n";
+            return fail("input.geometry", inspect_gerber_path, e.what());
+        }
+        const std::string json = gerber_inspect_json(gres, fab_profile);
+        if (!report.empty()) {
+            std::error_code ec;
+            fs::path rep_path(report);
+            fs::path tmp;
+            std::FILE* f = nullptr;
+            for (int attempt = 0; attempt < 16 && !f; ++attempt) {
+                tmp = rep_path;
+                tmp += ".kr-tmp-" + random_tag();
+                if (same_file(tmp, gp)) continue;
+                f = open_exclusive(tmp);
+            }
+            if (!f) {
+                err << "error: cannot create a temporary file next to '" << report << "'\n";
+                return kExitError;
+            }
+            bool ok = std::fwrite(json.data(), 1, json.size(), f) == json.size();
+            ok = (std::fclose(f) == 0) && ok;
+            if (!ok) {
+                err << "error: write failed for '" << tmp.string() << "'\n";
+                fs::remove(tmp, ec);
+                return kExitError;
+            }
+            fs::rename(tmp, rep_path, ec);
+            if (ec) {
+                err << "error: cannot move '" << tmp.string() << "' to '" << report << "': " << ec.message()
+                    << " (existing report left unchanged)\n";
+                fs::remove(tmp, ec);
+                return kExitError;
+            }
+            out << "inspected gerber " << gres.job.source_name << ": islands=" << gres.islands.size()
+                << " holes=" << gres.holes.size() << " (report written to " << report << ")\n";
+        } else {
+            out << json << "\n";
+        }
+        return kExitOk;
+    }
     if (!inspect_diff_pair_name.empty()) {
         if (input.empty()) {
             err << "error: --inspect-diff-pair requires --input <board.kicad_pcb>\n\n" << kUsage;
@@ -3233,8 +3546,139 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         return false;
     };
 
+    // Item 186: validate --verify-against-input, --eco-in, and --no-verify-against-input.
+    if (no_verify_against_input && (!verify_against_input.empty() || !eco_in_file.empty())) {
+        err << "error: --no-verify-against-input cannot be combined with --verify-against-input or --eco-in\n";
+        return kExitUsage;
+    }
+    if (!verify_against_input.empty() && lower_extension(fs::path(verify_against_input)) != ".kicad_pcb") {
+        err << "error: --verify-against-input requires a .kicad_pcb file\n";
+        return kExitUsage;
+    }
+    auto load_referee_options = [&](InputRefereeOptions& ref_opt, int& out_rc) -> bool {
+        ref_opt = InputRefereeOptions{};
+        if (eco_in_file.empty()) return true;
+        std::string eco_text;
+        try {
+            eco_text = read_file(eco_in_file);
+        } catch (const std::exception& e) {
+            err << "error: --eco-in '" << eco_in_file << "': " << e.what() << "\n";
+            out_rc = fail("input.read", eco_in_file, e.what());
+            return false;
+        }
+        try {
+            ref_opt.eco = parse_eco_swap_json(eco_text);
+        } catch (const std::exception& e) {
+            err << "error: --eco-in '" << eco_in_file << "': " << e.what() << "\n";
+            out_rc = kExitUsage;
+            return false;
+        }
+        return true;
+    };
+    auto check_writeback_referee = [&](const std::string& ref_path, std::string_view cand_bytes,
+                                       int& out_rc, bool allow_extra_zones = false) -> bool {
+        InputRefereeOptions ref_opt;
+        if (!load_referee_options(ref_opt, out_rc)) return false;
+        ref_opt.zone_options.allow_extra_zones = allow_extra_zones;
+        std::string ref_bytes;
+        try {
+            ref_bytes = read_file(ref_path);
+        } catch (const std::exception& e) {
+            err << "error: reference board '" << ref_path << "': " << e.what() << "\n";
+            out_rc = fail("input.read", ref_path, e.what());
+            return false;
+        }
+        InputRefereeReport rep;
+        try {
+            rep = verify_board_text_against_input_text(ref_bytes, cand_bytes, ref_opt);
+        } catch (const std::exception& e) {
+            err << "error: input board referee failed: " << e.what() << "\n";
+            out_rc = fail("input.invalid", ref_path, e.what());
+            return false;
+        }
+        if (!rep.passed) {
+            for (const auto& v : rep.violations) {
+                err << v.code << ": " << v.object << ": " << v.detail << "\n";
+            }
+            err << "error: input board referee refused write-back to '" << pcb_out << "' ("
+                << rep.violations.size() << " violation(s))\n";
+            out_rc = fail("verify.input", pcb_out, "Candidate board failed input integrity check.");
+            return false;
+        }
+        return true;
+    };
+
+    const bool pre_audit_or_mutate = audit_board_flag || !audit_json_path.empty() ||
+                                     !report_html_path.empty() || add_teardrops || repair_hygiene;
+    const bool pre_place_active = reuse || place_mode != PlacementMode::Off || !floorplan_file.empty();
+    if (!verify_against_input.empty() && input.empty() && output.empty() && pcb_out.empty() &&
+        !pre_audit_or_mutate && !pre_place_active && save_plan_file.empty()) {
+        if (pcb_in.empty() || lower_extension(fs::path(pcb_in)) != ".kicad_pcb") {
+            err << "error: standalone --verify-against-input requires --pcb-in <board.kicad_pcb>\n";
+            return kExitUsage;
+        }
+        if (!plan_file.empty() || autoroute) {
+            err << "error: standalone --verify-against-input cannot be combined with --autoroute or --plan\n";
+            return kExitUsage;
+        }
+        std::vector<fs::path> ref_protected = {
+            fs::path(pcb_in),
+            fs::path(pcb_in).replace_extension(".kicad_pro"),
+            fs::path(pcb_in).replace_extension(".kicad_dru"),
+            fs::path(verify_against_input),
+            fs::path(verify_against_input).replace_extension(".kicad_pro"),
+            fs::path(verify_against_input).replace_extension(".kicad_dru"),
+        };
+        if (!eco_in_file.empty()) ref_protected.emplace_back(eco_in_file);
+        if (!report.empty()) {
+#ifdef _WIN32
+            if (report.ends_with('.') || report.ends_with(' ')) {
+                err << "error: --report must not end with a period or space on Windows\n";
+                return kExitUsage;
+            }
+#endif
+            if (!check_no_path_alias(report, "--report", ref_protected, err)) return kExitUsage;
+        }
+        InputRefereeOptions ref_opt;
+        int opt_rc = kExitOk;
+        if (!load_referee_options(ref_opt, opt_rc)) return opt_rc;
+        std::string ref_bytes, cand_bytes;
+        try {
+            ref_bytes = read_file(verify_against_input);
+        } catch (const std::exception& e) {
+            err << "error: --verify-against-input '" << verify_against_input << "': " << e.what() << "\n";
+            return fail("input.read", verify_against_input, e.what());
+        }
+        try {
+            cand_bytes = read_primary(pcb_in);
+        } catch (const std::exception& e) {
+            err << "error: --pcb-in '" << pcb_in << "': " << e.what() << "\n";
+            return fail("input.read", pcb_in, e.what());
+        }
+        InputRefereeReport rep;
+        try {
+            rep = verify_board_text_against_input_text(ref_bytes, cand_bytes, ref_opt);
+        } catch (const std::exception& e) {
+            err << "error: input board referee failed: " << e.what() << "\n";
+            return fail("input.invalid", pcb_in, e.what());
+        }
+        const std::string json_bytes = rep.to_json();
+        if (report.empty()) {
+            out << json_bytes;
+        } else if (!write_atomic_bytes(report, json_bytes, ref_protected, "report", err)) {
+            return kExitError;
+        }
+        if (!rep.passed) {
+            for (const auto& v : rep.violations) {
+                err << v.code << ": " << v.object << ": " << v.detail << "\n";
+            }
+            return kExitDrcFailed;
+        }
+        return kExitOk;
+    }
+
     // Item 49: closed-loop place-route-solve-verify mode (--place, --floorplan, --place-rounds, --place-report).
-    if (!reuse && !floorplan_file.empty()) {
+    if (!reuse && !preview_only && !floorplan_file.empty()) {
         if (place_set && place_mode == PlacementMode::Off) {
             err << "error: --floorplan cannot be combined with --place off\n";
             return kExitUsage;
@@ -3244,11 +3688,13 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
     }
     const bool place_active = reuse || place_mode != PlacementMode::Off;
-    if (!place_active && (!place_report_path.empty() || place_rounds_set)) {
-        err << "error: --place-rounds and --place-report require --place missing|all or --floorplan\n";
+    if (!place_active &&
+        (!place_report_path.empty() || place_rounds_set || place_only || place_weights_set || place_seed_set)) {
+        err << "error: --place-rounds, --place-report, --place-only, --place-weights, and --place-seed "
+               "require --place missing|all or --floorplan\n";
         return kExitUsage;
     }
-    if (place_active) {
+    if (place_active || preview_only) {
         if (pcb_in.empty()) {
             err << "error: " << (reuse ? "--reuse-layout" : "--place") << " requires --pcb-in <board.kicad_pcb>\n";
             return kExitUsage;
@@ -3289,6 +3735,21 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (!input.empty()) protected_inputs.emplace_back(input);
         for (const auto& lf : list_file_inputs) protected_inputs.push_back(lf);
 
+        if (!floorplan_svg.empty()) {
+            if (!check_no_path_alias(floorplan_svg, "--floorplan-svg", protected_inputs, err)) return kExitUsage;
+            for (const auto* path : {&pcb_out, &place_report_path, &report}) {
+#ifdef _WIN32
+                if (path->ends_with('.') || path->ends_with(' ')) {
+                    err << "error: output paths must not end with a period or space on Windows\n";
+                    return kExitUsage;
+                }
+#endif
+                if (!path->empty() && (same_file(floorplan_svg, *path) || same_output_name(floorplan_svg, *path))) {
+                    err << "error: --floorplan-svg must not alias another output\n";
+                    return kExitUsage;
+                }
+            }
+        }
         if (!check_no_path_alias(pcb_out, "--pcb-out", protected_inputs, err) ||
             !check_no_path_alias(place_report_path, "--place-report", protected_inputs, err) ||
             !check_no_path_alias(report, "--report", protected_inputs, err)) {
@@ -3358,6 +3819,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 err << "\n";
                 return kExitError;
             }
+            if (!pcb_out.empty() && !verify_against_input.empty()) {
+                int ref_rc = kExitOk;
+                if (!check_writeback_referee(verify_against_input, result.pcb_text, ref_rc)) return ref_rc;
+            }
             if (!pcb_out.empty() && !write_atomic_bytes(pcb_out, result.pcb_text, protected_inputs, "output", err)) {
                 return kExitError;
             }
@@ -3368,6 +3833,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         lopt.placement_mode = place_mode;
         lopt.max_rounds = place_rounds;
         lopt.threads = opt.threads;
+        lopt.enable_region_inference = place_weights_inferred;
+        lopt.placer_options.seed = place_seed;
         lopt.floorplan = std::move(fp_spec);
         lopt.design_rules = std::move(design_rules);
         lopt.net_currents = opt.net_currents;
@@ -3376,8 +3843,68 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         lopt.router_options = opt;
         lopt.write_back_pcb = !pcb_out.empty();
 
+        lopt.capture_floorplan_svg = !floorplan_svg.empty();
+        auto write_svg = [&](const std::string& svg) {
+            return write_atomic_bytes(floorplan_svg, svg, protected_inputs, "floorplan SVG", err);
+        };
+        if (!floorplan_svg.empty() && !place_weights_inferred) {
+            err << "error: --floorplan-svg requires --place-weights inferred\n";
+            return kExitUsage;
+        }
+        if (place_only) {
+            PlaceOnlyResult pres;
+            try {
+                pres = run_place_only(pcb_doc, lopt);
+            } catch (const std::exception& e) {
+                err << "error: placement failed: " << e.what() << "\n";
+                return fail("operation.failed", pcb_in, e.what());
+            }
+            if (pres.invalid_input) {
+                err << "error: placement: " << pres.error << "\n";
+                return fail("input.invalid", pcb_in, pres.error);
+            }
+            if (lopt.capture_floorplan_svg && !pres.floorplan_svg.empty() && !write_svg(pres.floorplan_svg)) {
+                return kExitError;
+            }
+            if (!pcb_out.empty()) {
+                if (!verify_against_input.empty()) {
+                    int ref_rc = kExitOk;
+                    if (!check_writeback_referee(verify_against_input, pres.placed_pcb_text, ref_rc)) return ref_rc;
+                }
+                if (!write_output(pcb_out, pres.placed_pcb_text, protected_inputs, "output")) {
+                    return fail("output.write", pcb_out, "Cannot write the board.");
+                }
+            }
+            const std::string pjson =
+                (!place_report_path.empty() || !report.empty()) ? pres.placer.report.to_json() : std::string();
+            if (!place_report_path.empty()) {
+                if (!write_output(place_report_path, pjson, protected_inputs, "place report")) {
+                    return fail("output.write", place_report_path, "Cannot write the placement report.");
+                }
+            }
+            if (!report.empty()) {
+                if (!write_atomic_bytes(fs::path(report), pjson, protected_inputs, "report", err)) {
+                    return kExitError;
+                }
+            }
+            out << "place-only " << pcb_in_path.stem().string()
+                << ": ok=" << (pres.ok ? "true" : "false")
+                << ", placed=" << pres.placer.report.placed_parts
+                << "/" << pres.placer.report.movable_parts
+                << ", unplaced=" << pres.placer.report.unplaced_parts.size()
+                << ", weights=" << (place_weights_inferred ? "inferred" : "uniform")
+                << ", seed=" << place_seed << "\n";
+            return pres.ok ? kExitOk : kExitDrcFailed;
+        }
         PlaceRouteLoopResult lres;
         try {
+            if (preview_only) {
+                const auto preview = preview_floorplan(pcb_doc, lopt);
+                if (!write_svg(preview.svg)) return kExitError;
+                if (!report.empty() && !write_atomic_bytes(report, preview.regions.to_json(),
+                                                           protected_inputs, "region report", err)) return kExitError;
+                return kExitOk;
+            }
             lres = run_place_route_verify_loop(pcb_doc, lopt);
         } catch (const std::exception& e) {
             err << "error: placement loop failed: " << e.what() << "\n";
@@ -3389,7 +3916,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return fail("input.invalid", pcb_in, lres.error);
         }
 
+        if (lopt.capture_floorplan_svg && !write_svg(lres.floorplan_svg)) return kExitError;
         if (!pcb_out.empty()) {
+            if (!verify_against_input.empty()) {
+                int ref_rc = kExitOk;
+                if (!check_writeback_referee(verify_against_input, lres.final_pcb_text, ref_rc)) return ref_rc;
+            }
             if (!write_output(pcb_out, lres.final_pcb_text, protected_inputs, "output")) {
                 return fail("output.write", pcb_out, "Cannot write the board.");
             }
@@ -3679,12 +4211,27 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return fail(board_error, pcb_in, e.what());
         }
 
+        if (!fab_profile_name.empty()) {
+            int copper_layers = 0;
+            for (const auto& ly : pcb_doc.layers) {
+                if (ly.is_copper) ++copper_layers;
+            }
+            const FabProfileSelectionResult fpsel =
+                select_fab_profile_for_layers(copper_layers, fab_profile_name);
+            if (!fpsel.ok) {
+                err << "error: " << fpsel.reason << "\n";
+                return fail(fpsel.code, pcb_in, fpsel.reason);
+            }
+        }
+
         UnifiedAuditOptions uopt;
         uopt.decoupling.max_distance_mm_by_class = decoupling_limits;
         uopt.board_name = fs::path(pcb_in).stem().string();
+        uopt.fab_profile = fab_profile_name;
         uopt.fab_drills.max_drill_um = max_drill_mm * 1000.0;
         uopt.fab_drills.max_aspect_ratio = max_drill_aspect;
         uopt.board_audit.min_inside_radius_um = min_inside_radius_um;
+        uopt.board_audit.fab_profile = fab_profile;
         if (parsed_plan && !parsed_plan->zone_families.empty()) {
             uopt.board_audit.zone_families = parsed_plan->zone_families;
         }
@@ -3695,8 +4242,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         uopt.board_audit.impedance_request.target_zdiff_ohm = 100.0;
         uopt.board_audit.si.audit_all_signal_nets_for_ref_and_return = true;
         uopt.board_audit.si.reference_transition_max_distance_um = transition_limit_um;
+        if (solder_heat_near_mm) uopt.board_audit.assembly_placement.solder_heat_near_mm = *solder_heat_near_mm;
+        if (hole_head_clear_mm) uopt.board_audit.assembly_placement.hole_head_clear_mm = *hole_head_clear_mm;
         apply_cli_rule_floors_to_audit(false, design_rules, uopt);
         uopt.board_audit.net_bounds = std::move(net_bounds);
+        uopt.board_audit.commutation_loops.declared_loops = std::move(declared_commutation_loops);
 
         UnifiedAuditResult ures;
         try {
@@ -3716,6 +4266,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         for (const auto& lf : list_file_inputs) protected_inputs.push_back(lf);
         if (!pcb_out.empty()) {
             const std::string& out_bytes = ures.pcb_modified ? ures.updated_pcb_text : pcb_doc.serialize();
+            if (!verify_against_input.empty()) {
+                int ref_rc = kExitOk;
+                if (!check_writeback_referee(verify_against_input, out_bytes, ref_rc)) return ref_rc;
+            }
             if (!write_output(pcb_out, out_bytes, protected_inputs, "output")) {
                 return fail("output.write", pcb_out, "Cannot write the board.");
             }
@@ -3738,6 +4292,15 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
 
     if (!plan_report_path.empty() && !autoroute && plan_file.empty()) {
         err << "error: --plan-report requires --autoroute or --plan <file.json>\n";
+        return kExitUsage;
+    }
+    if (!verify_against_input.empty() && pcb_out.empty()) {
+        err << "error: --verify-against-input requires --pcb-in (standalone) or --pcb-out (write-back)\n";
+        return kExitUsage;
+    }
+    if (!eco_in_file.empty() && verify_against_input.empty() &&
+        !((autoroute || !plan_file.empty()) && !pcb_out.empty() && !no_verify_against_input)) {
+        err << "error: --eco-in requires --verify-against-input or automatic verification on --pcb-out\n";
         return kExitUsage;
     }
     if (!guide_layers.empty() && pcb_in.empty()) {
@@ -4166,6 +4729,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             RoutingPlanRunnerOptions runner_opt;
             runner_opt.base_options = route_opt;
             runner_opt.use_route_via_reduction = parsed_plan.has_value();
+            runner_opt.fab_profile = fab_profile_name;
             std::optional<NativePlanInputs> native_inputs;
             if (native_plan) {
                 auto rules = load_kicad_design_rules(pcb_in);
@@ -4703,9 +5267,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 UnifiedAuditOptions uopt;
                 uopt.decoupling.max_distance_mm_by_class = decoupling_limits;
                 uopt.board_name = fs::path(pcb_in).stem().string();
+                uopt.fab_profile = fab_profile_name;
                 uopt.fab_drills.max_drill_um = max_drill_mm * 1000.0;
                 uopt.fab_drills.max_aspect_ratio = max_drill_aspect;
                 uopt.board_audit.min_inside_radius_um = min_inside_radius_um;
+                uopt.board_audit.fab_profile = fab_profile;
                 uopt.apply_hygiene_repairs = repair_hygiene;
                 uopt.apply_teardrops = add_teardrops;
                 uopt.raw_dru_text = load_companion_dru_text(pcb_in);
@@ -4713,8 +5279,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 uopt.board_audit.impedance_request.target_zdiff_ohm = 100.0;
                 uopt.board_audit.si.audit_all_signal_nets_for_ref_and_return = true;
                 uopt.board_audit.si.reference_transition_max_distance_um = transition_limit_um;
+                if (solder_heat_near_mm) uopt.board_audit.assembly_placement.solder_heat_near_mm = *solder_heat_near_mm;
+                if (hole_head_clear_mm) uopt.board_audit.assembly_placement.hole_head_clear_mm = *hole_head_clear_mm;
                 apply_cli_rule_floors_to_audit(true, design_rules, uopt);
                 uopt.board_audit.net_bounds = std::move(net_bounds);
+                uopt.board_audit.commutation_loops.declared_loops = std::move(declared_commutation_loops);
                 if (!res.power_planes.resolved_zone_families.empty()) {
                     uopt.board_audit.zone_families = res.power_planes.resolved_zone_families;
                 } else if (parsed_plan && !parsed_plan->zone_families.empty()) {
@@ -4767,6 +5336,13 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
         }
         if (!pcb_out.empty()) {
+            const bool auto_verify_input = use_plan_runner && !no_verify_against_input;
+            if (!verify_against_input.empty() || auto_verify_input) {
+                const std::string& ref_path = !verify_against_input.empty() ? verify_against_input : pcb_in;
+                const bool allow_added_pours = verify_against_input.empty() && auto_verify_input;
+                int ref_rc = kExitOk;
+                if (!check_writeback_referee(ref_path, pcb_bytes, ref_rc, allow_added_pours)) return ref_rc;
+            }
             if (!write_output(pcb_out, pcb_bytes, protected_inputs, "output")) {
                 return fail("output.write", pcb_out, "Cannot write the board.");
             }
@@ -4864,7 +5440,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"connections_off_board\": " << res.connections_off_board
           << ",\n  \"off_board_pads\": " << off_board_json(board, res)
           << ",\n  \"removed_copper\": " << removed_json(board, res)
-          << ",\n  \"existing_violations\": " << violations_json(board, res.existing_violations)
+          << ",\n  \"existing_violations\": " << detail::violations_json(board, res.existing_violations)
+          << ",\n  \"verifier_violations\": " << detail::violations_json(board, verify_routes(board, res, opt))
           << ",\n  \"expansions\": " << res.expansions
           << ",\n  \"searches\": " << res.searches
           << ",\n  \"stopped_early\": " << (res.stopped_early ? "true" : "false") << ",\n  \"seconds\": " << res.seconds
@@ -4943,7 +5520,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"bus_clusters_planned\": " << res.bus_clusters_planned
           << ",\n  \"bus_nets_guided\": " << res.bus_nets_guided
           << ",\n  \"guide_polylines_applied\": " << res.guide_polylines_applied
-          << ",\n  \"bus_stub_layer_swaps\": " << res.bus_stub_layer_swaps;
+          << ",\n  \"bus_stub_layer_swaps\": " << res.bus_stub_layer_swaps
+          << ",\n  \"partial_vias_placed\": " << res.partial_vias_placed
+          << ",\n  \"microvias_placed\": " << res.microvias_placed
+          << ",\n  \"via_in_pad_placed\": " << res.via_in_pad_placed;
         if (rule_checks.pending()) {
             r << ",\n  \"verdict\": " << json_str(tier_failed ? "drc-failed" : "incomplete")
               << ",\n  \"exit_code\": " << (tier_failed ? kExitDrcFailed : kExitPartial);

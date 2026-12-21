@@ -383,6 +383,13 @@ struct PlanExecutionReport {
     FabRuleCheck rule_checks;
     std::vector<PinAudit> pin_audits;
     std::string native_pcb_text;  // Last accepted board. Do not copy it into the JSON report.
+    // Board integrity digests and provenance labels (Plan item 115).
+    std::string input_board_sha256;
+    std::string output_board_sha256;
+    std::string benchmark_version;
+    std::string fab_profile;
+    std::map<std::string, std::string> checker_versions;
+    std::string budget;
 };
 
 // Serialize a PlanExecutionReport as canonical deterministic JSON.
@@ -399,6 +406,12 @@ struct RoutingPlanRunnerOptions {
     std::optional<int> threads_override;
     const NativePlanInputs* native = nullptr;  // Borrowed for run().
     bool use_route_via_reduction = false;
+    // Optional raw input board bytes and provenance labels (Plan item 115).
+    std::string input_board_bytes;
+    std::string benchmark_version;
+    std::string fab_profile;
+    std::map<std::string, std::string> checker_versions;
+    std::string budget;
 };
 
 class RoutingPlanRunner {

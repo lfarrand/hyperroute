@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "blocks": [
+    {"name": "motor", "domain": "power", "refs": ["U1"],
+     "hard_fence_um": {"x0": 5000, "y0": -12000, "x1": 14000, "y1": -3000}}
+  ]
+}

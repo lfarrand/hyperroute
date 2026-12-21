@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/routing_plan.hpp"
+#include "kr/copperhead_parity.hpp"
+#include "kr/version.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -4526,6 +4528,41 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
 
     report.ok = (report.verdict == PlanVerdict::CompleteClean || report.verdict == PlanVerdict::CompleteEscalated);
     report.total_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start).count();
+
+    if (!options_.input_board_bytes.empty()) {
+        report.input_board_sha256 = compute_board_digest_sha256(options_.input_board_bytes);
+    } else if (options_.native != nullptr && !options_.native->pcb.raw_text.empty()) {
+        report.input_board_sha256 = compute_board_digest_sha256(options_.native->pcb.raw_text);
+    } else {
+        std::ostringstream bsig;
+        bsig.imbue(std::locale::classic());
+        bsig << board.name << "|" << board.layers.size() << "|" << board.nets.size() << "|" << board.pads.size();
+        report.input_board_sha256 = compute_board_digest_sha256(bsig.str());
+    }
+    if (!report.native_pcb_text.empty()) {
+        report.output_board_sha256 = compute_board_digest_sha256(report.native_pcb_text);
+    } else {
+        std::ostringstream rsig;
+        rsig.imbue(std::locale::classic());
+        rsig << report.input_board_sha256 << "|" << report.final_metrics.connections_routed << "|"
+             << report.final_metrics.vias << "|" << report.final_metrics.track_um_quantized;
+        report.output_board_sha256 = compute_board_digest_sha256(rsig.str());
+    }
+    report.benchmark_version =
+        options_.benchmark_version.empty() ? "hyperroute-bench-v1" : options_.benchmark_version;
+    const FabProfileSelectionResult fpsel =
+        select_fab_profile_for_layers(static_cast<int>(board.layers.size()), options_.fab_profile);
+    report.fab_profile = !options_.fab_profile.empty()
+                             ? options_.fab_profile
+                             : (fpsel.ok ? fpsel.profile.name : "custom");
+    report.checker_versions = options_.checker_versions;
+    if (report.checker_versions.find("hyperroute") == report.checker_versions.end()) {
+        report.checker_versions["hyperroute"] = KR_VERSION;
+    }
+    report.budget = options_.budget.empty()
+                        ? ("max_iterations=" + std::to_string(options_.base_options.max_iterations) +
+                           ";max_expansions=" + std::to_string(options_.base_options.max_expansions))
+                        : options_.budget;
     return report;
 }
 
@@ -4552,6 +4589,21 @@ std::string format_plan_report_json(const PlanExecutionReport& report, bool incl
     os << "{\n";
     os << "  \"schema_version\": " << report.schema_version << ",\n";
     os << "  \"plan_name\": " << json_escape(report.plan_name) << ",\n";
+    os << "  \"input_board_sha256\": " << json_escape(report.input_board_sha256) << ",\n";
+    os << "  \"output_board_sha256\": " << json_escape(report.output_board_sha256) << ",\n";
+    os << "  \"provenance\": {"
+       << "\"benchmark_version\": " << json_escape(report.benchmark_version) << ", "
+       << "\"fab_profile\": " << json_escape(report.fab_profile) << ", "
+       << "\"budget\": " << json_escape(report.budget) << ", "
+       << "\"checker_versions\": {";
+    {
+        std::size_t ci = 0;
+        for (const auto& [ck, cv] : report.checker_versions) {
+            if (ci++) os << ", ";
+            os << json_escape(ck) << ": " << json_escape(cv);
+        }
+    }
+    os << "}},\n";
     os << "  \"rule_checks\": " << report.rule_checks.to_json() << ",\n";
     os << "  \"verdict\": " << json_escape(plan_verdict_name(report.verdict)) << ",\n";
     if (report.rule_checks.pending()) {
