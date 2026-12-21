@@ -1105,3 +1105,12 @@ The whole-board audit (`--audit-board`, `--audit-json`, `--report-html`) runs tw
 | `same_net_etch_sliver` | Non-overlapping air gaps between non-incident same-net tracks, routed arcs, vias and pads on the same copper layer where no other same-net copper bridges the gap. | `0 < gap < 0.09 mm` (`90 um`) |
 
 Read `antipad_sliver_audit` in the audit JSON or **Plane Antipad Slots & Same-Net Etching Slivers** in the HTML report. Each finding gives exact coordinates in mm, slot or gap dimensions in mm and um, the copper layer, and the crossed net names. These findings do not change routed copper or exit codes.
+
+## Switching commutation-loop geometry and partial inductance
+
+The whole-board audit (`--audit-board`, `--audit-json`, `--report-html`) runs a read-only two-stage switching commutation-loop audit on native `.kicad_pcb` files. Pass `--commutation-loops FILE` with a UTF-8 JSON array or `{"loops": [...]}` object to audit declared loops alongside topology-inferred buck, boost, and half-bridge loops.
+
+- **Stage 1 (exact copper geometry):** traces the minimum-impedance closed AC current path across routed tracks, routed arcs, refilled pours, vias, and the nearest continuous return plane (`KiCadStackup::dielectrics_between`). Reports planar loop area (`mm²`), vertical loop flux area (`length_mm * h_mm`), via transitions in the pulsed forward and return paths, and return-plane slot crossings linked to item 191 antipad slots and plane voids.
+- **Stage 2 (closed-form partial inductance):** calculates PCB partial inductance (`l_pcb_nh`) separately from unmodeled component package inductance (`l_pkg_nh`) with Grover/Neumann coplanar strip-loop equations, Hammerstad-Jensen microstrip image-return equations with fringing, and via-pair loop equations with stated validity bounds.
+
+Under plan decision 39, every electromagnetic value has the status `unvalidated_closed_form_estimate` and compares layouts under identical assumptions only. When `di_dt_a_per_ns` or `l_pkg_nh` is absent, the audit outputs `overshoot_status = "unassessed_missing_edge_rate_or_pkg_inductance"`, `v_overshoot_estimate_v = null`, and `ringing_signoff_verdict = "refused"`. Even when both values are present, the audit emits no hardware pass or fail verdict. These findings do not change routed copper or exit codes.

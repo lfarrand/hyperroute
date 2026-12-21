@@ -300,6 +300,20 @@ struct BootstrapRelation {
     std::string switch_net;
 };
 
+struct InferredCommutationLoop {
+    std::string name;
+    std::string topology;  // "buck_discrete", "buck_monolithic", "boost_discrete", "boost_monolithic", "half_bridge"
+    std::string switch_net;
+    std::string supply_net;
+    std::string return_net;
+    std::string input_cap_ref;
+    std::vector<std::string> candidate_input_cap_refs;
+    std::string high_switch_ref;
+    std::string low_switch_ref;
+    std::string inductor_ref;
+    std::string evidence;
+};
+
 struct PartitionVariantSummary {
     std::string source;
     bool available = false;
@@ -322,6 +336,7 @@ struct RegionInferReport {
     std::vector<DiscoveredRegion> regions;
     PlacementRuleSet placement_rules;
     std::vector<BootstrapRelation> bootstrap;
+    std::vector<InferredCommutationLoop> commutation_loops;
     std::string winning_partition_source;
     std::vector<PartitionVariantSummary> partition_competition;
 

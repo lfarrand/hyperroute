@@ -171,6 +171,7 @@ Options:
   --audit-board          run read-only whole-board stackup impedance, SI, hygiene, fab-drill, and
                          decoupling audit on --pcb-in (standalone or post-route) and print verdict
   --audit-json FILE      write deterministic schema_version=1 unified audit JSON (implies --audit-board)
+  --commutation-loops FILE  audit declared switching commutation loops from JSON (implies --audit-board)
   --net-bounds FILE      check the final copper against JSON net limits (implies --audit-board)
   --report-html FILE     write HTML for --dc-cases or an audit (otherwise implies --audit-board)
   --dc-cases FILE        simulate named loads on --pcb-in and write JSON to --report or stdout
@@ -738,6 +739,10 @@ void print_audit_summary(std::ostream& out,
         const auto& rows = ures.board_audit.net_bounds;
         const auto passed = std::count_if(rows.begin(), rows.end(), [](const auto& row) { return row.passed; });
         out << ", net_bounds_passed=" << passed << "/" << rows.size();
+    }
+    if (!ures.board_audit.commutation_loops.loops.empty()) {
+        out << ", commutation_loops=" << ures.board_audit.commutation_loops.loops.size()
+            << ", commutation_slot_crossings=" << ures.board_audit.commutation_loops.loops_with_slot_crossings;
     }
     if (ures.hygiene_repair) {
         out << ", hygiene_removed="
@@ -1937,6 +1942,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     detail::NetScopeFilter protection;
     std::string audit_json_path, report_html_path;
     std::string bounds_path;
+    std::string commutation_loops_path;
     std::string verify_against_input, eco_in_file;
     bool no_verify_against_input = false;
     std::string floorplan_file, place_report_path, floorplan_svg;
@@ -2045,6 +2051,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             other_options = true;
             bounds_path = args[++i];
             list_file_inputs.emplace_back(bounds_path);
+            audit_board_flag = true;
+            continue;
+        }
+        if (a == "--commutation-loops") {
+            if (!commutation_loops_path.empty() || i + 1 >= args.size() || args[i + 1].empty() ||
+                args[i + 1].starts_with("--")) {
+                err << "error: specify one path for --commutation-loops\n";
+                return kExitUsage;
+            }
+            other_options = true;
+            commutation_loops_path = args[++i];
+            list_file_inputs.emplace_back(commutation_loops_path);
             audit_board_flag = true;
             continue;
         }
@@ -3146,6 +3164,26 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return fail("input.read", bounds_path, e.what());
         }
     }
+    std::vector<CommutationLoopSpec> declared_commutation_loops;
+    if (!commutation_loops_path.empty()) {
+        if (pcb_in.empty() || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
+            place_mode != PlacementMode::Off || !floorplan_file.empty()) {
+            err << "error: --commutation-loops requires a standalone or post-route audit with --pcb-in\n";
+            return kExitUsage;
+        }
+        if (!check_no_path_alias(commutation_loops_path, "--commutation-loops",
+                                 {pcb_out, output, report, audit_json_path, report_html_path,
+                                  save_plan_file, plan_report_path}, err)) return kExitUsage;
+        try {
+            declared_commutation_loops = parse_commutation_loops_json(read_file(commutation_loops_path));
+        } catch (const std::invalid_argument& e) {
+            err << "error: --commutation-loops '" << commutation_loops_path << "': " << e.what() << "\n";
+            return kExitUsage;
+        } catch (const std::exception& e) {
+            err << "error: --commutation-loops '" << commutation_loops_path << "': " << e.what() << "\n";
+            return fail("input.read", commutation_loops_path, e.what());
+        }
+    }
     if (!max_iterations_set) opt.max_iterations = opt.wide_batch ? 20 : 40;
     if (!inspect_gerber_path.empty()) {
         if (!output.empty()) {
@@ -4182,6 +4220,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (hole_head_clear_mm) uopt.board_audit.assembly_placement.hole_head_clear_mm = *hole_head_clear_mm;
         apply_cli_rule_floors_to_audit(false, design_rules, uopt);
         uopt.board_audit.net_bounds = std::move(net_bounds);
+        uopt.board_audit.commutation_loops.declared_loops = std::move(declared_commutation_loops);
 
         UnifiedAuditResult ures;
         try {
@@ -5210,6 +5249,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 if (hole_head_clear_mm) uopt.board_audit.assembly_placement.hole_head_clear_mm = *hole_head_clear_mm;
                 apply_cli_rule_floors_to_audit(true, design_rules, uopt);
                 uopt.board_audit.net_bounds = std::move(net_bounds);
+                uopt.board_audit.commutation_loops.declared_loops = std::move(declared_commutation_loops);
                 BoardVerdictInput vi;
                 vi.total_connections = res.connections;
                 vi.routed_connections = res.connections_routed;

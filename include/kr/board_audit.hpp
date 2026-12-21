@@ -25,6 +25,7 @@
 #include "kr/antipad_sliver_audit.hpp"
 #include "kr/assembly_placement_audit.hpp"
 #include "kr/board.hpp"
+#include "kr/commutation_loop.hpp"
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/fab_profile_audit.hpp"
 #include "kr/finding_witness.hpp"
@@ -633,6 +634,7 @@ struct BoardAuditOptions {
     SiAuditOptions si{};
     HygieneAuditOptions hygiene{};
     AntipadSliverAuditOptions antipad_sliver{};
+    CommutationLoopAuditOptions commutation_loops{};
     std::optional<BoardVerdictInput> verdict_input = std::nullopt;
     NetBoundsMap net_bounds{};
     PlacementIntent placement_intent{};
@@ -649,6 +651,7 @@ struct BoardAuditReport {
     SiAuditReport si;
     HygieneAuditReport hygiene;
     AntipadSliverAuditReport antipad_sliver;
+    CommutationLoopAuditReport commutation_loops;
     std::vector<GateDecisionRecord> gate_history;
     std::optional<BoardVerdictReport> verdict;
     NetBoundsReport net_bounds;

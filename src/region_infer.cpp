@@ -1718,6 +1718,256 @@ static std::vector<BootstrapRelation> infer_bootstrap_relations(
     return result;
 }
 
+// Infer high-di/dt half-bridge, buck, and boost switching commutation loops
+// (C_in_pos -> switch_high -> switch_low -> C_in_neg) from switching nodes,
+// power rails, ground returns, switches, inductors, and fitted decoupling caps.
+static std::vector<InferredCommutationLoop> infer_commutation_loops(
+    const InferBoard& board, const std::vector<InferNetClassification>& nets) {
+    std::map<std::string, RegionNetRole> net_roles;
+    std::vector<std::string> switch_nets;
+    for (const auto& nc : nets) {
+        net_roles[nc.net_name] = nc.role;
+        if (nc.role == RegionNetRole::SwitchingNode) {
+            switch_nets.push_back(nc.net_name);
+        }
+    }
+    if (switch_nets.empty()) return {};
+    std::sort(switch_nets.begin(), switch_nets.end());
+    switch_nets.erase(std::unique(switch_nets.begin(), switch_nets.end()), switch_nets.end());
+
+    // Map each fitted part refdes -> set of distinct non-empty net names on its pins.
+    auto part_nets_set = [&](const InferPart& part) {
+        std::set<std::string> out;
+        for (const auto& pin : part.pins) {
+            if (!pin.net_name.empty()) out.insert(pin.net_name);
+        }
+        return out;
+    };
+
+    // Index all fitted 2-pin bypass capacitors by unordered (supply_net, return_net) pair.
+    std::map<std::pair<std::string, std::string>, std::vector<std::string>> bypass_caps;
+    for (const auto& part : board.parts) {
+        if (part.is_dnp || refdes_prefix(part.refdes) != "C") continue;
+        const auto pnets = part_nets_set(part);
+        if (pnets.size() != 2) continue;
+        auto it = pnets.begin();
+        const std::string& n0 = *it++;
+        const std::string& n1 = *it;
+        const auto r0 = net_roles.count(n0) ? net_roles.at(n0) : RegionNetRole::DigitalSignal;
+        const auto r1 = net_roles.count(n1) ? net_roles.at(n1) : RegionNetRole::DigitalSignal;
+        if (r0 == RegionNetRole::PowerRail && r1 == RegionNetRole::GroundRail) {
+            bypass_caps[{n0, n1}].push_back(part.refdes);
+        } else if (r1 == RegionNetRole::PowerRail && r0 == RegionNetRole::GroundRail) {
+            bypass_caps[{n1, n0}].push_back(part.refdes);
+        }
+    }
+    for (auto& kv : bypass_caps) {
+        std::sort(kv.second.begin(), kv.second.end());
+        kv.second.erase(std::unique(kv.second.begin(), kv.second.end()), kv.second.end());
+    }
+
+    auto is_bootstrap_net = [](std::string_view net_name) {
+        const std::string up = to_upper_ascii(strip_net_leaf(net_name));
+        return up == "BOOT" || up == "BST" || up == "VBST" || up == "VBOOT" ||
+               contains_sv(up, "BOOT") || contains_sv(up, "BST");
+    };
+    auto supply_pin_rank = [](const InferPart& p, const std::string& net_name) {
+        int best = 0;
+        const std::string up_net = to_upper_ascii(strip_net_leaf(net_name));
+        if (contains_sv(up_net, "VIN") || contains_sv(up_net, "PVIN") || contains_sv(up_net, "VBUS")) best += 4;
+        if (contains_sv(up_net, "VOUT") || contains_sv(up_net, "PVOUT")) best += 2;
+        for (const auto& pin : p.pins) {
+            if (pin.net_name != net_name) continue;
+            const std::string fn = to_upper_ascii(pin.pin_function);
+            if (fn == "VIN" || fn == "PVIN" || fn == "IN" || fn == "D" || fn == "DRAIN") best += 8;
+            else if (fn == "VOUT" || fn == "PVOUT" || fn == "OUT" || fn == "PVDD" || fn == "VDD") best += 4;
+        }
+        return best;
+    };
+
+    std::vector<InferredCommutationLoop> out;
+    for (const std::string& sw_net : switch_nets) {
+        std::vector<const InferPart*> fets;
+        std::vector<const InferPart*> diodes;
+        std::vector<const InferPart*> regs;
+        std::vector<const InferPart*> inductors;
+
+        for (const auto& part : board.parts) {
+            if (part.is_dnp) continue;
+            bool touches_sw = false;
+            bool has_sw_pin = false;
+            for (const auto& pin : part.pins) {
+                if (pin.net_name != sw_net) continue;
+                touches_sw = true;
+                const std::string fn = to_upper_ascii(pin.pin_function);
+                if (fn == "SW" || fn == "LX" || fn == "PH" || fn == "PHASE" || fn == "VSW") {
+                    has_sw_pin = true;
+                }
+            }
+            if (!touches_sw) continue;
+            if (is_power_inductor(part)) inductors.push_back(&part);
+            else if (is_power_fet(part)) fets.push_back(&part);
+            else if (is_power_diode(part)) diodes.push_back(&part);
+            else if (is_power_regulator_ic(part) || has_sw_pin) regs.push_back(&part);
+        }
+
+        auto by_ref = [](const InferPart* a, const InferPart* b) { return a->refdes < b->refdes; };
+        std::sort(fets.begin(), fets.end(), by_ref);
+        std::sort(diodes.begin(), diodes.end(), by_ref);
+        std::sort(regs.begin(), regs.end(), by_ref);
+        std::sort(inductors.begin(), inductors.end(), by_ref);
+
+        const std::string inductor_ref = inductors.empty() ? std::string() : inductors.front()->refdes;
+        std::set<std::string> inductor_other_nets;
+        for (const InferPart* ind : inductors) {
+            for (const auto& n : part_nets_set(*ind)) {
+                if (n != sw_net) inductor_other_nets.insert(n);
+            }
+        }
+
+        // Helper: find power/ground rail nets on a part (excluding sw_net and bootstrap nets).
+        auto part_rails = [&](const InferPart& p, RegionNetRole want) {
+            std::vector<std::string> r;
+            for (const auto& n : part_nets_set(p)) {
+                if (n == sw_net || is_bootstrap_net(n)) continue;
+                if (net_roles.count(n) && net_roles.at(n) == want) r.push_back(n);
+            }
+            std::sort(r.begin(), r.end());
+            return r;
+        };
+
+        auto emit_if_valid = [&](const std::string& topology,
+                                 const std::string& hi_ref,
+                                 const std::string& lo_ref,
+                                 const std::string& sup_net,
+                                 const std::string& ret_net,
+                                 const std::string& evidence) {
+            auto cit = bypass_caps.find({sup_net, ret_net});
+            if (cit == bypass_caps.end() || cit->second.empty()) return false;
+            InferredCommutationLoop loop;
+            loop.name = topology + ":" + sw_net;
+            loop.topology = topology;
+            loop.switch_net = sw_net;
+            loop.supply_net = sup_net;
+            loop.return_net = ret_net;
+            loop.candidate_input_cap_refs = cit->second;
+            loop.input_cap_ref = cit->second.front();
+            loop.high_switch_ref = hi_ref;
+            loop.low_switch_ref = lo_ref;
+            loop.inductor_ref = inductor_ref;
+            loop.evidence = evidence;
+            out.push_back(std::move(loop));
+            return true;
+        };
+
+        bool emitted = false;
+
+        // Case A: Discrete half-bridge (2+ FETs on sw_net).
+        if (fets.size() >= 2) {
+            for (const InferPart* hi : fets) {
+                const auto sup_rails = part_rails(*hi, RegionNetRole::PowerRail);
+                if (sup_rails.empty()) continue;
+                for (const InferPart* lo : fets) {
+                    if (lo == hi) continue;
+                    const auto ret_rails = part_rails(*lo, RegionNetRole::GroundRail);
+                    if (ret_rails.empty()) continue;
+                    for (const auto& sn : sup_rails) {
+                        for (const auto& rn : ret_rails) {
+                            const bool is_boost = inductor_other_nets.count(sn) == 0 &&
+                                                  !inductor_other_nets.empty() &&
+                                                  contains_sv(to_upper_ascii(strip_net_leaf(sn)), "OUT");
+                            const std::string topo = is_boost ? "boost_discrete"
+                                                              : (inductors.empty() ? "half_bridge" : "buck_discrete");
+                            if (emit_if_valid(topo, hi->refdes, lo->refdes, sn, rn,
+                                              "discrete high-side/low-side FET pair on switching node")) {
+                                emitted = true;
+                                break;
+                            }
+                        }
+                        if (emitted) break;
+                    }
+                    if (emitted) break;
+                }
+                if (emitted) break;
+            }
+        }
+
+        // Case B: Discrete nonsynchronous buck or boost (FET + diode on sw_net).
+        if (!emitted && !fets.empty() && !diodes.empty()) {
+            for (const InferPart* q : fets) {
+                const auto q_sup = part_rails(*q, RegionNetRole::PowerRail);
+                const auto q_gnd = part_rails(*q, RegionNetRole::GroundRail);
+                for (const InferPart* d : diodes) {
+                    const auto d_sup = part_rails(*d, RegionNetRole::PowerRail);
+                    const auto d_gnd = part_rails(*d, RegionNetRole::GroundRail);
+                    // Nonsynchronous buck: Q bridges supply_net -> sw_net, D bridges sw_net -> return_net.
+                    for (const auto& sn : q_sup) {
+                        for (const auto& rn : d_gnd) {
+                            if (emit_if_valid("buck_discrete", q->refdes, d->refdes, sn, rn,
+                                              "discrete FET + freewheeling diode buck stage")) {
+                                emitted = true;
+                                break;
+                            }
+                        }
+                        if (emitted) break;
+                    }
+                    if (emitted) break;
+                    // Nonsynchronous boost: D bridges sw_net -> supply_net (VOUT), Q bridges sw_net -> return_net.
+                    for (const auto& sn : d_sup) {
+                        for (const auto& rn : q_gnd) {
+                            if (emit_if_valid("boost_discrete", d->refdes, q->refdes, sn, rn,
+                                              "discrete switch FET + catch diode boost stage")) {
+                                emitted = true;
+                                break;
+                            }
+                        }
+                        if (emitted) break;
+                    }
+                    if (emitted) break;
+                }
+                if (emitted) break;
+            }
+        }
+
+        // Case C: Monolithic buck or boost converter IC on sw_net.
+        if (!emitted && !regs.empty()) {
+            for (const InferPart* ic : regs) {
+                auto sup_rails = part_rails(*ic, RegionNetRole::PowerRail);
+                const auto ret_rails = part_rails(*ic, RegionNetRole::GroundRail);
+                if (sup_rails.empty() || ret_rails.empty()) continue;
+                // Prefer rails that are NOT the inductor's output rail (unless boost), and rank VIN/PVIN first.
+                std::sort(sup_rails.begin(), sup_rails.end(), [&](const std::string& a, const std::string& b) {
+                    const int ra = supply_pin_rank(*ic, a) + (inductor_other_nets.count(a) ? 0 : 10);
+                    const int rb = supply_pin_rank(*ic, b) + (inductor_other_nets.count(b) ? 0 : 10);
+                    if (ra != rb) return ra > rb;
+                    return a < b;
+                });
+                for (const auto& sn : sup_rails) {
+                    for (const auto& rn : ret_rails) {
+                        const bool is_boost =
+                            contains_sv(to_upper_ascii(strip_net_leaf(sn)), "OUT") &&
+                            !contains_sv(to_upper_ascii(strip_net_leaf(sn)), "IN");
+                        const std::string topo = is_boost ? "boost_monolithic" : "buck_monolithic";
+                        if (emit_if_valid(topo, ic->refdes, ic->refdes, sn, rn,
+                                          "monolithic switching converter IC with local supply/return bypass cap")) {
+                            emitted = true;
+                            break;
+                        }
+                    }
+                    if (emitted) break;
+                }
+                if (emitted) break;
+            }
+        }
+    }
+
+    std::sort(out.begin(), out.end(), [](const InferredCommutationLoop& a, const InferredCommutationLoop& b) {
+        return std::tie(a.switch_net, a.topology, a.high_switch_ref, a.low_switch_ref, a.supply_net, a.return_net) <
+               std::tie(b.switch_net, b.topology, b.high_switch_ref, b.low_switch_ref, b.supply_net, b.return_net);
+    });
+    return out;
+}
+
 InferNetClassification classify_infer_net(const InferBoard& board, std::size_t net_idx) {
     InferNetClassification out;
     out.net_index = net_idx;
@@ -1938,6 +2188,7 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
         report.nets.push_back(nd.cls);
     }
     report.bootstrap = infer_bootstrap_relations(board, report.nets);
+    report.commutation_loops = infer_commutation_loops(board, report.nets);
 
     if (n_parts == 0) {
         return report;
@@ -3149,6 +3400,23 @@ std::string RegionInferReport::to_json() const {
                 << ",\"driver_ref\":" << json_escape(b.driver_ref)
                 << ",\"supply_net\":" << json_escape(b.supply_net)
                 << ",\"switch_net\":" << json_escape(b.switch_net) << "}";
+        }
+        oss << "],\n";
+    }
+    if (!commutation_loops.empty()) {
+        oss << "  \"commutation_loops\": [";
+        for (const auto& c : commutation_loops) {
+            if (&c != &commutation_loops.front()) oss << ",";
+            oss << "{\"name\":" << json_escape(c.name)
+                << ",\"topology\":" << json_escape(c.topology)
+                << ",\"switch_net\":" << json_escape(c.switch_net)
+                << ",\"supply_net\":" << json_escape(c.supply_net)
+                << ",\"return_net\":" << json_escape(c.return_net)
+                << ",\"input_cap_ref\":" << json_escape(c.input_cap_ref)
+                << ",\"high_switch_ref\":" << json_escape(c.high_switch_ref)
+                << ",\"low_switch_ref\":" << json_escape(c.low_switch_ref)
+                << ",\"inductor_ref\":" << json_escape(c.inductor_ref)
+                << ",\"evidence\":" << json_escape(c.evidence) << "}";
         }
         oss << "],\n";
     }
