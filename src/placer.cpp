@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/placer.hpp"
+#include "kr/copperhead_parity.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1602,7 +1603,7 @@ bool parse_floorplan_json(std::string_view json_text, FloorplanSpec& out, std::s
     if (!parser.parse(root, err)) return fail("floorplan JSON parse error: " + err);
     if (root.type != JsonVal::Type::Object) return fail("floorplan JSON root must be an object");
     if (!check_allowed_keys(root, {"schema_version", "blocks", "keep_away", "adjacency",
-                                   "channel_arrays"},
+                                   "part_rules", "channel_arrays"},
                             "floorplan root", err)) {
         return fail(err);
     }
@@ -1791,6 +1792,79 @@ bool parse_floorplan_json(std::string_view json_text, FloorplanSpec& out, std::s
                 adj.max_distance_um = md->num_val;
             }
             spec.adjacency.push_back(std::move(adj));
+        }
+    }
+
+    if (const JsonVal* pr_v = root.find("part_rules")) {
+        if (pr_v->type != JsonVal::Type::Array) {
+            return fail("'part_rules' must be an array");
+        }
+        for (std::size_t i = 0; i < pr_v->arr_val.size(); ++i) {
+            const JsonVal& rv = pr_v->arr_val[i];
+            const std::string ctx = "part_rules[" + std::to_string(i) + "]";
+            if (rv.type != JsonVal::Type::Object) return fail(ctx + " must be an object");
+            if (!check_allowed_keys(rv,
+                                    {"ref", "fixed_point", "fixed_point_mm", "board_edge",
+                                     "edge_margin_mm", "attach_to_part", "attach_to_pin",
+                                     "max_distance_mm", "source_page"},
+                                    ctx, err)) {
+                return fail(err);
+            }
+            FloorplanPartRule pr;
+            const JsonVal* ref_v = rv.find("ref");
+            if (!ref_v || ref_v->type != JsonVal::Type::String || ref_v->str_val.empty()) {
+                return fail(ctx + ".ref must be a non-empty string");
+            }
+            pr.ref = ref_v->str_val;
+            const JsonVal* fp_v = rv.find("fixed_point_mm");
+            if (!fp_v) fp_v = rv.find("fixed_point");
+            if (fp_v) {
+                if (fp_v->type != JsonVal::Type::Array || fp_v->arr_val.size() != 2 ||
+                    fp_v->arr_val[0].type != JsonVal::Type::Number ||
+                    fp_v->arr_val[1].type != JsonVal::Type::Number) {
+                    return fail(ctx + ".fixed_point must be a 2-number array [x_mm, y_mm]");
+                }
+                pr.fixed_point_um = Vec2{fp_v->arr_val[0].num_val * 1000.0,
+                                         fp_v->arr_val[1].num_val * 1000.0};
+            }
+            if (const JsonVal* be = rv.find("board_edge")) {
+                if (be->type != JsonVal::Type::String) return fail(ctx + ".board_edge must be a string");
+                pr.board_edge = be->str_val;
+            }
+            if (const JsonVal* em = rv.find("edge_margin_mm")) {
+                if (em->type != JsonVal::Type::Number || !std::isfinite(em->num_val) || em->num_val < 0.0) {
+                    return fail(ctx + ".edge_margin_mm must be a non-negative number");
+                }
+                pr.edge_margin_mm = em->num_val;
+            }
+            if (const JsonVal* ap = rv.find("attach_to_part")) {
+                if (ap->type != JsonVal::Type::String) return fail(ctx + ".attach_to_part must be a string");
+                pr.attach_to_part = ap->str_val;
+            }
+            if (const JsonVal* pin = rv.find("attach_to_pin")) {
+                if (pin->type != JsonVal::Type::String) return fail(ctx + ".attach_to_pin must be a string");
+                const std::string& raw = pin->str_val;
+                const std::size_t sep = raw.find_first_of(".:");
+                if (pr.attach_to_part.empty() && sep != std::string::npos) {
+                    pr.attach_to_part = raw.substr(0, sep);
+                    pr.attach_to_pin = raw.substr(sep + 1);
+                } else {
+                    pr.attach_to_pin = raw;
+                }
+            }
+            if (const JsonVal* md = rv.find("max_distance_mm")) {
+                if (md->type != JsonVal::Type::Number || !std::isfinite(md->num_val) || md->num_val < 0.0) {
+                    return fail(ctx + ".max_distance_mm must be a non-negative number");
+                }
+                pr.max_distance_mm = md->num_val;
+            }
+            if (const JsonVal* sp = rv.find("source_page")) {
+                if (sp->type != JsonVal::Type::Number || !sp->is_int || sp->int_val < 0) {
+                    return fail(ctx + ".source_page must be a non-negative integer");
+                }
+                pr.source_page = static_cast<int>(sp->int_val);
+            }
+            spec.part_rules.push_back(std::move(pr));
         }
     }
 
@@ -2060,6 +2134,22 @@ bool validate_floorplan(const FloorplanSpec& spec, std::string* error) {
                         "' requires max_distance_um >= 0");
         }
     }
+    for (const auto& pr : spec.part_rules) {
+        if (pr.ref.empty()) return fail("part_rules entry requires non-empty ref");
+        if (!pr.board_edge.empty()) {
+            const std::string& e = pr.board_edge;
+            if (e != "north" && e != "south" && e != "east" && e != "west" && e != "any") {
+                return fail("part_rules '" + pr.ref + "' has invalid board_edge '" + e + "'");
+            }
+        }
+        if (!std::isfinite(pr.edge_margin_mm) || pr.edge_margin_mm < 0.0) {
+            return fail("part_rules '" + pr.ref + "' requires edge_margin_mm >= 0");
+        }
+        if (!std::isfinite(pr.max_distance_mm) || pr.max_distance_mm < 0.0) {
+            return fail("part_rules '" + pr.ref + "' requires max_distance_mm >= 0");
+        }
+    }
+
     if (!spec.channel_arrays.empty() && !validate_channel_arrays(spec.channel_arrays, error)) {
         return false;
     }
@@ -2288,7 +2378,24 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
         }
     }
 
-    // 5. Channel-array resolution feasibility (plan item 195).
+    // 5. Optional per-side board utilization gate (62% warn, 95% refuse; Plan item 115).
+    if (options.enable_utilization_gate) {
+        BoardUtilizationThresholds ut;
+        ut.warn_ratio = options.utilization_warn_ratio;
+        ut.refuse_ratio = options.utilization_refuse_ratio;
+        const BoardUtilizationGateReport ug = evaluate_board_utilization_gate(board, ut);
+        auto emit_side = [&](const SideUtilizationReport& sr, const char* label) {
+            if (sr.status == BoardUtilizationStatus::Refuse) {
+                add_diag("placement.utilization_refuse", label, sr.reason, /*fatal=*/true);
+            } else if (sr.status == BoardUtilizationStatus::Warn) {
+                add_diag("placement.utilization_warn", label, sr.reason, /*fatal=*/false);
+            }
+        };
+        emit_side(ug.front, "front");
+        emit_side(ug.back, "back");
+    }
+
+    // 6. Channel-array resolution feasibility (plan item 195).
     if (!spec.channel_arrays.empty()) {
         std::vector<ResolvedChannelArray> resolved;
         std::string ca_err;
@@ -2641,7 +2748,35 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
                 board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(cj)])];
             const Box& bb = world_cw[static_cast<std::size_t>(cj)];
 
-            if (parts_share_side(pa, pb)) {
+            if (pa.side != pb.side && options.check_opposite_side_pth_overlap) {
+                const bool allowed_pair = std::any_of(
+                    options.allowed_opposite_side_overlaps.begin(),
+                    options.allowed_opposite_side_overlaps.end(),
+                    [&](const auto& entry) {
+                        return (entry.first == pa.ref && entry.second == pb.ref) ||
+                               (entry.first == pb.ref && entry.second == pa.ref);
+                    });
+                if (!allowed_pair) {
+                    const double margin = std::max(0.0, options.opposite_side_pth_margin_um);
+                    auto pth_overlaps_opposite = [&](const PlacerPart& pth_part, const Box& opp_cw) {
+                        for (const auto& pin : pth_part.pins) {
+                            if (!pin.through_hole) continue;
+                            const Vec2 w = placer_part_pin_world(pth_part, pin);
+                            const double r = std::max(0.0, pin.pad_radius_um);
+                            const Box pad_box{w.x - r, w.y - r, w.x + r, w.y + r};
+                            if (boxes_violate_margin(pad_box, opp_cw, margin)) {
+                                return true;
+                            }
+                        }
+                        return false;
+                    };
+                    if (pth_overlaps_opposite(pa, bb) || pth_overlaps_opposite(pb, ba)) {
+                        add_v(PlacerViolationKind::CourtyardOverlap, pa.ref, pb.ref,
+                              "opposite-side PTH pad of '" + pa.ref + "' / '" + pb.ref +
+                                  "' violates opposite-side overlap margin");
+                    }
+                }
+            } else if (parts_share_side(pa, pb)) {
                 const double req_margin =
                     (pa.locked && pb.locked) ? 0.0 : options.courtyard_margin_um;
                 if (boxes_violate_margin(ba, bb, req_margin)) {
@@ -2863,7 +2998,10 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
             const Box bounds = feasible_search_bounds(board, floorplan, cp, it->second);
             p.pos_um = {std::clamp(pos.x, bounds.x0, bounds.x1),
                         std::clamp(pos.y, bounds.y0, bounds.y1)};
-            p.angle_deg = slot.rotation_deg;
+            const auto rotations = effective_allowed_rotations(p);
+            if (std::find(rotations.begin(), rotations.end(), slot.rotation_deg) != rotations.end()) {
+                p.angle_deg = slot.rotation_deg;
+            }
         }
     }
 

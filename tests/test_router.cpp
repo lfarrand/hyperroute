@@ -599,7 +599,17 @@ TEST_CASE("verifier rejects touching copper even at zero clearance", "[verify]")
     r.nets.resize(b.nets.size());
     r.nets[0].wires.push_back({0, 250, {{6000, 3000}, {6000, 7000}}});
     r.nets[1].wires.push_back({0, 250, {{5000, 6000}, {7000, 6000}}});
-    CHECK(has(r));  // crossing tracks of different nets
+    for (bool span_aware : {false, true}) {
+        Board crossing = b;
+        crossing.via_span_rules.allow_stacked_microvias = !span_aware;
+        const auto errors = verify_routes(crossing, r, o);
+        REQUIRE(errors.size() == 1);
+        REQUIRE(errors[0].clearance);
+        CHECK(errors[0].clearance->actual_um == 0);
+        CHECK(errors[0].clearance->layer == 0);
+        REQUIRE(errors[0].clearance->other_where);
+        CHECK(errors[0].where.x + errors[0].clearance->other_where->x == 11000);
+    }
     r.nets[1].wires.clear();
     CHECK_FALSE(has(r));
     r.nets[0].wires.push_back({0, 250, {{8000, 8500}, {12000, 8500}}});
@@ -622,7 +632,26 @@ TEST_CASE("clearance margin absorbs arc-approximation error", "[verify]") {
     o.clearance_margin_um = 0;
     CHECK(verify_routes(b, r, o).empty());
     o.clearance_margin_um = 10;  // default: needs 210 um
-    CHECK_FALSE(verify_routes(b, r, o).empty());
+    const auto findings = verify_routes(b, r, o);
+    REQUIRE(findings.size() == 1);
+    REQUIRE(findings.front().clearance);
+    CHECK(findings.front().clearance->actual_um == 205);
+    REQUIRE(findings.front().clearance->other_where);
+    CHECK(findings.front().clearance->other_where->x == 7540);
+    CHECK(findings.front().clearance->layer == 0);
+    Board rectangular = b;
+    for (auto& pad : rectangular.pads)
+        if (pad.ref == "R1" && pad.pin == "2")
+            for (auto& copper : pad.copper) copper.shape = Shape::rect(6740, 4200, 8350, 5800);
+    for (bool span_aware : {false, true}) {
+        rectangular.via_span_rules.allow_stacked_microvias = !span_aware;
+        const auto rect = verify_routes(rectangular, r, o);
+        REQUIRE(rect.size() == 1);
+        REQUIRE(rect.front().clearance);
+        CHECK(rect.front().clearance->actual_um == 195);
+        REQUIRE(rect.front().clearance->other_where);
+        CHECK(rect.front().clearance->other_where->x == 7540);
+    }
     // and the router keeps the margin
     RouteResult routed = route_board(b, o);
     o.clearance_margin_um = 9.999;
@@ -2263,9 +2292,9 @@ TEST_CASE("router: an escape on a concave pad starts on its copper", "[router][e
         for (const auto& v : n1.vias) {
             if (w.pts.size() < 2 || norm(w.pts.back() - v.pos) > 1e-6 || norm(w.pts.front() - u1->pos) > 1500) continue;
             ++stubs;
-            bool on = false;
-            for (const auto& c : u1->copper) on |= dist_point_shape(w.pts.front(), c.shape) <= 1e-6;
-            CHECK(on);
+            bool on_copper = false;
+            for (const auto& c : u1->copper) on_copper |= dist_point_shape(w.pts.front(), c.shape) <= 1e-6;
+            CHECK(on_copper);
         }
     CHECK(stubs == 1);
 }

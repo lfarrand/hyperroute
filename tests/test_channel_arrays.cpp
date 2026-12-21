@@ -307,9 +307,11 @@ TEST_CASE("Item 195: Deterministic isomorphic 16-slice discovery and permutation
     CHECK(rep_default.to_json().find("\"channel_arrays\"") == std::string::npos);
 
     kr::RegionInferOptions ri_on;
+    ri_on.compete_partition_sources = true;
     ri_on.discover_channel_arrays = true;
     ri_on.channel_array_options = dopt;
     const auto rep_on = kr::discover_functional_regions(ib, ri_on);
+    CHECK_FALSE(rep_on.partition_competition.empty());
     REQUIRE(rep_on.channel_arrays.size() == 1);
     CHECK(rep_on.channel_arrays[0].slices.size() == 16);
     CHECK_THAT(rep_on.to_json(), ContainsSubstring("\"channel_arrays\""));
@@ -531,6 +533,7 @@ TEST_CASE("Item 195: Floorplan JSON parsing, validation errors, and standalone d
     // Valid explicit JSON with both array and object Vec2 forms.
     const std::string valid_json = R"({
       "schema_version": 1,
+      "part_rules": [{"ref": "J1", "board_edge": "west"}],
       "channel_arrays": [
         {
           "name": "bank_a",
@@ -558,6 +561,8 @@ TEST_CASE("Item 195: Floorplan JSON parsing, validation errors, and standalone d
     kr::FloorplanSpec spec;
     std::string err;
     REQUIRE(kr::parse_floorplan_json(valid_json, spec, &err));
+    REQUIRE(spec.part_rules.size() == 1);
+    CHECK(spec.part_rules.front().board_edge == "west");
     REQUIRE(spec.channel_arrays.size() == 1);
     CHECK(spec.channel_arrays[0].mode == kr::ChannelArrayMode::Soft);
     CHECK(spec.channel_arrays[0].layout == kr::ChannelArrayLayout::Grid);
@@ -566,6 +571,10 @@ TEST_CASE("Item 195: Floorplan JSON parsing, validation errors, and standalone d
     // Reject unknown keys, bad enums, bad rotations, empty slices without auto_discover, duplicates.
     const std::vector<std::string> bad_jsons = {
         R"({"schema_version": 1, "channel_arrays": "bad"})",
+        R"({"schema_version": 1, "channel_arrays": [{"name":"a","origin_um":{"x":1}}]})",
+        R"({"schema_version": 1, "channel_arrays": [{"name":"a","origin_um":0}]})",
+        R"({"schema_version": 1, "channel_arrays": [{"name":"a","roles":[{"role":"d","side":0}]}]})",
+        R"({"schema_version": 1, "channel_arrays": [{"name":"a","roles":[{"role":"d","rotation_deg":"90"}]}]})",
         R"({"schema_version": 1, "channel_arrays": [{"name": "a", "bogus": 1}]})",
         R"({"schema_version": 1, "channel_arrays": [{"name": "a", "mode": "invalid", "auto_discover": true}]})",
         R"({"schema_version": 1, "channel_arrays": [{"name": "a", "layout": "hex", "auto_discover": true}]})",
@@ -847,4 +856,108 @@ TEST_CASE("Item 195: Hard macro legalizer constraints, fallbacks, and validation
     for (auto& p : pb_no_cy.parts) p.front_courtyard.bbox_um = kr::Box{};
     const auto disc_pb = kr::discover_channel_arrays(pb_no_cy);
     CHECK(disc_pb.size() == 1);
+}
+
+TEST_CASE("Hard slots respect both flip permissions and permitted rotations", "[channel_arrays]") {
+    auto board = make_16ch_expander_board(2);
+    auto& part = board.parts[2];
+    REQUIRE(part.ref == "R1");
+    kr::FloorplanSpec fp;
+    auto& ca = fp.channel_arrays.emplace_back();
+    ca.name = "row";
+    ca.mode = kr::ChannelArrayMode::Hard;
+    ca.roles = {{"r", {0, 0}, 90, kr::ChannelArraySide::Front}};
+    ca.slices = {{0, {"R1"}, "", ""}, {1, {"R2"}, "", ""}};
+    ca.pitch_x_um = 3000;
+    kr::PlacerOptions opts;
+    opts.mode = kr::PlacerMode::All;
+    std::vector<kr::ResolvedChannelArray> arrays;
+    std::string err;
+    SECTION("The part must permit a move from back to front") {
+        part.side = kr::PlacerSide::Back;
+        opts.allow_side_flip = true;
+        part.allow_side_flip = false;
+        CHECK_FALSE(kr::resolve_channel_arrays(board, fp, opts, arrays, &err));
+        CHECK(err.find("R1") != std::string::npos);
+        CHECK(err.find("side") != std::string::npos);
+        const auto feasibility = kr::check_floorplan_feasibility(board, fp, opts);
+        REQUIRE_FALSE(feasibility.ok);
+        REQUIRE(feasibility.diagnostics.size() == 1);
+        CHECK(feasibility.diagnostics.front().code == "invalid_channel_array");
+        CHECK(feasibility.diagnostics.front().fatal);
+        CHECK_FALSE(kr::place_board(board, fp, opts).ok);
+        part.allow_side_flip = true;
+        REQUIRE(kr::resolve_channel_arrays(board, fp, opts, arrays, &err));
+        REQUIRE(kr::legalize_hard_channel_array(board, fp, opts, arrays.front(), {}, &err));
+        CHECK(part.side == kr::PlacerSide::Front);
+    }
+    SECTION("The board must permit a move from front to back") {
+        ca.roles[0].side = kr::ChannelArraySide::Back;
+        part.allow_side_flip = board.parts[4].allow_side_flip = true;
+        opts.allow_side_flip = false;
+        CHECK_FALSE(kr::resolve_channel_arrays(board, fp, opts, arrays, &err));
+        CHECK(err.find("side") != std::string::npos);
+        opts.allow_side_flip = true;
+        REQUIRE(kr::resolve_channel_arrays(board, fp, opts, arrays, &err));
+        opts.allow_side_flip = false;
+        CHECK_FALSE(kr::legalize_hard_channel_array(board, fp, opts, arrays.front(), {}, &err));
+        CHECK(part.side == kr::PlacerSide::Front);
+        opts.allow_side_flip = true;
+        REQUIRE(kr::legalize_hard_channel_array(board, fp, opts, arrays.front(), {}, &err));
+        CHECK(part.side == kr::PlacerSide::Back);
+        opts.allow_side_flip = false;
+        CHECK(kr::resolve_channel_arrays(board, fp, opts, arrays, &err));
+    }
+    SECTION("Equivalent rotations are valid and soft targets remain optional") {
+        part.allowed_rotations_deg = {0, 180};
+        CHECK_FALSE(kr::resolve_channel_arrays(board, fp, opts, arrays, &err));
+        CHECK(err.find("rotation") != std::string::npos);
+        opts.channel_array_mode_override = kr::ChannelArrayMode::Soft;
+        CHECK(kr::resolve_channel_arrays(board, fp, opts, arrays, &err));
+        opts.channel_array_mode_override.reset();
+        part.allowed_rotations_deg = {-270};
+        REQUIRE(kr::resolve_channel_arrays(board, fp, opts, arrays, &err));
+        REQUIRE(kr::legalize_hard_channel_array(board, fp, opts, arrays.front(), {}, &err));
+        CHECK(part.angle_deg == 90);
+    }
+}
+
+TEST_CASE("Hard slots check sibling pads and local keepouts before translation", "[channel_arrays]") {
+    auto board = make_16ch_expander_board(2);
+    kr::FloorplanSpec fp;
+    auto& ca = fp.channel_arrays.emplace_back();
+    ca.name = "pair";
+    ca.mode = kr::ChannelArrayMode::Hard;
+    ca.roles = {{"r", {0, 0}, 0, kr::ChannelArraySide::Any}};
+    ca.slices = {{0, {"R1"}, "", ""}, {1, {"R2"}, "", ""}};
+    ca.pitch_x_um = 2500;
+    kr::PlacerOptions opts;
+    opts.courtyard_margin_um = 100;
+    std::vector<kr::ResolvedChannelArray> arrays;
+    std::string err;
+    REQUIRE(kr::resolve_channel_arrays(board, fp, opts, arrays, &err));
+    auto legal = [&] {
+        return kr::legalize_hard_channel_array(board, fp, opts, arrays.front(), {}, &err);
+    };
+    const auto old_pos = board.parts[2].pos_um;
+    SECTION("The pad gap is 440 um, and the courtyard gap is 500 um") {
+        REQUIRE(board.nets[6].name == "CH1");
+        board.nets[6].min_clearance_um = 441;
+        CHECK_FALSE(legal());
+        CHECK(err.find("clearance") != std::string::npos);
+        CHECK(board.parts[2].pos_um.x == old_pos.x);
+        CHECK(board.parts[2].pos_um.y == old_pos.y);
+        board.nets[6].min_clearance_um = 440;
+        CHECK(legal());
+    }
+    SECTION("Either sibling can own the keepout") {
+        board.parts[2].local_keepouts_um = {{1450, -50, 1650, 50}};
+        CHECK_FALSE(legal());
+        CHECK(err.find("keepout") != std::string::npos);
+        board.parts[2].local_keepouts_um.clear();
+        board.parts[4].local_keepouts_um = {{-1490, -50, -1460, 50}};
+        CHECK_FALSE(legal());  // Pad extends 30 um beyond the courtyard.
+        board.parts[4].local_keepouts_um.clear();
+        CHECK(legal());
+    }
 }

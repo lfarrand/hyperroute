@@ -150,6 +150,97 @@ class TestChannelArrays(unittest.TestCase):
         self.assertEqual(deltas["hard"]["alignment"]["courtyard_overlaps"], 0)
         self.assertIn("channel_array_hard", res["markdown"])
 
+    def test_rotation_wrap_and_cross_layer_courtyards(self):
+        pcb = pe.build_channel_array_fixture(num_channels=4)["pcb_text"]
+        arr = pe.discover_channel_arrays_from_pcb(pcb, rotation_deg=0)[0]
+        fp = pe.parse_kicad_pcb(pcb).footprints_by_ref["D1"]
+        _, end = fp.at_span
+        pcb = pcb[:end-1] + " 359.99999)" + pcb[end:]
+        self.assertTrue(pe.measure_channel_array_alignment(pcb, arr)["uniform_rotation_ok"])
+        self.assertFalse(pe.measure_channel_array_alignment(
+            pcb.replace("359.99999", "359.99"), arr)["uniform_rotation_ok"])
+
+        def overlaps(layer, drill):
+            pads = [("1", "thru_hole" if drill else "smd", "circle", 0, 0, 1, 1, drill, "GND")]
+            text = pe._make_kicad10_pcb("overlap", 20, 20, [
+                {"ref": "A", "x_mm": 5, "y_mm": 5, "pads": pads},
+                {"ref": "B", "x_mm": 8, "y_mm": 5, "layer": layer, "pads": []},
+            ])
+            text = text.replace("(attr smd)", '(fp_rect (start -3 -1) (end 3 1) (layer "F.CrtYd"))', 1)
+            return pe.measure_channel_array_alignment(text, {
+                "roles": [], "slices": [], "pitch_x_mm": 3})["courtyard_overlaps"]
+
+        self.assertEqual(overlaps("F.Cu", None), 1)
+        self.assertEqual(overlaps("B.Cu", None), 0)
+        self.assertEqual(overlaps("B.Cu", 0.5), 1)
+
+    def test_all_modes_place_extra_parts_and_three_roles_around_locked_parts(self):
+        pcb = pe.build_channel_array_fixture(num_channels=4)["pcb_text"]
+        arr = pe.discover_channel_arrays_from_pcb(pcb)[0]
+        arr["roles"].append({"role": "c", "offset_mm": [0, -9], "rotation_deg": 90})
+        for k, sl in enumerate(arr["slices"]):
+            sl["refs"].append(f"C{k+1}")
+        # Block the requested origin. The hard array must move as a unit.
+        extra = ['(footprint "fixed" (layer "B.Cu") (locked yes) (at 40 42) '
+                 '(property "Reference" "J2") (pad "1" thru_hole circle (at 0 0) '
+                 '(size 2 2) (drill 1) (layers "*.Cu")))']
+        for ref in ["C1", "C2", "C3", "C4", "X1", "X2"]:
+            extra.append(f'(footprint "extra" (layer "F.Cu") (at 100 100) '
+                         f'(property "Reference" "{ref}") '
+                         '(fp_rect (start -1 -1) (end 1 1) (layer "F.CrtYd")))')
+        pcb = pcb.rstrip()[:-1] + "\n".join(extra) + ")"
+        result = pe.place_channel_array_modes(pcb, array_spec=arr, origin_mm=(40, 42))
+        for mode, text in result["mode_pcbs"].items():
+            with self.subTest(mode=mode):
+                board = pe.parse_kicad_pcb(text)
+                x0, y0, x1, y1 = board.outline_bbox
+                fixed = board.footprints_by_ref["J2"]
+                self.assertEqual((fixed.x_mm, fixed.y_mm), (40, 42))
+                self.assertEqual(result["alignment"][mode]["courtyard_overlaps"], 0)
+                for ref in result["staged_meta"]["movable_refs"]:
+                    fp = board.footprints_by_ref[ref]
+                    self.assertTrue(x0 < fp.x_mm < x1 and y0 < fp.y_mm < y1, ref)
+                for sl in arr["slices"]:
+                    parts = [board.footprints_by_ref[r] for r in sl["refs"]]
+                    self.assertEqual(len({(fp.x_mm, fp.y_mm) for fp in parts}), 3)
+        self.assertTrue(result["alignment"]["hard"]["pitch_exact_ok"])
+        arr["pitch_x_mm"] = 0.1
+        with self.assertRaisesRegex(pe.PlacementEvalError, "overlap"):
+            pe.place_channel_array_modes(pcb, array_spec=arr, modes=("hard",))
+
+    def test_extra_part_must_fit_and_avoid_board_cutout(self):
+        pcb = pe.build_channel_array_fixture(num_channels=4)["pcb_text"]
+        pcb = pcb.rstrip()[:-1] + '''
+            (gr_rect (start 40 26) (end 48 32) (layer "Edge.Cuts"))
+            (footprint "x" (layer "F.Cu") (at 0 0) (property "Reference" "X1")
+                (fp_rect (start -2 -2) (end 2 2) (layer "F.CrtYd"))))'''
+        result = pe.place_channel_array_modes(pcb, modes=("free",))
+        fp = pe.parse_kicad_pcb(result["mode_pcbs"]["free"]).footprints_by_ref["X1"]
+        self.assertTrue(fp.x_mm <= 38 or fp.x_mm >= 50 or fp.y_mm <= 24 or fp.y_mm >= 34)
+        with self.assertRaisesRegex(pe.PlacementEvalError, "X1"):
+            pe.place_channel_array_modes(pcb.replace("(end 2 2)", "(end 200 200)"))
+
+    def test_pcb_input_with_an_extra_movable_part(self):
+        pcb = pe.build_channel_array_fixture(num_channels=4)["pcb_text"]
+        pcb = pcb.rstrip()[:-1] + '''
+            (footprint "spare" (layer "F.Cu") (at 99 99) (property "Reference" "X1")
+                (fp_poly (pts (xy -1 -1) (xy 1 -1) (xy 0 1)) (layer "F.CrtYd"))
+                (fp_circle (center 0 0) (end 1 0) (layer "F.CrtYd"))
+                (fp_arc (start -1 0) (mid 0 1) (end 1 0) (layer "F.CrtYd"))))'''
+        seen = []
+
+        def score(candidate_id, text):
+            board = pe.parse_kicad_pcb(text)
+            spare = board.footprints_by_ref["X1"]
+            self.assertTrue(11 <= spare.x_mm <= 77 and 11 <= spare.y_mm <= 47)
+            seen.append(candidate_id)
+            return _deterministic_mock_runner(candidate_id, text)
+
+        result = pe.run_channel_array_eval(pcb_text=pcb, route_runner=score)
+        self.assertEqual(seen, ["channel_array_free", "channel_array_soft", "channel_array_hard"])
+        for row in result["mode_deltas_vs_free"].values():
+            self.assertEqual(row["alignment"]["courtyard_overlaps"], 0)
+
     def test_error_paths_and_cli_subcommand(self):
         with self.assertRaises(pe.PlacementEvalError):
             pe.compare_channel_array_modes({"free": {}})

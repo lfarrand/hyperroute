@@ -914,11 +914,26 @@ bool keepout_applies_to_part(const PlacerKeepout& ko, const PlacerPart& part) {
 
 PlacerSide resolve_slot_side(ChannelArraySide req, const PlacerPart& part,
                              const PlacerOptions& options) {
+    if (!options.allow_side_flip || !part.allow_side_flip) return part.side;
     if (req == ChannelArraySide::Front) return PlacerSide::Front;
-    if (req == ChannelArraySide::Back && (options.allow_side_flip && part.allow_side_flip)) {
-        return PlacerSide::Back;
-    }
+    if (req == ChannelArraySide::Back) return PlacerSide::Back;
     return part.side;
+}
+
+std::string hard_slot_error(const PlacerPart& part, const ResolvedChannelSlot& slot,
+                            const PlacerOptions& options) {
+    const auto side = resolve_slot_side(slot.side, part, options);
+    if ((slot.side == ChannelArraySide::Front && side != PlacerSide::Front) ||
+        (slot.side == ChannelArraySide::Back && side != PlacerSide::Back)) {
+        return "part '" + part.ref + "' cannot change side";
+    }
+    const auto& rotations = part.allowed_rotations_deg;
+    if (!rotations.empty() && std::none_of(rotations.begin(), rotations.end(), [&](int angle) {
+            return angular_diff_deg(angle, slot.rotation_deg) < kEps;
+        })) {
+        return "part '" + part.ref + "' does not permit the requested rotation";
+    }
+    return {};
 }
 
 Box compute_macro_relative_bbox(const PlacerBoard& board, const ResolvedChannelArray& arr,
@@ -1284,6 +1299,11 @@ bool resolve_channel_arrays(const PlacerBoard& board, const FloorplanSpec& floor
                 slot.rotation_deg =
                     normalize_angle_deg(res.roles[static_cast<std::size_t>(r)].rotation_deg);
                 slot.side = res.roles[static_cast<std::size_t>(r)].side;
+                if (res.mode == ChannelArrayMode::Hard) {
+                    const auto& part = board.parts[static_cast<std::size_t>(ref_to_idx.at(slot.ref))];
+                    const auto reason = hard_slot_error(part, slot, options);
+                    if (!reason.empty()) return fail("channel_array '" + res.name + "': " + reason);
+                }
                 res.slots.push_back(std::move(slot));
             }
         }
@@ -1378,6 +1398,9 @@ bool legalize_hard_channel_array(PlacerBoard& board, const FloorplanSpec& floorp
         if (it == ref_to_idx.end()) {
             return fail("channel_array '" + arr.name + "' missing part '" + arr.slots[i].ref + "'");
         }
+        const auto& part = board.parts[static_cast<std::size_t>(it->second)];
+        const auto reason = hard_slot_error(part, arr.slots[i], options);
+        if (!reason.empty()) return fail("channel_array '" + arr.name + "': " + reason);
         slot_part_indices[i] = it->second;
         array_refs.insert(arr.slots[i].ref);
     }
@@ -1473,22 +1496,79 @@ bool legalize_hard_channel_array(PlacerBoard& board, const FloorplanSpec& floorp
         }
     };
 
-    // 1. Verify intra-macro non-overlap at origin (0, 0).
+    auto hits_keepout = [](const PlacerPart& part, const Box& cw, const std::vector<Box>& keepouts) {
+        for (const Box& ko : keepouts) {
+            if (boxes_strictly_overlap(cw, ko)) return true;
+            const auto poly = box_to_polygon(ko);
+            for (const auto& pin : part.pins) {
+                if (pad_hits_polygon(placer_part_pin_world(part, pin), pin.pad_radius_um, poly)) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    auto pair_conflict = [&](const PlacerPart& part, const Box& cw,
+                             const std::vector<Box>& part_kos, const PlacerPart& other) -> const char* {
+        const Box other_cw = placer_part_courtyard_world(other);
+        if (parts_share_side(part, other)) {
+            if (boxes_violate_margin(cw, other_cw, options.courtyard_margin_um)) {
+                return "courtyard margin";
+            }
+            if (hits_keepout(part, cw, placer_part_keepouts_world(other)) ||
+                hits_keepout(other, other_cw, part_kos)) {
+                return "local keepout";
+            }
+            if (!net_clr.empty()) {
+                for (const auto& p1 : part.pins) {
+                    if (p1.net_name.empty()) continue;
+                    const auto it1 = net_clr.find(p1.net_name);
+                    const double c1 = (it1 != net_clr.end()) ? it1->second : 0.0;
+                    const Vec2 w1 = placer_part_pin_world(part, p1);
+                    for (const auto& p2 : other.pins) {
+                        if (p2.net_name.empty() || p2.net_name == p1.net_name) continue;
+                        const auto it2 = net_clr.find(p2.net_name);
+                        const double c2 = (it2 != net_clr.end()) ? it2->second : 0.0;
+                        const double req = std::max(c1, c2);
+                        if (req <= 0.0) continue;
+                        const Vec2 w2 = placer_part_pin_world(other, p2);
+                        if (norm(w1 - w2) - p1.pad_radius_um - p2.pad_radius_um <
+                            req - kEps) {
+                            return "pad clearance";
+                        }
+                    }
+                }
+            }
+        }
+        for (const auto& ka : floorplan.keep_away) {
+            if (!ka.hard) continue;
+            const auto ia = block_name_to_idx.find(ka.block_a);
+            const auto ib = block_name_to_idx.find(ka.block_b);
+            if (ia == block_name_to_idx.end() || ib == block_name_to_idx.end()) continue;
+            const bool hit =
+                (block_members[ia->second].count(part.ref) > 0 &&
+                 block_members[ib->second].count(other.ref) > 0) ||
+                (block_members[ib->second].count(part.ref) > 0 &&
+                 block_members[ia->second].count(other.ref) > 0);
+            if (hit && box_box_distance(cw, other_cw) < ka.min_distance_um - kEps) {
+                return "block separation";
+            }
+        }
+        return nullptr;
+    };
+
+    // Translation cannot change the relative positions of two slots.
     apply_origin({0.0, 0.0});
-    std::vector<Box> slot_cw(arr.slots.size());
-    for (std::size_t i = 0; i < arr.slots.size(); ++i) {
-        slot_cw[i] = placer_part_courtyard_world(
-            board.parts[static_cast<std::size_t>(slot_part_indices[i])]);
-    }
     for (std::size_t i = 0; i < arr.slots.size(); ++i) {
         const auto& pa = board.parts[static_cast<std::size_t>(slot_part_indices[i])];
+        const Box cw = placer_part_courtyard_world(pa);
+        const auto kos = placer_part_keepouts_world(pa);
         for (std::size_t j = i + 1; j < arr.slots.size(); ++j) {
             const auto& pb = board.parts[static_cast<std::size_t>(slot_part_indices[j])];
-            if (parts_share_side(pa, pb) &&
-                boxes_violate_margin(slot_cw[i], slot_cw[j], options.courtyard_margin_um)) {
+            if (const char* reason = pair_conflict(pa, cw, kos, pb)) {
                 restore_saved();
                 return fail("channel_array '" + arr.name + "' members '" + pa.ref + "' and '" +
-                            pb.ref + "' overlap inside macro template (increase pitch or offset)");
+                            pb.ref + "' violate " + reason + " (increase pitch or offset)");
             }
         }
     }
@@ -1539,66 +1619,7 @@ bool legalize_hard_channel_array(PlacerBoard& board, const FloorplanSpec& floorp
             }
             for (int act_idx : active_indices) {
                 const auto& other = board.parts[static_cast<std::size_t>(act_idx)];
-                const Box other_cw = placer_part_courtyard_world(other);
-                if (parts_share_side(part, other)) {
-                    if (boxes_violate_margin(cw, other_cw, options.courtyard_margin_um)) {
-                        return false;
-                    }
-                    for (const Box& lko : placer_part_keepouts_world(other)) {
-                        if (boxes_strictly_overlap(cw, lko)) return false;
-                        const auto poly = box_to_polygon(lko);
-                        for (const auto& pin : part.pins) {
-                            if (pad_hits_polygon(placer_part_pin_world(part, pin),
-                                                 pin.pad_radius_um, poly)) {
-                                return false;
-                            }
-                        }
-                    }
-                    for (const Box& lko : part_kos) {
-                        if (boxes_strictly_overlap(other_cw, lko)) return false;
-                        const auto poly = box_to_polygon(lko);
-                        for (const auto& pin : other.pins) {
-                            if (pad_hits_polygon(placer_part_pin_world(other, pin),
-                                                 pin.pad_radius_um, poly)) {
-                                return false;
-                            }
-                        }
-                    }
-                    if (!net_clr.empty()) {
-                        for (const auto& p1 : part.pins) {
-                            if (p1.net_name.empty()) continue;
-                            const auto it1 = net_clr.find(p1.net_name);
-                            const double c1 = (it1 != net_clr.end()) ? it1->second : 0.0;
-                            const Vec2 w1 = placer_part_pin_world(part, p1);
-                            for (const auto& p2 : other.pins) {
-                                if (p2.net_name.empty() || p2.net_name == p1.net_name) continue;
-                                const auto it2 = net_clr.find(p2.net_name);
-                                const double c2 = (it2 != net_clr.end()) ? it2->second : 0.0;
-                                const double req = std::max(c1, c2);
-                                if (req <= 0.0) continue;
-                                const Vec2 w2 = placer_part_pin_world(other, p2);
-                                if (norm(w1 - w2) - p1.pad_radius_um - p2.pad_radius_um <
-                                    req - kEps) {
-                                    return false;
-                                }
-                            }
-                        }
-                    }
-                }
-                for (const auto& ka : floorplan.keep_away) {
-                    if (!ka.hard) continue;
-                    const auto ia = block_name_to_idx.find(ka.block_a);
-                    const auto ib = block_name_to_idx.find(ka.block_b);
-                    if (ia == block_name_to_idx.end() || ib == block_name_to_idx.end()) continue;
-                    const bool hit =
-                        (block_members[ia->second].count(part.ref) > 0 &&
-                         block_members[ib->second].count(other.ref) > 0) ||
-                        (block_members[ib->second].count(part.ref) > 0 &&
-                         block_members[ia->second].count(other.ref) > 0);
-                    if (hit && box_box_distance(cw, other_cw) < ka.min_distance_um - kEps) {
-                        return false;
-                    }
-                }
+                if (pair_conflict(part, cw, part_kos, other)) return false;
             }
         }
         return true;

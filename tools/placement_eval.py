@@ -303,6 +303,7 @@ class FootprintInfo:
     at_span: tuple
     node_span: tuple
     pads: list = field(default_factory=list)
+    courtyards: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -346,6 +347,7 @@ class ParsedBoard:
     segments: list
     vias: list
     zones: list = field(default_factory=list)
+    outline_edges: list = field(default_factory=list)
 
 
 def _expand_copper_layers(layer_tokens, copper_layers):
@@ -396,32 +398,78 @@ def _resolve_net_from_node(net_node, id_to_name):
     return rt.plain_net_name(raw), True
 
 
+def _tessellate_arc_3pt(p0, pm, p1, steps=8):
+    """Tessellate a 3-point KiCad `(gr_arc (start ...) (mid ...) (end ...))` into segments."""
+    x0, y0 = p0
+    xm, ym = pm
+    x1, y1 = p1
+    d = 2.0 * (x0 * (ym - y1) + xm * (y1 - y0) + x1 * (y0 - ym))
+    if abs(d) < 1e-9:
+        return [(p0, pm), (pm, p1)]
+    ux = ((x0 * x0 + y0 * y0) * (ym - y1) + (xm * xm + ym * ym) * (y1 - y0) + (x1 * x1 + y1 * y1) * (y0 - ym)) / d
+    uy = ((x0 * x0 + y0 * y0) * (x1 - xm) + (xm * xm + ym * ym) * (x0 - x1) + (x1 * x1 + y1 * y1) * (xm - x0)) / d
+    r = math.hypot(x0 - ux, y0 - uy)
+    if r <= 1e-9:
+        return [(p0, pm), (pm, p1)]
+    a0 = math.atan2(y0 - uy, x0 - ux)
+    am = math.atan2(ym - uy, xm - ux)
+    a1 = math.atan2(y1 - uy, x1 - ux)
+
+    def _ccw_delta(a, b):
+        return (b - a) % (2.0 * math.pi)
+
+    ccw_01 = _ccw_delta(a0, a1)
+    ccw_0m = _ccw_delta(a0, am)
+    sweep = ccw_01 if ccw_0m <= ccw_01 + 1e-9 else -(2.0 * math.pi - ccw_01)
+    pts = [p0]
+    for k in range(1, steps):
+        ang = a0 + sweep * (k / float(steps))
+        pts.append((ux + r * math.cos(ang), uy + r * math.sin(ang)))
+    pts.append(p1)
+    return [(pts[i], pts[i + 1]) for i in range(len(pts) - 1)]
+
+
+def _ring_abs_area(ring):
+    if len(ring) < 3:
+        return 0.0
+    area2 = 0.0
+    n = len(ring)
+    for i in range(n):
+        x0, y0 = ring[i]
+        x1, y1 = ring[(i + 1) % n]
+        area2 += x0 * y1 - x1 * y0
+    return abs(0.5 * area2)
+
+
 def _chain_edge_segments(edge_segments, tol=0.05):
-    """Order Edge.Cuts segments into a closed polygon ring."""
+    """Order Edge.Cuts segments into closed rings and return the largest outer ring."""
     if not edge_segments:
         return []
     unused = list(edge_segments)
-    a, b = unused.pop(0)
-    ring = [a, b]
+    rings = []
     while unused:
-        cur = ring[-1]
-        best_idx = None
-        best_dist = float("inf")
-        best_pt = None
-        for i, (p0, p1) in enumerate(unused):
-            d0 = math.hypot(cur[0] - p0[0], cur[1] - p0[1])
-            if d0 < best_dist:
-                best_dist, best_idx, best_pt = d0, i, p1
-            d1 = math.hypot(cur[0] - p1[0], cur[1] - p1[1])
-            if d1 < best_dist:
-                best_dist, best_idx, best_pt = d1, i, p0
-        if best_idx is None or best_dist > tol:
-            break
-        unused.pop(best_idx)
-        if math.hypot(best_pt[0] - ring[0][0], best_pt[1] - ring[0][1]) <= tol:
-            break
-        ring.append(best_pt)
-    return ring
+        a, b = unused.pop(0)
+        ring = [a, b]
+        while unused:
+            cur = ring[-1]
+            best_idx = None
+            best_dist = float("inf")
+            best_pt = None
+            for i, (p0, p1) in enumerate(unused):
+                d0 = math.hypot(cur[0] - p0[0], cur[1] - p0[1])
+                if d0 < best_dist:
+                    best_dist, best_idx, best_pt = d0, i, p1
+                d1 = math.hypot(cur[0] - p1[0], cur[1] - p1[1])
+                if d1 < best_dist:
+                    best_dist, best_idx, best_pt = d1, i, p0
+            if best_idx is None or best_dist > tol:
+                break
+            unused.pop(best_idx)
+            if math.hypot(best_pt[0] - ring[0][0], best_pt[1] - ring[0][1]) <= tol:
+                break
+            ring.append(best_pt)
+        rings.append(ring)
+    return max(rings, key=lambda r: (_ring_abs_area(r), len(r)))
 
 
 def _footprint_reference(fp_node):
@@ -432,6 +480,37 @@ def _footprint_reference(fp_node):
         if txt.atom_at(1) == "reference":
             return txt.atom_at(2)
     return ""
+
+
+def _local_courtyards(node):
+    points = {}
+    for item in node.items[1:]:
+        if not isinstance(item, SList) or not item.head.startswith("fp_"):
+            continue
+        layer = item.find("layer")
+        if not layer or layer.atom_at(1) not in ("F.CrtYd", "B.CrtYd"):
+            continue
+        pts = points.setdefault(layer.atom_at(1)[0] + ".Cu", [])
+        if item.head == "fp_poly":
+            vertices = item.find("pts")
+            if vertices:
+                pts.extend((v.float_at(1), v.float_at(2)) for v in vertices.find_all("xy"))
+            continue
+        start = item.find("start") or item.find("center")
+        end = item.find("end")
+        if not start or not end:
+            continue
+        a, b = (start.float_at(1), start.float_at(2)), (end.float_at(1), end.float_at(2))
+        if item.head == "fp_circle":
+            r = math.dist(a, b)
+            a, b = (a[0] - r, a[1] - r), (a[0] + r, a[1] + r)
+        if item.head in ("fp_rect", "fp_circle"):
+            pts.extend([(a[0], b[1]), (b[0], a[1])])
+        mid = item.find("mid")
+        if mid:
+            pts.extend(pt for pt, _ in _tessellate_arc_3pt(a, (mid.float_at(1), mid.float_at(2)), b))
+        pts.extend((a, b))
+    return points
 
 
 def _footprint_is_locked(fp_node):
@@ -491,6 +570,7 @@ def parse_kicad_pcb(pcb_text):
     # Edge.Cuts outline extraction
     edge_segments = []
     outline_pts = []
+    rings = []
     for gr in root.items[1:]:
         if not isinstance(gr, SList):
             continue
@@ -501,6 +581,18 @@ def parse_kicad_pcb(pcb_text):
             st = gr.find("start")
             en = gr.find("end")
             if st and en:
+                edge_segments.append(((st.float_at(1), st.float_at(2)), (en.float_at(1), en.float_at(2))))
+        elif gr.head == "gr_arc":
+            st = gr.find("start")
+            md = gr.find("mid")
+            en = gr.find("end")
+            if st and md and en:
+                edge_segments.extend(_tessellate_arc_3pt(
+                    (st.float_at(1), st.float_at(2)),
+                    (md.float_at(1), md.float_at(2)),
+                    (en.float_at(1), en.float_at(2)),
+                ))
+            elif st and en:
                 edge_segments.append(((st.float_at(1), st.float_at(2)), (en.float_at(1), en.float_at(2))))
         elif gr.head == "gr_rect":
             st = gr.find("start")
@@ -521,8 +613,16 @@ def parse_kicad_pcb(pcb_text):
                 r = math.hypot(en.float_at(1) - cx, en.float_at(2) - cy)
                 outline_pts = [(cx + r * math.cos(2 * math.pi * k / 16), cy + r * math.sin(2 * math.pi * k / 16))
                                for k in range(16)]
-    if not outline_pts and edge_segments:
-        outline_pts = _chain_edge_segments(edge_segments)
+        if outline_pts:
+            rings.append(outline_pts)
+            outline_pts = []
+    outline_edges = list(edge_segments)
+    for ring in rings:
+        outline_edges.extend(zip(ring, ring[1:] + ring[:1]))
+    if edge_segments:
+        rings.append(_chain_edge_segments(edge_segments))
+    if rings:
+        outline_pts = max(rings, key=_ring_abs_area)
 
     # Footprints
     zones = [(z, 0, 0, 0) for z in root.find_all("zone")]
@@ -618,6 +718,7 @@ def parse_kicad_pcb(pcb_text):
             at_span=at_span,
             node_span=(fp_node.start, fp_node.end),
             pads=pads,
+            courtyards=_local_courtyards(fp_node),
         )
         footprints.append(fp_info)
         if ref:
@@ -690,6 +791,7 @@ def parse_kicad_pcb(pcb_text):
         net_name_to_id=net_name_to_id,
         uses_kicad10_named_nets=uses_kicad10_named,
         outline_pts=outline_pts,
+        outline_edges=outline_edges,
         outline_bbox=bbox,
         footprints=footprints,
         footprints_by_ref=footprints_by_ref,
@@ -719,6 +821,7 @@ def transform_footprint_pose(
     angle_deg=None,
     delta_angle_deg=None,
     allow_locked=False,
+    canonicalize_pads=False,
 ):
     """Losslessly move and/or rotate one footprint in `.kicad_pcb`.
 
@@ -771,7 +874,7 @@ def transform_footprint_pose(
     affected_pads = []
     affected_nets = set()
     for pad in fp.pads:
-        if abs(delta_angle) > 1e-9:
+        if canonicalize_pads or abs(delta_angle) > 1e-9:
             new_pad_angle = _norm_angle(pad.pad_angle_deg + delta_angle)
             edits.append((pad.at_span[0], pad.at_span[1], _format_at(pad.local_x_mm, pad.local_y_mm, new_pad_angle)))
         rx, ry = kicad_rotate_point(pad.local_x_mm, pad.local_y_mm, target_angle)
@@ -802,7 +905,7 @@ def transform_footprint_pose(
     }
 
 
-def apply_placement_moves(pcb_text, moves, *, allow_locked=False):
+def apply_placement_moves(pcb_text, moves, *, allow_locked=False, canonicalize_pads=False):
     """Apply a list of footprint pose moves atomically; refuses the entire batch if any target is locked."""
     board = parse_kicad_pcb(pcb_text)
     locked_refs = []
@@ -835,6 +938,59 @@ def apply_placement_moves(pcb_text, moves, *, allow_locked=False):
             "pcb_text": pcb_text,
         }
 
+    # If every ref appears at most once, collect all span edits in one pass (fast on large boards).
+    ref_list = [mv["ref"] for mv in moves]
+    if len(ref_list) == len(set(ref_list)):
+        edits = []
+        moved_parts = []
+        for mv in moves:
+            fp = board.footprints_by_ref[mv["ref"]]
+            old_pose = {"x_mm": round(fp.x_mm, 4), "y_mm": round(fp.y_mm, 4), "angle_deg": round(fp.angle_deg, 4)}
+            target_x = fp.x_mm if mv.get("x_mm") is None else float(mv["x_mm"])
+            target_y = fp.y_mm if mv.get("y_mm") is None else float(mv["y_mm"])
+            ang = mv.get("angle_deg")
+            dang = mv.get("delta_angle_deg")
+            if ang is not None and dang is not None:
+                raise PlacementEvalError("specify either angle_deg or delta_angle_deg, not both")
+            if ang is not None:
+                target_angle = _norm_angle(ang)
+            elif dang is not None:
+                target_angle = _norm_angle(fp.angle_deg + float(dang))
+            else:
+                target_angle = fp.angle_deg
+            delta_angle = _norm_angle(target_angle - fp.angle_deg)
+            edits.append((fp.at_span[0], fp.at_span[1], _format_at(target_x, target_y, target_angle)))
+            affected_pads = []
+            for pad in fp.pads:
+                if canonicalize_pads or abs(delta_angle) > 1e-9:
+                    new_pad_angle = _norm_angle(pad.pad_angle_deg + delta_angle)
+                    edits.append((pad.at_span[0], pad.at_span[1], _format_at(pad.local_x_mm, pad.local_y_mm, new_pad_angle)))
+                rx, ry = kicad_rotate_point(pad.local_x_mm, pad.local_y_mm, target_angle)
+                nx, ny = target_x + rx, target_y + ry
+                if pad.pad_type != "np_thru_hole":
+                    affected_pads.append({
+                        "pad": f"{fp.ref}-{pad.pad_number}",
+                        "pad_number": pad.pad_number,
+                        "net": pad.net,
+                        "old_pos_mm": [round(pad.board_x_mm, 4), round(pad.board_y_mm, 4)],
+                        "new_pos_mm": [round(nx, 4), round(ny, 4)],
+                    })
+            moved_parts.append({
+                "ref": fp.ref,
+                "old_pose": old_pose,
+                "new_pose": {"x_mm": round(target_x, 4), "y_mm": round(target_y, 4), "angle_deg": round(target_angle, 4)},
+                "affected_pads": affected_pads,
+            })
+        return {
+            "ok": True,
+            "refused": False,
+            "reason": "",
+            "missing_refs": [],
+            "locked_refs": [],
+            "moved_parts": moved_parts,
+            "pcb_text": _apply_span_edits(pcb_text, edits),
+        }
+
     cur_text = pcb_text
     moved_parts = []
     for mv in moves:
@@ -846,6 +1002,7 @@ def apply_placement_moves(pcb_text, moves, *, allow_locked=False):
             angle_deg=mv.get("angle_deg"),
             delta_angle_deg=mv.get("delta_angle_deg"),
             allow_locked=allow_locked,
+            canonicalize_pads=canonicalize_pads,
         )
         cur_text = res["pcb_text"]
         moved_parts.append({
@@ -865,8 +1022,9 @@ def apply_placement_moves(pcb_text, moves, *, allow_locked=False):
     }
 
 
-def strip_copper_from_pcb(pcb_text, *, only_nets=None):
-    """Remove `(segment ...)` and `(via ...)` nodes (all, or restricted to `only_nets`)."""
+def strip_copper_from_pcb(pcb_text, *, only_nets=None, strip_filled_polygons=False):
+    """Remove `(segment ...)` and `(via ...)` nodes (all, or restricted to `only_nets`),
+    and optionally remove cached `(filled_polygon ...)` nodes inside `(zone ...)` blocks."""
     board = parse_kicad_pcb(pcb_text)
     net_filter = None if only_nets is None else {rt.plain_net_name(n) for n in only_nets}
     edits = []
@@ -890,18 +1048,36 @@ def strip_copper_from_pcb(pcb_text, *, only_nets=None):
                 end += 1
             edits.append((start, end, ""))
             stripped_vias += 1
+    if strip_filled_polygons:
+        for z_node, _fx, _fy, _frot in board.zones:
+            for fp_poly in z_node.find_all("filled_polygon"):
+                start, end = fp_poly.start, fp_poly.end
+                while start > 0 and pcb_text[start - 1] in " \t":
+                    start -= 1
+                if end < len(pcb_text) and pcb_text[end] == "\n":
+                    end += 1
+                edits.append((start, end, ""))
     return _apply_span_edits(pcb_text, edits), stripped_segments, stripped_vias
 
 
-def build_reference_free_board(pcb_text, *, fixed_refs=None, staging_pitch_mm=10.0, staging_margin_mm=15.0):
+def build_reference_free_board(
+    pcb_text,
+    *,
+    fixed_refs=None,
+    staging_pitch_mm=10.0,
+    staging_margin_mm=15.0,
+    strip_filled_polygons=False,
+):
     """Prepare a reference-free board with zero leakage of movable designer coordinates.
 
     - Keeps locked footprints and any explicitly named `fixed_refs` at exact coordinates.
-    - Strips ALL designer copper tracks and vias.
+    - Strips ALL designer copper tracks and vias (and cached zone fills when requested).
     - Discards movable footprints' original coordinates & angles completely, staging them
       deterministically by natural refdes order on an off-board grid to the right of Edge.Cuts.
     """
-    stripped_text, stripped_segs, stripped_vias = strip_copper_from_pcb(pcb_text)
+    stripped_text, stripped_segs, stripped_vias = strip_copper_from_pcb(
+        pcb_text, strip_filled_polygons=strip_filled_polygons
+    )
     board = parse_kicad_pcb(stripped_text)
     explicit_fixed = set(fixed_refs or ())
 
@@ -927,7 +1103,7 @@ def build_reference_free_board(pcb_text, *, fixed_refs=None, staging_pitch_mm=10
         sy = round(origin_y + row * float(staging_pitch_mm), 4)
         moves.append({"ref": fp.ref, "x_mm": sx, "y_mm": sy, "angle_deg": 0.0})
 
-    res = apply_placement_moves(stripped_text, moves, allow_locked=False)
+    res = apply_placement_moves(stripped_text, moves, allow_locked=False, canonicalize_pads=True)
     if not res["ok"]:
         raise PlacementEvalError(f"reference-free staging failed: {res['reason']}")
 
@@ -1997,7 +2173,178 @@ def score_placement_candidate(
         "kicad_unconnected": int(rr.get("kicad_unconnected", unrouted)),
         "previously_connected_preserved": preserved_ok,
         "broken_pad_groups": broken_groups,
+        "pcbworld_routability": compute_pcbworld_routability(
+            conns_routed,
+            conns_total,
+            kicad_drc_new,
+            via_count=vias,
+            wirelength_mm=wl_mm,
+            baseline_hpwl_mm=proxies["proxy_hpwl_mm"],
+        ),
+        "drc_counts": {
+            "raw_violations": kicad_drc_new,
+            "unique_affected_objects": kicad_drc_new,
+        },
+        "provenance": build_report_provenance(
+            budget=f"expansions={expansions}",
+        ),
     }
+
+
+def compute_pcbworld_routability(
+    routed_connections,
+    total_connections,
+    drc_violations,
+    *,
+    via_count=0,
+    wirelength_mm=0.0,
+    baseline_hpwl_mm=0.0,
+):
+    """Compute deterministic PCBWorld routability score in [0.0, 100.0] with explicit sub-terms."""
+    comp = (
+        max(0.0, min(1.0, float(routed_connections) / float(total_connections)))
+        if total_connections > 0
+        else 1.0
+    )
+    drc = max(0, int(drc_violations))
+    drc_clean = 1.0 / (1.0 + float(drc))
+    if baseline_hpwl_mm > 0.0 and wirelength_mm > 0.0:
+        len_eff = max(0.0, min(1.0, float(baseline_hpwl_mm) / float(wirelength_mm)))
+    else:
+        len_eff = 1.0
+    excess_vias = max(0, int(via_count) - max(0, int(routed_connections)))
+    via_eff = 1.0 / (1.0 + 0.01 * float(excess_vias))
+    score = max(0.0, min(100.0, 100.0 * comp * drc_clean * (0.85 + 0.10 * len_eff + 0.05 * via_eff)))
+    return {
+        "formula_id": "pcbworld_v1",
+        "completion_ratio": round(comp, 6),
+        "drc_cleanliness": round(drc_clean, 6),
+        "length_efficiency": round(len_eff, 6),
+        "via_efficiency": round(via_eff, 6),
+        "routability_score": round(score, 4),
+    }
+
+
+def compute_compactness_score(board_width_mm, board_height_mm, *, board_thickness_mm=1.6, via_count=0, copper_layers=2):
+    """Compute PCBGolf compactness score: bounding_volume + 50 * vias + 5000 * copper_layers."""
+    vol = max(0.0, float(board_width_mm)) * max(0.0, float(board_height_mm)) * max(0.0, float(board_thickness_mm))
+    via_term = 50.0 * float(max(0, int(via_count)))
+    layer_term = 5000.0 * float(max(0, int(copper_layers)))
+    return {
+        "bounding_volume_mm3": round(vol, 4),
+        "via_term": round(via_term, 4),
+        "layer_term": round(layer_term, 4),
+        "total_score": round(vol + via_term + layer_term, 4),
+    }
+
+
+def count_drc_modes(violations, *, advisory_types=None):
+    """Return both raw_violations and unique_affected_objects DRC counts plus critical/advisory split."""
+    adv_set = {str(t).lower() for t in (advisory_types or (
+        "courtyards_overlap", "duplicate_footprints", "extra_footprint",
+        "lib_footprint_issues", "lib_footprint_mismatch", "missing_courtyard",
+        "missing_footprint", "silk_edge_clearance", "silk_over_copper",
+        "silk_overlap", "text_height", "text_thickness",
+    ))}
+    raw_total = 0
+    crit_raw = 0
+    adv_raw = 0
+    uniq_all = set()
+    uniq_crit = set()
+    uniq_adv = set()
+    for v in violations or ():
+        raw_total += 1
+        rtype = str(v.get("type") or v.get("rule_type") or "unknown").lower()
+        items = v.get("items") or ()
+        objs = sorted(str(it.get("uuid") or it.get("description") or it) for it in items[:2])
+        while len(objs) < 2:
+            objs.append("")
+        key = (rtype, objs[0], objs[1])
+        uniq_all.add(key)
+        if rtype in adv_set:
+            adv_raw += 1
+            uniq_adv.add(key)
+        else:
+            crit_raw += 1
+            uniq_crit.add(key)
+    return {
+        "raw_violations": raw_total,
+        "unique_affected_objects": len(uniq_all),
+        "critical_raw": crit_raw,
+        "critical_unique": len(uniq_crit),
+        "advisory_raw": adv_raw,
+        "advisory_unique": len(uniq_adv),
+    }
+
+
+def build_report_provenance(
+    *,
+    benchmark_version="hyperroute-bench-v1",
+    fab_profile="jlcpcb_2l_standard",
+    checker_versions=None,
+    budget="expansions=150000;max_iterations=8;threads=1",
+):
+    """Build the four required report provenance labels."""
+    cv = dict(checker_versions or {"hyperroute": "0.1", "kicad_cli": "10.0.9"})
+    return {
+        "benchmark_version": str(benchmark_version),
+        "fab_profile": str(fab_profile),
+        "checker_versions": cv,
+        "budget": str(budget),
+    }
+
+
+def run_critical_net_probe(
+    candidate_id,
+    pcb_text,
+    critical_nets,
+    *,
+    router=None,
+    kicad_cli="kicad-cli",
+    max_iterations=8,
+    max_expansions=150000,
+    board_thickness_mm=1.6,
+    fab_profile="jlcpcb_2l_standard",
+    benchmark_version="hyperroute-bench-v1",
+):
+    """Fast bounded critical-nets-only routing probe for screening placement candidates."""
+    probed_nets = sorted(set(str(n) for n in critical_nets if str(n).strip()))
+    extra = ["--max-iterations", str(int(max_iterations)), "--threads", "1"]
+    scored = score_placement_candidate(
+        candidate_id,
+        pcb_text,
+        router=router,
+        kicad_cli=kicad_cli,
+        router_args=extra,
+        only_nets=probed_nets,
+    )
+    parsed = parse_kicad_pcb(pcb_text)
+    x0, y0, x1, y1 = parsed.outline_bbox
+    board_w_mm = max(0.0, float(x1) - float(x0))
+    board_h_mm = max(0.0, float(y1) - float(y0))
+    copper_layers = len(parsed.copper_layers) if parsed.copper_layers else 2
+    scored["probed_nets"] = probed_nets
+    scored["pcbworld_routability"] = compute_pcbworld_routability(
+        scored["connections_routed"],
+        scored["connections_total"],
+        scored["kicad_drc_new"],
+        via_count=scored["vias"],
+        wirelength_mm=scored["total_wirelength_mm"],
+        baseline_hpwl_mm=scored["proxy_hpwl_mm"],
+    )
+    scored["compactness_score"] = compute_compactness_score(
+        board_w_mm,
+        board_h_mm,
+        board_thickness_mm=board_thickness_mm,
+        via_count=scored["vias"],
+        copper_layers=copper_layers,
+    )
+    scored["provenance"] = build_report_provenance(
+        benchmark_version=benchmark_version,
+        fab_profile=fab_profile,
+        budget=f"expansions={int(max_expansions)};max_iterations={int(max_iterations)};threads=1",
+    )
+    return scored
 
 
 def actual_routing_rank_key(candidate):
@@ -3057,16 +3404,107 @@ def _ref_alpha_prefix(ref):
     return m.group(1).upper() if m else ""
 
 
-def _footprint_world_box_mm(fp, pad_margin_mm=0.25):
-    xs = []
-    ys = []
-    for p in fp.pads:
-        hw = 0.5 * max(p.size_x_mm, p.size_y_mm) + pad_margin_mm
-        xs.extend((p.board_x_mm - hw, p.board_x_mm + hw))
-        ys.extend((p.board_y_mm - hw, p.board_y_mm + hw))
+def _channel_box(fp, x, y, angle):
+    """Return occupied sides and the bounds of the courtyard and copper at this pose."""
+    layers = {fp.layer}
+    xs, ys = [], []
+    for layer, points in fp.courtyards.items():
+        layers.add(layer)
+        for point in points:
+            dx, dy = kicad_rotate_point(*point, angle)
+            xs.append(dx)
+            ys.append(dy)
+    for pad in fp.pads:
+        layers.update(pad.layers)
+        if pad.pad_type in ("thru_hole", "np_thru_hole"):
+            layers.update(("F.Cu", "B.Cu"))
+        dx, dy = kicad_rotate_point(pad.local_x_mm, pad.local_y_mm, angle)
+        theta = math.radians(pad.pad_angle_deg + angle - fp.angle_deg)
+        c, s = abs(math.cos(theta)), abs(math.sin(theta))
+        margin = 0 if fp.courtyards else 0.2
+        hx = (c * pad.size_x_mm + s * pad.size_y_mm) / 2 + margin
+        hy = (s * pad.size_x_mm + c * pad.size_y_mm) / 2 + margin
+        xs.extend((dx - hx, dx + hx))
+        ys.extend((dy - hy, dy + hy))
     if not xs:
-        return (fp.x_mm - 0.5, fp.y_mm - 0.5, fp.x_mm + 0.5, fp.y_mm + 0.5)
-    return (min(xs), min(ys), max(xs), max(ys))
+        xs = ys = [-0.5, 0.5]
+    else:
+        xs.append(0.0)
+        ys.append(0.0)
+    return layers, (x + min(xs), y + min(ys), x + max(xs), y + max(ys))
+
+
+def _channel_overlap(a, b):
+    sa, (ax, ay, bx, by) = a
+    sb, (cx, cy, dx, dy) = b
+    return (not sa.isdisjoint(sb) and min(bx, dx) - max(ax, cx) > 1e-4
+            and min(by, dy) - max(ay, cy) > 1e-4)
+
+
+def _channel_inside(box, edges):
+    """Check the center by parity. Reject edges that enter the box, including cutouts."""
+    x0, y0, x1, y1 = box
+    x, y = (x0 + x1) / 2, (y0 + y1) / 2
+    inside = False
+    for (ax, ay), (bx, by) in edges:
+        dx, dy = bx - ax, by - ay
+        if (ay > y) != (by > y) and x < ax + dx * (y - ay) / dy:
+            inside = not inside
+        if (max(ax, bx) <= x0 or min(ax, bx) >= x1 or
+                max(ay, by) <= y0 or min(ay, by) >= y1):
+            continue
+        # The only remaining separating axis is normal to the edge.
+        if abs(dx * (y - ay) - dy * (x - ax)) < abs(dx) * (y1 - y) + abs(dy) * (x1 - x):
+            return False
+    return inside
+
+
+def _legal_channel_moves(board, moves, mode, members, movable_refs):
+    """Try the target first, then scan for space. Move hard slots as one rigid group."""
+    fixed = [_channel_box(fp, fp.x_mm, fp.y_mm, fp.angle_deg)
+             for fp in board.footprints if fp.locked]
+    x0, y0, x1, y1 = board.outline_bbox
+    targets = {mv["ref"]: mv for mv in moves}
+    if len(targets) != len(moves) or not targets.keys() <= set(movable_refs):
+        raise PlacementEvalError("channel array has a locked, unknown or duplicate member")
+    for ref in movable_refs:
+        targets.setdefault(ref, {"ref": ref, "x_mm": (x0 + x1) / 2, "y_mm": (y0 + y1) / 2,
+                                 "angle_deg": 0.0})
+    rigid = [mv for ref, mv in targets.items() if mode == "hard" and ref in members]
+    groups = [rigid] if rigid else []
+    groups.extend([mv] for ref, mv in targets.items() if not rigid or ref not in members)
+    for group in groups:
+        boxes = [_channel_box(board.footprints_by_ref[mv["ref"]], mv["x_mm"], mv["y_mm"],
+                              mv["angle_deg"]) for mv in group]
+        if any(_channel_overlap(a, b) for i, a in enumerate(boxes) for b in boxes[:i]):
+            raise PlacementEvalError("hard channel slots overlap. Increase the pitch or role offset.")
+
+        def offsets():
+            yield 0.0, 0.0
+            left = math.ceil(2 * (x0 - min(b[0] for _, b in boxes)))
+            right = math.floor(2 * (x1 - max(b[2] for _, b in boxes)))
+            top = math.ceil(2 * (y0 - min(b[1] for _, b in boxes)))
+            bottom = math.floor(2 * (y1 - max(b[3] for _, b in boxes)))
+            columns = sorted(range(left, right + 1), key=abs)
+            for row in sorted(range(top, bottom + 1), key=abs):
+                for col in columns:
+                    if row or col:
+                        yield col / 2, row / 2
+
+        for dx, dy in offsets():
+            shifted = [(layers, (a + dx, b + dy, c + dx, d + dy))
+                       for layers, (a, b, c, d) in boxes]
+            if all(_channel_inside(box, board.outline_edges)
+                   and not any(_channel_overlap((layers, box), other) for other in fixed)
+                   for layers, box in shifted):
+                fixed.extend(shifted)
+                for mv in group:
+                    mv["x_mm"] += dx
+                    mv["y_mm"] += dy
+                break
+        else:
+            raise PlacementEvalError(f"No legal {mode} position for {group[0]['ref']}")
+    return list(targets.values())
 
 
 def build_channel_array_fixture(
@@ -3379,7 +3817,7 @@ def measure_channel_array_alignment(pcb_text, array_spec):
             fp = board.footprints_by_ref.get(sl["refs"][r_idx])
             if fp is None:
                 continue
-            if abs(_norm_angle(fp.angle_deg - target_rot)) > 1e-4:
+            if abs((fp.angle_deg - target_rot + 180.0) % 360.0 - 180.0) > 1e-4:
                 uniform_rot_ok = False
             if layout == "row":
                 if y_ref is None:
@@ -3411,17 +3849,8 @@ def measure_channel_array_alignment(pcb_text, array_spec):
             if math.hypot(actual[0] - expected[0], actual[1] - expected[1]) > 1e-3:
                 fixed_offset_ok = False
 
-    # Pairwise courtyard overlap check across all footprints on the same layer.
-    overlaps = 0
-    fps = board.footprints
-    boxes = [_footprint_world_box_mm(fp, pad_margin_mm=0.2) for fp in fps]
-    for i in range(len(fps)):
-        for j in range(i + 1, len(fps)):
-            if fps[i].layer != fps[j].layer:
-                continue
-            a, b = boxes[i], boxes[j]
-            if min(a[2], b[2]) - max(a[0], b[0]) > 1e-4 and min(a[3], b[3]) - max(a[1], b[1]) > 1e-4:
-                overlaps += 1
+    boxes = [_channel_box(fp, fp.x_mm, fp.y_mm, fp.angle_deg) for fp in board.footprints]
+    overlaps = sum(_channel_overlap(a, b) for i, a in enumerate(boxes) for b in boxes[:i])
 
     return {
         "layout": layout,
@@ -3457,7 +3886,6 @@ def place_channel_array_modes(
     n_ch = len(slices)
     layout = array_spec.get("layout", "row")
     cols = int(array_spec.get("columns") or n_ch)
-    rows = max(1, (n_ch + cols - 1) // cols)
     pitch_x = float(array_spec["pitch_x_mm"])
     pitch_y = 0.0 if layout == "row" else float(array_spec.get("pitch_y_mm", 6.0))
 
@@ -3475,6 +3903,7 @@ def place_channel_array_modes(
     if u_y < min_y + 5.5:
         u_y = round(min_y + 5.5, 4)
 
+    members = {ref for sl in slices for ref in sl["refs"]}
     mode_pcbs = {}
     alignment = {}
 
@@ -3521,15 +3950,10 @@ def place_channel_array_modes(
                 idx_in_half = k if is_top else (k - half)
                 half_len = half if is_top else (n_ch - half)
                 px = round(u_x + (idx_in_half - 0.5 * (half_len - 1)) * compact_pitch, 4)
-                # Place resistor right beside expander pin row, LED right behind resistor.
-                if is_top:
-                    r_y = round(u_y - 5.5, 4)
-                    d_y = round(u_y - 9.0, 4) if (u_y - 9.0) >= (min_y + 2.0) else round(u_y + 13.0, 4)
-                else:
-                    r_y = round(u_y + 5.5, 4)
-                    d_y = round(u_y + 9.0, 4)
+                # Keep the resistor nearest the anchor. Give each extra role its own row.
                 for r_idx, ref in enumerate(sl["refs"]):
-                    py = d_y if r_idx == 0 else r_y
+                    rank = 1 - r_idx if r_idx < 2 else r_idx
+                    py = round(u_y + (-1 if is_top else 1) * (5.5 + 3.5 * rank), 4)
                     moves.append({
                         "ref": ref,
                         "x_mm": px,
@@ -3539,6 +3963,7 @@ def place_channel_array_modes(
         else:
             raise PlacementEvalError(f"unsupported channel-array mode: {mode}")
 
+        moves = _legal_channel_moves(board, moves, mode, members, stage_meta["movable_refs"])
         applied = apply_placement_moves(staged_pcb, moves)
         if not applied["ok"]:
             raise PlacementEvalError(f"channel-array '{mode}' placement failed: {applied['reason']}")
