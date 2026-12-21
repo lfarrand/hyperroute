@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2400 -2400 127360 49800" font-family="sans-serif" font-size="1560">
+<title>Functional regions at input positions</title>
+<defs><pattern id="back" width="600" height="600" patternUnits="userSpaceOnUse"><path d="M0 600L600 0" stroke="#516175" stroke-width="100"/></pattern></defs>
+<g class="board" fill="#f4f7fa" stroke="#253448" stroke-width="120">
+<polygon points="0,0 70000,0 70000,45000 0,45000 "/>
+<g class="cutouts" fill="white">
+<circle cx="65000" cy="40000" r="1500"/>
+</g></g>
+<text x="72400" y="2400" fill="#253448">Hatch = back   Dashes = DNP</text>
+<text x="72400" y="4800" fill="#253448">Black dashes = hard fence</text>
+<text x="72400" y="7200" fill="#253448">digital</text>
+<text x="72400" y="9600" fill="#165bb4">1. Controller</text>
+<g class="envelope" fill="#165bb4" stroke="#165bb4" stroke-width="70"><title>1. Controller</title><rect x="9600" y="17600" width="14600" height="13600" fill-opacity="0.09"/>
+</g>
+<text x="72400" y="12000" fill="#165bb4">2. digital_J3</text>
+<g class="envelope" fill="#165bb4" stroke="#165bb4" stroke-width="70"><title>2. digital_J3</title><rect x="3600" y="3600" width="4800" height="12800" fill-opacity="0.09"/>
+</g>
+<text x="72400" y="14400" fill="#165bb4">3. digital_X1</text>
+<g class="envelope" fill="#165bb4" stroke="#165bb4" stroke-width="70"><title>3. digital_X1</title><rect x="9100" y="37100" width="1800" height="1800" fill-opacity="0.09"/>
+</g>
+<text x="72400" y="16800" fill="#253448">other</text>
+<text x="72400" y="19200" fill="#596574">4. other_mechanical</text>
+<g class="envelope" fill="#596574" stroke="#596574" stroke-width="70"><title>4. other_mechanical</title><rect x="2000" y="2000" width="66000" height="4000" fill-opacity="0.09"/>
+</g>
+<text x="72400" y="21600" fill="#253448">power</text>
+<text x="72400" y="24000" fill="#b94418">5. MotorBLDC</text>
+<g class="envelope" fill="#b94418" stroke="#b94418" stroke-width="70"><title>5. MotorBLDC</title><rect x="32100" y="24600" width="28800" height="16800" fill-opacity="0.09"/>
+</g>
+<text x="72400" y="26400" fill="#b94418">6. MotorHBridge</text>
+<g class="envelope" fill="#b94418" stroke="#b94418" stroke-width="70"><title>6. MotorHBridge</title><rect x="32600" y="5600" width="28300" height="15600" fill-opacity="0.09"/>
+</g>
+<g class="front" stroke="#165bb4" stroke-width="90" fill="white"><title>U1</title>
+<polygon points="10000,18000 18000,18000 18000,26000 10000,26000 "/>
+</g>
+<text x="14000" y="22000" font-size="800" text-anchor="middle" fill="#165bb4">1</text>
+<g class="back" stroke="#165bb4" stroke-width="90" fill="url(#back)"><title>U4</title>
+<polygon points="20200,20200 23800,20200 23800,23800 20200,23800 "/>
+</g>
+<text x="22000" y="22000" font-size="800" text-anchor="middle" fill="#165bb4">1</text>
+<g class="back dnp" stroke="#165bb4" stroke-width="90" fill="url(#back)" stroke-dasharray="220 160"><title>R2</title>
+<polygon points="16800,29200 19200,29200 19200,30800 16800,30800 "/>
+</g>
+<text x="18000" y="30000" font-size="800" text-anchor="middle" fill="#165bb4">1</text>
+<g class="front" stroke="#b94418" stroke-width="90" fill="white"><title>U2</title>
+<polygon points="33000,9000 39000,9000 39000,15000 33000,15000 "/>
+</g>
+<text x="36000" y="12000" font-size="800" text-anchor="middle" fill="#b94418">6</text>
+<g class="front" stroke="#b94418" stroke-width="90" fill="white"><title>Q1</title>
+<polygon points="43500,6000 48500,6000 48500,10000 43500,10000 "/>
+</g>
+<text x="46000" y="8000" font-size="800" text-anchor="middle" fill="#b94418">6</text>
+<g class="front" stroke="#b94418" stroke-width="90" fill="white"><title>Q2</title>
+<polygon points="43500,14000 48500,14000 48500,18000 43500,18000 "/>
+</g>
+<text x="46000" y="16000" font-size="800" text-anchor="middle" fill="#b94418">6</text>
+<g class="front" stroke="#b94418" stroke-width="90" fill="white"><title>R1</title>
+<polygon points="33000,17200 39000,17200 39000,20800 33000,20800 "/>
+</g>
+<text x="36000" y="19000" font-size="800" text-anchor="middle" fill="#b94418">6</text>
+<g class="front" stroke="#b94418" stroke-width="90" fill="white"><title>J1</title>
+<polygon points="55500,8000 60500,8000 60500,16000 55500,16000 "/>
+</g>
+<text x="58000" y="12000" font-size="800" text-anchor="middle" fill="#b94418">6</text>
+<g class="front" stroke="#b94418" stroke-width="90" fill="white"><title>U3</title>
+<polygon points="32500,29500 39500,29500 39500,36500 32500,36500 "/>
+</g>
+<text x="36000" y="33000" font-size="800" text-anchor="middle" fill="#b94418">5</text>
+<g class="front" stroke="#b94418" stroke-width="90" fill="white"><title>Q3</title>
+<polygon points="43500,25000 48500,25000 48500,29000 43500,29000 "/>
+</g>
+<text x="46000" y="27000" font-size="800" text-anchor="middle" fill="#b94418">5</text>
+<g class="front" stroke="#b94418" stroke-width="90" fill="white"><title>Q4</title>
+<polygon points="43500,31000 48500,31000 48500,35000 43500,35000 "/>
+</g>
+<text x="46000" y="33000" font-size="800" text-anchor="middle" fill="#b94418">5</text>
+<g class="front" stroke="#b94418" stroke-width="90" fill="white"><title>Q5</title>
+<polygon points="43500,37000 48500,37000 48500,41000 43500,41000 "/>
+</g>
+<text x="46000" y="39000" font-size="800" text-anchor="middle" fill="#b94418">5</text>
+<g class="front" stroke="#b94418" stroke-width="90" fill="white"><title>J2</title>
+<polygon points="55500,27500 60500,27500 60500,38500 55500,38500 "/>
+</g>
+<text x="58000" y="33000" font-size="800" text-anchor="middle" fill="#b94418">5</text>
+<g class="front" stroke="#165bb4" stroke-width="90" fill="white"><title>J3</title>
+<polygon points="4000,4000 8000,4000 8000,16000 4000,16000 "/>
+</g>
+<text x="6000" y="10000" font-size="800" text-anchor="middle" fill="#165bb4">2</text>
+<g class="front" stroke="#165bb4" stroke-width="90" fill="white"><title>X1</title>
+<rect x="9400" y="37400" width="1200" height="1200" />
+</g>
+<text x="10000" y="38000" font-size="800" text-anchor="middle" fill="#165bb4">3</text>
+<g class="front" stroke="#596574" stroke-width="90" fill="white"><title>H1</title>
+<rect x="2300" y="2300" width="3400" height="3400" />
+</g>
+<text x="4000" y="4000" font-size="800" text-anchor="middle" fill="#596574">4</text>
+<g class="front" stroke="#596574" stroke-width="90" fill="white"><title>H2</title>
+<rect x="64300" y="2300" width="3400" height="3400" />
+</g>
+<text x="66000" y="4000" font-size="800" text-anchor="middle" fill="#596574">4</text>
+<g class="holes" fill="white" stroke="#253448" stroke-width="60">
+<circle cx="58000" cy="10000" r="500"/>
+<circle cx="58000" cy="14000" r="500"/>
+<circle cx="58000" cy="30000" r="500"/>
+<circle cx="58000" cy="33000" r="500"/>
+<circle cx="58000" cy="36000" r="500"/>
+<circle cx="6000" cy="5500" r="450"/>
+<circle cx="6000" cy="8500" r="450"/>
+<circle cx="6000" cy="11500" r="450"/>
+<circle cx="6000" cy="14500" r="450"/>
+<circle cx="4000" cy="4000" r="1600"/>
+<circle cx="66000" cy="4000" r="1600"/>
+</g>
+</svg>
