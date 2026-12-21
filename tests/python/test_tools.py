@@ -2085,6 +2085,36 @@ class CustomRules(unittest.TestCase):
                 f.write(text)
             return kr.custom_rule_floors(path)
 
+    def test_grouped_selectors_and_surface_distance(self):
+        args, notes = self.floors("""
+(rule "barrier" (condition "(A.NetName == 'P*' || A.NetClass == 'ISO') && !(B.NetName == 'X')")
+  (constraint clearance (min 8mm)))
+(rule "surface" (layer outer) (condition "A.Type != 'Zone' && (A.NetName == 'P*' || A.NetName == 'Q')")
+  (constraint creepage (min 11mm)))
+(rule "area" (condition "A.insideArea('ISO')") (constraint creepage (min 12mm)))
+(rule "mixed" (condition "(A.NetName == 'X' || B.Type == 'Pad') && !A.hasNetclass('Y')")
+  (constraint clearance (min 13mm)))
+""")
+        self.assertEqual(args, ["--class-clearance-um", "ISO=8000.0", "--net-clearance-um", "P*=11000.0",
+                                "--net-clearance-um", "Q=11000.0"])
+        self.assertEqual(len(notes), 3)
+        self.assertIn("clearance floor", notes[0])
+        self.assertIn("'area': creepage is not applied", notes[1])
+        self.assertIn("'mixed': clearance for condition", notes[2])
+
+    def test_plated_holes_to_tracks_use_board_minima(self):
+        args, notes = self.floors("""
+(rule "holes" (condition "(A.Pad_Type == 'NPTH, mechanical' || A.isPlated()) && B.Type == 'track'")
+  (constraint clearance (min 0.25mm)) (constraint hole_clearance (min 0.3mm)))
+(rule "reversed" (condition "A.Type == 'Track' && B.isPlated()") (constraint clearance (min 0.2mm)))
+(rule "except" (condition "!A.isPlated() && B.Type == 'track'") (constraint clearance (min 2mm)))
+(rule "same" (condition "A.isPlated() && A.Type == 'track'") (constraint clearance (min 3mm)))
+""")
+        self.assertEqual(args, ["--hole-clearance-um", "300.0", "--min-clearance-um", "250.0"])
+        self.assertEqual(len(notes), 2)
+        self.assertIn("'except'", notes[0])
+        self.assertIn("'same'", notes[1])
+
     def test_translates_what_it_can_and_reports_the_rest(self):
         args, notes = self.floors(self.DRU)
         self.assertEqual(args, [

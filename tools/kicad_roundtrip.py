@@ -836,26 +836,45 @@ def _strip_parens(t):
 
 
 def _condition_targets(cond):
-    """For one rule condition: a list (one per top-level || alternative) of (kind, name)
-    selectors, where kind is 'class' or 'net' and the alternative only applies to items so
-    selected (a positive selector in a conjunction restricts it); or None when some
-    alternative selects nothing we can name, so it might apply to any net."""
-    alts = []
+    """Find one positive net or class restriction per alternative. A parenthesized
+    union in a conjunction works only if every member names a target."""
+    targets = []
     for alt in _split_top(_strip_parens(cond), "||"):
-        picked = None
-        for t in _split_top(_strip_parens(alt), "&&"):
-            m = _SELECTOR.match(_strip_parens(t))
-            if not m or _strip_parens(t).startswith("!"):
-                continue
-            if m.group(1) == "NetName":
-                picked = ("net", m.group(2))
+        terms = [_strip_parens(t) for t in _split_top(_strip_parens(alt), "&&")]
+        # Keep the existing single selector when one is available.
+        for term in sorted(terms, key=lambda t: "||" in t):
+            group = []
+            for part in _split_top(term, "||"):
+                selector = _strip_parens(part)
+                m = _SELECTOR.match(selector)
+                if not m or selector.startswith("!"):
+                    break
+                if m.group(1) == "NetName":
+                    group.append(("net", m.group(2)))
+                else:
+                    group.append(("class", m.group(2) if m.group(2) is not None else m.group(3)))
             else:
-                picked = ("class", m.group(2) if m.group(2) is not None else m.group(3))
-            break
-        if picked is None:
+                targets.extend(group)
+                break
+        else:
             return None
-        alts.append(picked)
-    return alts
+    return targets
+
+
+def _plated_to_track(cond):
+    """A plated object (optionally also an NPTH) opposite a track, in either order."""
+    terms = [_strip_parens(t) for t in _split_top(_strip_parens(cond), "&&")]
+    if len(terms) != 2:
+        return False
+    for track, holes in (terms, terms[::-1]):
+        match = re.fullmatch(r"([AB])\.Type\s*==\s*'(?i:track)'", track)
+        if match:
+            other = "B" if match[1] == "A" else "A"
+            parts = {_strip_parens(t) for t in _split_top(holes, "||")}
+            return (other + ".isPlated()" in parts and
+                    all(t == other + ".isPlated()" or
+                        re.fullmatch(other + r"\.Pad_Type\s*==\s*'NPTH, mechanical'", t) for t in parts))
+    return False
 
 
 def custom_rule_floors(dru_path):
@@ -863,7 +882,8 @@ def custom_rule_floors(dru_path):
     the rules left out. Translated, as floors that only ever tighten the routing:
       * clearance and track_width minimums whose condition selects a net class or net (in every
         || alternative) -> --class-/--net-clearance-um and --class-/--net-width-um;
-      * unconditional clearance, hole_clearance and edge_clearance minimums -> the board-wide
+      * selected creepage minimums -> conservative clearance floors, with a note for KiCad;
+      * plated-to-track clearance and hole clearance, and unconditional board minimums -> board-wide
         options (largest wins).
     A rule restricted to some layers is applied on all of them (stricter, never looser).
     Anything else is reported, not guessed at: KiCad's DRC still checks it after routing."""
@@ -889,6 +909,11 @@ def custom_rule_floors(dru_path):
             mins = [dru_length_um(v[1]) for v in con[2:]
                     if isinstance(v, list) and len(v) > 1 and v[0] == "min" and isinstance(v[1], str)]
             value = mins[0] if mins and mins[0] is not None else None
+            if kind == "creepage" and value is not None and value > 0 and cond and _condition_targets(cond):
+                # A straight-line floor on every layer can exclude valid paths around slots.
+                # KiCad must still measure the actual surface path after session import.
+                notes.append("rule '%s': creepage uses a clearance floor. KiCad still checks creepage" % name)
+                kind = "clearance"
             if kind not in ("clearance", "track_width", "hole_clearance", "edge_clearance", "hole_to_hole"):
                 if isinstance(kind, str) and kind not in DRU_NOT_ROUTING:
                     notes.append("rule '%s': %s is not applied by the router; KiCad's DRC still checks it" % (name, kind))
@@ -896,7 +921,8 @@ def custom_rule_floors(dru_path):
             if value is None or value <= 0:
                 notes.append("rule '%s': %s has no minimum; not applied" % (name, kind))
                 continue
-            if cond is None or not cond.strip():
+            # The DSN interface has no separate track-to-plated-object minimum.
+            if not cond or not cond.strip() or (kind in ("clearance", "hole_clearance") and _plated_to_track(cond)):
                 opt = {"clearance": "--min-clearance-um", "hole_clearance": "--hole-clearance-um",
                        "edge_clearance": "--edge-clearance-um", "hole_to_hole": "--hole-to-hole-um"}.get(kind)
                 if opt is None:
