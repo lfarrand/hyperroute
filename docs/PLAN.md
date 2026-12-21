@@ -49,8 +49,8 @@ utilization"). No existing item (1 to 72) is renumbered.
 The [Placemate report](research/placemate-2026-12-21/REPORT.md) and our [source checks](research/placemate-2026-12-21/NOTES.md) add **Phase AA, items 199 to 201**.
 Wave 13 covers variant parts lists, pick-and-place files and tool access.
 Item 197 gets a note about polarity evidence.
-Item 199 is `done 2026-12-21`. Items 200 and 201 can start independently.
-Of **201 items, 129 are done, 9 are in progress, 62 are open and 1 is blocked**.
+Items 199 and 201 are `done 2026-12-21`. Item 200 can start.
+Of **201 items, 130 are done, 9 are in progress, 61 are open and 1 is blocked**.
 Items 1 to 198 keep their numbers, order and status.
 
 **20 December 2026, against `main` = `023167d1` ([#342](https://github.com/lfarrand/hyperroute/pull/342)), item 188.**
@@ -1501,7 +1501,7 @@ item's work can be done on a cloud machine.
 | 198 | Schematic-to-board parity and multilayer zone conversion gate | CI, VM | kicad_pcb, zone_signature, kicad_noswig, kicad_roundtrip, board_audit, tests | 65, 186 | done 2026-12-20 |
 | 199 | Check the parts list for each assembly variant | CI, VM | kicad_pcb, placement_io, board_audit, audit_report, CLI, tests | 42, 65, 163, 170 | done 2026-12-21 |
 | 200 | Check pick-and-place coordinates against the board | CI, VM | placement_io, board_audit, audit_report, CLI, tests | 107, 199 | open |
-| 201 | Check access for a vertical assembly tool | CI, VM | assembly_placement_audit, placement_io, board_audit, tests | 124, 199 | open |
+| 201 | Check access for a vertical assembly tool | CI, VM | assembly_placement_audit, placement_io, board_audit, tests | 124, 199 | done 2026-12-21 |
 
 
 ### Order of work
@@ -1566,7 +1566,7 @@ than a wave has items, take them in the order the wave lists them.
     **193**, **194**, **195** and **197**.
     Items 192, 196 and 198 are done. Start 193, 194, 195 and 197 independently.
 13. **Wave 13 (Phase AA, assembly checks).**
-    Item 199 is done. Start **200** and **201** independently.
+    Items 199 and 201 are done. Start **200**.
 
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22): 14, 15, 36, 37, 38, 39,
@@ -1681,7 +1681,6 @@ flowchart LR
   end
   subgraph assembly [Lane: assembly checks]
     i200["200 Pick-and-place coordinate check"]
-    i201["201 Vertical tool access"]
   end
   subgraph later ["Boards, editor, power, release and demos"]
     i5["5 Private boards and current data (blocked)"]
@@ -1712,8 +1711,8 @@ flowchart LR
   i177 --> i179
 ```
 
-**21 December 2026, Phase AA.** The graph shows 72 unfinished items and 20 dependencies.
-Item 199 is done. Items 200 and 201 have no open dependencies.
+**21 December 2026, Phase AA.** The graph shows 71 unfinished items and 20 dependencies.
+Items 199 and 201 are done. Item 200 has no open dependencies.
 
 **20 December 2026, item 188.** The graph shows 70 unfinished items and 20 dependencies after closing item 188 and removing `i188` and `i188 --> i194`. Item 194 now has no open dependency and can start.
 
@@ -1902,7 +1901,7 @@ item 27.
 | PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **177**, **179**, **180**, **181** and **183** | Coordinate shared CLI and report edits. |
 | layout gates and benchmarks | `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `src/board_audit.cpp`, `src/antipad_sliver_audit.cpp`, `src/fab_profile_audit.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/thermal_dc.cpp`, `src/current_sizing.cpp`, `src/diff_pair_inspector.cpp`, `src/length_match.cpp`, `src/routing_plan.cpp`, `src/teardrops.cpp`, `src/input_referee.cpp`, `src/cli.cpp`, `tools/other_routers.py`, `tools/bench.py`, `docs/OTHER_ROUTERS.md`, `bench/sweeps/`, `tests/` | **184**, **185**, **187**, **189** | External fixed-kit layout adapter, `gpuroute` comparator, circuit referee, `.kicad_pro` slash pre-flight, multi-net channel skew, Gerber sliver/surcharge checks and antipad plane-slot audits |
 | power intent and channels | `src/power_stage_pours.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `src/zone_signature.cpp`, `src/routing_plan.cpp`, `src/router.cpp`, `src/board_audit.cpp`, `src/commutation_loop.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/placer.cpp`, `src/region_infer.cpp`, `src/placement_io.cpp`, `src/cli.cpp`, `tools/placement_eval.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `docs/OTHER_ROUTERS.md`, `tests/` | **193**, **194**, **195**, **197** | Power-stage polygon bridges and priority-nested multilayer zone families, gate-drive return loops, Kelvin sense taps, ordered repeated-channel placement macros, commutation-loop inductance, semantic pin-1/polarity silkscreen checks and schematic-parity zone conversion gates |
-| assembly checks | `include/kr/assembly_variant.hpp`, `src/assembly_variant.cpp`, `src/kicad_pcb.cpp`, `src/placement_io.cpp`, `src/assembly_placement_audit.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/audit_report.cpp`, `src/cli.cpp`, `tests/` | **200**, **201** | Position files and tool access |
+| assembly checks | `include/kr/assembly_variant.hpp`, `src/assembly_variant.cpp`, `src/kicad_pcb.cpp`, `src/placement_io.cpp`, `src/assembly_placement_audit.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/audit_report.cpp`, `src/cli.cpp`, `tests/` | **200** | Position files |
 
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
@@ -11008,7 +11007,13 @@ One and four threads give identical reports. No check changes the board or the r
 
 ### 201. Check access for a vertical assembly tool
 
-**Status:** open
+**Status:** done 2026-12-21
+
+**Result.** [PR #397](https://github.com/lfarrand/hyperroute/pull/397) adds the [vertical access check](USER_GUIDE.md#check-vertical-tool-access).
+It uses the fitted parts from item 199, explicit rectangular bodies and a cylindrical tool.
+The synthetic connector blocks the resistor tool. Item 124 finds no heat or screw hazard on this board.
+The reverse order gives a cycle. A smaller tool permits both orders.
+The check replays each proposed order and leaves placement and copper unchanged.
 
 **Why.** Placemate shows a resistor below a light pipe. A change of view can reveal the resistor.
 It cannot tell the assembler if a tool can reach it. Item 124 checks heat and screw clearance.
