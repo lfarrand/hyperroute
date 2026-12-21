@@ -165,6 +165,83 @@ TEST_CASE("Unknown position conventions and incomplete evidence cannot pass", "[
     CHECK(kr::audit_pick_and_place(pcb, {}, {csv, profile}).status == "unassessed");
 }
 
+TEST_CASE("Missing footprint source data cannot prove a position exclusion", "[position][review200]") {
+    kr::KiCadPcb pcb;
+    auto& fp = pcb.footprints.emplace_back();
+    fp.reference = "R1";
+    fp.library_id = "Lib:Offset";
+    fp.layer = "F.Cu";
+    fp.uuid = "a";
+    const std::string smd = "mm,all,board,normal,smd,include,include";
+    for (int state = 0; state < 5; ++state) {
+        CAPTURE(state);
+        if (state == 1) pcb.root = kr::parse_kicad_sexpr("(kicad_pcb)");
+        if (state == 2) fp.top_level_index = pcb.root.size();
+        if (state == 3) {
+            pcb.root = kr::parse_kicad_sexpr("(kicad_pcb (footprint Lib:Offset (attr smd)))");
+            pcb.root.is_list = false;
+        }
+        if (state == 4) pcb.root = kr::parse_kicad_sexpr("(kicad_pcb (setup))");
+        const auto assembly = kr::audit_assembly_variant(pcb, assembly_options());
+        for (const auto& csv : {header, header + front}) {
+            const auto result = kr::audit_pick_and_place(pcb, assembly, {csv, smd});
+            REQUIRE(result.status == "unassessed");
+            REQUIRE(result.findings.size() == 1);
+            CHECK(result.findings[0].issue == Issue::Unassessed);
+            CHECK(result.findings[0].reference == "R1");
+            CHECK(result.matched == 0);
+        }
+    }
+}
+
+TEST_CASE("A malformed position row still counts as a reference occurrence", "[position][review200]") {
+    for (const std::string malformed : {"R1,10k\n", "R1,10k,Offset,13.34567,-8.115,0,top,extra\n"}) {
+        for (bool first : {true, false}) {
+            CAPTURE(malformed, first);
+            const auto result = check(header + (first ? malformed + front : front + malformed) + back);
+            CHECK(result.status == "violated");
+            REQUIRE(result.findings.size() == 2);
+            for (const auto issue : {Issue::Duplicate, Issue::Unassessed}) {
+                const auto row = issue == Issue::Duplicate || !first ? 3u : 2u;
+                CHECK(std::any_of(result.findings.begin(), result.findings.end(), [&](const auto& f) {
+                    return f.reference == "R1" && f.issue == issue && f.row == row;
+                }));
+            }
+        }
+    }
+}
+
+TEST_CASE("Only exported footprints contribute to position reference ambiguity", "[position][review200]") {
+    auto board = read_bytes(KR_SOURCE_DIR "/tests/fixtures/position.kicad_pcb");
+    board = replace_one(board, "(at 13.34567 8.115)", "(at 13.34567 8.115 unlocked)");
+    board.insert(board.rfind(')'), R"(
+      (footprint "Logo" (layer "F.Cu") (property "Reference" "REF**") (attr exclude_from_pos_files))
+      (footprint "Logo" (layer "B.Cu") (property "Reference" "REF**") (attr exclude_from_pos_files))
+      (footprint "Logo" (layer "F.Cu") (property "Reference" "EMARD") (attr exclude_from_pos_files))
+      (footprint "Logo" (layer "B.Cu") (property "Reference" "EMARD") (attr exclude_from_pos_files))
+      (footprint "Graphic" (layer "F.SilkS") (property "Reference" "") (attr exclude_from_pos_files))
+      (footprint "Graphic" (layer "F.SilkS") (property "Reference" "R1") (attr exclude_from_pos_files))
+      (footprint "Mark" (layer "F.Cu") (property "Reference" "R1") (attr dnp))
+      (footprint "Mark" (layer "B.Cu") (property "Reference" "R1") (attr dnp))
+    )");
+    const std::string spec = "mm,all,board,normal,all,include,exclude";
+    const auto clean = check(header + front + back, spec, board);
+    CHECK(clean.status == "verified");
+    CHECK(clean.expected == 2);
+    CHECK(clean.matched == 2);
+    const auto bad = check(header + front + back + "EMARD,Logo,Logo,0,0,0,top\n", spec, board);
+    CHECK(bad.status == "violated");
+    REQUIRE(bad.findings.size() == 1);
+    CHECK(bad.findings.front().issue == Issue::Excluded);
+    CHECK(bad.findings.front().reference == "EMARD");
+    CHECK(bad.findings.front().row == 4);
+    CHECK(bad.findings.front().object_id.starts_with("board|"));
+    CHECK(check(header + front, "mm,front,board,normal,smd,include,include", board).status == "verified");
+    const auto graphic = replace_one(board, "(property \"Reference\" \"\") (attr exclude_from_pos_files)",
+                                     "(property \"Reference\" \"\")");
+    CHECK(check(header + front + back, spec, graphic).status == "unassessed");
+}
+
 TEST_CASE("Position witnesses identify the footprint and both reports are read-only", "[position]") {
     namespace fs = std::filesystem;
     const auto root = fs::temp_directory_path() / "kr_test_positions_200";
@@ -216,6 +293,7 @@ TEST_CASE("Position witnesses identify the footprint and both reports are read-o
     CHECK(kr::run_cli({"--pcb-in", path, "--position-csv", pos}, out, err) == 0);
     CHECK(out.str().find("positions=unassessed") != std::string::npos);
     CHECK(kr::run_cli({"--position-profile", profile}, out, err) == kr::kExitUsage);
+    CHECK(kr::run_cli({"--pcb-in", path, "--position-csv", "--audit-board"}, out, err) == kr::kExitUsage);
     CHECK(kr::run_cli({"--position-csv"}, out, err) == kr::kExitUsage);
     CHECK(kr::run_cli({"--pcb-in", path, "--position-csv", pos, "--pcb-out", path}, out, err) == kr::kExitUsage);
     CHECK(kr::run_cli({"--pcb-in", path, "--position-csv", pos, "--autoroute"}, out, err) == kr::kExitUsage);

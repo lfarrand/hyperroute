@@ -2158,7 +2158,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         if (a == "--position-csv" || a == "--position-profile") {
             auto& value = a == "--position-csv" ? position_path : position_profile;
-            if (!value.empty() || i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with('-')) {
+            if (!value.empty() || i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with("--")) {
                 err << "error: specify one value for " << a << "\n";
                 return kExitUsage;
             }

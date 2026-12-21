@@ -150,21 +150,43 @@ PickAndPlaceReport audit_pick_and_place(const KiCadPcb& pcb, const AssemblyVaria
         return result;
     }
 
-    std::map<std::string, const AssemblyPart*> parts;
+    struct Entry {
+        const AssemblyPart* part;
+        const KiCadSExpr* node;
+        std::string excluded;
+    };
+    std::map<std::string, Entry> parts;
     for (const auto& part : assembly.parts) {
-        if (!parts.emplace(part.reference, &part).second) parts[part.reference] = nullptr;
-    }
-    std::map<std::string, std::string> excluded;
-    for (const auto& part : assembly.parts) {
-        if (!parts.at(part.reference) || part.reference.empty() ||
-            (part.layer != "F.Cu" && part.layer != "B.Cu")) {
-            add(Issue::Unassessed, &part, part.reference, 0, "Missing or ambiguous board reference or side");
-            parts[part.reference] = nullptr;
+        const auto index = part.top_level_index;
+        const auto* node = pcb.root.is_list && index > 0 && index < pcb.root.size()
+                               ? &pcb.root.items[index] : nullptr;
+        if (!node || (node->head() != "footprint" && node->head() != "module")) {
+            add(Issue::Unassessed, &part, part.reference, 0, "Missing footprint source node");
+            parts[part.reference] = {};
             continue;
         }
-        const auto reason = exclusion(part, pcb.root.items.at(part.top_level_index), *profile);
-        if (!reason.empty()) excluded.emplace(part.reference, reason);
-        else ++result.expected;
+
+        // Excluded graphics can share a reference with each other or a fitted part.
+        // Keep a reason for unexpected rows, but never select an arbitrary object.
+        const auto reason = exclusion(part, *node, *profile);
+        auto [it, inserted] = parts.emplace(part.reference, Entry{&part, node, reason});
+        if (inserted) continue;
+        auto& entry = it->second;
+        if (!reason.empty()) {
+            if (!entry.excluded.empty()) entry = {nullptr, nullptr, "Multiple excluded footprints"};
+        } else if (!entry.excluded.empty()) {
+            entry = {&part, node, {}};
+        } else {
+            add(Issue::Unassessed, &part, part.reference, 0, "Ambiguous board reference");
+            entry = {};
+        }
+    }
+    for (auto& [ref, entry] : parts) {
+        if (!entry.part || !entry.excluded.empty()) continue;
+        if (ref.empty() || (entry.part->layer != "F.Cu" && entry.part->layer != "B.Cu")) {
+            add(Issue::Unassessed, entry.part, ref, 0, "Missing board reference or side");
+            entry = {};
+        } else ++result.expected;
     }
     std::set<std::string> seen;
     bool complete = true;
@@ -173,26 +195,25 @@ PickAndPlaceReport audit_pick_and_place(const KiCadPcb& pcb, const AssemblyVaria
         if (row.size() == 1 && row.front().empty()) continue;
         const auto& ref = row.front();
         const auto it = parts.find(ref);
-        const auto* part = it == parts.end() ? nullptr : it->second;
+        const auto* part = it == parts.end() ? nullptr : it->second.part;
         auto fault = [&](Issue issue, const std::string& message) { add(issue, part, ref, i + 1, message); };
+        const bool duplicate = !ref.empty() && !seen.insert(ref).second;
+        if (duplicate) fault(Issue::Duplicate, "Repeated position reference");
         if (ref.empty() || row.size() != 7) {
             complete = false;
             fault(Issue::Unassessed, "Invalid position reference or row width");
             continue;
         }
-        if (!seen.insert(ref).second) {
-            fault(Issue::Duplicate, "Repeated position reference");
-            continue;
-        }
+        if (duplicate) continue;
         if (it == parts.end()) {
             fault(Issue::Extra, "No such board reference");
             continue;
         }
-        if (!part) continue;
-        if (excluded.contains(ref)) {
-            fault(Issue::Excluded, excluded.at(ref));
+        if (!it->second.excluded.empty()) {
+            fault(Issue::Excluded, it->second.excluded);
             continue;
         }
+        if (!part) continue;
         ++result.matched;
         const auto package = part->package.substr(part->package.rfind(':') + 1);
         if (package.empty()) fault(Issue::Unassessed, "Missing board package");
@@ -203,7 +224,7 @@ PickAndPlaceReport audit_pick_and_place(const KiCadPcb& pcb, const AssemblyVaria
 
         // Use the board anchor tokens, never the centroid of the pads. Transform
         // the position into the board's Y-down frame before taking CSV minus board.
-        const auto* at = pcb.root.items.at(part->top_level_index).find("at");
+        const auto* at = it->second.node->find("at");
         if (!at || at->size() < 3) {
             fault(Issue::Unassessed, "Missing footprint anchor");
             continue;
@@ -231,11 +252,12 @@ PickAndPlaceReport audit_pick_and_place(const KiCadPcb& pcb, const AssemblyVaria
         };
         check(Issue::X, 3, at->atom_at(1), ox, back && profile->negate);
         check(Issue::Y, 4, at->atom_at(2), oy, true);
-        check(Issue::Rotation, 5, at->size() > 3 ? at->atom_at(3) : "0", 0, false);
+        const auto angle = at->size() > 3 ? at->atom_at(3) : "0";
+        check(Issue::Rotation, 5, angle == "unlocked" ? "0" : angle, 0, false);
     }
-    for (const auto& [ref, part] : parts)
-        if (part && !excluded.contains(ref) && !seen.contains(ref))
-            add(complete ? Issue::Missing : Issue::Unassessed, part, ref, 0,
+    for (const auto& [ref, entry] : parts)
+        if (entry.part && entry.excluded.empty() && !seen.contains(ref))
+            add(complete ? Issue::Missing : Issue::Unassessed, entry.part, ref, 0,
                 complete ? "Missing position reference" : "Incomplete position data");
     return result;
 }
