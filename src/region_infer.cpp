@@ -3345,6 +3345,9 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
     if (options.infer_gate_loops) {
         report.gate_loops = infer_gate_loops(board, options.gate_loop_options);
     }
+    if (options.discover_channel_arrays) {
+        report.channel_arrays = kr::discover_channel_arrays(board, options.channel_array_options);
+    }
 
     return report;
 }
@@ -3583,7 +3586,11 @@ std::string RegionInferReport::to_json() const {
                 << "}";
         }
         oss << "\n  ]\n";
-    } else {
+    }
+
+    if (!channel_arrays.empty()) {
+        oss << ",\n  \"channel_arrays\": " << channel_arrays_to_json(channel_arrays) << "\n";
+    } else if (partition_competition.empty()) {
         oss << "\n";
     }
     oss << "}\n";

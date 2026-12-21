@@ -1276,6 +1276,7 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `backdrill_cuts_copper` | The backdrill removes a required connection. | Layers with copper contacts against the remaining barrel. | Stop before the first required contact. |
 | `stub_span` | Too many unused via layers remain. | Longer unused barrel span against the layer limit. | Change the span or use a permitted backdrill. |
 | `stub_length` | The unused via barrel is too long. | Unused layer steps times dielectric thickness against the length limit. | Shorten the stub and check the stack data. |
+| `invalid_channel_array` | The placer cannot use the specified channel array. | Member references, role count, locks, permitted sides and rotations. | Check the reported part or role. Correct the array definition or select a permitted pose. |
 | `no_board_outline` | No usable outline is available for placement. | Presence of a board boundary. | Close the outline on Edge.Cuts and check the import. |
 | `outside_board_outline` | A footprint extends beyond the board. | Placement geometry against the outline. | Move the footprint inside the outline. |
 | `footprint_keepout_collision` | A footprint enters a placement keepout. | Footprint overlap with the restricted area. | Move the footprint clear of the keepout. |

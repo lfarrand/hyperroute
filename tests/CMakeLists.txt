@@ -84,6 +84,7 @@ add_executable(kr_tests
   test_routing_plan.cpp
   test_optional_modes_182.cpp
   test_pin_constraints.cpp
+  test_channel_arrays.cpp
   test_placer.cpp
   test_rnd_tree.cpp
   test_teardrops.cpp
@@ -270,4 +271,7 @@ if(Python3_Interpreter_FOUND)
   # Plan item 126: kicad-pcb-workflow parity checks, survey group tables, zone DRC localization, editor lock.
   add_test(NAME python_workflow_parity_126 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_workflow_parity_126.py)
   set_tests_properties(python_workflow_parity_126 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 195: ordered repeated-channel placement macros and routed wirelength comparison.
+  add_test(NAME python_channel_arrays COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_channel_arrays.py)
+  set_tests_properties(python_channel_arrays PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
 endif()

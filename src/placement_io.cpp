@@ -2093,4 +2093,14 @@ std::string LayoutReuseResult::to_json() const {
     return out + "}\n";
 }
 
+std::vector<FloorplanChannelArray> extract_channel_arrays(
+    const PlacementBoard& board, const ChannelArrayDiscoverOptions& options) {
+    return discover_channel_arrays(board, options);
+}
+
+std::string serialize_channel_array_floorplan_json(
+    const std::vector<FloorplanChannelArray>& arrays) {
+    return "{\"schema_version\": 1, \"channel_arrays\": " + channel_arrays_to_json(arrays) + "}\n";
+}
+
 }  // namespace kr

@@ -54,6 +54,7 @@ add_library(kr_core STATIC
   src/dc_cases.cpp
   src/vmin_signoff.cpp
   src/length_match.cpp
+  src/channel_arrays.cpp
   src/placer.cpp
   src/antipad_sliver_audit.cpp
   src/tool_access_audit.cpp

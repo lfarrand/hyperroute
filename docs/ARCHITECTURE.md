@@ -60,6 +60,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `thermal_validation` | `include/kr/thermal_validation.hpp` and `src/thermal_validation.cpp` check the fixture sources, compare thermal results with reference values and supply the report for item 155. |
 | `length_match` | Deterministic single-ended length matching and multi-net bus/group delay matcher (`include/kr/length_match.hpp`, `src/length_match.cpp`; plan item 69): explicit/JSON groups, KiCad 10 `.kicad_pro` tuning profiles, and automatic DDR2–DDR5 / LPDDR4/5 byte-lane, clock, and command/address classification; microstrip vs stripline `--time-matching` propagation delay, stackup via-barrel delay, pad `die_length`/`die_delay`, cross-series-component chain tracing, pair-to-group matching, exact-clearance-verified multi-run spillover 45° trombone meanders with area-bounded shortfall reporting, and `(locked yes)` + lossless board-property protection through cleanup. |
 | `placement_reuse` | The optional revision command matches parts in six tiers and fits one rigid transform. It uses the board adapter from `place_route_loop` and the public placer functions. It checks the output board again before it returns the board and delta. Items 46 and 61 take no reference input. |
+| `channel_arrays` | `include/kr/channel_arrays.hpp` and `src/channel_arrays.cpp` find repeated channels, check array positions and compare placement modes (item 195). |
 | `placer` | Standalone deterministic analytical global placer, hard-constraint legalizer, swap/rotation refiner, and declarative functional-block floorplan schema (`include/kr/placer.hpp`, `src/placer.cpp`; plan item 46, PR 1 of 2): reference-free `withhold_movable_coordinates()`, strict RFC 8259 `parse_floorplan_json()` with pre-placement feasibility checks, LogSumExp weighted-HPWL global placement with soft block cohesion/target/adjacency/`keep_away` and courtyard density spreading, minimum-displacement legalizer with bounded movable-blocker relocation, local quarter-turn/nudge/swap refinement, multi-seed routing-score hook (`place_board_with_scorer`), and locale-independent JSON reporting. Item 96 uses a spatial grid for density and legalization. The index includes remote pads and local keepouts. The exact checks use canonical order. The final verifier checks all pairs. |
 | `teardrops` | Native KiCad 8/9/10 teardrop generator and Copperhead manufacturing/PI audits (`include/kr/teardrops.hpp`, `src/teardrops.cpp`; plan item 71, PR 2): deterministic pad/via `(teardrops ...)` parameter emission and exact-clearance-guarded teardrop copper zones with RFC-4122 UUIDv5 and lossless `.kicad_pcb` write-back, `fab-rules.max-drill` / `min-drill` audit across PTH/NPTH/via drills, advisory depth-to-diameter check by copper span, `decoupling-review.net-uncoupled` and proximity (Euclidean + routed copper path) IC decoupling audit, and deterministic `schema_version = 1` JSON reporting. |
 | `antipad_sliver_audit` | Read-only post-refill plane-slot and same-net etching-sliver audit (`include/kr/antipad_sliver_audit.hpp`, `src/antipad_sliver_audit.cpp`; plan item 191). It checks refilled reference-plane polygons (or exact via, PTH and NPTH antipad unions where fills are absent) for merged multi-hole antipad slots and flags adjacent-layer traces that cross them (`merged_plane_antipad_slot`). It also finds sub-minimum non-overlapping same-net copper gaps (`same_net_etch_sliver`) while excluding connected joints, bridging copper and filled pours, and formats deterministic JSON and HTML sections. |
@@ -280,6 +281,25 @@ membership fixed. It accepts a legal exchange only if the total count decreases.
 Pins and nets stay with their parts. The `bus_swap_eco` array in `PlacerReport::to_json()`
 lists each exchange in order with both references, old and new positions in micrometres
 (Y up), and total counts. The standalone refiner returns both arrays in `PlacerRefineStats`.
+
+## Ordered repeated-channel placement macros
+
+`FloorplanSpec::channel_arrays` is optional. Specify the roles and slices or set
+`auto_discover` to find channels with the same connections. The placer uses the pin
+order of the connector or expander. If there is no common part, it uses reference order.
+
+Each array has a mode. `PlacerOptions::channel_array_mode_override` can set one mode for all arrays.
+
+- `free` uses standard placement.
+- `soft` adds a quadratic cost for displacement from the target slots.
+- `hard` moves the row or grid as a unit. The pitch, rotations and offsets stay fixed.
+  Each part must permit its rotation. A side change needs permission from the part and the placer.
+  The same courtyard, pad clearance and keepout checks apply within the array and against other parts.
+
+`compare_channel_array_modes()` and `tools/placement_eval.py channel-array` give the change
+in HPWL, routed track length and via count from free placement.
+The Python tool uses the bounds of courtyards and pads. It tries the target position first.
+If necessary, it searches on a 0.5 mm grid. If a part has no position, the tool stops before routing.
 
 ## Heat loss from the two outer faces
 

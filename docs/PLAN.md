@@ -1568,7 +1568,7 @@ item's work can be done on a cloud machine.
 | 192 | Terminal-aware power-stage polygon bridges and priority-nested multilayer zone families | CI, VM, PC | power_stage_pours, power_planes, kicad_pcb, routing_plan, board_audit, CLI, tests | 17, 68, 93 | done 2026-12-20 |
 | 193 | Gate-drive and switching-return loop routing and audit | CI, VM, PC | routing_plan, router, board_audit, audit_report, CLI, tests | 57, 71, 140 | done 2026-12-21 |
 | 194 | Physical Kelvin sense-tap and quiet-zone copper topology contracts | CI, VM | routing_plan, router, board_audit, verify, CLI, tests | 67, 71, 188 | open |
-| 195 | Ordered repeated-channel placement macros with routed wirelength comparison | CI, VM, PC | placer, region_infer, placement_io, placement_eval, CLI, tests | 46, 61, 125 | open |
+| 195 | Ordered repeated-channel placement macros with routed wirelength comparison | CI, VM, PC | placer, region_infer, placement_io, placement_eval, CLI, tests | 46, 61, 125 | done 2026-12-21 |
 | 196 | Switching commutation-loop copper geometry and calibrated partial-inductance audit | CI, VM | board_audit, audit_report, region_infer, CLI, tests | 71, 102 | done 2026-12-20 |
 | 197 | Semantic pin-1 orientation and connector-polarity silkscreen audit | CI, VM | board_audit, audit_report, kicad_pcb, CLI, tests | 65, 71 | open |
 | 198 | Schematic-to-board parity and multilayer zone conversion gate | CI, VM | kicad_pcb, zone_signature, kicad_noswig, kicad_roundtrip, board_audit, tests | 65, 186 | done 2026-12-20 |
@@ -1634,8 +1634,8 @@ than a wave has items, take them in the order the wave lists them.
     **184**, **185**, **187** and **189**.
     Items 147, 186, 188, 190 and 191 are done. Start 184, 185, 187 and 189 independently.
 12. **Wave 12 (Phase Z, Cathode electrical-intent and channel-macro research).**
-    **194**, **195** and **197**.
-    Items 192, 193, 196 and 198 are done. Start 194, 195 and 197 independently.
+    **194** and **197**.
+    Items 192, 193, 195, 196 and 198 are done. Start 194 and 197 independently.
 13. **Wave 13 (Phase AA, assembly checks).**
     Complete: items 199, 200 and 201 are done.
 14. Wave 14 covers **202**. Wait for the StudyPC results from items 83 and 84.
@@ -1731,7 +1731,6 @@ flowchart LR
   end
   subgraph power_intent [Lane: power intent and channels]
     i194["194 Physical Kelvin sense-tap and quiet-zone contracts"]
-    i195["195 Ordered repeated-channel placement macros"]
     i197["197 Semantic pin-1 and connector-polarity silkscreen audit"]
   end
   subgraph later ["Boards, editor, power, release and demos"]
@@ -1756,6 +1755,8 @@ flowchart LR
   i83 --> i202
   i84 --> i202
 ```
+
+**21 December 2026, item 195.** The graph shows 54 unfinished items and 14 dependencies after closing item 195 and removing `i195`. Item 195 had no open dependencies.
 
 **21 December 2026, item 193.** The graph shows 55 unfinished items and 14 dependencies after closing item 193 and removing `i193`. Item 193 had no open dependencies.
 
@@ -1979,7 +1980,7 @@ item 27.
 | board inputs and review | `include/kr/board.hpp`, `src/board.cpp`, `include/kr/board_input.hpp`, `src/board_input.cpp`, `include/kr/cross_format.hpp`, `src/cross_format.cpp`, `src/cli.cpp`, `src/placement_io.cpp`, `src/place_route_loop.cpp`, `src/thermal_dc.cpp`, `src/thermal_contacts.cpp`, `src/thermal_placement.cpp`, `src/verify.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/audit_report.cpp`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_route_preview.py`, `tests/` | **171** | Footprint power, shared import checks, three independent reader modules, cross-format evidence, cooling contacts, finding locations and preview replay |
 | PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **177**, **179**, **181** and **183** | Coordinate shared CLI and report edits. |
 | layout gates and benchmarks | `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `src/board_audit.cpp`, `src/antipad_sliver_audit.cpp`, `src/fab_profile_audit.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/thermal_dc.cpp`, `src/current_sizing.cpp`, `src/diff_pair_inspector.cpp`, `src/length_match.cpp`, `src/routing_plan.cpp`, `src/teardrops.cpp`, `src/input_referee.cpp`, `src/cli.cpp`, `tools/other_routers.py`, `tools/bench.py`, `docs/OTHER_ROUTERS.md`, `bench/sweeps/`, `tests/` | **184**, **185**, **187**, **189** | External fixed-kit layout adapter, `gpuroute` comparator, circuit referee, `.kicad_pro` slash pre-flight, multi-net channel skew, Gerber sliver/surcharge checks and antipad plane-slot audits |
-| power intent and channels | `src/power_stage_pours.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `src/zone_signature.cpp`, `src/routing_plan.cpp`, `src/router.cpp`, `src/board_audit.cpp`, `src/commutation_loop.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/placer.cpp`, `src/region_infer.cpp`, `src/placement_io.cpp`, `src/cli.cpp`, `tools/placement_eval.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `docs/OTHER_ROUTERS.md`, `tests/` | **194**, **195**, **197** | Power-stage polygon bridges and priority-nested multilayer zone families, gate-drive return loops, Kelvin sense taps, ordered repeated-channel placement macros, commutation-loop inductance, semantic pin-1/polarity silkscreen checks and schematic-parity zone conversion gates |
+| power intent and channels | `src/power_stage_pours.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `src/zone_signature.cpp`, `src/routing_plan.cpp`, `src/router.cpp`, `src/board_audit.cpp`, `src/commutation_loop.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/placer.cpp`, `src/region_infer.cpp`, `src/placement_io.cpp`, `src/cli.cpp`, `tools/placement_eval.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `docs/OTHER_ROUTERS.md`, `tests/` | **194**, **197** | Power-stage polygon bridges and priority-nested multilayer zone families, gate-drive return loops, Kelvin sense taps, ordered repeated-channel placement macros, commutation-loop inductance, semantic pin-1/polarity silkscreen checks and schematic-parity zone conversion gates |
 
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
@@ -2028,7 +2029,7 @@ The longest chains, which set how soon each gap can close:
 - Board inputs and review (Phase W). Items 163, 164, 165, 166, 167, 168, 169 and 170 are done. Start 171 independently.
 - PR follow-ups (Phase X). Items 174, 175, 176, 178, 180 and 182 are done. The current and placement checks meet at 179. Item 177 waits only for 5. Items 89 and 91 are complete. Item 179 waits for 17 and 177.
 - Layout gates and benchmarks (Phase Y). Items 186, 188, 190 and 191 are done. Start 184, 185, 187 and 189 independently.
-- Power intent and channels (Phase Z). Items 192, 193, 196 and 198 are done. Start 194, 195 and 197 independently.
+- Power intent and channels (Phase Z). Items 192, 193, 195, 196 and 198 are done. Start 194 and 197 independently.
 
 Wave 1 is a session each on its items (decision 20). Where fewer sessions run than a wave has
 items, take them in the order the wave lists them.
@@ -11076,7 +11077,13 @@ The original half-bridge test had no new KiCad 10.0.9 DRC violations.
 
 ### 195. Ordered repeated-channel placement macros with routed wirelength comparison
 
-**Status:** open
+**Status:** done 2026-12-21
+
+**Result ([#363](https://github.com/lfarrand/hyperroute/pull/363)).** The placer accepts explicit arrays and can find repeated channels.
+Hard arrays keep the specified pitch and rotation. Each part must permit the specified side and rotation.
+The placer checks the clearance between pads and the local keepouts of each pair of parts.
+The `channel-array` command compares routed track length and via count with the free placement.
+It uses courtyard and pad bounds to find space for all movable parts.
 
 **Why.** On `iox32` (119 footprints, 32 LED channels), Cathode placed `D1–D32` on one collinear row (`y = 23.90 mm`, `90°`) in strict channel order `0..31` with `U1`/`U2` and `100 Ω` series resistors aligned behind them, yielding `35` vias (`22/32` channels with `0` vias), but its `954.4 mm` track length was the longest of all ten runs (`524.3–954.4 mm`). HyperRoute's analytical placer (`src/placer.cpp`) has block boxes (`FloorplanBlock`) and item 125 swaps already-placed allow-listed equal parts, neither of which places multi-part repeated channel slices as a pitch- and rotation-locked ordered array or exposes the wirelength trade-off of enforcing channel order.
 

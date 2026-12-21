@@ -23,6 +23,7 @@
 #include <string_view>
 #include <vector>
 
+#include "kr/channel_arrays.hpp"
 #include "kr/gate_loop.hpp"
 #include "kr/kicad_pcb.hpp"
 
@@ -197,6 +198,9 @@ struct RegionInferOptions {
     // Opt-in topological half-bridge gate-drive loop recognition (plan item 193).
     bool infer_gate_loops = false;
     GateLoopInferOptions gate_loop_options;
+    // Opt-in deterministic repeated-channel slice discovery (plan item 195).
+    bool discover_channel_arrays = false;
+    ChannelArrayDiscoverOptions channel_array_options;
 };
 
 struct InferNetClassification {
@@ -344,6 +348,7 @@ struct RegionInferReport {
     std::string winning_partition_source;
     std::vector<PartitionVariantSummary> partition_competition;
     std::vector<GateLoopSpec> gate_loops;
+    std::vector<FloorplanChannelArray> channel_arrays;
 
     // Lookup helpers (return nullptr if not found).
     const DiscoveredRegion* find_region(std::string_view name) const;

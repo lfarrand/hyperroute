@@ -21,6 +21,7 @@
 #include <string_view>
 #include <vector>
 
+#include "kr/channel_arrays.hpp"
 #include "kr/geometry.hpp"
 
 namespace kr {
@@ -181,6 +182,9 @@ struct PlacerOptions {
     bool check_opposite_side_pth_overlap = false;
     double opposite_side_pth_margin_um = 400.0;
     std::vector<std::pair<std::string, std::string>> allowed_opposite_side_overlaps;
+
+    // Optional override for every FloorplanChannelArray::mode (plan item 195).
+    std::optional<ChannelArrayMode> channel_array_mode_override;
 };
 
 // --- Declarative functional-block floorplan schema (schema_version = 1) ---
@@ -246,9 +250,11 @@ struct FloorplanSpec {
     std::vector<FloorplanKeepAway> keep_away;
     std::vector<FloorplanAdjacency> adjacency;
     std::vector<FloorplanPartRule> part_rules;
+    std::vector<FloorplanChannelArray> channel_arrays;
 
     bool empty() const {
-        return blocks.empty() && keep_away.empty() && adjacency.empty() && part_rules.empty();
+        return blocks.empty() && keep_away.empty() && adjacency.empty() &&
+               part_rules.empty() && channel_arrays.empty();
     }
 };
 
@@ -422,6 +428,8 @@ struct PlacerReport {
     std::vector<PlacerCandidateSummary> candidates;
     std::vector<PlacerBusCrossings> bus_airline_crossings;
     std::vector<PlacerBusSwap> bus_swap_eco;
+    std::vector<ChannelArrayReport> channel_arrays;
+    std::optional<ChannelArrayComparisonReport> channel_array_comparison;
 
     std::string to_json() const;
 };
