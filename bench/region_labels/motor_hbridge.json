@@ -1,0 +1,50 @@
+{
+  "file": "fixture/motor_hbridge.kicad_pcb",
+  "split": "verification",
+  "evidence": "Clean-room two-channel H-bridge and 3-phase BLDC motor-driver verification fixture. Labels frozen before running the classifier.",
+  "channels": {
+    "ch0_hbridge": {
+      "topology": "h_bridge",
+      "driver": "U2",
+      "connector": "J1",
+      "switches": ["Q1", "Q2"],
+      "shunt": "R1",
+      "outputs": ["/CH0/OUT_A", "/CH0/OUT_B"],
+      "controls": ["/CH0/PWM", "/CH0/DIR"]
+    },
+    "ch1_bldc": {
+      "topology": "three_phase_bldc",
+      "driver": "U3",
+      "connector": "J2",
+      "switches": ["Q3", "Q4", "Q5"],
+      "outputs": ["/CH1/PHASE_U", "/CH1/PHASE_V", "/CH1/PHASE_W"],
+      "controls": ["/CH1/EN", "/CH1/PWM_U"]
+    }
+  },
+  "regions": {
+    "motor_ch0": ["power", "U2 Q1 Q2 R1 J1"],
+    "motor_ch1": ["power", "U3 Q3 Q4 Q5 J2"],
+    "controller": ["digital", "U1 U4 R2"]
+  },
+  "nets": {
+    "+24V": "power_rail",
+    "+3V3": "power_rail",
+    "GND": "ground_rail",
+    "SPI_CLK": "clock_or_high_speed",
+    "/CH0/PWM": "control_or_enable",
+    "/CH0/DIR": "control_or_enable",
+    "/CH0/OUT_A": "switching_node",
+    "/CH0/OUT_B": "switching_node",
+    "/CH1/EN": "control_or_enable",
+    "/CH1/PWM_U": "control_or_enable",
+    "/CH1/PHASE_U": "switching_node",
+    "/CH1/PHASE_V": "switching_node",
+    "/CH1/PHASE_W": "switching_node",
+    "UART_TX": "digital_signal",
+    "SPARE_BUS": "unknown"
+  },
+  "excluded": {
+    "J3": "ambiguous",
+    "X1": "unknown"
+  }
+}
