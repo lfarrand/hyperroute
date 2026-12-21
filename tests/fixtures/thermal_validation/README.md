@@ -21,7 +21,7 @@ No file or code is copied from FYTA or any other third-party thermal tool.
 
 ## Deferred forced-air cases
 
-Forced-air measured cases (`1`, `2`, and `4 m/s` in Eveloy 2003, Table 3.13 and Stage 3) wait for Plan Item 154.
+The fixtures exclude the forced-air measurements at 1, 2 and 4 m/s in Eveloy (2003), Table 3.13 and Stage 3.
 
 ## Provenance and limits
 

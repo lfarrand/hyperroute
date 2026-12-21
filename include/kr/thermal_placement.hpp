@@ -22,6 +22,7 @@
 //    a byte-for-byte identical placement.
 
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <vector>
@@ -71,6 +72,8 @@ struct ThermalPlacementCopperModel {
     std::vector<CopperPad> pads;
     std::vector<CopperVia> vias;
     std::vector<FixedTempBoundary> fixed_temps;
+    // Part poses in the board frame at the time of the copper snapshot.
+    std::map<std::string, Transform> pad_poses{};
 };
 
 struct ThermalPlacementOptions {
@@ -106,6 +109,12 @@ struct ThermalPlacementOptions {
 
     // Use the board outline, cutouts and fixed temperatures for the response samples.
     bool empirical_green = false;
+
+    // Optional forced-air cooling for ranking-only placement (Plan Item 154).
+    // Zero air speed reproduces still-air placement bit for bit.
+    double air_speed_m_s = 0.0;
+    double air_angle_deg = 0.0;
+    double air_channel_height_m = kDefaultAirChannelHeightM;
 };
 
 // ---------------------------------------------------------------------------

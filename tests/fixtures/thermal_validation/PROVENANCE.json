@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "description": "Primary-source still-air measured boards and JEDEC package plausibility boards for HyperRoute Plan Item 155.",
-  "forced_air_note": "Forced-air measured cases (1, 2, 4 m/s in Eveloy 2003 Table 3.13 and Stage 3) wait for Plan Item 154.",
+  "forced_air_note": "The fixtures exclude the forced-air measurements at 1, 2 and 4 m/s in Eveloy (2003), Table 3.13 and Stage 3.",
   "cases": [
     {
       "id": "eveloy_so8_jesd51_3_1s0p",
@@ -77,7 +77,7 @@
         "Held out from all validation error aggregates (calibration_only = true) per Plan Item 155 hold-out rule.",
         "Vertical board orientation (Y span = 78 mm) with emissivity 0.92 (IR-coated test vehicle).",
         "160 gull-wing leads represented as four 26.0 x 1.8 mm perimeter copper strips plus six 0.6 mm PTH vias and symmetric 35 um tracking strips on F.Cu and B.Cu.",
-        "Forced-air cases at 1, 2, and 4 m/s in Table 3.13 wait for Plan Item 154."
+        "This fixture excludes the forced-air cases at 1, 2 and 4 m/s in Table 3.13."
       ]
     },
     {

@@ -793,7 +793,7 @@ ThermalValidationCaseResult run_thermal_validation_case(const ThermalValidationC
 ThermalValidationSuiteResult summarize_thermal_validation_results(
     std::vector<ThermalValidationCaseResult> results) {
     ThermalValidationSuiteResult suite;
-    suite.forced_air_note = "Forced-air measured cases (1, 2, 4 m/s) wait for Plan Item 154.";
+    suite.forced_air_note = "This comparison excludes the forced-air measurements at 1, 2 and 4 m/s.";
     suite.cases = std::move(results);
     for (const auto& c : suite.cases) {
         if (c.calibration_only) suite.calibration_holdout_ids.push_back(c.id);
@@ -1010,10 +1010,10 @@ std::string ThermalValidationSummary::to_json() const {
         o << "{\"id\": " << json_escape(b.id)
           << ", \"source\": " << json_escape(b.source)
           << ", \"probe_count\": " << b.probe_count
-          << ", \"mean_signed_error_c\": " << json_num(b.mean_signed_error_c, 2)
-          << ", \"mae_c\": " << json_num(b.mae_c, 2)
-          << ", \"rmse_c\": " << json_num(b.rmse_c, 2)
-          << ", \"worst_signed_error_c\": " << json_num(b.worst_signed_error_c, 2)
+          << ", \"mean_signed_error_c\": " << json_num(b.mean_signed_error_c, 4)
+          << ", \"mae_c\": " << json_num(b.mae_c, 4)
+          << ", \"rmse_c\": " << json_num(b.rmse_c, 4)
+          << ", \"worst_signed_error_c\": " << json_num(b.worst_signed_error_c, 4)
           << ", \"worst_probe\": " << json_escape(b.worst_probe) << "}";
     }
     o << "], \"jedec_plausibility_note\": " << json_escape(jedec_plausibility_note)
@@ -1023,7 +1023,7 @@ std::string ThermalValidationSummary::to_json() const {
         if (i > 0) o << ", ";
         o << "{\"id\": " << json_escape(b.id)
           << ", \"source\": " << json_escape(b.source)
-          << ", \"signed_error_c\": " << json_num(b.signed_error_c, 2) << "}";
+          << ", \"signed_error_c\": " << json_num(b.signed_error_c, 4) << "}";
     }
     o << "], \"forced_air_note\": " << json_escape(forced_air_note) << "}";
     return o.str();
@@ -1035,22 +1035,22 @@ ThermalValidationSummary recorded_thermal_validation_summary() {
     s.jedec_plausibility_note =
         "Six JEDEC JESD51-7 package-board comparisons against TI datasheet theta_JA values are "
         "plausibility checks only (not hardware measurements).";
-    s.forced_air_note = "Forced-air measured cases (1, 2, 4 m/s) wait for Plan Item 154.";
-    // Values below are populated from the recorded solver run in
+    s.forced_air_note = "This comparison excludes the forced-air measurements at 1, 2 and 4 m/s.";
+    // These values match the four decimal places in
     // bench/sweeps/2026-12-20_item155-thermal-validation/results.json.
     s.measured_boards = {
-        {"eveloy_so8_jesd51_3_1s0p", "Eveloy (2003) Table 3.19, p. 86", 1, -24.66, 24.66, 24.66, -24.66, "U1"},
-        {"eveloy_so8_jesd51_7_2s2p", "Eveloy (2003) Table 3.19, p. 86", 1, -11.35, 11.35, 11.35, -11.35, "U1"},
-        {"eveloy_stage1_pqfp160_h", "Eveloy (2003) Table 3.2, p. 46", 1, 3.60, 3.60, 3.60, 3.60, "H"},
-        {"eveloy_stage3_15pqfp_array", "Eveloy (2003) Table 3.4, p. 47", 15, 3.30, 5.45, 7.32, 14.36, "M"},
+        {"eveloy_so8_jesd51_3_1s0p", "Eveloy (2003) Table 3.19, p. 86", 1, -20.8241, 20.8241, 20.8241, -20.8241, "U1"},
+        {"eveloy_so8_jesd51_7_2s2p", "Eveloy (2003) Table 3.19, p. 86", 1, -10.6631, 10.6631, 10.6631, -10.6631, "U1"},
+        {"eveloy_stage1_pqfp160_h", "Eveloy (2003) Table 3.2, p. 46", 1, 4.0455, 4.0455, 4.0455, 4.0455, "H"},
+        {"eveloy_stage3_15pqfp_array", "Eveloy (2003) Table 3.4, p. 47", 15, 3.6487, 5.4647, 7.3433, 14.3933, "M"},
     };
     s.jedec_plausibility_boards = {
-        {"jedec_jesd51_7_drv8833_pwp16", "TI DRV8833 SLVSAR1E Table 6.4, p. 5", -5.14},
-        {"jedec_jesd51_7_drv8833_rty16", "TI DRV8833 SLVSAR1E Table 6.4, p. 5", -0.14},
-        {"jedec_jesd51_7_drv8833_pw16", "TI DRV8833 SLVSAR1E Table 6.4, p. 5", -24.27},
-        {"jedec_jesd51_7_tps5430_dda8", "TI TPS5430 SLVS632L Sec. 5.4, pp. 4-5", -5.70},
-        {"jedec_jesd51_7_opa170_d8", "TI OPA170 SBOS557E Sec. 7.4, p. 8", -27.41},
-        {"jedec_jesd51_7_opa170_dbv5", "TI OPA170 SBOS557E Sec. 7.4, p. 8", -103.17},
+        {"jedec_jesd51_7_drv8833_pwp16", "TI DRV8833 SLVSAR1E Table 6.4, p. 5", -5.1420},
+        {"jedec_jesd51_7_drv8833_rty16", "TI DRV8833 SLVSAR1E Table 6.4, p. 5", -0.1408},
+        {"jedec_jesd51_7_drv8833_pw16", "TI DRV8833 SLVSAR1E Table 6.4, p. 5", -23.7906},
+        {"jedec_jesd51_7_tps5430_dda8", "TI TPS5430 SLVS632L Sec. 5.4, pp. 4-5", -5.6983},
+        {"jedec_jesd51_7_opa170_d8", "TI OPA170 SBOS557E Sec. 7.4, p. 8", -26.0372},
+        {"jedec_jesd51_7_opa170_dbv5", "TI OPA170 SBOS557E Sec. 7.4, p. 8", -103.1255},
     };
     return s;
 }

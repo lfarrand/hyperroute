@@ -150,7 +150,161 @@ void populate_electrical_metrics(
     res.assumptions.copper_resistivity_ohm_m = rho_ohm_m;
 }
 
+double compute_plane_coupling_multiplier(double distance_um, double plane_copper_um) {
+    if (!is_finite_pos(distance_um) || !is_finite_pos(plane_copper_um)) return 1.0;
+    if (distance_um >= kDefaultBoardThicknessUm) return 1.0;
+    constexpr double kDecayUm = 450.0;
+    constexpr double kMaxPlaneGain = 0.35;
+    const double e_ref = std::exp(-kDefaultBoardThicknessUm / kDecayUm);
+    const double f_dist = std::clamp((std::exp(-distance_um / kDecayUm) - e_ref) / (1.0 - e_ref), 0.0, 1.0);
+    const double f_cu = std::clamp(std::sqrt(plane_copper_um / kDefaultOuterThicknessUm), 0.5, 1.35);
+    return 1.0 + kMaxPlaneGain * f_dist * f_cu;
+}
+
 }  // namespace
+
+AdjacentPlaneCoupling resolve_adjacent_plane_coupling(
+    const KiCadStackup& stackup,
+    std::string_view trace_layer,
+    const std::vector<std::string>& reference_plane_layers,
+    std::optional<double> explicit_distance_um,
+    std::optional<double> explicit_plane_copper_um) {
+    AdjacentPlaneCoupling out;
+    out.trace_layer = std::string(trace_layer);
+
+    if (explicit_plane_copper_um.has_value() && !is_finite_pos(*explicit_plane_copper_um)) {
+        out.resolved = false;
+        out.note = "explicit adjacent_plane_copper_um must be finite and strictly positive";
+        return out;
+    }
+
+    if (explicit_distance_um.has_value()) {
+        if (!is_finite_pos(*explicit_distance_um)) {
+            out.resolved = false;
+            out.note = "explicit adjacent_plane_distance_um must be finite and strictly positive";
+            return out;
+        }
+        out.distance_um = *explicit_distance_um;
+        out.plane_copper_um = explicit_plane_copper_um.value_or(kDefaultOuterThicknessUm);
+        out.nearest_plane_layer = "explicit_plane";
+        out.ampacity_multiplier = compute_plane_coupling_multiplier(out.distance_um, out.plane_copper_um);
+        out.resolved = true;
+        out.applied = out.ampacity_multiplier > 1.0;
+        std::ostringstream os;
+        os << "IPC-2152 adjacent-plane coupling (explicit distance=" << out.distance_um
+           << " um, plane_cu=" << out.plane_copper_um << " um, mult=" << out.ampacity_multiplier << ")";
+        out.note = os.str();
+        return out;
+    }
+
+    if (!stackup.has_stackup) {
+        out.resolved = true;
+        out.applied = false;
+        out.ampacity_multiplier = 1.0;
+        out.note = "adjacent-plane coupling not applied: KiCadStackup absent (using no-plane baseline 1.0)";
+        return out;
+    }
+
+    const StackupCopperLayer* trace_cu = stackup.find_copper(trace_layer);
+    if (trace_cu == nullptr || trace_cu->stackup_index < 0) {
+        out.resolved = true;
+        out.applied = false;
+        out.ampacity_multiplier = 1.0;
+        out.note = "adjacent-plane coupling not applied: trace layer '" + out.trace_layer +
+                   "' not found in KiCadStackup (using no-plane baseline 1.0)";
+        return out;
+    }
+
+    // Build deterministic candidate plane list.
+    std::vector<const StackupCopperLayer*> cands;
+    if (!reference_plane_layers.empty()) {
+        for (const std::string& rn : reference_plane_layers) {
+            if (rn == trace_cu->canonical_name) continue;
+            const StackupCopperLayer* rcu = stackup.find_copper(rn);
+            if (rcu != nullptr && rcu->stackup_index >= 0) cands.push_back(rcu);
+        }
+    } else if (stackup.copper_layers.size() >= 3) {
+        int min_ord = stackup.copper_layers.front().copper_order;
+        int max_ord = stackup.copper_layers.front().copper_order;
+        for (const auto& cl : stackup.copper_layers) {
+            min_ord = std::min(min_ord, cl.copper_order);
+            max_ord = std::max(max_ord, cl.copper_order);
+        }
+        for (const auto& cl : stackup.copper_layers) {
+            if (cl.canonical_name == trace_cu->canonical_name || cl.stackup_index < 0) continue;
+            if (cl.copper_order > min_ord && cl.copper_order < max_ord) {
+                cands.push_back(&cl);
+            }
+        }
+    }
+
+    double best_dist = std::numeric_limits<double>::infinity();
+    const StackupCopperLayer* best_plane = nullptr;
+
+    for (const StackupCopperLayer* cand : cands) {
+        const auto dies = stackup.dielectrics_between(trace_cu->canonical_name, cand->canonical_name);
+        if (dies.empty()) continue;
+        double dist_um = 0.0;
+        bool valid_span = true;
+        for (const StackupDielectricLayer* dl : dies) {
+            if (!dl || !dl->thickness_um || !is_finite_pos(*dl->thickness_um)) {
+                valid_span = false;
+                break;
+            }
+            dist_um += *dl->thickness_um;
+        }
+        if (!valid_span) continue;
+
+        const int lo = std::min(trace_cu->stackup_index, cand->stackup_index);
+        const int hi = std::max(trace_cu->stackup_index, cand->stackup_index);
+        for (const auto& mid_cu : stackup.copper_layers) {
+            if (mid_cu.stackup_index > lo && mid_cu.stackup_index < hi) {
+                if (!mid_cu.thickness_um || !is_finite_pos(*mid_cu.thickness_um)) {
+                    valid_span = false;
+                    break;
+                }
+                dist_um += *mid_cu.thickness_um;
+            }
+        }
+        if (!valid_span || !is_finite_pos(dist_um)) continue;
+
+        if (dist_um < best_dist - 1e-9 ||
+            (std::abs(dist_um - best_dist) <= 1e-9 && best_plane != nullptr &&
+             cand->canonical_name < best_plane->canonical_name)) {
+            best_dist = dist_um;
+            best_plane = cand;
+        }
+    }
+
+    if (best_plane == nullptr) {
+        out.resolved = true;
+        out.applied = false;
+        out.ampacity_multiplier = 1.0;
+        out.note = "adjacent-plane coupling not applied: no continuous reference plane with complete "
+                   "dielectric thickness found in KiCadStackup for layer '" + out.trace_layer + "'";
+        return out;
+    }
+
+    const double plane_cu_um =
+        explicit_plane_copper_um.has_value()
+            ? *explicit_plane_copper_um
+            : ((best_plane->thickness_um && is_finite_pos(*best_plane->thickness_um))
+                   ? *best_plane->thickness_um
+                   : kDefaultInnerThicknessUm);
+
+    out.nearest_plane_layer = best_plane->canonical_name;
+    out.distance_um = best_dist;
+    out.plane_copper_um = plane_cu_um;
+    out.ampacity_multiplier = compute_plane_coupling_multiplier(best_dist, plane_cu_um);
+    out.resolved = true;
+    out.applied = out.ampacity_multiplier > 1.0;
+    std::ostringstream os;
+    os << "IPC-2152 adjacent-plane coupling via KiCadStackup::dielectrics_between('" << out.trace_layer
+       << "', '" << out.nearest_plane_layer << "'): distance=" << out.distance_um
+       << " um, plane_cu=" << out.plane_copper_um << " um, mult=" << out.ampacity_multiplier;
+    out.note = os.str();
+    return out;
+}
 
 // ---------------------------------------------------------------------------
 // Enum name helpers
@@ -390,9 +544,29 @@ TraceSizingResult required_width_um(
         return res;
     }
 
+    double plane_mult = 1.0;
+    if (cfg.enable_plane_coupling && cfg.model == SizingModel::Ipc2152Universal &&
+        cfg.adjacent_plane_distance_um.has_value()) {
+        const AdjacentPlaneCoupling cpl = resolve_adjacent_plane_coupling(
+            KiCadStackup{}, "", {}, cfg.adjacent_plane_distance_um, cfg.adjacent_plane_copper_um);
+        if (!cpl.resolved) {
+            res.unresolved_reason = cpl.note;
+            return res;
+        }
+        plane_mult = cpl.ampacity_multiplier;
+        res.assumptions.plane_coupling_factor = plane_mult;
+        res.assumptions.adjacent_plane_distance_um = cpl.distance_um;
+        res.assumptions.adjacent_plane_layer = cpl.nearest_plane_layer;
+        if (cpl.applied) {
+            res.assumptions.thermal_environment =
+                "still air, 1.6 mm FR-4, IPC-2152 adjacent continuous reference plane coupling";
+        }
+        res.assumptions.notes.push_back(cpl.note);
+    }
+
     double width_um = 0.0;
     if (cfg.model == SizingModel::Ipc2152Universal) {
-        const double cool = is_outer ? cfg.outer_cooling_factor : cfg.inner_cooling_factor;
+        const double cool = (is_outer ? cfg.outer_cooling_factor : cfg.inner_cooling_factor) * plane_mult;
         const double denom = kIpc2152UniversalK * cool * std::pow(cfg.delta_t_c, kIpc2152UniversalDeltaTExp);
         const double area_mil2 = std::pow(current_a / denom, 1.0 / kIpc2152UniversalAreaExp);
         if (!is_finite_pos(area_mil2) ||
@@ -460,6 +634,26 @@ TraceSizingResult ampacity_a(
         return res;
     }
 
+    double plane_mult = 1.0;
+    if (cfg.enable_plane_coupling && cfg.model == SizingModel::Ipc2152Universal &&
+        cfg.adjacent_plane_distance_um.has_value()) {
+        const AdjacentPlaneCoupling cpl = resolve_adjacent_plane_coupling(
+            KiCadStackup{}, "", {}, cfg.adjacent_plane_distance_um, cfg.adjacent_plane_copper_um);
+        if (!cpl.resolved) {
+            res.unresolved_reason = cpl.note;
+            return res;
+        }
+        plane_mult = cpl.ampacity_multiplier;
+        res.assumptions.plane_coupling_factor = plane_mult;
+        res.assumptions.adjacent_plane_distance_um = cpl.distance_um;
+        res.assumptions.adjacent_plane_layer = cpl.nearest_plane_layer;
+        if (cpl.applied) {
+            res.assumptions.thermal_environment =
+                "still air, 1.6 mm FR-4, IPC-2152 adjacent continuous reference plane coupling";
+        }
+        res.assumptions.notes.push_back(cpl.note);
+    }
+
     const double area_mil2 = (width_um * finished_thickness_um) / (kUmPerMil * kUmPerMil);
     double current_a = 0.0;
     if (cfg.model == SizingModel::Ipc2152Universal) {
@@ -471,7 +665,7 @@ TraceSizingResult ampacity_a(
             res.unresolved_reason = os.str();
             return res;
         }
-        const double cool = is_outer ? cfg.outer_cooling_factor : cfg.inner_cooling_factor;
+        const double cool = (is_outer ? cfg.outer_cooling_factor : cfg.inner_cooling_factor) * plane_mult;
         current_a = kIpc2152UniversalK * cool *
                     std::pow(cfg.delta_t_c, kIpc2152UniversalDeltaTExp) *
                     std::pow(area_mil2, kIpc2152UniversalAreaExp);
@@ -512,13 +706,50 @@ TraceSizingResult required_width_for_layer_um(
         res.unresolved_reason = lt.note;
         return res;
     }
-    TraceSizingResult res = required_width_um(current_a, lt.finished_thickness_um, is_outer, cfg);
+    CurrentSizingConfig eff_cfg = cfg;
+    std::optional<AdjacentPlaneCoupling> cpl_opt;
+    if (cfg.enable_plane_coupling && cfg.model == SizingModel::Ipc2152Universal) {
+        AdjacentPlaneCoupling cpl = resolve_adjacent_plane_coupling(
+            stackup, layer, cfg.reference_plane_layers,
+            cfg.adjacent_plane_distance_um, cfg.adjacent_plane_copper_um);
+        if (!cpl.resolved) {
+            TraceSizingResult res;
+            res.current_a = current_a;
+            res.assumptions = init_assumptions(cfg, is_outer, lt.nominal_thickness_um,
+                                               lt.finished_thickness_um, lt.source, layer);
+            res.unresolved_reason = cpl.note;
+            return res;
+        }
+        if (cpl.applied) {
+            eff_cfg.adjacent_plane_distance_um = cpl.distance_um;
+            eff_cfg.adjacent_plane_copper_um = cpl.plane_copper_um;
+        } else {
+            eff_cfg.enable_plane_coupling = false;
+        }
+        cpl_opt = std::move(cpl);
+    }
+    TraceSizingResult res = required_width_um(current_a, lt.finished_thickness_um, is_outer, eff_cfg);
     res.assumptions.layer_name = lt.layer;
     res.assumptions.nominal_thickness_um = lt.nominal_thickness_um;
     res.assumptions.finished_thickness_um = lt.finished_thickness_um;
     res.assumptions.etch_finish_factor = lt.etch_finish_factor;
     res.assumptions.thickness_source = lt.source;
     res.assumptions.notes.push_back(lt.note);
+    if (cpl_opt.has_value()) {
+        res.assumptions.plane_coupling_factor = cpl_opt->ampacity_multiplier;
+        res.assumptions.adjacent_plane_distance_um = cpl_opt->distance_um;
+        res.assumptions.adjacent_plane_layer = cpl_opt->nearest_plane_layer;
+        if (!cpl_opt->applied) {
+            res.assumptions.notes.push_back(cpl_opt->note);
+        } else {
+            for (std::string& n : res.assumptions.notes) {
+                if (n.find("explicit distance=") != std::string::npos) {
+                    n = cpl_opt->note;
+                    break;
+                }
+            }
+        }
+    }
     return res;
 }
 
@@ -537,14 +768,141 @@ TraceSizingResult ampacity_for_layer_a(
         res.unresolved_reason = lt.note;
         return res;
     }
-    TraceSizingResult res = ampacity_a(width_um, lt.finished_thickness_um, is_outer, cfg);
+    CurrentSizingConfig eff_cfg = cfg;
+    std::optional<AdjacentPlaneCoupling> cpl_opt;
+    if (cfg.enable_plane_coupling && cfg.model == SizingModel::Ipc2152Universal) {
+        AdjacentPlaneCoupling cpl = resolve_adjacent_plane_coupling(
+            stackup, layer, cfg.reference_plane_layers,
+            cfg.adjacent_plane_distance_um, cfg.adjacent_plane_copper_um);
+        if (!cpl.resolved) {
+            TraceSizingResult res;
+            res.width_um = width_um;
+            res.assumptions = init_assumptions(cfg, is_outer, lt.nominal_thickness_um,
+                                               lt.finished_thickness_um, lt.source, layer);
+            res.unresolved_reason = cpl.note;
+            return res;
+        }
+        if (cpl.applied) {
+            eff_cfg.adjacent_plane_distance_um = cpl.distance_um;
+            eff_cfg.adjacent_plane_copper_um = cpl.plane_copper_um;
+        } else {
+            eff_cfg.enable_plane_coupling = false;
+        }
+        cpl_opt = std::move(cpl);
+    }
+    TraceSizingResult res = ampacity_a(width_um, lt.finished_thickness_um, is_outer, eff_cfg);
     res.assumptions.layer_name = lt.layer;
     res.assumptions.nominal_thickness_um = lt.nominal_thickness_um;
     res.assumptions.finished_thickness_um = lt.finished_thickness_um;
     res.assumptions.etch_finish_factor = lt.etch_finish_factor;
     res.assumptions.thickness_source = lt.source;
     res.assumptions.notes.push_back(lt.note);
+    if (cpl_opt.has_value()) {
+        res.assumptions.plane_coupling_factor = cpl_opt->ampacity_multiplier;
+        res.assumptions.adjacent_plane_distance_um = cpl_opt->distance_um;
+        res.assumptions.adjacent_plane_layer = cpl_opt->nearest_plane_layer;
+        if (!cpl_opt->applied) {
+            res.assumptions.notes.push_back(cpl_opt->note);
+        } else {
+            for (std::string& n : res.assumptions.notes) {
+                if (n.find("explicit distance=") != std::string::npos) {
+                    n = cpl_opt->note;
+                    break;
+                }
+            }
+        }
+    }
     return res;
+}
+
+BranchWidthStep compute_layer_width_steps(
+    std::string_view net,
+    double current_a,
+    const KiCadStackup& stackup,
+    const std::vector<LayerSpecInput>& layers,
+    double nominal_width_um,
+    double hard_floor_um,
+    const CurrentSizingConfig& cfg,
+    double units_per_um,
+    std::string_view from_pin,
+    std::string_view to_pin,
+    bool is_aggregate) {
+    BranchWidthStep out;
+    out.net = std::string(net);
+    out.from_pin = std::string(from_pin);
+    out.to_pin = std::string(to_pin);
+    out.current_a = current_a;
+    out.temp_rise_c = cfg.delta_t_c;
+    out.ambient_temp_c = cfg.ambient_temp_c;
+    out.is_aggregate = is_aggregate;
+
+    if (layers.empty()) {
+        out.unresolved_reason = "at least one copper layer is required for width stepping";
+        return out;
+    }
+
+    bool all_ok = true;
+    double min_w = std::numeric_limits<double>::infinity();
+    double max_w = 0.0;
+
+    out.per_layer.reserve(layers.size());
+    for (const LayerSpecInput& ls : layers) {
+        LayerWidthStep step;
+        step.layer_name = ls.layer_name;
+        step.is_outer = ls.is_outer;
+
+        const LayerCopperThickness lt =
+            resolve_layer_copper_thickness_um(stackup, ls.layer_name, ls.is_outer, cfg.etch_finish_factor);
+        step.thickness_source = lt.source;
+        if (!lt.valid) {
+            step.unresolved_reason = lt.note;
+            if (out.unresolved_reason.empty()) out.unresolved_reason = ls.layer_name + ": " + lt.note;
+            all_ok = false;
+            out.per_layer.push_back(std::move(step));
+            continue;
+        }
+        step.copper_thickness_um = lt.finished_thickness_um;
+
+        const TraceSizingResult req =
+            required_width_for_layer_um(current_a, stackup, ls.layer_name, ls.is_outer, cfg);
+        step.plane_coupling_factor = req.assumptions.plane_coupling_factor;
+        if (!req.resolved) {
+            step.unresolved_reason = req.unresolved_reason;
+            if (out.unresolved_reason.empty()) {
+                out.unresolved_reason = ls.layer_name + ": " + req.unresolved_reason;
+            }
+            all_ok = false;
+            out.per_layer.push_back(std::move(step));
+            continue;
+        }
+        step.electrical_width_um = req.width_um;
+
+        const WidthFloorResult wf =
+            apply_width_floors_and_ses_ceil(nominal_width_um, hard_floor_um, req.width_um, units_per_um);
+        if (!wf.resolved) {
+            step.unresolved_reason = wf.unresolved_reason;
+            if (out.unresolved_reason.empty()) {
+                out.unresolved_reason = ls.layer_name + ": " + wf.unresolved_reason;
+            }
+            all_ok = false;
+            out.per_layer.push_back(std::move(step));
+            continue;
+        }
+        step.required_width_um = wf.encoded_um;
+
+        const TraceSizingResult real_amp =
+            ampacity_for_layer_a(wf.encoded_um, stackup, ls.layer_name, ls.is_outer, cfg);
+        step.ampacity_a = real_amp.resolved ? real_amp.current_a : current_a;
+        step.resolved = true;
+        min_w = std::min(min_w, step.required_width_um);
+        max_w = std::max(max_w, step.required_width_um);
+        out.per_layer.push_back(std::move(step));
+    }
+
+    if (std::isfinite(min_w)) out.min_layer_width_um = min_w;
+    out.max_layer_width_um = max_w;
+    out.resolved = all_ok;
+    return out;
 }
 
 TraceSizingResult empirical_fit_ampacity_a(

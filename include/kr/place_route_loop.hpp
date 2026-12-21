@@ -24,6 +24,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -68,6 +69,7 @@ enum class CorrectionAction {
     WidenAndReroute,
     RePlaceThermal,
     WidenAndRePlace,
+    StitchViasAndReroute,
 };
 
 const char* correction_action_name(CorrectionAction action);
@@ -205,7 +207,9 @@ struct LoopRoundRecord {
 
     CorrectionAction correction_action = CorrectionAction::None;
     std::string correction_reason;
+    int parallel_vias_added = 0;
     std::vector<std::string> widened_nets;
+    std::vector<std::string> via_stitched_nets;
     std::vector<std::string> thermally_penalized_parts;
     std::vector<PlaceRouteLoopUnmetRequirement> unmet;
 };
@@ -280,7 +284,25 @@ struct PlaceRouteLoopOptions {
     // stackup copper weight before Round 1 routing. Setting false skips Round-1 pre-sizing
     // while keeping post-route real-copper checks and surgical widen-and-reroute active.
     bool initial_current_sizing = true;
+    bool capture_floorplan_svg = false;
+    // Automatically add clearance-verified parallel transition vias when via_count < required_via_count.
+    bool enable_parallel_via_escalation = true;
+    int max_parallel_vias_per_transition = 8;
 };
+
+struct ParallelViaEscalationResult {
+    int nets_stitched = 0;
+    int vias_added = 0;
+    int jumper_wires_added = 0;
+    std::vector<std::string> stitched_nets;
+    std::vector<std::string> notes;
+};
+
+// Prepare the same offline thermal inputs as the loop, without placement or routing.
+// The caller supplies an optional current estimate. This function never calls a provider.
+std::vector<ThermalPartSpec> placement_part_thermal_specs(
+    const KiCadPcb& pcb, const PlaceRouteLoopOptions& options,
+    const CurrentInferReport* infer_report, std::string& provenance_summary);
 
 struct PlaceRouteLoopBaselineMetrics {
     std::string label;
@@ -328,6 +350,7 @@ struct PlaceRouteLoopResult {
     std::string final_pcb_text;
 
     std::optional<PlaceRouteLoopComparison> comparison;
+    std::string floorplan_svg;  // Input poses. Excluded from the loop report.
 };
 
 // ---------------------------------------------------------------------------
@@ -357,6 +380,16 @@ Board build_router_board_from_kicad_pcb(
     double default_via_diameter_um = 600.0,
     double default_via_drill_um = 300.0);
 
+// Read the input poses and the same assignments used for placement. Never route or solve.
+struct FloorplanPreview {
+    RegionInferReport regions;
+    std::string svg;
+};
+
+FloorplanPreview preview_floorplan(const KiCadPcb& pcb, const PlaceRouteLoopOptions& options);
+std::string format_floorplan_svg(const PlacementBoard& placement, const InferBoard& board,
+                                 const RegionInferReport& regions, const FloorplanSpec& floorplan);
+
 // Use the native corner radii for clearance checks on imported copper.
 // The router keeps its conservative pad envelopes.
 Board build_verifier_board_from_kicad_pcb(
@@ -371,6 +404,21 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
     const std::vector<ThermalPartSpec>& explicit_specs,
     double ambient_c,
     PlaceRouteLoopAssumptions& assumptions);
+
+// Standalone placement pass (no routing or thermal-DC solve) using the same setup as the loop.
+struct PlaceOnlyResult {
+    PlacerResult placer;
+    PlacementLegalityReport kicad_legality;
+    std::string placed_pcb_text;
+    std::string floorplan_svg;
+    std::string error;
+    int region_count = 0;
+    int region_other_parts = 0;
+    bool ok = false;
+    bool invalid_input = false;
+};
+
+PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions& options);
 
 // Build a real-copper ThermalDcBoard from routed (Board, RouteResult), KiCadStackup,
 // placement courtyards, part heat sources, and design currents.
@@ -402,6 +450,15 @@ std::string write_placed_routed_kicad_pcb(
 std::vector<PlaceRouteLoopLayerCopper> resolve_loop_copper_weights(
     const KiCadStackup& stackup,
     const std::vector<std::string>& layer_names);
+
+// Escalate single-via ampacity bottlenecks by adding clearance-verified parallel transition
+// vias and connecting jumper traces on all layers touched by each anchor via.
+ParallelViaEscalationResult escalate_parallel_transition_vias(
+    const Board& board,
+    const RouterOptions& route_opt,
+    const std::map<std::string, int>& net_required_vias,
+    RouteResult& route_result,
+    int max_vias_per_transition = 8);
 
 CopperCurrentCheckResult check_routed_copper_currents(
     const Board& board,
