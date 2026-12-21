@@ -290,6 +290,15 @@ def stage(work, suite, name, dest):
     elif suite == "pcbworld":
         folder = work / "guides" / _pcbworld_stem(name)
         source = rules = folder / "processed_v9_guide_v3.kicad_pcb"
+        if not source.is_file():
+            # drc_fix_v9 exits successfully even when it rejects individual boards.
+            failures = work / "guides/_failures.json"
+            for row in load(failures) if failures.is_file() else ():
+                if row["name"] == folder.name:
+                    counts = Counter(v["type"] for v in row.get("violations", []))
+                    detail = ", ".join(f"{k}={n}" for k, n in sorted(counts.items()))
+                    raise ValueError(f"PCBWorld preparation failed for {name} ({detail or row['status']})")
+            raise FileNotFoundError(f"Missing PCBWorld guide for {name}")
     else:
         folder = work / "boards" / name
         source, rules = folder / "circuit.reference.kicad_pcb", folder / "circuit.kicad_pcb"

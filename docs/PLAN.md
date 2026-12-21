@@ -45,6 +45,10 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**21 December 2026, against `main` = `a3279d30` ([#328](https://github.com/lfarrand/hyperroute/pull/328)), item 133.**
+[Item 133](OTHER_ROUTERS.md#external-suites-item-133) is in progress.
+Of 198 items, 126 are done, 10 are in progress, 61 are open and one is blocked.
+
 **20 December 2026, against `main` = `238c4c4b` ([#379](https://github.com/lfarrand/hyperroute/pull/379)), item 157.**
 [Item 157](#157-a-local-data-sheet-folder-as-a-part-data-source)
 ([PR #328](https://github.com/lfarrand/hyperroute/pull/328)) is `done 2026-12-20`. Of **198 items,
@@ -1398,7 +1402,7 @@ item's work can be done on a cloud machine.
 | 130 | Scoped unroutability explanations from bounded window models | CI, VM | conflict_sat, unrouted_explain, router_repair, router report, CLI, tests | 82 | done 2026-12-20 |
 | 131 | Bus lane-order alternatives on the 2-layer `fb_t2q` boards | VM, PC | bus_guidance, escape_lanes, bus_router, bench sweeps, tests | 127 | open |
 | 132 | Public large-board corpus from permissively licensed designs | VM, PC | bench corpus, corpus tools, bench_history, BENCHMARKS | | open |
-| 133 | External benchmark adapters (Koppar `autorouter-bench`, `pcb-corpus`, PCBWorld-Bench) | VM | tools, bench sweeps, OTHER_ROUTERS | | open |
+| 133 | External benchmark adapters (Koppar `autorouter-bench`, `pcb-corpus`, PCBWorld-Bench) | VM | tools, bench sweeps, OTHER_ROUTERS | | in progress |
 | 134 | Variant performance matrix, oracle and sealed hold-out protocol | VM, PC | tools, heldout corpus, bench sweeps, BENCHMARKS | | open |
 | 135 | Verified incumbent-plus-variant portfolio and conservative selector | VM, PC | router_portfolio, CLI, tools, tests | 134 | open |
 | 136 | KiCad 11.0.0 release-candidate readiness matrix | VM, PC | kicad_noswig, kicad_roundtrip, kicad_pcb, kicad_plugin, CI workflows | | open |
@@ -9380,7 +9384,12 @@ In the 29-board KiCad `10.0.9` audit (`PC in use`, ordinary pages; [bench/sweeps
 
 ### 133. External benchmark adapters (Koppar `autorouter-bench`, `pcb-corpus`, PCBWorld-Bench)
 
-**Status:** open
+**Status:** in progress
+
+**21 December 2026.** The [input checks](../bench/sweeps/2026-12-21_item133-external-bench/inputs.json)
+cover eight Koppar designs, 235 pcb-corpus projects and 119 PCBWorld D3 designs.
+KiCad 10.0.9 found two non-plated holes inside courtyards on `0473_data-manager_data-manager`.
+The upstream D3 script rejected this board. Keep it in the denominator.
 
 **20 December 2026.** The [external adapters](OTHER_ROUTERS.md#external-suites-item-133) have offline tests for
 scoring, board-identity checks, duplicate-scoring guards, 29-board development overlap, DRC truncation,

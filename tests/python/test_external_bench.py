@@ -219,6 +219,26 @@ class Adapter(unittest.TestCase):
         with self.assertRaises(ValueError):
             eb.manifest(self.work, "pcbworld")
 
+    def test_d3_rejected_board_keeps_the_preparation_error_in_the_denominator(self):
+        failed = {"name": "sample", "status": "failed",
+                  "violations": [{"type": "npth_inside_courtyard"}] * 2}
+        self.write("guides/_failures.json", json.dumps([failed]))
+        report = {"suite": "pcbworld", "expected": 1, "cap_seconds": 1200}
+        with mock.patch.object(eb.rt, "run") as route:
+            code = eb.run_set(report, self.work, [{"id": "0001_sample"}], self.router,
+                              self.router, dev_boards=[])
+            route.assert_not_called()
+        self.assertEqual(code, 1)
+        self.assertEqual(report["rows"][0]["error"],
+                         "ValueError: PCBWorld preparation failed for 0001_sample (npth_inside_courtyard=2)")
+        for key in ("attempts", "unscored", "unique_boards"):
+            self.assertEqual(report["totals"][key], 1)
+        for key in ("suite_pass", "identity_pass"):
+            self.assertEqual(report["totals"][key], 0)
+
+        with self.assertRaisesRegex(FileNotFoundError, "Missing PCBWorld guide for 0002_other"):
+            eb.stage(self.work, "pcbworld", "0002_other", self.work / "missing")
+
     def test_manifest_rejects_case_collisions_and_duplicate_d3_stems(self):
         boards = [{"name": f"board{i}", "home": "https://example.com/b", "licence": "MIT"} for i in range(8)]
         boards[1]["name"] = "Board0"

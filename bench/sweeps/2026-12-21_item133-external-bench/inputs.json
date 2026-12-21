@@ -1,0 +1,51 @@
+{
+  "host": "PC in use (functional/DRC score record, zero wall-clock speed claims)",
+  "checkers": {
+    "kicad-cli": "10.0.9",
+    "pcbnew": "10.0.9-10.0.9~ubuntu24.04.1"
+  },
+  "sources": {
+    "Koppar-AI/autorouter-bench": "ac4b16dadfe6750e19af892acbb10242c1d2c8e9",
+    "punkfab/pcb-corpus": "1e999b4eefd5fdfcc90dc376d2882390245a8e0d",
+    "LGAI-Research/PCBWorld": "b3d62f5c37e7528670d112e03d9a90029f23f4f3",
+    "PCBench/PCBench": "dec3be75cbdef74787625f9043c7391cd473bb64"
+  },
+  "koppar": {
+    "manifest": "koppar/boards/manifest.json",
+    "sha256": "6c11d303abead3e7ccd4930a0acac80a1f97455300de227a601bf39079e7240e",
+    "expected": 8,
+    "prepared": 8,
+    "checksums_sha256": "074c02419f83e5a70b2b8f21d4689820b93e904728e9fc7f88aa8bd8bb31ba8d"
+  },
+  "pcb-corpus": {
+    "manifest": "corpus/manifest.json",
+    "sha256": "8b27eb404ec917cc7142e488fd0168ae99935c6320984957cd2462ee15a69758",
+    "expected": 235,
+    "clean_reference": 77,
+    "inputs_with_project": 235,
+    "connections_over_100": 128
+  },
+  "pcbworld": {
+    "manifest": "world/configs/datasets/d3.json",
+    "sha256": "b6f25af1f00df0e87475da1be43594c58f5df210325ae6d095f20f7e78645e6c",
+    "expected": 119,
+    "splits": {
+      "easy": 99,
+      "medium": 10,
+      "hard": 10
+    },
+    "converted": 119,
+    "drc_fix_v9": {
+      "ok": 118,
+      "failed": 1
+    },
+    "rejected": [
+      {
+        "id": "0473_data-manager_data-manager",
+        "violations": {
+          "npth_inside_courtyard": 2
+        }
+      }
+    ]
+  }
+}

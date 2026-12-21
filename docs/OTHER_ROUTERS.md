@@ -19,7 +19,9 @@ and, per version, in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
 ## External suites (item 133)
 
 These suites are separate from the 29 regression boards. Each row uses one attempt per board.
-The two result columns are empty until we run the pinned inputs. A dash means no measurement.
+A dash means no complete measurement. The [input checks](../bench/sweeps/2026-12-21_item133-external-bench/inputs.json)
+give the manifest hashes and source commits. The adapter uses `--threads 16 --explain-unrouted`.
+It keeps the Ubuntu package revision in the KiCad Python version.
 
 | Suite and test set | Boards | Router cap | Suite pass | Fully connected with no new violation by identity |
 |---|---:|---:|---:|---:|
