@@ -4,7 +4,12 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
+#include <array>
+#include <bit>
 #include <cmath>
+#include <cstdint>
+#include <filesystem>
 #include <limits>
 #include <sstream>
 #include <string>
@@ -21,6 +26,7 @@
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/length_match.hpp"
+#include "kr/placement_io.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
@@ -1395,4 +1401,526 @@ TEST_CASE("The final coupled field must satisfy both temperature limits", "[ther
     const auto heat = solve_coupled_thermal_dc(passive, opt);
     REQUIRE(heat.ok);
     CHECK(heat.final_coupling_delta_c == 0);
+}
+
+TEST_CASE("A fine grid near a heater resolves the peak and the local probe", "[thermal_dc][item96][accuracy]") {
+    // Insulated ends. The first 2 mm of a 40 mm strip dissipate 20 mW.
+    // Match temperature and heat flux at x = 2 mm. All lengths in the formula are in metres.
+    ThermalDcBoard b;
+    b.domain_um = {0, 0, 40000, 2000};
+    b.stackup = ThermalDcStackup::make_uniform(1, 35);
+    b.stackup.single_layer_substrate_um = 1600;
+    b.materials.ambient_c = 0;
+    b.heat_sources.push_back({"U1", 0, {0, 0, 2000, 2000}, 0.02});
+    const double m = std::sqrt(20.0 / (0.8 * 0.001635));
+    const double scale = 0.02 / (20.0 * 0.002 * 0.002);
+    const auto exact = [&](double x) {
+        return scale * (1 - std::sinh(m * 0.038) * std::cosh(m * x) / std::sinh(m * 0.040));
+    };
+
+    ThermalDcOptions opt;
+    opt.geometric_multigrid = true;
+    opt.cell_size_um = 1000;
+    const auto coarse = solve_thermal_steady(b, opt);
+    REQUIRE(coarse.ok);
+    opt.cell_size_um = 250;
+    const auto fine = solve_thermal_steady(b, opt);
+    REQUIRE(fine.ok);
+
+    // Use the coarse field to set the last column of the local grid.
+    b.domain_um.x1 = 12000;
+    const double edge = coarse.sample_temp_c(0, {11875, 1000});
+    b.fixed_temps.push_back({0, {11750, 0, 12000, 2000}, edge});
+    const auto local = solve_thermal_steady(b, opt);
+    REQUIRE(local.ok);
+    CHECK(local.cell_temp_c.size() + coarse.cell_temp_c.size() < fine.cell_temp_c.size());
+    for (const auto* t : {&coarse, &fine, &local}) {
+        const double peak = t->max_rise_c;
+        const double probe = t->sample_temp_c(0, {1500, 1000});
+        CAPTURE(t->assumptions.nx, peak, probe, t->pcg_iters, t->pcg_rel_residual, t->energy_balance_rel_err);
+        CHECK(t->multigrid_levels > 1);
+        CHECK(t->pcg_rel_residual <= opt.pcg_rtol);
+        CHECK(t->q_in_w == Approx(0.02));
+        CHECK(t->energy_balance_rel_err < 1e-6);
+        if (t == &coarse) continue;
+        CHECK(peak == Approx(exact(0)).margin(0.002));
+        CHECK(probe == Approx(exact(0.0015)).margin(0.002));
+        CHECK(std::abs(peak - exact(0)) < std::abs(coarse.max_rise_c - exact(0)));
+        CHECK(std::abs(probe - exact(0.0015)) <
+              std::abs(coarse.sample_temp_c(0, {1500, 1000}) - exact(0.0015)));
+    }
+}
+
+TEST_CASE("A heater supplies power in proportion to its area on each cell", "[thermal_dc][item96][accuracy]") {
+    ThermalDcBoard b;
+    b.domain_um = {0, 0, 2000, 2000};
+    b.stackup = ThermalDcStackup::make_uniform(1, 35);
+    b.materials.ambient_c = 0;
+    b.heat_sources.push_back({"U1", 0, {250, 500, 1250, 2000}, 0.06});
+    ThermalDcOptions opt;
+    opt.cell_size_um = 1000;
+    // The overlap areas have the ratio 3:1:6:2. Recover the load from each heat balance.
+    const auto t = solve_thermal_steady(b, opt);
+    REQUIRE(t.ok);
+    CHECK(t.q_in_w == Approx(0.06));
+    const double expected[] = {0.015, 0.005, 0.030, 0.010};
+    for (int i = 0; i < 4; ++i) {
+        const double v = t.cell_temp_c[i];
+        const double q = 20e-6 * v + 0.8 * 35e-6 * (2 * v - t.cell_temp_c[i ^ 1] - t.cell_temp_c[i ^ 2]);
+        CAPTURE(i, q);
+        CHECK(q == Approx(expected[i]).margin(1e-12));
+    }
+
+    // Exclude the last cell. The three remaining cells must receive all the power.
+    b.thermal_outline_um = make_rect_poly(0, 0, 2000, 2000);
+    b.thermal_cutouts_um.push_back(make_rect_poly(1000, 1000, 2000, 2000));
+    const auto masked = solve_thermal_steady(b, opt);
+    REQUIRE(masked.ok);
+    CHECK(masked.q_out_w == Approx(0.06));
+    const double v = masked.temp_at(0, 1, 0);
+    CHECK(20e-6 * v + 0.8 * 35e-6 * (v - masked.temp_at(0, 0, 0)) == Approx(0.006).margin(1e-12));
+
+    b.thermal_outline_um.clear();
+    b.thermal_cutouts_um.clear();
+    b.heat_sources.front().footprint_um = {2000, 0, 2500, 500};
+    CHECK_FALSE(solve_thermal_steady(b, opt).ok);
+    b.heat_sources.front().footprint_um = {0, 0, std::numeric_limits<double>::infinity(), 500};
+    CHECK_FALSE(solve_thermal_steady(b, opt).ok);
+}
+
+TEST_CASE("A heat source that only touches the board edge has no overlap", "[thermal_dc][item96][accuracy]") {
+    // Six columns at 1537 / 6 um. Adding the last pitch can round past the board edge.
+    ThermalDcBoard b;
+    b.domain_um = {0, 0, 1537, 1537};
+    b.stackup = ThermalDcStackup::make_uniform(1, 35);
+    ThermalDcOptions opt;
+    opt.cell_size_um = 250;
+    b.heat_sources.push_back({"U1", 0, {1537, 0, 1700, 250}, 0.001});
+    CHECK_FALSE(solve_thermal_steady(b, opt).ok);
+    b.heat_sources.front().footprint_um = {0, 1537, 250, 1700};
+    CHECK_FALSE(solve_coupled_thermal_dc(b, opt).ok);
+
+    b.heat_sources.front().footprint_um = {1536, 1536, 1700, 1700};
+    const auto r = solve_coupled_thermal_dc(b, opt);
+    REQUIRE(r.ok);
+    CHECK(r.q_in_w == Approx(0.001));
+    CHECK(r.q_out_w == Approx(0.001));
+    REQUIRE(r.parts.size() == 1);
+    CHECK(r.parts.front().max_temp_c == r.thermal_result.temp_at(0, 5, 5));
+}
+
+// Hash the IEEE 754 bits in grid order. Byte order does not affect the result.
+static std::uint64_t field_hash(const std::vector<double>& field) {
+    std::uint64_t hash = 0xcbf29ce484222325ULL;
+    for (const double value : field) {
+        hash ^= std::bit_cast<std::uint64_t>(value);
+        hash *= 0x100000001b3ULL;
+    }
+    return hash;
+}
+
+TEST_CASE("Both multigrid methods resolve a copper to laminate transition", "[thermal_dc][item96][accuracy]") {
+    ThermalDcBoard b;
+    b.domain_um = {0, 0, 12250, 8250};
+    b.stackup = ThermalDcStackup::make_uniform(1, 35);
+    b.materials.fr4_k_inplane_w_mk = b.materials.copper_k_w_mk / 1000;
+    b.materials.ambient_c = 0;
+    b.thermal_outline_um = make_rect_poly(0, 0, 12250, 8250);
+    b.thermal_cutouts_um.push_back(make_rect_poly(4500, 2250, 5500, 5500));
+    b.pours.push_back({"A", 0, make_rect_poly(0, 0, 6000, 8250), {}, "left"});
+    b.pours.push_back({"B", 0, make_rect_poly(6500, 0, 12250, 8250), {}, "right"});
+    b.heat_sources.push_back({"U1", 0, {3100, 3200, 4300, 5100}, 0.02});
+    ThermalDcOptions opt;
+    opt.max_pcg_iters = 1000;
+    const auto reference = solve_thermal_steady(b, opt);
+    REQUIRE(reference.ok);
+    CHECK(reference.multigrid_levels == 0);
+    for (bool aggregate : {false, true}) {
+        opt.geometric_multigrid = !aggregate;
+        opt.aggregation_multigrid = aggregate;
+        const auto t = solve_thermal_steady(b, opt);
+        const double probe = t.sample_temp_c(0, {7500, 4000});
+        CAPTURE(aggregate, t.error, t.pcg_iters, t.pcg_rel_residual, t.multigrid_levels,
+                t.max_rise_c, probe, t.energy_balance_rel_err);
+        REQUIRE(t.ok);
+        CHECK(t.multigrid_levels > 1);
+        CHECK(t.pcg_rel_residual <= opt.pcg_rtol);
+        CHECK(t.energy_balance_rel_err < 1e-8);
+        CHECK(t.q_out_w == Approx(0.02));
+        CHECK(probe > 0);
+        CHECK(probe < t.max_rise_c / 2);
+        REQUIRE(t.cell_temp_c.size() == reference.cell_temp_c.size());
+        double max_error = 0;
+        for (std::size_t i = 0; i < t.cell_temp_c.size(); ++i)
+            max_error = std::max(max_error, std::abs(t.cell_temp_c[i] - reference.cell_temp_c[i]));
+        CAPTURE(max_error);
+        CHECK(max_error < 1e-6);
+        const bool identical = t.cell_temp_c == solve_thermal_steady(b, opt).cell_temp_c;
+        CHECK(identical);
+        const auto hash = field_hash(t.cell_temp_c);
+        CAPTURE(hash);
+        CHECK(hash == (aggregate ? 0x3524adcc6ed042c2ULL : 0xe7a6ea062e30d8b9ULL));
+    }
+    opt.geometric_multigrid = true;
+    CHECK_FALSE(solve_thermal_steady(b, opt).ok);
+}
+
+TEST_CASE("Aggregation preserves sheet resistance and the coupled report", "[thermal_dc][item96][accuracy]") {
+    const auto b = make_uniform_strip_board(11250, 2250, 35, 250, 1, 10, 20);
+    ThermalDcOptions opt;
+    opt.aggregation_multigrid = true;
+    const auto dc = solve_dc_net(b, "PWR", opt);
+    CAPTURE(dc.error, dc.pcg_iters, dc.pcg_rel_residual, dc.multigrid_levels, dc.effective_resistance_ohm);
+    REQUIRE(dc.ok);
+    CHECK(dc.multigrid_levels > 1);
+    CHECK(dc.pcg_rel_residual <= opt.pcg_rtol);
+    const double exact = 44.0 / (9 * 35e-6 * b.materials.copper_sigma_20c_s_m);
+    CHECK(dc.effective_resistance_ohm == Approx(exact).epsilon(1e-8));
+    CHECK(dc.total_joule_w == Approx(exact).epsilon(1e-8));
+    const auto voltage_hash = field_hash(dc.cell_voltage_v);
+    CAPTURE(voltage_hash);
+    CHECK(voltage_hash == 0x1f450c988c267699ULL);
+    const auto r = solve_coupled_thermal_dc(b, opt);
+    REQUIRE(r.ok);
+    CHECK(r.thermal_result.multigrid_levels > 1);
+    CHECK_THAT(r.to_json(), ContainsSubstring("\"aggregation_multigrid\": true"));
+    CHECK(solve_coupled_thermal_dc(b, opt).to_json() == r.to_json());
+    opt.max_pcg_iters = 1;
+    CHECK_FALSE(solve_dc_net(b, "PWR", opt).ok);
+    int calls = 0;
+    opt.cancelled = [&] { return ++calls == 3; };
+    CHECK(solve_dc_net(b, "PWR", opt).error == "solver canceled");
+}
+
+TEST_CASE("Both multigrid methods match Jacobi on the two-layer plate", "[thermal_dc][item96][accuracy]") {
+    ThermalDcBoard b;
+    b.domain_um = {0.0, 0.0, 60000.0, 60000.0};
+    b.stackup = ThermalDcStackup::make_uniform(2, 35.0, 1500.0);
+    b.materials.fr4_k_inplane_w_mk = 0.81;
+    b.materials.fr4_k_through_w_mk = 0.29;
+    b.materials.film_coeff_w_m2k = 10.0;
+    b.materials.ambient_c = 0.0;
+    b.pours.push_back({"TOP", 0, make_rect_poly(0.0, 0.0, 60000.0, 60000.0), {}, "top"});
+    b.pours.push_back({"BOT", 1, make_rect_poly(0.0, 0.0, 60000.0, 60000.0), {}, "bot"});
+    b.heat_sources.push_back({"U1", 0, {27500.0, 27500.0, 32500.0, 32500.0}, 1.0});
+
+    const double area_m2 = 0.06 * 0.06;
+    const double ha = b.materials.film_coeff_w_m2k * area_m2;
+    const double r_spec = 1500e-6 / b.materials.fr4_k_through_w_mk + 35e-6 / b.materials.copper_k_w_mk;
+    const double g_z = area_m2 / r_spec;
+    const double expected_top_mean = (ha + g_z) / (ha * (ha + 2.0 * g_z));
+    const double expected_bot_mean = g_z / (ha * (ha + 2.0 * g_z));
+
+    for (double cell_um : {1000.0, 500.0}) {
+        ThermalDcOptions opt;
+        opt.cell_size_um = cell_um;
+        opt.auto_coarsen = false;
+        opt.max_pcg_iters = 5000;
+
+        const auto jac = solve_thermal_steady(b, opt);
+        REQUIRE(jac.ok);
+        CHECK(jac.multigrid_levels == 0);
+        CHECK(jac.pcg_rel_residual <= opt.pcg_rtol);
+        CHECK(jac.energy_balance_rel_err < 1e-8);
+        CHECK(jac.q_in_w == Approx(1.0));
+        CHECK(jac.q_out_w == Approx(1.0));
+
+        const std::size_t plane = static_cast<std::size_t>(jac.assumptions.nx) * jac.assumptions.ny;
+        auto summarize = [&](const ThermalSolveResult& r) {
+            double top_sum = 0.0, bot_sum = 0.0, top_peak = 0.0, bot_peak = 0.0;
+            for (std::size_t p = 0; p < plane; ++p) {
+                const double t0 = r.cell_temp_c[p];
+                const double t1 = r.cell_temp_c[plane + p];
+                top_sum += t0;
+                bot_sum += t1;
+                top_peak = std::max(top_peak, t0);
+                bot_peak = std::max(bot_peak, t1);
+            }
+            return std::array<double, 4>{
+                top_peak, top_sum / static_cast<double>(plane),
+                bot_peak, bot_sum / static_cast<double>(plane)};
+        };
+
+        const auto jac_stats = summarize(jac);
+        CHECK(jac_stats[1] == Approx(expected_top_mean).epsilon(1e-7));
+        CHECK(jac_stats[3] == Approx(expected_bot_mean).epsilon(1e-7));
+        CHECK(jac_stats[0] > 33.0);
+        CHECK(jac_stats[2] > 17.5);
+
+        for (bool aggregate : {false, true}) {
+            ThermalDcOptions mg_opt = opt;
+            mg_opt.geometric_multigrid = !aggregate;
+            mg_opt.aggregation_multigrid = aggregate;
+            const auto mg = solve_thermal_steady(b, mg_opt);
+            CAPTURE(cell_um, aggregate, mg.error, mg.pcg_iters, mg.pcg_rel_residual,
+                    mg.multigrid_levels, mg.energy_balance_rel_err);
+            REQUIRE(mg.ok);
+            CHECK(mg.multigrid_levels > 1);
+            CHECK(mg.pcg_iters < jac.pcg_iters);
+            CHECK(mg.pcg_rel_residual <= mg_opt.pcg_rtol);
+            CHECK(mg.energy_balance_rel_err < 1e-8);
+            CHECK(mg.q_out_w == Approx(1.0));
+            REQUIRE(mg.cell_temp_c.size() == jac.cell_temp_c.size());
+            double max_diff = 0.0;
+            for (std::size_t i = 0; i < mg.cell_temp_c.size(); ++i) {
+                max_diff = std::max(max_diff, std::abs(mg.cell_temp_c[i] - jac.cell_temp_c[i]));
+            }
+            CAPTURE(max_diff);
+            CHECK(max_diff < 1e-6);
+            const auto mg_stats = summarize(mg);
+            CHECK(mg_stats[0] == Approx(jac_stats[0]).margin(1e-6));
+            CHECK(mg_stats[1] == Approx(expected_top_mean).epsilon(1e-7));
+            CHECK(mg_stats[2] == Approx(jac_stats[2]).margin(1e-6));
+            CHECK(mg_stats[3] == Approx(expected_bot_mean).epsilon(1e-7));
+            CHECK(mg.cell_temp_c == solve_thermal_steady(b, mg_opt).cell_temp_c);
+        }
+    }
+}
+
+TEST_CASE("Both multigrid methods match Jacobi on the isotropic thick disc", "[thermal_dc][item96][accuracy]") {
+    constexpr int kDiscVerts = 256;
+    std::vector<Vec2> outline;
+    outline.reserve(kDiscVerts);
+    for (int i = 0; i < kDiscVerts; ++i) {
+        const double angle = 2.0 * kTestPi * i / kDiscVerts;
+        outline.push_back({20000.0 * std::cos(angle), 20000.0 * std::sin(angle)});
+    }
+    const double half_eq_um = 0.5 * std::sqrt(kTestPi) * 1000.0;
+
+    ThermalDcBoard b;
+    b.domain_um = {-20000.0, -20000.0, 20000.0, 20000.0};
+    b.stackup = ThermalDcStackup::make_uniform(2, 0.001, 1599.999);
+    b.materials.copper_k_w_mk = 1.0;
+    b.materials.fr4_k_inplane_w_mk = 1.0;
+    b.materials.fr4_k_through_w_mk = 1.0;
+    b.materials.film_coeff_top_w_m2k = 0.0;
+    b.materials.film_coeff_bot_w_m2k = 10.0;
+    b.materials.ambient_c = 0.0;
+    b.thermal_outline_um = outline;
+    b.heat_sources.push_back({"U1", 0, {-half_eq_um, -half_eq_um, half_eq_um, half_eq_um}, 1.0});
+
+    const double r_spec = 1599.999e-6 / 1.0 + 0.001e-6 / 1.0;
+
+    for (double cell_um : {1000.0, 500.0}) {
+        ThermalDcOptions opt;
+        opt.cell_size_um = cell_um;
+        opt.auto_coarsen = false;
+        opt.max_pcg_iters = 5000;
+
+        const auto jac = solve_thermal_steady(b, opt);
+        REQUIRE(jac.ok);
+        CHECK(jac.multigrid_levels == 0);
+        CHECK(jac.pcg_rel_residual <= opt.pcg_rtol);
+        CHECK(jac.energy_balance_rel_err < 1e-8);
+        CHECK(jac.q_in_w == Approx(1.0));
+        CHECK(jac.q_out_w == Approx(1.0));
+        CHECK(jac.q_conv_top_w == Approx(0.0).margin(1e-12));
+        CHECK(jac.q_conv_bot_w == Approx(1.0));
+
+        const std::size_t plane = static_cast<std::size_t>(jac.assumptions.nx) * jac.assumptions.ny;
+        REQUIRE(jac.in_board.size() == plane);
+        auto summarize = [&](const ThermalSolveResult& r) {
+            double top_sum = 0.0, bot_sum = 0.0, top_peak = 0.0, bot_peak = 0.0;
+            std::size_t active = 0;
+            for (std::size_t p = 0; p < plane; ++p) {
+                if (!r.in_board[p]) continue;
+                const double t0 = r.cell_temp_c[p];
+                const double t1 = r.cell_temp_c[plane + p];
+                top_sum += t0;
+                bot_sum += t1;
+                top_peak = std::max(top_peak, t0);
+                bot_peak = std::max(bot_peak, t1);
+                ++active;
+            }
+            return std::array<double, 5>{
+                top_peak, top_sum / static_cast<double>(active),
+                bot_peak, bot_sum / static_cast<double>(active),
+                static_cast<double>(active)};
+        };
+
+        const auto jac_stats = summarize(jac);
+        const double active_area_m2 =
+            jac_stats[4] * (jac.assumptions.dx_um * 1e-6) * (jac.assumptions.dy_um * 1e-6);
+        const double expected_bot_mean = 1.0 / (10.0 * active_area_m2);
+        const double expected_top_mean = expected_bot_mean + r_spec / active_area_m2;
+        CHECK(jac_stats[1] == Approx(expected_top_mean).epsilon(1e-7));
+        CHECK(jac_stats[3] == Approx(expected_bot_mean).epsilon(1e-7));
+        CHECK(jac_stats[0] > 350.0);
+
+        for (bool aggregate : {false, true}) {
+            ThermalDcOptions mg_opt = opt;
+            mg_opt.geometric_multigrid = !aggregate;
+            mg_opt.aggregation_multigrid = aggregate;
+            const auto mg = solve_thermal_steady(b, mg_opt);
+            CAPTURE(cell_um, aggregate, mg.error, mg.pcg_iters, mg.pcg_rel_residual,
+                    mg.multigrid_levels, mg.energy_balance_rel_err);
+            REQUIRE(mg.ok);
+            CHECK(mg.multigrid_levels > 1);
+            CHECK(mg.pcg_iters < jac.pcg_iters);
+            CHECK(mg.pcg_rel_residual <= mg_opt.pcg_rtol);
+            CHECK(mg.energy_balance_rel_err < 1e-8);
+            CHECK(mg.q_out_w == Approx(1.0));
+            REQUIRE(mg.cell_temp_c.size() == jac.cell_temp_c.size());
+            double max_diff = 0.0;
+            for (std::size_t i = 0; i < mg.cell_temp_c.size(); ++i) {
+                if (!mg.in_board[i % plane]) continue;
+                max_diff = std::max(max_diff, std::abs(mg.cell_temp_c[i] - jac.cell_temp_c[i]));
+            }
+            CAPTURE(max_diff);
+            CHECK(max_diff < 1e-6);
+            const auto mg_stats = summarize(mg);
+            CHECK(mg_stats[0] == Approx(jac_stats[0]).margin(1e-6));
+            CHECK(mg_stats[1] == Approx(expected_top_mean).epsilon(1e-7));
+            CHECK(mg_stats[2] == Approx(jac_stats[2]).margin(1e-6));
+            CHECK(mg_stats[3] == Approx(expected_bot_mean).epsilon(1e-7));
+            CHECK(mg.cell_temp_c == solve_thermal_steady(b, mg_opt).cell_temp_c);
+        }
+    }
+}
+
+TEST_CASE("Local heat sources on complex boards agree across preconditioners",
+          "[thermal_dc][accuracy][item96]") {
+    ThermalDcBoard board;
+    Box patch;
+    // Rows: coarse, full fine, local fine. Columns: Jacobi, geometric, aggregation.
+    using Hashes = std::array<std::uint64_t, 3>;
+    std::array<Hashes, 3> hashes{};
+    SECTION("Three copper layers, two slots and three sources") {
+        board.domain_um = {0, 0, 36000, 20000};
+        board.stackup = ThermalDcStackup::make_uniform(3, 35, 750);
+        board.thermal_outline_um = make_rect_poly(0, 0, 36000, 20000);
+        board.thermal_cutouts_um = {make_rect_poly(15000, 3000, 17000, 11000),
+                                    make_rect_poly(21000, 9000, 23000, 17000)};
+        board.pours.push_back({"VIN", 0, make_rect_poly(9000, 2000, 20000, 18000), {}, "supply"});
+        board.pours.push_back({"GND", 1, board.thermal_outline_um, {}, "plane"});
+        board.pours.push_back({"OUT", 2, make_rect_poly(18000, 1000, 28000, 19000), {}, "load"});
+        board.vias.push_back({"GND", {18000, 10000}, 300, 600, 0, 2, 25, "V1"});
+        board.heat_sources = {{"Q1", 0, {11500, 4300, 13200, 5700}, 0.18},
+                              {"U1", 0, {17700, 13400, 19300, 14900}, 0.09},
+                              {"Q2", 2, {24200, 9400, 25800, 10600}, 0.15}};
+        patch = {6000, 0, 30000, 20000};
+        hashes = {{
+            {0x84f3caad3d80842eULL, 0x8bb8da027e0c70d5ULL, 0xe661a3de550fefcbULL},
+            {0x73524ef27e823a6bULL, 0x26adb9a21edb591eULL, 0x73b36d9d59ad8f3bULL},
+            {0xd75a123df78c7f10ULL, 0xcfef5db15e5920d4ULL, 0x0e1d308a1c25a8f5ULL},
+        }};
+    }
+    SECTION("H-bridge and three-phase driver") {
+        const auto file = std::filesystem::path(KR_SOURCE_DIR) / "bench/region_labels/motor_hbridge.kicad_pcb";
+        const auto pcb = read_kicad_pcb_file(file.string());
+        const auto layout = extract_placement_board(pcb);
+        board = ThermalDcBoard::from_kicad_pcb(pcb);
+        REQUIRE(board.stackup.num_layers() == 2);
+        REQUIRE_FALSE(board.pads.empty());
+        REQUIRE(layout.outlines.size() == 1);
+        board.domain_um = layout.outline_bbox();
+        board.thermal_outline_um = layout.outlines.front();
+        REQUIRE(layout.cutouts.size() == 1);
+        const auto& hole = layout.cutouts.front();
+        REQUIRE(hole.kind == Shape::Kind::Circle);
+        auto& rim = board.thermal_cutouts_um.emplace_back();
+        for (int i = 0; i < 64; ++i) {
+            const double angle = 2 * kTestPi * i / 64;
+            rim.push_back({hole.a.x + hole.r * std::cos(angle), hole.a.y + hole.r * std::sin(angle)});
+        }
+        // The fixture specifies no losses. Apply known loads at the two driver positions.
+        for (auto ref : {"U2", "U3"}) {
+            const auto* part = layout.find_part(ref);
+            REQUIRE(part);
+            const Box die{part->x_um - 800, part->y_um - 800, part->x_um + 800, part->y_um + 800};
+            board.heat_sources.push_back({ref, 0, die, 0.04});
+        }
+        patch = {24000, 0, 50000, 45000};
+        hashes = {{
+            {0x721fbcfb23fe8089ULL, 0x0f9d654d12526c10ULL, 0x7922dbf4210c4eb1ULL},
+            {0x7a9bad362d09e590ULL, 0x6267dd52f40104b3ULL, 0x04616d9630282bbfULL},
+            {0xb27febcffb50a9c5ULL, 0x7008ef5ad3642f19ULL, 0x7e971068405f2505ULL},
+        }};
+    }
+
+    double watts = 0;
+    for (const auto& source : board.heat_sources) watts += source.power_w;
+    auto compare = [&](double pitch, const Hashes& expected) {
+        ThermalDcOptions opt;
+        opt.cell_size_um = pitch;
+        opt.pcg_rtol = 1e-11;
+        ThermalSolveResult reference;
+        for (int method = 0; method < 3; ++method) {
+            opt.geometric_multigrid = method == 1;
+            opt.aggregation_multigrid = method == 2;
+            auto field = solve_thermal_steady(board, opt);
+            CAPTURE(pitch, method, field.error, field.pcg_iters, field.pcg_rel_residual,
+                    field.energy_balance_rel_err, field.q_dirichlet_w);
+            REQUIRE(field.ok);
+            CHECK(field.pcg_rel_residual <= opt.pcg_rtol);
+            CHECK(field.q_in_w == Approx(watts));
+            CHECK(field.q_out_w == Approx(watts).epsilon(1e-8));
+            CHECK(field.energy_balance_rel_err < 1e-8);
+            CHECK(field.assumptions.dx_um == pitch);
+            CHECK(field.assumptions.dy_um == pitch);
+            const auto hash = field_hash(field.cell_temp_c);
+            CAPTURE(hash);
+            CHECK(hash == expected[method]);
+
+            // Sum both surface losses independently. The fixed columns
+            // exchange heat through the boundary instead of the film.
+            double loss = field.q_dirichlet_w;
+            const auto& grid = field.assumptions;
+            const int margin = board.fixed_temps.empty() ? 0 : 1;
+            for (int y = 0; y < grid.ny; ++y) {
+                for (int x = margin; x < grid.nx - margin; ++x) {
+                    const double rise = field.temp_at(0, x, y) + field.temp_at(grid.num_layers - 1, x, y)
+                                      - 2 * board.materials.ambient_c;
+                    loss += rise * board.materials.film_coeff_w_m2k * pitch * pitch * 1e-12;
+                }
+            }
+            CHECK(loss == Approx(watts).epsilon(1e-8));
+            if (method == 0) {
+                REQUIRE(field.multigrid_levels == 0);
+                reference = std::move(field);
+                continue;
+            }
+            CHECK(field.multigrid_levels > 1);
+            CHECK(field.pcg_iters < reference.pcg_iters);
+            REQUIRE(field.cell_temp_c.size() == reference.cell_temp_c.size());
+            double error = 0;
+            for (std::size_t i = 0; i < field.cell_temp_c.size(); ++i) {
+                error = std::max(error, std::abs(field.cell_temp_c[i] - reference.cell_temp_c[i]));
+            }
+            CAPTURE(error);
+            CHECK(error < 1e-6);
+        }
+        return reference;
+    };
+
+    constexpr double fine_pitch = 500;
+    const auto coarse = compare(1000, hashes[0]);
+    const auto fine = compare(fine_pitch, hashes[1]);
+    REQUIRE(std::count(fine.in_board.begin(), fine.in_board.end(), 0) > 0);
+    // Retain the insulated top and bottom edges. Interpolate the coarse
+    // temperature at each new side boundary cell on each layer.
+    board.domain_um = patch;
+    for (int layer = 0; layer < board.stackup.num_layers(); ++layer) {
+        for (double x : {patch.x0 + fine_pitch / 2, patch.x1 - fine_pitch / 2}) {
+            for (double y = patch.y0 + fine_pitch / 2; y < patch.y1; y += fine_pitch) {
+                const double t = coarse.sample_temp_c(layer, {x, y});
+                board.fixed_temps.push_back({layer, {x, y, x, y}, t});
+            }
+        }
+    }
+    const auto local = compare(fine_pitch, hashes[2]);
+    CHECK(local.cell_temp_c.size() + coarse.cell_temp_c.size() < fine.cell_temp_c.size());
+    CHECK(std::abs(local.q_dirichlet_w) > 0);
+    double coarse_error = std::abs(coarse.max_temp_c - fine.max_temp_c);
+    double local_error = std::abs(local.max_temp_c - fine.max_temp_c);
+    for (const auto& source : board.heat_sources) {
+        const auto& box = source.footprint_um;
+        const Vec2 center{(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2};
+        const double probe = fine.sample_temp_c(source.layer, center);
+        coarse_error = std::max(coarse_error, std::abs(coarse.sample_temp_c(source.layer, center) - probe));
+        local_error = std::max(local_error, std::abs(local.sample_temp_c(source.layer, center) - probe));
+    }
+    CAPTURE(coarse_error, local_error);
+    CHECK(local_error < coarse_error);
+    CHECK(local_error < 0.01);
 }

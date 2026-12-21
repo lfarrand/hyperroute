@@ -1493,8 +1493,8 @@ than a wave has items, take them in the order the wave lists them.
    **20** (`v0.2.0` release after the live plugin check in 7 and a green full gate and release dry run at the proposed tag commit).
 4. **Wave 4 (Phase R pre-ship hardening, CLI/plugin, recovery and scaling follow-ups, audited from PRs #1–#252):**
    **92** follows 7 (item 93 is done). Continue **94** with the lane losses on OrangeCrab
-   and Glasgow. **95** follows 81. Continue **96** with solver verification and platform tests.
-   Use the frozen motor labels from 175 (done) for calibration only.
+   and Glasgow. **95** follows 81. Continue **96** with separate times for assembly,
+   solution and reports on the exclusive PC.
 5. **Wave 5 (Phase S Copperhead feature-parity additions and existing-item follow-ups, audited 2026-12-16):**
    **103**, **106**,
    **109**, **110**, **111**, **112** and **113** (items 93, 98, 102, 104, 108 and 115 are done, so all remaining Phase S items have no open dependencies and can start in parallel).
@@ -8501,10 +8501,34 @@ The new spatial index preserved the small fixture and the order of the exact che
 The optional empirical model reduced probe errors on two synthetic boards.
 Its largest error was 25.58 °C. Use a full solve to check temperature limits.
 
-**Open.** Item 175 must supply independent motor channel labels before calibration.
-Keep the verification set separate. The `splitflap_driver` check verifies repeatability only.
-No threshold changed. Separate phase profiles and speed checks need an exclusive PC.
-Local mesh refinement, the aggregation comparison and platform qualification remain open.
+**Partial result (2026-12-19 to 2026-12-20, [PR #290](https://github.com/lfarrand/hyperroute/pull/290)).**
+The [solver tests](../bench/sweeps/2026-12-19_item96-solver-accuracy/README.md) check a local fine grid against an analytical strip.
+The peak and probe errors were below 0.002 °C. The solver now distributes heat by overlap area.
+An optional multigrid method groups cells by conductance. On a synthetic board with a cutout,
+both multigrid methods agreed with Jacobi within 0.000001 °C at each cell.
+Windows MSVC, Windows Clang, Linux Clang 18, and Linux GCC 14 gave identical field hashes for all three checks.
+On the item 150 two-layer plate and isotropic thick disc, both multigrid methods matched Jacobi within
+0.000001 °C at every active cell with fewer PCG iterations (`6.3×` to `13.4×` fewer on the plate and
+`3.1×` to `6.8×` fewer on the disc) and `100.0%` changed-line coverage on Linux Clang 18 (`582/582`).
+
+The [offline motor trial](../bench/sweeps/2026-12-19_item96-solver-accuracy/README.md#motor-channel-calibration)
+used the frozen item 175 calibration labels. All 24 paths matched on `splitflap_driver`.
+Treating the driver inputs as controls separated both power groups from the shift registers.
+The sensor and buffer remained in a mixed block. All 21 verification reports stayed unchanged.
+
+**Result (2026-12-21, [PR #290](https://github.com/lfarrand/hyperroute/pull/290)).**
+The [new checks](../bench/sweeps/2026-12-19_item96-solver-accuracy/README.md#check-on-21-december-2026)
+cover a three-layer board with two slots and the independent motor fixture.
+The local peak and probe errors stayed below 0.01 °C against the full fine grid.
+Both multigrid methods used fewer iterations than Jacobi on all six grids.
+The maximum cell difference on each grid stayed below 0.000001 °C.
+Linux Clang and GCC matched all 18 hashes. LLVM covered all 816 changed executable C++ lines.
+
+The control trial kept the same scores as production on all 29 boards and the separate motor fixture.
+The detector found no four-phase paths on the fixture. Four explicit driver inputs improved net agreement from 8/14 to 11/14.
+All 13 parts and all three regions stayed correct. No threshold changed.
+
+**Open.** Measure wall time for assembly, solution and reports separately on the exclusive PC.
 
 **Added 2026-12-16 (FYTA trawl, [FYTA.md](research/tool-trawl-2026-12-16/FYTA.md), rows 3 and 11).** Two more ways to the same goal, both FYTA's statements and to be measured here: refine near the heat sources only, where FYTA's mesh study moved the rise by 0.4–1.8% against 0.03–0.07% elsewhere, in place of coarsening the whole board; and weigh an aggregation multigrid against the geometric one, which FYTA says copes with conductivities a thousand to one apart, as copper and laminate are.
 

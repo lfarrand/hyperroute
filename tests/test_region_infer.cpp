@@ -14,6 +14,7 @@
 #include "kr/kicad_pcb.hpp"
 #include "kr/region_infer.hpp"
 #include "kr/place_route_loop.hpp"
+#include "motor_trial.hpp"
 
 using namespace kr;
 
@@ -867,5 +868,138 @@ TEST_CASE("region_infer real-board KRT corpus sanity, determinism, and permutati
             const RegionInferReport rp = discover_functional_regions(permute_board(ib));
             CHECK(rp.to_json() == j1);
         }
+    }
+}
+
+TEST_CASE("Motor trial separates shared loads from shift controls without a domain hint",
+          "[region_infer][motor_trial]") {
+    const auto file = std::filesystem::path(KR_SOURCE_DIR) / "bench/corpus/krt/splitflap_driver.kicad_pcb";
+    const auto rules = load_kicad_design_rules(file.string());
+    auto board = build_infer_board_from_kicad_pcb(read_kicad_pcb_file(file.string()), &rules);
+    const auto paths = motor_trial::trace(board);
+    REQUIRE(paths.size() == 24);
+
+    SECTION("trace every phase through the actual driver pin") {
+        const auto report = motor_trial::with_controls(board, paths);
+        verify_complete_partition(report);
+        const auto reversed = permute_board(board);
+        CHECK(motor_trial::with_controls(reversed, motor_trial::trace(reversed)).to_json() == report.to_json());
+
+        // Frozen calibration anchors from item 175. Each row gives the plug and drivers in pin order.
+        const std::vector<std::vector<std::string>> channels = {
+            {"J3", "U2", "U2", "U2", "U2"}, {"J5", "U2", "U2", "U6", "U6"},
+            {"J6", "U6", "U6", "U6", "U6"}, {"J7", "U8", "U8", "U8", "U8"},
+            {"J12", "U8", "U8", "U10", "U10"}, {"J13", "U10", "U10", "U10", "U10"},
+        };
+        for (std::size_t i = 0; i < channels.size(); ++i) {
+            for (int phase = 1; phase <= 4; ++phase) {
+                const auto& row = channels[i];
+                const auto it = std::find_if(paths.begin(), paths.end(), [&](const auto& path) {
+                    return path.connector == row[0] && path.phase == phase;
+                });
+                REQUIRE(it != paths.end());
+                CHECK(it->driver == row[phase]);
+                const auto suffix = std::string(1, "ABCDEF"[i]) + "_PHASE_" + "ABCD"[phase - 1];
+                CHECK(it->control == "/MOTOR_" + suffix);
+                CHECK(it->output == "/OUT_" + suffix);
+                REQUIRE(report.find_net(it->control));
+                REQUIRE(report.find_net(it->output));
+                CHECK(report.find_net(it->control)->role == RegionNetRole::ControlOrEnable);
+                CHECK(report.find_net(it->output)->role == RegionNetRole::SwitchingNode);
+            }
+        }
+
+        auto check_group = [](const RegionInferReport& result, RegionKind kind,
+                              const std::vector<std::string>& refs) {
+            const auto* group = result.find_region_of_part(refs.front());
+            REQUIRE(group);
+            CHECK(group->kind == kind);
+            for (const auto& ref : refs) CHECK(result.find_region_of_part(ref) == group);
+        };
+        // Control inputs separate the logic. Shared drivers still split each load group.
+        check_group(report, RegionKind::Power, {"J3", "U2"});
+        check_group(report, RegionKind::Power, {"J5", "J6", "U6"});
+        check_group(report, RegionKind::Power, {"J7", "U8"});
+        check_group(report, RegionKind::Power, {"J12", "J13", "U10"});
+        check_group(report, RegionKind::Digital, {"U1", "U5", "U7", "U9"});
+
+        motor_trial::group_loads(board, paths);
+        const auto grouped = motor_trial::with_controls(board, paths);
+        check_group(grouped, RegionKind::Power, {"J3", "J5", "J6", "U2", "U6"});
+        check_group(grouped, RegionKind::Power, {"J7", "J12", "J13", "U8", "U10"});
+        CHECK(grouped.find_region_of_part("J3") != grouped.find_region_of_part("J7"));
+        REQUIRE(board.floorplan.blocks.size() == 2);
+        for (const auto& block : board.floorplan.blocks) {
+            CHECK(block.domain_label.empty());
+            CHECK(block.member_refs.size() == 5);
+        }
+    }
+
+    SECTION("reject ambiguous pins and incomplete paths even with the same net names") {
+        auto part = [&](const std::string& ref) -> InferPart& {
+            auto it = std::find_if(board.parts.begin(), board.parts.end(),
+                                   [&](const auto& p) { return p.refdes == ref; });
+            REQUIRE(it != board.parts.end());
+            return *it;
+        };
+        SECTION("driver absent") { part("U6").is_dnp = true; }
+        SECTION("shared output has another endpoint") {
+            part("U3").pins.push_back({"99", "/OUT_B_PHASE_C", "", ""});
+        }
+        SECTION("clock pin cannot supply a phase") {
+            for (auto& pin : part("U1").pins) {
+                if (pin.net_name == "/MOTOR_A_PHASE_A") pin.pad_number = "11";
+            }
+        }
+        SECTION("wrong supply") {
+            for (auto& pin : part("J3").pins) {
+                if (pin.pad_number == "5") pin.net_name = "+3V3";
+            }
+        }
+        SECTION("missing driver output") {
+            for (auto& pin : part("U2").pins) {
+                if (pin.net_name == "/OUT_A_PHASE_A") pin.pad_number = "9";
+            }
+        }
+        SECTION("duplicate source pin") { part("U1").pins.push_back({"15", "other", "", ""}); }
+        SECTION("duplicate reference") { part("U3").refdes = "U1"; }
+        SECTION("explicit floorplan") { board.floorplan.blocks.push_back({"manual", "", {"U6"}}); }
+        CHECK(motor_trial::trace(board).empty());
+        CHECK(motor_trial::with_controls(board, {}).to_json() == discover_functional_regions(board).to_json());
+    }
+}
+
+TEST_CASE("The motor trial preserves both independent power stages and the controller",
+          "[region_infer][motor_trial][item96]") {
+    const auto file = std::filesystem::path(KR_SOURCE_DIR) / "bench/region_labels/motor_hbridge.kicad_pcb";
+    const auto board = build_infer_board_from_kicad_pcb(read_kicad_pcb_file(file.string()));
+    const auto paths = motor_trial::trace(board);
+    REQUIRE(paths.empty());
+    const auto baseline = discover_functional_regions(board);
+    CHECK(motor_trial::with_controls(board, paths).to_json() == baseline.to_json());
+
+    const auto inputs = motor_trial::fixture_inputs(board);
+    const std::set<std::string> expected{"/CH0/PWM", "/CH0/DIR", "/CH1/EN", "/CH1/PWM_U"};
+    REQUIRE(inputs == expected);
+    const auto trial = motor_trial::with_inputs(board, inputs);
+    verify_complete_partition(trial);
+    for (const auto& name : inputs) {
+        REQUIRE(trial.find_net(name));
+        CHECK(trial.find_net(name)->role == RegionNetRole::ControlOrEnable);
+    }
+    for (const auto* report : {&baseline, &trial}) {
+        const auto* bridge = report->find_region_of_part("U2");
+        const auto* bldc = report->find_region_of_part("U3");
+        const auto* logic = report->find_region_of_part("U1");
+        REQUIRE(bridge);
+        REQUIRE(bldc);
+        REQUIRE(logic);
+        CHECK(bridge != bldc);
+        CHECK(bridge->kind == RegionKind::Power);
+        CHECK(bldc->kind == RegionKind::Power);
+        CHECK(logic->kind == RegionKind::Digital);
+        for (auto ref : {"Q1", "Q2", "R1", "J1"}) CHECK(report->find_region_of_part(ref) == bridge);
+        for (auto ref : {"Q3", "Q4", "Q5", "J2"}) CHECK(report->find_region_of_part(ref) == bldc);
+        for (auto ref : {"U4", "R2"}) CHECK(report->find_region_of_part(ref) == logic);
     }
 }
