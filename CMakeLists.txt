@@ -58,6 +58,7 @@ add_library(kr_core STATIC
   src/length_match.cpp
   src/channel_arrays.cpp
   src/placer.cpp
+  src/semantic_silkscreen.cpp
   src/antipad_sliver_audit.cpp
   src/tool_access_audit.cpp
   src/assembly_variant.cpp

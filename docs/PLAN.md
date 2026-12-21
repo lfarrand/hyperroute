@@ -1570,7 +1570,7 @@ item's work can be done on a cloud machine.
 | 194 | Physical Kelvin sense-tap and quiet-zone copper topology contracts | CI, VM | routing_plan, router, board_audit, verify, CLI, tests | 67, 71, 188 | done 2026-12-20 |
 | 195 | Ordered repeated-channel placement macros with routed wirelength comparison | CI, VM, PC | placer, region_infer, placement_io, placement_eval, CLI, tests | 46, 61, 125 | done 2026-12-21 |
 | 196 | Switching commutation-loop copper geometry and calibrated partial-inductance audit | CI, VM | board_audit, audit_report, region_infer, CLI, tests | 71, 102 | done 2026-12-20 |
-| 197 | Semantic pin-1 orientation and connector-polarity silkscreen audit | CI, VM | board_audit, audit_report, kicad_pcb, CLI, tests | 65, 71 | open |
+| 197 | Semantic pin-1 orientation and connector-polarity silkscreen audit | CI, VM | board_audit, audit_report, kicad_pcb, CLI, tests | 65, 71 | done 2026-12-21 |
 | 198 | Schematic-to-board parity and multilayer zone conversion gate | CI, VM | kicad_pcb, zone_signature, kicad_noswig, kicad_roundtrip, board_audit, tests | 65, 186 | done 2026-12-20 |
 | 199 | Check the parts list for each assembly variant | CI, VM | kicad_pcb, placement_io, board_audit, audit_report, CLI, tests | 42, 65, 163, 170 | done 2026-12-21 |
 | 200 | Check pick-and-place coordinates against the board | CI, VM | placement_io, board_audit, audit_report, CLI, tests | 107, 199 | done 2026-12-21 |
@@ -1634,8 +1634,7 @@ than a wave has items, take them in the order the wave lists them.
     **184**, **185** and **187**.
     Items 147, 186, 188, 189, 190 and 191 are done. Start 184, 185 and 187 independently.
 12. **Wave 12 (Phase Z, Cathode electrical-intent and channel-macro research).**
-    **197**.
-    Items 192, 193, 194, 195, 196 and 198 are done. Start 197 independently.
+    Complete: items 192 to 198 are done.
 13. **Wave 13 (Phase AA, assembly checks).**
     Complete: items 199, 200 and 201 are done.
 14. Wave 14 covers **202**. Wait for the StudyPC results from items 83 and 84.
@@ -1728,9 +1727,6 @@ flowchart LR
     i185["185 gpuroute harness integration and provenance"]
     i187["187 Unmatched net-class pattern and slash check"]
   end
-  subgraph power_intent [Lane: power intent and channels]
-    i197["197 Semantic pin-1 and connector-polarity silkscreen audit"]
-  end
   subgraph later ["Boards, editor, power, release and demos"]
     i5["5 Private boards and current data (blocked)"]
     i7["7 Test one undo in the live editor (in progress)"]
@@ -1754,8 +1750,10 @@ flowchart LR
   i84 --> i202
 ```
 
-**21 December 2026, item 189.** [PR #365](https://github.com/lfarrand/hyperroute/pull/365) adds the differential channel audit.
-Of **202 items, 150 are done, 9 are in progress, 42 are open and 1 is blocked**.
+**21 December 2026, item 197.** [PR #359](https://github.com/lfarrand/hyperroute/pull/359) adds the semantic pin-1 and connector-polarity silkscreen audit.
+Of **202 items, 151 are done, 9 are in progress, 41 are open and 1 is blocked**.
+
+**21 December 2026, item 197.** The graph shows 51 unfinished items and 14 dependencies after closing item 197 and removing `i197` and the completed `power intent and channels` lane. Phase Z (items 192 to 198) is complete.
 
 **21 December 2026, item 194.** The graph shows 52 unfinished items and 14 dependencies after closing item 194 and removing `i194`. Item 194 had no open dependencies.
 
@@ -1985,7 +1983,6 @@ item 27.
 | board inputs and review | `include/kr/board.hpp`, `src/board.cpp`, `include/kr/board_input.hpp`, `src/board_input.cpp`, `include/kr/cross_format.hpp`, `src/cross_format.cpp`, `src/cli.cpp`, `src/placement_io.cpp`, `src/place_route_loop.cpp`, `src/thermal_dc.cpp`, `src/thermal_contacts.cpp`, `src/thermal_placement.cpp`, `src/verify.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/audit_report.cpp`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_route_preview.py`, `tests/` | **171** | Footprint power, shared import checks, three independent reader modules, cross-format evidence, cooling contacts, finding locations and preview replay |
 | PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **177**, **179**, **181** and **183** | Coordinate shared CLI and report edits. |
 | layout gates and benchmarks | `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `src/board_audit.cpp`, `src/antipad_sliver_audit.cpp`, `src/fab_profile_audit.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/thermal_dc.cpp`, `src/current_sizing.cpp`, `src/diff_pair_inspector.cpp`, `src/length_match.cpp`, `src/routing_plan.cpp`, `src/teardrops.cpp`, `src/input_referee.cpp`, `src/cli.cpp`, `tools/other_routers.py`, `tools/bench.py`, `docs/OTHER_ROUTERS.md`, `bench/sweeps/`, `tests/` | **184**, **185**, **187** | External fixed-kit layout adapter, `gpuroute` comparator, circuit referee, `.kicad_pro` slash pre-flight, multi-net channel skew, Gerber sliver/surcharge checks and antipad plane-slot audits |
-| power intent and channels | `src/power_stage_pours.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `src/zone_signature.cpp`, `src/routing_plan.cpp`, `src/router.cpp`, `src/board_audit.cpp`, `src/commutation_loop.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/placer.cpp`, `src/region_infer.cpp`, `src/placement_io.cpp`, `src/cli.cpp`, `tools/placement_eval.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `docs/OTHER_ROUTERS.md`, `tests/` | **197** | Power-stage polygon bridges and priority-nested multilayer zone families, gate-drive return loops, Kelvin sense taps, ordered repeated-channel placement macros, commutation-loop inductance, semantic pin-1/polarity silkscreen checks and schematic-parity zone conversion gates |
 
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
@@ -2034,7 +2031,7 @@ The longest chains, which set how soon each gap can close:
 - Board inputs and review (Phase W). Items 163, 164, 165, 166, 167, 168, 169 and 170 are done. Start 171 independently.
 - PR follow-ups (Phase X). Items 174, 175, 176, 178, 180 and 182 are done. The current and placement checks meet at 179. Item 177 waits only for 5. Items 89 and 91 are complete. Item 179 waits for 17 and 177.
 - Layout gates and benchmarks (Phase Y). Items 186, 188, 189, 190 and 191 are done. Start 184, 185 and 187 independently.
-- Power intent and channels (Phase Z). Items 192, 193, 194, 195, 196 and 198 are done. Start 197 independently.
+- Power intent and channels (Phase Z). All items (192 to 198) are done.
 
 Wave 1 is a session each on its items (decision 20). Where fewer sessions run than a wave has
 items, take them in the order the wave lists them.
@@ -11134,7 +11131,11 @@ It uses courtyard and pad bounds to find space for all movable parts.
 
 ### 197. Semantic pin-1 orientation and connector-polarity silkscreen audit
 
-**Status:** open
+**Status:** done 2026-12-21
+
+**Result.** [PR #359](https://github.com/lfarrand/hyperroute/pull/359) checks the position and visibility of each type of mark separately.
+A pin-1 dot identifies a pad. Only the pad name or schematic pin function can identify a cathode.
+The audit also checks connector labels against the net. Both reports show the evidence and the reason for each decision.
 
 **Added 2026-12-21 (Placemate [source checks](research/placemate-2026-12-21/NOTES.md)).**
 Keep pin identity separate from polarity. Cite the pad name and the schematic pin function for each polarity decision.

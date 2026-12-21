@@ -48,6 +48,7 @@ struct UnifiedAuditOptions {
     bool strict_fab_drills = false;
     bool strict_decoupling = false;
     bool strict_sense_taps = false;
+    bool strict_semantic_silkscreen = false;
 
     // Optional raw .kicad_dru text (preserves full priority/disallow/via_span
     // constraints for DruRuleEngine candidate verification inside ImprovementGate).

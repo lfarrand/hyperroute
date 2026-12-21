@@ -5485,6 +5485,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
         }
     }
     report.hygiene = audit_board_hygiene(pcb, rules, options.hygiene);
+    report.semantic_silkscreen = audit_semantic_silkscreen(pcb, options.semantic_silkscreen);
     report.antipad_sliver = audit_antipad_slots_and_etch_slivers(pcb, rules, options.antipad_sliver);
     report.commutation_loops =
         audit_commutation_loops(pcb, rules, options.commutation_loops, &report.antipad_sliver);
@@ -5671,6 +5672,73 @@ std::string format_reference_transitions_json(const SiAuditReport& report) {
     return o.str();
 }
 
+std::string format_semantic_silkscreen_json(const SemanticSilkscreenReport& ss) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    // Semantic silkscreen audit (Item 197).
+    const auto& sc = ss.counts;
+    o << "{\n";
+    o << "    \"polarized_components_checked\": " << ss.polarized_components_checked << ",\n";
+    o << "    \"connectors_checked\": " << ss.connectors_checked << ",\n";
+    o << "    \"polarity_labels_checked\": " << ss.polarity_labels_checked << ",\n";
+    o << "    \"passed\": " << (ss.passed() ? "true" : "false") << ",\n";
+    o << "    \"counts\": {"
+      << "\"total\":" << sc.total() << ","
+      << "\"hidden_pin1_markers\":" << sc.hidden_pin1_markers << ","
+      << "\"missing_pin1_markers\":" << sc.missing_pin1_markers << ","
+      << "\"misplaced_pin1_markers\":" << sc.misplaced_pin1_markers << ","
+      << "\"polarity_label_mismatches\":" << sc.polarity_label_mismatches
+      << "},\n";
+    o << "    \"findings\": [\n";
+    for (std::size_t i = 0; i < ss.findings.size(); ++i) {
+        const auto& f = ss.findings[i];
+        o << "      {"
+          << "\"kind\":" << json_escape(semantic_silkscreen_kind_name(f.kind)) << ","
+          << "\"severity\":" << json_escape(f.severity) << ","
+          << "\"component_ref\":" << json_escape(f.component_ref) << ","
+          << "\"component_uuid\":" << (f.component_uuid.empty() ? "null" : json_escape(f.component_uuid)) << ","
+          << "\"pad_name\":" << json_escape(f.pin_number) << ","
+          << "\"pin_function\":" << json_escape(f.pin_function) << ","
+          << "\"pin_number\":" << json_escape(f.pin_number) << ","
+          << "\"pin_uuid\":" << (f.pin_uuid.empty() ? "null" : json_escape(f.pin_uuid)) << ","
+          << "\"net_name\":" << json_escape(f.net_name) << ","
+          << "\"glyph_kind\":" << json_escape(f.glyph_kind) << ","
+          << "\"glyph_text\":" << (f.glyph_text.empty() ? "null" : json_escape(f.glyph_text)) << ","
+          << "\"glyph_uuid\":" << (f.glyph_uuid.empty() ? "null" : json_escape(f.glyph_uuid)) << ","
+          << "\"layer\":" << json_escape(f.layer) << ","
+          << "\"position_mm\":[" << json_num(f.position_um.x / 1000.0, 4) << "," << json_num(f.position_um.y / 1000.0, 4) << "],"
+          << "\"pin_position_mm\":";
+        if (f.pin_position_um) {
+            o << "[" << json_num(f.pin_position_um->x / 1000.0, 4) << "," << json_num(f.pin_position_um->y / 1000.0, 4) << "]";
+        } else {
+            o << "null";
+        }
+        o << ",\"distance_to_target_mm\":" << json_opt_num(f.distance_to_target_um, 0.001, 4)
+          << ",\"distance_to_nearest_other_mm\":" << json_opt_num(f.distance_to_nearest_other_um, 0.001, 4)
+          << ",\"reason\":" << json_escape(f.reason)
+          << "}" << (i + 1 < ss.findings.size() ? "," : "") << "\n";
+    }
+    o << "    ],\n";
+    o << "    \"polarity_decisions\": [";
+    for (std::size_t i = 0; i < ss.polarity_decisions.size(); ++i) {
+        const auto& d = ss.polarity_decisions[i];
+        if (i) o << ",";
+        o << "\n      {"
+          << "\"component_ref\":" << json_escape(d.component_ref) << ","
+          << "\"component_uuid\":" << json_escape(d.component_uuid) << ","
+          << "\"pad_name\":" << json_escape(d.pad_name) << ","
+          << "\"pin_uuid\":" << json_escape(d.pin_uuid) << ","
+          << "\"pin_function\":" << json_escape(d.pin_function) << ","
+          << "\"net_name\":" << json_escape(d.net_name) << ","
+          << "\"glyph_text\":" << json_escape(d.glyph_text) << ","
+          << "\"glyph_uuid\":" << json_escape(d.glyph_uuid) << ","
+          << "\"polarity\":" << json_escape(d.polarity) << ","
+          << "\"reason\":" << json_escape(d.reason) << "}";
+    }
+    o << "\n    ]\n  }";
+    return o.str();
+}
+
 std::string format_board_audit_json(const BoardAuditReport& report) {
     std::ostringstream o;
     o.imbue(std::locale::classic());
@@ -5830,6 +5898,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     }
     o << "    ]\n";
     o << "  },\n";
+
+    o << "  \"semantic_silkscreen\": " << format_semantic_silkscreen_json(report.semantic_silkscreen) << ",\n";
 
     // Gate history.
     o << "  \"gate_history\": [\n";

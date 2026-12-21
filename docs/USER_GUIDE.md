@@ -1245,6 +1245,18 @@ The check replays each proposed order with all fixed bodies and each part alread
 A cycle, a fixed obstruction or incomplete data prevents an order.
 The result applies only to the specified dimensions and direction. The audit does not change the board.
 
+## Pin-1 marks and polarity
+
+Use `--audit-json` or `--report-html` with `--pcb-in`. The audit checks marks on both sides of the board.
+A dot or a `1` identifies pin 1. A diode bar or a `K` identifies the cathode.
+A pad number alone gives no polarity. The cathode can be on pad 1 or pad 2.
+
+The `semantic_silkscreen.polarity_decisions` list gives the pad name, schematic pin function (`pinfunction`), net, polarity and reason.
+The audit uses net polarity only for connector labels.
+If the sources conflict or give no polarity, the result is `unassessed`.
+This prevents a pass for this check and adds no DRC violation.
+Check the symbol and footprint against the component data sheet.
+
 ## Finding and refusal codes
 
 Find the name from the report in the first column. Use the reported net, layer,
@@ -1316,6 +1328,10 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `dangling_via` | A via connects fewer than two layers. | Number of layers with a copper connection. | Connect the missing track or remove the unused via. |
 | `long_off_grid_segment` | A long track misses the grid or its direction is not a multiple of 45°. | End point offset from the grid or angular error in degrees. | Align the ends with the grid or change the track direction. |
 | `awkward_pad_entry` | A track enters an SMD pad at an angle or near a corner. | Angle from the pad axis and position of the entry point. | Route the track towards the pad centre along a pad axis. |
+| `HiddenPin1Marker` | The body or a solder pad hides the mark. | Mark position against the body and exposed pads. | Move the mark outside the body and clear of the pads. |
+| `MissingPin1Marker` | The part has no orientation mark. | Marks on the assembly side near the part. | Add a visible mark for pin 1 or the specified terminal. |
+| `MisplacedPin1Marker` | The mark does not identify the correct pin. | Distance from the mark to the target and other pins. | Move the mark closer to the correct pin. |
+| `PolarityLabelMismatch` | A connector label is incorrect or ambiguous. | Terminal polarity and the difference in distance to two pads on different nets (0.5 mm limit). | Check the nets and move the label to the correct terminal. |
 | `mounting_hole_clearance` | Copper is too close to a mounting hole. | Gap from the hole edge to the copper against the minimum. | Move the copper or increase the zone exclusion around the hole. |
 | `solder_mask_hazard` | An opening can expose other copper or the strip of mask between openings is too narrow. | Opening clearance or width of the mask strip against the minimum. | Adjust the openings or increase the copper spacing. |
 | `silkscreen_hazard` | A mark is too close to a pad. | Gap from the mark to the pad against the minimum. | Move the mark away from the pad. |

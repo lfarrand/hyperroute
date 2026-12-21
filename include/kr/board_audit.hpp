@@ -39,6 +39,7 @@
 #include "kr/zone_signature.hpp"
 #include "kr/net_bounds.hpp"
 #include "kr/router.hpp"
+#include "kr/semantic_silkscreen.hpp"
 #include "kr/sense_tap.hpp"
 #include "kr/vmin_signoff.hpp"
 
@@ -668,6 +669,7 @@ struct BoardAuditOptions {
     std::vector<SenseTapContract> sense_taps;
     std::vector<DecouplingLoopSpec> decoupling_loops;
     std::vector<DiffChannelSpec> channels{};
+    SemanticSilkscreenOptions semantic_silkscreen{};
 };
 
 struct BoardAuditReport {
@@ -676,6 +678,7 @@ struct BoardAuditReport {
     std::vector<StackupLayerImpedanceSummary> stackup_impedances;
     SiAuditReport si;
     HygieneAuditReport hygiene;
+    SemanticSilkscreenReport semantic_silkscreen;
     AntipadSliverAuditReport antipad_sliver;
     CommutationLoopAuditReport commutation_loops;
     std::vector<GateDecisionRecord> gate_history;
@@ -709,6 +712,7 @@ ZoneComparisonReport audit_zone_conversion_parity(const KiCadPcb& before_pcb,
                                                   const ZoneComparisonOptions& options);
 
 // Deterministic, versioned JSON serialization (schema_version = 1).
+std::string format_semantic_silkscreen_json(const SemanticSilkscreenReport& ss);
 std::string format_board_audit_json(const BoardAuditReport& report);
 
 // Convert native copper arcs to chords for the read-only audits. Each chord keeps the arc UUID.
