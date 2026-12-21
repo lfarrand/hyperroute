@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-previous
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Exercise the CLI without routing or measuring elapsed time."""
 from contextlib import redirect_stdout
 import io
@@ -32,6 +32,12 @@ def synthetic_dsn(nx, ny, layers, connections):
 
 
 class OfflineEstimate(unittest.TestCase):
+    def test_license_headers(self):
+        for source in (Path(__file__), Path(model.__file__)):
+            with self.subTest(source=source.name):
+                self.assertIn("# SPDX-License-Identifier: AGPL-3.0-or-later",
+                              source.read_text(encoding="utf-8").splitlines()[:2])
+
     def test_archived_ranges(self):
         training, previous = model.samples()
         self.assertEqual(model.FIT[:2], ("0034", "0027"))

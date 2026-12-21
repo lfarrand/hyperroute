@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-or-previous
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """Fit --estimate to recorded PC process seconds. Never run a router."""
 import csv
 import gzip

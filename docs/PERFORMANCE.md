@@ -95,8 +95,6 @@ and the upper limit `exp(s + 0.04825024)` up to hundredths of a second.
 | Each family excluded from the fit, previous records | 23/29 | Same six boards |
 
 The current record for `fb_t2q_fresh` is 18.17 s. The upper limit is 18.14 s.
-The [Windows check](../bench/sweeps/2026-12-21_item123-estimate/README.md) gives the printed
-limits and the recorded time for each board.
 
 The family check measures how well the model applies to other boards. For each of 26 families,
 the tool fits both slopes and both limits again without that family. It then checks the

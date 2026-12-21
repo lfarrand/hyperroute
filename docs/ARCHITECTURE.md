@@ -79,6 +79,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `zone_signature` | `include/kr/zone_signature.hpp` and `src/zone_signature.cpp` (plan item 198) compute a canonical multilayer zone-family semantic signature per net and compare boards for dropped copper layers, priority changes, pad-connect mode changes, fill-setting changes, outline changes, and post-refill filled-copper or pad-contact drift. |
 | `input_referee` | `include/kr/input_referee.hpp` and `src/input_referee.cpp` (plan item 186, extended in item 198) parse a reference `.kicad_pcb` and a candidate `.kicad_pcb` independently. The module checks component references, copper layers, 2D rigid pad poses, pad shapes, corner radii, drills, plating, copper layer masks, courtyards, locked poses, top-only assembly rules, outlines, cutouts, net partitions with optional ECO swap files, and multilayer zone-family semantic signatures. |
 | `workflow_parity` | `include/kr/workflow_parity.hpp` and `src/workflow_parity.cpp` implement plan item 126 `kicad-pcb-workflow` parity checks and FYTA thermal additions: soldered-lead PTH conductance, via-kind and bore-fill barrel conduction, return-current density beneath sensitive parts, `2 oz` copper advisories, spoke-ampacity solid pad upgrades, configurable stitching clearances, foreign-pour via-piercing counts and costs, decoupling capacitor orientation, IMU spacing to buck inductors and high-current copper, opposite-side PTH pad overlap checks with allow-lists, KiCad DRC zone-to-nearest-pad localization, and joined power-net thin-run listing with sole-path flags. |
+| `name_hint` | `src/name_hint.hpp` suggests one unique name for an unknown CLI option, routing plan key, floorplan key or DC case field. |
 | `estimate` | The CLI gets the grid dimensions and on-board connection count from `router_grid`. The estimate stops before clearance disks, static maps and search. |
 | `cli` | Argument parsing, safe output, JSON report. `main.cpp` only calls `run_cli`. |
 
@@ -90,6 +91,43 @@ The adapter uses file order because two pads can have the same number.
 The routing adapter keeps the rectangular envelope.
 The part data cache and the net bounds audit use the same private JSON reader in
 `src/strict_json.hpp`. The reader rejects duplicate keys, invalid numbers and text after the document.
+
+## Package heat flow
+
+Item 152 adds optional `package` data to `PartHeatSource` and `ThermalPartSpec`.
+The placement loop reads the resistances and the maximum junction temperature from the part cache.
+Resistances must be positive finite values in °C/W. The model does not determine the power input.
+
+Without θJB or a usable pad on the package side, the solver keeps the original footprint heat flux.
+With θJB, the solver applies the power to the junction. The total conductance to the pads is 1/θJB.
+Each pad gets a share in proportion to its area. The solver divides that share equally between
+the grid cells of the pad. It counts a through pad only on the package side.
+
+If the footprint identifies exposed pads on the package side, only those pads carry the heat.
+The reader accepts EP, EPAD, Exposed Pad or Thermal Pad as a pad number or pin function.
+It ignores case, spaces, hyphens and underscores.
+A nonempty `exposed_pins` list takes priority over the footprint.
+Without a list, each physical pad keeps its own `CopperPad::exposed` flag.
+Two pads with the same number can have different flags.
+
+With θJC, the solver connects the junction to the case.
+The case loses heat through the outer film on the package side.
+The model uses the footprint box for the case area. It keeps the board film below the part.
+Without θJC the case path is closed.
+
+Before routing, the placer uses the local pad shape, copper layers and drill diameter.
+It uses a circle if the pin has no shape.
+After routing, `pad_poses` records the part position, angle and side for the copper in `ThermalPlacementCopperModel`.
+The solver moves each pad from that pose to the new pose.
+A change of side reverses the layer order and mirrors the pad across the local Y axis.
+
+The full correction uses the junction rise once. It omits the θJA estimate.
+The board temperature grid does not include the extra nodes.
+The report identifies `footprint_flux` or `junction_pads`. Rises are relative to board ambient.
+
+The ratio `margin_used` is the junction rise divided by the maximum junction temperature minus ambient.
+It is null without a positive available margin. The report gives heat flow in watts
+through the pads and the case. These values are simulation results. No measurement validates them.
 
 ## Placement intent (item 102)
 
