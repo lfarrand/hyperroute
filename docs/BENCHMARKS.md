@@ -11,6 +11,11 @@ version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OT
 
 ## Item 112, designer comparison (19 December 2026)
 
+The [live check](../bench/sweeps/2026-12-21_item112-29boards/README.md) on 21 December 2026 used KiCad 10.0.9 and 16 threads.
+All 29 boards matched the saved routed counts, expansion counts and session hashes.
+The [live tables](BENCHMARK_HISTORY.md#live-comparison-on-21-december-2026) show both the clearance comparison and the designer survey.
+PC in use (functional/count verification only, zero wall-clock speed claims).
+
 The [history](BENCHMARK_HISTORY.md) shows all 29 saved results from `pc/0034` and
 `krt-boards/0027`. The two JSON supplements use the record names in each series'
 `designer-parity` folder. They include SHA-256 hashes of the original board, session

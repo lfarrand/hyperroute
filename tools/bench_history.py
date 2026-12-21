@@ -833,6 +833,25 @@ def render(entries, series=None):
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
+def report(history=HISTORY):
+    """Keep the live comparison separate from the numbered runs and their offline surveys."""
+    text = render(load(history), load_series(history))
+    sweep = "sweeps/2026-12-21_item112-29boards"
+    path = os.path.join(history, "..", sweep, "results.json")
+    if not os.path.isfile(path):
+        return text
+    with open(path, encoding="utf-8") as f:
+        run = json.load(f)
+    rows = run["boards"]
+    names = [row["board"] for row in rows]
+    lines = ["", "## Live comparison on 21 December 2026", "",
+             f"[Item 112](../bench/{sweep}/README.md) used KiCad {run['environment']['kicad']} "
+             f"and HyperRoute `{run['commit'][:8]}`.",
+             run["environment"]["slot"] + ".", "",
+             *checker_table(rows, names), "", *parity_table(rows, lambda b: SHORT.get(b, b))]
+    return text + "\n".join(lines) + "\n"
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -880,7 +899,7 @@ def main(argv=None):
             ap.error(str(e))
         print(path)
         args.cmd = "report"
-    text = render(load(args.history), load_series(args.history))
+    text = report(args.history)
     if args.cmd == "check":
         current = ""
         if os.path.exists(args.page):

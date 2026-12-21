@@ -3776,6 +3776,19 @@ class DesignerParity(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Designer survey"):
                 bh.load(self.folder)
 
+    def test_live_survey_covers_both_suites_without_replacing_offline_results(self):
+        page = bh.report()
+        history, live = page.split("## Live comparison on 21 December 2026")
+        self.assertIn("This offline survey uses the saved boards", history)
+        checks, survey = live.split("Designer parity (item 112)")
+        self.assertNotIn("unavailable", checks)
+        expected = {bh.SHORT.get(name, name) for name in ci_regression.FULL_BASELINES}
+        expected.update(p.stem for p in (Path(bh.ROOT) / "bench/corpus/krt").glob("*.kicad_pcb"))
+        self.assertEqual(len(expected), 29)
+        for table in (checks, survey):
+            names = [line.split("|")[1].strip() for line in table.splitlines() if line.startswith("| ")][1:]
+            self.assertCountEqual(names, expected)
+
     def test_empty_reference_has_no_width_or_ratio(self):
         empty = self.board("empty", "")
         survey = cr.designer_parity(empty, empty)
@@ -4284,7 +4297,7 @@ class History(unittest.TestCase):
     def test_committed_page_is_up_to_date(self):
         """docs/BENCHMARK_HISTORY.md must be regenerated whenever bench/history changes."""
         with open(bh.PAGE, encoding="utf-8", newline="") as f:
-            self.assertEqual(f.read(), bh.render(bh.load(), bh.load_series()),
+            self.assertEqual(f.read(), bh.report(),
                              "run: python3 tools/bench_history.py report")
 
     def test_machine_description_reads_the_processor_name_on_windows(self):
