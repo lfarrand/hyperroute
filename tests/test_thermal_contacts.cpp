@@ -1012,4 +1012,3 @@ TEST_CASE("ThermalContacts: labels, code names, and JSON serialization edge case
         CHECK_FALSE(compute_contact_interface_r_k_per_w(c, 100.0, diags, err).has_value());
     }
 }
-

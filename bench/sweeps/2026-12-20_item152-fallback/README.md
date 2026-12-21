@@ -87,7 +87,8 @@ Use native Windows, KiCad 10.0.9 demo files and MSVC x64 (19.52.37032 here).
 Use an external directory. Extract the cache from the commit above and use
 the same probe for both revisions. Set `$src` and `$build` to the source
 and matching build paths. Link to the static core. The probe includes the
-loop source for its private merge function. Do not compile the loop twice.
+loop source for coordinate conversions and the earlier private merge function.
+The current revision uses `placement_part_thermal_specs`. Do not compile the loop twice.
 For the earlier revision add `/DBEFORE` and pass only the two mixer paths.
 The earlier check here compiled the three earlier translation units with
 their matching headers and reused the unchanged core objects.

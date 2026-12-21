@@ -72,6 +72,14 @@ struct PlacerPin {
     Vec2 local_pos_um{0.0, 0.0};
     double pad_radius_um = 150.0;
     bool through_hole = false;
+    // Layer indices refer to the original side. A negative layer uses the part face.
+    int layer = -1;
+    int top_layer = -1;
+    int bot_layer = -1;
+    double drill_um = 0.0;
+    bool exposed = false;
+    PlacerSide pad_side = PlacerSide::Front;
+    std::optional<Shape> local_shape_um{};
 };
 
 struct PlacerPart {
@@ -168,6 +176,11 @@ struct PlacerOptions {
     bool enable_utilization_gate = false;
     double utilization_warn_ratio = 0.62;
     double utilization_refuse_ratio = 0.95;
+
+    // Item 126: opposite-side PTH pad overlap check (+0.4 mm margin) with intended-overlap allow-list.
+    bool check_opposite_side_pth_overlap = false;
+    double opposite_side_pth_margin_um = 400.0;
+    std::vector<std::pair<std::string, std::string>> allowed_opposite_side_overlaps;
 };
 
 // --- Declarative functional-block floorplan schema (schema_version = 1) ---

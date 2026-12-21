@@ -87,6 +87,7 @@ struct AutoPlanesStageParams {
     std::vector<std::string> solid_nets;   // nets emitted with solid pad connections
     bool allow_split_planes = true;        // allow multi-net inner split planes
     bool auto_detect = true;               // auto-detect GND/power rails when plane_specs is empty
+    bool power_stage_pours = false;        // opt-in switching power-stage polygon bridges & nested zone families
 
     bool operator==(const AutoPlanesStageParams&) const = default;
 };
@@ -222,6 +223,7 @@ struct RoutingPlan {
     std::optional<FabTier> fab_tier;  // Explicit "none" requires strict sizes.
     std::vector<std::string> no_neckdown_classes;
     std::vector<PinConstraint> pin_constraints;
+    std::vector<ZoneFamilySpec> zone_families;
 
     bool operator==(const RoutingPlan&) const = default;
 };
@@ -235,6 +237,7 @@ struct PlanValidationError {
     std::string message;
     std::size_t line = 0;
     std::size_t column = 0;
+    bool unknown_key = false;  // Show the key before any missing-field errors in the CLI.
 
     std::string format() const;
     bool operator==(const PlanValidationError&) const = default;

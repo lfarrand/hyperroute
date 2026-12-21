@@ -1671,6 +1671,18 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
         vi.unrouted_connections = final_grade.unrouted_connections;
         vi.drc_violations = final_grade.drc_violations;
     }
+    if (res.board_audit.si.check_impedance == CheckStatus::Unavailable) {
+        vi.checks_not_run.push_back("impedance");
+    }
+    if (res.board_audit.si.check_reference_planes == CheckStatus::Unavailable) {
+        vi.checks_not_run.push_back("reference_planes");
+    }
+    if (res.board_audit.si.check_return_vias == CheckStatus::Unavailable) {
+        vi.checks_not_run.push_back("return_vias");
+    }
+    if (std::string_view(res.board_audit.inside_corners.status()) == "not_run") {
+        vi.checks_not_run.push_back("inside_corners");
+    }
     res.verdict = classify_board_verdict(vi);
     // Align unified audit exit codes with HyperRoute's non-overlapping CLI contract:
     // 0 = clean, 2 = incomplete (outputs written), 3 = drc-failed (outputs written),
@@ -1700,6 +1712,16 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
                                  res.board_audit.si.return_via_findings.size();
     if (si_total > 0) {
         res.verdict.reasons.push_back("si_findings=" + std::to_string(si_total));
+    }
+    if (!res.board_audit.antipad_sliver.merged_plane_antipad_slots.empty()) {
+        res.verdict.reasons.push_back(
+            "merged_plane_antipad_slot=" +
+            std::to_string(res.board_audit.antipad_sliver.merged_plane_antipad_slots.size()));
+    }
+    if (!res.board_audit.antipad_sliver.same_net_etch_slivers.empty()) {
+        res.verdict.reasons.push_back(
+            "same_net_etch_sliver=" +
+            std::to_string(res.board_audit.antipad_sliver.same_net_etch_slivers.size()));
     }
 
     res.pcb_modified = state.modified;
@@ -1755,6 +1777,97 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
 // Public API: Deterministic schema_version = 1 JSON Serializer
 // ---------------------------------------------------------------------------
 
+std::string format_tool_access_json(const ToolAccessReport& report) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << std::setprecision(17) << "{\"side\":" << json_escape(report.side)
+      << ",\"status\":" << json_escape(report.status) << ",\"findings\":[";
+    bool first = true;
+    for (const auto& f : report.findings) {
+        if (!first) o << ',';
+        first = false;
+        o << "{\"code\":" << json_escape(tool_access_code_name(f.issue))
+          << ",\"target\":" << json_escape(f.target);
+        if (f.gap_um)
+            o << ",\"blocker\":" << json_escape(f.blocker) << ",\"gap_um\":" << *f.gap_um
+              << ",\"required_um\":" << f.required_um;
+        o << '}';
+    }
+    o << "],\"cycle\":";
+    write_string_array_json(o, report.cycle);
+    o << ",\"order\":";
+    write_string_array_json(o, report.order);
+    o << '}';
+    return o.str();
+}
+
+std::string format_assembly_variant_json(const AssemblyVariantReport& report) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << std::boolalpha << "{\"variant\":" << json_escape(report.variant)
+      << ",\"revision\":" << json_escape(report.revision)
+      << ",\"board_sha256\":" << json_escape(report.board_sha256)
+      << ",\"project_sha256\":" << json_escape(report.project_sha256)
+      << ",\"bom_sha256\":" << json_escape(report.bom_sha256)
+      << ",\"export_options\":{\"exclude_dnp\":" << report.exclude_dnp
+      << ",\"ref_delimiter\":\",\",\"ref_range_delimiter\":\"-\"},\"parts\":[";
+    bool first = true;
+    for (const auto& p : report.parts) {
+        if (!first) o << ',';
+        first = false;
+        o << "{\"object_id\":" << json_escape(p.object_id)
+          << ",\"uuid\":" << json_escape(p.uuid) << ",\"path\":" << json_escape(p.path)
+          << ",\"reference\":" << json_escape(p.reference) << ",\"package\":" << json_escape(p.package)
+          << ",\"value\":" << json_escape(p.value) << ",\"mpn\":" << json_escape(p.mpn)
+          << ",\"dnp\":" << p.dnp << ",\"fitted\":" << !p.dnp
+          << ",\"exclude_from_bom\":" << p.exclude_from_bom
+          << ",\"exclude_from_pos_files\":" << p.exclude_from_pos_files
+          << ",\"in_bom\":" << p.in_bom << ",\"in_position_file\":" << p.in_position_file
+          << ",\"bom_reason\":" << json_escape(p.bom_reason)
+          << ",\"position_reason\":" << json_escape(p.position_reason)
+          << ",\"status\":" << json_escape(p.status)
+          << ",\"sources\":{\"reference\":" << json_escape(p.reference_source)
+          << ",\"package\":" << json_escape(p.package_source)
+          << ",\"value\":" << json_escape(p.value_source)
+          << ",\"mpn\":" << json_escape(p.mpn_source) << ",\"dnp\":" << json_escape(p.dnp_source)
+          << ",\"exclude_from_bom\":" << json_escape(p.bom_source)
+          << ",\"exclude_from_pos_files\":" << json_escape(p.position_source) << "}}";
+    }
+    o << "],\"findings\":[";
+    first = true;
+    for (const auto& f : report.findings) {
+        if (!first) o << ',';
+        first = false;
+        o << "{\"code\":" << json_escape(assembly_issue_code_name(f.issue))
+          << ",\"object_id\":" << json_escape(f.object_id) << ",\"reference\":" << json_escape(f.reference)
+          << ",\"row\":" << f.row << ",\"message\":" << json_escape(f.message) << '}';
+    }
+    o << "]}";
+    return o.str();
+}
+
+std::string format_pick_and_place_json(const PickAndPlaceReport& report) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << "{\"status\":" << json_escape(report.status)
+      << ",\"profile\":" << json_escape(report.profile)
+      << ",\"csv_sha256\":" << json_escape(report.csv_sha256)
+      << ",\"expected\":" << report.expected << ",\"matched\":" << report.matched
+      << ",\"findings\":[";
+    bool first = true;
+    for (const auto& f : report.findings) {
+        if (!first) o << ',';
+        first = false;
+        o << "{\"code\":" << json_escape(position_issue_code_name(f.issue))
+          << ",\"reference\":" << json_escape(f.reference) << ",\"row\":" << f.row
+          << ",\"object_id\":" << json_escape(f.object_id) << ",\"message\":" << json_escape(f.message)
+          << ",\"error\":" << json_opt_num(f.error, 1, 10) << ",\"limit\":" << json_opt_num(f.limit, 1, 10)
+          << ",\"units\":" << json_escape(f.units) << '}';
+    }
+    o << "]}";
+    return o.str();
+}
+
 std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     std::ostringstream o;
     o.imbue(std::locale::classic());
@@ -1770,7 +1883,19 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     const auto dc_supply = sorted_strings(res.decoupling.identified_supply_nets);
 
     o << "{\n";
+    o << "  \"antipad_sliver_audit\": "
+      << format_antipad_sliver_audit_json(res.board_audit.antipad_sliver, 2) << ",\n";
+    if (res.board_audit.pick_and_place)
+        o << "  \"pick_and_place\": " << format_pick_and_place_json(*res.board_audit.pick_and_place) << ",\n";
+    if (res.board_audit.tool_access)
+        o << "  \"tool_access\": " << format_tool_access_json(*res.board_audit.tool_access) << ",\n";
+    if (res.board_audit.assembly_variant)
+        o << "  \"assembly_variant\": " << format_assembly_variant_json(*res.board_audit.assembly_variant) << ",\n";
+    o << "  \"assembly_placement\": "
+      << format_assembly_placement_audit_json(res.board_audit.assembly_placement) << ",\n";
     o << "  \"board_name\": " << json_escape(res.board_name) << ",\n";
+    o << "  \"commutation_loop_audit\": "
+      << format_commutation_loop_audit_json(res.board_audit.commutation_loops, 2) << ",\n";
 
     // decoupling_review
     o << "  \"decoupling_review\": {\n";
@@ -1931,8 +2056,12 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     }
     o << "  },\n";
 
+    if (!res.board_audit.placement_intent.empty())
+        o << "  \"placement_intent\": " << format_placement_audit_json(res.board_audit.placement_intent) << ",\n";
     if (!res.board_audit.net_bounds.empty())
         o << "  \"net_bounds\": " << format_net_bounds_json(res.board_audit.net_bounds) << ",\n";
+    if (!res.board_audit.vmin_signoff.empty())
+        o << "  \"vmin_signoff\": " << format_vmin_signoff_list_json(res.board_audit.vmin_signoff) << ",\n";
     o << "  \"pcb_modified\": " << (res.pcb_modified ? "true" : "false") << ",\n";
     o << "  \"read_only\": " << (res.read_only ? "true" : "false") << ",\n";
     o << "  \"schema_version\": " << res.schema_version << ",\n";
@@ -2136,6 +2265,9 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "    \"reasons\": ";
     write_string_array_json(o, v.reasons);
     o << ",\n";
+    o << "    \"checks_not_run\": ";
+    write_string_array_json(o, v.checks_not_run);
+    o << ",\n";
     o << "    \"summary\": " << json_escape(v.summary) << ",\n";
     o << "    \"verdict\": " << json_escape(vname) << "\n";
     o << "  }\n";
@@ -2255,6 +2387,16 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
       << " &middot; Vias " << res.board_audit.hygiene.counts.dangling_vias
       << " &middot; Acid " << res.board_audit.hygiene.counts.acute_acid_traps << "</div></div>\n";
 
+    o << "<div class=\"card\"><div class=\"k\">Antipad &amp; Slivers</div><div class=\"v\">"
+      << res.board_audit.antipad_sliver.total_findings() << "</div><div class=\"s\">Slots "
+      << res.board_audit.antipad_sliver.merged_plane_antipad_slots.size() << " &middot; Slivers "
+      << res.board_audit.antipad_sliver.same_net_etch_slivers.size() << "</div></div>\n";
+
+    o << "<div class=\"card\"><div class=\"k\">Commutation Loops</div><div class=\"v\">"
+      << res.board_audit.commutation_loops.loops.size() << "</div><div class=\"s\">Slots "
+      << res.board_audit.commutation_loops.loops_with_slot_crossings << " &middot; Fwd Vias "
+      << res.board_audit.commutation_loops.loops_with_pulsed_vias << "</div></div>\n";
+
     o << "<div class=\"card\"><div class=\"k\">Fab Drill Violations</div><div class=\"v\">"
       << fab_viols.size() << "</div><div class=\"s\">" << res.fab_drills.total_drills_checked
       << " drills (" << html_num(res.fab_drills.observed_min_drill_um / 1000.0, 3) << ".."
@@ -2363,6 +2505,132 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
     }
     o << "</div>\n";
 
+    if (res.board_audit.pick_and_place) {
+        const auto& pos = *res.board_audit.pick_and_place;
+        o << "<h2>Pick-and-place coordinates</h2><div class=\"panel\"><p>" << html_escape(pos.status)
+          << " &middot; Matched " << pos.matched << " of " << pos.expected
+          << " &middot; Profile " << html_escape(pos.profile)
+          << "</p><p>CSV SHA-256 " << html_escape(pos.csv_sha256)
+          << "</p><table><thead><tr><th>Row</th><th>Reference</th><th>Finding</th><th>Signed error</th>"
+             "<th>Limit</th><th>Object ID</th></tr></thead><tbody>";
+        for (const auto& f : pos.findings) {
+            const auto suffix = " " + html_escape(f.units);
+            o << "<tr><td>" << (f.row ? std::to_string(f.row) : "-") << "</td><td>" << html_escape(f.reference)
+              << "</td><td>" << position_issue_code_name(f.issue) << " " << html_escape(f.message)
+              << "</td><td>" << html_opt_num(f.error, 1, 10, suffix)
+              << "</td><td>" << html_opt_num(f.limit, 1, 10, suffix)
+              << "</td><td><code>" << html_escape(f.object_id) << "</code></td></tr>";
+        }
+        o << "</tbody></table></div>\n";
+    }
+
+    if (res.board_audit.tool_access) {
+        const auto& tool = *res.board_audit.tool_access;
+        o << "<h2>Vertical tool access</h2><div class=\"panel\"><p>"
+          << html_escape(tool.side) << " &middot; " << html_escape(tool.status) << "</p>";
+        for (const auto& f : tool.findings) {
+            o << "<p>" << tool_access_code_name(f.issue) << " " << html_escape(f.target);
+            if (f.gap_um)
+                o << " &rarr; " << html_escape(f.blocker) << ", gap " << *f.gap_um
+                  << " &micro;m, minimum " << f.required_um << " &micro;m";
+            o << "</p>";
+        }
+        const auto& steps = tool.cycle.empty() ? tool.order : tool.cycle;
+        if (!steps.empty()) {
+            o << (tool.cycle.empty() ? "<p>Verified order " : "<p>Cycle ");
+            for (std::size_t i = 0; i < steps.size(); ++i)
+                o << (i ? " &rarr; " : "") << html_escape(steps[i]);
+            o << "</p>";
+        }
+        o << "</div>\n";
+    }
+
+    if (res.board_audit.assembly_variant) {
+        const auto& list = *res.board_audit.assembly_variant;
+        o << "<h2>Assembly parts</h2><div class=\"panel\"><p>Variant "
+          << html_escape(list.variant.empty() ? "(base)" : list.variant)
+          << " &middot; Revision " << html_escape(list.revision)
+          << " &middot; Exclude DNP " << (list.exclude_dnp ? "yes" : "no")
+          << "</p><p>SHA-256 &middot; Board " << list.board_sha256 << "<br>Project " << list.project_sha256
+          << "<br>BOM " << (list.bom_sha256.empty() ? "No BOM" : list.bom_sha256)
+          << "</p><table><thead><tr><th>Reference</th><th>Footprint</th><th>Value</th><th>MPN</th>"
+             "<th>Fit</th><th>BOM</th><th>Position</th><th>Status</th><th>Object ID</th></tr></thead><tbody>";
+        for (const auto& p : list.parts) {
+            o << "<tr>";
+            auto cell = [&](const std::string& value, const std::string& source) {
+                o << "<td>" << html_escape(value) << "<br><small>" << html_escape(source) << "</small></td>";
+            };
+            cell(p.reference, p.reference_source);
+            cell(p.package, p.package_source);
+            cell(p.value, p.value_source);
+            cell(p.mpn, p.mpn_source);
+            cell(p.dnp ? "DNP" : "Fit", p.dnp_source);
+            cell(p.in_bom ? "Yes" : "No", p.bom_reason);
+            cell(p.in_position_file ? "Yes" : "No", p.position_reason);
+            o << "<td>" << html_escape(p.status) << "</td><td><code>" << html_escape(p.object_id)
+              << "</code></td></tr>";
+        }
+        o << "</tbody></table>";
+        for (const auto& f : list.findings) {
+            o << "<p>" << assembly_issue_code_name(f.issue) << " " << html_escape(f.reference);
+            if (f.row) o << " (BOM row " << f.row << ")";
+            o << " &middot; " << html_escape(f.message) << " <code>" << html_escape(f.object_id) << "</code></p>";
+        }
+        o << "</div>\n";
+    }
+    {
+        const auto& ap = res.board_audit.assembly_placement;
+        o << "<h2>Assembly placement audit</h2>\n<div class=\"panel\">\n"
+          << "<p class=\"meta\">Read-only checks (do not mutate board files or change the verdict; "
+          << "<code>hole-covered</code> is an assembly-sequence note, never a refusal). "
+          << "Thresholds: <code>solder_heat_near_mm=" << html_num(ap.options.solder_heat_near_mm, 3)
+          << "</code>, <code>hole_head_clear_mm="
+          << (ap.options.hole_head_clear_mm ? html_num(*ap.options.hole_head_clear_mm, 3)
+                                            : ("auto (M3=" + html_num(ap.options.default_m3_head_clear_mm, 3) + ")"))
+          << "</code>, <code>hole_covered_margin_mm=" << html_num(ap.options.hole_covered_margin_mm, 3)
+          << "</code> &middot; Counts: solder-heat-near=<strong>" << ap.counts.solder_heat_near
+          << "</strong>, hole-covered=<strong>" << ap.counts.hole_covered
+          << "</strong>, hole-head-clear=<strong>" << ap.counts.hole_head_clear << "</strong>.</p>\n";
+        if (ap.findings.empty()) {
+            o << "<p>No assembly placement findings.</p>\n";
+        } else {
+            o << "<table><thead><tr><th>Class</th><th>Severity</th><th>Primary</th>"
+              << "<th>Secondary</th><th>Layer</th><th>Measured (mm)</th>"
+              << "<th>Center (mm)</th><th>Threshold (mm)</th><th>Detail</th></tr></thead><tbody>\n";
+            for (const auto& f : ap.findings) {
+                const std::string primary = f.primary_pad.empty() ? f.primary_ref : (f.primary_ref + "." + f.primary_pad);
+                const std::string secondary = f.secondary_pad.empty() ? f.secondary_ref : (f.secondary_ref + "." + f.secondary_pad);
+                o << "<tr><td><code>" << html_escape(assembly_audit_class_name(f.audit_class))
+                  << "</code></td><td>" << html_escape(assembly_audit_severity_name(f.severity))
+                  << "</td><td>" << html_escape(primary)
+                  << "</td><td>" << html_escape(secondary)
+                  << "</td><td>" << html_escape(f.layer)
+                  << "</td><td>" << html_num(f.measured_mm, 4)
+                  << "</td><td>" << html_opt_num(f.center_distance_mm, 1.0, 4)
+                  << "</td><td>" << html_num(f.threshold_mm, 4)
+                  << "</td><td>" << html_escape(f.reason) << "</td></tr>\n";
+            }
+            o << "</tbody></table>\n";
+        }
+        o << "</div>\n";
+    }
+
+    if (!res.board_audit.placement_intent.empty()) {
+        o << "<h2>Placement intent</h2>\n<div class=\"panel\">\n"
+          << "<p>These checks do not change the board verdict.</p>\n"
+          << "<table><thead><tr><th>Check</th><th>Subject</th><th>Measured</th>"
+          << "<th>Permitted</th><th>Unit</th><th>Result</th><th>Reason</th></tr></thead><tbody>\n";
+        for (const auto& row : res.board_audit.placement_intent) {
+            o << "<tr><td>" << html_escape(row.check) << "</td><td>" << html_escape(row.subject)
+              << "</td><td>" << (row.measured ? net_bound_number(row.measured) : "Unavailable")
+              << "</td><td>" << html_escape(row.comparison) << " "
+              << (row.permitted ? net_bound_number(row.permitted) : "Unavailable")
+              << "</td><td>" << html_escape(row.unit) << "</td><td>" << html_escape(row.status)
+              << "</td><td>" << html_escape(row.reason) << "</td></tr>\n";
+        }
+        o << "</tbody></table>\n</div>\n";
+    }
+
     if (!res.board_audit.net_bounds.empty()) {
         o << "<h2>Net bounds</h2>\n<div class=\"panel\">\n"
           << "<p>These checks do not change the board verdict.</p>\n";
@@ -2381,6 +2649,14 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
                   << (check.passed ? "PASS" : "FAIL") << "</td></tr>\n";
             }
             o << "</tbody></table>\n";
+        }
+        o << "</div>\n";
+    }
+
+    if (!res.board_audit.vmin_signoff.empty()) {
+        o << "<h2>Power-Rail V_min Sign-Off</h2>\n<div class=\"panel\">\n";
+        for (const auto& vc : res.board_audit.vmin_signoff) {
+            o << render_vmin_signoff_html(vc) << "\n";
         }
         o << "</div>\n";
     }
@@ -2508,6 +2784,12 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "</tbody></table>\n";
     }
     o << "</div>\n";
+
+    // 4b. Plane Antipad Slots & Same-Net Etching Slivers
+    o << render_antipad_sliver_audit_html(res.board_audit.antipad_sliver);
+
+    // 4c. Switching Commutation-Loop Copper Geometry & Partial Inductance
+    o << render_commutation_loop_audit_html(res.board_audit.commutation_loops);
 
     // 5. Fab Drill Violations
     o << "<h2>Fab Drill Audit</h2>\n<div class=\"panel\">\n"
