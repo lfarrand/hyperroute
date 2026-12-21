@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-previous
 """Exercise the CLI without routing or measuring elapsed time."""
 from contextlib import redirect_stdout
 import io
@@ -33,19 +33,23 @@ def synthetic_dsn(nx, ny, layers, connections):
 
 class OfflineEstimate(unittest.TestCase):
     def test_archived_ranges(self):
-        training, later = model.samples()
-        self.assertEqual(model.FIT[:2], ("0033", "0026"))
-        self.assertEqual(model.REPLAY[:2], ("0034", "0027"))
+        training, previous = model.samples()
+        self.assertEqual(model.FIT[:2], ("0034", "0027"))
+        self.assertEqual(model.PREVIOUS[:2], ("0033", "0026"))
         fixed = model.fit(training.values())
-        self.assertEqual(fixed, (1.43704845, 0.51784416, -3.11081891, 0.24619795))
+        self.assertEqual(fixed, (1.50943151, 0.50142740, -3.31064096, 0.04825024))
         self.assertEqual(training["tigard"][3], 311)  # KiCad counts 290.
-        self.assertEqual(model.misses(later, lambda _: fixed), [
-            ("multichannel_mixer-unrouted", 1.11, 31.96, 1.01),
-            ("tigard", 1.86, 53.39, 1.79),
+        self.assertEqual(model.misses(training, lambda _: fixed), [
+            ("fb_t2q_fresh", 0.63, 18.14, 18.17),
+        ])
+        self.assertEqual(model.misses(previous, lambda _: fixed), [
+            ("multichannel_mixer-unrouted", 1.01, 29.25, 0.98),
+            ("fb_t2q_fresh", 0.63, 18.14, 22.06),
+            ("fb_t2q_pairs", 0.63, 18.14, 19.78),
         ])
 
     def test_family_exclusion(self):
-        training, later = model.samples()
+        training, previous = model.samples()
         folds = model.family_fits(training)
         self.assertEqual(len(folds), 26)
         bus = {"fb_t2q_fresh", "fb_t2q_human", "fb_t2q_pairs", "fb_t2q_pairs2"}
@@ -55,16 +59,16 @@ class OfflineEstimate(unittest.TestCase):
             return folds[model.family(name)]
 
         expected = bus | {"multichannel_mixer-unrouted", "tigard"}
-        for rows in (training, later):
+        for rows in (training, previous):
             outside = model.misses(rows, held_out)
             self.assertEqual({row[0] for row in outside}, expected)
             for name, lo, hi, _ in outside:
                 if name in bus:
-                    self.assertEqual((lo, hi), (0.71, 9.28))
+                    self.assertEqual((lo, hi), (0.65, 8.23))
 
     def test_reject_incompatible_sources(self):
         with self.assertRaisesRegex(ValueError, "commit"):
-            model.records((model.REPLAY[0], *model.FIT[1:]))
+            model.records((model.PREVIOUS[0], *model.FIT[1:]))
         with self.assertRaisesRegex(ValueError, "Duplicate"):
             model.by_board([{"board": "a"}, {"board": "a"}])
         with self.assertRaisesRegex(ValueError, "shared DSN"):
@@ -75,11 +79,11 @@ class OfflineEstimate(unittest.TestCase):
         with redirect_stdout(buf):
             model.report()
         text = buf.getvalue()
-        self.assertIn("Fit: pc/0033, krt-boards/0026. Later: pc/0034, krt-boards/0027.", text)
-        self.assertIn("Fixed fit, original: 27/29", text)
-        self.assertIn("Fixed fit, later: 27/29", text)
-        self.assertIn("Leave one family out, original: 23/29", text)
-        self.assertIn("Leave one family out, later: 23/29", text)
+        self.assertIn("Fit: pc/0034, krt-boards/0027. Previous: pc/0033, krt-boards/0026.", text)
+        self.assertIn("Fixed fit, current: 28/29", text)
+        self.assertIn("Fixed fit, previous: 26/29", text)
+        self.assertIn("Leave one family out, current: 23/29", text)
+        self.assertIn("Leave one family out, previous: 23/29", text)
         self.assertIn("multichannel_mixer-unrouted:", text)
         self.assertIn("tigard:", text)
 
@@ -107,23 +111,23 @@ class Estimate(unittest.TestCase):
 
     def test_printed_intervals(self):
         training = model.records(model.FIT)
-        replay = model.records(model.REPLAY)
+        previous = model.records(model.PREVIOUS)
         fit = model.fit(training.values())
         hits = [0, 0]
         for name, row in training.items():
             with self.subTest(board=name):
                 nx, ny, layers, n, _ = row
-                self.assertEqual(row[:-1], replay[name][:-1])
+                self.assertEqual(row[:-1], previous[name][:-1])
                 self.board.write_text(synthetic_dsn(nx, ny, layers, n), encoding="utf-8")
                 out = self.cli("--input", self.board, "--grid-um", "100", "--estimate")
                 self.assertIn(f"Grid cells: {nx * ny * layers}\nCopper layers: {layers}\nConnections: {n}\n", out)
                 # The synthetic tree uses one worker, even for a board with many connections.
                 mib = (nx * ny * (46 * layers + 12) + 1048575) // 1048576
                 self.assertIn(f"Estimated peak RAM: {mib} MiB", out)
-                self.assertIn("pc/0033, krt-boards/0026", out)
+                self.assertIn("pc/0034, krt-boards/0027", out)
                 lo, hi = model.interval(fit, row)
                 self.assertIn(f"Estimated time: {lo:.2f} to {hi:.2f} s", out)
-                for i, record in enumerate((row, replay[name])):
+                for i, record in enumerate((row, previous[name])):
                     hits[i] += lo <= record[-1] <= hi
         self.assertGreaterEqual(min(hits), 26)
 

@@ -3102,6 +3102,8 @@ private:
     long long count_walled_in_pins(Ctx& cx, const int bx[4], int skip_net);
     int witnessed_repair_pass(Ctx& cx, const std::vector<int>& order, int round);
     void conflict_repair_pass(RouteResult& res);
+    void attach_conflict_repair_explanations(RouteResult& res);
+    std::vector<ScopedUnroutedCore> conflict_repair_cores_;
     friend struct ConflictRepairTest;
 
     // ------------------------------------------------ plan item 13 (router_speculate.cpp)
@@ -3427,7 +3429,14 @@ private:
     // Conflicts of a candidate path of `net` (unstamped) against the other nets' copper, and
     // which nets cause them: a net blocks a vertex if removing its stamp lowers the count of
     // any cell in that vertex's conflict disk.
-    void explain_path(int net, const std::vector<int>& path, const std::vector<uint8_t>& narrow, UnroutedExplain& e);
+    void explain_path(int net, const std::vector<int>& path, const std::vector<uint8_t>& narrow, UnroutedExplain& e,
+                      std::vector<ContendedResource>* grid_cells = nullptr);
+
+    // Plan item 130: build a bounded-window minimal UNSAT core (or explicit stated reason)
+    // for one open pad without modifying any routed copper or permanent NetState.
+    void explain_scoped_window_core(int net, std::size_t pad_idx, const std::vector<int>& tree,
+                                    const std::vector<int>& path, const std::vector<uint8_t>& narrow,
+                                    UnroutedExplain& e, const std::vector<ContendedResource>& grid_cells);
 
     // The reverse direction: other nets' vertices the path would put in conflict. Where the
     // path crosses a net this mirrors explain_path; where a net's conflict disk reaches

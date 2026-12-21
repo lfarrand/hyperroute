@@ -61,71 +61,52 @@ their expansions add up to the report's total (tested, and checked again on thes
 every count here is the same for any thread count (tested). Wall times are for 2 threads on this
 VM. No routing changed, so this measurement has no record in the benchmark history.
 
-## Estimate a run before routing (item 123, 2026-12-19)
+## Estimate a run before routing (item 123, 2026-12-21)
 
 Use `hyperroute --input board.dsn --estimate`. The command reads the DSN and plans the nets.
-It selects the pitch and counts cells on all copper layers, including the grid border. It counts
-on-board tree connections before routing. It does not allocate the search grid or write a session.
+It selects the grid pitch and counts cells on all copper layers, including the grid border.
+It counts on-board tree connections. It stops before the search and writes no files.
 
 ### Time on the reference PC
 
-Run `python tools/fit_estimate.py` to reproduce the fit. It uses the process seconds in
-`pc/0033` and `krt-boards/0026` on Lee's PC with KiCad 10.0.9, 32 threads and ordinary pages.
-The PC was in use. These records give a rough range for planning. Do not use them to compare speeds.
+Run `python tools/fit_estimate.py` to reproduce the fit. The tool uses the process times in
+`pc/0034` and `krt-boards/0027` (item 94, commit `80b3995a`). The previous records are
+`pc/0033` and `krt-boards/0026` (item 82, commit `52d98c6d`). Both runs used the default
+options, KiCad 10.0.9, 32 threads and ordinary pages. Other tasks used the PC at the same time.
+Use the ranges to plan a job. Do not use these records to compare speeds.
 
-The item 82 and 94 result files supply the router connection counts. KiCad counts fewer
-connections on five boards. The grid dimensions in
-[grids.csv](../bench/sweeps/2026-12-19_item123-estimate/grids.csv) come from saved route reports.
-The layer counts come from the saved DSN files. The DSN body hashes match both sets of records.
-The estimate reproduced all 29 cell, layer and connection counts without routing.
+The tool checks the commit, the process times to 0.01 s and the router connection counts
+against the original reports. KiCad counts fewer connections on five boards. For example,
+tigard has 311 tree connections and 290 KiCad connections. The tool checks the dimensions in
+[grids.csv](../bench/sweeps/2026-12-19_item123-estimate/grids.csv) against the grid dimensions
+and the ratio of 3D tiles to 2D tiles. It checks that both runs used the same DSN bodies.
 
-For `N` connections and `G` grid cells, set
-`s = 1.43704845 ln(1 + N/32) + 0.51784416 ln(1 + G/1000000)`.
+For `N` connections and `G` grid cells, calculate
+`s = 1.50943151 ln(1 + N/32) + 0.50142740 ln(1 + G/1000000)`.
 The slopes use least squares on log seconds with an intercept. The limits use the nearest-rank
-5th and 95th percentiles of `ln(seconds) - s`. Round the lower limit `exp(s - 3.11081891)` down
-and the upper limit `exp(s + 0.24619795)` up to hundredths of a second.
+5th and 95th percentiles of `ln(seconds) - s`. Round the lower limit `exp(s - 3.31064096)` down
+and the upper limit `exp(s + 0.04825024)` up to hundredths of a second.
 
 | Check | Inside the range | Outside the range |
 |---|---:|---|
-| Fit, 29 boards | 27/29 | multichannel_mixer-unrouted, fb_t2q_fresh |
-| Later records, pc/0034 and krt-boards/0027, same boards | 27/29 | multichannel_mixer-unrouted, tigard |
-| Refit with each test family removed from the original sample | 23/29 | multichannel_mixer-unrouted, tigard, all four fb_t2q boards |
+| Fit on the current records | 28/29 | fb_t2q_fresh |
+| Previous records, same boards | 26/29 | multichannel_mixer-unrouted, fb_t2q_fresh, fb_t2q_pairs |
+| Each family excluded from the fit, current records | 23/29 | multichannel_mixer-unrouted, tigard, all four fb_t2q boards |
+| Each family excluded from the fit, previous records | 23/29 | Same six boards |
 
-The fixed fit uses only item 82 (commit `52d98c6d`). Item 94 (commit `80b3995a`) supplies
-the later observations. Both runs used the default options and stripped pours. The tool checks
-each history record against the run commit and the saved process time, rounded to 0.01 s.
-It checks the grid dimensions, the layer count from the ratio of 3D to 2D tiles, and the router
-connection count. For example, tigard has 311 tree connections. KiCad counts 290.
-All 29 DSN body hashes match between runs. The two runs also have the same expansion counts
-and session hashes for each board. These comparisons do not test the item 123 binary.
+The current record for `fb_t2q_fresh` is 18.17 s. The upper limit is 18.14 s.
+The [Windows check](../bench/sweeps/2026-12-21_item123-estimate/README.md) gives the printed
+limits and the recorded time for each board.
 
-For each of the 26 families, fit both slopes and both limits again on item 82 without that
-family. Apply that fit to the excluded boards in both records. The four `fb_t2q` boards form
-one family. Each other board forms one family. No DSN body hash crosses a family boundary.
-The later family check also covers 23/29. The six misses represent three families.
+The family check measures how well the model applies to other boards. For each of 26 families,
+the tool fits both slopes and both limits again without that family. It then checks the
+excluded boards in both sets of records. All four `fb_t2q` boards form one family.
+Each other board forms one family. No DSN body hash crosses a family boundary.
 
-| Check | Board | Range (s) | Recorded (s) | Difference from nearest limit (s) |
-|---|---|---:|---:|---:|
-| Fixed fit, later | multichannel_mixer-unrouted | 1.11 to 31.96 | 1.01 | -0.10 |
-| Fixed fit, later | tigard | 1.86 to 53.39 | 1.79 | -0.07 |
-| Family excluded, original | multichannel_mixer-unrouted | 1.33 to 34.03 | 0.98 | -0.35 |
-| Family excluded, original | tigard | 2.18 to 56.25 | 1.86 | -0.32 |
-| Family excluded, original | fb_t2q_fresh | 0.71 to 9.28 | 22.06 | +12.78 |
-| Family excluded, original | fb_t2q_human | 0.71 to 9.28 | 16.44 | +7.16 |
-| Family excluded, original | fb_t2q_pairs | 0.71 to 9.28 | 19.78 | +10.50 |
-| Family excluded, original | fb_t2q_pairs2 | 0.71 to 9.28 | 12.28 | +3.00 |
-
-The later mixer and tigard times before rounding were 1.009 s and 1.789 s. Both are below
-the limits. Tigard was at the rounded lower limit in the fit. The mixer was below it in both
-runs. The records cannot isolate the effect of other work on the PC.
-
-All four bus boards have 139 connections and the same 869 by 513 grid on two layers.
-The model gives them one range. They needed 117,590,150 to 155,665,937 expansions.
-The mixer needed 4,342,918 for 160 connections. Grid size and connection count do not
-describe this search work. The expansion count is available only after routing.
-Keep the original limits. They already span a factor of about 29. A run above the upper
-limit can still make progress. The one-second target for the estimate command itself
-needs a separate PC check.
+The four bus boards each have 139 connections and an 869 by 513 grid on two layers.
+Without this family, the model gives them 0.65 to 8.23 s. They took 11.09 to 18.17 s
+in the current records. Grid size and connection count cannot predict all the search work.
+The full fit gives a wide range. A run above the upper limit can still make progress.
 
 ### Estimated peak RAM
 

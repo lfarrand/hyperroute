@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: AGPL-3.0-or-later
+# SPDX-License-Identifier: AGPL-3.0-or-previous
 """Fit --estimate to recorded PC process seconds. Never run a router."""
 import csv
 import gzip
@@ -10,8 +10,8 @@ from statistics import mean
 
 BENCH = Path(__file__).resolve().parents[1] / "bench"
 GRIDS = BENCH / "sweeps/2026-12-19_item123-estimate/grids.csv"
-FIT = ("0033", "0026", "2026-12-18_item82-conflict-repair")
-REPLAY = ("0034", "0027", "2026-12-19_item94-escape-lanes")
+PREVIOUS = ("0033", "0026", "2026-12-18_item82-conflict-repair")
+FIT = ("0034", "0027", "2026-12-19_item94-escape-lanes")
 
 
 def by_board(rows):
@@ -72,11 +72,11 @@ def records(ids):
 
 def samples():
     training, hashes = checked_records(FIT)
-    later, replay_hashes = checked_records(REPLAY)
-    if hashes != replay_hashes or any(row[:-1] != later[name][:-1] for name, row in training.items()):
+    previous, replay_hashes = checked_records(PREVIOUS)
+    if hashes != replay_hashes or any(row[:-1] != previous[name][:-1] for name, row in training.items()):
         raise ValueError("The two runs have different inputs")
     check_families(hashes)
-    return training, later
+    return training, previous
 
 
 def check_families(hashes):
@@ -137,14 +137,14 @@ def misses(rows, model_for):
 
 
 def report():
-    training, later = samples()
+    training, previous = samples()
     model = fit(training.values())
     folds = family_fits(training)
-    print(f"Fit: pc/{FIT[0]}, krt-boards/{FIT[1]}. Later: pc/{REPLAY[0]}, krt-boards/{REPLAY[1]}.")
+    print(f"Fit: pc/{FIT[0]}, krt-boards/{FIT[1]}. Previous: pc/{PREVIOUS[0]}, krt-boards/{PREVIOUS[1]}.")
     print("Connection slope, cell slope, low and high intercepts:", *model)
     for label, model_for in (("Fixed fit", lambda _: model),
                              ("Leave one family out", lambda name: folds[family(name)])):
-        for source, rows in (("original", training), ("later", later)):
+        for source, rows in (("current", training), ("previous", previous)):
             outside = misses(rows, model_for)
             print(f"{label}, {source}: {len(rows) - len(outside)}/{len(rows)}")
             for name, lo, hi, actual in outside:

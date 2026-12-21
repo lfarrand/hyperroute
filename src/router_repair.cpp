@@ -4,6 +4,7 @@
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
 #include "kr/conflict_sat.hpp"
+#include "kr/unrouted_explain.hpp"
 
 #include <cstring>
 #include <unordered_set>
@@ -1748,7 +1749,12 @@ bool GridRouter::try_witnessed_approach_repair(Ctx& cx, int target, const std::v
                     target_ok = true;
                 } else {
                     tst.conns.pop_back();
-                    tst.junctions.resize(tst.junctions.size() >= 2 ? tst.junctions.size() - 2 : 0);
+                    if (tst.junctions.size() >= 2) {
+                        tst.junctions.pop_back();
+                        tst.junctions.pop_back();
+                    } else {
+                        tst.junctions.clear();
+                    }
                     tst.routed = target_before_routed;
                 }
             }
@@ -2503,6 +2509,13 @@ void GridRouter::conflict_repair_pass(RouteResult& res) {
     const long long start = cx.expansions;
     const long long end = start + max_work;
     auto& stats = res.conflict_repair;
+    conflict_repair_cores_.assign(states_.size(), ScopedUnroutedCore{});
+    auto cell_box_to_um = [&](const int bx[4]) -> WindowBoxUm {
+        if (bx[2] < bx[0] || bx[3] < bx[1]) return {};
+        const Vec2 p0 = center(bx[0], bx[1]);
+        const Vec2 p1 = center(bx[2], bx[3]);
+        return WindowBoxUm{p0.x, p0.y, p1.x, p1.y, true};
+    };
     auto stop = [&] { return cx.expansions >= end || out_of_time() || live_stop_requested(); };
     auto eligible = [&](int n) {
         const auto& p = plans_[n];
@@ -2512,8 +2525,16 @@ void GridRouter::conflict_repair_pass(RouteResult& res) {
     // The export can count pad contacts along a via span that the grid path misses.
     auto open = [&](int n) { return res.nets[n].connections - res.nets[n].connections_routed; };
     std::vector<int> targets;
-    for (int n = 0; n < static_cast<int>(states_.size()); ++n)
-        if (eligible(n) && !res.nets[n].complete()) targets.push_back(n);
+    for (int n = 0; n < static_cast<int>(states_.size()); ++n) {
+        if (res.nets[n].connections > 0 && !res.nets[n].complete()) {
+            if (eligible(n)) {
+                targets.push_back(n);
+            } else {
+                conflict_repair_cores_[static_cast<std::size_t>(n)] = make_scoped_no_core_explanation(
+                    plans_[static_cast<std::size_t>(n)].fanout ? "plane_fanout_only" : "not_eligible_for_window_model");
+            }
+        }
+    }
     std::stable_sort(targets.begin(), targets.end(), [&](int a, int b) { return open(a) < open(b); });
 
     // Remove only this net from the maps. Restore the maps before the caller uses the candidate.
@@ -2540,11 +2561,22 @@ void GridRouter::conflict_repair_pass(RouteResult& res) {
         return ok && candidate.routed == res.nets[n].connections && !stop();
     };
 
-    for (int target : targets) {
-        if (stop() || stats.probes == max_probes) break;
+    for (std::size_t ti = 0; ti < targets.size(); ++ti) {
+        const int target = targets[ti];
+        if (stop() || stats.probes == max_probes) {
+            const std::string why = stop() ? "time_limit_reached" : "window_candidate_cap_exceeded";
+            for (std::size_t rj = ti; rj < targets.size(); ++rj) {
+                conflict_repair_cores_[static_cast<std::size_t>(targets[rj])] = make_scoped_no_core_explanation(why);
+            }
+            break;
+        }
         ++stats.probes;
         NetState witness;
-        if (!generate(target, nullptr, true, witness)) continue;
+        if (!generate(target, nullptr, true, witness)) {
+            conflict_repair_cores_[static_cast<std::size_t>(target)] =
+                make_scoped_no_core_explanation(stop() ? "time_limit_reached" : "window_candidate_cap_exceeded");
+            continue;
+        }
 
         // The probe kept all old connections. Only the new paths can introduce conflicts.
         std::vector<int> members{target};
@@ -2566,8 +2598,21 @@ void GridRouter::conflict_repair_pass(RouteResult& res) {
         }
         stamp_net(target, +1);
         auto movable = [&](int n) { return eligible(n) && res.nets[n].complete(); };
-        if (members.size() < 2 || members.size() > max_members ||
-            !std::all_of(members.begin() + 1, members.end(), movable)) continue;
+        if (members.size() < 2) {
+            conflict_repair_cores_[static_cast<std::size_t>(target)] =
+                make_scoped_no_core_explanation("no_contending_blockers", cell_box_to_um(box));
+            continue;
+        }
+        if (members.size() > max_members) {
+            conflict_repair_cores_[static_cast<std::size_t>(target)] =
+                make_scoped_no_core_explanation("window_member_cap_exceeded", cell_box_to_um(box));
+            continue;
+        }
+        if (!std::all_of(members.begin() + 1, members.end(), movable)) {
+            conflict_repair_cores_[static_cast<std::size_t>(target)] =
+                make_scoped_no_core_explanation("immovable_blocker", cell_box_to_um(box));
+            continue;
+        }
 
         // Nearby copper can block a detour. Include only nets with copper inside the local window.
         // Keep the outside trees when only a short bridge crosses the new path.
@@ -2578,11 +2623,20 @@ void GridRouter::conflict_repair_pass(RouteResult& res) {
         box[1] = std::max(0, box[1] - pad);
         box[2] = std::min(nx_ - 1, box[2] + pad);
         box[3] = std::min(ny_ - 1, box[3] + pad);
-        if (1LL * (box[2] - box[0] + 1) * (box[3] - box[1] + 1) * nl_ > kRegionMaxLayerCells) continue;
+        const WindowBoxUm win_um = cell_box_to_um(box);
+        if (1LL * (box[2] - box[0] + 1) * (box[3] - box[1] + 1) * nl_ > kRegionMaxLayerCells) {
+            conflict_repair_cores_[static_cast<std::size_t>(target)] =
+                make_scoped_no_core_explanation("window_cell_limit_exceeded", win_um);
+            continue;
+        }
         for (int n = 0; n < static_cast<int>(states_.size()) && members.size() < max_members; ++n)
             if (movable(n) && touches(cx, n, box) &&
                 std::find(members.begin(), members.end(), n) == members.end()) members.push_back(n);
-        if (members.size() < 5) continue;
+        if (members.size() < 5) {
+            conflict_repair_cores_[static_cast<std::size_t>(target)] =
+                make_scoped_no_core_explanation("below_conflict_repair_zone_min", win_um);
+            continue;
+        }
 
         ++stats.zones;
         ConflictZone zone;
@@ -2609,9 +2663,16 @@ void GridRouter::conflict_repair_pass(RouteResult& res) {
         ConflictSatOptions sat;
         sat.max_decisions = 4096;
         sat.max_conflict_edges = 2048;
+        bool committed_target = false;
+        bool has_last_unsat = false;
+        ConflictSatResult last_unsat;
+        ConflictSatResult last_sol;
+        bool has_last_sol = false;
         for (int trial = 0; trial < max_trials && !stop(); ++trial) {
             const auto solution = solve_conflict_zone(b_, raw_opt_, zone, sat);
             stats.decisions += solution.report.decisions;
+            last_sol = solution;
+            has_last_sol = true;
             if (stop()) break;
             if (solution.status == ConflictSatStatus::Sat) {
                 // The adapter checks all copper at SES resolution and all pads of each zone net.
@@ -2629,10 +2690,13 @@ void GridRouter::conflict_repair_pass(RouteResult& res) {
                 }
                 ++stats.commits;
                 stats.gained += cert.objective_delta.routed_connections_delta;
+                committed_target = true;
                 break;
             }
             if (solution.status != ConflictSatStatus::Unsat || !solution.report.minimal_unsat_core_proved) break;
             ++stats.cores;
+            last_unsat = solution;
+            has_last_unsat = true;
             const auto& core = solution.minimal_unsat_core_net_ids;
             bool grew = false;
             for (auto& zn : zone.nets) {
@@ -2664,8 +2728,404 @@ void GridRouter::conflict_repair_pass(RouteResult& res) {
             }
             if (!grew) break;
         }
+        if (committed_target) {
+            conflict_repair_cores_[static_cast<std::size_t>(target)] = ScopedUnroutedCore{};
+        } else if (has_last_sol && last_sol.status == ConflictSatStatus::Sat) {
+            conflict_repair_cores_[static_cast<std::size_t>(target)] =
+                build_scoped_unsat_core_explanation_from_result(b_, raw_opt_, zone, last_sol, win_um);
+        } else if (has_last_unsat) {
+            conflict_repair_cores_[static_cast<std::size_t>(target)] =
+                build_scoped_unsat_core_explanation_from_result(b_, raw_opt_, zone, last_unsat, win_um);
+        } else {
+            conflict_repair_cores_[static_cast<std::size_t>(target)] =
+                make_scoped_no_core_explanation(stop() ? "time_limit_reached" : "solver_budget_exceeded", win_um);
+        }
     }
     stats.expansions = cx.expansions - start;
+}
+
+void GridRouter::attach_conflict_repair_explanations(RouteResult& res) {
+    const WindowBoxUm board_window{center(0, 0).x, center(0, 0).y, center(nx_ - 1, ny_ - 1).x,
+                                   center(nx_ - 1, ny_ - 1).y, nx_ > 0 && ny_ > 0};
+    for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
+        const NetPlan& p = plans_[ni];
+        if (!p.routable || res.nets[ni].connections_routed >= res.nets[ni].connections) continue;
+        const int net = static_cast<int>(ni);
+        const auto joined = joined_pads(net);
+        const auto reasons = pad_reasons(net, joined);
+        if (reasons.empty()) continue;
+        std::vector<UnroutedExplain> out;
+        out.reserve(reasons.size());
+        for (const auto& [k, why] : reasons) {
+            const Pad& pad = b_.pads[b_.nets[ni].pads[k]];
+            const WindowBoxUm pad_window{pad.pos.x, pad.pos.y, pad.pos.x, pad.pos.y, true};
+            UnroutedExplain e;
+            e.pad = pad.ref + "-" + pad.pin;
+            e.stage = why;
+            e.where = pad.pos;
+            if (p.terms[k].empty()) {
+                e.kind = "no terminal";
+                e.scoped_core = make_scoped_no_core_explanation("no_terminal_pad_access", pad_window);
+            } else if (p.fanout) {
+                e.kind = "plane fan-out";
+                e.scoped_core = make_scoped_no_core_explanation("plane_fanout_only", pad_window);
+            } else if (k < states_[ni].unreachable.size() && states_[ni].unreachable[k]) {
+                e.kind = "static";
+                e.scoped_core = make_bare_board_no_path_explanation(board_window);
+            } else if (ni < conflict_repair_cores_.size() && conflict_repair_cores_[ni].present) {
+                e.kind = "blocked by other nets";
+                e.scoped_core = conflict_repair_cores_[ni];
+            } else {
+                e.kind = "blocked by other nets";
+                e.scoped_core = make_scoped_no_core_explanation("not_computed", pad_window);
+            }
+            out.push_back(std::move(e));
+        }
+        res.nets[ni].explain = std::move(out);
+    }
+}
+
+void GridRouter::explain_scoped_window_core(int net,
+                                            std::size_t pad_idx,
+                                            const std::vector<int>& tree,
+                                            const std::vector<int>& path,
+                                            const std::vector<uint8_t>& narrow,
+                                            UnroutedExplain& e,
+                                            const std::vector<ContendedResource>& grid_cells) {
+    // Reuse a proven minimal UNSAT core from conflict_repair_pass when available.
+    if (static_cast<std::size_t>(net) < conflict_repair_cores_.size() &&
+        conflict_repair_cores_[static_cast<std::size_t>(net)].has_core) {
+        ScopedUnroutedCore reused = conflict_repair_cores_[static_cast<std::size_t>(net)];
+        if (!grid_cells.empty()) {
+            std::set<std::string> core_names(reused.core_nets.begin(), reused.core_nets.end());
+            for (const auto& gc : grid_cells) {
+                if (reused.contended.size() >= 64) break;
+                if (core_names.size() >= 2 && gc.nets.size() < 2) continue;
+                bool ok = !gc.nets.empty();
+                for (const auto& nm : gc.nets) {
+                    if (core_names.count(nm) == 0) {
+                        ok = false;
+                        break;
+                    }
+                }
+                if (ok && std::find(reused.contended.begin(), reused.contended.end(), gc) == reused.contended.end()) {
+                    reused.contended.push_back(gc);
+                }
+            }
+        }
+        e.scoped_core = std::move(reused);
+        return;
+    }
+
+    auto cell_box_to_um = [&](const int bx[4]) -> WindowBoxUm {
+        if (bx[2] < bx[0] || bx[3] < bx[1]) return {};
+        const Vec2 p0 = center(bx[0], bx[1]);
+        const Vec2 p1 = center(bx[2], bx[3]);
+        return WindowBoxUm{p0.x, p0.y, p1.x, p1.y, true};
+    };
+
+    int wbox[4];
+    empty_box(wbox);
+    for (int n : path) {
+        const int x = node_x(n), y = node_y(n);
+        wbox[0] = std::min(wbox[0], x);
+        wbox[1] = std::min(wbox[1], y);
+        wbox[2] = std::max(wbox[2], x);
+        wbox[3] = std::max(wbox[3], y);
+    }
+    const int pad = reach_cells_ + 14;
+    if (wbox[2] >= 0) {
+        wbox[0] = std::max(0, wbox[0] - pad);
+        wbox[1] = std::max(0, wbox[1] - pad);
+        wbox[2] = std::min(nx_ - 1, wbox[2] + pad);
+        wbox[3] = std::min(ny_ - 1, wbox[3] + pad);
+    }
+    const WindowBoxUm win_um = cell_box_to_um(wbox);
+
+    if (e.blockers.empty()) {
+        e.scoped_core = make_scoped_no_core_explanation("no_contending_blockers", win_um, {}, grid_cells);
+        return;
+    }
+    if (wbox[2] < 0 || 1LL * (wbox[2] - wbox[0] + 1) * (wbox[3] - wbox[1] + 1) * nl_ > kRegionMaxLayerCells) {
+        e.scoped_core = make_scoped_no_core_explanation("window_cell_limit_exceeded", win_um, {}, grid_cells);
+        return;
+    }
+
+    constexpr std::size_t kExplainMaxMembers = 12;
+    constexpr std::size_t kExplainMaxCands = 3;
+    constexpr int kExplainMaxTrials = 4;
+    constexpr long long kExplainCoreWork = 40'000;
+    constexpr long long kExplainSingleCap = 8'000;
+
+    // Resolve blocker net IDs in deterministic board order.
+    std::vector<int> members{net};
+    for (const auto& blk : e.blockers) {
+        for (std::size_t ni = 0; ni < b_.nets.size(); ++ni) {
+            if (static_cast<int>(ni) == net) continue;
+            if (b_.nets[ni].name == blk.net && !states_[ni].conns.empty()) {
+                if (std::find(members.begin(), members.end(), static_cast<int>(ni)) == members.end()) {
+                    members.push_back(static_cast<int>(ni));
+                }
+                break;
+            }
+        }
+        if (members.size() >= kExplainMaxMembers) break;
+    }
+    if (members.size() < 2) {
+        e.scoped_core = make_scoped_no_core_explanation("immovable_blocker", win_um, {}, grid_cells);
+        return;
+    }
+
+    Ctx& cx = ctx_[0];
+    // Include other nearby routed nets whose copper enters wbox so multi-net bottlenecks
+    // (e.g. 3 nets sharing 2 tracks) are captured even when path 0 only hits one of them.
+    for (std::size_t ni = 0; ni < states_.size() && members.size() < kExplainMaxMembers; ++ni) {
+        const int oi = static_cast<int>(ni);
+        if (oi == net || states_[ni].conns.empty()) continue;
+        if (touches(cx, oi, wbox) && std::find(members.begin(), members.end(), oi) == members.end()) {
+            members.push_back(oi);
+        }
+    }
+
+    // Build initial ConflictZone: candidate 0 for target is the witness connection `path`;
+    // candidate 0 for every other member is its current routed copper.
+    ConflictZone zone;
+    std::map<int, std::vector<NetState>> choices;
+    auto add_choice = [&](ConflictZoneNet& zn, const NetState& st, int routed_val) -> bool {
+        auto& v = choices[zn.net_id];
+        if (v.size() >= kExplainMaxCands) return false;
+        for (const auto& existing : v) {
+            if (existing.conns == st.conns) return false;
+        }
+        NetRoute route;
+        export_copper(zn.net_id, st, route);
+        if (route.wires.empty() && route.vias.empty()) return false;
+        zn.candidates.push_back(
+            CandidateRoute{static_cast<int>(v.size()), std::move(route.wires), std::move(route.vias), routed_val});
+        v.push_back(st);
+        return true;
+    };
+
+    NetState witness_st;
+    witness_st.connections = 1;
+    witness_st.routed = 1;
+    {
+        Conn wc{path, narrow, {}};
+        if (partial_vias_active_ && cx.last_path_vias.size() == path.size()) wc.via_padstacks = cx.last_path_vias;
+        witness_st.conns.push_back(std::move(wc));
+    }
+    for (int m : members) {
+        if (m == net) {
+            zone.nets.push_back(ConflictZoneNet{m, {}, 1});
+            if (!add_choice(zone.nets.back(), witness_st, 1)) {
+                e.scoped_core = make_scoped_no_core_explanation("window_candidate_cap_exceeded", win_um, {}, grid_cells);
+                return;
+            }
+        } else {
+            const int req = std::max(1, states_[static_cast<std::size_t>(m)].routed);
+            zone.nets.push_back(ConflictZoneNet{m, {}, req});
+            add_choice(zone.nets.back(), states_[static_cast<std::size_t>(m)], req);
+        }
+    }
+
+    const long long core_end = cx.expansions + kExplainCoreWork;
+    auto stop = [&]() { return cx.expansions >= core_end || out_of_time() || live_stop_requested(); };
+
+    // Save search mode and undo stack; target `net` is unstamped on entry and must remain
+    // unstamped with identical states_ and maps on exit.
+    SearchModeGuard guard(hard_, exact_hard_, pres_, penalised_, want_clean_, cx.forbid_on, cx.exp_limit, cx.no_heur,
+                          cx.search_weight, via_cost_, cx.clipped, cx.clip_failed);
+    const std::size_t mark = undo_.size();
+
+    auto bar_nodes_in_box = [&](const std::vector<int>& nodes, const std::unordered_set<int>& keep_unbarred) {
+        begin_forbid(cx);
+        int barred = 0;
+        for (int nd : nodes) {
+            if (keep_unbarred.count(nd) > 0) continue;
+            const int x = node_x(nd), y = node_y(nd);
+            if (!node_in_box(x, y, wbox)) continue;
+            const std::size_t ni = static_cast<std::size_t>(nd);
+            if (cx.forbid.get_idx(ni) != cx.forbid_gen) {
+                cx.forbid.mut_idx(ni) = cx.forbid_gen;
+                ++barred;
+            }
+        }
+        if (barred > 0) {
+            cx.forbid_any = true;
+            ++cx.forbid_bars;
+            return true;
+        }
+        cx.forbid_on = false;
+        return false;
+    };
+
+    ConflictSatOptions sat;
+    sat.max_decisions = 4096;
+    sat.max_conflict_edges = 2048;
+    sat.allow_partial = false;
+    sat.optimize_objective = false;
+    sat.extract_unsat_core = true;
+
+    bool has_last_unsat = false;
+    ConflictSatResult last_unsat;
+    ConflictSatResult last_sol;
+    bool has_last_sol = false;
+
+    for (int trial = 0; trial < kExplainMaxTrials; ++trial) {
+        const ConflictSatResult sol = solve_conflict_zone(b_, raw_opt_, zone, sat);
+        last_sol = sol;
+        has_last_sol = true;
+        if (sol.status != ConflictSatStatus::Unsat || !sol.report.minimal_unsat_core_proved) break;
+        last_unsat = sol;
+        has_last_unsat = true;
+        if (stop()) break;
+
+        const auto& core_ids = sol.minimal_unsat_core_net_ids;
+        bool grew = false;
+        for (auto& zn : zone.nets) {
+            const int m = zn.net_id;
+            if (stop() || zn.candidates.size() >= kExplainMaxCands ||
+                !std::binary_search(core_ids.begin(), core_ids.end(), m)) {
+                continue;
+            }
+
+            if (m == net) {
+                // Restore net's terminal/target/neck flags in case an earlier blocker detour cleared them.
+                clear_flag(cx, cx.marked_terms, kFlagTerm);
+                clear_flag(cx, cx.marked_targets, kFlagTarget);
+                clear_own_sites(cx);
+                clear_flag(cx, cx.marked_necks, kFlagNeck);
+                for (const auto& tvec : plans_[static_cast<std::size_t>(net)].terms)
+                    for (int t : tvec) set_flag(cx, cx.marked_terms, t, kFlagTerm);
+                if (plans_[static_cast<std::size_t>(net)].has_neck) mark_neck_zone(cx, net);
+                for (int t : tree) set_flag(cx, cx.marked_targets, t, kFlagTarget);
+                // Search an alternate path for `net` barring non-terminal vertices of earlier candidates.
+                std::unordered_set<int> keep_unbarred;
+                for (int t : plans_[static_cast<std::size_t>(net)].terms[pad_idx]) keep_unbarred.insert(t);
+                for (int t : tree) keep_unbarred.insert(t);
+                std::vector<int> prev_nodes;
+                for (const auto& st_prev : choices[net]) {
+                    for (const auto& c : st_prev.conns) {
+                        prev_nodes.insert(prev_nodes.end(), c.nodes.begin(), c.nodes.end());
+                    }
+                }
+                const bool barred = bar_nodes_in_box(prev_nodes, keep_unbarred);
+                if (!barred) continue;
+                hard_ = false;
+                exact_hard_ = false;
+                pres_ = kPenalisedPres;
+                penalised_ = true;
+                want_clean_ = true;
+                cx.clipped = false;
+                const long long cap = std::min(kExplainSingleCap, std::max(1LL, core_end - cx.expansions));
+                cx.exp_limit = cap;
+                cx.conflict_end = cx.expansions + cap;
+                std::vector<int> alt_path;
+                const bool ok = route_connection(cx, net, plans_[static_cast<std::size_t>(net)].terms[pad_idx], tree,
+                                                 alt_path);
+                cx.conflict_end = 0;
+                cx.exp_limit = 0;
+                cx.forbid_on = false;
+                if (ok && !alt_path.empty()) {
+                    std::vector<uint8_t> alt_nar(alt_path.size(), 0);
+                    if (plans_[static_cast<std::size_t>(net)].has_neck) {
+                        for (std::size_t i = 0; i < alt_path.size(); ++i) {
+                            alt_nar[i] = in_neck(cx, alt_path[i]) ? 1 : 0;
+                        }
+                    }
+                    NetState alt_st;
+                    alt_st.connections = 1;
+                    alt_st.routed = 1;
+                    Conn ac{std::move(alt_path), std::move(alt_nar), {}};
+                    if (partial_vias_active_ && cx.last_path_vias.size() == ac.nodes.size()) {
+                        ac.via_padstacks = cx.last_path_vias;
+                    }
+                    alt_st.conns.push_back(std::move(ac));
+                    if (add_choice(zn, alt_st, 1)) grew = true;
+                }
+            } else {
+                // Search an alternate detour for blocker `m` inside `wbox` while target's latest
+                // witness candidate is temporarily stamped.
+                const std::size_t um = undo_.size();
+                NetState saved_target = states_[static_cast<std::size_t>(net)];
+                states_[static_cast<std::size_t>(net)] = choices[net].back();
+                stamp_net(net, +1);
+
+                NetState& mst = states_[static_cast<std::size_t>(m)];
+                const auto before_comp = pad_components(m, mst);
+                const int before_routed = mst.routed;
+                std::vector<Conn> kept;
+                local_rip_conns(m, mst, wbox, kept);
+
+                std::unordered_set<int> keep_unbarred;
+                for (const auto& tvec : plans_[static_cast<std::size_t>(m)].terms)
+                    for (int t : tvec) keep_unbarred.insert(t);
+                for (const auto& c : kept)
+                    for (int kn : c.nodes) keep_unbarred.insert(kn);
+                std::vector<int> prev_nodes;
+                for (const auto& st_prev : choices[m]) {
+                    for (const auto& c : st_prev.conns) {
+                        prev_nodes.insert(prev_nodes.end(), c.nodes.begin(), c.nodes.end());
+                    }
+                }
+
+                stamp_net(m, -1);
+                NetState saved_m = mst;
+                const long long cap = std::min(kExplainSingleCap, std::max(1LL, core_end - cx.expansions));
+                // First try clean detour around target, then penalised detour barring previous lane.
+                bool added_m = false;
+                for (int mode = 0; mode < 2 && !added_m && !stop(); ++mode) {
+                    mst = saved_m;
+                    const bool share = (mode == 1);
+                    if (share) {
+                        bar_nodes_in_box(prev_nodes, keep_unbarred);
+                        pres_ = kPenalisedPres;
+                    } else {
+                        cx.forbid_on = false;
+                        pres_ = 0.0f;
+                    }
+                    int merges = 0;
+                    cx.conflict_end = cx.expansions + cap;
+                    const bool ok = reconnect_multi_tree(cx, m, kept, before_comp, before_routed,
+                                                         /*connect_open=*/false, cap, share,
+                                                         /*exact_hard_mode=*/!share, wbox, merges);
+                    cx.conflict_end = 0;
+                    cx.forbid_on = false;
+                    if (ok && mst.routed >= before_routed) {
+                        if (add_choice(zn, mst, std::max(1, mst.routed))) {
+                            added_m = true;
+                            grew = true;
+                        }
+                    }
+                }
+                mst = std::move(saved_m);
+                stamp_net(m, +1);
+
+                // Unstamp temporary target witness and restore target's original state.
+                stamp_net(net, -1);
+                states_[static_cast<std::size_t>(net)] = std::move(saved_target);
+                net_box_[static_cast<std::size_t>(net)] = box_of(net);
+                undo_to(cx, um);
+            }
+        }
+        if (!grew) break;
+    }
+
+    undo_to(cx, mark);
+    cx.conflict_end = 0;
+    cx.exp_limit = 0;
+    cx.forbid_on = false;
+
+    if (has_last_sol && last_sol.status == ConflictSatStatus::Sat) {
+        e.scoped_core =
+            build_scoped_unsat_core_explanation_from_result(b_, raw_opt_, zone, last_sol, win_um, grid_cells);
+    } else if (has_last_unsat) {
+        e.scoped_core =
+            build_scoped_unsat_core_explanation_from_result(b_, raw_opt_, zone, last_unsat, win_um, grid_cells);
+    } else {
+        e.scoped_core = make_scoped_no_core_explanation(
+            out_of_time() ? "time_limit_reached" : "solver_budget_exceeded", win_um, {}, grid_cells);
+    }
 }
 
 }  // namespace kr::grid_router
