@@ -92,6 +92,30 @@ The routing adapter keeps the rectangular envelope.
 The part data cache and the net bounds audit use the same private JSON reader in
 `src/strict_json.hpp`. The reader rejects duplicate keys, invalid numbers and text after the document.
 
+## Thermal model and reference cases (item 150)
+
+The steady solver assigns half of the dielectric to each adjacent sheet.
+It uses one thermal resistance between the sheets. Each sheet spreads heat along its surface.
+This approximation spreads heat too far near a small source on a thick dielectric.
+
+The [verification record](../bench/sweeps/2026-12-19_item150-thermal/README.md) gives the inputs and the reference solutions.
+Each difference is 100 × (simulated rise − reference rise) / reference rise.
+
+| Case | Cell size (mm) | Top peak | Bottom peak | Mean over the top source |
+|---|---:|---:|---:|---:|
+| Plate | 1.0 | −2.789% | −1.304% | — |
+| Plate | 0.5 | −1.719% | −1.189% | — |
+| Plate | 0.25 | −1.677% | −1.194% | — |
+| Disc | 0.25 | — | — | −14.576% |
+| Disc | 0.125 | — | — | −14.605% |
+| Disc | 0.10 | — | — | −14.601% |
+
+On each grid, the plate means agree with the energy balance within 0.000001 K.
+The disc error exceeds 5% even at 0.10 mm. Only these two cases determine the need for item 151.
+
+The separate trace comparison with FieldCraft 0.9.1 gives a maximum difference of 0.91715 K (1.4444%).
+All temperatures are simulations. Item 155 covers hardware validation. Do not use these results to certify a part for its rated limit.
+
 ## Package heat flow
 
 Item 152 adds optional `package` data to `PartHeatSource` and `ThermalPartSpec`.
