@@ -1418,6 +1418,17 @@ pads, keepouts, edge). Touching or overlapping copper is always a violation, eve
 required clearance is zero. Any net it flags is removed and reported as unrouted. It has not fired
 on the demo boards.
 
+With `--report`, the CLI checks the final route again. The `verifier_violations` list gives the
+measured gap, both positions and the layer for copper clearance errors. The round trip uses
+this list for the [clearance comparison](BENCHMARKS.md#tracking-progress). It excludes
+`existing_violations`, which describes the input copper.
+
+The test program `kr_verify_fixture` reads straight tracks from a two-net `.kicad_pcb` board or
+wires and pads from an exported `.dsn` file. It calls `verify_routes()` and uses the CLI report
+writer. The Python test checks the same fixture with live KiCad DRC, including a round-rectangle
+corner-arc pad exported to DSN and a copper arc track. Only the junction test requests all track
+errors. A separate unit test supplies a synthetic verifier gap.
+
 ## Known limitations (v0.1)
 
 - Through vias only; no blind, buried or micro vias.

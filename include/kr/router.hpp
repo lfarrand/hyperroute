@@ -468,10 +468,17 @@ struct NetRoute {
     bool complete() const { return connections_routed == connections; }
 };
 
+struct ClearanceMeasurement {
+    double actual_um;
+    std::optional<Vec2> other_where;  // some extra clearance shapes have no pin origin
+    int layer;  // -1 if the pair spans several layers
+};
+
 struct Violation {
     std::string what;
     int net_a = -1, net_b = -1;
     Vec2 where;
+    std::optional<ClearanceMeasurement> clearance = std::nullopt;
 };
 
 // Existing copper removed before routing, per net and reason.

@@ -1846,17 +1846,30 @@ std::string off_board_json(const Board& board, const RouteResult& res) {
     return o.str();
 }
 
-std::string violations_json(const Board& board, const std::vector<Violation>& v) {
+}  // namespace
+
+std::string detail::violations_json(const Board& board, const std::vector<Violation>& v) {
     auto name = [&](int n) { return json_str(n >= 0 ? board.nets[n].name : std::string()); };
     std::ostringstream o;
-    o << "[";
-    for (std::size_t i = 0; i < v.size(); ++i)
+    o << std::setprecision(15) << "[";
+    for (std::size_t i = 0; i < v.size(); ++i) {
         o << (i ? ",\n    " : "\n    ") << "{\"what\": " << json_str(v[i].what) << ", \"net\": " << name(v[i].net_a)
-          << ", \"other\": " << name(v[i].net_b) << ", \"x_mm\": " << mm(v[i].where.x) << ", \"y_mm\": " << mm(v[i].where.y)
-          << "}";
+          << ", \"other\": " << name(v[i].net_b) << ", \"x_mm\": " << v[i].where.x / 1000.0
+          << ", \"y_mm\": " << v[i].where.y / 1000.0;
+        if (v[i].clearance) {
+            const auto& c = *v[i].clearance;
+            o << ", \"clearance\": {\"actual_um\": " << c.actual_um;
+            if (c.other_where)
+                o << ", \"other_x_mm\": " << c.other_where->x / 1000.0 << ", \"other_y_mm\": " << c.other_where->y / 1000.0;
+            o << ", \"layer\": " << (c.layer >= 0 ? json_str(board.layers.at(c.layer).name) : "null") << "}";
+        }
+        o << "}";
+    }
     o << (v.empty() ? "]" : "\n  ]");
     return o.str();
 }
+
+namespace {
 
 std::string explain_text(const Board& board, const RouteResult& res) {
     std::ostringstream o;
@@ -5401,7 +5414,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"connections_off_board\": " << res.connections_off_board
           << ",\n  \"off_board_pads\": " << off_board_json(board, res)
           << ",\n  \"removed_copper\": " << removed_json(board, res)
-          << ",\n  \"existing_violations\": " << violations_json(board, res.existing_violations)
+          << ",\n  \"existing_violations\": " << detail::violations_json(board, res.existing_violations)
+          << ",\n  \"verifier_violations\": " << detail::violations_json(board, verify_routes(board, res, opt))
           << ",\n  \"expansions\": " << res.expansions
           << ",\n  \"searches\": " << res.searches
           << ",\n  \"stopped_early\": " << (res.stopped_early ? "true" : "false") << ",\n  \"seconds\": " << res.seconds
