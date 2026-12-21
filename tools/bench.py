@@ -56,9 +56,9 @@ sys.path.insert(0, HERE)
 from kicad_roundtrip import (  # noqa: E402
     explain_rows, fab_exit, fab_request, round_trip_share, router_kind, run_tree, split_label,
 )
+import compare_routes  # noqa: E402
 import corpus  # noqa: E402
 import gap_report  # noqa: E402
-import compare_routes  # noqa: E402
 import other_routers  # noqa: E402
 DEMOS = ["ecc83/ecc83-pp", "interf_u/interf_u", "pic_programmer/pic_programmer", "stickhub/StickHub",
          "multichannel/multichannel_mixer-unrouted", "complex_hierarchy/complex_hierarchy",
@@ -514,11 +514,12 @@ def main():
                 extra = ["--keep-pours"] + extra
             if args.route_timeout:
                 extra = ["--route-timeout", str(args.route_timeout)] + extra
-            cmd = [sys.executable, os.path.join(HERE, "kicad_roundtrip.py"), "run", board, outdir, router]
-            if args.no_swig:
-                cmd.insert(2, "--no-swig")
-            cmd += extra
-            code, out, err = run_tree(cmd, outer)
+            with corpus.bench_input(board, entry) as source:
+                cmd = [sys.executable, os.path.join(HERE, "kicad_roundtrip.py"), "run", source, outdir, router]
+                if args.no_swig:
+                    cmd.insert(2, "--no-swig")
+                cmd += extra
+                code, out, err = run_tree(cmd, outer)
             name = os.path.splitext(os.path.basename(board))[0]
             if code is None:  # the whole-board cap: still recorded, with its version, like any row
                 row = {"board": name, "error": "timeout", "route_seconds": outer}
@@ -526,6 +527,9 @@ def main():
                 line = [l for l in out.splitlines() if l.startswith("{")]
                 row = json.loads(line[-1]) if line else {"board": name, "error": (err or "")[-500:] or f"exit {code}"}
             row["label"] = label
+            if row.get("router_kind") == "hyperroute" and "error" not in row:
+                routed = os.path.join(outdir, name + ".routed.kicad_pcb")
+                row["designer_parity"] = compare_routes.designer_parity(board, routed)
             tier = fab_request(extra, row.get("router"))
             if tier and "fab_check" not in row:
                 row["fab_check"] = incomplete_fab_check(tier)
