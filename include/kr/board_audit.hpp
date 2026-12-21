@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "kr/antipad_sliver_audit.hpp"
+#include "kr/tool_access_audit.hpp"
 #include "kr/assembly_variant.hpp"
 #include "kr/assembly_placement_audit.hpp"
 #include "kr/board.hpp"
@@ -652,6 +653,7 @@ struct BoardAuditOptions {
     std::vector<ZoneFamilySpec> zone_families{};
     std::vector<VminCaseSpec> vmin_signoff_cases{};
     std::optional<AssemblyVariantOptions> assembly_variant;
+    std::optional<std::string> tool_access_json;
     const PartDataCache* vmin_part_cache = nullptr;
 };
 
@@ -674,6 +676,7 @@ struct BoardAuditReport {
     FabProfileAuditReport fab_profile;
     PowerStageAuditReport power_stage_pours;
     std::optional<AssemblyVariantReport> assembly_variant;
+    std::optional<ToolAccessReport> tool_access;
     std::vector<VminCaseSignoffResult> vmin_signoff;
 };
 

@@ -1777,6 +1777,30 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
 // Public API: Deterministic schema_version = 1 JSON Serializer
 // ---------------------------------------------------------------------------
 
+std::string format_tool_access_json(const ToolAccessReport& report) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << std::setprecision(17) << "{\"side\":" << json_escape(report.side)
+      << ",\"status\":" << json_escape(report.status) << ",\"findings\":[";
+    bool first = true;
+    for (const auto& f : report.findings) {
+        if (!first) o << ',';
+        first = false;
+        o << "{\"code\":" << json_escape(tool_access_code_name(f.issue))
+          << ",\"target\":" << json_escape(f.target);
+        if (f.gap_um)
+            o << ",\"blocker\":" << json_escape(f.blocker) << ",\"gap_um\":" << *f.gap_um
+              << ",\"required_um\":" << f.required_um;
+        o << '}';
+    }
+    o << "],\"cycle\":";
+    write_string_array_json(o, report.cycle);
+    o << ",\"order\":";
+    write_string_array_json(o, report.order);
+    o << '}';
+    return o.str();
+}
+
 std::string format_assembly_variant_json(const AssemblyVariantReport& report) {
     std::ostringstream o;
     o.imbue(std::locale::classic());
@@ -1839,6 +1863,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "{\n";
     o << "  \"antipad_sliver_audit\": "
       << format_antipad_sliver_audit_json(res.board_audit.antipad_sliver, 2) << ",\n";
+    if (res.board_audit.tool_access)
+        o << "  \"tool_access\": " << format_tool_access_json(*res.board_audit.tool_access) << ",\n";
     if (res.board_audit.assembly_variant)
         o << "  \"assembly_variant\": " << format_assembly_variant_json(*res.board_audit.assembly_variant) << ",\n";
     o << "  \"assembly_placement\": "
@@ -2454,6 +2480,27 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "</tbody></table>\n";
     }
     o << "</div>\n";
+
+    if (res.board_audit.tool_access) {
+        const auto& tool = *res.board_audit.tool_access;
+        o << "<h2>Vertical tool access</h2><div class=\"panel\"><p>"
+          << html_escape(tool.side) << " &middot; " << html_escape(tool.status) << "</p>";
+        for (const auto& f : tool.findings) {
+            o << "<p>" << tool_access_code_name(f.issue) << " " << html_escape(f.target);
+            if (f.gap_um)
+                o << " &rarr; " << html_escape(f.blocker) << ", gap " << *f.gap_um
+                  << " &micro;m, minimum " << f.required_um << " &micro;m";
+            o << "</p>";
+        }
+        const auto& steps = tool.cycle.empty() ? tool.order : tool.cycle;
+        if (!steps.empty()) {
+            o << (tool.cycle.empty() ? "<p>Verified order " : "<p>Cycle ");
+            for (std::size_t i = 0; i < steps.size(); ++i)
+                o << (i ? " &rarr; " : "") << html_escape(steps[i]);
+            o << "</p>";
+        }
+        o << "</div>\n";
+    }
 
     if (res.board_audit.assembly_variant) {
         const auto& list = *res.board_audit.assembly_variant;

@@ -91,6 +91,7 @@ add_executable(kr_tests
   test_via_renegotiate.cpp
   test_region_infer.cpp
   test_placement_intent.cpp
+  test_tool_access_audit.cpp
   test_assembly_variant.cpp
   test_assembly_placement_audit.cpp
   test_escape_lanes.cpp

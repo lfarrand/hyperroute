@@ -976,6 +976,55 @@ The audit also checks optional `Revision`, `Variant` and `ExcludeDNP` columns on
 Use an empty variant for the base and `true` or `false` for the filter.
 If an identity differs, the audit stops. Without these identities, the audit cannot detect a stale export with identical data.
 
+## Check vertical tool access
+
+Supply the board and its adjacent KiCad project. Select one side for each check.
+Use `--assembly-variant NAME` for a named variant. The default is the base assembly.
+
+```sh
+hyperroute --pcb-in unit.kicad_pcb --tool-access tools.json --audit-json order.json --report-html order.html
+```
+
+This example of `tools.json` specifies two parts and a fixed post.
+
+```json
+{
+  "side": "front",
+  "parts": {
+    "R1": {"outline_um":[9500,4500,10500,5500], "height_um":500,
+           "pickup_um":[10000,5000], "radius_um":1600, "gap_um":100, "tip_um":500},
+    "J1": {"outline_um":[11500,4500,12500,5500], "height_um":4000,
+           "pickup_um":[12000,5000], "radius_um":1700, "gap_um":100, "tip_um":4000}
+  },
+  "obstacles": {"Post":{"outline_um":[20000,4000,21000,6000], "height_um":5000}},
+  "before": [["R1","J1"]]
+}
+```
+
+Use integer micrometers. Use board X and Y coordinates on both sides.
+Specify each rectangular body as `[min_x,min_y,max_x,max_y]` and give its physical height above that face.
+Supply the actual outline. The check does not use a courtyard, a camera view or a model to estimate dimensions.
+The maximum absolute coordinate or dimension is 100000000 µm.
+
+Give each fitted part on that side a unique reference and a body.
+For a part already on the board, set `"fixed":true`. Use `obstacles` for other fixed bodies on that side.
+For each part to install, give the pickup point `[x,y]`, tool radius, minimum gap and lowest tip height.
+Height and radius must be positive. The minimum gap and tip height can be zero.
+The check skips DNP parts and parts on the other side. BOM and position export filters do not change fit.
+
+The tool moves along −Z for `front` and +Z for `back`.
+The cylinder extends from the tip away from the board.
+The larger of the radial and vertical gaps must equal or exceed the specified gap.
+A negative value indicates overlap. In this example, the tool for R1 overlaps J1 by 100 µm.
+Install R1 first. The tool for J1 can then pass above R1.
+
+Use optional `before` pairs to specify a partial order. Link consecutive steps to specify a complete order.
+Each pair must name two installation steps on the selected side.
+Read `tool_access` in JSON or **Vertical tool access** in HTML.
+The check replays each proposed order with all fixed bodies and each part already installed.
+A cycle, a fixed obstruction or incomplete data prevents an order.
+The result applies only to the specified dimensions and direction. The audit does not change the board.
+
 ## Finding and refusal codes
 
 Find the name from the report in the first column. Use the reported net, layer,
@@ -984,6 +1033,10 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 
 | Code | Meaning | What the check measures | Usual correction |
 | --- | --- | --- | --- |
+| `tool.before` | Install the target first. | Signed gap to the other part and the required gap in µm. | Install the target before the other part. |
+| `tool.fixed` | A fixed body blocks the tool. | Signed gap to the fixed body and the required gap in µm. | Check the tool dimensions and fixed body. |
+| `tool.cycle` | The order contains a cycle. | A closed sequence of constraints. | Check the specified order and tool radius. |
+| `tool.unassessed` | The check lacks reliable data. | Part identity, side, body dimensions and tool parameters. | Supply unique references and complete dimensions. |
 | `assembly.unassessed` | Evidence is missing or ambiguous. | Identity, fields, references and CSV structure. | Supply the missing data or correct the ambiguity. |
 | `assembly.duplicate` | A reference occurs more than once. | All references after range expansion. | Remove the duplicate from the BOM. |
 | `assembly.quantity` | The quantity is incorrect. | Reference count for the row. | Correct the group or quantity. |
