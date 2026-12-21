@@ -5262,7 +5262,7 @@ void GridRouter::route_sense_tap_net_work(Ctx& cx, int net) {
                 }
             }
         }
-        const std::size_t pk = static_cast<std::size_t>(remaining_power[best_idx]);
+        const int pk = remaining_power[best_idx];
         remaining_power.erase(remaining_power.begin() + static_cast<std::ptrdiff_t>(best_idx));
         if (connected[pk]) continue;
         std::vector<int> local;
@@ -5277,7 +5277,7 @@ void GridRouter::route_sense_tap_net_work(Ctx& cx, int net) {
         std::vector<int> path;
         bool ok = touching;
         if (!ok) {
-            cx.route_pad = static_cast<int>(pk);
+            cx.route_pad = pk;
             ok = route_connection(cx, net, src, power_tree_nodes, path);
             cx.route_pad = -1;
         }
