@@ -3,6 +3,7 @@
 // Grid choice, static stamping, via classes and terminals.
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
+#include "kr/copperhead_parity.hpp"
 
 namespace kr::grid_router {
 
@@ -242,51 +243,77 @@ void GridRouter::apply_power_planes(RouteResult& res) {
         }
     }
 
+    std::set<int> shared_higher_prio_layers;
     for (const auto& pz : plane_plan_.zones) {
-        // 1. Register plane geometry on work_ so existing-copper analysis, fanout routing,
-        //    and cleanup foreign-pour masks all recognise the zone automatically.
-        Plane pl;
-        pl.net = pz.net;
-        pl.layer = pz.layer;
-        pl.outline = pz.outline_dsn;
-        work_.planes.push_back(std::move(pl));
+        if (pz.family_id.empty() || pz.priority <= 0) continue;
+        if (!pz.layers.empty()) {
+            for (int li : pz.layers) shared_higher_prio_layers.insert(li);
+        } else {
+            shared_higher_prio_layers.insert(pz.layer);
+        }
+    }
 
-        // 2. Plane-layer discipline:
-        //    - Dedicated solid whole-board inner reference planes (e.g. GND on In1.Cu) get a hard
-        //      WireKeepout so they remain unbroken by signal traces (through-vias still pass with antipads).
-        //    - Inner split-plane / local-pour layers (e.g. In2.Cu multi-rail split) use a soft layer
-        //      step penalty (P0-3) instead of a rigid WireKeepout so congested QFN escapes can transit
-        //      briefly while KiCad automatically clears antipads and P0-1 verifies pour continuity.
-        const bool is_inner = (pz.layer > 0 && pz.layer < nl - 1);
-        const bool is_soft_inner_split = is_inner && (pz.topology != PlaneTopology::Whole);
-        bool has_foreign_sole_pad = false;
-        if (is_inner) {
-            for (int fnet : exclusive_pad_nets[static_cast<std::size_t>(pz.layer)]) {
-                if (fnet != pz.net) {
-                    has_foreign_sole_pad = true;
-                    break;
+    for (const auto& pz : plane_plan_.zones) {
+        const std::vector<int> pz_layers =
+            pz.layers.empty() ? std::vector<int>{pz.layer} : pz.layers;
+        for (int pz_li : pz_layers) {
+            if (pz_li < 0 || pz_li >= nl) continue;
+            Plane pl;
+            pl.net = pz.net;
+            pl.layer = pz_li;
+            pl.outline = pz.outline_dsn;
+            if (!pz.family_id.empty()) {
+                for (const auto& hz : plane_plan_.zones) {
+                    if (hz.net == pz.net || hz.priority <= pz.priority || hz.outline_dsn.size() < 3) continue;
+                    const bool hz_on_li = hz.layers.empty()
+                                              ? (hz.layer == pz_li)
+                                              : (std::find(hz.layers.begin(), hz.layers.end(), pz_li) != hz.layers.end());
+                    if (hz_on_li) pl.windows.push_back(hz.outline_dsn);
                 }
             }
-        }
-        if (is_soft_inner_split) {
-            soft_plane_layer_[static_cast<std::size_t>(pz.layer)] = 1;
-        } else if (is_inner && !has_foreign_sole_pad && pz.outline_dsn.size() >= 3) {
-            Keepout ko;
-            ko.kind = Keepout::Kind::Wire;
-            ko.layer = pz.layer;
-            ko.shape = Shape::polygon(pz.outline_dsn);
-            ko.name = "power_plane_" + pz.layer_name + "_" + pz.net_name;
-            work_.keepouts.push_back(std::move(ko));
+            work_.planes.push_back(std::move(pl));
+
+            const bool is_inner = (pz_li > 0 && pz_li < nl - 1);
+            const bool is_soft_inner_split =
+                is_inner && (pz.topology != PlaneTopology::Whole ||
+                             (!pz.family_id.empty() && pz.priority == 0 && shared_higher_prio_layers.count(pz_li) > 0));
+            bool has_foreign_sole_pad = false;
+            if (is_inner) {
+                for (int fnet : exclusive_pad_nets[static_cast<std::size_t>(pz_li)]) {
+                    if (fnet != pz.net) {
+                        has_foreign_sole_pad = true;
+                        break;
+                    }
+                }
+            }
+            if (is_soft_inner_split) {
+                soft_plane_layer_[static_cast<std::size_t>(pz_li)] = 1;
+            } else if (is_inner && !has_foreign_sole_pad && pz.outline_dsn.size() >= 3) {
+                Keepout ko;
+                ko.kind = Keepout::Kind::Wire;
+                ko.layer = pz_li;
+                ko.shape = Shape::polygon(pz.outline_dsn);
+                ko.name = "power_plane_" + work_.layers[static_cast<std::size_t>(pz_li)].name + "_" + pz.net_name;
+                work_.keepouts.push_back(std::move(ko));
+            }
         }
 
+        const bool is_inner = (pz.layer > 0 && pz.layer < nl - 1);
+        const bool is_soft_inner_split = is_inner && (pz.topology != PlaneTopology::Whole);
         // 3. Thermal-spoke reservation: when using thermal relief (not solid connect), keep at
         //    least two cardinal spoke avenues clear of foreign tracks (outer layers) or foreign
         //    vias (inner layers, only where clear of nearby foreign pads so SMD escapes stay open).
         if (pz.connect_pads_mode != "yes") {
             const Net& bn = work_.nets[static_cast<std::size_t>(pz.net)];
             static constexpr std::array<Vec2, 4> kSpokeDirs = {{{1, 0}, {-1, 0}, {0, 1}, {0, -1}}};
+            auto is_th_pad = [](const Pad& p) {
+                return !p.copper.empty() && std::any_of(p.copper.begin(), p.copper.end(), [&](const auto& cs) {
+                    return cs.layer == -1 || cs.layer != p.copper.front().layer;
+                });
+            };
             for (int pi : bn.pads) {
                 const Pad& pad = work_.pads[static_cast<std::size_t>(pi)];
+                if (pz.connect_pads_mode == "thru_hole_only" && !is_th_pad(pad)) continue;
                 if (work_.pad_place(pad) != PadPlace::OnBoard) continue;
                 if (!point_in_polygon(pad.pos, pz.outline_dsn)) continue;
                 Box pad_bb;
@@ -968,8 +995,18 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) {
     // 2. Deterministic plane stitching vias (and ground return vias beside signal vias) when --stitch-spacing-mm > 0.
     int stitching_placed = 0;
     int return_placed = 0;
-    if (raw_opt_.stitch_spacing_mm > 0.0 && std::isfinite(raw_opt_.stitch_spacing_mm)) {
-        const double requested_pitch_um = raw_opt_.stitch_spacing_mm * 1000.0;
+    const bool stitch_enabled =
+        (raw_opt_.stitch_spacing_mm > 0.0 && std::isfinite(raw_opt_.stitch_spacing_mm)) ||
+        raw_opt_.auto_stitch_pitch;
+    if (stitch_enabled) {
+        double eff_stitch_mm = raw_opt_.stitch_spacing_mm;
+        if (!(eff_stitch_mm > 0.0) || !std::isfinite(eff_stitch_mm)) {
+            const Box brd_bb = work_.outline_bbox();
+            const double bw_mm = brd_bb.empty() ? 0.0 : (brd_bb.x1 - brd_bb.x0) / 1000.0;
+            const double bh_mm = brd_bb.empty() ? 0.0 : (brd_bb.y1 - brd_bb.y0) / 1000.0;
+            eff_stitch_mm = compute_auto_stitch_pitch_mm(bw_mm, bh_mm);
+        }
+        const double requested_pitch_um = eff_stitch_mm * 1000.0;
         // Group all board planes (pre-existing + planned) by net index.
         std::map<int, std::vector<const Plane*>> planes_by_net;
         for (const Plane& pl : work_.planes) {
@@ -1032,6 +1069,7 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) {
                         for (const Vec2& d : kRetDirs) {
                             const Vec2 cand{sv.pos.x + d.x * ret_r, sv.pos.y + d.y * ret_r};
                             if (!covers_two_layers(cand)) continue;
+                            if (point_inside_foreign_pour(work_, ni, cand, zone_inset, &out)) continue;
                             if (!via_pos_legal(ni, via_ps, cand)) continue;
                             res.nets[static_cast<std::size_t>(ni)].vias.push_back({via_ps, cand});
                             ++return_placed;
@@ -1080,6 +1118,7 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) {
                     if (x > ubb.x1 - 0.25 * eff_pitch_um) break;
                     const Vec2 cand{x, y};
                     if (!covers_two_layers(cand)) continue;
+                    if (point_inside_foreign_pour(work_, ni, cand, zone_inset, &out)) continue;
                     if (!via_pos_legal(ni, via_ps, cand)) continue;
                     res.nets[static_cast<std::size_t>(ni)].vias.push_back({via_ps, cand});
                     ++stitching_placed;
@@ -1087,6 +1126,30 @@ void GridRouter::finalize_power_plane_report(RouteResult& res) {
                 }
             }
         }
+    }
+
+    // 2b2. Place deterministic power-stage parallel output transfer via clusters (Item 192).
+    for (auto& cl : out.transfer_clusters) {
+        if (cl.net < 0 || static_cast<std::size_t>(cl.net) >= res.nets.size()) continue;
+        const NetPlan& np = plans_[static_cast<std::size_t>(cl.net)];
+        int via_ps = np.via >= 0 ? np.via : (work_.vias.empty() ? -1 : 0);
+        for (std::size_t vi = 0; vi < work_.vias.size(); ++vi) {
+            if (work_.vias[vi].kind == ViaKind::Through &&
+                std::abs(work_.vias[vi].diameter - cl.via_diameter_um) <= 50.0) {
+                via_ps = static_cast<int>(vi);
+                break;
+            }
+        }
+        if (via_ps < 0 || static_cast<std::size_t>(via_ps) >= work_.vias.size()) continue;
+        std::vector<Vec2> accepted;
+        for (const Vec2& pos : cl.via_positions_dsn) {
+            if (!via_pos_legal(cl.net, via_ps, pos)) continue;
+            res.nets[static_cast<std::size_t>(cl.net)].vias.push_back({via_ps, pos});
+            accepted.push_back(pos);
+            ++total_vias_added;
+        }
+        cl.via_positions_dsn = std::move(accepted);
+        cl.placed_vias = static_cast<int>(cl.via_positions_dsn.size());
     }
 
     // 2c. Post-route pour-island flood-fill verification, starved-thermal detection/upgrade (P1-4),
@@ -1519,7 +1582,7 @@ void GridRouter::plan_nets() {
             c_def_ = std::min(c_def_, p.c);
         }
     }
-    const bool sizing_active = !raw_opt_.net_currents.empty() || planes_requested_ || raw_opt_.stitch_spacing_mm > 0.0;
+    const bool sizing_active = !raw_opt_.net_currents.empty() || planes_requested_ || raw_opt_.stitch_spacing_mm > 0.0 || raw_opt_.auto_stitch_pitch;
     if (sizing_active) {
         plane_plan_.enabled = true;
         apply_current_sizing();
