@@ -9,6 +9,7 @@
 #include <regex>
 #include <sstream>
 
+#include "name_hint.hpp"
 #include "strict_json.hpp"
 #include "fixtures.hpp"
 #include "kr/cli.hpp"
@@ -61,6 +62,76 @@ std::string good_dsn() {
     return krtest::make_dsn(s);
 }
 }  // namespace
+
+TEST_CASE("cli: the suggestion catalog matches every parsed option", "[cli][name_hint]") {
+    // Use the same pattern as parsed_options in tools/check_options.py.
+    const auto source = read_file(KR_SOURCE_DIR "/src/cli.cpp");
+    const std::regex comparison(R"opt(\ba\s*==\s*"(--?[a-z][a-z0-9-]*)")opt");
+    std::set<std::string> parsed;
+    for (std::sregex_iterator i(source.begin(), source.end(), comparison), end; i != end; ++i)
+        parsed.insert((*i)[1].str());
+    const auto help = cli({"--help"}).out;
+    const auto names = detail::option_names(help);
+    REQUIRE_FALSE(parsed.empty());
+    CHECK(std::set<std::string>(names.begin(), names.end()) == parsed);
+}
+
+TEST_CASE("cli: unknown options give one line and only an unambiguous suggestion", "[cli]") {
+    for (const auto& [option, hint] : std::vector<std::pair<std::string, std::string>>{
+             {"--prefligth", " Did you mean '--preflight'?"},
+             {"--dc-caess", " Did you mean '--dc-cases'?"},
+             {"--threds", " Did you mean '--threads'?"},
+             {"--inptu", " Did you mean '--input'?"},
+             {"--helpp", " Did you mean '--help'?"},
+             {"--verbxse", " Did you mean '--verbose'?"},
+             {"--plae", ""},  // --plane, --place or --plan
+             {"-x", ""},      // -h or -v
+             {"--unrelated", ""}}) {
+        CAPTURE(option);
+        const Run r = cli({option});
+        CHECK(r.code == 64);
+        CHECK(r.out.empty());
+        CHECK(r.err == "error: unknown option '" + option + "'." + hint + " See --help.\n");
+    }
+    CHECK(cli({"--bad\nname"}).err == "error: unknown option '--bad\\nname'. See --help.\n");
+    CHECK(cli({}).err == "error: --input and --output are required. See --help.\n");
+    CHECK(cli({"--inspect-diff-pair", "USB"}).err ==
+          "error: --inspect-diff-pair requires --input <board.kicad_pcb>. See --help.\n");
+    CHECK(cli({"-h"}).out == cli({"--help"}).out);
+    CHECK(cli({"--help"}).err.empty());
+}
+
+TEST_CASE("cli: preflight cannot supply a missing path", "[cli][name_hint]") {
+    for (const std::string flag : {"--input", "--output", "--report"}) {
+        const auto r = cli({flag, "--preflight"});
+        CHECK(r.code == kExitUsage);
+        CHECK(r.err == "error: " + flag + " needs a path\n");
+    }
+}
+
+TEST_CASE("cli: plan and floorplan key errors occupy one line", "[cli][name_hint]") {
+    TempDir d;
+    const auto plan = d.file("plan.json", R"({"schema_versoin":1,"stages":[]})");
+    const auto saved = d.at("saved.json");
+    const auto board = d.at("board.kicad_pcb");
+    const auto session = d.at("board.ses");
+    const auto normal = cli({"--input", board, "--output", session, "--plan", plan});
+    const auto save = cli({"--plan", plan, "--save-plan", saved});
+    CHECK(normal.code == 64);
+    CHECK(save.code == 64);
+    CHECK(normal.err == save.err);
+    CHECK_THAT(normal.err, ContainsSubstring("schema_versoin: unknown top-level key 'schema_versoin'"));
+    CHECK_THAT(normal.err, ContainsSubstring("Did you mean 'schema_version'? See --help. (line 1, col "));
+    CHECK(normal.err.find('\n') == normal.err.size() - 1);
+    CHECK_FALSE(fs::exists(saved));
+    CHECK_FALSE(fs::exists(session));
+
+    const auto floorplan = d.file("floorplan.json", R"({"schema_version":1,"blocks":[{"ref_glob":true}]})");
+    const auto fp = cli({"--pcb-in", board, "--floorplan", floorplan});
+    CHECK(fp.code == 64);
+    CHECK(fp.err == "error: --floorplan '" + floorplan +
+                    "': unknown key 'ref_glob' in blocks[0]. Did you mean 'ref_globs'? See --help.\n");
+}
 
 TEST_CASE("cli: help, version and usage errors", "[cli]") {
     CHECK(cli({"--help"}).code == kExitOk);
@@ -717,6 +788,7 @@ TEST_CASE("cli: pads off the board are not counted, and the summary and the repo
     // (no newline in the expected text: the report is a text file, CRLF on Windows)
     CHECK_THAT(read_file(rep), ContainsSubstring("\"connections_off_board\": 0,"));
     CHECK_THAT(read_file(rep), ContainsSubstring("\"off_board_pads\": [],"));
+    CHECK_THAT(read_file(rep), ContainsSubstring("\"verifier_violations\": [],"));
     CHECK_THAT(cli({"--help"}).out, ContainsSubstring("not wholly inside the board outline is off the board"));
 }
 
@@ -1534,6 +1606,7 @@ TEST_CASE("cli: existing copper breaking a clearance rule is in the report", "[c
     CHECK_THAT(r.err, ContainsSubstring("existing copper: 1 pieces break a clearance rule"));
     CHECK_THAT(read_file(rep), ContainsSubstring("{\"what\": \"clearance "));  // (no newline: CRLF on Windows)
     CHECK_THAT(read_file(rep), ContainsSubstring("\"net\": \"A\", \"other\": \"B\""));
+    CHECK_THAT(read_file(rep), ContainsSubstring("\"actual_um\": 0, \"other_x_mm\": 9, \"other_y_mm\": 5, \"layer\": \"F.Cu\""));
 }
 
 TEST_CASE("cli: --wide-batch routes cleanly and is byte-identical across thread counts", "[cli][wide_batch]") {
@@ -2676,6 +2749,51 @@ detail::JsonValue check_json(const std::string& text) {
     return result;
 }
 }  // namespace
+
+TEST_CASE("cli: unknown names also give a structured input error", "[cli][item104][name_hint]") {
+    TempDir d;
+    const auto report = d.at("error.json");
+    const auto plan = d.file("plan.json", R"({"zone_familie":[]})");
+    const auto fp = d.file("floor.json", R"({"schema_version":1,"part_rule":[]})");
+    const auto board = d.file("board.kicad_pcb", native_board);
+    const auto dc = d.file("dc.json", R"({"schema_version":1,"cases":[{"name":"case1","net":"DP_P",
+        "reference":{"ref":"U1","pin":"1"},"terminals":[{"ref":"U2","pin":"1","current_a":-0.1,"v_mni":1}]}]})");
+    auto check = [&](std::vector<std::string> args, const std::string& object, const std::string& hint,
+                     int code = kExitUsage) {
+        CAPTURE(args);
+        d.file("error.json", "previous");
+        const auto r = cli(args);
+        INFO(r.err);
+        REQUIRE(r.code == code);
+        CHECK(r.out.empty());
+        CHECK(r.err.find('\n') == r.err.size() - 1);
+        const auto doc = check_json(read_file(report)).obj_val;
+        CHECK_FALSE(doc.at("ok").bool_val);
+        CHECK(doc.at("code").str_val == "input.invalid");
+        CHECK(doc.at("object").str_val == object);
+        CHECK_THAT(doc.at("message").str_val, ContainsSubstring("Did you mean '" + hint + "'?"));
+        CHECK_THAT(r.err, ContainsSubstring(doc.at("message").str_val));
+        CHECK(doc.at("completed_outputs").arr_val.empty());
+    };
+    check({"--neckdown-um", "100", "--plane-fanout-um", "250", "--auto-stitch", "--power-width-fallback",
+           "--layer-direction-cost", "1", "--repair-bar-locked", "--verbose", "--threds", "2", "--report", report},
+          "--threds", "--threads");
+    check({"--report", report, "--prefligth"}, "--prefligth", "--preflight");
+    check({"--plan", plan, "--report", report}, plan, "zone_families");
+    check({"--plan", plan, "--save-plan", d.at("copy.json"), "--report", report}, plan, "zone_families");
+    check({"--pcb-in", board, "--floorplan", fp, "--report", report}, fp, "part_rules");
+    check({"--pcb-in", board, "--dc-cases", dc, "--report", report}, dc, "v_min", kExitSimulationFailed);
+
+    const auto companion = d.file("board.kicad_pro", "project");
+    for (const auto& path : {plan, board, companion}) {
+        const auto before = read_file(path);
+        CHECK(cli({"--threds", "--report", path, "--input", board, "--plan", plan}).code == kExitUsage);
+        CHECK(read_file(path) == before);
+    }
+    CHECK(cli({"--threds", "--report", board, "--report", report}).code == kExitUsage);
+    CHECK(cli({"--skip-net", "--report", board}).code == kExitUsage);
+    CHECK(read_file(board) == native_board);
+}
 
 TEST_CASE("cli: each input fault has one stable code", "[cli][item104]") {
     const std::string pad = R"((pad "1" thru_hole circle (at 0 0) (size 1 1) (drill 0.4) (layers "*.Cu") (net 1 "GND")))";

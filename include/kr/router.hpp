@@ -24,6 +24,7 @@
 #include "kr/dru_rules.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/escape_lanes.hpp"
+#include "kr/unrouted_explain.hpp"
 
 namespace kr {
 
@@ -112,11 +113,14 @@ struct RouterOptions {
     // Automatic and explicit power-plane planning (plan items 17, 65, 68). Off by default so
     // default routing stays 100% byte-identical.
     bool auto_planes = false;
+    bool power_stage_pours = false;              // opt-in switching power-stage polygon bridges & nested zone families (Item 192)
+    std::vector<ZoneFamilySpec> zone_families;   // declarative priority-nested power-stage zone families (Item 192)
     bool allow_split_planes = true;
     bool edge_pad_windows = false;
     std::vector<std::string> plane_specs;        // explicit NET:LAYER assignments
     double plane_share_um = 0.0;                 // hierarchical leader/follower plane-via sharing radius in um (0 = off)
     std::vector<std::string> plane_solid_nets;   // nets using solid pad connections (connect_pads yes) instead of thermals
+    bool plane_thru_hole_only = false;           // emit connect_pads thru_hole_only (solid SMD, thermal PTH) on non-solid zones
     std::vector<std::pair<std::string, double>> layer_copper_thickness_um;  // optional per-layer copper thickness from KiCadStackup
     // IPC-2152 copper-weight current sizing, plane stitching/return vias, and foreign obstacle zones (Step W3).
     // All off / empty by default so default routing stays 100% byte-identical.
@@ -452,6 +456,8 @@ struct UnroutedExplain {
     int path_vias = 0;
     double max_history = 0;           // highest negotiation history cost along that path
     Vec2 where;                       // first conflicting vertex (or the pad when none)
+    // Plan item 130: bounded-window minimal UNSAT core or explicit stated reason.
+    ScopedUnroutedCore scoped_core;
 };
 
 struct NetRoute {
@@ -469,10 +475,17 @@ struct NetRoute {
     bool complete() const { return connections_routed == connections; }
 };
 
+struct ClearanceMeasurement {
+    double actual_um;
+    std::optional<Vec2> other_where;  // some extra clearance shapes have no pin origin
+    int layer;  // -1 if the pair spans several layers
+};
+
 struct Violation {
     std::string what;
     int net_a = -1, net_b = -1;
     Vec2 where;
+    std::optional<ClearanceMeasurement> clearance = std::nullopt;
 };
 
 // Existing copper removed before routing, per net and reason.

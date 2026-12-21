@@ -30,6 +30,8 @@ Never modifies BOARD: every output goes to OUTDIR / OUT.
 """
 import codecs
 from collections import Counter
+from decimal import Decimal
+from itertools import zip_longest
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, wait
 import contextlib
@@ -416,7 +418,8 @@ def use_no_swig():
 def strip_for_routing(pcbnew, board, keep_pours=False, keep_tracks=False):
     """Get a loaded board ready for DSN export; returns the nets of kept copper pours.
 
-    Tracks and vias are deleted unless keep_tracks. Rule areas that restrict neither tracks
+    Unless keep_tracks is set, remove tracks, vias, teardrops, board shapes on copper nets
+    and old pour fills. Keep the outlines of requested pours. Rule areas that restrict neither tracks
     nor vias (e.g. placement areas) are deleted, because KiCad's DSN export writes every rule
     area as a routing keepout regardless of its "do not allow" flags. Copper pours are deleted,
     or with keep_pours kept and their nets returned so they can be left to the pour. Copper and
@@ -425,12 +428,21 @@ def strip_for_routing(pcbnew, board, keep_pours=False, keep_tracks=False):
     if not keep_tracks:
         for item in list(board.GetTracks()):
             board.Delete(item)
+        for item in list(board.GetDrawings()):
+            if (isinstance(item, pcbnew.PCB_SHAPE) and pcbnew.IsCopperLayer(item.GetLayer())
+                    and item.GetNetname()):
+                board.Delete(item)
     pour_nets = []
     for zone in list(board.Zones()):
         if zone.GetIsRuleArea():
             if not (zone.GetDoNotAllowTracks() or zone.GetDoNotAllowVias()):
                 board.Delete(zone)
+        elif zone.IsTeardropArea():
+            if not keep_tracks:
+                board.Delete(zone)
         elif keep_pours and zone.GetNetname():
+            if not keep_tracks:
+                zone.UnFill()
             if zone.GetNetname() not in pour_nets:
                 pour_nets.append(zone.GetNetname())
         else:
@@ -1428,6 +1440,99 @@ def open_not_reported(open_by_kicad, report, left_alone=()):
     return sorted(n for n in open_by_kicad if n not in told)
 
 
+# KiCad lists at most this many errors of one type. An absent finding at the cap is inconclusive.
+DRC_TYPE_CAP = 199
+
+
+def _copper_key(items, layer):
+    # KiCad reports positions in mm to 1 nm. The gap text has less precision.
+    return layer, tuple(sorted((plain_net_name(net), round(x, 6), round(y, 6)) for net, x, y in items))
+
+
+def _kicad_key(error):
+    items = []
+    layers = set()
+    for item in error.get("items", []):
+        text = item.get("description", "")
+        net = _ITEM_NET.search(text)
+        pos = item.get("pos") or {}
+        if not net or pos.get("x") is None or pos.get("y") is None:
+            return None
+        items.append((net[1], pos["x"], pos["y"]))
+        layer = re.search(r" on ([^, ]+\.Cu)(?:,|$)", text)
+        if layer:
+            layers.add(layer[1])
+    if len(items) != 2 or len(layers) > 1:
+        return None
+    return _copper_key(items, next(iter(layers), None))
+
+
+def compare_clearances(report, routed, baseline):
+    """Compare final copper findings only. Do not infer a distance from a rule or a pass."""
+    if report.get("verifier_violations") is None or routed.get("clearances") is None:
+        return None
+    routed_cap = routed.get("violation_types", {}).get("clearance", 0) >= DRC_TYPE_CAP
+    baseline_cap = baseline.get("violation_types", {}).get("clearance", 0) >= DRC_TYPE_CAP
+    result = {"disagreements": [], "uncompared": [], "matched": 0, "truncated": routed_cap or baseline_cap}
+    pairs = {}
+    for finding in report["verifier_violations"]:
+        gap = finding.get("clearance")
+        if gap is None:
+            continue
+        if (finding.get("x_mm") is None or finding.get("y_mm") is None
+                or gap.get("other_x_mm") is None or gap.get("other_y_mm") is None):
+            result["uncompared"].append({"reason": "unknown_items", "verifier": finding})
+            continue
+        # The DSN Y axis points up. KiCad reports Y down.
+        key = _copper_key([(finding["net"], finding["x_mm"], -finding["y_mm"]),
+                           (finding["other"], gap["other_x_mm"], -gap["other_y_mm"])], gap["layer"])
+        pairs.setdefault(key, ([], []))[0].append(finding)
+
+    remaining = Counter(baseline["signatures"])
+    for error in routed["clearances"]:
+        signature = violation_signature(error)
+        if remaining[signature]:
+            remaining[signature] -= 1
+            continue
+        key = _kicad_key(error)
+        if key is None:
+            result["uncompared"].append({"reason": "unknown_items", "kicad": error})
+            continue
+        pairs.setdefault(key, ([], []))[1].append(error)
+
+    unknown_verify = any("verifier" in item for item in result["uncompared"])
+    unknown_kicad = any("kicad" in item for item in result["uncompared"])
+    for verify, kicad in pairs.values():
+        if verify and kicad and (len(verify) > 1 or len(kicad) > 1):
+            # A junction can have several tracks with the same start. Do not guess which UUID applies.
+            result["uncompared"].append({"reason": "ambiguous_items", "verifier": verify, "kicad": kicad})
+            continue
+        for finding, error in zip_longest(verify, kicad):
+            actual = re.search(r"\bactual (\d+(?:\.\d+)?) mm\b", error.get("description", "")) if error else None
+            v = finding["clearance"].get("actual_um") if finding else None
+            k = float(Decimal(actual[1]) * 1000) if actual else None
+            entry = {"verifier": finding, "kicad": error, "verifier_um": v, "kicad_um": k}
+            if finding is None or error is None:
+                capped = baseline_cap if finding is None else routed_cap
+                unknown = unknown_verify if finding is None else unknown_kicad
+                if capped or unknown:
+                    result["uncompared"].append(dict(entry, reason="truncated" if capped else "unknown_items"))
+                else:
+                    reason = "kicad_only" if finding is None else "verifier_only"
+                    result["disagreements"].append(dict(entry, reason=reason))
+            elif v is None or k is None:
+                result["uncompared"].append(dict(entry, reason="missing_distance"))
+            else:
+                # KiCad rounds the actual gap to 0.0001 mm. Allow half of that last digit.
+                delta = abs(Decimal(str(v)) - Decimal(str(k)))
+                # Discard floating-point noise from coordinate subtraction at the limit.
+                if round(delta, 9) > Decimal("0.05"):
+                    result["disagreements"].append(dict(entry, reason="distance", delta_um=float(delta)))
+                else:
+                    result["matched"] += 1
+    return result
+
+
 def drc(board_path, report=None, refill=False, all_track_errors=False,
         schematic_parity=False, max_schematic_version=None):
     report = report or os.path.splitext(board_path)[0] + ".drc.json"
@@ -1491,6 +1596,8 @@ def drc(board_path, report=None, refill=False, all_track_errors=False,
     out = {
         "violations": len(error_violations),
         "violation_types": by_type,
+        "clearances": ([v for v in error_violations if v["type"] == "clearance"]
+                       if data.get("coordinate_units") == "mm" else None),
         "signatures": [violation_signature(v) for v in error_violations],
         "unconnected": len(data.get("unconnected_items", [])),
         "unconnected_nets": open_nets(data.get("unconnected_items", [])),
@@ -2191,6 +2298,9 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     stages["original"] = round(time.perf_counter() - t_stage, 3)
     if router_report is not None:
         result["router"] = router_report
+        comparison = compare_clearances(router_report, result["drc"], baseline)
+        if comparison is not None:
+            result["checker_comparison"] = comparison
         # What KiCad counts open and the router's report does not name (plan item 37).
         result["open_not_reported"] = open_not_reported(result["drc"].get("unconnected_nets", {}), result["router"],
                                                         pour_nets)

@@ -18,6 +18,7 @@
 #include "kr/board.hpp"
 #include "kr/current_sizing.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/power_stage_pours.hpp"
 
 namespace kr {
 
@@ -63,7 +64,7 @@ struct PlannedPlaneZone {
     double min_thickness_um = 200.0;
     double thermal_gap_um = 250.0;
     double thermal_bridge_width_um = 300.0;
-    std::string connect_pads_mode = "thermal";        // "thermal" or "yes"
+    std::string connect_pads_mode = "thermal";        // "thermal", "yes", or "thru_hole_only"
     double copper_thickness_um = 35.0;
     std::string copper_thickness_source = "default";  // "stackup" or "default"
     // Simple non-self-intersecting zone outline polygon in DSN coordinates (um, y up).
@@ -89,6 +90,14 @@ struct PlannedPlaneZone {
     int starved_thermals_detected = 0;
     int starved_thermals_relaxed = 0;
     int starved_thermals_upgraded = 0;
+    // Terminal-aware power-stage bridge & multilayer zone family metadata (Item 192).
+    std::string zone_name;
+    std::string family_id;
+    std::vector<int> layers;
+    std::vector<std::string> layer_names;
+    std::vector<std::string> required_pads;
+    std::optional<int> max_load_vias;
+    double min_neck_um = 0.0;
 };
 
 struct SolidConnectPadOverride {
@@ -142,6 +151,8 @@ struct PowerPlanePlanReport {
     std::vector<ThermalReliefPadOverride> thermal_pad_overrides;
     std::vector<SplitBridgeChannel> split_bridge_channels;
     std::vector<PlannedPlaneZone> zones;
+    std::vector<PowerStageTransferCluster> transfer_clusters;
+    std::vector<ZoneFamilySpec> resolved_zone_families;
     std::vector<std::string> notes;
 };
 

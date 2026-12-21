@@ -6,6 +6,7 @@
 Usage:
   python3 tools/compare_routes.py A.kicad_pcb B.kicad_pcb [--labels ours,theirs] [--md FILE] [--json FILE]
       [--paths] [--gap-mm 0.2] [--vias] [--escape-mm 2.0] [--planes-from ORIGINAL.kicad_pcb]
+  python3 tools/compare_routes.py survey ORIGINAL.kicad_pcb ROUTED.kicad_pcb
   python3 tools/compare_routes.py dump BOARD.kicad_pcb BOARD.routes.json
   python3 tools/compare_routes.py explain REPORT.json [--md FILE]
 
@@ -27,6 +28,7 @@ A and B are the same board routed by two routers (for example the `*.routed.kica
   zone (--planes-from, a plane net) or a signal net. A net whose pads are all through-hole needs
   no via to reach a pad, so its vias are listed apart.
 
+`survey` prints the designer comparison as JSON. Supply two copies of the same board.
 `dump` writes what was read from a board as JSON, and a `.json` path is accepted wherever a
 board is: the comparison itself never needs KiCad. `explain` groups the unrouted connections of
 a hyperroute `--report` written with `--explain-unrouted` by cause.
@@ -39,7 +41,10 @@ import heapq
 import json
 import math
 import os
+import re
 import sys
+
+import route_quality
 
 
 # ---------------------------------------------------------------------------------------------
@@ -200,11 +205,140 @@ def check_same_board(a, b):
     return problems
 
 
+def quality(board):
+    return route_quality.measure(board, islands, _arc_geom)
+
+
+_GROUP_ORDER = ("ground", "power", "clock", "diff_pair", "bus", "signal")
+
+
+def classify_net_group(net_name, plane_nets=(), custom_groups=None):
+    """Classify a net name into a deterministic survey group."""
+    if custom_groups and net_name in custom_groups:
+        return custom_groups[net_name]
+    upper = (net_name or "").upper()
+    if any(tok in upper for tok in ("GND", "VSS", "0V")):
+        return "ground"
+    if (net_name in plane_nets or upper.startswith("+") or
+            any(tok in upper for tok in ("VCC", "VDD", "VIN", "VBUS", "VBAT", "VSYS", "3V3", "5V", "PWR"))):
+        return "power"
+    if any(tok in upper for tok in ("CLK", "CLOCK", "SCK", "SCLK", "MCLK", "XTAL", "OSC")):
+        return "clock"
+    if re.search(r"(?:_P|_N|\+|-|_DP|_DN|_DP\d+|_DN\d+)$", upper) and len(upper) > 2:
+        return "diff_pair"
+    if re.search(r"(?:[A-Z_]+)\d+$", upper) and not upper.startswith("NET-("):
+        return "bus"
+    return "signal"
+
+
+def net_group_table(result, plane_nets=(), custom_groups=None):
+    """Aggregate before/after routed counts, track length (mm), and vias by net group."""
+    planes = set(plane_nets or ())
+    buckets = {}
+    for row in result["nets"]:
+        grp = classify_net_group(row["net"], planes, custom_groups)
+        b = buckets.setdefault(grp, {
+            "group": grp,
+            "nets": 0,
+            "connections": 0,
+            "a_routed": 0,
+            "b_routed": 0,
+            "a_track_mm": 0.0,
+            "b_track_mm": 0.0,
+            "a_vias": 0,
+            "b_vias": 0,
+        })
+        sa, sb = row["a"], row["b"]
+        b["nets"] += 1
+        b["connections"] += sa["connections"]
+        b["a_routed"] += sa["routed"]
+        b["b_routed"] += sb["routed"]
+        b["a_track_mm"] += sa["track_mm"]
+        b["b_track_mm"] += sb["track_mm"]
+        b["a_vias"] += sa["vias"]
+        b["b_vias"] += sb["vias"]
+
+    order_idx = {name: i for i, name in enumerate(_GROUP_ORDER)}
+    rows = []
+    for grp in sorted(buckets, key=lambda g: (order_idx.get(g, len(_GROUP_ORDER)), g)):
+        b = buckets[grp]
+        b["a_track_mm"] = round(b["a_track_mm"], 3)
+        b["b_track_mm"] = round(b["b_track_mm"], 3)
+        b["delta_track_mm"] = round(b["b_track_mm"] - b["a_track_mm"], 3)
+        b["delta_vias"] = b["b_vias"] - b["a_vias"]
+        rows.append(b)
+    return rows
+
+
+def localize_zone_drc_violations(drc_report, board):
+    """Localize KiCad DRC zone violations to the nearest pad of the net instead of the first zone corner."""
+    nets = board.get("nets", {})
+    localized = []
+    for viol in drc_report.get("violations", []):
+        vtype = viol.get("type", "")
+        desc = viol.get("description", "")
+        items = viol.get("items", []) or []
+        is_zone_viol = ("zone" in vtype.lower() or "copper_sliver" in vtype.lower() or
+                        any("zone" in (it.get("description", "") or "").lower() for it in items))
+        entry = dict(viol)
+        if not is_zone_viol or not items:
+            localized.append(entry)
+            continue
+
+        pos = items[0].get("pos") or {}
+        rx, ry = pos.get("x"), pos.get("y")
+        if rx is None or ry is None:
+            localized.append(entry)
+            continue
+
+        # Identify net name from violation metadata or item description (`[NET]`).
+        net_name = viol.get("net") or ""
+        if not net_name:
+            for it in items:
+                m = re.search(r"\[([^\]]+)\]", it.get("description", "") or "")
+                if m and m.group(1) in nets:
+                    net_name = m.group(1)
+                    break
+        if not net_name or net_name not in nets:
+            localized.append(entry)
+            continue
+
+        pads = nets[net_name].get("pads", [])
+        if not pads:
+            localized.append(entry)
+            continue
+
+        layer = viol.get("layer") or ""
+        best_same = None
+        best_any = None
+        for pad in sorted(pads, key=lambda p: (pad_key(p), p.get("x", 0.0), p.get("y", 0.0))):
+            d = math.hypot(pad["x"] - rx, pad["y"] - ry)
+            if best_any is None or d < best_any[0] - 1e-9:
+                best_any = (d, pad)
+            if layer and layer in (pad.get("layers") or []):
+                if best_same is None or d < best_same[0] - 1e-9:
+                    best_same = (d, pad)
+        chosen = best_same or best_any
+        if chosen is not None:
+            dist_mm, pad = chosen
+            entry["original_pos"] = {"x": rx, "y": ry}
+            entry["localized_pos"] = {"x": pad["x"], "y": pad["y"]}
+            entry["nearest_pad"] = pad_key(pad)
+            entry["distance_from_reported_mm"] = round(dist_mm, 3)
+            entry["localized_to_pad"] = True
+            entry["net"] = net_name
+            entry["description"] = desc
+        localized.append(entry)
+    return localized
+
+
 def compare(a, b):
     """Per-net and per-connection comparison of two routed copies of one board.
 
-    Returns {"problems", "totals": [A, B], "nets": [...], "missed": [...]}. `nets` has a row for
-    every net both boards have; `missed` one row per connection either router left unrouted,
+    Returns {"problems", "totals": [A, B], "nets": [...], "net_groups": [...], "missed": [...],
+    "quality": [A, B]}. Each quality report gives the board totals and the results for each net class.
+    `nets` has a row for every net both boards have; `net_groups` aggregates before/after length
+    and vias by net group; `missed` has one row per connection either router left unrouted,
     with `missed_by` (0 for A, 1 for B) and `other_routed`."""
     problems = check_same_board(a, b)
     nets, missed = [], []
@@ -220,7 +354,11 @@ def compare(a, b):
                                "pad_b": pad_key(mine["pads"][j]), "i": i, "j": j, "mm": d,
                                "at": [mine["pads"][i]["x"], mine["pads"][i]["y"]],
                                "other_routed": joined(other, i, j)})
-    return {"problems": problems, "totals": [board_stats(a), board_stats(b)], "nets": nets, "missed": missed}
+    planes = set(a.get("zone_nets", [])) | set(b.get("zone_nets", []))
+    res = {"problems": problems, "totals": [board_stats(a), board_stats(b)], "nets": nets, "missed": missed}
+    res["net_groups"] = net_group_table(res, planes)
+    res["quality"] = [quality(board) for board in (a, b)]
+    return res
 
 
 # ---------------------------------------------------------------------------------------------
@@ -817,11 +955,69 @@ def _median(values):
 # Reading boards. Only load_board touches KiCad.
 # ---------------------------------------------------------------------------------------------
 
+def _survey_board(path):
+    """Measure tracks on all nets. Use the actual arc length and the canonical layer names."""
+    import kicad_noswig as ns
+
+    with open(path, encoding="utf-8") as f:
+        board = ns.parse_board(f.read())
+    widths = []
+    by_net = {}
+    total = wide = inner = 0.0
+    for t in board["tracks"]:
+        start, end = t["start_nm"], t["end_nm"]
+        if t["kind"] == "arc":
+            length = track_len({"x1": start[0], "y1": start[1], "mid": t["mid_nm"],
+                                "x2": end[0], "y2": end[1]})
+        else:
+            length = math.dist(start, end)
+        if not length:
+            continue
+        width = t["width_nm"]
+        widths.append(width)
+        if t["net"]:
+            by_net.setdefault(t["net"], []).append(width)
+        total += length
+        if width >= 400000:
+            wide += length
+        if t["layer"] not in ("F.Cu", "B.Cu"):
+            inner += length
+    stats = {
+        "width_mm": [v / 1e6 for v in (min(widths), _median(widths), max(widths))] if widths else None,
+        "wide_share": wide / total if total else None,
+        "inner_share": inner / total if total else None,
+        "vias": len(board["vias"]),
+    }
+    return stats, {net: _median(values) for net, values in by_net.items()}
+
+
+def designer_parity(original, routed):
+    """Compare two copies of one board. A net needs track on both copies to have a width change."""
+    designer, before = _survey_board(original)
+    result, after = _survey_board(routed)
+    common = before.keys() & after.keys()
+    return {"designer": designer, "routed": result, "common_nets": len(common),
+            "narrower_nets": sum(after[n] < before[n] for n in common) if common else None,
+            "via_ratio": result["vias"] / designer["vias"] if designer["vias"] else None}
+
+
 def load_board(path):
     """Read the copper graph, with one vertex per pad, via or track."""
     import kicad_noswig as ns
     counts = ns.read_for_scoring(path)
-    board = counts["board"]
+    return _graph(path, counts["board"], counts["unconnected_all"])
+
+
+def designer_quality(path):
+    """Read the saved copper without a second DRC run or a zone refill."""
+    import kicad_noswig as ns
+    with open(path, encoding="utf-8") as f:
+        board = ns.parse_board(f.read(), board_path=path)
+    return quality(_graph(path, board, None))
+
+
+def _graph(path, board, unconnected):
+    import kicad_noswig as ns
     names = board["canonical_to_dsn"]
     mm = 1e-6
     nets, ids = {}, {}
@@ -856,6 +1052,9 @@ def load_board(path):
             row["mid"] = [v * mm for v in track["mid_nm"]]
         row["length"] = track_len(row)
         add(track, "tracks", row)
+    for name, net in nets.items():
+        classes = board["net_to_classes"].get(name, ["Default"])
+        net["class_name"] = ",".join(sorted(classes, key=lambda c: (board["classes_by_name"][c]["priority"], c)))
     links = []
     ns.pad_components(board, links=links)
     pairs = {(a["net"], *sorted((ids[id(a)], ids[id(b)]))) for a, b in links}
@@ -864,7 +1063,7 @@ def load_board(path):
     zones = sorted({z["net"] for z in board["zones"] if not z["is_rule_area"] and z["net"]})
     return {"board": os.path.splitext(os.path.basename(path))[0],
             "layers": [names[layer] for layer in board["copper_canonical"]], "zone_nets": zones,
-            "kicad_unconnected": counts["unconnected_all"], "nets": nets}
+            "kicad_unconnected": unconnected, "nets": nets}
 
 
 def read_board(path):
@@ -906,6 +1105,8 @@ def render(a, b, result, labels, show_paths=False, via_rows=None, top=40):
     out.append(f"| track (mm) | {ta['track_mm']:.0f} | {tb['track_mm']:.0f} |")
     out.append(f"| track segments | {ta['segments']} | {tb['segments']} |")
     out.append(f"| track per layer (mm) | {_layers_text(ta['layers'])} | {_layers_text(tb['layers'])} |")
+    if result.get("quality"):
+        out += [""] + route_quality.table(zip(labels, result["quality"]))
     for board, label in ((a, la), (b, lb)):
         k = board.get("kicad_unconnected")
         if k is not None and k != _unrouted_own(board):
@@ -960,6 +1161,18 @@ def render(a, b, result, labels, show_paths=False, via_rows=None, top=40):
             ra, rb = va["per_net"].get(n), vb["per_net"].get(n)
             cell = lambda r: "0" if r is None else f"{r['vias']} ({r['escape']}, {r['mid_route']})" + (" th only" if r["th_only"] else "")  # noqa: E731
             out.append(f"| {n} | {(ra or rb)['kind']} | {cell(ra)} | {cell(rb)} |")
+    groups = result.get("net_groups") or net_group_table(
+        result, set(a.get("zone_nets", [])) | set(b.get("zone_nets", []))
+    )
+    if groups:
+        out += ["", "## Per-net-group length and vias", "",
+                f"| net group | nets | {la} mm | {lb} mm | delta mm | {la} vias | {lb} vias | delta vias |",
+                "|---|---|---|---|---|---|---|---|"]
+        for g in groups:
+            out.append(
+                f"| {g['group']} | {g['nets']} | {g['a_track_mm']:.1f} | {g['b_track_mm']:.1f} | "
+                f"{g['delta_track_mm']:+.1f} | {g['a_vias']} | {g['b_vias']} | {g['delta_vias']:+d} |"
+            )
     diff = [n for n in result["nets"] if n["a"]["routed"] != n["b"]["routed"] or n["a"]["vias"] != n["b"]["vias"]
             or abs(n["a"]["track_mm"] - n["b"]["track_mm"]) >= 0.05
             or _layer_diff_mm(n["a"]["layers"], n["b"]["layers"]) >= 0.05]
@@ -990,6 +1203,12 @@ def _write(path, text):
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] == "survey":
+        if len(argv) != 3:
+            print(__doc__)
+            return 2
+        print(json.dumps(designer_parity(argv[1], argv[2])))
+        return 0
     if argv and argv[0] == "dump":
         if len(argv) != 3:
             print(__doc__)
