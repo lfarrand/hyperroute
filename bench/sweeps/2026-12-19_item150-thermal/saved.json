@@ -18,7 +18,9 @@
     "num_layers": 2,
     "layer_names": ["F.Cu", "B.Cu"],
     "layer_thickness_um": [35, 35],
-    "dielectric_um": [1510]
+    "dielectric_um": [1510],
+    "grid_pitch_disclosure": "Peak linear (A/mm) and area (A/mm^2) current densities depend on solver grid pitch (dx=0.250 mm, dy=0.250 mm; values shift between 0.2 mm and 0.1 mm grids).",
+    "nonstandard_assumptions": []
   },
   "solver": {
     "max_pcg_iters": 20000,
@@ -26,26 +28,26 @@
     "geometric_multigrid": true,
     "project_diagonal_tracks": false,
     "thermal_multigrid_levels": 8,
-    "dc": [{"net": "Net-(P4-P1)", "multigrid_levels": 6, "pcg_iters": 13, "pcg_rel_residual": 4.9237448410418362e-11}],
+    "dc": [{"net": "Net-(P4-P1)", "multigrid_levels": 6, "pcg_iters": 13, "pcg_rel_residual": 5.2974407334285532e-11}],
     "coupling_iters": 2,
-    "final_coupling_delta_c": 1.23421273e-11,
+    "final_coupling_delta_c": 1.29318778e-11,
     "thermal_pcg_iters": 11,
-    "thermal_pcg_rel_residual": 2.741253872608399e-10
+    "thermal_pcg_rel_residual": 2.7440716365947464e-10
   },
   "energy_balance": {
-    "q_in_w": 7.31562355e-05,
+    "q_in_w": 7.38733659e-05,
     "q_parts_w": 0,
-    "q_joule_w": 7.31562355e-05,
-    "q_out_w": 7.31562355e-05,
-    "q_conv_top_w": 3.59987093e-05,
-    "q_conv_bot_w": 3.71575262e-05,
+    "q_joule_w": 7.38733659e-05,
+    "q_out_w": 7.38733659e-05,
+    "q_conv_top_w": 3.63523478e-05,
+    "q_conv_bot_w": 3.75210181e-05,
     "q_dirichlet_w": 0,
-    "rel_err": 3.43261903e-11
+    "rel_err": 3.37992369e-11
   },
   "temperature": {
-    "min_temp_c": 25.0007329,
-    "max_temp_c": 25.0100043,
-    "max_rise_c": 0.0100043325,
+    "min_temp_c": 25.0007285,
+    "max_temp_c": 25.0101619,
+    "max_rise_c": 0.0101618669,
     "hottest_layer": 1,
     "hottest_x_um": 145693.375,
     "hottest_y_um": 124275.391
@@ -55,14 +57,14 @@
     {
       "net": "Net-(P4-P1)",
       "current_a": 0.1,
-      "max_current_density_a_mm2": 4.57241133,
+      "max_current_density_a_mm2": 4.55498568,
       "max_j_layer": 1,
       "max_j_x_um": 145693.375,
       "max_j_y_um": 127772.263,
-      "voltage_drop_v": 0.000731562355,
-      "effective_resistance_ohm": 0.00731562355,
-      "total_joule_w": 7.31562355e-05,
-      "hottest_point_c": 25.0100043,
+      "voltage_drop_v": 0.000738733659,
+      "effective_resistance_ohm": 0.00738733659,
+      "total_joule_w": 7.38733659e-05,
+      "hottest_point_c": 25.0101619,
       "hottest_layer": 1,
       "hottest_x_um": 145693.375,
       "hottest_y_um": 124275.391,

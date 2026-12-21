@@ -1,6 +1,6 @@
 # Item 150. Check the steady thermal model
 
-19 December 2026. HyperRoute solver at `45cd6f567db40713e75d40b4d59ea4ed312948ec`.
+19 December 2026. Original reference cases at `45cd6f567db40713e75d40b4d59ea4ed312948ec`.
 Native Windows x64, MSVC 19.52.37032.0, Release. All temperatures are **simulated**.
 There is no measurement of a physical board here. Do not use these results to approve a part rating.
 
@@ -123,27 +123,153 @@ The reader found 59 tracks, 33 pads, one pour and no vias. Use the solver's
 rectangular domain, two 35 µm layers and 1,510 µm of dielectric. Apply a **synthetic**
 0.1 A from P4 pin 1 to U1 pin 9. The [coupled result](saved.json) uses the
 multigrid option without the bottleneck calculation. The 250 µm request
-gave 200 × 179 × 2 = 71,600 cells. The two iterations gave 73.1562 µW of heat,
-a peak rise of 0.01000 K and relative energy error 3.43 × 10⁻¹¹.
+gave 200 × 179 × 2 = 71,600 cells. The two iterations gave 73.8734 µW of heat,
+a peak rise of 0.01016 K and a relative heat imbalance of 3.38 × 10⁻¹¹.
 
-Run these commands from the repository root in an x64 Visual Studio developer
-command prompt. Use a new external build directory. FieldCraft writes the
-three input scripts and probe CSV files in that directory.
+Item 188 (`f2ce6a21`) changed the minimum copper fill for thin tracks.
+The center line must cross the cell for the minimum to apply.
+The previous check extended the cell by half the track width.
+A separate build with only the previous check restored the original 73.1562 µW and 0.01000 K rise.
+The current replay uses the item 188 check.
+
+## Native Windows resource record (21 December 2026)
+
+**PC in use — functional resource record, no speed claim.** Lee's PC ran Windows 11 Pro
+on an AMD Ryzen 9 9950X3D2 (16 cores, 32 threads). The build used commit
+`c6596e1bcb76281ca27824fd0cd5ed794c8e121d`, MSVC 19.52.37032.0, x64 Release and ordinary pages.
+The PC used the High performance power plan.
+The process read the installed KiCad 10.0.9 board with the SHA-256 above.
+It used the original routes and the **synthetic 0.1 A** load.
+
+| Quantity | Value |
+|---|---:|
+| Grid | 200 × 179 × 2 = 71,600 cells |
+| Windows process peak working set (`PeakWorkingSetSize`) | 41,865,216 B (40,884 KiB) |
+| Elapsed wall time, one invocation | 12.963070 s |
+| Cell arrays in the result | 1,790,000 B |
+| Relative heat imbalance | `3.37992369e-11` (limit `1e-10`) |
+
+The thermal array uses 8 B per cell (572,800 B). The DC arrays use 17 B per cell (1,217,200 B).
+Each cell has one byte for the active flag and two 8 B values for voltage and Joule heat.
+The array total excludes allocation overhead, solver workspace and the executable.
+The Windows peak includes all resident pages of the process.
+
+A second run with the replay script used 41,213,952 B at peak and took 11.994773 s.
+Both runs gave identical JSON while the PC was in use.
+
+**Decision 39.** All temperatures are simulations. The ambient temperature is 25 °C.
+The film coefficient is 10 W/(m²·K) on each face.
+No hardware measurement validates these results. Do not use these results to certify a part for its rated limit.
+Item 155 covers hardware validation.
+
+### Replay on Windows
+
+Run these commands from the repository root in an x64 Visual Studio developer command prompt.
+Use a new external build directory. Set `FC` to the location of FieldCraft 0.9.1.
 
 ```bat
 set "B=D:\hr-build-150"
 set "V=%CD%\bench\sweeps\2026-12-19_item150-thermal"
 set "FC=D:\fieldcraft-0.9.1-windows-x64\fieldcraft-cli.exe"
-cmake -S . -B "%B%" -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build "%B%" --target kr_tests -j 2
-"%B%\tests\kr_tests.exe" "[item150]" -s
-cl /nologo /std:c++20 /EHsc /O2 /MD /fp:strict /I include "%V%\saved.cpp" "%B%\kr_core.lib" /Fo"%B%\saved.obj" /Fe:"%B%\saved.exe"
+set "PCB=%ProgramFiles%\KiCad\10.0\share\kicad\demos\ecc83\ecc83-pp.kicad_pcb"
+cmake -S . -B "%B%" -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON
+cmake --build "%B%" --target kr_tests -j 3
+"%B%\tests\kr_tests.exe" "[item150],[thermal_dc],[golden]"
+cl /nologo /std:c++20 /EHsc /O2 /MD /WX /fp:strict /I include "%V%\saved.cpp" "%B%\kr_core.lib" /Fo"%B%\saved.obj" /Fe:"%B%\saved.exe"
 cd /d "%B%"
 python "%V%\fieldcraft.py" "%FC%"
-saved.exe "%ProgramFiles%\KiCad\10.0\share\kicad\demos\ecc83\ecc83-pp.kicad_pcb" > replay.json
+saved.exe "%PCB%" > replay.json
+fc.exe /b replay.json "%V%\saved.json"
 ```
 
-**Linux verification (20 December 2026).** Built `kr_tests` and `saved.cpp` in native
+For the resource check, save this code as `measure.py` in the build directory.
+In the same command prompt, use `python measure.py` in place of the last two commands.
+The clock starts before process creation and stops when the process exits.
+Read the Windows counter before Python closes the process handle.
+
+```python
+import ctypes as c
+import os
+from pathlib import Path
+import subprocess
+import time
+
+class Counters(c.Structure):
+    _fields_ = [("cb", c.c_uint32), ("PageFaultCount", c.c_uint32),
+                ("PeakWorkingSetSize", c.c_size_t), ("rest", c.c_size_t * 7)]
+
+info = Counters(c.sizeof(Counters))
+read = c.WinDLL("psapi", use_last_error=True).GetProcessMemoryInfo
+read.argtypes = [c.c_void_p, c.POINTER(Counters), c.c_uint32]
+with open("replay.json", "wb") as out:
+    start = time.perf_counter()
+    with subprocess.Popen([Path.cwd() / "saved.exe", os.environ["PCB"]], stdout=out) as proc:
+        code = proc.wait()
+        elapsed = time.perf_counter() - start
+        if code:
+            raise SystemExit(code)
+        if not read(int(proc._handle), c.byref(info), info.cb):
+            raise c.WinError(c.get_last_error())
+print(info.PeakWorkingSetSize, "B", elapsed, "s")
+if Path("replay.json").read_bytes() != (Path(os.environ["V"]) / "saved.json").read_bytes():
+    raise SystemExit("The JSON files differ.")
+```
+
+### Replay on Linux
+
+Use the same board file. Set `PCB` to its absolute path.
+Run these Bash commands from the repository root on the native Ubuntu file system.
+Use the Ubuntu Catch2 3.4.0 package. The three object files contain all cases with the specified tags.
+
+```bash
+B=../item150-clang
+V=bench/sweeps/2026-12-19_item150-thermal
+cmake -S . -B "$B" -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON \
+  -DCMAKE_CXX_COMPILER=clang++-18 -DCMAKE_CXX_FLAGS="-Werror -Wshadow"
+objects=(tests/CMakeFiles/kr_tests.dir/test_{thermal_verification,thermal_dc,golden}.cpp.o)
+ninja -C "$B" -j 3 kr_core "${objects[@]}"
+(cd "$B" && clang++-18 -O3 -Werror -Wshadow "${objects[@]}" libkr_core.a \
+  -lCatch2Main -lCatch2 -pthread -o kr_tests)
+"$B/kr_tests" "[item150],[thermal_dc],[golden]"
+clang++-18 -std=c++20 -O3 -Werror -Wshadow -Wall -Wextra -Wpedantic -ffp-contract=off \
+  -Iinclude "$V/saved.cpp" "$B/libkr_core.a" -pthread -o "$B/saved"
+"$B/saved" "$PCB" > "$B/replay.json"
+cmp "$B/replay.json" "$V/saved.json"
+sha256sum "$B/replay.json"
+```
+
+For GCC 13.3.0, build only the thermal solver and its dependencies in a separate directory.
+Use the same board and the same `V` variable.
+
+```bash
+B=../item150-gcc
+cmake -S . -B "$B" -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON \
+  -DCMAKE_CXX_COMPILER=g++ -DCMAKE_CXX_FLAGS="-Werror -Wsequence-point"
+core=(board board_input current_infer current_sizing dc_cases dsn_reader geometry kicad_pcb
+      operating_power part_data placement_io sexpr thermal_dc via_spans vmin_signoff workflow_parity)
+objects=()
+for unit in "${core[@]}"; do objects+=("CMakeFiles/kr_core.dir/src/$unit.cpp.o"); done
+tests=(tests/CMakeFiles/kr_tests.dir/test_{thermal_verification,thermal_dc}.cpp.o)
+ninja -C "$B" -j 3 "${objects[@]}" "${tests[@]}"
+(cd "$B" && ar rcs libthermal.a "${objects[@]}" && g++ -O3 -Werror -Wsequence-point \
+  "${tests[@]}" libthermal.a -lCatch2Main -lCatch2 -pthread -o thermal_tests)
+"$B/thermal_tests" "[item150],[thermal_dc]"
+g++ -std=c++20 -O3 -Werror -Wsequence-point -Wall -Wextra -Wpedantic -ffp-contract=off \
+  -Iinclude "$V/saved.cpp" "$B/libthermal.a" -pthread -o "$B/saved"
+"$B/saved" "$PCB" > "$B/replay.json"
+cmp "$B/replay.json" "$V/saved.json"
+```
+
+MSVC on Windows and Clang 18.1.3 and GCC 13.3.0 on WSL Ubuntu produced identical bytes.
+The current report adds `grid_pitch_disclosure` and `nonstandard_assumptions`.
+
+The SHA-256 of [saved.json](saved.json) is
+`4e0f3df22536a633e2d1775bb4ec0deac82ab3840860c654a82d369e605096bb`.
+
+### Earlier Linux record (20 December 2026)
+
+This record predates item 188. Use the [original JSON](https://github.com/lfarrand/hyperroute/blob/775ecb1ff881379e7707ebe66c5c9bf62b96b8f9/bench/sweeps/2026-12-19_item150-thermal/saved.json) for this run.
+Built `kr_tests` and `saved.cpp` in native
 WSL Ubuntu `ext4` with `clang++-18` 18.1.3 (Release, `-DKR_WERROR=ON`, `-ffp-contract=off`).
 All `[item150]` (120 assertions), `[thermal_dc]` (463 assertions) and `[golden]`
 (32 assertions) Catch2 tests passed with zero warnings and reproduced the plate,
@@ -155,10 +281,3 @@ used `1,790,000 B` (`572,800 B` for `thermal_result.cell_temp_c` and
 Linux process peak RSS (`/usr/bin/time -v`) was `40,812 KiB` and `40,532 KiB`
 across two runs (`VmHWM` `40,856 KiB`, post-solve `VmRSS` `23,248 KiB`).
 Elapsed wall time was `3.44 s` and `3.18 s` (WSL Ubuntu, PC in use — no speed claim).
-
-**Still open.** Record elapsed time and Windows process peak memory for this same
-saved-board command on Lee's PC against the cell count. Use an exclusive
-[PC slot](../../../docs/BENCHMARKS.md#pc-timing-protocol), ordinary pages,
-a discarded warm-up and the power and sleep checks. Record the executable
-revision, compiler, board hash, load and repeat results. Check that the grid,
-heat and convergence match. No exclusive-PC timing run has occurred yet.

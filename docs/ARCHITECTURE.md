@@ -110,8 +110,9 @@ Each difference is 100 × (simulated rise − reference rise) / reference rise.
 
 On each grid, the plate means agree with the energy balance within 0.000001 K.
 The disc error exceeds 5% even at 0.10 mm. Only these two cases determine the need for item 151.
+
 The separate trace comparison with FieldCraft 0.9.1 gives a maximum difference of 0.91715 K (1.4444%).
-All temperatures are simulations. Item 155 covers hardware validation. Do not use these results to approve a part rating.
+All temperatures are simulations. Item 155 covers hardware validation. Do not use these results to certify a part for its rated limit.
 
 ## Placement intent (item 102)
 
