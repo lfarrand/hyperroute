@@ -1245,6 +1245,180 @@ void parse_zone_families(const JsonValue& array, RoutingPlan& plan, std::vector<
     }
 }
 
+// A list of string pairs, such as [["1", "15"]].
+void parse_string_pairs(const JsonValue& array, const std::string& path,
+                        std::vector<std::pair<std::string, std::string>>& out, std::vector<PlanValidationError>& errors) {
+    if (array.kind != JsonValue::Kind::Array) {
+        push_err(errors, path, "expected an array of pairs", &array);
+        return;
+    }
+    for (std::size_t i = 0; i < array.arr_val.size(); ++i) {
+        const JsonValue& v = array.arr_val[i];
+        std::vector<std::string> names;
+        if (!read_string_array(v, index_path(path, i), names, errors)) continue;
+        if (names.size() == 2) out.emplace_back(names[0], names[1]);
+        else push_err(errors, index_path(path, i), "expected two names", &v);
+    }
+}
+
+// Call `read(key, value, key path)` for each field. It returns false for an unknown key.
+template <typename Read>
+void parse_object_array(const JsonValue& array, const std::string& path, std::string_view what,
+                        std::initializer_list<std::string_view> keys, std::vector<PlanValidationError>& errors,
+                        Read read) {
+    if (array.kind != JsonValue::Kind::Array) {
+        push_err(errors, path, "expected an array", &array);
+        return;
+    }
+    for (std::size_t i = 0; i < array.arr_val.size(); ++i) {
+        const JsonValue& obj = array.arr_val[i];
+        const auto item_path = index_path(path, i);
+        if (obj.kind != JsonValue::Kind::Object) {
+            push_err(errors, item_path, "expected a " + std::string(what) + " object", &obj);
+            continue;
+        }
+        const auto field = read();
+        for (std::size_t k = 0; k < obj.obj_keys.size(); ++k) {
+            const auto kp = join_path(item_path, obj.obj_keys[k]);
+            if (!field(obj.obj_keys[k], obj.obj_vals[k], kp))
+                push_unknown_key(errors, kp, obj.obj_vals[k], std::string(what) + " field", obj.obj_keys[k], keys);
+        }
+    }
+}
+
+void parse_protection_checks(const JsonValue& array, std::vector<ProtectionCheckSpec>& out,
+                             std::vector<PlanValidationError>& errors) {
+    const auto read_switches = [&](const JsonValue& v, const std::string& path, std::vector<ProtectionSwitchSpec>& to) {
+        parse_object_array(v, path, "protection switch", {"ref", "pairs", "source"}, errors, [&] {
+            to.emplace_back();
+            return [&](const std::string& key, const JsonValue& value, const std::string& kp) {
+                if (key == "ref") read_string(value, kp, to.back().ref, errors);
+                else if (key == "pairs") parse_string_pairs(value, kp, to.back().pairs, errors);
+                else if (key == "source") read_string(value, kp, to.back().source, errors);
+                else return false;
+                return true;
+            };
+        });
+    };
+    const auto read_parts = [&](const JsonValue& v, const std::string& path, std::vector<ProtectionPartSpec>& to) {
+        parse_object_array(v, path, "protection part", {"ref", "kind", "pairs", "source"}, errors, [&] {
+            to.emplace_back();
+            return [&](const std::string& key, const JsonValue& value, const std::string& kp) {
+                if (key == "ref") read_string(value, kp, to.back().ref, errors);
+                else if (key == "kind") read_string(value, kp, to.back().kind, errors);
+                else if (key == "pairs") parse_string_pairs(value, kp, to.back().pairs, errors);
+                else if (key == "source") read_string(value, kp, to.back().source, errors);
+                else return false;
+                return true;
+            };
+        });
+    };
+    const auto read_states = [&](const JsonValue& v, const std::string& path, std::vector<ProtectionStateSpec>& to) {
+        parse_object_array(v, path, "protection state", {"state", "exposed", "protected", "switches", "required"}, errors, [&] {
+            to.emplace_back();
+            return [&](const std::string& key, const JsonValue& value, const std::string& kp) {
+                if (key == "state") read_string(value, kp, to.back().state, errors);
+                else if (key == "exposed") read_string_array(value, kp, to.back().exposed, errors);
+                else if (key == "protected") read_string_array(value, kp, to.back().protected_pins, errors);
+                else if (key == "switches") read_switches(value, kp, to.back().switches);
+                else if (key == "required") parse_string_pairs(value, kp, to.back().required, errors);
+                else return false;
+                return true;
+            };
+        });
+    };
+    parse_object_array(array, "protection_checks", "protection check", {"name", "source", "parts", "states"}, errors, [&] {
+        out.emplace_back();
+        return [&](const std::string& key, const JsonValue& value, const std::string& kp) {
+            if (key == "name") read_string(value, kp, out.back().name, errors);
+            else if (key == "source") read_string(value, kp, out.back().source, errors);
+            else if (key == "parts") read_parts(value, kp, out.back().parts);
+            else if (key == "states") read_states(value, kp, out.back().states);
+            else return false;
+            return true;
+        };
+    });
+}
+
+void validate_protection_checks(const std::vector<ProtectionCheckSpec>& checks,
+                                std::vector<PlanValidationError>& errors) {
+    const auto need = [&](const std::string& text, const std::string& path, std::string_view key) {
+        if (text.empty()) push_err(errors, join_path(path, key), std::string(key) + " must not be empty");
+    };
+    const auto need_unique = [&](const std::string& text, std::set<std::string>& seen, const std::string& path,
+                                 std::string_view key) {
+        need(text, path, key);
+        if (!text.empty() && !seen.insert(text).second)
+            push_err(errors, join_path(path, key), "duplicate " + std::string(key) + " '" + text + "'");
+    };
+    const auto check_pairs = [&](const std::vector<ProtectionPadPair>& pairs, const std::string& path) {
+        for (std::size_t i = 0; i < pairs.size(); ++i)
+            if (pairs[i].first.empty() || pairs[i].second.empty() || pairs[i].first == pairs[i].second)
+                push_err(errors, index_path(join_path(path, "pairs"), i), "expected two different pad names");
+    };
+    // Read the pins in the form "REF.PIN".
+    const auto pin_set = [&](const std::vector<std::string>& pins, const std::string& path, std::string_view key) {
+        std::set<std::string> out;
+        const auto pins_path = join_path(path, key);
+        if (pins.empty()) push_err(errors, pins_path, "at least one pin is required");
+        for (std::size_t i = 0; i < pins.size(); ++i) {
+            std::string ref, pin;
+            if (!split_protection_pin(pins[i], ref, pin)) push_err(errors, index_path(pins_path, i), "invalid pin reference");
+            else if (!out.insert(ref + "." + pin).second) push_err(errors, index_path(pins_path, i), "duplicate pin");
+        }
+        return out;
+    };
+    std::set<std::string> names;
+    for (std::size_t c = 0; c < checks.size(); ++c) {
+        const auto& check = checks[c];
+        const auto path = index_path("protection_checks", c);
+        need_unique(check.name, names, path, "name");
+        need(check.source, path, "source");
+        std::set<std::string> part_refs;
+        for (std::size_t i = 0; i < check.parts.size(); ++i) {
+            const auto& part = check.parts[i];
+            const auto pp = index_path(join_path(path, "parts"), i);
+            need_unique(part.ref, part_refs, pp, "ref");
+            need(part.source, pp, "source");
+            check_pairs(part.pairs, pp);
+            if (part.kind != "series" && part.kind != "shunt" && part.kind != "isolated")
+                push_err(errors, join_path(pp, "kind"), "expected series, shunt or isolated");
+            else if (part.kind == "isolated" && !part.pairs.empty())
+                push_err(errors, join_path(pp, "pairs"), "an isolated part has no pairs");
+        }
+        if (check.states.empty()) push_err(errors, join_path(path, "states"), "at least one state is required");
+        std::set<std::string> state_names;
+        for (std::size_t s = 0; s < check.states.size(); ++s) {
+            const auto& state = check.states[s];
+            const auto sp = index_path(join_path(path, "states"), s);
+            need_unique(state.state, state_names, sp, "state");
+            const auto exposed = pin_set(state.exposed, sp, "exposed");
+            const auto guarded = pin_set(state.protected_pins, sp, "protected");
+            for (const auto& pin : exposed)
+                if (guarded.count(pin)) push_err(errors, sp, "pin '" + pin + "' is exposed and protected");
+            std::set<std::string> switch_refs;
+            for (std::size_t i = 0; i < state.switches.size(); ++i) {
+                const auto& sw = state.switches[i];
+                const auto wp = index_path(join_path(sp, "switches"), i);
+                need_unique(sw.ref, switch_refs, wp, "ref");
+                need(sw.source, wp, "source");
+                check_pairs(sw.pairs, wp);
+                if (part_refs.count(sw.ref)) push_err(errors, join_path(wp, "ref"), "'" + sw.ref + "' is also in parts");
+            }
+            for (std::size_t i = 0; i < state.required.size(); ++i) {
+                const auto rp = index_path(join_path(sp, "required"), i);
+                std::string from_ref, from_pin, to_ref, to_pin;
+                if (!split_protection_pin(state.required[i].first, from_ref, from_pin) ||
+                    !exposed.count(from_ref + "." + from_pin))
+                    push_err(errors, rp, "the first pin must be in exposed");
+                if (!split_protection_pin(state.required[i].second, to_ref, to_pin) ||
+                    !guarded.count(to_ref + "." + to_pin))
+                    push_err(errors, rp, "the second pin must be in protected");
+            }
+        }
+    }
+}
+
 void parse_decoupling_loops(const JsonValue& array, RoutingPlan& plan, std::vector<PlanValidationError>& errors) {
     using Kind = JsonValue::Kind;
     if (array.kind != Kind::Array) {
@@ -3322,6 +3496,7 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) 
     validate_pin_constraints(plan, errors);
     validate_sense_taps(plan, errors);
     validate_channels(plan.channels, errors);
+    validate_protection_checks(plan.protection_checks, errors);
     validate_zone_families(plan, errors);
     if (plan.schema_version != kRoutingPlanSchemaVersion) {
         push_err(errors, "schema_version",
@@ -4147,6 +4322,8 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
             parse_decoupling_loops(v, res.plan, res.errors);
         } else if (k == "channels") {
             parse_channels(v, res.plan.channels, res.errors);
+        } else if (k == "protection_checks") {
+            parse_protection_checks(v, res.plan.protection_checks, res.errors);
         } else if (k == "zone_families") {
             parse_zone_families(v, res.plan, res.errors);
         } else if (k == "no_neckdown_classes") {
@@ -4162,7 +4339,7 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
             push_unknown_key(res.errors, k, v, "top-level key", k,
                              {"schema_version", "kind", "name", "description", "fab_tier", "pin_constraints",
                               "sense_taps", "decoupling_loops", "channels", "zone_families",
-                              "no_neckdown_classes", "gate_loops", "fail_fast", "stages"});
+                              "no_neckdown_classes", "gate_loops", "protection_checks", "fail_fast", "stages"});
         }
     }
 
@@ -4465,6 +4642,48 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
         }
         os << "\n  ],\n";
     }
+    if (!plan.protection_checks.empty()) {
+        const auto list = [&](const auto& items, const auto& write) {
+            os << "[";
+            for (std::size_t i = 0; i < items.size(); ++i) {
+                if (i) os << ", ";
+                write(items[i]);
+            }
+            os << "]";
+        };
+        const auto text = [&](const std::string& s) { os << json_escape(s); };
+        const auto pair = [&](const std::pair<std::string, std::string>& p) {
+            os << "[" << json_escape(p.first) << ", " << json_escape(p.second) << "]";
+        };
+        os << "  \"protection_checks\": ";
+        list(plan.protection_checks, [&](const ProtectionCheckSpec& check) {
+            os << "\n    {\"name\": " << json_escape(check.name) << ", \"source\": " << json_escape(check.source)
+               << ", \"parts\": ";
+            list(check.parts, [&](const ProtectionPartSpec& p) {
+                os << "{\"ref\": " << json_escape(p.ref) << ", \"kind\": " << json_escape(p.kind) << ", \"pairs\": ";
+                list(p.pairs, pair);
+                os << ", \"source\": " << json_escape(p.source) << "}";
+            });
+            os << ", \"states\": ";
+            list(check.states, [&](const ProtectionStateSpec& s) {
+                os << "\n      {\"state\": " << json_escape(s.state) << ", \"exposed\": ";
+                list(s.exposed, text);
+                os << ", \"protected\": ";
+                list(s.protected_pins, text);
+                os << ", \"switches\": ";
+                list(s.switches, [&](const ProtectionSwitchSpec& sw) {
+                    os << "{\"ref\": " << json_escape(sw.ref) << ", \"pairs\": ";
+                    list(sw.pairs, pair);
+                    os << ", \"source\": " << json_escape(sw.source) << "}";
+                });
+                os << ", \"required\": ";
+                list(s.required, pair);
+                os << "}";
+            });
+            os << "}";
+        });
+        os << ",\n";
+    }
     if (!plan.gate_loops.empty()) {
         os << "  \"gate_loops\": [\n";
         for (std::size_t gi = 0; gi < plan.gate_loops.size(); ++gi) {
@@ -4708,6 +4927,8 @@ std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
         throw std::invalid_argument("the plugin plan cannot represent sense_taps or decoupling_loops");
     if (!plan.channels.empty())
         throw std::invalid_argument("the plugin plan cannot represent channels");
+    if (!plan.protection_checks.empty())
+        throw std::invalid_argument("the plugin plan cannot represent protection_checks");
     if (!plan.zone_families.empty())
         throw std::invalid_argument("the plugin plan cannot represent zone_families");
     AutoPlanesStageParams ap;
