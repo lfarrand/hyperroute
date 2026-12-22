@@ -7,7 +7,8 @@ when one links to or names a file that is not there, when the plan's item number
 the plan's table and its item sections disagree about an item's status, when its "Order of work"
 list is not exactly the items that are not done, or when its dependency graph does not draw
 exactly those items with exactly the table's dependencies between them. STATUS.md repeats the
-order of work in short: this fails when its steps are not the plan's.
+order of work: this fails when its steps are not the plan's. tools/plan_graph.py writes the
+counts, both lists and the graph: this fails when a generated block is not current.
 
 docs/NEXT_STEPS.md is the queue of work and docs/NEXT_STEPS.html draws it as a graph. This fails
 when the two disagree about a step, when a step depends on a step that is not there, or when the
@@ -20,10 +21,13 @@ architecture page, and every folder of the research archive has a row in its REA
 import json
 import os
 import re
+import sys
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
+sys.path.insert(0, os.path.join(ROOT, "tools"))
+import plan_graph  # noqa: E402
 
 BRIEFS = ["AGENTS.md", "CLAUDE.md", "STATUS.md", os.path.join("docs", "PLAN.md")]
 # A backticked word in a brief is taken as a repository path when it starts with one of these.
@@ -403,8 +407,9 @@ LATER = "later"  # the graph's subgraph for items that are in no lane
 def lane_problems(text, exists=None):
     """Everything wrong with the lane table: every lane names an item; no item is in two lanes;
     the lanes hold exactly the items the graph draws in its subgraphs other than `later`,
-    grouped as the graph groups them; and every file a lane names is there. `exists(path)`
-    says whether a file or folder is in the repository; without it the files are not checked."""
+    grouped as the graph groups them; and every file a lane names is there. An item that the
+    item table marks as done can stay in its lane. `exists(path)` says whether a file or folder
+    is in the repository; without it the files are not checked."""
     rows = lane_rows(text)
     if rows is None:
         return ["the plan has no 'Lanes' section"]
@@ -416,15 +421,17 @@ def lane_problems(text, exists=None):
     twice = sorted({n for n in listed if listed.count(n) > 1})
     if twice:
         problems.append("the lanes name items %s more than once" % twice)
+    done = {n for n, status in table_items(text).items() if status.startswith("done")}
     drawn = {n for name, items in groups.items() if name != LATER for n in items}
     if sorted(drawn - set(listed)):
         problems.append("the lanes lack items %s, which the graph draws in a lane" % sorted(drawn - set(listed)))
-    if sorted(set(listed) - drawn):
-        problems.append("the lanes name items %s, which the graph draws in no lane" % sorted(set(listed) - drawn))
+    if sorted(set(listed) - drawn - done):
+        problems.append("the lanes name items %s, which the graph draws in no lane" % sorted(set(listed) - drawn - done))
     if not problems:
         want = {frozenset(items) for name, items in groups.items() if name != LATER and items}
         for lane, _, items in rows:
-            if frozenset(items) not in want:
+            left = frozenset(items) - done
+            if left and left not in want:
                 problems.append("the lane '%s' holds items %s, which are not one subgraph of the graph" % (lane, sorted(items)))
     if exists is not None:
         problems += ["the lane '%s' names `%s`, which is not there" % (lane, f)
@@ -642,22 +649,18 @@ class Briefs(unittest.TestCase):
     def test_status_repeats_the_plans_order_of_work(self):
         self.assertEqual(status_order_problems(read("STATUS.md"), read(os.path.join("docs", "PLAN.md"))), [])
 
+    def test_generated_blocks_are_current(self):
+        self.assertEqual(plan_graph.run(ROOT, write=False), [], "run python3 tools/plan_graph.py")
+
     def test_current_work_counts_match_the_plan(self):
-        # Older dated snapshots deliberately keep their original counts.
-        heading = "## What is open, and what each waits for\n"
-        status_text = read("STATUS.md")
-        current = status_text.partition(heading)[2].split("\n## ", 1)[0]
+        # Read with this file's own parsers, to check the tool. Older dated notes keep their counts.
+        head = read("STATUS.md").split("\n## ", 1)[0]
+        counts = {name: int(n) for name, n in re.findall(r"^- ([A-Z][a-z ]+): (\d+)\.$", head, re.M)}
         states = list(table_items(read(os.path.join("docs", "PLAN.md"))).values())
-        order = status_text.partition("## Order of work\n")[2].lstrip().partition("\n\n")[0]
-        unfinished = ("in progress", "open", "blocked")
-        remaining = sum(not state.startswith("done") for state in states)
-        self.assertRegex(order, rf"\b{remaining} items remain\b")
-        for status in unfinished:
-            with self.subTest(status=status):
-                self.assertIn(f"`{states.count(status)}` {status}", order)
-                match = re.search(r"^- \*\*%s \((\d+)\b" % status, current, re.I | re.M)
-                self.assertIsNotNone(match)
-                self.assertEqual(int(match[1]), states.count(status))
+        done = sum(state.startswith("done") for state in states)
+        self.assertEqual(counts, {"Items in the plan": len(states), "Done": done, "Not done": len(states) - done,
+                                  "In progress": states.count("in progress"), "Open": states.count("open"),
+                                  "Blocked": states.count("blocked")})
 
     def test_release_waits_for_live_plugin_and_packaging(self):
         # The dashboard reads this column, not the notes in the order of work.
@@ -982,6 +985,10 @@ class Parsers(unittest.TestCase):
         for n in (5, 6, 1):
             self.assertEqual(lane_problems(self.LANES.replace("| **2** |", "| **2** **%d** |" % n)),
                              ["the lanes name items [%d], which the graph draws in no lane" % n])
+        # an item that the table marks as done can stay in a lane, alone or beside others
+        table = "| # | item | status |\n|---|---|---|\n| 1 | first | done 2026-01-01 |\n| 2 | second | open |\n\n"
+        self.assertEqual(lane_problems(table + self.LANES.replace("| **2** |", "| **1** **2** |")), [])
+        self.assertEqual(lane_problems(table + self.LANES.replace("| time |\n", "| time |\n| old | `docs/` | **1** | z |\n")), [])
         # the same items, grouped otherwise than the graph groups them
         self.assertEqual(lane_problems(self.LANES.replace("| **2** |", "| **2** **3** |").replace("**3**, then **4**", "**4**")),
                          ["the lane 'study' holds items [2, 3], which are not one subgraph of the graph",

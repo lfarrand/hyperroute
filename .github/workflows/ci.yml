@@ -356,6 +356,7 @@ jobs:
           run_bg test_reverse_path_evidence 'python3 tests/python/test_reverse_path_evidence.py HistoricalPaths.test_native_bottom_via_land_can_change_a_clearance_verdict || rc=1'
           run_bg test_paired_bench 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_paired_bench.py || rc=1'
           run_bg test_dev_dashboard 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_dev_dashboard.py || rc=1'
+          run_bg test_plan_graph 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_plan_graph.py || rc=1'
           run_bg test_gap_report 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_gap_report.py || rc=1'
           run_bg test_native_contacts 'python3 bench/sweeps/2026-11-23_per-pad-clearance-qualification/test_native_contacts.py || rc=1'
           run_bg test_checks 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_checks.py || rc=1'
