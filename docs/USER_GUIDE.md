@@ -498,9 +498,18 @@ matching region in block name order. It uses the hard fence before the target
 box in that block. Without a region it uses the center of the board bounds.
 Equal distances select right, top, left, then bottom.
 
-Check the selection on
-boards with recesses or curved edges. The search uses the four sides of the
-board bounds and checks the actual outline. An obstructed edge can prevent placement.
+The first search uses the four sides of the board bounds and checks the actual outline.
+If a part has no position there, the placer solves for the exact free positions
+between the courtyards and the outline. An edge connector then keeps its copper gap from the
+real edge, also on a curve. An automatic connector can use another edge,
+and the decision has the reason `alternate_edge`. A specified edge does not change.
+If a part still has no position, the placer packs the movable parts again.
+It keeps the result that places the most parts.
+
+The report gives the search in `legalizer_pass` (`nearest`, `exact` or `repack`).
+`no_legal_position` gives each part that does not fit and the reason. `--place-only`
+also writes these parts to standard error and exits with code 3.
+Check the connectors on boards with recesses or curved edges.
 
 The placer compares opposite extensions of the fabrication outline beyond the
 pad bounds. If the outline is missing, it uses the courtyard. The longer extension
@@ -519,8 +528,8 @@ arcs. Check the placement violations for the reference and the reason.
 Check `rounds[].connectors` in the `--place-report` file. Each decision gives the
 reference, edge, reason, rotation reason, angle and required gap. A vertical
 header has an empty edge and the reason `vertical_header`. Check placement
-legality before you use the board. Each decision gives the requested edge and angle
-even when a part does not fit.
+legality before you use the board. If a part does not fit, its decision gives the first edge and
+angle that the placer tried.
 
 ## Inspect the floorplan before placement
 
