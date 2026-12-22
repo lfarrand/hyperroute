@@ -5129,4 +5129,19 @@ void GridRouter::cleanup(RouteResult& res, const std::vector<int>& order) {
                       " vias");
 }
 
+void GridRouter::widen_kept_pass(RouteResult& res) {
+    if (raw_opt_.widen_kept.empty() || !input_) return;
+    res.widen_kept = widen_kept_copper(*input_, res, raw_opt_);
+    for (const std::string& msg : res.widen_kept.notes) {
+        note(res, msg);
+    }
+    if (res.widen_kept.segments_widened > 0) {
+        note(res, "widen-kept widened " + std::to_string(res.widen_kept.segments_widened) + " of " +
+                      std::to_string(res.widen_kept.segments_examined) + " segments (" +
+                      std::to_string(res.widen_kept.remaining_thin_run_count) + " thin runs remain)");
+    } else if (res.widen_kept.gate_rolled_back) {
+        note(res, "widen-kept rolled back by ImprovementGate: " + res.widen_kept.gate_reason);
+    }
+}
+
 }  // namespace kr::grid_router
