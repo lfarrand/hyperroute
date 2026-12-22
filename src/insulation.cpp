@@ -235,6 +235,13 @@ std::vector<Shape> pad_copper(const KiCadPad& pad, const KiCadSExpr* node) {
     return shapes;
 }
 
+// The bounding box can hide a NaN coordinate, because a comparison with NaN is false.
+bool finite(const Shape& shape) {
+    double sum = shape.a.x + shape.a.y + shape.b.x + shape.b.y + shape.r;
+    for (const auto& p : shape.pts) sum += p.x + p.y;
+    return std::isfinite(sum);
+}
+
 class CopperMap {
 public:
     CopperMap(const KiCadPcb& pcb, const std::vector<std::string>& domains, std::map<std::string, std::size_t> owner)
@@ -290,8 +297,7 @@ private:
         const auto full = label + " on " + (layers.size() == 1 ? layers[0] : front && back ? "all faces" : "some layers");
         for (auto& shape : shapes) {
             const Box box = shape.bbox().inflated(grow);
-            // A comparison with NaN is false. Reject the shape, because the search would ignore it.
-            if (!std::isfinite(box.x0 + box.y0 + box.x1 + box.y1) || box.empty()) {
+            if (!finite(shape) || box.empty()) {
                 g.unmeasured.push_back(full);
                 return;
             }
