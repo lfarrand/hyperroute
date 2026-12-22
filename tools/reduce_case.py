@@ -601,6 +601,8 @@ class Reducer:
             for gone in candidates[start:start + self.jobs]:
                 text, options = self.design.render(gone)
                 batch.append((gone, hashlib.sha256("\0".join([text] + options).encode()).digest(), text, options))
+            if self.trials >= self.limit and batch[0][1] not in self.counted:
+                raise LimitReached
             new = {key: (text, options) for _, key, text, options in batch if key not in self.known}
             self.known.update(zip(new, pool.map(lambda case: self.check(*case), new.values())))
             for offset, (_, key, _, _) in enumerate(batch):
