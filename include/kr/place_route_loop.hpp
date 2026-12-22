@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "kr/board.hpp"
+#include "kr/bypass_reserve.hpp"
 #include "kr/current_infer.hpp"
 #include "kr/current_sizing.hpp"
 #include "kr/geometry.hpp"
@@ -212,6 +213,7 @@ struct LoopRoundRecord {
     std::vector<std::string> widened_nets;
     std::vector<std::string> via_stitched_nets;
     std::vector<std::string> thermally_penalized_parts;
+    std::vector<BypassTrial> bypass_trials;  // One for each loop with reserve_before_routing.
     std::vector<PlaceRouteLoopUnmetRequirement> unmet;
 };
 
@@ -289,6 +291,8 @@ struct PlaceRouteLoopOptions {
     // Automatically add clearance-verified parallel transition vias when via_count < required_via_count.
     bool enable_parallel_via_escalation = true;
     int max_parallel_vias_per_transition = 8;
+    // Loops with reserve_before_routing get a trial on each legal placement (item 205).
+    std::vector<DecouplingLoopSpec> decoupling_loops;
 };
 
 struct ParallelViaEscalationResult {
