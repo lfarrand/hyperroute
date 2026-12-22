@@ -300,6 +300,8 @@ TEST_CASE("search memo: repeat counts are the same for 1 and N threads", "[memo]
         }
     s.nets.push_back({"LONG", {"A0-1", "B11-1"}});
     Board b = read_dsn(make_dsn(s));
+    // Clear import facts: keep the legacy overlapping-net fixture for memo repeat tests.
+    b.input.reset();
     RouterOptions o = opts();
     for (Board* bb : {&b}) {
         o.threads = 1;

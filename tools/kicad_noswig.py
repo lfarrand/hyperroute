@@ -20,6 +20,7 @@ import math
 import os
 import re
 import shutil
+import subprocess
 import tempfile
 import uuid
 
@@ -475,15 +476,15 @@ def _poly_distance_within(polys_a, polys_b, reach_nm):
 # Board model extraction from `.kicad_pcb` + `.kicad_pro`
 # ---------------------------------------------------------------------------
 
-def _copper_sort_key(canonical_name):
+def _copper_sort_key(layer):
+    # Match the native reader. Inner IDs define the stack even if names disagree.
+    canonical_name = layer["canonical"]
     if canonical_name == "F.Cu":
-        return (0, 0, canonical_name)
+        return (0, 0, 0)
     if canonical_name == "B.Cu":
-        return (2, 0, canonical_name)
+        return (2, 0, 0)
     m = re.fullmatch(r"In(\d+)\.Cu", canonical_name)
-    if m:
-        return (1, int(m.group(1)), canonical_name)
-    return (1, 999, canonical_name)
+    return (1, layer["id"] if layer["id"] >= 0 else math.inf, int(m.group(1)) if m else math.inf)
 
 
 def _expand_layers(patterns, copper_canonical):
@@ -1238,8 +1239,27 @@ def parse_board(text, board_path=None):
         raise ValueError("not a KiCad .kicad_pcb file")
     root = roots[0]
 
-    ver_n = root.find("version")
-    version = int(ver_n.num(1, 20240101)) if ver_n is not None else 20240101
+    versions = root.find_all("version")
+    if len(versions) > 1:
+        raise ValueError("duplicate board version")
+    if versions:
+        ver_n = versions[0]
+        raw_ver = ver_n.atom(1, "")
+        if len(ver_n.items) != 2 or ver_n.items[1].is_list or ver_n.items[1].quoted or not (raw_ver.isascii() and raw_ver.isdigit()):
+            raise ValueError(f"invalid board version '{raw_ver}'")
+        version = int(raw_ver)
+        if version == KICAD1099_NIGHTLY_BOARD_VERSION:
+            raise ValueError(
+                f"unsupported board version {version} (KiCad 10.99 nightly or 11.0.0-rc1; maximum "
+                f"{KICAD10_MAX_BOARD_VERSION}); convert the file with kicad-cli pcb downgrade"
+            )
+        if version > KICAD10_MAX_BOARD_VERSION:
+            raise ValueError(
+                f"unsupported board version {version} (maximum {KICAD10_MAX_BOARD_VERSION}); "
+                "convert the file with kicad-cli pcb downgrade"
+            )
+    else:
+        version = 20240101
 
     # Layers
     layers_node = root.find("layers")
@@ -1255,7 +1275,8 @@ def parse_board(text, board_path=None):
             alias = entry.atom(3, "")
             dsn_name = alias if alias else canon
             all_layer_aliases[canon] = dsn_name
-            if canon.endswith(".Cu") or ltype in ("signal", "power", "mixed", "jumper"):
+            # Match the native reader. A User.* drawing layer can have type signal.
+            if canon.endswith(".Cu"):
                 copper_layers.append({
                     "id": lid,
                     "canonical": canon,
@@ -1263,13 +1284,14 @@ def parse_board(text, board_path=None):
                     "dsn_name": dsn_name,
                     "is_power": ltype == "power",
                 })
-    copper_layers.sort(key=lambda l: _copper_sort_key(l["canonical"]))
+    copper_layers.sort(key=_copper_sort_key)
     copper_canonical = [l["canonical"] for l in copper_layers]
     canonical_to_dsn = {l["canonical"]: l["dsn_name"] for l in copper_layers}
-    dsn_to_canonical = {}
+    # An exported display name can match another layer's canonical name.
+    # Use canonical names only as a fallback for names absent from the DSN.
+    dsn_to_canonical = {name: name for name in copper_canonical}
     for l in copper_layers:
         dsn_to_canonical[l["dsn_name"]] = l["canonical"]
-        dsn_to_canonical[l["canonical"]] = l["canonical"]
 
     # Nets
     nets_by_id = {}
@@ -1739,6 +1761,15 @@ def strip_pcb_text(text, keep_pours=False, keep_tracks=False, board_path=None):
     seen_pours = set()
 
     if not keep_tracks:
+        # A drawing on a named net can carry current after we remove the tracks.
+        # Keep footprint graphics, netless obstacles and drawings on other layers.
+        for node in board["root"].items[1:]:
+            if node.head not in ("gr_line", "gr_rect", "gr_arc", "gr_circle", "gr_poly", "gr_curve"):
+                continue
+            layer = node.find("layer")
+            if (layer and layer.atom(1) in board["copper_canonical"]
+                    and _extract_net_from_node(node, board["nets_by_id"], board["inline_nets"])):
+                edits.append((*_node_removal_span(text, node), ""))
         for tr in board["tracks"]:
             s, e = _node_removal_span(text, tr["node"])
             edits.append((s, e, ""))
@@ -1747,14 +1778,24 @@ def strip_pcb_text(text, keep_pours=False, keep_tracks=False, board_path=None):
             edits.append((s, e, ""))
 
     for z in board["zones"]:
+        node = z["node"]
+        attr = node.find("attr")
+        teardrop = node.find("teardrop") or (attr and attr.find("teardrop"))
         if z["is_temp_keepout"]:
-            s, e = _node_removal_span(text, z["node"])
+            s, e = _node_removal_span(text, node)
             edits.append((s, e, ""))
         elif z["is_rule_area"]:
             if not (z["no_tracks"] or z["no_vias"]):
                 s, e = _node_removal_span(text, z["node"])
                 edits.append((s, e, ""))
+        elif teardrop:
+            if not keep_tracks:
+                s, e = _node_removal_span(text, node)
+                edits.append((s, e, ""))
         elif keep_pours and z["net"]:
+            if not keep_tracks:
+                for fill in node.find_all("filled_polygon") + node.find_all("fill_segments"):
+                    edits.append((*_node_removal_span(text, fill), ""))
             if z["net"] not in seen_pours:
                 seen_pours.add(z["net"])
                 pour_nets.append(z["net"])
@@ -2002,11 +2043,21 @@ def export_dsn_text(board_text, dsn_name, board_path=None, keep_pours=False, kee
         padstack_list.append((ps_name, sh_lines))
         return ps_name
 
-    # Deterministic image names per footprint instance
+    # DSN placement and network records must use the same unique reference.
+    # Reserve actual names first, including any that already end in @N.
+    reserved = {fp["ref"] for fp in board["footprints"]}
+    occurrences = defaultdict(int)
     for idx, fp in enumerate(board["footprints"]):
         ref = fp["ref"]
         if not ref:
             continue
+        suffix = occurrences[ref]
+        if suffix:
+            while f"{ref}@{suffix}" in reserved:
+                suffix += 1
+            fp = dict(fp, ref=f"{ref}@{suffix}")
+        occurrences[ref] = suffix + 1
+        ref = fp["ref"]
         fx, fy = fp["pos_nm"]
         img_name = f"Img_{idx}_{ref}"
         pins = []
@@ -2247,14 +2298,16 @@ def import_ses_text(board_text, ses_text, board_path=None):
                 canon_layers = [dsn_to_canon.get(l, l) for l in ps_layers]
                 canon_layers = [l for l in canon_layers if l in cu_canonical]
                 if len(canon_layers) >= 2:
-                    canon_layers.sort(key=_copper_sort_key)
+                    canon_layers.sort(key=cu_canonical.index)
                     v_span = [canon_layers[0], canon_layers[-1]]
                 else:
                     v_span = default_via_layers
                 uid = _deterministic_uuid(f"via/{via_idx}/{bnet}/{vx}/{vy}/{dia_nm}/{drill_nm}/{v_span}")
                 via_idx += 1
+                is_partial = len(cu_canonical) >= 2 and v_span != [cu_canonical[0], cu_canonical[-1]]
+                via_head = "via blind" if is_partial else "via"
                 new_lines.append(
-                    f'\t(via (at {_nm_to_mm(vx)} {_nm_to_mm(vy)}) '
+                    f'\t({via_head} (at {_nm_to_mm(vx)} {_nm_to_mm(vy)}) '
                     f'(size {_nm_to_mm(dia_nm)}) (drill {_nm_to_mm(drill_nm)}) '
                     f'(layers {_quote_kicad_str(v_span[0])} {_quote_kicad_str(v_span[1])}) '
                     f'{net_clause} (uuid "{uid}"))'
@@ -2483,7 +2536,7 @@ def pad_components(board, excluded_pad_indices=frozenset(), *, links=None, toler
 
 
 def _geometric_unconnected_count(board, excluded_pad_indices=frozenset()):
-    """Count the open connections when KiCad truncates its DRC report."""
+    """Count gaps between pad groups. A copper island with no pad adds no gap."""
     groups = pad_components(board, excluded_pad_indices, tolerance_nm=_CONNECT_TOL_NM)
     return sum(len(parts) - 1 for parts in groups.values())
 
@@ -2520,7 +2573,8 @@ def connection_counts(board_path, refill=False, *, run_hidden_fn, copy_rules_fn,
             board = parse_board(working_text, board_path=working_board)
             off = off_board_pads_from_board(board, pad_place_fn)
 
-        if unconn_all_cli < DRC_UNCONNECTED_CAP:
+        geometric = unconn_all_cli >= DRC_UNCONNECTED_CAP
+        if not geometric:
             unconn_all = unconn_all_cli
             if not off:
                 unconn_onboard = unconn_all
@@ -2541,6 +2595,7 @@ def connection_counts(board_path, refill=False, *, run_hidden_fn, copy_rules_fn,
                 if unconn_on_cli < DRC_UNCONNECTED_CAP:
                     unconn_onboard = unconn_on_cli
                 else:
+                    geometric = True
                     off_ids = {id(p) for p, _ in off}
                     excl = {i for i, p in enumerate(board["pads"]) if id(p) in off_ids}
                     unconn_onboard = _geometric_unconnected_count(board, excl)
@@ -2560,6 +2615,8 @@ def connection_counts(board_path, refill=False, *, run_hidden_fn, copy_rules_fn,
     }
     if include_board:
         result.update(board=board, off=off)
+        if geometric:
+            result["unconnected_source"] = "geometry"
     return result
 
 
@@ -2725,3 +2782,332 @@ def pad_copper_gap_mm(a, b, limit_mm=10.0):
             if d < best_nm:
                 best_nm = d
     return best_nm / 1e6
+
+
+# ---------------------------------------------------------------------------
+# Schematic-to-board parity and schema pre-flight (plan item 198)
+# ---------------------------------------------------------------------------
+
+# Highest .kicad_pcb (version YYYYMMDD) supported by KiCad 10.0.9.
+KICAD10_MAX_BOARD_VERSION = 20260206
+# KiCad 10.99 nightly board version written by Sprocket, Backplane, and Cathode.
+KICAD1099_NIGHTLY_BOARD_VERSION = 20261031
+
+# Highest .kicad_sch (version YYYYMMDD) supported by stock KiCad 10.0.9.
+# KiCad 10.99 emits newer headers (such as 20261031) that kicad-cli 10.0.9
+# cannot load for --schematic-parity while still exiting with status 0.
+KICAD10_MAX_SCHEMATIC_VERSION = 20260306
+SCHEMATIC_SCHEMA_MISMATCH_CODE = "schematic_schema_mismatch"
+
+
+def parse_schematic_header_and_sheets(text):
+    """Extract (version YYYYMMDD), (generator_version ...), and hierarchical sub-sheet paths."""
+    roots = parse_sexpr(text)
+    if not roots or roots[0].head != "kicad_sch":
+        raise ValueError("not a KiCad .kicad_sch S-expression")
+    root = roots[0]
+    ver_node = root.find("version")
+    version = None
+    if ver_node is not None and len(ver_node.items) >= 2 and not ver_node.items[1].is_list:
+        raw_ver = ver_node.atom(1)
+        if raw_ver.isdigit():
+            version = int(raw_ver)
+    gen_node = root.find("generator_version")
+    gen_ver = gen_node.atom(1) if (gen_node is not None and len(gen_node.items) >= 2) else ""
+
+    subsheets = []
+    seen = set()
+    for sheet in root.find_all("sheet"):
+        for prop in sheet.find_all("property"):
+            key = prop.atom(1).strip().lower()
+            if key in ("sheetfile", "sheet file"):
+                val = prop.atom(2).strip()
+                if val and val not in seen:
+                    seen.add(val)
+                    subsheets.append(val)
+    return {
+        "version": version,
+        "generator_version": gen_ver,
+        "subsheets": subsheets,
+    }
+
+
+def inspect_schematic_schema(board_path, max_schema_version=KICAD10_MAX_SCHEMATIC_VERSION):
+    """Inspect a companion root .kicad_sch and all referenced hierarchical sub-sheets.
+
+    Returns a deterministic, path-free summary. Any sheet with a missing version or a
+    version newer than `max_schema_version` triggers `schematic_schema_mismatch` before
+    `kicad-cli` is invoked.
+    """
+    root_sch = os.path.splitext(board_path)[0] + ".kicad_sch"
+    if not os.path.isfile(root_sch):
+        return {
+            "present": False,
+            "status": "no_schematic",
+            "refusal_code": None,
+            "root_schematic": None,
+            "max_supported_version": max_schema_version,
+            "observed_max_version": None,
+            "sheets": [],
+            "mismatched_sheets": [],
+            "missing_sheets": [],
+            "detail": "",
+        }
+
+    root_dir = os.path.realpath(os.path.dirname(os.path.abspath(root_sch)))
+    queue = [os.path.realpath(root_sch)]
+    visited = set()
+    sheets = []
+    mismatched = []
+    missing = []
+    observed_max = None
+
+    while queue:
+        cur = queue.pop(0)
+        if cur in visited:
+            continue
+        visited.add(cur)
+        rel = os.path.relpath(cur, root_dir).replace("\\", "/")
+        try:
+            with open(cur, encoding="utf-8") as f:
+                parsed = parse_schematic_header_and_sheets(f.read())
+        except (OSError, ValueError) as exc:
+            entry = {
+                "file": rel,
+                "version": None,
+                "generator_version": "",
+                "supported": False,
+                "error": str(exc),
+            }
+            sheets.append(entry)
+            mismatched.append(entry)
+            continue
+
+        ver = parsed["version"]
+        if ver is not None and (observed_max is None or ver > observed_max):
+            observed_max = ver
+        supported = ver is not None and ver <= max_schema_version
+        entry = {
+            "file": rel,
+            "version": ver,
+            "generator_version": parsed["generator_version"],
+            "supported": supported,
+        }
+        sheets.append(entry)
+        if not supported:
+            mismatched.append(entry)
+
+        cur_dir = os.path.dirname(cur)
+        for sub in parsed["subsheets"]:
+            sub_parts = [p for p in sub.replace("\\", "/").split("/") if p]
+            cand = os.path.realpath(os.path.join(cur_dir, *sub_parts)) if sub_parts else ""
+            try:
+                common = os.path.commonpath([root_dir, cand])
+            except ValueError:
+                common = ""
+            if common != root_dir:
+                continue
+            if os.path.isfile(cand):
+                if cand not in visited:
+                    queue.append(cand)
+            else:
+                sub_rel = os.path.relpath(cand, root_dir).replace("\\", "/")
+                if sub_rel not in missing:
+                    missing.append(sub_rel)
+
+    if mismatched:
+        first = mismatched[0]
+        detail = (
+            f"schematic '{first['file']}' has version {first['version']} "
+            f"(max supported {max_schema_version}; {SCHEMATIC_SCHEMA_MISMATCH_CODE})"
+        )
+        return {
+            "present": True,
+            "status": "refused",
+            "refusal_code": SCHEMATIC_SCHEMA_MISMATCH_CODE,
+            "root_schematic": os.path.basename(root_sch),
+            "max_supported_version": max_schema_version,
+            "observed_max_version": observed_max,
+            "sheets": sheets,
+            "mismatched_sheets": mismatched,
+            "missing_sheets": sorted(missing),
+            "detail": detail,
+        }
+
+    return {
+        "present": True,
+        "status": "supported",
+        "refusal_code": None,
+        "root_schematic": os.path.basename(root_sch),
+        "max_supported_version": max_schema_version,
+        "observed_max_version": observed_max,
+        "sheets": sheets,
+        "mismatched_sheets": [],
+        "missing_sheets": sorted(missing),
+        "detail": "",
+    }
+
+
+def copy_companion_schematics(src_pcb, dst_pcb):
+    """Copy companion root .kicad_sch and all referenced hierarchical sub-sheets beside `dst_pcb`."""
+    src_sch = os.path.splitext(src_pcb)[0] + ".kicad_sch"
+    if not os.path.isfile(src_sch):
+        return False
+    src_dir = os.path.realpath(os.path.dirname(os.path.abspath(src_sch)))
+    dst_dir = os.path.dirname(os.path.abspath(dst_pcb))
+    os.makedirs(dst_dir, exist_ok=True)
+    dst_root_sch = os.path.splitext(dst_pcb)[0] + ".kicad_sch"
+    if os.path.realpath(src_sch) != os.path.realpath(dst_root_sch):
+        shutil.copyfile(src_sch, dst_root_sch)
+
+    info = inspect_schematic_schema(src_pcb, max_schema_version=99999999)
+    root_rel = os.path.basename(src_sch)
+    for sh in info.get("sheets", []):
+        rel = sh["file"]
+        if rel == root_rel:
+            continue
+        src_sub = os.path.join(src_dir, *rel.split("/"))
+        dst_sub = os.path.join(dst_dir, *rel.split("/"))
+        if os.path.isfile(src_sub) and os.path.realpath(src_sub) != os.path.realpath(dst_sub):
+            os.makedirs(os.path.dirname(dst_sub), exist_ok=True)
+            shutil.copyfile(src_sub, dst_sub)
+    return True
+
+
+def summarize_schematic_parity(drc_data):
+    """Extract schematic-vs-PCB parity findings from a KiCad DRC JSON report."""
+    raw = drc_data.get("schematic_parity") or []
+    by_type = {}
+    violations = []
+    net_conflicts = 0
+    for entry in raw:
+        vtype = str(entry.get("type", ""))
+        by_type[vtype] = by_type.get(vtype, 0) + 1
+        if vtype == "net_conflict":
+            net_conflicts += 1
+        items = [
+            {
+                "description": str(it.get("description", "")),
+                "uuid": str(it.get("uuid", "")),
+            }
+            for it in (entry.get("items") or [])
+        ]
+        violations.append({
+            "type": vtype,
+            "severity": str(entry.get("severity", "")),
+            "description": str(entry.get("description", "")),
+            "items": items,
+        })
+    return {
+        "parity_violations": len(violations),
+        "net_conflict_count": net_conflicts,
+        "parity_types": dict(sorted(by_type.items())),
+        "violations": violations,
+    }
+
+
+def run_schematic_parity(
+    board_path,
+    report_path=None,
+    *,
+    run_hidden_fn=None,
+    kicad_cli="kicad-cli",
+    max_schema_version=KICAD10_MAX_SCHEMATIC_VERSION,
+    require_schematic=False,
+):
+    """Run schema pre-flight and `kicad-cli pcb drc --schematic-parity --format json --severity-all`."""
+    schema = inspect_schematic_schema(board_path, max_schema_version=max_schema_version)
+    if not schema["present"]:
+        return {
+            "checked": False,
+            "status": "missing_schematic" if require_schematic else "no_schematic",
+            "refusal_code": None,
+            "passed": not require_schematic,
+            "parity_violations": 0,
+            "net_conflict_count": 0,
+            "parity_types": {},
+            "violations": [],
+            "detail": "companion .kicad_sch not found" if require_schematic else "",
+            "schema": schema,
+        }
+    if schema["refusal_code"] == SCHEMATIC_SCHEMA_MISMATCH_CODE:
+        return {
+            "checked": False,
+            "status": "refused",
+            "refusal_code": SCHEMATIC_SCHEMA_MISMATCH_CODE,
+            "passed": False,
+            "parity_violations": 0,
+            "net_conflict_count": 0,
+            "parity_types": {},
+            "violations": [],
+            "detail": schema["detail"],
+            "schema": schema,
+        }
+
+    def _exec(cmd):
+        if run_hidden_fn is not None:
+            return run_hidden_fn(cmd, check=False, capture_output=True, text=True)
+        kwargs = {"check": False, "capture_output": True, "text": True}
+        if os.name == "nt":
+            kwargs["creationflags"] = 0x08000000
+        return subprocess.run(cmd, **kwargs)
+
+    tmp_ctx = None
+    out_report = report_path
+    if out_report is None:
+        tmp_ctx = tempfile.TemporaryDirectory(prefix="hr-sch-parity-")
+        out_report = os.path.join(tmp_ctx.name, "schematic_parity.drc.json")
+    try:
+        if os.path.exists(out_report):
+            os.remove(out_report)
+        cmd = [
+            kicad_cli,
+            "pcb",
+            "drc",
+            "--schematic-parity",
+            "--format",
+            "json",
+            "--severity-all",
+            "--output",
+            out_report,
+            board_path,
+        ]
+        proc = _exec(cmd)
+        if proc.returncode != 0 or not os.path.isfile(out_report):
+            raise RuntimeError(
+                f"kicad-cli schematic-parity drc failed ({proc.returncode}): "
+                f"{(proc.stderr or '').strip()[-400:]}"
+            )
+        if "Failed to fetch schematic netlist" in (proc.stderr or ""):
+            return {
+                "checked": False,
+                "status": "refused",
+                "refusal_code": SCHEMATIC_SCHEMA_MISMATCH_CODE,
+                "passed": False,
+                "parity_violations": 0,
+                "net_conflict_count": 0,
+                "parity_types": {},
+                "violations": [],
+                "detail": "kicad-cli failed to fetch schematic netlist for parity tests",
+                "schema": schema,
+            }
+        with open(out_report, encoding="utf-8") as f:
+            data = json.load(f)
+    finally:
+        if tmp_ctx is not None:
+            tmp_ctx.cleanup()
+
+    summary = summarize_schematic_parity(data)
+    passed = summary["parity_violations"] == 0
+    return {
+        "checked": True,
+        "status": "passed" if passed else "failed",
+        "refusal_code": None,
+        "passed": passed,
+        "parity_violations": summary["parity_violations"],
+        "net_conflict_count": summary["net_conflict_count"],
+        "parity_types": summary["parity_types"],
+        "violations": summary["violations"],
+        "detail": "",
+        "schema": schema,
+    }

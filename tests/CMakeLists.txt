@@ -3,27 +3,51 @@ add_executable(kr_tests
   test_geometry.cpp
   test_clearance_oracle.cpp
   test_dsn_reader.cpp
+  test_board_input.cpp
+  test_cross_format.cpp
+  test_allegro_reader.cpp
+  test_altium_reader.cpp
+  test_gerber_reader.cpp
   test_kicad_pcb.cpp
   test_copperhead.cpp
+  test_copperhead_parity.cpp
   test_dru_rules.cpp
   test_dru_router.cpp
   test_placement_io.cpp
+  test_operating_power.cpp
   test_placement_reuse.cpp
   test_diff_pair_router.cpp
   test_diff_pair_inspector.cpp
+  test_diff_channel_audit.cpp
   test_diff_pair_tuner.cpp
   test_current_sizing.cpp
   test_current_infer.cpp
   test_part_data.cpp
+  test_thermal_airflow.cpp
+  test_thermal_contacts.cpp
   test_thermal_dc.cpp
+  test_thermal_validation.cpp
+  test_thermal_verification.cpp
+  test_thermal_sublayers.cpp
+  test_vmin_signoff.cpp
+  test_sense_tap.cpp
   test_length_match.cpp
+  test_antipad_sliver_audit.cpp
+  test_commutation_loop.cpp
   test_board_audit.cpp
+  test_semantic_silkscreen.cpp
+  test_fab_profile_audit.cpp
+  test_reference_transition.cpp
+  test_finding_locations.cpp
+  test_gate_loop.cpp
   test_audit_report.cpp
+  test_rule_coverage.cpp
   test_net_bounds.cpp
   test_router.cpp
   test_ses_writer.cpp
   test_cli.cpp
   test_smooth.cpp
+  test_route_quality.cpp
   test_clearance_metrics.cpp
   test_fuzz.cpp
   test_reverse_bar.cpp
@@ -43,6 +67,7 @@ add_executable(kr_tests
   test_convergence.cpp
   test_via_reduce.cpp
   test_region_fixtures.cpp
+  test_shove.cpp
   test_witnessed_repair.cpp
   test_clearance_memory.cpp
   test_pad_access_interval.cpp
@@ -57,10 +82,14 @@ add_executable(kr_tests
   test_portfolio.cpp
   test_exact_clearance_simd.cpp
   test_power_planes.cpp
+  test_power_stage_pours.cpp
   test_ccd_domains.cpp
   test_via_spans.cpp
   test_existing_normalize.cpp
   test_routing_plan.cpp
+  test_optional_modes_182.cpp
+  test_pin_constraints.cpp
+  test_channel_arrays.cpp
   test_placer.cpp
   test_rnd_tree.cpp
   test_teardrops.cpp
@@ -68,9 +97,15 @@ add_executable(kr_tests
   test_bus_guidance.cpp
   test_bus_router.cpp
   test_conflict_sat.cpp
+  test_unrouted_explain.cpp
   test_rnd_endgame.cpp
   test_via_renegotiate.cpp
   test_region_infer.cpp
+  test_placement_intent.cpp
+  test_tool_access_audit.cpp
+  test_assembly_variant.cpp
+  test_pick_and_place_audit.cpp
+  test_assembly_placement_audit.cpp
   test_escape_lanes.cpp
   test_gpu_mis.cpp
   test_gpu_bga_escape.cpp
@@ -78,6 +113,9 @@ add_executable(kr_tests
   test_thermal_placement.cpp
   test_place_route_loop.cpp
   test_route_connection.cpp
+  test_input_referee.cpp
+  test_zone_signature.cpp
+  test_workflow_parity.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
 target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
@@ -90,14 +128,23 @@ catch_discover_tests(kr_tests)
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
+  add_executable(kr_verify_fixture verify_fixture.cpp)
+  target_link_libraries(kr_verify_fixture PRIVATE kr_core)
   add_test(NAME python_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tools.py)
+  set_tests_properties(python_tools PROPERTIES ENVIRONMENT
+    "KR_VERIFY_FIXTURE=$<TARGET_FILE:kr_verify_fixture>;KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_paired_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_paired_bench.py)
+  add_test(NAME python_variant_matrix COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_variant_matrix.py)
   add_test(NAME python_gap_report COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gap_report.py)
   set_tests_properties(python_gap_report PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>")
   add_test(NAME python_tiled_video COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tiled_video.py)
   # Every option documented (usage text, README.md), and the version written only in CMakeLists.txt.
   add_test(NAME python_native_gpu_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_native_gpu_bench.py)
   add_test(NAME python_checks COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_checks.py)
+  # Source archives do not have a Git index.
+  if(EXISTS "${PROJECT_SOURCE_DIR}/.git")
+    add_test(NAME check_local_paths COMMAND ${Python3_EXECUTABLE} "${PROJECT_SOURCE_DIR}/tools/check_local_paths.py")
+  endif()
   # The agent briefs (AGENTS.md, CLAUDE.md) and docs/PLAN.md: links resolve, item statuses agree.
   add_test(NAME python_briefs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_briefs.py)
   add_test(NAME python_gridless_extract COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gridless_replay_extract.py)
@@ -120,6 +167,8 @@ if(Python3_Interpreter_FOUND)
   # The boards copied from KiCad Routing Tools (bench/corpus/krt) are as they were copied, each with
   # its origin and licence recorded, and their manifest is what tools/corpus.py reads.
   add_test(NAME python_corpus_krt COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_corpus_krt.py)
+  # Item 132: pinned public large boards, licence and checksum verification, and rule/drill guards.
+  add_test(NAME python_corpus_large COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_corpus_large.py)
   add_test(NAME python_copperhead COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_copperhead.py)
   set_tests_properties(python_copperhead PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>;KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # KRT DRC reproduction and reduced cause fixtures (roadmap steps 08/13); live KiCad checks run when available.
@@ -189,6 +238,14 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_fab_rules COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_fab_rules.py)
   # Plan item 72 (PR 2): KiCad IPC plugin 8-tab headless state, settings persistence, JSON plan & preview integration.
   add_test(NAME python_plugin_tabs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_plugin_tabs.py)
+  add_test(NAME python_assembly_variant COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_assembly_variant.py)
+  set_tests_properties(python_assembly_variant PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_positions COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_pick_and_place.py)
+  set_tests_properties(python_positions PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_native_board_checks COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/python/test_native_board_checks.py $<TARGET_FILE:fuzz_kicad_pcb>)
+  add_test(NAME python_operating_power COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_operating_power.py)
+  set_tests_properties(python_operating_power PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>")
   # Plan item 65 (PR 3): 29-board native .kicad_pcb lossless round-trip, silkscreen, DRC & DSN parity.
   # Offline cases + 21-board KRT corpus lossless checks + C++ kr_tests cross-check run under CTest;
   # live 29-board KiCad 10.0.8 DRC & DSN parity runs when KiCad + demos are installed (mandatory
@@ -200,7 +257,33 @@ if(Python3_Interpreter_FOUND)
   # Step P4 (item 18): SWIG-free harness (pure-Python + kicad-cli, no import pcbnew).
   add_test(NAME python_no_swig_harness COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_no_swig_harness.py)
   set_tests_properties(python_no_swig_harness PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 198: schematic-to-board parity and schema-version pre-flight checks.
+  add_test(NAME python_schematic_parity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_schematic_parity.py)
   # Plan item 61: zero-SWIG placement-alternative scorer via actual routing and KiCad DRC.
+  add_test(NAME python_region_agreement COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_region_agreement.py)
+  set_tests_properties(python_region_agreement PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+
   add_test(NAME python_placement_eval COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_placement_eval.py)
+  # Plan item 182: zero-SWIG optional routing mode and audit verdict qualification harness.
+  add_test(NAME python_qualify_optional_modes COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_qualify_optional_modes.py)
   set_tests_properties(python_placement_eval PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 190: Gerber width-eroded connectivity, hole-class rules, surcharges, and 5-mutation self-test.
+  add_test(NAME python_fab_sliver_190 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_fab_sliver_190.py)
+  set_tests_properties(python_fab_sliver_190 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 115: Copperhead parity capabilities on placement, plane, audit, plan, and corpus modules.
+  add_test(NAME python_copperhead_parity_115 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_copperhead_parity_115.py)
+  set_tests_properties(python_copperhead_parity_115 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 178: eight-demo missing and full placement scorer.
+  add_test(NAME python_demo_placement_178 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_demo_placement_178.py)
+  set_tests_properties(python_demo_placement_178 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 126: kicad-pcb-workflow parity checks, survey group tables, zone DRC localization, editor lock.
+  add_test(NAME python_workflow_parity_126 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_workflow_parity_126.py)
+  set_tests_properties(python_workflow_parity_126 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 195: ordered repeated-channel placement macros and routed wirelength comparison.
+  add_test(NAME python_channel_arrays COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_channel_arrays.py)
+  set_tests_properties(python_channel_arrays PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 184: external read-only layout benchmark adapter for ai-pcb-layout-boards (offline stubs).
+  add_test(NAME python_ai_layout_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_layout_bench.py)
+  # Plan item 185: gpuroute integration and external-router backend provenance.
+  add_test(NAME python_gpuroute_harness COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gpuroute_harness.py)
 endif()
