@@ -1,0 +1,121 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+// Copperhead ExternalPlugin. Use the host's own converters for both file formats.
+async function main() {
+  const { readFileSync, writeFileSync, mkdtempSync } = await import('node:fs');
+  const { join, isAbsolute } = await import('node:path');
+  const { pathToFileURL } = await import('node:url');
+  const { parseArgs } = await import('node:util');
+  const { spawnSync } = await import('node:child_process');
+  const { values } = parseArgs({ options: { job: { type: 'string' }, out: { type: 'string' } } });
+  if (typeof values.job !== 'string' || values.job.length === 0) throw Error('Supply a file path for --job.');
+  if (typeof values.out !== 'string' || values.out.length === 0) throw Error('Supply a file path for --out.');
+  const job = JSON.parse(readFileSync(values.job, 'utf8'));
+  const binary = process.env.COPPERHEAD_HYPERROUTE;
+  const root = process.env.COPPERHEAD_ROOT;
+  if (!isAbsolute(root || '') || !isAbsolute(binary || '')) {
+    throw Error('Set COPPERHEAD_ROOT and COPPERHEAD_HYPERROUTE to absolute paths.');
+  }
+  const load = name => import(pathToFileURL(join(root, 'dist/pcb', name + '.js')));
+  const { copperStack, isThroughVia, stackProblems } = await load('ir/layers');
+  const { emitDsn } = await load('engines/routers/freerouting/dsn');
+  const { parseSes } = await load('engines/routers/freerouting/ses');
+  const { design } = job.snapshot;
+  const { rules } = design.board;
+  const copperLayers = copperStack(design);
+  if (copperLayers.length < 2 || copperLayers.length > 6 ||
+      new Set(copperLayers).size !== copperLayers.length || stackProblems(design).length) {
+    throw Error('Use a standard copper stack with 2 to 6 layers.');
+  }
+  const restricted = scope => scope.netIds !== null || scope.region !== null || scope.preserveExistingRoutes !== false;
+  if (restricted(job.scope) || restricted(job.snapshot.scope) || job.snapshot.preserved.netIds.length) {
+    throw Error('Select the full board and replace all routes.');
+  }
+  if (job.hardConstraints.length || job.snapshot.hardConstraints.length ||
+      Object.keys(job.strategy).length || Object.keys(rules.netClasses).length) {
+    throw Error('Use the default board rules without strategy overrides or hard constraints.');
+  }
+  if (design.routing.zones.length || design.board.keepouts.length || design.board.cutouts.length) {
+    throw Error('The DSN writer cannot represent zones, keepouts or cutouts.');
+  }
+  // Copperhead writes the default sizes to the DSN in whole micrometres.
+  const dsnSizeNm = nm => Math.round(nm / 1000) * 1000;
+  if (dsnSizeNm(rules.trackWidthNm) < (rules.minTrackWidthNm ?? 0) ||
+      dsnSizeNm(rules.viaDiameterNm) < (rules.minViaDiameterNm ?? 0) ||
+      dsnSizeNm(rules.viaDrillNm) < (rules.minViaDrillNm ?? 0)) {
+    throw Error('A DSN track width, via diameter or drill size is below the project minimum.');
+  }
+  if (design.routing.vias.some(v => !isThroughVia(v, copperLayers))) {
+    throw Error('Use through vias only.');
+  }
+
+  // Do not accept files from an earlier invocation in the same work directory.
+  const cwd = mkdtempSync(join(process.cwd(), 'hyperroute-'));
+  const dsn = emitDsn(design, { boardName: 'board', edgeClearanceNm: rules.copperEdgeClearanceNm });
+  writeFileSync(join(cwd, 'board.dsn'), dsn);
+  const args = ['--input', 'board.dsn', '--output', 'board.ses', '--report', 'route.json', '--threads', '1'];
+  const started = new Date();
+  const seconds = Math.min(job.limits.wallSeconds, job.limits.engineSeconds);
+  if (!Number.isFinite(seconds) || seconds <= 0) throw Error('Supply positive time limits.');
+  function invoke(argv, allowed = [0]) {
+    const child = spawnSync(binary, argv, {
+      cwd, windowsHide: true, encoding: 'utf8', timeout: Math.ceil(seconds * 1000),
+    });
+    if (child.error) throw child.error;
+    if (!allowed.includes(child.status)) {
+      throw Error('HyperRoute failed (' + (child.signal || child.status) + '): ' + child.stderr);
+    }
+    return child;
+  }
+  const version = invoke(['--version']).stdout.trim().match(/^hyperroute (\S+)$/);
+  if (!version) throw Error('Invalid HyperRoute version.');
+  const child = invoke(args, [0, 2]);
+  const finished = new Date();
+  const report = JSON.parse(readFileSync(join(cwd, 'route.json'), 'utf8'));
+  const ses = readFileSync(join(cwd, 'board.ses'), 'utf8');
+  const netIdByName = new Map(design.nets.map(n => [n.name, n.id]));
+  const { segments, vias } = parseSes(ses, {
+    copperLayers, netIdByName, rules, namespace: design.designId + '/' + job.runId,
+  });
+
+  const missing = missingNets(report);
+  const routed = new Set([...segments, ...vias].map(item => item.netId));
+  const unroutedNetIds = design.nets.filter(n => n.padIds.length >= 2 &&
+    (missing.has(n.name) || !routed.has(n.id))).map(n => n.id);
+  const complete = child.status === 0 && report.connections === report.connections_routed &&
+    !missing.size && !unroutedNetIds.length;
+  const result = {
+    status: complete ? 'complete' : 'partial',
+    segments, arcs: [], vias, unroutedNetIds, diagnostics: [],
+    runtime: { wallSeconds: (finished - started) / 1000 },
+    provenance: {
+      engineId: 'router-hyperroute', engineVersion: version[1], adapterVersion: '1',
+      invocation: { binary, args, envKeys: Object.keys(process.env) },
+      seed: job.seed, exitCode: child.status,
+      startedAt: started.toISOString(), finishedAt: finished.toISOString(),
+    },
+  };
+  writeFileSync(values.out, JSON.stringify(result));
+}
+
+function missingNets(report) {
+  // An incomplete multi-pin net can have wires in the session.
+  if (!report || !Number.isInteger(report.connections) || !Number.isInteger(report.connections_routed) ||
+      !Array.isArray(report.unrouted_nets) || !Array.isArray(report.pins_not_found) ||
+      !Array.isArray(report.off_board_pads)) {
+    throw Error('Invalid HyperRoute report.');
+  }
+  const missing = new Set(report.unrouted_nets);
+  for (const pin of [...report.pins_not_found, ...report.off_board_pads]) missing.add(pin.net);
+  return missing;
+}
+
+if (typeof module === 'undefined' || require.main === module) {
+  main().catch(error => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+} else {
+  module.exports = { missingNets };
+}
