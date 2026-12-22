@@ -528,6 +528,8 @@ for a full circle up to a radius of 1.7 m. A clearance test adds the actual erro
 copper radius (`KiCadArc::chords(true)`) or uses the exact distance to the arc. A contact
 test uses chords without the added error, so that it does not find false contact.
 `test_arc_chord_error.cpp` compares both results on one million pairs of arcs and shapes.
+The pair router, the pair tuner and the length matcher keep the chords of the board edge in blocks
+of 16 with one box each (`src/edge_blocks.hpp`). One box test skips a block that is far away.
 
 The tuner can replace only complete, unlocked straight tracks. It first tries one track. If that
 fails, it divides the remaining deficit among consecutive tracks on one layer.
