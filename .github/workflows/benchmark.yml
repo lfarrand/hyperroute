@@ -56,7 +56,7 @@ jobs:
       fail-fast: false
       matrix:
         # The labels of tools/other_routers.py, and hyperroute itself.
-        router: [hyperroute, freerouting, fastroute, autoroute, krt, pcb-routing, tscircuit, tracemaker]
+        router: [hyperroute, freerouting, fastroute, autoroute, krt, pcb-routing, tscircuit, tracemaker, gpuroute]
         # demos: KiCad's 8. krt-boards: bench/corpus/krt.
         suite: [demos, krt-boards]
         exclude:
@@ -107,6 +107,10 @@ jobs:
         # Into the system Python: it is the one with pcbnew, which pcb-routing's bridge needs.
         if: matrix.router == 'krt'
         run: /usr/bin/python3 -m pip install --break-system-packages numpy scipy shapely
+      - name: Python module for gpuroute
+        # Into the system Python with pcbnew; cmake and g++ are already on ubuntu-24.04.
+        if: matrix.router == 'gpuroute'
+        run: /usr/bin/python3 -m pip install --break-system-packages numpy
       - name: Libraries for TraceMaker
         # Its own CI installs the same list in an Ubuntu 26.04 container (GCC 15). This runner is
         # 24.04: CMake finds g++-14 there, and Clipper2 is fetched by TraceMaker's own build.
@@ -277,7 +281,7 @@ jobs:
               files=()
               missing=()
               partial=()
-              for r in hyperroute freerouting fastroute autoroute krt pcb-routing tscircuit tracemaker; do
+              for r in hyperroute freerouting fastroute autoroute krt pcb-routing tscircuit tracemaker gpuroute; do
                 found=()
                 candidates=("parts/benchmark-$suite-$r/rows-$suite-$r.json" parts/benchmark-"$suite"-"$r"--shard-*/rows-"$suite"-"$r"--shard-*.json)
                 for f in "${candidates[@]}"; do

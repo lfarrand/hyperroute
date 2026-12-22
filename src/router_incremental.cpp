@@ -37,7 +37,7 @@ void GridRouter::plan_existing(RouteResult& res) {
             }
     if (!wiring || (!inc_ && !removing)) return;
     existing_vias_ = b_.fixed_vias;
-    existing_ = detail::analyse_existing(b_, reroute, prune);
+    existing_ = detail::analyse_existing(b_, reroute, prune, {}, opt_.reroute_box ? &*opt_.reroute_box : nullptr);
     std::vector<FixedWire> wires;
     std::vector<FixedVia> vias;
     detail::apply_removals(b_, existing_, wires, vias, res);

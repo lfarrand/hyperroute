@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2400 -2400 77360 16800" font-family="sans-serif" font-size="1560">
+<title>Functional regions at input positions</title>
+<defs><pattern id="back" width="600" height="600" patternUnits="userSpaceOnUse"><path d="M0 600L600 0" stroke="#516175" stroke-width="100"/></pattern></defs>
+<g class="board" fill="#f4f7fa" stroke="#253448" stroke-width="120">
+<polygon points="0,0 20000,0 20000,10000 0,10000 "/>
+<g class="cutouts" fill="white">
+</g></g>
+<text x="22400" y="2400" fill="#253448">Hatch = back   Dashes = DNP</text>
+<text x="22400" y="4800" fill="#253448">Black dashes = hard fence</text>
+<text x="22400" y="7200" fill="#253448">other</text>
+<text x="22400" y="9600" fill="#596574">1. other_mechanical</text>
+<g class="envelope" fill="#596574" stroke="#596574" stroke-width="70"><title>1. other_mechanical</title><rect x="9600" y="4600" width="800" height="800" fill-opacity="0.09"/>
+</g>
+<g class="front" stroke="#596574" stroke-width="90" fill="white"><title>X1</title>
+<rect x="9900" y="4900" width="200" height="200" />
+</g>
+<text x="10000" y="5000" font-size="800" text-anchor="middle" fill="#596574">1</text>
+<g class="holes" fill="white" stroke="#253448" stroke-width="60">
+</g>
+</svg>

@@ -4,9 +4,11 @@
 // the router and the session writer use it.
 #include <cmath>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
 #include <sstream>
+#include <stdexcept>
 
 #include "existing.hpp"
 #include "fixtures.hpp"
@@ -201,8 +203,10 @@ TEST_CASE("removed copper at an absurd coordinate still has a finite length (rev
     s.comps = {{"TP1", "T1", 3000, 5000}, {"TP1", "T2", 12000, 5000}};
     s.nets = {{"A", {"T1-1", "T2-1"}}};
     s.wiring = "    (wire (path F.Cu 250 3000 5000 12000 5000) (net A))\n"
-               "    (wire (path F.Cu 250 8000 5000 8000 1e155) (net A))\n";
+               "    (wire (path F.Cu 250 8000 5000 8000 6000) (net A))\n";
     Board b = read_dsn(make_dsn(s));
+    // Inject the extreme value after import to test the length calculation.
+    b.fixed_wires.at(1).pts.at(1).y = 1e155;
     const auto ec = detail::analyse_existing(b, {}, flags(b, {"A"}));
     std::vector<FixedWire> wires;
     std::vector<FixedVia> vias;
@@ -583,4 +587,214 @@ TEST_CASE("router: a board without wiring routes exactly as before", "[increment
     write_ses(s0, b, r0, "t.ses", "t.dsn");
     CHECK(s1.str() == s0.str());
     CHECK(r1.connections_existing == 0);
+}
+
+namespace {
+Board manual_board() {
+    BoardSpec s;
+    s.comps = {{"SMD1", "S1", 2000, 5000}, {"TP1", "T1", 12000, 5000}, {"TP1", "T2", 7000, 8000}};
+    s.nets = {{"A", {"S1-1", "T1-1"}}, {"B", {"T2-1"}}};
+    return read_dsn(make_dsn(s));
+}
+
+const std::string manual_json = R"({
+    "schema_version":1,
+    "paths":[
+        {"net":"A","layer":"F.Cu","width_um":250,"points":[[2000,5000],[3250.1,5000],[4250.1,4000]],"locked":true},
+        {"net":"A","layer":"F.Cu","width_um":250,"points":[[4250.1,4000],[7000,4000]],"locked":true},
+        {"net":"A","layer":"B.Cu","width_um":250,"points":[[7000,4000],[11000,4000],[12000,5000]],"locked":true}
+    ],
+    "vias":[{"net":"A","padstack":"Via[0-1]_600:300_um","at":[7000,4000],"locked":true}]
+})";
+}  // namespace
+
+TEST_CASE("checked manual paths and via join the pads and survive a local rip-up", "[incremental][manual][preroute]") {
+    Board b = manual_board();
+    detail::apply_preroute_json(b, manual_json, opts());
+    REQUIRE(b.fixed_wires.size() == 3);
+    REQUIRE(b.fixed_vias.size() == 1);
+    const Box box{1000, 1000, 18000, 9000};
+    const auto ec = detail::analyse_existing(b, flags(b, {"A"}), {}, {}, &box);
+    CHECK(ec.pad_group[pad_of(b, "S1")] >= 0);
+    CHECK(ec.pad_group[pad_of(b, "S1")] == ec.pad_group[pad_of(b, "T1")]);
+    RouteResult r;
+    r.nets.resize(b.nets.size());
+    std::vector<FixedWire> wires;
+    std::vector<FixedVia> vias;
+    detail::apply_removals(b, ec, wires, vias, r);
+    CHECK(r.removed_copper.empty());
+    REQUIRE(wires.size() == 3);
+    REQUIRE(vias.size() == 1);
+    CHECK(copper_connected(b, r, net_of(b, "A"), true));
+    RouteResult proposed;
+    proposed.nets.resize(b.nets.size());
+    for (const auto& w : wires) proposed.nets[w.net].wires.push_back({w.layer, w.width, w.pts});
+    for (const auto& v : vias) proposed.nets[v.net].vias.push_back({v.padstack, v.pos});
+    CHECK(verify_routes(manual_board(), proposed, opts()).empty());
+    std::ostringstream session;
+    write_ses(session, b, r, "manual.ses", "test.dsn");
+    const auto text = session.str();
+    CHECK(text.find("(path F.Cu 2500  20000 50000  32501 50000  42501 40000)") != std::string::npos);
+    CHECK(text.find("(path F.Cu 2500  42501 40000  70000 40000)") != std::string::npos);
+    CHECK(text.find("(path B.Cu 2500  70000 40000  110000 40000  120000 50000)") != std::string::npos);
+    CHECK(text.find("(via Via[0-1]_600:300_um 70000 40000)") != std::string::npos);
+}
+
+TEST_CASE("manual copper errors identify the JSON field and commit nothing", "[incremental][manual][preroute]") {
+    Board b = manual_board();
+    auto reject = [&](const std::string& data, const std::string& path) {
+        INFO(data);
+        try {
+            detail::apply_preroute_json(b, data, opts());
+            FAIL("Accepted invalid copper");
+        } catch (const std::invalid_argument& e) {
+            CHECK(std::string(e.what()).starts_with(path + ":"));
+        }
+        CHECK(b.fixed_wires.empty());
+        CHECK(b.fixed_vias.empty());
+    };
+    auto change = [&](const std::string& from, const std::string& to, const std::string& path) {
+        auto json = manual_json;
+        json.replace(json.find(from), from.size(), to);
+        reject(json, path);
+    };
+    reject("{}", "$.schema_version");
+    reject(R"({"schema_version":1,"paths":[],"vias":[]})", "$");
+    change("version\":1", "version\":2", "$.schema_version");
+    change("\"paths\":", "\"paths\":[],\"paths\":", "$.paths");
+    change("\"net\":\"A\"", "\"net\":\"unknown\"", "$.paths[0].net");
+    change("F.Cu", "F.Mask", "$.paths[0].layer");
+    change("width_um", "width", "$.paths[0].width");
+    change("250,", "0,", "$.paths[0].width_um");
+    change("true", "false", "$.paths[0].locked");
+    change("[3250.1,5000]", "[2000,5000]", "$.paths[0].points[1]");
+    change("3250.1", "3250.01", "$.paths[0].points[1][0]");
+    change("3250.1", "1e999", "$.paths[0].points[1][0]");
+    change("3250.1", "\"x\"", "$.paths[0].points[1][0]");
+    change("[3250.1,5000]", "[3250]", "$.paths[0].points[1]");
+    change("[4250.1,4000]", "[-100,4000]", "$.paths[0].points[2]");
+    change("600:300", "800:400", "$.vias[0].padstack");
+    change("\"at\":[7000,4000]", "\"at\":[7000,8000]", "$.vias[0]");
+    change("\"at\":[7000,4000]", "\"at\":[12000,5000]", "$.vias[0]");
+    change("\"vias\":[{\"net\":\"A\"", "\"vias\":[{\"net\":\"B\"", "$.vias[0]");
+    // Pad radius 800, half width 125, clearance 200. The last segment
+    // passes 1115 um from the centre of T2. Its copper gap is 10 um too small.
+    change("[4250.1,4000]", "[3250.1,6885],[10000,6885]", "$.paths[0].points[3]");
+    change("\"net\":\"A\",\"layer\":\"B.Cu\"", "\"net\":\"B\",\"layer\":\"F.Cu\"", "$.paths[2].points[1]");
+    change("250,", "3000000,", "$.paths[0].width_um");
+    change("3250.1", "3000000", "$.paths[0].points[1][0]");
+    change("[2000,5000],[3250.1,5000],[4250.1,4000]", "[2000,5000]", "$.paths[0].points");
+    change("\"paths\":[", "\"paths\":null,\"other\":[", "$.other");
+    reject(R"({"schema_version":1,"paths":[],"vias":null})", "$.vias");
+    reject(R"({"schema_version":1,"paths":[null],"vias":[]})", "$.paths[0]");
+    reject(R"({"schema_version":1,"paths":[],"vias":[{"locked":1}]})", "$.vias[0].locked");
+    change("\"at\":[7000,4000]", "\"at\":[-100,4000]", "$.vias[0]");
+    b.vias.front().bot = b.vias.front().top;
+    reject(manual_json, "$.vias[0].padstack");
+    b.nets[net_of(b, "A")].min_width = 260;
+    reject(manual_json, "$.paths[0].width_um");
+}
+
+TEST_CASE("manual copper respects protection and existing copper", "[incremental][manual][preroute]") {
+    Board b = manual_board();
+    RouterOptions opt = opts();
+    opt.protected_nets = {"A"};
+    REQUIRE_THROWS_WITH(detail::apply_preroute_json(b, manual_json, opt), "$.paths[0].net: The net is protected.");
+    opt.protected_nets.clear();
+    b.fixed_wires.push_back({net_of(b, "B"), 0, 250, {{6000, 3000}, {6000, 5000}}});
+    REQUIRE_THROWS_AS(detail::apply_preroute_json(b, manual_json, opt), std::invalid_argument);
+    REQUIRE(b.fixed_wires.size() == 1);
+    CHECK(b.fixed_wires.front().net == net_of(b, "B"));
+    CHECK(b.fixed_vias.empty());
+}
+
+TEST_CASE("box rip-up keeps boundary, crossing, protected and other-net copper", "[incremental][manual][reroute_box]") {
+    BoardSpec s = joins();
+    s.wiring = R"(
+        (wire (path F.Cu 250 1000 5000 3000 5000 7000 5000 9000 5000) (net N1))
+        (wire (path F.Cu 250 500 6000 9500 6000) (net N1))
+        (wire (path B.Cu 250 3000 4000 7000 4000) (net N1) (type protect))
+        (wire (path B.Cu 250 3000 3000 7000 3000) (net N2))
+        (via "Via[0-1]_600:300_um" 4000 3000 (net N1))
+        (via "Via[0-1]_600:300_um" 4000 2000 (net N1))
+        (via "Via[0-1]_600:300_um" 4000 8000 (net N1))
+        (via "Via[0-1]_600:300_um" 6000 3000 (net N1) (type fix))
+        (via "Via[0-1]_600:300_um" 5000 3000 (net N2))
+    )";
+    const Board b = read_dsn(make_dsn(s));
+    const Box box{1000, 2000, 9000, 8000};
+    const auto mask = flags(b, {"N1"});
+    const auto ec = detail::analyse_existing(b, mask, {}, {}, &box);
+    const auto keep = Removal::Kept, rip = Removal::Rerouted;
+    CHECK(ec.seg_removed == std::vector<Removal>{keep, rip, keep, keep, keep, keep});
+    CHECK(ec.via_removed == std::vector<Removal>{rip, keep, keep, keep, keep});
+    RouteResult r;
+    std::vector<FixedWire> wires;
+    std::vector<FixedVia> vias;
+    detail::apply_removals(b, ec, wires, vias, r);
+    REQUIRE(r.removed_copper.size() == 1);
+    CHECK(r.removed_copper[0].net == net_of(b, "N1"));
+    CHECK(r.removed_copper[0].segments == 1);
+    CHECK(r.removed_copper[0].vias == 1);
+    REQUIRE(r.fixed_wire_kept_parts.size() == 2);
+    CHECK(r.fixed_wire_kept_parts[0].second.pts.back().x == 3000);
+    CHECK(r.fixed_wire_kept_parts[1].second.pts.front().x == 7000);
+    detail::NetScopeFilter scope;
+    scope.fixed_wire_ids = {"trace"};
+    scope.fixed_via_ids = {"hole"};
+    scope.locked_copper_ids = {"trace", "hole"};
+    const auto guarded = detail::analyse_existing(b, mask, {}, scope, &box);
+    CHECK(guarded.seg_removed[1] == keep);
+    CHECK(guarded.via_removed[0] == keep);
+}
+
+TEST_CASE("box rip-up reconnects the two retained ends of a wire", "[incremental][existing][reroute_box]") {
+    BoardSpec spec;
+    spec.comps = {{"SMD1", "S1", 2000, 5000}, {"SMD1", "S2", 12000, 5000}};
+    spec.nets = {{"A", {"S1-1", "S2-1"}}};
+    spec.wiring = R"(
+        (wire (path F.Cu 250 2000 5000 4000 5000 10000 5000 12000 5000) (net A))
+        (via "Via[0-1]_600:300_um" 7000 5000 (net A))
+    )";
+    const Board b = read_dsn(make_dsn(spec));
+    auto opt = opts();
+    opt.only_nets = opt.reroute_nets = {"A"};
+    opt.reroute_box = Box{3000, 4000, 11000, 6000};
+    const auto result = route_board(b, opt);
+    REQUIRE(result.fixed_wire_removed == std::vector<uint8_t>{1});
+    REQUIRE(result.fixed_via_removed == std::vector<uint8_t>{1});
+    REQUIRE(result.fixed_wire_kept_parts.size() == 2);
+    const auto kept = detail::board_as_written(b, result);
+    REQUIRE(kept.fixed_wires.size() == 2);
+    CHECK(kept.fixed_wires.front().pts.back().x == 4000);
+    CHECK(kept.fixed_wires.back().pts.front().x == 10000);
+    CHECK(kept.fixed_vias.empty());
+    CHECK(result.connections_existing == 0);
+    CHECK(copper_connected(b, result, net_of(b, "A"), true));
+    CHECK(verify_routes(b, result, opt).empty());
+}
+
+TEST_CASE("box edges keep millimetre DSN copper after conversion to micrometres", "[incremental][manual][reroute_box]") {
+    // In binary floating point, 2.007 * 1000 rounds up and 4.004 * 1000 rounds down.
+    const Board b = read_dsn(R"((pcb box.dsn (resolution mm 10000) (unit mm)
+        (structure (layer F.Cu (type signal)) (layer B.Cu (type signal))
+            (boundary (path pcb 0 0 0 20 0 20 -10 0 -10 0 0))
+            (via "Via[0-1]_600:300_um") (rule (width 0.25) (clearance 0.2)))
+        (library (padstack "Via[0-1]_600:300_um" (shape (circle F.Cu 0.6)) (shape (circle B.Cu 0.6))))
+        (network (net A (pins)) (net B (pins)))
+        (wiring
+            (wire (path F.Cu 0.25 2.007 -3 3 -3 4.004 -3) (net A))
+            (wire (path B.Cu 0.25 2.5 -3 3 -3) (net B))
+            (via "Via[0-1]_600:300_um" 3 -4.004 (net A))
+            (via "Via[0-1]_600:300_um" 3 -2.007 (net A))
+        )))");
+    const auto mask = flags(b, {"A"});
+    auto check = [&](Box box, Removal expected) {
+        const auto ec = detail::analyse_existing(b, mask, {}, {}, &box);
+        CHECK(ec.seg_removed == std::vector<Removal>{expected, expected, Removal::Kept});
+        CHECK(ec.via_removed == std::vector<Removal>{expected, expected});
+    };
+    check({2007, -4004, 4004, -2007}, Removal::Kept);
+    check({2006.9, -4004.1, 4004.1, -2006.9}, Removal::Rerouted);
+    check({2007.1, -4003.9, 4003.9, -2007.1}, Removal::Kept);
 }

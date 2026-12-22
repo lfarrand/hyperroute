@@ -1792,6 +1792,169 @@ bool candidates_conflict(const Board& board,
     return !masks.empty() && geoms_share_claimable_mask(board, ga, gb, masks);
 }
 
+namespace {
+
+Vec2 closest_point_on_segment(Vec2 p, Vec2 a, Vec2 b) {
+    const Vec2 ab = b - a;
+    const double ab2 = dot(ab, ab);
+    if (ab2 <= 1e-12) return a;
+    const double t = std::clamp(dot(p - a, ab) / ab2, 0.0, 1.0);
+    return a + ab * t;
+}
+
+std::pair<Vec2, Vec2> segment_conflict_span(Vec2 a0, Vec2 a1, Vec2 b0, Vec2 b1) {
+    const Vec2 da = a1 - a0;
+    const Vec2 db = b1 - b0;
+    const double la = norm(da);
+    const double lb = norm(db);
+    // Parallel overlapping segments: report the shared projection span along the centerline.
+    if (la > 1e-6 && lb > 1e-6) {
+        const Vec2 ua = da * (1.0 / la);
+        const Vec2 ub = db * (1.0 / lb);
+        if (std::abs(cross(ua, ub)) <= 1e-4) {
+            const double tb0 = dot(b0 - a0, ua);
+            const double tb1 = dot(b1 - a0, ua);
+            const double t_lo = std::max(0.0, std::min(tb0, tb1));
+            const double t_hi = std::min(la, std::max(tb0, tb1));
+            if (t_hi - t_lo > 1e-3) {
+                const Vec2 pa0 = a0 + ua * t_lo;
+                const Vec2 pa1 = a0 + ua * t_hi;
+                const Vec2 pb0 = closest_point_on_segment(pa0, b0, b1);
+                const Vec2 pb1 = closest_point_on_segment(pa1, b0, b1);
+                return {(pa0 + pb0) * 0.5, (pa1 + pb1) * 0.5};
+            }
+        }
+    }
+    // Crossing segments: compute the intersection point when non-parallel.
+    const double denom = cross(da, db);
+    if (std::abs(denom) > 1e-9 && segments_intersect(a0, a1, b0, b1)) {
+        const double t = std::clamp(cross(b0 - a0, db) / denom, 0.0, 1.0);
+        const Vec2 hit = a0 + da * t;
+        return {hit, hit};
+    }
+    // General closest endpoint-to-segment pair.
+    Vec2 best_a = a0;
+    Vec2 best_b = closest_point_on_segment(a0, b0, b1);
+    double best_d = norm(best_a - best_b);
+    auto try_pair = [&](Vec2 pa, Vec2 pb) {
+        const double d = norm(pa - pb);
+        if (d < best_d) {
+            best_d = d;
+            best_a = pa;
+            best_b = pb;
+        }
+    };
+    try_pair(a1, closest_point_on_segment(a1, b0, b1));
+    try_pair(closest_point_on_segment(b0, a0, a1), b0);
+    try_pair(closest_point_on_segment(b1, a0, a1), b1);
+    return {best_a, best_b};
+}
+
+}  // namespace
+
+std::vector<CandidateConflictSite> find_candidate_conflict_sites(const Board& board,
+                                                                 const RouterOptions& router_opt,
+                                                                 int net_a,
+                                                                 const CandidateRoute& cand_a,
+                                                                 int net_b,
+                                                                 const CandidateRoute& cand_b,
+                                                                 int max_sites) {
+    std::vector<CandidateConflictSite> out;
+    if (net_a == net_b || max_sites == 0) return out;
+    const RouterOptions opt_m = detail::with_margin(router_opt);
+    const double copper_need =
+        std::max(detail::routed_clearance(board, net_a, opt_m), detail::routed_clearance(board, net_b, opt_m));
+    const CandidateGeom ga = extract_candidate_geom(board, cand_a);
+    const CandidateGeom gb = extract_candidate_geom(board, cand_b);
+
+    auto push_site = [&](CandidateConflictSite site) {
+        if (max_sites > 0 && static_cast<int>(out.size()) >= max_sites) return;
+        if (site.kind == "track" &&
+            (site.x2_um < site.x_um - 1e-6 ||
+             (std::abs(site.x2_um - site.x_um) <= 1e-6 && site.y2_um < site.y_um - 1e-6))) {
+            std::swap(site.x_um, site.x2_um);
+            std::swap(site.y_um, site.y2_um);
+        }
+        out.push_back(std::move(site));
+    };
+
+    if (!ga.items.empty() && !gb.items.empty()) {
+        const double max_drill = std::max(ga.max_drill, gb.max_drill);
+        const double reach =
+            std::max({copper_need, opt_m.hole_clearance_um + max_drill * 0.5, opt_m.hole_to_hole_um + max_drill}) +
+            1.0;
+        if (boxes_within(ga.bbox, gb.bbox, reach)) {
+            for (const auto& a : ga.items) {
+                for (const auto& b : gb.items) {
+                    if (max_sites > 0 && static_cast<int>(out.size()) >= max_sites) break;
+                    if (!spans_overlap(a.span, b.span)) continue;
+                    if (!boxes_within(a.bbox, b.bbox, reach)) continue;
+
+                    bool clash = false;
+                    if (a.via && b.via && a.drill > 0.0 && b.drill > 0.0 &&
+                        norm(a.p0 - b.p0) < (a.drill + b.drill) * 0.5 + opt_m.hole_to_hole_um - kVerifyTolUm) {
+                        clash = true;
+                    }
+                    if (!clash && a.via && a.drill > 0.0) {
+                        const double dist_to_copper =
+                            b.via ? std::max(0.0, norm(a.p0 - b.p0) - b.radius)
+                                  : std::max(0.0, dist_point_segment(a.p0, b.p0, b.p1) - b.radius);
+                        if (dist_to_copper < a.drill * 0.5 + opt_m.hole_clearance_um - kVerifyTolUm) clash = true;
+                    }
+                    if (!clash && b.via && b.drill > 0.0) {
+                        const double dist_to_copper =
+                            a.via ? std::max(0.0, norm(b.p0 - a.p0) - a.radius)
+                                  : std::max(0.0, dist_point_segment(b.p0, a.p0, a.p1) - a.radius);
+                        if (dist_to_copper < b.drill * 0.5 + opt_m.hole_clearance_um - kVerifyTolUm) clash = true;
+                    }
+                    if (!clash) {
+                        double center_dist = 0.0;
+                        if (a.via && b.via) {
+                            center_dist = norm(a.p0 - b.p0);
+                        } else if (a.via) {
+                            center_dist = dist_point_segment(a.p0, b.p0, b.p1);
+                        } else if (b.via) {
+                            center_dist = dist_point_segment(b.p0, a.p0, a.p1);
+                        } else {
+                            center_dist = dist_segment_segment(a.p0, a.p1, b.p0, b.p1);
+                        }
+                        const double gap = std::max(0.0, center_dist - (a.radius + b.radius));
+                        if (too_close_um(gap, copper_need)) clash = true;
+                    }
+                    if (!clash) continue;
+
+                    if (a.via && b.via) {
+                        const int layer = std::max(a.span.from, b.span.from);
+                        const Vec2 mid = (a.p0 + b.p0) * 0.5;
+                        push_site(CandidateConflictSite{"via", layer, mid.x, mid.y, mid.x, mid.y});
+                    } else if (a.via) {
+                        push_site(CandidateConflictSite{"via", b.span.from, a.p0.x, a.p0.y, a.p0.x, a.p0.y});
+                    } else if (b.via) {
+                        push_site(CandidateConflictSite{"via", a.span.from, b.p0.x, b.p0.y, b.p0.x, b.p0.y});
+                    } else {
+                        const auto [p0, p1] = segment_conflict_span(a.p0, a.p1, b.p0, b.p1);
+                        push_site(CandidateConflictSite{"track", a.span.from, p0.x, p0.y, p1.x, p1.y});
+                    }
+                }
+                if (max_sites > 0 && static_cast<int>(out.size()) >= max_sites) break;
+            }
+        }
+    }
+
+    if (max_sites < 0 || static_cast<int>(out.size()) < max_sites) {
+        const auto masks = collect_claimable_masks(board, router_opt);
+        for (const auto& m : masks) {
+            if (max_sites > 0 && static_cast<int>(out.size()) >= max_sites) break;
+            if (geom_touches_claimable_mask(board, ga, m) && geom_touches_claimable_mask(board, gb, m)) {
+                const Box bb = board.keepouts[m.keepout_index].shape.bbox();
+                const Vec2 mid{(bb.x0 + bb.x1) * 0.5, (bb.y0 + bb.y1) * 0.5};
+                push_site(CandidateConflictSite{"cell", m.layer, mid.x, mid.y, mid.x, mid.y});
+            }
+        }
+    }
+    return out;
+}
+
 bool ConflictGraph::conflicts(int net_idx_a, int cand_idx_a, int net_idx_b, int cand_idx_b) const {
     if (net_idx_a < 0 || net_idx_a >= static_cast<int>(nets.size()) || net_idx_b < 0 ||
         net_idx_b >= static_cast<int>(nets.size())) {

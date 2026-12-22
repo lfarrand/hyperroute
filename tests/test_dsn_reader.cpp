@@ -1134,10 +1134,9 @@ TEST_CASE("KiCad local pad floors follow placed shapes and physical layers", "[d
     CHECK(read_with(R"DSN((constant HR_PAD_V1_exact "(2147483.647 - (circle 0 100 0 0))"))DSN")
               .pad_clearances.at(0).floor == kMaxLengthUm);
     {
-        std::string mm_dsn = dsn;
-        const auto unit_pos = mm_dsn.find("(unit um)");
-        REQUIRE(unit_pos != std::string::npos);
-        mm_dsn.replace(unit_pos, 9, "(unit mm)");
+        // Use millimetre coordinates as well as a millimetre clearance.
+        const std::string mm_dsn = "(pcb x (parser (host_cad test)) (unit mm)"
+                                   " (structure (layer F.Cu) (boundary (rect pcb 0 0 20 10))))";
         const auto mm_ins = mm_dsn.find("(host_cad");
         auto mm_ok = mm_dsn;
         mm_ok.insert(mm_ins, R"DSN((constant HR_PAD_V1_exactmm "(2147.483647 - (circle 0 0.1 0 0))"))DSN");
