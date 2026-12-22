@@ -153,7 +153,8 @@ class LostIntent(unittest.TestCase):
         text = """(kicad_pcb (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
           (setup (covering (front yes) (back no)) (plugging (front no) (back no)) (capping no) (filling yes))
           (via (at 1 2) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu"))
-          (via (at 3 2) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (covering (front no) (back none)) (filling no)))"""
+          (via (at 3 2) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu")
+            (covering (front no) (back none)) (filling no)))"""
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "b.kicad_pcb")
             with open(path, "w", encoding="utf-8") as f:
@@ -287,7 +288,9 @@ class PackageCheck(unittest.TestCase):
             lambda m: m.update(kind="other"), lambda m: m.update(schema_version=2), lambda m: m.update(files=[]),
             lambda m: m["files"].append(dict(m["files"][0])), lambda m: m.update(intent={}),
             lambda m: m["board"].update(outline_bbox_um=[0, 0, True, 1]), lambda m: m["board"].update(revision=3),
-            lambda m: m.update(drill_tools=None), set_path("../x.gbr"), set_path("a\\b"), set_path(".."),
+            lambda m: m.update(drill_tools=None),
+            lambda m: m.update(drill_tools=[{"file": [], "tool": 1}]),
+            set_path("../x.gbr"), set_path("a\\b"), set_path(".."),
         ):
             with self.subTest():
                 self.write_manifest()
@@ -327,7 +330,8 @@ class PackageCheck(unittest.TestCase):
             f.write("x")
         self.assertEqual([(f["code"], f["file"]) for f in self.check()], [("release.file_unlisted", "notes.txt")])
         os.remove(self.path("notes.txt"))
-        for name, text in ((f"{STEM}-job.gbrjob", "{}"), (f"{STEM}-positions.csv", "a,b\n"),
+        for name, text in ((f"{STEM}-job.gbrjob", "{}"), (f"{STEM}-job.gbrjob", '{"GeneralSpecs": {}}'),
+                           (f"{STEM}-positions.csv", "a,b\n"),
                            (f"{STEM}-F_Cu.gtl", "M02*\n"), (f"{STEM}.d356", "999\n"),
                            (f"{STEM}-plugging-back.gbr", "%TF,FileFunction,Other,Plugging-Back*%\n")):
             with self.subTest(name=name):
@@ -394,6 +398,8 @@ class PackageCheck(unittest.TestCase):
         self.assertEqual(len(rm.check_outline(manifest, pkg, [-50.0, -50.0, 40060.0, 30050.0])), 2)
         self.assertEqual(len(rm.check_outline(manifest, pkg, [v + 10.0 for v in OUTLINE])), 1)
         self.assertEqual(len(rm.check_outline(manifest, pkg, None)), 1)
+        nan = float("nan")
+        self.assertEqual(len(rm.check_outline(manifest, pkg, [nan] * 4)), 2)
         del pkg["job"]["GeneralSpecs"]["Size"]
         self.assertIn("board size", rm.check_outline(manifest, pkg, OUTLINE)[0]["message"])
 

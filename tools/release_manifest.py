@@ -229,6 +229,10 @@ def read_package(directory: str, names: list[str]) -> dict[str, Any]:
                     raise ValueError("the package has more than one Gerber job file")
                 if not isinstance(job, dict) or not isinstance(job.get("GeneralSpecs"), dict):
                     raise ValueError("the job file has no GeneralSpecs")
+                entries = job.get("FilesAttributes")
+                if not isinstance(job["GeneralSpecs"].get("ProjectId"), dict) or not isinstance(entries, list) \
+                        or not all(isinstance(e, dict) for e in entries):
+                    raise ValueError("the job file has no valid ProjectId or FilesAttributes")
                 pkg["job"] = job
             elif fmt == "ipcd356":
                 if pkg["netlist"] is not None:
@@ -673,7 +677,9 @@ def _load_manifest(path: str) -> dict[str, Any]:
         need(name not in ("", ".", "..", MANIFEST_NAME) and not re.search(r"[/\\:]", name), f"path {name!r}")
     names = [entry["path"] for entry in files]
     need(len(set(names)) == len(names), "files (a path occurs twice)")
-    need(isinstance(manifest.get("drill_tools"), list), "drill_tools")
+    tools = manifest.get("drill_tools")
+    need(isinstance(tools, list) and all(isinstance(row, dict) and isinstance(row.get("file"), str)
+                                         and isinstance(row.get("tool"), int) for row in tools), "drill_tools")
     need(isinstance(intent, dict) and isinstance(intent.get("lost"), list)
          and all(isinstance(e, dict) and isinstance(e.get("code"), str) for e in intent["lost"]), "intent")
     return manifest
@@ -708,7 +714,7 @@ def _check_layers(manifest: dict[str, Any], pkg: dict[str, Any]) -> list[dict[st
         if stated != count:
             out.append(finding("layer_count_mismatch",
                                f"the manifest has {count} copper layers; the job file states {stated}"))
-        for entry in pkg["job"].get("FilesAttributes") or []:
+        for entry in pkg["job"]["FilesAttributes"]:
             name, function = entry.get("Path"), entry.get("FileFunction")
             own = pkg["gerber"].get(name, {}).get("FileFunction")
             if own is None or not _same_function(str(function), own):
@@ -736,7 +742,7 @@ def _check_revision(manifest: dict[str, Any], pkg: dict[str, Any]) -> list[dict[
         parts = attrs.get("ProjectId", "").split(",")
         projects[name] = (clean(parts[1]), clean(parts[2])) if len(parts) == 3 else ("", "")
     if pkg["job"] is not None:
-        ident = pkg["job"]["GeneralSpecs"].get("ProjectId") or {}
+        ident = pkg["job"]["GeneralSpecs"]["ProjectId"]
         job_name = next(n for n, (fmt, _) in pkg["files"].items() if fmt == "gerber-job")
         projects[job_name] = (clean(ident.get("GUID", "")), clean(ident.get("Revision", "")))
     for name, (_, revision) in projects.items():
@@ -753,11 +759,11 @@ def _check_drills(manifest: dict[str, Any], pkg: dict[str, Any],
     """Compare each drill hit with the manifest and with the hole in the IPC-D-356 netlist."""
     out = []
 
-    def by_tool(table: list[Any]) -> dict[tuple[Any, Any], Any]:
-        return {(row.get("file"), row.get("tool")): row for row in table if isinstance(row, dict)}
+    def by_tool(table: list[dict[str, Any]]) -> dict[tuple[str, int], dict[str, Any]]:
+        return {(row["file"], row["tool"]): row for row in table}
 
     stated, actual = by_tool(manifest["drill_tools"]), by_tool(drill_table(pkg["drill"]))
-    for key in sorted(set(stated) | set(actual), key=str):
+    for key in sorted(set(stated) | set(actual)):
         if stated.get(key) != actual.get(key):
             out.append(finding("drill_tool_mismatch",
                                f"tool T{key[1]}: the manifest has {_tool_text(stated.get(key))}; "
@@ -865,7 +871,8 @@ def check_outline(manifest: dict[str, Any], pkg: dict[str, Any],
     if len(profiles) != 1 or outline_bbox_um is None:
         return [finding("outline_mismatch", f"expected one readable outline file; found {len(profiles)}")]
     out = []
-    if any(abs(a - b) > OUTLINE_TOL_UM for a, b in zip(outline_bbox_um, manifest["board"]["outline_bbox_um"])):
+    # `not <=` also refuses a NaN, which JSON readers accept.
+    if any(not abs(a - b) <= OUTLINE_TOL_UM for a, b in zip(outline_bbox_um, manifest["board"]["outline_bbox_um"])):
         out.append(finding("outline_mismatch",
                            f"the outline box is {outline_bbox_um} um; "
                            f"the manifest has {manifest['board']['outline_bbox_um']}", profiles[0]))
@@ -875,7 +882,7 @@ def check_outline(manifest: dict[str, Any], pkg: dict[str, Any],
         stated = (float(size["X"]) * 1000.0, float(size["Y"]) * 1000.0)
     except (KeyError, TypeError, ValueError):
         return out + [finding("outline_mismatch", "the job file does not state the board size")]
-    if abs(stated[0] - width) > OUTLINE_TOL_UM or abs(stated[1] - height) > OUTLINE_TOL_UM:
+    if not (abs(stated[0] - width) <= OUTLINE_TOL_UM and abs(stated[1] - height) <= OUTLINE_TOL_UM):
         out.append(finding("outline_mismatch",
                            f"the outline is {width / 1000.0:.3f} x {height / 1000.0:.3f} mm; the job file states "
                            f"{stated[0] / 1000.0:.3f} x {stated[1] / 1000.0:.3f} mm", profiles[0]))
