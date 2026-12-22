@@ -45,6 +45,12 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**22 December 2026, against `main` = `13761bdc` ([#311](https://github.com/lfarrand/hyperroute/pull/311)), Phase AB.**
+The [USB-C hub review](research/ai-pcb-layout-boards-2026-12-22/NOTES.md) adds items 203 to 205.
+Wave 15 covers switch bypass paths, input voltage limits and early routing for bypass capacitors.
+Of **205 items, 164 are done, 9 are in progress, 32 are open and none are blocked**.
+Items 1 to 202 keep their numbers, order and status.
+
 **22 December 2026, against `main` = `0e1355df` ([#358](https://github.com/lfarrand/hyperroute/pull/358)), item 122.**
 [Item 122](#122-checked-manual-pre-routes---preroute-and-box-rip-up---reroute-box) ([PR #311](https://github.com/lfarrand/hyperroute/pull/311)) is `done 2026-12-21`.
 Of **202 items, 164 are done, 9 are in progress, 29 are open and none are blocked**.
@@ -1609,6 +1615,9 @@ item's work can be done on a cloud machine.
 | 200 | Check pick-and-place coordinates against the board | CI, VM | placement_io, board_audit, audit_report, CLI, tests | 107, 199 | done 2026-12-21 |
 | 201 | Check access for a vertical assembly tool | CI, VM | assembly_placement_audit, placement_io, board_audit, tests | 124, 199 | done 2026-12-21 |
 | 202 | Apple Metal, NVIDIA CUDA and Intel GPU backends for surviving scoped-GPU kernels | PC, CI | CMakeLists.txt, experiments/native_gpu, gpu_mis, gpu_bga_escape, tests | 83, 84 | open |
+| 203 | Check for paths around a series protection switch | CI | kicad_pcb, diff_channel_audit, board_audit, tests | 186, 189 | open |
+| 204 | Check input pin voltage limits in each power state | CI | dc_cases, vmin_signoff, audit_report, tests | 117, 188 | open |
+| 205 | Reserve both paths of a local bypass capacitor before signal routing | CI, PC | place_route_loop, routing_plan, router, sense_tap, tests | 49, 68, 194 | open |
 
 
 ### Order of work
@@ -1669,6 +1678,7 @@ than a wave has items, take them in the order the wave lists them.
 13. **Wave 13 (Phase AA, assembly checks).**
     Complete: items 199, 200 and 201 are done.
 14. Wave 14 covers **202**. Wait for the StudyPC results from items 83 and 84.
+15. Wave 15 (Phase AB) covers **203**, **204** and **205**. All three can start independently.
 
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22): 14, 15, 36, 37, 38, 39,
@@ -1746,6 +1756,13 @@ flowchart LR
     i184["184 External ai-pcb-layout-boards benchmark adapter"]
     i185["185 gpuroute harness integration and provenance"]
   end
+  subgraph protection [Lane: circuit protection]
+    i203["203 Check for paths around a series protection switch"]
+    i204["204 Check input pin voltage limits in each power state"]
+  end
+  subgraph bypass [Lane: bypass capacitor routing]
+    i205["205 Reserve both paths of a local bypass capacitor before signal routing"]
+  end
   subgraph later ["Boards, editor, power, release and demos"]
     i7["7 Test one undo in the live editor (in progress)"]
     i17["17 Check refilled power copper on item 5 boards (in progress)"]
@@ -1764,6 +1781,9 @@ flowchart LR
   i83 --> i202
   i84 --> i202
 ```
+
+**22 December 2026, Phase AB.** The graph has 41 unfinished items and 11 dependencies.
+All dependencies of items 203 to 205 are complete.
 
 **22 December 2026, item 122.** The graph now has 38 unfinished items and 11 dependencies after closing item 122 and removing `i122`.
 Of 202 items, 163 are done, 9 are in progress, 30 are open and none are blocked.
@@ -2031,6 +2051,8 @@ item 27.
 | board inputs and review | `include/kr/board.hpp`, `src/board.cpp`, `include/kr/board_input.hpp`, `src/board_input.cpp`, `include/kr/cross_format.hpp`, `src/cross_format.cpp`, `src/cli.cpp`, `src/placement_io.cpp`, `src/place_route_loop.cpp`, `src/thermal_dc.cpp`, `src/thermal_contacts.cpp`, `src/thermal_placement.cpp`, `src/verify.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/audit_report.cpp`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_route_preview.py`, `tests/` | **171** | Footprint power, shared import checks, three independent reader modules, cross-format evidence, cooling contacts, finding locations and preview replay |
 | PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **177**, **179**, **181** and **183** | Coordinate shared CLI and report edits. |
 | layout gates and benchmarks | `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `src/rule_coverage.cpp`, `src/board_audit.cpp`, `src/antipad_sliver_audit.cpp`, `src/fab_profile_audit.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/thermal_dc.cpp`, `src/current_sizing.cpp`, `src/diff_pair_inspector.cpp`, `src/length_match.cpp`, `src/routing_plan.cpp`, `src/teardrops.cpp`, `src/input_referee.cpp`, `src/cli.cpp`, `tools/other_routers.py`, `tools/bench.py`, `docs/OTHER_ROUTERS.md`, `bench/sweeps/`, `tests/` | **184**, **185** | External fixed-kit layout adapter, `gpuroute` comparator, circuit referee, `.kicad_pro` slash pre-flight, multi-net channel skew, Gerber sliver/surcharge checks and antipad plane-slot audits |
+| circuit protection | `src/kicad_pcb.cpp`, `src/diff_channel_audit.cpp`, `src/board_audit.cpp`, `src/dc_cases.cpp`, `src/vmin_signoff.cpp`, `src/audit_report.cpp`, `tests/` | **203**, **204** | Paths around a switch and pin voltage limits for each power state |
+| bypass capacitor routing | `src/place_route_loop.cpp`, `src/routing_plan.cpp`, `src/router.cpp`, `src/sense_tap.cpp`, `tests/test_sense_tap.cpp` | **205** | Reserve the supply and return paths together |
 
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
@@ -2080,6 +2102,8 @@ The longest chains, which set how soon each gap can close:
 - PR follow-ups (Phase X). Items 174, 175, 176, 178, 180 and 182 are done. The current and placement checks meet at 179. Item 177 waits only for 5. Items 89 and 91 are complete. Item 179 waits for 17 and 177.
 - Layout gates and benchmarks (Phase Y). Items 186, 187, 188, 189, 190 and 191 are done. Start 184 and 185 independently.
 - Power intent and channels (Phase Z). All items (192 to 198) are done.
+- Circuit protection (Phase AB). Item 203 uses items 186 and 189. Item 204 uses items 117 and 188.
+- Bypass capacitor routing (Phase AB). Item 205 uses items 49, 68 and 194.
 
 Wave 1 is a session each on its items (decision 20). Where fewer sessions run than a wave has
 items, take them in the order the wave lists them.
@@ -9791,6 +9815,10 @@ explains the direct pad contacts on five boards. Item 139 can now use these resu
 
 **Status:** done 2026-12-20
 
+**22 December 2026.** The [hub reviews](research/ai-pcb-layout-boards-2026-12-22/NOTES.md) describe changes between ground and power references.
+A nearby capacitor can meet the distance limit without a known impedance at the signal frequency.
+Keep the geometric result separate from any electrical estimate.
+
 PR #321 adds the advisory `ReferenceTransition` report and the `--return-via-mm` option.
 The report gives the reference layer and net on each side of a signal transition, omits shared
 continuous planes, reports `unknown` when the stackup or local fill cannot identify the reference,
@@ -9861,6 +9889,10 @@ byte-identical `.ses` files and identical expansion counts against `origin/main`
 ### 142. Coverage ledger for the round's signal-integrity, power and manufacturing checks
 
 **Status:** open
+
+**22 December 2026.** The [hub review](research/ai-pcb-layout-boards-2026-12-22/NOTES.md) identifies 0.20 mm wide surface pads.
+Check the minimum pad dimensions separately from pad clearance and via diameter.
+Use a dated process limit and a rotated pad fixture. Leave acceptance open without a limit.
 
 **Why.** [REPORT-04](research/parallel-deep-research-2026-12-16/REPORT-04-si-pi-emc-constraints.md) makes eleven recommendations. Much of the ground is built (item 71's impedance solver and audits, via span and stub metadata, the decoupling audit, a creepage margin in region inference). This review confirmed two gaps, which are items 140 and 141, and did not establish which of the other nine are met in full. Building any of them before knowing would repeat shipped work.
 
@@ -10999,6 +11031,11 @@ Eight items (**184 to 191**) from the Parallel CLI `ultra` deep-research report 
 
 **Status:** open
 
+**22 December 2026.** The [new hub design](research/ai-pcb-layout-boards-2026-12-22/NOTES.md) starts from a prompt.
+Keep it outside both tracks. The original 23 layouts comprise 11 buck, 10 I/O and two NVMe layouts.
+Only `iox32` supplies `score.py`. For the other kits, identify the source of each copper metric.
+Read the DRC totals even when the script exits successfully.
+
 **Added 2026-12-20 (Cathode research, [NOTES.md](research/cathode-2026-12-20/NOTES.md)).** When the starting kit supplies a companion `.kicad_sch` (`buck`, `iox32`), also run `kicad-cli pcb drc --schematic-parity` (item 198) alongside `same_rules_drc.py`, and report both via count and total track length side by side against all published runs (noting that Cathode achieved `29` vias on `buck` via top-layer power-stage pours, while its channel-ordered `iox32` layout used `35` vias at the longest track total, `954.4 mm`).
 
 **Why.** Item 133 evaluates fixed-placement autorouter corpora (`autorouter-bench`, `pcb-corpus`, `PCBWorld-Bench`). `mgwalkerjr95/ai-pcb-layout-boards` tests full physical design from unplaced fixed-circuit starting kits (`buck/start`, `iox32/start`, `nvme/start`) as well as 23 placed layouts, judged by an immutable-circuit referee (`referee.py --finished`), a canonical DRC harness (`same_rules_drc.py`), and a drawn-copper scorer (`score.py`). Because the repository states no licence (`license: null`), HyperRoute must evaluate it from a user-supplied local checkout outside this repository.
@@ -11100,6 +11137,10 @@ Catch2 tests in `tests/test_vmin_signoff.cpp` verified the analytic strip-plus-v
 ### 189. Whole-channel differential-pair topology, multi-net skew and plug-orientation audit
 
 **Status:** done 2026-12-20
+
+**22 December 2026.** The [hub comparison](research/ai-pcb-layout-boards-2026-12-22/NOTES.md) shows why via balance alone cannot prove a layer restriction.
+Six of 20 paths use four vias each, with equal counts on both conductors.
+For a claim about one layer, check the actual track length on each layer in each plug state.
 
 **Result.** [PR #365](https://github.com/lfarrand/hyperroute/pull/365) adds `--inspect-channel` and the `channels` plan field.
 The board audit includes the results in JSON and HTML.
@@ -11218,6 +11259,10 @@ The original half-bridge test had no new KiCad 10.0.9 DRC violations.
 ### 194. Physical Kelvin sense-tap and quiet-zone copper topology contracts
 
 **Status:** done 2026-12-20
+
+**22 December 2026.** The [hub feeds](research/ai-pcb-layout-boards-2026-12-22/NOTES.md) have the same 2.416 mm pad separation.
+One supply path uses 2.83 mm of track and no vias. The other uses 32.00 mm and six vias.
+Use equal pad separation as a control for the loop audit. Include the return path and via barrels in the full loop.
 
 **Result.** [PR #371](https://github.com/lfarrand/hyperroute/pull/371) adds `sense_taps` and
 `decoupling_loops` to the routing plan. The router connects each sense pin to a permitted pad.
@@ -11493,6 +11538,105 @@ The record includes the decisions for items 83 and 84.
 Each retained port builds and passes hardware parity, `1t == Nt` determinism and the end-to-end speed check.
 KiCad 10.0.9 reports zero new DRC violations. If no port qualifies, record the reason and close the item.
 
+### Phase AB (2026-12-22). Circuit protection and bypass capacitor routing
+
+The [hub study](research/ai-pcb-layout-boards-2026-12-22/NOTES.md) shows three risks that open and short counts cannot identify.
+
+Use local C++20 code and original synthetic boards under `AGPL-3.0-or-later`.
+Keep all three options off by default. Items 203 and 204 only read the board.
+Use explicit pin roles and limits with a source for each.
+Keep default routes and reports byte-identical. Require at least 90% coverage of changed C++ lines.
+
+### 203. Check for paths around a series protection switch
+
+**Status:** open
+
+**Why.** A USB data line can have an electrostatic discharge (ESD) clamp and a direct path to the hub.
+The Opus board uses the clamp pins. Its series switches cannot break the data paths.
+Item 189 checks the length of an ESD stub. Even a zero-length stub gives no proof of isolation.
+
+**Do.**
+- Specify the exposed pins, protected pins, switch pin pairs and required connections for each connector state.
+- Build a graph from physical copper contacts and declared internal paths through parts.
+  Include alternate contacts, net ties and fitted jumpers. Keep shunt clamps separate from series switches.
+- Check normal continuity first. Then open only the declared series paths for the fault.
+  Check each exposed pin against all protected pins. Report a remaining path in stable pin order.
+- Report `unassessed` for incomplete device data that can change the result.
+  Limit the verdict to connectivity. Make no claim about trip time, voltage tolerance or damage.
+
+**Tests.** Use a synthetic connector with one active contact in each of two states.
+A series switch must isolate each active contact.
+A shunt alone must fail. A bypass jumper on the second contact must fail only in the affected state.
+
+Remove the jumper and repeat the check. Open the normal path to check for a false pass.
+Omit a switch pin map and require `unassessed`.
+
+**Done when.** Each failure identifies the state, pins and bypass path or missing connection in JSON and HTML.
+One and four threads give identical reports, even after a change in input order.
+
+**Kill criterion.** Reject a check that accepts an open normal path or misses a parallel path around the switch.
+
+### 204. Check input pin voltage limits in each power state
+
+**Status:** open
+
+**Why.** A control pin can connect to a live rail before the local supply starts.
+The Astra hub has control pins on one rail and separate supply pins on two converters.
+Item 188 checks the minimum supply voltage. An input can exceed its limit while all active supplies meet their minimum.
+
+**Do.**
+- Extend the named DC cases with optional startup, normal and shutdown states.
+  For each state, specify the drive path, input pin, local supply pin and common reference.
+- Bind each pin to the board. Use explicit voltage bounds for the same state and reference.
+  Specify a fixed maximum and an offset above the local supply in integer microvolts.
+- Compare the highest input voltage with the lower of the two limits at the lowest local supply voltage.
+  Report a possible excess if only part of the range exceeds the limit.
+  A definite excess requires the lowest input to exceed the limit at the highest local supply voltage.
+- Identify direct straps and declared pull-ups separately. A pull-up alone gives no proof of the pin voltage.
+  Report `unassessed` for missing bounds or unknown drive states. Never assume that an inactive rail is at zero.
+
+**Tests.** Set a synthetic input to 3.3 V. Set the limits to 6 V and the local supply plus 0.3 V.
+Require a pass at a 3.0 V supply and a definite excess at 2.999999 V.
+Require a possible excess for 2.9 to 3.1 V. Check the fixed limit with a 6.1 V input and a 6 V supply.
+
+Require `unassessed` for an unknown driver state, an unknown pull-up load or a missing supply reference.
+Change the order of the states and compare the results.
+
+**Done when.** JSON and HTML give the state, both pins, voltage bounds, limit source and signed margin for each check.
+One and four threads give identical reports. Each report identifies the conditions as assumptions.
+
+**Kill criterion.** Reject a check that mixes states, treats an unknown voltage as safe or predicts damage from a limit alone.
+
+### 205. Reserve both paths of a local bypass capacitor before signal routing
+
+**Status:** open
+
+**Why.** Item 194 checks the supply and return paths after routing.
+At that stage, another net can occupy the only short route.
+On the [hub board](research/ai-pcb-layout-boards-2026-12-22/NOTES.md), equal pad distances gave supply paths of 2.83 mm and 32.00 mm.
+
+**Do.**
+- Add an optional trial for each explicit `decoupling_loops` entry. Keep the ordinary result as the control.
+- At each legal placement candidate, connect the two supply pads and the two return pads before general routing.
+  Use the declared widths, via rules and fixed expansion budget. Resolve ties by pad and node index.
+- Reserve both paths together. If either path fails, release both and report the cause.
+  Keep all other terminals of each net in the routing problem.
+- Complete routing and refill the zones. Measure both paths again with item 194.
+  Keep a trial only if it meets a previously missed loop limit and preserves every other compliant loop.
+  Reject any lost connection, new violation or change to locked copper.
+
+**Tests.** Use two synthetic boards with equal pad separation.
+Give a signal an alternate route on one board. On the other board, block the short return.
+Check a shared supply net with a third load, a plane slot and a failed trial that must restore the control.
+Compare `copper_connected()`, the verifier and KiCad 10.0.9 after refill.
+
+**Done when.** The first board meets the loop limit. The second keeps the control byte for byte.
+One and four threads give identical sessions. Record the results on all 29 boards under the repository rules.
+Identify boards without a declared loop separately. Require zero lost connections and zero new DRC violations.
+
+**Kill criterion.** Drop the trial if it cannot recover the first loop or if rollback changes the control.
+Do not infer impedance or stability from length.
+
 ## 5. Findings for later stages, and left out on purpose
 
 - **Transactional bounded shove as a default repair move (item 129, 2026-12-20, not kept).** Tested `--shove` across all 29 benchmark boards (`8` KiCad `10.0.9` demos and `21` KRT boards, `PC in use`, ordinary pages; [sweep](../bench/sweeps/2026-12-20_item129-bounded-shove/README.md)): `2,805/2,835` -> `2,805/2,835` on the demos (`70` attempts, `0` verified recoveries, `70` rollbacks, `56,074` shove expansions on `interf_u` and `StickHub`) and `3,940/4,688` -> `3,940/4,688` on KRT (`0` attempts because the shared repair allowance was already exhausted or no legal terminal existed), total `6,745/7,523` -> `6,745/7,523` (`+0` net KiCad-clean connections, `0` losses, `0/29` new KiCad `10.0.9` DRC violations, `29/29` byte-identical `.ses`). This triggered the Kill gate (`0 < 10`), so `--shove` stays off by default. Per `AGENTS.md`, this does not rule out bounded shove on larger boards: it targets larger designs with sparse single-open corridors and remaining or dedicated shove budget. Measure it on item 132's large-board corpus or with an independent shove budget before revisiting.
@@ -11539,6 +11683,13 @@ KiCad 10.0.9 reports zero new DRC violations. If no port qualifies, record the r
   bring it forward: a real board with a far-off item, or item 5's corpus.
 
 ## 6. What the plan rests on, and what was not checked
+
+**2026-12-22, Phase AB.** We kept the [prompt](research/ai-pcb-layout-boards-2026-12-22/PROMPT.txt) and the
+[report](research/ai-pcb-layout-boards-2026-12-22/REPORT.md) from Parallel CLI `ultra` run `trun_a9856c0370424028a8f841d694ec5309`.
+We [checked the two commits](research/ai-pcb-layout-boards-2026-12-22/NOTES.md) after `afedc4a3` through `68bce44b`.
+We read the kits, judges, hub boards, reviews, fabrication records and two TI data sheets.
+We compared the proposals with items 1 to 202 at `13761bdc`.
+We ran no upstream scripts, routed no boards and made no hardware or speed measurements.
 
 **2026-12-21, Phase AA.** We kept the [prompt](research/placemate-2026-12-21/PROMPT.txt) and the
 [report](research/placemate-2026-12-21/REPORT.md) from Parallel CLI `ultra` run `trun_a9856c0370424028898cd887e67784bb`.
