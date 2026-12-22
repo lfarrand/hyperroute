@@ -18,6 +18,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: end counts -->
 
+**20 December 2026.** [PR #325](https://github.com/lfarrand/hyperroute/pull/325) (item 144)
+passed all 15 CI jobs in run
+[50555563374](https://github.com/lfarrand/hyperroute/actions/runs/50555563374) on `1a01531b`.
+All 120 pair checks across Linux, Windows, macOS and hash salts 1 and 2 agreed on all eight
+small gate boards, all 139 stage boundaries, session SHA-256 and stable diagnostics.
+The [evidence record](bench/sweeps/2026-12-20_item144-route-identity/README.md) lists every
+board and hash. Item 144 stays `in progress` until PR #325 merges and the matrix runs on
+`main`. The optional jobs do not change the eight required checks in `AGENTS.md`.
+
 **21 December 2026.** [PR #385](https://github.com/lfarrand/hyperroute/pull/385) completes item 139.
 Only straight pad entry met the [29-board threshold](bench/sweeps/2026-12-21_item139-29boards/README.md).
 It reduced non-straight entries by at least 10% on 27 boards. Jog removal qualified on 17 boards and via-pair removal on none.

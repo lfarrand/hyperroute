@@ -134,6 +134,7 @@ find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   add_executable(kr_verify_fixture verify_fixture.cpp)
   target_link_libraries(kr_verify_fixture PRIVATE kr_core)
+  add_test(NAME python_route_identity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_route_identity.py)
   add_test(NAME python_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tools.py)
   set_tests_properties(python_tools PROPERTIES ENVIRONMENT
     "KR_VERIFY_FIXTURE=$<TARGET_FILE:kr_verify_fixture>;KR_ROUTER=$<TARGET_FILE:hyperroute>")

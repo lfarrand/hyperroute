@@ -1143,6 +1143,14 @@ across runs and thread counts. A run cut short by the time limit or a cancel is 
 sequential; the second chance and repair run their attempts ahead on replicas (below). Negotiation is order-sensitive, so a batched run can finish differently from a
 sequential one (`--batch-size 1`); on StickHub the sequential run currently routes more.
 
+**Route identity** (item 144). `--stage-hashes` uses the live snapshots without a server.
+At each boundary, the router hashes the connection counts, ordered segments and vias.
+The first hash also includes the temporary escape paths. A second hash covers the airlines.
+Both viewer paths sort these lines by net and endpoint coordinates before publication.
+Each hash uses FNV-1a on 64-bit words, low byte first. Coordinates use binary64 with a
+single zero representation. Times and memory addresses stay out of both hashes.
+The [matrix](BENCHMARKS.md#route-identity) also compares the complete session by SHA-256.
+
 **The first pass at once** (plan item 12, `--first-pass-at-once`, off by default;
 `route_pass_at_once` in `src/router_negotiate.cpp`). A pass is free when no net of it can see
 another's route: the cost of sharing is 0, which holds in the first pass only, the history is

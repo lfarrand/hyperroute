@@ -257,6 +257,7 @@ struct RouterOptions {
     // batch and its expansions. tools/ready_set.py reads them to say how many nets could run at
     // once under another rule of scheduling. Changes no route.
     bool profile_nets = false;
+    bool stage_hashes = false;  // Record copper and live airlines at each completed stage.
     // Plan item 12: record each negotiation pass's search corridors (padded by the net's
     // clearance margin) and compute the 8-worker disjoint-corridor expansion and speed-up
     // bounds (PhaseProfile::corridors). Changes no route; off by default.
@@ -1050,7 +1051,15 @@ struct ShoveStats {
     bool operator==(const ShoveStats&) const = default;
 };
 
+struct RouteStageHash {
+    std::string stage;
+    int pass = 0;
+    unsigned long long copper = 0;
+    unsigned long long airlines = 0;
+};
+
 struct RouteResult {
+    std::vector<RouteStageHash> stage_hashes;
     std::vector<NetRoute> nets;   // parallel to Board::nets
     double grid_um = 0;
     int grid_nx = 0, grid_ny = 0;
