@@ -45,6 +45,14 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**22 December 2026, against `main` = `c062fc0c` ([#301](https://github.com/lfarrand/hyperroute/pull/301)), item 120.**
+[Item 120](#120-detour-outlier-audit-and-optional-re-route-gate) ([PR #309](https://github.com/lfarrand/hyperroute/pull/309)) is `done 2026-12-21`.
+Of **202 items, 157 are done, 9 are in progress, 36 are open and none are blocked**.
+
+**22 December 2026, against `main` = `35915088` ([#399](https://github.com/lfarrand/hyperroute/pull/399)), item 110.**
+[Item 110](#110-environment-diagnostic-report-with---doctor) ([PR #300](https://github.com/lfarrand/hyperroute/pull/300)) is `done 2026-12-22`.
+Of **202 items, 155 are done, 9 are in progress, 38 are open and none are blocked**.
+
 **21 December 2026, against `main` = `9077feb2` ([#344](https://github.com/lfarrand/hyperroute/pull/344)), item 145.**
 [Item 145](#145-structure-aware-fuzzing-of-the-native-kicad_pcb-reader-with-semantic-assertions) ([PR #345](https://github.com/lfarrand/hyperroute/pull/345)) is `done 2026-12-21`.
 Of **202 items, 153 are done, 9 are in progress, 39 are open and 1 is blocked**.
@@ -1491,10 +1499,10 @@ item's work can be done on a cloud machine.
 | 107 | IPC-D-356 pad oracle for native `.kicad_pcb` reader | VM | native_roundtrip_check, Python tests | 65 | done 2026-12-19 |
 | 108 | Checker disagreement ledger between verifier and KiCad DRC | VM | kicad_roundtrip, bench_history, BENCHMARK_HISTORY | | done 2026-12-20 |
 | 109 | Canonical board-facts text view for `git diff` | CI | kicad_pcb, CLI, README, tests | 65 | open |
-| 110 | Environment diagnostic report with `--doctor` | CI, PC | CLI, page_alloc, kicad_plugin, tests | | open |
+| 110 | Environment diagnostic report with `--doctor` | CI, PC | CLI, page_alloc, kicad_plugin, tests | | done 2026-12-22 |
 | 111 | Copperhead out-of-process engine adapter for HyperRoute | VM | tools, OTHER_ROUTERS | | open |
 | 112 | Designer-parity route survey across all 29 boards | VM, PC | bench, compare_routes, bench_history | | done 2026-12-21 |
-| 113 | Harness self-test with empty, designer and offline rescore modes | CI, VM | connectivity_score, paired_bench, Python tests | | open |
+| 113 | Harness self-test with empty, designer and offline rescore modes | CI, VM | connectivity_score, paired_bench, Python tests | | done 2026-12-22 |
 | 114 | Input-order DSN permutation variance test | VM, PC | determinism, bench sweeps | | done 2026-12-19 |
 | 115 | Copperhead parity gaps on existing placement, plane, audit, plan and corpus modules | CI, VM, PC | copperhead_parity, part_data, placer, region_infer, placement_eval, dru_rules, power_planes, board_audit, audit_report, routing_plan, cli | 43, 46, 47, 61, 67, 68, 71, 72, 93 | done 2026-12-20 |
 | 116 | Audit of foreign copper in power pours (`PourIntrusion`) | CI, VM | board_audit, audit_report, tests | 68, 71 | open |
@@ -1616,7 +1624,7 @@ than a wave has items, take them in the order the wave lists them.
    Use the frozen motor labels from 175 (done) for calibration only.
 5. **Wave 5 (Phase S Copperhead feature-parity additions and existing-item follow-ups, audited 2026-12-16):**
    **103**, **106**,
-   **109**, **110**, **111** and **113** (items 93, 98, 102, 104, 108, 112 and 115 are done, so all remaining Phase S items have no open dependencies and can start in parallel).
+   **109** and **111** (items 93, 98, 102, 104, 108, 110, 112, 113 and 115 are done, so all remaining Phase S items have no open dependencies and can start in parallel).
 6. **Wave 6 (Phase T `kicad-pcb-workflow` feature-parity additions and existing-item follow-ups, audited 2026-12-16):**
    **116**, **118**, **119**, **121**, **122** and **123** (items 120, 124 and 126 are done; item 118 follows 17 in step 1; all other remaining Phase T items have no open dependencies and may be taken in parallel at any time).
 7. **Wave 7 (Phase U, the 2026-12-16 research round: completion, evaluation, platform, route quality, constraints, verification and scaling candidates):**
@@ -1689,9 +1697,7 @@ flowchart LR
     i103["103 Connector edge and mating-face rules"]
     i106["106 Metamorphic degradation tests for audits"]
     i109["109 Canonical board-facts text view for git diff"]
-    i110["110 Environment diagnostic report with --doctor"]
     i111["111 Copperhead engine adapter for HyperRoute"]
-    i113["113 Harness self-test with noop, gold and rescore"]
   end
   subgraph workflow_parity [Lane: workflow parity]
     i116["116 Audit of foreign copper in power pours"]
@@ -1750,6 +1756,15 @@ flowchart LR
   i83 --> i202
   i84 --> i202
 ```
+
+**22 December 2026, item 120.** The graph has 45 unfinished items and 12 dependencies after the removal of `i120`.
+Of 202 items, 157 are done, 9 are in progress, 36 are open and none are blocked.
+
+**22 December 2026, item 113.** The graph now has 46 unfinished items and 12 dependencies after closing item 113 and removing `i113`.
+Of 202 items, 156 are done, 9 are in progress, 37 are open and none are blocked.
+
+**22 December 2026, item 110.** The graph now has 47 unfinished items and 12 dependencies after closing item 110 and removing `i110`.
+Of 202 items, 155 are done, 9 are in progress, 38 are open and none are blocked.
 
 **21 December 2026, item 5.** The graph now has 48 unfinished items and 12 dependencies after closing item 5 and removing `i5` and `i5 --> i177`.
 Item 177 can start. Of 202 items, 154 are done, 9 are in progress, 39 are open and none are blocked.
@@ -1985,7 +2000,7 @@ item 27.
 | multicore compute | `src/router_endgame.cpp`, `src/global_router.cpp`, `src/router_negotiate.cpp`, `src/router_cleanup.cpp`, `src/router_search.cpp`, `src/router_repair.cpp`, `src/router_internal.hpp`, `src/cli.cpp`, `bench/sweeps/` | **81**, **82** (Phase O items 73–78 done 2026-12-14 to 2026-12-15; items 79–80 closed 2026-12-16) | RND fragment joins, synthetic losses and M2 timing. Measure stalls with IBS before deciding on AMAC. |
 | scoped GPU | `CMakeLists.txt`, `src/router_negotiate.cpp`, `src/router_escape.cpp`, `experiments/native_gpu/`, `bench/sweeps/` | **83**, **84**, **202** | Check the need for GPU scoring after MC9. Test full BGA routes beyond the synthetic screen. Port only the kernels that qualify. |
 | pre-ship hardening | `.github/workflows/release.yml`, `.github/workflows/benchmark.yml`, `tools/check_release_zip.py`, `tools/check_version.py`, `tools/bench_history.py`, `tools/ab_bench.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `fuzz/fuzz_dsn.cpp`, `docs/DEVELOPMENT_DASHBOARD.md`, `include/kr/kicad_pcb.hpp`, `src/kicad_pcb.cpp`, `src/diff_pair_router.cpp`, `src/diff_pair_inspector.cpp`, `src/diff_pair_tuner.cpp`, `src/length_match.cpp`, `src/board_audit.cpp`, `src/cli.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/part_data.cpp`, `src/bus_router.cpp`, `kicad_plugin/hyperroute_ipc/`, `src/power_planes.cpp`, `src/place_route_loop.cpp`, `src/current_sizing.cpp`, `src/router_escape.cpp`, `src/escape_lanes.cpp`, `src/router_cleanup.cpp`, `src/router_repair.cpp`, `src/router_endgame.cpp`, `src/router_portfolio.cpp`, `src/heuristic.hpp`, `src/thermal_dc.cpp`, `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_placement.cpp`, `src/geometry.cpp`, `src/router_grid.cpp`, `tests/test_router.cpp`, `tests/test_geometry.cpp`, `tests/python/test_tools.py` | **92**, **94**, **95**, **96** | Live editor checks, power planes, escape losses, route recovery, memory use and solver scaling |
-| Copperhead parity | `src/router_grid.cpp`, `src/dru_rules.cpp`, `src/routing_plan.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/placer.cpp`, `src/placement_io.cpp`, `src/region_infer.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `src/power_planes.cpp`, `src/cli.cpp`, `tools/bench.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `bench/corpus/`, `docs/BENCHMARK_HISTORY.md`, `docs/OTHER_ROUTERS.md`, `README.md` | **103**, **106**, **109**, **110**, **111**, **113** | Pour costs, placement audits, pre-flight checks, verifier differences, CLI tools and designer survey |
+| Copperhead parity | `src/router_grid.cpp`, `src/dru_rules.cpp`, `src/routing_plan.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/placer.cpp`, `src/placement_io.cpp`, `src/region_infer.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `src/power_planes.cpp`, `src/cli.cpp`, `tools/bench.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `bench/corpus/`, `docs/BENCHMARK_HISTORY.md`, `docs/OTHER_ROUTERS.md`, `README.md` | **103**, **106**, **109**, **111** | Pour costs, placement audits, pre-flight checks, verifier differences, CLI tools and designer survey |
 | workflow parity | `src/workflow_parity.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/thermal_dc.cpp`, `src/cli.cpp`, `src/router_cleanup.cpp`, `src/current_sizing.cpp`, `src/verify.cpp`, `src/router_grid.cpp`, `src/obstacles.cpp`, `src/router.cpp`, `src/board.cpp`, `src/region_infer.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/placement_io.cpp`, `src/placer.cpp`, `src/bus_guidance.cpp`, `src/dru_rules.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `tools/visual_report.py`, `tools/compare_routes.py`, `docs/PERFORMANCE.md`, `tests/test_board_audit.cpp`, `tests/test_thermal_dc.cpp` | **116**, **118**, **119**, **121**, **122**, **123** | Power-pour intrusion, checked width repair, point queries, what-if diagnostics, manual pre-routes, assembly audit and bus swaps |
 | research round | `tools/gap_report.py`, `src/router_escape.cpp`, `src/router_grid.cpp`, `src/escape_lanes.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp`, `src/smooth.cpp`, `src/verify.cpp`, `src/conflict_sat.cpp`, `src/bus_guidance.cpp`, `src/bus_router.cpp`, `src/router_portfolio.cpp`, `src/router_endgame.cpp`, `src/cli.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/routing_plan.cpp`, `src/length_match.cpp`, `src/geometry.cpp`, `src/exact_copper_simd.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `include/kr/router.hpp`, `tools/heldout_corpus.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/determinism.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `fuzz/`, `bench/corpus/`, `bench/sweeps/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `kicad_plugin/hyperroute_ipc/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md` | **128**, **131**, **133**, **134**, **135**, **137**, **139**, **142**, **143**, **144**, **146**, **148**, **149**, **162** | The 2026-12-16 research round: why the last connections are open and three ways to close them, a larger and outside corpus, KiCad 11 and signed packages, route quality, two constraint audits, five verification additions and endgame memory and retries |
 | board inputs and review | `include/kr/board.hpp`, `src/board.cpp`, `include/kr/board_input.hpp`, `src/board_input.cpp`, `include/kr/cross_format.hpp`, `src/cross_format.cpp`, `src/cli.cpp`, `src/placement_io.cpp`, `src/place_route_loop.cpp`, `src/thermal_dc.cpp`, `src/thermal_contacts.cpp`, `src/thermal_placement.cpp`, `src/verify.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/audit_report.cpp`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_route_preview.py`, `tests/` | **171** | Footprint power, shared import checks, three independent reader modules, cross-format evidence, cooling contacts, finding locations and preview replay |
@@ -9088,7 +9103,12 @@ Live KiCad `10.0.9` verification passed:
 
 ### 110. Environment diagnostic report with `--doctor`
 
-**Status:** open
+**Status:** done 2026-12-22
+
+**Result.** [The installation check](USER_GUIDE.md#check-the-installation) reports CPU and build details,
+page support, SIMD, GPU support, KiCad files and IPC settings. It requires only the ordinary CPU allocation.
+The command writes text or JSON to standard output. It does not start KiCad or load a GPU driver.
+Optional checks distinguish local files and settings from proof that a service or module works.
 
 **Why.** Copperhead (`main` `f6a29b36`: `docs/src/content/docs/reference/cli.md` `doctor`, release `v0.15.1`) checks every tool and KiCad function required before a command starts so users do not get a false "ready" report followed by a routing failure. HyperRoute has host-dependent capabilities (large pages, AVX-512 dispatch, GPU backend, KiCad CLI/IPC server) with no single diagnostic command.
 
@@ -9143,7 +9163,18 @@ on Windows and on Linux with KiCad 10.0.9.
 
 ### 113. Harness self-test with empty, designer and offline rescore modes
 
-**Status:** open
+**Status:** done 2026-12-22
+
+**19 December 2026.** Both tools now check empty and designer boards and repeat stored verdicts offline.
+The [control runs](BENCHMARKS.md#item-113-connectivity-checks-19-december-2026) gave zero new
+connections on 29 stripped boards. All eight complete designs scored complete. One had no work.
+The check skipped 21 incomplete designs. All 29 stored E1 verdicts matched.
+The [SWIG-free replay](BENCHMARKS.md#swig-free-replay) gave the same control verdicts.
+Both tools reproduced both reports byte for byte. On `haasoscope_pro_max_test`, KiCad counted
+four isolated vias in addition to 544 pad opens. Both checks skipped this incomplete design.
+[Isolated tracks and vias](BENCHMARKS.md#isolated-copper-on-the-mixer-and-the-two-qfn-boards)
+account for the other three differences. Both readers found the same pad groups on these boards.
+A successful exit without an export and two failed arms cannot give a verified match.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** `tools/paired_bench.py` already has `--mode`, and `tools/connectivity_score.py score-snapshot` already scores a saved snapshot with no KiCad: build on both.
 

@@ -42,6 +42,30 @@ ctest --test-dir build --parallel 8   # optional: the test suite
 
 The binary is `build/hyperroute` (`build/Release/hyperroute.exe` with Visual Studio).
 
+## Check the installation
+
+Use `hyperroute --doctor` alone. Each line gives a status, a capability and a reason.
+For JSON on standard output, use `hyperroute --doctor=json`.
+The JSON object contains `schema_version` (1) and a `checks` array in the same order as the text.
+The command does not open a board, write files or contact a server.
+
+- The CPU router must allocate 4096 bytes of ordinary memory. Success gives `ok` and exit code `0`.
+  Failure gives `fail` and exit code `1`. A write error on standard output also gives `1`.
+  Other arguments with this command give exit code `64`.
+- Check the compiler, the HyperRoute version, the hardware thread count and the active SIMD mode.
+  The L3 cache groups give an estimate of the CCD layout. They do not identify physical dies.
+  The report gives `unknown` when the system supplies no count.
+- The large page check reads the system settings. It does not change privileges or allocate large pages.
+  The GPU check identifies the backends in this build. It does not load a driver or verify a device.
+- The KiCad checks look for the CLI and the Python files for `pcbnew` and `kipy` in standard local directories.
+  They skip links, custom paths and virtual environments. They do not start programs or import modules.
+  Use `kicad-cli version` separately to verify KiCad 10.0.9.
+- The SWIG harness needs `pcbnew`. The SWIG-free harness uses Python and needs `kicad-cli` for DRC.
+  The harness line shows the selection from `KR_NO_SWIG`. Use `1` for SWIG-free or `0` for SWIG.
+  Automatic selection uses SWIG if Python can import `pcbnew`.
+- The IPC check reports the presence of `KICAD_API_SOCKET` and `KICAD_API_TOKEN`.
+  It does not show their values. An absent IPC server or other optional feature gives `info` and permits exit code `0`.
+
 ## Route from inside KiCad (plugins)
 
 There are two plugins, because KiCad is changing how plugins talk to it. Use the first on

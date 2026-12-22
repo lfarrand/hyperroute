@@ -116,6 +116,7 @@ add_library(kr_core STATIC
   src/checkpoint.cpp
   src/live_view.cpp
   src/live_view_3d.cpp
+  src/doctor.cpp
   src/cli.cpp
   src/preflight.cpp
   src/zone_signature.cpp

@@ -617,6 +617,7 @@ class NoSwigBoardPipeline(unittest.TestCase):
         self.assertEqual(pours, {"GND"})
         self.assertEqual(tight, {("SIG_B", "R1-2"): None, ("SIG_A", "R1-1@1"): False})
         self.assertEqual(snap["kicad_unconnected"], 2)
+        self.assertNotIn("unconnected_source", snap)
         self.assertEqual(snap["off_board_connections_excluded"], 1)
         self.assertEqual(len(snap["pad_groups_by_net"]["GND"]), 1)
         self.assertNotIn("OFF_NET", snap["pad_groups_by_net"])
@@ -644,6 +645,18 @@ class NoSwigBoardPipeline(unittest.TestCase):
         # SIG_A has 3 pads with segment+arc+via; SIG_B has 3 unconnected pads (2 open)
         self.assertEqual(cc_cap["unconnected_all"] - cc_cap["unconnected"], 1)
         self.assertGreaterEqual(cc_cap["unconnected"], 2)
+
+        # The second CLI call can also hit the cap after we exclude off-board pads.
+        def capped_onboard_only(cmd, **kwargs):
+            if os.path.basename(cmd[-1]).startswith("onboard_"):
+                return fake_cli_capped(cmd, **kwargs)
+            return fake_cli(cmd, **kwargs)
+
+        with mock.patch.object(kr, "run_hidden", side_effect=capped_onboard_only):
+            snap = connectivity_score.extract_kicad_board_snapshot(self.pcb9)
+        self.assertEqual(snap["unconnected_source"], "geometry")
+        self.assertEqual(snap["kicad_unconnected_all"], 3)
+        self.assertEqual(snap["kicad_unconnected"], cc_cap["unconnected"])
 
         # 3. Non-zero kicad-cli return raises SystemExit
         with mock.patch.object(kr, "run_hidden", return_value=subprocess.CompletedProcess([], 1, "", "boom")):
@@ -749,6 +762,26 @@ class LiveNoSwigIntegration(unittest.TestCase):
         if "ecc83-pp" not in demos or "pic_programmer" not in demos:
             return None, "KiCad demo boards not found"
         return (router, demos), None
+
+    @unittest.skipUnless(shutil.which("kicad-cli"), "KiCad CLI not installed")
+    def test_empty_designer_and_offline_controls_without_pcbnew(self):
+        import paired_bench
+
+        board = os.path.join(ROOT, "bench", "corpus", "krt", "qfn_underpad_coupling.kicad_pcb")
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(sys.modules, {"pcbnew": None}), \
+                mock.patch.dict(os.environ, KR_NO_SWIG="1"), mock.patch.object(kr, "_NO_SWIG", None):
+            for mode, tool, replay in (("noop", connectivity_score, paired_bench),
+                                       ("gold", paired_bench, connectivity_score)):
+                path = os.path.join(tmp, mode + ".json")
+                self.assertEqual(tool.main(["--mode", mode, board, "--json", path]), 0)
+                with open(path, "rb") as stream:
+                    original = stream.read()
+                verdict = json.loads(original)["verdicts"][0]
+                self.assertEqual((verdict["status"], verdict["kicad_open"]), ("passed", 0))
+                with mock.patch.object(kr, "run_hidden", side_effect=AssertionError("CLI call")):
+                    self.assertEqual(replay.main(["--rescore", path, "--json", path + ".copy"]), 0)
+                with open(path + ".copy", "rb") as stream:
+                    self.assertEqual(original, stream.read())
 
     def test_live_ecc83_and_incremental_pic_programmer_zero_pcbnew(self):
         prereqs, reason = self._live_prereqs()
