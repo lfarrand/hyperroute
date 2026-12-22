@@ -27,7 +27,9 @@ Lee read this page and gave four more answers on the same day:
 5. **A GPU placement can be different on different devices.** Item 217 is the placement trial.
 6. **The hosts for NVIDIA and Intel are not yet named.** [Section 12](#12-hosts-for-nvidia-intel-and-apple) gives what each possible host can show.
 
-Decisions 44 to 47 of [PLAN.md](PLAN.md#3-decisions-for-lee) record answers 1, 2, 3 and 5.
+7. **The host for the speed of Metal is Lee's MacBook Pro M5 Max.** [Section 13](#13-first-metal-speed-run-on-the-macbook-pro-m5-max) gives the first run.
+
+Decisions 44 to 47 of [PLAN.md](PLAN.md#3-decisions-for-lee) record answers 1, 2, 3 and 5. Decision 48 records answer 7.
 
 ## 2. Summary
 
@@ -315,8 +317,9 @@ Embree 4.5.0 runs user geometry on a SYCL device, but point queries and collisio
 ## 9. Proposed steps
 
 Lee accepted the steps on 22 December 2026. They are plan items now. [PLAN.md](PLAN.md#4-the-items) has the full text of each item in Phase AC.
-Pull request #401 used the numbers 206 to 305 before this. It must take new numbers.
+Pull request #401 used the numbers 206 to 305 and decision 44 before this. It must take new numbers.
 Each stop rule is a proposal. Speed is measured on StudyPC, against the multi-thread CPU router, with KiCad 10.0.9 DRC.
+The speed of a Metal variant is measured on Lee's MacBook Pro M5 Max, against the CPU router on that Mac (decision 48).
 
 | Step | Work | Needs | Stop rule |
 |---|---|---|---|
@@ -365,9 +368,11 @@ the Vulkan reference page of `VK_AMDX_shader_enqueue`, the HIP RT page of GPUOpe
 
 **Not checked and not done:**
 
-- No GPU kernel was written. No speed was measured. StudyPC was not used.
+- No GPU kernel was written. StudyPC was not used.
+- Speed was measured one time only, for the Metal price module of item 19 ([section 13](#13-first-metal-speed-run-on-the-macbook-pro-m5-max)).
 - The census routes were not imported into KiCad. No DRC was run on them.
-- The census ran with the price module of item 19 active. A build without `KR_NATIVE_GPU` was not compared.
+- The census ran with the price module of item 19 active. A build without `KR_NATIVE_GPU` was not compared on the census boards.
+  It was compared on the 29 benchmark boards, and the sessions are the same (section 13).
 - No NVIDIA host and no Intel GPU host was available.
 - The speedups from papers, the licences and most citations in the reports were not checked. The hardware in those papers is not our hardware.
 - The Intel statements about `double` and about Embree 4.5.0 were not confirmed. The pages did not load in a form that could be read.
@@ -422,4 +427,33 @@ Not checked: the GPU quota of the Cloud project, the GPU models that the credits
 ### Apple
 
 StudyPC cannot run Metal. Lee has a MacBook Pro M5 Max and a Mac mini M4 Pro.
-The Metal modules can be built and checked on these machines now. A speed result for Metal needs a decision from Lee: one of the Macs must be named for speed.
+The Metal modules can be built and checked on these machines now.
+
+Lee named the MacBook Pro M5 Max for the speed of Metal variants on 22 December 2026 (decision 48 of the plan).
+A Metal variant is compared with the CPU router on that Mac, in the same interleaved run.
+Seconds from the Mac and seconds from StudyPC are not compared.
+The Mac mini M4 Pro stays a machine for correctness checks only.
+
+## 13. First Metal speed run on the MacBook Pro M5 Max
+
+The run of 22 December 2026 compared the CPU path with the Metal price module of item 19 on the current router.
+[The record](../bench/sweeps/2026-12-22_metal-price-m5-max/README.md) has the table for each board, the conditions and the scripts.
+
+**Result: the Metal price module gives no gain on the current router.**
+
+- The run used the 29 benchmark boards, the default thread count, one warm-up pass and three interleaved rounds.
+- All 29 boards have the same session and the same expansion count in the two arms.
+- The sum of the 29 medians is 271.862 s for the CPU and 272.175 s for Metal.
+- On 13 boards the ranges overlap. On 16 boards of less than 1.2 s, Metal is slower by 34 ms to 61 ms. No board is faster.
+- The module used 4,499,920 prices in 5,109,117,001 expansions. Each used price was equal to the CPU value, bit for bit.
+- `video` used 511,180 prices. The record of November used 37.0 to 38.1 million, with one worker and an older router.
+
+This agrees with [section 3](#3-what-the-item-19-record-still-shows). The price of one cell is too small a unit of work for a GPU.
+The module gives prices to the first worker only, and the current router has 18 workers on this Mac.
+The run does not test the uses of [section 7](#7-new-uses-in-order-of-fit). No kernel exists for them.
+
+The run also gives two facts for the next steps:
+
+- **The Mac gives the same bytes as StudyPC.** All 29 session files have the same SHA-256 as the sessions of the item 94 record.
+  A build without `KR_NATIVE_GPU` gives the same sessions as a build with it.
+- **The CPU baseline of this Mac is 271.9 s for the 29 boards** with the default options. Compare a Metal variant only with a CPU time from this Mac.

@@ -198,6 +198,14 @@ carry), Windows 11 Pro and KiCad 10.0.9.
 - **Every check of speed is run on the PC.** That is every timing and every comparison of
   speed: an A/B test of a change, a thread sweep, a speed-up claimed for a pull request or a plan
   item, the seconds of a benchmark record, and a finding that something "showed no gain".
+- **One exception: the speed of a Metal variant** (Lee, 2026-12-22, plan decision 48). The PC
+  cannot run Metal. Measure a Metal variant on Lee's MacBook Pro M5 Max. Compare it with the CPU
+  router on that Mac, in the same interleaved run of `tools/ab_bench.py`. Use the PC timing
+  protocol with the macOS equivalents: AC power, `pmset` for the power mode and `caffeinate`
+  against sleep. Never compare seconds from the Mac with seconds from the PC.
+  On the Mac, export the boards with the Python of KiCad, which has `pcbnew`. The system Python
+  has no `pcbnew`, and `tools/kicad_roundtrip.py` then uses its SWIG-free exporter without a
+  message. Those DSN files are not the benchmark inputs, and their counts are different.
 - **What does not depend on the machine may still run in the cloud or in CI:** whether the
   output is the same (sessions, routed counts, DRC), expansion counts, determinism, the tests
   and coverage. The gates' expansion and determinism checks are of this kind. Their wall-time
@@ -307,7 +315,7 @@ When reading the second suite:
   method on the current router before you accept or reject it. Use the best features of each GPU
   vendor, not only the features that all vendors share
   ([docs/GPU_VENDOR_FEATURES_RESEARCH.md](docs/GPU_VENDOR_FEATURES_RESEARCH.md)).
-  Decisions 44 to 47 of the plan give the rules. The bytes of a route are the same on all backends.
+  Decisions 44 to 48 of the plan give the rules. The bytes of a route are the same on all backends.
   A GPU placement can be different on different devices; the CPU placer stays the default and
   stays byte-identical.
 - Specctra DSN in, SES out, with a clean-room reader and writer. Licence AGPL-3.0-or-later;

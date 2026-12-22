@@ -47,6 +47,7 @@ utilization"). No existing item (1 to 72) is renumbered.
 
 **22 December 2026, against `main` = `63e222f4` ([#308](https://github.com/lfarrand/hyperroute/pull/308)), Phase AC.**
 Lee withdrew the item 19 GPU no-go and settled four questions about GPU work (decisions 44 to 47).
+Lee named his MacBook Pro M5 Max for the speed of Metal variants (decision 48).
 [GPU_VENDOR_FEATURES_RESEARCH.md](GPU_VENDOR_FEATURES_RESEARCH.md) adds items 206 to 217. Wave 16 covers them and item 202.
 Item 202 has a new **Do** list and five new dependencies (206 to 210).
 Of **217 items, 167 are done, 9 are in progress, 41 are open and none are blocked**.
@@ -1384,6 +1385,7 @@ kept for the record.
 | 45 | **Settled by Lee, 2026-12-22.** Which GPU features does HyperRoute use? | The best features of the device on which it runs: Apple Metal, AMD Radeon (Vulkan and HIP), NVIDIA CUDA and Intel GPUs. It does not use only the features that all vendors share. A workload can have a different variant for each vendor (items 202 and 210). The board bytes of a route stay the same on all backends. | Each graphics API is different. A common subset loses the strongest feature of each device. | Lee changes the list of vendors. |
 | 46 | **Settled by Lee, 2026-12-22.** Can the result of a search change one time, so that it does not depend on the order of expansion? | Yes, as a test (item 207). The result of a search is the path of minimum cost with one fixed tie rule. A search stops at a cost limit. The routes change one time. Item 207 records new baselines on StudyPC. | A GPU cannot keep the heap order of the CPU search. Without this contract, a GPU search gives a different board. | Item 207 meets its kill rule. |
 | 47 | **Settled by Lee, 2026-12-22.** Must placement on a GPU give the same board on each device? | No. A GPU placement can be different on different devices (item 217). The CPU placer stays the default and stays byte-identical. The route of one placement stays byte-identical on all backends. | Floating-point results are different on each vendor. The published gains for placement on a GPU are large. | Lee asks for fixed-point placement kernels. |
+| 48 | **Settled by Lee, 2026-12-22.** Where is the speed of a Metal variant measured? | On Lee's MacBook Pro with the Apple M5 Max (18 CPU cores, 40 GPU cores, 128 GB). Compare a Metal variant with the CPU router on that Mac, in the same interleaved run. Use the PC timing protocol with the macOS equivalents for power and sleep. Do not compare seconds from the Mac with seconds from StudyPC. Decision 24 stays the rule for all other speed. | StudyPC cannot run Metal. | Lee names a different Mac. |
 
 Assumptions that differ from the first plan, for Lee to confirm by merging: 11 changes the order
 of phase C; 12 gives up "20 numbered items" as the plan's shape; item 5's tooling and item 10's
@@ -11601,6 +11603,9 @@ Lee accepted the capability tiers of [GPU_VENDOR_FEATURES_RESEARCH.md](GPU_VENDO
 The **Do** list below replaces the design with one common integer kernel. This item is step GV11 of that page.
 
 **Hosts (2026-12-22).** The hosts for NVIDIA and Intel are not yet named.
+The host for the speed of Metal is Lee's MacBook Pro M5 Max (decision 48).
+The [first record from that Mac](../bench/sweeps/2026-12-22_metal-price-m5-max/README.md) is for the item 19 price module on Metal.
+It gives no gain on the 29 benchmark boards: 271.862 s on the CPU and 272.175 s with Metal, with identical sessions.
 Lee has an Intel Arc B580 that he can install in one of his machines. Lee has no NVIDIA card.
 A cloud machine with an NVIDIA GPU can check the results of a module. It cannot give a speed record (decision 24).
 
@@ -11772,8 +11777,9 @@ The classes are A (exact), B (filter), C (advice) and D (analysis). Decisions 44
 Items 206 to 209 need no GPU. They are the gate for the other items. Items 206 to 216 are steps GV0 to GV10 of that page. Item 202 is step GV11.
 
 Keep each option off by default. The default build needs no GPU SDK. Keep default routes and reports byte-identical.
-Measure speed only on StudyPC, against the multi-thread CPU router, with KiCad 10.0.9 DRC.
-A count from a different machine is not a speed result. Speed on Metal needs a Mac that Lee names for that purpose (decision 24).
+Measure the speed of a Metal variant on Lee's MacBook Pro M5 Max, against the multi-thread CPU router on that Mac (decision 48).
+Measure all other speed on StudyPC, against the multi-thread CPU router, with KiCad 10.0.9 DRC (decision 24).
+A count from a different machine is not a speed result. Do not compare seconds from the Mac with seconds from StudyPC.
 Require at least 90% coverage of changed C++ lines. Each kill value is a proposal from the research page. Lee can change it.
 
 ### 206. Count waves, searches and phase times on StudyPC for GPU work
@@ -11794,6 +11800,7 @@ The order of items 208 to 217 depends on these facts.
 - Record the time of the static build, `verify_routes()`, each audit, pour refill, the thermal and DC solves and `--explain-unrouted`.
 - Record the misses of the class occupancy cache and the time of one miss.
 - Compare a build with `KR_NATIVE_GPU` and a build without it.
+- Make the same record on the MacBook Pro M5 Max. It is the CPU baseline for the Metal variants (decision 48).
 
 **Tests.** Add a unit test for each new report field. Require identical counts at `1t == Nt` where a count does not depend on the thread count.
 
@@ -11968,9 +11975,10 @@ A kernel can answer a question for all cells before the searches start. Item 208
 Require each value of a distance table not larger than the true cost (class C).
 Require byte-identical `.ses` files with and without the tables at `1t == 4t == 16t`.
 
-**Kill.** Stop below 1.25 times end to end on the large boards on StudyPC.
+**Kill.** Stop a variant below 1.25 times end to end on the large boards on its host.
+The host is StudyPC for HIP and the MacBook Pro M5 Max for Metal (decision 48).
 
-**Done when.** A StudyPC record gives the HIP result. The Metal variant matches the CPU bit for bit, and its speed waits for a Mac that Lee names.
+**Done when.** A StudyPC record gives the HIP result. A record from the MacBook Pro M5 Max gives the Metal result.
 
 ### 214. Parallel search for one long window on Metal and HIP
 
@@ -11994,6 +12002,7 @@ Include a window with a large central obstacle, a window with narrow passages an
 **Kill.** Stop if the kernel is not 3 times faster than one CPU thread on the 100 longest searches. Stop if item 207 is closed.
 
 **Done when.** A StudyPC record gives the end-to-end time on the large boards with byte-identical `.ses` files.
+A record from the MacBook Pro M5 Max gives the same for the Metal variant (decision 48).
 
 ### 215. Pattern routes for pass 1 with a fixed tie rule
 

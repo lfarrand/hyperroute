@@ -10,6 +10,9 @@ The search contract test is approved. A GPU placement can be different on differ
 [docs/GPU_VENDOR_FEATURES_RESEARCH.md](docs/GPU_VENDOR_FEATURES_RESEARCH.md) adds items 206 to 217 in Phase AC.
 Item 202 has a new **Do** list and now also follows items 206 to 210.
 The hosts for NVIDIA and Intel are not yet named.
+Lee named his MacBook Pro M5 Max for the speed of Metal variants (decision 48).
+The [first record from that Mac](bench/sweeps/2026-12-22_metal-price-m5-max/README.md) shows no gain from the item 19 price module on Metal.
+The 29 benchmark boards take 271.862 s on the CPU and 272.175 s with Metal, with identical sessions.
 
 **22 December 2026.**
 Item 119 is `done 2026-12-20`. [PR #308](https://github.com/lfarrand/hyperroute/pull/308) adds read-only `--query-point` and `--query-via-sites` DSN commands that report obstacle kinds, reasons, measured distances and clearance shortfalls in JSON on standard output without routing or writing files.
