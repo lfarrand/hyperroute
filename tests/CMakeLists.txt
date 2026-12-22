@@ -1,6 +1,7 @@
 add_executable(kr_tests
   test_sexpr.cpp
   test_geometry.cpp
+  test_clearance_oracle.cpp
   test_dsn_reader.cpp
   test_board_input.cpp
   test_cross_format.cpp
@@ -219,6 +220,8 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_pad_explain COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_pad_explain.py)
   # Step S11: pass-by-pass negotiation tail pricing and marginal-yield stop-rule analysis (no KiCad required).
   add_test(NAME python_tail_pricing COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tail_pricing.py)
+  # Plan item 181: sequential marginal-yield stop-rule replay on synthetic tiled video (no KiCad required).
+  add_test(NAME python_tiled_yield COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tiled_yield.py)
   # Step R2: gridless window replay (line exploration vs expansion rectangles, verification, batch stats).
   add_test(NAME python_gridless_window_replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gridless_window_replay.py)
   # Step R1: conflict-graph replay over earlier negotiation paths (no KiCad required).
@@ -285,4 +288,6 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_ai_layout_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_layout_bench.py)
   # Plan item 185: gpuroute integration and external-router backend provenance.
   add_test(NAME python_gpuroute_harness COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gpuroute_harness.py)
+  # Plan item 128: offline Kill-gate audit of Item 127's continuous-geometry pad-access ledger.
+  add_test(NAME python_item128_access_patterns COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item128_access_patterns.py)
 endif()
