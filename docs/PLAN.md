@@ -45,6 +45,10 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**22 December 2026, against `main` = `13761bdc` ([#311](https://github.com/lfarrand/hyperroute/pull/311)), item 184.**
+[Item 184](#184-external-end-to-end-layout-benchmark-adapter-for-ai-pcb-layout-boards) ([PR #353](https://github.com/lfarrand/hyperroute/pull/353)) is `done 2026-12-20`.
+Of **202 items, 165 are done, 9 are in progress, 28 are open and none are blocked**.
+
 **22 December 2026, against `main` = `0e1355df` ([#358](https://github.com/lfarrand/hyperroute/pull/358)), item 122.**
 [Item 122](#122-checked-manual-pre-routes---preroute-and-box-rip-up---reroute-box) ([PR #311](https://github.com/lfarrand/hyperroute/pull/311)) is `done 2026-12-21`.
 Of **202 items, 164 are done, 9 are in progress, 29 are open and none are blocked**.
@@ -1590,7 +1594,7 @@ item's work can be done on a cloud machine.
 | 181 | Check the sequential stop rule on tiled video | CI, PC | router_negotiate, tail_pricing, tiled video | 31, 40, 91 | open |
 | 182 | Qualify optional routing modes and audit verdicts on all 29 boards | PC | CLI, routing plans, audit, KiCad round trip | 66, 67, 70, 71, 91, 173, 174 | done 2026-12-20 |
 | 183 | Trace earlier KRT connection losses by physical pad | CI, PC | DSN reader, settlement, connectivity_diff, KRT ledger | 37, 52, 127 | open |
-| 184 | External end-to-end layout benchmark adapter for `ai-pcb-layout-boards` | VM, PC | tools, bench sweeps, OTHER_ROUTERS | 49, 65, 68 | open |
+| 184 | External end-to-end layout benchmark adapter for `ai-pcb-layout-boards` | VM, PC | tools, bench sweeps, OTHER_ROUTERS | 49, 65, 68 | done 2026-12-20 |
 | 185 | Add `gpuroute` to the cross-router benchmark harness with backend provenance | VM, PC | other_routers, bench, OTHER_ROUTERS, tests | | open |
 | 186 | Verify finished boards against the input circuit, footprints and locks (`--verify-against-input`) | CI, VM | kicad_pcb, board_audit, verify, CLI, tests | 65, 104 | done 2026-12-20 |
 | 187 | Pre-flight rule-coverage check for unmatched `.kicad_pro` net-class patterns and slash mismatches | CI | kicad_pcb, dru_rules, board_audit, CLI, tests | 65, 67, 104 | done 2026-12-21 |
@@ -1662,8 +1666,8 @@ than a wave has items, take them in the order the wave lists them.
     Item 179 follows 17 and 177.
     Item 183 uses the current pad ledger from 127.
 11. **Wave 11 (Phase Y, AI layout benchmark research).**
-    **184** and **185**.
-    Items 147, 186, 187, 188, 189, 190 and 191 are done. Start 184 and 185 independently.
+    **185**.
+    Items 147, 184, 186, 187, 188, 189, 190 and 191 are done. Start 185 independently.
 12. **Wave 12 (Phase Z, Cathode electrical-intent and channel-macro research).**
     Complete: items 192 to 198 are done.
 13. **Wave 13 (Phase AA, assembly checks).**
@@ -1743,7 +1747,6 @@ flowchart LR
     i183["183 KRT losses by pad"]
   end
   subgraph layout_gates [Lane: layout gates and benchmarks]
-    i184["184 External ai-pcb-layout-boards benchmark adapter"]
     i185["185 gpuroute harness integration and provenance"]
   end
   subgraph later ["Boards, editor, power, release and demos"]
@@ -1764,6 +1767,9 @@ flowchart LR
   i83 --> i202
   i84 --> i202
 ```
+
+**22 December 2026, item 184.** The graph now has 37 unfinished items and 11 dependencies after closing item 184 and removing `i184`.
+Of 202 items, 165 are done, 9 are in progress, 28 are open and none are blocked.
 
 **22 December 2026, item 122.** The graph now has 38 unfinished items and 11 dependencies after closing item 122 and removing `i122`.
 Of 202 items, 163 are done, 9 are in progress, 30 are open and none are blocked.
@@ -2030,7 +2036,7 @@ item 27.
 | research round | `tools/gap_report.py`, `src/router_escape.cpp`, `src/router_grid.cpp`, `src/escape_lanes.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp`, `src/smooth.cpp`, `src/verify.cpp`, `src/conflict_sat.cpp`, `src/bus_guidance.cpp`, `src/bus_router.cpp`, `src/router_portfolio.cpp`, `src/router_endgame.cpp`, `src/cli.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/routing_plan.cpp`, `src/length_match.cpp`, `src/geometry.cpp`, `src/exact_copper_simd.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `include/kr/router.hpp`, `tools/heldout_corpus.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/determinism.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `fuzz/`, `bench/corpus/`, `bench/sweeps/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `kicad_plugin/hyperroute_ipc/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md` | **128**, **131**, **133**, **135**, **137**, **139**, **142**, **143**, **144**, **146**, **148**, **149**, **162** | The 2026-12-16 research round: why the last connections are open and three ways to close them, a larger and outside corpus, KiCad 11 and signed packages, route quality, two constraint audits, five verification additions and endgame memory and retries |
 | board inputs and review | `include/kr/board.hpp`, `src/board.cpp`, `include/kr/board_input.hpp`, `src/board_input.cpp`, `include/kr/cross_format.hpp`, `src/cross_format.cpp`, `src/cli.cpp`, `src/placement_io.cpp`, `src/place_route_loop.cpp`, `src/thermal_dc.cpp`, `src/thermal_contacts.cpp`, `src/thermal_placement.cpp`, `src/verify.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/audit_report.cpp`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_route_preview.py`, `tests/` | **171** | Footprint power, shared import checks, three independent reader modules, cross-format evidence, cooling contacts, finding locations and preview replay |
 | PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **177**, **179**, **181** and **183** | Coordinate shared CLI and report edits. |
-| layout gates and benchmarks | `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `src/rule_coverage.cpp`, `src/board_audit.cpp`, `src/antipad_sliver_audit.cpp`, `src/fab_profile_audit.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/thermal_dc.cpp`, `src/current_sizing.cpp`, `src/diff_pair_inspector.cpp`, `src/length_match.cpp`, `src/routing_plan.cpp`, `src/teardrops.cpp`, `src/input_referee.cpp`, `src/cli.cpp`, `tools/other_routers.py`, `tools/bench.py`, `docs/OTHER_ROUTERS.md`, `bench/sweeps/`, `tests/` | **184**, **185** | External fixed-kit layout adapter, `gpuroute` comparator, circuit referee, `.kicad_pro` slash pre-flight, multi-net channel skew, Gerber sliver/surcharge checks and antipad plane-slot audits |
+| layout gates and benchmarks | `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `src/rule_coverage.cpp`, `src/board_audit.cpp`, `src/antipad_sliver_audit.cpp`, `src/fab_profile_audit.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/thermal_dc.cpp`, `src/current_sizing.cpp`, `src/diff_pair_inspector.cpp`, `src/length_match.cpp`, `src/routing_plan.cpp`, `src/teardrops.cpp`, `src/input_referee.cpp`, `src/cli.cpp`, `tools/other_routers.py`, `tools/bench.py`, `docs/OTHER_ROUTERS.md`, `bench/sweeps/`, `tests/` | **185** | External fixed-kit layout adapter, `gpuroute` comparator, circuit referee, `.kicad_pro` slash pre-flight, multi-net channel skew, Gerber sliver/surcharge checks and antipad plane-slot audits |
 
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
@@ -10997,7 +11003,7 @@ Eight items (**184 to 191**) from the Parallel CLI `ultra` deep-research report 
 
 ### 184. External end-to-end layout benchmark adapter for `ai-pcb-layout-boards`
 
-**Status:** open
+**Status:** done 2026-12-20
 
 **Added 2026-12-20 (Cathode research, [NOTES.md](research/cathode-2026-12-20/NOTES.md)).** When the starting kit supplies a companion `.kicad_sch` (`buck`, `iox32`), also run `kicad-cli pcb drc --schematic-parity` (item 198) alongside `same_rules_drc.py`, and report both via count and total track length side by side against all published runs (noting that Cathode achieved `29` vias on `buck` via top-layer power-stage pours, while its channel-ordered `iox32` layout used `35` vias at the longest track total, `954.4 mm`).
 
@@ -11013,6 +11019,8 @@ Eight items (**184 to 191**) from the Parallel CLI `ultra` deep-research report 
 **Tests.** Offline unit tests in `tests/python/test_ai_layout_bench.py` using synthetic starting-kit and judge stubs built inside the test: verify both tracks, isolated scratch execution, raw-versus-filtered DRC reporting, non-zero refusal on a missing or dirty checkout without `--allow-unpinned`, and zero writes inside `--checkout`.
 
 **Done when.** The adapter passes offline unit tests with `>= 80%` Python coverage, copies zero unlicensed files into the repository, and documents the exact replay commands for both tracks in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
+
+**Result (2026-12-20).** Added `tools/ai_layout_bench.py` (standard library only, no direct `pcbnew` imports) and offline unit tests in `tests/python/test_ai_layout_bench.py` (`python_ai_layout_bench` in `tests/CMakeLists.txt`). The adapter verifies the external checkout Git `HEAD` SHA, clean state (or explicit `--allow-unpinned`), and required judge scripts (`referee.py`, `same_rules_drc.py`, `score.py`), executes both `place-route-pour` and `route-only` tracks inside an isolated scratch directory, verifies post-run checkout immutability, runs `kicad-cli pcb drc --schematic-parity` whenever a companion `.kicad_sch` exists, and records input/output SHA-256 hashes, expansion counts, via counts, track lengths (`mm`), raw-versus-filtered DRC categories, and external judge outputs in deterministic JSON. Exact replay commands for both tracks are documented in [OTHER_ROUTERS.md](OTHER_ROUTERS.md). Zero files were copied from `mgwalkerjr95/ai-pcb-layout-boards`.
 
 ### 185. Add `gpuroute` to the cross-router benchmark harness with backend provenance
 
