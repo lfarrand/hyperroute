@@ -171,7 +171,7 @@ bool pads_unmoved(const KiCadPcb& before, const KiCadPcb& after) {
     return true;
 }
 
-// The audits read per-face tenting from the via subtree, outside KiCadVia.
+// The verbatim tenting node, so that a report can name a tenting change.
 std::string_view tenting(const KiCadPcb& board, const KiCadVia& via) {
     const auto* node = board.root.items.at(via.top_level_index).find("tenting");
     if (!node) return {};
@@ -209,10 +209,10 @@ std::string difference(const KiCadPcb& a, const KiCadPcb& b) {
     }
     if (!same_pred(a.segments, b.segments, same_segment)) return "segment";
     if (!same_pred(a.arcs, b.arcs, same_arc)) return "arc";
-    if (!same_pred(a.vias, b.vias, same_via)) return "via";
-    for (std::size_t i = 0; i < a.vias.size(); ++i) {
+    for (std::size_t i = 0; i < std::min(a.vias.size(), b.vias.size()); ++i) {
         if (tenting(a, a.vias[i]) != tenting(b, b.vias[i])) return "via tenting";
     }
+    if (!same_pred(a.vias, b.vias, same_via)) return "via";
     if (!same_pred(a.zones, b.zones, same_zone)) return "zone";
     return {};
 }
