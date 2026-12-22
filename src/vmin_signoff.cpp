@@ -394,21 +394,6 @@ double compute_trace_ampacity_safe(
     return rw.resolved ? rw.current_a : 0.0;
 }
 
-double stackup_via_span_um(const ThermalDcStackup& stackup, int top_l, int bot_l) {
-    const int L = stackup.num_layers();
-    if (L <= 1) return kDefaultBoardThicknessUm;
-    const int lo = std::clamp(std::min(top_l, bot_l), 0, L - 1);
-    const int hi = std::clamp(std::max(top_l, bot_l), 0, L - 1);
-    if (hi <= lo) return kDefaultBoardThicknessUm;
-    double span = 0.5 * (stackup.layer_thickness_um[static_cast<std::size_t>(lo)] +
-                         stackup.layer_thickness_um[static_cast<std::size_t>(hi)]);
-    for (int l = lo; l < hi; ++l) {
-        span += stackup.dielectric_um[static_cast<std::size_t>(l)];
-        if (l > lo) span += stackup.layer_thickness_um[static_cast<std::size_t>(l)];
-    }
-    return span;
-}
-
 }  // namespace
 
 const char* branch_kind_name(BranchKind kind) {
@@ -679,6 +664,8 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
         res.assumptions.layer_thickness_source.emplace_back(thickness_source_name(src));
     }
 
+    res.via_currents.push_back(check_via_currents(work.stackup, *supply_dc, spec.delta_t_c));
+
     // Map solved supply pad voltages by (ref, pin).
     std::map<std::pair<std::string, std::string>, double> supply_pad_v;
     for (const auto& pr : supply_dc->pads) {
@@ -784,6 +771,7 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
             res.error = "return net " + spec.return_net + ": " + ret_dc.error;
             return res;
         }
+        res.via_currents.push_back(check_via_currents(work.stackup, ret_dc, spec.delta_t_c));
         for (const auto& pr : ret_dc.pads) {
             return_pad_v[{pr.ref, pr.pin}] = pr.voltage_v;
         }

@@ -25,6 +25,7 @@
 #include "kr/kicad_pcb.hpp"
 #include "kr/part_data.hpp"
 #include "kr/thermal_dc.hpp"
+#include "kr/via_current.hpp"
 
 namespace kr {
 
@@ -230,6 +231,7 @@ struct VminCaseSignoffResult {
     std::vector<PinVminResult> pins;
     std::vector<TrackBranchAudit> track_audits;
     std::vector<ViaClusterAudit> via_clusters;
+    std::vector<ViaCurrentReport> via_currents;  // Supply net, then the optional return net.
     std::vector<SeriesNeckFinding> series_necks;
     std::vector<VminSignoffFinding> findings;
 

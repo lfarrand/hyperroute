@@ -15,6 +15,7 @@
 #include <utility>
 
 #include "kr/thermal_dc.hpp"
+#include "kr/via_current.hpp"
 #include "kr/vmin_signoff.hpp"
 #include "name_hint.hpp"
 #include "strict_json.hpp"
@@ -341,8 +342,9 @@ std::string escape(std::string_view s) {
 }
 
 // Both faces use the same scale. Combine adjacent cells with the same colour.
-void panel(std::ostream& html, const ThermalDcReport& result, int layer, bool thermal,
-           double low, double high) {
+// The current map also shows each via of the case net. A red outline is a via above its limit.
+void panel(std::ostream& html, const ThermalDcReport& result, const ViaCurrentReport& vias,
+           int layer, bool thermal, double low, double high) {
     const auto& grid = result.assumptions;
     const auto& dc = result.dc_results.front();
     const auto& th = result.thermal_result;
@@ -373,12 +375,28 @@ void panel(std::ostream& html, const ThermalDcReport& result, int layer, bool th
                  << begin << ' ' << y << 'h' << x - begin << "v1H" << begin << "Z\"/>";
         }
     }
+    if (!thermal) {
+        for (const auto& row : vias.vias) {
+            const auto& via = row.via;
+            if (layer < via.top_layer || layer > via.bot_layer) continue;
+            const double radius = 0.5 * std::max(via.diameter_um, via.drill_um);
+            html << "<ellipse cx=\"" << (via.pos_um.x - grid.domain_um.x0) / grid.dx_um
+                 << "\" cy=\"" << (via.pos_um.y - grid.domain_um.y0) / grid.dy_um
+                 << "\" rx=\"" << radius / grid.dx_um << "\" ry=\"" << radius / grid.dy_um
+                 << "\" fill=\"none\" stroke=\""
+                 << (row.status == ViaCurrentStatus::AboveLimit ? "#d00000" : "#ffffff")
+                 << "\" vector-effect=\"non-scaling-stroke\"><title>" << escape(via.id) << " · "
+                 << via.current_a << " A · " << via_current_status_text(row.status)
+                 << "</title></ellipse>";
+        }
+    }
     html << "</g></svg></figure>";
 }
 
 void report_case(const ThermalDcBoard& board, const ThermalDcReport& result,
                  const Limits& limits, std::string_view name,
                  const VminCaseSignoffResult* vmin,
+                 const std::vector<ViaCurrentReport>& via_currents,
                  std::ostream& json, std::ostream* html) {
     const auto& dc = result.dc_results.at(0);
     const auto& grid = result.assumptions;
@@ -436,6 +454,7 @@ void report_case(const ThermalDcBoard& board, const ThermalDcReport& result,
     location(peak / plane, x, y);
     json << ",\"peak_temperature\":{\"temp_c\":" << result.max_temp_c;
     location(result.hottest_layer, result.hottest_pos_um.x, result.hottest_pos_um.y);
+    json << ",\"via_currents\":" << format_via_current_list_json(via_currents);
     if (vmin != nullptr) {
         json << ",\"vmin_signoff\":" << format_vmin_signoff_json(*vmin);
     }
@@ -459,11 +478,12 @@ void report_case(const ThermalDcBoard& board, const ThermalDcReport& result,
     for (bool thermal : {false, true}) {
         for (int l = 0; l < grid.num_layers; ++l) {
             if (l != 0 && l != grid.num_layers - 1) continue;
-            panel(*html, result, l, thermal, thermal ? result.min_temp_c : 0,
+            panel(*html, result, via_currents.front(), l, thermal, thermal ? result.min_temp_c : 0,
                   thermal ? result.max_temp_c : maximum);
         }
     }
     *html << "</div>";
+    for (const auto& vias : via_currents) *html << render_via_current_html(vias);
     if (vmin != nullptr) {
         *html << render_vmin_signoff_html(*vmin);
     }
@@ -545,8 +565,11 @@ DcCaseReports simulate_dc_cases(
                     copy, parsed.vmin_spec, part_vmin_by_ref, &result);
                 if (!vmin_res->ok) throw std::runtime_error(vmin_res->error);
             }
+            const auto via_currents =
+                vmin_res ? vmin_res->via_currents
+                         : std::vector{check_via_currents(copy.stackup, result.dc_results.at(0))};
             report_case(copy, result, limits, name,
-                        vmin_res ? &(*vmin_res) : nullptr,
+                        vmin_res ? &(*vmin_res) : nullptr, via_currents,
                         json, html ? &page : nullptr);
         } catch (const UnknownDcField& e) {
             throw UnknownDcField("case " + name + ": " + e.what());
