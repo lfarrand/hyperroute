@@ -1,0 +1,436 @@
+{
+  "kicad": "10.0.9",
+  "threshold": 40000000,
+  "pool": 65000000,
+  "timing_claims_excluded": true,
+  "recommendation": "retain_40M",
+  "boards": [
+    {
+      "board": "video-2x",
+      "tiles": 2,
+      "connections": 2916,
+      "stop_pass": 18,
+      "reason": "marginal_yield",
+      "disabled_passes": 40,
+      "disabled_reason": "baseline_end",
+      "stop_window": {
+        "first_pass": 15,
+        "last_pass": 18,
+        "previous_best": 383,
+        "best": 380,
+        "cleared": 3,
+        "expansions": 253897299,
+        "window_effective_exp_per_cleared": 84632433.0
+      },
+      "peak_window": {
+        "first_pass": 17,
+        "last_pass": 20,
+        "previous_best": 380,
+        "best": 380,
+        "cleared": 0,
+        "expansions": 264302474,
+        "window_effective_exp_per_cleared": 264302474.0
+      },
+      "final_disabled_best": 349,
+      "later_best_improvements": [
+        {
+          "pass_number": 22,
+          "best": 377
+        },
+        {
+          "pass_number": 25,
+          "best": 375
+        },
+        {
+          "pass_number": 29,
+          "best": 372
+        },
+        {
+          "pass_number": 31,
+          "best": 371
+        },
+        {
+          "pass_number": 33,
+          "best": 370
+        },
+        {
+          "pass_number": 34,
+          "best": 368
+        },
+        {
+          "pass_number": 35,
+          "best": 360
+        },
+        {
+          "pass_number": 36,
+          "best": 359
+        },
+        {
+          "pass_number": 37,
+          "best": 355
+        },
+        {
+          "pass_number": 38,
+          "best": 349
+        }
+      ],
+      "current_routed_kicad": 2795,
+      "disabled_routed_kicad": 2790,
+      "kicad_connections_lost": -5,
+      "router_connections_lost": -5,
+      "current_total_expansions": 2490185592,
+      "disabled_total_expansions": 3778800767,
+      "fine_negotiation_expansions_saved": 1440480973,
+      "total_expansions_saved": 1288615175,
+      "new_violations_current": 0,
+      "new_violations_disabled": 0,
+      "counterfactuals": [
+        {
+          "threshold": 20000000,
+          "stop_pass": 16,
+          "reason": "marginal_yield",
+          "fine_negotiation_expansions_saved": 1568316663
+        },
+        {
+          "threshold": 25000000,
+          "stop_pass": 16,
+          "reason": "marginal_yield",
+          "fine_negotiation_expansions_saved": 1568316663
+        },
+        {
+          "threshold": 30000000,
+          "stop_pass": 16,
+          "reason": "marginal_yield",
+          "fine_negotiation_expansions_saved": 1568316663
+        },
+        {
+          "threshold": 40000000,
+          "stop_pass": 18,
+          "reason": "marginal_yield",
+          "fine_negotiation_expansions_saved": 1440480973
+        },
+        {
+          "threshold": 50000000,
+          "stop_pass": 18,
+          "reason": "marginal_yield",
+          "fine_negotiation_expansions_saved": 1440480973
+        },
+        {
+          "threshold": 60000000,
+          "stop_pass": 18,
+          "reason": "marginal_yield",
+          "fine_negotiation_expansions_saved": 1440480973
+        },
+        {
+          "threshold": 80000000,
+          "stop_pass": 18,
+          "reason": "marginal_yield",
+          "fine_negotiation_expansions_saved": 1440480973
+        },
+        {
+          "threshold": 100000000,
+          "stop_pass": 19,
+          "reason": "marginal_yield",
+          "fine_negotiation_expansions_saved": 1364122979
+        }
+      ]
+    },
+    {
+      "board": "video-4x",
+      "tiles": 4,
+      "connections": 5832,
+      "stop_pass": 29,
+      "reason": "marginal_yield",
+      "disabled_passes": 37,
+      "disabled_reason": "baseline_stall",
+      "stop_window": {
+        "first_pass": 26,
+        "last_pass": 29,
+        "previous_best": 711,
+        "best": 694,
+        "cleared": 17,
+        "expansions": 702850075,
+        "window_effective_exp_per_cleared": 41344122.058823526
+      },
+      "peak_window": {
+        "first_pass": 32,
+        "last_pass": 35,
+        "previous_best": 684,
+        "best": 684,
+        "cleared": 0,
+        "expansions": 530183526,
+        "window_effective_exp_per_cleared": 530183526.0
+      },
+      "final_disabled_best": 684,
+      "later_best_improvements": [
+        {
+          "pass_number": 31,
+          "best": 684
+        }
+      ],
+      "current_routed_kicad": 5631,
+      "disabled_routed_kicad": 5634,
+      "kicad_connections_lost": 3,
+      "router_connections_lost": 3,
+      "current_total_expansions": 6068898656,
+      "disabled_total_expansions": 7130691176,
+      "fine_negotiation_expansions_saved": 1062498756,
+      "total_expansions_saved": 1061792520,
+      "new_violations_current": 0,
+      "new_violations_disabled": 0,
+      "counterfactuals": [
+        {
+          "threshold": 20000000,
+          "stop_pass": 15,
+          "reason": "marginal_yield",
+          "fine_negotiation_expansions_saved": 3132275217
+        },
+        {
+          "threshold": 25000000,
+          "stop_pass": 18,
+          "reason": "marginal_yield",
+          "fine_negotiation_expansions_saved": 2722459154
+        },
+        {
+          "threshold": 30000000,
+          "stop_pass": 19,
+          "reason": "marginal_yield",
+          "fine_negotiation_expansions_saved": 2587131252
+        },
+        {
+          "threshold": 40000000,
+          "stop_pass": 29,
+          "reason": "marginal_yield",
+          "fine_negotiation_expansions_saved": 1062498756
+        },
+        {
+          "threshold": 50000000,
+          "stop_pass": 30,
+          "reason": "marginal_yield",
+          "fine_negotiation_expansions_saved": 916323483
+        },
+        {
+          "threshold": 60000000,
+          "stop_pass": 30,
+          "reason": "marginal_yield",
+          "fine_negotiation_expansions_saved": 916323483
+        },
+        {
+          "threshold": 80000000,
+          "stop_pass": 30,
+          "reason": "marginal_yield",
+          "fine_negotiation_expansions_saved": 916323483
+        },
+        {
+          "threshold": 100000000,
+          "stop_pass": 30,
+          "reason": "marginal_yield",
+          "fine_negotiation_expansions_saved": 916323483
+        }
+      ]
+    },
+    {
+      "board": "video-8x",
+      "tiles": 8,
+      "connections": 11664,
+      "stop_pass": 22,
+      "reason": "marginal_yield",
+      "disabled_passes": 37,
+      "disabled_reason": "baseline_stall",
+      "stop_window": {
+        "first_pass": 19,
+        "last_pass": 22,
+        "previous_best": 1528,
+        "best": 1517,
+        "cleared": 11,
+        "expansions": 642160393,
+        "window_effective_exp_per_cleared": 58378217.54545455
+      },
+      "peak_window": {
+        "first_pass": 32,
+        "last_pass": 35,
+        "previous_best": 1466,
+        "best": 1466,
+        "cleared": 0,
+        "expansions": 628086679,
+        "window_effective_exp_per_cleared": 628086679.0
+      },
+      "final_disabled_best": 1466,
+      "later_best_improvements": [
+        {
+          "pass_number": 23,
+          "best": 1499
+        },
+        {
+          "pass_number": 27,
+          "best": 1495
+        },
+        {
+          "pass_number": 29,
+          "best": 1487
+        },
+        {
+          "pass_number": 30,
+          "best": 1482
+        },
+        {
+          "pass_number": 31,
+          "best": 1466
+        }
+      ],
+      "current_routed_kicad": 11144,
+      "disabled_routed_kicad": 11087,
+      "kicad_connections_lost": -57,
+      "router_connections_lost": -57,
+      "current_total_expansions": 8066608959,
+      "disabled_total_expansions": 10359275810,
+      "fine_negotiation_expansions_saved": 2468831008,
+      "total_expansions_saved": 2292666851,
+      "new_violations_current": 0,
+      "new_violations_disabled": 0,
+      "counterfactuals": [
+        {
+          "threshold": 20000000,
+          "stop_pass": 15,
+          "reason": "marginal_yield",
+          "fine_negotiation_expansions_saved": 3641318233
+        },
+        {
+          "threshold": 25000000,
+          "stop_pass": 17,
+          "reason": "marginal_yield",
+          "fine_negotiation_expansions_saved": 3287038897
+        },
+        {
+          "threshold": 30000000,
+          "stop_pass": 22,
+          "reason": "marginal_yield",
+          "fine_negotiation_expansions_saved": 2468831008
+        },
+        {
+          "threshold": 40000000,
+          "stop_pass": 22,
+          "reason": "marginal_yield",
+          "fine_negotiation_expansions_saved": 2468831008
+        },
+        {
+          "threshold": 50000000,
+          "stop_pass": 22,
+          "reason": "marginal_yield",
+          "fine_negotiation_expansions_saved": 2468831008
+        },
+        {
+          "threshold": 60000000,
+          "stop_pass": 27,
+          "reason": "marginal_yield",
+          "fine_negotiation_expansions_saved": 1635855115
+        },
+        {
+          "threshold": 80000000,
+          "stop_pass": 27,
+          "reason": "marginal_yield",
+          "fine_negotiation_expansions_saved": 1635855115
+        },
+        {
+          "threshold": 100000000,
+          "stop_pass": 27,
+          "reason": "marginal_yield",
+          "fine_negotiation_expansions_saved": 1635855115
+        }
+      ]
+    },
+    {
+      "board": "video-16x",
+      "tiles": 16,
+      "connections": 23328,
+      "stop_pass": 40,
+      "reason": "baseline_end",
+      "disabled_passes": 40,
+      "disabled_reason": "baseline_end",
+      "stop_window": null,
+      "peak_window": {
+        "first_pass": 27,
+        "last_pass": 30,
+        "previous_best": 2436,
+        "best": 2410,
+        "cleared": 26,
+        "expansions": 716997361,
+        "window_effective_exp_per_cleared": 27576821.576923076
+      },
+      "final_disabled_best": 2247,
+      "later_best_improvements": [],
+      "current_routed_kicad": 22634,
+      "disabled_routed_kicad": 22634,
+      "kicad_connections_lost": 0,
+      "router_connections_lost": 0,
+      "current_total_expansions": 12244103002,
+      "disabled_total_expansions": 12244103002,
+      "fine_negotiation_expansions_saved": 0,
+      "total_expansions_saved": 0,
+      "new_violations_current": 0,
+      "new_violations_disabled": 0,
+      "counterfactuals": [
+        {
+          "threshold": 20000000,
+          "stop_pass": 20,
+          "reason": "marginal_yield",
+          "fine_negotiation_expansions_saved": 3469103235
+        },
+        {
+          "threshold": 25000000,
+          "stop_pass": 30,
+          "reason": "marginal_yield",
+          "fine_negotiation_expansions_saved": 1643052545
+        },
+        {
+          "threshold": 30000000,
+          "stop_pass": 40,
+          "reason": "baseline_end",
+          "fine_negotiation_expansions_saved": 0
+        },
+        {
+          "threshold": 40000000,
+          "stop_pass": 40,
+          "reason": "baseline_end",
+          "fine_negotiation_expansions_saved": 0
+        },
+        {
+          "threshold": 50000000,
+          "stop_pass": 40,
+          "reason": "baseline_end",
+          "fine_negotiation_expansions_saved": 0
+        },
+        {
+          "threshold": 60000000,
+          "stop_pass": 40,
+          "reason": "baseline_end",
+          "fine_negotiation_expansions_saved": 0
+        },
+        {
+          "threshold": 80000000,
+          "stop_pass": 40,
+          "reason": "baseline_end",
+          "fine_negotiation_expansions_saved": 0
+        },
+        {
+          "threshold": 100000000,
+          "stop_pass": 40,
+          "reason": "baseline_end",
+          "fine_negotiation_expansions_saved": 0
+        }
+      ]
+    }
+  ],
+  "totals": {
+    "connections": 43740,
+    "current_routed_kicad": 42204,
+    "disabled_routed_kicad": 42145,
+    "kicad_connections_lost": -59,
+    "current_total_expansions": 28869796209,
+    "disabled_total_expansions": 33512870755,
+    "fine_negotiation_expansions_saved": 4971810737,
+    "total_expansions_saved": 4643074546,
+    "new_violations_current": 0,
+    "new_violations_disabled": 0
+  }
+}

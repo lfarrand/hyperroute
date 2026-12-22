@@ -175,7 +175,7 @@ All seven architectural/policy decisions (`H3`, `M4`, `S8`, `S12`, `C4`, `C9`, `
 | R4 | **Solve the legal pad-contact interval between samples**<br>Merged in #166 (7914bbbd): exact geometric pad-contact interval solver fallback in plan_graphic_access() with permanent Catch2 regression fixtures and 0 new DRC. | proposed | — | — | done |
 | R5 | **Pin the via hole-spacing boundary in the verifier**<br>Merged in #155 (6ff701da): pinned the 699/700/701 um same-net via hole-spacing boundary in tests/test_router.cpp for routed-routed and routed-fixed vias. | proposed | — | — | done |
 | R6 | **Test directional escape lanes and ordered bus fan-outs**<br>Merged in #223 (5a6b2f42, item 55 done 2026-12-16): opt-in directional escape lanes and ordered bus fan-outs (--escape-lanes) with BGA/connector/backplane tests and unchanged default routing. | 55 | C9, E4 | — | done |
-| R7 | **Go or no-go on a GPU filter for gridless candidates**<br>Item 19 closed as a no-go (#118, #133), and R2 (#176) confirmed per-decision batches of 7–11 (wave median 20–104) — no-go stands unless lockstep multi-net batches >= 2,048 arise on large multi-thousand-net boards. | 19 (closed) | R2, M2 | — | conditional |
+| R7 | **Go or no-go on a GPU filter for gridless candidates**<br>Lee withdrew the item 19 no-go on 22 December 2026. R2 (#176) measured per-decision batches of 7–11 (wave median 20–104) on the demos. Measure the filter again on the current router and on the large boards. | 19 (closed) | R2, M2 | — | conditional |
 
 ### P · Plugin and harness
 
@@ -243,7 +243,7 @@ All seven architectural/policy decisions (`H3`, `M4`, `S8`, `S12`, `C4`, `C9`, `
 | 27 · 28 · 29 · 30 | C8 · C9 · C10 · C11 |
 | 31 · 32 · 33 | W4 · W1 to W3 · W5 |
 | 34 · 35 · 36 | S14 · S15 · P4 |
-| 37 | Closed as a no-go (#118, #133). R7 is conditional on R2. |
+| 37 | Closed as a no-go (#118, #133). Lee withdrew the no-go on 22 December 2026. R7 is conditional on R2. |
 | 38 · 39 · 40 | K3 · V1 · V2 |
 | 41 | D1, extended by T1 |
 | 42 to 50 | T1 to T7, T9 and T10 |

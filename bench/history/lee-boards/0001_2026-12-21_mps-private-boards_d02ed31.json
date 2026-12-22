@@ -1,0 +1,1873 @@
+{
+ "schema": 2,
+ "label": "MPS private boards",
+ "commit": "d02ed312e72e5884f869f3fc79418b75d2717f9f",
+ "date": "2026-12-21",
+ "machine": "Windows 11 Pro, AMD Ryzen 9 9950X3D2, 16 cores, 32 threads, 128 GB installed",
+ "kicad": "10.0.9",
+ "settings": "PC in use, High performance, ordinary pages, --threads 4 (4 workers), default scratch budget, pours stripped, --explain-unrouted, 3600 s router guard",
+ "notes": "No early stops. Times carry no speed claim. Private net lists and rule expressions omitted. The harness at d02ed312 uses the Release binary from 644a7bc6.",
+ "versions": {},
+ "routers": {
+  "hyperroute": [
+   {
+    "board": "13s-bms",
+    "gap_counts": {
+     "fine-pitch": 1
+    },
+    "gap_excluded": 0,
+    "gap_congestion": {},
+    "gap_groups": {
+     "stripped_pour": 0,
+     "pad_access": 1,
+     "congestion": 0,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "routed": 123,
+    "connections": 124,
+    "measure": "kicad",
+    "off_board": 0,
+    "router_routed": 123,
+    "seconds": 3.33,
+    "new_violations": 0,
+    "checker_comparison": {
+     "disagreements": [],
+     "uncompared": [],
+     "matched": 0,
+     "truncated": false
+    },
+    "vias": 145,
+    "tracks": 696,
+    "track_mm": 2038.3,
+    "original": {
+     "vias": 0,
+     "tracks": 28,
+     "track_mm": 89.1,
+     "unconnected": 96
+    },
+    "expansions": 33366706,
+    "router_seconds": 3.18,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "escape planning",
+      "seconds": 0.027
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.044
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 0.042,
+      "expansions": 873276,
+      "searches": 140,
+      "coarse_expansions": 3644,
+      "batches": 1,
+      "batched_nets": 61,
+      "parallel_expansions": 873276
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 0.088,
+      "expansions": 1385155,
+      "searches": 125,
+      "coarse_expansions": 3478,
+      "batches": 4,
+      "batched_nets": 47,
+      "parallel_expansions": 1385155
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 0.094,
+      "expansions": 1532050,
+      "searches": 120,
+      "coarse_expansions": 3723,
+      "batches": 4,
+      "batched_nets": 43,
+      "parallel_expansions": 1532050
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 0.103,
+      "expansions": 1531683,
+      "searches": 117,
+      "coarse_expansions": 3723,
+      "batches": 4,
+      "batched_nets": 40,
+      "parallel_expansions": 1531683
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 0.109,
+      "expansions": 1575738,
+      "searches": 117,
+      "coarse_expansions": 3723,
+      "batches": 4,
+      "batched_nets": 40,
+      "parallel_expansions": 1575738
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 0.118,
+      "expansions": 1444414,
+      "searches": 103,
+      "coarse_expansions": 3134,
+      "batches": 4,
+      "batched_nets": 34,
+      "parallel_expansions": 1444414
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 0.126,
+      "expansions": 1407364,
+      "searches": 98,
+      "coarse_expansions": 3134,
+      "batches": 4,
+      "batched_nets": 30,
+      "parallel_expansions": 1407364
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 0.123,
+      "expansions": 1496823,
+      "searches": 94,
+      "coarse_expansions": 3134,
+      "batches": 4,
+      "batched_nets": 29,
+      "parallel_expansions": 1496823
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 0.098,
+      "expansions": 1384338,
+      "searches": 97,
+      "coarse_expansions": 3134,
+      "batches": 4,
+      "batched_nets": 30,
+      "parallel_expansions": 1384338
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 0.087,
+      "expansions": 1322534,
+      "searches": 64,
+      "coarse_expansions": 2729,
+      "batches": 4,
+      "batched_nets": 27,
+      "parallel_expansions": 1322534
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 0.072,
+      "expansions": 1122043,
+      "searches": 57,
+      "coarse_expansions": 2729,
+      "batches": 4,
+      "batched_nets": 25,
+      "parallel_expansions": 1113646
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 0.078,
+      "expansions": 839739,
+      "searches": 55,
+      "coarse_expansions": 2729,
+      "batches": 4,
+      "batched_nets": 24,
+      "parallel_expansions": 839739
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 0.119,
+      "expansions": 1242504,
+      "searches": 62,
+      "coarse_expansions": 2729,
+      "batches": 4,
+      "batched_nets": 26,
+      "parallel_expansions": 1242504
+     },
+     {
+      "phase": "negotiate 14",
+      "seconds": 0.058,
+      "expansions": 770264,
+      "searches": 81,
+      "coarse_expansions": 3134,
+      "batches": 4,
+      "batched_nets": 24,
+      "parallel_expansions": 770264
+     },
+     {
+      "phase": "negotiate 15",
+      "seconds": 0.079,
+      "expansions": 831634,
+      "searches": 80,
+      "coarse_expansions": 3134,
+      "batches": 4,
+      "batched_nets": 24,
+      "parallel_expansions": 831634
+     },
+     {
+      "phase": "negotiate 16",
+      "seconds": 0.067,
+      "expansions": 689154,
+      "searches": 80,
+      "coarse_expansions": 3134,
+      "batches": 4,
+      "batched_nets": 23,
+      "parallel_expansions": 689154
+     },
+     {
+      "phase": "negotiate 17",
+      "seconds": 0.062,
+      "expansions": 625114,
+      "searches": 42,
+      "coarse_expansions": 2729,
+      "batches": 4,
+      "batched_nets": 19,
+      "parallel_expansions": 625114
+     },
+     {
+      "phase": "negotiate 18",
+      "seconds": 0.063,
+      "expansions": 646687,
+      "searches": 41,
+      "coarse_expansions": 2729,
+      "batches": 4,
+      "batched_nets": 19,
+      "parallel_expansions": 634418
+     },
+     {
+      "phase": "negotiate 19",
+      "seconds": 0.061,
+      "expansions": 643841,
+      "searches": 45,
+      "coarse_expansions": 2729,
+      "batches": 4,
+      "batched_nets": 21,
+      "parallel_expansions": 643841
+     },
+     {
+      "phase": "negotiate 20",
+      "seconds": 0.082,
+      "expansions": 842664,
+      "searches": 50,
+      "coarse_expansions": 3182,
+      "batches": 4,
+      "batched_nets": 21,
+      "parallel_expansions": 842664
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.117,
+      "expansions": 859253,
+      "searches": 27,
+      "coarse_expansions": 212628,
+      "repeats": {
+       "failed": 14,
+       "failed_expansions": 41319,
+       "corridor_failed": 8,
+       "corridor_failed_expansions": 22453,
+       "window_failed": 6,
+       "window_failed_expansions": 18866,
+       "skipped_interior": 5
+      }
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.291,
+      "expansions": 3253522,
+      "searches": 53,
+      "coarse_expansions": 1317330,
+      "batches": 5,
+      "batched_nets": 16,
+      "parallel_expansions": 3253522,
+      "repeats": {
+       "failed": 18,
+       "failed_expansions": 59874,
+       "content_repeat_found": 2,
+       "content_repeat_found_expansions": 490470,
+       "corridor_failed": 9,
+       "corridor_failed_expansions": 22278,
+       "window_failed": 9,
+       "window_failed_expansions": 37596,
+       "skipped_interior": 9
+      }
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.43,
+      "expansions": 2698427,
+      "searches": 991,
+      "coarse_expansions": 159268,
+      "batches": 2,
+      "batched_nets": 3,
+      "parallel_expansions": 2172598,
+      "repeats": {
+       "failed": 590,
+       "failed_expansions": 1411119,
+       "repeat_failed": 41,
+       "repeat_failed_expansions": 468151,
+       "repeat_found": 28,
+       "repeat_found_expansions": 628544,
+       "content_repeat_failed": 49,
+       "content_repeat_failed_expansions": 468159,
+       "content_repeat_found": 30,
+       "content_repeat_found_expansions": 658652,
+       "corridor_failed": 289,
+       "corridor_failed_expansions": 218254,
+       "window_failed": 294,
+       "window_failed_expansions": 433974,
+       "fallback_failed": 6,
+       "fallback_failed_expansions": 701220,
+       "skipped_interior": 60
+      }
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.114,
+      "expansions": 1731972,
+      "searches": 158,
+      "coarse_expansions": 139436,
+      "batches": 1,
+      "batched_nets": 36,
+      "parallel_expansions": 1731972,
+      "repeats": {
+       "failed": 49,
+       "failed_expansions": 845178,
+       "corridor_failed": 24,
+       "corridor_failed_expansions": 49859,
+       "window_failed": 23,
+       "window_failed_expansions": 213711,
+       "fallback_failed": 2,
+       "fallback_failed_expansions": 581608,
+       "skipped_same": 1,
+       "skipped_interior": 16
+      }
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.062,
+      "expansions": 424732,
+      "searches": 3,
+      "coarse_expansions": 272099,
+      "batches": 1,
+      "batched_nets": 1
+     },
+     {
+      "phase": "via pair removal",
+      "seconds": 0.046,
+      "expansions": 74505,
+      "searches": 73,
+      "coarse_expansions": 36937,
+      "repeats": {
+       "failed": 71,
+       "failed_expansions": 36027
+      }
+     },
+     {
+      "phase": "layer-change reroute",
+      "seconds": 0.21,
+      "expansions": 1634904,
+      "searches": 759,
+      "coarse_expansions": 380910,
+      "batches": 11,
+      "batched_nets": 457,
+      "parallel_expansions": 1634904,
+      "repeats": {
+       "failed": 566,
+       "failed_expansions": 1066525,
+       "repeat_failed": 130,
+       "repeat_failed_expansions": 249456,
+       "repeat_found": 26,
+       "repeat_found_expansions": 23868,
+       "content_repeat_failed": 133,
+       "content_repeat_failed_expansions": 254968,
+       "content_repeat_found": 34,
+       "content_repeat_found_expansions": 30477,
+       "window_failed": 19,
+       "window_failed_expansions": 43524,
+       "fallback_failed": 2,
+       "fallback_failed_expansions": 1024
+      }
+     },
+     {
+      "phase": "export",
+      "seconds": 0.0
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.009
+     },
+     {
+      "phase": "finish escapes",
+      "seconds": 0.0
+     },
+     {
+      "phase": "explain",
+      "seconds": 0.101,
+      "expansions": 482372,
+      "searches": 16,
+      "coarse_expansions": 292653,
+      "repeats": {
+       "failed": 9,
+       "failed_expansions": 22313,
+       "corridor_failed": 4,
+       "corridor_failed_expansions": 8983,
+       "window_failed": 4,
+       "window_failed_expansions": 10664,
+       "fallback_failed": 1,
+       "fallback_failed_expansions": 2666,
+       "skipped_interior": 1
+      }
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.003
+     }
+    ],
+    "audit": {
+     "vias": 145,
+     "segments": 696,
+     "right_angle_corners": 9,
+     "acute_corners": 0,
+     "stubs": 0,
+     "vias_in_smd_pads": 17,
+     "width_changes_neckdown": 0,
+     "width_changes_other": 0,
+     "track_mm": 2038.332,
+     "close_run_mm": 46.628
+    },
+    "stages": {
+     "export": 0.17,
+     "route": 3.33,
+     "import": 0.05,
+     "drc": 1.99,
+     "baseline_drc": 1.77,
+     "score": 0.1
+    }
+   },
+   {
+    "board": "MPS_Switching_Cell_Controller",
+    "gap_counts": {
+     "congestion": 46,
+     "fine-pitch": 1,
+     "no-blocker": 1
+    },
+    "gap_excluded": 0,
+    "gap_congestion": {
+     "1": 5,
+     "8": 4,
+     "6": 2,
+     "5": 7,
+     "4": 5,
+     "7": 5,
+     "9": 3,
+     "3": 7,
+     "2": 5,
+     "13": 2,
+     "15": 1
+    },
+    "gap_groups": {
+     "stripped_pour": 5,
+     "pad_access": 1,
+     "congestion": 42,
+     "cap_timeout": 0,
+     "other": 0
+    },
+    "routed": 2179,
+    "connections": 2227,
+    "measure": "kicad",
+    "off_board": 0,
+    "router_routed": 2275,
+    "seconds": 631.0,
+    "new_violations": 0,
+    "checker_comparison": {
+     "disagreements": [],
+     "uncompared": [],
+     "matched": 0,
+     "truncated": false
+    },
+    "vias": 1431,
+    "tracks": 9470,
+    "track_mm": 18050.9,
+    "original": {
+     "vias": 2819,
+     "tracks": 17136,
+     "track_mm": 17192.1,
+     "unconnected": 103
+    },
+    "expansions": 3785038775,
+    "router_seconds": 630.49,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.001
+     },
+     {
+      "phase": "escape planning",
+      "seconds": 0.002
+     },
+     {
+      "phase": "static build",
+      "seconds": 1.446
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 3.711,
+      "expansions": 53087940,
+      "searches": 3745,
+      "coarse_expansions": 557086,
+      "batches": 1,
+      "batched_nets": 558,
+      "parallel_expansions": 53087940
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 12.364,
+      "expansions": 192178220,
+      "searches": 3733,
+      "coarse_expansions": 573850,
+      "batches": 4,
+      "batched_nets": 548,
+      "parallel_expansions": 192178220
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 11.79,
+      "expansions": 157402926,
+      "searches": 3655,
+      "coarse_expansions": 572912,
+      "batches": 4,
+      "batched_nets": 489,
+      "parallel_expansions": 157402926
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 12.236,
+      "expansions": 155033789,
+      "searches": 3551,
+      "coarse_expansions": 574563,
+      "batches": 4,
+      "batched_nets": 434,
+      "parallel_expansions": 155033789
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 11.251,
+      "expansions": 138333683,
+      "searches": 3431,
+      "coarse_expansions": 570716,
+      "batches": 4,
+      "batched_nets": 368,
+      "parallel_expansions": 138333683
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 10.794,
+      "expansions": 122073131,
+      "searches": 3221,
+      "coarse_expansions": 540534,
+      "batches": 4,
+      "batched_nets": 294,
+      "parallel_expansions": 122073131
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 10.142,
+      "expansions": 117308492,
+      "searches": 3121,
+      "coarse_expansions": 482951,
+      "batches": 4,
+      "batched_nets": 254,
+      "parallel_expansions": 117308492
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 9.624,
+      "expansions": 106955372,
+      "searches": 3072,
+      "coarse_expansions": 467595,
+      "batches": 4,
+      "batched_nets": 229,
+      "parallel_expansions": 106955372
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 10.726,
+      "expansions": 105621582,
+      "searches": 3011,
+      "coarse_expansions": 481560,
+      "batches": 4,
+      "batched_nets": 211,
+      "parallel_expansions": 105621582
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 9.821,
+      "expansions": 107166923,
+      "searches": 3008,
+      "coarse_expansions": 471475,
+      "batches": 4,
+      "batched_nets": 206,
+      "parallel_expansions": 107166923
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 9.9,
+      "expansions": 100482662,
+      "searches": 2996,
+      "coarse_expansions": 457317,
+      "batches": 4,
+      "batched_nets": 198,
+      "parallel_expansions": 100482662
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 9.201,
+      "expansions": 95800732,
+      "searches": 2959,
+      "coarse_expansions": 448980,
+      "batches": 4,
+      "batched_nets": 183,
+      "parallel_expansions": 95800732
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 9.049,
+      "expansions": 96043268,
+      "searches": 2916,
+      "coarse_expansions": 449129,
+      "batches": 4,
+      "batched_nets": 173,
+      "parallel_expansions": 96043268
+     },
+     {
+      "phase": "negotiate 14",
+      "seconds": 8.879,
+      "expansions": 92951426,
+      "searches": 2896,
+      "coarse_expansions": 448298,
+      "batches": 4,
+      "batched_nets": 163,
+      "parallel_expansions": 92951426
+     },
+     {
+      "phase": "negotiate 15",
+      "seconds": 9.666,
+      "expansions": 95752786,
+      "searches": 2911,
+      "coarse_expansions": 452017,
+      "batches": 4,
+      "batched_nets": 169,
+      "parallel_expansions": 95752786
+     },
+     {
+      "phase": "negotiate 16",
+      "seconds": 9.599,
+      "expansions": 96348889,
+      "searches": 2912,
+      "coarse_expansions": 453513,
+      "batches": 4,
+      "batched_nets": 160,
+      "parallel_expansions": 96348889
+     },
+     {
+      "phase": "negotiate 17",
+      "seconds": 8.432,
+      "expansions": 91015108,
+      "searches": 2902,
+      "coarse_expansions": 446455,
+      "batches": 4,
+      "batched_nets": 156,
+      "parallel_expansions": 91015108
+     },
+     {
+      "phase": "negotiate 18",
+      "seconds": 8.756,
+      "expansions": 81791533,
+      "searches": 2840,
+      "coarse_expansions": 419604,
+      "batches": 4,
+      "batched_nets": 138,
+      "parallel_expansions": 81791533
+     },
+     {
+      "phase": "negotiate 19",
+      "seconds": 8.891,
+      "expansions": 92058262,
+      "searches": 2891,
+      "coarse_expansions": 440662,
+      "batches": 4,
+      "batched_nets": 155,
+      "parallel_expansions": 92058262
+     },
+     {
+      "phase": "negotiate 20",
+      "seconds": 8.434,
+      "expansions": 83255127,
+      "searches": 2799,
+      "coarse_expansions": 420864,
+      "batches": 4,
+      "batched_nets": 131,
+      "parallel_expansions": 83255127
+     },
+     {
+      "phase": "endgame",
+      "seconds": 20.322,
+      "expansions": 87206393,
+      "searches": 920,
+      "coarse_expansions": 16813106,
+      "repeats": {
+       "failed": 204,
+       "failed_expansions": 12528506,
+       "corridor_failed": 128,
+       "corridor_failed_expansions": 7501331,
+       "window_failed": 68,
+       "window_failed_expansions": 3933763,
+       "fallback_failed": 8,
+       "fallback_failed_expansions": 1093412,
+       "skipped_interior": 60
+      }
+     },
+     {
+      "phase": "second chance",
+      "seconds": 50.932,
+      "expansions": 300090165,
+      "searches": 904,
+      "coarse_expansions": 13538926,
+      "batches": 5,
+      "batched_nets": 67,
+      "parallel_expansions": 300090165,
+      "repeats": {
+       "failed": 189,
+       "failed_expansions": 9545684,
+       "content_repeat_found": 2,
+       "content_repeat_found_expansions": 120489,
+       "corridor_failed": 94,
+       "corridor_failed_expansions": 1106409,
+       "window_failed": 80,
+       "window_failed_expansions": 7291109,
+       "fallback_failed": 15,
+       "fallback_failed_expansions": 1148166,
+       "skipped_same": 3,
+       "skipped_interior": 60
+      }
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 16.267,
+      "expansions": 199971416,
+      "searches": 3740,
+      "coarse_expansions": 38840146,
+      "batches": 1,
+      "batched_nets": 422,
+      "parallel_expansions": 199971416,
+      "repeats": {
+       "failed": 307,
+       "failed_expansions": 38842179,
+       "corridor_failed": 190,
+       "corridor_failed_expansions": 15709459,
+       "window_failed": 94,
+       "window_failed_expansions": 14170672,
+       "fallback_failed": 23,
+       "fallback_failed_expansions": 8962048,
+       "skipped_same": 13,
+       "skipped_interior": 50
+      }
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 5.049,
+      "expansions": 19243914,
+      "searches": 176,
+      "coarse_expansions": 2271745,
+      "repeats": {
+       "failed": 115,
+       "failed_expansions": 15597259,
+       "corridor_failed": 54,
+       "corridor_failed_expansions": 2475619,
+       "window_failed": 50,
+       "window_failed_expansions": 8393471,
+       "fallback_failed": 11,
+       "fallback_failed_expansions": 4728169,
+       "skipped_same": 2,
+       "skipped_interior": 37
+      }
+     },
+     {
+      "phase": "via pair removal",
+      "seconds": 8.898,
+      "expansions": 561820,
+      "searches": 314,
+      "coarse_expansions": 302379,
+      "repeats": {
+       "failed": 304,
+       "failed_expansions": 247455
+      }
+     },
+     {
+      "phase": "layer-change reroute",
+      "seconds": 53.956,
+      "expansions": 11444890,
+      "searches": 4704,
+      "coarse_expansions": 3182479,
+      "batches": 101,
+      "batched_nets": 5662,
+      "parallel_expansions": 11444890,
+      "repeats": {
+       "failed": 3952,
+       "failed_expansions": 7474757,
+       "repeat_failed": 88,
+       "repeat_failed_expansions": 119331,
+       "repeat_found": 3,
+       "repeat_found_expansions": 7350,
+       "content_repeat_failed": 440,
+       "content_repeat_failed_expansions": 907845,
+       "content_repeat_found": 152,
+       "content_repeat_found_expansions": 176207,
+       "window_failed": 36,
+       "window_failed_expansions": 52174,
+       "fallback_failed": 18,
+       "fallback_failed_expansions": 7174
+      }
+     },
+     {
+      "phase": "post-via recovery",
+      "seconds": 1.739,
+      "expansions": 6438030,
+      "searches": 61,
+      "coarse_expansions": 854097,
+      "repeats": {
+       "failed": 42,
+       "failed_expansions": 5583933,
+       "corridor_failed": 19,
+       "corridor_failed_expansions": 303433,
+       "window_failed": 19,
+       "window_failed_expansions": 3699444,
+       "fallback_failed": 4,
+       "fallback_failed_expansions": 1581056,
+       "skipped_same": 1,
+       "skipped_interior": 14
+      }
+     },
+     {
+      "phase": "export",
+      "seconds": 0.01
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.689
+     },
+     {
+      "phase": "finish escapes",
+      "seconds": 0.0
+     },
+     {
+      "phase": "explain",
+      "seconds": 277.757,
+      "expansions": 979420296,
+      "searches": 1099,
+      "coarse_expansions": 58240294,
+      "repeats": {
+       "failed": 584,
+       "failed_expansions": 858648,
+       "content_repeat_failed": 2,
+       "content_repeat_failed_expansions": 3200,
+       "corridor_failed": 282,
+       "corridor_failed_expansions": 335833,
+       "window_failed": 299,
+       "window_failed_expansions": 505866,
+       "skipped_same": 1
+      }
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.153
+     }
+    ],
+    "audit": {
+     "vias": 1431,
+     "segments": 9470,
+     "right_angle_corners": 79,
+     "acute_corners": 32,
+     "stubs": 0,
+     "vias_in_smd_pads": 506,
+     "width_changes_neckdown": 0,
+     "width_changes_other": 0,
+     "track_mm": 18050.909,
+     "close_run_mm": 9.034
+    },
+    "stages": {
+     "export": 6.31,
+     "route": 631.0,
+     "import": 0.48,
+     "drc": 2.68,
+     "baseline_drc": 2.08,
+     "score": 0.91
+    }
+   },
+   {
+    "board": "MPS_Switching_Cell",
+    "gap_counts": {
+     "no-terminal": 60,
+     "indeterminate": 524
+    },
+    "gap_excluded": 0,
+    "gap_congestion": {},
+    "gap_groups": {
+     "stripped_pour": 219,
+     "pad_access": 47,
+     "congestion": 0,
+     "cap_timeout": 0,
+     "other": 318
+    },
+    "routed": 647,
+    "connections": 1231,
+    "measure": "kicad",
+    "off_board": 0,
+    "router_routed": 729,
+    "seconds": 169.29,
+    "new_violations": 0,
+    "checker_comparison": {
+     "disagreements": [],
+     "uncompared": [],
+     "matched": 0,
+     "truncated": false
+    },
+    "vias": 254,
+    "tracks": 2155,
+    "track_mm": 8599.0,
+    "original": {
+     "vias": 1515,
+     "tracks": 6825,
+     "track_mm": 11976.1,
+     "unconnected": 0
+    },
+    "expansions": 218271516,
+    "router_seconds": 168.69,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.017
+     },
+     {
+      "phase": "escape planning",
+      "seconds": 0.002
+     },
+     {
+      "phase": "static build",
+      "seconds": 34.387
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 1.315,
+      "expansions": 12074210,
+      "searches": 1081,
+      "coarse_expansions": 585736,
+      "batches": 1,
+      "batched_nets": 246,
+      "parallel_expansions": 12074210,
+      "repeats": {
+       "failed": 2,
+       "failed_expansions": 12,
+       "corridor_failed": 1,
+       "corridor_failed_expansions": 6,
+       "window_failed": 1,
+       "window_failed_expansions": 6,
+       "skipped_interior": 1
+      }
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 5.393,
+      "expansions": 28373945,
+      "searches": 1056,
+      "coarse_expansions": 555708,
+      "batches": 4,
+      "batched_nets": 131,
+      "parallel_expansions": 28373945
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 4.547,
+      "expansions": 23766543,
+      "searches": 1002,
+      "coarse_expansions": 468814,
+      "batches": 4,
+      "batched_nets": 107,
+      "parallel_expansions": 23766543
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 4.021,
+      "expansions": 19819293,
+      "searches": 933,
+      "coarse_expansions": 437827,
+      "batches": 4,
+      "batched_nets": 78,
+      "parallel_expansions": 19819293
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 3.55,
+      "expansions": 15360000,
+      "searches": 855,
+      "coarse_expansions": 402413,
+      "batches": 4,
+      "batched_nets": 52,
+      "parallel_expansions": 15360000
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 2.342,
+      "expansions": 10212988,
+      "searches": 772,
+      "coarse_expansions": 297963,
+      "batches": 4,
+      "batched_nets": 27,
+      "parallel_expansions": 10212988
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 2.721,
+      "expansions": 9900253,
+      "searches": 744,
+      "coarse_expansions": 385062,
+      "batches": 4,
+      "batched_nets": 18,
+      "parallel_expansions": 9900253
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 4.041,
+      "expansions": 7492663,
+      "searches": 620,
+      "coarse_expansions": 247319,
+      "batches": 10,
+      "batched_nets": 13,
+      "parallel_expansions": 1252333
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 1.847,
+      "expansions": 3158441,
+      "searches": 427,
+      "coarse_expansions": 90809,
+      "batches": 5,
+      "batched_nets": 7,
+      "parallel_expansions": 908404
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 0.511,
+      "expansions": 749239,
+      "searches": 15,
+      "coarse_expansions": 1272,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 0.417,
+      "expansions": 680401,
+      "searches": 15,
+      "coarse_expansions": 1272,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 0.306,
+      "expansions": 554415,
+      "searches": 13,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 1.152,
+      "expansions": 1837203,
+      "searches": 398,
+      "coarse_expansions": 89516,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 14",
+      "seconds": 1.462,
+      "expansions": 1839255,
+      "searches": 398,
+      "coarse_expansions": 89516,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 15",
+      "seconds": 1.732,
+      "expansions": 1838218,
+      "searches": 398,
+      "coarse_expansions": 89516,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 16",
+      "seconds": 1.858,
+      "expansions": 1838236,
+      "searches": 398,
+      "coarse_expansions": 89516,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 17",
+      "seconds": 1.703,
+      "expansions": 1839434,
+      "searches": 398,
+      "coarse_expansions": 89516,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 18",
+      "seconds": 1.617,
+      "expansions": 1838690,
+      "searches": 398,
+      "coarse_expansions": 89516,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.085,
+      "expansions": 198,
+      "searches": 3,
+      "coarse_expansions": 10,
+      "repeats": {
+       "failed": 2,
+       "failed_expansions": 188,
+       "corridor_failed": 1,
+       "corridor_failed_expansions": 94,
+       "window_failed": 1,
+       "window_failed_expansions": 94,
+       "skipped_interior": 1
+      }
+     },
+     {
+      "phase": "second chance",
+      "seconds": 30.534,
+      "expansions": 20567522,
+      "searches": 1529,
+      "coarse_expansions": 8574298,
+      "batches": 18,
+      "batched_nets": 330,
+      "parallel_expansions": 20567522,
+      "repeats": {
+       "failed": 27,
+       "failed_expansions": 2939181,
+       "corridor_failed": 16,
+       "corridor_failed_expansions": 841025,
+       "window_failed": 10,
+       "window_failed_expansions": 1573868,
+       "fallback_failed": 1,
+       "fallback_failed_expansions": 524288,
+       "skipped_interior": 9
+      }
+     },
+     {
+      "phase": "repair",
+      "seconds": 40.816,
+      "expansions": 17079039,
+      "searches": 1531,
+      "coarse_expansions": 5286227,
+      "batches": 4,
+      "batched_nets": 166,
+      "parallel_expansions": 17079039,
+      "repeats": {
+       "failed": 26,
+       "failed_expansions": 2963381,
+       "repeat_failed": 10,
+       "repeat_failed_expansions": 666220,
+       "repeat_found": 491,
+       "repeat_found_expansions": 5451932,
+       "content_repeat_failed": 21,
+       "content_repeat_failed_expansions": 1374133,
+       "content_repeat_found": 694,
+       "content_repeat_found_expansions": 7906520,
+       "corridor_failed": 17,
+       "corridor_failed_expansions": 865413,
+       "window_failed": 8,
+       "window_failed_expansions": 1573680,
+       "fallback_failed": 1,
+       "fallback_failed_expansions": 524288,
+       "skipped_interior": 7
+      }
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 6.644,
+      "expansions": 25915569,
+      "searches": 1040,
+      "coarse_expansions": 3836187,
+      "batches": 1,
+      "batched_nets": 91,
+      "parallel_expansions": 25915569,
+      "repeats": {
+       "failed": 74,
+       "failed_expansions": 10372497,
+       "corridor_failed": 35,
+       "corridor_failed_expansions": 1596277,
+       "window_failed": 28,
+       "window_failed_expansions": 4057628,
+       "fallback_failed": 11,
+       "fallback_failed_expansions": 4718592,
+       "skipped_same": 1,
+       "skipped_interior": 16
+      }
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 3.775,
+      "expansions": 7019124,
+      "searches": 742,
+      "coarse_expansions": 3154717,
+      "batches": 16,
+      "batched_nets": 163,
+      "parallel_expansions": 7019124,
+      "repeats": {
+       "repeat_found": 1,
+       "repeat_found_expansions": 78,
+       "content_repeat_found": 19,
+       "content_repeat_found_expansions": 26845
+      }
+     },
+     {
+      "phase": "via pair removal",
+      "seconds": 0.517,
+      "expansions": 91472,
+      "searches": 75,
+      "coarse_expansions": 60398,
+      "repeats": {
+       "failed": 72,
+       "failed_expansions": 28938
+      }
+     },
+     {
+      "phase": "layer-change reroute",
+      "seconds": 10.956,
+      "expansions": 4420197,
+      "searches": 1775,
+      "coarse_expansions": 1873767,
+      "batches": 45,
+      "batched_nets": 2196,
+      "parallel_expansions": 4420197,
+      "repeats": {
+       "failed": 1399,
+       "failed_expansions": 2219432,
+       "repeat_failed": 264,
+       "repeat_failed_expansions": 497234,
+       "repeat_found": 59,
+       "repeat_found_expansions": 47358,
+       "content_repeat_failed": 357,
+       "content_repeat_failed_expansions": 674844,
+       "content_repeat_found": 106,
+       "content_repeat_found_expansions": 90182,
+       "window_failed": 24,
+       "window_failed_expansions": 9363,
+       "fallback_failed": 21,
+       "fallback_failed_expansions": 1863
+      }
+     },
+     {
+      "phase": "export",
+      "seconds": 0.029
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.199
+     },
+     {
+      "phase": "finish escapes",
+      "seconds": 0.0
+     },
+     {
+      "phase": "explain",
+      "seconds": 0.117,
+      "expansions": 4968,
+      "searches": 3,
+      "coarse_expansions": 4956,
+      "repeats": {
+       "failed": 2,
+       "failed_expansions": 12,
+       "corridor_failed": 1,
+       "corridor_failed_expansions": 6,
+       "window_failed": 1,
+       "window_failed_expansions": 6,
+       "skipped_interior": 1
+      }
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.078
+     }
+    ],
+    "audit": {
+     "vias": 254,
+     "segments": 2155,
+     "right_angle_corners": 37,
+     "acute_corners": 11,
+     "stubs": 3,
+     "vias_in_smd_pads": 72,
+     "width_changes_neckdown": 4,
+     "width_changes_other": 13,
+     "track_mm": 8599.0,
+     "close_run_mm": 13.387
+    },
+    "stages": {
+     "export": 1.59,
+     "route": 169.29,
+     "import": 0.28,
+     "drc": 220.27,
+     "baseline_drc": 204.15,
+     "score": 1.31
+    }
+   },
+   {
+    "board": "FaradynePortCell",
+    "gap_counts": {
+     "indeterminate": 1
+    },
+    "gap_excluded": 0,
+    "gap_congestion": {},
+    "gap_groups": {
+     "stripped_pour": 0,
+     "pad_access": 0,
+     "congestion": 0,
+     "cap_timeout": 0,
+     "other": 1
+    },
+    "routed": 367,
+    "connections": 368,
+    "measure": "kicad",
+    "off_board": 0,
+    "router_routed": 414,
+    "seconds": 6.89,
+    "new_violations": 0,
+    "checker_comparison": {
+     "disagreements": [],
+     "uncompared": [],
+     "matched": 0,
+     "truncated": false
+    },
+    "vias": 205,
+    "tracks": 1200,
+    "track_mm": 1902.5,
+    "original": {
+     "vias": 1197,
+     "tracks": 1069,
+     "track_mm": 1506.5,
+     "unconnected": 0
+    },
+    "expansions": 65572712,
+    "router_seconds": 6.7,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "escape planning",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.285
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 0.321,
+      "expansions": 6527062,
+      "searches": 530,
+      "coarse_expansions": 28486,
+      "batches": 1,
+      "batched_nets": 91,
+      "parallel_expansions": 6527062
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 0.571,
+      "expansions": 10647338,
+      "searches": 525,
+      "coarse_expansions": 29004,
+      "batches": 4,
+      "batched_nets": 89,
+      "parallel_expansions": 10647338
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 0.528,
+      "expansions": 8548765,
+      "searches": 496,
+      "coarse_expansions": 27120,
+      "batches": 4,
+      "batched_nets": 71,
+      "parallel_expansions": 8548765
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 0.437,
+      "expansions": 7230027,
+      "searches": 459,
+      "coarse_expansions": 27064,
+      "batches": 4,
+      "batched_nets": 55,
+      "parallel_expansions": 7230027
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 0.389,
+      "expansions": 5129104,
+      "searches": 410,
+      "coarse_expansions": 23234,
+      "batches": 4,
+      "batched_nets": 35,
+      "parallel_expansions": 5129104
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 0.346,
+      "expansions": 3550750,
+      "searches": 350,
+      "coarse_expansions": 20577,
+      "batches": 4,
+      "batched_nets": 19,
+      "parallel_expansions": 3550750
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 0.437,
+      "expansions": 2393006,
+      "searches": 329,
+      "coarse_expansions": 13363,
+      "batches": 12,
+      "batched_nets": 12
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 0.102,
+      "expansions": 573406,
+      "searches": 44,
+      "coarse_expansions": 1537,
+      "batches": 6,
+      "batched_nets": 6
+     },
+     {
+      "phase": "negotiate 9",
+      "seconds": 0.136,
+      "expansions": 771884,
+      "searches": 3,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 10",
+      "seconds": 0.11,
+      "expansions": 772516,
+      "searches": 3,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 11",
+      "seconds": 0.108,
+      "expansions": 772756,
+      "searches": 3,
+      "batches": 2,
+      "batched_nets": 2
+     },
+     {
+      "phase": "negotiate 12",
+      "seconds": 0.118,
+      "expansions": 872592,
+      "searches": 4,
+      "batches": 3,
+      "batched_nets": 3
+     },
+     {
+      "phase": "negotiate 13",
+      "seconds": 0.17,
+      "expansions": 973090,
+      "searches": 38,
+      "coarse_expansions": 1537,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "negotiate 14",
+      "seconds": 0.094,
+      "expansions": 470913,
+      "searches": 6,
+      "batches": 4,
+      "batched_nets": 4
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.001
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.784,
+      "expansions": 13059335,
+      "searches": 546,
+      "coarse_expansions": 1127340,
+      "batches": 1,
+      "batched_nets": 74,
+      "parallel_expansions": 13059335,
+      "repeats": {
+       "failed": 40,
+       "failed_expansions": 7744977,
+       "corridor_failed": 16,
+       "corridor_failed_expansions": 1023188,
+       "window_failed": 16,
+       "window_failed_expansions": 2620503,
+       "fallback_failed": 8,
+       "fallback_failed_expansions": 4101286,
+       "skipped_interior": 8
+      }
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.001
+     },
+     {
+      "phase": "via pair removal",
+      "seconds": 0.109,
+      "expansions": 52147,
+      "searches": 66,
+      "coarse_expansions": 24636,
+      "repeats": {
+       "failed": 66,
+       "failed_expansions": 27511
+      }
+     },
+     {
+      "phase": "layer-change reroute",
+      "seconds": 1.618,
+      "expansions": 3228021,
+      "searches": 1332,
+      "coarse_expansions": 1103375,
+      "batches": 38,
+      "batched_nets": 1685,
+      "parallel_expansions": 3228021,
+      "repeats": {
+       "failed": 1106,
+       "failed_expansions": 1904389,
+       "repeat_failed": 190,
+       "repeat_failed_expansions": 376277,
+       "repeat_found": 38,
+       "repeat_found_expansions": 40323,
+       "content_repeat_failed": 280,
+       "content_repeat_failed_expansions": 564662,
+       "content_repeat_found": 74,
+       "content_repeat_found_expansions": 76378,
+       "window_failed": 17,
+       "window_failed_expansions": 26414,
+       "fallback_failed": 7,
+       "fallback_failed_expansions": 1414
+      }
+     },
+     {
+      "phase": "export",
+      "seconds": 0.001
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.02
+     },
+     {
+      "phase": "finish escapes",
+      "seconds": 0.0
+     },
+     {
+      "phase": "explain",
+      "seconds": 0.0
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.009
+     }
+    ],
+    "audit": {
+     "vias": 205,
+     "segments": 1200,
+     "right_angle_corners": 9,
+     "acute_corners": 9,
+     "stubs": 1,
+     "vias_in_smd_pads": 81,
+     "width_changes_neckdown": 0,
+     "width_changes_other": 0,
+     "track_mm": 1902.533,
+     "close_run_mm": 17.772
+    },
+    "stages": {
+     "export": 0.62,
+     "route": 6.89,
+     "import": 0.08,
+     "drc": 1.98,
+     "baseline_drc": 1.51,
+     "score": 0.22
+    }
+   }
+  ]
+ },
+ "compiler": "MinGW-w64 GCC 16.2.0 Release -O3 -DNDEBUG -ffp-contract=off",
+ "series": "lee-boards",
+ "synthetic": false,
+ "corpus": {
+  "name": "lee-boards",
+  "source": "Four private MPS projects on Lee\u2019s PC",
+  "synthetic": false,
+  "boards": [
+   {
+    "board": "13s-bms",
+    "file": "mps-soldier-pack/13s-bms.kicad_pcb",
+    "layers": 2,
+    "classes": [],
+    "rule_floors": [],
+    "rule_notes": [],
+    "largest_clearance_mm": null,
+    "widest_track_mm": null,
+    "pours": {
+     "zones": 0,
+     "net_count": 0,
+     "nets": []
+    },
+    "keep_pours": false,
+    "note": "lfarrand/mps-soldier-pack at a30aaf270b84426924d6e23216c18c3acbe2776c",
+    "private_net_floors": {}
+   },
+   {
+    "board": "MPS_Switching_Cell_Controller",
+    "file": "mps-switching-cell-controller/MPS_Switching_Cell_Controller.kicad_pcb",
+    "layers": 12,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.15,
+      "clearance_mm": 0.1,
+      "patterns": 0
+     },
+     {
+      "name": "HV",
+      "track_width_mm": 0.3,
+      "clearance_mm": 0.17,
+      "patterns": 10
+     }
+    ],
+    "rule_floors": [],
+    "rule_notes": [
+     "rule 'holes of different nets': hole_to_hole is not applied; KiCad's DRC still checks it"
+    ],
+    "largest_clearance_mm": 0.17,
+    "widest_track_mm": 0.3,
+    "pours": {
+     "zones": 8,
+     "net_count": 4,
+     "nets": [
+      "4 private nets"
+     ]
+    },
+    "keep_pours": false,
+    "note": "lfarrand/mps-switching-cell-controller at 4e4bf324d6185934ce4e166266f9265f142c0b22",
+    "private_net_floors": {}
+   },
+   {
+    "board": "MPS_Switching_Cell",
+    "file": "mps-switching-cell/MPS_Switching_Cell.kicad_pcb",
+    "layers": 12,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.35,
+      "clearance_mm": 0.2,
+      "patterns": 0
+     },
+     {
+      "name": "Driver_Sense",
+      "track_width_mm": 0.3,
+      "clearance_mm": 0.35,
+      "patterns": 2
+     },
+     {
+      "name": "Gate",
+      "track_width_mm": 0.4,
+      "clearance_mm": 0.2,
+      "patterns": 1
+     },
+     {
+      "name": "HV",
+      "track_width_mm": 1.0,
+      "clearance_mm": 2.0,
+      "patterns": 1
+     },
+     {
+      "name": "High_Current_Input",
+      "track_width_mm": 3.0,
+      "clearance_mm": 0.2,
+      "patterns": 1
+     },
+     {
+      "name": "High_Current_Output",
+      "track_width_mm": 3.0,
+      "clearance_mm": 0.35,
+      "patterns": 1
+     },
+     {
+      "name": "Isolated_DC_Output",
+      "track_width_mm": 2.3,
+      "clearance_mm": 0.35,
+      "patterns": 1
+     },
+     {
+      "name": "Low_Current_Input",
+      "track_width_mm": 1.0,
+      "clearance_mm": 0.2,
+      "patterns": 0
+     },
+     {
+      "name": "Power",
+      "track_width_mm": 0.5,
+      "clearance_mm": 0.3,
+      "patterns": 0
+     },
+     {
+      "name": "Signal_Input",
+      "track_width_mm": 1.0,
+      "clearance_mm": 0.2,
+      "patterns": 0
+     }
+    ],
+    "rule_floors": [
+     "--hole-clearance-um",
+     "300.0",
+     "--min-clearance-um",
+     "250.0",
+     "--class-clearance-um",
+     "HV=11000.0",
+     "--class-clearance-um",
+     "Power=300.0",
+     "--class-width-um",
+     "Power=500.0"
+    ],
+    "rule_notes": [
+     "rule 'Trace Width and Spacing 2oz All Layers': track_width is not applied; KiCad's DRC still checks it",
+     "rule 'Trace Width and Spacing 2oz All Layers': clearance is not applied; KiCad's DRC still checks it",
+     "rule 'Copper to Board Edge': edge_clearance is not applied; KiCad's DRC still checks it",
+     "rule 'Drill Hole Sizes': hole_size is not applied by the router; KiCad's DRC still checks it",
+     "rule 'Via Sizes Combined (filled & capped process)': hole_size is not applied by the router; KiCad's DRC still checks it",
+     "rule 'Via Sizes Combined (filled & capped process)': via_diameter is not applied by the router; KiCad's DRC still checks it",
+     "rule 'PTH and Non-Plated Hole Sizes': hole_size is not applied by the router; KiCad's DRC still checks it",
+     "rule 'Castellated Hole Size': hole_size is not applied by the router; KiCad's DRC still checks it",
+     "rule 'Hole to Hole Different Nets': hole_to_hole is not applied; KiCad's DRC still checks it",
+     "rule 'Via to Track Clearance': hole_clearance is not applied; KiCad's DRC still checks it",
+     "rule 'Pad to Pad and Track Clearances': hole_to_hole is not applied; KiCad's DRC still checks it",
+     "rule 'Pad to Pad and Track Clearances': clearance is not applied; KiCad's DRC still checks it",
+     "rule 'Floating domain to control side creepage': creepage uses a clearance floor. KiCad still checks creepage",
+     "rule 'Isolation: floating domain to control side (rule area)': clearance is not applied; KiCad's DRC still checks it",
+     "rule 'Isolation: floating domain to control side (rule area)': creepage is not applied by the router; KiCad's DRC still checks it",
+     "rule 'HV drain to control side creepage': creepage uses a clearance floor. KiCad still checks creepage",
+     "rule 'HV drain to floating domain creepage': creepage uses a clearance floor. KiCad still checks creepage",
+     "rule 'Floating domain to heatsink HV_GND creepage': creepage is not applied by the router; KiCad's DRC still checks it",
+     "rule 'HV copper to board edge release gate': edge_clearance is not applied; KiCad's DRC still checks it",
+     "rule 'TO-247PLUS-4 package pin functional creepage': creepage uses a clearance floor. KiCad still checks creepage",
+     "rule 'J8 / J11 press-fit terminal 8.3 mm NPTH bolt hole': hole_size is not applied by the router; KiCad's DRC still checks it",
+     "rule 'Floating domain 1 to floating domain 2 creepage': creepage is not applied by the router; KiCad's DRC still checks it",
+     "rule 'Edge-comb MOSFET lands at the board edge': edge_clearance is not applied; KiCad's DRC still checks it"
+    ],
+    "largest_clearance_mm": 11.0,
+    "widest_track_mm": 3.0,
+    "pours": {
+     "zones": 66,
+     "net_count": 22,
+     "nets": [
+      "22 private nets"
+     ]
+    },
+    "keep_pours": false,
+    "note": "lfarrand/mps-switching-cell at 86fd618bb6673b28028faebcb0580ebe27822d72",
+    "private_net_floors": {
+     "--net-clearance-um 8000.0": 15,
+     "--net-clearance-um 11000.0": 9
+    }
+   },
+   {
+    "board": "FaradynePortCell",
+    "file": "mps-usbc-power-board/FaradynePortCell.kicad_pcb",
+    "layers": 8,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.15,
+      "clearance_mm": 0.15,
+      "patterns": 0
+     },
+     {
+      "name": "GATE",
+      "track_width_mm": 0.3,
+      "clearance_mm": 0.15,
+      "patterns": 12
+     },
+     {
+      "name": "PRE",
+      "track_width_mm": 0.3,
+      "clearance_mm": 0.15,
+      "patterns": 3
+     },
+     {
+      "name": "PWR",
+      "track_width_mm": 0.2,
+      "clearance_mm": 0.15,
+      "patterns": 3
+     },
+     {
+      "name": "AUX",
+      "track_width_mm": 0.25,
+      "clearance_mm": 0.15,
+      "patterns": 1
+     }
+    ],
+    "rule_floors": [],
+    "rule_notes": [],
+    "largest_clearance_mm": 0.15,
+    "widest_track_mm": 0.3,
+    "pours": {
+     "zones": 35,
+     "net_count": 10,
+     "nets": [
+      "10 private nets"
+     ]
+    },
+    "keep_pours": false,
+    "note": "lfarrand/mps-usbc-power-board at 5a6c5b0b785ad19c306c037e89f0ce966a16736e",
+    "private_net_floors": {}
+   }
+  ]
+ }
+}

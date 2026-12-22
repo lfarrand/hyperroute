@@ -1,0 +1,498 @@
+{
+  "schema_version": 1,
+  "design_name": "hr_crossfmt_4l",
+  "license": "CC0-1.0",
+  "copper_layer_count": 4,
+  "outline_bbox_um": [
+    0.0,
+    0.0,
+    24000.0,
+    16000.0
+  ],
+  "cutout_bboxes_um": [
+    [
+      10500.0,
+      9500.0,
+      13500.0,
+      12500.0
+    ]
+  ],
+  "components": [
+    {
+      "ref": "R1",
+      "mirrored": false,
+      "pos_um": [
+        17000.0,
+        5500.0
+      ],
+      "operating_power_w": 0.1
+    },
+    {
+      "ref": "U1",
+      "mirrored": false,
+      "pos_um": [
+        5000.0,
+        7000.0
+      ],
+      "operating_power_w": 0.65
+    },
+    {
+      "ref": "U2",
+      "mirrored": true,
+      "pos_um": [
+        19000.0,
+        7000.0
+      ],
+      "operating_power_w": 0.25
+    }
+  ],
+  "pads": [
+    {
+      "component": "R1",
+      "pin": "1",
+      "net": "SIG_LOCKED",
+      "pos_um": [
+        17000.0,
+        7000.0
+      ],
+      "layers": [
+        0
+      ],
+      "mirrored": false,
+      "plated": false,
+      "drill_um": 0.0
+    },
+    {
+      "component": "R1",
+      "pin": "2",
+      "net": "PWR_3V3",
+      "pos_um": [
+        17000.0,
+        4000.0
+      ],
+      "layers": [
+        0
+      ],
+      "mirrored": false,
+      "plated": false,
+      "drill_um": 0.0
+    },
+    {
+      "component": "U1",
+      "pin": "1",
+      "net": "SIG_A",
+      "pos_um": [
+        5000.0,
+        4000.0
+      ],
+      "layers": [
+        0
+      ],
+      "mirrored": false,
+      "plated": false,
+      "drill_um": 0.0
+    },
+    {
+      "component": "U1",
+      "pin": "2",
+      "net": "SIG_LOCKED",
+      "pos_um": [
+        5000.0,
+        7000.0
+      ],
+      "layers": [
+        0
+      ],
+      "mirrored": false,
+      "plated": false,
+      "drill_um": 0.0
+    },
+    {
+      "component": "U1",
+      "pin": "3",
+      "net": "SIG_B",
+      "pos_um": [
+        5000.0,
+        10000.0
+      ],
+      "layers": [
+        0
+      ],
+      "mirrored": false,
+      "plated": false,
+      "drill_um": 0.0
+    },
+    {
+      "component": "U1",
+      "pin": "4",
+      "net": "PWR_3V3",
+      "pos_um": [
+        5000.0,
+        13000.0
+      ],
+      "layers": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "mirrored": false,
+      "plated": true,
+      "drill_um": 700.0
+    },
+    {
+      "component": "U2",
+      "pin": "1",
+      "net": "SIG_A",
+      "pos_um": [
+        19500.0,
+        4000.0
+      ],
+      "layers": [
+        3
+      ],
+      "mirrored": true,
+      "plated": false,
+      "drill_um": 0.0
+    },
+    {
+      "component": "U2",
+      "pin": "2",
+      "net": "SIG_B",
+      "pos_um": [
+        18500.0,
+        10000.0
+      ],
+      "layers": [
+        3
+      ],
+      "mirrored": true,
+      "plated": false,
+      "drill_um": 0.0
+    },
+    {
+      "component": "U2",
+      "pin": "3",
+      "net": "PWR_3V3",
+      "pos_um": [
+        19000.0,
+        13000.0
+      ],
+      "layers": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "mirrored": true,
+      "plated": true,
+      "drill_um": 700.0
+    }
+  ],
+  "nets": [
+    {
+      "name": "PWR_3V3",
+      "pads": [
+        "R1-2",
+        "U1-4",
+        "U2-3"
+      ],
+      "width_um": 300.0,
+      "clearance_um": 250.0
+    },
+    {
+      "name": "SIG_A",
+      "pads": [
+        "U1-1",
+        "U2-1"
+      ],
+      "width_um": 200.0,
+      "clearance_um": 200.0
+    },
+    {
+      "name": "SIG_B",
+      "pads": [
+        "U1-3",
+        "U2-2"
+      ],
+      "width_um": 200.0,
+      "clearance_um": 200.0
+    },
+    {
+      "name": "SIG_LOCKED",
+      "pads": [
+        "R1-1",
+        "U1-2"
+      ],
+      "width_um": 200.0,
+      "clearance_um": 200.0
+    }
+  ],
+  "locked_wires": [
+    {
+      "net": "SIG_LOCKED",
+      "layer": 0,
+      "width_um": 200.0,
+      "start_um": [
+        5000.0,
+        7000.0
+      ],
+      "end_um": [
+        9000.0,
+        7000.0
+      ]
+    },
+    {
+      "net": "SIG_LOCKED",
+      "layer": 1,
+      "width_um": 200.0,
+      "start_um": [
+        9000.0,
+        7000.0
+      ],
+      "end_um": [
+        14000.0,
+        7000.0
+      ]
+    },
+    {
+      "net": "SIG_LOCKED",
+      "layer": 0,
+      "width_um": 200.0,
+      "start_um": [
+        14000.0,
+        7000.0
+      ],
+      "end_um": [
+        17000.0,
+        7000.0
+      ]
+    }
+  ],
+  "via_spans": [
+    {
+      "net": "SIG_LOCKED",
+      "pos_um": [
+        9000.0,
+        7000.0
+      ],
+      "layer_from": 0,
+      "layer_to": 1,
+      "kind": "blind",
+      "diameter_um": 450.0,
+      "drill_um": 200.0
+    },
+    {
+      "net": "SIG_LOCKED",
+      "pos_um": [
+        14000.0,
+        7000.0
+      ],
+      "layer_from": 0,
+      "layer_to": 1,
+      "kind": "blind",
+      "diameter_um": 450.0,
+      "drill_um": 200.0
+    }
+  ],
+  "pad_gaps": [
+    {
+      "pad_a": "U1-1",
+      "pad_b": "U1-2",
+      "layer": 0,
+      "gap_um": 2200.0
+    },
+    {
+      "pad_a": "U1-2",
+      "pad_b": "U1-3",
+      "layer": 0,
+      "gap_um": 2200.0
+    },
+    {
+      "pad_a": "U1-3",
+      "pad_b": "U1-4",
+      "layer": 0,
+      "gap_um": 1900.0
+    },
+    {
+      "pad_a": "R1-1",
+      "pad_b": "R1-2",
+      "layer": 0,
+      "gap_um": 2200.0
+    },
+    {
+      "pad_a": "U2-2",
+      "pad_b": "U2-3",
+      "layer": 3,
+      "gap_um": 1900.0
+    }
+  ],
+  "formats": {
+    "kicad": {
+      "revision": "kicad_20241229",
+      "unit": "mm",
+      "precision_um": 0.001,
+      "source_y_down": true,
+      "route_allowed": true,
+      "ses_allowed": true,
+      "file_hashes": {
+        "hr_crossfmt_4l.kicad_pcb": "29cd5080507ceb06952a0e89fac31720ee72524576df39a1ff66f5d00892a3e3",
+        "hr_crossfmt_4l.kicad_pro": "8f5e96bf65e7db02309882ec7fda0f5edd10eb6f27be1b434e00082657d71356",
+        "hr_crossfmt_4l.kicad_dru": "b77d1df021d9d31f2f2a81bc22cdd10fa78479ee606af9b6ebe4102e8e187893"
+      },
+      "source_layer_names": [
+        "F.Cu",
+        "In1.Cu",
+        "In2.Cu",
+        "B.Cu"
+      ],
+      "component_source_ids": {
+        "U1": "20000000-0000-4000-8000-000000000001",
+        "U2": "20000000-0000-4000-8000-000000000002",
+        "R1": "20000000-0000-4000-8000-000000000003"
+      },
+      "expected_losses": []
+    },
+    "dsn": {
+      "revision": "specctra_dsn",
+      "unit": "um",
+      "precision_um": 0.1,
+      "source_y_down": false,
+      "route_allowed": true,
+      "ses_allowed": true,
+      "file_hashes": {
+        "hr_crossfmt_4l.dsn": "d11a305d820aed134a4ecd302e2f47a9409aeaf9285f94ff0cb2c6777acc9cc6"
+      },
+      "source_layer_names": [
+        "F.Cu",
+        "In1.Cu",
+        "In2.Cu",
+        "B.Cu"
+      ],
+      "component_source_ids": {
+        "U1": "U1",
+        "U2": "U2",
+        "R1": "R1"
+      },
+      "expected_losses": [
+        "operating_power",
+        "stackup_materials"
+      ]
+    },
+    "altium": {
+      "revision": "PCB 6.0 Binary File",
+      "unit": "mil",
+      "precision_um": 0.00254,
+      "source_y_down": false,
+      "route_allowed": true,
+      "ses_allowed": true,
+      "file_hashes": {
+        "hr_crossfmt_4l.PrjPcb": "6ac243a736cf2c4a4fe4ecd50f18fa5f2355c2fb8b8c4c569dc6027d12b94227",
+        "hr_crossfmt_4l.PcbDoc": "39a6e141a8765ff02cbc8c73cd57c446aab13e0f373bad8b9eaa6560e15bbfe4"
+      },
+      "source_layer_names": [
+        "TopLayer",
+        "MidLayer1",
+        "MidLayer2",
+        "BottomLayer"
+      ],
+      "component_source_ids": {
+        "U1": "ALT-COMP-U1",
+        "U2": "ALT-COMP-U2",
+        "R1": "ALT-COMP-R1"
+      },
+      "expected_losses": [
+        "coordinate_quantization"
+      ]
+    },
+    "allegro": {
+      "revision": "Allegro 17.4",
+      "unit": "mm",
+      "precision_um": 0.1,
+      "source_y_down": false,
+      "route_allowed": true,
+      "ses_allowed": true,
+      "file_hashes": {
+        "hr_crossfmt_4l.brd": "b35b1a404f4a15ed75804d0ade9f9da5d7abc3f1ee53133d43ff490bbaa64f63",
+        "hr_crossfmt_4l.extracta.txt": "168fa2f49fb3496e0b17c0ad74a62ebbb2eae9d3e0733d8ae0ad26a8f1292638"
+      },
+      "source_layer_names": [
+        "TOP",
+        "IN1_GND",
+        "IN2_SIG",
+        "BOTTOM"
+      ],
+      "component_source_ids": {
+        "R1": "41",
+        "U2": "45",
+        "U1": "50"
+      },
+      "expected_losses": []
+    },
+    "gerber_supplemented": {
+      "revision": "gerber_manifest_v1",
+      "unit": "mm",
+      "precision_um": 1.0,
+      "source_y_down": false,
+      "route_allowed": true,
+      "ses_allowed": true,
+      "file_hashes": {
+        "hr_crossfmt_4l.gbrjob": "47583e6489d963c277333dac2c03db824f61720bddb9d86eff1422da7fc02860",
+        "hr_crossfmt_4l-F_Cu.gtl": "ac038176e61b6bbd94f56b989146fb8e1f7209cdebe1cf0992ebf0a37938b791",
+        "hr_crossfmt_4l-In1_Cu.g1": "41b8de682a61f1f39f4ca743ef2b8a3554fc3ffa0c515f94bd27dbe7c137b5b3",
+        "hr_crossfmt_4l-In2_Cu.g2": "f299145ea6156a166b2d299181e37fb61200d6b16931e6403fa36f7729d7a544",
+        "hr_crossfmt_4l-B_Cu.gbl": "73413470619f8216d585d5173932b1ca38a38e8ea90976f468392c00ec287035",
+        "hr_crossfmt_4l-Edge_Cuts.gm1": "5daa52fdf0f3859c6930d1892b2477a533937de58f6f4d334e991beb7095d8d4",
+        "hr_crossfmt_4l-PTH.drl": "2fa226c21ce85edc3f340e6dd58c5f3c18af55f00e0bfbd726c9a51e1c9c46b2",
+        "hr_crossfmt_4l-Blind_1_2.drl": "d234f8909a6b6ae6208c85198c68245f8ee6e379e4b6d359a9dc60f139ef2539",
+        "hr_crossfmt_4l.supplement.json": "db1390a983d7c1987488e228b60c4fd5a69c0ce989a478b49d7b3860fefa8eed"
+      },
+      "source_layer_names": [
+        "F.Cu",
+        "In1.Cu",
+        "In2.Cu",
+        "B.Cu"
+      ],
+      "component_source_ids": {
+        "U1": "U1",
+        "U2": "U2",
+        "R1": "R1"
+      },
+      "expected_losses": [
+        "stackup_materials"
+      ]
+    },
+    "gerber_raw": {
+      "revision": "gerber_manifest_v1",
+      "unit": "mm",
+      "precision_um": 1.0,
+      "source_y_down": false,
+      "route_allowed": false,
+      "ses_allowed": false,
+      "file_hashes": {
+        "hr_crossfmt_4l.gbrjob": "47583e6489d963c277333dac2c03db824f61720bddb9d86eff1422da7fc02860",
+        "hr_crossfmt_4l-F_Cu.gtl": "ac038176e61b6bbd94f56b989146fb8e1f7209cdebe1cf0992ebf0a37938b791",
+        "hr_crossfmt_4l-In1_Cu.g1": "41b8de682a61f1f39f4ca743ef2b8a3554fc3ffa0c515f94bd27dbe7c137b5b3",
+        "hr_crossfmt_4l-In2_Cu.g2": "f299145ea6156a166b2d299181e37fb61200d6b16931e6403fa36f7729d7a544",
+        "hr_crossfmt_4l-B_Cu.gbl": "73413470619f8216d585d5173932b1ca38a38e8ea90976f468392c00ec287035",
+        "hr_crossfmt_4l-Edge_Cuts.gm1": "5daa52fdf0f3859c6930d1892b2477a533937de58f6f4d334e991beb7095d8d4",
+        "hr_crossfmt_4l-PTH.drl": "2fa226c21ce85edc3f340e6dd58c5f3c18af55f00e0bfbd726c9a51e1c9c46b2",
+        "hr_crossfmt_4l-Blind_1_2.drl": "d234f8909a6b6ae6208c85198c68245f8ee6e379e4b6d359a9dc60f139ef2539"
+      },
+      "source_layer_names": [
+        "F.Cu",
+        "In1.Cu",
+        "In2.Cu",
+        "B.Cu"
+      ],
+      "component_source_ids": {},
+      "expected_losses": [
+        "component_ids",
+        "locks",
+        "netlist",
+        "operating_power",
+        "rules"
+      ]
+    }
+  }
+}

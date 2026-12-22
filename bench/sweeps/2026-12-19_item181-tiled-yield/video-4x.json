@@ -1,0 +1,486 @@
+{
+  "tiles": 4,
+  "kicad": "10.0.9",
+  "binary_sha256": "209869fd9b1a4fc54a4651a200d87728ed82ca4b108c5e30f85bfc3036247ebf",
+  "dsn_sha256": "2cf22905313c783e87c08a3aa7b25d47fbb9074224dfe097454f823fa225e4cc",
+  "board_sha256": "f134fea09456239d81f3cf0e770979dc66b336e22fa902906ce2a03a53261349",
+  "project_sha256": "12ca73402faa8194cda2140af0ab851d79bc1e1ec1c7329691eb13eeec5d23b9",
+  "project_rules": [
+    "--edge-clearance-um",
+    "10.0",
+    "--min-clearance-um",
+    "100.0",
+    "--hole-clearance-um",
+    "0.0",
+    "--hole-to-hole-um",
+    "250.0"
+  ],
+  "current": {
+    "connections": 5832,
+    "connections_routed": 5631,
+    "expansions": 6068898656,
+    "iterations": 29,
+    "workers": 24,
+    "stopped_early": false,
+    "yield_stop_exp": 40000000,
+    "args": [
+      "--no-wide-batch",
+      "--threads",
+      "32",
+      "--max-iterations",
+      "40",
+      "--stall-iterations",
+      "6",
+      "--profile-budget",
+      "--progress",
+      "--yield-stop-exp",
+      "40000000"
+    ],
+    "ses_sha256": "544b7194f19dff77f940af1e0e4a4d112565d0d932d8eb23e618d42d875e0972",
+    "score": {
+      "connections": 5832,
+      "routed": 5631,
+      "unconnected": 201,
+      "percent": 96.55,
+      "off_board": 0
+    },
+    "new_violations": 0,
+    "pool": 65000000,
+    "yield_notes": [
+      "negotiation stopped after 29 passes on marginal yield"
+    ],
+    "passes": [
+      {
+        "phase": "negotiate 1",
+        "expansions": 107978433,
+        "coarse_expansions": 4282844,
+        "conflict_nets": 1386
+      },
+      {
+        "phase": "negotiate 2",
+        "expansions": 199839826,
+        "coarse_expansions": 4269057,
+        "conflict_nets": 1250
+      },
+      {
+        "phase": "negotiate 3",
+        "expansions": 183121136,
+        "coarse_expansions": 4256521,
+        "conflict_nets": 1186
+      },
+      {
+        "phase": "negotiate 4",
+        "expansions": 168884082,
+        "coarse_expansions": 4184206,
+        "conflict_nets": 1095
+      },
+      {
+        "phase": "negotiate 5",
+        "expansions": 164414526,
+        "coarse_expansions": 4174874,
+        "conflict_nets": 998
+      },
+      {
+        "phase": "negotiate 6",
+        "expansions": 157357724,
+        "coarse_expansions": 3904963,
+        "conflict_nets": 927
+      },
+      {
+        "phase": "negotiate 7",
+        "expansions": 153811295,
+        "coarse_expansions": 3855857,
+        "conflict_nets": 889
+      },
+      {
+        "phase": "negotiate 8",
+        "expansions": 152419577,
+        "coarse_expansions": 3827603,
+        "conflict_nets": 865
+      },
+      {
+        "phase": "negotiate 9",
+        "expansions": 153795480,
+        "coarse_expansions": 3810277,
+        "conflict_nets": 832
+      },
+      {
+        "phase": "negotiate 10",
+        "expansions": 151641532,
+        "coarse_expansions": 3776208,
+        "conflict_nets": 824
+      },
+      {
+        "phase": "negotiate 11",
+        "expansions": 152754699,
+        "coarse_expansions": 3760933,
+        "conflict_nets": 804
+      },
+      {
+        "phase": "negotiate 12",
+        "expansions": 154485895,
+        "coarse_expansions": 3701736,
+        "conflict_nets": 802
+      },
+      {
+        "phase": "negotiate 13",
+        "expansions": 147943786,
+        "coarse_expansions": 3660037,
+        "conflict_nets": 794
+      },
+      {
+        "phase": "negotiate 14",
+        "expansions": 144891424,
+        "coarse_expansions": 3691578,
+        "conflict_nets": 785
+      },
+      {
+        "phase": "negotiate 15",
+        "expansions": 143408612,
+        "coarse_expansions": 3682616,
+        "conflict_nets": 779
+      },
+      {
+        "phase": "negotiate 16",
+        "expansions": 142815938,
+        "coarse_expansions": 3701645,
+        "conflict_nets": 773
+      },
+      {
+        "phase": "negotiate 17",
+        "expansions": 139188249,
+        "coarse_expansions": 3691711,
+        "conflict_nets": 765
+      },
+      {
+        "phase": "negotiate 18",
+        "expansions": 138867064,
+        "coarse_expansions": 3661832,
+        "conflict_nets": 772
+      },
+      {
+        "phase": "negotiate 19",
+        "expansions": 139034694,
+        "coarse_expansions": 3706792,
+        "conflict_nets": 761
+      },
+      {
+        "phase": "negotiate 20",
+        "expansions": 140020273,
+        "coarse_expansions": 3686139,
+        "conflict_nets": 743
+      },
+      {
+        "phase": "negotiate 21",
+        "expansions": 152143697,
+        "coarse_expansions": 3647207,
+        "conflict_nets": 744
+      },
+      {
+        "phase": "negotiate 22",
+        "expansions": 140400760,
+        "coarse_expansions": 3626304,
+        "conflict_nets": 736
+      },
+      {
+        "phase": "negotiate 23",
+        "expansions": 137155769,
+        "coarse_expansions": 3621583,
+        "conflict_nets": 737
+      },
+      {
+        "phase": "negotiate 24",
+        "expansions": 136914021,
+        "coarse_expansions": 3672954,
+        "conflict_nets": 716
+      },
+      {
+        "phase": "negotiate 25",
+        "expansions": 137054583,
+        "coarse_expansions": 3652495,
+        "conflict_nets": 711
+      },
+      {
+        "phase": "negotiate 26",
+        "expansions": 168868389,
+        "coarse_expansions": 3598584,
+        "conflict_nets": 699
+      },
+      {
+        "phase": "negotiate 27",
+        "expansions": 173300350,
+        "coarse_expansions": 3582104,
+        "conflict_nets": 705
+      },
+      {
+        "phase": "negotiate 28",
+        "expansions": 190656222,
+        "coarse_expansions": 3614265,
+        "conflict_nets": 694
+      },
+      {
+        "phase": "negotiate 29",
+        "expansions": 184396208,
+        "coarse_expansions": 3576141,
+        "conflict_nets": 706
+      }
+    ]
+  },
+  "disabled": {
+    "connections": 5832,
+    "connections_routed": 5634,
+    "expansions": 7130691176,
+    "iterations": 37,
+    "workers": 24,
+    "stopped_early": false,
+    "yield_stop_exp": 0,
+    "args": [
+      "--no-wide-batch",
+      "--threads",
+      "32",
+      "--max-iterations",
+      "40",
+      "--stall-iterations",
+      "6",
+      "--profile-budget",
+      "--progress",
+      "--yield-stop-exp",
+      "0"
+    ],
+    "ses_sha256": "652f6243ac566a19f33d5b6435d3703318025132e3ef62612b6c16e8fab1821c",
+    "score": {
+      "connections": 5832,
+      "routed": 5634,
+      "unconnected": 198,
+      "percent": 96.6,
+      "off_board": 0
+    },
+    "new_violations": 0,
+    "pool": 65000000,
+    "yield_notes": [],
+    "passes": [
+      {
+        "phase": "negotiate 1",
+        "expansions": 107978433,
+        "coarse_expansions": 4282844,
+        "conflict_nets": 1386
+      },
+      {
+        "phase": "negotiate 2",
+        "expansions": 199839826,
+        "coarse_expansions": 4269057,
+        "conflict_nets": 1250
+      },
+      {
+        "phase": "negotiate 3",
+        "expansions": 183121136,
+        "coarse_expansions": 4256521,
+        "conflict_nets": 1186
+      },
+      {
+        "phase": "negotiate 4",
+        "expansions": 168884082,
+        "coarse_expansions": 4184206,
+        "conflict_nets": 1095
+      },
+      {
+        "phase": "negotiate 5",
+        "expansions": 164414526,
+        "coarse_expansions": 4174874,
+        "conflict_nets": 998
+      },
+      {
+        "phase": "negotiate 6",
+        "expansions": 157357724,
+        "coarse_expansions": 3904963,
+        "conflict_nets": 927
+      },
+      {
+        "phase": "negotiate 7",
+        "expansions": 153811295,
+        "coarse_expansions": 3855857,
+        "conflict_nets": 889
+      },
+      {
+        "phase": "negotiate 8",
+        "expansions": 152419577,
+        "coarse_expansions": 3827603,
+        "conflict_nets": 865
+      },
+      {
+        "phase": "negotiate 9",
+        "expansions": 153795480,
+        "coarse_expansions": 3810277,
+        "conflict_nets": 832
+      },
+      {
+        "phase": "negotiate 10",
+        "expansions": 151641532,
+        "coarse_expansions": 3776208,
+        "conflict_nets": 824
+      },
+      {
+        "phase": "negotiate 11",
+        "expansions": 152754699,
+        "coarse_expansions": 3760933,
+        "conflict_nets": 804
+      },
+      {
+        "phase": "negotiate 12",
+        "expansions": 154485895,
+        "coarse_expansions": 3701736,
+        "conflict_nets": 802
+      },
+      {
+        "phase": "negotiate 13",
+        "expansions": 147943786,
+        "coarse_expansions": 3660037,
+        "conflict_nets": 794
+      },
+      {
+        "phase": "negotiate 14",
+        "expansions": 144891424,
+        "coarse_expansions": 3691578,
+        "conflict_nets": 785
+      },
+      {
+        "phase": "negotiate 15",
+        "expansions": 143408612,
+        "coarse_expansions": 3682616,
+        "conflict_nets": 779
+      },
+      {
+        "phase": "negotiate 16",
+        "expansions": 142815938,
+        "coarse_expansions": 3701645,
+        "conflict_nets": 773
+      },
+      {
+        "phase": "negotiate 17",
+        "expansions": 139188249,
+        "coarse_expansions": 3691711,
+        "conflict_nets": 765
+      },
+      {
+        "phase": "negotiate 18",
+        "expansions": 138867064,
+        "coarse_expansions": 3661832,
+        "conflict_nets": 772
+      },
+      {
+        "phase": "negotiate 19",
+        "expansions": 139034694,
+        "coarse_expansions": 3706792,
+        "conflict_nets": 761
+      },
+      {
+        "phase": "negotiate 20",
+        "expansions": 140020273,
+        "coarse_expansions": 3686139,
+        "conflict_nets": 743
+      },
+      {
+        "phase": "negotiate 21",
+        "expansions": 152143697,
+        "coarse_expansions": 3647207,
+        "conflict_nets": 744
+      },
+      {
+        "phase": "negotiate 22",
+        "expansions": 140400760,
+        "coarse_expansions": 3626304,
+        "conflict_nets": 736
+      },
+      {
+        "phase": "negotiate 23",
+        "expansions": 137155769,
+        "coarse_expansions": 3621583,
+        "conflict_nets": 737
+      },
+      {
+        "phase": "negotiate 24",
+        "expansions": 136914021,
+        "coarse_expansions": 3672954,
+        "conflict_nets": 716
+      },
+      {
+        "phase": "negotiate 25",
+        "expansions": 137054583,
+        "coarse_expansions": 3652495,
+        "conflict_nets": 711
+      },
+      {
+        "phase": "negotiate 26",
+        "expansions": 168868389,
+        "coarse_expansions": 3598584,
+        "conflict_nets": 699
+      },
+      {
+        "phase": "negotiate 27",
+        "expansions": 173300350,
+        "coarse_expansions": 3582104,
+        "conflict_nets": 705
+      },
+      {
+        "phase": "negotiate 28",
+        "expansions": 190656222,
+        "coarse_expansions": 3614265,
+        "conflict_nets": 694
+      },
+      {
+        "phase": "negotiate 29",
+        "expansions": 184396208,
+        "coarse_expansions": 3576141,
+        "conflict_nets": 706
+      },
+      {
+        "phase": "negotiate 30",
+        "expansions": 149691063,
+        "coarse_expansions": 3515790,
+        "conflict_nets": 699
+      },
+      {
+        "phase": "negotiate 31",
+        "expansions": 142041088,
+        "coarse_expansions": 3524617,
+        "conflict_nets": 684
+      },
+      {
+        "phase": "negotiate 32",
+        "expansions": 142176407,
+        "coarse_expansions": 3508627,
+        "conflict_nets": 691
+      },
+      {
+        "phase": "negotiate 33",
+        "expansions": 138731851,
+        "coarse_expansions": 3506647,
+        "conflict_nets": 701
+      },
+      {
+        "phase": "negotiate 34",
+        "expansions": 135120005,
+        "coarse_expansions": 3589085,
+        "conflict_nets": 684
+      },
+      {
+        "phase": "negotiate 35",
+        "expansions": 128385187,
+        "coarse_expansions": 3625565,
+        "conflict_nets": 689
+      },
+      {
+        "phase": "negotiate 36",
+        "expansions": 129088195,
+        "coarse_expansions": 3604300,
+        "conflict_nets": 687
+      },
+      {
+        "phase": "negotiate 37",
+        "expansions": 125820581,
+        "coarse_expansions": 3680990,
+        "conflict_nets": 703
+      }
+    ]
+  }
+}

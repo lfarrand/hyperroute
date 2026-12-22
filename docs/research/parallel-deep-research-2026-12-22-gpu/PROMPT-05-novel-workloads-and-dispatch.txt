@@ -1,0 +1,32 @@
+CONTEXT
+We develop a deterministic C++20 printed-circuit-board (PCB) autorouter and placer. It reads KiCad, Specctra DSN, Altium and Allegro boards.
+Its stages are:
+- grid A* search with a radix heap in bounded 3D windows (x, y, copper layer) at 50 to 200 micrometre pitch;
+- negotiated-congestion routing (PathFinder style) that routes 60 to 130+ independent nets in one wave, and up to 5,900 nets in the first pass of large tiled boards (23,000 connections);
+- BGA escape planning, layer assignment, differential pairs, length matching;
+- single-net repair and endgame searches;
+- exact clearance verification on continuous geometry (segments, arcs, pads, drills, polygons);
+- copper zone fill and island detection;
+- a sparse finite-volume thermal solver and a DC voltage-drop solver;
+- an analytical and annealing placer;
+- many design-rule audits (creepage, antipad slivers, return paths, copper balance).
+Hard rules: the final board must be the same on all platforms and at all thread counts. An exact CPU verifier makes the final legality decision. A GPU result can be advice that the CPU checks, or it must be bit-reproducible (integer or fixed-point arithmetic).
+Earlier measurements on an older version (boards of at most 1,500 connections and 4 layers): one GPU A* search in one window was much slower than one CPU core; GPU wavefront relaxation did 2.3 to 2.7 times more expansions than CPU A*; full-window sweeps did about 10 times more cell updates; but a batch of 160 independent windows ran 43 times faster on the GPU than on the CPU. The software changed much since then. Do not treat the earlier results as final.
+Requirement: the software must use the BEST features of each GPU platform (Apple Metal, AMD Radeon with Vulkan and HIP, NVIDIA CUDA, Intel GPUs). It must not use only the features that all vendors share.
+
+TASK 5 OF 5: NOVEL GPU WORKLOADS AND A CAPABILITY-TIER ARCHITECTURE
+Give a deep technical report, current to late 2026, with links to papers, primary documentation and source code.
+Part A. Novel uses. Find GPU methods from 2022 to 2026 (electronic design automation, robotics motion planning, games, geographic information systems, scientific computing, computational geometry) that a PCB router or placer can use and that are NOT a plain port of one A* search. For each method give the source, the measured speedup with hardware, the batch size it needs, and how it maps to PCB work. Cover at least:
+1. Many small shortest-path problems in one dispatch (batched multi-agent path finding, batched A*, delta-stepping variants, bucketed bidirectional A*, min-plus or tropical matrix methods, hierarchical or contraction-based search, speculative priority queues).
+2. Whole-wave routing where every net of a negotiated-congestion pass is searched at the same time, and how rip-up and cost updates are done on the device.
+3. Pattern and Steiner routing on the GPU (L, Z and monotonic patterns, dynamic-programming routing over directed acyclic graphs, differentiable global routing) as a fast first pass that leaves only hard nets for exact search.
+4. Hardware bounding-volume hierarchies and ray tracing for exact or conservative geometric queries: clearance, visibility graphs for any-angle routing, nearest-obstacle distance, creepage paths along surfaces, line-of-sight for return-path checks.
+5. Rasterisation methods: conservative rasterisation, order-independent methods, exact Euclidean distance transforms, jump flooding, connected-component labelling, polygon Boolean operations and offsetting for zone fill, thermal-relief spokes and copper balance.
+6. GPU design-rule checking and layout verification, and how exact integer geometry is kept.
+7. Sparse linear solvers on the GPU for thermal, DC voltage drop and current density: algebraic multigrid, preconditioned conjugate gradient, sparse direct solvers, mixed precision with iterative refinement, matrix-free stencils on voxel grids, and reproducibility.
+8. GPU placement: electrostatic analytical placement, PCB-specific placers, batched simulated annealing, parallel tempering, and differentiable placement with routability terms.
+9. Combinatorial kernels: maximal independent set, colouring, matching, auction algorithms for assignment (pin swap, layer assignment, escape ordering), GPU linear programming with first-order methods, GPU SAT and local search.
+10. Learned models that run on GPUs or neural processors: congestion and routability predictors, learned A* heuristics, learned order of nets, with evidence of real gains and with a method to keep the final result deterministic.
+Part B. Architecture. Study shipped software that selects the best backend for each vendor at run time instead of one shared path: Blender Cycles (CUDA, OptiX, HIP and HIP RT, Metal with MetalRT, oneAPI with Embree), Embree, OpenImageDenoise, llama.cpp and ggml, Kokkos, Halide, PyTorch backends, video encoders, and others. Report: how they probe capabilities, how they structure kernels (shared source against per-backend source), how they test equality between backends, how they package optional modules, and which mistakes they report. Then propose a capability-tier design for our software: a probe that returns feature flags, per-workload kernels in more than one variant (for example hardware BVH, software BVH, uniform grid), a rule that selects the variant from measured batch size and device, and a proof that the final board does not change with the backend. Explain the methods that make this proof possible: integer-only kernels, advisory results with an exact CPU certificate, conservative filters that can only add candidates, and canonical tie orders.
+Part C. Give a ranked list of fifteen experiments across all vendors. For each one give the workload, the vendor-specific feature, the smallest test that can fail, and a numeric pass or fail criterion against a multi-core CPU baseline.
+Separate facts that you verified in primary sources from estimates. Say clearly when you could not confirm a claim.

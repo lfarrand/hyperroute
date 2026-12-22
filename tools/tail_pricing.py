@@ -202,6 +202,7 @@ def extract_pass_trace(report_or_row: dict[str, Any]) -> dict[str, Any]:
 
     pass_rows: list[dict[str, Any]] = []
     cum_neg = 0
+    cum_fine_neg = 0
     best_conf: int | None = None
     since_best = 0
 
@@ -209,9 +210,15 @@ def extract_pass_trace(report_or_row: dict[str, Any]) -> dict[str, Any]:
         pass_num = idx + 1
         exp = int(ph.get("expansions", 0) or 0)
         coarse_exp = int(ph.get("coarse_expansions", 0) or 0)
+        if coarse_exp < 0 or coarse_exp > exp:
+            raise ValueError(
+                f"negotiate {pass_num}: coarse_expansions ({coarse_exp}) exceeds phase expansions ({exp})"
+            )
+        fine_exp = exp - coarse_exp
         searches = int(ph.get("searches", 0) or 0)
         nets_routed = int(ph.get("batched_nets", len(ph.get("nets") or [])) or 0)
         cum_neg += exp
+        cum_fine_neg += fine_exp
 
         raw_conf = ph.get("conflict_nets")
         if raw_conf is not None and int(raw_conf) >= 0:
@@ -242,7 +249,9 @@ def extract_pass_trace(report_or_row: dict[str, Any]) -> dict[str, Any]:
                 "searches": searches,
                 "expansions": exp,
                 "coarse_expansions": coarse_exp,
+                "fine_expansions": fine_exp,
                 "cum_neg_expansions": cum_neg,
+                "cum_fine_neg_expansions": cum_fine_neg,
                 "conflict_nets": conf_nets,
                 "conflict_vertices": _phase_conflict_vertices(ph),
                 "best_conflict_nets": best_conf if conf_nets is not None else None,
@@ -266,6 +275,7 @@ def extract_pass_trace(report_or_row: dict[str, Any]) -> dict[str, Any]:
         "board": _board_name(report, row),
         "total_passes": len(pass_rows),
         "neg_expansions": cum_neg,
+        "fine_neg_expansions": cum_fine_neg,
         "post_neg_expansions": post_neg_exp,
         "post_phases": post_phase_map,
         "total_expansions": total_exp,
@@ -328,7 +338,7 @@ def build_yield_curve(
         row = dict(p)
         if idx >= window:
             prev = passes[idx - window]
-            w_exp = p["cum_neg_expansions"] - prev["cum_neg_expansions"]
+            w_exp = p["cum_fine_neg_expansions"] - prev["cum_fine_neg_expansions"]
             prev_best = prev["best_conflict_nets"]
             cur_best = p["best_conflict_nets"]
             if prev_best is not None and cur_best is not None:
@@ -477,6 +487,7 @@ def simulate_stop_rule(trace: dict[str, Any], rule: StopRule) -> dict[str, Any]:
     board = trace["board"]
     base_passes = len(passes)
     base_neg_exp = trace["neg_expansions"]
+    base_fine_neg_exp = trace["fine_neg_expansions"]
 
     if not passes:
         return {
@@ -491,6 +502,8 @@ def simulate_stop_rule(trace: dict[str, Any], rule: StopRule) -> dict[str, Any]:
             "effective_exp_per_cleared_at_stop": None,
             "neg_expansions_at_stop": 0,
             "neg_expansions_saved": 0,
+            "fine_neg_expansions_at_stop": 0,
+            "fine_neg_expansions_saved": 0,
         }
 
     first_exp = trace["first_pass_expansions"]
@@ -547,12 +560,18 @@ def simulate_stop_rule(trace: dict[str, Any], rule: StopRule) -> dict[str, Any]:
                 break
         elif rule.kind == "window_exp_per_cleared":
             w = rule.window
-            if p_num >= rule.min_pass and idx >= w and conf is not None:
+            if (
+                rule.max_exp_per_cleared > 0
+                and w > 0
+                and p_num >= rule.min_pass
+                and idx >= w
+                and conf is not None
+            ):
                 prev = passes[idx - w]
                 prev_best = prev["best_conflict_nets"]
                 cur_best = p["best_conflict_nets"]
                 if prev_best is not None and cur_best is not None:
-                    w_exp = p["cum_neg_expansions"] - prev["cum_neg_expansions"]
+                    w_exp = p["cum_fine_neg_expansions"] - prev["cum_fine_neg_expansions"]
                     w_cleared = max(0, prev_best - cur_best)
                     denom = max(1, w_cleared)
                     if w_exp >= rule.min_window_exp and w_exp > rule.max_exp_per_cleared * denom:
@@ -564,12 +583,19 @@ def simulate_stop_rule(trace: dict[str, Any], rule: StopRule) -> dict[str, Any]:
                         break
         elif rule.kind == "window_pass1_mult":
             w = rule.window
-            if p_num >= rule.min_pass and idx >= w and conf is not None and first_exp > 0:
+            if (
+                rule.pass1_mult > 0
+                and w > 0
+                and p_num >= rule.min_pass
+                and idx >= w
+                and conf is not None
+                and first_exp > 0
+            ):
                 prev = passes[idx - w]
                 prev_best = prev["best_conflict_nets"]
                 cur_best = p["best_conflict_nets"]
                 if prev_best is not None and cur_best is not None:
-                    w_exp = p["cum_neg_expansions"] - prev["cum_neg_expansions"]
+                    w_exp = p["cum_fine_neg_expansions"] - prev["cum_fine_neg_expansions"]
                     w_cleared = max(0, prev_best - cur_best)
                     denom = max(1, w_cleared)
                     if w_exp >= rule.min_window_exp and (w_exp * first_nets) > (rule.pass1_mult * first_exp * denom):
@@ -583,7 +609,7 @@ def simulate_stop_rule(trace: dict[str, Any], rule: StopRule) -> dict[str, Any]:
             w = rule.window
             if p_num >= rule.min_pass and idx >= w and conf is not None:
                 prev = passes[idx - w]
-                w_exp = p["cum_neg_expansions"] - prev["cum_neg_expansions"]
+                w_exp = p["cum_fine_neg_expansions"] - prev["cum_fine_neg_expansions"]
                 if w_exp >= rule.min_window_exp and drop_since_best >= rule.stall_iterations:
                     stop_idx = idx
                     reason = "stall_min_drop"
@@ -603,6 +629,7 @@ def simulate_stop_rule(trace: dict[str, Any], rule: StopRule) -> dict[str, Any]:
 
     stop_pass = passes[stop_idx]["pass"]
     neg_at_stop = passes[stop_idx]["cum_neg_expansions"]
+    fine_neg_at_stop = passes[stop_idx]["cum_fine_neg_expansions"]
     triggered = stop_pass < base_passes
 
     return {
@@ -617,6 +644,8 @@ def simulate_stop_rule(trace: dict[str, Any], rule: StopRule) -> dict[str, Any]:
         "effective_exp_per_cleared_at_stop": eff_cost_stop,
         "neg_expansions_at_stop": neg_at_stop,
         "neg_expansions_saved": base_neg_exp - neg_at_stop,
+        "fine_neg_expansions_at_stop": fine_neg_at_stop,
+        "fine_neg_expansions_saved": base_fine_neg_exp - fine_neg_at_stop,
     }
 
 

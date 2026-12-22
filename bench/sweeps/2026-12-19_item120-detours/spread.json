@@ -1,0 +1,1862 @@
+{
+  "ratio_limit": 3.0,
+  "via_limit": 2,
+  "pooled": {
+    "designer": {
+      "pairs": 7707,
+      "flagged": 191,
+      "routed_mm": {
+        "n": 2743,
+        "median": 8.89,
+        "p95": 88.05329664930812,
+        "max": 373.02865439992775
+      },
+      "airline_mm": {
+        "n": 7707,
+        "median": 4.579391908321454,
+        "p95": 43.72355715172314,
+        "max": 275.29535592341546
+      },
+      "ratio": {
+        "n": 2718,
+        "median": 1.0674787274014264,
+        "p95": 2.6762521425731607,
+        "max": 13.59760886966607
+      },
+      "vias": {
+        "n": 2743,
+        "median": 0,
+        "p95": 2,
+        "max": 7
+      }
+    },
+    "control": {
+      "pairs": 7707,
+      "flagged": 537,
+      "routed_mm": {
+        "n": 6468,
+        "median": 4.285957263948417,
+        "p95": 46.166183551508155,
+        "max": 307.65053833798675
+      },
+      "airline_mm": {
+        "n": 7707,
+        "median": 4.6025672184119095,
+        "p95": 44.793263533705606,
+        "max": 275.29535592341546
+      },
+      "ratio": {
+        "n": 6442,
+        "median": 0.8775478065241845,
+        "p95": 3.0797592797032154,
+        "max": 123.13243059600639
+      },
+      "vias": {
+        "n": 6468,
+        "median": 0.0,
+        "p95": 2,
+        "max": 14
+      }
+    }
+  },
+  "boards": {
+    "complex_hierarchy": {
+      "designer": {
+        "pairs": 112,
+        "flagged": 3,
+        "routed_mm": {
+          "n": 87,
+          "median": 9.198153672641498,
+          "p95": 54.29618350490556,
+          "max": 100.98449198819235
+        },
+        "airline_mm": {
+          "n": 112,
+          "median": 8.519418994274204,
+          "p95": 27.14347969586803,
+          "max": 59.29689705203806
+        },
+        "ratio": {
+          "n": 87,
+          "median": 1.0821348285430938,
+          "p95": 2.4163809023953444,
+          "max": 5.444761251052206
+        },
+        "vias": {
+          "n": 87,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "file": "complex_hierarchy.kicad_pcb",
+        "sha256": "7750a1964c4fc683272b100d8efed70461e543d5d22e7d54df5ccef3b0421a34"
+      },
+      "control": {
+        "pairs": 112,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 112,
+          "median": 7.374815254481129,
+          "p95": 26.63801893328686,
+          "max": 61.907025048191755
+        },
+        "airline_mm": {
+          "n": 112,
+          "median": 8.519418994274204,
+          "p95": 27.14347969586803,
+          "max": 59.29689705203806
+        },
+        "ratio": {
+          "n": 112,
+          "median": 0.8654456834423254,
+          "p95": 1.127076673258328,
+          "max": 1.5045270232234134
+        },
+        "vias": {
+          "n": 112,
+          "median": 0.0,
+          "p95": 0,
+          "max": 1
+        },
+        "file": "complex_hierarchy.routed.kicad_pcb",
+        "sha256": "014f69e0e6f1a7b9359e744e7a08593dda24f05e19efe3251d95365df0c990d0"
+      }
+    },
+    "ecc83-pp": {
+      "designer": {
+        "pairs": 20,
+        "flagged": 1,
+        "routed_mm": {
+          "n": 14,
+          "median": 11.495699999999992,
+          "p95": 67.41652709055533,
+          "max": 67.41652709055533
+        },
+        "airline_mm": {
+          "n": 20,
+          "median": 11.631160554096844,
+          "p95": 20.170622821321114,
+          "max": 22.338070306094036
+        },
+        "ratio": {
+          "n": 14,
+          "median": 1.0688004638191528,
+          "p95": 6.020772865147448,
+          "max": 6.020772865147448
+        },
+        "vias": {
+          "n": 14,
+          "median": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "file": "ecc83-pp.kicad_pcb",
+        "sha256": "dec4d97c6c0e4551e0d42dfa99e27d3cb64979f9d70a3ee0d44c2101881dfceb"
+      },
+      "control": {
+        "pairs": 20,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 20,
+          "median": 10.07366525448112,
+          "p95": 18.907296356437357,
+          "max": 20.598087825166385
+        },
+        "airline_mm": {
+          "n": 20,
+          "median": 11.631160554096844,
+          "p95": 20.170622821321114,
+          "max": 22.338070306094036
+        },
+        "ratio": {
+          "n": 20,
+          "median": 0.8653940340810276,
+          "p95": 0.9232816541796635,
+          "max": 0.9373679991899718
+        },
+        "vias": {
+          "n": 20,
+          "median": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "file": "ecc83-pp.routed.kicad_pcb",
+        "sha256": "385fcef00d0ece144b48c8601e8faf5cb5c31782be3e1c6eb653b415c801e33c"
+      }
+    },
+    "interf_u": {
+      "designer": {
+        "pairs": 200,
+        "flagged": 4,
+        "routed_mm": {
+          "n": 195,
+          "median": 16.07420489685535,
+          "p95": 84.34605122421385,
+          "max": 135.66795493930763
+        },
+        "airline_mm": {
+          "n": 200,
+          "median": 14.86496888661393,
+          "p95": 54.07575889435119,
+          "max": 78.99563342362664
+        },
+        "ratio": {
+          "n": 195,
+          "median": 1.0796691275336336,
+          "p95": 1.7200759553250706,
+          "max": 6.372654854848809
+        },
+        "vias": {
+          "n": 195,
+          "median": 0,
+          "p95": 2,
+          "max": 2
+        },
+        "file": "interf_u.kicad_pcb",
+        "sha256": "ffc26d2ec84c4a2109b2912e6d1631e23f29e9712fd76db35cc11a634c7ce8c8"
+      },
+      "control": {
+        "pairs": 200,
+        "flagged": 13,
+        "routed_mm": {
+          "n": 197,
+          "median": 12.155256121069163,
+          "p95": 74.89733785424522,
+          "max": 251.38412005916157
+        },
+        "airline_mm": {
+          "n": 200,
+          "median": 14.86496888661393,
+          "p95": 54.07575889435119,
+          "max": 78.99563342362664
+        },
+        "ratio": {
+          "n": 197,
+          "median": 0.939377345690875,
+          "p95": 2.060605077244436,
+          "max": 7.036121853517033
+        },
+        "vias": {
+          "n": 197,
+          "median": 0,
+          "p95": 3,
+          "max": 5
+        },
+        "file": "interf_u.routed.kicad_pcb",
+        "sha256": "598315e622e6c24b0f6cb5e53d8e38936f74a96ed576c6f91d24c444b8b4e202"
+      }
+    },
+    "kit-dev-coldfire-xilinx_5213": {
+      "designer": {
+        "pairs": 534,
+        "flagged": 25,
+        "routed_mm": {
+          "n": 417,
+          "median": 10.03952561210694,
+          "p95": 88.67672896669085,
+          "max": 136.0872659533332
+        },
+        "airline_mm": {
+          "n": 534,
+          "median": 8.090500000000006,
+          "p95": 52.92364753113678,
+          "max": 72.7343375184651
+        },
+        "ratio": {
+          "n": 417,
+          "median": 1.1602066694141393,
+          "p95": 2.8460923270033125,
+          "max": 11.805894124119337
+        },
+        "vias": {
+          "n": 417,
+          "median": 0,
+          "p95": 2,
+          "max": 4
+        },
+        "file": "kit-dev-coldfire-xilinx_5213.kicad_pcb",
+        "sha256": "b675572c9c08ae16c3119d27fcf032bf03b7960d8d192b059a5c01e8b0f965dd"
+      },
+      "control": {
+        "pairs": 534,
+        "flagged": 29,
+        "routed_mm": {
+          "n": 529,
+          "median": 7.4506000000000085,
+          "p95": 58.20425170041566,
+          "max": 98.08030649870531
+        },
+        "airline_mm": {
+          "n": 534,
+          "median": 8.090500000000006,
+          "p95": 52.92364753113678,
+          "max": 72.7343375184651
+        },
+        "ratio": {
+          "n": 529,
+          "median": 0.9104457455807704,
+          "p95": 1.4211529913656042,
+          "max": 6.740137912890044
+        },
+        "vias": {
+          "n": 529,
+          "median": 0,
+          "p95": 3,
+          "max": 9
+        },
+        "file": "kit-dev-coldfire-xilinx_5213.routed.kicad_pcb",
+        "sha256": "be4e11f6062c2bd69a27416bde7f48837fa069323bb27a801e26f97c1a2362ae"
+      }
+    },
+    "multichannel_mixer-unrouted": {
+      "designer": {
+        "pairs": 200,
+        "flagged": 1,
+        "routed_mm": {
+          "n": 165,
+          "median": 5.5227922061357795,
+          "p95": 38.7413325984524,
+          "max": 74.15289680818846
+        },
+        "airline_mm": {
+          "n": 200,
+          "median": 5.473666346192349,
+          "p95": 29.560192827517213,
+          "max": 68.50518885456779
+        },
+        "ratio": {
+          "n": 165,
+          "median": 1.06424535952153,
+          "p95": 2.0064350421681643,
+          "max": 4.014385415971085
+        },
+        "vias": {
+          "n": 165,
+          "median": 0,
+          "p95": 1,
+          "max": 2
+        },
+        "file": "multichannel_mixer.kicad_pcb",
+        "sha256": "6e89432d585d6870372c721c0babab2926815e4226de88a2b5d582bb75952854"
+      },
+      "control": {
+        "pairs": 200,
+        "flagged": 1,
+        "routed_mm": {
+          "n": 160,
+          "median": 3.8606601717798137,
+          "p95": 32.70832611206854,
+          "max": 70.25512985522208
+        },
+        "airline_mm": {
+          "n": 200,
+          "median": 5.63493566955294,
+          "p95": 82.48880802872594,
+          "max": 111.78540266957936
+        },
+        "ratio": {
+          "n": 160,
+          "median": 0.7282707552120866,
+          "p95": 1.128395175504691,
+          "max": 4.039684263314536
+        },
+        "vias": {
+          "n": 160,
+          "median": 0.0,
+          "p95": 2,
+          "max": 2
+        },
+        "file": "multichannel_mixer-unrouted.routed.kicad_pcb",
+        "sha256": "7e80e2c8793616f984a9d67594e2bbc981a57ac6cf065faf41def53b32348f07"
+      }
+    },
+    "pic_programmer": {
+      "designer": {
+        "pairs": 125,
+        "flagged": 8,
+        "routed_mm": {
+          "n": 86,
+          "median": 14.727166478694954,
+          "p95": 83.73748663003134,
+          "max": 186.65955277037725
+        },
+        "airline_mm": {
+          "n": 125,
+          "median": 9.923085911146785,
+          "p95": 34.942313890181914,
+          "max": 66.14981254697551
+        },
+        "ratio": {
+          "n": 86,
+          "median": 1.082220442412043,
+          "p95": 3.329404491078171,
+          "max": 5.4666536720633605
+        },
+        "vias": {
+          "n": 86,
+          "median": 0.0,
+          "p95": 2,
+          "max": 2
+        },
+        "file": "pic_programmer.kicad_pcb",
+        "sha256": "aba03b4359e8bf162fe00b27b0d3394f2141acfbd3d43d9cf8e05bf0845d9bd5"
+      },
+      "control": {
+        "pairs": 125,
+        "flagged": 1,
+        "routed_mm": {
+          "n": 125,
+          "median": 8.980256121069166,
+          "p95": 43.526602171043564,
+          "max": 70.12200226315458
+        },
+        "airline_mm": {
+          "n": 125,
+          "median": 9.923085911146785,
+          "p95": 34.942313890181914,
+          "max": 66.14981254697551
+        },
+        "ratio": {
+          "n": 125,
+          "median": 0.9199668728148336,
+          "p95": 1.3903532262247449,
+          "max": 2.5692776235754695
+        },
+        "vias": {
+          "n": 125,
+          "median": 0,
+          "p95": 1,
+          "max": 3
+        },
+        "file": "pic_programmer.routed.kicad_pcb",
+        "sha256": "634a3c691e0b452f81a0106e5bc4ed782ff84dc5405fdb23453cdd0777218951"
+      }
+    },
+    "StickHub": {
+      "designer": {
+        "pairs": 226,
+        "flagged": 18,
+        "routed_mm": {
+          "n": 182,
+          "median": 1.408442863931831,
+          "p95": 11.06864970185488,
+          "max": 18.38686439022827
+        },
+        "airline_mm": {
+          "n": 226,
+          "median": 1.4508618128546793,
+          "p95": 8.10985610240896,
+          "max": 14.987766813649054
+        },
+        "ratio": {
+          "n": 182,
+          "median": 0.9649437235138002,
+          "p95": 3.551488882082279,
+          "max": 7.551122136594664
+        },
+        "vias": {
+          "n": 182,
+          "median": 0.0,
+          "p95": 1,
+          "max": 3
+        },
+        "file": "StickHub.kicad_pcb",
+        "sha256": "db314ccb436b237e9c53fdc7bb6f7182914f3ad4b2b90e7358d4b5343172ff86"
+      },
+      "control": {
+        "pairs": 226,
+        "flagged": 22,
+        "routed_mm": {
+          "n": 224,
+          "median": 0.9004795620772713,
+          "p95": 10.745620215908936,
+          "max": 37.524596815314155
+        },
+        "airline_mm": {
+          "n": 226,
+          "median": 1.4508618128546793,
+          "p95": 8.10985610240896,
+          "max": 14.987766813649054
+        },
+        "ratio": {
+          "n": 224,
+          "median": 0.5818814281502165,
+          "p95": 5.334187229494708,
+          "max": 40.179686594214566
+        },
+        "vias": {
+          "n": 224,
+          "median": 0.0,
+          "p95": 2,
+          "max": 6
+        },
+        "file": "StickHub.routed.kicad_pcb",
+        "sha256": "d9e6ad14a0328313deb2c9ed876779aaeec443ba15ffa6890f68df7a3f13a9a7"
+      }
+    },
+    "video": {
+      "designer": {
+        "pairs": 1458,
+        "flagged": 119,
+        "routed_mm": {
+          "n": 1231,
+          "median": 8.89,
+          "p95": 116.74910244842765,
+          "max": 373.02865439992775
+        },
+        "airline_mm": {
+          "n": 1458,
+          "median": 8.89,
+          "p95": 86.4554030078514,
+          "max": 275.29535592341546
+        },
+        "ratio": {
+          "n": 1226,
+          "median": 1.0598343191535111,
+          "p95": 2.7178511301977557,
+          "max": 12.307106781186437
+        },
+        "vias": {
+          "n": 1231,
+          "median": 0,
+          "p95": 3,
+          "max": 7
+        },
+        "file": "video.kicad_pcb",
+        "sha256": "dda4b7eb8899e0bfd507646112c33281cafa194d5b9e211719f4261e90fd4dd7"
+      },
+      "control": {
+        "pairs": 1458,
+        "flagged": 143,
+        "routed_mm": {
+          "n": 1419,
+          "median": 7.801400000000001,
+          "p95": 100.42177161853488,
+          "max": 307.65053833798675
+        },
+        "airline_mm": {
+          "n": 1458,
+          "median": 8.89,
+          "p95": 86.4554030078514,
+          "max": 275.29535592341546
+        },
+        "ratio": {
+          "n": 1414,
+          "median": 0.8775478065241853,
+          "p95": 2.0873228499198127,
+          "max": 28.511549506609025
+        },
+        "vias": {
+          "n": 1419,
+          "median": 0,
+          "p95": 4,
+          "max": 14
+        },
+        "file": "video.routed.kicad_pcb",
+        "sha256": "62a96ef15d9efbce33361f1604a75c3ceb810bc53b9eee04992589f951c0d190"
+      }
+    },
+    "cap_chain": {
+      "designer": {
+        "pairs": 4,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "airline_mm": {
+          "n": 4,
+          "median": 7.660388560822916,
+          "p95": 7.781413753297018,
+          "max": 7.781413753297018
+        },
+        "ratio": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "vias": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "file": "cap_chain.kicad_pcb",
+        "sha256": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd"
+      },
+      "control": {
+        "pairs": 4,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 4,
+          "median": 6.657106781186547,
+          "p95": 6.914213562373097,
+          "max": 6.914213562373097
+        },
+        "airline_mm": {
+          "n": 4,
+          "median": 7.660388560822916,
+          "p95": 7.781413753297018,
+          "max": 7.781413753297018
+        },
+        "ratio": {
+          "n": 4,
+          "median": 0.868716485679343,
+          "p95": 0.8885549312223007,
+          "max": 0.8885549312223007
+        },
+        "vias": {
+          "n": 4,
+          "median": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "file": "cap_chain.routed.kicad_pcb",
+        "sha256": "2f2a539a3ddf63bccc8b81e7eab95405aba04e41693af3a372812b264e099003"
+      }
+    },
+    "esp_prog": {
+      "designer": {
+        "pairs": 46,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "airline_mm": {
+          "n": 46,
+          "median": 3.7739695971337857,
+          "p95": 13.534449793811346,
+          "max": 15.484152196681613
+        },
+        "ratio": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "vias": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "file": "esp_prog.kicad_pcb",
+        "sha256": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f"
+      },
+      "control": {
+        "pairs": 46,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 44,
+          "median": 2.739949493661171,
+          "p95": 17.242640687119305,
+          "max": 26.587005768508902
+        },
+        "airline_mm": {
+          "n": 46,
+          "median": 3.7739695971337857,
+          "p95": 13.534449793811346,
+          "max": 15.484152196681613
+        },
+        "ratio": {
+          "n": 44,
+          "median": 0.8005942865639986,
+          "p95": 1.8591274105925593,
+          "max": 2.940650622716809
+        },
+        "vias": {
+          "n": 44,
+          "median": 0.0,
+          "p95": 2,
+          "max": 2
+        },
+        "file": "esp_prog.routed.kicad_pcb",
+        "sha256": "59d95ee3e67e1946a82c1415c978a54b1bf7f858959780601b51a07c0162efe0"
+      }
+    },
+    "fb_t2q_fresh": {
+      "designer": {
+        "pairs": 139,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "airline_mm": {
+          "n": 139,
+          "median": 2.5298221281347124,
+          "p95": 20.711321110078572,
+          "max": 25.199305778627828
+        },
+        "ratio": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "vias": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "file": "fb_t2q_fresh.kicad_pcb",
+        "sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df"
+      },
+      "control": {
+        "pairs": 139,
+        "flagged": 15,
+        "routed_mm": {
+          "n": 120,
+          "median": 2.4795941546018474,
+          "p95": 39.374621202458734,
+          "max": 48.46051224213828
+        },
+        "airline_mm": {
+          "n": 139,
+          "median": 2.5298221281347124,
+          "p95": 20.711321110078572,
+          "max": 25.199305778627828
+        },
+        "ratio": {
+          "n": 120,
+          "median": 0.9643944098886662,
+          "p95": 3.514823822059004,
+          "max": 4.706150836442883
+        },
+        "vias": {
+          "n": 120,
+          "median": 1.0,
+          "p95": 4,
+          "max": 6
+        },
+        "file": "fb_t2q_fresh.routed.kicad_pcb",
+        "sha256": "05d8f8b8ab61e87e3576673946e76e5c32de3a3ad560115821f9a58a37058037"
+      }
+    },
+    "fb_t2q_human": {
+      "designer": {
+        "pairs": 139,
+        "flagged": 3,
+        "routed_mm": {
+          "n": 94,
+          "median": 13.407405231090912,
+          "p95": 38.074210959105194,
+          "max": 39.939139976031925
+        },
+        "airline_mm": {
+          "n": 139,
+          "median": 2.5298221281347124,
+          "p95": 20.711321110078572,
+          "max": 25.199305778627828
+        },
+        "ratio": {
+          "n": 94,
+          "median": 1.5018682162291648,
+          "p95": 2.5359578567412417,
+          "max": 11.271006441834842
+        },
+        "vias": {
+          "n": 94,
+          "median": 1.0,
+          "p95": 2,
+          "max": 4
+        },
+        "file": "fb_t2q_human.kicad_pcb",
+        "sha256": "acd13460d2d335387b301cc1a1a755e5cc4946d08654e33a9e1264a469000085"
+      },
+      "control": {
+        "pairs": 139,
+        "flagged": 14,
+        "routed_mm": {
+          "n": 115,
+          "median": 2.67634559672905,
+          "p95": 33.40279579551076,
+          "max": 45.52558800164656
+        },
+        "airline_mm": {
+          "n": 139,
+          "median": 2.5298221281347124,
+          "p95": 20.711321110078572,
+          "max": 25.199305778627828
+        },
+        "ratio": {
+          "n": 115,
+          "median": 1.015719119840478,
+          "p95": 7.222179273872424,
+          "max": 19.409837200414465
+        },
+        "vias": {
+          "n": 115,
+          "median": 1,
+          "p95": 4,
+          "max": 6
+        },
+        "file": "fb_t2q_human.routed.kicad_pcb",
+        "sha256": "46596cdf87e0f1bc203a8f0c081709c09a183e173a2dbc9167243617ba38e79a"
+      }
+    },
+    "fb_t2q_pairs": {
+      "designer": {
+        "pairs": 139,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "airline_mm": {
+          "n": 139,
+          "median": 2.5298221281347124,
+          "p95": 20.711321110078572,
+          "max": 25.199305778627828
+        },
+        "ratio": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "vias": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "file": "fb_t2q_pairs.kicad_pcb",
+        "sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df"
+      },
+      "control": {
+        "pairs": 139,
+        "flagged": 15,
+        "routed_mm": {
+          "n": 120,
+          "median": 2.4795941546018474,
+          "p95": 39.374621202458734,
+          "max": 48.46051224213828
+        },
+        "airline_mm": {
+          "n": 139,
+          "median": 2.5298221281347124,
+          "p95": 20.711321110078572,
+          "max": 25.199305778627828
+        },
+        "ratio": {
+          "n": 120,
+          "median": 0.9643944098886662,
+          "p95": 3.514823822059004,
+          "max": 4.706150836442883
+        },
+        "vias": {
+          "n": 120,
+          "median": 1.0,
+          "p95": 4,
+          "max": 6
+        },
+        "file": "fb_t2q_pairs.routed.kicad_pcb",
+        "sha256": "d00d7830d1437747cfe19124c204e9a2352aef75f164227e161d5ba92df58e3f"
+      }
+    },
+    "fb_t2q_pairs2": {
+      "designer": {
+        "pairs": 139,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "airline_mm": {
+          "n": 139,
+          "median": 2.5298221281347124,
+          "p95": 20.711321110078572,
+          "max": 25.199305778627828
+        },
+        "ratio": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "vias": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "file": "fb_t2q_pairs2.kicad_pcb",
+        "sha256": "c650dc90abacf1a79e94ebcd088526cd65a3d4bb0be2715ffe5e80def2cf787c"
+      },
+      "control": {
+        "pairs": 139,
+        "flagged": 14,
+        "routed_mm": {
+          "n": 118,
+          "median": 2.2139087296526094,
+          "p95": 30.05452018978106,
+          "max": 58.02802666341056
+        },
+        "airline_mm": {
+          "n": 139,
+          "median": 2.5298221281347124,
+          "p95": 20.711321110078572,
+          "max": 25.199305778627828
+        },
+        "ratio": {
+          "n": 118,
+          "median": 0.9821049924018234,
+          "p95": 4.104576975074305,
+          "max": 26.11559679857717
+        },
+        "vias": {
+          "n": 118,
+          "median": 1.0,
+          "p95": 4,
+          "max": 5
+        },
+        "file": "fb_t2q_pairs2.routed.kicad_pcb",
+        "sha256": "3f635d557363f09d9c95b99fe80a0ed5921b851fcaa476997ca7cea4d80e0966"
+      }
+    },
+    "flat_hierarchy": {
+      "designer": {
+        "pairs": 127,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "airline_mm": {
+          "n": 127,
+          "median": 9.524999999999977,
+          "p95": 41.37084873434433,
+          "max": 66.14981254697551
+        },
+        "ratio": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "vias": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "file": "flat_hierarchy.kicad_pcb",
+        "sha256": "b6eb7016ba4d04135cb8754fd4793091a316808f8d8d9493e734d4248e814e17"
+      },
+      "control": {
+        "pairs": 127,
+        "flagged": 2,
+        "routed_mm": {
+          "n": 127,
+          "median": 8.590647548947556,
+          "p95": 45.85582806053457,
+          "max": 140.30885615794438
+        },
+        "airline_mm": {
+          "n": 127,
+          "median": 9.524999999999977,
+          "p95": 41.37084873434433,
+          "max": 66.14981254697551
+        },
+        "ratio": {
+          "n": 127,
+          "median": 0.8897872578849985,
+          "p95": 1.0698987216337026,
+          "max": 6.0702058610553475
+        },
+        "vias": {
+          "n": 127,
+          "median": 0,
+          "p95": 0,
+          "max": 3
+        },
+        "file": "flat_hierarchy.routed.kicad_pcb",
+        "sha256": "6529a82807969dfeaff9af720318a71a480f2dc89a4c2fd683033cc171c24853"
+      }
+    },
+    "glasgow_revC": {
+      "designer": {
+        "pairs": 879,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 68,
+          "median": 0.0,
+          "p95": 0.0,
+          "max": 0.0
+        },
+        "airline_mm": {
+          "n": 879,
+          "median": 2.5194555463432966,
+          "p95": 15.643049574811174,
+          "max": 56.81258861379227
+        },
+        "ratio": {
+          "n": 60,
+          "median": 0.0,
+          "p95": 0.0,
+          "max": 0.0
+        },
+        "vias": {
+          "n": 68,
+          "median": 0.0,
+          "p95": 0,
+          "max": 0
+        },
+        "file": "glasgow_revC.kicad_pcb",
+        "sha256": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352"
+      },
+      "control": {
+        "pairs": 879,
+        "flagged": 70,
+        "routed_mm": {
+          "n": 753,
+          "median": 1.7899494936611677,
+          "p95": 16.84680374315354,
+          "max": 75.69554108468272
+        },
+        "airline_mm": {
+          "n": 879,
+          "median": 2.5194555463432966,
+          "p95": 15.643049574811174,
+          "max": 56.81258861379227
+        },
+        "ratio": {
+          "n": 745,
+          "median": 0.8240449604995901,
+          "p95": 5.058762795988945,
+          "max": 56.61969629125321
+        },
+        "vias": {
+          "n": 753,
+          "median": 0,
+          "p95": 2,
+          "max": 6
+        },
+        "file": "glasgow_revC.routed.kicad_pcb",
+        "sha256": "a6946d406029d994a94d8c32f95eb9a6f1dbc17fd257dd89d303987a0b91f814"
+      }
+    },
+    "haasoscope_pro_max_test": {
+      "designer": {
+        "pairs": 544,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "airline_mm": {
+          "n": 544,
+          "median": 2.061552812808833,
+          "p95": 50.189739987371915,
+          "max": 58.105507484230785
+        },
+        "ratio": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "vias": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "file": "haasoscope_pro_max_test.kicad_pcb",
+        "sha256": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39"
+      },
+      "control": {
+        "pairs": 544,
+        "flagged": 30,
+        "routed_mm": {
+          "n": 232,
+          "median": 1.469238815542507,
+          "p95": 51.88233764908627,
+          "max": 57.38233764908628
+        },
+        "airline_mm": {
+          "n": 544,
+          "median": 2.061552812808833,
+          "p95": 50.189739987371915,
+          "max": 58.105507484230785
+        },
+        "ratio": {
+          "n": 232,
+          "median": 0.8561527316269311,
+          "p95": 5.250000000000024,
+          "max": 26.677019052158403
+        },
+        "vias": {
+          "n": 232,
+          "median": 0.0,
+          "p95": 2,
+          "max": 9
+        },
+        "file": "haasoscope_pro_max_test.routed.kicad_pcb",
+        "sha256": "f3fbca26be91ac8ccc8f80464f5c9309a2b9333dd53e8d395c2b8ce021cddd2e"
+      }
+    },
+    "lvds_converter_dualclk": {
+      "designer": {
+        "pairs": 54,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "airline_mm": {
+          "n": 54,
+          "median": 7.0,
+          "p95": 16.852163065909373,
+          "max": 27.346359904016488
+        },
+        "ratio": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "vias": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "file": "lvds_converter_dualclk.kicad_pcb",
+        "sha256": "46f70ced3dfc43cba7e2008c9475db4670e94fbfbaf9fb893d393fc26547503a"
+      },
+      "control": {
+        "pairs": 54,
+        "flagged": 3,
+        "routed_mm": {
+          "n": 54,
+          "median": 6.638477631085019,
+          "p95": 18.91837661840738,
+          "max": 29.954624791833744
+        },
+        "airline_mm": {
+          "n": 54,
+          "median": 7.0,
+          "p95": 16.852163065909373,
+          "max": 27.346359904016488
+        },
+        "ratio": {
+          "n": 54,
+          "median": 0.8996581007503521,
+          "p95": 3.9515817498828527,
+          "max": 9.701731599183292
+        },
+        "vias": {
+          "n": 54,
+          "median": 0.0,
+          "p95": 2,
+          "max": 2
+        },
+        "file": "lvds_converter_dualclk.routed.kicad_pcb",
+        "sha256": "e1f33d654907bfa58658ed84206207357e7655036095b0467f0f4d4310c7eb42"
+      }
+    },
+    "orangecrab_ext_pll": {
+      "designer": {
+        "pairs": 740,
+        "flagged": 2,
+        "routed_mm": {
+          "n": 23,
+          "median": 0.4000000000000057,
+          "p95": 0.9874994476177135,
+          "max": 1.131370849898482
+        },
+        "airline_mm": {
+          "n": 740,
+          "median": 1.2698671120793732,
+          "p95": 12.636158288815516,
+          "max": 28.576099650757122
+        },
+        "ratio": {
+          "n": 22,
+          "median": 1.0,
+          "p95": 2.0,
+          "max": 2.0
+        },
+        "vias": {
+          "n": 23,
+          "median": 2,
+          "p95": 3,
+          "max": 3
+        },
+        "file": "orangecrab_ext_pll.kicad_pcb",
+        "sha256": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec"
+      },
+      "control": {
+        "pairs": 740,
+        "flagged": 97,
+        "routed_mm": {
+          "n": 497,
+          "median": 1.0999999999999943,
+          "p95": 19.00538238691623,
+          "max": 49.349242404917526
+        },
+        "airline_mm": {
+          "n": 740,
+          "median": 1.2698671120793732,
+          "p95": 12.636158288815516,
+          "max": 28.576099650757122
+        },
+        "ratio": {
+          "n": 495,
+          "median": 0.8842385877379326,
+          "p95": 13.842568096168282,
+          "max": 123.13243059600639
+        },
+        "vias": {
+          "n": 497,
+          "median": 0,
+          "p95": 2,
+          "max": 6
+        },
+        "file": "orangecrab_ext_pll.routed.kicad_pcb",
+        "sha256": "6a5a2dab485bad73463b9cd394222f9107f479c255f40e32a376726b190e02ea"
+      }
+    },
+    "qfn_csi_underpad_diff": {
+      "designer": {
+        "pairs": 4,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "airline_mm": {
+          "n": 4,
+          "median": 17.67421447164039,
+          "p95": 20.603868568790666,
+          "max": 20.603868568790666
+        },
+        "ratio": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "vias": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "file": "qfn_csi_underpad_diff.kicad_pcb",
+        "sha256": "5b8eedaa798c8a369e74fcfdb5a4198da566c6755b8416ef3cc1deacfb498522"
+      },
+      "control": {
+        "pairs": 4,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 4,
+          "median": 18.5953318805774,
+          "p95": 21.909545442950503,
+          "max": 21.909545442950503
+        },
+        "airline_mm": {
+          "n": 4,
+          "median": 17.67421447164039,
+          "p95": 20.603868568790666,
+          "max": 20.603868568790666
+        },
+        "ratio": {
+          "n": 4,
+          "median": 1.0407037781002897,
+          "p95": 1.0826493070686258,
+          "max": 1.0826493070686258
+        },
+        "vias": {
+          "n": 4,
+          "median": 1.0,
+          "p95": 1,
+          "max": 1
+        },
+        "file": "qfn_csi_underpad_diff.routed.kicad_pcb",
+        "sha256": "be5a1e940c441fd871ed3f167417813e64b20e4f5911878f49167e2d5d6974bd"
+      }
+    },
+    "qfn_diffpair_escape": {
+      "designer": {
+        "pairs": 1,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "airline_mm": {
+          "n": 1,
+          "median": 0.5,
+          "p95": 0.5,
+          "max": 0.5
+        },
+        "ratio": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "vias": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "file": "qfn_diffpair_escape.kicad_pcb",
+        "sha256": "70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747"
+      },
+      "control": {
+        "pairs": 1,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 1,
+          "median": 0.3000000000000007,
+          "p95": 0.3000000000000007,
+          "max": 0.3000000000000007
+        },
+        "airline_mm": {
+          "n": 1,
+          "median": 0.5,
+          "p95": 0.5,
+          "max": 0.5
+        },
+        "ratio": {
+          "n": 1,
+          "median": 0.6000000000000014,
+          "p95": 0.6000000000000014,
+          "max": 0.6000000000000014
+        },
+        "vias": {
+          "n": 1,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "file": "qfn_diffpair_escape.routed.kicad_pcb",
+        "sha256": "e3f86a754a65b2eb7ca6c4523a273285c713323cf630ec4428dc7566b84db4fd"
+      }
+    },
+    "qfn_interior_pads": {
+      "designer": {
+        "pairs": 3,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "airline_mm": {
+          "n": 3,
+          "median": 1.9448650338776712,
+          "p95": 1.9448650338776712,
+          "max": 1.9448650338776712
+        },
+        "ratio": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "vias": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "file": "qfn_interior_pads.kicad_pcb",
+        "sha256": "ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b"
+      },
+      "control": {
+        "pairs": 3,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 3,
+          "median": 0.5656854249492372,
+          "p95": 0.5656854249492386,
+          "max": 0.5656854249492386
+        },
+        "airline_mm": {
+          "n": 3,
+          "median": 1.9448650338776712,
+          "p95": 1.9448650338776712,
+          "max": 1.9448650338776712
+        },
+        "ratio": {
+          "n": 3,
+          "median": 0.29086101868023984,
+          "p95": 0.6000000000000014,
+          "max": 0.6000000000000014
+        },
+        "vias": {
+          "n": 3,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "file": "qfn_interior_pads.routed.kicad_pcb",
+        "sha256": "1a643d83bc6f6b706447591ade5d3c986ef2f0d0821c44cb732029568c6b25d8"
+      }
+    },
+    "qfn_underpad_coupling": {
+      "designer": {
+        "pairs": 0,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "airline_mm": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "ratio": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "vias": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "file": "qfn_underpad_coupling.kicad_pcb",
+        "sha256": "202cecd0bcf61b88e088fbe0bb705868c1ba8de8589f57e534aa2816473fb0c9"
+      },
+      "control": {
+        "pairs": 0,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "airline_mm": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "ratio": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "vias": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "file": "qfn_underpad_coupling.routed.kicad_pcb",
+        "sha256": "c47538e9f590e944b893563fa93fad586a06ff29a328015e5fca938b30cbf9b7"
+      }
+    },
+    "rp2350_fpga_eensy_prePlane": {
+      "designer": {
+        "pairs": 273,
+        "flagged": 7,
+        "routed_mm": {
+          "n": 157,
+          "median": 1.9308504678941958,
+          "p95": 21.227858928434287,
+          "max": 28.157477482967963
+        },
+        "airline_mm": {
+          "n": 273,
+          "median": 1.5,
+          "p95": 14.078087805167296,
+          "max": 24.059938175315427
+        },
+        "ratio": {
+          "n": 151,
+          "median": 1.050036664547639,
+          "p95": 2.222676787822449,
+          "max": 13.59760886966607
+        },
+        "vias": {
+          "n": 157,
+          "median": 0,
+          "p95": 2,
+          "max": 4
+        },
+        "file": "rp2350_fpga_eensy_prePlane.kicad_pcb",
+        "sha256": "19a02a665781157ee11dcbd16d9000f971c70db0bae6835dceb75a488ffccfe8"
+      },
+      "control": {
+        "pairs": 273,
+        "flagged": 11,
+        "routed_mm": {
+          "n": 178,
+          "median": 0.5999999999999943,
+          "p95": 8.989949493661161,
+          "max": 22.799494936611605
+        },
+        "airline_mm": {
+          "n": 273,
+          "median": 1.5,
+          "p95": 14.078087805167296,
+          "max": 24.059938175315427
+        },
+        "ratio": {
+          "n": 172,
+          "median": 0.5993800874844526,
+          "p95": 3.582170753566839,
+          "max": 11.165994438995172
+        },
+        "vias": {
+          "n": 178,
+          "median": 0.0,
+          "p95": 2,
+          "max": 5
+        },
+        "file": "rp2350_fpga_eensy_prePlane.routed.kicad_pcb",
+        "sha256": "2b9f1cea405c0002edbb4428534f2cfe32f625ae2021e917343ee84c39318913"
+      }
+    },
+    "sonde_u": {
+      "designer": {
+        "pairs": 66,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "airline_mm": {
+          "n": 66,
+          "median": 8.02062234487244,
+          "p95": 19.185265179298398,
+          "max": 25.208780216424607
+        },
+        "ratio": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "vias": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "file": "sonde_u.kicad_pcb",
+        "sha256": "65799d0e3d2b25fca94f4b79456dc778c7ad2f70a97103d1a6e99b1e9bdf4b14"
+      },
+      "control": {
+        "pairs": 66,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 66,
+          "median": 6.853553673131579,
+          "p95": 21.61078855914844,
+          "max": 27.75275176877848
+        },
+        "airline_mm": {
+          "n": 66,
+          "median": 8.02062234487244,
+          "p95": 19.185265179298398,
+          "max": 25.208780216424607
+        },
+        "ratio": {
+          "n": 66,
+          "median": 0.8236464594275789,
+          "p95": 1.0403497272359388,
+          "max": 1.252602052932271
+        },
+        "vias": {
+          "n": 66,
+          "median": 0.0,
+          "p95": 0,
+          "max": 1
+        },
+        "file": "sonde_u.routed.kicad_pcb",
+        "sha256": "10be1efffbd7b2b827c7948f68c0f05eca01b9b1af1c0b8cc438fc9d356c1893"
+      }
+    },
+    "splitflap_driver": {
+      "designer": {
+        "pairs": 201,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "airline_mm": {
+          "n": 201,
+          "median": 7.912500000000001,
+          "p95": 43.26424505293025,
+          "max": 86.42733277152549
+        },
+        "ratio": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "vias": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "file": "splitflap_driver.kicad_pcb",
+        "sha256": "ca4711264aff4efd08476d65752323fd5dca8452e0070c8ee61f7fbae125d6c9"
+      },
+      "control": {
+        "pairs": 201,
+        "flagged": 6,
+        "routed_mm": {
+          "n": 201,
+          "median": 7.166399999999996,
+          "p95": 43.46624616231977,
+          "max": 86.08632592389048
+        },
+        "airline_mm": {
+          "n": 201,
+          "median": 7.912500000000001,
+          "p95": 43.26424505293025,
+          "max": 86.42733277152549
+        },
+        "ratio": {
+          "n": 201,
+          "median": 0.9057061611374393,
+          "p95": 1.1358825661513552,
+          "max": 3.0492303041981583
+        },
+        "vias": {
+          "n": 201,
+          "median": 0,
+          "p95": 2,
+          "max": 4
+        },
+        "file": "splitflap_driver.routed.kicad_pcb",
+        "sha256": "96158de5a2bbd925d88cd6e827d51f245ea3cfaa5c976b60fd4f2ca7d3d7e8cc"
+      }
+    },
+    "tigard": {
+      "designer": {
+        "pairs": 311,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 21,
+          "median": 0.0,
+          "p95": 0.0,
+          "max": 0.0
+        },
+        "airline_mm": {
+          "n": 311,
+          "median": 2.3499999999999943,
+          "p95": 19.11885195298085,
+          "max": 34.169893180986094
+        },
+        "ratio": {
+          "n": 16,
+          "median": 0.0,
+          "p95": 0.0,
+          "max": 0.0
+        },
+        "vias": {
+          "n": 21,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "file": "tigard.kicad_pcb",
+        "sha256": "e353d997b8e76033ae8426303cc5a3d832551d27df65e5486b4eb431a6ad787c"
+      },
+      "control": {
+        "pairs": 311,
+        "flagged": 10,
+        "routed_mm": {
+          "n": 279,
+          "median": 2.1899494936611736,
+          "p95": 21.048023074035513,
+          "max": 51.72655480083436
+        },
+        "airline_mm": {
+          "n": 311,
+          "median": 2.3499999999999943,
+          "p95": 19.11885195298085,
+          "max": 34.169893180986094
+        },
+        "ratio": {
+          "n": 274,
+          "median": 0.8045634920634916,
+          "p95": 1.8000000000000007,
+          "max": 12.133532253620523
+        },
+        "vias": {
+          "n": 279,
+          "median": 0,
+          "p95": 2,
+          "max": 3
+        },
+        "file": "tigard.routed.kicad_pcb",
+        "sha256": "63eced558f42d40faacfc117def8ef3588dd965667f4093b710143550bee515e"
+      }
+    },
+    "ulx3s": {
+      "designer": {
+        "pairs": 831,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 3,
+          "median": 0.0,
+          "p95": 0.0,
+          "max": 0.0
+        },
+        "airline_mm": {
+          "n": 831,
+          "median": 3.1062623842811345,
+          "p95": 39.39904694278784,
+          "max": 57.5143779676004
+        },
+        "ratio": {
+          "n": 3,
+          "median": 0.0,
+          "p95": 0.0,
+          "max": 0.0
+        },
+        "vias": {
+          "n": 3,
+          "median": 0,
+          "p95": 0,
+          "max": 0
+        },
+        "file": "ulx3s.kicad_pcb",
+        "sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5"
+      },
+      "control": {
+        "pairs": 831,
+        "flagged": 32,
+        "routed_mm": {
+          "n": 615,
+          "median": 1.5999999999999943,
+          "p95": 26.988225099390856,
+          "max": 62.276659402887006
+        },
+        "airline_mm": {
+          "n": 831,
+          "median": 3.1062623842811345,
+          "p95": 39.39904694278784,
+          "max": 57.5143779676004
+        },
+        "ratio": {
+          "n": 615,
+          "median": 0.7342978083746867,
+          "p95": 2.4523044349628362,
+          "max": 12.375000000000034
+        },
+        "vias": {
+          "n": 615,
+          "median": 0,
+          "p95": 2,
+          "max": 5
+        },
+        "file": "ulx3s.routed.kicad_pcb",
+        "sha256": "529e4d03d5fb488a9709f554dfa3b01727d3882d692828d4d88015546dc9525b"
+      }
+    },
+    "watchy": {
+      "designer": {
+        "pairs": 192,
+        "flagged": 0,
+        "routed_mm": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "airline_mm": {
+          "n": 192,
+          "median": 2.4515472953702453,
+          "p95": 11.37882353321292,
+          "max": 27.2434204212687
+        },
+        "ratio": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "vias": {
+          "n": 0,
+          "median": null,
+          "p95": null,
+          "max": null
+        },
+        "file": "watchy.kicad_pcb",
+        "sha256": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc"
+      },
+      "control": {
+        "pairs": 192,
+        "flagged": 9,
+        "routed_mm": {
+          "n": 151,
+          "median": 1.631370849898472,
+          "p95": 14.42842712474617,
+          "max": 28.77350647362943
+        },
+        "airline_mm": {
+          "n": 192,
+          "median": 2.4515472953702453,
+          "p95": 11.37882353321292,
+          "max": 27.2434204212687
+        },
+        "ratio": {
+          "n": 151,
+          "median": 0.7049482535692617,
+          "p95": 4.143927779129628,
+          "max": 9.638071270345545
+        },
+        "vias": {
+          "n": 151,
+          "median": 0,
+          "p95": 2,
+          "max": 2
+        },
+        "file": "watchy.routed.kicad_pcb",
+        "sha256": "ff78a90889800168eff0a58eccf8b809660702756477b8385b8266a5ca80f85e"
+      }
+    }
+  }
+}
