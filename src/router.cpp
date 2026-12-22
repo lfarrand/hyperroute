@@ -2083,6 +2083,7 @@ void maybe_apply_disclosed_escalation(const Board& board, const RouterOptions& o
 namespace detail {
 RouteResult route_board_single(const Board& board, const RouterOptions& opt);
 RouteResult route_board_portfolio(const Board& board, const RouterOptions& opt);
+RouteResult route_board_bus_lane_orders(const Board& board, const RouterOptions& opt);
 }  // namespace detail
 
 
@@ -2344,6 +2345,168 @@ RouteResult route_board_with_gate_loops(const Board& board, const RouterOptions&
     }
     if (opt.on_checkpoint && !combined.stopped_early) opt.on_checkpoint(combined, "final", combined.iterations);
     return combined;
+}
+
+bool bus_lane_order_better(const BusLaneOrderAttemptReport& a, const BusLaneOrderAttemptReport& b) {
+    if (a.violations != b.violations) return a.violations < b.violations;
+    if (a.routed != b.routed) return a.routed > b.routed;
+    if (a.vias != b.vias) return a.vias < b.vias;
+    auto quant_um = [](double mm) -> long long {
+        if (!std::isfinite(mm)) return std::numeric_limits<long long>::max();
+        return std::llround(mm * 1000.0);
+    };
+    const long long a_um = quant_um(a.track_mm);
+    const long long b_um = quant_um(b.track_mm);
+    if (a_um != b_um) return a_um < b_um;
+    return a.index < b.index;
+}
+
+RouteResult detail::route_board_bus_lane_orders(const Board& board, const RouterOptions& opt) {
+    const auto t0 = std::chrono::steady_clock::now();
+    RouterOptions base_opt = opt;
+    base_opt.bus_lane_orders = false;
+    base_opt.bus_lane_order_override_active = false;
+    base_opt.bus_serial_pass0 = false;
+    base_opt.pass_expansions_budget = 0;
+
+    // Count bus clusters with at least two routable nets (at least two on-board pads).
+    const BusPlan detected = cluster_buses(board, opt.bus_options);
+    int active_clusters = 0;
+    for (const auto& cl : detected.clusters) {
+        int routable = 0;
+        for (const auto& mem : cl.members) {
+            if (mem.net_id < 0 || static_cast<std::size_t>(mem.net_id) >= board.nets.size()) continue;
+            const Net& bn = board.nets[static_cast<std::size_t>(mem.net_id)];
+            int on_board = 0;
+            for (int pi : bn.pads) {
+                if (pi >= 0 && static_cast<std::size_t>(pi) < board.pads.size() &&
+                    board.pad_place(board.pads[static_cast<std::size_t>(pi)]) == PadPlace::OnBoard) {
+                    ++on_board;
+                }
+            }
+            if (on_board >= 2) ++routable;
+        }
+        if (routable >= 2) ++active_clusters;
+    }
+
+    if (active_clusters == 0) {
+        RouteResult res = detail::route_board_single(board, base_opt);
+        res.bus_lane_orders.enabled = true;
+        res.bus_lane_orders.clusters = 0;
+        res.bus_lane_orders.winner_index = 0;
+        res.bus_lane_orders.winner_label = "default";
+        return res;
+    }
+
+    auto make_attempt_report = [&](int idx, const std::string& label, const RouteResult& r) {
+        const std::vector<Violation> viols = verify_routes(board, r, opt);
+        BusLaneOrderAttemptReport rep;
+        rep.index = idx;
+        rep.label = label;
+        rep.routed = r.connections_routed;
+        rep.connections = r.connections;
+        rep.violations = static_cast<int>(viols.size());
+        rep.vias = r.audit.vias;
+        rep.track_mm = r.audit.track_mm;
+        rep.expansions = r.expansions;
+        rep.budget_stopped = r.pass_budget_stopped;
+        return rep;
+    };
+
+    // Attempt 0 is always the unmodified baseline configuration.
+    const LiveViewServer* stop_src = opt.live_stop_source ? opt.live_stop_source : opt.live_view;
+    auto is_cancelled = [&]() -> bool {
+        if (stop_src && stop_src->stop_requested()) return true;
+        if (opt.cancel && opt.cancel()) return true;
+        return false;
+    };
+
+    RouteResult r0 = detail::route_board_single(board, base_opt);
+    BusLaneOrderAttemptReport rep0 = make_attempt_report(0, "default", r0);
+    if ((rep0.routed >= rep0.connections && rep0.violations == 0) || r0.stopped_early || is_cancelled()) {
+        r0.bus_lane_orders.enabled = true;
+        r0.bus_lane_orders.clusters = active_clusters;
+        r0.bus_lane_orders.winner_index = 0;
+        r0.bus_lane_orders.winner_label = rep0.label;
+        r0.bus_lane_orders.budget_per_order = 0;
+        r0.bus_lane_orders.attempts.push_back(std::move(rep0));
+        return r0;
+    }
+
+    // Deterministic expansion limit per alternative (counted in A* expansions, never seconds).
+    const long long budget = std::max<long long>(2000000LL, r0.expansions);
+
+    static constexpr BusLaneOrder kOrders[] = {
+        BusLaneOrder::Default,
+        BusLaneOrder::Reversed,
+        BusLaneOrder::OutsideIn,
+        BusLaneOrder::PadRowPosition,
+    };
+
+    std::vector<BusLaneOrderAttemptReport> attempts;
+    attempts.reserve(1 + sizeof(kOrders) / sizeof(kOrders[0]));
+    attempts.push_back(rep0);
+
+    RouteResult winner = std::move(r0);
+    BusLaneOrderAttemptReport win_rep = rep0;
+    bool any_stopped_early = false;
+
+    for (std::size_t k = 0; k < sizeof(kOrders) / sizeof(kOrders[0]); ++k) {
+        if (is_cancelled()) {
+            any_stopped_early = true;
+            break;
+        }
+        const BusLaneOrder order = kOrders[k];
+        RouterOptions cand_opt = base_opt;
+        cand_opt.bus_lane_order_override_active = true;
+        cand_opt.bus_lane_order = order;
+        cand_opt.bus_serial_pass0 = true;
+        cand_opt.pass_expansions_budget = budget;
+        // Silence intermediate per-candidate progress/checkpoints; only the winning result returns.
+        cand_opt.verbose = false;
+        cand_opt.log = nullptr;
+        cand_opt.progress = nullptr;
+        cand_opt.checkpoint = false;
+        cand_opt.on_checkpoint = nullptr;
+        cand_opt.live = false;
+        cand_opt.live_view = nullptr;
+        if (stop_src) cand_opt.live_stop_source = stop_src;
+
+        RouteResult cand_res = detail::route_board_single(board, cand_opt);
+        const bool cand_stopped = cand_res.stopped_early;
+        const int idx = static_cast<int>(k) + 1;
+        BusLaneOrderAttemptReport rep = make_attempt_report(idx, bus_lane_order_name(order), cand_res);
+        attempts.push_back(rep);
+        if (bus_lane_order_better(rep, win_rep)) {
+            winner = std::move(cand_res);
+            win_rep = rep;
+        }
+        if (cand_stopped) {
+            any_stopped_early = true;
+            break;
+        }
+    }
+
+    winner.stopped_early = winner.stopped_early || any_stopped_early;
+
+    winner.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    winner.bus_lane_orders.enabled = true;
+    winner.bus_lane_orders.clusters = active_clusters;
+    winner.bus_lane_orders.winner_index = win_rep.index;
+    winner.bus_lane_orders.winner_label = win_rep.label;
+    winner.bus_lane_orders.budget_per_order = budget;
+    winner.bus_lane_orders.attempts = std::move(attempts);
+
+    std::ostringstream msg;
+    msg.imbue(std::locale::classic());
+    msg << std::fixed << std::setprecision(2)
+        << "bus lane orders: selected #" << win_rep.index << " (" << win_rep.label << ") of "
+        << winner.bus_lane_orders.attempts.size() << ": "
+        << win_rep.routed << "/" << win_rep.connections << " routed, "
+        << win_rep.violations << " violations, " << win_rep.vias << " vias, "
+        << win_rep.track_mm << " mm (default: " << rep0.routed << "/" << rep0.connections << ")";
+    winner.notes.push_back(msg.str());
+    return winner;
 }
 
 RouteResult detail::route_board_single(const Board& board, const RouterOptions& opt) {
@@ -2752,7 +2915,10 @@ RouteResult route_board(const Board& board, const RouterOptions& opt) {
         if (opt.live_view) publish_final_live_snapshot(board, fb_res, *opt.live_view, opt.incremental != 0);
         return fb_res;
     }
-    RouteResult res = opt.portfolio > 1 ? detail::route_board_portfolio(board, opt) : detail::route_board_single(board, opt);
+    RouteResult res = opt.portfolio > 1
+                          ? detail::route_board_portfolio(board, opt)
+                          : (opt.bus_lane_orders ? detail::route_board_bus_lane_orders(board, opt)
+                                                 : detail::route_board_single(board, opt));
     if (opt.live_view) publish_final_live_snapshot(board, res, *opt.live_view, opt.incremental != 0);
     return res;
 }
