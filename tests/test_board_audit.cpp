@@ -4,17 +4,20 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
 #include <clocale>
 #include <cmath>
 #include <filesystem>
 #include <locale>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
-#include "kr/board_audit.hpp"
 #include "kr/audit_report.hpp"
+#include "kr/board_audit.hpp"
 
 using namespace kr;
 using Catch::Approx;
@@ -505,6 +508,340 @@ TEST_CASE("board_audit: analytical impedance solver matches published references
 // ===========================================================================
 // 2. Whole-Board Signal-Integrity Audit Tests
 // ===========================================================================
+
+namespace {
+
+// Run the same audit after each physical change. A repair must reproduce
+// the complete reports, including the absence of the original defect.
+struct AuditSnapshot {
+    UnifiedAuditResult result;
+    std::string json;
+    std::string html;
+
+    AuditSnapshot(const MiniPcbBuilder& board, const UnifiedAuditOptions& options)
+        : result(run_unified_board_audit(read_kicad_pcb(board.build()), nullptr, options)),
+          json(format_unified_audit_json(result)), html(render_unified_audit_html(result)) {}
+
+    void check_reports(const std::string& json_field, const std::string& html_field) const {
+        CHECK_THAT(json, ContainsSubstring(json_field));
+        CHECK_THAT(html, ContainsSubstring(html_field));
+    }
+
+    void check_restored(const AuditSnapshot& original) const {
+        CHECK(json == original.json);
+        CHECK(html == original.html);
+    }
+};
+
+}  // namespace
+
+TEST_CASE("board_audit: narrowing a supply track reduces the loaded pin voltage",
+          "[board_audit][net_bounds][vmin_signoff][degradation]") {
+    UnifiedAuditOptions options;
+    options.board_audit.net_bounds["+3V3"].min_width_mm = 0.5;
+    VminCaseSpec load;
+    load.name = "supply";
+    load.net = "+3V3";
+    load.reference = {"J1", "1"};
+    load.v_source_nom_v = 3.3;
+    load.v_source_min_v = 3.3;
+    // About 10 mm of 35 um copper between the pad edges. At 1 A the
+    // expected drops are about 6, 25 and 50 mV. Allow 15 mV.
+    load.case_v_min_v = 3.285;
+    load.grid_pitch_um = 50;
+    load.coupled_thermal = false;
+    load.terminals.push_back({"U1", "1", -1.0, std::nullopt, false, std::nullopt, std::nullopt, std::nullopt});
+    options.board_audit.vmin_signoff_cases.push_back(load);
+
+    const auto audit = [&](double width_mm) {
+        CAPTURE(width_mm);
+        MiniPcbBuilder board;
+        board.add_smd_pad_fp("J1", 5, 10, 2, 2, "F.Cu", "+3V3");
+        board.add_smd_pad_fp("U1", 17, 10, 2, 2, "F.Cu", "+3V3");
+        board.add_seg(5, 10, 17, 10, width_mm, "F.Cu", "+3V3");
+        const AuditSnapshot snap(board, options);
+        const auto& report = snap.result.board_audit;
+        REQUIRE(report.net_bounds.size() == 1);
+        const auto& rail = report.net_bounds.front();
+        REQUIRE(rail.net == "+3V3");
+        REQUIRE(rail.reason.empty());
+        REQUIRE(rail.checks.size() == 1);
+        const auto& check = rail.checks.front();
+        REQUIRE(check.bound == "min_width_mm");
+        REQUIRE(check.measured.has_value());
+        CHECK(*check.measured == Approx(width_mm));
+        CHECK(check.permitted == Approx(0.5));
+        const bool good = width_mm >= 0.5;
+        CHECK(rail.passed == good);
+        CHECK(check.passed == good);
+        CHECK(snap.result.verdict.verdict == BoardVerdict::CompleteClean);
+        REQUIRE(report.vmin_signoff.size() == 1);
+        const auto& dc = report.vmin_signoff.front();
+        INFO(dc.error);
+        REQUIRE(dc.ok);
+        REQUIRE(dc.pins.size() == 1);
+        CHECK(dc.pins.front().vmin_passed == good);
+        CHECK(dc.vmin_failures == (good ? 0 : 1));
+        CHECK(dc.passed == good);
+        snap.check_reports(good ? "\"passed\":true,\"permitted\":0.5" : "\"passed\":false,\"permitted\":0.5",
+                           good ? "</td><td>0.5</td><td>PASS" : "</td><td>0.5</td><td>FAIL");
+        const auto failure = std::find_if(dc.findings.begin(), dc.findings.end(), [](const auto& f) {
+            return f.code == "vmin.pin_undervoltage";
+        });
+        if (good) {
+            CHECK(failure == dc.findings.end());
+            CHECK_THAT(snap.html, !ContainsSubstring("vmin.pin_undervoltage"));
+        } else {
+            REQUIRE(failure != dc.findings.end());
+            CHECK(failure->severity == "error");
+            CHECK(failure->element == "U1-1");
+            snap.check_reports("vmin.pin_undervoltage", "vmin.pin_undervoltage");
+        }
+        return snap;
+    };
+
+    const auto intact = audit(0.8);
+    const auto narrow = audit(0.2);
+    const auto worse = audit(0.1);
+    const auto& first = narrow.result.board_audit.vmin_signoff.front();
+    const auto& second = worse.result.board_audit.vmin_signoff.front();
+    CHECK(first.pins.front().v_pin_v < intact.result.board_audit.vmin_signoff.front().pins.front().v_pin_v);
+    CHECK(second.pins.front().v_pin_v < first.pins.front().v_pin_v);
+    CHECK(second.findings.size() >= first.findings.size());
+    audit(0.8).check_restored(intact);
+}
+
+TEST_CASE("board_audit: removal of the ground zone breaks the signal reference",
+          "[board_audit][degradation]") {
+    MiniPcbBuilder board;
+    board.add_smd_pad_fp("U1", 5, 10, 1, 1, "F.Cu", "CLK");
+    board.add_smd_pad_fp("U2", 35, 10, 1, 1, "F.Cu", "CLK");
+    board.add_seg(5, 10, 35, 10, 0.38, "F.Cu", "CLK");
+    board.add_rect_zone("In1.Cu", "GND", 0, 0, 40, 20);
+
+    UnifiedAuditOptions options;
+    options.board_audit.si.targets.push_back({"CLK", "", false, "", 50.0, 5.0, std::nullopt});
+    const AuditSnapshot intact(board, options);
+    const auto& before = intact.result.board_audit.si;
+    REQUIRE(before.audited_net_count == 1);
+    REQUIRE(before.check_reference_planes == CheckStatus::Pass);
+    REQUIRE(before.reference_splits.empty());
+    CHECK_THAT(intact.html, !ContainsSubstring("no_reference_copper"));
+
+    const auto ground = board.zones;
+    board.zones.clear();
+    const AuditSnapshot removed(board, options);
+    const auto& after = removed.result.board_audit.si;
+    CHECK(after.audited_net_count == before.audited_net_count);
+    CHECK(after.check_reference_planes == CheckStatus::Fail);
+    REQUIRE(after.reference_splits.size() == 1);
+    const auto& split = after.reference_splits.front();
+    CHECK(split.kind == ReferenceSplitKind::NoReferenceCopper);
+    CHECK(split.net_name == "CLK");
+    CHECK(split.signal_layer == "F.Cu");
+    CHECK(split.reference_layer == "In1.Cu");
+    CHECK(split.gap_length_um == Approx(30000.0));
+    CHECK(removed.result.verdict.verdict == intact.result.verdict.verdict);
+    removed.check_reports("\"kind\":\"no_reference_copper\"", "no_reference_copper");
+    board.zones = ground;
+    AuditSnapshot(board, options).check_restored(intact);
+}
+
+TEST_CASE("board_audit: tighter copper gaps retain the original finding",
+          "[board_audit][antipad_sliver_audit][degradation]") {
+    UnifiedAuditOptions options;
+    SECTION("narrow the gap from a track to a pad of the same net") {
+        const auto audit = [&](double gap_um) {
+            MiniPcbBuilder board;
+            board.add_smd_pad_fp("U1", 10, 10, 1, 1, "F.Cu", "TUNE");
+            const double y = 9.4 - gap_um / 1000;
+            board.add_seg(9, y, 11, y, 0.2, "F.Cu", "TUNE");
+            const AuditSnapshot snap(board, options);
+            const auto& findings = snap.result.board_audit.antipad_sliver.same_net_etch_slivers;
+            const bool clear = gap_um >= 90;
+            REQUIRE(findings.size() == (clear ? 0u : 1u));
+            if (!clear) {
+                CHECK(findings.front().pair_kind == "track_pad");
+                CHECK(findings.front().gap_um == Approx(gap_um));
+                CHECK(findings.front().severity == "warning");
+            }
+            snap.check_reports(clear ? "\"same_net_etch_slivers\":0" : "\"same_net_etch_slivers\":1",
+                               clear ? "Same-net etch slivers: 0" : "Same-net etch slivers: 1");
+            return snap;
+        };
+        const auto intact = audit(150);
+        CHECK(audit(60).result.verdict.verdict == intact.result.verdict.verdict);
+        CHECK(audit(25).result.verdict.verdict == intact.result.verdict.verdict);
+        audit(150).check_restored(intact);
+    }
+
+    SECTION("merge antipads under a clock trace") {
+        const auto audit = [&](double pitch_mm) {
+            MiniPcbBuilder board;
+            board.add_seg(10, 5, 10, 15, 0.1, "F.Cu", "CLK");
+            for (int i = 0; i < 4; ++i) {
+                board.add_via(10 + (i - 1.5) * pitch_mm, 10, 0.6, 0.3,
+                              "F.Cu", "B.Cu", "SIG_" + std::to_string(i));
+            }
+            // Let the audit compute the antipad union from the unfilled zone.
+            board.extra_nets.push_back("GND");
+            board.zones.push_back(R"((zone (net "GND") (net_name "GND") (layer "In1.Cu")
+                (connect_pads (clearance 0.2))
+                (polygon (pts (xy 0 0) (xy 20 0) (xy 20 20) (xy 0 20)))))");
+            const AuditSnapshot snap(board, options);
+            const auto& slots = snap.result.board_audit.antipad_sliver.merged_plane_antipad_slots;
+            const bool clear = pitch_mm >= 1.2;
+            REQUIRE(slots.size() == (clear ? 0u : 1u));
+            if (!clear) {
+                CHECK(slots.front().hole_count == 4);
+                CHECK(slots.front().crossed_nets == std::vector<std::string>{"CLK"});
+                CHECK(slots.front().severity == "error");
+            }
+            snap.check_reports(clear ? "\"merged_plane_antipad_slots\":0" : "\"merged_plane_antipad_slots\":1",
+                               clear ? "Merged antipad slots: 0" : "Merged antipad slots: 1");
+            return snap;
+        };
+        const auto intact = audit(1.2);
+        const auto merged = audit(0.95);
+        const auto tighter = audit(0.85);
+        CHECK(merged.result.verdict.verdict == intact.result.verdict.verdict);
+        CHECK(tighter.result.verdict.verdict == merged.result.verdict.verdict);
+        CHECK(tighter.result.drc_unique_count >= merged.result.drc_unique_count);
+        audit(1.2).check_restored(intact);
+    }
+}
+
+TEST_CASE("board_audit: assembly warning persists as a resistor approaches a large pad",
+          "[board_audit][assembly_placement_audit][degradation]") {
+    UnifiedAuditOptions options;
+    const auto audit = [&](double gap_mm) {
+        MiniPcbBuilder board;
+        board.add_smd_pad_fp("Q1", 20, 10, 5, 4, "F.Cu", "VIN");
+        board.extra_nets.push_back("B");
+        board.add_smd_pad_fp("R1", 17 - gap_mm, 10, 1, 1, "F.Cu", "A", "rect", 0,
+            R"((pad "2" smd rect (at -1.5 0) (size 1 1) (layers "F.Cu") (net "B")))");
+        const AuditSnapshot snap(board, options);
+        const auto& report = snap.result.board_audit.assembly_placement;
+        const bool clear = gap_mm >= 2.7;
+        REQUIRE(report.findings.size() == (clear ? 0u : 1u));
+        if (!clear) {
+            const auto& heat = report.findings.front();
+            CHECK(heat.audit_class == AssemblyAuditClass::SolderHeatNear);
+            CHECK(heat.primary_ref == "R1");
+            CHECK(heat.secondary_ref == "Q1");
+            CHECK(heat.severity == AssemblyAuditSeverity::Warning);
+            CHECK(heat.measured_mm == Approx(gap_mm));
+        }
+        snap.check_reports(clear ? "\"solder_heat_near\":0" : "\"solder_heat_near\":1",
+                           clear ? "solder-heat-near=<strong>0" : "solder-heat-near=<strong>1");
+        return snap;
+    };
+    const auto intact = audit(3);
+    CHECK(audit(2).result.verdict.verdict == intact.result.verdict.verdict);
+    CHECK(audit(1).result.verdict.verdict == intact.result.verdict.verdict);
+    audit(3).check_restored(intact);
+}
+
+TEST_CASE("board_audit: a narrower filled switch bridge keeps both terminals connected",
+          "[board_audit][power_stage_pours][degradation]") {
+    BoardAuditOptions options;
+    ZoneFamilyMemberSpec sw;
+    sw.name = "Bridge";
+    sw.net = "SW";
+    sw.role = PowerStageRole::SwitchNode;
+    sw.layers = {"F.Cu"};
+    sw.required_pads = {"Q1-1", "L1-1"};
+    sw.min_neck_um = 250;
+    ZoneFamilySpec family;
+    family.id = "buck";
+    family.members.push_back(sw);
+    options.zone_families.push_back(family);
+    // Only the board JSON serializer publishes the post-refill neck audit.
+    const auto audit = [&](double width_mm) {
+        MiniPcbBuilder board;
+        board.add_smd_pad_fp("Q1", 1, 1, 1, 1, "F.Cu", "SW");
+        board.add_smd_pad_fp("L1", 5, 1, 1, 1, "F.Cu", "SW");
+        board.add_rect_zone("F.Cu", "SW", 0, 1 - width_mm / 2, 6, 1 + width_mm / 2);
+        const auto result = audit_board(read_kicad_pcb(board.build()), nullptr, options);
+        const auto& report = result.power_stage_pours;
+        REQUIRE(report.members.size() == 1);
+        REQUIRE(report.members.front().all_terminals_connected);
+        const bool good = width_mm >= 0.25;
+        CHECK(report.passed == good);
+        REQUIRE(report.findings.size() == (good ? 0u : 1u));
+        if (!good) CHECK(report.findings.front().code == PowerStageAuditCode::NeckTooNarrow);
+        const auto json = format_board_audit_json(result);
+        CHECK((json.find("power_stage.neck_too_narrow") == std::string::npos) == good);
+        return std::pair{report.members.front().measured_neck_um, json};
+    };
+    const auto intact = audit(0.8);
+    const auto thin = audit(0.2);
+    const auto thinner = audit(0.12);
+    CHECK(thin.first < intact.first);
+    CHECK(thinner.first < thin.first);
+    CHECK(audit(0.8).second == intact.second);
+}
+
+TEST_CASE("board_audit: layer changes add vias to the pulsed path of a half bridge",
+          "[board_audit][commutation_loop][degradation]") {
+    UnifiedAuditOptions options;
+    CommutationLoopSpec loop;
+    loop.name = "bridge";
+    loop.topology = "half_bridge";
+    loop.input_cap_ref = "C1";
+    loop.high_switch_ref = "Q1";
+    loop.low_switch_ref = "Q2";
+    loop.supply_net = "VIN";
+    loop.switch_net = "SW";
+    loop.return_net = "GND";
+    options.board_audit.commutation_loops.auto_infer_loops = false;
+    options.board_audit.commutation_loops.declared_loops.push_back(loop);
+
+    const auto audit = [&](int pairs) {
+        MiniPcbBuilder board;
+        board.extra_nets.push_back("GND");
+        board.add_smd_pad_fp("C1", 6, 8, 1, 1, "F.Cu", "VIN", "rect", 0,
+            R"((pad "2" smd rect (at 0 8) (size 1 1) (layers "F.Cu") (net "GND")))");
+        board.add_smd_pad_fp("Q1", 20, 8, 1, 1, "F.Cu", "VIN", "rect", 0,
+            R"((pad "2" smd rect (at 0 3) (size 1 1) (layers "F.Cu") (net "SW")))");
+        board.add_smd_pad_fp("Q2", 20, 13, 1, 1, "F.Cu", "SW", "rect", 0,
+            R"((pad "2" smd rect (at 0 3) (size 1 1) (layers "F.Cu") (net "GND")))");
+        board.add_seg(20, 11, 20, 13, 0.6, "F.Cu", "SW");
+        board.add_seg(20, 16, 6, 16, 0.6, "F.Cu", "GND");
+        // Keep the plan view unchanged. Each excursion adds two through vias.
+        double x = 6;
+        for (int i = 0; i < pairs; ++i) {
+            board.add_seg(x, 8, x + 3, 8, 0.6, "F.Cu", "VIN");
+            board.add_via(x + 3, 8, 0.6, 0.3, "F.Cu", "B.Cu", "VIN");
+            board.add_seg(x + 3, 8, x + 6, 8, 0.6, "B.Cu", "VIN");
+            board.add_via(x + 6, 8, 0.6, 0.3, "F.Cu", "B.Cu", "VIN");
+            x += 6;
+        }
+        board.add_seg(x, 8, 20, 8, 0.6, "F.Cu", "VIN");
+        const AuditSnapshot snap(board, options);
+        const auto& report = snap.result.board_audit.commutation_loops;
+        REQUIRE(report.loops.size() == 1);
+        const auto& path = report.loops.front();
+        INFO(path.geometry_refusal_reason);
+        REQUIRE(path.geometry_ok);
+        REQUIRE(path.inductance_ok);
+        CHECK(path.pulsed_forward_via_count == 2 * pairs);
+        CHECK(report.loops_with_pulsed_vias == (pairs ? 1 : 0));
+        CHECK(snap.result.verdict.verdict == BoardVerdict::CompleteClean);
+        const auto count = std::to_string(2 * pairs);
+        snap.check_reports("\"pulsed_forward_via_count\": " + count, ">" + count + " / 0</td>");
+        return snap;
+    };
+    const auto intact = audit(0);
+    const auto one = audit(1);
+    const auto two = audit(2);
+    const auto via_nh = [](const AuditSnapshot& snap) {
+        return snap.result.board_audit.commutation_loops.loops.front().l_pcb_via_nh;
+    };
+    CHECK(via_nh(one) > via_nh(intact));
+    CHECK(via_nh(two) > via_nh(one));
+    audit(0).check_restored(intact);
+}
 
 TEST_CASE("board_audit: whole-board SI audit flags impedance, reference splits, and missing return vias",
           "[board_audit][si]") {

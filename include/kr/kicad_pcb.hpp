@@ -180,6 +180,8 @@ struct KiCadFootprint {
     Vec2 position_um;
     double rotation_deg = 0.0;
     bool locked = false;
+    bool dnp = false;
+    bool exclude_from_bom = false;
     std::vector<KiCadPad> pads;
     std::size_t top_level_index = 0;
     std::size_t byte_start = 0;
@@ -373,6 +375,8 @@ struct KiCadPcb {
     std::vector<std::string> warnings;
 
     const KiCadLayer* find_layer(std::string_view canonical_name) const;
+    // Pass the DSN copper index, or -1 for a native board record.
+    std::string canonical_copper_layer(int index, const std::string& name) const;
     const KiCadLayer* find_layer_by_id(int id) const;
     std::vector<std::string> copper_layer_names() const;
     bool is_outer_copper_layer(std::string_view canonical_name) const;
@@ -398,8 +402,16 @@ struct KiCadPcb {
     std::string write_with_edits(const KiCadEditSet& edits) const;
 };
 
+// Highest .kicad_pcb format version written by KiCad 10.0.9 and supported by the native reader.
+inline constexpr int kMaxSupportedKiCadPcbVersion = 20260206;
+// KiCad 10.99 nightly board version written by Sprocket, Backplane, and Cathode.
+// Convert these files with `kicad-cli pcb downgrade` before HyperRoute reads them.
+inline constexpr int kKiCad1099NightlyBoardVersion = 20261031;
+
 // Parse a .kicad_pcb document losslessly from memory or file.
-KiCadPcb read_kicad_pcb(std::string_view text);
+// Only placement edits can keep opaque top-level records. Both modes check the file version.
+enum class UnknownBoardToken { Reject, Preserve };
+KiCadPcb read_kicad_pcb(std::string_view text, UnknownBoardToken policy = UnknownBoardToken::Reject);
 KiCadPcb read_kicad_pcb_file(const std::string& path);
 void write_kicad_pcb_file(const std::string& path, const KiCadPcb& pcb,
                           const KiCadEditSet& edits = {});

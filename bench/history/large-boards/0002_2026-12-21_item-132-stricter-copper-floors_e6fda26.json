@@ -1,0 +1,1852 @@
+{
+ "schema": 2,
+ "label": "Item 132 stricter copper floors",
+ "commit": "e6fda265c81eaddb7865bf05d60066ce88ac52b8",
+ "date": "2026-12-21",
+ "machine": "Lee's PC, AMD Ryzen 9 9950X3D2, 16 cores, 32 threads, Windows 11 Pro, High performance, WSL 2 Ubuntu 24.04.3 ext4",
+ "kicad": "10.0.9",
+ "settings": "PC in use (functional/DRC/memory record, zero wall-clock speed claims). Stricter copper floors for Jetson, Kintex, LPDDR4 and PolarFire with --threads 16 --time-limit-s 15. Ordinary pages. The external limit was 120 seconds per process. No pours or zone refill.",
+ "notes": "PC in use \u2014 no wall-clock speed claim. GNU time %M gives peak RSS in KiB for each router process. The limit can change the result. PolarFire uses a 150 \u00b5m drill on a temporary copy. Jetson keeps the stricter 1 mm class floor, including 93 USB nets. Use the hole clearance as the minimum copper clearance on the four boards with errors in 0001. Keep the two RDIMM inputs unchanged.",
+ "versions": {},
+ "routers": {
+  "hyperroute": [
+   {
+    "board": "jetson-agx-thor-baseboard",
+    "routed": 2060,
+    "connections": 3462,
+    "measure": "kicad",
+    "off_board": 0,
+    "router_routed": 2122,
+    "seconds": 18.28,
+    "stopped_early": true,
+    "new_violations": 0,
+    "vias": 640,
+    "tracks": 4145,
+    "track_mm": 8668.1,
+    "expansions": 232983138,
+    "router_seconds": 17.8,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.001
+     },
+     {
+      "phase": "escape planning",
+      "seconds": 0.001
+     },
+     {
+      "phase": "static build",
+      "seconds": 1.915
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 3.268,
+      "expansions": 84130772,
+      "searches": 4390,
+      "coarse_expansions": 1381084,
+      "batches": 1,
+      "batched_nets": 917,
+      "parallel_expansions": 84130772,
+      "repeats": {
+       "failed": 9,
+       "failed_expansions": 42898,
+       "corridor_failed": 5,
+       "corridor_failed_expansions": 42706,
+       "window_failed": 4,
+       "window_failed_expansions": 192,
+       "skipped_interior": 4
+      }
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 5.269,
+      "expansions": 109721521,
+      "searches": 4117,
+      "coarse_expansions": 36202542,
+      "batches": 4,
+      "batched_nets": 424,
+      "parallel_expansions": 109721521,
+      "repeats": {
+       "failed": 1,
+       "failed_expansions": 42514,
+       "corridor_failed": 1,
+       "corridor_failed_expansions": 42514
+      }
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 2.097,
+      "expansions": 22735740,
+      "searches": 2321,
+      "coarse_expansions": 6086305,
+      "batches": 1,
+      "batched_nets": 60,
+      "parallel_expansions": 22735740,
+      "repeats": {
+       "failed": 1,
+       "failed_expansions": 42514,
+       "corridor_failed": 1,
+       "corridor_failed_expansions": 42514
+      }
+     },
+     {
+      "phase": "endgame",
+      "seconds": 4.84,
+      "expansions": 16395105,
+      "searches": 150,
+      "coarse_expansions": 4696214,
+      "repeats": {
+       "failed": 60,
+       "failed_expansions": 535500,
+       "corridor_failed": 35,
+       "corridor_failed_expansions": 444570,
+       "window_failed": 25,
+       "window_failed_expansions": 90930,
+       "skipped_interior": 25
+      }
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.003
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.001
+     },
+     {
+      "phase": "export",
+      "seconds": 0.09
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.234
+     },
+     {
+      "phase": "finish escapes",
+      "seconds": 0.008
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.07
+     }
+    ],
+    "audit": {
+     "vias": 640,
+     "segments": 4145,
+     "right_angle_corners": 39,
+     "acute_corners": 26,
+     "stubs": 6,
+     "vias_in_smd_pads": 285,
+     "width_changes_neckdown": 0,
+     "width_changes_other": 0,
+     "track_mm": 8668.148,
+     "close_run_mm": 2.482
+    },
+    "clearance_min_ratio": 1.0108928037651612,
+    "tight_segment_share": 0.08202653799758745,
+    "new_drc_findings": [],
+    "peak_rss_kib": 5099280,
+    "ses_sha256": "0ff987805c8ec26082040e1dfa25102091bfe23271d4508c8bbebef976b661a2",
+    "dsn_sha256": "884cbefa7bbe5dacc8a3994ceed2c00d98dbe1b76d444118975b60e5b5bac257",
+    "baseline_drc": {},
+    "routed_drc": {},
+    "rule_arguments": [
+     "--edge-clearance-um",
+     "400.0",
+     "--min-clearance-um",
+     "220.0",
+     "--hole-clearance-um",
+     "220.0",
+     "--hole-to-hole-um",
+     "250.0",
+     "--class-clearance-um",
+     "*diff*=1000.0"
+    ],
+    "workers": 13,
+    "grid_nx": 2273,
+    "grid_ny": 1265,
+    "grid_um": 79.375
+   },
+   {
+    "board": "k410t-devboard",
+    "routed": 1227,
+    "connections": 3231,
+    "measure": "kicad",
+    "off_board": 0,
+    "router_routed": 1239,
+    "seconds": 27.02,
+    "stopped_early": true,
+    "new_violations": 0,
+    "vias": 209,
+    "tracks": 2032,
+    "track_mm": 1720.4,
+    "expansions": 627605640,
+    "router_seconds": 26.27,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.001
+     },
+     {
+      "phase": "escape planning",
+      "seconds": 0.001
+     },
+     {
+      "phase": "static build",
+      "seconds": 1.695
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 24.107,
+      "expansions": 627605640,
+      "searches": 3283,
+      "coarse_expansions": 516627,
+      "batches": 1,
+      "batched_nets": 902,
+      "parallel_expansions": 627605640,
+      "repeats": {
+       "failed": 59,
+       "failed_expansions": 546410362,
+       "corridor_failed": 28,
+       "corridor_failed_expansions": 10953476,
+       "window_failed": 20,
+       "window_failed_expansions": 172556920,
+       "fallback_failed": 11,
+       "fallback_failed_expansions": 362899966,
+       "skipped_same": 2,
+       "skipped_interior": 7
+      }
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.221
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.001
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "export",
+      "seconds": 0.046
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.14
+     },
+     {
+      "phase": "finish escapes",
+      "seconds": 0.0
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.061
+     }
+    ],
+    "audit": {
+     "vias": 209,
+     "segments": 2032,
+     "right_angle_corners": 16,
+     "acute_corners": 1,
+     "stubs": 0,
+     "vias_in_smd_pads": 118,
+     "width_changes_neckdown": 2,
+     "width_changes_other": 0,
+     "track_mm": 1720.377,
+     "close_run_mm": 0.0
+    },
+    "clearance_min_ratio": 1.0461334444576051,
+    "tight_segment_share": 0.03789370078740158,
+    "new_drc_findings": [],
+    "peak_rss_kib": 9241936,
+    "ses_sha256": "988a62aab77c67aa146f3944e5c8f1595e25cd5c7e36e59392ada39f8afc88c8",
+    "dsn_sha256": "f93c3eac9e7a1905d4c0c60440b8842ffee8a8da48d16f88e08a8f36c1ec363d",
+    "baseline_drc": {
+     "hole_clearance": 8
+    },
+    "routed_drc": {
+     "hole_clearance": 8
+    },
+    "rule_arguments": [
+     "--edge-clearance-um",
+     "400.0",
+     "--min-clearance-um",
+     "200.0",
+     "--hole-clearance-um",
+     "200.0",
+     "--hole-to-hole-um",
+     "250.0"
+    ],
+    "workers": 11,
+    "grid_nx": 1925,
+    "grid_ny": 1925,
+    "grid_um": 62.5
+   },
+   {
+    "board": "lpddr4-test-board",
+    "routed": 1258,
+    "connections": 1331,
+    "measure": "kicad",
+    "off_board": 0,
+    "router_routed": 1258,
+    "seconds": 15.73,
+    "stopped_early": true,
+    "new_violations": 0,
+    "vias": 516,
+    "tracks": 2933,
+    "track_mm": 5388.0,
+    "expansions": 247263380,
+    "router_seconds": 15.42,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "escape planning",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.337
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 6.297,
+      "expansions": 152567755,
+      "searches": 2124,
+      "coarse_expansions": 132933,
+      "batches": 1,
+      "batched_nets": 325,
+      "parallel_expansions": 152567755,
+      "repeats": {
+       "failed": 108,
+       "failed_expansions": 138304963,
+       "corridor_failed": 48,
+       "corridor_failed_expansions": 1728474,
+       "window_failed": 48,
+       "window_failed_expansions": 11445477,
+       "fallback_failed": 12,
+       "fallback_failed_expansions": 125131012,
+       "skipped_interior": 36
+      }
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 0.712,
+      "expansions": 19264330,
+      "searches": 1853,
+      "coarse_expansions": 124462,
+      "batches": 4,
+      "batched_nets": 204,
+      "parallel_expansions": 19264330
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 0.646,
+      "expansions": 14875961,
+      "searches": 1750,
+      "coarse_expansions": 117238,
+      "batches": 4,
+      "batched_nets": 149,
+      "parallel_expansions": 14875961
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 0.598,
+      "expansions": 12402240,
+      "searches": 1666,
+      "coarse_expansions": 112250,
+      "batches": 4,
+      "batched_nets": 117,
+      "parallel_expansions": 12402240,
+      "repeats": {
+       "failed": 2,
+       "failed_expansions": 338,
+       "corridor_failed": 1,
+       "corridor_failed_expansions": 169,
+       "window_failed": 1,
+       "window_failed_expansions": 169,
+       "skipped_interior": 1
+      }
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 0.572,
+      "expansions": 8413430,
+      "searches": 1544,
+      "coarse_expansions": 89648,
+      "batches": 4,
+      "batched_nets": 74,
+      "parallel_expansions": 8413430,
+      "repeats": {
+       "failed": 2,
+       "failed_expansions": 338,
+       "corridor_failed": 1,
+       "corridor_failed_expansions": 169,
+       "window_failed": 1,
+       "window_failed_expansions": 169,
+       "skipped_interior": 1
+      }
+     },
+     {
+      "phase": "negotiate 6",
+      "seconds": 0.653,
+      "expansions": 6669182,
+      "searches": 1469,
+      "coarse_expansions": 72857,
+      "batches": 4,
+      "batched_nets": 49,
+      "parallel_expansions": 6669182,
+      "repeats": {
+       "failed": 10,
+       "failed_expansions": 6712,
+       "corridor_failed": 6,
+       "corridor_failed_expansions": 6036,
+       "window_failed": 4,
+       "window_failed_expansions": 676,
+       "skipped_interior": 4
+      }
+     },
+     {
+      "phase": "negotiate 7",
+      "seconds": 0.542,
+      "expansions": 6421553,
+      "searches": 1440,
+      "coarse_expansions": 101697,
+      "batches": 4,
+      "batched_nets": 32,
+      "parallel_expansions": 6421553,
+      "repeats": {
+       "failed": 13,
+       "failed_expansions": 4221,
+       "corridor_failed": 7,
+       "corridor_failed_expansions": 3207,
+       "window_failed": 6,
+       "window_failed_expansions": 1014,
+       "skipped_interior": 6
+      }
+     },
+     {
+      "phase": "negotiate 8",
+      "seconds": 0.481,
+      "expansions": 4614952,
+      "searches": 1373,
+      "coarse_expansions": 77600,
+      "batches": 4,
+      "batched_nets": 25,
+      "parallel_expansions": 4614952,
+      "repeats": {
+       "failed": 2,
+       "failed_expansions": 338,
+       "corridor_failed": 1,
+       "corridor_failed_expansions": 169,
+       "window_failed": 1,
+       "window_failed_expansions": 169,
+       "skipped_interior": 1
+      }
+     },
+     {
+      "phase": "endgame",
+      "seconds": 0.566,
+      "expansions": 2580812,
+      "searches": 390,
+      "coarse_expansions": 284732,
+      "repeats": {
+       "failed": 71,
+       "failed_expansions": 305390,
+       "corridor_failed": 42,
+       "corridor_failed_expansions": 290006,
+       "window_failed": 29,
+       "window_failed_expansions": 15384,
+       "skipped_interior": 29
+      }
+     },
+     {
+      "phase": "second chance",
+      "seconds": 3.936,
+      "expansions": 19453165,
+      "searches": 2578,
+      "coarse_expansions": 3436140,
+      "batches": 10,
+      "batched_nets": 134,
+      "parallel_expansions": 19035837,
+      "repeats": {
+       "failed": 163,
+       "failed_expansions": 198997,
+       "corridor_failed": 89,
+       "corridor_failed_expansions": 163198,
+       "window_failed": 74,
+       "window_failed_expansions": 35799,
+       "skipped_same": 6,
+       "skipped_interior": 68
+      }
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.002
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "export",
+      "seconds": 0.01
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.044
+     },
+     {
+      "phase": "finish escapes",
+      "seconds": 0.0
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.023
+     }
+    ],
+    "audit": {
+     "vias": 516,
+     "segments": 2933,
+     "right_angle_corners": 22,
+     "acute_corners": 6,
+     "stubs": 2,
+     "vias_in_smd_pads": 277,
+     "width_changes_neckdown": 0,
+     "width_changes_other": 0,
+     "track_mm": 5388.054,
+     "close_run_mm": 2.4
+    },
+    "clearance_min_ratio": 1.014213562373054,
+    "tight_segment_share": 0.07296283668598705,
+    "new_drc_findings": [],
+    "peak_rss_kib": 2894552,
+    "ses_sha256": "fb1aacf1457c532f2b6bd05c58bc8d8af7617e2ccdc40416682802adde5762bb",
+    "dsn_sha256": "f6370026c99afe5531eb7b8b497e83f825eefa4d8994c0d6adea72aff04471be",
+    "baseline_drc": {
+     "courtyards_overlap": 24
+    },
+    "routed_drc": {
+     "courtyards_overlap": 24
+    },
+    "rule_arguments": [
+     "--edge-clearance-um",
+     "50.0",
+     "--min-clearance-um",
+     "250.0",
+     "--hole-clearance-um",
+     "250.0",
+     "--hole-to-hole-um",
+     "250.0"
+    ],
+    "workers": 16,
+    "grid_nx": 1325,
+    "grid_ny": 1085,
+    "grid_um": 83.3333
+   },
+   {
+    "board": "polarfire-som",
+    "routed": 835,
+    "connections": 1667,
+    "measure": "kicad",
+    "off_board": 0,
+    "router_routed": 845,
+    "seconds": 16.07,
+    "stopped_early": true,
+    "new_violations": 0,
+    "vias": 342,
+    "tracks": 1721,
+    "track_mm": 1588.2,
+    "expansions": 464580582,
+    "router_seconds": 15.81,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.001
+     },
+     {
+      "phase": "escape planning",
+      "seconds": 0.0
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.635
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 8.188,
+      "expansions": 352518632,
+      "searches": 2493,
+      "coarse_expansions": 92830,
+      "batches": 1,
+      "batched_nets": 481,
+      "parallel_expansions": 352518632,
+      "repeats": {
+       "failed": 187,
+       "failed_expansions": 285657275,
+       "corridor_failed": 75,
+       "corridor_failed_expansions": 10491643,
+       "window_failed": 73,
+       "window_failed_expansions": 43484640,
+       "fallback_failed": 39,
+       "fallback_failed_expansions": 231680992,
+       "skipped_same": 7,
+       "skipped_interior": 25
+      }
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 2.53,
+      "expansions": 93239278,
+      "searches": 2167,
+      "coarse_expansions": 27229201,
+      "batches": 4,
+      "batched_nets": 408,
+      "parallel_expansions": 93239278,
+      "repeats": {
+       "failed": 10,
+       "failed_expansions": 604919,
+       "corridor_failed": 6,
+       "corridor_failed_expansions": 366299,
+       "window_failed": 4,
+       "window_failed_expansions": 238620,
+       "skipped_interior": 2
+      }
+     },
+     {
+      "phase": "endgame",
+      "seconds": 4.389,
+      "expansions": 18822672,
+      "searches": 1171,
+      "coarse_expansions": 1747734,
+      "repeats": {
+       "failed": 726,
+       "failed_expansions": 11503922,
+       "corridor_failed": 349,
+       "corridor_failed_expansions": 2693171,
+       "window_failed": 351,
+       "window_failed_expansions": 5050067,
+       "fallback_failed": 26,
+       "fallback_failed_expansions": 3760684,
+       "skipped_same": 3,
+       "skipped_interior": 319
+      }
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.001
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "export",
+      "seconds": 0.007
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.037
+     },
+     {
+      "phase": "finish escapes",
+      "seconds": 0.0
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.022
+     }
+    ],
+    "audit": {
+     "vias": 342,
+     "segments": 1721,
+     "right_angle_corners": 8,
+     "acute_corners": 4,
+     "stubs": 3,
+     "vias_in_smd_pads": 196,
+     "width_changes_neckdown": 0,
+     "width_changes_other": 0,
+     "track_mm": 1588.225,
+     "close_run_mm": 0.0
+    },
+    "clearance_min_ratio": 1.0087719298245104,
+    "tight_segment_share": 0.08832074375363161,
+    "new_drc_findings": [],
+    "peak_rss_kib": 3232408,
+    "ses_sha256": "d67898b91aa7d7a556f26ad7cc829a3614086176c726e23dee9809e7ff61ce4e",
+    "dsn_sha256": "9696f2d744c80f2d28c6e29e10225876d3a12e02abb647829fdd397143022d83",
+    "baseline_drc": {
+     "courtyards_overlap": 2
+    },
+    "routed_drc": {
+     "courtyards_overlap": 2
+    },
+    "rule_arguments": [
+     "--edge-clearance-um",
+     "300.0",
+     "--min-clearance-um",
+     "190.0",
+     "--hole-clearance-um",
+     "190.0",
+     "--hole-to-hole-um",
+     "254.0"
+    ],
+    "workers": 16,
+    "grid_nx": 830,
+    "grid_ny": 605,
+    "grid_um": 66.6667
+   },
+   {
+    "board": "data-center-rdimm-ddr4-tester",
+    "routed": 1330,
+    "connections": 2209,
+    "measure": "kicad",
+    "off_board": 0,
+    "router_routed": 1348,
+    "seconds": 17.13,
+    "stopped_early": true,
+    "new_violations": 0,
+    "vias": 372,
+    "tracks": 2619,
+    "track_mm": 5594.4,
+    "expansions": 447237475,
+    "router_seconds": 16.71,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.017
+     },
+     {
+      "phase": "escape planning",
+      "seconds": 0.001
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.965
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 3.807,
+      "expansions": 174005072,
+      "searches": 3795,
+      "coarse_expansions": 830989,
+      "batches": 1,
+      "batched_nets": 617,
+      "parallel_expansions": 174005072
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 7.066,
+      "expansions": 248224218,
+      "searches": 3044,
+      "coarse_expansions": 624001,
+      "batches": 3,
+      "batched_nets": 394,
+      "parallel_expansions": 248224218
+     },
+     {
+      "phase": "endgame",
+      "seconds": 4.617,
+      "expansions": 25008185,
+      "searches": 149,
+      "coarse_expansions": 7419668,
+      "repeats": {
+       "failed": 66,
+       "failed_expansions": 2026048,
+       "corridor_failed": 33,
+       "corridor_failed_expansions": 754976,
+       "window_failed": 33,
+       "window_failed_expansions": 1271072,
+       "skipped_interior": 33
+      }
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.001
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "export",
+      "seconds": 0.031
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.16
+     },
+     {
+      "phase": "finish escapes",
+      "seconds": 0.0
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.042
+     }
+    ],
+    "audit": {
+     "vias": 372,
+     "segments": 2619,
+     "right_angle_corners": 11,
+     "acute_corners": 3,
+     "stubs": 2,
+     "vias_in_smd_pads": 188,
+     "width_changes_neckdown": 0,
+     "width_changes_other": 0,
+     "track_mm": 5594.386,
+     "close_run_mm": 0.0
+    },
+    "clearance_min_ratio": 1.1128472222222223,
+    "tight_segment_share": 0,
+    "new_drc_findings": [],
+    "peak_rss_kib": 5049128,
+    "ses_sha256": "14b109bd7a336d5e8134fa8ab6b4b9dbb8fab3161a7d93312da6c9f4089c3c6f",
+    "dsn_sha256": "aff890239915788b71937dabb85d1396c41dc4a0745b5211226a5cd18c903588",
+    "baseline_drc": {},
+    "routed_drc": {},
+    "rule_arguments": [
+     "--edge-clearance-um",
+     "49.99999999999999",
+     "--min-clearance-um",
+     "0.0",
+     "--hole-clearance-um",
+     "150.0",
+     "--hole-to-hole-um",
+     "250.0",
+     "--class-clearance-um",
+     "40Ohm-se_DQ=100.0"
+    ],
+    "workers": 9,
+    "grid_nx": 2785,
+    "grid_ny": 1642,
+    "grid_um": 55
+   },
+   {
+    "board": "data-center-rdimm-ddr5-tester",
+    "routed": 1285,
+    "connections": 2544,
+    "measure": "kicad",
+    "off_board": 0,
+    "router_routed": 1289,
+    "seconds": 18.05,
+    "stopped_early": true,
+    "new_violations": 0,
+    "vias": 433,
+    "tracks": 2192,
+    "track_mm": 5285.4,
+    "expansions": 398916268,
+    "router_seconds": 17.61,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.001
+     },
+     {
+      "phase": "escape planning",
+      "seconds": 0.001
+     },
+     {
+      "phase": "static build",
+      "seconds": 1.78
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 3.838,
+      "expansions": 156146184,
+      "searches": 4072,
+      "coarse_expansions": 1106764,
+      "batches": 1,
+      "batched_nets": 657,
+      "parallel_expansions": 156146184
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 7.068,
+      "expansions": 221801221,
+      "searches": 3563,
+      "coarse_expansions": 941822,
+      "batches": 4,
+      "batched_nets": 522,
+      "parallel_expansions": 221801221
+     },
+     {
+      "phase": "endgame",
+      "seconds": 4.754,
+      "expansions": 20968863,
+      "searches": 200,
+      "coarse_expansions": 5617792,
+      "repeats": {
+       "failed": 97,
+       "failed_expansions": 1355158,
+       "corridor_failed": 48,
+       "corridor_failed_expansions": 666674,
+       "window_failed": 48,
+       "window_failed_expansions": 680292,
+       "fallback_failed": 1,
+       "fallback_failed_expansions": 8192,
+       "skipped_interior": 47
+      }
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.002
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "export",
+      "seconds": 0.053
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.086
+     },
+     {
+      "phase": "finish escapes",
+      "seconds": 0.0
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.028
+     }
+    ],
+    "audit": {
+     "vias": 433,
+     "segments": 2192,
+     "right_angle_corners": 11,
+     "acute_corners": 2,
+     "stubs": 4,
+     "vias_in_smd_pads": 216,
+     "width_changes_neckdown": 0,
+     "width_changes_other": 0,
+     "track_mm": 5285.399,
+     "close_run_mm": 0.0
+    },
+    "clearance_min_ratio": 1.0235878658542725,
+    "tight_segment_share": 0.0013686131386861315,
+    "new_drc_findings": [],
+    "peak_rss_kib": 5012648,
+    "ses_sha256": "db1cd00fb2e208f98bc004a1edd1ff80b059ecf74e02fbd6f6d2eebb9201c1e6",
+    "dsn_sha256": "7a261e2872a317e8344a7f99cfe8dad90849351677fad16def647cff083753c0",
+    "baseline_drc": {},
+    "routed_drc": {},
+    "rule_arguments": [
+     "--edge-clearance-um",
+     "200.0",
+     "--min-clearance-um",
+     "100.0",
+     "--hole-clearance-um",
+     "150.0",
+     "--hole-to-hole-um",
+     "250.0"
+    ],
+    "workers": 8,
+    "grid_nx": 2805,
+    "grid_ny": 1748,
+    "grid_um": 58.9335
+   }
+  ]
+ },
+ "compiler": "Clang 18.1.3, C++20, Ninja Release, -O3 -DNDEBUG -ffp-contract=off -Werror",
+ "series": "large-boards",
+ "synthetic": false,
+ "corpus": {
+  "name": "large",
+  "source": "Antmicro, Apache-2.0. See large-sources.json for commits and checksums",
+  "synthetic": false,
+  "boards": [
+   {
+    "board": "jetson-agx-thor-baseboard",
+    "file": "jetson-agx-thor-baseboard/jetson-agx-thor-baseboard.kicad_pcb",
+    "layers": 10,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 0
+     },
+     {
+      "name": "85Ohm-diff_DP",
+      "track_width_mm": null,
+      "clearance_mm": null,
+      "patterns": 0
+     },
+     {
+      "name": "85Ohm-diff_PCIE",
+      "track_width_mm": null,
+      "clearance_mm": null,
+      "patterns": 0
+     },
+     {
+      "name": "85Ohm-diff_SFI",
+      "track_width_mm": null,
+      "clearance_mm": null,
+      "patterns": 0
+     },
+     {
+      "name": "85Ohm-diff_USB_SS",
+      "track_width_mm": null,
+      "clearance_mm": null,
+      "patterns": 0
+     },
+     {
+      "name": "90Ohm-diff_CSI",
+      "track_width_mm": null,
+      "clearance_mm": null,
+      "patterns": 0
+     },
+     {
+      "name": "90Ohm-diff_USB_2.0",
+      "track_width_mm": null,
+      "clearance_mm": null,
+      "patterns": 0
+     }
+    ],
+    "rule_floors": [
+     "--class-clearance-um",
+     "*diff*=1000.0"
+    ],
+    "rule_notes": [
+     "rule '(85_ohm_inner': track_width has no minimum; not applied",
+     "rule '(85_ohm_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '(85_ohm_outer': track_width has no minimum; not applied",
+     "rule '(85_ohm_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '(90_ohm_inner': track_width has no minimum; not applied",
+     "rule '(90_ohm_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '(90_ohm_outer': track_width has no minimum; not applied",
+     "rule '(90_ohm_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it"
+    ],
+    "largest_clearance_mm": 1.0,
+    "widest_track_mm": 0.1,
+    "pours": {
+     "zones": 109,
+     "nets": [
+      "+1V15",
+      "+1V8",
+      "+20V",
+      "+3V3",
+      "+5V",
+      "+5V_AON",
+      "+5V_SOM",
+      "/CSI/CSIA_3V3",
+      "/CSI/CSIA_5V",
+      "/CSI/CSIB_3V3",
+      "/CSI/CSIB_5V",
+      "/DCDC/12V_OUT",
+      "/DCDC/12V_SW",
+      "/DCDC/16V_OUT",
+      "/DCDC/16V_SW",
+      "/DCDC/1V15_OUT",
+      "/DCDC/1V15_SW",
+      "/DCDC/1V8_SW",
+      "/DCDC/20V_OUT",
+      "/DCDC/20V_SW",
+      "/DCDC/3V3_OUT",
+      "/DCDC/3V3_SW",
+      "/DCDC/5V_OUT",
+      "/DCDC/5V_SW",
+      "/DCDC/5V_{AON}_OUT",
+      "/DCDC/5V_{AON}_SW",
+      "/DCDC/FAN_DCDC_BST",
+      "/DCDC/FAN_DCDC_SW",
+      "/Expansion connector/+12V_FMC",
+      "/Expansion connector/+3V3_FMC",
+      "/Expansion connector/+5V_FMC",
+      "/Expansion connector/+VCC_FMC",
+      "/Expansion connector/+V_{ADJ}",
+      "/M.2/3V3_M2",
+      "/Power/USBPD1_HV",
+      "/Power/USBPD2_HV",
+      "/Recovery USB/USBC2_VBUS",
+      "/SFP/SH",
+      "/USB DP Alt mode/USBC1_VBUS",
+      "/USB Debug, PD/USBC0_VBUS",
+      "/USB Hub/USBC3_VBUS",
+      "/USB Hub/USBC4_VBUS",
+      "FAN_VDD_REG",
+      "GND",
+      "Net-(Q9-D)",
+      "SYS_VIN_HV",
+      "VCC",
+      "VCC_IN",
+      "VCC_NO_OVP"
+     ]
+    },
+    "keep_pours": false,
+    "benchmark_rules": {
+     "source_scope": "same-layer zones only, except USB (200 nets)",
+     "router_scope": "all copper for *diff*, including 93 USB nets (293 nets)",
+     "clearance_um": 1000,
+     "source_project_sha256": "3a9efcc37ae6f7aecef16c51e7f40336acd54546a8a684dc3f6701183697ee4e",
+     "export_project_sha256": "3a9efcc37ae6f7aecef16c51e7f40336acd54546a8a684dc3f6701183697ee4e"
+    },
+    "extra_copper_floor_um": {
+     "source": 100.0,
+     "applied": 220.0,
+     "reason": "Use the hole clearance as the minimum copper clearance after the first DRC check."
+    }
+   },
+   {
+    "board": "k410t-devboard",
+    "file": "kintex-410t-devboard/k410t-devboard.kicad_pcb",
+    "layers": 10,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 0
+     },
+     {
+      "name": "100Ohm-diff",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 30
+     },
+     {
+      "name": "40Ohm-se_DQ",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 36
+     },
+     {
+      "name": "50Ohm-se",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 107
+     },
+     {
+      "name": "80Ohm-diff_DQS",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 4
+     },
+     {
+      "name": "85Ohm-diff_PCIe",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 64
+     },
+     {
+      "name": "90Ohm-diff",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 60
+     },
+     {
+      "name": "POE",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.26,
+      "patterns": 8
+     },
+     {
+      "name": "Supply",
+      "track_width_mm": 0.4,
+      "clearance_mm": 0.1,
+      "patterns": 18
+     }
+    ],
+    "rule_floors": [],
+    "rule_notes": [
+     "rule 'DDR_40OHM_SE_outer': track_width has no minimum; not applied",
+     "rule 'DDR_40OHM_SE_outer': clearance has no minimum; not applied",
+     "rule 'DDR_40OHM_SE_inner': track_width has no minimum; not applied",
+     "rule 'DDR_40OHM_SE_inner': clearance has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_outer': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_80OHM_diff_outer': clearance has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_inner': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_80OHM_diff_inner': clearance has no minimum; not applied",
+     "rule '50OHM_SE_outer': track_width has no minimum; not applied",
+     "rule '50OHM_SE_outer': clearance has no minimum; not applied",
+     "rule '50OHM_SE_inner': track_width has no minimum; not applied",
+     "rule '50OHM_SE_inner': clearance has no minimum; not applied",
+     "rule '100OHM_diff_outer': track_width has no minimum; not applied",
+     "rule '100OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '100OHM_diff_outer': clearance has no minimum; not applied",
+     "rule '100OHM_diff_inner': track_width has no minimum; not applied",
+     "rule '100OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '100OHM_diff_inner': clearance has no minimum; not applied",
+     "rule 'diff_BGA_fanout': track_width has no minimum; not applied",
+     "rule 'diff_BGA_fanout': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'diff_BGA_fanout': clearance has no minimum; not applied",
+     "rule '9OHM_diff_outer': track_width has no minimum; not applied",
+     "rule '9OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '9OHM_diff_outer': clearance has no minimum; not applied",
+     "rule '90OHM_diff_inner': track_width has no minimum; not applied",
+     "rule '90OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '90OHM_diff_inner': clearance has no minimum; not applied",
+     "rule '90OHM_diff_inner': track_width has no minimum; not applied",
+     "rule '90OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '90OHM_diff_inner': clearance has no minimum; not applied",
+     "rule '85OHM_diff_outer': track_width has no minimum; not applied",
+     "rule '85OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '85OHM_diff_outer': clearance has no minimum; not applied",
+     "rule '85OHM_diff_inner': track_width has no minimum; not applied",
+     "rule '85OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '85OHM_diff_inner': clearance has no minimum; not applied",
+     "rule '85OHM_diff_FMC_fanout_outer': track_width has no minimum; not applied",
+     "rule '85OHM_diff_FMC_fanout_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '85OHM_diff_FMC_fanout_outer': clearance has no minimum; not applied"
+    ],
+    "largest_clearance_mm": 0.26,
+    "widest_track_mm": 0.4,
+    "pours": {
+     "zones": 98,
+     "nets": [
+      "+0V675_VREF",
+      "+0V675_VTT",
+      "+1V0",
+      "+1V0_MGTAVCC",
+      "+1V2",
+      "+1V2_MGTAVTT",
+      "+1V35",
+      "+1V8",
+      "+3V3",
+      "+5V",
+      "/DC-DC Converters/1V0_BS",
+      "/DC-DC Converters/1V0_REG",
+      "/DC-DC Converters/1V0_SW",
+      "/DC-DC Converters/1V2_local",
+      "/DC-DC Converters/1V35_local",
+      "/DC-DC Converters/1V7",
+      "/DC-DC Converters/1V7_local",
+      "/DC-DC Converters/1V8_local",
+      "/DC-DC Converters/3V3_local",
+      "/DC-DC Converters/3V3_local_2",
+      "/DC-DC Converters/5V_local",
+      "/DC-DC Converters/MGTAVCC_local",
+      "/DC-DC Converters/MGTAVTT_OUT",
+      "/DC-DC Converters/POE_DC",
+      "/DC-DC Converters/VDDR_VTT",
+      "/HDMI + Ethernet/ETH_3V3",
+      "/HDMI + Ethernet/ETH_CONN_SH",
+      "/Power supply/DC_IN",
+      "/Power supply/PD_VBUS",
+      "/Power supply/USB_DBG_PD.VBUS",
+      "/Power supply/USB_PD_VBUS",
+      "/Power supply/VDD",
+      "/Power supply/VSS",
+      "12P0V",
+      "GND",
+      "GNDD",
+      "Net-(F1-Pad1)",
+      "VCC_USR_A",
+      "VCC_USR_B",
+      "VDC"
+     ]
+    },
+    "keep_pours": false,
+    "extra_copper_floor_um": {
+     "source": 100.0,
+     "applied": 200.0,
+     "reason": "Use the hole clearance as the minimum copper clearance after the first DRC check."
+    }
+   },
+   {
+    "board": "lpddr4-test-board",
+    "file": "lpddr4-test-board/lpddr4-test-board.kicad_pcb",
+    "layers": 8,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.125,
+      "patterns": 0
+     },
+     {
+      "name": "50Ohm-se_LPDDR4_DQ",
+      "track_width_mm": 0.182,
+      "clearance_mm": 0.125,
+      "patterns": 0
+     },
+     {
+      "name": "80Ohm-diff_LPDDR4_DQS",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.125,
+      "patterns": 0
+     },
+     {
+      "name": "USB",
+      "track_width_mm": 0.15,
+      "clearance_mm": 0.125,
+      "patterns": 0
+     },
+     {
+      "name": "Z=100",
+      "track_width_mm": 0.14,
+      "clearance_mm": 0.125,
+      "patterns": 0
+     }
+    ],
+    "rule_floors": [],
+    "rule_notes": [],
+    "largest_clearance_mm": 0.125,
+    "widest_track_mm": 0.182,
+    "pours": {
+     "zones": 77,
+     "nets": [
+      "/Interfaces/1V8_FT",
+      "/Supply/0V6_REG",
+      "/Supply/1V0_REG",
+      "/Supply/1V0_SW",
+      "/Supply/1V1_REG",
+      "/Supply/1V1_SW",
+      "/Supply/1V2_REG",
+      "/Supply/1V2_SW",
+      "/Supply/1V8_REG",
+      "/Supply/1V8_SW",
+      "/Supply/3V3_REG",
+      "/Supply/3V3_SW",
+      "/Supply/VDD1V8",
+      "/Supply/VDD1_SW",
+      "/Supply/VDD2_SW",
+      "/Supply/VDDQ_0V6",
+      "0V6_DDR",
+      "1V0_SYS",
+      "1V1_DDR",
+      "1V1_SYS",
+      "1V2_SYS",
+      "1V8_DDR",
+      "1V8_SYS",
+      "3V3_SYS",
+      "GND",
+      "Net-(C141-Pad1)",
+      "Net-(IC2-SW)",
+      "Net-(J6-Pad1)",
+      "VCC5V0_INT",
+      "VDD1V1",
+      "VDDQ",
+      "VIN"
+     ]
+    },
+    "keep_pours": false,
+    "extra_copper_floor_um": {
+     "source": 100.0,
+     "applied": 250.0,
+     "reason": "Use the hole clearance as the minimum copper clearance after the first DRC check."
+    }
+   },
+   {
+    "board": "polarfire-som",
+    "file": "polarfire-som/polarfire-som.kicad_pcb",
+    "layers": 14,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.09,
+      "clearance_mm": 0.09,
+      "patterns": 0
+     },
+     {
+      "name": "100Ohm-diff",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.09,
+      "patterns": 11
+     },
+     {
+      "name": "40Ohm-se_DQ",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.09,
+      "patterns": 0
+     },
+     {
+      "name": "50Ohm-se",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.09,
+      "patterns": 14
+     },
+     {
+      "name": "80Ohm-diff_DQS",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.09,
+      "patterns": 0
+     },
+     {
+      "name": "85Ohm-diff_PCIe",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.09,
+      "patterns": 4
+     },
+     {
+      "name": "90Ohm-diff",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.09,
+      "patterns": 7
+     },
+     {
+      "name": "POE",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.26,
+      "patterns": 0
+     },
+     {
+      "name": "Supply",
+      "track_width_mm": 0.4,
+      "clearance_mm": 0.1,
+      "patterns": 0
+     }
+    ],
+    "rule_floors": [],
+    "rule_notes": [
+     "rule '50OHM_SE_outer': track_width has no minimum; not applied",
+     "rule '50OHM_SE_outer': clearance has no minimum; not applied",
+     "rule '50OHM_SE_inner': track_width has no minimum; not applied",
+     "rule '50OHM_SE_inner': clearance has no minimum; not applied",
+     "rule '100OHM_diff_outer': track_width has no minimum; not applied",
+     "rule '100OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '100OHM_diff_outer': clearance has no minimum; not applied",
+     "rule '100OHM_diff_inner': track_width has no minimum; not applied",
+     "rule '100OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '100OHM_diff_inner': clearance has no minimum; not applied",
+     "rule '9OHM_diff_outer': track_width has no minimum; not applied",
+     "rule '9OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '9OHM_diff_outer': clearance has no minimum; not applied",
+     "rule '90OHM_diff_inner': track_width has no minimum; not applied",
+     "rule '90OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '90OHM_diff_inner': clearance has no minimum; not applied",
+     "rule '85OHM_diff_outer': track_width has no minimum; not applied",
+     "rule '85OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '85OHM_diff_outer': clearance has no minimum; not applied",
+     "rule '85OHM_diff_inner': track_width has no minimum; not applied",
+     "rule '85OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '85OHM_diff_inner': clearance has no minimum; not applied"
+    ],
+    "largest_clearance_mm": 0.26,
+    "widest_track_mm": 0.4,
+    "pours": {
+     "zones": 65,
+     "nets": [
+      "+1V05",
+      "+1V1",
+      "+1V2",
+      "+1V8",
+      "+2V5",
+      "+3V3",
+      "+5V",
+      "/Supply/1V05_REG",
+      "/Supply/1V05_SW",
+      "/Supply/SENSE1_P",
+      "/Supply/SENSE2_P",
+      "/Supply/SENSE3_P",
+      "/Supply/SENSE4_P",
+      "GND",
+      "Net-(Q3-D)",
+      "Net-(U7-SW1)",
+      "Net-(U7-SW2)",
+      "Net-(U7-SW3)",
+      "Net-(U7-SW4)",
+      "SD_VDD",
+      "VDD",
+      "VDDAUX"
+     ]
+    },
+    "keep_pours": false,
+    "benchmark_rules": {
+     "scope": "temporary project, all nine through via classes",
+     "source_drill_um": 100,
+     "export_drill_um": 150,
+     "pad_um": 450,
+     "source_project_sha256": "7fe981005e41954872f7c3d75d091374ccc3207ab2cda9c1ebc170c775721215",
+     "export_project_sha256": "35d88b8845841ceddaa9cb45dc7aea78065a6733bc09d60b5863ba5d5dfd01b7"
+    },
+    "extra_copper_floor_um": {
+     "source": 90.0,
+     "applied": 190.0,
+     "reason": "Use the hole clearance as the minimum copper clearance after the first DRC check."
+    }
+   },
+   {
+    "board": "data-center-rdimm-ddr4-tester",
+    "file": "rdimm-ddr4-tester/data-center-rdimm-ddr4-tester.kicad_pcb",
+    "layers": 12,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.12,
+      "clearance_mm": 0.09,
+      "patterns": 0
+     },
+     {
+      "name": "100Ohm-diff",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 0
+     },
+     {
+      "name": "40Ohm-se_DQ",
+      "track_width_mm": 0.2,
+      "clearance_mm": 0.1,
+      "patterns": 0
+     },
+     {
+      "name": "50Ohm-se",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 0
+     },
+     {
+      "name": "80Ohm-diff_DQS",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 0
+     },
+     {
+      "name": "85Ohm-diff_PCIe",
+      "track_width_mm": 0.11,
+      "clearance_mm": 0.09,
+      "patterns": 0
+     },
+     {
+      "name": "90Ohm-diff_FMC",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 0
+     },
+     {
+      "name": "90Ohm-diff_USB",
+      "track_width_mm": 0.15,
+      "clearance_mm": 0.13,
+      "patterns": 0
+     },
+     {
+      "name": "POE",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.33,
+      "patterns": 0
+     }
+    ],
+    "rule_floors": [
+     "--class-clearance-um",
+     "40Ohm-se_DQ=100.0"
+    ],
+    "rule_notes": [
+     "rule 'PCIe_85Ohm_in2': track_width has no minimum; not applied",
+     "rule 'PCIe_85Ohm_in2': clearance has no minimum; not applied",
+     "rule 'PCIe_85Ohm_in2': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'PCIe_85Ohm_in2_BGA': track_width has no minimum; not applied",
+     "rule 'PCIe_85Ohm_in2_BGA': clearance has no minimum; not applied",
+     "rule 'PCIe_85Ohm_in2_BGA': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'PCIe_85Ohm_in9': track_width has no minimum; not applied",
+     "rule 'PCIe_85Ohm_in9': clearance has no minimum; not applied",
+     "rule 'PCIe_85Ohm_in9': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'PCIe_85Ohm_in9_BGA': track_width has no minimum; not applied",
+     "rule 'PCIe_85Ohm_in9_BGA': clearance has no minimum; not applied",
+     "rule 'PCIe_85Ohm_in9_BGA': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'PCIe_85Ohm_in5': track_width has no minimum; not applied",
+     "rule 'PCIe_85Ohm_in5': clearance has no minimum; not applied",
+     "rule 'PCIe_85Ohm_in5': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'PCIe_85Ohm_in5_BGA': track_width has no minimum; not applied",
+     "rule 'PCIe_85Ohm_in5_BGA': clearance has no minimum; not applied",
+     "rule 'PCIe_85Ohm_in5_BGA': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'PCIe_85Ohm_outer_BGA': track_width has no minimum; not applied",
+     "rule 'PCIe_85Ohm_outer_BGA': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'PCIe_85Ohm_outer_BGA': clearance has no minimum; not applied",
+     "rule 'PCIe_85Ohm_outer': track_width has no minimum; not applied",
+     "rule 'PCIe_85Ohm_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'PCIe_85Ohm_outer': clearance has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_outer': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_80OHM_diff_outer': clearance has no minimum; not applied",
+     "rule 'DDR_40OHM_SE_outer': track_width has no minimum; not applied",
+     "rule 'DDR_40OHM_SE_outer': clearance has no minimum; not applied",
+     "rule 'DDR_50OHM_SE_BGA_L5': track_width has no minimum; not applied",
+     "rule 'DDR_50OHM_SE_BGA_L5': clearance has no minimum; not applied",
+     "rule 'DDR_100OHM_diff_BGA_L5': track_width has no minimum; not applied",
+     "rule 'DDR_100OHM_diff_BGA_L5': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_100OHM_diff_BGA_L5': clearance has no minimum; not applied",
+     "rule 'DDR_40OHM_SE_L5': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_L5': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_L5': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_80OHM_diff_L5': clearance has no minimum; not applied",
+     "rule 'DDR_50OHM_SE_BGA_L2': track_width has no minimum; not applied",
+     "rule 'DDR_50OHM_SE_BGA_L2': clearance has no minimum; not applied",
+     "rule 'DDR_100OHM_diff_BGA_L2': track_width has no minimum; not applied",
+     "rule 'DDR_100OHM_diff_BGA_L2': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_100OHM_diff_BGA_L2': clearance has no minimum; not applied",
+     "rule 'DDR_40OHM_SE_L2': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_L2': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_L2': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_80OHM_diff_L2': clearance has no minimum; not applied",
+     "rule 'DDR_50OHM_SE_BGA_L9': track_width has no minimum; not applied",
+     "rule 'DDR_50OHM_SE_BGA_L9': clearance has no minimum; not applied",
+     "rule 'DDR_100OHM_diff_BGA_L9': track_width has no minimum; not applied",
+     "rule 'DDR_100OHM_diff_BGA_L9': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_100OHM_diff_BGA_L9': clearance has no minimum; not applied",
+     "rule 'DDR_40OHM_SE_L9': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_L9': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_L9': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_80OHM_diff_L9': clearance has no minimum; not applied",
+     "rule 'DDR_50OHM_SE_BGA_L7': track_width has no minimum; not applied",
+     "rule 'DDR_50OHM_SE_BGA_L7': clearance has no minimum; not applied",
+     "rule 'DDR_100OHM_diff_BGA_L7': track_width has no minimum; not applied",
+     "rule 'DDR_100OHM_diff_BGA_L7': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_100OHM_diff_BGA_L7': clearance has no minimum; not applied",
+     "rule 'DDR_40OHM_SE_L7': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_L7': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_L7': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_80OHM_diff_L7': clearance has no minimum; not applied",
+     "rule 'FMC_90OHM_diff_inner_BGA': track_width has no minimum; not applied",
+     "rule 'FMC_90OHM_diff_inner_BGA': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'FMC_90OHM_diff_inner_BGA': clearance has no minimum; not applied"
+    ],
+    "largest_clearance_mm": 0.33,
+    "widest_track_mm": 0.2,
+    "pours": {
+     "zones": 116,
+     "nets": [
+      "/Ethernet/AVDDL_PLL",
+      "/Ethernet/PAIR_12",
+      "/Ethernet/PAIR_36",
+      "/Ethernet/VDD",
+      "/Ethernet/VSS",
+      "/Supply/VTTREF",
+      "/Supply/VTT_CNTL",
+      "12P0V",
+      "1V0_SYS",
+      "1V2_SYS",
+      "1V8_FT",
+      "1V8_SYS",
+      "3V3_SYS",
+      "5V0_SYS",
+      "GND",
+      "GNDD",
+      "NC",
+      "Net-(IC1-SW)",
+      "Net-(U12-BST)",
+      "Net-(U12-FB)",
+      "Net-(U12-SW)",
+      "Net-(U2-BST)",
+      "Net-(U2-SW)",
+      "Net-(U2-SW_VPP)",
+      "Net-(U2-VTTSNS)",
+      "Net-(U4-BST)",
+      "Net-(U4-FB)",
+      "Net-(U4-SW)",
+      "Net-(U5-SW)",
+      "Net-(U9-BST)",
+      "Net-(U9-FB)",
+      "Net-(U9-SW)",
+      "VCC0V6",
+      "VCC1V0",
+      "VCC1V2",
+      "VCC1V8",
+      "VCC2V5",
+      "VCC3V3",
+      "VCC5V0",
+      "VDD1V2",
+      "VDDQ",
+      "VIN",
+      "VIN_POE",
+      "VIN_RAW",
+      "VPP",
+      "VTT"
+     ]
+    },
+    "keep_pours": false
+   },
+   {
+    "board": "data-center-rdimm-ddr5-tester",
+    "file": "rdimm-ddr5-tester/data-center-rdimm-ddr5-tester.kicad_pcb",
+    "layers": 12,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 0
+     },
+     {
+      "name": "100Ohm-diff",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 25
+     },
+     {
+      "name": "12V",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.2,
+      "patterns": 4
+     },
+     {
+      "name": "40Ohm-se_DQ",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 3
+     },
+     {
+      "name": "50Ohm-se",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 47
+     },
+     {
+      "name": "80Ohm-diff_DQS",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 1
+     },
+     {
+      "name": "85Ohm-diff_PCIe",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 30
+     },
+     {
+      "name": "90Ohm-diff",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 2
+     },
+     {
+      "name": "Supply",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 42
+     },
+     {
+      "name": "tunning",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.15,
+      "patterns": 0
+     }
+    ],
+    "rule_floors": [],
+    "rule_notes": [
+     "rule '50OHM_SE_outer': track_width has no minimum; not applied",
+     "rule '50OHM_SE_outer': clearance has no minimum; not applied",
+     "rule '50OHM_SE_inner': track_width has no minimum; not applied",
+     "rule '50OHM_SE_inner': clearance has no minimum; not applied",
+     "rule 'PCIe_85Ohm_outer': track_width has no minimum; not applied",
+     "rule 'PCIe_85Ohm_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'PCIe_85Ohm_outer': clearance has no minimum; not applied",
+     "rule 'PCIe_85Ohm_outer_FPGA': track_width has no minimum; not applied",
+     "rule 'PCIe_85Ohm_outer_FPGA': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'PCIe_85Ohm_outer_FPGA': clearance has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_outer': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_80OHM_diff_outer': clearance has no minimum; not applied",
+     "rule 'DDR_40OHM_SE_outer': track_width has no minimum; not applied",
+     "rule 'DDR_40OHM_SE_outer': clearance has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_inner': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_80OHM_diff_inner': clearance has no minimum; not applied",
+     "rule 'DDR_40OHM_SE_inner': track_width has no minimum; not applied",
+     "rule 'DDR_40OHM_SE_inner': clearance has no minimum; not applied",
+     "rule '100OHM_diff_inner': track_width has no minimum; not applied",
+     "rule '100OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '100OHM_diff_inner': clearance has no minimum; not applied",
+     "rule '100OHM_diff_outer': track_width has no minimum; not applied",
+     "rule '100OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '100OHM_diff_outer': clearance has no minimum; not applied",
+     "rule '90OHM_diff_outer': track_width has no minimum; not applied",
+     "rule '90OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '90OHM_diff_outer': clearance has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_inner': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_80OHM_diff_inner': clearance has no minimum; not applied"
+    ],
+    "largest_clearance_mm": 0.2,
+    "widest_track_mm": 0.1,
+    "pours": {
+     "zones": 100,
+     "nets": [
+      "+0V85",
+      "+0V9_MGTAVCC",
+      "+12V",
+      "+1V2",
+      "+1V2_MGTAVTT",
+      "+1V8",
+      "+1V8_MGTVCCAUX",
+      "+3V3",
+      "+3V3_AON",
+      "+5V",
+      "/DDR5 RDIMM/VIN_BULK",
+      "/DDR5 RDIMM/VIN_MGMT",
+      "/Debug FTDI + VNA/FTDI_3V3",
+      "/HDMI + SD Card/HDMI_VDD",
+      "/HDMI + SD Card/VCCB",
+      "/Supply/12V_PCIE_fused",
+      "/Supply/12V_aux",
+      "/Supply/12V_aux_fused",
+      "/Supply/DC-DC AUX, MGT/1V8_local",
+      "/Supply/DC-DC AUX, MGT/MGTAVCCAUX_local",
+      "/Supply/DC-DC AUX, MGT/MGTAVCC_local",
+      "/Supply/DC-DC AUX, MGT/MGTAVTT_local",
+      "/Supply/DC-DC IO/1V2_local",
+      "/Supply/DC-DC IO/3V3_local",
+      "/Supply/DC-DC IO/5V_local",
+      "/Supply/DC-DC IO/VDDQ_local",
+      "/Supply/DC-DC VCCINT/0V85_REG0",
+      "/Supply/DC-DC VCCINT/0V85_REG1",
+      "/Supply/DC-DC VCCINT/V_{CC}",
+      "GND",
+      "Net-(C215-Pad2)",
+      "Net-(C216-Pad2)",
+      "Net-(Q29-D)",
+      "Net-(U36-BST)",
+      "Net-(U4-BST)",
+      "VDC",
+      "VDDQ"
+     ]
+    },
+    "keep_pours": false
+   }
+  ]
+ },
+ "binary_sha256": "115211f26421976f96146ea26b8ea3da502dd3b22b704902c90bc02fd9e6fbc6"
+}

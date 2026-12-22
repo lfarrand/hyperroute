@@ -1,0 +1,270 @@
+{
+  "schema_version": 1,
+  "description": "Primary-source still-air measured boards and JEDEC package plausibility boards for HyperRoute Plan Item 155.",
+  "forced_air_note": "The fixtures exclude the forced-air measurements at 1, 2 and 4 m/s in Eveloy (2003), Table 3.13 and Stage 3.",
+  "cases": [
+    {
+      "id": "eveloy_so8_jesd51_3_1s0p",
+      "title": "Eveloy (2003) SO-8 on EIA/JESD51-3 (1s0p) test PCB in still air",
+      "category": "measured_validation",
+      "calibration_only": false,
+      "plausibility_only": false,
+      "board_file": "boards/eveloy_so8_jesd51_3_1s0p.json",
+      "primary_source": {
+        "authors": "Valerie C. Eveloy (incorporating experimental measurements by J. Lohan, P. Rodgers, M. R. D. Davies, P. Tiilikka, C.-M. Fager, and J. Rantala)",
+        "year": 2003,
+        "title": "An Experimental Assessment of Computational Fluid Dynamics Predictive Accuracy for Electronic Component Operational Temperature",
+        "publication": "Ph.D. Thesis, School of Mechanical and Manufacturing Engineering, Dublin City University (DORAS open-access repository)",
+        "url_or_doc_id": "https://doras.dcu.ie/17432/1/valerie_c._eveloy_20120702111458.pdf",
+        "pages": "pp. 84-86, 113, 120",
+        "tables_and_figures": "Figure 3.50 (FR-4 #1), Table 3.19 (0 m/s), Table 4.7 (SO-8 CTM), Table 4.16 (PCB materials)"
+      },
+      "fitted_parameters": [],
+      "assumptions": [
+        "Horizontal top-up natural convection per EIA/JESD51-2 still-air test enclosure.",
+        "Surface emissivity 0.92 per coated test vehicle measurement (Eveloy 2003, p. 85).",
+        "Two-resistor theta_jb = 70.66 C/W and theta_jc = 131.11 C/W reduced analytically from Table 4.7 DELPHI shunted network without fitting to Table 3.19.",
+        "Eight 0.25 mm x 25 mm radial top-layer copper fanout traces approximate the JESD51-3 trace pattern; bare 1 um zero-copper bottom layer resolves through-plane conduction across 1.6 mm FR-4.",
+        "Constant 300 K still-air properties and uniform face film per Item 153 correlation model."
+      ]
+    },
+    {
+      "id": "eveloy_so8_jesd51_7_2s2p",
+      "title": "Eveloy (2003) SO-8 on EIA/JESD51-7 (2s2p) test PCB in still air",
+      "category": "measured_validation",
+      "calibration_only": false,
+      "plausibility_only": false,
+      "board_file": "boards/eveloy_so8_jesd51_7_2s2p.json",
+      "primary_source": {
+        "authors": "Valerie C. Eveloy (incorporating experimental measurements by J. Lohan, P. Rodgers, M. R. D. Davies, P. Tiilikka, C.-M. Fager, and J. Rantala)",
+        "year": 2003,
+        "title": "An Experimental Assessment of Computational Fluid Dynamics Predictive Accuracy for Electronic Component Operational Temperature",
+        "publication": "Ph.D. Thesis, School of Mechanical and Manufacturing Engineering, Dublin City University (DORAS open-access repository)",
+        "url_or_doc_id": "https://doras.dcu.ie/17432/1/valerie_c._eveloy_20120702111458.pdf",
+        "pages": "pp. 84-86, 113, 120",
+        "tables_and_figures": "Figure 3.50 (FR-4 #2, A=0.36 mm, B=0.71 mm), Table 3.19 (0 m/s), Table 4.7 (SO-8 CTM), Table 4.16 (PCB materials)"
+      },
+      "fitted_parameters": [],
+      "assumptions": [
+        "Horizontal top-up natural convection per EIA/JESD51-2 still-air test enclosure.",
+        "Surface emissivity 0.92 per coated test vehicle measurement (Eveloy 2003, p. 85).",
+        "Same un-fitted Table 4.7 SO-8 resistances (theta_jb = 70.66 C/W, theta_jc = 131.11 C/W) as 1s0p case.",
+        "Full 100% solid 35 um internal copper planes on In1.Cu and In2.Cu; eight 0.25 mm x 25 mm signal fanout traces on F.Cu.",
+        "Constant 300 K still-air properties and uniform face film per Item 153 correlation model."
+      ]
+    },
+    {
+      "id": "eveloy_semi_g42_88_pqfp160_cal",
+      "title": "Eveloy (2003) single 3 W PQFP-160 on SEMI G42-88 vertical PCB in still air (calibration hold-out)",
+      "category": "measured_calibration",
+      "calibration_only": true,
+      "plausibility_only": false,
+      "board_file": "boards/eveloy_semi_g42_88_pqfp160_cal.json",
+      "primary_source": {
+        "authors": "Valerie C. Eveloy (incorporating experimental measurements by J. Lohan, P. Rodgers, M. R. D. Davies, P. Tiilikka, C.-M. Fager, and J. Rantala)",
+        "year": 2003,
+        "title": "An Experimental Assessment of Computational Fluid Dynamics Predictive Accuracy for Electronic Component Operational Temperature",
+        "publication": "Ph.D. Thesis, School of Mechanical and Manufacturing Engineering, Dublin City University (DORAS open-access repository)",
+        "url_or_doc_id": "https://doras.dcu.ie/17432/1/valerie_c._eveloy_20120702111458.pdf",
+        "pages": "pp. 36-37, 53, 120-121",
+        "tables_and_figures": "Figure 3.9 (SEMI PCB 116 x 78 x 1.6 mm), Table 3.13 (Design II, 0 m/s, 3 W, 17 C), Table 4.16, Figure 4.12"
+      },
+      "fitted_parameters": [
+        "theta_jb_c_per_w = 5.63 C/W calibrated once to Table 3.13 still-air measurement (80.6 C) because Eveloy models PQFP-160 as a 3D solid rather than a two-resistor table.",
+        "theta_jc_c_per_w = 0.5 C/W estimated from Table 3.13 Delta_T_jc = 1.5 K at 3.0 W."
+      ],
+      "assumptions": [
+        "Held out from all validation error aggregates (calibration_only = true) per Plan Item 155 hold-out rule.",
+        "Vertical board orientation (Y span = 78 mm) with emissivity 0.92 (IR-coated test vehicle).",
+        "160 gull-wing leads represented as four 26.0 x 1.8 mm perimeter copper strips plus six 0.6 mm PTH vias and symmetric 35 um tracking strips on F.Cu and B.Cu.",
+        "This fixture excludes the forced-air cases at 1, 2 and 4 m/s in Table 3.13."
+      ]
+    },
+    {
+      "id": "eveloy_stage1_pqfp160_h",
+      "title": "Eveloy (2003) Stage 1 single 3 W PQFP-160 at position H on 233 x 178 mm vertical PCB in still air",
+      "category": "measured_validation",
+      "calibration_only": false,
+      "plausibility_only": false,
+      "board_file": "boards/eveloy_stage1_pqfp160_h.json",
+      "primary_source": {
+        "authors": "Valerie C. Eveloy (incorporating experimental measurements by J. Lohan, P. Rodgers, M. R. D. Davies, P. Tiilikka, C.-M. Fager, and J. Rantala)",
+        "year": 2003,
+        "title": "An Experimental Assessment of Computational Fluid Dynamics Predictive Accuracy for Electronic Component Operational Temperature",
+        "publication": "Ph.D. Thesis, School of Mechanical and Manufacturing Engineering, Dublin City University (DORAS open-access repository)",
+        "url_or_doc_id": "https://doras.dcu.ie/17432/1/valerie_c._eveloy_20120702111458.pdf",
+        "pages": "pp. 34-36, 46, 120-122",
+        "tables_and_figures": "Figure 3.6, Figure 3.8 (233 x 178 x 1.6 mm), Table 3.2 (free convection, 3 W, 19.6 C), Table 4.16, Figure 4.13"
+      },
+      "fitted_parameters": [],
+      "assumptions": [
+        "Out-of-sample validation board: reuses PQFP-160 theta_jb and theta_jc from SEMI calibration hold-out with zero refitting to Table 3.2.",
+        "Vertical board orientation (Y span = 178 mm) with emissivity 0.92.",
+        "Representative 35 um copper tracking strips and six 0.6 mm PTH connections around position H.",
+        "Uniform board-face natural convection film does not model local vertical buoyant boundary-layer growth."
+      ]
+    },
+    {
+      "id": "eveloy_stage3_15pqfp_array",
+      "title": "Eveloy (2003) Stage 3 fifteen 3 W PQFP-160 array on 233 x 178 mm vertical PCB in still air",
+      "category": "measured_validation",
+      "calibration_only": false,
+      "plausibility_only": false,
+      "board_file": "boards/eveloy_stage3_15pqfp_array.json",
+      "primary_source": {
+        "authors": "Valerie C. Eveloy (incorporating experimental measurements by J. Lohan, P. Rodgers, M. R. D. Davies, P. Tiilikka, C.-M. Fager, and J. Rantala)",
+        "year": 2003,
+        "title": "An Experimental Assessment of Computational Fluid Dynamics Predictive Accuracy for Electronic Component Operational Temperature",
+        "publication": "Ph.D. Thesis, School of Mechanical and Manufacturing Engineering, Dublin City University (DORAS open-access repository)",
+        "url_or_doc_id": "https://doras.dcu.ie/17432/1/valerie_c._eveloy_20120702111458.pdf",
+        "pages": "pp. 34-36, 47, 120-122",
+        "tables_and_figures": "Figure 3.6, Figure 3.8, Table 3.4 (all 15 components A-O powered at 3 W each, 13.2 C ambient, free convection)"
+      },
+      "fitted_parameters": [],
+      "assumptions": [
+        "Out-of-sample validation board: reuses PQFP-160 theta_jb and theta_jc from SEMI calibration hold-out with zero refitting to Table 3.4.",
+        "Uniform 3 x 5 array at 42 mm pitch (28 mm body plus 14 mm half-package spacing per Section 3.3.1); all 15 packages use identical two-resistor parameters while physical board mixed Designs I, II, and III.",
+        "Uniform board-face Churchill-Chu film does not model rising buoyant plumes between lower and upper rows.",
+        "Vertical board orientation (Y span = 178 mm) with emissivity 0.92."
+      ]
+    },
+    {
+      "id": "jedec_jesd51_7_drv8833_pwp16",
+      "title": "JEDEC JESD51-7 (2s2p) TI DRV8833 PWP (HTSSOP-16 PowerPAD) plausibility check",
+      "category": "jedec_plausibility",
+      "calibration_only": false,
+      "plausibility_only": true,
+      "board_file": "boards/jedec_jesd51_7_drv8833_pwp16.json",
+      "primary_source": {
+        "authors": "Texas Instruments Incorporated",
+        "year": 2015,
+        "title": "DRV8833 Dual H-Bridge Motor Driver Data Sheet (SLVSAR1E)",
+        "publication": "Texas Instruments Literature Number SLVSAR1E (Rev. July 2015)",
+        "url_or_doc_id": "https://www.ti.com/lit/ds/symlink/drv8833.pdf",
+        "pages": "p. 5",
+        "tables_and_figures": "Section 6.4 Thermal Information (PWP HTSSOP-16: RthetaJA=40.5, RthetaJC(top)=32.9, RthetaJC(bot)=4.8 C/W)"
+      },
+      "fitted_parameters": [],
+      "assumptions": [
+        "Plausibility check only: TI datasheet RthetaJA values are JEDEC JESD51-7 simulations, not hardware measurements.",
+        "Exposed thermal pad (3.0 x 2.4 mm) driven through un-fitted datasheet RthetaJC(bot) = 4.8 C/W with six 0.3 mm thermal vias to solid inner planes.",
+        "Standard JESD51-7 4-layer 114.3 x 76.2 x 1.6 mm board (70/35/35/70 um Cu, 360/710/360 um FR-4), top-up still air, emissivity 0.90, 25 C ambient, 1.0 W."
+      ]
+    },
+    {
+      "id": "jedec_jesd51_7_drv8833_rty16",
+      "title": "JEDEC JESD51-7 (2s2p) TI DRV8833 RTY (WQFN-16 PowerPAD) plausibility check",
+      "category": "jedec_plausibility",
+      "calibration_only": false,
+      "plausibility_only": true,
+      "board_file": "boards/jedec_jesd51_7_drv8833_rty16.json",
+      "primary_source": {
+        "authors": "Texas Instruments Incorporated",
+        "year": 2015,
+        "title": "DRV8833 Dual H-Bridge Motor Driver Data Sheet (SLVSAR1E)",
+        "publication": "Texas Instruments Literature Number SLVSAR1E (Rev. July 2015)",
+        "url_or_doc_id": "https://www.ti.com/lit/ds/symlink/drv8833.pdf",
+        "pages": "p. 5",
+        "tables_and_figures": "Section 6.4 Thermal Information (RTY WQFN-16: RthetaJA=37.2, RthetaJC(top)=34.3, RthetaJC(bot)=3.5 C/W)"
+      },
+      "fitted_parameters": [],
+      "assumptions": [
+        "Plausibility check only: TI datasheet RthetaJA values are JEDEC JESD51-7 simulations, not hardware measurements.",
+        "Exposed thermal pad (2.6 x 2.6 mm) driven through un-fitted datasheet RthetaJC(bot) = 3.5 C/W with four 0.3 mm thermal vias to solid inner planes.",
+        "Standard JESD51-7 4-layer 114.3 x 76.2 x 1.6 mm board, top-up still air, emissivity 0.90, 25 C ambient, 1.0 W."
+      ]
+    },
+    {
+      "id": "jedec_jesd51_7_drv8833_pw16",
+      "title": "JEDEC JESD51-7 (2s2p) TI DRV8833 PW (TSSOP-16 non-exposed) plausibility check",
+      "category": "jedec_plausibility",
+      "calibration_only": false,
+      "plausibility_only": true,
+      "board_file": "boards/jedec_jesd51_7_drv8833_pw16.json",
+      "primary_source": {
+        "authors": "Texas Instruments Incorporated",
+        "year": 2015,
+        "title": "DRV8833 Dual H-Bridge Motor Driver Data Sheet (SLVSAR1E)",
+        "publication": "Texas Instruments Literature Number SLVSAR1E (Rev. July 2015)",
+        "url_or_doc_id": "https://www.ti.com/lit/ds/symlink/drv8833.pdf",
+        "pages": "p. 5",
+        "tables_and_figures": "Section 6.4 Thermal Information (PW TSSOP-16: RthetaJA=103.1, RthetaJC(top)=38.0, RthetaJB=48.1 C/W)"
+      },
+      "fitted_parameters": [],
+      "assumptions": [
+        "Plausibility check only: TI datasheet RthetaJA values are JEDEC JESD51-7 simulations, not hardware measurements.",
+        "Sixteen gull-wing pads driven through un-fitted datasheet RthetaJB = 48.1 C/W with 0.25 mm top signal fanout traces on standard JESD51-7 2s2p board.",
+        "Top-up still air, emissivity 0.90, 25 C ambient, 1.0 W."
+      ]
+    },
+    {
+      "id": "jedec_jesd51_7_tps5430_dda8",
+      "title": "JEDEC JESD51-7 (2s2p) TI TPS5430 DDA (HSOIC-8 PowerPAD) plausibility check",
+      "category": "jedec_plausibility",
+      "calibration_only": false,
+      "plausibility_only": true,
+      "board_file": "boards/jedec_jesd51_7_tps5430_dda8.json",
+      "primary_source": {
+        "authors": "Texas Instruments Incorporated",
+        "year": 2026,
+        "title": "TPS5430 / TPS5431 3-A, Wide Input Range, Step-Down Converter Data Sheet (SLVS632L)",
+        "publication": "Texas Instruments Literature Number SLVS632L (Rev. April 2026)",
+        "url_or_doc_id": "https://www.ti.com/lit/ds/symlink/tps5430.pdf",
+        "pages": "pp. 4-5",
+        "tables_and_figures": "Section 5.4 Thermal Information (DDA HSOIC-8: RthetaJA=42.3, RthetaJC(top)=46.0, RthetaJC(bot)=6.0 C/W)"
+      },
+      "fitted_parameters": [],
+      "assumptions": [
+        "Plausibility check only: datasheet footnote (3) states RthetaJA is simulated on a 4-layer JESD51-7 board.",
+        "Exposed thermal pad (2.9 x 2.3 mm) driven through un-fitted datasheet RthetaJC(bot) = 6.0 C/W with six 0.3 mm thermal vias to solid inner planes.",
+        "Standard JESD51-7 4-layer 114.3 x 76.2 x 1.6 mm board, top-up still air, emissivity 0.90, 25 C ambient, 1.0 W."
+      ]
+    },
+    {
+      "id": "jedec_jesd51_7_opa170_d8",
+      "title": "JEDEC JESD51-7 (2s2p) TI OPA170 D (SOIC-8) plausibility check",
+      "category": "jedec_plausibility",
+      "calibration_only": false,
+      "plausibility_only": true,
+      "board_file": "boards/jedec_jesd51_7_opa170_d8.json",
+      "primary_source": {
+        "authors": "Texas Instruments Incorporated",
+        "year": 2018,
+        "title": "OPA170 36-V, Single-Supply, Low-Power Operational Amplifier Data Sheet (SBOS557E)",
+        "publication": "Texas Instruments Literature Number SBOS557E (Rev. April 2018)",
+        "url_or_doc_id": "https://www.ti.com/lit/ds/symlink/opa170.pdf",
+        "pages": "p. 8",
+        "tables_and_figures": "Section 7.4 Thermal Information (D SOIC-8: RthetaJA=149.5, RthetaJC(top)=97.9, RthetaJB=87.7 C/W)"
+      },
+      "fitted_parameters": [],
+      "assumptions": [
+        "Plausibility check only: TI datasheet RthetaJA values are JEDEC JESD51-7 simulations, not hardware measurements.",
+        "Eight gull-wing pads driven through un-fitted datasheet RthetaJB = 87.7 C/W with 0.25 mm signal fanout traces on standard JESD51-7 2s2p board.",
+        "Top-up still air, emissivity 0.90, 25 C ambient, 1.0 W."
+      ]
+    },
+    {
+      "id": "jedec_jesd51_7_opa170_dbv5",
+      "title": "JEDEC JESD51-7 (2s2p) TI OPA170 DBV (SOT-23-5) plausibility check",
+      "category": "jedec_plausibility",
+      "calibration_only": false,
+      "plausibility_only": true,
+      "board_file": "boards/jedec_jesd51_7_opa170_dbv5.json",
+      "primary_source": {
+        "authors": "Texas Instruments Incorporated",
+        "year": 2018,
+        "title": "OPA170 36-V, Single-Supply, Low-Power Operational Amplifier Data Sheet (SBOS557E)",
+        "publication": "Texas Instruments Literature Number SBOS557E (Rev. April 2018)",
+        "url_or_doc_id": "https://www.ti.com/lit/ds/symlink/opa170.pdf",
+        "pages": "p. 8",
+        "tables_and_figures": "Section 7.4 Thermal Information (DBV SOT-23-5: RthetaJA=245.8, RthetaJC(top)=133.9, RthetaJB=83.6 C/W)"
+      },
+      "fitted_parameters": [],
+      "assumptions": [
+        "Plausibility check only: TI datasheet RthetaJA values are JEDEC JESD51-7 simulations, not hardware measurements.",
+        "Five pads driven through un-fitted datasheet RthetaJB = 83.6 C/W with 0.25 mm signal fanout traces on standard JESD51-7 2s2p board.",
+        "Top-up still air, emissivity 0.90, 25 C ambient, 1.0 W."
+      ]
+    }
+  ]
+}

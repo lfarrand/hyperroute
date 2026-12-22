@@ -17,6 +17,7 @@
 #include <numeric>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <tuple>
 #include <utility>
@@ -2741,6 +2742,13 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
         report.check_return_vias = CheckStatus::Pass;
     }
 
+    if (!options.gate_loops.empty()) {
+        GateLoopAuditResult gl = audit_gate_loops(pcb, options.gate_loops);
+        report.check_gate_loops = gl.status;
+        report.gate_loops = std::move(gl.loops);
+        report.gate_loop_hazards = std::move(gl.hazards);
+    }
+
     return report;
 }
 
@@ -5233,7 +5241,8 @@ double compute_board_objective(const KiCadPcb& pcb,
     if (si) {
         score += 50.0 * static_cast<double>(si->impedance_deviations.size() +
                                             si->reference_splits.size() +
-                                            si->return_via_findings.size());
+                                            si->return_via_findings.size() +
+                                            si->gate_loop_hazards.size());
     }
     return score;
 }
@@ -5826,15 +5835,28 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
         }
     }
     report.hygiene = audit_board_hygiene(pcb, rules, options.hygiene);
+    report.semantic_silkscreen = audit_semantic_silkscreen(pcb, options.semantic_silkscreen);
     report.antipad_sliver = audit_antipad_slots_and_etch_slivers(pcb, rules, options.antipad_sliver);
     report.commutation_loops =
         audit_commutation_loops(pcb, rules, options.commutation_loops, &report.antipad_sliver);
     report.placement_intent = audit_placement_intent(pcb, options.placement_intent);
+    if (options.assembly_variant)
+        report.assembly_variant = audit_assembly_variant(pcb, *options.assembly_variant);
+    if (options.pick_and_place) {
+        if (!report.assembly_variant)
+            throw std::invalid_argument("Position check requires an assembly list");
+        report.pick_and_place = audit_pick_and_place(pcb, *report.assembly_variant, *options.pick_and_place);
+    }
+    if (options.tool_access_json) {
+        if (!report.assembly_variant) throw std::invalid_argument("Tool access requires an assembly list");
+        report.tool_access = audit_tool_access(*report.assembly_variant, *options.tool_access_json);
+    }
     report.assembly_placement = audit_assembly_placement(pcb, options.assembly_placement);
     report.inside_corners = audit_inside_corners(pcb, options.min_inside_radius_um);
     report.fab_profile = audit_board_fab_profile(pcb, options.fab_profile);
     report.zone_signature = compute_board_zone_signature(pcb);
     if (!options.net_bounds.empty()) report.net_bounds = audit_net_bounds(pcb, options.net_bounds);
+    if (!options.channels.empty()) report.diff_channels = audit_diff_channels(pcb, options.channels, rules);
     if (!options.vmin_signoff_cases.empty()) {
         const auto dc_board = ThermalDcBoard::from_kicad_pcb(pcb);
         std::map<std::string, double> part_vmin;
@@ -5845,6 +5867,9 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
             report.vmin_signoff.push_back(evaluate_vmin_signoff_case(
                 dc_board, vc, options.vmin_part_cache != nullptr ? &part_vmin : nullptr));
         }
+    }
+    if (!options.sense_taps.empty() || !options.decoupling_loops.empty()) {
+        report.sense_tap_audit = audit_sense_taps_kicad(pcb, options.sense_taps, options.decoupling_loops);
     }
     if (!options.zone_families.empty()) {
         report.power_stage_pours = audit_power_stage_pours(pcb, options.zone_families, rules);
@@ -6027,6 +6052,73 @@ std::string format_reference_transitions_json(const SiAuditReport& report) {
     return o.str();
 }
 
+std::string format_semantic_silkscreen_json(const SemanticSilkscreenReport& ss) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    // Semantic silkscreen audit (Item 197).
+    const auto& sc = ss.counts;
+    o << "{\n";
+    o << "    \"polarized_components_checked\": " << ss.polarized_components_checked << ",\n";
+    o << "    \"connectors_checked\": " << ss.connectors_checked << ",\n";
+    o << "    \"polarity_labels_checked\": " << ss.polarity_labels_checked << ",\n";
+    o << "    \"passed\": " << (ss.passed() ? "true" : "false") << ",\n";
+    o << "    \"counts\": {"
+      << "\"total\":" << sc.total() << ","
+      << "\"hidden_pin1_markers\":" << sc.hidden_pin1_markers << ","
+      << "\"missing_pin1_markers\":" << sc.missing_pin1_markers << ","
+      << "\"misplaced_pin1_markers\":" << sc.misplaced_pin1_markers << ","
+      << "\"polarity_label_mismatches\":" << sc.polarity_label_mismatches
+      << "},\n";
+    o << "    \"findings\": [\n";
+    for (std::size_t i = 0; i < ss.findings.size(); ++i) {
+        const auto& f = ss.findings[i];
+        o << "      {"
+          << "\"kind\":" << json_escape(semantic_silkscreen_kind_name(f.kind)) << ","
+          << "\"severity\":" << json_escape(f.severity) << ","
+          << "\"component_ref\":" << json_escape(f.component_ref) << ","
+          << "\"component_uuid\":" << (f.component_uuid.empty() ? "null" : json_escape(f.component_uuid)) << ","
+          << "\"pad_name\":" << json_escape(f.pin_number) << ","
+          << "\"pin_function\":" << json_escape(f.pin_function) << ","
+          << "\"pin_number\":" << json_escape(f.pin_number) << ","
+          << "\"pin_uuid\":" << (f.pin_uuid.empty() ? "null" : json_escape(f.pin_uuid)) << ","
+          << "\"net_name\":" << json_escape(f.net_name) << ","
+          << "\"glyph_kind\":" << json_escape(f.glyph_kind) << ","
+          << "\"glyph_text\":" << (f.glyph_text.empty() ? "null" : json_escape(f.glyph_text)) << ","
+          << "\"glyph_uuid\":" << (f.glyph_uuid.empty() ? "null" : json_escape(f.glyph_uuid)) << ","
+          << "\"layer\":" << json_escape(f.layer) << ","
+          << "\"position_mm\":[" << json_num(f.position_um.x / 1000.0, 4) << "," << json_num(f.position_um.y / 1000.0, 4) << "],"
+          << "\"pin_position_mm\":";
+        if (f.pin_position_um) {
+            o << "[" << json_num(f.pin_position_um->x / 1000.0, 4) << "," << json_num(f.pin_position_um->y / 1000.0, 4) << "]";
+        } else {
+            o << "null";
+        }
+        o << ",\"distance_to_target_mm\":" << json_opt_num(f.distance_to_target_um, 0.001, 4)
+          << ",\"distance_to_nearest_other_mm\":" << json_opt_num(f.distance_to_nearest_other_um, 0.001, 4)
+          << ",\"reason\":" << json_escape(f.reason)
+          << "}" << (i + 1 < ss.findings.size() ? "," : "") << "\n";
+    }
+    o << "    ],\n";
+    o << "    \"polarity_decisions\": [";
+    for (std::size_t i = 0; i < ss.polarity_decisions.size(); ++i) {
+        const auto& d = ss.polarity_decisions[i];
+        if (i) o << ",";
+        o << "\n      {"
+          << "\"component_ref\":" << json_escape(d.component_ref) << ","
+          << "\"component_uuid\":" << json_escape(d.component_uuid) << ","
+          << "\"pad_name\":" << json_escape(d.pad_name) << ","
+          << "\"pin_uuid\":" << json_escape(d.pin_uuid) << ","
+          << "\"pin_function\":" << json_escape(d.pin_function) << ","
+          << "\"net_name\":" << json_escape(d.net_name) << ","
+          << "\"glyph_text\":" << json_escape(d.glyph_text) << ","
+          << "\"glyph_uuid\":" << json_escape(d.glyph_uuid) << ","
+          << "\"polarity\":" << json_escape(d.polarity) << ","
+          << "\"reason\":" << json_escape(d.reason) << "}";
+    }
+    o << "\n    ]\n  }";
+    return o.str();
+}
+
 std::string format_board_audit_json(const BoardAuditReport& report) {
     std::ostringstream o;
     o.imbue(std::locale::classic());
@@ -6063,6 +6155,7 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     o << "    \"check_impedance\": " << json_escape(check_status_name(report.si.check_impedance)) << ",\n";
     o << "    \"check_reference_planes\": " << json_escape(check_status_name(report.si.check_reference_planes)) << ",\n";
     o << "    \"check_return_vias\": " << json_escape(check_status_name(report.si.check_return_vias)) << ",\n";
+    o << "    \"check_gate_loops\": " << json_escape(check_status_name(report.si.check_gate_loops)) << ",\n";
     o << "    \"audited_net_count\": " << report.si.audited_net_count << ",\n";
     o << "    \"audited_segment_count\": " << report.si.audited_segment_count << ",\n";
     o << "    \"audited_transition_count\": " << report.si.audited_transition_count << ",\n";
@@ -6122,7 +6215,9 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
           << "\"reason\":" << json_escape(r.reason)
           << "}" << (i + 1 < report.si.return_via_findings.size() ? "," : "") << "\n";
     }
-    o << "    ]";
+    o << "    ],\n";
+    o << "    \"gate_loops\": " << format_gate_loop_summaries_json(report.si.gate_loops) << ",\n";
+    o << "    \"gate_loop_hazards\": " << format_gate_loop_hazards_json(report.si.gate_loop_hazards);
     if (report.si.two_layer_return_path.has_value()) {
         const auto& tl = *report.si.two_layer_return_path;
         o << ",\n    \"two_layer_return_path\": {"
@@ -6186,6 +6281,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     o << "    ]\n";
     o << "  },\n";
 
+    o << "  \"semantic_silkscreen\": " << format_semantic_silkscreen_json(report.semantic_silkscreen) << ",\n";
+
     // Gate history.
     o << "  \"gate_history\": [\n";
     for (std::size_t i = 0; i < report.gate_history.size(); ++i) {
@@ -6205,6 +6302,12 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
 
     o << "  \"antipad_sliver_audit\": "
       << format_antipad_sliver_audit_json(report.antipad_sliver, 2) << ",\n";
+    if (report.pick_and_place)
+        o << "  \"pick_and_place\": " << format_pick_and_place_json(*report.pick_and_place) << ",\n";
+    if (report.tool_access)
+        o << "  \"tool_access\": " << format_tool_access_json(*report.tool_access) << ",\n";
+    if (report.assembly_variant)
+        o << "  \"assembly_variant\": " << format_assembly_variant_json(*report.assembly_variant) << ",\n";
     o << "  \"assembly_placement\": "
       << format_assembly_placement_audit_json(report.assembly_placement) << ",\n";
     o << "  \"commutation_loop_audit\": "
@@ -6216,8 +6319,12 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     o << "  \"finding_witnesses\": " << format_finding_witness_bundle_json(report.finding_witnesses) << ",\n";
     if (!report.net_bounds.empty())
         o << "  \"net_bounds\": " << format_net_bounds_json(report.net_bounds) << ",\n";
+    if (!report.diff_channels.empty())
+        o << "  \"diff_channels\": " << format_diff_channels_array_json(report.diff_channels) << ",\n";
     if (!report.vmin_signoff.empty())
         o << "  \"vmin_signoff\": " << format_vmin_signoff_list_json(report.vmin_signoff) << ",\n";
+    if (!report.sense_tap_audit.empty())
+        o << "  \"sense_tap_audit\": " << format_sense_tap_audit_json(report.sense_tap_audit) << ",\n";
     if (report.power_stage_pours.enabled)
         o << "  \"power_stage_pours\": " << format_power_stage_audit_json(report.power_stage_pours) << ",\n";
 
