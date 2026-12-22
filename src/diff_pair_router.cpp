@@ -178,44 +178,6 @@ struct PairRoutingRules {
     std::vector<int> allowed_layer_indices;
 };
 
-void append_arc_edges(Vec2 s, Vec2 m, Vec2 e, double half_stroke, std::vector<EdgeSegment>& out) {
-    // Circumcenter of (s, m, e)
-    const double ax = s.x, ay = s.y;
-    const double bx = m.x, by = m.y;
-    const double cx = e.x, cy = e.y;
-    const double d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
-    if (std::abs(d) < 1e-6) {
-        EdgeSegment es{s, e, half_stroke, Shape::capsule(s, e, half_stroke).bbox()};
-        out.push_back(es);
-        return;
-    }
-    const double a2 = ax * ax + ay * ay;
-    const double b2 = bx * bx + by * by;
-    const double c2 = cx * cx + cy * cy;
-    const Vec2 center{(a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d,
-                      (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d};
-    const double r = norm(s - center);
-    double a0 = std::atan2(s.y - center.y, s.x - center.x);
-    double am = std::atan2(m.y - center.y, m.x - center.x);
-    double a1 = std::atan2(e.y - center.y, e.x - center.x);
-    auto norm_ccw = [](double ang) {
-        while (ang < 0.0) ang += 2.0 * kPi;
-        while (ang >= 2.0 * kPi) ang -= 2.0 * kPi;
-        return ang;
-    };
-    const double dm = norm_ccw(am - a0);
-    const double d1 = norm_ccw(a1 - a0);
-    double sweep = (dm <= d1) ? d1 : (d1 - 2.0 * kPi);
-    constexpr int kSteps = 16;
-    Vec2 prev = s;
-    for (int i = 1; i <= kSteps; ++i) {
-        const double ang = a0 + sweep * (static_cast<double>(i) / kSteps);
-        const Vec2 cur = (i == kSteps) ? e : Vec2{center.x + r * std::cos(ang), center.y + r * std::sin(ang)};
-        out.push_back({prev, cur, half_stroke, Shape::capsule(prev, cur, half_stroke).bbox()});
-        prev = cur;
-    }
-}
-
 void extract_edge_cuts(const KiCadPcb& pcb, std::vector<EdgeSegment>& edges,
                        std::vector<Vec2>& outline_poly, Box& outline_bbox) {
     edges.clear();
@@ -282,35 +244,8 @@ void extract_edge_cuts(const KiCadPcb& pcb, std::vector<EdgeSegment>& edges,
                     add_seg(poly[k], poly[(k + 1) % poly.size()], hs);
                 }
             }
-        } else if (h == "gr_arc") {
-            const auto* st = item.find("start");
-            const auto* md = item.find("mid");
-            const auto* en = item.find("end");
-            if (st && md && en && st->size() >= 3 && md->size() >= 3 && en->size() >= 3) {
-                const std::size_t before = edges.size();
-                append_arc_edges({st->number_at(1) * 1000.0, st->number_at(2) * 1000.0},
-                                 {md->number_at(1) * 1000.0, md->number_at(2) * 1000.0},
-                                 {en->number_at(1) * 1000.0, en->number_at(2) * 1000.0}, hs, edges);
-                for (std::size_t k = before; k < edges.size(); ++k) {
-                    outline_bbox.add(edges[k].a);
-                    outline_bbox.add(edges[k].b);
-                }
-            }
-        } else if (h == "gr_circle") {
-            const auto* ct = item.find("center");
-            const auto* en = item.find("end");
-            if (ct && en && ct->size() >= 3 && en->size() >= 3) {
-                const Vec2 c{ct->number_at(1) * 1000.0, ct->number_at(2) * 1000.0};
-                const Vec2 e{en->number_at(1) * 1000.0, en->number_at(2) * 1000.0};
-                const double r = norm(e - c);
-                constexpr int kSteps = 32;
-                for (int i = 0; i < kSteps; ++i) {
-                    const double a0 = (2.0 * kPi * i) / kSteps;
-                    const double a1 = (2.0 * kPi * ((i + 1) % kSteps)) / kSteps;
-                    add_seg({c.x + r * std::cos(a0), c.y + r * std::sin(a0)},
-                            {c.x + r * std::cos(a1), c.y + r * std::sin(a1)}, hs);
-                }
-            }
+        } else if (h == "gr_arc" || h == "gr_circle") {
+            for (const auto& c : graphic_stroke_chords(item, 2.0 * hs)) add_seg(c.start_um, c.end_um, 0.5 * c.width_um);
         }
     }
 

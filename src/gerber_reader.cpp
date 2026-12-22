@@ -286,7 +286,7 @@ int circle_segments(double radius_um) {
     const double c = std::clamp(1.0 - kArcSagittaUm / radius_um, -1.0, 1.0);
     const double dtheta = 2.0 * std::acos(c);
     int n = static_cast<int>(std::ceil(kTwoPi / std::max(dtheta, 1e-4)));
-    n = std::clamp(n, 24, 128);
+    n = std::clamp(n, 24, kMaxArcChords);
     // Round up to a multiple of 8 so cardinal and 45-degree points are exact.
     return ((n + 7) / 8) * 8;
 }
@@ -299,7 +299,7 @@ int arc_segments(double radius_um, double abs_sweep) {
         dtheta = std::min(dtheta, 2.0 * std::acos(c));
     }
     int n = static_cast<int>(std::ceil(abs_sweep / std::max(dtheta, 1e-4)));
-    return std::clamp(n, 4, 4096);
+    return std::clamp(n, 4, kMaxArcChords);
 }
 
 std::vector<Vec2> make_circle_poly(Vec2 center, double radius_um) {

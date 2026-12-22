@@ -328,25 +328,7 @@ std::vector<Shape> build_exact_pad_shapes(const KiCadPad& pad, const KiCadSExpr*
         }
         const double r = rratio * std::min(pad.size_um.x, pad.size_um.y);
         if (r > kEps) {
-            const double ix = std::max(0.0, hx - r);
-            const double iy = std::max(0.0, hy - r);
-            if (ix <= kEps && iy <= kEps) {
-                out.push_back(Shape::circle(center, r));
-                return out;
-            }
-            constexpr int kSteps = 8;
-            const Vec2 cc[4] = {{ix, iy}, {-ix, iy}, {-ix, -iy}, {ix, -iy}};
-            const double sa[4] = {0.0, 0.5 * kPi, kPi, 1.5 * kPi};
-            std::vector<Vec2> pts;
-            pts.reserve(4 * (kSteps + 1));
-            for (int q = 0; q < 4; ++q) {
-                for (int k = 0; k <= kSteps; ++k) {
-                    const double ang = sa[q] + (0.5 * kPi * static_cast<double>(k)) / kSteps;
-                    const Vec2 local{cc[q].x + r * std::cos(ang), cc[q].y + r * std::sin(ang)};
-                    pts.push_back(center + kicad_rotate_um(local, pad.rotation_deg));
-                }
-            }
-            out.push_back(Shape::polygon(std::move(pts)));
+            append_rounded_rect_shapes(center, pad.size_um, r, pad.rotation_deg, out);
             return out;
         }
     } else if (pad.pad_shape == "trapezoid") {
@@ -988,6 +970,7 @@ struct RoutedSeg {
     Vec2 a;
     Vec2 b;
     double half_w = 0.0;
+    double chord_error = 0.0;  // The copper of an arc can be this much nearer than its chord.
     std::string layer;
     std::string net_name;
     int arc_id = -1;
@@ -1017,13 +1000,14 @@ std::vector<RoutedSeg> collect_routed_segments(const KiCadPcb& pcb) {
         out.push_back(std::move(rs));
     }
     for (std::size_t ai = 0; ai < pcb.arcs.size(); ++ai) {
-        const auto chords = pcb.arcs[ai].chords();
-        for (const auto& ch : chords) {
+        const auto& arc = pcb.arcs[ai];
+        for (const auto& ch : arc.chords(true)) {
             if (norm(ch.end_um - ch.start_um) <= kEps) continue;
             RoutedSeg rs;
             rs.a = ch.start_um;
             rs.b = ch.end_um;
-            rs.half_w = 0.5 * std::max(0.0, ch.width_um);
+            rs.half_w = 0.5 * std::max(0.0, arc.width_um);
+            rs.chord_error = 0.5 * ch.width_um - 0.5 * arc.width_um;
             rs.layer = ch.layer;
             rs.net_name = ch.net_name;
             rs.arc_id = static_cast<int>(ai);
@@ -1031,7 +1015,7 @@ std::vector<RoutedSeg> collect_routed_segments(const KiCadPcb& pcb) {
             rs.ref_label = "arc#" + std::to_string(ai);
             rs.bbox.add(rs.a);
             rs.bbox.add(rs.b);
-            rs.bbox = rs.bbox.inflated(rs.half_w);
+            rs.bbox = rs.bbox.inflated(rs.half_w + rs.chord_error);
             out.push_back(std::move(rs));
         }
     }
@@ -1710,8 +1694,9 @@ std::vector<SameNetEtchSliverFinding> audit_same_net_etch_slivers(
                 Vec2 p, q;
                 ParallelSpan span;
                 const double d = closest_points_seg_seg(sa.a, sa.b, sb.a, sb.b, p, q, &span);
-                const double gap = d - (sa.half_w + sb.half_w);
-                if (gap <= min_gap || gap >= max_gap) continue;
+                const double chord_gap = d - (sa.half_w + sb.half_w);
+                const double gap = std::max(min_gap, chord_gap - sa.chord_error - sb.chord_error);
+                if (chord_gap <= min_gap || gap >= max_gap) continue;
 
                 auto check_witness = [&](Vec2 cp, Vec2 cq) -> bool {
                     const Vec2 diff = cq - cp;
@@ -1765,8 +1750,9 @@ std::vector<SameNetEtchSliverFinding> audit_same_net_etch_slivers(
                         best_t1 = span.t1;
                     }
                 }
-                const double gap = best_d - sa.half_w;
-                if (gap <= min_gap || gap >= max_gap) continue;
+                const double chord_gap = best_d - sa.half_w;
+                const double gap = std::max(min_gap, chord_gap - sa.chord_error);
+                if (chord_gap <= min_gap || gap >= max_gap) continue;
 
                 auto check_witness = [&](Vec2 cp, Vec2 cq) -> bool {
                     const Vec2 diff = cq - cp;
@@ -1796,7 +1782,7 @@ std::vector<SameNetEtchSliverFinding> audit_same_net_etch_slivers(
                                 tq = cand_q;
                             }
                         }
-                        if (std::abs((td - sa.half_w) - gap) <= 1.0 && check_witness(tp, tq)) break;
+                        if (std::abs((td - sa.half_w) - chord_gap) <= 1.0 && check_witness(tp, tq)) break;
                     }
                 }
             }
@@ -1813,8 +1799,9 @@ std::vector<SameNetEtchSliverFinding> audit_same_net_etch_slivers(
                 const Vec2 q = closest_point_on_segment(v.pos, s.a, s.b);
                 const Vec2 diff = q - v.pos;
                 const double d = norm(diff);
-                const double gap = d - (v.radius + s.half_w);
-                if (gap <= min_gap || gap >= max_gap || d <= kEps) continue;
+                const double chord_gap = d - (v.radius + s.half_w);
+                const double gap = std::max(min_gap, chord_gap - s.chord_error);
+                if (chord_gap <= min_gap || gap >= max_gap || d <= kEps) continue;
 
                 const Vec2 u = diff * (1.0 / d);
                 const Vec2 pa = v.pos + u * v.radius;

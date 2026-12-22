@@ -1621,7 +1621,7 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
         }
     }
 
-    // Gather per-layer copper items (tracks, arc chords, pads, vias, filled zones).
+    // Gather per-layer copper items (tracks, arcs, pads, vias, filled zones).
     struct CopperElem {
         std::string net_name;
         std::string label;
@@ -1630,16 +1630,24 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
         std::size_t fp_idx = std::numeric_limits<std::size_t>::max();
         std::size_t pad_idx = std::numeric_limits<std::size_t>::max();
         std::size_t via_idx = std::numeric_limits<std::size_t>::max();
+        const KiCadArc* arc = nullptr;  // Use the exact distance to this arc, not the shape.
     };
     std::map<std::string, std::vector<CopperElem>> copper_by_layer;
 
-    auto add_seg = [&](const KiCadSegment& seg, const char* prefix) {
-        if (seg.layer.empty() || !(seg.width_um > 0.0)) return;
+    for (const auto& seg : pcb.segments) {
+        if (seg.layer.empty() || !(seg.width_um > 0.0)) continue;
         Shape s = Shape::capsule(seg.start_um, seg.end_um, 0.5 * seg.width_um);
-        copper_by_layer[seg.layer].push_back({seg.net_name, std::string(prefix) + ":" + seg.net_name, s, s.bbox()});
-    };
-    for (const auto& seg : pcb.segments) add_seg(seg, "track");
-    for (const auto& chord : extract_routed_copper_arc_segments(pcb)) add_seg(chord, "arc");
+        copper_by_layer[seg.layer].push_back({seg.net_name, "track:" + seg.net_name, s, s.bbox()});
+    }
+    for (const auto& arc : pcb.arcs) {
+        if (arc.layer.empty() || !(arc.width_um > 0.0)) continue;
+        CopperElem elem{arc.net_name, "arc:" + arc.net_name, {}, {}};
+        elem.arc = &arc;
+        for (const auto& c : arc.chords(true)) {
+            elem.bbox.add(Shape::capsule(c.start_um, c.end_um, 0.5 * c.width_um).bbox());
+        }
+        copper_by_layer[arc.layer].push_back(std::move(elem));
+    }
 
     for (std::size_t fi = 0; fi < pcb.footprints.size(); ++fi) {
         const auto& fp = pcb.footprints[fi];
@@ -1707,7 +1715,8 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
                 if (bh.kind == FabHoleClass::Via && elem.via_idx == bh.via_idx) continue;
                 if (bh.kind != FabHoleClass::Npth && !bh.net_name.empty() && elem.net_name == bh.net_name) continue;
                 if (!boxes_within(hbox, elem.bbox, limit)) continue;
-                const double gap = dist_shape_shape(hole_disk, elem.shape);
+                const double gap = elem.arc ? elem.arc->distance_um(bh.pos_um) - 0.5 * (elem.arc->width_um + bh.drill_um)
+                                            : dist_shape_shape(hole_disk, elem.shape);
                 if (gap < worst_gap - kGeomEpsUm) {
                     worst_gap = gap;
                     worst_other = elem.label;

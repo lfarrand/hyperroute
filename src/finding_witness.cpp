@@ -160,7 +160,8 @@ std::vector<Vec2> sample_arc_chord_pts(Vec2 a, Vec2 mid, Vec2 b) {
     const double ccw_am = norm_pos(ang_m - ang_a);
     const double ccw_ab = norm_pos(ang_b - ang_a);
     double sweep = (ccw_am <= ccw_ab) ? ccw_ab : (ccw_ab - 2.0 * kPi);
-    const int steps = std::clamp(static_cast<int>(std::ceil(std::abs(sweep) / (kPi / 12.0))), 2, 64);
+    const int steps = arc_chord_count(r, sweep, kArcChordErrorUm,
+                                      std::max(2, static_cast<int>(std::ceil(std::abs(sweep) / (kPi / 12.0)))));
 
     std::vector<Vec2> pts;
     pts.reserve(static_cast<std::size_t>(steps) + 1);

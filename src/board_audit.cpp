@@ -1221,10 +1221,10 @@ std::vector<Vec2> sample_arc_points(Vec2 p0, Vec2 pm, Vec2 p1, double max_sagitt
 
 }  // namespace
 
-std::vector<KiCadSegment> extract_routed_copper_arc_segments(const KiCadPcb& pcb) {
+std::vector<KiCadSegment> extract_routed_copper_arc_segments(const KiCadPcb& pcb, bool enclose_copper) {
     std::vector<KiCadSegment> out;
     for (const auto& arc : pcb.arcs) {
-        const auto chords = arc.chords();
+        const auto chords = arc.chords(enclose_copper);
         out.insert(out.end(), chords.begin(), chords.end());
     }
     return out;
@@ -4126,35 +4126,28 @@ HygieneAuditReport audit_board_hygiene(const KiCadPcb& pcb,
                 }
             }
 
-            // Check routed copper arcs against mounting hole (at most one finding per arc).
-            std::map<std::size_t, std::pair<double, const KiCadSegment*>> arc_mh_hits;
-            for (const auto& aseg : arc_segs) {
-                if (!pad.net_name.empty() && aseg.net_name == pad.net_name) continue;
-                const double edge_dist = dist_point_segment(pad.position_um, aseg.start_um, aseg.end_um) -
-                                         r_hole - 0.5 * aseg.width_um;
-                if (edge_dist < req_mh_clr - kEpsUm) {
-                    auto it = arc_mh_hits.find(aseg.top_level_index);
-                    if (it == arc_mh_hits.end() || edge_dist < it->second.first) {
-                        arc_mh_hits[aseg.top_level_index] = {edge_dist, &aseg};
-                    }
-                }
-            }
-            for (const auto& [tl_idx, hit] : arc_mh_hits) {
-                const auto* aseg = hit.second;
+            // Check routed copper arcs against mounting hole. The distance to the arc is exact.
+            for (const auto& arc : pcb.arcs) {
+                if (!pad.net_name.empty() && arc.net_name == pad.net_name) continue;
+                std::vector<double> crossings;
+                Vec2 closest;
+                const double edge_dist = arc.edge_intersections(pad.position_um, pad.position_um, crossings, &closest) -
+                                         r_hole - 0.5 * arc.width_um;
+                if (!(edge_dist < req_mh_clr - kEpsUm)) continue;
                 HygieneFinding f;
                 f.kind = HygieneKind::MountingHoleClearance;
                 f.severity = "error";
-                f.net_name = aseg->net_name;
-                f.layer = aseg->layer;
-                f.pos_um = (aseg->start_um + aseg->end_um) * 0.5;
-                f.start_um = aseg->start_um;
-                f.end_um = aseg->end_um;
-                f.measured_value = hit.first;
+                f.net_name = arc.net_name;
+                f.layer = arc.layer;
+                f.pos_um = closest;
+                f.start_um = arc.start_um;
+                f.end_um = arc.end_um;
+                f.measured_value = edge_dist;
                 f.threshold_value = req_mh_clr;
                 f.reference = ref_label;
-                f.element_index = tl_idx;
+                f.element_index = arc.top_level_index;
                 f.reason = "arc track clearance to mounting hole " + ref_label + " is " +
-                           format_num(hit.first, 1) + " um (required >= " +
+                           format_num(edge_dist, 1) + " um (required >= " +
                            format_num(req_mh_clr, 1) + " um)";
                 record_finding(report, std::move(f));
             }
@@ -4377,7 +4370,7 @@ HygieneAuditReport audit_board_hygiene(const KiCadPcb& pcb,
             if (seg.layer == "F.Cu") f_cu_copper.push_back(std::move(item));
             else b_cu_copper.push_back(std::move(item));
         }
-        for (const auto& aseg : arc_segs) {
+        for (const auto& aseg : extract_routed_copper_arc_segments(pcb, true)) {
             if (aseg.layer != "F.Cu" && aseg.layer != "B.Cu") continue;
             Shape sh = Shape::capsule(aseg.start_um, aseg.end_um, 0.5 * aseg.width_um);
             Box bb = sh.bbox();

@@ -293,7 +293,8 @@ def _arc_points_nm(start, mid, end, max_err_nm=GRAPHIC_ARC_NM):
         sweep = ccw_3
     else:
         sweep = -(2.0 * math.pi - ccw_3)
-    full_n = _circle_segments(r, max_err_nm, min_segs=16, max_segs=128)
+    # A lower limit makes the error of a large board edge exceed the 10 um margin of the router.
+    full_n = _circle_segments(r, max_err_nm, min_segs=16, max_segs=4096)
     steps = max(2, int(math.ceil(abs(sweep) / (2.0 * math.pi) * full_n)))
     pts = [start]
     for k in range(1, steps):

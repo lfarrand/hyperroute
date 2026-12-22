@@ -747,6 +747,7 @@ std::string format_semantic_silkscreen_json(const SemanticSilkscreenReport& ss);
 std::string format_board_audit_json(const BoardAuditReport& report);
 
 // Convert native copper arcs to chords for the read-only audits. Each chord keeps the arc UUID.
-std::vector<KiCadSegment> extract_routed_copper_arc_segments(const KiCadPcb& pcb);
+// Set enclose_copper for a clearance test. The width of each chord then includes the chord error.
+std::vector<KiCadSegment> extract_routed_copper_arc_segments(const KiCadPcb& pcb, bool enclose_copper = false);
 
 }  // namespace kr

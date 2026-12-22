@@ -1526,13 +1526,9 @@ std::vector<KiCadSegment> arc_chords(const KiCadArc& arc, double from, double to
     chord.start_um = g.point_at(arc, from);
     chord.end_um = g.point_at(arc, to);
     if (g.radius == 0.0) return {chord};
-    // Limit the number of chords for large radii. Use the actual sagitta if it exceeds 0.5 um.
-    const double step = 4.0 * std::asin(std::sqrt(std::min(1.0, 0.25 / g.radius)));
     const double sweep = g.sweep * (to - from);
-    const int count = static_cast<int>(std::clamp(std::ceil(std::abs(sweep) / step), 2.0, 4096.0));
-    const double s = std::sin(sweep / (4.0 * count));
-    const double sagitta = 2.0 * g.radius * s * s;
-    if (enclose_copper) chord.width_um += 2.0 * sagitta;
+    const int count = arc_chord_count(g.radius, sweep, kArcChordErrorUm, 2);
+    if (enclose_copper) chord.width_um += 2.0 * arc_chord_error(g.radius, sweep, count);
     std::vector<KiCadSegment> out;
     out.reserve(count);
     for (int i = 1; i <= count; ++i) {
@@ -1546,6 +1542,47 @@ std::vector<KiCadSegment> arc_chords(const KiCadArc& arc, double from, double to
 
 std::vector<KiCadSegment> KiCadArc::chords(bool enclose_copper) const {
     return arc_chords(*this, 0.0, 1.0, enclose_copper);
+}
+
+void append_rounded_rect_shapes(Vec2 center, Vec2 size_um, double radius_um, double rotation_deg,
+                                std::vector<Shape>& out) {
+    const double hx = size_um.x / 2;
+    const double x = std::max(0.0, hx - radius_um);
+    const double y = std::max(0.0, size_um.y / 2 - radius_um);
+    auto world = [&](double px, double py) { return center + kicad_rotate_point({px, py}, rotation_deg); };
+    // Two capsules make the round corners. The rectangle fills the space between them.
+    out.push_back(Shape::capsule(world(-x, y), world(x, y), radius_um));
+    if (y <= kZeroGap) return;
+    out.push_back(Shape::capsule(world(-x, -y), world(x, -y), radius_um));
+    out.push_back(Shape::polygon({world(-hx, -y), world(hx, -y), world(hx, y), world(-hx, y)}));
+}
+
+std::vector<KiCadSegment> graphic_stroke_chords(const KiCadSExpr& graphic, double stroke_um) {
+    const bool circle = graphic.head() == "gr_circle";
+    const auto* a = graphic.find(circle ? "center" : "start");
+    const auto* m = graphic.find(circle ? "end" : "mid");
+    const auto* b = graphic.find("end");
+    if (!a || !m || !b || a->size() < 3 || m->size() < 3 || b->size() < 3) return {};
+    auto point = [](const KiCadSExpr& n) { return Vec2{n.number_at(1) * 1000.0, n.number_at(2) * 1000.0}; };
+    KiCadArc arc;
+    arc.width_um = stroke_um;
+    arc.start_um = point(*a);
+    arc.mid_um = point(*m);
+    arc.end_um = point(*b);
+    if (!circle) return arc.chords(true);
+    // Three points cannot give a full circle. Use two halves with common ends.
+    const Vec2 center = point(*a);
+    const Vec2 r = point(*b) - center;
+    const Vec2 up{-r.y, r.x};
+    arc.start_um = center + r;
+    arc.mid_um = center + up;
+    arc.end_um = center - r;
+    auto out = arc.chords(true);
+    std::swap(arc.start_um, arc.end_um);
+    arc.mid_um = center - up;
+    const auto half = arc.chords(true);
+    out.insert(out.end(), half.begin(), half.end());
+    return out;
 }
 
 bool KiCadVia::spans_layer(std::string_view layer) const {

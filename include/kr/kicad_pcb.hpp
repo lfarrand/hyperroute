@@ -217,9 +217,17 @@ struct KiCadArc : KiCadSegment {
     double edge_intersections(Vec2 a, Vec2 b, std::vector<double>& fractions, Vec2* closest = nullptr) const;
     // Follow the arc in each available direction from the closest point, stopping at the ends.
     std::vector<Vec2> probe_points_um(Vec2 point, double reach_um) const;
-    // Equal-angle chords. For clearance tests grow the radius by the actual sagitta.
+    // Equal-angle chords with at most kArcChordErrorUm of error. For clearance tests set
+    // enclose_copper: the width then grows by the actual error on each side.
     std::vector<KiCadSegment> chords(bool enclose_copper = false) const;
 };
+
+// Chords that enclose the stroke of a gr_arc or a gr_circle. Empty if a point is missing.
+std::vector<KiCadSegment> graphic_stroke_chords(const KiCadSExpr& graphic, double stroke_um);
+
+// Append solid shapes whose union is exactly a rounded rectangle, without corner chords.
+void append_rounded_rect_shapes(Vec2 center, Vec2 size_um, double radius_um, double rotation_deg,
+                                std::vector<Shape>& out);
 
 struct KiCadVia {
     Vec2 position_um;
