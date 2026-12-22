@@ -2603,6 +2603,10 @@ def open_connections(board, excluded_pad_indices=frozenset()):
     A net with N separate pieces of copper has N - 1 open connections. A track, a via or a graphic
     that touches no pad is a piece. A zone island that touches nothing is not: KiCad leaves
     it out of the ratsnest.
+
+    Two KiCad 10 details are not repeated here. KiCad does not join two arcs with one centre
+    that meet only at their ends. It moves a via or track that touches copper of another net to
+    that net. HyperRoute writes neither.
     """
     for shape in board["shapes"]:
         if not shape["polys"]:
@@ -2614,82 +2618,83 @@ def open_connections(board, excluded_pad_indices=frozenset()):
     return total
 
 
+def _listed_opens(report_path):
+    """The number of open connections in a DRC report, or None if KiCad can have cut the list short."""
+    with open(report_path, encoding="utf-8") as f:
+        listed = len(json.load(f).get("unconnected_items", []))
+    return listed if listed < DRC_UNCONNECTED_CAP else None
+
+
+def _opens_past_cap(board, excluded_pad_indices=frozenset()):
+    """Count the open connections of a board whose list KiCad cut short. The list is a lower bound."""
+    count = open_connections(board, excluded_pad_indices)
+    if count < DRC_UNCONNECTED_CAP:
+        raise SystemExit(f"the board's copper gives {count} open connections, but KiCad lists {DRC_UNCONNECTED_CAP}")
+    return count
+
+
 def connection_counts(board_path, refill=False, *, run_hidden_fn, copy_rules_fn, pad_place_fn,
                       include_board=False):
-    """SWIG-free `kicad_roundtrip.connection_counts` via `kicad-cli pcb drc` + fallback."""
+    """SWIG-free `kicad_roundtrip.connection_counts`. The count is the length of the list in
+    KiCad's DRC report. If KiCad can have cut that list short, the count is open_connections()
+    of the same board. "unconnected_source" names the method: "kicad-cli" or "geometry"."""
     with open(board_path, encoding="utf-8") as f:
         raw_text = f.read()
     board = parse_board(raw_text, board_path=board_path)
-    off = off_board_pads_from_board(board, pad_place_fn)
-    off_entries = [entry for _, entry in off]
     has_pours = any(not z["is_rule_area"] and z["net"] for z in board["zones"])
 
     with tempfile.TemporaryDirectory(prefix="hr-noswig-conn-") as tmp:
+        def listed_opens(board_file, report_name, *options):
+            report = os.path.join(tmp, report_name)
+            cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error", *options]
+            proc = run_hidden_fn(cmd + ["--output", report, board_file],
+                                 check=False, capture_output=True, text=True)
+            if proc.returncode != 0 or not os.path.exists(report):
+                raise SystemExit(f"kicad-cli drc failed ({proc.returncode}): {proc.stderr.strip()[-500:]}")
+            return _listed_opens(report)
+
         # KiCad can write a .kicad_prl file even for a read-only DRC.
         working_board = os.path.join(tmp, os.path.basename(board_path))
         shutil.copyfile(board_path, working_board)
         copy_rules_fn(board_path, working_board)
         working_text = raw_text
-        drc_out = os.path.join(tmp, "all.drc.json")
-        cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error"]
-        if refill and has_pours:
-            cmd.extend(["--refill-zones", "--save-board"])
-        proc = run_hidden_fn(cmd + ["--output", drc_out, working_board],
-                             check=False, capture_output=True, text=True)
-        if proc.returncode != 0 or not os.path.exists(drc_out):
-            raise SystemExit(f"kicad-cli drc failed ({proc.returncode}): {proc.stderr.strip()[-500:]}")
-        with open(drc_out, encoding="utf-8") as f:
-            unconn_all_cli = len(json.load(f).get("unconnected_items", []))
-        if refill and has_pours:
+        refilled = refill and has_pours
+        unconn_all = listed_opens(working_board, "all.drc.json",
+                                  *(["--refill-zones", "--save-board"] if refilled else []))
+        if refilled:
             with open(working_board, encoding="utf-8") as f:
                 working_text = f.read()
             board = parse_board(working_text, board_path=working_board)
-            off = off_board_pads_from_board(board, pad_place_fn)
+        off = off_board_pads_from_board(board, pad_place_fn)
+        off_ids = {id(p) for p, _ in off}
+        excluded = frozenset(i for i, p in enumerate(board["pads"]) if id(p) in off_ids)
 
-        geometric = unconn_all_cli >= DRC_UNCONNECTED_CAP
-        if not geometric:
-            unconn_all = unconn_all_cli
-            if not off:
-                unconn_onboard = unconn_all
-            else:
-                disc_board = os.path.join(tmp, "onboard_" + os.path.basename(board_path))
-                disc_text = _disconnect_pads_text(working_text, [p for p, _ in off], board["inline_nets"])
-                with open(disc_board, "w", encoding="utf-8", newline="\n") as f:
-                    f.write(disc_text)
-                copy_rules_fn(working_board, disc_board)
-                drc_on = os.path.join(tmp, "onboard.drc.json")
-                cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error",
-                       "--output", drc_on, disc_board]
-                proc = run_hidden_fn(cmd, check=False, capture_output=True, text=True)
-                if proc.returncode != 0 or not os.path.exists(drc_on):
-                    raise SystemExit(f"kicad-cli drc failed ({proc.returncode}): {proc.stderr.strip()[-500:]}")
-                with open(drc_on, encoding="utf-8") as f:
-                    unconn_on_cli = len(json.load(f).get("unconnected_items", []))
-                if unconn_on_cli < DRC_UNCONNECTED_CAP:
-                    unconn_onboard = unconn_on_cli
-                else:
-                    geometric = True
-                    off_ids = {id(p) for p, _ in off}
-                    excl = {i for i, p in enumerate(board["pads"]) if id(p) in off_ids}
-                    unconn_onboard = _geometric_unconnected_count(board, excl)
+        source = "kicad-cli"
+        if unconn_all is None:
+            source = "geometry"
+            unconn_all = _opens_past_cap(board)
+            unconn_onboard = open_connections(board, excluded) if off else unconn_all
+        elif not off:
+            unconn_onboard = unconn_all
         else:
-            unconn_all = _geometric_unconnected_count(board)
-            if not off:
-                unconn_onboard = unconn_all
-            else:
-                off_ids = {id(p) for p, _ in off}
-                excl = {i for i, p in enumerate(board["pads"]) if id(p) in off_ids}
-                unconn_onboard = _geometric_unconnected_count(board, excl)
+            disc_board = os.path.join(tmp, "onboard_" + os.path.basename(board_path))
+            disc_text = _disconnect_pads_text(working_text, [p for p, _ in off], board["inline_nets"])
+            with open(disc_board, "w", encoding="utf-8", newline="\n") as f:
+                f.write(disc_text)
+            copy_rules_fn(working_board, disc_board)
+            unconn_onboard = listed_opens(disc_board, "onboard.drc.json")
+            if unconn_onboard is None:
+                source = "geometry"
+                unconn_onboard = _opens_past_cap(board, excluded)
 
     result = {
         "unconnected": unconn_onboard,
         "unconnected_all": unconn_all,
-        "off_board_pads": off_entries,
+        "off_board_pads": [entry for _, entry in off],
+        "unconnected_source": source,
     }
     if include_board:
         result.update(board=board, off=off)
-        if geometric:
-            result["unconnected_source"] = "geometry"
     return result
 
 
