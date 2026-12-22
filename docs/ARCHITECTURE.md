@@ -439,9 +439,10 @@ The checks compare the two faces of each via in its `tenting` subtree.
 After a pad edit, the driver checks both thermal values and the zone connection.
 After a copper edit, it checks each new via span and each zone layer, priority and thermal rule.
 The other pads, nets, vias and zones must stay the same.
-`tests/test_kicad_pcb.cpp` checks the expected values and the five regression files
+`tests/test_kicad_pcb.cpp` checks the expected values and the six regression files
 `nul-byte-root-token.kicad_pcb`, `empty-pad-zone-connect.kicad_pcb`,
-`empty-pad-thermal.kicad_pcb`, `net-id-exhausted.kicad_pcb` and `incomplete-arc.kicad_pcb`.
+`empty-pad-thermal.kicad_pcb`, `net-id-exhausted.kicad_pcb`, `incomplete-arc.kicad_pcb`
+and `wildcard-copper-layer.kicad_pcb`.
 
 The feature counts for the movement checks come from the 29 public
 entries in `fuzz/native-board-2026-12-19.txt`. KiCad found a part with pads
