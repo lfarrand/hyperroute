@@ -46,6 +46,7 @@
 #include "kr/part_data.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/placement_reuse.hpp"
+#include "kr/operating_power.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/copperhead_parity.hpp"
 #include "kr/router.hpp"
@@ -88,6 +89,8 @@ const char* kUsage = "hyperroute " KR_VERSION R"( - HyperRoute: hyper-accelerate
 Usage:
   hyperroute --doctor[=json]
   hyperroute --input board.dsn --output board.ses [options]
+  hyperroute --input board.dsn [--without-parts REFS] [--without-dnp --pcb-in board.kicad_pcb]
+             [--report out.json]
   hyperroute --input board.kicad_pcb --inspect-diff-pair NAME [--report out.json]
   hyperroute --input board.kicad_pcb --inspect-channel SPEC [--plan plan.json] [--report out.json]
   hyperroute --inspect-gerber PATH [--report out.json]
@@ -368,6 +371,9 @@ Options:
                          connection again, with existing copper only as an obstacle
   --only-nets LIST       route only these nets (comma-separated, repeatable; @FILE reads one name
                          per line); the others keep their copper and are not touched
+  --without-parts REFS   compare routes with and without these parts (comma-separated or @FILE)
+  --without-dnp          also omit DNP parts from --pcb-in. Both options write only JSON
+                         to stdout or --report FILE.json. Do not specify an output board or session.
   --only-parts REFS      route only the nets with a pad on these parts (comma-separated,
                          repeatable, or @FILE); combines with --only-nets
   --reroute-nets LIST    remove these nets' existing copper and route them afresh (comma-separated,
@@ -1087,6 +1093,129 @@ int run_native_action(const NativeAction& action, const std::string& input, cons
     if (!output.empty() && !write_atomic_bytes(output, board_text, paths, "board", err))
         return status.fail(report, err, "output.write", output, "Cannot write the board.");
     return kExitOk;
+}
+
+struct WhatIf {
+    std::set<std::string> refs;
+    bool dnp = false;
+    std::string_view conflict;
+};
+
+// The same options apply to both runs. Discard each route after verification.
+// Excluded pads have net -1, so the verifier checks even their former net.
+struct WhatIfCounts {
+    int connections, routed, off_board, vias;
+    double length_mm, seconds;
+};
+
+WhatIfCounts what_if_counts(const Board& board, const RouterOptions& opt) {
+    const auto result = route_board(board, opt);
+    if (result.stopped_early) throw std::runtime_error("The what-if route stopped early.");
+    if (!verify_routes(board, result, opt).empty())
+        throw std::runtime_error("New copper failed the what-if clearance check.");
+    return {result.connections, result.connections_routed, result.connections_off_board,
+            result.audit.vias, result.audit.track_mm, result.seconds};
+}
+
+void write_what_if_counts(std::ostream& out, const WhatIfCounts& a, const WhatIfCounts& b = {}) {
+    const int connections = a.connections - b.connections;
+    const int routed = a.routed - b.routed;
+    out << "{\"connections\": " << connections << ", \"connections_routed\": " << routed
+        << ", \"opens\": " << connections - routed << ", \"connections_off_board\": " << a.off_board - b.off_board
+        << ", \"vias\": " << a.vias - b.vias << ", \"length_mm\": " << a.length_mm - b.length_mm
+        << ", \"seconds\": " << a.seconds - b.seconds << "}";
+}
+
+int run_what_if(WhatIf& request, const std::string& input, const std::string& pcb_in,
+                const std::string& report, std::vector<fs::path>& paths, const RouterOptions& opt,
+                std::ostream& out, std::ostream& err) {
+    if (!request.conflict.empty()) {
+        err << "error: The what-if report does not permit " << request.conflict << ".\n";
+        return kExitUsage;
+    }
+    if (lower_extension(input) != ".dsn" || (!report.empty() && lower_extension(report) != ".json")) {
+        err << "error: Use --input FILE.dsn and optionally --report FILE.json for a what-if report.\n";
+        return kExitUsage;
+    }
+    if (!request.dnp && !pcb_in.empty()) {
+        err << "error: Use --pcb-in only with --without-dnp for a what-if report.\n";
+        return kExitUsage;
+    }
+    if (request.dnp && lower_extension(pcb_in) != ".kicad_pcb") {
+        err << "error: --without-dnp needs --pcb-in FILE.kicad_pcb.\n";
+        return kExitUsage;
+    }
+    paths.emplace_back(input);
+    if (!pcb_in.empty()) {
+        paths.emplace_back(pcb_in);
+        paths.push_back(fs::path(pcb_in).replace_extension(".kicad_pro"));
+        paths.push_back(fs::path(pcb_in).replace_extension(".kicad_dru"));
+    }
+    if (!check_no_path_alias(report, "--report", paths, err)) return kExitUsage;
+
+    InputReport status{input, {}, {}};
+    const auto fail = [&](const std::string& code, const std::string& object, const std::string& message) {
+        err << "error: " << object << ": " << message << "\n";
+        return status.fail(report, err, code, object, message);
+    };
+    const char* board_error = "input.read";
+    const std::string* source = &input;
+    try {
+        const auto bytes = read_file(input);
+        if (!report.empty()) status.revision = input_revision(bytes);
+        board_error = "input.invalid";
+        Board board = read_dsn(bytes);
+        if (!board.pins_not_found.empty())
+            return fail("input.nets", input, "The DSN has missing pins. Correct the pins before the comparison.");
+        if (board.input) {
+            const auto check = eligibility(*board.input, InputOperation::Route);
+            if (!check.allowed()) {
+                const auto& issue = check.reasons.front();
+                return fail(refusal_code(issue.fact), issue.object.empty() ? input : issue.object, issue.message);
+            }
+        }
+        if (request.dnp) {
+            source = &pcb_in;
+            board_error = "input.read";
+            const auto companion = read_file(pcb_in);
+            board_error = "input.invalid";
+            const auto pcb = read_kicad_pcb(companion);
+            for (const auto& fp : pcb.footprints) {
+                if (!read_footprint_power(pcb, fp).dnp) continue;
+                if (fp.reference.empty()) return fail("input.invalid", pcb_in, "A DNP footprint has no reference.");
+                request.refs.insert(fp.reference);
+            }
+        }
+        auto missing = request.refs;
+        for (const auto& pad : board.pads) missing.erase(pad.ref);
+        if (!missing.empty())
+            return fail("input.invalid", *missing.begin(), "No DSN pad has this reference.");
+
+        source = &input;
+        board_error = "operation.failed";
+        const auto before = what_if_counts(board, opt);
+        const int skipped = exclude_part_terminals(board, request.refs);
+        const auto after = what_if_counts(board, opt);
+        std::ostringstream json;
+        json << std::setprecision(17) << "{\n  \"mode\": \"what-if\",\n  \"excluded_parts\": [";
+        const char* sep = "";
+        for (const auto& ref : request.refs) {
+            json << sep << json_str(ref);
+            sep = ", ";
+        }
+        json << "],\n  \"nets_skipped_single_pad\": " << skipped << ",\n  \"before\": ";
+        write_what_if_counts(json, before);
+        json << ",\n  \"after\": ";
+        write_what_if_counts(json, after);
+        json << ",\n  \"delta\": ";
+        write_what_if_counts(json, after, before);
+        json << "\n}\n";
+        if (report.empty()) out << json.str();
+        else if (!write_atomic_bytes(report, json.str(), paths, "report", err)) return kExitError;
+        return kExitOk;
+    } catch (const std::exception& e) {
+        return fail(board_error, *source, e.what());
+    }
 }
 
 struct TrackLengths {
@@ -2140,6 +2269,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string inspect_channel_spec, channel_conflict;
     std::string match_lengths_file, length_report;
     NativeAction native;
+    WhatIf what_if;
     std::string native_path_error;
     bool other_options = false;
     bool yield_set = false;
@@ -2207,6 +2337,26 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool pour_layer_cost = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
+        if (a == "--without-dnp") {
+            what_if.dnp = true;
+            continue;
+        }
+        if (a == "--without-parts") {
+            std::vector<std::string> names;
+            std::string why;
+            if (i + 1 >= args.size() || args[i + 1].starts_with("-") || !name_list(args[i + 1], names, why)) {
+                err << "error: --without-parts needs " << (why.empty() ? "a list of references" : why) << "\n";
+                return kExitUsage;
+            }
+            const auto& value = args[++i];
+            if (value.starts_with('@')) list_file_inputs.emplace_back(value.substr(1));
+            what_if.refs.insert(names.begin(), names.end());
+            continue;
+        }
+        // Reject all other actions before any of them can write a file.
+        if (a != "--input" && a != "--report" && a != "--pcb-in" && a != "--threads" &&
+            a != "--grid-um" && a != "--max-iterations")
+            what_if.conflict = a;
         // Record option names here so a path or a channel name cannot act as a switch.
         if (a != "--input" && a != "--plan" && a != "--report" && a != "--inspect-channel")
             channel_conflict = a;
@@ -3537,6 +3687,13 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: " << message << "\n";
         report_unknown_option(args, i, report, message, err);
         return kExitUsage;
+    }
+    if (what_if.dnp || !what_if.refs.empty()) {
+        if (!native_path_error.empty() || !reuse_duplicate.empty() || !reuse_missing_path.empty()) {
+            err << "error: Specify each what-if file path once. Supply a file name for each path.\n";
+            return kExitUsage;
+        }
+        return run_what_if(what_if, input, pcb_in, report, list_file_inputs, opt, out, err);
     }
     if (!inspect_channel_spec.empty()) {
         if (!channel_conflict.empty()) {

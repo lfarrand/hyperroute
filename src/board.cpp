@@ -102,6 +102,29 @@ PadPlace Board::pad_place(const Pad& pad) const {
     return PadPlace::OnBoard;
 }
 
+int exclude_part_terminals(Board& board, const std::set<std::string>& refs) {
+    // Keep all indices stable for fixed copper, planes and the verifier. A pad
+    // with no net blocks new copper even on the net it used to belong to.
+    for (auto& pad : board.pads)
+        if (refs.contains(pad.ref)) pad.net = -1;
+
+    int skipped = 0;
+    for (auto& net : board.nets) {
+        int before = 0, after = 0;
+        std::erase_if(net.pads, [&](int index) {
+            const auto& pad = board.pads[index];
+            const bool excluded = refs.contains(pad.ref);
+            if (board.pad_place(pad) == PadPlace::OnBoard) {
+                ++before;
+                if (!excluded) ++after;
+            }
+            return excluded;
+        });
+        if (before >= 2 && after < 2) ++skipped;
+    }
+    return skipped;
+}
+
 double Board::units_per_um() const {
     double um = unit_to_um(resolution_unit);
     return um > 0 ? resolution_value / um : resolution_value;

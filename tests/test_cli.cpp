@@ -23,6 +23,7 @@
 #include "kr/router.hpp"
 #include "kr/sexpr.hpp"
 #include "kr/ses_reader.hpp"
+#include "kr/ses_writer.hpp"
 #include "route_checks.hpp"
 #include "kr/version.hpp"
 
@@ -3410,4 +3411,333 @@ TEST_CASE("cli: --place-only supports uniform and inferred weights and determini
                "--place-report", d.at("absent/rep.json")}).code == kExitError);
     CHECK(cli({"--pcb-in", input, "--place", "missing", "--place-only",
                "--report", d.at("absent/rep2.json")}).code == kExitError);
+}
+
+TEST_CASE("what-if: keep excluded pads as obstacles and count only newly skipped nets", "[cli][item121][without_parts]") {
+    krtest::BoardSpec s;
+    s.comps = {{"SMD1", "A", 2000, 2000}, {"SMD1", "B", 18000, 2000}, {"OPTION", "C", 10000, 2000},
+               {"SMD2", "D", 5000, 6000}, {"SMD2", "E", 15000, 6000}, {"SMD1", "F", 10000, 8000}};
+    s.nets = {{"keep", {"A-1", "B-1", "C-1"}}, {"none", {"D-1", "E-1"}},
+              {"one", {"D-2", "F-1"}}, {"single", {"E-2"}}};
+    s.extra_library = R"((image OPTION (pin Rect[T]Pad_800x1000_um 1 0 0)
+                              (keepout "" (rect F.Cu -500 2000 500 3000))))";
+    auto board = read_dsn(krtest::make_dsn(s));
+    REQUIRE(board.keepouts.size() == 1);
+    REQUIRE(exclude_part_terminals(board, {"C", "D", "E"}) == 2);
+    REQUIRE(board.keepouts.size() == 1);
+    REQUIRE(board.pads.size() == 8);
+    for (const auto& pad : board.pads)
+        if (pad.ref == "C" || pad.ref == "D" || pad.ref == "E") CHECK(pad.net == -1);
+    const int keep = board.net_index("keep");
+    REQUIRE(board.nets.at(keep).pads.size() == 2);
+    CHECK(board.nets.at(board.net_index("none")).pads.empty());
+    CHECK(board.nets.at(board.net_index("one")).pads.size() == 1);
+    RouterOptions options;
+    options.threads = 1;
+    const auto result = route_board(board, options);
+    CHECK(result.connections == 1);
+    CHECK(result.connections_routed == 1);
+    CHECK(krtest::copper_connected(board, result, keep));
+    CHECK(verify_routes(board, result, options).empty());
+
+    options.threads = 4;
+    const auto parallel = route_board(board, options);
+    REQUIRE(verify_routes(board, parallel, options).empty());
+    REQUIRE(krtest::copper_connected(board, parallel, keep));
+    std::ostringstream serial_ses, parallel_ses;
+    write_ses(serial_ses, board, result, "compare", "compare.dsn");
+    write_ses(parallel_ses, board, parallel, "compare", "compare.dsn");
+    CHECK(serial_ses.str() == parallel_ses.str());
+
+    // This direct line would cross the excluded pad C on its former net.
+    auto invalid = result;
+    invalid.nets.at(keep).wires.push_back({0, 250, {{2000, 2000}, {18000, 2000}}});
+    CHECK_FALSE(verify_routes(board, invalid, options).empty());
+    invalid = result;
+    invalid.nets.at(keep).wires.push_back({0, 250, {{8000, 4500}, {12000, 4500}}});
+    CHECK_FALSE(verify_routes(board, invalid, options).empty());
+}
+
+TEST_CASE("what-if: compare a blocked optional net and a layer change", "[cli][item121][without_parts]") {
+    TempDir d;
+    krtest::BoardSpec s;
+    s.comps = {{"SMD1", "A", 2000, 2000}, {"SMD1", "B", 7000, 2000},
+               {"SMD1", "C", 2000, 5000}, {"SMD1", "D", 15000, 5000},
+               {"SMD1", "E", 2000, 8000}, {"SMD1", "F", 7000, 8000, "back"}};
+    s.nets = {{"keep", {"A-1", "B-1"}}, {"blocked", {"C-1", "D-1"}}, {"change", {"E-1", "F-1"}}};
+    for (const auto* layer : {"F.Cu", "B.Cu"})
+        s.extra_structure += std::string("    (keepout \"\" (polygon ") + layer +
+                             " 0 9000 -100 11000 -100 11000 10100 9000 10100))\n";
+    const auto original = krtest::make_dsn(s);
+    const auto input = d.file("test.dsn", original);
+    const std::string native = R"pcb((kicad_pcb (version 20260206) (generator "pcbnew")
+      (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+      (footprint "Test:A" (layer "F.Cu") (at 2 2) (property "Reference" "A") (property "DNP" "no"))
+      (footprint "Test:D" (layer "F.Cu") (at 15 5) (property "Reference" "D") (attr smd dnp))
+      (footprint "Test:F" (layer "B.Cu") (at 7 8) (property "Reference" "F") (property "dnp" "yes"))))pcb";
+    const auto pcb = d.file("test.kicad_pcb", native);
+    const auto report = d.at("compare.json");
+    std::string text;
+    SECTION("explicit references to stdout") {
+        auto run = cli({"--input", input, "--without-parts", "F,D,D"});
+        INFO(run.err);
+        REQUIRE(run.code == kExitOk);
+        text = run.out;
+        CHECK_FALSE(fs::exists(report));
+    }
+    SECTION("DNP attribute and property to a file") {
+        auto run = cli({"--without-dnp", "--pcb-in", pcb, "--input", input, "--report", report});
+        INFO(run.err);
+        REQUIRE(run.code == kExitOk);
+        CHECK(run.out.empty());
+        text = read_file(report);
+    }
+    SECTION("the union counts each part once") {
+        auto run = cli({"--input", input, "--without-parts", "D", "--pcb-in", pcb, "--without-dnp"});
+        INFO(run.err);
+        REQUIRE(run.code == kExitOk);
+        text = run.out;
+    }
+    detail::JsonValue doc;
+    std::string why;
+    INFO(text);
+    REQUIRE(detail::StrictJsonParser(text).parse(doc, why));
+    const auto& obj = doc.obj_val;
+    CHECK(obj.at("mode").str_val == "what-if");
+    const auto& refs = obj.at("excluded_parts").arr_val;
+    REQUIRE(refs.size() == 2);
+    CHECK(refs[0].str_val == "D");
+    CHECK(refs[1].str_val == "F");
+    CHECK(obj.at("nets_skipped_single_pad").num_val == 2);
+    const auto number = [&](const char* run, const char* key) {
+        const auto& value = obj.at(run).obj_val.at(key);
+        REQUIRE(value.kind == detail::JsonValue::Kind::Number);
+        return value.num_val;
+    };
+    CHECK(number("before", "connections") == 3);
+    CHECK(number("before", "opens") == 1);
+    CHECK(number("after", "connections") == 1);
+    CHECK(number("after", "opens") == 0);
+    CHECK(number("delta", "vias") == -1);
+    CHECK(number("delta", "length_mm") < 0);
+    for (const auto* key : {"connections", "connections_routed", "opens", "vias", "length_mm", "seconds"})
+        CHECK(number("delta", key) == number("after", key) - number("before", key));
+
+    CHECK(read_file(input) == original);
+    CHECK(read_file(pcb) == native);
+    for (const auto& entry : fs::directory_iterator(d.path)) {
+        const auto path = entry.path().string();
+        CHECK((path == input || path == pcb || path == report));
+    }
+}
+
+TEST_CASE("what-if: refuse board writes, other actions and invalid exclusions", "[cli][item121][without_parts]") {
+    TempDir d;
+    const auto input = d.file("a.dsn", good_dsn());
+    const auto pcb = d.file("a.kicad_pcb", native_board);
+    const auto list = d.file("parts.json", "R1\n");
+    const auto session = d.at("a.ses");
+    const auto report = d.at("out.json");
+    krtest::BoardSpec missing;
+    missing.comps = {{"SMD1", "R1", 2000, 2000}};
+    missing.nets = {{"incomplete", {"R1-1", "R2-1"}}};
+    const auto incomplete = d.file("missing.dsn", krtest::make_dsn(missing));
+    auto bad = cli({"--input", incomplete, "--without-parts", "R1"});
+    CHECK(bad.code == kExitError);
+    CHECK_THAT(bad.err, ContainsSubstring("missing pins"));
+    CHECK(cli({"--input", input, "--pcb-in", pcb, "--without-parts", "R1"}).code == kExitUsage);
+    CHECK(cli({"--input", input, "--without-dnp"}).code == kExitUsage);
+    CHECK(cli({"--input", input, "--without-parts"}).code == kExitUsage);
+    CHECK(cli({"--input", input, "--without-parts", "R1,unknown"}).code == kExitError);
+    CHECK(cli({"--input", input, "--without-parts", "R1", "--report", pcb}).code == kExitUsage);
+    CHECK(cli({"--input", input, "--without-parts", "@" + list, "--report", list}).code == kExitUsage);
+    CHECK(cli({"--output", session, "--input", input, "--without-parts", "R1"}).code == kExitUsage);
+    CHECK(cli({"--input", input, "--without-parts", "R1", "--pcb-out", pcb}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", pcb, "--audit-board", "--without-dnp", "--report", report}).code == kExitUsage);
+    CHECK(cli({"--input", input, "--input", input, "--without-parts", "R1"}).code == kExitUsage);
+    const auto project = d.file("a.kicad_pro", "{}");
+    const auto alias = d.at("alias.json");
+    fs::create_hard_link(project, alias);
+    CHECK(cli({"--input", input, "--without-dnp", "--pcb-in", pcb, "--report", alias}).code == kExitUsage);
+    CHECK(read_file(alias) == "{}");
+    CHECK_FALSE(fs::exists(session));
+    CHECK_FALSE(fs::exists(report));
+    CHECK(read_file(pcb) == native_board);
+    CHECK(read_file(list) == "R1\n");
+    CHECK(read_file(input) == good_dsn());
+}
+
+TEST_CASE("what-if: reject other routing options in either order", "[cli][item121][without_parts]") {
+    TempDir d;
+    const auto input = d.file("a.dsn", good_dsn());
+    const auto report = d.at("compare.json");
+    const std::vector<std::string> compare = {"--input", input, "--without-parts", "R1", "--report", report};
+    for (const auto& option : std::vector<std::vector<std::string>>{
+             {"--plane-fanout-um", "1000"}, {"--auto-stitch"}, {"--power-width-fallback"},
+             {"--layer-direction-cost", "1"}, {"--repair-bar-locked"}, {"--parallel-astar"},
+             {"--profile-corridors"}, {"--verbose"}}) {
+        for (bool first : {true, false}) {
+            auto args = compare;
+            args.insert(first ? args.begin() : args.end(), option.begin(), option.end());
+            const auto run = cli(args);
+            INFO(run.err);
+            CHECK(run.code == kExitUsage);
+            CHECK_THAT(run.err, ContainsSubstring("what-if report does not permit " + option.front()));
+            CHECK_FALSE(fs::exists(report));
+        }
+    }
+}
+
+TEST_CASE("what-if: an excluded pair leaves no route and an off-board pin does not count", "[cli][item121][without_parts]") {
+    TempDir d;
+    krtest::BoardSpec s;
+    s.comps = {{"SMD1", "A", 2000, 2000}, {"SMD1", "B", 7000, 2000},
+               {"SMD1", "C", 2000, 5000}, {"SMD1", "D", 25000, 5000}};
+    s.nets = {{"pair", {"A-1", "B-1"}}, {"edge", {"C-1", "D-1"}}};
+    const auto input = d.file("edge.dsn", krtest::make_dsn(s));
+    const auto list = d.file("refs.txt", "A\nB\nC\n");
+    auto run = cli({"--without-parts", "@" + list, "--input", input, "--threads", "1"});
+    INFO(run.err);
+    REQUIRE(run.code == kExitOk);
+    CHECK_THAT(run.out, ContainsSubstring(R"("nets_skipped_single_pad": 1)"));
+    CHECK_THAT(run.out, ContainsSubstring(R"("after": {"connections": 0, "connections_routed": 0, "opens": 0)"));
+}
+
+TEST_CASE("what-if: thread determinism and DNP edge cases", "[cli][item121][without_parts]") {
+    TempDir d;
+    krtest::BoardSpec s;
+    s.comps = {{"SMD1", "A", 2000, 2000}, {"SMD1", "B", 7000, 2000},
+               {"SMD1", "C", 2000, 5000}, {"SMD1", "D", 15000, 5000},
+               {"SMD1", "E", 2000, 8000}, {"SMD1", "F", 7000, 8000, "back"}};
+    s.nets = {{"keep", {"A-1", "B-1"}}, {"blocked", {"C-1", "D-1"}}, {"change", {"E-1", "F-1"}}};
+    for (const auto* layer : {"F.Cu", "B.Cu"})
+        s.extra_structure += std::string("    (keepout \"\" (polygon ") + layer +
+                             " 0 9000 -100 11000 -100 11000 10100 9000 10100))\n";
+    const auto original = krtest::make_dsn(s);
+    const auto input = d.file("det.dsn", original);
+    const std::string dnp_pcb = R"pcb((kicad_pcb (version 20260206) (generator "pcbnew")
+      (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+      (footprint "Test:A" (layer "F.Cu") (at 2 2) (property "Reference" "A") (property "DNP" "no"))
+      (footprint "Test:D" (layer "F.Cu") (at 15 5) (property "Reference" "D") (attr smd dnp))
+      (footprint "Test:F" (layer "B.Cu") (at 7 8) (property "Reference" "F") (property "DNP" "yes"))))pcb";
+    const auto pcb = d.file("det.kicad_pcb", dnp_pcb);
+    const std::string no_dnp_pcb = R"pcb((kicad_pcb (version 20260206) (generator "pcbnew")
+      (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+      (footprint "Test:A" (layer "F.Cu") (at 2 2) (property "Reference" "A") (property "DNP" "0"))
+      (footprint "Test:B" (layer "F.Cu") (at 7 2) (property "Reference" "B") (property "dnp" "FALSE"))
+      (footprint "Test:C" (layer "F.Cu") (at 2 5) (property "Reference" "C") (property "DNP" ""))))pcb";
+    const auto clean_pcb = d.file("clean.kicad_pcb", no_dnp_pcb);
+    const std::string empty_ref_pcb = R"pcb((kicad_pcb (version 20260206) (generator "pcbnew")
+      (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+      (footprint "Test:X" (layer "F.Cu") (at 2 2) (property "Reference" "") (attr smd dnp))))pcb";
+    const auto bad_pcb = d.file("empty_ref.kicad_pcb", empty_ref_pcb);
+
+    auto parse_counts = [](const std::string& text) {
+        detail::JsonValue doc;
+        std::string why;
+        INFO(text);
+        REQUIRE(detail::StrictJsonParser(text).parse(doc, why));
+        return doc;
+    };
+    auto check_same_excluding_seconds = [&](const detail::JsonValue& a, const detail::JsonValue& b) {
+        CHECK(a.obj_val.at("mode").str_val == b.obj_val.at("mode").str_val);
+        CHECK(a.obj_val.at("nets_skipped_single_pad").num_val == b.obj_val.at("nets_skipped_single_pad").num_val);
+        const auto& ra = a.obj_val.at("excluded_parts").arr_val;
+        const auto& rb = b.obj_val.at("excluded_parts").arr_val;
+        REQUIRE(ra.size() == rb.size());
+        for (std::size_t i = 0; i < ra.size(); ++i) CHECK(ra[i].str_val == rb[i].str_val);
+        for (const auto* sec : {"before", "after", "delta"}) {
+            for (const auto* key : {"connections", "connections_routed", "opens",
+                                    "connections_off_board", "vias", "length_mm"})
+                CHECK(a.obj_val.at(sec).obj_val.at(key).num_val == b.obj_val.at(sec).obj_val.at(key).num_val);
+        }
+    };
+
+    const auto wp1 = cli({"--input", input, "--without-parts", "D,F", "--threads", "1"});
+    const auto wp4 = cli({"--input", input, "--without-parts", "D,F", "--threads", "4"});
+    const auto dnp1 = cli({"--input", input, "--without-dnp", "--pcb-in", pcb, "--threads", "1"});
+    const auto dnp4 = cli({"--input", input, "--without-dnp", "--pcb-in", pcb, "--threads", "4"});
+    REQUIRE(wp1.code == kExitOk);
+    REQUIRE(wp4.code == kExitOk);
+    REQUIRE(dnp1.code == kExitOk);
+    REQUIRE(dnp4.code == kExitOk);
+    const auto j_wp1 = parse_counts(wp1.out);
+    const auto j_wp4 = parse_counts(wp4.out);
+    const auto j_dnp1 = parse_counts(dnp1.out);
+    const auto j_dnp4 = parse_counts(dnp4.out);
+    check_same_excluding_seconds(j_wp1, j_wp4);
+    check_same_excluding_seconds(j_dnp1, j_dnp4);
+    check_same_excluding_seconds(j_wp1, j_dnp1);
+
+    const auto none = cli({"--input", input, "--without-dnp", "--pcb-in", clean_pcb, "--threads", "1"});
+    REQUIRE(none.code == kExitOk);
+    const auto j_none = parse_counts(none.out);
+    CHECK(j_none.obj_val.at("excluded_parts").arr_val.empty());
+    CHECK(j_none.obj_val.at("nets_skipped_single_pad").num_val == 0);
+    for (const auto* key : {"connections", "connections_routed", "opens",
+                            "connections_off_board", "vias", "length_mm"})
+        CHECK(j_none.obj_val.at("delta").obj_val.at(key).num_val == 0);
+
+    const auto bad = cli({"--input", input, "--without-dnp", "--pcb-in", bad_pcb});
+    CHECK(bad.code == kExitError);
+    CHECK_THAT(bad.err, ContainsSubstring("no reference"));
+
+    CHECK(read_file(input) == original);
+    CHECK(read_file(pcb) == dnp_pcb);
+    CHECK(read_file(clean_pcb) == no_dnp_pcb);
+    CHECK(read_file(bad_pcb) == empty_ref_pcb);
+    for (const auto& entry : fs::directory_iterator(d.path)) {
+        const auto path = entry.path().string();
+        CHECK((path == input || path == pcb || path == clean_pcb || path == bad_pcb));
+    }
+}
+
+TEST_CASE("what-if: report the rejected input before either route", "[cli][item121][without_parts]") {
+    TempDir d;
+    const auto report = d.at("failure.json");
+    std::string input = d.file("board.dsn", good_dsn());
+    std::string code = "input.invalid", object = "R9";
+    std::vector<std::string> args;
+    SECTION("unknown reference after a valid reference") {
+        args = {"--without-parts", "R1", "--without-parts", "R9"};
+    }
+    SECTION("DNP reference only in the companion") {
+        const auto pcb = d.file("board.kicad_pcb", R"pcb((kicad_pcb (version 20260206)
+          (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+          (footprint "Test:R" (layer "F.Cu") (at 5 5) (property "Reference" "R9") (attr smd dnp))))pcb");
+        args = {"--without-dnp", "--pcb-in", pcb};
+    }
+    SECTION("companion read failed") {
+        code = "input.read";
+        object = d.at("missing.kicad_pcb");
+        args = {"--without-dnp", "--pcb-in", object};
+    }
+    SECTION("reader rejected a keepout on an unknown layer") {
+        krtest::BoardSpec s;
+        s.comps = {{"SMD1", "R1", 5000, 5000}};
+        s.extra_structure = "    (keepout \"\" (rect Missing 100 100 200 200))\n";
+        input = d.file("unknown.dsn", krtest::make_dsn(s));
+        code = "preflight.stack";
+        object = "Missing";
+        args = {"--without-parts", "R1"};
+    }
+    args.insert(args.end(), {"--input", input, "--report", report});
+    const auto run = cli(args);
+    INFO(run.err);
+    REQUIRE(run.code == kExitError);
+    CHECK(run.out.empty());
+    detail::JsonValue doc;
+    std::string why;
+    const auto bytes = read_file(report);
+    REQUIRE(detail::StrictJsonParser(bytes).parse(doc, why));
+    const auto& fields = doc.obj_val;
+    REQUIRE(fields.at("ok").kind == detail::JsonValue::Kind::Bool);
+    CHECK_FALSE(fields.at("ok").bool_val);
+    CHECK(fields.at("input").str_val == input);
+    CHECK_THAT(fields.at("input_revision").str_val, StartsWith("fnv1a64:"));
+    CHECK(fields.at("code").str_val == code);
+    CHECK(fields.at("object").str_val == object);
+    CHECK_FALSE(fields.at("message").str_val.empty());
+    CHECK(fields.at("completed_outputs").arr_val.empty());
+    CHECK_FALSE(fields.contains("after"));
 }

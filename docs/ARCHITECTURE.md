@@ -775,6 +775,14 @@ obstacles owned by the pad's net. They add no terminals and do not depend on ima
 
 ## Router
 
+**Optional parts** (item 121). The CLI and region inference use `read_footprint_power` (item 163)
+to read DNP flags from the KiCad board.
+The CLI routes the DSN, then calls `exclude_part_terminals` in `src/board.cpp` on the in-memory
+board. This removes the selected pad indices from each net and sets the pad net to
+`-1`. Pad geometry and net indices stay in place. The second route and the clearance
+check treat these pads as obstacles for every net. Both runs use the same options.
+The command returns a JSON comparison before the session and board writers run.
+
 **Pads off the board** (plan item 36, `Board::pad_place` in `src/board.cpp`). A pad is on the
 board only if every shape of its copper is wholly inside the outer outline and clear of every
 cut-out; one that touches or crosses the outline, lies outside it, or touches or lies in a

@@ -529,6 +529,32 @@ A placement failure returns exit code 1 and leaves the output board unchanged.
 The command changes only the target poses. Tracks and vias stay in position.
 Check the board in KiCad before routing. Run the KiCad design rule check after routing.
 
+## Compare routes without optional parts
+
+Export the DSN from the board that you want to check. For example, use
+`hyperroute --input board.dsn --without-parts U3,R7 --without-dnp --pcb-in board.kicad_pcb --report compare.json`.
+You can use either exclusion option alone. Only `--without-dnp` needs the board file.
+The CLI reads the `dnp` attribute and the `DNP` property from each footprint.
+A blank property or a value of `0`, `no` or `false` does not set the flag.
+The DSN supplies the routing rules and keepouts. The companion board supplies only the DNP list.
+Use the same reference spelling as in the DSN. For a long list, use
+`--without-parts @parts.txt` with one reference per line.
+
+The command writes only JSON. Omit `--report` to read it on stdout. You can also set
+`--threads`, `--grid-um` and `--max-iterations`. These settings apply to both runs.
+The command returns zero for a completed comparison, even if some connections stay open.
+If no DSN pad has a specified reference, the command stops before the first route.
+It returns 1. With `--report`, the JSON gives `ok: false`, code `input.invalid` and the reference in `object`.
+
+- `before` uses all parts. `after` omits the selected terminals. The pads and existing
+  copper stay on the board. No new copper can touch an excluded pad.
+- `nets_skipped_single_pad` counts nets that had at least two pads on the board and now
+  have zero or one. Off-board pads do not count.
+- `delta` is `after` minus `before`. Check the total and routed connections as well as
+  the opens. An open can disappear when you remove its terminal. The report also gives
+  new vias, new track length in millimetres and elapsed seconds. Two runs cannot
+  establish a speed change.
+
 ## Re-route after a change
 
 When the board already has tracks (the DSN's wiring), the router keeps them and routes only
