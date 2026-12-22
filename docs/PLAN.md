@@ -45,6 +45,10 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**22 December 2026, against `main` = `63e222f4` ([#308](https://github.com/lfarrand/hyperroute/pull/308)), item 143.**
+[Item 143](#143-independent-exact-boundary-clearance-oracle-at-1-nm) ([PR #322](https://github.com/lfarrand/hyperroute/pull/322)) is `done 2026-12-20`.
+Of **205 items, 168 are done, 9 are in progress, 28 are open and none are blocked**.
+
 **22 December 2026, against `main` = `7b02042a` ([#357](https://github.com/lfarrand/hyperroute/pull/357)), item 119.**
 [Item 119](#119-coordinate-point-query-for-blockers-and-legal-via-sites---query-point---query-via-sites) ([PR #308](https://github.com/lfarrand/hyperroute/pull/308)) is `done 2026-12-20`.
 Of **205 items, 167 are done, 9 are in progress, 29 are open and none are blocked**.
@@ -1567,7 +1571,7 @@ item's work can be done on a cloud machine.
 | 140 | Return-via audit at signal layer transitions | CI, VM | board_audit, audit_report, tests | | done 2026-12-20 |
 | 141 | Pin-pair topology and delay constraints (fly-by, T and star) | VM, PC | routing_plan, length_match, board_audit, router, tests | | done 2026-12-20 |
 | 142 | Coverage ledger for the round's signal-integrity, power and manufacturing checks | CI | docs, test_board_audit, test_audit_report | | open |
-| 143 | Independent exact-boundary clearance oracle at ±1 nm | CI | tests, geometry, exact_copper_simd | | open |
+| 143 | Independent exact-boundary clearance oracle at ±1 nm | CI | tests, geometry, exact_copper_simd | | done 2026-12-20 |
 | 144 | Cross-machine route-identity matrix with a first-differing-stage report | CI, PC | determinism, CI workflow, router report | | open |
 | 145 | Structure-aware fuzzing of the native `.kicad_pcb` reader with semantic assertions | CI | fuzz harness, kicad_pcb, CI workflow | 88 | done 2026-12-21 |
 | 146 | Static analysis, hardened standard library and targeted mutation testing in CI | CI | CI workflows, build files, tests | | open |
@@ -1666,9 +1670,9 @@ than a wave has items, take them in the order the wave lists them.
    **118** and **123** (items 116, 119, 120, 121, 122, 124 and 126 are done; item 118 follows 17 in step 1; all other remaining Phase T items have no open dependencies and may be taken in parallel at any time).
 7. **Wave 7 (Phase U, the 2026-12-16 research round: completion, evaluation, platform, route quality, constraints, verification and scaling candidates):**
    **128**, **131**, **133**, **135**, **137**,
-   **139**, **142**, **143**, **144**, **146**, **148**, **149** and **162** (items 129, 130, 132, 134, 136, 138 and 145 are done;
+   **139**, **142**, **144**, **146**, **148**, **149** and **162** (items 129, 130, 132, 134, 136, 138, 143 and 145 are done;
    items 135 and 139 can start. Item 149 follows 148.
-   Item 137 follows 20 in step 3 and item 7. Item 147 moves to step 9 to use 167. Ten Phase U items have no open dependency.
+   Item 137 follows 20 in step 3 and item 7. Item 147 moves to step 9 to use 167. Nine Phase U items have no open dependency.
    Item 136 is done. Decision 42 keeps item 162 on hold.
    Decision 42 keeps the project on KiCad 10.0.9).
 8. **Wave 8 (Phase V, thermal and practice).**
@@ -1746,7 +1750,6 @@ flowchart LR
     i137["137 Signed and attested distribution, KiCad PCM package"]
     i139["139 Transactional post-route tidy passes"]
     i142["142 Coverage ledger for SI, power and manufacturing checks"]
-    i143["143 Exact-boundary clearance oracle at 1 nm"]
     i144["144 Cross-machine route-identity matrix"]
     i146["146 Static analysis, hardened library and mutation testing"]
     i148["148 Per-phase peak-memory and endgame retry telemetry"]
@@ -1787,6 +1790,9 @@ flowchart LR
   i83 --> i202
   i84 --> i202
 ```
+
+**22 December 2026, item 143.** The graph now has 37 unfinished items and 11 dependencies after closing item 143 and removing `i143`.
+Of 205 items, 168 are done, 9 are in progress, 28 are open and none are blocked.
 
 **22 December 2026, item 119.** The graph now has 38 unfinished items and 11 dependencies after closing item 119 and removing `i119`.
 Of 205 items, 167 are done, 9 are in progress, 29 are open and none are blocked.
@@ -2062,7 +2068,7 @@ item 27.
 | pre-ship hardening | `.github/workflows/release.yml`, `.github/workflows/benchmark.yml`, `tools/check_release_zip.py`, `tools/check_version.py`, `tools/bench_history.py`, `tools/ab_bench.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `fuzz/fuzz_dsn.cpp`, `docs/DEVELOPMENT_DASHBOARD.md`, `include/kr/kicad_pcb.hpp`, `src/kicad_pcb.cpp`, `src/diff_pair_router.cpp`, `src/diff_pair_inspector.cpp`, `src/diff_pair_tuner.cpp`, `src/length_match.cpp`, `src/board_audit.cpp`, `src/cli.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/part_data.cpp`, `src/bus_router.cpp`, `kicad_plugin/hyperroute_ipc/`, `src/power_planes.cpp`, `src/place_route_loop.cpp`, `src/current_sizing.cpp`, `src/router_escape.cpp`, `src/escape_lanes.cpp`, `src/router_cleanup.cpp`, `src/router_repair.cpp`, `src/router_endgame.cpp`, `src/router_portfolio.cpp`, `src/heuristic.hpp`, `src/thermal_dc.cpp`, `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_placement.cpp`, `src/geometry.cpp`, `src/router_grid.cpp`, `tests/test_router.cpp`, `tests/test_geometry.cpp`, `tests/python/test_tools.py` | **92**, **94**, **95**, **96** | Live editor checks, power planes, escape losses, route recovery, memory use and solver scaling |
 | Copperhead parity | `src/router_grid.cpp`, `src/dru_rules.cpp`, `src/routing_plan.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/placer.cpp`, `src/placement_io.cpp`, `src/region_infer.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `src/power_planes.cpp`, `src/cli.cpp`, `tools/bench.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `bench/corpus/`, `docs/BENCHMARK_HISTORY.md`, `docs/OTHER_ROUTERS.md`, `README.md` | **109**, **111** | Pour costs, placement audits, pre-flight checks, verifier differences, CLI tools and designer survey |
 | workflow parity | `src/workflow_parity.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/thermal_dc.cpp`, `src/cli.cpp`, `src/router_cleanup.cpp`, `src/current_sizing.cpp`, `src/verify.cpp`, `src/router_grid.cpp`, `src/obstacles.cpp`, `src/router.cpp`, `src/board.cpp`, `src/region_infer.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/placement_io.cpp`, `src/placer.cpp`, `src/bus_guidance.cpp`, `src/dru_rules.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `tools/visual_report.py`, `tools/compare_routes.py`, `docs/PERFORMANCE.md`, `tests/test_board_audit.cpp`, `tests/test_thermal_dc.cpp` | **118**, **123** | Checked width repair and time and memory estimates |
-| research round | `tools/gap_report.py`, `src/router_escape.cpp`, `src/router_grid.cpp`, `src/escape_lanes.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp`, `src/smooth.cpp`, `src/verify.cpp`, `src/conflict_sat.cpp`, `src/bus_guidance.cpp`, `src/bus_router.cpp`, `src/router_portfolio.cpp`, `src/router_endgame.cpp`, `src/cli.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/routing_plan.cpp`, `src/length_match.cpp`, `src/geometry.cpp`, `src/exact_copper_simd.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `include/kr/router.hpp`, `tools/heldout_corpus.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/determinism.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `fuzz/`, `bench/corpus/`, `bench/sweeps/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `kicad_plugin/hyperroute_ipc/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md` | **128**, **131**, **133**, **135**, **137**, **139**, **142**, **143**, **144**, **146**, **148**, **149**, **162** | The 2026-12-16 research round: why the last connections are open and three ways to close them, a larger and outside corpus, KiCad 11 and signed packages, route quality, two constraint audits, five verification additions and endgame memory and retries |
+| research round | `tools/gap_report.py`, `src/router_escape.cpp`, `src/router_grid.cpp`, `src/escape_lanes.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp`, `src/smooth.cpp`, `src/verify.cpp`, `src/conflict_sat.cpp`, `src/bus_guidance.cpp`, `src/bus_router.cpp`, `src/router_portfolio.cpp`, `src/router_endgame.cpp`, `src/cli.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/routing_plan.cpp`, `src/length_match.cpp`, `src/geometry.cpp`, `src/exact_copper_simd.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `include/kr/router.hpp`, `tools/heldout_corpus.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/determinism.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `fuzz/`, `bench/corpus/`, `bench/sweeps/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `kicad_plugin/hyperroute_ipc/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md` | **128**, **131**, **133**, **135**, **137**, **139**, **142**, **144**, **146**, **148**, **149**, **162** | The 2026-12-16 research round: why the last connections are open and three ways to close them, a larger and outside corpus, KiCad 11 and signed packages, route quality, two constraint audits, five verification additions and endgame memory and retries |
 | board inputs and review | `include/kr/board.hpp`, `src/board.cpp`, `include/kr/board_input.hpp`, `src/board_input.cpp`, `include/kr/cross_format.hpp`, `src/cross_format.cpp`, `src/cli.cpp`, `src/placement_io.cpp`, `src/place_route_loop.cpp`, `src/thermal_dc.cpp`, `src/thermal_contacts.cpp`, `src/thermal_placement.cpp`, `src/verify.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/audit_report.cpp`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_route_preview.py`, `tests/` | **171** | Footprint power, shared import checks, three independent reader modules, cross-format evidence, cooling contacts, finding locations and preview replay |
 | PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **177**, **179**, **181** and **183** | Coordinate shared CLI and report edits. |
 | circuit protection | `src/kicad_pcb.cpp`, `src/diff_channel_audit.cpp`, `src/board_audit.cpp`, `src/dc_cases.cpp`, `src/vmin_signoff.cpp`, `src/audit_report.cpp`, `tests/` | **203**, **204** | Paths around a switch and pin voltage limits for each power state |
@@ -2110,7 +2116,7 @@ The longest chains, which set how soon each gap can close:
 - KRT feature parity: 56, 65, 66, 70, 72 (and 17, 68, 71, 72; and 56–60, 69, 72).
 - Placement with thermals: 42, 43, 44, then 47 or 48, then 49; and 49 also waits for 17.
 - Items 88 to 91, 93 and 97 are complete. Items 92 and 94 to 96 follow their parent items.
-- The research round (Phase U, items 127–149): 128 and 131 can use the item 127 ledger. Items 135 and 139 can start. Item 149 follows 148. Items 129, 130, 132, 134, 136, 138, 145 and 147 are done. Item 137 follows 20 and 7. Item 162 stays on hold (decision 42). Ten Phase U items have no open dependency.
+- The research round (Phase U, items 127–149): 128 and 131 can use the item 127 ledger. Items 135 and 139 can start. Item 149 follows 148. Items 129, 130, 132, 134, 136, 138, 143, 145 and 147 are done. Item 137 follows 20 and 7. Item 162 stays on hold (decision 42). Nine Phase U items have no open dependency.
 - The FYTA and Sculta trawl (Phase V, items 150–161): all items are done.
 - Board inputs and review (Phase W). Items 163, 164, 165, 166, 167, 168, 169 and 170 are done. Start 171 independently.
 - PR follow-ups (Phase X). Items 174, 175, 176, 178, 180 and 182 are done. The current and placement checks meet at 179. Item 177 waits only for 5. Items 89 and 91 are complete. Item 179 waits for 17 and 177.
@@ -9933,7 +9939,18 @@ Use a dated process limit and a rotated pad fixture. Leave acceptance open witho
 
 ### 143. Independent exact-boundary clearance oracle at ±1 nm
 
-**Status:** open
+**Status:** done 2026-12-20
+
+**Result ([PR #322](https://github.com/lfarrand/hyperroute/pull/322)).**
+`tests/clearance_reference.hpp` compares squared distances as exact integer fractions in nm and uses no router code.
+`tests/test_clearance_oracle.cpp` tests all 25 ordered shape pairs at 999, 1000 and 1001 nm across six rotations (0°, 0.1°, 17.2°, 45°, 90°, 123.4°), two coordinate offsets, a 37 nm side shift and exact contact.
+The arc cases check the chords and do not measure arc-conversion error.
+The tests also check all eight segment orders, the projection overflow guard at 2^600, `point_in_shape` at 0 and 1 nm, axis-aligned and oblique (600, 800) exact-copper thresholds, interior segment projection (`t = 0.5`) and parity across scalar, AVX2 and AVX-512.
+
+The stated boundary policy matches production behavior: geometry checks reject gaps below the limit (`<`), exact-copper checks reject gaps at or below the effective threshold (`<=`), contact fails both checks for a positive clearance, and `point_in_shape` includes zero distance.
+Seeded fault tests confirm that an inclusive geometry comparison, a 1 nm shifted geometry or exact-copper threshold, and a strict exact-copper resolver all fail at the expected boundary.
+Native Linux Clang 18 Release (`-DKR_WERROR=ON`) and ASan/UBSan builds passed all oracle, geometry, exact-copper SIMD and golden tests across scalar, AVX2 and AVX-512 with zero warnings.
+Production code and routing defaults did not change.
 
 **Why.** Whether two shapes are too close is decided by `src/geometry.cpp` and by the scalar, AVX2 and AVX-512 exact-copper kernels. They are tested against each other for identical answers, which shows agreement and not correctness, and `#255` had to fix a 1 nm rounded-rectangle case that KiCad `10.0.9` exposed. [REPORT-08](research/parallel-deep-research-2026-12-16/REPORT-08-verification-testing.md) recommends an oracle written apart from the production code, in exact integer or rational arithmetic, asked at the boundary itself.
 

@@ -1,9 +1,12 @@
 # HyperRoute: status
 
-**2026-12-22, after [#357](https://github.com/lfarrand/hyperroute/pull/357) (`7b02042a`), item 119, [PR #308](https://github.com/lfarrand/hyperroute/pull/308).**
-The [plan](docs/PLAN.md#4-the-items) has **167 completed items out of 205**.
-Of the remaining 38, 9 are in progress, 29 are open and none are blocked.
+**2026-12-22, after [#308](https://github.com/lfarrand/hyperroute/pull/308) (`63e222f4`), item 143, [PR #322](https://github.com/lfarrand/hyperroute/pull/322).**
+The [plan](docs/PLAN.md#4-the-items) has **168 completed items out of 205**.
+Of the remaining 37, 9 are in progress, 28 are open and none are blocked.
 
+Item 143 is `done 2026-12-20`. [PR #322](https://github.com/lfarrand/hyperroute/pull/322) adds an independent exact-rational clearance test (`tests/clearance_reference.hpp` and `tests/test_clearance_oracle.cpp`) at the limit and 1 nm on each side across geometry and the scalar, AVX2 and AVX-512 exact-copper kernels with zero disagreements; production code and routing defaults did not change.
+
+**22 December 2026.**
 Item 119 is `done 2026-12-20`. [PR #308](https://github.com/lfarrand/hyperroute/pull/308) adds read-only `--query-point` and `--query-via-sites` DSN commands that report obstacle kinds, reasons, measured distances and clearance shortfalls in JSON on standard output without routing or writing files.
 
 **22 December 2026.**
@@ -819,8 +822,8 @@ are not done.
 
 ## Order of work
 
-The plan's section 4 gives the reasons and dependencies. 38 items remain
-(`9` in progress, `29` open, `0` blocked).
+The plan's section 4 gives the reasons and dependencies. 37 items remain
+(`9` in progress, `28` open, `0` blocked).
 
 1. Wave 1 covers **17** (`W5` can use the MPS trials), **41** (`C10` / `C11`), **81** (`MC9` synthetic losses, fragment joins and timing), and **82** (`MC10` Track A IBS measurements).
 2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements) and **84** (`GPU2` synthetic screen complete, MPS evaluation remains).
@@ -828,7 +831,7 @@ The plan's section 4 gives the reasons and dependencies. 38 items remain
 4. Wave 4 (Phase R pre-ship hardening, CLI/plugin, recovery and scaling follow-ups): **92**, **94**, **95** and **96** (item 93 is done; check lane losses in 94 and solver accuracy in 96 using calibration motor labels from done item 175).
 5. Wave 5 (Phase S Copperhead feature-parity additions and existing-item follow-ups): **109** and **111** (items 93, 98, 102, 103, 104, 106, 108, 110, 112, 113 and 115 are done; all remaining Phase S items have no open dependency).
 6. Wave 6 (Phase T `kicad-pcb-workflow` feature-parity additions and existing-item follow-ups): **118** and **123** (items 116, 119, 120, 121, 122, 124 and 126 are done; 118 follows 17).
-7. Wave 7 (Phase U, the 2026-12-16 research round): **128**, **131**, **133**, **135**, **137**, **139**, **142**, **143**, **144**, **146**, **148**, **149** and **162** (items 129, 130, 132, 134, 136, 138 and 145 are done; 135 and 139 can start; 149 follows 148; 147 moves to Wave 9; 137 follows 20 and 7; ten Phase U items have no open dependency. Item 136 is done. Item 162 stays on hold. Decision 42 keeps all remaining work on KiCad 10.0.9).
+7. Wave 7 (Phase U, the 2026-12-16 research round): **128**, **131**, **133**, **135**, **137**, **139**, **142**, **144**, **146**, **148**, **149** and **162** (items 129, 130, 132, 134, 136, 138, 143 and 145 are done; 135 and 139 can start; 149 follows 148; 147 moves to Wave 9; 137 follows 20 and 7; nine Phase U items have no open dependency. Item 136 is done. Item 162 stays on hold. Decision 42 keeps all remaining work on KiCad 10.0.9).
 8. Wave 8 (Phase V) is complete. Items 150 to 161 are done.
 9. Wave 9 (Phase W plus fabrication verification) covers **171**. Items 147, 163, 164, 165, 166, 167, 168, 169 and 170 are done. Start 171 independently.
 10. Wave 10 (Phase X) covers **177**, **179**, **181** and **183**. Items 174, 175, 176, 178, 180 and 182 are done. Start 177 and 181 independently. Item 179 follows 17 and 177. Item 183 can use the item 127 ledger.
@@ -869,10 +872,10 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **94.** [Escape lanes](bench/sweeps/2026-12-19_item94-escape-lanes/README.md) lost 25 connections overall and used 264 more vias. Check OrangeCrab and Glasgow, recovery after smoothing, GND negotiation, pruning and rollback before exclusive PC tests.
   - **96.** [Solver and placement checks](bench/sweeps/2026-12-17_item96-thermal-placement/README.md) reached 2,000 parts and over 250,000 cells. Mesh refinement, independent labels, platform tests and exclusive profiles remain.
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Test local blockers on the 13 pads where the audit found a full-width exit only without the saved copper.
-- **Open (29 plan items, `20, 92, 95, 109, 111, 118, 123, 128, 131, 133, 135, 137, 139, 142–144, 146, 148–149, 162, 171, 177, 179, 181, 183, 202–205`)**
+- **Open (28 plan items, `20, 92, 95, 109, 111, 118, 123, 128, 131, 133, 135, 137, 139, 142, 144, 146, 148–149, 162, 171, 177, 179, 181, 183, 202–205`)**
   - **20 (`V1` / `V2`).** Item 20 needs the live plugin check in item 7 and both release gates at the proposed tag commit.
   - **Phases R, S, T.** Open work covers pre-ship checks (`92, 95`), Copperhead features (`109, 111`) and `kicad-pcb-workflow` features (`118, 123`).
-  - **Phase U (`128, 131, 133, 135, 137, 139, 142–144, 146, 148–149`) and decision 42 (`162`).** Items 129, 130, 132, 134, 136, 138 and 145 are done. Item 128 is below its threshold. Item 131 has 69 same-bus cases. Use KiCad 11 only for comparison. The migration requires a change to decision 42.
+  - **Phase U (`128, 131, 133, 135, 137, 139, 142, 144, 146, 148–149`) and decision 42 (`162`).** Items 129, 130, 132, 134, 136, 138, 143 and 145 are done. Item 128 is below its threshold. Item 131 has 69 same-bus cases. Use KiCad 11 only for comparison. The migration requires a change to decision 42.
   - **Phase W (`171`).** Items 147, 163, 164, 165, 166, 167, 168, 169 and 170 are done. Preview replay (`171`) can start now.
   - **Phase X (`177, 179, 181, 183`).** Items 174, 175, 176, 178, 180 and 182 are done. Check the placement and current models against independent references. Test the sequential stop rule at scale. Trace KRT losses by pad. Items 177 and 179 can use the private boards. They still need independent reference data.
   - **Scoped GPU ports (202).** Apple Metal, NVIDIA CUDA and Intel Level Zero need kernels that pass the StudyPC checks.
