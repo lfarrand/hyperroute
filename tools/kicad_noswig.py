@@ -26,15 +26,14 @@ import uuid
 
 import session_copper as sc
 
-# KiCad 10's `kicad-cli pcb drc --format json` truncates `unconnected_items` at 499 entries.
-# Below this threshold the CLI count is exact; at or above it we use pure-Python geometric
-# connectivity over pads, tracks, vias, and (filled_polygon ...) zones.
+# KiCad 10's `kicad-cli pcb drc --format json` lists at most 499 `unconnected_items`.
+# A shorter list is complete. A list of 499 can be cut short, so it gives no total:
+# open_connections() then counts the copper of the board itself.
 DRC_UNCONNECTED_CAP = 499
 
 TMP_KEEPOUT = "kr_tmp_keepout"
 OFF_BOARD_ARC_NM = 100
 GRAPHIC_ARC_NM = 5000
-_CONNECT_TOL_NM = 2000  # 2 um geometric touch tolerance for fallback connectivity
 _CHAIN_TOL_NM = 10000   # 10 um endpoint tolerance when chaining Edge.Cuts segments
 
 
@@ -470,6 +469,79 @@ def _poly_distance_within(polys_a, polys_b, reach_nm):
             if _poly_poly_dist_nm(pa, pb) <= reach_nm:
                 return True
     return False
+
+
+def _meets(distance, reach):
+    """KiCad's contact rule: two round shapes that only touch at one point do not connect."""
+    return distance < reach or distance == 0
+
+
+class _Fill:
+    """One filled polygon of a zone. Bands of Y keep each test to the edges near the item."""
+
+    __slots__ = ("ring", "y0", "step", "bands")
+
+    def __init__(self, ring):
+        ys = [y for _, y in ring]
+        self.ring = ring
+        self.y0 = min(ys)
+        height = max(ys) - self.y0
+        self.step = height // min(4096, max(1, len(ring) // 8)) + 1
+        self.bands = [[] for _ in range(height // self.step + 1)]
+        for a, b in zip(ring, ring[1:] + ring[:1]):
+            low, high = sorted((a[1], b[1]))
+            for k in range((low - self.y0) // self.step, (high - self.y0) // self.step + 1):
+                self.bands[k].append((a, b))
+
+    def contains(self, p):
+        x, y = p
+        band = int((y - self.y0) // self.step)
+        inside = False
+        if 0 <= band < len(self.bands):
+            for (xa, ya), (xb, yb) in self.bands[band]:
+                if (ya > y) != (yb > y) and x < (xb - xa) * (y - ya) / (yb - ya) + xa:
+                    inside = not inside
+        return inside
+
+    def meets_segment(self, a, b, r):
+        """Does the outline come within `r` of the segment?"""
+        x0, x1 = min(a[0], b[0]) - r, max(a[0], b[0]) + r
+        y0, y1 = min(a[1], b[1]) - r, max(a[1], b[1]) + r
+        first = max(0, int((y0 - self.y0) // self.step))
+        last = min(len(self.bands) - 1, int((y1 - self.y0) // self.step))
+        for k in range(first, last + 1):
+            for c, d in self.bands[k]:
+                if ((c[0] < x0 and d[0] < x0) or (c[0] > x1 and d[0] > x1)
+                        or (c[1] < y0 and d[1] < y0) or (c[1] > y1 and d[1] > y1)):
+                    continue
+                if _meets(_seg_seg_dist(a, b, c, d), r):
+                    return True
+        return False
+
+    def meets_ring(self, ring):
+        return (self.contains(ring[0]) or _point_in_ring(self.ring[0], ring)
+                or any(self.meets_segment(a, b, 0) for a, b in zip(ring, ring[1:] + ring[:1])))
+
+
+def _copper_meets(kind_a, a, kind_b, b):
+    """Do two copper shapes on one layer connect? The kinds are "round" (start, end, radius),
+    "polys" (rings) and "fill" (a _Fill). A via is a "round" of no length."""
+    if kind_a == "fill" and kind_b == "fill":
+        return a.meets_ring(b.ring) if len(a.ring) > len(b.ring) else b.meets_ring(a.ring)
+    if kind_b == "fill" or (kind_b == "round" and kind_a == "polys"):
+        kind_a, a, kind_b, b = kind_b, b, kind_a, a
+    if kind_a == "fill":
+        if kind_b == "round":
+            return a.contains(b[0]) or a.meets_segment(*b)
+        return any(a.meets_ring(ring) for ring in b)
+    if kind_a == "polys":
+        return _poly_distance_within(a, b, 0)
+    start, end, r = a
+    if kind_b == "round":
+        return _meets(_seg_seg_dist(start, end, b[0], b[1]), r + b[2])
+    return any(_point_in_ring(start, ring)
+               or any(_meets(_seg_seg_dist(start, end, c, d), r) for c, d in zip(ring, ring[1:] + ring[:1]))
+               for ring in b)
 
 
 # ---------------------------------------------------------------------------
@@ -953,6 +1025,17 @@ def _graphic_to_polygons_nm(node, fx=0, fy=0, frot=0.0, error_nm=GRAPHIC_ARC_NM)
         return [_transform_local_pts_nm(corners, world_origin[0], world_origin[1], trot)]
 
     return []
+
+
+def _netted_shape_polys(node):
+    """The copper of a board graphic, with the outline stroke that _graphic_to_polygons_nm leaves out."""
+    polys = _graphic_to_polygons_nm(node)
+    if node.head not in ("gr_poly", "gr_rect") or len(polys) != 1:
+        return polys
+    r = _stroke_width_nm(node) / 2.0
+    ring = polys[0]
+    stroke = [_capsule_polygon_nm(a, b, r) for a, b in zip(ring, ring[1:] + ring[:1])] if r > 0 else []
+    return (polys if _is_filled(node) else []) + stroke
 
 
 def _chain_edge_cuts(closed_rings, open_polylines, tol_nm=_CHAIN_TOL_NM):
@@ -1477,6 +1560,19 @@ def parse_board(text, board_path=None):
                 "locked": _is_locked(child),
             })
 
+    # Graphics on copper that have a net: KiCad connects through them.
+    shapes = []
+    for child in root.items[1:]:
+        if not child.is_list or not (child.head or "").startswith("gr_"):
+            continue
+        net_name = _extract_net_from_node(child, nets_by_id, inline_nets)
+        ln = child.find("layers") or child.find("layer")
+        layers = [c.value for c in ln.items[1:] if not c.is_list] if ln is not None else []
+        layers = [l for l in _expand_layers(layers, copper_canonical) if l in copper_canonical]
+        if net_name and layers:
+            seen_nets.add(net_name)
+            shapes.append({"node": child, "net": net_name, "layers": layers, "polys": _netted_shape_polys(child)})
+
     # Zones
     zones = []
     for child in root.find_all("zone"):
@@ -1528,6 +1624,7 @@ def parse_board(text, board_path=None):
         "pads": all_pads,
         "tracks": tracks,
         "vias": vias,
+        "shapes": shapes,
         "zones": zones,
         "outers": outers,
         "holes": holes,
@@ -2411,75 +2508,48 @@ def via_layers(board, via):
     return copper[min(ends):max(ends) + 1] if ends else copper
 
 
-def pad_components(board, excluded_pad_indices=frozenset(), *, links=None, tolerance_nm=0):
-    """Group pad indices by copper contact on each net.
+def _copper_clusters(board, excluded_pad_indices=frozenset(), links=None):
+    """Group the copper of each net by contact: {net: (pad indices, items, clusters)}.
 
-    For route comparisons, supply a list for direct contacts. These exclude zones.
-    Use board indices for pads because two pads can have the same UUID.
+    An item is (layers, kind, shape, box, owner). The pads are the first items of a net, in the
+    order of the pad indices. A cluster is a list of item indices, in order. With a `links`
+    list, leave out zones and graphics, and add each pair of owners in direct contact.
     """
-    # Group pads by net
-    net_pads = defaultdict(list)
-    for idx, pad in enumerate(board["pads"]):
-        if idx in excluded_pad_indices:
-            continue
-        if pad["net"] and pad["cu_layers"] and pad["shape"]["polys"]:
-            net_pads[pad["net"]].append(idx)
+    nets = defaultdict(lambda: ([], []))
 
-    net_tracks = defaultdict(list)
+    def add(net, layers, kind, shape, box, owner):
+        nets[net][1].append((frozenset(layers), kind, shape, box, owner))
+
+    def add_round(owner, layers, a, b, r):
+        add(owner["net"], layers, "round", (a, b, r),
+            (min(a[0], b[0]) - r, min(a[1], b[1]) - r, max(a[0], b[0]) + r, max(a[1], b[1]) + r), owner)
+
+    for idx, pad in enumerate(board["pads"]):
+        if idx not in excluded_pad_indices and pad["net"] and pad["cu_layers"] and pad["shape"]["polys"]:
+            nets[pad["net"]][0].append(idx)
+            add(pad["net"], pad["cu_layers"], "polys", pad["shape"]["polys"], pad["shape"]["bbox"], pad)
     for tr in board["tracks"]:
         if tr["net"]:
-            net_tracks[tr["net"]].append(tr)
-
-    net_vias = defaultdict(list)
-    for v in board["vias"]:
-        if v["net"]:
-            net_vias[v["net"]].append(v)
-
-    net_zones = defaultdict(list)
-    for z in board["zones"]:
-        if not z["is_rule_area"] and z["net"] and z["filled_polygons"]:
-            net_zones[z["net"]].extend(z["filled_polygons"])
+            pts = ([tr["start_nm"], tr["end_nm"]] if tr["kind"] == "segment" else
+                   _arc_points_nm(tr["start_nm"], tr["mid_nm"], tr["end_nm"], OFF_BOARD_ARC_NM))
+            for a, b in zip(pts, pts[1:]):
+                add_round(tr, [tr["layer"]], a, b, tr["width_nm"] / 2.0)
+    for via in board["vias"]:
+        if via["net"]:
+            add_round(via, via_layers(board, via), via["pos_nm"], via["pos_nm"], via["size_nm"] / 2.0)
+    if links is None:
+        for shape in board["shapes"]:
+            if shape["polys"]:
+                add(shape["net"], shape["layers"], "polys", shape["polys"], _bbox_of_polys(shape["polys"]), shape)
+        for zone in board["zones"]:
+            if not zone["is_rule_area"] and zone["net"]:
+                for layer, ring in zone["filled_polygons"]:
+                    add(zone["net"], [layer], "fill", _Fill(ring), _bbox_of_polys([ring]), zone)
 
     result = {}
-    nets = set(net_pads)
-    if links is not None:
-        nets.update(net_tracks)
-        nets.update(net_vias)
     for net in sorted(nets):
-        pads = net_pads[net]
-        # Build copper primitives: each item is (layers_set, kind, geom, bbox)
-        items = []
-        owners = []
-        for idx in pads:
-            p = board["pads"][idx]
-            items.append((set(p["cu_layers"]), "pad", p["shape"]["polys"], p["shape"]["bbox"]))
-            owners.append(p)
-        for tr in net_tracks.get(net, ()):
-            r = tr["width_nm"] / 2.0
-            if tr["kind"] == "segment":
-                a, b = tr["start_nm"], tr["end_nm"]
-                bb = (min(a[0], b[0]) - r, min(a[1], b[1]) - r, max(a[0], b[0]) + r, max(a[1], b[1]) + r)
-                items.append(({tr["layer"]}, "seg", (a, b, r), bb))
-                owners.append(tr)
-            else:
-                pts = _arc_points_nm(tr["start_nm"], tr["mid_nm"], tr["end_nm"], GRAPHIC_ARC_NM)
-                for a, b in zip(pts, pts[1:]):
-                    bb = (min(a[0], b[0]) - r, min(a[1], b[1]) - r, max(a[0], b[0]) + r, max(a[1], b[1]) + r)
-                    items.append(({tr["layer"]}, "seg", (a, b, r), bb))
-                    owners.append(tr)
-        for v in net_vias.get(net, ()):
-            span = set(via_layers(board, v))
-            r = v["size_nm"] / 2.0
-            px, py = v["pos_nm"]
-            items.append((span, "via", (px, py, r), (px - r, py - r, px + r, py + r)))
-            owners.append(v)
-        for flayer, fpoly in net_zones.get(net, ()) if links is None else ():
-            bb = _bbox_of_polys([fpoly])
-            if bb:
-                items.append(({flayer}, "zone", [fpoly], bb))
-
-        n_items = len(items)
-        parent = list(range(n_items))
+        pads, items = nets[net]
+        parent = list(range(len(items)))
 
         def find(x):
             while parent[x] != x:
@@ -2487,58 +2557,61 @@ def pad_components(board, excluded_pad_indices=frozenset(), *, links=None, toler
                 x = parent[x]
             return x
 
-        def union(a, b):
-            ra, rb = find(a), find(b)
-            if ra != rb:
-                parent[rb] = ra
-
-        def touches(it_a, it_b):
-            la, ka, ga, ba = it_a
-            lb, kb, gb, bb = it_b
-            if not (la & lb) or not _boxes_overlap_nm(ba, bb, tolerance_nm):
-                return False
-            # Fast segment/via primitives
-            if ka == "seg" and kb == "seg":
-                return _seg_seg_dist(ga[0], ga[1], gb[0], gb[1]) <= ga[2] + gb[2] + tolerance_nm
-            if ka == "via" and kb == "via":
-                return math.hypot(ga[0] - gb[0], ga[1] - gb[1]) <= ga[2] + gb[2] + tolerance_nm
-            if (ka == "seg" and kb == "via") or (ka == "via" and kb == "seg"):
-                seg_g, via_g = (ga, gb) if ka == "seg" else (gb, ga)
-                d = math.sqrt(_point_seg_dist_sq(via_g[0], via_g[1], seg_g[0][0], seg_g[0][1], seg_g[1][0], seg_g[1][1]))
-                return d <= seg_g[2] + via_g[2] + tolerance_nm
-            # Convert seg/via to polygon when testing against pad or zone polygon
-            def as_polys(k, g):
-                if k in ("pad", "zone"):
-                    return g
-                if k == "via":
-                    return [_circle_polygon_nm(g[0], g[1], g[2], GRAPHIC_ARC_NM)]
-                return [_capsule_polygon_nm(g[0], g[1], g[2], GRAPHIC_ARC_NM)]
-            return _poly_distance_within(as_polys(ka, ga), as_polys(kb, gb), tolerance_nm)
-
         active = []
-        for i in sorted(range(n_items), key=lambda k: items[k][3][0]):
-            left = items[i][3][0] - tolerance_nm
-            active = [j for j in active if items[j][3][2] >= left]
+        for i in sorted(range(len(items)), key=lambda k: items[k][3][0]):
+            layers, kind, shape, box, owner = items[i]
+            active = [j for j in active if items[j][3][2] >= box[0]]
             for j in active:
+                other = items[j]
+                if not _boxes_overlap_nm(box, other[3]) or not (layers & other[0]):
+                    continue
                 if links is None and find(i) == find(j):
                     continue
-                if touches(items[i], items[j]):
-                    union(i, j)
-                    if links is not None and owners[i] is not owners[j]:
-                        links.append((owners[i], owners[j]))
+                # KiCad does not connect the islands of one zone to each other.
+                if owner is other[4] and kind == "fill":
+                    continue
+                if _copper_meets(kind, shape, other[1], other[2]):
+                    parent[find(j)] = find(i)
+                    if links is not None and owner is not other[4]:
+                        links.append((owner, other[4]))
             active.append(i)
 
-        groups = defaultdict(list)
-        for i, idx in enumerate(pads):
-            groups[find(i)].append(idx)
-        result[net] = list(groups.values())
+        clusters = defaultdict(list)
+        for i in range(len(items)):
+            clusters[find(i)].append(i)
+        result[net] = pads, items, list(clusters.values())
     return result
 
 
-def _geometric_unconnected_count(board, excluded_pad_indices=frozenset()):
-    """Count gaps between pad groups. A copper island with no pad adds no gap."""
-    groups = pad_components(board, excluded_pad_indices, tolerance_nm=_CONNECT_TOL_NM)
-    return sum(len(parts) - 1 for parts in groups.values())
+def pad_components(board, excluded_pad_indices=frozenset(), *, links=None):
+    """Group pad indices by copper contact on each net.
+
+    For route comparisons, supply a list for direct contacts. These exclude zones.
+    Use board indices for pads because two pads can have the same UUID.
+    """
+    result = {}
+    for net, (pads, _, clusters) in _copper_clusters(board, excluded_pad_indices, links).items():
+        if pads or links is not None:
+            groups = ([pads[i] for i in cluster if i < len(pads)] for cluster in clusters)
+            result[net] = [group for group in groups if group]
+    return result
+
+
+def open_connections(board, excluded_pad_indices=frozenset()):
+    """Count the open connections of a parsed board as KiCad's connectivity does.
+
+    A net with N separate pieces of copper has N - 1 open connections. A track, a via or a graphic
+    that touches no pad is a piece. A zone island that touches nothing is not: KiCad leaves
+    it out of the ratsnest.
+    """
+    for shape in board["shapes"]:
+        if not shape["polys"]:
+            raise ValueError(f"cannot count connections: no outline for a {shape['node'].head} on net {shape['net']}")
+    total = 0
+    for _, items, clusters in _copper_clusters(board, excluded_pad_indices).values():
+        pieces = sum(len(cluster) > 1 or items[cluster[0]][1] != "fill" for cluster in clusters)
+        total += max(0, pieces - 1)
+    return total
 
 
 def connection_counts(board_path, refill=False, *, run_hidden_fn, copy_rules_fn, pad_place_fn,
