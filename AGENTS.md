@@ -307,6 +307,9 @@ When reading the second suite:
   method on the current router before you accept or reject it. Use the best features of each GPU
   vendor, not only the features that all vendors share
   ([docs/GPU_VENDOR_FEATURES_RESEARCH.md](docs/GPU_VENDOR_FEATURES_RESEARCH.md)).
+  Decisions 44 to 47 of the plan give the rules. The bytes of a route are the same on all backends.
+  A GPU placement can be different on different devices; the CPU placer stays the default and
+  stays byte-identical.
 - Specctra DSN in, SES out, with a clean-room reader and writer. Licence AGPL-3.0-or-later;
   `docs/research/` and `bench/corpus/` are excluded from it.
 - A reader and writer for `.kicad_pcb` is to be built beside the DSN path, for what a DSN cannot

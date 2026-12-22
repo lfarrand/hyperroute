@@ -12,13 +12,22 @@ The reports are kept as received. They are not verified, apart from the checks i
 This page also gives counts from the current router on two large boards. It gives no speed measurement.
 No GPU kernel was written for this page. Each proposal is a hypothesis with a stop rule.
 
-## 1. Two decisions from Lee (2026-12-22)
+## 1. Decisions from Lee (2026-12-22)
 
 1. **The item 19 GPU no-go is withdrawn.** The router changed much after 28 November 2026.
    Measure each GPU method again on the current router before you accept or reject it.
 2. **HyperRoute must use the best features of the hardware on which it runs.**
    It must not use only the features that all vendors share.
    The vendors are Apple (Metal), AMD Radeon (Vulkan and HIP), NVIDIA (CUDA) and Intel.
+
+Lee read this page and gave four more answers on the same day:
+
+3. **The search contract test is approved** ([section 5](#5-the-backend-can-change-the-time-but-not-the-board)). The routes and the baselines change one time.
+4. **The steps of [section 9](#9-proposed-steps) are in the plan** as items 206 to 216, and the new text of item 202 is accepted.
+5. **A GPU placement can be different on different devices.** Item 217 is the placement trial.
+6. **The hosts for NVIDIA and Intel are not yet named.** [Section 12](#12-hosts-for-nvidia-intel-and-apple) gives what each possible host can show.
+
+Decisions 44 to 47 of [PLAN.md](PLAN.md#3-decisions-for-lee) record answers 1, 2, 3 and 5.
 
 ## 2. Summary
 
@@ -37,8 +46,9 @@ No GPU kernel was written for this page. Each proposal is a hypothesis with a st
   The class occupancy cache missed 539 million times in one run of `polarfire-som`.
 - **The first steps need no GPU.** They are a census on StudyPC, a search contract and two bound tests on the CPU.
   The contract makes the result of a search independent of the order of expansion.
-  [Section 9](#9-proposed-steps) gives twelve steps with stop rules.
-- **No NVIDIA host and no Intel GPU host is available.** Work for these vendors cannot be measured until Lee names a machine.
+  [Section 9](#9-proposed-steps) gives twelve steps with stop rules. They are plan items 206 to 216 and item 202.
+- **No NVIDIA host and no Intel GPU host is named.** Lee has an Intel Arc B580. A cloud machine can check a CUDA module, but it cannot give a speed record.
+  [Section 12](#12-hosts-for-nvidia-intel-and-apple) gives the details.
 
 ## 3. What the item 19 record still shows
 
@@ -119,8 +129,8 @@ The proposal is a **search contract**. The result of a search is defined by the 
 - A search stops at a cost limit. It does not stop at a number of expansions.
 
 With this contract, a parallel search and a serial search give the same path. A heuristic changes the work but not the path.
-The contract changes the routes one time, so the baselines change one time. That is a decision for Lee.
-Its cost on the CPU is not known. Step GV1 in [section 9](#9-proposed-steps) measures it before GPU work starts.
+The contract changes the routes one time, so the baselines change one time. Lee approved this test on 22 December 2026 (decision 46).
+Its cost on the CPU is not known. Step GV1 in [section 9](#9-proposed-steps) is plan item 207. It measures the cost before GPU work starts.
 
 ## 6. Use the best features of each device
 
@@ -260,11 +270,14 @@ The solver is a conjugate gradient method with multigrid on a sparse symmetric m
 The output goes to a report with a tolerance. Thus single precision on the GPU with a double-precision residual on the CPU is permitted.
 No measurement shows that the solve is slow now. The AMD report gives a memory model: 50 million unknowns with seven entries in a row need about 6.8 GB.
 
-### 7.10 Placement (needs a decision)
+### 7.10 Placement (class of its own)
 
 The papers give large speedups for placement on a GPU: DREAMPlace 35 to 43 times, Cypress up to 492 times for PCB placement (report).
 The placer of HyperRoute changes the board. Floating-point results are different on each vendor. Thus a GPU placer gives a different board on each machine.
-Two answers are possible. The kernels use fixed-point integers (class A). Or Lee accepts that a GPU placement is not byte-identical between devices.
+Two answers were possible: fixed-point kernels (class A), or a placement that is not byte-identical between devices.
+Lee selected the second answer on 22 December 2026 (decision 47). Plan item 217 is the trial.
+Three rules keep the effect small. The CPU placer stays the default and stays byte-identical.
+One device with one driver and one input gives one placement. The route of one placement is byte-identical on all backends.
 
 ### 7.11 Uses with low priority
 
@@ -301,30 +314,32 @@ Embree 4.5.0 runs user geometry on a SYCL device, but point queries and collisio
 
 ## 9. Proposed steps
 
-The steps have letters and not plan numbers. Items 203 to 205 are on `main`, and pull request #401 uses the next numbers. Lee gives the numbers.
+Lee accepted the steps on 22 December 2026. They are plan items now. [PLAN.md](PLAN.md#4-the-items) has the full text of each item in Phase AC.
+Pull request #401 used the numbers 206 to 305 before this. It must take new numbers.
 Each stop rule is a proposal. Speed is measured on StudyPC, against the multi-thread CPU router, with KiCad 10.0.9 DRC.
 
 | Step | Work | Needs | Stop rule |
 |---|---|---|---|
-| **GV0** | Census on StudyPC for the six large boards and Lee's four boards. Record the size of each wave, the expansions of each search, the cause of the busiest worker and the time of each check and solve | CPU only | None. It sets the order of the other steps |
-| **GV1** | Search contract on the CPU: minimum cost, fixed tie rule, cost limits. Prove `1t == Nt` and identical bytes on Windows, Linux and macOS | CPU only. A decision from Lee, because the routes change one time | Stop if the router is more than 5% slower or routes fewer connections |
-| **GV2** | Two bound tests on the CPU: a perfect occupancy table (7.1) and perfect distance tables (7.2) | CPU only | 7.1: below 1.15 times on negotiation. 7.2: expansions do not fall by half |
-| **GV3** | Wave replay: write the frozen state and the searches of a wave to a file. Replay it on a kernel and compare with the CPU result | CPU only. Use the harness of item 185 where it fits | Stop if a replay does not give the bytes of the live run |
-| **GV4** | Capability probe, flags and provenance in `--report` for Metal and HIP | Mac and StudyPC | Stop if a variant can change a result |
-| **GV5** | `--explain-unrouted` in the worker pool, then as a GPU batch (7.4) | GV1 for the GPU part | Stop the GPU part if the phase is below 10% of the run |
-| **GV6** | Static build and zone raster with exact integers (7.5) | Mac and StudyPC | Stop if the phase does not fall by half, or one cell is different |
-| **GV7** | Wave tables on Metal with shared pages and on HIP with VRAM (7.1, 7.2) | GV2 passes | Stop below 1.25 times end to end on the large boards |
-| **GV8** | Parallel long search on Metal and HIP (7.3) | GV0 shows long searches. GV1 | Stop below 3 times against one CPU thread on the 100 longest searches |
-| **GV9** | Pattern routes for pass 1 (7.6) | GV1 | Stop if pass 2 starts with more conflicts |
-| **GV10** | Hardware BVH filter for batch checks (7.8) and solver tiers (7.9) | GV0 shows a share of 10% or more | Stop on one missed pair, or below 2 times on the phase |
-| **GV11** | CUDA with OptiX, and Intel with SYCL and Embree | A host from Lee for each vendor. A check of the OptiX licence | Stop if `hr_gpu_check` does not match the CPU on the device |
+| **GV0**, item 206 | Census on StudyPC for the six large boards and Lee's four boards. Record the size of each wave, the expansions of each search, the cause of the busiest worker and the time of each check and solve | CPU only | None. It sets the order of the other steps |
+| **GV1**, item 207 | Search contract on the CPU: minimum cost, fixed tie rule, cost limits. Prove `1t == Nt` and identical bytes on Windows, Linux and macOS | CPU only. Lee approved it (decision 46) | Stop if the router is more than 5% slower or routes fewer connections |
+| **GV2**, item 208 | Two bound tests on the CPU: a perfect occupancy table (7.1) and perfect distance tables (7.2) | CPU only | 7.1: below 1.15 times on negotiation. 7.2: expansions do not fall by half |
+| **GV3**, item 209 | Wave replay: write the frozen state and the searches of a wave to a file. Replay it on a kernel and compare with the CPU result | CPU only. Use the harness of item 185 where it fits | Stop if a replay does not give the bytes of the live run |
+| **GV4**, item 210 | Capability probe, flags and provenance in `--report` for Metal and HIP | Mac and StudyPC | Stop if a variant can change a result |
+| **GV5**, item 211 | `--explain-unrouted` in the worker pool, then as a GPU batch (7.4) | GV1 for the GPU part | Stop the GPU part if the phase is below 10% of the run |
+| **GV6**, item 212 | Static build and zone raster with exact integers (7.5) | Mac and StudyPC | Stop if the phase does not fall by half, or one cell is different |
+| **GV7**, item 213 | Wave tables on Metal with shared pages and on HIP with VRAM (7.1, 7.2) | GV2 passes | Stop below 1.25 times end to end on the large boards |
+| **GV8**, item 214 | Parallel long search on Metal and HIP (7.3) | GV0 shows long searches. GV1 | Stop below 3 times against one CPU thread on the 100 longest searches |
+| **GV9**, item 215 | Pattern routes for pass 1 (7.6) | GV1 | Stop if pass 2 starts with more conflicts |
+| **GV10**, item 216 | Hardware BVH filter for batch checks (7.8) and solver tiers (7.9) | GV0 shows a share of 10% or more | Stop on one missed pair, or below 2 times on the phase |
+| **GV11**, item 202 | CUDA with OptiX, and Intel with SYCL and Embree | A host from Lee for each vendor. A check of the OptiX licence | Stop if `hr_gpu_check` does not match the CPU on the device |
+| Item 217 | Placement on a GPU with a result for each device (7.10) | Item 210. Decision 47 | Stop if the routing score is not better than the CPU placer in equal time |
 
 Steps GV0 to GV3 are the gate. They cost little and they need no GPU. If GV1 fails, only classes B, C and D stay open, and 7.3, 7.4 on the GPU, 7.6 and 7.7 stop.
 
 ## 10. Proposed text for item 202
 
-Item 202 now says: make one integer kernel and compile it for each vendor. This is the design that Lee rejected on 22 December 2026.
-A proposed replacement for its **Do** list:
+Item 202 said: make one integer kernel and compile it for each vendor. This is the design that Lee rejected on 22 December 2026.
+Lee accepted this replacement for its **Do** list on the same day. [Item 202](PLAN.md#202-apple-metal-nvidia-cuda-and-intel-gpu-backends-for-surviving-scoped-gpu-kernels) has the full text now.
 
 - Keep one module for each vendor. Load it at run time. The default build needs no GPU SDK.
 - Give each workload a result class (A, B, C or D). Write the class in the code and in the test.
@@ -334,7 +349,7 @@ A proposed replacement for its **Do** list:
 - Require identical `.ses` bytes for the CPU and each module on each board of the corpus.
 - Use the CPU when a module, a driver or a device is missing or fails.
 
-The gate of item 202 also changes. Today it waits for the results of items 83 and 84 only. With this page it also waits for GV0 to GV3.
+The gate of item 202 also changed. It waited for the results of items 83 and 84 only. It now also waits for items 206 to 210.
 
 ## 11. What was checked and what was not
 
@@ -358,3 +373,53 @@ the Vulkan reference page of `VK_AMDX_shader_enqueue`, the HIP RT page of GPUOpe
 - The Intel statements about `double` and about Embree 4.5.0 were not confirmed. The pages did not load in a form that could be read.
 - The search contract was not tested. Its cost on the CPU and its effect on completion are not known.
 - Each stop rule is a proposal. Lee sets the final values.
+
+## 12. Hosts for NVIDIA, Intel and Apple
+
+Lee answered on 22 December 2026 that the hosts are not yet named. This section gives what each possible host can show.
+Decision 24 of the plan is the rule: each timing and each benchmark record is made on StudyPC.
+A different machine can show what does not depend on the machine: identical output, counts, determinism and tests.
+
+### Intel
+
+Lee has an Intel Arc B580 and can install it in one of his machines. The report puts this card in the Xe2 family.
+It says that Xe2 has native 64-bit floating point at about one sixteenth of the single-precision speed (report).
+
+The best position for the card is StudyPC, beside the RX 9070 XT. There are three reasons:
+
+- A result from StudyPC is a speed result. A result from a different machine is not.
+- The Intel results and the AMD results then use the same CPU for the comparison with the CPU router.
+- Item 202 needs a test of adapter selection with two GPUs. This configuration gives that test.
+
+Not checked: that StudyPC has a free slot, sufficient power and sufficient space for a second card.
+The B580 is a discrete card. It cannot test the shared-memory variant for integrated Intel graphics.
+
+### NVIDIA
+
+Lee has no NVIDIA card. Lee has access to a Google compute node through his Gemini subscription.
+The Google AI plans include Google Cloud credits each month: USD 10, USD 40 or USD 100, as a function of the plan.
+This was read in the Google Developer Program FAQ on 2026-12-22. This section assumes that the node is a Compute Engine machine paid with these credits.
+
+**The node is sufficient for correctness, if it has an NVIDIA GPU and permits a build with `nvcc`.** It can run:
+
+- `hr_gpu_check cuda`, bit for bit against the CPU.
+- The class tests of item 210 and the wave replay of item 209.
+- A comparison of the `.ses` bytes from the CPU and from the CUDA module.
+- OptiX, if the GPU has ray tracing hardware and the driver is sufficiently new. The report says that OptiX 9.1 needs driver R590.
+
+**The node is not sufficient for speed.** It cannot give:
+
+- A speed record. A cloud machine has a shared CPU and a GPU for data centres, and decision 24 does not permit it.
+- The comparison with the multi-thread CPU router that the kill rule of item 202 needs.
+- The Windows watchdog limit, and adapter selection with two GPUs.
+
+Thus the node can show that a CUDA module is correct. It cannot show that the module is worth its code.
+A speed result for NVIDIA needs an NVIDIA card in StudyPC, or a machine that Lee names for speed.
+
+Use only public boards on the node. Do not copy the private boards of item 5 to it.
+Not checked: the GPU quota of the Cloud project, the GPU models that the credits permit and the price for each hour.
+
+### Apple
+
+StudyPC cannot run Metal. Lee has a MacBook Pro M5 Max and a Mac mini M4 Pro.
+The Metal modules can be built and checked on these machines now. A speed result for Metal needs a decision from Lee: one of the Macs must be named for speed.

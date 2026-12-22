@@ -1,9 +1,17 @@
 # HyperRoute: status
 
-**2026-12-22, after [#357](https://github.com/lfarrand/hyperroute/pull/357) (`7b02042a`), item 119, [PR #308](https://github.com/lfarrand/hyperroute/pull/308).**
-The [plan](docs/PLAN.md#4-the-items) has **167 completed items out of 205**.
-Of the remaining 38, 9 are in progress, 29 are open and none are blocked.
+**2026-12-22, after [#308](https://github.com/lfarrand/hyperroute/pull/308) (`63e222f4`), Phase AC.**
+The [plan](docs/PLAN.md#4-the-items) has **167 completed items out of 217**.
+Of the remaining 50, 9 are in progress, 41 are open and none are blocked.
 
+Lee settled four questions about GPU work on 22 December 2026 (decisions 44 to 47 of the plan).
+The item 19 no-go is withdrawn. HyperRoute uses the best features of each GPU vendor.
+The search contract test is approved. A GPU placement can be different on different devices.
+[docs/GPU_VENDOR_FEATURES_RESEARCH.md](docs/GPU_VENDOR_FEATURES_RESEARCH.md) adds items 206 to 217 in Phase AC.
+Item 202 has a new **Do** list and now also follows items 206 to 210.
+The hosts for NVIDIA and Intel are not yet named.
+
+**22 December 2026.**
 Item 119 is `done 2026-12-20`. [PR #308](https://github.com/lfarrand/hyperroute/pull/308) adds read-only `--query-point` and `--query-via-sites` DSN commands that report obstacle kinds, reasons, measured distances and clearance shortfalls in JSON on standard output without routing or writing files.
 
 **22 December 2026.**
@@ -824,8 +832,8 @@ are not done.
 
 ## Order of work
 
-The plan's section 4 gives the reasons and dependencies. 38 items remain
-(`9` in progress, `29` open, `0` blocked).
+The plan's section 4 gives the reasons and dependencies. 50 items remain
+(`9` in progress, `41` open, `0` blocked).
 
 1. Wave 1 covers **17** (`W5` can use the MPS trials), **41** (`C10` / `C11`), **81** (`MC9` synthetic losses, fragment joins and timing), and **82** (`MC10` Track A IBS measurements).
 2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements) and **84** (`GPU2` synthetic screen complete, MPS evaluation remains).
@@ -840,8 +848,11 @@ The plan's section 4 gives the reasons and dependencies. 38 items remain
 11. Wave 11 (Phase Y) is complete (items 184 to 191 are done).
 12. Wave 12 (Phase Z) is complete (items 192 to 198 are done).
 13. Wave 13 (Phase AA) is complete (items 199, 200 and 201 are done).
-14. Wave 14 covers **202**. Wait for the StudyPC results from items 83 and 84.
+14. Wave 14 moved into Wave 16 on 22 December 2026. Item 202 now also follows items 206 to 210.
 15. Wave 15 (Phase AB) covers **203**, **204** and **205**. All three can start independently.
+16. Wave 16 (Phase AC, GPU for each vendor) covers **206**, **207**, **208**, **209**, **210**, **211**, **212**, **213**, **214**, **215**, **216**, **217** and **202**.
+    Items 206, 207, 209 and 210 can start now. Item 208 follows 206. Item 211 follows 207. Item 212 follows 206 and 210. Item 213 follows 208, 209 and 210. Item 214 follows 206, 207, 209 and 210. Item 215 follows 207. Item 216 follows 206 and 210. Item 217 follows 210.
+    Item 202 follows 83, 84 and 206 to 210.
 
 Items 14, 15, 36, 37, 38, 39, 40 and 53 are complete. Item 41 is in progress.
 KiCad counts 2,805 of 2,835 connections in `pc/0035`. Five of the eight demos are complete.
@@ -874,7 +885,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **94.** [Escape lanes](bench/sweeps/2026-12-19_item94-escape-lanes/README.md) lost 25 connections overall and used 264 more vias. Check OrangeCrab and Glasgow, recovery after smoothing, GND negotiation, pruning and rollback before exclusive PC tests.
   - **96.** [Solver and placement checks](bench/sweeps/2026-12-17_item96-thermal-placement/README.md) reached 2,000 parts and over 250,000 cells. Mesh refinement, independent labels, platform tests and exclusive profiles remain.
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Test local blockers on the 13 pads where the audit found a full-width exit only without the saved copper.
-- **Open (29 plan items, `20, 92, 95, 109, 111, 118, 123, 128, 131, 133, 135, 137, 139, 142–144, 146, 148–149, 162, 171, 177, 179, 181, 183, 202–205`)**
+- **Open (41 plan items, `20, 92, 95, 109, 111, 118, 123, 128, 131, 133, 135, 137, 139, 142–144, 146, 148–149, 162, 171, 177, 179, 181, 183, 202–217`)**
   - **20 (`V1` / `V2`).** Item 20 needs the live plugin check in item 7 and both release gates at the proposed tag commit.
   - **Phases R, S, T.** Open work covers pre-ship checks (`92, 95`), Copperhead features (`109, 111`) and `kicad-pcb-workflow` features (`118, 123`).
   - **Phase U (`128, 131, 133, 135, 137, 139, 142–144, 146, 148–149`) and decision 42 (`162`).** Items 129, 130, 132, 134, 136, 138 and 145 are done. Item 128 is below its threshold. Item 131 has 69 same-bus cases. Use KiCad 11 only for comparison. The migration requires a change to decision 42.
@@ -882,6 +893,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **Phase X (`177, 179, 181, 183`).** Items 174, 175, 176, 178, 180 and 182 are done. Check the placement and current models against independent references. Test the sequential stop rule at scale. Trace KRT losses by pad. Items 177 and 179 can use the private boards. They still need independent reference data.
   - **Scoped GPU ports (202).** Apple Metal, NVIDIA CUDA and Intel Level Zero need kernels that pass the StudyPC checks.
   - **Phase AB (203 to 205).** The two circuit checks and the bypass capacitor trial can start independently.
+  - **Phase AC (206 to 217).** GPU work for each vendor. Items 206, 207, 209 and 210 can start now and need no GPU.
 - **Blocked (0 plan items).**
 - **Closed `done 2026-12-16` (28 plan items):** `14`/`53` (`#239`), `15` (`#255`), `18` (`#212`), `42` (`#233`), `43` (`#241`), `44` (`#242`), `45` (`#234`), `46` (`#237`+`#251`), `47` (`#236`), `48` (`#244`), `49` (`#250`+`#251`), `55` (`#223`), `61` (`#238`), `64` (`#254`), `65` (`#210`+`#217`+`#231`), `66` (`#218`+`#246`+`#251`), `67` (`#214`+`#249`), `68` (`#210`+`#222`+`#225`+`#240`), `69` (`#215`), `70` (`#224`+`#248`+`#251`), `71` (`#216`+`#227`+`#247`+`#219`), `72` (`#220`+`#221`+`#251`), `79` (`#211`+`#258`, closed short of kill bar), `80` (`#213`+`#258`, closed short of kill bar), `85` (`#207`), `86` (`#209`), and `87` (`#226`+`#258`).
 - **Historical snapshot (2026-12-15 evening, `main` at `c76daf1b`):** Active work previously had 56 done, 1 in progress (`K2`), 12 non-placement open steps ready on needs, 3 waiting for Lee, 20 waiting on needs/order, and 1 conditional.

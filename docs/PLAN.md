@@ -45,6 +45,13 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**22 December 2026, against `main` = `63e222f4` ([#308](https://github.com/lfarrand/hyperroute/pull/308)), Phase AC.**
+Lee withdrew the item 19 GPU no-go and settled four questions about GPU work (decisions 44 to 47).
+[GPU_VENDOR_FEATURES_RESEARCH.md](GPU_VENDOR_FEATURES_RESEARCH.md) adds items 206 to 217. Wave 16 covers them and item 202.
+Item 202 has a new **Do** list and five new dependencies (206 to 210).
+Of **217 items, 167 are done, 9 are in progress, 41 are open and none are blocked**.
+Items 1 to 205 keep their numbers and status.
+
 **22 December 2026, against `main` = `7b02042a` ([#357](https://github.com/lfarrand/hyperroute/pull/357)), item 119.**
 [Item 119](#119-coordinate-point-query-for-blockers-and-legal-via-sites---query-point---query-via-sites) ([PR #308](https://github.com/lfarrand/hyperroute/pull/308)) is `done 2026-12-20`.
 Of **205 items, 167 are done, 9 are in progress, 29 are open and none are blocked**.
@@ -1373,6 +1380,10 @@ kept for the record.
 | 41 | Should any of TopoR's 15 numbered gaps ([TOPOR_COMPARISON.md](TOPOR_COMPARISON.md)) become a plan item? | **None becomes a plan item until Lee names it; the order of work stays unchanged.** Step K3 (2026-12-13) cross-checked all 15 gaps against existing items and Phase N (65–72): **8 are covered** (gap 2 diff pairs: 56–60, 69; gap 3 octilinear delay/length matching: 58–60, 69; gap 4 blind/buried/in-pad vias: 66; gap 5 BGA escape: 15, 55, 70; gap 6 pours: 17, 68; gap 10 PCB pin swap + ECO: 70 via 65; gap 11 layers allowed per net: 67; gap 14 teardrops, channel neck-down, per-layer widths, region rules: 67, 71). **2 are partially covered** (gap 8: item 16 slides parallel segments apart — ask whether a full board-wide dual min/nominal clearance & width model is wanted; gap 15: placement is 42–49/61 and incremental re-route is 6–7 — ask whether elastic post-route part nudging is wanted). **5 remain genuinely distinct** from KRT parity and need Lee's yes/no: **(1)** any-angle and arc geometry (plus arbitrary-angle serpentines from gap 3), **(7)** Pareto / convex-hull choice of multiple routing variants by via price, **(9)** flexible fixing (keep topology while copper moves), **(12)** complete illegal draft with violations marked (conflicts with the standing zero-new-DRC gate), and **(13)** single-layer boards with automatic jumpers — plus gate swapping / automatic KiCad schematic back-annotation from **(10)**. | Most of TopoR's designer-visible gaps overlap KRT parity; the remaining five either require a different topological geometry engine (1, 9), contradict the zero-new-DRC gate (12), or target niches not yet seen in Lee's boards (7, 13). | Lee names any of gaps 1, 7, 8 (dual nominal), 9, 10 (schematic ECO / gate swap), 12, 13 or 15 (elastic nudging) to promote: each promoted gap gets a numbered plan item with its own cost estimate and **Done when**. |
 | 42 | **Settled by Lee, 2026-12-17.** Which KiCad version applies to the remaining items? | Use **KiCad 10.0.9** for all remaining plan items. This includes the benchmarks, DRC and release gates. Keep the original version in past results. | Lee specified a version after the decision of 2026-12-16 to use the latest release. | Item 136 uses 10.0.9 as the reference for comparison with KiCad 11. Keep the version change in item 162 on hold while this instruction applies. |
 | 43 | **Stated by Lee, 2026-12-17.** Which inputs should HyperRoute read? | Read part power from footprint fields (163) and add Altium, Allegro and Gerber readers (164–168). Keep DSN/SES and native KiCad support, including decision 42. The new readers must work without going through KiCad. | Lee wants the router to work across design tools. | Lee changes the requested formats. A file lacking design intent limits what may be done with that file. |
+| 44 | **Settled by Lee, 2026-12-22.** Does the item 19 GPU no-go still apply? | No. The no-go is withdrawn. The measurements of item 19 stay as a record. Measure each GPU method on the current router before it is accepted or rejected. | The router changed much after 28 November 2026. Wide-batch routing is the default, and the router has new phases, solvers and a placer. | A new measurement on StudyPC. |
+| 45 | **Settled by Lee, 2026-12-22.** Which GPU features does HyperRoute use? | The best features of the device on which it runs: Apple Metal, AMD Radeon (Vulkan and HIP), NVIDIA CUDA and Intel GPUs. It does not use only the features that all vendors share. A workload can have a different variant for each vendor (items 202 and 210). The board bytes of a route stay the same on all backends. | Each graphics API is different. A common subset loses the strongest feature of each device. | Lee changes the list of vendors. |
+| 46 | **Settled by Lee, 2026-12-22.** Can the result of a search change one time, so that it does not depend on the order of expansion? | Yes, as a test (item 207). The result of a search is the path of minimum cost with one fixed tie rule. A search stops at a cost limit. The routes change one time. Item 207 records new baselines on StudyPC. | A GPU cannot keep the heap order of the CPU search. Without this contract, a GPU search gives a different board. | Item 207 meets its kill rule. |
+| 47 | **Settled by Lee, 2026-12-22.** Must placement on a GPU give the same board on each device? | No. A GPU placement can be different on different devices (item 217). The CPU placer stays the default and stays byte-identical. The route of one placement stays byte-identical on all backends. | Floating-point results are different on each vendor. The published gains for placement on a GPU are large. | Lee asks for fixed-point placement kernels. |
 
 Assumptions that differ from the first plan, for Lee to confirm by merging: 11 changes the order
 of phase C; 12 gives up "20 numbered items" as the plan's shape; item 5's tooling and item 10's
@@ -1626,10 +1637,22 @@ item's work can be done on a cloud machine.
 | 199 | Check the parts list for each assembly variant | CI, VM | kicad_pcb, placement_io, board_audit, audit_report, CLI, tests | 42, 65, 163, 170 | done 2026-12-21 |
 | 200 | Check pick-and-place coordinates against the board | CI, VM | placement_io, board_audit, audit_report, CLI, tests | 107, 199 | done 2026-12-21 |
 | 201 | Check access for a vertical assembly tool | CI, VM | assembly_placement_audit, placement_io, board_audit, tests | 124, 199 | done 2026-12-21 |
-| 202 | Apple Metal, NVIDIA CUDA and Intel GPU backends for surviving scoped-GPU kernels | PC, CI | CMakeLists.txt, experiments/native_gpu, gpu_mis, gpu_bga_escape, tests | 83, 84 | open |
+| 202 | Apple Metal, NVIDIA CUDA and Intel GPU backends for surviving scoped-GPU kernels | PC, CI, Lee | CMakeLists.txt, experiments/native_gpu, gpu_mis, gpu_bga_escape, tests | 83, 84, 206, 207, 208, 209, 210 | open |
 | 203 | Check for paths around a series protection switch | CI | kicad_pcb, diff_channel_audit, board_audit, tests | 186, 189 | open |
 | 204 | Check input pin voltage limits in each power state | CI | dc_cases, vmin_signoff, audit_report, tests | 117, 188 | open |
 | 205 | Reserve both paths of a local bypass capacitor before signal routing | CI, PC | place_route_loop, routing_plan, router, sense_tap, tests | 49, 68, 194 | open |
+| 206 | Count waves, searches and phase times on StudyPC for GPU work | PC | bench/sweeps, tools, CLI report |  | open |
+| 207 | Search contract: one path for each search, independent of the order of expansion | CI, PC | router search, router negotiation, bench/history, tests |  | open |
+| 208 | Bound tests on the CPU for wave tables and exact distance tables | PC, CI | router search, bench/sweeps, tests | 206 | open |
+| 209 | Record a wave and replay it against a kernel | CI, VM | router negotiation, tools, tests | 185 | open |
+| 210 | GPU capability probe, variant selection and provenance in the report | CI, PC | experiments/native_gpu, CLI report, tests |  | open |
+| 211 | Run the explanation of unrouted pads in the worker pool, then as a GPU batch | CI, PC | router explain, experiments/native_gpu, tests | 207 | open |
+| 212 | Static build and zone raster with exact integers on the GPU | PC, CI | router static build, power_planes, experiments/native_gpu, tests | 206, 210 | open |
+| 213 | Wave tables on Metal shared memory and on HIP | PC, CI | experiments/native_gpu, router negotiation, bench/sweeps, tests | 208, 209, 210 | open |
+| 214 | Parallel search for one long window on Metal and HIP | PC, CI | experiments/native_gpu, router search, bench/sweeps, tests | 206, 207, 209, 210 | open |
+| 215 | Pattern routes for pass 1 with a fixed tie rule | CI, PC | router negotiation, experiments/native_gpu, tests | 207 | open |
+| 216 | Hardware BVH filter for batch checks, and solver tiers for each vendor | PC, CI | verify, thermal_dc, experiments/native_gpu, tests | 206, 210 | open |
+| 217 | Placement on a GPU with a result for each device | PC, CI | placer, experiments/native_gpu, CLI report, tests | 46, 210 | open |
 
 
 ### Order of work
@@ -1688,8 +1711,11 @@ than a wave has items, take them in the order the wave lists them.
     Complete: items 192 to 198 are done.
 13. **Wave 13 (Phase AA, assembly checks).**
     Complete: items 199, 200 and 201 are done.
-14. Wave 14 covers **202**. Wait for the StudyPC results from items 83 and 84.
+14. Wave 14 moved into Wave 16 on 22 December 2026. Item 202 now also follows items 206 to 210.
 15. Wave 15 (Phase AB) covers **203**, **204** and **205**. All three can start independently.
+16. Wave 16 (Phase AC, GPU for each vendor) covers **206**, **207**, **208**, **209**, **210**, **211**, **212**, **213**, **214**, **215**, **216**, **217** and **202**.
+    Items 206, 207, 209 and 210 can start now. Item 208 follows 206. Item 211 follows 207. Item 212 follows 206 and 210. Item 213 follows 208, 209 and 210. Item 214 follows 206, 207, 209 and 210. Item 215 follows 207. Item 216 follows 206 and 210. Item 217 follows 210.
+    Item 202 follows 83, 84 and 206 to 210.
 
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22): 14, 15, 36, 37, 38, 39,
@@ -1769,6 +1795,20 @@ flowchart LR
   subgraph bypass [Lane: bypass capacitor routing]
     i205["205 Reserve both paths of a local bypass capacitor before signal routing"]
   end
+  subgraph gpu_vendor [Lane: GPU for each vendor]
+    i206["206 Census on StudyPC for GPU work"]
+    i207["207 Search contract on the CPU"]
+    i208["208 Bound tests for wave tables and distance tables"]
+    i209["209 Record and replay a wave"]
+    i210["210 Capability probe, variants and provenance"]
+    i211["211 Explain unrouted pads in the pool, then on the GPU"]
+    i212["212 Exact static build and zone raster on the GPU"]
+    i213["213 Wave tables on Metal and HIP"]
+    i214["214 Parallel long search on Metal and HIP"]
+    i215["215 Pattern routes for pass 1"]
+    i216["216 BVH filter and solver tiers"]
+    i217["217 Placement on a GPU for each device"]
+  end
   subgraph later ["Boards, editor, power, release and demos"]
     i7["7 Test one undo in the live editor (in progress)"]
     i17["17 Check refilled power copper on item 5 boards (in progress)"]
@@ -1786,7 +1826,32 @@ flowchart LR
   i177 --> i179
   i83 --> i202
   i84 --> i202
+  i206 --> i202
+  i207 --> i202
+  i208 --> i202
+  i209 --> i202
+  i210 --> i202
+  i206 --> i208
+  i207 --> i211
+  i206 --> i212
+  i210 --> i212
+  i208 --> i213
+  i209 --> i213
+  i210 --> i213
+  i206 --> i214
+  i207 --> i214
+  i209 --> i214
+  i210 --> i214
+  i207 --> i215
+  i206 --> i216
+  i210 --> i216
+  i210 --> i217
 ```
+
+**22 December 2026, Phase AC.** The graph has 50 unfinished items and 31 dependencies.
+Twelve new items (206 to 217) are in the new lane `GPU for each vendor`, with 15 arrows.
+Item 202 has five new arrows, from items 206 to 210.
+Of 217 items, 167 are done, 9 are in progress, 41 are open and none are blocked.
 
 **22 December 2026, item 119.** The graph now has 38 unfinished items and 11 dependencies after closing item 119 and removing `i119`.
 Of 205 items, 167 are done, 9 are in progress, 29 are open and none are blocked.
@@ -2067,6 +2132,7 @@ item 27.
 | PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **177**, **179**, **181** and **183** | Coordinate shared CLI and report edits. |
 | circuit protection | `src/kicad_pcb.cpp`, `src/diff_channel_audit.cpp`, `src/board_audit.cpp`, `src/dc_cases.cpp`, `src/vmin_signoff.cpp`, `src/audit_report.cpp`, `tests/` | **203**, **204** | Paths around a switch and pin voltage limits for each power state |
 | bypass capacitor routing | `src/place_route_loop.cpp`, `src/routing_plan.cpp`, `src/router.cpp`, `src/sense_tap.cpp`, `tests/test_sense_tap.cpp` | **205** | Reserve the supply and return paths together |
+| GPU for each vendor | `experiments/native_gpu/`, `src/router.cpp`, `src/router_negotiate.cpp`, `src/power_planes.cpp`, `src/thermal_dc.cpp`, `src/placer.cpp`, `bench/sweeps/` | **206**, **207**, **208**, **209**, **210**, **211**, **212**, **213**, **214**, **215**, **216**, **217** | Count the work on StudyPC. Test the search contract. Then use the best variant of each vendor with the same board bytes. |
 
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
@@ -2106,7 +2172,7 @@ The longest chains, which set how soon each gap can close:
 - Speed on the PC with the same output: 35, then 33, 32, 34 and step 1 of 27 side by side.
 - Multicore compute utilization (Phase O, MC1–MC6): 64, 73, 74, 75, 76, 77 and 78 (all done 2026-12-15).
 - Next-wave compute and scoped GPU (Phase P, MC7–MC10, GPU1–GPU2): 77 -> 79; 75 -> 80 -> 82; 31 -> 81; 31 -> 83; 55 -> 84.
-- Scoped GPU ports (item 202). Items 83 and 84 supply the two StudyPC decisions.
+- Scoped GPU ports (item 202). Items 83 and 84 supply the two StudyPC decisions. Items 206 to 210 supply the census, the search contract, the bound tests, the replay and the probe.
 - KRT feature parity: 56, 65, 66, 70, 72 (and 17, 68, 71, 72; and 56–60, 69, 72).
 - Placement with thermals: 42, 43, 44, then 47 or 48, then 49; and 49 also waits for 17.
 - Items 88 to 91, 93 and 97 are complete. Items 92 and 94 to 96 follow their parent items.
@@ -2118,6 +2184,7 @@ The longest chains, which set how soon each gap can close:
 - Power intent and channels (Phase Z). All items (192 to 198) are done.
 - Circuit protection (Phase AB). Item 203 uses items 186 and 189. Item 204 uses items 117 and 188.
 - Bypass capacitor routing (Phase AB). Item 205 uses items 49, 68 and 194.
+- GPU for each vendor (Phase AC, items 206 to 217). Items 206, 207, 209 and 210 can start now. Item 208 follows 206. Item 211 follows 207. Item 212 follows 206 and 210. Item 213 follows 208, 209 and 210. Item 214 follows 206, 207, 209 and 210. Item 215 follows 207. Item 216 follows 206 and 210. Item 217 follows 210.
 
 Wave 1 is a session each on its items (decision 20). Where fewer sessions run than a wave has
 items, take them in the order the wave lists them.
@@ -11529,8 +11596,13 @@ Results apply only to the specified tool and direction.
 **Status:** open
 
 **Requirement from Lee (2026-12-22).** HyperRoute must use the best features of the hardware on which it runs.
-It must not use only the features that all vendors share. The **Do** list below describes one common integer kernel for all vendors.
-[GPU_VENDOR_FEATURES_RESEARCH.md](GPU_VENDOR_FEATURES_RESEARCH.md) proposes capability tiers to replace that design. Lee decides the new text of this item.
+It must not use only the features that all vendors share (decision 45).
+Lee accepted the capability tiers of [GPU_VENDOR_FEATURES_RESEARCH.md](GPU_VENDOR_FEATURES_RESEARCH.md) on 22 December 2026.
+The **Do** list below replaces the design with one common integer kernel. This item is step GV11 of that page.
+
+**Hosts (2026-12-22).** The hosts for NVIDIA and Intel are not yet named.
+Lee has an Intel Arc B580 that he can install in one of his machines. Lee has no NVIDIA card.
+A cloud machine with an NVIDIA GPU can check the results of a module. It cannot give a speed record (decision 24).
 
 **Why.** Items 83 and 84 use HIP on the AMD Radeon RX 9070 XT (`gfx1201`, ROCm) on StudyPC.
 Item 83 evaluates conflict graphs for the proposed `--gpu-mis` option.
@@ -11541,43 +11613,55 @@ It also shows the Metal pipeline and the common HIP and CUDA source.
 
 **Do.**
 
-- Wait for both StudyPC results. Port only kernels with a **GO** and the necessary end-to-end speedup.
-  Require `>= 1.25x` on tiled `video` for item 83 and `>= 1.5x` on multi-BGA boards for item 84.
+- Wait for the StudyPC results of items 83 and 84 and for items 206 to 210.
+  Port a workload only if it passed its own kill rule.
   Lee withdrew the [item 19](GPU_SPIKE.md) no-go on 2026-12-22. A fine-grid GPU method needs a new measurement on the current router.
 
-- Add optional CMake targets. Keep them off by default. The default CPU build needs no GPU SDK.
-  Keep the default CPU build and its routes byte-identical.
-  - For Apple Metal, use Objective-C++, Metal Shading Language and unified memory buffers on Apple Silicon.
-  - For NVIDIA CUDA, use `nvcc`. Share the integer kernel source with HIP where possible.
-  - For Intel Arc and other discrete or integrated Intel GPUs, use oneAPI Level Zero with SPIR-V compute kernels.
+- Keep one module for each vendor. Load it at run time. Keep all modules off by default.
+  The default CPU build needs no GPU SDK. Keep the default CPU build and its routes byte-identical.
 
-- Reuse the device probe from item 19. Select by capability. Give preference to a discrete GPU that meets the requirements.
+- Give each workload a result class: A (exact), B (filter), C (advice) or D (analysis).
+  Write the class in the code and in the test. Item 210 supplies the classes, the probe and the selection.
+
+- Write more than one variant of a workload where the vendors are different. Do not make the variants equal.
+  - For Apple Metal, use Objective-C++ and Metal Shading Language. Use shared pages, intersection queries and the Metal 4 API where they are faster.
+  - For AMD Radeon, use HIP for integer kernels. Use Vulkan or HIP RT for ray queries and conservative rasterisation.
+  - For NVIDIA, use CUDA with `nvcc`. Use the CUDA libraries and OptiX where the licence permits distribution.
+  - For Intel, use SYCL with Level Zero below it. Use shared memory on integrated graphics. Use Embree on a SYCL device for the geometry filter.
+
+- Probe the device. Permit a variant only if its class is proved on that device. Select the fastest permitted variant.
+  Give preference to a discrete GPU that meets the requirements.
   Accept `metal`, `cuda`, `hip`, `level-zero` or `cpu` in `HR_GPU_ENGINE`.
   Report a failure if the specified engine is unavailable.
-  In automatic mode, use the CPU if the runtime, driver or a suitable device is missing.
-  In this mode, also use the CPU if submission or a completion check fails.
 
-- Use saturated `int64_t` fixed-point scores. Limit each dispatch to `<= 2 s` to prevent watchdog or TDR resets.
-  Use GPU scores and candidate sets only as advice. The CPU makes the final selection. It resolves ties in canonical order.
+- In automatic mode, use the CPU if the runtime, driver or a suitable device is missing.
+  In this mode, also use the CPU if submission or a completion check fails. Give the same result.
+
+- Limit each dispatch to `<= 2 s` on Windows to prevent watchdog or TDR resets.
   Use `verify_routes()` on the CPU for exact continuous clearance checks before acceptance.
 
-**Tests.** Compare Metal, CUDA, Level Zero and HIP with the CPU reference on actual hardware.
-Require identical fixed-point scores and advisory sets for each kernel.
-Permute the scores and supply adversarial scores. Require byte-identical `.ses` files at `1t == 4t == 16t`.
+- Record the device, the driver and the variant of each workload in `--report`.
+
+- Check the OptiX licence before you plan an OptiX variant.
+
+**Tests.** Compare each module with the CPU reference on actual hardware.
+For class A, require identical integers. For class B, require zero missed answers.
+For class C, require identical output with and without the advice. For class D, require the stated tolerance.
+Require byte-identical `.ses` files for the CPU and each module on each board of the corpus, at `1t == 4t == 16t`.
+The placement of item 217 is the one exception (decision 47).
 Check `verify_routes().empty()` and `copper_connected()`. Require zero new KiCad 10.0.9 DRC violations.
 
 Check adapter selection with two GPUs in both device orders. Check each override.
 Check automatic CPU fallback with a missing runtime, driver or device and after a failed submission or completion check.
 
-**Kill.** If both items give **NO-GO** on StudyPC, close item 202 immediately without ports.
-Do the same if no kernel meets the port thresholds.
+**Kill.** Close item 202 without ports if no workload from items 83, 84 and 211 to 217 passes its kill rule on StudyPC.
 
 Evaluate Metal, CUDA and Level Zero separately on each target host.
 Use the same workload that passed on StudyPC. Compare each port with the multithreaded CPU on the same host.
 Measure total routing and verification time. Include transfers and synchronization.
 Keep a port only if it reduces this time with deterministic output and zero new DRC violations.
 
-**Done when.** Each eligible kernel has a result for Apple Metal, NVIDIA CUDA and Intel Level Zero.
+**Done when.** Each workload that passed has a result for Apple Metal, AMD Radeon, NVIDIA CUDA and Intel.
 The record includes the decisions for items 83 and 84.
 Each retained port builds and passes hardware parity, `1t == Nt` determinism and the end-to-end speed check.
 KiCad 10.0.9 reports zero new DRC violations. If no port qualifies, record the reason and close the item.
@@ -11680,6 +11764,308 @@ Identify boards without a declared loop separately. Require zero lost connection
 
 **Kill criterion.** Drop the trial if it cannot recover the first loop or if rollback changes the control.
 Do not infer impedance or stability from length.
+
+### Phase AC (2026-12-22). GPU work for each vendor (items 206 to 217)
+
+[GPU_VENDOR_FEATURES_RESEARCH.md](GPU_VENDOR_FEATURES_RESEARCH.md) gives the research, the first counts and the four result classes.
+The classes are A (exact), B (filter), C (advice) and D (analysis). Decisions 44 to 47 give the rules.
+Items 206 to 209 need no GPU. They are the gate for the other items. Items 206 to 216 are steps GV0 to GV10 of that page. Item 202 is step GV11.
+
+Keep each option off by default. The default build needs no GPU SDK. Keep default routes and reports byte-identical.
+Measure speed only on StudyPC, against the multi-thread CPU router, with KiCad 10.0.9 DRC.
+A count from a different machine is not a speed result. Speed on Metal needs a Mac that Lee names for that purpose (decision 24).
+Require at least 90% coverage of changed C++ lines. Each kill value is a proposal from the research page. Lee can change it.
+
+### 206. Count waves, searches and phase times on StudyPC for GPU work
+
+**Status:** open
+
+**Why.** The [census of 22 December 2026](../bench/sweeps/2026-12-22_gpu-wave-census/README.md) ran on a Mac that was in use.
+It gives counts for two boards only. One worker is busy for 81% to 100% of most negotiation phases, and the cause is not known.
+The order of items 208 to 217 depends on these facts.
+
+**Do.**
+
+- Run the six boards of `bench/corpus/large/` and the four private boards of item 5 on StudyPC with the default options.
+- Record the number of nets in each wave, not only the mean for each pass.
+- Record the expansions and the window size of each search. Give the 100 longest searches of each board.
+- Find the cause of the busiest worker in each phase.
+  It can be one long search, one net with many connections, or serial work between waves.
+- Record the time of the static build, `verify_routes()`, each audit, pour refill, the thermal and DC solves and `--explain-unrouted`.
+- Record the misses of the class occupancy cache and the time of one miss.
+- Compare a build with `KR_NATIVE_GPU` and a build without it.
+
+**Tests.** Add a unit test for each new report field. Require identical counts at `1t == Nt` where a count does not depend on the thread count.
+
+**Kill.** None. This item is a measurement.
+
+**Done when.** A record in `bench/sweeps/` gives the tables for the ten boards.
+It names the three phases with the largest share on each board. It states the cause of the busiest worker.
+
+### 207. Search contract: one path for each search, independent of the order of expansion
+
+**Status:** open
+
+**Why.** Lee approved this test on 22 December 2026 (decision 46).
+Exact A* gives its path by the order of its heap. A GPU cannot keep that order.
+The [item 19 record](GPU_SPIKE.md) permits 4.07 parallel expansions at most with the exact order.
+Its run with the CPU and the GPU together was not deterministic with a limit on expansions.
+
+**Do.**
+
+- Define the result of a search as the path of minimum integer cost.
+- Define one tie rule for paths of equal cost. Start with the smallest sequence of cell indexes from the target.
+  Compare it with one other rule for speed and for completion.
+- Replace each limit that counts expansions with a limit on cost. Do this in each phase that uses a search.
+- Keep the current search behind an option until Lee accepts the new baselines.
+- Record new baselines on StudyPC for the 8 demos, the 21 KRT boards and the large boards.
+  Decision 46 permits this one change of the baselines. Do not change a threshold to make a check pass.
+
+**Tests.** Use a grid with many paths of equal cost.
+Run the search with two heap orders, two heuristics and different thread counts. Require the same path each time.
+Require byte-identical `.ses` files at `1t == 4t == 16t` and on Windows, Linux and macOS.
+Check `verify_routes().empty()` and `copper_connected()`. Require zero new KiCad 10.0.9 DRC violations.
+
+**Kill.** Stop if the router is more than 5% slower on StudyPC, or if it routes fewer connections on the 29 boards.
+Then only result classes B, C and D stay open. Items 214 and 215 and the GPU part of item 211 stop.
+
+**Done when.** The contract is the default with new baselines, or the item is closed with a record of the loss.
+
+### 208. Bound tests on the CPU for wave tables and exact distance tables
+
+**Status:** open
+
+**Why.** A bound test gives the largest possible gain before a kernel is written.
+The class occupancy cache missed 539 million times in one run of `polarfire-som`.
+That run made about 22 negotiation searches for each connection, and the static copper was the same in each.
+
+**Do.**
+
+- Table test. Calculate the class occupancy answer for all cells of a wave before the wave starts.
+  Do not count the time of this calculation. Measure the negotiation time.
+- Leave the correction for the own copper of a net on the CPU.
+- Distance test. Calculate the true cost to the target of each connection, with static copper only.
+  Do not count the time of this calculation. Count the expansions against the current backward heuristic.
+- Record the memory of each table for each board.
+
+**Tests.** Require byte-identical `.ses` files with and without the perfect occupancy table.
+For the distance test, check that each table value is not larger than the true cost.
+
+**Kill.** Stop the table part if negotiation is less than 1.15 times faster with the perfect table.
+Stop the distance part if the negotiation expansions do not fall by half. Item 213 builds only a part that passes.
+
+**Done when.** A StudyPC record gives the two bounds on the large boards.
+
+### 209. Record a wave and replay it against a kernel
+
+**Status:** open
+
+**Why.** A kernel needs the input of the live router without a full run.
+A result of class A or B also needs a comparison with the CPU on each device.
+
+**Do.**
+
+- Write the frozen state of one wave and its list of searches to a file. Give the format a version.
+- Write the CPU result of each search: the path, the cost and the expansions.
+- Add a replay tool. It loads a wave, calls one kernel or the CPU reference and compares the results.
+- Use the harness of item 185 where it fits.
+- Keep recorded waves of private boards out of the repository.
+
+**Tests.** Replay a recorded wave on the CPU. Require the results of the live run.
+Change one cell in the file. Require that the comparison fails. Change the order of the searches in the file. Require the same results.
+
+**Kill.** Stop if a replay on the CPU does not give the results of the live run.
+
+**Done when.** Waves from two public large boards replay bit for bit on Linux, Windows and macOS.
+
+### 210. GPU capability probe, variant selection and provenance in the report
+
+**Status:** open
+
+**Why.** Decision 45 asks for the best features of each device. The vendors have different memory, arithmetic and traversal hardware.
+The router needs one place that knows the device and one rule that keeps the board the same.
+
+**Do.**
+
+- Extend `HostProfile` in `experiments/native_gpu/profile.hpp` with capability flags.
+  The flags are: unified memory, largest buffer, hardware ray traversal, 64-bit integers, 64-bit atomics,
+  native 64-bit floating point, conservative rasterisation and the watchdog limit.
+- Give each GPU workload a result class (A, B, C or D) in the code.
+- Register more than one variant for a workload. Permit a variant only if the flags allow it and its class test passed on that device.
+- Select the fastest permitted variant with a short calibration. The selection must not change a result.
+- Use the CPU for a call if a variant fails. Give the same result.
+- Write the device, the driver, the flags and the variant of each workload to `--report`.
+
+**Tests.** Use fake devices with each flag set and clear. Require the expected variant for each.
+Force each variant in turn. Require identical router output. Make a variant fail. Require the CPU result.
+Read the flags of the Apple M5 Max and of the RX 9070 XT on actual hardware.
+
+**Kill.** Stop if a selection can change a result of class A, B or C.
+
+**Done when.** `--report` shows the provenance on Metal and on HIP. Each forced variant gives byte-identical `.ses` files.
+
+### 211. Run the explanation of unrouted pads in the worker pool, then as a GPU batch
+
+**Status:** open
+
+**Why.** The `explain` phase took 277.8 s of 631.0 s on the controller board of item 5.
+It made 1,099 searches in sequence. The board does not change in this phase, and the output goes to the report.
+
+**Do.**
+
+- Part 1, on the CPU. Make the marks of `explain_net()` private to a worker. Run the nets in the worker pool.
+  Merge the results in net order. This part can start before item 207.
+- Part 2, on the GPU. This part needs item 207. Submit the searches of the phase as one batch.
+  Put searches of equal window size together.
+- Keep the report text and the report JSON byte-identical between the sequence, the pool and each device.
+
+**Tests.** Require an identical report at `1t == 4t == 16t` and against the current code on the 29 boards and the large boards.
+Include two unrouted nets that have the same blocker.
+
+**Kill.** Stop part 2 if part 1 brings the phase below 10% of the run on StudyPC. Stop part 2 if item 207 is closed.
+
+**Done when.** Part 1 is merged with a StudyPC record. Part 2 has a StudyPC record or is closed with the reason.
+
+### 212. Static build and zone raster with exact integers on the GPU
+
+**Status:** open
+
+**Why.** The static build took 34.4 s of 169.3 s on the 12-layer cell board of item 5.
+It took 0.64 s and 0.48 s on the two census boards. The cause of the difference is not known.
+
+**Do.**
+
+- Use the result of item 206 to find the cause. If the cause is a CPU defect, correct it on the CPU first.
+- Write an integer raster kernel that gives the same cells as the stamp code of the router (class A).
+- Use it for the static build, for `make_raster_grid` and for the island labels of `flood_fill_zone_raster`.
+- Make a Metal variant with shared pages and a HIP variant.
+  On AMD, test Vulkan conservative rasterisation as a filter (class B) before the exact kernel.
+- Evaluate an exact Euclidean distance transform as a second table.
+
+**Tests.** Require each cell equal to the CPU grid on each board of the corpus.
+Include arcs, thin slivers, pads on a grid line and copper at the board edge.
+
+**Kill.** Stop if the static build of the cell board does not fall by half, or if one cell is different.
+
+**Done when.** A StudyPC record gives the phase time with the kernel and without it, with identical grids.
+
+### 213. Wave tables on Metal shared memory and on HIP
+
+**Status:** open
+
+**Why.** A wave has one frozen state of the board. Each search in the wave asks the same questions about that state.
+A kernel can answer a question for all cells before the searches start. Item 208 gives the largest possible gain.
+
+**Do.**
+
+- Build only the tables that passed item 208.
+- On Metal, put the count array and the table in page-aligned memory. Give that memory to Metal with `makeBuffer(bytesNoCopy:)`. Make no copy.
+- On HIP, keep the state in VRAM. Copy back only the tiles that the wave reads.
+- Calculate the table of a wave while the CPU completes the wave before it, where the state permits.
+- Use item 209 to compare each table with the CPU reference.
+
+**Tests.** Require each cell of an occupancy table equal to the CPU reference (class A).
+Require each value of a distance table not larger than the true cost (class C).
+Require byte-identical `.ses` files with and without the tables at `1t == 4t == 16t`.
+
+**Kill.** Stop below 1.25 times end to end on the large boards on StudyPC.
+
+**Done when.** A StudyPC record gives the HIP result. The Metal variant matches the CPU bit for bit, and its speed waits for a Mac that Lee names.
+
+### 214. Parallel search for one long window on Metal and HIP
+
+**Status:** open
+
+**Why.** One worker sets the time of most negotiation phases in the census. One long search is a possible cause.
+A published A* with cost buckets from the two ends is 8.56 times faster than one CPU thread (geometric mean, from the report, not checked).
+The exact heap order prevents this method. The contract of item 207 permits it.
+
+**Do.**
+
+- Start only if item 206 shows that long searches set the time of a pass.
+- Measure `--parallel-astar` on the large boards first. It is the CPU method for the same problem.
+- Write a search from the two ends with cost buckets. Use integer costs and the tie rule of item 207.
+- On Metal, keep the state arrays in shared pages. On HIP, keep the state in VRAM and use rocPRIM for the frontier.
+- Send only the long searches of a wave to the GPU. The CPU keeps the short searches.
+
+**Tests.** Replay the 100 longest searches of each large board (item 209). Require the path of the CPU search for each.
+Include a window with a large central obstacle, a window with narrow passages and a window with many paths of equal cost.
+
+**Kill.** Stop if the kernel is not 3 times faster than one CPU thread on the 100 longest searches. Stop if item 207 is closed.
+
+**Done when.** A StudyPC record gives the end-to-end time on the large boards with byte-identical `.ses` files.
+
+### 215. Pattern routes for pass 1 with a fixed tie rule
+
+**Status:** open
+
+**Why.** Pass 1 routes each net on a board without other routes. Most connections need a simple path.
+Pass 1 was 14.2% of the `polarfire-som` census run and 1.5% of the `lpddr4-test-board` run. Thus the gain has a low limit.
+
+**Do.**
+
+- Make prefix sums of blocked cells for each row and each column of each layer.
+  A segment is free if the difference of two sums is zero.
+- Test a fixed list of L and Z paths with via positions for each connection.
+- Return the path of minimum cost with the tie rule of item 207. Use the full search if no pattern is free.
+- Write the CPU form first. Then write the GPU form with the same integer rule.
+
+**Tests.** Require identical paths from the CPU form and from each device.
+Require byte-identical `.ses` files at `1t == 4t == 16t`. Check `verify_routes().empty()` for each pattern path.
+
+**Kill.** Stop if pass 2 starts with more conflicts than it does now, or if completion on the 29 boards falls.
+
+**Done when.** A StudyPC record gives the time and the completion with patterns and without them.
+
+### 216. Hardware BVH filter for batch checks, and solver tiers for each vendor
+
+**Status:** open
+
+**Why.** Each vendor has hardware for a bounding-volume hierarchy, and each vendor has a different best sparse solver.
+No measurement shows that the checks or the solves are slow now.
+The ray-query index of [#133](https://github.com/lfarrand/hyperroute/pull/133) made `video` 10.3% slower when it was used for each edge of a search.
+
+**Do.**
+
+- Start a part only if item 206 shows a share of 10% or more for it.
+- Filter (class B). Build a hierarchy of the copper, with each box made larger by the clearance.
+  Query all segments of a batch. Run the exact CPU test on each candidate.
+- Make a Metal variant with intersection queries and bounding-box primitives. On AMD, compare HIP RT with Vulkan `rayQuery`.
+- Prove zero missed pairs. Compare the candidate set with the full exact result on each board of the corpus.
+- Solver (class D). On Apple, iterate in single precision on Metal and calculate the residual in double precision on the CPU.
+  On AMD, use rocSPARSE and rocALUTION in double precision.
+- State the tolerance of each solver result in the report.
+
+**Tests.** Include geometry at a distance equal to the clearance, one unit below it and one unit above it.
+Compare each solver result with the CPU result on the analytic strip cases.
+
+**Kill.** Stop a filter if it misses one pair. Stop a part below 2 times on its phase.
+
+**Done when.** Each started part has a StudyPC record, or it was not started and the record of item 206 gives the reason.
+
+### 217. Placement on a GPU with a result for each device
+
+**Status:** open
+
+**Why.** Lee accepts a different board on a different device for GPU placement (decision 47).
+Published placers on a GPU report large gains. The figures are from the report and are not checked.
+The placer of item 46 uses a smooth wirelength and a density of courtyard pairs in `src/placer.cpp`.
+
+**Do.**
+
+- Keep the CPU placer as the default. Keep its output byte-identical.
+- Add a GPU placer behind an option. Evaluate many start positions at one time. Evaluate the density with a grid method.
+- Permit a different result on a different device. Require the same result for the same device, driver and input.
+- Check each result on the CPU: the hard constraints of the placer and the courtyard overlaps.
+- Score a placement by routing, as item 46 does. Route each placement with byte-identical output on all backends.
+- Write the device, the driver and the variant to the report.
+
+**Tests.** Run the GPU placer three times on one device. Require the same placement.
+Require that each hard constraint holds. Require that the output of the CPU placer does not change.
+
+**Kill.** Stop if the GPU placements do not give a better routing score than the CPU placer in equal time on StudyPC.
+
+**Done when.** A StudyPC record compares the two placers on the placement corpus by routing score and by time.
 
 ## 5. Findings for later stages, and left out on purpose
 
