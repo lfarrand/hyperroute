@@ -2010,6 +2010,27 @@ TEST_CASE("cli: --wide-batch routes cleanly and is byte-identical across thread 
     CHECK_THAT(read_file(plan_ovr), ContainsSubstring("\"max_iterations\": 20"));
 }
 
+TEST_CASE("cli: --search-contract takes a rule and reports the cells it expanded", "[cli][search_contract]") {
+    TempDir d;
+    krtest::BoardSpec s;
+    s.comps = {{"TP1", "A", 3000, 3000}, {"TP1", "B", 17000, 7000}};
+    s.nets = {{"N", {"A-1", "B-1"}}};
+    const std::string dsn = d.file("sc.dsn", krtest::make_dsn(s));
+    const std::string out = d.at("sc.ses");
+    const std::string rep = d.at("sc.json");
+    for (const std::string rule : {"off", "index", "straight"}) {
+        CAPTURE(rule);
+        const Run r = cli({"--input", dsn, "--output", out, "--report", rep, "--search-contract", rule});
+        INFO(r.err);
+        CHECK(r.code == kExitOk);
+        CHECK((read_file(rep).find("\"contract_nodes\"") != std::string::npos) == (rule != "off"));
+    }
+    const Run bad = cli({"--input", dsn, "--output", out, "--search-contract", "fast"});
+    CHECK(bad.code != kExitOk);
+    CHECK_THAT(bad.err, ContainsSubstring("--search-contract"));
+    CHECK(cli({"--input", dsn, "--output", out, "--search-contract"}).code != kExitOk);
+}
+
 TEST_CASE("cli: --parallel-astar parses cleanly standalone and with --wide-batch", "[cli][parallel_astar]") {
     TempDir d;
     krtest::BoardSpec s;

@@ -1179,6 +1179,7 @@ void GridRouter::finish_profile(RouteResult& res) {
         res.work.class_zone_skips += c.zone_skips;
         res.work.class_free_skips += c.free_skips;
         res.work.via_checks += c.via_checks;
+        res.work.contract_nodes += c.search_nodes;
         res.work.legality += c.legality;
         res.work.target_failures += c.target_failures;
         top.insert(top.end(), c.top.begin(), c.top.end());

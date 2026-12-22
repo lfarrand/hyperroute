@@ -1018,7 +1018,29 @@ partitioning the open list and node ownership across `Q = 8` fixed 2D cache-line
 (`(x >> 3, y)` hash) on up to 8 physical cores sharing one L3 cache with a two-barrier lock-free
 epoch loop (`K = 32` pops/shard within `min_f + 1.5`, canonical `0..7` shard inbox merge,
 admissible `global_min_key > best_goal_key` stopping bound, and thread-count-independent
-`1t == 4t == 8t == 32t` determinism). Exact segment-vs-shape queries use
+`1t == 4t == 8t == 32t` determinism).
+
+With `--search-contract` (plan item 207, `src/search_contract.hpp`, default off), the order of
+expansion does not decide the path. Costs are integers, 128 units for one straight step. Each cell
+has one label: its cost, its direction and the cell before it. The label is the best offer from the
+cells before it, each with its final label. A rule decides between equal offers: the smaller cell
+index (`index`), or first the step without a bend (`straight`). Of the target cells with the least
+cost, the search takes the smallest cell index. A bend price depends on the direction in the label
+of the cell before. Thus this is the least cost for one label in each cell, not for each pair of
+cell and direction.
+
+The search expands cells in the order of (bound, cost), with a consistent lower bound. Then each
+label is final when its cell is expanded, and the order of equal cells has no effect. The search
+throws an error if a final label would change. For the same reason it does not use the coarse
+`4 x 4` distances, which are not consistent. It uses the fine distances after 32,768 cells.
+
+A budget cannot count expanded cells, because that count depends on the order. A search that finds
+a path has a charge: the length of the path and the square of its detour, in cells, and not more
+than the cells in its window. A search without a path has a constant charge of 4,096 cells, or its
+limit if that is smaller. A limit on expansions becomes the largest cost with that charge. The report
+gives the charge as `expansions` and the expanded cells as `work.contract_nodes`.
+
+Exact segment-vs-shape queries use
 `segment_closer_than` (squared-distance fast reject/accept with a `1e-12` boundary fallback and
 early exit on polygon edges). Per-node static maps (owner, wire keepout, near, near-wide) are
 packed into one 4-byte `uint32_t` (`static_cell_`) instead of four separate arrays. `via_check`

@@ -50,6 +50,7 @@
 #ifdef KR_NATIVE_GPU
 #include "engine.hpp"
 #endif
+#include "search_contract.hpp"
 
 #include <algorithm>
 #include <array>
@@ -675,6 +676,7 @@ private:
     static constexpr long long kHeurTrigger = 8192;
     static constexpr long long kHeurFinePenTrigger = 131072;
     static constexpr long long kHeurFineHardTrigger = 524288;
+    static constexpr long long kHeurContractTrigger = 32768;  // plan item 207: there is no coarse stage before it
     static constexpr long long kHeurFineMaxExp = 250000;
     static constexpr float kHeurCapMult = 1.0f;
     static constexpr float kHeurCapAdd = 16.0f;
@@ -1115,6 +1117,10 @@ private:
         detail::RadixHeap heap;  // open list (detail::heap_key)
         detail::QueryScratch qs;
         long long expansions = 0, searches = 0;
+        // Plan item 207, with a search contract: the cells expanded, by the backward heuristic too.
+        // Then `expansions` holds the charge of each search, which follows from its cost.
+        long long search_nodes = 0;
+        detail::QuadHeap contract_ties;  // the open cells of the smallest bound: (cost, cell)
         // Batched routing confines every search to the net's own window (so nets in a batch
         // can't interact); a connection that fails there sets clip_failed instead of being
         // marked unreachable, and the net is rerouted alone after the batch.
@@ -2455,11 +2461,17 @@ private:
     bool search(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0, int rx1, int ry1,
                 std::vector<int>& path);
 
+    // Plan item 207. A search that finds no path has no cost. Its charge is this constant, so it
+    // does not depend on what was expanded before the failure was known.
+    static constexpr long long kContractFailCharge = 4096;
+    bool contract_on() const { return opt_.search_contract != SearchContract::Off; }
+
     // Keep the n costliest searches in `top` (a heap, cheapest kept at the front).
     static void keep_top(std::vector<SearchRec>& top, const SearchRec& r, std::size_t n);
 
     // A* inside the (already clipped) window rx0..rx1, ry0..ry1.
-    template <bool Paged>
+    // Contract: the search of plan item 207.
+    template <bool Paged, bool Contract>
     bool search_window_impl(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0,
                             int rx1, int ry1, std::vector<int>& path);
     // Plan item 77 (Step MC5): single-CCD Q=8 sharded-ownership deterministic Epoch-KBFS handoff.
@@ -2567,6 +2579,8 @@ private:
         if (!opt_.skip_known_failures || k == detail::KnownFailure::None) return false;
         ++(k == detail::KnownFailure::Same ? cx.rep.skipped_same : cx.rep.skipped_interior);
         if (backward) ++cx.rep.skipped_backward;
+        // Whether the failure was known can depend on the cells expanded. The charge must not.
+        if (contract_on()) cx.expansions += kContractFailCharge;
         return true;
     }
     // A fallback search after a window search that failed without meeting its edge.
@@ -2740,6 +2754,8 @@ private:
 
     // Coarse path from the pad's cells to the tree's, widened into cx.corr. Fills the fine
     // window the corridor spans. False if the coarse grid has no path.
+    int contract_corridor_path(Ctx& cx, int net, const std::vector<int>& pad_terms, const Box& goals, int cx0, int cy0,
+                               int cx1, int cy1);
     bool make_corridor(Ctx& cx, int net, const std::vector<int>& pad_terms, const std::vector<int>& tree, int win[4]);
 
     // Fine search confined to the corridor between the pad and the tree.

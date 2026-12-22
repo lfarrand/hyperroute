@@ -260,6 +260,11 @@ Options:
   --parallel-astar       plan item 77: opt-in single-CCD sharded-ownership deterministic parallel
                          A* for slow solo default-class searches (> 100,000 expansions; default
                          off; byte-identical across any --threads count)
+  --search-contract RULE plan item 207 test: the path of a search is the path of least integer
+                         cost, and does not depend on the order of expansion. RULE decides
+                         between equal costs: index (smaller cell index), straight (no bend, then
+                         index) or off (default). Limits on expansions become limits on cost.
+                         --parallel-astar and --astar-weight then do nothing
   --rnd-decompose        plan item 81: opt-in fixed-tree Region-Based Net Decomposition. A board
                          of 500 or more routable nets with 16 or more connections across a region
                          seam is cut into up to 16 fixed regions (a smaller board is left whole);
@@ -1991,6 +1996,7 @@ std::string work_json(const WorkProfile& w) {
       << ", \"under_10k\": " << tf.under_10k << ", \"under_10k_expansions\": " << tf.under_10k_expansions
       << ", \"under_100k\": " << tf.under_100k << ", \"under_100k_expansions\": " << tf.under_100k_expansions
       << ", \"over_100k\": " << tf.over_100k << ", \"over_100k_expansions\": " << tf.over_100k_expansions << "}"
+      << (w.contract_nodes > 0 ? ", \"contract_nodes\": " + std::to_string(w.contract_nodes) : std::string())
       << ", \"global_nodes\": " << w.global_nodes << ", \"global_expansions\": " << w.global_expansions
       << ", \"global_seconds\": " << w.global_seconds;
     if (w.crew_profile) {
@@ -3509,6 +3515,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         if (a == "--parallel-astar") {
             opt.parallel_astar = true;
+            continue;
+        }
+        if (a == "--search-contract") {
+            const std::string rule = i + 1 < args.size() ? args[++i] : "";
+            if (rule == "off") opt.search_contract = SearchContract::Off;
+            else if (rule == "index") opt.search_contract = SearchContract::Index;
+            else if (rule == "straight") opt.search_contract = SearchContract::Straight;
+            else {
+                err << "error: --search-contract must be off, index or straight (got '" << rule << "')\n";
+                return kExitUsage;
+            }
             continue;
         }
         if (a == "--rnd-decompose") {

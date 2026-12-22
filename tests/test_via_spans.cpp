@@ -1585,6 +1585,25 @@ TEST_CASE("multi-net partial-via routing is 1t == 4t == 8t deterministic with ze
     CHECK(r1.partial_vias_placed == r8.partial_vias_placed);
     CHECK(r1.microvias_placed == r4.microvias_placed);
     CHECK(r1.microvias_placed == r8.microvias_placed);
+
+    // Plan item 207: with a search contract, the heap order and the bound do not change the vias.
+    opt.search_contract = SearchContract::Index;
+    opt.threads = 1;
+    const RouteResult c1 = route_board(b, opt);
+    REQUIRE(c1.connections_routed == 6);
+    CHECK(c1.partial_vias_placed >= 6);
+    CHECK(verify_routes(b, c1, opt).empty());
+    CHECK(validate_via_span_rules(b, c1).empty());
+    for (int i = 0; i < 6; ++i) CHECK(krtest::copper_connected(b, c1, i));
+    for (int t : {4, 16}) {
+        opt.threads = t;
+        opt.contract_reverse_heap = t == 4;
+        opt.contract_no_bound = t == 16;
+        opt.force_paged_scratch = t == 16;
+        const RouteResult c = route_board(b, opt);
+        CHECK(ses_str(c) == ses_str(c1));
+        CHECK(c.expansions == c1.expansions);
+    }
 }
 
 TEST_CASE("native KiCad (via blind/micro ...) write-back round-trips losslessly and passes live KiCad DRC",
