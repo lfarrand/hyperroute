@@ -533,10 +533,16 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 | `-v`, `--verbose` | | Progress and warnings on stderr. |
 | `-h`, `--help` | | Print the options and exit. |
 | `--version` | | Print the version and exit. |
+| `--doctor[=json]` | | Check the local environment. Use this option alone. Use `--doctor=json` for JSON on standard output. |
+
+Each `--doctor` line gives a status, a capability and a reason.
+`ok` means that the check passed. `info` gives details about an optional feature.
+`fail` means that the CPU router could not allocate 4096 bytes of ordinary memory.
+The command does not open a board, write files, start KiCad or contact a server.
 
 | Exit code | Result |
 |---|---|
-| `0` | The route or audit passed. A fabrication tier requires an additional KiCad check. |
+| `0` | The route, audit or required environment check passed. A fabrication tier requires an additional KiCad check. |
 | `2` | The route or audit is incomplete. Possible causes include a missing pin or an incomplete KiCad check. |
 | `3` | The audit or a rule check failed. The CLI kept the output for inspection. |
 | `1` | An input or run-time error stopped the command. Only `--report` is written on failure. It lists any outputs already completed. |

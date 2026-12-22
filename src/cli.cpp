@@ -56,6 +56,7 @@
 #include "kr/unrouted_explain.hpp"
 #include "kr/version.hpp"
 #include "kr/via_spans.hpp"
+#include "doctor.hpp"
 #include "existing.hpp"
 #include "name_hint.hpp"
 #include "native_plan.hpp"
@@ -85,6 +86,7 @@ const char* kUsage = "hyperroute " KR_VERSION R"( - HyperRoute: hyper-accelerate
 (CPU backend; reads a Specctra DSN, writes a Specctra session)
 
 Usage:
+  hyperroute --doctor[=json]
   hyperroute --input board.dsn --output board.ses [options]
   hyperroute --input board.kicad_pcb --inspect-diff-pair NAME [--report out.json]
   hyperroute --input board.kicad_pcb --inspect-channel SPEC [--plan plan.json] [--report out.json]
@@ -422,6 +424,7 @@ Options:
   -v, --verbose          progress messages on stderr
   -h, --help             this text
   --version              print version
+  --doctor[=json]        check the local environment and exit (use alone)
 
 In KiCad: File > Export > Specctra DSN, run this tool, then File > Import > Specctra Session.
 
@@ -2087,6 +2090,16 @@ int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, c
 }  // namespace
 
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
+    // Check all arguments first. Even an earlier help or file option must not start work.
+    for (const auto& a : args) {
+        if (a == "--doctor" || a == "--doctor=json") {
+            if (args.size() != 1) {
+                err << "error: use --doctor alone\n";
+                return kExitUsage;
+            }
+            return detail::report_doctor(detail::check_host(), out, a == "--doctor=json");
+        }
+    }
     std::string input, output, report, cancel_file, inspect_diff_pair_name, inspect_gerber_path, pcb_in, pcb_out, currents_file;
     std::string inspect_channel_spec, channel_conflict;
     std::string match_lengths_file, length_report;
