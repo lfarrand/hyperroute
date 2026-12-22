@@ -45,6 +45,10 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**22 December 2026, against `main` = `a7ba6516` ([#348](https://github.com/lfarrand/hyperroute/pull/348)), item 181.**
+[Item 181](#181-check-the-sequential-stop-rule-on-tiled-video) ([PR #343](https://github.com/lfarrand/hyperroute/pull/343)) is `done 2026-12-20`.
+Of **205 items, 170 are done, 9 are in progress, 26 are open and none are blocked**.
+
 **22 December 2026, against `main` = `0843ea66` ([#322](https://github.com/lfarrand/hyperroute/pull/322)), item 128.**
 [Item 128](#128-off-grid-legal-pad-stubs-and-compatible-access-patterns) ([PR #348](https://github.com/lfarrand/hyperroute/pull/348)) is `done 2026-12-20`.
 Of **205 items, 169 are done, 9 are in progress, 27 are open and none are blocked**.
@@ -1613,7 +1617,7 @@ item's work can be done on a cloud machine.
 | 178 | Score missing and full placement on all eight demos | PC | placement_eval, placer, KiCad round trip | 46, 61, 89, 175 | done 2026-12-20 |
 | 179 | Validate thermal placement and the closed loop on routed copper | PC, Lee | thermal_placement, place_route_loop, current and placement evidence | 17, 48, 49, 150, 177, 178 | open |
 | 180 | Bound memory for the corridor overlap profile | CI, PC | corridor_profile, profile tests | 12, 31 | done 2026-12-20 |
-| 181 | Check the sequential stop rule on tiled video | CI, PC | router_negotiate, tail_pricing, tiled video | 31, 40, 91 | open |
+| 181 | Check the sequential stop rule on tiled video | CI, PC | router_negotiate, tail_pricing, tiled video | 31, 40, 91 | done 2026-12-20 |
 | 182 | Qualify optional routing modes and audit verdicts on all 29 boards | PC | CLI, routing plans, audit, KiCad round trip | 66, 67, 70, 71, 91, 173, 174 | done 2026-12-20 |
 | 183 | Trace earlier KRT connection losses by physical pad | CI, PC | DSN reader, settlement, connectivity_diff, KRT ledger | 37, 52, 127 | open |
 | 184 | External end-to-end layout benchmark adapter for `ai-pcb-layout-boards` | VM, PC | tools, bench sweeps, OTHER_ROUTERS | 49, 65, 68 | done 2026-12-20 |
@@ -1686,8 +1690,8 @@ than a wave has items, take them in the order the wave lists them.
    Items 147, 163, 164, 165, 166, 167, 168, 169 and 170 are done. Start 171 independently.
    Coordinate changes in shared CLI and report files.
 10. **Wave 10 (Phase X, PR follow-ups).**
-    **177**, **179**, **181** and **183**.
-    Items 174, 175, 176, 178, 180 and 182 are done. Start 177 and 181 independently.
+    **177**, **179** and **183**.
+    Items 174, 175, 176, 178, 180, 181 and 182 are done. Start 177 independently.
     Item 179 follows 17 and 177.
     Item 183 uses the current pad ledger from 127.
 11. **Wave 11 (Phase Y, AI layout benchmark research).**
@@ -1765,7 +1769,6 @@ flowchart LR
   subgraph followups [Lane: PR follow-ups]
     i177["177 Independent branch currents"]
     i179["179 Thermal placement on copper"]
-    i181["181 Sequential stop rule at scale"]
     i183["183 KRT losses by pad"]
   end
   subgraph protection [Lane: circuit protection]
@@ -1793,6 +1796,9 @@ flowchart LR
   i83 --> i202
   i84 --> i202
 ```
+
+**22 December 2026, item 181.** The graph now has 35 unfinished items and 11 dependencies after closing item 181 and removing `i181`.
+Of 205 items, 170 are done, 9 are in progress, 26 are open and none are blocked.
 
 **22 December 2026, item 128.** The graph now has 36 unfinished items and 11 dependencies after closing item 128 and removing `i128`.
 Of 205 items, 169 are done, 9 are in progress, 27 are open and none are blocked.
@@ -2076,7 +2082,7 @@ item 27.
 | workflow parity | `src/workflow_parity.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/thermal_dc.cpp`, `src/cli.cpp`, `src/router_cleanup.cpp`, `src/current_sizing.cpp`, `src/verify.cpp`, `src/router_grid.cpp`, `src/obstacles.cpp`, `src/router.cpp`, `src/board.cpp`, `src/region_infer.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/placement_io.cpp`, `src/placer.cpp`, `src/bus_guidance.cpp`, `src/dru_rules.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `tools/visual_report.py`, `tools/compare_routes.py`, `docs/PERFORMANCE.md`, `tests/test_board_audit.cpp`, `tests/test_thermal_dc.cpp` | **118**, **123** | Checked width repair and time and memory estimates |
 | research round | `tools/gap_report.py`, `src/router_escape.cpp`, `src/router_grid.cpp`, `src/escape_lanes.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp`, `src/smooth.cpp`, `src/verify.cpp`, `src/conflict_sat.cpp`, `src/bus_guidance.cpp`, `src/bus_router.cpp`, `src/router_portfolio.cpp`, `src/router_endgame.cpp`, `src/cli.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/routing_plan.cpp`, `src/length_match.cpp`, `src/geometry.cpp`, `src/exact_copper_simd.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `include/kr/router.hpp`, `tools/heldout_corpus.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/determinism.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `fuzz/`, `bench/corpus/`, `bench/sweeps/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `kicad_plugin/hyperroute_ipc/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md` | **131**, **133**, **135**, **137**, **139**, **142**, **144**, **146**, **148**, **149**, **162** | The 2026-12-16 research round: why the last connections are open and three ways to close them, a larger and outside corpus, KiCad 11 and signed packages, route quality, two constraint audits, five verification additions and endgame memory and retries |
 | board inputs and review | `include/kr/board.hpp`, `src/board.cpp`, `include/kr/board_input.hpp`, `src/board_input.cpp`, `include/kr/cross_format.hpp`, `src/cross_format.cpp`, `src/cli.cpp`, `src/placement_io.cpp`, `src/place_route_loop.cpp`, `src/thermal_dc.cpp`, `src/thermal_contacts.cpp`, `src/thermal_placement.cpp`, `src/verify.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/audit_report.cpp`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_route_preview.py`, `tests/` | **171** | Footprint power, shared import checks, three independent reader modules, cross-format evidence, cooling contacts, finding locations and preview replay |
-| PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **177**, **179**, **181** and **183** | Coordinate shared CLI and report edits. |
+| PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **177**, **179** and **183** | Coordinate shared CLI and report edits. |
 | circuit protection | `src/kicad_pcb.cpp`, `src/diff_channel_audit.cpp`, `src/board_audit.cpp`, `src/dc_cases.cpp`, `src/vmin_signoff.cpp`, `src/audit_report.cpp`, `tests/` | **203**, **204** | Paths around a switch and pin voltage limits for each power state |
 | bypass capacitor routing | `src/place_route_loop.cpp`, `src/routing_plan.cpp`, `src/router.cpp`, `src/sense_tap.cpp`, `tests/test_sense_tap.cpp` | **205** | Reserve the supply and return paths together |
 
@@ -2125,7 +2131,7 @@ The longest chains, which set how soon each gap can close:
 - The research round (Phase U, items 127–149): item 128 closed at its first Kill gate; 131 can use the item 127 ledger. Items 135 and 139 can start. Item 149 follows 148. Items 128, 129, 130, 132, 134, 136, 138, 143, 145 and 147 are done. Item 137 follows 20 and 7. Item 162 stays on hold (decision 42). Eight Phase U items have no open dependency.
 - The FYTA and Sculta trawl (Phase V, items 150–161): all items are done.
 - Board inputs and review (Phase W). Items 163, 164, 165, 166, 167, 168, 169 and 170 are done. Start 171 independently.
-- PR follow-ups (Phase X). Items 174, 175, 176, 178, 180 and 182 are done. The current and placement checks meet at 179. Item 177 waits only for 5. Items 89 and 91 are complete. Item 179 waits for 17 and 177.
+- PR follow-ups (Phase X). Items 174, 175, 176, 178, 180, 181 and 182 are done. The current and placement checks meet at 179. Item 177 waits only for 5. Items 89 and 91 are complete. Item 179 waits for 17 and 177.
 - Layout gates and benchmarks (Phase Y). All items (184 to 191) are done.
 - Power intent and channels (Phase Z). All items (192 to 198) are done.
 - Circuit protection (Phase AB). Item 203 uses items 186 and 189. Item 204 uses items 117 and 188.
@@ -11021,7 +11027,14 @@ small budget. Record peak storage on synthetic tiled `video` through 16×. Keep 
 
 ### 181. Check the sequential stop rule on tiled video
 
-**Status:** open
+**Status:** done 2026-12-20
+
+The [tiled-video study](../bench/sweeps/2026-12-19_item181-tiled-yield/README.md) tested sequential negotiation (`--no-wide-batch`, fixed `65,000,000` shared repair pool) at `40,000,000` against `0` on synthetic `video` at 2×, 4×, 8× and 16× with KiCad 10.0.9.
+The current rule stopped 2× at pass 18 (vs 40), 4× at pass 29 (vs 37) and 8× at pass 22 (vs 37), and did not fire on 16× (peak `27,576,821.58` at pass 30; both arms ran 40 passes with identical copper).
+Across all four sizes, the current threshold saved `4,643,074,546` total expansions (`4,971,810,737` fine negotiation expansions), routed `59` more KiCad-verified connections (`42,204` vs `42,145`: `+5` on 2×, `-3` on 4×, `+57` on 8×, `0` on 16×) and produced `0` new KiCad 10.0.9 DRC violations.
+The evidence supports retaining the `40,000,000` threshold with no change to router defaults.
+`tools/tail_pricing.py` now subtracts `coarse_expansions` before it computes window yield prices and disables `window_exp_per_cleared` when `max_exp_per_cleared <= 0`, matching `src/router_negotiate.cpp`.
+The study excludes all wall-clock timings because three synthetic item 136 unit tests overlapped the 2× current run.
 
 **Why.** [#171](https://github.com/lfarrand/hyperroute/pull/171) asked how the stop window
 scales. [#252](https://github.com/lfarrand/hyperroute/pull/252) set 40 million expansions
