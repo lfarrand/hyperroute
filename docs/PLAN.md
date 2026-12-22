@@ -12499,8 +12499,9 @@ Change one cell in the file. Require that the comparison fails. Change the order
 **Progress, 2026-12-22, [PR #411](https://github.com/lfarrand/hyperroute/pull/411).** The probe, the result classes, the selection, the CPU fallback and the `gpu` object of `--report` are in the code.
 Unit tests set and clear each flag on fake devices. An emulated Metal module and an emulated HIP module run on the CPU.
 With them, each forced variant and each failure gives the same `.ses` file as the CPU.
-**Remains.** Read the flags of the Apple M5 Max and of the RX 9070 XT.
-Force each variant on both devices and compare the `.ses` files. No vendor module ran on hardware for this item.
+On the RX 9070 XT (WSL, ROCm nightly 10.4.0a20261222), `--report` gives the device, the driver, the flags and the variant.
+There, `hip-staged` and `hip-mapped` give the same `.ses` file as the CPU on `ecc83-pp`, `StickHub` and `interf_u`, with 1 and 4 threads.
+**Remains.** Build the Metal module, read the flags of the Apple M5 Max, force `metal-shared` and compare the `.ses` files.
 
 **Why.** Decision 45 asks for the best features of each device. The vendors have different memory, arithmetic and traversal hardware.
 The router needs one place that knows the device and one rule that keeps the board the same.

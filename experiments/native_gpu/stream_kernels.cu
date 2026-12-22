@@ -5,6 +5,9 @@
 #include <cstring>
 #include <stdexcept>
 #include <string>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 #ifdef __HIPCC__
 #include <hip/hip_runtime.h>
 #define GPU(name) hip##name
@@ -78,10 +81,19 @@ struct Stream {
         // Neither API states a limit for one buffer.
         flags.max_buffer_bytes=best.totalGlobalMem;
         flags.int64=Flag::Yes;
-        flags.watchdog=flag(best.kernelExecTimeoutEnabled!=0);
+        int timeout=0;
+#ifdef __HIPCC__
+        timeout=best.kernelExecTimeoutEnabled;
+#else
+        check(cudaDeviceGetAttribute(&timeout,cudaDevAttrKernelExecTimeout,ordinal),"read watchdog");
+#endif
+        flags.watchdog=flag(timeout!=0);
 #ifdef _WIN32
         // The default of Windows (TdrDelay). Item 202 limits each dispatch to it.
-        if (best.kernelExecTimeoutEnabled) flags.watchdog_ms=2000;
+        if (timeout) flags.watchdog_ms=2000;
+#else
+        // WSL uses the Windows driver. Windows has a watchdog, but HIP reports none there.
+        if (!timeout && access("/dev/dxg",F_OK)==0) flags.watchdog=Flag::Unknown;
 #endif
 #ifdef __HIPCC__
         std::snprintf(device.driver,sizeof(device.driver),"HIP %d",version);

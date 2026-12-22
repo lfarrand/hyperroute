@@ -23,6 +23,15 @@ cmake --build ..\hr-native --parallel
 ..\hr-native\hyperroute.exe --input board.dsn --output board.ses --threads 1
 ```
 
+In WSL, use a ROCm build that contains `librocdxg.so`. The nightly 10.4.0a20261222 passed on the RX 9070 XT. Set `ROCM` to its folder:
+
+```sh
+export LD_LIBRARY_PATH="$ROCM/lib:/usr/lib/wsl/lib"
+cmake -S . -B ../hr-native -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_NATIVE_GPU=ON -DKR_GPU_ENGINES=hip -DKR_ROCM_ROOT="$ROCM" -DKR_HIP_ARCHITECTURES=gfx1201
+cmake --build ../hr-native --parallel 6
+../hr-native/hr_gpu_check hip
+```
+
 `KR_GPU_ENGINES` defaults to `auto` and builds available SDKs. To require particular modules, quote a semicolon-separated list such as `"-DKR_GPU_ENGINES=hip;cuda;level-zero"`. Set `KR_HIP_ARCHITECTURES` to the target AMD architectures when packaging away from the target machine. Its default is `native`. CUDA uses CMake's `CMAKE_CUDA_ARCHITECTURES`. Level Zero needs its loader and headers plus the Khronos `spirv-as` assembler at build time. GPU drivers and vendor runtimes are required on the machine that runs the module. The HIP binary uses the AMD runtime supplied with the matching ROCm or TheRock installation. [TheRock](https://github.com/ROCm/TheRock)
 
 The default runtime selection probes the installed modules and prefers a discrete GPU. Between equally preferred devices from different vendors the probe order is Metal, HIP, CUDA, Level Zero. Set `HR_GPU_ENGINE` to `hip`, `metal`, `cuda`, `level-zero` or `cpu` to force one path. Explicit selection reports a missing driver or device. Automatic selection uses the CPU when no module can open a GPU and reverts to the CPU after a device submission or polling failure. The router prints the selected device, the variant, submitted batches and GPU prices consumed. Set `HR_GPU_VERIFY=1` to compare every consumed price against the live CPU calculation.
@@ -42,10 +51,11 @@ Unknown never permits a variant, and the report writes it as `null`.
 | `atomics64` | no | `hasGlobalInt64Atomics` | yes | module flag |
 | `float64` | no | `hasDoubles` | yes | module flag |
 | `conservative_raster` | unknown | unknown | unknown | unknown |
-| `watchdog` | unknown | `kernelExecTimeoutEnabled` | `kernelExecTimeoutEnabled` | unknown |
+| `watchdog` | unknown | `kernelExecTimeoutEnabled` | `cudaDevAttrKernelExecTimeout` | unknown |
 
 HIP and CUDA give no limit for one buffer, so the flag holds the size of the device memory.
 On Windows, `watchdog_limit_ms` is 2,000. This is the Windows default. The module does not read the registry.
+In WSL, HIP reports no watchdog, but Windows has one. The flag is then unknown.
 
 `src/gpu_capability.cpp` has the table of workloads. Each workload has a result class:
 
