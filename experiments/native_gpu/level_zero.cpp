@@ -3,6 +3,8 @@
 #include "prices_spirv.hpp"
 #include <level_zero/ze_api.h>
 #include <algorithm>
+#include <cstdint>
+#include <cstring>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -23,7 +25,7 @@ struct LevelZero {
     void *host_in{}, *host_out{}, *dev_in{}, *dev_out{};
     unsigned width{};
     bool used{};
-    void init(unsigned capacity, Queue& result) {
+    ze_driver_handle_t select(Device& result) {
         check(zeInit(ZE_INIT_FLAG_GPU_ONLY),"zeInit");
         unsigned n=0;
         check(zeDriverGet(&n,nullptr),"driver count");
@@ -31,6 +33,7 @@ struct LevelZero {
         check(zeDriverGet(&n,drivers.data()),"drivers");
         ze_driver_handle_t selected{};
         bool integrated=true;
+        uint64_t max_buffer=0;
         for (auto driver : drivers) {
             check(zeDeviceGet(driver,&n,nullptr),"device count");
             std::vector<ze_device_handle_t> devices(n);
@@ -40,12 +43,34 @@ struct LevelZero {
                 check(zeDeviceGetProperties(candidate,&props),"device properties");
                 const bool shared=(props.flags&ZE_DEVICE_PROPERTY_FLAG_INTEGRATED)!=0;
                 if (props.vendorId==0x8086 && props.type==ZE_DEVICE_TYPE_GPU && (!device || (integrated && !shared))) {
-                    device=candidate; selected=driver; integrated=shared;
-                    std::snprintf(result.device,sizeof(result.device),"%s",props.name);
+                    device=candidate; selected=driver; integrated=shared; max_buffer=props.maxMemAllocSize;
+                    std::snprintf(result.name,sizeof(result.name),"%s",props.name);
                 }
             }
         }
         if (!device) throw std::runtime_error("no Intel GPU");
+        ze_driver_properties_t version{ZE_STRUCTURE_TYPE_DRIVER_PROPERTIES};
+        check(zeDriverGetProperties(selected,&version),"driver properties");
+        std::snprintf(result.driver,sizeof(result.driver),"Level Zero %u",version.driverVersion);
+        // A driver without the extension leaves the ray structure at zero, and also its type of
+        // answer: only a set bit is an answer.
+        ze_device_raytracing_ext_properties_t rays{ZE_STRUCTURE_TYPE_DEVICE_RAYTRACING_EXT_PROPERTIES};
+        ze_device_module_properties_t kernels{ZE_STRUCTURE_TYPE_DEVICE_MODULE_PROPERTIES,&rays};
+        check(zeDeviceGetModuleProperties(device,&kernels),"module properties");
+        auto& flags=result.flags;
+        flags.unified_memory=flag(integrated);
+        flags.max_buffer_bytes=max_buffer;
+        if (rays.flags&ZE_DEVICE_RAYTRACING_EXT_FLAG_RAYQUERY) flags.ray_traversal=Flag::Yes;
+        flags.int64=Flag::Yes;
+        flags.atomics64=flag((kernels.flags&ZE_DEVICE_MODULE_FLAG_INT64_ATOMICS)!=0);
+        flags.float64=flag((kernels.flags&ZE_DEVICE_MODULE_FLAG_FP64)!=0);
+        return selected;
+    }
+    void init(unsigned capacity, const char* variant, Queue& result) {
+        if (std::strcmp(variant,"level-zero-staged")!=0) throw std::runtime_error("unknown Level Zero variant");
+        Device chosen;
+        const auto selected=select(chosen);
+        unsigned n=0;
         ze_context_desc_t cd{ZE_STRUCTURE_TYPE_CONTEXT_DESC};
         check(zeContextCreate(selected,&cd,&context),"context");
         check(zeDeviceGetCommandQueueGroupProperties(device,&n,nullptr),"queue group count");
@@ -81,7 +106,6 @@ struct LevelZero {
         check(zeMemAllocDevice(context,&dd,sizeof(float)*capacity,64,device,&dev_out),"GPU output");
         check(zeKernelSetArgumentValue(kernel,0,sizeof(dev_in),&dev_in),"input binding");
         check(zeKernelSetArgumentValue(kernel,1,sizeof(dev_out),&dev_out),"output binding");
-        result.integrated=integrated;
         result.input=static_cast<Cell*>(host_in); result.output=static_cast<float*>(host_out);
     }
     bool submit(unsigned n,float pressure) {
@@ -114,6 +138,4 @@ struct LevelZero {
     }
 };
 }
-extern "C" HR_GPU_EXPORT bool hr_open_gpu_v1(unsigned n, kr::gpu::Queue* q, char* reason, unsigned size) noexcept {
-    return kr::gpu::open_driver<LevelZero>(n,q,reason,size);
-}
+HR_GPU_MODULE(LevelZero)

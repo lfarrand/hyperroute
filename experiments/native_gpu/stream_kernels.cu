@@ -2,7 +2,6 @@
 // HIP and CUDA compile this TU with their native device compiler. The stream API has
 // matching operations on both platforms. Host staging is page-locked for asynchronous DMA.
 #include "plugin.hpp"
-#include <cstdlib>
 #include <cstring>
 #include <stdexcept>
 #include <string>
@@ -58,7 +57,7 @@ struct Stream {
         return true;
     }
 #endif
-    void init(unsigned capacity, Queue& q) {
+    Properties select(Device& device) {
         int count=0;
         check(GPU(GetDeviceCount)(&count),"enumerate");
         Properties best{};
@@ -71,6 +70,41 @@ struct Stream {
             }
         }
         if (ordinal<0) throw std::runtime_error("no compatible GPU");
+        std::snprintf(device.name,sizeof(device.name),"%s",best.name);
+        int version=0;
+        check(GPU(DriverGetVersion)(&version),"read driver version");
+        auto& flags=device.flags;
+        flags.unified_memory=flag(best.integrated!=0);
+        // Neither API states a limit for one buffer.
+        flags.max_buffer_bytes=best.totalGlobalMem;
+        flags.int64=Flag::Yes;
+        flags.watchdog=flag(best.kernelExecTimeoutEnabled!=0);
+#ifdef _WIN32
+        // The default of Windows (TdrDelay). Item 202 limits each dispatch to it.
+        if (best.kernelExecTimeoutEnabled) flags.watchdog_ms=2000;
+#endif
+#ifdef __HIPCC__
+        std::snprintf(device.driver,sizeof(device.driver),"HIP %d",version);
+        flags.ray_traversal=amd_ray_traversal(best.gcnArchName);
+        flags.atomics64=flag(best.arch.hasGlobalInt64Atomics!=0);
+        flags.float64=flag(best.arch.hasDoubles!=0);
+#else
+        // Each device that CUDA supports has both. CUDA has no query for ray hardware.
+        std::snprintf(device.driver,sizeof(device.driver),"CUDA %d",version);
+        flags.atomics64=Flag::Yes;
+        flags.float64=Flag::Yes;
+#endif
+        return best;
+    }
+    void init(unsigned capacity, const char* variant, Queue& q) {
+        Device device;
+        [[maybe_unused]] const Properties best=select(device);
+#ifdef __HIPCC__
+        mapped = std::strcmp(variant, "hip-mapped") == 0;
+        if (!mapped && std::strcmp(variant, "hip-staged") != 0) throw std::runtime_error("unknown HIP variant");
+#else
+        if (std::strcmp(variant, "cuda-staged") != 0) throw std::runtime_error("unknown CUDA variant");
+#endif
         check(GPU(SetDevice)(ordinal),"select GPU");
         check(GPU(StreamCreateWithFlags)(&stream,GPU(StreamNonBlocking)),"create stream");
 #ifdef KR_NATIVE_GPU_PROFILE
@@ -78,8 +112,6 @@ struct Stream {
 #endif
         unsigned event_flags = GPU(EventDisableTiming);
 #ifdef __HIPCC__
-        const char* option = std::getenv("HR_GPU_HIP_MAPPED");
-        mapped = option && std::strcmp(option, "1") == 0;
         if (mapped && !best.canMapHostMemory) throw std::runtime_error("GPU cannot map host memory");
         // Host reads the result after polling the completion event.
         if (mapped) event_flags |= hipEventReleaseToSystem;
@@ -101,9 +133,7 @@ struct Stream {
             check(GPU(Malloc)(reinterpret_cast<void**>(&dev_in),sizeof(Cell)*capacity),"allocate GPU input");
             check(GPU(Malloc)(reinterpret_cast<void**>(&dev_out),sizeof(float)*capacity),"allocate GPU output");
         }
-        q.integrated=best.integrated!=0;
         q.input=host_in; q.output=host_out;
-        std::snprintf(q.device,sizeof(q.device),"%s%s",best.name, mapped ? " (mapped host memory)" : "");
     }
     bool submit(unsigned n, float pressure) {
         if (GPU(SetDevice)(ordinal)!=GPU(Success)) return false;
@@ -142,7 +172,7 @@ struct Stream {
         if (stream) (void)GPU(StreamSynchronize)(stream);
 #ifdef KR_NATIVE_GPU_PROFILE
         const bool complete = collect_sample();
-        std::fprintf(stderr,"native HIP device launches=%u samples=%u upload_ms=%.6f kernel_ms=%.6f download_ms=%.6f complete=%d\n",
+        if (launches) std::fprintf(stderr,"native HIP device launches=%u samples=%u upload_ms=%.6f kernel_ms=%.6f download_ms=%.6f complete=%d\n",
                      launches,samples,upload_ms,kernel_ms,download_ms,static_cast<int>(complete));
         for (auto event : marks) if (event) (void)hipEventDestroy(event);
 #endif
@@ -160,6 +190,4 @@ struct Stream {
     }
 };
 }
-extern "C" HR_GPU_EXPORT bool hr_open_gpu_v1(unsigned n, kr::gpu::Queue* q, char* error, unsigned size) noexcept {
-    return kr::gpu::open_driver<Stream>(n,q,error,size);
-}
+HR_GPU_MODULE(Stream)

@@ -97,6 +97,7 @@ add_library(kr_core STATIC
   src/router_incremental.cpp
   src/router_portfolio.cpp
   src/gpu_mis.cpp
+  src/gpu_capability.cpp
   src/power_planes.cpp
   src/power_stage_pours.cpp
   src/routing_plan.cpp
