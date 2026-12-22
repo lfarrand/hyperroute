@@ -1820,7 +1820,7 @@ item's work can be done on a cloud machine.
 | 206 | Count waves, searches and phase times on StudyPC for GPU work | PC | bench/sweeps, tools, CLI report |  | open |
 | 207 | Search contract: one path for each search, independent of the order of expansion | CI, PC | router search, router negotiation, bench/history, tests |  | open |
 | 208 | Bound tests on the CPU for wave tables and exact distance tables | PC, CI | router search, bench/sweeps, tests | 206 | open |
-| 209 | Record a wave and replay it against a kernel | CI, VM | router negotiation, tools, tests | 185 | open |
+| 209 | Record a wave and replay it against a kernel | CI, VM | router negotiation, tools, tests | 185 | in progress |
 | 210 | GPU capability probe, variant selection and provenance in the report | CI, PC | experiments/native_gpu, CLI report, tests |  | open |
 | 211 | Run the explanation of unrouted pads in the worker pool, then as a GPU batch | CI, PC | router explain, experiments/native_gpu, tests | 207 | open |
 | 212 | Static build and zone raster with exact integers on the GPU | PC, CI | router static build, power_planes, experiments/native_gpu, tests | 206, 210 | open |
@@ -2087,7 +2087,7 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 208 -->
     - **208** Bound tests on the CPU for wave tables and exact distance tables (follows 206).
     <!-- 209 -->
-    - **209** Record a wave and replay it against a kernel.
+    - **209** Record a wave and replay it against a kernel (in progress).
     <!-- 210 -->
     - **210** GPU capability probe, variant selection and provenance in the report.
     <!-- 211 -->
@@ -2463,7 +2463,7 @@ flowchart LR
     %% 208
     i208["208 Bound tests on the CPU for wave tables and exact distance tables"]
     %% 209
-    i209["209 Record a wave and replay it against a kernel"]
+    i209["209 Record a wave and replay it against a kernel (in progress)"]
     %% 210
     i210["210 GPU capability probe, variant selection and provenance in the report"]
     %% 211
@@ -13192,7 +13192,30 @@ Stop the distance part if the negotiation expansions do not fall by half. Item 2
 
 ### 209. Record a wave and replay it against a kernel
 
-**Status:** open
+**Status:** in progress
+
+**22 December 2026.** [PR #406](https://github.com/lfarrand/hyperroute/pull/406) has the recorder and the replay. The replay on Windows and macOS remains.
+
+`--record-wave FILE` writes one wave of negotiation, and `--wave-index N` selects the wave.
+The file has the occupancy and history maps, the routes in place, and each search with its path, cost and expansions.
+It has a format version, a checksum and no names. It is the same for each thread count.
+`--replay-wave FILE` builds the static maps again, runs each search on the CPU and compares the results bit for bit.
+The C++ function `replay_wave` also accepts a kernel of class A or of class B.
+It does not use the harness of item 185. That harness runs `gpuroute` as a full external router, and it does not see one search.
+
+These replays on Linux gave the results of the live run, with 1 thread and with 4 threads. The live runs used 6 threads.
+
+| Board | Wave | Searches | Expansions | Searches that differ |
+|---|---|---|---|---|
+| `polarfire-som` | 1 | 1,688 | 307,352,093 | 0 |
+| `polarfire-som` | 6 | 925 | 22,696,516 | 0 |
+| `lpddr4-test-board` | 1 | 1,327 | 18,775,969 | 0 |
+| `lpddr4-test-board` | 6 | 769 | 10,001,547 | 0 |
+
+No check has replayed these boards on Windows and macOS yet. `.github/workflows/wave-replay.yml` runs the replay on Linux, Windows and macOS.
+The main CI records and replays the waves of small test boards on Linux, Windows and macOS.
+The tests change one cell of the file and require a failure. They also change the order of the searches and require the same results.
+Git ignores `*.hrwave` files. A wave of a private board contains its routes, so keep it out of the repository.
 
 **Why.** A kernel needs the input of the live router without a full run.
 A result of class A or B also needs a comparison with the CPU on each device.

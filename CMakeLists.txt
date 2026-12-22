@@ -92,6 +92,8 @@ add_library(kr_core STATIC
   src/router_endgame.cpp
   src/router_repair.cpp
   src/router_speculate.cpp
+  src/router_wave.cpp
+  src/wave_replay.cpp
   src/router_escape.cpp
   src/escape_lanes.cpp
   src/gpu_bga_escape.cpp

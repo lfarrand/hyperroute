@@ -2098,6 +2098,14 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                     }
                 }
                 if (test_wave_hook_) test_wave_hook_("negotiate", W);
+                // Plan item 209: the wave to record, its frozen state taken before the pool starts.
+                WaveCapture* const cap = opt_.wave_capture;
+                std::vector<WaveLog> wave_logs;
+                std::optional<WaveRecord> wave_rec;
+                if (cap && cap->waves_seen < cap->wave && ++cap->waves_seen == cap->wave) {
+                    wave_rec = wave_state();
+                    wave_logs.resize(W.size());
+                }
                 std::vector<NetState> old_states(W.size());
                 for (std::size_t k = 0; k < W.size(); ++k) old_states[k] = states_[W[k]];
                 const long long e0 = W.size() > 1 ? work_now().expansions : 0;
@@ -2108,8 +2116,10 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                     wcx.clipped = false;
                     wcx.clip_failed = false;
                     mark_own_stamp(wcx, n, old_states[k]);
+                    wcx.wave_log = wave_rec ? &wave_logs[k] : nullptr;
                     if (seeds[k].ok) route_net_from(wcx, n, seeds[k].conns, seeds[k].pads);
                     else route_net(wcx, n);
+                    wcx.wave_log = nullptr;
                     clear_own_stamp(wcx);
                     maybe_recycle_scratch(wcx);
                     wcx.concurrent = false;
@@ -2134,6 +2144,7 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                         W.size(), [&](std::size_t t, std::size_t rk) { run_wave_net(t, disp[rk]); },
                         [&] { return out_of_time(); }, WorkerPool::Deal::Spread, 0);
                 }
+                if (wave_rec) finish_wave_record(*wave_rec, wave_logs);
                 commit_search_tables();
                 std::vector<NetState> new_states(W.size());
                 for (std::size_t k = 0; k < W.size(); ++k) {

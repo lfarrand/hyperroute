@@ -33,6 +33,7 @@ namespace kr {
 
 struct InitialSessionStats;
 class LiveViewServer;
+struct WaveCapture;
 
 // Progress report, delivered through RouterOptions::progress.
 struct Progress {
@@ -392,6 +393,8 @@ struct RouterOptions {
     int live_port = 0;
     LiveViewServer* live_view = nullptr;             // optional externally-owned live viewer bridge
     const LiveViewServer* live_stop_source = nullptr;  // internal: shared pass-boundary stop signal (portfolio)
+    // Plan item 209: record one wave of wide-batch negotiation (kr/wave_replay.hpp). Changes no route.
+    WaveCapture* wave_capture = nullptr;
     // Plan item 81 (Step MC9): opt-in fixed-tree Region-Based Net Decomposition (RND) with
     // exact-clearance portals guiding coarse global corridors and disjoint regional endgame waves.
     // Off by default so default routing stays 100% byte-identical.
