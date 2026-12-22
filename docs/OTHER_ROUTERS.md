@@ -279,3 +279,73 @@ How routers are given:
   corresponding capabilities without borrowing any GPL-3.0 code.
 - Times on a 2-core VM understate tools that scale with cores. All routers were given all
   cores.
+
+## External end-to-end layout benchmark (`ai-pcb-layout-boards`)
+
+`tools/ai_layout_bench.py` evaluates HyperRoute on a user-supplied local checkout of
+`mgwalkerjr95/ai-pcb-layout-boards`. That repository states no licence (`license: null`). This
+repository copies no board, project, schematic, Gerber, or judge file from it.
+
+The adapter verifies that the checkout exists, holds the required judge scripts (`referee.py`,
+`same_rules_drc.py`, and `score.py`), and has a clean Git `HEAD` 40-character commit SHA. If the
+checkout is missing, not a Git repository, or dirty, the adapter stops with a non-zero exit code.
+Pass `--allow-unpinned` to run on a non-git or dirty checkout; the adapter records that flag in
+the JSON output. All work runs inside an isolated scratch directory outside `--checkout`. After
+all runs finish, the adapter re-hashes `--checkout` and fails if any file changed or appeared.
+
+### Track 1: `place-route-pour` (unplaced starting kits)
+
+Run HyperRoute (`--place missing --auto-planes`) and KiCad `10.0.9` zone refill on the three
+unplaced starting kits (`buck`, `iox32`, `nvme_bridge`):
+
+```bash
+python3 tools/ai_layout_bench.py \
+  --checkout /path/to/ai-pcb-layout-boards \
+  --track place-route-pour \
+  --router build/hyperroute \
+  --work-dir /path/to/scratch/prp \
+  --threads 16 \
+  --out /path/to/results/ai_layout_prp.json
+```
+
+### Track 2: `route-only` (stripped placed boards)
+
+Copy the 23 placed boards into scratch, strip tracks and vias while holding part placement fixed,
+route with HyperRoute, and refill zones in KiCad `10.0.9`:
+
+```bash
+python3 tools/ai_layout_bench.py \
+  --checkout /path/to/ai-pcb-layout-boards \
+  --track route-only \
+  --router build/hyperroute \
+  --work-dir /path/to/scratch/route-only \
+  --threads 16 \
+  --out /path/to/results/ai_layout_route_only.json
+```
+
+### Run both tracks and filter boards
+
+Use `--track all` to run both tracks in one deterministic report. Use `--boards LIST` (for example
+`--boards buck,iox32` or `--boards buck/start`) to run a subset:
+
+```bash
+python3 tools/ai_layout_bench.py \
+  --checkout /path/to/ai-pcb-layout-boards \
+  --track all \
+  --boards buck,iox32,nvme \
+  --router build/hyperroute \
+  --work-dir /path/to/scratch/all \
+  --out /path/to/results/ai_layout_all.json
+```
+
+### Recorded outputs
+
+For each board, the JSON output records:
+
+- Git commit SHA, clean or dirty state, sorted input file SHA-256 hashes, and output board SHA-256.
+- Sanitized stage commands, KiCad `10.0.9` version, and router expansion count and budget.
+- External `referee.py --finished`, `same_rules_drc.py` (filtered violations and excluded
+  categories), and `score.py` results.
+- Raw all-severity KiCad DRC categories alongside HyperRoute's new-DRC-by-identity check.
+- `kicad-cli pcb drc --schematic-parity` results whenever a companion `.kicad_sch` file exists.
+- Via count and total track length (`mm`) side by side for comparison against published runs.

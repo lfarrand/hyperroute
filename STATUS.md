@@ -1,8 +1,8 @@
 # HyperRoute: status
 
-**2026-12-22, after [#311](https://github.com/lfarrand/hyperroute/pull/311) (`13761bdc`), Phase AB.**
-The [plan](docs/PLAN.md#4-the-items) has **164 completed items out of 205**.
-Of the remaining 41, 9 are in progress, 32 are open and none are blocked.
+**2026-12-22, after [#353](https://github.com/lfarrand/hyperroute/pull/353) (`84e38ae1`), Phase AB.**
+The [plan](docs/PLAN.md#4-the-items) has **165 completed items out of 205**.
+Of the remaining 40, 9 are in progress, 31 are open and none are blocked.
 
 The [USB-C hub review](docs/research/ai-pcb-layout-boards-2026-12-22/NOTES.md) adds three items to the plan.
 Item 203 checks for paths around a protection switch. Item 204 checks input voltage limits in each power state.
@@ -10,9 +10,11 @@ Item 205 reserves the supply and return paths of a bypass capacitor before signa
 Items 1 to 202 keep their numbers, order and status.
 
 **22 December 2026.**
-Item 122 is `done 2026-12-21`. [PR #311](https://github.com/lfarrand/hyperroute/pull/311) adds `--preroute` to check and lock manual copper and `--reroute-box` to limit copper removal to unlocked items strictly inside a box on one net.
+Item 184 is `done 2026-12-20`. [PR #353](https://github.com/lfarrand/hyperroute/pull/353) adds `tools/ai_layout_bench.py`, offline unit tests in `tests/python/test_ai_layout_bench.py`, and replay commands for both `place-route-pour` and `route-only` tracks in [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) without copying any unlicensed files.
 The default router completed 15 of 29 boards. KiCad 10.0.9 counted 30 open
 connections on the demos and 748 on the KRT boards, with no new DRC violations.
+
+**22 December 2026.** [PR #311](https://github.com/lfarrand/hyperroute/pull/311) completes item 122 (`done 2026-12-21`) and adds `--preroute` to check and lock manual copper and `--reroute-box` to limit copper removal to unlocked items strictly inside a box on one net.
 
 **22 December 2026.** [PR #358](https://github.com/lfarrand/hyperroute/pull/358) completes item 187 (`done 2026-12-21`) and reports `.kicad_pro` net-class patterns, exact assignments and `.kicad_dru` rule selectors that match no board net.
 The JSON and HTML reports identify possible net names, unused classes and shadowed patterns without changing the project.
@@ -811,8 +813,8 @@ are not done.
 
 ## Order of work
 
-The plan's section 4 gives the reasons and dependencies. 41 items remain
-(`9` in progress, `32` open, `0` blocked).
+The plan's section 4 gives the reasons and dependencies. 40 items remain
+(`9` in progress, `31` open, `0` blocked).
 
 1. Wave 1 covers **17** (`W5` can use the MPS trials), **41** (`C10` / `C11`), **81** (`MC9` synthetic losses, fragment joins and timing), and **82** (`MC10` Track A IBS measurements).
 2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements) and **84** (`GPU2` synthetic screen complete, MPS evaluation remains).
@@ -824,7 +826,7 @@ The plan's section 4 gives the reasons and dependencies. 41 items remain
 8. Wave 8 (Phase V) is complete. Items 150 to 161 are done.
 9. Wave 9 (Phase W plus fabrication verification) covers **171**. Items 147, 163, 164, 165, 166, 167, 168, 169 and 170 are done. Start 171 independently.
 10. Wave 10 (Phase X) covers **177**, **179**, **181** and **183**. Items 174, 175, 176, 178, 180 and 182 are done. Start 177 and 181 independently. Item 179 follows 17 and 177. Item 183 can use the item 127 ledger.
-11. Wave 11 (Phase Y) covers **184** and **185**. Items 147, 186, 187, 188, 189, 190 and 191 are done. Start 184 and 185 independently.
+11. Wave 11 (Phase Y) covers **185**. Items 147, 184, 186, 187, 188, 189, 190 and 191 are done. Start 185 independently.
 12. Wave 12 (Phase Z) is complete (items 192 to 198 are done).
 13. Wave 13 (Phase AA) is complete (items 199, 200 and 201 are done).
 14. Wave 14 covers **202**. Wait for the StudyPC results from items 83 and 84.
@@ -861,13 +863,13 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **94.** [Escape lanes](bench/sweeps/2026-12-19_item94-escape-lanes/README.md) lost 25 connections overall and used 264 more vias. Check OrangeCrab and Glasgow, recovery after smoothing, GND negotiation, pruning and rollback before exclusive PC tests.
   - **96.** [Solver and placement checks](bench/sweeps/2026-12-17_item96-thermal-placement/README.md) reached 2,000 parts and over 250,000 cells. Mesh refinement, independent labels, platform tests and exclusive profiles remain.
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Test local blockers on the 13 pads where the audit found a full-width exit only without the saved copper.
-- **Open (32 plan items, `20, 92, 95, 109, 111, 118, 119, 123, 128, 131, 133, 135, 137, 139, 142–144, 146, 148–149, 162, 171, 177, 179, 181, 183–185, 202–205`)**
+- **Open (31 plan items, `20, 92, 95, 109, 111, 118, 119, 123, 128, 131, 133, 135, 137, 139, 142–144, 146, 148–149, 162, 171, 177, 179, 181, 183, 185, 202–205`)**
   - **20 (`V1` / `V2`).** Item 20 needs the live plugin check in item 7 and both release gates at the proposed tag commit.
   - **Phases R, S, T.** Open work covers pre-ship checks (`92, 95`), Copperhead features (`109, 111`) and `kicad-pcb-workflow` features (`118, 119, 123`).
   - **Phase U (`128, 131, 133, 135, 137, 139, 142–144, 146, 148–149`) and decision 42 (`162`).** Items 129, 130, 132, 134, 136, 138 and 145 are done. Item 128 is below its threshold. Item 131 has 69 same-bus cases. Use KiCad 11 only for comparison. The migration requires a change to decision 42.
   - **Phase W (`171`).** Items 147, 163, 164, 165, 166, 167, 168, 169 and 170 are done. Preview replay (`171`) can start now.
   - **Phase X (`177, 179, 181, 183`).** Items 174, 175, 176, 178, 180 and 182 are done. Check the placement and current models against independent references. Test the sequential stop rule at scale. Trace KRT losses by pad. Items 177 and 179 can use the private boards. They still need independent reference data.
-  - **Phase Y (`184, 185`).** Items 186, 187, 188, 189, 190 and 191 are done. Open work covers the external `ai-pcb-layout-boards` fixed-kit adapter and `gpuroute` harness integration.
+  - **Phase Y (`185`).** Items 184, 186, 187, 188, 189, 190 and 191 are done. Open work covers `gpuroute` harness integration.
   - **Scoped GPU ports (202).** Apple Metal, NVIDIA CUDA and Intel Level Zero need kernels that pass the StudyPC checks.
   - **Phase AB (203 to 205).** The two circuit checks and the bypass capacitor trial can start independently.
 - **Blocked (0 plan items).**
