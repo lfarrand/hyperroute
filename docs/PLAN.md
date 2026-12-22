@@ -45,6 +45,10 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**22 December 2026, against `main` = `4089c254` ([#369](https://github.com/lfarrand/hyperroute/pull/369)), item 281.**
+[Item 281](#281-reduce-a-failing-board-to-a-small-case-that-a-user-can-share) ([PR #422](https://github.com/lfarrand/hyperroute/pull/422)) is `done 2026-12-22`.
+Of **317 items, 175 are done, 23 are in progress, 119 are open and none are blocked**.
+
 **22 December 2026, against `main` = `d7d5d4cd` ([#302](https://github.com/lfarrand/hyperroute/pull/302)), item 118.**
 [Item 118](#118-checked-width-repair-of-kept-copper-without-rerouting---widen-kept) ([PR #369](https://github.com/lfarrand/hyperroute/pull/369)) is `done 2026-12-20`.
 Of **317 items, 174 are done, 23 are in progress, 120 are open and none are blocked**.
@@ -1858,7 +1862,7 @@ item's work can be done on a cloud machine.
 | 278 | Draw a guide path in the editor and give it to the router | CI, PC | plugin, routing_plan, route_preview | 275 | open |
 | 279 | Preview a suggested path that has marked conflicts, and never apply it | CI, PC, Lee | plugin, route_preview, verify | 273 | open |
 | 280 | Offer the results of the portfolio as a set by via count | VM, PC, Lee | router_portfolio, plugin, bench sweeps | 135 | open |
-| 281 | Reduce a failing board to a small case that a user can share | CI | tools, cli, tests |  | open |
+| 281 | Reduce a failing board to a small case that a user can share | CI | tools, cli, tests |  | done 2026-12-22 |
 | 282 | Publish a hard-case set of bus, fine-pitch and array regions | CI, PC | tools/corpus.py, bench corpus, BENCHMARKS |  | open |
 | 283 | Make each benchmark record repeatable from a clean checkout | CI | tools/bench_history.py, docs, CI |  | open |
 | 284 | Seal a second set of hold-out boards | VM, Lee | tools/heldout_corpus.py, heldout corpus | 135 | open |
@@ -1975,8 +1979,8 @@ than a wave has items, take them in the order the wave lists them.
     Item 257 follows 256. Item 258 follows 257. Item 259 follows 256. Item 260 follows 256. Item 261 follows 256. Item 262 follows 258. Item 256 can start now.
 25. Wave 25 (Phase AI, manufacture and test) covers **263**, **264**, **265**, **266**, **267**, **268**, **269**, **270**, **271** and **272**.
     Item 263 follows 142. Item 264 follows 263. Item 265 follows 264. Item 269 follows 142. Item 271 follows 263. Items 266, 267, 268, 270 and 272 can start now.
-26. Wave 26 (Phase AJ, editor and review) covers **273**, **274**, **275**, **276**, **277**, **278**, **279**, **280** and **281**.
-    Item 273 follows 92. Item 274 follows 229. Item 275 follows 92. Item 276 follows 171. Item 278 follows 275. Item 279 follows 273. Item 280 follows 135. Items 277 and 281 can start now.
+26. Wave 26 (Phase AJ, editor and review) covers **273**, **274**, **275**, **276**, **277**, **278**, **279** and **280** (item 281 is done).
+    Item 273 follows 92. Item 274 follows 229. Item 275 follows 92. Item 276 follows 171. Item 278 follows 275. Item 279 follows 273. Item 280 follows 135. Item 277 can start now.
 27. Wave 27 (Phase AK, evaluation and record) covers **282**, **283**, **284**, **285**, **286**, **287**, **288** and **289**.
     Item 284 follows 135. Item 285 follows 277. Item 288 follows 221. Item 289 follows 133. Items 282, 283, 286 and 287 can start now.
 
@@ -2140,7 +2144,6 @@ flowchart LR
     i278["278 Draw a guide path in the editor and give it to the router"]
     i279["279 Preview a suggested path that has marked conflicts, and never apply it"]
     i280["280 Offer the results of the portfolio as a set by via count"]
-    i281["281 Reduce a failing board to a small case that a user can share"]
   end
   subgraph public_record [Lane: evaluation and record]
     i282["282 Publish a hard-case set of bus, fine-pitch and array regions"]
@@ -2294,6 +2297,9 @@ flowchart LR
   i96 --> i301
   i137 --> i316
 ```
+
+**22 December 2026, item 281.** The graph now has 142 unfinished items and 101 dependencies after closing item 281 and removing `i281`.
+Of 317 items, 175 are done, 23 are in progress, 119 are open and none are blocked.
 
 **22 December 2026, item 118.** The graph now has 143 unfinished items and 101 dependencies after closing item 118 and removing `i118` and `i17 --> i118`.
 Of 317 items, 174 are done, 23 are in progress, 120 are open and none are blocked.
@@ -2608,7 +2614,7 @@ item 27.
 | insulation and high current | `src/dru_rules.cpp`, `src/verify.cpp`, `src/obstacles.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/region_infer.cpp`, `src/thermal_dc.cpp`, `src/commutation_loop.cpp`, `tools/corpus.py`, `bench/corpus/`, `docs/POWER_CURRENT.md` | **246**, **247**, **248**, **249**, **250**, **251**, **252**, **253**, **254**, **255** | Keep air distance and surface distance as two checks. Refuse a pass when an input is unknown. |
 | pin assignment | `src/routing_plan.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `src/router_escape.cpp`, `src/conflict_sat.cpp`, `tests/` | **256**, **257**, **258**, **259**, **260**, **261**, **262** | Find if a permitted change of pins closes an open connection. Keep each change reversible and recorded. |
 | manufacture and test | `src/fab_profile_audit.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/router_search.cpp`, `src/placer.cpp`, `src/gerber_reader.cpp`, `tools/fab_output_check.py`, `tools/rule_corpus.py`, `bench/corpus/` | **263**, **264**, **265**, **266**, **267**, **268**, **269**, **270**, **271**, **272** | Check the board against a named process and report what a test fixture can reach. |
-| editor and review | `kicad_plugin/hyperroute_ipc/route_preview.py`, `kicad_plugin/hyperroute_ipc/plugin_tabs.py`, `src/unrouted_explain.cpp`, `src/router_portfolio.cpp`, `src/audit_report.cpp`, `tools/visual_report.py`, `tools/session_copper.py`, `tools/corpus.py` | **273**, **274**, **275**, **276**, **277**, **278**, **279**, **280**, **281** | Let the engineer select the work, see each change and see why a connection stays open. |
+| editor and review | `kicad_plugin/hyperroute_ipc/route_preview.py`, `kicad_plugin/hyperroute_ipc/plugin_tabs.py`, `src/unrouted_explain.cpp`, `src/router_portfolio.cpp`, `src/audit_report.cpp`, `tools/visual_report.py`, `tools/session_copper.py`, `tools/corpus.py` | **273**, **274**, **275**, **276**, **277**, **278**, **279**, **280** | Let the engineer select the work, see each change and see why a connection stays open. |
 | evaluation and record | `tools/heldout_corpus.py`, `tools/corpus.py`, `tools/other_routers.py`, `tools/bench_history.py`, `tools/rule_corpus.py`, `bench/corpus/heldout/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md`, `docs/USER_GUIDE.md`, `README.md` | **282**, **283**, **284**, **285**, **286**, **287**, **288**, **289** | Publish results that another person can repeat and compare under one referee. |
 | speed and scale | `src/dru_rules.cpp`, `src/router_search.cpp`, `src/router_negotiate.cpp`, `src/exact_copper_simd.cpp`, `tools/bench.py`, `tools/determinism.py`, `kicad_plugin/hyperroute_ipc/`, `bench/history/`, `bench/corpus/large/` | **290**, **291**, **292**, **293**, **294**, **295**, **296**, **297**, **298** | Measure and remove the costs that the large boards and the native board path show. |
 | placement and physics | `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_airflow.cpp`, `src/thermal_dc.cpp`, `src/thermal_validation.cpp`, `src/dc_cases.cpp`, `src/commutation_loop.cpp`, `src/board_audit.cpp`, `tools/region_agreement.py`, `bench/region_labels/`, `bench/sweeps/` | **299**, **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307**, **308** | Correct the model errors that the validation items recorded and left open. |
@@ -2671,7 +2677,7 @@ The longest chains, which set how soon each gap can close:
 - Insulation and high current (Phase AG, items 246 to 255). Item 247 follows 142 and 246. Item 248 follows 247. Item 249 follows 247. Item 250 follows 246. Item 251 follows 247. Item 253 follows 247. Item 254 follows 306. Items 246, 252 and 255 can start now.
 - Pin assignment (Phase AH, items 256 to 262). Item 257 follows 256. Item 258 follows 257. Item 259 follows 256. Item 260 follows 256. Item 261 follows 256. Item 262 follows 258. Item 256 can start now.
 - Manufacture and test (Phase AI, items 263 to 272). Item 263 follows 142. Item 264 follows 263. Item 265 follows 264. Item 269 follows 142. Item 271 follows 263. Items 266, 267, 268, 270 and 272 can start now.
-- Editor and review (Phase AJ, items 273 to 281). Item 273 follows 92. Item 274 follows 229. Item 275 follows 92. Item 276 follows 171. Item 278 follows 275. Item 279 follows 273. Item 280 follows 135. Items 277 and 281 can start now.
+- Editor and review (Phase AJ, items 273 to 281). Item 273 follows 92. Item 274 follows 229. Item 275 follows 92. Item 276 follows 171. Item 278 follows 275. Item 279 follows 273. Item 280 follows 135. Item 277 can start now.
 - Evaluation and record (Phase AK, items 282 to 289). Item 284 follows 135. Item 285 follows 277. Item 288 follows 221. Item 289 follows 133. Items 282, 283, 286 and 287 can start now.
 - Speed and scale (Phase AL, items 290 to 298). Item 292 follows 123 and 148. Item 293 follows 131 and 231. Item 294 follows 81 and 95. Item 295 follows 92. Item 297 follows 296. Item 298 follows 82. Items 290, 291 and 296 can start now.
 - Placement and physics (Phase AM, items 299 to 308). Item 300 follows 299. Item 301 follows 96. Items 299, 302, 303, 304, 305, 306, 307 and 308 can start now.
@@ -13809,7 +13815,7 @@ TopoR offers a set of results by via price. Decision 41 holds this until Lee nam
 
 ### 281. Reduce a failing board to a small case that a user can share
 
-**Status:** open
+**Status:** done 2026-12-22
 
 **Why.** A user with a private board cannot send it with a defect report.
 A small case that shows the same failure has no private content and is faster to debug.

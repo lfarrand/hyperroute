@@ -9,7 +9,7 @@ Usage:
 BOARD is a Specctra DSN file or a .kicad_pcb file. The tool routes the board and selects one open
 connection (or the error, if the router stops without a result). It replaces all names, then it
 removes nets, parts, layers and other objects while the same failure stays. Each trial is a full
-route. The result does not depend on --jobs or --threads.
+route. The result does not depend on --jobs or --threads, unless a trial reaches --trial-timeout.
 
 DIR gets case.dsn, case.json and case.zip, which holds the two files. The case is written from
 generated names, numbers and DSN keywords only. The geometry that remains is that of the board.

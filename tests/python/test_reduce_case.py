@@ -23,7 +23,7 @@ import reduce_case as rc  # noqa: E402
 ROUTER = os.environ.get("KR_ROUTER")
 
 # Each private name holds "SECRET", so one search shows a leak.
-SMALL = """(pcb "/home/SECRET/board.dsn"
+SMALL = """(pcb "/SECRET/board.dsn"
   (parser (string_quote ") (space_in_quoted_tokens on) (host_cad "SECRET cad")
     (constant HR_PAD_V1_SECRET-uuid "(250 5345435245545f41 (circle 0 900 0 0) (polygon 1 0 0 0 9 0 9 9) (path hole 300 0 0 0 0))")
     (constant HR_PAD_V1_SECRET-two "(250 - (circle 1 900 0 0))"))
@@ -239,7 +239,7 @@ class Options(unittest.TestCase):
                          plain + ["--net-width-um", b + "=300", "--class-width-um", "kicad_default=500"])
 
     def test_an_option_that_could_leak_a_name_is_refused(self):
-        for args in (["--only-nets", "SECRET"], ["--plan", "/home/SECRET/plan.json"], ["stray"], ["--threads", "2"],
+        for args in (["--only-nets", "SECRET"], ["--plan", "/SECRET/plan.json"], ["stray"], ["--threads", "2"],
                      ["--net-width-um", "SECRET"], ["--skip-net"], ["--time-limit-s", "5"]):
             with self.assertRaises(rc.CaseError):
                 rc.Design(SMALL, args)
