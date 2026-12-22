@@ -4,6 +4,12 @@
 The [plan](docs/PLAN.md#4-the-items) has **176 completed items out of 317**.
 Of the remaining 141, 22 are in progress, 119 are open and none are blocked.
 
+**22 December 2026.** Item 205 is `done 2026-12-22`. [PR #415](https://github.com/lfarrand/hyperroute/pull/415) adds opt-in `reserve_before_routing` to `decoupling_loops`.
+If a bypass capacitor loop misses its limit, HyperRoute reserves the supply and return paths and routes the board again.
+It keeps the ordinary route if the trial fails a check. On the first test board, the loop went from 15.00 mm to 10.50 mm after a refill in KiCad 10.0.9.
+The [test record](bench/sweeps/2026-12-22_item205-bypass-reserve/README.md) gives the three test boards and the 29-board comparison.
+Default routing does not change. A loop length does not give the impedance or the stability of a supply.
+
 **22 December 2026.** Item 131 is `done 2026-12-20`. [PR #360](https://github.com/lfarrand/hyperroute/pull/360) adds
 opt-in `--bus-lane-orders` to try five deterministic lane orders per bus cluster within an
 expansion limit and keep the best verified result. The option stays off by default, so

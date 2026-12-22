@@ -12352,7 +12352,7 @@ One and four threads give identical reports. Each report identifies the conditio
 
 ### 205. Reserve both paths of a local bypass capacitor before signal routing
 
-**Status:** open
+**Status:** done 2026-12-22
 
 **Why.** Item 194 checks the supply and return paths after routing.
 At that stage, another net can occupy the only short route.
@@ -12379,6 +12379,14 @@ Identify boards without a declared loop separately. Require zero lost connection
 
 **Kill criterion.** Drop the trial if it cannot recover the first loop or if rollback changes the control.
 Do not infer impedance or stability from length.
+
+**Result.** [PR #415](https://github.com/lfarrand/hyperroute/pull/415) adds `reserve_before_routing` to `decoupling_loops`.
+It is `false` by default. A routing plan (`--plan`) and the placement loop (`--bypass-loops`) can use it.
+After a refill in KiCad 10.0.9, the loop on the first board went from 15.00 mm to 10.50 mm. The limit is 12.5 mm.
+The board with the closed return kept the control byte for byte. The board with a plane slot went from 13.53 mm to 10.50 mm.
+One and four threads gave identical sessions. KiCad found no violations and no open connections on the three boards.
+No C++ code can refill a zone. The router thus measures the zone outlines, and `tools/bypass_refill.py` makes the decision after the refill.
+None of the 29 boards declares a loop. The [test record](../bench/sweeps/2026-12-22_item205-bypass-reserve/README.md) compares their sessions with `main`.
 
 ### Phase AC (2026-12-22). GPU work for each vendor (items 206 to 217)
 

@@ -453,6 +453,27 @@ TEST_CASE("Bypass reservation reports why it reserved no copper", "[bypass_reser
     CHECK(none.copper.wires.empty());
 }
 
+TEST_CASE("A reserved path can change layer", "[bypass_reserve]") {
+    // The wall is on the front layer only. Both paths must cross it on the back layer.
+    Board b = bypass_board();
+    Keepout wall;
+    wall.layer = 0;
+    wall.shape = Shape::rect(11200, 0, 12000, 20000);
+    b.keepouts.push_back(std::move(wall));
+    const auto loop = bypass_loop(30.0);
+    const auto reservation = reserve_bypass_paths(b, options(), loop);
+    INFO(reservation.reason);
+    REQUIRE(reservation.ok);
+    CHECK(reservation.copper.vias.size() == 4);
+    for (const auto& via : reservation.copper.vias) CHECK(via.locked);
+
+    auto opt = options();
+    auto result = route_board(detail::board_with_held(b, reservation.copper), opt);
+    REQUIRE(detail::adopt_held(b, reservation.copper, result).empty());
+    check_complete(b, result);
+    CHECK(audit_sense_taps_board(b, result, {}, {loop}).passed());
+}
+
 TEST_CASE("Held bypass copper moves to the routed copper of the input", "[bypass_reserve]") {
     Board b = bypass_board();
     b.fixed_wires.push_back({kVcc, 0, 250, {{13000, 14000}, {13000, 16000}}});
