@@ -1,0 +1,846 @@
+{
+ "boards": [
+  {
+   "base": {
+    "connections": 4,
+    "exit": 0,
+    "routed": 4,
+    "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+    "verifier": 0
+   },
+   "board": "cap_chain",
+   "branch": {
+    "connections": 4,
+    "exit": 0,
+    "routed": 4,
+    "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "8ddc6498d5f9939d7acd82d75f9916e73bac5750ebb88e233e8b5af45427950b",
+   "identical": true,
+   "set": "KRT"
+  },
+  {
+   "base": {
+    "connections": 3,
+    "exit": 0,
+    "routed": 3,
+    "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+    "verifier": 0
+   },
+   "board": "qfn_interior_pads",
+   "branch": {
+    "connections": 3,
+    "exit": 0,
+    "routed": 3,
+    "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "6fb2816abe2633196ebf882104d9bc11b1342d83fd963a49e0861a9e935f18aa",
+   "identical": true,
+   "set": "KRT"
+  },
+  {
+   "base": {
+    "connections": 0,
+    "exit": 0,
+    "routed": 0,
+    "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+    "verifier": 0
+   },
+   "board": "qfn_underpad_coupling",
+   "branch": {
+    "connections": 0,
+    "exit": 0,
+    "routed": 0,
+    "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "a7826722e063033a4308c82a9bb930824938c259b76dcd1c54e4d1e21bb48b64",
+   "identical": true,
+   "set": "KRT"
+  },
+  {
+   "base": {
+    "connections": 1,
+    "exit": 0,
+    "routed": 1,
+    "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+    "verifier": 0
+   },
+   "board": "qfn_diffpair_escape",
+   "branch": {
+    "connections": 1,
+    "exit": 0,
+    "routed": 1,
+    "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "441d471e858e7057b0e3c1175e8049078177880df3e2857e726cc9532b6b3052",
+   "identical": true,
+   "set": "KRT"
+  },
+  {
+   "base": {
+    "connections": 4,
+    "exit": 0,
+    "routed": 4,
+    "ses_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+    "verifier": 0
+   },
+   "board": "qfn_csi_underpad_diff",
+   "branch": {
+    "connections": 4,
+    "exit": 0,
+    "routed": 4,
+    "ses_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "a0c9d45dc4a5a1b78a9a8b595924e4f5ee4398be86e64d8a8fbafbaf48b97cad",
+   "identical": true,
+   "set": "KRT"
+  },
+  {
+   "base": {
+    "connections": 54,
+    "exit": 0,
+    "routed": 54,
+    "ses_sha256": "ec5ed63eec89738741caa6ab6c67c9dc868bd15b068e88f1bfe9559ed45a2798",
+    "verifier": 0
+   },
+   "board": "lvds_converter_dualclk",
+   "branch": {
+    "connections": 54,
+    "exit": 0,
+    "routed": 54,
+    "ses_sha256": "ec5ed63eec89738741caa6ab6c67c9dc868bd15b068e88f1bfe9559ed45a2798",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "34b9fba21a9a112cf47d2f08925e99ca17014123c2130b0abb955748edfd1a0f",
+   "identical": true,
+   "set": "KRT"
+  },
+  {
+   "base": {
+    "connections": 46,
+    "exit": 2,
+    "routed": 45,
+    "ses_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+    "verifier": 0
+   },
+   "board": "esp_prog",
+   "branch": {
+    "connections": 46,
+    "exit": 2,
+    "routed": 45,
+    "ses_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "56e0a2efcaad753fe2f097ac5dcdb52310d820aa535e5e927fd8538b34b0793c",
+   "identical": true,
+   "set": "KRT"
+  },
+  {
+   "base": {
+    "connections": 20,
+    "exit": 0,
+    "routed": 20,
+    "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+    "verifier": 0
+   },
+   "board": "ecc83-pp",
+   "branch": {
+    "connections": 20,
+    "exit": 0,
+    "routed": 20,
+    "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "7886f2a2b60f59dabf217187d8f979e6c12441e0b65bddec25ade5f195676495",
+   "identical": true,
+   "set": "KiCad demo"
+  },
+  {
+   "base": {
+    "connections": 139,
+    "exit": 2,
+    "routed": 117,
+    "ses_sha256": "1aad14738bf8eea65232caccb8d2ba5485eeabd033704664d5e48b73f4a40794",
+    "verifier": 0
+   },
+   "board": "fb_t2q_pairs2",
+   "branch": {
+    "connections": 139,
+    "exit": 2,
+    "routed": 117,
+    "ses_sha256": "1aad14738bf8eea65232caccb8d2ba5485eeabd033704664d5e48b73f4a40794",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "72d8b3af2582631063c09f01dd2443a85fecf993753539c5ddf88e2948002b80",
+   "identical": true,
+   "set": "KRT"
+  },
+  {
+   "base": {
+    "connections": 139,
+    "exit": 2,
+    "routed": 118,
+    "ses_sha256": "4800a1ccb3a56306f9771e08eef67bbe13650e05fd09d1c135c6df5fd47e5b1e",
+    "verifier": 0
+   },
+   "board": "fb_t2q_fresh",
+   "branch": {
+    "connections": 139,
+    "exit": 2,
+    "routed": 118,
+    "ses_sha256": "4800a1ccb3a56306f9771e08eef67bbe13650e05fd09d1c135c6df5fd47e5b1e",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "8c6d13c374f313bfb0d6c46550fc3f3f405773f7d746db779bdb233347e0e1f2",
+   "identical": true,
+   "set": "KRT"
+  },
+  {
+   "base": {
+    "connections": 139,
+    "exit": 2,
+    "routed": 118,
+    "ses_sha256": "7b449b15d9c28a27b8ba47732ec2d620edfa335d6ebc0bc256bc47f1c2923a0f",
+    "verifier": 0
+   },
+   "board": "fb_t2q_pairs",
+   "branch": {
+    "connections": 139,
+    "exit": 2,
+    "routed": 118,
+    "ses_sha256": "7b449b15d9c28a27b8ba47732ec2d620edfa335d6ebc0bc256bc47f1c2923a0f",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "527f6de2dcc3772c9930830504a85877ca56f39fb8ea9f2ac00508c6ba025cce",
+   "identical": true,
+   "set": "KRT"
+  },
+  {
+   "base": {
+    "connections": 66,
+    "exit": 0,
+    "routed": 66,
+    "ses_sha256": "a315ee5c1b6e642b4c8b11f451d309a6b61aaa2231d87c1b7104ceff47097d4d",
+    "verifier": 0
+   },
+   "board": "sonde_u",
+   "branch": {
+    "connections": 66,
+    "exit": 0,
+    "routed": 66,
+    "ses_sha256": "a315ee5c1b6e642b4c8b11f451d309a6b61aaa2231d87c1b7104ceff47097d4d",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "15ad3802c856151971dbf7b40c99b221bdae7508bfb1f84b4cce5d568959de21",
+   "identical": true,
+   "set": "KRT"
+  },
+  {
+   "base": {
+    "connections": 201,
+    "exit": 0,
+    "routed": 201,
+    "ses_sha256": "9fb9d28264d06396c3dc00121ea7bb08ed75607a923389dc5e4bd4455e60e745",
+    "verifier": 0
+   },
+   "board": "splitflap_driver",
+   "branch": {
+    "connections": 201,
+    "exit": 0,
+    "routed": 201,
+    "ses_sha256": "9fb9d28264d06396c3dc00121ea7bb08ed75607a923389dc5e4bd4455e60e745",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "89c1d4ab3d61f2a0809fb60470727339ba571ef7d4f059e70a934c01581f52e9",
+   "identical": true,
+   "set": "KRT"
+  },
+  {
+   "base": {
+    "connections": 544,
+    "exit": 2,
+    "routed": 336,
+    "ses_sha256": "84f8926604bc02d7b5ba441da8b8a0a8f67c715965c0b9315d1568c712afe634",
+    "verifier": 0
+   },
+   "board": "haasoscope_pro_max_test",
+   "branch": {
+    "connections": 544,
+    "exit": 2,
+    "routed": 336,
+    "ses_sha256": "84f8926604bc02d7b5ba441da8b8a0a8f67c715965c0b9315d1568c712afe634",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "fd5a143a7cce0c846409c528489f3c1a587cfaac88b9728c968ba983e1244ea1",
+   "identical": true,
+   "set": "KRT"
+  },
+  {
+   "base": {
+    "connections": 192,
+    "exit": 2,
+    "routed": 178,
+    "ses_sha256": "7a25e6d79247e5c33b7814d07e54fc31476a3b854cd6d0b32c5ad2f8a09a408a",
+    "verifier": 0
+   },
+   "board": "watchy",
+   "branch": {
+    "connections": 192,
+    "exit": 2,
+    "routed": 178,
+    "ses_sha256": "7a25e6d79247e5c33b7814d07e54fc31476a3b854cd6d0b32c5ad2f8a09a408a",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "c0acb92e9251ba03714480be79760b5412ce1375d64823a49cd5df47eb7c7c8b",
+   "identical": true,
+   "set": "KRT"
+  },
+  {
+   "base": {
+    "connections": 139,
+    "exit": 2,
+    "routed": 117,
+    "ses_sha256": "a2cc93ed5d71dbbc52b080ecc76437891d1057158b13a61380eca679d8cac588",
+    "verifier": 0
+   },
+   "board": "fb_t2q_human",
+   "branch": {
+    "connections": 139,
+    "exit": 2,
+    "routed": 117,
+    "ses_sha256": "a2cc93ed5d71dbbc52b080ecc76437891d1057158b13a61380eca679d8cac588",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "84fecb2d9a29b75b71a42f58b5fe6e48f4222e3217eb44bb96b2bc2c6a5182c3",
+   "identical": true,
+   "set": "KRT"
+  },
+  {
+   "base": {
+    "connections": 241,
+    "exit": 2,
+    "routed": 195,
+    "ses_sha256": "f862a70937961fae645e6c0867ba535db26d6036bd8f123b217181b17cd68cfa",
+    "verifier": 0
+   },
+   "board": "rp2350_fpga_eensy_prePlane",
+   "branch": {
+    "connections": 241,
+    "exit": 2,
+    "routed": 195,
+    "ses_sha256": "f862a70937961fae645e6c0867ba535db26d6036bd8f123b217181b17cd68cfa",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "f5f87223a32b8968f99b7945ec95f5667b5ccfa043a00efa860f5499083082c5",
+   "identical": true,
+   "set": "KRT"
+  },
+  {
+   "base": {
+    "connections": 311,
+    "exit": 0,
+    "routed": 311,
+    "ses_sha256": "8b88ca2ed32bc21f546c7abc8b307b7b18c2d362832e960565a6c3c87b88171c",
+    "verifier": 0
+   },
+   "board": "tigard",
+   "branch": {
+    "connections": 311,
+    "exit": 0,
+    "routed": 311,
+    "ses_sha256": "8b88ca2ed32bc21f546c7abc8b307b7b18c2d362832e960565a6c3c87b88171c",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "67e3ba3197e276c43292eed8ab75263f80446862d622a34413223cbd592c4024",
+   "identical": true,
+   "set": "KRT"
+  },
+  {
+   "base": {
+    "connections": 200,
+    "exit": 2,
+    "routed": 198,
+    "ses_sha256": "3e83b0450be4d06845038d089861d7d83e343c1d224ff130bec7b564135e1c36",
+    "verifier": 0
+   },
+   "board": "interf_u",
+   "branch": {
+    "connections": 200,
+    "exit": 2,
+    "routed": 198,
+    "ses_sha256": "3e83b0450be4d06845038d089861d7d83e343c1d224ff130bec7b564135e1c36",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "472e3ff280b5549253e49761fb59fbb0e2c6be64a48d21e3380ae58826e887b7",
+   "identical": true,
+   "set": "KiCad demo"
+  },
+  {
+   "base": {
+    "connections": 125,
+    "exit": 0,
+    "routed": 125,
+    "ses_sha256": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733",
+    "verifier": 0
+   },
+   "board": "pic_programmer",
+   "branch": {
+    "connections": 125,
+    "exit": 0,
+    "routed": 125,
+    "ses_sha256": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "5a6779a3de6e3bb0b9da1073325d9e8a757aa59560a48f8f8bb872837e351de4",
+   "identical": true,
+   "set": "KiCad demo"
+  },
+  {
+   "base": {
+    "connections": 127,
+    "exit": 0,
+    "routed": 127,
+    "ses_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+    "verifier": 0
+   },
+   "board": "flat_hierarchy",
+   "branch": {
+    "connections": 127,
+    "exit": 0,
+    "routed": 127,
+    "ses_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "8dd3c22a3359ea41afaf303854e1757fe286b7d0d23bbef2fa0631ecc4f680da",
+   "identical": true,
+   "set": "KRT"
+  },
+  {
+   "base": {
+    "connections": 112,
+    "exit": 0,
+    "routed": 112,
+    "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+    "verifier": 0
+   },
+   "board": "complex_hierarchy",
+   "branch": {
+    "connections": 112,
+    "exit": 0,
+    "routed": 112,
+    "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "8bfece13534d9c96c638fb2dc6fff11f3e4d5ccc85710793d4e91663656bef17",
+   "identical": true,
+   "set": "KiCad demo"
+  },
+  {
+   "base": {
+    "connections": 740,
+    "exit": 2,
+    "routed": 553,
+    "ses_sha256": "60626e0605ad16629c782382d8de30577d5a891f25d0df7737d080b2e80f0139",
+    "verifier": 0
+   },
+   "board": "orangecrab_ext_pll",
+   "branch": {
+    "connections": 740,
+    "exit": 2,
+    "routed": 553,
+    "ses_sha256": "60626e0605ad16629c782382d8de30577d5a891f25d0df7737d080b2e80f0139",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "dc329046421a97650a90f50bcc218033c856eb025b229d0309742b5ce460f768",
+   "identical": true,
+   "set": "KRT"
+  },
+  {
+   "base": {
+    "connections": 226,
+    "exit": 2,
+    "routed": 223,
+    "ses_sha256": "e4300ea6577ab075086bc5e38eefc8dd453b07dc4a554361f1dddaf0cd55ee11",
+    "verifier": 0
+   },
+   "board": "StickHub",
+   "branch": {
+    "connections": 226,
+    "exit": 2,
+    "routed": 223,
+    "ses_sha256": "e4300ea6577ab075086bc5e38eefc8dd453b07dc4a554361f1dddaf0cd55ee11",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "cfd89bf7d0b691eb59ef23f247d481c4d7e61cf45bb5542ff10571ddec746399",
+   "identical": true,
+   "set": "KiCad demo"
+  },
+  {
+   "base": {
+    "connections": 831,
+    "exit": 2,
+    "routed": 695,
+    "ses_sha256": "bbe02db912c1516d7e807812cd5014a98c9e06b3b2c059e7a1e6b98a917f83a2",
+    "verifier": 0
+   },
+   "board": "ulx3s",
+   "branch": {
+    "connections": 831,
+    "exit": 2,
+    "routed": 695,
+    "ses_sha256": "bbe02db912c1516d7e807812cd5014a98c9e06b3b2c059e7a1e6b98a917f83a2",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "ad3e6e49d40c43d3821a5e145a9d5e3ead3fce0bbd79c5756e999dc5f6ac3527",
+   "identical": true,
+   "set": "KRT"
+  },
+  {
+   "base": {
+    "connections": 879,
+    "exit": 2,
+    "routed": 813,
+    "ses_sha256": "b4d5268bf3bd8ac90ec332d9b069d8957a418e079040e0ffeccd8935bfdb7f15",
+    "verifier": 0
+   },
+   "board": "glasgow_revC",
+   "branch": {
+    "connections": 879,
+    "exit": 2,
+    "routed": 813,
+    "ses_sha256": "b4d5268bf3bd8ac90ec332d9b069d8957a418e079040e0ffeccd8935bfdb7f15",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "36e5133e3f77ecfe43768b6fd2dd60f3c617d34002a80a81c0cade1fb60837c9",
+   "identical": true,
+   "set": "KRT"
+  },
+  {
+   "base": {
+    "connections": 160,
+    "exit": 0,
+    "routed": 160,
+    "ses_sha256": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37",
+    "verifier": 0
+   },
+   "board": "multichannel_mixer-unrouted",
+   "branch": {
+    "connections": 160,
+    "exit": 0,
+    "routed": 160,
+    "ses_sha256": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "4e3a3d8b08c9763f0b380724d18ff9732760ddf51ee50a86557c2e070dc316db",
+   "identical": true,
+   "set": "KiCad demo"
+  },
+  {
+   "base": {
+    "connections": 534,
+    "exit": 2,
+    "routed": 533,
+    "ses_sha256": "9e88cf3357859df8a1dc812a71b9b808c5947119aa4a27f2268544ff949d0dab",
+    "verifier": 0
+   },
+   "board": "kit-dev-coldfire-xilinx_5213",
+   "branch": {
+    "connections": 534,
+    "exit": 2,
+    "routed": 533,
+    "ses_sha256": "9e88cf3357859df8a1dc812a71b9b808c5947119aa4a27f2268544ff949d0dab",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "26e26b677d915577947dc06cddb44f2149c9715b310a5812a8cc590200796077",
+   "identical": true,
+   "set": "KiCad demo"
+  },
+  {
+   "base": {
+    "connections": 1458,
+    "exit": 2,
+    "routed": 1426,
+    "ses_sha256": "ab44acc3a09ecf8a2a00a4f70ec68d5eea53de4ba9889c6553d86e08fa0062ba",
+    "verifier": 0
+   },
+   "board": "video",
+   "branch": {
+    "connections": 1458,
+    "exit": 2,
+    "routed": 1426,
+    "ses_sha256": "ab44acc3a09ecf8a2a00a4f70ec68d5eea53de4ba9889c6553d86e08fa0062ba",
+    "verifier": 0
+   },
+   "declared_loops": 0,
+   "dsn_sha256": "d8ecabff0248321debdbceaf8fac1ee84b77c08609abeb0c241a43e69e4936c2",
+   "identical": true,
+   "set": "KiCad demo"
+  }
+ ],
+ "fixtures": [
+  {
+   "board": "alternate",
+   "dsn_sha256": "971c0b3a779b2633cec14d68b9bc6e7bf5a1ce91bcbe02557ad413c30262faf3",
+   "kept": "trial",
+   "output_is": [
+    "trial"
+   ],
+   "refill": {
+    "control": {
+     "drc": 0,
+     "loops": [
+      {
+       "name": "u1_c1",
+       "passed": false,
+       "reason": "Routed decoupling loop 14.997 mm exceeds max_loop_mm 12.500 mm (Euclidean 12.000 mm, detour ratio 1.250x)",
+       "return_length_mm": null,
+       "supply_length_mm": null,
+       "total_loop_mm": 14.9966
+      }
+     ],
+     "open": {}
+    },
+    "trial": {
+     "drc": 0,
+     "loops": [
+      {
+       "name": "u1_c1",
+       "passed": true,
+       "reason": "OK",
+       "return_length_mm": null,
+       "supply_length_mm": null,
+       "total_loop_mm": 10.5023
+      }
+     ],
+     "open": {}
+    }
+   },
+   "refill_tool": "kept trial",
+   "runs": {
+    "control": {
+     "bypass_trials": null,
+     "connections": 4,
+     "exit": 2,
+     "routed": 4,
+     "ses_sha256": "3e1b2e908a273b68cd341cadcbc6d33debeaf5ee9544c9cde066d962228777f1",
+     "stderr": [],
+     "threads": 4,
+     "verifier": 0
+    },
+    "trial_1t": {
+     "bypass_trials": null,
+     "connections": 4,
+     "exit": 0,
+     "routed": 4,
+     "ses_sha256": "82b4961d39d03ab2ddcce55b5913cceb74f22dfd0afe4b0bc46b854bc2dc6867",
+     "stderr": [
+      "bypass loop u1_c1: kept"
+     ],
+     "threads": 1,
+     "verifier": 0
+    },
+    "trial_4t": {
+     "bypass_trials": null,
+     "connections": 4,
+     "exit": 0,
+     "routed": 4,
+     "ses_sha256": "82b4961d39d03ab2ddcce55b5913cceb74f22dfd0afe4b0bc46b854bc2dc6867",
+     "stderr": [
+      "bypass loop u1_c1: kept"
+     ],
+     "threads": 4,
+     "verifier": 0
+    }
+   },
+   "session_is_control": false,
+   "threads_identical": true
+  },
+  {
+   "board": "blocked",
+   "dsn_sha256": "3ceeda53aef5db851df3fffa57dbe3a598f0b987ec37b4fa48abbd2a348b30d2",
+   "kept": "control",
+   "output_is": [
+    "control"
+   ],
+   "refill": {
+    "control": {
+     "drc": 0,
+     "loops": [
+      {
+       "name": "u1_c1",
+       "passed": false,
+       "reason": "Routed decoupling loop 16.679 mm exceeds max_loop_mm 12.500 mm (Euclidean 12.000 mm, detour ratio 1.390x)",
+       "return_length_mm": null,
+       "supply_length_mm": null,
+       "total_loop_mm": 16.6794
+      }
+     ],
+     "open": {}
+    },
+    "trial": {
+     "drc": 0,
+     "loops": [
+      {
+       "name": "u1_c1",
+       "passed": false,
+       "reason": "Routed decoupling loop 16.679 mm exceeds max_loop_mm 12.500 mm (Euclidean 12.000 mm, detour ratio 1.390x)",
+       "return_length_mm": null,
+       "supply_length_mm": null,
+       "total_loop_mm": 16.6794
+      }
+     ],
+     "open": {}
+    }
+   },
+   "refill_tool": "kept control. No marked loop meets its limit after the refill: Routed decoupling loop 16.679 mm exceeds max_loop_mm 12.500 mm (Euclidean 12.000 mm, detour ratio 1.390x)",
+   "runs": {
+    "control": {
+     "bypass_trials": null,
+     "connections": 4,
+     "exit": 2,
+     "routed": 4,
+     "ses_sha256": "2460a96175dbefe3e2654a7b78c72da20fda2e46a04f6581adc158f4955567ba",
+     "stderr": [],
+     "threads": 4,
+     "verifier": 0
+    },
+    "trial_1t": {
+     "bypass_trials": null,
+     "connections": 4,
+     "exit": 2,
+     "routed": 4,
+     "ses_sha256": "2460a96175dbefe3e2654a7b78c72da20fda2e46a04f6581adc158f4955567ba",
+     "stderr": [
+      "bypass loop u1_c1: reserve_failed. The reserved paths miss the limit: Routed decoupling loop 14.047 mm exceeds max_loop_mm 12.500 mm (Euclidean 12.000 mm, detour ratio 1.171x)"
+     ],
+     "threads": 1,
+     "verifier": 0
+    },
+    "trial_4t": {
+     "bypass_trials": null,
+     "connections": 4,
+     "exit": 2,
+     "routed": 4,
+     "ses_sha256": "2460a96175dbefe3e2654a7b78c72da20fda2e46a04f6581adc158f4955567ba",
+     "stderr": [
+      "bypass loop u1_c1: reserve_failed. The reserved paths miss the limit: Routed decoupling loop 14.047 mm exceeds max_loop_mm 12.500 mm (Euclidean 12.000 mm, detour ratio 1.171x)"
+     ],
+     "threads": 4,
+     "verifier": 0
+    }
+   },
+   "session_is_control": true,
+   "threads_identical": true
+  },
+  {
+   "board": "slot",
+   "dsn_sha256": "70d3ee6e9343605d5e40320e1d7545a30d1f88495fe448cba945ae61f4e00cd1",
+   "kept": "trial",
+   "output_is": [
+    "trial"
+   ],
+   "refill": {
+    "control": {
+     "drc": 0,
+     "loops": [
+      {
+       "name": "u1_c1",
+       "passed": false,
+       "reason": "Routed decoupling loop 13.532 mm exceeds max_loop_mm 12.500 mm (Euclidean 12.000 mm, detour ratio 1.128x)",
+       "return_length_mm": null,
+       "supply_length_mm": null,
+       "total_loop_mm": 13.5324
+      }
+     ],
+     "open": {}
+    },
+    "trial": {
+     "drc": 0,
+     "loops": [
+      {
+       "name": "u1_c1",
+       "passed": true,
+       "reason": "OK",
+       "return_length_mm": null,
+       "supply_length_mm": null,
+       "total_loop_mm": 10.5019
+      }
+     ],
+     "open": {}
+    }
+   },
+   "refill_tool": "kept trial",
+   "runs": {
+    "control": {
+     "bypass_trials": null,
+     "connections": 4,
+     "exit": 2,
+     "routed": 4,
+     "ses_sha256": "423690706729e5b614341a7340766dfe9bc829792752000f06e09d014fad0786",
+     "stderr": [],
+     "threads": 4,
+     "verifier": 0
+    },
+    "trial_1t": {
+     "bypass_trials": null,
+     "connections": 4,
+     "exit": 0,
+     "routed": 4,
+     "ses_sha256": "15209a80c22237505b03d678ff1fc6edbc147a91ac714212b01012de4e996fb7",
+     "stderr": [
+      "bypass loop u1_c1: kept"
+     ],
+     "threads": 1,
+     "verifier": 0
+    },
+    "trial_4t": {
+     "bypass_trials": null,
+     "connections": 4,
+     "exit": 0,
+     "routed": 4,
+     "ses_sha256": "15209a80c22237505b03d678ff1fc6edbc147a91ac714212b01012de4e996fb7",
+     "stderr": [
+      "bypass loop u1_c1: kept"
+     ],
+     "threads": 4,
+     "verifier": 0
+    }
+   },
+   "session_is_control": false,
+   "threads_identical": true
+  }
+ ]
+}

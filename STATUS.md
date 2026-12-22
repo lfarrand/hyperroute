@@ -6,17 +6,23 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 325.
 
-- Done: 182.
+- Done: 183.
 
-- Not done: 143.
+- Not done: 142.
 
 - In progress: 22.
 
-- Open: 121.
+- Open: 120.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**22 December 2026.** Item 205 is `done 2026-12-22`. [PR #415](https://github.com/lfarrand/hyperroute/pull/415) adds opt-in `reserve_before_routing` to `decoupling_loops`.
+If a bypass capacitor loop misses its limit, HyperRoute reserves the supply and return paths and routes the board again.
+It keeps the ordinary route if the trial fails a check. On the first test board, the loop went from 15.00 mm to 10.50 mm after a refill in KiCad 10.0.9.
+The [test record](bench/sweeps/2026-12-22_item205-bypass-reserve/README.md) gives the three test boards and the 29-board comparison.
+Default routing does not change. A loop length does not give the impedance or the stability of a supply.
 
 **22 December 2026.** Item 310 is `done 2026-12-22`. [PR #421](https://github.com/lfarrand/hyperroute/pull/421) adds `tools/netlist_check.py`, a second netlist check that uses KLayout and not the KiCad DRC.
 On the [29 routed boards](bench/sweeps/2026-12-22_item310-netlist-check/README.md), KLayout and KiCad find the same 818 opens.
@@ -1067,7 +1073,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **203** Check for paths around a series protection switch.
     <!-- 204 -->
     <!-- 205 -->
-    - **205** Reserve both paths of a local bypass capacitor before signal routing.
 
 16. **Wave 16.** Phase AC, GPU for each vendor.
     <!-- 206 -->
@@ -1380,7 +1385,7 @@ KiCad counts 2,805 of 2,835 connections in `pc/0035`. Five of the eight demos ar
   - **Decision 42 (`162`).** Use KiCad 11 only for comparison. The migration requires a change to decision 42.
   - **Phase X (`177, 179`).** Items 177 and 179 can use the private boards. They still need independent reference data.
   - **Scoped GPU ports (202).** Apple Metal, NVIDIA CUDA and Intel Level Zero need kernels that pass the StudyPC checks.
-  - **Phase AB (203 and 205).** Item 204 is done. The protection switch check and the bypass capacitor trial can start independently.
+  - **Phase AB (203).** Items 204 and 205 are done. The protection switch check can start independently.
   - **Phase AC (206 to 217), wave 16.** GPU work for each vendor. Items 206, 207, 209 and 210 can start now and need no GPU.
   - **Phase AD (218 to 226), wave 17.** Merge the open pull requests, stop the document conflicts and release v0.3.
   - **Phase AE (227 to 237), wave 18.** Find what the model lacks for each open connection. Complete the large boards.

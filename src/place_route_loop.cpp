@@ -2750,14 +2750,35 @@ PlaceRouteLoopResult run_place_route_verify_loop(
             route_opt.net_currents.clear();
         }
 
-        RouteResult route_res = route_board(router_board, route_opt);
-        if (options.enable_parallel_via_escalation && !escalated_net_required_vias.empty()) {
-            const ParallelViaEscalationResult pvr = escalate_parallel_transition_vias(
-                router_board, route_opt, escalated_net_required_vias, route_res,
+        auto stitch = [&](RouteResult& routed) {
+            if (!options.enable_parallel_via_escalation || escalated_net_required_vias.empty())
+                return ParallelViaEscalationResult{};
+            return escalate_parallel_transition_vias(
+                router_board, route_opt, escalated_net_required_vias, routed,
                 options.max_parallel_vias_per_transition);
-            rec.parallel_vias_added = pvr.vias_added;
-            rec.via_stitched_nets = pvr.stitched_nets;
+        };
+        RouteResult route_res = route_board(router_board, route_opt);
+        ParallelViaEscalationResult pvr = stitch(route_res);
+        if (placement_legal && wants_bypass_reserve(options.decoupling_loops)) {
+            RouterOptions trial_opt = route_opt;
+            trial_opt.live = false;
+            trial_opt.live_view = nullptr;
+            // Without other fixed copper, the router must join the held copper to the other pads.
+            if (router_board.fixed_wires.empty() && router_board.fixed_vias.empty()) trial_opt.incremental = -1;
+            ParallelViaEscalationResult trial_pvr;
+            BypassHooks hooks;
+            hooks.route = [&](const BypassCopper& held, RouteResult& out) {
+                out = route_board(detail::board_with_held(router_board, held), trial_opt);
+                auto error = detail::adopt_held(router_board, held, out);
+                if (error.empty()) trial_pvr = stitch(out);
+                return error;
+            };
+            hooks.keep = [&] { pvr = trial_pvr; };
+            rec.bypass_trials =
+                run_bypass_trials(router_board, route_opt, options.decoupling_loops, route_res, hooks);
         }
+        rec.parallel_vias_added = pvr.vias_added;
+        rec.via_stitched_nets = pvr.stitched_nets;
         const std::vector<Violation> ver_violations = verify_routes(router_board, route_res, route_opt);
 
         rec.connections = route_res.connections;
@@ -3281,6 +3302,7 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
         os << "\"correction_action\":\"" << correction_action_name(r.correction_action) << "\",";
         os << "\"correction_reason\":\"" << json_escape(r.correction_reason) << "\",";
 
+        if (!r.bypass_trials.empty()) os << "\"bypass_trials\":" << format_bypass_trials_json(r.bypass_trials) << ",";
         os << "\"parallel_vias_added\":" << r.parallel_vias_added << ",";
         os << "\"widened_nets\":[";
         for (std::size_t i = 0; i < r.widened_nets.size(); ++i) {
