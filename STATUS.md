@@ -6,17 +6,23 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 325.
 
-- Done: 179.
+- Done: 180.
 
-- Not done: 146.
+- Not done: 145.
 
 - In progress: 22.
 
-- Open: 124.
+- Open: 123.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**22 December 2026.** Item 306 is `done 2026-12-22`. [PR #418](https://github.com/lfarrand/hyperroute/pull/418) lists the current in each via barrel in the `--dc-cases` report and the audit report.
+The report compares each current with an IPC-2152 limit from the drill size, the plating thickness and the permitted rise.
+Finding `dc.via_barrel_current` gives the net, position and current of each via above its limit.
+The tests use hand calculations for one via and for five vias with unequal currents. No coupon data supports the limit yet (item 254).
+Routing does not change.
 
 **22 December 2026.** Item 209 is `in progress`. [PR #406](https://github.com/lfarrand/hyperroute/pull/406) adds `--record-wave`, `--wave-index` and `--replay-wave`.
 A wave file has the frozen maps of one negotiation wave, its searches and the CPU results. A replay compares a kernel or the CPU with them bit for bit.
@@ -1162,7 +1168,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 305 -->
     - **305** Place connectors on curved and recessed edges.
     <!-- 306 -->
-    - **306** Add via barrel current to the DC maps.
     <!-- 307 -->
     - **307** Calibrate the partial inductance estimate against a field solver.
     <!-- 308 -->

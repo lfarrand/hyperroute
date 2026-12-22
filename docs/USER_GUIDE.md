@@ -1282,7 +1282,7 @@ Use a positive pitch. The solver rounds the cell counts and reports the actual X
 It refuses grids above 250,000 cells per layer. Use two increasing, non-negative thresholds.
 The area for each threshold includes the copper fraction of each cell above that limit, on all layers.
 The solver multiplies the lateral current density in A/mm² by the local layer thickness in mm.
-This map excludes vertical barrel current. The JSON gives each layer's thickness and its source.
+This map excludes vertical barrel current. [The via current section](#current-in-each-via-barrel) gives that current. The JSON gives each layer's thickness and its source.
 
 Use the optional `power_w` object for operating dissipation in watts. Zero cancels a load.
 An omitted reference keeps its input heat source. Each case starts from the original board.
@@ -1303,6 +1303,43 @@ Exit code 4 indicates a board, case or solver error. A failed simulation does no
 For an unknown field, the reader suggests a name if only one field differs by one edit.
 In this case, `--report` gives a JSON error with code `input.invalid`.
 Exit code 64 indicates a command error. Exit code 1 indicates a report write error.
+
+### Current in each via barrel
+
+Each case has a `via_currents` list. The first entry is for the case net. A case with a return net has a second entry.
+Each entry lists all vias of the net with the position, layers, drill, plating, resistance, current, limit and status.
+The current maps show an outline for each via. A red outline shows a via above its limit.
+The audit report lists the same entries under `via_currents` when it contains `V_min` cases.
+
+The solver calculates the current between each pair of adjacent copper layers:
+
+```text
+I = (V_upper - V_lower) / R        R = rho(T) * L / A        A = pi * (d - t) * t
+```
+
+`V` is the node voltage on each layer, `L` is the distance between the layer centres, `d` is the drill diameter and `t` is the plating thickness.
+`rho(T)` is the resistivity of copper (IEC 60028) at the solved temperature.
+`interval_current_a` gives one current for each layer pair, from the top layer down. A positive current flows toward the bottom layer.
+`current_a` is the largest of these values, without the sign.
+
+The limit in amperes is:
+
+```text
+I_limit = 0.0470 * 0.85 * dT^0.44 * S^0.63 * min(1, sqrt(1600 / span))
+```
+
+`dT` is the permitted temperature rise in degrees Celsius. The default is 10. Set it with `delta_t_c` in the case.
+`S` is `pi * d * t` in square mils. `span` is the barrel length in micrometers.
+Set the plating with `via_wall_um`. The default is 25.
+The source is the IPC-2152 universal chart (Figure 5-1) for a track in still air. HyperRoute uses a curve fit of that chart.
+The factor 0.85 is for an internal conductor. The factor for the span decreases the limit for a barrel longer than 1.6 mm.
+These two factors are assumptions of HyperRoute. IPC-2152 does not give them for a via.
+
+Finding `dc.via_barrel_current` gives the net, position, current and limit of each via above its limit.
+The status `unassessed` means that the solver has no barrel for the via, or that an input is outside the range of the chart.
+The net does not pass if a via is above its limit or unassessed. The exit code does not change.
+The limit includes only the plating. It does not include copper fill. The list does not include plated component holes.
+The limit has no check against measured vias. Do not use it as the only evidence for a power path.
 
 ### Power-rail V_min sign-off and sense-branch separation
 
@@ -1738,6 +1775,7 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `power_stage.transfer_via_shortfall` | The parallel output transfer cluster has fewer vias than required at the anchor pad. | Same-net vias spanning source and parallel layers near the anchor pad against the IPC-2152 count. | Add clearance around the inductor pad so the full transfer via cluster fits. |
 | `power` | A pin, track or parallel via cluster is part of a loaded power-delivery branch in `V_min` sign-off. | Topological core membership between the source reference and power loads, with solved current above `sense_current_threshold_a`. | Size the power track or via cluster for its solved current and voltage drop. |
 | `sense` | A pin, track or via cluster belongs to a zero- or microamp-load high-impedance sense, feedback or bias branch. | Topological leaf pruning or solved branch current at or below `sense_current_threshold_a`. | Exempt from full-rail ampacity checks; keep Kelvin-sense leg resistance within `max_sense_mohm`. |
+| `dc.via_barrel_current` | The solved current in a via barrel is above its limit. | Largest current between adjacent copper layers against the IPC-2152 limit for the drill, plating, barrel length and permitted rise. | Add vias near the via with the largest current, use a larger drill or thicker plating, or decrease the current. |
 | `split_pour_bridge` | A thin series power track bridges two separate same-net copper pour islands under load. | Bridge track width against half of the smaller pour span, IPC-2152 ampacity and series voltage drop across the split pours. | Merge the split pours, widen the bridge pour or add parallel stitching vias across a lower-resistance layer. |
 | `series_track_neck` | A series power-delivery track outside a pour exceeds its ampacity limit or drops excessive voltage. | Solved track current against IPC-2152 ampacity and track voltage drop against `25 mV` or `2%` of `v_source_min`. | Widen the series power track, shorten the run or replace the neck with a copper pour. |
 | `pour_constriction` | A single copper pour narrows internally below the IPC-2152 width needed for the total load current. | Min-cut equivalent copper neck width across the pour between source and load pads against the required IPC-2152 width. | Widen the pinched pour corridor or move clearances and cutouts that narrow the pour. |

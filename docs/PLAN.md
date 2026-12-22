@@ -1917,7 +1917,7 @@ item's work can be done on a cloud machine.
 | 303 | Find the cause of the low result on the SO-8 1s0p case | CI | thermal_dc, thermal_validation, tests |  | open |
 | 304 | Validate forced-air cooling at 1, 2 and 4 m/s | CI, Lee | thermal_airflow, thermal_validation, tests |  | open |
 | 305 | Place connectors on curved and recessed edges | CI | placer, board_audit, tests |  | open |
-| 306 | Add via barrel current to the DC maps | CI | thermal_dc, dc_cases, audit_report, tests |  | open |
+| 306 | Add via barrel current to the DC maps | CI | thermal_dc, dc_cases, audit_report, tests |  | done 2026-12-22 |
 | 307 | Calibrate the partial inductance estimate against a field solver | CI, Lee | board_audit, tools, tests |  | open |
 | 308 | Use exact arcs and capacitor values in the return-path checks | CI | board_audit, verify, tests |  | open |
 | 309 | Measure the effect of declaration order on native inputs | CI, PC | tools/determinism.py, altium_reader, allegro_reader, kicad_pcb |  | open |
@@ -2186,7 +2186,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 305 -->
     - **305** Place connectors on curved and recessed edges.
     <!-- 306 -->
-    - **306** Add via barrel current to the DC maps.
     <!-- 307 -->
     - **307** Calibrate the partial inductance estimate against a field solver.
     <!-- 308 -->
@@ -2695,7 +2694,6 @@ flowchart LR
     %% 305
     i305["305 Place connectors on curved and recessed edges"]
     %% 306
-    i306["306 Add via barrel current to the DC maps"]
     %% 307
     i307["307 Calibrate the partial inductance estimate against a field solver"]
     %% 308
@@ -2871,7 +2869,6 @@ flowchart LR
   %% 253 follows 247
   i247 --> i253
   %% 254 follows 306
-  i306 --> i254
   %% 257 follows 256
   i256 --> i257
   %% 258 follows 257
@@ -15030,7 +15027,7 @@ A low result is the unsafe direction.
 
 ### 306. Add via barrel current to the DC maps
 
-**Status:** open
+**Status:** done 2026-12-22
 
 **Why.** The DC solver reports current density in tracks and pours. It does not report the current in each via barrel.
 A power path through too few vias passes the check today.
@@ -15043,6 +15040,17 @@ A power path through too few vias passes the check today.
 **Tests.** Use a fixture with two planes, one via and a known current. Compare with the hand calculation. Add a five-via array with unequal sharing.
 
 **Done when.** The audit report lists via currents. The user guide states the formula and its source.
+
+**Result (2026-12-22, [PR #418](https://github.com/lfarrand/hyperroute/pull/418)).**
+`include/kr/via_current.hpp` and `src/via_current.cpp` compare each via of a solved net with its IPC-2152 limit.
+The solver now keeps the signed current in each gap between adjacent copper layers and the barrel resistance.
+The `--dc-cases` report and the audit report list each via with its net, position, current, limit and status.
+Finding `dc.via_barrel_current` names each via above the limit. A via without a known limit does not pass.
+The limit is the same as in the via cluster check of item 188.
+One via between two planes agrees with the hand calculation. Five vias in a row agree with the solution of the resistor ladder:
+the mean current is below the limit, but the first via is above it.
+The currents across each layer gap agree with the pad currents.
+No coupon data supports the limit yet. Item 254 is for that work, and it can start now.
 
 ### 307. Calibrate the partial inductance estimate against a field solver
 
