@@ -123,8 +123,10 @@ def block(pages, rel, name):
 
 class Folder(unittest.TestCase):
     def setUp(self):
-        self.dir = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, self.dir)
+        # Git makes its objects read-only. On Windows only TemporaryDirectory can delete them.
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.dir = folder.name
         os.mkdir(os.path.join(self.dir, "docs"))
 
     def put(self, pages, newline="\n"):

@@ -137,7 +137,7 @@ def read_waves(plan, items):
 
 def read_lanes(plan, items):
     """The rows of the lane table. Only a number in bold is an item of the lane."""
-    lanes = [Lane(row[0], tuple(int(n) for n in re.findall(r"\*\*(\d+)\*\*", row[2]))) 
+    lanes = [Lane(row[0], tuple(int(n) for n in re.findall(r"\*\*(\d+)\*\*", row[2])))
              for row in table(plan, "lane", "files", "items, in the lane's order", "closes")]
     known("the lane table has", [n for lane in lanes for n in lane.items], items)
     return lanes

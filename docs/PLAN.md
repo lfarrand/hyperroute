@@ -45,6 +45,14 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**22 December 2026, against `main` = `d7d5d4cd` ([#302](https://github.com/lfarrand/hyperroute/pull/302)), item 118.**
+[Item 118](#118-checked-width-repair-of-kept-copper-without-rerouting---widen-kept) ([PR #369](https://github.com/lfarrand/hyperroute/pull/369)) is `done 2026-12-20`.
+Of **317 items, 174 are done, 23 are in progress, 120 are open and none are blocked**.
+
+**22 December 2026, against `main` = `5dc17aea` ([#401](https://github.com/lfarrand/hyperroute/pull/401)), item 111.**
+[Item 111](#111-copperhead-out-of-process-engine-adapter-for-hyperroute) ([PR #302](https://github.com/lfarrand/hyperroute/pull/302)) is `done 2026-12-20`, completing Phase S (items 98 to 115).
+Of **317 items, 173 are done, 24 are in progress, 120 are open and none are blocked**.
+
 **22 December 2026, against `main` = `a9b9c48d` ([#402](https://github.com/lfarrand/hyperroute/pull/402)), plan review and Phases AD to AN.**
 This revision compares the plan with `main` and with the open pull requests.
 Sixteen items move from `open` to `in progress`, because each has an open pull request that waits for merge (seven others from the 22 December 2026 snapshot — items 109, 119, 128, 143, 181, 183 and 185 — plus #400 and #402 merged first and keep their status).
@@ -504,8 +512,8 @@ The states in this table are from GitHub on 22 December 2026.
 | 95 | [#382](https://github.com/lfarrand/hyperroute/pull/382) | draft, conflicts with `main` | open, now in progress | It needs item 81 on `main`, the DRC check on 29 boards and the Step M2 comparisons. |
 | 96 | [#290](https://github.com/lfarrand/hyperroute/pull/290) | draft, conflicts with `main` | in progress | Complete the solver checks and the platform tests. |
 | 109 | [#299](https://github.com/lfarrand/hyperroute/pull/299) | merged | done | Merged on 22 December 2026. |
-| 111 | [#302](https://github.com/lfarrand/hyperroute/pull/302) | ready, conflicts with `main` | open, now in progress | Resolve the conflicts with `main` and close the open review conversations. |
-| 118 | [#369](https://github.com/lfarrand/hyperroute/pull/369) | ready, conflicts with `main` | open, now in progress | Resolve the conflicts with `main` and repeat the required checks. |
+| 111 | [#302](https://github.com/lfarrand/hyperroute/pull/302) | merged | done | Merged on 22 December 2026. |
+| 118 | [#369](https://github.com/lfarrand/hyperroute/pull/369) | merged | done | Merged on 22 December 2026. |
 | 119 | [#308](https://github.com/lfarrand/hyperroute/pull/308) | merged | done | Merged on 22 December 2026. |
 | 123 | [#317](https://github.com/lfarrand/hyperroute/pull/317) | draft, conflicts with `main` | open, now in progress | Check the one-second limit on all 29 boards in an exclusive PC slot. |
 | 128 | [#348](https://github.com/lfarrand/hyperroute/pull/348) | merged | done | Merged on 22 December 2026 (closed at its Kill gate). Item 234 repeats the audit on the large boards. |
@@ -1680,14 +1688,14 @@ item's work can be done on a cloud machine.
 | 108 | Checker disagreement ledger between verifier and KiCad DRC | VM | kicad_roundtrip, bench_history, BENCHMARK_HISTORY | | done 2026-12-20 |
 | 109 | Canonical board-facts text view for `git diff` | CI | kicad_pcb, CLI, README, tests | 65 | done 2026-12-19 |
 | 110 | Environment diagnostic report with `--doctor` | CI, PC | CLI, page_alloc, kicad_plugin, tests | | done 2026-12-22 |
-| 111 | Copperhead out-of-process engine adapter for HyperRoute | VM | tools, OTHER_ROUTERS | | in progress |
+| 111 | Copperhead out-of-process engine adapter for HyperRoute | VM | tools, OTHER_ROUTERS | | done 2026-12-20 |
 | 112 | Designer-parity route survey across all 29 boards | VM, PC | bench, compare_routes, bench_history | | done 2026-12-21 |
 | 113 | Harness self-test with empty, designer and offline rescore modes | CI, VM | connectivity_score, paired_bench, Python tests | | done 2026-12-22 |
 | 114 | Input-order DSN permutation variance test | VM, PC | determinism, bench sweeps | | done 2026-12-19 |
 | 115 | Copperhead parity gaps on existing placement, plane, audit, plan and corpus modules | CI, VM, PC | copperhead_parity, part_data, placer, region_infer, placement_eval, dru_rules, power_planes, board_audit, audit_report, routing_plan, cli | 43, 46, 47, 61, 67, 68, 71, 72, 93 | done 2026-12-20 |
 | 116 | Audit of foreign copper in power pours (`PourIntrusion`) | CI, VM | board_audit, audit_report, tests | 68, 71 | done 2026-12-21 |
 | 117 | Named DC load cases (`--dc-cases`) and linear-density current map | VM, PC | thermal_dc, dc_cases, CLI, tests | 45 | done 2026-12-19 |
-| 118 | Checked width repair of kept copper without rerouting (`--widen-kept`) | VM, PC | router_cleanup, current_sizing, verify, tests | 17, 71 | in progress |
+| 118 | Checked width repair of kept copper without rerouting (`--widen-kept`) | VM, PC | router_cleanup, current_sizing, verify, tests | 17, 71 | done 2026-12-20 |
 | 119 | Coordinate point query for blockers and legal via sites (`--query-point`, `--query-via-sites`) | CI | CLI, router_grid, obstacles, tests | | done 2026-12-20 |
 | 120 | Detour outlier audit and optional re-route gate | VM, PC | router report, router_cleanup, compare_routes | | done 2026-12-21 |
 | 121 | What-if route without optional parts (`--without-parts`, `--without-dnp`) | VM, PC | CLI, board, region_infer, tests | 47 | done 2026-12-21 |
@@ -1968,13 +1976,11 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 96 -->
     - **96** Thermal/DC solver and analytical placer scaling for large and complex boards (in progress).
 
-5. **Wave 5.** Phase S, Copperhead feature parity (audited 2026-12-16).
+5. **Wave 5.** Phase S, Copperhead feature parity (audited 2026-12-16). No open items.
     <!-- 111 -->
-    - **111** Copperhead out-of-process engine adapter for HyperRoute (in progress).
 
 6. **Wave 6.** Phase T, `kicad-pcb-workflow` feature parity (audited 2026-12-16).
     <!-- 118 -->
-    - **118** Checked width repair of kept copper without rerouting (`--widen-kept`) (in progress; follows 17).
     <!-- 123 -->
     - **123** Pre-run time and memory estimate (`--estimate`) (in progress).
 
@@ -2334,15 +2340,8 @@ flowchart LR
     %% 96
     i96["96 Thermal/DC solver and analytical placer scaling for large and complex boards (in progress)"]
   end
-  %% Lane: Copperhead parity
-  subgraph copperhead_parity ["Lane: Copperhead parity"]
-    %% 111
-    i111["111 Copperhead out-of-process engine adapter for HyperRoute (in progress)"]
-  end
   %% Lane: workflow parity
   subgraph workflow_parity ["Lane: workflow parity"]
-    %% 118
-    i118["118 Checked width repair of kept copper without rerouting (--widen-kept) (in progress)"]
     %% 123
     i123["123 Pre-run time and memory estimate (--estimate) (in progress)"]
   end
@@ -2662,6 +2661,8 @@ flowchart LR
     i41["41 Every demo complete, or each open connection accounted for; then held by the gate (in progress)"]
     %% 20
     i20["20 v0.2 release"]
+    %% 111
+    %% 118
     %% 7
     i7["7 Plugin on the IPC API, with incremental modes (in progress)"]
   end
@@ -2672,7 +2673,6 @@ flowchart LR
   %% 95 follows 81
   i81 --> i95
   %% 118 follows 17
-  i17 --> i118
   %% 137 follows 7
   i7 --> i137
   %% 137 follows 20
@@ -2872,6 +2872,12 @@ flowchart LR
 ```
 
 <!-- plan_graph: end graph -->
+
+**22 December 2026, item 118.** The graph now has 143 unfinished items and 101 dependencies after closing item 118 and removing `i118` and `i17 --> i118`.
+Of 317 items, 174 are done, 23 are in progress, 120 are open and none are blocked.
+
+**22 December 2026, item 111.** The graph now has 144 unfinished items and 102 dependencies after closing item 111 and removing `i111` and the completed `Copperhead parity` lane. Phase S (items 98 to 115) is complete.
+Of 317 items, 173 are done, 24 are in progress, 120 are open and none are blocked.
 
 **22 December 2026, plan review (Phases AD to AN).** The graph has 145 unfinished items and 102 dependencies.
 
@@ -3167,8 +3173,7 @@ item 27.
 | multicore compute | `src/router_endgame.cpp`, `src/global_router.cpp`, `src/router_negotiate.cpp`, `src/router_cleanup.cpp`, `src/router_search.cpp`, `src/router_repair.cpp`, `src/router_internal.hpp`, `src/cli.cpp`, `bench/sweeps/` | **81**, **82** (Phase O items 73–78 done 2026-12-14 to 2026-12-15; items 79–80 closed 2026-12-16) | RND fragment joins, synthetic losses and M2 timing. Measure stalls with IBS before deciding on AMAC. |
 | scoped GPU | `CMakeLists.txt`, `src/router_negotiate.cpp`, `src/router_escape.cpp`, `experiments/native_gpu/`, `bench/sweeps/` | **83**, **84**, **202** | Check the need for GPU scoring after MC9. Test full BGA routes beyond the synthetic screen. Port only the kernels that qualify. |
 | pre-ship hardening | `.github/workflows/release.yml`, `.github/workflows/benchmark.yml`, `tools/check_release_zip.py`, `tools/check_version.py`, `tools/bench_history.py`, `tools/ab_bench.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `fuzz/fuzz_dsn.cpp`, `docs/DEVELOPMENT_DASHBOARD.md`, `include/kr/kicad_pcb.hpp`, `src/kicad_pcb.cpp`, `src/diff_pair_router.cpp`, `src/diff_pair_inspector.cpp`, `src/diff_pair_tuner.cpp`, `src/length_match.cpp`, `src/board_audit.cpp`, `src/cli.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/part_data.cpp`, `src/bus_router.cpp`, `kicad_plugin/hyperroute_ipc/`, `src/power_planes.cpp`, `src/place_route_loop.cpp`, `src/current_sizing.cpp`, `src/router_escape.cpp`, `src/escape_lanes.cpp`, `src/router_cleanup.cpp`, `src/router_repair.cpp`, `src/router_endgame.cpp`, `src/router_portfolio.cpp`, `src/heuristic.hpp`, `src/thermal_dc.cpp`, `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_placement.cpp`, `src/geometry.cpp`, `src/router_grid.cpp`, `tests/test_router.cpp`, `tests/test_geometry.cpp`, `tests/python/test_tools.py` | **92**, **94**, **95**, **96** | Live editor checks, power planes, escape losses, route recovery, memory use and solver scaling |
-| Copperhead parity | `src/router_grid.cpp`, `src/dru_rules.cpp`, `src/routing_plan.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/placer.cpp`, `src/placement_io.cpp`, `src/region_infer.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `src/power_planes.cpp`, `src/cli.cpp`, `tools/bench.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `bench/corpus/`, `docs/BENCHMARK_HISTORY.md`, `docs/OTHER_ROUTERS.md`, `README.md` | **111** | Pour costs, placement audits, pre-flight checks, verifier differences, CLI tools and designer survey |
-| workflow parity | `src/workflow_parity.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/thermal_dc.cpp`, `src/cli.cpp`, `src/router_cleanup.cpp`, `src/current_sizing.cpp`, `src/verify.cpp`, `src/router_grid.cpp`, `src/obstacles.cpp`, `src/router.cpp`, `src/board.cpp`, `src/region_infer.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/placement_io.cpp`, `src/placer.cpp`, `src/bus_guidance.cpp`, `src/dru_rules.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `tools/visual_report.py`, `tools/compare_routes.py`, `docs/PERFORMANCE.md`, `tests/test_board_audit.cpp`, `tests/test_thermal_dc.cpp` | **118**, **123** | Checked width repair and time and memory estimates |
+| workflow parity | `src/workflow_parity.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/thermal_dc.cpp`, `src/cli.cpp`, `src/router_cleanup.cpp`, `src/current_sizing.cpp`, `src/verify.cpp`, `src/router_grid.cpp`, `src/obstacles.cpp`, `src/router.cpp`, `src/board.cpp`, `src/region_infer.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/placement_io.cpp`, `src/placer.cpp`, `src/bus_guidance.cpp`, `src/dru_rules.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `tools/visual_report.py`, `tools/compare_routes.py`, `docs/PERFORMANCE.md`, `tests/test_board_audit.cpp`, `tests/test_thermal_dc.cpp` | **123** | Pre-run time and memory estimates |
 | research round | `tools/gap_report.py`, `src/router_escape.cpp`, `src/router_grid.cpp`, `src/escape_lanes.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp`, `src/smooth.cpp`, `src/verify.cpp`, `src/conflict_sat.cpp`, `src/bus_guidance.cpp`, `src/bus_router.cpp`, `src/router_portfolio.cpp`, `src/router_endgame.cpp`, `src/cli.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/routing_plan.cpp`, `src/length_match.cpp`, `src/geometry.cpp`, `src/exact_copper_simd.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `include/kr/router.hpp`, `tools/heldout_corpus.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/determinism.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `fuzz/`, `bench/corpus/`, `bench/sweeps/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `kicad_plugin/hyperroute_ipc/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md` | **131**, **133**, **135**, **137**, **139**, **142**, **144**, **146**, **148**, **149**, **162** | The 2026-12-16 research round: why the last connections are open and three ways to close them, a larger and outside corpus, KiCad 11 and signed packages, route quality, two constraint audits, five verification additions and endgame memory and retries |
 | board inputs and review | `include/kr/board.hpp`, `src/board.cpp`, `include/kr/board_input.hpp`, `src/board_input.cpp`, `include/kr/cross_format.hpp`, `src/cross_format.cpp`, `src/cli.cpp`, `src/placement_io.cpp`, `src/place_route_loop.cpp`, `src/thermal_dc.cpp`, `src/thermal_contacts.cpp`, `src/thermal_placement.cpp`, `src/verify.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/audit_report.cpp`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_route_preview.py`, `tests/` | **171** | Footprint power, shared import checks, three independent reader modules, cross-format evidence, cooling contacts, finding locations and preview replay |
 | PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **177** and **179** | Coordinate shared CLI and report edits. |
@@ -10343,9 +10348,17 @@ Optional checks distinguish local files and settings from proof that a service o
 
 ### 111. Copperhead out-of-process engine adapter for HyperRoute
 
-**Status:** in progress
+**Status:** done 2026-12-20
 
-**22 December 2026.** [PR #302](https://github.com/lfarrand/hyperroute/pull/302) is open and waits for merge. Resolve the conflicts with `main` and close the open review conversations.
+[Item 111](https://github.com/lfarrand/hyperroute/pull/302) adds a Copperhead process adapter.
+Two runs on the synthetic `completion` board gave identical sessions. Copperhead
+verified all six nets. KiCad 10.0.9 found no violations or unconnected items.
+On 20 December 2026, two repeat live runs with the updated layer, via-end and
+minimum-size checks in native WSL Ubuntu reproduced the same session SHA-256,
+14 of 14 connections, 467,192 expansions and zero KiCad 10.0.9 DRC violations.
+The [test record](../bench/sweeps/2026-12-19_item111-engine/README.md) includes the separate item 105 replay
+and its warning about a VCC track.
+See [registration and limits](OTHER_ROUTERS.md#run-hyperroute-from-copperhead).
 
 **Why.** Copperhead (`pcb-placement` `313cc2a6`: `schemas/pcb/EngineManifest.schema.json`, `src/pcb/engines/routers/freerouting/adapter.ts`, `adr/0010-more-routers.md`) wraps external routers behind a manifest contract and runs copyleft engines as separate processes via DSN/SES. Because HyperRoute reads DSN and writes SES under AGPL-3.0-or-later, a thin adapter lets Copperhead and `copperbench` benchmark HyperRoute head-to-head against Freerouting without touching router code.
 
@@ -10519,9 +10532,20 @@ Item 163 must connect the footprint fields. These results are simulations only.
 
 ### 118. Checked width repair of kept copper without rerouting (`--widen-kept`)
 
-**Status:** in progress
+**Status:** done 2026-12-20
 
-**22 December 2026.** [PR #369](https://github.com/lfarrand/hyperroute/pull/369) is open and waits for merge. Resolve the conflicts with `main` and repeat the required checks.
+**Completed (2026-12-20, PR #369).** Added opt-in `--widen-kept NET=UM` in `include/kr/widen_kept.hpp`
+and `src/widen_kept.cpp`, hooked through `src/router_cleanup.cpp`, `src/router.cpp`, and `src/cli.cpp`.
+For each kept or routed segment on `NET` below target width `UM`, the pass computes the largest legal
+width quantized down to micrometre steps and Specctra session ticks without moving endpoints or vias,
+checks exact clearance against foreign copper, pads, holes, keepouts, board edges, and DRU rules, and
+runs behind `ImprovementGate` (`verify_routes()` plus kept-copper clearance and pad connectivity).
+The `--report` JSON emits `widen_kept` with widened counts, before/after minimum and length-weighted
+widths, and every remaining thin run with layer, coordinates, widths, and blocker. Catch2 tests in
+`tests/test_widen_kept.cpp` verify the 20-segment fixture (`12/20` widened, `8/20` remaining thin runs,
+`0` `verify_routes()` violations, `copper_connected()` pass, `0` live KiCad `10.0.9` DRC violations,
+`1t == 4t` byte-identical `.ses`, `.kicad_pcb`, and `widen_kept` JSON), `ImprovementGate` rollback on
+DRC and connectivity regressions, CLI error handling, and byte-identical default routes when off.
 
 **Why.** `kicad-pcb-workflow` (`scripts/widen_net.mjs`, `fix_clearance.mjs`, `patch_rules.mjs`, lessons 20 and 54 at `7d457ccd`) widens thin power segments to target width, checks DRC, and rolls back only colliding segments (widening `12/20` segments on the example net without rerouting). HyperRoute's closed loop widens and re-routes, and `docs/POWER_CURRENT.md` forbids unchecked width edits, leaving no exact-checked in-place segment widening pass.
 
