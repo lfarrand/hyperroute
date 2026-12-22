@@ -45,6 +45,10 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**22 December 2026, against `main` = `78c4c314` ([#360](https://github.com/lfarrand/hyperroute/pull/360)), item 246.**
+[Item 246](#246-record-the-insulation-requirement-for-each-pair-of-voltage-domains) ([PR #424](https://github.com/lfarrand/hyperroute/pull/424)) is `done 2026-12-22`.
+Of **317 items, 176 are done, 22 are in progress, 119 are open and none are blocked**.
+
 **22 December 2026, against `main` = `4089c254` ([#369](https://github.com/lfarrand/hyperroute/pull/369)), item 131.**
 [Item 131](#131-bus-lane-order-alternatives-on-the-2-layer-fb_t2q-boards) ([PR #360](https://github.com/lfarrand/hyperroute/pull/360)) is `done 2026-12-20`.
 Of **317 items, 175 are done, 22 are in progress, 120 are open and none are blocked**.
@@ -1827,7 +1831,7 @@ item's work can be done on a cloud machine.
 | 243 | Offer arc fillets as a checked output option | CI, VM | smooth, kicad_pcb, tests | 242, 315 | open |
 | 244 | Check that free-angle copper survives each output format | CI | ses_writer, kicad_pcb, cross_format, tests | 239 | open |
 | 245 | Give the nets of a two-layer bus a crossing order before detailed routing | VM, PC | bus_guidance, routing_plan, router | 131, 240 | open |
-| 246 | Record the insulation requirement for each pair of voltage domains | CI | dru_rules, board model, audit_report, tests |  | open |
+| 246 | Record the insulation requirement for each pair of voltage domains | CI | insulation, board_audit, audit_report, cli, tests |  | done 2026-12-22 |
 | 247 | Check surface distance separately from air distance, with a path as evidence | CI, VM | verify, board_audit, finding_witness, tests | 142, 246 | open |
 | 248 | Compare the surface distance check with KiCad on fixtures at each limit | CI, VM | tests, tools, docs | 247 | open |
 | 249 | Use the surface distance check when the router accepts a path | VM, PC, Lee | router_search, obstacles, router_repair | 247 | open |
@@ -1973,8 +1977,8 @@ than a wave has items, take them in the order the wave lists them.
     Item 316 follows 137. Items 309, 310, 311, 312, 313, 314, 315 and 317 can start now.
 22. Wave 22 (Phase AF, free-angle studies) covers **238**, **239**, **240**, **241**, **242**, **243**, **244** and **245**.
     Item 240 follows 227 and 239. Item 241 follows 240. Item 242 follows 139 and 239. Item 243 follows 242 and 315. Item 244 follows 239. Item 245 follows 240. Items 238 and 239 can start now.
-23. Wave 23 (Phase AG, insulation and high current) covers **246**, **247**, **248**, **249**, **250**, **251**, **252**, **253**, **254** and **255**.
-    Item 247 follows 142 and 246. Item 248 follows 247. Item 249 follows 247. Item 250 follows 246. Item 251 follows 247. Item 253 follows 247. Item 254 follows 306. Items 246, 252 and 255 can start now.
+23. Wave 23 (Phase AG, insulation and high current) covers **247**, **248**, **249**, **250**, **251**, **252**, **253**, **254** and **255**.
+    Item 246 is done. Item 247 follows 142. Item 248 follows 247. Item 249 follows 247. Item 251 follows 247. Item 253 follows 247. Item 254 follows 306. Items 250, 252 and 255 can start now.
 24. Wave 24 (Phase AH, pin assignment) covers **256**, **257**, **258**, **259**, **260**, **261** and **262**.
     Item 257 follows 256. Item 258 follows 257. Item 259 follows 256. Item 260 follows 256. Item 261 follows 256. Item 262 follows 258. Item 256 can start now.
 25. Wave 25 (Phase AI, manufacture and test) covers **263**, **264**, **265**, **266**, **267**, **268**, **269**, **270**, **271** and **272**.
@@ -2102,7 +2106,6 @@ flowchart LR
     i245["245 Give the nets of a two-layer bus a crossing order before detailed routing"]
   end
   subgraph insulation [Lane: insulation and high current]
-    i246["246 Record the insulation requirement for each pair of voltage domains"]
     i247["247 Check surface distance separately from air distance, with a path as evidence"]
     i248["248 Compare the surface distance check with KiCad on fixtures at each limit"]
     i249["249 Use the surface distance check when the router accepts a path"]
@@ -2254,10 +2257,8 @@ flowchart LR
   i239 --> i244
   i240 --> i245
   i142 --> i247
-  i246 --> i247
   i247 --> i248
   i247 --> i249
-  i246 --> i250
   i247 --> i251
   i247 --> i253
   i306 --> i254
@@ -2295,6 +2296,9 @@ flowchart LR
   i96 --> i301
   i137 --> i316
 ```
+
+**22 December 2026, item 246.** The graph now has 141 unfinished items and 97 dependencies after closing item 246 and removing `i246`, `i246 --> i247` and `i246 --> i250`.
+Of 317 items, 176 are done, 22 are in progress, 119 are open and none are blocked.
 
 **22 December 2026, item 131.** The graph now has 142 unfinished items and 99 dependencies after closing item 131 and removing `i131`, `i131 --> i245` and `i131 --> i293`.
 Of 317 items, 175 are done, 22 are in progress, 120 are open and none are blocked.
@@ -2609,7 +2613,7 @@ item 27.
 | merge queue and release | `tools/check_findings.py`, `tools/kicad_roundtrip.py`, `tools/kicad_noswig.py`, `tools/connectivity_score.py`, `tests/python/test_briefs.py`, `src/dru_rules.cpp`, `src/diff_pair_inspector.cpp`, `src/escape_lanes.cpp`, `src/input_referee.cpp`, `src/cross_format.cpp`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `docs/USER_GUIDE.md` | **218**, **219**, **220**, **221**, **222**, **223**, **224**, **225**, **226** | Merge the open pull requests, stop the document conflicts and release v0.3. |
 | open boards | `tools/gap_report.py`, `tools/compare_routes.py`, `src/unrouted_explain.cpp`, `src/conflict_sat.cpp`, `src/power_planes.cpp`, `src/power_stage_pours.cpp`, `src/router_escape.cpp`, `src/router_repair.cpp`, `src/dsn_reader.cpp`, `src/obstacles.cpp`, `bench/corpus/large/` | **227**, **228**, **229**, **230**, **231**, **232**, **233**, **234**, **235**, **236**, **237** | Find what the model lacks for each open connection. Complete the large boards. |
 | free-angle studies | `src/exact_copper_simd.cpp`, `src/verify.cpp`, `src/smooth.cpp`, `src/router_repair.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `tools/other_routers.py`, `tools/gridless_window_replay.py`, `docs/OTHER_ROUTERS.md`, `docs/TOPOR_COMPARISON.md` | **238**, **239**, **240**, **241**, **242**, **243**, **244**, **245** | Measure if free-angle geometry connects pads that the grid cannot. Build only what the measurement supports. |
-| insulation and high current | `src/dru_rules.cpp`, `src/verify.cpp`, `src/obstacles.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/region_infer.cpp`, `src/thermal_dc.cpp`, `src/commutation_loop.cpp`, `tools/corpus.py`, `bench/corpus/`, `docs/POWER_CURRENT.md` | **246**, **247**, **248**, **249**, **250**, **251**, **252**, **253**, **254**, **255** | Keep air distance and surface distance as two checks. Refuse a pass when an input is unknown. |
+| insulation and high current | `src/dru_rules.cpp`, `src/verify.cpp`, `src/obstacles.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/region_infer.cpp`, `src/thermal_dc.cpp`, `src/commutation_loop.cpp`, `tools/corpus.py`, `bench/corpus/`, `docs/POWER_CURRENT.md` | **247**, **248**, **249**, **250**, **251**, **252**, **253**, **254**, **255** | Keep air distance and surface distance as two checks. Refuse a pass when an input is unknown. |
 | pin assignment | `src/routing_plan.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `src/router_escape.cpp`, `src/conflict_sat.cpp`, `tests/` | **256**, **257**, **258**, **259**, **260**, **261**, **262** | Find if a permitted change of pins closes an open connection. Keep each change reversible and recorded. |
 | manufacture and test | `src/fab_profile_audit.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/router_search.cpp`, `src/placer.cpp`, `src/gerber_reader.cpp`, `tools/fab_output_check.py`, `tools/rule_corpus.py`, `bench/corpus/` | **263**, **264**, **265**, **266**, **267**, **268**, **269**, **270**, **271**, **272** | Check the board against a named process and report what a test fixture can reach. |
 | editor and review | `kicad_plugin/hyperroute_ipc/route_preview.py`, `kicad_plugin/hyperroute_ipc/plugin_tabs.py`, `src/unrouted_explain.cpp`, `src/router_portfolio.cpp`, `src/audit_report.cpp`, `tools/visual_report.py`, `tools/session_copper.py`, `tools/corpus.py` | **273**, **274**, **275**, **276**, **277**, **278**, **279**, **280**, **281** | Let the engineer select the work, see each change and see why a connection stays open. |
@@ -2672,7 +2676,7 @@ The longest chains, which set how soon each gap can close:
 - Merge queue and release (Phase AD, items 218 to 226). Item 224 follows 144. Item 225 follows 135 and 218. Item 226 follows 20, 92, 137, 218 and 225. Items 218, 219, 220, 221, 222 and 223 can start now.
 - Open boards (Phase AE, items 227 to 237). Item 228 follows 82. Item 229 follows 227. Item 230 follows 17 and 229. Item 232 follows 81, 95 and 231. Item 233 follows 231. Item 234 follows 231. Item 235 follows 133. Item 237 follows 17. Items 227, 231 and 236 can start now.
 - Free-angle studies (Phase AF, items 238 to 245). Item 240 follows 227 and 239. Item 241 follows 240. Item 242 follows 139 and 239. Item 243 follows 242 and 315. Item 244 follows 239. Item 245 follows 240. Items 238 and 239 can start now.
-- Insulation and high current (Phase AG, items 246 to 255). Item 247 follows 142 and 246. Item 248 follows 247. Item 249 follows 247. Item 250 follows 246. Item 251 follows 247. Item 253 follows 247. Item 254 follows 306. Items 246, 252 and 255 can start now.
+- Insulation and high current (Phase AG, items 246 to 255). Item 246 is done. Item 247 follows 142. Item 248 follows 247. Item 249 follows 247. Item 251 follows 247. Item 253 follows 247. Item 254 follows 306. Items 250, 252 and 255 can start now.
 - Pin assignment (Phase AH, items 256 to 262). Item 257 follows 256. Item 258 follows 257. Item 259 follows 256. Item 260 follows 256. Item 261 follows 256. Item 262 follows 258. Item 256 can start now.
 - Manufacture and test (Phase AI, items 263 to 272). Item 263 follows 142. Item 264 follows 263. Item 265 follows 264. Item 269 follows 142. Item 271 follows 263. Items 266, 267, 268, 270 and 272 can start now.
 - Editor and review (Phase AJ, items 273 to 281). Item 273 follows 92. Item 274 follows 229. Item 275 follows 92. Item 276 follows 171. Item 278 follows 275. Item 279 follows 273. Item 280 follows 135. Items 277 and 281 can start now.
@@ -13212,7 +13216,21 @@ The standards are licensed documents. No item copies a table from a standard int
 
 ### 246. Record the insulation requirement for each pair of voltage domains
 
-**Status:** open
+**Status:** done 2026-12-22
+
+**Completed (2026-12-22, PR #424).** The option `--insulation-domains FILE` reads the records from a JSON file.
+The file names the voltage domains and gives one or more records for each pair.
+The reader is in `include/kr/insulation.hpp` and `src/insulation.cpp`. The program supplies no value, and no standard table is in the repository.
+- Each pair of declared domains gets one result for clearance and one for creepage: pass, fail or unknown. A pair without a record is unknown.
+- A missing input, a conflict between records or copper without a measured shape prevents a pass.
+- The clearance check measures the straight distance between copper on one outer face. A distance below the requirement fails, even if another object is not measured.
+- The two checks pass only if a lower limit of all paths, over all copper layers, meets the requirement.
+- The creepage check does not calculate the surface path, so it never fails a pair. If the lower limit is too short, the result is unknown. Item 247 adds the path.
+- A failed pair gives the verdict `drc-failed`. An unknown pair gives `incomplete`.
+- The JSON and HTML reports print each record with each finding. Without the option, the reports do not change.
+
+`src/dru_rules.cpp` did not need a change. The tests are in `tests/test_insulation.cpp`. They use synthetic values.
+The [user guide](USER_GUIDE.md#check-insulation-between-voltage-domains) gives the file format and one example.
 
 **Why.** Today a creepage value arrives as one number in a rule. The number has no source, no voltage and no insulation type.
 The report shows that the applicable standard changed in 2025 and in 2026. A value without its edition cannot be reviewed.
