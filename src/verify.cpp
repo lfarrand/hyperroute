@@ -576,6 +576,7 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
 
     detail::check_mask_claims(b, r, opt, out);
     if (pol_on && pol->kelvin_active) detail::audit_kelvin_routes(b, r, *pol, &out);
+    if (!opt.sense_taps.empty()) detail::audit_sense_taps_board_into_violations(b, r, opt.sense_taps, out);
     return out;
 }
 }  // namespace
@@ -877,6 +878,7 @@ std::vector<Violation> verify_routes_through_impl(const Board& b, const RouteRes
     }
     detail::check_mask_claims(b, r, opt, out);
     if (pol_on && pol.kelvin_active) detail::audit_kelvin_routes(b, r, pol, &out);
+    if (!opt.sense_taps.empty()) detail::audit_sense_taps_board_into_violations(b, r, opt.sense_taps, out);
     return out;
 }
 
