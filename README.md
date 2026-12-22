@@ -58,6 +58,7 @@ For the experimental native GPU build, add `-DKR_NATIVE_GPU=ON` at configure tim
 the C++ router and the vendor modules available on that host. AMD GPUs use HIP through ROCm
 (TheRock on Windows), Apple GPUs use Metal, NVIDIA GPUs use CUDA, and Intel GPUs use Level Zero.
 Build commands, SDK selection and hardware checks are in experiments/native_gpu/README.md.
+The `gpu` object of `--report` gives the device, the driver and the variant that the router used.
 
 ## Route a sample board
 
