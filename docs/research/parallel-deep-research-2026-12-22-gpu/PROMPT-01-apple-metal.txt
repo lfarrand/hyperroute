@@ -1,0 +1,24 @@
+CONTEXT
+We develop a deterministic C++20 printed-circuit-board (PCB) autorouter and placer. It reads KiCad, Specctra DSN, Altium and Allegro boards.
+Its stages are:
+- grid A* search with a radix heap in bounded 3D windows (x, y, copper layer) at 50 to 200 micrometre pitch;
+- negotiated-congestion routing (PathFinder style) that routes 60 to 130+ independent nets in one wave, and up to 5,900 nets in the first pass of large tiled boards (23,000 connections);
+- BGA escape planning, layer assignment, differential pairs, length matching;
+- single-net repair and endgame searches;
+- exact clearance verification on continuous geometry (segments, arcs, pads, drills, polygons);
+- copper zone fill and island detection;
+- a sparse finite-volume thermal solver and a DC voltage-drop solver;
+- an analytical and annealing placer;
+- many design-rule audits (creepage, antipad slivers, return paths, copper balance).
+Hard rules: the final board must be the same on all platforms and at all thread counts. An exact CPU verifier makes the final legality decision. A GPU result can be advice that the CPU checks, or it must be bit-reproducible (integer or fixed-point arithmetic).
+Earlier measurements on an older version (boards of at most 1,500 connections and 4 layers): one GPU A* search in one window was much slower than one CPU core; GPU wavefront relaxation did 2.3 to 2.7 times more expansions than CPU A*; full-window sweeps did about 10 times more cell updates; but a batch of 160 independent windows ran 43 times faster on the GPU than on the CPU. The software changed much since then. Do not treat the earlier results as final.
+Requirement: the software must use the BEST features of each GPU platform (Apple Metal, AMD Radeon with Vulkan and HIP, NVIDIA CUDA, Intel GPUs). It must not use only the features that all vendors share.
+
+TASK 1 OF 5: APPLE METAL ON APPLE SILICON (M3, M4, M5 families; test machines are an M5 Max with 128 GB and an M4 Pro with 24 GB)
+Give a deep technical report, current to late 2026, with links to primary Apple documentation, WWDC sessions, papers and source code.
+1. List the Metal and Apple-platform features that have no direct equal on discrete GPUs, and say how a PCB router or placer can use each one. Include at least: unified memory and zero-copy buffers (storageModeShared, makeBuffer bytesNoCopy, page alignment rules), very large GPU-visible memory, Metal 4 (new command model, MTLTensor, machine-learning passes in the GPU timeline, argument tables, residency sets), Metal ray tracing (MTLAccelerationStructure, primitive and instance structures, refit, intersection functions, intersection queries in compute kernels, curve primitives, hardware ray tracing on M3 and later), MPSGraph, Metal Performance Shaders (including MPSRayIntersector status), sparse textures and heaps, tile-based deferred rendering features that help exact 2D rasterisation (programmable blending, tile shaders, imageblocks, raster order groups, conservative rasterisation status), the Neural Engine and Core ML, the Accelerate framework (Sparse Solvers, BLAS, BNNS) and the AMX/SME matrix units as a CPU-side partner.
+2. Give the exact limits that matter for exact arithmetic: 64-bit integer support in Metal Shading Language, atomics (which widths), absence of double precision, maximum buffer length, maximum threads per threadgroup, watchdog or time limits for compute commands, behaviour of fast-math, and rules to get bit-identical results between Apple GPUs and other vendors.
+3. For each of these workloads, say which Apple feature is the best fit, what speedup the published evidence supports, and what can go wrong: (a) thousands of independent small grid shortest-path searches in one dispatch; (b) batched segment, capsule and polygon clearance queries with a hardware BVH; (c) exact or conservative rasterisation of copper for zone fill, island detection, copper density and clearance fields (distance transforms, jump flooding); (d) sparse symmetric positive-definite solves for thermal and DC analysis with 1 to 50 million unknowns; (e) analytical placement gradients (wirelength, density with FFT or DCT); (f) maximal independent set, graph colouring and conflict-graph scoring; (g) learned congestion or routability predictors that run on the Neural Engine or the GPU.
+4. Describe what the M5 family changed for compute (GPU architecture, ray tracing generation, memory bandwidth, shader core counts) with sources.
+5. Give five ranked experiments that are specific to Apple hardware. For each one give the Metal APIs, the expected batch size at which the GPU wins, a pass or fail criterion, and the main risk.
+Separate facts that you verified in primary sources from estimates. Say clearly when you could not confirm a claim.
