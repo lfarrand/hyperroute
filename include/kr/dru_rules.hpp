@@ -49,6 +49,10 @@ struct DruConstraint {
     // For via_span constraints: optional allowed start/end layer pair patterns.
     std::string span_start_layer;
     std::string span_end_layer;
+    // For integer count constraints such as (constraint min_resolved_spokes (min 2)).
+    std::optional<int> min_count;
+    std::optional<int> opt_count;
+    std::optional<int> max_count;
 };
 
 struct DruRule {
@@ -350,6 +354,21 @@ struct FabFloorOverrides {
 
 FabFloorSpec fab_tier_preset(FabTier tier);
 
+// Convert finished copper thickness (um) to copper weight (oz, 1 oz = 35 um).
+double copper_weight_oz_from_thickness_um(double thickness_um);
+
+// Derive minimum track width and clearance floors from copper weight (e.g. 0.2 mm at 2 oz).
+FabFloorSpec fab_floor_for_copper_weight(FabFloorSpec base, double copper_oz);
+FabFloorSpec fab_tier_preset_for_copper_weight(FabTier tier, double copper_oz);
+
+struct ResolvedSpokeRule {
+    int min_spokes = 0;
+    bool has_rule = false;
+    RuleSourceKind source_kind = RuleSourceKind::Default;
+    std::string source_name;
+    int rule_priority = 0;
+};
+
 enum class EscalationStep {
     None,
     LocalFineGrid,
@@ -365,6 +384,7 @@ struct EscalationPolicy {
     FabFloorOverrides overrides;
     EscalationStep max_step = EscalationStep::None;  // upper bound when mode == Disclosed
     double neckdown_width_um = 0.0;                  // 0 = fall back to active fab floor width
+    double copper_weight_oz = 0.0;                   // > 0 raises min track/clearance floors for heavy copper
 };
 
 struct EscalationRequest {
@@ -554,6 +574,9 @@ public:
                                  std::optional<std::pair<Vec2, Vec2>> segment_um = std::nullopt,
                                  std::string_view footprint_ref = {},
                                  std::uint64_t layer_mask = 0) const;
+    ResolvedSpokeRule query_min_resolved_spokes(int net_idx, int layer_idx,
+                                                std::string_view footprint_ref = {},
+                                                std::optional<Vec2> pos_um = std::nullopt) const;
 
     // Spatial rule-area and keepout queries
     std::size_t rule_area_count() const;
@@ -615,5 +638,23 @@ private:
     struct Impl;
     Impl* impl_ = nullptr;
 };
+
+// Net, net-class, and differential-pair selector extracted from a .kicad_dru condition.
+struct DruConditionNetSelector {
+    enum class Kind {
+        NetName,
+        NetClass,
+        DiffPair,
+    };
+
+    Kind kind = Kind::NetName;
+    std::string side;       // "A", "B", or "AB"
+    bool negated = false;   // true for != or unary !
+    std::string pattern;
+    std::string expression;
+};
+
+// Parse net, net-class, and differential-pair selectors from a .kicad_dru condition string.
+std::vector<DruConditionNetSelector> extract_dru_condition_net_selectors(std::string_view condition);
 
 }  // namespace kr

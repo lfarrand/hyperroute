@@ -28,6 +28,7 @@
 #include "kr/current_sizing.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/operating_power.hpp"
 
 namespace kr {
 
@@ -157,6 +158,7 @@ struct InferCircuitPart {
     InferPartKind kind = InferPartKind::Unknown;
     InferPartRatings ratings;
     std::vector<InferCircuitPin> pins;
+    FootprintPower footprint_power;
 };
 
 struct InferNetTreeEdge {
@@ -289,6 +291,7 @@ struct PartPowerEstimate {
     bool missing_switching_loss_term = false;
     std::string derivation;
     std::vector<std::string> assumptions;
+    OperatingPower operating_power;
 };
 
 struct CurrentInferReport {
