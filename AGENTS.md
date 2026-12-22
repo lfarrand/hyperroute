@@ -376,6 +376,8 @@ When reading the second suite:
   install, upgrade and delete there what the work needs, and reports each. From a Linux shell a
   Windows checkout can show every file as modified: compare with
   `-c core.autocrlf=true -c core.fileMode=false`. Never ask for a key, token or password.
+- **Do Linux clones, builds and tests in native WSL storage**, for example `~/hr-work/<task>`. Do not use
+  `/mnt/c`, `/mnt/d` or other Windows drive paths for them, because they make disk access slow.
 - **A shallow clone holds `main` only.** To look at another branch, fetch it by name:
   `git fetch --depth=30 origin "+refs/heads/NAME:refs/remotes/origin/NAME"`. Without that, a
   comparison against the branch fails or silently compares nothing.
