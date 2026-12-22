@@ -112,7 +112,8 @@ Usage:
   hyperroute --pcb-in board.kicad_pcb --floorplan-svg out.svg [--floorplan fp.json] [--report regions.json]
   hyperroute --pcb-in board.kicad_pcb --place missing|all [--place-only]
              [--place-weights inferred|uniform] [--place-seed N] [--floorplan fp.json]
-             [--place-rounds N] [--pcb-out out.kicad_pcb] [--place-report out.json]
+             [--place-rounds N] [--bypass-loops loops.json]
+             [--pcb-out out.kicad_pcb] [--place-report out.json]
   hyperroute --pcb-in new.kicad_pcb --reuse-layout old.kicad_pcb [--reuse-variant keep|pull|ignore]
              [--floorplan fp.json] [--pcb-out out.kicad_pcb] [--place-report delta.json]
   hyperroute --save-plan plan.json [options]
@@ -357,6 +358,8 @@ Options:
   --place-only           run placement and legality checks without routing or thermal solve
   --place-weights MODE   net weights for --place: inferred (default) or uniform
   --place-seed N         deterministic integer seed for --place (1..1000000000, default 1)
+  --bypass-loops FILE    with --place or --floorplan, read decoupling_loops from a JSON file or a routing plan,
+                         and try the loops with reserve_before_routing before the other nets
   --global-route         plan congestion-aware coarse corridors before detailed negotiation
                          (plan item 11, opt-in); --no-global-route turns it off
   --detour-retry         retry flagged routes after verification (default off)
@@ -2409,7 +2412,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string commutation_loops_path;
     std::string verify_against_input, eco_in_file;
     bool no_verify_against_input = false;
-    std::string floorplan_file, place_report_path, floorplan_svg;
+    std::string floorplan_file, place_report_path, floorplan_svg, bypass_loops_file;
     std::string_view preview_conflict;
     std::string reuse_file;
     std::string_view reuse_conflict, reuse_duplicate, reuse_missing_path;
@@ -3357,6 +3360,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             place_report_path = args[++i];
+            continue;
+        }
+        if (a == "--bypass-loops") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --bypass-loops needs a JSON file path\n";
+                return kExitUsage;
+            }
+            bypass_loops_file = args[++i];
             continue;
         }
         if (a == "--place-only") {
@@ -4712,6 +4723,15 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                "require --place missing|all or --floorplan\n";
         return kExitUsage;
     }
+    if (!bypass_loops_file.empty() && (!place_active || place_only)) {
+        err << "error: --bypass-loops requires --place missing|all or --floorplan, without --place-only\n";
+        return kExitUsage;
+    }
+    const auto print_bypass_trials = [&](const std::vector<BypassTrial>& trials) {
+        for (const auto& t : trials)
+            err << "bypass loop " << detail::single_line(t.loop) << ": " << bypass_outcome_name(t.outcome)
+                << (t.reason.empty() ? "" : ". ") << t.reason << "\n";
+    };
     if (place_active || preview_only) {
         if (pcb_in.empty()) {
             err << "error: " << (reuse ? "--reuse-layout" : "--place") << " requires --pcb-in <board.kicad_pcb>\n";
@@ -4747,6 +4767,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             protected_inputs.push_back(fs::path(reuse_file).replace_extension(".kicad_dru"));
         }
         if (!floorplan_file.empty()) protected_inputs.emplace_back(floorplan_file);
+        if (!bypass_loops_file.empty()) protected_inputs.emplace_back(bypass_loops_file);
         if (!currents_file.empty()) protected_inputs.emplace_back(currents_file);
         if (!plan_file.empty()) protected_inputs.emplace_back(plan_file);
         if (!opt.initial_session.empty()) protected_inputs.emplace_back(opt.initial_session);
@@ -4810,6 +4831,24 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
         }
 
+        std::vector<DecouplingLoopSpec> bypass_loops;
+        if (!bypass_loops_file.empty()) {
+            std::string text;
+            try {
+                text = read_file(bypass_loops_file);
+            } catch (const std::exception& e) {
+                err << "error: --bypass-loops '" << bypass_loops_file << "': " << e.what() << "\n";
+                return fail("input.read", bypass_loops_file, e.what());
+            }
+            std::vector<std::string> errors;
+            if (!parse_decoupling_loops_json(text, bypass_loops, errors)) {
+                for (const auto& e : errors)
+                    err << "error: --bypass-loops '" << detail::single_line(bypass_loops_file) << "': " << e << "\n";
+                fail("input.invalid", bypass_loops_file, errors.front());
+                return kExitUsage;
+            }
+        }
+
         KiCadPcb pcb_doc;
         KiCadDesignRules design_rules;
         try {
@@ -4861,6 +4900,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         lopt.enable_auto_planes = opt.auto_planes;
         lopt.router_options = opt;
         lopt.write_back_pcb = !pcb_out.empty();
+        lopt.decoupling_loops = std::move(bypass_loops);
 
         lopt.capture_floorplan_svg = !floorplan_svg.empty();
         auto write_svg = [&](const std::string& svg) {
@@ -4958,6 +4998,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
         }
 
+        for (const auto& round : lres.rounds) print_bypass_trials(round.bypass_trials);
         out << "place-route " << pcb_in_path.stem().string()
             << ": verdict=" << loop_verdict_name(lres.verdict)
             << ", rounds=" << lres.rounds_run << "/" << lres.max_rounds
@@ -5264,7 +5305,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (hole_head_clear_mm) uopt.board_audit.assembly_placement.hole_head_clear_mm = *hole_head_clear_mm;
         apply_cli_rule_floors_to_audit(false, design_rules, uopt);
         uopt.board_audit.net_bounds = std::move(net_bounds);
-        if (parsed_plan) uopt.board_audit.channels = parsed_plan->channels;
+        if (parsed_plan) {
+            uopt.board_audit.channels = parsed_plan->channels;
+            uopt.board_audit.decoupling_loops = parsed_plan->decoupling_loops;
+        }
         uopt.board_audit.commutation_loops.declared_loops = std::move(declared_commutation_loops);
 
         UnifiedAuditResult ures;
@@ -5799,6 +5843,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 }
                 prep.result.audit = detail::audit_copper(board, prep.result, route_opt);
             }
+            print_bypass_trials(prep.bypass_trials);
             res = prep.result;
             plan_exec_report = std::move(prep);
         } else {

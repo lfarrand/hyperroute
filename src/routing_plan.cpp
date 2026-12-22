@@ -1269,13 +1269,14 @@ void parse_decoupling_loops(const JsonValue& array, RoutingPlan& plan, std::vect
             else if (key == "cap_return_pad") read_string(v, kp, dl.cap_return_pad, errors);
             else if (key == "ic_return_pin") read_string(v, kp, dl.ic_return_pin, errors);
             else if (key == "max_loop_mm") read_double(v, kp, dl.max_loop_mm, errors);
+            else if (key == "reserve_before_routing") read_bool(v, kp, dl.reserve_before_routing, errors);
             else if (key == "max_detour_ratio") {
                 double r = 0.0;
                 if (read_double(v, kp, r, errors)) dl.max_detour_ratio = r;
             } else {
                 push_unknown_key(errors, kp, v, "decoupling_loop field", key,
                                  {"name", "role", "ic_supply_pin", "cap_supply_pad", "cap_return_pad",
-                                  "ic_return_pin", "max_loop_mm", "max_detour_ratio"});
+                                  "ic_return_pin", "max_loop_mm", "max_detour_ratio", "reserve_before_routing"});
             }
         }
     }
@@ -2268,11 +2269,14 @@ void unite_zone_components(const Board& board, const Board& written, const Route
 
 std::pair<int, int> measure_board_connectivity(const Board& board, const RouteResult& result,
                                                std::vector<int>* per_net_conn = nullptr,
-                                               std::vector<int>* per_net_routed = nullptr) {
+                                               std::vector<int>* per_net_routed = nullptr,
+                                               std::vector<int>* pad_groups = nullptr) {
     const Board written = detail::board_as_written(board, result);
     const std::size_t n_nets = board.nets.size();
     if (per_net_conn) per_net_conn->assign(n_nets, 0);
     if (per_net_routed) per_net_routed->assign(n_nets, 0);
+    if (pad_groups) pad_groups->assign(board.pads.size(), -1);
+    int group_base = 0;  // Item numbers start again for each net. Pad groups must not.
 
     auto layer_span = [](int layer) -> LayerSpan {
         return layer < 0 ? LayerSpan{-1, -1} : LayerSpan{layer, layer};
@@ -2391,6 +2395,15 @@ std::pair<int, int> measure_board_connectivity(const Board& board, const RouteRe
             if (pz.net != static_cast<int>(ni) || pz.outline_dsn.size() < 3) continue;
             unite_zone_components(board, written, result, ni, pz.layer, Shape::polygon(pz.outline_dsn),
                                   pz.clearance_um, pz.min_thickness_um, items, unite);
+        }
+
+        if (pad_groups) {
+            for (std::size_t pk = 0; pk < on_board_pads.size(); ++pk) {
+                const int item = first_pad_item[pk];
+                (*pad_groups)[static_cast<std::size_t>(on_board_pads[pk])] =
+                    group_base + (item < 0 ? static_cast<int>(items.size() + pk) : find(item));
+            }
+            group_base += static_cast<int>(items.size() + on_board_pads.size());
         }
 
         std::set<int> roots;
@@ -2716,21 +2729,6 @@ ViolationKey make_violation_key(const Violation& v) {
     int b = v.net_b;
     if (a > b) std::swap(a, b);
     return {a, b, std::llround(v.where.x * 100.0), std::llround(v.where.y * 100.0), v.what};
-}
-
-int count_new_violations(const std::vector<Violation>& before, const std::vector<Violation>& after) {
-    std::map<ViolationKey, int> counts;
-    for (const Violation& v : before) ++counts[make_violation_key(v)];
-    int added = 0;
-    for (const Violation& v : after) {
-        auto it = counts.find(make_violation_key(v));
-        if (it != counts.end() && it->second > 0) {
-            --it->second;
-        } else {
-            ++added;
-        }
-    }
-    return added;
 }
 
 // Apply the scale to the copper rule before the router adds its safety margins.
@@ -4461,6 +4459,7 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
             if (!dl.name.empty()) os << ", \"name\": " << json_escape(dl.name);
             if (!dl.role.empty()) os << ", \"role\": " << json_escape(dl.role);
             if (dl.max_detour_ratio) os << ", \"max_detour_ratio\": " << json_double(*dl.max_detour_ratio);
+            if (dl.reserve_before_routing) os << ", \"reserve_before_routing\": true";
             os << "}";
         }
         os << "\n  ],\n";
@@ -5030,6 +5029,27 @@ RoutingPlan make_power_plane_autoroute_plan(std::vector<std::string> plane_specs
 // Metrics computation and pipeline orchestrator
 // ---------------------------------------------------------------------------
 
+int detail::count_new_violations(const std::vector<Violation>& before, const std::vector<Violation>& after) {
+    std::map<ViolationKey, int> counts;
+    for (const Violation& v : before) ++counts[make_violation_key(v)];
+    int added = 0;
+    for (const Violation& v : after) {
+        auto it = counts.find(make_violation_key(v));
+        if (it != counts.end() && it->second > 0) {
+            --it->second;
+        } else {
+            ++added;
+        }
+    }
+    return added;
+}
+
+std::vector<int> detail::joined_pad_groups(const Board& board, const RouteResult& result) {
+    std::vector<int> groups;
+    measure_board_connectivity(board, result, nullptr, nullptr, &groups);
+    return groups;
+}
+
 StageMetrics compute_stage_metrics(const Board& board, const RouteResult& result, const RouterOptions& verify_opt,
                                    std::vector<Violation>* out_violations) {
     StageMetrics m;
@@ -5093,8 +5113,105 @@ void RoutingPlanRunner::set_stage_id_handler(std::string stage_id, PlanStageHand
     id_handlers_.emplace_back(std::move(stage_id), std::move(handler));
 }
 
+namespace {
+
+// Copy the rules of the plan that apply to each stage and to the checks.
+void add_plan_rules(const RoutingPlan& plan, RouterOptions& options) {
+    for (const auto& fam : plan.zone_families) {
+        options.zone_families.push_back(fam);
+    }
+    for (const auto& pattern : plan.no_neckdown_classes) {
+        auto& classes = options.no_neckdown_classes;
+        if (std::find(classes.begin(), classes.end(), pattern) == classes.end()) classes.push_back(pattern);
+    }
+    if (!plan.sense_taps.empty()) {
+        options.sense_taps = plan.sense_taps;
+    }
+    if (!plan.gate_loops.empty()) options.gate_loops = plan.gate_loops;
+}
+
+// The reservation obeys the net selection and the protected nets of the route stages.
+RouterOptions bypass_options(const Board& board, const RoutingPlan& plan, const RouterOptions& base) {
+    RouterOptions options = base;
+    add_plan_rules(plan, options);
+    std::vector<std::string> selected;
+    bool all_filtered = true;
+    for (const auto& stage : plan.stages) {
+        const auto* route = std::get_if<RouteStageParams>(&stage.params);
+        if (!stage.enabled || !route) continue;
+        expand_net_patterns(board, route->protect_nets, options.protected_nets, /*include_unmatched=*/false);
+        expand_net_patterns(board, route->net_patterns, selected);
+        if (route->net_patterns.empty()) all_filtered = false;
+    }
+    if (all_filtered && !selected.empty()) {
+        options.only_nets = std::move(selected);
+        options.only_parts.clear();
+    }
+    return options;
+}
+
+// Give the cause if a trial fails a plan check that the best run passed.
+std::string plan_regression(const PlanExecutionReport& best, const PlanExecutionReport& trial) {
+    if (!trial.validation_errors.empty()) return trial.validation_errors.front().message;
+    for (std::size_t i = 0; i < trial.stages.size(); ++i) {
+        const auto& was = best.stages[i];
+        const auto& now = trial.stages[i];
+        if ((was.ok && !now.ok) || (!was.rolled_back && now.rolled_back) || (!was.skipped && now.skipped))
+            return "Stage " + now.id + " fails in the trial";
+    }
+    for (std::size_t i = 0; i < trial.pin_audits.size(); ++i)
+        if (trial.pin_audits[i].violations.size() > best.pin_audits[i].violations.size())
+            return "The trial breaks a pin constraint on net " + trial.pin_audits[i].net;
+    const auto taps = [](const PlanExecutionReport& r) {
+        return r.sense_tap_audit.total_tap_violations() + r.sense_tap_audit.total_quiet_violations();
+    };
+    if (taps(trial) > taps(best)) return "The trial breaks a sense tap rule";
+    if (trial.rule_checks.failed() && !best.rule_checks.failed()) return "The trial breaks a fab rule";
+    return {};
+}
+
+}  // namespace
+
 PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan& plan) const {
     const auto t_start = std::chrono::steady_clock::now();
+    PlanExecutionReport report = run_stages(board, plan, nullptr);
+    if (!wants_bypass_reserve(plan.decoupling_loops) || !report.validation_errors.empty()) return report;
+
+    RoutingPlan trial_plan = plan;
+    if (board.fixed_wires.empty() && board.fixed_vias.empty()) {
+        // The held copper is the only fixed copper. The router must join it to the other pads.
+        for (auto& stage : trial_plan.stages)
+            if (auto* route = std::get_if<RouteStageParams>(&stage.params)) route->incremental = IncrementalMode::Auto;
+    }
+    RoutingPlanRunner runner = *this;
+    runner.options_.base_options.live = false;
+    runner.options_.base_options.live_view = nullptr;
+
+    PlanExecutionReport trial;
+    BypassHooks hooks;
+    hooks.route = [&](const BypassCopper& held, RouteResult& out) {
+        trial = runner.run_stages(board, trial_plan, &held);
+        out = trial.result;
+        return plan_regression(report, trial);
+    };
+    hooks.keep = [&] {
+        // The trial loop already updated report.result.
+        trial.result = std::move(report.result);
+        report = std::move(trial);
+    };
+    auto trials = run_bypass_trials(board, bypass_options(board, plan, options_.base_options), plan.decoupling_loops,
+                                    report.result, hooks);
+    report.bypass_trials = std::move(trials);
+    report.total_seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start).count();
+    return report;
+}
+
+PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const RoutingPlan& plan,
+                                                  const BypassCopper* held) const {
+    const auto t_start = std::chrono::steady_clock::now();
+    Board work;
+    if (held) work = detail::board_with_held(input, *held);
+    const Board& board = held ? work : input;
     PlanExecutionReport report;
     report.schema_version = kPlanReportSchemaVersion;
     report.plan_name = plan.name;
@@ -5115,17 +5232,16 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
             policy.max_step = EscalationStep::FabFloorStepDown;
         }
     }
-    for (const auto& fam : plan.zone_families) {
-        active_options.zone_families.push_back(fam);
+    add_plan_rules(plan, active_options);
+    if (wants_bypass_reserve(plan.decoupling_loops)) {
+        if (needs_native_board(plan))
+            push_err(report.validation_errors, "decoupling_loops",
+                     "reserve_before_routing cannot run with a native stage.");
+        // A checkpoint of the control could replace a kept trial.
+        if (active_options.checkpoint || active_options.on_checkpoint)
+            push_err(report.validation_errors, "decoupling_loops",
+                     "reserve_before_routing cannot run with a checkpoint.");
     }
-    for (const auto& pattern : plan.no_neckdown_classes) {
-        auto& classes = active_options.no_neckdown_classes;
-        if (std::find(classes.begin(), classes.end(), pattern) == classes.end()) classes.push_back(pattern);
-    }
-    if (!plan.sense_taps.empty()) {
-        active_options.sense_taps = plan.sense_taps;
-    }
-    if (!plan.gate_loops.empty()) active_options.gate_loops = plan.gate_loops;
     // A second route stage can replace only part of a net. A single disclosure
     // cannot identify which copper each pass kept.
     if (active_options.escalation.mode == EscalationMode::Disclosed &&
@@ -5354,7 +5470,7 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
             any_verify_failed = true;
         }
 
-        const int new_drc_count = count_new_violations(current_violations, after_violations);
+        const int new_drc_count = detail::count_new_violations(current_violations, after_violations);
         std::string rollback_reason;
         if (srep.rollback_on_regression) {
             if (!outcome.ok) {
@@ -5428,7 +5544,14 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
         report.stages.push_back(std::move(srep));
     }
 
-    sync_result_connectivity_counts(board, active_result);
+    if (held) {
+        if (auto error = detail::adopt_held(input, *held, active_result); !error.empty()) {
+            push_err(report.validation_errors, "decoupling_loops", std::move(error));
+            return report;
+        }
+        current_metrics = compute_stage_metrics(input, active_result, active_options, &current_violations);
+    }
+    sync_result_connectivity_counts(input, active_result);
     report.stopped_early = active_result.stopped_early || any_stopped_early;
     report.final_metrics = current_metrics;
     report.result = std::move(active_result);
@@ -5441,7 +5564,7 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
 
     bool pin_failure = false;
     if (!bound.empty()) {
-        const auto written = detail::board_as_written(board, report.result);
+        const auto written = detail::board_as_written(input, report.result);
         for (const auto& pins : bound) {
             auto audit = detail::audit_pins(written, report.result, plan.pin_constraints[pins.constraint],
                                             pin_trees[pins.net], pins);
@@ -5450,11 +5573,11 @@ PlanExecutionReport RoutingPlanRunner::run(const Board& board, const RoutingPlan
         }
     }
     if (!plan.sense_taps.empty() || !plan.decoupling_loops.empty()) {
-        const auto written = detail::board_as_written(board, report.result);
+        const auto written = detail::board_as_written(input, report.result);
         report.sense_tap_audit =
             detail::audit_sense_taps_written(written, report.result, plan.sense_taps, plan.decoupling_loops);
     }
-    report.rule_checks = check_fab_rules(board, report.result, active_options);
+    report.rule_checks = check_fab_rules(input, report.result, active_options);
     if (current_metrics.drc_violations > 0 || report.rule_checks.failed() ||
         report.sense_tap_audit.total_tap_violations() > 0 || report.sense_tap_audit.total_quiet_violations() > 0) {
         report.verdict = PlanVerdict::DrcFailed;
@@ -5595,6 +5718,9 @@ std::string format_plan_report_json(const PlanExecutionReport& report, bool incl
     if (!report.sense_tap_audit.empty()) {
         os << "  \"sense_tap_audit\": " << format_sense_tap_audit_json(report.sense_tap_audit) << ",\n";
     }
+    if (!report.bypass_trials.empty()) {
+        os << "  \"bypass_trials\": " << format_bypass_trials_json(report.bypass_trials) << ",\n";
+    }
     os << "  \"validation_errors\": [";
     if (!report.validation_errors.empty()) os << "\n";
     for (std::size_t i = 0; i < report.validation_errors.size(); ++i) {
@@ -5708,6 +5834,45 @@ bool parse_diff_channel_specs_json(std::string_view json_text,
         return false;
     }
     return true;
+}
+
+bool parse_decoupling_loops_json(std::string_view json_text, std::vector<DecouplingLoopSpec>& out_loops,
+                                 std::vector<std::string>& out_errors) {
+    out_loops.clear();
+    out_errors.clear();
+    std::vector<PlanValidationError> errors;
+    RoutingPlan plan;
+    JsonValue root;
+    JsonParser parser(json_text);
+    if (parser.parse(root, errors)) {
+        const auto has = [&](const char* key) {
+            return std::find(root.obj_keys.begin(), root.obj_keys.end(), key) != root.obj_keys.end();
+        };
+        if (has("stages") || has("kind")) {
+            auto parsed = parse_routing_plan_json(json_text);
+            errors = std::move(parsed.errors);
+            plan.decoupling_loops = std::move(parsed.plan.decoupling_loops);
+        } else if (!has("schema_version") || !has("decoupling_loops")) {
+            push_err(errors, "$", "expected an object with schema_version and decoupling_loops", &root);
+        } else {
+            for (std::size_t i = 0; i < root.obj_keys.size(); ++i) {
+                const auto& key = root.obj_keys[i];
+                const auto& value = root.obj_vals[i];
+                int version = 0;
+                if (key == "decoupling_loops") {
+                    parse_decoupling_loops(value, plan, errors);
+                } else if (key != "schema_version") {
+                    push_unknown_key(errors, key, value, "top-level key", key, {"schema_version", "decoupling_loops"});
+                } else if (read_int(value, key, version, errors) && version != 1) {
+                    push_err(errors, key, "unsupported schema_version " + std::to_string(version), &value);
+                }
+            }
+            if (errors.empty()) validate_sense_taps(plan, errors);
+        }
+    }
+    for (const auto& e : errors) out_errors.push_back(e.format());
+    if (errors.empty()) out_loops = std::move(plan.decoupling_loops);
+    return errors.empty();
 }
 
 }  // namespace kr

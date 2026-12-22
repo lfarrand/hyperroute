@@ -31,6 +31,7 @@ add_executable(kr_tests
   test_thermal_sublayers.cpp
   test_vmin_signoff.cpp
   test_sense_tap.cpp
+  test_bypass_reserve.cpp
   test_length_match.cpp
   test_antipad_sliver_audit.cpp
   test_commutation_loop.cpp
