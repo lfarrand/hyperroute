@@ -85,6 +85,7 @@ add_executable(kr_tests
   test_power_stage_pours.cpp
   test_ccd_domains.cpp
   test_via_spans.cpp
+  test_large_board_regions.cpp
   test_existing_normalize.cpp
   test_routing_plan.cpp
   test_optional_modes_182.cpp
@@ -199,6 +200,9 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_graphic_keepouts COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_graphic_keepouts.py)
   set_tests_properties(python_graphic_keepouts PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
 
+  # Plan item 231: the small copies of the rejected large-board regions.
+  add_test(NAME python_large_board_regions COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_large_board_regions.py)
+  set_tests_properties(python_large_board_regions PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Steps 08/14 (ulx3s): matched DRC identities and clean-room reproductions (live KiCad checks when available).
   add_test(NAME python_ulx3s_drc_repros COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ulx3s_drc_repros.py)
   # Check the phase ledger and reserve experiment against malformed and rejected captures.

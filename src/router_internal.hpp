@@ -3356,6 +3356,8 @@ public:
     bool prepare_for_test(RouteResult& res);
     // The regression test supplies a tree before the parallel pass removes vias.
     friend struct ViaReductionTest;
+    // The regression test for plan item 231 supplies a tree that has a free end.
+    friend struct FreeEndTest;
     // Tests only: run spread_history on a prepared router and copy out hist_.
     bool probe_spread_history(RouteResult& res, const std::vector<std::pair<int, std::vector<int>>>& found, float step,
                               std::vector<float>& hist_out);
@@ -3425,6 +3427,9 @@ private:
     // ------------------------------------------------------------- export
     void export_result(RouteResult& res);
     void export_copper(std::size_t ni, const NetState& st, NetRoute& out) const;
+    // Copy the net's connections to `out` without their free ends. False (and no copy) when the
+    // net has no free end.
+    bool trim_free_ends(int net, const std::vector<Conn>& conns, std::vector<Conn>& out) const;
 
     // Why a net is incomplete: one (pad index, reason) per pad the routing doesn't join.
     std::vector<std::pair<std::size_t, std::string>> pad_reasons(int net, const std::vector<uint8_t>& joined) const;

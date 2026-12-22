@@ -1236,11 +1236,127 @@ void GridRouter::export_result(RouteResult& res) {
     }
 }
 
+// A connection ends on a pad or on the tree of its net. clean_seed() can keep a connection and
+// drop the one that it ended on. That leaves a free end, which KiCad reports as an open track end
+// (plan item 231). Cut each free end back to the last node that a pad or another connection
+// holds. No pad loses its connection.
+bool GridRouter::trim_free_ends(int net, const std::vector<Conn>& conns, std::vector<Conn>& out) const {
+    const NetPlan& p = plans_[net];
+    // The far end of a fan-out stub is in the pour. A pour of the net can also hold a track.
+    if (conns.empty() || p.fanout ||
+        std::any_of(b_.planes.begin(), b_.planes.end(), [&](const Plane& pl) { return pl.net == net; }))
+        return false;
+    std::unordered_set<int> pad_nodes;
+    for (const auto& t : p.terms) pad_nodes.insert(t.begin(), t.end());
+    // A connection of one node makes no copper, so it holds nothing and cannot have a free end.
+    if (std::all_of(conns.begin(), conns.end(), [&](const Conn& c) {
+            return c.nodes.size() < 2 || (pad_nodes.contains(c.nodes.front()) && pad_nodes.contains(c.nodes.back()));
+        }))
+        return false;
+
+    auto is_via = [&](const Conn& c, std::size_t k) { return node_l(c.nodes[k]) != node_l(c.nodes[k + 1]); };
+    auto via_of = [&](const Conn& c, std::size_t k) -> const ViaPadstack* {
+        const int ps = resolve_conn_via_padstack(net, c, k, node_l(c.nodes[k]), node_l(c.nodes[k + 1]));
+        return ps >= 0 && static_cast<std::size_t>(ps) < b_.vias.size() ? &b_.vias[static_cast<std::size_t>(ps)] : nullptr;
+    };
+    // How many connections have copper at each node. A via also has copper between its two nodes
+    // and, for a through via, on the layers past them.
+    std::unordered_map<int, int> uses;
+    auto count_via = [&](const Conn& c, std::size_t k, int delta) {
+        const ViaPadstack* via = is_via(c, k) ? via_of(c, k) : nullptr;
+        if (!via) return;
+        const LayerSpan span = effective_via_span(b_, *via);
+        const int n = c.nodes[k];
+        for (int l = 0; l < nl_; ++l)
+            if (l != node_l(n) && l != node_l(c.nodes[k + 1]) && via_touches_layer(span, l))
+                uses[static_cast<int>(idx(l, node_x(n), node_y(n)))] += delta;
+    };
+    struct Range {
+        std::size_t lo = 0, hi = 0;  // the first and last node that stay
+    };
+    std::vector<Range> keep(conns.size());
+    for (std::size_t i = 0; i < conns.size(); ++i) {
+        const Conn& c = conns[i];
+        if (c.nodes.size() < 2) continue;
+        keep[i].hi = c.nodes.size() - 1;
+        for (std::size_t k = 0; k < c.nodes.size(); ++k) {
+            ++uses[c.nodes[k]];
+            if (k + 1 < c.nodes.size()) count_via(c, k, +1);
+        }
+    }
+    auto touches_pad = [&](Vec2 pos, double radius, auto&& on_layer) {
+        const auto& pads = b_.nets[static_cast<std::size_t>(net)].pads;
+        for (std::size_t k = 0; k < pads.size(); ++k) {
+            if (p.off(k)) continue;
+            for (const auto& cs : b_.pads[static_cast<std::size_t>(pads[k])].copper)
+                if (on_layer(cs.layer) && dist_point_shape(pos, cs.shape) <= radius + 1e-6) return true;
+        }
+        return false;
+    };
+    // `next` is the node beside the end, and `step` the first node of the transition between them.
+    auto held = [&](const Conn& c, std::size_t end, std::size_t next, std::size_t step) {
+        const int n = c.nodes[end], l = node_l(n);
+        if (pad_nodes.contains(n) || uses[n] > 1) return true;
+        const Vec2 pos = center(node_x(n), node_y(n));
+        if (!is_via(c, step)) {
+            const bool narrow = (c.narrow[end] || c.narrow[next]) && !policy_.is_neckdown_forbidden(net);
+            const double w = narrow ? w_def_ : net_layer_width(net, l, false);
+            return touches_pad(pos, w / 2, [&](int pl) { return pl == -1 || pl == l; });
+        }
+        const ViaPadstack* via = via_of(c, step);
+        if (!via) return true;
+        const LayerSpan span = effective_via_span(b_, *via);
+        for (int vl = 0; vl < nl_; ++vl) {
+            const int m = static_cast<int>(idx(vl, node_x(n), node_y(n)));
+            if (vl != node_l(c.nodes[next]) && via_touches_layer(span, vl) && (pad_nodes.contains(m) || uses[m] > 1))
+                return true;
+        }
+        return touches_pad(pos, via->diameter / 2, [&](int pl) { return via_touches_layer(span, pl); });
+    };
+    bool cut = false;
+    for (bool again = true; again;) {
+        again = false;
+        for (std::size_t i = 0; i < conns.size(); ++i) {
+            const Conn& c = conns[i];
+            Range& r = keep[i];
+            while (r.lo < r.hi) {
+                const bool front = !held(c, r.lo, r.lo + 1, r.lo);
+                if (!front && held(c, r.hi, r.hi - 1, r.hi - 1)) break;
+                const std::size_t step = front ? r.lo : r.hi - 1;
+                --uses[c.nodes[front ? r.lo : r.hi]];
+                count_via(c, step, -1);
+                if (front) ++r.lo;
+                else --r.hi;
+                if (r.lo == r.hi) --uses[c.nodes[r.lo]];
+                cut = again = true;
+            }
+        }
+    }
+    if (!cut) return false;
+    out.clear();
+    for (std::size_t i = 0; i < conns.size(); ++i) {
+        const Conn& c = conns[i];
+        const auto lo = static_cast<std::ptrdiff_t>(keep[i].lo), hi = static_cast<std::ptrdiff_t>(keep[i].hi);
+        if (c.nodes.size() >= 2 && lo == hi) continue;
+        Conn t;
+        t.nodes.assign(c.nodes.begin() + lo, c.nodes.begin() + hi + 1);
+        t.narrow.assign(c.narrow.begin() + lo, c.narrow.begin() + hi + 1);
+        if (c.via_padstacks.size() == c.nodes.size()) {
+            t.via_padstacks.assign(c.via_padstacks.begin() + lo, c.via_padstacks.begin() + hi + 1);
+            t.via_padstacks.back() = -1;
+        }
+        out.push_back(std::move(t));
+    }
+    return true;
+}
+
 // Candidate routes and the final session must use the same neck-downs, via spans and junctions.
 void GridRouter::export_copper(std::size_t ni, const NetState& st, NetRoute& out) const {
     const NetPlan& p = plans_[ni];
     std::set<int> keep(st.junctions.begin(), st.junctions.end());
-    for (const auto& c : st.conns) {
+    std::vector<Conn> trimmed;
+    const bool cut = trim_free_ends(static_cast<int>(ni), st.conns, trimmed);
+    for (const auto& c : cut ? trimmed : st.conns) {
         std::vector<int> run;
         std::vector<uint8_t> nar;
         auto flush = [&]() {
