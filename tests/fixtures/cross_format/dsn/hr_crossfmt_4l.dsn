@@ -1,0 +1,135 @@
+(pcb hr_crossfmt_4l.dsn
+  (parser
+    (string_quote ")
+    (space_in_quoted_tokens on)
+    (host_cad "hyperroute_crossfmt_fixture")
+    (host_version "1.0")
+  )
+  (resolution um 10)
+  (unit um)
+  (structure
+    (layer F.Cu (type signal))
+    (layer In1.Cu (type signal))
+    (layer In2.Cu (type signal))
+    (layer B.Cu (type signal))
+    (boundary
+      (path pcb 0  0 0  24000 0  24000 16000  0 16000  0 0)
+    )
+    (keepout ""
+      (polygon signal 0  10500 9500  13500 9500  13500 12500  10500 12500  10500 9500)
+    )
+    (via "Via[0-3]_600:300_um")
+    (rule
+      (width 200)
+      (clearance 200)
+    )
+  )
+  (placement
+    (component U1_PKG
+      (place U1 5000 7000 front 0)
+    )
+    (component U2_PKG
+      (place U2 19000 7000 back 0)
+    )
+    (component R1_PKG
+      (place R1 17000 5500 front 0)
+    )
+  )
+  (library
+    (image U1_PKG
+      (pin SMD_1000x800 1 0 -3000)
+      (pin SMD_1000x800 2 0 0)
+      (pin SMD_1000x800 3 0 3000)
+      (pin TH_1400_700 4 0 6000)
+    )
+    (image U2_PKG
+      (pin SMD_1000x800 1 -500 -3000)
+      (pin SMD_1000x800 2 500 3000)
+      (pin TH_1400_700 3 0 6000)
+    )
+    (image R1_PKG
+      (pin SMD_1000x800 1 0 1500)
+      (pin SMD_1000x800 2 0 -1500)
+    )
+    (padstack SMD_1000x800
+      (shape (rect F.Cu -500 -400 500 400))
+      (attach off)
+    )
+    (padstack TH_1400_700
+      (shape (circle F.Cu 1400 0 0))
+      (shape (circle In1.Cu 1400 0 0))
+      (shape (circle In2.Cu 1400 0 0))
+      (shape (circle B.Cu 1400 0 0))
+      (attach off)
+    )
+    (padstack "Via[0-3]_600:300_um"
+      (shape (circle F.Cu 600 0 0))
+      (shape (circle In1.Cu 600 0 0))
+      (shape (circle In2.Cu 600 0 0))
+      (shape (circle B.Cu 600 0 0))
+      (attach off)
+    )
+    (padstack "Via[0-1]_450:200_um"
+      (shape (circle F.Cu 450 0 0))
+      (shape (circle In1.Cu 450 0 0))
+      (attach off)
+    )
+  )
+  (network
+    (net PWR_3V3
+      (pins U1-4 U2-3 R1-2)
+    )
+    (net SIG_A
+      (pins U1-1 U2-1)
+    )
+    (net SIG_B
+      (pins U1-3 U2-2)
+    )
+    (net SIG_LOCKED
+      (pins U1-2 R1-1)
+    )
+    (class Default SIG_A SIG_B SIG_LOCKED
+      (circuit
+        (use_via "Via[0-3]_600:300_um")
+      )
+      (rule
+        (width 200)
+        (clearance 200)
+      )
+    )
+    (class Power PWR_3V3
+      (circuit
+        (use_via "Via[0-3]_600:300_um")
+      )
+      (rule
+        (width 300)
+        (clearance 250)
+      )
+    )
+  )
+  (wiring
+    (wire
+      (path F.Cu 200  5000 7000  9000 7000)
+      (net SIG_LOCKED)
+      (type protect)
+    )
+    (wire
+      (path In1.Cu 200  9000 7000  14000 7000)
+      (net SIG_LOCKED)
+      (type protect)
+    )
+    (wire
+      (path F.Cu 200  14000 7000  17000 7000)
+      (net SIG_LOCKED)
+      (type protect)
+    )
+    (via "Via[0-1]_450:200_um" 9000 7000
+      (net SIG_LOCKED)
+      (type protect)
+    )
+    (via "Via[0-1]_450:200_um" 14000 7000
+      (net SIG_LOCKED)
+      (type protect)
+    )
+  )
+)

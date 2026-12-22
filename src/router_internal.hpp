@@ -95,6 +95,9 @@ namespace kr::grid_router {
 struct LiveRayTiles;
 #endif
 
+// Use the verifier's options, which already include the safety margin.
+bool retry_detour(const Board& board, RouteResult& result, int net, const RouterOptions& opt);
+
 using detail::SpatialIndex;
 using detail::StaticItem;
 
@@ -822,8 +825,22 @@ private:
     void partial_exact_via_remove(int net);
     struct RepairOverlay;
     struct Ctx;
+    struct QuietForbidGuard;
+    struct QuietViaObstacle {
+        Shape shape;
+        Box bounds;
+        LayerSpan layers;
+        double clearance;
+    };
+    bool quiet_via_blocked(const Ctx& cx, Vec2 pos, LayerSpan span, double diameter) const;
+    bool quiet_via_blocked(const Ctx& cx, int net, int x, int y) const;
     float soft_keep_away_penalty(int net, int layer, int x, int y, Ctx& cx) const;
     void route_kelvin_net_work(Ctx& cx, int net);
+    void bar_quiet_keep_away_envelopes(Ctx& cx, int net,
+                                       const std::vector<detail::PolicyContext::QuietRuleResolved>& rules,
+                                       const std::vector<int>& exempt_nodes,
+                                       std::vector<int>& temp_barred, bool had_forbid) const;
+    void route_sense_tap_net_work(Ctx& cx, int net);
     bool partial_via_exact_conflict(int net, const PartialViaInfo& pv, int x, int y, double extra_margin,
                                     const Ctx* cx = nullptr) const;
     bool partial_via_only_exact_conflict(int net, const PartialViaInfo& pv, int x, int y, double extra_margin,
@@ -1092,6 +1109,7 @@ private:
         // searches again (see bar_reverse_conflicts).
         detail::PagedGrid3D<uint32_t> forbid;
         uint32_t forbid_gen = 0;
+        std::vector<QuietViaObstacle> quiet_via_obstacles;
         bool forbid_on = false;
         bool forbid_any = false;  // something is barred in this series (see may_mark_unreachable)
         detail::RadixHeap heap;  // open list (detail::heap_key)
@@ -3099,8 +3117,17 @@ private:
     bool try_witnessed_net(Ctx& cx, int net, long long budget_end);
     long long count_walled_in_pins(Ctx& cx, const int bx[4], int skip_net);
     int witnessed_repair_pass(Ctx& cx, const std::vector<int>& order, int round);
+    bool repair_candidate(Ctx& cx, int n, const int* box, bool share, long long cap, NetState& candidate);
+    bool shove_eligible(int n) const;
+    std::vector<NetState> shove_choices(int n, const int box[4]) const;
+    bool try_shove(RouteResult& res, int target, NetState witness);
+    void shove_pass(RouteResult& res);
+    friend struct ShoveTest;
     void conflict_repair_pass(RouteResult& res);
+    void attach_conflict_repair_explanations(RouteResult& res);
+    std::vector<ScopedUnroutedCore> conflict_repair_cores_;
     friend struct ConflictRepairTest;
+    friend struct SenseTapRepairTest;
 
     // ------------------------------------------------ plan item 13 (router_speculate.cpp)
     // The second chance and repair take the incomplete nets one at a time, and most attempts
@@ -3425,7 +3452,14 @@ private:
     // Conflicts of a candidate path of `net` (unstamped) against the other nets' copper, and
     // which nets cause them: a net blocks a vertex if removing its stamp lowers the count of
     // any cell in that vertex's conflict disk.
-    void explain_path(int net, const std::vector<int>& path, const std::vector<uint8_t>& narrow, UnroutedExplain& e);
+    void explain_path(int net, const std::vector<int>& path, const std::vector<uint8_t>& narrow, UnroutedExplain& e,
+                      std::vector<ContendedResource>* grid_cells = nullptr);
+
+    // Plan item 130: build a bounded-window minimal UNSAT core (or explicit stated reason)
+    // for one open pad without modifying any routed copper or permanent NetState.
+    void explain_scoped_window_core(int net, std::size_t pad_idx, const std::vector<int>& tree,
+                                    const std::vector<int>& path, const std::vector<uint8_t>& narrow,
+                                    UnroutedExplain& e, const std::vector<ContendedResource>& grid_cells);
 
     // The reverse direction: other nets' vertices the path would put in conflict. Where the
     // path crosses a net this mirrors explain_path; where a net's conflict disk reaches

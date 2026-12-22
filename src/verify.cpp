@@ -39,6 +39,18 @@ std::string describe(const Board& b, const std::string& what, int na, int nb) {
     return ss.str();
 }
 
+int common_layer(LayerSpan a, LayerSpan b) {
+    const int first = std::max(a.from, b.from);
+    return first == std::min(a.to, b.to) ? first : -1;
+}
+
+// KiCad identifies a pad by its pin origin. A polygon has no centre in Shape::a.
+std::optional<Vec2> item_origin(const Board& b, int pad_index, const Shape& shape, bool pad) {
+    if (pad_index >= 0) return b.pads[static_cast<std::size_t>(pad_index)].pos;
+    if (pad || shape.kind == Shape::Kind::Polygon) return std::nullopt;
+    return shape.a;
+}
+
 // Span-aware static and routed items used only when a board declares partial-span vias or
 // active ViaSpanRules. Legacy through-via-only boards bypass all of this with zero overhead.
 struct SpanStaticItem {
@@ -461,6 +473,10 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                     std::ostringstream ss;
                     ss << "clearance " << d << " um < " << need << " um";
                     out.push_back({describe(b, ss.str(), it.net, s.net), it.net, s.net, it.shape.a});
+                    if (s.kind == StaticItem::Kind::FixedCopper || (s.kind == StaticItem::Kind::Pad && !s.pad_hole))
+                        out.back().clearance = ClearanceMeasurement{
+                            d, item_origin(b, s.pad_index, s.shape, s.kind == StaticItem::Kind::Pad),
+                            common_layer(it.span, s.span)};
                 } else if (drill_hit && it.via && it.drill > 0 && s.kind != StaticItem::Kind::Edge &&
                            s.kind != StaticItem::Kind::ViaKeepout && s.kind != StaticItem::Kind::WireKeepout &&
                            s.kind != StaticItem::Kind::MaskKeepout &&
@@ -540,7 +556,8 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                 if (too_close(d, need, kTol)) {
                     std::ostringstream ss;
                     ss << "clearance " << d << " um < " << need << " um";
-                    out.push_back({describe(b, ss.str(), a.net, o.net), a.net, o.net, a.shape.a});
+                    out.push_back({describe(b, ss.str(), a.net, o.net), a.net, o.net, a.shape.a,
+                                   ClearanceMeasurement{d, o.shape.a, common_layer(a.span, o.span)}});
                 }
             });
         }
@@ -559,6 +576,7 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
 
     detail::check_mask_claims(b, r, opt, out);
     if (pol_on && pol->kelvin_active) detail::audit_kelvin_routes(b, r, *pol, &out);
+    if (!opt.sense_taps.empty()) detail::audit_sense_taps_board_into_violations(b, r, opt.sense_taps, out);
     return out;
 }
 }  // namespace
@@ -726,6 +744,10 @@ void detail::StaticChecker::check(int net, int layer, bool via, const Shape& sha
             std::ostringstream ss;
             ss << "clearance " << d << " um < " << need << " um";
             out.push_back({describe(b, ss.str(), net, s.net), net, s.net, shape.a});
+            if (s.kind == StaticItem::Kind::FixedCopper || (s.kind == StaticItem::Kind::Pad && !s.pad_hole))
+                out.back().clearance = ClearanceMeasurement{
+                    d, item_origin(b, s.pad_index, s.shape, s.kind == StaticItem::Kind::Pad),
+                    layer >= 0 ? layer : s.layer};
         } else if (via && drill > 0 && s.kind != StaticItem::Kind::Edge && s.kind != StaticItem::Kind::ViaKeepout &&
                    s.kind != StaticItem::Kind::WireKeepout && s.kind != StaticItem::Kind::MaskKeepout) {
             const int eff_l = layer >= 0 ? layer : (s.layer >= 0 ? s.layer : 0);
@@ -849,12 +871,14 @@ std::vector<Violation> verify_routes_through_impl(const Board& b, const RouteRes
             if (too_close(d, need, kTol)) {
                 std::ostringstream ss;
                 ss << "clearance " << d << " um < " << need << " um";
-                out.push_back({describe(b, ss.str(), a.net, o.net), a.net, o.net, a.shape.a});
+                out.push_back({describe(b, ss.str(), a.net, o.net), a.net, o.net, a.shape.a,
+                               ClearanceMeasurement{d, o.shape.a, a.layer >= 0 ? a.layer : o.layer}});
             }
         });
     }
     detail::check_mask_claims(b, r, opt, out);
     if (pol_on && pol.kelvin_active) detail::audit_kelvin_routes(b, r, pol, &out);
+    if (!opt.sense_taps.empty()) detail::audit_sense_taps_board_into_violations(b, r, opt.sense_taps, out);
     return out;
 }
 

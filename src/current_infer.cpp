@@ -1080,6 +1080,7 @@ InferCircuitBoard build_infer_circuit_from_kicad_pcb(const KiCadPcb& pcb) {
     for (const auto& fp : pcb.footprints) {
         InferCircuitPart part;
         part.ref = fp.reference;
+        part.footprint_power = read_footprint_power(pcb, fp);
         part.value = fp.value;
         part.library_id = fp.library_id;
         part.kind = classify_part_kind(part);
@@ -3165,9 +3166,14 @@ CurrentInferReport infer_circuit_currents(
         pe.part_value = part.value;
         pe.kind = part.kind;
 
+        PowerInputs inputs;
+        inputs.footprint = part.footprint_power;
+
         // Check explicit user power override first.
         auto pov = power_ov_map.find(part.ref);
         if (pov != power_ov_map.end()) {
+            inputs.caller_w = pov->second.power_max_w;
+            pe.operating_power = resolve_operating_power(part.ref, std::move(inputs));
             pe.confidence = InferConfidenceKind::UserOverride;
             pe.power_max_w = pov->second.power_max_w;
             pe.power_typical_w = pov->second.power_typical_w;
@@ -3396,6 +3402,8 @@ CurrentInferReport infer_circuit_currents(
         if (pe.confidence == InferConfidenceKind::Unknown && pe.derivation.empty()) {
             pe.derivation = "insufficient part/circuit data to infer power dissipation";
         }
+        inputs.inferred_max_w = pe.power_max_w;
+        pe.operating_power = resolve_operating_power(part.ref, std::move(inputs));
         report.part_powers.push_back(std::move(pe));
     }
 
@@ -3419,7 +3427,11 @@ CurrentInferReport infer_circuit_currents(
 
     report.unknown_count = report.unknown_voltage_count + report.unknown_branch_count + report.unknown_power_count;
     report.has_inferred_data = (report.known_branch_count > 0 || report.known_power_count > 0);
-    if (!report.has_inferred_data) {
+    const bool has_fields = std::any_of(report.part_powers.begin(), report.part_powers.end(),
+        [](const auto& p) { return !p.operating_power.inputs.footprint.fields.empty(); });
+    if (has_fields) {
+        report.notes.push_back("Power counts describe estimates. See operating_power for the selected load.");
+    } else if (!report.has_inferred_data) {
         report.notes.push_back("no part ratings or overrides produced inferred currents/powers; routes remain unchanged");
     }
 
@@ -3539,6 +3551,39 @@ CurrentInferAuditReport audit_current_inference(
 // Deterministic locale-independent JSON serialization
 // ---------------------------------------------------------------------------
 
+std::string operating_power_json(const OperatingPower& power) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << std::setprecision(std::numeric_limits<double>::max_digits10);
+    auto watts = [&](std::optional<double> value) {
+        if (value) o << *value;
+        else o << "null";
+    };
+    const auto& in = power.inputs;
+    o << "{\"ref\":" << json_escape(power.ref) << ",\"source\":" << json_escape(power.source)
+      << ",\"watts\":";
+    watts(power.watts);
+    o << ",\"case_w\":";
+    watts(in.case_w);
+    o << ",\"caller_w\":";
+    watts(in.caller_w);
+    o << ",\"rating_w\":";
+    watts(in.rating_w);
+    o << ",\"inferred_max_w\":";
+    watts(in.inferred_max_w);
+    o << ",\"fields\":[";
+    for (std::size_t i = 0; i < in.footprint.fields.size(); ++i) {
+        if (i) o << ',';
+        const auto& f = in.footprint.fields[i];
+        o << "{\"field\":" << json_escape(f.name) << ",\"text\":" << json_escape(f.text)
+          << ",\"unit\":" << json_escape(f.unit.empty() ? "W" : f.unit)
+          << ",\"implicit_watts\":" << (f.unit.empty() ? "true" : "false")
+          << ",\"watts\":" << f.watts << '}';
+    }
+    o << "]}";
+    return o.str();
+}
+
 std::string CurrentInferReport::to_json() const {
     std::ostringstream o;
     o.imbue(std::locale::classic());
@@ -3614,6 +3659,7 @@ std::string CurrentInferReport::to_json() const {
           << ",\"part_value\":" << json_escape(pp.part_value)
           << ",\"kind\":" << json_escape(infer_part_kind_name(pp.kind))
           << ",\"confidence\":" << json_escape(infer_confidence_kind_name(pp.confidence))
+          << ",\"operating_power\":" << operating_power_json(pp.operating_power)
           << ",\"power_max_w\":" << json_opt_num(pp.power_max_w)
           << ",\"power_typical_w\":" << json_opt_num(pp.power_typical_w)
           << ",\"uncertainty_pct\":" << json_num(pp.uncertainty_pct)

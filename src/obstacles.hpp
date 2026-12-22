@@ -38,6 +38,7 @@ struct StaticItem {
     double pad_floor = 0;  // local floor including static margin, zero when absent
     bool pad_hole = false; // shape is the bore of an overridden pad, possibly a slot
     bool is_cutout = false; // true when Kind::Edge comes from Board::cutouts (never relaxed by edge-pad windows)
+    int pad_index = -1;  // use the pin origin to identify a pad in clearance reports
 };
 
 // Effective clearance of a net: the board-wide floor, plus the safety margin.
@@ -288,6 +289,8 @@ struct PolicyContext {
     bool keep_away_soft_active = false;
     bool no_neckdown_active = false;
     bool kelvin_active = false;
+    bool sense_tap_active = false;
+    bool sense_quiet_active = false;
 
     const DruRuleEngine* dru = nullptr;
     int nl = 0;
@@ -333,6 +336,35 @@ struct PolicyContext {
         Shape star_shape_board;
     };
     std::vector<std::vector<KelvinNetInfo>> kelvin_by_net;
+
+    struct QuietZoneStaticShape {
+        int from_layer = 0;
+        int to_layer = 0;
+        Shape shape;
+    };
+
+    struct QuietRuleResolved {
+        std::vector<int> aggressor_nets;
+        double min_clearance_um = kDefaultQuietClearanceUm;
+        bool adjacent_layer_guard = true;
+        bool all_layers_projection = false;
+        bool hard = true;
+        double soft_penalty = 20.0;
+        std::vector<QuietZoneStaticShape> static_shapes;
+    };
+
+    struct SenseTapNetInfo {
+        int contract_idx = -1;
+        int sense_pad_k = -1;
+        std::vector<int> allowed_pad_ks;
+        std::vector<int> forbidden_pad_ks;
+        double tap_radius_um = kDefaultTapRadiusUm;
+        std::vector<QuietRuleResolved> quiet_rules;
+    };
+    std::vector<std::vector<SenseTapNetInfo>> sense_tap_by_net;
+    std::vector<std::vector<QuietRuleResolved>> quiet_rules_by_net;
+    std::vector<uint8_t> is_quiet_aggressor_net;
+    std::vector<std::vector<int>> sense_quiet_adj;
 
     std::vector<std::string> errors;
     std::vector<std::string> warnings;
@@ -383,6 +415,32 @@ struct PolicyContext {
     inline bool is_kelvin_net(int net) const {
         if (!kelvin_active || net < 0 || static_cast<std::size_t>(net) >= kelvin_by_net.size()) return false;
         return !kelvin_by_net[static_cast<std::size_t>(net)].empty();
+    }
+
+    inline bool is_sense_tap_net(int net) const {
+        if (!sense_tap_active || net < 0 || static_cast<std::size_t>(net) >= sense_tap_by_net.size()) return false;
+        return !sense_tap_by_net[static_cast<std::size_t>(net)].empty();
+    }
+
+    inline bool net_has_quiet_rules(int net) const {
+        if (!sense_quiet_active || net < 0 || static_cast<std::size_t>(net) >= quiet_rules_by_net.size()) return false;
+        return !quiet_rules_by_net[static_cast<std::size_t>(net)].empty();
+    }
+
+    inline bool is_quiet_aggressor(int net) const {
+        if (!sense_quiet_active || net < 0 || static_cast<std::size_t>(net) >= is_quiet_aggressor_net.size())
+            return false;
+        return is_quiet_aggressor_net[static_cast<std::size_t>(net)] != 0;
+    }
+
+    inline bool are_sense_quiet_partners(int a, int b) const {
+        if (!sense_quiet_active || a < 0 || b < 0 || a == b ||
+            static_cast<std::size_t>(a) >= sense_quiet_adj.size())
+            return false;
+        for (int other : sense_quiet_adj[static_cast<std::size_t>(a)]) {
+            if (other == b) return true;
+        }
+        return false;
     }
 
     inline bool net_has_hard_keep_away(int net) const {

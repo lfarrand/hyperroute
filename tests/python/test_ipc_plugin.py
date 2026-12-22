@@ -457,9 +457,26 @@ class Bridge(unittest.TestCase):
         def importer(name):
             raise ImportError("No module named 'pcbnew'")
         err = io.StringIO()
-        with redirect_stderr(err):
+        with mock.patch.dict(os.environ, {"KR_NO_SWIG": "0"}), redirect_stderr(err):
             self.assertEqual(hr_bridge.main(["export", "a", "b"], importer), hr_bridge.NO_PCBNEW)
         self.assertIn("no pcbnew in", err.getvalue())
+
+    def test_explicit_swig_free_export_skips_the_legacy_interpreter_probe(self):
+        out = io.StringIO()
+        with mock.patch.dict(os.environ, {"KR_NO_SWIG": "1"}), mock.patch.dict(sys.modules, {"pcbnew": None}), \
+                mock.patch.object(rt, "export_for_routing", return_value=["GND"]) as export, redirect_stdout(out):
+            self.assertEqual(hr_bridge.main(["export", "board.kicad_pcb", "board.dsn"], self.fail), 0)
+        export.assert_called_once_with("board.kicad_pcb", "board.dsn", keep_pours=True)
+        self.assertEqual(json.loads(out.getvalue()), {"pour_nets": ["GND"]})
+
+    def test_swig_free_preview_and_unsupported_export_report_the_cause(self):
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, {"KR_NO_SWIG": "1"}), redirect_stderr(err):
+            self.assertEqual(hr_bridge.main(["preview", "board", "changes", "dir"], self.fail), 1)
+            self.assertIn("preview requires pcbnew", err.getvalue())
+            with mock.patch.object(rt, "export_for_routing", side_effect=ValueError("unsupported board version")):
+                self.assertEqual(hr_bridge.main(["export", "board", "dsn"], self.fail), 1)
+            self.assertIn("export failed: unsupported board version", err.getvalue())
 
     def test_export_prints_the_pour_nets(self):
         out = io.StringIO()
@@ -1609,6 +1626,23 @@ class Adapter(unittest.TestCase):
         c2 = pad.pad_stack.copper_layers.add()
         c2.shape, c2.size.x_nm = bt.PSS_OVAL, 500000
         self.assertTrue(hr_kicad._exported(pad, bt))  # not round on every layer
+
+    def test_footprint_field_order_does_not_change_the_fingerprint(self):
+        # KiCad 11 can return different wire encodings of the same footprint.
+        item = self.Any()
+        item.Pack(self.fps[0])
+        identity = self.bt.FootprintInstance()
+        identity.id.CopyFrom(self.fps[0].id)
+        self.fps[0].ClearField("id")
+        body = self.fps[0].SerializeToString()
+        with mock.patch.object(self.live, "_raw", return_value=[item]):
+            item.value = identity.SerializeToString() + body
+            first = self.live.fingerprint()
+            item.value = body + identity.SerializeToString()
+            self.assertEqual(self.live.fingerprint(), first)
+            identity.id.value = "different"
+            item.value = body + identity.SerializeToString()
+            self.assertNotEqual(self.live.fingerprint(), first)
 
     def test_fingerprint(self):
         bt = self.bt

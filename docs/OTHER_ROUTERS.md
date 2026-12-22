@@ -34,6 +34,7 @@ and, per version, in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
 | [Sprocket](https://github.com/spikonado/sprocket) | FSL-1.1 (Apache-2.0 future) | AI hardware agent with desktop, CLI and server modes; writes KiCad 10.99 (`20261031`) boards | agent session | no: see below |
 | [Backplane](https://github.com/BackplaneWorks/Backplane) | MIT workspace (GPL-3.0 KiCad fork) | AI hardware workspace over a forked KiCad 10.99 IPC server | agent session | no: see below |
 | [Cathode](https://cathode.ai) | commercial (GPL-3.0 KiCad 10.99 component) | desktop app (macOS, Windows, Linux beta) connected to hosted `Cathode Pro` / `Lite` models; no headless CLI | `.kicad_sch` + `.kicad_pcb` (`20261031` → `20260206` via `kicad-cli pcb downgrade`) | no: see below |
+| [Placemate](https://placemate.io/) | proprietary | KiCad 10 or Altium | board → offline HTML assembly guide | no routing result |
 | [DeepPCB](https://deeppcb.ai) | commercial | cloud service, KiCad plugin | uploads the board | no: needs an account |
 | [Quilter](https://www.quilter.ai) | commercial | cloud service | uploads the board | no: needs an account |
 | TopoR, Allegro/Specctra, Altium | commercial | desktop, mostly Windows | own formats or DSN | no: licences |
@@ -70,6 +71,16 @@ Not benchmarked here:
   `2` ground zones, `954.4 mm` track length — the longest of the ten runs, trading wirelength for 32
   collinear channel-ordered LEDs). Clean-room deterministic capabilities inspired by those artifacts
   are tracked in Phase Z (plan items 192 to 198).
+- **Placemate** (Fermium GmbH, [checked on 2026-12-21](research/placemate-2026-12-21/NOTES.md))
+  guides manual assembly of a finished board. Version `1.0.0` supports KiCad 10.0 or later on Windows, macOS and Linux.
+  Altium Designer 26, Altium Develop and the CLI require Windows.
+  The guide shows parts, pin marks and assembly progress in one offline HTML file.
+  The [terms](https://placemate.io/terms/) give one person a perpetual USD 25 license for both editors.
+
+  Readers need no license. Fermium states that the full product needs no server.
+  The [trial](https://placemate.io/privacy/) needs a key.
+  The EuroC and Cynthion demos give no routing result. We exclude Placemate from the router benchmark.
+  Phase AA covers independent assembly checks in items 199 to 201.
 - **route-rnd**: the Ubuntu packages (pcb-rnd 3.1.4, route-rnd 0.9.2) can't read KiCad 10
   boards ("unexpected layout version number"). pcb-rnd's DSN import loads the board with
   broken padstacks, and route-rnd then routes nothing.

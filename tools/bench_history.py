@@ -49,8 +49,9 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import corpus  # noqa: E402
+import route_quality  # noqa: E402
 from gap_report import GROUP_ORDER, counts_text  # noqa: E402
-from kicad_roundtrip import run_hidden  # noqa: E402
+from kicad_roundtrip import DRC_TYPE_CAP, run_hidden  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
 HISTORY = os.path.join(ROOT, "bench", "history")
@@ -128,6 +129,8 @@ def condense(row):
         out["stopped_early"] = True
     new = row.get("new_violations", [])
     out["new_violations"] = len(new)
+    if row.get("checker_comparison") is not None:
+        out["checker_comparison"] = row["checker_comparison"]
     # kicad-cli lists at most DRC_TYPE_CAP violations of a type. Whether the routed board's list
     # hit that limit has to come from the raw report: new violations exclude baseline matches.
     truncated = sorted(t for t, n in (row.get("drc", {}).get("violation_types") or {}).items() if n >= DRC_TYPE_CAP)
@@ -142,6 +145,8 @@ def condense(row):
     for k in ("vias", "tracks", "track_mm"):
         if k in row.get("copper", {}):
             out[k] = row["copper"][k]
+    if "designer_parity" in row:
+        out["designer_parity"] = row["designer_parity"]
     if row.get("original"):  # the routing the board came with (plan item 5); not rendered on the page
         out["original"] = {k: row["original"][k] for k in ("vias", "tracks", "track_mm", "unconnected")
                            if k in row["original"]}
@@ -152,6 +157,11 @@ def condense(row):
     if rep.get("phases"):
         # Zero counts are left out: most phases run no batches.
         out["phases"] = [condense_phase(p) for p in rep["phases"]]
+    # Keep both scopes. Older records have no measurement.
+    if isinstance(rep.get("quality"), dict):
+        out["quality"] = rep["quality"]
+    if isinstance(row.get("designer_quality"), dict):
+        out["designer_quality"] = row["designer_quality"]
     aud = rep.get("copper_audit")
     if isinstance(aud, dict):
         keep = {}
@@ -241,6 +251,25 @@ def stage_table(rows, boards, synthetic=False):
     return out
 
 
+def checker_table(rows, boards, synthetic=False, *, latest=False):
+    """Only rows from a run with verifier and KiCad results can have a count."""
+    if not latest and not any("checker_comparison" in r for r in rows):
+        return []
+    out = ["| board | clearance disagreements | within tolerance | unresolved groups | DRC at limit |",
+           "|---|---|---|---|---|"]
+    for r in sorted(rows, key=lambda r: boards.index(r["board"]) if r["board"] in boards else len(boards)):
+        board = corpus.board_label(SHORT.get(r["board"], r["board"]), synthetic)
+        c = r.get("checker_comparison")
+        if c is None:
+            out.append(f"| {board} | unavailable | | | |")
+            continue
+        count = len(c["disagreements"])
+        unresolved = len(c["uncompared"])
+        limit = "yes" if c["truncated"] else "no"
+        out.append(f"| {board} | {count} | {c['matched']} | {unresolved} | {limit} |")
+    return out
+
+
 def quality_table(rows, boards, synthetic=False):
     """Markdown table of final-copper audit counts per board (plan item 16 / #144). Report-only;
     rendered only for records whose rows carry `audit`."""
@@ -266,6 +295,45 @@ def quality_table(rows, boards, synthetic=False):
                    f"{a.get('right_angle_corners', 0)} | {a.get('acute_corners', 0)} | "
                    f"{a.get('stubs', 0)} | {a.get('vias_in_smd_pads', 0)} | "
                    f"{w_neck}/{w_other} | {cr:.2f} |")
+    return out
+
+
+def parity_table(rows, shown, supplement=None):
+    """Start a table only for runs that measured designer copper."""
+    if not supplement and not any("designer_parity" in row for row in rows):
+        return []
+    out = ["Designer parity (item 112). Each pair gives the original first and the result second.",
+           "Widths are the minimum, median and maximum across segments and arcs in mm.",
+           "Wide and inner are shares of track length. Wide means at least 0.4 mm.",
+           "Narrower counts nets with a lower median width among named nets with track on both boards.",
+           "The via ratio divides result vias by original vias. Connection counts can differ.",
+           "A dash means the measurement or its denominator is absent."]
+    if supplement:
+        out.append("This offline survey uses the saved boards from this run.")
+    out += ["", "| board | original widths | result widths | wide | inner | narrower / common | vias | via ratio |",
+            "|---|---|---|---|---|---|---|---|"]
+
+    def widths(side):
+        values = side["width_mm"]
+        return " / ".join(str(w) for w in values) if values else "-"
+
+    def share(value):
+        return f"{value:.2%}" if value is not None else "-"
+
+    for row in rows:
+        name = row["board"]
+        data = supplement[name]["designer_parity"] if supplement else row.get("designer_parity")
+        if data is None:
+            out.append(f"| {shown(name)} | - | - | - | - | - | - | - |")
+            continue
+        a, b = data["designer"], data["routed"]
+        count = data["narrower_nets"]
+        narrower = f"{count} / {data['common_nets']}" if count is not None else "- / 0"
+        ratio = f"{data['via_ratio']:.3f}" if data["via_ratio"] is not None else "-"
+        out.append(f"| {shown(name)} | {widths(a)} | {widths(b)} | "
+                   f"{share(a['wide_share'])} / {share(b['wide_share'])} | "
+                   f"{share(a['inner_share'])} / {share(b['inner_share'])} | "
+                   f"{narrower} | {a['vias']} / {b['vias']} | {ratio} |")
     return out
 
 
@@ -402,6 +470,16 @@ def load(history=HISTORY):
                 with open(os.path.join(history, name), encoding="utf-8") as f:
                     e = json.load(f)
                 e["_file"] = name
+                # Offline measurements supplement a specific run. Never rewrite the record.
+                path = os.path.join(history, "designer-parity", name)
+                if os.path.isfile(path):
+                    with open(path, encoding="utf-8") as f:
+                        survey = json.load(f)
+                    rows = e["routers"][OURS]
+                    if (survey["commit"] != e["commit"] or set(survey["boards"]) != {r["board"] for r in rows}
+                            or any("designer_parity" in r for r in rows)):
+                        raise ValueError(f"Designer survey does not match {name}")
+                    e["_designer_survey"] = survey["boards"]
                 entries.append(e)
     entries.sort(key=lambda e: e["_file"])  # files are numbered in the order they were recorded
     return entries
@@ -421,10 +499,6 @@ def load_series(history=HISTORY):
 
 def by_board(rows):
     return {r["board"]: r for r in rows}
-
-
-# kicad-cli lists at most this many violations of one type, so a count that reaches it is a floor.
-DRC_TYPE_CAP = 199
 
 
 def capped(r):
@@ -544,7 +618,7 @@ def entry_board_off(e):
     return out
 
 
-def version_block(e, boards, previous, synthetic=False, level="###"):
+def version_block(e, boards, previous, synthetic=False, level="###", *, latest=False):
     """The lines of one recorded run: a table per router, with the change against that router's
     rows in `previous` (label -> (run label, rows)), which this run then replaces. A synthetic
     run says so in its heading and on every board."""
@@ -611,10 +685,19 @@ def version_block(e, boards, previous, synthetic=False, level="###"):
         off = sum(entry_board_off(e).get(r["board"], 0) for r in rows)
         block.append(f"| **total** | **{routed}/{conns}**{off_text(off)} |{' |' * (2 * gaps + grouped + pours)} {pct} | | {secs:.1f} | | | | "
                      f"{violations_text(viol, any(capped(r) for r in rows))} |")
-        for extra in (quality_table(rows, boards, synthetic), phase_table(rows, boards, synthetic),
+        paired = route_quality.table(
+            (f"{shown(row['board'])} {source}", row.get(key))
+            for row in rows for source, key in (("router", "quality"), ("designer", "designer_quality")))
+        for extra in (checker_table(rows, boards, synthetic, latest=latest and label == OURS),
+                      quality_table(rows, boards, synthetic),
+                      paired,
+                      phase_table(rows, boards, synthetic),
                       stage_table(rows, boards, synthetic)):
             if extra:
                 block += [""] + extra
+        survey = parity_table(rows, shown, e.get("_designer_survey") if label == OURS else None)
+        if survey:
+            block += [""] + survey
         previous[label] = (e["label"], rows)
     block.append("")
     return block
@@ -666,7 +749,8 @@ def series_section(name, runs):
                   "are runs the router's own `--time-limit-s` cut short: the result is what it had by then, not "
                   "a failure to route. (cap) and (timeout) are runs the harness stopped.", ""]
     previous = {}
-    sections = [version_block(e, boards, previous, synthetic=bool(e.get("synthetic"))) for e in runs]
+    sections = [version_block(e, boards, previous, synthetic=bool(e.get("synthetic")),
+                              latest=e is runs[-1] and name in (PC_SERIES, "krt-boards")) for e in runs]
     for block in reversed(sections):
         lines += block
     return lines
@@ -680,6 +764,10 @@ def render(entries, series=None):
              "Each cell is connections routed / connections to route on one KiCad demo board, as counted",
              "by KiCad on the routed board (older runs: as counted by the router). ⚠n marks n new KiCad",
              "DRC violations. Times are the router's wall-clock time in seconds.",
+             "",
+             "**Clearance disagreements (item 108).** Each table counts different measurements and",
+             "findings from one checker only. The count excludes unresolved groups. See the JSON record",
+             "for the items and distances. If the table is absent, all board counts are unavailable.",
              "",
              "**Pads off the board (plan item 36, Lee 2026-11-22).** A pad that is not wholly inside the",
              "board outline is off the board: nothing is routed to it and its connections are not counted,",
@@ -755,6 +843,25 @@ def render(entries, series=None):
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
+def report(history=HISTORY):
+    """Keep the live comparison separate from the numbered runs and their offline surveys."""
+    text = render(load(history), load_series(history))
+    sweep = "sweeps/2026-12-21_item112-29boards"
+    path = os.path.join(history, "..", sweep, "results.json")
+    if not os.path.isfile(path):
+        return text
+    with open(path, encoding="utf-8") as f:
+        run = json.load(f)
+    rows = run["boards"]
+    names = [row["board"] for row in rows]
+    lines = ["", "## Live comparison on 21 December 2026", "",
+             f"[Item 112](../bench/{sweep}/README.md) used KiCad {run['environment']['kicad']} "
+             f"and HyperRoute `{run['commit'][:8]}`.",
+             run["environment"]["slot"] + ".", "",
+             *checker_table(rows, names), "", *parity_table(rows, lambda b: SHORT.get(b, b))]
+    return text + "\n".join(lines) + "\n"
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -802,7 +909,7 @@ def main(argv=None):
             ap.error(str(e))
         print(path)
         args.cmd = "report"
-    text = render(load(args.history), load_series(args.history))
+    text = report(args.history)
     if args.cmd == "check":
         current = ""
         if os.path.exists(args.page):

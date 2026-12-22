@@ -47,12 +47,21 @@ struct UnifiedAuditOptions {
     // escalate the final verdict to DrcFailed.
     bool strict_fab_drills = false;
     bool strict_decoupling = false;
+    bool strict_sense_taps = false;
+    bool strict_semantic_silkscreen = false;
 
     // Optional raw .kicad_dru text (preserves full priority/disallow/via_span
     // constraints for DruRuleEngine candidate verification inside ImprovementGate).
     std::string raw_dru_text;
 
     std::string board_name;
+
+    // Optional raw input board bytes and provenance labels (Plan item 115).
+    std::string input_board_bytes;
+    std::string benchmark_version;
+    std::string fab_profile;
+    std::map<std::string, std::string> checker_versions;
+    std::string budget;
 };
 
 struct UnifiedAuditResult {
@@ -61,6 +70,18 @@ struct UnifiedAuditResult {
     bool read_only = true;
     bool unverified_pad_shapes = false;
 
+    // Board integrity digests and report provenance labels (Plan item 115).
+    std::string input_board_sha256;
+    std::string output_board_sha256;
+    std::string benchmark_version;
+    std::string fab_profile;
+    std::map<std::string, std::string> checker_versions;
+    std::string budget;
+    int drc_raw_count = 0;
+    int drc_unique_count = 0;
+    int drc_critical_count = 0;
+    int drc_advisory_count = 0;
+
     BoardAuditReport board_audit;
     FabDrillAuditReport fab_drills;
     DecouplingAuditReport decoupling;
@@ -68,6 +89,7 @@ struct UnifiedAuditResult {
     std::optional<HygieneRepairResult> hygiene_repair;
     std::vector<GateDecisionRecord> gate_history;
     BoardVerdictReport verdict;
+    FindingWitnessBundle finding_witnesses;
 
     // Populated only when apply_hygiene_repairs or apply_teardrops mutates
     // the PCB and passes ImprovementGate.

@@ -556,3 +556,193 @@ TEST_CASE("current_sizing: invalid, out-of-range, and NaN inputs are unresolved;
     CHECK(r1.resistive_loss_w_per_m == r2.resistive_loss_w_per_m);
     CHECK(r1.resistance_ohm_per_m == r2.resistance_ohm_per_m);
 }
+
+
+// ---------------------------------------------------------------------------
+// Plan Item 93: IPC-2152 adjacent-plane thermal coupling & per-layer stepping
+// ---------------------------------------------------------------------------
+
+TEST_CASE("current_sizing: IPC-2152 adjacent-plane thermal coupling via KiCadStackup::dielectrics_between",
+          "[current_sizing][item93]") {
+    KiCadStackup st;
+    st.has_stackup = true;
+    st.board_thickness_um = 1600.0;
+    st.copper_layers = {
+        StackupCopperLayer{0, 0, 0, "F.Cu", "copper", 35.0},
+        StackupCopperLayer{4, 1, 2, "In1.Cu", "copper", 35.0},
+        StackupCopperLayer{6, 2, 4, "In2.Cu", "copper", 17.5},
+        StackupCopperLayer{2, 3, 6, "B.Cu", "copper", 35.0},
+    };
+    st.dielectrics = {
+        StackupDielectricLayer{1, 0, "dielectric 1", "prepreg", "FR4", 100.0, 4.4, 0.02, "F.Cu", "In1.Cu"},
+        StackupDielectricLayer{3, 0, "dielectric 2", "core", "FR4", 1200.0, 4.4, 0.02, "In1.Cu", "In2.Cu"},
+        StackupDielectricLayer{5, 0, "dielectric 3", "prepreg", "FR4", 200.0, 4.4, 0.02, "In2.Cu", "B.Cu"},
+    };
+
+    // Default config keeps plane coupling OFF (strict no-plane baseline).
+    const CurrentSizingConfig off_cfg;
+    const TraceSizingResult base_f = required_width_for_layer_um(3.0, st, "F.Cu", true, off_cfg);
+    REQUIRE(base_f.resolved);
+    CHECK(base_f.assumptions.plane_coupling_factor == 1.0);
+
+    // Enabling plane coupling resolves nearest continuous plane via dielectrics_between().
+    const AdjacentPlaneCoupling cpl_f = resolve_adjacent_plane_coupling(st, "F.Cu");
+    REQUIRE(cpl_f.resolved);
+    CHECK(cpl_f.applied);
+    CHECK(cpl_f.nearest_plane_layer == "In1.Cu");
+    CHECK(std::abs(cpl_f.distance_um - 100.0) < 1e-6);
+    CHECK(std::abs(cpl_f.plane_copper_um - 35.0) < 1e-6);
+    CHECK(cpl_f.ampacity_multiplier > 1.20);
+    CHECK(cpl_f.ampacity_multiplier < 1.40);
+
+    const AdjacentPlaneCoupling cpl_b = resolve_adjacent_plane_coupling(st, "B.Cu");
+    REQUIRE(cpl_b.resolved);
+    CHECK(cpl_b.applied);
+    CHECK(cpl_b.nearest_plane_layer == "In2.Cu");
+    CHECK(std::abs(cpl_b.distance_um - 200.0) < 1e-6);
+    CHECK(std::abs(cpl_b.plane_copper_um - 17.5) < 1e-6);
+    CHECK(cpl_b.ampacity_multiplier > 1.05);
+    CHECK(cpl_b.ampacity_multiplier < cpl_f.ampacity_multiplier);
+
+    // Explicit reference plane list spanning an intermediate copper layer sums dielectrics + Cu.
+    const AdjacentPlaneCoupling cpl_far = resolve_adjacent_plane_coupling(st, "F.Cu", {"In2.Cu"});
+    REQUIRE(cpl_far.resolved);
+    CHECK(cpl_far.nearest_plane_layer == "In2.Cu");
+    CHECK(std::abs(cpl_far.distance_um - (100.0 + 35.0 + 1200.0)) < 1e-6);
+    CHECK(cpl_far.ampacity_multiplier < cpl_b.ampacity_multiplier);
+
+    // Monotonicity with distance and zero credit at >= 1600 um.
+    double prev_mult = 10.0;
+    for (double d : {50.0, 100.0, 200.0, 400.0, 800.0, 1600.0, 2400.0}) {
+        const auto c = resolve_adjacent_plane_coupling(st, "F.Cu", {}, d, 35.0);
+        REQUIRE(c.resolved);
+        if (d < 1600.0) {
+            CHECK(c.applied);
+            CHECK(c.ampacity_multiplier < prev_mult);
+        } else {
+            CHECK_FALSE(c.applied);
+            CHECK(c.ampacity_multiplier == 1.0);
+        }
+        prev_mult = c.ampacity_multiplier;
+    }
+
+    // Forward/inverse round-trip identity with plane coupling enabled.
+    CurrentSizingConfig on_cfg;
+    on_cfg.enable_plane_coupling = true;
+    const TraceSizingResult coupled_w = required_width_for_layer_um(3.0, st, "F.Cu", true, on_cfg);
+    REQUIRE(coupled_w.resolved);
+    CHECK(coupled_w.width_um < base_f.width_um);
+    CHECK(coupled_w.assumptions.plane_coupling_factor == cpl_f.ampacity_multiplier);
+    CHECK(coupled_w.assumptions.adjacent_plane_layer == "In1.Cu");
+    const TraceSizingResult coupled_i = ampacity_for_layer_a(coupled_w.width_um, st, "F.Cu", true, on_cfg);
+    REQUIRE(coupled_i.resolved);
+    CHECK(std::abs(coupled_i.current_a - 3.0) < 1e-6);
+
+    // Graceful no-plane fallbacks (absent stackup, unknown layer, 2-layer without explicit plane).
+    KiCadStackup empty_st;
+    const auto c_empty = resolve_adjacent_plane_coupling(empty_st, "F.Cu");
+    CHECK(c_empty.resolved);
+    CHECK_FALSE(c_empty.applied);
+    CHECK(c_empty.ampacity_multiplier == 1.0);
+
+    const auto c_unk = resolve_adjacent_plane_coupling(st, "In9.Cu");
+    CHECK(c_unk.resolved);
+    CHECK_FALSE(c_unk.applied);
+
+    const TraceSizingResult fallback_w = required_width_for_layer_um(3.0, empty_st, "F.Cu", true, on_cfg);
+    REQUIRE(fallback_w.resolved);
+    CHECK(fallback_w.assumptions.plane_coupling_factor == 1.0);
+    const TraceSizingResult fallback_i = ampacity_for_layer_a(fallback_w.width_um, empty_st, "F.Cu", true, on_cfg);
+    REQUIRE(fallback_i.resolved);
+    CHECK(fallback_i.assumptions.plane_coupling_factor == 1.0);
+
+    // Invalid explicit overrides fail closed (unresolved).
+    CHECK_FALSE(resolve_adjacent_plane_coupling(st, "F.Cu", {}, -10.0, 35.0).resolved);
+    CHECK_FALSE(resolve_adjacent_plane_coupling(st, "F.Cu", {}, 100.0, 0.0).resolved);
+    CurrentSizingConfig bad_cfg = on_cfg;
+    bad_cfg.adjacent_plane_distance_um = -5.0;
+    CHECK_FALSE(required_width_um(2.0, 35.0, true, bad_cfg).resolved);
+    CHECK_FALSE(ampacity_a(1000.0, 35.0, true, bad_cfg).resolved);
+    CHECK_FALSE(required_width_for_layer_um(2.0, st, "F.Cu", true, bad_cfg).resolved);
+    CHECK_FALSE(ampacity_for_layer_a(1000.0, st, "F.Cu", true, bad_cfg).resolved);
+}
+
+TEST_CASE("current_sizing: per-layer width stepping across mixed copper weights and plane coupling",
+          "[current_sizing][item93]") {
+    KiCadStackup st;
+    st.has_stackup = true;
+    st.copper_layers = {
+        StackupCopperLayer{0, 0, 0, "F.Cu", "copper", 70.0},
+        StackupCopperLayer{4, 1, 2, "In1.Cu", "copper", 17.5},
+        StackupCopperLayer{6, 2, 4, "In2.Cu", "copper", 35.0},
+        StackupCopperLayer{2, 3, 6, "B.Cu", "copper", 35.0},
+    };
+    st.dielectrics = {
+        StackupDielectricLayer{1, 0, "d1", "prepreg", "FR4", 120.0, 4.4, 0.02, "F.Cu", "In1.Cu"},
+        StackupDielectricLayer{3, 0, "d2", "core", "FR4", 1100.0, 4.4, 0.02, "In1.Cu", "In2.Cu"},
+        StackupDielectricLayer{5, 0, "d3", "prepreg", "FR4", 120.0, 4.4, 0.02, "In2.Cu", "B.Cu"},
+    };
+    const std::vector<LayerSpecInput> layers = {
+        {"F.Cu", true}, {"In1.Cu", false}, {"In2.Cu", false}, {"B.Cu", true},
+    };
+
+    CurrentSizingConfig cfg;
+    cfg.enable_plane_coupling = true;
+    const BranchWidthStep step =
+        compute_layer_width_steps("+5V", 3.0, st, layers, 250.0, 150.0, cfg, 10.0, "U1-1", "U2-1", false);
+    REQUIRE(step.resolved);
+    REQUIRE(step.per_layer.size() == 4);
+    CHECK(step.per_layer[0].required_width_um < step.per_layer[3].required_width_um);  // 2oz outer < 1oz outer
+    CHECK(step.per_layer[3].required_width_um < step.per_layer[2].required_width_um);  // 1oz outer < 1oz inner
+    CHECK(step.per_layer[2].required_width_um < step.per_layer[1].required_width_um);  // 1oz inner < 0.5oz inner
+    CHECK(step.min_layer_width_um == step.per_layer[0].required_width_um);
+    CHECK(step.max_layer_width_um == step.per_layer[1].required_width_um);
+    for (const auto& ls : step.per_layer) {
+        CHECK(ls.resolved);
+        CHECK(ls.ampacity_a + 1e-6 >= 3.0);
+        CHECK(ls.plane_coupling_factor > 1.0);
+    }
+
+    // Invalid inputs return unresolved cleanly.
+    CHECK_FALSE(compute_layer_width_steps("+5V", 3.0, st, {}, 250.0, 150.0, cfg).resolved);
+    CHECK_FALSE(compute_layer_width_steps("+5V", -1.0, st, layers, 250.0, 150.0, cfg).resolved);
+    CHECK_FALSE(compute_layer_width_steps("+5V", 3.0, st, layers, 250.0, 150.0, cfg, 0.0).resolved);
+}
+
+TEST_CASE("current_sizing item93: edge cases for adjacent-plane stackup and width stepping",
+          "[current_sizing][item93]") {
+    KiCadStackup st;
+    st.has_stackup = true;
+    st.copper_layers = {
+        StackupCopperLayer{0, 0, 0, "F.Cu", "copper", 35.0},
+        StackupCopperLayer{4, 1, 2, "In1.Cu", "copper", std::nullopt},
+        StackupCopperLayer{2, 2, 4, "B.Cu", "copper", 35.0},
+    };
+    st.dielectrics = {
+        StackupDielectricLayer{1, 0, "d1", "prepreg", "FR4", 100.0, 4.4, 0.02, "F.Cu", "In1.Cu"},
+        StackupDielectricLayer{3, 0, "d2", "core", "FR4", 200.0, 4.4, 0.02, "In1.Cu", "B.Cu"},
+    };
+    // Intermediate layer In1.Cu has missing thickness -> span to B.Cu is incomplete -> baseline 1.0.
+    const AdjacentPlaneCoupling c_mid = resolve_adjacent_plane_coupling(st, "F.Cu", {"B.Cu"});
+    CHECK(c_mid.resolved);
+    CHECK_FALSE(c_mid.applied);
+    CHECK(c_mid.ampacity_multiplier == 1.0);
+
+    // Unknown trace layer falls back cleanly.
+    const AdjacentPlaneCoupling c_unk = resolve_adjacent_plane_coupling(st, "In99.Cu", {"B.Cu"});
+    CHECK(c_unk.resolved);
+    CHECK_FALSE(c_unk.applied);
+
+    // Invalid explicit plane copper fails closed.
+    const AdjacentPlaneCoupling c_bad = resolve_adjacent_plane_coupling(st, "F.Cu", {}, 100.0, -5.0);
+    CHECK_FALSE(c_bad.resolved);
+
+    // compute_layer_width_steps error paths: empty layers and invalid current.
+    CurrentSizingConfig cfg;
+    const BranchWidthStep e1 = compute_layer_width_steps("PWR", 2.0, st, {}, 250.0, 0.0, cfg);
+    CHECK_FALSE(e1.resolved);
+    const BranchWidthStep e2 = compute_layer_width_steps("PWR", -1.0, st, {{"F.Cu", true}}, 250.0, 0.0, cfg);
+    CHECK_FALSE(e2.resolved);
+    const BranchWidthStep e3 = compute_layer_width_steps("PWR", 2.0, st, {{"F.Cu", true}}, -10.0, -10.0, cfg, -1.0);
+    CHECK_FALSE(e3.resolved);
+}

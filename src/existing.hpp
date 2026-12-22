@@ -9,12 +9,16 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "kr/board.hpp"
 #include "kr/router.hpp"
 
 namespace kr::detail {
+
+// Validate and append locked copper. An invalid file leaves the board unchanged.
+void apply_preroute_json(Board& board, std::string_view json, const RouterOptions& opt);
 
 // One straight piece of an existing wire: segment k of Board::fixed_wires[wire] (a wire of a
 // single point is one piece with a == b).
@@ -115,7 +119,7 @@ struct NetScopeFilter {
 // Copper of no net (net -1) is never removed or grouped.
 ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& reroute, const std::vector<uint8_t>& prune);
 ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& reroute, const std::vector<uint8_t>& prune,
-                                const NetScopeFilter& scope);
+                                const NetScopeFilter& scope, const Box* region = nullptr);
 
 // The board's wiring less the removed copper: wires losing only some pieces are split into
 // the runs that are left. Fills res's fixed_wire_removed, fixed_via_removed,
