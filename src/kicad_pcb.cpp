@@ -716,6 +716,104 @@ bool node_has_flag(const KiCadSExpr& node, std::string_view key) {
     return false;
 }
 
+// Read (tenting front back) or (tenting (front yes) (back none)). A face without a yes or no
+// value keeps its state.
+void read_via_faces(const KiCadSExpr& node, ViaFeature& front, ViaFeature& back) {
+    for (std::size_t i = 1; i < node.size(); ++i) {
+        const KiCadSExpr& face = node.items[i];
+        bool on = true;
+        if (face.is_list && (face.size() < 2 || face.items[1].is_list || !parse_yes_no(face.items[1].atom, on)))
+            continue;
+        const std::string& name = face.is_list ? face.head() : face.atom;
+        if (name == "front") front = on ? ViaFeature::Yes : ViaFeature::No;
+        else if (name == "back") back = on ? ViaFeature::Yes : ViaFeature::No;
+    }
+}
+
+void read_via_flag(const KiCadSExpr& node, ViaFeature& flag) {
+    bool on = true;
+    if (node.size() >= 2 && (node.items[1].is_list || !parse_yes_no(node.items[1].atom, on))) return;
+    flag = on ? ViaFeature::Yes : ViaFeature::No;
+}
+
+ViaProtection read_via_protection(const KiCadSExpr& item, const std::string& text, std::string& raw) {
+    ViaProtection p;
+    for (std::size_t i = 1; i < item.size(); ++i) {
+        const KiCadSExpr& node = item.items[i];
+        if (!node.is_list) continue;
+        const std::string& key = node.head();
+        if (key == "tenting") read_via_faces(node, p.tent_front, p.tent_back);
+        else if (key == "covering") read_via_faces(node, p.cover_front, p.cover_back);
+        else if (key == "plugging") read_via_faces(node, p.plug_front, p.plug_back);
+        else if (key == "capping") read_via_flag(node, p.capped);
+        else if (key == "filling") read_via_flag(node, p.filled);
+        else continue;
+        if (node.byte_end > node.byte_start && node.byte_end <= text.size()) {
+            if (!raw.empty()) raw += ' ';
+            raw += text.substr(node.byte_start, node.byte_end - node.byte_start);
+        }
+    }
+    return p;
+}
+
+// First file version in which a via can take covering, plugging, capping and filling from the
+// board. KiCad 10 reads an older via without these fields as "no".
+constexpr int kViaCoveringVersion = 20250228;
+
+void read_board_via_defaults(const KiCadSExpr& setup, int version, ViaProtection& d) {
+    const auto faces = [&](std::string_view key, ViaFeature& front, ViaFeature& back) {
+        const KiCadSExpr* node = setup.find(key);
+        if (!node) return;
+        front = back = ViaFeature::No;
+        read_via_faces(*node, front, back);
+    };
+    faces("tenting", d.tent_front, d.tent_back);
+    if (version >= kViaCoveringVersion) {
+        faces("covering", d.cover_front, d.cover_back);
+        faces("plugging", d.plug_front, d.plug_back);
+        if (const auto* node = setup.find("capping")) read_via_flag(*node, d.capped);
+        if (const auto* node = setup.find("filling")) read_via_flag(*node, d.filled);
+    }
+    // The KiCad 8 plot option wins over (tenting ...).
+    if (const auto* plot = setup.find("pcbplotparams"); plot && node_has_flag(*plot, "viasonmask"))
+        d.tent_front = d.tent_back = ViaFeature::No;
+}
+
+// Finds a via by net, place (0.5 um) and layer pair. The 1 um cell makes a 3x3 probe exact.
+class ViaPlaceIndex {
+public:
+    void add(const KiCadVia& via) {
+        if (std::isfinite(via.position_um.x) && std::isfinite(via.position_um.y))
+            cells_[key(via, 0, 0)].push_back(&via);
+    }
+    const KiCadVia* find(const KiCadVia& via) const {
+        if (cells_.empty() || !std::isfinite(via.position_um.x) || !std::isfinite(via.position_um.y)) return nullptr;
+        for (int dx = -1; dx <= 1; ++dx) {
+            for (int dy = -1; dy <= 1; ++dy) {
+                const auto it = cells_.find(key(via, dx, dy));
+                if (it == cells_.end()) continue;
+                for (const KiCadVia* c : it->second)
+                    if (same_place(*c, via)) return c;
+            }
+        }
+        return nullptr;
+    }
+
+private:
+    using Key = std::tuple<std::string, double, double>;
+    static Key key(const KiCadVia& via, int dx, int dy) {
+        return {via.net_name, std::floor(via.position_um.x) + dx, std::floor(via.position_um.y) + dy};
+    }
+    static bool same_place(const KiCadVia& a, const KiCadVia& b) {
+        constexpr double kTolUm = 0.5;
+        return std::abs(a.position_um.x - b.position_um.x) <= kTolUm &&
+               std::abs(a.position_um.y - b.position_um.y) <= kTolUm &&
+               ((a.start_layer == b.start_layer && a.end_layer == b.end_layer) ||
+                (a.start_layer == b.end_layer && a.end_layer == b.start_layer));
+    }
+    std::map<Key, std::vector<const KiCadVia*>> cells_;
+};
+
 bool node_is_locked(const KiCadSExpr& node) {
     return node_has_flag(node, "locked");
 }
@@ -830,8 +928,23 @@ std::string format_via_sexpr(const KiCadVia& via, std::size_t emit_index, const 
        << quote_kicad_string(via.end_layer) << ")" << nl;
     if (via.remove_unused_layers) os << ind2 << "(remove_unused_layers yes)" << nl;
     if (via.keep_end_layers) os << ind2 << "(keep_end_layers yes)" << nl;
-    if (via.filled) os << ind2 << "(filling yes)" << nl;
-    if (via.capped) os << ind2 << "(capping yes)" << nl;
+    if (!via.protection_raw.empty()) {
+        os << ind2 << via.protection_raw << nl;
+    } else {
+        const ViaProtection& p = via.protection;
+        const auto word = [](ViaFeature f) {
+            return f == ViaFeature::Yes ? "yes" : f == ViaFeature::No ? "no" : "none";
+        };
+        const auto faces = [&](const char* key, ViaFeature front, ViaFeature back) {
+            if (front == ViaFeature::FromBoard && back == ViaFeature::FromBoard) return;
+            os << ind2 << "(" << key << " (front " << word(front) << ") (back " << word(back) << "))" << nl;
+        };
+        faces("tenting", p.tent_front, p.tent_back);
+        faces("covering", p.cover_front, p.cover_back);
+        faces("plugging", p.plug_front, p.plug_back);
+        if (p.capped != ViaFeature::FromBoard) os << ind2 << "(capping " << word(p.capped) << ")" << nl;
+        if (p.filled != ViaFeature::FromBoard) os << ind2 << "(filling " << word(p.filled) << ")" << nl;
+    }
     if (!via.backdrill_start_layer.empty() && !via.backdrill_end_layer.empty()) {
         os << ind2 << "(backdrill";
         if (via.backdrill_size_um > 0.0) os << " (size " << format_mm(via.backdrill_size_um) << ")";
@@ -1854,6 +1967,7 @@ KiCadPcb read_kicad_pcb(std::string_view text, UnknownBoardToken policy) {
 
     // Parse stackup
     if (const auto* setup = pcb.root.find("setup")) {
+        read_board_via_defaults(*setup, pcb.format_version, pcb.via_defaults);
         if (const auto* st = setup->find("stackup")) {
             pcb.stackup.has_stackup = true;
             if (const auto* cf = st->find("copper_finish"); cf && cf->size() >= 2 && !cf->items[1].is_list) {
@@ -2251,8 +2365,7 @@ KiCadPcb read_kicad_pcb(std::string_view text, UnknownBoardToken policy) {
             via.free = node_has_flag(item, "free");
             via.remove_unused_layers = node_has_flag(item, "remove_unused_layers");
             via.keep_end_layers = node_has_flag(item, "keep_end_layers");
-            via.filled = node_has_flag(item, "filling");
-            via.capped = node_has_flag(item, "capping");
+            via.protection = read_via_protection(item, pcb.raw_text, via.protection_raw);
             if (const auto* bd = item.find("backdrill")) {
                 if (const auto* bsz = bd->find("size"); bsz && bsz->size() >= 2) {
                     via.backdrill_size_um = bsz->number_at(1) * 1000.0;
@@ -2739,8 +2852,18 @@ std::string KiCadPcb::write_with_edits(const KiCadEditSet& edits) const {
         const int nid = resolve_write_net(arc.net_name, arc.net_id);
         append_blocks.push_back(format_segment_sexpr(arc, i, indent, newline, uses_named_nets, nid, &arc.mid_um));
     }
+    ViaPlaceIndex removed_vias;
+    if (!edits.add_vias.empty()) {
+        const std::set<std::size_t> removed(edits.remove_top_level_indices.begin(),
+                                            edits.remove_top_level_indices.end());
+        for (const KiCadVia& via : vias)
+            if (!via.protection_raw.empty() && removed.count(via.top_level_index)) removed_vias.add(via);
+    }
     for (std::size_t i = 0; i < edits.add_vias.size(); ++i) {
-        const auto& via = edits.add_vias[i];
+        KiCadVia via = edits.add_vias[i];
+        if (via.protection_raw.empty() && !via.protection.stated()) {
+            if (const KiCadVia* old = removed_vias.find(via)) via.protection_raw = old->protection_raw;
+        }
         int nid = resolve_write_net(via.net_name, via.net_id);
         append_blocks.push_back(format_via_sexpr(via, i, indent, newline, uses_named_nets, nid));
     }
@@ -4549,6 +4672,54 @@ RoutedPairView inspect_routed_diff_pair_file(const std::string& pcb_path,
     return inspect_routed_diff_pair(pcb, intent, nullptr);
 }
 
+namespace {
+
+ViaProtectionFinding via_protection_finding(const KiCadPcb& pcb, const KiCadVia& via, std::string code,
+                                            const std::string& reason) {
+    ViaProtectionFinding f;
+    f.code = std::move(code);
+    f.net_name = via.net_name;
+    f.position_um = via.position_um;
+    f.type = via_protection_label(pcb.effective_protection(via));
+    f.message = "via on net '" + via.net_name + "' at (" + format_mm(via.position_um.x) + ", " +
+                format_mm(via.position_um.y) + ") mm with protection type " + f.type + ": " + reason;
+    return f;
+}
+
+std::vector<const KiCadVia*> vias_with_own_protection(const KiCadPcb& pcb) {
+    std::vector<const KiCadVia*> out;
+    for (const KiCadVia& via : pcb.vias)
+        if (pcb.effective_protection(via) != pcb.via_defaults) out.push_back(&via);
+    return out;
+}
+
+}  // namespace
+
+std::vector<ViaProtectionFinding> lost_via_protection(const KiCadPcb& before, std::string_view after_text) {
+    std::vector<ViaProtectionFinding> out;
+    const auto own = vias_with_own_protection(before);
+    if (own.empty()) return out;
+    const KiCadPcb after = read_kicad_pcb(after_text);
+    ViaPlaceIndex index;
+    for (const KiCadVia& via : after.vias) index.add(via);
+    for (const KiCadVia* via : own) {
+        const KiCadVia* kept = index.find(*via);
+        if (kept && after.effective_protection(*kept) == before.effective_protection(*via)) continue;
+        out.push_back(via_protection_finding(before, *via, "via_protection_dropped",
+                                             kept ? "the output board gives this via another type"
+                                                  : "the output board has no via at this place"));
+    }
+    return out;
+}
+
+std::vector<ViaProtectionFinding> uncarried_via_protection(const KiCadPcb& pcb, std::string_view format) {
+    std::vector<ViaProtectionFinding> out;
+    for (const KiCadVia* via : vias_with_own_protection(pcb))
+        out.push_back(via_protection_finding(pcb, *via, "via_protection_not_carried",
+                                             std::string(format) + " has no field for the type"));
+    return out;
+}
+
 KiCadVia make_kicad_via(const Board& board, int net, int padstack_index, Vec2 pos_um, bool flip_y,
                         const KiCadPcb* target_pcb) {
     KiCadVia v;
@@ -4575,8 +4746,8 @@ KiCadVia make_kicad_via(const Board& board, int net, int padstack_index, Vec2 po
     // while keeping drill strictly below copper diameter for fine micro-vias.
     v.drill_um = vp.drill > 0.0 ? vp.drill : std::min(vp.diameter * 0.75, std::max(150.0, vp.diameter * 0.5));
     if (vp.plugged_or_capped) {
-        v.filled = true;
-        v.capped = true;
+        v.protection.filled = ViaFeature::Yes;
+        v.protection.capped = ViaFeature::Yes;
     }
     // Match write_ses(): when a padstack has no explicit span, kind or backdrill, take legacy
     // DSN top..bot bounds when top < bot (leaving 0/0 defaults as full-stack through copper).

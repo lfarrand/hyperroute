@@ -222,7 +222,9 @@ Options:
   --fab-profile NAME     dated capability or layer-matched fabrication profile for hole-class
                          clearances, surcharges, width-eroded Gerber connectivity, critical/advisory
                          DRC splits, and report provenance (2026-standard-multilayer,
-                         2026-standard-2layer, jlcpcb_2l_standard, jlcpcb_4l_standard, etc.)
+                         2026-standard-2layer, jlcpcb_2l_standard, jlcpcb_4l_standard, etc.).
+                         A routing run then puts no via in a pad unless the profile offers filled
+                         and capped vias (IPC-4761 type VII) and new vias of the board have that type
   --layer-cost SPEC      per-layer routing cost multiplier LAYER:MULT (repeatable, finite > 0,
                          e.g. In1.Cu:4.0)
   --pour-layer-cost      set the track cost to 3 on inner layers with at least 80% pour cover
@@ -3095,6 +3097,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                         fab_profile.min_copper_spacing_um = bp.floor.min_clearance_um;
                         fab_profile.min_via_drill_um = bp.floor.min_via_drill_um;
                         fab_profile.min_via_pad_um = bp.floor.min_via_diameter_um;
+                        // OSH Park tents vias. It does not plug or fill them.
+                        if (bp.name.rfind("oshpark", 0) == 0)
+                            fab_profile.via_protection_types = {ViaProtectionType::None, ViaProtectionType::I};
                         fab_profile_name = bp.name;
                         break;
                     }
@@ -5739,6 +5744,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return fail(code, preroute_file, e.what());
         }
     }
+    std::string via_in_pad_note;
+    if (!fab_profile_name.empty()) {
+        // A new via states nothing, so it takes the type of the board.
+        const ViaProtection new_via = pcb_in_doc ? pcb_in_doc->via_defaults : KiCadPcb{}.via_defaults;
+        if (!fab_profile.permits_via_in_pad(new_via)) {
+            board.forbid_via_in_pad = true;
+            via_in_pad_note = "no new via goes in a pad: a via in a pad must be IPC-4761 type VII. New vias have type " +
+                              via_protection_label(new_via) + ", and profile " + fab_profile.id +
+                              (fab_profile.offers(ViaProtectionType::VII) ? " offers" : " does not offer") + " type VII";
+        }
+    }
     std::unique_ptr<CheckpointWriter> ckpt;
     RouterOptions route_opt = opt;
     route_opt.initial_session.clear();
@@ -5923,6 +5939,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
     if (!report.empty()) status.completed.push_back(output);
 
+    std::vector<ViaProtectionFinding> via_protection_findings;
+    if (pcb_in_doc && pcb_out.empty()) via_protection_findings = uncarried_via_protection(*pcb_in_doc, "the session file");
     std::optional<UnifiedAuditResult> post_route_audit;
     if ((!pcb_out.empty() || audit_or_mutate) && pcb_in_doc) {
         // Resolve DSN layer names (which may carry KiCad user aliases like "Top_layer") back to
@@ -6400,11 +6418,15 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 int ref_rc = kExitOk;
                 if (!check_writeback_referee(ref_path, pcb_bytes, ref_rc, allow_added_pours)) return ref_rc;
             }
+            via_protection_findings = lost_via_protection(*pcb_in_doc, pcb_bytes);
             if (!write_output(pcb_out, pcb_bytes, protected_inputs, "output")) {
                 return fail("output.write", pcb_out, "Cannot write the board.");
             }
         }
     }
+
+    if (!via_in_pad_note.empty()) res.notes.push_back(via_in_pad_note);
+    for (const auto& f : via_protection_findings) res.notes.push_back(f.code + ": " + f.message);
 
     int unrouted = res.connections - res.connections_routed;  // pads off the board are in neither
     out << "routed " << res.connections_routed << "/" << res.connections << " connections";
@@ -6590,6 +6612,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"partial_vias_placed\": " << res.partial_vias_placed
           << ",\n  \"microvias_placed\": " << res.microvias_placed
           << ",\n  \"via_in_pad_placed\": " << res.via_in_pad_placed;
+        if (!via_protection_findings.empty()) {
+            r << ",\n  \"via_protection_findings\": [";
+            for (std::size_t i = 0; i < via_protection_findings.size(); ++i) {
+                const auto& f = via_protection_findings[i];
+                r << (i ? ", " : "") << "{\"code\": " << json_str(f.code) << ", \"net\": " << json_str(f.net_name)
+                  << ", \"x_um\": " << f.position_um.x << ", \"y_um\": " << f.position_um.y
+                  << ", \"type\": " << json_str(f.type) << ", \"message\": " << json_str(f.message) << "}";
+            }
+            r << "]";
+        }
         if (rule_checks.pending()) {
             r << ",\n  \"verdict\": " << json_str(tier_failed ? "drc-failed" : "incomplete")
               << ",\n  \"exit_code\": " << (tier_failed ? kExitDrcFailed : kExitPartial);

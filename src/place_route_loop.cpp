@@ -3129,6 +3129,10 @@ PlaceRouteLoopResult run_place_route_verify_loop(
         if (!write_errors.empty() && res.error.empty()) {
             res.error = write_errors.front();
         }
+        if (!res.final_pcb_text.empty()) {
+            for (const auto& f : lost_via_protection(pcb, res.final_pcb_text))
+                res.notes.push_back(f.code + ": " + f.message);
+        }
     }
 
     return res;

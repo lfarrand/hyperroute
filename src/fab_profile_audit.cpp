@@ -59,6 +59,10 @@ FabCapabilityProfile standard_2layer_fab_profile_2026() {
     return p;
 }
 
+bool FabCapabilityProfile::offers(ViaProtectionType type) const {
+    return std::find(via_protection_types.begin(), via_protection_types.end(), type) != via_protection_types.end();
+}
+
 std::optional<FabCapabilityProfile> lookup_fab_capability_profile(std::string_view id) {
     if (id.empty() || id == "2026-standard-multilayer") return standard_multilayer_fab_profile_2026();
     if (id == "2026-standard-2layer") return standard_2layer_fab_profile_2026();
@@ -1021,11 +1025,6 @@ struct PadExtraInfo {
     bool back_paste = false;
 };
 
-struct ViaTentInfo {
-    bool front_tented = false;
-    bool back_tented = false;
-};
-
 std::vector<std::vector<PadExtraInfo>> extract_pad_paste_info(const KiCadPcb& pcb) {
     std::vector<std::vector<PadExtraInfo>> out(pcb.footprints.size());
     std::size_t fp_idx = 0;
@@ -1055,31 +1054,6 @@ std::vector<std::vector<PadExtraInfo>> extract_pad_paste_info(const KiCadPcb& pc
             ++pi;
         }
         ++fp_idx;
-    }
-    return out;
-}
-
-std::vector<ViaTentInfo> extract_via_tent_info(const KiCadPcb& pcb) {
-    std::vector<ViaTentInfo> out(pcb.vias.size());
-    std::size_t vi = 0;
-    for (const auto& item : pcb.root.items) {
-        if (!item.is_list || item.head() != "via") continue;
-        if (vi >= out.size()) break;
-        if (const auto* tn = item.find("tenting")) {
-            for (std::size_t k = 1; k < tn->size(); ++k) {
-                const auto& child = tn->items[k];
-                if (!child.is_list) {
-                    if (child.atom == "front") out[vi].front_tented = true;
-                    else if (child.atom == "back") out[vi].back_tented = true;
-                } else if (child.size() >= 2) {
-                    const std::string& ch = child.head();
-                    const bool yes = child.atom_at(1) == "yes";
-                    if (ch == "front") out[vi].front_tented = yes;
-                    else if (ch == "back") out[vi].back_tented = yes;
-                }
-            }
-        }
-        ++vi;
     }
     return out;
 }
@@ -1178,6 +1152,11 @@ void sort_findings(FabProfileAuditReport& report) {
               [](const FabSurchargeFinding& a, const FabSurchargeFinding& b) {
                   return std::tie(a.code, a.layer, a.x_um, a.y_um, a.subject, a.overlap_target) <
                          std::tie(b.code, b.layer, b.x_um, b.y_um, b.subject, b.overlap_target);
+              });
+    std::sort(report.via_protection_findings.begin(), report.via_protection_findings.end(),
+              [](const FabViaProtectionFinding& a, const FabViaProtectionFinding& b) {
+                  return std::tie(a.code, a.x_um, a.y_um, a.subject, a.overlap_target) <
+                         std::tie(b.code, b.x_um, b.y_um, b.subject, b.overlap_target);
               });
 }
 
@@ -1405,9 +1384,9 @@ FabErodedConnectivityReport evaluate_gerber_eroded_connectivity(const GerberRead
 FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapabilityProfile& profile) {
     FabProfileAuditReport report;
     report.profile = profile;
+    report.via_protection_checked = true;
 
     const auto pad_paste = extract_pad_paste_info(pcb);
-    const auto via_tent = extract_via_tent_info(pcb);
     const auto all_copper_layers = pcb.copper_layer_names();
 
     struct BoardHole {
@@ -1537,7 +1516,19 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
                                std::find(bh.span_layers.begin(), bh.span_layers.end(), "B.Cu") != bh.span_layers.end();
         const double via_r = std::max(v.size_um, v.drill_um) * 0.5;
         const Shape via_disk = Shape::circle(v.position_um, via_r);
-        const ViaTentInfo tent = vi < via_tent.size() ? via_tent[vi] : ViaTentInfo{};
+        const ViaProtection protection = pcb.effective_protection(v);
+        const std::string protection_label = via_protection_label(protection);
+        if (!profile.offers(via_protection_type(protection))) {
+            FabViaProtectionFinding f;
+            f.code = "via_protection_not_offered";
+            f.type = protection_label;
+            f.x_um = v.position_um.x;
+            f.y_um = v.position_um.y;
+            f.subject = bh.subject;
+            f.message = "The profile does not offer this via protection type";
+            report.via_protection_findings.push_back(std::move(f));
+        }
+        const bool in_pad_permitted = profile.permits_via_in_pad(protection);
 
         for (std::size_t fi = 0; fi < pcb.footprints.size(); ++fi) {
             const auto& fp = pcb.footprints[fi];
@@ -1548,8 +1539,8 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
                                                 : PadExtraInfo{};
                 const bool smd_f = pad.pad_type == "smd" && pad.on_layer("F.Cu");
                 const bool smd_b = pad.pad_type == "smd" && pad.on_layer("B.Cu");
-                const bool paste_f = pextra.front_paste && !tent.front_tented;
-                const bool paste_b = pextra.back_paste && !tent.back_tented;
+                const bool paste_f = pextra.front_paste && protection.tent_front != ViaFeature::Yes;
+                const bool paste_b = pextra.back_paste && protection.tent_back != ViaFeature::Yes;
 
                 std::string overlap_layer;
                 if (touches_f && (smd_f || paste_f)) overlap_layer = smd_f ? "F.Cu" : "F.Paste";
@@ -1567,12 +1558,23 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
                     sf.y_um = v.position_um.y;
                     sf.drill_um = v.drill_um;
                     sf.pad_um = v.size_um;
-                    sf.declared_in_board = v.filled && v.capped;
+                    sf.declared_in_board = via_protection_type(protection) == ViaProtectionType::VII;
                     sf.subject = bh.subject;
                     sf.overlap_target = fp.reference + "-" + pad.pad_number;
                     sf.message =
                         "Via overlaps soldered SMD pad or paste aperture and requires epoxy-filled and capped VIPPO processing";
                     report.surcharge_findings.push_back(std::move(sf));
+                    if (!in_pad_permitted) {
+                        FabViaProtectionFinding f;
+                        f.code = "via_in_pad_not_permitted";
+                        f.type = protection_label;
+                        f.x_um = v.position_um.x;
+                        f.y_um = v.position_um.y;
+                        f.subject = bh.subject;
+                        f.overlap_target = fp.reference + "-" + pad.pad_number;
+                        f.message = "A via in a pad must be type VII and the profile must offer type VII";
+                        report.via_protection_findings.push_back(std::move(f));
+                    }
                 }
             }
         }
@@ -2164,7 +2166,9 @@ std::string format_fab_profile_audit_json(const FabProfileAuditReport& report) {
       << ",\"hard_limit_count\":" << report.hard_limit_findings.size()
       << ",\"surcharge_count\":" << report.surcharge_findings.size()
       << ",\"hard_limits_passed\":" << (report.hard_limits_passed() ? "true" : "false")
-      << ",\"has_surcharges\":" << (report.has_surcharges() ? "true" : "false") << "}";
+      << ",\"has_surcharges\":" << (report.has_surcharges() ? "true" : "false")
+      << ",\"via_protection_checked\":" << (report.via_protection_checked ? "true" : "false")
+      << ",\"via_protection_count\":" << report.via_protection_findings.size() << "}";
 
     o << ",\"hard_limit_findings\":[";
     for (std::size_t i = 0; i < report.hard_limit_findings.size(); ++i) {
@@ -2223,6 +2227,28 @@ std::string format_fab_profile_audit_json(const FabProfileAuditReport& report) {
         write_json_str(o, s.overlap_target);
         o << ",\"message\":";
         write_json_str(o, s.message);
+        o << '}';
+    }
+    o << ']';
+
+    o << ",\"via_protection_findings\":[";
+    for (std::size_t i = 0; i < report.via_protection_findings.size(); ++i) {
+        const auto& f = report.via_protection_findings[i];
+        if (i) o << ',';
+        o << "{\"code\":";
+        write_json_str(o, f.code);
+        o << ",\"type\":";
+        write_json_str(o, f.type);
+        o << ",\"x_um\":";
+        write_json_num(o, f.x_um, 4);
+        o << ",\"y_um\":";
+        write_json_num(o, f.y_um, 4);
+        o << ",\"subject\":";
+        write_json_str(o, f.subject);
+        o << ",\"overlap_target\":";
+        write_json_str(o, f.overlap_target);
+        o << ",\"message\":";
+        write_json_str(o, f.message);
         o << '}';
     }
     o << ']';

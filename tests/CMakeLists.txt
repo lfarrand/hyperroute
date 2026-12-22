@@ -85,6 +85,7 @@ add_executable(kr_tests
   test_power_stage_pours.cpp
   test_ccd_domains.cpp
   test_via_spans.cpp
+  test_via_protection.cpp
   test_existing_normalize.cpp
   test_routing_plan.cpp
   test_optional_modes_182.cpp

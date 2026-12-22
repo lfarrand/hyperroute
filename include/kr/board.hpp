@@ -187,6 +187,9 @@ struct Board {
     // Plan item 66: optional drill-pair, micro-via stack/stagger, backdrill, and via-in-pad rules.
     // Default-constructed rules are inactive, keeping legacy through-via boards zero-overhead.
     ViaSpanRules via_span_rules;
+    // Refuse a new via that touches any pad, also on its own net (plan item 267). Without this
+    // flag only a pad on more than one copper layer refuses it. Existing vias stay.
+    bool forbid_via_in_pad = false;
     std::vector<std::string> warnings;
     // Pins the network section names that were not found, and the connections the design has
     // that the router therefore never sees: one for each such pin of a net (one fewer for a net

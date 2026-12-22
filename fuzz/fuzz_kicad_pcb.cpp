@@ -89,11 +89,11 @@ bool same_via(const KiCadVia& a, const KiCadVia& b) {
            same_double(a.drill_um, b.drill_um) &&
            same_double(a.backdrill_size_um, b.backdrill_size_um) &&
            std::tie(a.via_type, a.start_layer, a.end_layer, a.span_layers, a.net_name, a.net_id,
-                    a.uuid, a.locked, a.free, a.remove_unused_layers, a.keep_end_layers, a.filled,
-                    a.capped, a.backdrill_start_layer, a.backdrill_end_layer, a.padstack_raw) ==
+                    a.uuid, a.locked, a.free, a.remove_unused_layers, a.keep_end_layers, a.protection,
+                    a.protection_raw, a.backdrill_start_layer, a.backdrill_end_layer, a.padstack_raw) ==
                std::tie(b.via_type, b.start_layer, b.end_layer, b.span_layers, b.net_name, b.net_id,
                         b.uuid, b.locked, b.free, b.remove_unused_layers, b.keep_end_layers,
-                        b.filled, b.capped, b.backdrill_start_layer, b.backdrill_end_layer,
+                        b.protection, b.protection_raw, b.backdrill_start_layer, b.backdrill_end_layer,
                         b.padstack_raw);
 }
 

@@ -3758,8 +3758,8 @@ ThermalDcBoard ThermalDcBoard::from_kicad_pcb(const KiCadPcb& pcb) {
         cv.top_layer = min_l;
         cv.bot_layer = max_l;
         cv.via_type = v.via_type.empty() ? std::string("through") : v.via_type;
-        cv.filled = v.filled;
-        cv.capped = v.capped;
+        cv.filled = v.protection.filled == ViaFeature::Yes;
+        cv.capped = v.protection.capped == ViaFeature::Yes;
         cv.id = v.uuid.empty() ? ("via_" + std::to_string(vi)) : v.uuid;
         b.vias.push_back(std::move(cv));
     }
