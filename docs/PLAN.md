@@ -3950,6 +3950,12 @@ current KiCad nightly, with results on KiCad 10 identical to the SWIG path.
 
 **Status:** done 2026-11-28
 
+**Decision withdrawn (2026-12-22, Lee).** Lee withdrew the no-go of this item.
+The router changed much after the spike, and the current router can be more applicable to a GPU.
+The spike is complete and its measurements stay as a record of the router of 28 November 2026.
+They do not close a GPU method for the current router. Measure each method again before you accept or reject it.
+[GPU_VENDOR_FEATURES_RESEARCH.md](GPU_VENDOR_FEATURES_RESEARCH.md) gives the research of 22 December 2026 and the first counts on the current router.
+
 **Result (2026-11-28).** **No-go** for a GPU backend on today's 29-board corpus (up to `video`'s
 `3445 × 1181 × 4` grid and 1,458 connections) against StudyPC's 16-core Ryzen 9 9950X3D2 CPU,
 written up with full StudyPC measurements and fresh KiCad 10.0.8 DRC receipts in
@@ -7747,8 +7753,8 @@ after all six Phase O items (`MC1`–`MC6`, items 73–78) closed. Four items (*
 `MC7`–`MC10` in the `MC · Multicore compute` lane of [NEXT_STEPS.md](NEXT_STEPS.md)) target the
 remaining CPU compute ceilings on the dual-96 MiB CCD Ryzen 9 9950X3D2; two items (**83–84**, steps
 `GPU1`–`GPU2` in the new `GPU · Scoped GPU compute` lane) define strictly CPU-authoritative,
-GPU-advisory RX 9070 XT tracks gated on scaled-board censuses without reviving closed item 19's six
-killed fine-grid GPU families ([GPU_SPIKE.md](GPU_SPIKE.md)). All standing gates of
+GPU-advisory RX 9070 XT tracks gated on scaled-board censuses. Lee withdrew the item 19 no-go on
+2026-12-22 ([GPU_SPIKE.md](GPU_SPIKE.md)), thus a fine-grid GPU method can get a new measurement. All standing gates of
 [AGENTS.md](../AGENTS.md) hold on every item: `0` new KiCad 10.0.9 DRC, `1t == Nt` determinism,
 exclusive-PC Step M2 timing, `copper_connected()` + verifier tests, and `>= 90%` C++ / `>= 80%`
 Python line coverage.
@@ -8054,8 +8060,10 @@ repair or recorded NO-GO) are verified on Lee's PC with full evidence filed unde
 
 **Progress (2026-12-16, PR `#230` `48965497`, Step `GPU1`):** Phase 1 (S14 batch census & CPU-authoritative bulk conflict-graph MIS engine) is merged. Remaining: Phase 2 RX 9070 XT advisory kernel prototype and exclusive Step M2 evaluation after item 81 (`MC9`) `4×–16×` timing completes.
 
-**Why.** Plan item 19 (`#118`, `#133`, [GPU_SPIKE.md](GPU_SPIKE.md)) proved and permanently killed
-six fine-grid GPU routing families on today's boards (wavefront A*, GAMER, rasterized clearance,
+**Decision note (2026-12-22).** Lee withdrew the item 19 no-go. The words about closed GPU families below are a record of 15 December 2026.
+
+**Why.** Plan item 19 (`#118`, `#133`, [GPU_SPIKE.md](GPU_SPIKE.md)) recorded a no-go for
+six fine-grid GPU routing families on the boards of November 2026 (wavefront A*, GAMER, rasterized clearance,
 Vulkan ray-query clearance, congestion warm-start, and embedded-geometry oracles). Step R2 (`#176`)
 confirmed per-decision gridless batches are only `7–11` candidates on today's demos. However,
 3-track Parallel Deep Research identified one distinct, untested GPU regime: **bulk multi-net
@@ -8067,8 +8075,8 @@ item 31) generate **`>= 2,048` simultaneous candidates** per wave.
 - **Strict architectural contract:** CPU-authoritative, GPU-advisory only. All GPU dispatches stay
   under `<= 2 s` Windows WDDM TDR chunks, use integer/fixed-point scoring for cross-run stability,
   and return advisory candidate ranks/independent sets to the CPU, which performs canonical
-  tie-breaking, exact continuous clearance verification, and KiCad DRC compliance. **Never revive
-  any of the 6 killed fine-grid GPU families of closed item 19.**
+  tie-breaking, exact continuous clearance verification, and KiCad DRC compliance. Lee withdrew
+  the item 19 no-go on 2026-12-22: measure a fine-grid GPU method again before you use it or reject it.
 - **Step S14 census update (2026-12-15, PR #205 — item 31 now `done`):** Pass-1 `--wide-batch`
   concurrency crosses the `>= 2,048` candidate threshold on `video-8x` (**`2,968`** pass-1 nets) and
   `video-16x` (**`5,936`** pass-1 nets; `1,038–1,225` avg nets/batch across 77 batches), while
@@ -11496,6 +11504,10 @@ Results apply only to the specified tool and direction.
 
 **Status:** open
 
+**Requirement from Lee (2026-12-22).** HyperRoute must use the best features of the hardware on which it runs.
+It must not use only the features that all vendors share. The **Do** list below describes one common integer kernel for all vendors.
+[GPU_VENDOR_FEATURES_RESEARCH.md](GPU_VENDOR_FEATURES_RESEARCH.md) proposes capability tiers to replace that design. Lee decides the new text of this item.
+
 **Why.** Items 83 and 84 use HIP on the AMD Radeon RX 9070 XT (`gfx1201`, ROCm) on StudyPC.
 Item 83 evaluates conflict graphs for the proposed `--gpu-mis` option.
 Item 84 evaluates BGA escape and layer assignment for the proposed `--gpu-escape-macros` option.
@@ -11507,7 +11519,7 @@ It also shows the Metal pipeline and the common HIP and CUDA source.
 
 - Wait for both StudyPC results. Port only kernels with a **GO** and the necessary end-to-end speedup.
   Require `>= 1.25x` on tiled `video` for item 83 and `>= 1.5x` on multi-BGA boards for item 84.
-  Keep all six fine-grid GPU families from [item 19](GPU_SPIKE.md) closed.
+  Lee withdrew the [item 19](GPU_SPIKE.md) no-go on 2026-12-22. A fine-grid GPU method needs a new measurement on the current router.
 
 - Add optional CMake targets. Keep them off by default. The default CPU build needs no GPU SDK.
   Keep the default CPU build and its routes byte-identical.

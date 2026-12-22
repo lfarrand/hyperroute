@@ -302,7 +302,11 @@ When reading the second suite:
 
 ## Design decisions already made
 
-- CPU first. A GPU backend is built only if the plan's GPU item passes its go/no-go.
+- The default build needs no GPU, and the exact CPU verifier decides legality. Lee withdrew the
+  item 19 GPU no-go on 2026-12-22, because the router changed much after that spike. Measure a GPU
+  method on the current router before you accept or reject it. Use the best features of each GPU
+  vendor, not only the features that all vendors share
+  ([docs/GPU_VENDOR_FEATURES_RESEARCH.md](docs/GPU_VENDOR_FEATURES_RESEARCH.md)).
 - Specctra DSN in, SES out, with a clean-room reader and writer. Licence AGPL-3.0-or-later;
   `docs/research/` and `bench/corpus/` are excluded from it.
 - A reader and writer for `.kicad_pcb` is to be built beside the DSN path, for what a DSN cannot
