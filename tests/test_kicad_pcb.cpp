@@ -2206,3 +2206,50 @@ TEST_CASE("Native edits keep both via faces and the nested thermal zones", "[kic
         CHECK(inner.layers == std::vector<std::string>{"F.Cu"});
     }
 }
+
+TEST_CASE("Wildcard layer tokens in the layer table are not copper layers", "[kicad_pcb]") {
+    const auto pcb = read_kicad_pcb_file(repo_path("fuzz/regressions/wildcard-copper-layer.kicad_pcb"));
+    CHECK(pcb.copper_layer_names() == std::vector<std::string>{"B.Cu"});
+    const auto* fb = pcb.find_layer("F&B.Cu");
+    REQUIRE(fb != nullptr);
+    CHECK_FALSE(fb->is_copper);
+    CHECK(fb->copper_order == -1);
+    const auto* bot = pcb.find_layer("B.Cu");
+    REQUIRE(bot != nullptr);
+    CHECK(bot->is_copper);
+    CHECK(bot->copper_order == 0);
+    REQUIRE(pcb.footprints.size() == 1);
+    REQUIRE(pcb.footprints[0].pads.size() == 2);
+    CHECK(pcb.footprints[0].pads[1].copper_layers == std::vector<std::string>{"F.Cu", "B.Cu"});
+
+    const auto mixed = read_kicad_pcb(
+        "(kicad_pcb (version 20260206)\n"
+        "  (layers (0 \"F&B.Cu\" signal) (1 \"*.Cu\" signal) (2 \"In*.Cu\" signal)\n"
+        "          (3 \"?.Cu\" signal) (4 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n"
+        "  (footprint \"R\" (layer \"F.Cu\") (at 10 10)\n"
+        "    (property \"Reference\" \"R1\")\n"
+        "    (pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F&B.Cu\") (net \"SIG\"))))\n");
+    CHECK(mixed.copper_layer_names() == std::vector<std::string>{"F.Cu", "B.Cu"});
+    for (const char* wildcard : {"F&B.Cu", "*.Cu", "In*.Cu", "?.Cu"}) {
+        const auto* wl = mixed.find_layer(wildcard);
+        REQUIRE(wl != nullptr);
+        CHECK_FALSE(wl->is_copper);
+        CHECK(wl->copper_order == -1);
+    }
+    REQUIRE(mixed.footprints.size() == 1);
+    REQUIRE(mixed.footprints[0].pads.size() == 1);
+    CHECK(mixed.footprints[0].pads[0].copper_layers == std::vector<std::string>{"F.Cu", "B.Cu"});
+
+    KiCadEditSet edit;
+    KiCadZone zone;
+    zone.net_name = "SIG";
+    zone.layers = {mixed.copper_layer_names().front()};
+    zone.priority = 1;
+    zone.clearance_um = 200.0;
+    zone.min_thickness_um = 250.0;
+    zone.outline_um = {{2000.0, 2000.0}, {8000.0, 2000.0}, {8000.0, 8000.0}, {2000.0, 8000.0}};
+    edit.add_zones.push_back(zone);
+    const auto after = read_kicad_pcb(mixed.write_with_edits(edit));
+    REQUIRE(after.zones.size() == 1);
+    CHECK(after.zones[0].layers == std::vector<std::string>{"F.Cu"});
+}
