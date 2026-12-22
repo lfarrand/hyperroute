@@ -9,8 +9,10 @@ in `tools/kicad_roundtrip.py`, `tools/incremental_check.py`, `tools/bench.py`, a
 """
 import ast
 import contextlib
+import importlib.util
 import io
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -186,6 +188,120 @@ PROJECT_JSON = {
         ],
     },
 }
+
+
+# Plan item 223: pads and rule areas that KiCad's DSN export writes as image keepouts, in a front
+# footprint turned by 90 degrees and in a back footprint turned by 180 degrees. The drawing layer
+# of type signal is the cause of the open connections that item 182 found on multichannel_mixer.
+KEEPOUT_PADS = """
+    (pad "" np_thru_hole circle (at 0 0 %(rot)d) (size 0.65 0.65) (drill 0.65) (layers "*.Cu" "*.Mask"))
+    (pad "" np_thru_hole circle (at 0 6 %(rot)d) (size 0.7 0.7) (drill 0.7 (offset 0.3 0)) (layers "*.Cu" "*.Mask"))
+    (pad "1" thru_hole circle (at 2 0 %(rot)d) (size 1 1) (drill 0.5) (layers "*.Cu" "*.Mask") (net "A"))
+    (pad "1" thru_hole circle (at 4 0 %(rot)d) (size 0.8 0.8) (drill 0.8) (layers "*.Cu" "*.Mask") (net "A"))
+    (pad "1" thru_hole circle (at 6 0 %(rot)d) (size 1 1) (drill 0.5) (layers "*.Cu" "*.Mask") (net "A"))
+    (pad "2" smd rect (at 0 3 %(rot)d) (size 1 0.5) (layers "%(side)s.Cu" "%(side)s.Mask") (net "B"))
+    (pad "" np_thru_hole oval (at 3 3 %(rot)d) (size 1.6 0.8) (drill oval 1.6 0.8) (layers "*.Cu" "*.Mask"))
+    (pad "3" smd circle (at 5 3 %(rot)d) (size 0.4 0.4) (layers "%(side)s.Paste"))"""
+FOOTPRINT_AREA = """
+    (zone (net 0) (net_name "") (layers "%s") (hatch edge 0.5) (connect_pads (clearance 0)) (min_thickness 0.25)
+      (keepout (tracks %s) (vias %s) (pads allowed) (copperpour allowed) (footprints allowed))
+      (fill (thermal_gap 0.5) (thermal_bridge_width 0.5))
+      (polygon (pts (xy %d 40) (xy %d 40) (xy %d 42) (xy %d 42))))"""
+
+
+def keepout_board():
+    """The item 223 fixture. It has no project file, so KiCad's default rules apply."""
+    no, yes = "not_allowed", "allowed"
+    areas = "".join(FOOTPRINT_AREA % (layer, tracks, vias, x, x + 3, x + 3, x) for layer, tracks, vias, x in (
+        ("F.Cu", no, no, 5), ("B.Cu", no, yes, 10), ("In1.Cu", yes, no, 15), ("F.Cu", yes, yes, 20)))
+    return """(kicad_pcb (version 20260206) (generator "pcbnew") (generator_version "10.0")
+  (general (thickness 1.6)) (paper "A4")
+  (layers (0 "F.Cu" signal) (4 "In1.Cu" signal) (6 "In2.Cu" signal) (2 "B.Cu" signal) (1 "F.Mask" user)
+    (3 "B.Mask" user) (5 "F.SilkS" user) (7 "B.SilkS" user) (13 "F.Paste" user) (15 "B.Paste" user)
+    (25 "Edge.Cuts" user) (39 "User.1" signal))
+  (setup (pad_to_mask_clearance 0))
+  (gr_rect (start 0 0) (end 60 50) (stroke (width 0.1) (type solid)) (fill no) (layer "Edge.Cuts"))
+  (footprint "Lib:Front" (layer "F.Cu") (at 15 15 90) (property "Reference" "J1" (at 0 0 90) (layer "F.SilkS"))%s%s)
+  (footprint "Lib:Back" (layer "B.Cu") (at 40 30 180) (property "Reference" "J2" (at 0 0 180) (layer "B.SilkS"))%s)
+)
+""" % (KEEPOUT_PADS % {"rot": 90, "side": "F"}, areas, KEEPOUT_PADS % {"rot": 180, "side": "B"})
+
+
+def dsn_geometry(text):
+    """The pins, keepouts, via choices and net rules of a DSN in board coordinates (um, Y up).
+
+    KiCad mirrors the image of a back footprint and `kicad_noswig` does not, so two exports can be
+    compared only after their placements are applied. A shape is given as its layer number and box.
+    """
+    pcb = ns.sc.tree(text)[0]
+
+    def section(node, name):
+        return [c for c in node if isinstance(c, list) and c and c[0] == name]
+
+    structure, library = section(pcb, "structure")[0], section(pcb, "library")[0]
+    layers = [c[1] for c in section(structure, "layer")]
+
+    def outline(shape):
+        """Return (points, radius) of a circle, path, polygon or rect."""
+        kind, v = shape[0], [float(x) for x in shape[2:] if not isinstance(x, list)]
+        if kind == "circle":
+            return [(v[1], v[2]) if len(v) > 2 else (0.0, 0.0)], v[0] / 2
+        if kind == "rect":
+            return [(v[0], v[1]), (v[2], v[1]), (v[2], v[3]), (v[0], v[3])], 0.0
+        return list(zip(v[1::2], v[2::2])), v[0] / 2
+
+    def turn(points, degrees):
+        c, s = math.cos(math.radians(degrees)), math.sin(math.radians(degrees))
+        return [(x * c - y * s, x * s + y * c) for x, y in points]
+
+    def boxes(shapes, move, back):
+        """Return one (layer number, box) for each layer of the shapes that `move` puts on the board.
+        KiCad joins the parts of a custom pad into one shape, and `kicad_noswig` writes each part."""
+        found = {}
+        for shape in shapes:
+            points, r = outline(shape)
+            points = move(points)
+            xs, ys = [p[0] for p in points], [p[1] for p in points]
+            layer = layers.index(shape[1])
+            layer = len(layers) - 1 - layer if back else layer
+            box = found.get(layer, (math.inf, math.inf, -math.inf, -math.inf))
+            found[layer] = (min(box[0], min(xs) - r), min(box[1], min(ys) - r),
+                            max(box[2], max(xs) + r), max(box[3], max(ys) + r))
+        return sorted(found.items())
+
+    padstacks = {p[1]: [s[1] for s in section(p, "shape")] for p in section(library, "padstack")}
+    images = {i[1]: i for i in section(library, "image")}
+    pins, keepouts = {}, []
+    kinds = ("keepout", "via_keepout", "wire_keepout")
+    for component in section(section(pcb, "placement")[0], "component"):
+        image = images[component[1]]
+        for place in section(component, "place"):
+            ref, px, py, side, angle = place[1], float(place[2]), float(place[3]), place[4], float(place[5])
+            back = side == "back"
+
+            def to_board(points):
+                return [(px + x, py + y) for x, y in turn([(-x if back else x, y) for x, y in points], angle)]
+
+            for pin in section(image, "pin"):
+                own = sum(float(r[1]) for r in section(pin, "rotate"))
+                name, x, y = [t for t in pin[2:] if not isinstance(t, list)]
+                at = (float(x), float(y))
+                pins["%s-%s" % (ref, name)] = (to_board([at])[0], boxes(
+                    padstacks[pin[1]], lambda pts: to_board([(at[0] + a, at[1] + b) for a, b in turn(pts, own)]), back))
+            for kind in kinds:
+                for area in section(image, kind):
+                    keepouts += [(kind,) + b for b in boxes([area[-1]], to_board, back)]
+    network, rules, net_pins = section(pcb, "network")[0], {}, {}
+    for net in section(network, "net"):
+        net_pins[net[1]] = [p for group in section(net, "pins") for p in group[1:]]
+    for cls in section(network, "class"):
+        rule, circuit = section(cls, "rule")[0], section(cls, "circuit")[0]
+        for net in cls[2:]:
+            if net_pins.get(net) if isinstance(net, str) else None:
+                rules[net] = (float(section(rule, "width")[0][1]), float(section(rule, "clearance")[0][1]),
+                              section(circuit, "use_via")[0][1])
+    return {"layers": layers, "pins": pins, "keepouts": sorted(keepouts), "vias": section(structure, "via")[0][1:],
+            "net_pins": net_pins, "rules": rules}
 
 
 class NoSwigParserAndGeometry(unittest.TestCase):
@@ -742,6 +858,194 @@ class NoSwigBoardPipeline(unittest.TestCase):
         out = ns.import_ses_text(board_text, ses, board_path=self.pcb10)
         self.assertIn("(segment (start 147.32 70.485) (end 145.288 72.517)", out)
         self.assertIn("(segment (start 145.288 72.517) (end 145.288 86.487)", out)
+
+
+class KeepoutsAndDefaults(unittest.TestCase):
+    """Plan item 223: the SWIG-free DSN has the keepouts and default rules of KiCad 10.0.9."""
+
+    def test_keepouts_of_front_and_back_footprints(self):
+        got = dsn_geometry(ns.export_dsn_text(keepout_board(), "k.dsn"))
+        # A round pad with no copper ring, or on no copper layer, is no pin. It is a circle of the
+        # hole and 0.25 mm on each side, on all copper layers. The shape offset does not move it.
+        circles = {(x, y, d) for x, y, d in (
+            (15, -15, 1150), (21, -15, 1200), (15, -11, 1300), (18, -10, 500),
+            (40, -30, 1150), (40, -24, 1200), (36, -30, 1300), (35, -27, 500))}
+        found = [k for k in got["keepouts"] if k[0] == "keepout" and k[2][3] > -39000]
+        self.assertEqual(len(found), 4 * len(circles))
+        self.assertEqual({(layer, round((b[0] + b[2]) / 2000, 3), round((b[1] + b[3]) / 2000, 3), round(b[2] - b[0], 3))
+                          for _, layer, b in found}, {(layer,) + c for c in circles for layer in range(4)})
+        # The rule areas are already in board coordinates. An area that permits both is not written.
+        self.assertEqual([k for k in got["keepouts"] if k[2][3] < -39000], [
+            ("keepout", 0, (5000.0, -42000.0, 8000.0, -40000.0)),
+            ("via_keepout", 1, (15000.0, -42000.0, 18000.0, -40000.0)),
+            ("wire_keepout", 3, (10000.0, -42000.0, 13000.0, -40000.0))])
+        # The duplicate number counts only the pads that are pins. The oval hole stays a pin.
+        self.assertEqual({n: (round(at[0], 3), round(at[1], 3), [layer for layer, _ in shapes])
+                          for n, (at, shapes) in got["pins"].items() if "nonum" not in n}, {
+            "J1-1": (15000, -13000, [0, 1, 2, 3]), "J1-1@1": (15000, -9000, [0, 1, 2, 3]), "J1-2": (18000, -15000, [0]),
+            "J2-1": (38000, -30000, [0, 1, 2, 3]), "J2-1@1": (34000, -30000, [0, 1, 2, 3]), "J2-2": (40000, -27000, [3])})
+        self.assertEqual(sorted((round(at[0]), round(at[1])) for n, (at, _) in got["pins"].items() if "nonum" in n),
+                         [(18000, -12000), (37000, -27000)])
+        self.assertEqual(sorted(got["net_pins"]["A"]), ["J1-1", "J1-1@1", "J2-1", "J2-1@1"])
+
+    def test_the_project_sets_the_hole_clearance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "k.kicad_pcb")
+            # The paste pad has no drill. With no clearance its circle has no size, and is not written.
+            for clearance, diameters in ((0.0, {650, 700, 800}), (0.4, {1450, 1500, 1600, 800})):
+                with open(os.path.join(tmp, "k.kicad_pro"), "w", encoding="utf-8") as f:
+                    json.dump({"board": {"design_settings": {"rules": {"min_hole_clearance": clearance}}}}, f)
+                got = dsn_geometry(ns.export_dsn_text(keepout_board(), "k.dsn", board_path=path))
+                self.assertEqual({round(b[2] - b[0]) for kind, _, b in got["keepouts"]
+                                  if kind == "keepout" and b[3] > -39000}, diameters)
+
+    def test_default_class_values(self):
+        got = dsn_geometry(ns.export_dsn_text(keepout_board(), "k.dsn"))
+        self.assertEqual(set(got["rules"].values()), {(200.0, 200.0, "Via[0-3]_600:300_um")})
+        default, _, classes = ns._parse_net_classes(
+            {"net_settings": {"classes": [{"name": "Default", "track_width": 0.3}, {"name": "HV", "clearance": 1}, {}]}}, [])
+        self.assertEqual((default["track_width_um"], default["clearance_um"], default["via_diameter_um"]), (300, 200, 600))
+        self.assertEqual((classes["HV"]["clearance_um"], classes["HV"]["via_drill_um"]), (1000, 300))
+
+    def test_import_keeps_the_layer_at_turned_back_pads(self):
+        # Item 182's 17 open connections on multichannel_mixer: a drawing layer of type signal was a
+        # copper layer in the DSN, so the session had tracks that KiCad does not connect.
+        with tempfile.TemporaryDirectory() as tmp:
+            board = os.path.join(tmp, "k.kicad_pcb")
+            with open(board, "w", encoding="utf-8") as f:
+                f.write(keepout_board())
+            reader = kr.BoardReader(True)
+            stripped, dsn = kr.prepare(board, os.path.join(tmp, "out"), reader=reader)
+            with open(dsn, encoding="utf-8") as f:
+                got = dsn_geometry(f.read())
+            self.assertEqual(got["layers"], ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"])
+            at = {n: "%d %d" % (round(p[0] * 10), round(p[1] * 10)) for n, (p, _) in got["pins"].items()}
+            wires = [("B.Cu", "J2-1", "J2-1@1"), ("In1.Cu", "J2-1", "J1-1"), ("F.Cu", "J1-1", "J1-1@1")]
+            ses = os.path.join(tmp, "k.ses")
+            with open(ses, "w", encoding="utf-8") as f:
+                f.write("(session k.ses (base_design k.dsn) (routes (resolution um 10) (library_out) (network_out (net A %s))))"
+                        % " ".join("(wire (path %s 2000 %s %s))" % (layer, at[a], at[b]) for layer, a, b in wires))
+            routed = os.path.join(tmp, "routed.kicad_pcb")
+            kr.import_ses(stripped, ses, routed, reader=reader)
+            with open(routed, encoding="utf-8") as f:
+                board = ns.parse_board(f.read(), board_path=routed)
+            self.assertEqual([len(group) for group in ns.pad_components(board)["A"]], [6])
+            self.assertEqual(sorted(t["layer"] for t in board["tracks"]), ["B.Cu", "F.Cu", "In1.Cu"])
+
+
+class ReaderIsolation(unittest.TestCase):
+    """Plan item 223: a caller's choice of reader does not reach another caller."""
+
+    def test_each_reader_keeps_its_own_choice(self):
+        free, swig, auto = kr.BoardReader(True), kr.BoardReader(False), kr.BoardReader()
+        with mock.patch.dict(os.environ, KR_NO_SWIG="0"):
+            self.assertEqual([kr.use_no_swig(r) for r in (free, swig, auto, None)], [True, False, False, False])
+        with mock.patch.dict(os.environ, KR_NO_SWIG="1"):
+            self.assertEqual([kr.use_no_swig(r) for r in (swig, free, auto, None)], [False, True, True, True])
+        with self.assertRaises(AttributeError):
+            free.no_swig = False
+
+    def test_a_command_line_choice_does_not_outlive_the_command(self):
+        env = {k: v for k, v in os.environ.items() if k != "KR_NO_SWIG"}
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(os.environ, env, clear=True):
+            board = os.path.join(tmp, "k.kicad_pcb")
+            with open(board, "w", encoding="utf-8") as f:
+                f.write(keepout_board())
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(kr.main(["kicad_roundtrip.py", "--no-swig", "pads", board]), 0)
+                self.assertEqual(rc.main(["rule_corpus.py", "--no-swig", os.path.join(tmp, "rc"), board]), 0)
+            self.assertIsNone(kr.no_swig_requested())
+
+    def test_importing_a_tool_does_not_select_a_reader(self):
+        # qualify_optional_modes selected the SWIG-free reader for the whole process at its import.
+        script = ("import os, sys\nos.environ.pop('KR_NO_SWIG', None)\nsys.path.insert(0, sys.argv[1])\n"
+                  "import kicad_roundtrip as kr\nimport demo_placement_score, gap_report, incremental_check\n"
+                  "import qualify_optional_modes, rule_corpus\nassert kr.no_swig_requested() is None\n")
+        proc = kr.run_hidden([sys.executable, "-c", script, TOOLS], capture_output=True, text=True, check=False)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+
+
+PCBNEW_PADS = """
+import json, sys
+import pcbnew
+board = pcbnew.LoadBoard(sys.argv[1])
+print(json.dumps([[p.GetPosition().x, p.GetPosition().y, p.GetDrillSize().x, p.GetDrillSize().y,
+                   [pcbnew.BOARD.GetStandardLayerName(n) for n in p.GetLayerSet().CuStack()
+                    if board.IsLayerEnabled(n)], p.GetNetname()]
+                  for f in board.GetFootprints() for p in f.Pads()]))
+"""
+
+
+@unittest.skipUnless(importlib.util.find_spec("pcbnew"), "KiCad's Python module is not installed")
+class LiveSwigParity(unittest.TestCase):
+    """Plan item 223: both export paths give the same geometry. `pcbnew` runs in its own process,
+    because an import here would change the automatic reader selection of the next test module."""
+
+    maxDiff = 4000
+
+    def swig(self, args):
+        proc = kr.run_hidden([sys.executable] + args, env=dict(os.environ, KR_NO_SWIG="0"), capture_output=True,
+                             text=True, check=False)
+        self.assertEqual(proc.returncode, 0, proc.stdout + proc.stderr)
+        return proc.stdout
+
+    def assert_box(self, want, got, tolerance, what):
+        self.assertEqual(want[0], got[0], what)
+        for a, b in zip(want[1], got[1]):
+            self.assertAlmostEqual(a, b, delta=tolerance, msg=what)
+
+    def check_board(self, board, keepouts, pads):
+        with tempfile.TemporaryDirectory(prefix="hr-parity-") as tmp:
+            out = json.loads(self.swig([os.path.join(TOOLS, "kicad_roundtrip.py"), "prepare", board,
+                                        os.path.join(tmp, "swig")]).strip().splitlines()[-1])
+            _, dsn = kr.prepare(board, os.path.join(tmp, "free"), reader=kr.BoardReader(True))
+            texts = []
+            for path in (out["dsn"], dsn):
+                with open(path, encoding="utf-8") as f:
+                    texts.append(f.read())
+        want, got = (dsn_geometry(t) for t in texts)
+        self.assertEqual(want["layers"], got["layers"])
+        self.assertEqual(want["vias"][0], got["vias"][0])
+        self.assertEqual(want["rules"], got["rules"])
+        # Names of unnumbered pins differ, so match pins by position and layers.
+        self.assertEqual(len(want["pins"]), len(got["pins"]))
+        rest, same = dict(got["pins"]), {}
+        for name, (at, shapes) in want["pins"].items():
+            layers = [layer for layer, _ in shapes]
+            match = next((n for n, (p, s) in rest.items() if math.dist(p, at) < 0.5 and [x for x, _ in s] == layers), None)
+            self.assertIsNotNone(match, "%s at %s" % (name, at))
+            for a, b in zip(shapes, rest.pop(match)[1]):
+                self.assert_box(a, b, 3.0, name)  # KiCad puts the polygon of an arc outside the arc
+            same[match] = name
+        self.assertEqual({n: sorted(p) for n, p in want["net_pins"].items() if p},
+                         {n: sorted(same[x] for x in p) for n, p in got["net_pins"].items() if p})
+        self.assertEqual(len(want["keepouts"]), keepouts)
+        self.assertEqual([k[0] for k in want["keepouts"]], [k[0] for k in got["keepouts"]])
+        for a, b in zip(want["keepouts"], got["keepouts"]):
+            self.assert_box(a[1:], b[1:], 0.5, a[0])
+        # The DSN has no drill data for a pin, so compare the drills of the board readers.
+        with open(board, encoding="utf-8") as f:
+            parsed = ns.parse_board(f.read(), board_path=board)
+        mine = [[*p["pos_nm"], *p["shape"]["drill_nm"], p["cu_layers"], p["net"]]
+                for fp in parsed["footprints"] for p in fp["pads"]]
+        self.assertEqual(sorted(json.loads(self.swig(["-c", PCBNEW_PADS, board]))), sorted(mine))
+        self.assertEqual(len(mine), pads)
+
+    def test_keepout_fixture(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            board = os.path.join(tmp, "k.kicad_pcb")
+            with open(board, "w", encoding="utf-8") as f:
+                f.write(keepout_board())
+            self.check_board(board, 8 * 4 + 3, 16)
+
+    def test_rp2350_fpga_eensy(self):
+        self.check_board(os.path.join(ROOT, "bench", "corpus", "krt", "rp2350_fpga_eensy_prePlane.kicad_pcb"), 31, 475)
+
+    def test_multichannel_mixer(self):
+        demos = {os.path.basename(p): p for p in bench.demo_boards()}
+        if "multichannel_mixer-unrouted.kicad_pcb" not in demos:
+            self.skipTest("KiCad demo boards not found")
+        self.check_board(demos["multichannel_mixer-unrouted.kicad_pcb"], 0, 327)
 
 
 class LiveNoSwigIntegration(unittest.TestCase):
