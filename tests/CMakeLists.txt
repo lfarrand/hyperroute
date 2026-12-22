@@ -131,6 +131,7 @@ find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   add_executable(kr_verify_fixture verify_fixture.cpp)
   target_link_libraries(kr_verify_fixture PRIVATE kr_core)
+  target_include_directories(kr_verify_fixture PRIVATE ${CMAKE_SOURCE_DIR}/src)
   add_test(NAME python_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tools.py)
   set_tests_properties(python_tools PROPERTIES ENVIRONMENT
     "KR_VERIFY_FIXTURE=$<TARGET_FILE:kr_verify_fixture>;KR_ROUTER=$<TARGET_FILE:hyperroute>")
@@ -293,6 +294,9 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_item128_access_patterns COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item128_access_patterns.py)
   # Plan item 183: historical KRT connection losses traced by physical pad.
   add_test(NAME python_item183_krt_losses COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item183_krt_losses.py)
+  # Plan item 227: the classes of the designer copper, checked by the exact verifier.
+  add_test(NAME python_designer_replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_designer_replay.py)
+  set_tests_properties(python_designer_replay PROPERTIES ENVIRONMENT "KR_VERIFY_FIXTURE=$<TARGET_FILE:kr_verify_fixture>")
   # Plan item 131: 29-board KiCad 10.0.9 bus lane-order sweep evidence and kill-gate check.
   add_test(NAME python_bus_lane_orders_sweep COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_bus_lane_orders_sweep.py)
 endif()
