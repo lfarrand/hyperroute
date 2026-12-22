@@ -405,6 +405,35 @@ Use `--audit-json` or `--report-html` to see foreign copper in each power pour. 
 `--net-current` or `--currents-file` to compare minimum copper sections. See docs/USER_GUIDE.md.
 Inspect the last command's proposed stub removal and teardrops on the new board.
 
+## Compare KiCad boards with Git
+
+Run `hyperroute --board-facts board.kicad_pcb` to print a summary. Use this
+command alone. It reads the file and writes the result to standard output.
+
+Git can use this summary for each revision. Put `hyperroute` on your PATH.
+Add this line to the repository's `.gitattributes` file.
+
+```gitattributes
+*.kicad_pcb diff=hyperroute
+```
+
+Run this command once in each clone.
+
+```sh
+git config --local diff.hyperroute.textconv "hyperroute --board-facts --"
+```
+
+The `--` lets Git pass a file name that starts with a hyphen.
+Use `git diff -- board.kicad_pcb` to see the changes. Git supplies the file
+name. The first two lines identify the board outline (board graphics on
+`Edge.Cuts`) and the copper layers. Then each footprint, net and zone has
+one line. Footprint positions are in millimetres. Each net has a count and
+a digest of its segments, arcs and vias. A via move changes only that net's
+line. Zone lines include keepouts in footprints and exclude cached fills.
+
+This summary omits details such as pad geometry, UUIDs and project settings.
+Use `git diff --no-textconv -- board.kicad_pcb` for a full diff or a patch.
+
 ## Command-line reference
 
 | Option | Default | Meaning |
@@ -567,6 +596,7 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 | `--preflight` | | Check a native board and its rules. Write all faults to stdout or `--report` as JSON. |
 | `--infer-currents` | | Calculate currents and power from a native board. Write JSON to stdout or `--report`. |
 | `--part-data CACHE` | | Find the parts of a native board in a local JSON cache. Write matches and missing keys to stdout or `--report`. |
+| `--board-facts [--] FILE` | | Print a stable summary of a KiCad board for Git. Use this option alone. |
 | `--inspect-diff-pair NAME` | | Read-only inspection of one declared differential pair on a native `.kicad_pcb` (`--input board.kicad_pcb`; plan item 58). Never modifies the board and writes versioned JSON (`schema_version: 1`, explicit units) with leg lengths, signed end-to-end and peak local mismatch, uncoupled runs, estimated or calibrated delay skew, differential impedance profile, reference-copper gaps, and return-via checks to stdout or `--report FILE`. |
 | `--inspect-channel SPEC` | | Check a differential channel on the board from `--input` (item 189). With `--plan FILE`, give a channel name or `all`. Without a plan, give the path to a channel JSON file. The command sends JSON to standard output or `--report FILE`. It does not change the board. |
 | `--inspect-gerber PATH` | | Read a Gerber and drill folder or job/manifest file (plan item 147) without loading a design netlist. Write physical surviving copper islands, plated drill contacts, connected groups, registration issues and X2/X3 attribute conflicts as versioned JSON (`schema_version: 1`) to stdout or `--report FILE`. |

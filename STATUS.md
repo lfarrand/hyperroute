@@ -1,8 +1,8 @@
 # HyperRoute: status
 
-**2026-12-22, after [#348](https://github.com/lfarrand/hyperroute/pull/348) (`a7ba6516`), item 181, [PR #343](https://github.com/lfarrand/hyperroute/pull/343).**
-The [plan](docs/PLAN.md#4-the-items) has **170 completed items out of 217**.
-Of the remaining 47, 9 are in progress, 38 are open and none are blocked.
+**2026-12-22, after [#355](https://github.com/lfarrand/hyperroute/pull/355) (`2c4926b5`), Phase AC, [PR #402](https://github.com/lfarrand/hyperroute/pull/402).**
+The [plan](docs/PLAN.md#4-the-items) has **172 completed items out of 217**.
+Of the remaining 45, 9 are in progress, 36 are open and none are blocked.
 
 Lee settled four questions about GPU work on 22 December 2026 (decisions 44 to 47 of the plan).
 The item 19 no-go is withdrawn. HyperRoute uses the best features of each GPU vendor.
@@ -14,6 +14,14 @@ Lee named his MacBook Pro M5 Max for the speed of Metal variants (decision 48).
 The [first record from that Mac](bench/sweeps/2026-12-22_metal-price-m5-max/README.md) shows no gain from the item 19 price module on Metal.
 The 29 benchmark boards take 271.862 s on the CPU and 272.175 s with Metal, with identical sessions.
 
+**22 December 2026.**
+Item 183 is `done 2026-12-20`. [Item 183](bench/sweeps/2026-12-20_item183-krt-pad-losses/README.md) ([PR #355](https://github.com/lfarrand/hyperroute/pull/355)) traced all 50 historical KRT pad-loss records from `#100`, `#104` and `#98` against item 127's physical-pad ledger (`krt-boards/0027`): 29 recovered, 19 stay open (17 distinct physical pads) and 2 are unmatchable from count-only archives. All local clearance, footprint copper and mask, and unique pad-membership rules remain in force, and `src/dsn_reader.cpp` now deduplicates repeated DSN pad tokens per physical pad while keeping distinct physical pads sharing a printed pin number separate.
+
+**22 December 2026.**
+Item 109 is `done 2026-12-19`. [PR #299](https://github.com/lfarrand/hyperroute/pull/299) adds the read-only `hyperroute --board-facts [--] FILE` command for Git text conversion.
+Use [the Git setup](README.md#compare-kicad-boards-with-git) to compare revisions.
+
+**22 December 2026.**
 Item 181 is `done 2026-12-20`. [Item 181](bench/sweeps/2026-12-19_item181-tiled-yield/README.md) ([PR #343](https://github.com/lfarrand/hyperroute/pull/343)) tested the
 sequential marginal-yield stop rule (`40,000,000` vs `0`) on synthetic tiled `video`
 at 2×, 4×, 8× and 16× with KiCad 10.0.9 and a fixed `65,000,000` repair pool.
@@ -860,19 +868,19 @@ are not done.
 
 ## Order of work
 
-The plan's section 4 gives the reasons and dependencies. 47 items remain
-(`9` in progress, `38` open, `0` blocked).
+The plan's section 4 gives the reasons and dependencies. 45 items remain
+(`9` in progress, `36` open, `0` blocked).
 
 1. Wave 1 covers **17** (`W5` can use the MPS trials), **41** (`C10` / `C11`), **81** (`MC9` synthetic losses, fragment joins and timing), and **82** (`MC10` Track A IBS measurements).
 2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements) and **84** (`GPU2` synthetic screen complete, MPS evaluation remains).
 3. Wave 3 covers **20** (release after the live plugin check in 7 and the release gates).
 4. Wave 4 (Phase R pre-ship hardening, CLI/plugin, recovery and scaling follow-ups): **92**, **94**, **95** and **96** (item 93 is done; check lane losses in 94 and solver accuracy in 96 using calibration motor labels from done item 175).
-5. Wave 5 (Phase S Copperhead feature-parity additions and existing-item follow-ups): **109** and **111** (items 93, 98, 102, 103, 104, 106, 108, 110, 112, 113 and 115 are done; all remaining Phase S items have no open dependency).
+5. Wave 5 (Phase S Copperhead feature-parity additions and existing-item follow-ups): **111** (items 93, 98, 102, 103, 104, 106, 108, 109, 110, 112, 113 and 115 are done; the remaining Phase S item has no open dependency).
 6. Wave 6 (Phase T `kicad-pcb-workflow` feature-parity additions and existing-item follow-ups): **118** and **123** (items 116, 119, 120, 121, 122, 124 and 126 are done; 118 follows 17).
 7. Wave 7 (Phase U, the 2026-12-16 research round): **131**, **133**, **135**, **137**, **139**, **142**, **144**, **146**, **148**, **149** and **162** (items 128, 129, 130, 132, 134, 136, 138, 143 and 145 are done; 135 and 139 can start; 149 follows 148; 147 moves to Wave 9; 137 follows 20 and 7; eight Phase U items have no open dependency. Item 136 is done. Item 162 stays on hold. Decision 42 keeps all remaining work on KiCad 10.0.9).
 8. Wave 8 (Phase V) is complete. Items 150 to 161 are done.
 9. Wave 9 (Phase W plus fabrication verification) covers **171**. Items 147, 163, 164, 165, 166, 167, 168, 169 and 170 are done. Start 171 independently.
-10. Wave 10 (Phase X) covers **177**, **179** and **183**. Items 174, 175, 176, 178, 180, 181 and 182 are done. Start 177 independently. Item 179 follows 17 and 177. Item 183 can use the item 127 ledger.
+10. Wave 10 (Phase X) covers **177** and **179**. Items 174, 175, 176, 178, 180, 181, 182 and 183 are done. Start 177 independently. Item 179 follows 17 and 177.
 11. Wave 11 (Phase Y) is complete (items 184 to 191 are done).
 12. Wave 12 (Phase Z) is complete (items 192 to 198 are done).
 13. Wave 13 (Phase AA) is complete (items 199, 200 and 201 are done).
@@ -913,12 +921,12 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **94.** [Escape lanes](bench/sweeps/2026-12-19_item94-escape-lanes/README.md) lost 25 connections overall and used 264 more vias. Check OrangeCrab and Glasgow, recovery after smoothing, GND negotiation, pruning and rollback before exclusive PC tests.
   - **96.** [Solver and placement checks](bench/sweeps/2026-12-17_item96-thermal-placement/README.md) reached 2,000 parts and over 250,000 cells. Mesh refinement, independent labels, platform tests and exclusive profiles remain.
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Test local blockers on the 13 pads where the audit found a full-width exit only without the saved copper.
-- **Open (38 plan items, `20, 92, 95, 109, 111, 118, 123, 131, 133, 135, 137, 139, 142, 144, 146, 148–149, 162, 171, 177, 179, 183, 202–217`)**
+- **Open (36 plan items, `20, 92, 95, 111, 118, 123, 131, 133, 135, 137, 139, 142, 144, 146, 148–149, 162, 171, 177, 179, 202–217`)**
   - **20 (`V1` / `V2`).** Item 20 needs the live plugin check in item 7 and both release gates at the proposed tag commit.
-  - **Phases R, S, T.** Open work covers pre-ship checks (`92, 95`), Copperhead features (`109, 111`) and `kicad-pcb-workflow` features (`118, 123`).
+  - **Phases R, S, T.** Open work covers pre-ship checks (`92, 95`), Copperhead features (`111`) and `kicad-pcb-workflow` features (`118, 123`).
   - **Phase U (`131, 133, 135, 137, 139, 142, 144, 146, 148–149`) and decision 42 (`162`).** Items 128, 129, 130, 132, 134, 136, 138, 143 and 145 are done. Item 128 closed at its first Kill gate. Item 131 has 69 same-bus cases. Use KiCad 11 only for comparison. The migration requires a change to decision 42.
   - **Phase W (`171`).** Items 147, 163, 164, 165, 166, 167, 168, 169 and 170 are done. Preview replay (`171`) can start now.
-  - **Phase X (`177, 179, 183`).** Items 174, 175, 176, 178, 180, 181 and 182 are done. Check the placement and current models against independent references. Trace KRT losses by pad. Items 177 and 179 can use the private boards. They still need independent reference data.
+  - **Phase X (`177, 179`).** Items 174, 175, 176, 178, 180, 181, 182 and 183 are done. Check the placement and current models against independent references. Items 177 and 179 can use the private boards. They still need independent reference data.
   - **Scoped GPU ports (202).** Apple Metal, NVIDIA CUDA and Intel Level Zero need kernels that pass the StudyPC checks.
   - **Phase AB (203 to 205).** The two circuit checks and the bypass capacitor trial can start independently.
   - **Phase AC (206 to 217).** GPU work for each vendor. Items 206, 207, 209 and 210 can start now and need no GPU.

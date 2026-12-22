@@ -892,6 +892,7 @@ private:
                 }
             }
         }
+        std::vector<int> pad_in_net(board_.pads.size(), -1);
         for (const SNode* n : nets) {
             Net net;
             net.name = n->atom_at(1);
@@ -920,6 +921,10 @@ private:
                         // The alias resolves even if every matching copy is assigned explicitly.
                         if (!match.exact && explicitly_named[match.pad]) continue;
                         const int p = match.pad;
+                        // Keep each physical pad once per net, while preserving distinct physical
+                        // pads that share a printed pin number.
+                        if (pad_in_net[p] == idx) continue;
+                        pad_in_net[p] = idx;
                         if (board_.pads[p].net >= 0 && board_.pads[p].net != idx) {
                             loss(InputFact::Nets, ref, "Conflicting net assignments");
                             board_.warnings.push_back("pin " + ref + " is listed in more than one net");

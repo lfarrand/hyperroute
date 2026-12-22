@@ -544,6 +544,13 @@ Add `--place-only` to run placement and legality checks without routing or therm
 simulation. Use `--place-weights uniform` to hold all net weights at `1.0` instead of
 using inferred region weights, and use `--place-seed N` to select a deterministic seed.
 
+### Compare two board revisions
+
+Use `hyperroute --board-facts board.kicad_pcb` to read a board without changing it.
+The command prints the outline, copper layers, footprints, nets and zones.
+See [Compare KiCad boards with Git](../README.md#compare-kicad-boards-with-git) to set up Git.
+Use the full board diff to check pad geometry and other details that the summary omits.
+
 ## Use a layout from an earlier revision
 
 Use an unrouted target board. Lock the connectors and other parts that must stay in position.
