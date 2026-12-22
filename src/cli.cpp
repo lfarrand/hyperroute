@@ -336,6 +336,10 @@ Options:
                          when board padstacks permit them (plan item 66, default off)
   --bus-corridors        plan endpoint-clustered parallel bus corridors with middle-out ordering
                          and pre-route stub layer swapping (plan item 70, default off)
+  --bus-lane-orders      try deterministic bus lane-order alternatives (default, middle-out,
+                         reversed, outside-in, pad-row-position) within the expansion limit and
+                         keep the best verified result (plan item 131, default off).
+                         Do not use this option with --portfolio values above 1.
   --guide-layer LAYER    parse User.* guide polylines from --pcb-in on LAYER (repeatable, e.g.
                          User.Drawings, User.1; requires --pcb-in)
   --guide-mode MODE      corridor adherence mode for User.* guide polylines: soft (default) or hard
@@ -1633,6 +1637,33 @@ std::string portfolio_json(const PortfolioReport& p) {
           << ", \"stopped_early\": " << (a.stopped_early ? "true" : "false") << "}";
     }
     o << (p.attempts.empty() ? "]}" : "\n  ]}");
+    return o.str();
+}
+
+std::string bus_lane_orders_json(const BusLaneOrderReport& b) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << std::fixed << std::setprecision(3)
+      << "{\"enabled\": " << (b.enabled ? "true" : "false")
+      << ", \"clusters\": " << b.clusters
+      << ", \"winner_index\": " << b.winner_index
+      << ", \"winner_label\": " << json_str(b.winner_label)
+      << ", \"budget_per_order\": " << b.budget_per_order
+      << ", \"attempts\": [";
+    for (std::size_t i = 0; i < b.attempts.size(); ++i) {
+        const auto& a = b.attempts[i];
+        o << (i ? ",\n    " : "\n    ")
+          << "{\"index\": " << a.index
+          << ", \"label\": " << json_str(a.label)
+          << ", \"routed\": " << a.routed
+          << ", \"connections\": " << a.connections
+          << ", \"violations\": " << a.violations
+          << ", \"vias\": " << a.vias
+          << ", \"track_mm\": " << a.track_mm
+          << ", \"expansions\": " << a.expansions
+          << ", \"budget_stopped\": " << (a.budget_stopped ? "true" : "false") << "}";
+    }
+    o << (b.attempts.empty() ? "]}" : "\n  ]}");
     return o.str();
 }
 
@@ -3251,6 +3282,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.bus_corridors = true;
             continue;
         }
+        if (a == "--bus-lane-orders") {
+            opt.bus_lane_orders = true;
+            continue;
+        }
         if (a == "--guide-layer") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --guide-layer needs a KiCad User.* layer name\n";
@@ -3907,6 +3942,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             err << "error: --floorplan-svg needs a .svg file\n";
             return kExitUsage;
         }
+    }
+    if (opt.bus_lane_orders && opt.portfolio > 1) {
+        err << "error: Do not use --bus-lane-orders with --portfolio values above 1.\n";
+        return kExitUsage;
     }
     const bool reuse = !reuse_file.empty();
     if (reuse_variant && !reuse) {
@@ -6512,6 +6551,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (pour_layer_cost) r << ",\n  \"pour_layer_cost\": " << pour_json;
         if (res.portfolio.size > 0)
             r << ",\n  \"portfolio\": " << portfolio_json(res.portfolio);
+        if (res.bus_lane_orders.enabled)
+            r << ",\n  \"bus_lane_orders\": " << bus_lane_orders_json(res.bus_lane_orders);
         if (res.power_planes.enabled)
             r << ",\n  \"power_planes\": " << power_planes_json(res.power_planes);
         const auto clearance = detail::clearance_metrics(board, res, opt);
