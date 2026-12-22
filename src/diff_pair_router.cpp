@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/diff_pair_router.hpp"
 
+#include "edge_blocks.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -315,6 +317,7 @@ struct NativeBoardContext {
     std::map<std::string, int> layer_to_idx;
 
     std::vector<EdgeSegment> edge_segments;
+    std::vector<Box> edge_boxes;
     std::vector<Vec2> board_outline;
     Box board_bbox;
     bool has_outline = false;
@@ -336,6 +339,7 @@ struct NativeBoardContext {
         }
 
         extract_edge_cuts(p, edge_segments, board_outline, board_bbox);
+        edge_boxes = detail::edge_blocks(edge_segments);
         has_outline = !board_outline.empty();
 
         for (const auto& fp : p.footprints) {
@@ -436,16 +440,7 @@ struct NativeBoardContext {
             if (!point_in_polygon(a, board_outline) || !point_in_polygon(b, board_outline)) return false;
         }
         const double req_base = copper_r + edge_clr + static_margin;
-        const Box sbb = Shape::capsule(a, b, 0.0).bbox();
-        for (const auto& es : edge_segments) {
-            const double req = req_base + es.half_stroke_um;
-            if (sbb.x1 + req < es.bbox.x0 || sbb.x0 - req > es.bbox.x1 ||
-                sbb.y1 + req < es.bbox.y0 || sbb.y0 - req > es.bbox.y1) {
-                continue;
-            }
-            if (dist_segment_segment(a, b, es.a, es.b) + kEpsUm < req) return false;
-        }
-        return true;
+        return detail::segment_clears_edges(a, b, req_base, kEpsUm, edge_segments, edge_boxes);
     }
 
     bool point_inside_edges(Vec2 p, double copper_r, double edge_clr, double static_margin) const {

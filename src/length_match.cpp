@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/length_match.hpp"
 
+#include "edge_blocks.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -1211,6 +1213,7 @@ struct MatchBoardContext {
     std::vector<std::string> copper_layers;
     std::map<std::string, int> layer_to_idx;
     std::vector<EdgeSegment> edge_segments;
+    std::vector<Box> edge_boxes;
     std::vector<Vec2> board_outline;
     bool has_outline = false;
 
@@ -1231,6 +1234,7 @@ struct MatchBoardContext {
             layer_to_idx[copper_layers[static_cast<std::size_t>(i)]] = i;
         }
         extract_edge_cuts(p, edge_segments, board_outline);
+        edge_boxes = detail::edge_blocks(edge_segments);
         has_outline = !board_outline.empty();
 
         for (const auto& n : p.nets) {
@@ -1343,16 +1347,7 @@ struct MatchBoardContext {
             if (!point_in_polygon(a, board_outline) || !point_in_polygon(b, board_outline)) return false;
         }
         const double req_base = half_w + r.edge_clearance_um + r.static_margin_um;
-        const Box sbb = Shape::capsule(a, b, 0.0).bbox();
-        for (const auto& es : edge_segments) {
-            const double req = req_base + es.half_stroke_um;
-            if (sbb.x1 + req < es.bbox.x0 || sbb.x0 - req > es.bbox.x1 ||
-                sbb.y1 + req < es.bbox.y0 || sbb.y0 - req > es.bbox.y1) {
-                continue;
-            }
-            if (dist_segment_segment(a, b, es.a, es.b) + kEpsUm < req) return false;
-        }
-        return true;
+        return detail::segment_clears_edges(a, b, req_base, kEpsUm, edge_segments, edge_boxes);
     }
 
     // Check one candidate segment. When `is_unchanged_lead` is true, the segment lies strictly

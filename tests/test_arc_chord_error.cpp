@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include "edge_blocks.hpp"
 #include "kr/antipad_sliver_audit.hpp"
 #include "kr/audit_report.hpp"
 #include "kr/board_audit.hpp"
@@ -353,6 +354,38 @@ TEST_CASE("Chords of a board edge enclose its stroke", "[arc_chords]") {
         CHECK(worst > -0.1);
     }
     CHECK(seen == 3);
+}
+
+TEST_CASE("Edge blocks give the same result as a test of each edge", "[arc_chords]") {
+    struct Edge {
+        Vec2 a, b;
+        double half_stroke_um;
+        Box bbox;
+    };
+    Random rnd{16};
+    std::vector<Edge> edges;
+    for (int hole = 0; hole < 12; ++hole) {
+        const Vec2 center{rnd.in(0.0, 20000.0), rnd.in(0.0, 20000.0)};
+        const double radius = rnd.in(300.0, 2000.0), half = rnd.in(0.0, 100.0);
+        for (int i = 0; i < 37; ++i) {
+            const Vec2 a = center + polar(radius, 2.0 * kPi * i / 37), b = center + polar(radius, 2.0 * kPi * (i + 1) / 37);
+            edges.push_back({a, b, half, Shape::capsule(a, b, half).bbox()});
+        }
+    }
+    const auto blocks = detail::edge_blocks(edges);
+    int clear = 0;
+    for (int i = 0; i < 5000; ++i) {
+        const Vec2 a{rnd.in(0.0, 20000.0), rnd.in(0.0, 20000.0)};
+        const Vec2 b = a + Vec2{rnd.in(-1500.0, 1500.0), rnd.in(-1500.0, 1500.0)};
+        const double req = rnd.in(50.0, 600.0);
+        const bool expected = std::none_of(edges.begin(), edges.end(), [&](const Edge& e) {
+            return dist_segment_segment(a, b, e.a, e.b) + 1e-6 < req + e.half_stroke_um;
+        });
+        clear += expected;
+        CAPTURE(i);
+        CHECK(detail::segment_clears_edges(a, b, req, 1e-6, edges, blocks) == expected);
+    }
+    CHECK((clear > 500 && clear < 4500));
 }
 
 TEST_CASE("A large placement outline keeps its chord error", "[arc_chords]") {
