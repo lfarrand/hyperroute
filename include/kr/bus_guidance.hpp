@@ -143,6 +143,17 @@ BusPlan cluster_buses(const std::vector<BusNetInput>& nets, const BusClusterOpti
 BusPlan cluster_buses(const Board& board, const BusClusterOptions& opt = {});
 BusPlan cluster_buses(const KiCadPcb& pcb, const BusClusterOptions& opt = {});
 
+// Deterministic per-bus lane-order alternatives (plan item 131).
+enum class BusLaneOrder {
+    Default = 0,         // middle-out (mid, mid+1, mid-1, ...)
+    Reversed = 1,        // descending transverse lane order (M-1, M-2, ..., 0)
+    OutsideIn = 2,       // outermost lanes inward (0, M-1, 1, M-2, ...)
+    PadRowPosition = 3,  // ascending start-pad position along the pad row
+};
+
+const char* bus_lane_order_name(BusLaneOrder order);
+std::vector<std::size_t> compute_bus_lane_order(const BusCluster& cluster, BusLaneOrder order);
+
 // Count planar endpoint order inversions along `perp` for the given member endpoints.
 int count_bus_inversions(const std::vector<BusMember>& members, Vec2 start_origin, Vec2 end_origin,
                          Vec2 perp, bool same_layer_only = false);
