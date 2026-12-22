@@ -6,13 +6,19 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
 #include <functional>
+#include <iterator>
 #include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "kr/bypass_reserve.hpp"
+#include "kr/cli.hpp"
+#include "kr/kicad_pcb.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/router.hpp"
 #include "kr/routing_plan.hpp"
@@ -577,4 +583,124 @@ TEST_CASE("Read decoupling loops from a loop file or a plan", "[bypass_reserve][
         CHECK(std::any_of(errors.begin(), errors.end(),
                           [&](const auto& e) { return e.find(expected) != std::string::npos; }));
     }
+}
+
+namespace {
+
+std::string fixture(const std::string& name) { return std::string(KR_SOURCE_DIR) + "/tests/fixtures/bypass/" + name; }
+
+std::string read_text(const std::string& path) {
+    std::ifstream in(path, std::ios::binary);
+    REQUIRE(in);
+    return {std::istreambuf_iterator<char>(in), {}};
+}
+
+struct CliRun {
+    int code;
+    std::string out, err;
+};
+
+CliRun cli(const std::vector<std::string>& args) {
+    std::ostringstream out, err;
+    const int code = run_cli(args, out, err);
+    return {code, out.str(), err.str()};
+}
+
+}  // namespace
+
+TEST_CASE("The placement loop tries the reservation on a legal placement", "[bypass_reserve][place_route_loop]") {
+    PlaceRouteLoopOptions o;
+    o.max_rounds = 1;
+    auto loop = bypass_loop();
+    for (const std::string name : {"alternate", "blocked", "slot"}) {
+        CAPTURE(name);
+        const auto text = read_text(fixture(name + ".kicad_pcb"));
+        o.decoupling_loops.clear();
+        const auto control = run_place_route_verify_loop_from_text(text, o);
+        CHECK(format_place_route_loop_json(control).find("bypass_trials") == std::string::npos);
+        o.decoupling_loops = {loop};
+        o.threads = 1;
+        const auto one = run_place_route_verify_loop_from_text(text, o);
+        o.threads = 4;
+        const auto four = run_place_route_verify_loop_from_text(text, o);
+        o.threads = 1;
+        REQUIRE(one.rounds.size() == 1);
+        REQUIRE(one.rounds[0].bypass_trials.size() == 1);
+        const auto& trial = one.rounds[0].bypass_trials[0];
+        INFO(trial.reason);
+        CHECK(four.final_pcb_text == one.final_pcb_text);
+        CHECK(format_place_route_loop_json(four) == format_place_route_loop_json(one));
+        CHECK(one.rounds[0].verifier_violations == 0);
+        CHECK(one.rounds[0].connections_routed == one.rounds[0].connections);
+        const auto after = audit_sense_taps_kicad(read_kicad_pcb(one.final_pcb_text), {}, {loop});
+        if (name == "blocked") {
+            CHECK(trial.outcome == BypassOutcome::ReserveFailed);
+            CHECK(one.final_pcb_text == control.final_pcb_text);
+        } else {
+            CHECK(trial.outcome == BypassOutcome::Kept);
+            CHECK(after.passed());
+        }
+    }
+
+    // Two parts at one position are not a legal placement, so no trial runs.
+    auto text = read_text(fixture("alternate.kicad_pcb"));
+    const auto at = text.find("(at 16 8.5)");
+    REQUIRE(at != std::string::npos);
+    text.replace(at, 11, "(at 10 8.5)");
+    o.placement_mode = PlacementMode::Off;
+    const auto illegal = run_place_route_verify_loop_from_text(text, o);
+    REQUIRE(illegal.rounds.size() == 1);
+    CHECK_FALSE(illegal.rounds[0].placement_legal);
+    CHECK(illegal.rounds[0].bypass_trials.empty());
+}
+
+TEST_CASE("The command line reads the loops and prints each trial", "[bypass_reserve][cli]") {
+    namespace fs = std::filesystem;
+    const auto dir = fs::temp_directory_path() /
+                     ("kr_bypass_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(dir);
+    const auto at = [&](const char* name) { return (dir / name).string(); };
+    const auto write = [&](const char* name, const std::string& text) {
+        std::ofstream(dir / name, std::ios::binary) << text;
+        return at(name);
+    };
+    const auto board = fixture("alternate.kicad_pcb");
+    const auto plan = fixture("plan.json");
+
+    auto run = cli({"--pcb-in", board, "--place", "missing", "--bypass-loops", plan, "--pcb-out", at("out.kicad_pcb"),
+                    "--place-report", at("out.json")});
+    INFO(run.err);
+    CHECK(run.code == kExitOk);
+    CHECK(run.err.find("bypass loop u1_c1: kept\n") != std::string::npos);
+    CHECK(read_text(at("out.json")).find("\"bypass_trials\":[{\"loop\": \"u1_c1\"") != std::string::npos);
+    // The audit of a finished board measures the loops of the plan.
+    run = cli({"--pcb-in", at("out.kicad_pcb"), "--audit-board", "--plan", plan, "--audit-json", at("audit.json")});
+    CHECK(read_text(at("audit.json")).find("\"name\":\"u1_c1\"") != std::string::npos);
+
+    CHECK(cli({"--pcb-in", board, "--bypass-loops", plan}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", board, "--place", "missing", "--bypass-loops"}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", board, "--place", "missing", "--place-only", "--bypass-loops", plan}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", board, "--place", "missing", "--bypass-loops", at("none.json")}).code == kExitError);
+    const auto bad = write("bad.json", "{\"schema_version\": 1}");
+    run = cli({"--pcb-in", board, "--place", "missing", "--bypass-loops", bad});
+    CHECK(run.code == kExitUsage);
+    CHECK(run.err.find("expected an object with schema_version and decoupling_loops") != std::string::npos);
+    // The loop file is an input. An output must not replace it.
+    const auto copy = write("copy.json", read_text(plan));
+    CHECK(cli({"--pcb-in", board, "--place", "missing", "--bypass-loops", copy, "--place-report", copy}).code ==
+          kExitUsage);
+    CHECK(read_text(copy) == read_text(plan));
+
+    // A routing plan runs the same trial on a DSN.
+    const auto dsn = fixture("alternate.dsn");
+    std::string sessions[2];
+    for (int i = 0; i < 2; ++i) {
+        run = cli({"--input", dsn, "--plan", plan, "--output", at("out.ses"), "--threads", i ? "4" : "1"});
+        INFO(run.err);
+        CHECK(run.code == kExitOk);
+        CHECK(run.err.find("bypass loop u1_c1: kept\n") != std::string::npos);
+        sessions[i] = read_text(at("out.ses"));
+    }
+    CHECK(sessions[0] == sessions[1]);
+    fs::remove_all(dir);
 }
