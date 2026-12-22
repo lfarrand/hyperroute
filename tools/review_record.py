@@ -435,6 +435,7 @@ body{font:15px/1.5 system-ui,sans-serif;color:#1f2937;background:#fff;max-width:
 h1{margin-bottom:0}h2{margin-top:2.2rem;border-bottom:1px solid #cbd5e1}
 table{border-collapse:collapse;width:100%;margin:.6rem 0}
 th,td{border:1px solid #cbd5e1;padding:.3rem .5rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}
+th,td{min-width:5.5rem}th:first-child,td:first-child{min-width:9rem}
 th{background:#f1f5f9}code,pre{font:13px/1.45 ui-monospace,monospace;overflow-wrap:anywhere;white-space:pre-wrap}
 .bad{color:#b91c1c;font-weight:600}.box td{height:2.4rem}.scroll{overflow-x:auto}
 @media print{body{max-width:none;margin:0}details::details-content{content-visibility:visible;display:block}}
@@ -517,10 +518,15 @@ def record_html(record):
             ("Connections in the router report", result["router_connections"]),
             ("Connected in the router report", result["router_connected"]),
             ("Router exit code", result["router_exit"]), ("Router stopped at the time limit", result["timed_out"]),
-            ("Pads off the board", result["off_board_pads"]),
+            ("Pads off the board", len(result["off_board_pads"])),
             ("Audit verdict", record["audit"]["verdict"]),
             ("Audit findings", sum(s["finding_count"] or 0 for s in record["audit"]["sections"])),
             ("Audit reasons", ", ".join(record["audit"]["reasons"]))]),
+        "<h3>Pads off the board</h3>",
+        _capped(("Net", "Pad", "Reason", "X (mm)", "Y (mm)"),
+                [[p.get(k) for k in ("net", "pad", "why", "x_mm", "y_mm")] for p in result["off_board_pads"]]),
+        f"<details><summary>Notes of the router: {len(result['router_notes'])}</summary>"
+        + _list(result["router_notes"]) + "</details>",
         "<h2>Reviewer</h2>", "<p>The program never completes these fields.</p>",
         _table(("Field", "Completed by the reviewer"),
                [(k.capitalize(), record["reviewer"][k]) for k in ("name", "date", "decision", "comments")], "box"),

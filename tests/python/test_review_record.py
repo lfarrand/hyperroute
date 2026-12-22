@@ -506,6 +506,15 @@ class Page(Run):
         self.assertIn("<tr><td>Audit findings</td><td>1</td></tr>", page)
         self.assertLess(page.index("<td>OPEN</td>"), page.index("<td>GND</td>"))
 
+    def test_the_page_has_a_row_for_each_pad_off_the_board_and_the_router_notes(self):
+        record = self.record()
+        record["result"]["off_board_pads"] = [
+            {"net": "GND", "pad": "C20-1", "why": "outside the outline", "x_mm": 43.615, "y_mm": -111.865}]
+        page = rr.record_html(record)
+        self.assertIn("<td>Pads off the board</td><td>1</td>", page)
+        self.assertIn("<td>GND</td><td>C20-1</td><td>outside the outline</td><td>43.615</td><td>-111.865</td>", page)
+        self.assertIn("Notes of the router: 1</summary><ul><li>read plan.json</li></ul>", page)
+
     def test_the_page_names_the_rows_that_it_leaves_out(self):
         record = self.record()
         record["drc"]["new"] = record["drc"]["new"][:1] * (rr.MAX_PAGE_FINDINGS + 7)
