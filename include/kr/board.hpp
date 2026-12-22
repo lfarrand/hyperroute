@@ -94,6 +94,7 @@ struct FixedWire {
     int layer = 0;
     double width = 0;
     std::vector<Vec2> pts;
+    bool locked = false;  // Protect this wire from a local rip-up.
 };
 struct FixedVia {
     int net = -1;
@@ -103,6 +104,7 @@ struct FixedVia {
     ViaKind kind = ViaKind::Through;
     int layer_from = -1;
     int layer_to = -1;
+    bool locked = false;  // Protect this via from a local rip-up.
 };
 
 struct Net {

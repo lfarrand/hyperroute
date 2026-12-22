@@ -3741,3 +3741,133 @@ TEST_CASE("what-if: report the rejected input before either route", "[cli][item1
     CHECK(fields.at("completed_outputs").arr_val.empty());
     CHECK_FALSE(fields.contains("after"));
 }
+
+TEST_CASE("cli: the option loop consumes each value once and stops at an unknown flag", "[cli]") {
+    std::vector<std::string> args{
+        "--threads", "1", "--via-cost", "1", "--stall-iterations", "4", "--time-limit-s", "0",
+        "--layer-direction-cost", "1", "--pres-growth", "1", "--hist-increment", "1", "--astar-weight", "1",
+        "--batch-size", "8", "--max-scratch-mb", "64", "--partial-negotiation", "--watchdog-s", "0",
+        "--routed-margin-um", "1", "--repair-rounds", "1", "--repair-bar-locked", "--allow-partial-vias",
+        "--no-escape-planner", "--no-escape-lanes", "--no-global-route", "--no-cleanup", "--via-renegotiate",
+        "--prune-unroutable", "--pass-rollback", "--incremental", "--count-cost-first", "--count-target-failures",
+        "--pin-order", "dsn", "--snapshot-batch", "2", "--snapshot-apart", "1", "--snapshot-halve-every", "2",
+        "--first-pass-at-once", "--no-wide-batch", "--parallel-astar", "--rnd-decompose", "--parallel-endgame",
+        "--large-pages", "--speculate", "1", "--portfolio", "1", "--profile-budget", "--profile-residual",
+        "--profile-endgame", "--profile-nets", "--profile-corridors", "--profile-searches", "3",
+        "--reroute-box", "A@1000,1000,9000,9000", "--unknown-after-options", "--help"};
+    const auto r = cli(args);
+    CHECK(r.code == kExitUsage);
+    CHECK_THAT(r.err, StartsWith("error: unknown option '--unknown-after-options'"));
+    args.erase(args.end() - 2);
+    CHECK(cli(args).code == kExitOk);
+}
+
+TEST_CASE("cli: reject invalid local copper edits before routing or writing", "[cli][manual][preroute][reroute_box]") {
+    TempDir dir;
+    const auto input = dir.file("test.dsn", good_dsn());
+    const auto output = dir.file("test.ses", "unchanged");
+    const auto json = dir.file("manual.json", R"({"schema_version":1,"paths":[{}],"vias":[]})");
+    auto check = [&](std::vector<std::string> extra, int code, const std::string& message) {
+        std::vector<std::string> args{"--input", input, "--output", output};
+        args.insert(args.end(), extra.begin(), extra.end());
+        const auto r = cli(args);
+        INFO(r.err);
+        CHECK(r.code == code);
+        CHECK_THAT(r.err, ContainsSubstring(message));
+        CHECK(read_file(output) == "unchanged");
+    };
+    for (const auto* bad : {"A", "@1,2,3,4", "A@1,2,3", "A@1,2,3,4,5", "A@1,2,3,4x", "A@nan,2,3,4",
+                            "A@1,2,inf,4", "A@3,2,1,4", "A@1,2,1,4", "A@1,4,3,4", "A@1,,3,4"})
+        check({"--reroute-box", bad}, kExitUsage, "--reroute-box");
+    const std::string box = "A@-1,-2,3,4";
+    check({"--reroute-box", "missing@-1,-2,3,4"}, kExitError, "unknown net");
+    check({"--reroute-box", box, "--reroute-box", box}, kExitUsage, "--reroute-box");
+    check({"--reroute-box", box, "--only-nets", "A"}, kExitUsage, "--reroute-box");
+    check({"--reroute-box", box, "--protect-nets", "A"}, kExitUsage, "--reroute-box");
+    check({"--reroute-box", box, "--drop-dangling"}, kExitUsage, "--reroute-box");
+    check({"--reroute-box", box, "--reroute-nets", "A"}, kExitUsage, "--reroute-box");
+    check({"--reroute-box", box, "--power-stage-pours"}, kExitUsage, "--reroute-box");
+    check({"--reroute-box", box, "--auto-stitch"}, kExitUsage, "--reroute-box");
+    check({"--reroute-box", box, "--stitch-spacing-mm", "2"}, kExitUsage, "--reroute-box");
+    check({"--reroute-box", box, "--plane-solid-nets", "A"}, kExitUsage, "--reroute-box");
+    check({"--reroute-box", box, "--plane-share", "100"}, kExitUsage, "--reroute-box");
+    check({"--reroute-box", box, "--plan", json}, kExitUsage, "--reroute-box");
+    check({"--preroute", json, "--cross-format-report", json}, kExitUsage, "--preroute");
+    check({"--preroute", json, "--save-plan", json}, kExitUsage, "--preroute");
+    check({"--preroute"}, kExitUsage, "--preroute");
+    check({"--preroute", json, "--preroute", json}, kExitUsage, "--preroute");
+    check({"--preroute", json, "--no-incremental"}, kExitUsage, "--preroute");
+    check({"--preroute", json, "--report", json}, kExitUsage, "--report");
+    const auto report = dir.at("faults.json");
+    auto refusal = [&](const std::string& flag, const std::string& value, const std::string& object,
+                       const std::string& code, const std::string& message) {
+        check({flag, value, "--report", report}, kExitError, message);
+        const auto fields = check_json(read_file(report)).obj_val;
+        CHECK_FALSE(fields.at("ok").bool_val);
+        CHECK(fields.at("code").str_val == code);
+        CHECK(fields.at("object").str_val == object);
+        CHECK_THAT(fields.at("message").str_val, ContainsSubstring(message));
+        CHECK(fields.at("completed_outputs").arr_val.empty());
+    };
+    refusal("--preroute", json, json, "input.invalid", "$.paths[0].locked");
+    const auto missing = dir.at("absent.json");
+    refusal("--preroute", missing, missing, "input.read", "cannot open");
+    refusal("--reroute-box", "missing@-1,-2,3,4", "missing", "input.invalid", "unknown net");
+    CHECK(read_file(json) == R"({"schema_version":1,"paths":[{}],"vias":[]})");
+}
+
+TEST_CASE("cli: local rip-up preserves a manual connection and the other net", "[cli][router][item122][preroute][reroute_box]") {
+    TempDir dir;
+    krtest::BoardSpec spec;
+    spec.comps = {{"SMD1", "S1", 2000, 4000}, {"TP1", "T1", 12000, 4000},
+                  {"TP1", "T2", 2000, 8000}, {"TP1", "T3", 12000, 8000}};
+    spec.nets = {{"A", {"S1-1", "T1-1"}}, {"B", {"T2-1", "T3-1"}}};
+    spec.wiring = R"(
+        (wire (path F.Cu 250 3000 6000 5000 6000) (net A))
+        (via "Via[0-1]_600:300_um" 5000 6000 (net A))
+        (wire (path F.Cu 250 2000 8000 12000 8000) (net B))
+    )";
+    const auto input = dir.file("test.dsn", krtest::make_dsn(spec));
+    const auto output = dir.at("test.ses");
+    const auto report = dir.at("report.json");
+    const auto json = dir.file("manual.json", R"({"schema_version":1,"paths":[
+        {"net":"A","layer":"F.Cu","width_um":250,"points":[[2000,4000],[4000,4000]],"locked":true},
+        {"net":"A","layer":"F.Cu","width_um":250,"points":[[4000,4000],[7000,4000]],"locked":true},
+        {"net":"A","layer":"B.Cu","width_um":250,"points":[[7000,4000],[12000,4000]],"locked":true}],
+        "vias":[{"net":"A","padstack":"Via[0-1]_600:300_um","at":[7000,4000],"locked":true}]})");
+    auto run = [&](const std::string& threads) {
+        const auto result = cli({"--input", input, "--output", output, "--report", report, "--threads", threads,
+                                 "--preroute", json, "--reroute-box", "A@1000,1000,15000,9000"});
+        INFO(result.err);
+        REQUIRE(result.code == kExitOk);
+        return read_file(output);
+    };
+    const auto serial = run("1");
+    CHECK(run("4") == serial);
+    const auto stats = read_file(report);
+    CHECK_THAT(stats, ContainsSubstring("\"connections_existing\": 1"));
+    CHECK_THAT(stats, ContainsSubstring("\"nets_not_selected\": 1"));
+    CHECK_THAT(stats, ContainsSubstring("\"net\": \"A\", \"why\": \"rerouted\", \"segments\": 1, \"vias\": 1"));
+    const auto session = read_ses_file(output);
+    REQUIRE(session.wires.size() == 4);
+    REQUIRE(session.vias.size() == 1);
+    CHECK(session.vias.front().pos.x == 7000);
+    CHECK(session.vias.front().pos.y == 4000);
+    CHECK_THAT(read_file(output), ContainsSubstring("(path F.Cu 2500  20000 80000  120000 80000)"));
+    spec.wiring.clear();
+    const auto board = read_dsn(krtest::make_dsn(spec));
+    RouteResult result;
+    result.nets.resize(board.nets.size());
+    for (const auto& wire : session.wires) {
+        const int net = board.net_index(wire.net);
+        REQUIRE(net >= 0);
+        result.nets[net].wires.push_back({board.layer_index(wire.layer), wire.width_um, wire.pts});
+    }
+    REQUIRE(board.vias.size() == 1);
+    CHECK(session.vias.front().padstack == board.vias.front().name);
+    CHECK(session.vias.front().net == "A");
+    result.nets[board.net_index("A")].vias.push_back({0, session.vias.front().pos});
+    CHECK(krtest::copper_connected(board, result, board.net_index("A")));
+    CHECK(krtest::copper_connected(board, result, board.net_index("B")));
+    CHECK(verify_routes(board, result, RouterOptions{}).empty());
+}

@@ -3,9 +3,11 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -315,6 +317,26 @@ TEST_CASE("route stages reject an invalid clearance scale", "[routing_plan][clea
         route.clearance_scale = value;
         CHECK(has_error_at(validate_routing_plan(plan), "stages[0].params.clearance_scale", "finite"));
     }
+}
+
+TEST_CASE("version 1 plans cannot discard local copper edits", "[routing_plan][reroute_box][preroute]") {
+    const auto plan = make_default_autoroute_plan();
+    RoutingPlanRunnerOptions options;
+    const auto plugin = serialize_plugin_routing_plan_json(plan, options.base_options);
+    REQUIRE(plugin == serialize_plugin_routing_plan_json(plan));
+    for (const std::string key : {"preroute", "reroute_box"}) {
+        auto bad = plugin;
+        bad.insert(bad.find("\"reroute_nets\""), "\"" + key + "\": \"edit\", ");
+        const auto parsed = parse_routing_plan_json(bad);
+        REQUIRE_FALSE(parsed.ok);
+        CHECK(std::any_of(parsed.errors.begin(), parsed.errors.end(),
+                          [&](const auto& e) { return e.path.ends_with(".options." + key); }));
+    }
+    options.base_options.reroute_box = Box{1000, 1000, 9000, 8000};
+    REQUIRE_THROWS_AS(serialize_plugin_routing_plan_json(plan, options.base_options), std::invalid_argument);
+    const auto report = RoutingPlanRunner(options).run(make_simple_2layer_board(), plan);
+    CHECK(has_error_at(report.validation_errors, "reroute_box"));
+    CHECK(report.stages_executed == 0);
 }
 
 TEST_CASE("the plugin plan retains a route scale", "[routing_plan][clearance_scale]") {

@@ -270,9 +270,11 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan);
 
 // Serialize a RoutingPlan into the KiCad IPC plugin's canonical schema_version = 1 JSON format
 // (kind = "hyperroute_routing_plan", matching kicad_plugin/hyperroute_ipc/plugin_tabs.py).
-// Throws std::invalid_argument for pin constraints. The plugin has no equivalent.
+// The plugin cannot represent pin constraints, zone families or a local reroute box.
+// Pass the runner's base options when exporting a plan with per-run settings.
 // Accepted by both plugin_tabs.routing_plan_to_settings() and parse_routing_plan_json().
 std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan);
+std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan, const RouterOptions& options);
 
 // Standard safe multi-stage pipeline preset (route -> cleanup_hygiene -> verify).
 RoutingPlan make_default_autoroute_plan();

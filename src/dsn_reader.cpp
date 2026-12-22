@@ -1003,6 +1003,11 @@ private:
     }
 
     void read_wiring(const SNode& w) {
+        auto locked = [](const SNode& item) {
+            const SNode* type = item.find("type");
+            return type && type->size() > 1 && !type->items[1].is_list &&
+                   (type->items[1].atom == "protect" || type->items[1].atom == "fix");
+        };
         for (const auto& item : w.items)
             if (item.is_list && item.head() != "wire" && item.head() != "via")
                 loss(InputFact::Geometry, item.head(), "Unsupported wiring record");
@@ -1019,6 +1024,7 @@ private:
                 }
                 FixedWire fw;
                 fw.net = net;
+                fw.locked = locked(*wire);
                 fw.layer = board_.layer_index(item.atom_at(1));
                 fw.width = length(item, 2);
                 fw.pts = coords(item, 3);
@@ -1033,6 +1039,7 @@ private:
         }
         for (const SNode* via : w.find_all("via")) {
             FixedVia fv;
+            fv.locked = locked(*via);
             fv.padstack = via_index(via->atom_at(1));
             fv.pos = {num(*via, 2), num(*via, 3)};
             fv.net = copper_net(*via);

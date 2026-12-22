@@ -376,6 +376,10 @@ Options:
                          to stdout or --report FILE.json. Do not specify an output board or session.
   --only-parts REFS      route only the nets with a pad on these parts (comma-separated,
                          repeatable, or @FILE); combines with --only-nets
+  --preroute FILE        check and lock the paths and vias in a version 1 JSON file
+  --reroute-box NET@X0,Y0,X1,Y1
+                         reroute one net. Remove only unlocked segments with both ends strictly
+                         inside the box and unlocked vias with centres inside it (DSN micrometres)
   --reroute-nets LIST    remove these nets' existing copper and route them afresh (comma-separated,
                          repeatable, or @FILE)
   --drop-dangling        remove existing copper of the nets being routed that no longer reaches a
@@ -462,6 +466,26 @@ bool to_double(const std::string& s, double& v) {
         return false;
     }
     return pos == s.size() && std::isfinite(v);
+}
+
+bool parse_reroute_box(const std::string& spec, std::string& net, Box& box) {
+    const auto at = spec.rfind('@');
+    if (at == std::string::npos || at == 0) return false;
+    const char* next = spec.data() + at + 1;
+    const char* end = spec.data() + spec.size();
+    for (double* value : {&box.x0, &box.y0, &box.x1, &box.y1}) {
+        const auto [ptr, ec] = std::from_chars(next, end, *value);
+        if (ec != std::errc{} || !valid_length_um(std::abs(*value))) return false;
+        if (value == &box.y1) {
+            if (ptr != end) return false;
+        } else {
+            if (ptr == end || *ptr != ',') return false;
+            next = ptr + 1;
+        }
+    }
+    if (box.x0 >= box.x1 || box.y0 >= box.y1) return false;
+    net = spec.substr(0, at);
+    return true;
 }
 
 // True if two paths name the same file: by identity when both exist, otherwise by
@@ -2295,6 +2319,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string reuse_file;
     std::string_view reuse_conflict, reuse_duplicate, reuse_missing_path;
     std::optional<ReuseVariant> reuse_variant;
+    std::string preroute_file, box_spec;
     std::string plan_file, save_plan_file, plan_report_path;
     PlacementMode place_mode = PlacementMode::Off;
     bool place_set = false;
@@ -2515,6 +2540,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (!native_value && a != "--infer-currents" && a != "--preflight" && a != "--input" && a != "--output" && a != "--report")
             other_options = true;
         // Early exits keep the option chain below the MSVC nesting limit (C1061).
+        if (a == "--preroute" || a == "--reroute-box") {
+            auto& value = a == "--preroute" ? preroute_file : box_spec;
+            if (!value.empty() || i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with("--")) {
+                err << "error: Specify one value for " << a << ".\n";
+                return kExitUsage;
+            }
+            value = args[++i];
+            if (a == "--preroute") list_file_inputs.emplace_back(value);
+            continue;
+        }
         if (a == "-h" || a == "--help") {
             out << kUsage;
             return kExitOk;
@@ -3764,6 +3799,35 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                           (bom_path.empty() && (assembly.bom_revision || assembly.bom_variant)))) {
         err << "error: use a standalone assembly audit with --pcb-in. BOM identities require --assembly-bom.\n";
         return kExitUsage;
+    }
+    const bool local_copper = !preroute_file.empty() || !box_spec.empty();
+    if (local_copper) {
+        if (input.empty() || output.empty() || !dc_cases_file.empty() || !cross_format_report.empty() ||
+            !inspect_gerber_path.empty() || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
+            !floorplan_file.empty() || place_mode != PlacementMode::Off || reuse || !pcb_out.empty() ||
+            normalize || add_teardrops || repair_hygiene || autoroute || !plan_file.empty() || !save_plan_file.empty() ||
+            !opt.initial_session.empty() || opt.incremental == 0 || !opt.reroute_nets.empty() || opt.drop_dangling) {
+            err << "error: Use --preroute and --reroute-box with direct incremental DSN to SES routing. "
+                   "Do not replace, normalize or prune existing copper.\n";
+            return kExitUsage;
+        }
+        if (!box_spec.empty()) {
+            Box box;
+            std::string net;
+            if (!parse_reroute_box(box_spec, net, box)) {
+                err << "error: --reroute-box needs NET@X0,Y0,X1,Y1 with X0 < X1 and Y0 < Y1 in micrometres.\n";
+                return kExitUsage;
+            }
+            if (!opt.only_nets.empty() || !opt.only_parts.empty() || !opt.skip_nets.empty() ||
+                opt.auto_planes || opt.power_stage_pours || !opt.plane_specs.empty() || !opt.plane_solid_nets.empty() ||
+                opt.plane_share_um > 0 || opt.auto_stitch_pitch || opt.stitch_spacing_mm > 0 || protection.net_protected(net)) {
+                err << "error: --reroute-box needs one unprotected net and no other net selection or plane options.\n";
+                return kExitUsage;
+            }
+            opt.only_nets = {net};
+            opt.reroute_nets = {net};
+            opt.reroute_box = box;
+        }
     }
     if (!dc_cases_file.empty())
         return run_dc_cases(args, pcb_in, dc_cases_file, native.cache, report, report_html_path, out, err);
@@ -5338,6 +5402,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return fail(code, object, issue.message);
         }
     }
+    if (opt.reroute_box && board.net_index(opt.reroute_nets.front()) < 0) {
+        const auto& name = opt.reroute_nets.front();
+        err << "error: --reroute-box names an unknown net '" << name << "'.\n";
+        return fail("input.invalid", name, "--reroute-box names an unknown net.");
+    }
     for (const auto& w : apply_rule_floors(board, floors)) err << "warning: " << w << "\n";
     if (!via_spans.empty() && !add_via_spans(board, via_spans, err)) return kExitUsage;
     if (!protection.protected_nets.empty()) {
@@ -5402,7 +5471,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return fail("input.read", opt.initial_session, e.what());
         }
     }
-    if (pcb_in_doc && (normalize || !opt.protected_nets.empty())) {
+    if (pcb_in_doc && (normalize || (!opt.protected_nets.empty() && !local_copper))) {
         // Keep the original vertices on protected nets. The normalizer edits wire points in place.
         std::vector<std::pair<std::size_t, FixedWire>> saved;
         for (std::size_t i = 0; i < board.fixed_wires.size(); ++i) {
@@ -5508,6 +5577,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
     }
 
+    if (!preroute_file.empty()) {
+        const char* code = "input.read";
+        try {
+            const auto bytes = read_file(preroute_file);
+            code = "input.invalid";
+            detail::apply_preroute_json(board, bytes, opt);
+        } catch (const std::exception& e) {
+            err << "error: --preroute '" << preroute_file << "': " << e.what() << "\n";
+            return fail(code, preroute_file, e.what());
+        }
+    }
     std::unique_ptr<CheckpointWriter> ckpt;
     RouterOptions route_opt = opt;
     route_opt.initial_session.clear();

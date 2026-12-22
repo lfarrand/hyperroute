@@ -238,6 +238,8 @@ struct RouterOptions {
     // Remove these nets' existing copper and route them afresh (routed even when only_nets or
     // only_parts leave them out).
     std::vector<std::string> reroute_nets;
+    // Limit reroute_nets to unlocked pieces strictly inside this rectangle (DSN micrometres).
+    std::optional<Box> reroute_box;
     // Remove existing copper of the nets being routed that no longer reaches a pad (see
     // RouteResult::removed_copper).
     bool drop_dangling = false;

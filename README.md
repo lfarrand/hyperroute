@@ -191,6 +191,11 @@ with `--only-parts J1 --drop-dangling`. Use `--reroute-nets DPA_P` to rip up tha
 net first. Use `--protect-nets "DPA*"` to keep the DPA nets unchanged. The
 protection pattern must match at least one net.
 
+For direct incremental DSN to SES routing, use `--preroute hand.json` to add checked
+copper or `--reroute-box DPA_P@1000,2000,9000,8000` to limit removal on one net.
+The box does not limit the new route. Use neither option with whole-net removal,
+pruning, normalization, session replacement, plan execution or native board output.
+
 ### Apply design rules and power constraints
 
 ```bash
@@ -530,6 +535,8 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 | `--without-parts REFS` | | Compare routes with and without these terminals. Use exact references separated by commas or `@FILE` with one reference per line. Repeat as necessary. Write only JSON to stdout or `--report FILE.json`. |
 | `--without-dnp` | | Exclude the parts marked DNP in `--pcb-in FILE.kicad_pcb` from the second run. Use the DSN from that board. Do not specify `--output` or `--pcb-out`. |
 | `--only-parts REFS` | | Route only the nets with a pad on these parts (comma-separated, repeatable, or `@FILE`), e.g. the part just moved. Combines with `--only-nets`. |
+| `--preroute FILE` | off | Check and lock manual paths and vias before routing. Use version 1 JSON as shown in docs/USER_GUIDE.md. |
+| `--reroute-box NET@X0,Y0,X1,Y1` | off | Route only NET. Remove unlocked segments with both ends strictly inside the box and unlocked vias with centres strictly inside. Use increasing limits in DSN micrometres. |
 | `--reroute-nets LIST` | | Remove these nets' existing copper and route them afresh (comma-separated, repeatable, or `@FILE`). They are routed even when `--only-nets` or `--only-parts` leave them out. |
 | `--drop-dangling` | | Remove existing copper of the nets being routed that no longer reaches a pad, such as the tracks a moved part leaves behind: back from each loose end to the first junction (a pad, a pour of the net, or copper joining two or more others), and copper islands. The session leaves it out; the report lists it per net (`removed_copper`). |
 | `--profile-searches N` | 0 | List the N A* searches that expanded the most nodes (net, phase, window, path length, corridor or not) on stderr and in the `--report` JSON. The report always has the per-phase profile (`phases`: wall time, expansions, searches, coarse expansions, for negotiation passes batch accounting, and `repeats`: failed searches, searches asked before, and fallback searches skipped as known to fail) and the work outside A* (`work`); `-v` prints both as a table. See `docs/PERFORMANCE.md` in the repository. |
