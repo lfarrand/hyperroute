@@ -5,6 +5,7 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -106,8 +107,8 @@ std::string with(std::string text, const std::string& old, const std::string& re
 
 struct TempFolder {
     fs::path path;
-    explicit TempFolder(const std::string& name) : path(fs::temp_directory_path() / name) {
-        fs::remove_all(path);
+    TempFolder() : path(fs::temp_directory_path() /
+                        ("kr_item256_" + std::to_string(reinterpret_cast<std::uintptr_t>(this)))) {
         fs::create_directories(path);
     }
     ~TempFolder() {
@@ -355,6 +356,7 @@ TEST_CASE("swap contract: the reader names each bad field", "[swap_contract][ite
     refuses("[\"1\", \"2\", \"3\"]", "[\"1\", \"1\"]", "'1' occurs more than once");
     refuses("[\"5\", \"6\"]", "[\"5\", \"1\"]", "pad U1:1 occurs more than once");
     refuses("\"in\": \"4\"", "\"input\": \"4\"", "channels[1].terminals: expected the same roles as channel 'A'");
+    refuses("\"in\": \"2\"", "\"\": \"2\"", "channels[0].terminals: expected a name");
     refuses("{\"in\": \"2\", \"out\": \"18\"}", "{}", "channels[0].terminals: expected an object");
     refuses("{\"in\": \"2\", \"out\": \"18\"}", "[]", "channels[0].terminals: expected an object");
     refuses("\"name\": \"B\"", "\"name\": \"A\"", "'A' occurs more than once");
@@ -394,7 +396,7 @@ TEST_CASE("swap contract: each code has a name", "[swap_contract][item256]") {
 }
 
 TEST_CASE("cli: --swap-contract checks a permutation and does not change the board", "[cli][swap_contract][item256]") {
-    const TempFolder d("kr_item256_cli");
+    const TempFolder d;
     const std::string original = board_text();
     const auto board = d.write("board.kicad_pcb", original);
     const auto contract = d.write("contract.json", kContract);

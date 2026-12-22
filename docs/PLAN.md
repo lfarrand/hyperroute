@@ -45,6 +45,10 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**22 December 2026, against `main` = `4089c25a` ([#369](https://github.com/lfarrand/hyperroute/pull/369)), item 256.**
+[Item 256](#256-describe-each-permitted-swap-in-a-contract-file-and-verify-the-permutation) ([PR #416](https://github.com/lfarrand/hyperroute/pull/416)) is `done 2026-12-22`.
+Of **317 items, 175 are done, 23 are in progress, 119 are open and none are blocked**.
+
 **22 December 2026, against `main` = `d7d5d4cd` ([#302](https://github.com/lfarrand/hyperroute/pull/302)), item 118.**
 [Item 118](#118-checked-width-repair-of-kept-copper-without-rerouting---widen-kept) ([PR #369](https://github.com/lfarrand/hyperroute/pull/369)) is `done 2026-12-20`.
 Of **317 items, 174 are done, 23 are in progress, 120 are open and none are blocked**.
@@ -1833,7 +1837,7 @@ item's work can be done on a cloud machine.
 | 253 | Propose isolation slots and check each one | CI, Lee | board_audit, tools, tests | 247 | open |
 | 254 | Calibrate via and neck-down heating against published coupons | CI, Lee | thermal_dc, tools/ipc2152_calibration.py, bench sweeps | 306 | open |
 | 255 | Admit public power boards to the corpus with a full record | CI, Lee | tools/corpus.py, bench corpus, docs |  | open |
-| 256 | Describe each permitted swap in a contract file and verify the permutation | CI | routing_plan, kicad_pcb, tests |  | open |
+| 256 | Describe each permitted swap in a contract file and verify the permutation | CI | routing_plan, kicad_pcb, tests |  | done 2026-12-22 |
 | 257 | Measure if any permitted permutation closes an open connection | CI, PC, Lee | routing_plan, bench sweeps | 256 | open |
 | 258 | Select a bus pin assignment by matching and a bounded search | VM, PC | routing_plan, bus_guidance, router | 257 | open |
 | 259 | Swap complete channels of a multi-channel part | CI, VM | routing_plan, kicad_pcb, tests | 256 | open |
@@ -1971,8 +1975,8 @@ than a wave has items, take them in the order the wave lists them.
     Item 240 follows 227 and 239. Item 241 follows 240. Item 242 follows 139 and 239. Item 243 follows 242 and 315. Item 244 follows 239. Item 245 follows 131 and 240. Items 238 and 239 can start now.
 23. Wave 23 (Phase AG, insulation and high current) covers **246**, **247**, **248**, **249**, **250**, **251**, **252**, **253**, **254** and **255**.
     Item 247 follows 142 and 246. Item 248 follows 247. Item 249 follows 247. Item 250 follows 246. Item 251 follows 247. Item 253 follows 247. Item 254 follows 306. Items 246, 252 and 255 can start now.
-24. Wave 24 (Phase AH, pin assignment) covers **256**, **257**, **258**, **259**, **260**, **261** and **262**.
-    Item 257 follows 256. Item 258 follows 257. Item 259 follows 256. Item 260 follows 256. Item 261 follows 256. Item 262 follows 258. Item 256 can start now.
+24. Wave 24 (Phase AH, pin assignment) covers **257**, **258**, **259**, **260**, **261** and **262**.
+    Item 256 is done. Item 258 follows 257. Item 262 follows 258. Items 257, 259, 260 and 261 can start now.
 25. Wave 25 (Phase AI, manufacture and test) covers **263**, **264**, **265**, **266**, **267**, **268**, **269**, **270**, **271** and **272**.
     Item 263 follows 142. Item 264 follows 263. Item 265 follows 264. Item 269 follows 142. Item 271 follows 263. Items 266, 267, 268, 270 and 272 can start now.
 26. Wave 26 (Phase AJ, editor and review) covers **273**, **274**, **275**, **276**, **277**, **278**, **279**, **280** and **281**.
@@ -2111,7 +2115,6 @@ flowchart LR
     i255["255 Admit public power boards to the corpus with a full record"]
   end
   subgraph pin_assign [Lane: pin assignment]
-    i256["256 Describe each permitted swap in a contract file and verify the permutation"]
     i257["257 Measure if any permitted permutation closes an open connection"]
     i258["258 Select a bus pin assignment by matching and a bounded search"]
     i259["259 Swap complete channels of a multi-channel part"]
@@ -2259,11 +2262,7 @@ flowchart LR
   i247 --> i251
   i247 --> i253
   i306 --> i254
-  i256 --> i257
   i257 --> i258
-  i256 --> i259
-  i256 --> i260
-  i256 --> i261
   i258 --> i262
   i142 --> i263
   i263 --> i264
@@ -2294,6 +2293,9 @@ flowchart LR
   i96 --> i301
   i137 --> i316
 ```
+
+**22 December 2026, item 256.** The graph now has 142 unfinished items and 97 dependencies after closing item 256 and removing `i256` and its four arrows.
+Of 317 items, 175 are done, 23 are in progress, 119 are open and none are blocked.
 
 **22 December 2026, item 118.** The graph now has 143 unfinished items and 101 dependencies after closing item 118 and removing `i118` and `i17 --> i118`.
 Of 317 items, 174 are done, 23 are in progress, 120 are open and none are blocked.
@@ -2606,7 +2608,7 @@ item 27.
 | open boards | `tools/gap_report.py`, `tools/compare_routes.py`, `src/unrouted_explain.cpp`, `src/conflict_sat.cpp`, `src/power_planes.cpp`, `src/power_stage_pours.cpp`, `src/router_escape.cpp`, `src/router_repair.cpp`, `src/dsn_reader.cpp`, `src/obstacles.cpp`, `bench/corpus/large/` | **227**, **228**, **229**, **230**, **231**, **232**, **233**, **234**, **235**, **236**, **237** | Find what the model lacks for each open connection. Complete the large boards. |
 | free-angle studies | `src/exact_copper_simd.cpp`, `src/verify.cpp`, `src/smooth.cpp`, `src/router_repair.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `tools/other_routers.py`, `tools/gridless_window_replay.py`, `docs/OTHER_ROUTERS.md`, `docs/TOPOR_COMPARISON.md` | **238**, **239**, **240**, **241**, **242**, **243**, **244**, **245** | Measure if free-angle geometry connects pads that the grid cannot. Build only what the measurement supports. |
 | insulation and high current | `src/dru_rules.cpp`, `src/verify.cpp`, `src/obstacles.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/region_infer.cpp`, `src/thermal_dc.cpp`, `src/commutation_loop.cpp`, `tools/corpus.py`, `bench/corpus/`, `docs/POWER_CURRENT.md` | **246**, **247**, **248**, **249**, **250**, **251**, **252**, **253**, **254**, **255** | Keep air distance and surface distance as two checks. Refuse a pass when an input is unknown. |
-| pin assignment | `src/routing_plan.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `src/router_escape.cpp`, `src/conflict_sat.cpp`, `tests/` | **256**, **257**, **258**, **259**, **260**, **261**, **262** | Find if a permitted change of pins closes an open connection. Keep each change reversible and recorded. |
+| pin assignment | `src/swap_contract.cpp`, `src/routing_plan.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `src/router_escape.cpp`, `src/conflict_sat.cpp`, `tests/` | **257**, **258**, **259**, **260**, **261**, **262** | Find if a permitted change of pins closes an open connection. Keep each change reversible and recorded. |
 | manufacture and test | `src/fab_profile_audit.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/router_search.cpp`, `src/placer.cpp`, `src/gerber_reader.cpp`, `tools/fab_output_check.py`, `tools/rule_corpus.py`, `bench/corpus/` | **263**, **264**, **265**, **266**, **267**, **268**, **269**, **270**, **271**, **272** | Check the board against a named process and report what a test fixture can reach. |
 | editor and review | `kicad_plugin/hyperroute_ipc/route_preview.py`, `kicad_plugin/hyperroute_ipc/plugin_tabs.py`, `src/unrouted_explain.cpp`, `src/router_portfolio.cpp`, `src/audit_report.cpp`, `tools/visual_report.py`, `tools/session_copper.py`, `tools/corpus.py` | **273**, **274**, **275**, **276**, **277**, **278**, **279**, **280**, **281** | Let the engineer select the work, see each change and see why a connection stays open. |
 | evaluation and record | `tools/heldout_corpus.py`, `tools/corpus.py`, `tools/other_routers.py`, `tools/bench_history.py`, `tools/rule_corpus.py`, `bench/corpus/heldout/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md`, `docs/USER_GUIDE.md`, `README.md` | **282**, **283**, **284**, **285**, **286**, **287**, **288**, **289** | Publish results that another person can repeat and compare under one referee. |
@@ -2669,7 +2671,7 @@ The longest chains, which set how soon each gap can close:
 - Open boards (Phase AE, items 227 to 237). Item 228 follows 82. Item 229 follows 227. Item 230 follows 17 and 229. Item 232 follows 81, 95 and 231. Item 233 follows 231. Item 234 follows 231. Item 235 follows 133. Item 237 follows 17. Items 227, 231 and 236 can start now.
 - Free-angle studies (Phase AF, items 238 to 245). Item 240 follows 227 and 239. Item 241 follows 240. Item 242 follows 139 and 239. Item 243 follows 242 and 315. Item 244 follows 239. Item 245 follows 131 and 240. Items 238 and 239 can start now.
 - Insulation and high current (Phase AG, items 246 to 255). Item 247 follows 142 and 246. Item 248 follows 247. Item 249 follows 247. Item 250 follows 246. Item 251 follows 247. Item 253 follows 247. Item 254 follows 306. Items 246, 252 and 255 can start now.
-- Pin assignment (Phase AH, items 256 to 262). Item 257 follows 256. Item 258 follows 257. Item 259 follows 256. Item 260 follows 256. Item 261 follows 256. Item 262 follows 258. Item 256 can start now.
+- Pin assignment (Phase AH, items 256 to 262). Item 256 is done. Item 258 follows 257. Item 262 follows 258. Items 257, 259, 260 and 261 can start now.
 - Manufacture and test (Phase AI, items 263 to 272). Item 263 follows 142. Item 264 follows 263. Item 265 follows 264. Item 269 follows 142. Item 271 follows 263. Items 266, 267, 268, 270 and 272 can start now.
 - Editor and review (Phase AJ, items 273 to 281). Item 273 follows 92. Item 274 follows 229. Item 275 follows 92. Item 276 follows 171. Item 278 follows 275. Item 279 follows 273. Item 280 follows 135. Items 277 and 281 can start now.
 - Evaluation and record (Phase AK, items 282 to 289). Item 284 follows 135. Item 285 follows 277. Item 288 follows 221. Item 289 follows 133. Items 282, 283, 286 and 287 can start now.
@@ -13374,7 +13376,7 @@ The plan leaves out pin data for microcontrollers, FPGA banks and memory lanes. 
 
 ### 256. Describe each permitted swap in a contract file and verify the permutation
 
-**Status:** open
+**Status:** done 2026-12-22
 
 **Why.** `--pin-swap` takes a list of pads. It cannot say that two pins move together, that a gate moves as a unit or that a pair keeps its polarity.
 The report ranks a typed contract with a verifier first, because all other work depends on it.
@@ -13388,6 +13390,15 @@ The report ranks a typed contract with a verifier first, because all other work 
 **Tests.** Use fixtures with a legal swap, a swap of half a channel and a swap across two groups. Only the first passes.
 
 **Done when.** Each accepted permutation has a record with its inverse. The user guide gives the file format. `--pin-swap` continues to operate as before.
+
+**Result (2026-12-22).** `src/swap_contract.cpp` reads a version 1 contract with groups of pins, channels and differential pairs.
+`--swap-contract FILE` and `--swap-permutation FILE` check a list of moves against the contract and a native board.
+The JSON record gives the moves, the inverse and the net change of each pad. `--eco-in` can read this record.
+There are ten refusal codes. A refused permutation has no moves and no inverse in its record.
+Of the three fixtures, only the legal swap passes. The swap of half a channel gives `swap.channel_split`. The swap across two groups gives `swap.crosses_groups`.
+A test tries all 720 permutations of two channels and two pins, and the verifier accepts only the four that the contract permits.
+**Limits.** The contract is the only source of permission. The check does not find power pins or routed copper, as `--pin-swap` does.
+It does not change a board. Item 260 writes the change for KiCad.
 
 ### 257. Measure if any permitted permutation closes an open connection
 

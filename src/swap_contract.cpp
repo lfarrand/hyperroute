@@ -40,15 +40,18 @@ const Json& field(const Json& object, std::string_view path, const char* key) {
     return it->second;
 }
 
-// Names, references and pad numbers have no blanks at their ends and no control
-// characters. A blank there is a typing error that the messages cannot show.
-std::string text(const Json& value, std::string_view path) {
-    if (value.kind != Json::Kind::String) bad_field(path, "expected a string");
-    const auto& s = value.str_val;
+// Names, roles, references and pad numbers have no blanks at their ends and no
+// control characters. A blank there is a typing error that the messages cannot show.
+void check_name(const std::string& s, std::string_view path) {
     if (s.empty() || s.front() == ' ' || s.back() == ' ' ||
         std::any_of(s.begin(), s.end(), [](unsigned char c) { return c < 0x20 || c == 0x7F; }))
         bad_field(path, "expected a name with no blanks at its ends");
-    return s;
+}
+
+std::string text(const Json& value, std::string_view path) {
+    if (value.kind != Json::Kind::String) bad_field(path, "expected a string");
+    check_name(value.str_val, path);
+    return value.str_val;
 }
 
 const std::vector<Json>& array(const Json& value, std::string_view path) {
@@ -96,8 +99,10 @@ std::vector<SwapUnit> parse_units(const Json& group, const std::string& path, Sw
             const auto& terminals = field(value, unit_path, "terminals");
             if (terminals.kind != Json::Kind::Object || terminals.obj_val.empty())
                 bad_field(terminal_path, "expected an object with a pad for each role");
-            for (const auto& [role, pad] : terminals.obj_val)
+            for (const auto& [role, pad] : terminals.obj_val) {
+                check_name(role, terminal_path);
                 unit.terminals[role] = text(pad, terminal_path + "." + role);
+            }
             const auto same_role = [](const auto& a, const auto& b) { return a.first == b.first; };
             if (!units.empty() && !std::equal(unit.terminals.begin(), unit.terminals.end(),
                                               units.front().terminals.begin(), units.front().terminals.end(),
