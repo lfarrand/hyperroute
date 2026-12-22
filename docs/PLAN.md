@@ -1779,7 +1779,7 @@ item's work can be done on a cloud machine.
 | 207 | Search contract: one path for each search, independent of the order of expansion | CI, PC | router search, router negotiation, bench/history, tests |  | open |
 | 208 | Bound tests on the CPU for wave tables and exact distance tables | PC, CI | router search, bench/sweeps, tests | 206 | open |
 | 209 | Record a wave and replay it against a kernel | CI, VM | router negotiation, tools, tests | 185 | open |
-| 210 | GPU capability probe, variant selection and provenance in the report | CI, PC | experiments/native_gpu, CLI report, tests |  | open |
+| 210 | GPU capability probe, variant selection and provenance in the report | CI, PC | experiments/native_gpu, CLI report, tests |  | in progress |
 | 211 | Run the explanation of unrouted pads in the worker pool, then as a GPU batch | CI, PC | router explain, experiments/native_gpu, tests | 207 | open |
 | 212 | Static build and zone raster with exact integers on the GPU | PC, CI | router static build, power_planes, experiments/native_gpu, tests | 206, 210 | open |
 | 213 | Wave tables on Metal shared memory and on HIP | PC, CI | experiments/native_gpu, router negotiation, bench/sweeps, tests | 208, 209, 210 | open |
@@ -12450,7 +12450,7 @@ Change one cell in the file. Require that the comparison fails. Change the order
 
 ### 210. GPU capability probe, variant selection and provenance in the report
 
-**Status:** open
+**Status:** in progress
 
 **Why.** Decision 45 asks for the best features of each device. The vendors have different memory, arithmetic and traversal hardware.
 The router needs one place that knows the device and one rule that keeps the board the same.
