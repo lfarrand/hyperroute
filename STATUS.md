@@ -6,17 +6,22 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 323.
 
-- Done: 178.
+- Done: 179.
 
-- Not done: 145.
+- Not done: 144.
 
-- In progress: 22.
+- In progress: 21.
 
 - Open: 123.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**21 December 2026.** [PR #385](https://github.com/lfarrand/hyperroute/pull/385) completes item 139.
+Only straight pad entry met the [29-board threshold](bench/sweeps/2026-12-21_item139-29boards/README.md).
+It reduced non-straight entries by at least 10% on 27 boards. Jog removal qualified on 17 boards and via-pair removal on none.
+The CLI runs straight pad entry only with `--route-tidy`. No board lost a connection or added a DRC violation.
 
 **20 December 2026.** [PR #326](https://github.com/lfarrand/hyperroute/pull/326) advances item 146 (`in progress`, ready for merge to `main` to run all four checks there).
 `.github/workflows/quality.yml` adds four optional jobs (CodeQL C++/Python SARIF artifacts, `clang-tidy-18` on changed C++ files, GCC `-D_GLIBCXX_ASSERTIONS` hardened tests, and weekly/manual mutation testing) without changing `.github/workflows/ci.yml`'s eight required checks.
@@ -992,7 +997,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 137 -->
     - **137** Signed and attested distribution: KiCad PCM package, Windows signing, macOS notarisation, SBOM and provenance (in progress; follows 7, 20).
     <!-- 139 -->
-    - **139** Transactional post-route tidy passes with a protected-intent guard (in progress).
     <!-- 142 -->
     - **142** Coverage ledger for the round's signal-integrity, power and manufacturing checks (in progress).
     <!-- 144 -->
@@ -1333,7 +1337,7 @@ KiCad counts 2,805 of 2,835 connections in `pc/0035`. Five of the eight demos ar
   - **94.** [Escape lanes](bench/sweeps/2026-12-19_item94-escape-lanes/README.md) lost 25 connections overall and used 264 more vias. Check OrangeCrab and Glasgow, recovery after smoothing, GND negotiation, pruning and rollback before exclusive PC tests.
   - **96.** [Solver and placement checks](bench/sweeps/2026-12-17_item96-thermal-placement/README.md) reached 2,000 parts and over 250,000 cells. Mesh refinement, independent labels, platform tests and exclusive profiles remain.
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Test local blockers on the 13 pads where the audit found a full-width exit only without the saved copper.
-  - **Open pull requests waiting for merge (13 items):** `92` ([#387](https://github.com/lfarrand/hyperroute/pull/387)), `95` ([#382](https://github.com/lfarrand/hyperroute/pull/382)), `123` ([#317](https://github.com/lfarrand/hyperroute/pull/317)), `133` ([#319](https://github.com/lfarrand/hyperroute/pull/319)), `135` ([#384](https://github.com/lfarrand/hyperroute/pull/384)), `137` ([#393](https://github.com/lfarrand/hyperroute/pull/393)), `139` ([#385](https://github.com/lfarrand/hyperroute/pull/385)), `142` ([#324](https://github.com/lfarrand/hyperroute/pull/324)), `144` ([#325](https://github.com/lfarrand/hyperroute/pull/325)), `146` ([#326](https://github.com/lfarrand/hyperroute/pull/326)), `148` ([#327](https://github.com/lfarrand/hyperroute/pull/327)), `149` ([#383](https://github.com/lfarrand/hyperroute/pull/383)) and `171` ([#336](https://github.com/lfarrand/hyperroute/pull/336)).
+  - **Open pull requests waiting for merge (12 items):** `92` ([#387](https://github.com/lfarrand/hyperroute/pull/387)), `95` ([#382](https://github.com/lfarrand/hyperroute/pull/382)), `123` ([#317](https://github.com/lfarrand/hyperroute/pull/317)), `133` ([#319](https://github.com/lfarrand/hyperroute/pull/319)), `135` ([#384](https://github.com/lfarrand/hyperroute/pull/384)), `137` ([#393](https://github.com/lfarrand/hyperroute/pull/393)), `142` ([#324](https://github.com/lfarrand/hyperroute/pull/324)), `144` ([#325](https://github.com/lfarrand/hyperroute/pull/325)), `146` ([#326](https://github.com/lfarrand/hyperroute/pull/326)), `148` ([#327](https://github.com/lfarrand/hyperroute/pull/327)), `149` ([#383](https://github.com/lfarrand/hyperroute/pull/383)) and `171` ([#336](https://github.com/lfarrand/hyperroute/pull/336)).
     The [plan review](docs/PLAN.md#2026-12-22-review-of-the-plan-and-the-next-100-items-phases-ad-to-an-items-218-to-317) gives the state of each pull request and what remains. Item 218 gives the merge order.
 - **Open**
 

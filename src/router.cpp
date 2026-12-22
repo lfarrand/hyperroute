@@ -3,6 +3,7 @@
 // The router's driver: run() and its phases, the profile, export and --explain-unrouted.
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
+#include "kr/route_tidy.hpp"
 #include "existing.hpp"
 #include "pour_cost.hpp"
 #include "kr/board_input.hpp"
@@ -13,6 +14,7 @@
 #include "kr/copperhead_parity.hpp"
 
 #include <unordered_set>
+#include <utility>
 #ifdef KR_NATIVE_GPU
 #include <iostream>
 #endif
@@ -675,6 +677,30 @@ RouteResult GridRouter::run(long long test_budget) {
                 })) continue;
             if (retry_detour(b_, res, static_cast<int>(ni), verify_opt))
                 note(res, "detour retry improved " + b_.nets[ni].name);
+        }
+    }
+    if (opt_.route_tidy) {
+        phase("route tidy");
+        progress("route tidy");
+        RouterOptions tidy_opt = raw_opt_;
+        tidy_opt.escalation.mode = verify_opt.escalation.mode;
+        // The masks refer to the input board. plan_existing already applied them to b_.
+        auto removed_wires = std::exchange(res.fixed_wire_removed, {});
+        auto removed_vias = std::exchange(res.fixed_via_removed, {});
+        auto kept_parts = std::exchange(res.fixed_wire_kept_parts, {});
+        const RouteTidyReport tidy_rep = run_route_tidy(b_, res, tidy_opt);
+        res.fixed_wire_removed = std::move(removed_wires);
+        res.fixed_via_removed = std::move(removed_vias);
+        res.fixed_wire_kept_parts = std::move(kept_parts);
+        res.route_tidy_report_json = route_tidy_report_json(tidy_rep);
+        if (tidy_rep.total_edits_committed > 0) {
+            note(res, "route-tidy committed " + std::to_string(tidy_rep.total_edits_committed) +
+                          " edits (jogs " + std::to_string(tidy_rep.before.jogs) + "->" +
+                          std::to_string(tidy_rep.after.jogs) + ", vias " +
+                          std::to_string(tidy_rep.before.vias) + "->" +
+                          std::to_string(tidy_rep.after.vias) + ", non-straight pad entries " +
+                          std::to_string(tidy_rep.before.pad_entry.non_straight_entries) + "->" +
+                          std::to_string(tidy_rep.after.pad_entry.non_straight_entries) + ")");
         }
     }
     if (!raw_opt_.widen_kept.empty()) {
