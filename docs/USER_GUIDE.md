@@ -1453,6 +1453,7 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `mounting_hole_clearance` | Copper is too close to a mounting hole. | Gap from the hole edge to the copper against the minimum. | Move the copper or increase the zone exclusion around the hole. |
 | `solder_mask_hazard` | An opening can expose other copper or the strip of mask between openings is too narrow. | Opening clearance or width of the mask strip against the minimum. | Adjust the openings or increase the copper spacing. |
 | `silkscreen_hazard` | A mark is too close to a pad. | Gap from the mark to the pad against the minimum. | Move the mark away from the pad. |
+| `pour_intrusion` | A track, arc or via on another net enters a power or ground pour. | Length of the centerline inside the pour. A via or an overlap at the track edge alone gives zero length. | Move the copper clear of the pour. Refill the zone and check the return path. |
 | `plane_void` | A track crosses a gap in its reference plane. | Length of the gap outside antipads against the minimum gap length. | Route over continuous reference copper or restore the fill. |
 | `plane_net_split` | The reference net changes along a track. | Net names on each side and length of the gap, which can be zero. | Keep the track above one continuous reference net. |
 | `no_reference_copper` | The selected reference layer has no filled reference polygon. | Reference layer and length of the affected segment. | Check the reference layer assignment and refill its zones. |
@@ -1589,6 +1590,48 @@ python3 tools/kicad_roundtrip.py run my_board.kicad_pcb out/ build/hyperroute
 This strips a copy of the board, routes it, imports the result and runs `kicad-cli pcb drc`. It
 prints a JSON summary with the number of new DRC violations, which should always be 0. Your
 board file is never modified.
+
+### Check foreign copper in a power pour
+
+Run a read-only audit on the saved board.
+
+```bash
+hyperroute --pcb-in stage.kicad_pcb --audit-json audit.json --report-html audit.html
+```
+
+Read `hygiene.pours` in the JSON file or **Power pours** in the HTML report.
+The audit selects power and ground nets, layers of type power and nets with a declared current.
+Each row identifies the zone by index (from zero), net and copper layer.
+
+The audit uses the saved fill on that layer. It checks each island and excludes the holes.
+If the layer has no saved fill, the audit uses the zone outline.
+It excludes cutouts, higher-priority zones on other nets and rule areas that prohibit copper pours.
+The outline cannot predict the clearance gaps that KiCad will make.
+Refill the zones in KiCad and save the board before the final check.
+
+- `intrusions` counts each foreign track, arc or via once per zone layer.
+  A via counts only on layers in its span. A clearance gap alone does not count.
+- `length_inside_um` gives the total length of track and arc centerlines inside the pour.
+  A via or a track edge alone adds no length.
+- `cut` means that a centerline crosses from boundary to boundary.
+  This flag alone does not prove that the net is open. Check the return path.
+
+For a net with two pads, add `--net-current VCC:2A` to specify the current.
+For more pads, specify the source and load in `--currents-file`.
+
+```json
+{"connections":[{"net":"VCC","current_a":2,"from":"J1-1","to":"U1-3"}]}
+```
+
+Each `cross_sections` entry gives the estimated minimum copper section in mm² for that path.
+The DC solver uses the same grid, zone geometry and parallel paths for both cases.
+It subtracts foreign copper from the selected zone layer in the second case. It uses chords for arcs.
+The model does not restore clearance gaps in a saved fill or simulate a KiCad refill.
+
+For a cut, the cell size is at most one third of the narrowest track or arc width at a cut.
+A small width on a large board can exceed the cell limit.
+Zero means that the grid has no connected path. If a value is null, read `error`.
+An empty list means that the net has no specified current.
 
 ### Check long detours
 

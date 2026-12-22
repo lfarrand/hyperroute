@@ -410,6 +410,9 @@ bool point_in_pour(Vec2 p, const CopperPour& pour) {
         dist_point_polyline_closed(p, pour.outline_um) > kZeroGap) {
         return false;
     }
+    for (const auto& mask : pour.exclusions) {
+        if (point_in_shape(p, mask)) return false;
+    }
     for (const auto& hole : pour.holes_um) {
         if (hole.size() >= 3 && point_in_polygon(p, hole)) {
             return false;

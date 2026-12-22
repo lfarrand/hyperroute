@@ -356,6 +356,7 @@ enum class HygieneKind {
     MountingHoleClearance,
     SolderMaskHazard,
     SilkscreenHazard,
+    PourIntrusion,
 };
 
 const char* hygiene_kind_name(HygieneKind kind);
@@ -386,11 +387,12 @@ struct HygieneCounts {
     int mounting_hole_hazards = 0;
     int solder_mask_hazards = 0;
     int silkscreen_hazards = 0;
+    int pour_intrusions = 0;
 
     int total() const {
         return orphan_stubs + redundant_loops + acute_acid_traps + soft_sliver_joints +
                dangling_vias + long_off_grid_segments + awkward_pad_entries +
-               mounting_hole_hazards + solder_mask_hazards + silkscreen_hazards;
+               mounting_hole_hazards + solder_mask_hazards + silkscreen_hazards + pour_intrusions;
     }
 };
 
@@ -412,12 +414,38 @@ struct HygieneAuditOptions {
     double silkscreen_min_text_height_um = 800.0;  // 0.8 mm minimum readable silkscreen text height
     bool check_silkscreen_text_height = true;
     bool check_silkscreen_under_body = true;
+    std::vector<NetCurrentSpec> net_currents{};
+};
+
+struct PourCrossSection {
+    std::string from_pin{};
+    std::string to_pin{};
+    double current_a = 0;
+    std::optional<double> without_foreign_mm2{};
+    std::optional<double> with_foreign_mm2{};
+    std::string error{};
+};
+
+struct PourAudit {
+    std::size_t zone_index = 0;
+    std::string net{};
+    std::string layer{};
+    int intrusions = 0;
+    double length_inside_um = 0;
+    bool cut = false;
+    std::vector<std::string> offending_nets{};
+    std::vector<PourCrossSection> cross_sections{};
 };
 
 struct HygieneAuditReport {
     HygieneCounts counts;
     std::vector<HygieneFinding> findings;
+    std::vector<PourAudit> pours{};
 };
+
+// Run only the power pour check on a saved board.
+HygieneAuditReport audit_pour_intrusions(const KiCadPcb& pcb, const HygieneAuditOptions& options = {});
+std::string format_pour_audit_json(const std::vector<PourAudit>& pours);
 
 HygieneAuditReport audit_board_hygiene(const KiCadPcb& pcb,
                                        const KiCadDesignRules* rules = nullptr,

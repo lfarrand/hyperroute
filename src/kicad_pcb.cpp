@@ -1437,6 +1437,61 @@ ArcGeometry arc_geometry(const KiCadArc& arc) {
 }
 }  // namespace
 
+Vec2 KiCadArc::point_at(double fraction) const {
+    return arc_geometry(*this).point_at(*this, fraction);
+}
+
+double KiCadArc::edge_intersections(Vec2 a, Vec2 b, std::vector<double>& fractions, Vec2* closest) const {
+    const auto g = arc_geometry(*this);
+    const Vec2 edge = b - a;
+    const double len = norm(edge);
+    double gap = dist_point_segment(start_um, a, b);
+    if (closest) *closest = start_um;
+    auto consider = [&](Vec2 pt) {
+        const double distance = dist_point_segment(pt, a, b);
+        if (distance < gap) {
+            gap = distance;
+            if (closest) *closest = pt;
+        }
+    };
+    consider(end_um);
+    consider(g.point_at(*this, g.nearest_fraction(*this, a)));
+    if (len == 0) return gap;
+    consider(g.point_at(*this, g.nearest_fraction(*this, b)));
+    if (g.radius == 0) {
+        const Vec2 d = end_um - start_um;
+        const double det = cross(d, edge);
+        if (det != 0 && segments_intersect(start_um, end_um, a, b)) {
+            const double t = std::clamp(cross(a - start_um, edge) / det, 0.0, 1.0);
+            fractions.push_back(t);
+            if (closest) *closest = g.point_at(*this, t);
+            return 0;
+        }
+        return gap;
+    }
+    const Vec2 unit = edge * (1.0 / len);
+    const Vec2 center = start_um + g.offset;
+    const double along = dot(center - a, unit);
+    const double h = std::abs(cross(center - a, unit));
+    // An interior minimum lies on a normal to the edge or at an intersection.
+    if (along >= 0 && along <= len)
+        consider(g.point_at(*this, g.nearest_fraction(*this, a + unit * along)));
+    if (h <= g.radius) {
+        const double dx = std::sqrt((g.radius - h) * (g.radius + h));
+        for (double x : {along - dx, along + dx}) {
+            if (x < -kZeroGap || x > len + kZeroGap) continue;
+            const Vec2 pt = a + unit * x;
+            const double t = g.nearest_fraction(*this, pt);
+            if (norm(g.point_at(*this, t) - pt) <= kZeroGap) {
+                fractions.push_back(t);
+                if (closest) *closest = pt;
+                gap = 0;
+            }
+        }
+    }
+    return gap;
+}
+
 double KiCadArc::length_um() const {
     const auto g = arc_geometry(*this);
     return g.radius > 0.0 ? g.radius * std::abs(g.sweep) : KiCadSegment::length_um();

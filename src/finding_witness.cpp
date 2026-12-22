@@ -1825,6 +1825,14 @@ FindingWitnessBundle build_finding_witness_bundle(const KiCadPcb& pcb,
                 }
             }
         }
+        if (h.kind == HygieneKind::PourIntrusion && !h.start_um && h.element_index < pcb.vias.size()) {
+            const auto& via = pcb.vias[h.element_index];
+            if (via.spans_layer(w.layer) && via.net_name == h.net_name && norm(via.position_um - h.pos_um) <= kZeroGap) {
+                w.layers = via_layers_for_id(via, board_copper);
+                w.layer_span = canonical_layer_span(w.layers, board_copper);
+                matched_id = make_via_object_id(w.layer_span, via.net_name, via.position_um, via.drill_um, via.size_um);
+            }
+        }
         if (matched_id.empty() && h.kind == HygieneKind::DanglingVia) {
             for (const auto& obj : bundle.geometry.objects) {
                 if (obj.object_type == "via" && norm(obj.pos_um - h.pos_um) <= 2.0 &&
@@ -1858,6 +1866,9 @@ FindingWitnessBundle build_finding_witness_bundle(const KiCadPcb& pcb,
                           ? make_feature_object_id(w.rule_id, w.layer, h.net_name, h.reference,
                                                    h.start_um.value_or(h.pos_um), h.end_um)
                           : matched_id;
+        // One object can enter several zones or layers. Preserve each marker.
+        if (h.kind == HygieneKind::PourIntrusion)
+            w.witness_id = w.rule_id + "|" + w.object_id + "|" + w.layer + "|" + h.reference;
         push_witness(std::move(w));
     }
 

@@ -155,6 +155,8 @@ struct CopperPour {
     std::vector<Vec2> outline_um;
     std::vector<std::vector<Vec2>> holes_um;
     std::string id;
+    // Optional copper masks for a comparison of two pours on the same solver grid.
+    std::vector<Shape> exclusions{};
 };
 
 // Match explicit KiCad pad numbers or pin functions. Never infer a pad from size.

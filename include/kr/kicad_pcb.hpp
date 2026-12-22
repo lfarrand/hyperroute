@@ -211,6 +211,10 @@ struct KiCadArc : KiCadSegment {
 
     double length_um() const;
     double distance_um(Vec2 point) const;  // Distance to the arc centerline.
+    Vec2 point_at(double fraction) const;
+    // Append the fractions at polygon edge crossings. Return the minimum gap to the edge.
+    // If requested, also return the closest point on the centerline.
+    double edge_intersections(Vec2 a, Vec2 b, std::vector<double>& fractions, Vec2* closest = nullptr) const;
     // Follow the arc in each available direction from the closest point, stopping at the ends.
     std::vector<Vec2> probe_points_um(Vec2 point, double reach_um) const;
     // Equal-angle chords. For clearance tests grow the radius by the actual sagitta.

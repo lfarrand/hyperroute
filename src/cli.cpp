@@ -5037,7 +5037,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
         }
 
+        int cur_rc = kExitOk;
+        if (!load_currents_json_into_options(currents_file, temp_rise_set, opt, err, cur_rc)) return cur_rc;
         UnifiedAuditOptions uopt;
+        uopt.board_audit.hygiene.net_currents = opt.net_currents;
         uopt.decoupling.max_distance_mm_by_class = decoupling_limits;
         uopt.board_name = fs::path(pcb_in).stem().string();
         uopt.fab_profile = fab_profile_name;
@@ -6079,6 +6082,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 KiCadPcb routed_pcb = read_kicad_pcb(pcb_bytes);
                 KiCadDesignRules design_rules = load_kicad_design_rules(pcb_in);
                 UnifiedAuditOptions uopt;
+                uopt.board_audit.hygiene.net_currents = opt.net_currents;
                 uopt.decoupling.max_distance_mm_by_class = decoupling_limits;
                 uopt.board_name = fs::path(pcb_in).stem().string();
                 uopt.fab_profile = fab_profile_name;
