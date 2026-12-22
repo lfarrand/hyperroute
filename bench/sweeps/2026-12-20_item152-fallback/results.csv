@@ -1,0 +1,35 @@
+board,ref,mpn,footprint,jb_c_per_w,jc_c_per_w,pads,marked,model
+StickHub,D24,D5V0H1B2LP-7B,footprints:D_0402,,,2,0,footprint_flux
+StickHub,D25,D5V0H1B2LP-7B,footprints:D_0402,,,2,0,footprint_flux
+StickHub,U1,XR22417CV48TR-F,footprints:LQFP-48_7x7mm_P0.5mm,,,48,0,footprint_flux
+multichannel_mixer-unrouted,IC1,TL072CD,ICs And Semiconductors SMD:SOIC127P600X175-8N,91.4,88.2,8,0,junction_pads
+multichannel_mixer-unrouted,IC2,TL072CD,ICs And Semiconductors SMD:SOIC127P600X175-8N,91.4,88.2,8,0,junction_pads
+multichannel_mixer-unrouted,IC3,TL072CD,ICs And Semiconductors SMD:SOIC127P600X175-8N,91.4,88.2,0,0,footprint_flux
+multichannel_mixer-unrouted,IC4,TL072CD,ICs And Semiconductors SMD:SOIC127P600X175-8N,91.4,88.2,8,0,junction_pads
+multichannel_mixer-unrouted,IC5,TL072CD,ICs And Semiconductors SMD:SOIC127P600X175-8N,91.4,88.2,8,0,junction_pads
+glasgow_revC,U10,SN74LVC1T45DCKR,Glasgow:SOT-363_SC-70-6,72,139.2,6,0,junction_pads
+glasgow_revC,U11,SN74LVC1T45DCKR,Glasgow:SOT-363_SC-70-6,72,139.2,6,0,junction_pads
+glasgow_revC,U12,INA233AIDGSR,Glasgow:VSSOP-10_3x3mm_P0.5mm,91.8,42.9,10,0,junction_pads
+glasgow_revC,U14,TPS73101DBVR,Glasgow:SOT-23-5,,,5,0,footprint_flux
+glasgow_revC,U15,TPD3S014DBVR,Glasgow:SOT-23-6,32,124.7,6,0,junction_pads
+glasgow_revC,U16,SN74LVC1T45DCKR,Glasgow:SOT-363_SC-70-6,72,139.2,6,0,junction_pads
+glasgow_revC,U17,SN74LVC1T45DCKR,Glasgow:SOT-363_SC-70-6,72,139.2,6,0,junction_pads
+glasgow_revC,U18,SN74LVC1T45DCKR,Glasgow:SOT-363_SC-70-6,72,139.2,6,0,junction_pads
+glasgow_revC,U21,INA233AIDGSR,Glasgow:VSSOP-10_3x3mm_P0.5mm,91.8,42.9,10,0,junction_pads
+glasgow_revC,U22,SN74LVC1T45DCKR,Glasgow:SOT-363_SC-70-6,72,139.2,6,0,junction_pads
+glasgow_revC,U23,SN74LVC1T45DCKR,Glasgow:SOT-363_SC-70-6,72,139.2,6,0,junction_pads
+glasgow_revC,U24,SN74LVC1T45DCKR,Glasgow:SOT-363_SC-70-6,72,139.2,6,0,junction_pads
+glasgow_revC,U25,SN74LVC1T45DCKR,Glasgow:SOT-363_SC-70-6,72,139.2,6,0,junction_pads
+glasgow_revC,U26,SN74LVC1T45DCKR,Glasgow:SOT-363_SC-70-6,72,139.2,6,0,junction_pads
+glasgow_revC,U27,SN74LVC1T45DCKR,Glasgow:SOT-363_SC-70-6,72,139.2,6,0,junction_pads
+glasgow_revC,U28,SN74LVC1T45DCKR,Glasgow:SOT-363_SC-70-6,72,139.2,6,0,junction_pads
+glasgow_revC,U29,SN74LVC1T45DCKR,Glasgow:SOT-363_SC-70-6,72,139.2,6,0,junction_pads
+glasgow_revC,U31,TPS73101DBVR,Glasgow:SOT-23-5,,,5,0,footprint_flux
+glasgow_revC,U32,SN74LVC1T45DCKR,Glasgow:SOT-363_SC-70-6,72,139.2,6,0,junction_pads
+glasgow_revC,U4,SN74LVC1T45DCKR,Glasgow:SOT-363_SC-70-6,72,139.2,6,0,junction_pads
+glasgow_revC,U6,SN74LVC1T45DCKR,Glasgow:SOT-363_SC-70-6,72,139.2,6,0,junction_pads
+glasgow_revC,U8,TLV75533PDRVR,Glasgow:DFN-6-1EP_2x2mm_P0.65mm_EP1x1.6mm_ThermalVias,64.3,108.5,9,0,junction_pads
+glasgow_revC,U9,SN74LVC1T45DCKR,Glasgow:SOT-363_SC-70-6,72,139.2,6,0,junction_pads
+lvds_converter_dualclk,IC2,SN74LVC74ADBR,Samacsys:SOP65P780X200-14N,54.6,59.2,14,0,junction_pads
+lvds_converter_dualclk,IC3,SN74LVC74ADBR,Samacsys:SOP65P780X200-14N,54.6,59.2,14,0,junction_pads
+lvds_converter_dualclk,IC4,DS90LV032ATMTCX/NOPB,Samacsys:SOP65P640X120-16N,55,47,16,0,junction_pads

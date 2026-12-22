@@ -901,8 +901,9 @@ TEST_CASE("live KiCad 10.0.9 refill, priority carving, 0 DRC / 0 opens, and chok
         REQUIRE(run_kicad_drc(tmp.dir, refilled_path, drc_viols, drc_unconn));
         REQUIRE(drc_viols == 0);
         REQUIRE(drc_unconn == 0);
-        // A failed command must not reuse the previous board's clean DRC report.
-        CHECK_FALSE(run_kicad_drc(tmp.dir, tmp.dir / "missing.kicad_pcb", drc_viols, drc_unconn));
+
+        // A failed command must not reuse the clean report from the previous run.
+        REQUIRE_FALSE(run_kicad_drc(tmp.dir, tmp.dir / "missing.kicad_pcb", drc_viols, drc_unconn));
     }
 
     // Part 2: Live KiCad 10.0.9 refill on choked /SW obstacle board -> neck failure detected & clean rollback!
