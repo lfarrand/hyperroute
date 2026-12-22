@@ -78,6 +78,157 @@ the item 94 hash, imports it into the saved stripped board and compares the copp
 with the saved result. It also checks the track counts, lengths and via counts against
 the records. Run `python3 tools/bench_history.py report` to update the page.
 
+## Item 113, connectivity checks (19 December 2026)
+
+Use either tool to check connectivity without a router. Run these commands from the repository root.
+Use the KiCad 10.0.9 Python interpreter for the first two commands.
+
+```text
+python tools/connectivity_score.py --mode noop --demos --boards bench/corpus/krt --json empty.json
+python tools/paired_bench.py --mode gold --demos --boards bench/corpus/krt --json designer.json
+python tools/paired_bench.py --rescore empty.json --json empty-replay.json
+python tools/connectivity_score.py --rescore designer.json --json designer-replay.json
+python tools/connectivity_score.py --rescore bench/sweeps/2026-12-13_e1-net-pad-scoring/scores_29boards.json --json session-replay.json
+```
+
+You can also give one or more board paths. Each report contains the inputs and the verdicts.
+The controls use the KiCad 10 connection graph when the adapter is available.
+With `KR_NO_SWIG=1`, they use the Python reader and KiCad CLI.
+
+- `noop` removes tracks, vias and pours from a copy. Pads that already touch earn no credit.
+  The score must be zero for new connections and newly completed nets.
+- `gold` checks the original copper. When KiCad finds no open connections, all routable nets and
+  independent connections must be complete. An open design has status `incomplete_design`.
+  The report counts it as a skipped check. A zero denominator gives no evidence of a new connection.
+- `--rescore` repeats the checks offline. For the E1 report, it repeats the complete-net assertions
+  using the stored pad groups and DRC data. The paired tool can also verify the comparisons in
+  a paired or correctness ledger from this version. No new DRC check occurs.
+
+Exit 0 means the checks passed. For E1 replay it means the verdicts agree, including failed cases.
+Exit 1 indicates a failed control, no applicable check or a failed pair.
+Exit 2 indicates an input error or a change in the stored verdicts.
+For a pair, `successes` counts zero exits. A valid partial session can also have exit code 2.
+Only matching sessions with matching expansion and routed counts give `verified_match`.
+An explicit refusal, a crash, a skipped arm and a missing export each have a separate count.
+An export without a session hash or a valid count goes into `unverified`.
+Zero is a valid count. Only arms with all three values contribute to `valid_results`.
+A pair can complete with unverified arms. Use `--require-identical` to reject such a pair.
+
+The [29-board results](../bench/sweeps/2026-12-19_item113-harness/results.json) give the control verdicts and
+the SHA-256 of each saved session. All 29 empty boards scored zero. Seven complete designs
+had work to do. One complete design had no routable net. The other 21 designs had open connections.
+The KiCad and pad-only open counts differ on four of the skipped designs. The report keeps both counts.
+KiCad 10.0.9 imported all 29 saved E1 sessions. Their pad groups and scores matched the
+[original record](../bench/sweeps/2026-12-13_e1-net-pad-scoring/scores_29boards.json). The 13 accepts and 16 false refusals were unchanged.
+
+### SWIG-free replay
+
+The [SWIG-free results](../bench/sweeps/2026-12-19_item113-harness/swig-free.json) cover the same
+29 boards on Windows with KiCad CLI 10.0.9. The first four demos used saved snapshots from the
+initial check. That check stripped the copper directly and copied the project rules. For the
+other 25 boards, the self-test used `KR_NO_SWIG=1` and saved each pair of snapshots separately.
+The empty check used the stripped snapshot from each pair. No router ran.
+
+All 29 empty boards scored zero new connections out of 7,523. The designer check passed eight
+boards and skipped 21. Both tools reproduced each full JSON report byte for byte with `--rescore`.
+The file above gives the report hashes and the results for each board. Use the full reports
+as inputs to `--rescore`.
+
+### Four isolated vias on haasoscope_pro_max_test
+
+The two counts measure different things. The pad graph counts a gap between two groups of pads.
+KiCad also counts a gap to an isolated via on the same net. No pad changes groups.
+
+The check used the KRT file at `786bd6a2` (SHA-256
+`ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39`).
+There was no project file, custom rule file, off-board pad, track segment or zone.
+Both readers found the same 1,070 separate pads on 526 nets before and after the strip.
+Each net needs one fewer connection than its number of pad groups. This gives 544 pad opens.
+
+The designer file has four free vias. Each via touches no other copper on its net.
+The table gives the full net name, the via centre in mm and the pad numbers on IC1.
+
+| Net | Via (x, y) | IC1 pads | Pad opens | KiCad opens |
+| --- | --- | --- | ---: | ---: |
+| `/fpga_adc/VLVDS` | 147, 77 | G11 G12 H11 H12 H13 J11 J12 J13 K11 K12 | 9 | 10 |
+| `/fpga_adc/VA19` | 133, 77 | G3 G4 G5 G6 H3 H4 H5 H6 J3 J4 J5 J6 K3 K4 K5 K6 | 15 | 16 |
+| `/fpga_adc/VA11` | 138, 77 | E4 E5 E6 F3 F4 F5 F6 L3 L4 L5 L6 M4 M5 M6 | 13 | 14 |
+| `/fpga_adc/VD11` | 142, 77 | E8 F8 G8 K8 L8 M8 | 5 | 6 |
+
+KiCad 10.0.9 counted 548 opens. Removal of any one via from a fresh copy gave 547.
+Removal of all four gave 544. The controls did not refill zones. A second check with
+refill enabled gave the same counts. Both controls still skip the incomplete design in `gold`.
+
+The CLI listed 499 opens on each copy of the original design. At this limit, the reader
+uses copper geometry to count gaps between pad groups. New control reports put this estimate
+in `geometry_open` and set `kicad_open` to `null`. A zero estimate cannot prove that the design
+is complete. The `gold` check fails in that case. The snapshot keeps the numeric
+`kicad_unconnected` field for compatibility and marks the estimate with `unconnected_source`
+set to `geometry`. Replay of older reports keeps their original fields.
+
+To repeat the check, put KiCad 10.0.9 on PATH and use its Python interpreter from the repository root.
+
+```text
+python tests/python/test_connectivity_score.py LiveKiCadConnectivityScoreTest.test_haasoscope_free_vias_explain_the_four_extra_opens
+```
+
+### Isolated copper on the mixer and the two QFN boards
+
+The other three differences also come from copper that has no connection to a pad.
+Both readers found the same physical pad groups on each net, before and after the strip.
+The table gives the counts after the exclusion of off-board pads. The designer check used
+the saved zone fills. The last column gives the KiCad count after removal of all isolated
+groups of tracks and vias from a copy of the designer board.
+
+| Board | Stripped opens | Designer pad opens | Designer KiCad opens | After removal |
+| --- | ---: | ---: | ---: | ---: |
+| `multichannel_mixer-unrouted` | 160 | 101 | 108 | 101 |
+| `qfn_diffpair_escape` | 1 | 1 | 2 | 1 |
+| `qfn_interior_pads` | 3 | 3 | 4 | 3 |
+
+For each test, start with a fresh copy. Remove one complete group at a time.
+Each removal decreased the KiCad count by one. No pad changed groups.
+All three designer boards remain incomplete. The tests keep the original scores and verdicts.
+
+**Mixer.** KiCad counted 148 opens before the exclusion of 44 off-board pads and 108 after it.
+The same seven isolated groups were present before and after the exclusion.
+The coordinates below are in mm.
+
+- `vbias` has ten separate pads and nine pad opens. The pads are C2-1, IC1-3, IC1-6, IC1-7,
+  IC2-3, IC2-5, IC4-3, IC4-5, IC5-3 and IC5-5. Four isolated vias increase the count to 13.
+  Their centres are (125, 83.000002), (127.8, 86.8), (147, 83.000002) and (149.8, 86.8).
+- `+12V` has nine pad groups and eight pad opens. C39-2 and IC5-8 share one group.
+  C3-2, C12-2, C30-2, IC1-8, IC2-8, IC4-8, J5-1 and R1-2 are separate.
+  Three isolated groups increase the count to 11. Two groups each contain a via and three
+  F.Cu segments. They run from (120.6, 86.2) to (125.46, 93.66) and from (142.6, 86.2)
+  to (147.46, 93.66). The third group is one F.Cu segment from (18.675, 91.225) to (37.675, 91.225).
+
+A separate zone refill connected C29-1 to the `GND` group that contains C1-2.
+Both readers found only this change. The counts decreased to 100 pad opens and 107 KiCad opens.
+The difference stayed at seven.
+
+**QFN boards.** On each board, `FOREIGN` has two separate pads, U1-31 and U1-32.
+One isolated F.Cu segment runs from (14.4, 9.55) to (16.5, 9.55) mm.
+KiCad counts two opens on this net. The pad check counts one.
+On `qfn_interior_pads`, both checks also count two opens between U1-33, U1-36 and U1-37 on `GND`.
+Neither board has zones or off-board pads.
+
+Use the KiCad 10.0.9 mixer demo and the two KRT files at `a1c862fd`.
+Check the SHA-256 of each input before you repeat the tests.
+
+| Board | SHA-256 |
+| --- | --- |
+| `multichannel_mixer-unrouted` | `c67047cd400b5ac498b5a94b41a5b597ce5ff1f9508181679dd12eb12fd4ba9d` |
+| `qfn_diffpair_escape` | `70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747` |
+| `qfn_interior_pads` | `ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b` |
+
+Put KiCad 10.0.9 on PATH. Use its Python interpreter from the repository root.
+
+```text
+python tests/python/test_connectivity_score.py LiveKiCadConnectivityScoreTest.test_mixer_seven_padless_components_and_zone_refill
+python tests/python/test_connectivity_score.py LiveKiCadConnectivityScoreTest.test_qfn_foreign_track_adds_one_open_without_a_pad
+```
+
 ## Item 94, escape lanes (19 December 2026)
 
 The [29-board comparison](../bench/sweeps/2026-12-19_item94-escape-lanes/README.md)
@@ -393,7 +544,8 @@ Use the full score for assertions.
 
 The paired DRC runner applies `--refill` or `--no-refill` to both boards.
 By default, it refills retained pours and the output of a board template.
-Version 2 checkpoints distinguish all three choices.
+Version 3 checkpoints keep all three choices and distinguish missing exports from successful exits.
+The harness repeats runs from older checkpoints.
 The placement exporter sends copper planes and track and via keepouts to the router.
 KiCad refills the zones for both DRC checks.
 
