@@ -89,6 +89,7 @@ const char* kUsage = "hyperroute " KR_VERSION R"( - HyperRoute: hyper-accelerate
 Usage:
   hyperroute --doctor[=json]
   hyperroute --input board.dsn --output board.ses [options]
+  hyperroute --board-facts [--] FILE
   hyperroute --input board.dsn --query-point NET@X,Y,LAYER
   hyperroute --input board.dsn --query-via-sites NET@X,Y,R [--grid-um N]
              Read only. Use DSN coordinates in micrometres. JSON goes to standard output.
@@ -412,6 +413,7 @@ Options:
   --preflight            Check the native board and its rules. Write JSON to stdout or --report.
   --infer-currents       Calculate currents and power from the board. Write a JSON report.
   --part-data CACHE      Read the local JSON cache. Report matches and missing parts.
+  --board-facts [--] FILE  Print a stable summary of a KiCad board for Git. Use this option alone.
   --inspect-diff-pair NAME  read-only inspection of one declared differential pair on a
                          .kicad_pcb (--input): writes versioned JSON with lengths, signed
                          skew, peak mismatch, uncoupled runs, delay, impedance, reference gaps
@@ -2662,6 +2664,22 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (a == "-h" || a == "--help") {
             out << kUsage;
             return kExitOk;
+        }
+        if (a == "--board-facts") {
+            // Git can pass a temporary file or a working file whose name starts with '-'.
+            const bool plain_path = args.size() == 2 && !args[1].starts_with('-');
+            const bool literal_path = args.size() == 3 && args[1] == "--";
+            if (i != 0 || (!plain_path && !literal_path) || args.back().empty()) {
+                err << "error: Use --board-facts [--] FILE alone.\n";
+                return kExitUsage;
+            }
+            try {
+                out << board_facts(read_kicad_pcb_file(args.back()));
+                return kExitOk;
+            } catch (const std::exception& e) {
+                err << "error: " << e.what() << "\n";
+                return kExitError;
+            }
         }
         if (a == "--version") {
             out << "hyperroute " KR_VERSION "\n";
