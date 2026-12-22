@@ -344,22 +344,22 @@ TEST_CASE("power_planes: 4-layer auto-planes with 3-rail split, zero overlap, co
     REQUIRE(r1.power_planes.zones.size() == 4);
 
     SECTION("The router also applies the split plane limit without a plan") {
-        RouterOptions single_opt;
-        single_opt.auto_planes = true;
-        single_opt.threads = 1;
-        single_opt.allow_split_planes = false;
-        const auto single = route_board(b, single_opt);
+        RouterOptions limited_opt;
+        limited_opt.auto_planes = true;
+        limited_opt.threads = 1;
+        limited_opt.allow_split_planes = false;
+        const auto single = route_board(b, limited_opt);
         REQUIRE(single.power_planes.zones.size() == 2);
         CHECK(single.power_planes.zones[0].layer != single.power_planes.zones[1].layer);
-        CHECK(verify_routes(b, single, single_opt).empty());
+        CHECK(verify_routes(b, single, limited_opt).empty());
         CHECK(copper_connected(b, single, b.net_index("SIG_A")));
-        single_opt.auto_planes = false;
-        single_opt.plane_specs = {"+3V3:In2.Cu", "+5V:In2.Cu"};
-        const auto limited = plan_power_planes(b, single_opt);
+        limited_opt.auto_planes = false;
+        limited_opt.plane_specs = {"+3V3:In2.Cu", "+5V:In2.Cu"};
+        const auto limited = plan_power_planes(b, limited_opt);
         REQUIRE(limited.zones.size() == 1);
         CHECK(limited.zones[0].net_name == "+3V3");
-        single_opt.protected_nets = {"+3V3"};
-        const auto unlocked = plan_power_planes(b, single_opt);
+        limited_opt.protected_nets = {"+3V3"};
+        const auto unlocked = plan_power_planes(b, limited_opt);
         REQUIRE(unlocked.zones.size() == 1);
         CHECK(unlocked.zones[0].net_name == "+5V");
     }

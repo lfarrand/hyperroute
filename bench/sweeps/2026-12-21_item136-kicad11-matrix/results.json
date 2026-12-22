@@ -1,0 +1,4269 @@
+{
+  "date": "2026-12-21",
+  "source": "cf6d4a4325b179db0d34b2d7fae9eaeec682ad3a",
+  "reference": "10.0.9",
+  "candidate": "11.0.0-rc1-11.0.0~rc1~ubuntu24.04.1",
+  "kipy": "0.9.3",
+  "boards": [
+    {
+      "name": "ecc83-pp",
+      "suite": "demo",
+      "windows_10": {
+        "input_sha256": "dec4d97c6c0e4551e0d42dfa99e27d3cb64979f9d70a3ee0d44c2101881dfceb",
+        "errors": 0,
+        "open_items": 0,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "rc_sha256": "b667f10de13fe2e3cd8889cdb93de946ced046dac6db300fd17ad21365e70669",
+      "downgrade_sha256": "9a7aa8ca2e7be225d22d0fdd36715286f2b66b2bc2e28fb156a8f9421f69172d",
+      "referee": {
+        "passed": true,
+        "original": 0,
+        "downgraded": 0,
+        "added": 0,
+        "removed": 0,
+        "by_code": {},
+        "components": 15,
+        "pads": 33,
+        "zones": 1
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 15,
+        "layers": [
+          "top_cu",
+          "bottom_cu"
+        ],
+        "has_pours": true,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 0,
+          "open_items": 0,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "rc": {
+          "errors": 0,
+          "open_items": 0,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "removed_added": [
+          0,
+          0
+        ],
+        "windows_digest_matches_wsl_10": true
+      },
+      "rc_saved_drc": {
+        "errors": 0,
+        "open_items": 0,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "downgrade_drc": {
+        "errors": 0,
+        "open_items": 0,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2"
+        ],
+        "dsn_sha256": "43f1601895a9ef8f8a94b8a2bfaf1315a75447f965ffe41ef23d80b95d24c82e",
+        "ses_sha256": "5892380caa908b69f55c0d2a1babc7feaa1f3afa5d627741a378998bf36b75a0",
+        "exit": 0,
+        "items": 20,
+        "baseline10": {
+          "errors": 0,
+          "open_items": 20,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result10": {
+          "errors": 0,
+          "open_items": 0,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "baseline11": {
+          "errors": 0,
+          "open_items": 20,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result11": {
+          "errors": 0,
+          "open_items": 0,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "connections": 20,
+        "connections_routed": 20,
+        "nets_complete": 9,
+        "nets_to_route": 9,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          0,
+          0
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "pads": 33,
+        "stats": true,
+        "widths": 0,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 3,
+        "compare": 13,
+        "connectivity": 33,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20241229,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "interf_u",
+      "suite": "demo",
+      "windows_10": {
+        "input_sha256": "ffc26d2ec84c4a2109b2912e6d1631e23f29e9712fd76db35cc11a634c7ce8c8",
+        "errors": 3,
+        "open_items": 0,
+        "identity_sha256": "b30b5d2bbb8b52092a02fab7909d8bf5b89b0a218d9d10938893fc4a1afa8e1a"
+      },
+      "rc_sha256": "c56f4d51aadf6e6d026730086c6288ea952b6ae530cc249bf39590273fa87977",
+      "downgrade_sha256": "dffe5791f0341e446943572b4604c7f3723f9c2e86bf0efe3bed1b64d18d39c4",
+      "referee": {
+        "passed": true,
+        "original": 0,
+        "downgraded": 0,
+        "added": 0,
+        "removed": 0,
+        "by_code": {},
+        "components": 25,
+        "pads": 379,
+        "zones": 1
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 25,
+        "layers": [
+          "top_copper",
+          "bottom_copper"
+        ],
+        "has_pours": true,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 3,
+          "open_items": 0,
+          "identity_sha256": "b30b5d2bbb8b52092a02fab7909d8bf5b89b0a218d9d10938893fc4a1afa8e1a"
+        },
+        "rc": {
+          "errors": 3,
+          "open_items": 0,
+          "identity_sha256": "41b1dae9a152999f177c8a3784ffeb4b8a08c65a00d08a21d983aca1ecd2dcd6"
+        },
+        "removed_added": [
+          1,
+          1
+        ],
+        "windows_digest_matches_wsl_10": true,
+        "same_version_repeat_removed_added": {
+          "10": [
+            0,
+            0
+          ],
+          "11": [
+            0,
+            0
+          ]
+        }
+      },
+      "rc_saved_drc": {
+        "errors": 3,
+        "open_items": 0,
+        "identity_sha256": "41b1dae9a152999f177c8a3784ffeb4b8a08c65a00d08a21d983aca1ecd2dcd6"
+      },
+      "downgrade_drc": {
+        "errors": 3,
+        "open_items": 0,
+        "identity_sha256": "41b1dae9a152999f177c8a3784ffeb4b8a08c65a00d08a21d983aca1ecd2dcd6"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2",
+          "--only-nets",
+          "/8MH-OUT,/ACK,/AUTOFD-"
+        ],
+        "dsn_sha256": "8914cf60c08b802746449d0180c83c4b04c661befb191625338cfde1fd359a5d",
+        "ses_sha256": "a9258dfb343660c73ea76fd2d15a4d353639b6ae6e761e5196c28015771774a1",
+        "exit": 0,
+        "items": 3,
+        "baseline10": {
+          "errors": 0,
+          "open_items": 200,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result10": {
+          "errors": 0,
+          "open_items": 197,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "baseline11": {
+          "errors": 0,
+          "open_items": 200,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result11": {
+          "errors": 0,
+          "open_items": 197,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "connections": 3,
+        "connections_routed": 3,
+        "nets_complete": 3,
+        "nets_to_route": 3,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          0,
+          0
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "pads": 378,
+        "stats": true,
+        "widths": 0,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 3,
+        "compare": 173,
+        "connectivity": 379,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20241229,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "pic_programmer",
+      "suite": "demo",
+      "windows_10": {
+        "input_sha256": "aba03b4359e8bf162fe00b27b0d3394f2141acfbd3d43d9cf8e05bf0845d9bd5",
+        "errors": 0,
+        "open_items": 0,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "rc_sha256": "2f5c384a51b06e76b9ea00b149bbe9ae54610117bd216c388ccfa13a89a757a8",
+      "downgrade_sha256": "7609ea43dfa4559f5aa34ec74f88dcf4ce1f4abf2ae875e33a16a001f8a3a8b1",
+      "referee": {
+        "passed": true,
+        "original": 0,
+        "downgraded": 0,
+        "added": 0,
+        "removed": 0,
+        "by_code": {},
+        "components": 63,
+        "pads": 247,
+        "zones": 1
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 63,
+        "layers": [
+          "top_layer",
+          "bottom_layer"
+        ],
+        "has_pours": true,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 0,
+          "open_items": 0,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "rc": {
+          "errors": 0,
+          "open_items": 0,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "removed_added": [
+          0,
+          0
+        ],
+        "windows_digest_matches_wsl_10": true
+      },
+      "rc_saved_drc": {
+        "errors": 0,
+        "open_items": 0,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "downgrade_drc": {
+        "errors": 0,
+        "open_items": 0,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2",
+          "--only-nets",
+          "/PC-DATA-IN,Net-(C5-Pad1),Net-(D1-A)"
+        ],
+        "dsn_sha256": "8f77091242891c2fbd1ce0eae5309cf5aa19778359df3bd323ad99d912394db3",
+        "ses_sha256": "27db1a0e036da5fa21bb4ccb42c1808bd6248052ec3af84276a0f955323d2424",
+        "exit": 0,
+        "items": 3,
+        "baseline10": {
+          "errors": 0,
+          "open_items": 125,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result10": {
+          "errors": 0,
+          "open_items": 122,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "baseline11": {
+          "errors": 0,
+          "open_items": 125,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result11": {
+          "errors": 0,
+          "open_items": 122,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "connections": 3,
+        "connections_routed": 3,
+        "nets_complete": 3,
+        "nets_to_route": 3,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          0,
+          0
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "pads": 237,
+        "stats": true,
+        "widths": 0,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 3,
+        "compare": 111,
+        "connectivity": 247,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20260206,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "StickHub",
+      "suite": "demo",
+      "windows_10": {
+        "input_sha256": "db314ccb436b237e9c53fdc7bb6f7182914f3ad4b2b90e7358d4b5343172ff86",
+        "errors": 0,
+        "open_items": 0,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "rc_sha256": "95955fff28c9efb874980b004869503693938b70a44fc9e0cf4602030fdcd765",
+      "downgrade_sha256": "9168b05a15feb24680d90499f08b7fd20d15acee776dcd84464b8ed68a12b086",
+      "referee": {
+        "passed": false,
+        "original": 46,
+        "downgraded": 46,
+        "added": 0,
+        "removed": 0,
+        "by_code": {
+          "referee.courtyard_overlap": 46
+        },
+        "components": 94,
+        "pads": 274,
+        "zones": 5
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 94,
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "has_pours": true,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 0,
+          "open_items": 0,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "rc": {
+          "errors": 0,
+          "open_items": 0,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "removed_added": [
+          0,
+          0
+        ],
+        "windows_digest_matches_wsl_10": true
+      },
+      "rc_saved_drc": {
+        "errors": 0,
+        "open_items": 0,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "downgrade_drc": {
+        "errors": 0,
+        "open_items": 0,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2",
+          "--only-nets",
+          "/LED1,/LED2,/LED3"
+        ],
+        "dsn_sha256": "7e185324e0ea6285dad6a11cd702792211013cbeab8cc3e231a788560395c701",
+        "ses_sha256": "42cd9db829949d14c2e577eb331ca7c6cd7cda38442ec1a406c978ff91dd27ae",
+        "exit": 0,
+        "items": 3,
+        "baseline10": {
+          "errors": 0,
+          "open_items": 226,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result10": {
+          "errors": 0,
+          "open_items": 223,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "baseline11": {
+          "errors": 0,
+          "open_items": 226,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result11": {
+          "errors": 0,
+          "open_items": 223,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "connections": 3,
+        "connections_routed": 3,
+        "nets_complete": 3,
+        "nets_to_route": 3,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          0,
+          0
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "pads": 266,
+        "stats": true,
+        "widths": 0,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 2,
+        "compare": 47,
+        "connectivity": 274,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20250907,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "multichannel_mixer-unrouted",
+      "suite": "demo",
+      "windows_10": {
+        "input_sha256": "c67047cd400b5ac498b5a94b41a5b597ce5ff1f9508181679dd12eb12fd4ba9d",
+        "errors": 0,
+        "open_items": 148,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "rc_sha256": "ad8efac9f9f57d8c69bbf2d6ed8d2407ad2bb437be40b7cbe0fd8dba432a8cdf",
+      "downgrade_sha256": "eb237db393cbe21473614b5114e523d131b8ca843f233116d6f6911649280ca1",
+      "referee": {
+        "passed": true,
+        "original": 0,
+        "downgraded": 0,
+        "added": 0,
+        "removed": 0,
+        "by_code": {},
+        "components": 114,
+        "pads": 327,
+        "zones": 1
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 114,
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "has_pours": true,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 0,
+          "open_items": 148,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "rc": {
+          "errors": 0,
+          "open_items": 148,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "removed_added": [
+          0,
+          0
+        ],
+        "windows_digest_matches_wsl_10": true
+      },
+      "rc_saved_drc": {
+        "errors": 0,
+        "open_items": 148,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "downgrade_drc": {
+        "errors": 0,
+        "open_items": 148,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2",
+          "--only-nets",
+          "Net-(C10-Pad1),Net-(C11-Pad2),Net-(C13-Pad1)"
+        ],
+        "dsn_sha256": "9616857f4091c3f6ff77d0350ae67698ed4adbf906ae6e58b27d852c481b04c2",
+        "ses_sha256": "1f792aa2a51029a08251ed17e42bcbb18d38fc0f7cb683b07e86508fa01d932c",
+        "exit": 0,
+        "items": 3,
+        "baseline10": {
+          "errors": 0,
+          "open_items": 200,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result10": {
+          "errors": 0,
+          "open_items": 197,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "baseline11": {
+          "errors": 0,
+          "open_items": 200,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result11": {
+          "errors": 0,
+          "open_items": 197,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "connections": 3,
+        "connections_routed": 3,
+        "nets_complete": 3,
+        "nets_to_route": 3,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          0,
+          0
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "pads": 311,
+        "stats": true,
+        "widths": 0,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 3,
+        "compare": 80,
+        "connectivity": 327,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20241030,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "complex_hierarchy",
+      "suite": "demo",
+      "windows_10": {
+        "input_sha256": "7750a1964c4fc683272b100d8efed70461e543d5d22e7d54df5ccef3b0421a34",
+        "errors": 1,
+        "open_items": 0,
+        "identity_sha256": "02b553e21ae3350894fb23391f0c5a6252faf035a9f28fc11483d2f4078e9e4e"
+      },
+      "rc_sha256": "2e3f25f0fab2e36547e4e6c55589ac06e876cffb49af7fa9b7393c1d5a2c3c24",
+      "downgrade_sha256": "1ff208a7fc02067fe4351d79d7e0b226898d083a1aeee78a4f54eaffa8d7feeb",
+      "referee": {
+        "passed": true,
+        "original": 0,
+        "downgraded": 0,
+        "added": 0,
+        "removed": 0,
+        "by_code": {},
+        "components": 68,
+        "pads": 165,
+        "zones": 168
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 68,
+        "layers": [
+          "top_copper",
+          "bottom_copper"
+        ],
+        "has_pours": true,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 1,
+          "open_items": 0,
+          "identity_sha256": "02b553e21ae3350894fb23391f0c5a6252faf035a9f28fc11483d2f4078e9e4e"
+        },
+        "rc": {
+          "errors": 1,
+          "open_items": 0,
+          "identity_sha256": "02b553e21ae3350894fb23391f0c5a6252faf035a9f28fc11483d2f4078e9e4e"
+        },
+        "removed_added": [
+          0,
+          0
+        ],
+        "windows_digest_matches_wsl_10": true
+      },
+      "rc_saved_drc": {
+        "errors": 1,
+        "open_items": 0,
+        "identity_sha256": "02b553e21ae3350894fb23391f0c5a6252faf035a9f28fc11483d2f4078e9e4e"
+      },
+      "downgrade_drc": {
+        "errors": 1,
+        "open_items": 0,
+        "identity_sha256": "02b553e21ae3350894fb23391f0c5a6252faf035a9f28fc11483d2f4078e9e4e"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2",
+          "--only-nets",
+          "/12Vext,/ampli_ht_horizontal/PIEZO_IN,/ampli_ht_vertical/PIEZO_IN"
+        ],
+        "dsn_sha256": "94ade6a75ec4d28d5dfb63b9ab2afd619bd389c940cd856073095277f0229dc8",
+        "ses_sha256": "2a881517e1423f18d1d8d8043e30effe5d1a5a4724f276278fb298d21cb3bf3b",
+        "exit": 0,
+        "items": 3,
+        "baseline10": {
+          "errors": 1,
+          "open_items": 112,
+          "identity_sha256": "02b553e21ae3350894fb23391f0c5a6252faf035a9f28fc11483d2f4078e9e4e"
+        },
+        "result10": {
+          "errors": 1,
+          "open_items": 109,
+          "identity_sha256": "02b553e21ae3350894fb23391f0c5a6252faf035a9f28fc11483d2f4078e9e4e"
+        },
+        "baseline11": {
+          "errors": 1,
+          "open_items": 112,
+          "identity_sha256": "02b553e21ae3350894fb23391f0c5a6252faf035a9f28fc11483d2f4078e9e4e"
+        },
+        "result11": {
+          "errors": 1,
+          "open_items": 109,
+          "identity_sha256": "02b553e21ae3350894fb23391f0c5a6252faf035a9f28fc11483d2f4078e9e4e"
+        },
+        "connections": 3,
+        "connections_routed": 3,
+        "nets_complete": 3,
+        "nets_to_route": 3,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          0,
+          0
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "pads": 165,
+        "stats": true,
+        "widths": 0,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 3,
+        "compare": 53,
+        "connectivity": 165,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20260206,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "kit-dev-coldfire-xilinx_5213",
+      "suite": "demo",
+      "windows_10": {
+        "input_sha256": "b675572c9c08ae16c3119d27fcf032bf03b7960d8d192b059a5c01e8b0f965dd",
+        "errors": 0,
+        "open_items": 0,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "rc_sha256": "ac0886e918774aa17b3e0324e80d4712b7fc0a16810db919c7d64bb7517738f5",
+      "downgrade_sha256": "f75d9c6923c27d033d5c649b27a271932f3fbd168c7f84f47eed1fd8c3611331",
+      "referee": {
+        "passed": true,
+        "original": 0,
+        "downgraded": 0,
+        "added": 0,
+        "removed": 0,
+        "by_code": {},
+        "components": 160,
+        "pads": 821,
+        "zones": 3
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 160,
+        "layers": [
+          "Top_layer",
+          "B.Cu",
+          "In1.Cu",
+          "In2.Cu"
+        ],
+        "has_pours": true,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 0,
+          "open_items": 0,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "rc": {
+          "errors": 0,
+          "open_items": 0,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "removed_added": [
+          0,
+          0
+        ],
+        "windows_digest_matches_wsl_10": true
+      },
+      "rc_saved_drc": {
+        "errors": 0,
+        "open_items": 0,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "downgrade_drc": {
+        "errors": 0,
+        "open_items": 0,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2",
+          "--only-nets",
+          "/ALLPST,/AN0,/AN1"
+        ],
+        "dsn_sha256": "e6df13466b795675840833448146d99ace98ee00ba99723e63e1aa812fad7d4a",
+        "ses_sha256": "4c37fd239520c324665caba73b6c5161faabde667baf013ca3f3c49c75046e58",
+        "exit": 0,
+        "items": 6,
+        "baseline10": {
+          "errors": 0,
+          "open_items": 499,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result10": {
+          "errors": 0,
+          "open_items": 499,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "baseline11": {
+          "errors": 0,
+          "open_items": 499,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result11": {
+          "errors": 0,
+          "open_items": 499,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "connections": 3,
+        "connections_routed": 3,
+        "nets_complete": 3,
+        "nets_to_route": 3,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          0,
+          0
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "In1.Cu",
+          "In2.Cu",
+          "B.Cu"
+        ],
+        "pads": 807,
+        "stats": true,
+        "widths": 0,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 3,
+        "compare": 278,
+        "connectivity": 821,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20260206,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "video",
+      "suite": "demo",
+      "windows_10": {
+        "input_sha256": "dda4b7eb8899e0bfd507646112c33281cafa194d5b9e211719f4261e90fd4dd7",
+        "errors": 0,
+        "open_items": 0,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "rc_sha256": "811fea76ab29e21d70f65e370855925684ecec2bf9a2e9a542ab12840441690a",
+      "downgrade_sha256": "decc7af4277c12f64a059b810675f81a6e9a2836aa0efa0bcdbf107fe462666c",
+      "referee": {
+        "passed": true,
+        "original": 0,
+        "downgraded": 0,
+        "added": 0,
+        "removed": 0,
+        "by_code": {},
+        "components": 189,
+        "pads": 2118,
+        "zones": 2
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 189,
+        "layers": [
+          "top_copper",
+          "B.Cu",
+          "In1.Cu",
+          "In2.Cu"
+        ],
+        "has_pours": true,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 0,
+          "open_items": 0,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "rc": {
+          "errors": 0,
+          "open_items": 0,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "removed_added": [
+          0,
+          0
+        ],
+        "windows_digest_matches_wsl_10": true
+      },
+      "rc_saved_drc": {
+        "errors": 0,
+        "open_items": 0,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "downgrade_drc": {
+        "errors": 0,
+        "open_items": 0,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2",
+          "--only-nets",
+          "/ACQ_ON,/BPCLK,/BT812_RD-"
+        ],
+        "dsn_sha256": "1b7599524b7632c9fab16b2a20cc87bf939e57fc781779ae7f9c5911b90b9539",
+        "ses_sha256": "987e7363d7d6c20097a76bf591ebb04d5d9590235a77d306f598a8631c09ede8",
+        "exit": 0,
+        "items": 7,
+        "baseline10": {
+          "errors": 0,
+          "open_items": 499,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result10": {
+          "errors": 0,
+          "open_items": 499,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "baseline11": {
+          "errors": 0,
+          "open_items": 499,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result11": {
+          "errors": 0,
+          "open_items": 499,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "connections": 3,
+        "connections_routed": 3,
+        "nets_complete": 3,
+        "nets_to_route": 3,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          0,
+          0
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "In1.Cu",
+          "In2.Cu",
+          "B.Cu"
+        ],
+        "pads": 2080,
+        "stats": true,
+        "widths": 2,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 3,
+        "compare": 588,
+        "connectivity": 2118,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20260206,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "cap_chain",
+      "suite": "krt",
+      "windows_10": {
+        "input_sha256": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd",
+        "errors": 0,
+        "open_items": 4,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "rc_sha256": "972197bc260e2f54b0f9a36336f33a44cebd92cf114c93bc105b23b4f19a890b",
+      "downgrade_sha256": "80ac3e4b3c1dbacbd3adcab5097edd5dc71f2f4fe0d637b96e1ace97250fc264",
+      "referee": {
+        "passed": true,
+        "original": 0,
+        "downgraded": 0,
+        "added": 0,
+        "removed": 0,
+        "by_code": {},
+        "components": 4,
+        "pads": 8,
+        "zones": 0
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 4,
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "has_pours": false,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 0,
+          "open_items": 4,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "rc": {
+          "errors": 0,
+          "open_items": 4,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "removed_added": [
+          0,
+          0
+        ],
+        "windows_digest_matches_wsl_10": true
+      },
+      "rc_saved_drc": {
+        "errors": 0,
+        "open_items": 4,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "downgrade_drc": {
+        "errors": 0,
+        "open_items": 4,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2",
+          "--only-nets",
+          "DPA_N,DPA_P,DPB_N"
+        ],
+        "dsn_sha256": "fd26468cf8c020a379994c71f9fea136626b89874faaa34dc107f9c4de054418",
+        "ses_sha256": "e7b3a94994b396c9921ea640c7913dd6d645348da13673454e51abd0cd40a898",
+        "exit": 0,
+        "items": 3,
+        "baseline10": {
+          "errors": 0,
+          "open_items": 4,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result10": {
+          "errors": 0,
+          "open_items": 1,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "baseline11": {
+          "errors": 0,
+          "open_items": 4,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result11": {
+          "errors": 0,
+          "open_items": 1,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "connections": 3,
+        "connections_routed": 3,
+        "nets_complete": 3,
+        "nets_to_route": 3,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          0,
+          0
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "pads": 8,
+        "stats": true,
+        "widths": 0,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 3,
+        "compare": 4,
+        "connectivity": 8,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20260206,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "esp_prog",
+      "suite": "krt",
+      "windows_10": {
+        "input_sha256": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
+        "errors": 1,
+        "open_items": 46,
+        "identity_sha256": "96752f34659c6c87fd9a436c41ff5684e90f49429a7c7561de15ef3a6cc25e84"
+      },
+      "rc_sha256": "6abe92df61ef9042eb9b4b7b70041cee0de67bf3d95ebc27bcb1c7b711d83450",
+      "downgrade_sha256": "c28b3c42c7cc530e6e363f2dc4076ba07361d524f26cd0a4b4d8ae26b994dff1",
+      "referee": {
+        "passed": false,
+        "original": 4,
+        "downgraded": 4,
+        "added": 0,
+        "removed": 0,
+        "by_code": {
+          "referee.duplicate_reference": 4
+        },
+        "components": 18,
+        "pads": 76,
+        "zones": 0
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 21,
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "has_pours": false,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 1,
+          "open_items": 46,
+          "identity_sha256": "96752f34659c6c87fd9a436c41ff5684e90f49429a7c7561de15ef3a6cc25e84"
+        },
+        "rc": {
+          "errors": 1,
+          "open_items": 46,
+          "identity_sha256": "96752f34659c6c87fd9a436c41ff5684e90f49429a7c7561de15ef3a6cc25e84"
+        },
+        "removed_added": [
+          0,
+          0
+        ],
+        "windows_digest_matches_wsl_10": true
+      },
+      "rc_saved_drc": {
+        "errors": 1,
+        "open_items": 46,
+        "identity_sha256": "96752f34659c6c87fd9a436c41ff5684e90f49429a7c7561de15ef3a6cc25e84"
+      },
+      "downgrade_drc": {
+        "errors": 1,
+        "open_items": 46,
+        "identity_sha256": "96752f34659c6c87fd9a436c41ff5684e90f49429a7c7561de15ef3a6cc25e84"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2",
+          "--only-nets",
+          "/D_N,/D_P,Net-(Q1-Pad1)"
+        ],
+        "dsn_sha256": "437c6cbbbd13b72073065f134fbf4ce315fb76b9f23b34fdb5f1322c7a876ef8",
+        "ses_sha256": "b235fea32c078fdd2d7feb50eb8933176227a3bdeaa391e30dc7e2c1f3e93eda",
+        "exit": 0,
+        "items": 3,
+        "baseline10": {
+          "errors": 1,
+          "open_items": 46,
+          "identity_sha256": "96752f34659c6c87fd9a436c41ff5684e90f49429a7c7561de15ef3a6cc25e84"
+        },
+        "result10": {
+          "errors": 1,
+          "open_items": 43,
+          "identity_sha256": "96752f34659c6c87fd9a436c41ff5684e90f49429a7c7561de15ef3a6cc25e84"
+        },
+        "baseline11": {
+          "errors": 1,
+          "open_items": 46,
+          "identity_sha256": "96752f34659c6c87fd9a436c41ff5684e90f49429a7c7561de15ef3a6cc25e84"
+        },
+        "result11": {
+          "errors": 1,
+          "open_items": 43,
+          "identity_sha256": "96752f34659c6c87fd9a436c41ff5684e90f49429a7c7561de15ef3a6cc25e84"
+        },
+        "connections": 3,
+        "connections_routed": 3,
+        "nets_complete": 3,
+        "nets_to_route": 3,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          0,
+          0
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "pads": 68,
+        "stats": true,
+        "widths": 0,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 3,
+        "compare": 24,
+        "connectivity": 77,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20260206,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "fb_t2q_fresh",
+      "suite": "krt",
+      "windows_10": {
+        "input_sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+        "errors": 0,
+        "open_items": 139,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "rc_sha256": "597bbd3682a7d061b98180f54a4faad93aeb5190e6a6192909c8c52737c78de1",
+      "downgrade_sha256": "ef8879f7eee22b756dcda3ee2bfbff001fe2baf09534dd9626ffb8499ad44c67",
+      "referee": {
+        "passed": true,
+        "original": 0,
+        "downgraded": 0,
+        "added": 0,
+        "removed": 0,
+        "by_code": {},
+        "components": 20,
+        "pads": 479,
+        "zones": 0
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 20,
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "has_pours": false,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 0,
+          "open_items": 139,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "rc": {
+          "errors": 0,
+          "open_items": 139,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "removed_added": [
+          0,
+          0
+        ],
+        "windows_digest_matches_wsl_10": true
+      },
+      "rc_saved_drc": {
+        "errors": 0,
+        "open_items": 139,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "downgrade_drc": {
+        "errors": 0,
+        "open_items": 139,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2",
+          "--only-nets",
+          "/DDR3 16x1/DU1_ZQ,/DDR3 16x1/DU1_ZQ1,/DDR3 16x1/SA0"
+        ],
+        "dsn_sha256": "3a64e4e7d9bf0f789a787005ffcc714d6a019098d9350a9d2a0c6afb81be8abc",
+        "ses_sha256": "73ca670ac25c59d31434474baddedf8a6a51e4bfbd4e14c35315d3ac20876164",
+        "exit": 0,
+        "items": 3,
+        "baseline10": {
+          "errors": 0,
+          "open_items": 139,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result10": {
+          "errors": 0,
+          "open_items": 136,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "baseline11": {
+          "errors": 0,
+          "open_items": 139,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result11": {
+          "errors": 0,
+          "open_items": 136,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "connections": 3,
+        "connections_routed": 3,
+        "nets_complete": 3,
+        "nets_to_route": 3,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          0,
+          0
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "pads": 479,
+        "stats": true,
+        "widths": 1,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 3,
+        "compare": 81,
+        "connectivity": 479,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20260206,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "fb_t2q_human",
+      "suite": "krt",
+      "windows_10": {
+        "input_sha256": "acd13460d2d335387b301cc1a1a755e5cc4946d08654e33a9e1264a469000085",
+        "errors": 0,
+        "open_items": 44,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "rc_sha256": "b90ad629440076e98efc0d51c8055f0efdb9a6b5bd97b1b8b1ce6f38f7fb1ed2",
+      "downgrade_sha256": "72e412f5194dc4a6f663b1d3ebe6a0949699e7e585d1709a5f92beb3e915ed1f",
+      "referee": {
+        "passed": true,
+        "original": 0,
+        "downgraded": 0,
+        "added": 0,
+        "removed": 0,
+        "by_code": {},
+        "components": 20,
+        "pads": 479,
+        "zones": 0
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 20,
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "has_pours": false,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 0,
+          "open_items": 44,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "rc": {
+          "errors": 0,
+          "open_items": 44,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "removed_added": [
+          0,
+          0
+        ],
+        "windows_digest_matches_wsl_10": true
+      },
+      "rc_saved_drc": {
+        "errors": 0,
+        "open_items": 44,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "downgrade_drc": {
+        "errors": 0,
+        "open_items": 44,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2",
+          "--only-nets",
+          "/DDR3 16x1/DU1_ZQ,/DDR3 16x1/DU1_ZQ1,/DDR3 16x1/SA0"
+        ],
+        "dsn_sha256": "4b3491b69576e8a57dba9e7c77ba3658f0a22cb407d937e43ccfba3d7df62b2f",
+        "ses_sha256": "3f9325af453a76fe19d997c29ac150fd3c2d727bd9a30502794f6912e4fbff74",
+        "exit": 0,
+        "items": 3,
+        "baseline10": {
+          "errors": 0,
+          "open_items": 139,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result10": {
+          "errors": 0,
+          "open_items": 136,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "baseline11": {
+          "errors": 0,
+          "open_items": 139,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result11": {
+          "errors": 0,
+          "open_items": 136,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "connections": 3,
+        "connections_routed": 3,
+        "nets_complete": 3,
+        "nets_to_route": 3,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          0,
+          0
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "pads": 479,
+        "stats": true,
+        "widths": 0,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 3,
+        "compare": 81,
+        "connectivity": 479,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20211014,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "fb_t2q_pairs",
+      "suite": "krt",
+      "windows_10": {
+        "input_sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+        "errors": 0,
+        "open_items": 139,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "rc_sha256": "597bbd3682a7d061b98180f54a4faad93aeb5190e6a6192909c8c52737c78de1",
+      "downgrade_sha256": "ef8879f7eee22b756dcda3ee2bfbff001fe2baf09534dd9626ffb8499ad44c67",
+      "referee": {
+        "passed": true,
+        "original": 0,
+        "downgraded": 0,
+        "added": 0,
+        "removed": 0,
+        "by_code": {},
+        "components": 20,
+        "pads": 479,
+        "zones": 0
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 20,
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "has_pours": false,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 0,
+          "open_items": 139,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "rc": {
+          "errors": 0,
+          "open_items": 139,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "removed_added": [
+          0,
+          0
+        ],
+        "windows_digest_matches_wsl_10": true
+      },
+      "rc_saved_drc": {
+        "errors": 0,
+        "open_items": 139,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "downgrade_drc": {
+        "errors": 0,
+        "open_items": 139,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2",
+          "--only-nets",
+          "/DDR3 16x1/DU1_ZQ,/DDR3 16x1/DU1_ZQ1,/DDR3 16x1/SA0"
+        ],
+        "dsn_sha256": "101886b7282f3d3be1060e7d229db180caa7623b9b3542db074cd9899d1020d5",
+        "ses_sha256": "de163ababa8123a5950b760169ae92827976029c7146601bb46763a958754612",
+        "exit": 0,
+        "items": 3,
+        "baseline10": {
+          "errors": 0,
+          "open_items": 139,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result10": {
+          "errors": 0,
+          "open_items": 136,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "baseline11": {
+          "errors": 0,
+          "open_items": 139,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result11": {
+          "errors": 0,
+          "open_items": 136,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "connections": 3,
+        "connections_routed": 3,
+        "nets_complete": 3,
+        "nets_to_route": 3,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          0,
+          0
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "pads": 479,
+        "stats": true,
+        "widths": 1,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 3,
+        "compare": 81,
+        "connectivity": 479,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20260206,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "fb_t2q_pairs2",
+      "suite": "krt",
+      "windows_10": {
+        "input_sha256": "c650dc90abacf1a79e94ebcd088526cd65a3d4bb0be2715ffe5e80def2cf787c",
+        "errors": 0,
+        "open_items": 139,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "rc_sha256": "b9f0486af3de4d75974f64312fd35d0492565a08d4d440ef196c4ce8e760a239",
+      "downgrade_sha256": "90e293f3866619d5ed08cc70b3e3bbfb406301f0fe9131b236ba8a26bcc70f66",
+      "referee": {
+        "passed": true,
+        "original": 0,
+        "downgraded": 0,
+        "added": 0,
+        "removed": 0,
+        "by_code": {},
+        "components": 20,
+        "pads": 479,
+        "zones": 0
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 20,
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "has_pours": false,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 0,
+          "open_items": 139,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "rc": {
+          "errors": 0,
+          "open_items": 139,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "removed_added": [
+          0,
+          0
+        ],
+        "windows_digest_matches_wsl_10": true
+      },
+      "rc_saved_drc": {
+        "errors": 0,
+        "open_items": 139,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "downgrade_drc": {
+        "errors": 0,
+        "open_items": 139,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2",
+          "--only-nets",
+          "/DDR3 16x1/DU1_ZQ,/DDR3 16x1/DU1_ZQ1,/DDR3 16x1/SA0"
+        ],
+        "dsn_sha256": "959b423130293ba0784e6860996e9bef628ddaef1b6ea20cba93071f26e1c70b",
+        "ses_sha256": "e91610c1ed318ed65618834fe17088f50594c0cc88f07523e672ef1ee1293c24",
+        "exit": 0,
+        "items": 3,
+        "baseline10": {
+          "errors": 0,
+          "open_items": 139,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result10": {
+          "errors": 0,
+          "open_items": 136,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "baseline11": {
+          "errors": 0,
+          "open_items": 139,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result11": {
+          "errors": 0,
+          "open_items": 136,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "connections": 3,
+        "connections_routed": 3,
+        "nets_complete": 3,
+        "nets_to_route": 3,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          0,
+          0
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "pads": 479,
+        "stats": true,
+        "widths": 1,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 3,
+        "compare": 81,
+        "connectivity": 479,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20260206,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "flat_hierarchy",
+      "suite": "krt",
+      "windows_10": {
+        "input_sha256": "b6eb7016ba4d04135cb8754fd4793091a316808f8d8d9493e734d4248e814e17",
+        "errors": 5,
+        "open_items": 87,
+        "identity_sha256": "a51994f8791628369a4a640696a7e64c1763eb770ec3624fa9e3a380fdb476ba"
+      },
+      "rc_sha256": "a6c38322608accc9ac1df802dc674c30efd11745e8a0e1b1819ddbb6fe6a4c83",
+      "downgrade_sha256": "1eea2aa5796df6aeef3c01c4a4beb4320a8573aa0f79fb57d31cc5e5ad008463",
+      "referee": {
+        "passed": true,
+        "original": 0,
+        "downgraded": 0,
+        "added": 0,
+        "removed": 0,
+        "by_code": {},
+        "components": 64,
+        "pads": 247,
+        "zones": 1
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 64,
+        "layers": [
+          "top_copper",
+          "bottom_copper"
+        ],
+        "has_pours": true,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 5,
+          "open_items": 87,
+          "identity_sha256": "a51994f8791628369a4a640696a7e64c1763eb770ec3624fa9e3a380fdb476ba"
+        },
+        "rc": {
+          "errors": 5,
+          "open_items": 87,
+          "identity_sha256": "a51994f8791628369a4a640696a7e64c1763eb770ec3624fa9e3a380fdb476ba"
+        },
+        "removed_added": [
+          0,
+          0
+        ],
+        "windows_digest_matches_wsl_10": true
+      },
+      "rc_saved_drc": {
+        "errors": 5,
+        "open_items": 87,
+        "identity_sha256": "a51994f8791628369a4a640696a7e64c1763eb770ec3624fa9e3a380fdb476ba"
+      },
+      "downgrade_drc": {
+        "errors": 5,
+        "open_items": 87,
+        "identity_sha256": "a51994f8791628369a4a640696a7e64c1763eb770ec3624fa9e3a380fdb476ba"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2",
+          "--only-nets",
+          "/pic_programmer/PC-DATA-IN,Net-(C5-Pad1),Net-(D1-A)"
+        ],
+        "dsn_sha256": "272181db9c439537d35882ead6f9d73e13a0b7a5fd28723b2cbbf0d29e3d3899",
+        "ses_sha256": "c7ed593debed2cad8faf1299b3925ef9a10db988bb0b4450d1fe60caffd621f5",
+        "exit": 0,
+        "items": 3,
+        "baseline10": {
+          "errors": 2,
+          "open_items": 127,
+          "identity_sha256": "1ebb976de163ac69fa3f1ea159c88605638780918433a6376cf0eb6532eca0c1"
+        },
+        "result10": {
+          "errors": 2,
+          "open_items": 124,
+          "identity_sha256": "1ebb976de163ac69fa3f1ea159c88605638780918433a6376cf0eb6532eca0c1"
+        },
+        "baseline11": {
+          "errors": 2,
+          "open_items": 127,
+          "identity_sha256": "1ebb976de163ac69fa3f1ea159c88605638780918433a6376cf0eb6532eca0c1"
+        },
+        "result11": {
+          "errors": 2,
+          "open_items": 124,
+          "identity_sha256": "1ebb976de163ac69fa3f1ea159c88605638780918433a6376cf0eb6532eca0c1"
+        },
+        "connections": 3,
+        "connections_routed": 3,
+        "nets_complete": 3,
+        "nets_to_route": 3,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          0,
+          0
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "pads": 239,
+        "stats": true,
+        "widths": 0,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 3,
+        "compare": 111,
+        "connectivity": 247,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20241229,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "glasgow_revC",
+      "suite": "krt",
+      "windows_10": {
+        "input_sha256": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+        "errors": 74,
+        "open_items": 499,
+        "identity_sha256": "36f37aebd8c73a9761f045a73871d9d68715f63f3d2617187225fdc9da098834"
+      },
+      "rc_sha256": "2b6f14316ea7dabbf2c9b5091396106c36a6c3d634fd8229d4790ddb05ad0621",
+      "downgrade_sha256": "200242585b6b5b99b3175375be4a45cb4283aef972ccfc512812cf4036e0fdc0",
+      "referee": {
+        "passed": false,
+        "original": 70,
+        "downgraded": 70,
+        "added": 0,
+        "removed": 0,
+        "by_code": {
+          "referee.duplicate_reference": 2,
+          "referee.courtyard_overlap": 68
+        },
+        "components": 266,
+        "pads": 1141,
+        "zones": 0
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 272,
+        "layers": [
+          "F.Cu",
+          "B.Cu",
+          "In1.Cu",
+          "In2.Cu"
+        ],
+        "has_pours": false,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 74,
+          "open_items": 499,
+          "identity_sha256": "36f37aebd8c73a9761f045a73871d9d68715f63f3d2617187225fdc9da098834"
+        },
+        "rc": {
+          "errors": 74,
+          "open_items": 499,
+          "identity_sha256": "36f37aebd8c73a9761f045a73871d9d68715f63f3d2617187225fdc9da098834"
+        },
+        "removed_added": [
+          0,
+          0
+        ],
+        "windows_digest_matches_wsl_10": true
+      },
+      "rc_saved_drc": {
+        "errors": 74,
+        "open_items": 499,
+        "identity_sha256": "36f37aebd8c73a9761f045a73871d9d68715f63f3d2617187225fdc9da098834"
+      },
+      "downgrade_drc": {
+        "errors": 74,
+        "open_items": 499,
+        "identity_sha256": "36f37aebd8c73a9761f045a73871d9d68715f63f3d2617187225fdc9da098834"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2",
+          "--only-nets",
+          "/A0,/A1,/CC1"
+        ],
+        "dsn_sha256": "6a3d35beb28c116fd6223f808f0e8d7ef0de8c898907569c4dfe44d2319112cb",
+        "ses_sha256": "accab024533889a34d9918e624308579174f115f0fb7d3d166db3f43b1be1999",
+        "exit": 2,
+        "items": 0,
+        "baseline10": {
+          "errors": 74,
+          "open_items": 499,
+          "identity_sha256": "36f37aebd8c73a9761f045a73871d9d68715f63f3d2617187225fdc9da098834"
+        },
+        "result10": {
+          "errors": 74,
+          "open_items": 499,
+          "identity_sha256": "36f37aebd8c73a9761f045a73871d9d68715f63f3d2617187225fdc9da098834"
+        },
+        "baseline11": {
+          "errors": 74,
+          "open_items": 499,
+          "identity_sha256": "36f37aebd8c73a9761f045a73871d9d68715f63f3d2617187225fdc9da098834"
+        },
+        "result11": {
+          "errors": 74,
+          "open_items": 499,
+          "identity_sha256": "36f37aebd8c73a9761f045a73871d9d68715f63f3d2617187225fdc9da098834"
+        },
+        "connections": 3,
+        "connections_routed": 0,
+        "nets_complete": 0,
+        "nets_to_route": 3,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          0,
+          0
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "In1.Cu",
+          "In2.Cu",
+          "B.Cu"
+        ],
+        "pads": 1064,
+        "stats": true,
+        "widths": 0,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 3,
+        "compare": 251,
+        "connectivity": 1141,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20260206,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "haasoscope_pro_max_test",
+      "suite": "krt",
+      "windows_10": {
+        "input_sha256": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+        "errors": 0,
+        "open_items": 499,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "rc_sha256": "f274c25c510b8b35600e6b0bd113d20546ad8593a328ee51f9a32d556cea461c",
+      "downgrade_sha256": "931fba504529524029b829aaf3e7a9ae2793ad600bd575389013116ea5dac214",
+      "referee": {
+        "passed": true,
+        "original": 0,
+        "downgraded": 0,
+        "added": 0,
+        "removed": 0,
+        "by_code": {},
+        "components": 8,
+        "pads": 1070,
+        "zones": 0
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 8,
+        "layers": [
+          "F.Cu",
+          "B.Cu",
+          "In1.Cu",
+          "In2.Cu",
+          "In3.Cu",
+          "In4.Cu",
+          "In5.Cu",
+          "In6.Cu",
+          "In7.Cu",
+          "In8.Cu"
+        ],
+        "has_pours": false,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 0,
+          "open_items": 499,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "rc": {
+          "errors": 0,
+          "open_items": 499,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "removed_added": [
+          0,
+          0
+        ],
+        "windows_digest_matches_wsl_10": true
+      },
+      "rc_saved_drc": {
+        "errors": 0,
+        "open_items": 499,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "downgrade_drc": {
+        "errors": 0,
+        "open_items": 499,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2",
+          "--only-nets",
+          "/fpga_adc/lvds_rx1_10_N,/fpga_adc/lvds_rx1_10_P,/fpga_adc/lvds_rx1_11_N"
+        ],
+        "dsn_sha256": "75c91fcbc5216c7e4f264bd434feba83c24669589f450828952978000e9fb54b",
+        "ses_sha256": "032512c6ec9ba86b4e7dd3b22c96a213e31ae57bf292742669a62134b3432097",
+        "exit": 2,
+        "items": 0,
+        "baseline10": {
+          "errors": 0,
+          "open_items": 499,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result10": {
+          "errors": 0,
+          "open_items": 499,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "baseline11": {
+          "errors": 0,
+          "open_items": 499,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result11": {
+          "errors": 0,
+          "open_items": 499,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "connections": 3,
+        "connections_routed": 0,
+        "nets_complete": 0,
+        "nets_to_route": 3,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          0,
+          0
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "In1.Cu",
+          "In2.Cu",
+          "In3.Cu",
+          "In4.Cu",
+          "In5.Cu",
+          "In6.Cu",
+          "In7.Cu",
+          "In8.Cu",
+          "B.Cu"
+        ],
+        "pads": 1070,
+        "stats": true,
+        "widths": 0,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 3,
+        "compare": 526,
+        "connectivity": 1070,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20241229,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "lvds_converter_dualclk",
+      "suite": "krt",
+      "windows_10": {
+        "input_sha256": "46f70ced3dfc43cba7e2008c9475db4670e94fbfbaf9fb893d393fc26547503a",
+        "errors": 0,
+        "open_items": 54,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "rc_sha256": "6811b2ad249532283bde3a674d9e05ceaf672e335c2631a0b7dc89c30eb3863f",
+      "downgrade_sha256": "dc3cad9b4e182711e555037af56c61c6cdb57e96dfd9bec081dc57e424de7aab",
+      "referee": {
+        "passed": true,
+        "original": 0,
+        "downgraded": 0,
+        "added": 0,
+        "removed": 0,
+        "by_code": {},
+        "components": 13,
+        "pads": 76,
+        "zones": 1
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 13,
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "has_pours": true,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 0,
+          "open_items": 54,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "rc": {
+          "errors": 0,
+          "open_items": 54,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "removed_added": [
+          0,
+          0
+        ],
+        "windows_digest_matches_wsl_10": true
+      },
+      "rc_saved_drc": {
+        "errors": 0,
+        "open_items": 54,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "downgrade_drc": {
+        "errors": 0,
+        "open_items": 54,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2",
+          "--only-nets",
+          "/OUT_A,/OUT_A_R,/OUT_B"
+        ],
+        "dsn_sha256": "9baeb860cf4c59765dd90699e2aeb51a62e81c5588982343eb3f2b21182dee42",
+        "ses_sha256": "0403ab3dd72a52e496050dddb1b38fd5fe5ac74e0884835e8f6158d00a053f3d",
+        "exit": 0,
+        "items": 3,
+        "baseline10": {
+          "errors": 0,
+          "open_items": 54,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result10": {
+          "errors": 0,
+          "open_items": 51,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "baseline11": {
+          "errors": 0,
+          "open_items": 54,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result11": {
+          "errors": 0,
+          "open_items": 51,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "connections": 3,
+        "connections_routed": 3,
+        "nets_complete": 3,
+        "nets_to_route": 3,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          0,
+          0
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "pads": 76,
+        "stats": true,
+        "widths": 0,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 3,
+        "compare": 22,
+        "connectivity": 76,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20260206,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "orangecrab_ext_pll",
+      "suite": "krt",
+      "windows_10": {
+        "input_sha256": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec",
+        "errors": 1213,
+        "open_items": 499,
+        "identity_sha256": "905e6040e96e02096dc55446f43894f300006c3a78e2cc8a17d3cae7e5e0c975"
+      },
+      "rc_sha256": "e5f75094fa8813d861fbacaca7abeed38a315f8e255141346cae64d3629ceb4b",
+      "downgrade_sha256": "a9b15f958d9285e1003bc601d72a8ef6b676c375b70139c3dfa8661c7ab8fd61",
+      "referee": {
+        "passed": false,
+        "original": 25,
+        "downgraded": 25,
+        "added": 0,
+        "removed": 0,
+        "by_code": {
+          "referee.duplicate_reference": 2,
+          "referee.courtyard_overlap": 23
+        },
+        "components": 165,
+        "pads": 924,
+        "zones": 0
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 167,
+        "layers": [
+          "F.Cu",
+          "B.Cu",
+          "In1.Cu",
+          "In2.Cu",
+          "In3.Cu",
+          "In4.Cu"
+        ],
+        "has_pours": false,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 1213,
+          "open_items": 499,
+          "identity_sha256": "905e6040e96e02096dc55446f43894f300006c3a78e2cc8a17d3cae7e5e0c975"
+        },
+        "rc": {
+          "errors": 1170,
+          "open_items": 499,
+          "identity_sha256": "237380a98ce82a66efc9f4c033bd887bff1bcd05eee6a587d49c41d345fccd84"
+        },
+        "removed_added": [
+          666,
+          623
+        ],
+        "windows_digest_matches_wsl_10": true,
+        "same_version_repeat_removed_added": {
+          "10": [
+            0,
+            0
+          ],
+          "11": [
+            0,
+            0
+          ]
+        }
+      },
+      "rc_saved_drc": {
+        "errors": 1170,
+        "open_items": 499,
+        "identity_sha256": "e8315de612a13d2bf1c7edefea08fd89055d8605ce7f0f41e23656a258f438c0"
+      },
+      "downgrade_drc": {
+        "errors": 1213,
+        "open_items": 499,
+        "identity_sha256": "84a95cf8cbbedb9ed4f67e9393454218a6fdfdf82813f0584bdc51f492e2afaf"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2",
+          "--only-nets",
+          "/sheetHyperRAM/RAM_ZQ,/sheetPower/PGOOD_P3.3V,ADC_CTRL1"
+        ],
+        "dsn_sha256": "a7ebccedde54c03b559f094a0f8b788bb716be7b03426cb6ecf13815d08897b5",
+        "ses_sha256": "deba36aee851bb66f7c9a89fa4ed2c15c815bb02ed135762e3a8727749865dd2",
+        "exit": 2,
+        "items": 4,
+        "baseline10": {
+          "errors": 205,
+          "open_items": 499,
+          "identity_sha256": "075830e082c436b431e61448d72b194135d640ec1e09c2079d92860305a2f75e"
+        },
+        "result10": {
+          "errors": 205,
+          "open_items": 499,
+          "identity_sha256": "075830e082c436b431e61448d72b194135d640ec1e09c2079d92860305a2f75e"
+        },
+        "baseline11": {
+          "errors": 205,
+          "open_items": 499,
+          "identity_sha256": "075830e082c436b431e61448d72b194135d640ec1e09c2079d92860305a2f75e"
+        },
+        "result11": {
+          "errors": 205,
+          "open_items": 499,
+          "identity_sha256": "075830e082c436b431e61448d72b194135d640ec1e09c2079d92860305a2f75e"
+        },
+        "connections": 3,
+        "connections_routed": 2,
+        "nets_complete": 2,
+        "nets_to_route": 3,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          0,
+          0
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "In1.Cu",
+          "In2.Cu",
+          "In3.Cu",
+          "In4.Cu",
+          "B.Cu"
+        ],
+        "pads": 896,
+        "stats": true,
+        "widths": 0,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 3,
+        "compare": 169,
+        "connectivity": 924,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20260206,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "qfn_csi_underpad_diff",
+      "suite": "krt",
+      "windows_10": {
+        "input_sha256": "5b8eedaa798c8a369e74fcfdb5a4198da566c6755b8416ef3cc1deacfb498522",
+        "errors": 0,
+        "open_items": 4,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "rc_sha256": "c4ad4f8f53d42306bf4c918672369e5167672a154bb2e01dd04d3297822cc272",
+      "downgrade_sha256": "12312f84915ac895cce493f9dc5a8f8a9c62844a56b608a05922d71b22764bae",
+      "referee": {
+        "passed": true,
+        "original": 0,
+        "downgraded": 0,
+        "added": 0,
+        "removed": 0,
+        "by_code": {},
+        "components": 2,
+        "pads": 53,
+        "zones": 0
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 2,
+        "layers": [
+          "F.Cu",
+          "B.Cu",
+          "In1.Cu",
+          "In2.Cu"
+        ],
+        "has_pours": false,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 0,
+          "open_items": 4,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "rc": {
+          "errors": 0,
+          "open_items": 4,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "removed_added": [
+          0,
+          0
+        ],
+        "windows_digest_matches_wsl_10": true
+      },
+      "rc_saved_drc": {
+        "errors": 0,
+        "open_items": 4,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "downgrade_drc": {
+        "errors": 0,
+        "open_items": 4,
+        "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2",
+          "--only-nets",
+          "CSI_CLK_N,CSI_CLK_P,CSI_D0_N"
+        ],
+        "dsn_sha256": "b4682a0a1a0128d4620302dd2d8437d7f5db1446bc779eda5bb9933813b9d5f5",
+        "ses_sha256": "06feb5c40d1255a13afe439ce79b2c9f531641cacd411eb0409438ab8ca38ec4",
+        "exit": 0,
+        "items": 6,
+        "baseline10": {
+          "errors": 0,
+          "open_items": 4,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result10": {
+          "errors": 0,
+          "open_items": 1,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "baseline11": {
+          "errors": 0,
+          "open_items": 4,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result11": {
+          "errors": 0,
+          "open_items": 1,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "connections": 3,
+        "connections_routed": 3,
+        "nets_complete": 3,
+        "nets_to_route": 3,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          0,
+          0
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "In1.Cu",
+          "In2.Cu",
+          "B.Cu"
+        ],
+        "pads": 53,
+        "stats": true,
+        "widths": 0,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 2,
+        "compare": 4,
+        "connectivity": 53,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20260206,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "qfn_diffpair_escape",
+      "suite": "krt",
+      "windows_10": {
+        "input_sha256": "70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747",
+        "errors": 3,
+        "open_items": 2,
+        "identity_sha256": "3c62376800cabfcd167b496d6f5d33913ad164d9d9aa03ccb0d07f0d11722ce7"
+      },
+      "rc_sha256": "40bc4aecc63cff58a4c4f6f96390df0c6400257acbc805154b58527d423747cd",
+      "downgrade_sha256": "2b873ab82d07b94578d4c77fcccff15b83e8833b5450dec1bddb0ae2e1f7e5c1",
+      "referee": {
+        "passed": true,
+        "original": 0,
+        "downgraded": 0,
+        "added": 0,
+        "removed": 0,
+        "by_code": {},
+        "components": 1,
+        "pads": 33,
+        "zones": 0
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 1,
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "has_pours": false,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 3,
+          "open_items": 2,
+          "identity_sha256": "3c62376800cabfcd167b496d6f5d33913ad164d9d9aa03ccb0d07f0d11722ce7"
+        },
+        "rc": {
+          "errors": 3,
+          "open_items": 2,
+          "identity_sha256": "3c62376800cabfcd167b496d6f5d33913ad164d9d9aa03ccb0d07f0d11722ce7"
+        },
+        "removed_added": [
+          0,
+          0
+        ],
+        "windows_digest_matches_wsl_10": true
+      },
+      "rc_saved_drc": {
+        "errors": 3,
+        "open_items": 2,
+        "identity_sha256": "3c62376800cabfcd167b496d6f5d33913ad164d9d9aa03ccb0d07f0d11722ce7"
+      },
+      "downgrade_drc": {
+        "errors": 3,
+        "open_items": 2,
+        "identity_sha256": "3c62376800cabfcd167b496d6f5d33913ad164d9d9aa03ccb0d07f0d11722ce7"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2"
+        ],
+        "dsn_sha256": "4c5c6b1816e9cff1a04e448c8699ca104ee7683e388aa6dd8172b80e3ef5e6ea",
+        "ses_sha256": "cb97923081f2d7febfd1a21e69d554697d77e534236f303339f5028aef6969f5",
+        "exit": 0,
+        "items": 1,
+        "baseline10": {
+          "errors": 0,
+          "open_items": 1,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result10": {
+          "errors": 0,
+          "open_items": 0,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "baseline11": {
+          "errors": 0,
+          "open_items": 1,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result11": {
+          "errors": 0,
+          "open_items": 0,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "connections": 1,
+        "connections_routed": 1,
+        "nets_complete": 1,
+        "nets_to_route": 1,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          0,
+          0
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "pads": 33,
+        "stats": true,
+        "widths": 0,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 2,
+        "compare": 5,
+        "connectivity": 33,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20260206,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "qfn_interior_pads",
+      "suite": "krt",
+      "windows_10": {
+        "input_sha256": "ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b",
+        "errors": 3,
+        "open_items": 4,
+        "identity_sha256": "3c62376800cabfcd167b496d6f5d33913ad164d9d9aa03ccb0d07f0d11722ce7"
+      },
+      "rc_sha256": "07a8baab5f1e9adb5b0e5d8d83aaf767b8abb2ba704dad4cc975f712ec39bb0d",
+      "downgrade_sha256": "6f92c583819549d06c95005097d021715597c3a257deac4bc34ac166b9401f85",
+      "referee": {
+        "passed": true,
+        "original": 0,
+        "downgraded": 0,
+        "added": 0,
+        "removed": 0,
+        "by_code": {},
+        "components": 1,
+        "pads": 37,
+        "zones": 0
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 1,
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "has_pours": false,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 3,
+          "open_items": 4,
+          "identity_sha256": "3c62376800cabfcd167b496d6f5d33913ad164d9d9aa03ccb0d07f0d11722ce7"
+        },
+        "rc": {
+          "errors": 3,
+          "open_items": 4,
+          "identity_sha256": "3c62376800cabfcd167b496d6f5d33913ad164d9d9aa03ccb0d07f0d11722ce7"
+        },
+        "removed_added": [
+          0,
+          0
+        ],
+        "windows_digest_matches_wsl_10": true
+      },
+      "rc_saved_drc": {
+        "errors": 3,
+        "open_items": 4,
+        "identity_sha256": "3c62376800cabfcd167b496d6f5d33913ad164d9d9aa03ccb0d07f0d11722ce7"
+      },
+      "downgrade_drc": {
+        "errors": 3,
+        "open_items": 4,
+        "identity_sha256": "3c62376800cabfcd167b496d6f5d33913ad164d9d9aa03ccb0d07f0d11722ce7"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2"
+        ],
+        "dsn_sha256": "ae21e39bd3fa0d297c35b521be72c1c4c5fae0cc58e66f22692183d665fe786b",
+        "ses_sha256": "ba5642cd5689d589bbf6a84adab23d3258a056eab12fc58df91feadeb2b53fcd",
+        "exit": 0,
+        "items": 3,
+        "baseline10": {
+          "errors": 0,
+          "open_items": 3,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result10": {
+          "errors": 0,
+          "open_items": 0,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "baseline11": {
+          "errors": 0,
+          "open_items": 3,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result11": {
+          "errors": 0,
+          "open_items": 0,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "connections": 3,
+        "connections_routed": 3,
+        "nets_complete": 2,
+        "nets_to_route": 2,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          0,
+          0
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "pads": 37,
+        "stats": true,
+        "widths": 0,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 2,
+        "compare": 8,
+        "connectivity": 37,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20260206,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "qfn_underpad_coupling",
+      "suite": "krt",
+      "windows_10": {
+        "input_sha256": "202cecd0bcf61b88e088fbe0bb705868c1ba8de8589f57e534aa2816473fb0c9",
+        "errors": 1,
+        "open_items": 0,
+        "identity_sha256": "552e8687043adf73aadc0b2231915bdd0cb3650a1eef238ac3c1e17add212ab9"
+      },
+      "rc_sha256": "000b22538c58ff172a00c1293c356936489e62f6e10a73b0d89981c49a8e7225",
+      "downgrade_sha256": "964b6ffd39de089a249feb35a30eb2e47d74d1e710f4a54bea9735ff52865067",
+      "referee": {
+        "passed": true,
+        "original": 0,
+        "downgraded": 0,
+        "added": 0,
+        "removed": 0,
+        "by_code": {},
+        "components": 1,
+        "pads": 33,
+        "zones": 0
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 1,
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "has_pours": false,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 1,
+          "open_items": 0,
+          "identity_sha256": "552e8687043adf73aadc0b2231915bdd0cb3650a1eef238ac3c1e17add212ab9"
+        },
+        "rc": {
+          "errors": 1,
+          "open_items": 0,
+          "identity_sha256": "552e8687043adf73aadc0b2231915bdd0cb3650a1eef238ac3c1e17add212ab9"
+        },
+        "removed_added": [
+          0,
+          0
+        ],
+        "windows_digest_matches_wsl_10": true
+      },
+      "rc_saved_drc": {
+        "errors": 1,
+        "open_items": 0,
+        "identity_sha256": "552e8687043adf73aadc0b2231915bdd0cb3650a1eef238ac3c1e17add212ab9"
+      },
+      "downgrade_drc": {
+        "errors": 1,
+        "open_items": 0,
+        "identity_sha256": "552e8687043adf73aadc0b2231915bdd0cb3650a1eef238ac3c1e17add212ab9"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2"
+        ],
+        "dsn_sha256": "beba0f329e94ba4c240acf57ce9645bae8612735e13b544e1569d1d80e2c970d",
+        "ses_sha256": "9264b008d23c28a294caa960a483577af49667a200d6a000951c9467f817f006",
+        "exit": 0,
+        "items": 0,
+        "baseline10": {
+          "errors": 0,
+          "open_items": 0,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result10": {
+          "errors": 0,
+          "open_items": 0,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "baseline11": {
+          "errors": 0,
+          "open_items": 0,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "result11": {
+          "errors": 0,
+          "open_items": 0,
+          "identity_sha256": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945"
+        },
+        "connections": 0,
+        "connections_routed": 0,
+        "nets_complete": 0,
+        "nets_to_route": 0,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          0,
+          0
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "pads": 33,
+        "stats": true,
+        "widths": 0,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 2,
+        "compare": 8,
+        "connectivity": 33,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20260206,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "rp2350_fpga_eensy_prePlane",
+      "suite": "krt",
+      "windows_10": {
+        "input_sha256": "19a02a665781157ee11dcbd16d9000f971c70db0bae6835dceb75a488ffccfe8",
+        "errors": 1053,
+        "open_items": 116,
+        "identity_sha256": "d8d8e1ff8327c1c31dbea1a2c65a79677b212c4ac9a5eca02bbec13c4f782ad5"
+      },
+      "rc_sha256": "1e4f0dd65b4de1f0071616c10e20264c30d8d6523e15331f2e6a804d30ce3d71",
+      "downgrade_sha256": "09df163f7ff1025fddf37827f1862e3a14e4eefb996caee9ca0d697786fe52a0",
+      "referee": {
+        "passed": false,
+        "original": 12,
+        "downgraded": 12,
+        "added": 0,
+        "removed": 0,
+        "by_code": {
+          "referee.courtyard_overlap": 12
+        },
+        "components": 61,
+        "pads": 381,
+        "zones": 0
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 61,
+        "layers": [
+          "F.Cu",
+          "B.Cu",
+          "In1.Cu",
+          "In2.Cu",
+          "In3.Cu",
+          "In4.Cu"
+        ],
+        "has_pours": false,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 1012,
+          "open_items": 116,
+          "identity_sha256": "1b88e8251a78bf7b44c7beceaf869d4944b7345c641159346ce4b23d72279921"
+        },
+        "rc": {
+          "errors": 992,
+          "open_items": 116,
+          "identity_sha256": "a2f14d9585b059a4a74d2b23e2537bebf6f6db534b80a95f6d674735ab131c9f"
+        },
+        "removed_added": [
+          224,
+          204
+        ],
+        "windows_digest_matches_wsl_10": false,
+        "same_version_repeat_removed_added": {
+          "10": [
+            1,
+            1
+          ],
+          "11": [
+            0,
+            0
+          ]
+        }
+      },
+      "rc_saved_drc": {
+        "errors": 992,
+        "open_items": 116,
+        "identity_sha256": "4b68dfa59a44b9eeb258b1d2b14f31264d23bc84816e4696117179933a9cdd6b"
+      },
+      "downgrade_drc": {
+        "errors": 1026,
+        "open_items": 116,
+        "identity_sha256": "8c4d87035c512c5e8fd79a2c1413df9d46af0c570f291f99def04bce1b906279"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2",
+          "--only-nets",
+          "/Power Supply and USB/D+,/Power Supply and USB/D-,/RP2354A/FPGA.CLK"
+        ],
+        "dsn_sha256": "773ea7d08905cb5ff471e0c4d53128a5bdf01a1f5afa17d01b0dc081caefb9f8",
+        "ses_sha256": "719fc31bbd014fc02e5adf5147e872d809d28f0b8af65eb78015ee3c769d0e1e",
+        "exit": 2,
+        "items": 2,
+        "baseline10": {
+          "errors": 104,
+          "open_items": 227,
+          "identity_sha256": "9a85145036f6d29b89f2b14db3d54c55a0037748e865b964e5d47dce8bc95895"
+        },
+        "result10": {
+          "errors": 104,
+          "open_items": 225,
+          "identity_sha256": "9a85145036f6d29b89f2b14db3d54c55a0037748e865b964e5d47dce8bc95895"
+        },
+        "baseline11": {
+          "errors": 104,
+          "open_items": 227,
+          "identity_sha256": "cec55ef6298148e6c49ee0f171370b60f1dacf60bf47fca8fc70d3652b647e36"
+        },
+        "result11": {
+          "errors": 104,
+          "open_items": 225,
+          "identity_sha256": "cec55ef6298148e6c49ee0f171370b60f1dacf60bf47fca8fc70d3652b647e36"
+        },
+        "connections": 3,
+        "connections_routed": 2,
+        "nets_complete": 2,
+        "nets_to_route": 3,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          1,
+          1
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "In1.Cu",
+          "In2.Cu",
+          "In3.Cu",
+          "In4.Cu",
+          "B.Cu"
+        ],
+        "pads": 327,
+        "stats": true,
+        "widths": 0,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 2,
+        "compare": 101,
+        "connectivity": 381,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20260206,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "sonde_u",
+      "suite": "krt",
+      "windows_10": {
+        "input_sha256": "65799d0e3d2b25fca94f4b79456dc778c7ad2f70a97103d1a6e99b1e9bdf4b14",
+        "errors": 39,
+        "open_items": 48,
+        "identity_sha256": "3cc4028dedcfbfd9b166ce0f61b99c8cbb6bcb34062cf2a51e8f063af2d8d013"
+      },
+      "rc_sha256": "7f2c65d274efe6bffad9c3e65ca39f697f6e3274ee170f8ea1a7326f663fca17",
+      "downgrade_sha256": "dcfef537b663052a4a0fdd05923e8038a28b579ce492b052d779c785c855eb4d",
+      "referee": {
+        "passed": true,
+        "original": 0,
+        "downgraded": 0,
+        "added": 0,
+        "removed": 0,
+        "by_code": {},
+        "components": 25,
+        "pads": 108,
+        "zones": 1
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 25,
+        "layers": [
+          "top_copper",
+          "bottom_copper"
+        ],
+        "has_pours": true,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 39,
+          "open_items": 48,
+          "identity_sha256": "3cc4028dedcfbfd9b166ce0f61b99c8cbb6bcb34062cf2a51e8f063af2d8d013"
+        },
+        "rc": {
+          "errors": 39,
+          "open_items": 48,
+          "identity_sha256": "83ef99528218201cd7f9271284796e69c543c9372f524dc853ee898ba6091f22"
+        },
+        "removed_added": [
+          1,
+          1
+        ],
+        "windows_digest_matches_wsl_10": true,
+        "same_version_repeat_removed_added": {
+          "10": [
+            0,
+            0
+          ],
+          "11": [
+            0,
+            0
+          ]
+        }
+      },
+      "rc_saved_drc": {
+        "errors": 39,
+        "open_items": 48,
+        "identity_sha256": "83ef99528218201cd7f9271284796e69c543c9372f524dc853ee898ba6091f22"
+      },
+      "downgrade_drc": {
+        "errors": 39,
+        "open_items": 48,
+        "identity_sha256": "83ef99528218201cd7f9271284796e69c543c9372f524dc853ee898ba6091f22"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2",
+          "--only-nets",
+          "/CLK-D1,/CTRL-D3,/DONE-SELECT*"
+        ],
+        "dsn_sha256": "c72d025389313af41bd3b2d67599aa977267608c1897dd03ee497104bc703e78",
+        "ses_sha256": "422ec18fb41b78ca84658730cb4e066bb30280b0ba964cf474dd64721a550f30",
+        "exit": 0,
+        "items": 3,
+        "baseline10": {
+          "errors": 35,
+          "open_items": 66,
+          "identity_sha256": "8fc59ee714302314865d1ce2d295a98f028edb17b028ee4f5a544331d3c5060e"
+        },
+        "result10": {
+          "errors": 35,
+          "open_items": 63,
+          "identity_sha256": "8fc59ee714302314865d1ce2d295a98f028edb17b028ee4f5a544331d3c5060e"
+        },
+        "baseline11": {
+          "errors": 35,
+          "open_items": 66,
+          "identity_sha256": "8fc59ee714302314865d1ce2d295a98f028edb17b028ee4f5a544331d3c5060e"
+        },
+        "result11": {
+          "errors": 35,
+          "open_items": 63,
+          "identity_sha256": "8fc59ee714302314865d1ce2d295a98f028edb17b028ee4f5a544331d3c5060e"
+        },
+        "connections": 3,
+        "connections_routed": 3,
+        "nets_complete": 3,
+        "nets_to_route": 3,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          0,
+          0
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "pads": 108,
+        "stats": true,
+        "widths": 0,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 3,
+        "compare": 42,
+        "connectivity": 108,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20241229,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "splitflap_driver",
+      "suite": "krt",
+      "windows_10": {
+        "input_sha256": "ca4711264aff4efd08476d65752323fd5dca8452e0070c8ee61f7fbae125d6c9",
+        "errors": 5,
+        "open_items": 201,
+        "identity_sha256": "9119eec2e30611cf3db1c55c2fe3053dc3c25bbabc620c7589ceaaf7497835b2"
+      },
+      "rc_sha256": "2907d58520ca4eae0b4efee62c0a9d55b50a295c166d9e913ad84856143187e2",
+      "downgrade_sha256": "9def054a9bbe8fa3f489ce305b0720c1addc487122a512da8409de5e859f2363",
+      "referee": {
+        "passed": true,
+        "original": 0,
+        "downgraded": 0,
+        "added": 0,
+        "removed": 0,
+        "by_code": {},
+        "components": 65,
+        "pads": 297,
+        "zones": 0
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 65,
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "has_pours": false,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 5,
+          "open_items": 201,
+          "identity_sha256": "9119eec2e30611cf3db1c55c2fe3053dc3c25bbabc620c7589ceaaf7497835b2"
+        },
+        "rc": {
+          "errors": 5,
+          "open_items": 201,
+          "identity_sha256": "bff4d2f8663699c72a584d7bcec04cdb974f95348bec0e9842cf9843b4d19abe"
+        },
+        "removed_added": [
+          1,
+          1
+        ],
+        "windows_digest_matches_wsl_10": true,
+        "same_version_repeat_removed_added": {
+          "10": [
+            0,
+            0
+          ],
+          "11": [
+            0,
+            0
+          ]
+        }
+      },
+      "rc_saved_drc": {
+        "errors": 5,
+        "open_items": 201,
+        "identity_sha256": "bff4d2f8663699c72a584d7bcec04cdb974f95348bec0e9842cf9843b4d19abe"
+      },
+      "downgrade_drc": {
+        "errors": 5,
+        "open_items": 201,
+        "identity_sha256": "9119eec2e30611cf3db1c55c2fe3053dc3c25bbabc620c7589ceaaf7497835b2"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2",
+          "--only-nets",
+          "/CLOCK_OUT,/LATCH_OUT,/LED_A"
+        ],
+        "dsn_sha256": "78eb9b789266d7665903b999737eb96baa0e5b2054567870d7839430e8148e05",
+        "ses_sha256": "011ed40aeae2933171766ad26592441eadf8baba3cb86ca968613ec5df9a63ec",
+        "exit": 0,
+        "items": 3,
+        "baseline10": {
+          "errors": 5,
+          "open_items": 201,
+          "identity_sha256": "9119eec2e30611cf3db1c55c2fe3053dc3c25bbabc620c7589ceaaf7497835b2"
+        },
+        "result10": {
+          "errors": 5,
+          "open_items": 198,
+          "identity_sha256": "9119eec2e30611cf3db1c55c2fe3053dc3c25bbabc620c7589ceaaf7497835b2"
+        },
+        "baseline11": {
+          "errors": 5,
+          "open_items": 201,
+          "identity_sha256": "bff4d2f8663699c72a584d7bcec04cdb974f95348bec0e9842cf9843b4d19abe"
+        },
+        "result11": {
+          "errors": 5,
+          "open_items": 198,
+          "identity_sha256": "bff4d2f8663699c72a584d7bcec04cdb974f95348bec0e9842cf9843b4d19abe"
+        },
+        "connections": 3,
+        "connections_routed": 3,
+        "nets_complete": 3,
+        "nets_to_route": 3,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          1,
+          1
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "B.Cu"
+        ],
+        "pads": 295,
+        "stats": true,
+        "widths": 0,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 3,
+        "compare": 83,
+        "connectivity": 297,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20260206,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "tigard",
+      "suite": "krt",
+      "windows_10": {
+        "input_sha256": "e353d997b8e76033ae8426303cc5a3d832551d27df65e5486b4eb431a6ad787c",
+        "errors": 48,
+        "open_items": 290,
+        "identity_sha256": "99e0ea1d0fa8272d6f3fe65cf26301d5a0338899f3f14a864dee8db0bc287d60"
+      },
+      "rc_sha256": "385664d3100aa246f3d0a147670b904d5e2c3f939afeb5f0712a2e8b2ea7c03d",
+      "downgrade_sha256": "bbebff218797c0e5e0139f61890a40c31b342512c0bab57586b19305f671a8c9",
+      "referee": {
+        "passed": false,
+        "original": 2,
+        "downgraded": 2,
+        "added": 0,
+        "removed": 0,
+        "by_code": {
+          "referee.courtyard_overlap": 2
+        },
+        "components": 92,
+        "pads": 434,
+        "zones": 0
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 92,
+        "layers": [
+          "F.Cu",
+          "B.Cu",
+          "GND",
+          "PWR"
+        ],
+        "has_pours": false,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 48,
+          "open_items": 290,
+          "identity_sha256": "99e0ea1d0fa8272d6f3fe65cf26301d5a0338899f3f14a864dee8db0bc287d60"
+        },
+        "rc": {
+          "errors": 48,
+          "open_items": 290,
+          "identity_sha256": "99e0ea1d0fa8272d6f3fe65cf26301d5a0338899f3f14a864dee8db0bc287d60"
+        },
+        "removed_added": [
+          0,
+          0
+        ],
+        "windows_digest_matches_wsl_10": true
+      },
+      "rc_saved_drc": {
+        "errors": 48,
+        "open_items": 290,
+        "identity_sha256": "99e0ea1d0fa8272d6f3fe65cf26301d5a0338899f3f14a864dee8db0bc287d60"
+      },
+      "downgrade_drc": {
+        "errors": 48,
+        "open_items": 290,
+        "identity_sha256": "99e0ea1d0fa8272d6f3fe65cf26301d5a0338899f3f14a864dee8db0bc287d60"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2",
+          "--only-nets",
+          "/AD1,/AD3,/AD5"
+        ],
+        "dsn_sha256": "85fb8aa628fe80247bf9909587ec5d681e659b883b83c9441738cb0f6cffdef1",
+        "ses_sha256": "7f021c85f977a2514f5cc97e63806603c63d4cc6d5359be71687eb96927e5ab9",
+        "exit": 0,
+        "items": 15,
+        "baseline10": {
+          "errors": 48,
+          "open_items": 290,
+          "identity_sha256": "99e0ea1d0fa8272d6f3fe65cf26301d5a0338899f3f14a864dee8db0bc287d60"
+        },
+        "result10": {
+          "errors": 48,
+          "open_items": 287,
+          "identity_sha256": "99e0ea1d0fa8272d6f3fe65cf26301d5a0338899f3f14a864dee8db0bc287d60"
+        },
+        "baseline11": {
+          "errors": 48,
+          "open_items": 290,
+          "identity_sha256": "99e0ea1d0fa8272d6f3fe65cf26301d5a0338899f3f14a864dee8db0bc287d60"
+        },
+        "result11": {
+          "errors": 48,
+          "open_items": 287,
+          "identity_sha256": "99e0ea1d0fa8272d6f3fe65cf26301d5a0338899f3f14a864dee8db0bc287d60"
+        },
+        "connections": 3,
+        "connections_routed": 3,
+        "nets_complete": 3,
+        "nets_to_route": 3,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          0,
+          0
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "In1.Cu",
+          "In2.Cu",
+          "B.Cu"
+        ],
+        "pads": 407,
+        "stats": true,
+        "widths": 0,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 3,
+        "compare": 85,
+        "connectivity": 434,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20260206,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "ulx3s",
+      "suite": "krt",
+      "windows_10": {
+        "input_sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+        "errors": 283,
+        "open_items": 499,
+        "identity_sha256": "3893d1d0249f0c8e22bbd13d9dc31141761598f2d4bef1430a9613bf99449a3f"
+      },
+      "rc_sha256": "482f3242834b4e7820e49a570076b5b736bbcab30a97d5ebe4a498c4e8aa64c4",
+      "downgrade_sha256": "dc4357b5bfda5b7c112c69af4f44cabcdda8bd50bced191a3a1a1a1c6be1d710",
+      "referee": {
+        "passed": false,
+        "original": 67,
+        "downgraded": 67,
+        "added": 0,
+        "removed": 0,
+        "by_code": {
+          "referee.duplicate_reference": 2,
+          "referee.courtyard_overlap": 65
+        },
+        "components": 234,
+        "pads": 1173,
+        "zones": 0
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 235,
+        "layers": [
+          "F.Cu",
+          "B.Cu",
+          "In1.Cu",
+          "In2.Cu"
+        ],
+        "has_pours": false,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 283,
+          "open_items": 499,
+          "identity_sha256": "3893d1d0249f0c8e22bbd13d9dc31141761598f2d4bef1430a9613bf99449a3f"
+        },
+        "rc": {
+          "errors": 283,
+          "open_items": 499,
+          "identity_sha256": "6843733feb6ca6aca7695a2fa6bf054231972fb4ae63b628f13aa6eac5eb2f4e"
+        },
+        "removed_added": [
+          6,
+          6
+        ],
+        "windows_digest_matches_wsl_10": true,
+        "same_version_repeat_removed_added": {
+          "10": [
+            0,
+            0
+          ],
+          "11": [
+            0,
+            0
+          ]
+        }
+      },
+      "rc_saved_drc": {
+        "errors": 283,
+        "open_items": 499,
+        "identity_sha256": "6843733feb6ca6aca7695a2fa6bf054231972fb4ae63b628f13aa6eac5eb2f4e"
+      },
+      "downgrade_drc": {
+        "errors": 283,
+        "open_items": 499,
+        "identity_sha256": "3893d1d0249f0c8e22bbd13d9dc31141761598f2d4bef1430a9613bf99449a3f"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2",
+          "--only-nets",
+          "/blinkey/ALED0,/blinkey/ALED1,/blinkey/ALED2"
+        ],
+        "dsn_sha256": "fa1f0624fbc1cd05d1345021e6e769e3d8af43663cbf5f79359f5c5fac781bf6",
+        "ses_sha256": "9225b3a432739ba89186e3d36ddc639d29b3334d27a55f7423a5fbab478fe817",
+        "exit": 0,
+        "items": 3,
+        "baseline10": {
+          "errors": 283,
+          "open_items": 499,
+          "identity_sha256": "3893d1d0249f0c8e22bbd13d9dc31141761598f2d4bef1430a9613bf99449a3f"
+        },
+        "result10": {
+          "errors": 283,
+          "open_items": 499,
+          "identity_sha256": "3893d1d0249f0c8e22bbd13d9dc31141761598f2d4bef1430a9613bf99449a3f"
+        },
+        "baseline11": {
+          "errors": 283,
+          "open_items": 499,
+          "identity_sha256": "6843733feb6ca6aca7695a2fa6bf054231972fb4ae63b628f13aa6eac5eb2f4e"
+        },
+        "result11": {
+          "errors": 283,
+          "open_items": 499,
+          "identity_sha256": "6843733feb6ca6aca7695a2fa6bf054231972fb4ae63b628f13aa6eac5eb2f4e"
+        },
+        "connections": 3,
+        "connections_routed": 3,
+        "nets_complete": 3,
+        "nets_to_route": 3,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          6,
+          6
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "In1.Cu",
+          "In2.Cu",
+          "B.Cu"
+        ],
+        "pads": 1128,
+        "stats": true,
+        "widths": 0,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 3,
+        "compare": 329,
+        "connectivity": 1173,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20260206,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    },
+    {
+      "name": "watchy",
+      "suite": "krt",
+      "windows_10": {
+        "input_sha256": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc",
+        "errors": 219,
+        "open_items": 192,
+        "identity_sha256": "70552ec3d7c35a8e081045f14c679c9015f74258fd8e394bd47709a0bebc3822"
+      },
+      "rc_sha256": "fc9daef8ba8a348d1572928615d7117d7ccf8357259b0eac7e76f7f822a2b8ac",
+      "downgrade_sha256": "81bfc57ec7b8bb0b5a1cdab7898986b4a86237ace984d8d1ca62d86dfd225326",
+      "referee": {
+        "passed": false,
+        "original": 5,
+        "downgraded": 5,
+        "added": 0,
+        "removed": 0,
+        "by_code": {
+          "referee.duplicate_reference": 4,
+          "referee.courtyard_overlap": 1
+        },
+        "components": 84,
+        "pads": 294,
+        "zones": 0
+      },
+      "ipc": {
+        "path": true,
+        "footprints": 86,
+        "layers": [
+          "F.Cu",
+          "B.Cu",
+          "In1.Cu",
+          "In2.Cu"
+        ],
+        "has_pours": false,
+        "binary": true,
+        "fingerprint": true,
+        "plan": true,
+        "save": "20261031",
+        "stable_before": true,
+        "changes": [
+          [
+            2,
+            0
+          ],
+          [
+            0,
+            2
+          ]
+        ],
+        "edit_and_restore": true,
+        "headless_selection": "GetSelection and ClearSelection refused"
+      },
+      "input_drc": {
+        "wsl_10": {
+          "errors": 219,
+          "open_items": 192,
+          "identity_sha256": "70552ec3d7c35a8e081045f14c679c9015f74258fd8e394bd47709a0bebc3822"
+        },
+        "rc": {
+          "errors": 222,
+          "open_items": 192,
+          "identity_sha256": "8c819ac5680fbedcc1759b9c2c2ef0730e971963f3ded960e512709b063924c1"
+        },
+        "removed_added": [
+          26,
+          29
+        ],
+        "windows_digest_matches_wsl_10": true,
+        "same_version_repeat_removed_added": {
+          "10": [
+            0,
+            0
+          ],
+          "11": [
+            0,
+            0
+          ]
+        }
+      },
+      "rc_saved_drc": {
+        "errors": 222,
+        "open_items": 192,
+        "identity_sha256": "8c819ac5680fbedcc1759b9c2c2ef0730e971963f3ded960e512709b063924c1"
+      },
+      "downgrade_drc": {
+        "errors": 219,
+        "open_items": 192,
+        "identity_sha256": "70552ec3d7c35a8e081045f14c679c9015f74258fd8e394bd47709a0bebc3822"
+      },
+      "harness": {
+        "args": [
+          "--threads",
+          "1",
+          "--max-iterations",
+          "2",
+          "--only-nets",
+          "ACC_INT_1,ACC_INT_2,BUSY"
+        ],
+        "dsn_sha256": "815bca3cbaad0520af1ffdb896f8d1d7a840a4694972bfd2f9cc758d6a730fe3",
+        "ses_sha256": "56f91ce2e63cbeda5754774d340cffb4435237f27b87ff87274e7be58cae2e07",
+        "exit": 2,
+        "items": 0,
+        "baseline10": {
+          "errors": 219,
+          "open_items": 192,
+          "identity_sha256": "70552ec3d7c35a8e081045f14c679c9015f74258fd8e394bd47709a0bebc3822"
+        },
+        "result10": {
+          "errors": 219,
+          "open_items": 192,
+          "identity_sha256": "70552ec3d7c35a8e081045f14c679c9015f74258fd8e394bd47709a0bebc3822"
+        },
+        "baseline11": {
+          "errors": 222,
+          "open_items": 192,
+          "identity_sha256": "8c819ac5680fbedcc1759b9c2c2ef0730e971963f3ded960e512709b063924c1"
+        },
+        "result11": {
+          "errors": 222,
+          "open_items": 192,
+          "identity_sha256": "8c819ac5680fbedcc1759b9c2c2ef0730e971963f3ded960e512709b063924c1"
+        },
+        "connections": 3,
+        "connections_routed": 0,
+        "nets_complete": 0,
+        "nets_to_route": 3,
+        "new_errors10": 0,
+        "new_errors11": 0,
+        "cross_version_removed_added": [
+          26,
+          29
+        ]
+      },
+      "tools": {
+        "layers": [
+          "F.Cu",
+          "In1.Cu",
+          "In2.Cu",
+          "B.Cu"
+        ],
+        "pads": 267,
+        "stats": true,
+        "widths": 0,
+        "bridge": 0,
+        "paired": "11.0.0",
+        "variant": true,
+        "stand_in": 2,
+        "compare": 84,
+        "connectivity": 296,
+        "candidate_export": "refused 20261031"
+      },
+      "native": {
+        "input": 20260206,
+        "refused": 20261031,
+        "downgraded": 20260206,
+        "byte_checks": true
+      }
+    }
+  ]
+}

@@ -650,8 +650,8 @@ class Briefs(unittest.TestCase):
         states = list(table_items(read(os.path.join("docs", "PLAN.md"))).values())
         order = status_text.partition("## Order of work\n")[2].lstrip().partition("\n\n")[0]
         unfinished = ("in progress", "open", "blocked")
-        remaining = sum(states.count(status) for status in unfinished)
-        self.assertIn(f"{remaining} items remain", order)
+        remaining = sum(not state.startswith("done") for state in states)
+        self.assertRegex(order, rf"\b{remaining} items remain\b")
         for status in unfinished:
             with self.subTest(status=status):
                 self.assertIn(f"`{states.count(status)}` {status}", order)

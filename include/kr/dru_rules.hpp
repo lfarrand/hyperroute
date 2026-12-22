@@ -639,4 +639,22 @@ private:
     Impl* impl_ = nullptr;
 };
 
+// Net, net-class, and differential-pair selector extracted from a .kicad_dru condition.
+struct DruConditionNetSelector {
+    enum class Kind {
+        NetName,
+        NetClass,
+        DiffPair,
+    };
+
+    Kind kind = Kind::NetName;
+    std::string side;       // "A", "B", or "AB"
+    bool negated = false;   // true for != or unary !
+    std::string pattern;
+    std::string expression;
+};
+
+// Parse net, net-class, and differential-pair selectors from a .kicad_dru condition string.
+std::vector<DruConditionNetSelector> extract_dru_condition_net_selectors(std::string_view condition);
+
 }  // namespace kr

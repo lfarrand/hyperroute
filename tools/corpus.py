@@ -6,6 +6,8 @@
 Usage:
   python3 tools/corpus.py manifest DIR [--synthetic] [--source TEXT] [--keep-pours BOARD ...]
   python3 tools/corpus.py show DIR
+  python tools/corpus.py check-large-classes
+  python tools/corpus.py check-large-rules
 
 `manifest` finds every .kicad_pcb under DIR (KiCad's backup folders and autosave files aside),
 reads each board and the project next to it, and writes DIR/corpus.json: per board its copper
@@ -22,12 +24,23 @@ source, kept pours, notes) unless the option is given again.
 --synthetic marks a corpus of generated boards (tools/rule_corpus.py --stand-in): every table
 and record made from it then says so. Leave it out for real boards.
 
+For bench/corpus/large, both commands also check large-sources.json, the licences and
+the SHA-256 of each input. The same checks apply to a copy that has large-sources.json.
+
 `show` prints the manifest as a table.
+`check-large-classes` uses KiCad 10.0.9 to check the six large boards on temporary copies.
+`check-large-rules` also checks the rule scope, through drills, pads and rings.
 """
 import argparse
+from contextlib import contextmanager
+import hashlib
 import json
 import os
+from pathlib import Path
+import re
+import shutil
 import sys
+import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
@@ -136,12 +149,298 @@ def scan_board(root, rel):
             "pours": {"zones": zones, "nets": nets}, "keep_pours": False}
 
 
+# Item 132. Admit only the licence texts checked at the pinned source revisions.
+# A new text, including another permitted licence, needs a separate review.
+_LARGE_LICENCES = {
+    "Apache-2.0": {
+        "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c",
+        "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    },
+}
+
+
+def _sha256(path):
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def check_large_sources(root, files):
+    """Check the public large boards before scanning them. Other suites keep their own policies."""
+    folder = Path(root).resolve()
+    path = folder / "large-sources.json"
+    if folder != Path(HERE).resolve().parent / "bench/corpus/large" and not path.exists():
+        return
+    with path.open(encoding="utf-8") as stream:
+        sources = json.load(stream)
+    if not isinstance(sources, dict) or sorted(sources) != files or not files:
+        raise ValueError("large-sources.json must list each large board exactly once")
+    for rel in files:
+        # Derive all paths from files on disk. Never open a path supplied by the source record.
+        board = folder / rel
+        project = board.parent
+        record = sources[rel]
+        if project.parent != folder or project.is_symlink() or not isinstance(record, dict):
+            raise ValueError(f"{rel}: expected one project folder and one source record")
+        commit = record.get("commit")
+        if (record.get("source") != f"https://github.com/antmicro/{project.name}"
+                or not isinstance(commit, str) or not re.fullmatch("[0-9a-f]{40}", commit)):
+            raise ValueError(f"{rel}: invalid source or commit")
+        allowed = _LARGE_LICENCES.get(str(record.get("licence")), set())
+        licence = project / "LICENSE"
+        if not allowed or licence.is_symlink() or not licence.is_file() or _sha256(licence) not in allowed:
+            raise ValueError(f"{rel}: missing or unapproved licence")
+        expected = record.get("sha256")
+        names = {board.name, board.with_suffix(".kicad_pro").name, licence.name}
+        rules = board.with_suffix(".kicad_dru")
+        if rules.exists():
+            names.add(rules.name)
+        if not isinstance(expected, dict) or set(expected) != names:
+            raise ValueError(f"{rel}: expected checksums for the board, project, rules and licence")
+        for name in sorted(names):
+            item = project / name
+            if item.is_symlink() or not item.is_file() or _sha256(item) != expected[name]:
+                raise ValueError(f"{item}: missing file or incorrect SHA-256")
+
+
+def _dsn_board(text):
+    import session_copper
+
+    [pcb] = session_copper.tree(text)
+    if _children(pcb, "unit") != [["unit", "um"]]:
+        raise ValueError("expected a KiCad DSN in micrometres")
+    return pcb
+
+
+def dsn_classes(text):
+    """Read each KiCad DSN net's effective class name and clearance in nm."""
+    return _dsn_classes(_dsn_board(text))
+
+
+def _dsn_classes(pcb):
+    [network] = _children(pcb, "network")
+    names = [net[1] for net in _children(network, "net")]
+    classes = {}
+    for group in _children(network, "class"):
+        name = "Default" if group[1] == "kicad_default" else group[1]
+        [rule] = _children(group, "rule")
+        [clearance] = _children(rule, "clearance")
+        for net in group[2:]:
+            if isinstance(net, str):
+                if net in classes:
+                    raise ValueError(f"{net}: duplicate DSN class assignment")
+                classes[net] = (name, float(clearance[1]) * 1000)
+    if not names or sorted(names) != sorted(classes):
+        raise ValueError("expected one DSN class assignment for each net")
+    return classes
+
+
+def check_classes(board, expected, actual, stage):
+    for net in sorted(expected.keys() | actual.keys()):
+        if expected.get(net) != actual.get(net):
+            raise ValueError(f"{board}: {stage} changed {net!r} from {expected.get(net)} to {actual.get(net)}")
+
+
+def large_rule_summary(path, assignments):
+    """Count the pinned opt-only constraints. A class match does not prove a spatial match."""
+    from collections import Counter
+    from fnmatch import fnmatchcase
+
+    kinds = Counter()
+    scopes = Counter()
+    if not path.exists():
+        return kinds, scopes
+    for rule in _children(sexpr_parse(path.read_text(encoding="utf-8")), "rule"):
+        [condition] = _children(rule, "condition")
+        # These files select one class or an OR of classes, sometimes with a courtyard test.
+        patterns = re.findall(r"A\.NetClass == '([^']+)'", condition[1])
+        if not patterns:
+            raise ValueError(f"{path.name}: review the condition for {rule[1]}")
+        if not any(fnmatchcase(part.casefold(), pattern.casefold())
+                   for name, _ in assignments.values() for part in name.split(",") for pattern in patterns):
+            scope = "no class match"
+        elif "!A.insideCourtyard" in condition[1]:
+            scope = "outside"
+        elif "A.insideCourtyard" in condition[1]:
+            scope = "inside"
+        else:
+            scope = "layer only"
+        for constraint in _children(rule, "constraint"):
+            if _children(constraint, "min"):
+                continue  # The class floor check covers the five minima separately.
+            if (constraint[1] not in ("track_width", "clearance", "diff_pair_gap")
+                    or len(constraint) != 3 or not _children(constraint, "opt")):
+                raise ValueError(f"{path.name}: review the constraint for {rule[1]}")
+            kinds[constraint[1]] += 1
+            scopes[scope] += 1
+    return kinds, scopes
+
+
+def large_drill_check(pcb, layers, project):
+    """These exports use one through via for the board and for every class."""
+    [structure] = _children(pcb, "structure")
+    [via] = _children(structure, "via")
+    [network] = _children(pcb, "network")
+    if len(via) != 2 or not _children(network, "class"):
+        raise ValueError("expected one through via and at least one DSN class")
+    for group in _children(network, "class"):
+        [circuit] = _children(group, "circuit")
+        if _children(circuit, "use_via") != [["use_via", via[1]]]:
+            raise ValueError(f"check the via for DSN class {group[1]}")
+    match = re.fullmatch(rf"Via\[0-{layers - 1}\]_(\d+):(\d+)_um", via[1])
+    if not match:
+        raise ValueError(f"check the DSN via {via[1]}")
+    rules = project["board"]["design_settings"]["rules"]
+    diameter, drill = int(match[1]), int(match[2])
+    names = [layer[1] for layer in _children(structure, "layer")]
+    [library] = _children(pcb, "library")
+    [stack] = [s for s in _children(library, "padstack") if s[1] == via[1]]
+    # These exports have one centred circle per layer. Check the actual pads.
+    expected = [["shape", ["circle", name, str(diameter)]] for name in names]
+    if len(names) != layers or len(set(names)) != layers or _children(stack, "shape") != expected:
+        raise ValueError(f"{via[1]}: check the via pads on all {layers} copper layers")
+    minimum = round(rules["min_through_hole_diameter"] * 1_000_000)
+    if drill * 1000 < minimum:
+        raise ValueError(f"{via[1]}: drill {drill} um is below the project minimum {minimum / 1000:g} um")
+    if diameter * 1000 < round(rules["min_via_diameter"] * 1_000_000):
+        raise ValueError(f"{via[1]}: via pad diameter is below the project minimum")
+    ring = (diameter - drill) * 500  # nm
+    if ring < round(rules["min_via_annular_width"] * 1_000_000):
+        raise ValueError(f"{via[1]}: annular ring is below the project minimum")
+    return (f"{via[1]}: drill {drill} um, project minimum {minimum / 1000:g} um, "
+            f"pad {diameter} um, ring {ring / 1000:g} um")
+
+
+def jetson_scope(assignments):
+    """Split the pinned Jetson rule's candidates by net name, including compound classes."""
+    candidates = {net for net, (name, _) in assignments.items() if "diff" in name.casefold()}
+    excluded = {net for net in candidates if "usb" in net.casefold()}
+    return candidates - excluded, excluded
+
+
+_KICAD_10_0_9 = re.compile(r"^10\.0\.9(?:\D|$)")
+
+
+def _is_kicad_10_0_9(version):
+    return bool(_KICAD_10_0_9.match(str(version)))
+
+
+def _copy_large_input(source, folder, *, normalize=True):
+    """Use the project drill minimum for the PolarFire export. Keep the original rules."""
+    from kicad_roundtrip import copy_project_rules
+
+    copy = folder / source.name
+    shutil.copyfile(source, copy)
+    copy_project_rules(str(source), str(copy))
+    if normalize and source.parent.name == "polarfire-som":
+        path = copy.with_suffix(".kicad_pro")
+        project = json.loads(path.read_text(encoding="utf-8"))
+        classes = project["net_settings"]["classes"]
+        minimum = project["board"]["design_settings"]["rules"]["min_through_hole_diameter"]
+        if (minimum != 0.15 or len(classes) != 9
+                or any((c["via_diameter"], c["via_drill"]) != (0.45, 0.1) for c in classes)):
+            raise ValueError("Review the PolarFire via dimensions before export")
+        for c in classes:
+            c["via_drill"] = minimum
+        path.write_bytes((json.dumps(project, indent=2) + "\n").encode())
+    return copy
+
+
+@contextmanager
+def bench_input(board, entry):
+    """Keep the temporary project until the round trip finishes. Record the actual inputs."""
+    if not entry or "benchmark_rules" not in entry:
+        yield board
+        return
+    source = Path(board)
+    with tempfile.TemporaryDirectory() as work:
+        copy = _copy_large_input(source, Path(work))
+        entry["benchmark_rules"].update(
+            source_project_sha256=_sha256(source.with_suffix(".kicad_pro")),
+            export_project_sha256=_sha256(copy.with_suffix(".kicad_pro")))
+        yield str(copy)
+
+
+def check_large_classes(check_rules=False, root=None):
+    """Compare the pinned projects with the inputs that prepare() makes. Do not route."""
+    import kicad_roundtrip as rt
+    if rt.use_no_swig():
+        raise ValueError("use KiCad 10.0.9 with pcbnew")
+    try:
+        pcbnew = rt._pcbnew()
+    except ImportError as exc:
+        raise ValueError(f"cannot load pcbnew: {exc}") from exc
+
+    if not _is_kicad_10_0_9(pcbnew.GetBuildVersion()):
+        raise ValueError("use KiCad 10.0.9 with pcbnew")
+
+    def assignments(path):
+        board = pcbnew.LoadBoard(str(path))
+        return {net.GetNetname(): (net.GetNetClassName(), net.GetNetClassSlow().GetClearance())
+                for net in board.GetNetsByNetcode().values() if net.GetNetname()}
+
+    root = Path(root) if root is not None else Path(HERE).resolve().parent / "bench/corpus/large"
+    files = find_boards(root)
+    check_large_sources(root, files)
+    sources = json.loads((root / "large-sources.json").read_text(encoding="utf-8"))
+    manifest = load(root)
+    if not manifest or sorted(b["file"] for b in manifest["boards"]) != files:
+        raise ValueError("the large-board manifest must list all projects")
+    failures = []
+    stored = {b["file"]: b for b in manifest["boards"]}
+    for rel in files:
+        with tempfile.TemporaryDirectory() as work:
+            source = root / rel
+            copy = _copy_large_input(source, Path(work), normalize=check_rules)
+            original = assignments(copy)
+            data = json.dumps(sorted(original.items()), separators=(",", ":")).encode()
+            if hashlib.sha256(data).hexdigest() != sources[rel].get("net_classes_sha256"):
+                raise ValueError(f"{rel}: KiCad class assignments or clearances changed")
+            stripped, dsn = rt.prepare(str(copy), str(Path(work) / "prepared"))
+            if not rt.same_project_rules(copy, stripped):
+                raise ValueError(f"{rel}: project or custom rules changed")
+            check_classes(rel, original, assignments(stripped), "stripped board")
+            pcb = _dsn_board(Path(dsn).read_text(encoding="utf-8"))
+            check_classes(rel, original, _dsn_classes(pcb), "DSN")
+            notes = []
+            args = rt.project_rules(str(copy), notes)
+            floors = [arg for pair in zip(args[::2], args[1::2]) if pair[0].startswith("--class-")
+                      for arg in pair]
+            if floors != stored[rel]["rule_floors"]:
+                raise ValueError(f"{rel}: class floors changed")
+            print(f"{rel}: {len(original)} nets, {len(set(original.values()))} classes, "
+                  f"class floors {floors[1::2]}", flush=True)
+            if check_rules:
+                kinds, scopes = large_rule_summary(copy.with_suffix(".kicad_dru"), original)
+                if notes != stored[rel]["rule_notes"] or sum(kinds.values()) != len(notes):
+                    raise ValueError(f"{rel}: custom rule notes changed")
+                print(f"  {len(notes)} preferences: {dict(kinds)}, {dict(scopes)}")
+                project = json.loads(copy.with_suffix(".kicad_pro").read_text(encoding="utf-8"))
+                if source.parent.name == "jetson-agx-thor-baseboard":
+                    included, excluded = jetson_scope(original)
+                    scope = (f"{rel}: the 1 mm class floor covers {len(included)} non-USB nets "
+                             f"and {len(excluded)} excluded USB nets without the same-layer zone test")
+                    print(scope)
+                    if (len(included), len(excluded)) != (200, 93):
+                        failures.append(scope)
+                try:
+                    print(" ", large_drill_check(pcb, stored[rel]["layers"], project))
+                except ValueError as exc:
+                    failures.append(f"{rel}: {exc}")
+    if failures:
+        raise ValueError("\n".join(failures))
+
+
 def build(root, synthetic=None, source=None, keep_pours=None, notes=None, old=None):
     """The manifest of the folder root. synthetic, source and keep_pours (board names) default
     to what `old` (an earlier manifest) had; notes is {board: text}."""
     old = old or {}
     old_boards = {b.get("board"): b for b in old.get("boards", [])}
-    boards = [scan_board(root, rel) for rel in find_boards(root)]
+    files = find_boards(root)
+    check_large_sources(root, files)
+    boards = [scan_board(root, rel) for rel in files]
     names = [b["board"] for b in boards]
     twice = sorted({n for n in names if names.count(n) > 1})
     if twice:
@@ -209,6 +508,26 @@ def write(root, manifest):
 
 
 def for_bench(root):
+    """Attach the two reviewed export policies only to a verified large corpus."""
+    manifest = _current_manifest(root)
+    if (Path(root) / "large-sources.json").is_file():
+        for entry in manifest["boards"]:
+            folder = Path(entry["file"]).parent.name
+            if folder == "polarfire-som":
+                entry["benchmark_rules"] = {
+                    "scope": "temporary project, all nine through via classes",
+                    "source_drill_um": 100, "export_drill_um": 150, "pad_um": 450}
+            elif folder == "jetson-agx-thor-baseboard":
+                if entry["rule_floors"] != ["--class-clearance-um", "*diff*=1000.0"]:
+                    raise ValueError("Review the Jetson clearance floor before export")
+                entry["benchmark_rules"] = {
+                    "source_scope": "same-layer zones only, except USB (200 nets)",
+                    "router_scope": "all copper for *diff*, including 93 USB nets (293 nets)",
+                    "clearance_um": 1000}
+    return manifest
+
+
+def _current_manifest(root):
     """The manifest `bench.py --boards` works from: the boards the folder holds, read now, with
     the stored manifest's settings (synthetic, source, kept pours, notes). A stored manifest must
     list exactly those boards. Its board facts (layers, classes, rule floors, pours) are not
@@ -306,14 +625,19 @@ def main(argv=None):
     man.add_argument("--keep-pours", nargs="*", metavar="BOARD")
     show = sub.add_parser("show")
     show.add_argument("dir")
+    sub.add_parser("check-large-classes")
+    sub.add_parser("check-large-rules")
     args = ap.parse_args(argv)
     try:
+        if args.cmd in ("check-large-classes", "check-large-rules"):
+            check_large_classes(check_rules=args.cmd == "check-large-rules")
+            return 0
         if args.cmd == "manifest":
             manifest = build(args.dir, synthetic=args.synthetic, source=args.source, keep_pours=args.keep_pours,
                              old=load(args.dir))
             print(write(args.dir, manifest))
         else:
-            manifest = for_bench(args.dir)
+            manifest = _current_manifest(args.dir)
         print("\n".join(table(manifest)))
     except (OSError, ValueError) as e:
         print("corpus: %s" % e, file=sys.stderr)
