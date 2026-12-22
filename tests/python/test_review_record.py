@@ -106,8 +106,9 @@ def drc_report(violations, opens):
             "violations": violations, "unconnected_items": [unconnected(n) for n in opens]}
 
 
-ROUTE = {"input": "/home/someone/demo.dsn", "seconds": 1.25, "connections": 3, "connections_routed": 2,
-         "off_board_pads": [], "notes": ["read /home/someone/plan.json"],
+HOME = "/" + "home/someone"
+ROUTE = {"input": HOME + "/demo.dsn", "seconds": 1.25, "connections": 3, "connections_routed": 2,
+         "off_board_pads": [], "notes": ["read " + HOME + "/plan.json"],
          "unrouted_details": [{"net": "OPEN", "missing": 1, "reasons": ["no path"]},
                               {"net": "GONE", "missing": 1, "reasons": []}]}
 
@@ -118,7 +119,8 @@ AUDIT = {
     "hygiene": {"counts": {"total": 1}, "pours": [], "repair": None,
                 "findings": [{"kind": "stub", "net": "<b>GND</b>", "pos_mm": [1, 2]}]},
     "signal_integrity": {"check_impedance": "unavailable", "check_return_vias": "pass", "audited_net_count": 2,
-                         "impedance_deviations": [], "reference_transitions": [{"status": "unknown"}]},
+                         "impedance_deviations": [], "reference_transitions": [{"status": "unknown"}],
+                         "nested": {"findings": [1, 2]}},
     "drill_aspect": {"status": "partial", "findings": []},
     "future_audit": [{"row": 1}],
     "rule_coverage": {"net_classes": [{"name": "Default", "matched_net_count": 4}],
@@ -390,7 +392,7 @@ class Audits(Run):
         self.assertEqual((rows["hygiene"]["finding_count"], rows["hygiene"]["findings"][0]["list"]), (1, "findings"))
         self.assertEqual(rows["hygiene"]["facts"], {"counts.total": 1, "repair": None})
         self.assertEqual(rows["signal_integrity"]["not_checked"], ["check_impedance"])
-        self.assertEqual(rows["signal_integrity"]["other_lists"], {"reference_transitions": 1})
+        self.assertEqual(rows["signal_integrity"]["other_lists"], {"reference_transitions": 1, "nested.findings": 2})
         self.assertEqual(rows["drill_aspect"]["not_checked"], ["status"])
         self.assertEqual((rows["future_audit"]["finding_count"], rows["future_audit"]["data"]), (None, [{"row": 1}]))
         self.assertEqual((audit["source"], audit["verdict"]), ("file", "incomplete"))

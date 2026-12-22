@@ -2441,6 +2441,11 @@ def evaluate_fab_rules(row, tier, rules_match):
 RUN_FILE_SCHEMA = 1
 
 
+def router_sha256(router):
+    """The SHA-256 of a router program, given as a path or as a command on PATH; None if absent."""
+    return file_sha256(router) or file_sha256(shutil.which(router))
+
+
 def write_run_file(path, board_path, router, rule_options, router_options, result, files):
     """Save what a review record needs and the router's report does not have (plan item 277): the
     options, KiCad's connection counts, the hash of the router, and the hash of each file of the
@@ -2458,7 +2463,7 @@ def write_run_file(path, board_path, router, rule_options, router_options, resul
         "schema_version": RUN_FILE_SCHEMA,
         "board": result["board"],
         "source": {"name": os.path.basename(board_path), "sha256": file_sha256(board_path)},
-        "router_sha256": file_sha256(router) or file_sha256(shutil.which(router)),
+        "router_sha256": router_sha256(router),
         "router_exit": result["router_exit"],
         "timed_out": result["timed_out"],
         "rule_options": list(rule_options),

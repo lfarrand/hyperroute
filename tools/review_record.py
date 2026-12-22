@@ -292,6 +292,17 @@ def _facts(section, prefix=""):
     return out
 
 
+def _lists(section, skip=(), prefix=""):
+    """The length of each list in an audit section that is not empty, with a dotted name."""
+    out = {}
+    for key, value in section.items():
+        if isinstance(value, dict):
+            out.update(_lists(value, prefix=prefix + key + "."))
+        elif isinstance(value, list) and value and key not in skip:
+            out[prefix + key] = len(value)
+    return out
+
+
 def audit_rows(audit):
     """One row for each audit in the audit file. A section that this tool does not know is kept
     whole in `data`, so that a new audit is never lost."""
@@ -311,8 +322,7 @@ def audit_rows(audit):
             row["findings"] = [dict(f, list=name) if isinstance(f, dict) else {"list": name, "value": f}
                                for name in lists for f in section.get(name) or []]
             row["finding_count"] = len(row["findings"])
-            row["other_lists"] = {k: len(v) for k, v in section.items()
-                                  if isinstance(v, list) and v and k not in lists}
+            row["other_lists"] = _lists(section, lists)
         rows.append(row)
     return rows
 
@@ -360,7 +370,7 @@ def build_record(run_path, *, router=None, audit_path=None):
     if audit_path:
         audit = _read_json(audit_path, "audit file")
     else:
-        if kr.file_sha256(router) != run["router_sha256"]:
+        if kr.router_sha256(router) != run["router_sha256"]:
             raise ReviewRecordError("--router is not the program that routed this board. Route the board again")
         audit = run_audit(router, stem + ".routed.kicad_pcb")
     if audit.get("input_board_sha256") != files["output_board"]["sha256"]:

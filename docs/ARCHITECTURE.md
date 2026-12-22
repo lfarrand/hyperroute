@@ -1826,6 +1826,25 @@ writer. The Python test checks the same fixture with live KiCad DRC, including a
 corner-arc pad exported to DSN and a copper arc track. Only the junction test requests all track
 errors. A separate unit test supplies a synthetic verifier gap.
 
+### Review record
+
+`tools/review_record.py` (plan item 277) joins the files of one round trip for a person who must approve
+the board. `tools/kicad_roundtrip.py run` writes `NAME.run.json` as its last step: the options, KiCad's
+connection counts, the hash of the router, and the hash of each file of the run. The tool stops
+if a hash is different. It then runs `--audit-board` on the routed board, or reads an audit file whose
+`input_board_sha256` is that of the routed board. It writes `NAME.review.json`
+(`tools/review_record.schema.json`) and `NAME.review.html`.
+
+- **Bytes.** The record has no date, duration or local path, and each list has a fixed order.
+  `import_ses` seeds KiCad's UUID generator from the hashes of the board and the session.
+  The routed board thus has the same bytes for the same two inputs. Different inputs give different UUIDs,
+  because `violation_signature()` uses them as the identity of a violation.
+- **Counts.** KiCad cuts a DRC list at 199 rows for each type, and at 499 for clearance and open
+  connections. The totals therefore come from KiCad's connectivity. The record names each cut list.
+- **New audits.** A section of the audit file that the tool does not know goes into the record whole.
+  `tests/python/test_review_record.py` compares the known sections with `format_unified_audit_json`.
+- **The reviewer.** The tool writes empty fields. It does not replace a record that a person completed.
+
 ## Repository path check (item 161)
 
 In a Git checkout, CTest and CI run `tools/check_local_paths.py`. It reads the text files that
