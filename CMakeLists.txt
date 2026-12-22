@@ -320,6 +320,13 @@ if(KR_BUILD_TESTS)
     add_test(NAME native_gpu_deferred COMMAND hr_gpu_check --deferred)
     set_tests_properties(native_gpu_deferred PROPERTIES ENVIRONMENT "HR_GPU_DEFER_INIT=1;HR_GPU_ENGINE=auto")
     add_test(NAME native_gpu_hardware COMMAND hr_gpu_check auto)
+    if(KR_GPU_ENGINES STREQUAL "emulated")
+      find_package(Python3 COMPONENTS Interpreter REQUIRED)
+      add_test(NAME native_gpu_variants COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/python/test_native_gpu_variants.py")
+      set_tests_properties(native_gpu_variants PROPERTIES ENVIRONMENT
+        "KR_ROUTER=$<TARGET_FILE:hyperroute>;KR_GPU_CHECK=$<TARGET_FILE:hr_gpu_check>")
+    endif()
     if(TARGET hr_metal_error_check)
       add_test(NAME native_metal_encoder_failure COMMAND hr_metal_error_check)
     endif()

@@ -123,7 +123,9 @@ std::unique_ptr<Engine> Engine::open_module(std::string_view name, std::string_v
 
 std::unique_ptr<Engine> Engine::open(std::string_view choice, std::string_view variant, Report& report) {
     Report cpu;
-    cpu.workloads.push_back({.name = std::string(cell_prices().name), .result_class = cell_prices().result_class});
+    auto& prices = cpu.workloads.emplace_back();
+    prices.name = cell_prices().name;
+    prices.result_class = cell_prices().result_class;
     report = cpu;
     if (choice == "cpu") {
         report.status = "cpu_selected";

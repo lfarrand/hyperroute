@@ -1699,6 +1699,10 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
     // the system gave (which is the machine's business: only the shape is checked here).
     CHECK_THAT(report0, ContainsSubstring("\"large_pages\": {\"requested\": false, \"status\": \"off\", \"page_bytes\": 0, "
                                           "\"bytes\": 0, \"large_bytes\": 0, \"arrays\": []}"));
+#ifndef KR_NATIVE_GPU
+    CHECK_THAT(report0, ContainsSubstring("\"gpu\": {\"schema_version\": 1, \"status\": \"not_built\", \"reason\": null, "
+                                          "\"engine\": \"cpu\", \"device\": null, \"workloads\": []}"));
+#endif
     Run lp = cli({"--input", dsn, "--output", d.at("large.ses"), "--report", d.at("lp.json"), "--edge-clearance-um", "300",
                   "--no-wide-batch", "--large-pages"});
     CHECK(lp.code == kExitOk);

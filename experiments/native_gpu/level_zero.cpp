@@ -52,8 +52,7 @@ struct LevelZero {
         ze_driver_properties_t version{ZE_STRUCTURE_TYPE_DRIVER_PROPERTIES};
         check(zeDriverGetProperties(selected,&version),"driver properties");
         std::snprintf(result.driver,sizeof(result.driver),"Level Zero %u",version.driverVersion);
-        // A driver without the extension leaves the ray structure at zero, and also its type of
-        // answer: only a set bit is an answer.
+        // A driver without the extension leaves these flags at zero, so zero is not a "no".
         ze_device_raytracing_ext_properties_t rays{ZE_STRUCTURE_TYPE_DEVICE_RAYTRACING_EXT_PROPERTIES};
         ze_device_module_properties_t kernels{ZE_STRUCTURE_TYPE_DEVICE_MODULE_PROPERTIES,&rays};
         check(zeDeviceGetModuleProperties(device,&kernels),"module properties");
