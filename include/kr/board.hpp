@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -206,6 +207,10 @@ struct Board {
     // Resolution helpers for writing Specctra files.
     double units_per_um() const;
 };
+
+// Disconnect these parts on a what-if board. Keep the pads as obstacles.
+// Return the number of nets that dropped from at least two on-board pads to fewer than two.
+int exclude_part_terminals(Board& board, const std::set<std::string>& refs);
 
 // Raise the matched nets' width and clearance to each floor (never lowers them). Returns a
 // warning per floor that matches no net. An invalid length throws std::invalid_argument.

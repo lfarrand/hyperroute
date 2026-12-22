@@ -14,6 +14,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5
+      - name: Check tracked files for user home paths
+        if: matrix.os == 'ubuntu-latest'
+        run: python3 tools/check_local_paths.py
       - name: Setup MSVC
         if: matrix.os == 'windows-latest'
         uses: ilammy/msvc-dev-cmd@v1
@@ -183,11 +186,21 @@ jobs:
           cmake -S . -B build-fuzz -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo \
             -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ -DKR_FUZZ=ON -DKR_BUILD_TESTS=OFF \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-          cmake --build build-fuzz --target fuzz_dsn --parallel 4
+          cmake --build build-fuzz --target fuzz_dsn fuzz_kicad_pcb fuzz_kicad_pcb_libfuzzer --parallel 4
+      - name: Check native board readbacks
+        run: python3 tests/python/test_native_board_checks.py build-fuzz/fuzz_kicad_pcb
+      - name: Replay and mutate the native board corpus, fixed seed
+        run: |
+          mkdir -p fuzz-kicad-work fuzz-failures
+          build-fuzz/fuzz/fuzz_kicad_pcb_libfuzzer -rss_limit_mb=2048 -timeout=30 \
+            -artifact_prefix=fuzz-failures/ fuzz/regressions/*.kicad_pcb fuzz/kicad_pcb_corpus/*
+          build-fuzz/fuzz/fuzz_kicad_pcb_libfuzzer -seed=1 -runs=20000 -max_len=8192 \
+            -timeout=30 -rss_limit_mb=2048 -use_cmp=0 -dict=fuzz/kicad_pcb.dict \
+            -artifact_prefix=fuzz-failures/ fuzz-kicad-work fuzz/kicad_pcb_corpus
       - name: Replay the regressions and the corpus
         run: |
           mkdir -p fuzz-work fuzz-failures
-          build-fuzz/fuzz/fuzz_dsn -artifact_prefix=fuzz-failures/ fuzz/regressions/* fuzz/corpus/*
+          build-fuzz/fuzz/fuzz_dsn -artifact_prefix=fuzz-failures/ fuzz/regressions/*.dsn fuzz/corpus/*
       - name: Mutate the corpus, fixed seed
         # A slow input is a failure too (-timeout): one that takes seconds would make the next
         # change to this step's run count a guess.
@@ -332,6 +345,7 @@ jobs:
           run_bg test_pad_explain 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_pad_explain.py || rc=1'
           run_bg test_graphic_keepouts 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_graphic_keepouts.py || rc=1'
           run_bg test_heldout_corpus 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_heldout_corpus.py || rc=1'
+          run_bg test_corpus_large 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_corpus_large.py || rc=1'
           run_bg test_copperhead 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_copperhead.py || rc=1'
           run_bg test_ulx3s_drc_repros 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ulx3s_drc_repros.py || rc=1'
           run_bg test_krt_drc_reproduction 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_krt_drc_reproduction.py || rc=1'
