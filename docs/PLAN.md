@@ -45,6 +45,11 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**22 December 2026, against `main` = `c062fc0c` ([#301](https://github.com/lfarrand/hyperroute/pull/301)), item 134.**
+[Item 134](#134-variant-performance-matrix-oracle-and-sealed-hold-out-protocol) ([PR #316](https://github.com/lfarrand/hyperroute/pull/316)) gives the [development matrix](../bench/sweeps/2026-12-21_item134-variant-matrix/README.md).
+The oracle gained 50 clean connections over the default. Item 135 can start.
+Of **202 items, 157 are done, 9 are in progress, 36 are open and none are blocked**.
+
 **22 December 2026, against `main` = `35915088` ([#399](https://github.com/lfarrand/hyperroute/pull/399)), item 110.**
 [Item 110](#110-environment-diagnostic-report-with---doctor) ([PR #300](https://github.com/lfarrand/hyperroute/pull/300)) is `done 2026-12-22`.
 Of **202 items, 155 are done, 9 are in progress, 38 are open and none are blocked**.
@@ -1519,7 +1524,7 @@ item's work can be done on a cloud machine.
 | 131 | Bus lane-order alternatives on the 2-layer `fb_t2q` boards | VM, PC | bus_guidance, escape_lanes, bus_router, bench sweeps, tests | 127 | open |
 | 132 | Public large-board corpus from permissively licensed designs | VM, PC | bench corpus, corpus tools, bench_history, BENCHMARKS | | done 2026-12-21 |
 | 133 | External benchmark adapters (Koppar `autorouter-bench`, `pcb-corpus`, PCBWorld-Bench) | VM | tools, bench sweeps, OTHER_ROUTERS | | open |
-| 134 | Variant performance matrix, oracle and sealed hold-out protocol | VM, PC | tools, heldout corpus, bench sweeps, BENCHMARKS | | open |
+| 134 | Variant performance matrix, oracle and sealed hold-out protocol | VM, PC | tools, heldout corpus, bench sweeps, BENCHMARKS | | done 2026-12-21 |
 | 135 | Verified incumbent-plus-variant portfolio and conservative selector | VM, PC | router_portfolio, CLI, tools, tests | 134 | open |
 | 136 | KiCad 11.0.0 release-candidate readiness matrix | VM, PC | kicad_noswig, kicad_roundtrip, kicad_pcb, kicad_plugin, CI workflows | | done 2026-12-21 |
 | 137 | Signed and attested distribution: KiCad PCM package, Windows signing, macOS notarisation, SBOM and provenance | CI, Lee | release workflow, kicad_plugin, release check, README | 7, 20 | open |
@@ -1624,10 +1629,10 @@ than a wave has items, take them in the order the wave lists them.
 6. **Wave 6 (Phase T `kicad-pcb-workflow` feature-parity additions and existing-item follow-ups, audited 2026-12-16):**
    **116**, **118**, **119**, **120**, **121**, **122** and **123** (items 124 and 126 are done; item 118 follows 17 in step 1; all other remaining Phase T items have no open dependencies and may be taken in parallel at any time).
 7. **Wave 7 (Phase U, the 2026-12-16 research round: completion, evaluation, platform, route quality, constraints, verification and scaling candidates):**
-   **128**, **131**, **133**, **134**, **135**, **137**,
-   **139**, **142**, **143**, **144**, **146**, **148**, **149** and **162** (items 129, 130, 132, 136, 138 and 145 are done;
-   item 139 can start; inside this step 135 follows 134 and 149 follows 148,
-   and 137 follows 20 in step 3 and item 7. Item 147 moves to step 9 to use 167. Ten Phase U items have no open dependency.
+   **128**, **131**, **133**, **135**, **137**,
+   **139**, **142**, **143**, **144**, **146**, **148**, **149** and **162** (items 129, 130, 132, 134, 136, 138 and 145 are done;
+   items 135 and 139 can start. Item 149 follows 148.
+   Item 137 follows 20 in step 3 and item 7. Item 147 moves to step 9 to use 167. Ten Phase U items have no open dependency.
    Item 136 is done. Decision 42 keeps item 162 on hold.
    Decision 42 keeps the project on KiCad 10.0.9).
 8. **Wave 8 (Phase V, thermal and practice).**
@@ -1708,7 +1713,6 @@ flowchart LR
     i128["128 Off-grid legal pad stubs and compatible access patterns"]
     i131["131 Bus lane-order alternatives on the 2-layer fb_t2q boards"]
     i133["133 External benchmark adapters"]
-    i134["134 Variant performance matrix, oracle and sealed hold-out"]
     i135["135 Verified incumbent-plus-variant portfolio and selector"]
     i137["137 Signed and attested distribution, KiCad PCM package"]
     i139["139 Transactional post-route tidy passes"]
@@ -1744,7 +1748,6 @@ flowchart LR
   i7 --> i92
   i81 --> i95
   i17 --> i118
-  i134 --> i135
   i7 --> i137
   i20 --> i137
   i148 --> i149
@@ -1753,6 +1756,9 @@ flowchart LR
   i83 --> i202
   i84 --> i202
 ```
+
+**22 December 2026, item 134.** The graph now has 45 unfinished items and 11 dependencies after closing item 134 and removing `i134` and `i134 --> i135`.
+Item 135 can start. Of 202 items, 157 are done, 9 are in progress, 36 are open and none are blocked.
 
 **22 December 2026, item 113.** The graph now has 46 unfinished items and 12 dependencies after closing item 113 and removing `i113`.
 Of 202 items, 156 are done, 9 are in progress, 37 are open and none are blocked.
@@ -1996,7 +2002,7 @@ item 27.
 | pre-ship hardening | `.github/workflows/release.yml`, `.github/workflows/benchmark.yml`, `tools/check_release_zip.py`, `tools/check_version.py`, `tools/bench_history.py`, `tools/ab_bench.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `fuzz/fuzz_dsn.cpp`, `docs/DEVELOPMENT_DASHBOARD.md`, `include/kr/kicad_pcb.hpp`, `src/kicad_pcb.cpp`, `src/diff_pair_router.cpp`, `src/diff_pair_inspector.cpp`, `src/diff_pair_tuner.cpp`, `src/length_match.cpp`, `src/board_audit.cpp`, `src/cli.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/part_data.cpp`, `src/bus_router.cpp`, `kicad_plugin/hyperroute_ipc/`, `src/power_planes.cpp`, `src/place_route_loop.cpp`, `src/current_sizing.cpp`, `src/router_escape.cpp`, `src/escape_lanes.cpp`, `src/router_cleanup.cpp`, `src/router_repair.cpp`, `src/router_endgame.cpp`, `src/router_portfolio.cpp`, `src/heuristic.hpp`, `src/thermal_dc.cpp`, `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_placement.cpp`, `src/geometry.cpp`, `src/router_grid.cpp`, `tests/test_router.cpp`, `tests/test_geometry.cpp`, `tests/python/test_tools.py` | **92**, **94**, **95**, **96** | Live editor checks, power planes, escape losses, route recovery, memory use and solver scaling |
 | Copperhead parity | `src/router_grid.cpp`, `src/dru_rules.cpp`, `src/routing_plan.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/placer.cpp`, `src/placement_io.cpp`, `src/region_infer.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `src/power_planes.cpp`, `src/cli.cpp`, `tools/bench.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `bench/corpus/`, `docs/BENCHMARK_HISTORY.md`, `docs/OTHER_ROUTERS.md`, `README.md` | **103**, **106**, **109**, **111** | Pour costs, placement audits, pre-flight checks, verifier differences, CLI tools and designer survey |
 | workflow parity | `src/workflow_parity.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/thermal_dc.cpp`, `src/cli.cpp`, `src/router_cleanup.cpp`, `src/current_sizing.cpp`, `src/verify.cpp`, `src/router_grid.cpp`, `src/obstacles.cpp`, `src/router.cpp`, `src/board.cpp`, `src/region_infer.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/placement_io.cpp`, `src/placer.cpp`, `src/bus_guidance.cpp`, `src/dru_rules.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `tools/visual_report.py`, `tools/compare_routes.py`, `docs/PERFORMANCE.md`, `tests/test_board_audit.cpp`, `tests/test_thermal_dc.cpp` | **116**, **118**, **119**, **120**, **121**, **122**, **123** | Power-pour intrusion, checked width repair, point queries, detour/what-if diagnostics, manual pre-routes, assembly audit and bus swaps |
-| research round | `tools/gap_report.py`, `src/router_escape.cpp`, `src/router_grid.cpp`, `src/escape_lanes.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp`, `src/smooth.cpp`, `src/verify.cpp`, `src/conflict_sat.cpp`, `src/bus_guidance.cpp`, `src/bus_router.cpp`, `src/router_portfolio.cpp`, `src/router_endgame.cpp`, `src/cli.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/routing_plan.cpp`, `src/length_match.cpp`, `src/geometry.cpp`, `src/exact_copper_simd.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `include/kr/router.hpp`, `tools/heldout_corpus.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/determinism.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `fuzz/`, `bench/corpus/`, `bench/sweeps/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `kicad_plugin/hyperroute_ipc/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md` | **128**, **131**, **133**, **134**, **135**, **137**, **139**, **142**, **143**, **144**, **146**, **148**, **149**, **162** | The 2026-12-16 research round: why the last connections are open and three ways to close them, a larger and outside corpus, KiCad 11 and signed packages, route quality, two constraint audits, five verification additions and endgame memory and retries |
+| research round | `tools/gap_report.py`, `src/router_escape.cpp`, `src/router_grid.cpp`, `src/escape_lanes.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp`, `src/smooth.cpp`, `src/verify.cpp`, `src/conflict_sat.cpp`, `src/bus_guidance.cpp`, `src/bus_router.cpp`, `src/router_portfolio.cpp`, `src/router_endgame.cpp`, `src/cli.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/routing_plan.cpp`, `src/length_match.cpp`, `src/geometry.cpp`, `src/exact_copper_simd.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `include/kr/router.hpp`, `tools/heldout_corpus.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/determinism.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `fuzz/`, `bench/corpus/`, `bench/sweeps/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `kicad_plugin/hyperroute_ipc/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md` | **128**, **131**, **133**, **135**, **137**, **139**, **142**, **143**, **144**, **146**, **148**, **149**, **162** | The 2026-12-16 research round: why the last connections are open and three ways to close them, a larger and outside corpus, KiCad 11 and signed packages, route quality, two constraint audits, five verification additions and endgame memory and retries |
 | board inputs and review | `include/kr/board.hpp`, `src/board.cpp`, `include/kr/board_input.hpp`, `src/board_input.cpp`, `include/kr/cross_format.hpp`, `src/cross_format.cpp`, `src/cli.cpp`, `src/placement_io.cpp`, `src/place_route_loop.cpp`, `src/thermal_dc.cpp`, `src/thermal_contacts.cpp`, `src/thermal_placement.cpp`, `src/verify.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/audit_report.cpp`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_route_preview.py`, `tests/` | **171** | Footprint power, shared import checks, three independent reader modules, cross-format evidence, cooling contacts, finding locations and preview replay |
 | PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **177**, **179**, **181** and **183** | Coordinate shared CLI and report edits. |
 | layout gates and benchmarks | `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `src/board_audit.cpp`, `src/antipad_sliver_audit.cpp`, `src/fab_profile_audit.cpp`, `src/audit_report.cpp`, `src/verify.cpp`, `src/thermal_dc.cpp`, `src/current_sizing.cpp`, `src/diff_pair_inspector.cpp`, `src/length_match.cpp`, `src/routing_plan.cpp`, `src/teardrops.cpp`, `src/input_referee.cpp`, `src/cli.cpp`, `tools/other_routers.py`, `tools/bench.py`, `docs/OTHER_ROUTERS.md`, `bench/sweeps/`, `tests/` | **184**, **185**, **187** | External fixed-kit layout adapter, `gpuroute` comparator, circuit referee, `.kicad_pro` slash pre-flight, multi-net channel skew, Gerber sliver/surcharge checks and antipad plane-slot audits |
@@ -2043,7 +2049,7 @@ The longest chains, which set how soon each gap can close:
 - KRT feature parity: 56, 65, 66, 70, 72 (and 17, 68, 71, 72; and 56–60, 69, 72).
 - Placement with thermals: 42, 43, 44, then 47 or 48, then 49; and 49 also waits for 17.
 - Items 88 to 91, 93 and 97 are complete. Items 92 and 94 to 96 follow their parent items.
-- The research round (Phase U, items 127–149): 128 and 131 can use the item 127 ledger. Item 139 can start. 134, then 135; 148, then 149; 129, 130, 132, 136, 138, 145 and 147 are done; 20 and 7, then 137; 162 stays on hold (decision 42). Ten Phase U items have no open dependency.
+- The research round (Phase U, items 127–149): 128 and 131 can use the item 127 ledger. Items 135 and 139 can start. Item 149 follows 148. Items 129, 130, 132, 134, 136, 138, 145 and 147 are done. Item 137 follows 20 and 7. Item 162 stays on hold (decision 42). Ten Phase U items have no open dependency.
 - The FYTA and Sculta trawl (Phase V, items 150–161): all items are done.
 - Board inputs and review (Phase W). Items 163, 164, 165, 166, 167, 168, 169 and 170 are done. Start 171 independently.
 - PR follow-ups (Phase X). Items 174, 175, 176, 178, 180 and 182 are done. The current and placement checks meet at 179. Item 177 waits only for 5. Items 89 and 91 are complete. Item 179 waits for 17 and 177.
@@ -9582,11 +9588,19 @@ Item 5 stays open for Step W5.
 
 ### 134. Variant performance matrix, oracle and sealed hold-out protocol
 
-**Status:** open
+**Status:** done 2026-12-21
+
+**Result.** The [full matrix](../bench/sweeps/2026-12-21_item134-variant-matrix/README.md) replaces the [three-option screen](../bench/sweeps/2026-12-19_item134-variant-matrix/README.md).
+One Release executable at `b1fe5176` ran all six options on eight demos and 21 KRT boards.
+KiCad 10.0.9 verified all 174 results and found no new DRC violations.
+The default gave 6,745 connections. The best single option, `--portfolio 8`, gave 6,791.
+The oracle gave 6,795, a gain of 50 over the default and 4 over the best option.
+The gain meets the 15-connection threshold for item 135. The #264 partner checks passed.
+The [protocol](BENCHMARKS.md#item-134-variant-matrix-and-sealed-evaluation) keeps all 17 held-out boards sealed.
 
 **PR review (2026-12-17).** Include `--parallel-astar` on all 21 KRT boards alongside the eight demos before considering promotion (#258). Treat the earlier four-board study as a screen. For soft keep-away, use targeted partner fixtures from #264 as well. None of the default 29 cases exercises the race.
 
-**Why.** Several opt-in variants have measured gains and losses that differ by board: `--portfolio N` (`+40` clean connections over 11 boards), `--pass-rollback` (`+7` on one board, `0/29` regressions), `--prune-unroutable` (`+12` net, `-8` on `orangecrab_ext_pll`), `--parallel-astar`, `--global-route`. No table says which variant is best on which board, nor what a choice of the best variant per board would gain, which is the most any selector could gain. [REPORT-09](research/parallel-deep-research-2026-12-16/REPORT-09-auto-configuration-learning.md) puts that table first and a sealed hold-out second, so that a choice is not fitted to the 29 boards. Item 54's 17-board held-out corpus (`bench/corpus/heldout/`) exists and no rule says when it may be run.
+**Why.** An option can add connections on one board and lose connections on another. The oracle gives the upper limit for a selector on these boards. [REPORT-09](research/parallel-deep-research-2026-12-16/REPORT-09-auto-configuration-learning.md) puts that table first and a sealed hold-out second, so that a choice is not fitted to the 29 boards. Item 54 supplies the 17 held-out boards for a final decision.
 
 **Do.**
 - Add `tools/variant_matrix.py`: a fixed list of variants on all 29 boards on the PC, recording KiCad-clean connections, new DRC, vias, expansions and time. File it as a sweep.

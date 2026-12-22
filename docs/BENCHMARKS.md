@@ -717,6 +717,63 @@ results, and `--threads 1,2,4,8,16` sweeps one board over thread counts (hyperro
 column per count, then a sweep table of time, speed-up and expansions, which must not change).
 Where the time goes is in [PERFORMANCE.md](PERFORMANCE.md).
 
+## Item 134, variant matrix and sealed evaluation
+
+The [development matrix](../bench/sweeps/2026-12-21_item134-variant-matrix/README.md) covers all 174 attempts.
+[The matrix tool](../tools/variant_matrix.py) gave an oracle gain of 50 connections over the default.
+Item 135 can proceed. The [earlier screen](../bench/sweeps/2026-12-19_item134-variant-matrix/README.md) used different builds.
+
+Use only the eight KiCad demos and the 21 KRT boards for development. Count each
+board once. Keep all four `fb_t2q_*` cases in one group in every split. Do not
+inspect the 17 held-out boards, their features or their results during development.
+Do not use the external suites or new development boards to change this matrix.
+
+Compare the default with each of these options in isolation, in this order.
+
+1. `--portfolio 8`
+2. `--pass-rollback`
+3. `--prune-unroutable`
+4. `--parallel-astar`
+5. `--global-route`
+
+Use one executable and the same project rules, thread count and KiCad 10.0.9
+for all six runs on each board. Use ordinary pages. Record the time for each
+attempt. Use the [PC timing protocol](#pc-timing-protocol) for any speed claim.
+Run parallel A* on all 21 KRT boards as well as the demos. The earlier four-board
+test was a screen. Also test soft keep-away with the partner cases from #264
+before a change to the default. The 29 boards do not exercise that race.
+
+Use the KiCad connection count after session import. Reject a result with a new
+DRC violation. Count skipped, failed and unverified attempts separately. Compare
+totals only on boards with valid results for every option. Show gains and losses
+against the default for each board. The single best option has the largest sum.
+The oracle takes the largest count on each board, then adds those counts. Include
+the default in both choices. Keep the first option on a tie, with the default
+first. The gap is the oracle total minus the best single total.
+
+Use the oracle gain **over the default** for the item 135 decision. A gain of
+less than 15 connections on the full 29-board matrix stops item 135. A gain of
+15 or more permits further study. Neither result changes a default. Do not make
+this decision from a partial matrix or a comparison of different builds.
+
+### Sealed evaluation log
+
+Use the 17 held-out boards only for a final yes or no on a proposed default.
+Before access, append a dated entry here. Give the proposal ID, operator, frozen
+commit and binary hashes, options, rules, KiCad version, corpus revision and
+pass criteria. Specify the current default as the control. Require all 17 valid
+pairs and zero new DRC violations. Freeze the decision rule before the run.
+
+Run the frozen pair once per board. Append the finish time, coverage, aggregate
+result, decision and evidence reference to the entry. Log each start, including
+an interruption or a failed attempt. An incomplete run cannot pass. Do not
+retry to improve the score, select variants from these results or use a failed
+case for tuning. Keep case details out of development. A new proposal needs a
+new entry and an independent development record. Retire the set if it informs
+development.
+
+Item 134 did not use the held-out boards.
+
 ## Public large boards (item 132)
 
 The [six Antmicro projects](../bench/corpus/large/README.md) form the `large-boards`
