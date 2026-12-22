@@ -1395,6 +1395,83 @@ The check reports larger precision or an absolute value of 10 million or more as
 For each decimal value, the limit is half a unit in the last printed place.
 For example, six decimal places in inches give a limit of 0.0000127 mm. An error at the limit passes.
 
+## Write and check a release package
+
+A release package is a folder with the fabrication files and `release-manifest.json`.
+The manifest gives each file, its SHA-256 hash and its purpose. It also gives the board revision, the stackup, the assembly variant and the drill tools.
+You need `kicad-cli` to write a package. You do not need it to check one.
+
+```sh
+python3 tools/fab_output_check.py --pcb unit.kicad_pcb --write-package release/ --variant A --hyperroute build/hyperroute
+python3 tools/fab_output_check.py --package release/ --hyperroute build/hyperroute
+```
+
+The folder for `--write-package` must be new or empty. Omit `--variant` for the base assembly.
+Use `--formats` to select the files:
+
+| Format | Files | Default |
+|---|---|---|
+| `gerber` | Gerber layers and the Gerber job file | Always necessary |
+| `excellon` | Drill files | Always necessary |
+| `ipcd356` | IPC-D-356 netlist | Always necessary |
+| `position` | Pick-and-place CSV without the DNP parts | Yes |
+| `via-protection` | One Gerber file for each type of via protection | No |
+
+### Lost intent
+
+A file format can drop a feature of the board with no message. The tool looks for each special feature in the exported files.
+If it does not find a feature, it lists the feature, writes no package and stops with exit code 4.
+Tell the board house about each lost feature in a different document. Then accept the losses by name:
+
+```sh
+python3 tools/fab_output_check.py --pcb unit.kicad_pcb --write-package release/ --formats gerber,excellon,ipcd356,position,via-protection --accept-lost backdrill,microvia --hyperroute build/hyperroute
+```
+
+The manifest keeps the list of lost features and shows that you accepted them.
+
+| Lost-intent code | Feature that no file has |
+|---|---|
+| `assembly_dnp`, `assembly_variant` | The parts to leave out, or the selected variant. Add the `position` format. |
+| `assembly_variant_fields` | Part fields that the variant changes. The package has no bill of materials. |
+| `backdrill` | A backdrill. KiCad 10.0.9 does not write the backdrill of a pad. |
+| `castellated_edge`, `edge_connector`, `edge_plating` | A board edge property |
+| `castellated_pad`, `press_fit_pad` | The type of a plated hole |
+| `copper_finish`, `impedance_control` | A board property |
+| `microvia` | The microvia type. The drill file gives it the same label as a blind or buried via. |
+| `post_machining` | A counterbore or countersink. The drill file has a comment at most. |
+| `stackup_color`, `stackup_material`, `stackup_thickness` | A value of a stackup layer |
+| `via_capping`, `via_covering`, `via_filling`, `via_plugging` | A type of via protection. Add the `via-protection` format. |
+
+The check of the dielectric constant and the loss tangent applies only to a board with impedance control.
+The tool does not look for other features, such as text notes on a drawing layer.
+
+### Package findings
+
+| Package finding | Meaning |
+|---|---|
+| `release.manifest_missing`, `release.manifest_invalid` | The folder has no manifest, or the tool cannot use it. |
+| `release.file_missing`, `release.file_changed`, `release.file_unlisted` | The files are not the files in the manifest. |
+| `release.file_unreadable` | The tool cannot read the file. |
+| `release.file_purpose_mismatch` | The file, the job file and the manifest do not give the same purpose. |
+| `release.lost_intent` | The manifest has a lost feature that no person accepted. |
+| `release.revision_mismatch` | A file is from a different revision or project. |
+| `release.layer_count_mismatch` | The number of copper layers is different. |
+| `release.drill_tool_mismatch`, `release.drill_hit_mismatch` | A drill diameter or position does not agree with the manifest or the netlist. |
+| `release.outline_mismatch` | The outline does not agree with the job file or the manifest. |
+
+| Exit code | Meaning |
+|---|---|
+| `0` | The check passed. With `--write-package`, the package is in the folder. |
+| `1` | A program or a file is not available. |
+| `2` | The connectivity check failed. |
+| `3` | `--strict-labels` found a label mismatch. |
+| `4` | The formats lose board intent. There is no package. |
+| `5` | A package finding is present. |
+| `64` | The command line or an input file is not valid. |
+
+If `--gerber-dir` has a `release-manifest.json`, the tool does the same package check.
+The hashes find accidental changes. The manifest has no signature, so it cannot prove who made the package.
+
 ## Check vertical tool access
 
 Supply the board and its adjacent KiCad project. Select one side for each check.

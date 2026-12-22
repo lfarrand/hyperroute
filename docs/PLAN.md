@@ -45,6 +45,10 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**22 December 2026, against `main` = `4089c254` ([#369](https://github.com/lfarrand/hyperroute/pull/369)), item 270.**
+[Item 270](#270-write-a-manifest-for-the-release-package-and-stop-on-lost-intent) ([PR #417](https://github.com/lfarrand/hyperroute/pull/417)) is `done 2026-12-22`.
+Of **317 items, 175 are done, 23 are in progress, 119 are open and none are blocked**.
+
 **22 December 2026, against `main` = `d7d5d4cd` ([#302](https://github.com/lfarrand/hyperroute/pull/302)), item 118.**
 [Item 118](#118-checked-width-repair-of-kept-copper-without-rerouting---widen-kept) ([PR #369](https://github.com/lfarrand/hyperroute/pull/369)) is `done 2026-12-20`.
 Of **317 items, 174 are done, 23 are in progress, 120 are open and none are blocked**.
@@ -1847,7 +1851,7 @@ item's work can be done on a cloud machine.
 | 267 | Keep the via protection type through import, routing and export | CI | board model, kicad_pcb, fab_profile_audit, tests |  | open |
 | 268 | Reserve panel edges and fiducials before placement and routing | CI | placer, board_audit, tests |  | open |
 | 269 | Report copper density and layer symmetry | CI | board_audit, audit_report, tests | 142 | open |
-| 270 | Write a manifest for the release package and stop on lost intent | CI | tools/fab_output_check.py, cross_format, tests |  | open |
+| 270 | Write a manifest for the release package and stop on lost intent | CI | tools/fab_output_check.py, tools/release_manifest.py, tests |  | done 2026-12-22 |
 | 271 | Report the features that put a board in a higher price class | CI | fab_profile_audit, audit_report, tests | 263 | open |
 | 272 | Check the board outline in the exported files | CI | gerber_reader, tools/fab_output_check.py, tests |  | open |
 | 273 | Show the cause and the place of each open connection in the editor | CI, PC | plugin, unrouted_explain, route_preview | 92 | open |
@@ -1973,8 +1977,8 @@ than a wave has items, take them in the order the wave lists them.
     Item 247 follows 142 and 246. Item 248 follows 247. Item 249 follows 247. Item 250 follows 246. Item 251 follows 247. Item 253 follows 247. Item 254 follows 306. Items 246, 252 and 255 can start now.
 24. Wave 24 (Phase AH, pin assignment) covers **256**, **257**, **258**, **259**, **260**, **261** and **262**.
     Item 257 follows 256. Item 258 follows 257. Item 259 follows 256. Item 260 follows 256. Item 261 follows 256. Item 262 follows 258. Item 256 can start now.
-25. Wave 25 (Phase AI, manufacture and test) covers **263**, **264**, **265**, **266**, **267**, **268**, **269**, **270**, **271** and **272**.
-    Item 263 follows 142. Item 264 follows 263. Item 265 follows 264. Item 269 follows 142. Item 271 follows 263. Items 266, 267, 268, 270 and 272 can start now.
+25. Wave 25 (Phase AI, manufacture and test) covers **263**, **264**, **265**, **266**, **267**, **268**, **269**, **271** and **272** (item 270 is done).
+    Item 263 follows 142. Item 264 follows 263. Item 265 follows 264. Item 269 follows 142. Item 271 follows 263. Items 266, 267, 268 and 272 can start now.
 26. Wave 26 (Phase AJ, editor and review) covers **273**, **274**, **275**, **276**, **277**, **278**, **279**, **280** and **281**.
     Item 273 follows 92. Item 274 follows 229. Item 275 follows 92. Item 276 follows 171. Item 278 follows 275. Item 279 follows 273. Item 280 follows 135. Items 277 and 281 can start now.
 27. Wave 27 (Phase AK, evaluation and record) covers **282**, **283**, **284**, **285**, **286**, **287**, **288** and **289**.
@@ -2127,7 +2131,6 @@ flowchart LR
     i267["267 Keep the via protection type through import, routing and export"]
     i268["268 Reserve panel edges and fiducials before placement and routing"]
     i269["269 Report copper density and layer symmetry"]
-    i270["270 Write a manifest for the release package and stop on lost intent"]
     i271["271 Report the features that put a board in a higher price class"]
     i272["272 Check the board outline in the exported files"]
   end
@@ -2294,6 +2297,9 @@ flowchart LR
   i96 --> i301
   i137 --> i316
 ```
+
+**22 December 2026, item 270.** The graph now has 142 unfinished items and 101 dependencies after closing item 270 and removing `i270`.
+Of 317 items, 175 are done, 23 are in progress, 119 are open and none are blocked.
 
 **22 December 2026, item 118.** The graph now has 143 unfinished items and 101 dependencies after closing item 118 and removing `i118` and `i17 --> i118`.
 Of 317 items, 174 are done, 23 are in progress, 120 are open and none are blocked.
@@ -2607,7 +2613,7 @@ item 27.
 | free-angle studies | `src/exact_copper_simd.cpp`, `src/verify.cpp`, `src/smooth.cpp`, `src/router_repair.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `tools/other_routers.py`, `tools/gridless_window_replay.py`, `docs/OTHER_ROUTERS.md`, `docs/TOPOR_COMPARISON.md` | **238**, **239**, **240**, **241**, **242**, **243**, **244**, **245** | Measure if free-angle geometry connects pads that the grid cannot. Build only what the measurement supports. |
 | insulation and high current | `src/dru_rules.cpp`, `src/verify.cpp`, `src/obstacles.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/region_infer.cpp`, `src/thermal_dc.cpp`, `src/commutation_loop.cpp`, `tools/corpus.py`, `bench/corpus/`, `docs/POWER_CURRENT.md` | **246**, **247**, **248**, **249**, **250**, **251**, **252**, **253**, **254**, **255** | Keep air distance and surface distance as two checks. Refuse a pass when an input is unknown. |
 | pin assignment | `src/routing_plan.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `src/router_escape.cpp`, `src/conflict_sat.cpp`, `tests/` | **256**, **257**, **258**, **259**, **260**, **261**, **262** | Find if a permitted change of pins closes an open connection. Keep each change reversible and recorded. |
-| manufacture and test | `src/fab_profile_audit.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/router_search.cpp`, `src/placer.cpp`, `src/gerber_reader.cpp`, `tools/fab_output_check.py`, `tools/rule_corpus.py`, `bench/corpus/` | **263**, **264**, **265**, **266**, **267**, **268**, **269**, **270**, **271**, **272** | Check the board against a named process and report what a test fixture can reach. |
+| manufacture and test | `src/fab_profile_audit.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/router_search.cpp`, `src/placer.cpp`, `src/gerber_reader.cpp`, `tools/fab_output_check.py`, `tools/rule_corpus.py`, `bench/corpus/` | **263**, **264**, **265**, **266**, **267**, **268**, **269**, **271**, **272** | Check the board against a named process and report what a test fixture can reach. |
 | editor and review | `kicad_plugin/hyperroute_ipc/route_preview.py`, `kicad_plugin/hyperroute_ipc/plugin_tabs.py`, `src/unrouted_explain.cpp`, `src/router_portfolio.cpp`, `src/audit_report.cpp`, `tools/visual_report.py`, `tools/session_copper.py`, `tools/corpus.py` | **273**, **274**, **275**, **276**, **277**, **278**, **279**, **280**, **281** | Let the engineer select the work, see each change and see why a connection stays open. |
 | evaluation and record | `tools/heldout_corpus.py`, `tools/corpus.py`, `tools/other_routers.py`, `tools/bench_history.py`, `tools/rule_corpus.py`, `bench/corpus/heldout/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md`, `docs/USER_GUIDE.md`, `README.md` | **282**, **283**, **284**, **285**, **286**, **287**, **288**, **289** | Publish results that another person can repeat and compare under one referee. |
 | speed and scale | `src/dru_rules.cpp`, `src/router_search.cpp`, `src/router_negotiate.cpp`, `src/exact_copper_simd.cpp`, `tools/bench.py`, `tools/determinism.py`, `kicad_plugin/hyperroute_ipc/`, `bench/history/`, `bench/corpus/large/` | **290**, **291**, **292**, **293**, **294**, **295**, **296**, **297**, **298** | Measure and remove the costs that the large boards and the native board path show. |
@@ -2670,7 +2676,7 @@ The longest chains, which set how soon each gap can close:
 - Free-angle studies (Phase AF, items 238 to 245). Item 240 follows 227 and 239. Item 241 follows 240. Item 242 follows 139 and 239. Item 243 follows 242 and 315. Item 244 follows 239. Item 245 follows 131 and 240. Items 238 and 239 can start now.
 - Insulation and high current (Phase AG, items 246 to 255). Item 247 follows 142 and 246. Item 248 follows 247. Item 249 follows 247. Item 250 follows 246. Item 251 follows 247. Item 253 follows 247. Item 254 follows 306. Items 246, 252 and 255 can start now.
 - Pin assignment (Phase AH, items 256 to 262). Item 257 follows 256. Item 258 follows 257. Item 259 follows 256. Item 260 follows 256. Item 261 follows 256. Item 262 follows 258. Item 256 can start now.
-- Manufacture and test (Phase AI, items 263 to 272). Item 263 follows 142. Item 264 follows 263. Item 265 follows 264. Item 269 follows 142. Item 271 follows 263. Items 266, 267, 268, 270 and 272 can start now.
+- Manufacture and test (Phase AI, items 263 to 272). Item 270 is done. Item 263 follows 142. Item 264 follows 263. Item 265 follows 264. Item 269 follows 142. Item 271 follows 263. Items 266, 267, 268 and 272 can start now.
 - Editor and review (Phase AJ, items 273 to 281). Item 273 follows 92. Item 274 follows 229. Item 275 follows 92. Item 276 follows 171. Item 278 follows 275. Item 279 follows 273. Item 280 follows 135. Items 277 and 281 can start now.
 - Evaluation and record (Phase AK, items 282 to 289). Item 284 follows 135. Item 285 follows 277. Item 288 follows 221. Item 289 follows 133. Items 282, 283, 286 and 287 can start now.
 - Speed and scale (Phase AL, items 290 to 298). Item 292 follows 123 and 148. Item 293 follows 131 and 231. Item 294 follows 81 and 95. Item 295 follows 92. Item 297 follows 296. Item 298 follows 82. Items 290, 291 and 296 can start now.
@@ -13617,7 +13623,19 @@ HyperRoute stores a via as tented or not tented.
 
 ### 270. Write a manifest for the release package and stop on lost intent
 
-**Status:** open
+**Status:** done 2026-12-22
+
+**Result ([PR #417](https://github.com/lfarrand/hyperroute/pull/417)).** `tools/fab_output_check.py --write-package DIR` writes the files and `release-manifest.json`.
+`--package DIR` checks them again. `tools/release_manifest.py` has the manifest and the checks.
+- The tool looks for each special feature of the board in the exported files. A feature is carried only if a file has it at the correct position.
+- If a feature is lost, the tool lists it, writes no package and stops with exit code 4 (`release.lost_intent`). `--accept-lost CODES` accepts named losses.
+- The fixture `tests/fixtures/release_package/` has one of each special feature and the files that KiCad 10.0.9 made from it.
+  With the default formats, KiCad drops eight of its features with no message: a pad backdrill, a microvia label, counterbores and countersinks,
+  the part fields of a variant, and the four types of via protection. The format `via-protection` carries the last four.
+- A removed file, a changed drill tool and a missing manifest each stop the check with exit code 5.
+  A changed drill tool is found from the IPC-D-356 netlist when the manifest has the new hash also.
+- On the 29 benchmark boards the package files agree with each other. Two boards lose the colour of the dielectric layers. The other 27 lose nothing.
+- `cross_format` did not change. Its losses are about the `.ses` output, not about the fabrication files.
 
 **Why.** Item 147 checks that Gerber and drill files connect the correct pads. It does not check that the package is complete.
 The report states that a format can drop intent, such as via protection, with no message.

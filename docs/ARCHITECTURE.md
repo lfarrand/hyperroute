@@ -728,6 +728,15 @@ files without KiCad.
   islands first, then loads Item 107's IPC-D-356 netlist to report opens, shorts, unmatched
   test points, missing plated drills, X2/X3 label mismatches and an optional second-opinion
   verdict from `klayout` or `pcb-rnd`.
+- **Release package (item 270).** `tools/release_manifest.py` reads the board file and the exported
+  files without `pcbnew`. It has no table of what a format can carry. It looks for each special
+  feature of the board (drill class, via protection, backdrill, stackup value, assembly variant) in
+  the files, at its position, and gives a lost feature a code. `fab_output_check.py --write-package`
+  exports to a temporary folder and copies the package only if you accepted each loss and the
+  connectivity and agreement checks pass. `release-manifest.json` has sorted keys, SHA-256 digests
+  and no time or path, so the same files give the same bytes. `--package` checks the files against
+  the manifest and against each other: layer count, revision, purpose, outline and drill tools. The
+  IPC-D-356 netlist gives an independent diameter for each hole.
 
 ## DSN interpretation (observed from KiCad 10 exports)
 

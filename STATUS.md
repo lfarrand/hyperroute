@@ -1,8 +1,14 @@
 # HyperRoute: status
 
-**2026-12-22, after [#302](https://github.com/lfarrand/hyperroute/pull/302) (`d7d5d4cd`), item 118 ([PR #369](https://github.com/lfarrand/hyperroute/pull/369)).**
-The [plan](docs/PLAN.md#4-the-items) has **174 completed items out of 317**.
-Of the remaining 143, 23 are in progress, 120 are open and none are blocked.
+**2026-12-22, after [#369](https://github.com/lfarrand/hyperroute/pull/369) (`4089c254`), item 270 ([PR #417](https://github.com/lfarrand/hyperroute/pull/417)).**
+The [plan](docs/PLAN.md#4-the-items) has **175 completed items out of 317**.
+Of the remaining 142, 23 are in progress, 119 are open and none are blocked.
+
+**22 December 2026.** Item 270 is `done 2026-12-22`. [PR #417](https://github.com/lfarrand/hyperroute/pull/417) adds a release package with a manifest to `tools/fab_output_check.py`.
+The manifest gives each file, its hash and its purpose, the board revision, the stackup, the assembly variant and the drill tools.
+If the selected formats drop a feature of the board, the tool lists it and writes no package. You can accept named losses.
+The check fails if the manifest is missing, or if a file is missing, changed or does not agree with the other files.
+The [user guide](docs/USER_GUIDE.md#write-and-check-a-release-package) gives the commands and codes. Routing does not change.
 
 **22 December 2026.** Item 118 is `done 2026-12-20`. [PR #369](https://github.com/lfarrand/hyperroute/pull/369) adds opt-in `--widen-kept NET=UM`.
 The pass widens kept and routed segments in place without moving endpoints or vias, checks exact clearance against foreign copper, pads, holes, keepouts, board edges and DRU rules behind `ImprovementGate`, and writes before/after width metrics and remaining thin runs with layer, coordinates and blocker to `--report`.
@@ -886,8 +892,8 @@ are not done.
 
 ## Order of work
 
-The plan's section 4 gives the reasons and dependencies. 143 items remain
-(`23` in progress, `120` open, `0` blocked).
+The plan's section 4 gives the reasons and dependencies. 142 items remain
+(`23` in progress, `119` open, `0` blocked).
 
 1. Wave 1 covers **17** (`W5` can use the MPS trials), **41** (`C10` / `C11`), **81** (`MC9` synthetic losses, fragment joins and timing), and **82** (`MC10` Track A IBS measurements).
 2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements) and **84** (`GPU2` synthetic screen complete, MPS evaluation remains).
@@ -923,8 +929,8 @@ The plan's section 4 gives the reasons and dependencies. 143 items remain
     Item 247 follows 142 and 246. Item 248 follows 247. Item 249 follows 247. Item 250 follows 246. Item 251 follows 247. Item 253 follows 247. Item 254 follows 306. Items 246, 252 and 255 can start now.
 24. Wave 24 (Phase AH, pin assignment) covers **256**, **257**, **258**, **259**, **260**, **261** and **262**.
     Item 257 follows 256. Item 258 follows 257. Item 259 follows 256. Item 260 follows 256. Item 261 follows 256. Item 262 follows 258. Item 256 can start now.
-25. Wave 25 (Phase AI, manufacture and test) covers **263**, **264**, **265**, **266**, **267**, **268**, **269**, **270**, **271** and **272**.
-    Item 263 follows 142. Item 264 follows 263. Item 265 follows 264. Item 269 follows 142. Item 271 follows 263. Items 266, 267, 268, 270 and 272 can start now.
+25. Wave 25 (Phase AI, manufacture and test) covers **263**, **264**, **265**, **266**, **267**, **268**, **269**, **271** and **272** (item 270 is done).
+    Item 263 follows 142. Item 264 follows 263. Item 265 follows 264. Item 269 follows 142. Item 271 follows 263. Items 266, 267, 268 and 272 can start now.
 26. Wave 26 (Phase AJ, editor and review) covers **273**, **274**, **275**, **276**, **277**, **278**, **279**, **280** and **281**.
     Item 273 follows 92. Item 274 follows 229. Item 275 follows 92. Item 276 follows 171. Item 278 follows 275. Item 279 follows 273. Item 280 follows 135. Items 277 and 281 can start now.
 27. Wave 27 (Phase AK, evaluation and record) covers **282**, **283**, **284**, **285**, **286**, **287**, **288** and **289**.
@@ -963,7 +969,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Test local blockers on the 13 pads where the audit found a full-width exit only without the saved copper.
   - **Open pull requests waiting for merge (14 items):** `92` ([#387](https://github.com/lfarrand/hyperroute/pull/387)), `95` ([#382](https://github.com/lfarrand/hyperroute/pull/382)), `123` ([#317](https://github.com/lfarrand/hyperroute/pull/317)), `131` ([#360](https://github.com/lfarrand/hyperroute/pull/360)), `133` ([#319](https://github.com/lfarrand/hyperroute/pull/319)), `135` ([#384](https://github.com/lfarrand/hyperroute/pull/384)), `137` ([#393](https://github.com/lfarrand/hyperroute/pull/393)), `139` ([#385](https://github.com/lfarrand/hyperroute/pull/385)), `142` ([#324](https://github.com/lfarrand/hyperroute/pull/324)), `144` ([#325](https://github.com/lfarrand/hyperroute/pull/325)), `146` ([#326](https://github.com/lfarrand/hyperroute/pull/326)), `148` ([#327](https://github.com/lfarrand/hyperroute/pull/327)), `149` ([#383](https://github.com/lfarrand/hyperroute/pull/383)) and `171` ([#336](https://github.com/lfarrand/hyperroute/pull/336)).
     The [plan review](docs/PLAN.md#2026-12-22-review-of-the-plan-and-the-next-100-items-phases-ad-to-an-items-218-to-317) gives the state of each pull request and what remains. Item 218 gives the merge order.
-- **Open (120 plan items, `20, 162, 177, 179, 202–317`)**
+- **Open (119 plan items, `20, 162, 177, 179, 202–269, 271–317`)**
   - **20 (`V1` / `V2`).** Item 20 needs the live plugin check in item 7 and both release gates at the proposed tag commit.
   - **Decision 42 (`162`).** Use KiCad 11 only for comparison. The migration requires a change to decision 42.
   - **Phase X (`177, 179`).** Items 177 and 179 can use the private boards. They still need independent reference data.

@@ -50,7 +50,7 @@ LOST_REASONS = {
     "post_machining": "No drill file carries a counterbore or countersink. A comment is not an instruction.",
     "press_fit_pad": "No drill tool has the press-fit attribute at this pad.",
     "stackup_color": "The Gerber job file does not state this colour.",
-    "stackup_material": "The Gerber job file does not state this dielectric material or value.",
+    "stackup_material": "The Gerber job file does not state this dielectric value.",
     "stackup_thickness": "The Gerber job file does not state this layer thickness.",
     "via_capping": "No via protection file has this via.",
     "via_covering": "No via protection file has this via.",
@@ -478,8 +478,12 @@ def _job_color(value: str) -> str:
     return "R{}G{}B{}".format(*(int(part, 16) for part in m.groups())) if m else value
 
 
-def _stackup_features(layers: list[dict[str, Any]], job: dict[str, Any]) -> list[tuple[dict[str, Any], bool]]:
-    """Compare each stated stackup value with the Gerber job file."""
+def _stackup_features(stackup: dict[str, Any], job: dict[str, Any]) -> list[tuple[dict[str, Any], bool]]:
+    """Compare each stated stackup value with the Gerber job file.
+
+    KiCad gives each dielectric an epsilon_r and a loss tangent. They are a requirement only on a board
+    with impedance control.
+    """
     by_class: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for ply in job.get("MaterialStackup") or []:
         if isinstance(ply, dict):
@@ -493,16 +497,17 @@ def _stackup_features(layers: list[dict[str, Any]], job: dict[str, Any]) -> list
         except (TypeError, ValueError):
             return None
 
-    for layer in layers:
+    for layer in stackup["layers"]:
         cls = _stack_class(layer["type"])
         index = seen[cls]
         seen[cls] += 1
         ply = by_class[cls][index] if index < len(by_class[cls]) else {}
         checks = [("stackup_thickness", "thickness_mm", "Thickness")]
         if cls == "dielectric":
-            checks += [("stackup_material", "material", "Material"),
-                       ("stackup_material", "epsilon_r", "DielectricConstant"),
-                       ("stackup_material", "loss_tangent", "LossTangent")]
+            checks.append(("stackup_material", "material", "Material"))
+            if stackup["impedance_control"]:
+                checks += [("stackup_material", "epsilon_r", "DielectricConstant"),
+                           ("stackup_material", "loss_tangent", "LossTangent")]
         checks.append(("stackup_color", "color", "Color"))
         for code, key, job_key in checks:
             value = layer.get(key)
@@ -574,7 +579,7 @@ def compare_intent(board: dict[str, Any], pkg: dict[str, Any]) -> dict[str, list
     results = [(f, _carrier(f, board, pkg)) for f in board["features"]]
     job_names = [n for n, (fmt, _) in pkg["files"].items() if fmt == "gerber-job"]
     results += [(f, job_names if ok else [])
-                for f, ok in _stackup_features(board["stackup"]["layers"], pkg["job"] or {})]
+                for f, ok in _stackup_features(board["stackup"], pkg["job"] or {})]
 
     carried: dict[str, dict[str, Any]] = {}
     lost: dict[str, dict[str, Any]] = {}
@@ -679,9 +684,13 @@ def _load_manifest(path: str) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 
 def _same_function(job: str, own: str) -> bool:
-    """Compare the two spellings of KiCad: `SolderPaste,Top` and `Paste,Top`, `Profile` and `Profile,NP`."""
+    """Compare the two spellings of KiCad: `SolderPaste,Top` and `Paste,Top`, `Profile` and `Profile,NP`.
+
+    The job file also has the one name `Other,User` for `Other,Comment`, `OtherDrawing,Comment` and `Other,ECO1`.
+    """
     job, own = (value.casefold().removeprefix("solder") for value in (job, own))
-    return job == own or (job == "profile" and own.startswith("profile,"))
+    return (job == own or (job == "profile" and own.startswith("profile,"))
+            or (job == "other,user" and own.startswith("other")))
 
 
 def _check_layers(manifest: dict[str, Any], pkg: dict[str, Any]) -> list[dict[str, Any]]:

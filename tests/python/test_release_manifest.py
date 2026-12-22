@@ -167,10 +167,27 @@ class LostIntent(unittest.TestCase):
         layers = [{"name": "F.Mask", "type": "Top Solder Mask", "color": "#0A141EFF"}]
         for stated, carried in (("R10G20B30", True), ("Green", False)):
             job = {"MaterialStackup": [{"Type": "SolderMask", "Color": stated}]}
-            self.assertEqual([ok for _, ok in rm._stackup_features(layers, job)], [carried])
+            stackup = {"layers": layers, "impedance_control": False}
+            self.assertEqual([ok for _, ok in rm._stackup_features(stackup, job)], [carried])
         unreadable = {"MaterialStackup": [{"Type": "Copper", "Thickness": "thin"}]}
         copper = [{"name": "F.Cu", "type": "copper", "thickness_mm": 0.035}]
-        self.assertEqual([ok for _, ok in rm._stackup_features(copper, unreadable)], [False])
+        stackup = {"layers": copper, "impedance_control": False}
+        self.assertEqual([ok for _, ok in rm._stackup_features(stackup, unreadable)], [False])
+
+    def test_dielectric_constant_is_a_requirement_only_with_impedance_control(self):
+        layers = [{"name": "dielectric 1", "type": "core", "material": "FR4", "epsilon_r": 4.5, "loss_tangent": 0.02}]
+        job = {"MaterialStackup": [{"Type": "Dielectric", "Material": "FR4"}]}
+        for controlled, carried in ((False, [True]), (True, [True, False, False])):
+            stackup = {"layers": layers, "impedance_control": controlled}
+            self.assertEqual([ok for _, ok in rm._stackup_features(stackup, job)], carried)
+
+    def test_function_names_of_the_job_file(self):
+        for job, own, same in (
+            ("SolderPaste,Top", "Paste,Top", True), ("Profile", "Profile,NP", True), ("Other,User", "Other,ECO1", True),
+            ("Other,User", "OtherDrawing,Comment", True), ("Other,User", "Copper,L1,Top", False),
+            ("SolderMask,Top", "Soldermask,Bot", False), ("Profile", "Paste,Top", False),
+        ):
+            self.assertIs(rm._same_function(job, own), same, (job, own))
 
     def test_bad_input_is_refused(self):
         with self.assertRaisesRegex(ValueError, "no variant 'Full'"):
@@ -514,8 +531,11 @@ class CommandLine(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("cannot read the exported file x.gbr", err)
 
-    @unittest.skipUnless(ROUTER and shutil.which("kicad-cli"), "hyperroute or kicad-cli is not available")
     def test_live_kicad(self):
+        if not (ROUTER and shutil.which("kicad-cli")):
+            if os.environ.get("KR_REQUIRE_LIVE") == "1":
+                self.fail("hyperroute or kicad-cli is not available")
+            self.skipTest("hyperroute or kicad-cli is not available")
         board = os.path.join(self.tmp, os.path.basename(BOARD))  # kicad-cli writes a .kicad_prl beside the board.
         shutil.copyfile(BOARD, board)
         rc, report, err = self.run_tool(
