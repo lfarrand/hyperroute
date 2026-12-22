@@ -799,7 +799,8 @@ class Live(unittest.TestCase):
         self.assertEqual(r["off_board"]["router_agrees"], True, r["off_board"])
         self.assertEqual((report["connections"], report["connections_routed"], report["connections_off_board"]), (1, 1, 8))
         self.assertEqual(r["router_exit"], 0)  # every pad on the board is joined: complete
-        self.assertEqual(r["score"], {"connections": 1, "routed": 1, "unconnected": 0, "percent": 100.0, "off_board": 8})
+        self.assertEqual(r["score"], {"connections": 1, "routed": 1, "unconnected": 0, "percent": 100.0, "off_board": 8,
+                                      "count_method": {"connections": "pcbnew", "unconnected": "pcbnew"}})
         self.assertEqual(r["off_board"]["connections"], 8)
         self.assertEqual(r["new_violations"], [])
         self.assertEqual(bench.routed_cell(r), "1/1 (8 off-board not counted)")

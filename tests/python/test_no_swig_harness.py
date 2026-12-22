@@ -850,8 +850,17 @@ def _track(x0, y0, x1, y1, net="N"):
     return f'(segment (start {x0} {y0}) (end {x1} {y1}) (width 0.2) (layer "F.Cu") (net "{net}"))'
 
 
-def _via(x, y, net="N"):
-    return f'(via (at {x} {y}) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net "{net}"))'
+def _via(x, y, net="N", options=""):
+    return f'(via (at {x} {y}) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") {options} (net "{net}"))'
+
+
+def _arc(x0, y0, x1, y1, x2, y2):
+    return f'(arc (start {x0} {y0}) (mid {x1} {y1}) (end {x2} {y2}) (width 0.2) (layer "F.Cu") (net "N"))'
+
+
+def _pad(shape, x, y, options="", kind="smd", layers='"F.Cu"'):
+    return (f'(footprint "Q" (layer "F.Cu") (at {x} {y} 30) (property "Reference" "Q1" (at 0 0) (layer "F.SilkS"))'
+            f'(pad "1" {kind} {shape} (at 0 0 30) (size 1 1.6) {options} (layers {layers}) (net "N")))')
 
 
 def _zone(*rects):
@@ -868,11 +877,16 @@ def _graphic(kind, shape, fill, width=0.2):
     return f'({kind} {shape} (stroke (width {width}) (type solid)) {fill} (layer "F.Cu") (net "N"))'
 
 
+_NO_RING = "(remove_unused_layers yes)"
+_TO_RING = _track(0, 0, 2.65, 0) + _track(3.35, 0, 6, 0)
+_FILL_TO_RING = _zone((-1, -1, 2.75, 1)) + _track(3, 0, 6, 0)
+_HALF_ARC = _arc(0, 0, 0.87868, 2.12132, 3, 3)
+
 # (what the copper is, the copper, open connections). Two pads with no copper have one open connection.
 OPEN_CASES = [
     ("nothing", "", 1),
     ("a track that joins the pads", _track(0, 0, 6, 0), 0),
-    ("an arc that joins the pads", '(arc (start 0 0) (mid 3 3) (end 6 0) (width 0.2) (layer "F.Cu") (net "N"))', 0),
+    ("an arc that joins the pads", _arc(0, 0, 3, 3, 6, 0), 0),
     ("a track without a pad", _track(0, 10, 6, 10), 2),
     ("a via without a pad", _via(3, 10), 2),
     ("a track and a via in contact, without a pad", _track(0, 10, 6, 10) + _via(3, 10), 2),
@@ -891,6 +905,44 @@ OPEN_CASES = [
         "gr_poly", "(pts (xy 0.6 -1) (xy 5.4 -1) (xy 5.4 1) (xy 0.6 1))", "(fill yes)", 0.4), 0),
     ("the hole of an open polygon", _graphic(
         "gr_poly", "(pts (xy -2 -2) (xy 8 -2) (xy 8 2) (xy -2 2))", "(fill no)"), 2),
+    # KiCad can remove the ring of a via. A track must then reach the hole, but a zone connects to the ring.
+    ("tracks that reach the ring of a via", _TO_RING + _via(3, 0), 0),
+    ("tracks that reach a removed ring", _TO_RING + _via(3, 0, options=_NO_RING), 2),
+    ("tracks that reach a ring kept on the end layers", _TO_RING + _via(3, 0, options=_NO_RING + "(keep_end_layers yes)"), 0),
+    ("a removed ring in a fill", _FILL_TO_RING + _via(3, 0, options=_NO_RING), 0),
+    ("a removed ring in a fill that must not connect",
+     _FILL_TO_RING + _via(3, 0, options=_NO_RING + "(zone_layer_connections)"), 1),
+    ("a track that reaches the removed ring of a pad", _track(0, 0, 2.55, 0) + _pad(
+        "circle", 3, 0, _NO_RING + "(drill 0.4)", "thru_hole", '"*.Cu"'), 2),
+    # Copper that only touches a pad does not connect.
+    ("a via that touches a rectangle", _via(5.2, 0) + _track(0, 0, 5.2, 0), 1),
+    ("a via that touches a circle", _pad("circle", 3, 10) + _via(3.8, 10), 3),
+    ("a via that overlaps a circle by 10 nm", _pad("circle", 3, 10) + _via(3.79999, 10), 2),
+    ("a via 50 nm from the flat of an oval", _pad("oval", 3, 10) + _via(3.692863, 9.599975), 3),
+    ("a via 50 nm from the flat of a round rectangle", _pad("roundrect", 3, 10, "(roundrect_rratio 0.25)") + _via(3.692863, 9.599975), 3),
+    ("a via 1 um in the flat of a round rectangle",
+     _pad("roundrect", 3, 10, "(roundrect_rratio 0.25)") + _via(3.691956, 9.6005), 2),
+    ("a via at the round corner of a round rectangle", _pad("roundrect", 3, 10, "(roundrect_rratio 0.25)") + _via(3.95, 10.5), 2),
+    ("a via beside a chamfered pad", _pad(
+        "roundrect", 3, 10, "(roundrect_rratio 0) (chamfer_ratio 0.25) (chamfer top_right)") + _via(3.6, 9.6), 2),
+    # Two arcs with one centre connect at a common end, but not across a small gap.
+    ("two arcs with a common end", _HALF_ARC + _arc(3, 3, 5.12132, 2.12132, 6, 0), 0),
+    ("two arcs with a gap of 1 um", _HALF_ARC + _arc(3.001, 3, 5.12132, 2.12132, 6, 0), 1),
+    ("two arcs with one centre that overlap", _HALF_ARC + _arc(2.9, 2.998333, 5.12132, 2.12132, 6, 0), 0),
+    ("two arcs with different centres and a small gap", _HALF_ARC + _arc(3.05, 3, 6, 3, 6, 0), 0),
+    ("two arcs that cross", _arc(0, 0, 3, 3, 6, 0) + _arc(0, 4, 3, 1, 6, 4), 0),
+    ("one arc inside a second arc", _arc(0, 0, 3, 3, 6, 0) + _arc(1, 0.5, 3, 2.5, 5, 0.5), 1),
+    ("a straight track that touches an arc", _arc(0, 0, 3, 3, 6, 0) + _track(3, 3.2, 3, 6), 0),
+    ("a straight track that crosses an arc", _arc(0, 0, 3, 3, 6, 0) + _track(3, 1, 3, 6), 0),
+    ("a straight track beside an arc", _arc(0, 0, 3, 3, 6, 0) + _track(3, 3.21, 3, 6), 1),
+    ("a via on an arc", _arc(0, 0, 3, 3, 6, 0) + _via(3, 3.35), 0),
+    ("a via beside an arc", _arc(0, 0, 3, 3, 6, 0) + _via(3, 3.41), 1),
+    ("an arc whose width only reaches the pads", _arc(0.55, 0, 3, 1, 5.45, 0), 2),
+    ("an arc whose width only reaches a turned pad", _arc(3.6, 10, 5, 11, 6, 10) + _pad("rect", 3, 10), 2),
+    ("an arc in a pad", _arc(2.9, 10, 3, 9.9, 3.1, 10) + _pad("oval", 3, 10), 2),
+    ("a fill on an arc", _arc(0, 0, 3, 3, 6, 0) + _zone((2, 3.05, 4, 5)) + _track(3, 4, 3, 6), 0),
+    ("an arc that is a full circle", _arc(0, 0, 6, 0, 0, 0), 0),
+    ("an arc with almost no curve", _arc(0, 0, 3, 0, 6, 0), 0),
 ]
 
 

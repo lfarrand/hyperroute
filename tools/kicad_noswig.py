@@ -23,6 +23,7 @@ import shutil
 import subprocess
 import tempfile
 import uuid
+from typing import NamedTuple
 
 import session_copper as sc
 
@@ -523,16 +524,180 @@ class _Fill:
                 or any(self.meets_segment(a, b, 0) for a, b in zip(ring, ring[1:] + ring[:1])))
 
 
+def _arc_center(start, mid, end):
+    """The centre of an arc, as KiCad finds it (CalcArcCenter). The three points are rounded to 1 nm, so the
+    centre has an error. If a multiple of 100 nm or 10 nm is in the range of that error, KiCad uses it."""
+    (x1, y1), (x2, y2), (x3, y3) = start, mid, end
+    d = 2 * (x1 * (y2 - y3) + x2 * (y3 - y1) + x3 * (y1 - y2))
+    if d == 0:  # a full circle: the ends are the same point, and the middle is opposite to them
+        return round((x1 + x2) / 2), round((y1 + y2) / 2)
+    s1, s2, s3 = x1 * x1 + y1 * y1, x2 * x2 + y2 * y2, x3 * x3 + y3 * y3
+    cx = (s1 * (y2 - y3) + s2 * (y3 - y1) + s3 * (y1 - y2)) / d
+    cy = (s1 * (x3 - x2) + s2 * (x1 - x3) + s3 * (x2 - x1)) / d
+    try:
+        a, b, unit = (y2 - y1) / (x2 - x1), (y3 - y2) / (x3 - x2), math.sqrt(0.5)
+        err_a = math.hypot(0.5 / (y2 - y1), 0.5 / (x2 - x1))
+        err_b = math.hypot(0.5 / (y3 - y2), 0.5 / (x3 - x2))
+        terms = ((a * b * (y1 - y3), math.hypot(err_a, err_b, unit / (y1 - y3))),
+                 (b * (x1 + x2), math.hypot(err_b, unit / (x1 + x2))),
+                 (-a * (x2 + x3), math.hypot(err_a, unit / (x2 + x3))))
+        err_x = cx * math.hypot(math.hypot(*(value * err for value, err in terms)) / sum(value for value, _ in terms),
+                                math.hypot(b * err_b, a * err_a) / (b - a))
+        run = (x1 + x2) / 2 - cx
+        err_y = math.hypot(run / a * math.hypot(math.sqrt(0.125 + err_x ** 2) / run, err_a), math.sqrt(0.125))
+    except ZeroDivisionError:  # a horizontal or vertical side: KiCad does not look for a round value
+        return round(cx), round(cy)
+    for step in (100, 10):
+        x, y = (math.floor((v + step / 2) / step) * step for v in (cx, cy))
+        if abs(x - cx) < err_x and abs(y - cy) < err_y:
+            return x, y
+    return round(cx), round(cy)
+
+
+class _Arc:
+    """A curved track. The contact rules are those of KiCad 10 (SHAPE_ARC). They are not the same as
+    for a straight track: KiCad rounds each distance to 1 nm, and a segment at exactly the reach connects."""
+
+    def __init__(self, start, mid, end, r):
+        self.start, self.end, self.r = start, end, r
+        self.center = _arc_center(start, mid, end)
+        self.radius = math.dist(start, self.center)
+        sweep = self._angle(end) - self._angle(start)
+        turn = (end[0] - mid[0]) * (start[1] - mid[1]) - (end[1] - mid[1]) * (start[0] - mid[0])
+        if turn > 0 > sweep or start == end:
+            sweep += 360
+        elif turn <= 0 < sweep:
+            sweep -= 360
+        self.first = self._angle(start) % 360
+        self.last = self.first + sweep
+        self.chords = _arc_points_nm(start, mid, end, OFF_BOARD_ARC_NM)
+        if start == end:
+            ring = _circle_polygon_nm(*self.center, self.radius)
+            self.chords = ring + ring[:1]
+
+    def _angle(self, p):
+        return math.atan2(p[1] - self.center[1], p[0] - self.center[0]) / (math.pi / 180)
+
+    def spans(self, p):
+        """Is the direction from the centre to `p` in the arc? The steps are those of KiCad, so that a point
+        at the end of the arc gets the same answer."""
+        angle = self._angle(p) % 360
+        if self.last >= self.first:
+            return (angle if angle >= self.first else angle + 360) <= self.last
+        return (angle if angle <= self.first else angle - 360) >= self.last
+
+    def from_circle(self, p):
+        return abs(self.radius - math.dist(p, self.center))
+
+    def on_circle(self, p):
+        """The point of the full circle in the direction of `p`."""
+        angle = math.radians(self._angle(p))
+        return (self.center[0] + self.radius * math.cos(angle), self.center[1] + self.radius * math.sin(angle))
+
+    def meets_segment(self, a, b, r):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        length = math.hypot(dx, dy)
+
+        def along(p):
+            return ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / length ** 2 if length else 0.0
+
+        middle = along(self.center)
+        height = math.dist(self.center, (a[0] + middle * dx, a[1] + middle * dy))
+        places = [0.0, 1.0, *(max(0.0, min(1.0, t)) for t in (middle, along(self.start), along(self.end)))]
+        if length and height < self.radius:
+            half = math.sqrt(self.radius ** 2 - height ** 2) / length
+            places += [t for t in (middle - half, middle + half) if 0 <= t <= 1]
+        points = [(a[0] + t * dx, a[1] + t * dy) for t in places]
+        return any(round(self.from_circle(p) if self.spans(p) else min(math.dist(p, self.start),
+                                                                       math.dist(p, self.end))) <= self.r + r
+                   for p in points)
+
+    def meets_ring(self, ring):
+        sides = list(zip(ring, ring[1:] + ring[:1]))
+        if len(ring) == 4 and all(c[0] == d[0] or c[1] == d[1] for c, d in sides):
+            # For a rectangle that is not turned, KiCad ignores the width of the arc.
+            return any(self.meets_segment(c, d, -self.r) for c, d in sides)
+        return _point_in_ring(self.start, ring) or any(self.meets_segment(c, d, 0) for c, d in sides)
+
+    def meets_circle(self, center, r):
+        if any(self.spans(p) for p in _circle_crossings(self.center, self.radius, center, r)):
+            return True
+        return any(abs(math.dist(p, center) - r) < self.r
+                   for p in (self.start, self.end, self.on_circle(center)) if self.spans(p))
+
+    def meets_arc(self, other):
+        ends, other_ends = (self.start, self.end), (other.start, other.end)
+        reach = self.r + other.r
+        best = min(math.dist(p, q) for p in ends for q in other_ends)
+        if best == 0:
+            return True
+        one_center = math.dist(self.center, other.center) < round(min(self.radius, other.radius) / 1000)
+        for points, arc in ((ends, other), (other_ends, self)):
+            for p in points:
+                if arc.spans(p):
+                    best = arc.from_circle(p)
+                    if one_center or round(best) == 0:
+                        return round(best) <= reach
+        # Arcs with one centre that do not overlap: KiCad does not add the widths. A small gap is open.
+        if one_center:
+            return False
+        if any(self.spans(p) and other.spans(p)
+               for p in _circle_crossings(self.center, self.radius, other.center, other.radius)):
+            return True
+        near, other_near = self.on_circle(other.center), other.on_circle(self.center)
+        if self.spans(near) and other.spans(other_near):
+            best = min(best, math.dist(near, other_near))
+        elif other.spans(other_near):
+            best = min(best, *(math.dist(p, other_near) for p in ends))
+        elif self.spans(near):
+            best = min(best, *(math.dist(p, near) for p in other_ends))
+        return round(best) <= reach
+
+
+def _circle_crossings(a, ra, b, rb):
+    """The points where two circles cross."""
+    d = math.dist(a, b)
+    if d == 0 or d > ra + rb or d < abs(ra - rb):
+        return []
+    along = (d * d + ra * ra - rb * rb) / (2 * d)
+    side = math.sqrt(max(0.0, ra * ra - along * along))
+    ux, uy = (b[0] - a[0]) / d, (b[1] - a[1]) / d
+    return [(a[0] + along * ux - s * uy, a[1] + along * uy + s * ux) for s in (side, -side)]
+
+
+def _track_copper(track):
+    """The (kind, shape) of a track. KiCad treats an arc with almost no curve as a straight track."""
+    start, end, r = track["start_nm"], track["end_nm"], track["width_nm"] / 2.0
+    if track["kind"] == "arc":
+        mid = track["mid_nm"]
+        (ax, ay), (bx, by) = ((q[0] - p[0], q[1] - p[1]) for p, q in ((start, mid), (mid, end)))
+        if abs(ax * by - ay * bx) > math.hypot(ax, ay) or ax * bx + ay * by <= 0 and start != mid != end:
+            return "arc", _Arc(start, mid, end, r)
+    return "round", (start, end, r)
+
+
 def _copper_meets(kind_a, a, kind_b, b):
     """Do two copper shapes on one layer connect? The kinds are "round" (start, end, radius),
-    "polys" (rings) and "fill" (a _Fill). A via is a "round" of no length."""
-    if kind_a == "fill" and kind_b == "fill":
-        return a.meets_ring(b.ring) if len(a.ring) > len(b.ring) else b.meets_ring(a.ring)
-    if kind_b == "fill" or (kind_b == "round" and kind_a == "polys"):
+    "arc" (an _Arc), "polys" (rings), "parts" (a list of kinds and shapes) and "fill" (a _Fill).
+    A via is a "round" of no length."""
+    order = ("parts", "fill", "arc", "round", "polys")
+    if order.index(kind_a) > order.index(kind_b):
         kind_a, a, kind_b, b = kind_b, b, kind_a, a
+    if kind_a == "parts":
+        return any(_copper_meets(kind, shape, kind_b, b) for kind, shape in a)
     if kind_a == "fill":
+        if kind_b == "fill":
+            return a.meets_ring(b.ring) if len(a.ring) > len(b.ring) else b.meets_ring(a.ring)
+        if kind_b == "arc":
+            return a.contains(b.start) or any(a.meets_segment(p, q, b.r) for p, q in zip(b.chords, b.chords[1:]))
         if kind_b == "round":
             return a.contains(b[0]) or a.meets_segment(*b)
+        return any(a.meets_ring(ring) for ring in b)
+    if kind_a == "arc":
+        if kind_b == "arc":
+            return a.meets_arc(b)
+        if kind_b == "round":
+            return a.meets_circle(b[0], b[2]) if b[0] == b[1] else a.meets_segment(*b)
         return any(a.meets_ring(ring) for ring in b)
     if kind_a == "polys":
         return _poly_distance_within(a, b, 0)
@@ -542,6 +707,31 @@ def _copper_meets(kind_a, a, kind_b, b):
     return any(_point_in_ring(start, ring)
                or any(_meets(_seg_seg_dist(start, end, c, d), r) for c, d in zip(ring, ring[1:] + ring[:1]))
                for ring in b)
+
+
+def _pad_parts(kind, w_nm, h_nm, rratio, center, rot_deg):
+    """The pad outline in the parts that KiCad uses for contact: a straight-sided core and round segments.
+
+    The polygons of _parse_pad_shapes go around the true outline. They are up to OFF_BOARD_ARC_NM
+    too large, so that copper which only touches the pad would connect."""
+    hw, hh = int(w_nm) // 2, int(h_nm) // 2
+
+    def at(x, y):
+        rx, ry = kicad_rotate(x, y, rot_deg)
+        return int(round(center[0] + rx)), int(round(center[1] + ry))
+
+    if kind == "circle" or (kind == "oval" and hw == hh):
+        return [("round", (center, center, hw))]
+    if kind == "oval":
+        r = min(hw, hh)
+        return [("round", (at(r - hw, r - hh), at(hw - r, hh - r), r))]
+    r = int(round(min(w_nm, h_nm) * max(0.0, min(0.5, rratio)))) if kind == "roundrect" else 0
+    hw, hh = hw - r, hh - r
+    if r and hw < 100 and hh < 100:
+        return [("round", (center, center, r))]
+    ring = [at(-hw, -hh), at(hw, -hh), at(hw, hh), at(-hw, hh)]
+    sides = zip(ring, ring[1:] + ring[:1]) if r else ()
+    return [("polys", [ring]), *(("round", (a, b, r)) for a, b in sides)]
 
 
 # ---------------------------------------------------------------------------
@@ -737,6 +927,7 @@ def _parse_pad_shapes(pad_node, pad_x, pad_y, pad_rot, max_err_nm=OFF_BOARD_ARC_
     chamfers = tuple(c.value for c in chamf_node.items[1:] if not c.is_list) if chamf_node is not None else ()
 
     polys = []
+    parts = []  # see _pad_parts()
     dsn_shapes = []  # list of ("circle", d_um, dx_um, dy_um) | ("rect", x0, y0, x1, y1) | ("path", w, x0, y0, x1, y1) | ("polygon", [(x, y)...])
 
     def add_primitive_shape(kind, local_w, local_h, local_cx=0, local_cy=0):
@@ -745,6 +936,8 @@ def _parse_pad_shapes(pad_node, pad_x, pad_y, pad_rot, max_err_nm=OFF_BOARD_ARC_
         cy_l = off_y + local_cy
         rx_c, ry_c = kicad_rotate(cx_l, cy_l, pad_rot)
         wcx, wcy = int(round(pad_x + rx_c)), int(round(pad_y + ry_c))
+        if kind != "trapezoid" and not (kind == "roundrect" and chamfers):
+            parts.extend(_pad_parts(kind, local_w, local_h, rratio, (wcx, wcy), pad_rot))
         if kind == "circle":
             poly = _circle_polygon_nm(wcx, wcy, local_w / 2.0, max_err_nm, outside=True)
             if poly:
@@ -783,6 +976,8 @@ def _parse_pad_shapes(pad_node, pad_x, pad_y, pad_rot, max_err_nm=OFF_BOARD_ARC_
             wpts = _transform_local_pts_nm([(x + cx_l, y + cy_l) for x, y in local], pad_x, pad_y, pad_rot)
             if wpts:
                 polys.append(wpts)
+                if chamfers:
+                    parts.append(("polys", [wpts]))
                 rel_um = [((px - pad_x) / 1000.0, -(py - pad_y) / 1000.0) for px, py in wpts]
                 dsn_shapes.append(("polygon", rel_um))
         elif kind == "trapezoid":
@@ -793,6 +988,7 @@ def _parse_pad_shapes(pad_node, pad_x, pad_y, pad_rot, max_err_nm=OFF_BOARD_ARC_
             local = [(-hw - dy, -hh - dx), (hw + dy, -hh + dx), (hw - dy, hh - dx), (-hw + dy, hh + dx)]
             wpts = _transform_local_pts_nm([(x + cx_l, y + cy_l) for x, y in local], pad_x, pad_y, pad_rot)
             polys.append(wpts)
+            parts.append(("polys", [wpts]))
             rel_um = [((px - pad_x) / 1000.0, -(py - pad_y) / 1000.0) for px, py in wpts]
             dsn_shapes.append(("polygon", rel_um))
 
@@ -815,6 +1011,7 @@ def _parse_pad_shapes(pad_node, pad_x, pad_y, pad_rot, max_err_nm=OFF_BOARD_ARC_
                     if len(lpts) >= 3:
                         wpts = _transform_local_pts_nm([(x + off_x, y + off_y) for x, y in lpts], pad_x, pad_y, pad_rot)
                         polys.append(wpts)
+                        parts.append(("polys", [wpts]))
                         rel_um = [((px - pad_x) / 1000.0, -(py - pad_y) / 1000.0) for px, py in wpts]
                         dsn_shapes.append(("polygon", rel_um))
                 elif pr.head == "gr_line":
@@ -827,6 +1024,7 @@ def _parse_pad_shapes(pad_node, pad_x, pad_y, pad_rot, max_err_nm=OFF_BOARD_ARC_
                         bx, by = kicad_rotate(b[0], b[1], pad_rot)
                         pa = (int(round(pad_x + ax)), int(round(pad_y + ay)))
                         pb = (int(round(pad_x + bx)), int(round(pad_y + by)))
+                        parts.append(("round", (pa, pb, w / 2.0)))
                         cpoly = _capsule_polygon_nm(pa, pb, max(w, 1000) / 2.0, max_err_nm)
                         if cpoly:
                             polys.append(cpoly)
@@ -847,6 +1045,7 @@ def _parse_pad_shapes(pad_node, pad_x, pad_y, pad_rot, max_err_nm=OFF_BOARD_ARC_
                                  (x1 + off_x, y1 + off_y), (x0 + off_x, y1 + off_y)]
                         wpts = _transform_local_pts_nm(local, pad_x, pad_y, pad_rot)
                         polys.append(wpts)
+                        parts.append(("polys", [wpts]))
                         rel_um = [((px - pad_x) / 1000.0, -(py - pad_y) / 1000.0) for px, py in wpts]
                         dsn_shapes.append(("polygon", rel_um))
     else:
@@ -880,6 +1079,7 @@ def _parse_pad_shapes(pad_node, pad_x, pad_y, pad_rot, max_err_nm=OFF_BOARD_ARC_
         "drill_nm": (drill_w, drill_h),
         "hole_seg": hole_seg,
         "polys": polys,
+        "parts": parts,
         "bbox": _bbox_of_polys(polys),
         "dsn_shapes": dsn_shapes,
     }
@@ -2508,35 +2708,78 @@ def via_layers(board, via):
     return copper[min(ends):max(ends) + 1] if ends else copper
 
 
+def _bare_layers(node, layers):
+    """(layers where KiCad can remove the ring, layers of these that no zone connects to) of a via or pad."""
+    def on(name):
+        option = node.find(name)
+        return option is not None and option.atom(1, "yes") != "no"
+
+    if not on("remove_unused_layers") and not on("start_end_only"):
+        return frozenset(), frozenset()
+    bare = frozenset(layers[1:-1] if on("keep_end_layers") or on("start_end_only") else layers)
+    zones = node.find("zone_layer_connections")
+    if zones is None:
+        return bare, frozenset()
+    return bare, bare - {layer.value for layer in zones.items[1:] if not layer.is_list}
+
+
+class _Copper(NamedTuple):
+    """One item of _copper_clusters(). On its `bare` layers KiCad can remove the ring: tracks, vias and
+    pads connect only to the `hole` there, and a zone connects to the full ring except on `no_zone` layers."""
+    layers: frozenset
+    kind: str
+    shape: object
+    box: tuple
+    owner: dict
+    hole: tuple = None
+    bare: frozenset = frozenset()
+    no_zone: frozenset = frozenset()
+
+    def meets(self, other, layers):
+        if "fill" in (self.kind, other.kind):
+            return (not layers <= self.no_zone | other.no_zone
+                    and _copper_meets(self.kind, self.shape, other.kind, other.shape))
+        return any(_copper_meets(*(("round", self.hole) if a else (self.kind, self.shape)),
+                                 *(("round", other.hole) if b else (other.kind, other.shape)))
+                   for a, b in {(layer in self.bare, layer in other.bare) for layer in layers})
+
+
 def _copper_clusters(board, excluded_pad_indices=frozenset(), links=None):
     """Group the copper of each net by contact: {net: (pad indices, items, clusters)}.
 
-    An item is (layers, kind, shape, box, owner). The pads are the first items of a net, in the
-    order of the pad indices. A cluster is a list of item indices, in order. With a `links`
-    list, leave out zones and graphics, and add each pair of owners in direct contact.
+    An item is a _Copper. The pads are the first items of a net, in the order of the pad indices.
+    A cluster is a list of item indices, in order. With a `links` list, leave out zones and graphics,
+    and add each pair of owners in direct contact.
     """
     nets = defaultdict(lambda: ([], []))
 
-    def add(net, layers, kind, shape, box, owner):
-        nets[net][1].append((frozenset(layers), kind, shape, box, owner))
+    def add(net, layers, *copper):
+        nets[net][1].append(_Copper(frozenset(layers), *copper))
 
-    def add_round(owner, layers, a, b, r):
-        add(owner["net"], layers, "round", (a, b, r),
-            (min(a[0], b[0]) - r, min(a[1], b[1]) - r, max(a[0], b[0]) + r, max(a[1], b[1]) + r), owner)
+    def round_box(a, b, r):
+        return min(a[0], b[0]) - r, min(a[1], b[1]) - r, max(a[0], b[0]) + r, max(a[1], b[1]) + r
 
     for idx, pad in enumerate(board["pads"]):
         if idx not in excluded_pad_indices and pad["net"] and pad["cu_layers"] and pad["shape"]["polys"]:
             nets[pad["net"]][0].append(idx)
-            add(pad["net"], pad["cu_layers"], "polys", pad["shape"]["polys"], pad["shape"]["bbox"], pad)
+            hole, bare = pad["shape"]["hole_seg"], ()
+            if hole and pad["type"] == "thru_hole":
+                hole, bare = (*hole[1:], hole[0] / 2.0), _bare_layers(pad["node"], pad["cu_layers"])
+            add(pad["net"], pad["cu_layers"], "parts", pad["shape"]["parts"], pad["shape"]["bbox"], pad, hole, *bare)
     for tr in board["tracks"]:
         if tr["net"]:
-            pts = ([tr["start_nm"], tr["end_nm"]] if tr["kind"] == "segment" else
-                   _arc_points_nm(tr["start_nm"], tr["mid_nm"], tr["end_nm"], OFF_BOARD_ARC_NM))
-            for a, b in zip(pts, pts[1:]):
-                add_round(tr, [tr["layer"]], a, b, tr["width_nm"] / 2.0)
+            kind, shape = _track_copper(tr)
+            box = round_box(*shape) if kind == "round" else _bbox_of_polys([shape.chords])
+            if kind == "arc":
+                margin = shape.r + OFF_BOARD_ARC_NM
+                box = round_box(box[:2], box[2:], margin)
+            add(tr["net"], [tr["layer"]], kind, shape, box, tr)
     for via in board["vias"]:
         if via["net"]:
-            add_round(via, via_layers(board, via), via["pos_nm"], via["pos_nm"], via["size_nm"] / 2.0)
+            at, layers = via["pos_nm"], via_layers(board, via)
+            shape = (at, at, via["size_nm"] / 2.0)
+            add(via["net"], layers, "round", shape, round_box(*shape), via, (at, at, via["drill_nm"] / 2.0),
+                *_bare_layers(via["node"], layers))
     if links is None:
         for shape in board["shapes"]:
             if shape["polys"]:
@@ -2558,22 +2801,23 @@ def _copper_clusters(board, excluded_pad_indices=frozenset(), links=None):
             return x
 
         active = []
-        for i in sorted(range(len(items)), key=lambda k: items[k][3][0]):
-            layers, kind, shape, box, owner = items[i]
-            active = [j for j in active if items[j][3][2] >= box[0]]
+        for i in sorted(range(len(items)), key=lambda k: items[k].box[0]):
+            item = items[i]
+            active = [j for j in active if items[j].box[2] >= item.box[0]]
             for j in active:
                 other = items[j]
-                if not _boxes_overlap_nm(box, other[3]) or not (layers & other[0]):
+                layers = item.layers & other.layers
+                if not layers or not _boxes_overlap_nm(item.box, other.box):
                     continue
                 if links is None and find(i) == find(j):
                     continue
                 # KiCad does not connect the islands of one zone to each other.
-                if owner is other[4] and kind == "fill":
+                if item.owner is other.owner and item.kind == "fill":
                     continue
-                if _copper_meets(kind, shape, other[1], other[2]):
+                if item.meets(other, layers):
                     parent[find(j)] = find(i)
-                    if links is not None and owner is not other[4]:
-                        links.append((owner, other[4]))
+                    if links is not None:
+                        links.append((item.owner, other.owner))
             active.append(i)
 
         clusters = defaultdict(list)
@@ -2604,16 +2848,15 @@ def open_connections(board, excluded_pad_indices=frozenset()):
     that touches no pad is a piece. A zone island that touches nothing is not: KiCad leaves
     it out of the ratsnest.
 
-    Two KiCad 10 details are not repeated here. KiCad does not join two arcs with one centre
-    that meet only at their ends. It moves a via or track that touches copper of another net to
-    that net. HyperRoute writes neither.
+    One KiCad 10 detail is not repeated here. If a via or track touches copper of a second net and
+    no pad of its own net, KiCad counts it on the second net. Such a board has a short circuit.
     """
     for shape in board["shapes"]:
         if not shape["polys"]:
             raise ValueError(f"cannot count connections: no outline for a {shape['node'].head} on net {shape['net']}")
     total = 0
     for _, items, clusters in _copper_clusters(board, excluded_pad_indices).values():
-        pieces = sum(len(cluster) > 1 or items[cluster[0]][1] != "fill" for cluster in clusters)
+        pieces = sum(len(cluster) > 1 or items[cluster[0]].kind != "fill" for cluster in clusters)
         total += max(0, pieces - 1)
     return total
 
