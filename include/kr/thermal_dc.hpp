@@ -433,6 +433,12 @@ struct DcViaResult {
     double current_a = 0.0;
     double current_density_a_mm2 = 0.0;
     double voltage_drop_v = 0.0;
+    // Sum of the barrel resistance between adjacent copper layers, at the solved temperature.
+    double barrel_resistance_ohm = 0.0;
+    // One value for each pair of adjacent layers from top_layer to bot_layer.
+    // Positive current flows toward bot_layer. Empty if the solver has no barrel for this via.
+    // `current_a` is the largest magnitude in this list.
+    std::vector<double> interval_current_a{};
 };
 
 struct DcNetSolveResult {

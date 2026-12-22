@@ -2109,6 +2109,15 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
         o << "  \"net_bounds\": " << format_net_bounds_json(res.board_audit.net_bounds) << ",\n";
     if (!res.board_audit.vmin_signoff.empty())
         o << "  \"vmin_signoff\": " << format_vmin_signoff_list_json(res.board_audit.vmin_signoff) << ",\n";
+    if (!res.board_audit.vmin_signoff.empty()) {
+        o << "  \"via_currents\": [";
+        for (std::size_t i = 0; i < res.board_audit.vmin_signoff.size(); ++i) {
+            const auto& vc = res.board_audit.vmin_signoff[i];
+            o << (i ? "," : "") << "{\"case\":" << json_escape(vc.name)
+              << ",\"nets\":" << format_via_current_list_json(vc.via_currents) << "}";
+        }
+        o << "],\n";
+    }
     if (!res.board_audit.sense_tap_audit.empty())
         o << "  \"sense_tap_audit\": " << format_sense_tap_audit_json(res.board_audit.sense_tap_audit) << ",\n";
     o << "  \"pcb_modified\": " << (res.pcb_modified ? "true" : "false") << ",\n";
@@ -2745,6 +2754,7 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "<h2>Power-Rail V_min Sign-Off</h2>\n<div class=\"panel\">\n";
         for (const auto& vc : res.board_audit.vmin_signoff) {
             o << render_vmin_signoff_html(vc) << "\n";
+            for (const auto& vias : vc.via_currents) o << render_via_current_html(vias) << "\n";
         }
         o << "</div>\n";
     }

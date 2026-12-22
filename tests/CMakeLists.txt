@@ -30,6 +30,7 @@ add_executable(kr_tests
   test_thermal_validation.cpp
   test_thermal_verification.cpp
   test_thermal_sublayers.cpp
+  test_via_current.cpp
   test_vmin_signoff.cpp
   test_pin_voltage_limits.cpp
   test_sense_tap.cpp

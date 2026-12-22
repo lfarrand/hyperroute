@@ -55,6 +55,7 @@ add_library(kr_core STATIC
   src/thermal_validation.cpp
   src/dc_cases.cpp
   src/pin_voltage_limits.cpp
+  src/via_current.cpp
   src/vmin_signoff.cpp
   src/sense_tap.cpp
   src/length_match.cpp
