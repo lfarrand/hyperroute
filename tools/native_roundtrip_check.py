@@ -1983,7 +1983,7 @@ def summarize_drc_json(drc_data: dict[str, Any]) -> dict[str, Any]:
         "violations_total": len(violations),
         "errors": errors,
         "warnings": warnings,
-        "unconnected_count": len(unconnected),
+        "unconnected_count": _noswig().open_count(unconnected),
         "violation_types": dict(sorted(by_type.items())),
     }
 

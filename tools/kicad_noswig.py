@@ -2618,11 +2618,15 @@ def open_connections(board, excluded_pad_indices=frozenset()):
     return total
 
 
+def open_count(listed):
+    """The length of KiCad's `unconnected_items` list, or None if KiCad can have cut the list short."""
+    return len(listed) if len(listed) < DRC_UNCONNECTED_CAP else None
+
+
 def _listed_opens(report_path):
-    """The number of open connections in a DRC report, or None if KiCad can have cut the list short."""
+    """open_count() of the list in a DRC report."""
     with open(report_path, encoding="utf-8") as f:
-        listed = len(json.load(f).get("unconnected_items", []))
-    return listed if listed < DRC_UNCONNECTED_CAP else None
+        return open_count(json.load(f).get("unconnected_items", []))
 
 
 def _opens_past_cap(board, excluded_pad_indices=frozenset()):

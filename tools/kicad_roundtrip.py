@@ -1637,7 +1637,7 @@ def drc(board_path, report=None, refill=False, all_track_errors=False,
     else:
         error_violations = raw_violations
     opens = data.get("unconnected_items", [])
-    truncated = len(opens) >= _noswig().DRC_UNCONNECTED_CAP
+    open_count = _noswig().open_count(opens)
     by_type = {}
     for v in error_violations:
         by_type[v["type"]] = by_type.get(v["type"], 0) + 1
@@ -1647,8 +1647,8 @@ def drc(board_path, report=None, refill=False, all_track_errors=False,
         "clearances": ([v for v in error_violations if v["type"] == "clearance"]
                        if data.get("coordinate_units") == "mm" else None),
         "signatures": [violation_signature(v) for v in error_violations],
-        "unconnected": None if truncated else len(opens),
-        "unconnected_truncated": truncated,
+        "unconnected": open_count,
+        "unconnected_truncated": open_count is None,
         "unconnected_nets": open_nets(opens),
         "report": report,
     }

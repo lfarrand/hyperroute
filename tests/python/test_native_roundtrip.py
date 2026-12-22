@@ -905,6 +905,8 @@ class OfflineSyntheticSchemaAndParityTests(unittest.TestCase):
             self.assertEqual(res["original"]["errors"], 1)
             self.assertEqual(res["original"]["warnings"], 1)
             self.assertEqual(res["original"]["unconnected_count"], 1)
+            # KiCad can cut a list of 499 short, so it gives no count.
+            self.assertIsNone(nrc.summarize_drc_json({"unconnected_items": [{}] * 499})["unconnected_count"])
 
             bad_drc = {"violations": [], "unconnected_items": []}
             calls = [sample_drc, bad_drc]

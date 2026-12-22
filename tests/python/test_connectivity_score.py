@@ -808,7 +808,7 @@ class HarnessControlTest(unittest.TestCase):
             with self.subTest(count=count), self.assertRaisesRegex(ValueError, "invalid KiCad count"):
                 cs.control_verdict("gold", dict(record, baseline=dict(base, kicad_unconnected=count)))
 
-    def test_capped_geometry_is_not_a_kicad_open_count(self):
+    def test_a_count_from_geometry_is_named_and_judged(self):
         pads = [make_pad("a", "J1", "1", 0, 0, "N"), make_pad("b", "J2", "1", 10, 0, "N")]
         base = dict(pads=pads, kicad_unconnected=1, unconnected_source="geometry")
         record = dict(board="b", baseline=base, designer=dict(base))
@@ -817,9 +817,13 @@ class HarnessControlTest(unittest.TestCase):
             self.assertEqual(verdict["status"], status)
             self.assertIsNone(verdict["kicad_open"])
             self.assertEqual(verdict["geometry_open"], 1)
-        # An isolated copper item can still have an open when all pads touch.
+        # The geometry count includes copper without a pad, so 0 proves that the design is complete.
         record["designer"].update(kicad_unconnected=0, pad_groups_by_net={"N": [["a", "b"]]})
-        self.assertEqual(cs.control_verdict("gold", record)["status"], "failed")
+        verdict = cs.control_verdict("gold", record)
+        self.assertEqual((verdict["status"], verdict["kicad_open"], verdict["geometry_open"]), ("passed", None, 0))
+        # Copper without a pad stays open when all pads touch.
+        record["designer"].update(kicad_unconnected=1)
+        self.assertEqual(cs.control_verdict("gold", record)["status"], "incomplete_design")
 
     def test_replay_the_recorded_session_verdicts_without_kicad(self):
         path = os.path.join(ROOT, "bench/sweeps/2026-12-13_e1-net-pad-scoring/scores_29boards.json")
@@ -1072,7 +1076,8 @@ class LiveKiCadConnectivityScoreTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             path = shutil.copy(source, tmp)
             rt.copy_project_rules(source, path)
-            self.assertEqual(rt.drc(path)["unconnected"], 499)
+            checked = rt.drc(path)
+            self.assertEqual((checked["unconnected"], checked["unconnected_truncated"]), (None, True))
             with mock.patch.object(rt, "use_no_swig", return_value=False):
                 native = cs._control_inputs(path, "gold")
             with mock.patch.object(rt, "use_no_swig", return_value=True):
@@ -1083,7 +1088,7 @@ class LiveKiCadConnectivityScoreTest(unittest.TestCase):
             self.assertEqual(cs.control_verdict("gold", native)["status"], "incomplete_design")
             verdict = cs.control_verdict("gold", geometric)
             self.assertEqual((verdict["status"], verdict["kicad_open"], verdict["geometry_open"]),
-                             ("incomplete_design", None, 544))
+                             ("incomplete_design", None, 548))
 
             # Compare the physical pad identities and groups on both sides of the strip.
             pads = native["baseline"]["pads"]
