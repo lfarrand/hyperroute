@@ -259,7 +259,7 @@ class Shorts(unittest.TestCase):
 class CommandLine(unittest.TestCase):
     def row(self, *differences):
         same = {"same": 1, "kicad": 1, "klayout": 1}
-        return {"board": "b", "copper_layers": 2, "pads": 3, "opens": [], "shorts": [],
+        return {"board": "b", "copper_layers": 2, "pads": 3, "opens": [], "shorts": [], "no_copper": [],
                 "kicad": {"opens": same, "shorts": same, "differences": list(differences)}}
 
     def run_with(self, *results, argv=()):
@@ -278,6 +278,13 @@ class CommandLine(unittest.TestCase):
         self.assertIn("| `b` | 2 | 3 | 1 / 1 / 1 | 1 / 1 / 1 | 1 | 1 |", out)
         self.assertIn("short, only in klayout: `A, B`. Copper without a net", out)
         self.assertIn("open, only in kicad: `A`. No cause is known.", out)
+
+    def test_an_item_without_copper_is_a_failure(self):
+        # A net with one pad cannot be open, so the comparison with KiCad does not show this.
+        row = {**self.row(), "no_copper": [{"item": "R1-1", "net": "A"}]}
+        code, out, _, _ = self.run_with(row)
+        self.assertEqual(code, 1)
+        self.assertIn("- `b`: the files have no copper at `R1-1` (net `A`).", out)
 
     def test_a_board_that_fails_does_not_hide_the_others(self):
         code, out, err, _ = self.run_with(nc.CheckError("no layer"), self.row())

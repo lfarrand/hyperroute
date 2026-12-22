@@ -1,8 +1,12 @@
 # HyperRoute: status
 
-**2026-12-22, after [#369](https://github.com/lfarrand/hyperroute/pull/369) (`4089c254`), item 131 ([PR #360](https://github.com/lfarrand/hyperroute/pull/360)).**
-The [plan](docs/PLAN.md#4-the-items) has **175 completed items out of 317**.
-Of the remaining 142, 22 are in progress, 120 are open and none are blocked.
+**2026-12-22, after [#360](https://github.com/lfarrand/hyperroute/pull/360) (`78c4c314`), item 310 ([PR #421](https://github.com/lfarrand/hyperroute/pull/421)).**
+The [plan](docs/PLAN.md#4-the-items) has **176 completed items out of 317**.
+Of the remaining 141, 22 are in progress, 119 are open and none are blocked.
+
+**22 December 2026.** Item 310 is `done 2026-12-22`. [PR #421](https://github.com/lfarrand/hyperroute/pull/421) adds `tools/netlist_check.py`, a second netlist check that uses KLayout and not the KiCad DRC.
+On the [29 routed boards](bench/sweeps/2026-12-22_item310-netlist-check/README.md), KLayout and KiCad find the same 818 opens.
+The 5 differences in the shorts have stated causes. The new `netlist-gate` workflow runs each week and is not a required check.
 
 **22 December 2026.** Item 131 is `done 2026-12-20`. [PR #360](https://github.com/lfarrand/hyperroute/pull/360) adds
 opt-in `--bus-lane-orders` to try five deterministic lane orders per bus cluster within an
@@ -896,8 +900,8 @@ are not done.
 
 ## Order of work
 
-The plan's section 4 gives the reasons and dependencies. 142 items remain
-(`22` in progress, `120` open, `0` blocked).
+The plan's section 4 gives the reasons and dependencies. 141 items remain
+(`22` in progress, `119` open, `0` blocked).
 
 1. Wave 1 covers **17** (`W5` can use the MPS trials), **41** (`C10` / `C11`), **81** (`MC9` synthetic losses, fragment joins and timing), and **82** (`MC10` Track A IBS measurements).
 2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements) and **84** (`GPU2` synthetic screen complete, MPS evaluation remains).
@@ -925,8 +929,8 @@ The plan's section 4 gives the reasons and dependencies. 142 items remain
     Item 292 follows 123 and 148. Item 293 follows 231. Item 294 follows 81 and 95. Item 295 follows 92. Item 297 follows 296. Item 298 follows 82. Items 290, 291 and 296 can start now.
 20. Wave 20 (Phase AM, placement and physics) covers **299**, **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307** and **308**.
     Item 300 follows 299. Item 301 follows 96. Items 299, 302, 303, 304, 305, 306, 307 and 308 can start now.
-21. Wave 21 (Phase AN, inputs and verification) covers **309**, **310**, **311**, **312**, **313**, **314**, **315**, **316** and **317**.
-    Item 316 follows 137. Items 309, 310, 311, 312, 313, 314, 315 and 317 can start now.
+21. Wave 21 (Phase AN, inputs and verification) covers **309**, **311**, **312**, **313**, **314**, **315**, **316** and **317**.
+    Item 310 is done. Item 316 follows 137. Items 309, 311, 312, 313, 314, 315 and 317 can start now.
 22. Wave 22 (Phase AF, free-angle studies) covers **238**, **239**, **240**, **241**, **242**, **243**, **244** and **245**.
     Item 240 follows 227 and 239. Item 241 follows 240. Item 242 follows 139 and 239. Item 243 follows 242 and 315. Item 244 follows 239. Item 245 follows 240. Items 238 and 239 can start now.
 23. Wave 23 (Phase AG, insulation and high current) covers **246**, **247**, **248**, **249**, **250**, **251**, **252**, **253**, **254** and **255**.
@@ -973,7 +977,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Test local blockers on the 13 pads where the audit found a full-width exit only without the saved copper.
   - **Open pull requests waiting for merge (13 items):** `92` ([#387](https://github.com/lfarrand/hyperroute/pull/387)), `95` ([#382](https://github.com/lfarrand/hyperroute/pull/382)), `123` ([#317](https://github.com/lfarrand/hyperroute/pull/317)), `133` ([#319](https://github.com/lfarrand/hyperroute/pull/319)), `135` ([#384](https://github.com/lfarrand/hyperroute/pull/384)), `137` ([#393](https://github.com/lfarrand/hyperroute/pull/393)), `139` ([#385](https://github.com/lfarrand/hyperroute/pull/385)), `142` ([#324](https://github.com/lfarrand/hyperroute/pull/324)), `144` ([#325](https://github.com/lfarrand/hyperroute/pull/325)), `146` ([#326](https://github.com/lfarrand/hyperroute/pull/326)), `148` ([#327](https://github.com/lfarrand/hyperroute/pull/327)), `149` ([#383](https://github.com/lfarrand/hyperroute/pull/383)) and `171` ([#336](https://github.com/lfarrand/hyperroute/pull/336)).
     The [plan review](docs/PLAN.md#2026-12-22-review-of-the-plan-and-the-next-100-items-phases-ad-to-an-items-218-to-317) gives the state of each pull request and what remains. Item 218 gives the merge order.
-- **Open (120 plan items, `20, 162, 177, 179, 202–317`)**
+- **Open (119 plan items, `20, 162, 177, 179, 202–309, 311–317`)**
   - **20 (`V1` / `V2`).** Item 20 needs the live plugin check in item 7 and both release gates at the proposed tag commit.
   - **Decision 42 (`162`).** Use KiCad 11 only for comparison. The migration requires a change to decision 42.
   - **Phase X (`177, 179`).** Items 177 and 179 can use the private boards. They still need independent reference data.
@@ -984,7 +988,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **Phase AE (227 to 237), wave 18.** Find what the model lacks for each open connection. Complete the large boards.
   - **Phase AL (290 to 298), wave 19.** Measure and remove the costs that the large boards and the native board path show.
   - **Phase AM (299 to 308), wave 20.** Correct the model errors that the validation items recorded and left open.
-  - **Phase AN (309 to 317), wave 21.** Check the readers and the results with independent tools and on one more platform.
+  - **Phase AN (309 to 317), wave 21.** Item 310 is done. Check the readers and the results with independent tools and on one more platform.
   - **Phase AF (238 to 245), wave 22.** Measure if free-angle geometry connects pads that the grid cannot. Build only what the measurement supports.
   - **Phase AG (246 to 255), wave 23.** Keep air distance and surface distance as two checks. Refuse a pass when an input is unknown.
   - **Phase AH (256 to 262), wave 24.** Find if a permitted change of pins closes an open connection. Keep each change reversible and recorded.

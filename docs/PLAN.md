@@ -45,6 +45,10 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**22 December 2026, against `main` = `78c4c314` ([#360](https://github.com/lfarrand/hyperroute/pull/360)), item 310.**
+[Item 310](#310-add-a-second-netlist-checker-that-does-not-use-kicad) ([PR #421](https://github.com/lfarrand/hyperroute/pull/421)) is `done 2026-12-22`.
+Of **317 items, 176 are done, 22 are in progress, 119 are open and none are blocked**.
+
 **22 December 2026, against `main` = `4089c254` ([#369](https://github.com/lfarrand/hyperroute/pull/369)), item 131.**
 [Item 131](#131-bus-lane-order-alternatives-on-the-2-layer-fb_t2q-boards) ([PR #360](https://github.com/lfarrand/hyperroute/pull/360)) is `done 2026-12-20`.
 Of **317 items, 175 are done, 22 are in progress, 120 are open and none are blocked**.
@@ -1891,7 +1895,7 @@ item's work can be done on a cloud machine.
 | 307 | Calibrate the partial inductance estimate against a field solver | CI, Lee | board_audit, tools, tests |  | open |
 | 308 | Use exact arcs and capacitor values in the return-path checks | CI | board_audit, verify, tests |  | open |
 | 309 | Measure the effect of declaration order on native inputs | CI, PC | tools/determinism.py, altium_reader, allegro_reader, kicad_pcb |  | open |
-| 310 | Add a second netlist checker that does not use KiCad | CI | tools, CI, docs |  | open |
+| 310 | Add a second netlist checker that does not use KiCad | CI | tools, CI, docs |  | done 2026-12-22 |
 | 311 | Resolve the three open differences in the KiCad 11 report | VM, Lee | bench sweeps, tools/kicad_roundtrip.py, docs |  | open |
 | 312 | Use the physical stackup in pin-to-pin delay | CI | length_match, board_audit, plugin plan, tests |  | open |
 | 313 | Return a routed session to Altium and Allegro through their Specctra import | CI, Lee | cross_format, ses_writer, docs |  | open |
@@ -1969,8 +1973,8 @@ than a wave has items, take them in the order the wave lists them.
     Item 292 follows 123 and 148. Item 293 follows 231. Item 294 follows 81 and 95. Item 295 follows 92. Item 297 follows 296. Item 298 follows 82. Items 290, 291 and 296 can start now.
 20. Wave 20 (Phase AM, placement and physics) covers **299**, **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307** and **308**.
     Item 300 follows 299. Item 301 follows 96. Items 299, 302, 303, 304, 305, 306, 307 and 308 can start now.
-21. Wave 21 (Phase AN, inputs and verification) covers **309**, **310**, **311**, **312**, **313**, **314**, **315**, **316** and **317**.
-    Item 316 follows 137. Items 309, 310, 311, 312, 313, 314, 315 and 317 can start now.
+21. Wave 21 (Phase AN, inputs and verification) covers **309**, **311**, **312**, **313**, **314**, **315**, **316** and **317**.
+    Item 310 is done. Item 316 follows 137. Items 309, 311, 312, 313, 314, 315 and 317 can start now.
 22. Wave 22 (Phase AF, free-angle studies) covers **238**, **239**, **240**, **241**, **242**, **243**, **244** and **245**.
     Item 240 follows 227 and 239. Item 241 follows 240. Item 242 follows 139 and 239. Item 243 follows 242 and 315. Item 244 follows 239. Item 245 follows 240. Items 238 and 239 can start now.
 23. Wave 23 (Phase AG, insulation and high current) covers **246**, **247**, **248**, **249**, **250**, **251**, **252**, **253**, **254** and **255**.
@@ -2180,7 +2184,6 @@ flowchart LR
   end
   subgraph verify2 [Lane: inputs and verification]
     i309["309 Measure the effect of declaration order on native inputs"]
-    i310["310 Add a second netlist checker that does not use KiCad"]
     i311["311 Resolve the three open differences in the KiCad 11 report"]
     i312["312 Use the physical stackup in pin-to-pin delay"]
     i313["313 Return a routed session to Altium and Allegro through their Specctra import"]
@@ -2295,6 +2298,9 @@ flowchart LR
   i96 --> i301
   i137 --> i316
 ```
+
+**22 December 2026, item 310.** The graph now has 141 unfinished items and 99 dependencies after closing item 310 and removing `i310`.
+Of 317 items, 176 are done, 22 are in progress, 119 are open and none are blocked.
 
 **22 December 2026, item 131.** The graph now has 142 unfinished items and 99 dependencies after closing item 131 and removing `i131`, `i131 --> i245` and `i131 --> i293`.
 Of 317 items, 175 are done, 22 are in progress, 120 are open and none are blocked.
@@ -2616,7 +2622,7 @@ item 27.
 | evaluation and record | `tools/heldout_corpus.py`, `tools/corpus.py`, `tools/other_routers.py`, `tools/bench_history.py`, `tools/rule_corpus.py`, `bench/corpus/heldout/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md`, `docs/USER_GUIDE.md`, `README.md` | **282**, **283**, **284**, **285**, **286**, **287**, **288**, **289** | Publish results that another person can repeat and compare under one referee. |
 | speed and scale | `src/dru_rules.cpp`, `src/router_search.cpp`, `src/router_negotiate.cpp`, `src/exact_copper_simd.cpp`, `tools/bench.py`, `tools/determinism.py`, `kicad_plugin/hyperroute_ipc/`, `bench/history/`, `bench/corpus/large/` | **290**, **291**, **292**, **293**, **294**, **295**, **296**, **297**, **298** | Measure and remove the costs that the large boards and the native board path show. |
 | placement and physics | `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_airflow.cpp`, `src/thermal_dc.cpp`, `src/thermal_validation.cpp`, `src/dc_cases.cpp`, `src/commutation_loop.cpp`, `src/board_audit.cpp`, `tools/region_agreement.py`, `bench/region_labels/`, `bench/sweeps/` | **299**, **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307**, **308** | Correct the model errors that the validation items recorded and left open. |
-| inputs and verification | `src/altium_reader.cpp`, `src/allegro_reader.cpp`, `src/gerber_reader.cpp`, `src/cross_format.cpp`, `src/length_match.cpp`, `src/verify.cpp`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `fuzz/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml` | **309**, **310**, **311**, **312**, **313**, **314**, **315**, **316**, **317** | Check the readers and the results with independent tools and on one more platform. |
+| inputs and verification | `src/altium_reader.cpp`, `src/allegro_reader.cpp`, `src/gerber_reader.cpp`, `src/cross_format.cpp`, `src/length_match.cpp`, `src/verify.cpp`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `fuzz/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml` | **309**, **311**, **312**, **313**, **314**, **315**, **316**, **317** | Check the readers and the results with independent tools and on one more platform. |
 
 
 A lane's items are the numbers in bold. `tests/python/test_briefs.py` fails unless the lanes hold
@@ -2679,7 +2685,7 @@ The longest chains, which set how soon each gap can close:
 - Evaluation and record (Phase AK, items 282 to 289). Item 284 follows 135. Item 285 follows 277. Item 288 follows 221. Item 289 follows 133. Items 282, 283, 286 and 287 can start now.
 - Speed and scale (Phase AL, items 290 to 298). Item 292 follows 123 and 148. Item 293 follows 231. Item 294 follows 81 and 95. Item 295 follows 92. Item 297 follows 296. Item 298 follows 82. Items 290, 291 and 296 can start now.
 - Placement and physics (Phase AM, items 299 to 308). Item 300 follows 299. Item 301 follows 96. Items 299, 302, 303, 304, 305, 306, 307 and 308 can start now.
-- Inputs and verification (Phase AN, items 309 to 317). Item 316 follows 137. Items 309, 310, 311, 312, 313, 314, 315 and 317 can start now.
+- Inputs and verification (Phase AN, items 309 to 317). Item 310 is done. Item 316 follows 137. Items 309, 311, 312, 313, 314, 315 and 317 can start now.
 
 Wave 1 is a session each on its items (decision 20). Where fewer sessions run than a wave has
 items, take them in the order the wave lists them.
@@ -14329,7 +14335,15 @@ Pull request #303 did not check the native KiCad, Altium and Allegro inputs.
 
 ### 310. Add a second netlist checker that does not use KiCad
 
-**Status:** open
+**Status:** done 2026-12-22
+
+**Done ([PR #421](https://github.com/lfarrand/hyperroute/pull/421), 2026-12-22).** `tools/netlist_check.py` extracts the copper nets from the Gerber and drill files with KLayout 0.30.14.
+KLayout runs without a display, so the kill criterion does not apply. pcb-rnd was not tried.
+The tool compares each open and each short with the netlist and with the DRC report of KiCad 10.0.9.
+On the [29 routed boards](../bench/sweeps/2026-12-22_item310-netlist-check/README.md), the two tools find the same 818 opens.
+There are 5 differences in the shorts, and each one has a stated cause in the copper of a part.
+`tests/python/test_netlist_check.py` uses a fixture with one open and one short, and KLayout finds both.
+`.github/workflows/netlist-gate.yml` runs the check each week on the 29 boards. It is not a required check.
 
 **Why.** KiCad is the referee for clearance and connection. One referee can have an error that the router learns to satisfy.
 Pull request #366 names KLayout and pcb-rnd as candidates and tests neither.

@@ -24,8 +24,8 @@ Usage:
 `--saved-drc` reads `ROUTED.drc.json` beside each board, which `tools/bench.py` writes.
 
 Exit code: 0 when the two tools agree or each difference has a stated cause, 1 when a difference has
-no cause, 2 when a check could not run. Without a KiCad report, 1 means that the files have an open
-or a short.
+no cause or the files have no copper at an item, 2 when a check could not run. Without a KiCad
+report, 1 also means that the files have an open or a short.
 """
 import argparse
 from collections import defaultdict
@@ -58,8 +58,8 @@ CAUSES = {
                     "'unconnected' net and permits their overlap.",
     CAUSE_ZERO_GAP: "Copper without a net on a part touches these nets. KiCad reports a clearance "
                     "of 0 mm to that copper and not a short.",
-    CAUSE_CHAIN: "Shapes without a net touch each other between these nets. KiCad reports the contact "
-                 "at each end, and no contact between two shapes without a net.",
+    CAUSE_CHAIN: "Polygons without a net touch each other between these nets. KiCad reports the "
+                 "contact at each end, and no contact between the polygons.",
     CAUSE_NET_TIE: "A net tie of a part joins these nets. The footprint permits it, so KiCad reports no "
                    "short.",
 }
@@ -494,6 +494,8 @@ def check_board(kdb, board_path, *, gerber_dir=None, drc_path=None, kicad_cli="k
 
 def failed(row):
     """True when a row has an open question: see the exit codes above."""
+    if row["no_copper"]:
+        return True
     if "kicad" in row:
         return any(d["cause"] is None for d in row["kicad"]["differences"])
     return bool(row["opens"] or row["shorts"])
@@ -512,6 +514,9 @@ def table(report):
         if "error" in row:
             out.append(f"| `{row['board']}` | | | not checked: {row['error']} | | | |")
             continue
+        for entry in row["no_copper"]:
+            notes.append(f"- `{row['board']}`: the files have no copper at `{entry['item']}` "
+                         f"(net `{entry['net'] or '-'}`).")
         if "kicad" not in row:
             count = sum(entry["missing_connections"] for entry in row["opens"])
             out.append(f"| `{row['board']}` | {row['copper_layers']} | {row['pads']} | - / - / {count} | "
