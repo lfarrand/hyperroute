@@ -1,0 +1,1312 @@
+{
+  "date": "2026-12-21",
+  "plan_item": 112,
+  "commit": "3c36f6e2ac7f91b10f58a923478862d365b93dea",
+  "main": "a3279d30fb7f5f1c76acaef4a4582eb4924a3c68",
+  "source_tree": "5d0e9060b685f1ba01b5d918da66dc69c620d00b",
+  "environment": {
+    "slot": "PC in use (functional/count verification only, zero wall-clock speed claims)",
+    "os": "WSL 2 Ubuntu 24.04.3 on Windows 11",
+    "cpu": "AMD Ryzen 9 9950X3D2",
+    "compiler": "clang++-18 18.1.3 Release",
+    "kicad": "10.0.9",
+    "threads": 16,
+    "page_mode": "ordinary"
+  },
+  "baselines": {
+    "demos": "bench/history/pc/0034_2026-12-19_pr-278-default-routing-on-windows_80b3995.json",
+    "krt": "bench/history/krt-boards/0027_2026-12-19_pr-278-default-routing-on-krt-boards_80b3995.json"
+  },
+  "boards": [
+    {
+      "suite": "demos",
+      "workers": 9,
+      "board": "ecc83-pp",
+      "routed": 20,
+      "connections": 20,
+      "off_board": 0,
+      "router_routed": 20,
+      "expansions": 51955,
+      "new_violations": 0,
+      "vias": 0,
+      "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+      "designer_parity": {
+        "designer": {
+          "width_mm": [
+            0.8,
+            0.8,
+            0.8
+          ],
+          "wide_share": 1.0,
+          "inner_share": 0.0,
+          "vias": 0
+        },
+        "routed": {
+          "width_mm": [
+            0.8,
+            0.8,
+            0.8
+          ],
+          "wide_share": 1.0,
+          "inner_share": 0.0,
+          "vias": 0
+        },
+        "common_nets": 8,
+        "narrower_nets": 0,
+        "via_ratio": null
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "demos",
+      "workers": 16,
+      "board": "interf_u",
+      "routed": 198,
+      "connections": 200,
+      "off_board": 0,
+      "router_routed": 198,
+      "expansions": 32889047,
+      "new_violations": 0,
+      "vias": 86,
+      "ses_sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+      "designer_parity": {
+        "designer": {
+          "width_mm": [
+            0.3,
+            0.4318,
+            0.5588
+          ],
+          "wide_share": 0.9893688228842016,
+          "inner_share": 0.0,
+          "vias": 84
+        },
+        "routed": {
+          "width_mm": [
+            0.4,
+            0.4,
+            0.5
+          ],
+          "wide_share": 1.0,
+          "inner_share": 0.0,
+          "vias": 86
+        },
+        "common_nets": 109,
+        "narrower_nets": 108,
+        "via_ratio": 1.0238095238095237
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "demos",
+      "workers": 16,
+      "board": "pic_programmer",
+      "routed": 125,
+      "connections": 125,
+      "off_board": 0,
+      "router_routed": 125,
+      "expansions": 3247439,
+      "new_violations": 0,
+      "vias": 4,
+      "ses_sha256": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733",
+      "designer_parity": {
+        "designer": {
+          "width_mm": [
+            0.35,
+            0.5,
+            0.8
+          ],
+          "wide_share": 0.9941313042336919,
+          "inner_share": 0.0,
+          "vias": 6
+        },
+        "routed": {
+          "width_mm": [
+            0.5,
+            0.5,
+            0.8
+          ],
+          "wide_share": 1.0,
+          "inner_share": 0.0,
+          "vias": 4
+        },
+        "common_nets": 33,
+        "narrower_nets": 0,
+        "via_ratio": 0.6666666666666666
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "demos",
+      "workers": 16,
+      "board": "StickHub",
+      "routed": 222,
+      "connections": 226,
+      "off_board": 0,
+      "router_routed": 222,
+      "expansions": 8840897,
+      "new_violations": 0,
+      "vias": 50,
+      "ses_sha256": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
+      "designer_parity": {
+        "designer": {
+          "width_mm": [
+            0.15,
+            0.15,
+            0.6
+          ],
+          "wide_share": 0.25736740855017093,
+          "inner_share": 0.0,
+          "vias": 87
+        },
+        "routed": {
+          "width_mm": [
+            0.15,
+            0.15,
+            0.15
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.0,
+          "vias": 50
+        },
+        "common_nets": 45,
+        "narrower_nets": 8,
+        "via_ratio": 0.5747126436781609
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "demos",
+      "workers": 16,
+      "board": "multichannel_mixer-unrouted",
+      "routed": 160,
+      "connections": 160,
+      "off_board": 40,
+      "router_routed": 160,
+      "expansions": 4342918,
+      "new_violations": 0,
+      "vias": 38,
+      "ses_sha256": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37",
+      "designer_parity": {
+        "designer": {
+          "width_mm": [
+            0.5,
+            0.5,
+            1.5
+          ],
+          "wide_share": 1.0,
+          "inner_share": 0.0,
+          "vias": 19
+        },
+        "routed": {
+          "width_mm": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.0,
+          "vias": 38
+        },
+        "common_nets": 21,
+        "narrower_nets": 21,
+        "via_ratio": 2.0
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "demos",
+      "workers": 16,
+      "board": "complex_hierarchy",
+      "routed": 112,
+      "connections": 112,
+      "off_board": 0,
+      "router_routed": 112,
+      "expansions": 1029658,
+      "new_violations": 0,
+      "vias": 1,
+      "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+      "designer_parity": {
+        "designer": {
+          "width_mm": [
+            0.4,
+            0.4318,
+            0.6096
+          ],
+          "wide_share": 1.0,
+          "inner_share": 0.0,
+          "vias": 0
+        },
+        "routed": {
+          "width_mm": [
+            0.4,
+            0.4,
+            0.6
+          ],
+          "wide_share": 1.0,
+          "inner_share": 0.0,
+          "vias": 1
+        },
+        "common_nets": 49,
+        "narrower_nets": 36,
+        "via_ratio": null
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "demos",
+      "workers": 16,
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "routed": 534,
+      "connections": 534,
+      "off_board": 0,
+      "router_routed": 534,
+      "expansions": 251654514,
+      "new_violations": 0,
+      "vias": 359,
+      "ses_sha256": "4752d06027cb23f6d91a148acfe3aacddedd8c11cb68b6e6aa329a63796a0508",
+      "designer_parity": {
+        "designer": {
+          "width_mm": [
+            0.2,
+            0.254,
+            1.524
+          ],
+          "wide_share": 0.11654088265197741,
+          "inner_share": 0.34255603455661116,
+          "vias": 253
+        },
+        "routed": {
+          "width_mm": [
+            0.2,
+            0.2,
+            0.4
+          ],
+          "wide_share": 0.16381522655793365,
+          "inner_share": 0.44036151785325717,
+          "vias": 359
+        },
+        "common_nets": 209,
+        "narrower_nets": 194,
+        "via_ratio": 1.4189723320158103
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "demos",
+      "workers": 16,
+      "board": "video",
+      "routed": 1434,
+      "connections": 1458,
+      "off_board": 0,
+      "router_routed": 1434,
+      "expansions": 1003230893,
+      "new_violations": 0,
+      "vias": 927,
+      "ses_sha256": "dbdcbfef98067ba862b1e868dd92a8224da1837a69dac28adffb6d7351202ce3",
+      "designer_parity": {
+        "designer": {
+          "width_mm": [
+            0.2,
+            0.2,
+            0.23
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.09465242164228123,
+          "vias": 808
+        },
+        "routed": {
+          "width_mm": [
+            0.2,
+            0.2,
+            0.25
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.4827244926591715,
+          "vias": 927
+        },
+        "common_nets": 365,
+        "narrower_nets": 0,
+        "via_ratio": 1.1472772277227723
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "krt",
+      "workers": 4,
+      "board": "cap_chain",
+      "routed": 4,
+      "connections": 4,
+      "off_board": 0,
+      "router_routed": 4,
+      "expansions": 3252,
+      "new_violations": 0,
+      "vias": 0,
+      "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+      "designer_parity": {
+        "designer": {
+          "width_mm": null,
+          "wide_share": null,
+          "inner_share": null,
+          "vias": 0
+        },
+        "routed": {
+          "width_mm": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.0,
+          "vias": 0
+        },
+        "common_nets": 0,
+        "narrower_nets": null,
+        "via_ratio": null
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "krt",
+      "workers": 16,
+      "board": "esp_prog",
+      "routed": 45,
+      "connections": 46,
+      "off_board": 0,
+      "router_routed": 45,
+      "expansions": 880948,
+      "new_violations": 0,
+      "vias": 14,
+      "ses_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+      "designer_parity": {
+        "designer": {
+          "width_mm": null,
+          "wide_share": null,
+          "inner_share": null,
+          "vias": 0
+        },
+        "routed": {
+          "width_mm": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.0,
+          "vias": 14
+        },
+        "common_nets": 0,
+        "narrower_nets": null,
+        "via_ratio": null
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "krt",
+      "workers": 16,
+      "board": "fb_t2q_fresh",
+      "routed": 115,
+      "connections": 139,
+      "off_board": 0,
+      "router_routed": 115,
+      "expansions": 155665937,
+      "new_violations": 0,
+      "vias": 124,
+      "ses_sha256": "e1fd92c3fc4c095ac18464ccbda4bc870cc4a1fde9b3d64a1bbc71309e0705ac",
+      "designer_parity": {
+        "designer": {
+          "width_mm": [
+            0.1,
+            0.127,
+            0.127
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.0,
+          "vias": 9
+        },
+        "routed": {
+          "width_mm": [
+            0.1143,
+            0.1143,
+            0.254
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.0,
+          "vias": 124
+        },
+        "common_nets": 36,
+        "narrower_nets": 35,
+        "via_ratio": 13.777777777777779
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "krt",
+      "workers": 16,
+      "board": "fb_t2q_human",
+      "routed": 118,
+      "connections": 139,
+      "off_board": 0,
+      "router_routed": 118,
+      "expansions": 127439869,
+      "new_violations": 0,
+      "vias": 115,
+      "ses_sha256": "98089c7208d0875003f425fcbcbc15f185f1c5da6c92851d645d8c5dc7023b25",
+      "designer_parity": {
+        "designer": {
+          "width_mm": [
+            0.1016,
+            0.1143,
+            0.3048
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.0,
+          "vias": 119
+        },
+        "routed": {
+          "width_mm": [
+            0.1143,
+            0.1143,
+            0.254
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.0,
+          "vias": 115
+        },
+        "common_nets": 40,
+        "narrower_nets": 1,
+        "via_ratio": 0.9663865546218487
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "krt",
+      "workers": 16,
+      "board": "fb_t2q_pairs",
+      "routed": 115,
+      "connections": 139,
+      "off_board": 0,
+      "router_routed": 115,
+      "expansions": 155665937,
+      "new_violations": 0,
+      "vias": 124,
+      "ses_sha256": "3b735e01b3d17ab30002f87fae3f5ac78c1cbae3214049ebc65c2b124ccc5a5c",
+      "designer_parity": {
+        "designer": {
+          "width_mm": [
+            0.1,
+            0.127,
+            0.127
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.0,
+          "vias": 9
+        },
+        "routed": {
+          "width_mm": [
+            0.1143,
+            0.1143,
+            0.254
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.0,
+          "vias": 124
+        },
+        "common_nets": 36,
+        "narrower_nets": 35,
+        "via_ratio": 13.777777777777779
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "krt",
+      "workers": 16,
+      "board": "fb_t2q_pairs2",
+      "routed": 118,
+      "connections": 139,
+      "off_board": 0,
+      "router_routed": 118,
+      "expansions": 117590150,
+      "new_violations": 0,
+      "vias": 103,
+      "ses_sha256": "f5b9e2c90feec9339ebcccc0911fc76914a4c78060672ce2e8926d85a4b89852",
+      "designer_parity": {
+        "designer": {
+          "width_mm": [
+            0.1,
+            0.127,
+            0.127
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.0,
+          "vias": 11
+        },
+        "routed": {
+          "width_mm": [
+            0.1143,
+            0.1143,
+            0.254
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.0,
+          "vias": 103
+        },
+        "common_nets": 34,
+        "narrower_nets": 33,
+        "via_ratio": 9.363636363636363
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "krt",
+      "workers": 16,
+      "board": "flat_hierarchy",
+      "routed": 127,
+      "connections": 127,
+      "off_board": 0,
+      "router_routed": 127,
+      "expansions": 5283358,
+      "new_violations": 0,
+      "vias": 2,
+      "ses_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+      "designer_parity": {
+        "designer": {
+          "width_mm": null,
+          "wide_share": null,
+          "inner_share": null,
+          "vias": 0
+        },
+        "routed": {
+          "width_mm": [
+            0.2,
+            0.2,
+            0.5
+          ],
+          "wide_share": 0.2983113844222367,
+          "inner_share": 0.0,
+          "vias": 2
+        },
+        "common_nets": 0,
+        "narrower_nets": null,
+        "via_ratio": null
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "krt",
+      "workers": 16,
+      "board": "glasgow_revC",
+      "routed": 745,
+      "connections": 811,
+      "off_board": 0,
+      "router_routed": 813,
+      "expansions": 221876514,
+      "new_violations": 0,
+      "vias": 279,
+      "ses_sha256": "b4d5268bf3bd8ac90ec332d9b069d8957a418e079040e0ffeccd8935bfdb7f15",
+      "designer_parity": {
+        "designer": {
+          "width_mm": null,
+          "wide_share": null,
+          "inner_share": null,
+          "vias": 0
+        },
+        "routed": {
+          "width_mm": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.34163392481371635,
+          "vias": 279
+        },
+        "common_nets": 0,
+        "narrower_nets": null,
+        "via_ratio": null
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "krt",
+      "workers": 16,
+      "board": "haasoscope_pro_max_test",
+      "routed": 336,
+      "connections": 544,
+      "off_board": 0,
+      "router_routed": 336,
+      "expansions": 2043978323,
+      "new_violations": 0,
+      "vias": 173,
+      "ses_sha256": "84f8926604bc02d7b5ba441da8b8a0a8f67c715965c0b9315d1568c712afe634",
+      "designer_parity": {
+        "designer": {
+          "width_mm": null,
+          "wide_share": null,
+          "inner_share": null,
+          "vias": 4
+        },
+        "routed": {
+          "width_mm": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.6804365779575667,
+          "vias": 173
+        },
+        "common_nets": 0,
+        "narrower_nets": null,
+        "via_ratio": 43.25
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "krt",
+      "workers": 14,
+      "board": "lvds_converter_dualclk",
+      "routed": 54,
+      "connections": 54,
+      "off_board": 0,
+      "router_routed": 54,
+      "expansions": 1547820,
+      "new_violations": 0,
+      "vias": 17,
+      "ses_sha256": "ec5ed63eec89738741caa6ab6c67c9dc868bd15b068e88f1bfe9559ed45a2798",
+      "designer_parity": {
+        "designer": {
+          "width_mm": null,
+          "wide_share": null,
+          "inner_share": null,
+          "vias": 0
+        },
+        "routed": {
+          "width_mm": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.0,
+          "vias": 17
+        },
+        "common_nets": 0,
+        "narrower_nets": null,
+        "via_ratio": null
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "krt",
+      "workers": 16,
+      "board": "orangecrab_ext_pll",
+      "routed": 548,
+      "connections": 735,
+      "off_board": 0,
+      "router_routed": 553,
+      "expansions": 249558079,
+      "new_violations": 0,
+      "vias": 146,
+      "ses_sha256": "60626e0605ad16629c782382d8de30577d5a891f25d0df7737d080b2e80f0139",
+      "designer_parity": {
+        "designer": {
+          "width_mm": [
+            0.1,
+            0.1,
+            0.1
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.6578930246753759,
+          "vias": 136
+        },
+        "routed": {
+          "width_mm": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.4535308788019929,
+          "vias": 146
+        },
+        "common_nets": 61,
+        "narrower_nets": 0,
+        "via_ratio": 1.0735294117647058
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "krt",
+      "workers": 4,
+      "board": "qfn_csi_underpad_diff",
+      "routed": 4,
+      "connections": 4,
+      "off_board": 0,
+      "router_routed": 4,
+      "expansions": 1511886,
+      "new_violations": 0,
+      "vias": 3,
+      "ses_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+      "designer_parity": {
+        "designer": {
+          "width_mm": null,
+          "wide_share": null,
+          "inner_share": null,
+          "vias": 0
+        },
+        "routed": {
+          "width_mm": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.6436650695831772,
+          "vias": 3
+        },
+        "common_nets": 0,
+        "narrower_nets": null,
+        "via_ratio": null
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "krt",
+      "workers": 1,
+      "board": "qfn_diffpair_escape",
+      "routed": 1,
+      "connections": 1,
+      "off_board": 0,
+      "router_routed": 1,
+      "expansions": 4,
+      "new_violations": 0,
+      "vias": 0,
+      "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+      "designer_parity": {
+        "designer": {
+          "width_mm": [
+            0.127,
+            0.127,
+            0.127
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.0,
+          "vias": 0
+        },
+        "routed": {
+          "width_mm": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.0,
+          "vias": 0
+        },
+        "common_nets": 1,
+        "narrower_nets": 0,
+        "via_ratio": null
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "krt",
+      "workers": 2,
+      "board": "qfn_interior_pads",
+      "routed": 3,
+      "connections": 3,
+      "off_board": 0,
+      "router_routed": 3,
+      "expansions": 38,
+      "new_violations": 0,
+      "vias": 0,
+      "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+      "designer_parity": {
+        "designer": {
+          "width_mm": [
+            0.127,
+            0.127,
+            0.127
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.0,
+          "vias": 0
+        },
+        "routed": {
+          "width_mm": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.0,
+          "vias": 0
+        },
+        "common_nets": 1,
+        "narrower_nets": 0,
+        "via_ratio": null
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "krt",
+      "workers": 1,
+      "board": "qfn_underpad_coupling",
+      "routed": 0,
+      "connections": 0,
+      "off_board": 0,
+      "router_routed": 0,
+      "expansions": 0,
+      "new_violations": 0,
+      "vias": 0,
+      "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+      "designer_parity": {
+        "designer": {
+          "width_mm": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.0,
+          "vias": 0
+        },
+        "routed": {
+          "width_mm": null,
+          "wide_share": null,
+          "inner_share": null,
+          "vias": 0
+        },
+        "common_nets": 0,
+        "narrower_nets": null,
+        "via_ratio": null
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "krt",
+      "workers": 16,
+      "board": "rp2350_fpga_eensy_prePlane",
+      "routed": 181,
+      "connections": 227,
+      "off_board": 0,
+      "router_routed": 195,
+      "expansions": 109520446,
+      "new_violations": 0,
+      "vias": 78,
+      "ses_sha256": "f862a70937961fae645e6c0867ba535db26d6036bd8f123b217181b17cd68cfa",
+      "designer_parity": {
+        "designer": {
+          "width_mm": [
+            0.0762,
+            0.09,
+            0.1
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.430217051932168,
+          "vias": 70
+        },
+        "routed": {
+          "width_mm": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.5608962047426548,
+          "vias": 78
+        },
+        "common_nets": 45,
+        "narrower_nets": 0,
+        "via_ratio": 1.1142857142857143
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "krt",
+      "workers": 16,
+      "board": "sonde_u",
+      "routed": 66,
+      "connections": 66,
+      "off_board": 0,
+      "router_routed": 66,
+      "expansions": 1221785,
+      "new_violations": 0,
+      "vias": 3,
+      "ses_sha256": "a315ee5c1b6e642b4c8b11f451d309a6b61aaa2231d87c1b7104ceff47097d4d",
+      "designer_parity": {
+        "designer": {
+          "width_mm": null,
+          "wide_share": null,
+          "inner_share": null,
+          "vias": 0
+        },
+        "routed": {
+          "width_mm": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.0,
+          "vias": 3
+        },
+        "common_nets": 0,
+        "narrower_nets": null,
+        "via_ratio": null
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "krt",
+      "workers": 16,
+      "board": "splitflap_driver",
+      "routed": 201,
+      "connections": 201,
+      "off_board": 0,
+      "router_routed": 201,
+      "expansions": 9764432,
+      "new_violations": 0,
+      "vias": 96,
+      "ses_sha256": "9fb9d28264d06396c3dc00121ea7bb08ed75607a923389dc5e4bd4455e60e745",
+      "designer_parity": {
+        "designer": {
+          "width_mm": null,
+          "wide_share": null,
+          "inner_share": null,
+          "vias": 0
+        },
+        "routed": {
+          "width_mm": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.0,
+          "vias": 96
+        },
+        "common_nets": 0,
+        "narrower_nets": null,
+        "via_ratio": null
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "krt",
+      "workers": 16,
+      "board": "tigard",
+      "routed": 290,
+      "connections": 290,
+      "off_board": 0,
+      "router_routed": 311,
+      "expansions": 16381098,
+      "new_violations": 0,
+      "vias": 110,
+      "ses_sha256": "8b88ca2ed32bc21f546c7abc8b307b7b18c2d362832e960565a6c3c87b88171c",
+      "designer_parity": {
+        "designer": {
+          "width_mm": null,
+          "wide_share": null,
+          "inner_share": null,
+          "vias": 0
+        },
+        "routed": {
+          "width_mm": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.4057449373933362,
+          "vias": 110
+        },
+        "common_nets": 0,
+        "narrower_nets": null,
+        "via_ratio": null
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "krt",
+      "workers": 16,
+      "board": "ulx3s",
+      "routed": 691,
+      "connections": 827,
+      "off_board": 0,
+      "router_routed": 695,
+      "expansions": 578770111,
+      "new_violations": 0,
+      "vias": 264,
+      "ses_sha256": "bbe02db912c1516d7e807812cd5014a98c9e06b3b2c059e7a1e6b98a917f83a2",
+      "designer_parity": {
+        "designer": {
+          "width_mm": null,
+          "wide_share": null,
+          "inner_share": null,
+          "vias": 0
+        },
+        "routed": {
+          "width_mm": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.39227498213454176,
+          "vias": 264
+        },
+        "common_nets": 0,
+        "narrower_nets": null,
+        "via_ratio": null
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    },
+    {
+      "suite": "krt",
+      "workers": 16,
+      "board": "watchy",
+      "routed": 178,
+      "connections": 192,
+      "off_board": 0,
+      "router_routed": 178,
+      "expansions": 7169693,
+      "new_violations": 0,
+      "vias": 73,
+      "ses_sha256": "7a25e6d79247e5c33b7814d07e54fc31476a3b854cd6d0b32c5ad2f8a09a408a",
+      "designer_parity": {
+        "designer": {
+          "width_mm": null,
+          "wide_share": null,
+          "inner_share": null,
+          "vias": 0
+        },
+        "routed": {
+          "width_mm": [
+            0.2,
+            0.2,
+            0.2
+          ],
+          "wide_share": 0.0,
+          "inner_share": 0.2892569527574123,
+          "vias": 73
+        },
+        "common_nets": 0,
+        "narrower_nets": null,
+        "via_ratio": null
+      },
+      "checker_comparison": {
+        "disagreements": [],
+        "uncompared": [],
+        "matched": 0,
+        "truncated": false
+      }
+    }
+  ],
+  "determinism": [
+    {
+      "board": "ecc83-pp",
+      "ok": true,
+      "sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+      "connections_routed": 20,
+      "expansions": 51955,
+      "searches": 35
+    },
+    {
+      "board": "complex_hierarchy",
+      "ok": true,
+      "sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+      "connections_routed": 112,
+      "expansions": 1029658,
+      "searches": 551
+    },
+    {
+      "board": "pic_programmer",
+      "ok": true,
+      "sha256": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733",
+      "connections_routed": 125,
+      "expansions": 3247439,
+      "searches": 1047
+    },
+    {
+      "board": "StickHub",
+      "ok": true,
+      "sha256": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
+      "connections_routed": 222,
+      "expansions": 8840897,
+      "searches": 3906
+    },
+    {
+      "board": "interf_u",
+      "ok": true,
+      "sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+      "connections_routed": 198,
+      "expansions": 32889047,
+      "searches": 6062
+    },
+    {
+      "board": "StickHub-rules",
+      "ok": true,
+      "sha256": "da9104cc298000d4909999d7d165eb6d8666addfd9aee80302fd4488a5390ae5",
+      "connections_routed": 217,
+      "expansions": 7580273,
+      "searches": 4347
+    },
+    {
+      "board": "complex_hierarchy-rules",
+      "ok": true,
+      "sha256": "715b170fc31e3c19d047e1130ccd54b83c2654e483392d1c0f2b89b0e5613ee6",
+      "connections_routed": 112,
+      "expansions": 1095336,
+      "searches": 595
+    },
+    {
+      "board": "pic_programmer-rules",
+      "ok": true,
+      "sha256": "8df55b210375a63a2b22f7dbde564f71b55ff933776d30484a3b9e4bb60f8289",
+      "connections_routed": 125,
+      "expansions": 5326201,
+      "searches": 1787
+    }
+  ]
+}

@@ -346,6 +346,12 @@ RouteResult GridRouter::run(long long test_budget) {
         conflict_repair_pass(res);
         check_maps();
     }
+    if (opt_.shove && !out_of_time() && !live_stop_requested()) {
+        phase("shove");
+        progress("shove");
+        shove_pass(res);
+        check_maps();
+    }
     // Snapshot exported wire polylines only when --explain-unrouted needs to sync smoothed
     // copper after pull-tight (zero cost on default runs).
     std::vector<std::vector<std::vector<Vec2>>> pre_smooth;
@@ -460,6 +466,11 @@ RouteResult GridRouter::run(long long test_budget) {
     }
     res.audit = detail::audit_copper(b_, res, raw_opt_);
     if (policy_.kelvin_active) res.kelvin_violations = detail::audit_kelvin_routes(b_, res, policy_, nullptr);
+    if (!opt_.sense_taps.empty()) {
+        const SenseTapBoardAuditReport st_rep = detail::audit_sense_taps_written(b_, res, opt_.sense_taps);
+        res.sense_tap_violations = st_rep.total_tap_violations();
+        res.quiet_zone_violations = st_rep.total_quiet_violations();
+    }
     if (plane_plan_.enabled) finalize_power_plane_report(res);
     if (opt_.allow_partial_vias) tally_partial_vias(res);
     if (opt_.escape_lanes) finalize_escape_lanes_report(res);
@@ -857,7 +868,8 @@ void GridRouter::phase(const std::string& next) {
     phase_open_.name = next;
     if (g_active_monitor && g_active_monitor->owner == this && g_active_monitor->watchdog && !next.empty())
         g_active_monitor->watchdog->enter_stage(next, parse_negotiate_pass(next));
-    if (!spec_master_ && opt_.profile_budget && (next == "second chance" || next == "repair" || next == "cleanup second chance")) {
+    if (!spec_master_ && opt_.profile_budget && (next == "second chance" || next == "repair" ||
+                                                 next == "shove" || next == "cleanup second chance")) {
         phase_open_.budget_limit = extra_budget_;
         phase_open_.budget_used_before = extra_used_;
     }
@@ -1855,7 +1867,269 @@ RouteResult route_board_single(const Board& board, const RouterOptions& opt);
 RouteResult route_board_portfolio(const Board& board, const RouterOptions& opt);
 }  // namespace detail
 
+
+RouteResult route_board_with_gate_loops(const Board& board, const RouterOptions& opt) {
+    // A reroute adds a net to an explicit selection. Do this once, before
+    // partitioning the nets, so a probe cannot reroute a different net.
+    auto selected = opt.only_nets;
+    const bool filtered = !selected.empty() || !opt.only_parts.empty();
+    if (filtered) {
+        selected.insert(selected.end(), opt.reroute_nets.begin(), opt.reroute_nets.end());
+        for (const Pad& pad : board.pads) {
+            if (pad.net >= 0 && std::find(opt.only_parts.begin(), opt.only_parts.end(), pad.ref) != opt.only_parts.end())
+                selected.push_back(board.nets[static_cast<std::size_t>(pad.net)].name);
+        }
+    }
+    auto named = [](const auto& names, const auto& name) {
+        return std::find(names.begin(), names.end(), name) != names.end();
+    };
+    auto gl_plan = plan_gate_loop_routing(board, opt.gate_loops, selected, opt.only_parts);
+    std::erase_if(gl_plan.targets, [&](const auto& tgt) {
+        return named(opt.protected_nets, board.nets[static_cast<std::size_t>(tgt.drive_net_index)].name);
+    });
+    RouterOptions phase = opt;
+    phase.gate_loops.clear();
+    if (!gl_plan.active()) return detail::route_board_single(board, phase);
+
+    // Remove original copper once. The indices in the session and in a
+    // checkpoint must always refer to the input board, even after a split.
+    std::vector<uint8_t> reroute(board.nets.size()), prune(board.nets.size());
+    std::vector<std::string> phase1_nets;
+    int not_selected = 0;
+    for (std::size_t ni = 0; ni < board.nets.size(); ++ni) {
+        const Net& net = board.nets[ni];
+        if ((filtered && !named(selected, net.name)) || named(opt.protected_nets, net.name)) {
+            if (net.pads.size() >= 2) ++not_selected;
+            continue;
+        }
+        reroute[ni] = named(opt.reroute_nets, net.name);
+        prune[ni] = opt.drop_dangling;
+        if (!named(gl_plan.drive_net_indices, static_cast<int>(ni))) phase1_nets.push_back(net.name);
+    }
+    Board prepared = board;
+    RouteResult removals;
+    if ((!opt.reroute_nets.empty() || opt.drop_dangling) &&
+        (!board.fixed_wires.empty() || !board.fixed_vias.empty())) {
+        const auto existing = detail::analyse_existing(board, reroute, prune);
+        detail::apply_removals(board, existing, prepared.fixed_wires, prepared.fixed_vias, removals);
+    }
+    phase.reroute_nets.clear();
+    phase.drop_dangling = false;
+    phase.only_parts.clear();
+    phase.on_checkpoint = nullptr;
+    phase.checkpoint = false;
+    phase.only_nets = phase1_nets;
+    const auto policy = detail::PolicyContext::build(board, opt);
+
+    // Prefer a common signal layer for a return with accessible pads.
+    // Do not turn a net name with glob characters into a selection rule.
+    RouterOptions guided = phase;
+    std::set<int> guided_returns;
+    for (const auto& tgt : gl_plan.targets) {
+        if (!opt.gate_loops[static_cast<std::size_t>(tgt.spec_index)].same_layer_only ||
+            tgt.return_net_index < 0 || guided_returns.contains(tgt.return_net_index)) continue;
+        const auto& ret = board.nets[static_cast<std::size_t>(tgt.return_net_index)];
+        if (!named(phase1_nets, ret.name) || ret.name.find_first_of("*?") != std::string::npos) continue;
+        for (int l = 0; l < static_cast<int>(board.layers.size()); ++l) {
+            const auto& layer = board.layers[static_cast<std::size_t>(l)];
+            auto accessible = [&](int ni) {
+                const auto& pads = board.nets[static_cast<std::size_t>(ni)].pads;
+                return policy.is_layer_allowed(ni, l) && std::all_of(pads.begin(), pads.end(), [&](int pi) {
+                    return board.pads[static_cast<std::size_t>(pi)].on_layer(l);
+                });
+            };
+            if (layer.power || !accessible(tgt.drive_net_index) || !accessible(tgt.return_net_index)) continue;
+            guided.net_layer_restrictions.push_back({NetLayerRestriction::Target::Net, ret.name, {layer.name}});
+            guided_returns.insert(tgt.return_net_index);
+            break;
+        }
+    }
+
+    RouteResult combined;
+    auto exhausted = [&] {
+        return combined.stopped_early || (opt.max_expansions > 0 && combined.expansions >= opt.max_expansions);
+    };
+    auto add_work = [](RouteResult& total, const RouteResult& pass) {
+        total.expansions += pass.expansions;
+        total.searches += pass.searches;
+        total.seconds += pass.seconds;
+        total.stopped_early |= pass.stopped_early;
+        total.phases.insert(total.phases.end(), pass.phases.begin(), pass.phases.end());
+    };
+    if (!phase1_nets.empty()) {
+        combined = detail::route_board_single(prepared, guided);
+        if (!exhausted() && std::any_of(guided_returns.begin(), guided_returns.end(), [&](int ni) {
+                return !combined.nets[static_cast<std::size_t>(ni)].complete();
+            })) {
+            if (opt.max_expansions > 0) phase.max_expansions = opt.max_expansions - combined.expansions;
+            auto retry = detail::route_board_single(prepared, phase);
+            if (retry.connections_routed > combined.connections_routed) std::swap(combined, retry);
+            add_work(combined, retry);
+        }
+    } else {
+        combined.nets.resize(board.nets.size());
+        combined.power_planes = plan_power_planes(prepared, phase);
+    }
+    combined.fixed_wire_removed = std::move(removals.fixed_wire_removed);
+    combined.fixed_via_removed = std::move(removals.fixed_via_removed);
+    combined.fixed_wire_kept_parts = std::move(removals.fixed_wire_kept_parts);
+    combined.removed_copper = std::move(removals.removed_copper);
+    // The selection count from phase 1 includes the postponed drives.
+    std::erase_if(combined.notes, [](const auto& note) {
+        return note.ends_with(" nets not selected (--only-nets, --only-parts): left as they are");
+    });
+    combined.nets_not_selected = not_selected;
+    if (not_selected > 0)
+        combined.notes.push_back(std::to_string(not_selected) +
+                                 " nets not selected (--only-nets, --only-parts): left as they are");
+
+    // Keep unattempted drives in the denominator if a budget stops the run.
+    for (const auto& tgt : gl_plan.targets) {
+        const auto ni = static_cast<std::size_t>(tgt.drive_net_index);
+        const auto& pads = board.nets[ni].pads;
+        const auto count = std::count_if(pads.begin(), pads.end(), [&](int pi) {
+            return board.pad_place(board.pads[static_cast<std::size_t>(pi)]) == PadPlace::OnBoard;
+        });
+        combined.nets[ni].connections = std::max(0, static_cast<int>(count) - 1);
+    }
+
+    Board work = detail::board_as_written(board, combined);
+    for (const auto& zone : combined.power_planes.zones) {
+        const auto layers = zone.layers.empty() ? std::vector<int>{zone.layer} : zone.layers;
+        for (int layer : layers) {
+            Plane plane{zone.net, layer, zone.outline_dsn, {}};
+            for (const auto& other : combined.power_planes.zones) {
+                if (zone.family_id.empty() || other.net == zone.net || other.priority <= zone.priority) continue;
+                if (other.layers.empty() ? other.layer == layer : named(other.layers, layer))
+                    plane.windows.push_back(other.outline_dsn);
+            }
+            work.planes.push_back(std::move(plane));
+        }
+    }
+    auto commit_net_copper = [&](int ni, const NetRoute& nr) {
+        for (const RoutedWire& w : nr.wires) {
+            if (w.pts.size() < 2) continue;
+            FixedWire fw;
+            fw.net = ni;
+            fw.layer = w.layer;
+            fw.width = w.width;
+            fw.pts = w.pts;
+            work.fixed_wires.push_back(std::move(fw));
+        }
+        for (const RoutedVia& v : nr.vias) {
+            FixedVia fv;
+            fv.net = ni;
+            fv.padstack = v.padstack;
+            fv.pos = v.pos;
+            work.fixed_vias.push_back(fv);
+        }
+    };
+    for (std::size_t ni = 0; ni < combined.nets.size() && ni < board.nets.size(); ++ni) {
+        commit_net_copper(static_cast<int>(ni), combined.nets[ni]);
+    }
+
+    // Phase 2 uses the selected planes and the fixed result of phase 1.
+    phase.auto_planes = false;
+    phase.plane_specs.clear();
+    phase.power_stage_pours = false;
+    phase.zone_families.clear();
+    for (const GateLoopNetTarget& tgt : gl_plan.targets) {
+        if (exhausted()) {
+            combined.stopped_early = true;
+            break;
+        }
+        const auto dni = static_cast<std::size_t>(tgt.drive_net_index);
+        const GateLoopSpec& spec = opt.gate_loops[static_cast<std::size_t>(tgt.spec_index)];
+        const auto corridor = build_gate_loop_drive_corridor(
+            work, spec, tgt.drive_net_index, tgt.return_net_index, opt.clearance_margin_um);
+
+        auto run_corridor_attempt = [&](const std::vector<Keepout>& keepouts) {
+            Board drive_board = work;
+            drive_board.keepouts.insert(drive_board.keepouts.end(), keepouts.begin(), keepouts.end());
+            RouterOptions d_opt = phase;
+            if (opt.max_expansions > 0) d_opt.max_expansions = opt.max_expansions - combined.expansions;
+            d_opt.only_nets = {board.nets[dni].name};
+            if (corridor.guide.pts_um.size() >= 2) {
+                d_opt.guide_polylines.push_back(corridor.guide);
+                d_opt.guide_options.mode = GuideCorridorMode::Soft;
+                d_opt.guide_options.half_width_um = std::max(250.0, 0.5 * spec.max_separation_um);
+                d_opt.guide_options.hard_limit_um = std::max(500.0, spec.max_separation_um);
+            }
+            auto pass = detail::route_board_single(drive_board, d_opt);
+            for (auto& ph : pass.phases) ph.name = "gate-loop[" + board.nets[dni].name + "]: " + ph.name;
+            add_work(combined, pass);
+            return pass;
+        };
+
+        auto best_drive = run_corridor_attempt(corridor.hard_keepouts);
+        auto retry = [&](const std::vector<Keepout>& keepouts) {
+            if (best_drive.nets[dni].complete() || exhausted()) return;
+            auto candidate = run_corridor_attempt(keepouts);
+            if (candidate.nets[dni].connections_routed > best_drive.nets[dni].connections_routed)
+                best_drive = std::move(candidate);
+        };
+        if (corridor.hard_keepouts.size() > corridor.layer_keepouts.size()) retry(corridor.layer_keepouts);
+        if (!corridor.layer_keepouts.empty()) retry({});
+
+        if (combined.grid_um <= 0.0 && best_drive.grid_um > 0.0) {
+            combined.grid_um = best_drive.grid_um;
+            combined.grid_nx = best_drive.grid_nx;
+            combined.grid_ny = best_drive.grid_ny;
+            combined.workers = best_drive.workers;
+        }
+        combined.nets[dni] = std::move(best_drive.nets[dni]);
+        commit_net_copper(tgt.drive_net_index, combined.nets[dni]);
+        ++combined.gate_loops_guided;
+    }
+
+    // Recompute aggregate counts and enforce the exact clearance verifier safety net.
+    if (opt.verify) {
+        const RouterOptions verify_opt = detail::with_margin(opt);
+        int guard = static_cast<int>(board.nets.size()) + 1;
+        while (guard-- > 0) {
+            auto viols = detail::verify_routes_raw(prepared, combined, verify_opt);
+            if (viols.empty()) break;
+            std::map<int, int> hits;
+            for (const auto& v : viols) {
+                if (v.net_a >= 0 && !combined.nets[static_cast<std::size_t>(v.net_a)].wires.empty())
+                    hits[v.net_a]++;
+                if (v.net_b >= 0 && !combined.nets[static_cast<std::size_t>(v.net_b)].wires.empty())
+                    hits[v.net_b]++;
+            }
+            if (hits.empty()) break;
+            const int worst = std::max_element(hits.begin(), hits.end(),
+                                               [](const auto& a, const auto& b) {
+                                                   return a.second < b.second;
+                                               })
+                                  ->first;
+            combined.nets[static_cast<std::size_t>(worst)].wires.clear();
+            combined.nets[static_cast<std::size_t>(worst)].vias.clear();
+            combined.nets[static_cast<std::size_t>(worst)].connections_routed =
+                combined.nets[static_cast<std::size_t>(worst)].connections_existing;
+            combined.nets_dropped_by_verifier++;
+        }
+    }
+
+    combined.connections = 0;
+    combined.connections_routed = 0;
+    combined.connections_existing = 0;
+    combined.nets_to_route = 0;
+    combined.nets_complete = 0;
+    for (const NetRoute& nr : combined.nets) {
+        if (nr.connections > 0) {
+            combined.nets_to_route++;
+            combined.connections += nr.connections;
+            combined.connections_routed += nr.connections_routed;
+            combined.connections_existing += nr.connections_existing;
+            if (nr.complete()) combined.nets_complete++;
+        }
+    }
+    if (opt.on_checkpoint && !combined.stopped_early) opt.on_checkpoint(combined, "final", combined.iterations);
+    return combined;
+}
+
 RouteResult detail::route_board_single(const Board& board, const RouterOptions& opt) {
+    if (!opt.gate_loops.empty()) return route_board_with_gate_loops(board, opt);
     RouteResult first = route_once(board, opt);
     // P2-7: Safe 2-layer --auto-planes rollback: if automatic outer B.Cu GND pour had
     // insufficient surviving coverage or unstitchable disconnected islands, cleanly fall back

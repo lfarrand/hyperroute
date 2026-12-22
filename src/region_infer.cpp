@@ -3342,6 +3342,13 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
         rules.adjacency.push_back(std::move(ar));
     }
 
+    if (options.infer_gate_loops) {
+        report.gate_loops = infer_gate_loops(board, options.gate_loop_options);
+    }
+    if (options.discover_channel_arrays) {
+        report.channel_arrays = kr::discover_channel_arrays(board, options.channel_array_options);
+    }
+
     return report;
 }
 
@@ -3542,7 +3549,25 @@ std::string RegionInferReport::to_json() const {
     }
     oss << (placement_rules.adjacency.empty() ? "]\n" : "\n    ]\n");
 
-    oss << "  }";
+    if (!gate_loops.empty()) {
+        oss << "  },\n";
+        oss << "  \"gate_loops\": [\n";
+        for (std::size_t gi = 0; gi < gate_loops.size(); ++gi) {
+            const GateLoopSpec& gl = gate_loops[gi];
+            oss << "    {\"name\": " << json_escape(gl.name)
+                << ", \"drive_net\": " << json_escape(gl.drive_net)
+                << ", \"gate_net\": " << json_escape(gl.gate_net)
+                << ", \"series_resistor_ref\": " << json_escape(gl.series_resistor_ref)
+                << ", \"return_net\": " << json_escape(gl.return_net)
+                << ", \"max_separation_um\": " << json_double(gl.max_separation_um)
+                << ", \"same_layer_only\": " << (gl.same_layer_only ? "true" : "false")
+                << ", \"endpoint_return_via_radius_um\": " << json_double(gl.endpoint_return_via_radius_um)
+                << "}" << (gi + 1 < gate_loops.size() ? "," : "") << "\n";
+        }
+        oss << "  ]";
+    } else {
+        oss << "  }";
+    }
     if (!partition_competition.empty()) {
         oss << ",\n  \"winning_partition_source\": " << json_escape(winning_partition_source) << ",\n";
         oss << "  \"partition_competition\": [";
@@ -3561,7 +3586,11 @@ std::string RegionInferReport::to_json() const {
                 << "}";
         }
         oss << "\n  ]\n";
-    } else {
+    }
+
+    if (!channel_arrays.empty()) {
+        oss << ",\n  \"channel_arrays\": " << channel_arrays_to_json(channel_arrays) << "\n";
+    } else if (partition_competition.empty()) {
         oss << "\n";
     }
     oss << "}\n";

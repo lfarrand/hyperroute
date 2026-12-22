@@ -94,7 +94,7 @@ Test whether a later net can do useful work on the current board state before or
 
 | Location | Use |
 |---|---|
-| Existing T3 worktree on the Mac | `~/.t3/worktrees/hyperroute/t3-48f80a2e-151ffcc196cc8ed9`. Keep `item-19-gpu-investigation` checked out here and publish to PR #118. |
+| Existing T3 worktree on the Mac | Use `git worktree list` to find the folder. Keep `item-19-gpu-investigation` checked out here and publish to PR #118. |
 | Mac cache | `c=~/Library/Caches/hyperroute-item19`, `w=$c/retained-pivot.S7RnKU`. Completed native stages include `$w/adaptive-resident-pc`, `$w/native-seed-edge-demand`, `$w/backward-via-lanes/pc` and `$w/radeon-block-field`. Earlier stages include `radeon-goal-box`, `radeon-border-decode`, `radeon-span-refill`, `radeon-span-return`, and `radeon-live-prefix`. The source bundle in each published archive is the recovery point. |
 | StudyPC | Real Windows host, Ryzen 9 9950X3D2, 32 logical processors, RX 9070 XT (gfx1201). From the Mac worktree run `python3 -P "$c/remote.py"` with PowerShell on stdin. `python3 -P "$c/copy.py" REMOTE_RELATIVE_PATH LOCAL_DEST` fetches from `D:/hr-gpu-item19-a6b3dc2`. The adaptive kernel screen finished in `native-adaptive-resident-v3`. Its pinned device selection exposed only gfx1201 with `HIP_VISIBLE_DEVICES=1`. Check the device reported by each new GPU image. Nightly install `C:/TheRock/HyperRoute/20261126-gfx1201`. Use app-local HIP module and runtime hashes. |
 | M4 mini / M5 Max | M4 Pro mini for correctness and independent ordered traces. Prior M4 stages live under `/tmp/hr19-retained-pivot.inBsxW` on that host. M5 Max for explicitly labelled hardware comparisons. Only complete StudyPC routes determine project speed. |

@@ -9,6 +9,10 @@
 #include <regex>
 #include <sstream>
 
+#include "doctor.hpp"
+#include "exact_copper_simd.hpp"
+#include "name_hint.hpp"
+#include "page_alloc.hpp"
 #include "strict_json.hpp"
 #include "fixtures.hpp"
 #include "kr/cli.hpp"
@@ -62,6 +66,208 @@ std::string good_dsn() {
 }
 }  // namespace
 
+TEST_CASE("cli: the suggestion catalog matches every parsed option", "[cli][name_hint]") {
+    // Use the same pattern as parsed_options in tools/check_options.py.
+    const auto source = read_file(KR_SOURCE_DIR "/src/cli.cpp");
+    const std::regex comparison(R"opt(\ba\s*==\s*"(--?[a-z][a-z0-9-]*)")opt");
+    std::set<std::string> parsed;
+    for (std::sregex_iterator i(source.begin(), source.end(), comparison), end; i != end; ++i)
+        parsed.insert((*i)[1].str());
+    const auto help = cli({"--help"}).out;
+    const auto names = detail::option_names(help);
+    REQUIRE_FALSE(parsed.empty());
+    CHECK(std::set<std::string>(names.begin(), names.end()) == parsed);
+}
+
+TEST_CASE("cli: unknown options give one line and only an unambiguous suggestion", "[cli]") {
+    for (const auto& [option, hint] : std::vector<std::pair<std::string, std::string>>{
+             {"--prefligth", " Did you mean '--preflight'?"},
+             {"--dc-caess", " Did you mean '--dc-cases'?"},
+             {"--threds", " Did you mean '--threads'?"},
+             {"--inptu", " Did you mean '--input'?"},
+             {"--helpp", " Did you mean '--help'?"},
+             {"--verbxse", " Did you mean '--verbose'?"},
+             {"--plae", ""},  // --plane, --place or --plan
+             {"-x", ""},      // -h or -v
+             {"--unrelated", ""}}) {
+        CAPTURE(option);
+        const Run r = cli({option});
+        CHECK(r.code == 64);
+        CHECK(r.out.empty());
+        CHECK(r.err == "error: unknown option '" + option + "'." + hint + " See --help.\n");
+    }
+    CHECK(cli({"--bad\nname"}).err == "error: unknown option '--bad\\nname'. See --help.\n");
+    CHECK(cli({}).err == "error: --input and --output are required. See --help.\n");
+    CHECK(cli({"--inspect-diff-pair", "USB"}).err ==
+          "error: --inspect-diff-pair requires --input <board.kicad_pcb>. See --help.\n");
+    CHECK(cli({"-h"}).out == cli({"--help"}).out);
+    CHECK(cli({"--help"}).err.empty());
+}
+
+TEST_CASE("cli: preflight cannot supply a missing path", "[cli][name_hint]") {
+    for (const std::string flag : {"--input", "--output", "--report"}) {
+        const auto r = cli({flag, "--preflight"});
+        CHECK(r.code == kExitUsage);
+        CHECK(r.err == "error: " + flag + " needs a path\n");
+    }
+}
+
+TEST_CASE("cli: plan and floorplan key errors occupy one line", "[cli][name_hint]") {
+    TempDir d;
+    const auto plan = d.file("plan.json", R"({"schema_versoin":1,"stages":[]})");
+    const auto saved = d.at("saved.json");
+    const auto board = d.at("board.kicad_pcb");
+    const auto session = d.at("board.ses");
+    const auto normal = cli({"--input", board, "--output", session, "--plan", plan});
+    const auto save = cli({"--plan", plan, "--save-plan", saved});
+    CHECK(normal.code == 64);
+    CHECK(save.code == 64);
+    CHECK(normal.err == save.err);
+    CHECK_THAT(normal.err, ContainsSubstring("schema_versoin: unknown top-level key 'schema_versoin'"));
+    CHECK_THAT(normal.err, ContainsSubstring("Did you mean 'schema_version'? See --help. (line 1, col "));
+    CHECK(normal.err.find('\n') == normal.err.size() - 1);
+    CHECK_FALSE(fs::exists(saved));
+    CHECK_FALSE(fs::exists(session));
+
+    const auto floorplan = d.file("floorplan.json", R"({"schema_version":1,"blocks":[{"ref_glob":true}]})");
+    const auto fp = cli({"--pcb-in", board, "--floorplan", floorplan});
+    CHECK(fp.code == 64);
+    CHECK(fp.err == "error: --floorplan '" + floorplan +
+                    "': unknown key 'ref_glob' in blocks[0]. Did you mean 'ref_globs'? See --help.\n");
+}
+
+TEST_CASE("cli: doctor reports each capability once and writes no files", "[cli][doctor]") {
+    TempDir d;
+    struct RestoreDirectory {
+        fs::path saved = fs::current_path();
+        ~RestoreDirectory() { fs::current_path(saved); }
+    } restore;
+    fs::current_path(d.path);
+    detail::clear_last_page_stats();
+    const Run r = cli({"--doctor"});
+    CHECK_FALSE(detail::last_page_stats().has_value());
+    REQUIRE(r.code == kExitOk);
+    CHECK(r.err.empty());
+    CHECK(cli({"--doctor"}).out == r.out);
+    std::istringstream report(r.out);
+    std::string line;
+    for (const char* name : {"ordinary-pages", "large-pages", "build", "cpu", "simd", "gpu",
+                             "kicad-cli", "harness", "swig", "swig-free", "kipy", "kicad-ipc"}) {
+        REQUIRE(std::getline(report, line));
+        CHECK(std::regex_match(line, std::regex(std::string("(ok|info) ") + name + " [^ ]+.*")));
+    }
+    CHECK_FALSE(std::getline(report, line));
+    CHECK(cli({"--doctor", "--report", "report.json"}).code == kExitUsage);
+    CHECK(cli({"--output", "board.ses", "--doctor"}).code == kExitUsage);
+    CHECK(cli({"--help", "--doctor"}).code == kExitUsage);
+    for (const char* option : {"--version", "--doctor", "--preflight", "--audit-board", "--live",
+                               "--dc-cases", "--inspect-gerber", "--fab-profile", "--large-pages"}) {
+        CAPTURE(option);
+        const auto conflict = cli({option, "--doctor=json"});
+        CHECK(conflict.code == kExitUsage);
+        CHECK(conflict.out.empty());
+        CHECK_THAT(conflict.err, ContainsSubstring("use --doctor alone"));
+        CHECK(cli({"--doctor", option}).code == kExitUsage);
+    }
+    CHECK(cli({"--doctor=json"}).code == kExitOk);
+    CHECK(fs::is_empty(d.path));
+
+    std::ostringstream broken, err;
+    broken.setstate(std::ios::badbit);
+    CHECK(run_cli({"--doctor"}, broken, err) == kExitError);
+}
+
+TEST_CASE("cli: only a required doctor failure changes the exit code", "[cli][doctor]") {
+    using detail::LargePages;
+    detail::DoctorChecks checks{true, LargePages::Unknown, false, false, false};
+    std::ostringstream out;
+    REQUIRE(detail::report_doctor(checks, out) == kExitOk);
+    CHECK_THAT(out.str(), StartsWith("ok ordinary-pages "));
+    CHECK_THAT(out.str(), ContainsSubstring("info large-pages The system did not confirm"));
+    CHECK_THAT(out.str(), ContainsSubstring("info kicad-cli No executable"));
+    CHECK_THAT(out.str(), ContainsSubstring("info kicad-ipc KICAD_API_SOCKET is missing"));
+    CHECK_THAT(out.str(), ContainsSubstring("info gpu "));
+    CHECK(out.str().find("fail ") == std::string::npos);
+
+    CHECK_THAT(out.str(), ContainsSubstring("Hardware threads unknown, NUMA nodes unknown, L3 groups unknown"));
+    CHECK_THAT(out.str(), ContainsSubstring("Automatic selection"));
+    CHECK_THAT(out.str(), ContainsSubstring("No pcbnew.py"));
+    CHECK_THAT(out.str(), ContainsSubstring("No kipy package"));
+    CHECK_THAT(out.str(), ContainsSubstring("needs kicad-cli for DRC"));
+
+    checks = {false, LargePages::Supported, true, true, true, true, true, 32, 1, 2, detail::Harness::SwigFree};
+    out.str("");
+    REQUIRE(detail::report_doctor(checks, out) == kExitError);
+    CHECK_THAT(out.str(), StartsWith("fail ordinary-pages "));
+    CHECK_THAT(out.str(), ContainsSubstring("ok large-pages "));
+    CHECK_THAT(out.str(), ContainsSubstring("info kicad-cli Found"));
+    CHECK_THAT(out.str(), ContainsSubstring("The server was not contacted."));
+    CHECK_THAT(out.str(), ContainsSubstring("Hardware threads 32, NUMA nodes 1, L3 groups 2"));
+    CHECK_THAT(out.str(), ContainsSubstring("selects the SWIG-free harness"));
+    CHECK_THAT(out.str(), ContainsSubstring("Found pcbnew.py"));
+    CHECK_THAT(out.str(), ContainsSubstring("Found the kipy package"));
+    CHECK_THAT(out.str(), ContainsSubstring("KR_NO_SWIG=1"));
+    out.str("");
+    REQUIRE(detail::report_doctor(checks, out, true) == kExitError);
+    CHECK_THAT(out.str(), ContainsSubstring(R"("status":"fail","capability":"ordinary-pages")"));
+
+    checks = {true, LargePages::NoPrivilege, false, true, false};
+    out.str("");
+    CHECK(detail::report_doctor(checks, out) == kExitOk);
+    CHECK_THAT(out.str(), ContainsSubstring("Lock pages in memory"));
+    CHECK_THAT(out.str(), ContainsSubstring("KICAD_API_TOKEN is missing"));
+
+    checks.harness = detail::Harness::Swig;
+    checks.large_pages = LargePages::Disabled;
+    out.str("");
+    CHECK(detail::report_doctor(checks, out) == kExitOk);
+    CHECK_THAT(out.str(), ContainsSubstring("selects the SWIG harness"));
+    CHECK_THAT(out.str(), ContainsSubstring("disabled transparent huge pages"));
+}
+
+TEST_CASE("cli: doctor uses the active copper dispatch and keeps it unchanged", "[cli][doctor]") {
+    using namespace grid_router::exact_simd;
+    const auto level = exact_copper_ops().level;
+    CHECK_THAT(cli({"--doctor"}).out, ContainsSubstring(std::string("uses ") + simd_level_name(level) + "."));
+    {
+        ScopedSimdOverride scalar(SimdLevel::Scalar);
+        REQUIRE(scalar.active());
+        const auto r = cli({"--doctor"});
+        CHECK(r.code == kExitOk);
+        CHECK_THAT(r.out, ContainsSubstring("info simd The copper check uses scalar."));
+        CHECK(exact_copper_ops().level == SimdLevel::Scalar);
+    }
+    CHECK(exact_copper_ops().level == level);
+}
+
+TEST_CASE("cli: each option consumes its arguments and leaves the next option for the parser", "[cli]") {
+    // Stop at a known numeric error before any mode can read a board or start a server.
+    // A missing continue reports the preceding option as unknown instead.
+    for (auto args : std::vector<std::vector<std::string>>{
+             {"--plane-fanout-um", "500", "--power-stage-pours", "--plane", "GND:In1.Cu",
+              "--plane-share", "100", "--plane-solid-nets", "GND,VCC", "--temp-rise-c", "10",
+              "--stitch-spacing-mm", "2", "--auto-stitch", "--power-width-fallback", "--obstacle-zones"},
+             {"--return-via-mm", "1", "--solder-heat-near-mm", "0.5", "--hole-head-clear-mm", "1",
+              "--max-drill-aspect", "10", "--min-inside-radius-mm", "0.1", "--max-drill-mm", "6",
+              "--fab-profile", "2026-standard-2layer", "--strict-sizes"},
+             {"--fab-profile", "jlcpcb_2l_standard", "--fab-tier", "standard", "--layer-cost", "F.Cu:2",
+              "--net-layers", "GND:F.Cu,B.Cu", "--keep-away", "GND:VCC:1", "--no-neckdown-classes", "Power"},
+             {"--live", "--live=0", "--live-port", "1234", "--checkpoint", "--watchdog-s", "60"},
+             {"--layer-direction-cost", "2", "--repair-bar-locked", "--escape-lanes", "--no-escape-lanes",
+              "--via-renegotiate", "--prune-unroutable", "--pass-rollback", "--rnd-decompose",
+              "--parallel-endgame", "--portfolio", "2"},
+             {"--inspect-gerber", "top.gbr", "--cross-format-report", "-", "--input-supplement", "extra.json",
+              "--truth-manifest", "truth.json"},
+             {"--time-matching", "--length-group", "bus:D*", "--length-report", "lengths.json"}}) {
+        CAPTURE(args);
+        args.push_back("--threads");
+        const auto result = cli(args);
+        CHECK(result.code == kExitUsage);
+        CHECK(result.out.empty());
+        CHECK(result.err == "error: --threads needs a numeric value\n");
+    }
+}
+
 TEST_CASE("cli: help, version and usage errors", "[cli]") {
     CHECK(cli({"--help"}).code == kExitOk);
     CHECK_THAT(cli({"-h"}).out, ContainsSubstring("Usage"));
@@ -70,6 +276,10 @@ TEST_CASE("cli: help, version and usage errors", "[cli]") {
     CHECK(cli({}).code == kExitUsage);
     CHECK(cli({"--input"}).code == kExitUsage);
     CHECK(cli({"--bogus"}).code == kExitUsage);
+    const auto mixed = cli({"--stall-iterations", "2", "--layer-direction-cost", "1", "--autoroute",
+                            "--wide-batch", "--unknown-after-groups"});
+    CHECK(mixed.code == kExitUsage);
+    CHECK_THAT(mixed.err, ContainsSubstring("unknown option '--unknown-after-groups'"));
     CHECK(cli({"--grid-um", "abc"}).code == kExitUsage);
     CHECK(cli({"--grid-um"}).code == kExitUsage);
     for (const char* opt : {"--grid-um", "--edge-clearance-um", "--min-clearance-um", "--hole-clearance-um", "--hole-to-hole-um",
@@ -2678,6 +2888,70 @@ detail::JsonValue check_json(const std::string& text) {
     return result;
 }
 }  // namespace
+
+TEST_CASE("cli: unknown names also give a structured input error", "[cli][item104][name_hint]") {
+    TempDir d;
+    const auto report = d.at("error.json");
+    const auto plan = d.file("plan.json", R"({"zone_familie":[]})");
+    const auto fp = d.file("floor.json", R"({"schema_version":1,"part_rule":[]})");
+    const auto board = d.file("board.kicad_pcb", native_board);
+    const auto dc = d.file("dc.json", R"({"schema_version":1,"cases":[{"name":"case1","net":"DP_P",
+        "reference":{"ref":"U1","pin":"1"},"terminals":[{"ref":"U2","pin":"1","current_a":-0.1,"v_mni":1}]}]})");
+    auto check = [&](std::vector<std::string> args, const std::string& object, const std::string& hint,
+                     int code = kExitUsage) {
+        CAPTURE(args);
+        d.file("error.json", "previous");
+        const auto r = cli(args);
+        INFO(r.err);
+        REQUIRE(r.code == code);
+        CHECK(r.out.empty());
+        CHECK(r.err.find('\n') == r.err.size() - 1);
+        const auto doc = check_json(read_file(report)).obj_val;
+        CHECK_FALSE(doc.at("ok").bool_val);
+        CHECK(doc.at("code").str_val == "input.invalid");
+        CHECK(doc.at("object").str_val == object);
+        CHECK_THAT(doc.at("message").str_val, ContainsSubstring("Did you mean '" + hint + "'?"));
+        CHECK_THAT(r.err, ContainsSubstring(doc.at("message").str_val));
+        CHECK(doc.at("completed_outputs").arr_val.empty());
+    };
+    check({"--neckdown-um", "100", "--plane-fanout-um", "250", "--auto-stitch", "--power-width-fallback",
+           "--layer-direction-cost", "1", "--repair-bar-locked", "--verbose", "--threds", "2", "--report", report},
+          "--threds", "--threads");
+    check({"--report", report, "--prefligth"}, "--prefligth", "--preflight");
+    check({"--plan", plan, "--report", report}, plan, "zone_families");
+    check({"--plan", plan, "--save-plan", d.at("copy.json"), "--report", report}, plan, "zone_families");
+    check({"--pcb-in", board, "--floorplan", fp, "--report", report}, fp, "part_rules");
+    check({"--pcb-in", board, "--dc-cases", dc, "--report", report}, dc, "v_min", kExitSimulationFailed);
+
+    const auto companion = d.file("board.kicad_pro", "project");
+    for (const auto& path : {plan, board, companion}) {
+        const auto before = read_file(path);
+        CHECK(cli({"--threds", "--report", path, "--input", board, "--plan", plan}).code == kExitUsage);
+        CHECK(read_file(path) == before);
+    }
+    CHECK(cli({"--threds", "--report", board, "--report", report}).code == kExitUsage);
+    CHECK(cli({"--skip-net", "--report", board}).code == kExitUsage);
+    CHECK(read_file(board) == native_board);
+}
+
+TEST_CASE("cli: doctor JSON and text give the same facts in the same order", "[cli][doctor]") {
+    const auto json = cli({"--doctor=json"});
+    REQUIRE(json.code == kExitOk);
+    CHECK(json.err.empty());
+    CHECK(cli({"--doctor=json"}).out == json.out);
+    const auto root = check_json(json.out);
+    CHECK(root.obj_val.at("schema_version").num_val == 1);
+    std::ostringstream text;
+    for (const auto& entry : root.obj_val.at("checks").arr_val) {
+        const auto& fields = entry.obj_val;
+        CHECK(fields.size() == 3);
+        text << fields.at("status").str_val << ' ' << fields.at("capability").str_val
+             << ' ' << fields.at("reason").str_val << '\n';
+    }
+    CHECK(text.str() == cli({"--doctor"}).out);
+    CHECK_THAT(text.str(), ContainsSubstring("HyperRoute " KR_VERSION));
+    CHECK_THAT(text.str(), ContainsSubstring("10.0.9"));
+}
 
 TEST_CASE("cli: each input fault has one stable code", "[cli][item104]") {
     const std::string pad = R"((pad "1" thru_hole circle (at 0 0) (size 1 1) (drill 0.4) (layers "*.Cu") (net 1 "GND")))";

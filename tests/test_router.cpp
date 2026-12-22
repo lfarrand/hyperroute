@@ -2292,9 +2292,9 @@ TEST_CASE("router: an escape on a concave pad starts on its copper", "[router][e
         for (const auto& v : n1.vias) {
             if (w.pts.size() < 2 || norm(w.pts.back() - v.pos) > 1e-6 || norm(w.pts.front() - u1->pos) > 1500) continue;
             ++stubs;
-            bool on = false;
-            for (const auto& c : u1->copper) on |= dist_point_shape(w.pts.front(), c.shape) <= 1e-6;
-            CHECK(on);
+            bool on_pad = false;
+            for (const auto& c : u1->copper) on_pad |= dist_point_shape(w.pts.front(), c.shape) <= 1e-6;
+            CHECK(on_pad);
         }
     CHECK(stubs == 1);
 }
