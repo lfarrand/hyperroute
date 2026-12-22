@@ -17,7 +17,8 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 WORKFLOWS = os.path.join(ROOT, ".github", "workflows")
-KICAD_JOBS = ["ci.yml", "planner-gate.yml", "incremental-gate.yml", "full-gate.yml", "benchmark.yml"]
+KICAD_JOBS = ["ci.yml", "planner-gate.yml", "incremental-gate.yml", "full-gate.yml", "benchmark.yml",
+              "netlist-gate.yml"]
 
 USES = re.compile(r"^\s*uses:\s*lfarrand/kicad-packages@(\S+)\s*\n\s*with:\s*\n\s*version:\s*(\S+)\s*\n"
                   r"\s*packages:\s*(.+?)\s*$", re.M)
@@ -119,6 +120,20 @@ class ThisRepository(unittest.TestCase):
         self.assertIn("actions/upload-artifact@", body)
         # It is not a job of ci.yml, so it cannot be one of the required checks AGENTS.md counts.
         self.assertNotIn("--baselines full", self.texts["ci.yml"])
+
+    def test_the_netlist_gate_keeps_its_shape(self):
+        text = self.texts["netlist-gate.yml"]
+        self.assertEqual(sorted(triggers(text)), ["pull_request", "schedule", "workflow_dispatch"])
+        body = code(text)
+        # All 29 boards, and KiCad's own report of each beside the board.
+        self.assertIn("boards: --demos", body)
+        self.assertIn("boards: --boards bench/corpus/krt", body)
+        self.assertRegex(body, r"tools/netlist_check\.py [^\n]*\.routed\.kicad_pcb --saved-drc")
+        # One exact KLayout, and its cases fail there instead of a skip.
+        self.assertRegex(body, r"klayout==\d+\.\d+\.\d+\b")
+        self.assertIn('KR_REQUIRE_KLAYOUT: "1"', body)
+        # Not a required check: AGENTS.md counts the jobs of ci.yml.
+        self.assertNotIn("klayout", code(self.texts["ci.yml"]))
 
     def test_the_benchmark_runs_on_every_build_of_main_and_gates_nothing(self):
         text = self.texts["benchmark.yml"]
@@ -286,7 +301,7 @@ class ThisRepository(unittest.TestCase):
                 self.assertGreaterEqual(int(major), least[action], "%s: %s@v%s" % (name, action, major))
 
     def test_the_weekly_gates_run_on_their_own_pull_requests_only(self):
-        for name in ("planner-gate.yml", "incremental-gate.yml", "full-gate.yml"):
+        for name in ("planner-gate.yml", "incremental-gate.yml", "full-gate.yml", "netlist-gate.yml"):
             paths = pr_paths(self.texts[name])
             self.assertTrue(paths, name)
             self.assertIn(".github/workflows/" + name, paths, name)
