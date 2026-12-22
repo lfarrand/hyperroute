@@ -321,6 +321,14 @@ tuning. For bus delays, use `--time-matching` with a tolerance in ps. Check the
 report for unmatched groups. Preview tuning or swaps by omitting `--output`.
 Reconcile accepted pin changes with the schematic before updating the PCB.
 
+A contract file can permit swaps of single pins, complete channels and differential
+pairs. Check a list of moves against it before you use the moves. See
+`docs/USER_GUIDE.md` for the file format.
+
+```bash
+hyperroute --input bank.kicad_pcb --swap-contract contract.json --swap-permutation moves.json --report record.json
+```
+
 ### Check the board before routing
 
 Run `hyperroute --preflight --input board.kicad_pcb --report check.json`.
@@ -600,6 +608,8 @@ Use `git diff --no-textconv -- board.kicad_pcb` for a full diff or a patch.
 | `--pin-order ORDER` | `prim` | Measurement option (plan item 33): order in which a net's pads join its growing tree: `prim` (nearest first, default), `farthest` (farthest first), or `dsn` (the order in the DSN). |
 | `--tune-diff-pair NAME` | | Adjust the skew of a pair on a native board. Use `--output` to save the board and `--report` to save the JSON report. |
 | `--pin-swap REF:PAD,PAD` | | Permit swaps only within the specified group on a native board. Repeat for each group. Use `--output` to save the board. The JSON report gives the pin changes. |
+| `--swap-contract FILE` | | Read the permitted swaps of pins, channels and differential pairs from a JSON contract (item 256). Use it with `--input board.kicad_pcb` and `--swap-permutation`. The board does not change. |
+| `--swap-permutation FILE` | | Check the moves in this JSON file against `--swap-contract`. The JSON on stdout or in `--report` gives the moves, the inverse and the net changes, or each refusal. |
 | `--preflight` | | Check a native board and its rules. Write all faults to stdout or `--report` as JSON. |
 | `--infer-currents` | | Calculate currents and power from a native board. Write JSON to stdout or `--report`. |
 | `--part-data CACHE` | | Find the parts of a native board in a local JSON cache. Write matches and missing keys to stdout or `--report`. |

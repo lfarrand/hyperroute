@@ -1867,7 +1867,7 @@ item's work can be done on a cloud machine.
 | 253 | Propose isolation slots and check each one | CI, Lee | board_audit, tools, tests | 247 | open |
 | 254 | Calibrate via and neck-down heating against published coupons | CI, Lee | thermal_dc, tools/ipc2152_calibration.py, bench sweeps | 306 | open |
 | 255 | Admit public power boards to the corpus with a full record | CI, Lee | tools/corpus.py, bench corpus, docs |  | open |
-| 256 | Describe each permitted swap in a contract file and verify the permutation | CI | routing_plan, kicad_pcb, tests |  | open |
+| 256 | Describe each permitted swap in a contract file and verify the permutation | CI | routing_plan, kicad_pcb, tests |  | done 2026-12-22 |
 | 257 | Measure if any permitted permutation closes an open connection | CI, PC, Lee | routing_plan, bench sweeps | 256 | open |
 | 258 | Select a bus pin assignment by matching and a bounded search | VM, PC | routing_plan, bus_guidance, router | 257 | open |
 | 259 | Swap complete channels of a multi-channel part | CI, VM | routing_plan, kicad_pcb, tests | 256 | open |
@@ -2252,7 +2252,6 @@ than a wave has items, take them in the order the wave lists them.
 
 24. **Wave 24.** Phase AH, pin assignment.
     <!-- 256 -->
-    - **256** Describe each permitted swap in a contract file and verify the permutation.
     <!-- 257 -->
     - **257** Measure if any permitted permutation closes an open connection (follows 256).
     <!-- 258 -->
@@ -2571,7 +2570,6 @@ flowchart LR
   %% Lane: pin assignment
   subgraph pin_assignment ["Lane: pin assignment"]
     %% 256
-    i256["256 Describe each permitted swap in a contract file and verify the permutation"]
     %% 257
     i257["257 Measure if any permitted permutation closes an open connection"]
     %% 258
@@ -2870,15 +2868,11 @@ flowchart LR
   i247 --> i253
   %% 254 follows 306
   %% 257 follows 256
-  i256 --> i257
   %% 258 follows 257
   i257 --> i258
   %% 259 follows 256
-  i256 --> i259
   %% 260 follows 256
-  i256 --> i260
   %% 261 follows 256
-  i256 --> i261
   %% 262 follows 258
   i258 --> i262
   %% 263 follows 142
@@ -3260,7 +3254,7 @@ item 27.
 | open boards | `tools/gap_report.py`, `tools/compare_routes.py`, `src/unrouted_explain.cpp`, `src/conflict_sat.cpp`, `src/power_planes.cpp`, `src/power_stage_pours.cpp`, `src/router_escape.cpp`, `src/router_repair.cpp`, `src/dsn_reader.cpp`, `src/obstacles.cpp`, `bench/corpus/large/` | **227**, **228**, **229**, **230**, **231**, **232**, **233**, **234**, **235**, **236**, **237** | Find what the model lacks for each open connection. Complete the large boards. |
 | free-angle studies | `src/exact_copper_simd.cpp`, `src/verify.cpp`, `src/smooth.cpp`, `src/router_repair.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `tools/other_routers.py`, `tools/gridless_window_replay.py`, `docs/OTHER_ROUTERS.md`, `docs/TOPOR_COMPARISON.md` | **238**, **239**, **240**, **241**, **242**, **243**, **244**, **245**, **319** | Measure if free-angle geometry connects pads that the grid cannot. Build only what the measurement supports. |
 | insulation and high current | `src/dru_rules.cpp`, `src/verify.cpp`, `src/obstacles.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/region_infer.cpp`, `src/thermal_dc.cpp`, `src/commutation_loop.cpp`, `tools/corpus.py`, `bench/corpus/`, `docs/POWER_CURRENT.md` | **246**, **247**, **248**, **249**, **250**, **251**, **252**, **253**, **254**, **255** | Keep air distance and surface distance as two checks. Refuse a pass when an input is unknown. |
-| pin assignment | `src/routing_plan.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `src/router_escape.cpp`, `src/conflict_sat.cpp`, `tests/` | **256**, **257**, **258**, **259**, **260**, **261**, **262** | Find if a permitted change of pins closes an open connection. Keep each change reversible and recorded. |
+| pin assignment | `src/swap_contract.cpp`, `src/routing_plan.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `src/router_escape.cpp`, `src/conflict_sat.cpp`, `tests/` | **256**, **257**, **258**, **259**, **260**, **261**, **262** | Find if a permitted change of pins closes an open connection. Keep each change reversible and recorded. |
 | manufacture and test | `src/fab_profile_audit.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/router_search.cpp`, `src/placer.cpp`, `src/gerber_reader.cpp`, `tools/fab_output_check.py`, `tools/rule_corpus.py`, `bench/corpus/` | **263**, **264**, **265**, **266**, **267**, **268**, **269**, **270**, **271**, **272** | Check the board against a named process and report what a test fixture can reach. |
 | editor and review | `kicad_plugin/hyperroute_ipc/hr_kicad.py`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `kicad_plugin/hyperroute_ipc/plugin_tabs.py`, `src/unrouted_explain.cpp`, `src/router_portfolio.cpp`, `src/audit_report.cpp`, `tools/visual_report.py`, `tools/session_copper.py`, `tools/corpus.py`, `src/kicad_pcb.cpp`, `.github/workflows/` | **273**, **274**, **275**, **276**, **277**, **278**, **279**, **280**, **281**, **320**, **321**, **322**, **323** | Let the engineer select the work, see each change and see why a connection stays open. |
 | evaluation and record | `tools/heldout_corpus.py`, `tools/corpus.py`, `tools/other_routers.py`, `tools/bench_history.py`, `tools/rule_corpus.py`, `bench/corpus/heldout/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md`, `docs/USER_GUIDE.md`, `README.md` | **282**, **283**, **284**, **285**, **286**, **287**, **288**, **289** | Publish results that another person can repeat and compare under one referee. |
@@ -14157,7 +14151,7 @@ The plan leaves out pin data for microcontrollers, FPGA banks and memory lanes. 
 
 ### 256. Describe each permitted swap in a contract file and verify the permutation
 
-**Status:** open
+**Status:** done 2026-12-22
 
 **Why.** `--pin-swap` takes a list of pads. It cannot say that two pins move together, that a gate moves as a unit or that a pair keeps its polarity.
 The report ranks a typed contract with a verifier first, because all other work depends on it.
@@ -14171,6 +14165,15 @@ The report ranks a typed contract with a verifier first, because all other work 
 **Tests.** Use fixtures with a legal swap, a swap of half a channel and a swap across two groups. Only the first passes.
 
 **Done when.** Each accepted permutation has a record with its inverse. The user guide gives the file format. `--pin-swap` continues to operate as before.
+
+**Result (2026-12-22).** `src/swap_contract.cpp` reads a version 1 contract with groups of pins, channels and differential pairs.
+`--swap-contract FILE` and `--swap-permutation FILE` check a list of moves against the contract and a native board.
+The JSON record gives the moves, the inverse and the net change of each pad. `--eco-in` can read this record.
+There are ten refusal codes. A refused permutation has no moves and no inverse in its record.
+Of the three fixtures, only the legal swap passes. The swap of half a channel gives `swap.channel_split`. The swap across two groups gives `swap.crosses_groups`.
+A test tries all 720 permutations of two channels and two pins, and the verifier accepts only the four that the contract permits.
+**Limits.** The contract is the only source of permission. The check does not find power pins or routed copper, as `--pin-swap` does.
+It does not change a board. Item 260 writes the change for KiCad.
 
 ### 257. Measure if any permitted permutation closes an open connection
 
