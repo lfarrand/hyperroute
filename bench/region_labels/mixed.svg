@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-2400 -2400 97360 26400" font-family="sans-serif" font-size="1560">
+<title>Functional regions at input positions</title>
+<defs><pattern id="back" width="600" height="600" patternUnits="userSpaceOnUse"><path d="M0 600L600 0" stroke="#516175" stroke-width="100"/></pattern></defs>
+<g class="board" fill="#f4f7fa" stroke="#253448" stroke-width="120">
+<polygon points="0,0 40000,0 40000,20000 0,20000 "/>
+<g class="cutouts" fill="white">
+<circle cx="36000" cy="16000" r="1000"/>
+</g></g>
+<g class="fence" fill="none" stroke="#20242c" stroke-width="150" stroke-dasharray="800 400"><title>motor</title><rect x="5000" y="3000" width="9000" height="9000" />
+</g>
+<text x="42400" y="2400" fill="#253448">Hatch = back   Dashes = DNP</text>
+<text x="42400" y="4800" fill="#253448">Black dashes = hard fence</text>
+<text x="42400" y="7200" fill="#253448">digital</text>
+<text x="42400" y="9600" fill="#165bb4">1. logic</text>
+<g class="envelope" fill="#165bb4" stroke="#165bb4" stroke-width="70"><title>1. logic</title><rect x="24100" y="7100" width="1800" height="1800" fill-opacity="0.09"/>
+</g>
+<text x="42400" y="12000" fill="#253448">other</text>
+<text x="42400" y="14400" fill="#596574">2. other_mechanical</text>
+<g class="envelope" fill="#596574" stroke="#596574" stroke-width="70"><title>2. other_mechanical</title><rect x="2600" y="2600" width="2800" height="2800" fill-opacity="0.09"/>
+</g>
+<text x="42400" y="16800" fill="#253448">power</text>
+<text x="42400" y="19200" fill="#b94418">3. motor</text>
+<g class="envelope" fill="#b94418" stroke="#b94418" stroke-width="70"><title>3. motor</title><rect x="5600" y="6600" width="4800" height="2800" fill-opacity="0.09"/>
+</g>
+<g class="front" stroke="#b94418" stroke-width="90" fill="white"><title>U1</title>
+<polygon points="6000,7000 10000,7000 10000,9000 6000,9000 "/>
+</g>
+<text x="8000" y="8000" font-size="800" text-anchor="middle" fill="#b94418">3</text>
+<g class="back dnp" stroke="#165bb4" stroke-width="90" fill="url(#back)" stroke-dasharray="220 160"><title>U2</title>
+<rect x="24400" y="7400" width="1200" height="1200" />
+</g>
+<text x="25000" y="8000" font-size="800" text-anchor="middle" fill="#165bb4">1</text>
+<g class="front" stroke="#596574" stroke-width="90" fill="white"><title>H1</title>
+<rect x="2900" y="2900" width="2200" height="2200" />
+</g>
+<text x="4000" y="4000" font-size="800" text-anchor="middle" fill="#596574">2</text>
+<g class="holes" fill="white" stroke="#253448" stroke-width="60">
+<circle cx="4000" cy="4000" r="1000"/>
+</g>
+</svg>

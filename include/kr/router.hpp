@@ -20,11 +20,14 @@
 
 #include "kr/board.hpp"
 #include "kr/bus_guidance.hpp"
+#include "kr/gate_loop.hpp"
 #include "kr/current_sizing.hpp"
 #include "kr/dru_rules.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/escape_lanes.hpp"
 #include "kr/widen_kept.hpp"
+#include "kr/sense_tap.hpp"
+#include "kr/unrouted_explain.hpp"
 
 namespace kr {
 
@@ -113,17 +116,22 @@ struct RouterOptions {
     // Automatic and explicit power-plane planning (plan items 17, 65, 68). Off by default so
     // default routing stays 100% byte-identical.
     bool auto_planes = false;
+    bool power_stage_pours = false;              // opt-in switching power-stage polygon bridges & nested zone families (Item 192)
+    std::vector<ZoneFamilySpec> zone_families;   // declarative priority-nested power-stage zone families (Item 192)
     bool allow_split_planes = true;
     bool edge_pad_windows = false;
     std::vector<std::string> plane_specs;        // explicit NET:LAYER assignments
     double plane_share_um = 0.0;                 // hierarchical leader/follower plane-via sharing radius in um (0 = off)
     std::vector<std::string> plane_solid_nets;   // nets using solid pad connections (connect_pads yes) instead of thermals
+    bool plane_thru_hole_only = false;           // emit connect_pads thru_hole_only (solid SMD, thermal PTH) on non-solid zones
     std::vector<std::pair<std::string, double>> layer_copper_thickness_um;  // optional per-layer copper thickness from KiCadStackup
     // IPC-2152 copper-weight current sizing, plane stitching/return vias, and foreign obstacle zones (Step W3).
     // All off / empty by default so default routing stays 100% byte-identical.
     std::vector<NetCurrentSpec> net_currents;    // declared net/connection currents (--net-current / --currents-file)
     double temp_rise_c = kDefaultDeltaTC;        // default IPC-2152 temperature rise in C (--temp-rise-c, default 10 C)
     double stitch_spacing_mm = 0.0;              // deterministic stitching via grid spacing in mm (0 = off)
+    bool auto_stitch_pitch = false;              // opt-in auto 2-5 mm ground stitch pitch avoiding foreign pours (item 115)
+    bool power_width_fallback = false;           // opt-in retry incomplete wide power nets at netclass width (item 115)
     bool obstacle_zones = false;                 // treat pre-existing foreign copper pour zones as hard copper obstacles
     std::optional<KiCadStackup> stackup;         // optional native KiCadStackup for copper thickness & via barrel span
     // Nets not to route at all (e.g. ones a copper pour will connect). Their pads still
@@ -186,6 +194,7 @@ struct RouterOptions {
     bool repair_bar_locked = false;
     // The optional serial pass accepts only complete, certified assignments.
     bool conflict_repair = false;
+    bool shove = false;  // Try short lateral moves with the remaining repair budget.
     // Escape planner: before routing, give every pin of a fine-pitch part (one whose pins are
     // too close for a track to pass between) a reserved stub and via, alternately outward and
     // inward; kept only where a connection uses it. Default on (Step C9, plan item 15);
@@ -206,6 +215,9 @@ struct RouterOptions {
     // graph (0 = default kCorridorMinCells). Lets synthetic unit tests exercise global routing
     // on small grids without slowing down coverage builds.
     std::size_t global_min_cells = 0;
+    bool detour_retry = false;  // retry flagged routes after verification
+    double detour_ratio = 3.0;
+    int detour_vias = 2;
     bool cleanup = true;              // after routing, reroute nets with vias to remove the ones not needed
     // Plan item 87 (Step C12): opt-in post-negotiation soft high-via-cost renegotiation
     // (2.5x via cost, falling back to 1.6x on non-improvement), mid-negotiation solo-unroutable
@@ -227,6 +239,8 @@ struct RouterOptions {
     // Remove these nets' existing copper and route them afresh (routed even when only_nets or
     // only_parts leave them out).
     std::vector<std::string> reroute_nets;
+    // Limit reroute_nets to unlocked pieces strictly inside this rectangle (DSN micrometres).
+    std::optional<Box> reroute_box;
     // Remove existing copper of the nets being routed that no longer reaches a pad (see
     // RouteResult::removed_copper).
     bool drop_dangling = false;
@@ -417,6 +431,12 @@ struct RouterOptions {
     // Plan item 118: opt-in checked in-place width repair of kept and routed segments (--widen-kept NET=UM).
     // Empty by default so default routing stays byte-identical.
     std::vector<WidenKeptTarget> widen_kept;
+    // Plan item 194: physical Kelvin sense-tap and switching quiet-zone contracts.
+    // Empty by default so default routing stays 100% bit-identical ([golden]).
+    std::vector<SenseTapContract> sense_taps;
+    // Plan item 193: opt-in asymmetric gate-drive and switching-return loop corridors.
+    // Empty by default so default routing stays byte-identical ([golden]).
+    std::vector<GateLoopSpec> gate_loops;
 };
 
 struct RoutedWire {
@@ -453,6 +473,8 @@ struct UnroutedExplain {
     int path_vias = 0;
     double max_history = 0;           // highest negotiation history cost along that path
     Vec2 where;                       // first conflicting vertex (or the pad when none)
+    // Plan item 130: bounded-window minimal UNSAT core or explicit stated reason.
+    ScopedUnroutedCore scoped_core;
 };
 
 struct NetRoute {
@@ -470,10 +492,17 @@ struct NetRoute {
     bool complete() const { return connections_routed == connections; }
 };
 
+struct ClearanceMeasurement {
+    double actual_um;
+    std::optional<Vec2> other_where;  // some extra clearance shapes have no pin origin
+    int layer;  // -1 if the pair spans several layers
+};
+
 struct Violation {
     std::string what;
     int net_a = -1, net_b = -1;
     Vec2 where;
+    std::optional<ClearanceMeasurement> clearance = std::nullopt;
 };
 
 // Existing copper removed before routing, per net and reason.
@@ -980,6 +1009,14 @@ struct ConflictRepairStats {
     bool operator==(const ConflictRepairStats&) const = default;
 };
 
+struct ShoveStats {
+    int attempts = 0;
+    int verified_recoveries = 0;
+    int rollbacks = 0;
+    long long expansions = 0;
+    bool operator==(const ShoveStats&) const = default;
+};
+
 struct RouteResult {
     std::vector<NetRoute> nets;   // parallel to Board::nets
     double grid_um = 0;
@@ -1046,6 +1083,7 @@ struct RouteResult {
     int pruned_unroutable_nets = 0;
     int pass_rollbacks = 0;
     ConflictRepairStats conflict_repair;
+    ShoveStats shove;
     EscapeLaneReport escape_lanes;
     std::vector<std::string> notes;
     // Plan item 66 (PR 2): deterministic counts of surviving routed partial-span, micro, and via-in-pad vias.
@@ -1063,7 +1101,44 @@ struct RouteResult {
     std::string escalation_report_json;
     int kelvin_violations = 0;
     WidenKeptReport widen_kept;
+    // Plan item 194: physical Kelvin sense-tap and quiet-zone violation counts.
+    int sense_tap_violations = 0;
+    int quiet_zone_violations = 0;
+    // Plan item 115: wide power-net fallback retry telemetry.
+    struct PowerWidthFallbackEntry {
+        std::string net_name;
+        double wide_width_um = 0.0;
+        double fallback_width_um = 0.0;
+        int connections_before = 0;
+        int connections_after = 0;
+        int total_connections = 0;
+        bool kept_narrow = false;
+        std::string reason;
+    };
+    struct PowerWidthFallbackReport {
+        bool enabled = false;
+        int nets_tried = 0;
+        int nets_left_narrow = 0;
+        int connections_recovered = 0;
+        std::vector<PowerWidthFallbackEntry> entries;
+        std::vector<std::string> narrow_nets;
+    };
+    PowerWidthFallbackReport power_width_fallback;
+    // Plan item 193: count of gate-loop drive/gate nets guided in bounded return corridors.
+    int gate_loops_guided = 0;
 };
+
+// One edge of the pad-centre minimum spanning tree. Indices refer to Net::pads.
+struct ConnectionDetour {
+    int from = 0, to = 0;
+    double airline_mm = 0;
+    std::optional<double> routed_mm, ratio;
+    std::optional<int> vias;
+    bool flagged = false;
+};
+
+std::vector<ConnectionDetour> connection_detours(const Board& board, const RouteResult& result,
+                                               int net, const RouterOptions& opt);
 
 // Route `board` with `opt`. `opt.initial_session` must be empty here (apply it to `board`
 // via apply_initial_session() or use route_board_with_session() so the augmented Board is

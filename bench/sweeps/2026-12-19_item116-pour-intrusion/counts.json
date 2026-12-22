@@ -1,0 +1,511 @@
+[
+  {
+    "suite": "demos",
+    "file": "ecc83/ecc83-pp.kicad_pcb",
+    "git_blob": "37dab139d3b04b5f54a627ea87fe9ee4189d298e",
+    "zones": 1,
+    "segments": 59,
+    "arcs": 0,
+    "vias": 0,
+    "intrusions": 0,
+    "pours": [
+      {
+        "zone_index": 0,
+        "net": "GND",
+        "layer": "B.Cu",
+        "intrusions": 0,
+        "length_inside_um": 0,
+        "cut": false,
+        "offending_nets": [],
+        "cross_sections": []
+      }
+    ]
+  },
+  {
+    "suite": "demos",
+    "file": "interf_u/interf_u.kicad_pcb",
+    "git_blob": "8e65cdfa9abd7f61cb00a77849c278f44677e2ae",
+    "zones": 1,
+    "segments": 731,
+    "arcs": 0,
+    "vias": 84,
+    "intrusions": 0,
+    "pours": [
+      {
+        "zone_index": 0,
+        "net": "GND",
+        "layer": "B.Cu",
+        "intrusions": 0,
+        "length_inside_um": 0,
+        "cut": false,
+        "offending_nets": [],
+        "cross_sections": []
+      }
+    ]
+  },
+  {
+    "suite": "demos",
+    "file": "pic_programmer/pic_programmer.kicad_pcb",
+    "git_blob": "d483c5a32690d6e28824d399afe687793f39fd88",
+    "zones": 1,
+    "segments": 370,
+    "arcs": 0,
+    "vias": 6,
+    "intrusions": 0,
+    "pours": [
+      {
+        "zone_index": 0,
+        "net": "GND",
+        "layer": "B.Cu",
+        "intrusions": 0,
+        "length_inside_um": 0,
+        "cut": false,
+        "offending_nets": [],
+        "cross_sections": []
+      }
+    ]
+  },
+  {
+    "suite": "demos",
+    "file": "stickhub/StickHub.kicad_pcb",
+    "git_blob": "2152095aa7fb7e3421764ae087f991c6f5dd4ea4",
+    "zones": 5,
+    "segments": 1113,
+    "arcs": 180,
+    "vias": 87,
+    "intrusions": 0,
+    "pours": [
+      {
+        "zone_index": 0,
+        "net": "GND",
+        "layer": "F.Cu",
+        "intrusions": 0,
+        "length_inside_um": 0,
+        "cut": false,
+        "offending_nets": [],
+        "cross_sections": []
+      },
+      {
+        "zone_index": 1,
+        "net": "+5V",
+        "layer": "B.Cu",
+        "intrusions": 0,
+        "length_inside_um": 0,
+        "cut": false,
+        "offending_nets": [],
+        "cross_sections": []
+      },
+      {
+        "zone_index": 2,
+        "net": "GND",
+        "layer": "B.Cu",
+        "intrusions": 0,
+        "length_inside_um": 0,
+        "cut": false,
+        "offending_nets": [],
+        "cross_sections": []
+      },
+      {
+        "zone_index": 3,
+        "net": "+5V",
+        "layer": "B.Cu",
+        "intrusions": 0,
+        "length_inside_um": 0,
+        "cut": false,
+        "offending_nets": [],
+        "cross_sections": []
+      },
+      {
+        "zone_index": 4,
+        "net": "+1V8",
+        "layer": "B.Cu",
+        "intrusions": 0,
+        "length_inside_um": 0,
+        "cut": false,
+        "offending_nets": [],
+        "cross_sections": []
+      }
+    ]
+  },
+  {
+    "suite": "demos",
+    "file": "multichannel/multichannel_mixer-unrouted.kicad_pcb",
+    "git_blob": "4452caa3bb3b14dfb672fd75e89474b744fb7291",
+    "zones": 5,
+    "segments": 140,
+    "arcs": 0,
+    "vias": 19,
+    "intrusions": 0,
+    "pours": [
+      {
+        "zone_index": 0,
+        "net": "GND",
+        "layer": "F.Cu",
+        "intrusions": 0,
+        "length_inside_um": 0,
+        "cut": false,
+        "offending_nets": [],
+        "cross_sections": []
+      },
+      {
+        "zone_index": 0,
+        "net": "GND",
+        "layer": "B.Cu",
+        "intrusions": 0,
+        "length_inside_um": 0,
+        "cut": false,
+        "offending_nets": [],
+        "cross_sections": []
+      }
+    ]
+  },
+  {
+    "suite": "demos",
+    "file": "complex_hierarchy/complex_hierarchy.kicad_pcb",
+    "git_blob": "cabe2efc8d6276def75acd6a2fa8d62685d7d1ec",
+    "zones": 168,
+    "segments": 365,
+    "arcs": 0,
+    "vias": 0,
+    "intrusions": 0,
+    "pours": [
+      {
+        "zone_index": 11,
+        "net": "GND",
+        "layer": "B.Cu",
+        "intrusions": 0,
+        "length_inside_um": 0,
+        "cut": false,
+        "offending_nets": [],
+        "cross_sections": []
+      }
+    ]
+  },
+  {
+    "suite": "demos",
+    "file": "kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb",
+    "git_blob": "cab9c222ba0955349da2b9d93b45f9ad5d9e6baf",
+    "zones": 3,
+    "segments": 2934,
+    "arcs": 0,
+    "vias": 253,
+    "intrusions": 0,
+    "pours": [
+      {
+        "zone_index": 0,
+        "net": "GND",
+        "layer": "B.Cu",
+        "intrusions": 0,
+        "length_inside_um": 0,
+        "cut": false,
+        "offending_nets": [],
+        "cross_sections": []
+      },
+      {
+        "zone_index": 1,
+        "net": "GND",
+        "layer": "In1.Cu",
+        "intrusions": 0,
+        "length_inside_um": 0,
+        "cut": false,
+        "offending_nets": [],
+        "cross_sections": []
+      },
+      {
+        "zone_index": 2,
+        "net": "+3.3V",
+        "layer": "In2.Cu",
+        "intrusions": 0,
+        "length_inside_um": 0,
+        "cut": false,
+        "offending_nets": [],
+        "cross_sections": []
+      }
+    ]
+  },
+  {
+    "suite": "demos",
+    "file": "video/video.kicad_pcb",
+    "git_blob": "1cdd1eb79fb00aba19e503b137c6b9b244ada805",
+    "zones": 2,
+    "segments": 7932,
+    "arcs": 0,
+    "vias": 808,
+    "intrusions": 0,
+    "pours": [
+      {
+        "zone_index": 0,
+        "net": "GND",
+        "layer": "In1.Cu",
+        "intrusions": 0,
+        "length_inside_um": 0,
+        "cut": false,
+        "offending_nets": [],
+        "cross_sections": []
+      },
+      {
+        "zone_index": 1,
+        "net": "+5V",
+        "layer": "In2.Cu",
+        "intrusions": 0,
+        "length_inside_um": 0,
+        "cut": false,
+        "offending_nets": [],
+        "cross_sections": []
+      }
+    ]
+  },
+  {
+    "suite": "krt",
+    "file": "cap_chain.kicad_pcb",
+    "git_blob": "2eddc8a8984c1fd950d0f83cd178b3c21f839177",
+    "zones": 0,
+    "segments": 0,
+    "arcs": 0,
+    "vias": 0,
+    "intrusions": 0,
+    "pours": []
+  },
+  {
+    "suite": "krt",
+    "file": "esp_prog.kicad_pcb",
+    "git_blob": "b7ee1e195a0d7a0e63928b912b6be5642c9e19be",
+    "zones": 0,
+    "segments": 0,
+    "arcs": 0,
+    "vias": 0,
+    "intrusions": 0,
+    "pours": []
+  },
+  {
+    "suite": "krt",
+    "file": "fb_t2q_fresh.kicad_pcb",
+    "git_blob": "ac2ec75cdb48282e299bf74cfb6aca681b64c6b6",
+    "zones": 0,
+    "segments": 531,
+    "arcs": 0,
+    "vias": 9,
+    "intrusions": 0,
+    "pours": []
+  },
+  {
+    "suite": "krt",
+    "file": "fb_t2q_human.kicad_pcb",
+    "git_blob": "0ae3c047944f9c270207ff64b89084585f58be7d",
+    "zones": 0,
+    "segments": 1252,
+    "arcs": 68,
+    "vias": 119,
+    "intrusions": 0,
+    "pours": []
+  },
+  {
+    "suite": "krt",
+    "file": "fb_t2q_pairs.kicad_pcb",
+    "git_blob": "ac2ec75cdb48282e299bf74cfb6aca681b64c6b6",
+    "zones": 0,
+    "segments": 531,
+    "arcs": 0,
+    "vias": 9,
+    "intrusions": 0,
+    "pours": []
+  },
+  {
+    "suite": "krt",
+    "file": "fb_t2q_pairs2.kicad_pcb",
+    "git_blob": "252ed398065f8eeddd7e0dd3351011b74730045c",
+    "zones": 0,
+    "segments": 528,
+    "arcs": 0,
+    "vias": 11,
+    "intrusions": 0,
+    "pours": []
+  },
+  {
+    "suite": "krt",
+    "file": "flat_hierarchy.kicad_pcb",
+    "git_blob": "bf506fef78cc8e17ab082b6aafa0a01c3b82f24e",
+    "zones": 1,
+    "segments": 0,
+    "arcs": 0,
+    "vias": 0,
+    "intrusions": 0,
+    "pours": [
+      {
+        "zone_index": 0,
+        "net": "GND",
+        "layer": "B.Cu",
+        "intrusions": 0,
+        "length_inside_um": 0,
+        "cut": false,
+        "offending_nets": [],
+        "cross_sections": []
+      }
+    ]
+  },
+  {
+    "suite": "krt",
+    "file": "glasgow_revC.kicad_pcb",
+    "git_blob": "f501d7f896d9a1dbe4107fd31ec43d133dae037d",
+    "zones": 1,
+    "segments": 0,
+    "arcs": 0,
+    "vias": 0,
+    "intrusions": 0,
+    "pours": []
+  },
+  {
+    "suite": "krt",
+    "file": "haasoscope_pro_max_test.kicad_pcb",
+    "git_blob": "024a6046c470fff8050a9a8e358068da40687f6c",
+    "zones": 0,
+    "segments": 0,
+    "arcs": 0,
+    "vias": 4,
+    "intrusions": 0,
+    "pours": []
+  },
+  {
+    "suite": "krt",
+    "file": "lvds_converter_dualclk.kicad_pcb",
+    "git_blob": "d3bb4a7268159868437860ac0f2530fb2b3a2afe",
+    "zones": 1,
+    "segments": 0,
+    "arcs": 0,
+    "vias": 0,
+    "intrusions": 0,
+    "pours": []
+  },
+  {
+    "suite": "krt",
+    "file": "orangecrab_ext_pll.kicad_pcb",
+    "git_blob": "447dc579a81b7ca8de9d3546b0fcb98bef5e78d7",
+    "zones": 1,
+    "segments": 742,
+    "arcs": 0,
+    "vias": 136,
+    "intrusions": 0,
+    "pours": []
+  },
+  {
+    "suite": "krt",
+    "file": "qfn_csi_underpad_diff.kicad_pcb",
+    "git_blob": "651897d9c27b5866fb0b8faffa41177656bad909",
+    "zones": 0,
+    "segments": 0,
+    "arcs": 0,
+    "vias": 0,
+    "intrusions": 0,
+    "pours": []
+  },
+  {
+    "suite": "krt",
+    "file": "qfn_diffpair_escape.kicad_pcb",
+    "git_blob": "3e11d61dcf514f682ab52bb28efdb975ee052ce2",
+    "zones": 0,
+    "segments": 3,
+    "arcs": 0,
+    "vias": 0,
+    "intrusions": 0,
+    "pours": []
+  },
+  {
+    "suite": "krt",
+    "file": "qfn_interior_pads.kicad_pcb",
+    "git_blob": "d584561a54109f4424a8848bc7d4beb3666d77e5",
+    "zones": 0,
+    "segments": 3,
+    "arcs": 0,
+    "vias": 0,
+    "intrusions": 0,
+    "pours": []
+  },
+  {
+    "suite": "krt",
+    "file": "qfn_underpad_coupling.kicad_pcb",
+    "git_blob": "b68d39d4202ce8e75f226ca5aacb1e70f374d1d0",
+    "zones": 0,
+    "segments": 1,
+    "arcs": 0,
+    "vias": 0,
+    "intrusions": 0,
+    "pours": []
+  },
+  {
+    "suite": "krt",
+    "file": "rp2350_fpga_eensy_prePlane.kicad_pcb",
+    "git_blob": "e8add82483213aacb3f71deb09d704d72749406e",
+    "zones": 1,
+    "segments": 904,
+    "arcs": 0,
+    "vias": 70,
+    "intrusions": 0,
+    "pours": []
+  },
+  {
+    "suite": "krt",
+    "file": "sonde_u.kicad_pcb",
+    "git_blob": "25cf68009f0ad091005e537e483cf188c9f90ce4",
+    "zones": 1,
+    "segments": 0,
+    "arcs": 0,
+    "vias": 0,
+    "intrusions": 0,
+    "pours": [
+      {
+        "zone_index": 0,
+        "net": "GND",
+        "layer": "B.Cu",
+        "intrusions": 0,
+        "length_inside_um": 0,
+        "cut": false,
+        "offending_nets": [],
+        "cross_sections": []
+      }
+    ]
+  },
+  {
+    "suite": "krt",
+    "file": "splitflap_driver.kicad_pcb",
+    "git_blob": "4b2f717f12b28f03155ed2b3b6d93c22b44b2dd3",
+    "zones": 0,
+    "segments": 0,
+    "arcs": 0,
+    "vias": 0,
+    "intrusions": 0,
+    "pours": []
+  },
+  {
+    "suite": "krt",
+    "file": "tigard.kicad_pcb",
+    "git_blob": "a8131fa355b304e3bf2986412fcf56980764b9a2",
+    "zones": 3,
+    "segments": 0,
+    "arcs": 0,
+    "vias": 0,
+    "intrusions": 0,
+    "pours": []
+  },
+  {
+    "suite": "krt",
+    "file": "ulx3s.kicad_pcb",
+    "git_blob": "729f0579202d8d38055ebf69f581052922e570ad",
+    "zones": 32,
+    "segments": 0,
+    "arcs": 0,
+    "vias": 0,
+    "intrusions": 0,
+    "pours": []
+  },
+  {
+    "suite": "krt",
+    "file": "watchy.kicad_pcb",
+    "git_blob": "acb9746bb6db243159293ee800d614f9fe38756a",
+    "zones": 5,
+    "segments": 0,
+    "arcs": 0,
+    "vias": 0,
+    "intrusions": 0,
+    "pours": []
+  }
+]

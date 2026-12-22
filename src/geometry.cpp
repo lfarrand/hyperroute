@@ -473,6 +473,18 @@ bool boxes_overlap(const Box& a, const Box& b) {
 
 }  // namespace
 
+void detail::split_round_boundary(Vec2 a, Vec2 b, const Shape& shape, std::vector<double>& cuts) {
+    const auto start = cuts.size();
+    seg_splits_against_solid(a, b, shape, cuts, kZeroGap);
+    // The splitter also tests the hidden halves of the two end circles.
+    if (shape.kind == Shape::Kind::Capsule) {
+        auto hidden = [&](double t) {
+            return std::abs(dist_point_segment(a + (b - a) * t, shape.a, shape.b) - shape.r) > kZeroGap;
+        };
+        cuts.erase(std::remove_if(cuts.begin() + static_cast<std::ptrdiff_t>(start), cuts.end(), hidden), cuts.end());
+    }
+}
+
 static double dist_point_solid(Vec2 p, const Shape& s) {
     switch (s.kind) {
         case Shape::Kind::Circle:
