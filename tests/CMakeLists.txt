@@ -302,6 +302,9 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_item128_access_patterns COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item128_access_patterns.py)
   # Plan item 183: historical KRT connection losses traced by physical pad.
   add_test(NAME python_item183_krt_losses COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item183_krt_losses.py)
+  # Plan item 310: a second netlist checker (KLayout on Gerber and drill files). The cases that need
+  # klayout skip without it and run in `.github/workflows/netlist-gate.yml`.
+  add_test(NAME python_netlist_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_netlist_check.py)
   # Plan item 131: 29-board KiCad 10.0.9 bus lane-order sweep evidence and kill-gate check.
   add_test(NAME python_bus_lane_orders_sweep COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_bus_lane_orders_sweep.py)
 endif()

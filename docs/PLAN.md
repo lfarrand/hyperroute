@@ -1921,7 +1921,7 @@ item's work can be done on a cloud machine.
 | 307 | Calibrate the partial inductance estimate against a field solver | CI, Lee | board_audit, tools, tests |  | open |
 | 308 | Use exact arcs and capacitor values in the return-path checks | CI | board_audit, verify, tests |  | open |
 | 309 | Measure the effect of declaration order on native inputs | CI, PC | tools/determinism.py, altium_reader, allegro_reader, kicad_pcb |  | open |
-| 310 | Add a second netlist checker that does not use KiCad | CI | tools, CI, docs |  | open |
+| 310 | Add a second netlist checker that does not use KiCad | CI | tools, CI, docs |  | done 2026-12-22 |
 | 311 | Resolve the three open differences in the KiCad 11 report | VM, Lee | bench sweeps, tools/kicad_roundtrip.py, docs |  | open |
 | 312 | Use the physical stackup in pin-to-pin delay | CI | length_match, board_audit, plugin plan, tests |  | open |
 | 313 | Return a routed session to Altium and Allegro through their Specctra import | CI, Lee | cross_format, ses_writer, docs |  | open |
@@ -2195,7 +2195,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 309 -->
     - **309** Measure the effect of declaration order on native inputs.
     <!-- 310 -->
-    - **310** Add a second netlist checker that does not use KiCad.
     <!-- 311 -->
     - **311** Resolve the three open differences in the KiCad 11 report.
     <!-- 312 -->
@@ -2706,7 +2705,6 @@ flowchart LR
     %% 309
     i309["309 Measure the effect of declaration order on native inputs"]
     %% 310
-    i310["310 Add a second netlist checker that does not use KiCad"]
     %% 311
     i311["311 Resolve the three open differences in the KiCad 11 report"]
     %% 312
@@ -15113,7 +15111,15 @@ Pull request #303 did not check the native KiCad, Altium and Allegro inputs.
 
 ### 310. Add a second netlist checker that does not use KiCad
 
-**Status:** open
+**Status:** done 2026-12-22
+
+**Done ([PR #421](https://github.com/lfarrand/hyperroute/pull/421), 2026-12-22).** `tools/netlist_check.py` extracts the copper nets from the Gerber and drill files with KLayout 0.30.14.
+KLayout runs without a display, so the kill criterion does not apply. pcb-rnd was not tried.
+The tool compares each open and each short with the netlist and with the DRC report of KiCad 10.0.9.
+On the [29 routed boards](../bench/sweeps/2026-12-22_item310-netlist-check/README.md), the two tools find the same 818 opens.
+There are 5 differences in the shorts, and each one has a stated cause in the copper of a part.
+`tests/python/test_netlist_check.py` uses a fixture with one open and one short, and KLayout finds both.
+`.github/workflows/netlist-gate.yml` runs the check each week on the 29 boards. It is not a required check.
 
 **Why.** KiCad is the referee for clearance and connection. One referee can have an error that the router learns to satisfy.
 Pull request #366 names KLayout and pcb-rnd as candidates and tests neither.

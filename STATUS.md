@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 325.
 
-- Done: 181.
+- Done: 182.
 
-- Not done: 144.
+- Not done: 143.
 
 - In progress: 22.
 
-- Open: 122.
+- Open: 121.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**22 December 2026.** Item 310 is `done 2026-12-22`. [PR #421](https://github.com/lfarrand/hyperroute/pull/421) adds `tools/netlist_check.py`, a second netlist check that uses KLayout and not the KiCad DRC.
+On the [29 routed boards](bench/sweeps/2026-12-22_item310-netlist-check/README.md), KLayout and KiCad find the same 818 opens.
+The 5 differences in the shorts have stated causes. The new `netlist-gate` workflow runs each week and is not a required check.
 
 **22 December 2026.** Item 256 is `done 2026-12-22`. [PR #416](https://github.com/lfarrand/hyperroute/pull/416) adds a contract file for permitted swaps of pins, channels and differential pairs.
 `--swap-contract` and `--swap-permutation` check a permutation and write a JSON record with its inverse. They do not change the board.
@@ -1181,7 +1185,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 309 -->
     - **309** Measure the effect of declaration order on native inputs.
     <!-- 310 -->
-    - **310** Add a second netlist checker that does not use KiCad.
     <!-- 311 -->
     - **311** Resolve the three open differences in the KiCad 11 report.
     <!-- 312 -->
