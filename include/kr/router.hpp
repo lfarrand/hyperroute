@@ -26,6 +26,7 @@
 #include "kr/dru_rules.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/escape_lanes.hpp"
+#include "kr/widen_kept.hpp"
 #include "kr/sense_tap.hpp"
 #include "kr/unrouted_explain.hpp"
 
@@ -428,6 +429,9 @@ struct RouterOptions {
     std::vector<KeepAwayRule> keep_away_rules;               // symmetric pairwise hard/soft keep-away rules
     std::vector<std::string> no_neckdown_classes;            // net-class globs forbidden from neckdown/narrowing
     EscalationPolicy escalation;                             // StrictSizes (default) vs Disclosed fab-tier ladder
+    // Plan item 118: opt-in checked in-place width repair of kept and routed segments (--widen-kept NET=UM).
+    // Empty by default so default routing stays byte-identical.
+    std::vector<WidenKeptTarget> widen_kept;
     // Plan item 194: physical Kelvin sense-tap and switching quiet-zone contracts.
     // Empty by default so default routing stays 100% bit-identical ([golden]).
     std::vector<SenseTapContract> sense_taps;
@@ -1098,6 +1102,7 @@ struct RouteResult {
     std::vector<std::string> escalated_nets;
     std::string escalation_report_json;
     int kelvin_violations = 0;
+    WidenKeptReport widen_kept;
     // Plan item 194: physical Kelvin sense-tap and quiet-zone violation counts.
     int sense_tap_violations = 0;
     int quiet_zone_violations = 0;

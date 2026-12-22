@@ -58,6 +58,7 @@
 #include "kr/unrouted_explain.hpp"
 #include "kr/version.hpp"
 #include "kr/via_spans.hpp"
+#include "kr/widen_kept.hpp"
 #include "doctor.hpp"
 #include "existing.hpp"
 #include "name_hint.hpp"
@@ -151,6 +152,8 @@ Options:
   --class-clearance-um C=N  every net of class C keeps at least N clearance (repeatable), e.g.
                          a KiCad custom high-voltage clearance rule
   --net-width-um NET=N, --net-clearance-um NET=N  the same for single nets (repeatable)
+  --widen-kept NET=UM    widen kept and routed segments on NET up to UM micrometres without
+                         rerouting or moving endpoints (repeatable)
   --plane-fanout-um N    for a skipped net with a pour (DSN plane), give each pad not on a pour
                          layer a stub and via into the pour within N (default 3000, 0 = off)
   --auto-planes          auto-detect power/GND rails (4+ layer inner whole/split/local planes,
@@ -2803,6 +2806,20 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             f.pattern = arg.substr(0, eq);
             (a.find("width") != std::string::npos ? f.width : f.clearance) = v;
             floors.push_back(f);
+            continue;
+        }
+        if (a == "--widen-kept") {
+            if (i + 1 >= args.size()) {
+                err << "error: --widen-kept needs NET=UM with a positive width in micrometres.\n";
+                return kExitUsage;
+            }
+            WidenKeptTarget target;
+            std::string why;
+            if (!parse_widen_kept_spec(args[++i], target, why)) {
+                err << "error: --widen-kept: " << why << "\n";
+                return kExitUsage;
+            }
+            opt.widen_kept.push_back(std::move(target));
             continue;
         }
         if (a == "--grid-um") {
@@ -5867,7 +5884,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         const CheckpointScore final_score = score_route_result(res, final_viols, /*finalized=*/!res.stopped_early);
         const bool needs_finalized_extras = res.power_planes.enabled || res.current_sizing.enabled || opt.auto_planes ||
                                             opt.power_stage_pours || !opt.zone_families.empty() ||
-                                            !opt.plane_specs.empty() || !opt.net_currents.empty();
+                                            !opt.plane_specs.empty() || !opt.net_currents.empty() ||
+                                            !opt.widen_kept.empty();
         auto restore_checkpoint = [&](RouteResult best, const std::string& stage) {
             res.nets = std::move(best.nets);
             res.used_fab_floor_escalation = best.used_fab_floor_escalation;
@@ -5881,6 +5899,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             res.fixed_wire_kept_parts = std::move(best.fixed_wire_kept_parts);
             res.power_planes = std::move(best.power_planes);
             res.current_sizing = std::move(best.current_sizing);
+            res.widen_kept = std::move(best.widen_kept);
             res.audit = detail::audit_copper(board, res, opt);
             res.notes.push_back("checkpoint: kept better earlier checkpoint from " + stage);
         };
@@ -5967,7 +5986,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         };
 
         KiCadEditSet edits;
-        if (!opt.initial_session.empty()) {
+        if (!opt.initial_session.empty() ||
+            (!opt.widen_kept.empty() && (!res.fixed_wire_removed.empty() || !res.fixed_via_removed.empty()))) {
             // Reconcile net-owned PCB copper against the surviving fixed wiring from --initial-session
             // (after any --reroute-nets / --drop-dangling removals): keep matching PCB items without
             // duplication using O(1)-amortized hash buckets, emit surviving session-only copper, and
@@ -6067,7 +6087,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             // Specctra .ses represents all routed copper as straight polylines, never circular (arc ...)
             // primitives. Remove net-owned top-level copper (arc ...) items so omitted arcs never remain
             // dangling in --pcb-out (any surviving chorded paths from --initial-session are emitted above).
-            for (std::size_t idx = 1; idx < pcb_in_doc->root.size(); ++idx) {
+            for (std::size_t idx = 1; !opt.initial_session.empty() && idx < pcb_in_doc->root.size(); ++idx) {
                 const auto& item = pcb_in_doc->root.items[idx];
                 if (!item.is_list || item.head() != "arc") continue;
                 const auto* ln = item.find("layer");
@@ -6548,6 +6568,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         r.precision(old_precision);
         if (res.current_sizing.enabled)
             r << ",\n  \"current_sizing\": " << current_sizing_json(res.current_sizing);
+        if (res.widen_kept.enabled)
+            r << ",\n  \"widen_kept\": " << format_widen_kept_json(res.widen_kept);
         if (res.escape_lanes.enabled)
             r << ",\n  \"escape_lanes\": " << escape_lanes_json(board, res.escape_lanes);
         if (opt.rnd_decompose || opt.parallel_endgame)

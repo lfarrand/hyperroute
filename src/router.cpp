@@ -677,6 +677,10 @@ RouteResult GridRouter::run(long long test_budget) {
                 note(res, "detour retry improved " + b_.nets[ni].name);
         }
     }
+    if (!raw_opt_.widen_kept.empty()) {
+        phase("widen kept");
+        widen_kept_pass(res);
+    }
     res.audit = detail::audit_copper(b_, res, raw_opt_);
     if (policy_.kelvin_active) res.kelvin_violations = detail::audit_kelvin_routes(b_, res, policy_, nullptr);
     if (!opt_.sense_taps.empty()) {
