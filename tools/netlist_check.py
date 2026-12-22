@@ -52,6 +52,7 @@ LABEL_DATATYPE = 1
 CAUSE_SAME_PAD = "same_pad_number"
 CAUSE_ZERO_GAP = "zero_gap_clearance"
 CAUSE_CHAIN = "chain_of_copper_without_a_net"
+CAUSE_NET_TIE = "net_tie"
 CAUSES = {
     CAUSE_SAME_PAD: "The pads have the same number on the same part. KiCad gives each one its own "
                     "'unconnected' net and permits their overlap.",
@@ -59,6 +60,8 @@ CAUSES = {
                     "of 0 mm to that copper and not a short.",
     CAUSE_CHAIN: "Shapes without a net touch each other between these nets. KiCad reports the contact "
                  "at each end, and no contact between two shapes without a net.",
+    CAUSE_NET_TIE: "A net tie of a part joins these nets. The footprint permits it, so KiCad reports no "
+                   "short.",
 }
 
 _ZERO_GAP = re.compile(r"\bactual\s+0(?:\.0+)?\s*mm\b")
@@ -130,6 +133,14 @@ def board_items(board):
         items.append({"kind": kind, "uuid": _uuid(node), "net": net or "", "at": at, "name": name,
                       "hole": hole, "span": span, **extra})
 
+    ties = {}  # the pads that a footprint permits to touch: net_tie_pad_groups "1, 2" "3, 4"
+    for n, footprint in enumerate(board["footprints"]):
+        for node in footprint["node"].find_all("net_tie_pad_groups"):
+            for k, group in enumerate(node.items[1:]):
+                numbers = {number.strip() for number in group.value.split(",")}
+                ties.update({id(pad["node"]): (n, k) for pad in footprint["pads"]
+                             if pad["number"] in numbers})
+
     for pad in board["pads"]:
         layers = sorted(index[layer] for layer in pad["cu_layers"])
         if not layers:
@@ -146,7 +157,7 @@ def board_items(board):
         plated = pad["type"] == "thru_hole"
         add("pad", pad["node"], pad["net"], {i: centre for i in layers}, f"{pad['ref']}-{pad['number']}",
             hole=(x, y) if plated else None, span=(0, len(copper) - 1) if plated else None,
-            ref=pad["ref"], number=pad["number"], optional=pad["type"] == "np_thru_hole")
+            tie=ties.get(id(pad["node"])), optional=pad["type"] == "np_thru_hole")
     for track in board["tracks"]:
         if track["layer"] not in index:
             continue
@@ -383,12 +394,14 @@ def compare_shorts(items, shorts, drc, resolver):
             ends = [(resolver.find(entry) or [entry["uuid"]])[0] for entry in violation["items"]]
             contacts.append((violation, is_short, ends))
 
-    def chain(nets, only_shorts):
+    def chain(nets, only_shorts, net_ties=False):
         """True when the contacts of KiCad join all the nets of this piece of copper."""
         joined = Groups()
         for members in nets.values():
             for i in members:
                 joined.union(members[0], i)
+                if net_ties and items[i].get("tie"):
+                    joined.union(items[i]["tie"], i)
         for _, is_short, ends in contacts:
             if is_short or not only_shorts:
                 for end in ends[1:]:
@@ -402,6 +415,8 @@ def compare_shorts(items, shorts, drc, resolver):
             return CAUSE_SAME_PAD
         if chain(nets, only_shorts=False):
             return CAUSE_ZERO_GAP
+        if chain(nets, only_shorts=False, net_ties=True):
+            return CAUSE_NET_TIE
         to_no_net = {items[end]["net"] for violation, _, ends in contacts for end in ends
                      if end in members and any("[<no net>]" in entry["description"]
                                                for entry in violation["items"])}

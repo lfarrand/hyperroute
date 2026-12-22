@@ -96,6 +96,15 @@ class Netlist(unittest.TestCase):
         self.assertEqual(found["z1"]["at"], {1: None})
         self.assertEqual(nc.plot_origin(board), (10_000_000, 20_500_000))
 
+    def test_a_net_tie_names_its_pads(self):
+        tied = self.BOARD.replace('(property "Reference" "U1")',
+                                  '(property "Reference" "U1") (net_tie_pad_groups "1, 2" "5,4")')
+        found = {i["uuid"]: i.get("tie") for i in nc.board_items(parse(tied))}
+        self.assertIsNotNone(found["p1"])
+        self.assertEqual(found["p1"], found["p2"])
+        self.assertIsNone(found["p3"])
+        self.assertIsNone({i["uuid"]: i for i in nc.board_items(parse(self.BOARD))}["p1"]["tie"])
+
     def test_a_board_without_an_origin_plots_from_zero(self):
         self.assertEqual(nc.plot_origin(parse(self.BOARD.replace("(aux_axis_origin 10 20.5)", ""))), (0, 0))
 
@@ -221,11 +230,15 @@ class Shorts(unittest.TestCase):
                                     contact(entry("h"), entry("b", "B"), short=False)), nc.CAUSE_CHAIN)
         self.assertEqual(self.cause([item("U8-15", "unconnected-(U8-Pad15)", uuid="p"),
                                      item("U8-15", "unconnected-(U8-Pad15)_1", uuid="q")]), nc.CAUSE_SAME_PAD)
+        self.assertEqual(self.cause([item("JP1-1", "A", tie=(0, 0)), item("JP1-2", "B", tie=(0, 0))]),
+                         nc.CAUSE_NET_TIE)
 
     def test_a_short_without_a_known_cause(self):
         self.assertIsNone(self.cause([item("a", "A"), item("b", "B")]))
         # KiCad sees only one end, so the other end stays an open question.
         self.assertIsNone(self.cause([item("a", "A"), item("b", "B")], contact(entry("g"), entry("a", "A"))))
+        # The two pads are in different net ties.
+        self.assertIsNone(self.cause([item("JP1-1", "A", tie=(0, 0)), item("JP2-2", "B", tie=(1, 0))]))
         # Two pads of different numbers are not an overlap that KiCad permits.
         self.assertIsNone(self.cause([item("U8-15", "unconnected-(U8-Pad15)"),
                                       item("U8-16", "unconnected-(U8-Pad16)")]))
