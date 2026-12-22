@@ -1406,3 +1406,16 @@ TEST_CASE("CLI --inspect-diff-pair is strictly read-only and emits versioned JSO
         CHECK(read_file(pcb_path) == pcb_bytes);
     }
 }
+
+TEST_CASE("Differential pair inspector: the names of the findings are stable", "[item221]") {
+    CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::DelaySkewExceeded)) == "delay_skew_exceeded");
+    CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::ImpedanceOutOfBand)) == "impedance_out_of_band");
+    CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::LengthSkewExceeded)) == "length_skew_exceeded");
+    CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::MissingReturnVia)) == "missing_return_via");
+    CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::OpenLeg)) == "open_leg");
+    CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::PolarityCrossing)) == "polarity_crossing");
+    CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::ReferenceCopperGap)) == "reference_copper_gap");
+    CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::SplitReferencePlane)) == "split_reference_plane");
+    CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::UncoupledRunExceeded)) == "uncoupled_run_exceeded");
+    CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::UnpermittedViaTransition)) == "unpermitted_via_transition");
+}
