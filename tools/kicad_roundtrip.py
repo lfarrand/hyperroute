@@ -1404,7 +1404,16 @@ def import_ses(board_path, ses_path, out_path):
     if same_file(out_path, board_path) or same_file(out_path, ses_path):
         raise SystemExit("refusing to overwrite an input file")
     board = pcbnew.LoadBoard(board_path)
-    if not pcbnew.ImportSpecctraSES(board, ses_path):
+    # KiCad gives each imported track and via a random UUID. Seed it from both input files, so that
+    # the same inputs give the same board bytes. Other inputs must not give the same UUIDs:
+    # violation_signature() uses them as identity.
+    seed = hashlib.sha256((str(file_sha256(board_path)) + str(file_sha256(ses_path))).encode()).digest()
+    pcbnew.KIID.SeedGenerator(int.from_bytes(seed[:4], "big"))
+    try:
+        imported = pcbnew.ImportSpecctraSES(board, ses_path)
+    finally:
+        pcbnew.KIID.SeedGenerator(int.from_bytes(os.urandom(4), "big"))
+    if not imported:
         raise SystemExit("ImportSpecctraSES failed")
     for zone in list(board.Zones()):
         if _temporary_graphic_zone(zone):
@@ -2429,6 +2438,41 @@ def evaluate_fab_rules(row, tier, rules_match):
     return result
 
 
+RUN_FILE_SCHEMA = 1
+
+
+def write_run_file(path, board_path, router, rule_options, router_options, result, files):
+    """Save what a review record needs and the router's report does not have (plan item 277): the
+    options, the hash of the router, and the hash of each file of the run. No absolute path is
+    kept. An option that names a file keeps the file's name and hash."""
+    options, option_files = [], []
+    for token in router_options:
+        flag, sep, value = token.partition("=") if token.startswith("--") else ("", "", token)
+        digest = file_sha256(value)
+        if digest:
+            name = os.path.basename(value)
+            option_files.append({"name": name, "sha256": digest})
+            token = flag + sep + name
+        options.append(sanitize_provenance_path(token))
+    data = {
+        "schema_version": RUN_FILE_SCHEMA,
+        "board": result["board"],
+        "source": {"name": os.path.basename(board_path), "sha256": file_sha256(board_path)},
+        "router_sha256": file_sha256(router) or file_sha256(shutil.which(router)),
+        "router_exit": result["router_exit"],
+        "timed_out": result["timed_out"],
+        "rule_options": list(rule_options),
+        "router_options": options,
+        "option_files": option_files,
+        "refill_baseline": result["refill_baseline"],
+        "refill_routed": result["refill_routed"],
+        "files": {os.path.basename(f): file_sha256(f) for f in files if os.path.isfile(f)},
+    }
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(data, f, indent=2, sort_keys=True)
+        f.write("\n")
+
+
 def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout=None, *,
         refill=None, schematic_parity=False):
     # Wall time of each round-trip stage, seconds (result["stages"]): what a user's run costs
@@ -2448,10 +2492,12 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     report = os.path.join(outdir, name + ".route.json")
     routed = os.path.join(outdir, name + ".routed.kicad_pcb")
     gaps = os.path.join(outdir, name + ".gaps.json")
-    for stale in (ses, report, routed, gaps, os.path.splitext(routed)[0] + ".drc.json"):
+    run_file = os.path.join(outdir, name + ".run.json")
+    for stale in (ses, report, routed, gaps, run_file, os.path.splitext(routed)[0] + ".drc.json"):
         _remove(stale)
     skip = [arg for net in pour_nets for arg in ("--skip-net", net)]
-    kind, cmd = router_command(router, dsn, ses, report, project_rules(board_path) + skip, router_args,
+    rule_options = project_rules(board_path)
+    kind, cmd = router_command(router, dsn, ses, report, rule_options + skip, router_args,
                                pcb=stripped, pcb_out=routed)
     output = routed if kind == "template-pcb" else ses
     t0 = time.perf_counter()
@@ -2537,6 +2583,11 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
             result.update(gap_report.summary(detail))
     if tier:
         result["fab_check"] = evaluate_fab_rules(result, tier, same_project_rules(board_path, stripped, routed))
+    if kind == "hyperroute":
+        stems = [os.path.splitext(p)[0] for p in (stripped, routed)]
+        write_run_file(run_file, board_path, router, rule_options, skip + list(router_args), result,
+                       [stripped, dsn, ses, report, routed, baseline.get("report", ""), result["drc"].get("report", "")]
+                       + [stem + ext for stem in stems for ext in (".kicad_pro", ".kicad_dru")])
     return result
 
 
