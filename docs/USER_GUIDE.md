@@ -294,6 +294,78 @@ hyperroute --input bank.kicad_pcb --part-data parts.json --report lookup.json
   for each distinct part and a copy of each matching record. A missing key differs
   from a stored negative result (`not_found`). The operation makes no network requests.
 
+### Check a pin swap against a contract
+
+KiCad does not check that two pins are equivalent. Write the permitted swaps in a contract file.
+Then check each list of moves against the contract before you use it.
+
+```text
+hyperroute --input bank.kicad_pcb --swap-contract contract.json --swap-permutation moves.json --report record.json
+```
+
+The command does not route and does not change the board. It returns 0 if it accepts the permutation,
+2 if it refuses the permutation and 1 if it cannot read a file. A refusal gives a
+[code](#finding-and-refusal-codes) for each fault.
+
+This contract has one group of each type:
+
+```json
+{
+  "schema_version": 1,
+  "groups": [
+    {"name": "data", "type": "pins", "ref": "U1", "pins": ["3", "4", "5"]},
+    {"name": "buffer", "type": "channels", "ref": "U2", "channels": [
+      {"name": "A", "terminals": {"in": "2", "out": "18"}},
+      {"name": "B", "terminals": {"in": "4", "out": "16"}}
+    ]},
+    {"name": "lanes", "type": "pairs", "ref": "J1", "allow_polarity_reversal": false, "pairs": [
+      {"name": "L0", "p": "1", "n": "2"},
+      {"name": "L1", "p": "3", "n": "4"}
+    ]}
+  ]
+}
+```
+
+- `ref` is the footprint reference. All swaps of a group stay on this footprint and in this group.
+- `pins` lists single pins that can exchange nets in any order.
+- `channels` lists units with the same roles, for example the gates of a buffer. You select the role names.
+  All terminals of a channel move together, and each net keeps its role.
+- `pairs` lists differential pairs. The two pins move together. The polarity can change only if
+  `allow_polarity_reversal` is `true`. The default is `false`.
+- Each group needs a minimum of two entries. A group that permits a reversal can have one pair.
+- Do not list shared pins, for example an enable pin. The check refuses each move of a pad that is not in the contract.
+- Use each group name once, each entry name once in a group and each pad once in the contract.
+  Write pad numbers as strings. The reader refuses unknown keys.
+
+The permutation file lists the moves. The net on `from` goes to `to`. All moves occur at the same time.
+Write a pad as `REF:PAD`. This file exchanges channels A and B:
+
+```json
+{
+  "schema_version": 1,
+  "moves": [
+    {"from": "U2:2", "to": "U2:4"},
+    {"from": "U2:4", "to": "U2:2"},
+    {"from": "U2:18", "to": "U2:16"},
+    {"from": "U2:16", "to": "U2:18"}
+  ]
+}
+```
+
+The record has these fields:
+
+- `accepted` is `true` or `false`.
+- `permutation` and `inverse` are complete permutation files. Copy `inverse` to a file to remove the change.
+  Both are `null` after a refusal.
+- `final_assignments` gives `old_net` and `new_net` for each pad whose net changes.
+  Use the record with `--eco-in` to compare the changed board with the first board.
+  `--eco-in` refuses a changed pad number that occurs more than once on the footprint.
+- `refusals` gives the `code`, `group`, `object` and `message` of each fault.
+
+The contract is the only source of permission. Unlike `--pin-swap`, the check does not refuse power pins
+or pads with routed copper. Examine these before you put them in a contract. Make the change in the
+schematic and in the board, then run the design rule check in KiCad 10.0.9.
+
 ### Read local data sheets
 
 Use only PDFs that you have permission to read and quote. Keep the folder and the
@@ -1622,6 +1694,16 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `operation.failed` | A processing step failed. | The result of the specified operation or its internal check. | Read the message. Correct the cause and run the operation again. |
 | `output.write` | HyperRoute could not write an output. | The write result for the specified path. | Check the directory, write permissions and free space. Check `completed_outputs` before you use earlier files. |
 | `verify.input` | The candidate board failed the input integrity check before `--pcb-out` write-back. | Component references, copper layers, rigid pad poses, pad shapes and drills, courtyards, locks, outline, cutouts, net partitions and multilayer zone signatures against the reference board and any `--eco-in` swaps. | Read the `referee.*` findings on standard error. Correct the placement, swap file, zone definitions or board data and run the command again. |
+| `swap.pad_missing` | The board does not have a pad of the contract. | The reference and pad number of each contract entry. | Correct the reference or the pad number in the contract. |
+| `swap.pad_ambiguous` | A contract pad does not identify one net. | Two footprints with the same reference, or pads with the same number and different nets. | Give each footprint its own reference and correct the pad nets. |
+| `swap.not_permutation` | The moves lose a net or put two nets on one pad. | Each pad must give one net and receive one net. | Add the missing move or remove the duplicate move. |
+| `swap.outside_contract` | A move uses a pad that the contract does not list. | Each pad in the permutation file. | Remove the move. Add the pad to a group only if the circuit permits the swap. |
+| `swap.crosses_groups` | A move goes from one group to a different group. | The group of the two pads. | Keep the move in one group. |
+| `swap.channel_split` | The terminals of a channel do not go to the same channel. | The destination of each terminal. | Move all terminals of the channel together. |
+| `swap.pair_split` | The two pins of a differential pair do not go to the same pair. | The destination of the positive and negative pins. | Move the two pins together. |
+| `swap.role_changed` | A net goes to a terminal with a different role. | The role of each terminal before and after the move. | Move each net to the terminal with the same role. |
+| `swap.polarity_reversed` | The positive and negative nets of a pair change places. | The role of the two pins before and after the move. | Keep the polarity. Permit a reversal in the contract only if the device can correct it. |
+| `swap.inverse_failed` | The inverse does not restore the netlist. | The net of each pad after the moves and the inverse. | Do not use the permutation. Report the fault with the input files. |
 | `input.units` | The board units or coordinate precision are missing or invalid. | Unit declaration and positive finite resolution for the input format. | Specify a supported unit and valid resolution in the source export. |
 | `input.geometry` | The input contains unsupported, incomplete or out-of-range geometry. | Input version, required geometry streams, finite coordinates and supported primitive shapes. | Correct the reported object in the source tool and export the board again. |
 | `input.nets` | Net identities or pad net assignments are missing or unresolved. | Net table definitions and net references on pads and copper items. | Export a complete netlist or supply net identities before connectivity or routing. |

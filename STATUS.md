@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 325.
 
-- Done: 180.
+- Done: 181.
 
-- Not done: 145.
+- Not done: 144.
 
 - In progress: 22.
 
-- Open: 123.
+- Open: 122.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**22 December 2026.** Item 256 is `done 2026-12-22`. [PR #416](https://github.com/lfarrand/hyperroute/pull/416) adds a contract file for permitted swaps of pins, channels and differential pairs.
+`--swap-contract` and `--swap-permutation` check a permutation and write a JSON record with its inverse. They do not change the board.
+Routing and `--pin-swap` do not change. Items 257, 259, 260 and 261 can start.
 
 **22 December 2026.** Item 306 is `done 2026-12-22`. [PR #418](https://github.com/lfarrand/hyperroute/pull/418) lists the current in each via barrel in the `--dc-cases` report and the audit report.
 The report compares each current with an IPC-2152 limit from the drill size, the plating thickness and the permitted rise.
@@ -1234,7 +1238,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 24. **Wave 24.** Phase AH, pin assignment.
     <!-- 256 -->
-    - **256** Describe each permitted swap in a contract file and verify the permutation.
     <!-- 257 -->
     - **257** Measure if any permitted permutation closes an open connection (follows 256).
     <!-- 258 -->
