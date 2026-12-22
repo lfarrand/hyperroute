@@ -1,0 +1,104 @@
+name: wave-replay
+# The bit-for-bit check of plan item 209: record one wave of two public large boards on Linux,
+# then replay the same files on Linux, Windows and macOS. A pull request that edits this file, the
+# recorder or the replay code runs it; it is not a required check. Run it by hand (Actions >
+# wave-replay > Run workflow) after a change to the search or to negotiation that is meant to keep
+# results the same.
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/wave-replay.yml
+      - include/kr/wave_replay.hpp
+      - src/router_wave.cpp
+      - src/wave_replay.cpp
+permissions:
+  contents: read
+jobs:
+  record:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install KiCad 10
+        # The same version and package store as ci.yml.
+        uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
+        with:
+          version: "10.0.9"
+          packages: kicad
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
+          cmake --build build --parallel 4
+      - name: Export the boards
+        run: |
+          mkdir waves
+          for b in polarfire-som lpddr4-test-board; do
+            PYTHONPATH=tools python3 -c "import sys, kicad_roundtrip as k; k.prepare(sys.argv[1], sys.argv[2])" \
+              "bench/corpus/large/$b/$b.kicad_pcb" "export/$b"
+            cp "export/$b/$b.dsn" waves/
+          done
+      - name: Record one wave of each board
+        # The rest of the run is not needed, so stop the router when the file is complete.
+        run: |
+          for b in polarfire-som lpddr4-test-board; do
+            build/hyperroute --input "waves/$b.dsn" --output "$b.ses" --threads 4 \
+              --record-wave "waves/$b.hrwave" > "$b.log" 2>&1 & p=$!
+            while [ ! -s "waves/$b.hrwave" ] && kill -0 $p 2>/dev/null; do sleep 2; done
+            sleep 2
+            kill $p 2>/dev/null || true
+            wait $p || true
+            grep "searches recorded" "$b.log" || { tail -n 40 "$b.log"; exit 1; }
+          done
+          sha256sum waves/*
+      - uses: actions/upload-artifact@v7
+        with:
+          name: waves
+          path: waves/
+          retention-days: 7
+  replay:
+    needs: record
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - name: Setup MSVC
+        if: matrix.os == 'windows-latest'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - name: Ensure Ninja
+        shell: bash
+        run: |
+          if ! command -v ninja >/dev/null 2>&1; then
+            if [ "${{ runner.os }}" = "Linux" ]; then
+              sudo apt-get update && sudo apt-get install -y ninja-build
+            elif [ "${{ runner.os }}" = "macOS" ]; then
+              brew install ninja
+            else
+              choco install -y ninja
+            fi
+          fi
+      - name: Build
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then export CC=cl CXX=cl; fi
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
+          cmake --build build --parallel 4
+      - uses: actions/download-artifact@v8
+        with:
+          name: waves
+          path: waves
+      - name: Replay the waves
+        # Exit code 1 means that a search gave a different result.
+        shell: bash
+        run: |
+          for b in polarfire-som lpddr4-test-board; do
+            for t in 1 4; do
+              build/hyperroute --input "waves/$b.dsn" --output none.ses --threads $t --replay-wave "waves/$b.hrwave"
+            done
+          done

@@ -29,6 +29,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `FabRuleCheck` | For a tier request, `src/verify.cpp` checks the same copper against the original and selected inputs. The CLI, plan and audit share the result. Only the round trip can supply native evidence. `tools/kicad_roundtrip.py` compares the original rule files and identifies the nets and dimensions for each new KiCad error. |
 | `obstacles` | Static copper and keepouts as `StaticItem`s, plus a CSR-packed bucketed `SpatialIndex` (`cell_off_` / `cell_items_`). Shared by the router and the verifier. `bucket_grid` sizes every bucket table, the pull-tight index's included: buckets double in size until the table has at most 4 million entries, so copper far from the board cannot ask for gigabytes. |
 | `router` | Grid router: negotiated congestion with A*. One class, `GridRouter`, defined in `src/router_internal.hpp` with its threading rules; its stages are split over `router.cpp` (the run, its phases, export, diagnostics), `router_grid` (grid choice, static stamping, via classes, terminals), `router_search` (A*, corridors, connection routing, with the post-negotiation backward heuristics in `src/heuristic.hpp` and opt-in negotiation corridor-parallelism profiling in `src/corridor_profile.hpp`), `router_negotiate`, `router_endgame` (settling conflicts, second chance), `router_repair`, `router_speculate` (units of the second chance and of repair run ahead on replicas, plan item 13), `router_escape`, `router_cleanup`, `router_incremental` (existing copper as part of the tree) and `router_portfolio` (opt-in deterministic multi-strategy parallel portfolio, plan item 78). |
+| `wave_replay` | One recorded wave of wide-batch negotiation (`include/kr/wave_replay.hpp`, `src/wave_replay.cpp`, `src/router_wave.cpp`; plan item 209): the versioned file format, the comparison of results, and the replay of the searches on the CPU or on a kernel. See "A recorded wave". |
 | `escape_lanes` | Opt-in directional escape lanes and ordered bus fan-out planner (`include/kr/escape_lanes.hpp`, `src/escape_lanes.cpp`; plan item 55, `--escape-lanes`): classifies regular 2D BGA pin arrays and multi-row connector/bus headers while skipping irregular pad clusters, ranks signal layers by H/V direction and return-plane adjacency within permitted via spans, performs topology-first monotonic layer decomposition and ordered boundary exit allocation with exact `StaticChecker` and inter-lane clearance verification, and hands off clearance-verified escape stubs/lanes into `GridRouter`. |
 | `global_router` | Standalone, deterministic PathFinder-style negotiated global router (`src/global_router.hpp`, `src/global_router.cpp`; plan item 11, opt-in via `--global-route`) over a 3D coarse capacity graph (`GlobalGraph`, composable via `GlobalGraph::coarsen()` for plan item 31). |
 | `rnd_tree` | Fixed-tree Region-Based Net Decomposition (RND) with exact-clearance portals (`include/kr/rnd_tree.hpp`, `src/rnd_tree.cpp`; plan item 81 / Step MC9): thread-count-independent recursive binary spatial partition tree (`RndRegionTree`, depth `1..4`, `2..16` leaf regions), canonical leaf-local vs seam-crossing classification, `StaticChecker`- and pairwise-clearance-verified monotonic portal allocation with layer-direction alternation and blocked-seam `DirectCrossRegion` fallback, leaf sub-problem fragment builder, and deterministic portal stitcher (`stitch_rnd_fragments`). Opt-in: `--rnd-decompose` (`RouterOptions::rnd_decompose`) turns the tree and its portals on, and `--parallel-endgame` (`RouterOptions::parallel_endgame`) the endgame and second-chance waves of `src/router_endgame.cpp` without the tree; both default off, and the report's `rnd_endgame` says what each did. |
@@ -1197,6 +1198,25 @@ by default): each worker's state covers the whole grid (16 bytes a node and 8 a 
 padded classes). On a large grid the budget is the limit: at the default, video has 4 workers
 and coldfire 9 whatever `--threads` says (measured 2026-11-22). The report's `workers` says how
 many a run had. No route depends on it.
+
+**A recorded wave** (plan item 209, `src/router_wave.cpp`, `src/wave_replay.cpp`). All searches of
+a wide-batch wave read the same frozen maps, so each search can run again alone. `route_pass`
+copies the occupancy and history maps and the routes in place before the pool starts. `search()`
+then records the arguments and marks of each search in the log of its net, with the path, cost and
+expansions. The logs are joined in the order of the nets in the wave, so the record is the same for
+each thread count. With no capture requested, the cost is one test of a null pointer for each search.
+
+The record does not contain the static maps. `replay_wave` builds them again with `prepare()` from
+the same board and options, and a fingerprint of the maps, the net plans and the cost options must
+agree. The replay restores the routes, writes the maps of the record over the result, and runs each
+search on any worker. A backward heuristic that the live search took over from an earlier search of
+its net is built again first, from the recorded sources, because it decides the expansions.
+The comparison includes the bits of the cost. A hash of the three maps from the live run finds a
+changed cell that no search reads.
+
+A `WaveKernel` takes the record and the static cells, and gives one result for each search. An empty
+kernel is the reference on the CPU, without the experimental GPU prices. For a kernel of class B
+(`filter`), the only error is a search with a path that the kernel says has none.
 
 **Units run ahead on replicas** (plan item 13, `src/router_speculate.cpp`). The second chance and
 repair take the incomplete nets one at a time, and most attempts leave the board exactly as it
