@@ -27,7 +27,7 @@ and, per version, in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
 | [pcb-routing](https://github.com/9thAxis/pcb-routing) | MIT or Apache-2.0 | Rust negotiated-congestion grid router, driven by its Python KiCad bridge | `.kicad_pcb` → `.kicad_pcb` | yes |
 | [tscircuit autorouter](https://github.com/tscircuit/tscircuit-autorouter) (`@tscircuit/capacity-autorouter`) | MIT | JavaScript library, a pipeline of solvers over hypergraphs; reads its own SimpleRouteJson | DSN → SES through this repository's bridge (`tools/tscircuit_bridge.py`) | yes, from npm |
 | [TraceMaker](https://github.com/DingoOz/TraceMaker) | GPL-3.0 | C++20 lattice router with rip-up chains, a relaxed-clearance rescue and optional CUDA/Metal cost fields; built here for the processor only | `.kicad_pcb` → `.kicad_pcb` | yes, since 2026-11-29 |
-| [gpuroute](https://github.com/mikehoyer/gpuroute) | MIT | C++ PathFinder router, placer, fanout and DC sign-off kit (CUDA, ROCm HIP or CPU), driven by its Python KiCad JSON exporter and importer | `.kicad_pcb` → `.kicad_pcb` | planned (plan item 185) |
+| [gpuroute](https://github.com/mikehoyer/gpuroute) | MIT | PathFinder router with C++, CUDA, and ROCm HIP cores and a Python KiCad JSON exporter and importer | `.kicad_pcb` → `.kicad_pcb` | yes, since 2026-12-20 |
 | [route-rnd](http://www.repo.hu/projects/route-rnd/) | GPL | pcb-rnd's external router, tEDAx | via pcb-rnd | no: see below |
 | [OrthoRoute](https://github.com/bbenchoff/OrthoRoute) | MIT | GPU PathFinder (CUDA or Metal; `--cpu-only` exists) | `.ORP` → `.ORS` via a KiCad IPC plugin | no: see below |
 | [metalrouter](https://github.com/melihkarakelle/metalrouter) | MIT | Apple Metal GPU grid PathFinder (macOS / Apple Silicon, 2–8 layers), CLI | DSN → SES | no: see below |
@@ -41,13 +41,6 @@ and, per version, in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
 
 Not benchmarked here:
 
-- **gpuroute** ([`mikehoyer/gpuroute`](https://github.com/mikehoyer/gpuroute), MIT, `v0.3.1` of
-  2026-12-14): public GPU and CPU PathFinder router, placer (`gpuroute-placer`), fanout tool
-  (`gpuroute-fanout`), physical router (`gpuroute-physroute`) and DC sheet-resistance checker
-  (`gpuroute-signoff`). Written for KiCad 7 to 9; on KiCad 10 its Python exporter and importer need
-  three small adjustments (`GetDoNotAllowZoneFills` on rule areas, `--no-drc` and `--no-fill` on
-  import followed by external zone refill). Plan item 185 adds its out-of-process CPU (and optional
-  ROCm HIP) adapter to `tools/other_routers.py` with stage provenance logging.
 - **Sprocket and Backplane** (reviewed 2026-12-20 from
   [`mgwalkerjr95/ai-pcb-layout-boards`](https://github.com/mgwalkerjr95/ai-pcb-layout-boards)):
   agent-driven design products rather than deterministic single-command batch autorouters. Sprocket
@@ -145,17 +138,28 @@ Read the number of scored boards with the DRC count. The graph sums the recorded
 of **all attempts**, including failures and timeouts. A dash indicates a missing time.
 The detailed workflow table sums only the times of scored boards.
 
-What you need (Node and npm as well, for tscircuit; for TraceMaker CMake 3.28+, Ninja, GCC 13+ or Clang and the libraries its README lists, on Linux or macOS only): KiCad 10 with its Python module (`pcbnew`) and `kicad-cli`, a build of this
+What you need (Node and npm as well, for tscircuit; for TraceMaker CMake 3.28+, Ninja, GCC 13+ or Clang and the libraries its README lists, on Linux or macOS only; for gpuroute a C++17 compiler, `numpy`, and `pcbnew`, plus ROCm `hipcc` only for the optional HIP backend): KiCad 10 with its Python module (`pcbnew`) and `kicad-cli`, a build of this
 router, git, a Rust toolchain (`cargo`), `pip install numpy scipy shapely` for KiCad Routing
 Tools, and for Freerouting 2.5 a Java 25 runtime (`sudo apt install openjdk-25-jre-headless`;
-the jar is class file version 69). pcb-routing's KiCad bridge is a Python script that imports
-`pcbnew`: run `other_routers.py` with the Python that has it (`/usr/bin/python3` on Ubuntu), or
-pcb-routing is left out with that reason.
+the jar is class file version 69). Both pcb-routing and gpuroute import `pcbnew` in their KiCad
+scripts: run `other_routers.py` with the Python that has `pcbnew` (`/usr/bin/python3` on Ubuntu),
+or `update` records them as failed with that reason.
 
 ```bash
 python3 tools/other_routers.py update ~/routers
 python3 tools/bench.py --demos --route-timeout 1200 --json compare.json --md compare.md \
   --router hyperroute=build/hyperroute --others ~/routers/routers.json
+```
+
+To install only `gpuroute` outside the repository (CPU backend by default, or opt-in ROCm HIP):
+
+```bash
+python3 tools/other_routers.py update ~/routers --only gpuroute
+python3 tools/other_routers.py update ~/routers --only gpuroute --releases
+python3 tools/other_routers.py update ~/routers --only gpuroute --gpuroute-backend hip
+python3 tools/other_routers.py update ~/routers --only gpuroute,gpuroute-hip
+python3 tools/bench.py --out bench-out --json gpuroute.json --route-timeout 1200 \
+  --others ~/routers/routers.json BOARD.kicad_pcb
 ```
 
 Runs made one router at a time (`update DIR --only fastroute`, then `bench.py --json fastroute.json
@@ -164,18 +168,19 @@ Runs made one router at a time (`update DIR --only fastroute`, then `bench.py --
 
 `update` never pins a version: every run fetches and builds the latest of each router.
 
-- Routers built from source (fastroute, AutoRoute, KiCad Routing Tools, pcb-routing, TraceMaker) are taken at the tip
+- Routers built from source (fastroute, AutoRoute, KiCad Routing Tools, pcb-routing, TraceMaker, gpuroute) are taken at the tip
   of their default branch, the newest code there is. `--releases` takes their newest
   `vX.Y.Z` tag instead.
 - Freerouting, run from its release jar, is taken at its newest release; pre-releases are
   skipped.
-- `--only fastroute,krt,pcb-routing` updates a subset. A router that fails to fetch or build is left out
+- `--only fastroute,krt,pcb-routing,gpuroute` updates a subset. `--gpuroute-backend hip` (or `--only gpuroute-hip`) builds the optional ROCm HIP library and writes a separate `gpuroute-hip` entry. A router that fails to fetch or build is left out
   of the manifest with the reason, and the rest still run.
 
-`routers.json` holds each router's command template and exact version (release, or
-`tip v0.1.14-12-g368a815`: twelve commits after v0.1.14). bench.py stores the version in its
-results and `tools/bench_history.py` in the history, so every comparison says what it was
-against. Java is `$KR_JAVA` if set, else the newest JDK under `/usr/lib/jvm`.
+`routers.json` holds each router's command template, version, backend, binary path, and binary
+SHA-256. `bench.py` writes a `provenance` object on every external router row in `--json` output.
+That object records `backend`, `binary_sha256`, sanitized stage commands, per-stage exit codes,
+`failed_stage`, active wrapper `shims`, any `format_downgrade`, and `zone_refill`. Java is `$KR_JAVA`
+if set, else the newest JDK under `/usr/lib/jvm`.
 
 You can also give any router by hand with `--router`, for example
 `--router "fastroute=/opt/fastroute -de {dsn} -do {ses} --max-time=1190"`.
@@ -199,6 +204,22 @@ How routers are given:
 - `--keep-pours` keeps copper pours; hyperroute is then told `--skip-net` for their nets.
 
 ## Reading the results fairly
+
+- **gpuroute** ([`mikehoyer/gpuroute`](https://github.com/mikehoyer/gpuroute), MIT, added
+  2026-12-20) runs out of process through `tools/other_routers.py run-gpuroute` in three stages:
+  `export`, `route`, and `import`. Its default manifest entry builds and runs the deterministic
+  CPU core (`libgpuroute_cpu`). The ROCm HIP core (`libgpuroute_hip.so`) is opt-in through
+  `--gpuroute-backend hip` or `--only gpuroute-hip` and uses the separate label `gpuroute-hip`.
+  Because `gpuroute`'s KiCad bridge targets KiCad 7 to 9, the export and import stage wrapper
+  installs KiCad `10.0.9` compatibility shims on the loaded `pcbnew` module (`GetDoNotAllowZoneFills`,
+  `SetDoNotAllowZoneFills`, `GetLocalZoneConnection` on pads and footprints, two-argument
+  `GetBoardPolygonOutlines`, and null local clearance conversion to `0`) and lists every active
+  shim in `row["provenance"]["shims"]`. The import stage always passes `--no-drc --no-fill` to
+  `gpuroute`'s importer so `bench.py` refills zones and checks DRC in the common KiCad `10.0.9`
+  pipeline. If `gpuroute.route` exits non-zero after writing a valid `gpuroute-solution` file,
+  the wrapper still imports the partial copper for KiCad scoring and keeps the non-zero route
+  exit code in stage provenance. If any stage fails without usable output, `provenance.failed_stage`
+  names that stage (`export`, `route`, or `import`).
 
 - **tscircuit's row is the router and this repository's bridge together** (added 2026-11-22).
   Its router does not read Specctra files, so `tools/tscircuit_bridge.py` hands it the board as

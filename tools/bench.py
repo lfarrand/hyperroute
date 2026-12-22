@@ -54,7 +54,8 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from kicad_roundtrip import (  # noqa: E402
-    explain_rows, fab_exit, fab_request, round_trip_share, router_kind, run_tree, split_label,
+    explain_rows, fab_exit, fab_request, file_sha256, round_trip_share, router_kind,
+    run_tree, sanitize_provenance_command, sanitize_provenance_path, split_command, split_label,
 )
 import compare_routes  # noqa: E402
 import corpus  # noqa: E402
@@ -280,6 +281,47 @@ def incomplete_fab_check(tier):
             "verdict": "incomplete", "exit_code": 2}
 
 
+def attach_external_provenance(row, router, meta=None):
+    """Attach and normalize backend provenance on an external router bench row."""
+    kind = router_kind(router)
+    if kind == "hyperroute":
+        return row
+    meta = meta or {}
+    existing = row.get("provenance")
+    prov = dict(existing) if isinstance(existing, dict) else {}
+    inferred_backend = "jvm" if kind == "freerouting" else "cpu"
+    if not prov.get("backend"):
+        prov["backend"] = meta.get("backend") or inferred_backend
+    if not prov.get("binary_path") and meta.get("binary_path"):
+        prov["binary_path"] = sanitize_provenance_path(meta["binary_path"])
+    if not prov.get("binary_sha256"):
+        prov["binary_sha256"] = meta.get("binary_sha256") or file_sha256(meta.get("binary_path"))
+    if not isinstance(prov.get("stages"), list) or not prov["stages"]:
+        timed_out = bool(row.get("timed_out") or row.get("error") == "timeout")
+        prov["stages"] = [{
+            "stage": "route",
+            "command": sanitize_provenance_command(split_command(router)),
+            "exit_code": row.get("router_exit"),
+            "timed_out": timed_out,
+            "seconds": round(float(row.get("route_seconds") or 0.0), 3),
+            "shims": list(prov.get("shims") or []),
+        }]
+    prov.setdefault("shims", [])
+    prov.setdefault("format_downgrade", None)
+    prov.setdefault("zone_refill", "bench_kicad_pipeline" if row.get("refill_routed") else "none")
+    if "failed_stage" not in prov:
+        prov["failed_stage"] = "route" if "error" in row else None
+    elif "error" in row and not prov["failed_stage"]:
+        prov["failed_stage"] = "route"
+    for key in ("source", "licence", "commit"):
+        if meta.get(key) and key not in prov:
+            prov[key] = meta[key]
+    if row.get("router_version") and "router_version" not in prov:
+        prov["router_version"] = row["router_version"]
+    row["provenance"] = prov
+    return row
+
+
 def merge_rows(runs):
     """One list of rows from several runs' lists, in the order the tables want: board by board
     (first seen first), and within a board the routers in the order the runs were given. It is
@@ -479,12 +521,14 @@ def main():
         ap.error("two boards share a name: " + ", ".join(twice))
     routers = [split_label(spec) for spec in args.router]
     versions = {}
+    manifest_meta = {}
     if args.others:
         # A router that keeps its best result gets a limit just inside the cap.
         limit = max(1, int(args.route_timeout or 3600) - 10)
-        for label, spec, version in other_routers.load_manifest(args.others, limit):
-            routers.append((label, spec))
-            versions[label] = version
+        for entry in other_routers.load_manifest_entries(args.others, limit):
+            routers.append((entry["label"], entry["spec"]))
+            versions[entry["label"]] = entry["version"]
+            manifest_meta[entry["label"]] = entry
     if not routers:
         ap.error("no routers: pass --router and/or --others")
     if args.threads:
@@ -552,6 +596,7 @@ def main():
                     row[key] = report[key]
             if label in versions:
                 row["router_version"] = versions[label]
+            attach_external_provenance(row, router, manifest_meta.get(label))
             rows.append(row)
             print(f"{name} / {label}: " + (row.get("error") or f"{routed_cell(row)} "
                                           f"in {row.get('route_seconds', 0):.1f}s"), file=sys.stderr, flush=True)
