@@ -35,6 +35,7 @@ from itertools import zip_longest
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, wait
 import contextlib
+import hashlib
 import json
 import os
 import queue
@@ -301,7 +302,7 @@ def run_hidden(cmd, input=None, capture_output=False, timeout=None, check=False,
         return done
 
 
-def run_tree(cmd, timeout, grace=5.0):
+def run_tree(cmd, timeout, grace=5.0, env=None, cwd=None):
     """Run cmd in its own process group; on timeout kill the whole tree (router included).
 
     On POSIX the group first gets SIGTERM and `grace` seconds to clean up (a nested run_tree in
@@ -309,6 +310,10 @@ def run_tree(cmd, timeout, grace=5.0):
     Returns (returncode, stdout, stderr), with returncode None on timeout.
     """
     kwargs = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, "text": True}
+    if env is not None:
+        kwargs["env"] = env
+    if cwd is not None:
+        kwargs["cwd"] = cwd
     if os.name == "nt":
         with windows_job_process(cmd, **kwargs) as (proc, terminate):
             try:
@@ -394,13 +399,8 @@ def _noswig():
     return kicad_noswig
 
 
-def use_no_swig():
-    """True when the SWIG-free (pure-Python + kicad-cli) backend should be used.
-
-    Honours explicit `--no-swig` (`set_no_swig(True)`) or `KR_NO_SWIG=1` (never importing
-    `pcbnew`), forces SWIG on `KR_NO_SWIG=0` / `set_no_swig(False)`, and otherwise uses
-    `pcbnew` when importable with automatic SWIG-free fallback when `pcbnew` is absent.
-    """
+def no_swig_requested():
+    """Return the explicit backend choice, or None for automatic detection without a probe."""
     if _NO_SWIG is not None:
         return _NO_SWIG
     env = os.environ.get("KR_NO_SWIG", "").strip().lower()
@@ -408,6 +408,19 @@ def use_no_swig():
         return True
     if env in ("0", "false", "no", "off"):
         return False
+    return None
+
+
+def use_no_swig():
+    """True when the SWIG-free (pure-Python + kicad-cli) backend should be used.
+
+    Honours explicit `--no-swig` (`set_no_swig(True)`) or `KR_NO_SWIG=1` (never importing
+    `pcbnew`), forces SWIG on `KR_NO_SWIG=0` / `set_no_swig(False)`, and otherwise uses
+    `pcbnew` when importable with automatic SWIG-free fallback when `pcbnew` is absent.
+    """
+    requested = no_swig_requested()
+    if requested is not None:
+        return requested
     try:
         _pcbnew()
         return False
@@ -418,7 +431,8 @@ def use_no_swig():
 def strip_for_routing(pcbnew, board, keep_pours=False, keep_tracks=False):
     """Get a loaded board ready for DSN export; returns the nets of kept copper pours.
 
-    Tracks and vias are deleted unless keep_tracks. Rule areas that restrict neither tracks
+    Unless keep_tracks is set, remove tracks, vias, teardrops, board shapes on copper nets
+    and old pour fills. Keep the outlines of requested pours. Rule areas that restrict neither tracks
     nor vias (e.g. placement areas) are deleted, because KiCad's DSN export writes every rule
     area as a routing keepout regardless of its "do not allow" flags. Copper pours are deleted,
     or with keep_pours kept and their nets returned so they can be left to the pour. Copper and
@@ -427,12 +441,21 @@ def strip_for_routing(pcbnew, board, keep_pours=False, keep_tracks=False):
     if not keep_tracks:
         for item in list(board.GetTracks()):
             board.Delete(item)
+        for item in list(board.GetDrawings()):
+            if (isinstance(item, pcbnew.PCB_SHAPE) and pcbnew.IsCopperLayer(item.GetLayer())
+                    and item.GetNetname()):
+                board.Delete(item)
     pour_nets = []
     for zone in list(board.Zones()):
         if zone.GetIsRuleArea():
             if not (zone.GetDoNotAllowTracks() or zone.GetDoNotAllowVias()):
                 board.Delete(zone)
+        elif zone.IsTeardropArea():
+            if not keep_tracks:
+                board.Delete(zone)
         elif keep_pours and zone.GetNetname():
+            if not keep_tracks:
+                zone.UnFill()
             if zone.GetNetname() not in pour_nets:
                 pour_nets.append(zone.GetNetname())
         else:
@@ -644,6 +667,8 @@ def route_live(board, board_path, router, workdir, router_args=(), keep_pours=Tr
     cancel_file stops the router early (keeping what it has routed). Returns (exit code,
     router report dict or None, stderr text). The report gains "rule_notes": the project's
     custom rules that could not be passed to the router (KiCad's DRC still checks them)."""
+    if no_swig_requested():
+        raise RuntimeError("route_live requires pcbnew to change the open board. Use the file-based harness instead.")
     pcbnew = _pcbnew()
     os.makedirs(workdir, exist_ok=True)
     name = os.path.splitext(os.path.basename(board_path))[0]
@@ -836,26 +861,45 @@ def _strip_parens(t):
 
 
 def _condition_targets(cond):
-    """For one rule condition: a list (one per top-level || alternative) of (kind, name)
-    selectors, where kind is 'class' or 'net' and the alternative only applies to items so
-    selected (a positive selector in a conjunction restricts it); or None when some
-    alternative selects nothing we can name, so it might apply to any net."""
-    alts = []
+    """Find one positive net or class restriction per alternative. A parenthesized
+    union in a conjunction works only if every member names a target."""
+    targets = []
     for alt in _split_top(_strip_parens(cond), "||"):
-        picked = None
-        for t in _split_top(_strip_parens(alt), "&&"):
-            m = _SELECTOR.match(_strip_parens(t))
-            if not m or _strip_parens(t).startswith("!"):
-                continue
-            if m.group(1) == "NetName":
-                picked = ("net", m.group(2))
+        terms = [_strip_parens(t) for t in _split_top(_strip_parens(alt), "&&")]
+        # Keep the existing single selector when one is available.
+        for term in sorted(terms, key=lambda t: "||" in t):
+            group = []
+            for part in _split_top(term, "||"):
+                selector = _strip_parens(part)
+                m = _SELECTOR.match(selector)
+                if not m or selector.startswith("!"):
+                    break
+                if m.group(1) == "NetName":
+                    group.append(("net", m.group(2)))
+                else:
+                    group.append(("class", m.group(2) if m.group(2) is not None else m.group(3)))
             else:
-                picked = ("class", m.group(2) if m.group(2) is not None else m.group(3))
-            break
-        if picked is None:
+                targets.extend(group)
+                break
+        else:
             return None
-        alts.append(picked)
-    return alts
+    return targets
+
+
+def _plated_to_track(cond):
+    """A plated object (optionally also an NPTH) opposite a track, in either order."""
+    terms = [_strip_parens(t) for t in _split_top(_strip_parens(cond), "&&")]
+    if len(terms) != 2:
+        return False
+    for track, holes in (terms, terms[::-1]):
+        match = re.fullmatch(r"([AB])\.Type\s*==\s*'(?i:track)'", track)
+        if match:
+            other = "B" if match[1] == "A" else "A"
+            parts = {_strip_parens(t) for t in _split_top(holes, "||")}
+            return (other + ".isPlated()" in parts and
+                    all(t == other + ".isPlated()" or
+                        re.fullmatch(other + r"\.Pad_Type\s*==\s*'NPTH, mechanical'", t) for t in parts))
+    return False
 
 
 def custom_rule_floors(dru_path):
@@ -863,7 +907,8 @@ def custom_rule_floors(dru_path):
     the rules left out. Translated, as floors that only ever tighten the routing:
       * clearance and track_width minimums whose condition selects a net class or net (in every
         || alternative) -> --class-/--net-clearance-um and --class-/--net-width-um;
-      * unconditional clearance, hole_clearance and edge_clearance minimums -> the board-wide
+      * selected creepage minimums -> conservative clearance floors, with a note for KiCad;
+      * plated-to-track clearance and hole clearance, and unconditional board minimums -> board-wide
         options (largest wins).
     A rule restricted to some layers is applied on all of them (stricter, never looser).
     Anything else is reported, not guessed at: KiCad's DRC still checks it after routing."""
@@ -889,6 +934,11 @@ def custom_rule_floors(dru_path):
             mins = [dru_length_um(v[1]) for v in con[2:]
                     if isinstance(v, list) and len(v) > 1 and v[0] == "min" and isinstance(v[1], str)]
             value = mins[0] if mins and mins[0] is not None else None
+            if kind == "creepage" and value is not None and value > 0 and cond and _condition_targets(cond):
+                # A straight-line floor on every layer can exclude valid paths around slots.
+                # KiCad must still measure the actual surface path after session import.
+                notes.append("rule '%s': creepage uses a clearance floor. KiCad still checks creepage" % name)
+                kind = "clearance"
             if kind not in ("clearance", "track_width", "hole_clearance", "edge_clearance", "hole_to_hole"):
                 if isinstance(kind, str) and kind not in DRU_NOT_ROUTING:
                     notes.append("rule '%s': %s is not applied by the router; KiCad's DRC still checks it" % (name, kind))
@@ -896,7 +946,8 @@ def custom_rule_floors(dru_path):
             if value is None or value <= 0:
                 notes.append("rule '%s': %s has no minimum; not applied" % (name, kind))
                 continue
-            if cond is None or not cond.strip():
+            # The DSN interface has no separate track-to-plated-object minimum.
+            if not cond or not cond.strip() or (kind in ("clearance", "hole_clearance") and _plated_to_track(cond)):
                 opt = {"clearance": "--min-clearance-um", "hole_clearance": "--hole-clearance-um",
                        "edge_clearance": "--edge-clearance-um", "hole_to_hole": "--hole-to-hole-um"}.get(kind)
                 if opt is None:
@@ -2059,6 +2110,184 @@ def session_usable(ses):
     return os.path.exists(ses) and os.path.getsize(ses) > 0
 
 
+def file_sha256(path):
+    """Return the lowercase SHA-256 hex digest of an existing file, or None."""
+    if not path or not os.path.isfile(path):
+        return None
+    digest = hashlib.sha256()
+    try:
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(65536), b""):
+                digest.update(chunk)
+    except OSError:
+        return None
+    return digest.hexdigest()
+
+
+def _provenance_prefix_forms(raw):
+    """Return slash-normalized prefix candidates (without trailing slash) for `raw`."""
+    s = str(raw)
+    if not s:
+        return ()
+    forms = []
+    lit = s.replace("\\", "/").rstrip("/")
+    if lit:
+        forms.append(lit)
+    has_win_drive = len(s) >= 2 and s[0].isalpha() and s[1] == ":"
+    if not (os.name != "nt" and has_win_drive):
+        resolved = os.path.abspath(s).replace("\\", "/").rstrip("/")
+        if resolved and resolved not in forms:
+            forms.append(resolved)
+    return tuple(forms)
+
+
+def _match_provenance_prefix(text, prefix):
+    """Return the remaining suffix if slash-normalized `text` matches `prefix` on a path boundary."""
+    if not prefix:
+        return None
+    if text.startswith(prefix):
+        rest = text[len(prefix):]
+    elif (len(text) >= 2 and len(prefix) >= 2
+          and text[0].isalpha() and text[1] == ":"
+          and prefix[0].isalpha() and prefix[1] == ":"
+          and text[0].lower() == prefix[0].lower()
+          and text[2:].startswith(prefix[2:])):
+        rest = text[len(prefix):]
+    else:
+        return None
+    if not rest or rest.startswith("/"):
+        return rest
+    return None
+
+
+def sanitize_provenance_path(value, replacements=()):
+    """Normalize local user-home and temporary paths in provenance records."""
+    if value is None:
+        return None
+    text = str(value)
+    if text.startswith("-") and "=" in text:
+        flag, rhs = text.split("=", 1)
+        return flag + "=" + sanitize_provenance_path(rhs, replacements)
+    text = text.replace("\\", "/")
+    for raw, token in replacements:
+        if not raw:
+            continue
+        for norm in _provenance_prefix_forms(raw):
+            rest = _match_provenance_prefix(text, norm)
+            if rest is not None:
+                text = token + rest
+                break
+    home = os.path.expanduser("~").replace("\\", "/").rstrip("/")
+    if home and home != "~":
+        rest = _match_provenance_prefix(text, home)
+        if rest is not None:
+            text = "~" + rest
+    return text
+
+
+def sanitize_provenance_command(argv, replacements=()):
+    """Return a sanitized copy of an argv list for provenance logging."""
+    return [sanitize_provenance_path(tok, replacements) for tok in argv]
+
+
+def _external_binary_path(kind, cmd):
+    """Identify the primary binary, jar, or script file for an external router command."""
+    if not cmd:
+        return None
+    if kind == "freerouting" and "-jar" in cmd:
+        idx = cmd.index("-jar")
+        if idx + 1 < len(cmd):
+            return cmd[idx + 1]
+    if "--engine" in cmd:
+        idx = cmd.index("--engine")
+        if idx + 1 < len(cmd):
+            return cmd[idx + 1]
+    if "-jar" in cmd:
+        idx = cmd.index("-jar")
+        if idx + 1 < len(cmd):
+            return cmd[idx + 1]
+    exe = cmd[0]
+    base = os.path.basename(exe).lower()
+    if base.startswith("python") and len(cmd) > 1 and not cmd[1].startswith("-"):
+        return cmd[1]
+    if os.path.isfile(exe):
+        return exe
+    return shutil.which(exe) or exe
+
+
+def _infer_external_backend(kind, cmd):
+    """Infer a compute backend label for an external router invocation."""
+    if kind == "freerouting" or "-jar" in cmd:
+        return "jvm"
+    if any("tscircuit_bridge.py" in str(tok) for tok in cmd):
+        return "node"
+    if "--backend" in cmd:
+        idx = cmd.index("--backend")
+        if idx + 1 < len(cmd):
+            return str(cmd[idx + 1])
+    return "cpu"
+
+
+def _infer_external_shims(cmd):
+    """Detect known wrapper shims from an external router command."""
+    shims = []
+    if any("tscircuit_bridge.py" in str(tok) for tok in cmd):
+        shims.append("tscircuit_srj_bridge")
+    return shims
+
+
+def _load_runner_provenance(report_path):
+    """Read a runner-authored provenance JSON file when present and well-formed."""
+    if not report_path or not os.path.isfile(report_path):
+        return None
+    try:
+        with open(report_path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if isinstance(data, dict) and isinstance(data.get("stages"), list) and "backend" in data:
+        return data
+    return None
+
+
+def build_external_provenance(kind, cmd, code, timed_out, elapsed, refill_routed,
+                              output_usable, report_path=None):
+    """Build a uniform provenance record for an external router run."""
+    zone_refill = "bench_kicad_pipeline" if refill_routed else "none"
+    loaded = _load_runner_provenance(report_path)
+    if loaded is not None:
+        prov = dict(loaded)
+        prov.setdefault("backend", _infer_external_backend(kind, cmd))
+        prov.setdefault("binary_path", sanitize_provenance_path(_external_binary_path(kind, cmd)))
+        prov.setdefault("binary_sha256", None)
+        prov.setdefault("shims", [])
+        prov.setdefault("format_downgrade", None)
+        prov["zone_refill"] = prov.get("zone_refill") or zone_refill
+        if not output_usable and not prov.get("failed_stage"):
+            prov["failed_stage"] = "route"
+        return prov
+    binary = _external_binary_path(kind, cmd)
+    shims = _infer_external_shims(cmd)
+    failed_stage = None if (output_usable and (code == 0 or kind.startswith("template") or timed_out)) else "route"
+    return {
+        "backend": _infer_external_backend(kind, cmd),
+        "binary_path": sanitize_provenance_path(binary),
+        "binary_sha256": file_sha256(binary),
+        "stages": [{
+            "stage": "route",
+            "command": sanitize_provenance_command(cmd),
+            "exit_code": code,
+            "timed_out": bool(timed_out),
+            "seconds": round(elapsed, 3),
+            "shims": list(shims),
+        }],
+        "failed_stage": failed_stage,
+        "shims": shims,
+        "format_downgrade": None,
+        "zone_refill": zone_refill,
+    }
+
+
 def finish_routed_board(stripped, routed):
     """For a router that wrote a board: drop the temporary keepouts the stripped board carried
     (as import_ses does) and give the board the project's rules."""
@@ -2254,7 +2483,12 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
         ok = code == 0 or kind.startswith("template")
     if timed_out:
         ok = True  # a router that keeps its best result on disk is scored with what it has
-    if not ok or not session_usable(output):
+    usable = session_usable(output)
+    if kind != "hyperroute":
+        result["provenance"] = build_external_provenance(
+            kind, cmd, code, timed_out, elapsed, refill_routed, ok and usable, report_path=report,
+        )
+    if not ok or not usable:
         result["error"] = "timeout" if timed_out else f"router exited with {code}"
         if tier:
             result["fab_check"] = evaluate_fab_rules(dict(result, router=router_report), tier, False)

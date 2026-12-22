@@ -25,6 +25,7 @@ def _make_report(
     post_exp=1_000_000,
     include_profile_nets=True,
     omit_conflict_nets=False,
+    coarse_exp=0,
 ):
     """Build a synthetic hyperroute --report dict from [(nets, exp, conf_nets, conf_verts), ...]."""
     phases = [{"phase": "setup", "seconds": 0.0}, {"phase": "static build", "seconds": 0.01}]
@@ -36,7 +37,7 @@ def _make_report(
             "phase": f"negotiate {idx}",
             "seconds": 0.1,
             "expansions": exp,
-            "coarse_expansions": exp // 20,
+            "coarse_expansions": coarse_exp,
             "searches": max(1, nets_routed * 2),
             "batched_nets": nets_routed,
         }
@@ -365,6 +366,60 @@ class StopRuleSimulation(unittest.TestCase):
         bad_rule = tp.StopRule(name="bad", kind="bogus")
         with self.assertRaises(ValueError):
             tp.simulate_stop_rule(tr, bad_rule)
+
+    def test_coarse_expansions_excluded_and_zero_limit_disables_rule(self):
+        # Each pass has 10M fine expansions plus 4M coarse expansions (14M phase total).
+        # Pass 10 clears 0 conflicts from pass 6's best (12 -> 12): fine window is 40M, total is 56M.
+        counts = [20, 19, 18, 17, 16, 12, 14, 13, 14, 15, 10, 0]
+        specs = [(50, 14_000_000, c, c * 10) for c in counts]
+        rep = _make_report("fine_only", specs, coarse_exp=4_000_000)
+        tr = tp.extract_pass_trace(rep)
+        self.assertEqual(tr["neg_expansions"], 12 * 14_000_000)
+        self.assertEqual(tr["fine_neg_expansions"], 12 * 10_000_000)
+
+        curve = tp.build_yield_curve(tr, window=4)
+        p10 = curve["passes"][9]
+        self.assertEqual(p10["window_expansions"], 40_000_000)
+        self.assertEqual(p10["window_cleared"], 0)
+        self.assertEqual(p10["window_effective_exp_per_cleared"], 40_000_000.0)
+
+        # At M=40M, total expansions (56M) exceed 40M, but fine expansions (40M) equal M: must NOT stop.
+        rule_40m = tp.StopRule(
+            name="seq_40M",
+            kind="window_exp_per_cleared",
+            window=4,
+            min_pass=10,
+            max_exp_per_cleared=40_000_000,
+        )
+        sim_eq = tp.simulate_stop_rule(tr, rule_40m)
+        self.assertEqual((sim_eq["stop_pass"], sim_eq["reason"]), (12, "converged"))
+
+        # Add one fine expansion on pass 10 (40,000,001 > 40M): must stop at pass 10.
+        rep["phases"][2 + 9]["expansions"] += 1
+        tr_plus1 = tp.extract_pass_trace(rep)
+        sim_hit = tp.simulate_stop_rule(tr_plus1, rule_40m)
+        self.assertEqual((sim_hit["stop_pass"], sim_hit["reason"]), (10, "marginal_yield"))
+        self.assertEqual(sim_hit["window_exp_at_stop"], 40_000_001)
+        self.assertEqual(sim_hit["fine_neg_expansions_saved"], 20_000_000)
+        self.assertEqual(sim_hit["neg_expansions_saved"], 28_000_000)
+
+        # M <= 0 disables window_exp_per_cleared, matching src/router_negotiate.cpp.
+        for disabled_limit in (0, -1):
+            rule_off = tp.StopRule(
+                name="seq_off",
+                kind="window_exp_per_cleared",
+                window=4,
+                min_pass=10,
+                max_exp_per_cleared=disabled_limit,
+            )
+            sim_off = tp.simulate_stop_rule(tr_plus1, rule_off)
+            self.assertEqual((sim_off["stop_pass"], sim_off["reason"]), (12, "converged"))
+
+        # Invalid coarse_expansions (negative or greater than phase expansions) raises ValueError.
+        for bad_coarse in (-1, 15_000_000):
+            bad_rep = _make_report("bad_coarse", [(10, 14_000_000, 5, 50)], coarse_exp=bad_coarse)
+            with self.assertRaises(ValueError):
+                tp.extract_pass_trace(bad_rep)
 
 
 class MenuAndCli(unittest.TestCase):

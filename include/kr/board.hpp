@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <limits>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -93,6 +94,7 @@ struct FixedWire {
     int layer = 0;
     double width = 0;
     std::vector<Vec2> pts;
+    bool locked = false;  // Protect this wire from a local rip-up.
 };
 struct FixedVia {
     int net = -1;
@@ -102,6 +104,7 @@ struct FixedVia {
     ViaKind kind = ViaKind::Through;
     int layer_from = -1;
     int layer_to = -1;
+    bool locked = false;  // Protect this via from a local rip-up.
 };
 
 struct Net {
@@ -206,6 +209,10 @@ struct Board {
     // Resolution helpers for writing Specctra files.
     double units_per_um() const;
 };
+
+// Disconnect these parts on a what-if board. Keep the pads as obstacles.
+// Return the number of nets that dropped from at least two on-board pads to fewer than two.
+int exclude_part_terminals(Board& board, const std::set<std::string>& refs);
 
 // Raise the matched nets' width and clearance to each floor (never lowers them). Returns a
 // warning per floor that matches no net. An invalid length throws std::invalid_argument.

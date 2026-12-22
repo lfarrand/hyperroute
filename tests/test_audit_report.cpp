@@ -8,8 +8,10 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <optional>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "fixtures.hpp"
@@ -303,6 +305,152 @@ TEST_CASE("Fabrication advice reports measurements and missing depth", "[fab158]
     const auto skipped = run_unified_board_audit(pcb, nullptr, opt);
     CHECK_THAT(format_unified_audit_json(skipped), ContainsSubstring("\"status\":\"not_run\",\"checked\":0"));
     CHECK_THAT(render_unified_audit_html(skipped), ContainsSubstring("Drill aspect ratio (not_run)"));
+}
+
+TEST_CASE("audit_report: moving or removing parts makes a clean board worse",
+          "[audit_report][degradation]") {
+    // The capacitor can move along both rails without a change to the copper.
+    // The test points are on opposite sides. An exchange of positions opens
+    // both signals without a short circuit.
+    const auto board_text = [](std::optional<int> cap_x, bool exchange = false) {
+        std::ostringstream pcb;
+        pcb << R"pcb((kicad_pcb (version 20240108) (generator "pcbnew")
+          (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+          (net 1 "+3V3") (net 2 "GND") (net 3 "A") (net 4 "B")
+          (footprint "Test:IC" (layer "F.Cu") (at 5 10) (property "Reference" "U1")
+            (pad "1" thru_hole circle (at 0 0) (size 1 1) (drill 0.5) (layers "*.Cu") (net 1 "+3V3"))
+            (pad "2" thru_hole circle (at 0 2) (size 1 1) (drill 0.5) (layers "*.Cu") (net 2 "GND"))
+            (pad "3" thru_hole circle (at 0 4) (size 1 1) (drill 0.5) (layers "*.Cu") (net 3 "A"))
+            (pad "4" thru_hole circle (at 0 6) (size 1 1) (drill 0.5) (layers "*.Cu") (net 4 "B")))
+          (footprint "Test:Power" (layer "F.Cu") (at 30 10) (property "Reference" "J1")
+            (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "+3V3"))
+            (pad "2" smd rect (at 0 2) (size 1 1) (layers "F.Cu") (net 2 "GND")))
+          (footprint "Test:Point" (layer "F.Cu") (at 30 )pcb" << (exchange ? 16 : 14) << R"pcb()
+            (property "Reference" "TP1")
+            (pad "1" smd circle (at 0 0) (size 1 1) (layers "F.Cu") (net 3 "A")))
+          (footprint "Test:Point" (layer "B.Cu") (at 30 )pcb" << (exchange ? 14 : 16) << R"pcb()
+            (property "Reference" "TP2")
+            (pad "1" smd circle (at 0 0) (size 1 1) (layers "B.Cu") (net 4 "B")))
+          (segment (start 5 10) (end 30 10) (width 0.4) (layer "F.Cu") (net 1))
+          (segment (start 5 12) (end 30 12) (width 0.4) (layer "F.Cu") (net 2))
+          (segment (start 5 14) (end 30 14) (width 0.3) (layer "F.Cu") (net 3))
+          (segment (start 5 16) (end 30 16) (width 0.3) (layer "B.Cu") (net 4))
+        )pcb";
+        if (cap_x) {
+            pcb << R"pcb((footprint "Test:Cap" (layer "F.Cu") (at )pcb" << *cap_x << R"pcb( 10)
+              (property "Reference" "C1") (property "Value" "100nF")
+              (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "+3V3"))
+              (pad "2" smd rect (at 0 2) (size 1 1) (layers "F.Cu") (net 2 "GND")))
+            )pcb";
+        }
+        return pcb.str() + ")";
+    };
+
+    // Use distinct output paths so a missing write cannot reuse a previous report.
+    int pass = 0;
+    const auto cli_reports = [&](const std::string& text, int exit_code) {
+        TempDir dir("degradation_" + std::to_string(++pass));
+        const auto path = dir.write("board.kicad_pcb", text);
+        const auto run = [&](const std::string& threads) {
+            const auto json = dir.at(threads + ".json");
+            const auto html = dir.at(threads + ".html");
+            const auto call = run_cli_capture({"--pcb-in", path, "--audit-board", "--threads", threads,
+                                               "--audit-json", json, "--report-html", html});
+            INFO(call.err);
+            REQUIRE(call.code == exit_code);
+            REQUIRE(fs::file_size(json) > 0);
+            REQUIRE(fs::file_size(html) > 0);
+            return std::pair{read_text(json), read_text(html)};
+        };
+        const auto serial = run("1");
+        CHECK(run("4") == serial);
+        CHECK(read_text(path) == text);
+        return serial;
+    };
+
+    UnifiedAuditOptions options;
+    options.strict_decoupling = true;
+    const auto intact = read_kicad_pcb(board_text(9));
+    const auto original = cli_reports(board_text(9), kExitOk);
+    const auto baseline = run_unified_board_audit(intact, nullptr, options);
+    REQUIRE(baseline.verdict.verdict == BoardVerdict::CompleteClean);
+    REQUIRE(baseline.decoupling.passed());
+    REQUIRE(baseline.decoupling.decoupling_caps_found == 1);
+    REQUIRE(baseline.decoupling.coupled_ic_supply_pins == 1);
+
+    SECTION("exchange the positions of the test points") {
+        const auto before = grade_kicad_pcb(intact, nullptr, options);
+        REQUIRE(before.total_connections == 6);
+        REQUIRE(before.unrouted_connections == 0);
+        const auto shuffled = read_kicad_pcb(board_text(9, true));
+        const auto reports = cli_reports(board_text(9, true), kExitPartial);
+        CHECK_THAT(reports.first, ContainsSubstring("\"verdict\": \"incomplete\""));
+        CHECK_THAT(reports.second, ContainsSubstring(">incomplete</span>"));
+        const auto after = grade_kicad_pcb(shuffled, nullptr, options);
+        CHECK(after.total_connections == before.total_connections);
+        CHECK(after.unrouted_connections == 2);
+        CHECK(after.drc_violations == 0);
+        const auto partition = extract_connectivity_partition(shuffled);
+        for (const auto* signal : {"A", "B"}) {
+            const auto& ids = partition.at(signal).component_ids;
+            REQUIRE(ids.size() == 2);
+            CHECK(ids[0] != ids[1]);
+        }
+        const auto result = run_unified_board_audit(shuffled, nullptr, options);
+        CHECK(result.verdict.verdict == BoardVerdict::Incomplete);
+        CHECK(result.decoupling.passed());
+    }
+
+    SECTION("move C1 by 15 mm, then remove it") {
+        // Without strict checks, both boards must still have complete routes.
+        const auto audit = [&](std::optional<int> x) {
+            const auto text = board_text(x);
+            const auto reports = cli_reports(text, kExitOk);
+            const auto strict = run_unified_board_audit(read_kicad_pcb(text), nullptr, options);
+            const std::string rule = x ? "decoupling-review.decoupling-too-far" : "decoupling-review.net-uncoupled";
+            CHECK_THAT(reports.first, ContainsSubstring(rule));
+            CHECK_THAT(reports.second, ContainsSubstring(rule));
+            CHECK_THAT(reports.first, ContainsSubstring("\"verdict\": \"complete-clean\""));
+            CHECK_THAT(format_unified_audit_json(strict), ContainsSubstring("\"verdict\": \"drc-failed\""));
+            CHECK_THAT(render_unified_audit_html(strict), ContainsSubstring(">drc-failed</span>"));
+            return strict;
+        };
+        const auto moved = audit(9 + 15);
+        REQUIRE(moved.decoupling.findings.size() == 1);
+        const auto& far = moved.decoupling.findings.front();
+        CHECK(moved.decoupling.coupled_ic_supply_pins == 0);
+        CHECK(far.kind == DecouplingIssueKind::DecouplingTooFar);
+        CHECK(far.severity == "major");
+        CHECK(far.ic_ref == "U1");
+        CHECK(far.pin_number == "1");
+        CHECK(far.net_name == "+3V3");
+        CHECK(far.nearest_cap_ref == "C1");
+        CHECK(far.distance_basis == "euclidean");
+        CHECK(far.euclidean_distance_um == 19000.0);
+        CHECK(far.threshold_um == 10000.0);
+        REQUIRE(moved.verdict.verdict == BoardVerdict::DrcFailed);
+        REQUIRE(moved.verdict.exit_code == 3);
+
+        const auto removed = audit(std::nullopt);
+        CHECK(removed.decoupling.decoupling_caps_found == 0);
+        REQUIRE(removed.decoupling.total_ic_supply_pins_checked == 1);
+        REQUIRE(removed.decoupling.findings.size() == 1);
+        const auto& missing = removed.decoupling.findings.front();
+        CHECK(missing.kind == DecouplingIssueKind::NetUncoupled);
+        CHECK(missing.ic_ref == far.ic_ref);
+        CHECK(missing.pin_number == far.pin_number);
+        CHECK(missing.net_name == far.net_name);
+        CHECK(missing.severity == far.severity);
+        CHECK(missing.nearest_cap_ref.empty());
+        CHECK_FALSE(missing.euclidean_distance_um.has_value());
+        CHECK(removed.verdict.verdict == moved.verdict.verdict);
+        CHECK(removed.verdict.exit_code == moved.verdict.exit_code);
+    }
+
+    CHECK(cli_reports(board_text(9), kExitOk) == original);
+    const auto repaired = run_unified_board_audit(read_kicad_pcb(board_text(9)), nullptr, options);
+    CHECK(format_unified_audit_json(repaired) == format_unified_audit_json(baseline));
+    CHECK(render_unified_audit_html(repaired) == render_unified_audit_html(baseline));
 }
 
 TEST_CASE("audit_report: read-only unified audit, strict escalations, and real connectivity verdicts",

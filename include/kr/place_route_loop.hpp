@@ -161,7 +161,8 @@ struct PlaceRouteLoopPartThermalCheck {
     double predicted_temp_c = 0.0;
     double solved_rise_c = 0.0;
     double solved_temp_c = 0.0;
-    double residual_c = 0.0;  // solved_rise_c - predicted_rise_c
+    std::optional<PackageThermalResult> package;
+    double residual_c = 0.0;  // Junction rise when available, else board rise, minus prediction.
     std::optional<double> temp_limit_c;
     double overshoot_c = 0.0;  // max(0, solved_temp_c - *temp_limit_c)
     bool passed = true;
@@ -182,6 +183,7 @@ struct PlaceRouteLoopUnmetRequirement {
 struct LoopRoundRecord {
     int round = 0;  // 1-based
     bool placement_ran = false;
+    std::vector<ConnectorPlacement> connectors;
     bool placement_legal = true;
     int placement_violations = 0;
     double hpwl_mm = 0.0;

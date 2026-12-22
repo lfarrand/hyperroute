@@ -12,6 +12,20 @@
 
 namespace kr::detail {
 
+const char* obstacle_kind(const StaticItem& item) {
+    using Kind = StaticItem::Kind;
+    switch (item.kind) {
+        case Kind::Pad: return item.pad_hole ? "pad_hole" : "pad";
+        case Kind::Keepout: return "keepout";
+        case Kind::WireKeepout: return "wire_keepout";
+        case Kind::ViaKeepout: return "via_keepout";
+        case Kind::MaskKeepout: return "mask_keepout";
+        case Kind::Edge: return item.is_cutout ? "cutout" : "edge";
+        case Kind::FixedCopper: return item.drill > 0 ? "via_hole" : "fixed_copper";
+    }
+    return "unknown";
+}
+
 double net_clearance(const Board& b, int net, const RouterOptions& opt) {
     double c = (net >= 0 && net < static_cast<int>(b.nets.size())) ? b.nets[net].clearance : b.default_clearance;
     return std::max(c, opt.min_clearance_um) + opt.clearance_margin_um;
@@ -1353,7 +1367,8 @@ PolicyContext PolicyContext::build(const Board& b, const RouterOptions& opt, con
     PolicyContext ctx;
     const bool has_esc = escalated != nullptr && !escalated->empty();
     if (!opt.dru_engine && !opt.poured_inner_layers && opt.layer_cost_multipliers.empty() &&
-        opt.net_layer_restrictions.empty() && opt.keep_away_rules.empty() && opt.no_neckdown_classes.empty() && !has_esc) {
+        opt.net_layer_restrictions.empty() && opt.keep_away_rules.empty() && opt.no_neckdown_classes.empty() &&
+        opt.sense_taps.empty() && !has_esc) {
         return ctx;
     }
 
@@ -1710,8 +1725,194 @@ PolicyContext PolicyContext::build(const Board& b, const RouterOptions& opt, con
         }
     }
 
+    // 7. Physical Kelvin sense-tap and switching quiet-zone contracts (plan item 194).
+    if (!opt.sense_taps.empty()) {
+        ctx.sense_tap_by_net.resize(static_cast<std::size_t>(ctx.nn));
+        ctx.quiet_rules_by_net.resize(static_cast<std::size_t>(ctx.nn));
+        ctx.is_quiet_aggressor_net.assign(static_cast<std::size_t>(ctx.nn), 0);
+        ctx.sense_quiet_adj.resize(static_cast<std::size_t>(ctx.nn));
+        if (ctx.keep_away_adj.size() < static_cast<std::size_t>(ctx.nn)) {
+            ctx.keep_away_adj.resize(static_cast<std::size_t>(ctx.nn));
+            ctx.net_max_hard_ka.resize(static_cast<std::size_t>(ctx.nn), 0.0);
+            ctx.net_max_soft_dist.resize(static_cast<std::size_t>(ctx.nn), 0.0);
+        }
+
+        auto add_quiet_partner = [&](int sn, int agg, const QuietKeepAwaySpec& qspec) {
+            if (sn < 0 || agg < 0 || sn == agg || sn >= ctx.nn || agg >= ctx.nn) return;
+            ctx.is_quiet_aggressor_net[static_cast<std::size_t>(agg)] = 1;
+            auto push_unique = [](std::vector<int>& v, int val) {
+                if (std::find(v.begin(), v.end(), val) == v.end()) v.push_back(val);
+            };
+            push_unique(ctx.sense_quiet_adj[static_cast<std::size_t>(sn)], agg);
+            push_unique(ctx.sense_quiet_adj[static_cast<std::size_t>(agg)], sn);
+            ctx.sense_quiet_active = true;
+            if (!qspec.hard && qspec.min_clearance_um > 0.0 && qspec.soft_penalty > 0.0) {
+                auto add_soft = [&](int u, int v) {
+                    auto& adj = ctx.keep_away_adj[static_cast<std::size_t>(u)];
+                    bool found = false;
+                    for (auto& e : adj) {
+                        if (e.other == v) {
+                            e.soft_dist_um = std::max(e.soft_dist_um, qspec.min_clearance_um);
+                            e.soft_penalty = std::max(e.soft_penalty, qspec.soft_penalty);
+                            found = true;
+                            break;
+                        }
+                    }
+                    if (!found) adj.push_back({v, 0.0, qspec.min_clearance_um, qspec.soft_penalty});
+                    ctx.net_max_soft_dist[static_cast<std::size_t>(u)] =
+                        std::max(ctx.net_max_soft_dist[static_cast<std::size_t>(u)], qspec.min_clearance_um);
+                };
+                add_soft(sn, agg);
+                add_soft(agg, sn);
+                ctx.global_max_soft_dist = std::max(ctx.global_max_soft_dist, qspec.min_clearance_um);
+                ctx.keep_away_soft_active = true;
+                ctx.keep_away_active = true;
+            }
+        };
+
+        auto resolve_quiet_rule = [&](const QuietKeepAwaySpec& qspec, int target_net) -> PolicyContext::QuietRuleResolved {
+            PolicyContext::QuietRuleResolved qr;
+            qr.min_clearance_um = qspec.min_clearance_um;
+            qr.adjacent_layer_guard = qspec.adjacent_layer_guard;
+            qr.all_layers_projection = qspec.all_layers_projection;
+            qr.hard = qspec.hard;
+            qr.soft_penalty = qspec.soft_penalty;
+
+            auto net_matches = [&](int ni) -> bool {
+                if (ni < 0 || ni >= ctx.nn || ni == target_net) return false;
+                if (qspec.net.empty()) return true;
+                return glob_match(qspec.net, b.nets[static_cast<std::size_t>(ni)].name);
+            };
+            auto zone_matches = [&](const std::string& zname) -> bool {
+                if (qspec.zone_name.empty()) return true;
+                return glob_match(qspec.zone_name, zname);
+            };
+
+            // A zone selector restricts the rule to that copper, even with a net filter.
+            if (qspec.zone_name.empty()) {
+                for (int ani = 0; ani < ctx.nn; ++ani) {
+                    if (!net_matches(ani)) continue;
+                    qr.aggressor_nets.push_back(ani);
+                    add_quiet_partner(target_net, ani, qspec);
+                }
+            }
+
+            // Static aggressor shapes: planes, copper keepouts, pads, fixed wires, and fixed vias.
+            for (const auto& pl : b.planes) {
+                if (!net_matches(pl.net) || !qspec.zone_name.empty()) continue;
+                if (pl.outline.size() < 3 || pl.layer < 0 || pl.layer >= ctx.nl) continue;
+                Shape sh = Shape::polygon(pl.outline);
+                for (const auto& win : pl.windows) {
+                    if (win.size() >= 3) sh.holes.push_back(Shape::polygon(win));
+                }
+                qr.static_shapes.push_back({pl.layer, pl.layer, std::move(sh)});
+            }
+            for (const auto& ko : b.keepouts) {
+                if (ko.kind != Keepout::Kind::All || !net_matches(ko.allowed_net) || !zone_matches(ko.name)) continue;
+                const int l0 = ko.layer < 0 ? 0 : ko.layer;
+                const int l1 = ko.layer < 0 ? std::max(0, ctx.nl - 1) : ko.layer;
+                qr.static_shapes.push_back({l0, l1, ko.shape});
+            }
+            if (qspec.zone_name.empty()) {
+                for (const auto& pad : b.pads) {
+                    if (!net_matches(pad.net)) continue;
+                    for (const auto& cs : pad.copper) {
+                        const int l0 = cs.layer < 0 ? 0 : cs.layer;
+                        const int l1 = cs.layer < 0 ? std::max(0, ctx.nl - 1) : cs.layer;
+                        qr.static_shapes.push_back({l0, l1, cs.shape});
+                    }
+                }
+                for (const auto& fw : b.fixed_wires) {
+                    if (!net_matches(fw.net)) continue;
+                    for (std::size_t k = 0; k + 1 < fw.pts.size(); ++k) {
+                        qr.static_shapes.push_back(
+                            {fw.layer, fw.layer, Shape::capsule(fw.pts[k], fw.pts[k + 1], 0.5 * fw.width)});
+                    }
+                }
+                for (const auto& fv : b.fixed_vias) {
+                    if (!net_matches(fv.net)) continue;
+                    if (fv.padstack < 0 || static_cast<std::size_t>(fv.padstack) >= b.vias.size()) continue;
+                    const ViaPadstack& vp = b.vias[static_cast<std::size_t>(fv.padstack)];
+                    const LayerSpan sp = resolve_via_span(b, fv);
+                    const int l0 = sp.valid(ctx.nl) ? sp.from : 0;
+                    const int l1 = sp.valid(ctx.nl) ? sp.to : std::max(0, ctx.nl - 1);
+                    qr.static_shapes.push_back({l0, l1, Shape::circle(fv.pos, 0.5 * vp.diameter)});
+                }
+            }
+            if (!qr.static_shapes.empty()) {
+                ctx.sense_quiet_active = true;
+                if (!qr.hard && qr.min_clearance_um > 0.0 && qr.soft_penalty > 0.0) {
+                    auto& dist = ctx.net_max_soft_dist[static_cast<std::size_t>(target_net)];
+                    dist = std::max(dist, qr.min_clearance_um);
+                    ctx.global_max_soft_dist = std::max(ctx.global_max_soft_dist, dist);
+                    ctx.keep_away_soft_active = true;
+                    ctx.keep_away_active = true;
+                }
+            }
+            return qr;
+        };
+
+        for (std::size_t ci = 0; ci < opt.sense_taps.size(); ++ci) {
+            const SenseTapContract& stc = opt.sense_taps[ci];
+            int ni = stc.net.empty() ? -1 : b.net_index(stc.net);
+            if (ni < 0) {
+                for (const auto& pad : b.pads) {
+                    if (pad.net >= 0 && board_pad_matches(pad, stc.sense_pin)) {
+                        ni = pad.net;
+                        break;
+                    }
+                }
+            }
+            if (ni >= 0 && ni < ctx.nn) {
+                const Net& bn = b.nets[static_cast<std::size_t>(ni)];
+                PolicyContext::SenseTapNetInfo info;
+                info.contract_idx = static_cast<int>(ci);
+                info.tap_radius_um = stc.tap_radius_um;
+                for (std::size_t k = 0; k < bn.pads.size(); ++k) {
+                    const Pad& pad = b.pads[static_cast<std::size_t>(bn.pads[k])];
+                    if (board_pad_matches(pad, stc.sense_pin)) info.sense_pad_k = static_cast<int>(k);
+                    for (const auto& a : stc.allowed_tap_pads) {
+                        if (board_pad_matches(pad, a)) info.allowed_pad_ks.push_back(static_cast<int>(k));
+                    }
+                    for (const auto& f : stc.forbidden_shared_load_pads) {
+                        if (board_pad_matches(pad, f)) info.forbidden_pad_ks.push_back(static_cast<int>(k));
+                    }
+                }
+                for (const auto& qspec : stc.quiet_keep_away) {
+                    PolicyContext::QuietRuleResolved qr = resolve_quiet_rule(qspec, ni);
+                    if (!qr.aggressor_nets.empty() || !qr.static_shapes.empty()) {
+                        info.quiet_rules.push_back(std::move(qr));
+                    }
+                }
+                if (info.sense_pad_k >= 0 && !info.allowed_pad_ks.empty()) {
+                    ctx.sense_tap_by_net[static_cast<std::size_t>(ni)].push_back(std::move(info));
+                    ctx.sense_tap_active = true;
+                } else if (!info.quiet_rules.empty()) {
+                    for (auto& qr : info.quiet_rules) {
+                        ctx.quiet_rules_by_net[static_cast<std::size_t>(ni)].push_back(std::move(qr));
+                    }
+                    ctx.sense_quiet_active = true;
+                }
+            }
+            // Dedicated quiet_sense_nets (for example "/FB" downstream of a divider).
+            for (const auto& pat : stc.quiet_sense_nets) {
+                for (int qni = 0; qni < ctx.nn; ++qni) {
+                    if (!glob_match(pat, b.nets[static_cast<std::size_t>(qni)].name)) continue;
+                    for (const auto& qspec : stc.quiet_keep_away) {
+                        PolicyContext::QuietRuleResolved qr = resolve_quiet_rule(qspec, qni);
+                        if (!qr.aggressor_nets.empty() || !qr.static_shapes.empty()) {
+                            ctx.quiet_rules_by_net[static_cast<std::size_t>(qni)].push_back(std::move(qr));
+                            ctx.sense_quiet_active = true;
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     ctx.active = ctx.dru_active || ctx.layer_cost_active || ctx.net_layers_active || ctx.keep_away_active ||
-                 ctx.no_neckdown_active || ctx.kelvin_active || has_esc;
+                 ctx.no_neckdown_active || ctx.kelvin_active || ctx.sense_tap_active || ctx.sense_quiet_active ||
+                 has_esc;
     return ctx;
 }
 

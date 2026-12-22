@@ -641,7 +641,7 @@ bool GridRouter::clean_seed(int net, std::vector<Conn>& seed_conns, std::vector<
         b = find(b);
         if (a != b) parent[std::max(a, b)] = std::min(a, b);
     };
-    std::unordered_map<int, int> owner;
+    RouteMap<int, int> owner;
     auto touch = [&](int node, int elem) {
         auto [it, fresh] = owner.emplace(node, elem);
         if (!fresh) unite(it->second, elem);

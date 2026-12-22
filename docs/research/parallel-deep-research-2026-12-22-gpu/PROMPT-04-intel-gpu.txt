@@ -1,0 +1,26 @@
+CONTEXT
+We develop a deterministic C++20 printed-circuit-board (PCB) autorouter and placer. It reads KiCad, Specctra DSN, Altium and Allegro boards.
+Its stages are:
+- grid A* search with a radix heap in bounded 3D windows (x, y, copper layer) at 50 to 200 micrometre pitch;
+- negotiated-congestion routing (PathFinder style) that routes 60 to 130+ independent nets in one wave, and up to 5,900 nets in the first pass of large tiled boards (23,000 connections);
+- BGA escape planning, layer assignment, differential pairs, length matching;
+- single-net repair and endgame searches;
+- exact clearance verification on continuous geometry (segments, arcs, pads, drills, polygons);
+- copper zone fill and island detection;
+- a sparse finite-volume thermal solver and a DC voltage-drop solver;
+- an analytical and annealing placer;
+- many design-rule audits (creepage, antipad slivers, return paths, copper balance).
+Hard rules: the final board must be the same on all platforms and at all thread counts. An exact CPU verifier makes the final legality decision. A GPU result can be advice that the CPU checks, or it must be bit-reproducible (integer or fixed-point arithmetic).
+Earlier measurements on an older version (boards of at most 1,500 connections and 4 layers): one GPU A* search in one window was much slower than one CPU core; GPU wavefront relaxation did 2.3 to 2.7 times more expansions than CPU A*; full-window sweeps did about 10 times more cell updates; but a batch of 160 independent windows ran 43 times faster on the GPU than on the CPU. The software changed much since then. Do not treat the earlier results as final.
+Requirement: the software must use the BEST features of each GPU platform (Apple Metal, AMD Radeon with Vulkan and HIP, NVIDIA CUDA, Intel GPUs). It must not use only the features that all vendors share.
+
+TASK 4 OF 5: INTEL GPUS (Arc A-series and B-series discrete cards, Arc Pro, and integrated Xe, Xe2 and Xe3 graphics in Core Ultra processors)
+Give a deep technical report, current to late 2026, with links to primary Intel and Khronos documentation, papers and source code.
+1. Programming paths and their state: oneAPI Level Zero (core and experimental extensions), SYCL with the DPC++ compiler, OpenCL, Vulkan compute and ray query on Arc, and Direct3D 12. For each path give Windows and Linux support, driver requirements, and what it can do that the other paths cannot.
+2. Intel-specific features that a PCB router or placer can use: unified shared memory (host, device and shared allocations) and true zero-copy on integrated graphics, the Level Zero ray-tracing acceleration-structure builder extension, Embree 4 with SYCL on the GPU (custom user geometry, point queries, curve primitives), hardware ray-tracing units on Arc, oneMKL on the GPU (sparse BLAS, any sparse direct or iterative solvers, FFT), oneDPL, oneTBB as the CPU partner, OpenVINO and the neural processing unit for learned predictors, and systems where an integrated GPU and a discrete GPU are both present.
+3. Exact limits: native double-precision support by generation (which Arc cards emulate fp64), 64-bit integer support and speed, atomics, maximum allocation size, command timeouts and the Windows timeout (TDR) rules, sub-device and metric interfaces, and rules for bit-identical results between Intel GPUs and other vendors.
+4. Hybrid CPUs: how performance and efficient cores change the CPU baseline and the scheduling of a GPU helper thread.
+5. For each workload give the best Intel-specific path, the published evidence, and the risks: (a) thousands of independent small grid shortest-path searches in one dispatch; (b) batched segment, capsule and polygon clearance queries with Embree or hardware ray tracing; (c) exact or conservative rasterisation of copper for zone fill, island detection, copper density and distance fields; (d) sparse symmetric positive-definite solves for thermal and DC analysis with 1 to 50 million unknowns; (e) analytical placement gradients; (f) maximal independent set, colouring and conflict-graph scoring.
+6. When is an integrated Intel GPU worth using at all against a modern 8 to 24 core CPU? Give measured evidence, and say for which workloads zero-copy shared memory changes the answer.
+7. Give five ranked experiments that are specific to Intel hardware, each with APIs, the batch size at which the GPU wins, a pass or fail criterion, and the main risk.
+Separate facts that you verified in primary sources from estimates. Say clearly when you could not confirm a claim.

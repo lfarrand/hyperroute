@@ -59,9 +59,10 @@ if HERE not in sys.path:
 
 import ab_bench  # noqa: E402
 import bench  # noqa: E402
+import connectivity_score as connectivity  # noqa: E402
 import kicad_roundtrip as kr  # noqa: E402
 
-SCHEMA_VERSION = 2  # Version 1 did not apply the refill option to DRC.
+SCHEMA_VERSION = 3  # Earlier checkpoints did not verify exports separately from exit codes.
 
 RESUMABLE_MODES = ("paired", "correctness")
 ALWAYS_FRESH_MODES = ("timing", "determinism")
@@ -121,7 +122,12 @@ def _is_signal_exit(returncode):
     """True when a subprocess return code indicates termination by an external signal."""
     if returncode is None:
         return False
-    return returncode < 0 or returncode in SIGNAL_EXIT_CODES
+    return returncode in (-2, -9, -15) or returncode in SIGNAL_EXIT_CODES
+
+
+def _is_crash(returncode):
+    # A fault belongs in the ledger. External cancellation still interrupts the run.
+    return returncode is not None and (returncode < 0 or returncode >= 0xC0000000 or returncode in (134, 139))
 
 
 def safe_slug(name):
@@ -567,7 +573,7 @@ def canonicalize_arm_result(arm_record):
         "connections_routed": arm_record.get("connections_routed"),
         "stopped_early": arm_record.get("stopped_early"),
         "score": arm_record.get("score"),
-        **{k: arm_record[k] for k in ("refill_baseline", "refill_routed") if k in arm_record},
+        **{k: arm_record[k] for k in ("refill_baseline", "refill_routed", "board_export") if k in arm_record},
         "new_violations": (
             sorted(
                 arm_record["new_violations"],
@@ -581,21 +587,59 @@ def canonicalize_arm_result(arm_record):
     }
 
 
+def _valid_count(value):
+    return type(value) is int and value >= 0
+
+
 def compare_pair_arms(board_name, arm_names, canonical_arms):
     """Deterministic comparison across all arms of a completed board pair."""
-    failed = [a for a in arm_names if canonical_arms[a].get("status") != "ok"]
-    hashes = {canonical_arms[a].get("session_sha256") for a in arm_names if canonical_arms[a].get("session_sha256")}
-    exps = {canonical_arms[a].get("expansions") for a in arm_names}
-    routed = {canonical_arms[a].get("connections_routed") for a in arm_names}
-    sessions_match = not failed and len(hashes) == 1 and all(
-        canonical_arms[a].get("session_sha256") is not None for a in arm_names
-    )
-    expansions_match = not failed and len(exps) <= 1
-    routed_match = not failed and len(routed) <= 1
+    counts = dict(attempts=0, successes=0, valid_results=0, clean_refusals=0,
+                  crashes=0, skipped_checks=0, missing_exports=0, errors=0, unverified=0)
+    failed, skipped = [], []
+    for name in arm_names:
+        arm = canonical_arms[name]
+        status, rc = arm.get("status"), arm.get("returncode")
+        counts["attempts"] += status != "skipped"
+        counts["successes"] += status != "skipped" and type(rc) is int and rc == 0
+        if status == "skipped":
+            outcome = "skipped_checks"
+            skipped.append(name)
+        elif status == "crash" or _is_crash(rc):
+            outcome = "crashes"
+        elif (status == "refused" and not arm.get("session_sha256") and not arm.get("board_export")
+              and not arm.get("new_violations")):
+            outcome = "clean_refusals"
+        elif status == "missing_export":
+            outcome = "missing_exports"
+        elif status == "ok" and type(rc) is int and rc in (0, 2) and not arm.get("error"):
+            if not arm.get("session_sha256") and not arm.get("board_export"):
+                outcome = "missing_exports"
+            elif (not arm.get("session_sha256") or not _valid_count(arm.get("expansions"))
+                  or not _valid_count(arm.get("connections_routed"))):
+                outcome = "unverified"
+            else:
+                outcome = "valid_results"
+        else:
+            outcome = "errors"
+        counts[outcome] += 1
+        if outcome not in ("valid_results", "unverified", "skipped_checks"):
+            failed.append(name)
+    all_ok = bool(arm_names) and not failed and not skipped
+
+    def counts_match(field):
+        values = [canonical_arms[a].get(field) for a in arm_names]
+        return all_ok and all(_valid_count(v) for v in values) and len(set(values)) == 1
+
+    hashes = [canonical_arms[a].get("session_sha256") for a in arm_names]
+    sessions_match = all_ok and all(hashes) and len(set(hashes)) == 1
+    expansions_match = counts_match("expansions")
+    routed_match = counts_match("connections_routed")
     differences = []
     if failed:
         differences.append(f"{board_name}: failed arms: {', '.join(failed)}")
-    else:
+    if skipped:
+        differences.append(f"{board_name}: skipped arms: {', '.join(skipped)}")
+    if all_ok:
         if len(arm_names) >= 2 and not sessions_match:
             differences.append(f"{board_name}: arm sessions differ")
         if len(arm_names) >= 2 and not expansions_match:
@@ -603,13 +647,33 @@ def compare_pair_arms(board_name, arm_names, canonical_arms):
         if len(arm_names) >= 2 and not routed_match:
             differences.append(f"{board_name}: arm routed counts differ")
     return {
-        "all_ok": not failed,
+        "all_ok": all_ok,
+        "counts": counts,
+        "verified_match": len(arm_names) >= 2 and sessions_match and expansions_match and routed_match,
         "failed_arms": failed,
         "sessions_match": sessions_match,
         "expansions_match": expansions_match,
         "routed_match": routed_match,
         "differences": differences,
     }
+
+
+def _replay_pairs(saved):
+    """Rebuild comparisons from the stored arms without starting any process."""
+    canon = saved["canonical"]
+    names = canon["arms"]
+    if (saved["provenance"]["run_status"] not in ("complete", "failed")
+            or canon["schema_version"] != SCHEMA_VERSION or canon["mode"] not in RESUMABLE_MODES
+            or len(names) < 2 or len(set(names)) != len(names) or not canon["boards"]
+            or sha256_canonical(canon) != saved["canonical_sha256"]):
+        raise ValueError("expected an intact paired or correctness ledger")
+    boards = []
+    for row in canon["boards"]:
+        comp = compare_pair_arms(row["board"], names, row["arms"])
+        boards.append(dict(row, comparison=comp, status="complete" if comp["all_ok"] else "failed"))
+    status = "complete" if all(row["status"] == "complete" for row in boards) else "failed"
+    return dict(saved, canonical=dict(canon, boards=boards),
+                provenance=dict(saved["provenance"], run_status=status))
 
 
 def canonical_ledger(ledger):
@@ -968,10 +1032,20 @@ def _default_arm_runner(
         rep_path = os.path.join(work_dir, f"{board_name}.route.json")
         routed_pcb = os.path.join(work_dir, f"{board_name}.routed.kicad_pcb")
         drc_path = os.path.join(work_dir, f"{board_name}.routed.drc.json")
-        ses_digest = ab_bench.session_hash(ses_path) if os.path.isfile(ses_path) else None
+        board_export = res.get("router_kind") == "template-pcb"
+        ses_digest = None if board_export or not kr.session_usable(ses_path) else ab_bench.session_hash(ses_path)
         router_rep = res.get("router") or {}
         err = res.get("error")
-        status = "timeout" if res.get("timed_out") and err else ("error" if err else "ok")
+        status = "timeout" if res.get("timed_out") else ("error" if err else "ok")
+        if _is_crash(rc):
+            status = "crash"
+        elif status != "timeout" and rc in (0, 2):
+            if not kr.session_usable(routed_pcb if board_export else ses_path):
+                status = "missing_export"
+                err = err or "missing router output"
+            elif not err and (not kr.session_usable(routed_pcb)
+                              or res.get("score") is None or res.get("new_violations") is None):
+                status, err = "missing_export", "missing verification output"
         record = {
             "arm": arm_cfg["name"],
             "arm_key": arm_cfg["arm_key"],
@@ -993,6 +1067,8 @@ def _default_arm_runner(
             "copper": res.get("copper"),
             "error": err,
         }
+        if board_export:
+            record["board_export"] = True
         artifacts = {}
         if os.path.isfile(ses_path):
             artifacts["ses"] = ses_path
@@ -1038,15 +1114,17 @@ def _default_arm_runner(
     }
     artifacts = {}
     if rc not in (0, 2):
-        record["status"] = "timeout" if rc is None else "error"
+        record["status"] = "timeout" if rc is None else ("crash" if _is_crash(rc) else "error")
         record["error"] = "timeout" if rc is None else f"exit {rc}: {(err_tail or '').strip()}"
         return record, artifacts
     try:
         with open(rep_path, encoding="utf-8") as f:
             rep = json.load(f)
+        if not kr.session_usable(ses_path) or not isinstance(rep, dict):
+            raise ValueError("empty session or invalid report")
         ses_digest = ab_bench.session_hash(ses_path)
     except (OSError, ValueError) as e:
-        record["status"] = "error"
+        record["status"] = "error" if kr.session_usable(ses_path) and os.path.isfile(rep_path) else "missing_export"
         record["error"] = f"missing or invalid output: {e}"
         return record, artifacts
     record["router_seconds"] = rep.get("seconds")
@@ -1795,7 +1873,12 @@ def format_ledger_summary(ledger):
             else:
                 cells.append((ar.get("session_sha256") or "-")[:12])
         comp = b["comparison"]
-        cells.append("same" if comp["sessions_match"] else ("FAIL" if not comp["all_ok"] else "DIFF"))
+        if not comp["all_ok"]:
+            cells.append("FAIL")
+        elif comp["counts"]["unverified"]:
+            cells.append("unverified")
+        else:
+            cells.append("same" if comp["verified_match"] else "DIFF")
         lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines)
 
@@ -1826,9 +1909,10 @@ def main(argv=None, arm_runner=None, exporter=None, exe_hasher=executable_hash, 
         help="paired arm definition (repeatable; at least two for paired/correctness/timing modes)",
     )
     ap.add_argument(
-        "--mode", choices=VALID_MODES, default="paired",
-        help="paired/correctness (resumable checkpoints) or timing/determinism (always executes fresh)",
+        "--mode", choices=VALID_MODES + connectivity.CONTROL_MODES,
+        help="paired/correctness (resumable), timing/determinism (fresh), noop/gold (no router)",
     )
+    ap.add_argument("--rescore", metavar="REPORT", help="check saved connectivity verdicts offline")
     ap.add_argument("--out", help="output directory for artifacts, checkpoints and ledger.json")
     ap.add_argument("--checkpoint-dir", help="override checkpoint directory (default: <out>/checkpoints)")
     ap.add_argument("--ledger", "--json", dest="ledger", help="write canonical ledger JSON here")
@@ -1854,6 +1938,17 @@ def main(argv=None, arm_runner=None, exporter=None, exe_hasher=executable_hash, 
     ap.add_argument("--quiet", action="store_true", help="suppress progress log lines on stderr")
     ap.add_argument("board_paths", nargs="*", metavar="BOARD", help=".kicad_pcb or .dsn board paths")
     args = ap.parse_args(argv)
+    if args.mode in connectivity.CONTROL_MODES or args.rescore:
+        if (args.arms or common_args or args.dsn_dir or args.require_identical
+                or args.mode not in (None, *connectivity.CONTROL_MODES)):
+            ap.error("self-tests do not take router arms, router modes, DSNs or router options")
+        output = args.ledger
+        if args.out and not output:
+            os.makedirs(args.out, exist_ok=True)
+            output = os.path.join(args.out, "ledger.json")
+        return connectivity.run_control(args.mode, args.rescore, args.board_paths, args.boards_dir,
+                                        args.demos, output, replay_pairs=_replay_pairs)
+    args.mode = args.mode or "paired"
 
     if args.threads is not None and args.threads < 1:
         ap.error("--threads must be a positive integer")

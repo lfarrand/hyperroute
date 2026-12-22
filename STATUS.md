@@ -1,14 +1,318 @@
 # HyperRoute: status
 
-**2026-12-21, after [#340](https://github.com/lfarrand/hyperroute/pull/340) (`3d9e25e4`), item 142.**
-The [plan](docs/PLAN.md#4-the-items) has **130 completed items out of 201**.
-Of the remaining 71, 9 are in progress, 61 are open and item 5 is blocked.
+The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.py` writes them.
+
+<!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
+
+- Items in the plan: 323.
+
+- Done: 180.
+
+- Not done: 143.
+
+- In progress: 20.
+
+- Open: 123.
+
+- Blocked: 0.
+
+<!-- plan_graph: end counts -->
+
+**22 December 2026.** [PR #324](https://github.com/lfarrand/hyperroute/pull/324) completes item 142.
+The [ledger](docs/AUDIT_COVERAGE.md) gives a fault case, a clean control, the report formats and a limit for each audit function, report field and finding code.
+A test compares it with the source and the user guide. A pull request that adds a finding code must also add its row.
+The minimum width of a surface pad has no check, because no dated process limit is available. No audit rule and no route changed.
+
+**20 December 2026.** [PR #325](https://github.com/lfarrand/hyperroute/pull/325) (item 144)
+passed all 15 CI jobs in run
+[50555563374](https://github.com/lfarrand/hyperroute/actions/runs/50555563374) on `1a01531b`.
+All 120 pair checks across Linux, Windows, macOS and hash salts 1 and 2 agreed on all eight
+small gate boards, all 139 stage boundaries, session SHA-256 and stable diagnostics.
+The [evidence record](bench/sweeps/2026-12-20_item144-route-identity/README.md) lists every
+board and hash. Item 144 stays `in progress` until PR #325 merges and the matrix runs on
+`main`. The optional jobs do not change the eight required checks in `AGENTS.md`.
+
+**21 December 2026.** [PR #385](https://github.com/lfarrand/hyperroute/pull/385) completes item 139.
+Only straight pad entry met the [29-board threshold](bench/sweeps/2026-12-21_item139-29boards/README.md).
+It reduced non-straight entries by at least 10% on 27 boards. Jog removal qualified on 17 boards and via-pair removal on none.
+The CLI runs straight pad entry only with `--route-tidy`. No board lost a connection or added a DRC violation.
+
+**20 December 2026.** [PR #326](https://github.com/lfarrand/hyperroute/pull/326) advances item 146 (`in progress`, ready for merge to `main` to run all four checks there).
+`.github/workflows/quality.yml` adds four optional jobs (CodeQL C++/Python SARIF artifacts, `clang-tidy-18` on changed C++ files, GCC `-D_GLIBCXX_ASSERTIONS` hardened tests, and weekly/manual mutation testing) without changing `.github/workflows/ci.yml`'s eight required checks.
+`.clang-tidy` now excludes fetched `build/_deps/catch2-src/src/` headers, and `tests/mutation.py` checks 9 faults across `src/geometry.cpp`, `src/verify.cpp`, and the scalar, AVX2, and AVX-512 exact-copper kernels (`9/9` killed, `0` survivors, `0` untested paths, 3 surviving mutants turned into regression checks in `tests/test_geometry.cpp` and `tests/test_router.cpp`, and 1 equivalent ray-direction mutant documented in [bench/sweeps/2026-12-20_item146-quality-audit/README.md](bench/sweeps/2026-12-20_item146-quality-audit/README.md)).
+In native WSL Ubuntu `ext4`, `clang-tidy-18` audited 24 C++ files (`0` errors, `0` core warnings, `9` documented benign warnings) and GCC `13.3.0` `-D_GLIBCXX_ASSERTIONS` passed `1,557,409` assertions across `243` Catch2 test cases.
+Default routing did not change.
+
+**22 December 2026.** Item 204 is `done 2026-12-22` ([PR #404](https://github.com/lfarrand/hyperroute/pull/404)). The named DC cases of `--dc-cases` accept optional input pin voltage checks for the startup, normal and shutdown states.
+Each check compares the declared input range with a fixed maximum and an offset above the local supply, in integer microvolts.
+Missing data gives `unassessed`, not a pass. The [user guide](docs/USER_GUIDE.md#input-pin-voltage-limits-in-each-power-state) gives the format.
+
+**22 December 2026.**
+Item 239 is `done 2026-12-22`. [PR #408](https://github.com/lfarrand/hyperroute/pull/408) adds exact integer tests for side, crossing and tangent contact, and one fixed order for candidate paths (`include/kr/exact_geometry.hpp`, `src/exact_geometry.cpp`).
+They agree with a separate rational reference on one million generated cases, with the same bytes for 1 and 16 threads. No router code uses them yet and routes do not change. Item 244 can start.
+
+**22 December 2026.** The [pcb-diff-action review](docs/research/pcb-diff-action-2026-12-22/NOTES.md) adds items 321 to 323.
+They cover board changes that our comparison does not show, divided tracks and pictures for a route change.
+No route or benchmark changed.
+
+**2026-12-22, item 219 ([PR #405](https://github.com/lfarrand/hyperroute/pull/405)).**
+Item 219 is `done 2026-12-22`. `tools/plan_graph.py` writes the counts and the order of work on this page, and the order of work and the graph in the plan.
+A pull request that completes an item changes its row, its status line and a dated note here. Then it runs the tool.
+An open pull request that changed the old lists by hand has a conflict one more time. Take the text of `main` for these lists and run the tool.
+
+**22 December 2026.** The [Copperweft source review](docs/research/copperweft-2026-12-22/NOTES.md) adds items 318 to 320.
+They cover a copper bridge between two pins without a net, paths between grid rows and the identity of copper after a reload.
+No route or benchmark changed.
+
+**22 December 2026.** Item 131 is `done 2026-12-20`. [PR #360](https://github.com/lfarrand/hyperroute/pull/360) adds
+opt-in `--bus-lane-orders` to try five deterministic lane orders per bus cluster within an
+expansion limit and keep the best verified result. The option stays off by default, so
+default sessions stay byte-identical. In the
+[29-board KiCad 10.0.9 check](bench/sweeps/2026-12-20_item131-bus-lane-order/README.md)
+(PC in use, zero speed claims), `--bus-lane-orders` gains 21 connections on the four
+`fb_t2q` boards (`466` to `487` of `556`), 42 connections on KRT (`3,940` to `3,982` of
+`4,688`), and 2 connections on demos (`2,805` to `2,807` of `2,835`), with zero losses and
+no new DRC violations.
+
+**22 December 2026.** Item 118 is `done 2026-12-20`. [PR #369](https://github.com/lfarrand/hyperroute/pull/369) adds opt-in `--widen-kept NET=UM`.
+The pass widens kept and routed segments in place without moving endpoints or vias, checks exact clearance against foreign copper, pads, holes, keepouts, board edges and DRU rules behind `ImprovementGate`, and writes before/after width metrics and remaining thin runs with layer, coordinates and blocker to `--report`.
+The 20-segment fixture widens 12 of 20 segments, reports all 8 blocked thin runs, matches `1t == 4t` across `.ses`, `.kicad_pcb` and `widen_kept` JSON, and passes `verify_routes()`, `copper_connected()` and KiCad 10.0.9 DRC with zero violations. Default routing does not change when `--widen-kept` is off.
+
+**22 December 2026.** Item 111 is `done 2026-12-20`. [Item 111](https://github.com/lfarrand/hyperroute/pull/302) adds a Copperhead process adapter, completing Phase S (items 98 to 115).
+Repeat live runs with the updated adapter checks on the synthetic `completion` board gave identical sessions
+(14 of 14 connections, 467,192 expansions). Copperhead verified all six nets.
+KiCad 10.0.9 found no violations or unconnected items.
+The [test record](bench/sweeps/2026-12-19_item111-engine/README.md) includes the separate item 105 replay
+and its warning about a VCC track.
+
+**2026-12-22, after [#402](https://github.com/lfarrand/hyperroute/pull/402) (`a9b9c48d`), plan review and Phases AD to AN.**
+After the review the plan had 317 items: 172 done, 25 in progress and 120 open.
+
+The [plan review](docs/PLAN.md#2026-12-22-review-of-the-plan-and-the-next-100-items-phases-ad-to-an-items-218-to-317) compares the plan with `main` and with the open pull requests.
+Sixteen items move from `open` to `in progress`, because each has an open pull request that waits for merge (seven others from the 22 December 2026 snapshot — items 109, 119, 128, 143, 181, 183 and 185 — plus #400 and #402 merged first).
+Items 218 to 317 are new. They are in eleven phases, from the merge queue (AD) to inputs and verification (AN), in waves 17 to 27.
+Lee settled decision 49 on 22 December 2026, accepting the studies of Phases AF and AH and items 279 and 280.
+Five [research reports](docs/research/parallel-deep-research-2026-12-22/NOTES.md) support six of the phases. Their figures are not verified.
+
+**2026-12-22, Phase AC ([PR #402](https://github.com/lfarrand/hyperroute/pull/402), after [#355](https://github.com/lfarrand/hyperroute/pull/355) `2c4926b5`).**
+Lee settled four questions about GPU work on 22 December 2026 (decisions 44 to 47 of the plan).
+The item 19 no-go is withdrawn. HyperRoute uses the best features of each GPU vendor.
+The search contract test is approved. A GPU placement can be different on different devices.
+[docs/GPU_VENDOR_FEATURES_RESEARCH.md](docs/GPU_VENDOR_FEATURES_RESEARCH.md) adds items 206 to 217 in Phase AC.
+Item 202 has a new **Do** list and now also follows items 206 to 210.
+The hosts for NVIDIA and Intel are not yet named.
+Lee named his MacBook Pro M5 Max for the speed of Metal variants (decision 48).
+The [first record from that Mac](bench/sweeps/2026-12-22_metal-price-m5-max/README.md) shows no gain from the item 19 price module on Metal.
+The 29 benchmark boards take 271.862 s on the CPU and 272.175 s with Metal, with identical sessions.
+
+**22 December 2026.**
+Item 183 is `done 2026-12-20`. [Item 183](bench/sweeps/2026-12-20_item183-krt-pad-losses/README.md) ([PR #355](https://github.com/lfarrand/hyperroute/pull/355)) traced all 50 historical KRT pad-loss records from `#100`, `#104` and `#98` against item 127's physical-pad ledger (`krt-boards/0027`): 29 recovered, 19 stay open (17 distinct physical pads) and 2 are unmatchable from count-only archives. All local clearance, footprint copper and mask, and unique pad-membership rules remain in force, and `src/dsn_reader.cpp` now deduplicates repeated DSN pad tokens per physical pad while keeping distinct physical pads sharing a printed pin number separate.
+
+**22 December 2026.**
+Item 109 is `done 2026-12-19`. [PR #299](https://github.com/lfarrand/hyperroute/pull/299) adds the read-only `hyperroute --board-facts [--] FILE` command for Git text conversion.
+Use [the Git setup](README.md#compare-kicad-boards-with-git) to compare revisions.
+
+**22 December 2026.**
+Item 181 is `done 2026-12-20`. [Item 181](bench/sweeps/2026-12-19_item181-tiled-yield/README.md) ([PR #343](https://github.com/lfarrand/hyperroute/pull/343)) tested the
+sequential marginal-yield stop rule (`40,000,000` vs `0`) on synthetic tiled `video`
+at 2×, 4×, 8× and 16× with KiCad 10.0.9 and a fixed `65,000,000` repair pool.
+The rule fired on 2× (pass 18), 4× (pass 29) and 8× (pass 22), and did not fire on 16×
+(peak `27,576,821.58` at pass 30).
+Across all four sizes, the current rule saved `4,643,074,546` total expansions, routed
+`59` more KiCad-verified connections (`42,204` vs `42,145`) and added `0` new DRC violations.
+The evidence supports retaining the `40,000,000` threshold.
+`tools/tail_pricing.py` now subtracts `coarse_expansions` to match `src/router_negotiate.cpp`
+and disables `window_exp_per_cleared` when `max_exp_per_cleared <= 0`.
+The study excludes all wall-clock timings because item 136 unit tests overlapped the 2× run.
+
+**22 December 2026.**
+Item 128 is `done 2026-12-20`. [Item 128](bench/sweeps/2026-12-20_item128-access-patterns/README.md) ([PR #348](https://github.com/lfarrand/hyperroute/pull/348))
+closed at its first Kill gate against Item 127's 29-board ledger (`pc/0034` and `krt-boards/0027`,
+778 open connections). Only 1 open connection is `grid-only` (`rp2350_fpga_eensy_prePlane`
+SMD pad `RN1-2` on `/T8F49I2X/PIN.9`), below the 20-connection threshold (`0` `grid-only` on the
+8 demos, `58` `walled`, `0` `neck-down`, `719` `other`). No router code or default session changed.
+Re-open the technique on larger boards (such as Item 132's corpus with `<= 0.5 mm` fine-pitch
+arrays) if the continuous-geometry audit counts at least 20 `grid-only` open connections or
+measures neighbour-stub mutual blocking.
+
+**22 December 2026.**
+Item 143 is `done 2026-12-20`. [PR #322](https://github.com/lfarrand/hyperroute/pull/322) adds an independent exact-rational clearance test (`tests/clearance_reference.hpp` and `tests/test_clearance_oracle.cpp`) at the limit and 1 nm on each side across geometry and the scalar, AVX2 and AVX-512 exact-copper kernels with zero disagreements; production code and routing defaults did not change.
+
+**22 December 2026.**
+Item 119 is `done 2026-12-20`. [PR #308](https://github.com/lfarrand/hyperroute/pull/308) adds read-only `--query-point` and `--query-via-sites` DSN commands that report obstacle kinds, reasons, measured distances and clearance shortfalls in JSON on standard output without routing or writing files.
+
+**22 December 2026.**
+Item 185 is `done 2026-12-20` and completes Phase Y (items 184 to 191). [PR #357](https://github.com/lfarrand/hyperroute/pull/357) adds `mikehoyer/gpuroute` (`MIT`, deterministic CPU core by default and opt-in ROCm HIP backend) to `tools/other_routers.py`, `.github/workflows/benchmark.yml`, and `tools/benchmark_graph.py`, runs `run-gpuroute` and `gpuroute-stage` out of process with KiCad `10.0.9` shims and `--no-drc --no-fill` import, records backend and stage provenance on every external router row in `tools/kicad_roundtrip.py` and `tools/bench.py`, documents setup and caveats in [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md), and adds cross-platform unit tests in `tests/python/test_gpuroute_harness.py`.
+
+**22 December 2026.**
+The [USB-C hub review](docs/research/ai-pcb-layout-boards-2026-12-22/NOTES.md) adds three items to the plan.
+Item 203 checks for paths around a protection switch. Item 204 checks input voltage limits in each power state.
+Item 205 reserves the supply and return paths of a bypass capacitor before signal routing.
+Items 1 to 202 keep their numbers, order and status.
+
+**22 December 2026.**
+Item 184 is `done 2026-12-20`. [PR #353](https://github.com/lfarrand/hyperroute/pull/353) adds `tools/ai_layout_bench.py`, offline unit tests in `tests/python/test_ai_layout_bench.py`, and replay commands for both `place-route-pour` and `route-only` tracks in [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) without copying any unlicensed files.
 The default router completed 15 of 29 boards. KiCad 10.0.9 counted 30 open
 connections on the demos and 748 on the KRT boards, with no new DRC violations.
 
-**21 December 2026.** [PR #324](https://github.com/lfarrand/hyperroute/pull/324) completes item 142 (`done 2026-12-21`).
-The [coverage ledger](docs/AUDIT_COVERAGE.md) lists the tests and limits for signal integrity, power, placement and manufacture.
-The offline check compares the ledger with the source codes and the board report fields. Default routing stays the same.
+**22 December 2026.** [PR #311](https://github.com/lfarrand/hyperroute/pull/311) completes item 122 (`done 2026-12-21`) and adds `--preroute` to check and lock manual copper and `--reroute-box` to limit copper removal to unlocked items strictly inside a box on one net.
+
+**22 December 2026.** [PR #358](https://github.com/lfarrand/hyperroute/pull/358) completes item 187 (`done 2026-12-21`) and reports `.kicad_pro` net-class patterns, exact assignments and `.kicad_dru` rule selectors that match no board net.
+The JSON and HTML reports identify possible net names, unused classes and shadowed patterns without changing the project.
+
+**22 December 2026.** [PR #304](https://github.com/lfarrand/hyperroute/pull/304) completes item 116 (`done 2026-12-21`) and adds the [power pour audit](docs/USER_GUIDE.md#check-foreign-copper-in-a-power-pour) for foreign tracks, arcs and vias on each zone layer.
+The [29-board record](bench/sweeps/2026-12-19_item116-pour-intrusion/README.md) distinguishes saved copper from the earlier outline check.
+
+**22 December 2026.** [PR #292](https://github.com/lfarrand/hyperroute/pull/292) completes item 103 (`done 2026-12-21`) and adds [connector placement rules](docs/USER_GUIDE.md#place-connectors-at-the-board-edge).
+Each placement round reports the edge, mating face angle and copper clearance. The placer keeps locked parts in position.
+
+**22 December 2026.** [PR #291](https://github.com/lfarrand/hyperroute/pull/291) completes item 106 (`done 2026-12-21`) and adds post-route degradation tests that check how defects and repairs change audit results.
+Removal of a misplaced capacitor keeps the strict failure. The router and audit code stay the same.
+
+**22 December 2026.** [PR #310](https://github.com/lfarrand/hyperroute/pull/310) completes item 121 (`done 2026-12-21`) and adds `--without-parts` and `--without-dnp`.
+The JSON report compares the full route with a route without the selected terminals.
+The pads and keepouts stay on the board. Default routing stays the same.
+
+**22 December 2026.** [PR #309](https://github.com/lfarrand/hyperroute/pull/309) completes item 120 (`done 2026-12-21`).
+Retry improved 16 of 857 flagged paths on 6 boards, and the flag count fell from 857 to 856.
+The [29-board check](bench/sweeps/2026-12-21_item120-29boards/README.md) found no lost connections and no new KiCad DRC violations.
+All 29 default sessions matched main at `9077feb2` byte for byte.
+
+**22 December 2026.** [PR #316](https://github.com/lfarrand/hyperroute/pull/316) completes item 134 (`done 2026-12-21`).
+The [matrix](bench/sweeps/2026-12-21_item134-variant-matrix/README.md) covers six options on 29 development boards.
+KiCad 10.0.9 found no new DRC violations in 174 valid results.
+The default gave 6,745 connections. The best single option, `--portfolio 8`, gave 6,791.
+The oracle gave 6,795, a gain of 50 over the default and 4 over the best single option.
+Item 135 can start. The 17 held-out boards stay sealed.
+
+**22 December 2026.** [PR #301](https://github.com/lfarrand/hyperroute/pull/301) completes item 113 (`done 2026-12-22`).
+[The connectivity checks](docs/BENCHMARKS.md#item-113-connectivity-checks-19-december-2026)
+verify 29 empty boards, eight complete designs and byte-identical offline replay.
+
+**22 December 2026.** [PR #300](https://github.com/lfarrand/hyperroute/pull/300) completes item 110 (`done 2026-12-22`).
+[The installation check](docs/USER_GUIDE.md#check-the-installation) reports local capabilities with `--doctor` or `--doctor=json`.
+
+**Item 5, done 2026-12-21.** Lee settled decisions 1 and 15 on 21 December 2026.
+The four private MPS projects stay outside HyperRoute on his PC. Commit only summary tables and benchmark records.
+The [MPS results](docs/BENCHMARKS.md#item-5-private-mps-boards-21-december-2026) show 3,316/3,950 connections in `lee-boards/0001`.
+KiCad 10.0.9 found zero new errors on all four boards and all three refill trials.
+The synthetic series `synthetic-mps/0001` uses 1.0 and 3.0 mm widths and requests 2.0 and 8.0 mm clearances.
+All 17 cases passed DRC. No eligible demo net had an 8 mm gap.
+
+**21 December 2026.** [PR #345](https://github.com/lfarrand/hyperroute/pull/345) completes item 145 (`done 2026-12-21`).
+The [native board checks](docs/ARCHITECTURE.md#native-board-readback-checks) cover pad and net identity,
+via spans and mask faces, multilayer zones, thermal reliefs and version diagnostics.
+
+**21 December 2026.** [PR #344](https://github.com/lfarrand/hyperroute/pull/344) completes item 136.
+The [KiCad 11.0.0-rc1 matrix](bench/sweeps/2026-12-21_item136-kicad11-matrix/README.md) covers all 29 boards.
+The two KiCad versions reported different error identities on seven inputs.
+Neither version found new errors after the bounded session imports. Decision 42 keeps item 162 on hold.
+
+**21 December 2026.** [PR #359](https://github.com/lfarrand/hyperroute/pull/359) completes item 197 (`done 2026-12-21`) and finishes Phase Z (items 192 to 198).
+The audit checks pin-1 marks and connector polarity labels on both sides of the board.
+The JSON and HTML reports give the pad name and schematic pin function for each polarity decision.
+If the evidence conflicts or gives no polarity, the result is `unassessed`.
+Default routing stays the same.
+
+**21 December 2026.** [PR #371](https://github.com/lfarrand/hyperroute/pull/371) completes item 194.
+The router connects each sense pin to a permitted tap pad.
+The audit checks the first junction, the clearance from switch copper and the length of each local decoupling loop.
+
+**21 December 2026.** [PR #365](https://github.com/lfarrand/hyperroute/pull/365) adds the differential channel audit (item 189).
+The audit checks skew, via balance, polarity, ESD stubs, launch width and reference planes for each plug position.
+Use `--inspect-channel` for JSON or `--audit-board` with a plan for JSON and HTML.
+Default routing stays the same.
+
+**21 December 2026.** [PR #363](https://github.com/lfarrand/hyperroute/pull/363) completes item 195.
+The placer can put repeated channels in a row or a grid.
+The `channel-array` command compares track length and via count for free, soft and hard placement.
+
+**21 December 2026.** [PR #362](https://github.com/lfarrand/hyperroute/pull/362) completes item 193.
+The router can route the return before the gate drive. The audit measures the area of each
+loop and checks the distance to the return copper and the vias at both ends.
+
+**21 December 2026.** [PR #315](https://github.com/lfarrand/hyperroute/pull/315) completes item 129 (`done 2026-12-20`) at its Kill gate.
+`src/router_repair.cpp`, `src/cli.cpp`, `src/router.cpp`, `src/routing_plan.cpp`, and `tests/test_shove.cpp` add the opt-in transactional bounded shove pass (`--shove`, off by default).
+The [29-board evaluation](bench/sweeps/2026-12-20_item129-bounded-shove/README.md) (`PC in use`, ordinary pages, KiCad `10.0.9`) routed `6,745/7,523` connections against `6,745/7,523` by default (`+0` net, `0` losses, `0/29` new DRC violations, `70` attempts, `0` verified recoveries, `70` rollbacks, `56,074` shove expansions, `29/29` byte-identical `.ses` files; `1t == 4t` verified on `interf_u` and `StickHub`).
+Because `0 < 10`, bounded shove is recorded as not kept for default routing in section 5 of `docs/PLAN.md`, and default routing did not change.
+
+**21 December 2026.** [PR #320](https://github.com/lfarrand/hyperroute/pull/320) completes item 138 (`done 2026-12-21`).
+The [route quality report](docs/BENCHMARKS.md#route-quality) compares the router and the original copper by board and net class.
+Item 139 can start.
+
+**21 December 2026.** [PR #312](https://github.com/lfarrand/hyperroute/pull/312) completes item 112 (`done 2026-12-21`).
+The [live survey](bench/sweeps/2026-12-21_item112-29boards/README.md) covers all 29 boards.
+KiCad 10.0.9 found no new DRC violations. All session hashes and expansion counts matched the saved results.
+On 16 boards, HyperRoute used a lower median track width on 471 of 1,093 comparable nets.
+PC in use (functional/count verification only, zero wall-clock speed claims).
+
+**21 December 2026.** [PR #376](https://github.com/lfarrand/hyperroute/pull/376) completes item 151 and Phase V.
+The thermal solver adds up to three internal sheets per dielectric ply above 400 µm.
+The [disc error](bench/sweeps/2026-12-20_item151-sublayers/README.md) decreased in magnitude from −14.601% to −2.338%.
+On the four validation boards, the mean absolute error rose from 6.5280 K to 7.4920 K.
+
+**21 December 2026.** [Item 132](docs/BENCHMARKS.md#public-large-boards-item-132) is `done 2026-12-21`.
+The [first record](bench/history/large-boards/0001_2026-12-21_item-132-large-boards_4e43dc9.json) covers six Apache-2.0 designs.
+KiCad 10.0.9 counted 8,368 of 14,444 connections with four new errors.
+The [stricter run](bench/history/large-boards/0002_2026-12-21_item-132-stricter-copper-floors_e6fda26.json) had 7,995 connections and no new errors.
+The PC was in use. The times give no speed comparison.
+
+The series stays separate from the 29 boards and the sealed evaluation. Step W5 still needs Lee's boards.
+
+**21 December 2026.** [PR #341](https://github.com/lfarrand/hyperroute/pull/341) completes item 156 (`done 2026-12-21`).
+The [C++ example](docs/USER_GUIDE.md#compare-thermal-edits-in-c) shows how to request heat paths and compare via arrays, copper fill, copper weight and part loads.
+The [four cases](bench/sweeps/2026-12-20_item156-verify/README.md) use the item 49 power fixture and KiCad 10.0.9 demos.
+The temperatures are simulated. The edits leave the board and the default report unchanged.
+
+**Item 169 (done 2026-12-20).** [PR #391](https://github.com/lfarrand/hyperroute/pull/391) adds opt-in rated heatsinks and explicit chassis contacts in `include/kr/thermal_contacts.hpp` and `src/thermal_contacts.cpp`, with additive hooks in `thermal_dc` and `thermal_placement`. Active contacts mask covered convection and radiation once, solve nonlinear `R_sa(Q)` curves, report per-contact heat flows, sink temperatures, residuals, assumptions and simulated rises with and without the sink, and give unconfirmed or gapped contacts zero cooling credit. Removing contacts restores the baseline bit-for-bit. Default routing did not change. All temperatures are simulation results.
+
+**Item 200 (done 2026-12-21).** [PR #398](https://github.com/lfarrand/hyperroute/pull/398) adds a [read-only position check](docs/USER_GUIDE.md#check-pick-and-place-coordinates).
+The check compares the KiCad CSV with the footprint anchors and the variant from item 199.
+On StickHub, `--bottom-negate-x` changed 51 bottom X coordinates and kept all 86 references.
+
+**Item 201 (done 2026-12-21).** [PR #397](https://github.com/lfarrand/hyperroute/pull/397) adds the [vertical tool check](docs/USER_GUIDE.md#check-vertical-tool-access).
+The check uses the fitted list from item 199. It replays each proposed order on one board side.
+A fixed obstruction, a cycle or incomplete geometry prevents an order.
+
+**Item 199 (done 2026-12-21).** [PR #395](https://github.com/lfarrand/hyperroute/pull/395) adds a [read-only assembly check](docs/USER_GUIDE.md#check-an-assembly-variant).
+The report gives the source of each override and separate decisions for fit, BOM and position output.
+The check compares the list with a schematic BOM and reports missing evidence as `unassessed`.
+Items 200 and 201 use this list.
+
+**21 December 2026.** [PR #378](https://github.com/lfarrand/hyperroute/pull/378) completes item 155.
+The [thermal comparison](bench/sweeps/2026-12-20_item155-thermal-validation/README.md) covers 18 probes on four boards in still air.
+With the item 151 model, the mean signed error is +3.72 K. The mean absolute error is 7.49 K.
+The largest absolute error occurs at U1 on the SO-8 1s0p board (-17.72 K).
+The score excludes the calibration board and six JEDEC boards.
+
+**21 December 2026.** [PR #331](https://github.com/lfarrand/hyperroute/pull/331) completes item 150 (`done 2026-12-21`).
+The [thermal verification record](bench/sweeps/2026-12-19_item150-thermal/README.md) includes the plate, disc, FieldCraft trace and Windows resource measurements for `ecc83-pp`.
+The plate peaks differ by less than 3%. The disc mean is 14.601% low on the finest grid.
+The synthetic 0.1 A demo and the trace comparison give no hardware validation.
+
+**21 December 2026.** [PR #392](https://github.com/lfarrand/hyperroute/pull/392) completes item 154 (`done 2026-12-20`), adding laminar flat-plate forced-air convection, streamwise air warming, and asymmetric forced-air placement scoring in `include/kr/thermal_airflow.hpp` and `src/thermal_airflow.cpp`.
+Cell-averaged forced convection matches `Nu_L = 0.664 Re_L^(1/2) Pr^(1/3)` to `< 1e-10`; leaving-air enthalpy matches convected heat to `< 1e-5`; downstream equal parts run strictly hotter and reverse symmetrically under a `180 deg` flow flip; zero air speed reproduces item 153 bit for bit; and forced-air placement of a clean-room 4-layer fan-cooled fixture (`2.0 m/s`) reduces peak simulated temperature from `106.29 C` (still-air placement) to `94.28 C` (`-12.01 K`) while keeping `U_CTRL` at `52.67 C` (below its `55 C` derating margin).
+
+**21 December 2026.** [PR #339](https://github.com/lfarrand/hyperroute/pull/339) completes item 153 (`done 2026-12-20`).
+The optional [natural convection and radiation model](docs/ARCHITECTURE.md#heat-loss-from-the-two-outer-faces)
+passes the plate, boundary, convergence, bit-identity and refusal-report checks, and unblocks items 154, 155 and 169.
+The [comparison notes](bench/sweeps/2026-12-20_item153-mixer-control/README.md)
+record fixed-vs-variable differences on the mixer control, routed `pic_programmer` demo
+and item 49 power fixture. The fixed 10 W/(m²·K) default remains unchanged until
+item 155 validation and Lee's decision.
+
+**21 December 2026.** [PR #337](https://github.com/lfarrand/hyperroute/pull/337) completes item 152 (`done 2026-12-20`).
+The [package model](docs/ARCHITECTURE.md#package-heat-flow) uses θJB and θJC.
+The placer keeps the layers and shapes of individual pads across placement rounds.
+
+**21 December 2026.** [PR #332](https://github.com/lfarrand/hyperroute/pull/332) completes item 160 (`done 2026-12-21`).
+The CLI gives one line for an unknown option, routing plan key, floorplan key or DC case field.
+It suggests a name only if one valid name differs by one edit.
+The JSON error report keeps the Item 104 format.
+
+**21 December 2026.** [PR #335](https://github.com/lfarrand/hyperroute/pull/335) completes item 161 (`done 2026-12-21`).
+CTest and CI [check tracked text](tools/check_local_paths.py) for user home paths.
+The check skips the third-party corpus. Each other exception needs a reason and a SHA-256 digest of the applicable lines.
 
 **21 December 2026.** [PR #340](https://github.com/lfarrand/hyperroute/pull/340) completes item 180 (`done 2026-12-20`) and removes `i180`.
 `src/corridor_profile.hpp` limits the fixed-order corridor dependency cache to 1 MiB (`1,048,576` bytes; one bit per pair up to `4,096` positive-work searches) and recomputes exact overlaps above that size with linear `O(P)` count arrays.
@@ -555,7 +859,12 @@ are cross-checked against those items and put to Lee in [decision 41](docs/PLAN.
 
 **Status at 11:05 UTC on 1 December 2026.** Main had moved to `6c31837`. Eighteen pull requests merged after 25 November, the last #137 (a plan for FieldCraft comparisons, documents only). Fifteen of the 50 roadmap steps are complete, seven are in progress and seven missed their bar; step 37 is now a measured no-go (#118). Lee accepted #112 at 197 of 200 on interf_u on 30 November. Times in PC records since 25 November are not speed evidence. [Roadmap update](docs/NEXT_50.md#state-at-1105-utc-on-1-december).
 
-**Item 19 closeout, 2026-11-28 (PR #118, no-go).** Plan item 19 (GPU backend spike) is **done 2026-11-28** as a **no-go** on today's 29-board corpus against StudyPC's 16-core Ryzen 9 9950X3D2 CPU across exact bit-identical v0.1 (7 mechanisms), relaxed wide-batch RX 9070 XT wavefront A* and GAMER sweeps, non-maze-search GPU congestion warm-start / rasterization / embedded geometry / joint conflict-set oracles, and an independent Parallel Deep Research literature review ([docs/GPU_SPIKE.md](docs/GPU_SPIKE.md), [wide-batch/README.md](bench/profiles/2026-11-25_item19-gpu/wide-batch/README.md)). Relaxing bit-identical ordering instead proved a **wide-batch CPU** win (`34.35 s [33.65–36.75]` = `3.77×` on `video`, `165.14 s` vs `554.85 s` = `3.36×` across all 29 boards, `+81` net connections, 100% deterministic across 87 StudyPC trials, `0` new StudyPC Windows KiCad 10.0.8 DRC violations on all 29/29 boards), tracked in a separate CPU follow-up item and PR.
+**GPU no-go withdrawn, 2026-12-22.** Lee withdrew the item 19 no-go, because the router changed much after that spike.
+The item 19 measurements stay as a record of the router of 28 November 2026. Each GPU method needs a new measurement on the current router.
+Lee also requires the best features of each GPU vendor (Apple Metal, AMD Vulkan and HIP, NVIDIA CUDA, Intel), not only the shared features.
+[docs/GPU_VENDOR_FEATURES_RESEARCH.md](docs/GPU_VENDOR_FEATURES_RESEARCH.md) gives the research and the proposed items.
+
+**Item 19 closeout, 2026-11-28 (PR #118, no-go; decision withdrawn 2026-12-22).** Plan item 19 (GPU backend spike) is **done 2026-11-28** as a **no-go** on today's 29-board corpus against StudyPC's 16-core Ryzen 9 9950X3D2 CPU across exact bit-identical v0.1 (7 mechanisms), relaxed wide-batch RX 9070 XT wavefront A* and GAMER sweeps, non-maze-search GPU congestion warm-start / rasterization / embedded geometry / joint conflict-set oracles, and an independent Parallel Deep Research literature review ([docs/GPU_SPIKE.md](docs/GPU_SPIKE.md), [wide-batch/README.md](bench/profiles/2026-11-25_item19-gpu/wide-batch/README.md)). Relaxing bit-identical ordering instead proved a **wide-batch CPU** win (`34.35 s [33.65–36.75]` = `3.77×` on `video`, `165.14 s` vs `554.85 s` = `3.36×` across all 29 boards, `+81` net connections, 100% deterministic across 87 StudyPC trials, `0` new StudyPC Windows KiCad 10.0.8 DRC violations on all 29/29 boards), tracked in a separate CPU follow-up item and PR.
 
 **Plan update, 2026-11-28, against main at `159c384`.** Functional-block floorplanning research
 from `@yashiro_ld`'s EasyNMR rev8 post and KRT's `floorplan-intent` schema is folded into the
@@ -587,9 +896,9 @@ multichannel. All eight sessions match the plain run, with zero new DRC violatio
 [Saved evidence](bench/sweeps/2026-11-23_item38-gap-report/README.md).
 
 The pull request that completes a plan item, or that changes what is open, brings this page up to
-date: the header, "Order of work" and whichever list the change touches.
-`tests/python/test_briefs.py` fails unless the order below names exactly the plan's items that
-are not done.
+date: it adds a dated note at the top and corrects whichever list the change touches. It runs
+`python3 tools/plan_graph.py` for the counts and "Order of work".
+`tests/python/test_briefs.py` fails unless these are current.
 
 ## What is merged
 
@@ -650,36 +959,379 @@ are not done.
 
 ## Order of work
 
-The plan's section 4 gives the reasons and dependencies. 71 items remain
-(`9` in progress, `61` open, `1` blocked).
+The plan's section 4 gives the reasons, a note for some waves, the graph and the lanes.
+`tools/plan_graph.py` writes this list. An item can start when no item that it follows is still in the list.
 
-1. Wave 1 covers **17** (`W5` awaits item 5), **41** (`C10` / `C11`), **81** (`MC9` synthetic losses, fragment joins and timing), and **82** (`MC10` Track A IBS measurements).
-2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements), **84** (`GPU2` synthetic screen complete), and **5** (Lee's boards for `W5` and real-board `GPU2` evaluation).
-3. Wave 3 covers **20** (release after the live plugin check in 7 and the release gates).
-4. Wave 4 (Phase R pre-ship hardening, CLI/plugin, recovery and scaling follow-ups): **92**, **94**, **95** and **96** (item 93 is done; check lane losses in 94 and solver accuracy in 96 using calibration motor labels from done item 175).
-5. Wave 5 (Phase S Copperhead feature-parity additions and existing-item follow-ups): **103**, **106**, **109**, **110**, **111**, **112** and **113** (items 93, 98, 102, 104, 108 and 115 are done; all remaining Phase S items have no open dependency).
-6. Wave 6 (Phase T `kicad-pcb-workflow` feature-parity additions and existing-item follow-ups): **116**, **118**, **119**, **120**, **121**, **122** and **123** (items 124 and 126 are done; 118 follows 17).
-7. Wave 7 (Phase U, the 2026-12-16 research round): **128**, **129**, **131**, **132**, **133**, **134**, **135**, **136**, **137**, **138**, **139**, **143**, **144**, **145**, **146**, **148**, **149** and **162** (items 130 and 142 are done; 135 follows 134; 139 follows 138; 149 follows 148; 145 can now start; 147 moves to Wave 9; 137 follows 20 and 7; thirteen Phase U items have no open dependency. Item 162 follows 136. Decision 42 keeps all remaining work on KiCad 10.0.9).
-8. Wave 8 (Phase V, the 2026-12-16 trawl of FYTA and Sculta): **150**, **151**, **152**, **153**, **154**, **155**, **156**, **160** and **161** (items 157, 158 and 159 are done; 151 follows 150; 154 follows 153; 155 follows 152 and 153; the other six wait for nothing).
-9. Wave 9 (Phase W plus fabrication verification) covers **169** and **171**. Items 147, 163, 164, 165, 166, 167, 168 and 170 are done. Start 171 independently. Item 169 follows 152 and 153.
-10. Wave 10 (Phase X) covers **177**, **179**, **181** and **183**. Items 174, 175, 176, 178, 180 and 182 are done. Start 181 independently. Item 177 waits only for 5. Item 179 follows 17, 150 and 177. Item 183 can use the item 127 ledger.
-11. Wave 11 (Phase Y) covers **184**, **185**, **187** and **189**. Items 147, 186, 188, 190 and 191 are done. Start 184, 185, 187 and 189 independently.
-12. Wave 12 (Phase Z) covers **193**, **194**, **195** and **197**. Items 192, 196 and 198 are done. Start 193, 194, 195 and 197 independently.
-13. Wave 13 (Phase AA) covers **199**, **200** and **201**. Start 199 first. Items 200 and 201 each depend on 199.
+<!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
-Items 14, 15, 36, 37, 38, 39, 40 and 53 are complete. Item 41 is in progress.
-KiCad counts 2,805 of 2,835 connections in `pc/0034`. Five of the eight demos are complete.
+1. **Wave 1.** Compute and demo completion.
+    <!-- 17 -->
+    - **17** Pours and power nets (in progress).
+    <!-- 41 -->
+    - **41** Every demo complete, or each open connection accounted for; then held by the gate (in progress).
+    <!-- 81 -->
+    - **81** Fixed-tree Region-Based Net Decomposition (RND) with exact-clearance portals (in progress).
+    <!-- 82 -->
+    - **82** uProf IBS miss profile, conditional manual AMAC state machine vs SMT, and bounded deterministic CP-SAT / UNSAT-core conflict repair (in progress).
 
-Beside any of it: **7**, in progress until its check in KiCad's window on the PC.
+2. **Wave 2.** Scoped GPU, phase 2.
+    <!-- 83 -->
+    - **83** CPU-authoritative bulk GPU conflict-graph corridor/track MIS assignment and candidate scoring (RX 9070 XT) (in progress).
+    <!-- 84 -->
+    - **84** Batched GPU dense BGA escape and multi-layer assignment macros (RX 9070 XT) (in progress).
+
+3. **Wave 3.** `v0.2` release gate.
+    <!-- 20 -->
+    - **20** v0.2 release (follows 7).
+
+4. **Wave 4.** Phase R, pre-ship hardening, CLI and plugin, recovery and scaling (audited from PRs #1 to #252).
+    <!-- 92 -->
+    - **92** KiCad IPC plugin live-editor orchestration, native zone commit and non-blocking export (in progress; follows 7).
+    <!-- 94 -->
+    - **94** Post-smoothing clear-path recovery, regional GND co-negotiation, KiCad 10.0.9 escape parity and negotiable escape lanes (in progress).
+    <!-- 95 -->
+    - **95** Large-board compute and memory scaling follow-ups (in progress; follows 81).
+    <!-- 96 -->
+    - **96** Thermal/DC solver and analytical placer scaling for large and complex boards (in progress).
+
+5. **Wave 5.** Phase S, Copperhead feature parity (audited 2026-12-16). No open items.
+    <!-- 111 -->
+
+6. **Wave 6.** Phase T, `kicad-pcb-workflow` feature parity (audited 2026-12-16).
+    <!-- 118 -->
+    <!-- 123 -->
+    - **123** Pre-run time and memory estimate (`--estimate`) (in progress).
+
+7. **Wave 7.** Phase U, the research round of 2026-12-16.
+    <!-- 131 -->
+    <!-- 133 -->
+    - **133** External benchmark adapters (Koppar `autorouter-bench`, `pcb-corpus`, PCBWorld-Bench) (in progress).
+    <!-- 135 -->
+    - **135** Verified incumbent-plus-variant portfolio and conservative selector (in progress).
+    <!-- 137 -->
+    - **137** Signed and attested distribution: KiCad PCM package, Windows signing, macOS notarisation, SBOM and provenance (in progress; follows 7, 20).
+    <!-- 139 -->
+    <!-- 142 -->
+    <!-- 144 -->
+    - **144** Cross-machine route-identity matrix with a first-differing-stage report (in progress).
+    <!-- 146 -->
+    - **146** Static analysis, hardened standard library and targeted mutation testing in CI (in progress).
+    <!-- 148 -->
+    - **148** Per-phase peak-memory and endgame retry telemetry in the report (in progress).
+    <!-- 149 -->
+    - **149** Versioned dirty queue with bounded attempts for endgame and repair (in progress; follows 148).
+    <!-- 162 -->
+    - **162** Move to KiCad 11.0.0 when it is released: pins, harness, baselines and records.
+
+8. **Wave 8.** Phase V, thermal and practice. No open items.
+
+9. **Wave 9.** Phase W, and the fabrication check from Phase U.
+    <!-- 171 -->
+    - **171** Replay preview, cancellation and undo sequences (in progress).
+
+10. **Wave 10.** Phase X, PR follow-ups.
+    <!-- 177 -->
+    - **177** Check inferred branch currents against independent loads.
+    <!-- 179 -->
+    - **179** Validate thermal placement and the closed loop on routed copper (follows 17, 177).
+
+11. **Wave 11.** Phase Y, AI layout benchmark research. No open items.
+
+12. **Wave 12.** Phase Z, Cathode electrical-intent and channel-macro research. No open items.
+
+13. **Wave 13.** Phase AA, assembly checks. No open items.
+
+14. **Wave 14.** Moved into wave 16 on 22 December 2026. No open items.
+
+15. **Wave 15.** Phase AB, circuit protection and bypass capacitors.
+    <!-- 203 -->
+    - **203** Check for paths around a series protection switch.
+    <!-- 204 -->
+    <!-- 205 -->
+    - **205** Reserve both paths of a local bypass capacitor before signal routing.
+
+16. **Wave 16.** Phase AC, GPU for each vendor.
+    <!-- 206 -->
+    - **206** Count waves, searches and phase times on StudyPC for GPU work.
+    <!-- 207 -->
+    - **207** Search contract: one path for each search, independent of the order of expansion.
+    <!-- 208 -->
+    - **208** Bound tests on the CPU for wave tables and exact distance tables (follows 206).
+    <!-- 209 -->
+    - **209** Record a wave and replay it against a kernel.
+    <!-- 210 -->
+    - **210** GPU capability probe, variant selection and provenance in the report.
+    <!-- 211 -->
+    - **211** Run the explanation of unrouted pads in the worker pool, then as a GPU batch (follows 207).
+    <!-- 212 -->
+    - **212** Static build and zone raster with exact integers on the GPU (follows 206, 210).
+    <!-- 213 -->
+    - **213** Wave tables on Metal shared memory and on HIP (follows 208, 209, 210).
+    <!-- 214 -->
+    - **214** Parallel search for one long window on Metal and HIP (follows 206, 207, 209, 210).
+    <!-- 215 -->
+    - **215** Pattern routes for pass 1 with a fixed tie rule (follows 207).
+    <!-- 216 -->
+    - **216** Hardware BVH filter for batch checks, and solver tiers for each vendor (follows 206, 210).
+    <!-- 217 -->
+    - **217** Placement on a GPU with a result for each device (follows 210).
+    <!-- 202 -->
+    - **202** Apple Metal, NVIDIA CUDA and Intel GPU backends for surviving scoped-GPU kernels (follows 83, 84, 206, 207, 208, 209, 210).
+
+17. **Wave 17.** Phase AD, merge queue and release.
+    <!-- 218 -->
+    - **218** Merge the open pull requests in a fixed order.
+    <!-- 219 -->
+    <!-- 220 -->
+    - **220** Build with GCC 13 and GCC 14 at `-O3 -Werror` in CI.
+    <!-- 221 -->
+    - **221** Check all refusal and violation codes against the user guide.
+    <!-- 222 -->
+    - **222** Count open connections exactly when KiCad truncates its report.
+    <!-- 223 -->
+    - **223** Correct two SWIG-free import differences and isolate the reader state.
+    <!-- 224 -->
+    - **224** Make the route-identity job a required check after 20 green runs (follows 144).
+    <!-- 225 -->
+    - **225** Select the default options for v0.3 from one combined check (follows 135, 218).
+    <!-- 226 -->
+    - **226** Release v0.3 (follows 20, 92, 137, 218, 225).
+
+18. **Wave 18.** Phase AE, open boards.
+    <!-- 227 -->
+    - **227** Replay the designer's copper for each open connection.
+    <!-- 228 -->
+    - **228** Grow the window of each UNSAT core until a route exists (follows 82).
+    <!-- 229 -->
+    - **229** Name the obstacle class behind each bare-board proof (follows 227).
+    <!-- 230 -->
+    - **230** Connect power and ground pads in a BGA field before signal routing (follows 17, 229).
+    <!-- 231 -->
+    - **231** Correct the four rejected large-board sessions.
+    <!-- 232 -->
+    - **232** Route the six large boards without a cap (follows 81, 95, 231).
+    <!-- 233 -->
+    - **233** Test bounded shove with its own budget on the large boards (follows 231).
+    <!-- 234 -->
+    - **234** Repeat the pad-access audit on the large boards (follows 231).
+    <!-- 235 -->
+    - **235** Correct hole clearance and footprint clearance overrides on the DSN path (follows 133).
+    <!-- 236 -->
+    - **236** Remove the local blockers at the 13 pads that have a bare-board exit.
+    <!-- 237 -->
+    - **237** Bridge power-pour islands and connect the pour nets (follows 17).
+
+19. **Wave 19.** Phase AL, speed and scale.
+    <!-- 290 -->
+    - **290** Measure and reduce the cost of custom rules for each search edge.
+    <!-- 291 -->
+    - **291** Record corridor profiles in the wide-batch path.
+    <!-- 292 -->
+    - **292** Compare the memory estimate with measured peaks (follows 123, 148).
+    <!-- 293 -->
+    - **293** Set the lane-order expansion limit from large-board data (follows 131, 231).
+    <!-- 294 -->
+    - **294** Measure time and memory up to 46,656 connections (follows 81, 95).
+    <!-- 295 -->
+    - **295** Keep one engine process for an editor session (follows 92).
+    <!-- 296 -->
+    - **296** Write a timing protocol for Apple hardware and start a `mac` record series.
+    <!-- 297 -->
+    - **297** Add NEON kernels for the exact clearance checks (follows 296).
+    <!-- 298 -->
+    - **298** Act on the IBS cache-miss profile (follows 82).
+
+20. **Wave 20.** Phase AM, placement and physics.
+    <!-- 299 -->
+    - **299** Make placement legal on boards with a curved outline or dense parts.
+    <!-- 300 -->
+    - **300** Calibrate the inferred net weights on routed results (follows 299).
+    <!-- 301 -->
+    - **301** Increase region agreement with the designer's groups to 90% (follows 96).
+    <!-- 302 -->
+    - **302** Apply floorplan part rules as forces in the placer.
+    <!-- 303 -->
+    - **303** Find the cause of the low result on the SO-8 1s0p case.
+    <!-- 304 -->
+    - **304** Validate forced-air cooling at 1, 2 and 4 m/s.
+    <!-- 305 -->
+    - **305** Place connectors on curved and recessed edges.
+    <!-- 306 -->
+    - **306** Add via barrel current to the DC maps.
+    <!-- 307 -->
+    - **307** Calibrate the partial inductance estimate against a field solver.
+    <!-- 308 -->
+    - **308** Use exact arcs and capacitor values in the return-path checks.
+
+21. **Wave 21.** Phase AN, inputs and verification.
+    <!-- 309 -->
+    - **309** Measure the effect of declaration order on native inputs.
+    <!-- 310 -->
+    - **310** Add a second netlist checker that does not use KiCad.
+    <!-- 311 -->
+    - **311** Resolve the three open differences in the KiCad 11 report.
+    <!-- 312 -->
+    - **312** Use the physical stackup in pin-to-pin delay.
+    <!-- 313 -->
+    - **313** Return a routed session to Altium and Allegro through their Specctra import.
+    <!-- 314 -->
+    - **314** Add structure-aware fuzzing for the Altium, Allegro and Gerber readers.
+    <!-- 315 -->
+    - **315** Bound the error of the arc-to-chord conversion against exact arcs.
+    <!-- 316 -->
+    - **316** Make the release binaries reproducible (follows 137).
+    <!-- 317 -->
+    - **317** Add Linux aarch64 to the golden-session matrix.
+
+22. **Wave 22.** Phase AF, free-angle studies.
+    <!-- 238 -->
+    - **238** Add Topola and GridLess to the other-router benchmark on public boards.
+    <!-- 239 -->
+    <!-- 240 -->
+    - **240** Measure how many open connections a free-angle path can close (follows 227, 239).
+    <!-- 241 -->
+    - **241** Try free-angle repair for one open connection in a bounded window (follows 240).
+    <!-- 242 -->
+    - **242** Shorten complete routes with a taut path in a rule-aware corridor (follows 139, 239).
+    <!-- 243 -->
+    - **243** Offer arc fillets as a checked output option (follows 242, 315).
+    <!-- 244 -->
+    - **244** Check that free-angle copper survives each output format (follows 239).
+    <!-- 245 -->
+    - **245** Give the nets of a two-layer bus a crossing order before detailed routing (follows 131, 240).
+
+23. **Wave 23.** Phase AG, insulation and high current.
+    <!-- 246 -->
+    - **246** Record the insulation requirement for each pair of voltage domains.
+    <!-- 247 -->
+    - **247** Check surface distance separately from air distance, with a path as evidence (follows 142, 246).
+    <!-- 248 -->
+    - **248** Compare the surface distance check with KiCad on fixtures at each limit (follows 247).
+    <!-- 249 -->
+    - **249** Use the surface distance check when the router accepts a path (follows 247).
+    <!-- 250 -->
+    - **250** Record the construction and refuse credit for an unqualified coating (follows 246).
+    <!-- 251 -->
+    - **251** Include conductive hardware and package bodies in the insulation checks (follows 247).
+    <!-- 252 -->
+    - **252** Limit copper overlap at switching nodes and across isolation barriers.
+    <!-- 253 -->
+    - **253** Propose isolation slots and check each one (follows 247).
+    <!-- 254 -->
+    - **254** Calibrate via and neck-down heating against published coupons (follows 306).
+    <!-- 255 -->
+    - **255** Admit public power boards to the corpus with a full record.
+
+24. **Wave 24.** Phase AH, pin assignment.
+    <!-- 256 -->
+    - **256** Describe each permitted swap in a contract file and verify the permutation.
+    <!-- 257 -->
+    - **257** Measure if any permitted permutation closes an open connection (follows 256).
+    <!-- 258 -->
+    - **258** Select a bus pin assignment by matching and a bounded search (follows 257).
+    <!-- 259 -->
+    - **259** Swap complete channels of a multi-channel part (follows 256).
+    <!-- 260 -->
+    - **260** Write each accepted swap as a change record that KiCad can apply (follows 256).
+    <!-- 261 -->
+    - **261** Swap complete differential pairs inside a declared group (follows 256).
+    <!-- 262 -->
+    - **262** Try a joint selection of pins and escape paths on one small array (follows 258).
+
+25. **Wave 25.** Phase AI, manufacture and test.
+    <!-- 263 -->
+    - **263** Give each process profile a version, its conditions and a source (follows 142).
+    <!-- 264 -->
+    - **264** Report test access for each net (follows 263).
+    <!-- 265 -->
+    - **265** Add test points for nets without access, inside a fixed limit (follows 264).
+    <!-- 266 -->
+    - **266** Check equal track entry at the two pads of a small passive part.
+    <!-- 267 -->
+    - **267** Keep the via protection type through import, routing and export.
+    <!-- 268 -->
+    - **268** Reserve panel edges and fiducials before placement and routing.
+    <!-- 269 -->
+    - **269** Report copper density and layer symmetry (follows 142).
+    <!-- 270 -->
+    - **270** Write a manifest for the release package and stop on lost intent.
+    <!-- 271 -->
+    - **271** Report the features that put a board in a higher price class (follows 263).
+    <!-- 272 -->
+    - **272** Check the board outline in the exported files.
+
+26. **Wave 26.** Phase AJ, editor and review.
+    <!-- 273 -->
+    - **273** Show the cause and the place of each open connection in the editor (follows 92).
+    <!-- 274 -->
+    - **274** Check the stated causes against a reviewed sample (follows 229).
+    <!-- 275 -->
+    - **275** Route selected nets in a stated order and list what did not change (follows 92).
+    <!-- 276 -->
+    - **276** Show the copper difference of one job and check that Undo restores the board (follows 171).
+    <!-- 277 -->
+    - **277** Write a review record for each routed board.
+    <!-- 278 -->
+    - **278** Draw a guide path in the editor and give it to the router (follows 275).
+    <!-- 279 -->
+    - **279** Preview a suggested path that has marked conflicts, and never apply it (follows 273).
+    <!-- 280 -->
+    - **280** Offer the results of the portfolio as a set by via count (follows 135).
+    <!-- 281 -->
+    - **281** Reduce a failing board to a small case that a user can share.
+
+27. **Wave 27.** Phase AK, evaluation and record.
+    <!-- 282 -->
+    - **282** Publish a hard-case set of bus, fine-pitch and array regions.
+    <!-- 283 -->
+    - **283** Make each benchmark record repeatable from a clean checkout.
+    <!-- 284 -->
+    - **284** Seal a second set of hold-out boards (follows 135).
+    <!-- 285 -->
+    - **285** Measure review time on machine routes against the designer's routes (follows 277).
+    <!-- 286 -->
+    - **286** Show by test that the engine and the plugin use no network.
+    <!-- 287 -->
+    - **287** Write a first-run tutorial with three example projects.
+    <!-- 288 -->
+    - **288** Add a troubleshooting page for each symptom (follows 221).
+    <!-- 289 -->
+    - **289** Compare with Freerouting 2.5.0 on the PCBench boards under one referee (follows 133).
+
+28. **Wave 28.** Phase AO, Copperweft.
+    <!-- 318 -->
+    - **318** Detect a copper bridge between two separate N/C pads.
+    <!-- 319 -->
+    - **319** Count paths that a half-cell shift of the grid makes possible (follows 240).
+    <!-- 320 -->
+    - **320** Identify copper from a previous job after a board reload (follows 276).
+
+29. **Wave 29.** Phase AP, board comparison.
+    <!-- 321 -->
+    - **321** Show each kind of board change, or name it as not compared.
+    <!-- 322 -->
+    - **322** Do not report a divided track as a copper change (follows 321).
+    <!-- 323 -->
+    - **323** Make before and after pictures when a pull request changes a route (follows 321).
+
+Beside the waves: item 7, in a session of its own.
+<!-- 7 -->
+- **7** Plugin on the IPC API, with incremental modes (in progress).
+
+<!-- plan_graph: end order -->
+
+Items 14, 15, 36, 37, 38, 39, 40 and 53 are complete.
+KiCad counts 2,805 of 2,835 connections in `pc/0035`. Five of the eight demos are complete.
 
 ## What is open, and what each waits for
 
 - **Historical snapshot, 2026-12-17, `405fe26a`.** The [numbered plan](docs/PLAN.md) includes the research in PRs #260 and #265. The [93-step queue](docs/NEXT_STEPS.md) still has 80 done. Of the four open steps, `C10` is ready and `C11`, `W5` and `V1` have unmet dependencies. Five steps are in progress, three wait for Lee and one is conditional.
 - **Router fix.** [PR #264](https://github.com/lfarrand/hyperroute/pull/264) fixed the soft keep-away data race reported by ThreadSanitizer on #260. The PR reports five passing ThreadSanitizer runs and 29 unchanged default sessions. Only the targeted tests exercise the race.
 - **Item 89 (done 2026-12-17).** [PR #270](https://github.com/lfarrand/hyperroute/pull/270) adds the M2 checks, SWIG-free scores, refill controls, compact reports and placement zones. [CI](https://github.com/lfarrand/hyperroute/actions/runs/50063031659/job/154338507253) reported 94% Python coverage at `1defdb06`.
-- **In progress (9 plan items, `7, 17, 41, 81–84, 94, 96`)**
+- **In progress** (the order of work marks each of these items)
+
   - **7 (`P1`):** IPC plugin merged; awaits Lee's live KiCad GUI edit-loop check on the PC (`< 10 s`, single undo).
-  - **17 (`W5`):** `W1` settled, `W2` (`#208`) and `W3` (`#210`, `#225`, `#240`) merged; `W5` post-refill power copper verification awaits Lee's private boards (`W4`, item `5`).
+  - **17 (`W5`).** Check the power connections after refill. At least 302 open connections involve nets left to pours on the three MPS boards.
   - **41 (`C10` / `C11`).** [PR #274](https://github.com/lfarrand/hyperroute/pull/274) closes two of the 32 demo connections from [PR #263](https://github.com/lfarrand/hyperroute/pull/263). The [pad list](bench/sweeps/2026-12-17_c10-final-access/demo_pads.csv) shows 24 open connections on `video`, four on `StickHub` and two on `interf_u`. Step C10 needs a fix or physical evidence for each. Step C11 follows C10.
   - **81 (`MC9`).** [PR #267](https://github.com/lfarrand/hyperroute/pull/267) changes the commit order in the parallel endgame and the second chance.
     The [results](bench/sweeps/2026-12-17_mc9-wave-losses/README.md) include the first different decision on each of the three boards that lost connections in #262.
@@ -698,17 +1350,29 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **94.** [Escape lanes](bench/sweeps/2026-12-19_item94-escape-lanes/README.md) lost 25 connections overall and used 264 more vias. Check OrangeCrab and Glasgow, recovery after smoothing, GND negotiation, pruning and rollback before exclusive PC tests.
   - **96.** [Solver and placement checks](bench/sweeps/2026-12-17_item96-thermal-placement/README.md) reached 2,000 parts and over 250,000 cells. Mesh refinement, independent labels, platform tests and exclusive profiles remain.
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Test local blockers on the 13 pads where the audit found a full-width exit only without the saved copper.
-- **Open (61 plan items, `20, 92, 95, 103, 106, 109–113, 116, 118–123, 128, 129, 131–139, 143–146, 148–156, 160–162, 169, 171, 177, 179, 181, 183–185, 187, 189, 193–195, 197, 199–201`)**
+  - **Open pull requests waiting for merge (11 items):** `92` ([#387](https://github.com/lfarrand/hyperroute/pull/387)), `95` ([#382](https://github.com/lfarrand/hyperroute/pull/382)), `123` ([#317](https://github.com/lfarrand/hyperroute/pull/317)), `133` ([#319](https://github.com/lfarrand/hyperroute/pull/319)), `135` ([#384](https://github.com/lfarrand/hyperroute/pull/384)), `137` ([#393](https://github.com/lfarrand/hyperroute/pull/393)), `144` ([#325](https://github.com/lfarrand/hyperroute/pull/325)), `146` ([#326](https://github.com/lfarrand/hyperroute/pull/326)), `148` ([#327](https://github.com/lfarrand/hyperroute/pull/327)), `149` ([#383](https://github.com/lfarrand/hyperroute/pull/383)) and `171` ([#336](https://github.com/lfarrand/hyperroute/pull/336)).
+    The [plan review](docs/PLAN.md#2026-12-22-review-of-the-plan-and-the-next-100-items-phases-ad-to-an-items-218-to-317) gives the state of each pull request and what remains. Item 218 gives the merge order.
+- **Open**
+
   - **20 (`V1` / `V2`).** Item 20 needs the live plugin check in item 7 and both release gates at the proposed tag commit.
-  - **Phases R, S, T.** Open work covers pre-ship checks (`92, 95`), Copperhead features (`103, 106, 109–113`) and `kicad-pcb-workflow` features (`116, 118–123`).
-  - **Phase U (`128, 129, 131–139, 143–146, 148–149`) and decision 42 (`162`).** Items 130 and 142 are done. Item 128 is below its threshold. Item 131 has 69 same-bus cases. Item 136 can use the KiCad 10.0.9 reference results. Use KiCad 11 only for comparison. The migration requires a change to decision 42.
-  - **Phase V (`150–156, 160–161`).** Items 157, 158 and 159 are done. FYTA suggested seven remaining thermal items. Sculta suggested two remaining items on diagnostics and repository hygiene.
-  - **Phase W (`169, 171`).** Items 147, 163, 164, 165, 166, 167, 168 and 170 are done. Preview replay (`171`) can start now, and item 169 follows 152 and 153. The remaining tasks cover rated sinks and chassis contacts, and replaying preview actions.
-  - **Phase X (`177, 179, 181, 183`).** Items 174, 175, 176, 178, 180 and 182 are done (leaving 177 waiting only for item 5). Check the placement and current models against independent references. Test the sequential stop rule at scale. Trace KRT losses by pad. The current comparison in 177 and thermal loop in 179 need Lee’s boards.
-  - **Phase Y (`184, 185, 187, 189`).** Items 186, 188, 190 and 191 are done (unblocking 194). Open work covers the external `ai-pcb-layout-boards` fixed-kit adapter, `gpuroute` harness integration, unmatched `.kicad_pro` slash-pattern pre-flight, and whole-channel differential-pair skew.
-  - **Phase Z (`193–195, 197`).** Items 192, 196 and 198 are done. Open work covers gate-drive and switching-return loops, physical Kelvin sense-tap contracts, ordered repeated-channel placement macros, and semantic pin-1 and connector-polarity silkscreen checks.
-  - **Phase AA (`199–201`).** Check variant parts lists, pick-and-place files and vertical tool access.
-- **Blocked (1 plan item, `5`).** `W4` awaits Lee's remaining private boards, corpus permission and independently known currents.
+  - **Decision 42 (`162`).** Use KiCad 11 only for comparison. The migration requires a change to decision 42.
+  - **Phase X (`177, 179`).** Items 177 and 179 can use the private boards. They still need independent reference data.
+  - **Scoped GPU ports (202).** Apple Metal, NVIDIA CUDA and Intel Level Zero need kernels that pass the StudyPC checks.
+  - **Phase AB (203 and 205).** Item 204 is done. The protection switch check and the bypass capacitor trial can start independently.
+  - **Phase AC (206 to 217), wave 16.** GPU work for each vendor. Items 206, 207, 209 and 210 can start now and need no GPU.
+  - **Phase AD (218 to 226), wave 17.** Merge the open pull requests, stop the document conflicts and release v0.3.
+  - **Phase AE (227 to 237), wave 18.** Find what the model lacks for each open connection. Complete the large boards.
+  - **Phase AL (290 to 298), wave 19.** Measure and remove the costs that the large boards and the native board path show.
+  - **Phase AM (299 to 308), wave 20.** Correct the model errors that the validation items recorded and left open.
+  - **Phase AN (309 to 317), wave 21.** Check the readers and the results with independent tools and on one more platform.
+  - **Phase AF (238 to 245), wave 22.** Measure if free-angle geometry connects pads that the grid cannot. Build only what the measurement supports.
+  - **Phase AG (246 to 255), wave 23.** Keep air distance and surface distance as two checks. Refuse a pass when an input is unknown.
+  - **Phase AH (256 to 262), wave 24.** Find if a permitted change of pins closes an open connection. Keep each change reversible and recorded.
+  - **Phase AI (263 to 272), wave 25.** Check the board against a named process and report what a test fixture can reach.
+  - **Phase AJ (273 to 281), wave 26.** Let the engineer select the work, see each change and see why a connection stays open.
+  - **Phase AK (282 to 289), wave 27.** Publish results that another person can repeat and compare under one referee.
+  - **Phase AO (318 to 320), wave 28.** Check N/C pads, measure paths on shifted grids and identify copper after a reload.
+  - **Phase AP (321 to 323), wave 29.** Show each kind of board change, ignore divided tracks and make pictures for a route change.
 - **Closed `done 2026-12-16` (28 plan items):** `14`/`53` (`#239`), `15` (`#255`), `18` (`#212`), `42` (`#233`), `43` (`#241`), `44` (`#242`), `45` (`#234`), `46` (`#237`+`#251`), `47` (`#236`), `48` (`#244`), `49` (`#250`+`#251`), `55` (`#223`), `61` (`#238`), `64` (`#254`), `65` (`#210`+`#217`+`#231`), `66` (`#218`+`#246`+`#251`), `67` (`#214`+`#249`), `68` (`#210`+`#222`+`#225`+`#240`), `69` (`#215`), `70` (`#224`+`#248`+`#251`), `71` (`#216`+`#227`+`#247`+`#219`), `72` (`#220`+`#221`+`#251`), `79` (`#211`+`#258`, closed short of kill bar), `80` (`#213`+`#258`, closed short of kill bar), `85` (`#207`), `86` (`#209`), and `87` (`#226`+`#258`).
 - **Historical snapshot (2026-12-15 evening, `main` at `c76daf1b`):** Active work previously had 56 done, 1 in progress (`K2`), 12 non-placement open steps ready on needs, 3 waiting for Lee, 20 waiting on needs/order, and 1 conditional.
 - **Automatic Power Planes (Wave 1 priority — items 17, 65 [zone slice], 68; Steps `W1` done, `W6` / `W2` ready now):** Lee settled `W1` on 2026-12-15 in [docs/POWER_CURRENT.md](docs/POWER_CURRENT.md) (`--auto-planes` + `--plane NET:LAYER`, whole-board + multi-net split inner planes + local pours, geometric/rail selection + IPC-2152 at `10 °C` rise from native `KiCadStackup::copper_layers[i].thickness_um`, native `(zone ...)` thermal reliefs / solid-connect, off-layer stubs + power vias including `--plane-share R`, and KiCad `10.0.8` refill + DRC). `W6` (item 68) and `W2` (item 17) are unblocked at the top of Wave 1.
@@ -763,15 +1427,17 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 - **Item 34** (`done 2026-11-22`, PRs #64/#65; `--large-pages`) and **Item 10** (`done 2026-11-22`, PR #66; class-net static tests remembered): both done. Step M1 (#165) diagnosed Windows error 1450 large-page refusal.
 - **Item 7** (IPC plugin, step P1): merged as #31 and #34, rehearsal staged in #94. Outstanding is the check in KiCad's window on the PC; the steps are in the item's section of the plan.
 - **Item 17** (Wave 1 priority; step `W1` done 2026-12-15, steps `W2`, `W3`, `W5` + item 68 step `W6` ahead): Lee settled the v1 contract in [docs/POWER_CURRENT.md](docs/POWER_CURRENT.md) (`--auto-planes`, `--plane NET:LAYER`, whole-board + multi-net split inner planes + local pours, geometric/rail + IPC-2152 sizing from native stackup `thickness_um`, native `(zone ...)` emission + `--plane-share R`, KiCad `10.0.8` refill + DRC); #120 and #137 plan the trace-heating estimate and FieldCraft comparison.
-- **Item 5** (step W4): the first private board has a trial record (#115). The remaining boards, corpus permission and independently known currents still wait for Lee. The tooling is ready (item 25).
+- **Item 5** (`W4`, done 2026-12-21). The [sweep](bench/sweeps/2026-12-21_item5-mps-corpus/README.md) identifies the four private revisions and the open connections.
 - **Item 32** (`done 2026-12-15`, step M4; PRs #69, #97): mimalloc, LTO and PGO were measured and not kept as defaults ([bench/sweeps/2026-11-22_item32-build-experiments](bench/sweeps/2026-11-22_item32-build-experiments/README.md)); Lee closed item 32 on 2026-12-15 without running the remaining `clang-cl` ISA / `norm()` 29-board repeats.
 
 ## Still needs Lee
 
 Each has a working assumption in the plan's section 3 unless it says otherwise here. **Only 3 physical/human steps in [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md#waiting-for-lee) now wait directly on Lee (`P1`, `W4`, plus `V2` waiting on `V1`)** — all 7 policy/architectural steps (`S8`, `C9`, `S12`, `C4`, `H3`, `M4`, `W1`, plus dropping the obsolete KRT DRC exception in `AGENTS.md`) were settled by Lee on 2026-12-15:
 
+- **Item 218.** Merge or close the open pull requests in the order that item 218 gives. Only Lee merges.
+- **Items 257, 274 and 285.** Declare the swap groups. Review 50 stated causes of open connections. Find a second reviewer.
 - **Step `P1` (Plan item 7 — KiCad GUI edit loop):** Move a part on one of Lee's boards in the visible KiCad `10.0.9` editor on the PC, run "Re-route selected parts", confirm `< 10 s` to a reviewable board and single undo.
-- **Step `W4` (Plan item 5 — Lee's private board corpus):** Remaining private boards, corpus permission, and independently known currents to qualify item 17 (`W5`) and item 44 (`T3`).
+- **Item 177.** Supply independent loads and operating conditions for at least three authorized boards. Keep these values separate from current inference.
 - **Step `V2` (Plan item 20 — tag `v0.2.0`, waits on `V1`):** Tag the verified release candidate once `V1` produces a green full gate and release dry run.
 - **Flagged for Lee from PR `#258` (2026-12-16 exclusive Step M2 qualification, [evidence](bench/sweeps/2026-12-16_phase-p-c12-m2-qualification/README.md)):** Recommended Step `C12` follow-ups (queued in item `94`): drop `--via-renegotiate` (`0/41` commits, `+3.08%` wasted exp), evaluate promoting `--pass-rollback`'s end-of-negotiation best-snapshot settlement (`+7` on `haasoscope_pro_max_test`, `0/29` regressions, `+0.14%` exp), keep `--prune-unroutable` as opt-in (`+12` net, `orangecrab_ext_pll -8`), and keep `main --parallel-astar` as opt-in (`video` resolved `-7.52%` / `1.081×` faster, `0/8` new DRC).
 - **Settled on 2026-12-15 (removed from waiting):** `W1` (Automatic Power Planes contract locked in `docs/POWER_CURRENT.md`; `17`, `65 [zone slice]`, `68` prioritized into Wave 1), `S8` (promote `--wide-batch` to default -> `done`, #254), `C9` (promote `--escape-planner` to default -> `done`, #255), `S12` (apply `M = 40M` sequential negotiation stop rule -> `done`, #252), `C4` (fund 3rd bounded regional-repair candidate -> `done`, `C5` ready), `H3` (3 separate-root branches tagged `archive/feature-split-router` `52ae434e`, `archive/feature-track-pcb-routing` `6ee752ed`, `archive/wip-items-1-2` `e10c8842` and deleted from `origin` -> `done`), `M4` (item 32 closed -> `done`), `S13` (`--global-route` stays opt-in -> `done`), `S14`/`S15` (3rd coarse level NO-GO -> `done`), and the temporary `AGENTS.md` KRT DRC exception removed (`0` new DRC on all 29 boards).
@@ -887,6 +1553,10 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
   figures are the vendor's: no independent benchmark was found.
 
 ## Latest measurements, and where each came from
+
+- **21 December 2026.** The [default records](docs/BENCHMARK_HISTORY.md) include route quality and clearance checks for both suites.
+  KiCad 10.0.9 counted 2,805/2,835 on the demos (`pc/0035`) and 3,940/4,688 on KRT (`krt-boards/0028`).
+  All 29 session hashes and expansion counts match the previous records. The PC was in use. These times give no speed comparison.
 
 - **19 December 2026.** The [default records and lane comparison](bench/sweeps/2026-12-19_item94-escape-lanes/README.md)
   give 2,805/2,835 on the demos (`pc/0034`) and 3,940/4,688 on KRT (`krt-boards/0027`).

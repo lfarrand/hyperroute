@@ -42,6 +42,30 @@ ctest --test-dir build --parallel 8   # optional: the test suite
 
 The binary is `build/hyperroute` (`build/Release/hyperroute.exe` with Visual Studio).
 
+## Check the installation
+
+Use `hyperroute --doctor` alone. Each line gives a status, a capability and a reason.
+For JSON on standard output, use `hyperroute --doctor=json`.
+The JSON object contains `schema_version` (1) and a `checks` array in the same order as the text.
+The command does not open a board, write files or contact a server.
+
+- The CPU router must allocate 4096 bytes of ordinary memory. Success gives `ok` and exit code `0`.
+  Failure gives `fail` and exit code `1`. A write error on standard output also gives `1`.
+  Other arguments with this command give exit code `64`.
+- Check the compiler, the HyperRoute version, the hardware thread count and the active SIMD mode.
+  The L3 cache groups give an estimate of the CCD layout. They do not identify physical dies.
+  The report gives `unknown` when the system supplies no count.
+- The large page check reads the system settings. It does not change privileges or allocate large pages.
+  The GPU check identifies the backends in this build. It does not load a driver or verify a device.
+- The KiCad checks look for the CLI and the Python files for `pcbnew` and `kipy` in standard local directories.
+  They skip links, custom paths and virtual environments. They do not start programs or import modules.
+  Use `kicad-cli version` separately to verify KiCad 10.0.9.
+- The SWIG harness needs `pcbnew`. The SWIG-free harness uses Python and needs `kicad-cli` for DRC.
+  The harness line shows the selection from `KR_NO_SWIG`. Use `1` for SWIG-free or `0` for SWIG.
+  Automatic selection uses SWIG if Python can import `pcbnew`.
+- The IPC check reports the presence of `KICAD_API_SOCKET` and `KICAD_API_TOKEN`.
+  It does not show their values. An absent IPC server or other optional feature gives `info` and permits exit code `0`.
+
 ## Route from inside KiCad (plugins)
 
 There are two plugins, because KiCad is changing how plugins talk to it. Use the first on
@@ -140,8 +164,8 @@ found:
    depends on neither case: the export is one small script, `hr_bridge.py`, run as a process
    of its own with the first interpreter that has the module, looked for in this order:
    `HYPERROUTE_KICAD_PYTHON`; the interpreter the environment was made from; the plugin's
-   own; the Python beside KiCad's programs; the usual install places. Everything else, reading
-   the session included, needs no `pcbnew`.
+   own; the Python beside KiCad's programs; the usual install places.
+   The route preview also needs `pcbnew` to refill the comparison copies.
    **On Windows and macOS this is untested.** KiCad's documentation says KiCad uses its own
    bundled Python there, which is the one that has `pcbnew`, so the second or third candidate
    should be right. If none works, the plugin says which interpreters it tried: set
@@ -152,13 +176,16 @@ found:
    `kicad-python` 0.8.0 cannot read footprints from KiCad 10.0.8 through its own classes (it
    fails on an item type it does not know, `ReferencePoint`); the plugin reads them as raw
    messages.
-3. **A `.kicad_pcb` reader of our own: not built**, for the same reason.
+3. **File export without SWIG.** Set `KR_NO_SWIG=1` for the IPC bridge to export a supported board without a `pcbnew` probe.
+   This option does not enable the route preview or the older action plugin.
+   The exporter uses separate DSN names for repeated component references.
+   For example, the second `TP4` becomes `TP4@1` if that name is available.
+   The board keeps its original references.
 
-This lasts as long as KiCad ships `pcbnew`. The documentation's page on the old bindings
-(read 2026-11-19) says they are deprecated since KiCad 9 and that the plan is to remove them
-in KiCad 11, and a KiCad forum thread of September 2026 reports that the 10.99 nightly builds
-for Windows no longer carry them or a bundled Python. On KiCad 11 the export has to come from
-the API itself (plan item 18).
+The [KiCad 11 comparison](../bench/sweeps/2026-12-21_item136-kicad11-matrix/README.md) used a separate installation.
+The candidate saves version `20261031`. The readers refuse that version.
+Use the candidate's `kicad-cli pcb downgrade --target 10.0` on a separate copy.
+Check the conversion report and the board before use. Keep the original file.
 
 The result does not come back through `pcbnew` at all. `tools/session_copper.py` reads the
 session and the DSN as text: the router repeats the DSN's wiring number for number, so the
@@ -183,6 +210,13 @@ unrouted version until you save again, so you can always go back to it. It has n
 actions, its result is not one undo step, and it stops working when KiCad removes the old
 bindings.
 
+## Route from Copperhead
+
+[Register HyperRoute as a separate process](OTHER_ROUTERS.md#run-hyperroute-from-copperhead).
+Use the specified Copperhead revision. Select the full board and replace
+all routes. Use 2 to 6 copper layers, through vias and the default rules.
+Check the exported board with KiCad DRC and the original project rules.
+
 ## Route by hand (command line)
 
 1. In the PCB editor: **File > Export > Specctra DSN...** → `board.dsn`.
@@ -199,6 +233,10 @@ The router takes the board-wide rules that the DSN doesn't carry from options. T
 Custom rules (`.kicad_dru`) are not in the DSN either; see [Custom design rules](#custom-design-rules).
 
 Run `hyperroute --help` for every option. The README has the full table.
+If an option, routing plan key or floorplan key is unknown, the command stops with exit code 64.
+It suggests a correction only when one valid name is one edit away. For example,
+`--threds` gives `--threads`. With `--report`, the JSON gives `ok: false` and the code `input.invalid`.
+Correct the name and run the command again.
 
 These exit codes apply to strict routing. For a tier, see [Check a fabrication tier](#check-a-fabrication-tier).
 
@@ -423,7 +461,73 @@ priority over the field. The resolver gives a named case (`--dc-cases`) priority
 load is specified, the placement loop uses the larger positive value from the cached
 rating and the inferred maximum, if available. It does not add these values. A generic `Power` field and the part value do not
 specify operating power. A part marked DNP adds no device heat. Its copper can still
-produce Joule heat. Temperatures are simulation results. They have no measurement validation.
+produce Joule heat. Temperatures are simulation results. The placement report gives a separate
+comparison with published measurements in `assumptions.validation_comparison`.
+
+## Place connectors at the board edge
+
+Use `--place missing` for unlocked parts that are off the board. Use `--place all`
+to include unlocked parts on the board. Lock each part that must stay in position.
+The placer recognizes J and P references followed by a digit, connector names,
+pin headers and pin sockets. It excludes push-buttons and switches. A vertical
+header keeps its angle and has no automatic edge.
+
+A lock on a group also
+locks the parts in its nested groups. An existing connector can overhang
+the board if its pads are on the board.
+
+Use the optional `connectors` array in a version 1 floorplan to specify an edge.
+For example, save this file and give its path to `--floorplan`.
+
+```json
+{
+  "schema_version": 1,
+  "connectors": [
+    {"ref": "J1", "edge": "left"},
+    {"ref": "J2", "edge": "bottom", "angle_deg": 90},
+    {"ref": "J3", "edge": "none"}
+  ]
+}
+```
+
+Use one entry per reference. Use `right`, `top`, `left` or `bottom` for the board
+edge. Use `none` to disable the rule for that part. An explicit angle of 0, 90,
+180 or 270 degrees takes priority over the automatic turn. Do not use this array
+with `--reuse-layout`.
+
+A `part_rules` entry can specify `board_edge`. The values `east`, `north`, `west`
+and `south` select the right, top, left and bottom edges, respectively.
+The placer checks the edge margin, fixed point and attachment distance for an edge connector.
+If both arrays specify an edge, use the same edge in both arrays.
+
+Without a specified edge, the placer selects the edge nearest the center of the first
+matching region in block name order. It uses the hard fence before the target
+box in that block. Without a region it uses the center of the board bounds.
+Equal distances select right, top, left, then bottom.
+
+Check the selection on
+boards with recesses or curved edges. The search uses the four sides of the
+board bounds and checks the actual outline. An obstructed edge can prevent placement.
+
+The placer compares opposite extensions of the fabrication outline beyond the
+pad bounds. If the outline is missing, it uses the courtyard. The longer extension
+faces out. If there is no unique direction, the part keeps its angle.
+The placer keeps the original side if it permits the outward turn.
+A change of side requires permission from the placer options and the part.
+
+The body can extend past the selected edge. The pad bounds stay at the copper clearance plus
+250 µm. This gap also applies to cutouts. Hard fences and keepouts still apply.
+
+The placer includes pad offsets and the copper shapes that the reader can
+measure. It refuses an edge placement if it cannot bound the copper. Examples
+include trapezoidal pads, layer-specific pad stacks and custom pads with
+arcs. Check the placement violations for the reference and the reason.
+
+Check `rounds[].connectors` in the `--place-report` file. Each decision gives the
+reference, edge, reason, rotation reason, angle and required gap. A vertical
+header has an empty edge and the reason `vertical_header`. Check placement
+legality before you use the board. Each decision gives the requested edge and angle
+even when a part does not fit.
 
 ## Inspect the floorplan before placement
 
@@ -446,6 +550,13 @@ The SVG still shows the input positions. The report then describes the loop.
 Add `--place-only` to run placement and legality checks without routing or thermal
 simulation. Use `--place-weights uniform` to hold all net weights at `1.0` instead of
 using inferred region weights, and use `--place-seed N` to select a deterministic seed.
+
+### Compare two board revisions
+
+Use `hyperroute --board-facts board.kicad_pcb` to read a board without changing it.
+The command prints the outline, copper layers, footprints, nets and zones.
+See [Compare KiCad boards with Git](../README.md#compare-kicad-boards-with-git) to set up Git.
+Use the full board diff to check pad geometry and other details that the summary omits.
 
 ## Use a layout from an earlier revision
 
@@ -497,6 +608,32 @@ A placement failure returns exit code 1 and leaves the output board unchanged.
 The command changes only the target poses. Tracks and vias stay in position.
 Check the board in KiCad before routing. Run the KiCad design rule check after routing.
 
+## Compare routes without optional parts
+
+Export the DSN from the board that you want to check. For example, use
+`hyperroute --input board.dsn --without-parts U3,R7 --without-dnp --pcb-in board.kicad_pcb --report compare.json`.
+You can use either exclusion option alone. Only `--without-dnp` needs the board file.
+The CLI reads the `dnp` attribute and the `DNP` property from each footprint.
+A blank property or a value of `0`, `no` or `false` does not set the flag.
+The DSN supplies the routing rules and keepouts. The companion board supplies only the DNP list.
+Use the same reference spelling as in the DSN. For a long list, use
+`--without-parts @parts.txt` with one reference per line.
+
+The command writes only JSON. Omit `--report` to read it on stdout. You can also set
+`--threads`, `--grid-um` and `--max-iterations`. These settings apply to both runs.
+The command returns zero for a completed comparison, even if some connections stay open.
+If no DSN pad has a specified reference, the command stops before the first route.
+It returns 1. With `--report`, the JSON gives `ok: false`, code `input.invalid` and the reference in `object`.
+
+- `before` uses all parts. `after` omits the selected terminals. The pads and existing
+  copper stay on the board. No new copper can touch an excluded pad.
+- `nets_skipped_single_pad` counts nets that had at least two pads on the board and now
+  have zero or one. Off-board pads do not count.
+- `delta` is `after` minus `before`. Check the total and routed connections as well as
+  the opens. An open can disappear when you remove its terminal. The report also gives
+  new vias, new track length in millimetres and elapsed seconds. Two runs cannot
+  establish a speed change.
+
 ## Re-route after a change
 
 When the board already has tracks (the DSN's wiring), the router keeps them and routes only
@@ -527,6 +664,51 @@ kept and listed in the report's `existing_violations`: move the track or the par
 
 KiCad's DSN export rounds coordinates to about six significant digits, so tracks more than
 100 mm from the origin come back from any DSN round trip moved by up to 0.5 µm.
+
+### Check manual copper and remove copper in a box
+
+Use `--preroute hand.json` with a DSN input and an SES output. Give all dimensions in
+micrometres. Use the DSN axes and the exact names of nets, layers and via padstacks in
+the DSN. Use coordinates and widths that the session resolution can represent.
+For example, this file connects two layers at a via.
+
+```json
+{
+  "schema_version": 1,
+  "paths": [
+    {"net":"A", "layer":"F.Cu", "width_um":250, "points":[[2000,5000],[7000,5000]], "locked":true},
+    {"net":"A", "layer":"B.Cu", "width_um":250, "points":[[7000,5000],[12000,5000]], "locked":true}
+  ],
+  "vias": [
+    {"net":"A", "padstack":"Via[0-1]_600:300_um", "at":[7000,5000], "locked":true}
+  ]
+}
+```
+
+Supply both arrays. One array can be empty. Each path needs at least two different
+consecutive points. Use a positive width that meets the rule floor and a via with a
+known drill. Set `locked` to `true` on every item. HyperRoute checks the segments in
+order, then the vias. If a check fails, it rejects the file before routing. For example,
+`$.paths[1].points[2]` identifies the end of the second segment of the second path.
+The lock applies to this run. The session contains the copper geometry.
+With `--report`, an unreadable file gives `input.read`. Invalid copper or an unknown
+box net gives `input.invalid`. The report contains `"ok": false` and identifies the
+file or net. A command line error gives exit code 64.
+
+To remove selected copper and route only net A, use
+`hyperroute --input board.dsn --output board.ses --reroute-box A@1000,2000,9000,8000`.
+Use finite limits with `X0 < X1` and `Y0 < Y1`. A segment must have both
+ends strictly inside the box. A via must have its centre strictly inside. HyperRoute
+keeps boundary points, crossing segments, locked copper and all other nets. The box
+limits removal. A new route can go outside it. The report lists the removed pieces
+under `removed_copper`. You can also supply `--preroute`. The checks include the
+original board copper before removal.
+
+Use direct incremental routing for both options. Do not use a routing plan, a session
+as input, a native board as output, board repair, normalization, whole-net removal or
+dangling copper removal. For a box, omit other net selection and plane options.
+Version 1 of the plugin plan cannot store either option.
+You cannot edit a protected net. Import the session in KiCad and run DRC.
 
 ## Native stages in a saved plan
 
@@ -630,6 +812,102 @@ The DSN has no stackup. The audit uses the length matcher's FR4 estimates and a 
 with equal layer spacing. It excludes package delay. Check the actual stackup before you accept the design.
 The plugin plan format cannot store these constraints. Omit `pin_constraints` to keep the usual pin order.
 
+## Kelvin sense-tap and quiet-zone contracts
+
+Add `sense_taps` and `decoupling_loops` to a version 1 pipeline plan (`--plan`) when a feedback or
+sense trace must join a regulated power rail at a specific capacitor pad instead of an inductor pad
+or noisy load copper.
+
+```json
+{
+  "schema_version": 1,
+  "sense_taps": [{
+    "name": "vout_fb_tap",
+    "net": "/VOUT",
+    "sense_pin": "U1:FB",
+    "allowed_tap_pads": ["C6:1"],
+    "forbidden_shared_load_pads": ["L1:2"],
+    "tap_radius_um": 750,
+    "quiet_sense_nets": ["/FB"],
+    "quiet_keep_away": [{
+      "net": "/SW",
+      "min_clearance_um": 600,
+      "adjacent_layer_guard": true,
+      "hard": true
+    }]
+  }],
+  "decoupling_loops": [{
+    "name": "u1_driver_vcc_c7",
+    "role": "driver_vcc",
+    "ic_supply_pin": "U1:VCC",
+    "cap_supply_pad": "C7:1",
+    "cap_return_pad": "C7:2",
+    "ic_return_pin": "U1:GND",
+    "max_loop_mm": 6.0,
+    "max_detour_ratio": 2.5
+  }],
+  "stages": [{"stage": "route", "id": "route"}]
+}
+```
+
+- HyperRoute connects `sense_pin` to a pad in `allowed_tap_pads`. A fixed track between
+  two pads does not make both pads permitted targets.
+  The router keeps a complete sense connection. It can extend a track or via
+  that connects only to the sense pad. When you add a load, the router keeps
+  the load track clear of the sense pad and the sense branch outside the tap area.
+- Use `zone_name` in `quiet_keep_away` to select a zone by name. If you also specify
+  `net`, the zone must match both filters. Other tracks on that net stay outside the rule.
+- A hard rule checks the trace width and the via diameter separately.
+  The router checks each layer that the via crosses. For a blind switch via,
+  the adjacent layer rule starts at the two ends of the via. For a soft rule,
+  the router adds a cost to paths that enter the specified area.
+- The audit checks tracks, arcs, vias, pads and copper in the refilled zones.
+  It reports `SenseTapViolation` if the first junction is too far from a permitted pad
+  or touches a pad in `forbidden_shared_load_pads`. The limit is `tap_radius_um`.
+  It reports `QuietZoneViolation` if the clearance is less than `min_clearance_um`.
+- Each `decoupling_loops` entry gives the shortest copper path for the supply and return.
+  The length includes the via barrels and the path around each hole in a plane.
+  The audit compares this length with the direct distance between pads.
+
+## Whole-channel differential-pair audit
+
+Use `--inspect-channel` to check a differential channel on a native `.kicad_pcb` board.
+Put each channel in the `channels` array of a version 1 pipeline plan.
+Specify the P and N pins for each leg in path order.
+Use `series_components` for capacitors and common-mode chokes.
+Use `mux_states` for the pin connections in each plug position.
+
+```bash
+hyperroute --input board.kicad_pcb --inspect-channel USB3_TX --plan plan.json --report channel.json
+hyperroute --input board.kicad_pcb --inspect-channel all --plan plan.json --report all_channels.json
+hyperroute --input board.kicad_pcb --inspect-channel channel-spec.json
+```
+
+Use only `--input`, `--plan` and `--report` with `--inspect-channel`.
+Without `--plan`, give the path to a channel JSON file.
+Without `--report`, the command sends JSON to standard output.
+The command does not change the board.
+
+For a board audit, use a separate command.
+The JSON report includes `diff_channels`. The HTML report shows the results for each channel and plug position.
+
+```bash
+hyperroute --pcb-in board.kicad_pcb --audit-board --plan plan.json --audit-json audit.json --report-html audit.html
+```
+
+The channel report (`schema_version: 1`) gives these results for each state.
+
+- The planar length difference, the difference with via barrels, the via counts and the total delay difference (`P - N`).
+  The code `unmodeled_package_delay` identifies each component without package delay data.
+- Each change of P/N polarity and the final polarity. Two changes restore the initial polarity.
+- The length of each ESD or test pad stub. The default limit (`max_stub_mm`) is `1.5 mm`.
+  The audit includes half the trace width in contact checks. A pad on the trunk has a stub length of `0 mm`.
+  A disconnected pad fails the connectivity and stub checks. It has no measured stub length.
+- The width compensation for uncoupled pad launches past `uncoupled_launch_limit_mm` (default `1.0 mm`).
+- The reference plane coverage of each leg after zone refill.
+
+The plugin plan format cannot store `channels`.
+
 ## Copper clearance
 
 To try a larger gap first, use a plan such as this one with `--plan`.
@@ -690,6 +968,28 @@ incomplete, pad by pad. The reasons and what to try:
 | connection dropped / net removed in the endgame | Its conflicts couldn't be settled. | As above; `--partial-negotiation` sometimes helps on 2-layer boards. |
 | time limit reached | Routing stopped at `--time-limit-s`. | A longer limit. |
 | removed by the exact clearance verifier | A router bug was caught before it reached your board. | Please report it, with the DSN. |
+
+### Check a track or a via before you route
+
+Use `hyperroute --input board.dsn --query-point "GND@5700,5000,F.Cu"` to check
+a track centre at (5700, 5000) µm on F.Cu. Use DSN axes and names. The check
+uses the net width. To check a through via at the same point and find other
+sites within 1 mm, use `--query-via-sites "GND@5700,5000,1000"` instead.
+The default grid pitch is 100 µm. Use `--grid-um` to change it.
+
+Read the JSON on standard output. For both commands, `status` and `blockers`
+describe the centre. A blocked centre can have legal sites nearby.
+Each blocker gives its kind, reason, net, pad, name and layer where available.
+Compare `distance_um` with `required_um` to see the clearance shortfall.
+Copper contact has zero gap. A negative distance indicates a point outside the
+outline or overlapping holes. Each entry in `sites` is a separate choice.
+The list includes the disk boundary and runs in order of increasing Y, then X.
+A zero radius checks the centre only.
+
+Check warnings on standard error. The result uses the geometry and rules in
+the DSN and the specified floors. A drill diameter of zero means that the DSN
+does not give a known drill size. Check the finished board with KiCad DRC.
+Neither command writes a session.
 
 ### Which nets are in the way: `--explain-unrouted`
 
@@ -786,6 +1086,81 @@ becomes `--class-clearance-um HV=2500 --class-width-um POWER=800`. A net with a 
 never necked down below it, so it may not reach a pad that is narrower than the floor: keep
 such a rule to the nets that need it.
 
+## Compare thermal edits in C++
+
+All temperatures are simulated. The report gives the decision 39 warning
+`simulation, not validated against a measurement`.
+Each edit starts with the same base board. The edit changes only the thermal model
+and, for copper weight and load, the coupled DC solution.
+The edit does not change the board file, the routes or the loop verdict.
+
+### Request an edit
+
+Use the C++ interface in `kr/place_route_loop.hpp`.
+This example uses a `kr::KiCadPcb` named `pcb` with a fitted part `U1`.
+The base load is 1 W. The example assumes that the rectangle is inside the board.
+
+```cpp
+kr::PlaceRouteLoopOptions options;
+auto& source = options.part_thermal_specs.emplace_back();
+source.ref = "U1";
+source.power_w = 1.0;
+auto& thermal = options.thermal_dc_options;
+thermal.thermal_edits = {
+    {"four vias", kr::ThermalViaArray{"U1", 2, 2, 300, 600}},
+    {"front fill", kr::ThermalCopperFill{"F.Cu", {1000, -5000, 5000, -1000}}},
+    {"heavy front", kr::ThermalCopperWeight{"F.Cu", 2.0}},
+    {"lower load", kr::ThermalPartLoad{"U1", 0.5}}
+};
+const auto result = kr::run_place_route_verify_loop(pcb, options);
+const auto json = kr::format_place_route_loop_json(result);
+```
+
+Give each edit a unique name. Use the layer names from the stackup.
+
+- For `ThermalViaArray`, specify the part, columns, rows, drill diameter and outer diameter.
+  Use micrometres for both diameters. The solver puts one through via at the centre of each array cell under the part.
+  The array must fit the footprint. The limit is 100000 vias per edit.
+- For `ThermalCopperFill`, specify the layer and the rectangle `{x_min, y_min, x_max, y_max}` in micrometres.
+  For the placement loop, reverse the sign of each KiCad Y coordinate before you order the limits.
+- For `ThermalCopperWeight`, specify the layer and its new weight in ounces per square foot.
+  One ounce per square foot gives 35 µm of copper.
+- For `ThermalPartLoad`, specify the part and its new power in watts.
+  Use an explicit base load of 0 W to include a probe.
+
+The added vias and fill transfer heat only. They do not connect nets.
+Check the clearances, electrical connections and fabrication limits separately.
+
+For a `kr::ThermalDcBoard`, use `kr::solve_coupled_thermal_dc(board, thermal)` with the same options.
+For heat paths alone, set `thermal.report_heat_paths = true` and omit the edits.
+With both options off, the JSON has no `thermal_analysis` field.
+
+### Read the report
+
+Check the base result first. Use the tables only if `thermal_analysis.error` is `null`.
+An analysis error clears both tables. The loop gives the data for its last thermal solve.
+
+Each row of `thermal_analysis.paths` gives the heat that leaves one part's footprint.
+The solver isolates that source. It excludes Joule heat and heat from other parts.
+The paths show the first heat transfer across the footprint boundary.
+They do not identify the final heat sink.
+
+| Heat path | JSON field | What the field includes |
+|---|---|---|
+| Vias (`vias`) | `barrel_w` | Via barrels and plated holes, with lead and bore conductance if applicable |
+| Lateral copper (`lateral_copper`) | `lateral_w` | Heat flow along the layer through copper and substrate |
+| Laminate (`laminate`) | `laminate_w` | Heat flow between layers through the dielectric |
+| Surface (`surface`) | `face_w` | Heat loss from the exposed faces under the part |
+| Fixed contacts | `fixed_w` | Heat flow to fixed-temperature cells inside the footprint |
+
+The five values in watts sum to `power_w` within the solver tolerance.
+For a positive load, divide each value by `power_w` to get its share.
+For a zero load, all five values are zero.
+
+Each row of `thermal_analysis.scenarios` gives the edit name and a list of parts.
+For each part, `avg_delta_c` and `max_delta_c` give the changes in mean and peak temperature rise in °C.
+The solver subtracts the base rise from the new rise. A negative value means that the part is cooler.
+
 ## Tips
 
 - **Big or dense boards:** set `--time-limit-s`. Negotiation gets 70% of it, settling the
@@ -802,6 +1177,13 @@ such a rule to the nets that need it.
   aside (`--repair-rounds`, 3 by default, 0 = off); a repair is kept only if the board then
   routes more connections and stays conflict-free. It has a work budget, so on big boards
   it stops early (a note says so) rather than doubling the routing time.
+- **Bounded shove.** Use `--shove` to try to close the last open connection on a net.
+  The router can move one or two new tracks by up to four grid cells. Existing copper stays in place.
+  This option is off by default. It uses only the remaining repair budget.
+  In `--report`, `shove.attempts` counts the combinations tried. Each combination adds one to
+  `verified_recoveries` or `rollbacks`. The `expansions` count includes failed searches.
+  These counts include each route stage that the plan keeps. Check the final connections in KiCad.
+  On the 29-board benchmark, `--shove` closed 0 extra connections (`70` attempts, `70` rollbacks, `0/29` new DRC violations), so it stays off by default.
 - **Joint repair.** The optional `--conflict-repair` pass tries routes for 5 to 20 nearby nets together.
   It runs after ordinary repair and cleanup. The default is off.
   The `conflict_repair` section of `--report` shows how many groups the solver tried (`zones`)
@@ -894,8 +1276,13 @@ The CLI reads `PowerDissipation` and `FYTA_POWER` footprint fields when loading 
 The thermal model uses the rectangular copper domain and the solver's default cooling assumptions.
 
 Omit `--report` to send JSON to standard output. The HTML shows both outer faces in board coordinates.
-The peaks and areas include inner layers. The maps show simulations without measurement validation.
-Exit code 4 indicates a board, case or solver error. No report is written for a failed simulation.
+The peaks and areas include inner layers. The maps show simulated temperatures.
+The JSON field `assumptions.validation_comparison` gives the [reference boards](../bench/sweeps/2026-12-20_item155-thermal-validation/README.md)
+and their signed errors in still air. A positive error means that the simulation gives a higher temperature than the reference.
+This comparison does not certify the temperature of a part on your board.
+Exit code 4 indicates a board, case or solver error. A failed simulation does not replace an earlier report.
+For an unknown field, the reader suggests a name if only one field differs by one edit.
+In this case, `--report` gives a JSON error with code `input.invalid`.
 Exit code 64 indicates a command error. Exit code 1 indicates a report write error.
 
 ### Power-rail V_min sign-off and sense-branch separation
@@ -927,6 +1314,198 @@ via wall thickness, temperature, and solver grid pitch. Finding codes:
 - `vmin.via_cluster_ampacity`: a parallel via cluster or its peak via exceeds its IPC-2152 barrel current limit.
 - `vmin.kelvin_sense_resistance`: a declared Kelvin-sense leg exceeds `max_sense_mohm`.
 
+### Input pin voltage limits in each power state
+
+A control pin can connect to a live rail before the local supply starts.
+Add the optional `pin_voltage_states` object to a case to compare declared input voltages with the limits of the pin.
+Use one list of checks for each of the states `startup`, `normal` and `shutdown`. You can omit a state.
+The report does not check an omitted state. A check uses only the bounds of its own state.
+
+```json
+"pin_voltage_states": {
+  "startup": [
+    {
+      "input": {"ref": "U1", "pin": "3", "min_uv": 3300000, "max_uv": 3300000},
+      "supply": {"ref": "U1", "pin": "1", "min_uv": 0, "max_uv": 3000000},
+      "reference": {"ref": "U1", "pin": "2"},
+      "drive": {"path": "direct_strap", "source": {"ref": "J1", "pin": "3"}, "state": "active"},
+      "maximum": {"uv": 6000000, "source": "Datasheet revision B, table 5"},
+      "above_supply": {"uv": 300000, "source": "Datasheet revision B, table 5"}
+    }
+  ]
+}
+```
+
+- Give all voltages as whole numbers of microvolts against the `reference` pad.
+- `input` is the pin with the limit. `supply` is the local supply pin of that part.
+- `maximum` is the fixed limit. `above_supply` is the permitted offset above the local supply. Give a `source` for each.
+- `drive.path` is `direct_strap` or `pull_up`. The `source` pad of a strap must be on the net of the input.
+- For a pull-up, `source` is a pad on the far net. Give the reference of the `resistor`.
+  Use `"load": "included"` only if the input bounds include all current into and out of the pin net.
+- `drive.state` is `active`, `inactive` or `unknown`. An inactive source is not at zero volts. Give its bounds.
+
+The check uses the lower of the two limits. The verdict is one of these values:
+
+- `pass`: the highest input is not above the limit at the lowest supply voltage.
+- `possible_excess`: only part of the declared range is above the limit.
+- `definite_excess`: the lowest input is above the limit at the highest supply voltage.
+- `unassessed`: data is missing. The `unassessed_reasons` list gives each reason.
+
+The input and supply bounds are independent, even if both pins share a net.
+Thus a supply tolerance wider than `above_supply` gives `possible_excess` for an input that is strapped to its own supply.
+
+`worst_margin_uv` is the limit at the lowest supply minus the highest input.
+`best_margin_uv` is the limit at the highest supply minus the lowest input. A negative margin is an excess.
+`limit_source` gives the source of the limit that sets `worst_margin_uv`. If both limits are equal, it is the fixed maximum.
+
+The results are in the `pin_voltage_limits` object of `vmin_signoff` and in the `V_min sign-off` section of the HTML.
+The field also starts the other checks of that section. `passed` is `false` unless each input check gives `pass`.
+A missing pad, an incorrect drive path or a repeated input pin in one state stops the case with exit code 4.
+The conditions are assumptions, not measurements. The check compares nets. It does not check that the copper is continuous.
+It does not predict damage.
+
+## Check an assembly variant
+
+Update the board from the schematic in KiCad 10. Save the board and the project together.
+The update puts the effective sheet and symbol overrides on each footprint.
+The audit reads the saved instance path and the footprint UUID. It does not change the pads or copper.
+The board must list the selected variant. If the project declares a variant list, it must also include that name.
+
+Export the BOM for the same revision and variant. Use the default CSV separators.
+For example, use these commands for variant A and revision C.
+
+```sh
+kicad-cli sch export bom --variant A --fields Reference,Value,Footprint,QUANTITY,DNP,MPN --labels Refs,Value,Footprint,Qty,DNP,MPN -o parts.csv unit.kicad_sch
+hyperroute --pcb-in unit.kicad_pcb --assembly-variant A --assembly-bom parts.csv --bom-variant A --bom-revision C --audit-json parts.json --report-html parts.html
+```
+
+For the base assembly, omit `--variant` and `--assembly-variant`.
+Use `--bom-variant ""` to check a base export. Use `--bom-revision ""` to check an empty revision.
+For a list without a BOM comparison, use `--assembly-list` or `--assembly-variant NAME`.
+If you use `--exclude-dnp` in KiCad, add `--bom-exclude-dnp` to the audit.
+This filter changes both export sets. It does not change the fit decision.
+
+Without the DNP filter, the audit needs the `DNP` column to check fit.
+A blank cell means fit. If the column is absent, the result is `unassessed`.
+
+Read `assembly_variant` in the JSON report or **Assembly parts** in the HTML report.
+Each part gives the source of its fields and flags. An explicit `no` overrides the base attribute.
+A manual part can appear in the BOM without a position row.
+
+The check expands lists such as `R1,R3-R5`. It compares each reference, value, footprint and manufacturer part number (MPN).
+Use the MPN field for the selected alternate. The check also accepts the field name `Manufacturer Part Number`.
+For each footprint or override, a nonempty `MPN` takes precedence over `Manufacturer Part Number`.
+
+The reports give SHA-256 digests of the input files.
+The standard CSV does not identify its source revision or variant. Supply the export identities to check them.
+
+The audit also checks optional `Revision`, `Variant` and `ExcludeDNP` columns on each row.
+Use an empty variant for the base and `true` or `false` for the filter.
+If an identity differs, the audit stops. Without these identities, the audit cannot detect a stale export with identical data.
+
+## Check pick-and-place coordinates
+
+Export a CSV for the same board and assembly variant. Keep the project next to the board.
+For a named variant, use the same name with KiCad `--variant` and HyperRoute `--assembly-variant`.
+
+```sh
+kicad-cli pcb export pos --format csv --units mm --use-drill-file-origin --bottom-negate-x --exclude-dnp -o unit.pos unit.kicad_pcb
+hyperroute --pcb-in unit.kicad_pcb --position-csv unit.pos --position-profile mm,all,drill,negate,all,include,exclude --audit-json positions.json --report-html positions.html
+```
+
+Supply all seven fields of `--position-profile` in this order. Separate the fields with commas.
+
+| Field | Values | KiCad export option |
+|---|---|---|
+| Units | `mm`, `in` | `--units` |
+| Side | `all`, `front`, `back` | For `--side both`, use `all`. |
+| Origin | `board`, `drill` | Use `board` for the page origin. Use `drill` for `--use-drill-file-origin`. |
+| Bottom X | `normal`, `negate` | Use `negate` for `--bottom-negate-x`. |
+| Footprint type | `all`, `smd` | Use `smd` for `--smd-only`. |
+| Through-hole pads | `include`, `exclude` | Use `exclude` for `--exclude-fp-th`. |
+| DNP parts | `include`, `exclude` | Use `exclude` for `--exclude-dnp`. |
+
+The position check uses the assembly flags for the variant and its own DNP policy.
+An explicit position exclusion always applies. A missing or unknown profile gives `unassessed`.
+The audit never selects a transform from the errors. It does not change the board or routes.
+
+Read `pick_and_place` in JSON or **Pick-and-place coordinates** in HTML.
+The match count includes rows with a wrong package or position. Check the status and each error.
+The exit code gives the separate verdict for the board.
+
+Row 1 is the header. Row 0 means that no source row exists.
+The object ID identifies the board footprint. An unknown reference gets a board ID without a location.
+
+The package name omits the library prefix. The audit uses the footprint anchor independently of the pad centroid.
+The signed error equals the CSV value in board coordinates minus the board value.
+Board Y increases down. The rotation error uses the shortest angle in degrees.
+
+Use fixed decimal notation with a maximum of nine decimal places.
+The check reports larger precision or an absolute value of 10 million or more as `unassessed`.
+For each decimal value, the limit is half a unit in the last printed place.
+For example, six decimal places in inches give a limit of 0.0000127 mm. An error at the limit passes.
+
+## Check vertical tool access
+
+Supply the board and its adjacent KiCad project. Select one side for each check.
+Use `--assembly-variant NAME` for a named variant. The default is the base assembly.
+
+```sh
+hyperroute --pcb-in unit.kicad_pcb --tool-access tools.json --audit-json order.json --report-html order.html
+```
+
+This example of `tools.json` specifies two parts and a fixed post.
+
+```json
+{
+  "side": "front",
+  "parts": {
+    "R1": {"outline_um":[9500,4500,10500,5500], "height_um":500,
+           "pickup_um":[10000,5000], "radius_um":1600, "gap_um":100, "tip_um":500},
+    "J1": {"outline_um":[11500,4500,12500,5500], "height_um":4000,
+           "pickup_um":[12000,5000], "radius_um":1700, "gap_um":100, "tip_um":4000}
+  },
+  "obstacles": {"Post":{"outline_um":[20000,4000,21000,6000], "height_um":5000}},
+  "before": [["R1","J1"]]
+}
+```
+
+Use integer micrometers. Use board X and Y coordinates on both sides.
+Specify each rectangular body as `[min_x,min_y,max_x,max_y]` and give its physical height above that face.
+Supply the actual outline. The check does not use a courtyard, a camera view or a model to estimate dimensions.
+The maximum absolute coordinate or dimension is 100000000 µm.
+
+Give each fitted part on that side a unique reference and a body.
+For a part already on the board, set `"fixed":true`. Use `obstacles` for other fixed bodies on that side.
+For each part to install, give the pickup point `[x,y]`, tool radius, minimum gap and lowest tip height.
+Height and radius must be positive. The minimum gap and tip height can be zero.
+The check skips DNP parts and parts on the other side. BOM and position export filters do not change fit.
+
+The tool moves along −Z for `front` and +Z for `back`.
+The cylinder extends from the tip away from the board.
+The larger of the radial and vertical gaps must equal or exceed the specified gap.
+A negative value indicates overlap. In this example, the tool for R1 overlaps J1 by 100 µm.
+Install R1 first. The tool for J1 can then pass above R1.
+
+Use optional `before` pairs to specify a partial order. Link consecutive steps to specify a complete order.
+Each pair must name two installation steps on the selected side.
+Read `tool_access` in JSON or **Vertical tool access** in HTML.
+The check replays each proposed order with all fixed bodies and each part already installed.
+A cycle, a fixed obstruction or incomplete data prevents an order.
+The result applies only to the specified dimensions and direction. The audit does not change the board.
+
+## Pin-1 marks and polarity
+
+Use `--audit-json` or `--report-html` with `--pcb-in`. The audit checks marks on both sides of the board.
+A dot or a `1` identifies pin 1. A diode bar or a `K` identifies the cathode.
+A pad number alone gives no polarity. The cathode can be on pad 1 or pad 2.
+
+The `semantic_silkscreen.polarity_decisions` list gives the pad name, schematic pin function (`pinfunction`), net, polarity and reason.
+The audit uses net polarity only for connector labels.
+If the sources conflict or give no polarity, the result is `unassessed`.
+This prevents a pass for this check and adds no DRC violation.
+Check the symbol and footprint against the component data sheet.
+
 ## Finding and refusal codes
 
 Find the name from the report in the first column. Use the reported net, layer,
@@ -935,6 +1514,53 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 
 | Code | Meaning | What the check measures | Usual correction |
 | --- | --- | --- | --- |
+| `SenseTapViolation` | The sense pin has no permitted connection to the load. | The first junction on the load copper, the distance to the permitted pad and the tap radius. | Connect the sense trace directly to a permitted pad. Keep it clear of the other load pads. |
+| `QuietZoneViolation` | Sense copper is too close to switch copper. | The edge clearance on the specified layers and the minimum clearance. | Move the sense trace or via outside the quiet zone. |
+| `pin_voltage.definite_excess` | All of the declared input range is above the limit. | Lowest input against the limit at the highest local supply, in microvolts. | Change the drive path or the power sequence, or add protection to the input. |
+| `pin_voltage.possible_excess` | Part of the declared input range is above the limit. | Highest input against the limit at the lowest local supply, in microvolts. | Get tighter bounds for this state or reduce the input voltage. |
+| `pin_voltage.unassessed` | The check lacks data for a verdict. | Fields of the check. The message gives each reason. | Supply the data in the reasons and repeat the check. |
+| `pin_voltage.drive_path_incomplete` | The path, its source or the pull-up resistor is missing. | The `drive` fields. | Specify the complete path to the input. |
+| `pin_voltage.drive_state_unknown` | The state of the source is unknown. | The `drive.state` field. | Find the state of the source for this power state. |
+| `pin_voltage.pull_up_load_unknown` | The load on a pull-up is unknown. | The `drive.load` field. | Calculate the input bounds with the load. Then set `load` to `included`. |
+| `pin_voltage.input_bounds_missing` | An input voltage bound is missing. | The `min_uv` and `max_uv` fields of `input`. | Supply both bounds, also for an inactive source. |
+| `pin_voltage.supply_pin_missing` | The local supply pin is missing. | The `supply` field. | Specify the supply pin of the part. |
+| `pin_voltage.supply_bounds_missing` | A local supply voltage bound is missing. | The `min_uv` and `max_uv` fields of `supply`. | Supply both bounds, also for a supply that is off. |
+| `pin_voltage.reference_missing` | The common reference pin is missing. | The `reference` field. | Specify the pad that is the reference for all voltages of the check. |
+| `pin_voltage.limit_missing` | One of the two limits is missing. | The `uv` fields of `maximum` and `above_supply`. | Get both limits from the data for the part. |
+| `pin_voltage.limit_source_missing` | A limit has no source. | The `source` fields of `maximum` and `above_supply`. | Name the document and table for each limit. |
+| `pin_voltage.part_not_fitted` | The input, supply, source or pull-up part is not fitted. | DNP flag of each part. | Check the assembly variant or specify the fitted path. |
+| `position.unassessed` | The check lacks reliable data. | Profile, board identity, reference and CSV fields. | Supply all conventions and correct the source data. |
+| `position.missing` | An expected reference is absent. | Assembly list after all filters. | Check the variant and export filters. |
+| `position.extra` | The board lacks this reference. | CSV reference. | Check the board revision. |
+| `position.duplicate` | The file repeats a reference. | CSV row and reference. | Remove the duplicate row. |
+| `position.excluded` | The export contains an excluded part. | Position flag, DNP and profile filters. | Check the stated exclusion. |
+| `position.package` | The package differs. | Footprint name without the library prefix. | Check the part and variant. |
+| `position.side` | The board side differs. | Top or bottom copper layer. | Check the footprint side. |
+| `position.x` | The X error exceeds the limit. | Anchor X in mm. | Check units, origin and bottom X convention. |
+| `position.y` | The Y error exceeds the limit. | Anchor Y in mm. | Check units and origin. |
+| `position.rotation` | The angle error exceeds the limit. | Shortest angular difference in degrees. | Check the footprint rotation. |
+| `thermal_contact.unconfirmed` | A heatsink or chassis contact is not mechanically confirmed. | Contact `confirmed` flag in `ThermalContactSpec`. | Confirm the mechanical mount and set `confirmed` to `true`, or leave the contact at zero cooling credit. |
+| `thermal_contact.gap_blocked` | A heatsink or chassis contact is blocked or has an unfilled air gap. | Contact `blocked` flag, `gap_mm`, `gap_filled_by_tim`, and `tim_thickness_mm`. | Remove the gap obstruction or specify a confirmed TIM pad at least as thick as `gap_mm`. |
+| `thermal_contact.zero_overlap` | A heatsink or chassis contact has zero declared or in-board overlap area. | Declared `overlap_area_mm2` and geometric overlap with active board copper. | Specify a positive overlap area that intersects the target board face or component case. |
+| `thermal_contact.partial_overlap` | A contact covers only part of the component case or board region. | Ratio of declared overlap area to total package case or active board region area. | Verify the partial pad geometry; convection and radiation remain active only on the uncovered area. |
+| `thermal_contact.uncertain_geometry` | A contact has uncertain mounting geometry or extends past the target area. | Explicit `uncertain_geometry` flag and declared area against active board or case area. | Measure the actual pad footprint and confirm that the contact stays inside the board outline. |
+| `thermal_contact.curve_extrapolated` | A shared heatsink heat load lies outside the rated curve range. | Solved sink heat flow against the minimum and maximum rated power points `[Q_min, Q_max]`. | Supply rated `R_sa(Q)` data covering the operating power; the solver clamps `R_sa` to the nearest endpoint. |
+| `thermal_contact.lumped_chassis_limit` | A chassis sink uses one isothermal node without wall spreading gradients. | Sink kind set to `LumpedChassis`. | Treat the chassis temperature as a lumped estimate and verify enclosure wall gradients separately. |
+| `thermal_contact.invalid_units` | A sink or contact declares an unsupported unit string. | Unit declarations against `W`, `K/W` (`C/W`), `C`, `mm`, `W/(m*K)` (`W/mK`), and `mm2` (`mm^2`). | Convert all contact and heatsink inputs to the required SI and board units. |
+| `thermal_contact.invalid_parameter` | A sink or contact specifies an invalid numerical, layer, or identifier value. | Finite positive resistance, thickness, conductivity, area, strictly increasing curve power, outer layer, and unique IDs. | Correct the reported sink or contact parameter before running the thermal solver. |
+| `thermal_contact.airflow_deferred` | A heatsink specification requests non-zero forced airflow velocity. | Sink `airflow_m_per_s` against zero for natural-convection curves. | Set `airflow_m_per_s` to `0.0` for natural convection; forced-airflow curves are deferred to Plan Item 154. |
+| `thermal_contact.missing_target` | A contact references an unknown sink ID or a component without a case node. | Contact `sink_id` and `part_ref` against declared sinks and packages with `theta_jb` and `theta_jc`. | Define the referenced sink ID and supply both `theta_jb` and `theta_jc` for `CaseTop` contacts. |
+| `tool.before` | Install the target first. | Signed gap to the other part and the required gap in µm. | Install the target before the other part. |
+| `tool.fixed` | A fixed body blocks the tool. | Signed gap to the fixed body and the required gap in µm. | Check the tool dimensions and fixed body. |
+| `tool.cycle` | The order contains a cycle. | A closed sequence of constraints. | Check the specified order and tool radius. |
+| `tool.unassessed` | The check lacks reliable data. | Part identity, side, body dimensions and tool parameters. | Supply unique references and complete dimensions. |
+| `assembly.unassessed` | Evidence is missing or ambiguous. | Identity, fields, references and CSV structure. | Supply the missing data or correct the ambiguity. |
+| `assembly.duplicate` | A reference occurs more than once. | All references after range expansion. | Remove the duplicate from the BOM. |
+| `assembly.quantity` | The quantity is incorrect. | Reference count for the row. | Correct the group or quantity. |
+| `assembly.missing` | A part is absent from the BOM. | Board references after the export filters. | Check the variant and export the BOM again. |
+| `assembly.extra` | The BOM has an unexpected part. | Unknown or excluded references. | Check the export filters and board revision. |
+| `assembly.alternate` | The part data differs. | Value, footprint and MPN for the reference. | Check the alternate part and update the board. |
+| `assembly.fit` | The DNP flags differ. | The DNP column and the effective fit state. | Check the variant overrides. |
 | `input.read` | HyperRoute could not read an input. | File access and the read result for the specified object. | Check the path, file and read permissions. |
 | `input.invalid` | HyperRoute read the input but could not use its contents. | The reader or input check rejected the data. | Use the message to correct the file format or data. |
 | `operation.failed` | A processing step failed. | The result of the specified operation or its internal check. | Read the message. Correct the cause and run the operation again. |
@@ -957,6 +1583,13 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `preflight.stack` | The copper layers or stackup are invalid. | An even count of at least two layers from `F.Cu` to `B.Cu`, matching stackup order and positive specified copper thicknesses. | Correct the layer list, order or thickness in Board Setup. |
 | `preflight.unconnected-pin` | A numbered copper pad has no net. | The pad has no net name and no positive net number. | Check the pin in the schematic. Update the board if the pin needs a net. |
 | `preflight.utilisation` | The courtyards on one side need more area than the board has. | Sum of the footprint courtyard areas on that side against board area less cutouts. | Check the courtyard sizes. Move parts to the other side or increase the board area. |
+| `preflight.unmatched-dru-selector` | A selector in `.kicad_dru` matches no board net. | The check counts nets that match the specified name, class or differential pair before negation. | Check the selector and the full names of the proposed nets. |
+| `preflight.unmatched-netclass-pattern` | A pattern or assignment in `.kicad_pro` matches no board net. | The check compares the pattern or exact name with each board net. | Check the initial `/` and the sheet path against the proposed names. |
+| `rule_coverage.shadowed-netclass-pattern` | Earlier patterns match all nets of this pattern. | The check counts the nets that only the new pattern adds. | Check the earlier patterns before you remove a duplicate. |
+| `rule_coverage.unused-net-class` | No board net uses this class. | The check counts nets in each declared class except `Default`. | Check the class assignments and patterns in the project. |
+| `net_name` | The selector specifies a net name. | The check compares the pattern with full board net names. | Check the sheet path and the net name. |
+| `net_class` | The selector specifies a net class. | The check compares the pattern with the classes of each board net. | Check the class name and the nets in that class. |
+| `diff_pair` | The selector specifies a differential pair. | The check compares the pattern with the pair name and the names of its two nets. | Check the pair name and the names of both nets. |
 | `orphan_stub` | A track has a free end. | Length of the segment with the unconnected end. | Connect the end to its target or remove the unused segment. |
 | `redundant_loop` | A segment closes a loop on one net. | Length of the segment that closes the loop. | Check the current path. Remove the segment if the loop is unnecessary. |
 | `acute_acid_trap` | Two tracks form a sharp copper corner. | Angle at the junction in degrees against the minimum. | Change the approach angle or move the junction. |
@@ -964,9 +1597,14 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `dangling_via` | A via connects fewer than two layers. | Number of layers with a copper connection. | Connect the missing track or remove the unused via. |
 | `long_off_grid_segment` | A long track misses the grid or its direction is not a multiple of 45°. | End point offset from the grid or angular error in degrees. | Align the ends with the grid or change the track direction. |
 | `awkward_pad_entry` | A track enters an SMD pad at an angle or near a corner. | Angle from the pad axis and position of the entry point. | Route the track towards the pad centre along a pad axis. |
+| `HiddenPin1Marker` | The body or a solder pad hides the mark. | Mark position against the body and exposed pads. | Move the mark outside the body and clear of the pads. |
+| `MissingPin1Marker` | The part has no orientation mark. | Marks on the assembly side near the part. | Add a visible mark for pin 1 or the specified terminal. |
+| `MisplacedPin1Marker` | The mark does not identify the correct pin. | Distance from the mark to the target and other pins. | Move the mark closer to the correct pin. |
+| `PolarityLabelMismatch` | A connector label is incorrect or ambiguous. | Terminal polarity and the difference in distance to two pads on different nets (0.5 mm limit). | Check the nets and move the label to the correct terminal. |
 | `mounting_hole_clearance` | Copper is too close to a mounting hole. | Gap from the hole edge to the copper against the minimum. | Move the copper or increase the zone exclusion around the hole. |
 | `solder_mask_hazard` | An opening can expose other copper or the strip of mask between openings is too narrow. | Opening clearance or width of the mask strip against the minimum. | Adjust the openings or increase the copper spacing. |
 | `silkscreen_hazard` | A mark is too close to a pad. | Gap from the mark to the pad against the minimum. | Move the mark away from the pad. |
+| `pour_intrusion` | A track, arc or via on another net enters a power or ground pour. | Length of the centerline inside the pour. A via or an overlap at the track edge alone gives zero length. | Move the copper clear of the pour. Refill the zone and check the return path. |
 | `plane_void` | A track crosses a gap in its reference plane. | Length of the gap outside antipads against the minimum gap length. | Route over continuous reference copper or restore the fill. |
 | `plane_net_split` | The reference net changes along a track. | Net names on each side and length of the gap, which can be zero. | Keep the track above one continuous reference net. |
 | `no_reference_copper` | The selected reference layer has no filled reference polygon. | Reference layer and length of the affected segment. | Check the reference layer assignment and refill its zones. |
@@ -1022,6 +1660,7 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `backdrill_cuts_copper` | The backdrill removes a required connection. | Layers with copper contacts against the remaining barrel. | Stop before the first required contact. |
 | `stub_span` | Too many unused via layers remain. | Longer unused barrel span against the layer limit. | Change the span or use a permitted backdrill. |
 | `stub_length` | The unused via barrel is too long. | Unused layer steps times dielectric thickness against the length limit. | Shorten the stub and check the stack data. |
+| `invalid_channel_array` | The placer cannot use the specified channel array. | Member references, role count, locks, permitted sides and rotations. | Check the reported part or role. Correct the array definition or select a permitted pose. |
 | `no_board_outline` | No usable outline is available for placement. | Presence of a board boundary. | Close the outline on Edge.Cuts and check the import. |
 | `outside_board_outline` | A footprint extends beyond the board. | Placement geometry against the outline. | Move the footprint inside the outline. |
 | `footprint_keepout_collision` | A footprint enters a placement keepout. | Footprint overlap with the restricted area. | Move the footprint clear of the keepout. |
@@ -1032,6 +1671,7 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `hard_fence_violation` | Placement violates a mandatory block constraint. | Containment, exclusion or minimum distance between blocks. | Correct the block membership or position. |
 | `locked_part_moved` | A fixed or locked part has moved. | Position, angle and board side against the reference. | Restore the original placement. |
 | `clearance_violation` | Pads on different nets are too close. | Gap between pad edges against the larger net clearance. | Increase the distance between the pads. |
+| `missing_copper` | A movable connector has no copper pads. | Copper pad count for the specified edge rule. | Correct the footprint or set the connector edge to `none`. |
 | `unresolved_ref` | A floorplan reference matches no part. | Exact reference lookup. | Correct the reference designator. |
 | `unresolved_glob` | A reference pattern matches no part. | Number of matching references. | Correct the pattern. |
 | `unresolved_sheet` | A sheet selector matches no part. | Number of parts on the named sheet. | Check the sheet name and membership. |
@@ -1101,6 +1741,59 @@ python3 tools/kicad_roundtrip.py run my_board.kicad_pcb out/ build/hyperroute
 This strips a copy of the board, routes it, imports the result and runs `kicad-cli pcb drc`. It
 prints a JSON summary with the number of new DRC violations, which should always be 0. Your
 board file is never modified.
+
+### Check foreign copper in a power pour
+
+Run a read-only audit on the saved board.
+
+```bash
+hyperroute --pcb-in stage.kicad_pcb --audit-json audit.json --report-html audit.html
+```
+
+Read `hygiene.pours` in the JSON file or **Power pours** in the HTML report.
+The audit selects power and ground nets, layers of type power and nets with a declared current.
+Each row identifies the zone by index (from zero), net and copper layer.
+
+The audit uses the saved fill on that layer. It checks each island and excludes the holes.
+If the layer has no saved fill, the audit uses the zone outline.
+It excludes cutouts, higher-priority zones on other nets and rule areas that prohibit copper pours.
+The outline cannot predict the clearance gaps that KiCad will make.
+Refill the zones in KiCad and save the board before the final check.
+
+- `intrusions` counts each foreign track, arc or via once per zone layer.
+  A via counts only on layers in its span. A clearance gap alone does not count.
+- `length_inside_um` gives the total length of track and arc centerlines inside the pour.
+  A via or a track edge alone adds no length.
+- `cut` means that a centerline crosses from boundary to boundary.
+  This flag alone does not prove that the net is open. Check the return path.
+
+For a net with two pads, add `--net-current VCC:2A` to specify the current.
+For more pads, specify the source and load in `--currents-file`.
+
+```json
+{"connections":[{"net":"VCC","current_a":2,"from":"J1-1","to":"U1-3"}]}
+```
+
+Each `cross_sections` entry gives the estimated minimum copper section in mm² for that path.
+The DC solver uses the same grid, zone geometry and parallel paths for both cases.
+It subtracts foreign copper from the selected zone layer in the second case. It uses chords for arcs.
+The model does not restore clearance gaps in a saved fill or simulate a KiCad refill.
+
+For a cut, the cell size is at most one third of the narrowest track or arc width at a cut.
+A small width on a large board can exceed the cell limit.
+Zero means that the grid has no connected path. If a value is null, read `error`.
+An empty list means that the net has no specified current.
+
+### Check long detours
+
+Use `--report route.json` to inspect `detours.connections`.
+A flag means that the track exceeds three times the pad-centre distance or uses more than two vias.
+Use `--detour-ratio` and `--detour-vias` to change these limits.
+A missing path has no length or via count. A zero pad-centre distance gives no ratio.
+
+Add `--detour-retry` to try shorter paths on complete nets after verification.
+A flagged path must lose length or vias. No measured path can get longer, gain a via or lose its connection.
+A shorter path can still have a flag. Check the imported board with KiCad.
 
 ### Check the return path at a signal via
 
@@ -1235,3 +1928,57 @@ deterministic IPC-2152 multi-via cluster at the inductor pad.
 After zone refill, the audit measures surviving copper neck width between required
 terminals against `min_neck_um` and rolls back to the pre-pour board on failure.
 Default routes do not change when `--power-stage-pours` is off and `zone_families` is empty.
+
+## Rated heatsinks and explicit chassis contacts
+
+HyperRoute supports opt-in case-top (`CaseTop`) and outer-face board (`BoardRegion`) contacts
+linked to shared heatsinks or lumped chassis nodes (`include/kr/thermal_contacts.hpp`).
+All reported temperatures are simulation results and are not validated against hardware measurements.
+
+### Contact rules
+
+- Supply each contact with `confirmed = true` to enable cooling credit. An unconfirmed contact,
+  blocked contact, unfilled air gap (`gap_mm > 0` without a thick enough TIM pad), or zero overlap
+  earns `0 W` of cooling credit and masks no surface area.
+- Specify the interface path with direct thermal resistance (`K/W`), TIM parameters (`mm`,
+  `W/(m*K)`, `mm2`), or both in series.
+- Specify each heatsink with either a constant `R_sa` (`K/W`) or a strictly increasing natural-convection
+  curve `[(power_w, r_sa_k_per_w), ...]` and an explicit ambient or enclosure temperature (`C`).
+  Forced-airflow curves are deferred to Plan Item 154.
+- Active contacts mask the covered area fraction so convection and radiation are counted at most once.
+- Removing `thermal_contacts` or passing an empty configuration restores the base model bit-for-bit.
+
+### Documented assembly fixtures
+
+The test suite (`tests/test_thermal_contacts.cpp`) and factory helpers provide two clean-room
+assembly fixtures built from published primary-source datasheet parameters:
+
+1. **Shared TO-220 natural-convection heatsink (`make_documented_dual_to220_sink_config`)**:
+   two TO-220 power devices (`Q1`, `Q2`, `R_jc = 1.4 K/W`, `R_jb = 20.0 K/W`, `100 mm2` tab face)
+   mounted through Henkel Bergquist Sil-Pad 900S (`t = 0.229 mm`, `k = 1.6 W/(m*K)`,
+   `R_tim = 1.43125 K/W`) to a Boyd/Aavid 529802B02500G natural-convection extruded heatsink curve
+   (`[(1 W, 5.2 K/W), (5 W, 4.4 K/W), (10 W, 3.8 K/W), (20 W, 3.2 K/W)]` at `25 C` ambient).
+2. **Board-to-chassis pad (`make_documented_chassis_contact_config`)**:
+   a bottom-layer copper contact through Henkel Bergquist Gap Pad TGP 1500 (`t = 1.0 mm`,
+   `k = 1.5 W/(m*K)`) to a lumped aluminum enclosure node (`R_sa = 2.5 K/W`, `enclosure_c = 40 C`),
+   which emits `thermal_contact.lumped_chassis_limit` to state the isothermal wall assumption.
+
+## Gate-drive and switching-return loops
+
+Use `gate_loops` in a routing plan. Specify the driver output in `drive_net` and the
+return in `return_net`. Use the switching node (for example, `SW`) for the high side.
+Use the ground return for the low side. For a series resistor, also specify
+`series_resistor_ref` and the net from the resistor to the gate in `gate_net`.
+The plugin plan format cannot store these constraints.
+
+The router routes the return first. It tries to keep the drive within
+`max_separation_um`. Set `same_layer_only` to request one signal layer that the
+drive pads can use. If the corridor blocks a connection, the router can relax the
+corridor and then the layer restriction. Check the audit after you refill the zones.
+
+Read `signal_integrity.check_gate_loops`, `gate_loops` and `gate_loop_hazards` in
+the JSON report or **Gate-Drive and Switching-Return Loops** in the HTML report.
+For a `GateLoopHazard`, check the loop area (`loop_area_mm2`) and maximum separation
+(`max_separation_mm`). The audit uses a pour only between contacts on the return path.
+If the drive changes layers, check `driver_return_via_mm` and `fet_return_via_mm`.
+A return via must connect the applicable layers at each end.

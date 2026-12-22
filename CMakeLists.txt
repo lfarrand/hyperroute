@@ -27,6 +27,7 @@ endif()
 add_library(kr_core STATIC
   src/sexpr.cpp
   src/geometry.cpp
+  src/exact_geometry.cpp
   src/board.cpp
   src/board_input.cpp
   src/cross_format.cpp
@@ -43,16 +44,27 @@ add_library(kr_core STATIC
   src/placement_reuse.cpp
   src/diff_pair_router.cpp
   src/diff_pair_inspector.cpp
+  src/diff_channel_audit.cpp
   src/diff_pair_tuner.cpp
   src/current_sizing.cpp
   src/current_infer.cpp
   src/part_data.cpp
+  src/thermal_airflow.cpp
+  src/thermal_contacts.cpp
   src/thermal_dc.cpp
+  src/thermal_validation.cpp
   src/dc_cases.cpp
+  src/pin_voltage_limits.cpp
   src/vmin_signoff.cpp
+  src/sense_tap.cpp
   src/length_match.cpp
+  src/channel_arrays.cpp
   src/placer.cpp
+  src/semantic_silkscreen.cpp
   src/antipad_sliver_audit.cpp
+  src/tool_access_audit.cpp
+  src/assembly_variant.cpp
+  src/pick_and_place_audit.cpp
   src/assembly_placement_audit.cpp
   src/commutation_loop.cpp
   src/board_audit.cpp
@@ -95,17 +107,23 @@ add_library(kr_core STATIC
   src/teardrops.cpp
   src/bus_guidance.cpp
   src/bus_router.cpp
+  src/gate_loop.cpp
   src/existing.cpp
   src/verify.cpp
   src/smooth.cpp
+  src/widen_kept.cpp
+  src/route_quality.cpp
+  src/route_tidy.cpp
   src/clearance_metrics.cpp
   src/ses_reader.cpp
   src/ses_writer.cpp
   src/checkpoint.cpp
   src/live_view.cpp
   src/live_view_3d.cpp
+  src/doctor.cpp
   src/cli.cpp
   src/preflight.cpp
+  src/rule_coverage.cpp
   src/zone_signature.cpp
   src/input_referee.cpp
   src/workflow_parity.cpp
@@ -115,6 +133,13 @@ configure_file(include/kr/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/k
 target_include_directories(kr_core PUBLIC include ${CMAKE_CURRENT_BINARY_DIR}/generated PRIVATE src)
 find_package(Threads REQUIRED)
 target_link_libraries(kr_core PUBLIC Threads::Threads)
+set(KR_TEST_HASH_SALT "" CACHE STRING "Test only: perturb router hash tables (1 or 2)")
+if(NOT KR_TEST_HASH_SALT STREQUAL "")
+  if(NOT KR_TEST_HASH_SALT MATCHES "^[12]$")
+    message(FATAL_ERROR "KR_TEST_HASH_SALT must be 1 or 2")
+  endif()
+  target_compile_definitions(kr_core PUBLIC KR_TEST_HASH_SALT=${KR_TEST_HASH_SALT})
+endif()
 if(WIN32)
   target_link_libraries(kr_core PRIVATE ws2_32)
 endif()
@@ -287,6 +312,11 @@ if(KR_MIMALLOC)
 endif()
 install(TARGETS hyperroute RUNTIME DESTINATION bin)
 
+if(KR_BUILD_TESTS OR KR_FUZZ)
+  add_executable(fuzz_kicad_pcb fuzz/fuzz_kicad_pcb.cpp)
+  target_link_libraries(fuzz_kicad_pcb PRIVATE kr_core)
+endif()
+
 if(KR_BUILD_TESTS)
   enable_testing()
   if(KR_GPU2_SCREEN)
@@ -322,5 +352,6 @@ if(KR_FUZZ)
   # it UBSan prints a report and the harness carries on and exits 0.
   target_compile_options(kr_core PRIVATE -fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=undefined)
   target_link_options(kr_core PUBLIC -fsanitize=address,undefined)
+  target_compile_options(fuzz_kicad_pcb PRIVATE -fsanitize=address,undefined -fno-sanitize-recover=undefined)
   add_subdirectory(fuzz)
 endif()

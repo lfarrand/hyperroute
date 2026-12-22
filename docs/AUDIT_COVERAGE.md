@@ -1,23 +1,23 @@
 # Item 142. Electrical and manufacturing checks
 
 The first table follows the [eleven recommendations in REPORT-04](research/parallel-deep-research-2026-12-16/REPORT-04-si-pi-emc-constraints.md#synthesis).
-The source lines refer to [main at 3d9e25e4](https://github.com/lfarrand/hyperroute/tree/3d9e25e4a27f0f474f31b414ab2ac23fc8fdc1dc) on 21 December 2026.
+The source lines refer to [main at 107efbb9](https://github.com/lfarrand/hyperroute/tree/107efbb9bebcaf6d54651d30525855e01b24b853) on 22 December 2026.
 
 Source files are in `src/`. Test files are in `tests/`. The last column gives proposals for Lee.
 The synthetic examples show what each check can detect. They do not certify a board.
 
 | Rank and check | Source | Evidence | Limit or proposal |
 |---|---|---|---|
-| 1. Constraint profiles | `routing_plan.cpp:2653` | `test_routing_plan.cpp:415` rejects bad versions. The tier fixture accepts a preset and rejects a revision object. | Give each limit a source, units, scope and role in a new profile item. |
-| 2. Reference planes | `board_audit.cpp:1243` | `test_reference_transition.cpp:52,261` checks both reference islands and capacitor connections. Item 140 records [29 boards](RETURN_VIA_AUDIT.md). | Unknown fill or stack data can prevent a result. Measure the local return detour around obstacles separately. |
-| 3. Pin order and delay | `pin_audit.cpp:215` | `test_pin_constraints.cpp:137,183,230` checks fly-by taps, tees, stars and barrels. Item 141 checks final copper. | The DSN estimate assumes FR4. Add package delays before a timing decision. |
+| 1. Constraint profiles | `routing_plan.cpp:3326` | `test_routing_plan.cpp:520` rejects bad versions. The tier fixture accepts a preset and rejects a revision object. | Give each limit a source, units, scope and role in a new profile item. Item 263 does this for the process profiles only. |
+| 2. Reference planes | `board_audit.cpp:1247` | `test_reference_transition.cpp:52,261` checks both reference islands and capacitor connections. Item 140 records [29 boards](RETURN_VIA_AUDIT.md). | Unknown fill or stack data can prevent a result. Measure the local return detour around obstacles separately. Item 308 adds exact arcs and capacitor values. |
+| 3. Pin order and delay | `pin_audit.cpp:215` | `test_pin_constraints.cpp:137,183,230` checks fly-by taps, tees, stars and barrels. Item 141 checks final copper. | The DSN estimate assumes FR4. Item 312 adds the physical stackup. Add package delays before a timing decision. |
 | 4. Residual stub | `via_spans.cpp:293` | `test_via_spans.cpp:906` checks backdrill. Two unused steps exceed 350 µm at 200 µm per step and pass at 175 µm. | Without thickness the physical limit gives no warning. Use actual layer heights and drill tolerance in a new item. |
-| 5. Fabricator limits | `fab_profile_audit.cpp:1450`, `board_audit.cpp:4161` | `test_fab_profile_audit.cpp:151,390` checks dated profiles, annular rings, drills and pads. The drill fixture accepts both ring widths. | Items 115 and 190 cover layer selection and dated capabilities. Confirm the service revision, finish and finished hole convention with the supplier. |
-| 6. Insulation | `region_infer.cpp:3092` | `test_region_infer.cpp:599` checks a placement margin. The surface gap fixture changes 0.3 mm to 3 mm without an insulation warning. | Add separate air and surface paths across slots. Require an approved standard, voltage, material and pollution class. |
-| 7. Parallel runs | `diff_pair_inspector.cpp:800` | `test_diff_pair_inspector.cpp:836` separates pair coupling from impedance. The single-ended fixture changes overlap from 20 mm to 2 mm. | Add exposure limits by layer, gap, victim and aggressor for single-ended nets. |
-| 8. Near-end and far-end crosstalk | `diff_pair_inspector.cpp:1645` | `test_diff_pair_inspector.cpp:415,1352` checks the deferred state and JSON. | Compare a numerical model with measured coupons at known edge rates and terminations before a voltage limit. |
-| 9. Power loops | `teardrops.cpp:2777`, `board_audit.cpp:5480` | `test_commutation_loop.cpp:322` compares three layouts. The decoupling fixture keeps a 6 mm supply path with 8 mm and 28 mm returns. | Measure the capacitor return path separately. Partial inductance alone cannot establish network impedance. |
-| 10. Corners and balance | `board_audit.cpp:3147,5396,5486` | `test_audit_report.cpp:225` checks corner radii. Half the bottom fill changes the zone signature without a balance warning. | Add window and layer copper fractions and compare thermal contacts at opposite pads. Treat missing fills as unknown. |
+| 5. Fabricator limits | `fab_profile_audit.cpp:1450`, `board_audit.cpp:4519` | `test_fab_profile_audit.cpp:151,390` checks dated profiles, annular rings, drills and pads. The drill fixture accepts both ring widths. The pad fixture changes a rotated surface pad from 0.4 mm to 0.2 mm without a fault. | Items 115 and 190 cover layer selection and dated capabilities. Confirm the service revision, finish and finished hole convention with the supplier. Add a minimum surface pad width to item 263 with a dated process limit. No dated limit is available now. |
+| 6. Insulation | `region_infer.cpp:3092` | `test_region_infer.cpp:599` checks a placement margin. The surface gap fixture changes 0.3 mm to 3 mm without an insulation warning. | Item 246 records the standard, voltage, material and pollution class. Item 247 adds separate air and surface paths across slots. |
+| 7. Parallel runs | `diff_pair_inspector.cpp:801` | `test_diff_pair_inspector.cpp:836` separates pair coupling from impedance. The single-ended fixture changes overlap from 20 mm to 2 mm. | Add exposure limits by layer, gap, victim and aggressor for single-ended nets. |
+| 8. Near-end and far-end crosstalk | `diff_pair_inspector.cpp:1647` | `test_diff_pair_inspector.cpp:415,1352` checks the deferred state and JSON. | Compare a numerical model with measured coupons at known edge rates and terminations before a voltage limit. |
+| 9. Power loops | `teardrops.cpp:2777`, `board_audit.cpp:5840` | `test_commutation_loop.cpp:322` compares three layouts. The decoupling fixture keeps a 6 mm supply path with 8 mm and 28 mm returns. | Measure the capacitor return path separately. Partial inductance alone cannot establish network impedance. |
+| 10. Corners and balance | `board_audit.cpp:3505,5755,5857` | `test_audit_report.cpp:227` checks corner radii. Half the bottom fill changes the zone signature without a balance warning. | Item 269 adds window and layer copper fractions. Compare thermal contacts at opposite pads separately. Treat missing fills as unknown. |
 | 11. Board edge and via fence | `router_grid.cpp:999` | `test_power_planes.cpp:884` checks plane connections. A fence interval of 7 mm instead of 4 mm gives no hygiene fault. | Add a frequency-specific edge and fence check on a named reference. Compare field scans before a pitch limit. |
 
 Run `kr_tests "[item142]"` for the gap fixtures and the additional controls.
@@ -26,12 +26,16 @@ The [board audit cases](../tests/test_board_audit.cpp) use test dimensions. Do n
 ## Evidence by check
 
 Run `python3 tests/python/test_checks.py` from the repository root.
-The test compares this list with the source and all 147 codes in the [guide](USER_GUIDE.md).
+The test compares this list with the source and all codes in the [guide](USER_GUIDE.md).
+To add a row, read the case that makes the fault and the case that passes. Put each new identifier in the first column in backticks.
+Then run the test. It names each missing or unknown identifier and each reference that does not match exactly one case.
+
 Some codes identify an object, a refusal or an input error. The list includes these codes to detect changes in scope.
 It also covers public audit functions, board report fields (`@`) and checks without a guide code.
 
 A reference such as `board_audit:whole-board SI` gives the file `tests/test_board_audit.cpp` and a unique part of the case name.
 A Python reference starts with `py/` and uses `tests/python/test_*.py`.
+The `py/fab_output_check` cases need a built router. Set `HYPERROUTE_BIN` to its path. Without the router the cases are skipped, and `ctest` does not run this file.
 “Same” uses the fault case for both inputs. “Fault” and “Clean” in the report column refer to those cases.
 
 JSON and HTML indicate the formats that the case checks. API indicates a result in memory without a separate report assertion.
@@ -59,6 +63,8 @@ A clean control applies only to the check in its row. Skipped, unknown and unass
 | Text height and text under a part | `workflow_parity:SilkscreenHazard` | `board_audit:Silk text` | JSON/HTML Clean | The two text checks share the silk code. |
 | Witness position `@finding_witnesses` `board-probe.location` | `finding_locations:off-board probes` | `finding_locations:coincident objects` | JSON/HTML `finding_locations:off-centre board` | Stale geometry cannot identify an object safely. |
 | Eligibility and rollback `audit_board` `@verdict` `@gate_history` | `audit_report:gated hygiene` | Same | JSON/HTML `audit_report:JSON escaping` | The verdict can omit advisory failures. Check the list of omitted checks. |
+| Pair delay, polarity and stubs along a channel `audit_diff_channels` `@diff_channels` | `diff_channel_audit:RoutingPlan channels schema` | Same | JSON/HTML Fault | The plan must declare each channel. An unknown package delay stays unmodeled. |
+| Copper of another net in a pour `audit_pour_intrusions` `pour_intrusion` | `board_audit:a track crosses the pour` | `board_audit:arc rim marker` | JSON/HTML `board_audit:compare min-cut` | An overlap at the track edge gives zero length. The cross-section comparison is a simulation and needs a declared current. |
 
 ### Power and electrical intent
 
@@ -82,6 +88,19 @@ A clean control applies only to the check in its row. Skipped, unknown and unass
 | Copper weight | `workflow_parity:2 oz copper advisory` | Same | API Fault | Advisory copper weight does not override the rule floor. |
 | Foreign pour penetration `audit_foreign_pour_via_piercing` | `workflow_parity:foreign-pour via` | Same | API Fault | The cost applies to foreign copper only. |
 | Narrow power runs | `workflow_parity:joined power-net` | `board_audit:IMU spacing` | API Fault | A narrow run can have an alternate path. |
+| Gate drive loop `audit_gate_loops` `@check_gate_loops` `@gate_loops` `@gate_loop_hazards` | `gate_loop:GateLoopHazard audits exact` | Same | JSON/HTML Fault | The plan must declare each loop. An area limit of zero disables the area check. The geometry gives no inductance or voltage. |
+| Sense tap position `audit_sense_taps_kicad` `SenseTapViolation` | `sense_tap:Fixed-netlist regulated` | Same | JSON/HTML `sense_tap:BoardAudit and UnifiedAudit` | The plan must declare the tap pad. The HTML assertion covers the section and the contract name, not the code. |
+| Quiet zone near a switch node `@sense_tap_audit` `QuietZoneViolation` | `sense_tap:QuietZoneViolation catches` | Same | JSON/HTML `sense_tap:BoardAudit and UnifiedAudit` | A soft rule is advisory. The HTML assertion covers the section and the contract name, not the code. |
+| Sense taps on routed copper `audit_sense_taps_board` `audit_sense_taps_written` `audit_sense_taps_board_into_violations` | `sense_tap:Kelvin terminals stay` | Same | API Fault | The case calls the board audit directly. It uses the other two functions through the route verifier. |
+| Input pin voltage `pin_voltage.definite_excess` `pin_voltage.possible_excess` | `pin_voltage_limits:the lower limit decides` | Same | JSON/HTML `pin_voltage_limits:DC cases report` | The check compares declared bounds at 1 µV. It does not simulate a transient. |
+| Pin voltage without a result `pin_voltage.unassessed` | `pin_voltage_limits:the unified audit shows` | Same | JSON/HTML Fault | An unassessed check is not a pass. |
+| Missing pin voltage data `pin_voltage.drive_path_incomplete` `pin_voltage.drive_state_unknown` `pin_voltage.input_bounds_missing` `pin_voltage.limit_missing` `pin_voltage.limit_source_missing` `pin_voltage.part_not_fitted` `pin_voltage.pull_up_load_unknown` `pin_voltage.reference_missing` `pin_voltage.supply_bounds_missing` `pin_voltage.supply_pin_missing` | `pin_voltage_limits:missing data is never` | `pin_voltage_limits:the lower limit decides` | JSON/HTML `pin_voltage_limits:the case reader` | The report case asserts only the pull-up load reason in JSON and the unassessed code in HTML. |
+| Heatsink contact not confirmed `thermal_contact.unconfirmed` | `thermal_contacts:unconfirmed, gapped` | `thermal_contacts:series resistance chain` | JSON `thermal_contacts:labels, code names` | The contact gives no cooling until the user confirms it. |
+| Heatsink contact area and gap `thermal_contact.gap_blocked` `thermal_contact.zero_overlap` `thermal_contact.uncertain_geometry` | `thermal_contacts:unconfirmed, gapped` | `thermal_contacts:series resistance chain` | API Fault | The gap is a declared value. The check does not measure a mechanical model. |
+| Partial contact and chassis model `thermal_contact.partial_overlap` `thermal_contact.lumped_chassis_limit` | `thermal_contacts:partial coverage masks` | `thermal_contacts:series resistance chain` | API Fault | One chassis node has no temperature gradient. |
+| Heatsink curve range `thermal_contact.curve_extrapolated` | `thermal_contacts:rated curve endpoints` | Same | API Fault | Outside the rated range, the model keeps the resistance of the nearest endpoint. |
+| Heatsink number out of range `thermal_contact.invalid_parameter` | `thermal_contacts:wrong units, invalid` | `thermal_contacts:series resistance chain` | JSON `thermal_contacts:labels, code names` | The solver refuses the input and gives no temperature. |
+| Heatsink units, airflow and target `thermal_contact.invalid_units` `thermal_contact.airflow_deferred` `thermal_contact.missing_target` | `thermal_contacts:wrong units, invalid` | `thermal_contacts:series resistance chain` | API Fault | The model covers natural convection only. |
 
 ### Placement and assembly
 
@@ -104,6 +123,19 @@ A clean control applies only to the check in its row. Skipped, unknown and unass
 | Placement legality `out_of_bounds` `cutout_collision` `keepout_collision` `hard_fence_violation` `locked_part_moved` `clearance_violation` | `placer:Hard-constraint legality` | `placer:Reference-free coordinate` | JSON Clean | The placement report uses the declared hard constraints. |
 | Fence feasibility `contradictory_hard_fences` `fence_outside_outline` `fixed_part_fence_conflict` `member_too_large_for_fence` `overfull_hard_fence` | `placer:Pre-placement floorplan` | `placer:Reference-free coordinate` | JSON Fault | Area alone cannot prove a legal placement. |
 | Member resolution `unresolved_glob` `unresolved_group` `unresolved_ref` `unresolved_sheet` | `placer:Pre-placement floorplan` | `placer:Reference-free coordinate` | JSON Fault | An unresolved group has no reliable membership. |
+| Edge connector without pads `missing_copper` | `placer:An edge connector to place` | Same | JSON Fault | The check ignores locked connectors, the edge `none`, and in `Missing` mode the parts that are on the board. |
+| Channel array definition `invalid_channel_array` | `channel_arrays:Hard slots respect` | Same | API Fault | One code covers each reason. The text gives the part and the reason. |
+| BOM and variant `audit_assembly_variant` `@assembly_variant` `assembly.alternate` `assembly.duplicate` `assembly.extra` `assembly.fit` `assembly.missing` `assembly.quantity` | `assembly_variant:BOM comparison` | `assembly_variant:Assembly decisions` | JSON/HTML `assembly_variant:The assembly CLI` | The check compares text fields. It cannot prove that an alternate part is equivalent. |
+| BOM without sufficient data `assembly.unassessed` | `assembly_variant:Incomplete and ambiguous` | `assembly_variant:Assembly decisions` | JSON Fault | An unassessed part is not a verified part. |
+| Position file values `audit_pick_and_place` `@pick_and_place` `position.package` `position.side` `position.x` `position.y` `position.rotation` `position.duplicate` | `pick_and_place_audit:Position files use` | Same | JSON/HTML `pick_and_place_audit:Position witnesses` | The tolerance is half of the last printed digit. The check uses the footprint anchor, not the pad center. |
+| Position file rows `position.missing` `position.extra` `position.excluded` | `pick_and_place_audit:Each position row` | Same | JSON/HTML `pick_and_place_audit:Position witnesses` | The report case asserts `position.x` only. The export decision comes from the footprint attributes. |
+| Unknown position format `position.unassessed` | `pick_and_place_audit:Unknown position` | `pick_and_place_audit:Position files use` | JSON/HTML `pick_and_place_audit:Position witnesses` | The check needs the KiCad header and all seven fields. The report case asserts `position.x` only. |
+| Assembly order for a tool `audit_tool_access` `@tool_access` `tool.before` | `tool_access_audit:Vertical access` | Same | JSON/HTML `tool_access_audit:Tool reports` | The code gives an order constraint. It is not a fault. |
+| Impossible assembly order `tool.cycle` | `tool_access_audit:Vertical access` | Same | JSON/HTML `tool_access_audit:Tool access gives no` | The check examines vertical access only. |
+| Fixed body in the tool path `tool.fixed` | `tool_access_audit:Fixed bodies` | Same | JSON Fault | Each part needs a declared outline and height. |
+| Tool access without sufficient data `tool.unassessed` | `tool_access_audit:Tool access requires` | `tool_access_audit:Vertical access` | JSON/HTML `tool_access_audit:Tool access gives no` | The check needs the tool radius, gap, tip and pickup point. |
+| Pin 1 marker `audit_semantic_silkscreen` `@semantic_silkscreen` `HiddenPin1Marker` `MissingPin1Marker` `MisplacedPin1Marker` | `semantic_silkscreen:QFN/IC pin-1` | Same | JSON/HTML `semantic_silkscreen:JSON, HTML, board_audit` | The report case asserts the hidden marker only. |
+| Polarity label `PolarityLabelMismatch` | `semantic_silkscreen:front-side power connector` | Same | JSON/HTML `semantic_silkscreen:JSON, HTML, board_audit` | A label at almost equal distances from two pads stays unassessed. |
 
 ### Manufacture and conversion
 
@@ -146,3 +178,6 @@ A clean control applies only to the check in its row. Skipped, unknown and unass
 | Connectivity and utilization `preflight.pad-count` `preflight.parity` `preflight.unconnected-pin` `preflight.utilisation` | `cli:each input fault` | `cli:a clean preflight` | JSON Fault | These checks need input nets and pins. |
 | Editor lock `preflight.editor-lock` | `workflow_parity:preflight.editor-lock` | Same | JSON `py/workflow_parity_126:cli_editor_lock` | A lock file prevents a native write. |
 | Board identity `verdict.board_digest_mismatch` | `copperhead_parity:2-layer return-path` | Same | JSON Fault | A digest identifies the board bytes only. |
+| Net class pattern without a net `preflight.unmatched-netclass-pattern` | `rule_coverage:NVMe slash mismatch` | `rule_coverage:clean project yields` | JSON/HTML `rule_coverage:HTML escapes names` | The check compares names. A match does not prove that the rule is correct. |
+| Custom rule selector without a net `preflight.unmatched-dru-selector` `net_name` `net_class` `diff_pair` | `rule_coverage:dead .kicad_dru` | `rule_coverage:clean project yields` | JSON Fault | The last three identifiers give the type of selector. |
+| Hidden pattern and unused class `rule_coverage.shadowed-netclass-pattern` `rule_coverage.unused-net-class` | `rule_coverage:warnings alone preserve` | `rule_coverage:clean project yields` | JSON Fault | These warnings do not change the preflight result. |

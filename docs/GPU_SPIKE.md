@@ -1,6 +1,12 @@
 # Plan item 19: GPU backend spike and go/no-go record
 
-**Decision:** **No-go (done 2026-11-28)** for a GPU backend on today's 29-board corpus against StudyPC's 16-core Ryzen 9 9950X3D2 CPU — covering exact bit-identical v0.1 (`video` target: ≤ 41.997 s end-to-end with identical copper and negotiation/second chance each ≤ half reference), relaxed wide-batch GPU wavefront A* and GAMER sweeps, and non-maze-search GPU offload (congestion warm-start, embedded geometry, joint conflict-set selection, obstacle rasterization, post-processing).
+**Status on 2026-12-22: Lee withdrew this no-go decision.** The router changed much after 28 November 2026.
+Wide-batch routing is now the default. The router also has region decomposition, a parallel endgame, pour refill, thermal and DC solvers, a placer and many audits.
+The measurements below stay as a record of the router of 28 November 2026. They do not close a GPU method for the current router.
+Measure each GPU method again on the current router before you accept or reject it.
+[GPU_VENDOR_FEATURES_RESEARCH.md](GPU_VENDOR_FEATURES_RESEARCH.md) gives the new research and the first measurements.
+
+**Decision of 2026-11-28 (withdrawn):** **No-go** for a GPU backend on today's 29-board corpus against StudyPC's 16-core Ryzen 9 9950X3D2 CPU — covering exact bit-identical v0.1 (`video` target: ≤ 41.997 s end-to-end with identical copper and negotiation/second chance each ≤ half reference), relaxed wide-batch GPU wavefront A* and GAMER sweeps, and non-maze-search GPU offload (congestion warm-start, embedded geometry, joint conflict-set selection, obstacle rasterization, post-processing).
 
 All speed measurements below were made on Lee's PC (**StudyPC**: AMD Ryzen 9 9950X3D2, 16 cores / 32 threads, 128 GB RAM, AMD Radeon RX 9070 XT `gfx1201`, Windows 11 Pro, KiCad 10.0.8, LLVM clang 23.1.6 / TheRock AMD clang 24.0.0git). Correctness controls and deterministic trace bounds also ran on Apple M4 Pro and M5 Max and are labelled as such.
 
@@ -64,6 +70,8 @@ Following Lee's direction to test relaxing bit-identical CPU A* matching for a G
 2. **CPU wide-batch IS a major follow-up opportunity (separate CPU plan item):** Relaxing sequential ordering unlocked **`34.35 s [33.65–36.75]`** whole `video` (`3.77×` faster than scalar, beating `≤ 41.997 s` and halving both negotiation `5.46×` and second chance `4.40×`) with `+5` routed connections and `0` new KiCad 10.0.8 DRC. Across all 29 boards (87 StudyPC trials, 3 per board), `wb_cpu_t24` was 100% byte-deterministic, routed **`6,310` vs `6,229` connections (`+81` net)**, cut 29-board total time from `554.85 s` to **`165.14 s` (`3.36×`)** (`orangecrab` `6.46×`, `ulx3s` `5.25×`, `glasgow_revC` `4.62×` and `+59` connections), and passed fresh **StudyPC Windows KiCad 10.0.8 DRC with `0` new violations on all 29/29 boards** (macOS KiCad 10.0.8 flagged 1 `solder_mask_bridge` on `ulx3s` `RP2` `B.Mask`).
 
 ## What board size or architectural change would reopen GPU work
+
+Lee withdrew the no-go on 2026-12-22. The thresholds in this section are a record. They are not a gate for new GPU work.
 
 Per `AGENTS.md`, this no-go applies to **today's 29-board corpus (up to `video`'s `3445 × 1181 × 4` grid and ~1.4k connections)** against a 16-core 3D V-Cache CPU, and does not rule out a GPU backend for much larger boards:
 

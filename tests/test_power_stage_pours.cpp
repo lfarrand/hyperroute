@@ -350,8 +350,7 @@ bool run_kicad_drc(const fs::path& work_dir, const fs::path& pcb_path,
     const fs::path parse_out = work_dir / "drc_counts.txt";
     const std::string cmd = "kicad-cli pcb drc --format json --refill-zones --output \"" +
                             drc_json.string() + "\" \"" + pcb_path.string() + "\" >/dev/null 2>&1";
-    (void)std::system(cmd.c_str());
-    if (!fs::exists(drc_json)) return false;
+    if (std::system(cmd.c_str()) != 0 || !fs::exists(drc_json)) return false;
     const std::string py =
         "python3 -c \"import json,sys; d=json.load(open(sys.argv[1])); "
         "open(sys.argv[2],'w').write(f'{len(d.get(\\\"violations\\\",[]))} {len(d.get(\\\"unconnected_items\\\",[]))}')\" \"" +
@@ -902,6 +901,9 @@ TEST_CASE("live KiCad 10.0.9 refill, priority carving, 0 DRC / 0 opens, and chok
         REQUIRE(run_kicad_drc(tmp.dir, refilled_path, drc_viols, drc_unconn));
         REQUIRE(drc_viols == 0);
         REQUIRE(drc_unconn == 0);
+
+        // A failed command must not reuse the clean report from the previous run.
+        REQUIRE_FALSE(run_kicad_drc(tmp.dir, tmp.dir / "missing.kicad_pcb", drc_viols, drc_unconn));
     }
 
     // Part 2: Live KiCad 10.0.9 refill on choked /SW obstacle board -> neck failure detected & clean rollback!

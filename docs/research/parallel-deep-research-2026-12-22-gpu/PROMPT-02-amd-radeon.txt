@@ -1,0 +1,27 @@
+CONTEXT
+We develop a deterministic C++20 printed-circuit-board (PCB) autorouter and placer. It reads KiCad, Specctra DSN, Altium and Allegro boards.
+Its stages are:
+- grid A* search with a radix heap in bounded 3D windows (x, y, copper layer) at 50 to 200 micrometre pitch;
+- negotiated-congestion routing (PathFinder style) that routes 60 to 130+ independent nets in one wave, and up to 5,900 nets in the first pass of large tiled boards (23,000 connections);
+- BGA escape planning, layer assignment, differential pairs, length matching;
+- single-net repair and endgame searches;
+- exact clearance verification on continuous geometry (segments, arcs, pads, drills, polygons);
+- copper zone fill and island detection;
+- a sparse finite-volume thermal solver and a DC voltage-drop solver;
+- an analytical and annealing placer;
+- many design-rule audits (creepage, antipad slivers, return paths, copper balance).
+Hard rules: the final board must be the same on all platforms and at all thread counts. An exact CPU verifier makes the final legality decision. A GPU result can be advice that the CPU checks, or it must be bit-reproducible (integer or fixed-point arithmetic).
+Earlier measurements on an older version (boards of at most 1,500 connections and 4 layers): one GPU A* search in one window was much slower than one CPU core; GPU wavefront relaxation did 2.3 to 2.7 times more expansions than CPU A*; full-window sweeps did about 10 times more cell updates; but a batch of 160 independent windows ran 43 times faster on the GPU than on the CPU. The software changed much since then. Do not treat the earlier results as final.
+Requirement: the software must use the BEST features of each GPU platform (Apple Metal, AMD Radeon with Vulkan and HIP, NVIDIA CUDA, Intel GPUs). It must not use only the features that all vendors share.
+
+TASK 2 OF 5: AMD RADEON (test machine: Radeon RX 9070 XT, RDNA 4, 16 GB, Windows 11, 16-core Zen 5 X3D CPU; Linux must work too)
+Give a deep technical report, current to late 2026, with links to primary AMD, Khronos and Microsoft documentation, papers and source code.
+1. HIP and ROCm: state of HIP on Windows and Linux for consumer Radeon (HIP SDK, the new ROCm build system, supported RDNA generations), and the libraries that matter here: rocSPARSE, rocSOLVER, rocALUTION, hipSOLVER, hipSPARSE, rocPRIM, rocThrust, hipCUB, rocFFT, rocRAND, rocGraph or equal, HIP RT (HIPRT) and Radeon Rays. For each library give what it does, its maturity on Windows, and a PCB router or placer use.
+2. Vulkan on Radeon: which Vulkan 1.3 and 1.4 features and extensions give compute abilities that HIP does not give. Include VK_KHR_ray_query and acceleration structures in compute shaders (procedural AABB geometry, refit and update cost), conservative rasterisation, fragment shader interlock, 64-bit integers and 64-bit atomics, subgroup operations and wave size control, external host memory import, sparse resources, mesh shaders, device-generated commands, and timeline semaphores. Say which of these the RX 9070 XT driver supports.
+3. GPU work graphs: Direct3D 12 work graphs and the AMD Vulkan shader-enqueue extension. Explain if work graphs can run irregular, data-dependent workloads such as many concurrent best-first searches, frontier expansion with dynamic fan-out, or hierarchical culling, and give published measurements.
+4. Interop: can HIP and Vulkan share device memory on Radeon (external memory, file descriptors or handles)? Can one process use HIP kernels and a Vulkan ray-query structure on the same data without a copy through host memory? Give documented methods and limits.
+5. Host memory: hipHostRegister, pinned and mapped memory, zero-copy limits on a discrete card, PCIe transfer costs, Windows WDDM timeout (TDR) rules and how to keep long compute work safe.
+6. Exact arithmetic: 64-bit integer performance on RDNA 4, atomics, floating-point contraction and fast-math defaults in HIP and in SPIR-V compilers, and rules for bit-identical results between Radeon and other vendors.
+7. For each workload give the best AMD-specific path (HIP, Vulkan compute, ray query, work graphs or a library), the published evidence, and the risks: (a) thousands of independent small grid shortest-path searches in one dispatch; (b) batched segment, capsule and polygon clearance queries with a hardware BVH; (c) exact or conservative rasterisation of copper for zone fill, island detection, copper density and distance fields; (d) sparse symmetric positive-definite solves for thermal and DC analysis with 1 to 50 million unknowns; (e) analytical placement gradients; (f) maximal independent set, graph colouring and conflict-graph scoring.
+8. Give five ranked experiments that are specific to AMD hardware, each with APIs, the batch size at which the GPU wins against a 16-core CPU, a pass or fail criterion, and the main risk.
+Separate facts that you verified in primary sources from estimates. Say clearly when you could not confirm a claim.

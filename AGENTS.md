@@ -108,10 +108,14 @@ is in [STATUS.md](STATUS.md), not here.
 
 - One pull request per plan item, squash-merged. Commit author: `Lee Farrand <lee@leefarrand.com>`.
 - The pull request that completes an item updates `docs/PLAN.md` (the status in the table and in the
-  item's section, with the date, the "Order of work" list and the dependency graph) and every other Markdown file the change makes stale: `STATUS.md`
-  (its header, its order of work and the lists the change touches), `README.md`,
+  item's section, with the date) and every other Markdown file the change makes stale: `STATUS.md`
+  (a dated note at the top and the lists the change touches), `README.md`,
   and in `docs/` the architecture, benchmarks, roadmap, user guide and other-routers pages.
-  `tests/python/test_briefs.py` fails if the plan's table, sections and order of work disagree, if
+  Then run `python3 tools/plan_graph.py`. It writes the counts, both "Order of work" lists and the
+  dependency graph from the plan's item, wave and lane tables. Do not edit the text between its
+  marker comments. After a merge of `main`, run it again: it also replaces a block that has a
+  conflict. Put the dated note for a merge in `STATUS.md` only, not in the plan's header.
+  `tests/python/test_briefs.py` fails if a generated block is not current, if the plan's table, sections and order of work disagree, if
   `STATUS.md`'s order of work is not the plan's, if
   the order puts an item before one it depends on, if the lane table and the graph's subgraphs
   disagree or a lane names a file that is not there, or if a brief links to a file that is not
@@ -180,8 +184,9 @@ each. The graph and the lanes are in the plan's section 4.
   Compare in expansions wherever the claim allows it: an expansion count is the same on every
   machine. Seconds are measured on Lee's PC, between runs interleaved there ("Speed is measured
   on Lee's PC", below).
-- **In the plan, change only your own item:** its row, its section, its place in the order of
-  work, and its node and arrows in the dependency graph. Section 1 and the decisions change only
+- **In the plan, change only your own item:** its row and its section. A new item also needs a place
+  in the wave table and, if it has a lane, in the lane table. `tools/plan_graph.py` changes the order
+  of work and the dependency graph. Section 1 and the decisions change only
   where the item's result says so.
 - **A speed-up from threads is measured on Lee's PC** (plan decisions 2 and 24), with the
   thread count, the processor and the commit recorded. The 2-core cloud machine cannot show it.
@@ -198,6 +203,14 @@ carry), Windows 11 Pro and KiCad 10.0.9.
 - **Every check of speed is run on the PC.** That is every timing and every comparison of
   speed: an A/B test of a change, a thread sweep, a speed-up claimed for a pull request or a plan
   item, the seconds of a benchmark record, and a finding that something "showed no gain".
+- **One exception: the speed of a Metal variant** (Lee, 2026-12-22, plan decision 48). The PC
+  cannot run Metal. Measure a Metal variant on Lee's MacBook Pro M5 Max. Compare it with the CPU
+  router on that Mac, in the same interleaved run of `tools/ab_bench.py`. Use the PC timing
+  protocol with the macOS equivalents: AC power, `pmset` for the power mode and `caffeinate`
+  against sleep. Never compare seconds from the Mac with seconds from the PC.
+  On the Mac, export the boards with the Python of KiCad, which has `pcbnew`. The system Python
+  has no `pcbnew`, and `tools/kicad_roundtrip.py` then uses its SWIG-free exporter without a
+  message. Those DSN files are not the benchmark inputs, and their counts are different.
 - **What does not depend on the machine may still run in the cloud or in CI:** whether the
   output is the same (sessions, routed counts, DRC), expansion counts, determinism, the tests
   and coverage. The gates' expansion and determinism checks are of this kind. Their wall-time
@@ -302,7 +315,14 @@ When reading the second suite:
 
 ## Design decisions already made
 
-- CPU first. A GPU backend is built only if the plan's GPU item passes its go/no-go.
+- The default build needs no GPU, and the exact CPU verifier decides legality. Lee withdrew the
+  item 19 GPU no-go on 2026-12-22, because the router changed much after that spike. Measure a GPU
+  method on the current router before you accept or reject it. Use the best features of each GPU
+  vendor, not only the features that all vendors share
+  ([docs/GPU_VENDOR_FEATURES_RESEARCH.md](docs/GPU_VENDOR_FEATURES_RESEARCH.md)).
+  Decisions 44 to 48 of the plan give the rules. The bytes of a route are the same on all backends.
+  A GPU placement can be different on different devices; the CPU placer stays the default and
+  stays byte-identical.
 - Specctra DSN in, SES out, with a clean-room reader and writer. Licence AGPL-3.0-or-later;
   `docs/research/` and `bench/corpus/` are excluded from it.
 - A reader and writer for `.kicad_pcb` is to be built beside the DSN path, for what a DSN cannot
@@ -361,6 +381,8 @@ When reading the second suite:
   install, upgrade and delete there what the work needs, and reports each. From a Linux shell a
   Windows checkout can show every file as modified: compare with
   `-c core.autocrlf=true -c core.fileMode=false`. Never ask for a key, token or password.
+- **Do Linux clones, builds and tests in native WSL storage**, for example `~/hr-work/<task>`. Do not use
+  `/mnt/c`, `/mnt/d` or other Windows drive paths for them, because they make disk access slow.
 - **A shallow clone holds `main` only.** To look at another branch, fetch it by name:
   `git fetch --depth=30 origin "+refs/heads/NAME:refs/remotes/origin/NAME"`. Without that, a
   comparison against the branch fails or silently compares nothing.
