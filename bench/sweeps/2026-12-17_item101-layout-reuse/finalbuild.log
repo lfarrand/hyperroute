@@ -1,5 +1,0 @@
-[1/1] Linking CXX executable tests\kr_tests.exe
-Filters: [reuse],[placer],[placement_io]
-Randomness seeded to: 101
-===============================================================================
-All tests passed (990 assertions in 28 test cases)

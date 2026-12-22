@@ -1,2 +1,0 @@
-kicad-python>=0.7.0
-wxPython>=4.2; sys_platform != "linux"

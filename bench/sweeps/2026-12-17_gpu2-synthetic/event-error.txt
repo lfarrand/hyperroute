@@ -1,2 +1,0 @@
-device=1 name=AMD Radeon RX 9070 XT arch=gfx1201 chunk_cap=65536
-The HIP dispatch failed the WDDM check. Rows 65536, offset 0, HIP event interval -0.279700 ms.

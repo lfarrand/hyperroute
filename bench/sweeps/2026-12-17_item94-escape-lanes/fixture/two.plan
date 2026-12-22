@@ -1,1 +1,0 @@
-{"schema_version":1,"stages":[{"stage":"route","id":"kept","params":{"net_patterns":["LOCK"],"max_iterations":1,"wide_batch":true}},{"stage":"route","id":"other","params":{"protect_nets":["LOCK"],"max_iterations":1,"wide_batch":true}}]}

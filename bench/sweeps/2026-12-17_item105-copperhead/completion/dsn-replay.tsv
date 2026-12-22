@@ -1,7 +1,0 @@
-board	2	52	1
-net	GND	0	14	0
-net	SIG1	0	4	1
-net	SIG2	0	6	0
-net	VCC	0	23	0
-net	XI	0	3	0
-net	XO	0	2	0
