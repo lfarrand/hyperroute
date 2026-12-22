@@ -632,6 +632,7 @@ class Reducer:
             if hit is not None:
                 self.gone = candidates[hit]
                 alive = left()
+                self.progress(self)
         size = len(alive)
         while size:
             alive = left()
