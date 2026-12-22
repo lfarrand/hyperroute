@@ -45,6 +45,10 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**22 December 2026, against `main` = `4089c25f` ([#369](https://github.com/lfarrand/hyperroute/pull/369)), item 306.**
+[Item 306](#306-add-via-barrel-current-to-the-dc-maps) ([PR #418](https://github.com/lfarrand/hyperroute/pull/418)) is `done 2026-12-22`.
+Of **317 items, 175 are done, 23 are in progress, 119 are open and none are blocked**.
+
 **22 December 2026, against `main` = `d7d5d4cd` ([#302](https://github.com/lfarrand/hyperroute/pull/302)), item 118.**
 [Item 118](#118-checked-width-repair-of-kept-copper-without-rerouting---widen-kept) ([PR #369](https://github.com/lfarrand/hyperroute/pull/369)) is `done 2026-12-20`.
 Of **317 items, 174 are done, 23 are in progress, 120 are open and none are blocked**.
@@ -1883,7 +1887,7 @@ item's work can be done on a cloud machine.
 | 303 | Find the cause of the low result on the SO-8 1s0p case | CI | thermal_dc, thermal_validation, tests |  | open |
 | 304 | Validate forced-air cooling at 1, 2 and 4 m/s | CI, Lee | thermal_airflow, thermal_validation, tests |  | open |
 | 305 | Place connectors on curved and recessed edges | CI | placer, board_audit, tests |  | open |
-| 306 | Add via barrel current to the DC maps | CI | thermal_dc, dc_cases, audit_report, tests |  | open |
+| 306 | Add via barrel current to the DC maps | CI | thermal_dc, dc_cases, audit_report, tests |  | done 2026-12-22 |
 | 307 | Calibrate the partial inductance estimate against a field solver | CI, Lee | board_audit, tools, tests |  | open |
 | 308 | Use exact arcs and capacitor values in the return-path checks | CI | board_audit, verify, tests |  | open |
 | 309 | Measure the effect of declaration order on native inputs | CI, PC | tools/determinism.py, altium_reader, allegro_reader, kicad_pcb |  | open |
@@ -1963,14 +1967,14 @@ than a wave has items, take them in the order the wave lists them.
     Item 228 follows 82. Item 229 follows 227. Item 230 follows 17 and 229. Item 232 follows 81, 95 and 231. Item 233 follows 231. Item 234 follows 231. Item 235 follows 133. Item 237 follows 17. Items 227, 231 and 236 can start now.
 19. Wave 19 (Phase AL, speed and scale) covers **290**, **291**, **292**, **293**, **294**, **295**, **296**, **297** and **298**.
     Item 292 follows 123 and 148. Item 293 follows 131 and 231. Item 294 follows 81 and 95. Item 295 follows 92. Item 297 follows 296. Item 298 follows 82. Items 290, 291 and 296 can start now.
-20. Wave 20 (Phase AM, placement and physics) covers **299**, **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307** and **308**.
-    Item 300 follows 299. Item 301 follows 96. Items 299, 302, 303, 304, 305, 306, 307 and 308 can start now.
+20. Wave 20 (Phase AM, placement and physics) covers **299**, **300**, **301**, **302**, **303**, **304**, **305**, **307** and **308**.
+    Item 306 is done. Item 300 follows 299. Item 301 follows 96. Items 299, 302, 303, 304, 305, 307 and 308 can start now.
 21. Wave 21 (Phase AN, inputs and verification) covers **309**, **310**, **311**, **312**, **313**, **314**, **315**, **316** and **317**.
     Item 316 follows 137. Items 309, 310, 311, 312, 313, 314, 315 and 317 can start now.
 22. Wave 22 (Phase AF, free-angle studies) covers **238**, **239**, **240**, **241**, **242**, **243**, **244** and **245**.
     Item 240 follows 227 and 239. Item 241 follows 240. Item 242 follows 139 and 239. Item 243 follows 242 and 315. Item 244 follows 239. Item 245 follows 131 and 240. Items 238 and 239 can start now.
 23. Wave 23 (Phase AG, insulation and high current) covers **246**, **247**, **248**, **249**, **250**, **251**, **252**, **253**, **254** and **255**.
-    Item 247 follows 142 and 246. Item 248 follows 247. Item 249 follows 247. Item 250 follows 246. Item 251 follows 247. Item 253 follows 247. Item 254 follows 306. Items 246, 252 and 255 can start now.
+    Item 247 follows 142 and 246. Item 248 follows 247. Item 249 follows 247. Item 250 follows 246. Item 251 follows 247. Item 253 follows 247. Items 246, 252, 254 and 255 can start now.
 24. Wave 24 (Phase AH, pin assignment) covers **256**, **257**, **258**, **259**, **260**, **261** and **262**.
     Item 257 follows 256. Item 258 follows 257. Item 259 follows 256. Item 260 follows 256. Item 261 follows 256. Item 262 follows 258. Item 256 can start now.
 25. Wave 25 (Phase AI, manufacture and test) covers **263**, **264**, **265**, **266**, **267**, **268**, **269**, **270**, **271** and **272**.
@@ -2171,7 +2175,6 @@ flowchart LR
     i303["303 Find the cause of the low result on the SO-8 1s0p case"]
     i304["304 Validate forced-air cooling at 1, 2 and 4 m/s"]
     i305["305 Place connectors on curved and recessed edges"]
-    i306["306 Add via barrel current to the DC maps"]
     i307["307 Calibrate the partial inductance estimate against a field solver"]
     i308["308 Use exact arcs and capacitor values in the return-path checks"]
   end
@@ -2258,7 +2261,6 @@ flowchart LR
   i246 --> i250
   i247 --> i251
   i247 --> i253
-  i306 --> i254
   i256 --> i257
   i257 --> i258
   i256 --> i259
@@ -2294,6 +2296,9 @@ flowchart LR
   i96 --> i301
   i137 --> i316
 ```
+
+**22 December 2026, item 306.** The graph now has 142 unfinished items and 100 dependencies after closing item 306 and removing `i306` and `i306 --> i254`.
+Of 317 items, 175 are done, 23 are in progress, 119 are open and none are blocked.
 
 **22 December 2026, item 118.** The graph now has 143 unfinished items and 101 dependencies after closing item 118 and removing `i118` and `i17 --> i118`.
 Of 317 items, 174 are done, 23 are in progress, 120 are open and none are blocked.
@@ -2611,7 +2616,7 @@ item 27.
 | editor and review | `kicad_plugin/hyperroute_ipc/route_preview.py`, `kicad_plugin/hyperroute_ipc/plugin_tabs.py`, `src/unrouted_explain.cpp`, `src/router_portfolio.cpp`, `src/audit_report.cpp`, `tools/visual_report.py`, `tools/session_copper.py`, `tools/corpus.py` | **273**, **274**, **275**, **276**, **277**, **278**, **279**, **280**, **281** | Let the engineer select the work, see each change and see why a connection stays open. |
 | evaluation and record | `tools/heldout_corpus.py`, `tools/corpus.py`, `tools/other_routers.py`, `tools/bench_history.py`, `tools/rule_corpus.py`, `bench/corpus/heldout/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md`, `docs/USER_GUIDE.md`, `README.md` | **282**, **283**, **284**, **285**, **286**, **287**, **288**, **289** | Publish results that another person can repeat and compare under one referee. |
 | speed and scale | `src/dru_rules.cpp`, `src/router_search.cpp`, `src/router_negotiate.cpp`, `src/exact_copper_simd.cpp`, `tools/bench.py`, `tools/determinism.py`, `kicad_plugin/hyperroute_ipc/`, `bench/history/`, `bench/corpus/large/` | **290**, **291**, **292**, **293**, **294**, **295**, **296**, **297**, **298** | Measure and remove the costs that the large boards and the native board path show. |
-| placement and physics | `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_airflow.cpp`, `src/thermal_dc.cpp`, `src/thermal_validation.cpp`, `src/dc_cases.cpp`, `src/commutation_loop.cpp`, `src/board_audit.cpp`, `tools/region_agreement.py`, `bench/region_labels/`, `bench/sweeps/` | **299**, **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307**, **308** | Correct the model errors that the validation items recorded and left open. |
+| placement and physics | `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_airflow.cpp`, `src/thermal_dc.cpp`, `src/thermal_validation.cpp`, `src/dc_cases.cpp`, `src/commutation_loop.cpp`, `src/board_audit.cpp`, `tools/region_agreement.py`, `bench/region_labels/`, `bench/sweeps/` | **299**, **300**, **301**, **302**, **303**, **304**, **305**, **307**, **308** | Correct the model errors that the validation items recorded and left open. |
 | inputs and verification | `src/altium_reader.cpp`, `src/allegro_reader.cpp`, `src/gerber_reader.cpp`, `src/cross_format.cpp`, `src/length_match.cpp`, `src/verify.cpp`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `fuzz/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml` | **309**, **310**, **311**, **312**, **313**, **314**, **315**, **316**, **317** | Check the readers and the results with independent tools and on one more platform. |
 
 
@@ -2668,13 +2673,13 @@ The longest chains, which set how soon each gap can close:
 - Merge queue and release (Phase AD, items 218 to 226). Item 224 follows 144. Item 225 follows 135 and 218. Item 226 follows 20, 92, 137, 218 and 225. Items 218, 219, 220, 221, 222 and 223 can start now.
 - Open boards (Phase AE, items 227 to 237). Item 228 follows 82. Item 229 follows 227. Item 230 follows 17 and 229. Item 232 follows 81, 95 and 231. Item 233 follows 231. Item 234 follows 231. Item 235 follows 133. Item 237 follows 17. Items 227, 231 and 236 can start now.
 - Free-angle studies (Phase AF, items 238 to 245). Item 240 follows 227 and 239. Item 241 follows 240. Item 242 follows 139 and 239. Item 243 follows 242 and 315. Item 244 follows 239. Item 245 follows 131 and 240. Items 238 and 239 can start now.
-- Insulation and high current (Phase AG, items 246 to 255). Item 247 follows 142 and 246. Item 248 follows 247. Item 249 follows 247. Item 250 follows 246. Item 251 follows 247. Item 253 follows 247. Item 254 follows 306. Items 246, 252 and 255 can start now.
+- Insulation and high current (Phase AG, items 246 to 255). Item 247 follows 142 and 246. Item 248 follows 247. Item 249 follows 247. Item 250 follows 246. Item 251 follows 247. Item 253 follows 247. Items 246, 252, 254 and 255 can start now.
 - Pin assignment (Phase AH, items 256 to 262). Item 257 follows 256. Item 258 follows 257. Item 259 follows 256. Item 260 follows 256. Item 261 follows 256. Item 262 follows 258. Item 256 can start now.
 - Manufacture and test (Phase AI, items 263 to 272). Item 263 follows 142. Item 264 follows 263. Item 265 follows 264. Item 269 follows 142. Item 271 follows 263. Items 266, 267, 268, 270 and 272 can start now.
 - Editor and review (Phase AJ, items 273 to 281). Item 273 follows 92. Item 274 follows 229. Item 275 follows 92. Item 276 follows 171. Item 278 follows 275. Item 279 follows 273. Item 280 follows 135. Items 277 and 281 can start now.
 - Evaluation and record (Phase AK, items 282 to 289). Item 284 follows 135. Item 285 follows 277. Item 288 follows 221. Item 289 follows 133. Items 282, 283, 286 and 287 can start now.
 - Speed and scale (Phase AL, items 290 to 298). Item 292 follows 123 and 148. Item 293 follows 131 and 231. Item 294 follows 81 and 95. Item 295 follows 92. Item 297 follows 296. Item 298 follows 82. Items 290, 291 and 296 can start now.
-- Placement and physics (Phase AM, items 299 to 308). Item 300 follows 299. Item 301 follows 96. Items 299, 302, 303, 304, 305, 306, 307 and 308 can start now.
+- Placement and physics (Phase AM, items 299 to 308). Item 306 is done. Item 300 follows 299. Item 301 follows 96. Items 299, 302, 303, 304, 305, 307 and 308 can start now.
 - Inputs and verification (Phase AN, items 309 to 317). Item 316 follows 137. Items 309, 310, 311, 312, 313, 314, 315 and 317 can start now.
 
 Wave 1 is a session each on its items (decision 20). Where fewer sessions run than a wave has
@@ -14240,7 +14245,7 @@ A low result is the unsafe direction.
 
 ### 306. Add via barrel current to the DC maps
 
-**Status:** open
+**Status:** done 2026-12-22
 
 **Why.** The DC solver reports current density in tracks and pours. It does not report the current in each via barrel.
 A power path through too few vias passes the check today.
@@ -14253,6 +14258,17 @@ A power path through too few vias passes the check today.
 **Tests.** Use a fixture with two planes, one via and a known current. Compare with the hand calculation. Add a five-via array with unequal sharing.
 
 **Done when.** The audit report lists via currents. The user guide states the formula and its source.
+
+**Result (2026-12-22, [PR #418](https://github.com/lfarrand/hyperroute/pull/418)).**
+`include/kr/via_current.hpp` and `src/via_current.cpp` compare each via of a solved net with its IPC-2152 limit.
+The solver now keeps the signed current in each gap between adjacent copper layers and the barrel resistance.
+The `--dc-cases` report and the audit report list each via with its net, position, current, limit and status.
+Finding `dc.via_barrel_current` names each via above the limit. A via without a known limit does not pass.
+The limit is the same as in the via cluster check of item 188.
+One via between two planes agrees with the hand calculation. Five vias in a row agree with the solution of the resistor ladder:
+the mean current is below the limit, but the first via is above it.
+The currents across each layer gap agree with the pad currents.
+No coupon data supports the limit yet. Item 254 is for that work, and it can start now.
 
 ### 307. Calibrate the partial inductance estimate against a field solver
 
