@@ -1577,9 +1577,12 @@ differ from the count of missing connections in a partially connected net.
 final audit. On complete nets with measured paths it tries diagonal-first and
 diagonal-last routes. It can replace a uniform-width two-pad via chain on the
 first wire's layer. It also tries up to eight bent wires per net in export order.
-Each trial keeps the layer and width. A replacement wire must keep the endpoints
-of same-layer branches on its centreline. KiCad can report an open circuit if the
-two tracks only touch at their edges. A flagged pair must lose length or vias.
+Each trial keeps the layer and width. A replacement wire must keep the
+centreline contacts at wire vertices and segment crossings on that layer.
+If the original centreline touched a via or pad, the new one must touch the same
+copper. If it passed through the centre, it must still do so. Contact at the
+outer edges alone can leave an open circuit or a dangling via in KiCad.
+A flagged pair must lose length or vias.
 No pair can lose connectivity or increase either measure. The exact verifier
 must accept the board. The first accepted path ends the trials for that net.
 The pass skips protected, fixed, plane, guided and escape copper. It also skips

@@ -585,6 +585,71 @@ TEST_CASE("Detour retry keeps a branch on the track centreline", "[detour][item1
     CHECK(verify_routes(b, r, opt).empty());
 }
 
+namespace {
+
+void check_detour_contact(double height, const krtest::Comp& tap, std::vector<RoutedWire> branches,
+                          std::vector<RoutedVia> vias = {}) {
+    BoardSpec s;
+    s.comps = {{"SMD1", "A", 3000, 3000}, {"SMD1", "B", 13000, 3000}, tap};
+    s.nets = {{"SIG", {"A-1", "B-1", "C-1"}}};
+    const auto b = read_dsn(make_dsn(s));
+    RouteResult r;
+    r.nets.resize(1);
+    auto& n = r.nets[0];
+    n.connections = n.connections_routed = 2;
+    const double dx = height - 3000;
+    n.wires = {{0, 200, {{3000, 3000}, {5000, 3000}, {5000 + dx, height},
+                         {11000 - dx, height}, {11000, 3000}, {13000, 3000}}}};
+    n.wires.insert(n.wires.end(), branches.begin(), branches.end());
+    n.vias = std::move(vias);
+    auto opt = opts();
+    opt.detour_retry = true;
+    opt.detour_ratio = 1;
+    REQUIRE(copper_connected(b, r, 0));
+    REQUIRE(verify_routes(b, r, opt).empty());
+    const auto session = [&] {
+        std::ostringstream out;
+        write_ses(out, b, r, "detour", "detour.dsn");
+        return out.str();
+    };
+    const auto original = session();
+    CHECK_FALSE(grid_router::retry_detour(b, r, 0, detail::with_margin(opt)));
+    CHECK(session() == original);
+}
+
+}  // namespace
+
+TEST_CASE("Detour retry keeps an interior via off the tangent edge", "[detour][item120]") {
+    // Track radius 100 um plus via radius 300 um.
+    for (double height : {3400., 3300.}) {
+        CAPTURE(height);
+        check_detour_contact(height, {"SMD1", "C", 8000, 6000, "back"},
+                             {{1, 200, {{8000, 3400}, {8000, 6000}}}}, {{0, {8000, 3400}}});
+    }
+}
+
+TEST_CASE("Detour retry cannot leave a dangling via on a redundant loop", "[detour][item120]") {
+    check_detour_contact(4000, {"SMD1", "C", 12000, 3000},
+                         {{1, 200, {{4000, 3000}, {8000, 4000}}}}, {{0, {4000, 3000}}, {0, {8000, 4000}}});
+}
+
+TEST_CASE("Detour retry keeps an interior wire vertex and a segment crossing", "[detour][item120]") {
+    // Both tracks have a radius of 100 um. Only the first case has a vertex at the junction.
+    for (double height : {3200., 3300.}) {
+        CAPTURE(height);
+        check_detour_contact(height, {"SMD1", "C", 8000, 5500},
+                             {{0, 200, {{9000, 4200}, {8000, 3200}, {8000, 5500}}}});
+    }
+}
+
+TEST_CASE("Detour retry keeps an intermediate SMD pad off the tangent edge", "[detour][item120]") {
+    // Track radius 100 um plus half the pad height of 500 um.
+    for (double height : {3600., 3400.}) {
+        CAPTURE(height);
+        check_detour_contact(height, {"SMD1", "C", 8000, 3600}, {});
+    }
+}
+
 TEST_CASE("Detour retry cannot disconnect an interior tap", "[detour]") {
     BoardSpec s;
     s.comps = {{"SMD1", "A", 3000, 3000}, {"SMD1", "B", 13000, 3000}, {"SMD1", "C", 8000, 8500}};

@@ -4902,27 +4902,58 @@ bool retry_detour(const Board& board, RouteResult& result, int net, const Router
         }
     }
 
-    // Preserve branch endpoints on the centreline. Two tangent tracks can
-    // look connected to the distance check but leave an open branch in KiCad.
-    const auto on_path = [](Vec2 point, const std::vector<Vec2>& pts) {
+    // KiCad can report an open circuit when only the edges touch. Keep each
+    // centreline junction, including contacts away from a pad or via centre.
+    const auto touches = [](const std::vector<Vec2>& pts, const auto& distance) {
         for (std::size_t k = 1; k < pts.size(); ++k)
-            if (dist_point_segment(point, pts[k - 1], pts[k]) <= kZeroGap) return true;
+            if (distance(pts[k - 1], pts[k]) <= kZeroGap) return true;
         return false;
+    };
+    const auto on_path = [&](Vec2 point, const std::vector<Vec2>& pts) {
+        return touches(pts, [&](Vec2 a, Vec2 b) { return dist_point_segment(point, a, b); });
     };
     int tried = 0;
     for (auto& wire : route.wires) {
         if (wire.pts.size() < 3 || norm(wire.pts.front() - wire.pts.back()) <= kZeroGap) continue;
         if (++tried > 8) break;  // bound repeat graph construction on large nets
         auto saved = std::move(wire.pts);
-        const auto loses_branch = [&](const auto& other) {
-            if (&other == &wire || other.layer != wire.layer || other.pts.empty()) return false;
-            for (Vec2 end : {other.pts.front(), other.pts.back()})
-                if (on_path(end, saved) && !on_path(end, wire.pts)) return true;
+        const auto loses_contact = [&](const auto& distance) {
+            return touches(saved, distance) && !touches(wire.pts, distance);
+        };
+        const auto loses_point = [&](Vec2 p) { return on_path(p, saved) && !on_path(p, wire.pts); };
+        const auto loses_pad = [&](Vec2 centre, const Shape& shape) {
+            return loses_point(centre) ||
+                   loses_contact([&](Vec2 a, Vec2 b) { return dist_segment_shape(a, b, shape); });
+        };
+        const auto loses_branch = [&] {
+            for (const auto& other : route.wires) {
+                if (&other == &wire || other.layer != wire.layer) continue;
+                for (Vec2 p : other.pts)
+                    if (loses_point(p)) return true;
+                for (Vec2 p : saved)
+                    if (on_path(p, other.pts) && !on_path(p, wire.pts)) return true;
+                for (std::size_t k = 1; k < other.pts.size(); ++k) {
+                    if (loses_contact([&](Vec2 a, Vec2 b) {
+                            return dist_segment_segment(a, b, other.pts[k - 1], other.pts[k]);
+                        })) return true;
+                }
+            }
+            for (const auto& v : route.vias) {
+                if (v.padstack < 0 || static_cast<std::size_t>(v.padstack) >= board.vias.size()) continue;
+                const auto& via = board.vias[v.padstack];
+                if (effective_via_span(board, via).contains(wire.layer) &&
+                    loses_pad(v.pos, Shape::circle(v.pos, via.diameter / 2))) return true;
+            }
+            for (int pi : spec.pads) {
+                const auto& pad = board.pads[pi];
+                for (const auto& c : pad.copper)
+                    if ((c.layer < 0 || c.layer == wire.layer) && loses_pad(pad.pos, c.shape)) return true;
+            }
             return false;
         };
         for (bool diagonal : {true, false}) {
             wire.pts = path(saved.front(), saved.back(), diagonal);
-            if (std::none_of(route.wires.begin(), route.wires.end(), loses_branch) && accept()) return true;
+            if (!loses_branch() && accept()) return true;
         }
         wire.pts = std::move(saved);
     }

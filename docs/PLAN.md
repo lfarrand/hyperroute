@@ -9293,7 +9293,7 @@ In the [29-board check](../bench/sweeps/2026-12-21_item120-29boards/README.md), 
 Retry improved 16 of 857 flagged paths on 6 boards. The flag count fell from 857 to 856.
 All default sessions matched main at `9077feb2`. The retry sessions on the 6 changed boards matched at 1, 4 and 16 threads.
 An earlier trial on `ulx3s` lost one connection.
-The gate now rejects a change that moves a track away from a branch endpoint on its centreline.
+The gate now preserves track centreline contacts with wire vertices, segment crossings, vias and pads on the same layer.
 
 **Why.** `kicad-pcb-workflow` (lessons 31 and 32, `skills/pcb-routing/SKILL.md`, `scripts/gnd_graph.mjs --tie` at `7d457ccd`) catches extreme legal detours (e.g. a `43.5 mm` 4-via leftover and an `81.2 mm` 8-via ground tie; the tie tool now rejects ties `> 10 mm`). Total wire length and via counts can hide one long connection.
 
