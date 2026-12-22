@@ -10,6 +10,12 @@ plan is right: speed and incremental routing now come before the remaining compl
 - Exact verifier; zero new KiCad DRC violations on the demo set.
 - KiCad harness and benchmark runner; about 95% unit-test line coverage.
 
+## Connector placement
+
+Item 103 added edge selection from block regions and outward rotation from the
+footprint body and pad bounds. The floorplan can override both decisions.
+The placement report records the selected edge and the reason for the turn.
+
 ## Compare board revisions
 
 Item 109 added `--board-facts FILE` for Git. It groups copper by net name.
