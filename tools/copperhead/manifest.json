@@ -1,0 +1,40 @@
+{
+  "id": "router-hyperroute",
+  "kind": "router",
+  "version": "external",
+  "adapterVersion": "1",
+  "license": "AGPL-3.0-or-later",
+  "inputSchemaVersions": [
+    "1.0"
+  ],
+  "outputSchemaVersions": [
+    "1.0"
+  ],
+  "determinism": "deterministic",
+  "executionMode": "process",
+  "networkRequirement": "none",
+  "harnessOnly": false,
+  "requires": {
+    "binaries": [
+      "node",
+      "hyperroute"
+    ],
+    "env": [
+      "COPPERHEAD_ROOT",
+      "COPPERHEAD_HYPERROUTE"
+    ]
+  },
+  "capabilities": {
+    "minLayers": 2,
+    "maxLayers": 6,
+    "differentialPairs": false,
+    "lengthMatching": false,
+    "pushAndShove": false,
+    "partialRouting": false,
+    "preserveExistingRoutes": false,
+    "arbitraryAngles": false,
+    "blindBuriedVias": false,
+    "copperZones": false
+  },
+  "supportedConstraints": []
+}

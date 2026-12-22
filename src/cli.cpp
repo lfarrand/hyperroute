@@ -57,6 +57,7 @@
 #include "kr/unrouted_explain.hpp"
 #include "kr/version.hpp"
 #include "kr/via_spans.hpp"
+#include "kr/widen_kept.hpp"
 #include "doctor.hpp"
 #include "existing.hpp"
 #include "name_hint.hpp"
@@ -151,6 +152,8 @@ Options:
   --class-clearance-um C=N  every net of class C keeps at least N clearance (repeatable), e.g.
                          a KiCad custom high-voltage clearance rule
   --net-width-um NET=N, --net-clearance-um NET=N  the same for single nets (repeatable)
+  --widen-kept NET=UM    widen kept and routed segments on NET up to UM micrometres without
+                         rerouting or moving endpoints (repeatable)
   --plane-fanout-um N    for a skipped net with a pour (DSN plane), give each pad not on a pour
                          layer a stub and via into the pour within N (default 3000, 0 = off)
   --auto-planes          auto-detect power/GND rails (4+ layer inner whole/split/local planes,
@@ -334,6 +337,10 @@ Options:
                          when board padstacks permit them (plan item 66, default off)
   --bus-corridors        plan endpoint-clustered parallel bus corridors with middle-out ordering
                          and pre-route stub layer swapping (plan item 70, default off)
+  --bus-lane-orders      try deterministic bus lane-order alternatives (default, middle-out,
+                         reversed, outside-in, pad-row-position) within the expansion limit and
+                         keep the best verified result (plan item 131, default off).
+                         Do not use this option with --portfolio values above 1.
   --guide-layer LAYER    parse User.* guide polylines from --pcb-in on LAYER (repeatable, e.g.
                          User.Drawings, User.1; requires --pcb-in)
   --guide-mode MODE      corridor adherence mode for User.* guide polylines: soft (default) or hard
@@ -1636,6 +1643,33 @@ std::string portfolio_json(const PortfolioReport& p) {
     return o.str();
 }
 
+std::string bus_lane_orders_json(const BusLaneOrderReport& b) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << std::fixed << std::setprecision(3)
+      << "{\"enabled\": " << (b.enabled ? "true" : "false")
+      << ", \"clusters\": " << b.clusters
+      << ", \"winner_index\": " << b.winner_index
+      << ", \"winner_label\": " << json_str(b.winner_label)
+      << ", \"budget_per_order\": " << b.budget_per_order
+      << ", \"attempts\": [";
+    for (std::size_t i = 0; i < b.attempts.size(); ++i) {
+        const auto& a = b.attempts[i];
+        o << (i ? ",\n    " : "\n    ")
+          << "{\"index\": " << a.index
+          << ", \"label\": " << json_str(a.label)
+          << ", \"routed\": " << a.routed
+          << ", \"connections\": " << a.connections
+          << ", \"violations\": " << a.violations
+          << ", \"vias\": " << a.vias
+          << ", \"track_mm\": " << a.track_mm
+          << ", \"expansions\": " << a.expansions
+          << ", \"budget_stopped\": " << (a.budget_stopped ? "true" : "false") << "}";
+    }
+    o << (b.attempts.empty() ? "]}" : "\n  ]}");
+    return o.str();
+}
+
 std::string power_planes_json(const PowerPlanePlanReport& pp) {
     std::ostringstream o;
     o.imbue(std::locale::classic());
@@ -2766,6 +2800,20 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             floors.push_back(f);
             continue;
         }
+        if (a == "--widen-kept") {
+            if (i + 1 >= args.size()) {
+                err << "error: --widen-kept needs NET=UM with a positive width in micrometres.\n";
+                return kExitUsage;
+            }
+            WidenKeptTarget target;
+            std::string why;
+            if (!parse_widen_kept_spec(args[++i], target, why)) {
+                err << "error: --widen-kept: " << why << "\n";
+                return kExitUsage;
+            }
+            opt.widen_kept.push_back(std::move(target));
+            continue;
+        }
         if (a == "--grid-um") {
             if (!need(v, 0, kMaxLength)) return kExitUsage;
             opt.grid_um = v;
@@ -3235,6 +3283,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         if (a == "--bus-corridors") {
             opt.bus_corridors = true;
+            continue;
+        }
+        if (a == "--bus-lane-orders") {
+            opt.bus_lane_orders = true;
             continue;
         }
         if (a == "--guide-layer") {
@@ -3901,6 +3953,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             err << "error: --floorplan-svg needs a .svg file\n";
             return kExitUsage;
         }
+    }
+    if (opt.bus_lane_orders && opt.portfolio > 1) {
+        err << "error: Do not use --bus-lane-orders with --portfolio values above 1.\n";
+        return kExitUsage;
     }
     const bool reuse = !reuse_file.empty();
     if (reuse_variant && !reuse) {
@@ -5870,7 +5926,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         const CheckpointScore final_score = score_route_result(res, final_viols, /*finalized=*/!res.stopped_early);
         const bool needs_finalized_extras = res.power_planes.enabled || res.current_sizing.enabled || opt.auto_planes ||
                                             opt.power_stage_pours || !opt.zone_families.empty() ||
-                                            !opt.plane_specs.empty() || !opt.net_currents.empty();
+                                            !opt.plane_specs.empty() || !opt.net_currents.empty() ||
+                                            !opt.widen_kept.empty();
         auto restore_checkpoint = [&](RouteResult best, const std::string& stage) {
             res.nets = std::move(best.nets);
             res.used_fab_floor_escalation = best.used_fab_floor_escalation;
@@ -5884,6 +5941,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             res.fixed_wire_kept_parts = std::move(best.fixed_wire_kept_parts);
             res.power_planes = std::move(best.power_planes);
             res.current_sizing = std::move(best.current_sizing);
+            res.widen_kept = std::move(best.widen_kept);
             res.audit = detail::audit_copper(board, res, opt);
             res.notes.push_back("checkpoint: kept better earlier checkpoint from " + stage);
         };
@@ -5970,7 +6028,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         };
 
         KiCadEditSet edits;
-        if (!opt.initial_session.empty()) {
+        if (!opt.initial_session.empty() ||
+            (!opt.widen_kept.empty() && (!res.fixed_wire_removed.empty() || !res.fixed_via_removed.empty()))) {
             // Reconcile net-owned PCB copper against the surviving fixed wiring from --initial-session
             // (after any --reroute-nets / --drop-dangling removals): keep matching PCB items without
             // duplication using O(1)-amortized hash buckets, emit surviving session-only copper, and
@@ -6070,7 +6129,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             // Specctra .ses represents all routed copper as straight polylines, never circular (arc ...)
             // primitives. Remove net-owned top-level copper (arc ...) items so omitted arcs never remain
             // dangling in --pcb-out (any surviving chorded paths from --initial-session are emitted above).
-            for (std::size_t idx = 1; idx < pcb_in_doc->root.size(); ++idx) {
+            for (std::size_t idx = 1; !opt.initial_session.empty() && idx < pcb_in_doc->root.size(); ++idx) {
                 const auto& item = pcb_in_doc->root.items[idx];
                 if (!item.is_list || item.head() != "arc") continue;
                 const auto* ln = item.find("layer");
@@ -6537,6 +6596,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (pour_layer_cost) r << ",\n  \"pour_layer_cost\": " << pour_json;
         if (res.portfolio.size > 0)
             r << ",\n  \"portfolio\": " << portfolio_json(res.portfolio);
+        if (res.bus_lane_orders.enabled)
+            r << ",\n  \"bus_lane_orders\": " << bus_lane_orders_json(res.bus_lane_orders);
         if (res.power_planes.enabled)
             r << ",\n  \"power_planes\": " << power_planes_json(res.power_planes);
         const auto clearance = detail::clearance_metrics(board, res, opt);
@@ -6550,6 +6611,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         r.precision(old_precision);
         if (res.current_sizing.enabled)
             r << ",\n  \"current_sizing\": " << current_sizing_json(res.current_sizing);
+        if (res.widen_kept.enabled)
+            r << ",\n  \"widen_kept\": " << format_widen_kept_json(res.widen_kept);
         if (res.escape_lanes.enabled)
             r << ",\n  \"escape_lanes\": " << escape_lanes_json(board, res.escape_lanes);
         if (opt.rnd_decompose || opt.parallel_endgame)
