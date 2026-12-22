@@ -281,4 +281,6 @@ if(Python3_Interpreter_FOUND)
   # Plan item 195: ordered repeated-channel placement macros and routed wirelength comparison.
   add_test(NAME python_channel_arrays COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_channel_arrays.py)
   set_tests_properties(python_channel_arrays PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 184: external read-only layout benchmark adapter for ai-pcb-layout-boards (offline stubs).
+  add_test(NAME python_ai_layout_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_layout_bench.py)
 endif()
