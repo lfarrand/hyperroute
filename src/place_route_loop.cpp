@@ -3378,6 +3378,13 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
     }
     os << "]";
 
+    if (!result.notes.empty()) {
+        os << ",\"notes\":[";
+        for (std::size_t i = 0; i < result.notes.size(); ++i)
+            os << (i ? "," : "") << "\"" << json_escape(result.notes[i]) << "\"";
+        os << "]";
+    }
+
     if (result.final_thermal_dc.analysis)
         os << ",\"thermal_analysis\":" << result.final_thermal_dc.analysis->to_json();
 

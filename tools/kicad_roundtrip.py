@@ -610,7 +610,7 @@ def import_session(pcbnew, board, ses):
     lost = []
     for place, x, y, modes in before:
         via = next((v for v in after.get(place, ())
-                    if abs(v.GetPosition().x - x) <= 500 and abs(v.GetPosition().y - y) <= 500), None)
+                    if abs(v.GetPosition().x - x) <= 1000 and abs(v.GetPosition().y - y) <= 1000), None)
         if via is not None:
             for (name, _), mode in zip(VIA_PROTECTION, modes):
                 getattr(via, f"Set{name}Mode")(mode)

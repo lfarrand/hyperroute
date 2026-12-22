@@ -5028,6 +5028,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (!pcb_out.empty()) out << ", pcb_out=" << pcb_out;
         if (!place_report_path.empty()) out << ", place_report=" << place_report_path;
         out << "\nnote: " << kPlaceRouteLoopSimulationNote << "\n";
+        for (const auto& n : lres.notes) err << "note: " << n << "\n";
         return lres.verdict == LoopVerdict::Converged ? kExitOk : kExitDrcFailed;
     }
 
@@ -6654,6 +6655,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"microvias_placed\": " << res.microvias_placed
           << ",\n  \"via_in_pad_placed\": " << res.via_in_pad_placed;
         if (!via_protection_findings.empty()) {
+            const auto old_precision = r.precision(12);
             r << ",\n  \"via_protection_findings\": [";
             for (std::size_t i = 0; i < via_protection_findings.size(); ++i) {
                 const auto& f = via_protection_findings[i];
@@ -6662,6 +6664,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                   << ", \"type\": " << json_str(f.type) << ", \"message\": " << json_str(f.message) << "}";
             }
             r << "]";
+            r.precision(old_precision);
         }
         if (rule_checks.pending()) {
             r << ",\n  \"verdict\": " << json_str(tier_failed ? "drc-failed" : "incomplete")

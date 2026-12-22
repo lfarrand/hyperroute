@@ -331,7 +331,7 @@ TEST_CASE("A fabrication profile keeps new vias out of pads", "[via_protection][
     const std::string dsn = t.file("a.dsn", fixture_dsn(5000));
     const std::string vii = t.file("vii.kicad_pcb", "(kicad_pcb (version 20260206) (layers (0 \"F.Cu\" signal)"
                                                     " (2 \"B.Cu\" signal)) (setup (capping yes) (filling yes)))");
-    const Board b = read_dsn_file(dsn);
+    const Board b = read_dsn(slurp(dsn));
     const auto in_pad = [&](std::vector<std::string> extra, const std::string& threads = "1") {
         std::vector<std::string> args = {"--input", dsn, "--output", t.at("o.ses"), "--threads", threads};
         args.insert(args.end(), extra.begin(), extra.end());
@@ -392,6 +392,7 @@ TEST_CASE("The place and route loop and the common model report a lost via type"
     CHECK(std::any_of(loop.notes.begin(), loop.notes.end(), [](const std::string& n) {
               return n.find("via_protection_dropped") != std::string::npos;
           }) == lost);
+    CHECK((format_place_route_loop_json(loop).find("\"notes\":[\"via_protection_dropped") != std::string::npos) == lost);
 
     const auto has_loss = [](const std::string& name) {
         const auto loaded = load_cross_format_file(fixture(name));

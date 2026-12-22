@@ -665,6 +665,30 @@ kept and listed in the report's `existing_violations`: move the track or the par
 KiCad's DSN export rounds coordinates to about six significant digits, so tracks more than
 100 mm from the origin come back from any DSN round trip moved by up to 0.5 µm.
 
+### Keep the protection type of a via
+
+KiCad 10 stores tenting, covering and plugging for each face of a via, and capping and filling for the via.
+Together they give the IPC-4761 type. A via that states nothing takes the values from the board setup.
+
+- `--pcb-out` keeps the type of each via that stays on the same net, place and layers.
+- A new via states nothing, so it takes the type of the board.
+- If a via with its own type moves or goes away, the run reports `via_protection_dropped`.
+- A session file cannot carry the type. With `--pcb-in` and no `--pcb-out`, the run reports `via_protection_not_carried`.
+
+The report lists these findings in `via_protection_findings`.
+The import commands in `tools/kicad_roundtrip.py` also keep the type.
+The IPC plugin does not: a via that it replaces takes the type of the board.
+
+With `--fab-profile`, the router puts no new via in a pad unless two conditions are true.
+The profile offers type VII (filled and capped), and the board setup gives new vias that type.
+
+| Profile | Types that it offers |
+|---|---|
+| `oshpark_2l`, `oshpark_4l` | None and I (tented) |
+| All other profiles | None, I (tented), IV (plugged and covered) and VII (filled and capped) |
+
+These lists are references. Confirm the via process with the supplier before you order.
+
 ### Check manual copper and remove copper in a box
 
 Use `--preroute hand.json` with a DSN input and an SES output. Give all dimensions in
@@ -1633,6 +1657,10 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `below_min_via_pad` | A via copper pad diameter is below the fabrication profile hard minimum. | Outer via pad diameter against the profile hard minimum. | Increase the via pad diameter or select a tighter fabrication capability profile. |
 | `copper_spacing_violation` | Two different-net copper features are closer than the fabrication profile minimum spacing. | Edge-to-edge gap between dark copper features against the profile minimum spacing. | Increase the trace or pour clearance between the two nets. |
 | `filled_capped_via_required` | A via sits inside a soldered SMD pad or overlaps a paste aperture and needs an epoxy-filled and capped process. | Overlap between the via hole or pad and soldered SMD pads or paste apertures. | Tent and move the via outside the SMD pad and paste aperture, or order a filled and capped via process. |
+| `via_in_pad_not_permitted` | A via in a soldered pad is not filled and capped, or the profile does not offer such a via. | Overlap of the via and a soldered pad, the IPC-4761 type of the via and the types that the profile offers. | Move the via out of the pad. Alternatively, set the via to filled and capped and select a profile that offers type VII. |
+| `via_protection_not_offered` | The fabrication profile does not offer the protection type of a via. | IPC-4761 type of the via against the types that the profile offers. | Change the tenting, covering, plugging, capping or filling of the via, or select another profile. |
+| `via_protection_dropped` | The output board does not have the protection type of an input via. | Type of each input via against the output via at the same net, place and layers. | Set the type again on the via that replaces it. |
+| `via_protection_not_carried` | A session file has no field for the protection type of a via. | Vias of the `--pcb-in` board whose type differs from the board default. | Write the board with `--pcb-out`, or set the type again after the import. |
 | `fragile_sliver_connection` | Two copper regions join only through a bridge narrower than the minimum track width and open under half-width erosion. | Widest surviving copper path across the bottleneck against the profile minimum track width. | Widen the connecting track or pour neck above the minimum track width. |
 | `pth_to_hole` | A component plated through-hole wall is too close to an adjacent drill hole wall. | Wall-to-wall distance between the component PTH drill and the neighbouring hole against the profile minimum. | Increase the hole-to-hole spacing between the component pin and the nearby drill. |
 | `small_via_surcharge` | A via uses a small drill or pad tier that triggers a fabricator process surcharge rather than a hard failure. | Via drill and pad diameter against the dated profile surcharge threshold. | Enlarge the via drill and pad to standard dimensions, or accept the process surcharge. |

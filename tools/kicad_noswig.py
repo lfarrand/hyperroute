@@ -2303,7 +2303,7 @@ class _ViaProtectionCarrier:
 
     def take(self, net, x, y, layers):
         for old in self.old.get((net, frozenset(layers)), ()):
-            if abs(old["pos"][0] - x) <= 500 and abs(old["pos"][1] - y) <= 500:
+            if abs(old["pos"][0] - x) <= 1000 and abs(old["pos"][1] - y) <= 1000:
                 old["used"] = True
                 return old["text"]
         return ""

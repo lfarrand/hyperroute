@@ -779,7 +779,8 @@ void read_board_via_defaults(const KiCadSExpr& setup, int version, ViaProtection
         d.tent_front = d.tent_back = ViaFeature::No;
 }
 
-// Finds a via by net, place (0.5 um) and layer pair. The 1 um cell makes a 3x3 probe exact.
+// Finds a via by net, place and layer pair. A DSN export can move a coordinate by 0.5 um and the
+// session rounds it again, so the tolerance is 1 um. The 1 um cell makes a 3x3 probe exact.
 class ViaPlaceIndex {
 public:
     void add(const KiCadVia& via) {
@@ -805,7 +806,7 @@ private:
         return {via.net_name, std::floor(via.position_um.x) + dx, std::floor(via.position_um.y) + dy};
     }
     static bool same_place(const KiCadVia& a, const KiCadVia& b) {
-        constexpr double kTolUm = 0.5;
+        constexpr double kTolUm = 1.0;
         return std::abs(a.position_um.x - b.position_um.x) <= kTolUm &&
                std::abs(a.position_um.y - b.position_um.y) <= kTolUm &&
                ((a.start_layer == b.start_layer && a.end_layer == b.end_layer) ||
@@ -4674,10 +4675,8 @@ RoutedPairView inspect_routed_diff_pair_file(const std::string& pcb_path,
 
 namespace {
 
-ViaProtectionFinding via_protection_finding(const KiCadPcb& pcb, const KiCadVia& via, std::string code,
-                                            const std::string& reason) {
+ViaProtectionFinding via_protection_finding(const KiCadPcb& pcb, const KiCadVia& via, const std::string& reason) {
     ViaProtectionFinding f;
-    f.code = std::move(code);
     f.net_name = via.net_name;
     f.position_um = via.position_um;
     f.type = via_protection_label(pcb.effective_protection(via));
@@ -4705,18 +4704,21 @@ std::vector<ViaProtectionFinding> lost_via_protection(const KiCadPcb& before, st
     for (const KiCadVia* via : own) {
         const KiCadVia* kept = index.find(*via);
         if (kept && after.effective_protection(*kept) == before.effective_protection(*via)) continue;
-        out.push_back(via_protection_finding(before, *via, "via_protection_dropped",
-                                             kept ? "the output board gives this via another type"
-                                                  : "the output board has no via at this place"));
+        auto f = via_protection_finding(before, *via, kept ? "the output board gives this via another type"
+                                                           : "the output board has no via at this place");
+        f.code = "via_protection_dropped";
+        out.push_back(std::move(f));
     }
     return out;
 }
 
 std::vector<ViaProtectionFinding> uncarried_via_protection(const KiCadPcb& pcb, std::string_view format) {
     std::vector<ViaProtectionFinding> out;
-    for (const KiCadVia* via : vias_with_own_protection(pcb))
-        out.push_back(via_protection_finding(pcb, *via, "via_protection_not_carried",
-                                             std::string(format) + " has no field for the type"));
+    for (const KiCadVia* via : vias_with_own_protection(pcb)) {
+        auto f = via_protection_finding(pcb, *via, std::string(format) + " has no field for the type");
+        f.code = "via_protection_not_carried";
+        out.push_back(std::move(f));
+    }
     return out;
 }
 
