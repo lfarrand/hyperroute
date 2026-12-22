@@ -9,6 +9,14 @@ python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600
 Every version's results are kept in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md), one table per
 version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
 
+## Item 120, detour retry (21 December 2026)
+
+The [29-board check](../bench/sweeps/2026-12-21_item120-29boards/README.md) used KiCad 10.0.9, ordinary pages and 16 threads.
+Retry improved 16 of 857 flagged paths on 6 boards. The flag count fell from 857 to 856.
+No board lost a connection or gained a DRC violation.
+The 29 default sessions matched main at `9077feb2` byte for byte.
+PC in use (functional/count verification only, zero wall-clock speed claims).
+
 ## Item 5. Private MPS boards (21 December 2026)
 
 KiCad 10.0.9 counted **3,316 of 3,950 connections** and zero new DRC errors on four private boards.

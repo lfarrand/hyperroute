@@ -496,6 +496,9 @@ Inspect the last command's proposed stub removal and teardrops on the new board.
 | `--place-weights MODE` | `inferred` | Select net weights for `--place`: `inferred` (default, use region inference) or `uniform` (keep all net weights at `1.0` without inferred region rules). |
 | `--place-seed N` | `1` | Set the deterministic integer seed (`1..1000000000`) for `--place`. |
 | `--global-route`, `--no-global-route` | off | Run a capacity-constrained coarse global router before detailed negotiation (plan item 11), guiding detailed searches along adaptively widened corridors and re-planning conflicting nets on real occupancy once after pass 3. Opt-in: cuts expansions by ~41% on `video` with 5 fewer routed connections, while costing 3–9 connections on 2-layer `interf_u`. `--no-global-route` turns it off again. |
+| `--detour-retry` | off | Try two 45-degree paths on flagged nets after verification. Keep only a clean improvement. Requires verification. |
+| `--detour-ratio` | 3 | Flag a connection if its track length divided by its pad-centre distance exceeds this limit. A zero distance gives a null ratio. |
+| `--detour-vias` | 2 | Flag a connection if its via count exceeds this integer. Either limit can flag the path. Both limits allow zero. |
 | `--no-cleanup` | | Skip the clean-up passes: rerouting each net that has vias, keeping the result only if it has fewer vias (or as many and less track) with no new conflicts, and pull-tight, which straightens wires into octilinear segments and 45° doglegs with exact clearance checks. |
 | `--via-renegotiate` | off | Plan item 87. Opt-in post-negotiation bounded soft high-via-cost renegotiation after layer-change via reduction: tries multi-net soft renegotiation over via-bearing clusters at `2.5×` via cost (falling back to `1.6×` on non-improvement) and commits only when routed connections do not drop, total vias strictly decrease, and conflicts are zero. |
 | `--prune-unroutable` | off | Plan item 87. Opt-in mid-negotiation solo-unroutable pruning and rip-up cascade cap: after 2 consecutive passes with unrouted connections, probes on a static-only board to mark proven solo-unroutable pads unreachable, caps whole-net rip-up cascades on failing nets by seeding their clean connections, and skips pruned nets in second chance, repair and clean-up second chance once every reachable connection is routed. |
@@ -563,6 +566,17 @@ The route stage of a `--plan` file accepts an optional `clearance_scale` in `par
 The factor must be finite and at least 1. For example, 1.5 increases a 200 µm net rule to
 300 µm for that stage. The increase stops at 500 µm. Larger rules stay in force.
 Omit the key to use the original clearance.
+
+The routing report includes `detours.connections`. Each row gives the pad names and
+indices, `routed_mm`, `airline_mm`, `ratio`, `vias` and `flagged`. The router selects
+a minimum spanning tree of pad centres and finds the shortest direct copper path
+for each pair. A missing path gives null length, ratio and via count. The audit
+excludes zones. Copper inside a pad can make the ratio less than one.
+
+Use `python tools/compare_routes.py A.kicad_pcb B.kicad_pcb --detours --json paths.json`
+to compare two boards. The JSON file includes every pair. Markdown shows flagged
+pairs first. Use `--detour-ratio` and `--detour-vias` to change the limits in either tool.
+The limits come from the designer survey in `bench/sweeps/2026-12-19_item120-detours`.
 
 The routing report (`--report`) compares each new track segment with foreign copper on the same layer.
 For each pair, it divides the gap between copper edges by the applicable positive clearance rule.

@@ -5972,6 +5972,72 @@ class RouteQuality(unittest.TestCase):
 
 
 class CompareRoutes(unittest.TestCase):
+    def test_detours_measure_each_airline_and_keep_missing_values(self):
+        a, b = cr_pair()
+        rows = cr.detours(b, 1, 1)
+        self.assertEqual([(r["net"], r["routed_mm"], r["airline_mm"], r["ratio"],
+                           r["vias"], r["flagged"]) for r in rows],
+                         [("M", 10, 10, 1, 0, False), ("N", 10, 10, 1, 0, False),
+                          ("N", 10, 10, 1, 2, True), ("N", 10, 10, 1, 0, False)])
+        self.assertFalse(any(r["flagged"] for r in cr.detours(b, 1, 2)))
+        missing = cr.detours(a, 0, 0)[-1]
+        self.assertEqual([missing[k] for k in ("routed_mm", "ratio", "vias", "flagged")],
+                         [None, None, None, False])
+        pads = [cr_pad("J", "1", 0, 0), cr_pad("J", "2", 0, 0)]
+        zero, = cr.detours({"nets": {"Z": cr_net(pads, links=[("p0", "p1")])}}, 0, 0)
+        self.assertEqual([zero[k] for k in ("airline_mm", "routed_mm", "ratio", "vias", "flagged")],
+                         [0, 0, None, 0, False])
+
+    def test_detour_table_distinguishes_repeated_pad_names(self):
+        pads = [cr_pad("U8", "29", x, 0) for x in (0, 1, 2)]
+        board = {"nets": {"GND": cr_net(pads, links=[("p0", "p1")])}}
+        rows = cr.detours(board, 3, 2)
+        result = cr.compare(board, board)
+        result["detours"] = {"ratio_limit": 3, "via_limit": 2, "connections": [rows, rows]}
+        text = cr.render(board, board, result, ["A", "B"])
+        self.assertIn("| GND | U8-29 (0) | U8-29 (1) | 0 | 1 | 0 | 0 | no |", text)
+        self.assertIn("| GND | U8-29 (1) | U8-29 (2) | - | 1 | - | - | no |", text)
+
+    def test_detours_skip_single_pad_net_and_load_board_reads_synthetic_pcb(self):
+        one_pad = {"nets": {"NC": cr_net([cr_pad("J1", "1", 0, 0)])}}
+        self.assertEqual(cr.detours(one_pad, 3, 2), [])
+        pcb = """(kicad_pcb
+  (version 20241229)
+  (generator "test")
+  (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+  (net 0 "")
+  (net 1 "SIG")
+  (gr_rect (start 0 0) (end 20 10) (stroke (width 0.1) (type solid)) (fill none) (layer "Edge.Cuts"))
+  (footprint "SMD" (layer "F.Cu") (at 2 2)
+    (property "Reference" "J1" (at 0 0 0) (layer "F.SilkS"))
+    (pad "1" smd rect (at 0 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "SIG"))
+  )
+  (footprint "SMD" (layer "F.Cu") (at 12 2)
+    (property "Reference" "J2" (at 0 0 0) (layer "F.SilkS"))
+    (pad "1" smd rect (at 0 0) (size 0.8 0.8) (layers "F.Cu") (net 1 "SIG"))
+  )
+  (segment (start 2 2) (end 12 2) (width 0.25) (layer "F.Cu") (net 1))
+)
+"""
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "detour.kicad_pcb")
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(pcb)
+            import kicad_noswig as ns
+            parsed = ns.parse_board(pcb, board_path=path)
+            direct = cr._graph(path, parsed, None)
+            rows = cr.detours(direct, 3, 2)
+            self.assertEqual(len(rows), 1)
+            self.assertAlmostEqual(rows[0]["airline_mm"], 10.0, places=3)
+            self.assertAlmostEqual(rows[0]["routed_mm"], 10.0, places=3)
+            self.assertEqual(rows[0]["vias"], 0)
+            self.assertFalse(rows[0]["flagged"])
+            with mock.patch.object(ns, "read_for_scoring",
+                                   return_value={"board": parsed, "unconnected_all": 0}):
+                loaded = cr.load_board(path)
+            self.assertEqual(loaded["kicad_unconnected"], 0)
+            self.assertEqual(cr.detours(loaded, 3, 2), rows)
+
     def test_union_find_joins_and_keeps_apart(self):
         uf = cr.UnionFind()
         uf.union("a", "b")
@@ -6195,6 +6261,7 @@ class CompareRoutes(unittest.TestCase):
             out = io.StringIO()
             with contextlib.redirect_stdout(out):
                 code = cr.main([pa, pb, "--labels", "ours,theirs", "--paths", "--vias", "--planes-from", po,
+                                "--detours", "--detour-ratio", "0", "--detour-vias", "0",
                                 "--md", os.path.join(d, "o.md"), "--json", os.path.join(d, "o.json")])
             self.assertEqual(code, 0)
             with open(os.path.join(d, "o.md"), encoding="utf-8") as f:
@@ -6202,6 +6269,11 @@ class CompareRoutes(unittest.TestCase):
             with open(os.path.join(d, "o.json"), encoding="utf-8") as f:
                 data = json.load(f)
             self.assertEqual(data["labels"], ["ours", "theirs"])
+            self.assertIn("## Connection detours", out.getvalue())
+            self.assertEqual(data["detours"]["ratio_limit"], 0)
+            self.assertEqual(data["detours"]["via_limit"], 0)
+            self.assertTrue(all(row["flagged"] for row in data["detours"]["connections"][1]))
+            self.assertIsNone(data["detours"]["connections"][0][-1]["routed_mm"])
             self.assertEqual(data["vias"][1]["groups"], {"signal/escape": 2})
             self.assertEqual(len(data["missed"]), 2)
             with contextlib.redirect_stdout(io.StringIO()):
@@ -6216,6 +6288,9 @@ class CompareRoutes(unittest.TestCase):
                 self.assertEqual(cr.main([pa, pb]), 1)   # not the same board: said, and a failing exit
             with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 cr.main([pa, pb, "--labels", "one"])
+            for bad in (["--detour-ratio", "nan"], ["--detour-vias", "-1"], ["--detour-vias", "0.5"]):
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    cr.main([pa, pb, "--detours", *bad])
 
     def test_main_explain(self):
         with tempfile.TemporaryDirectory() as d:

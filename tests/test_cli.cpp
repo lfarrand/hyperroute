@@ -276,8 +276,12 @@ TEST_CASE("cli: help, version and usage errors", "[cli]") {
     CHECK(cli({}).code == kExitUsage);
     CHECK(cli({"--input"}).code == kExitUsage);
     CHECK(cli({"--bogus"}).code == kExitUsage);
+    CHECK(cli({"--detour-vias", "1.5"}).code == kExitUsage);
+    CHECK(cli({"--detour-vias", "-1"}).code == kExitUsage);
+    CHECK(cli({"--detour-ratio", "nan"}).code == kExitUsage);
+    CHECK(cli({"--detour-ratio", "-1"}).code == kExitUsage);
     const auto mixed = cli({"--stall-iterations", "2", "--layer-direction-cost", "1", "--autoroute",
-                            "--wide-batch", "--unknown-after-groups"});
+                            "--wide-batch", "--detour-retry", "--unknown-after-groups"});
     CHECK(mixed.code == kExitUsage);
     CHECK_THAT(mixed.err, ContainsSubstring("unknown option '--unknown-after-groups'"));
     CHECK(cli({"--grid-um", "abc"}).code == kExitUsage);
@@ -852,7 +856,7 @@ TEST_CASE("cli: routes a board, writes the session and a report", "[cli]") {
     Run r = cli({"--input", dsn, "--output", out, "--report", rep, "-v", "--grid-um", "100", "--edge-clearance-um", "300",
                  "--min-clearance-um", "150", "--clearance-margin-um", "5", "--hole-clearance-um", "200", "--hole-to-hole-um",
                  "200", "--max-iterations", "10", "--stall-iterations", "3", "--via-cost", "8", "--time-limit-s", "60",
-                 "--threads", "2", "--no-cleanup", "--partial-negotiation"});
+                 "--threads", "2", "--no-cleanup", "--partial-negotiation", "--detour-ratio", "0", "--detour-vias", "0"});
     INFO(r.err);
     CHECK(r.code == kExitOk);
     CHECK_THAT(r.out, ContainsSubstring("routed 1/1"));
@@ -863,6 +867,9 @@ TEST_CASE("cli: routes a board, writes the session and a report", "[cli]") {
     std::string report = read_file(rep);
     CHECK_THAT(report, ContainsSubstring("\"connections_routed\": 1"));
     CHECK_THAT(report, ContainsSubstring("\"unrouted_details\": []"));
+    CHECK_THAT(report, ContainsSubstring("\"detours\": {\"ratio_limit\": 0, \"via_limit\": 0"));
+    CHECK_THAT(report, ContainsSubstring("\"airline_mm\": 4.9"));
+    CHECK_THAT(report, ContainsSubstring("\"vias\": 0, \"flagged\": true"));
     CHECK_THAT(report, ContainsSubstring("\"expansions\": "));
     CHECK_THAT(report, ContainsSubstring("\"searches\": "));
     CHECK_THAT(report, !ContainsSubstring("  \"expansions\": 0,"));  // the total (indented); a phase may do none
@@ -2865,6 +2872,96 @@ TEST_CASE("cli: item 70 --bus-corridors, --guide-layer, --guide-mode, --qfn-esca
     Run r_no_pcb = cli({"--input", dsn, "--output", ses, "--guide-layer", "User.Drawings"});
     CHECK(r_no_pcb.code == kExitUsage);
     CHECK_THAT(r_no_pcb.err, ContainsSubstring("--guide-layer requires --pcb-in"));
+}
+
+TEST_CASE("cli: item 120 live detour retry improves a flagged route deterministically", "[cli][item120]") {
+    TempDir d;
+    krtest::BoardSpec s;
+    s.w = 20000;
+    s.h = 16000;
+    s.layers = 2;
+    s.width = 200;
+    s.clearance = 200;
+    // Four anchor pads align the 100 um grid to integer millimetres; SIG pads sit 50 um off the grid.
+    s.comps = {{"SMD1", "R1", 2000, 1000}, {"SMD1", "R2", 4000, 1000},
+               {"SMD1", "R3", 14000, 1000}, {"SMD1", "R4", 16000, 1000},
+               {"SMD1", "J1", 4000, 3050}, {"SMD1", "J2", 10000, 3050}};
+    s.nets = {{"SIG", {"J1-1", "J2-1"}}, {"REF1", {"R1-1", "R2-1"}}, {"REF2", {"R3-1", "R4-1"}}};
+    // F.Cu keepouts leave a 660 um exact slot centred on y = 3050 um (330 um > 305 um clearance),
+    // while grid lines at 3000 and 3100 um sit 280 um from the keepouts. B.Cu keepout forces a long detour.
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0  6200 200  7800 200  7800 2720  6200 2720))\n"
+        "    (keepout \"\" (polygon F.Cu 0  6200 3380  7800 3380  7800 15800  6200 15800))\n"
+        "    (keepout \"\" (polygon B.Cu 0  6200 200  7800 200  7800 13500  6200 13500))\n";
+    const std::string dsn_text = krtest::make_dsn(s);
+    const std::string dsn = d.file("detour_live.dsn", dsn_text);
+
+    auto run_arm = [&](const std::string& sub, const std::string& threads, bool retry) {
+        const fs::path dir = d.path / sub;
+        fs::create_directories(dir);
+        const std::string ses = (dir / "out.ses").string();
+        const std::string rep = (dir / "out.json").string();
+        std::vector<std::string> args{"--input", dsn, "--output", ses, "--report", rep, "--threads", threads};
+        if (retry) args.push_back("--detour-retry");
+        Run r = cli(args);
+        INFO(r.err);
+        REQUIRE(r.code == kExitOk);
+        return std::tuple{r, read_file(ses), read_file(rep)};
+    };
+
+    const auto [def1_run, def1_ses, def1_rep] = run_arm("def1", "1", false);
+    const auto [def4_run, def4_ses, def4_rep] = run_arm("def4", "4", false);
+    CHECK(def1_ses == def4_ses);
+    CHECK_THAT(def1_rep, ContainsSubstring("\"net\": \"SIG\""));
+    CHECK_THAT(def1_rep, ContainsSubstring("\"vias\": 2, \"flagged\": true"));
+
+    const auto [ret1_run, ret1_ses, ret1_rep] = run_arm("ret1", "1", true);
+    const auto [ret4_run, ret4_ses, ret4_rep] = run_arm("ret4", "4", true);
+    CHECK(ret1_ses == ret4_ses);
+    CHECK(ret1_ses != def1_ses);
+    CHECK_THAT(ret1_run.err, ContainsSubstring("detour retry improved SIG"));
+    CHECK_THAT(ret1_rep, ContainsSubstring("\"net\": \"SIG\", \"from\": \"J1-1\", \"to\": \"J2-1\", "
+                                           "\"from_index\": 0, \"to_index\": 1, \"airline_mm\": 6, "
+                                           "\"routed_mm\": 6, \"ratio\": 1, \"vias\": 0, \"flagged\": false"));
+    const auto extract_detours = [](const std::string& report) {
+        const std::size_t pos = report.find("\"detours\":");
+        REQUIRE(pos != std::string::npos);
+        const std::size_t end = report.find("\n  \"removed_copper\":", pos);
+        REQUIRE(end != std::string::npos);
+        return report.substr(pos, end - pos);
+    };
+    CHECK(extract_detours(def1_rep) == extract_detours(def4_rep));
+    CHECK(extract_detours(ret1_rep) == extract_detours(ret4_rep));
+
+    // Verify exact copper connectivity and zero violations on both arms via route_board and read_ses.
+    for (bool retry : {false, true}) {
+        const Board board = read_dsn(dsn_text);
+        RouterOptions opt;
+        opt.threads = 1;
+        opt.detour_retry = retry;
+        const RouteResult res = route_board(board, opt);
+        REQUIRE(verify_routes(board, res, opt).empty());
+        for (int ni = 0; ni < static_cast<int>(board.nets.size()); ++ni)
+            CHECK(krtest::copper_connected(board, res, ni));
+        const auto sig_rows = connection_detours(board, res, 0, opt);
+        REQUIRE(sig_rows.size() == 1);
+        if (!retry) {
+            CHECK(sig_rows[0].flagged);
+            CHECK(sig_rows[0].vias == 2);
+            CHECK(sig_rows[0].ratio.value() > 3.0);
+        } else {
+            CHECK_FALSE(sig_rows[0].flagged);
+            CHECK(sig_rows[0].vias == 0);
+            CHECK(sig_rows[0].routed_mm == 6.0);
+            CHECK(sig_rows[0].ratio == 1.0);
+        }
+        Board check_board = read_dsn(dsn_text);
+        const auto ses_data = read_ses(retry ? ret1_ses : def1_ses);
+        const auto stats = apply_initial_session(check_board, ses_data, opt);
+        CHECK(stats.wires_invalid == 0);
+        CHECK(stats.vias_invalid == 0);
+        CHECK(stats.wires_loaded > 0);
+    }
 }
 
 namespace {

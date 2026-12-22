@@ -1566,6 +1566,30 @@ exact-copper index from their smoothed octilinear geometry (preserving vias and 
 so every path and blocker list is checked against the copper the exported session ends with
 (`bench/sweeps/2026-12-13_c2-item40-closeout`).
 
+**Connection detours (item 120).** The report calls `connection_detours` in
+`src/router.cpp` on the final copper. Prim's algorithm selects a tree of on-board
+pad centres per net. Ties use the source and destination indices in the net.
+Split track centrelines at pad, via and track contacts. Dijkstra's algorithm minimises
+track length, then via count. Include retained fixed copper. Exclude zones and
+plane fanout stubs. The tree describes pairs for measurement. Its open edges can
+differ from the count of missing connections in a partially connected net.
+
+`--detour-retry` runs in `src/router_cleanup.cpp` after verification and before the
+final audit. On complete nets with measured paths it tries diagonal-first and
+diagonal-last routes. It can replace a uniform-width two-pad via chain on the
+first wire's layer. It also tries up to eight bent wires per net in export order.
+Each trial keeps the layer and width. A replacement wire must keep the
+centreline contacts at wire vertices and segment crossings on that layer.
+If the original centreline touched a via or pad, the new one must touch the same
+copper. If it passed through the centre, it must still do so. Contact at the
+outer edges alone can leave an open circuit or a dangling via in KiCad.
+A flagged pair must lose length or vias.
+No pair can lose connectivity or increase either measure. The exact verifier
+must accept the board. The first accepted path ends the trials for that net.
+The pass skips protected, fixed, plane, guided and escape copper. It also skips
+Kelvin, bus corridor, escape lane, QFN under-pad and power plane planning modes.
+The normal route does not run these trials.
+
 **Clean-up.** Each net with vias is then rerouted on the settled board, without sharing and with
 vias priced three times higher. The result is kept only if it routes as many connections,
 introduces no conflict, and has fewer vias, or as many vias and less track. The 3× reroute still runs before clean-up's second chance, which gives an incomplete net another

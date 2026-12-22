@@ -5,6 +5,7 @@
 
 Usage:
   python3 tools/compare_routes.py A.kicad_pcb B.kicad_pcb [--labels ours,theirs] [--md FILE] [--json FILE]
+      [--detours] [--detour-ratio 3] [--detour-vias 2]
       [--paths] [--gap-mm 0.2] [--vias] [--escape-mm 2.0] [--planes-from ORIGINAL.kicad_pcb]
   python3 tools/compare_routes.py survey ORIGINAL.kicad_pcb ROUTED.kicad_pcb
   python3 tools/compare_routes.py dump BOARD.kicad_pcb BOARD.routes.json
@@ -20,6 +21,9 @@ A and B are the same board routed by two routers (for example the `*.routed.kica
   KiCad's ratsnest counts. The tool prints KiCad's own count beside its own and says so when
   they differ (they can where a filled zone joins pads: zones are not followed);
 * per net that differs: pads, connections routed, vias, track length and layers, for each router;
+* with --detours, the shortest copper paths for the pad-centre tree of each net. JSON includes
+  all pairs. Markdown shows flagged pairs first. A missing path has no length or via count.
+  A zero airline has no ratio. The limits use the saved item 120 designer survey;
 * with --paths, for each connection A misses and B makes: B's copper between the two pads (its
   length, vias and layers), and the nets of A whose copper lies within --gap-mm of it, with how
   each router routed those nets;
@@ -673,11 +677,56 @@ def _poly_slice(pts, cum, s_a, s_b):
     return out
 
 
+DETOUR_RATIO = 3.0
+DETOUR_VIAS = 2
+
+
+def _airlines(pads):
+    """Prim tree. Resolve equal lengths by the source and destination indices."""
+    rest = set(range(1, len(pads)))
+    best = {}
+    i = 0
+    while rest:
+        for j in rest:
+            edge = (_dist(pads[i], pads[j]), i, j)
+            if j not in best or edge < best[j]:
+                best[j] = edge
+        edge = min(best.values())
+        yield edge
+        i = edge[2]
+        rest.remove(i)
+        del best[i]
+
+
+def detours(board, ratio_limit, via_limit):
+    """Build the tree from this copy's pad positions. A missing path has no cost."""
+    rows = []
+    for name, net in sorted(board["nets"].items()):
+        pads = net["pads"]
+        if len(pads) < 2:
+            continue
+        adj = _contact_graph(net)
+        for airline, i, j in _airlines(pads):
+            path = _walk(adj, i, j)
+            length, vias = path if path is not None else (None, None)
+            ratio = length / airline if airline > 0 and length is not None else None
+            rows.append({"net": name, "from": pad_key(pads[i]), "to": pad_key(pads[j]),
+                         "from_index": i, "to_index": j, "airline_mm": airline,
+                         "routed_mm": length, "ratio": ratio, "vias": vias,
+                         "flagged": (ratio is not None and ratio > ratio_limit) or
+                                    (vias is not None and vias > via_limit)})
+    return rows
+
+
 def copper_path(net, i, j):
     """The items of the net's copper from pad i to pad j, shortest by traversed track length
     (tracks are split at connectivity contact points so unused tails are not charged): a list of
     item names starting "p<i>" and ending "p<j>", or None when they are not joined. Other pads
     may lie on it."""
+    return _walk(_contact_graph(net), i, j, items=True)
+
+
+def _contact_graph(net):
     links = net.get("links", [])
     polys, track_s, per_link = {}, {}, []
     for a, b in links:
@@ -736,6 +785,10 @@ def copper_path(net, i, j):
     for u in adj:
         adj[u].sort()
 
+    return adj
+
+
+def _walk(adj, i, j, items=False):
     start, goal = (f"p{i}", 0), (f"p{j}", 0)
     best = {start: (0.0, 0)}
     prev = {}
@@ -743,6 +796,8 @@ def copper_path(net, i, j):
     while heap:
         d, h, u = heapq.heappop(heap)
         if u == goal:
+            if not items:
+                return d, h
             nodes = [u]
             while nodes[-1] != start:
                 nodes.append(prev[nodes[-1]])
@@ -755,7 +810,7 @@ def copper_path(net, i, j):
         if (d, h) > best.get(u, (math.inf, 0)):
             continue
         for v, w, hop in adj.get(u, ()):
-            cand = (d + w, h + hop)
+            cand = (d + w, h + (hop if items else int(v[0].startswith("v"))))
             if cand < best.get(v, (math.inf, 0)):
                 best[v], prev[v] = cand, u
                 heapq.heappush(heap, (cand[0], cand[1], v))
@@ -1184,6 +1239,23 @@ def render(a, b, result, labels, show_paths=False, via_rows=None, top=40):
     for n in diff[:top]:
         cells = [f"{s['routed']}/{s['connections']}, {s['vias']}, {s['track_mm']:.1f}, {_layers_text(s['layers'])}" for s in (n["a"], n["b"])]
         out.append(f"| {n['net']} | {n['a']['pads']} | {cells[0]} | {cells[1]} |")
+    if "detours" in result:
+        limits = result["detours"]
+        out += ["", "## Connection detours", "",
+                f"Flag paths above ratio {limits['ratio_limit']:g} or {limits['via_limit']} vias.",
+                "Numbers in parentheses are zero-based pad indices within each net.",
+                "Each board uses its own pad positions. A dash means no measurement. JSON includes all pairs.", ""]
+        for label, rows in zip(labels, limits["connections"]):
+            out += [f"### {label} ({sum(r['flagged'] for r in rows)} flagged)", "",
+                    "| net | from | to | track mm | airline mm | ratio | vias | flagged |",
+                    "|---|---|---|---:|---:|---:|---:|---|"]
+            for row in sorted(rows, key=lambda r: not r["flagged"])[:top]:
+                values = ["-" if row[k] is None else f"{row[k]:.6g}"
+                          for k in ("routed_mm", "airline_mm", "ratio", "vias")]
+                out.append(f"| {row['net']} | {row['from']} ({row['from_index']}) | "
+                           f"{row['to']} ({row['to_index']}) | " + " | ".join(values)
+                           + (" | yes |" if row["flagged"] else " | no |"))
+            out.append("")
     return "\n".join(out) + "\n"
 
 
@@ -1233,6 +1305,9 @@ def main(argv=None):
     ap.add_argument("--labels", default="A,B", help="names of the two routers, comma-separated")
     ap.add_argument("--md", help="also write the comparison to this file")
     ap.add_argument("--json", help="write the comparison as JSON")
+    ap.add_argument("--detours", action="store_true", help="measure the shortest copper path for each airline")
+    ap.add_argument("--detour-ratio", type=float, default=DETOUR_RATIO, help="flag ratios above this limit")
+    ap.add_argument("--detour-vias", type=int, default=DETOUR_VIAS, help="flag via counts above this limit")
     ap.add_argument("--paths", action="store_true", help="where B runs the connections A misses, and A's nets there")
     ap.add_argument("--gap-mm", type=float, default=0.2, help="how near (edge to edge) counts as on a path (default 0.2)")
     ap.add_argument("--vias", action="store_true", help="vias by cause")
@@ -1243,8 +1318,14 @@ def main(argv=None):
     labels = args.labels.split(",")
     if len(labels) != 2 or not all(labels):
         ap.error("--labels takes two names")
+    if not (0 <= args.detour_ratio <= 1e6 and 0 <= args.detour_vias <= 1_000_000):
+        ap.error("detour limits must be between 0 and 1000000")
     a, b = read_board(args.a), read_board(args.b)
     result = compare(a, b)
+    if args.detours:
+        result["detours"] = {"ratio_limit": args.detour_ratio, "via_limit": args.detour_vias,
+                             "connections": [detours(board, args.detour_ratio, args.detour_vias)
+                                             for board in (a, b)]}
     if args.paths:
         paths_report(a, b, result, args.gap_mm)
     via_rows = None
