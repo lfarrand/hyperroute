@@ -863,6 +863,19 @@ const char* loop_verdict_name(LoopVerdict verdict) {
     return "uncorrectable";
 }
 
+const char* unmet_requirement_kind_name(UnmetRequirementKind kind) {
+    switch (kind) {
+        case UnmetRequirementKind::CopperCurrent: return "copper_current";
+        case UnmetRequirementKind::DrcViolation: return "drc_violation";
+        case UnmetRequirementKind::Floorplan: return "floorplan";
+        case UnmetRequirementKind::PartThermal: return "part_thermal";
+        case UnmetRequirementKind::PlacementLegality: return "placement_legality";
+        case UnmetRequirementKind::ThermalDcSolver: return "thermal_dc_solver";
+        case UnmetRequirementKind::UnroutedConnection: return "unrouted_connection";
+    }
+    return "copper_current";
+}
+
 const char* correction_action_name(CorrectionAction action) {
     switch (action) {
         case CorrectionAction::None: return "none";
@@ -2553,7 +2566,8 @@ PlaceRouteLoopResult run_place_route_verify_loop(
                                                  : feas.diagnostics.front().detail;
             for (const auto& d : feas.diagnostics) {
                 res.unmet_requirements.push_back(
-                    {"floorplan", d.block_name, d.detail, 0.0, 0.0, 0.0, "count"});
+                    {unmet_requirement_kind_name(UnmetRequirementKind::Floorplan), d.block_name,
+                     d.detail, 0.0, 0.0, 0.0, "count"});
             }
             return res;
         }
@@ -2660,7 +2674,8 @@ PlaceRouteLoopResult run_place_route_verify_loop(
             } else {
                 const std::string perr =
                     pwr.errors.empty() ? "failed to apply placement moves" : pwr.errors.front();
-                rec.unmet.push_back({"placement_legality", "board", perr, 1.0, 0.0, 1.0, "count"});
+                rec.unmet.push_back({unmet_requirement_kind_name(UnmetRequirementKind::PlacementLegality),
+                                     "board", perr, 1.0, 0.0, 1.0, "count"});
             }
 
             const PlacementLegalityReport kleg = check_placement_legality(current_placement);
@@ -2669,11 +2684,13 @@ PlaceRouteLoopResult run_place_route_verify_loop(
                                                     kleg.violations.size() +
                                                     (pwr.ok ? 0 : 1));
             for (const auto& pv : tpr.report.legality.violations) {
-                rec.unmet.push_back({"placement_legality", pv.part_a.empty() ? "board" : pv.part_a,
+                rec.unmet.push_back({unmet_requirement_kind_name(UnmetRequirementKind::PlacementLegality),
+                                     pv.part_a.empty() ? "board" : pv.part_a,
                                      "placer: " + pv.detail, 1.0, 0.0, 1.0, "count"});
             }
             for (const auto& kv : kleg.violations) {
-                rec.unmet.push_back({"placement_legality", kv.part_ref.empty() ? "board" : kv.part_ref,
+                rec.unmet.push_back({unmet_requirement_kind_name(UnmetRequirementKind::PlacementLegality),
+                                     kv.part_ref.empty() ? "board" : kv.part_ref,
                                      "kicad: " + kv.detail, 1.0, 0.0, 1.0, "count"});
             }
 
@@ -2784,7 +2801,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
 
         if (!tdc_report.ok) {
             rec.unmet.push_back({
-                "thermal_dc_solver", "board",
+                unmet_requirement_kind_name(UnmetRequirementKind::ThermalDcSolver), "board",
                 tdc_report.error.empty() ? "coupled thermal-DC solver failed" : tdc_report.error,
                 1.0, 0.0, 1.0, "count",
             });
@@ -2871,14 +2888,14 @@ PlaceRouteLoopResult run_place_route_verify_loop(
         if (!rec.placement_legal) {
             bool already_recorded = false;
             for (const auto& u : rec.unmet) {
-                if (u.kind == "placement_legality") {
+                if (u.kind == unmet_requirement_kind_name(UnmetRequirementKind::PlacementLegality)) {
                     already_recorded = true;
                     break;
                 }
             }
             if (!already_recorded) {
                 rec.unmet.push_back({
-                    "placement_legality", "board",
+                    unmet_requirement_kind_name(UnmetRequirementKind::PlacementLegality), "board",
                     "placement has " + std::to_string(rec.placement_violations) + " hard constraint violation(s)",
                     static_cast<double>(rec.placement_violations), 0.0,
                     static_cast<double>(rec.placement_violations), "count",
@@ -2887,7 +2904,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
         }
         if (rec.verifier_violations > 0) {
             rec.unmet.push_back({
-                "drc_violation", "board",
+                unmet_requirement_kind_name(UnmetRequirementKind::DrcViolation), "board",
                 "exact clearance verifier reported " + std::to_string(rec.verifier_violations) + " violation(s)",
                 static_cast<double>(rec.verifier_violations), 0.0,
                 static_cast<double>(rec.verifier_violations), "count",
@@ -2896,7 +2913,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
         if (rec.connections_routed < rec.connections) {
             const int open_cnt = rec.connections - rec.connections_routed;
             rec.unmet.push_back({
-                "unrouted_connection", "board",
+                unmet_requirement_kind_name(UnmetRequirementKind::UnroutedConnection), "board",
                 std::to_string(open_cnt) + " of " + std::to_string(rec.connections) + " connection(s) unrouted",
                 static_cast<double>(open_cnt), 0.0, static_cast<double>(open_cnt), "count",
             });
@@ -2914,7 +2931,8 @@ PlaceRouteLoopResult run_place_route_verify_loop(
                 const double limit =
                     (unit == "A") ? ce.design_current_a : ce.allowed_temp_rise_c;
                 rec.unmet.push_back({
-                    "copper_current", ce.net, ce.failure_reason, actual, limit, shortfall, unit,
+                    unmet_requirement_kind_name(UnmetRequirementKind::CopperCurrent), ce.net,
+                    ce.failure_reason, actual, limit, shortfall, unit,
                 });
             }
         }
@@ -2928,7 +2946,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
                         : ("real-copper thermal solve failed before verifying derating limit " +
                            fmt_num(*pt.temp_limit_c, 2) + " C");
                 rec.unmet.push_back({
-                    "part_thermal", pt.ref, detail,
+                    unmet_requirement_kind_name(UnmetRequirementKind::PartThermal), pt.ref, detail,
                     std::isfinite(pt.solved_temp_c) ? pt.solved_temp_c : 0.0,
                     *pt.temp_limit_c, pt.overshoot_c, "C",
                 });

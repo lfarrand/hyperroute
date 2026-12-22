@@ -184,6 +184,16 @@ struct SeriesNeckFinding {
     std::string reason;
 };
 
+enum class VminFindingCode {
+    KelvinSenseResistance,
+    PinUndervoltage,
+    PowerTrackAmpacity,
+    SeriesPourNeck,
+    ViaClusterAmpacity,
+};
+
+const char* vmin_finding_code_name(VminFindingCode code);
+
 struct VminSignoffFinding {
     std::string code;
     std::string severity;  // "error" or "warning"
