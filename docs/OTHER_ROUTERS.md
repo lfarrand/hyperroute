@@ -20,7 +20,7 @@ and, per version, in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
 
 | router | licence | how it runs | input / output | benchmarked |
 |---|---|---|---|---|
-| [Freerouting](https://github.com/freerouting/freerouting) | GPL-3.0 | Java jar (2.5 needs Java 25), headless CLI | DSN → SES | yes |
+| [Freerouting](https://github.com/freerouting/freerouting) | GPL-3.0 | Java jar (2.5 and later need Java 25), headless CLI | DSN → SES | yes |
 | [fastroute](https://github.com/parisxmas/fastroute) | GPL-3.0 | Rust port of Freerouting, CLI | DSN → SES | yes |
 | [AutoRoute](https://github.com/pingpongshow/AutoRoute) | MIT | Rust negotiated-congestion router, CLI | DSN → SES | yes |
 | [KiCad Routing Tools](https://github.com/drandyhaas/KiCadRoutingTools) (KRT) | MIT | Python with a Rust A* core | `.kicad_pcb` → `.kicad_pcb` | yes |
@@ -140,7 +140,7 @@ The detailed workflow table sums only the times of scored boards.
 
 What you need (Node and npm as well, for tscircuit; for TraceMaker CMake 3.28+, Ninja, GCC 13+ or Clang and the libraries its README lists, on Linux or macOS only; for gpuroute a C++17 compiler, `numpy`, and `pcbnew`, plus ROCm `hipcc` only for the optional HIP backend): KiCad 10 with its Python module (`pcbnew`) and `kicad-cli`, a build of this
 router, git, a Rust toolchain (`cargo`), `pip install numpy scipy shapely` for KiCad Routing
-Tools, and for Freerouting 2.5 a Java 25 runtime (`sudo apt install openjdk-25-jre-headless`;
+Tools, and for Freerouting 2.5 or later a Java 25 runtime (`sudo apt install openjdk-25-jre-headless`;
 the jar is class file version 69). Both pcb-routing and gpuroute import `pcbnew` in their KiCad
 scripts: run `other_routers.py` with the Python that has `pcbnew` (`/usr/bin/python3` on Ubuntu),
 or `update` records them as failed with that reason.
@@ -165,6 +165,9 @@ python3 tools/bench.py --out bench-out --json gpuroute.json --route-timeout 1200
 Runs made one router at a time (`update DIR --only fastroute`, then `bench.py --json fastroute.json
 --others DIR/routers.json`) are joined into one table with
 `python3 tools/bench.py --merge hyperroute.json fastroute.json --md compare.md`.
+
+**Use the newest version of each tool in a new comparison** (Lee, 2026-12-22). For Freerouting, that is 2.6.0 or a later release.
+Run `update` first and record the versions. Do not compare a new run with an old record of a different version. KiCad stays at 10.0.9.
 
 `update` never pins a version: every run fetches and builds the latest of each router.
 

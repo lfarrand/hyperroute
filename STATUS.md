@@ -4,15 +4,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 323.
+- Items in the plan: 325.
 
 - Done: 179.
 
-- Not done: 144.
+- Not done: 146.
 
 - In progress: 21.
 
-- Open: 123.
+- Open: 125.
 
 - Blocked: 0.
 
@@ -45,6 +45,10 @@ Missing data gives `unassessed`, not a pass. The [user guide](docs/USER_GUIDE.md
 **22 December 2026.**
 Item 239 is `done 2026-12-22`. [PR #408](https://github.com/lfarrand/hyperroute/pull/408) adds exact integer tests for side, crossing and tangent contact, and one fixed order for candidate paths (`include/kr/exact_geometry.hpp`, `src/exact_geometry.cpp`).
 They agree with a separate rational reference on one million generated cases, with the same bytes for 1 and 16 threads. No router code uses them yet and routes do not change. Item 244 can start.
+
+**22 December 2026.** The [second kicad-pcb-workflow review](docs/research/kicad-pcb-workflow-2026-12-22/NOTES.md) adds items 324 and 325.
+They cover DC terminals with several pads and old zone fills. Item 289 now compares with Freerouting 2.6.0.
+No route or benchmark changed.
 
 **22 December 2026.** The [pcb-diff-action review](docs/research/pcb-diff-action-2026-12-22/NOTES.md) adds items 321 to 323.
 They cover board changes that our comparison does not show, divided tracks and pictures for a route change.
@@ -1292,7 +1296,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 288 -->
     - **288** Add a troubleshooting page for each symptom (follows 221).
     <!-- 289 -->
-    - **289** Compare with Freerouting 2.5.0 on the PCBench boards under one referee (follows 133).
+    - **289** Compare with Freerouting 2.6.0 on the PCBench boards under one referee (follows 133).
 
 28. **Wave 28.** Phase AO, Copperweft.
     <!-- 318 -->
@@ -1309,6 +1313,12 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **322** Do not report a divided track as a copper change (follows 321).
     <!-- 323 -->
     - **323** Make before and after pictures when a pull request changes a route (follows 321).
+
+30. **Wave 30.** Phase AQ, inputs of the DC load check.
+    <!-- 324 -->
+    - **324** Accept a DC terminal that has several pads with one number.
+    <!-- 325 -->
+    - **325** Check the zone fills before a DC result.
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
@@ -1369,6 +1379,7 @@ KiCad counts 2,805 of 2,835 connections in `pc/0035`. Five of the eight demos ar
   - **Phase AK (282 to 289), wave 27.** Publish results that another person can repeat and compare under one referee.
   - **Phase AO (318 to 320), wave 28.** Check N/C pads, measure paths on shifted grids and identify copper after a reload.
   - **Phase AP (321 to 323), wave 29.** Show each kind of board change, ignore divided tracks and make pictures for a route change.
+  - **Phase AQ (324 and 325), wave 30.** Accept a DC terminal with several pads and refuse a DC result from an old zone fill.
 - **Closed `done 2026-12-16` (28 plan items):** `14`/`53` (`#239`), `15` (`#255`), `18` (`#212`), `42` (`#233`), `43` (`#241`), `44` (`#242`), `45` (`#234`), `46` (`#237`+`#251`), `47` (`#236`), `48` (`#244`), `49` (`#250`+`#251`), `55` (`#223`), `61` (`#238`), `64` (`#254`), `65` (`#210`+`#217`+`#231`), `66` (`#218`+`#246`+`#251`), `67` (`#214`+`#249`), `68` (`#210`+`#222`+`#225`+`#240`), `69` (`#215`), `70` (`#224`+`#248`+`#251`), `71` (`#216`+`#227`+`#247`+`#219`), `72` (`#220`+`#221`+`#251`), `79` (`#211`+`#258`, closed short of kill bar), `80` (`#213`+`#258`, closed short of kill bar), `85` (`#207`), `86` (`#209`), and `87` (`#226`+`#258`).
 - **Historical snapshot (2026-12-15 evening, `main` at `c76daf1b`):** Active work previously had 56 done, 1 in progress (`K2`), 12 non-placement open steps ready on needs, 3 waiting for Lee, 20 waiting on needs/order, and 1 conditional.
 - **Automatic Power Planes (Wave 1 priority — items 17, 65 [zone slice], 68; Steps `W1` done, `W6` / `W2` ready now):** Lee settled `W1` on 2026-12-15 in [docs/POWER_CURRENT.md](docs/POWER_CURRENT.md) (`--auto-planes` + `--plane NET:LAYER`, whole-board + multi-net split inner planes + local pours, geometric/rail selection + IPC-2152 at `10 °C` rise from native `KiCadStackup::copper_layers[i].thickness_um`, native `(zone ...)` thermal reliefs / solid-connect, off-layer stubs + power vias including `--plane-share R`, and KiCad `10.0.8` refill + DRC). `W6` (item 68) and `W2` (item 17) are unblocked at the top of Wave 1.
