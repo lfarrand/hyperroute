@@ -496,6 +496,14 @@ measured: measure before building on it.
 
 ## 1. Reassessment
 
+### 2026-12-22. Board comparison (Phase AP, items 321 to 323)
+
+We checked the [Parallel report](research/pcb-diff-action-2026-12-22/REPORT.md) against [pcb-diff-action v1.0.0](research/pcb-diff-action-2026-12-22/NOTES.md).
+Then we made 18 boards with one change each and ran our own tools on them.
+`tools/visual_report.py` missed 13 of the 16 real changes and reported one false change.
+Item 321 closes the gaps or names them. Item 322 removes the false change. Item 323 makes pictures when a route changes.
+No item changes the router or a route.
+
 ### 2026-12-22. Copperweft (Phase AO, items 318 to 320)
 
 We checked the [Parallel report](research/copperweft-2026-12-22/REPORT.md) against [Copperweft v0.6.0](research/copperweft-2026-12-22/NOTES.md).
@@ -1913,6 +1921,9 @@ item's work can be done on a cloud machine.
 | 318 | Detect a copper bridge between two separate N/C pads | CI, PC | tools/fab_output_check.py, tests | 190 | open |
 | 319 | Count paths that a half-cell shift of the grid makes possible | CI, PC | tools/gridless_window_replay.py, bench sweeps | 240 | open |
 | 320 | Identify copper from a previous job after a board reload | CI, PC | IPC plugin, route_preview, tests | 276 | open |
+| 321 | Show each kind of board change, or name it as not compared | CI | tools/visual_report.py, kicad_pcb, README, tests |  | open |
+| 322 | Do not report a divided track as a copper change | CI, PC | tools/visual_report.py, tests | 321 | open |
+| 323 | Make before and after pictures when a pull request changes a route | CI | workflow, tools/visual_report.py, docs | 321 | open |
 
 
 ### Order of work
@@ -1961,6 +1972,7 @@ than a wave has items, take them in the order the wave lists them.
 | 26 | Phase AJ, editor and review | 273, 274, 275, 276, 277, 278, 279, 280, 281 | |
 | 27 | Phase AK, evaluation and record | 282, 283, 284, 285, 286, 287, 288, 289 | |
 | 28 | Phase AO, Copperweft | 318, 319, 320 | |
+| 29 | Phase AP, board comparison | 321, 322, 323 | |
 | beside | item 7, in a session of its own | 7 | The plugin is merged and checked against a PCB editor with no screen. The check in KiCad's window on the PC remains (move a part and "Re-route selected parts": under 10 s, one undo). The steps are in the item's section. |
 
 
@@ -2312,6 +2324,14 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 320 -->
     - **320** Identify copper from a previous job after a board reload (follows 276).
 
+29. **Wave 29.** Phase AP, board comparison.
+    <!-- 321 -->
+    - **321** Show each kind of board change, or name it as not compared.
+    <!-- 322 -->
+    - **322** Do not report a divided track as a copper change (follows 321).
+    <!-- 323 -->
+    - **323** Make before and after pictures when a pull request changes a route (follows 321).
+
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
 - **7** Plugin on the IPC API, with incremental modes (in progress).
@@ -2597,6 +2617,12 @@ flowchart LR
     i281["281 Reduce a failing board to a small case that a user can share"]
     %% 320
     i320["320 Identify copper from a previous job after a board reload"]
+    %% 321
+    i321["321 Show each kind of board change, or name it as not compared"]
+    %% 322
+    i322["322 Do not report a divided track as a copper change"]
+    %% 323
+    i323["323 Make before and after pictures when a pull request changes a route"]
   end
   %% Lane: evaluation and record
   subgraph evaluation_and_record ["Lane: evaluation and record"]
@@ -2903,6 +2929,10 @@ flowchart LR
   i240 --> i319
   %% 320 follows 276
   i276 --> i320
+  %% 322 follows 321
+  i321 --> i322
+  %% 323 follows 321
+  i321 --> i323
 ```
 
 <!-- plan_graph: end graph -->
@@ -3221,7 +3251,7 @@ item 27.
 | insulation and high current | `src/dru_rules.cpp`, `src/verify.cpp`, `src/obstacles.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/region_infer.cpp`, `src/thermal_dc.cpp`, `src/commutation_loop.cpp`, `tools/corpus.py`, `bench/corpus/`, `docs/POWER_CURRENT.md` | **246**, **247**, **248**, **249**, **250**, **251**, **252**, **253**, **254**, **255** | Keep air distance and surface distance as two checks. Refuse a pass when an input is unknown. |
 | pin assignment | `src/routing_plan.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `src/router_escape.cpp`, `src/conflict_sat.cpp`, `tests/` | **256**, **257**, **258**, **259**, **260**, **261**, **262** | Find if a permitted change of pins closes an open connection. Keep each change reversible and recorded. |
 | manufacture and test | `src/fab_profile_audit.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/router_search.cpp`, `src/placer.cpp`, `src/gerber_reader.cpp`, `tools/fab_output_check.py`, `tools/rule_corpus.py`, `bench/corpus/` | **263**, **264**, **265**, **266**, **267**, **268**, **269**, **270**, **271**, **272** | Check the board against a named process and report what a test fixture can reach. |
-| editor and review | `kicad_plugin/hyperroute_ipc/hr_kicad.py`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `kicad_plugin/hyperroute_ipc/plugin_tabs.py`, `src/unrouted_explain.cpp`, `src/router_portfolio.cpp`, `src/audit_report.cpp`, `tools/visual_report.py`, `tools/session_copper.py`, `tools/corpus.py` | **273**, **274**, **275**, **276**, **277**, **278**, **279**, **280**, **281**, **320** | Let the engineer select the work, see each change and see why a connection stays open. |
+| editor and review | `kicad_plugin/hyperroute_ipc/hr_kicad.py`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `kicad_plugin/hyperroute_ipc/plugin_tabs.py`, `src/unrouted_explain.cpp`, `src/router_portfolio.cpp`, `src/audit_report.cpp`, `tools/visual_report.py`, `tools/session_copper.py`, `tools/corpus.py`, `src/kicad_pcb.cpp`, `.github/workflows/` | **273**, **274**, **275**, **276**, **277**, **278**, **279**, **280**, **281**, **320**, **321**, **322**, **323** | Let the engineer select the work, see each change and see why a connection stays open. |
 | evaluation and record | `tools/heldout_corpus.py`, `tools/corpus.py`, `tools/other_routers.py`, `tools/bench_history.py`, `tools/rule_corpus.py`, `bench/corpus/heldout/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md`, `docs/USER_GUIDE.md`, `README.md` | **282**, **283**, **284**, **285**, **286**, **287**, **288**, **289** | Publish results that another person can repeat and compare under one referee. |
 | speed and scale | `src/dru_rules.cpp`, `src/router_search.cpp`, `src/router_negotiate.cpp`, `src/exact_copper_simd.cpp`, `tools/bench.py`, `tools/determinism.py`, `kicad_plugin/hyperroute_ipc/`, `bench/history/`, `bench/corpus/large/` | **290**, **291**, **292**, **293**, **294**, **295**, **296**, **297**, **298** | Measure and remove the costs that the large boards and the native board path show. |
 | placement and physics | `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_airflow.cpp`, `src/thermal_dc.cpp`, `src/thermal_validation.cpp`, `src/dc_cases.cpp`, `src/commutation_loop.cpp`, `src/board_audit.cpp`, `tools/region_agreement.py`, `bench/region_labels/`, `bench/sweeps/` | **299**, **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307**, **308** | Correct the model errors that the validation items recorded and left open. |
@@ -3278,7 +3308,7 @@ The longest chains, which set how soon each gap can close:
 - Power intent and channels (Phase Z). All items (192 to 198) are done.
 - Circuit protection (Phase AB). Item 203 uses items 186 and 189. Item 204 uses items 117 and 188.
 - Bypass capacitor routing (Phase AB). Item 205 uses items 49, 68 and 194.
-- Phases AC to AO (items 206 to 320). The order of work names the items that each one follows.
+- Phases AC to AP (items 206 to 323). The order of work names the items that each one follows.
 
 Wave 1 is a session each on its items (decision 20). Where fewer sessions run than a wave has
 items, take them in the order the wave lists them.
@@ -15147,6 +15177,77 @@ No hand edit, replacement, locked item or uncertain match qualifies as unchanged
 
 **Kill criterion.** If the editor cannot supply stable board and item identities, record the sequence that fails.
 Keep the report within the current job. Do not substitute a proximity match.
+
+### Phase AP (2026-12-22). Board comparison and route review (items 321 to 323)
+
+The [source checks](research/pcb-diff-action-2026-12-22/NOTES.md) refer to pcb-diff-action `c1ab6875`.
+Use the ideas only. Write each check independently. No item changes the router or a route.
+
+### 321. Show each kind of board change, or name it as not compared
+
+**Status:** open
+
+**Why.** We made [18 boards with one change each](research/pcb-diff-action-2026-12-22/NOTES.md#the-same-test-on-our-tools).
+`compute_board_diff` in `tools/visual_report.py` missed 13 of the 16 real changes. Three are arcs, zone outlines and zone fills.
+It compares only the number of zone polygons, and it never compares arcs.
+`--board-facts` (item 109) missed a pad that moved from net `A` to `GND`. The README does not state that limit.
+
+**Do.** In the editor and review lane, extend `tools/visual_report.py`.
+
+- Compare arcs, zone outlines, zone fills and pad nets for each net. Use integer nanometres.
+- Compare the remaining board data as one group, without UUIDs. If it differs, write "other board data differs" and name the kinds.
+- State in the page and in the JSON summary what the tool compares. Never write "no change" when other data differs.
+- Add the pad nets to the footprint line of `--board-facts`. List its other limits in the README.
+
+**Tests.** Add the 18 boards as fixtures that the test makes. Add one board on which only the UUIDs differ.
+
+**Done when.** Each of the 16 real changes gives a changed net or the "other board data differs" line.
+Exchanged end points and new UUIDs give neither. Two runs give the same bytes.
+The time for the largest of the 29 boards is filed, before and after.
+
+### 322. Do not report a divided track as a copper change
+
+**Status:** open
+
+**Why.** One track divided in two makes the same copper, but `tools/visual_report.py` reports a changed net.
+Such false changes hide the real ones. The number in real route pairs is not known.
+
+**Do.** After item 321, join tracks before the comparison in `tools/visual_report.py`.
+
+- Join two tracks only if the net, the layer and the width are equal, the center lines are exactly collinear, and they touch or overlap.
+- Use integer nanometres and no tolerance. Give the change in the number of tracks as a separate fact.
+- Do not change `--board-facts`. It counts the objects in the file.
+
+**Tests.** Divide a track in two and in three. Repeat with an overlap, a duplicate and a via at the joint.
+A gap of 1 nm, a different width and a line that is 1 nm off the axis must stay reported changes.
+
+**Done when.** Divide each track of the 29 routed boards at an exact integer point, where one exists. The comparison reports no changed net.
+File how many changed nets disappear on three pairs of real routes.
+
+**Kill criterion.** If no net disappears on the three real pairs, keep the tests that show the limit and do not merge the join.
+
+### 323. Make before and after pictures when a pull request changes a route
+
+**Status:** open
+
+**Why.** `tests/test_golden.cpp` stores hashes. A failure shows that a route changed, but not where.
+pcb-diff-action shows two boards in one frame with a crop of the changed area. `tools/visual_report.py` can already draw both.
+The action needs a write token and a branch for its images. This item needs neither.
+
+**Do.** After item 321, add a workflow that a person starts by hand for one pull request.
+
+- Build the merge base and the head. Route the five small demos of the `kicad-roundtrip` job with each, with KiCad 10.0.9.
+- Run `tools/visual_report.py` for each board whose session differs. Name each board that did not change.
+- Record the two commits and the hashes of the inputs and the sessions in the page.
+- Give the token `contents: read` only. Keep the pages as an artifact. Never use `pull_request_target`.
+- If a build, a route or a comparison fails, fail the run and name the board.
+
+**Tests.** Use the same commit for both sides: all five boards must be unchanged.
+Use a branch that changes the via cost: at least one page must show the changed nets.
+
+**Done when.** One run on a pull request that changed a route gives the pages, and the user guide explains them. The run time is filed.
+
+**Kill criterion.** If no review refers to a page in the next five pull requests that change a route, remove the workflow.
 
 ## 5. Findings for later stages, and left out on purpose
 
