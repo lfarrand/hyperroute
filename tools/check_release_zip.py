@@ -119,13 +119,22 @@ def content_problems(names, kind, platform, sources, ipc=()):
     return problems
 
 
-def imported_modules(source):
+def imported_modules(source, member=None):
     """The modules a Python source imports, by their first name: at the top of the file or inside
     a function, where an import waits for the call that reaches it."""
     names = set()
-    for node in ast.walk(ast.parse(source)):
+    tree = ast.parse(source)
+    # Only the command-line self-test selects demo and corpus boards. The IPC plugin
+    # never calls this function. Keep checking every other import, even in this file.
+    selector = set()
+    if member == "hyperroute_ipc/connectivity_score.py":
+        for fn in tree.body:
+            if isinstance(fn, ast.FunctionDef) and fn.name == "_control_paths":
+                selector.update(fn.body)
+    for node in ast.walk(tree):
         if isinstance(node, ast.Import):
-            names.update(a.name.split(".")[0] for a in node.names)
+            names.update(a.name.split(".")[0] for a in node.names
+                         if node not in selector or a.name != "bench")
         elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
             names.add(node.module.split(".")[0])
     return names
@@ -158,7 +167,7 @@ def import_problems(zf, tools):
             required.discard("kicad_noswig")
         for member in sorted(members):
             try:
-                wanted = imported_modules(zf.read(member).decode("utf-8"))
+                wanted = imported_modules(zf.read(member).decode("utf-8"), member)
             except (SyntaxError, UnicodeDecodeError) as e:
                 problems.append("%s cannot be read as Python: %s" % (member, e))
                 continue

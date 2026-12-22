@@ -29,7 +29,10 @@
 #include <vector>
 
 #include "kr/board.hpp"
+#include "kr/diff_channel_audit.hpp"
+#include "kr/gate_loop.hpp"
 #include "kr/router.hpp"
+#include "kr/sense_tap.hpp"
 
 namespace kr {
 
@@ -87,6 +90,7 @@ struct AutoPlanesStageParams {
     std::vector<std::string> solid_nets;   // nets emitted with solid pad connections
     bool allow_split_planes = true;        // allow multi-net inner split planes
     bool auto_detect = true;               // auto-detect GND/power rails when plane_specs is empty
+    bool power_stage_pours = false;        // opt-in switching power-stage polygon bridges & nested zone families
 
     bool operator==(const AutoPlanesStageParams&) const = default;
 };
@@ -194,6 +198,25 @@ struct PlanStage {
     bool operator==(const PlanStage&) const = default;
 };
 
+struct PinDelayWindow {
+    std::string from;
+    std::string to;
+    double min_ps = 0;
+    double max_ps = 0;
+    bool operator==(const PinDelayWindow&) const = default;
+};
+
+struct PinConstraint {
+    std::string net;
+    std::string class_name;
+    std::string topology;
+    std::vector<std::string> order;
+    std::string hub;
+    std::optional<double> max_stub_mm;
+    std::vector<PinDelayWindow> delays;
+    bool operator==(const PinConstraint&) const = default;
+};
+
 struct RoutingPlan {
     int schema_version = kRoutingPlanSchemaVersion;
     std::string name;
@@ -202,6 +225,12 @@ struct RoutingPlan {
     std::vector<PlanStage> stages;
     std::optional<FabTier> fab_tier;  // Explicit "none" requires strict sizes.
     std::vector<std::string> no_neckdown_classes;
+    std::vector<PinConstraint> pin_constraints;
+    std::vector<SenseTapContract> sense_taps;
+    std::vector<DecouplingLoopSpec> decoupling_loops;
+    std::vector<DiffChannelSpec> channels;
+    std::vector<ZoneFamilySpec> zone_families;
+    std::vector<GateLoopSpec> gate_loops;
 
     bool operator==(const RoutingPlan&) const = default;
 };
@@ -215,6 +244,7 @@ struct PlanValidationError {
     std::string message;
     std::size_t line = 0;
     std::size_t column = 0;
+    bool unknown_key = false;  // Show the key before any missing-field errors in the CLI.
 
     std::string format() const;
     bool operator==(const PlanValidationError&) const = default;
@@ -240,8 +270,11 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan);
 
 // Serialize a RoutingPlan into the KiCad IPC plugin's canonical schema_version = 1 JSON format
 // (kind = "hyperroute_routing_plan", matching kicad_plugin/hyperroute_ipc/plugin_tabs.py).
+// The plugin cannot represent pin constraints, zone families or a local reroute box.
+// Pass the runner's base options when exporting a plan with per-run settings.
 // Accepted by both plugin_tabs.routing_plan_to_settings() and parse_routing_plan_json().
 std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan);
+std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan, const RouterOptions& options);
 
 // Standard safe multi-stage pipeline preset (route -> cleanup_hygiene -> verify).
 RoutingPlan make_default_autoroute_plan();
@@ -328,6 +361,18 @@ struct StageExecutionReport {
     std::string error;
 };
 
+struct PinAudit {
+    std::string net;
+    std::vector<std::string> violations;
+    std::vector<std::pair<std::string, double>> stubs_mm;
+    struct Delay {
+        std::string from;
+        std::string to;
+        double ps;
+    };
+    std::vector<Delay> delays;  // Empty if the path is unknown.
+};
+
 struct PlanExecutionReport {
     int schema_version = kPlanReportSchemaVersion;
     std::string plan_name;
@@ -346,6 +391,16 @@ struct PlanExecutionReport {
     RouteResult result;
     std::vector<Violation> violations;
     FabRuleCheck rule_checks;
+    std::vector<PinAudit> pin_audits;
+    SenseTapBoardAuditReport sense_tap_audit;
+    std::string native_pcb_text;  // Last accepted board. Do not copy it into the JSON report.
+    // Board integrity digests and provenance labels (Plan item 115).
+    std::string input_board_sha256;
+    std::string output_board_sha256;
+    std::string benchmark_version;
+    std::string fab_profile;
+    std::map<std::string, std::string> checker_versions;
+    std::string budget;
 };
 
 // Serialize a PlanExecutionReport as canonical deterministic JSON.
@@ -353,11 +408,21 @@ struct PlanExecutionReport {
 // replay reports are 100% byte-identical across thread counts and machines.
 std::string format_plan_report_json(const PlanExecutionReport& report, bool include_timing = true);
 
+struct NativePlanInputs;
+
 struct RoutingPlanRunnerOptions {
     RouterOptions base_options;
     // Optional thread count override applied to route stages without altering
     // deterministic routing output or canonical reports.
     std::optional<int> threads_override;
+    const NativePlanInputs* native = nullptr;  // Borrowed for run().
+    bool use_route_via_reduction = false;
+    // Optional raw input board bytes and provenance labels (Plan item 115).
+    std::string input_board_bytes;
+    std::string benchmark_version;
+    std::string fab_profile;
+    std::map<std::string, std::string> checker_versions;
+    std::string budget;
 };
 
 class RoutingPlanRunner {

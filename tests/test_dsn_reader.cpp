@@ -1134,10 +1134,9 @@ TEST_CASE("KiCad local pad floors follow placed shapes and physical layers", "[d
     CHECK(read_with(R"DSN((constant HR_PAD_V1_exact "(2147483.647 - (circle 0 100 0 0))"))DSN")
               .pad_clearances.at(0).floor == kMaxLengthUm);
     {
-        std::string mm_dsn = dsn;
-        const auto unit_pos = mm_dsn.find("(unit um)");
-        REQUIRE(unit_pos != std::string::npos);
-        mm_dsn.replace(unit_pos, 9, "(unit mm)");
+        // Use millimetre coordinates as well as a millimetre clearance.
+        const std::string mm_dsn = "(pcb x (parser (host_cad test)) (unit mm)"
+                                   " (structure (layer F.Cu) (boundary (rect pcb 0 0 20 10))))";
         const auto mm_ins = mm_dsn.find("(host_cad");
         auto mm_ok = mm_dsn;
         mm_ok.insert(mm_ins, R"DSN((constant HR_PAD_V1_exactmm "(2147.483647 - (circle 0 0.1 0 0))"))DSN");
@@ -1155,4 +1154,48 @@ TEST_CASE("KiCad local pad floors follow placed shapes and physical layers", "[d
         CAPTURE(invalid);
         CHECK_THROWS_AS(read_with(std::string("(constant HR_PAD_V1_x \"") + invalid + "\")"), ParseError);
     }
+}
+
+TEST_CASE("DSN: repeated pad tokens deduplicate per physical pad while shared printed numbers stay separate",
+          "[dsn][pinref][item183]") {
+    krtest::BoardSpec base;
+    base.extra_library =
+        "    (image SHIELD (pin Rect[T]Pad_800x1000_um SH 0 0)"
+        " (pin Rect[T]Pad_800x1000_um SH 3000 0)"
+        " (pin Rect[T]Pad_800x1000_um 1 0 3000)"
+        " (pin Rect[T]Pad_800x1000_um 1@1 3000 3000))\n";
+    base.comps = {{"SHIELD", "J1", 5000, 4000}, {"SMD1", "R1", 15000, 4000}, {"SMD1", "R2", 15000, 7000}};
+    base.nets = {
+        {"GND", {"J1-SH", "R1-1"}},
+        {"SIG", {"J1-1", "J1-1@1", "R2-1"}},
+    };
+    const Board b_base = read_dsn(krtest::make_dsn(base));
+    CHECK(b_base.warnings.empty());
+    CHECK(b_base.pins_not_found.empty());
+    CHECK(b_base.connections_not_attempted == 0);
+    REQUIRE(b_base.nets.size() == 2);
+    // Both distinct physical SH pads (at x=5000 and x=8000) join GND alongside R1-1.
+    REQUIRE(b_base.nets[0].pads.size() == 3);
+    CHECK(b_base.pads[b_base.nets[0].pads[0]].pin == "SH");
+    CHECK(b_base.pads[b_base.nets[0].pads[1]].pin == "SH");
+    CHECK(b_base.pads[b_base.nets[0].pads[0]].pos.x == Approx(5000));
+    CHECK(b_base.pads[b_base.nets[0].pads[1]].pos.x == Approx(8000));
+    // Both distinct physical 1 and 1@1 pads join SIG alongside R2-1.
+    REQUIRE(b_base.nets[1].pads.size() == 3);
+    CHECK(b_base.pads[b_base.nets[1].pads[0]].pos.x == Approx(5000));
+    CHECK(b_base.pads[b_base.nets[1].pads[1]].pos.x == Approx(8000));
+
+    // Repeat pad tokens in both nets with identical physical pads: net memberships must not change.
+    krtest::BoardSpec rep = base;
+    rep.nets = {
+        {"GND", {"J1-SH", "J1-SH", "R1-1", "R1-1"}},
+        {"SIG", {"J1-1", "J1-1", "J1-1@1", "J1-1@1", "R2-1", "R2-1"}},
+    };
+    const Board b_rep = read_dsn(krtest::make_dsn(rep));
+    CHECK(b_rep.warnings.empty());
+    CHECK(b_rep.pins_not_found.empty());
+    CHECK(b_rep.connections_not_attempted == 0);
+    REQUIRE(b_rep.nets.size() == 2);
+    CHECK(b_rep.nets[0].pads == b_base.nets[0].pads);
+    CHECK(b_rep.nets[1].pads == b_base.nets[1].pads);
 }

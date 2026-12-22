@@ -33,6 +33,7 @@ private:
     int line_ = 1;
     char quote_ = '"';
     int depth_ = 0;
+    std::size_t nodes_left_ = 4000000;
     // Real DSN files nest < 20 deep. The reader recurses per level, so keep the cap well
     // inside a 1 MB default stack (Windows) to reject hostile input instead of crashing.
     static constexpr int kMaxDepth = 512;
@@ -60,6 +61,8 @@ private:
                 --depth_;
                 return node;
             }
+            if (!nodes_left_) throw ParseError("input.limit: too many records", line_);
+            --nodes_left_;
             if (c == '(') {
                 node.items.push_back(read_list());
                 continue;

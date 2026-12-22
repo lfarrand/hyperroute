@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
 #include <atomic>
@@ -262,6 +263,8 @@ TEST_CASE("router: output does not depend on the thread count", "[router]") {
         }
     s.nets.push_back({"LONG", {"A0-1", "B11-1"}});
     Board b = read_dsn(make_dsn(s));
+    // Clear import facts: this legacy synthetic fixture reuses A0-1 and B11-1 in LONG.
+    b.input.reset();
     auto run = [&](int threads, int batch) {
         RouterOptions o = opts();
         o.threads = threads;
@@ -411,16 +414,21 @@ TEST_CASE("router: degenerate boards", "[router]") {
     CHECK(has_note(r, "no copper layers"));
 
     Board nopads = read_dsn("(pcb x (structure (layer a)))");
+    CHECK_THROWS_WITH(route_board(nopads, opts()), Catch::Matchers::ContainsSubstring("preflight.outline"));
+    // Clear import facts to test the synthetic empty-net fallback in GridRouter.
+    nopads.input.reset();
     RouteResult r2 = route_board(nopads, opts());
     CHECK(has_note(r2, "nothing to route"));
 
-    // no outline: area comes from the pads
+    // no outline: imported DSN refuses routing; a synthetic board derives area from pads
     Board b = read_dsn(
         "(pcb x (structure (layer F.Cu) (layer B.Cu) (via V) (rule (width 200) (clearance 200)))"
         " (placement (component I (place A 0 0) (place B 5000 0)))"
         " (library (image I (pin P 1 0 0)) (padstack P (shape (circle signal 1000)))"
         "   (padstack V (shape (circle F.Cu 500)) (shape (circle B.Cu 500))))"
         " (network (net N (pins A-1 B-1))))");
+    CHECK_THROWS_WITH(route_board(b, opts()), Catch::Matchers::ContainsSubstring("preflight.outline"));
+    b.input.reset();
     RouteResult r3 = route_board(b, opts());
     CHECK(r3.nets[0].complete());
     CHECK(verify_routes(b, r3, opts()).empty());
@@ -591,7 +599,17 @@ TEST_CASE("verifier rejects touching copper even at zero clearance", "[verify]")
     r.nets.resize(b.nets.size());
     r.nets[0].wires.push_back({0, 250, {{6000, 3000}, {6000, 7000}}});
     r.nets[1].wires.push_back({0, 250, {{5000, 6000}, {7000, 6000}}});
-    CHECK(has(r));  // crossing tracks of different nets
+    for (bool span_aware : {false, true}) {
+        Board crossing = b;
+        crossing.via_span_rules.allow_stacked_microvias = !span_aware;
+        const auto errors = verify_routes(crossing, r, o);
+        REQUIRE(errors.size() == 1);
+        REQUIRE(errors[0].clearance);
+        CHECK(errors[0].clearance->actual_um == 0);
+        CHECK(errors[0].clearance->layer == 0);
+        REQUIRE(errors[0].clearance->other_where);
+        CHECK(errors[0].where.x + errors[0].clearance->other_where->x == 11000);
+    }
     r.nets[1].wires.clear();
     CHECK_FALSE(has(r));
     r.nets[0].wires.push_back({0, 250, {{8000, 8500}, {12000, 8500}}});
@@ -614,7 +632,26 @@ TEST_CASE("clearance margin absorbs arc-approximation error", "[verify]") {
     o.clearance_margin_um = 0;
     CHECK(verify_routes(b, r, o).empty());
     o.clearance_margin_um = 10;  // default: needs 210 um
-    CHECK_FALSE(verify_routes(b, r, o).empty());
+    const auto findings = verify_routes(b, r, o);
+    REQUIRE(findings.size() == 1);
+    REQUIRE(findings.front().clearance);
+    CHECK(findings.front().clearance->actual_um == 205);
+    REQUIRE(findings.front().clearance->other_where);
+    CHECK(findings.front().clearance->other_where->x == 7540);
+    CHECK(findings.front().clearance->layer == 0);
+    Board rectangular = b;
+    for (auto& pad : rectangular.pads)
+        if (pad.ref == "R1" && pad.pin == "2")
+            for (auto& copper : pad.copper) copper.shape = Shape::rect(6740, 4200, 8350, 5800);
+    for (bool span_aware : {false, true}) {
+        rectangular.via_span_rules.allow_stacked_microvias = !span_aware;
+        const auto rect = verify_routes(rectangular, r, o);
+        REQUIRE(rect.size() == 1);
+        REQUIRE(rect.front().clearance);
+        CHECK(rect.front().clearance->actual_um == 195);
+        REQUIRE(rect.front().clearance->other_where);
+        CHECK(rect.front().clearance->other_where->x == 7540);
+    }
     // and the router keeps the margin
     RouteResult routed = route_board(b, o);
     o.clearance_margin_um = 9.999;
@@ -2255,9 +2292,9 @@ TEST_CASE("router: an escape on a concave pad starts on its copper", "[router][e
         for (const auto& v : n1.vias) {
             if (w.pts.size() < 2 || norm(w.pts.back() - v.pos) > 1e-6 || norm(w.pts.front() - u1->pos) > 1500) continue;
             ++stubs;
-            bool on = false;
-            for (const auto& c : u1->copper) on |= dist_point_shape(w.pts.front(), c.shape) <= 1e-6;
-            CHECK(on);
+            bool on_pad = false;
+            for (const auto& c : u1->copper) on_pad |= dist_point_shape(w.pts.front(), c.shape) <= 1e-6;
+            CHECK(on_pad);
         }
     CHECK(stubs == 1);
 }
@@ -4635,5 +4672,153 @@ TEST_CASE("router: sequential negotiation marginal-yield stop rule (Step S12)", 
         CHECK(verify_routes(b, r4, o4).empty());
         for (std::size_t i = 0; i < b.nets.size(); ++i)
             if (r4.nets[i].complete()) CHECK(copper_connected(b, r4, static_cast<int>(i)));
+    }
+}
+
+TEST_CASE("router: repeated DSN pad tokens keep settlement order and session bytes identical while distinct shared-number pads stay separate",
+          "[router][endgame][item183]") {
+    SECTION("repeated pad token in a conflicting net preserves endgame settlement order, connectivity, and 1t == 4t session bytes") {
+        // Single-layer channel forcing nets A (2 pads, 1 connection) and B (3 pads, 2 connections)
+        // to conflict in negotiation and enter settle_conflicts(). Before per-net pad deduplication,
+        // repeating A's pad token inflated A's connection count past B and inverted victim order.
+        auto make_conflict_spec = [](bool repeat_token) {
+            krtest::BoardSpec s;
+            s.layers = 1;
+            s.w = 20000;
+            s.h = 16000;
+            s.width = 250;
+            s.clearance = 200;
+            s.with_via = false;
+            s.comps = {
+                {"SMD1", "A1", 2000, 8000},
+                {"SMD1", "A2", 18000, 8000},
+                {"SMD1", "B1", 10000, 2000},
+                {"SMD1", "B2", 10000, 14000},
+                {"SMD1", "B3", 14000, 14000},
+            };
+            // Narrow central aperture so A and B must cross on F.Cu.
+            s.extra_structure =
+                "    (keepout \"\" (rect F.Cu 0 0 8500 6500))\n"
+                "    (keepout \"\" (rect F.Cu 11500 0 20000 6500))\n"
+                "    (keepout \"\" (rect F.Cu 0 9500 8500 16000))\n"
+                "    (keepout \"\" (rect F.Cu 11500 9500 20000 16000))\n";
+            if (repeat_token) {
+                s.nets = {
+                    {"A", {"A1-1", "A1-1", "A1-1", "A2-1"}},
+                    {"B", {"B1-1", "B2-1", "B3-1"}},
+                };
+            } else {
+                s.nets = {
+                    {"A", {"A1-1", "A2-1"}},
+                    {"B", {"B1-1", "B2-1", "B3-1"}},
+                };
+            }
+            return s;
+        };
+
+        const Board b_base = read_dsn(krtest::make_dsn(make_conflict_spec(false)));
+        const Board b_rep = read_dsn(krtest::make_dsn(make_conflict_spec(true)));
+        REQUIRE(b_base.nets.size() == 2);
+        REQUIRE(b_rep.nets.size() == 2);
+        CHECK(b_rep.nets[0].pads == b_base.nets[0].pads);
+        CHECK(b_rep.nets[1].pads == b_base.nets[1].pads);
+
+        auto run_opts = [](int threads) {
+            RouterOptions o;
+            o.grid_um = 200;
+            o.max_iterations = 2;
+            o.wide_batch = false;
+            o.profile_endgame = true;
+            o.threads = threads;
+            return o;
+        };
+        auto endgame_order = [](const RouteResult& r) {
+            std::vector<int> nets;
+            for (const auto& p : r.phases) {
+                if (p.endgame_attempts) {
+                    for (const auto& a : *p.endgame_attempts) nets.push_back(a.net);
+                }
+            }
+            return nets;
+        };
+
+        const RouterOptions o1 = run_opts(1);
+        const RouterOptions o4 = run_opts(4);
+        const RouteResult r_base_1 = route_board(b_base, o1);
+        const RouteResult r_rep_1 = route_board(b_rep, o1);
+        const RouteResult r_rep_4 = route_board(b_rep, o4);
+
+        const auto ord_base = endgame_order(r_base_1);
+        const auto ord_rep = endgame_order(r_rep_1);
+        REQUIRE_FALSE(ord_base.empty());
+        CHECK(ord_rep == ord_base);
+        CHECK(ord_base.front() == b_base.net_index("A"));  // fewer physical connections settled first
+
+        CHECK(r_rep_1.connections == r_base_1.connections);
+        CHECK(r_rep_1.connections_routed == r_base_1.connections_routed);
+        CHECK(r_rep_1.expansions == r_base_1.expansions);
+        CHECK(r_rep_4.connections == r_rep_1.connections);
+        CHECK(r_rep_4.connections_routed == r_rep_1.connections_routed);
+        CHECK(r_rep_4.expansions == r_rep_1.expansions);
+
+        std::ostringstream s_base, s_rep_1, s_rep_4;
+        write_ses(s_base, b_base, r_base_1, "item183.ses", "item183.dsn");
+        write_ses(s_rep_1, b_rep, r_rep_1, "item183.ses", "item183.dsn");
+        write_ses(s_rep_4, b_rep, r_rep_4, "item183.ses", "item183.dsn");
+        CHECK(s_rep_1.str() == s_base.str());
+        CHECK(s_rep_4.str() == s_rep_1.str());
+
+        CHECK(verify_routes(b_rep, r_rep_1, o1).empty());
+        for (std::size_t i = 0; i < b_rep.nets.size(); ++i)
+            if (r_rep_1.nets[i].complete()) CHECK(copper_connected(b_rep, r_rep_1, static_cast<int>(i)));
+    }
+
+    SECTION("distinct physical pads sharing a printed pin number remain separate and all connect in copper") {
+        auto make_shared_spec = [](bool repeat_token) {
+            krtest::BoardSpec s;
+            s.layers = 2;
+            s.w = 20000;
+            s.h = 12000;
+            s.extra_library =
+                "    (image DUALSH (pin Rect[T]Pad_800x1000_um 1 0 0)"
+                " (pin Rect[T]Pad_800x1000_um 1 4000 0))\n";
+            s.comps = {{"DUALSH", "J1", 4000, 6000}, {"SMD1", "R1", 15000, 6000}};
+            if (repeat_token) s.nets = {{"GND", {"J1-1", "J1-1", "R1-1"}}};
+            else s.nets = {{"GND", {"J1-1", "R1-1"}}};
+            return s;
+        };
+
+        const Board b_single = read_dsn(krtest::make_dsn(make_shared_spec(false)));
+        const Board b_repeat = read_dsn(krtest::make_dsn(make_shared_spec(true)));
+        REQUIRE(b_single.nets.size() == 1);
+        REQUIRE(b_single.nets[0].pads.size() == 3);
+        CHECK(b_repeat.nets[0].pads == b_single.nets[0].pads);
+
+        RouterOptions o1;
+        o1.grid_um = 200;
+        o1.threads = 1;
+        RouterOptions o4 = o1;
+        o4.threads = 4;
+
+        const RouteResult r_single = route_board(b_single, o1);
+        const RouteResult r_repeat_1 = route_board(b_repeat, o1);
+        const RouteResult r_repeat_4 = route_board(b_repeat, o4);
+
+        CHECK(r_single.connections == 2);
+        CHECK(r_single.connections_routed == 2);
+        CHECK(r_repeat_1.connections == 2);
+        CHECK(r_repeat_1.connections_routed == 2);
+        CHECK(r_repeat_4.connections_routed == 2);
+        CHECK(verify_routes(b_single, r_single, o1).empty());
+        CHECK(verify_routes(b_repeat, r_repeat_1, o1).empty());
+        CHECK(copper_connected(b_single, r_single, 0));
+        CHECK(copper_connected(b_repeat, r_repeat_1, 0));
+
+        std::ostringstream s1, s2, s4;
+        write_ses(s1, b_single, r_single, "shared.ses", "shared.dsn");
+        write_ses(s2, b_repeat, r_repeat_1, "shared.ses", "shared.dsn");
+        write_ses(s4, b_repeat, r_repeat_4, "shared.ses", "shared.dsn");
+        CHECK(s2.str() == s1.str());
+        CHECK(s4.str() == s1.str());
     }
 }
