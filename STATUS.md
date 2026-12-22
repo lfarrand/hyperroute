@@ -6,17 +6,22 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 325.
 
-- Done: 183.
+- Done: 184.
 
-- Not done: 142.
+- Not done: 141.
 
 - In progress: 22.
 
-- Open: 120.
+- Open: 119.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**22 December 2026.** Item 220 is `done 2026-12-22`. [PR #420](https://github.com/lfarrand/hyperroute/pull/420) adds the optional `gcc-werror` job.
+It builds the library, the program, the tests and the fuzz harnesses with GCC 13 and GCC 14 at `-O3`, with each warning an error.
+It then runs the golden sessions. The pull request corrects the last GCC 14 diagnostic, in `src/escape_lanes.cpp`.
+The eight required checks do not change.
 
 **22 December 2026.** Item 205 is `done 2026-12-22`. [PR #415](https://github.com/lfarrand/hyperroute/pull/415) adds opt-in `reserve_before_routing` to `decoupling_loops`.
 If a bypass capacitor loop misses its limit, HyperRoute reserves the supply and return paths and routes the board again.
@@ -1107,7 +1112,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **218** Merge the open pull requests in a fixed order.
     <!-- 219 -->
     <!-- 220 -->
-    - **220** Build with GCC 13 and GCC 14 at `-O3 -Werror` in CI.
     <!-- 221 -->
     - **221** Check all refusal and violation codes against the user guide.
     <!-- 222 -->

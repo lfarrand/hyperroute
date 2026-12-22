@@ -79,6 +79,9 @@ is in [STATUS.md](STATUS.md), not here.
   `tests/python/test_briefs.py` fails if this sentence and the jobs of `ci.yml` disagree. It
   cannot see the branch's protection itself: when a check is added or dropped there, change this
   sentence in the same pull request.
+- **The `gcc-werror` jobs** are not required. They build the library, the program, the tests and
+  the fuzz harnesses with GCC 13 and GCC 14 at `-O3`, with each warning an error, and run the golden
+  sessions. Correct a warning at its cause. Do not disable it for a whole file.
 - **The `fuzz` job** (required since 2026-11-19) builds the
   libFuzzer harness, replays `fuzz/regressions` and `fuzz/corpus`, and runs a fixed number of
   mutations from a fixed seed. An input that breaks something goes into `fuzz/regressions` in the

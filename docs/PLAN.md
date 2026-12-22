@@ -1831,7 +1831,7 @@ item's work can be done on a cloud machine.
 | 217 | Placement on a GPU with a result for each device | PC, CI | placer, experiments/native_gpu, CLI report, tests | 46, 210 | open |
 | 218 | Merge the open pull requests in a fixed order | CI, PC, Lee | pull requests, bench records, docs |  | open |
 | 219 | Generate the plan's counts, order and graph from the item table | CI | tools, tests, docs |  | done 2026-12-22 |
-| 220 | Build with GCC 13 and GCC 14 at `-O3 -Werror` in CI | CI | dru_rules, diff_pair_inspector, escape_lanes, tests, CI |  | open |
+| 220 | Build with GCC 13 and GCC 14 at `-O3 -Werror` in CI | CI | dru_rules, diff_pair_inspector, escape_lanes, tests, CI |  | done 2026-12-22 |
 | 221 | Check all refusal and violation codes against the user guide | CI | tools/check_findings.py, input_referee, cross_format, fab_profile_audit, docs |  | open |
 | 222 | Count open connections exactly when KiCad truncates its report | CI, VM | tools/kicad_roundtrip.py, tools/kicad_noswig.py, tools/connectivity_score.py, tests |  | open |
 | 223 | Correct two SWIG-free import differences and isolate the reader state | CI, VM | tools/kicad_noswig.py, tests/python |  | open |
@@ -2111,7 +2111,6 @@ than a wave has items, take them in the order the wave lists them.
     - **218** Merge the open pull requests in a fixed order.
     <!-- 219 -->
     <!-- 220 -->
-    - **220** Build with GCC 13 and GCC 14 at `-O3 -Werror` in CI.
     <!-- 221 -->
     - **221** Check all refusal and violation codes against the user guide.
     <!-- 222 -->
@@ -2480,7 +2479,6 @@ flowchart LR
     i218["218 Merge the open pull requests in a fixed order"]
     %% 219
     %% 220
-    i220["220 Build with GCC 13 and GCC 14 at -O3 -Werror in CI"]
     %% 221
     i221["221 Check all refusal and violation codes against the user guide"]
     %% 222
@@ -13477,7 +13475,22 @@ Two such pull requests merge in either order without a conflict in the generated
 
 ### 220. Build with GCC 13 and GCC 14 at `-O3 -Werror` in CI
 
-**Status:** open
+**Status:** done 2026-12-22
+
+**Result.** [PR #420](https://github.com/lfarrand/hyperroute/pull/420) adds the optional `gcc-werror` job to `ci.yml`, with one build for GCC 13 and one for GCC 14.
+Each build uses Release (`-O3`). Each warning is an error in the library, the program, the tests and the fuzz harnesses.
+`fuzz_dsn.cpp` links with Clang only, thus GCC compiles it but does not link it. Each build then runs the golden sessions.
+The job uses `ubuntu-24.04`, which has both compilers. The required `build-test` job on `ubuntu-latest` uses GCC 15.2.
+
+One diagnostic was still on `main`: GCC 14 reported `free-nonheap-object` in `src/escape_lanes.cpp`.
+The planner now reads the layer list in place and does not fill a local vector.
+Older revisions gave the other three diagnostics again, and later pull requests had already corrected them:
+`stringop-overread` in `src/dru_rules.cpp` ([#358](https://github.com/lfarrand/hyperroute/pull/358)),
+`maybe-uninitialized` in `src/diff_pair_inspector.cpp` ([#365](https://github.com/lfarrand/hyperroute/pull/365))
+and the ignored command result in `tests/test_power_stage_pours.cpp` ([#363](https://github.com/lfarrand/hyperroute/pull/363)).
+The `[item220]` tests cover the three source paths. No warning is disabled. The golden hashes did not change.
+
+The project sets `-Wall -Wextra -Wpedantic` for the library only. The tests and the harnesses use the default warnings of the compiler.
 
 **Why.** Five pull requests report the same GCC diagnostics: `stringop-overread` in `src/dru_rules.cpp` and `maybe-uninitialized` in `src/diff_pair_inspector.cpp`.
 Pull request #336 also reports a memory release in `src/escape_lanes.cpp` and an ignored command result in a test.

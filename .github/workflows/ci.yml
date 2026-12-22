@@ -59,6 +59,36 @@ jobs:
       - name: Test
         shell: bash
         run: ctest --test-dir build --output-on-failure --parallel 6
+  gcc-werror:
+    # GCC 13 and GCC 14 at -O3 with each warning an error, in the library, the program, the tests
+    # and the fuzz harnesses (plan item 220). ubuntu-latest has a newer GCC, so build-test does not
+    # see the diagnostics of these two. Not a required check. ubuntu-24.04 has both compilers.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        gcc: [13, 14]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Ensure Ninja
+        run: command -v ninja >/dev/null || (sudo apt-get update && sudo apt-get install -y ninja-build)
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: gcc-werror-${{ matrix.gcc }}
+          max-size: 500M
+      - name: Configure
+        # KR_WERROR covers kr_core only. CMAKE_COMPILE_WARNING_AS_ERROR covers every target.
+        run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON
+          -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          -DCMAKE_C_COMPILER=gcc-${{ matrix.gcc }} -DCMAKE_CXX_COMPILER=g++-${{ matrix.gcc }}
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+      - name: Build
+        run: cmake --build build --parallel 4
+      - name: Golden sessions and the corrected code paths
+        run: build/tests/kr_tests "[golden],[item220]"
   coverage:
     # Clang source-based coverage at -O1 across 4 Catch2 shards. Python tests are excluded here
     # because this job gates C++ coverage of src/ and include/ (Python coverage runs in
