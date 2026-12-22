@@ -105,6 +105,7 @@ add_library(kr_core STATIC
   src/teardrops.cpp
   src/bus_guidance.cpp
   src/bus_router.cpp
+  src/swap_contract.cpp
   src/gate_loop.cpp
   src/existing.cpp
   src/verify.cpp
