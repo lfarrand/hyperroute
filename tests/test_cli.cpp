@@ -478,6 +478,9 @@ TEST_CASE("cli: help, version and usage errors", "[cli]") {
     CHECK(cli({"--detour-vias", "-1"}).code == kExitUsage);
     CHECK(cli({"--detour-ratio", "nan"}).code == kExitUsage);
     CHECK(cli({"--detour-ratio", "-1"}).code == kExitUsage);
+    const auto unknown = cli({"--threads", "4", "--route-tidy", "--fab-tier", "hdi", "--bogus"});
+    CHECK(unknown.code == kExitUsage);
+    CHECK_THAT(unknown.err, StartsWith("error: unknown option '--bogus'"));
     const auto mixed = cli({"--stall-iterations", "2", "--layer-direction-cost", "1", "--autoroute",
                             "--wide-batch", "--detour-retry", "--unknown-after-groups"});
     CHECK(mixed.code == kExitUsage);

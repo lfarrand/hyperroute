@@ -1739,7 +1739,7 @@ item's work can be done on a cloud machine.
 | 136 | KiCad 11.0.0 release-candidate readiness matrix | VM, PC | kicad_noswig, kicad_roundtrip, kicad_pcb, kicad_plugin, CI workflows | | done 2026-12-21 |
 | 137 | Signed and attested distribution: KiCad PCM package, Windows signing, macOS notarisation, SBOM and provenance | CI, Lee | release workflow, kicad_plugin, release check, README | 7, 20 | in progress |
 | 138 | Route-quality report beyond completion | CI, VM, PC | router report, compare_routes, bench_history, tests | | done 2026-12-21 |
-| 139 | Transactional post-route tidy passes with a protected-intent guard | VM, PC | router_cleanup, smooth, verify, CLI, tests | 138 | in progress |
+| 139 | Transactional post-route tidy passes with a protected-intent guard | VM, PC | router_cleanup, smooth, verify, CLI, tests | 138 | done 2026-12-21 |
 | 140 | Return-via audit at signal layer transitions | CI, VM | board_audit, audit_report, tests | | done 2026-12-20 |
 | 141 | Pin-pair topology and delay constraints (fly-by, T and star) | VM, PC | routing_plan, length_match, board_audit, router, tests | | done 2026-12-20 |
 | 142 | Coverage ledger for the round's signal-integrity, power and manufacturing checks | CI | docs, test_board_audit, test_audit_report | | in progress |
@@ -2025,7 +2025,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 137 -->
     - **137** Signed and attested distribution: KiCad PCM package, Windows signing, macOS notarisation, SBOM and provenance (in progress; follows 7, 20).
     <!-- 139 -->
-    - **139** Transactional post-route tidy passes with a protected-intent guard (in progress).
     <!-- 142 -->
     - **142** Coverage ledger for the round's signal-integrity, power and manufacturing checks (in progress).
     <!-- 144 -->
@@ -2399,7 +2398,6 @@ flowchart LR
     %% 137
     i137["137 Signed and attested distribution: KiCad PCM package, Windows signing, macOS notarisation, SBOM and provenance (in progress)"]
     %% 139
-    i139["139 Transactional post-route tidy passes with a protected-intent guard (in progress)"]
     %% 142
     i142["142 Coverage ledger for the round's signal-integrity, power and manufacturing checks (in progress)"]
     %% 144
@@ -2825,7 +2823,6 @@ flowchart LR
   %% 241 follows 240
   i240 --> i241
   %% 242 follows 139
-  i139 --> i242
   %% 242 follows 239
   %% 243 follows 242
   i242 --> i243
@@ -11086,9 +11083,17 @@ explains the direct pad contacts on five boards. Item 139 can now use these resu
 
 ### 139. Transactional post-route tidy passes with a protected-intent guard
 
-**Status:** in progress
+**Status:** done 2026-12-21
 
-**22 December 2026.** [PR #385](https://github.com/lfarrand/hyperroute/pull/385) is open and waits for merge. Resolve the conflicts with `main`. Repeat the 29-board check on the final commit.
+The [29-board results](../bench/sweeps/2026-12-21_item139-29boards/README.md) replace the
+[12-board screen](../bench/sweeps/2026-12-20_item139-route-tidy/README.md) for this decision.
+The CLI keeps only `straight_pad_entry` behind `--route-tidy`.
+It reduced non-straight entries by at least 10% on 27 boards.
+The router disables `jog_removal` (17 boards) and `via_pair_removal` (0 boards).
+The pass alone reduced non-straight entries from 11,361 to 7,417.
+No board lost a connection or added a KiCad DRC violation.
+Session bytes matched at 1, 4 and 16 threads. The default sessions did not change.
+The stripped boards had no tuned spans. Synthetic tests checked protected copper and rollback for each pass.
 
 **Why.** [REPORT-07](research/parallel-deep-research-2026-12-16/REPORT-07-route-quality.md) describes clean-up in the manner of KiCad's interactive router: small local changes, each applied only if it is legal and makes a measure better, and none touching what the designer or an earlier stage fixed on purpose: tuned lengths and meanders, the coupling of a pair, locked or kept copper, teardrops. `src/router_cleanup.cpp` and `src/smooth.cpp` tidy already. What is left to gain is not known until item 138 measures it.
 

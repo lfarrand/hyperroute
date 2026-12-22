@@ -113,6 +113,7 @@ add_library(kr_core STATIC
   src/smooth.cpp
   src/widen_kept.cpp
   src/route_quality.cpp
+  src/route_tidy.cpp
   src/clearance_metrics.cpp
   src/ses_reader.cpp
   src/ses_writer.cpp

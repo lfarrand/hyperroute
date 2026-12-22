@@ -1706,6 +1706,15 @@ final session copper. They do not change the route or the score. The saved-board
 `tools/compare_routes.py` gives the copper graph to `tools/route_quality.py`.
 See [route quality](BENCHMARKS.md#route-quality) for the definitions and limits.
 
+**Post-route pad entry** (`--route-tidy`, off by default).
+`include/kr/route_tidy.hpp` and `src/route_tidy.cpp` select only `straight_pad_entry` for the CLI.
+The [29-board check](../bench/sweeps/2026-12-21_item139-29boards/README.md) excluded jog removal and via-pair removal.
+The report identifies both passes with `enabled: false`. Unit tests select each pass separately.
+The guard protects declared tuned nets and meanders, coupled pairs, locked or kept copper, and teardrop junctions.
+The native board data must reach the guard for it to read native annotations.
+For each edit, the router checks exact clearance, pad connections, and plane contacts at session resolution.
+`ImprovementGate` restores the previous route if the pass fails a check or does not improve the score.
+
 **Escape lanes** (`--escape-lanes`, off by default). The planner checks the proposed
 lanes against the board and each other. On BGA arrays with a pitch of 500 µm or
 less on both axes, the lanes are guides. A pair of exits can guide the search
