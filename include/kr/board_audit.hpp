@@ -39,6 +39,7 @@
 #include "kr/zone_signature.hpp"
 #include "kr/net_bounds.hpp"
 #include "kr/router.hpp"
+#include "kr/rule_coverage.hpp"
 #include "kr/semantic_silkscreen.hpp"
 #include "kr/sense_tap.hpp"
 #include "kr/vmin_signoff.hpp"
@@ -698,6 +699,7 @@ struct BoardAuditOptions {
     std::vector<DecouplingLoopSpec> decoupling_loops;
     std::vector<DiffChannelSpec> channels{};
     SemanticSilkscreenOptions semantic_silkscreen{};
+    std::string raw_dru_text{};
 };
 
 struct BoardAuditReport {
@@ -725,6 +727,7 @@ struct BoardAuditReport {
     std::optional<ToolAccessReport> tool_access;
     std::vector<VminCaseSignoffResult> vmin_signoff;
     SenseTapBoardAuditReport sense_tap_audit;
+    std::optional<RuleCoverageReport> rule_coverage{};
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,

@@ -40,6 +40,7 @@ add_executable(kr_tests
   test_finding_locations.cpp
   test_gate_loop.cpp
   test_audit_report.cpp
+  test_rule_coverage.cpp
   test_net_bounds.cpp
   test_router.cpp
   test_ses_writer.cpp

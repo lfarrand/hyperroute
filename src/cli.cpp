@@ -903,7 +903,8 @@ struct InputReport {
     std::string input, revision;
     std::vector<std::string> completed;
 
-    std::string json(const std::vector<detail::InputFault>& faults) const {
+    std::string json(const std::vector<detail::InputFault>& faults,
+                     const RuleCoverageReport* rule_coverage = nullptr) const {
         std::ostringstream s;
         auto fields = [&](const detail::InputFault& fault) {
             s << "\"code\": " << json_str(fault.code) << ", \"object\": " << json_str(fault.object)
@@ -924,7 +925,9 @@ struct InputReport {
             fields(faults[i]);
             s << "}";
         }
-        s << "]}\n";
+        s << "]";
+        if (rule_coverage) s << ", \"rule_coverage\": " << format_rule_coverage_json(*rule_coverage);
+        s << "}\n";
         return s.str();
     }
 
@@ -1053,8 +1056,9 @@ int run_native_action(const NativeAction& action, const std::string& input, cons
         const auto pcb = read_kicad_pcb(bytes);
         parsed = true;
         if (action.preflight) {
-            const auto faults = detail::preflight(pcb, input);
-            json = status.json(faults);
+            RuleCoverageReport coverage;
+            const auto faults = detail::preflight(pcb, input, &coverage);
+            json = status.json(faults, &coverage);
             ok = faults.empty();
             for (const auto& fault : faults)
                 err << fault.code << ": " << fault.object << ": " << fault.message << "\n";

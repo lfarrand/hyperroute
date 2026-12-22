@@ -324,6 +324,14 @@ Use each entry in `faults` to find the object and the reason.
 | `preflight.stack` | The copper layer count, order or specified thickness is invalid. |
 | `preflight.utilisation` | The sum of the courtyard areas on one side exceeds the board area less cutouts. |
 | `preflight.rules` | The reader found an invalid or unsupported rule. |
+| `preflight.unmatched-netclass-pattern` | A project pattern or assignment matches no board net. |
+| `preflight.unmatched-dru-selector` | A custom rule selector matches no board net. |
+
+The `rule_coverage` section in the preflight and audit JSON gives the net counts.
+It also lists unused classes and patterns for which earlier patterns match all the same nets.
+These two warnings do not cause preflight failure. The HTML report shows each diagnostic.
+Check the full net names before you change a rule. For example, `USB_D_P` can refer to
+`/USB_D_P` or `/port/USB_D_P`. HyperRoute does not change the project.
 
 Review intentional exceptions such as a logo with no pads or a spare pin.
 This check uses the board net table. It cannot compare the board with a

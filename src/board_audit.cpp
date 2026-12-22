@@ -5857,6 +5857,10 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.zone_signature = compute_board_zone_signature(pcb);
     if (!options.net_bounds.empty()) report.net_bounds = audit_net_bounds(pcb, options.net_bounds);
     if (!options.channels.empty()) report.diff_channels = audit_diff_channels(pcb, options.channels, rules);
+    if (rules != nullptr || !options.raw_dru_text.empty()) {
+        const KiCadDesignRules empty_rules;
+        report.rule_coverage = analyze_rule_coverage(pcb, rules ? *rules : empty_rules, options.raw_dru_text);
+    }
     if (!options.vmin_signoff_cases.empty()) {
         const auto dc_board = ThermalDcBoard::from_kicad_pcb(pcb);
         std::map<std::string, double> part_vmin;
@@ -6321,6 +6325,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
         o << "  \"net_bounds\": " << format_net_bounds_json(report.net_bounds) << ",\n";
     if (!report.diff_channels.empty())
         o << "  \"diff_channels\": " << format_diff_channels_array_json(report.diff_channels) << ",\n";
+    if (report.rule_coverage)
+        o << "  \"rule_coverage\": " << format_rule_coverage_json(*report.rule_coverage) << ",\n";
     if (!report.vmin_signoff.empty())
         o << "  \"vmin_signoff\": " << format_vmin_signoff_list_json(report.vmin_signoff) << ",\n";
     if (!report.sense_tap_audit.empty())

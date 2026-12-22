@@ -1647,7 +1647,11 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     // Re-run all read-only audits on the exact winning PCB so every report field
     // matches the written copper. Exclude teardrop copper fillets from SI reference-plane
     // zones so tiny GND/power teardrops do not register as split reference planes.
-    res.board_audit = audit_board(state.pcb, rules, opt.board_audit);
+    BoardAuditOptions final_audit_opt = opt.board_audit;
+    if (final_audit_opt.raw_dru_text.empty() && !opt.raw_dru_text.empty()) {
+        final_audit_opt.raw_dru_text = opt.raw_dru_text;
+    }
+    res.board_audit = audit_board(state.pcb, rules, final_audit_opt);
     if (pcb_has_teardrop_zones(state.pcb)) {
         res.board_audit.si =
             audit_board_signal_integrity(pcb_without_teardrop_zones(state.pcb), rules, opt.board_audit.si);
@@ -1747,6 +1751,10 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
                                  res.board_audit.si.gate_loop_hazards.size();
     if (si_total > 0) {
         res.verdict.reasons.push_back("si_findings=" + std::to_string(si_total));
+    }
+    if (res.board_audit.rule_coverage && res.board_audit.rule_coverage->has_findings()) {
+        res.verdict.reasons.push_back("rule_coverage_findings=" +
+                                      std::to_string(res.board_audit.rule_coverage->diagnostics.size()));
     }
     if (!res.board_audit.antipad_sliver.merged_plane_antipad_slots.empty()) {
         res.verdict.reasons.push_back(
@@ -2105,6 +2113,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
         o << "  \"sense_tap_audit\": " << format_sense_tap_audit_json(res.board_audit.sense_tap_audit) << ",\n";
     o << "  \"pcb_modified\": " << (res.pcb_modified ? "true" : "false") << ",\n";
     o << "  \"read_only\": " << (res.read_only ? "true" : "false") << ",\n";
+    if (res.board_audit.rule_coverage)
+        o << "  \"rule_coverage\": " << format_rule_coverage_json(*res.board_audit.rule_coverage) << ",\n";
     o << "  \"schema_version\": " << res.schema_version << ",\n";
 
     o << "  \"semantic_silkscreen\": "
@@ -2692,6 +2702,19 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
               << (row.permitted ? net_bound_number(row.permitted) : "Unavailable")
               << "</td><td>" << html_escape(row.unit) << "</td><td>" << html_escape(row.status)
               << "</td><td>" << html_escape(row.reason) << "</td></tr>\n";
+        }
+        o << "</tbody></table>\n</div>\n";
+    }
+
+    if (const auto& coverage = res.board_audit.rule_coverage; coverage && coverage->has_findings()) {
+        o << "<h2>Rule coverage</h2>\n<div class=\"panel\">\n"
+          << "<table><thead><tr><th>Code</th><th>Severity</th><th>Object</th>"
+          << "<th>Message</th></tr></thead><tbody>\n";
+        for (const auto& diag : coverage->diagnostics) {
+            o << "<tr><td><code>" << html_escape(diag.code) << "</code></td>"
+              << "<td>" << html_escape(diag.severity) << "</td>"
+              << "<td><code>" << html_escape(diag.object) << "</code></td>"
+              << "<td>" << html_escape(diag.message) << "</td></tr>\n";
         }
         o << "</tbody></table>\n</div>\n";
     }

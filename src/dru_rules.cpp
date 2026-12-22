@@ -3700,7 +3700,13 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
                 sigs[i][r] = bits;
             }
         }
-        std::map<std::vector<std::uint8_t>, int> sig_to_group;
+        // Keep byte order explicit. GCC 13 and 14 diagnose an impossible memcmp
+        // length in libstdc++'s vector comparison at -O3.
+        const auto by_byte = [](const auto& a, const auto& b) {
+            return std::lexicographical_compare(a.begin(), a.end(), b.begin(), b.end(),
+                                                [](auto x, auto y) { return x < y; });
+        };
+        std::map<std::vector<std::uint8_t>, int, decltype(by_byte)> sig_to_group(by_byte);
         std::vector<std::vector<std::uint8_t>> group_sigs;
         d.keep_away_group.assign(N, -1);
         for (std::size_t i = 0; i < N; ++i) {
@@ -5519,6 +5525,130 @@ std::uint64_t DruRuleEngine::state_fingerprint() const {
     hash_u64(h, d.errors.size());
     for (const auto& err : d.errors) hash_str(h, err);
     return h;
+}
+
+std::vector<DruConditionNetSelector> extract_dru_condition_net_selectors(std::string_view condition) {
+    std::vector<DruConditionNetSelector> out;
+    const auto toks = tokenize_condition(condition);
+    auto attr_label = [](DruAttr attr) -> const char* {
+        switch (attr) {
+            case DruAttr::ANetClass: return "A.NetClass";
+            case DruAttr::BNetClass: return "B.NetClass";
+            case DruAttr::ANetName: return "A.NetName";
+            case DruAttr::BNetName: return "B.NetName";
+            default: return "";
+        }
+    };
+    auto add_attr_selector = [&](DruAttr attr, const std::string& pattern, bool negated) {
+        if (attr != DruAttr::ANetClass && attr != DruAttr::BNetClass &&
+            attr != DruAttr::ANetName && attr != DruAttr::BNetName) {
+            return;
+        }
+        const bool is_net = (attr == DruAttr::ANetName || attr == DruAttr::BNetName);
+        if (is_net && pattern.empty()) return;
+        DruConditionNetSelector sel;
+        sel.kind = is_net ? DruConditionNetSelector::Kind::NetName : DruConditionNetSelector::Kind::NetClass;
+        sel.side = attr_is_b(attr) ? "B" : "A";
+        sel.negated = negated;
+        sel.pattern = pattern;
+        sel.expression = std::string(attr_label(attr)) + (negated ? " != '" : " == '") + pattern + "'";
+        out.push_back(std::move(sel));
+    };
+
+    // A negated group changes the polarity of every selector inside it.
+    std::vector<bool> group_negated{false};
+    bool pending_not = false;
+    std::size_t i = 0;
+    while (i < toks.size() && toks[i].kind != DruToken::Kind::End) {
+        const DruToken& cur = toks[i];
+        if (cur.kind == DruToken::Kind::Not) {
+            pending_not = !pending_not;
+            ++i;
+            continue;
+        }
+        if (cur.kind == DruToken::Kind::And || cur.kind == DruToken::Kind::Or ||
+            cur.kind == DruToken::Kind::LParen || cur.kind == DruToken::Kind::RParen ||
+            cur.kind == DruToken::Kind::Comma) {
+            if (cur.kind == DruToken::Kind::LParen) {
+                group_negated.push_back(group_negated.back() != pending_not);
+            } else if (cur.kind == DruToken::Kind::RParen && group_negated.size() > 1) {
+                group_negated.pop_back();
+            }
+            pending_not = false;
+            ++i;
+            continue;
+        }
+        if (cur.kind == DruToken::Kind::Ident && i + 1 < toks.size() &&
+            toks[i + 1].kind == DruToken::Kind::LParen) {
+            const std::string call_name = cur.text;
+            const bool neg = group_negated.back() != pending_not;
+            pending_not = false;
+            i += 2;
+            std::vector<std::string> args;
+            while (i < toks.size() && toks[i].kind != DruToken::Kind::RParen &&
+                   toks[i].kind != DruToken::Kind::End) {
+                if (toks[i].kind == DruToken::Kind::String || toks[i].kind == DruToken::Kind::Ident) {
+                    args.push_back(toks[i].text);
+                }
+                ++i;
+            }
+            if (i < toks.size() && toks[i].kind == DruToken::Kind::RParen) ++i;
+
+            const std::string fn = to_lower_ascii(call_name);
+            std::string side = "A";
+            std::string method = fn;
+            if (starts_with_ci(fn, "ab.")) {
+                side = "AB";
+                method = fn.substr(3);
+            } else if (starts_with_ci(fn, "a.")) {
+                side = "A";
+                method = fn.substr(2);
+            } else if (starts_with_ci(fn, "b.")) {
+                side = "B";
+                method = fn.substr(2);
+            }
+            const std::string arg0 = args.empty() ? std::string("*") : args[0];
+            if (method == "hasnetclass") {
+                DruConditionNetSelector sel;
+                sel.kind = DruConditionNetSelector::Kind::NetClass;
+                sel.side = (side == "AB") ? "A" : side;
+                sel.negated = neg;
+                sel.pattern = arg0;
+                sel.expression = (neg ? "!" : "") + call_name + "('" + arg0 + "')";
+                out.push_back(std::move(sel));
+            } else if (method == "indiffpair" || method == "iscoupleddiffpair") {
+                DruConditionNetSelector sel;
+                sel.kind = DruConditionNetSelector::Kind::DiffPair;
+                sel.side = side;
+                sel.negated = neg;
+                sel.pattern = arg0;
+                sel.expression = (neg ? "!" : "") + call_name + "('" + arg0 + "')";
+                out.push_back(std::move(sel));
+            }
+            continue;
+        }
+        if ((cur.kind == DruToken::Kind::Ident || cur.kind == DruToken::Kind::String) &&
+            i + 2 < toks.size() &&
+            (toks[i + 1].kind == DruToken::Kind::Eq || toks[i + 1].kind == DruToken::Kind::Neq) &&
+            (toks[i + 2].kind == DruToken::Kind::Ident || toks[i + 2].kind == DruToken::Kind::String)) {
+            const bool cmp_neg = (toks[i + 1].kind == DruToken::Kind::Neq);
+            const bool eff_neg = (cmp_neg != pending_not) != group_negated.back();
+            pending_not = false;
+            const DruAttr la = (cur.kind == DruToken::Kind::Ident) ? parse_attr(cur.text) : DruAttr::None;
+            const DruAttr ra =
+                (toks[i + 2].kind == DruToken::Kind::Ident) ? parse_attr(toks[i + 2].text) : DruAttr::None;
+            if (la != DruAttr::None && ra == DruAttr::None) {
+                add_attr_selector(la, toks[i + 2].text, eff_neg);
+            } else if (ra != DruAttr::None && la == DruAttr::None) {
+                add_attr_selector(ra, cur.text, eff_neg);
+            }
+            i += 3;
+            continue;
+        }
+        pending_not = false;
+        ++i;
+    }
+    return out;
 }
 
 }  // namespace kr

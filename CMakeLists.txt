@@ -119,6 +119,7 @@ add_library(kr_core STATIC
   src/doctor.cpp
   src/cli.cpp
   src/preflight.cpp
+  src/rule_coverage.cpp
   src/zone_signature.cpp
   src/input_referee.cpp
   src/workflow_parity.cpp
