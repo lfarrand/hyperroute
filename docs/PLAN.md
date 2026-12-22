@@ -11231,7 +11231,18 @@ Production code and routing defaults did not change.
 
 **Status:** in progress
 
-**22 December 2026.** [PR #325](https://github.com/lfarrand/hyperroute/pull/325) is open and waits for merge. The `route-identity` and `compare-routes` jobs must complete on `main`. Item 224 takes the required-check decision.
+**2026-12-20.** CI run [50555563374](https://github.com/lfarrand/hyperroute/actions/runs/50555563374)
+on pull request `#325` (`1a01531b`) passed all 15 jobs: the eight required checks, all six
+salted `route-identity` builds (Linux GNU 15.2.0, Windows MSVC 19.52.37032.0 and macOS ARM64
+AppleClang 21.0.0.21000101 with `-DKR_TEST_HASH_SALT=1` and `2`) and `compare-routes`
+(`156058992510`). All 120 platform-and-salt pair checks across the eight small gate boards
+and all 139 stage boundaries agreed on session SHA-256, copper hashes, live airline hashes
+and stable diagnostics. The per-board hashes and local `clang++-18` default, salt-1 and
+salt-2 test checks are filed in
+[the run 50555563374 record](../bench/sweeps/2026-12-20_item144-route-identity/README.md).
+Keep item 144 `in progress` until pull request `#325` merges and the matrix runs on `main`.
+Making the optional workflow required remains Lee's decision (`AGENTS.md` keeps the eight
+required checks unchanged).
 
 **Updated 2026-12-17.** The [ordering checks](research/tool-trawl-2026-12-17/README.md) found that `comp_rep` iteration reaches `snap.airlines` in both live-view paths. An isolated replay of the final path changed the JSON order when only the hash bucket layout changed. The same lines remained present. No change to routed copper or SES was shown. Sort these records by stable net and endpoint keys. Preserve the rule in `include/kr/dru_rules.hpp` at report boundaries too.
 

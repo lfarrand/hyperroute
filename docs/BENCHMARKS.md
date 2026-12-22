@@ -1282,6 +1282,37 @@ FAIL: kit-dev-coldfire-xilinx_5213: 293643806 A* expansions, 11.1% over the base
 FAIL: video: KiCad counts 1347 routed, floor is 1348
 ```
 
+## Route identity
+
+The optional `route-identity` jobs use the DSNs and project files from `kicad-roundtrip`.
+They cover the five small demos and the three rule variants in `ci_regression.BASELINES`.
+Each platform builds the router with `-DKR_TEST_HASH_SALT=1` and again with `2`.
+These builds change the bucket layout of the router maps that use `RouteMap`.
+The default build uses the standard hash. The salt does not change the DSN order.
+The required build and determinism checks run independently.
+
+Each job uses one thread, the project rules, `--stage-hashes` and `--explain-unrouted`.
+The report gives separate copper and airline hashes after escape preparation, each
+negotiation pass, endgame, each repair round, clean-up, verification and final publication.
+The session SHA-256 checks the actual bytes. The diagnostic comparison includes work
+counts, rule findings, refusal codes, selected objects and pad locations when available.
+It sorts complete finding records before comparison. It retains duplicate records and
+compares coordinates exactly. It excludes times, host paths and worker counts.
+
+To repeat the comparison offline, put the six JSON files from the `identity-*` artifacts
+in one folder. Run `python tools/route_identity.py compare FOLDER`. The tool checks all
+15 pairs per board. It reports the first different stage for copper and airlines separately.
+A session or diagnostic difference can occur when all stage hashes agree. Missing files,
+incomplete traces, stopped runs and different inputs cannot establish agreement.
+The command returns a nonzero status for any difference or unverified result.
+The `compare-routes` job writes these results to the run summary. This is a report only.
+It does not replace a KiCad DRC check.
+
+The first completed matrix run ([50555563374](https://github.com/lfarrand/hyperroute/actions/runs/50555563374)
+on PR `#325`, `1a01531b`) agreed across all 120 platform-and-salt pairs and all 139 stage
+boundaries on the eight small gate boards. See
+[bench/sweeps/2026-12-20_item144-route-identity/README.md](../bench/sweeps/2026-12-20_item144-route-identity/README.md).
+
 ## Plan item 24: differential study against pcb-routing and fastroute (2026-11-23)
 
 Route-by-route, via-by-via, and legality comparison on Lee's PC (`AMD Ryzen 9 9950X3D2`, KiCad
