@@ -255,7 +255,6 @@ class NoSwigBoardPipeline(unittest.TestCase):
             json.dump(PROJECT_JSON, f)
 
     def tearDown(self):
-        kr.set_no_swig(None)
         self.tmp.cleanup()
 
     def test_refuses_kicad1099_and_future_board_versions(self):
@@ -428,9 +427,9 @@ class NoSwigBoardPipeline(unittest.TestCase):
                 self.assertEqual(reloaded["vias"][0]["layers"], ["F.Cu", "In1.Cu"])
 
     def test_strip_prepare_and_export_dsn_kicad9(self):
-        kr.set_no_swig(True)
+        reader = kr.BoardReader(True)
         out = os.path.join(self.tmp.name, "prep")
-        stripped, dsn, pours = kr.prepare(self.pcb9, out, keep_pours=True)
+        stripped, dsn, pours = kr.prepare(self.pcb9, out, keep_pours=True, reader=reader)
         self.assertEqual(pours, ["GND"])
         with open(stripped, encoding="utf-8") as f:
             st_text = f.read()
@@ -459,12 +458,12 @@ class NoSwigBoardPipeline(unittest.TestCase):
         self.assertIn('(keepout "" (polygon signal 0', dsn_text)
         # Refuses to overwrite input board
         with self.assertRaises(SystemExit):
-            kr.prepare(self.pcb9, self.tmp.name)
+            kr.prepare(self.pcb9, self.tmp.name, reader=reader)
 
     def test_export_for_routing_keeps_wiring_and_import_ses_roundtrip(self):
-        kr.set_no_swig(True)
+        reader = kr.BoardReader(True)
         dsn = os.path.join(self.tmp.name, "live.dsn")
-        pours = kr.export_for_routing(self.pcb9, dsn, keep_pours=True)
+        pours = kr.export_for_routing(self.pcb9, dsn, keep_pours=True, reader=reader)
         self.assertEqual(pours, ["GND"])
         with open(dsn, encoding="utf-8") as f:
             dsn_text = f.read()
@@ -497,7 +496,7 @@ class NoSwigBoardPipeline(unittest.TestCase):
 )
 """)
         routed = os.path.join(self.tmp.name, "routed9.kicad_pcb")
-        kr.import_ses(self.pcb9, ses, routed)
+        kr.import_ses(self.pcb9, ses, routed, reader=reader)
         with open(routed, encoding="utf-8") as f:
             rtext = f.read()
         # Locked segment kept, unlocked replaced, temp keepout removed
@@ -508,27 +507,27 @@ class NoSwigBoardPipeline(unittest.TestCase):
         self.assertIn('(layer "B.Cu") (net 3)', rtext)
         # Deterministic: re-importing produces byte-identical output
         routed2 = os.path.join(self.tmp.name, "routed9_b.kicad_pcb")
-        kr.import_ses(self.pcb9, ses, routed2)
+        kr.import_ses(self.pcb9, ses, routed2, reader=reader)
         with open(routed2, encoding="utf-8") as f:
             self.assertEqual(rtext, f.read())
 
         # Copper stats and class width check without pcbnew
-        stats = kr.copper_stats(routed)
+        stats = kr.copper_stats(routed, reader=reader)
         self.assertEqual(stats["tracks"], 4)  # 1 locked + 1 SIG_A + 2 SIG_B segments
         self.assertEqual(stats["vias"], 1)
-        self.assertEqual(kr.class_width_issues(routed), [])
+        self.assertEqual(kr.class_width_issues(routed, reader=reader), [])
 
         # Finish routed board strips temp keepouts and copies rules
         fin = os.path.join(self.tmp.name, "fin.kicad_pcb")
         shutil.copyfile(self.pcb9, fin)
-        kr.finish_routed_board(self.pcb9, fin)
+        kr.finish_routed_board(self.pcb9, fin, reader=reader)
         with open(fin, encoding="utf-8") as f:
             self.assertNotIn("kr_tmp_keepout:", f.read())
         self.assertTrue(os.path.exists(os.path.join(self.tmp.name, "fin.kicad_pro")))
 
     def test_kicad10_inline_nets_import_and_pads(self):
-        kr.set_no_swig(True)
-        p = kr.pads(self.pcb10)
+        reader = kr.BoardReader(True)
+        p = kr.pads(self.pcb10, reader=reader)
         self.assertEqual(p["R1-1"], [[5000.0, -5000.0]])
         self.assertEqual(p["R1-2"], [[10000.0, -5000.0]])
         ses = os.path.join(self.tmp.name, "k10.ses")
@@ -547,7 +546,7 @@ class NoSwigBoardPipeline(unittest.TestCase):
 )
 """)
         out10 = os.path.join(self.tmp.name, "routed10.kicad_pcb")
-        kr.import_ses(self.pcb10, ses, out10)
+        kr.import_ses(self.pcb10, ses, out10, reader=reader)
         with open(out10, encoding="utf-8") as f:
             rtext = f.read()
         self.assertIn('(net "VCC")', rtext)
@@ -586,7 +585,7 @@ class NoSwigBoardPipeline(unittest.TestCase):
         self.assertEqual(ns.pad_components(ns.parse_board(near)), {"N": [[0], [1]]})
 
     def test_off_board_and_connection_counts_with_mock_cli(self):
-        kr.set_no_swig(True)
+        reader = kr.BoardReader(True)
         # 1. Below 499 cap: CLI counts used for both all and off-board-excluded copy
         calls = []
 
@@ -601,18 +600,18 @@ class NoSwigBoardPipeline(unittest.TestCase):
             return subprocess.CompletedProcess(cmd, 0, "", "")
 
         with mock.patch.object(kr, "run_hidden", side_effect=fake_cli):
-            cc = kr.connection_counts(self.pcb9, refill=True)
+            cc = kr.connection_counts(self.pcb9, refill=True, reader=reader)
         self.assertEqual(cc["unconnected_all"], 3)
         self.assertEqual(cc["unconnected"], 2)
         self.assertEqual([p["pad"] for p in cc["off_board_pads"]], ["J_OFF-1", "J_OFF-2"])
         self.assertTrue(any("--refill-zones" in c and "--save-board" in c for c in calls))
         report = {"unrouted_details": [{"net": "SIG_B", "explain": [{"pad": "R1-2"}]},
                                        {"net": "SIG_A", "explain": [{"pad": "R1-1@1"}]}]}
-        with mock.patch.object(kr, "run_hidden", side_effect=fake_cli), \
+        with mock.patch.object(kr, "run_hidden", side_effect=fake_cli), mock.patch.dict(os.environ, KR_NO_SWIG="1"), \
                 mock.patch.object(kr, "_pcbnew", side_effect=AssertionError("SWIG import")):
             snap = connectivity_score.extract_kicad_board_snapshot(self.pcb9, refill=True)
             routes = compare_routes.load_board(self.pcb9)
-            _, tight, counts, pours = gap_report._board_evidence(self.pcb9, report, "", True)
+            _, tight, counts, pours = gap_report._board_evidence(self.pcb9, report, "", True, reader=reader)
         self.assertEqual(counts["excluded_by_net"], {"OFF_NET": 1})
         self.assertEqual(pours, {"GND"})
         self.assertEqual(tight, {("SIG_B", "R1-2"): None, ("SIG_A", "R1-1@1"): False})
@@ -640,7 +639,7 @@ class NoSwigBoardPipeline(unittest.TestCase):
             return subprocess.CompletedProcess(cmd, 0, "", "")
 
         with mock.patch.object(kr, "run_hidden", side_effect=fake_cli_capped):
-            cc_cap = kr.connection_counts(self.pcb9, refill=False)
+            cc_cap = kr.connection_counts(self.pcb9, refill=False, reader=reader)
         # OFF_NET has 2 off-board pads -> 1 connection excluded; GND pour connects R1-1 & U-1-1;
         # SIG_A has 3 pads with segment+arc+via; SIG_B has 3 unconnected pads (2 open)
         self.assertEqual(cc_cap["unconnected_all"] - cc_cap["unconnected"], 1)
@@ -652,7 +651,8 @@ class NoSwigBoardPipeline(unittest.TestCase):
                 return fake_cli_capped(cmd, **kwargs)
             return fake_cli(cmd, **kwargs)
 
-        with mock.patch.object(kr, "run_hidden", side_effect=capped_onboard_only):
+        with mock.patch.object(kr, "run_hidden", side_effect=capped_onboard_only), \
+                mock.patch.dict(os.environ, KR_NO_SWIG="1"):
             snap = connectivity_score.extract_kicad_board_snapshot(self.pcb9)
         self.assertEqual(snap["unconnected_source"], "geometry")
         self.assertEqual(snap["kicad_unconnected_all"], 3)
@@ -661,37 +661,36 @@ class NoSwigBoardPipeline(unittest.TestCase):
         # 3. Non-zero kicad-cli return raises SystemExit
         with mock.patch.object(kr, "run_hidden", return_value=subprocess.CompletedProcess([], 1, "", "boom")):
             with self.assertRaises(SystemExit):
-                kr.connection_counts(self.pcb9)
+                kr.connection_counts(self.pcb9, reader=reader)
 
     def test_move_part_board_copper_and_rule_corpus_noswig(self):
-        kr.set_no_swig(True)
+        reader = kr.BoardReader(True)
         moved = os.path.join(self.tmp.name, "moved9.kicad_pcb")
-        nets = ic.move_part(self.pcb9, moved, "R1", 1.5, -2.0)
+        nets = ic.move_part(self.pcb9, moved, "R1", 1.5, -2.0, reader=reader)
         self.assertEqual(nets, ["GND", "SIG_A", "SIG_B"])
-        p_before = kr.pads(self.pcb9)["R1-1"][0]
-        p_after = kr.pads(moved)["R1-1"][0]
+        p_before = kr.pads(self.pcb9, reader=reader)["R1-1"][0]
+        p_after = kr.pads(moved, reader=reader)["R1-1"][0]
         self.assertAlmostEqual(p_after[0] - p_before[0], 1500.0, places=3)
         self.assertAlmostEqual(p_after[1] - p_before[1], 2000.0, places=3)  # Y negated in DSN coords
         with self.assertRaises(SystemExit):
-            ic.move_part(self.pcb9, moved, "NO_SUCH_PART", 1.0, 0.0)
+            ic.move_part(self.pcb9, moved, "NO_SUCH_PART", 1.0, 0.0, reader=reader)
 
-        cu = ic.board_copper(self.pcb9)
+        cu = ic.board_copper(self.pcb9, reader=reader)
         self.assertIn("SIG_A", cu)
         self.assertEqual(len(cu["SIG_A"]), 4)  # 2 segments + 1 arc + 1 via
 
         # Rule corpus make_variant & stand_in without pcbnew
         rc_dir = os.path.join(self.tmp.name, "rc")
-        dst, chosen = rc.make_variant(self.pcb10, rc_dir)
+        dst, chosen = rc.make_variant(self.pcb10, rc_dir, reader=reader)
         self.assertTrue(os.path.exists(dst))
         self.assertEqual(chosen["hv"], ["NET_1"])
         self.assertEqual(len(chosen["hv_gap_mm"]), 1)
 
         si_dir = os.path.join(self.tmp.name, "si")
-        made = rc.stand_in(si_dir, [(self.pcb10, False)], widths=(0.8,), clearances=(1.0,))
+        made = rc.stand_in(si_dir, [(self.pcb10, False)], widths=(0.8,), clearances=(1.0,), reader=reader)
         self.assertGreaterEqual(len(made), 2)
 
     def test_use_no_swig_switch_and_auto_fallback(self):
-        kr.set_no_swig(None)
         with mock.patch.dict(os.environ, {"KR_NO_SWIG": "1"}):
             self.assertTrue(kr.use_no_swig())
         with mock.patch.dict(os.environ, {"KR_NO_SWIG": "0"}):
@@ -705,14 +704,12 @@ class NoSwigBoardPipeline(unittest.TestCase):
                 self.assertFalse(kr.use_no_swig())
 
         # CLI --no-swig flag works on kicad_roundtrip.main and rule_corpus.main without touching pcbnew
-        kr.set_no_swig(None)
         buf = io.StringIO()
         with mock.patch.object(kr, "_pcbnew", side_effect=AssertionError("pcbnew must not be called")):
             with contextlib.redirect_stdout(buf):
                 code = kr.main(["kicad_roundtrip.py", "--no-swig", "pads", self.pcb10])
         self.assertEqual(code, 0)
         self.assertIn("R1-1", json.loads(buf.getvalue()))
-        kr.set_no_swig(None)
         rc_cli_dir = os.path.join(self.tmp.name, "rc_cli")
         buf2 = io.StringIO()
         with mock.patch.object(kr, "_pcbnew", side_effect=AssertionError("pcbnew must not be called")):
@@ -769,7 +766,7 @@ class LiveNoSwigIntegration(unittest.TestCase):
 
         board = os.path.join(ROOT, "bench", "corpus", "krt", "qfn_underpad_coupling.kicad_pcb")
         with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(sys.modules, {"pcbnew": None}), \
-                mock.patch.dict(os.environ, KR_NO_SWIG="1"), mock.patch.object(kr, "_NO_SWIG", None):
+                mock.patch.dict(os.environ, KR_NO_SWIG="1"):
             for mode, tool, replay in (("noop", connectivity_score, paired_bench),
                                        ("gold", paired_bench, connectivity_score)):
                 path = os.path.join(tmp, mode + ".json")

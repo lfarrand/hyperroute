@@ -33,8 +33,10 @@ from collections import Counter
 from decimal import Decimal
 from itertools import zip_longest
 from pathlib import Path
+from typing import Optional
 from concurrent.futures import ThreadPoolExecutor, wait
 import contextlib
+import dataclasses
 import hashlib
 import json
 import os
@@ -370,13 +372,16 @@ def copy_project_rules(board_path, dest_board_path):
             shutil.copyfile(src_stem + ext, dst_stem + ext)
 
 
-_NO_SWIG = None  # None = auto (KR_NO_SWIG env var, else pcbnew if importable, else SWIG-free fallback)
+@dataclasses.dataclass(frozen=True)
+class BoardReader:
+    """One caller's choice of board reader. Each caller makes its own, so no choice outlives it.
 
+    `no_swig` is True for the SWIG-free reader and False for `pcbnew`. None selects from the
+    KR_NO_SWIG environment variable, and then from whether `pcbnew` can be imported. A function
+    that gets no reader uses that automatic selection.
+    """
 
-def set_no_swig(enabled):
-    """Explicitly select (True/False) or reset to auto (None) the SWIG-free backend."""
-    global _NO_SWIG
-    _NO_SWIG = None if enabled is None else bool(enabled)
+    no_swig: Optional[bool] = None
 
 
 def _pcbnew():
@@ -399,10 +404,10 @@ def _noswig():
     return kicad_noswig
 
 
-def no_swig_requested():
+def no_swig_requested(reader=None):
     """Return the explicit backend choice, or None for automatic detection without a probe."""
-    if _NO_SWIG is not None:
-        return _NO_SWIG
+    if reader is not None and reader.no_swig is not None:
+        return reader.no_swig
     env = os.environ.get("KR_NO_SWIG", "").strip().lower()
     if env in ("1", "true", "yes", "on"):
         return True
@@ -411,14 +416,14 @@ def no_swig_requested():
     return None
 
 
-def use_no_swig():
+def use_no_swig(reader=None):
     """True when the SWIG-free (pure-Python + kicad-cli) backend should be used.
 
-    Honours explicit `--no-swig` (`set_no_swig(True)`) or `KR_NO_SWIG=1` (never importing
-    `pcbnew`), forces SWIG on `KR_NO_SWIG=0` / `set_no_swig(False)`, and otherwise uses
-    `pcbnew` when importable with automatic SWIG-free fallback when `pcbnew` is absent.
+    Honours the caller's `BoardReader`, then `KR_NO_SWIG=1` (never importing `pcbnew`) or
+    `KR_NO_SWIG=0` (forcing SWIG), and otherwise uses `pcbnew` when importable with automatic
+    SWIG-free fallback when `pcbnew` is absent.
     """
-    requested = no_swig_requested()
+    requested = no_swig_requested(reader)
     if requested is not None:
         return requested
     try:
@@ -536,8 +541,8 @@ def export_dsn(pcbnew, board, dsn):
             f.write(inject_structure(text, extra))
 
 
-def prepare(board_path, outdir, keep_pours=False):
-    if use_no_swig():
+def prepare(board_path, outdir, keep_pours=False, reader=None):
+    if use_no_swig(reader):
         return _noswig().prepare(board_path, outdir, keep_pours=keep_pours,
                                  same_file_fn=same_file, copy_rules_fn=copy_project_rules)
     pcbnew = _pcbnew()
@@ -562,11 +567,11 @@ def prepare(board_path, outdir, keep_pours=False):
     return stripped, dsn
 
 
-def export_for_routing(board_path, dsn, keep_pours=True):
+def export_for_routing(board_path, dsn, keep_pours=True, reader=None):
     """Export a DSN for routing the saved board at board_path as it stands: existing tracks
     stay (the router keeps them), pours are kept if keep_pours, graphics become keepouts.
     Works on a copy loaded from disk; board_path isn't touched. Returns the pour nets."""
-    if use_no_swig():
+    if use_no_swig(reader):
         return _noswig().export_for_routing(board_path, dsn, keep_pours=keep_pours, same_file_fn=same_file)
     pcbnew = _pcbnew()
     if same_file(dsn, board_path):
@@ -1396,8 +1401,8 @@ def partial_rule_area_keepouts(pcbnew, board):
     return lines
 
 
-def import_ses(board_path, ses_path, out_path):
-    if use_no_swig():
+def import_ses(board_path, ses_path, out_path, reader=None):
+    if use_no_swig(reader):
         return _noswig().import_ses(board_path, ses_path, out_path,
                                     same_file_fn=same_file, copy_rules_fn=copy_project_rules)
     pcbnew = _pcbnew()
@@ -1691,9 +1696,9 @@ def drc(board_path, report=None, refill=False, all_track_errors=False,
     return out
 
 
-def pads(board_path):
+def pads(board_path, reader=None):
     """Pad centres in DSN orientation (y up), micrometres, keyed REF-PIN."""
-    if use_no_swig():
+    if use_no_swig(reader):
         return _noswig().pads(board_path)
     pcbnew = _pcbnew()
     board = pcbnew.LoadBoard(board_path)
@@ -1927,7 +1932,7 @@ def off_board_pads(pcbnew, board):
     return out
 
 
-def connection_counts(board_path, refill=False):
+def connection_counts(board_path, refill=False, reader=None):
     """A board's unrouted connections (ratsnest edges) as KiCad's connectivity counts them:
     {"unconnected": between pads on the board, "unconnected_all": every pad counted (the count
     before plan item 36), "off_board_pads": the pads left out}. The pads off the board are
@@ -1935,7 +1940,7 @@ def connection_counts(board_path, refill=False):
 
     KiCad's own count is used instead of the length of the DRC report's unconnected list, which
     KiCad truncates on big boards (video: 499 listed of 1458)."""
-    if use_no_swig():
+    if use_no_swig(reader):
         return _noswig().connection_counts(board_path, refill=refill, run_hidden_fn=run_hidden,
                                            copy_rules_fn=copy_project_rules, pad_place_fn=pad_place)
     pcbnew = _pcbnew()
@@ -1969,10 +1974,10 @@ def count_without_off_board(board, off, per_net=False):
     return counts
 
 
-def unconnected_count(board_path, refill=False, off_board=True):
+def unconnected_count(board_path, refill=False, off_board=True, reader=None):
     """Unrouted connections of a board as KiCad counts them, between pads on the board; with
     off_board=False, between all pads (the count before plan item 36)."""
-    return connection_counts(board_path, refill)["unconnected" if off_board else "unconnected_all"]
+    return connection_counts(board_path, refill, reader=reader)["unconnected" if off_board else "unconnected_all"]
 
 
 def score(baseline_unconnected, routed_unconnected, off_board=None):
@@ -2014,21 +2019,22 @@ def off_board_agreement(kicad_pads, report):
     return {"router_agrees": not only_kicad and not only_router, "only_kicad": only_kicad, "only_router": only_router}
 
 
-def scored(stripped, routed, refill_stripped, refill_routed, report=None):
+def scored(stripped, routed, refill_stripped, refill_routed, report=None, reader=None):
     """(score, off_board) of a routed board against its stripped copy, by plan item 36's
     count. off_board is {"connections", "pads", and off_board_agreement's fields if the router
     reported its own set}. A router that ran copper to a pad off the board earns nothing for
     it: the pad is on no net in either count. Its violations there still count."""
-    base, after = connection_counts(stripped, refill=refill_stripped), connection_counts(routed, refill=refill_routed)
+    base = connection_counts(stripped, refill=refill_stripped, reader=reader)
+    after = connection_counts(routed, refill=refill_routed, reader=reader)
     left_out = base["unconnected_all"] - base["unconnected"]
     off = {"connections": left_out, "pads": base["off_board_pads"]}
     off.update(off_board_agreement(base["off_board_pads"], report) or {})
     return score(base["unconnected"], after["unconnected"], off_board=left_out), off
 
 
-def copper_stats(board_path):
+def copper_stats(board_path, reader=None):
     """Track count, total track length (mm) and via count of a board."""
-    if use_no_swig():
+    if use_no_swig(reader):
         return _noswig().copper_stats(board_path)
     pcbnew = _pcbnew()
     board = pcbnew.LoadBoard(board_path)
@@ -2043,14 +2049,14 @@ def copper_stats(board_path):
     return {"tracks": tracks, "track_mm": round(length, 1), "vias": vias}
 
 
-def original_routing(board_path):
+def original_routing(board_path, reader=None):
     """The routing the board came with: copper_stats() of the board as given, plus
     "unconnected", the connections KiCad still counts open on it (its pours as the file has
     them filled). None if the board has no track and no via."""
-    copper = copper_stats(board_path)
+    copper = copper_stats(board_path, reader=reader)
     if not copper["tracks"] and not copper["vias"]:
         return None
-    return dict(copper, unconnected=unconnected_count(board_path))
+    return dict(copper, unconnected=unconnected_count(board_path, reader=reader))
 
 
 # A net whose tracks total less than this may be all neck-down (a short hop between fine-pitch
@@ -2068,7 +2074,7 @@ def class_track_widths(board_path):
     return {c["name"]: int(round(c["track_width"] * 1e6)) for c in classes if "name" in c and "track_width" in c}
 
 
-def class_width_issues(board_path, tracks=None, widths=None):
+def class_width_issues(board_path, tracks=None, widths=None, reader=None):
     """Nets whose net class asks for wider tracks than the board's narrowest class but that have
     no track at that width: the class width was ignored. (Neck-down near pads is allowed, so
     narrower tracks alone are not an issue; KiCad's DRC doesn't check class widths at all.)
@@ -2076,7 +2082,7 @@ def class_width_issues(board_path, tracks=None, widths=None):
     if widths is None:
         widths = class_track_widths(board_path)
     if tracks is None:
-        if use_no_swig():
+        if use_no_swig(reader):
             tracks = _noswig().class_width_tracks(board_path)
         else:
             pcbnew = _pcbnew()
@@ -2288,10 +2294,10 @@ def build_external_provenance(kind, cmd, code, timed_out, elapsed, refill_routed
     }
 
 
-def finish_routed_board(stripped, routed):
+def finish_routed_board(stripped, routed, reader=None):
     """For a router that wrote a board: drop the temporary keepouts the stripped board carried
     (as import_ses does) and give the board the project's rules."""
-    if use_no_swig():
+    if use_no_swig(reader):
         return _noswig().finish_routed_board(stripped, routed, copy_rules_fn=copy_project_rules)
     pcbnew = _pcbnew()
     board = pcbnew.LoadBoard(routed)
@@ -2430,7 +2436,7 @@ def evaluate_fab_rules(row, tier, rules_match):
 
 
 def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout=None, *,
-        refill=None, schematic_parity=False):
+        refill=None, schematic_parity=False, reader=None):
     # Wall time of each round-trip stage, seconds (result["stages"]): what a user's run costs
     # beyond routing. "export" loads the board, strips it and writes the DSN; "import" reads
     # the session into the board and saves it; "drc" checks the routed board. The baseline
@@ -2438,9 +2444,9 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     stages = {}
     t_stage = time.perf_counter()
     if keep_pours:
-        stripped, dsn, pour_nets = prepare(board_path, outdir, keep_pours=True)
+        stripped, dsn, pour_nets = prepare(board_path, outdir, keep_pours=True, reader=reader)
     else:
-        stripped, dsn = prepare(board_path, outdir)
+        stripped, dsn = prepare(board_path, outdir, reader=reader)
         pour_nets = []
     stages["export"] = round(time.perf_counter() - t_stage, 3)
     name = os.path.splitext(os.path.basename(board_path))[0]
@@ -2495,9 +2501,9 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
         return result
     t_stage = time.perf_counter()
     if kind == "template-pcb":
-        finish_routed_board(stripped, routed)
+        finish_routed_board(stripped, routed, reader=reader)
     else:
-        import_ses(stripped, ses, routed)
+        import_ses(stripped, ses, routed, reader=reader)
     stages["import"] = round(time.perf_counter() - t_stage, 3)
     t_stage = time.perf_counter()
     if schematic_parity:
@@ -2511,14 +2517,15 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     t_stage = time.perf_counter()
     result["pour_nets"] = pour_nets
     result["new_violations"] = new_violations(result["drc"], baseline)
-    result["score"], result["off_board"] = scored(stripped, routed, refill_baseline, refill_routed, router_report)
-    result["copper"] = copper_stats(routed)
-    result["class_width_issues"] = class_width_issues(routed)
+    result["score"], result["off_board"] = scored(stripped, routed, refill_baseline, refill_routed, router_report,
+                                                  reader=reader)
+    result["copper"] = copper_stats(routed, reader=reader)
+    result["class_width_issues"] = class_width_issues(routed, reader=reader)
     stages["score"] = round(time.perf_counter() - t_stage, 3)
     # The board's own routing, where it has one: what the result is read against (plan item 5).
     # Bench-only work, timed apart like the baseline DRC.
     t_stage = time.perf_counter()
-    result["original"] = original_routing(board_path)
+    result["original"] = original_routing(board_path, reader=reader)
     stages["original"] = round(time.perf_counter() - t_stage, 3)
     if router_report is not None:
         result["router"] = router_report
@@ -2531,7 +2538,8 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
         if "--explain-unrouted" in router_args:
             import gap_report
             source = board_path if os.path.isfile(board_path) else None
-            detail = gap_report.from_artifacts(outdir, name, refill_routed, source_board=source, bench_row=result)
+            detail = gap_report.from_artifacts(outdir, name, refill_routed, source_board=source, bench_row=result,
+                                               reader=reader)
             with open(gaps, "w", encoding="utf-8") as f:
                 json.dump(detail, f, indent=2)
             result.update(gap_report.summary(detail))
@@ -2557,7 +2565,7 @@ def replay_refill(row):
             row.get("refill_routed", pours or row.get("router_kind") == "template-pcb"))
 
 
-def rescore(rows):
+def rescore(rows, reader=None):
     """Recompute score and copper figures of `run` results from the boards they left on disk
     (for results written before a scoring change). Rows without a routed board are kept as is."""
     for r in rows:
@@ -2567,8 +2575,9 @@ def rescore(rows):
         stripped = r["unrouted_baseline"]["report"][:-len(".unrouted.drc.json")] + ".kicad_pcb"
         if not (os.path.exists(routed) and os.path.exists(stripped)):
             continue
-        r["score"], r["off_board"] = scored(stripped, routed, *replay_refill(r), report=r.get("router"))
-        r["copper"] = copper_stats(routed)
+        r["score"], r["off_board"] = scored(stripped, routed, *replay_refill(r), report=r.get("router"),
+                                             reader=reader)
+        r["copper"] = copper_stats(routed, reader=reader)
         # A new score cannot certify the original rules on the current board.
         check = r.get("fab_check")
         if check:
@@ -2609,8 +2618,7 @@ def main(argv):
             schematic_parity = True
         else:
             args.append(tok)
-    if no_swig:
-        set_no_swig(True)
+    reader = BoardReader(True if no_swig else None)
     argv = args
     if len(argv) < 2 or argv[1] in ("-h", "--help"):
         print(__doc__)
@@ -2618,9 +2626,9 @@ def main(argv):
     cmd = argv[1]
     install_cleanup_handler()
     if cmd == "prepare" and len(argv) == 4:
-        print(json.dumps(dict(zip(("board", "dsn"), prepare(argv[2], argv[3])))))
+        print(json.dumps(dict(zip(("board", "dsn"), prepare(argv[2], argv[3], reader=reader)))))
     elif cmd == "import" and len(argv) == 5:
-        print(import_ses(argv[2], argv[3], argv[4]))
+        print(import_ses(argv[2], argv[3], argv[4], reader=reader))
     elif cmd == "drc" and len(argv) in (3, 4):
         report_arg = argv[3] if len(argv) == 4 else None
         res = drc(argv[2], report_arg, schematic_parity=True) if schematic_parity else drc(argv[2], report_arg)
@@ -2631,22 +2639,22 @@ def main(argv):
         with open(argv[2], encoding="utf-8") as f:
             data = json.load(f)
         single = isinstance(data, dict)  # one `run` result, or a bench.py list of them
-        rows = rescore([data] if single else data)
+        rows = rescore([data] if single else data, reader=reader)
         with open(argv[2], "w", encoding="utf-8") as f:
             json.dump(rows[0] if single else rows, f, indent=2)
         print(json.dumps([{k: r.get(k) for k in ("board", "label", "score")} for r in rows]))
         return fab_exit(rows)
     elif cmd == "off-board" and len(argv) == 3:
-        print(json.dumps(connection_counts(argv[2])))
+        print(json.dumps(connection_counts(argv[2], reader=reader)))
     elif cmd == "pads" and len(argv) == 3:
-        print(json.dumps(pads(argv[2])))
+        print(json.dumps(pads(argv[2], reader=reader)))
     elif cmd == "run" and len(argv) >= 5:
         keep, timeout, extra = split_run_options(argv[5:])
         if schematic_parity:
             row = run(argv[2], argv[3], argv[4], extra, keep_pours=keep, route_timeout=timeout,
-                      schematic_parity=True)
+                      schematic_parity=True, reader=reader)
         else:
-            row = run(argv[2], argv[3], argv[4], extra, keep_pours=keep, route_timeout=timeout)
+            row = run(argv[2], argv[3], argv[4], extra, keep_pours=keep, route_timeout=timeout, reader=reader)
         print(json.dumps(row))
         if schematic_parity and not row.get("schematic_parity", {}).get("passed", True):
             return 1

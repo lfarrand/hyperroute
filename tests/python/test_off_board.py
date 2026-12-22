@@ -386,7 +386,7 @@ class Scoring(unittest.TestCase):
 
     def test_the_command_line_lists_them(self):
         saved = kr.connection_counts
-        kr.connection_counts = lambda path, refill=False: {"unconnected": 1, "unconnected_all": 6, "off_board_pads": [path]}
+        kr.connection_counts = lambda path, refill=False, reader=None: {"unconnected": 1, "unconnected_all": 6, "off_board_pads": [path]}
         out = io.StringIO()
         try:
             with contextlib.redirect_stdout(out):
@@ -422,7 +422,7 @@ class Pipeline(unittest.TestCase):
         self.out = os.path.join(d, "out")
         self.asked = []
 
-        def prepare(board, outdir, keep_pours=False):
+        def prepare(board, outdir, keep_pours=False, reader=None):
             os.makedirs(outdir, exist_ok=True)
             stripped, dsn = os.path.join(outdir, "b.kicad_pcb"), os.path.join(outdir, "b.dsn")
             for path in (stripped, dsn):
@@ -434,7 +434,7 @@ class Pipeline(unittest.TestCase):
             return {"unconnected": 0, "signatures": [], "violations": 0,
                     "report": path[:-len(".kicad_pcb")] + (".drc.json" if routed else ".unrouted.drc.json")}
 
-        def connection_counts(path, refill=False):
+        def connection_counts(path, refill=False, reader=None):
             self.asked.append((os.path.basename(path), refill))
             pads = [{"pad": "X-1", "net": "N", "why": OUTSIDE}, {"pad": "U1-MP", "net": "N", "why": ACROSS}]
             every = 0 if path.endswith(".routed.kicad_pcb") else 3
@@ -443,11 +443,11 @@ class Pipeline(unittest.TestCase):
                     "unconnected_all": every + (2 if path.endswith(".routed.kicad_pcb") else 0), "off_board_pads": pads}
 
         kr.prepare, kr.drc, kr.connection_counts = prepare, drc, connection_counts
-        kr.import_ses = lambda b, s, o: open(o, "w").close() or o
-        kr.copper_stats = lambda p: {"tracks": 1, "track_mm": 2.0, "vias": 3}
-        kr.class_width_issues = lambda p: []
+        kr.import_ses = lambda b, s, o, reader=None: open(o, "w").close() or o
+        kr.copper_stats = lambda p, reader=None: {"tracks": 1, "track_mm": 2.0, "vias": 3}
+        kr.class_width_issues = lambda p, reader=None: []
         kr.project_rules = lambda b: []
-        kr.original_routing = lambda p: None
+        kr.original_routing = lambda p, reader=None: None
 
     def tearDown(self):
         for n, f in self.saved.items():

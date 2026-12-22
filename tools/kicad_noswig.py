@@ -36,6 +36,9 @@ OFF_BOARD_ARC_NM = 100
 GRAPHIC_ARC_NM = 5000
 _CONNECT_TOL_NM = 2000  # 2 um geometric touch tolerance for fallback connectivity
 _CHAIN_TOL_NM = 10000   # 10 um endpoint tolerance when chaining Edge.Cuts segments
+# KiCad 10's values for a board whose project does not give them (measured with 10.0.9).
+DEFAULT_HOLE_CLEARANCE_MM = 0.25
+DEFAULT_CLASS_MM = {"track_width": 0.2, "clearance": 0.2, "via_diameter": 0.6, "via_drill": 0.3}
 
 
 # ---------------------------------------------------------------------------
@@ -1157,6 +1160,14 @@ def _zone_keepout_flags(zone_node):
     return True, no_tracks, no_vias
 
 
+def _is_round_keepout(shape_kind, size_nm, drill_nm, cu_layers):
+    """True for a round pad that KiCad's DSN export writes as a keepout around its hole.
+
+    Such a pad has no copper ring, or is on no copper layer. The rule is of the shape and not of
+    the pad type, so a plated pad with no ring is a keepout too (measured with KiCad 10.0.9)."""
+    return shape_kind == "circle" and (drill_nm[0] >= size_nm[0] or not cu_layers)
+
+
 def _zone_layers(zone_node, copper_canonical):
     ln = zone_node.find("layers")
     if ln is not None:
@@ -1168,32 +1179,41 @@ def _zone_layers(zone_node, copper_canonical):
     return []
 
 
+def _footprint_rule_areas(fp_node, copper_canonical):
+    """The rule areas inside a footprint that restrict tracks or vias. The file gives their
+    outlines in board coordinates, unlike the footprint's pads."""
+    areas = []
+    for zone in fp_node.find_all("zone"):
+        is_rule, no_tracks, no_vias = _zone_keepout_flags(zone)
+        polygon = zone.find("polygon")
+        outline = _parse_pts_nm(polygon.find("pts")) if polygon is not None else []
+        if is_rule and (no_tracks or no_vias) and len(outline) >= 3:
+            areas.append({"kind": _keepout_kind(no_tracks, no_vias), "outline": outline,
+                          "layers": _zone_layers(zone, copper_canonical)})
+    return areas
+
+
+def _keepout_kind(no_tracks, no_vias):
+    """The Specctra keepout of a rule area that restricts tracks, vias or both."""
+    return "keepout" if no_tracks and no_vias else "wire_keepout" if no_tracks else "via_keepout"
+
+
 def _parse_net_classes(pro, board_nets):
     """Resolve KiCad `.kicad_pro` net classes -> (default_class, {net_name: class_dict}, all_classes)."""
     ns = pro.get("net_settings", {}) if isinstance(pro, dict) else {}
     raw_classes = ns.get("classes") or []
     classes_by_name = {}
+
+    def class_rules(name, c):
+        rules = {key + "_um": float(c.get(key, mm)) * 1000.0 for key, mm in DEFAULT_CLASS_MM.items()}
+        return dict(rules, name=name, priority=c.get("priority", 2147483647))
+
     for c in raw_classes:
         name = c.get("name")
         if not name:
             continue
-        classes_by_name[name] = {
-            "name": name,
-            "track_width_um": float(c.get("track_width", 0.25)) * 1000.0,
-            "clearance_um": float(c.get("clearance", 0.2)) * 1000.0,
-            "via_diameter_um": float(c.get("via_diameter", 0.8)) * 1000.0,
-            "via_drill_um": float(c.get("via_drill", 0.4)) * 1000.0,
-            "priority": c.get("priority", 2147483647),
-        }
-    default_cls = classes_by_name.get("Default") or {
-        "name": "Default",
-        "track_width_um": 250.0,
-        "clearance_um": 200.0,
-        "via_diameter_um": 800.0,
-        "via_drill_um": 400.0,
-        "priority": 2147483647,
-    }
-    classes_by_name.setdefault("Default", default_cls)
+        classes_by_name[name] = class_rules(name, c)
+    default_cls = classes_by_name.setdefault("Default", class_rules("Default", {}))
 
     assignments = ns.get("netclass_assignments") or {}
     patterns = ns.get("netclass_patterns") or []
@@ -1324,6 +1344,7 @@ def parse_board(text, board_path=None):
     sm_min_web_nm = _rule_nm("solder_mask_min_width", "solder_mask_min_width", 0.0)
     sm_expansion_nm = _rule_nm("solder_mask_clearance", "pad_to_mask_clearance", 0.0)
     min_clearance_nm = _rule_nm("min_clearance", None, 0.0)
+    hole_clearance_nm = _rule_nm("min_hole_clearance", None, DEFAULT_HOLE_CLEARANCE_MM)
     tent_front = bool(board_defaults.get("tent_vias_front", False))
     tent_back = bool(board_defaults.get("tent_vias_back", False))
     if setup_n is not None:
@@ -1374,8 +1395,12 @@ def parse_board(text, board_path=None):
             pad_sm_exp_nm = _mm_to_nm(sm_exp_n.num(1, 0.0)) if sm_exp_n is not None else sm_expansion_nm
             shape_info = _parse_pad_shapes(pnode, wx, wy, prot)
 
-            # Unique pin id inside image (KiCad appends @1, @2 for duplicate pin numbers)
-            if pnum:
+            round_keepout = _is_round_keepout(shape_info["shape_kind"], shape_info["size_nm"],
+                                              shape_info["drill_nm"], cu_layers)
+
+            # Unique pin id inside image (KiCad appends @1, @2 for duplicate pin numbers, and
+            # counts only the pads that it writes as pins)
+            if pnum and cu_layers and not round_keepout:
                 occ = pin_seen[pnum]
                 pin_seen[pnum] += 1
                 dsn_pin = pnum if occ == 0 else f"{pnum}@{occ}"
@@ -1391,6 +1416,7 @@ def parse_board(text, board_path=None):
                 "pos_nm": (wx, wy),
                 "rot_deg": prot,
                 "cu_layers": cu_layers,
+                "round_keepout": round_keepout,
                 "mask_layers": mask_layers,
                 "net": net_name,
                 "uuid": uid,
@@ -1411,6 +1437,7 @@ def parse_board(text, board_path=None):
             "rot_deg": frot,
             "allow_sm_bridges": allow_sm_bridges,
             "pads": fp_pads,
+            "rule_areas": _footprint_rule_areas(child, copper_canonical),
         })
 
     # Tracks and vias
@@ -1540,6 +1567,7 @@ def parse_board(text, board_path=None):
             "solder_mask_min_width_nm": sm_min_web_nm,
             "solder_mask_expansion_nm": sm_expansion_nm,
             "copper_floor_nm": copper_floor_nm,
+            "hole_clearance_nm": hole_clearance_nm,
             "tent_vias_front": tent_front,
             "tent_vias_back": tent_back,
         },
@@ -1944,7 +1972,7 @@ def export_dsn_text(board_text, dsn_name, board_path=None, keep_pours=False, kee
             continue
         if not (z["no_tracks"] or z["no_vias"]):
             continue
-        kind = "keepout" if (z["no_tracks"] and z["no_vias"]) else ("wire_keepout" if z["no_tracks"] else "via_keepout")
+        kind = _keepout_kind(z["no_tracks"], z["no_vias"])
         for clayer in z["layers"]:
             lines.append(_dsn_keepout_line(kind, canon_to_dsn[clayer], z["outline"]))
 
@@ -1996,7 +2024,7 @@ def export_dsn_text(board_text, dsn_name, board_path=None, keep_pours=False, kee
     # pads sit at exact board coordinates without back-side mirroring drift)
     padstacks = {}       # key -> (name, [shape_lines])
     padstack_list = []   # [(name, [shape_lines])]
-    images = []          # [(img_name, fp, [(ps_name, dsn_pin, dx_um, dy_um)])]
+    images = []          # [(img_name, fp, [(ps_name, dsn_pin, dx_um, dy_um)], [keepout lines])]
     net_pins = defaultdict(list)
 
     def get_padstack(cu_layers_canon, dsn_shapes):
@@ -2061,7 +2089,18 @@ def export_dsn_text(board_text, dsn_name, board_path=None, keep_pours=False, kee
         fx, fy = fp["pos_nm"]
         img_name = f"Img_{idx}_{ref}"
         pins = []
+        keepouts = []
         for pad in fp["pads"]:
+            if pad["round_keepout"]:
+                # Keep all copper layers clear of the bare hole, at the pad position: the
+                # shape offset does not move the drill.
+                dia_nm = pad["shape"]["drill_nm"][0] + 2 * board["design_settings"]["hole_clearance_nm"]
+                px, py = pad["pos_nm"]
+                if dia_nm > 0:
+                    keepouts.extend('      (keepout "" (circle %s %s %s %s))' % (
+                        _dsn_token(lname), _nm_to_um_str(dia_nm), _nm_to_um_str(px - fx), _nm_to_um_str(fy - py))
+                        for lname in all_dsn_layers)
+                continue
             ps_name = get_padstack(pad["cu_layers"], pad["shape"]["dsn_shapes"])
             if ps_name is None:
                 continue
@@ -2072,11 +2111,14 @@ def export_dsn_text(board_text, dsn_name, board_path=None, keep_pours=False, kee
             pins.append((ps_name, pin_id, dx_um, dy_um))
             if pad["net"]:
                 net_pins[pad["net"]].append(_dsn_pin_ref(ref, pin_id))
-        images.append((img_name, fp, pins))
+        for area in fp["rule_areas"]:
+            pts = [(x - fx, y - fy) for x, y in area["outline"]]
+            keepouts.extend("  " + _dsn_keepout_line(area["kind"], canon_to_dsn[clayer], pts) for clayer in area["layers"])
+        images.append((img_name, fp, pins, keepouts))
 
     # Placement section
     lines.append('  (placement')
-    for img_name, fp, _ in images:
+    for img_name, fp, _, _ in images:
         fx, fy = fp["pos_nm"]
         lines.append(f'    (component {_dsn_token(img_name)}')
         pn = f' (PN {_dsn_token(fp["value"])})' if fp["value"] else ""
@@ -2086,10 +2128,11 @@ def export_dsn_text(board_text, dsn_name, board_path=None, keep_pours=False, kee
 
     # Library section
     lines.append('  (library')
-    for img_name, _, pins in images:
+    for img_name, _, pins, keepouts in images:
         lines.append(f'    (image {_dsn_token(img_name)}')
         for ps_name, pin_id, dx_um, dy_um in pins:
             lines.append(f'      (pin {_dsn_token(ps_name)} {_dsn_token(pin_id)} {_fmt_num(dx_um, 3)} {_fmt_num(dy_um, 3)})')
+        lines.extend(keepouts)
         lines.append('    )')
     for ps_name, sh_lines in padstack_list:
         lines.append(f'    (padstack {_dsn_token(ps_name)}')
