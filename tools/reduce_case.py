@@ -33,6 +33,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kicad_roundtrip as rt  # noqa: E402
 
 SCHEMA = "hyperroute.case.v1"
+USAGE_EXIT = 64  # kExitUsage
 SPACE = " \t\r\n\f\v"
 NUMBER = re.compile(r"[-+]?(?:[0-9]+\.?[0-9]*|\.[0-9]+)(?:[eE][-+]?[0-9]+)?")
 UNITS = ("um", "mm", "cm", "mil", "inch")
@@ -690,9 +691,10 @@ class Router:
 
 
 def open_connections(report):
-    """The open connections with a cause that a repeated run gives again."""
+    """The open connections with a cause that a repeated run gives again. A pad that is blocked by
+    other nets, with no blocker, is a path that the router missed: a different failure."""
     return [{"kind": "open", "net": d["net"], "pad": e["pad"], "cause": e["kind"],
-             "blockers": [b["net"] for b in e.get("blockers", [])]}
+             "has_blockers": bool(e.get("blockers")), "blockers": [b["net"] for b in e.get("blockers", [])]}
             for d in report.get("unrouted_details", []) for e in d.get("explain", [])
             if not e["kind"].startswith("not checked")]
 
@@ -709,7 +711,7 @@ def find_failure(outcome, net=None, pad=None):
     if code is None:
         raise CaseError("the router did not finish in the trial timeout")
     if "unrouted_details" not in report:
-        if code in (0, rt_usage_exit()):
+        if code in (0, USAGE_EXIT):
             raise CaseError("the router gave no report (exit %d): %s" % (code, err.strip()[-500:]))
         return error_failure(code, err)
     found = [f for f in open_connections(report) if net in (None, f["net"]) and pad in (None, f["pad"])]
@@ -719,19 +721,16 @@ def find_failure(outcome, net=None, pad=None):
     return found[0]
 
 
-def rt_usage_exit():
-    return 64  # kExitUsage
-
-
 def same_failure(failure, outcome):
     """True if a run shows `failure` again: the same pad of the same net is open for the same
-    cause, or the router stops with the same exit code and fault code."""
+    cause, with or without blockers as before, or the router stops with the same exit code and
+    fault code."""
     code, report, err = outcome
     if code is None:
         return False
     if failure["kind"] == "error":
         return "unrouted_details" not in report and error_failure(code, err) == failure
-    return any(all(f[k] == failure[k] for k in ("net", "pad", "cause")) for f in open_connections(report))
+    return any(all(f[k] == failure[k] for k in ("net", "pad", "cause", "has_blockers")) for f in open_connections(report))
 
 
 def write_case(out, text, record):
@@ -842,7 +841,7 @@ def main(argv=None):
         if args.names and args.out.resolve() in args.names.resolve().parents:
             ap.error("--names is private; put it outside --out")
     except SystemExit as e:
-        return 64 if e.code else 0
+        return USAGE_EXIT if e.code else 0
     try:
         reduce_board(args, argv[cut + 1:])
     except (CaseError, OSError) as e:

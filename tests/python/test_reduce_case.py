@@ -262,6 +262,9 @@ class Failure(unittest.TestCase):
         for other in (("B", "U1-2", "no terminal"), ("B", "U1-3", "static"), ("C", "U1-2", "static")):
             self.assertFalse(rc.same_failure(failure, (2, report(other), "")))
         self.assertFalse(rc.same_failure(failure, (None, {}, "")))
+        missed = report(("B", "U1-2", "static"))
+        missed["unrouted_details"][0]["explain"][0]["blockers"] = []
+        self.assertFalse(rc.same_failure(failure, (2, missed, "")))
 
     def test_an_error_is_known_by_its_exit_and_fault_code(self):
         failure = rc.find_failure((1, {}, "error: x: input.geometry: coordinate out of range"))
@@ -368,7 +371,8 @@ class Command(unittest.TestCase):
         record = json.loads((self.dir / "case" / "case.json").read_text(encoding="utf-8"))
         self.assertNotIn("PRIVATE", text + json.dumps(record))
         self.assertEqual(record["command"][-2:], ["--grid-um", "50"])
-        self.assertEqual(record["failure"], {"kind": "open", "net": "N01", "pad": "U01-P1", "cause": "static"})
+        self.assertEqual(record["failure"], {"kind": "open", "net": "N01", "pad": "U01-P1", "cause": "static",
+                                             "has_blockers": True})
         self.assertEqual((record["before"]["nets"], record["after"]["nets"]), (30, 1))
         self.assertEqual(record["stopped"], "no more units can go")
         with zipfile.ZipFile(self.dir / "case" / "case.zip") as z:

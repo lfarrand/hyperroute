@@ -1858,6 +1858,19 @@ parents, breaks ties and applies the expansion budget. Other workers and windows
 experimental size range use the scalar cost function. The runtime drops unused results at
 window boundaries.
 
+## Small cases for defect reports (item 281)
+
+`tools/reduce_case.py` reduces a failing board to a small DSN that a user can share.
+`Design` reads only the DSN fields that `src/dsn_reader.cpp` uses, and drops all other fields.
+It writes generated names in the byte order of the original names, because the router sorts by name in some places.
+A part on the back has its own copy of the image and pads, so that a removed layer does not move its copper.
+`Reducer` tries to keep only the objects nearest to the failure. Then it removes groups, and halves the group size to one.
+Trials run at the same time, but the first passing trial in the fixed order wins. Thus `--jobs` does not change the case.
+The failure is the same if the same pad of the same net is open for the same cause, with or without blockers as before.
+For a run without a result, the exit code and the `input.*` fault code must be the same.
+Before it writes a file, the tool checks each word of the case against the keywords, numbers and generated names.
+`tests/python/test_reduce_case.py` checks these rules and reduces a board of 500 nets with one walled pad.
+
 ## Optional mode qualification (item 182)
 
 `tools/qualify_optional_modes.py` qualifies optional routing modes (partial vias, native rules, bus corridors, layer guides, QFN escape, permitted swaps, audit repairs, and saved plan replay) and audit verdicts across all 29 boards without SWIG (`pcbnew`). `tests/test_optional_modes_182.cpp` and `tests/python/test_qualify_optional_modes.py` verify negative checks, ECO membership, thread-count equality, disabled-mode byte identity, rollback, and Item 173 strict versus escalated separation.

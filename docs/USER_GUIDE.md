@@ -967,7 +967,7 @@ incomplete, pad by pad. The reasons and what to try:
 | no room left by other nets' routing | The space was taken by other nets after negotiation. | More layers, a longer `--time-limit-s`, or rerouting by hand. |
 | connection dropped / net removed in the endgame | Its conflicts couldn't be settled. | As above; `--partial-negotiation` sometimes helps on 2-layer boards. |
 | time limit reached | Routing stopped at `--time-limit-s`. | A longer limit. |
-| removed by the exact clearance verifier | A router bug was caught before it reached your board. | Please report it, with the DSN. |
+| removed by the exact clearance verifier | A router bug was caught before it reached your board. | Please report it, with the DSN or [a small case](#make-a-small-case-for-a-defect-report). |
 
 ### Check a track or a via before you route
 
@@ -1028,6 +1028,55 @@ The diagnostics never change the routing (tested). A pad reported `blocked by ot
 0 conflicting vertices and no blocker had a legal path the router missed: please report it with
 the DSN. With 0 conflicting vertices and a blocker named with its own cells, the path is clear
 of that net's copper but inside its conflict zone.
+
+### Make a small case for a defect report
+
+Use `tools/reduce_case.py` when you cannot share the board. The tool is in the source repository, not in
+the release archives. It needs Python 3 and the `hyperroute` binary. It does not need KiCad.
+
+```bash
+python3 tools/reduce_case.py my_board.kicad_pcb --router build/hyperroute --out case --names private-names.json
+```
+
+1. The tool routes the board and selects the first open connection. Use `--net` or `--pad` to select a different one.
+   If the router stops with an error, the tool keeps the exit code and the `input.*` fault code of that error.
+2. It replaces all names with generated names and makes sure that the failure stays.
+3. It removes nets, parts, keepouts, planes, existing copper and layers while the same pad stays open for the same cause.
+   If the failure permits it, a rectangle replaces the board outline.
+4. It stops when no more objects can go, or after `--max-trials` trials. Then it shows the size before and after.
+
+The folder `case` contains three files:
+
+- `case.dsn` is the small board. It contains only generated names, numbers and DSN keywords.
+- `case.json` gives the failure, the router command, the two sizes and the number of trials.
+- `case.zip` contains the other two files.
+
+**To send the case:**
+
+1. Open `case.dsn` in a text editor and read it. The pads, positions and rules that remain are those of your board.
+   Do not send the case if these are private.
+2. Create an issue at <https://github.com/lfarrand/hyperroute/issues>.
+3. Attach `case.zip` and give your operating system.
+4. Keep `private-names.json`. It connects the generated names to your names. Do not attach it.
+
+| Option | Default | Use |
+|---|---|---|
+| `--router PATH` | | The `hyperroute` binary. This option is necessary. |
+| `--out DIR` | | A new or empty folder for the case. This option is necessary. |
+| `--net NAME`, `--pad REF-PIN` | the first open connection | Select the open connection to keep. |
+| `--max-trials N` | 500 | Stop after N trials. Each trial is one full route. |
+| `--trial-timeout S` | 600 | Stop a trial after S seconds. The tool then keeps the objects of that trial. |
+| `--jobs N`, `--threads N` | 4 jobs, and the processor threads divided by the jobs | Trials at the same time, and router threads for each trial. These do not change the case if no trial times out. |
+| `--keep-pours` | off | For a `.kicad_pcb` file: keep the copper pours. |
+| `--names FILE` | | Write the generated and original names to a private file outside `--out`. |
+
+The input can also be a DSN file. The tool gives the design rules of a `.kicad_pcb` project to the router.
+Put other router options after `--`, for example `-- --grid-um 50`. The tool renames the nets and classes in
+the width, clearance and `--skip-net` options. It refuses an option with a different name or a file path, because that could
+show private data.
+
+A large board can take many minutes, because the first trials route most of the board.
+The case shows the same failure, but the other nets can take different paths than on your board.
 
 ## Where the time goes: `-v` and `--profile-searches`
 
