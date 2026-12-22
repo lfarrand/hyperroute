@@ -1,8 +1,13 @@
 # HyperRoute: status
 
-**2026-12-22, after [#369](https://github.com/lfarrand/hyperroute/pull/369) (`4089c254`), item 131 ([PR #360](https://github.com/lfarrand/hyperroute/pull/360)).**
-The [plan](docs/PLAN.md#4-the-items) has **175 completed items out of 317**.
-Of the remaining 142, 22 are in progress, 120 are open and none are blocked.
+**2026-12-22, after [#360](https://github.com/lfarrand/hyperroute/pull/360) (`78c4c314`), item 203 ([PR #413](https://github.com/lfarrand/hyperroute/pull/413)).**
+The [plan](docs/PLAN.md#4-the-items) has **176 completed items out of 317**.
+Of the remaining 141, 22 are in progress, 119 are open and none are blocked.
+
+**22 December 2026.** Item 203 is `done 2026-12-22`. [PR #413](https://github.com/lfarrand/hyperroute/pull/413) adds the optional plan array `protection_checks`.
+The board audit finds copper and part paths that stay closed after a series protection switch opens.
+It checks the normal connection first. Missing part data gives `unassessed`.
+Only synthetic boards were tested. Default routes and reports do not change.
 
 **22 December 2026.** Item 131 is `done 2026-12-20`. [PR #360](https://github.com/lfarrand/hyperroute/pull/360) adds
 opt-in `--bus-lane-orders` to try five deterministic lane orders per bus cluster within an
@@ -896,8 +901,8 @@ are not done.
 
 ## Order of work
 
-The plan's section 4 gives the reasons and dependencies. 142 items remain
-(`22` in progress, `120` open, `0` blocked).
+The plan's section 4 gives the reasons and dependencies. 141 items remain
+(`22` in progress, `119` open, `0` blocked).
 
 1. Wave 1 covers **17** (`W5` can use the MPS trials), **41** (`C10` / `C11`), **81** (`MC9` synthetic losses, fragment joins and timing), and **82** (`MC10` Track A IBS measurements).
 2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements) and **84** (`GPU2` synthetic screen complete, MPS evaluation remains).
@@ -913,7 +918,7 @@ The plan's section 4 gives the reasons and dependencies. 142 items remain
 12. Wave 12 (Phase Z) is complete (items 192 to 198 are done).
 13. Wave 13 (Phase AA) is complete (items 199, 200 and 201 are done).
 14. Wave 14 moved into Wave 16 on 22 December 2026. Item 202 now also follows items 206 to 210.
-15. Wave 15 (Phase AB) covers **203**, **204** and **205**. All three can start independently.
+15. Wave 15 (Phase AB) covers **204** and **205**. Item 203 is done. Both can start independently.
 16. Wave 16 (Phase AC, GPU for each vendor) covers **206**, **207**, **208**, **209**, **210**, **211**, **212**, **213**, **214**, **215**, **216**, **217** and **202**.
     Items 206, 207, 209 and 210 can start now. Item 208 follows 206. Item 211 follows 207. Item 212 follows 206 and 210. Item 213 follows 208, 209 and 210. Item 214 follows 206, 207, 209 and 210. Item 215 follows 207. Item 216 follows 206 and 210. Item 217 follows 210.
     Item 202 follows 83, 84 and 206 to 210.
@@ -973,12 +978,12 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Test local blockers on the 13 pads where the audit found a full-width exit only without the saved copper.
   - **Open pull requests waiting for merge (13 items):** `92` ([#387](https://github.com/lfarrand/hyperroute/pull/387)), `95` ([#382](https://github.com/lfarrand/hyperroute/pull/382)), `123` ([#317](https://github.com/lfarrand/hyperroute/pull/317)), `133` ([#319](https://github.com/lfarrand/hyperroute/pull/319)), `135` ([#384](https://github.com/lfarrand/hyperroute/pull/384)), `137` ([#393](https://github.com/lfarrand/hyperroute/pull/393)), `139` ([#385](https://github.com/lfarrand/hyperroute/pull/385)), `142` ([#324](https://github.com/lfarrand/hyperroute/pull/324)), `144` ([#325](https://github.com/lfarrand/hyperroute/pull/325)), `146` ([#326](https://github.com/lfarrand/hyperroute/pull/326)), `148` ([#327](https://github.com/lfarrand/hyperroute/pull/327)), `149` ([#383](https://github.com/lfarrand/hyperroute/pull/383)) and `171` ([#336](https://github.com/lfarrand/hyperroute/pull/336)).
     The [plan review](docs/PLAN.md#2026-12-22-review-of-the-plan-and-the-next-100-items-phases-ad-to-an-items-218-to-317) gives the state of each pull request and what remains. Item 218 gives the merge order.
-- **Open (120 plan items, `20, 162, 177, 179, 202–317`)**
+- **Open (119 plan items, `20, 162, 177, 179, 202, 204–317`)**
   - **20 (`V1` / `V2`).** Item 20 needs the live plugin check in item 7 and both release gates at the proposed tag commit.
   - **Decision 42 (`162`).** Use KiCad 11 only for comparison. The migration requires a change to decision 42.
   - **Phase X (`177, 179`).** Items 177 and 179 can use the private boards. They still need independent reference data.
   - **Scoped GPU ports (202).** Apple Metal, NVIDIA CUDA and Intel Level Zero need kernels that pass the StudyPC checks.
-  - **Phase AB (203 to 205).** The two circuit checks and the bypass capacitor trial can start independently.
+  - **Phase AB (204 and 205).** The pin voltage check and the bypass capacitor trial can start independently. Item 203 is done.
   - **Phase AC (206 to 217), wave 16.** GPU work for each vendor. Items 206, 207, 209 and 210 can start now and need no GPU.
   - **Phase AD (218 to 226), wave 17.** Merge the open pull requests, stop the document conflicts and release v0.3.
   - **Phase AE (227 to 237), wave 18.** Find what the model lacks for each open connection. Complete the large boards.
