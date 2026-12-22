@@ -45,6 +45,10 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**22 December 2026, Phase AQ, on top of Phase AP ([#425](https://github.com/lfarrand/hyperroute/pull/425)).**
+The [second kicad-pcb-workflow review](research/kicad-pcb-workflow-2026-12-22/NOTES.md) adds items 324 and 325 in wave 30.
+Item 289 now compares with Freerouting 2.6.0. Lee asked for the newest version of each tool in a comparison.
+
 **22 December 2026, against `main` = `78c4c314` ([#360](https://github.com/lfarrand/hyperroute/pull/360)), Phase AO.**
 The [Copperweft review](research/copperweft-2026-12-22/NOTES.md) adds items 318 to 320 in wave 28.
 Of **320 items, 175 are done, 22 are in progress, 123 are open and none are blocked**.
@@ -495,6 +499,13 @@ Numeric targets are proposals for Lee to adjust. Where a line says "hypothesis",
 measured: measure before building on it.
 
 ## 1. Reassessment
+
+### 2026-12-22. Inputs of the DC load check (Phase AQ, items 324 and 325)
+
+We checked the [Parallel report](research/kicad-pcb-workflow-2026-12-22/REPORT.md) against the [source](research/kicad-pcb-workflow-2026-12-22/NOTES.md) of kicad-pcb-workflow.
+The source did not change after Phase T. Two of its lessons showed gaps in our `--dc-cases` command.
+It refuses a terminal that has several pads with one number. It also accepts an old zone fill without a warning.
+Item 324 closes the first gap and item 325 the second. Item 289 moves to Freerouting 2.6.0.
 
 ### 2026-12-22. Board comparison (Phase AP, items 321 to 323)
 
@@ -1889,7 +1900,7 @@ item's work can be done on a cloud machine.
 | 286 | Show by test that the engine and the plugin use no network | CI | CI, tools, docs |  | open |
 | 287 | Write a first-run tutorial with three example projects | CI | docs, examples, tests |  | open |
 | 288 | Add a troubleshooting page for each symptom | CI | docs, tools/check_findings.py | 221 | open |
-| 289 | Compare with Freerouting 2.5.0 on the PCBench boards under one referee | VM, PC | tools/other_routers.py, bench history, OTHER_ROUTERS | 133 | open |
+| 289 | Compare with Freerouting 2.6.0 on the PCBench boards under one referee | VM, PC | tools/other_routers.py, bench history, OTHER_ROUTERS | 133 | open |
 | 290 | Measure and reduce the cost of custom rules for each search edge | VM, PC | dru_rules, router_search, bench sweeps |  | open |
 | 291 | Record corridor profiles in the wide-batch path | VM, PC | router_negotiate, router_internal, bench sweeps |  | open |
 | 292 | Compare the memory estimate with measured peaks | PC | tools/bench.py, router_grid, docs | 123, 148 | open |
@@ -1924,6 +1935,8 @@ item's work can be done on a cloud machine.
 | 321 | Show each kind of board change, or name it as not compared | CI | tools/visual_report.py, kicad_pcb, README, tests |  | open |
 | 322 | Do not report a divided track as a copper change | CI, PC | tools/visual_report.py, tests | 321 | open |
 | 323 | Make before and after pictures when a pull request changes a route | CI | workflow, tools/visual_report.py, docs | 321 | open |
+| 324 | Accept a DC terminal that has several pads with one number | CI, PC | dc_cases, thermal_dc, USER_GUIDE, tests |  | open |
+| 325 | Check the zone fills before a DC result | CI, PC | dc_cases, USER_GUIDE, tests |  | open |
 
 
 ### Order of work
@@ -1973,6 +1986,7 @@ than a wave has items, take them in the order the wave lists them.
 | 27 | Phase AK, evaluation and record | 282, 283, 284, 285, 286, 287, 288, 289 | |
 | 28 | Phase AO, Copperweft | 318, 319, 320 | |
 | 29 | Phase AP, board comparison | 321, 322, 323 | |
+| 30 | Phase AQ, inputs of the DC load check | 324, 325 | |
 | beside | item 7, in a session of its own | 7 | The plugin is merged and checked against a PCB editor with no screen. The check in KiCad's window on the PC remains (move a part and "Re-route selected parts": under 10 s, one undo). The steps are in the item's section. |
 
 
@@ -2311,7 +2325,7 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 288 -->
     - **288** Add a troubleshooting page for each symptom (follows 221).
     <!-- 289 -->
-    - **289** Compare with Freerouting 2.5.0 on the PCBench boards under one referee (follows 133).
+    - **289** Compare with Freerouting 2.6.0 on the PCBench boards under one referee (follows 133).
 
 28. **Wave 28.** Phase AO, Copperweft.
     <!-- 318 -->
@@ -2328,6 +2342,12 @@ than a wave has items, take them in the order the wave lists them.
     - **322** Do not report a divided track as a copper change (follows 321).
     <!-- 323 -->
     - **323** Make before and after pictures when a pull request changes a route (follows 321).
+
+30. **Wave 30.** Phase AQ, inputs of the DC load check.
+    <!-- 324 -->
+    - **324** Accept a DC terminal that has several pads with one number.
+    <!-- 325 -->
+    - **325** Check the zone fills before a DC result.
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
@@ -2635,7 +2655,7 @@ flowchart LR
     %% 288
     i288["288 Add a troubleshooting page for each symptom"]
     %% 289
-    i289["289 Compare with Freerouting 2.5.0 on the PCBench boards under one referee"]
+    i289["289 Compare with Freerouting 2.6.0 on the PCBench boards under one referee"]
   end
   %% Lane: speed and scale
   subgraph speed_and_scale ["Lane: speed and scale"]
@@ -2680,6 +2700,10 @@ flowchart LR
     i307["307 Calibrate the partial inductance estimate against a field solver"]
     %% 308
     i308["308 Use exact arcs and capacitor values in the return-path checks"]
+    %% 324
+    i324["324 Accept a DC terminal that has several pads with one number"]
+    %% 325
+    i325["325 Check the zone fills before a DC result"]
   end
   %% Lane: inputs and verification
   subgraph inputs_and_verification ["Lane: inputs and verification"]
@@ -3244,7 +3268,7 @@ item 27.
 | editor and review | `kicad_plugin/hyperroute_ipc/hr_kicad.py`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `kicad_plugin/hyperroute_ipc/plugin_tabs.py`, `src/unrouted_explain.cpp`, `src/router_portfolio.cpp`, `src/audit_report.cpp`, `tools/visual_report.py`, `tools/session_copper.py`, `tools/corpus.py`, `src/kicad_pcb.cpp`, `.github/workflows/` | **273**, **274**, **275**, **276**, **277**, **278**, **279**, **280**, **281**, **320**, **321**, **322**, **323** | Let the engineer select the work, see each change and see why a connection stays open. |
 | evaluation and record | `tools/heldout_corpus.py`, `tools/corpus.py`, `tools/other_routers.py`, `tools/bench_history.py`, `tools/rule_corpus.py`, `bench/corpus/heldout/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md`, `docs/USER_GUIDE.md`, `README.md` | **282**, **283**, **284**, **285**, **286**, **287**, **288**, **289** | Publish results that another person can repeat and compare under one referee. |
 | speed and scale | `src/dru_rules.cpp`, `src/router_search.cpp`, `src/router_negotiate.cpp`, `src/exact_copper_simd.cpp`, `tools/bench.py`, `tools/determinism.py`, `kicad_plugin/hyperroute_ipc/`, `bench/history/`, `bench/corpus/large/` | **290**, **291**, **292**, **293**, **294**, **295**, **296**, **297**, **298** | Measure and remove the costs that the large boards and the native board path show. |
-| placement and physics | `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_airflow.cpp`, `src/thermal_dc.cpp`, `src/thermal_validation.cpp`, `src/dc_cases.cpp`, `src/commutation_loop.cpp`, `src/board_audit.cpp`, `tools/region_agreement.py`, `bench/region_labels/`, `bench/sweeps/` | **299**, **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307**, **308** | Correct the model errors that the validation items recorded and left open. |
+| placement and physics | `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_airflow.cpp`, `src/thermal_dc.cpp`, `src/thermal_validation.cpp`, `src/dc_cases.cpp`, `src/commutation_loop.cpp`, `src/board_audit.cpp`, `tools/region_agreement.py`, `bench/region_labels/`, `bench/sweeps/` | **299**, **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307**, **308**, **324**, **325** | Correct the model errors that the validation items recorded and left open. |
 | inputs and verification | `tools/fab_output_check.py`, `src/altium_reader.cpp`, `src/allegro_reader.cpp`, `src/gerber_reader.cpp`, `src/cross_format.cpp`, `src/length_match.cpp`, `src/verify.cpp`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `fuzz/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml` | **309**, **310**, **311**, **312**, **313**, **314**, **315**, **316**, **317**, **318** | Check the readers and the results with independent tools and on one more platform. |
 
 
@@ -14681,16 +14705,20 @@ The report proposes three examples that show real limits: a simple board, a two-
 
 **Done when.** Seven symptoms have pages: open connection, blocked pad entry, no route, more DRC errors, rule not supported, zone conflict and changed nets after import.
 
-### 289. Compare with Freerouting 2.5.0 on the PCBench boards under one referee
+### 289. Compare with Freerouting 2.6.0 on the PCBench boards under one referee
 
 **Status:** open
 
 **Why.** The report cites the Freerouting project: version 2.5.0 routes 872 of 1,157 PCBench boards completely. It also notes three different counts for the size of PCBench.
-No one has checked that figure with a common referee.
+The [notes of version 2.6.0](https://github.com/freerouting/freerouting/releases/tag/v2.6.0) (25 November 2026) give 90.2% for 1,142 boards with planes, up from 63.8%.
+No one has checked these figures with a common referee. Our own last records with Freerouting used version 2.5.0.
 
 **Do.**
 - Get the board set with its manifest and licences. Record which count applies.
-- Route each board with HyperRoute and with Freerouting 2.5.0 with the same rules and no private data.
+- Use Freerouting 2.6.0 or a later release. Check for a newer release on the day of the run and record the version. It needs Java 25.
+- Make `tools/other_routers.py` name the necessary Java version when the installed one is too old. With Java 21, the bench reports only "router exited with 1".
+- First repeat the comparison on our 29 boards. Use the newest release of each other router.
+- Route each board with HyperRoute and with Freerouting with the same rules and no private data.
 - Score both with KiCad 10.0.9. Report complete boards, clean boards and results for each board.
 
 **Tests.** The adapter of item 133 makes the inputs. A board that either router cannot read is reported, not removed.
@@ -15331,6 +15359,59 @@ Use a branch that changes the via cost: at least one page must show the changed 
 **Done when.** One run on a pull request that changed a route gives the pages, and the user guide explains them. The run time is filed.
 
 **Kill criterion.** If no review refers to a page in the next five pull requests that change a route, remove the workflow.
+
+### Phase AQ (2026-12-22). Inputs of the DC load check (items 324 and 325)
+
+The [source checks](research/kicad-pcb-workflow-2026-12-22/NOTES.md) refer to kicad-pcb-workflow `7d457ccd`.
+Use the ideas only. Write each check independently. No item changes the router or a route.
+
+### 324. Accept a DC terminal that has several pads with one number
+
+**Status:** open
+
+**Why.** `--dc-cases` refuses a terminal when two or more pads share its reference, number and net.
+On 32 public boards, [172 terminals with 522 pads](research/kicad-pcb-workflow-2026-12-22/NOTES.md#test-1-several-pads-with-one-number) have this form.
+One is the ground pad below `U5` on RoyalBlue54L, which has 18 pads. So the largest return current of a chip can not be a load.
+
+**Do.** In `src/dc_cases.cpp` and `src/thermal_dc.cpp`:
+
+- Take all fitted pads with the same reference, number and net as one terminal. Connect them with an ideal link inside the part.
+- Give the current of the terminal to the linked pads together. Let the solver find the share of each pad.
+- Do the same for the reference, the return terminals, the sense pins and the `v_min` pins.
+- Report the number of pads and the current of each pad. State the assumption of the ideal link in the JSON and in the guide.
+- Refuse the terminal if its pads are on different nets. Name the nets.
+
+**Tests.** Two equal pads on symmetric copper carry half of the current each. Compare an asymmetric pair with a hand calculation.
+Change the order of the pads in the file: the result must not change. A terminal with one pad gives the same bytes as before.
+
+**Done when.** Cases with StickHub `J7-MP` and RoyalBlue54L `U5-41` give a result. The pad currents add up to the terminal current.
+The run time for each board is filed.
+
+### 325. Check the zone fills before a DC result
+
+**Status:** open
+
+**Why.** `--dc-cases` uses the saved zone fills and does not check them. We put a track of a different net across a ground pour and did not refill it.
+[Both boards](research/kicad-pcb-workflow-2026-12-22/NOTES.md#test-2-an-old-zone-fill) gave a result with exit code 0 and no warning.
+On StickHub the correct voltage drop is 1.84 times the reported drop. On ecc83 the path does not exist after the refill.
+A zone with no fill gives "no copper path", which does not name the cause.
+
+**Do.** In `src/dc_cases.cpp`, before the solver starts:
+
+- If a zone on the net of a case has no fill on one of its layers, name the zone and the layer.
+- Compare each fill on that net with the copper of other nets, with exact integer geometry. If they touch or overlap, the fill is old.
+- Refuse the case for an old fill. Name the zone, the layer and the other object. Tell the user to refill the zones in KiCad.
+- A zone can correctly have no fill on a layer. Report that as a warning, and add it to the "no copper path" message.
+- Write the result of the check in the JSON. State what it can not find, such as a fill that is only too small.
+- Find the other commands that calculate from saved fills. List them, and use the same check where it applies.
+
+**Tests.** Use the two boards of the source checks: saved fill, old fill, refilled and no fill. Add an old fill that touches a via and a pad.
+A fill on the same net, a keepout and a fill at the exact clearance must pass.
+
+**Done when.** Both old fills are refused with the name of the zone. Each of the 29 routed boards gives no false refusal after a KiCad 10.0.9 refill.
+The time of the check on the largest board is filed.
+
+**Kill criterion.** If a refilled board gives a false refusal that exact geometry can not explain, change the refusal to a warning and record the case.
 
 ## 5. Findings for later stages, and left out on purpose
 
