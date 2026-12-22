@@ -6,7 +6,7 @@
 Usage:
   python3 tools/bench_history.py record RESULTS.json --label "PR #5" --commit abc1234 \\
       [--date 2026-11-18] [--settings "..."] [--notes "..."] [--machine "..."] [--kicad 10.0.8] \\
-      [--rename kr-v9=hyperroute] [--version freerouting=2.5.0]
+      [--rename kr-v9=hyperroute] [--version freerouting=2.6.0]
   python3 tools/bench_history.py record RESULTS.json --series lee-boards --label ... --commit ...
   python3 tools/bench_history.py report            # rewrite docs/BENCHMARK_HISTORY.md
   python3 tools/bench_history.py check             # fail if the page is out of date
