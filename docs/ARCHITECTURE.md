@@ -1834,6 +1834,22 @@ and line number for each Windows, macOS, Linux or WSL home path outside the exce
 Each entry in `tools/local_paths.allow` gives a file, the SHA-256 digest of the applicable
 lines and a reason. A change to those lines or an unused entry fails the check.
 
+## Generated parts of the plan (item 219)
+
+`tools/plan_graph.py` reads three tables in [PLAN.md](PLAN.md): the items, the waves and the lanes.
+It writes four blocks between marker comments: the order of work and the Mermaid graph in the plan,
+and the counts and the same order of work in `STATUS.md`. It does not change text outside the blocks.
+It stops with an error if an open item has no wave, if an item is in two waves or two lanes, or if a
+merge conflict is outside the blocks. `--check` writes nothing. It names each stale block and exits with 1.
+`tests/python/test_briefs.py` makes the same check, and checks the result with its own parsers.
+
+Git reports a conflict when two branches change lines that touch. Thus each line that an item can
+remove has an anchor before it that stays (`<!-- 218 -->` or `%% 218`). The anchors do not depend on
+a status. Two branches that each complete one item merge without a conflict in the blocks. The merged
+counts are then stale, and one more run corrects them. If more items merged first, the counts can
+have a conflict. The tool then replaces the full block. `tests/python/test_plan_graph.py` checks these
+merges with Git on a plan of five items, and on neighbouring items of the real plan.
+
 ## Known limitations (v0.1)
 
 - Through vias only; no blind, buried or micro vias.
