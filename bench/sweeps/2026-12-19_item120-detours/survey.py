@@ -16,7 +16,7 @@ import kicad_noswig as ns
 def measure(path):
     data = path.read_bytes()
     board = ns.parse_board(data.decode("utf-8"), board_path=str(path))
-    rows = cr.detours(cr.copper_board(str(path), board), cr.DETOUR_RATIO, cr.DETOUR_VIAS)
+    rows = cr.detours(cr._graph(str(path), board, None), cr.DETOUR_RATIO, cr.DETOUR_VIAS)
     return rows, hashlib.sha256(data).hexdigest()
 
 

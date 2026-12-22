@@ -4902,16 +4902,27 @@ bool retry_detour(const Board& board, RouteResult& result, int net, const Router
         }
     }
 
-    // Keep the layer, width and both ends of each wire. A branch can use
-    // an interior point, so the connectivity test above is still necessary.
+    // Preserve branch endpoints on the centreline. Two tangent tracks can
+    // look connected to the distance check but leave an open branch in KiCad.
+    const auto on_path = [](Vec2 point, const std::vector<Vec2>& pts) {
+        for (std::size_t k = 1; k < pts.size(); ++k)
+            if (dist_point_segment(point, pts[k - 1], pts[k]) <= kZeroGap) return true;
+        return false;
+    };
     int tried = 0;
     for (auto& wire : route.wires) {
         if (wire.pts.size() < 3 || norm(wire.pts.front() - wire.pts.back()) <= kZeroGap) continue;
         if (++tried > 8) break;  // bound repeat graph construction on large nets
         auto saved = std::move(wire.pts);
+        const auto loses_branch = [&](const auto& other) {
+            if (&other == &wire || other.layer != wire.layer || other.pts.empty()) return false;
+            for (Vec2 end : {other.pts.front(), other.pts.back()})
+                if (on_path(end, saved) && !on_path(end, wire.pts)) return true;
+            return false;
+        };
         for (bool diagonal : {true, false}) {
             wire.pts = path(saved.front(), saved.back(), diagonal);
-            if (accept()) return true;
+            if (std::none_of(route.wires.begin(), route.wires.end(), loses_branch) && accept()) return true;
         }
         wire.pts = std::move(saved);
     }

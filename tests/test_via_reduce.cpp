@@ -563,6 +563,28 @@ TEST_CASE("Detour retry measures the forced path and restores rejected copper", 
     }
 }
 
+TEST_CASE("Detour retry keeps a branch on the track centreline", "[detour][item120]") {
+    // ulx3s: a 200 um shift leaves two 200 um tracks tangent. KiCad reports an open branch.
+    BoardSpec s;
+    s.comps = {{"SMD1", "A", 3000, 3000}, {"SMD1", "B", 13000, 3000}, {"SMD1", "C", 8000, 5500}};
+    s.nets = {{"SIG", {"A-1", "B-1", "C-1"}}};
+    const auto b = read_dsn(make_dsn(s));
+    RouteResult r;
+    r.nets.resize(1);
+    auto& n = r.nets[0];
+    n.connections = n.connections_routed = 2;
+    n.wires = {{0, 200, {{3000, 3000}, {5000, 3000}, {5200, 3200}, {10800, 3200}, {11000, 3000}, {13000, 3000}}},
+               {0, 200, {{8000, 3200}, {8000, 5500}}}};
+    auto opt = opts();
+    opt.detour_retry = true;
+    opt.detour_ratio = 1;
+    REQUIRE(connection_detours(b, r, 0, opt).at(0).flagged);
+    CHECK_FALSE(grid_router::retry_detour(b, r, 0, detail::with_margin(opt)));
+    CHECK(n.wires[0].pts.size() == 6);
+    CHECK(copper_connected(b, r, 0));
+    CHECK(verify_routes(b, r, opt).empty());
+}
+
 TEST_CASE("Detour retry cannot disconnect an interior tap", "[detour]") {
     BoardSpec s;
     s.comps = {{"SMD1", "A", 3000, 3000}, {"SMD1", "B", 13000, 3000}, {"SMD1", "C", 8000, 8500}};
