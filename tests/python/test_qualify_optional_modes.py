@@ -67,7 +67,10 @@ SAMPLE_PRO = {
 
 class QualifyOptionalModesTests(unittest.TestCase):
     def test_zero_swig_never_imports_pcbnew(self):
-        self.assertNotIn("pcbnew", sys.modules)
+        # Use a new process: another test module can have loaded pcbnew in this one.
+        script = "import sys; sys.path.insert(0, sys.argv[1]); import qualify_optional_modes; assert 'pcbnew' not in sys.modules"
+        proc = qm.kr.run_hidden([sys.executable, "-c", script, TOOLS], capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
         src = Path(TOOLS, "qualify_optional_modes.py").read_text(encoding="utf-8")
         self.assertNotIn("import pcbnew", src)
         self.assertTrue(qm.kr.use_no_swig(qm.NO_SWIG))
@@ -492,7 +495,9 @@ class QualifyOptionalModesTests(unittest.TestCase):
                      "drc": {"violations": 0}, "new_violations": [], "score": {"connections": 1, "routed": 1, "off_board": 0},
                      "off_board": {}, "class_width_issues": [], "copper": {"vias": 0}, "per_net": {"N1": {"segments": 1, "vias": 0}},
                  }),                  mock.patch.object(qm.kr, "prepare", side_effect=fake_prepare),                  mock.patch.object(qm.kr, "drc", return_value={"violations": 0}),                  mock.patch.object(qm.kr, "connection_counts", return_value={"unconnected": 1, "unconnected_all": 1, "off_board_pads": []}),                  mock.patch.object(qm.kr, "project_rules", return_value=[]),                  mock.patch.object(qm.kr, "import_ses", side_effect=lambda s, ses, o, reader=None: Path(o).write_text(pcb2, encoding="utf-8")):
-                rc = qm.main(["--router", fake_router, "--out", os.path.join(td, "w"), "--json", out_json, "--markdown", out_md, "--boards", "ecc83-pp"])
+                # A pcbnew that another tool loaded before this run is not an error of this tool.
+                with mock.patch.dict(sys.modules, {"pcbnew": object()}):
+                    rc = qm.main(["--router", fake_router, "--out", os.path.join(td, "w"), "--json", out_json, "--markdown", out_md, "--boards", "ecc83-pp"])
                 self.assertEqual(rc, 0)
                 data = json.loads(Path(out_json).read_text(encoding="utf-8"))
                 self.assertTrue(data["controlled_checks"]["thread_equality_1t_vs_4t"]["passed"])

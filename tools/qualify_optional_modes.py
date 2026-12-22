@@ -1305,9 +1305,9 @@ def render_markdown_report(payload):
         "`tigard` shows a constant +21 pin-entry offset (`298/311` router vs `277/290` KiCad; both show 13 open connections) and "
         "`rp2350_fpga_eensy_prePlane` shows a constant +14 offset (`166/241` vs `152/227`; both show 75 open connections) because "
         "KiCad merges repeated footprint pads while DSN exports individual pin entries. `rp2350_fpga_eensy_prePlane` also shows 9 `hole_clearance` "
-        "findings under zero-SWIG DSN export (`kicad_noswig.py`) because NPTH slot drill offsets differ from SWIG `pcbnew` export.",
+        "findings under zero-SWIG DSN export (`kicad_noswig.py`) because the DSN of that run had no hole clearance keepouts (corrected by item 223).",
         "3. **`multichannel_mixer-unrouted`:** Router routes 160/160 on-board connections (+40 off-board excluded by Item 36), "
-        "while zero-SWIG SES import leaves 17 `B.Cu` rotated-footprint connections open. Native `--pcb-in` audit reports `drc-failed` "
+        "while the DSN of that run had drawing layers as copper, which left 17 connections open (corrected by item 136). Native `--pcb-in` audit reports `drc-failed` "
         "from 39 pre-existing violations on the input board, whereas relative KiCad DRC shows 0 new violations.",
         "4. **Native `.kicad_dru` / `--pcb-in` timing on dense boards (`video`, `fb_t2q_*`, `rp2350`, `tigard`, `haasoscope`):** "
         "Passing `--pcb-in` compiles and runs `DruRuleEngine` on every edge query, hitting the bounded timeout on dense boards; "
@@ -1354,7 +1354,7 @@ def main(argv=None):
     parser.add_argument("--resume", action="store_true", help="Reuse completed board rows already in --json.")
     args = parser.parse_args(argv)
 
-    assert "pcbnew" not in sys.modules, "SWIG pcbnew module must never be imported"
+    swig_before = "pcbnew" in sys.modules  # another tool in this process can have loaded it
     all_boards = discover_all_29_boards(ROOT)
     selected = all_boards
     if args.boards.strip():
@@ -1421,7 +1421,7 @@ def main(argv=None):
         controlled = run_controlled_checks(args.router, all_boards, args.out)
         write_outputs(rows, controlled)
 
-    assert "pcbnew" not in sys.modules, "SWIG pcbnew module was imported unexpectedly"
+    assert swig_before or "pcbnew" not in sys.modules, "SWIG pcbnew module was imported unexpectedly"
     print(f"Wrote {len(rows)} board rows to {args.json} and {args.markdown}", flush=True)
     return 0
 
