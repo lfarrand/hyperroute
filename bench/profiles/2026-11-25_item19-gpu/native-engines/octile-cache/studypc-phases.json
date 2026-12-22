@@ -1,0 +1,525 @@
+{
+  "engine": "hip",
+  "settings_sha256": "8fc390f375db94c2798782c2d905253899cd6ae0b78a4cb6345528874e1b51cb",
+  "journal_sha256": "de4809c092b7ee12cc3a516b9189a1771796737b7d58b5f8ac1b2cf22d59e985",
+  "trials": [
+    {
+      "board": "ecc83-pp",
+      "round": 1,
+      "mode": "hip",
+      "wall_s": 0.5527818999998999,
+      "static_build_s": 0.290504,
+      "negotiation_s": 0.0077932999999999995
+    },
+    {
+      "board": "ecc83-pp",
+      "round": 1,
+      "mode": "candidate-cpu",
+      "wall_s": 0.24683330000016213,
+      "static_build_s": 0.0051203,
+      "negotiation_s": 0.0059655
+    },
+    {
+      "board": "ecc83-pp",
+      "round": 1,
+      "mode": "candidate-hip",
+      "wall_s": 0.5589485999998942,
+      "static_build_s": 0.285512,
+      "negotiation_s": 0.007554999999999999
+    },
+    {
+      "board": "ecc83-pp",
+      "round": 1,
+      "mode": "cpu",
+      "wall_s": 0.21447560000024168,
+      "static_build_s": 0.0050893,
+      "negotiation_s": 0.0062614
+    },
+    {
+      "board": "StickHub",
+      "round": 1,
+      "mode": "candidate-cpu",
+      "wall_s": 1.5039194999999381,
+      "static_build_s": 0.0280939,
+      "negotiation_s": 1.1350571
+    },
+    {
+      "board": "StickHub",
+      "round": 1,
+      "mode": "candidate-hip",
+      "wall_s": 1.8727147999998124,
+      "static_build_s": 0.336774,
+      "negotiation_s": 1.165857
+    },
+    {
+      "board": "StickHub",
+      "round": 1,
+      "mode": "cpu",
+      "wall_s": 1.5380420999999842,
+      "static_build_s": 0.0276401,
+      "negotiation_s": 1.1629755
+    },
+    {
+      "board": "StickHub",
+      "round": 1,
+      "mode": "hip",
+      "wall_s": 1.812473299999965,
+      "static_build_s": 0.317638,
+      "negotiation_s": 1.1332181
+    },
+    {
+      "board": "video",
+      "round": 1,
+      "mode": "candidate-hip",
+      "wall_s": 130.50567,
+      "static_build_s": 0.726788,
+      "negotiation_s": 84.07561
+    },
+    {
+      "board": "video",
+      "round": 1,
+      "mode": "cpu",
+      "wall_s": 131.3165065000003,
+      "static_build_s": 0.438848,
+      "negotiation_s": 84.93406
+    },
+    {
+      "board": "video",
+      "round": 1,
+      "mode": "hip",
+      "wall_s": 132.38074350000034,
+      "static_build_s": 0.738369,
+      "negotiation_s": 86.85645
+    },
+    {
+      "board": "video",
+      "round": 1,
+      "mode": "candidate-cpu",
+      "wall_s": 129.10332240000025,
+      "static_build_s": 0.456699,
+      "negotiation_s": 84.27527
+    },
+    {
+      "board": "video",
+      "round": 2,
+      "mode": "cpu",
+      "wall_s": 127.71171560000039,
+      "static_build_s": 0.440184,
+      "negotiation_s": 83.1614
+    },
+    {
+      "board": "video",
+      "round": 2,
+      "mode": "hip",
+      "wall_s": 138.35385069999938,
+      "static_build_s": 0.759865,
+      "negotiation_s": 88.69286
+    },
+    {
+      "board": "video",
+      "round": 2,
+      "mode": "candidate-cpu",
+      "wall_s": 129.08451499999956,
+      "static_build_s": 0.455517,
+      "negotiation_s": 83.68532
+    },
+    {
+      "board": "video",
+      "round": 2,
+      "mode": "candidate-hip",
+      "wall_s": 130.9103335000009,
+      "static_build_s": 0.751657,
+      "negotiation_s": 84.26859999999999
+    },
+    {
+      "board": "StickHub",
+      "round": 2,
+      "mode": "candidate-hip",
+      "wall_s": 1.686652100000174,
+      "static_build_s": 0.336459,
+      "negotiation_s": 1.1526006
+    },
+    {
+      "board": "StickHub",
+      "round": 2,
+      "mode": "cpu",
+      "wall_s": 1.325947699999233,
+      "static_build_s": 0.0288532,
+      "negotiation_s": 1.1341446
+    },
+    {
+      "board": "StickHub",
+      "round": 2,
+      "mode": "hip",
+      "wall_s": 1.6304294000001391,
+      "static_build_s": 0.315025,
+      "negotiation_s": 1.1218498
+    },
+    {
+      "board": "StickHub",
+      "round": 2,
+      "mode": "candidate-cpu",
+      "wall_s": 1.3573348999998416,
+      "static_build_s": 0.0276961,
+      "negotiation_s": 1.1639682
+    },
+    {
+      "board": "ecc83-pp",
+      "round": 2,
+      "mode": "candidate-cpu",
+      "wall_s": 0.04375550000077055,
+      "static_build_s": 0.0051163,
+      "negotiation_s": 0.0061186999999999995
+    },
+    {
+      "board": "ecc83-pp",
+      "round": 2,
+      "mode": "candidate-hip",
+      "wall_s": 0.3577654000000621,
+      "static_build_s": 0.286632,
+      "negotiation_s": 0.0078177
+    },
+    {
+      "board": "ecc83-pp",
+      "round": 2,
+      "mode": "cpu",
+      "wall_s": 0.044496499999695516,
+      "static_build_s": 0.0052478,
+      "negotiation_s": 0.0060968
+    },
+    {
+      "board": "ecc83-pp",
+      "round": 2,
+      "mode": "hip",
+      "wall_s": 0.3569183999998131,
+      "static_build_s": 0.286436,
+      "negotiation_s": 0.0074747
+    },
+    {
+      "board": "ecc83-pp",
+      "round": 3,
+      "mode": "candidate-hip",
+      "wall_s": 0.36950770000021294,
+      "static_build_s": 0.293693,
+      "negotiation_s": 0.0078093
+    },
+    {
+      "board": "ecc83-pp",
+      "round": 3,
+      "mode": "cpu",
+      "wall_s": 0.05125210000005609,
+      "static_build_s": 0.0055139,
+      "negotiation_s": 0.0093116
+    },
+    {
+      "board": "ecc83-pp",
+      "round": 3,
+      "mode": "hip",
+      "wall_s": 0.36946609999995417,
+      "static_build_s": 0.295089,
+      "negotiation_s": 0.008562400000000001
+    },
+    {
+      "board": "ecc83-pp",
+      "round": 3,
+      "mode": "candidate-cpu",
+      "wall_s": 0.04506089999995311,
+      "static_build_s": 0.0052387,
+      "negotiation_s": 0.0061674
+    },
+    {
+      "board": "StickHub",
+      "round": 3,
+      "mode": "cpu",
+      "wall_s": 1.3430862000004709,
+      "static_build_s": 0.0279336,
+      "negotiation_s": 1.152498
+    },
+    {
+      "board": "StickHub",
+      "round": 3,
+      "mode": "hip",
+      "wall_s": 1.6473304000001008,
+      "static_build_s": 0.316978,
+      "negotiation_s": 1.1375789
+    },
+    {
+      "board": "StickHub",
+      "round": 3,
+      "mode": "candidate-cpu",
+      "wall_s": 1.304012700000385,
+      "static_build_s": 0.0275381,
+      "negotiation_s": 1.1138852
+    },
+    {
+      "board": "StickHub",
+      "round": 3,
+      "mode": "candidate-hip",
+      "wall_s": 1.693978799999968,
+      "static_build_s": 0.310833,
+      "negotiation_s": 1.1841886
+    },
+    {
+      "board": "video",
+      "round": 3,
+      "mode": "hip",
+      "wall_s": 131.96843049999916,
+      "static_build_s": 0.744638,
+      "negotiation_s": 85.75204
+    },
+    {
+      "board": "video",
+      "round": 3,
+      "mode": "candidate-cpu",
+      "wall_s": 129.1961420000007,
+      "static_build_s": 0.45997,
+      "negotiation_s": 83.87334
+    },
+    {
+      "board": "video",
+      "round": 3,
+      "mode": "candidate-hip",
+      "wall_s": 124.12551470000017,
+      "static_build_s": 0.740238,
+      "negotiation_s": 81.09282
+    },
+    {
+      "board": "video",
+      "round": 3,
+      "mode": "cpu",
+      "wall_s": 123.52756979999958,
+      "static_build_s": 0.458941,
+      "negotiation_s": 80.35105
+    }
+  ],
+  "groups": [
+    {
+      "board": "ecc83-pp",
+      "mode": "cpu",
+      "wall_s": {
+        "median": 0.05125210000005609,
+        "minimum": 0.044496499999695516,
+        "maximum": 0.21447560000024168
+      },
+      "static_build_s": {
+        "median": 0.0052478,
+        "minimum": 0.0050893,
+        "maximum": 0.0055139
+      },
+      "negotiation_s": {
+        "median": 0.0062614,
+        "minimum": 0.0060968,
+        "maximum": 0.0093116
+      }
+    },
+    {
+      "board": "ecc83-pp",
+      "mode": "hip",
+      "wall_s": {
+        "median": 0.36946609999995417,
+        "minimum": 0.3569183999998131,
+        "maximum": 0.5527818999998999
+      },
+      "static_build_s": {
+        "median": 0.290504,
+        "minimum": 0.286436,
+        "maximum": 0.295089
+      },
+      "negotiation_s": {
+        "median": 0.0077932999999999995,
+        "minimum": 0.0074747,
+        "maximum": 0.008562400000000001
+      }
+    },
+    {
+      "board": "ecc83-pp",
+      "mode": "candidate-cpu",
+      "wall_s": {
+        "median": 0.04506089999995311,
+        "minimum": 0.04375550000077055,
+        "maximum": 0.24683330000016213
+      },
+      "static_build_s": {
+        "median": 0.0051203,
+        "minimum": 0.0051163,
+        "maximum": 0.0052387
+      },
+      "negotiation_s": {
+        "median": 0.0061186999999999995,
+        "minimum": 0.0059655,
+        "maximum": 0.0061674
+      }
+    },
+    {
+      "board": "ecc83-pp",
+      "mode": "candidate-hip",
+      "wall_s": {
+        "median": 0.36950770000021294,
+        "minimum": 0.3577654000000621,
+        "maximum": 0.5589485999998942
+      },
+      "static_build_s": {
+        "median": 0.286632,
+        "minimum": 0.285512,
+        "maximum": 0.293693
+      },
+      "negotiation_s": {
+        "median": 0.0078093,
+        "minimum": 0.007554999999999999,
+        "maximum": 0.0078177
+      }
+    },
+    {
+      "board": "StickHub",
+      "mode": "cpu",
+      "wall_s": {
+        "median": 1.3430862000004709,
+        "minimum": 1.325947699999233,
+        "maximum": 1.5380420999999842
+      },
+      "static_build_s": {
+        "median": 0.0279336,
+        "minimum": 0.0276401,
+        "maximum": 0.0288532
+      },
+      "negotiation_s": {
+        "median": 1.152498,
+        "minimum": 1.1341446,
+        "maximum": 1.1629755
+      }
+    },
+    {
+      "board": "StickHub",
+      "mode": "hip",
+      "wall_s": {
+        "median": 1.6473304000001008,
+        "minimum": 1.6304294000001391,
+        "maximum": 1.812473299999965
+      },
+      "static_build_s": {
+        "median": 0.316978,
+        "minimum": 0.315025,
+        "maximum": 0.317638
+      },
+      "negotiation_s": {
+        "median": 1.1332181,
+        "minimum": 1.1218498,
+        "maximum": 1.1375789
+      }
+    },
+    {
+      "board": "StickHub",
+      "mode": "candidate-cpu",
+      "wall_s": {
+        "median": 1.3573348999998416,
+        "minimum": 1.304012700000385,
+        "maximum": 1.5039194999999381
+      },
+      "static_build_s": {
+        "median": 0.0276961,
+        "minimum": 0.0275381,
+        "maximum": 0.0280939
+      },
+      "negotiation_s": {
+        "median": 1.1350571,
+        "minimum": 1.1138852,
+        "maximum": 1.1639682
+      }
+    },
+    {
+      "board": "StickHub",
+      "mode": "candidate-hip",
+      "wall_s": {
+        "median": 1.693978799999968,
+        "minimum": 1.686652100000174,
+        "maximum": 1.8727147999998124
+      },
+      "static_build_s": {
+        "median": 0.336459,
+        "minimum": 0.310833,
+        "maximum": 0.336774
+      },
+      "negotiation_s": {
+        "median": 1.165857,
+        "minimum": 1.1526006,
+        "maximum": 1.1841886
+      }
+    },
+    {
+      "board": "video",
+      "mode": "cpu",
+      "wall_s": {
+        "median": 127.71171560000039,
+        "minimum": 123.52756979999958,
+        "maximum": 131.3165065000003
+      },
+      "static_build_s": {
+        "median": 0.440184,
+        "minimum": 0.438848,
+        "maximum": 0.458941
+      },
+      "negotiation_s": {
+        "median": 83.1614,
+        "minimum": 80.35105,
+        "maximum": 84.93406
+      }
+    },
+    {
+      "board": "video",
+      "mode": "hip",
+      "wall_s": {
+        "median": 132.38074350000034,
+        "minimum": 131.96843049999916,
+        "maximum": 138.35385069999938
+      },
+      "static_build_s": {
+        "median": 0.744638,
+        "minimum": 0.738369,
+        "maximum": 0.759865
+      },
+      "negotiation_s": {
+        "median": 86.85645,
+        "minimum": 85.75204,
+        "maximum": 88.69286
+      }
+    },
+    {
+      "board": "video",
+      "mode": "candidate-cpu",
+      "wall_s": {
+        "median": 129.10332240000025,
+        "minimum": 129.08451499999956,
+        "maximum": 129.1961420000007
+      },
+      "static_build_s": {
+        "median": 0.456699,
+        "minimum": 0.455517,
+        "maximum": 0.45997
+      },
+      "negotiation_s": {
+        "median": 83.87334,
+        "minimum": 83.68532,
+        "maximum": 84.27527
+      }
+    },
+    {
+      "board": "video",
+      "mode": "candidate-hip",
+      "wall_s": {
+        "median": 130.50567,
+        "minimum": 124.12551470000017,
+        "maximum": 130.9103335000009
+      },
+      "static_build_s": {
+        "median": 0.740238,
+        "minimum": 0.726788,
+        "maximum": 0.751657
+      },
+      "negotiation_s": {
+        "median": 84.07561,
+        "minimum": 81.09282,
+        "maximum": 84.26859999999999
+      }
+    }
+  ]
+}

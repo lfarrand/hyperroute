@@ -1,0 +1,409 @@
+{
+ "kicad_cli": "10.0.9",
+ "pcbnew": "10.0.9",
+ "pc": "in use",
+ "page_mode": "ordinary",
+ "before": {
+  "commit": "e78ded9cb996621d8c2bfcec700c91e81009ce6e",
+  "hyperroute_sha256": "e378743788c94ee0d5a0f0e06f34f843f74cfc51e22e22150344b8708e4c289d",
+  "kr_tests_sha256": "a74093a28c1a74e78117a9afaf0965acd3f88c45e5714ea7cf2b1ade45416bcd"
+ },
+ "harness": "6bd1e648809cf3068a994ee67c43836a64460f3a",
+ "headless_launcher_sha256": "3bc7ca878fd3488a0df7ab8dc1323f12bd09903e9555733e2e3f09951cb0030a",
+ "python": [
+  {
+   "suite": "test_visual_report.py",
+   "passed": 9,
+   "skipped": 0,
+   "errors": 0,
+   "failed": 0
+  },
+  {
+   "suite": "test_power_planes.py",
+   "passed": 8,
+   "skipped": 0,
+   "errors": 0,
+   "failed": 0
+  },
+  {
+   "suite": "test_no_swig_harness.py",
+   "passed": 13,
+   "skipped": 0,
+   "errors": 0,
+   "failed": 0
+  },
+  {
+   "suite": "test_placement_eval.py",
+   "passed": 22,
+   "skipped": 0,
+   "errors": 0,
+   "failed": 0
+  },
+  {
+   "suite": "test_native_roundtrip.py",
+   "passed": 29,
+   "skipped": 0,
+   "errors": 0,
+   "failed": 0
+  },
+  {
+   "suite": "test_tools.py",
+   "passed": 257,
+   "skipped": 5,
+   "errors": 1,
+   "failed": 0
+  },
+  {
+   "suite": "test_reverse_path_evidence.py",
+   "passed": 17,
+   "skipped": 0,
+   "errors": 0,
+   "failed": 0
+  },
+  {
+   "suite": "test_gap_report.py",
+   "passed": 21,
+   "skipped": 0,
+   "errors": 0,
+   "failed": 0
+  },
+  {
+   "suite": "test_gridless_replay_extract.py",
+   "passed": 5,
+   "skipped": 0,
+   "errors": 0,
+   "failed": 0
+  },
+  {
+   "suite": "test_tiled_video.py",
+   "passed": 5,
+   "skipped": 0,
+   "errors": 0,
+   "failed": 0
+  },
+  {
+   "suite": "test_paired_bench.py",
+   "passed": 22,
+   "skipped": 0,
+   "errors": 0,
+   "failed": 0
+  },
+  {
+   "suite": "test_graphic_keepouts.py",
+   "passed": 23,
+   "skipped": 0,
+   "errors": 0,
+   "failed": 0
+  },
+  {
+   "suite": "test_krt_drc_reproduction.py",
+   "passed": 10,
+   "skipped": 0,
+   "errors": 0,
+   "failed": 0
+  },
+  {
+   "suite": "test_item16_via_prep.py",
+   "passed": 14,
+   "skipped": 0,
+   "errors": 0,
+   "failed": 0
+  },
+  {
+   "suite": "test_ulx3s_drc_repros.py",
+   "passed": 18,
+   "skipped": 0,
+   "errors": 0,
+   "failed": 0
+  },
+  {
+   "suite": "test_connectivity_score.py",
+   "passed": 26,
+   "skipped": 0,
+   "errors": 0,
+   "failed": 0
+  },
+  {
+   "suite": "test_connectivity_diff.py",
+   "passed": 17,
+   "skipped": 0,
+   "errors": 0,
+   "failed": 0
+  },
+  {
+   "suite": "test_off_board.py",
+   "passed": 38,
+   "skipped": 0,
+   "errors": 0,
+   "failed": 0
+  },
+  {
+   "suite": "test_heldout_corpus.py",
+   "passed": 13,
+   "skipped": 0,
+   "errors": 0,
+   "failed": 0
+  },
+  {
+   "suite": "test_plugin.py",
+   "passed": 13,
+   "skipped": 0,
+   "errors": 0,
+   "failed": 0
+  },
+  {
+   "suite": "test_incremental.py",
+   "passed": 17,
+   "skipped": 0,
+   "errors": 0,
+   "failed": 0
+  },
+  {
+   "suite": "test_route_preview.py",
+   "passed": 21,
+   "skipped": 0,
+   "errors": 0,
+   "failed": 0
+  },
+  {
+   "suite": "test_pad_explain.py",
+   "passed": 17,
+   "skipped": 0,
+   "errors": 0,
+   "failed": 0
+  }
+ ],
+ "python_tools_error": "RunPipeline.test_paired_board_template_keeps_all_three_refill_modes",
+ "python_tools_retry": "Python 3.15 passed the test with the substitute router.",
+ "after": {
+  "commit": "c6af714c46359b94cc0e65bc4809149e3f9899a4",
+  "hyperroute_sha256": "13298bc53dcf81c1f528e80b5ee6f4b9deb2d8769a9cd254f17768959db40402",
+  "kr_tests_sha256": "5799ecd2c81476c27c353f6361e9ab9fc9f8730114edcc864a8b6ccf15005264"
+ },
+ "live_via_cases_per_build": 3,
+ "input_sha256": {
+  "fine.dsn": "8f8cb008eae3ad4916eddfd0b72a6f474c2b65b2990ea9bf3087e911a5736024",
+  "one.plan": "75c4cbed8e9f0ccdf7d786a15aba7b43000cdb7102cae3411835681b5039425c",
+  "two.plan": "298dfa83195ea1a796d8aa141f227aaf28bfe41e1a164c26dd5a1bda408ca88f"
+ },
+ "sequential": [
+  {
+   "revision": "before",
+   "mode": "default",
+   "plan": "two",
+   "sha256": "469967b47c0cee6545081335b4dde52fb8fac4181a0583fb191ea4c0b0ca401a",
+   "connections": 17,
+   "connections_routed": 15,
+   "searches": 88,
+   "expansions": 7835729,
+   "escape_lanes": null
+  },
+  {
+   "revision": "before",
+   "mode": "lanes",
+   "plan": "one",
+   "sha256": "c0a3e8398c9fdcbe29787759b4180c0d3db888a4ff582b9deaa14a3b3d8ebbb2",
+   "connections": 17,
+   "connections_routed": 15,
+   "searches": 86,
+   "expansions": 22030878,
+   "escape_lanes": {
+    "enabled": true,
+    "topology_first": true,
+    "regions_bga": 1,
+    "regions_connector": 0,
+    "regions_irregular_skipped": 0,
+    "pads_escaped": 12,
+    "pads_used": 0,
+    "escape_vias": 0,
+    "escape_vias_used": 0,
+    "bus_inversions_before": 10,
+    "bus_inversions_after": 9,
+    "layers_used": [
+     "F.Cu"
+    ],
+    "regions": [
+     {
+      "ref": "U1",
+      "kind": "bga",
+      "negotiable": true,
+      "skip_reason": "",
+      "rows": 4,
+      "cols": 4,
+      "pitch_x_um": 500,
+      "pitch_y_um": 500,
+      "channel_pitch_um": 200,
+      "pads_total": 16,
+      "pads_routable": 16,
+      "pads_escaped": 12,
+      "pads_used": 0,
+      "escape_vias": 0,
+      "escape_vias_used": 0,
+      "bus_inversions_before": 10,
+      "bus_inversions_after": 9,
+      "layers_used": [
+       "F.Cu"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "revision": "before",
+   "mode": "lanes",
+   "plan": "two",
+   "sha256": "c0a3e8398c9fdcbe29787759b4180c0d3db888a4ff582b9deaa14a3b3d8ebbb2",
+   "connections": 17,
+   "connections_routed": 15,
+   "searches": 86,
+   "expansions": 22030878,
+   "escape_lanes": {
+    "enabled": true,
+    "topology_first": true,
+    "regions_bga": 0,
+    "regions_connector": 0,
+    "regions_irregular_skipped": 1,
+    "pads_escaped": 0,
+    "pads_used": 0,
+    "escape_vias": 0,
+    "escape_vias_used": 0,
+    "bus_inversions_before": 0,
+    "bus_inversions_after": 0,
+    "layers_used": [],
+    "regions": [
+     {
+      "ref": "U1",
+      "kind": "irregular_skipped",
+      "negotiable": false,
+      "skip_reason": "too_few_routable",
+      "rows": 4,
+      "cols": 4,
+      "pitch_x_um": 500,
+      "pitch_y_um": 500,
+      "channel_pitch_um": 0,
+      "pads_total": 16,
+      "pads_routable": 0,
+      "pads_escaped": 0,
+      "pads_used": 0,
+      "escape_vias": 0,
+      "escape_vias_used": 0,
+      "bus_inversions_before": 0,
+      "bus_inversions_after": 0,
+      "layers_used": []
+     }
+    ]
+   }
+  },
+  {
+   "revision": "after",
+   "mode": "default",
+   "plan": "two",
+   "sha256": "469967b47c0cee6545081335b4dde52fb8fac4181a0583fb191ea4c0b0ca401a",
+   "connections": 17,
+   "connections_routed": 15,
+   "searches": 88,
+   "expansions": 7835729,
+   "escape_lanes": null
+  },
+  {
+   "revision": "after",
+   "mode": "lanes",
+   "plan": "one",
+   "sha256": "c0a3e8398c9fdcbe29787759b4180c0d3db888a4ff582b9deaa14a3b3d8ebbb2",
+   "connections": 17,
+   "connections_routed": 15,
+   "searches": 86,
+   "expansions": 22030878,
+   "escape_lanes": {
+    "enabled": true,
+    "topology_first": true,
+    "regions_bga": 1,
+    "regions_connector": 0,
+    "regions_irregular_skipped": 0,
+    "pads_escaped": 12,
+    "pads_used": 0,
+    "escape_vias": 0,
+    "escape_vias_used": 0,
+    "bus_inversions_before": 10,
+    "bus_inversions_after": 9,
+    "layers_used": [
+     "F.Cu"
+    ],
+    "regions": [
+     {
+      "ref": "U1",
+      "kind": "bga",
+      "negotiable": true,
+      "skip_reason": "",
+      "rows": 4,
+      "cols": 4,
+      "pitch_x_um": 500,
+      "pitch_y_um": 500,
+      "channel_pitch_um": 200,
+      "pads_total": 16,
+      "pads_routable": 16,
+      "pads_escaped": 12,
+      "pads_used": 0,
+      "escape_vias": 0,
+      "escape_vias_used": 0,
+      "bus_inversions_before": 10,
+      "bus_inversions_after": 9,
+      "layers_used": [
+       "F.Cu"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "revision": "after",
+   "mode": "lanes",
+   "plan": "two",
+   "sha256": "c0a3e8398c9fdcbe29787759b4180c0d3db888a4ff582b9deaa14a3b3d8ebbb2",
+   "connections": 17,
+   "connections_routed": 15,
+   "searches": 86,
+   "expansions": 22030878,
+   "escape_lanes": {
+    "enabled": true,
+    "topology_first": true,
+    "regions_bga": 1,
+    "regions_connector": 0,
+    "regions_irregular_skipped": 0,
+    "pads_escaped": 12,
+    "pads_used": 0,
+    "escape_vias": 0,
+    "escape_vias_used": 0,
+    "bus_inversions_before": 10,
+    "bus_inversions_after": 9,
+    "layers_used": [
+     "F.Cu"
+    ],
+    "regions": [
+     {
+      "ref": "U1",
+      "kind": "bga",
+      "negotiable": true,
+      "skip_reason": "",
+      "rows": 4,
+      "cols": 4,
+      "pitch_x_um": 500,
+      "pitch_y_um": 500,
+      "channel_pitch_um": 200,
+      "pads_total": 16,
+      "pads_routable": 16,
+      "pads_escaped": 12,
+      "pads_used": 0,
+      "escape_vias": 0,
+      "escape_vias_used": 0,
+      "bus_inversions_before": 10,
+      "bus_inversions_after": 9,
+      "layers_used": [
+       "F.Cu"
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

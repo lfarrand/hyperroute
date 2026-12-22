@@ -1,0 +1,51 @@
+=== Round 1/3: variants=['pre42-hypot', 'pr42-sqrt'] ===
+  R1 StickHub                     pre42-hypot: wall=  9.07s cpu=8.97s exp=6672479
+  R1 StickHub                     pr42-sqrt: wall=  8.50s cpu=8.39s exp=6672479
+  R1 complex_hierarchy            pre42-hypot: wall=  1.43s cpu=1.39s exp=1234017
+  R1 complex_hierarchy            pr42-sqrt: wall=  1.34s cpu=1.25s exp=1234017
+  R1 ecc83-pp                     pre42-hypot: wall=  0.14s cpu=0.05s exp=52290
+  R1 ecc83-pp                     pr42-sqrt: wall=  0.16s cpu=0.06s exp=52290
+  R1 interf_u                     pre42-hypot: wall= 17.40s cpu=17.52s exp=64308313
+  R1 interf_u                     pr42-sqrt: wall= 17.58s cpu=17.55s exp=64308313
+  R1 kit-dev-coldfire-xilinx_5213 pre42-hypot: wall=144.72s cpu=144.89s exp=293620764
+  R1 kit-dev-coldfire-xilinx_5213 pr42-sqrt: wall=141.16s cpu=141.42s exp=293620764
+  R1 multichannel_mixer-unrouted  pre42-hypot: wall=  2.53s cpu=2.47s exp=5776850
+  R1 multichannel_mixer-unrouted  pr42-sqrt: wall=  2.42s cpu=2.36s exp=5776850
+  R1 pic_programmer               pre42-hypot: wall=  3.87s cpu=3.73s exp=5975912
+  R1 pic_programmer               pr42-sqrt: wall=  3.71s cpu=3.64s exp=5975912
+  R1 video                        pre42-hypot: wall=375.67s cpu=389.88s exp=1121643719
+  R1 video                        pr42-sqrt: wall=367.37s cpu=382.05s exp=1121643719
+=== Round 2/3: variants=['pr42-sqrt', 'pre42-hypot'] ===
+  R2 video                        pr42-sqrt: wall=371.78s cpu=385.27s exp=1121643719
+  R2 video                        pre42-hypot: wall=373.11s cpu=386.94s exp=1121643719
+  R2 pic_programmer               pr42-sqrt: wall=  3.57s cpu=3.50s exp=5975912
+  R2 pic_programmer               pre42-hypot: wall=  3.76s cpu=3.72s exp=5975912
+  R2 multichannel_mixer-unrouted  pr42-sqrt: wall=  2.17s cpu=2.16s exp=5776850
+  R2 multichannel_mixer-unrouted  pre42-hypot: wall=  2.54s cpu=2.50s exp=5776850
+  R2 kit-dev-coldfire-xilinx_5213 pr42-sqrt: wall=142.23s cpu=142.72s exp=293620764
+  R2 kit-dev-coldfire-xilinx_5213 pre42-hypot: wall=144.72s cpu=145.09s exp=293620764
+  R2 interf_u                     pr42-sqrt: wall= 18.05s cpu=17.83s exp=64308313
+  R2 interf_u                     pre42-hypot: wall= 17.40s cpu=17.42s exp=64308313
+  R2 ecc83-pp                     pr42-sqrt: wall=  0.13s cpu=0.05s exp=52290
+  R2 ecc83-pp                     pre42-hypot: wall=  0.13s cpu=0.05s exp=52290
+  R2 complex_hierarchy            pr42-sqrt: wall=  1.27s cpu=1.25s exp=1234017
+  R2 complex_hierarchy            pre42-hypot: wall=  1.26s cpu=1.22s exp=1234017
+  R2 StickHub                     pr42-sqrt: wall=  8.30s cpu=8.17s exp=6672479
+  R2 StickHub                     pre42-hypot: wall=  8.96s cpu=8.91s exp=6672479
+=== Round 3/3: variants=['pre42-hypot', 'pr42-sqrt'] ===
+  R3 StickHub                     pre42-hypot: wall=  9.04s cpu=8.92s exp=6672479
+  R3 StickHub                     pr42-sqrt: wall=  8.38s cpu=8.31s exp=6672479
+  R3 complex_hierarchy            pre42-hypot: wall=  1.34s cpu=1.28s exp=1234017
+  R3 complex_hierarchy            pr42-sqrt: wall=  1.21s cpu=1.17s exp=1234017
+  R3 ecc83-pp                     pre42-hypot: wall=  0.17s cpu=0.05s exp=52290
+  R3 ecc83-pp                     pr42-sqrt: wall=  0.17s cpu=0.06s exp=52290
+  R3 interf_u                     pre42-hypot: wall= 17.01s cpu=17.00s exp=64308313
+  R3 interf_u                     pr42-sqrt: wall= 17.58s cpu=17.47s exp=64308313
+  R3 kit-dev-coldfire-xilinx_5213 pre42-hypot: wall=142.00s cpu=142.34s exp=293620764
+  R3 kit-dev-coldfire-xilinx_5213 pr42-sqrt: wall=142.30s cpu=142.77s exp=293620764
+  R3 multichannel_mixer-unrouted  pre42-hypot: wall=  2.55s cpu=2.64s exp=5776850
+  R3 multichannel_mixer-unrouted  pr42-sqrt: wall=  2.56s cpu=2.45s exp=5776850
+  R3 pic_programmer               pre42-hypot: wall=  4.00s cpu=3.88s exp=5975912
+  R3 pic_programmer               pr42-sqrt: wall=  3.82s cpu=3.55s exp=5975912
+  R3 video                        pre42-hypot: wall=381.94s cpu=395.78s exp=1121643719
+  R3 video                        pr42-sqrt: wall=378.68s cpu=392.84s exp=1121643719

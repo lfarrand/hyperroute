@@ -1,0 +1,2 @@
+{"event":"job-start","docker":0,"utc":"2026-11-25T03:51:12.9624686Z","job":"exp1a-msvc-isa","foreign_at_start":null,"cpu_total_pct":7.1,"mps":{"n":1,"cpu":11.0}}
+{"exit":0,"mps_cpu_s_during":126.6,"event":"job-end","foreign_seen":{"MSBuild:58788":"2026-11-25T05:47:00.9279958Z"},"utc":"2026-11-25T05:55:04.9008223Z","docker":0,"cpu_total_pct":13.5,"job":"exp1a-msvc-isa"}

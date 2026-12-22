@@ -1,0 +1,1010 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include "pour_cost.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <numeric>
+#include <queue>
+#include <utility>
+
+#include "kr/board.hpp"
+#include "kr/kicad_pcb.hpp"
+#include "kr/router.hpp"
+#include "kr/via_spans.hpp"
+#include "kr/workflow_parity.hpp"
+#include "obstacles.hpp"
+
+namespace kr::detail {
+namespace {
+
+// Inscribe 256 chords in each quarter of a round cutout. Use sqrt for the
+// subdivision so that the result does not depend on the system trig library.
+void quarter(std::vector<Vec2>& pts, Vec2 center, double r, Vec2 a, Vec2 b, int depth = 8) {
+    if (!depth) {
+        pts.push_back(center + a * r);
+        return;
+    }
+    const Vec2 m = (a + b) * (1.0 / norm(a + b));
+    quarter(pts, center, r, a, m, depth - 1);
+    quarter(pts, center, r, m, b, depth - 1);
+}
+
+std::vector<Vec2> round_cutout(const Shape& s) {
+    const Vec2 end = s.kind == Shape::Kind::Circle ? s.a : s.b;
+    const double length = norm(end - s.a);
+    const Vec2 u = length > 0 ? (end - s.a) * (1.0 / length) : Vec2{1, 0};
+    const Vec2 v{-u.y, u.x};
+    std::vector<Vec2> pts;
+    quarter(pts, end, s.r, v * -1, u);
+    quarter(pts, end, s.r, u, v);
+    pts.push_back(end + v * s.r);
+    quarter(pts, s.a, s.r, v, u * -1);
+    quarter(pts, s.a, s.r, u * -1, v * -1);
+    pts.push_back(s.a - v * s.r);
+    return pts;
+}
+
+struct Edge {
+    Vec2 a, b;
+    std::size_t ring;
+    double x(double y) const { return a.x + (b.x - a.x) * ((y - a.y) / (b.y - a.y)); }
+};
+
+struct Region {
+    int layer;
+    bool inside = false;
+    int holes = 0;
+    bool contains() const { return inside && !holes; }
+};
+
+// Each pour has its own windows. Region zero is the board. All its outline
+// polygons share the same parity bit, as in Board::inside_outline.
+struct Sweep {
+    std::vector<Edge> edges;
+    std::vector<Region> regions{{-1}};
+    struct Ring {
+        std::size_t region;
+        bool hole;
+        bool inside = false;
+    };
+    std::vector<Ring> rings;
+    std::vector<int> active;
+    std::vector<double> covered;
+    double area = 0;
+
+    explicit Sweep(std::size_t n) : active(n), covered(n) {}
+
+    void add(const std::vector<Vec2>& poly, bool hole = false) {
+        if (poly.size() < 3) return;
+        rings.push_back({regions.size() - 1, hole});
+        Vec2 prev = poly.back();
+        for (Vec2 p : poly) {
+            if (prev.y < p.y) edges.push_back({prev, p, rings.size() - 1});
+            if (p.y < prev.y) edges.push_back({p, prev, rings.size() - 1});
+            prev = p;
+        }
+    }
+
+    void cross_ring(std::size_t index) {
+        auto& ring = rings[index];
+        auto& region = regions[ring.region];
+        const int old = region.contains();
+        if (ring.hole) {
+            ring.inside = !ring.inside;
+            region.holes += ring.inside ? 1 : -1;
+        } else {
+            region.inside = !region.inside;
+        }
+        if (region.layer >= 0) active[region.layer] += int(region.contains()) - old;
+    }
+
+    void measure() {
+        std::vector<double> rows;
+        for (const auto& e : edges) {
+            rows.push_back(e.a.y);
+            rows.push_back(e.b.y);
+        }
+        std::sort(rows.begin(), rows.end());
+        rows.erase(std::unique(rows.begin(), rows.end()), rows.end());
+        std::sort(edges.begin(), edges.end(), [](const Edge& a, const Edge& b) { return a.a.y < b.a.y; });
+        std::vector<const Edge*> live;
+        std::vector<double> cuts;
+        std::vector<std::pair<double, std::size_t>> events;
+        auto next = edges.begin();
+        for (std::size_t i = 1; i < rows.size(); ++i) {
+            const double lo = rows[i - 1], hi = rows[i];
+            std::erase_if(live, [lo](const Edge* e) { return e->b.y <= lo; });
+            while (next != edges.end() && next->a.y <= lo) live.push_back(&*next++);
+
+            // Split at each intersection. Between cuts, every interval width
+            // is linear in y. Its value at the midpoint gives the exact area.
+            cuts = {lo, hi};
+            for (std::size_t j = 0; j < live.size(); ++j) {
+                for (std::size_t k = 0; k < j; ++k) {
+                    const double a = live[j]->x(lo) - live[k]->x(lo);
+                    const double b = live[j]->x(hi) - live[k]->x(hi);
+                    if ((a < 0 && b > 0) || (a > 0 && b < 0)) cuts.push_back(lo + (hi - lo) * (a / (a - b)));
+                }
+            }
+            std::sort(cuts.begin(), cuts.end());
+            for (std::size_t j = 1; j < cuts.size(); ++j) {
+                if (cuts[j] == cuts[j - 1]) continue;
+                const double y = std::midpoint(cuts[j - 1], cuts[j]);
+                events.clear();
+                for (const Edge* e : live) events.emplace_back(e->x(y), e->ring);
+                std::sort(events.begin(), events.end());
+                double prev = 0;
+                for (auto [x, ring] : events) {
+                    if (regions[0].contains()) {
+                        const double part = (x - prev) * (cuts[j] - cuts[j - 1]);
+                        area += part;
+                        for (std::size_t l = 0; l < active.size(); ++l)
+                            if (active[l]) covered[l] += part;
+                    }
+                    cross_ring(ring);
+                    prev = x;
+                }
+            }
+        }
+    }
+};
+
+void add_native(Sweep& sweep, const Board& board, const KiCadPcb& pcb) {
+    for (const auto& z : pcb.zones) {
+        if (z.is_keepout || z.outline_um.size() < 3) continue;
+        auto outer = z.outline_um;
+        for (auto& p : outer) p.y = -p.y;
+        const auto polygons = pcb.root.items.at(z.top_level_index).find_all("polygon");
+        for (const auto& name : z.layers) {
+            int l = board.layer_index(name);
+            if (l < 0) {
+                const auto* layer = pcb.find_layer(name);
+                if (layer && !layer->user_name.empty()) l = board.layer_index(layer->user_name);
+            }
+            if (l < 0) continue;
+            sweep.regions.push_back({l});
+            sweep.add(outer);
+            // The native reader stores only the first polygon in outline_um.
+            for (std::size_t i = 1; i < polygons.size(); ++i) {
+                std::vector<Vec2> hole;
+                if (const auto* pts = polygons[i]->find("pts"))
+                    for (const auto* p : pts->find_all("xy"))
+                        hole.push_back({p->number_at(1) * 1000, -p->number_at(2) * 1000});
+                sweep.add(hole, true);
+            }
+        }
+    }
+}
+
+constexpr double kNarrowSafetyEps = 0.05;
+constexpr double kNarrowTouchTol = 0.05;
+constexpr double kNarrowSqrt2 = 1.4142135623730950488;
+constexpr int kNarrowMaxExpansions = 40000;
+constexpr std::size_t kNarrowMaxAxisLines = 220;
+
+double quantize_01um(double v) { return std::round(v * 10.0) * 0.1; }
+
+bool octilinear_seg(Vec2 a, Vec2 b) {
+    const double dx = std::abs(b.x - a.x);
+    const double dy = std::abs(b.y - a.y);
+    return dx < 0.05 || dy < 0.05 || std::abs(dx - dy) < 0.05;
+}
+
+double octilinear_dist(Vec2 a, Vec2 b) {
+    const double dx = std::abs(b.x - a.x);
+    const double dy = std::abs(b.y - a.y);
+    const double lo = std::min(dx, dy);
+    const double hi = std::max(dx, dy);
+    return lo * kNarrowSqrt2 + (hi - lo);
+}
+
+struct DynItem {
+    int net;
+    LayerSpan span;
+    Shape shape;
+    double drill;
+};
+
+class DynCopperIndex {
+public:
+    DynCopperIndex(const Box& area, double bucket) : area_(area), bucket_(bucket) {
+        bucket_ = bucket_grid(area, bucket, nx_, ny_);
+        cells_.resize(static_cast<std::size_t>(nx_) * static_cast<std::size_t>(ny_));
+    }
+
+    int add(const DynItem& item) {
+        const int id = static_cast<int>(items_.size());
+        items_.push_back(item);
+        seen_.push_back(0);
+        visit_cells(item.shape.bbox(), [&](std::vector<int>& cell) { cell.push_back(id); });
+        return id;
+    }
+
+    template <class F>
+    void query(const Box& box, F&& fn) {
+        if (++stamp_ == 0) {
+            std::fill(seen_.begin(), seen_.end(), 0u);
+            stamp_ = 1;
+        }
+        visit_cells(box, [&](std::vector<int>& cell) {
+            for (int id : cell) {
+                if (seen_[static_cast<std::size_t>(id)] == stamp_) continue;
+                seen_[static_cast<std::size_t>(id)] = stamp_;
+                fn(items_[static_cast<std::size_t>(id)]);
+            }
+        });
+    }
+
+private:
+    template <class F>
+    void visit_cells(const Box& box, F&& fn) {
+        const int x0 = cx(box.x0), x1 = cx(box.x1);
+        const int y0 = cy(box.y0), y1 = cy(box.y1);
+        for (int gy = y0; gy <= y1; ++gy)
+            for (int gx = x0; gx <= x1; ++gx)
+                fn(cells_[static_cast<std::size_t>(gy) * static_cast<std::size_t>(nx_) + static_cast<std::size_t>(gx)]);
+    }
+
+    int cx(double x) const { return std::clamp(floor_to_cell((x - area_.x0) / bucket_), 0, nx_ - 1); }
+    int cy(double y) const { return std::clamp(floor_to_cell((y - area_.y0) / bucket_), 0, ny_ - 1); }
+
+    Box area_;
+    double bucket_;
+    int nx_ = 1, ny_ = 1;
+    std::vector<DynItem> items_;
+    std::vector<std::vector<int>> cells_;
+    std::vector<std::uint32_t> seen_;
+    std::uint32_t stamp_ = 0;
+};
+
+struct NetCopper {
+    LayerSpan span;
+    Shape shape;
+    int pad_k;  // index in b.nets[ni].pads, or -1
+};
+
+bool pad_is_on_board(const Board& board, const Pad& pad) {
+    if (board.boundaries.empty()) return true;
+    if (board.inside_outline(pad.pos)) return true;
+    for (const auto& cs : pad.copper) {
+        const Box bb = cs.shape.bbox();
+        if (board.inside_outline({(bb.x0 + bb.x1) * 0.5, (bb.y0 + bb.y1) * 0.5})) return true;
+    }
+    return false;
+}
+
+std::vector<NetCopper> collect_net_copper(const Board& board, const RouteResult& result, int net_idx,
+                                          std::vector<int>& onboard_pad_ks) {
+    const int nl = static_cast<int>(board.layers.size());
+    const LayerSpan all_layers{0, std::max(0, nl - 1)};
+    auto span_of = [&](int layer) -> LayerSpan { return layer < 0 ? all_layers : LayerSpan{layer, layer}; };
+
+    std::vector<NetCopper> items;
+    onboard_pad_ks.clear();
+    const Net& net = board.nets[static_cast<std::size_t>(net_idx)];
+    for (std::size_t pk = 0; pk < net.pads.size(); ++pk) {
+        const Pad& pad = board.pads[static_cast<std::size_t>(net.pads[pk])];
+        if (!pad_is_on_board(board, pad)) continue;
+        onboard_pad_ks.push_back(static_cast<int>(pk));
+        for (const auto& cs : pad.copper) items.push_back({span_of(cs.layer), cs.shape, static_cast<int>(pk)});
+    }
+    const NetRoute& nr = result.nets[static_cast<std::size_t>(net_idx)];
+    for (const auto& wire : nr.wires) {
+        for (std::size_t wi = 0; wi + 1 < wire.pts.size(); ++wi)
+            items.push_back({span_of(wire.layer), Shape::capsule(wire.pts[wi], wire.pts[wi + 1], wire.width * 0.5), -1});
+    }
+    for (const auto& via : nr.vias) {
+        if (via.padstack < 0 || static_cast<std::size_t>(via.padstack) >= board.vias.size()) continue;
+        const ViaPadstack& vp = board.vias[static_cast<std::size_t>(via.padstack)];
+        const LayerSpan sp = effective_via_span(board, vp);
+        items.push_back({sp.valid(nl) ? sp : all_layers, Shape::circle(via.pos, vp.diameter * 0.5), -1});
+    }
+    auto add_fixed_wire = [&](const FixedWire& fw) {
+        if (fw.net != net_idx) return;
+        for (std::size_t wi = 0; wi + 1 < fw.pts.size(); ++wi)
+            items.push_back({span_of(fw.layer), Shape::capsule(fw.pts[wi], fw.pts[wi + 1], fw.width * 0.5), -1});
+    };
+    for (std::size_t fi = 0; fi < board.fixed_wires.size(); ++fi)
+        if (fi >= result.fixed_wire_removed.size() || !result.fixed_wire_removed[fi]) add_fixed_wire(board.fixed_wires[fi]);
+    for (const auto& part : result.fixed_wire_kept_parts) add_fixed_wire(part.second);
+    for (std::size_t fi = 0; fi < board.fixed_vias.size(); ++fi) {
+        const FixedVia& fv = board.fixed_vias[fi];
+        if (fv.net != net_idx) continue;
+        if (fi < result.fixed_via_removed.size() && result.fixed_via_removed[fi]) continue;
+        if (fv.padstack < 0 || static_cast<std::size_t>(fv.padstack) >= board.vias.size()) continue;
+        const ViaPadstack& vp = board.vias[static_cast<std::size_t>(fv.padstack)];
+        const bool has_override = fv.layer_from >= 0 || fv.layer_to >= 0 || fv.kind != ViaKind::Through;
+        const LayerSpan sp = has_override ? resolve_via_span(board, fv) : effective_via_span(board, vp);
+        items.push_back({sp.valid(nl) ? sp : all_layers, Shape::circle(fv.pos, vp.diameter * 0.5), -1});
+    }
+    return items;
+}
+
+std::vector<int> compute_copper_roots(const std::vector<NetCopper>& items, std::size_t num_pads) {
+    std::vector<int> parent(items.size());
+    std::iota(parent.begin(), parent.end(), 0);
+    auto find_root = [&](int idx) {
+        int cur = idx;
+        while (parent[static_cast<std::size_t>(cur)] != cur) cur = parent[static_cast<std::size_t>(cur)];
+        while (parent[static_cast<std::size_t>(idx)] != cur) {
+            const int nxt = parent[static_cast<std::size_t>(idx)];
+            parent[static_cast<std::size_t>(idx)] = cur;
+            idx = nxt;
+        }
+        return cur;
+    };
+    auto unite = [&](int a_idx, int b_idx) {
+        const int ra = find_root(a_idx);
+        const int rb = find_root(b_idx);
+        if (ra != rb) parent[static_cast<std::size_t>(std::max(ra, rb))] = std::min(ra, rb);
+    };
+
+    std::vector<int> first_pad_item(num_pads, -1);
+    for (std::size_t idx = 0; idx < items.size(); ++idx) {
+        const int pk = items[idx].pad_k;
+        if (pk < 0) continue;
+        const auto upk = static_cast<std::size_t>(pk);
+        if (first_pad_item[upk] < 0) first_pad_item[upk] = static_cast<int>(idx);
+        else unite(static_cast<int>(idx), first_pad_item[upk]);
+    }
+    for (std::size_t ia = 0; ia < items.size(); ++ia) {
+        const Box ba = items[ia].shape.bbox().inflated(kNarrowTouchTol);
+        for (std::size_t ib = ia + 1; ib < items.size(); ++ib) {
+            if (!spans_overlap(items[ia].span, items[ib].span)) continue;
+            const Box bb = items[ib].shape.bbox(); if (ba.x1 < bb.x0 || bb.x1 < ba.x0 || ba.y1 < bb.y0 || bb.y1 < ba.y0) continue;
+            if (dist_shape_shape(items[ia].shape, items[ib].shape) <= kNarrowTouchTol)
+                unite(static_cast<int>(ia), static_cast<int>(ib));
+        }
+    }
+    std::vector<int> roots(items.size());
+    for (std::size_t idx = 0; idx < items.size(); ++idx) roots[idx] = find_root(static_cast<int>(idx));
+    return roots;
+}
+
+std::vector<double> build_axis_coords(std::vector<double> anchors, std::vector<std::pair<double, double>> slots,
+                                      double lo, double hi, double pitch) {
+    std::vector<double> kept;
+    auto try_add = [&](double val, double tol) {
+        if (val < lo - 1e-6 || val > hi + 1e-6) return;
+        for (double ex : kept)
+            if (std::abs(ex - val) <= tol) return;
+        kept.push_back(val);
+    };
+    std::sort(anchors.begin(), anchors.end());
+    for (double val : anchors) try_add(val, 0.5);
+    std::sort(slots.begin(), slots.end());  // narrowest sub-grid gaps first
+    for (const auto& [gap, mid] : slots) {
+        (void)gap;
+        if (kept.size() >= kNarrowMaxAxisLines) break;
+        try_add(mid, 0.5);
+    }
+    std::sort(kept.begin(), kept.end());
+    const double span = std::max(0.0, hi - lo);
+    const std::size_t room = kept.size() < kNarrowMaxAxisLines ? (kNarrowMaxAxisLines - kept.size()) : 0;
+    if (room >= 2 && span > 0.0) {
+        const double step = std::max(pitch, span / static_cast<double>(room));
+        for (double cur = quantize_01um(lo); cur <= hi + 1e-6; cur = quantize_01um(cur + step)) {
+            auto it = std::lower_bound(kept.begin(), kept.end(), cur);
+            bool near = false;
+            if (it != kept.end() && std::abs(*it - cur) < 2.0) near = true;
+            if (it != kept.begin() && std::abs(*(it - 1) - cur) < 2.0) near = true;
+            if (!near) kept.push_back(cur);
+        }
+        std::sort(kept.begin(), kept.end());
+    }
+    return kept;
+}
+
+void prune_collinear_pts(std::vector<Vec2>& pts) {
+    std::vector<Vec2> out;
+    for (const Vec2& pt : pts) {
+        while (out.size() >= 2) {
+            const Vec2& p0 = out[out.size() - 2];
+            const Vec2& p1 = out.back();
+            const Vec2 d1 = p1 - p0, d2 = pt - p1;
+            const double l1 = norm(d1), l2 = norm(d2);
+            if (l1 < 0.05 || l2 < 0.05 || (std::abs(cross(d1, d2)) <= 1e-3 * l1 * l2 && dot(d1, d2) >= 0.0))
+                out.pop_back();
+            else
+                break;
+        }
+        out.push_back(pt);
+    }
+    pts = std::move(out);
+}
+
+}  // namespace
+
+std::vector<double> pour_cover(const Board& board, const KiCadPcb* pcb) {
+    Sweep sweep(board.layers.size());
+    for (const auto& poly : board.boundaries) sweep.add(poly);
+    for (const auto& s : board.cutouts) {
+        if (s.kind == Shape::Kind::Polygon) sweep.add(s.pts, true);
+        else if (s.r > 0) sweep.add(round_cutout(s), true);
+    }
+    for (const auto& plane : board.planes) {
+        if (plane.layer < 0 || static_cast<std::size_t>(plane.layer) >= board.layers.size()) continue;
+        sweep.regions.push_back({plane.layer});
+        sweep.add(plane.outline);
+        for (const auto& window : plane.windows) sweep.add(window, true);
+    }
+    if (board.planes.empty() && pcb) add_native(sweep, board, *pcb);
+    sweep.measure();
+    if (!(sweep.area > 0) || !std::isfinite(sweep.area)) return {};
+    for (double& a : sweep.covered) a /= sweep.area;
+    return sweep.covered;
+}
+
+int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOptions& opt) {
+    if (opt.poured_inner_layers == 0 || result.nets.empty() || board.nets.empty() || board.layers.empty()) return 0;
+
+    const std::size_t num_nets = std::min(board.nets.size(), result.nets.size());
+    std::vector<int> open_nets;
+    for (std::size_t ni = 0; ni < num_nets; ++ni) {
+        const NetRoute& nr = result.nets[ni];
+        if (nr.fanout || nr.connections <= 0 || nr.connections_routed >= nr.connections) continue;
+        open_nets.push_back(static_cast<int>(ni));
+    }
+    if (open_nets.empty()) return 0;
+
+    const int nl = static_cast<int>(board.layers.size());
+    const LayerSpan all_layers{0, nl - 1};
+    const PolicyContext pol = PolicyContext::build(board, opt);
+    const bool pol_on = pol.active;
+    const double rm = routed_margin(board, opt);
+
+    const std::vector<StaticItem> statics = build_static_items(board, opt, true);
+    SpatialIndex sidx;
+    Box board_area;
+    {
+        std::vector<Box> boxes;
+        boxes.reserve(statics.size());
+        for (const auto& si_item : statics) {
+            boxes.push_back(si_item.shape.bbox());
+            board_area.add(boxes.back());
+        }
+        sidx.build(boxes, 2000);
+    }
+    for (const auto& nr : result.nets) {
+        for (const auto& w : nr.wires)
+            for (const Vec2& pt : w.pts) board_area.add(pt);
+        for (const auto& v : nr.vias) board_area.add(v.pos);
+    }
+    if (board_area.empty()) return 0;
+
+    double max_c = opt.edge_clearance_um;
+    for (const auto& si_item : statics) max_c = std::max({max_c, si_item.clearance, si_item.pad_floor});
+    for (std::size_t ni = 0; ni < board.nets.size(); ++ni)
+        max_c = std::max(max_c, net_clearance(board, static_cast<int>(ni), opt));
+    double max_drill = 0.0;
+    for (const auto& vp : board.vias) max_drill = std::max(max_drill, vp.drill);
+    max_c = std::max(max_c, opt.hole_clearance_um + max_drill * 0.5);
+    if (pol_on) max_c = std::max(max_c, std::max(pol.global_max_hard_ka, pol.global_max_dru_clearance) + opt.clearance_margin_um);
+    double max_w = board.default_width;
+    for (const auto& nr : result.nets)
+        for (const auto& w : nr.wires) max_w = std::max(max_w, w.width);
+    const double reach = max_c + max_w + max_drill + 2.0;
+
+    DynCopperIndex dyn(board_area.inflated(reach), 2000.0);
+    for (std::size_t ni = 0; ni < result.nets.size(); ++ni) {
+        const NetRoute& nr = result.nets[ni];
+        for (const auto& w : nr.wires) {
+            const LayerSpan wsp{w.layer, w.layer};
+            for (std::size_t k = 0; k + 1 < w.pts.size(); ++k)
+                dyn.add({static_cast<int>(ni), wsp, Shape::capsule(w.pts[k], w.pts[k + 1], w.width * 0.5), 0.0});
+        }
+        for (const auto& v : nr.vias) {
+            if (v.padstack < 0 || static_cast<std::size_t>(v.padstack) >= board.vias.size()) continue;
+            const ViaPadstack& vp = board.vias[static_cast<std::size_t>(v.padstack)];
+            const LayerSpan vsp = effective_via_span(board, vp);
+            dyn.add({static_cast<int>(ni), vsp.valid(nl) ? vsp : all_layers, Shape::circle(v.pos, vp.diameter * 0.5),
+                     vp.drill});
+        }
+    }
+
+    auto clear_seg = [&](int net_id, int layer, Vec2 pa, Vec2 pb, double width) -> bool {
+        if (pol_on) {
+            if (!pol.is_layer_allowed(net_id, layer)) return false;
+            if (pol.dru_active && !pol.check_dru_segment(net_id, layer, pa, pb, width, opt.clearance_margin_um))
+                return false;
+        }
+        if (!board.boundaries.empty() && (!board.inside_outline(pa) || !board.inside_outline(pb))) return false;
+        const Shape seg = Shape::capsule(pa, pb, width * 0.5);
+        const double cl = net_clearance(board, net_id, opt);
+        const double rcl = routed_clearance(board, net_id, opt);
+        const Box qbox = seg.bbox().inflated(reach);
+        bool ok = true;
+        sidx.query(qbox, [&](int si) {
+            if (!ok) return;
+            const StaticItem& st = statics[static_cast<std::size_t>(si)];
+            if (st.layer >= 0 && st.layer != layer) return;
+            double need = cl;
+            switch (st.kind) {
+                case StaticItem::Kind::ViaKeepout:
+                    return;
+                case StaticItem::Kind::Edge:
+                    need = opt.edge_clearance_um;
+                    break;
+                case StaticItem::Kind::Keepout:
+                case StaticItem::Kind::WireKeepout:
+                    break;
+                case StaticItem::Kind::MaskKeepout:
+                    if (st.net == net_id && net_id >= 0) return;
+                    need = st.clearance;
+                    break;
+                case StaticItem::Kind::Pad:
+                case StaticItem::Kind::FixedCopper:
+                    if (st.net == net_id && net_id >= 0) return;
+                    need = std::max(cl, st.clearance);
+                    if (pol_on) need = pol.effective_pair_clearance(net_id, st.net, layer, pa, pb, need, opt.clearance_margin_um);
+                    if (st.drill > 0.0) {
+                        double hole_need = std::max(opt.hole_clearance_um, st.pad_floor);
+                        if (pol_on && pol.dru_active)
+                            hole_need = pol.dru_hole_clearance(net_id, layer, st.shape.a, hole_need, opt.clearance_margin_um);
+                        if (dist_point_shape(st.shape.a, seg) < st.drill * 0.5 + hole_need + kNarrowSafetyEps) ok = false;
+                    }
+                    break;
+            }
+            const double dist = dist_shape_shape(seg, st.shape);
+            if (dist < need + kNarrowSafetyEps || dist <= kZeroGap) ok = false;
+        });
+        if (!ok) return false;
+        const LayerSpan lsp{layer, layer};
+        dyn.query(qbox, [&](const DynItem& other) {
+            if (!ok || other.net == net_id) return;
+            if (!spans_overlap(lsp, other.span)) return;
+            double need = std::max(rcl, routed_clearance(board, other.net, opt));
+            if (pol_on) need = pol.effective_pair_clearance(net_id, other.net, layer, pa, pb, need, rm);
+            const double dist = dist_shape_shape(seg, other.shape);
+            if (dist < need + kNarrowSafetyEps || dist <= kZeroGap) ok = false;
+            if (other.drill > 0.0) {
+                double hole_need = opt.hole_clearance_um;
+                if (pol_on && pol.dru_active)
+                    hole_need = pol.dru_hole_clearance(net_id, layer, other.shape.a, hole_need, opt.clearance_margin_um);
+                if (dist_point_shape(other.shape.a, seg) < other.drill * 0.5 + hole_need + kNarrowSafetyEps) ok = false;
+            }
+        });
+        return ok;
+    };
+
+    const double base_pitch = std::clamp(result.grid_um > 0.0 ? result.grid_um : 100.0, 80.0, 150.0);
+    int total_recovered = 0;
+
+    for (int net_id : open_nets) {
+        if (pol_on && pol.is_kelvin_net(net_id)) continue;
+        const std::size_t uni = static_cast<std::size_t>(net_id);
+        const Net& bn = board.nets[uni];
+        NetRoute& nr = result.nets[uni];
+
+        while (nr.connections_routed < nr.connections) {
+            std::vector<int> onboard_pad_ks;
+            const std::vector<NetCopper> copper = collect_net_copper(board, result, net_id, onboard_pad_ks);
+            if (onboard_pad_ks.size() < 2) break;
+            const std::vector<int> roots = compute_copper_roots(copper, bn.pads.size());
+
+            std::vector<int> comp_ids;
+            std::vector<std::vector<int>> comp_pads;
+            for (int pk : onboard_pad_ks) {
+                int item_idx = -1;
+                for (std::size_t ci = 0; ci < copper.size(); ++ci) {
+                    if (copper[ci].pad_k == pk) {
+                        item_idx = static_cast<int>(ci);
+                        break;
+                    }
+                }
+                if (item_idx < 0) continue;
+                const int root = roots[static_cast<std::size_t>(item_idx)];
+                auto it = std::find(comp_ids.begin(), comp_ids.end(), root);
+                if (it == comp_ids.end()) {
+                    comp_ids.push_back(root);
+                    comp_pads.push_back({pk});
+                } else {
+                    comp_pads[static_cast<std::size_t>(it - comp_ids.begin())].push_back(pk);
+                }
+            }
+            if (comp_ids.size() < 2) break;
+
+            std::size_t best_comp = 0;
+            for (std::size_t ci = 1; ci < comp_ids.size(); ++ci) {
+                if (comp_pads[ci].size() < comp_pads[best_comp].size() ||
+                    (comp_pads[ci].size() == comp_pads[best_comp].size() && comp_pads[ci][0] < comp_pads[best_comp][0]))
+                    best_comp = ci;
+            }
+            const int root_a = comp_ids[best_comp];
+
+            std::vector<int> cand_layers;
+            for (int layer = 0; layer < nl; ++layer) {
+                if (pol_on && !pol.is_layer_allowed(net_id, layer)) continue;
+                bool has_a = false, has_t = false;
+                for (std::size_t ci = 0; ci < copper.size(); ++ci) {
+                    if (!spans_overlap(copper[ci].span, LayerSpan{layer, layer})) continue;
+                    if (roots[ci] == root_a) has_a = true;
+                    else has_t = true;
+                }
+                if (has_a && has_t) cand_layers.push_back(layer);
+            }
+            std::sort(cand_layers.begin(), cand_layers.end(), [&](int la, int lb) {
+                const double ca = pol.layer_cost_active ? pol.layer_cost_scale[static_cast<std::size_t>(la)] : 1.0;
+                const double cb = pol.layer_cost_active ? pol.layer_cost_scale[static_cast<std::size_t>(lb)] : 1.0;
+                if (ca != cb) return ca < cb;
+                return la < lb;
+            });
+
+            bool joined_one = false;
+            for (int layer : cand_layers) {
+                if (joined_one) break;
+                const double base_w = bn.width > 0.0 ? bn.width : board.default_width;
+                const double width = pol_on ? pol.layer_width(net_id, layer, base_w) : base_w;
+                const double hw = width * 0.5;
+                const double cl = net_clearance(board, net_id, opt);
+                const double rcl = routed_clearance(board, net_id, opt);
+
+                std::vector<const Shape*> shapes_a, shapes_t;
+                std::vector<Vec2> anchors_a, anchors_t;
+                auto add_item_anchors = [&](const NetCopper& item, std::vector<Vec2>& out_pts) {
+                    if (item.pad_k >= 0) {
+                        const Pad& pad = board.pads[static_cast<std::size_t>(bn.pads[static_cast<std::size_t>(item.pad_k)])];
+                        const Box bb = item.shape.bbox();
+                        Vec2 pt = point_in_shape(pad.pos, item.shape)
+                                      ? pad.pos
+                                      : Vec2{(bb.x0 + bb.x1) * 0.5, (bb.y0 + bb.y1) * 0.5};
+                        const Vec2 qpt{quantize_01um(pt.x), quantize_01um(pt.y)};
+                        if (point_in_shape(qpt, item.shape)) pt = qpt;
+                        out_pts.push_back(pt);
+                    } else if (item.shape.kind == Shape::Kind::Capsule) {
+                        out_pts.push_back({quantize_01um(item.shape.a.x), quantize_01um(item.shape.a.y)});
+                        out_pts.push_back({quantize_01um(item.shape.b.x), quantize_01um(item.shape.b.y)});
+                    } else if (item.shape.kind == Shape::Kind::Circle) {
+                        out_pts.push_back({quantize_01um(item.shape.a.x), quantize_01um(item.shape.a.y)});
+                    }
+                };
+                for (std::size_t ci = 0; ci < copper.size(); ++ci) {
+                    if (!spans_overlap(copper[ci].span, LayerSpan{layer, layer})) continue;
+                    if (roots[ci] == root_a) {
+                        shapes_a.push_back(&copper[ci].shape);
+                        add_item_anchors(copper[ci], anchors_a);
+                    } else {
+                        shapes_t.push_back(&copper[ci].shape);
+                        add_item_anchors(copper[ci], anchors_t);
+                    }
+                }
+                if (anchors_a.empty() || anchors_t.empty()) continue;
+
+                double best_d2 = std::numeric_limits<double>::infinity();
+                Vec2 best_pa = anchors_a.front(), best_pt = anchors_t.front();
+                for (const Vec2& pa : anchors_a) {
+                    for (const Vec2& pt : anchors_t) {
+                        const double dx = pa.x - pt.x, dy = pa.y - pt.y;
+                        const double d2 = dx * dx + dy * dy;
+                        if (d2 < best_d2) {
+                            best_d2 = d2;
+                            best_pa = pa;
+                            best_pt = pt;
+                        }
+                    }
+                }
+
+                for (double win_margin : {3000.0, 6000.0}) {
+                    if (joined_one) break;
+                    Box win;
+                    win.add(best_pa);
+                    win.add(best_pt);
+                    win = win.inflated(win_margin);
+                    if (!board.boundaries.empty()) {
+                        Box bb_board;
+                        for (const auto& poly : board.boundaries)
+                            for (const Vec2& bp : poly) bb_board.add(bp);
+                        win.x0 = std::max(win.x0, bb_board.x0 - 100.0);
+                        win.y0 = std::max(win.y0, bb_board.y0 - 100.0);
+                        win.x1 = std::min(win.x1, bb_board.x1 + 100.0);
+                        win.y1 = std::min(win.y1, bb_board.y1 + 100.0);
+                    }
+
+                    std::vector<Box> obs_boxes;
+                    const Box qwin = win.inflated(reach);
+                    sidx.query(qwin, [&](int si) {
+                        const StaticItem& st = statics[static_cast<std::size_t>(si)];
+                        if (st.layer >= 0 && st.layer != layer) return;
+                        if (st.kind == StaticItem::Kind::ViaKeepout) return;
+                        if ((st.kind == StaticItem::Kind::Pad || st.kind == StaticItem::Kind::FixedCopper ||
+                             st.kind == StaticItem::Kind::MaskKeepout) &&
+                            st.net == net_id && net_id >= 0)
+                            return;
+                        double need = st.kind == StaticItem::Kind::Edge
+                                          ? opt.edge_clearance_um
+                                          : (st.kind == StaticItem::Kind::MaskKeepout ? st.clearance
+                                                                                      : std::max(cl, st.clearance));
+                        if (pol_on && (st.kind == StaticItem::Kind::Pad || st.kind == StaticItem::Kind::FixedCopper))
+                            need = pol.effective_pair_clearance(net_id, st.net, layer, st.shape.a, st.shape.b, need,
+                                                                opt.clearance_margin_um);
+                        obs_boxes.push_back(st.shape.bbox().inflated(hw + need));
+                    });
+                    const LayerSpan lsp{layer, layer};
+                    dyn.query(qwin, [&](const DynItem& other) {
+                        if (other.net == net_id || !spans_overlap(lsp, other.span)) return;
+                        double need = std::max(rcl, routed_clearance(board, other.net, opt));
+                        if (pol_on)
+                            need = pol.effective_pair_clearance(net_id, other.net, layer, other.shape.a, other.shape.b,
+                                                                need, rm);
+                        obs_boxes.push_back(other.shape.bbox().inflated(hw + need));
+                    });
+
+                    std::vector<double> anchor_x, anchor_y;
+                    for (const Vec2& pa : anchors_a) {
+                        if (win.contains(pa)) {
+                            anchor_x.push_back(pa.x);
+                            anchor_y.push_back(pa.y);
+                        }
+                    }
+                    for (const Vec2& pt : anchors_t) {
+                        if (win.contains(pt)) {
+                            anchor_x.push_back(pt.x);
+                            anchor_y.push_back(pt.y);
+                        }
+                    }
+                    std::vector<std::pair<double, double>> slot_x, slot_y;
+                    const double slot_cap = 3.0 * base_pitch;
+                    for (std::size_t oi = 0; oi < obs_boxes.size(); ++oi) {
+                        const Box& ba = obs_boxes[oi];
+                        for (std::size_t oj = oi + 1; oj < obs_boxes.size(); ++oj) {
+                            const Box& bb = obs_boxes[oj];
+                            if (std::min(ba.y1, bb.y1) >= std::max(ba.y0, bb.y0)) {
+                                if (ba.x1 < bb.x0 && bb.x0 - ba.x1 > 0.1 && bb.x0 - ba.x1 <= slot_cap)
+                                    slot_x.emplace_back(bb.x0 - ba.x1, quantize_01um((ba.x1 + bb.x0) * 0.5));
+                                else if (bb.x1 < ba.x0 && ba.x0 - bb.x1 > 0.1 && ba.x0 - bb.x1 <= slot_cap)
+                                    slot_x.emplace_back(ba.x0 - bb.x1, quantize_01um((bb.x1 + ba.x0) * 0.5));
+                            }
+                            if (std::min(ba.x1, bb.x1) >= std::max(ba.x0, bb.x0)) {
+                                if (ba.y1 < bb.y0 && bb.y0 - ba.y1 > 0.1 && bb.y0 - ba.y1 <= slot_cap)
+                                    slot_y.emplace_back(bb.y0 - ba.y1, quantize_01um((ba.y1 + bb.y0) * 0.5));
+                                else if (bb.y1 < ba.y0 && ba.y0 - bb.y1 > 0.1 && ba.y0 - bb.y1 <= slot_cap)
+                                    slot_y.emplace_back(ba.y0 - bb.y1, quantize_01um((bb.y1 + ba.y0) * 0.5));
+                            }
+                        }
+                    }
+
+                    const std::vector<double> xs =
+                        build_axis_coords(std::move(anchor_x), std::move(slot_x), win.x0, win.x1, base_pitch);
+                    const std::vector<double> ys =
+                        build_axis_coords(std::move(anchor_y), std::move(slot_y), win.y0, win.y1, base_pitch);
+                    if (xs.empty() || ys.empty()) continue;
+
+                    const int nx = static_cast<int>(xs.size());
+                    const int ny = static_cast<int>(ys.size());
+                    const std::size_t n_nodes = static_cast<std::size_t>(nx) * static_cast<std::size_t>(ny);
+                    auto node_id = [nx](int gx, int gy) { return gy * nx + gx; };
+                    auto node_pt = [&](int id) -> Vec2 {
+                        return {xs[static_cast<std::size_t>(id % nx)], ys[static_cast<std::size_t>(id / nx)]};
+                    };
+
+                    std::vector<std::int8_t> pt_ok(n_nodes, -1);
+                    auto vertex_clear = [&](int id) -> bool {
+                        std::int8_t& slot = pt_ok[static_cast<std::size_t>(id)];
+                        if (slot < 0) {
+                            const Vec2 vp = node_pt(id);
+                            slot = clear_seg(net_id, layer, vp, vp, width) ? 1 : 0;
+                        }
+                        return slot == 1;
+                    };
+
+                    std::vector<int> starts;
+                    std::vector<std::uint8_t> is_goal(n_nodes, 0);
+                    Box goal_box;
+                    for (int gy = 0; gy < ny; ++gy) {
+                        for (int gx = 0; gx < nx; ++gx) {
+                            const Vec2 pt{xs[static_cast<std::size_t>(gx)], ys[static_cast<std::size_t>(gy)]};
+                            const int id = node_id(gx, gy);
+                            for (const Shape* sh : shapes_a) {
+                                if (point_in_shape(pt, *sh) && vertex_clear(id)) {
+                                    starts.push_back(id);
+                                    break;
+                                }
+                            }
+                            for (const Shape* sh : shapes_t) {
+                                if (point_in_shape(pt, *sh) && vertex_clear(id)) {
+                                    is_goal[static_cast<std::size_t>(id)] = 1;
+                                    goal_box.add(pt);
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                    if (starts.empty() || goal_box.empty()) continue;
+
+                    auto heuristic = [&](Vec2 pt) -> double {
+                        const double cx = std::clamp(pt.x, goal_box.x0, goal_box.x1);
+                        const double cy = std::clamp(pt.y, goal_box.y0, goal_box.y1);
+                        return octilinear_dist(pt, {cx, cy});
+                    };
+
+                    struct HeapEntry {
+                        double f;
+                        int id;
+                        bool operator>(const HeapEntry& rhs) const {
+                            if (f != rhs.f) return f > rhs.f;
+                            return id > rhs.id;
+                        }
+                    };
+                    std::priority_queue<HeapEntry, std::vector<HeapEntry>, std::greater<HeapEntry>> open_heap;
+                    std::vector<double> g_cost(n_nodes, std::numeric_limits<double>::infinity());
+                    std::vector<int> prev_node(n_nodes, -1);
+                    std::vector<std::uint8_t> prev_bend(n_nodes, 0);
+                    std::vector<std::uint8_t> closed(n_nodes, 0);
+
+                    for (int sid : starts) {
+                        g_cost[static_cast<std::size_t>(sid)] = 0.0;
+                        open_heap.push({heuristic(node_pt(sid)), sid});
+                    }
+
+                    static constexpr std::array<std::pair<int, int>, 8> kSteps = {
+                        {{1, 0}, {-1, 0}, {0, 1}, {0, -1}, {1, 1}, {-1, 1}, {1, -1}, {-1, -1}}};
+
+                    int found_goal = -1;
+                    int expansions = 0;
+                    while (!open_heap.empty() && expansions < kNarrowMaxExpansions) {
+                        const HeapEntry cur = open_heap.top();
+                        open_heap.pop();
+                        const std::size_t u = static_cast<std::size_t>(cur.id);
+                        if (closed[u]) continue;
+                        closed[u] = 1;
+                        if (is_goal[u]) {
+                            found_goal = cur.id;
+                            break;
+                        }
+                        ++expansions;
+                        const int ux = cur.id % nx;
+                        const int uy = cur.id / nx;
+                        const Vec2 pu = node_pt(cur.id);
+                        const double gu = g_cost[u];
+
+                        for (const auto& [sdx, sdy] : kSteps) {
+                            const int vx = ux + sdx;
+                            const int vy = uy + sdy;
+                            if (vx < 0 || vx >= nx || vy < 0 || vy >= ny) continue;
+                            const int vid = node_id(vx, vy);
+                            const std::size_t v = static_cast<std::size_t>(vid);
+                            if (closed[v] || !vertex_clear(vid)) continue;
+                            const Vec2 pv = node_pt(vid);
+                            const double cand_g = gu + octilinear_dist(pu, pv);
+                            if (cand_g + 1e-9 >= g_cost[v]) continue;
+
+                            std::uint8_t bend = 0;
+                            bool step_ok = false;
+                            if (sdx == 0 || sdy == 0) {
+                                step_ok = clear_seg(net_id, layer, pu, pv, width);
+                            } else {
+                                const double adx = std::abs(pv.x - pu.x);
+                                const double ady = std::abs(pv.y - pu.y);
+                                const double diag = std::min(adx, ady);
+                                if (std::abs(adx - ady) < 0.05) {
+                                    step_ok = clear_seg(net_id, layer, pu, pv, width);
+                                } else {
+                                    const double sx = pv.x > pu.x ? 1.0 : -1.0;
+                                    const double sy = pv.y > pu.y ? 1.0 : -1.0;
+                                    const Vec2 m1{quantize_01um(pu.x + sx * diag), quantize_01um(pu.y + sy * diag)};
+                                    if (clear_seg(net_id, layer, pu, m1, width) &&
+                                        clear_seg(net_id, layer, m1, pv, width)) {
+                                        step_ok = true;
+                                        bend = 1;
+                                    } else {
+                                        const Vec2 m2{quantize_01um(pv.x - sx * diag), quantize_01um(pv.y - sy * diag)};
+                                        if (clear_seg(net_id, layer, pu, m2, width) &&
+                                            clear_seg(net_id, layer, m2, pv, width)) {
+                                            step_ok = true;
+                                            bend = 2;
+                                        }
+                                    }
+                                }
+                            }
+                            if (!step_ok) continue;
+                            g_cost[v] = cand_g;
+                            prev_node[v] = cur.id;
+                            prev_bend[v] = bend;
+                            open_heap.push({cand_g + heuristic(pv), vid});
+                        }
+                    }
+
+                    if (found_goal < 0) continue;
+
+                    std::vector<int> rev_nodes;
+                    for (int cur = found_goal; cur >= 0; cur = prev_node[static_cast<std::size_t>(cur)])
+                        rev_nodes.push_back(cur);
+                    std::reverse(rev_nodes.begin(), rev_nodes.end());
+
+                    std::vector<Vec2> raw_pts;
+                    raw_pts.push_back(node_pt(rev_nodes.front()));
+                    for (std::size_t ri = 1; ri < rev_nodes.size(); ++ri) {
+                        const Vec2 pa = node_pt(rev_nodes[ri - 1]);
+                        const Vec2 pb = node_pt(rev_nodes[ri]);
+                        const std::uint8_t bend = prev_bend[static_cast<std::size_t>(rev_nodes[ri])];
+                        if (bend != 0) {
+                            const double diag = std::min(std::abs(pb.x - pa.x), std::abs(pb.y - pa.y));
+                            const double sx = pb.x > pa.x ? 1.0 : -1.0;
+                            const double sy = pb.y > pa.y ? 1.0 : -1.0;
+                            const Vec2 mid = (bend == 1)
+                                                 ? Vec2{quantize_01um(pa.x + sx * diag), quantize_01um(pa.y + sy * diag)}
+                                                 : Vec2{quantize_01um(pb.x - sx * diag), quantize_01um(pb.y - sy * diag)};
+                            if (norm(mid - raw_pts.back()) > 0.05) raw_pts.push_back(mid);
+                        }
+                        if (norm(pb - raw_pts.back()) > 0.05) raw_pts.push_back(pb);
+                    }
+                    prune_collinear_pts(raw_pts);
+
+                    for (int pass = 0; pass < 3; ++pass) {
+                        bool shortened = false;
+                        std::vector<Vec2> out;
+                        out.push_back(raw_pts.front());
+                        std::size_t idx = 0;
+                        while (idx + 1 < raw_pts.size()) {
+                            std::size_t best_j = idx + 1;
+                            std::vector<Vec2> best_rep{raw_pts[idx + 1]};
+                            for (std::size_t j = raw_pts.size() - 1; j > idx + 1; --j) {
+                                const Vec2 pa = raw_pts[idx];
+                                const Vec2 pb = raw_pts[j];
+                                if (octilinear_seg(pa, pb)) {
+                                    if (clear_seg(net_id, layer, pa, pb, width)) {
+                                        best_j = j;
+                                        best_rep = {pb};
+                                        shortened = true;
+                                        break;
+                                    }
+                                } else {
+                                    const double diag = std::min(std::abs(pb.x - pa.x), std::abs(pb.y - pa.y));
+                                    const double sx = pb.x > pa.x ? 1.0 : -1.0;
+                                    const double sy = pb.y > pa.y ? 1.0 : -1.0;
+                                    const Vec2 m1{quantize_01um(pa.x + sx * diag), quantize_01um(pa.y + sy * diag)};
+                                    const Vec2 m2{quantize_01um(pb.x - sx * diag), quantize_01um(pb.y - sy * diag)};
+                                    if (clear_seg(net_id, layer, pa, m1, width) &&
+                                        clear_seg(net_id, layer, m1, pb, width)) {
+                                        best_j = j;
+                                        best_rep = {m1, pb};
+                                        shortened = true;
+                                        break;
+                                    }
+                                    if (clear_seg(net_id, layer, pa, m2, width) &&
+                                        clear_seg(net_id, layer, m2, pb, width)) {
+                                        best_j = j;
+                                        best_rep = {m2, pb};
+                                        shortened = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            for (const Vec2& rp : best_rep)
+                                if (norm(rp - out.back()) > 0.05) out.push_back(rp);
+                            idx = best_j;
+                        }
+                        prune_collinear_pts(out);
+                        raw_pts = std::move(out);
+                        if (!shortened) break;
+                    }
+
+                    bool final_ok = raw_pts.size() >= 2;
+                    for (std::size_t k = 0; final_ok && k + 1 < raw_pts.size(); ++k)
+                        if (!clear_seg(net_id, layer, raw_pts[k], raw_pts[k + 1], width)) final_ok = false;
+                    if (!final_ok) continue;
+
+                    nr.wires.push_back({layer, width, raw_pts});
+                    for (std::size_t k = 0; k + 1 < raw_pts.size(); ++k)
+                        dyn.add({net_id, lsp, Shape::capsule(raw_pts[k], raw_pts[k + 1], hw), 0.0});
+                    nr.connections_routed = std::min(nr.connections, nr.connections_routed + 1);
+                    ++total_recovered;
+                    joined_one = true;
+                }
+            }
+            if (!joined_one) break;
+        }
+        if (nr.connections_routed >= nr.connections) nr.issues.clear();
+    }
+    return total_recovered;
+}
+
+double pour_via_pierce_cost(const Board& board, int net_idx, Vec2 pos_dsn_um,
+                            int layer_a, int layer_b, double cost_per_layer) {
+    return kr::foreign_pour_via_pierce_cost(board, net_idx, pos_dsn_um, layer_a, layer_b, cost_per_layer);
+}
+}  // namespace kr::detail

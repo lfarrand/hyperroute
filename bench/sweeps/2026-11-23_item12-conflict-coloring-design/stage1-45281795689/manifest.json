@@ -1,0 +1,903 @@
+{
+  "pr_number": 99,
+  "branch": "t3/item-12-negotiation-parallelism",
+  "head_sha": "3679536a3a884af2d3aa4c942f50fa80a4434b51",
+  "base_sha": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+  "stage1_run": {
+    "workflow": "item12-stage1-screen",
+    "run_id": 45281795689,
+    "url": "https://github.com/lfarrand/hyperroute/actions/runs/45281795689",
+    "conclusion": "success",
+    "validator_exit_code": 0,
+    "validator_status": "SCREEN_NO_ADVANCE",
+    "evidence_errors": [],
+    "offline_replay_matches_hosted_json": true,
+    "offline_replay_matches_hosted_md": true,
+    "pc_qualification_staged": false,
+    "shortlisted_arms": []
+  },
+  "required_ci_run": {
+    "workflow": "ci",
+    "run_id": 45281795756,
+    "url": "https://github.com/lfarrand/hyperroute/actions/runs/45281795756",
+    "conclusion": "success",
+    "required_jobs_passed": 8
+  },
+  "arm_decisions": {
+    "default": {
+      "conflict_color": -1,
+      "role": "control",
+      "decision": "CONTROL_BASELINE_VERIFIED",
+      "matches_full_baselines_on_all_5_boards": true,
+      "new_drc_all_boards": 0,
+      "determinism_1v8": "PASS"
+    },
+    "cc0": {
+      "conflict_color": 0,
+      "role": "candidate",
+      "decision": "DO_NOT_ADVANCE",
+      "new_drc_all_boards": 0,
+      "determinism_1v8": "PASS",
+      "reasons": [
+        "StickHub: KiCad routed -3 vs default",
+        "StickHub: router routed -3 vs default",
+        "StickHub: router per-net loss on +3.3V(+3), /U7D+(+1), Net-(D15-1)(+1)",
+        "StickHub: KiCad per-net loss on +3.3V(+3), /U7D+(+1), Net-(D15-1)(+1)",
+        "interf_u: KiCad routed -7 vs default",
+        "interf_u: router routed -7 vs default",
+        "interf_u: router per-net loss on /MA16(+1), /MD1(+1), /OE-(+1), /PC-A10(+2), /PC-A4(+2), /PC-A5(+1)",
+        "interf_u: KiCad per-net loss on /MA16(+1), /MD1(+1), /OE-(+1), /PC-A10(+2), /PC-A4(+2), /PC-A5(+1)",
+        "coldfire: router per-net loss on /CLKMOD0(+1), /DDAT0(+1), /DDAT2(+1), /DSO(+1), /DSPI_DOUT(+1), /GPT0(+1)",
+        "coldfire: KiCad per-net loss on /CLKMOD0(+1), /DDAT0(+1), /DDAT2(+1), /DSO(+1), /DSPI_DOUT(+1), /GPT0(+1)",
+        "video: conflict-graph budget fallback on 14 passes",
+        "coldfire: total expansions 1.1335x > 1.10x cap",
+        "video: predicted 8w lagged-LPT E_8=1.117x < 5.5x heuristic"
+      ]
+    },
+    "cc1": {
+      "conflict_color": 1,
+      "role": "candidate",
+      "decision": "DO_NOT_ADVANCE",
+      "new_drc_all_boards": 0,
+      "determinism_1v8": "PASS",
+      "reasons": [
+        "StickHub: KiCad routed -6 vs default",
+        "StickHub: router routed -6 vs default",
+        "StickHub: router per-net loss on +1V8(+2), /U1D-(+1), /U3D+(+1), /U3D-(+1), /U5D-(+1)",
+        "StickHub: KiCad per-net loss on +1V8(+2), /U1D-(+1), /U3D+(+1), /U3D-(+1), /U5D-(+1)",
+        "interf_u: KiCad routed -8 vs default",
+        "interf_u: router routed -8 vs default",
+        "interf_u: router per-net loss on /MA13(+1), /MD0(+1), /PC-A1(+2), /PC-A4(+2), /PC-A6(+1), /PC-A8(+2)",
+        "interf_u: KiCad per-net loss on /MA13(+1), /MD0(+1), /PC-A1(+2), /PC-A4(+2), /PC-A6(+1), /PC-A8(+2)",
+        "coldfire: KiCad routed -4 vs default",
+        "coldfire: router routed -4 vs default",
+        "coldfire: router per-net loss on +3.3V(+3), /AN0(+1), /DSPI_DOUT(+1), /DTIN2(+1), /GPT1(+1), /IRQ-3(+2)",
+        "coldfire: KiCad per-net loss on +3.3V(+3), /AN0(+1), /DSPI_DOUT(+1), /DTIN2(+1), /GPT1(+1), /IRQ-3(+2)",
+        "video: conflict-graph budget fallback on 14 passes",
+        "coldfire: total expansions 3.0922x > 1.10x cap",
+        "video: predicted 8w lagged-LPT E_8=1.117x < 5.5x heuristic"
+      ]
+    },
+    "cc2": {
+      "conflict_color": 2,
+      "role": "candidate",
+      "decision": "DO_NOT_ADVANCE",
+      "new_drc_all_boards": 0,
+      "determinism_1v8": "PASS",
+      "reasons": [
+        "StickHub: KiCad routed -6 vs default",
+        "StickHub: router routed -6 vs default",
+        "StickHub: router per-net loss on +1V8(+4), /U3D+(+1), GND(+1)",
+        "StickHub: KiCad per-net loss on +1V8(+4), /U3D+(+1), GND(+1)",
+        "interf_u: KiCad routed -9 vs default",
+        "interf_u: router routed -9 vs default",
+        "interf_u: router per-net loss on /MA16(+1), /MD0(+1), /MD1(+1), /MD2(+1), /PC-A0(+2), /PC-A3(+1)",
+        "interf_u: KiCad per-net loss on /MA16(+1), /MD0(+1), /MD1(+1), /MD2(+1), /PC-A0(+2), /PC-A3(+1)",
+        "coldfire: KiCad routed -10 vs default",
+        "coldfire: router routed -10 vs default",
+        "coldfire: router per-net loss on /BKPT-(+1), /CANRX(+1), /CLKIN/EXTAL(+1), /DSO(+1), /DSPI_DOUT(+1), /DTIN1(+1)",
+        "coldfire: KiCad per-net loss on /BKPT-(+1), /CANRX(+1), /CLKIN/EXTAL(+1), /DSO(+1), /DSPI_DOUT(+1), /DTIN1(+1)",
+        "video: conflict-graph budget fallback on 14 passes",
+        "coldfire: total expansions 1.6607x > 1.10x cap",
+        "video: predicted 8w lagged-LPT E_8=1.117x < 5.5x heuristic"
+      ]
+    },
+    "cc3": {
+      "conflict_color": 3,
+      "role": "candidate",
+      "decision": "DO_NOT_ADVANCE",
+      "new_drc_all_boards": 0,
+      "determinism_1v8": "PASS",
+      "reasons": [
+        "StickHub: KiCad routed -7 vs default",
+        "StickHub: router routed -7 vs default",
+        "StickHub: router per-net loss on /D+(+1), /U2D+(+1), /U5D-(+1), /U6D+(+1), /U7D-(+1), GND(+1)",
+        "StickHub: KiCad per-net loss on /D+(+1), /U2D+(+1), /U5D-(+1), /U6D+(+1), /U7D-(+1), GND(+1)",
+        "interf_u: KiCad routed -6 vs default",
+        "interf_u: router routed -6 vs default",
+        "interf_u: router per-net loss on /CS1-(+1), /MA0(+1), /MA7(+1), /MD7(+1), /PC-A0(+1), /PC-A2(+1)",
+        "interf_u: KiCad per-net loss on /CS1-(+1), /MA0(+1), /MA7(+1), /MD7(+1), /PC-A0(+1), /PC-A2(+1)",
+        "coldfire: KiCad routed -7 vs default",
+        "coldfire: router routed -7 vs default",
+        "coldfire: router per-net loss on /AN0(+1), /CLKIN/EXTAL(+1), /DDAT2(+1), /DSCLK(+1), /DSPI_DOUT(+2), /IRQ-2(+1)",
+        "coldfire: KiCad per-net loss on /AN0(+1), /CLKIN/EXTAL(+1), /DDAT2(+1), /DSCLK(+1), /DSPI_DOUT(+2), /IRQ-2(+1)",
+        "video: conflict-graph budget fallback on 14 passes",
+        "coldfire: total expansions 1.2857x > 1.10x cap",
+        "video: predicted 8w lagged-LPT E_8=1.117x < 5.5x heuristic"
+      ]
+    },
+    "cc4": {
+      "conflict_color": 4,
+      "role": "candidate",
+      "decision": "DO_NOT_ADVANCE",
+      "new_drc_all_boards": 0,
+      "determinism_1v8": "PASS",
+      "reasons": [
+        "StickHub: KiCad routed -6 vs default",
+        "StickHub: router routed -6 vs default",
+        "StickHub: router per-net loss on +1V8(+4), /U1D-(+1), /U2D+(+1)",
+        "StickHub: KiCad per-net loss on +1V8(+4), /U1D-(+1), /U2D+(+1)",
+        "interf_u: KiCad routed -10 vs default",
+        "interf_u: router routed -10 vs default",
+        "interf_u: router per-net loss on /D0(+1), /MA11(+1), /MD2(+1), /PC-A0(+2), /PC-A3(+2), /PC-A5(+1)",
+        "interf_u: KiCad per-net loss on /D0(+1), /MA11(+1), /MD2(+1), /PC-A0(+2), /PC-A3(+2), /PC-A5(+1)",
+        "coldfire: router per-net loss on +3.3V(+2), /CLKIN/EXTAL(+1), /DDAT2(+1), /DTIN1(+1), /DTIN3(+1), /IRQ-3(+1)",
+        "coldfire: KiCad per-net loss on +3.3V(+2), /CLKIN/EXTAL(+1), /DDAT2(+1), /DTIN1(+1), /DTIN3(+1), /IRQ-3(+1)",
+        "video: conflict-graph budget fallback on 14 passes",
+        "video: predicted 8w lagged-LPT E_8=1.117x < 5.5x heuristic"
+      ]
+    }
+  },
+  "committed_files": {
+    "run-context.json": {
+      "bytes": 515,
+      "sha256": "8027c90a136cfecc5f6cbd8cca96418a7262310c681ad861248167f22d890c30"
+    },
+    "stage1-summary.json": {
+      "bytes": 80286,
+      "sha256": "58ef358d5cb2f15759cec9c9cfc03a6d4f714b6e5c8b6ddc774cb3743ff68ee0"
+    },
+    "stage1-summary.md": {
+      "bytes": 13089,
+      "sha256": "76c3e6707013c1ad2fd158bc8e16ffff9c3ca1b070ff3a007a43fef8f0da43ad"
+    },
+    "meta-default.json": {
+      "bytes": 3572,
+      "sha256": "aa759e5e2c73ad66e32053d12fd32b863ae65cca115403ddeacd22a392e592fa"
+    },
+    "determinism-default.json": {
+      "bytes": 724,
+      "sha256": "53a152cce76354e857150ab73936efeeda68fb34ea36f4f9190f72b94ac63f63"
+    },
+    "stage1-default.md": {
+      "bytes": 1926,
+      "sha256": "6c1f0d6578b2bcaa4be72decb56d96105fbd5c63aea15a83e8c9fa704c53e17f"
+    },
+    "meta-cc0.json": {
+      "bytes": 3565,
+      "sha256": "69fa3ceae1f3b5d165ec9ef032b83151fa16d02a9f16a0acb758269664b5f28b"
+    },
+    "determinism-cc0.json": {
+      "bytes": 725,
+      "sha256": "12edb8fcd5101e77f0e775db056a456db101858a4e87a41b394fc11df57640eb"
+    },
+    "stage1-cc0.md": {
+      "bytes": 1864,
+      "sha256": "1580cf08fbc5acd45369b83da08b9c50a0aa0eaca8a46c8e19d9676c9fe6dc29"
+    },
+    "meta-cc1.json": {
+      "bytes": 3565,
+      "sha256": "fd3158170d305e4dd6b657692354679349ef9a1147c5b31973df22f8831e94dd"
+    },
+    "determinism-cc1.json": {
+      "bytes": 726,
+      "sha256": "b325c5d271992cb8407b7319382c4cc178927cd2810efe67b10bd5208891e828"
+    },
+    "stage1-cc1.md": {
+      "bytes": 1865,
+      "sha256": "22aae3a4d6d3d2793a5eb2086b76e2a1686c50a87385c56f9bc30d7e517cbe87"
+    },
+    "meta-cc2.json": {
+      "bytes": 3565,
+      "sha256": "7ef23bc1dd76e04ae1006dcca36ec2e72e166e9d9b3ffdb727b9acf343dabe92"
+    },
+    "determinism-cc2.json": {
+      "bytes": 725,
+      "sha256": "65ea63622b7c19e427af1e1f62d545b0a113976d2d1b68c978234933859e808a"
+    },
+    "stage1-cc2.md": {
+      "bytes": 1863,
+      "sha256": "f7fffcc8d1b110e2fdee88668472d04c76193d6b4149a45d28943cbd682449b4"
+    },
+    "meta-cc3.json": {
+      "bytes": 3565,
+      "sha256": "888dde8f2390a9c4fe6f939fec4573c14d3dc3585359550a490c80382e56206d"
+    },
+    "determinism-cc3.json": {
+      "bytes": 725,
+      "sha256": "25f72aab90cc35fc93c85cac329857dff600a135680bba5b7422adacbee1d1ea"
+    },
+    "stage1-cc3.md": {
+      "bytes": 1862,
+      "sha256": "279b2bb83a5483fed8beac0a23a313ee678406d9567fa430087824f7ac13132d"
+    },
+    "meta-cc4.json": {
+      "bytes": 3565,
+      "sha256": "bc5fbcfce0f8f86525eab812e25c3795c078fbfe421e9968c2c5438882cfd10f"
+    },
+    "determinism-cc4.json": {
+      "bytes": 724,
+      "sha256": "c88811bd37960ad05295801bcc8765c7f4790fb15abf6bb97eaedada128bf2cd"
+    },
+    "stage1-cc4.md": {
+      "bytes": 1867,
+      "sha256": "a5372ded9b9e1085c0c2820df5d1bac117d903e4d1d36883f13e339611f805a4"
+    }
+  },
+  "hosted_artifacts": [
+    {
+      "name": "item12-run-context",
+      "artifact_id": 14871068820,
+      "zip_bytes": 451,
+      "created_at": "2026-11-23T23:10:55Z",
+      "files": {
+        "run-context.json": {
+          "bytes": 515,
+          "sha256": "8027c90a136cfecc5f6cbd8cca96418a7262310c681ad861248167f22d890c30"
+        }
+      }
+    },
+    {
+      "name": "item12-router",
+      "artifact_id": 14871841984,
+      "zip_bytes": 702397,
+      "created_at": "2026-11-23T23:10:56Z",
+      "files": {
+        "hyperroute": {
+          "bytes": 1458568,
+          "sha256": "91f9bc67afe9d507974ef603328105e10bee35cad1fa93afc90968b76f1dba17"
+        }
+      }
+    },
+    {
+      "name": "item12-stage1-default",
+      "artifact_id": 14872323322,
+      "zip_bytes": 1258941,
+      "created_at": "2026-11-23T23:23:33Z",
+      "files": {
+        "determinism-default.json": {
+          "bytes": 724,
+          "sha256": "53a152cce76354e857150ab73936efeeda68fb34ea36f4f9190f72b94ac63f63"
+        },
+        "meta-default.json": {
+          "bytes": 3572,
+          "sha256": "aa759e5e2c73ad66e32053d12fd32b863ae65cca115403ddeacd22a392e592fa"
+        },
+        "stage1-default.json": {
+          "bytes": 6179202,
+          "sha256": "e7c85ba63d3d90275dd65243777f61ca4cae362134dffaecaaf8bf11a411bba9"
+        },
+        "stage1-default.md": {
+          "bytes": 1926,
+          "sha256": "6c1f0d6578b2bcaa4be72decb56d96105fbd5c63aea15a83e8c9fa704c53e17f"
+        },
+        "stage1-out/default/interf_u.route.json": {
+          "bytes": 268923,
+          "sha256": "cf6f2f6f839c8328912961c48129033d15598ce93de19dcda22dd9fc366f01d6"
+        },
+        "stage1-out/default/interf_u.routed.drc.json": {
+          "bytes": 2814,
+          "sha256": "45b5c246b67b9f39952117ef748945a6e4b00001c9e9a2f3b3fc3da6782fdf49"
+        },
+        "stage1-out/default/interf_u.ses": {
+          "bytes": 40702,
+          "sha256": "39659d734eb9f66e3cb7dcc1ac419762a84351148a0c0950e9265dd4547dc4a8"
+        },
+        "stage1-out/default/interf_u.unrouted.drc.json": {
+          "bytes": 157333,
+          "sha256": "b9d5ad1985044da82e9bdf50ec131080ae1059bca7c7aef952fd9d78cb7f50b9"
+        },
+        "stage1-out/default/kit-dev-coldfire-xilinx_5213.route.json": {
+          "bytes": 384673,
+          "sha256": "7214ffecc0d728effe5d06927833f5d3f4466332e90dbae1c021a15ca1d94d93"
+        },
+        "stage1-out/default/kit-dev-coldfire-xilinx_5213.routed.drc.json": {
+          "bytes": 14574,
+          "sha256": "63cea1e39475c6938b8ffb85d7730c12e5b38708d2179c778556bb1fc6a81f76"
+        },
+        "stage1-out/default/kit-dev-coldfire-xilinx_5213.ses": {
+          "bytes": 99207,
+          "sha256": "f9e47e54b8657a2eb37a86915695d374431ce4b28c55857274e52f581cd76f47"
+        },
+        "stage1-out/default/kit-dev-coldfire-xilinx_5213.unrouted.drc.json": {
+          "bytes": 401597,
+          "sha256": "f002130c1678993baa242c4b2a83d896518f62fddd02113ba5570933a9943db0"
+        },
+        "stage1-out/default/pic_programmer.route.json": {
+          "bytes": 66850,
+          "sha256": "bdaf69f62f3264e78244283e57dd24d3c0993090beb6436eb0f6715030d2b3cb"
+        },
+        "stage1-out/default/pic_programmer.routed.drc.json": {
+          "bytes": 909,
+          "sha256": "94efd1fe81c0185090cd8432261c2d599ca3cd68cc7a257d77e2adf019ae5b5d"
+        },
+        "stage1-out/default/pic_programmer.ses": {
+          "bytes": 14755,
+          "sha256": "a637a27bf6527fa014942184573693142809204b5a0778dedd5b7084644c4859"
+        },
+        "stage1-out/default/pic_programmer.unrouted.drc.json": {
+          "bytes": 98676,
+          "sha256": "d48be8f7a7e2928bda88edf59798af323aa954a9d6964ee7626f96a5e3160fd4"
+        },
+        "stage1-out/default/StickHub.route.json": {
+          "bytes": 164486,
+          "sha256": "52290bb5a346300184fa1646c70911c12d7ff26f3c05db24c046b7f837d61286"
+        },
+        "stage1-out/default/StickHub.routed.drc.json": {
+          "bytes": 2962,
+          "sha256": "9b30872be01e650564cab207b180e40f432ff67fa5e6e879f053bcacdf6b9c88"
+        },
+        "stage1-out/default/StickHub.ses": {
+          "bytes": 25917,
+          "sha256": "d089c233bb715aba3a5e6d60d0c5a3c0db07d4addfe59fd94b4fe4e78848669c"
+        },
+        "stage1-out/default/StickHub.unrouted.drc.json": {
+          "bytes": 180055,
+          "sha256": "ff317f4f68cc631fa1db57221120386acb45b98a5d8df27689718de0d5ef3d7d"
+        },
+        "stage1-out/default/video.route.json": {
+          "bytes": 1004656,
+          "sha256": "009a20bcc941745d616f395b6b2b723d476617d3e11c33774471411394e2f0a4"
+        },
+        "stage1-out/default/video.routed.drc.json": {
+          "bytes": 90560,
+          "sha256": "58aa75b4c082211a3a6ab869f6f30682332e4c0826bde9bb448161fd47929be6"
+        },
+        "stage1-out/default/video.ses": {
+          "bytes": 245191,
+          "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569"
+        },
+        "stage1-out/default/video.unrouted.drc.json": {
+          "bytes": 397196,
+          "sha256": "10d6fc1c341a356a531f6b953bff7a362cd51747df9f81c7f83aa08d86963ae1"
+        }
+      }
+    },
+    {
+      "name": "item12-stage1-cc0",
+      "artifact_id": 14874090437,
+      "zip_bytes": 1304569,
+      "created_at": "2026-11-23T23:30:16Z",
+      "files": {
+        "determinism-cc0.json": {
+          "bytes": 725,
+          "sha256": "12edb8fcd5101e77f0e775db056a456db101858a4e87a41b394fc11df57640eb"
+        },
+        "meta-cc0.json": {
+          "bytes": 3565,
+          "sha256": "69fa3ceae1f3b5d165ec9ef032b83151fa16d02a9f16a0acb758269664b5f28b"
+        },
+        "stage1-cc0.json": {
+          "bytes": 6357415,
+          "sha256": "2968db85a4c8107fbec3d0701e77403cdf62be0dc14ba5901a3a82409cb5e287"
+        },
+        "stage1-cc0.md": {
+          "bytes": 1864,
+          "sha256": "1580cf08fbc5acd45369b83da08b9c50a0aa0eaca8a46c8e19d9676c9fe6dc29"
+        },
+        "stage1-out/cc0/interf_u.route.json": {
+          "bytes": 334435,
+          "sha256": "08a25f61faf6fbfd05be1f28c8f9c32c5d7f16693ae225c29772355029591b90"
+        },
+        "stage1-out/cc0/interf_u.routed.drc.json": {
+          "bytes": 8308,
+          "sha256": "80393e5a2d0e91aaea65fa14d957bec44f32bbd620f56db367d84e0e54708b9d"
+        },
+        "stage1-out/cc0/interf_u.ses": {
+          "bytes": 38242,
+          "sha256": "e47fa076e10e724dd77b9c5288e2325a8b5ec25a4cb3fe661fb342c4408c1bad"
+        },
+        "stage1-out/cc0/interf_u.unrouted.drc.json": {
+          "bytes": 157333,
+          "sha256": "00a6c4f97fb540a96e25e689a74e77a5c408487d0d9b8db34501d042538ad3ab"
+        },
+        "stage1-out/cc0/kit-dev-coldfire-xilinx_5213.route.json": {
+          "bytes": 407136,
+          "sha256": "f4e7c6abec6d71565a67f65832a24de023e7038759ce6b0254fc68afc9581dea"
+        },
+        "stage1-out/cc0/kit-dev-coldfire-xilinx_5213.routed.drc.json": {
+          "bytes": 12987,
+          "sha256": "5cd0cf5d80e3a6791d6b33226a8b2a20bd8b9bfe523add508b540a3d3579aee1"
+        },
+        "stage1-out/cc0/kit-dev-coldfire-xilinx_5213.ses": {
+          "bytes": 100558,
+          "sha256": "0ddc93bc955ac21cb9317c145544bea972f558fa0ac0225401ac5a4e0582c64b"
+        },
+        "stage1-out/cc0/kit-dev-coldfire-xilinx_5213.unrouted.drc.json": {
+          "bytes": 401597,
+          "sha256": "75b95518fdee913388162b2aba3ba8c8ce2edac52327d9912cbf4f7e5616cecf"
+        },
+        "stage1-out/cc0/pic_programmer.route.json": {
+          "bytes": 63743,
+          "sha256": "0ce3be5408b934620d42b0cdc97a8c465ebfe4d5f1cb320f5c0dfc44d328cdbb"
+        },
+        "stage1-out/cc0/pic_programmer.routed.drc.json": {
+          "bytes": 909,
+          "sha256": "2c8bc71ad9c2c2f260acdebaa1773d28456c0383945f2e898a8749bd89dbd739"
+        },
+        "stage1-out/cc0/pic_programmer.ses": {
+          "bytes": 15088,
+          "sha256": "314e0690098c3a2f249da829a45d9096a19fdaa310f95c2a71decd74d72b3d1d"
+        },
+        "stage1-out/cc0/pic_programmer.unrouted.drc.json": {
+          "bytes": 98676,
+          "sha256": "254e046571c750391c9668ddbfb15690d46d4cffccbf8a45c7c506c7cc22b488"
+        },
+        "stage1-out/cc0/StickHub.route.json": {
+          "bytes": 116078,
+          "sha256": "b4c58ceb01d735234acb7b8dd7f938e8692b10fe9bb38a31c805b4eadacfb010"
+        },
+        "stage1-out/cc0/StickHub.routed.drc.json": {
+          "bytes": 5361,
+          "sha256": "3802441bec186a20cf3f138b09e95b7092d947173d85fb8c72f01eb710b176dc"
+        },
+        "stage1-out/cc0/StickHub.ses": {
+          "bytes": 25712,
+          "sha256": "6d580d53b41a570dd9bb96a821867f2200910152f036e112a14c25d9975e0f65"
+        },
+        "stage1-out/cc0/StickHub.unrouted.drc.json": {
+          "bytes": 180055,
+          "sha256": "d5ed2d79a5eb3c27c67b872af4ab95de6f5bdcc63571aef5b096fc64163a2390"
+        },
+        "stage1-out/cc0/video.route.json": {
+          "bytes": 1004271,
+          "sha256": "c1a7ec2ee3fcb58aaa59c28b3efa2db4637369e5d3c75142564829eb4ac73c5b"
+        },
+        "stage1-out/cc0/video.routed.drc.json": {
+          "bytes": 90560,
+          "sha256": "278cd3339984fbde714aedef33fd8859493478f8a48cd9894c67429fbf19a8e2"
+        },
+        "stage1-out/cc0/video.ses": {
+          "bytes": 245191,
+          "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569"
+        },
+        "stage1-out/cc0/video.unrouted.drc.json": {
+          "bytes": 397220,
+          "sha256": "fdae1923b2131fbabb6d1016c0c4bd04a646fcc6d9c565e48384a27b1369ecbf"
+        }
+      }
+    },
+    {
+      "name": "item12-stage1-cc1",
+      "artifact_id": 14871864748,
+      "zip_bytes": 2028430,
+      "created_at": "2026-11-23T23:31:12Z",
+      "files": {
+        "determinism-cc1.json": {
+          "bytes": 726,
+          "sha256": "b325c5d271992cb8407b7319382c4cc178927cd2810efe67b10bd5208891e828"
+        },
+        "meta-cc1.json": {
+          "bytes": 3565,
+          "sha256": "fd3158170d305e4dd6b657692354679349ef9a1147c5b31973df22f8831e94dd"
+        },
+        "stage1-cc1.json": {
+          "bytes": 11035148,
+          "sha256": "8e27afc5e90b7705672c53067c2dd7d988f4f2553eb3e18ad27063c067693886"
+        },
+        "stage1-cc1.md": {
+          "bytes": 1865,
+          "sha256": "22aae3a4d6d3d2793a5eb2086b76e2a1686c50a87385c56f9bc30d7e517cbe87"
+        },
+        "stage1-out/cc1/interf_u.route.json": {
+          "bytes": 637834,
+          "sha256": "ea7eb2aaaf0a7c12c6167fb388daca32f5031ff66f40c8e088d35858ee08a8c7"
+        },
+        "stage1-out/cc1/interf_u.routed.drc.json": {
+          "bytes": 9111,
+          "sha256": "29537927e20358d5507d6feb2555d633c4a2093bad450b14c7001be8f81f3bdb"
+        },
+        "stage1-out/cc1/interf_u.ses": {
+          "bytes": 40526,
+          "sha256": "f13115fda2c7ca2a67953ae0be48f47852adf6b62155db1c081e0467973f239e"
+        },
+        "stage1-out/cc1/interf_u.unrouted.drc.json": {
+          "bytes": 157333,
+          "sha256": "32b51a231c64f05c88ddcf2688a9c6833b42c62fd6a67f05d55bc40324e7e5b9"
+        },
+        "stage1-out/cc1/kit-dev-coldfire-xilinx_5213.route.json": {
+          "bytes": 1254398,
+          "sha256": "8766684fb9f610a3052aeff66bb559105c279071b3dc70aa5f90c2a4634a11c4"
+        },
+        "stage1-out/cc1/kit-dev-coldfire-xilinx_5213.routed.drc.json": {
+          "bytes": 17837,
+          "sha256": "a4d371991d92e394fbf3b0695380d143644d9257858de0067b12de1e507e2d71"
+        },
+        "stage1-out/cc1/kit-dev-coldfire-xilinx_5213.ses": {
+          "bytes": 103727,
+          "sha256": "84afa192f8dc5562ab9ac11cd35e321cdddfc2bb73082f669ee24f33cce80cc7"
+        },
+        "stage1-out/cc1/kit-dev-coldfire-xilinx_5213.unrouted.drc.json": {
+          "bytes": 401597,
+          "sha256": "acee48bd74b568ea225fa2e7661a9761f37ebee2dbf8224a5a4b27d3bf625ccd"
+        },
+        "stage1-out/cc1/pic_programmer.route.json": {
+          "bytes": 106704,
+          "sha256": "ae579ae5c1d9ba1e2b98707b56de31103b94da6005959691b9f3b57e137e7eab"
+        },
+        "stage1-out/cc1/pic_programmer.routed.drc.json": {
+          "bytes": 909,
+          "sha256": "c906b0e6809cb9e28b1b9e207e170b0ffdf93b1f3aadcb2d2e33d4b4d1d1dcf8"
+        },
+        "stage1-out/cc1/pic_programmer.ses": {
+          "bytes": 15032,
+          "sha256": "81b6853ca5fd6aad46a42a9497ba6fd6ac8fb1219b4d24b7daaa98050842d834"
+        },
+        "stage1-out/cc1/pic_programmer.unrouted.drc.json": {
+          "bytes": 98676,
+          "sha256": "a36542b0ca14ca0cf5ab49c966c7d24185e84c70b903ca85a8ae42c02c1f4fda"
+        },
+        "stage1-out/cc1/StickHub.route.json": {
+          "bytes": 315370,
+          "sha256": "6926a8b257f9e1950aec0aa31c71afdb31fe57d59db47d6807a00d49d5a0b786"
+        },
+        "stage1-out/cc1/StickHub.routed.drc.json": {
+          "bytes": 7733,
+          "sha256": "f1beb265436e0c3f4ffb9cd8e27e76e02e76a14fd8aedc7233a4b7b8e5349b81"
+        },
+        "stage1-out/cc1/StickHub.ses": {
+          "bytes": 25634,
+          "sha256": "70cb84784401d19c83a36f5d2e064c066d4cdd01e07e0e86e8ed16075a58a2ee"
+        },
+        "stage1-out/cc1/StickHub.unrouted.drc.json": {
+          "bytes": 180055,
+          "sha256": "dc925f5f7cd6b9a89719cbbd650c2f87e5ef9b4c959c51dec1fa881e7252a8ce"
+        },
+        "stage1-out/cc1/video.route.json": {
+          "bytes": 1004270,
+          "sha256": "c765940d7a0c1fc23d42488bd0733e37867ceaae7a11fdd9c69ff6f5d161fc4f"
+        },
+        "stage1-out/cc1/video.routed.drc.json": {
+          "bytes": 90543,
+          "sha256": "89f66d7fb714d8eb74fad0877fef603611581c644cd9690fa7cbbadc3312fbb4"
+        },
+        "stage1-out/cc1/video.ses": {
+          "bytes": 245191,
+          "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569"
+        },
+        "stage1-out/cc1/video.unrouted.drc.json": {
+          "bytes": 397202,
+          "sha256": "fcc8a720b93cbfbe248f457f9cb47a052ca3b9336163742d807a48b29ac6c01d"
+        }
+      }
+    },
+    {
+      "name": "item12-stage1-cc2",
+      "artifact_id": 14873845269,
+      "zip_bytes": 1532288,
+      "created_at": "2026-11-23T23:27:32Z",
+      "files": {
+        "determinism-cc2.json": {
+          "bytes": 725,
+          "sha256": "65ea63622b7c19e427af1e1f62d545b0a113976d2d1b68c978234933859e808a"
+        },
+        "meta-cc2.json": {
+          "bytes": 3565,
+          "sha256": "7ef23bc1dd76e04ae1006dcca36ec2e72e166e9d9b3ffdb727b9acf343dabe92"
+        },
+        "stage1-cc2.json": {
+          "bytes": 7768215,
+          "sha256": "8a205276fdbae0e55dc778505d04414fa1f31bc68b35f91993b1e9869a89fdcf"
+        },
+        "stage1-cc2.md": {
+          "bytes": 1863,
+          "sha256": "f7fffcc8d1b110e2fdee88668472d04c76193d6b4149a45d28943cbd682449b4"
+        },
+        "stage1-out/cc2/interf_u.route.json": {
+          "bytes": 457297,
+          "sha256": "79d18944edf0918c3ac6efca1577cb3083ec50d51d83e0903af21ef9a31d93c2"
+        },
+        "stage1-out/cc2/interf_u.routed.drc.json": {
+          "bytes": 9881,
+          "sha256": "e87ea6323cb96a83165c91ac7008642a9418cd8fd1e5aed34c6b956defb69f45"
+        },
+        "stage1-out/cc2/interf_u.ses": {
+          "bytes": 41745,
+          "sha256": "18aceffc1e09e0f992bd18d3a2a10f9bd7b6098caa255682df76bcc5c88257a3"
+        },
+        "stage1-out/cc2/interf_u.unrouted.drc.json": {
+          "bytes": 157333,
+          "sha256": "f758e1c2341f808103b2d2a0cb81159d0601af921752bcb841c96100e4bf3108"
+        },
+        "stage1-out/cc2/kit-dev-coldfire-xilinx_5213.route.json": {
+          "bytes": 650998,
+          "sha256": "9822246b96bb96079ce1af5cbba9255f39929823bfc7948389f1b24a6b30d90d"
+        },
+        "stage1-out/cc2/kit-dev-coldfire-xilinx_5213.routed.drc.json": {
+          "bytes": 22710,
+          "sha256": "c7a1980124e69ab3dc819879c73c309eeabaceec22f392faa071bdff7687dc2e"
+        },
+        "stage1-out/cc2/kit-dev-coldfire-xilinx_5213.ses": {
+          "bytes": 94614,
+          "sha256": "c7d35b7f9a9d5b777287c95ba9176dc1a3f5ac2f0cd14c02cd13163062c46750"
+        },
+        "stage1-out/cc2/kit-dev-coldfire-xilinx_5213.unrouted.drc.json": {
+          "bytes": 401597,
+          "sha256": "bb34ec1fb4fe53aa98d5da05f3f2874ac94aaa05386e9f75308d942fe95620dc"
+        },
+        "stage1-out/cc2/pic_programmer.route.json": {
+          "bytes": 81445,
+          "sha256": "d43d069a898a2bdb259c411d306fe6c63c79df1ebdcc1012c905dd34f57adc4d"
+        },
+        "stage1-out/cc2/pic_programmer.routed.drc.json": {
+          "bytes": 909,
+          "sha256": "cf75998b3be20db7fad5ec5f2658562f6a71812eab8e2d3ca6a8498fd7058ec8"
+        },
+        "stage1-out/cc2/pic_programmer.ses": {
+          "bytes": 14562,
+          "sha256": "79e0317e9bebf15068943bf526599f689912e109db2d89d46332fa66c63857c9"
+        },
+        "stage1-out/cc2/pic_programmer.unrouted.drc.json": {
+          "bytes": 98676,
+          "sha256": "bcb98840d6441a5d2961e60c6dffd83d0104a36ad8f108a258a45728d30cf556"
+        },
+        "stage1-out/cc2/StickHub.route.json": {
+          "bytes": 151251,
+          "sha256": "2185ee220012d406068f9e1ee6403826a76dcb382efca7177543aeba6450e9fc"
+        },
+        "stage1-out/cc2/StickHub.routed.drc.json": {
+          "bytes": 7742,
+          "sha256": "30c488037dc99b9b78373ea14af221d1bd75cc5ccd8d98f3160a78949fb57944"
+        },
+        "stage1-out/cc2/StickHub.ses": {
+          "bytes": 26879,
+          "sha256": "e586d1490205ce03e3c9d33880abc8d397458fccaab3e7446ecacc8ac0869899"
+        },
+        "stage1-out/cc2/StickHub.unrouted.drc.json": {
+          "bytes": 180055,
+          "sha256": "a4f67b9badf18661742214cf935360eac2db31ca835263b2715dace63d0952ab"
+        },
+        "stage1-out/cc2/video.route.json": {
+          "bytes": 1004270,
+          "sha256": "82c11b4a0f99be00751116f8e69a0803aeb985320c4a5b508ea043cb72d57e26"
+        },
+        "stage1-out/cc2/video.routed.drc.json": {
+          "bytes": 90530,
+          "sha256": "46a1fa4d9d214ad396069c26357231bab912f523d138838289bb2c895c9fd152"
+        },
+        "stage1-out/cc2/video.ses": {
+          "bytes": 245191,
+          "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569"
+        },
+        "stage1-out/cc2/video.unrouted.drc.json": {
+          "bytes": 397202,
+          "sha256": "2af9e7d3d04cb9b48516f608c0662270ab6128cad5a66f7ee41ec2e351dc344f"
+        }
+      }
+    },
+    {
+      "name": "item12-stage1-cc3",
+      "artifact_id": 14872814079,
+      "zip_bytes": 1298874,
+      "created_at": "2026-11-23T23:26:55Z",
+      "files": {
+        "determinism-cc3.json": {
+          "bytes": 725,
+          "sha256": "25f72aab90cc35fc93c85cac329857dff600a135680bba5b7422adacbee1d1ea"
+        },
+        "meta-cc3.json": {
+          "bytes": 3565,
+          "sha256": "888dde8f2390a9c4fe6f939fec4573c14d3dc3585359550a490c80382e56206d"
+        },
+        "stage1-cc3.json": {
+          "bytes": 6256592,
+          "sha256": "fc8dee5e7f6074b3d3aa0296127dceaa50b827bf1997ae9a613b2cad31d244eb"
+        },
+        "stage1-cc3.md": {
+          "bytes": 1862,
+          "sha256": "279b2bb83a5483fed8beac0a23a313ee678406d9567fa430087824f7ac13132d"
+        },
+        "stage1-out/cc3/interf_u.route.json": {
+          "bytes": 225521,
+          "sha256": "b6d8c6abc36c1290fd4c1bfe379fd3eb7790766fe74ab3ba1166868f42d58809"
+        },
+        "stage1-out/cc3/interf_u.routed.drc.json": {
+          "bytes": 7529,
+          "sha256": "8630a1d8f4383164595d602f3130771135cd30528afe9aa3360b0642ca9244b0"
+        },
+        "stage1-out/cc3/interf_u.ses": {
+          "bytes": 41850,
+          "sha256": "8fd2141725f311d771c2f7ca3845d6e5fdb1ef578f3806efe4c65911c322ba00"
+        },
+        "stage1-out/cc3/interf_u.unrouted.drc.json": {
+          "bytes": 157333,
+          "sha256": "02408ddd085a17d0da101461a8aaeb39b56a4e4503ca6d2b0f14e42c21cb0706"
+        },
+        "stage1-out/cc3/kit-dev-coldfire-xilinx_5213.route.json": {
+          "bytes": 501535,
+          "sha256": "2d092acb025d02d0fac03cc2260e6af7c654cfcb1f5b09dce9ed1317d96720b9"
+        },
+        "stage1-out/cc3/kit-dev-coldfire-xilinx_5213.routed.drc.json": {
+          "bytes": 20276,
+          "sha256": "de277a45841d6bd3a6f39fbe3da0959bfcff51f0b089c1cf571e2803c724c4c5"
+        },
+        "stage1-out/cc3/kit-dev-coldfire-xilinx_5213.ses": {
+          "bytes": 96172,
+          "sha256": "d7a2ce83a5953a1ede1589d92499f962cf8c5ed79cc9ff22409b5eb0d32e0a0a"
+        },
+        "stage1-out/cc3/kit-dev-coldfire-xilinx_5213.unrouted.drc.json": {
+          "bytes": 401597,
+          "sha256": "e9b0f7bceb2d9786c305739327403bd19614e7c325d2641daec8f70437353083"
+        },
+        "stage1-out/cc3/pic_programmer.route.json": {
+          "bytes": 55233,
+          "sha256": "f7b100a9225da069c845454a8a2706adfbbfc9fdd339cefd2bf4ff583b915d4b"
+        },
+        "stage1-out/cc3/pic_programmer.routed.drc.json": {
+          "bytes": 909,
+          "sha256": "a08e1875db48b249a67b9dfaa381471c6c97c570fbb162f130f1bb8ec12f5bf7"
+        },
+        "stage1-out/cc3/pic_programmer.ses": {
+          "bytes": 14600,
+          "sha256": "a64c1c81026bea1eeec4023fc668295515239cdd27dd0905cb0377a0c30725d4"
+        },
+        "stage1-out/cc3/pic_programmer.unrouted.drc.json": {
+          "bytes": 98676,
+          "sha256": "acc6d63b652f500ff49b04e58ab1cbea60a3940e08dbe2961a8e1cd996e5a76a"
+        },
+        "stage1-out/cc3/StickHub.route.json": {
+          "bytes": 104929,
+          "sha256": "d28fadb18f821cb680c132f20cddc26d10e87e697f5d6795ebc762d212d51285"
+        },
+        "stage1-out/cc3/StickHub.routed.drc.json": {
+          "bytes": 8517,
+          "sha256": "68bfec0942cf0b3141852b172c07fde700859cbe0e576a394417d4bcdc31fa59"
+        },
+        "stage1-out/cc3/StickHub.ses": {
+          "bytes": 24541,
+          "sha256": "fda4a1469debbe1cea5063ba619e8748e0ccdda2fbb09afedde51725f43855e8"
+        },
+        "stage1-out/cc3/StickHub.unrouted.drc.json": {
+          "bytes": 180055,
+          "sha256": "aa1ad944b31a73f2e617c9ffe70f15ead7bce392db2de6decae39bb9b7177b97"
+        },
+        "stage1-out/cc3/video.route.json": {
+          "bytes": 1004263,
+          "sha256": "6884beeacd7bcdf590f65c406495186a5c6788b7a98871aba0d62e58dfbe2004"
+        },
+        "stage1-out/cc3/video.routed.drc.json": {
+          "bytes": 90559,
+          "sha256": "cf854e6b8f90058b90c1ab78cccdc5793d7082537823d80ee3ac5cfdec20096f"
+        },
+        "stage1-out/cc3/video.ses": {
+          "bytes": 245191,
+          "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569"
+        },
+        "stage1-out/cc3/video.unrouted.drc.json": {
+          "bytes": 397208,
+          "sha256": "cec41634a952255068b819ea0e81395dd6b8adec4372ea75a517cd3e5513e9c1"
+        }
+      }
+    },
+    {
+      "name": "item12-stage1-cc4",
+      "artifact_id": 14874040924,
+      "zip_bytes": 1214891,
+      "created_at": "2026-11-23T23:33:08Z",
+      "files": {
+        "determinism-cc4.json": {
+          "bytes": 724,
+          "sha256": "c88811bd37960ad05295801bcc8765c7f4790fb15abf6bb97eaedada128bf2cd"
+        },
+        "meta-cc4.json": {
+          "bytes": 3565,
+          "sha256": "bc5fbcfce0f8f86525eab812e25c3795c078fbfe421e9968c2c5438882cfd10f"
+        },
+        "stage1-cc4.json": {
+          "bytes": 5807517,
+          "sha256": "d62a244a94a1bc2367cdb5b15f51fc98f926ec94cdd481c0b33a4aca8cd323cf"
+        },
+        "stage1-cc4.md": {
+          "bytes": 1867,
+          "sha256": "a5372ded9b9e1085c0c2820df5d1bac117d903e4d1d36883f13e339611f805a4"
+        },
+        "stage1-out/cc4/interf_u.route.json": {
+          "bytes": 217695,
+          "sha256": "a50c335ec48de3769d4c3902096eeca9ad09eb874cda1c48001bd731bb8a2cbd"
+        },
+        "stage1-out/cc4/interf_u.routed.drc.json": {
+          "bytes": 10717,
+          "sha256": "4cda3eeb22dd3a7ac5abcfee13543f252c4448da7e9f5449a261edeb7cd2322d"
+        },
+        "stage1-out/cc4/interf_u.ses": {
+          "bytes": 44545,
+          "sha256": "416054ca800cf1eaafe76094ab44b22e5ac87523a874a271963445fe259ef29c"
+        },
+        "stage1-out/cc4/interf_u.unrouted.drc.json": {
+          "bytes": 157333,
+          "sha256": "479a7c0f799772b79b0914c0a0dbf5d57c63e7da2698b16cf89db3ec5a06a07e"
+        },
+        "stage1-out/cc4/kit-dev-coldfire-xilinx_5213.route.json": {
+          "bytes": 346194,
+          "sha256": "bdea9944db77080b3dbfff4213155023fe0d2221fcf050a8fbb36c7915cf0ac9"
+        },
+        "stage1-out/cc4/kit-dev-coldfire-xilinx_5213.routed.drc.json": {
+          "bytes": 14606,
+          "sha256": "15c675521a9680f90562a6141781c31a45312ffb8b6658e89b47af3bf020b132"
+        },
+        "stage1-out/cc4/kit-dev-coldfire-xilinx_5213.ses": {
+          "bytes": 100121,
+          "sha256": "e04e3245d45babecc86161ab099c1244fe17d82a0b5380e920d58b1fa236a27b"
+        },
+        "stage1-out/cc4/kit-dev-coldfire-xilinx_5213.unrouted.drc.json": {
+          "bytes": 401597,
+          "sha256": "710a44613b0e3659aea3dbc7f4b985887ae92a019e472c82fc4bcc86794305a8"
+        },
+        "stage1-out/cc4/pic_programmer.route.json": {
+          "bytes": 57178,
+          "sha256": "b407e28ed762938b43814fb96c333d0874f1f7c2d0311dbe1730d0e2359084b2"
+        },
+        "stage1-out/cc4/pic_programmer.routed.drc.json": {
+          "bytes": 909,
+          "sha256": "2056c46434f38b2b742f93071fe33060a2a0e388fb79ae460263d9d9e4617fd6"
+        },
+        "stage1-out/cc4/pic_programmer.ses": {
+          "bytes": 14941,
+          "sha256": "1ed21e79ff8ec92b262a40c0182da06331ff79d5d6c6a465e464d0dab3ab152d"
+        },
+        "stage1-out/cc4/pic_programmer.unrouted.drc.json": {
+          "bytes": 98676,
+          "sha256": "a665263f04e9896e288c38d8fb3ea17f721f0ba57504dbc28eb5ec5be3b8e30d"
+        },
+        "stage1-out/cc4/StickHub.route.json": {
+          "bytes": 143990,
+          "sha256": "162d08138508f59a01d9a505d764aae27baf2e0b889caeb5e0ebc69f7821352d"
+        },
+        "stage1-out/cc4/StickHub.routed.drc.json": {
+          "bytes": 7735,
+          "sha256": "35034fbfc0bc3594ca755126617d0075048798684bddf7fd9612d4c21b437fbe"
+        },
+        "stage1-out/cc4/StickHub.ses": {
+          "bytes": 24843,
+          "sha256": "fe6b96091ebe6904dc983d21d2768187c70756ca8cf4f37bddafe2ca6e770faa"
+        },
+        "stage1-out/cc4/StickHub.unrouted.drc.json": {
+          "bytes": 180055,
+          "sha256": "25c8cd17506625cd7956d0e7cd461d62c54dd9f38c49a1e6cb21d7d2f78baeac"
+        },
+        "stage1-out/cc4/video.route.json": {
+          "bytes": 1004275,
+          "sha256": "05eb6cdde7be1f0fda752d3a4828117b2b161506df09f49f37dc0e9b793251b0"
+        },
+        "stage1-out/cc4/video.routed.drc.json": {
+          "bytes": 90546,
+          "sha256": "5c442bb5760bff57a8db8985876a1e787ff84d2893fc6694e93d2c90db4cbcb6"
+        },
+        "stage1-out/cc4/video.ses": {
+          "bytes": 245191,
+          "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569"
+        },
+        "stage1-out/cc4/video.unrouted.drc.json": {
+          "bytes": 397202,
+          "sha256": "18ed09a5a321bcdadf07140944c180ad6dda13d95cdeabce3d857b719bc7010c"
+        }
+      }
+    },
+    {
+      "name": "item12-stage1-summary",
+      "artifact_id": 14873362013,
+      "zip_bytes": 12042,
+      "created_at": "2026-11-23T23:35:39Z",
+      "files": {
+        "stage1-summary.json": {
+          "bytes": 80286,
+          "sha256": "58ef358d5cb2f15759cec9c9cfc03a6d4f714b6e5c8b6ddc774cb3743ff68ee0"
+        },
+        "stage1-summary.md": {
+          "bytes": 13089,
+          "sha256": "76c3e6707013c1ad2fd158bc8e16ffff9c3ca1b070ff3a007a43fef8f0da43ad"
+        }
+      }
+    }
+  ]
+}

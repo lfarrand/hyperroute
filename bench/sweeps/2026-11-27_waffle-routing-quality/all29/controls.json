@@ -1,0 +1,148 @@
+[
+  {
+    "board": "flat_hierarchy",
+    "option": "viaMinimize",
+    "disabled": {
+      "status": "scored",
+      "connections": 127,
+      "routed": 127,
+      "unconnected": 0,
+      "percent": 100.0,
+      "off_board": 0,
+      "tracks": 340,
+      "track_mm": 1979.9,
+      "vias": 13,
+      "new_drc": 0,
+      "new_types": {}
+    },
+    "enabled": {
+      "status": "scored",
+      "connections": 127,
+      "routed": 127,
+      "unconnected": 0,
+      "percent": 100.0,
+      "off_board": 0,
+      "tracks": 323,
+      "track_mm": 1993.8,
+      "vias": 8,
+      "new_drc": 0,
+      "new_types": {},
+      "waffle_requested": 127,
+      "waffle_reported_routed": 127,
+      "declared_pairs": 0,
+      "strategy": null
+    }
+  },
+  {
+    "board": "interf_u",
+    "option": "shove",
+    "disabled": {
+      "status": "scored",
+      "connections": 200,
+      "routed": 186,
+      "unconnected": 14,
+      "percent": 93.0,
+      "off_board": 0,
+      "tracks": 874,
+      "track_mm": 5023.9,
+      "vias": 100,
+      "new_drc": 0,
+      "new_types": {}
+    },
+    "enabled": {
+      "status": "scored",
+      "connections": 200,
+      "routed": 187,
+      "unconnected": 13,
+      "percent": 93.5,
+      "off_board": 0,
+      "tracks": 878,
+      "track_mm": 5041.9,
+      "vias": 100,
+      "new_drc": 0,
+      "new_types": {},
+      "waffle_requested": 200,
+      "waffle_reported_routed": 187,
+      "declared_pairs": 0,
+      "strategy": "finer grid, cheap vias"
+    }
+  },
+  {
+    "board": "orangecrab_ext_pll",
+    "option": "shove",
+    "disabled": {
+      "status": "scored",
+      "connections": 735,
+      "routed": 488,
+      "unconnected": 247,
+      "percent": 66.39,
+      "off_board": 0,
+      "tracks": 1770,
+      "track_mm": 1609.0,
+      "vias": 198,
+      "new_drc": 20,
+      "new_types": {
+        "clearance": 4,
+        "hole_clearance": 1,
+        "track_width": 11,
+        "solder_mask_bridge": 4
+      }
+    },
+    "enabled": {
+      "status": "scored",
+      "connections": 735,
+      "routed": 507,
+      "unconnected": 228,
+      "percent": 68.98,
+      "off_board": 0,
+      "tracks": 1824,
+      "track_mm": 1630.3,
+      "vias": 198,
+      "new_drc": 43,
+      "new_types": {
+        "clearance": 4,
+        "hole_clearance": 1,
+        "track_width": 34,
+        "solder_mask_bridge": 4
+      },
+      "waffle_requested": 735,
+      "waffle_reported_routed": 495,
+      "declared_pairs": 0,
+      "strategy": "finer grid"
+    }
+  },
+  {
+    "board": "qfn_csi_underpad_diff",
+    "option": "viaMinimize",
+    "disabled": {
+      "status": "scored",
+      "connections": 4,
+      "routed": 4,
+      "unconnected": 0,
+      "percent": 100.0,
+      "off_board": 0,
+      "tracks": 19,
+      "track_mm": 79.7,
+      "vias": 3,
+      "new_drc": 0,
+      "new_types": {}
+    },
+    "enabled": {
+      "status": "scored",
+      "connections": 4,
+      "routed": 4,
+      "unconnected": 0,
+      "percent": 100.0,
+      "off_board": 0,
+      "tracks": 22,
+      "track_mm": 84.3,
+      "vias": 1,
+      "new_drc": 0,
+      "new_types": {},
+      "waffle_requested": 4,
+      "waffle_reported_routed": 4,
+      "declared_pairs": 0,
+      "strategy": null
+    }
+  }
+]

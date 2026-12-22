@@ -1,0 +1,3352 @@
+{
+  "StickHub": {
+    "connections": [
+      {
+        "net": "/U7D-",
+        "endpoints": [
+          {
+            "description": "Pad 2 [/U7D-] of J8 on F.Cu",
+            "pos": {
+              "x": 148.15,
+              "y": 90.25
+            },
+            "uuid": "ca149572-3e5e-452c-b6d9-a0cf3664edf4"
+          },
+          {
+            "description": "Pad 37 [/U7D-] of U1 on B.Cu",
+            "pos": {
+              "x": 145.862124,
+              "y": 97.751212
+            },
+            "uuid": "a0a5160a-f33c-4550-a664-0f8ba04dc831"
+          }
+        ],
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 3,
+        "stripped_pour_net": false,
+        "group": "pad_access"
+      },
+      {
+        "net": "/U3D-",
+        "endpoints": [
+          {
+            "description": "Pad 13 [/U3D-] of U1 on B.Cu",
+            "pos": {
+              "x": 155.637876,
+              "y": 99.748788
+            },
+            "uuid": "20092dce-b377-41cb-a416-12cbe2a30f4a"
+          },
+          {
+            "description": "Pad 2 [/U3D-] of J4 on F.Cu",
+            "pos": {
+              "x": 151.85,
+              "y": 91.25
+            },
+            "uuid": "284966eb-f2bb-4379-ace1-95e366d590c0"
+          }
+        ],
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 2,
+        "stripped_pour_net": false,
+        "group": "pad_access"
+      },
+      {
+        "net": "+1V8",
+        "endpoints": [
+          {
+            "description": "Pad 28 [+1V8] of U1 on B.Cu",
+            "pos": {
+              "x": 148.690551,
+              "y": 102.577215
+            },
+            "uuid": "624d27bf-b814-4f2a-ab66-932a7097e430"
+          },
+          {
+            "description": "Pad 1 [+1V8] of C13 on B.Cu",
+            "pos": {
+              "x": 147.618198,
+              "y": 103.481802
+            },
+            "uuid": "981d6f12-2290-4e2e-9b32-a72a41e8aece"
+          }
+        ],
+        "cause": "congestion",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 1,
+        "stripped_pour_net": true,
+        "group": "stripped_pour"
+      },
+      {
+        "net": "+1V8",
+        "endpoints": [
+          {
+            "description": "Pad 28 [+1V8] of U1 on B.Cu",
+            "pos": {
+              "x": 148.690551,
+              "y": 102.577215
+            },
+            "uuid": "624d27bf-b814-4f2a-ab66-932a7097e430"
+          },
+          {
+            "description": "Pad 25 [+1V8] of U1 on B.Cu",
+            "pos": {
+              "x": 149.751212,
+              "y": 103.637876
+            },
+            "uuid": "1d4fe722-3f09-4444-b2f6-2943edf85013"
+          }
+        ],
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 0,
+        "stripped_pour_net": true,
+        "group": "stripped_pour"
+      }
+    ],
+    "explanations": [
+      {
+        "pad": "U1-28",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 149.15,
+        "y_mm": -101.321,
+        "conflict_cells": 10,
+        "reverse_cells": 9,
+        "path_mm": 4.035,
+        "path_vias": 0,
+        "max_history": 0.5,
+        "blockers": [
+          {
+            "net": "+3.3V",
+            "cells": 10,
+            "reverse_cells": 9
+          }
+        ],
+        "net": "+1V8",
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "fine_pitch": true,
+        "copper_blockers": 1
+      },
+      {
+        "pad": "C13-1",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 149.15,
+        "y_mm": -101.321,
+        "conflict_cells": 10,
+        "reverse_cells": 9,
+        "path_mm": 5.954,
+        "path_vias": 0,
+        "max_history": 0.5,
+        "blockers": [
+          {
+            "net": "+3.3V",
+            "cells": 10,
+            "reverse_cells": 9
+          }
+        ],
+        "net": "+1V8",
+        "cause": "congestion",
+        "how": "inferred",
+        "fine_pitch": false,
+        "copper_blockers": 1
+      },
+      {
+        "pad": "U1-13",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 155.078,
+        "y_mm": -98.393,
+        "conflict_cells": 13,
+        "reverse_cells": 14,
+        "path_mm": 10.597,
+        "path_vias": 1,
+        "max_history": 1.5,
+        "blockers": [
+          {
+            "net": "GND",
+            "cells": 7,
+            "reverse_cells": 8
+          },
+          {
+            "net": "/U3D+",
+            "cells": 6,
+            "reverse_cells": 6
+          }
+        ],
+        "net": "/U3D-",
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "fine_pitch": true,
+        "copper_blockers": 2
+      },
+      {
+        "pad": "U1-37",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 145.507,
+        "y_mm": -96.25,
+        "conflict_cells": 9,
+        "reverse_cells": 9,
+        "path_mm": 7.816,
+        "path_vias": 1,
+        "max_history": 0.5,
+        "blockers": [
+          {
+            "net": "+3.3V",
+            "cells": 9,
+            "reverse_cells": 9
+          }
+        ],
+        "net": "/U7D-",
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "fine_pitch": true,
+        "copper_blockers": 1
+      }
+    ],
+    "unmatched_explanations": [],
+    "router_only_explanations": [],
+    "excluded_explanations": [],
+    "net_count_differences": {},
+    "changed_ratsnest": {},
+    "additional_on_board_connections": [],
+    "counts": {
+      "fine-pitch": 3,
+      "congestion": 1
+    },
+    "counts_by_stripped_pour": {
+      "stripped_pour": {
+        "congestion": 1,
+        "fine-pitch": 1
+      },
+      "other": {
+        "fine-pitch": 2
+      }
+    },
+    "groups": {
+      "stripped_pour": 2,
+      "pad_access": 2,
+      "congestion": 0,
+      "cap_timeout": 0,
+      "other": 0
+    },
+    "stripped_pour_nets": [
+      "+1V8",
+      "+5V",
+      "GND"
+    ],
+    "stopped_early": false,
+    "timed_out": false,
+    "congestion_by_blockers": {
+      "1": 1
+    },
+    "drc_listed": 4,
+    "kicad_all_open": 4,
+    "kicad_on_board_open": 4,
+    "excluded_connections": 0,
+    "router_open": 4
+  },
+  "complex_hierarchy": {
+    "connections": [],
+    "explanations": [],
+    "unmatched_explanations": [],
+    "router_only_explanations": [],
+    "excluded_explanations": [],
+    "net_count_differences": {},
+    "changed_ratsnest": {},
+    "additional_on_board_connections": [],
+    "counts": {},
+    "counts_by_stripped_pour": {
+      "stripped_pour": {},
+      "other": {}
+    },
+    "groups": {
+      "stripped_pour": 0,
+      "pad_access": 0,
+      "congestion": 0,
+      "cap_timeout": 0,
+      "other": 0
+    },
+    "stripped_pour_nets": [
+      "+12V",
+      "-VAA",
+      "/12Vext",
+      "/ampli_ht_horizontal/PIEZO_IN",
+      "/ampli_ht_horizontal/PIEZO_OUT",
+      "/ampli_ht_horizontal/S_OUT+",
+      "/ampli_ht_horizontal/Vpil_0_3,3V",
+      "/ampli_ht_vertical/PIEZO_IN",
+      "/ampli_ht_vertical/PIEZO_OUT",
+      "/ampli_ht_vertical/S_OUT+",
+      "/ampli_ht_vertical/Vpil_0_3,3V",
+      "GND",
+      "HT",
+      "Net-(C201-Pad2)",
+      "Net-(C202-Pad1)",
+      "Net-(C204-Pad1)",
+      "Net-(C301-Pad2)",
+      "Net-(C302-Pad1)",
+      "Net-(C304-Pad1)",
+      "Net-(D201-K)",
+      "Net-(D202-K)",
+      "Net-(D203-A)",
+      "Net-(D203-K)",
+      "Net-(D204-K)",
+      "Net-(D301-K)",
+      "Net-(D302-K)",
+      "Net-(D303-A)",
+      "Net-(D303-K)",
+      "Net-(D304-K)",
+      "Net-(Q201-E)",
+      "Net-(Q202-E)",
+      "Net-(Q203-E)",
+      "Net-(Q204-B)",
+      "Net-(Q204-E)",
+      "Net-(Q301-E)",
+      "Net-(Q302-E)",
+      "Net-(Q303-E)",
+      "Net-(Q304-B)",
+      "Net-(Q304-E)",
+      "Net-(R212-Pad2)",
+      "Net-(R213-Pad1)",
+      "Net-(R312-Pad2)",
+      "Net-(R313-Pad1)",
+      "Net-(U102-CAP+)",
+      "Net-(U102-CAP-)",
+      "Net-(U201A--)",
+      "Net-(U201B-+)",
+      "Net-(U301A--)",
+      "Net-(U301B-+)",
+      "VCC"
+    ],
+    "stopped_early": false,
+    "timed_out": false,
+    "congestion_by_blockers": {},
+    "drc_listed": 0,
+    "kicad_all_open": 0,
+    "kicad_on_board_open": 0,
+    "excluded_connections": 0,
+    "router_open": 0
+  },
+  "ecc83-pp": {
+    "connections": [],
+    "explanations": [],
+    "unmatched_explanations": [],
+    "router_only_explanations": [],
+    "excluded_explanations": [],
+    "net_count_differences": {},
+    "changed_ratsnest": {},
+    "additional_on_board_connections": [],
+    "counts": {},
+    "counts_by_stripped_pour": {
+      "stripped_pour": {},
+      "other": {}
+    },
+    "groups": {
+      "stripped_pour": 0,
+      "pad_access": 0,
+      "congestion": 0,
+      "cap_timeout": 0,
+      "other": 0
+    },
+    "stripped_pour_nets": [
+      "GND"
+    ],
+    "stopped_early": false,
+    "timed_out": false,
+    "congestion_by_blockers": {},
+    "drc_listed": 0,
+    "kicad_all_open": 0,
+    "kicad_on_board_open": 0,
+    "excluded_connections": 0,
+    "router_open": 0
+  },
+  "interf_u": {
+    "connections": [
+      {
+        "net": "/PC-A5",
+        "endpoints": [
+          {
+            "description": "PTH pad 2 [/PC-A5] of U2",
+            "pos": {
+              "x": 98.425,
+              "y": 124.46
+            },
+            "uuid": "e56d9579-adf6-49bf-aae5-90c43414e101"
+          },
+          {
+            "description": "Pad 57 [/PC-A5] of BUS1 on top_copper",
+            "pos": {
+              "x": 106.045,
+              "y": 138.43
+            },
+            "uuid": "eef247be-014d-44b7-b745-3d6b504d2aca"
+          }
+        ],
+        "cause": "congestion",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 1,
+        "stripped_pour_net": false,
+        "group": "congestion"
+      },
+      {
+        "net": "/DONE",
+        "endpoints": [
+          {
+            "description": "PTH pad 20 [/DONE] of U8",
+            "pos": {
+              "x": 133.985,
+              "y": 105.283
+            },
+            "uuid": "c2007463-b026-4e43-97ea-d49cc9751897"
+          },
+          {
+            "description": "PTH pad L11 [/DONE] of U9",
+            "pos": {
+              "x": 168.275,
+              "y": 92.71
+            },
+            "uuid": "95ecb57a-428f-4de5-a03d-935cd312fdd6"
+          }
+        ],
+        "cause": "congestion",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 0,
+        "stripped_pour_net": false,
+        "group": "congestion"
+      }
+    ],
+    "explanations": [
+      {
+        "pad": "U9-L11",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 149.86,
+        "y_mm": -90.646,
+        "conflict_cells": 2,
+        "reverse_cells": 5,
+        "path_mm": 45.016,
+        "path_vias": 1,
+        "max_history": 1,
+        "blockers": [
+          {
+            "net": "/LED1",
+            "cells": 1,
+            "reverse_cells": 4
+          },
+          {
+            "net": "GND",
+            "cells": 1,
+            "reverse_cells": 1
+          }
+        ],
+        "net": "/DONE",
+        "cause": "congestion",
+        "how": "inferred",
+        "fine_pitch": false,
+        "copper_blockers": 2
+      },
+      {
+        "pad": "BUS1-57",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 106.521,
+        "y_mm": -129.857,
+        "conflict_cells": 16,
+        "reverse_cells": 15,
+        "path_mm": 14.793,
+        "path_vias": 1,
+        "max_history": 1,
+        "blockers": [
+          {
+            "net": "/PC-A4",
+            "cells": 10,
+            "reverse_cells": 9
+          },
+          {
+            "net": "/PC-A3",
+            "cells": 6,
+            "reverse_cells": 6
+          }
+        ],
+        "net": "/PC-A5",
+        "cause": "congestion",
+        "how": "inferred",
+        "fine_pitch": false,
+        "copper_blockers": 2
+      }
+    ],
+    "unmatched_explanations": [],
+    "router_only_explanations": [],
+    "excluded_explanations": [],
+    "net_count_differences": {},
+    "changed_ratsnest": {},
+    "additional_on_board_connections": [],
+    "counts": {
+      "congestion": 2
+    },
+    "counts_by_stripped_pour": {
+      "stripped_pour": {},
+      "other": {
+        "congestion": 2
+      }
+    },
+    "groups": {
+      "stripped_pour": 0,
+      "pad_access": 0,
+      "congestion": 2,
+      "cap_timeout": 0,
+      "other": 0
+    },
+    "stripped_pour_nets": [
+      "GND"
+    ],
+    "stopped_early": false,
+    "timed_out": false,
+    "congestion_by_blockers": {
+      "2": 2
+    },
+    "drc_listed": 2,
+    "kicad_all_open": 2,
+    "kicad_on_board_open": 2,
+    "excluded_connections": 0,
+    "router_open": 2
+  },
+  "kit-dev-coldfire-xilinx_5213": {
+    "connections": [],
+    "explanations": [],
+    "unmatched_explanations": [],
+    "router_only_explanations": [],
+    "excluded_explanations": [],
+    "net_count_differences": {},
+    "changed_ratsnest": {},
+    "additional_on_board_connections": [],
+    "counts": {},
+    "counts_by_stripped_pour": {
+      "stripped_pour": {},
+      "other": {}
+    },
+    "groups": {
+      "stripped_pour": 0,
+      "pad_access": 0,
+      "congestion": 0,
+      "cap_timeout": 0,
+      "other": 0
+    },
+    "stripped_pour_nets": [
+      "+3.3V",
+      "GND"
+    ],
+    "stopped_early": false,
+    "timed_out": false,
+    "congestion_by_blockers": {},
+    "drc_listed": 0,
+    "kicad_all_open": 0,
+    "kicad_on_board_open": 0,
+    "excluded_connections": 0,
+    "router_open": 0
+  },
+  "multichannel_mixer-unrouted": {
+    "connections": [
+      {
+        "net": "+12V",
+        "endpoints": [
+          {
+            "description": "Pad 2 [+12V] of C21 on B.Cu",
+            "pos": {
+              "x": 34.715,
+              "y": 81.965
+            },
+            "uuid": "88e58f92-c2a4-468b-acf1-7e0e78a26bc3"
+          },
+          {
+            "description": "Pad 8 [+12V] of IC3 on B.Cu",
+            "pos": {
+              "x": 37.675,
+              "y": 84.365
+            },
+            "uuid": "47d0b211-a7ed-4206-a12c-c865b05ed696"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "+12V",
+        "endpoints": [
+          {
+            "description": "Pad 2 [+12V] of C39 on B.Cu",
+            "pos": {
+              "x": 97.5,
+              "y": 84.4
+            },
+            "uuid": "c6d97c51-38e3-4b00-a640-106a38baad50"
+          },
+          {
+            "description": "Pad 8 [+12V] of IC3 on B.Cu",
+            "pos": {
+              "x": 37.675,
+              "y": 84.365
+            },
+            "uuid": "47d0b211-a7ed-4206-a12c-c865b05ed696"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "GND",
+        "endpoints": [
+          {
+            "description": "Pad 1 [GND] of C21 on B.Cu",
+            "pos": {
+              "x": 31.715,
+              "y": 81.965
+            },
+            "uuid": "aac29d70-ff4c-4bbb-9457-634dbe637b9f"
+          },
+          {
+            "description": "Pad 4 [GND] of IC3 on B.Cu",
+            "pos": {
+              "x": 41.485,
+              "y": 78.965
+            },
+            "uuid": "227e116e-d64e-4b37-b027-28d3e4e6d99c"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": true,
+        "group": null
+      },
+      {
+        "net": "GND",
+        "endpoints": [
+          {
+            "description": "Pad 1 [GND] of C21 on B.Cu",
+            "pos": {
+              "x": 31.715,
+              "y": 81.965
+            },
+            "uuid": "aac29d70-ff4c-4bbb-9457-634dbe637b9f"
+          },
+          {
+            "description": "Pad 1 [GND] of C20 on B.Cu",
+            "pos": {
+              "x": 43.615,
+              "y": 111.865
+            },
+            "uuid": "59377a8f-b2ae-4f06-9323-9177ac55180a"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": true,
+        "group": null
+      },
+      {
+        "net": "GND",
+        "endpoints": [
+          {
+            "description": "Pad 4 [GND] of IC3 on B.Cu",
+            "pos": {
+              "x": 41.485,
+              "y": 78.965
+            },
+            "uuid": "227e116e-d64e-4b37-b027-28d3e4e6d99c"
+          },
+          {
+            "description": "Pad 1 [GND] of C39 on B.Cu",
+            "pos": {
+              "x": 94.5,
+              "y": 84.4
+            },
+            "uuid": "2b95b9b2-365b-4120-aa8a-ed48ec66eede"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": true,
+        "group": null
+      },
+      {
+        "net": "Net-(C16-Pad2)",
+        "endpoints": [
+          {
+            "description": "Pad 1 [Net-(C16-Pad2)] of R20 on B.Cu",
+            "pos": {
+              "x": 35.665,
+              "y": 115.465
+            },
+            "uuid": "2686ca32-cac6-4fd8-8dfa-d055aeb20885"
+          },
+          {
+            "description": "Pad 2 [Net-(C16-Pad2)] of C16 on B.Cu",
+            "pos": {
+              "x": 38.215,
+              "y": 115.465
+            },
+            "uuid": "b0a38fc2-c0da-4ed1-80c1-68de6bf9e0be"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(C16-Pad2)",
+        "endpoints": [
+          {
+            "description": "Pad 2 [Net-(C16-Pad2)] of C16 on B.Cu",
+            "pos": {
+              "x": 38.215,
+              "y": 115.465
+            },
+            "uuid": "b0a38fc2-c0da-4ed1-80c1-68de6bf9e0be"
+          },
+          {
+            "description": "PTH pad 1 [Net-(C16-Pad2)] of RV5",
+            "pos": {
+              "x": 120.5,
+              "y": 115.4
+            },
+            "uuid": "4e053706-1f95-45cd-a2bd-8646b61132cb"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(C18-Pad1)",
+        "endpoints": [
+          {
+            "description": "Pad 1 [Net-(C18-Pad1)] of C18 on B.Cu",
+            "pos": {
+              "x": 38.215,
+              "y": 119.765
+            },
+            "uuid": "7107607f-ce4f-450f-9804-c9ddf71d5c7b"
+          },
+          {
+            "description": "PTH pad 2 [Net-(C18-Pad1)] of RV5",
+            "pos": {
+              "x": 123.0,
+              "y": 115.4
+            },
+            "uuid": "94e705c7-af83-4de7-a467-2ad7a16320d9"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(C16-Pad1)",
+        "endpoints": [
+          {
+            "description": "Pad 2 [Net-(C16-Pad1)] of R17 on B.Cu",
+            "pos": {
+              "x": 40.165,
+              "y": 100.365
+            },
+            "uuid": "6fecad9f-c77a-44b1-b4e3-f8d6dd598780"
+          },
+          {
+            "description": "Pad 1 [Net-(C16-Pad1)] of C16 on B.Cu",
+            "pos": {
+              "x": 41.215,
+              "y": 115.465
+            },
+            "uuid": "081d2afa-c298-4593-96b7-4ea61ed00c5b"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(C16-Pad1)",
+        "endpoints": [
+          {
+            "description": "Pad 1 [Net-(C16-Pad1)] of C16 on B.Cu",
+            "pos": {
+              "x": 41.215,
+              "y": 115.465
+            },
+            "uuid": "081d2afa-c298-4593-96b7-4ea61ed00c5b"
+          },
+          {
+            "description": "PTH pad 3 [Net-(C16-Pad1)] of RV5",
+            "pos": {
+              "x": 125.5,
+              "y": 115.4
+            },
+            "uuid": "008930d5-7b48-42bf-b13f-311d1e280276"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "vbias",
+        "endpoints": [
+          {
+            "description": "Pad 3 [vbias] of IC3 on B.Cu",
+            "pos": {
+              "x": 40.215,
+              "y": 78.965
+            },
+            "uuid": "260ab1c8-923b-47cc-bb61-96ef4e14f599"
+          },
+          {
+            "description": "Pad 5 [vbias] of IC3 on B.Cu",
+            "pos": {
+              "x": 41.485,
+              "y": 84.365
+            },
+            "uuid": "b03a2644-37ba-4fee-8725-03ddc71d6d4e"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "vbias",
+        "endpoints": [
+          {
+            "description": "Pad 3 [vbias] of IC5 on B.Cu",
+            "pos": {
+              "x": 103.0,
+              "y": 81.4
+            },
+            "uuid": "4bb43087-b34d-482e-9eba-0968e745dde2"
+          },
+          {
+            "description": "Pad 5 [vbias] of IC3 on B.Cu",
+            "pos": {
+              "x": 41.485,
+              "y": 84.365
+            },
+            "uuid": "b03a2644-37ba-4fee-8725-03ddc71d6d4e"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(C22-Pad1)",
+        "endpoints": [
+          {
+            "description": "Pad 2 [Net-(C22-Pad1)] of R25 on B.Cu",
+            "pos": {
+              "x": 38.165,
+              "y": 143.515
+            },
+            "uuid": "7ca0a362-fdff-4fff-b2b3-d38e8e6f1f02"
+          },
+          {
+            "description": "PTH pad 1 [Net-(C22-Pad1)] of C22",
+            "pos": {
+              "x": 128.5,
+              "y": 77.67
+            },
+            "uuid": "b2fa21a4-8c35-40f4-aa1f-bd48ee70e236"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(C17-Pad2)",
+        "endpoints": [
+          {
+            "description": "Pad 2 [Net-(C17-Pad2)] of C17 on B.Cu",
+            "pos": {
+              "x": 33.715,
+              "y": 100.365
+            },
+            "uuid": "37db109c-0b68-473f-9fbe-b02012019edb"
+          },
+          {
+            "description": "Pad 1 [Net-(C17-Pad2)] of R21 on B.Cu",
+            "pos": {
+              "x": 32.815,
+              "y": 109.715
+            },
+            "uuid": "43e4b8c2-2b71-41f9-a74b-6b1ed203719d"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(C17-Pad2)",
+        "endpoints": [
+          {
+            "description": "PTH pad 1 [Net-(C17-Pad2)] of RV6",
+            "pos": {
+              "x": 120.5,
+              "y": 97.4
+            },
+            "uuid": "6202b5cc-18c8-49c1-b9f8-cc6a98a3c264"
+          },
+          {
+            "description": "Pad 2 [Net-(C17-Pad2)] of C17 on B.Cu",
+            "pos": {
+              "x": 33.715,
+              "y": 100.365
+            },
+            "uuid": "37db109c-0b68-473f-9fbe-b02012019edb"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(R22-Pad1)",
+        "endpoints": [
+          {
+            "description": "Pad 1 [Net-(R22-Pad1)] of R22 on B.Cu",
+            "pos": {
+              "x": 38.215,
+              "y": 92.015
+            },
+            "uuid": "3c511699-9b15-4322-8a56-dc81810d9145"
+          },
+          {
+            "description": "PTH pad 2 [Net-(R22-Pad1)] of RV6",
+            "pos": {
+              "x": 123.0,
+              "y": 97.4
+            },
+            "uuid": "8fabc9c8-f20e-48b3-bfdb-d7ba13d8b6e0"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(C17-Pad1)",
+        "endpoints": [
+          {
+            "description": "Pad 2 [Net-(C17-Pad1)] of R18 on B.Cu",
+            "pos": {
+              "x": 40.165,
+              "y": 97.765
+            },
+            "uuid": "d43b7ba8-8b18-4c4d-8f56-24870d52932c"
+          },
+          {
+            "description": "Pad 1 [Net-(C17-Pad1)] of C17 on B.Cu",
+            "pos": {
+              "x": 36.715,
+              "y": 100.365
+            },
+            "uuid": "ce59a06f-0a48-420d-b89e-bd7b343850e0"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(C17-Pad1)",
+        "endpoints": [
+          {
+            "description": "PTH pad 3 [Net-(C17-Pad1)] of RV6",
+            "pos": {
+              "x": 125.5,
+              "y": 97.4
+            },
+            "uuid": "6e42a5c3-10ba-418f-a1b2-467ad3485314"
+          },
+          {
+            "description": "Pad 2 [Net-(C17-Pad1)] of R18 on B.Cu",
+            "pos": {
+              "x": 40.165,
+              "y": 97.765
+            },
+            "uuid": "d43b7ba8-8b18-4c4d-8f56-24870d52932c"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(C14-Pad1)",
+        "endpoints": [
+          {
+            "description": "Pad 1 [Net-(C14-Pad1)] of R15 on B.Cu",
+            "pos": {
+              "x": 31.765,
+              "y": 73.965
+            },
+            "uuid": "ce0a6cea-8c0b-40ce-be04-f1470883f3fd"
+          },
+          {
+            "description": "PTH pad 1 [Net-(C14-Pad1)] of C14",
+            "pos": {
+              "x": 119.27,
+              "y": 79.9
+            },
+            "uuid": "3b1e0215-0561-4b3e-ab9b-505d171744eb"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(R25-Pad1)",
+        "endpoints": [
+          {
+            "description": "Pad 1 [Net-(R25-Pad1)] of R25 on B.Cu",
+            "pos": {
+              "x": 38.165,
+              "y": 146.415
+            },
+            "uuid": "9d839633-0228-41b3-94c7-e4b7f74edaf7"
+          },
+          {
+            "description": "PTH pad 1 [Net-(R25-Pad1)] of RV8",
+            "pos": {
+              "x": 120.5,
+              "y": 151.45
+            },
+            "uuid": "a805faa7-bf0b-45a0-97de-f1e68b6cd9ee"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(IC3B-OUT)",
+        "endpoints": [
+          {
+            "description": "Pad 2 [Net-(IC3B-OUT)] of R20 on B.Cu",
+            "pos": {
+              "x": 32.765,
+              "y": 115.465
+            },
+            "uuid": "2c4935b1-b793-4de2-9ced-ffe1c462dfc4"
+          },
+          {
+            "description": "Pad 1 [Net-(IC3B-OUT)] of R23 on B.Cu",
+            "pos": {
+              "x": 32.765,
+              "y": 133.465
+            },
+            "uuid": "529737f2-323d-4d18-988d-f264b523cdee"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(IC3B-OUT)",
+        "endpoints": [
+          {
+            "description": "Pad 1 [Net-(IC3B-OUT)] of R23 on B.Cu",
+            "pos": {
+              "x": 32.765,
+              "y": 133.465
+            },
+            "uuid": "529737f2-323d-4d18-988d-f264b523cdee"
+          },
+          {
+            "description": "PTH pad 3 [Net-(IC3B-OUT)] of RV8",
+            "pos": {
+              "x": 125.5,
+              "y": 151.45
+            },
+            "uuid": "37c1b377-6501-4c4b-a729-c5fe8cca8d83"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(IC3B-OUT)",
+        "endpoints": [
+          {
+            "description": "Pad 2 [Net-(IC3B-OUT)] of R21 on B.Cu",
+            "pos": {
+              "x": 32.815,
+              "y": 112.615
+            },
+            "uuid": "8681f5b5-b64a-4d31-916b-6c36a3bc2690"
+          },
+          {
+            "description": "Pad 2 [Net-(IC3B-OUT)] of R20 on B.Cu",
+            "pos": {
+              "x": 32.765,
+              "y": 115.465
+            },
+            "uuid": "2c4935b1-b793-4de2-9ced-ffe1c462dfc4"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(IC3B-OUT)",
+        "endpoints": [
+          {
+            "description": "Pad 7 [Net-(IC3B-OUT)] of IC3 on B.Cu",
+            "pos": {
+              "x": 38.945,
+              "y": 84.365
+            },
+            "uuid": "e8b4c509-8f1c-416f-9fcf-ad4d5aa13fe1"
+          },
+          {
+            "description": "Pad 2 [Net-(IC3B-OUT)] of R21 on B.Cu",
+            "pos": {
+              "x": 32.815,
+              "y": 112.615
+            },
+            "uuid": "8681f5b5-b64a-4d31-916b-6c36a3bc2690"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(R19-Pad1)",
+        "endpoints": [
+          {
+            "description": "Pad 1 [Net-(R19-Pad1)] of R19 on B.Cu",
+            "pos": {
+              "x": 40.765,
+              "y": 133.465
+            },
+            "uuid": "8f8c7c27-aeca-4fcb-bc10-e31cfe2f253b"
+          },
+          {
+            "description": "PTH pad 1 [Net-(R19-Pad1)] of RV7",
+            "pos": {
+              "x": 120.5,
+              "y": 133.4
+            },
+            "uuid": "014f41ab-a36e-47fc-a8eb-03f24dd8dd97"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(C19-Pad1)",
+        "endpoints": [
+          {
+            "description": "Pad 1 [Net-(C19-Pad1)] of C19 on B.Cu",
+            "pos": {
+              "x": 38.215,
+              "y": 128.065
+            },
+            "uuid": "eb333e4a-52c3-4988-aa73-0821566dee00"
+          },
+          {
+            "description": "PTH pad 2 [Net-(C19-Pad1)] of RV7",
+            "pos": {
+              "x": 123.0,
+              "y": 133.4
+            },
+            "uuid": "521e62ad-5de5-443a-bea9-9cb8f4a09488"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(R23-Pad2)",
+        "endpoints": [
+          {
+            "description": "Pad 2 [Net-(R23-Pad2)] of R23 on B.Cu",
+            "pos": {
+              "x": 35.665,
+              "y": 133.465
+            },
+            "uuid": "05554428-87a3-4239-835a-46af97b91f6b"
+          },
+          {
+            "description": "PTH pad 3 [Net-(R23-Pad2)] of RV7",
+            "pos": {
+              "x": 125.5,
+              "y": 133.4
+            },
+            "uuid": "c80ce586-cf25-4a92-8dda-45c74505b7de"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(IC3A-IN-)",
+        "endpoints": [
+          {
+            "description": "Pad 2 [Net-(IC3A-IN-)] of IC3 on B.Cu",
+            "pos": {
+              "x": 38.945,
+              "y": 78.965
+            },
+            "uuid": "eea98869-3b58-49f3-98ca-487831b10fd5"
+          },
+          {
+            "description": "Pad 1 [Net-(IC3A-IN-)] of C15 on B.Cu",
+            "pos": {
+              "x": 39.715,
+              "y": 76.465
+            },
+            "uuid": "3a4712c4-1c2d-43da-95be-e7100c90032f"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(IC3A-IN-)",
+        "endpoints": [
+          {
+            "description": "Pad 1 [Net-(IC3A-IN-)] of R16 on B.Cu",
+            "pos": {
+              "x": 39.665,
+              "y": 73.965
+            },
+            "uuid": "6c202d8f-e1c2-4362-92cd-d63a93ac032b"
+          },
+          {
+            "description": "Pad 2 [Net-(IC3A-IN-)] of R15 on B.Cu",
+            "pos": {
+              "x": 34.665,
+              "y": 73.965
+            },
+            "uuid": "b5642740-5a53-45d9-b991-03d574119edb"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(IC3A-IN-)",
+        "endpoints": [
+          {
+            "description": "Pad 1 [Net-(IC3A-IN-)] of C15 on B.Cu",
+            "pos": {
+              "x": 39.715,
+              "y": 76.465
+            },
+            "uuid": "3a4712c4-1c2d-43da-95be-e7100c90032f"
+          },
+          {
+            "description": "Pad 1 [Net-(IC3A-IN-)] of R16 on B.Cu",
+            "pos": {
+              "x": 39.665,
+              "y": 73.965
+            },
+            "uuid": "6c202d8f-e1c2-4362-92cd-d63a93ac032b"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(IC3A-OUT)",
+        "endpoints": [
+          {
+            "description": "Pad 2 [Net-(IC3A-OUT)] of R16 on B.Cu",
+            "pos": {
+              "x": 36.765,
+              "y": 73.965
+            },
+            "uuid": "4a44bf78-6a4b-44bf-a48a-4f913bf2cee4"
+          },
+          {
+            "description": "Pad 2 [Net-(IC3A-OUT)] of C15 on B.Cu",
+            "pos": {
+              "x": 36.715,
+              "y": 76.465
+            },
+            "uuid": "e109df3c-61cd-4ae4-940b-9a14a6fec6e2"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(IC3A-OUT)",
+        "endpoints": [
+          {
+            "description": "Pad 1 [Net-(IC3A-OUT)] of IC3 on B.Cu",
+            "pos": {
+              "x": 37.675,
+              "y": 78.965
+            },
+            "uuid": "792554c8-d8a4-47b4-b9b2-2b137d1c2884"
+          },
+          {
+            "description": "Pad 2 [Net-(IC3A-OUT)] of C15 on B.Cu",
+            "pos": {
+              "x": 36.715,
+              "y": 76.465
+            },
+            "uuid": "e109df3c-61cd-4ae4-940b-9a14a6fec6e2"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(IC3A-OUT)",
+        "endpoints": [
+          {
+            "description": "Pad 1 [Net-(IC3A-OUT)] of R18 on B.Cu",
+            "pos": {
+              "x": 43.065,
+              "y": 97.765
+            },
+            "uuid": "7366b505-994a-4d27-8184-c5393452d187"
+          },
+          {
+            "description": "Pad 1 [Net-(IC3A-OUT)] of IC3 on B.Cu",
+            "pos": {
+              "x": 37.675,
+              "y": 78.965
+            },
+            "uuid": "792554c8-d8a4-47b4-b9b2-2b137d1c2884"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(IC3A-OUT)",
+        "endpoints": [
+          {
+            "description": "Pad 1 [Net-(IC3A-OUT)] of R17 on B.Cu",
+            "pos": {
+              "x": 43.065,
+              "y": 100.365
+            },
+            "uuid": "6724cc53-30bb-452f-b9ce-0e08700da198"
+          },
+          {
+            "description": "Pad 1 [Net-(IC3A-OUT)] of R18 on B.Cu",
+            "pos": {
+              "x": 43.065,
+              "y": 97.765
+            },
+            "uuid": "7366b505-994a-4d27-8184-c5393452d187"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(IC3A-OUT)",
+        "endpoints": [
+          {
+            "description": "Pad 1 [Net-(IC3A-OUT)] of R17 on B.Cu",
+            "pos": {
+              "x": 43.065,
+              "y": 100.365
+            },
+            "uuid": "6724cc53-30bb-452f-b9ce-0e08700da198"
+          },
+          {
+            "description": "Pad 2 [Net-(IC3A-OUT)] of R19 on B.Cu",
+            "pos": {
+              "x": 43.665,
+              "y": 133.465
+            },
+            "uuid": "ecd74290-3472-4588-9870-2fb4626c2e30"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(C20-Pad2)",
+        "endpoints": [
+          {
+            "description": "Pad 2 [Net-(C20-Pad2)] of C20 on B.Cu",
+            "pos": {
+              "x": 43.615,
+              "y": 114.865
+            },
+            "uuid": "f7272283-74a9-460d-859e-20c04aec99cc"
+          },
+          {
+            "description": "Pad 1 [Net-(C20-Pad2)] of R24 on B.Cu",
+            "pos": {
+              "x": 43.665,
+              "y": 118.565
+            },
+            "uuid": "00260a74-a9e0-4e27-ae0a-e1f948601046"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(IC3B-IN-)",
+        "endpoints": [
+          {
+            "description": "Pad 2 [Net-(IC3B-IN-)] of C18 on B.Cu",
+            "pos": {
+              "x": 38.215,
+              "y": 122.765
+            },
+            "uuid": "85b4f969-ce83-4ab8-91bb-b19f9d8513e8"
+          },
+          {
+            "description": "Pad 2 [Net-(IC3B-IN-)] of C19 on B.Cu",
+            "pos": {
+              "x": 38.215,
+              "y": 125.065
+            },
+            "uuid": "95c3d5ef-53a6-4dbb-832f-ca7917a018d8"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(IC3B-IN-)",
+        "endpoints": [
+          {
+            "description": "Pad 6 [Net-(IC3B-IN-)] of IC3 on B.Cu",
+            "pos": {
+              "x": 40.215,
+              "y": 84.365
+            },
+            "uuid": "6638e2f3-7ea5-44f6-a904-f236fbab4d3b"
+          },
+          {
+            "description": "Pad 2 [Net-(IC3B-IN-)] of R22 on B.Cu",
+            "pos": {
+              "x": 38.215,
+              "y": 89.115
+            },
+            "uuid": "401c562d-06ea-4d42-829e-746c710e281f"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(IC3B-IN-)",
+        "endpoints": [
+          {
+            "description": "Pad 2 [Net-(IC3B-IN-)] of R24 on B.Cu",
+            "pos": {
+              "x": 40.765,
+              "y": 118.565
+            },
+            "uuid": "1625607d-17cb-490d-9506-a2b296d3d118"
+          },
+          {
+            "description": "Pad 2 [Net-(IC3B-IN-)] of C18 on B.Cu",
+            "pos": {
+              "x": 38.215,
+              "y": 122.765
+            },
+            "uuid": "85b4f969-ce83-4ab8-91bb-b19f9d8513e8"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      },
+      {
+        "net": "Net-(IC3B-IN-)",
+        "endpoints": [
+          {
+            "description": "Pad 2 [Net-(IC3B-IN-)] of R24 on B.Cu",
+            "pos": {
+              "x": 40.765,
+              "y": 118.565
+            },
+            "uuid": "1625607d-17cb-490d-9506-a2b296d3d118"
+          },
+          {
+            "description": "Pad 2 [Net-(IC3B-IN-)] of R22 on B.Cu",
+            "pos": {
+              "x": 38.215,
+              "y": 89.115
+            },
+            "uuid": "401c562d-06ea-4d42-829e-746c710e281f"
+          }
+        ],
+        "cause": "off-board",
+        "how": "shown",
+        "match": "off-board endpoint",
+        "stripped_pour_net": false,
+        "group": null
+      }
+    ],
+    "explanations": [],
+    "unmatched_explanations": [],
+    "router_only_explanations": [],
+    "excluded_explanations": [],
+    "net_count_differences": {},
+    "changed_ratsnest": {},
+    "additional_on_board_connections": [],
+    "counts": {
+      "off-board": 40
+    },
+    "counts_by_stripped_pour": {
+      "stripped_pour": {
+        "off-board": 3
+      },
+      "other": {
+        "off-board": 37
+      }
+    },
+    "groups": {
+      "stripped_pour": 0,
+      "pad_access": 0,
+      "congestion": 0,
+      "cap_timeout": 0,
+      "other": 0
+    },
+    "stripped_pour_nets": [
+      "GND"
+    ],
+    "stopped_early": false,
+    "timed_out": false,
+    "congestion_by_blockers": {},
+    "drc_listed": 40,
+    "kicad_all_open": 40,
+    "kicad_on_board_open": 0,
+    "excluded_connections": 40,
+    "router_open": 0
+  },
+  "pic_programmer": {
+    "connections": [],
+    "explanations": [],
+    "unmatched_explanations": [],
+    "router_only_explanations": [],
+    "excluded_explanations": [],
+    "net_count_differences": {},
+    "changed_ratsnest": {},
+    "additional_on_board_connections": [],
+    "counts": {},
+    "counts_by_stripped_pour": {
+      "stripped_pour": {},
+      "other": {}
+    },
+    "groups": {
+      "stripped_pour": 0,
+      "pad_access": 0,
+      "congestion": 0,
+      "cap_timeout": 0,
+      "other": 0
+    },
+    "stripped_pour_nets": [
+      "GND"
+    ],
+    "stopped_early": false,
+    "timed_out": false,
+    "congestion_by_blockers": {},
+    "drc_listed": 0,
+    "kicad_all_open": 0,
+    "kicad_on_board_open": 0,
+    "excluded_connections": 0,
+    "router_open": 0
+  },
+  "video": {
+    "connections": [
+      {
+        "net": "/IRQ_SRL",
+        "endpoints": [
+          {
+            "description": "Pad 134 [/IRQ_SRL] of U24 on top_copper",
+            "pos": {
+              "x": 126.48,
+              "y": 83.94
+            },
+            "uuid": "f48979f4-1b20-4895-96fb-844f26f9c131"
+          },
+          {
+            "description": "Pad 57 [/IRQ_SRL] of U11 on top_copper",
+            "pos": {
+              "x": 156.73,
+              "y": 131.715
+            },
+            "uuid": "7723b21a-01b1-4be4-aa1c-11dacfe2e3ba"
+          }
+        ],
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 0,
+        "stripped_pour_net": false,
+        "group": "pad_access"
+      },
+      {
+        "net": "/buspci.sch/EA9",
+        "endpoints": [
+          {
+            "description": "PTH pad 3 [/buspci.sch/EA9] of RR5",
+            "pos": {
+              "x": 90.17,
+              "y": 135.89
+            },
+            "uuid": "1bf389e8-82e6-49d2-8adb-92baf2591946"
+          },
+          {
+            "description": "Pad 113 [/buspci.sch/EA9] of U11 on top_copper",
+            "pos": {
+              "x": 133.48,
+              "y": 114.315
+            },
+            "uuid": "08c72d95-4685-4987-9cc5-c9281e1458ab"
+          }
+        ],
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 1,
+        "stripped_pour_net": false,
+        "group": "pad_access"
+      },
+      {
+        "net": "/DQ1",
+        "endpoints": [
+          {
+            "description": "Pad 22 [/DQ1] of U24 on top_copper",
+            "pos": {
+              "x": 142.58,
+              "y": 103.29
+            },
+            "uuid": "3fe20d5c-db10-4afb-88ac-037400759467"
+          },
+          {
+            "description": "Track [/DQ1] on B.Cu, length 3.7204 mm",
+            "pos": {
+              "x": 143.3286,
+              "y": 111.8507
+            },
+            "uuid": "d19d8e15-db7a-471c-b2bd-b6233cca743e"
+          }
+        ],
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 3,
+        "stripped_pour_net": false,
+        "group": "pad_access"
+      },
+      {
+        "net": "/DQ1",
+        "endpoints": [
+          {
+            "description": "Pad 93 [/DQ1] of U10 on top_copper",
+            "pos": {
+              "x": 330.532,
+              "y": 91.452
+            },
+            "uuid": "21df3571-db3a-4c69-9ec7-740a7a8ccdf4"
+          },
+          {
+            "description": "PTH pad 15 [/DQ1] of U9",
+            "pos": {
+              "x": 333.375,
+              "y": 109.855
+            },
+            "uuid": "5655890e-cfac-488b-8a3b-6abd95f076b7"
+          }
+        ],
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 2,
+        "stripped_pour_net": false,
+        "group": "pad_access"
+      },
+      {
+        "net": "/DQ5",
+        "endpoints": [
+          {
+            "description": "Pad 97 [/DQ5] of U10 on top_copper",
+            "pos": {
+              "x": 333.132,
+              "y": 91.452
+            },
+            "uuid": "68db5a9f-c8ab-4062-8404-3981b4f5d4fc"
+          },
+          {
+            "description": "PTH pad 19 [/DQ5] of U9",
+            "pos": {
+              "x": 333.375,
+              "y": 114.935
+            },
+            "uuid": "b5db5778-c95f-430c-a1a1-4700187c2a0b"
+          }
+        ],
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 4,
+        "stripped_pour_net": false,
+        "group": "pad_access"
+      },
+      {
+        "net": "/DQ12",
+        "endpoints": [
+          {
+            "description": "Track [/DQ12] on top_copper, length 0.6414 mm",
+            "pos": {
+              "x": 151.6743,
+              "y": 100.6021
+            },
+            "uuid": "6faffbf3-cfe6-4841-ab40-787d23c0bc9c"
+          },
+          {
+            "description": "Pad 6 [/DQ12] of U4 on B.Cu",
+            "pos": {
+              "x": 164.133,
+              "y": 90.932
+            },
+            "uuid": "211674ae-795b-40d5-948a-8d68b9b54302"
+          }
+        ],
+        "cause": "congestion",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 5,
+        "stripped_pour_net": false,
+        "group": "congestion"
+      },
+      {
+        "net": "/graphic/HDOUT",
+        "endpoints": [
+          {
+            "description": "Pad 1 [/graphic/HDOUT] of U7 on top_copper",
+            "pos": {
+              "x": 128.27,
+              "y": 64.22
+            },
+            "uuid": "5f29d307-cad1-4603-a46e-655bcd00f3b5"
+          },
+          {
+            "description": "Pad 7 [/graphic/HDOUT] of U24 on top_copper",
+            "pos": {
+              "x": 132.83,
+              "y": 103.29
+            },
+            "uuid": "e96dc20d-9016-465c-aba7-e844bd02e891"
+          }
+        ],
+        "cause": "no-blocker",
+        "how": "shown",
+        "match": "endpoint",
+        "explanation": 6,
+        "stripped_pour_net": false,
+        "group": "congestion"
+      },
+      {
+        "net": "/graphic/HDREFOUT",
+        "endpoints": [
+          {
+            "description": "Pad 2 [/graphic/HDREFOUT] of U7 on top_copper",
+            "pos": {
+              "x": 129.54,
+              "y": 64.22
+            },
+            "uuid": "cbc63196-59f3-487a-ac87-1b3d7604d2d0"
+          },
+          {
+            "description": "Pad 6 [/graphic/HDREFOUT] of U24 on top_copper",
+            "pos": {
+              "x": 132.18,
+              "y": 103.29
+            },
+            "uuid": "9844885d-a353-4e32-aa73-cb5babd6cea7"
+          }
+        ],
+        "cause": "no-blocker",
+        "how": "shown",
+        "match": "endpoint",
+        "explanation": 7,
+        "stripped_pour_net": false,
+        "group": "congestion"
+      },
+      {
+        "net": "/TVG6",
+        "endpoints": [
+          {
+            "description": "Pad 68 [/TVG6] of U10 on top_copper",
+            "pos": {
+              "x": 320.282,
+              "y": 81.202
+            },
+            "uuid": "e42ecca5-b826-4d98-9fb8-2c3571ea4a57"
+          },
+          {
+            "description": "Track [/TVG6] on top_copper, length 1.6215 mm",
+            "pos": {
+              "x": 312.5895,
+              "y": 78.422
+            },
+            "uuid": "a4b0a499-26ba-4856-ab53-98a27ca3dc85"
+          }
+        ],
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 8,
+        "stripped_pour_net": false,
+        "group": "pad_access"
+      },
+      {
+        "net": "/TVG4",
+        "endpoints": [
+          {
+            "description": "Pad 70 [/TVG4] of U10 on top_copper",
+            "pos": {
+              "x": 320.282,
+              "y": 82.502
+            },
+            "uuid": "dcf00d52-6da5-42b5-bab1-cd55f10c7808"
+          },
+          {
+            "description": "Track [/TVG4] on top_copper, length 1.4641 mm",
+            "pos": {
+              "x": 308.927,
+              "y": 82.0845
+            },
+            "uuid": "343f83e5-f23b-40d8-8a4d-e615b86071a8"
+          }
+        ],
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 9,
+        "stripped_pour_net": false,
+        "group": "pad_access"
+      },
+      {
+        "net": "/TVG3",
+        "endpoints": [
+          {
+            "description": "Pad 71 [/TVG3] of U10 on top_copper",
+            "pos": {
+              "x": 320.282,
+              "y": 83.152
+            },
+            "uuid": "1297179d-450c-4214-8e3e-fe5b1a8076ff"
+          },
+          {
+            "description": "Track [/TVG3] on In2.Cu, length 1.6329 mm",
+            "pos": {
+              "x": 311.3314,
+              "y": 83.2757
+            },
+            "uuid": "24339336-cd7f-45fa-8472-d0f717b78565"
+          }
+        ],
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 10,
+        "stripped_pour_net": false,
+        "group": "pad_access"
+      },
+      {
+        "net": "/TVG1",
+        "endpoints": [
+          {
+            "description": "Pad 73 [/TVG1] of U10 on top_copper",
+            "pos": {
+              "x": 320.282,
+              "y": 84.452
+            },
+            "uuid": "14bc41c5-2bdb-4344-a84e-f14e6fd4f4b3"
+          },
+          {
+            "description": "Track [/TVG1] on B.Cu, length 0.5443 mm",
+            "pos": {
+              "x": 311.2407,
+              "y": 83.2757
+            },
+            "uuid": "4c6ffbc6-8937-4b9b-b621-7f804e650cbf"
+          }
+        ],
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 11,
+        "stripped_pour_net": false,
+        "group": "pad_access"
+      },
+      {
+        "net": "/TVR5",
+        "endpoints": [
+          {
+            "description": "Pad 60 [/TVR5] of U10 on top_copper",
+            "pos": {
+              "x": 320.282,
+              "y": 76.002
+            },
+            "uuid": "c6869a02-dcf8-4579-b2de-278d6a5ebd13"
+          },
+          {
+            "description": "Track [/TVR5] on B.Cu, length 14.9678 mm",
+            "pos": {
+              "x": 320.04,
+              "y": 76.6536
+            },
+            "uuid": "5218110f-368c-4e84-ad3a-2d7c2f6c1789"
+          }
+        ],
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 12,
+        "stripped_pour_net": false,
+        "group": "pad_access"
+      },
+      {
+        "net": "/TVR1",
+        "endpoints": [
+          {
+            "description": "Track [/TVR1] on In1.Cu, length 1.5395 mm",
+            "pos": {
+              "x": 314.5971,
+              "y": 76.9257
+            },
+            "uuid": "01a977f3-1f3f-4499-8644-424a5f40be89"
+          },
+          {
+            "description": "Pad 64 [/TVR1] of U10 on top_copper",
+            "pos": {
+              "x": 320.282,
+              "y": 78.602
+            },
+            "uuid": "f1f64d9d-5c47-43cf-8e56-4188000c4aca"
+          }
+        ],
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 13,
+        "stripped_pour_net": false,
+        "group": "pad_access"
+      },
+      {
+        "net": "/TVR0",
+        "endpoints": [
+          {
+            "description": "Track [/TVR0] on In2.Cu, length 6.0296 mm",
+            "pos": {
+              "x": 316.3207,
+              "y": 85.9064
+            },
+            "uuid": "38e02a0d-0f1f-4d93-8177-3a75b9fec997"
+          },
+          {
+            "description": "Pad 65 [/TVR0] of U10 on top_copper",
+            "pos": {
+              "x": 320.282,
+              "y": 79.252
+            },
+            "uuid": "9f9c2fbd-dba3-403d-99cb-9f6218a20f49"
+          }
+        ],
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 14,
+        "stripped_pour_net": false,
+        "group": "pad_access"
+      },
+      {
+        "net": "/CSYNC-OUT",
+        "endpoints": [
+          {
+            "description": "Pad 13 [/CSYNC-OUT] of U24 on top_copper",
+            "pos": {
+              "x": 136.73,
+              "y": 103.29
+            },
+            "uuid": "7ca93371-84a3-4537-a56a-cf8b96aef9a7"
+          },
+          {
+            "description": "Track [/CSYNC-OUT] on In2.Cu, length 24.5032 mm",
+            "pos": {
+              "x": 118.11,
+              "y": 76.1093
+            },
+            "uuid": "50ff0e6a-1dbd-4d94-91ba-e85ebc9857d4"
+          }
+        ],
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 15,
+        "stripped_pour_net": false,
+        "group": "pad_access"
+      },
+      {
+        "net": "/CLKCDA",
+        "endpoints": [
+          {
+            "description": "Pad 79 [/CLKCDA] of U22 on top_copper",
+            "pos": {
+              "x": 312.5895,
+              "y": 78.922
+            },
+            "uuid": "a4ec7ab7-96b7-4d48-bb6a-48696be30c77"
+          },
+          {
+            "description": "Track [/CLKCDA] on B.Cu, length 3.3356 mm",
+            "pos": {
+              "x": 314.2343,
+              "y": 91.5307
+            },
+            "uuid": "34555eb2-b7f2-4d88-a8ed-4a484d56205a"
+          }
+        ],
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 16,
+        "stripped_pour_net": false,
+        "group": "pad_access"
+      },
+      {
+        "net": "/BT812_WR-",
+        "endpoints": [
+          {
+            "description": "Pad 70 [/BT812_WR-] of U23 on top_copper",
+            "pos": {
+              "x": 100.58,
+              "y": 78.743
+            },
+            "uuid": "f71cddf3-61bf-4994-a625-64598a3610ef"
+          },
+          {
+            "description": "Pad 83 [/BT812_WR-] of U10 on top_copper",
+            "pos": {
+              "x": 324.032,
+              "y": 91.452
+            },
+            "uuid": "f4d297b0-d64b-48f3-84fb-6838443bc10c"
+          }
+        ],
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 17,
+        "stripped_pour_net": false,
+        "group": "pad_access"
+      },
+      {
+        "net": "/F_PALIN",
+        "endpoints": [
+          {
+            "description": "Pad 43 [/F_PALIN] of U24 on top_copper",
+            "pos": {
+              "x": 156.73,
+              "y": 99.54
+            },
+            "uuid": "2ba0314f-5920-4e40-ad96-129098de4381"
+          },
+          {
+            "description": "Pad 104 [/F_PALIN] of U10 on top_copper",
+            "pos": {
+              "x": 337.682,
+              "y": 91.452
+            },
+            "uuid": "cb60a8c2-e684-4589-a809-1eaa51316520"
+          }
+        ],
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 18,
+        "stripped_pour_net": false,
+        "group": "pad_access"
+      },
+      {
+        "net": "/BE-2",
+        "endpoints": [
+          {
+            "description": "Pad 62 [/BE-2] of U11 on top_copper",
+            "pos": {
+              "x": 156.73,
+              "y": 128.465
+            },
+            "uuid": "df140f5c-42b4-48fb-8ff3-b3f5a568aeb1"
+          },
+          {
+            "description": "Pad 146 [/BE-2] of U24 on top_copper",
+            "pos": {
+              "x": 126.48,
+              "y": 91.74
+            },
+            "uuid": "ec10ea6c-1a41-4ae0-a791-7d1ba2ca6df5"
+          }
+        ],
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 19,
+        "stripped_pour_net": false,
+        "group": "pad_access"
+      },
+      {
+        "net": "/ADR4",
+        "endpoints": [
+          {
+            "description": "Pad 66 [/ADR4] of U11 on top_copper",
+            "pos": {
+              "x": 156.73,
+              "y": 125.865
+            },
+            "uuid": "480ea56b-299b-4456-a23c-b32516359048"
+          },
+          {
+            "description": "Pad 139 [/ADR4] of U24 on top_copper",
+            "pos": {
+              "x": 126.48,
+              "y": 87.19
+            },
+            "uuid": "e9fc6ffc-4102-4c9e-9d12-d9f8ab719797"
+          }
+        ],
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 20,
+        "stripped_pour_net": false,
+        "group": "pad_access"
+      },
+      {
+        "net": "/PTWR",
+        "endpoints": [
+          {
+            "description": "Pad 12 [/PTWR] of U24 on top_copper",
+            "pos": {
+              "x": 136.08,
+              "y": 103.29
+            },
+            "uuid": "72f46764-3b9f-47bf-a42a-f91aeac954ce"
+          },
+          {
+            "description": "Pad 16 [/PTWR] of U23 on top_copper",
+            "pos": {
+              "x": 103.83,
+              "y": 94.993
+            },
+            "uuid": "814a4bc9-ac90-47da-95a0-a0dab6bfc182"
+          }
+        ],
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 21,
+        "stripped_pour_net": false,
+        "group": "pad_access"
+      },
+      {
+        "net": "/PTBE-1",
+        "endpoints": [
+          {
+            "description": "Pad 157 [/PTBE-1] of U24 on top_copper",
+            "pos": {
+              "x": 126.48,
+              "y": 98.89
+            },
+            "uuid": "38e69e61-9ac2-4ab0-90b6-c3ec363a24b7"
+          },
+          {
+            "description": "Pad 21 [/PTBE-1] of U23 on top_copper",
+            "pos": {
+              "x": 107.08,
+              "y": 94.993
+            },
+            "uuid": "e81bea84-91c3-4be6-952f-ced0cf4397ed"
+          }
+        ],
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 22,
+        "stripped_pour_net": false,
+        "group": "pad_access"
+      },
+      {
+        "net": "/PTBE-1",
+        "endpoints": [
+          {
+            "description": "Pad 118 [/PTBE-1] of U11 on top_copper",
+            "pos": {
+              "x": 130.23,
+              "y": 114.315
+            },
+            "uuid": "938c9052-12a3-459c-8201-d3faacd2e3e5"
+          },
+          {
+            "description": "Pad 157 [/PTBE-1] of U24 on top_copper",
+            "pos": {
+              "x": 126.48,
+              "y": 98.89
+            },
+            "uuid": "38e69e61-9ac2-4ab0-90b6-c3ec363a24b7"
+          }
+        ],
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 23,
+        "stripped_pour_net": false,
+        "group": "pad_access"
+      },
+      {
+        "net": "/ADR6",
+        "endpoints": [
+          {
+            "description": "Pad 39 [/ADR6] of U23 on top_copper",
+            "pos": {
+              "x": 114.63,
+              "y": 87.843
+            },
+            "uuid": "b1823001-bf5f-4e84-81bc-3821374dbd91"
+          },
+          {
+            "description": "Track [/ADR6] on In1.Cu, length 14.1514 mm",
+            "pos": {
+              "x": 124.0971,
+              "y": 90.7143
+            },
+            "uuid": "c2fb67ec-5152-4c07-a9f3-8f27a96b821c"
+          }
+        ],
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "match": "endpoint",
+        "explanation": 24,
+        "stripped_pour_net": false,
+        "group": "pad_access"
+      },
+      {
+        "net": "/X_CLK",
+        "endpoints": [
+          {
+            "description": "Pad 119 [/X_CLK] of U24 on top_copper",
+            "pos": {
+              "x": 129.58,
+              "y": 73.04
+            },
+            "uuid": "ec6a2848-3fef-4a86-aade-209485fed896"
+          },
+          {
+            "description": "Pad 86 [/X_CLK] of U23 on top_copper",
+            "pos": {
+              "x": 92.38,
+              "y": 83.943
+            },
+            "uuid": "11157b06-5d07-4efc-a9e3-a288355e1452"
+          }
+        ],
+        "cause": "no-blocker",
+        "how": "shown",
+        "match": "endpoint",
+        "explanation": 25,
+        "stripped_pour_net": false,
+        "group": "congestion"
+      }
+    ],
+    "explanations": [
+      {
+        "pad": "U24-134",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 127.726,
+        "y_mm": -84.364,
+        "conflict_cells": 33,
+        "reverse_cells": 26,
+        "path_mm": 64.523,
+        "path_vias": 2,
+        "max_history": 1.5,
+        "blockers": [
+          {
+            "net": "/SELECT-",
+            "cells": 9,
+            "reverse_cells": 9
+          },
+          {
+            "net": "/buspci.sch/P_INTA#",
+            "cells": 7,
+            "reverse_cells": 9
+          },
+          {
+            "net": "/DQ16",
+            "cells": 7,
+            "reverse_cells": 6
+          },
+          {
+            "net": "/ADR5",
+            "cells": 7,
+            "reverse_cells": 1
+          },
+          {
+            "net": "/DQ7",
+            "cells": 3,
+            "reverse_cells": 1
+          }
+        ],
+        "net": "/IRQ_SRL",
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "fine_pitch": true,
+        "copper_blockers": 5
+      },
+      {
+        "pad": "U11-113",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 132.987,
+        "y_mm": -116.114,
+        "conflict_cells": 8,
+        "reverse_cells": 41,
+        "path_mm": 52.532,
+        "path_vias": 1,
+        "max_history": 1.5,
+        "blockers": [
+          {
+            "net": "/X_IRQ",
+            "cells": 7,
+            "reverse_cells": 8
+          },
+          {
+            "net": "/DQ21",
+            "cells": 1,
+            "reverse_cells": 15
+          },
+          {
+            "net": "/PTRDY-",
+            "cells": 1,
+            "reverse_cells": 10
+          },
+          {
+            "net": "/DQ1",
+            "cells": 1,
+            "reverse_cells": 8
+          }
+        ],
+        "net": "/buspci.sch/EA9",
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "fine_pitch": true,
+        "copper_blockers": 4
+      },
+      {
+        "pad": "U10-93",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 332.468,
+        "y_mm": -108.131,
+        "conflict_cells": 17,
+        "reverse_cells": 16,
+        "path_mm": 21.029,
+        "path_vias": 0,
+        "max_history": 1.5,
+        "blockers": [
+          {
+            "net": "/DQ4",
+            "cells": 9,
+            "reverse_cells": 9
+          },
+          {
+            "net": "/DQ2",
+            "cells": 8,
+            "reverse_cells": 7
+          }
+        ],
+        "net": "/DQ1",
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "fine_pitch": true,
+        "copper_blockers": 2
+      },
+      {
+        "pad": "U24-22",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 156.482,
+        "y_mm": -95.704,
+        "conflict_cells": 20,
+        "reverse_cells": 18,
+        "path_mm": 53.264,
+        "path_vias": 4,
+        "max_history": 4.5,
+        "blockers": [
+          {
+            "net": "/DQ2",
+            "cells": 11,
+            "reverse_cells": 9
+          },
+          {
+            "net": "+5V",
+            "cells": 9,
+            "reverse_cells": 9
+          }
+        ],
+        "net": "/DQ1",
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "fine_pitch": true,
+        "copper_blockers": 2
+      },
+      {
+        "pad": "U10-97",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 335.008,
+        "y_mm": -104.231,
+        "conflict_cells": 12,
+        "reverse_cells": 7,
+        "path_mm": 25.675,
+        "path_vias": 3,
+        "max_history": 2,
+        "blockers": [
+          {
+            "net": "/DQ6",
+            "cells": 7,
+            "reverse_cells": 6
+          },
+          {
+            "net": "/DQ7",
+            "cells": 5,
+            "reverse_cells": 1
+          }
+        ],
+        "net": "/DQ5",
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "fine_pitch": true,
+        "copper_blockers": 2
+      },
+      {
+        "pad": "U4-6",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 150.404,
+        "y_mm": -98.516,
+        "conflict_cells": 34,
+        "reverse_cells": 33,
+        "path_mm": 20.967,
+        "path_vias": 1,
+        "max_history": 1,
+        "blockers": [
+          {
+            "net": "/DQ14",
+            "cells": 25,
+            "reverse_cells": 24
+          },
+          {
+            "net": "/DQ10",
+            "cells": 9,
+            "reverse_cells": 9
+          }
+        ],
+        "net": "/DQ12",
+        "cause": "congestion",
+        "how": "inferred",
+        "fine_pitch": false,
+        "copper_blockers": 2
+      },
+      {
+        "pad": "U24-7",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 132.83,
+        "y_mm": -103.29,
+        "conflict_cells": 0,
+        "reverse_cells": 0,
+        "path_mm": 98.561,
+        "path_vias": 6,
+        "max_history": 5,
+        "blockers": [],
+        "net": "/graphic/HDOUT",
+        "cause": "no-blocker",
+        "how": "shown",
+        "fine_pitch": true,
+        "copper_blockers": 0
+      },
+      {
+        "pad": "U24-6",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 132.18,
+        "y_mm": -103.29,
+        "conflict_cells": 0,
+        "reverse_cells": 0,
+        "path_mm": 98.67,
+        "path_vias": 6,
+        "max_history": 5,
+        "blockers": [],
+        "net": "/graphic/HDREFOUT",
+        "cause": "no-blocker",
+        "how": "shown",
+        "fine_pitch": true,
+        "copper_blockers": 0
+      },
+      {
+        "pad": "U10-68",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 314.597,
+        "y_mm": -84.909,
+        "conflict_cells": 16,
+        "reverse_cells": 15,
+        "path_mm": 14.778,
+        "path_vias": 1,
+        "max_history": 1,
+        "blockers": [
+          {
+            "net": "/TVR6",
+            "cells": 9,
+            "reverse_cells": 9
+          },
+          {
+            "net": "+5V",
+            "cells": 7,
+            "reverse_cells": 6
+          }
+        ],
+        "net": "/TVG6",
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "fine_pitch": true,
+        "copper_blockers": 2
+      },
+      {
+        "pad": "U10-70",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 328.295,
+        "y_mm": -97.609,
+        "conflict_cells": 22,
+        "reverse_cells": 9,
+        "path_mm": 46.372,
+        "path_vias": 4,
+        "max_history": 5.5,
+        "blockers": [
+          {
+            "net": "/SYSRST-",
+            "cells": 11,
+            "reverse_cells": 1
+          },
+          {
+            "net": "/TVG7",
+            "cells": 7,
+            "reverse_cells": 6
+          },
+          {
+            "net": "/TVB6",
+            "cells": 4,
+            "reverse_cells": 1
+          },
+          {
+            "net": "/TVR3",
+            "cells": 2,
+            "reverse_cells": 1
+          }
+        ],
+        "net": "/TVG4",
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "fine_pitch": true,
+        "copper_blockers": 4
+      },
+      {
+        "pad": "U10-71",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 316.411,
+        "y_mm": -86.723,
+        "conflict_cells": 16,
+        "reverse_cells": 15,
+        "path_mm": 15.591,
+        "path_vias": 2,
+        "max_history": 2,
+        "blockers": [
+          {
+            "net": "/TVG2",
+            "cells": 9,
+            "reverse_cells": 9
+          },
+          {
+            "net": "+5V",
+            "cells": 7,
+            "reverse_cells": 6
+          }
+        ],
+        "net": "/TVG3",
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "fine_pitch": true,
+        "copper_blockers": 2
+      },
+      {
+        "pad": "U10-73",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 315.323,
+        "y_mm": -85.725,
+        "conflict_cells": 8,
+        "reverse_cells": 7,
+        "path_mm": 15.608,
+        "path_vias": 1,
+        "max_history": 1,
+        "blockers": [
+          {
+            "net": "+5V",
+            "cells": 8,
+            "reverse_cells": 7
+          }
+        ],
+        "net": "/TVG1",
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "fine_pitch": true,
+        "copper_blockers": 1
+      },
+      {
+        "pad": "U10-60",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 318.861,
+        "y_mm": -75.837,
+        "conflict_cells": 11,
+        "reverse_cells": 30,
+        "path_mm": 2.418,
+        "path_vias": 1,
+        "max_history": 1,
+        "blockers": [
+          {
+            "net": "/TVR6",
+            "cells": 10,
+            "reverse_cells": 14
+          },
+          {
+            "net": "/TVR4",
+            "cells": 2,
+            "reverse_cells": 1
+          },
+          {
+            "net": "/TVG7",
+            "cells": 1,
+            "reverse_cells": 15
+          }
+        ],
+        "net": "/TVR5",
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "fine_pitch": true,
+        "copper_blockers": 3
+      },
+      {
+        "pad": "U10-64",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 317.046,
+        "y_mm": -79.829,
+        "conflict_cells": 9,
+        "reverse_cells": 9,
+        "path_mm": 7.296,
+        "path_vias": 0,
+        "max_history": 2.5,
+        "blockers": [
+          {
+            "net": "/TVR6",
+            "cells": 9,
+            "reverse_cells": 9
+          }
+        ],
+        "net": "/TVR1",
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "fine_pitch": true,
+        "copper_blockers": 1
+      },
+      {
+        "pad": "U10-65",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 317.046,
+        "y_mm": -79.829,
+        "conflict_cells": 10,
+        "reverse_cells": 21,
+        "path_mm": 7.762,
+        "path_vias": 1,
+        "max_history": 0.5,
+        "blockers": [
+          {
+            "net": "/TVR6",
+            "cells": 9,
+            "reverse_cells": 9
+          },
+          {
+            "net": "/TVR3",
+            "cells": 1,
+            "reverse_cells": 12
+          }
+        ],
+        "net": "/TVR0",
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "fine_pitch": true,
+        "copper_blockers": 2
+      },
+      {
+        "pad": "U24-13",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 118.201,
+        "y_mm": -77.47,
+        "conflict_cells": 60,
+        "reverse_cells": 60,
+        "path_mm": 40.0,
+        "path_vias": 1,
+        "max_history": 5.5,
+        "blockers": [
+          {
+            "net": "/DQ15",
+            "cells": 9,
+            "reverse_cells": 9
+          },
+          {
+            "net": "/PCA0",
+            "cells": 9,
+            "reverse_cells": 9
+          },
+          {
+            "net": "/PTBURST",
+            "cells": 9,
+            "reverse_cells": 9
+          },
+          {
+            "net": "/PTNUM1",
+            "cells": 9,
+            "reverse_cells": 9
+          },
+          {
+            "net": "/graphic/X_DIN",
+            "cells": 9,
+            "reverse_cells": 9
+          },
+          {
+            "net": "/PTADR-",
+            "cells": 8,
+            "reverse_cells": 8
+          },
+          {
+            "net": "GND",
+            "cells": 7,
+            "reverse_cells": 7
+          }
+        ],
+        "net": "/CSYNC-OUT",
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "fine_pitch": true,
+        "copper_blockers": 7
+      },
+      {
+        "pad": "U22-79",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 314.597,
+        "y_mm": -84.909,
+        "conflict_cells": 7,
+        "reverse_cells": 6,
+        "path_mm": 13.564,
+        "path_vias": 0,
+        "max_history": 2,
+        "blockers": [
+          {
+            "net": "+5V",
+            "cells": 7,
+            "reverse_cells": 6
+          }
+        ],
+        "net": "/CLKCDA",
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "fine_pitch": true,
+        "copper_blockers": 1
+      },
+      {
+        "pad": "U23-70",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 138.974,
+        "y_mm": -76.019,
+        "conflict_cells": 41,
+        "reverse_cells": 35,
+        "path_mm": 234.747,
+        "path_vias": 4,
+        "max_history": 6,
+        "blockers": [
+          {
+            "net": "/WRAM-",
+            "cells": 13,
+            "reverse_cells": 9
+          },
+          {
+            "net": "/MXA4",
+            "cells": 12,
+            "reverse_cells": 10
+          },
+          {
+            "net": "/CAS0-",
+            "cells": 9,
+            "reverse_cells": 9
+          },
+          {
+            "net": "/pal-ntsc.sch/VAF",
+            "cells": 7,
+            "reverse_cells": 7
+          }
+        ],
+        "net": "/BT812_WR-",
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "fine_pitch": true,
+        "copper_blockers": 4
+      },
+      {
+        "pad": "U24-43",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 155.212,
+        "y_mm": -99.604,
+        "conflict_cells": 26,
+        "reverse_cells": 96,
+        "path_mm": 191.239,
+        "path_vias": 7,
+        "max_history": 2,
+        "blockers": [
+          {
+            "net": "/TVB5",
+            "cells": 9,
+            "reverse_cells": 10
+          },
+          {
+            "net": "/TVB1",
+            "cells": 8,
+            "reverse_cells": 7
+          },
+          {
+            "net": "/TVG7",
+            "cells": 7,
+            "reverse_cells": 6
+          },
+          {
+            "net": "/DQ15",
+            "cells": 1,
+            "reverse_cells": 16
+          },
+          {
+            "net": "/DQ10",
+            "cells": 1,
+            "reverse_cells": 16
+          },
+          {
+            "net": "/TVB4",
+            "cells": 1,
+            "reverse_cells": 13
+          },
+          {
+            "net": "/TVR0",
+            "cells": 1,
+            "reverse_cells": 10
+          },
+          {
+            "net": "/TVR1",
+            "cells": 1,
+            "reverse_cells": 9
+          },
+          {
+            "net": "/graphic/RESERV1",
+            "cells": 1,
+            "reverse_cells": 9
+          }
+        ],
+        "net": "/F_PALIN",
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "fine_pitch": true,
+        "copper_blockers": 9
+      },
+      {
+        "pad": "U11-62",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 155.484,
+        "y_mm": -128.089,
+        "conflict_cells": 49,
+        "reverse_cells": 76,
+        "path_mm": 58.95,
+        "path_vias": 3,
+        "max_history": 3.5,
+        "blockers": [
+          {
+            "net": "/DQ3",
+            "cells": 9,
+            "reverse_cells": 11
+          },
+          {
+            "net": "/RDFIFO-",
+            "cells": 9,
+            "reverse_cells": 9
+          },
+          {
+            "net": "/BE-1",
+            "cells": 9,
+            "reverse_cells": 9
+          },
+          {
+            "net": "/DQ5",
+            "cells": 7,
+            "reverse_cells": 7
+          },
+          {
+            "net": "/IRQ-",
+            "cells": 7,
+            "reverse_cells": 7
+          },
+          {
+            "net": "/BE-3",
+            "cells": 7,
+            "reverse_cells": 6
+          },
+          {
+            "net": "/DQ6",
+            "cells": 1,
+            "reverse_cells": 15
+          },
+          {
+            "net": "GND",
+            "cells": 1,
+            "reverse_cells": 9
+          },
+          {
+            "net": "/DQ4",
+            "cells": 1,
+            "reverse_cells": 3
+          }
+        ],
+        "net": "/BE-2",
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "fine_pitch": true,
+        "copper_blockers": 9
+      },
+      {
+        "pad": "U11-66",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 154.849,
+        "y_mm": -125.549,
+        "conflict_cells": 49,
+        "reverse_cells": 117,
+        "path_mm": 65.728,
+        "path_vias": 4,
+        "max_history": 2.5,
+        "blockers": [
+          {
+            "net": "/BE-3",
+            "cells": 16,
+            "reverse_cells": 16
+          },
+          {
+            "net": "/ADR5",
+            "cells": 10,
+            "reverse_cells": 15
+          },
+          {
+            "net": "+5V",
+            "cells": 8,
+            "reverse_cells": 8
+          },
+          {
+            "net": "/ADR3",
+            "cells": 7,
+            "reverse_cells": 7
+          },
+          {
+            "net": "/DQ3",
+            "cells": 4,
+            "reverse_cells": 15
+          },
+          {
+            "net": "/buspci.sch/EA5",
+            "cells": 4,
+            "reverse_cells": 0
+          },
+          {
+            "net": "GND",
+            "cells": 1,
+            "reverse_cells": 16
+          },
+          {
+            "net": "/PTADR-",
+            "cells": 1,
+            "reverse_cells": 15
+          },
+          {
+            "net": "/DQ15",
+            "cells": 1,
+            "reverse_cells": 14
+          },
+          {
+            "net": "/DQ11",
+            "cells": 1,
+            "reverse_cells": 11
+          }
+        ],
+        "net": "/ADR4",
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "fine_pitch": true,
+        "copper_blockers": 10
+      },
+      {
+        "pad": "U23-16",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 102.961,
+        "y_mm": -99.332,
+        "conflict_cells": 21,
+        "reverse_cells": 46,
+        "path_mm": 39.883,
+        "path_vias": 2,
+        "max_history": 3,
+        "blockers": [
+          {
+            "net": "/PTATN-",
+            "cells": 9,
+            "reverse_cells": 9
+          },
+          {
+            "net": "GND",
+            "cells": 8,
+            "reverse_cells": 12
+          },
+          {
+            "net": "/PTBE-2",
+            "cells": 4,
+            "reverse_cells": 1
+          },
+          {
+            "net": "/BE-3",
+            "cells": 1,
+            "reverse_cells": 15
+          },
+          {
+            "net": "/PTADR-",
+            "cells": 1,
+            "reverse_cells": 9
+          }
+        ],
+        "net": "/PTWR",
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "fine_pitch": true,
+        "copper_blockers": 5
+      },
+      {
+        "pad": "U23-21",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 107.496,
+        "y_mm": -96.429,
+        "conflict_cells": 21,
+        "reverse_cells": 14,
+        "path_mm": 35.786,
+        "path_vias": 4,
+        "max_history": 2.5,
+        "blockers": [
+          {
+            "net": "/PTBE-2",
+            "cells": 15,
+            "reverse_cells": 12
+          },
+          {
+            "net": "/PTBE-0",
+            "cells": 3,
+            "reverse_cells": 1
+          },
+          {
+            "net": "/PTBE-3",
+            "cells": 3,
+            "reverse_cells": 1
+          }
+        ],
+        "net": "/PTBE-1",
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "fine_pitch": true,
+        "copper_blockers": 3
+      },
+      {
+        "pad": "U24-157",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 124.641,
+        "y_mm": -99.241,
+        "conflict_cells": 35,
+        "reverse_cells": 36,
+        "path_mm": 18.349,
+        "path_vias": 0,
+        "max_history": 7,
+        "blockers": [
+          {
+            "net": "/PTBE-0",
+            "cells": 19,
+            "reverse_cells": 19
+          },
+          {
+            "net": "/PTRDY-",
+            "cells": 9,
+            "reverse_cells": 9
+          },
+          {
+            "net": "/graphic/CSIO-",
+            "cells": 8,
+            "reverse_cells": 8
+          }
+        ],
+        "net": "/PTBE-1",
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "fine_pitch": true,
+        "copper_blockers": 3
+      },
+      {
+        "pad": "U23-39",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 116.114,
+        "y_mm": -87.811,
+        "conflict_cells": 10,
+        "reverse_cells": 38,
+        "path_mm": 3.538,
+        "path_vias": 1,
+        "max_history": 0,
+        "blockers": [
+          {
+            "net": "/ADR3",
+            "cells": 9,
+            "reverse_cells": 9
+          },
+          {
+            "net": "+5V",
+            "cells": 1,
+            "reverse_cells": 9
+          },
+          {
+            "net": "/DQ15",
+            "cells": 1,
+            "reverse_cells": 9
+          },
+          {
+            "net": "/DQ14",
+            "cells": 1,
+            "reverse_cells": 9
+          },
+          {
+            "net": "/PTNUM1",
+            "cells": 1,
+            "reverse_cells": 2
+          }
+        ],
+        "net": "/ADR6",
+        "cause": "fine-pitch",
+        "how": "inferred",
+        "fine_pitch": true,
+        "copper_blockers": 5
+      },
+      {
+        "pad": "U23-86",
+        "kind": "blocked by other nets",
+        "stage": "no room left by other nets' routing",
+        "x_mm": 92.38,
+        "y_mm": -83.943,
+        "conflict_cells": 0,
+        "reverse_cells": 0,
+        "path_mm": 46.292,
+        "path_vias": 2,
+        "max_history": 0,
+        "blockers": [],
+        "net": "/X_CLK",
+        "cause": "no-blocker",
+        "how": "shown",
+        "fine_pitch": true,
+        "copper_blockers": 0
+      }
+    ],
+    "unmatched_explanations": [],
+    "router_only_explanations": [],
+    "excluded_explanations": [],
+    "net_count_differences": {},
+    "changed_ratsnest": {},
+    "additional_on_board_connections": [],
+    "counts": {
+      "fine-pitch": 22,
+      "congestion": 1,
+      "no-blocker": 3
+    },
+    "counts_by_stripped_pour": {
+      "stripped_pour": {},
+      "other": {
+        "fine-pitch": 22,
+        "congestion": 1,
+        "no-blocker": 3
+      }
+    },
+    "groups": {
+      "stripped_pour": 0,
+      "pad_access": 22,
+      "congestion": 4,
+      "cap_timeout": 0,
+      "other": 0
+    },
+    "stripped_pour_nets": [
+      "+5V",
+      "GND"
+    ],
+    "stopped_early": false,
+    "timed_out": false,
+    "congestion_by_blockers": {
+      "2": 1
+    },
+    "drc_listed": 26,
+    "kicad_all_open": 26,
+    "kicad_on_board_open": 26,
+    "excluded_connections": 0,
+    "router_open": 26
+  }
+}

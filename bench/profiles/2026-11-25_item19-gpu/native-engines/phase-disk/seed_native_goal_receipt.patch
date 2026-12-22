@@ -1,0 +1,633 @@
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -216,5 +216,3 @@
+ if(HR_OWNER_AUDIT AND HR_OWNER_FIELD)
+   target_compile_definitions(kr_core PRIVATE HR_OWNER_AUDIT)
+ endif()
+-
+-target_sources(kr_core PRIVATE src/radeon_prefix_host.cpp)
+--- a/experiments/native_gpu/engine.hpp
++++ b/experiments/native_gpu/engine.hpp
+@@ -22,6 +22,7 @@
+     const float* output() const { return queue_.output; }
+     const char* device() const { return queue_.device; }
+     void submit(unsigned count, float pressure);
++    bool outstanding() const { return pending_; }
+     bool ready();
+ private:
+     Engine() = default;
+@@ -38,6 +39,7 @@
+     bool begin(long long expansions, int x0, int y0, int x1, int y1, int layers, int nx, int ny,
+                const float* history, const std::uint16_t* occupancy, float pressure);
+     const float* poll();
++    bool outstanding() const { return engine_ && engine_->outstanding(); }
+     std::uint64_t submitted{}, consumed{};
+     bool verify{};
+ #ifdef KR_NATIVE_GPU_PROFILE
+--- a/src/live_queue_trace.hpp
++++ b/src/live_queue_trace.hpp
+@@ -1,26 +1,45 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ #pragma once
+-#include <CommonCrypto/CommonDigest.h>
++#ifndef NOMINMAX
++#define NOMINMAX
++#endif
++#include <windows.h>
++#include <bcrypt.h>
+ #include <array>
++#include <cstdint>
+ #include <cstdio>
+-#include <cstdint>
++#include <cstdlib>
+ 
++// Windows audit equivalent of indexed-search/live_queue_trace.hpp. Feed the same
++// native little-endian 64-bit accepted keys to the platform SHA-256 provider.
+ namespace indexed_search {
+-// The audit compares the full ordered priority keys, including node tie breaks, one digest per window.
+ class WindowTrace {
+-    CC_SHA256_CTX ctx_{};
++    BCRYPT_ALG_HANDLE algorithm_{};
++    BCRYPT_HASH_HANDLE hash_{};
+     std::array<uint64_t, 512> buffer_{};
+     unsigned used_{};
+     unsigned long long count_{};
+     int net_, x0_, y0_, x1_, y1_;
++
++    static void check(NTSTATUS status) {
++        if (!BCRYPT_SUCCESS(status)) {
++            std::fprintf(stderr, "hr_chance_hash_error %lx\n", static_cast<unsigned long>(status));
++            std::abort();
++        }
++    }
+     void flush() {
+-        CC_SHA256_Update(&ctx_, buffer_.data(), static_cast<CC_LONG>(used_ * sizeof(uint64_t)));
++        if (used_) check(BCryptHashData(hash_, reinterpret_cast<PUCHAR>(buffer_.data()),
++                                        static_cast<ULONG>(used_ * sizeof(uint64_t)), 0));
+         used_ = 0;
+     }
+ public:
+-    WindowTrace(int net, int x0, int y0, int x1, int y1) : net_(net), x0_(x0), y0_(y0), x1_(x1), y1_(y1) {
+-        CC_SHA256_Init(&ctx_);
++    WindowTrace(int net, int x0, int y0, int x1, int y1)
++        : net_(net), x0_(x0), y0_(y0), x1_(x1), y1_(y1) {
++        check(BCryptOpenAlgorithmProvider(&algorithm_, BCRYPT_SHA256_ALGORITHM, nullptr, 0));
++        check(BCryptCreateHash(algorithm_, &hash_, nullptr, 0, nullptr, 0, 0));
+     }
++    WindowTrace(const WindowTrace&) = delete;
++    WindowTrace& operator=(const WindowTrace&) = delete;
+     void accepted(uint64_t key) {
+         buffer_[used_++] = key;
+         ++count_;
+@@ -28,15 +47,13 @@
+     }
+     ~WindowTrace() {
+         flush();
+-        unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+-        CC_SHA256_Final(digest, &ctx_);
+-        char hex[CC_SHA256_DIGEST_LENGTH * 2 + 1]{};
+-        const char digits[] = "0123456789abcdef";
+-        for (unsigned i = 0; i < CC_SHA256_DIGEST_LENGTH; ++i) {
+-            hex[2*i] = digits[digest[i] >> 4];
+-            hex[2*i+1] = digits[digest[i] & 15];
+-        }
+-        std::fprintf(stderr, "hr_live_indexed %d %d %d %d %d %llu %s\n", net_, x0_, y0_, x1_, y1_, count_, hex);
++        unsigned char digest[32]{};
++        check(BCryptFinishHash(hash_, digest, sizeof(digest), 0));
++        check(BCryptDestroyHash(hash_));
++        check(BCryptCloseAlgorithmProvider(algorithm_, 0));
++        std::fprintf(stderr, "hr_live_indexed %d %d %d %d %d %llu ", net_, x0_, y0_, x1_, y1_, count_);
++        for (unsigned char byte : digest) std::fprintf(stderr, "%02x", static_cast<unsigned>(byte));
++        std::fputc('\n', stderr);
+     }
+ };
+ }
+--- a/src/prefix_search.hip.hpp
++++ b/src/prefix_search.hip.hpp
+@@ -1,5 +1,6 @@
+ #define HR_PATCH_LIVE 1
+ // SPDX-License-Identifier: AGPL-3.0-or-later
++#include "seed_native_goal_receipt_emit.hpp"
+ using PrefixKey = unsigned long long;
+ #pragma clang fp contract(off)
+ 
+@@ -271,7 +272,8 @@
+ };
+ 
+ __global__ void run_patch(uint* raw,PrefixKey* heap,
+-                      uint* result,const uint* bounds,const uint* first_bounds, uint* goal=nullptr) {
++                      uint* result,const uint* bounds,const uint* first_bounds, uint* goal=nullptr, uint* frame=nullptr) {
++    if (goal) goal[2]=0; // An incomplete chain must never expose a previous receipt.
+     const Params* p=reinterpret_cast<const Params*>(raw);
+     Search s;
+     s.bounds=bounds; s.first_bounds=first_bounds;
+@@ -334,6 +336,7 @@
+         ++completed;
+     }
+     result[0]=completed; result[1]=uint(reason);
++    if (frame) seed_native_goal_receipt::emit(result,goal,frame);
+ }
+ 
+ 
+--- a/src/radeon_prefix_host.cpp
++++ b/src/radeon_prefix_host.cpp
+@@ -1,20 +1,30 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ #define NOMINMAX
+-#include "portable_run.hpp"
++#include <windows.h>
+ #include <algorithm>
+ #include <chrono>
+ #include <cstdio>
+ #include <filesystem>
+ #include <fstream>
+ #include <stdexcept>
+-#include "patch_live.hpp"
++#include "seed_native_goal_receipt_decode.hpp"
+ #include "forward_changed_tiles.hpp"
+ 
+ namespace patch_live {
+ using Clock = std::chrono::steady_clock;
+-using Run = int (*)(const unsigned*, size_t, size_t,unsigned,unsigned,unsigned,unsigned,unsigned, std::vector<unsigned>&,unsigned*, double*);
++using Run = seed_native_goal_receipt::Run*;
+ 
+-static Run load() { return portable_run; }
++static Run load() {
++    wchar_t executable[32768];
++    auto length = GetModuleFileNameW(nullptr, executable, 32768);
++    if (!length || length == 32768) throw std::runtime_error("cannot resolve router image");
++    auto path = std::filesystem::path(executable).parent_path() / L"hr_prefix_hip.dll";
++    HMODULE module = LoadLibraryExW(path.c_str(), nullptr, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
++    if (!module) throw std::runtime_error("cannot load sibling hr_prefix_hip.dll: "+std::to_string(GetLastError()));
++    auto entry = reinterpret_cast<Run>(GetProcAddress(module, "hr_prefix_seed_native_goal_receipt_v1"));
++    if (!entry) throw std::runtime_error("prefix entry point missing");
++    return entry;
++}
+ static Words mirror;
+ void discard_speculative_snapshot() { mirror.clear(); }
+ const Words& committed_input() {return mirror;}
+@@ -78,33 +88,15 @@
+     unsigned dirs=m.prefix+2*m.halos;
+     unsigned groups=m.tiles*38+m.halos*m.copies+(dirs+63)/64;
+     unsigned corrections=wire[0]==2 ? unsigned((bound_offset-wire.at(4+dirs+3))/2) : 0;
+-    std::vector<unsigned> result,audit(dense);
++    std::vector<unsigned> result(seed_native_goal_receipt::maximum),audit(dense);
+     auto setup_done=Clock::now();
+     double times[8]{};
++    unsigned used=0;
+     if (execute(wire.data(),4*wire.size(),4*dense,input[2],groups,m.prefix,corrections,bound_offset,
+-                result,audit.data(),times)) throw std::runtime_error("Radeon refill failed");
+-    Batch batch;
+-    const size_t count = result.at(0);
+-    const size_t end = 2 + 85*count + (count+3)/4;
+-    if (count > 1024 || result.size() < end)
+-        throw std::runtime_error("invalid portable result length");
+-    batch.stop = result.at(1);
+-    if (result.size() != end) {
+-        if (batch.stop != reached_goal || result.size() < end+3
+-            || !result[end+2] || result[end+2] > count+1 || result.size() != end+3+result[end+2])
+-            throw std::runtime_error("invalid portable goal frame");
+-        batch.goal_key = uint64_t(result[end+1]) << 32 | result[end];
+-        batch.path.assign(result.begin()+end+3, result.end());
+-    }
+-    batch.pops.resize(result[0]);
+-    for (size_t i=0; i<batch.pops.size(); ++i) {
+-        batch.pops[i].geometry_requests = (result[2+85*count+i/4] >> (8*(i%4))) & 255u;
+-        auto words = result.data()+2+73*i;
+-        auto probes = result.data()+2+73*count+12*i;
+-        if (words[2]>11 || probes[0]>11) throw std::runtime_error("invalid Radeon offer or probe count");
+-        std::copy_n(words, 7+6*words[2], batch.pops[i].words.begin());
+-        std::copy_n(probes, 1+probes[0], batch.pops[i].probes.begin());
+-    }
++                result.data(),result.size(),&used,audit.data(),times)) throw std::runtime_error("Radeon first-seed receipt failed");
++    if (used>result.size()) throw std::runtime_error("invalid native receipt size");
++    result.resize(used);
++    Batch batch=seed_native_goal_receipt::decode(result);
+     auto mirrored=Clock::now();
+     if (!input[2]) {
+         mirror=input;
+@@ -129,7 +121,7 @@
+     Words probes;
+     for (const auto& pop : batch.pops)
+         probes.insert(probes.end(),pop.probes.begin(),pop.probes.begin()+1+pop.probes[0]);
+-    save("return-"+stem+".bin",result);
++    save("seed_native_goal_receipt-"+stem+".bin",result);
+     save("probes-"+stem+".bin",probes);
+     save("wire-"+stem+".bin",wire);
+     save("audit-"+stem+".bin",audit);
+--- a/src/radeon_prefix_run.hip
++++ b/src/radeon_prefix_run.hip
+@@ -1,9 +1,11 @@
+ // SPDX-License-Identifier: AGPL-3.0-or-later
+ #include <hip/hip_runtime.h>
++#include <algorithm>
+ #include <chrono>
+ #include <cstdio>
+ #include <stdexcept>
+ #include <string>
++#include <type_traits>
+ #include "prefix_search.hip.hpp"
+ 
+ namespace {
+@@ -28,8 +30,7 @@
+     ~Buffer() { if (data) hipFree(data); }
+ };
+ struct State {
+-    Buffer packets[2], clean, raw, heap, result;
+-    unsigned first_bound_offset = 0;
++    Buffer packet, clean, raw, heap, result, goal, frame;
+     hipEvent_t events[4]{};
+     State() {
+         int index;
+@@ -46,62 +47,61 @@
+ };
+ }
+ 
+-extern "C" __declspec(dllexport) int hr_prefix_run(const unsigned* wire, size_t bytes, size_t dense,
++extern "C" __declspec(dllexport) int hr_prefix_seed_native_goal_receipt_v1(const unsigned* wire, size_t bytes, size_t dense,
+         unsigned part,unsigned groups,unsigned prefix,unsigned corrections,unsigned bound_offset,unsigned* output,
+-        unsigned* audited,double* times) {
++        size_t capacity_words,unsigned* used,unsigned* audited,double* times) {
+     try {
++        namespace receipt=seed_native_goal_receipt;
++        if (!used) return 1;
++        *used=0;
++        if (!wire || !output || !audited || !times || part!=0 || capacity_words<receipt::header ||
++            bytes%4 || dense%4 || !dense || !groups || corrections || bound_offset<4)
++            throw std::logic_error("invalid prefix ABI arguments");
+         auto start=Clock::now();
+         static State state;
+         constexpr size_t capacity=1024;
+-        if (bound_offset+16ull>bytes/4 || wire[bound_offset+8]!=81 || wire[bound_offset+10]>1)
++        if (bound_offset+16ull>bytes/4 || wire[0]>1 || wire[1]!=dense/4 || wire[2]!=prefix ||
++            (!wire[0] && bound_offset-4!=dense/4) || !wire[bound_offset+8] || wire[bound_offset+8]>81 || wire[bound_offset+10]>1)
+             throw std::logic_error("invalid fused heuristic header");
+-        if (!part) state.first_bound_offset=bound_offset;
+-        Buffer& packet=state.packets[part];
++        Buffer& packet=state.packet;
+         packet.reserve(bytes);
+         state.raw.reserve(dense);
+-        if (!part) state.clean.reserve(dense);
++        state.clean.reserve(dense);
+         state.heap.reserve(8*(256+11*capacity));
+-        state.result.reserve(4*(2+(73+12)*capacity));
++        state.result.reserve(4*receipt::scratch);
++        state.goal.reserve(4*receipt::goal_capacity);
++        state.frame.reserve(4*receipt::maximum);
+         times[0]=elapsed(start);
+         start=Clock::now();
+         checked(hipMemcpy(packet.data,wire,bytes,hipMemcpyHostToDevice));
+         times[1]=elapsed(start);
+-        auto decode=[&] {
+-            if (wire[0]) {
+-                decode_vectors<<<groups,64>>>(packet.data,state.packets[0].data,state.raw.data,state.clean.data);
+-                checked(hipGetLastError());
+-            } else {
+-                checked(hipMemcpyAsync(state.raw.data,packet.data+4,dense,hipMemcpyDeviceToDevice));
+-            }
+-            if (corrections) {
+-                auto* pairs=packet.data+(bound_offset-2*corrections);
+-                correct_words<<<(corrections+63)/64,64>>>(pairs,state.raw.data,corrections);
+-                checked(hipGetLastError());
+-            }
+-        };
+         start=Clock::now();
+         checked(hipEventRecord(state.events[0],nullptr));
+-        decode();
+-        if (!part) checked(hipMemcpyAsync(state.clean.data,state.raw.data,dense,hipMemcpyDeviceToDevice));
++        if (wire[0]) {
++            decode_vectors<<<groups,64>>>(packet.data,packet.data,state.raw.data,state.clean.data);
++            checked(hipGetLastError());
++        } else {
++            checked(hipMemcpyAsync(state.raw.data,packet.data+4,dense,hipMemcpyDeviceToDevice));
++        }
++        checked(hipMemcpyAsync(state.clean.data,state.raw.data,dense,hipMemcpyDeviceToDevice));
+         checked(hipEventRecord(state.events[1],nullptr));
+         run_patch<<<1,1>>>(state.raw.data,reinterpret_cast<PrefixKey*>(state.heap.data),state.result.data,
+-            packet.data+bound_offset,state.packets[0].data+state.first_bound_offset);
++            packet.data+bound_offset,packet.data+bound_offset,state.goal.data,state.frame.data);
+         checked(hipGetLastError());
+         checked(hipEventRecord(state.events[2],nullptr));
+-        if (!part) {
+-            replay_committed<<<1,1>>>(state.clean.data,state.result.data,prefix);
+-            checked(hipGetLastError());
+-        }
++        replay_committed<<<1,1>>>(state.clean.data,state.result.data,prefix);
++        checked(hipGetLastError());
+         checked(hipEventRecord(state.events[3],nullptr));
+-        checked(hipMemcpy(output,state.result.data,8,hipMemcpyDeviceToHost));
++        unsigned head[receipt::header];
++        checked(hipMemcpy(head,state.frame.data,sizeof(head),hipMemcpyDeviceToHost));
+         times[2]=elapsed(start);
+-        if (output[0]>capacity || output[1]>6) throw std::runtime_error("invalid device prefix");
++        if (!receipt::valid_header(head) || head[0]>capacity_words)
++            throw std::runtime_error("invalid device receipt extent");
+         start=Clock::now();
+-        if (output[0]) {
+-            checked(hipMemcpy(output+2,state.result.data+2,4*73*output[0],hipMemcpyDeviceToHost));
+-            checked(hipMemcpy(output+2+73*capacity,state.result.data+2+73*capacity,
+-                              4*12*output[0],hipMemcpyDeviceToHost));
+-        }
++        std::copy_n(head,receipt::header,output);
++        if (head[0]>receipt::header)
++            checked(hipMemcpy(output+receipt::header,state.frame.data+receipt::header,
++                              4*(head[0]-receipt::header),hipMemcpyDeviceToHost));
+         times[3]=elapsed(start);
+         for (unsigned i=0;i<3;++i) {
+             float ms;
+@@ -109,12 +109,14 @@
+             times[4+i]=1000.0*ms;
+         }
+         start=Clock::now();
+-        if (part) decode();
+-        checked(hipMemcpy(audited,part ? state.raw.data : state.clean.data,dense,hipMemcpyDeviceToHost));
++        checked(hipMemcpy(audited,state.clean.data,dense,hipMemcpyDeviceToHost));
+         times[7]=elapsed(start);
++        *used=head[0];
+         return 0;
+     } catch (const std::exception& error) {
+         std::fprintf(stderr,"hr_prefix_failure %s\n",error.what());
+         return 1;
+     }
+ }
++
++static_assert(std::is_same_v<decltype(hr_prefix_seed_native_goal_receipt_v1),seed_native_goal_receipt::Run>);
+--- a/src/router_search.cpp
++++ b/src/router_search.cpp
+@@ -6,6 +6,7 @@
+ #include "router_internal.hpp"
+ #include "forward_changed_tiles.hpp"
+ #include "seed_goal_handback.hpp"
++#include "seed_native_goal_receipt_price.hpp"
+ #include "seed_coupled_policy.hpp"
+ #include <optional>
+ #include <fstream>
+@@ -1122,7 +1123,7 @@
+     static std::ofstream paths = [] {
+         std::ofstream out;
+         out.exceptions(std::ios::failbit | std::ios::badbit);
+-        out.open("seed_goal_handback_paths.bin",std::ios::binary);
++        out.open("seed_native_goal_receipt_paths.bin",std::ios::binary);
+         return out;
+     }();
+     auto finish = [&](bool found) {
+@@ -1243,6 +1244,25 @@
+         gpu_prices_.begin(cx.expansions, rx0, ry0, rx1, ry1, nl_, nx_, ny_, hist_.data(), cnt.data(), pres_);
+     const float* gpu_prices = nullptr;
+     unsigned gpu_poll = 0;
++    const bool queue_pending = gpu_prices_.outstanding();
++    const bool quiet_prices = seed_native_goal_receipt::quiet(gpu_pending, gpu_prices, gpu_poll, queue_pending);
++    const char* option = std::getenv("HR_SEED_NATIVE_GOAL_RECEIPT");
++    const bool native_exit = option && std::string_view(option)=="1";
++    // Account at exit, without adding a poll or blocking on the price event.
++    struct PriceAudit {
++        bool sampled, began, outstanding, quiet;
++        unsigned ordinal;
++        unsigned& tick;
++        kr::gpu::Prices& prices;
++        uint64_t consumed_before;
++        unsigned polls=0, ready_at=0;
++        ~PriceAudit() {
++            if (sampled)
++                std::fprintf(stderr,"hr_seed_native_goal_receipt_price %u %d %d %d %u %u %u %llu %d\n",
++                    ordinal,int(began),int(outstanding),int(quiet),tick,polls,ready_at,
++                    static_cast<unsigned long long>(prices.consumed-consumed_before),int(prices.outstanding()));
++        }
++    } price_audit{sampled,gpu_pending,queue_pending,quiet_prices,ordinal,gpu_poll,gpu_prices_,gpu_prices_.consumed};
+ #endif
+     const float vc_f = static_cast<float>(via_cost_);
+     const int via_steps = p.via >= 0 ? static_cast<int>(std::ceil(p.via_spacing / g_)) + 2 : 0;
+@@ -1443,7 +1463,11 @@
+         const float hn = h(l, x, y);
+         if (!std::isfinite(hn) || (nrec.flags & kFlagExpanded)) continue;
+         const int at = int(cx.expansions - e_start) + 1;
+-        if (sampled && !heur_fine_active && handoff<1 && at==next_handoff) {
++        if (sampled
++#ifdef KR_NATIVE_GPU
++            && native_exit && quiet_prices
++#endif
++            && !heur_fine_active && handoff<1 && at==next_handoff) {
+             record_offers=false;
+             const int part=handoff++;
+             if (!single || p.has_neck || count_dom || nl_ != 4 || p.via < 0 || !hist_nonneg)
+@@ -1686,7 +1710,8 @@
+                 && seed_host_handback::before_triggers(end_pop, lazy_trigger, active_trigger,
+                                                        stage2_pending, s2_trig);
+ #ifdef KR_NATIVE_GPU
+-            fixed_stage = false; // preserve price polling in a native build
++            fixed_stage = fixed_stage && native_exit &&
++                seed_native_goal_receipt::quiet(gpu_pending,gpu_prices,gpu_poll,gpu_prices_.outstanding());
+ #endif
+             auto replay = [&](const auto& pop) { geometry(pop, false, 0); };
+             auto account = [&](uint64_t k, unsigned fresh_vias) {
+@@ -1727,7 +1752,9 @@
+                 return finish(true);
+             }
+             if (seed_host_handback::retire_empty(device, accepted, entry, position(), top,
+-                    !truncated, fixed_stage, replay, account, release)) {
++                    !truncated, fixed_stage && device.stop==6 &&
++                    seed_goal_handback::certifies_empty(device,accepted,entry,position(),top,seeds,source,goal),
++                    replay, account, release)) {
+                 std::fprintf(stderr, "hr_seed_empty %u %zu %d\n", ordinal, accepted, int(cx.met_edge));
+                 return finish(false);
+             }
+@@ -1743,9 +1770,11 @@
+         if (++mode.pops > 8192) ++mode.suffix[stage];
+         ++cx.expansions;
+ #ifdef KR_NATIVE_GPU
+-        if (gpu_pending && (gpu_poll++ & 63u) == 0) {
+-            gpu_prices = gpu_prices_.poll();
+-            gpu_pending = gpu_prices == nullptr;
++        if (seed_native_goal_receipt::poll_if_due(gpu_pending,gpu_prices,gpu_poll,gpu_prices_)) {
++            if (sampled) {
++                ++price_audit.polls;
++                if (!gpu_pending) price_audit.ready_at=at;
++            }
+         }
+ #endif
+         if (prof_corr) cx.corr_expanded_raw.push_back({y, x, x});
+--- a/src/seed_goal_handback.hpp
++++ b/src/seed_goal_handback.hpp
+@@ -9,13 +9,14 @@
+ // At a cold stage-zero entry every retained seed is an unexpanded source.
+ // Replay keys and the latest parent in temporary storage before changing the host.
+ template<class IsSource, class IsGoal>
+-bool accepts(const patch_live::Batch& batch, size_t accepted,
++bool certifies(const patch_live::Batch& batch, size_t accepted,
+              seed_host_handback::Position entry, seed_host_handback::Position live,
+              uint64_t top, const seed_coupled_policy::Queue& seeds, bool fixed,
+-             IsSource source, IsGoal goal) {
+-    if (batch.stop != 5 || !fixed || live.world.stage || accepted != batch.pops.size()
++             IsSource source, IsGoal goal, bool empty) {
++    if (batch.stop != (empty ? 6u : 5u) || !fixed || live.world.stage || accepted != batch.pops.size()
+         || entry.world != live.world || entry.expansions != live.expansions
+-        || batch.path.empty() || batch.path.size() > accepted + 1
++        || (empty ? (!batch.path.empty() || seeds.floor.has_value())
++                  : (batch.path.empty() || batch.path.size() > accepted + 1))
+         || seeds.keys.empty() || seeds.keys.front() != top) return false;
+ 
+     struct Label { int parent; bool expanded; };
+@@ -51,6 +52,13 @@
+             queue.push(uint64_t(v[1]) << 32 | v[0]);
+         }
+     }
++    if (empty) {
++        while (!queue.empty()) {
++            if (!labels.at(uint32_t(queue.top())).expanded) return false;
++            queue.pop();
++        }
++        return true;
++    }
+     if (!consume(batch.goal_key) || batch.path.back() != uint32_t(batch.goal_key)
+         || !goal(batch.path.back())) return false;
+     int parent = -1;
+@@ -61,4 +69,16 @@
+     }
+     return true;
+ }
++template<class S,class G>
++bool accepts(const patch_live::Batch& b,size_t n,seed_host_handback::Position entry,
++             seed_host_handback::Position live,uint64_t top,const seed_coupled_policy::Queue& seeds,
++             bool fixed,S source,G goal) {
++    return certifies(b,n,entry,live,top,seeds,fixed,source,goal,false);
+ }
++template<class S,class G>
++bool certifies_empty(const patch_live::Batch& b,size_t n,seed_host_handback::Position entry,
++                     seed_host_handback::Position live,uint64_t top,const seed_coupled_policy::Queue& seeds,
++                     S source,G goal) {
++    return certifies(b,n,entry,live,top,seeds,true,source,goal,true);
++}
++}
+--- /dev/null
++++ b/src/seed_native_goal_receipt.hpp
+@@ -0,0 +1,34 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++#pragma once
++#include <cstddef>
++namespace seed_native_goal_receipt {
++// First-seed ABI. Input extents are bytes, output capacity and used are words.
++using Run = int(const unsigned* wire, std::size_t bytes, std::size_t dense_bytes,
++                unsigned part, unsigned groups, unsigned prefix, unsigned corrections,
++                unsigned bound_offset, unsigned* output, std::size_t capacity_words,
++                unsigned* used, unsigned* audit, double* times);
++static_assert(sizeof(unsigned)==4);
++
++// Device-private rows and probes keep their original fixed-stride layout.
++// Only a completed row's 7+6*offers words and 1+probes words cross the ABI.
++constexpr unsigned stride_count = 1024, limit = 480, header = 4;
++constexpr unsigned probe_at = 2 + stride_count*73;
++constexpr unsigned mask_at = probe_at + stride_count*12;
++constexpr unsigned scratch = mask_at + (stride_count+3)/4;
++constexpr unsigned goal_capacity = 3 + limit + 1;
++constexpr unsigned maximum = header + limit*85 + (limit+3)/4 + goal_capacity-1;
++#ifdef __HIPCC__
++#define HR_RECEIPT_HD __host__ __device__
++#else
++#define HR_RECEIPT_HD
++#endif
++// Header: total occupied words, completed ordinary pops, stop, path length.
++// The empty stop has no trailer. Goal without a proven path also has none.
++HR_RECEIPT_HD inline bool valid_header(const unsigned* p) {
++    const unsigned size=p[0], count=p[1], stop=p[2], length=p[3];
++    if (count>limit || stop>6 || length>count+1 || (length && stop!=5)) return false;
++    const unsigned overhead=header+(count+3)/4+(length ? 2+length : 0);
++    return size>=overhead+8*count && size<=overhead+85*count;
++}
++#undef HR_RECEIPT_HD
++}
+--- /dev/null
++++ b/src/seed_native_goal_receipt_decode.hpp
+@@ -0,0 +1,39 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++#pragma once
++#include "patch_live.hpp"
++#include "seed_native_goal_receipt.hpp"
++namespace seed_native_goal_receipt {
++inline patch_live::Batch decode(const patch_live::Words& frame) {
++    if (frame.size()<header || !valid_header(frame.data()) || frame.size()!=frame[0])
++        throw std::runtime_error("invalid native receipt header");
++    const unsigned count=frame[1], stop=frame[2], length=frame[3];
++    const unsigned masks=frame[0]-(length ? 2+length : 0)-(count+3)/4;
++    if (count%4 && frame[masks+count/4]>>(8*(count%4)))
++        throw std::runtime_error("invalid final native mask");
++    patch_live::Batch batch;
++    batch.stop=stop;
++    batch.pops.resize(count);
++    unsigned at=header;
++    for (unsigned i=0;i<count;++i) {
++        if (masks-at<8 || frame[at+2]>11) throw std::runtime_error("invalid native row");
++        const unsigned n=7+6*frame[at+2];
++        if (n>=masks-at) throw std::runtime_error("truncated native row");
++        auto& pop=batch.pops[i];
++        std::copy_n(frame.begin()+at,n,pop.words.begin());
++        at+=n;
++        if (frame[at]>11 || frame[at]>=masks-at) throw std::runtime_error("invalid native probes");
++        const unsigned probes=1+frame[at];
++        std::copy_n(frame.begin()+at,probes,pop.probes.begin());
++        at+=probes;
++        pop.geometry_requests=(frame[masks+i/4]>>(8*(i%4)))&255u;
++    }
++    if (at!=masks) throw std::runtime_error("extra native row words");
++    if (length) {
++        const unsigned key=frame.size()-length-2;
++        batch.goal_key=uint64_t(frame[key+1])<<32 | frame[key];
++        batch.path.assign(frame.begin()+key+2,frame.end());
++        if (batch.path.back()!=frame[key]) throw std::runtime_error("wrong native goal endpoint");
++    }
++    return batch;
++}
++}
+--- /dev/null
++++ b/src/seed_native_goal_receipt_emit.hpp
+@@ -0,0 +1,30 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++#pragma once
++#include "seed_native_goal_receipt.hpp"
++namespace seed_native_goal_receipt {
++__device__ inline void emit(const unsigned* result,const unsigned* goal,unsigned* frame) {
++    const unsigned count=result[0], stop=result[1];
++    frame[0]=0; // Invalid header on any failure, even with reused device buffers.
++    if (count>limit || stop>6) return;
++    const unsigned length=stop==5 && goal ? goal[2] : 0;
++    if (length>count+1) return;
++    frame[1]=count;
++    frame[2]=stop;
++    frame[3]=length;
++    unsigned at=header;
++    for (unsigned i=0;i<count;++i) {
++        const unsigned* row=result+2+73*i;
++        const unsigned* probe=result+probe_at+12*i;
++        if (row[2]>11 || probe[0]>11) return;
++        for (unsigned j=0;j<7+6*row[2];++j) frame[at++]=row[j];
++        for (unsigned j=0;j<=probe[0];++j) frame[at++]=probe[j];
++    }
++    for (unsigned i=0;i<(count+3)/4;++i) frame[at++]=result[mask_at+i];
++    if (length) {
++        frame[at++]=goal[0];
++        frame[at++]=goal[1];
++        for (unsigned i=0;i<length;++i) frame[at++]=goal[3+i];
++    }
++    frame[0]=at;
++}
++}
+--- /dev/null
++++ b/src/seed_native_goal_receipt_price.hpp
+@@ -0,0 +1,18 @@
++// SPDX-License-Identifier: AGPL-3.0-or-later
++#pragma once
++namespace seed_native_goal_receipt {
++// A timed-out prior window may still own the shared engine even if this
++// window's begin returned false. Reading these flags must never query HIP.
++inline bool quiet(bool pending,const float* prices,unsigned poll,bool engine_pending) {
++    return !pending && !prices && !poll && !engine_pending;
++}
++
++// Preserve the scalar poll on pop 1 and each 64 pending pops thereafter.
++template<class Prices>
++bool poll_if_due(bool& pending,const float*& prices,unsigned& tick,Prices& engine) {
++    if (!pending || (tick++ & 63u) != 0) return false;
++    prices=engine.poll();
++    pending=prices==nullptr;
++    return true;
++}
++}

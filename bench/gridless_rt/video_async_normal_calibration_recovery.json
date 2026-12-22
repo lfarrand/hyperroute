@@ -1,0 +1,786 @@
+{
+  "status": "Original measurements recovered and verified",
+  "reference_bytes": 245191,
+  "reference_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+  "byte_equal_sessions": 9,
+  "phase": "Step 4 normal scheduling calibration",
+  "original_artifact": "D:\\worktrees\\hyperroute\\t3-f042771b-4cf999756867dbb3\\bench\\gridless_rt\\video_async_normal_calibration.json",
+  "driver_manifest_matches": true,
+  "rejected_warmups": [
+    {
+      "directory": "r0_async_free_1",
+      "reason": "The guard sampling gap exceeded one second.",
+      "start_utc": "2026-11-28T08:53:17.809662+00:00"
+    },
+    {
+      "directory": "r0_async_free_2",
+      "reason": "The guard sampling gap exceeded one second.",
+      "start_utc": "2026-11-28T08:58:14.899178+00:00"
+    }
+  ],
+  "median_absolute_percent": 4.679439133094528,
+  "threshold_percent": 3,
+  "matched_full_pairs": 0,
+  "pairs": [
+    {
+      "pair": 1,
+      "signed_s": 9.637799999996787,
+      "signed_pct": 5.329768076946788,
+      "first_coverage_pct": 42.934100877040734,
+      "second_coverage_pct": 55.46076166012936,
+      "arrays_changed": [
+        "class_disk",
+        "class_occ",
+        "sites"
+      ]
+    },
+    {
+      "pair": 2,
+      "signed_s": 10.760603000002448,
+      "signed_pct": 6.813584047872174,
+      "first_coverage_pct": 59.636315254492224,
+      "second_coverage_pct": 77.73038083006468,
+      "arrays_changed": [
+        "class_occ",
+        "nodes",
+        "sites"
+      ]
+    },
+    {
+      "pair": 3,
+      "signed_s": -0.19990030000917614,
+      "signed_pct": -0.1079053758036856,
+      "first_coverage_pct": 76.33852963194371,
+      "second_coverage_pct": 77.73038083006468,
+      "arrays_changed": [
+        "class_occ",
+        "nodes",
+        "sites"
+      ]
+    },
+    {
+      "pair": 4,
+      "signed_s": 8.267861400003312,
+      "signed_pct": 4.029110189242268,
+      "first_coverage_pct": 74.94667843382277,
+      "second_coverage_pct": 74.94667843382277,
+      "arrays_changed": [
+        "class_occ",
+        "nodes"
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "sequence": 0,
+      "directory": "D:\\hr-async-rt-f042771b\\async-normal-calibration-7s8hSg\\r0_async_free_3",
+      "wall_s": 164.4105816000083,
+      "main_cpu_s": 148.625,
+      "report_bytes": 2338494233,
+      "large_bytes": 841269673,
+      "large_pct": 35.974844886435946,
+      "arrays": {
+        "class_disk": {
+          "bytes": 65096720,
+          "large_bytes": 0
+        },
+        "class_edge": {
+          "bytes": 83245216,
+          "large_bytes": 83245216
+        },
+        "class_occ": {
+          "bytes": 520773760,
+          "large_bytes": 0
+        },
+        "class_slot": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "count": {
+          "bytes": 32548360,
+          "large_bytes": 32548360
+        },
+        "count_m": {
+          "bytes": 32548360,
+          "large_bytes": 32548360
+        },
+        "edge_slot": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "edge_val": {
+          "bytes": 70440352,
+          "large_bytes": 70440352
+        },
+        "forbid": {
+          "bytes": 65096720,
+          "large_bytes": 0
+        },
+        "hist": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "no_via": {
+          "bytes": 4068545,
+          "large_bytes": 4068545
+        },
+        "nodes": {
+          "bytes": 1041547520,
+          "large_bytes": 260386880
+        },
+        "site_m_nz": {
+          "bytes": 8137090,
+          "large_bytes": 8137090
+        },
+        "site_occ": {
+          "bytes": 8137090,
+          "large_bytes": 8137090
+        },
+        "sites": {
+          "bytes": 130193440,
+          "large_bytes": 65096720
+        },
+        "stamp_mark": {
+          "bytes": 16274180,
+          "large_bytes": 16274180
+        },
+        "static_cell": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        }
+      }
+    },
+    {
+      "sequence": 1,
+      "directory": "D:\\hr-async-rt-f042771b\\async-normal-calibration-7s8hSg\\r1_async_free_1",
+      "wall_s": 180.82963200000813,
+      "main_cpu_s": 160.375,
+      "report_bytes": 2338494233,
+      "large_bytes": 1004011473,
+      "large_pct": 42.934100877040734,
+      "arrays": {
+        "class_disk": {
+          "bytes": 65096720,
+          "large_bytes": 0
+        },
+        "class_edge": {
+          "bytes": 83245216,
+          "large_bytes": 83245216
+        },
+        "class_occ": {
+          "bytes": 520773760,
+          "large_bytes": 130193440
+        },
+        "class_slot": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "count": {
+          "bytes": 32548360,
+          "large_bytes": 32548360
+        },
+        "count_m": {
+          "bytes": 32548360,
+          "large_bytes": 32548360
+        },
+        "edge_slot": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "edge_val": {
+          "bytes": 70440352,
+          "large_bytes": 70440352
+        },
+        "forbid": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "hist": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "no_via": {
+          "bytes": 4068545,
+          "large_bytes": 4068545
+        },
+        "nodes": {
+          "bytes": 1041547520,
+          "large_bytes": 260386880
+        },
+        "site_m_nz": {
+          "bytes": 8137090,
+          "large_bytes": 8137090
+        },
+        "site_occ": {
+          "bytes": 8137090,
+          "large_bytes": 8137090
+        },
+        "sites": {
+          "bytes": 130193440,
+          "large_bytes": 32548360
+        },
+        "stamp_mark": {
+          "bytes": 16274180,
+          "large_bytes": 16274180
+        },
+        "static_cell": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        }
+      }
+    },
+    {
+      "sequence": 2,
+      "directory": "D:\\hr-async-rt-f042771b\\async-normal-calibration-7s8hSg\\r2_async_free_1",
+      "wall_s": 171.19183200001135,
+      "main_cpu_s": 151.515625,
+      "report_bytes": 2338494233,
+      "large_bytes": 1296946713,
+      "large_pct": 55.46076166012936,
+      "arrays": {
+        "class_disk": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "class_edge": {
+          "bytes": 83245216,
+          "large_bytes": 83245216
+        },
+        "class_occ": {
+          "bytes": 520773760,
+          "large_bytes": 260386880
+        },
+        "class_slot": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "count": {
+          "bytes": 32548360,
+          "large_bytes": 32548360
+        },
+        "count_m": {
+          "bytes": 32548360,
+          "large_bytes": 32548360
+        },
+        "edge_slot": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "edge_val": {
+          "bytes": 70440352,
+          "large_bytes": 70440352
+        },
+        "forbid": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "hist": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "no_via": {
+          "bytes": 4068545,
+          "large_bytes": 4068545
+        },
+        "nodes": {
+          "bytes": 1041547520,
+          "large_bytes": 260386880
+        },
+        "site_m_nz": {
+          "bytes": 8137090,
+          "large_bytes": 8137090
+        },
+        "site_occ": {
+          "bytes": 8137090,
+          "large_bytes": 8137090
+        },
+        "sites": {
+          "bytes": 130193440,
+          "large_bytes": 130193440
+        },
+        "stamp_mark": {
+          "bytes": 16274180,
+          "large_bytes": 16274180
+        },
+        "static_cell": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        }
+      }
+    },
+    {
+      "sequence": 3,
+      "directory": "D:\\hr-async-rt-f042771b\\async-normal-calibration-7s8hSg\\r3_async_free_1",
+      "wall_s": 157.92867490000208,
+      "main_cpu_s": 143.28125,
+      "report_bytes": 2338494233,
+      "large_bytes": 1394591793,
+      "large_pct": 59.636315254492224,
+      "arrays": {
+        "class_disk": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "class_edge": {
+          "bytes": 83245216,
+          "large_bytes": 83245216
+        },
+        "class_occ": {
+          "bytes": 520773760,
+          "large_bytes": 130193440
+        },
+        "class_slot": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "count": {
+          "bytes": 32548360,
+          "large_bytes": 32548360
+        },
+        "count_m": {
+          "bytes": 32548360,
+          "large_bytes": 32548360
+        },
+        "edge_slot": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "edge_val": {
+          "bytes": 70440352,
+          "large_bytes": 70440352
+        },
+        "forbid": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "hist": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "no_via": {
+          "bytes": 4068545,
+          "large_bytes": 4068545
+        },
+        "nodes": {
+          "bytes": 1041547520,
+          "large_bytes": 520773760
+        },
+        "site_m_nz": {
+          "bytes": 8137090,
+          "large_bytes": 8137090
+        },
+        "site_occ": {
+          "bytes": 8137090,
+          "large_bytes": 8137090
+        },
+        "sites": {
+          "bytes": 130193440,
+          "large_bytes": 97645080
+        },
+        "stamp_mark": {
+          "bytes": 16274180,
+          "large_bytes": 16274180
+        },
+        "static_cell": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        }
+      }
+    },
+    {
+      "sequence": 4,
+      "directory": "D:\\hr-async-rt-f042771b\\async-normal-calibration-7s8hSg\\r4_async_free_1",
+      "wall_s": 147.16807189999963,
+      "main_cpu_s": 133.140625,
+      "report_bytes": 2338494233,
+      "large_bytes": 1817720473,
+      "large_pct": 77.73038083006468,
+      "arrays": {
+        "class_disk": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "class_edge": {
+          "bytes": 83245216,
+          "large_bytes": 83245216
+        },
+        "class_occ": {
+          "bytes": 520773760,
+          "large_bytes": 260386880
+        },
+        "class_slot": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "count": {
+          "bytes": 32548360,
+          "large_bytes": 32548360
+        },
+        "count_m": {
+          "bytes": 32548360,
+          "large_bytes": 32548360
+        },
+        "edge_slot": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "edge_val": {
+          "bytes": 70440352,
+          "large_bytes": 70440352
+        },
+        "forbid": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "hist": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "no_via": {
+          "bytes": 4068545,
+          "large_bytes": 4068545
+        },
+        "nodes": {
+          "bytes": 1041547520,
+          "large_bytes": 781160640
+        },
+        "site_m_nz": {
+          "bytes": 8137090,
+          "large_bytes": 8137090
+        },
+        "site_occ": {
+          "bytes": 8137090,
+          "large_bytes": 8137090
+        },
+        "sites": {
+          "bytes": 130193440,
+          "large_bytes": 130193440
+        },
+        "stamp_mark": {
+          "bytes": 16274180,
+          "large_bytes": 16274180
+        },
+        "static_cell": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        }
+      }
+    },
+    {
+      "sequence": 5,
+      "directory": "D:\\hr-async-rt-f042771b\\async-normal-calibration-7s8hSg\\r5_async_free_1",
+      "wall_s": 185.25518169999123,
+      "main_cpu_s": 169.953125,
+      "report_bytes": 2338494233,
+      "large_bytes": 1785172113,
+      "large_pct": 76.33852963194371,
+      "arrays": {
+        "class_disk": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "class_edge": {
+          "bytes": 83245216,
+          "large_bytes": 83245216
+        },
+        "class_occ": {
+          "bytes": 520773760,
+          "large_bytes": 260386880
+        },
+        "class_slot": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "count": {
+          "bytes": 32548360,
+          "large_bytes": 32548360
+        },
+        "count_m": {
+          "bytes": 32548360,
+          "large_bytes": 32548360
+        },
+        "edge_slot": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "edge_val": {
+          "bytes": 70440352,
+          "large_bytes": 70440352
+        },
+        "forbid": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "hist": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "no_via": {
+          "bytes": 4068545,
+          "large_bytes": 4068545
+        },
+        "nodes": {
+          "bytes": 1041547520,
+          "large_bytes": 781160640
+        },
+        "site_m_nz": {
+          "bytes": 8137090,
+          "large_bytes": 8137090
+        },
+        "site_occ": {
+          "bytes": 8137090,
+          "large_bytes": 8137090
+        },
+        "sites": {
+          "bytes": 130193440,
+          "large_bytes": 97645080
+        },
+        "stamp_mark": {
+          "bytes": 16274180,
+          "large_bytes": 16274180
+        },
+        "static_cell": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        }
+      }
+    },
+    {
+      "sequence": 6,
+      "directory": "D:\\hr-async-rt-f042771b\\async-normal-calibration-7s8hSg\\r6_async_free_1",
+      "wall_s": 185.4550820000004,
+      "main_cpu_s": 169.921875,
+      "report_bytes": 2338494233,
+      "large_bytes": 1817720473,
+      "large_pct": 77.73038083006468,
+      "arrays": {
+        "class_disk": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "class_edge": {
+          "bytes": 83245216,
+          "large_bytes": 83245216
+        },
+        "class_occ": {
+          "bytes": 520773760,
+          "large_bytes": 0
+        },
+        "class_slot": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "count": {
+          "bytes": 32548360,
+          "large_bytes": 32548360
+        },
+        "count_m": {
+          "bytes": 32548360,
+          "large_bytes": 32548360
+        },
+        "edge_slot": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "edge_val": {
+          "bytes": 70440352,
+          "large_bytes": 70440352
+        },
+        "forbid": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "hist": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "no_via": {
+          "bytes": 4068545,
+          "large_bytes": 4068545
+        },
+        "nodes": {
+          "bytes": 1041547520,
+          "large_bytes": 1041547520
+        },
+        "site_m_nz": {
+          "bytes": 8137090,
+          "large_bytes": 8137090
+        },
+        "site_occ": {
+          "bytes": 8137090,
+          "large_bytes": 8137090
+        },
+        "sites": {
+          "bytes": 130193440,
+          "large_bytes": 130193440
+        },
+        "stamp_mark": {
+          "bytes": 16274180,
+          "large_bytes": 16274180
+        },
+        "static_cell": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        }
+      }
+    },
+    {
+      "sequence": 7,
+      "directory": "D:\\hr-async-rt-f042771b\\async-normal-calibration-7s8hSg\\r7_async_free_1",
+      "wall_s": 205.20315929999924,
+      "main_cpu_s": 182.296875,
+      "report_bytes": 2338494233,
+      "large_bytes": 1752623753,
+      "large_pct": 74.94667843382277,
+      "arrays": {
+        "class_disk": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "class_edge": {
+          "bytes": 83245216,
+          "large_bytes": 83245216
+        },
+        "class_occ": {
+          "bytes": 520773760,
+          "large_bytes": 0
+        },
+        "class_slot": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "count": {
+          "bytes": 32548360,
+          "large_bytes": 32548360
+        },
+        "count_m": {
+          "bytes": 32548360,
+          "large_bytes": 32548360
+        },
+        "edge_slot": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "edge_val": {
+          "bytes": 70440352,
+          "large_bytes": 70440352
+        },
+        "forbid": {
+          "bytes": 65096720,
+          "large_bytes": 0
+        },
+        "hist": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "no_via": {
+          "bytes": 4068545,
+          "large_bytes": 4068545
+        },
+        "nodes": {
+          "bytes": 1041547520,
+          "large_bytes": 1041547520
+        },
+        "site_m_nz": {
+          "bytes": 8137090,
+          "large_bytes": 8137090
+        },
+        "site_occ": {
+          "bytes": 8137090,
+          "large_bytes": 8137090
+        },
+        "sites": {
+          "bytes": 130193440,
+          "large_bytes": 130193440
+        },
+        "stamp_mark": {
+          "bytes": 16274180,
+          "large_bytes": 16274180
+        },
+        "static_cell": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        }
+      }
+    },
+    {
+      "sequence": 8,
+      "directory": "D:\\hr-async-rt-f042771b\\async-normal-calibration-7s8hSg\\r8_async_free_1",
+      "wall_s": 196.93529789999593,
+      "main_cpu_s": 176.765625,
+      "report_bytes": 2338494233,
+      "large_bytes": 1752623753,
+      "large_pct": 74.94667843382277,
+      "arrays": {
+        "class_disk": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "class_edge": {
+          "bytes": 83245216,
+          "large_bytes": 83245216
+        },
+        "class_occ": {
+          "bytes": 520773760,
+          "large_bytes": 260386880
+        },
+        "class_slot": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "count": {
+          "bytes": 32548360,
+          "large_bytes": 32548360
+        },
+        "count_m": {
+          "bytes": 32548360,
+          "large_bytes": 32548360
+        },
+        "edge_slot": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "edge_val": {
+          "bytes": 70440352,
+          "large_bytes": 70440352
+        },
+        "forbid": {
+          "bytes": 65096720,
+          "large_bytes": 0
+        },
+        "hist": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        },
+        "no_via": {
+          "bytes": 4068545,
+          "large_bytes": 4068545
+        },
+        "nodes": {
+          "bytes": 1041547520,
+          "large_bytes": 781160640
+        },
+        "site_m_nz": {
+          "bytes": 8137090,
+          "large_bytes": 8137090
+        },
+        "site_occ": {
+          "bytes": 8137090,
+          "large_bytes": 8137090
+        },
+        "sites": {
+          "bytes": 130193440,
+          "large_bytes": 130193440
+        },
+        "stamp_mark": {
+          "bytes": 16274180,
+          "large_bytes": 16274180
+        },
+        "static_cell": {
+          "bytes": 65096720,
+          "large_bytes": 65096720
+        }
+      }
+    }
+  ]
+}

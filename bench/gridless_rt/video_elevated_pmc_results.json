@@ -1,0 +1,91 @@
+{
+  "runs": [
+    {
+      "mode": "rt",
+      "pid": 86968,
+      "base": 140697497108480,
+      "main_tid": 105352,
+      "wall_s": 156.17158539999218,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "session_bytes": 245191,
+      "byte_identical": true,
+      "expansions": 715031871,
+      "searches": 37011,
+      "window_samples": {
+        "11": 22153,
+        "19": 28032,
+        "21": 678223,
+        "25": 645118
+      },
+      "branch_mpki": 2.1462158860859564,
+      "cpi": 0.3476201253104083,
+      "dcache_access_per_instruction": 0.5256580966582858
+    },
+    {
+      "mode": "async",
+      "pid": 68676,
+      "base": 140697497108480,
+      "main_tid": 12536,
+      "wall_s": 160.55854610000097,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "session_bytes": 245191,
+      "byte_identical": true,
+      "expansions": 715031871,
+      "searches": 37011,
+      "window_samples": {
+        "11": 22374,
+        "19": 30018,
+        "21": 677618,
+        "25": 652375
+      },
+      "branch_mpki": 2.143514083157693,
+      "cpi": 0.3681073002490899,
+      "dcache_access_per_instruction": 0.5193470013412531
+    }
+  ],
+  "intervals": {
+    "8": 65536,
+    "10": 65536,
+    "11": 65536,
+    "19": 8388608,
+    "21": 524288,
+    "25": 1048576
+  },
+  "search_window_rva": "0xa4470",
+  "size": 15514,
+  "raw_summary": [
+    "first 47 bytes 16: 3615fedaf87f00005497000015000000",
+    "first 73 bytes 54: 0b00000000000100000001004200720061006e00630068004d0069007300700072006500",
+    "first 34 bytes 24: 5770725f496e697469617465645f52756e646f776e000000",
+    "first 74 bytes 54: 0b00000000000100000001004200720061006e00630068004d0069007300700072006500",
+    "status 0 lost 0 0",
+    "opcode 34 4",
+    "opcode 47 31587988",
+    "opcode 73 6",
+    "opcode 74 6",
+    "config 8 65536 65536",
+    "config 10 65536 65536",
+    "config 11 65536 65536",
+    "config 19 8388608 8388608",
+    "config 21 524288 524288",
+    "config 25 1048576 1048576",
+    "system 11 631888",
+    "system 19 2072360",
+    "system 21 13845123",
+    "system 25 15038617",
+    "mode 0 source 11 thread 49083 binary 47650 window 22153",
+    "mode 0 source 19 thread 83590 binary 80334 window 28032",
+    "mode 0 source 21 thread 1684325 binary 1666273 window 678223",
+    "mode 0 source 25 thread 1912518 binary 1894477 window 645118",
+    "mode 1 source 11 thread 48355 binary 47873 window 22374",
+    "mode 1 source 19 thread 87311 binary 85763 window 30018",
+    "mode 1 source 21 thread 1654086 binary 1647381 window 677618",
+    "mode 1 source 25 thread 1901590 binary 1894395 window 652375"
+  ],
+  "profile_path": "D:\\hr-async-rt-f042771b\\video-pmc-admin-jn54zpo5\\sampled\\events.wprp",
+  "trace_path": "D:\\hr-async-rt-f042771b\\video-pmc-admin-jn54zpo5\\sampled\\video.etl",
+  "missing_systemwide_sources": [
+    "DcacheMisses",
+    "CacheMisses"
+  ]
+}

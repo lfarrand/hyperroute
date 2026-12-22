@@ -1,0 +1,231 @@
+{
+  "schema": 1,
+  "plan_item": 14,
+  "roadmap_step": 24,
+  "date": "2026-11-23",
+  "scope": "prerequisite-independent fixture, oracle, and saved evidence recovery; regional search policy, routing comparison, and qualification deferred until roadmap step 18 (plan item 39) resolves its follow-up",
+  "base_commit": "d9d00429d893da8232681db2e41a2dee3b9ccc8f",
+  "step18_handoff": {
+    "pr": 106,
+    "commit": "82c76aeb4a463690868d67206a28671db0d714b9",
+    "file": "bench/sweeps/2026-11-23_item39-budget-audit/step18.md",
+    "verdict": "reject 20M repair / 16M final-pass reserve as default (video 1347->1352, +5.2471% exp exceeds 5% gate; coldfire 517->518, +3.5830% exp; 0 new DRC on all 8)",
+    "interf_u_and_stickhub_unchanged": true,
+    "four_open_edges": [
+      {"board": "interf_u", "net": "/DONE", "endpoints": ["U8-20", "U9-L11"]},
+      {"board": "interf_u", "net": "/MA10", "endpoints": ["U5-23", "U9-C9"]},
+      {"board": "StickHub", "net": "+1V8", "endpoints": ["U1-25", "U1-28"]},
+      {"board": "StickHub", "net": "+1V8", "endpoints": ["U1-28", "C13-1"]}
+    ]
+  },
+  "source_sha256_lf": {
+    "bench/sweeps/2026-11-23_item24-differential-study/README.md": "4c8abe178fc92d76e9983f566560aae1d42433f9d00db042ddee802dfdb9be45",
+    "bench/sweeps/2026-11-23_item24-differential-study/compare/interf_u__hyperroute_vs_pcb-routing.md": "d57a0bafd66ae3de204119aecc6146e3fe9ca324b5634d72f1e2333f5cd248fb",
+    "bench/sweeps/2026-11-23_item24-differential-study/compare/interf_u__hyperroute_vs_fastroute.md": "47a2b0ff73eb242a1f34e5d7100845d441050cab7f4f0f1a208b1fb8d09e6931",
+    "bench/sweeps/2026-11-23_item24-differential-study/compare/StickHub__hyperroute_vs_pcb-routing.md": "723ade541d7f2a38d5bc649b74e89b36b896a94d76e7e3d1be46a976c3ee669e",
+    "bench/sweeps/2026-11-23_item24-differential-study/compare/StickHub__hyperroute_vs_fastroute.md": "22e86d9a1de07a829d8aeb9024ca164a5a76a50c78be867cfd5dfb5f1f09aa4e",
+    "bench/sweeps/2026-11-23_item24-differential-study/legality/e_tests.json": "9ec83492f503c89cdf27f2e1cb163ac8ede3b1c711c96a5b5963e71bdec2a763",
+    "bench/sweeps/2026-11-23_item24-differential-study/legality/route_and_margin_summary.json": "2a655a1fbdc3e6d39dc0ce6a11568c78b36af8d38cb3568b796156ea71e59442",
+    "bench/sweeps/2026-11-23_item24-differential-study/legality/t1_fixed_grid.json": "564efa71587258a1a6de04ae254533719b642061152187ff44244e921911da54",
+    "bench/sweeps/2026-11-23_item24-differential-study/legality/t1_interf_u_pcb-routing.json": "41f1743758d32376bb3406666843f6a3a6aa712b5534f639c7ef36ba74ccc048",
+    "bench/sweeps/2026-11-23_item24-differential-study/legality/t1_interf_u_fastroute.json": "33c1e8956d3575178798337fbc11625106a44a23aa2cb631eef1aceb5d80884b",
+    "bench/sweeps/2026-11-22_completeness-gaps/causes/interf_u.causes.json": "10736ad5bcbc7d2b7ecce720d27721fe2e2d305f615e28837bd2b798d7ee377f",
+    "bench/sweeps/2026-11-22_completeness-gaps/causes/StickHub.causes.json": "96b356ee7c5cde0b2499bb6cc01217137f10cab9036a92deb8cd02056e660bf4",
+    "bench/sweeps/2026-11-22_completeness-gaps/seeded/interf_u.result.json": "664abf14bd37688e15bd50e02637dddecb48f0340962abac044a5c95f670d07d",
+    "bench/sweeps/2026-11-22_completeness-gaps/seeded/StickHub.result.json": "bdb7c0eb2708c79d7587ab20e3dbb3b5b3ef3715f275a51aac15387e711ba84d",
+    "bench/sweeps/2026-11-22_completeness-gaps/runs/default_interf_u.route.json": "949320b3c176ea24bf25a846f0e517e1e3cb3bb26560b25f2413fb086a34418d",
+    "bench/sweeps/2026-11-22_completeness-gaps/runs/default_StickHub.route.json": "87b4c6aeefaeaaf3bc68d515232bfcf730d10f4410dd0cca43cd9cc10e551ebe",
+    "bench/history/pc/0006_2026-11-23_pr-79-plan-item-36-pads-off-the-board-not-counted_8873c92.json": "6c070f0e06ee7b7d4e3a61f79034c9d8602bc512092de37d9db16b1774835ab1"
+  },
+  "boards": {
+    "interf_u": {
+      "pc0006_baseline": {
+        "routed": 198,
+        "connections": 200,
+        "new_violations": 0,
+        "vias": 77,
+        "expansions": 57178706
+      },
+      "rules": {
+        "default_width_um": 400.0,
+        "default_clearance_um": 254.0,
+        "grid_um": 158.75,
+        "pga_pitch_mm": 2.54,
+        "pga_gap_mm": 1.14
+      },
+      "reference_totals": {
+        "pcb-routing": {"routed": 200, "connections": 200, "new_drc": 0, "vias": 84},
+        "fastroute": {"routed": 200, "connections": 200, "new_drc": 0, "vias": 45}
+      },
+      "missed_nets": {
+        "/DONE": {
+          "pads": ["U8-20", "U9-L11"],
+          "explain_pad": "U9-L11",
+          "conflict_cells": 7,
+          "reverse_cells": 8,
+          "path_mm": 135.846,
+          "path_vias": 4,
+          "max_history": 1.5,
+          "blockers": [
+            {"net": "/SEL_LPT", "cells": 5, "reverse_cells": 6},
+            {"net": "/PC-A2", "cells": 2, "reverse_cells": 1},
+            {"net": "/D1", "cells": 0, "reverse_cells": 1}
+          ],
+          "t1_fixed_grid": {
+            "pcb-routing": {"routed": 1, "connections": 1, "existing_violations": 0, "grid_um": 158.75},
+            "fastroute": {"routed": 1, "connections": 1, "existing_violations": 0, "grid_um": 158.75}
+          },
+          "synthetic_reproduction": "interf_u_done_spec in tests/test_region_fixtures.cpp"
+        },
+        "/MA10": {
+          "pads": ["U5-23", "U9-C9"],
+          "explain_pad": "U9-C9",
+          "conflict_cells": 81,
+          "reverse_cells": 90,
+          "path_mm": 64.803,
+          "path_vias": 0,
+          "max_history": 2.5,
+          "blockers": [
+            {"net": "/OE-", "cells": 42, "reverse_cells": 46},
+            {"net": "GND", "cells": 26, "reverse_cells": 30},
+            {"net": "/MA0", "cells": 13, "reverse_cells": 13},
+            {"net": "/MA13", "cells": 0, "reverse_cells": 1}
+          ],
+          "layer_flip_reference_nets": ["/OE-", "/MA0", "/CS1-"],
+          "t1_fixed_grid": {
+            "pcb-routing": {"routed": 1, "connections": 1, "existing_violations": 0, "grid_um": 158.75},
+            "fastroute": {"routed": 1, "connections": 1, "existing_violations": 0, "grid_um": 158.75}
+          },
+          "synthetic_reproduction": "interf_u_ma10_spec in tests/test_region_fixtures.cpp"
+        }
+      },
+      "t1_together": {
+        "pcb-routing": {"routed": 2, "connections": 2, "existing_violations": 0, "grid_um": 158.75},
+        "fastroute": {"routed": 2, "connections": 2, "existing_violations": 0, "grid_um": 158.75}
+      },
+      "e_tests": {
+        "done_blockers": {
+          "reroute_nets": ["/DONE", "/SEL_LPT", "/PC-A2"],
+          "router_routed": "199/200",
+          "unrouted_nets": ["/MA10"],
+          "kicad_unconnected": 1,
+          "new_drc": 0,
+          "expansions": 1888583
+        },
+        "ma10_blockers": {
+          "reroute_nets": ["/MA10", "/OE-", "GND", "/MA0"],
+          "router_routed": "199/200",
+          "unrouted_nets": ["/MA10"],
+          "kicad_unconnected": 1,
+          "new_drc": 0,
+          "expansions": 4192797
+        },
+        "both_12nets": {
+          "reroute_nets": ["/MA10", "/OE-", "/MA0", "/WR-", "/CS1-", "/DONE", "/SEL_LPT", "/PC-A2", "/PC-AEN", "/PC-A0", "/PC-A1", "/D1"],
+          "router_routed": "199/200",
+          "unrouted_nets": ["/MA10"],
+          "kicad_unconnected": 1,
+          "new_drc": 0,
+          "expansions": 4202385
+        }
+      },
+      "seeded_negative_control": {
+        "seed_nets": "/DONE,/MA10",
+        "stage1_routed": [2, 2],
+        "kicad_routed": 192,
+        "kicad_connections": 200,
+        "kicad_unconnected": 8,
+        "violations_routed": 0
+      }
+    },
+    "StickHub": {
+      "pc0006_baseline": {
+        "routed": 224,
+        "connections": 226,
+        "router_routed": 231,
+        "router_connections": 233,
+        "new_violations": 0,
+        "vias": 65,
+        "expansions": 6632984
+      },
+      "rules": {
+        "default_width_um": 150.0,
+        "default_clearance_um": 150.0,
+        "grid_um": 71.4286,
+        "qfp_pitch_mm": 0.5,
+        "qfp_gap_mm": 0.2
+      },
+      "reference_totals": {
+        "pcb-routing": {"routed": 225, "connections": 226, "new_drc": 0, "vias": 64, "open_net": "/U1D+"},
+        "fastroute": {"routed": 225, "connections": 226, "new_drc": 109, "vias": 56, "open_net": "/U5D-"}
+      },
+      "missed_net": {
+        "net": "+1V8",
+        "open_connections": [
+          ["U1-25", "U1-28"],
+          ["U1-28", "C13-1"]
+        ],
+        "explain_pads": {
+          "U1-28": {
+            "conflict_cells": 6,
+            "reverse_cells": 6,
+            "path_mm": 3.764,
+            "path_vias": 0,
+            "blockers": [{"net": "+3.3V", "cells": 6, "reverse_cells": 6}]
+          },
+          "C13-1": {
+            "conflict_cells": 6,
+            "reverse_cells": 6,
+            "path_mm": 5.683,
+            "path_vias": 0,
+            "blockers": [{"net": "+3.3V", "cells": 6, "reverse_cells": 6}]
+          }
+        },
+        "t1_fixed_grid": {
+          "pcb-routing": {
+            "routed": 5,
+            "connections": 7,
+            "grid_um": 71.4286,
+            "existing_violations": 12,
+            "remaining_static_pads": ["U1-21", "C12-1"]
+          },
+          "fastroute": {
+            "routed": 1,
+            "connections": 7,
+            "grid_um": 71.4286,
+            "existing_violations": 0
+          }
+        },
+        "synthetic_reproduction": "stickhub_corner_spec in tests/test_region_fixtures.cpp"
+      },
+      "e_tests": {
+        "plus3v3": {
+          "reroute_nets": ["+1V8", "+3.3V"],
+          "router_routed": "230/233",
+          "unrouted_nets": ["+1V8", "+3.3V"],
+          "kicad_unconnected": 3,
+          "new_drc": 0,
+          "expansions": 634004
+        },
+        "corner5": {
+          "reroute_nets": ["+1V8", "+3.3V", "/U1D+", "/U1D-", "+5V"],
+          "router_routed": "230/233",
+          "unrouted_nets": ["/U1D-", "+1V8"],
+          "kicad_unconnected": 3,
+          "new_drc": 0,
+          "expansions": 1832041
+        }
+      },
+      "seeded_negative_control": {
+        "seed_nets": "+1V8",
+        "stage1_routed": [7, 7],
+        "kicad_routed": 222,
+        "kicad_connections": 226,
+        "kicad_unconnected": 4,
+        "violations_routed": 13,
+        "boxed_in_net": "+3.3V",
+        "boxed_in_pads": ["C5-1", "U1-26"]
+      }
+    }
+  }
+}

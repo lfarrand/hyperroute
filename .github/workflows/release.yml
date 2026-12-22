@@ -1,0 +1,127 @@
+name: release
+# Push a tag like v0.2.0 to build every platform and publish a GitHub release with:
+#   hyperroute-<tag>-<os>.zip               the command-line router
+#   hyperroute-kicad-plugin-<tag>-<os>.zip  both KiCad plugins (SWIG and IPC) with the router inside
+#
+# A dry run builds and checks the same six zips and publishes nothing: start it by hand
+# (Actions > release > Run workflow), and a pull request that edits this file or the tools it
+# calls runs it. Only a pushed tag reaches the publish job. The zips of a dry run are named
+# for "v" plus the version in CMakeLists.txt and are kept as workflow artefacts.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - tools/check_release_zip.py
+      - tools/check_version.py
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: linux-x86_64
+            exe: hyperroute
+          - os: windows-latest
+            name: windows-x86_64
+            exe: hyperroute.exe
+          - os: macos-latest
+            name: macos-arm64
+            exe: hyperroute
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Check the tag names the version
+        # The version is written once, in CMakeLists.txt: a tag that names another one fails here,
+        # before anything is built or published. A dry run has no tag, so it takes the one the
+        # version implies; the check on the sources still runs.
+        id: tag
+        shell: bash
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then TAG="${GITHUB_REF_NAME}"; else TAG="v$(python tools/check_version.py | tr -d '\r\n')"; fi
+          python tools/check_version.py --tag "$TAG" --sources
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+      - name: Build and test
+        shell: bash
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --config Release --parallel 4
+          ctest --test-dir build -C Release --output-on-failure --parallel 8 -E python
+      - name: Package
+        shell: bash
+        run: |
+          TAG="${{ steps.tag.outputs.tag }}"
+          BIN=build/${{ matrix.exe }}
+          [ -f "$BIN" ] || BIN=build/Release/${{ matrix.exe }}
+          mkdir -p dist/cli dist/plugin/hyperroute/bin dist/plugin/hyperroute_ipc/bin
+          # Both archives carry the licence text and the project notice (copyright and the
+          # "or any later version" grant), which cover the router executable inside them.
+          cp "$BIN" README.md LICENSE NOTICE dist/cli/
+          cp LICENSE NOTICE dist/plugin/
+          cp kicad_plugin/hyperroute/*.py dist/plugin/hyperroute/
+          cp tools/kicad_roundtrip.py dist/plugin/hyperroute/
+          cp "$BIN" dist/plugin/hyperroute/bin/
+          # The IPC plugin (KiCad 9 and later) goes to another KiCad folder than the SWIG one,
+          # so it carries its own copy of the router and of the shared tools: every module of
+          # tools/ its files import (IPC_SHARED in tools/check_release_zip.py, which fails the
+          # next step when a file here imports one that was not copied).
+          cp kicad_plugin/hyperroute_ipc/*.py kicad_plugin/hyperroute_ipc/*.png kicad_plugin/hyperroute_ipc/plugin.json \
+            kicad_plugin/hyperroute_ipc/requirements.txt dist/plugin/hyperroute_ipc/
+          cp tools/board_fact_verify.py tools/connectivity_diff.py tools/connectivity_score.py \
+            tools/kicad_noswig.py tools/kicad_roundtrip.py tools/session_copper.py dist/plugin/hyperroute_ipc/
+          cp "$BIN" dist/plugin/hyperroute_ipc/bin/
+          cd dist
+          python -c "import shutil; shutil.make_archive('hyperroute-$TAG-${{ matrix.name }}', 'zip', 'cli'); shutil.make_archive('hyperroute-kicad-plugin-$TAG-${{ matrix.name }}', 'zip', 'plugin')"
+      - name: Check both zips, and run the binary inside each
+        # Each kind holds different files (the plugin zip has no README); the binary is unpacked
+        # from the zip and must print the version, on the platform it was built for. The IPC
+        # plugin is unpacked too and every module of it imported, with only the zip to answer.
+        shell: bash
+        run: python tools/check_release_zip.py --run dist/*.zip
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: dist/*.zip
+
+  verify:
+    # All six together: two per platform, three platforms.
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Check the set
+        run: |
+          ls -l dist
+          python3 tools/check_release_zip.py dist/*.zip
+          [ "$(ls dist/*.zip | wc -l)" -eq 6 ] || { echo "FAIL: expected 6 zips"; exit 1; }
+
+  publish:
+    # Only for a pushed tag: a dry run stops after verify.
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes

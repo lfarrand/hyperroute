@@ -1,0 +1,29 @@
+{
+  "rows": [
+    {
+      "board": "pic_programmer",
+      "ok": true,
+      "sha256": "93ee0857dfe94d4123459f9e74bd0c3e1bbaafc5e5c8c0b5b771d11076a0b8cc",
+      "connections_routed": 125,
+      "expansions": 3208813,
+      "searches": 1273
+    },
+    {
+      "board": "interf_u",
+      "ok": true,
+      "sha256": "d4d906545d51fde367ad870d20db0527f941f464344a281710848425ac67c77a",
+      "connections_routed": 189,
+      "expansions": 62259943,
+      "searches": 5029
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "ok": true,
+      "sha256": "a09c6043900ef02fbecdc180d3064b8ee41aa8af0b54cc8eccbd30c8b5361ab2",
+      "connections_routed": 524,
+      "expansions": 171604169,
+      "searches": 11967
+    }
+  ],
+  "failures": []
+}

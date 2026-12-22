@@ -1,0 +1,51 @@
+{
+  "$schema": "https://go.kicad.org/api/schemas/v1",
+  "identifier": "com.github.lfarrand.hyperroute",
+  "name": "HyperRoute",
+  "description": "Hyper-accelerated heterogeneous routing for KiCad: route the board, the selected nets or the parts you moved, and explain what is left unrouted",
+  "runtime": {
+    "type": "python"
+  },
+  "actions": [
+    {
+      "identifier": "route-unrouted",
+      "name": "HyperRoute: Route unrouted",
+      "description": "Route every connection the board still lacks (existing tracks are kept)",
+      "show-button": true,
+      "scopes": ["pcb"],
+      "entrypoint": "route_unrouted.py",
+      "icons-light": ["route_unrouted_24.png", "route_unrouted_48.png"],
+      "icons-dark": ["route_unrouted_24.png", "route_unrouted_48.png"]
+    },
+    {
+      "identifier": "route-selected-nets",
+      "name": "HyperRoute: Route selected nets",
+      "description": "Route only the nets of the selected pads, tracks and parts",
+      "show-button": false,
+      "scopes": ["pcb"],
+      "entrypoint": "route_selected_nets.py",
+      "icons-light": ["route_selected_nets_24.png", "route_selected_nets_48.png"],
+      "icons-dark": ["route_selected_nets_24.png", "route_selected_nets_48.png"]
+    },
+    {
+      "identifier": "reroute-selected-parts",
+      "name": "HyperRoute: Re-route selected parts",
+      "description": "After moving parts: drop the tracks left dangling and route the selected parts' nets again",
+      "show-button": true,
+      "scopes": ["pcb"],
+      "entrypoint": "reroute_selected_parts.py",
+      "icons-light": ["reroute_selected_parts_24.png", "reroute_selected_parts_48.png"],
+      "icons-dark": ["reroute_selected_parts_24.png", "reroute_selected_parts_48.png"]
+    },
+    {
+      "identifier": "explain-unrouted",
+      "name": "HyperRoute: Explain unrouted",
+      "description": "List what cannot be routed and which nets are in the way; choosing a row selects the pad",
+      "show-button": false,
+      "scopes": ["pcb"],
+      "entrypoint": "explain_unrouted.py",
+      "icons-light": ["explain_unrouted_24.png", "explain_unrouted_48.png"],
+      "icons-dark": ["explain_unrouted_24.png", "explain_unrouted_48.png"]
+    }
+  ]
+}

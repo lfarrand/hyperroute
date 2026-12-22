@@ -1,0 +1,986 @@
+{
+  "source": "5df8d9ef6beae6c048fd394410f9947337cdee1d",
+  "matrix_run": 45351018933,
+  "full_gate_run": 45353841315,
+  "access_ci_run": 45354409930,
+  "windows_pc_qualification": false,
+  "boards": {
+    "StickHub": [
+      {
+        "name": "base",
+        "score": {
+          "connections": 226,
+          "routed": 224,
+          "unconnected": 2,
+          "percent": 99.12,
+          "off_board": 0
+        },
+        "new_violations": [],
+        "mask_graphics_multi_net": {},
+        "router": "231/233 exp 6632984",
+        "contacts": {
+          "JP1|B.Mask|PCB_SHAPE|6652f0a1-8bae-4551-80a8-fef7ed05d315": [
+            "VIN"
+          ]
+        },
+        "dsn_sha256": "0af0a71870c6f81ece5b24a75ca755cb624e7354344f3bad822e770405a4c828",
+        "ses_sha256": "61eb65b4d252e40858094096ee6fdbc1ca779b2ad2491ffde8c0940167d9f756"
+      },
+      {
+        "name": "head-5df8d9e",
+        "score": {
+          "connections": 226,
+          "routed": 221,
+          "unconnected": 5,
+          "percent": 97.79,
+          "off_board": 0
+        },
+        "new_violations": [],
+        "mask_graphics_multi_net": {},
+        "router": "228/233 exp 14842791",
+        "contacts": {
+          "board|F.Mask|PCB_SHAPE|41448434-8dbb-4c61-bc4a-400ea7760727": [
+            "Net-(D20-1)"
+          ],
+          "board|F.Mask|PCB_SHAPE|fb1ad2c9-803e-4059-8005-8747a982c64a": [
+            "+3.3V"
+          ],
+          "board|F.Mask|PCB_SHAPE|0a96d217-13e3-4a93-a260-3a3422679755": [
+            "/U3D+"
+          ],
+          "board|F.Mask|PCB_SHAPE|b7429e6b-b0de-4e3a-a654-cbc18fd32ef2": [
+            "+3.3V"
+          ],
+          "LOGO2|B.Mask|PCB_SHAPE|a13e6031-17a5-4097-a29c-84868a3d7d2a": [
+            "+1V8"
+          ],
+          "LOGO1|B.Mask|PCB_SHAPE|609482d6-ba40-4fa0-bc05-6490912c57ef": [
+            "GND"
+          ],
+          "LOGO3|B.Mask|PCB_SHAPE|faf21526-4646-47ab-bf91-69d4c2de4955": [
+            "GND"
+          ],
+          "LOGO3|B.Mask|PCB_SHAPE|77309f48-286b-4fc5-b854-c4f1f158acfb": [
+            "GND"
+          ],
+          "LOGO3|B.Mask|PCB_SHAPE|e221e277-5e78-4b8a-9020-477525996f7c": [
+            "GND"
+          ],
+          "LOGO3|B.Mask|PCB_SHAPE|99e5b23e-7e6d-4047-a4b4-0d5f58475813": [
+            "GND"
+          ],
+          "JP1|B.Mask|PCB_SHAPE|6652f0a1-8bae-4551-80a8-fef7ed05d315": [
+            "VIN"
+          ]
+        },
+        "dsn_sha256": "66d06623e895f5d103cb02b77fe09526a5ecd4bcd6c123df9d491d5452af6a43",
+        "ses_sha256": "303044f8139761aa79ec91effd932f4e896cbe7f16fd2b744392068151a75ce3"
+      },
+      {
+        "name": "combined-ce25e6b",
+        "score": {
+          "connections": 226,
+          "routed": 221,
+          "unconnected": 5,
+          "percent": 97.79,
+          "off_board": 0
+        },
+        "new_violations": [],
+        "mask_graphics_multi_net": {},
+        "router": "228/233 exp 14842791",
+        "contacts": {
+          "board|F.Mask|PCB_SHAPE|41448434-8dbb-4c61-bc4a-400ea7760727": [
+            "Net-(D20-1)"
+          ],
+          "board|F.Mask|PCB_SHAPE|fb1ad2c9-803e-4059-8005-8747a982c64a": [
+            "+3.3V"
+          ],
+          "board|F.Mask|PCB_SHAPE|0a96d217-13e3-4a93-a260-3a3422679755": [
+            "/U3D+"
+          ],
+          "board|F.Mask|PCB_SHAPE|b7429e6b-b0de-4e3a-a654-cbc18fd32ef2": [
+            "+3.3V"
+          ],
+          "LOGO2|B.Mask|PCB_SHAPE|a13e6031-17a5-4097-a29c-84868a3d7d2a": [
+            "+1V8"
+          ],
+          "LOGO1|B.Mask|PCB_SHAPE|609482d6-ba40-4fa0-bc05-6490912c57ef": [
+            "GND"
+          ],
+          "LOGO3|B.Mask|PCB_SHAPE|faf21526-4646-47ab-bf91-69d4c2de4955": [
+            "GND"
+          ],
+          "LOGO3|B.Mask|PCB_SHAPE|77309f48-286b-4fc5-b854-c4f1f158acfb": [
+            "GND"
+          ],
+          "LOGO3|B.Mask|PCB_SHAPE|e221e277-5e78-4b8a-9020-477525996f7c": [
+            "GND"
+          ],
+          "LOGO3|B.Mask|PCB_SHAPE|99e5b23e-7e6d-4047-a4b4-0d5f58475813": [
+            "GND"
+          ],
+          "JP1|B.Mask|PCB_SHAPE|6652f0a1-8bae-4551-80a8-fef7ed05d315": [
+            "VIN"
+          ]
+        },
+        "dsn_sha256": "6d5a6e26195e3132bfa16666ad7ea03166884e231cd25d716cb063d7e9cf924e",
+        "ses_sha256": "a876bf3549534b7fef1f2ac58dc551a76131e67191f70651e6497e6b3d9ae4e3"
+      }
+    ],
+    "StickHub-rules": [
+      {
+        "name": "base",
+        "score": {
+          "connections": 226,
+          "routed": 197,
+          "unconnected": 29,
+          "percent": 87.17,
+          "off_board": 0
+        },
+        "new_violations": [],
+        "mask_graphics_multi_net": {},
+        "router": "204/233 exp 10401143",
+        "contacts": {},
+        "dsn_sha256": "d5cec9c1c1c4185d6fc65e085986581f9b5cd6abf71f74743b723fba097b4cbc",
+        "ses_sha256": "8d25f590c47f1bc4a45fd80692c64b2514c3b3b74df43542a4fba8d54caf427e"
+      },
+      {
+        "name": "head-5df8d9e",
+        "score": {
+          "connections": 226,
+          "routed": 220,
+          "unconnected": 6,
+          "percent": 97.35,
+          "off_board": 0
+        },
+        "new_violations": [],
+        "mask_graphics_multi_net": {},
+        "router": "227/233 exp 21335654",
+        "contacts": {
+          "board|F.Mask|PCB_SHAPE|41448434-8dbb-4c61-bc4a-400ea7760727": [
+            "+5V"
+          ],
+          "board|F.Mask|PCB_SHAPE|0bca41c8-eaa4-471e-9526-3d688cfba5d7": [
+            "+5V"
+          ],
+          "board|F.Mask|PCB_SHAPE|fb1ad2c9-803e-4059-8005-8747a982c64a": [
+            "+5V"
+          ],
+          "board|F.Mask|PCB_SHAPE|b7429e6b-b0de-4e3a-a654-cbc18fd32ef2": [
+            "+3.3V"
+          ],
+          "LOGO2|B.Mask|PCB_SHAPE|a13e6031-17a5-4097-a29c-84868a3d7d2a": [
+            "+1V8"
+          ],
+          "LOGO1|B.Mask|PCB_SHAPE|609482d6-ba40-4fa0-bc05-6490912c57ef": [
+            "GND"
+          ],
+          "LOGO1|B.Mask|PCB_TEXT|d15139aa-de6b-4b31-bebd-5d252bfa950b": [
+            "GND"
+          ],
+          "LOGO3|B.Mask|PCB_SHAPE|faf21526-4646-47ab-bf91-69d4c2de4955": [
+            "GND"
+          ],
+          "LOGO3|B.Mask|PCB_SHAPE|77309f48-286b-4fc5-b854-c4f1f158acfb": [
+            "GND"
+          ],
+          "LOGO3|B.Mask|PCB_SHAPE|3c18bcd8-324f-4269-a44c-f6a133c257fa": [
+            "GND"
+          ],
+          "LOGO3|B.Mask|PCB_SHAPE|e221e277-5e78-4b8a-9020-477525996f7c": [
+            "GND"
+          ],
+          "LOGO3|B.Mask|PCB_SHAPE|99e5b23e-7e6d-4047-a4b4-0d5f58475813": [
+            "GND"
+          ]
+        },
+        "dsn_sha256": "8e773f8cfdb22557a2705cb511b07481a90bc1ad3f70a3ebb544c7ce7c3a8254",
+        "ses_sha256": "044961f4cc63ee4cf534e57d76cd05850dc04d5427f39b3a08b838483a7fe2f6"
+      },
+      {
+        "name": "combined-ce25e6b",
+        "score": {
+          "connections": 226,
+          "routed": 220,
+          "unconnected": 6,
+          "percent": 97.35,
+          "off_board": 0
+        },
+        "new_violations": [],
+        "mask_graphics_multi_net": {},
+        "router": "227/233 exp 21335654",
+        "contacts": {
+          "board|F.Mask|PCB_SHAPE|41448434-8dbb-4c61-bc4a-400ea7760727": [
+            "+5V"
+          ],
+          "board|F.Mask|PCB_SHAPE|0bca41c8-eaa4-471e-9526-3d688cfba5d7": [
+            "+5V"
+          ],
+          "board|F.Mask|PCB_SHAPE|fb1ad2c9-803e-4059-8005-8747a982c64a": [
+            "+5V"
+          ],
+          "board|F.Mask|PCB_SHAPE|b7429e6b-b0de-4e3a-a654-cbc18fd32ef2": [
+            "+3.3V"
+          ],
+          "LOGO2|B.Mask|PCB_SHAPE|a13e6031-17a5-4097-a29c-84868a3d7d2a": [
+            "+1V8"
+          ],
+          "LOGO1|B.Mask|PCB_SHAPE|609482d6-ba40-4fa0-bc05-6490912c57ef": [
+            "GND"
+          ],
+          "LOGO1|B.Mask|PCB_TEXT|d15139aa-de6b-4b31-bebd-5d252bfa950b": [
+            "GND"
+          ],
+          "LOGO3|B.Mask|PCB_SHAPE|faf21526-4646-47ab-bf91-69d4c2de4955": [
+            "GND"
+          ],
+          "LOGO3|B.Mask|PCB_SHAPE|77309f48-286b-4fc5-b854-c4f1f158acfb": [
+            "GND"
+          ],
+          "LOGO3|B.Mask|PCB_SHAPE|3c18bcd8-324f-4269-a44c-f6a133c257fa": [
+            "GND"
+          ],
+          "LOGO3|B.Mask|PCB_SHAPE|e221e277-5e78-4b8a-9020-477525996f7c": [
+            "GND"
+          ],
+          "LOGO3|B.Mask|PCB_SHAPE|99e5b23e-7e6d-4047-a4b4-0d5f58475813": [
+            "GND"
+          ]
+        },
+        "dsn_sha256": "1348925ea3ac46c2bc09ea6cdc5145a102f242102f7566797e2d94193480d1c6",
+        "ses_sha256": "9eafe8ee472d1cb8545a9168c9fd11bb96f7e7fdf928d1dd7c894e76880a3063"
+      }
+    ],
+    "pic_programmer": [
+      {
+        "name": "base",
+        "score": {
+          "connections": 125,
+          "routed": 125,
+          "unconnected": 0,
+          "percent": 100,
+          "off_board": 0
+        },
+        "new_violations": [],
+        "mask_graphics_multi_net": {
+          "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+            "/pic_sockets/VCC_PIC",
+            "VCC"
+          ]
+        },
+        "router": "125/125 exp 5311093",
+        "contacts": {
+          "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+            "/pic_sockets/VCC_PIC",
+            "VCC"
+          ]
+        },
+        "dsn_sha256": "014bc73b99d5b5e9d2f83002dd8038e9cba55589c775ebba7014e20e64de2759",
+        "ses_sha256": "c15321b61d397e57e5da601a2cddfb4f7d59eb3dd50c34f8d276d2ab1497087c"
+      },
+      {
+        "name": "head-5df8d9e",
+        "score": {
+          "connections": 125,
+          "routed": 125,
+          "unconnected": 0,
+          "percent": 100,
+          "off_board": 0
+        },
+        "new_violations": [],
+        "mask_graphics_multi_net": {
+          "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+            "/pic_sockets/VCC_PIC",
+            "VCC"
+          ]
+        },
+        "router": "125/125 exp 5759315",
+        "contacts": {
+          "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+            "/pic_sockets/VCC_PIC",
+            "VCC"
+          ]
+        },
+        "dsn_sha256": "d3eb50aba9a48e0e095bd040878e105c4370cd5eae288006dec63f334ca71ef5",
+        "ses_sha256": "b0ac471654ef6a9c534e625fab8ae18514cb18b33020d7a63786c3a66ac3beb7"
+      },
+      {
+        "name": "combined-ce25e6b",
+        "score": {
+          "connections": 125,
+          "routed": 125,
+          "unconnected": 0,
+          "percent": 100,
+          "off_board": 0
+        },
+        "new_violations": [],
+        "mask_graphics_multi_net": {
+          "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+            "/pic_sockets/VCC_PIC",
+            "VCC"
+          ]
+        },
+        "router": "125/125 exp 5759315",
+        "contacts": {
+          "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+            "/pic_sockets/VCC_PIC",
+            "VCC"
+          ]
+        },
+        "dsn_sha256": "4826a79dd26c007d0a1411e7b06f2af9d09da447d9a47438893a64d4e54a670c",
+        "ses_sha256": "daa3138d637d57fa24cfbb76d46dc1a5f6feb9e686164ec5d44f2e2610afe8da"
+      }
+    ],
+    "pic_programmer-rules": [
+      {
+        "name": "base",
+        "score": {
+          "connections": 125,
+          "routed": 125,
+          "unconnected": 0,
+          "percent": 100,
+          "off_board": 0
+        },
+        "new_violations": [],
+        "mask_graphics_multi_net": {
+          "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+            "/pic_sockets/VCC_PIC",
+            "VCC"
+          ]
+        },
+        "router": "125/125 exp 5057603",
+        "contacts": {
+          "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+            "/pic_sockets/VCC_PIC",
+            "VCC"
+          ]
+        },
+        "dsn_sha256": "f1a4330ba81edbe956295a8cfca7d9143dc2695f0d719655dda2572ba34287ba",
+        "ses_sha256": "5cf99e67a57035696d56a3f50b537c552b92f5c445499434e1648a5b0a972f46"
+      },
+      {
+        "name": "head-5df8d9e",
+        "score": {
+          "connections": 125,
+          "routed": 125,
+          "unconnected": 0,
+          "percent": 100,
+          "off_board": 0
+        },
+        "new_violations": [],
+        "mask_graphics_multi_net": {
+          "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+            "/pic_sockets/VCC_PIC",
+            "VCC"
+          ]
+        },
+        "router": "125/125 exp 5795618",
+        "contacts": {
+          "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+            "/pic_sockets/VCC_PIC",
+            "VCC"
+          ]
+        },
+        "dsn_sha256": "ff34addca46342e5f777e1915b52e9f40d9bf500bdd5c7c7c579665f0e1d1c05",
+        "ses_sha256": "63d6c8df414d34f07274fcaf2751fd8d64a4fb8dd590c4615eb8fd61d4053c9d"
+      },
+      {
+        "name": "combined-ce25e6b",
+        "score": {
+          "connections": 125,
+          "routed": 125,
+          "unconnected": 0,
+          "percent": 100,
+          "off_board": 0
+        },
+        "new_violations": [],
+        "mask_graphics_multi_net": {
+          "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+            "/pic_sockets/VCC_PIC",
+            "VCC"
+          ]
+        },
+        "router": "125/125 exp 5795618",
+        "contacts": {
+          "JP1|B.Mask|PCB_SHAPE|cd51b3cb-6790-4ceb-a33b-22b270ed02f0": [
+            "/pic_sockets/VCC_PIC",
+            "VCC"
+          ]
+        },
+        "dsn_sha256": "c073ff3dcbc5ce760ea18ce3ee2fff486fb948aa018334e7a49b171e5324cc7e",
+        "ses_sha256": "cfa7f52d5ed9b44dbd3e129e5720530edf2fd257b4b42b64e40612a66c591f94"
+      }
+    ],
+    "esp_prog": [
+      {
+        "name": "base",
+        "score": {
+          "connections": 46,
+          "routed": 46,
+          "unconnected": 0,
+          "percent": 100,
+          "off_board": 0
+        },
+        "new_violations": [
+          "shorting_items|977551d5-4fec-461a-bbe5-47b5f15f9e0c|a2b15580-bd38-4d81-8f05-489080005f3f",
+          "clearance|369133cc-3683-400b-b51a-cfac560ccb5b|a66154ca-f352-4c46-85cc-f8f40e022877",
+          "clearance|46ed1578-097a-40b0-8da5-b21e1ca865b9|a66154ca-f352-4c46-85cc-f8f40e022877",
+          "shorting_items|977551d5-4fec-461a-bbe5-47b5f15f9e0c|9e2b47af-2ead-4d13-9e8c-b518318492c3",
+          "clearance|1e939bfb-014b-41b2-aa12-0e713d831b1f|977551d5-4fec-461a-bbe5-47b5f15f9e0c",
+          "clearance|900f7888-ed6e-4832-b5f1-f452c94ac725|977551d5-4fec-461a-bbe5-47b5f15f9e0c"
+        ],
+        "mask_graphics_multi_net": {},
+        "router": "52/52 exp 1011145",
+        "contacts": {
+          "U2|F.Mask|PCB_SHAPE|ea372e2b-574f-4f26-bd71-4293918f1ee8": [
+            "Net-(C1-Pad1)"
+          ]
+        },
+        "dsn_sha256": "9a21c0c599cdd1d56e29ad72f9469c8b4981dc3617a6295305d07ff8098a6f06",
+        "ses_sha256": "b46f3a1048dbb22b831b2c135d885bdf32689e2e0daa2f200e357e47f955b54a"
+      },
+      {
+        "name": "head-5df8d9e",
+        "score": {
+          "connections": 46,
+          "routed": 45,
+          "unconnected": 1,
+          "percent": 97.83,
+          "off_board": 0
+        },
+        "new_violations": [],
+        "mask_graphics_multi_net": {},
+        "router": "51/52 exp 1822042",
+        "contacts": {},
+        "dsn_sha256": "4728050ff11fbae9cb2679c3fabda52374e241ec32fd2ae33e25c6129b2437ad",
+        "ses_sha256": "af705431d630fced9f2909319aaf21065d42ac925cce949531698fe1508fcd92"
+      },
+      {
+        "name": "combined-ce25e6b",
+        "score": {
+          "connections": 46,
+          "routed": 45,
+          "unconnected": 1,
+          "percent": 97.83,
+          "off_board": 0
+        },
+        "new_violations": [],
+        "mask_graphics_multi_net": {},
+        "router": "51/52 exp 1482244",
+        "contacts": {},
+        "dsn_sha256": "42c0c932782f12996d61a62e0ff154067c1852d186b597ec0613e7d2e1b1c050",
+        "ses_sha256": "68bda23bb6417e748f927f06a57421f408fa91be66f1d2129f06b0eca07a3d4f"
+      }
+    ],
+    "watchy": [
+      {
+        "name": "base",
+        "score": {
+          "connections": 192,
+          "routed": 159,
+          "unconnected": 33,
+          "percent": 82.81,
+          "off_board": 0
+        },
+        "new_violations": [
+          "clearance|80dcff7a-7697-456a-b615-9fd61a551be9|a1acf0ac-9b9b-4103-aa0f-4719ff0f9f80",
+          "shorting_items|843e22ef-d095-4b83-a60d-d1593958c352|cbada55d-8edf-45e9-b2aa-01ded15780d2",
+          "clearance|843e22ef-d095-4b83-a60d-d1593958c352|a2b9b58e-bffe-4eaf-bbbe-0e88809620e0",
+          "clearance|6896e815-61fa-4c87-bc39-5d0e98c930ec|a1acf0ac-9b9b-4103-aa0f-4719ff0f9f80",
+          "clearance|5b412a78-aac1-479a-a39d-4c74af8b1d7a|a1acf0ac-9b9b-4103-aa0f-4719ff0f9f80",
+          "clearance|05cec8fa-ffa2-45bc-b167-8d01f80f2cf7|843e22ef-d095-4b83-a60d-d1593958c352"
+        ],
+        "mask_graphics_multi_net": {},
+        "router": "167/200 exp 12496711",
+        "contacts": {},
+        "dsn_sha256": "af45e8453e237f088ff1bc5de3856bd925c3db6b437ed8378fd227e48993d872",
+        "ses_sha256": "e006ecbdba65243b1b315ca0578aa666e9434f11407959b0e74933b89a555830"
+      },
+      {
+        "name": "head-5df8d9e",
+        "score": {
+          "connections": 192,
+          "routed": 156,
+          "unconnected": 36,
+          "percent": 81.25,
+          "off_board": 0
+        },
+        "new_violations": [],
+        "mask_graphics_multi_net": {},
+        "router": "164/200 exp 8626184",
+        "contacts": {
+          "G***|F.Mask|PCB_SHAPE|5cb67811-0be0-481d-9314-a1c5a63aa172": [
+            "Net-(D5-A)"
+          ],
+          "G***|F.Mask|PCB_SHAPE|f2832afd-e0a3-4749-b524-3cd6ea31d235": [
+            "Net-(D5-A)"
+          ],
+          "G***|F.Mask|PCB_SHAPE|4bd895f5-10e8-41ae-af0b-a77d1e71397d": [
+            "Net-(D5-A)"
+          ],
+          "G***|F.Mask|PCB_SHAPE|4f31961f-715e-44c5-a378-b27635624120": [
+            "Net-(D5-A)"
+          ],
+          "G***|F.Mask|PCB_SHAPE|7ba54154-51f9-42b3-98de-ea843ccaa8c4": [
+            "Net-(D5-A)"
+          ],
+          "G***|F.Mask|PCB_SHAPE|a01f0f42-bcf1-4a28-8a79-991ff0b30005": [
+            "Net-(D5-A)"
+          ]
+        },
+        "dsn_sha256": "99b2de2c6770ec9017597bfd104f144dc96f91073b95cdd10258658ead57ac1b",
+        "ses_sha256": "c15cab46237ab0e130d23551117f8fb6fc8d9c0abff8cd4be614473924cb0d2e"
+      },
+      {
+        "name": "combined-ce25e6b",
+        "score": {
+          "connections": 192,
+          "routed": 156,
+          "unconnected": 36,
+          "percent": 81.25,
+          "off_board": 0
+        },
+        "new_violations": [],
+        "mask_graphics_multi_net": {},
+        "router": "164/200 exp 8626184",
+        "contacts": {
+          "G***|F.Mask|PCB_SHAPE|5cb67811-0be0-481d-9314-a1c5a63aa172": [
+            "Net-(D5-A)"
+          ],
+          "G***|F.Mask|PCB_SHAPE|f2832afd-e0a3-4749-b524-3cd6ea31d235": [
+            "Net-(D5-A)"
+          ],
+          "G***|F.Mask|PCB_SHAPE|4bd895f5-10e8-41ae-af0b-a77d1e71397d": [
+            "Net-(D5-A)"
+          ],
+          "G***|F.Mask|PCB_SHAPE|4f31961f-715e-44c5-a378-b27635624120": [
+            "Net-(D5-A)"
+          ],
+          "G***|F.Mask|PCB_SHAPE|7ba54154-51f9-42b3-98de-ea843ccaa8c4": [
+            "Net-(D5-A)"
+          ],
+          "G***|F.Mask|PCB_SHAPE|a01f0f42-bcf1-4a28-8a79-991ff0b30005": [
+            "Net-(D5-A)"
+          ]
+        },
+        "dsn_sha256": "002292d29f40ff90006b0ce0c9cce4a3438f603724f5ef59d5f01b3625a96520",
+        "ses_sha256": "cdedbe185560a87dd6ffda5d7fd00da9ebf4baae176224195c30127172e75427"
+      }
+    ],
+    "ulx3s": [
+      {
+        "name": "base",
+        "score": {
+          "connections": 827,
+          "routed": 609,
+          "unconnected": 218,
+          "percent": 73.64,
+          "off_board": 0
+        },
+        "new_violations": [
+          "solder_mask_bridge|2d782621-5747-46e3-9104-bed4a498cf4d|8e50c73c-3a09-42e0-b53a-c02f4723abaf",
+          "solder_mask_bridge|2d782621-5747-46e3-9104-bed4a498cf4d|8e50c73c-3a09-42e0-b53a-c02f4723abaf",
+          "solder_mask_bridge|64be4f23-946d-406a-b4cb-9d48799232f0|8e50c73c-3a09-42e0-b53a-c02f4723abaf",
+          "solder_mask_bridge|ca44994d-471b-443a-8acb-a8702c2172c3|f86da5fb-866e-4d59-b8e5-e5759578811a",
+          "solder_mask_bridge|ca44994d-471b-443a-8acb-a8702c2172c3|f86da5fb-866e-4d59-b8e5-e5759578811a",
+          "solder_mask_bridge|070f7f6a-0741-45b6-a7dc-2e88efa46dab|ca44994d-471b-443a-8acb-a8702c2172c3",
+          "solder_mask_bridge|2d782621-5747-46e3-9104-bed4a498cf4d|8e50c73c-3a09-42e0-b53a-c02f4723abaf",
+          "solder_mask_bridge|64be4f23-946d-406a-b4cb-9d48799232f0|8e50c73c-3a09-42e0-b53a-c02f4723abaf",
+          "solder_mask_bridge|7d52cd99-b71a-472d-b69f-f48765c07dca|b852323d-c569-441d-abdb-36389f25255e",
+          "clearance|6e004b07-eea2-4540-96a3-af1dd8c97c78|edc2b686-cb7d-466e-b799-1942eb89d2a8",
+          "clearance|8cfecd9d-9572-4079-bdf0-46d8d38c332d|f86da5fb-866e-4d59-b8e5-e5759578811a",
+          "clearance|b8254ef8-2db1-4c5c-8428-264b1fd932ea|e722cc8a-e893-416c-bb54-8f33bf5a8bb4",
+          "shorting_items|8cfecd9d-9572-4079-bdf0-46d8d38c332d|93cbbe85-ef83-4766-aea6-ae5d62771616",
+          "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|546a0e77-4c31-4e4d-a1ab-858cea97dccf",
+          "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|a0695965-e4d8-4358-be1c-edcafe1b7ba8",
+          "clearance|0d8d667d-de31-424a-872f-bedeea010a81|6e004b07-eea2-4540-96a3-af1dd8c97c78",
+          "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|f17fba8f-c6cc-4f6f-b736-39c148646479",
+          "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|bb38ab1e-2d01-46a6-973e-c9ee95996897",
+          "hole_clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|bb38ab1e-2d01-46a6-973e-c9ee95996897",
+          "hole_clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|a0695965-e4d8-4358-be1c-edcafe1b7ba8"
+        ],
+        "mask_graphics_multi_net": {
+          "RP1|B.Mask|PCB_SHAPE|ca44994d-471b-443a-8acb-a8702c2172c3": [
+            "+1V1",
+            "/power/P1V1"
+          ],
+          "RP3|B.Mask|PCB_SHAPE|8e50c73c-3a09-42e0-b53a-c02f4723abaf": [
+            "+3V3",
+            "/power/P3V3"
+          ]
+        },
+        "router": "645/867 exp 517951907",
+        "contacts": {
+          "RP1|B.Mask|PCB_SHAPE|ca44994d-471b-443a-8acb-a8702c2172c3": [
+            "+1V1",
+            "/power/P1V1"
+          ],
+          "RP3|B.Mask|PCB_SHAPE|8e50c73c-3a09-42e0-b53a-c02f4723abaf": [
+            "+3V3",
+            "/power/P3V3"
+          ],
+          "RP2|B.Mask|PCB_SHAPE|b852323d-c569-441d-abdb-36389f25255e": [
+            "/power/P2V5"
+          ]
+        },
+        "dsn_sha256": "0b8b59d411df60b7ca802a7f93eb85b29a1112edb2b3bda0ce8b6e9808de5912",
+        "ses_sha256": "7b0fb1cb2bc0236e5f646a00c2cc45e1aa504a5c19f57064f3abdf0bd895199d"
+      },
+      {
+        "name": "head-5df8d9e",
+        "score": {
+          "connections": 827,
+          "routed": 594,
+          "unconnected": 233,
+          "percent": 71.83,
+          "off_board": 0
+        },
+        "new_violations": [
+          "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|fb420beb-67e1-4554-859f-4b191197ca22",
+          "clearance|a2d75067-fbca-4c65-865e-f568533b472c|e6fa5c91-d74b-422c-9642-a3d789ae8441",
+          "clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|e2985648-b87f-4cb2-9939-77499f663511",
+          "hole_clearance|a2d75067-fbca-4c65-865e-f568533b472c|e6fa5c91-d74b-422c-9642-a3d789ae8441",
+          "hole_clearance|21cf6b4c-e743-45c8-845d-22fe3575b9e2|fb420beb-67e1-4554-859f-4b191197ca22"
+        ],
+        "mask_graphics_multi_net": {},
+        "router": "630/867 exp 536128521",
+        "contacts": {
+          "U1|F.Mask|PCB_SHAPE|57e5758a-f91c-4b28-a561-bd0eacaa4ad9": [
+            "GND"
+          ]
+        },
+        "dsn_sha256": "4f2afa00fa8b0e9806c4e7926ee79154ae244b8b0afb578c577b11f22d0da6e3",
+        "ses_sha256": "ff4b4e959417d6b94b4e7cd25fc558e686e0b25ddab0175bed5e20197e661b37"
+      },
+      {
+        "name": "combined-ce25e6b",
+        "score": {
+          "connections": 827,
+          "routed": 608,
+          "unconnected": 219,
+          "percent": 73.52,
+          "off_board": 0
+        },
+        "new_violations": [],
+        "mask_graphics_multi_net": {},
+        "router": "644/867 exp 538353737",
+        "contacts": {
+          "U1|F.Mask|PCB_SHAPE|57e5758a-f91c-4b28-a561-bd0eacaa4ad9": [
+            "GND"
+          ]
+        },
+        "dsn_sha256": "510dec97ddfa368feab31ed0b31d93d1259fbaac732a8172dc1afeaef0b58d2e",
+        "ses_sha256": "d3699d434221c3dda276c5286bea3bf4aac3b1ddb33ec34888958df06af96d86"
+      }
+    ]
+  },
+  "ulx3s_bat1": [
+    {
+      "description": "Clearance violation (pad clearance 0.7000 mm; actual 0.3553 mm)",
+      "items": [
+        {
+          "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+          "pos": {
+            "x": 172.485,
+            "y": 105.87
+          },
+          "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2"
+        },
+        {
+          "description": "Via [GND] on F.Cu - B.Cu",
+          "pos": {
+            "x": 169.9797,
+            "y": 104.6
+          },
+          "uuid": "fb420beb-67e1-4554-859f-4b191197ca22"
+        }
+      ],
+      "severity": "error",
+      "type": "clearance"
+    },
+    {
+      "description": "Clearance violation (pad clearance 0.7000 mm; actual 0.4553 mm)",
+      "items": [
+        {
+          "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+          "pos": {
+            "x": 156.685,
+            "y": 105.87
+          },
+          "uuid": "a2d75067-fbca-4c65-865e-f568533b472c"
+        },
+        {
+          "description": "Via [BTN_D] on F.Cu - B.Cu",
+          "pos": {
+            "x": 154.0797,
+            "y": 105.9
+          },
+          "uuid": "e6fa5c91-d74b-422c-9642-a3d789ae8441"
+        }
+      ],
+      "severity": "error",
+      "type": "clearance"
+    },
+    {
+      "description": "Clearance violation (pad clearance 0.7000 mm; actual 0.5553 mm)",
+      "items": [
+        {
+          "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+          "pos": {
+            "x": 172.485,
+            "y": 105.87
+          },
+          "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2"
+        },
+        {
+          "description": "Track [GND] on B.Cu, length 1.1000 mm",
+          "pos": {
+            "x": 168.8797,
+            "y": 104.6
+          },
+          "uuid": "e2985648-b87f-4cb2-9939-77499f663511"
+        }
+      ],
+      "severity": "error",
+      "type": "clearance"
+    },
+    {
+      "description": "Hole clearance violation (pad clearance 0.7000 mm; actual 0.6053 mm)",
+      "items": [
+        {
+          "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+          "pos": {
+            "x": 156.685,
+            "y": 105.87
+          },
+          "uuid": "a2d75067-fbca-4c65-865e-f568533b472c"
+        },
+        {
+          "description": "Via [BTN_D] on F.Cu - B.Cu",
+          "pos": {
+            "x": 154.0797,
+            "y": 105.9
+          },
+          "uuid": "e6fa5c91-d74b-422c-9642-a3d789ae8441"
+        }
+      ],
+      "severity": "error",
+      "type": "hole_clearance"
+    },
+    {
+      "description": "Hole clearance violation (pad clearance 0.7000 mm; actual 0.5053 mm)",
+      "items": [
+        {
+          "description": "Pad 1 [/power/VBAT] of BAT1 on B.Cu",
+          "pos": {
+            "x": 172.485,
+            "y": 105.87
+          },
+          "uuid": "21cf6b4c-e743-45c8-845d-22fe3575b9e2"
+        },
+        {
+          "description": "Via [GND] on F.Cu - B.Cu",
+          "pos": {
+            "x": 169.9797,
+            "y": 104.6
+          },
+          "uuid": "fb420beb-67e1-4554-859f-4b191197ca22"
+        }
+      ],
+      "severity": "error",
+      "type": "hole_clearance"
+    }
+  ],
+  "full_gate": [
+    {
+      "board": "ecc83-pp",
+      "router": 20,
+      "kicad": 20,
+      "expansions": 51968,
+      "new_drc": 0
+    },
+    {
+      "board": "interf_u",
+      "router": 198,
+      "kicad": 198,
+      "expansions": 57278240,
+      "new_drc": 0
+    },
+    {
+      "board": "pic_programmer",
+      "router": 125,
+      "kicad": 125,
+      "expansions": 5759315,
+      "new_drc": 0
+    },
+    {
+      "board": "StickHub",
+      "router": 228,
+      "kicad": 221,
+      "expansions": 14842791,
+      "new_drc": 0
+    },
+    {
+      "board": "multichannel_mixer-unrouted",
+      "router": 160,
+      "kicad": 160,
+      "expansions": 4414300,
+      "new_drc": 0
+    },
+    {
+      "board": "complex_hierarchy",
+      "router": 112,
+      "kicad": 112,
+      "expansions": 1020459,
+      "new_drc": 0
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "router": 527,
+      "kicad": 518,
+      "expansions": 188376310,
+      "new_drc": 0
+    },
+    {
+      "board": "video",
+      "router": 1360,
+      "kicad": 1347,
+      "expansions": 715034267,
+      "new_drc": 0
+    }
+  ],
+  "full_gate_failures": [
+    "FAIL: pic_programmer: 5759315 A* expansions, 8.4% over the baseline 5311093 (allowed 5%)",
+    "FAIL: StickHub: routed 228, floor is 231",
+    "FAIL: StickHub: KiCad counts 221 routed, floor is 224",
+    "FAIL: StickHub: 14842791 A* expansions, 123.8% over the baseline 6632984 (allowed 5%)"
+  ],
+  "access_required_gate": [
+    {
+      "board": "ecc83-pp",
+      "router": 20,
+      "kicad": 20,
+      "expansions": 51968,
+      "new_drc": 0
+    },
+    {
+      "board": "complex_hierarchy",
+      "router": 112,
+      "kicad": 112,
+      "expansions": 1020459,
+      "new_drc": 0
+    },
+    {
+      "board": "pic_programmer",
+      "router": 125,
+      "kicad": 125,
+      "expansions": 5759315,
+      "new_drc": 0
+    },
+    {
+      "board": "StickHub",
+      "router": 228,
+      "kicad": 221,
+      "expansions": 14842791,
+      "new_drc": 0
+    },
+    {
+      "board": "interf_u",
+      "router": 198,
+      "kicad": 198,
+      "expansions": 57278240,
+      "new_drc": 0
+    },
+    {
+      "board": "pic_programmer-rules",
+      "router": 125,
+      "kicad": 125,
+      "expansions": 5795618,
+      "new_drc": 0
+    },
+    {
+      "board": "complex_hierarchy-rules",
+      "router": 112,
+      "kicad": 112,
+      "expansions": 1443483,
+      "new_drc": 0
+    },
+    {
+      "board": "StickHub-rules",
+      "router": 227,
+      "kicad": 220,
+      "expansions": 21335654,
+      "new_drc": 0
+    }
+  ],
+  "sessions": {
+    "5df8d9e": [
+      {
+        "board": "StickHub-rules",
+        "sha256": "c036244cf8ebeffd87e7602127972a5e14e377aa71bf63ff37858f25e3767d14"
+      },
+      {
+        "board": "StickHub",
+        "sha256": "de454fd3344ce5189e228efa5ba26258d7a22607ffc5c113e91ae991568a211a"
+      },
+      {
+        "board": "complex_hierarchy-rules",
+        "sha256": "1d4e0e38b02d2298131375552749bf57af9003c5987cd859711f9b3e243f1ba6"
+      },
+      {
+        "board": "complex_hierarchy",
+        "sha256": "ea4b76898c094cfaa23265b62944c6fe9a5a42c7216da4203a573114770281f2"
+      },
+      {
+        "board": "ecc83-pp",
+        "sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+      },
+      {
+        "board": "interf_u",
+        "sha256": "39659d734eb9f66e3cb7dcc1ac419762a84351148a0c0950e9265dd4547dc4a8"
+      },
+      {
+        "board": "pic_programmer-rules",
+        "sha256": "e27b76679b351e041e7e02113ba50c8776480713716c4a85b1ff8612b5bcb41c"
+      },
+      {
+        "board": "pic_programmer",
+        "sha256": "0872b467ee2e4ef8ffa63bca47a4805d55351f7bf0a9d3cab3f2e476c777f288"
+      }
+    ],
+    "b725f8c": [
+      {
+        "board": "StickHub-rules",
+        "sha256": "c036244cf8ebeffd87e7602127972a5e14e377aa71bf63ff37858f25e3767d14"
+      },
+      {
+        "board": "StickHub",
+        "sha256": "de454fd3344ce5189e228efa5ba26258d7a22607ffc5c113e91ae991568a211a"
+      },
+      {
+        "board": "complex_hierarchy-rules",
+        "sha256": "1d4e0e38b02d2298131375552749bf57af9003c5987cd859711f9b3e243f1ba6"
+      },
+      {
+        "board": "complex_hierarchy",
+        "sha256": "ea4b76898c094cfaa23265b62944c6fe9a5a42c7216da4203a573114770281f2"
+      },
+      {
+        "board": "ecc83-pp",
+        "sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+      },
+      {
+        "board": "interf_u",
+        "sha256": "39659d734eb9f66e3cb7dcc1ac419762a84351148a0c0950e9265dd4547dc4a8"
+      },
+      {
+        "board": "pic_programmer-rules",
+        "sha256": "e27b76679b351e041e7e02113ba50c8776480713716c4a85b1ff8612b5bcb41c"
+      },
+      {
+        "board": "pic_programmer",
+        "sha256": "0872b467ee2e4ef8ffa63bca47a4805d55351f7bf0a9d3cab3f2e476c777f288"
+      }
+    ]
+  }
+}

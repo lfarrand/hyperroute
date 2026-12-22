@@ -1,0 +1,884 @@
+{
+ "reference": "2026-12-16_open-connection-ledger",
+ "kicad": "10.0.9",
+ "source": "fcb89a6f",
+ "boards": [
+  {
+   "board": "ecc83-pp",
+   "dsn_body_sha256": "bd702de0ac09856362d26ccdd5fd781f0f1678347978e17c22f1a06de1568c14",
+   "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+   "original_pcb_sha256": "dec4d97c6c0e4551e0d42dfa99e27d3cb64979f9d70a3ee0d44c2101881dfceb",
+   "layers": [
+    {
+     "layer": "top_cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 143.83361,
+     "ledger_ses_share": 0.6980994707
+    },
+    {
+     "layer": "bottom_cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.9134313398,
+     "ledger_ses_mm": 62.202372,
+     "ledger_ses_share": 0.3019005293
+    }
+   ],
+   "ledger_inner_share": 0.0
+  },
+  {
+   "board": "interf_u",
+   "dsn_body_sha256": "3218c0f30a8ab2a5052efd98fa25ff0c9061c1801631dc17b66072b2c587d541",
+   "ses_sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+   "original_pcb_sha256": "ffc26d2ec84c4a2109b2912e6d1631e23f29e9712fd76db35cc11a634c7ce8c8",
+   "layers": [
+    {
+     "layer": "top_copper",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 2436.469965,
+     "ledger_ses_share": 0.5186506961
+    },
+    {
+     "layer": "bottom_copper",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.9066253903,
+     "ledger_ses_mm": 2261.238885,
+     "ledger_ses_share": 0.4813493039
+    }
+   ],
+   "ledger_inner_share": 0.0
+  },
+  {
+   "board": "pic_programmer",
+   "dsn_body_sha256": "c328c96a8b90b0b042b6f06075e5b1e28530268fcf3e78c4cd23928665be0f27",
+   "ses_sha256": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733",
+   "original_pcb_sha256": "aba03b4359e8bf162fe00b27b0d3394f2141acfbd3d43d9cf8e05bf0845d9bd5",
+   "layers": [
+    {
+     "layer": "top_layer",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 860.384755,
+     "ledger_ses_share": 0.4829548693
+    },
+    {
+     "layer": "bottom_layer",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.9496082621,
+     "ledger_ses_mm": 921.116602,
+     "ledger_ses_share": 0.5170451307
+    }
+   ],
+   "ledger_inner_share": 0.0
+  },
+  {
+   "board": "StickHub",
+   "dsn_body_sha256": "1abc7bd21ee76c4df6cce63cfe61fb97c1ca9dff0f7649b0810707851d26f94d",
+   "ses_sha256": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
+   "original_pcb_sha256": "db314ccb436b237e9c53fdc7bb6f7182914f3ad4b2b90e7358d4b5343172ff86",
+   "layers": [
+    {
+     "layer": "F.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.7682084356,
+     "ledger_ses_mm": 198.36053,
+     "ledger_ses_share": 0.3811336696
+    },
+    {
+     "layer": "B.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 1.0,
+     "ledger_ses_mm": 322.088189,
+     "ledger_ses_share": 0.6188663304
+    }
+   ],
+   "ledger_inner_share": 0.0
+  },
+  {
+   "board": "multichannel_mixer-unrouted",
+   "dsn_body_sha256": "16e9cfb5f63f0330b4101c05fbca3f6003808b957ef2836dde639c9d2382b8ab",
+   "ses_sha256": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37",
+   "original_pcb_sha256": "c67047cd400b5ac498b5a94b41a5b597ce5ff1f9508181679dd12eb12fd4ba9d",
+   "layers": [
+    {
+     "layer": "F.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.9999329075,
+     "ledger_ses_mm": 669.031407,
+     "ledger_ses_share": 0.406856326
+    },
+    {
+     "layer": "B.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.9999329075,
+     "ledger_ses_mm": 975.360886,
+     "ledger_ses_share": 0.593143674
+    }
+   ],
+   "ledger_inner_share": 0.0
+  },
+  {
+   "board": "complex_hierarchy",
+   "dsn_body_sha256": "645f9c7c46b11ce8174227e078c03145a9ac32e2f06fa5e3231357150761338e",
+   "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+   "original_pcb_sha256": "7750a1964c4fc683272b100d8efed70461e543d5d22e7d54df5ccef3b0421a34",
+   "layers": [
+    {
+     "layer": "top_copper",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0016647715,
+     "ledger_ses_mm": 698.285507,
+     "ledger_ses_share": 0.5954629595
+    },
+    {
+     "layer": "bottom_copper",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.9636909403,
+     "ledger_ses_mm": 474.39114,
+     "ledger_ses_share": 0.4045370405
+    }
+   ],
+   "ledger_inner_share": 0.0
+  },
+  {
+   "board": "kit-dev-coldfire-xilinx_5213",
+   "dsn_body_sha256": "29edd2bd42603112a2078475076cc2d99e81268722c2a8fb425fe32cb36edd6a",
+   "ses_sha256": "4752d06027cb23f6d91a148acfe3aacddedd8c11cb68b6e6aa329a63796a0508",
+   "original_pcb_sha256": "b675572c9c08ae16c3119d27fcf032bf03b7960d8d192b059a5c01e8b0f965dd",
+   "layers": [
+    {
+     "layer": "Top_layer",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 2884.062631,
+     "ledger_ses_share": 0.3313675918
+    },
+    {
+     "layer": "In1.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.9402861783,
+     "ledger_ses_mm": 2030.095805,
+     "ledger_ses_share": 0.2332501211
+    },
+    {
+     "layer": "In2.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.9526060719,
+     "ledger_ses_mm": 1802.597039,
+     "ledger_ses_share": 0.2071113967
+    },
+    {
+     "layer": "B.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.9824741872,
+     "ledger_ses_mm": 1986.758997,
+     "ledger_ses_share": 0.2282708903
+    }
+   ],
+   "ledger_inner_share": 0.4403615179
+  },
+  {
+   "board": "video",
+   "dsn_body_sha256": "2382ff4fd0f9188f759eabab98cb3e6758ebf7f6b227ae93ee2ad6f677167481",
+   "ses_sha256": "f0e1a4bbf9e704a618b43d15a044e25bb8399434cf138c4a508f96d58cf06665",
+   "original_pcb_sha256": "dda4b7eb8899e0bfd507646112c33281cafa194d5b9e211719f4261e90fd4dd7",
+   "layers": [
+    {
+     "layer": "top_copper",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 8428.373499,
+     "ledger_ses_share": 0.2519353904
+    },
+    {
+     "layer": "In1.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.9560180449,
+     "ledger_ses_mm": 8168.880393,
+     "ledger_ses_share": 0.2441787934
+    },
+    {
+     "layer": "In2.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.9392462754,
+     "ledger_ses_mm": 7982.218629,
+     "ledger_ses_share": 0.2385992228
+    },
+    {
+     "layer": "B.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 8875.031371,
+     "ledger_ses_share": 0.2652865934
+    }
+   ],
+   "ledger_inner_share": 0.4827780162
+  },
+  {
+   "board": "cap_chain",
+   "dsn_body_sha256": "1ee14d01e7e48f91c4ba110635466d3b7a56a65af70918d49e20ef2af15221a2",
+   "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+   "original_pcb_sha256": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd",
+   "layers": [
+    {
+     "layer": "F.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 26.91127,
+     "ledger_ses_share": 1.0
+    },
+    {
+     "layer": "B.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 0,
+     "ledger_ses_share": 0.0
+    }
+   ],
+   "ledger_inner_share": 0.0
+  },
+  {
+   "board": "esp_prog",
+   "dsn_body_sha256": "ac0077232d643d674001cc606d77e630c3b59aafe99fd7e59de20edb76fc627d",
+   "ses_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+   "original_pcb_sha256": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
+   "layers": [
+    {
+     "layer": "F.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 133.296255,
+     "ledger_ses_share": 0.4855929213
+    },
+    {
+     "layer": "B.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 141.205801,
+     "ledger_ses_share": 0.5144070787
+    }
+   ],
+   "ledger_inner_share": 0.0
+  },
+  {
+   "board": "fb_t2q_fresh",
+   "dsn_body_sha256": "1f8d27f7a47edd24987e075f8232e2128d69224a93d80ae9a02f8eb890873ae4",
+   "ses_sha256": "e1fd92c3fc4c095ac18464ccbda4bc870cc4a1fde9b3d64a1bbc71309e0705ac",
+   "original_pcb_sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+   "layers": [
+    {
+     "layer": "F.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 559.578847,
+     "ledger_ses_share": 0.5389623657
+    },
+    {
+     "layer": "B.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 478.673325,
+     "ledger_ses_share": 0.4610376343
+    }
+   ],
+   "ledger_inner_share": 0.0
+  },
+  {
+   "board": "fb_t2q_human",
+   "dsn_body_sha256": "8abc34ce57e8f97afb7c2b7e633415d48ad5d4345d4ddd0dde09587524c852a7",
+   "ses_sha256": "98089c7208d0875003f425fcbcbc15f185f1c5da6c92851d645d8c5dc7023b25",
+   "original_pcb_sha256": "acd13460d2d335387b301cc1a1a755e5cc4946d08654e33a9e1264a469000085",
+   "layers": [
+    {
+     "layer": "F.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 438.006478,
+     "ledger_ses_share": 0.4239752212
+    },
+    {
+     "layer": "B.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 595.088043,
+     "ledger_ses_share": 0.5760247788
+    }
+   ],
+   "ledger_inner_share": 0.0
+  },
+  {
+   "board": "fb_t2q_pairs",
+   "dsn_body_sha256": "1f8d27f7a47edd24987e075f8232e2128d69224a93d80ae9a02f8eb890873ae4",
+   "ses_sha256": "3b735e01b3d17ab30002f87fae3f5ac78c1cbae3214049ebc65c2b124ccc5a5c",
+   "original_pcb_sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+   "layers": [
+    {
+     "layer": "F.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 559.578847,
+     "ledger_ses_share": 0.5389623657
+    },
+    {
+     "layer": "B.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 478.673325,
+     "ledger_ses_share": 0.4610376343
+    }
+   ],
+   "ledger_inner_share": 0.0
+  },
+  {
+   "board": "fb_t2q_pairs2",
+   "dsn_body_sha256": "5bf62cdbd244a337f80951ade4bfa1c7eaf985265678e1bbbc50bcbca4768bbd",
+   "ses_sha256": "f5b9e2c90feec9339ebcccc0911fc76914a4c78060672ce2e8926d85a4b89852",
+   "original_pcb_sha256": "c650dc90abacf1a79e94ebcd088526cd65a3d4bb0be2715ffe5e80def2cf787c",
+   "layers": [
+    {
+     "layer": "F.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 492.395861,
+     "ledger_ses_share": 0.5016288762
+    },
+    {
+     "layer": "B.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 489.198071,
+     "ledger_ses_share": 0.4983711238
+    }
+   ],
+   "ledger_inner_share": 0.0
+  },
+  {
+   "board": "flat_hierarchy",
+   "dsn_body_sha256": "16b1fcb4ff59599d084b9b7dfd68997551ecde65e6fc63e6669f835474b7a89c",
+   "ses_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+   "original_pcb_sha256": "b6eb7016ba4d04135cb8754fd4793091a316808f8d8d9493e734d4248e814e17",
+   "layers": [
+    {
+     "layer": "top_copper",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 1012.953796,
+     "ledger_ses_share": 0.5585243003
+    },
+    {
+     "layer": "bottom_copper",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.9496082621,
+     "ledger_ses_mm": 800.671494,
+     "ledger_ses_share": 0.4414756997
+    }
+   ],
+   "ledger_inner_share": 0.0
+  },
+  {
+   "board": "glasgow_revC",
+   "dsn_body_sha256": "7a83e5646957ef104bf96d61d31f1690f4ee9f67a34926f6332483b8571ac086",
+   "ses_sha256": "fa311889f0d0b6b5b852e33af1d02ddff2394e68eb6bf2c700386507380b95ad",
+   "original_pcb_sha256": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+   "layers": [
+    {
+     "layer": "F.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 1449.315325,
+     "ledger_ses_share": 0.403736138
+    },
+    {
+     "layer": "In1.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 734.471059,
+     "ledger_ses_share": 0.2046017893
+    },
+    {
+     "layer": "In2.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 484.456446,
+     "ledger_ses_share": 0.1349551552
+    },
+    {
+     "layer": "B.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 921.515898,
+     "ledger_ses_share": 0.2567069175
+    }
+   ],
+   "ledger_inner_share": 0.3395569445
+  },
+  {
+   "board": "haasoscope_pro_max_test",
+   "dsn_body_sha256": "087cb9fa8a48f7873390c32ac70c93f225dc4280d12182ea6bc06cd71ca417b8",
+   "ses_sha256": "a2daa3c66ecda09439582b16f19ce40154648e1a76a2eeeafbf6f8c10dac12de",
+   "original_pcb_sha256": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+   "layers": [
+    {
+     "layer": "F.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 733.973762,
+     "ledger_ses_share": 0.2544676116
+    },
+    {
+     "layer": "In1.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 266.233723,
+     "ledger_ses_share": 0.0923028357
+    },
+    {
+     "layer": "In2.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 239.513918,
+     "ledger_ses_share": 0.083039119
+    },
+    {
+     "layer": "In3.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 461.431998,
+     "ledger_ses_share": 0.1599777875
+    },
+    {
+     "layer": "In4.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 99.265032,
+     "ledger_ses_share": 0.0344150391
+    },
+    {
+     "layer": "In5.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 161.101934,
+     "ledger_ses_share": 0.0558538007
+    },
+    {
+     "layer": "In6.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 269.181328,
+     "ledger_ses_share": 0.0933247659
+    },
+    {
+     "layer": "In7.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 268.276524,
+     "ledger_ses_share": 0.0930110718
+    },
+    {
+     "layer": "In8.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 162.693817,
+     "ledger_ses_share": 0.0564057042
+    },
+    {
+     "layer": "B.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 222.678384,
+     "ledger_ses_share": 0.0772022644
+    }
+   ],
+   "ledger_inner_share": 0.6683301239
+  },
+  {
+   "board": "lvds_converter_dualclk",
+   "dsn_body_sha256": "a0b0e8aedbe011ce68685f31e368db6ce56901ac6d9963c35e7a48d91e74101b",
+   "ses_sha256": "ec5ed63eec89738741caa6ab6c67c9dc868bd15b068e88f1bfe9559ed45a2798",
+   "original_pcb_sha256": "46f70ced3dfc43cba7e2008c9475db4670e94fbfbaf9fb893d393fc26547503a",
+   "layers": [
+    {
+     "layer": "F.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 277.283697,
+     "ledger_ses_share": 0.6422315254
+    },
+    {
+     "layer": "B.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 154.46667,
+     "ledger_ses_share": 0.3577684746
+    }
+   ],
+   "ledger_inner_share": 0.0
+  },
+  {
+   "board": "orangecrab_ext_pll",
+   "dsn_body_sha256": "691b3ca34d7b9bca32db545aca68b22f845af2f1c094ac350ac524600e9c59ff",
+   "ses_sha256": "3309b8d3655252ed67e8a984f305ad9e19228394f06a731fb868900b62f765f3",
+   "original_pcb_sha256": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec",
+   "layers": [
+    {
+     "layer": "F.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 431.25462,
+     "ledger_ses_share": 0.2835123729
+    },
+    {
+     "layer": "In1.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 121.278593,
+     "ledger_ses_share": 0.0797301179
+    },
+    {
+     "layer": "In2.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 189.503571,
+     "ledger_ses_share": 0.1245821023
+    },
+    {
+     "layer": "In3.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 154.64535,
+     "ledger_ses_share": 0.101665856
+    },
+    {
+     "layer": "In4.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 213.345781,
+     "ledger_ses_share": 0.1402562796
+    },
+    {
+     "layer": "B.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 411.086016,
+     "ledger_ses_share": 0.2702532713
+    }
+   ],
+   "ledger_inner_share": 0.4462343559
+  },
+  {
+   "board": "qfn_csi_underpad_diff",
+   "dsn_body_sha256": "54ce9ab4e2a9692c3a00eaba08cccb03e7b8b5fe36343bca944e7bd2009f0b0e",
+   "ses_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+   "original_pcb_sha256": "5b8eedaa798c8a369e74fcfdb5a4198da566c6755b8416ef3cc1deacfb498522",
+   "layers": [
+    {
+     "layer": "F.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 26.430866,
+     "ledger_ses_share": 0.3563349304
+    },
+    {
+     "layer": "In1.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 34.059293,
+     "ledger_ses_share": 0.4591796526
+    },
+    {
+     "layer": "In2.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 13.684062,
+     "ledger_ses_share": 0.184485417
+    },
+    {
+     "layer": "B.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 0,
+     "ledger_ses_share": 0.0
+    }
+   ],
+   "ledger_inner_share": 0.6436650696
+  },
+  {
+   "board": "qfn_diffpair_escape",
+   "dsn_body_sha256": "e81e335fe20837152d112a34b561044583df7d7bb74bf93ad874d49cd0615e3e",
+   "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+   "original_pcb_sha256": "70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747",
+   "layers": [
+    {
+     "layer": "F.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 0.3,
+     "ledger_ses_share": 1.0
+    },
+    {
+     "layer": "B.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 0,
+     "ledger_ses_share": 0.0
+    }
+   ],
+   "ledger_inner_share": 0.0
+  },
+  {
+   "board": "qfn_interior_pads",
+   "dsn_body_sha256": "f4820b05a2b56b7c58814711c7faffdc475158a2016cf7d82db247d01458e9d2",
+   "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+   "original_pcb_sha256": "ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b",
+   "layers": [
+    {
+     "layer": "F.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 1.431371,
+     "ledger_ses_share": 1.0
+    },
+    {
+     "layer": "B.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 0,
+     "ledger_ses_share": 0.0
+    }
+   ],
+   "ledger_inner_share": 0.0
+  },
+  {
+   "board": "qfn_underpad_coupling",
+   "dsn_body_sha256": "77491145a9b0a05d5bfc51f3dd8a79fb86f9190e8e7495b7284d3f92fa9b3389",
+   "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+   "original_pcb_sha256": "202cecd0bcf61b88e088fbe0bb705868c1ba8de8589f57e534aa2816473fb0c9",
+   "layers": [
+    {
+     "layer": "F.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 0,
+     "ledger_ses_share": null
+    },
+    {
+     "layer": "B.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 0,
+     "ledger_ses_share": null
+    }
+   ],
+   "ledger_inner_share": null
+  },
+  {
+   "board": "rp2350_fpga_eensy_prePlane",
+   "dsn_body_sha256": "4b3416f18f4d7a1f90c325d7a9f6fda9a8c594172bea856b6e62c5fa0a989dea",
+   "ses_sha256": "f862a70937961fae645e6c0867ba535db26d6036bd8f123b217181b17cd68cfa",
+   "original_pcb_sha256": "19a02a665781157ee11dcbd16d9000f971c70db0bae6835dceb75a488ffccfe8",
+   "layers": [
+    {
+     "layer": "F.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 225.971198,
+     "ledger_ses_share": 0.3003581646
+    },
+    {
+     "layer": "In1.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 96.677879,
+     "ledger_ses_share": 0.1285030589
+    },
+    {
+     "layer": "In2.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 106.054834,
+     "ledger_ses_share": 0.1409667936
+    },
+    {
+     "layer": "In3.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 126.769405,
+     "ledger_ses_share": 0.1685003487
+    },
+    {
+     "layer": "In4.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 92.482042,
+     "ledger_ses_share": 0.1229260035
+    },
+    {
+     "layer": "B.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 104.383766,
+     "ledger_ses_share": 0.1387456306
+    }
+   ],
+   "ledger_inner_share": 0.5608962047
+  },
+  {
+   "board": "sonde_u",
+   "dsn_body_sha256": "59b4177f5b5abbb7199bfae4f28ec7b660e1633c680874af4c8cc8feb1151e49",
+   "ses_sha256": "a315ee5c1b6e642b4c8b11f451d309a6b61aaa2231d87c1b7104ceff47097d4d",
+   "original_pcb_sha256": "65799d0e3d2b25fca94f4b79456dc778c7ad2f70a97103d1a6e99b1e9bdf4b14",
+   "layers": [
+    {
+     "layer": "top_copper",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 265.603765,
+     "ledger_ses_share": 0.5033620514
+    },
+    {
+     "layer": "bottom_copper",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.9635572139,
+     "ledger_ses_mm": 262.055728,
+     "ledger_ses_share": 0.4966379486
+    }
+   ],
+   "ledger_inner_share": 0.0
+  },
+  {
+   "board": "splitflap_driver",
+   "dsn_body_sha256": "ef99e5b2865840d401376f12e01b6013b4b5b205883dd4646830c1af70ee80ca",
+   "ses_sha256": "9fb9d28264d06396c3dc00121ea7bb08ed75607a923389dc5e4bd4455e60e745",
+   "original_pcb_sha256": "ca4711264aff4efd08476d65752323fd5dca8452e0070c8ee61f7fbae125d6c9",
+   "layers": [
+    {
+     "layer": "F.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 1448.338734,
+     "ledger_ses_share": 0.5688520344
+    },
+    {
+     "layer": "B.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 1097.73414,
+     "ledger_ses_share": 0.4311479656
+    }
+   ],
+   "ledger_inner_share": 0.0
+  },
+  {
+   "board": "tigard",
+   "dsn_body_sha256": "17ff1ca382d0d9288ba7f2c2663a5cc8b51e677267cc455082ce8488f9981ecc",
+   "ses_sha256": "8b88ca2ed32bc21f546c7abc8b307b7b18c2d362832e960565a6c3c87b88171c",
+   "original_pcb_sha256": "e353d997b8e76033ae8426303cc5a3d832551d27df65e5486b4eb431a6ad787c",
+   "layers": [
+    {
+     "layer": "F.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 659.296069,
+     "ledger_ses_share": 0.4071620769
+    },
+    {
+     "layer": "GND",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 374.679508,
+     "ledger_ses_share": 0.231391167
+    },
+    {
+     "layer": "PWR",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 282.321861,
+     "ledger_ses_share": 0.1743537704
+    },
+    {
+     "layer": "B.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 302.949801,
+     "ledger_ses_share": 0.1870929857
+    }
+   ],
+   "ledger_inner_share": 0.4057449374
+  },
+  {
+   "board": "ulx3s",
+   "dsn_body_sha256": "41ed3a426ad19321ac639c25182381b206a97f27f7c2326320392aa363ce417a",
+   "ses_sha256": "cf99e54eb8576bc4abb78552189f46f4c76ac06f8db6368a250a99232c08f7b5",
+   "original_pcb_sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+   "layers": [
+    {
+     "layer": "F.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 1374.798848,
+     "ledger_ses_share": 0.3104120936
+    },
+    {
+     "layer": "In1.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 997.74031,
+     "ledger_ses_share": 0.2252770715
+    },
+    {
+     "layer": "In2.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 736.930938,
+     "ledger_ses_share": 0.1663896326
+    },
+    {
+     "layer": "B.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 1319.477347,
+     "ledger_ses_share": 0.2979212023
+    }
+   ],
+   "ledger_inner_share": 0.3916667041
+  },
+  {
+   "board": "watchy",
+   "dsn_body_sha256": "2559677d2a5c5185c104b772db6f6e87e7e1e92004482107ce7886a2f0d24187",
+   "ses_sha256": "7a25e6d79247e5c33b7814d07e54fc31476a3b854cd6d0b32c5ad2f8a09a408a",
+   "original_pcb_sha256": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc",
+   "layers": [
+    {
+     "layer": "F.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 354.796762,
+     "ledger_ses_share": 0.5156484549
+    },
+    {
+     "layer": "In1.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 84.332799,
+     "ledger_ses_share": 0.1225661627
+    },
+    {
+     "layer": "In2.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 114.693164,
+     "ledger_ses_share": 0.1666907901
+    },
+    {
+     "layer": "B.Cu",
+     "dsn_cover": 0.0,
+     "original_pcb_cover": 0.0,
+     "ledger_ses_mm": 134.236667,
+     "ledger_ses_share": 0.1950945923
+    }
+   ],
+   "ledger_inner_share": 0.2892569528
+  }
+ ]
+}

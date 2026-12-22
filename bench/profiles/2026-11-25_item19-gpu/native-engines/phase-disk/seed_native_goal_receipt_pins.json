@@ -1,0 +1,27 @@
+{
+  "files": {
+    "seed_native_goal_receipt_prices.cpp": "91ff0bafc83e8e5ca3959bcc236a371e7e28a067e6af0e13b0df46ab28734116",
+    "seed_goal_handback.zip": "66e7d8185f484bac04d77ddb13425d46cf91d542f4ccb4e83c8f23181b0ff681",
+    "m5-seed-edge-demand.zip": "5db0f00997f05e34e5ef43a5dd56cf55e30aee5043bc9af241e01c2504557602",
+    "seed_native_goal_receipt.patch": "ff9983a259c35be757b2842a7470d1abd7b286c8a5b2db7b4af0f64c4e55da72",
+    "seed_native_goal_receipt_test.cpp": "54eb0d5967455bbf4a210d4a6bf09183a52c80b4c3a4ae98d46e04109f8d27f6",
+    "seed_native_goal_receipt_mock.hpp": "4414b37c281f068a0b196f5f908f0e0da27c50931e0ba3ef965225e57798e858",
+    "seed_native_goal_receipt.py": "0370557f18d5fe18bfa3e64ea386291ad88f2f9fde5a94f16a855fbabc161d70",
+    "seed_native_goal_receipt_result.json": "e19f9fda2d58831f1eb3559274263a2e7c882f770ed7254d14637d8e8f17a911",
+    "seed_native_goal_receipt.md": "b00356c9dd9e32c1b5a5b0551f5addd980f5516f301bce50e5d6dc3d6d97a087"
+  },
+  "overlay_sources": {
+    "CMakeLists.txt": "4e4ba8d1c9b57f669b50bc7689efd00a2a268cb6826453851e6e1a0d76382f39",
+    "experiments/native_gpu/engine.hpp": "d9f4743c8649e45b5b00561fd9482105b659faaa85d2ee011687e1567d5b275a",
+    "src/live_queue_trace.hpp": "bada3c4b3d6013b4abb73a6ea4a7e1e85a81374b030bed41a173cf9ee9a83989",
+    "src/prefix_search.hip.hpp": "fee52b842c18774f8645657b3cc23ddc10ef39029a4392f7060130eb539f608d",
+    "src/radeon_prefix_host.cpp": "53d68747913bb047775bdbf1a65dc2f4f53d67e114b77c0a4fc0dc1f59e52142",
+    "src/radeon_prefix_run.hip": "1e22ce9bae2e590c9832b626f3d7dd48488a39b502d923c447964530996b11b6",
+    "src/router_search.cpp": "99c90cbd286c58da37fc16f8ac29fe97af8239a1ebe0a6a8fcd090b577e7eb1c",
+    "src/seed_goal_handback.hpp": "1fefa2836bda28930e57b160d2ec66fa13cd0e446807fcc0b61f78a464f34b92",
+    "src/seed_native_goal_receipt.hpp": "462ca595d6a3d24a01bae0204c6375894860c440781f7f6f95297b3dcc5480bc",
+    "src/seed_native_goal_receipt_decode.hpp": "393094eb928876dbe7f857595a83af4907b060b0baace5ac565e1df8b43355b3",
+    "src/seed_native_goal_receipt_emit.hpp": "bf796366b866e9d1c48bf3534a378f13c20d805cf940d50d327cd615d3ef6e22",
+    "src/seed_native_goal_receipt_price.hpp": "ec7d3f7be9878db3e7e94ece8709ff8c34e96b6e2eb391e5ee2e22c5e588a0a4"
+  }
+}

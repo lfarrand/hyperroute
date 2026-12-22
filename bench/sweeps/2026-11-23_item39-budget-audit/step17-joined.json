@@ -1,0 +1,862 @@
+{
+  "StickHub": {
+    "score": {
+      "connections": 226,
+      "routed": 224,
+      "unconnected": 2,
+      "percent": 99.12,
+      "off_board": 0
+    },
+    "new_violations": 0,
+    "ses_body_sha256": "47ff79ee79642bf9f8b3490554a20a41ee06434fdb2272b3ecdd6e63a1d27320",
+    "dsn_body_sha256": "09c95286a05c80c5e754a815b231317fc6f581dc8318b4c361e96956593f9256",
+    "phases": {
+      "second chance": {
+        "searches": 20,
+        "phase_expansions": 9433,
+        "limit": 65000000,
+        "available": 65000000,
+        "charged": 6635,
+        "remaining": 64993365,
+        "overrun": 0,
+        "requests": 2,
+        "grants": 2,
+        "denials": 0,
+        "unvisited": 0,
+        "inner_denials": 0
+      },
+      "repair": {
+        "searches": 114,
+        "phase_expansions": 260432,
+        "limit": 65000000,
+        "available": 64993365,
+        "charged": 260432,
+        "remaining": 64732933,
+        "overrun": 0,
+        "requests": 1,
+        "grants": 1,
+        "denials": 0,
+        "unvisited": 0,
+        "inner_denials": 0
+      },
+      "cleanup second chance": {
+        "searches": 11,
+        "phase_expansions": 6635,
+        "limit": 65000000,
+        "available": 64732933,
+        "charged": 6635,
+        "remaining": 64726298,
+        "overrun": 0,
+        "requests": 2,
+        "grants": 2,
+        "denials": 0,
+        "unvisited": 0,
+        "inner_denials": 0
+      }
+    },
+    "clear_pads": []
+  },
+  "complex_hierarchy": {
+    "score": {
+      "connections": 112,
+      "routed": 112,
+      "unconnected": 0,
+      "percent": 100.0,
+      "off_board": 0
+    },
+    "new_violations": 0,
+    "ses_body_sha256": "367104f53af1e91296e8013a54fb452c063e2462d1011365b549a8917b3bec37",
+    "dsn_body_sha256": "9d929c88ec5cca8d8ef9f99545f55c90323b1c6508f7ebdaaff65b0cdbcdac0a",
+    "phases": {
+      "second chance": {
+        "searches": 0,
+        "phase_expansions": 0,
+        "limit": 65000000,
+        "available": 65000000,
+        "charged": 0,
+        "remaining": 65000000,
+        "overrun": 0,
+        "requests": 0,
+        "grants": 0,
+        "denials": 0,
+        "unvisited": 0,
+        "inner_denials": 0
+      },
+      "repair": {
+        "searches": 0,
+        "phase_expansions": 0,
+        "limit": 65000000,
+        "available": 65000000,
+        "charged": 0,
+        "remaining": 65000000,
+        "overrun": 0,
+        "requests": 0,
+        "grants": 0,
+        "denials": 0,
+        "unvisited": 0,
+        "inner_denials": 0
+      },
+      "cleanup second chance": {
+        "searches": 0,
+        "phase_expansions": 0,
+        "limit": 65000000,
+        "available": 65000000,
+        "charged": 0,
+        "remaining": 65000000,
+        "overrun": 0,
+        "requests": 0,
+        "grants": 0,
+        "denials": 0,
+        "unvisited": 0,
+        "inner_denials": 0
+      }
+    },
+    "clear_pads": []
+  },
+  "ecc83-pp": {
+    "score": {
+      "connections": 20,
+      "routed": 20,
+      "unconnected": 0,
+      "percent": 100.0,
+      "off_board": 0
+    },
+    "new_violations": 0,
+    "ses_body_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+    "dsn_body_sha256": "e8d3eccd4f9d6eb9c56ad9b8046d46549b5d7fd0c6ae49311e7badea2a8d546a",
+    "phases": {
+      "second chance": {
+        "searches": 0,
+        "phase_expansions": 0,
+        "limit": 65000000,
+        "available": 65000000,
+        "charged": 0,
+        "remaining": 65000000,
+        "overrun": 0,
+        "requests": 0,
+        "grants": 0,
+        "denials": 0,
+        "unvisited": 0,
+        "inner_denials": 0
+      },
+      "repair": {
+        "searches": 0,
+        "phase_expansions": 0,
+        "limit": 65000000,
+        "available": 65000000,
+        "charged": 0,
+        "remaining": 65000000,
+        "overrun": 0,
+        "requests": 0,
+        "grants": 0,
+        "denials": 0,
+        "unvisited": 0,
+        "inner_denials": 0
+      },
+      "cleanup second chance": {
+        "searches": 0,
+        "phase_expansions": 0,
+        "limit": 65000000,
+        "available": 65000000,
+        "charged": 0,
+        "remaining": 65000000,
+        "overrun": 0,
+        "requests": 0,
+        "grants": 0,
+        "denials": 0,
+        "unvisited": 0,
+        "inner_denials": 0
+      }
+    },
+    "clear_pads": []
+  },
+  "interf_u": {
+    "score": {
+      "connections": 200,
+      "routed": 198,
+      "unconnected": 2,
+      "percent": 99.0,
+      "off_board": 0
+    },
+    "new_violations": 0,
+    "ses_body_sha256": "84109f00142698632ebd752a012a9aec0969b043d71016da56e6d68f1155b1d0",
+    "dsn_body_sha256": "21562ef53e584ee2187ba337b866a7ba253e53c721922c2dd9b3c1b0494a3d26",
+    "phases": {
+      "second chance": {
+        "searches": 155,
+        "phase_expansions": 10897051,
+        "limit": 65000000,
+        "available": 65000000,
+        "charged": 7572339,
+        "remaining": 57427661,
+        "overrun": 0,
+        "requests": 14,
+        "grants": 14,
+        "denials": 0,
+        "unvisited": 0,
+        "inner_denials": 0
+      },
+      "repair": {
+        "searches": 1342,
+        "phase_expansions": 17325470,
+        "limit": 65000000,
+        "available": 57427661,
+        "charged": 17092263,
+        "remaining": 40335398,
+        "overrun": 0,
+        "requests": 16,
+        "grants": 16,
+        "denials": 0,
+        "unvisited": 0,
+        "inner_denials": 0
+      },
+      "cleanup second chance": {
+        "searches": 20,
+        "phase_expansions": 906698,
+        "limit": 65000000,
+        "available": 40335398,
+        "charged": 898514,
+        "remaining": 39436884,
+        "overrun": 0,
+        "requests": 5,
+        "grants": 5,
+        "denials": 0,
+        "unvisited": 0,
+        "inner_denials": 0
+      }
+    },
+    "clear_pads": []
+  },
+  "kit-dev-coldfire-xilinx_5213": {
+    "score": {
+      "connections": 534,
+      "routed": 517,
+      "unconnected": 17,
+      "percent": 96.82,
+      "off_board": 0
+    },
+    "new_violations": 0,
+    "ses_body_sha256": "6ed69d73ad46bdc05b203a54dd4748f08ff528f802aa698ed682bfb6db4547a0",
+    "dsn_body_sha256": "5412d863d376ffdc1130f54dc190284471ab8d816f2d63506675875d57a65e2f",
+    "phases": {
+      "second chance": {
+        "searches": 764,
+        "phase_expansions": 27659829,
+        "limit": 65000000,
+        "available": 65000000,
+        "charged": 25155011,
+        "remaining": 39844989,
+        "overrun": 0,
+        "requests": 33,
+        "grants": 33,
+        "denials": 0,
+        "unvisited": 0,
+        "inner_denials": 0
+      },
+      "repair": {
+        "searches": 4845,
+        "phase_expansions": 33004119,
+        "limit": 65000000,
+        "available": 39844989,
+        "charged": 32078749,
+        "remaining": 7766240,
+        "overrun": 0,
+        "requests": 37,
+        "grants": 37,
+        "denials": 0,
+        "unvisited": 0,
+        "inner_denials": 0
+      },
+      "cleanup second chance": {
+        "searches": 89,
+        "phase_expansions": 7985688,
+        "limit": 65000000,
+        "available": 7766240,
+        "charged": 7960345,
+        "remaining": 0,
+        "overrun": 194105,
+        "requests": 19,
+        "grants": 15,
+        "denials": 4,
+        "unvisited": 0,
+        "inner_denials": 0
+      }
+    },
+    "clear_pads": [
+      {
+        "net": "GND",
+        "pad": "C115-2",
+        "net_units": {
+          "repair": [
+            {
+              "net": "GND",
+              "pass": 0,
+              "state": "admitted",
+              "used_before": 48003705,
+              "spent": 4147455,
+              "inner_denials": 0
+            },
+            {
+              "net": "GND",
+              "pass": 1,
+              "state": "admitted",
+              "used_before": 57233760,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ],
+          "cleanup second chance": [
+            {
+              "net": "GND",
+              "pass": 2,
+              "state": "denied",
+              "used_before": 65194105,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "multichannel_mixer-unrouted": {
+    "score": {
+      "connections": 160,
+      "routed": 160,
+      "unconnected": 0,
+      "percent": 100.0,
+      "off_board": 40
+    },
+    "new_violations": 0,
+    "ses_body_sha256": "de02b5868979a24877d3397b439d5de59f98d399c331ada854e52273f8c927f7",
+    "dsn_body_sha256": "5d7b6d592cfade7e643488b46505f1e68c20c8565f9bbc8b040e98a24520da9e",
+    "phases": {
+      "second chance": {
+        "searches": 0,
+        "phase_expansions": 0,
+        "limit": 65000000,
+        "available": 65000000,
+        "charged": 0,
+        "remaining": 65000000,
+        "overrun": 0,
+        "requests": 0,
+        "grants": 0,
+        "denials": 0,
+        "unvisited": 0,
+        "inner_denials": 0
+      },
+      "repair": {
+        "searches": 0,
+        "phase_expansions": 0,
+        "limit": 65000000,
+        "available": 65000000,
+        "charged": 0,
+        "remaining": 65000000,
+        "overrun": 0,
+        "requests": 0,
+        "grants": 0,
+        "denials": 0,
+        "unvisited": 0,
+        "inner_denials": 0
+      },
+      "cleanup second chance": {
+        "searches": 0,
+        "phase_expansions": 0,
+        "limit": 65000000,
+        "available": 65000000,
+        "charged": 0,
+        "remaining": 65000000,
+        "overrun": 0,
+        "requests": 0,
+        "grants": 0,
+        "denials": 0,
+        "unvisited": 0,
+        "inner_denials": 0
+      }
+    },
+    "clear_pads": []
+  },
+  "pic_programmer": {
+    "score": {
+      "connections": 125,
+      "routed": 125,
+      "unconnected": 0,
+      "percent": 100.0,
+      "off_board": 0
+    },
+    "new_violations": 0,
+    "ses_body_sha256": "20755db2b209e86218f6642e67d20895ff50b6e1e645f0f3901a8fe72b875532",
+    "dsn_body_sha256": "47037c8d110827f6c9c662d78cfbe1fa7999f033ef0f5c9b6e9a4e24fdd46c56",
+    "phases": {
+      "second chance": {
+        "searches": 0,
+        "phase_expansions": 0,
+        "limit": 65000000,
+        "available": 65000000,
+        "charged": 0,
+        "remaining": 65000000,
+        "overrun": 0,
+        "requests": 0,
+        "grants": 0,
+        "denials": 0,
+        "unvisited": 0,
+        "inner_denials": 0
+      },
+      "repair": {
+        "searches": 0,
+        "phase_expansions": 0,
+        "limit": 65000000,
+        "available": 65000000,
+        "charged": 0,
+        "remaining": 65000000,
+        "overrun": 0,
+        "requests": 0,
+        "grants": 0,
+        "denials": 0,
+        "unvisited": 0,
+        "inner_denials": 0
+      },
+      "cleanup second chance": {
+        "searches": 0,
+        "phase_expansions": 0,
+        "limit": 65000000,
+        "available": 65000000,
+        "charged": 0,
+        "remaining": 65000000,
+        "overrun": 0,
+        "requests": 0,
+        "grants": 0,
+        "denials": 0,
+        "unvisited": 0,
+        "inner_denials": 0
+      }
+    },
+    "clear_pads": []
+  },
+  "video": {
+    "score": {
+      "connections": 1458,
+      "routed": 1347,
+      "unconnected": 111,
+      "percent": 92.39,
+      "off_board": 0
+    },
+    "new_violations": 0,
+    "ses_body_sha256": "4da8408e2ef04ce2257ec60f0d8bd2f098f00c3fe1af333f572a8114f7f1a6a7",
+    "dsn_body_sha256": "eabc69849ccb0082723dc3dc79db07bb67694286c816bfa867626c43cb55bada",
+    "phases": {
+      "second chance": {
+        "searches": 1721,
+        "phase_expansions": 93834759,
+        "limit": 65000000,
+        "available": 65000000,
+        "charged": 69621487,
+        "remaining": 0,
+        "overrun": 4621487,
+        "requests": 109,
+        "grants": 61,
+        "denials": 48,
+        "unvisited": 0,
+        "inner_denials": 0
+      },
+      "repair": {
+        "searches": 0,
+        "phase_expansions": 0,
+        "limit": 65000000,
+        "available": 0,
+        "charged": 0,
+        "remaining": 0,
+        "overrun": 4621487,
+        "requests": 0,
+        "grants": 0,
+        "denials": 0,
+        "unvisited": 85,
+        "inner_denials": 0
+      },
+      "cleanup second chance": {
+        "searches": 0,
+        "phase_expansions": 0,
+        "limit": 65000000,
+        "available": 0,
+        "charged": 0,
+        "remaining": 0,
+        "overrun": 4621487,
+        "requests": 85,
+        "grants": 0,
+        "denials": 85,
+        "unvisited": 0,
+        "inner_denials": 0
+      }
+    },
+    "clear_pads": [
+      {
+        "net": "+5V",
+        "pad": "U10-57",
+        "net_units": {
+          "second chance": [
+            {
+              "net": "+5V",
+              "pass": 2,
+              "state": "denied",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ],
+          "repair": [
+            {
+              "net": "+5V",
+              "pass": 0,
+              "state": "unvisited",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ],
+          "cleanup second chance": [
+            {
+              "net": "+5V",
+              "pass": 2,
+              "state": "denied",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ]
+        }
+      },
+      {
+        "net": "+5V",
+        "pad": "U10-91",
+        "net_units": {
+          "second chance": [
+            {
+              "net": "+5V",
+              "pass": 2,
+              "state": "denied",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ],
+          "repair": [
+            {
+              "net": "+5V",
+              "pass": 0,
+              "state": "unvisited",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ],
+          "cleanup second chance": [
+            {
+              "net": "+5V",
+              "pass": 2,
+              "state": "denied",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ]
+        }
+      },
+      {
+        "net": "/DQ8",
+        "pad": "U23-97",
+        "net_units": {
+          "second chance": [
+            {
+              "net": "/DQ8",
+              "pass": 2,
+              "state": "denied",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ],
+          "repair": [
+            {
+              "net": "/DQ8",
+              "pass": 0,
+              "state": "unvisited",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ],
+          "cleanup second chance": [
+            {
+              "net": "/DQ8",
+              "pass": 2,
+              "state": "denied",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ]
+        }
+      },
+      {
+        "net": "/PTRDY-",
+        "pad": "U23-19",
+        "net_units": {
+          "second chance": [
+            {
+              "net": "/PTRDY-",
+              "pass": 2,
+              "state": "admitted",
+              "used_before": 38655217,
+              "spent": 469967,
+              "inner_denials": 0
+            },
+            {
+              "net": "/PTRDY-",
+              "pass": 3,
+              "state": "admitted",
+              "used_before": 39125184,
+              "spent": 306742,
+              "inner_denials": 0
+            }
+          ],
+          "repair": [
+            {
+              "net": "/PTRDY-",
+              "pass": 0,
+              "state": "unvisited",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ],
+          "cleanup second chance": [
+            {
+              "net": "/PTRDY-",
+              "pass": 2,
+              "state": "denied",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ]
+        }
+      },
+      {
+        "net": "/TVRAM0",
+        "pad": "U22-17",
+        "net_units": {
+          "second chance": [
+            {
+              "net": "/TVRAM0",
+              "pass": 2,
+              "state": "denied",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ],
+          "repair": [
+            {
+              "net": "/TVRAM0",
+              "pass": 0,
+              "state": "unvisited",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ],
+          "cleanup second chance": [
+            {
+              "net": "/TVRAM0",
+              "pass": 2,
+              "state": "denied",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ]
+        }
+      },
+      {
+        "net": "/TVRAM1",
+        "pad": "U22-19",
+        "net_units": {
+          "second chance": [
+            {
+              "net": "/TVRAM1",
+              "pass": 2,
+              "state": "denied",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ],
+          "repair": [
+            {
+              "net": "/TVRAM1",
+              "pass": 0,
+              "state": "unvisited",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ],
+          "cleanup second chance": [
+            {
+              "net": "/TVRAM1",
+              "pass": 2,
+              "state": "denied",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ]
+        }
+      },
+      {
+        "net": "/TVRAM16",
+        "pad": "U22-43",
+        "net_units": {
+          "second chance": [
+            {
+              "net": "/TVRAM16",
+              "pass": 2,
+              "state": "denied",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ],
+          "repair": [
+            {
+              "net": "/TVRAM16",
+              "pass": 0,
+              "state": "unvisited",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ],
+          "cleanup second chance": [
+            {
+              "net": "/TVRAM16",
+              "pass": 2,
+              "state": "denied",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ]
+        }
+      },
+      {
+        "net": "/TVRAM3",
+        "pad": "U22-18",
+        "net_units": {
+          "second chance": [
+            {
+              "net": "/TVRAM3",
+              "pass": 2,
+              "state": "denied",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ],
+          "repair": [
+            {
+              "net": "/TVRAM3",
+              "pass": 0,
+              "state": "unvisited",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ],
+          "cleanup second chance": [
+            {
+              "net": "/TVRAM3",
+              "pass": 2,
+              "state": "denied",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ]
+        }
+      },
+      {
+        "net": "Net-(U10-CLEVEL)",
+        "pad": "C7-1",
+        "net_units": {
+          "second chance": [
+            {
+              "net": "Net-(U10-CLEVEL)",
+              "pass": 3,
+              "state": "admitted",
+              "used_before": 5822501,
+              "spent": 195907,
+              "inner_denials": 0
+            }
+          ],
+          "repair": [
+            {
+              "net": "Net-(U10-CLEVEL)",
+              "pass": 0,
+              "state": "unvisited",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ],
+          "cleanup second chance": [
+            {
+              "net": "Net-(U10-CLEVEL)",
+              "pass": 3,
+              "state": "denied",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ]
+        }
+      },
+      {
+        "net": "Net-(U10-CLEVEL)",
+        "pad": "R27-2",
+        "net_units": {
+          "second chance": [
+            {
+              "net": "Net-(U10-CLEVEL)",
+              "pass": 3,
+              "state": "admitted",
+              "used_before": 5822501,
+              "spent": 195907,
+              "inner_denials": 0
+            }
+          ],
+          "repair": [
+            {
+              "net": "Net-(U10-CLEVEL)",
+              "pass": 0,
+              "state": "unvisited",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ],
+          "cleanup second chance": [
+            {
+              "net": "Net-(U10-CLEVEL)",
+              "pass": 3,
+              "state": "denied",
+              "used_before": 69621487,
+              "spent": 0,
+              "inner_denials": 0
+            }
+          ]
+        }
+      }
+    ]
+  }
+}

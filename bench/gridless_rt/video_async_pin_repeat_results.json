@@ -1,0 +1,530 @@
+{
+  "mode": "asynchronous persistent GPU",
+  "cpu": {
+    "free": "Windows normal scheduling",
+    "A": 4,
+    "B": 20
+  },
+  "orders": [
+    [
+      "free",
+      "A",
+      "B"
+    ],
+    [
+      "B",
+      "A",
+      "free"
+    ],
+    [
+      "A",
+      "B",
+      "free"
+    ],
+    [
+      "free",
+      "B",
+      "A"
+    ],
+    [
+      "B",
+      "free",
+      "A"
+    ],
+    [
+      "A",
+      "free",
+      "B"
+    ]
+  ],
+  "summary": {
+    "A": {
+      "wins": 3,
+      "median_s": 1.5267341499857139,
+      "median_pct": 1.2114784430892516,
+      "saved_s": [
+        18.3872066999902,
+        19.42973610002082,
+        -17.14789069996914,
+        4.015680500015151,
+        -4.599059800006216,
+        -0.962212200043723
+      ]
+    },
+    "B": {
+      "wins": 5,
+      "median_s": 4.256327199997031,
+      "median_pct": 3.4468550343797313,
+      "saved_s": [
+        40.25322430001688,
+        25.48511919999146,
+        -1.0858951999689452,
+        6.314956599992001,
+        2.197697800002061,
+        1.7749849999963772
+      ]
+    }
+  },
+  "verified_sessions": 18,
+  "reference_bytes": 245191,
+  "reference_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+  "runs": [
+    {
+      "block": 1,
+      "mode": "async",
+      "policy": "free",
+      "wall": 160.12670260001323,
+      "main_cpu": 144.71875,
+      "process_cpu": 167.125,
+      "tid": 90808,
+      "affinity_changes": 0,
+      "mask_sets": 0,
+      "target_counts": {},
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 259,
+      "max_tick_gap_s": 0.34303170000202954,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\async-pin-repeat-uvd7mfzb\\r1_async_free_1\\video.ses"
+    },
+    {
+      "block": 1,
+      "mode": "async",
+      "policy": "A",
+      "wall": 141.73949590002303,
+      "main_cpu": 128.015625,
+      "process_cpu": 146.125,
+      "tid": 111844,
+      "affinity_changes": 0,
+      "mask_sets": 1,
+      "target_counts": {
+        "4": 1
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 235,
+      "max_tick_gap_s": 0.25620500001241453,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\async-pin-repeat-uvd7mfzb\\r1_async_A_1\\video.ses"
+    },
+    {
+      "block": 1,
+      "mode": "async",
+      "policy": "B",
+      "wall": 119.87347829999635,
+      "main_cpu": 109.984375,
+      "process_cpu": 126.78125,
+      "tid": 38776,
+      "affinity_changes": 0,
+      "mask_sets": 1,
+      "target_counts": {
+        "20": 1
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 202,
+      "max_tick_gap_s": 0.20323199999984354,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\async-pin-repeat-uvd7mfzb\\r1_async_B_1\\video.ses"
+    },
+    {
+      "block": 2,
+      "mode": "async",
+      "policy": "B",
+      "wall": 120.13407160001225,
+      "main_cpu": 110.328125,
+      "process_cpu": 126.484375,
+      "tid": 110272,
+      "affinity_changes": 0,
+      "mask_sets": 1,
+      "target_counts": {
+        "20": 1
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 202,
+      "max_tick_gap_s": 0.18917169998167083,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\async-pin-repeat-uvd7mfzb\\r2_async_B_1\\video.ses"
+    },
+    {
+      "block": 2,
+      "mode": "async",
+      "policy": "A",
+      "wall": 126.18945469998289,
+      "main_cpu": 116.109375,
+      "process_cpu": 131.75,
+      "tid": 92140,
+      "affinity_changes": 0,
+      "mask_sets": 1,
+      "target_counts": {
+        "4": 1
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 211,
+      "max_tick_gap_s": 0.23148539999965578,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\async-pin-repeat-uvd7mfzb\\r2_async_A_1\\video.ses"
+    },
+    {
+      "block": 2,
+      "mode": "async",
+      "policy": "free",
+      "wall": 145.6191908000037,
+      "main_cpu": 129.6875,
+      "process_cpu": 147.25,
+      "tid": 111440,
+      "affinity_changes": 0,
+      "mask_sets": 0,
+      "target_counts": {},
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 234,
+      "max_tick_gap_s": 0.2502950000052806,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\async-pin-repeat-uvd7mfzb\\r2_async_free_1\\video.ses"
+    },
+    {
+      "block": 3,
+      "mode": "async",
+      "policy": "A",
+      "wall": 141.16644619998988,
+      "main_cpu": 130.6875,
+      "process_cpu": 149.671875,
+      "tid": 109652,
+      "affinity_changes": 0,
+      "mask_sets": 1,
+      "target_counts": {
+        "4": 1
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 235,
+      "max_tick_gap_s": 0.24832020001485944,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\async-pin-repeat-uvd7mfzb\\r3_async_A_1\\video.ses"
+    },
+    {
+      "block": 3,
+      "mode": "async",
+      "policy": "B",
+      "wall": 125.10445069998968,
+      "main_cpu": 114.53125,
+      "process_cpu": 132.90625,
+      "tid": 102796,
+      "affinity_changes": 0,
+      "mask_sets": 1,
+      "target_counts": {
+        "20": 1
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 211,
+      "max_tick_gap_s": 0.2798528000130318,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\async-pin-repeat-uvd7mfzb\\r3_async_B_1\\video.ses"
+    },
+    {
+      "block": 3,
+      "mode": "async",
+      "policy": "free",
+      "wall": 124.01855550002074,
+      "main_cpu": 114.75,
+      "process_cpu": 130.890625,
+      "tid": 75676,
+      "affinity_changes": 0,
+      "mask_sets": 0,
+      "target_counts": {},
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 202,
+      "max_tick_gap_s": 0.23115039998083375,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\async-pin-repeat-uvd7mfzb\\r3_async_free_1\\video.ses"
+    },
+    {
+      "block": 4,
+      "mode": "async",
+      "policy": "free",
+      "wall": 124.50279910000972,
+      "main_cpu": 114.46875,
+      "process_cpu": 132.109375,
+      "tid": 111068,
+      "affinity_changes": 0,
+      "mask_sets": 0,
+      "target_counts": {},
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 211,
+      "max_tick_gap_s": 0.32540199998766184,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\async-pin-repeat-uvd7mfzb\\r4_async_free_1\\video.ses"
+    },
+    {
+      "block": 4,
+      "mode": "async",
+      "policy": "B",
+      "wall": 118.18784250001772,
+      "main_cpu": 108.921875,
+      "process_cpu": 124.3125,
+      "tid": 112484,
+      "affinity_changes": 0,
+      "mask_sets": 1,
+      "target_counts": {
+        "20": 1
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 193,
+      "max_tick_gap_s": 0.18792380002560094,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\async-pin-repeat-uvd7mfzb\\r4_async_B_1\\video.ses"
+    },
+    {
+      "block": 4,
+      "mode": "async",
+      "policy": "A",
+      "wall": 120.48711859999457,
+      "main_cpu": 110.96875,
+      "process_cpu": 126.515625,
+      "tid": 44704,
+      "affinity_changes": 0,
+      "mask_sets": 1,
+      "target_counts": {
+        "4": 1
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 202,
+      "max_tick_gap_s": 0.18935790000250563,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\async-pin-repeat-uvd7mfzb\\r4_async_A_1\\video.ses"
+    },
+    {
+      "block": 5,
+      "mode": "async",
+      "policy": "B",
+      "wall": 118.45086539999465,
+      "main_cpu": 109.296875,
+      "process_cpu": 125.03125,
+      "tid": 38776,
+      "affinity_changes": 0,
+      "mask_sets": 1,
+      "target_counts": {
+        "20": 1
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 193,
+      "max_tick_gap_s": 0.18743479999830015,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\async-pin-repeat-uvd7mfzb\\r5_async_B_1\\video.ses"
+    },
+    {
+      "block": 5,
+      "mode": "async",
+      "policy": "free",
+      "wall": 120.64856319999672,
+      "main_cpu": 111.421875,
+      "process_cpu": 127.21875,
+      "tid": 71684,
+      "affinity_changes": 0,
+      "mask_sets": 0,
+      "target_counts": {},
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 202,
+      "max_tick_gap_s": 0.20039250000263564,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\async-pin-repeat-uvd7mfzb\\r5_async_free_1\\video.ses"
+    },
+    {
+      "block": 5,
+      "mode": "async",
+      "policy": "A",
+      "wall": 125.24762300000293,
+      "main_cpu": 113.125,
+      "process_cpu": 129.296875,
+      "tid": 109964,
+      "affinity_changes": 0,
+      "mask_sets": 1,
+      "target_counts": {
+        "4": 1
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 211,
+      "max_tick_gap_s": 0.25056700001005083,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\async-pin-repeat-uvd7mfzb\\r5_async_A_1\\video.ses"
+    },
+    {
+      "block": 6,
+      "mode": "async",
+      "policy": "A",
+      "wall": 120.87647870002547,
+      "main_cpu": 110.90625,
+      "process_cpu": 126.46875,
+      "tid": 82552,
+      "affinity_changes": 0,
+      "mask_sets": 1,
+      "target_counts": {
+        "4": 1
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 202,
+      "max_tick_gap_s": 0.3403548000205774,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\async-pin-repeat-uvd7mfzb\\r6_async_A_1\\video.ses"
+    },
+    {
+      "block": 6,
+      "mode": "async",
+      "policy": "free",
+      "wall": 119.91426649998175,
+      "main_cpu": 110.90625,
+      "process_cpu": 125.671875,
+      "tid": 34976,
+      "affinity_changes": 0,
+      "mask_sets": 0,
+      "target_counts": {},
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 202,
+      "max_tick_gap_s": 0.18857120000757277,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\async-pin-repeat-uvd7mfzb\\r6_async_free_1\\video.ses"
+    },
+    {
+      "block": 6,
+      "mode": "async",
+      "policy": "B",
+      "wall": 118.13928149998537,
+      "main_cpu": 108.84375,
+      "process_cpu": 124.421875,
+      "tid": 109988,
+      "affinity_changes": 0,
+      "mask_sets": 1,
+      "target_counts": {
+        "20": 1
+      },
+      "full_mask": 4294967295,
+      "worker_masks": [
+        4294967295
+      ],
+      "worker_checks": 193,
+      "max_tick_gap_s": 0.1889872000028845,
+      "expansions": 715031871,
+      "searches": 37011,
+      "bytes": 245191,
+      "sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "equals_reference": true,
+      "session": "D:\\hr-async-rt-f042771b\\async-pin-repeat-uvd7mfzb\\r6_async_B_1\\video.ses"
+    }
+  ],
+  "harness": "D:\\hr-async-rt-f042771b\\async-pin-repeat-uvd7mfzb\\benchmark.py"
+}

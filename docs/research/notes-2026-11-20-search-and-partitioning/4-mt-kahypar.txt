@@ -1,0 +1,58 @@
+Mt-KaHyPar (Multi-Threaded Karlsruhe Hypergraph Partitioner) is the shared-memory parallel counterpart to the sequential KaHyPar framework. It is currently one of the strongest practical tools for balanced hypergraph (and graph) partitioning, delivering solution quality on par with the best sequential algorithms while scaling effectively on multi-core machines.Core Problem and ObjectivesIt solves the classic balanced $k$-way partitioning problem: divide the vertices of a hypergraph into $k$ blocks of roughly equal size (imbalance bounded by $1+\varepsilon$) while minimizing an objective defined on the hyperedges.Supported objectives include:
+Cut-net ($f_c$): total weight of cut hyperedges.
+Connectivity / $\lambda-1$ ($f_{\lambda-1}$): penalizes hyperedges that span more blocks.
+Sum-of-external-degrees ($f_s$).
+Steiner-tree metric: maps nodes onto a small target graph and minimizes the total Steiner-tree length of the nets (useful for communication or wire-length modeling; target graph limited to ~64 nodes, with recursive partitioning for larger cases).
+Custom objectives are also supported via an API.ArchitectureMt-KaHyPar follows the multilevel paradigm but with fully parallelized phases:
+Coarsening — parallel clustering (community-aware, guided by Louvain-style detection on a bipartite representation). It contracts highly connected groups of vertices, producing a hierarchy of roughly $\log n$ levels in the default configuration. An $n$-level variant (contracting essentially one vertex per level) is available in higher-quality presets.
+Initial partitioning — parallel recursive bipartitioning with work-stealing and a portfolio of bipartitioning techniques.
+Uncoarsening / refinement — projects the solution back down the hierarchy while applying strong local search:
+Parallel label propagation.
+The first fully parallel direct $k$-way Fiduccia–Mattheyses (FM) algorithm (localized multi-try searches, attributed gains to handle concurrent moves safely).
+Parallel flow-based refinement (FlowCutter-style max-flow min-cut on boundary regions of block pairs).
+
+Additional features include a deterministic mode (reproducible results for the same seed), optimized data structures that roughly double speed on ordinary graphs, support for fixed vertices, and non-uniform block weights.Presets and Quality–Speed Trade-offsSeveral ready-to-use presets are provided:
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+PresetCharacterNotesdefaultFast, good quality$\log n$ levels + parallel FMquality / highest_qualityHigh / highest qualityAdds flow-based refinement; highest uses $n$-level coarseningdeterministic / deterministic_qualityReproducible versionsSame techniques, synchronized for determinismlarge_kOptimized for very large $k$ (e.g. > 1024)Slightly lower quality if not neededIn practice the highest-quality configurations match the sequential KaHyPar quality while being roughly an order of magnitude faster with only 10 threads. The fastest configurations are competitive with or better than PaToH in quality while being substantially quicker on multi-core hardware.Performance HighlightsEvaluations on large benchmark suites (hundreds of graphs and hypergraphs, some with billions of pins/edges) show:
+Self-relative speedups of ~22–30× on 64 cores depending on configuration.
+Highest-quality Mt-KaHyPar matches the best sequential results (KaHyPar) and occupies the high-quality end of the Pareto front.
+Fastest configurations outperform most prior parallel and distributed partitioners (including Zoltan) in both time and quality.
+Solution quality does not degrade as the number of threads increases.
+Interfaces and Usability
+Standalone CLI (MtKaHyPar).
+C API.
+Python package (pip install mtkahypar).
+Rust bindings also exist (community).
+Input is the standard hMetis hypergraph format (or Metis format for graphs). Typical invocation:Bash./MtKaHyPar -h netlist.hgr --preset-type=quality -t 16 -k 32 -e 0.03 -o km1Relevance to PCB / Hierarchical Routing ContextWhile Mt-KaHyPar is a general-purpose partitioner (primarily used for VLSI placement, multi-FPGA mapping, sparse-matrix load balancing, and distributed-memory communication minimization), it can be applied in a hierarchical PCB-routing pipeline in several ways:
+Partition a large netlist or board into balanced clusters that minimize cut nets or estimated wire length (via the Steiner-tree objective).
+Generate hierarchical decompositions so that subsequent global/detailed routing stages operate on smaller subproblems.
+Provide a high-quality initial clustering step before building geometric region/hypergraph representations (as in the HyperGraph Autorouting approach discussed earlier).
+Because the parallel refinement techniques (especially the parallel FM and flow-based moves) preserve or improve solution quality while scaling, it is practical to run high-quality partitioning as a preprocessing or hierarchical stage even on large designs without becoming a bottleneck.In short, Mt-KaHyPar is the current state-of-the-art shared-memory hypergraph partitioner: it brings the quality of the best sequential multilevel algorithms into a scalable parallel setting without meaningful quality loss.

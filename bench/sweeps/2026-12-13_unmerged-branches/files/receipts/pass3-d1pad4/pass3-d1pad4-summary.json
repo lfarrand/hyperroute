@@ -1,0 +1,2450 @@
+{
+  "target_net": "Net-(D1-Pad4)",
+  "fid1": {
+    "ref": "FID1",
+    "uuid": "448985f5-8c7f-449c-8c42-b3fbafd36487",
+    "layer_index": 5,
+    "layer_name": "B.Cu",
+    "x_um": 137427.0,
+    "y_um": -97425.0,
+    "diam_um": 750.0,
+    "radius_um": 375.0,
+    "physical_floor_um": 375.0,
+    "routing_margin_um": 10.0,
+    "required_gap_um": 385.0
+  },
+  "fid1_item_index": {
+    "control": null,
+    "candidate": 1102
+  },
+  "candidate_pad_floor_items": [
+    {
+      "item_idx": 1102,
+      "kind": "Pad",
+      "layer": 5,
+      "layer_name": "B.Cu",
+      "net": -1,
+      "clearance": 385,
+      "pad_floor": 385,
+      "pad_hole": false,
+      "multilayer": false,
+      "shape_kind": "Circle",
+      "a": [
+        137427,
+        -97425
+      ],
+      "r": 375
+    },
+    {
+      "item_idx": 1103,
+      "kind": "Pad",
+      "layer": 5,
+      "layer_name": "B.Cu",
+      "net": -1,
+      "clearance": 385,
+      "pad_floor": 385,
+      "pad_hole": false,
+      "multilayer": false,
+      "shape_kind": "Circle",
+      "a": [
+        181002,
+        -92525
+      ],
+      "r": 375
+    },
+    {
+      "item_idx": 1104,
+      "kind": "Pad",
+      "layer": 0,
+      "layer_name": "F.Cu",
+      "net": -1,
+      "clearance": 385,
+      "pad_floor": 385,
+      "pad_hole": false,
+      "multilayer": false,
+      "shape_kind": "Circle",
+      "a": [
+        144527,
+        -94350
+      ],
+      "r": 375
+    },
+    {
+      "item_idx": 1105,
+      "kind": "Pad",
+      "layer": 0,
+      "layer_name": "F.Cu",
+      "net": -1,
+      "clearance": 385,
+      "pad_floor": 385,
+      "pad_hole": false,
+      "multilayer": false,
+      "shape_kind": "Circle",
+      "a": [
+        181902,
+        -109775
+      ],
+      "r": 375
+    },
+    {
+      "item_idx": 1106,
+      "kind": "Pad",
+      "layer": 5,
+      "layer_name": "B.Cu",
+      "net": -1,
+      "clearance": 385,
+      "pad_floor": 385,
+      "pad_hole": false,
+      "multilayer": false,
+      "shape_kind": "Circle",
+      "a": [
+        180602,
+        -111100
+      ],
+      "r": 375
+    },
+    {
+      "item_idx": 1107,
+      "kind": "Pad",
+      "layer": 0,
+      "layer_name": "F.Cu",
+      "net": -1,
+      "clearance": 385,
+      "pad_floor": 385,
+      "pad_hole": false,
+      "multilayer": false,
+      "shape_kind": "Circle",
+      "a": [
+        180977,
+        -95300
+      ],
+      "r": 375
+    }
+  ],
+  "control_pad_floor_items": [],
+  "invariance": {
+    "control_dsn_body_sha256": "70f20335a5b5ee8bca342b0acca9afdde6a2c11fc7d94dc7c9bb7780fac4f484",
+    "candidate_dsn_body_sha256": "659208b559b6fcdb8dd92cc48a9e82295f7ec7833dddd1273a9511a91cd5f779",
+    "control_capture_ses_sha256": "c91ea3a0ba36ef7efd1c6fbd4f42aabf51b2dcfc59a51543abeeaf4a5cb69c16",
+    "control_eval_ses_sha256": "c91ea3a0ba36ef7efd1c6fbd4f42aabf51b2dcfc59a51543abeeaf4a5cb69c16",
+    "candidate_capture_eval_ses_sha256": "1ce68e5ea9ae85772aacca913e300b5a7022a7d995b52ff63ca839642b875cd9",
+    "control_ses_exact_match": true,
+    "candidate_ses_exact_match": true,
+    "trace_matches_archived": false,
+    "trace": [
+      {
+        "label": "control_capture",
+        "reference": "D:\\hr-analysis\\orangecrab-815c83b\\hosted-45345672034\\evidence\\arm_d_pr100_bin_on_control_dsn\\orangecrab_ext_pll.route.json",
+        "match": false,
+        "differing_fields": [
+          "phases"
+        ],
+        "expansions": 256191093,
+        "searches": 18366,
+        "iterations": 19,
+        "connections_routed": 518
+      },
+      {
+        "label": "candidate_capture_eval",
+        "reference": "D:\\hr-analysis\\orangecrab-815c83b\\hosted-45345672034\\evidence\\arm_c_pr100_3cc3823\\orangecrab_ext_pll.route.json",
+        "match": false,
+        "differing_fields": [
+          "phases"
+        ],
+        "expansions": 202475449,
+        "searches": 18770,
+        "iterations": 14,
+        "connections_routed": 508
+      },
+      {
+        "label": "control_eval",
+        "reference": "D:\\hr-analysis\\orangecrab-815c83b\\hosted-45345672034\\evidence\\arm_d_pr100_bin_on_control_dsn\\orangecrab_ext_pll.route.json",
+        "match": false,
+        "differing_fields": [
+          "phases"
+        ],
+        "expansions": 256191093,
+        "searches": 18366,
+        "iterations": 19,
+        "connections_routed": 518
+      }
+    ]
+  },
+  "pass_identity": {
+    "pass1_identical": true,
+    "pass2_identical": true,
+    "pass3_identical": false
+  },
+  "pass3_entry_state": {
+    "control": {
+      "pass": 3,
+      "pres": 1.44500005245,
+      "hard": false,
+      "batch_size": 5,
+      "batch_clipped": true,
+      "batch_clip": [
+        0,
+        132,
+        67,
+        198
+      ],
+      "batch_nets": [
+        "Net-(D1-Pad4)",
+        "Net-(L3-Pad1)",
+        "Net-(L2-Pad1)",
+        "QSPI_D2",
+        "/sheetHyperRAM/RAM_VDDQ"
+      ]
+    },
+    "candidate": {
+      "pass": 3,
+      "pres": 1.44500005245,
+      "hard": false,
+      "batch_size": 5,
+      "batch_clipped": true,
+      "batch_clip": [
+        0,
+        132,
+        67,
+        198
+      ],
+      "batch_nets": [
+        "Net-(D1-Pad4)",
+        "Net-(L3-Pad1)",
+        "Net-(L2-Pad1)",
+        "QSPI_D2",
+        "/sheetHyperRAM/RAM_VDDQ"
+      ]
+    },
+    "node_count_hist_site_occ_diffs": 0,
+    "node_diffs": []
+  },
+  "predicate_model": {
+    "track_disk_size": 1,
+    "has_neck": false,
+    "w": 200,
+    "w_def": 200,
+    "exact_reconstruction": true,
+    "not_modelled": "own-net via spacing (Ctx::sites.own) and occupancy costs"
+  },
+  "control_pass3_geometry": {
+    "node_count": 26,
+    "segment_count": 23,
+    "via_count": 2,
+    "b_cu_segment_count": 0,
+    "min_b_cu_segment_to_fid1": null,
+    "min_via_to_fid1": {
+      "conn": 0,
+      "k": 4,
+      "l_from": 0,
+      "l_from_name": "F.Cu",
+      "l_to": 1,
+      "l_to_name": "In1.Cu",
+      "x": 32,
+      "y": 162,
+      "cx": 137450,
+      "cy": -98450,
+      "diameter_um": 600,
+      "drill_um": 300,
+      "dist_to_fid1_center_um": 1025.258016,
+      "fid1_copper_gap_um": 350.258016,
+      "fid1_hole_gap_um": 500.258016,
+      "margin_vs_375_um": -24.741984,
+      "margin_vs_385_um": -34.741984
+    },
+    "segments": [
+      {
+        "conn": 0,
+        "k": 0,
+        "layer_index": 0,
+        "layer_name": "F.Cu",
+        "x0": 36,
+        "y0": 162,
+        "x1": 35,
+        "y1": 162,
+        "cx0": 137850,
+        "cy0": -98450,
+        "cx1": 137750,
+        "cy1": -98450,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1074.687862,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 1,
+        "layer_index": 0,
+        "layer_name": "F.Cu",
+        "x0": 35,
+        "y0": 162,
+        "x1": 34,
+        "y1": 162,
+        "cx0": 137750,
+        "cy0": -98450,
+        "cx1": 137650,
+        "cy1": -98450,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1048.977597,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 2,
+        "layer_index": 0,
+        "layer_name": "F.Cu",
+        "x0": 34,
+        "y0": 162,
+        "x1": 33,
+        "y1": 162,
+        "cx0": 137650,
+        "cy0": -98450,
+        "cx1": 137550,
+        "cy1": -98450,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1032.353622,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 3,
+        "layer_index": 0,
+        "layer_name": "F.Cu",
+        "x0": 33,
+        "y0": 162,
+        "x1": 32,
+        "y1": 162,
+        "cx0": 137550,
+        "cy0": -98450,
+        "cx1": 137450,
+        "cy1": -98450,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1025.258016,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 5,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 32,
+        "y0": 162,
+        "x1": 31,
+        "y1": 162,
+        "cx0": 137450,
+        "cy0": -98450,
+        "cx1": 137350,
+        "cy1": -98450,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1025.0,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 6,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 31,
+        "y0": 162,
+        "x1": 30,
+        "y1": 162,
+        "cx0": 137350,
+        "cy0": -98450,
+        "cx1": 137250,
+        "cy1": -98450,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1027.888126,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 7,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 30,
+        "y0": 162,
+        "x1": 29,
+        "y1": 162,
+        "cx0": 137250,
+        "cy0": -98450,
+        "cx1": 137150,
+        "cy1": -98450,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1040.170178,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 8,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 29,
+        "y0": 162,
+        "x1": 28,
+        "y1": 162,
+        "cx0": 137150,
+        "cy0": -98450,
+        "cx1": 137050,
+        "cy1": -98450,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1061.769278,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 9,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 28,
+        "y0": 162,
+        "x1": 27,
+        "y1": 162,
+        "cx0": 137050,
+        "cy0": -98450,
+        "cx1": 136950,
+        "cy1": -98450,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1092.132776,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 10,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 27,
+        "y0": 162,
+        "x1": 26,
+        "y1": 162,
+        "cx0": 136950,
+        "cy0": -98450,
+        "cx1": 136850,
+        "cy1": -98450,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1130.554731,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 11,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 26,
+        "y0": 162,
+        "x1": 25,
+        "y1": 162,
+        "cx0": 136850,
+        "cy0": -98450,
+        "cx1": 136750,
+        "cy1": -98450,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1176.245723,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 12,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 25,
+        "y0": 162,
+        "x1": 24,
+        "y1": 162,
+        "cx0": 136750,
+        "cy0": -98450,
+        "cx1": 136650,
+        "cy1": -98450,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1228.394888,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 13,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 24,
+        "y0": 162,
+        "x1": 23,
+        "y1": 162,
+        "cx0": 136650,
+        "cy0": -98450,
+        "cx1": 136550,
+        "cy1": -98450,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1286.216933,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 14,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 23,
+        "y0": 162,
+        "x1": 22,
+        "y1": 162,
+        "cx0": 136550,
+        "cy0": -98450,
+        "cx1": 136450,
+        "cy1": -98450,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1348.98258,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 15,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 22,
+        "y0": 162,
+        "x1": 21,
+        "y1": 162,
+        "cx0": 136450,
+        "cy0": -98450,
+        "cx1": 136350,
+        "cy1": -98450,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1416.034604,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 16,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 21,
+        "y0": 162,
+        "x1": 20,
+        "y1": 162,
+        "cx0": 136350,
+        "cy0": -98450,
+        "cx1": 136250,
+        "cy1": -98450,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1486.793193,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 17,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 20,
+        "y0": 162,
+        "x1": 19,
+        "y1": 162,
+        "cx0": 136250,
+        "cy0": -98450,
+        "cx1": 136150,
+        "cy1": -98450,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1560.754305,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 18,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 19,
+        "y0": 162,
+        "x1": 18,
+        "y1": 162,
+        "cx0": 136150,
+        "cy0": -98450,
+        "cx1": 136050,
+        "cy1": -98450,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1637.484046,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 19,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 18,
+        "y0": 162,
+        "x1": 17,
+        "y1": 162,
+        "cx0": 136050,
+        "cy0": -98450,
+        "cx1": 135950,
+        "cy1": -98450,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1716.611197,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 20,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 17,
+        "y0": 162,
+        "x1": 16,
+        "y1": 163,
+        "cx0": 135950,
+        "cy0": -98450,
+        "cx1": 135850,
+        "cy1": -98350,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1797.819235,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 21,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 16,
+        "y0": 163,
+        "x1": 15,
+        "y1": 164,
+        "cx0": 135850,
+        "cy0": -98350,
+        "cx1": 135750,
+        "cy1": -98250,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1828.265298,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 22,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 15,
+        "y0": 164,
+        "x1": 14,
+        "y1": 165,
+        "cx0": 135750,
+        "cy0": -98250,
+        "cx1": 135650,
+        "cy1": -98150,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1868.944622,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 24,
+        "layer_index": 0,
+        "layer_name": "F.Cu",
+        "x0": 14,
+        "y0": 165,
+        "x1": 15,
+        "y1": 165,
+        "cx0": 135650,
+        "cy0": -98150,
+        "cx1": 135750,
+        "cy1": -98150,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1827.006842,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      }
+    ],
+    "vias": [
+      {
+        "conn": 0,
+        "k": 4,
+        "l_from": 0,
+        "l_from_name": "F.Cu",
+        "l_to": 1,
+        "l_to_name": "In1.Cu",
+        "x": 32,
+        "y": 162,
+        "cx": 137450,
+        "cy": -98450,
+        "diameter_um": 600,
+        "drill_um": 300,
+        "dist_to_fid1_center_um": 1025.258016,
+        "fid1_copper_gap_um": 350.258016,
+        "fid1_hole_gap_um": 500.258016,
+        "margin_vs_375_um": -24.741984,
+        "margin_vs_385_um": -34.741984
+      },
+      {
+        "conn": 0,
+        "k": 23,
+        "l_from": 1,
+        "l_from_name": "In1.Cu",
+        "l_to": 0,
+        "l_to_name": "F.Cu",
+        "x": 14,
+        "y": 165,
+        "cx": 135650,
+        "cy": -98150,
+        "diameter_um": 600,
+        "drill_um": 300,
+        "dist_to_fid1_center_um": 1919.206607,
+        "fid1_copper_gap_um": 1244.206607,
+        "fid1_hole_gap_um": 1394.206607,
+        "margin_vs_375_um": 869.206607,
+        "margin_vs_385_um": 859.206607
+      }
+    ]
+  },
+  "candidate_pass3_geometry": {
+    "node_count": 26,
+    "segment_count": 23,
+    "via_count": 2,
+    "b_cu_segment_count": 0,
+    "min_b_cu_segment_to_fid1": null,
+    "min_via_to_fid1": {
+      "conn": 0,
+      "k": 2,
+      "l_from": 0,
+      "l_from_name": "F.Cu",
+      "l_to": 1,
+      "l_to_name": "In1.Cu",
+      "x": 34,
+      "y": 160,
+      "cx": 137650,
+      "cy": -98650,
+      "diameter_um": 600,
+      "drill_um": 300,
+      "dist_to_fid1_center_um": 1245.132122,
+      "fid1_copper_gap_um": 570.132122,
+      "fid1_hole_gap_um": 720.132122,
+      "margin_vs_375_um": 195.132122,
+      "margin_vs_385_um": 185.132122
+    },
+    "segments": [
+      {
+        "conn": 0,
+        "k": 0,
+        "layer_index": 0,
+        "layer_name": "F.Cu",
+        "x0": 36,
+        "y0": 162,
+        "x1": 35,
+        "y1": 161,
+        "cx0": 137850,
+        "cy0": -98450,
+        "cx1": 137750,
+        "cy1": -98550,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1108.85256,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 1,
+        "layer_index": 0,
+        "layer_name": "F.Cu",
+        "x0": 35,
+        "y0": 161,
+        "x1": 34,
+        "y1": 160,
+        "cx0": 137750,
+        "cy0": -98550,
+        "cx1": 137650,
+        "cy1": -98650,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1170.450341,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 3,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 34,
+        "y0": 160,
+        "x1": 33,
+        "y1": 160,
+        "cx0": 137650,
+        "cy0": -98650,
+        "cx1": 137550,
+        "cy1": -98650,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1231.159616,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 4,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 33,
+        "y0": 160,
+        "x1": 32,
+        "y1": 160,
+        "cx0": 137550,
+        "cy0": -98650,
+        "cx1": 137450,
+        "cy1": -98650,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1225.215899,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 5,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 32,
+        "y0": 160,
+        "x1": 31,
+        "y1": 160,
+        "cx0": 137450,
+        "cy0": -98650,
+        "cx1": 137350,
+        "cy1": -98650,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1225.0,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 6,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 31,
+        "y0": 160,
+        "x1": 30,
+        "y1": 160,
+        "cx0": 137350,
+        "cy0": -98650,
+        "cx1": 137250,
+        "cy1": -98650,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1227.417614,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 7,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 30,
+        "y0": 160,
+        "x1": 29,
+        "y1": 160,
+        "cx0": 137250,
+        "cy0": -98650,
+        "cx1": 137150,
+        "cy1": -98650,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1237.721293,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 8,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 29,
+        "y0": 160,
+        "x1": 28,
+        "y1": 160,
+        "cx0": 137150,
+        "cy0": -98650,
+        "cx1": 137050,
+        "cy1": -98650,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1255.927546,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 9,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 28,
+        "y0": 160,
+        "x1": 27,
+        "y1": 160,
+        "cx0": 137050,
+        "cy0": -98650,
+        "cx1": 136950,
+        "cy1": -98650,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1281.699653,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 10,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 27,
+        "y0": 160,
+        "x1": 26,
+        "y1": 160,
+        "cx0": 136950,
+        "cy0": -98650,
+        "cx1": 136850,
+        "cy1": -98650,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1314.592713,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 11,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 26,
+        "y0": 160,
+        "x1": 25,
+        "y1": 160,
+        "cx0": 136850,
+        "cy0": -98650,
+        "cx1": 136750,
+        "cy1": -98650,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1354.087885,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 12,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 25,
+        "y0": 160,
+        "x1": 24,
+        "y1": 161,
+        "cx0": 136750,
+        "cy0": -98650,
+        "cx1": 136650,
+        "cy1": -98550,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1367.243212,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 13,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 24,
+        "y0": 161,
+        "x1": 23,
+        "y1": 162,
+        "cx0": 136650,
+        "cy0": -98550,
+        "cx1": 136550,
+        "cy1": -98450,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1348.98258,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 14,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 23,
+        "y0": 162,
+        "x1": 22,
+        "y1": 163,
+        "cx0": 136550,
+        "cy0": -98450,
+        "cx1": 136450,
+        "cy1": -98350,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1344.917098,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 15,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 22,
+        "y0": 163,
+        "x1": 21,
+        "y1": 164,
+        "cx0": 136450,
+        "cy0": -98350,
+        "cx1": 136350,
+        "cy1": -98250,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1345.419637,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 16,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 21,
+        "y0": 164,
+        "x1": 20,
+        "y1": 165,
+        "cx0": 136350,
+        "cy0": -98250,
+        "cx1": 136250,
+        "cy1": -98150,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1356.670188,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 17,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 20,
+        "y0": 165,
+        "x1": 19,
+        "y1": 165,
+        "cx0": 136250,
+        "cy0": -98150,
+        "cx1": 136150,
+        "cy1": -98150,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1382.372598,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 18,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 19,
+        "y0": 165,
+        "x1": 18,
+        "y1": 165,
+        "cx0": 136150,
+        "cy0": -98150,
+        "cx1": 136050,
+        "cy1": -98150,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1468.452927,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 19,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 18,
+        "y0": 165,
+        "x1": 17,
+        "y1": 165,
+        "cx0": 136050,
+        "cy0": -98150,
+        "cx1": 135950,
+        "cy1": -98150,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1556.198573,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 20,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 17,
+        "y0": 165,
+        "x1": 16,
+        "y1": 165,
+        "cx0": 135950,
+        "cy0": -98150,
+        "cx1": 135850,
+        "cy1": -98150,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1645.343125,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 21,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 16,
+        "y0": 165,
+        "x1": 15,
+        "y1": 165,
+        "cx0": 135850,
+        "cy0": -98150,
+        "cx1": 135750,
+        "cy1": -98150,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1735.671052,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 22,
+        "layer_index": 1,
+        "layer_name": "In1.Cu",
+        "x0": 15,
+        "y0": 165,
+        "x1": 14,
+        "y1": 165,
+        "cx0": 135750,
+        "cy0": -98150,
+        "cx1": 135650,
+        "cy1": -98150,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1827.006842,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      },
+      {
+        "conn": 0,
+        "k": 24,
+        "layer_index": 0,
+        "layer_name": "F.Cu",
+        "x0": 14,
+        "y0": 165,
+        "x1": 15,
+        "y1": 165,
+        "cx0": 135650,
+        "cy0": -98150,
+        "cx1": 135750,
+        "cy1": -98150,
+        "width_um": 200,
+        "dist_to_fid1_center_um": 1827.006842,
+        "fid1_same_layer": false,
+        "fid1_copper_gap_um": null
+      }
+    ],
+    "vias": [
+      {
+        "conn": 0,
+        "k": 2,
+        "l_from": 0,
+        "l_from_name": "F.Cu",
+        "l_to": 1,
+        "l_to_name": "In1.Cu",
+        "x": 34,
+        "y": 160,
+        "cx": 137650,
+        "cy": -98650,
+        "diameter_um": 600,
+        "drill_um": 300,
+        "dist_to_fid1_center_um": 1245.132122,
+        "fid1_copper_gap_um": 570.132122,
+        "fid1_hole_gap_um": 720.132122,
+        "margin_vs_375_um": 195.132122,
+        "margin_vs_385_um": 185.132122
+      },
+      {
+        "conn": 0,
+        "k": 23,
+        "l_from": 1,
+        "l_from_name": "In1.Cu",
+        "l_to": 0,
+        "l_to_name": "F.Cu",
+        "x": 14,
+        "y": 165,
+        "cx": 135650,
+        "cy": -98150,
+        "diameter_um": 600,
+        "drill_um": 300,
+        "dist_to_fid1_center_um": 1919.206607,
+        "fid1_copper_gap_um": 1244.206607,
+        "fid1_hole_gap_um": 1394.206607,
+        "margin_vs_375_um": 869.206607,
+        "margin_vs_385_um": 859.206607
+      }
+    ]
+  },
+  "control_path_under_control_state": {
+    "edges": [
+      {
+        "k": 0,
+        "layer": "F.Cu",
+        "from": [
+          36,
+          162
+        ],
+        "to": [
+          35,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": true,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 1,
+        "layer": "F.Cu",
+        "from": [
+          35,
+          162
+        ],
+        "to": [
+          34,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": true,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 2,
+        "layer": "F.Cu",
+        "from": [
+          34,
+          162
+        ],
+        "to": [
+          33,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": true,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 3,
+        "layer": "F.Cu",
+        "from": [
+          33,
+          162
+        ],
+        "to": [
+          32,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": true,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 5,
+        "layer": "In1.Cu",
+        "from": [
+          32,
+          162
+        ],
+        "to": [
+          31,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 6,
+        "layer": "In1.Cu",
+        "from": [
+          31,
+          162
+        ],
+        "to": [
+          30,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 7,
+        "layer": "In1.Cu",
+        "from": [
+          30,
+          162
+        ],
+        "to": [
+          29,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 8,
+        "layer": "In1.Cu",
+        "from": [
+          29,
+          162
+        ],
+        "to": [
+          28,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 9,
+        "layer": "In1.Cu",
+        "from": [
+          28,
+          162
+        ],
+        "to": [
+          27,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 10,
+        "layer": "In1.Cu",
+        "from": [
+          27,
+          162
+        ],
+        "to": [
+          26,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 11,
+        "layer": "In1.Cu",
+        "from": [
+          26,
+          162
+        ],
+        "to": [
+          25,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 12,
+        "layer": "In1.Cu",
+        "from": [
+          25,
+          162
+        ],
+        "to": [
+          24,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 13,
+        "layer": "In1.Cu",
+        "from": [
+          24,
+          162
+        ],
+        "to": [
+          23,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 14,
+        "layer": "In1.Cu",
+        "from": [
+          23,
+          162
+        ],
+        "to": [
+          22,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 15,
+        "layer": "In1.Cu",
+        "from": [
+          22,
+          162
+        ],
+        "to": [
+          21,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 16,
+        "layer": "In1.Cu",
+        "from": [
+          21,
+          162
+        ],
+        "to": [
+          20,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 17,
+        "layer": "In1.Cu",
+        "from": [
+          20,
+          162
+        ],
+        "to": [
+          19,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 18,
+        "layer": "In1.Cu",
+        "from": [
+          19,
+          162
+        ],
+        "to": [
+          18,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 19,
+        "layer": "In1.Cu",
+        "from": [
+          18,
+          162
+        ],
+        "to": [
+          17,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 20,
+        "layer": "In1.Cu",
+        "from": [
+          17,
+          162
+        ],
+        "to": [
+          16,
+          163
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 21,
+        "layer": "In1.Cu",
+        "from": [
+          16,
+          163
+        ],
+        "to": [
+          15,
+          164
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 22,
+        "layer": "In1.Cu",
+        "from": [
+          15,
+          164
+        ],
+        "to": [
+          14,
+          165
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 24,
+        "layer": "F.Cu",
+        "from": [
+          14,
+          165
+        ],
+        "to": [
+          15,
+          165
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": true,
+        "near": true,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      }
+    ],
+    "vias": [
+      {
+        "k": 4,
+        "at": [
+          32,
+          162
+        ],
+        "centre_um": [
+          137450,
+          -98450
+        ],
+        "layers": [
+          "F.Cu",
+          "In1.Cu"
+        ],
+        "diameter_um": 600,
+        "drill_um": 300,
+        "no_via": false,
+        "vc_free": false,
+        "all_layers_static_ok": true,
+        "dest_cell_track_ok": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "failing_disk_offsets_by_layer": {},
+        "fid1_copper_gap_um": null,
+        "fid1_required_copper_gap_um": null,
+        "fid1_hole_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 23,
+        "at": [
+          14,
+          165
+        ],
+        "centre_um": [
+          135650,
+          -98150
+        ],
+        "layers": [
+          "In1.Cu",
+          "F.Cu"
+        ],
+        "diameter_um": 600,
+        "drill_um": 300,
+        "no_via": false,
+        "vc_free": false,
+        "all_layers_static_ok": true,
+        "dest_cell_track_ok": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "failing_disk_offsets_by_layer": {},
+        "fid1_copper_gap_um": null,
+        "fid1_required_copper_gap_um": null,
+        "fid1_hole_gap_um": null,
+        "blocking_items": []
+      }
+    ]
+  },
+  "control_path_under_candidate_state": {
+    "edges": [
+      {
+        "k": 0,
+        "layer": "F.Cu",
+        "from": [
+          36,
+          162
+        ],
+        "to": [
+          35,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": true,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 1,
+        "layer": "F.Cu",
+        "from": [
+          35,
+          162
+        ],
+        "to": [
+          34,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": true,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 2,
+        "layer": "F.Cu",
+        "from": [
+          34,
+          162
+        ],
+        "to": [
+          33,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": true,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 3,
+        "layer": "F.Cu",
+        "from": [
+          33,
+          162
+        ],
+        "to": [
+          32,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": true,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 5,
+        "layer": "In1.Cu",
+        "from": [
+          32,
+          162
+        ],
+        "to": [
+          31,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 6,
+        "layer": "In1.Cu",
+        "from": [
+          31,
+          162
+        ],
+        "to": [
+          30,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 7,
+        "layer": "In1.Cu",
+        "from": [
+          30,
+          162
+        ],
+        "to": [
+          29,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 8,
+        "layer": "In1.Cu",
+        "from": [
+          29,
+          162
+        ],
+        "to": [
+          28,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 9,
+        "layer": "In1.Cu",
+        "from": [
+          28,
+          162
+        ],
+        "to": [
+          27,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 10,
+        "layer": "In1.Cu",
+        "from": [
+          27,
+          162
+        ],
+        "to": [
+          26,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 11,
+        "layer": "In1.Cu",
+        "from": [
+          26,
+          162
+        ],
+        "to": [
+          25,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 12,
+        "layer": "In1.Cu",
+        "from": [
+          25,
+          162
+        ],
+        "to": [
+          24,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 13,
+        "layer": "In1.Cu",
+        "from": [
+          24,
+          162
+        ],
+        "to": [
+          23,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 14,
+        "layer": "In1.Cu",
+        "from": [
+          23,
+          162
+        ],
+        "to": [
+          22,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 15,
+        "layer": "In1.Cu",
+        "from": [
+          22,
+          162
+        ],
+        "to": [
+          21,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 16,
+        "layer": "In1.Cu",
+        "from": [
+          21,
+          162
+        ],
+        "to": [
+          20,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 17,
+        "layer": "In1.Cu",
+        "from": [
+          20,
+          162
+        ],
+        "to": [
+          19,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 18,
+        "layer": "In1.Cu",
+        "from": [
+          19,
+          162
+        ],
+        "to": [
+          18,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 19,
+        "layer": "In1.Cu",
+        "from": [
+          18,
+          162
+        ],
+        "to": [
+          17,
+          162
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 20,
+        "layer": "In1.Cu",
+        "from": [
+          17,
+          162
+        ],
+        "to": [
+          16,
+          163
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 21,
+        "layer": "In1.Cu",
+        "from": [
+          16,
+          163
+        ],
+        "to": [
+          15,
+          164
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 22,
+        "layer": "In1.Cu",
+        "from": [
+          15,
+          164
+        ],
+        "to": [
+          14,
+          165
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": false,
+        "near": false,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      },
+      {
+        "k": 24,
+        "layer": "F.Cu",
+        "from": [
+          14,
+          165
+        ],
+        "to": [
+          15,
+          165
+        ],
+        "width_um": 200,
+        "router_edge_legal": true,
+        "cell_track_ok_b": true,
+        "term_b": true,
+        "near": true,
+        "exact_ok_ro": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "fid1_copper_gap_um": null,
+        "fid1_required_gap_um": null,
+        "blocking_items": []
+      }
+    ],
+    "vias": [
+      {
+        "k": 4,
+        "at": [
+          32,
+          162
+        ],
+        "centre_um": [
+          137450,
+          -98450
+        ],
+        "layers": [
+          "F.Cu",
+          "In1.Cu"
+        ],
+        "diameter_um": 600,
+        "drill_um": 300,
+        "no_via": false,
+        "vc_free": false,
+        "all_layers_static_ok": false,
+        "dest_cell_track_ok": true,
+        "verifier_violations": [
+          "clearance 350.258 um < 385 um between Net-(D1-Pad4) and <obstacle>"
+        ],
+        "reason": "exact_geometry",
+        "failing_disk_offsets_by_layer": {
+          "B.Cu": 8
+        },
+        "fid1_copper_gap_um": 350.258016306,
+        "fid1_required_copper_gap_um": 385,
+        "fid1_hole_gap_um": 500.258016306,
+        "blocking_items": [
+          {
+            "item_idx": 1102,
+            "kind": "Pad",
+            "layer": "B.Cu",
+            "net": -1,
+            "pad_floor": 385,
+            "copper_gap_um": 350.258016306,
+            "required_copper_gap_um": 385,
+            "hole_gap_um": 500.258016306,
+            "required_hole_gap_um": 385,
+            "is_fid1": true
+          }
+        ]
+      },
+      {
+        "k": 23,
+        "at": [
+          14,
+          165
+        ],
+        "centre_um": [
+          135650,
+          -98150
+        ],
+        "layers": [
+          "In1.Cu",
+          "F.Cu"
+        ],
+        "diameter_um": 600,
+        "drill_um": 300,
+        "no_via": false,
+        "vc_free": false,
+        "all_layers_static_ok": true,
+        "dest_cell_track_ok": true,
+        "verifier_violations": [],
+        "reason": "legal",
+        "failing_disk_offsets_by_layer": {},
+        "fid1_copper_gap_um": 1244.20660691,
+        "fid1_required_copper_gap_um": 385,
+        "fid1_hole_gap_um": 1394.20660691,
+        "blocking_items": []
+      }
+    ]
+  },
+  "newly_rejected": {
+    "edges": [],
+    "vias": [
+      {
+        "k": 4,
+        "at": [
+          32,
+          162
+        ],
+        "centre_um": [
+          137450,
+          -98450
+        ],
+        "layers": [
+          "F.Cu",
+          "In1.Cu"
+        ],
+        "diameter_um": 600,
+        "drill_um": 300,
+        "no_via": false,
+        "vc_free": false,
+        "all_layers_static_ok": false,
+        "dest_cell_track_ok": true,
+        "verifier_violations": [
+          "clearance 350.258 um < 385 um between Net-(D1-Pad4) and <obstacle>"
+        ],
+        "reason": "exact_geometry",
+        "failing_disk_offsets_by_layer": {
+          "B.Cu": 8
+        },
+        "fid1_copper_gap_um": 350.258016306,
+        "fid1_required_copper_gap_um": 385,
+        "fid1_hole_gap_um": 500.258016306,
+        "blocking_items": [
+          {
+            "item_idx": 1102,
+            "kind": "Pad",
+            "layer": "B.Cu",
+            "net": -1,
+            "pad_floor": 385,
+            "copper_gap_um": 350.258016306,
+            "required_copper_gap_um": 385,
+            "hole_gap_um": 500.258016306,
+            "required_hole_gap_um": 385,
+            "is_fid1": true
+          }
+        ]
+      }
+    ]
+  },
+  "attribution": {
+    "only_fid1_blocks_new_rejections": true,
+    "other_pad_floor_items_blocking": [],
+    "min_fid1_copper_gap_of_new_rejections_um": 350.258016306,
+    "note": "Individual pad geometry is FID1 alone if only_fid1_blocks_new_rejections; the six-record intervention as a whole was isolated by the four-arm run 45345672034."
+  },
+  "verdict": "GENUINELY_BLOCKED_BELOW_375UM_FLOOR"
+}

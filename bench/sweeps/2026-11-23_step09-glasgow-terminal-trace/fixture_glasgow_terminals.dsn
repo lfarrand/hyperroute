@@ -1,0 +1,109 @@
+(pcb fixture_glasgow_terminals.dsn
+  (parser
+    (string_quote ")
+    (space_in_quoted_tokens on)
+    (host_cad "HyperRoute Step 09 fixture")
+  )
+  (resolution um 10)
+  (unit um)
+  (structure
+    (layer F.Cu (type signal) (property (index 0)))
+    (layer In1.Cu (type signal) (property (index 1)))
+    (layer In2.Cu (type signal) (property (index 2)))
+    (layer B.Cu (type signal) (property (index 3)))
+    (boundary (path pcb 0  0 0  30000 0  30000 20000  0 20000  0 0))
+    (keepout "" (polygon F.Cu 0  0 0  30000 0  30000 20000  0 20000  0 0)
+      (window (polygon F.Cu 0  2000 2000  28000 2000  28000 18000  2000 18000  2000 2000))
+    )
+    (keepout "" (polygon B.Cu 0  0 0  30000 0  30000 20000  0 20000  0 0)
+      (window (polygon B.Cu 0  2000 2000  28000 2000  28000 18000  2000 18000  2000 2000))
+    )
+    (via "Via[0-3]_600:300_um")
+    (rule
+      (width 200)
+      (clearance 200)
+      (clearance 50 (type smd_smd))
+    )
+  )
+  (placement
+    (component SMD1
+      (place U_F1 8000 10000 front 0)
+      (place U_F2 12000 10000 front 0)
+      (place U_B1 8000 14000 back 0)
+      (place U_B2 12000 14000 back 0)
+      (place U_RIM 1000 10000 front 0)
+      (place U_RIM2 6000 10000 front 0)
+      (place U_PFAR 25000 10000 front 0)
+    )
+    (component TH1
+      (place J_TH1 8000 6000 front 0)
+      (place J_TH2 14000 6000 front 0)
+      (place J_DUP 24000 6000 front 0)
+    )
+    (component TIGHT3
+      (place U_TIGHT 22000 10000 front 0)
+    )
+    (component DUP_EP
+      (place U_DUP 18000 6000 front 0)
+    )
+  )
+  (library
+    (image SMD1
+      (pin SmdRect 1 0 0)
+    )
+    (image TH1
+      (pin ThRound 1 0 0)
+    )
+    (image TIGHT3
+      (pin GuardRect 1 -500 0)
+      (pin FineRect 2 0 0)
+      (pin GuardRect 3 500 0)
+    )
+    (image DUP_EP
+      (pin SmdRect EP 0 0)
+      (pin SmdRect EP@1 1000 0)
+      (pin ThRound EP@2 2000 0)
+    )
+    (padstack SmdRect
+      (shape (rect F.Cu -300 -300 300 300))
+      (attach off)
+    )
+    (padstack GuardRect
+      (shape (rect F.Cu -300 -250 300 250))
+      (attach off)
+    )
+    (padstack FineRect
+      (shape (rect F.Cu -125 -250 125 250))
+      (attach off)
+    )
+    (padstack ThRound
+      (shape (circle F.Cu 1200))
+      (shape (circle In1.Cu 1200))
+      (shape (circle In2.Cu 1200))
+      (shape (circle B.Cu 1200))
+      (attach off)
+    )
+    (padstack "Via[0-3]_600:300_um"
+      (shape (circle F.Cu 600))
+      (shape (circle In1.Cu 600))
+      (shape (circle In2.Cu 600))
+      (shape (circle B.Cu 600))
+      (attach off)
+    )
+  )
+  (network
+    (net N_SMD_FRONT (pins U_F1-1 U_F2-1))
+    (net N_SMD_BACK (pins U_B1-1 U_B2-1))
+    (net N_TH_INNER (pins J_TH1-1 J_TH2-1))
+    (net N_RIM_BLOCKED (pins U_RIM-1 U_RIM2-1))
+    (net N_PITCH_BLOCKED (pins U_TIGHT-2 U_PFAR-1))
+    (net N_PITCH_GUARD (pins U_TIGHT-1 U_TIGHT-3))
+    (net N_DUP_EXPLICIT (pins U_DUP-EP U_DUP-EP@1 U_DUP-EP@2 J_DUP-1))
+    (class kicad_default N_SMD_FRONT N_SMD_BACK N_TH_INNER N_RIM_BLOCKED N_PITCH_BLOCKED N_PITCH_GUARD N_DUP_EXPLICIT
+      (circuit (use_via "Via[0-3]_600:300_um"))
+      (rule (width 200) (clearance 200))
+    )
+  )
+  (wiring
+  )
+)

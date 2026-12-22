@@ -1,0 +1,4745 @@
+{
+ "board": "video",
+ "default_width_um": 200.0,
+ "default_clearance_um": 200.0,
+ "dsn_resolution_per_um": 10,
+ "router_connections": 1471,
+ "router_routed": 1372,
+ "kicad_open_listed_in_drc": 99,
+ "pads_not_joined_by_class": {
+  "fine-pitch": 91,
+  "congestion": 8
+ },
+ "pads": [
+  {
+   "net": "+5V",
+   "pad": "U10-57",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 1,
+   "reverse_cells": 27,
+   "path_mm": 0.892,
+   "path_vias": 1,
+   "blockers": [
+    [
+     "/TVB7",
+     1,
+     17
+    ],
+    [
+     "/TVR7",
+     1,
+     10
+    ]
+   ],
+   "blockers_with_copper_on_path": 2,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "+5V",
+   "pad": "U10-91",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 6,
+   "reverse_cells": 8,
+   "path_mm": 2.318,
+   "path_vias": 0,
+   "blockers": [
+    [
+     "GND",
+     6,
+     8
+    ]
+   ],
+   "blockers_with_copper_on_path": 1,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "+5V",
+   "pad": "U11-71",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 8,
+   "reverse_cells": 9,
+   "path_mm": 6.135,
+   "path_vias": 0,
+   "blockers": [
+    [
+     "GND",
+     8,
+     9
+    ]
+   ],
+   "blockers_with_copper_on_path": 1,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "+5V",
+   "pad": "U23-3",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 0,
+   "reverse_cells": 4,
+   "path_mm": 19.48,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/DQ3",
+     0,
+     1
+    ],
+    [
+     "/DQ4",
+     0,
+     1
+    ],
+    [
+     "/DQ7",
+     0,
+     1
+    ],
+    [
+     "/DQ8",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 0,
+   "footprint": "PQFP-100_14x20mm_P0.65mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "+5V",
+   "pad": "U24-20",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 0,
+   "reverse_cells": 3,
+   "path_mm": 13.905,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "GND",
+     0,
+     1
+    ],
+    [
+     "/X_IRQ",
+     0,
+     1
+    ],
+    [
+     "/DQ1",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 0,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/buspci.sch/P_AD18",
+   "pad": "U11-8",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 6,
+   "reverse_cells": 9,
+   "path_mm": 10.573,
+   "path_vias": 1,
+   "blockers": [
+    [
+     "+3.3V",
+     6,
+     9
+    ]
+   ],
+   "blockers_with_copper_on_path": 1,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/buspci.sch/P_AD29",
+   "pad": "U11-148",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 6,
+   "reverse_cells": 9,
+   "path_mm": 26.535,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/buspci.sch/EA14",
+     6,
+     7
+    ],
+    [
+     "+3.3V",
+     0,
+     1
+    ],
+    [
+     "/buspci.sch/P_AD31",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 1,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/buspci.sch/P_SERR#",
+   "pad": "U11-26",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 0,
+   "reverse_cells": 3,
+   "path_mm": 16.102,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "+3.3V",
+     0,
+     1
+    ],
+    [
+     "/buspci.sch/P_PAR",
+     0,
+     1
+    ],
+    [
+     "/DQ29",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 0,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/buspci.sch/P_AD3",
+   "pad": "U11-52",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 11,
+   "reverse_cells": 16,
+   "path_mm": 32.1,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/DQ26",
+     11,
+     10
+    ],
+    [
+     "GND",
+     0,
+     2
+    ],
+    [
+     "/buspci.sch/P_AD6",
+     0,
+     1
+    ],
+    [
+     "/buspci.sch/P_AD4",
+     0,
+     1
+    ],
+    [
+     "/buspci.sch/P_AD2",
+     0,
+     1
+    ],
+    [
+     "/buspci.sch/P_AD5",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 1,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/buspci.sch/EQ2",
+   "pad": "U11-17",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 1,
+   "reverse_cells": 22,
+   "path_mm": 39.031,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/buspci.sch/P_IRDY#",
+     1,
+     12
+    ],
+    [
+     "/buspci.sch/P_FRAME#",
+     1,
+     10
+    ]
+   ],
+   "blockers_with_copper_on_path": 2,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/IRQ_SRL",
+   "pad": "U24-134",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 51,
+   "reverse_cells": 45,
+   "path_mm": 67.452,
+   "path_vias": 4,
+   "blockers": [
+    [
+     "/buspci.sch/P_INTA#",
+     9,
+     9
+    ],
+    [
+     "/GREEN_IN",
+     9,
+     9
+    ],
+    [
+     "/RED_IN",
+     9,
+     9
+    ],
+    [
+     "/DQ20",
+     9,
+     9
+    ],
+    [
+     "/ADR4",
+     9,
+     1
+    ],
+    [
+     "/DQ1",
+     3,
+     1
+    ],
+    [
+     "/ADR3",
+     3,
+     1
+    ],
+    [
+     "+5V",
+     0,
+     1
+    ],
+    [
+     "GND",
+     0,
+     1
+    ],
+    [
+     "/buspci.sch/P_AD0",
+     0,
+     1
+    ],
+    [
+     "/DQ7",
+     0,
+     1
+    ],
+    [
+     "/BE-2",
+     0,
+     1
+    ],
+    [
+     "/BE-0",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 7,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/buspci.sch/EA4",
+   "pad": "U11-81",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 0,
+   "reverse_cells": 7,
+   "path_mm": 58.179,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/DQ5",
+     0,
+     2
+    ],
+    [
+     "/RED_IN",
+     0,
+     1
+    ],
+    [
+     "/{slash}PCRD",
+     0,
+     1
+    ],
+    [
+     "/DQ3",
+     0,
+     1
+    ],
+    [
+     "/DQ15",
+     0,
+     1
+    ],
+    [
+     "/DQ14",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 0,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/buspci.sch/EA6",
+   "pad": "U11-97",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 24,
+   "reverse_cells": 30,
+   "path_mm": 70.186,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/DQ22",
+     9,
+     10
+    ],
+    [
+     "/buspci.sch/EA9",
+     9,
+     9
+    ],
+    [
+     "/GREEN_IN",
+     6,
+     8
+    ],
+    [
+     "/DQ21",
+     0,
+     1
+    ],
+    [
+     "/buspci.sch/EA13",
+     0,
+     1
+    ],
+    [
+     "/SYSRST-",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 3,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/X_IRQ",
+   "pad": "U11-109",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 17,
+   "reverse_cells": 2,
+   "path_mm": 7.451,
+   "path_vias": 0,
+   "blockers": [
+    [
+     "/DQ1",
+     11,
+     1
+    ],
+    [
+     "GND",
+     6,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 2,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/PTADR-",
+   "pad": "U23-24",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 11,
+   "reverse_cells": 11,
+   "path_mm": 17.871,
+   "path_vias": 1,
+   "blockers": [
+    [
+     "/PTBE-0",
+     7,
+     10
+    ],
+    [
+     "/DQ8",
+     4,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 2,
+   "footprint": "PQFP-100_14x20mm_P0.65mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/DQ21",
+   "pad": "U5-7",
+   "class": "congestion",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 1,
+   "reverse_cells": 41,
+   "path_mm": 25.685,
+   "path_vias": 1,
+   "blockers": [
+    [
+     "/DQ23",
+     1,
+     13
+    ],
+    [
+     "/DQ22",
+     1,
+     10
+    ],
+    [
+     "+5V",
+     1,
+     9
+    ],
+    [
+     "/BE-2",
+     1,
+     8
+    ],
+    [
+     "/{slash}PCWR",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 4,
+   "footprint": "SOIC-20W_7.5x12.8mm_P1.27mm",
+   "part_pads": 20,
+   "smd": true,
+   "pitch_mm": 1.27,
+   "gap_mm": 0.67,
+   "track_fits_between": true
+  },
+  {
+   "net": "/WRFIFDO-",
+   "pad": "U11-102",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 24,
+   "reverse_cells": 29,
+   "path_mm": 47.274,
+   "path_vias": 1,
+   "blockers": [
+    [
+     "/DQ21",
+     9,
+     11
+    ],
+    [
+     "/buspci.sch/EA9",
+     9,
+     9
+    ],
+    [
+     "/GREEN_IN",
+     6,
+     8
+    ],
+    [
+     "/SYSRST-",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 3,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/WRFIFDO-",
+   "pad": "U24-18",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 0,
+   "reverse_cells": 7,
+   "path_mm": 59.604,
+   "path_vias": 3,
+   "blockers": [
+    [
+     "+5V",
+     0,
+     1
+    ],
+    [
+     "GND",
+     0,
+     1
+    ],
+    [
+     "/DQ22",
+     0,
+     1
+    ],
+    [
+     "/X_IRQ",
+     0,
+     1
+    ],
+    [
+     "/DQ21",
+     0,
+     1
+    ],
+    [
+     "/DQ1",
+     0,
+     1
+    ],
+    [
+     "Net-(U11-SNV)",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 0,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/buspci.sch/EA7",
+   "pad": "U11-101",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 0,
+   "reverse_cells": 6,
+   "path_mm": 60.702,
+   "path_vias": 3,
+   "blockers": [
+    [
+     "+5V",
+     0,
+     1
+    ],
+    [
+     "/DQ22",
+     0,
+     1
+    ],
+    [
+     "/X_IRQ",
+     0,
+     1
+    ],
+    [
+     "/DQ0",
+     0,
+     1
+    ],
+    [
+     "/DQ1",
+     0,
+     1
+    ],
+    [
+     "Net-(U11-SNV)",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 0,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/PTRDY-",
+   "pad": "U23-19",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 0,
+   "reverse_cells": 3,
+   "path_mm": 21.701,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/PTADR-",
+     0,
+     1
+    ],
+    [
+     "/DQ1",
+     0,
+     1
+    ],
+    [
+     "/PTBE-0",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 0,
+   "footprint": "PQFP-100_14x20mm_P0.65mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/DQ2",
+   "pad": "U10-94",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 18,
+   "reverse_cells": 18,
+   "path_mm": 22.361,
+   "path_vias": 0,
+   "blockers": [
+    [
+     "/DQ0",
+     9,
+     9
+    ],
+    [
+     "/DQ1",
+     9,
+     9
+    ]
+   ],
+   "blockers_with_copper_on_path": 2,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/DQ4",
+   "pad": "U10-96",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 0,
+   "reverse_cells": 3,
+   "path_mm": 34.738,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/DQ5",
+     0,
+     1
+    ],
+    [
+     "/TVB7",
+     0,
+     1
+    ],
+    [
+     "/TVB5",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 0,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/DQ4",
+   "pad": "U11-95",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 20,
+   "reverse_cells": 61,
+   "path_mm": 22.286,
+   "path_vias": 1,
+   "blockers": [
+    [
+     "/DQ2",
+     10,
+     12
+    ],
+    [
+     "/DQ3",
+     9,
+     9
+    ],
+    [
+     "/DQ5",
+     2,
+     15
+    ],
+    [
+     "/SELECT-",
+     1,
+     14
+    ],
+    [
+     "/DQ0",
+     1,
+     11
+    ]
+   ],
+   "blockers_with_copper_on_path": 5,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/DQ4",
+   "pad": "U24-25",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 15,
+   "reverse_cells": 12,
+   "path_mm": 19.694,
+   "path_vias": 1,
+   "blockers": [
+    [
+     "/CSYNC-OUT",
+     6,
+     8
+    ],
+    [
+     "/DQ9",
+     5,
+     1
+    ],
+    [
+     "/DQ1",
+     4,
+     1
+    ],
+    [
+     "/{slash}PCWR",
+     0,
+     1
+    ],
+    [
+     "/DQ5",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 3,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/DQ6",
+   "pad": "U10-99",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 0,
+   "reverse_cells": 3,
+   "path_mm": 31.39,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/DQ5",
+     0,
+     1
+    ],
+    [
+     "/TVB7",
+     0,
+     1
+    ],
+    [
+     "/TVB5",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 0,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/DQ6",
+   "pad": "U11-92",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 21,
+   "reverse_cells": 24,
+   "path_mm": 13.96,
+   "path_vias": 1,
+   "blockers": [
+    [
+     "/BLUE_IN",
+     9,
+     9
+    ],
+    [
+     "/DQ5",
+     6,
+     7
+    ],
+    [
+     "/DQ7",
+     6,
+     6
+    ],
+    [
+     "+5V",
+     0,
+     2
+    ]
+   ],
+   "blockers_with_copper_on_path": 3,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/DQ6",
+   "pad": "U24-27",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 0,
+   "reverse_cells": 2,
+   "path_mm": 9.542,
+   "path_vias": 1,
+   "blockers": [
+    [
+     "/DQ5",
+     0,
+     1
+    ],
+    [
+     "/DQ7",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 0,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/DQ12",
+   "pad": "U11-80",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 0,
+   "reverse_cells": 2,
+   "path_mm": 40.535,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/DQ13",
+     0,
+     1
+    ],
+    [
+     "/BE-0",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 0,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/DQ10",
+   "pad": "U11-83",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 10,
+   "reverse_cells": 33,
+   "path_mm": 72.171,
+   "path_vias": 7,
+   "blockers": [
+    [
+     "/DQ9",
+     10,
+     18
+    ],
+    [
+     "/DQ11",
+     1,
+     10
+    ],
+    [
+     "+5V",
+     0,
+     2
+    ],
+    [
+     "/buspci.sch/EA5",
+     0,
+     1
+    ],
+    [
+     "/PTATN-",
+     0,
+     1
+    ],
+    [
+     "/PTBE-1",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 2,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/DQ10",
+   "pad": "U24-34",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 30,
+   "reverse_cells": 30,
+   "path_mm": 65.887,
+   "path_vias": 3,
+   "blockers": [
+    [
+     "/DQ11",
+     21,
+     17
+    ],
+    [
+     "/DQ9",
+     9,
+     10
+    ],
+    [
+     "/PTADR-",
+     0,
+     1
+    ],
+    [
+     "/DQ5",
+     0,
+     1
+    ],
+    [
+     "/PTBE-1",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 2,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/DQ10",
+   "pad": "U4-4",
+   "class": "congestion",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 29,
+   "reverse_cells": 68,
+   "path_mm": 79.238,
+   "path_vias": 4,
+   "blockers": [
+    [
+     "GND",
+     6,
+     8
+    ],
+    [
+     "/DQ12",
+     6,
+     6
+    ],
+    [
+     "/DQ11",
+     6,
+     6
+    ],
+    [
+     "/DQ9",
+     5,
+     1
+    ],
+    [
+     "/IRQ-",
+     3,
+     1
+    ],
+    [
+     "/DQ8",
+     2,
+     16
+    ],
+    [
+     "/WRITE_RAM",
+     1,
+     12
+    ],
+    [
+     "/DQ13",
+     1,
+     10
+    ],
+    [
+     "+5V",
+     1,
+     3
+    ],
+    [
+     "/CSYNC-OUT",
+     0,
+     2
+    ],
+    [
+     "/DQ1",
+     0,
+     1
+    ],
+    [
+     "/BE-2",
+     0,
+     1
+    ],
+    [
+     "/PTBE-1",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 9,
+   "footprint": "SOIC-20W_7.5x12.8mm_P1.27mm",
+   "part_pads": 20,
+   "smd": true,
+   "pitch_mm": 1.27,
+   "gap_mm": 0.67,
+   "track_fits_between": true
+  },
+  {
+   "net": "/DQ8",
+   "pad": "U11-86",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 24,
+   "reverse_cells": 20,
+   "path_mm": 25.074,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/BE-0",
+     9,
+     9
+    ],
+    [
+     "+5V",
+     9,
+     1
+    ],
+    [
+     "/{slash}PCWR",
+     6,
+     8
+    ],
+    [
+     "/DQ11",
+     0,
+     1
+    ],
+    [
+     "/SYSRST-",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 3,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/DQ8",
+   "pad": "U24-32",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 6,
+   "reverse_cells": 11,
+   "path_mm": 29.748,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/BE-0",
+     6,
+     10
+    ],
+    [
+     "/DQ7",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 1,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/graphic/IA8",
+   "pad": "U24-93",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 6,
+   "reverse_cells": 8,
+   "path_mm": 38.659,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "GND",
+     6,
+     6
+    ],
+    [
+     "+5V",
+     0,
+     1
+    ],
+    [
+     "/RDCAD-",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 1,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVRAM30",
+   "pad": "U22-61",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 5,
+   "reverse_cells": 6,
+   "path_mm": 108.047,
+   "path_vias": 1,
+   "blockers": [
+    [
+     "/TVRAM31",
+     3,
+     2
+    ],
+    [
+     "/TVRAM28",
+     2,
+     1
+    ],
+    [
+     "/TVRAM24",
+     0,
+     1
+    ],
+    [
+     "/TVRAM21",
+     0,
+     1
+    ],
+    [
+     "/X_DONE",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 2,
+   "footprint": "TQFP-100_14x14mm_P0.5mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.5,
+   "gap_mm": 0.2,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVRAM27",
+   "pad": "U22-58",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 17,
+   "reverse_cells": 14,
+   "path_mm": 99.054,
+   "path_vias": 1,
+   "blockers": [
+    [
+     "/TVRAM29",
+     9,
+     4
+    ],
+    [
+     "+5V",
+     8,
+     8
+    ],
+    [
+     "/TVRAM26",
+     0,
+     1
+    ],
+    [
+     "/HD_PAL-",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 2,
+   "footprint": "TQFP-100_14x14mm_P0.5mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.5,
+   "gap_mm": 0.2,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVRAM25",
+   "pad": "U22-56",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 8,
+   "reverse_cells": 10,
+   "path_mm": 92.954,
+   "path_vias": 1,
+   "blockers": [
+    [
+     "+5V",
+     8,
+     8
+    ],
+    [
+     "/TVRAM26",
+     0,
+     1
+    ],
+    [
+     "/HD_PAL-",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 1,
+   "footprint": "TQFP-100_14x14mm_P0.5mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.5,
+   "gap_mm": 0.2,
+   "track_fits_between": false
+  },
+  {
+   "net": "/ACCES_RAM-",
+   "pad": "U22-21",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 39,
+   "reverse_cells": 43,
+   "path_mm": 136.312,
+   "path_vias": 4,
+   "blockers": [
+    [
+     "/TVRAM8",
+     9,
+     9
+    ],
+    [
+     "GND",
+     6,
+     8
+    ],
+    [
+     "/TVRAM26",
+     6,
+     7
+    ],
+    [
+     "/BLUE_IN",
+     6,
+     6
+    ],
+    [
+     "/WRCAD-",
+     6,
+     6
+    ],
+    [
+     "/RAS7-",
+     6,
+     6
+    ],
+    [
+     "/TVRAM25",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 6,
+   "footprint": "TQFP-100_14x14mm_P0.5mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.5,
+   "gap_mm": 0.2,
+   "track_fits_between": false
+  },
+  {
+   "net": "/graphic/HDOUT",
+   "pad": "U24-7",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 0,
+   "reverse_cells": 7,
+   "path_mm": 83.039,
+   "path_vias": 3,
+   "blockers": [
+    [
+     "GND",
+     0,
+     2
+    ],
+    [
+     "/{slash}PCWR",
+     0,
+     1
+    ],
+    [
+     "/DQ1",
+     0,
+     1
+    ],
+    [
+     "/CSYNC-OUT",
+     0,
+     1
+    ],
+    [
+     "/BT812_WR-",
+     0,
+     1
+    ],
+    [
+     "/MXA10",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 0,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/graphic/HDREFOUT",
+   "pad": "U24-6",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 0,
+   "reverse_cells": 7,
+   "path_mm": 83.415,
+   "path_vias": 3,
+   "blockers": [
+    [
+     "GND",
+     0,
+     2
+    ],
+    [
+     "/{slash}PCWR",
+     0,
+     1
+    ],
+    [
+     "/DQ1",
+     0,
+     1
+    ],
+    [
+     "/CSYNC-OUT",
+     0,
+     1
+    ],
+    [
+     "/BT812_WR-",
+     0,
+     1
+    ],
+    [
+     "/MXA10",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 0,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVB6",
+   "pad": "U22-98",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 5,
+   "reverse_cells": 5,
+   "path_mm": 6.356,
+   "path_vias": 0,
+   "blockers": [
+    [
+     "/TVB7",
+     4,
+     4
+    ],
+    [
+     "/TVB5",
+     1,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 2,
+   "footprint": "TQFP-100_14x14mm_P0.5mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.5,
+   "gap_mm": 0.2,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVB4",
+   "pad": "U8-28",
+   "class": "congestion",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 3,
+   "reverse_cells": 46,
+   "path_mm": 40.453,
+   "path_vias": 1,
+   "blockers": [
+    [
+     "/TVG0",
+     2,
+     1
+    ],
+    [
+     "+5V",
+     1,
+     16
+    ],
+    [
+     "/TVB7",
+     1,
+     15
+    ],
+    [
+     "/TVB5",
+     1,
+     9
+    ],
+    [
+     "/TVR7",
+     1,
+     1
+    ],
+    [
+     "/pal-ntsc.sch/VAF",
+     0,
+     2
+    ],
+    [
+     "/TVG2",
+     0,
+     1
+    ],
+    [
+     "/TVR0",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 5,
+   "footprint": "PLCC84",
+   "part_pads": 84,
+   "smd": false,
+   "pitch_mm": 2.54,
+   "gap_mm": 1.143,
+   "track_fits_between": true
+  },
+  {
+   "net": "/TVB4",
+   "pad": "U9-65",
+   "class": "congestion",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 8,
+   "reverse_cells": 10,
+   "path_mm": 44.148,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/BLANK-",
+     6,
+     6
+    ],
+    [
+     "/TVB6",
+     1,
+     1
+    ],
+    [
+     "/TVR7",
+     1,
+     1
+    ],
+    [
+     "GND",
+     0,
+     1
+    ],
+    [
+     "/CLKCDA",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 3,
+   "footprint": "PLCC68",
+   "part_pads": 68,
+   "smd": false,
+   "pitch_mm": 2.54,
+   "gap_mm": 1.143,
+   "track_fits_between": true
+  },
+  {
+   "net": "/TVB3",
+   "pad": "U10-52",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 11,
+   "reverse_cells": 55,
+   "path_mm": 35.759,
+   "path_vias": 1,
+   "blockers": [
+    [
+     "/SYSRST-",
+     9,
+     10
+    ],
+    [
+     "/TVB5",
+     2,
+     11
+    ],
+    [
+     "+5V",
+     1,
+     17
+    ],
+    [
+     "/TVB7",
+     1,
+     15
+    ],
+    [
+     "/pal-ntsc.sch/VAF",
+     0,
+     1
+    ],
+    [
+     "/TVR0",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 4,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVB3",
+   "pad": "U22-95",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 7,
+   "reverse_cells": 35,
+   "path_mm": 41.487,
+   "path_vias": 3,
+   "blockers": [
+    [
+     "/CLAMP",
+     6,
+     8
+    ],
+    [
+     "/TVB2",
+     1,
+     13
+    ],
+    [
+     "/TVB4",
+     1,
+     11
+    ],
+    [
+     "/PCA0",
+     0,
+     1
+    ],
+    [
+     "/TVG1",
+     0,
+     1
+    ],
+    [
+     "/TVR4",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 3,
+   "footprint": "TQFP-100_14x14mm_P0.5mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.5,
+   "gap_mm": 0.2,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVB2",
+   "pad": "U8-30",
+   "class": "congestion",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 9,
+   "reverse_cells": 53,
+   "path_mm": 37.094,
+   "path_vias": 1,
+   "blockers": [
+    [
+     "/TVG6",
+     6,
+     8
+    ],
+    [
+     "/TVG0",
+     2,
+     1
+    ],
+    [
+     "+5V",
+     1,
+     16
+    ],
+    [
+     "/TVB7",
+     1,
+     15
+    ],
+    [
+     "/TVB5",
+     1,
+     9
+    ],
+    [
+     "/TVR7",
+     1,
+     1
+    ],
+    [
+     "/pal-ntsc.sch/VAF",
+     0,
+     1
+    ],
+    [
+     "/TVG2",
+     0,
+     1
+    ],
+    [
+     "/TVR0",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 6,
+   "footprint": "PLCC84",
+   "part_pads": 84,
+   "smd": false,
+   "pitch_mm": 2.54,
+   "gap_mm": 1.143,
+   "track_fits_between": true
+  },
+  {
+   "net": "/TVB2",
+   "pad": "U9-63",
+   "class": "congestion",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 2,
+   "reverse_cells": 3,
+   "path_mm": 46.615,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/TVB6",
+     1,
+     1
+    ],
+    [
+     "/TVR7",
+     1,
+     1
+    ],
+    [
+     "GND",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 2,
+   "footprint": "PLCC68",
+   "part_pads": 68,
+   "smd": false,
+   "pitch_mm": 2.54,
+   "gap_mm": 1.143,
+   "track_fits_between": true
+  },
+  {
+   "net": "/TVB1",
+   "pad": "U8-31",
+   "class": "congestion",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 7,
+   "reverse_cells": 51,
+   "path_mm": 36.088,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/TVG0",
+     6,
+     8
+    ],
+    [
+     "/TVB7",
+     1,
+     17
+    ],
+    [
+     "+5V",
+     1,
+     16
+    ],
+    [
+     "/TVR7",
+     1,
+     5
+    ],
+    [
+     "/pal-ntsc.sch/VAF",
+     0,
+     1
+    ],
+    [
+     "/TVG7",
+     0,
+     1
+    ],
+    [
+     "/TVR4",
+     0,
+     1
+    ],
+    [
+     "/TVR0",
+     0,
+     1
+    ],
+    [
+     "/SYSRST-",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 4,
+   "footprint": "PLCC84",
+   "part_pads": 84,
+   "smd": false,
+   "pitch_mm": 2.54,
+   "gap_mm": 1.143,
+   "track_fits_between": true
+  },
+  {
+   "net": "/TVB1",
+   "pad": "U9-62",
+   "class": "congestion",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 2,
+   "reverse_cells": 4,
+   "path_mm": 49.719,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/TVB6",
+     1,
+     1
+    ],
+    [
+     "/TVR7",
+     1,
+     1
+    ],
+    [
+     "GND",
+     0,
+     2
+    ]
+   ],
+   "blockers_with_copper_on_path": 2,
+   "footprint": "PLCC68",
+   "part_pads": 68,
+   "smd": false,
+   "pitch_mm": 2.54,
+   "gap_mm": 1.143,
+   "track_fits_between": true
+  },
+  {
+   "net": "/TVG7",
+   "pad": "U10-67",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 10,
+   "reverse_cells": 3,
+   "path_mm": 7.446,
+   "path_vias": 0,
+   "blockers": [
+    [
+     "GND",
+     5,
+     1
+    ],
+    [
+     "/TVR0",
+     5,
+     1
+    ],
+    [
+     "/TVG6",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 2,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVG4",
+   "pad": "U10-70",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 0,
+   "reverse_cells": 4,
+   "path_mm": 60.374,
+   "path_vias": 3,
+   "blockers": [
+    [
+     "+5V",
+     0,
+     1
+    ],
+    [
+     "GND",
+     0,
+     1
+    ],
+    [
+     "/TVB0",
+     0,
+     1
+    ],
+    [
+     "Net-(U10-XTAL1_IN)",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 0,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVG4",
+   "pad": "U22-71",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 22,
+   "reverse_cells": 24,
+   "path_mm": 23.909,
+   "path_vias": 1,
+   "blockers": [
+    [
+     "/TVG7",
+     9,
+     9
+    ],
+    [
+     "/TVG3",
+     7,
+     7
+    ],
+    [
+     "/CLAMP",
+     6,
+     6
+    ],
+    [
+     "GND",
+     0,
+     1
+    ],
+    [
+     "/CLKCAD",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 3,
+   "footprint": "TQFP-100_14x14mm_P0.5mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.5,
+   "gap_mm": 0.2,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVG0",
+   "pad": "U10-74",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 0,
+   "reverse_cells": 4,
+   "path_mm": 19.315,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/pal-ntsc.sch/VAF",
+     0,
+     1
+    ],
+    [
+     "/TVG2",
+     0,
+     1
+    ],
+    [
+     "/TVR4",
+     0,
+     1
+    ],
+    [
+     "/SYSRST-",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 0,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVR7",
+   "pad": "U22-91",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 8,
+   "reverse_cells": 4,
+   "path_mm": 7.146,
+   "path_vias": 0,
+   "blockers": [
+    [
+     "/TVR6",
+     8,
+     2
+    ],
+    [
+     "GND",
+     0,
+     1
+    ],
+    [
+     "/TVB0",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 1,
+   "footprint": "TQFP-100_14x14mm_P0.5mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.5,
+   "gap_mm": 0.2,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVR5",
+   "pad": "U10-60",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 11,
+   "reverse_cells": 28,
+   "path_mm": 30.033,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/TVG5",
+     6,
+     9
+    ],
+    [
+     "/TVR4",
+     5,
+     15
+    ],
+    [
+     "/TVR3",
+     1,
+     0
+    ],
+    [
+     "GND",
+     0,
+     1
+    ],
+    [
+     "/CLKCAD",
+     0,
+     1
+    ],
+    [
+     "/TVG2",
+     0,
+     1
+    ],
+    [
+     "/TVG1",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 3,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVR5",
+   "pad": "U22-87",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 7,
+   "reverse_cells": 34,
+   "path_mm": 35.235,
+   "path_vias": 3,
+   "blockers": [
+    [
+     "/TVR4",
+     6,
+     4
+    ],
+    [
+     "/TVR6",
+     1,
+     24
+    ],
+    [
+     "+5V",
+     0,
+     1
+    ],
+    [
+     "GND",
+     0,
+     1
+    ],
+    [
+     "/TVG7",
+     0,
+     1
+    ],
+    [
+     "/CLKCAD",
+     0,
+     1
+    ],
+    [
+     "/TVG2",
+     0,
+     1
+    ],
+    [
+     "/TVR3",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 2,
+   "footprint": "TQFP-100_14x14mm_P0.5mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.5,
+   "gap_mm": 0.2,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVR2",
+   "pad": "U10-63",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 0,
+   "reverse_cells": 3,
+   "path_mm": 59.24,
+   "path_vias": 3,
+   "blockers": [
+    [
+     "GND",
+     0,
+     1
+    ],
+    [
+     "/CLAMP",
+     0,
+     1
+    ],
+    [
+     "/TVR3",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 0,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVR2",
+   "pad": "U22-84",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 3,
+   "reverse_cells": 22,
+   "path_mm": 39.398,
+   "path_vias": 4,
+   "blockers": [
+    [
+     "/TVR3",
+     3,
+     17
+    ],
+    [
+     "GND",
+     1,
+     0
+    ],
+    [
+     "/TVR1",
+     1,
+     0
+    ],
+    [
+     "+5V",
+     0,
+     1
+    ],
+    [
+     "/TVG7",
+     0,
+     1
+    ],
+    [
+     "/CLKCAD",
+     0,
+     1
+    ],
+    [
+     "/TVR0",
+     0,
+     1
+    ],
+    [
+     "/SYSRST-",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 3,
+   "footprint": "TQFP-100_14x14mm_P0.5mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.5,
+   "gap_mm": 0.2,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVR1",
+   "pad": "U10-64",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 0,
+   "reverse_cells": 3,
+   "path_mm": 33.952,
+   "path_vias": 3,
+   "blockers": [
+    [
+     "GND",
+     0,
+     1
+    ],
+    [
+     "/TVR3",
+     0,
+     1
+    ],
+    [
+     "/TVR0",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 0,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/BLANK-",
+   "pad": "U24-53",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 23,
+   "reverse_cells": 68,
+   "path_mm": 178.144,
+   "path_vias": 8,
+   "blockers": [
+    [
+     "/F_PALIN",
+     8,
+     22
+    ],
+    [
+     "/CSYNCIN-",
+     6,
+     6
+    ],
+    [
+     "/MXA1",
+     6,
+     1
+    ],
+    [
+     "/RAS1-",
+     3,
+     1
+    ],
+    [
+     "/ACCES_RAM-",
+     1,
+     13
+    ],
+    [
+     "/CSYNC-OUT",
+     1,
+     12
+    ],
+    [
+     "/RAS6-",
+     1,
+     9
+    ],
+    [
+     "/RAS7-",
+     1,
+     0
+    ],
+    [
+     "+5V",
+     0,
+     1
+    ],
+    [
+     "/WRITE_RAM",
+     0,
+     1
+    ],
+    [
+     "/HD_PAL-",
+     0,
+     1
+    ],
+    [
+     "/BT812_WR-",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 8,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/CLKCDA",
+   "pad": "U22-79",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 0,
+   "reverse_cells": 3,
+   "path_mm": 28.866,
+   "path_vias": 1,
+   "blockers": [
+    [
+     "GND",
+     0,
+     1
+    ],
+    [
+     "/TVG7",
+     0,
+     1
+    ],
+    [
+     "/TVR1",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 0,
+   "footprint": "TQFP-100_14x14mm_P0.5mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.5,
+   "gap_mm": 0.2,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVI1",
+   "pad": "U24-107",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 0,
+   "reverse_cells": 9,
+   "path_mm": 224.097,
+   "path_vias": 5,
+   "blockers": [
+    [
+     "GND",
+     0,
+     1
+    ],
+    [
+     "/{slash}PCRD",
+     0,
+     1
+    ],
+    [
+     "/DQ12",
+     0,
+     1
+    ],
+    [
+     "/TVB7",
+     0,
+     1
+    ],
+    [
+     "/TVG3",
+     0,
+     1
+    ],
+    [
+     "/BT812_WR-",
+     0,
+     1
+    ],
+    [
+     "/CAS1-",
+     0,
+     1
+    ],
+    [
+     "/RAS6-",
+     0,
+     1
+    ],
+    [
+     "/RAS4-",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 0,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/VD_PAL-",
+   "pad": "U24-37",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 33,
+   "reverse_cells": 40,
+   "path_mm": 209.102,
+   "path_vias": 6,
+   "blockers": [
+    [
+     "/WRCAD-",
+     9,
+     1
+    ],
+    [
+     "+5V",
+     6,
+     8
+    ],
+    [
+     "/TVRAM26",
+     6,
+     8
+    ],
+    [
+     "/CSYNCIN-",
+     6,
+     6
+    ],
+    [
+     "/CLKCDA",
+     6,
+     6
+    ],
+    [
+     "GND",
+     0,
+     3
+    ],
+    [
+     "/pal-ntsc.sch/VAF",
+     0,
+     1
+    ],
+    [
+     "/DQ8",
+     0,
+     1
+    ],
+    [
+     "/PCA1",
+     0,
+     1
+    ],
+    [
+     "/CLAMP",
+     0,
+     1
+    ],
+    [
+     "/CLKCAD",
+     0,
+     1
+    ],
+    [
+     "/CSYNC-OUT",
+     0,
+     1
+    ],
+    [
+     "/F_PALIN",
+     0,
+     1
+    ],
+    [
+     "/CAS1-",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 5,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/BT812_RD-",
+   "pad": "U23-71",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 0,
+   "reverse_cells": 15,
+   "path_mm": 265.869,
+   "path_vias": 4,
+   "blockers": [
+    [
+     "GND",
+     0,
+     2
+    ],
+    [
+     "/{slash}PCRD",
+     0,
+     2
+    ],
+    [
+     "Net-(P4-P1)",
+     0,
+     1
+    ],
+    [
+     "/SELECT-",
+     0,
+     1
+    ],
+    [
+     "/DQ1",
+     0,
+     1
+    ],
+    [
+     "/DQ12",
+     0,
+     1
+    ],
+    [
+     "/DQ9",
+     0,
+     1
+    ],
+    [
+     "/TVB7",
+     0,
+     1
+    ],
+    [
+     "/TVG3",
+     0,
+     1
+    ],
+    [
+     "/CAS1-",
+     0,
+     1
+    ],
+    [
+     "/RAS6-",
+     0,
+     1
+    ],
+    [
+     "/RAS4-",
+     0,
+     1
+    ],
+    [
+     "/graphic/X_DIN",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 0,
+   "footprint": "PQFP-100_14x20mm_P0.65mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/BE-3",
+   "pad": "U23-35",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 0,
+   "reverse_cells": 7,
+   "path_mm": 75.389,
+   "path_vias": 5,
+   "blockers": [
+    [
+     "+5V",
+     0,
+     1
+    ],
+    [
+     "/DQ22",
+     0,
+     1
+    ],
+    [
+     "/RDFIFO-",
+     0,
+     1
+    ],
+    [
+     "/DQ19",
+     0,
+     1
+    ],
+    [
+     "/DQ8",
+     0,
+     1
+    ],
+    [
+     "/BE-2",
+     0,
+     1
+    ],
+    [
+     "/ADR5",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 0,
+   "footprint": "PQFP-100_14x20mm_P0.65mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/BE-3",
+   "pad": "U24-147",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 17,
+   "reverse_cells": 23,
+   "path_mm": 57.88,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/BE-2",
+     6,
+     10
+    ],
+    [
+     "/ADR5",
+     6,
+     7
+    ],
+    [
+     "/DQ2",
+     4,
+     1
+    ],
+    [
+     "/PTNUM0",
+     1,
+     1
+    ],
+    [
+     "GND",
+     0,
+     1
+    ],
+    [
+     "/DQ19",
+     0,
+     1
+    ],
+    [
+     "/DQ0",
+     0,
+     1
+    ],
+    [
+     "/CSYNC-OUT",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 4,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/BE-1",
+   "pad": "U11-63",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 0,
+   "reverse_cells": 7,
+   "path_mm": 65.183,
+   "path_vias": 4,
+   "blockers": [
+    [
+     "+5V",
+     0,
+     1
+    ],
+    [
+     "/DQ22",
+     0,
+     1
+    ],
+    [
+     "/X_IRQ",
+     0,
+     1
+    ],
+    [
+     "/DQ19",
+     0,
+     1
+    ],
+    [
+     "/DQ1",
+     0,
+     1
+    ],
+    [
+     "/CSYNC-OUT",
+     0,
+     1
+    ],
+    [
+     "/BE-2",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 0,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/ADR2",
+   "pad": "U23-48",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 22,
+   "reverse_cells": 39,
+   "path_mm": 64.847,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/DQ1",
+     9,
+     10
+    ],
+    [
+     "+5V",
+     6,
+     6
+    ],
+    [
+     "/ADR3",
+     6,
+     1
+    ],
+    [
+     "/BE-2",
+     1,
+     14
+    ],
+    [
+     "/DQ22",
+     1,
+     0
+    ],
+    [
+     "GND",
+     0,
+     5
+    ],
+    [
+     "/X_IRQ",
+     0,
+     1
+    ],
+    [
+     "/SYSRST-",
+     0,
+     1
+    ],
+    [
+     "/PTNUM0",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 5,
+   "footprint": "PQFP-100_14x20mm_P0.65mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/ADR2",
+   "pad": "U24-137",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 41,
+   "reverse_cells": 65,
+   "path_mm": 55.768,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/SELECT-",
+     13,
+     7
+    ],
+    [
+     "/ADR3",
+     10,
+     15
+    ],
+    [
+     "/ADR4",
+     9,
+     9
+    ],
+    [
+     "/BE-0",
+     6,
+     8
+    ],
+    [
+     "/DQ1",
+     3,
+     1
+    ],
+    [
+     "/DQ23",
+     1,
+     16
+    ],
+    [
+     "/DQ20",
+     1,
+     2
+    ],
+    [
+     "/ADR5",
+     1,
+     0
+    ],
+    [
+     "GND",
+     0,
+     2
+    ],
+    [
+     "+5V",
+     0,
+     1
+    ],
+    [
+     "/buspci.sch/EA5",
+     0,
+     1
+    ],
+    [
+     "/DQ0",
+     0,
+     1
+    ],
+    [
+     "/DQ3",
+     0,
+     1
+    ],
+    [
+     "/CSYNC-OUT",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 8,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/RDEMPTY",
+   "pad": "U24-15",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 6,
+   "reverse_cells": 12,
+   "path_mm": 49.492,
+   "path_vias": 4,
+   "blockers": [
+    [
+     "+5V",
+     6,
+     8
+    ],
+    [
+     "/buspci.sch/EA9",
+     0,
+     1
+    ],
+    [
+     "/X_IRQ",
+     0,
+     1
+    ],
+    [
+     "/DQ0",
+     0,
+     1
+    ],
+    [
+     "/DQ1",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 1,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/PTWR",
+   "pad": "U23-16",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 18,
+   "reverse_cells": 13,
+   "path_mm": 45.189,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/CSYNC-OUT",
+     12,
+     9
+    ],
+    [
+     "/PTADR-",
+     3,
+     2
+    ],
+    [
+     "/PTATN-",
+     3,
+     1
+    ],
+    [
+     "+5V",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 3,
+   "footprint": "PQFP-100_14x20mm_P0.65mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/PTBURST",
+   "pad": "U23-17",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 4,
+   "reverse_cells": 38,
+   "path_mm": 39.51,
+   "path_vias": 4,
+   "blockers": [
+    [
+     "/PTATN-",
+     3,
+     1
+    ],
+    [
+     "/DQ0",
+     1,
+     10
+    ],
+    [
+     "/PTBE-1",
+     1,
+     10
+    ],
+    [
+     "/graphic/CLK10MHz",
+     1,
+     10
+    ],
+    [
+     "/PTADR-",
+     1,
+     4
+    ],
+    [
+     "+5V",
+     0,
+     1
+    ],
+    [
+     "/DQ8",
+     0,
+     1
+    ],
+    [
+     "/BPCLK",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 5,
+   "footprint": "PQFP-100_14x20mm_P0.65mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/PTBE-2",
+   "pad": "U23-22",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 13,
+   "reverse_cells": 17,
+   "path_mm": 32.589,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/PTBE-0",
+     7,
+     9
+    ],
+    [
+     "/DQ20",
+     6,
+     6
+    ],
+    [
+     "/PTADR-",
+     0,
+     1
+    ],
+    [
+     "/SYSRST-",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 2,
+   "footprint": "PQFP-100_14x20mm_P0.65mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/PTBE-2",
+   "pad": "U24-156",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 19,
+   "reverse_cells": 22,
+   "path_mm": 53.265,
+   "path_vias": 4,
+   "blockers": [
+    [
+     "/PTNUM1",
+     13,
+     10
+    ],
+    [
+     "/DQ20",
+     6,
+     6
+    ],
+    [
+     "+5V",
+     0,
+     2
+    ],
+    [
+     "/IRQ-",
+     0,
+     2
+    ],
+    [
+     "/RDFIFO-",
+     0,
+     1
+    ],
+    [
+     "/PTRDY-",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 2,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/PTBE-3",
+   "pad": "U23-23",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 12,
+   "reverse_cells": 20,
+   "path_mm": 51.688,
+   "path_vias": 3,
+   "blockers": [
+    [
+     "/DQ20",
+     6,
+     8
+    ],
+    [
+     "GND",
+     6,
+     7
+    ],
+    [
+     "/PTADR-",
+     0,
+     1
+    ],
+    [
+     "/DQ1",
+     0,
+     1
+    ],
+    [
+     "/SYSRST-",
+     0,
+     1
+    ],
+    [
+     "/PTBE-1",
+     0,
+     1
+    ],
+    [
+     "/BPCLK",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 2,
+   "footprint": "PQFP-100_14x20mm_P0.65mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/PTBE-3",
+   "pad": "U24-155",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 14,
+   "reverse_cells": 23,
+   "path_mm": 52.351,
+   "path_vias": 4,
+   "blockers": [
+    [
+     "/PTNUM1",
+     8,
+     9
+    ],
+    [
+     "/DQ20",
+     6,
+     8
+    ],
+    [
+     "+5V",
+     0,
+     2
+    ],
+    [
+     "/IRQ-",
+     0,
+     2
+    ],
+    [
+     "/RDFIFO-",
+     0,
+     1
+    ],
+    [
+     "/PTRDY-",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 2,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/ADR6",
+   "pad": "U23-39",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 0,
+   "reverse_cells": 5,
+   "path_mm": 60.096,
+   "path_vias": 5,
+   "blockers": [
+    [
+     "/DQ18",
+     0,
+     2
+    ],
+    [
+     "+5V",
+     0,
+     1
+    ],
+    [
+     "/PTADR-",
+     0,
+     1
+    ],
+    [
+     "/DQ8",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 0,
+   "footprint": "PQFP-100_14x20mm_P0.65mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/ADR6",
+   "pad": "U24-143",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 30,
+   "reverse_cells": 74,
+   "path_mm": 40.206,
+   "path_vias": 4,
+   "blockers": [
+    [
+     "+5V",
+     11,
+     19
+    ],
+    [
+     "/SYSRST-",
+     6,
+     9
+    ],
+    [
+     "/DQ21",
+     6,
+     8
+    ],
+    [
+     "/IRQ-",
+     6,
+     6
+    ],
+    [
+     "/PTNUM0",
+     1,
+     14
+    ],
+    [
+     "/BE-1",
+     1,
+     10
+    ],
+    [
+     "GND",
+     1,
+     6
+    ],
+    [
+     "/DQ18",
+     1,
+     1
+    ],
+    [
+     "/PTNUM1",
+     1,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 9,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVRAM1",
+   "pad": "U22-19",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 6,
+   "reverse_cells": 8,
+   "path_mm": 26.859,
+   "path_vias": 1,
+   "blockers": [
+    [
+     "GND",
+     6,
+     8
+    ]
+   ],
+   "blockers_with_copper_on_path": 1,
+   "footprint": "TQFP-100_14x14mm_P0.5mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.5,
+   "gap_mm": 0.2,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVRAM18",
+   "pad": "U22-45",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 10,
+   "reverse_cells": 10,
+   "path_mm": 23.296,
+   "path_vias": 0,
+   "blockers": [
+    [
+     "/TVRAM17",
+     10,
+     10
+    ]
+   ],
+   "blockers_with_copper_on_path": 1,
+   "footprint": "TQFP-100_14x14mm_P0.5mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.5,
+   "gap_mm": 0.2,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVRAM3",
+   "pad": "U22-18",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 6,
+   "reverse_cells": 8,
+   "path_mm": 32.164,
+   "path_vias": 1,
+   "blockers": [
+    [
+     "GND",
+     6,
+     8
+    ]
+   ],
+   "blockers_with_copper_on_path": 1,
+   "footprint": "TQFP-100_14x14mm_P0.5mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.5,
+   "gap_mm": 0.2,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVRAM20",
+   "pad": "U22-47",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 22,
+   "reverse_cells": 29,
+   "path_mm": 41.671,
+   "path_vias": 0,
+   "blockers": [
+    [
+     "/TVRAM19",
+     10,
+     13
+    ],
+    [
+     "/X_DONE",
+     6,
+     8
+    ],
+    [
+     "/CLKCAD",
+     6,
+     6
+    ],
+    [
+     "/TVRAM26",
+     0,
+     1
+    ],
+    [
+     "/TVRAM21",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 3,
+   "footprint": "TQFP-100_14x14mm_P0.5mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.5,
+   "gap_mm": 0.2,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVRAM22",
+   "pad": "U22-53",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 6,
+   "reverse_cells": 9,
+   "path_mm": 51.472,
+   "path_vias": 0,
+   "blockers": [
+    [
+     "+5V",
+     6,
+     7
+    ],
+    [
+     "/CSYNC-OUT",
+     0,
+     1
+    ],
+    [
+     "/RDCDA-",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 1,
+   "footprint": "TQFP-100_14x14mm_P0.5mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.5,
+   "gap_mm": 0.2,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVRAM23",
+   "pad": "U22-54",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 6,
+   "reverse_cells": 9,
+   "path_mm": 54.216,
+   "path_vias": 0,
+   "blockers": [
+    [
+     "+5V",
+     6,
+     7
+    ],
+    [
+     "/CSYNC-OUT",
+     0,
+     1
+    ],
+    [
+     "/RDCDA-",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 1,
+   "footprint": "TQFP-100_14x14mm_P0.5mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.5,
+   "gap_mm": 0.2,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVRAM8",
+   "pad": "U22-33",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 0,
+   "reverse_cells": 3,
+   "path_mm": 83.874,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "GND",
+     0,
+     1
+    ],
+    [
+     "/TVRAM9",
+     0,
+     1
+    ],
+    [
+     "/RAS2-",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 0,
+   "footprint": "TQFP-100_14x14mm_P0.5mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.5,
+   "gap_mm": 0.2,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVRAM10",
+   "pad": "U22-35",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 6,
+   "reverse_cells": 11,
+   "path_mm": 89.292,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/TVRAM9",
+     6,
+     9
+    ],
+    [
+     "GND",
+     0,
+     1
+    ],
+    [
+     "/RAS2-",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 1,
+   "footprint": "TQFP-100_14x14mm_P0.5mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.5,
+   "gap_mm": 0.2,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVRAM11",
+   "pad": "U22-36",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 9,
+   "reverse_cells": 11,
+   "path_mm": 92.392,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/TVRAM9",
+     9,
+     9
+    ],
+    [
+     "GND",
+     0,
+     1
+    ],
+    [
+     "/RAS2-",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 1,
+   "footprint": "TQFP-100_14x14mm_P0.5mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.5,
+   "gap_mm": 0.2,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVRAM13",
+   "pad": "U22-40",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 19,
+   "reverse_cells": 23,
+   "path_mm": 113.545,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/TVRAM12",
+     13,
+     14
+    ],
+    [
+     "GND",
+     6,
+     9
+    ]
+   ],
+   "blockers_with_copper_on_path": 2,
+   "footprint": "TQFP-100_14x14mm_P0.5mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.5,
+   "gap_mm": 0.2,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVRAM14",
+   "pad": "U22-41",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 7,
+   "reverse_cells": 26,
+   "path_mm": 99.196,
+   "path_vias": 1,
+   "blockers": [
+    [
+     "/RAS2-",
+     6,
+     6
+    ],
+    [
+     "/TVRAM16",
+     1,
+     11
+    ],
+    [
+     "/TVRAM12",
+     1,
+     9
+    ]
+   ],
+   "blockers_with_copper_on_path": 3,
+   "footprint": "TQFP-100_14x14mm_P0.5mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.5,
+   "gap_mm": 0.2,
+   "track_fits_between": false
+  },
+  {
+   "net": "/TVRAM15",
+   "pad": "U22-42",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 11,
+   "reverse_cells": 20,
+   "path_mm": 102.03,
+   "path_vias": 1,
+   "blockers": [
+    [
+     "/RAS2-",
+     6,
+     6
+    ],
+    [
+     "/TVRAM16",
+     5,
+     14
+    ],
+    [
+     "/TVRAM26",
+     1,
+     0
+    ]
+   ],
+   "blockers_with_copper_on_path": 3,
+   "footprint": "TQFP-100_14x14mm_P0.5mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.5,
+   "gap_mm": 0.2,
+   "track_fits_between": false
+  },
+  {
+   "net": "/RAS0-",
+   "pad": "U24-74",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 18,
+   "reverse_cells": 19,
+   "path_mm": 76.045,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "/RAS1-",
+     9,
+     10
+    ],
+    [
+     "/WRCAD-",
+     6,
+     6
+    ],
+    [
+     "/CLAMP",
+     5,
+     1
+    ],
+    [
+     "/RDCAD-",
+     0,
+     1
+    ],
+    [
+     "/X_DONE",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 3,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/ACQ_ON",
+   "pad": "U24-48",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 26,
+   "reverse_cells": 77,
+   "path_mm": 163.14,
+   "path_vias": 3,
+   "blockers": [
+    [
+     "/F_PALIN",
+     8,
+     21
+    ],
+    [
+     "GND",
+     6,
+     8
+    ],
+    [
+     "/CSYNCIN-",
+     6,
+     6
+    ],
+    [
+     "/TVRAM21",
+     6,
+     6
+    ],
+    [
+     "/ACCES_RAM-",
+     1,
+     13
+    ],
+    [
+     "/CSYNC-OUT",
+     1,
+     12
+    ],
+    [
+     "/RAS6-",
+     1,
+     9
+    ],
+    [
+     "/RAS7-",
+     1,
+     0
+    ],
+    [
+     "/BT812_WR-",
+     0,
+     1
+    ],
+    [
+     "/X_DONE",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 8,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/X_PROG-",
+   "pad": "U23-84",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 12,
+   "reverse_cells": 28,
+   "path_mm": 216.868,
+   "path_vias": 4,
+   "blockers": [
+    [
+     "+5V",
+     6,
+     7
+    ],
+    [
+     "/graphic/X_DIN",
+     6,
+     6
+    ],
+    [
+     "GND",
+     0,
+     4
+    ],
+    [
+     "/DQ12",
+     0,
+     2
+    ],
+    [
+     "/BT812_WR-",
+     0,
+     2
+    ],
+    [
+     "Net-(P4-P1)",
+     0,
+     1
+    ],
+    [
+     "/{slash}PCRD",
+     0,
+     1
+    ],
+    [
+     "/DQ4",
+     0,
+     1
+    ],
+    [
+     "/DQ9",
+     0,
+     1
+    ],
+    [
+     "/PCA1",
+     0,
+     1
+    ],
+    [
+     "/RAS6-",
+     0,
+     1
+    ],
+    [
+     "/RAS4-",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 2,
+   "footprint": "PQFP-100_14x20mm_P0.65mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/X_PROG-",
+   "pad": "U24-82",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 15,
+   "reverse_cells": 17,
+   "path_mm": 163.088,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "+5V",
+     8,
+     8
+    ],
+    [
+     "/MXA4",
+     7,
+     7
+    ],
+    [
+     "/RDCAD-",
+     0,
+     1
+    ],
+    [
+     "/X_DONE",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 2,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/X_DATA",
+   "pad": "U24-118",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 15,
+   "reverse_cells": 35,
+   "path_mm": 186.159,
+   "path_vias": 3,
+   "blockers": [
+    [
+     "GND",
+     10,
+     19
+    ],
+    [
+     "/TVG1",
+     9,
+     9
+    ],
+    [
+     "/graphic/X_DIN",
+     1,
+     1
+    ],
+    [
+     "/X_DONE",
+     0,
+     2
+    ],
+    [
+     "/graphic/IA7",
+     0,
+     1
+    ],
+    [
+     "/TVRAM24",
+     0,
+     1
+    ],
+    [
+     "/MXA3",
+     0,
+     1
+    ],
+    [
+     "/TVRAM21",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 3,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/X_CLK",
+   "pad": "U23-86",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 13,
+   "reverse_cells": 33,
+   "path_mm": 235.942,
+   "path_vias": 6,
+   "blockers": [
+    [
+     "/TVG3",
+     7,
+     7
+    ],
+    [
+     "/TVR4",
+     6,
+     6
+    ],
+    [
+     "GND",
+     0,
+     3
+    ],
+    [
+     "/{slash}PCRD",
+     0,
+     2
+    ],
+    [
+     "+5V",
+     0,
+     1
+    ],
+    [
+     "Net-(P4-P1)",
+     0,
+     1
+    ],
+    [
+     "/SELECT-",
+     0,
+     1
+    ],
+    [
+     "/DQ1",
+     0,
+     1
+    ],
+    [
+     "/DQ12",
+     0,
+     1
+    ],
+    [
+     "/DQ9",
+     0,
+     1
+    ],
+    [
+     "/TVRAM29",
+     0,
+     1
+    ],
+    [
+     "/PCA1",
+     0,
+     1
+    ],
+    [
+     "/CLKCAD",
+     0,
+     1
+    ],
+    [
+     "/TVG0",
+     0,
+     1
+    ],
+    [
+     "/CSYNC-OUT",
+     0,
+     1
+    ],
+    [
+     "/BT812_WR-",
+     0,
+     1
+    ],
+    [
+     "/RAS6-",
+     0,
+     1
+    ],
+    [
+     "/RAS4-",
+     0,
+     1
+    ],
+    [
+     "/graphic/X_DIN",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 2,
+   "footprint": "PQFP-100_14x20mm_P0.65mm",
+   "part_pads": 100,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/X_CLK",
+   "pad": "U24-119",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 14,
+   "reverse_cells": 33,
+   "path_mm": 187.911,
+   "path_vias": 3,
+   "blockers": [
+    [
+     "GND",
+     9,
+     9
+    ],
+    [
+     "/TVG1",
+     8,
+     8
+    ],
+    [
+     "/MXA10",
+     1,
+     10
+    ],
+    [
+     "/X_DONE",
+     0,
+     2
+    ],
+    [
+     "/graphic/IA7",
+     0,
+     1
+    ],
+    [
+     "/TVRAM24",
+     0,
+     1
+    ],
+    [
+     "/MXA3",
+     0,
+     1
+    ],
+    [
+     "/TVRAM21",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 3,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/graphic/RESERV1",
+   "pad": "U24-44",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 18,
+   "reverse_cells": 40,
+   "path_mm": 69.278,
+   "path_vias": 4,
+   "blockers": [
+    [
+     "/CSYNC-OUT",
+     6,
+     1
+    ],
+    [
+     "/PCA2",
+     5,
+     17
+    ],
+    [
+     "/graphic/CLK10MHz",
+     4,
+     2
+    ],
+    [
+     "/PCA1",
+     3,
+     1
+    ],
+    [
+     "/WRCAD-",
+     1,
+     13
+    ],
+    [
+     "+5V",
+     0,
+     2
+    ],
+    [
+     "GND",
+     0,
+     1
+    ],
+    [
+     "/DQ13",
+     0,
+     1
+    ],
+    [
+     "/DQ8",
+     0,
+     1
+    ],
+    [
+     "/graphic/X_DIN",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 5,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  },
+  {
+   "net": "/graphic/CSIO-",
+   "pad": "U24-159",
+   "class": "fine-pitch",
+   "how": "inferred",
+   "router_kind": "blocked by other nets",
+   "router_stage": "no room left by other nets' routing",
+   "conflict_cells": 9,
+   "reverse_cells": 12,
+   "path_mm": 46.123,
+   "path_vias": 2,
+   "blockers": [
+    [
+     "+5V",
+     9,
+     9
+    ],
+    [
+     "/DQ4",
+     0,
+     1
+    ],
+    [
+     "/DQ9",
+     0,
+     1
+    ],
+    [
+     "/DQ8",
+     0,
+     1
+    ]
+   ],
+   "blockers_with_copper_on_path": 1,
+   "footprint": "PQFP-160_28x28mm_P0.65mm",
+   "part_pads": 160,
+   "smd": true,
+   "pitch_mm": 0.65,
+   "gap_mm": 0.25,
+   "track_fits_between": false
+  }
+ ],
+ "kicad_open_on_nets_the_router_does_not_list": []
+}

@@ -1,0 +1,333 @@
+{
+  "run": 45246251063,
+  "artifacts": {
+    "main": 14855704247,
+    "alias": 14857109865,
+    "integrated": 14857865958
+  },
+  "control": [
+    {
+      "side": "main",
+      "tree": "ce862b714f264751380ea3796f2c4f5a0173ea0a",
+      "boardSha": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+      "dsnSha": "e08ec4b1a91c14f83d8a1e3632b4a5ecd3ceed556d01532d3f1f50a54c5937e1",
+      "exeSha": "850891d74066f454746b22764867d320eb63cf21ee09affedfb2603411e2db76",
+      "sesSha": "712fbc3dc452c6cdb49063e95489d384052fdfd798dde1962470f1befc0c1cfd",
+      "score": {
+        "connections": 827,
+        "routed": 609,
+        "unconnected": 218,
+        "percent": 73.64,
+        "off_board": 0
+      },
+      "router": [
+        645,
+        867
+      ],
+      "addedDrc": 20,
+      "expansions": 517951907,
+      "nativeReimportsChecked": 2
+    },
+    {
+      "side": "alias",
+      "tree": "b4590390c7220590faf1f1a3f5ab906cf4d50d34",
+      "boardSha": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+      "dsnSha": "e08ec4b1a91c14f83d8a1e3632b4a5ecd3ceed556d01532d3f1f50a54c5937e1",
+      "exeSha": "ed63ac125d4ae20de7eb591d363ace282e2a3e79be8b55764ed4771f47f11404",
+      "sesSha": "aad609809d061b3853f7566f31e2f79c179ebf1c7ccf6ebd49fb9bdb954b25bb",
+      "score": {
+        "connections": 827,
+        "routed": 605,
+        "unconnected": 222,
+        "percent": 73.16,
+        "off_board": 0
+      },
+      "router": [
+        609,
+        831
+      ],
+      "addedDrc": 17,
+      "expansions": 502798015,
+      "nativeReimportsChecked": 2
+    },
+    {
+      "side": "integrated",
+      "tree": "be4fb6de0108e824cc90a55e93dca9f33d09ce42",
+      "boardSha": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+      "dsnSha": "f908ce7a268859b109fc91addec2647d93c8a5c468c348e2d819b4f0aac748d8",
+      "exeSha": "609e6e0a9472702a51a2fa99b49dc722d79375c57357bd9167999213ff75dfda",
+      "sesSha": "ef3c3a7db00e0e86138ed82eaa57f61d8072a072e5e315e8608be06e0e86e2e5",
+      "score": {
+        "connections": 827,
+        "routed": 605,
+        "unconnected": 222,
+        "percent": 73.16,
+        "off_board": 0
+      },
+      "router": [
+        609,
+        831
+      ],
+      "addedDrc": 14,
+      "expansions": 502279285,
+      "nativeReimportsChecked": 2
+    }
+  ],
+  "detail": [
+    {
+      "net": "/flash/FLASH_MOSI",
+      "gaps": [
+        0,
+        1,
+        1
+      ],
+      "router": [
+        0,
+        1,
+        1
+      ],
+      "delta": 1,
+      "pads": [
+        "U1-W2",
+        "R27-2",
+        "U10-5"
+      ],
+      "witness": [
+        "no room left by other nets' routing: U1-W2"
+      ]
+    },
+    {
+      "net": "/usb/ANT_433MHz",
+      "gaps": [
+        0,
+        1,
+        1
+      ],
+      "router": [
+        0,
+        1,
+        1
+      ],
+      "delta": 1,
+      "pads": [
+        "U1-G1",
+        "AE1-1"
+      ],
+      "witness": [
+        "no room left by other nets' routing: AE1-1"
+      ]
+    },
+    {
+      "net": "FTDI_TXD",
+      "gaps": [
+        0,
+        1,
+        1
+      ],
+      "router": [
+        0,
+        1,
+        1
+      ],
+      "delta": 1,
+      "pads": [
+        "U1-M1",
+        "U6-17"
+      ],
+      "witness": [
+        "no room left by other nets' routing: U6-17"
+      ]
+    },
+    {
+      "net": "FTDI_nDTR",
+      "gaps": [
+        1,
+        0,
+        0
+      ],
+      "router": [
+        1,
+        0,
+        0
+      ],
+      "delta": -1,
+      "pads": [
+        "U1-N1",
+        "U6-18"
+      ],
+      "witness": [
+        "no room left by other nets' routing: U6-18"
+      ]
+    },
+    {
+      "net": "USB_FTDI_D-",
+      "gaps": [
+        0,
+        1,
+        1
+      ],
+      "router": [
+        0,
+        1,
+        1
+      ],
+      "delta": 1,
+      "pads": [
+        "R49-1",
+        "U6-9"
+      ],
+      "witness": [
+        "no room left by other nets' routing: U6-9"
+      ]
+    },
+    {
+      "net": "WIFI_GPIO26",
+      "gaps": [
+        0,
+        1,
+        1
+      ],
+      "router": [
+        0,
+        1,
+        1
+      ],
+      "delta": 1,
+      "pads": [
+        "U1-L1",
+        "U9-11"
+      ],
+      "witness": [
+        "no room left by other nets' routing: U9-11"
+      ]
+    }
+  ],
+  "membershipChanges": [
+    {
+      "net": "GND",
+      "raw": 265,
+      "fixed": 246,
+      "extra": 19
+    },
+    {
+      "net": "BTN_R",
+      "raw": 4,
+      "fixed": 3,
+      "extra": 1
+    },
+    {
+      "net": "SD_CMD",
+      "raw": 5,
+      "fixed": 4,
+      "extra": 1
+    },
+    {
+      "net": "SD_D0",
+      "raw": 5,
+      "fixed": 4,
+      "extra": 1
+    },
+    {
+      "net": "SD_D3",
+      "raw": 5,
+      "fixed": 4,
+      "extra": 1
+    },
+    {
+      "net": "BTN_F1",
+      "raw": 4,
+      "fixed": 3,
+      "extra": 1
+    },
+    {
+      "net": "BTN_U",
+      "raw": 4,
+      "fixed": 3,
+      "extra": 1
+    },
+    {
+      "net": "BTN_F2",
+      "raw": 4,
+      "fixed": 3,
+      "extra": 1
+    },
+    {
+      "net": "BTN_L",
+      "raw": 4,
+      "fixed": 3,
+      "extra": 1
+    },
+    {
+      "net": "BTN_D",
+      "raw": 4,
+      "fixed": 3,
+      "extra": 1
+    },
+    {
+      "net": "PWRBTn",
+      "raw": 8,
+      "fixed": 7,
+      "extra": 1
+    },
+    {
+      "net": "/blinkey/BTNPUL",
+      "raw": 7,
+      "fixed": 5,
+      "extra": 2
+    },
+    {
+      "net": "/blinkey/BTNPUR",
+      "raw": 13,
+      "fixed": 9,
+      "extra": 4
+    },
+    {
+      "net": "/power/VBAT",
+      "raw": 5,
+      "fixed": 4,
+      "extra": 1
+    }
+  ],
+  "routerMissingDelta": [
+    {
+      "net": "/usb/ANT_433MHz",
+      "delta": 1
+    },
+    {
+      "net": "BTN_R",
+      "delta": -1
+    },
+    {
+      "net": "SD_D0",
+      "delta": -1
+    },
+    {
+      "net": "SD_D3",
+      "delta": -1
+    },
+    {
+      "net": "WIFI_GPIO26",
+      "delta": 1
+    },
+    {
+      "net": "FTDI_TXD",
+      "delta": 1
+    },
+    {
+      "net": "FTDI_nDTR",
+      "delta": -1
+    },
+    {
+      "net": "BTN_U",
+      "delta": -1
+    },
+    {
+      "net": "/flash/FLASH_MOSI",
+      "delta": 1
+    },
+    {
+      "net": "USB_FTDI_D-",
+      "delta": 1
+    }
+  ]
+}

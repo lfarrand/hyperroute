@@ -1,0 +1,2 @@
+{"foreign_at_start":null,"mps":{"cpu":0.0,"n":0},"utc":"2026-11-25T06:46:47.3810689Z","docker":0,"job":"exp1b-clangcl-isa","cpu_total_pct":7.1,"event":"job-start"}
+{"mps_cpu_s_during":0.0,"event":"job-end","job":"exp1b-clangcl-isa","cpu_total_pct":11.3,"docker":0,"utc":"2026-11-25T08:59:37.3560186Z","foreign_seen":{},"exit":0}

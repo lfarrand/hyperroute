@@ -1,0 +1,112 @@
+{
+  "source": "cf53e5e",
+  "interval": 32768,
+  "adapter": "Apple M5 Max via MoltenVK",
+  "rows": [
+    {
+      "mode": "scalar",
+      "trace": [
+        16476768812356226642,
+        642481426,
+        22410
+      ],
+      "session": "4da8408e2ef04ce2257ec60f0d8bd2f098f00c3fe1af333f572a8114f7f1a6a7",
+      "connections": 1458,
+      "connections_routed": 1347,
+      "expansions": 715031871,
+      "searches": 37011
+    },
+    {
+      "mode": "cpu",
+      "trace": [
+        16476768812356226642,
+        642481426,
+        22410
+      ],
+      "session": "4da8408e2ef04ce2257ec60f0d8bd2f098f00c3fe1af333f572a8114f7f1a6a7",
+      "connections": 1458,
+      "connections_routed": 1347,
+      "expansions": 715031871,
+      "searches": 37011,
+      "packet": {
+        "pops": 640893586,
+        "batches": 19558,
+        "candidates": 4993392,
+        "matches": 3858979,
+        "costs": 8080363,
+        "pushes": 5896668,
+        "busy": 0
+      }
+    },
+    {
+      "mode": "sync",
+      "trace": [
+        16476768812356226642,
+        642481426,
+        22410
+      ],
+      "session": "4da8408e2ef04ce2257ec60f0d8bd2f098f00c3fe1af333f572a8114f7f1a6a7",
+      "connections": 1458,
+      "connections_routed": 1347,
+      "expansions": 715031871,
+      "searches": 37011,
+      "packet": {
+        "pops": 640893586,
+        "batches": 19558,
+        "candidates": 4993392,
+        "matches": 3858979,
+        "costs": 8080363,
+        "pushes": 5896668,
+        "busy": 0
+      }
+    },
+    {
+      "mode": "async",
+      "trace": [
+        16476768812356226642,
+        642481426,
+        22410
+      ],
+      "session": "4da8408e2ef04ce2257ec60f0d8bd2f098f00c3fe1af333f572a8114f7f1a6a7",
+      "connections": 1458,
+      "connections_routed": 1347,
+      "expansions": 715031871,
+      "searches": 37011,
+      "packet": {
+        "pops": 640893586,
+        "batches": 19558,
+        "candidates": 4993392,
+        "matches": 886,
+        "costs": 1228,
+        "pushes": 1081,
+        "busy": 0
+      }
+    },
+    {
+      "mode": "cells-async",
+      "trace": [
+        16476768812356226642,
+        642481426,
+        22410
+      ],
+      "session": "4da8408e2ef04ce2257ec60f0d8bd2f098f00c3fe1af333f572a8114f7f1a6a7",
+      "connections": 1458,
+      "connections_routed": 1347,
+      "expansions": 715031871,
+      "searches": 37011,
+      "packet": {
+        "pops": 640893586,
+        "batches": 19558,
+        "candidates": 4993392,
+        "matches": 0,
+        "costs": 2679677,
+        "pushes": 1636093,
+        "busy": 0,
+        "outputs": 25346337,
+        "ready": 18315,
+        "ready512": 72,
+        "late": 2676117
+      }
+    }
+  ]
+}

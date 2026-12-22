@@ -1,0 +1,18 @@
+interf_u
+  R1 main8=11.57(cpu 12) br8=9.02(cpu 22) br8off=10.98(cpu 11)  br8/main8=1.283x
+  R2 main8=8.57(cpu 9) br8=6.81(cpu 16) br8off=8.09(cpu 8)  br8/main8=1.260x
+  R3 main8=9.90(cpu 10) br8=8.33(cpu 20) br8off=10.51(cpu 11)  br8/main8=1.189x
+  R4 main8=9.04(cpu 9) br8=8.00(cpu 20) br8off=9.01(cpu 9)  br8/main8=1.130x
+  R5 main8=8.93(cpu 9) br8=8.41(cpu 21) br8off=8.82(cpu 9)  br8/main8=1.063x
+kit-dev-coldfire-xilinx_5213
+  R1 main8=49.02(cpu 49) br8=43.76(cpu 85) br8off=47.67(cpu 48)  br8/main8=1.120x
+  R2 main8=36.90(cpu 37) br8=39.76(cpu 87) br8off=36.68(cpu 37)  br8/main8=0.928x
+  R3 main8=43.03(cpu 43) br8=40.36(cpu 85) br8off=43.53(cpu 44)  br8/main8=1.066x
+  R4 main8=42.68(cpu 43) br8=37.44(cpu 68) br8off=40.90(cpu 41)  br8/main8=1.140x
+  R5 main8=41.00(cpu 42) br8=37.34(cpu 67) br8off=40.67(cpu 41)  br8/main8=1.098x
+video
+  R1 main8=154.78(cpu 162) br8=148.01(cpu 182) br8off=153.57(cpu 159)  br8/main8=1.046x
+  R2 main8=139.12(cpu 144) br8=145.48(cpu 178) br8off=155.36(cpu 161)  br8/main8=0.956x
+  R3 main8=141.29(cpu 146) br8=135.57(cpu 167) br8off=140.83(cpu 146)  br8/main8=1.042x
+  R4 main8=139.34(cpu 144) br8=132.00(cpu 162) br8off=140.09(cpu 146)  br8/main8=1.056x
+  R5 main8=136.73(cpu 142) br8=128.47(cpu 157) br8off=135.02(cpu 141)  br8/main8=1.064x

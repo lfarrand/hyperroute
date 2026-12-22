@@ -1,0 +1,12 @@
+video      R1 main=136.64 br28=128.47 main/br=1.064
+video      R2 main=117.44 br28=127.05 main/br=0.924
+video      R3 main=115.17 br28=120.14 main/br=0.959
+kit-dev-co R1 main=49.63 br28=49.00 main/br=1.013
+kit-dev-co R2 main=39.91 br28=35.22 main/br=1.133
+kit-dev-co R3 main=37.74 br28=35.20 main/br=1.072
+interf_u   R1 main=10.93 br28=10.84 main/br=1.009
+interf_u   R2 main=9.01 br28=9.62 main/br=0.936
+interf_u   R3 main=9.31 br28=9.14 main/br=1.019
+StickHub   R1 main=1.59 br28=1.71 main/br=0.926
+StickHub   R2 main=1.50 br28=1.43 main/br=1.049
+StickHub   R3 main=1.54 br28=1.46 main/br=1.058

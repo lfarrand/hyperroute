@@ -1,0 +1,432 @@
+{
+  "raw": "D:\\hr-async-rt-f042771b\\video-ordinary-plan47-20261128\\recovery-01",
+  "source_inputs": {
+    "exe": "64d4a66eee699095eb4148a39fdfa392b21da0a0c54e7fa12d8dadccbfcaf598",
+    "shader": "5631787d1a616cff2ba6c3d409f3a3311c3268f1889170f5a170ef4460e2a3ba",
+    "dsn": "b955630d05e4608abf33e10fb63c14a989015ce63633db307ec7147d937aec70",
+    "reference": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569"
+  },
+  "reference_size": 245191,
+  "accepted_run_count": 11,
+  "searches": 37011,
+  "expansions": 715031871,
+  "large_bytes": 0,
+  "large_pages_requested": false,
+  "accepted_runs": [
+    {
+      "unit": "cal-1-try2",
+      "path": "D:\\hr-async-rt-f042771b\\video-ordinary-plan47-20261128\\recovery-01\\cal-1-try2\\1-free",
+      "session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "batches": 11415,
+      "probes": 14511516,
+      "queued": 17665,
+      "late": 6117,
+      "wall_s": 227.24356380000245,
+      "main_cpu_s": 201.34375,
+      "process_cpu_s": 225.6875,
+      "worker_checks": 333,
+      "worker_mask": 4294967295,
+      "max_tick_gap_s": 0.5254495999834035,
+      "negotiation_s": 124.10759999999999
+    },
+    {
+      "unit": "cal-1-try2",
+      "path": "D:\\hr-async-rt-f042771b\\video-ordinary-plan47-20261128\\recovery-01\\cal-1-try2\\2-free",
+      "session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "batches": 11987,
+      "probes": 14957301,
+      "queued": 18133,
+      "late": 6188,
+      "wall_s": 258.51254289998906,
+      "main_cpu_s": 221.96875,
+      "process_cpu_s": 250.46875,
+      "worker_checks": 373,
+      "worker_mask": 4294967295,
+      "max_tick_gap_s": 0.6592492000199854,
+      "negotiation_s": 157.21719
+    },
+    {
+      "unit": "cal-2-try1",
+      "path": "D:\\hr-async-rt-f042771b\\video-ordinary-plan47-20261128\\recovery-01\\cal-2-try1\\1-free",
+      "session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "batches": 12059,
+      "probes": 15025263,
+      "queued": 18207,
+      "late": 6132,
+      "wall_s": 232.2743868000107,
+      "main_cpu_s": 204.59375,
+      "process_cpu_s": 230.75,
+      "worker_checks": 343,
+      "worker_mask": 4294967295,
+      "max_tick_gap_s": 0.5227023999905214,
+      "negotiation_s": 136.2978
+    },
+    {
+      "unit": "cal-2-try1",
+      "path": "D:\\hr-async-rt-f042771b\\video-ordinary-plan47-20261128\\recovery-01\\cal-2-try1\\2-free",
+      "session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "batches": 11949,
+      "probes": 14971581,
+      "queued": 18143,
+      "late": 6074,
+      "wall_s": 236.20185040001525,
+      "main_cpu_s": 206.890625,
+      "process_cpu_s": 233.75,
+      "worker_checks": 343,
+      "worker_mask": 4294967295,
+      "max_tick_gap_s": 0.5567212000023574,
+      "negotiation_s": 140.75969999999998
+    },
+    {
+      "unit": "cal-3-try2",
+      "path": "D:\\hr-async-rt-f042771b\\video-ordinary-plan47-20261128\\recovery-01\\cal-3-try2\\1-free",
+      "session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "batches": 11894,
+      "probes": 15031734,
+      "queued": 18245,
+      "late": 6192,
+      "wall_s": 153.67860129999463,
+      "main_cpu_s": 140.53125,
+      "process_cpu_s": 160.3125,
+      "worker_checks": 247,
+      "worker_mask": 4294967295,
+      "max_tick_gap_s": 0.3424387000268325,
+      "negotiation_s": 94.92481
+    },
+    {
+      "unit": "cal-3-try2",
+      "path": "D:\\hr-async-rt-f042771b\\video-ordinary-plan47-20261128\\recovery-01\\cal-3-try2\\2-free",
+      "session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "batches": 12074,
+      "probes": 15215128,
+      "queued": 18404,
+      "late": 6252,
+      "wall_s": 148.54088539999793,
+      "main_cpu_s": 135.484375,
+      "process_cpu_s": 153.9375,
+      "worker_checks": 241,
+      "worker_mask": 4294967295,
+      "max_tick_gap_s": 0.2631843000126537,
+      "negotiation_s": 91.36373999999999
+    },
+    {
+      "unit": "cal-4-try1",
+      "path": "D:\\hr-async-rt-f042771b\\video-ordinary-plan47-20261128\\recovery-01\\cal-4-try1\\1-free",
+      "session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "batches": 12045,
+      "probes": 15116960,
+      "queued": 18295,
+      "late": 6702,
+      "wall_s": 150.16298059999826,
+      "main_cpu_s": 136.84375,
+      "process_cpu_s": 155.375,
+      "worker_checks": 246,
+      "worker_mask": 4294967295,
+      "max_tick_gap_s": 0.31054279999807477,
+      "negotiation_s": 91.63862
+    },
+    {
+      "unit": "cal-4-try1",
+      "path": "D:\\hr-async-rt-f042771b\\video-ordinary-plan47-20261128\\recovery-01\\cal-4-try1\\2-free",
+      "session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "batches": 12079,
+      "probes": 15186317,
+      "queued": 18375,
+      "late": 6741,
+      "wall_s": 142.13503440000932,
+      "main_cpu_s": 130.84375,
+      "process_cpu_s": 149.015625,
+      "worker_checks": 235,
+      "worker_mask": 4294967295,
+      "max_tick_gap_s": 0.23324200001661666,
+      "negotiation_s": 86.76041
+    },
+    {
+      "unit": "diagnostic-try1",
+      "path": "D:\\hr-async-rt-f042771b\\video-ordinary-plan47-20261128\\recovery-01\\diagnostic-try1\\1-free",
+      "session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "batches": 11978,
+      "probes": 15094969,
+      "queued": 18317,
+      "late": 6619,
+      "wall_s": 157.71028959998512,
+      "main_cpu_s": 143.46875,
+      "process_cpu_s": 162.5,
+      "worker_checks": 252,
+      "worker_mask": 4294967295,
+      "max_tick_gap_s": 0.2333826000103727,
+      "negotiation_s": 96.50829999999999
+    },
+    {
+      "unit": "diagnostic-try1",
+      "path": "D:\\hr-async-rt-f042771b\\video-ordinary-plan47-20261128\\recovery-01\\diagnostic-try1\\2-free",
+      "session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "batches": 11900,
+      "probes": 14984836,
+      "queued": 18195,
+      "late": 6729,
+      "wall_s": 151.6183602999954,
+      "main_cpu_s": 139.0625,
+      "process_cpu_s": 157.40625,
+      "worker_checks": 247,
+      "worker_mask": 4294967295,
+      "max_tick_gap_s": 0.26417330000549555,
+      "negotiation_s": 93.78439999999999
+    },
+    {
+      "unit": "warmup-try3",
+      "path": "D:\\hr-async-rt-f042771b\\video-ordinary-plan47-20261128\\recovery-01\\warmup-try3\\1-free",
+      "session_sha256": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+      "batches": 11831,
+      "probes": 14764715,
+      "queued": 17915,
+      "late": 6099,
+      "wall_s": 228.8677937000175,
+      "main_cpu_s": 196.53125,
+      "process_cpu_s": 223.171875,
+      "worker_checks": 337,
+      "worker_mask": 4294967295,
+      "max_tick_gap_s": 0.5093008000112604,
+      "negotiation_s": 137.60531
+    }
+  ],
+  "calibration": [
+    {
+      "pair": 1,
+      "wall_s": [
+        227.24356380000245,
+        258.51254289998906
+      ],
+      "signed_percent": -13.76011649223496,
+      "absolute_percent": 13.76011649223496
+    },
+    {
+      "pair": 2,
+      "wall_s": [
+        232.2743868000107,
+        236.20185040001525
+      ],
+      "signed_percent": -1.690872443626822,
+      "absolute_percent": 1.690872443626822
+    },
+    {
+      "pair": 3,
+      "wall_s": [
+        153.67860129999463,
+        148.54088539999793
+      ],
+      "signed_percent": 3.3431563383163563,
+      "absolute_percent": 3.3431563383163563
+    },
+    {
+      "pair": 4,
+      "wall_s": [
+        150.16298059999826,
+        142.13503440000932
+      ],
+      "signed_percent": 5.346155335963703,
+      "absolute_percent": 5.346155335963703
+    }
+  ],
+  "median_absolute_percent": 4.34465583714003,
+  "diagnostic_wall_s": [
+    157.71028959998512,
+    151.6183602999954
+  ],
+  "pair_attribution": [
+    {
+      "label": "cal-1-try2",
+      "wall_delta_s": 31.26897909998661,
+      "main_cpu_delta_s": 20.625,
+      "negotiation_delta_s": 33.10959,
+      "other_wall_delta_s": -1.8406109000133881,
+      "phase_deltas_s": {
+        "negotiate 1": -0.13182000000000027,
+        "negotiate 2": 1.2168399999999995,
+        "negotiate 3": 2.96265,
+        "negotiate 4": 3.4240499999999994,
+        "negotiate 5": 1.1909799999999997,
+        "negotiate 6": 2.5448999999999993,
+        "negotiate 7": 1.80788,
+        "negotiate 8": 3.594849999999999,
+        "negotiate 9": 4.352689999999999,
+        "negotiate 10": 2.401860000000001,
+        "negotiate 11": 2.39738,
+        "negotiate 12": 2.5314500000000013,
+        "negotiate 13": 2.102129999999999,
+        "negotiate 14": 2.1730500000000017,
+        "negotiate 15": 0.5406999999999993
+      }
+    },
+    {
+      "label": "cal-2-try1",
+      "wall_delta_s": 3.9274636000045575,
+      "main_cpu_delta_s": 2.296875,
+      "negotiation_delta_s": 4.461899999999986,
+      "other_wall_delta_s": -0.5344363999954282,
+      "phase_deltas_s": {
+        "negotiate 1": 0.3105400000000005,
+        "negotiate 2": 1.1841299999999997,
+        "negotiate 3": 0.6798000000000002,
+        "negotiate 4": 1.3703499999999984,
+        "negotiate 5": 0.93553,
+        "negotiate 6": 1.56968,
+        "negotiate 7": 0.3523599999999991,
+        "negotiate 8": 0.22311000000000014,
+        "negotiate 9": 0.09213999999999878,
+        "negotiate 10": -0.2741199999999999,
+        "negotiate 11": -0.5358699999999992,
+        "negotiate 12": 0.13900999999999897,
+        "negotiate 13": -0.48623000000000083,
+        "negotiate 14": -0.05666000000000082,
+        "negotiate 15": -1.0418700000000012
+      }
+    },
+    {
+      "label": "cal-3-try2",
+      "wall_delta_s": -5.137715899996692,
+      "main_cpu_delta_s": -5.046875,
+      "negotiation_delta_s": -3.561070000000001,
+      "other_wall_delta_s": -1.5766458999966915,
+      "phase_deltas_s": {
+        "negotiate 1": -0.21370000000000022,
+        "negotiate 2": -0.36068999999999996,
+        "negotiate 3": 0.09035999999999955,
+        "negotiate 4": 0.13596000000000075,
+        "negotiate 5": -0.23715000000000064,
+        "negotiate 6": -0.80335,
+        "negotiate 7": -0.6080399999999999,
+        "negotiate 8": -0.2937500000000002,
+        "negotiate 9": 0.14299000000000017,
+        "negotiate 10": -0.9944799999999994,
+        "negotiate 11": 0.1532599999999995,
+        "negotiate 12": 0.059800000000000075,
+        "negotiate 13": -0.4201100000000002,
+        "negotiate 14": 0.08802000000000021,
+        "negotiate 15": -0.3001900000000006
+      }
+    },
+    {
+      "label": "cal-4-try1",
+      "wall_delta_s": -8.027946199988946,
+      "main_cpu_delta_s": -6,
+      "negotiation_delta_s": -4.87821000000001,
+      "other_wall_delta_s": -3.1497361999889364,
+      "phase_deltas_s": {
+        "negotiate 1": 0.11179000000000006,
+        "negotiate 2": -0.5190800000000007,
+        "negotiate 3": -0.13452999999999982,
+        "negotiate 4": 0.19453999999999994,
+        "negotiate 5": -0.43072,
+        "negotiate 6": -0.73414,
+        "negotiate 7": -0.010629999999999917,
+        "negotiate 8": -0.22030999999999956,
+        "negotiate 9": -0.9827899999999996,
+        "negotiate 10": -1.38694,
+        "negotiate 11": -0.37545999999999946,
+        "negotiate 12": 0.29331000000000085,
+        "negotiate 13": -0.32657999999999987,
+        "negotiate 14": -0.2882200000000008,
+        "negotiate 15": -0.06844999999999946
+      }
+    },
+    {
+      "label": "diagnostic-try1",
+      "wall_delta_s": -6.091929299989715,
+      "main_cpu_delta_s": -4.40625,
+      "negotiation_delta_s": -2.7239000000000004,
+      "other_wall_delta_s": -3.368029299989715,
+      "phase_deltas_s": {
+        "negotiate 1": 0.33412,
+        "negotiate 2": 0.15190000000000037,
+        "negotiate 3": 0.09890999999999917,
+        "negotiate 4": 1.7137399999999996,
+        "negotiate 5": -0.19673000000000052,
+        "negotiate 6": -0.3791500000000001,
+        "negotiate 7": 0.055159999999999876,
+        "negotiate 8": -0.21402000000000054,
+        "negotiate 9": -0.021600000000000286,
+        "negotiate 10": -0.3491900000000001,
+        "negotiate 11": -0.6923200000000005,
+        "negotiate 12": -1.1972899999999997,
+        "negotiate 13": -0.5923600000000002,
+        "negotiate 14": -0.7212399999999999,
+        "negotiate 15": -0.7138299999999997
+      }
+    }
+  ],
+  "diagnostic_counters": [
+    {
+      "csv": "D:\\hr-async-rt-f042771b\\video-ordinary-plan47-20261128\\recovery-01\\diagnostic-try1\\1-free\\diagnostic-counters.csv",
+      "main_tid": 181560,
+      "complete_samples": 8,
+      "first": "11/28/2026 12:22:54.060",
+      "last": "11/28/2026 12:24:37.670",
+      "main_state_samples": 8,
+      "main_state_histogram": {
+        "2": 7,
+        "5": 1
+      },
+      "sampled_ready_share": 0,
+      "host_perf_samples": 7,
+      "host_perf_percent_nominal_median": 123.38085033434226,
+      "cpu20_perf_percent_nominal_median": 121.6522812751996,
+      "cpu21_busy_samples": 7,
+      "cpu21_busy_percent_median": 24.35532522961318
+    },
+    {
+      "csv": "D:\\hr-async-rt-f042771b\\video-ordinary-plan47-20261128\\recovery-01\\diagnostic-try1\\2-free\\diagnostic-counters.csv",
+      "main_tid": 127852,
+      "complete_samples": 7,
+      "first": "11/28/2026 12:25:43.124",
+      "last": "11/28/2026 12:27:13.735",
+      "main_state_samples": 7,
+      "main_state_histogram": {
+        "2": 7
+      },
+      "sampled_ready_share": 0,
+      "host_perf_samples": 6,
+      "host_perf_percent_nominal_median": 123.58202829567969,
+      "cpu20_perf_percent_nominal_median": 121.46133214122653,
+      "cpu21_busy_samples": 6,
+      "cpu21_busy_percent_median": 19.49788734925
+    }
+  ],
+  "invalid_attempts": [
+    {
+      "utc": "2026-11-28T11:27:14.801269+00:00",
+      "stage": "invalid_attempt",
+      "label": "warmup",
+      "attempt": 1,
+      "reason": "Monitor gap 2.686206s in D:\\hr-async-rt-f042771b\\video-ordinary-plan47-20261128\\recovery-01\\warmup-try1\\1-free"
+    },
+    {
+      "utc": "2026-11-28T11:34:47.724709+00:00",
+      "stage": "invalid_attempt",
+      "label": "warmup",
+      "attempt": 2,
+      "reason": "Monitor gap 1.376692s in D:\\hr-async-rt-f042771b\\video-ordinary-plan47-20261128\\recovery-01\\warmup-try2\\1-free"
+    },
+    {
+      "utc": "2026-11-28T11:48:05.456460+00:00",
+      "stage": "invalid_attempt",
+      "label": "cal-1",
+      "attempt": 1,
+      "reason": "Monitor gap 3.505888s in D:\\hr-async-rt-f042771b\\video-ordinary-plan47-20261128\\recovery-01\\cal-1-try1\\1-free"
+    },
+    {
+      "utc": "2026-11-28T12:08:43.418653+00:00",
+      "stage": "invalid_attempt",
+      "label": "cal-3",
+      "attempt": 1,
+      "reason": "Foreign router PIDs [6532]"
+    }
+  ],
+  "confirmation_pairs": 0,
+  "recalibrations": 0,
+  "limitations": [
+    "Processor performance is expressed as percent of nominal. Counters do not identify the CPU running the unpinned main thread. CPU 21 is the SMT sibling of CPU 20.",
+    "Thread-state samples give observed ready-state occupancy. Exact scheduler ready time and GPU queue or fence wait duration were unavailable. Async counts do not measure wait duration.",
+    "Identical work and phase timings locate variation but do not establish a source that was corrected."
+  ]
+}

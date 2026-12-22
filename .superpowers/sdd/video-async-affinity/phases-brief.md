@@ -1,0 +1,3 @@
+Measure the signed phase contribution to the wall swing between first and last normal-scheduling runs, rank groups, identify individual negotiate passes, reconcile unaccounted wall time. Compare phase grouping across six normal rounds and provide an endpoint sensitivity check.
+Read bench/gridless_rt/video_async_pin_repeat_results.json to locate the 18 session files. Each sibling video.json is the raw phase report. Work offline and only create the new report file for this brief. No benchmark reruns, source edits, commits or subagents.
+Write phases-report.md in this folder and return your main results and any concerns.

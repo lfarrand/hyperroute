@@ -1,0 +1,25 @@
+{"device": "AMD Radeon RX 9070 XT", "windows": 160, "pushes": 552614, "pops": 268104, "trace": "4874db537583907baa10aac749d26dee2bb4cebfbb2bb26b1465fdacc11ba8cd", "exe": "f90a7af93e132b3cd4b1dc237267b446cd04e6074eb277936fc4acdde6972cbc"}
+{"round": 0, "mode": "cpu", "ms": 4.7686}
+{"round": 0, "mode": "lane", "ms": 79.4887}
+{"round": 0, "mode": "wave", "ms": 54.2481}
+{"round": 1, "mode": "lane", "ms": 64.45}
+{"round": 1, "mode": "cpu", "ms": 4.9161}
+{"round": 1, "mode": "wave", "ms": 48.6895}
+{"round": 2, "mode": "lane", "ms": 58.0671}
+{"round": 2, "mode": "cpu", "ms": 4.6742}
+{"round": 2, "mode": "wave", "ms": 43.6952}
+{"round": 3, "mode": "lane", "ms": 54.2601}
+{"round": 3, "mode": "cpu", "ms": 4.5608}
+{"round": 3, "mode": "wave", "ms": 40.4276}
+{"round": 4, "mode": "cpu", "ms": 4.5432}
+{"round": 4, "mode": "wave", "ms": 39.8539}
+{"round": 4, "mode": "lane", "ms": 52.0646}
+{"round": 5, "mode": "cpu", "ms": 4.5103}
+{"round": 5, "mode": "lane", "ms": 52.1556}
+{"round": 5, "mode": "wave", "ms": 35.8258}
+{"round": 6, "mode": "lane", "ms": 45.1405}
+{"round": 6, "mode": "cpu", "ms": 4.8373}
+{"round": 6, "mode": "wave", "ms": 35.5536}
+{"round": 7, "mode": "cpu", "ms": 4.7193}
+{"round": 7, "mode": "lane", "ms": 44.9377}
+{"round": 7, "mode": "wave", "ms": 34.8447}

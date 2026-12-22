@@ -1,0 +1,405 @@
+name: benchmark
+# HyperRoute against the other autorouters, on every build of main (Lee, 2026-11-22). It is the
+# comparison docs/OTHER_ROUTERS.md describes, made by the same two tools: tools/other_routers.py
+# fetches and builds the latest of a router (the tip of its default branch; Freerouting at its
+# newest release, which has no build from source here), and tools/bench.py routes the boards
+# with it under the time cap of every comparison on record and scores it with KiCad's own DRC.
+#
+# Two suites of boards (Lee, 2026-11-23: "add all of the new boards to the benchmark"): the 8
+# KiCad demos, and the 21 boards copied from KiCad Routing Tools (bench/corpus/krt, a corpus:
+# each board with the project beside it, where it has one).
+#
+# One job per router and suite, side by side (Lee, 2026-11-22, 17:31 UTC), with TraceMaker's
+# demos split into three shards so its memory footprint on video cannot take down the runner and
+# lose the other demos, then one job that joins their results into one table per suite, printed
+# in its log and on the run's summary page with the version each router ran at. The run takes as
+# long as its slowest job, not the sum.
+#
+# It gates nothing and is not a required check: another router's tip can break on any day, and
+# that must not turn main red. A router that fails to fetch or build is named in the summary with
+# the reason and has no rows. Each router runs on its own shared 2- or 4-core runner, so the
+# times rank the routers roughly and say nothing about speed on the PC (AGENTS.md, "Speed is
+# measured on Lee's PC"); two runners are not the same machine. Nothing here is filed in
+# bench/history/.
+#
+# Cost: the last comparison (record 0013, 2026-11-19) took about 110 minutes of routing on the
+# 2-core machine in all, fastroute 44 of them; a router stopped by the cap on the two large
+# boards runs to 40 minutes on those alone. Each job also installs KiCad. The corpus suite has
+# not been timed with the other routers: 21 boards at the cap is past a job's six hours, so a
+# router that is stopped on many of them loses its job, and the table then names it. What a
+# job had routed by then is kept (bench.py writes its rows after every board).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/benchmark.yml
+# The route jobs fetch, build and run other people's code at its newest version. They get a
+# token that can only read this repository, and the checkout does not leave that token on disk
+# for them to find. The source itself is still in the job's folder: a router run here can read it.
+permissions:
+  contents: read
+concurrency:
+  # Keep each main merge in the queue. A new PR push supersedes the previous one.
+  group: benchmark-${{ github.ref }}
+  queue: ${{ github.event_name == 'pull_request' && 'single' || 'max' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  route:
+    name: route (${{ matrix.router }}, ${{ matrix.suite }}${{ matrix.shard && format(', {0}', matrix.shard) || '' }})
+    runs-on: ubuntu-24.04
+    # 8 boards at a 1200 s cap, with the round trip and DRC around each, is under 4 hours. The
+    # corpus has 21 boards: its job gets all a job may have, short of GitHub's own six hours.
+    timeout-minutes: ${{ matrix.suite == 'demos' && 300 || 350 }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # The labels of tools/other_routers.py, and hyperroute itself.
+        router: [hyperroute, freerouting, fastroute, autoroute, krt, pcb-routing, tscircuit, tracemaker, gpuroute]
+        # demos: KiCad's 8. krt-boards: bench/corpus/krt.
+        suite: [demos, krt-boards]
+        exclude:
+          # TraceMaker's 8-variant portfolio on `video` killed the 16 GiB runner VM on 6 of 6 runs
+          # after #131, discarding the 7 demos that had already finished. Split TraceMaker's demos
+          # into three parallel shards below so the smaller demos and coldfire are isolated from video.
+          - router: tracemaker
+            suite: demos
+        include:
+          - router: tracemaker
+            suite: demos
+            shard: small
+            boards: >-
+              /usr/share/kicad/demos/ecc83/ecc83-pp.kicad_pcb
+              /usr/share/kicad/demos/interf_u/interf_u.kicad_pcb
+              /usr/share/kicad/demos/pic_programmer/pic_programmer.kicad_pcb
+              /usr/share/kicad/demos/stickhub/StickHub.kicad_pcb
+              /usr/share/kicad/demos/multichannel/multichannel_mixer-unrouted.kicad_pcb
+              /usr/share/kicad/demos/complex_hierarchy/complex_hierarchy.kicad_pcb
+          - router: tracemaker
+            suite: demos
+            shard: coldfire
+            boards: /usr/share/kicad/demos/kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb
+          - router: tracemaker
+            suite: demos
+            shard: video
+            boards: /usr/share/kicad/demos/video/video.kicad_pcb
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install KiCad 10
+        # From the package store, as in ci.yml and full-gate.yml (see there).
+        uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
+        with:
+          version: "10.0.9"
+          packages: kicad kicad-demos
+      - name: KiCad's Python module
+        run: /usr/bin/python3 -c "import pcbnew; print(pcbnew.Version())"
+      - name: Java 25 for Freerouting
+        # Freerouting 2.5's jar is class file version 69.
+        if: matrix.router == 'freerouting'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Python modules for KiCad Routing Tools
+        # Into the system Python: it is the one with pcbnew, which pcb-routing's bridge needs.
+        if: matrix.router == 'krt'
+        run: /usr/bin/python3 -m pip install --break-system-packages numpy scipy shapely
+      - name: Python module for gpuroute
+        # Into the system Python with pcbnew; cmake and g++ are already on ubuntu-24.04.
+        if: matrix.router == 'gpuroute'
+        run: /usr/bin/python3 -m pip install --break-system-packages numpy
+      - name: Libraries for TraceMaker
+        # Its own CI installs the same list in an Ubuntu 26.04 container (GCC 15). This runner is
+        # 24.04: CMake finds g++-14 there, and Clipper2 is fetched by TraceMaker's own build.
+        if: matrix.router == 'tracemaker'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends g++-14 cmake ninja-build \
+            libboost-dev libboost-system-dev libeigen3-dev nlohmann-json3-dev libcli11-dev \
+            libsqlite3-dev libzstd-dev
+      - name: Build HyperRoute
+        if: matrix.router == 'hyperroute'
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
+          cmake --build build --parallel 4
+      - name: Fetch and build the router at its latest
+        if: matrix.router != 'hyperroute'
+        # update exits 1 when the router failed to fetch or build and still writes a manifest,
+        # with the reason: that is a line of the summary, not a failed job.
+        run: |
+          if [ -n "${JAVA_HOME:-}" ]; then export KR_JAVA="$JAVA_HOME/bin/java"; fi
+          cargo --version
+          /usr/bin/python3 tools/other_routers.py update "$RUNNER_TEMP/routers" --only "${{ matrix.router }}" 2>&1 \
+            | tee update.txt || echo "other_routers.py update exited ${PIPESTATUS[0]}" | tee -a update.txt
+          cat "$RUNNER_TEMP/routers/routers.json"
+        shell: bash
+      - name: Route the suite's boards
+        # 1200 s per board, as in every comparison on record. bench.py's exit code is not the
+        # step's: a router that fails on a board is a row of the table, not a red build. A router
+        # that did not build has an empty manifest, and bench.py then says there is no router.
+        # Wrap bench.py in a memory-bounded systemd cgroup scope (leaving 2.5 GiB for the OS and
+        # Runner.Worker) so a memory spike on one board kills only that router process instead of
+        # shutting down the hosted runner and discarding completed boards.
+        run: |
+          if [ -n "${JAVA_HOME:-}" ]; then export KR_JAVA="$JAVA_HOME/bin/java"; fi
+          if [ "${{ matrix.router }}" = hyperroute ]; then
+            which=(--router hyperroute=build/hyperroute)
+          else
+            which=(--others "$RUNNER_TEMP/routers/routers.json")
+          fi
+          # "--shard-" and not "-": a router's label may hold a hyphen (pcb-routing does), and
+          # no label, suite or shard holds two in a row, so the name is read one way only.
+          suffix="${{ matrix.shard && format('--shard-{0}', matrix.shard) || '' }}"
+          shard_label="${{ matrix.shard && format(', {0}', matrix.shard) || '' }}"
+          rows_file="rows-${{ matrix.suite }}-${{ matrix.router }}${suffix}.json"
+          runner_file="runner-${{ matrix.suite }}-${{ matrix.router }}${suffix}.txt"
+          if [ -n "${{ matrix.boards }}" ]; then
+            read -r -a shard_boards <<< "${{ matrix.boards }}"
+            set -- "${shard_boards[@]}"
+          elif [ "${{ matrix.suite }}" = demos ]; then
+            set -- --demos
+          else
+            set -- --boards bench/corpus/krt
+          fi
+          echo "[]" > "$rows_file"
+          mem_total_mb=$(awk '/^MemTotal:/ {print int($2/1024)}' /proc/meminfo)
+          mem_max_mb=$(( mem_total_mb > 6656 ? mem_total_mb - 2560 : 4096 ))
+          {
+            echo "=== resource snapshot before routing ==="
+            free -m
+            df -h "$PWD" "$RUNNER_TEMP"
+          } > resources.txt
+          run_in_scope='
+            cg_stats="$1"; shift
+            rc=0
+            "$@" || rc=$?
+            cg_rel=$(awk -F: '\''$1 == "0" {print $3}'\'' /proc/self/cgroup 2>/dev/null || true)
+            if [ -n "$cg_rel" ] && [ -d "/sys/fs/cgroup${cg_rel}" ]; then
+              {
+                echo "cgroup=${cg_rel}"
+                if [ -r "/sys/fs/cgroup${cg_rel}/memory.peak" ]; then
+                  peak_b=$(cat "/sys/fs/cgroup${cg_rel}/memory.peak" 2>/dev/null || echo 0)
+                  echo "memory_peak_mib=$(( peak_b / 1048576 ))"
+                fi
+                if [ -r "/sys/fs/cgroup${cg_rel}/memory.events" ]; then
+                  ev=$(awk '\''$2 > 0 {printf "%s=%s ", $1, $2}'\'' "/sys/fs/cgroup${cg_rel}/memory.events" 2>/dev/null || true)
+                  if [ -n "$ev" ]; then echo "memory_events=${ev% }"; fi
+                fi
+              } > "$cg_stats"
+            fi
+            exit "$rc"
+          '
+          uid=$(id -u)
+          gid=$(id -g)
+          user_name=$(id -un)
+          scope_args=()
+          if sudo systemd-run --quiet --scope -p MemoryAccounting=yes -p "MemoryMax=${mem_max_mb}M" -p MemorySwapMax=0 -p OOMPolicy=continue -- setpriv --reuid="$uid" --regid="$gid" --clear-groups true 2>/dev/null; then
+            scope_args=(sudo systemd-run --quiet --scope -p MemoryAccounting=yes -p "MemoryMax=${mem_max_mb}M" -p MemorySwapMax=0 -p OOMPolicy=continue -- setpriv --reuid="$uid" --regid="$gid" --clear-groups env "PATH=$PATH" "HOME=$HOME" "USER=$user_name" "RUNNER_TEMP=$RUNNER_TEMP" ${TMPDIR:+"TMPDIR=$TMPDIR"} ${JAVA_HOME:+"JAVA_HOME=$JAVA_HOME"} ${KR_JAVA:+"KR_JAVA=$KR_JAVA"} ${LANG:+"LANG=$LANG"} ${LC_ALL:+"LC_ALL=$LC_ALL"})
+            scope_mode="systemd-scope MemoryMax=${mem_max_mb}M MemorySwapMax=0"
+          elif sudo systemd-run --quiet --scope -p MemoryAccounting=yes -p "MemoryMax=${mem_max_mb}M" -p OOMPolicy=continue -- setpriv --reuid="$uid" --regid="$gid" --clear-groups true 2>/dev/null; then
+            scope_args=(sudo systemd-run --quiet --scope -p MemoryAccounting=yes -p "MemoryMax=${mem_max_mb}M" -p OOMPolicy=continue -- setpriv --reuid="$uid" --regid="$gid" --clear-groups env "PATH=$PATH" "HOME=$HOME" "USER=$user_name" "RUNNER_TEMP=$RUNNER_TEMP" ${TMPDIR:+"TMPDIR=$TMPDIR"} ${JAVA_HOME:+"JAVA_HOME=$JAVA_HOME"} ${KR_JAVA:+"KR_JAVA=$KR_JAVA"} ${LANG:+"LANG=$LANG"} ${LC_ALL:+"LC_ALL=$LC_ALL"})
+            scope_mode="systemd-scope MemoryMax=${mem_max_mb}M"
+          else
+            scope_mode="unbounded"
+          fi
+          "${scope_args[@]}" bash -c "$run_in_scope" _ cgroup-stats.txt \
+            /usr/bin/python3 tools/bench.py "$@" --route-timeout 1200 --out bench-out \
+            --json "$rows_file" --md table.md "${which[@]}" \
+            || echo "bench.py exited $? for ${{ matrix.router }} on ${{ matrix.suite }}${shard_label}" | tee -a update.txt
+          {
+            echo "=== resource snapshot after routing (${scope_mode}) ==="
+            cat cgroup-stats.txt 2>/dev/null || true
+            free -m
+            df -h "$PWD" "$RUNNER_TEMP"
+            oom_lines=$(sudo dmesg -T 2>/dev/null | grep -iE 'out of memory|oom-kill|killed process' | tail -n 20 || true)
+            if [ -n "$oom_lines" ]; then
+              echo "=== kernel OOM events ==="
+              echo "$oom_lines"
+            fi
+          } >> resources.txt
+          peak_note=""
+          if [ -s cgroup-stats.txt ]; then
+            peak_note=", $(tr '\n' ' ' < cgroup-stats.txt | sed 's/  */ /g; s/ $//')"
+          fi
+          echo "${{ matrix.router }} (${{ matrix.suite }}${shard_label}): $(nproc) cores, ${mem_total_mb} MiB RAM (${scope_mode}${peak_note}), $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2-)" > "$runner_file"
+        shell: bash
+      - name: This router's table
+        if: always()
+        run: |
+          {
+            echo "### ${{ matrix.router }}, ${{ matrix.suite }}${{ matrix.shard && format(', {0}', matrix.shard) || '' }}"; echo
+            cat table.md 2>/dev/null || echo "No table."
+            echo; echo '```'; tail -n 20 update.txt 2>/dev/null || true; echo '```'
+            if [ -s resources.txt ]; then
+              echo; echo '```'; tail -n 30 resources.txt; echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-${{ matrix.suite }}-${{ matrix.router }}${{ matrix.shard && format('--shard-{0}', matrix.shard) || '' }}
+          path: |
+            rows-${{ matrix.suite }}-${{ matrix.router }}${{ matrix.shard && format('--shard-{0}', matrix.shard) || '' }}.json
+            runner-${{ matrix.suite }}-${{ matrix.router }}${{ matrix.shard && format('--shard-{0}', matrix.shard) || '' }}.txt
+            update.txt
+            resources.txt
+            bench-out/**/*.drc.json
+            bench-out/**/*.route.json
+  table:
+    name: results table
+    needs: route
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      chart: ${{ steps.chart.outputs.artifact-id }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: benchmark-*
+          path: parts
+      - name: One table of every router, for each suite
+        # hyperroute first; a router with no rows (it did not build, or its job was cut) is named.
+        # Sharded jobs (benchmark-<suite>-<router>--shard-<shard>) are collected alongside unsharded
+        # ones and joined by bench.py --merge into one router column. The delimiter is "--shard-":
+        # with a single hyphen, the shards of a router "krt" and the whole run of one named
+        # "krt-fast" would answer the same pattern.
+        run: |
+          shopt -s nullglob
+          {
+            echo "## HyperRoute against the other routers"
+            echo
+            echo "Commit \`${GITHUB_SHA::7}\`, $(date -u +%Y-%m-%dT%H:%MZ). One runner per router and suite (TraceMaker's demos are split into shards): the times rank them roughly, and are not the PC's."
+            for suite in demos krt-boards; do
+              files=()
+              missing=()
+              partial=()
+              for r in hyperroute freerouting fastroute autoroute krt pcb-routing tscircuit tracemaker gpuroute; do
+                found=()
+                candidates=("parts/benchmark-$suite-$r/rows-$suite-$r.json" parts/benchmark-"$suite"-"$r"--shard-*/rows-"$suite"-"$r"--shard-*.json)
+                for f in "${candidates[@]}"; do
+                  if [ -s "$f" ] && [ "$(tr -d '[:space:]' < "$f")" != "[]" ]; then
+                    found+=("$f")
+                  elif [ -e "$f" ]; then
+                    partial+=("$(dirname "$f")")
+                  fi
+                done
+                if [ ${#found[@]} -gt 0 ]; then
+                  files+=("${found[@]}")
+                else
+                  missing+=("$r")
+                fi
+              done
+              echo
+              if [ "$suite" = demos ]; then echo "### The 8 KiCad demos"; else echo "### The 21 boards of bench/corpus/krt"; fi
+              echo
+              if [ ${#files[@]} -gt 0 ]; then
+                python3 tools/bench.py --merge "${files[@]}" --md "benchmark-$suite.md" --json "benchmark-$suite.json" > /dev/null
+                cat "benchmark-$suite.md"
+              else
+                echo "No router produced a result."
+              fi
+              echo
+              if [ ${#missing[@]} -gt 0 ]; then
+                echo "**No result from:** ${missing[*]}."
+                for r in "${missing[@]}"; do
+                  echo; echo "$r:"; echo '```'
+                  ufiles=(parts/benchmark-"$suite"-"$r"/update.txt parts/benchmark-"$suite"-"$r"--shard-*/update.txt)
+                  if [ ${#ufiles[@]} -gt 0 ]; then
+                    tail -n 15 "${ufiles[0]}" 2>/dev/null || echo "its job kept nothing"
+                  else
+                    echo "its job kept nothing"
+                  fi
+                  echo '```'
+                done
+              fi
+              if [ ${#partial[@]} -gt 0 ]; then
+                for d in "${partial[@]}"; do
+                  r_skip=0
+                  for r in "${missing[@]}"; do
+                    case "$d" in
+                      "parts/benchmark-$suite-$r"|"parts/benchmark-$suite-$r"--shard-*) r_skip=1 ;;
+                    esac
+                  done
+                  if [ "$r_skip" -eq 0 ]; then
+                    echo; echo "${d#parts/benchmark-} (empty rows):"; echo '```'
+                    tail -n 20 "$d/update.txt" 2>/dev/null || echo "its job kept nothing"
+                    if [ -s "$d/resources.txt" ]; then
+                      tail -n 20 "$d/resources.txt"
+                    fi
+                    echo '```'
+                  fi
+                done
+              fi
+            done
+            echo; echo "### Runners"; echo '```'; cat parts/benchmark-*/runner-*.txt 2>/dev/null || true; echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - name: Keep the table
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: benchmark
+          path: |
+            benchmark-*.json
+            benchmark-*.md
+      - name: Draw both comparisons from this run
+        run: python3 tools/benchmark_graph.py
+      - name: Keep the graph and accessible table
+        id: chart
+        uses: actions/upload-artifact@v7
+        with:
+          name: autorouter-comparison
+          path: chart/
+          if-no-files-found: error
+
+  # No checkout or third-party router code in the only job that can push. Download
+  # by the table job's artifact ID. A router cannot substitute a same-named upload.
+  publish:
+    needs: table
+    if: >-
+      !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.table.result == 'success' && needs.table.outputs.chart != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.table.outputs.chart }}
+          merge-multiple: true
+          path: chart
+      - name: Update only the benchmark-results branch
+        working-directory: chart
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init -q -b benchmark-results
+          git config credential.helper '!gh auth git-credential'
+          git config user.name 'Lee Farrand'
+          git config user.email 'lee@leefarrand.com'
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          ref=refs/heads/benchmark-results
+          previous=$(git ls-remote origin "$ref")
+          if [[ -n "$previous" ]]; then
+            git fetch --no-tags --depth=1 origin "$ref"
+            subject=$(git log -1 --format=%s FETCH_HEAD)
+            [[ $subject =~ ^Benchmark\ ([0-9]+)\ at\ [0-9a-f]+$ ]] || exit 1
+            # An older run can be retried after a more recent merge.
+            if (( BASH_REMATCH[1] > GITHUB_RUN_NUMBER )); then exit 0; fi
+            git update-ref HEAD FETCH_HEAD
+          fi
+          git add -- summary.svg README.md
+          if git diff --cached --quiet; then exit 0; fi
+          git commit -m "Benchmark $GITHUB_RUN_NUMBER at $GITHUB_SHA"
+          git push origin "HEAD:$ref"

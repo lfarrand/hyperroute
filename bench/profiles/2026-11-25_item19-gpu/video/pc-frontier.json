@@ -1,0 +1,530 @@
+{
+  "adapter": {
+    "vendor": "AMD proprietary driver",
+    "architecture": "",
+    "device": "AMD Radeon RX 9070 XT",
+    "description": "26.11.2 (LLPC)",
+    "stackgroup_min_size": 4,
+    "stackgroup_max_size": 128,
+    "vendor_id": 4098,
+    "device_id": 30032,
+    "adapter_type": "DiscreteGPU",
+    "backend_type": "Vulkan"
+  },
+  "setup_ms": 561.9301999977324,
+  "windows": [
+    {
+      "window": "window-8",
+      "sha256": "b45ff79418a61fb092a111dcd21066d3abcb47a3b894c68cb91b33a045a1639c",
+      "shape": [
+        549,
+        548,
+        4
+      ],
+      "expansions": 7340,
+      "trace_hash": 182389189,
+      "transfer_in": 14441284,
+      "field_out": 4813632,
+      "samples": [
+        {
+          "round": 0,
+          "order": [
+            "cpu",
+            "gpu"
+          ],
+          "cpu_build_ms": 0.6204,
+          "cpu_ms": 4.6377,
+          "gpu_ms": 130.61500000185333,
+          "lookup_mismatches": 0,
+          "state": [
+            7340,
+            0,
+            1,
+            2139095040
+          ],
+          "expected_state": [
+            7340,
+            0,
+            1,
+            2139095040
+          ],
+          "rounds": 128,
+          "gpu_and_copy_ms": 123.02920001093298,
+          "classify_ms": 7.58579999092035
+        },
+        {
+          "round": 1,
+          "order": [
+            "gpu",
+            "cpu"
+          ],
+          "gpu_ms": 24.396699998760596,
+          "cpu_build_ms": 0.4301,
+          "cpu_ms": 4.3783,
+          "lookup_mismatches": 0,
+          "state": [
+            7340,
+            0,
+            1,
+            2139095040
+          ],
+          "expected_state": [
+            7340,
+            0,
+            1,
+            2139095040
+          ],
+          "rounds": 128,
+          "gpu_and_copy_ms": 16.852400003699586,
+          "classify_ms": 7.54429999506101
+        },
+        {
+          "round": 2,
+          "order": [
+            "cpu",
+            "gpu"
+          ],
+          "cpu_build_ms": 0.3534,
+          "cpu_ms": 4.3236,
+          "gpu_ms": 23.100199992768466,
+          "lookup_mismatches": 0,
+          "state": [
+            7340,
+            0,
+            1,
+            2139095040
+          ],
+          "expected_state": [
+            7340,
+            0,
+            1,
+            2139095040
+          ],
+          "rounds": 128,
+          "gpu_and_copy_ms": 15.72650000161957,
+          "classify_ms": 7.3736999911488965
+        },
+        {
+          "round": 3,
+          "order": [
+            "gpu",
+            "cpu"
+          ],
+          "gpu_ms": 22.511500006658025,
+          "cpu_build_ms": 0.4233,
+          "cpu_ms": 4.3474,
+          "lookup_mismatches": 0,
+          "state": [
+            7340,
+            0,
+            1,
+            2139095040
+          ],
+          "expected_state": [
+            7340,
+            0,
+            1,
+            2139095040
+          ],
+          "rounds": 128,
+          "gpu_and_copy_ms": 14.590799997677095,
+          "classify_ms": 7.92070000898093
+        },
+        {
+          "round": 4,
+          "order": [
+            "cpu",
+            "gpu"
+          ],
+          "cpu_build_ms": 0.3434,
+          "cpu_ms": 4.5284,
+          "gpu_ms": 21.778900001663715,
+          "lookup_mismatches": 0,
+          "state": [
+            7340,
+            0,
+            1,
+            2139095040
+          ],
+          "expected_state": [
+            7340,
+            0,
+            1,
+            2139095040
+          ],
+          "rounds": 128,
+          "gpu_and_copy_ms": 14.528900006553158,
+          "classify_ms": 7.2499999951105565
+        },
+        {
+          "round": 5,
+          "order": [
+            "gpu",
+            "cpu"
+          ],
+          "gpu_ms": 22.039300005417317,
+          "cpu_build_ms": 0.4399,
+          "cpu_ms": 4.396,
+          "lookup_mismatches": 0,
+          "state": [
+            7340,
+            0,
+            1,
+            2139095040
+          ],
+          "expected_state": [
+            7340,
+            0,
+            1,
+            2139095040
+          ],
+          "rounds": 128,
+          "gpu_and_copy_ms": 15.137700000195764,
+          "classify_ms": 6.901600005221553
+        }
+      ]
+    },
+    {
+      "window": "window-38",
+      "sha256": "28e50b1a5eb0817a2cdba94ef16c6d24ea2211dd64b1442fd26682beee859e1e",
+      "shape": [
+        205,
+        317,
+        4
+      ],
+      "expansions": 20445,
+      "trace_hash": 3874901848,
+      "transfer_in": 3121816,
+      "field_out": 1039760,
+      "samples": [
+        {
+          "round": 0,
+          "order": [
+            "cpu",
+            "gpu"
+          ],
+          "cpu_build_ms": 1.0993,
+          "cpu_ms": 2.0286,
+          "gpu_ms": 31.408900002134033,
+          "lookup_mismatches": 0,
+          "state": [
+            20445,
+            1,
+            0,
+            1175590790
+          ],
+          "expected_state": [
+            20445,
+            1,
+            0,
+            1175590790
+          ],
+          "rounds": 337,
+          "gpu_and_copy_ms": 23.221499999635853,
+          "classify_ms": 8.18740000249818
+        },
+        {
+          "round": 1,
+          "order": [
+            "gpu",
+            "cpu"
+          ],
+          "gpu_ms": 30.30600000056438,
+          "cpu_build_ms": 1.3897,
+          "cpu_ms": 2.3663,
+          "lookup_mismatches": 0,
+          "state": [
+            20445,
+            1,
+            0,
+            1175590790
+          ],
+          "expected_state": [
+            20445,
+            1,
+            0,
+            1175590790
+          ],
+          "rounds": 337,
+          "gpu_and_copy_ms": 22.151900004246272,
+          "classify_ms": 8.15409999631811
+        },
+        {
+          "round": 2,
+          "order": [
+            "cpu",
+            "gpu"
+          ],
+          "cpu_build_ms": 0.8688,
+          "cpu_ms": 1.806,
+          "gpu_ms": 30.285600005299784,
+          "lookup_mismatches": 0,
+          "state": [
+            20445,
+            1,
+            0,
+            1175590790
+          ],
+          "expected_state": [
+            20445,
+            1,
+            0,
+            1175590790
+          ],
+          "rounds": 337,
+          "gpu_and_copy_ms": 22.042200012947433,
+          "classify_ms": 8.243399992352352
+        },
+        {
+          "round": 3,
+          "order": [
+            "gpu",
+            "cpu"
+          ],
+          "gpu_ms": 29.65799999947194,
+          "cpu_build_ms": 1.2604,
+          "cpu_ms": 2.1846,
+          "lookup_mismatches": 0,
+          "state": [
+            20445,
+            1,
+            0,
+            1175590790
+          ],
+          "expected_state": [
+            20445,
+            1,
+            0,
+            1175590790
+          ],
+          "rounds": 337,
+          "gpu_and_copy_ms": 21.522600000025705,
+          "classify_ms": 8.135399999446236
+        },
+        {
+          "round": 4,
+          "order": [
+            "cpu",
+            "gpu"
+          ],
+          "cpu_build_ms": 1.0364,
+          "cpu_ms": 1.9531,
+          "gpu_ms": 29.954199999338016,
+          "lookup_mismatches": 0,
+          "state": [
+            20445,
+            1,
+            0,
+            1175590790
+          ],
+          "expected_state": [
+            20445,
+            1,
+            0,
+            1175590790
+          ],
+          "rounds": 337,
+          "gpu_and_copy_ms": 21.960599988233298,
+          "classify_ms": 7.993600011104718
+        },
+        {
+          "round": 5,
+          "order": [
+            "gpu",
+            "cpu"
+          ],
+          "gpu_ms": 28.661800010013394,
+          "cpu_build_ms": 1.2397,
+          "cpu_ms": 2.1617,
+          "lookup_mismatches": 0,
+          "state": [
+            20445,
+            1,
+            0,
+            1175590790
+          ],
+          "expected_state": [
+            20445,
+            1,
+            0,
+            1175590790
+          ],
+          "rounds": 337,
+          "gpu_and_copy_ms": 20.267900006729178,
+          "classify_ms": 8.393900003284216
+        }
+      ]
+    },
+    {
+      "window": "window-12",
+      "sha256": "87c5810b0577e81b23f43c31638b1c5a2b706ef1b4c0631ed4523a76b57ec348",
+      "shape": [
+        762,
+        758,
+        4
+      ],
+      "expansions": 250000,
+      "trace_hash": 203342003,
+      "transfer_in": 27727728,
+      "field_out": 9241536,
+      "samples": [
+        {
+          "round": 0,
+          "order": [
+            "cpu",
+            "gpu"
+          ],
+          "cpu_build_ms": 14.6266,
+          "cpu_ms": 22.7538,
+          "gpu_ms": 161.79239998746198,
+          "lookup_mismatches": 2066975,
+          "state": [
+            250000,
+            1,
+            0,
+            1149985808
+          ],
+          "expected_state": [
+            250000,
+            1,
+            0,
+            1149962223
+          ],
+          "rounds": 1678,
+          "gpu_and_copy_ms": 97.2159999946598,
+          "classify_ms": 64.57639999280218
+        },
+        {
+          "round": 1,
+          "order": [
+            "gpu",
+            "cpu"
+          ],
+          "gpu_ms": 184.0303000062704,
+          "cpu_build_ms": 14.2964,
+          "cpu_ms": 22.5404,
+          "lookup_mismatches": 2066975,
+          "state": [
+            250000,
+            1,
+            0,
+            1149985808
+          ],
+          "expected_state": [
+            250000,
+            1,
+            0,
+            1149962223
+          ],
+          "rounds": 1679,
+          "gpu_and_copy_ms": 129.39830000686925,
+          "classify_ms": 54.63199999940116
+        },
+        {
+          "round": 2,
+          "order": [
+            "cpu",
+            "gpu"
+          ],
+          "cpu_build_ms": 13.2402,
+          "cpu_ms": 21.2534,
+          "gpu_ms": 179.0703000006033,
+          "lookup_mismatches": 2066975,
+          "state": [
+            250000,
+            1,
+            0,
+            1149985808
+          ],
+          "expected_state": [
+            250000,
+            1,
+            0,
+            1149962223
+          ],
+          "rounds": 1675,
+          "gpu_and_copy_ms": 125.43549999827519,
+          "classify_ms": 53.63480000232812
+        },
+        {
+          "round": 3,
+          "order": [
+            "gpu",
+            "cpu"
+          ],
+          "gpu_ms": 182.09119999664836,
+          "cpu_build_ms": 13.7853,
+          "cpu_ms": 22.4752,
+          "lookup_mismatches": 2066975,
+          "state": [
+            250000,
+            1,
+            0,
+            1149985808
+          ],
+          "expected_state": [
+            250000,
+            1,
+            0,
+            1149962223
+          ],
+          "rounds": 1676,
+          "gpu_and_copy_ms": 127.98920000204816,
+          "classify_ms": 54.10199999460019
+        },
+        {
+          "round": 4,
+          "order": [
+            "cpu",
+            "gpu"
+          ],
+          "cpu_build_ms": 13.6042,
+          "cpu_ms": 22.0205,
+          "gpu_ms": 181.33079999824986,
+          "lookup_mismatches": 2066975,
+          "state": [
+            250000,
+            1,
+            0,
+            1149985808
+          ],
+          "expected_state": [
+            250000,
+            1,
+            0,
+            1149962223
+          ],
+          "rounds": 1679,
+          "gpu_and_copy_ms": 128.16659999953117,
+          "classify_ms": 53.164199998718686
+        },
+        {
+          "round": 5,
+          "order": [
+            "gpu",
+            "cpu"
+          ],
+          "gpu_ms": 185.07739999040496,
+          "cpu_build_ms": 13.8015,
+          "cpu_ms": 21.788,
+          "lookup_mismatches": 2066975,
+          "state": [
+            250000,
+            1,
+            0,
+            1149985808
+          ],
+          "expected_state": [
+            250000,
+            1,
+            0,
+            1149962223
+          ],
+          "rounds": 1678,
+          "gpu_and_copy_ms": 135.48509999236558,
+          "classify_ms": 49.59229999803938
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,306 @@
+{
+  "run": 45255958946,
+  "artifact": 14865156994,
+  "zip_sha256": "100b625b55bd8a4e853d78cea56e4e1ab9714a14a1f6280efa30bdb5e3234c5d",
+  "source_commits": {
+    "main": "5e8046bb4e5b0f4e67953258a3aa6b5fac5d1c3b",
+    "reader": "5d0fa82445ba9305a84554a79d1d2d0a1fcc6e86",
+    "overlay": "c9eb6a62b2b56078364a6b08d0814e84a2211d10"
+  },
+  "stages": [
+    "negotiate 1",
+    "negotiate 2",
+    "negotiate 3",
+    "negotiate 4",
+    "negotiate 5",
+    "negotiate 6",
+    "negotiate 7",
+    "negotiate 8",
+    "negotiate 9",
+    "negotiate 10",
+    "negotiate 11",
+    "negotiate 12",
+    "negotiate 13",
+    "negotiate 14",
+    "negotiate 15",
+    "negotiate 16",
+    "negotiate 17",
+    "settle",
+    "second chance",
+    "repair 0",
+    "repair 1",
+    "cleanup",
+    "last chance"
+  ],
+  "arms": {
+    "main": {
+      "native": [
+        609,
+        827
+      ],
+      "router": [
+        645,
+        867
+      ],
+      "expansions": 517951907,
+      "added_drc": 20,
+      "drc_types": {
+        "solder_mask_bridge": 9,
+        "clearance": 7,
+        "shorting_items": 2,
+        "hole_clearance": 2
+      },
+      "source_board_sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+      "dsn_sha256": "e08ec4b1a91c14f83d8a1e3632b4a5ecd3ceed556d01532d3f1f50a54c5937e1",
+      "exe_sha256": "1524dfcc03b27b969c19529f43c3e4017a64565c64ecdec9ce8fd0f216b4c746",
+      "ses_sha256": "712fbc3dc452c6cdb49063e95489d384052fdfd798dde1962470f1befc0c1cfd",
+      "victim_count": 30,
+      "per_stage_changed_edge_sets": {
+        "negotiate 1": 0,
+        "negotiate 2": 0,
+        "negotiate 3": 0,
+        "negotiate 4": 0,
+        "negotiate 5": 0,
+        "negotiate 6": 0,
+        "negotiate 7": 0,
+        "negotiate 8": 0,
+        "negotiate 9": 0,
+        "negotiate 10": 0,
+        "negotiate 11": 0,
+        "negotiate 12": 0,
+        "negotiate 13": 0,
+        "negotiate 14": 0,
+        "negotiate 15": 0,
+        "negotiate 16": 0,
+        "negotiate 17": 0,
+        "settle": 0,
+        "second chance": 0,
+        "repair 0": 0,
+        "repair 1": 0,
+        "cleanup": 0,
+        "last chance": 0
+      },
+      "native_gap_changes_vs_main": {}
+    },
+    "alias": {
+      "native": [
+        605,
+        827
+      ],
+      "router": [
+        609,
+        831
+      ],
+      "expansions": 502798015,
+      "added_drc": 17,
+      "drc_types": {
+        "solder_mask_bridge": 9,
+        "clearance": 6,
+        "shorting_items": 1,
+        "hole_clearance": 1
+      },
+      "source_board_sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+      "dsn_sha256": "e08ec4b1a91c14f83d8a1e3632b4a5ecd3ceed556d01532d3f1f50a54c5937e1",
+      "exe_sha256": "03a450d8c265a371c206a0bb2200d614f95814f427499bb0e99e8c67c6e66de5",
+      "ses_sha256": "aad609809d061b3853f7566f31e2f79c179ebf1c7ccf6ebd49fb9bdb954b25bb",
+      "victim_count": 31,
+      "per_stage_changed_edge_sets": {
+        "negotiate 1": 0,
+        "negotiate 2": 0,
+        "negotiate 3": 0,
+        "negotiate 4": 0,
+        "negotiate 5": 0,
+        "negotiate 6": 0,
+        "negotiate 7": 0,
+        "negotiate 8": 0,
+        "negotiate 9": 0,
+        "negotiate 10": 0,
+        "negotiate 11": 0,
+        "negotiate 12": 0,
+        "negotiate 13": 0,
+        "negotiate 14": 0,
+        "negotiate 15": 0,
+        "negotiate 16": 0,
+        "negotiate 17": 0,
+        "settle": 3,
+        "second chance": 4,
+        "repair 0": 15,
+        "repair 1": 15,
+        "cleanup": 24,
+        "last chance": 27
+      },
+      "native_gap_changes_vs_main": {
+        "/usb/ANT_433MHz": 1,
+        "WIFI_GPIO26": 1,
+        "FTDI_TXD": 1,
+        "/flash/FLASH_MOSI": 1,
+        "USB_FTDI_D-": 1,
+        "FTDI_nDTR": -1
+      }
+    },
+    "old-rank": {
+      "native": [
+        609,
+        827
+      ],
+      "router": [
+        613,
+        831
+      ],
+      "expansions": 510411709,
+      "added_drc": 20,
+      "drc_types": {
+        "solder_mask_bridge": 9,
+        "clearance": 7,
+        "shorting_items": 2,
+        "hole_clearance": 2
+      },
+      "source_board_sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+      "dsn_sha256": "e08ec4b1a91c14f83d8a1e3632b4a5ecd3ceed556d01532d3f1f50a54c5937e1",
+      "exe_sha256": "03a450d8c265a371c206a0bb2200d614f95814f427499bb0e99e8c67c6e66de5",
+      "ses_sha256": "712fbc3dc452c6cdb49063e95489d384052fdfd798dde1962470f1befc0c1cfd",
+      "victim_count": 30,
+      "per_stage_changed_edge_sets": {
+        "negotiate 1": 0,
+        "negotiate 2": 0,
+        "negotiate 3": 0,
+        "negotiate 4": 0,
+        "negotiate 5": 0,
+        "negotiate 6": 0,
+        "negotiate 7": 0,
+        "negotiate 8": 0,
+        "negotiate 9": 0,
+        "negotiate 10": 0,
+        "negotiate 11": 0,
+        "negotiate 12": 0,
+        "negotiate 13": 0,
+        "negotiate 14": 0,
+        "negotiate 15": 0,
+        "negotiate 16": 0,
+        "negotiate 17": 0,
+        "settle": 0,
+        "second chance": 0,
+        "repair 0": 0,
+        "repair 1": 0,
+        "cleanup": 0,
+        "last chance": 0
+      },
+      "native_gap_changes_vs_main": {}
+    },
+    "copper-tie": {
+      "native": [
+        609,
+        827
+      ],
+      "router": [
+        613,
+        831
+      ],
+      "expansions": 510411709,
+      "added_drc": 20,
+      "drc_types": {
+        "solder_mask_bridge": 9,
+        "clearance": 8,
+        "shorting_items": 1,
+        "hole_clearance": 2
+      },
+      "source_board_sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+      "dsn_sha256": "e08ec4b1a91c14f83d8a1e3632b4a5ecd3ceed556d01532d3f1f50a54c5937e1",
+      "exe_sha256": "03a450d8c265a371c206a0bb2200d614f95814f427499bb0e99e8c67c6e66de5",
+      "ses_sha256": "712fbc3dc452c6cdb49063e95489d384052fdfd798dde1962470f1befc0c1cfd",
+      "victim_count": 30,
+      "per_stage_changed_edge_sets": {
+        "negotiate 1": 0,
+        "negotiate 2": 0,
+        "negotiate 3": 0,
+        "negotiate 4": 0,
+        "negotiate 5": 0,
+        "negotiate 6": 0,
+        "negotiate 7": 0,
+        "negotiate 8": 0,
+        "negotiate 9": 0,
+        "negotiate 10": 0,
+        "negotiate 11": 0,
+        "negotiate 12": 0,
+        "negotiate 13": 0,
+        "negotiate 14": 0,
+        "negotiate 15": 0,
+        "negotiate 16": 0,
+        "negotiate 17": 0,
+        "settle": 0,
+        "second chance": 0,
+        "repair 0": 0,
+        "repair 1": 0,
+        "cleanup": 0,
+        "last chance": 0
+      },
+      "native_gap_changes_vs_main": {}
+    }
+  },
+  "per_net": {
+    "/flash/FLASH_MOSI": {
+      "native_gaps": {
+        "main": 0,
+        "alias": 1,
+        "old-rank": 0,
+        "copper-tie": 0
+      },
+      "first_reader_geometry_change": "repair 0"
+    },
+    "/usb/ANT_433MHz": {
+      "native_gaps": {
+        "main": 0,
+        "alias": 1,
+        "old-rank": 0,
+        "copper-tie": 0
+      },
+      "first_reader_geometry_change": "last chance"
+    },
+    "FTDI_TXD": {
+      "native_gaps": {
+        "main": 0,
+        "alias": 1,
+        "old-rank": 0,
+        "copper-tie": 0
+      },
+      "first_reader_geometry_change": "repair 0"
+    },
+    "FTDI_nDTR": {
+      "native_gaps": {
+        "main": 1,
+        "alias": 0,
+        "old-rank": 1,
+        "copper-tie": 1
+      },
+      "first_reader_geometry_change": "repair 0"
+    },
+    "USB_FTDI_D-": {
+      "native_gaps": {
+        "main": 0,
+        "alias": 1,
+        "old-rank": 0,
+        "copper-tie": 0
+      },
+      "first_reader_geometry_change": "last chance"
+    },
+    "WIFI_GPIO26": {
+      "native_gaps": {
+        "main": 0,
+        "alias": 1,
+        "old-rank": 0,
+        "copper-tie": 0
+      },
+      "first_reader_geometry_change": "repair 0"
+    }
+  },
+  "settle_geometry_differences": [
+    "BTN_L",
+    "SD_D1",
+    "+3V3"
+  ],
+  "screen": {
+    "candidate": "823bb9b9cb2d9576b0e9226e4ed28a73bccdd075",
+    "workflow": 45281565869,
+    "main": "d9d00429d893da8232681db2e41a2dee3b9ccc8f"
+  }
+}

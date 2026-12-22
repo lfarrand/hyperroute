@@ -1,0 +1,310 @@
+{
+ "original_build": "8f44be78",
+ "router_build": "3ba1c772",
+ "kicad_version": "10.0.9",
+ "pc": "in use",
+ "page_mode": "ordinary",
+ "threads": 8,
+ "sources": {
+  "ledger": "d59a3ce9449e472ba4c964393054fc19edf65c19",
+  "original": "8f44be781d3e04fe32ad25e6fffba49c25a7420b",
+  "candidate": "3ba1c772577ba9d5252943dc4ed1613e11ca8e79",
+  "live_tests": "e78ded9cb996621d8c2bfcec700c91e81009ce6e",
+  "updated_harness": "6bd1e648809cf3068a994ee67c43836a64460f3a"
+ },
+ "sha256": {
+  "original": "e06ffaaf2c17deca037576a86c7965419b6f4be48c65a357d7292e097a676c1b",
+  "candidate": "76a5b89b839daffe81b80dcacf4a2192c08a689872e5feb59684b5b3dbec99fe",
+  "live_router": "e378743788c94ee0d5a0f0e06f34f843f74cfc51e22e22150344b8708e4c289d",
+  "live_tests": "a74093a28c1a74e78117a9afaf0965acd3f88c45e5714ea7cf2b1ade45416bcd"
+ },
+ "controls_with_updated_harness": [
+  "ecc83-pp",
+  "complex_hierarchy",
+  "pic_programmer",
+  "StickHub",
+  "multichannel_mixer-unrouted",
+  "cap_chain",
+  "flat_hierarchy",
+  "lvds_converter_dualclk",
+  "qfn_csi_underpad_diff",
+  "qfn_diffpair_escape",
+  "qfn_interior_pads",
+  "qfn_underpad_coupling",
+  "sonde_u",
+  "splitflap_driver",
+  "video",
+  "glasgow_revC"
+ ],
+ "cold-planner": [
+  {
+   "board": "kit-dev-coldfire-xilinx_5213",
+   "connections": 534,
+   "routed": 534,
+   "new_violations": 0,
+   "vias": 359,
+   "workers": 8,
+   "expansions": 251654514,
+   "searches": 15586,
+   "open_by_net": {},
+   "ses_sha256": "4752d06027cb23f6d91a148acfe3aacddedd8c11cb68b6e6aa329a63796a0508",
+   "dsn_body_sha256": "29edd2bd42603112a2078475076cc2d99e81268722c2a8fb425fe32cb36edd6a"
+  }
+ ],
+ "default-demo": [
+  {
+   "board": "ecc83-pp",
+   "connections": 20,
+   "routed": 20,
+   "new_violations": 0,
+   "vias": 0,
+   "workers": 8,
+   "expansions": 51955,
+   "searches": 35,
+   "open_by_net": {},
+   "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+   "dsn_body_sha256": "bd702de0ac09856362d26ccdd5fd781f0f1678347978e17c22f1a06de1568c14"
+  },
+  {
+   "board": "complex_hierarchy",
+   "connections": 112,
+   "routed": 112,
+   "new_violations": 0,
+   "vias": 1,
+   "workers": 8,
+   "expansions": 1029658,
+   "searches": 551,
+   "open_by_net": {},
+   "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+   "dsn_body_sha256": "645f9c7c46b11ce8174227e078c03145a9ac32e2f06fa5e3231357150761338e"
+  },
+  {
+   "board": "pic_programmer",
+   "connections": 125,
+   "routed": 125,
+   "new_violations": 0,
+   "vias": 4,
+   "workers": 8,
+   "expansions": 3247439,
+   "searches": 1047,
+   "open_by_net": {},
+   "ses_sha256": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733",
+   "dsn_body_sha256": "c328c96a8b90b0b042b6f06075e5b1e28530268fcf3e78c4cd23928665be0f27"
+  },
+  {
+   "board": "StickHub",
+   "connections": 226,
+   "routed": 222,
+   "new_violations": 0,
+   "vias": 50,
+   "workers": 8,
+   "expansions": 8840897,
+   "searches": 3906,
+   "open_by_net": {
+    "/U7D-": 1,
+    "/U3D-": 1,
+    "+1V8": 2
+   },
+   "ses_sha256": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
+   "dsn_body_sha256": "1abc7bd21ee76c4df6cce63cfe61fb97c1ca9dff0f7649b0810707851d26f94d"
+  },
+  {
+   "board": "interf_u",
+   "connections": 200,
+   "routed": 198,
+   "new_violations": 0,
+   "vias": 86,
+   "workers": 8,
+   "expansions": 32889047,
+   "searches": 6062,
+   "open_by_net": {
+    "/PC-A5": 1,
+    "/DONE": 1
+   },
+   "ses_sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+   "dsn_body_sha256": "3218c0f30a8ab2a5052efd98fa25ff0c9061c1801631dc17b66072b2c587d541"
+  }
+ ],
+ "default-rules": [
+  {
+   "board": "pic_programmer-rules",
+   "connections": 125,
+   "routed": 125,
+   "new_violations": 0,
+   "vias": 2,
+   "workers": 8,
+   "expansions": 5326201,
+   "searches": 1787,
+   "open_by_net": {},
+   "ses_sha256": "8df55b210375a63a2b22f7dbde564f71b55ff933776d30484a3b9e4bb60f8289",
+   "dsn_body_sha256": "848fadfa1da6146b209ac6346bc64f0c7928ce2c866b31b31c31194db0fa0f7d"
+  },
+  {
+   "board": "complex_hierarchy-rules",
+   "connections": 112,
+   "routed": 112,
+   "new_violations": 0,
+   "vias": 1,
+   "workers": 8,
+   "expansions": 1095336,
+   "searches": 595,
+   "open_by_net": {},
+   "ses_sha256": "715b170fc31e3c19d047e1130ccd54b83c2654e483392d1c0f2b89b0e5613ee6",
+   "dsn_body_sha256": "cf9e6ed3d9cf2260650fe4a469e23347c8eb1fa1331d34efb620212d33f3ac19"
+  },
+  {
+   "board": "StickHub-rules",
+   "connections": 226,
+   "routed": 217,
+   "new_violations": 0,
+   "vias": 51,
+   "workers": 8,
+   "expansions": 7580273,
+   "searches": 4347,
+   "open_by_net": {
+    "+5V": 2,
+    "/U7D+": 1,
+    "/U1D-": 1,
+    "/U3D-": 1,
+    "/U2D-": 1,
+    "+1V8": 2,
+    "VIN": 1
+   },
+   "ses_sha256": "da9104cc298000d4909999d7d165eb6d8666addfd9aee80302fd4488a5390ae5",
+   "dsn_body_sha256": "6358ab03d446cf2e21525677fd81583c7369ae939ed270b007b55808fa62c483"
+  }
+ ],
+ "glasgow-control": [
+  {
+   "board": "glasgow_revC",
+   "connections": 811,
+   "routed": 742,
+   "new_violations": 0,
+   "vias": 278,
+   "workers": 8,
+   "expansions": 240400536,
+   "searches": 37499,
+   "open_by_net": {
+    "/SCL": 1,
+    "/SDA": 1,
+    "+3V3": 5,
+    "/IO_Banks/U5": 1,
+    "/CLKREF": 1,
+    "/RD": 1,
+    "/WR": 1,
+    "/CLKIF": 1,
+    "/D2": 1,
+    "/D3": 1,
+    "/D6": 1,
+    "/FLAGB": 1,
+    "/~{ALERT}": 1,
+    "/OE": 1,
+    "/FLAGD": 1,
+    "/LED_ACT": 1,
+    "/IO_Banks/U2": 1,
+    "/IO_Banks/DB3": 1,
+    "/IO_Banks/VIOB": 1,
+    "/IO_Banks/IO_Buffer_B/X1": 1,
+    "/IO_Banks/DB1": 1,
+    "/IO_Banks/DA5": 1,
+    "/IO_Banks/DA2": 1,
+    "/IO_Banks/QA7": 1,
+    "/IO_Banks/QA4": 1,
+    "/IO_Banks/Z1_N": 1,
+    "/IO_Banks/Z1_P": 1,
+    "/GNDPLL1": 2,
+    "/VCCPLL1": 3,
+    "/IO_Banks/DA0": 1,
+    "/IO_Banks/DA1": 1,
+    "/IO_Banks/QB1": 1,
+    "/IO_Banks/Z4_N": 1,
+    "+1V2": 15,
+    "/IO_Banks/Z5_N": 1,
+    "/IO_Banks/VIO_AUX": 4,
+    "/IO_Banks/U3": 1,
+    "/IO_Banks/QB4": 1,
+    "/IO_Banks/Z7_P": 1,
+    "/IO_Banks/U1": 1,
+    "/IO_Banks/DB2": 1,
+    "/VCCPLL0": 3,
+    "/IO_Banks/IO_Buffer_B/Y2": 1
+   },
+   "ses_sha256": "fa311889f0d0b6b5b852e33af1d02ddff2394e68eb6bf2c700386507380b95ad",
+   "dsn_body_sha256": "7a83e5646957ef104bf96d61d31f1690f4ee9f67a34926f6332483b8571ac086"
+  }
+ ],
+ "det-default-demo": {
+  "rows": [
+   {
+    "board": "complex_hierarchy",
+    "ok": true,
+    "sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+    "connections_routed": 112,
+    "expansions": 1029658,
+    "searches": 551
+   },
+   {
+    "board": "ecc83-pp",
+    "ok": true,
+    "sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+    "connections_routed": 20,
+    "expansions": 51955,
+    "searches": 35
+   },
+   {
+    "board": "interf_u",
+    "ok": true,
+    "sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+    "connections_routed": 198,
+    "expansions": 32889047,
+    "searches": 6062
+   },
+   {
+    "board": "pic_programmer",
+    "ok": true,
+    "sha256": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733",
+    "connections_routed": 125,
+    "expansions": 3247439,
+    "searches": 1047
+   },
+   {
+    "board": "StickHub",
+    "ok": true,
+    "sha256": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
+    "connections_routed": 222,
+    "expansions": 8840897,
+    "searches": 3906
+   }
+  ],
+  "failures": []
+ },
+ "det-default-rules": {
+  "rows": [
+   {
+    "board": "complex_hierarchy-rules",
+    "ok": true,
+    "sha256": "715b170fc31e3c19d047e1130ccd54b83c2654e483392d1c0f2b89b0e5613ee6",
+    "connections_routed": 112,
+    "expansions": 1095336,
+    "searches": 595
+   },
+   {
+    "board": "pic_programmer-rules",
+    "ok": true,
+    "sha256": "8df55b210375a63a2b22f7dbde564f71b55ff933776d30484a3b9e4bb60f8289",
+    "connections_routed": 125,
+    "expansions": 5326201,
+    "searches": 1787
+   },
+   {
+    "board": "StickHub-rules",
+    "ok": true,
+    "sha256": "da9104cc298000d4909999d7d165eb6d8666addfd9aee80302fd4488a5390ae5",
+    "connections_routed": 217,
+    "expansions": 7580273,
+    "searches": 4347
+   }
+  ],
+  "failures": []
+ }
+}

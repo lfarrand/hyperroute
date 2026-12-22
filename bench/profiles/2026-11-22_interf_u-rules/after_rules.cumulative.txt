@@ -1,0 +1,29 @@
+Total: 3470 samples
+       4   0.1%   0.1%     3261  94.0% kr::grid_router::GridRouter::route_connection
+    1072  30.9%  31.0%     3210  92.5% kr::grid_router::GridRouter::search_window
+     412  11.9%  46.9%      681  19.6% kr::detail::RadixHeap::pop
+     189   5.4%  61.8%      262   7.6% kr::grid_router::GridRouter::via_check
+     130   3.7%  65.5%      238   6.9% kr::grid_router::GridRouter::class_occupancy
+     169   4.9%  70.4%      210   6.1% kr::grid_router::GridRouter::class_edge_ok
+      82   2.4%  72.7%      198   5.7% kr::detail::RadixHeap::push
+       0   0.0%  72.7%      130   3.7% kr::grid_router::GridRouter::stamp_net
+      80   2.3%  75.0%      103   3.0% kr::grid_router::GridRouter::class_disk_ok
+      58   1.7%  76.7%      101   2.9% kr::grid_router::GridRouter::occupancy
+      37   1.1%  83.9%       71   2.0% kr::grid_router::GridRouter::stamp_net::{lambda#1}::operator
+      37   1.1%  87.0%       43   1.2% kr::grid_router::GridRouter::edge_blocker
+       1   0.0%  88.9%       38   1.1% kr::grid_router::GridRouter::exact_blocker
+      12   0.3%  90.4%       31   0.9% kr::grid_router::GridRouter::static_ok (inline)
+      17   0.5%  92.5%       21   0.6% kr::grid_router::GridRouter::search_window (inline)
+       1   0.0%  95.9%       12   0.3% kr::grid_router::GridRouter::exact_ok
+      11   0.3%  96.5%       11   0.3% kr::grid_router::GridRouter::cell_static_ok (inline)
+       2   0.1%  96.7%        9   0.3% kr::Board::inside_outline
+       5   0.1%  96.9%        9   0.3% kr::grid_router::GridRouter::occupancy_exact
+       7   0.2%  97.6%        7   0.2% kr::grid_router::GridRouter::stamp_net (inline)
+       7   0.2%  97.8%        7   0.2% kr::point_in_polygon
+       1   0.0%  98.8%        4   0.1% kr::grid_router::GridRouter::exact_blocker (inline)
+       0   0.0%  98.8%        4   0.1% kr::segment_closer_than
+       1   0.0%  99.3%        2   0.1% kr::grid_router::GridRouter::exact_ok (inline)
+       0   0.0%  99.8%        1   0.0% kr::grid_router::GridRouter::edge_blocker (inline)
+       0   0.0%  99.8%        1   0.0% kr::grid_router::GridRouter::occupancy_exact (inline)
+       1   0.0%  99.8%        1   0.0% kr::grid_router::GridRouter::route_connection (inline)
+       1   0.0%  99.9%        1   0.0% kr::point_in_polygon (inline)

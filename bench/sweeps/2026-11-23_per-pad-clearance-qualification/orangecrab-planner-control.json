@@ -1,0 +1,165 @@
+{
+  "board": "orangecrab_ext_pll",
+  "control_commit": "95574227d20cfbbda0810b9f8bbf12538c22bdce",
+  "candidate_observation": "native pad-floor export inspection only; candidate planner-on routing unmeasured",
+  "pad_uuid": "448985f5-8c7f-449c-8c42-b3fbafd36487",
+  "override_record": "(constant HR_PAD_V1_448985f5-8c7f-449c-8c42-b3fbafd36487 \"(375 - (circle 5 750 137427 -97425))\")",
+  "planner_off_windows": {
+    "native_routed": 494,
+    "native_total": 735,
+    "new_drc": 0,
+    "expansions": 256191093
+  },
+  "planner_on_windows": {
+    "native_score": {
+      "connections": 735,
+      "routed": 478,
+      "unconnected": 257,
+      "percent": 65.03,
+      "off_board": 0
+    },
+    "router_routed": 502,
+    "router_total": 760,
+    "expansions": 197657761,
+    "new_drc": 4,
+    "gone_drc": 0,
+    "reports": [
+      {
+        "description": "Clearance violation (pad clearance 0.3750 mm; actual 0.3492 mm)",
+        "items": [
+          {
+            "description": "Pad [<no net>] of FID1 on B.Cu",
+            "pos": {
+              "x": 137.427,
+              "y": 97.425
+            },
+            "uuid": "448985f5-8c7f-449c-8c42-b3fbafd36487"
+          },
+          {
+            "description": "Track [P3.3V] on B.Cu, length 0.9000 mm",
+            "pos": {
+              "x": 135.75,
+              "y": 97.15
+            },
+            "uuid": "7d483bec-2ff8-43b7-850c-b4146ed52b2a"
+          }
+        ],
+        "severity": "error",
+        "type": "clearance"
+      },
+      {
+        "description": "Clearance violation (pad clearance 0.3750 mm; actual 0.2689 mm)",
+        "items": [
+          {
+            "description": "Pad [<no net>] of FID1 on B.Cu",
+            "pos": {
+              "x": 137.427,
+              "y": 97.425
+            },
+            "uuid": "448985f5-8c7f-449c-8c42-b3fbafd36487"
+          },
+          {
+            "description": "Track [P3.3V] on B.Cu, length 1.1314 mm",
+            "pos": {
+              "x": 136.65,
+              "y": 97.15
+            },
+            "uuid": "717b4bf2-500e-4133-b402-214d31bfbfc1"
+          }
+        ],
+        "severity": "error",
+        "type": "clearance"
+      },
+      {
+        "description": "Rear solder mask aperture bridges items with different nets",
+        "items": [
+          {
+            "description": "Track [P3.3V] on B.Cu, length 1.1314 mm",
+            "pos": {
+              "x": 136.65,
+              "y": 97.15
+            },
+            "uuid": "717b4bf2-500e-4133-b402-214d31bfbfc1"
+          },
+          {
+            "description": "Pad [<no net>] of FID1 on B.Cu",
+            "pos": {
+              "x": 137.427,
+              "y": 97.425
+            },
+            "uuid": "448985f5-8c7f-449c-8c42-b3fbafd36487"
+          }
+        ],
+        "severity": "error",
+        "type": "solder_mask_bridge"
+      },
+      {
+        "description": "Rear solder mask aperture bridges items with different nets",
+        "items": [
+          {
+            "description": "Track [P3.3V] on B.Cu, length 0.9000 mm",
+            "pos": {
+              "x": 135.75,
+              "y": 97.15
+            },
+            "uuid": "7d483bec-2ff8-43b7-850c-b4146ed52b2a"
+          },
+          {
+            "description": "Pad [<no net>] of FID1 on B.Cu",
+            "pos": {
+              "x": 137.427,
+              "y": 97.425
+            },
+            "uuid": "448985f5-8c7f-449c-8c42-b3fbafd36487"
+          }
+        ],
+        "severity": "error",
+        "type": "solder_mask_bridge"
+      }
+    ],
+    "tracks_nm": {
+      "7d483bec-2ff8-43b7-850c-b4146ed52b2a": [
+        "PCB_TRACK",
+        "P3.3V",
+        "B.Cu",
+        200000,
+        [
+          [
+            135750000,
+            97150000
+          ],
+          [
+            136650000,
+            97150000
+          ]
+        ]
+      ],
+      "717b4bf2-500e-4133-b402-214d31bfbfc1": [
+        "PCB_TRACK",
+        "P3.3V",
+        "B.Cu",
+        200000,
+        [
+          [
+            136650000,
+            97150000
+          ],
+          [
+            137450000,
+            96350000
+          ]
+        ]
+      ]
+    }
+  },
+  "windows_source": "D:\\hr-item29-9557422-20261123-191858",
+  "hashes": {
+    ".kicad_pcb": "3e0dc1648738ebb7670039642ce23e45dd0d2908891384c1d18b15fcc562a5e6",
+    ".routed.kicad_pcb": "a833d21d8e51c56898d7d31fb13ddffa68a415e5411c0378cfbd6db466a15781",
+    ".routed.drc.json": "573467d088393733434562dca8e5ea99b09d15899e3393548bac15fb92b8316d",
+    ".unrouted.drc.json": "0d46a63ca2f4d92c16437cc96e35582e39a96af6487ec189fa074bc5bf882b10",
+    ".dsn": "d414993dfe448919c4e3574dd13667c572776a085f6ee60cd9a52efe7a58590f",
+    ".ses": "dc0c28c07f3ab2f7b376e648b730a3e2ca10f87c3c7ab55f812687927b73a303",
+    ".route.json": "58048e9de990fea99910b2772c727458789e0d73ee0d668c1620b2c3d949454f"
+  }
+}

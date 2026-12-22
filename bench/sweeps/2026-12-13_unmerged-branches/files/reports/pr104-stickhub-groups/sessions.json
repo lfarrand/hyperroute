@@ -1,0 +1,84 @@
+{
+  "head_with_ci_filenames_sha256": "de454fd3344ce5189e228efa5ba26258d7a22607ffc5c113e91ae991568a211a",
+  "protected-pair": {
+    "session_sha256": "5c56f1b9b0287bc5ac7c319f9afba5bf47899739a558a71942d98775aecf35bf",
+    "copper_items": 576,
+    "same_native_copper": true,
+    "violations": {
+      "clearance": 1,
+      "lib_footprint_issues": 94
+    },
+    "errors": [
+      {
+        "description": "Clearance violation ( clearance 0.1500 mm; actual 0.1323 mm)",
+        "items": [
+          {
+            "description": "Via [/U1D-] on F.Cu - B.Cu",
+            "pos": {
+              "x": 152.6496,
+              "y": 100.3214
+            },
+            "uuid": "b05c0047-9f09-4253-8d35-a091598cd593"
+          },
+          {
+            "description": "Track [+5V] on F.Cu, length 0.6061 mm",
+            "pos": {
+              "x": 152.5067,
+              "y": 99.5357
+            },
+            "uuid": "b689fe2f-938d-4191-9b19-eb4bb31f9538"
+          }
+        ],
+        "severity": "error",
+        "type": "clearance"
+      }
+    ],
+    "native_routed": 222,
+    "open_pairs": [
+      [
+        "Pad 3 [/U7D+] of J8 on F.Cu",
+        "Pad 38 [/U7D+] of U1 on B.Cu"
+      ],
+      [
+        "Pad 11 [/U4D-] of U1 on B.Cu",
+        "Pad 2 [/U4D-] of J5 on F.Cu"
+      ],
+      [
+        "Pad 1 [+1V8] of C13 on B.Cu",
+        "Pad 28 [+1V8] of U1 on B.Cu"
+      ],
+      [
+        "Pad 25 [+1V8] of U1 on B.Cu",
+        "Pad 28 [+1V8] of U1 on B.Cu"
+      ]
+    ]
+  },
+  "protected-pair-shift-5V": {
+    "session_sha256": "ced468c82729e7dbaea257493617d661f855531f1bac22aa816d2678d2b71ec9",
+    "copper_items": 577,
+    "same_native_copper": true,
+    "violations": {
+      "lib_footprint_issues": 94
+    },
+    "errors": [],
+    "native_routed": 222,
+    "open_pairs": [
+      [
+        "Pad 3 [/U7D+] of J8 on F.Cu",
+        "Pad 38 [/U7D+] of U1 on B.Cu"
+      ],
+      [
+        "Pad 11 [/U4D-] of U1 on B.Cu",
+        "Pad 2 [/U4D-] of J5 on F.Cu"
+      ],
+      [
+        "Pad 1 [+1V8] of C13 on B.Cu",
+        "Pad 28 [+1V8] of U1 on B.Cu"
+      ],
+      [
+        "Pad 25 [+1V8] of U1 on B.Cu",
+        "Pad 28 [+1V8] of U1 on B.Cu"
+      ]
+    ]
+  }
+}

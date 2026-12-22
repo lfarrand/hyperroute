@@ -1,0 +1,7 @@
+board	4	44	1
+net	GND	0	11	1
+net	SIG1	0	6	0
+net	SIG2	0	9	0
+net	VCC	0	13	0
+net	XI	0	3	0
+net	XO	0	2	0

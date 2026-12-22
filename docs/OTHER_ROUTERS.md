@@ -1,0 +1,372 @@
+# Comparing with other autorouters
+
+`tools/bench.py` runs any number of routers on the same boards, under the same time cap, and
+scores them all the same way. Each board is stripped of tracks, vias and pours, routed,
+brought back into KiCad and judged by KiCad:
+
+- **routed**: the stripped board's unrouted connections minus those left on the routed
+  board, both counted by KiCad's connectivity (pcbnew).
+- **new DRC violations**: `kicad-cli pcb drc` violations on the routed board that the
+  stripped board didn't have, matched by identity, using the project's own `.kicad_pro` and
+  `.kicad_dru` rules. A router that routes more but breaks DRC hasn't won.
+- **time**: wall-clock time of the router process alone (JVM or Python start-up included,
+  KiCad export, import and DRC excluded).
+- **vias** and **track (mm)**: counted on the routed board.
+
+The latest results are in [BENCHMARKS.md](BENCHMARKS.md#comparison-with-other-autorouters)
+and, per version, in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
+
+## The alternatives
+
+| router | licence | how it runs | input / output | benchmarked |
+|---|---|---|---|---|
+| [Freerouting](https://github.com/freerouting/freerouting) | GPL-3.0 | Java jar (2.5 needs Java 25), headless CLI | DSN → SES | yes |
+| [fastroute](https://github.com/parisxmas/fastroute) | GPL-3.0 | Rust port of Freerouting, CLI | DSN → SES | yes |
+| [AutoRoute](https://github.com/pingpongshow/AutoRoute) | MIT | Rust negotiated-congestion router, CLI | DSN → SES | yes |
+| [KiCad Routing Tools](https://github.com/drandyhaas/KiCadRoutingTools) (KRT) | MIT | Python with a Rust A* core | `.kicad_pcb` → `.kicad_pcb` | yes |
+| [pcb-routing](https://github.com/9thAxis/pcb-routing) | MIT or Apache-2.0 | Rust negotiated-congestion grid router, driven by its Python KiCad bridge | `.kicad_pcb` → `.kicad_pcb` | yes |
+| [tscircuit autorouter](https://github.com/tscircuit/tscircuit-autorouter) (`@tscircuit/capacity-autorouter`) | MIT | JavaScript library, a pipeline of solvers over hypergraphs; reads its own SimpleRouteJson | DSN → SES through this repository's bridge (`tools/tscircuit_bridge.py`) | yes, from npm |
+| [TraceMaker](https://github.com/DingoOz/TraceMaker) | GPL-3.0 | C++20 lattice router with rip-up chains, a relaxed-clearance rescue and optional CUDA/Metal cost fields; built here for the processor only | `.kicad_pcb` → `.kicad_pcb` | yes, since 2026-11-29 |
+| [gpuroute](https://github.com/mikehoyer/gpuroute) | MIT | PathFinder router with C++, CUDA, and ROCm HIP cores and a Python KiCad JSON exporter and importer | `.kicad_pcb` → `.kicad_pcb` | yes, since 2026-12-20 |
+| [route-rnd](http://www.repo.hu/projects/route-rnd/) | GPL | pcb-rnd's external router, tEDAx | via pcb-rnd | no: see below |
+| [OrthoRoute](https://github.com/bbenchoff/OrthoRoute) | MIT | GPU PathFinder (CUDA or Metal; `--cpu-only` exists) | `.ORP` → `.ORS` via a KiCad IPC plugin | no: see below |
+| [metalrouter](https://github.com/melihkarakelle/metalrouter) | MIT | Apple Metal GPU grid PathFinder (macOS / Apple Silicon, 2–8 layers), CLI | DSN → SES | no: see below |
+| [Sprocket](https://github.com/spikonado/sprocket) | FSL-1.1 (Apache-2.0 future) | AI hardware agent with desktop, CLI and server modes; writes KiCad 10.99 (`20261031`) boards | agent session | no: see below |
+| [Backplane](https://github.com/BackplaneWorks/Backplane) | MIT workspace (GPL-3.0 KiCad fork) | AI hardware workspace over a forked KiCad 10.99 IPC server | agent session | no: see below |
+| [Cathode](https://cathode.ai) | commercial (GPL-3.0 KiCad 10.99 component) | desktop app (macOS, Windows, Linux beta) connected to hosted `Cathode Pro` / `Lite` models; no headless CLI | `.kicad_sch` + `.kicad_pcb` (`20261031` → `20260206` via `kicad-cli pcb downgrade`) | no: see below |
+| [Placemate](https://placemate.io/) | proprietary | KiCad 10 or Altium | board → offline HTML assembly guide | no routing result |
+| [DeepPCB](https://deeppcb.ai) | commercial | cloud service, KiCad plugin | uploads the board | no: needs an account |
+| [Quilter](https://www.quilter.ai) | commercial | cloud service | uploads the board | no: needs an account |
+| TopoR, Allegro/Specctra, Altium | commercial | desktop, mostly Windows | own formats or DSN | no: licences |
+
+Not benchmarked here:
+
+- **Sprocket and Backplane** (reviewed 2026-12-20 from
+  [`mgwalkerjr95/ai-pcb-layout-boards`](https://github.com/mgwalkerjr95/ai-pcb-layout-boards)):
+  agent-driven design products rather than deterministic single-command batch autorouters. Sprocket
+  uses the Functional Source License (`FSL-1.1`, source-available with competitive-use limits until
+  its Apache-2.0 conversion date); Backplane combines an MIT Rust workspace with a GPL-3.0-or-later
+  KiCad fork. Both exported KiCad 10.99 (`(version 20261031)`) files requiring
+  `kicad-cli pcb downgrade` before KiCad 10.0 checks.
+- **Cathode** ([`cathode.ai`](https://cathode.ai), Cathode Labs, Inc.; reviewed 2026-12-20, see
+  [`docs/research/cathode-2026-12-20/NOTES.md`](research/cathode-2026-12-20/NOTES.md)): commercial
+  desktop schematic and PCB editor (`0.1.1185` tested in `ai-pcb-layout-boards`; live installer
+  `0.1.1577` observed 2026-12-20 for Windows x64 and macOS arm64, plus a Linux x64 AppImage). It
+  embeds a modified KiCad 10.99 desktop component (corresponding source offered under GPL-3.0-or-later
+  at `https://cathode.ai/api/desktop-source`) and sends AI agent requests through its hosted gateway
+  (`Hobby` `$24/month`, `Pro` `$100/month`, `Teams & Enterprise` custom; no headless batch CLI). Under
+  its consumer terms (`2026-11-18`), hosted chats and opened project files may be retained for
+  evaluation and model training without a fixed expiration. On `ai-pcb-layout-boards` (`0` DRC and
+  `0` opens on both runs after `kicad-cli pcb downgrade` from `20261031` to `20260206`), `Cathode Pro`
+  finished `buck` in `7.7 min` (`$2.39` reported Pro credit estimate, `85` segments, `29` vias with
+  `0` vias on `/SW`, `5` priority-nested and multilayer zones; switching-loop inductance and `5 A`
+  temperature rise were not simulated) and `iox32` in `11.7 min` (`$3.75`, `449` segments, `35` vias,
+  `2` ground zones, `954.4 mm` track length — the longest of the ten runs, trading wirelength for 32
+  collinear channel-ordered LEDs). Clean-room deterministic capabilities inspired by those artifacts
+  are tracked in Phase Z (plan items 192 to 198).
+- **Placemate** (Fermium GmbH, [checked on 2026-12-21](research/placemate-2026-12-21/NOTES.md))
+  guides manual assembly of a finished board. Version `1.0.0` supports KiCad 10.0 or later on Windows, macOS and Linux.
+  Altium Designer 26, Altium Develop and the CLI require Windows.
+  The guide shows parts, pin marks and assembly progress in one offline HTML file.
+  The [terms](https://placemate.io/terms/) give one person a perpetual USD 25 license for both editors.
+
+  Readers need no license. Fermium states that the full product needs no server.
+  The [trial](https://placemate.io/privacy/) needs a key.
+  The EuroC and Cynthion demos give no routing result. We exclude Placemate from the router benchmark.
+  Phase AA covers independent assembly checks in items 199 to 201.
+- **route-rnd**: the Ubuntu packages (pcb-rnd 3.1.4, route-rnd 0.9.2) can't read KiCad 10
+  boards ("unexpected layout version number"). pcb-rnd's DSN import loads the board with
+  broken padstacks, and route-rnd then routes nothing.
+- **OrthoRoute**: it reads a `.ORP` file that only its plugin inside a running KiCad 10
+  GUI (IPC API) can export, and its author describes it as a router for large, regular
+  backplanes and BGA escapes, not a general-purpose one.
+- **metalrouter** ([`melihkarakelle/metalrouter`](https://github.com/melihkarakelle/metalrouter),
+  MIT): Apple Metal GPU grid PathFinder (`DSN → SES`, 2–8 layers) requiring macOS / Apple Silicon,
+  so it cannot run on Linux CI or Lee's Windows PC. Uses non-deterministic multi-try `--tries N`
+  runs (`44–59 s`/try on a 272-connection 4-layer board on Apple M4), 3-level hierarchical shared
+  plane-via fanout (`--plane-share`), and post-negotiation soft via renegotiation (`2.5×` / `1.6×`
+  via cost). Clean-room ideas audited on 2026-12-15 feed into plan items 17/68 (`--plane-share`),
+  79 (segmented `(min,+)` horizontal prefix scan adapted to Zen 5 AVX-512), and 87 (`2.5×`/`1.6×`
+  soft via renegotiation).
+- **Cloud and commercial routers**: they need an account or a licence. Uploading boards to a
+  cloud service is a choice for the board's owner.
+- **TopoR** (Eremex; commercial, Windows) was read, not run, on 2026-11-23: how it works, its
+  features against HyperRoute's and the gaps are in [TOPOR_COMPARISON.md](TOPOR_COMPARISON.md).
+  It is a topological router: it fixes each wire's path between obstacles first and computes
+  any-angle geometry with arcs afterwards. It reads a KiCad DSN and writes a session, so it
+  could be scored here; that page says what running it would need. Every figure of its speed
+  and quality found is the vendor's.
+
+## USB-C hub comparison on December 22, 2026
+
+The [new study](https://github.com/mgwalkerjr95/ai-pcb-layout-boards/blob/68bce44b810a97944a72cc6066d5031468976ae1/pd-hub/opus-5.6/RESULTS.md)
+adds one Claude Opus 5.6 run at high effort in KiCad 10.0.8.
+The author reports that Opus abandoned Freerouting and used its own Python router.
+The earlier Astra 6.3 run at high effort used its own C++ router.
+Each model designed its own circuit from the same prompt.
+
+| Upstream design | Footprints | Board vias | Via traversals on 20 fast paths | Worst planar mismatch | Gerber opens / shorts | Failed geometry categories |
+|---|---:|---:|---:|---:|---:|---:|
+| Opus 5.6 | 329 | 1,394 | 24 | 0.166 mm | 0 / 0 | 2 |
+| Astra 6.3 | 305 | 841 | 48 | 0.561 mm | 0 / 0 | 2 |
+
+The [source checks](research/ai-pcb-layout-boards-2026-12-22/NOTES.md) cover the saved copper and the published results.
+The author reports one run per design and no hardware tests.
+These results give no comparison of router speed. Item 184 keeps the original 23 layouts.
+
+## Running the comparison
+
+**On every build of `main`** (since 2026-11-22) the `benchmark` workflow
+(`.github/workflows/benchmark.yml`) runs the two commands below on GitHub runners, one job per
+router side by side, and a last job joins their results (`tools/bench.py --merge`) into one
+table in its log and on the run's summary page (Actions, benchmark, the run). It gates nothing
+and files nothing in `bench/history/`. Each router has a runner of its own, so the times rank
+the routers roughly; they are not the PC's. The jobs run other projects' newest code beside a checkout of this
+repository: their token can only read it and is not left on disk, and that they can read the
+source while they run is accepted (Lee, 2026-11-22). It can also be started by hand (Run workflow).
+
+Each merge to `main` queues a comparison. The table job runs `tools/benchmark_graph.py` on
+the two merged JSON files from that run. The `autorouter-comparison` artifact contains
+`summary.svg` and a table with the router versions, track counts and vias. Only a push to
+`main` can publish these two files to the `benchmark-results` branch. The publisher runs in
+a separate job without a source checkout. An older rerun cannot replace a newer result.
+
+The graph shows the revision that was tested. It stays at the previous result while a run
+is pending or if the comparison cannot be built. Each suite needs a HyperRoute score for
+every board and at least one competitor score. A missing result earns no connections.
+Read the number of scored boards with the DRC count. The graph sums the recorded times
+of **all attempts**, including failures and timeouts. A dash indicates a missing time.
+The detailed workflow table sums only the times of scored boards.
+
+What you need (Node and npm as well, for tscircuit; for TraceMaker CMake 3.28+, Ninja, GCC 13+ or Clang and the libraries its README lists, on Linux or macOS only; for gpuroute a C++17 compiler, `numpy`, and `pcbnew`, plus ROCm `hipcc` only for the optional HIP backend): KiCad 10 with its Python module (`pcbnew`) and `kicad-cli`, a build of this
+router, git, a Rust toolchain (`cargo`), `pip install numpy scipy shapely` for KiCad Routing
+Tools, and for Freerouting 2.5 a Java 25 runtime (`sudo apt install openjdk-25-jre-headless`;
+the jar is class file version 69). Both pcb-routing and gpuroute import `pcbnew` in their KiCad
+scripts: run `other_routers.py` with the Python that has `pcbnew` (`/usr/bin/python3` on Ubuntu),
+or `update` records them as failed with that reason.
+
+```bash
+python3 tools/other_routers.py update ~/routers
+python3 tools/bench.py --demos --route-timeout 1200 --json compare.json --md compare.md \
+  --router hyperroute=build/hyperroute --others ~/routers/routers.json
+```
+
+To install only `gpuroute` outside the repository (CPU backend by default, or opt-in ROCm HIP):
+
+```bash
+python3 tools/other_routers.py update ~/routers --only gpuroute
+python3 tools/other_routers.py update ~/routers --only gpuroute --releases
+python3 tools/other_routers.py update ~/routers --only gpuroute --gpuroute-backend hip
+python3 tools/other_routers.py update ~/routers --only gpuroute,gpuroute-hip
+python3 tools/bench.py --out bench-out --json gpuroute.json --route-timeout 1200 \
+  --others ~/routers/routers.json BOARD.kicad_pcb
+```
+
+Runs made one router at a time (`update DIR --only fastroute`, then `bench.py --json fastroute.json
+--others DIR/routers.json`) are joined into one table with
+`python3 tools/bench.py --merge hyperroute.json fastroute.json --md compare.md`.
+
+`update` never pins a version: every run fetches and builds the latest of each router.
+
+- Routers built from source (fastroute, AutoRoute, KiCad Routing Tools, pcb-routing, TraceMaker, gpuroute) are taken at the tip
+  of their default branch, the newest code there is. `--releases` takes their newest
+  `vX.Y.Z` tag instead.
+- Freerouting, run from its release jar, is taken at its newest release; pre-releases are
+  skipped.
+- `--only fastroute,krt,pcb-routing,gpuroute` updates a subset. `--gpuroute-backend hip` (or `--only gpuroute-hip`) builds the optional ROCm HIP library and writes a separate `gpuroute-hip` entry. A router that fails to fetch or build is left out
+  of the manifest with the reason, and the rest still run.
+
+`routers.json` holds each router's command template, version, backend, binary path, and binary
+SHA-256. `bench.py` writes a `provenance` object on every external router row in `--json` output.
+That object records `backend`, `binary_sha256`, sanitized stage commands, per-stage exit codes,
+`failed_stage`, active wrapper `shims`, any `format_downgrade`, and `zone_refill`. Java is `$KR_JAVA`
+if set, else the newest JDK under `/usr/lib/jvm`.
+
+You can also give any router by hand with `--router`, for example
+`--router "fastroute=/opt/fastroute -de {dsn} -do {ses} --max-time=1190"`.
+
+How routers are given:
+
+- `LABEL=` names the router's column; without it the label comes from the file name.
+- The `hyperroute` binary gets the project's rules as options and writes a JSON report.
+  Options after `--` go to it only.
+- A path ending in `.jar` runs as Freerouting, headless (`--gui.enabled=false -da`), with
+  `$KR_JAVA` (default `java`). The example above uses a template instead so it can pass
+  `--router.max_threads=0` (all cores; Freerouting's default is one less than the cores).
+- A **template** with `{dsn}` and `{ses}` runs any DSN → SES router. Its session is scored
+  whatever its exit code (AutoRoute exits 2 when it leaves something unrouted).
+- A template with `{pcb}` and `{pcb_out}` runs a router that reads and writes KiCad boards.
+  Pours it adds are refilled under the project's rules before scoring.
+- `--route-timeout` caps each router run. A router that keeps its best result on disk
+  (hyperroute with `--time-limit-s`, fastroute) is scored with what it had. Freerouting
+  writes its session only at the end, so a capped Freerouting run scores nothing. The same
+  holds for pcb-routing: its bridge has no time limit and writes the board when it has finished.
+- `--keep-pours` keeps copper pours; hyperroute is then told `--skip-net` for their nets.
+
+## Reading the results fairly
+
+- **gpuroute** ([`mikehoyer/gpuroute`](https://github.com/mikehoyer/gpuroute), MIT, added
+  2026-12-20) runs out of process through `tools/other_routers.py run-gpuroute` in three stages:
+  `export`, `route`, and `import`. Its default manifest entry builds and runs the deterministic
+  CPU core (`libgpuroute_cpu`). The ROCm HIP core (`libgpuroute_hip.so`) is opt-in through
+  `--gpuroute-backend hip` or `--only gpuroute-hip` and uses the separate label `gpuroute-hip`.
+  Because `gpuroute`'s KiCad bridge targets KiCad 7 to 9, the export and import stage wrapper
+  installs KiCad `10.0.9` compatibility shims on the loaded `pcbnew` module (`GetDoNotAllowZoneFills`,
+  `SetDoNotAllowZoneFills`, `GetLocalZoneConnection` on pads and footprints, two-argument
+  `GetBoardPolygonOutlines`, and null local clearance conversion to `0`) and lists every active
+  shim in `row["provenance"]["shims"]`. The import stage always passes `--no-drc --no-fill` to
+  `gpuroute`'s importer so `bench.py` refills zones and checks DRC in the common KiCad `10.0.9`
+  pipeline. If `gpuroute.route` exits non-zero after writing a valid `gpuroute-solution` file,
+  the wrapper still imports the partial copper for KiCad scoring and keeps the non-zero route
+  exit code in stage provenance. If any stage fails without usable output, `provenance.failed_stage`
+  names that stage (`export`, `route`, or `import`).
+
+- **tscircuit's row is the router and this repository's bridge together** (added 2026-11-22).
+  Its router does not read Specctra files, so `tools/tscircuit_bridge.py` hands it the board as
+  SimpleRouteJson and writes its traces back as a session. What that format has no place for
+  is lost on the way in: net-class clearances (one clearance for the board), pad shapes (every
+  pad and keepout is its bounding rectangle, so an oval or a turned pad is larger than it is),
+  and copper already on the board. KiCad's DRC still charges the router with every rule it was
+  not told. Its pipeline also returns traces only when it solves the whole board: a board it
+  gives up on scores nothing routed, where the other routers keep what they managed. It is
+  taken from npm at its newest release, not built from source (a source build fetches a dozen
+  further git repositories). First results, version 0.0.1154, 2026-11-22: on the cloud machine, ecc83-pp 20 of 20 in
+  1.6 s with 2 new DRC violations and StickHub not solved ("No path for /LED4"); in the
+  workflow's first whole run (pull request #71), 990 of 2875 over the 8 demos with 1807 new
+  DRC violations. How much of either figure is the bridge's rectangles and single clearance is
+  not known.
+
+- **TraceMaker** (added 2026-11-29) is built at the tip of its `main` with its own `cpu-only`
+  CMake preset (`macos-cpu` on a Mac), with its tests, Python module and `-Werror` turned off,
+  and run as `tracemaker route {pcb} -o {pcb_out} --time-total {time_limit}`: its defaults
+  apart from one time limit for the whole run. Those defaults include a rescue pass that routes
+  at reduced clearance (`--relax`) and moves the tracks back out to the board's rules; a result
+  is kept only if it is better. It has no native Windows build (its README says the Linux
+  release may run under WSL2, untested), so on Lee's PC it would need WSL2. It writes the
+  board when it finishes, so a run that the 1200 s cap stops scores nothing, as for
+  Freerouting and pcb-routing. The workflow's runner is Ubuntu 24.04 with GCC 14; TraceMaker's
+  own CI builds on Ubuntu 26.04 with GCC 15, so a build failure on the runner may be ours to fix.
+  With its default 8-variant portfolio on 8 threads (`--search-mem 4096` MB per search in each
+  concurrent variant), routing `video` (312 × 107 mm, 4 copper layers) exhausted the 16 GiB
+  hosted runner and terminated the runner VM on all six runs after `#131`, losing the seven
+  demos that had already finished ([diagnosis](../bench/sweeps/2026-12-13_e5-tracemaker-demos/README.md)).
+  `.github/workflows/benchmark.yml` therefore splits TraceMaker's demos job into three shards
+  (`small`, `coldfire`, `video`) and runs routing inside a memory-bounded systemd cgroup scope
+  (`OOMPolicy=continue`, reserving 2.5 GiB for the OS and runner) so a memory spike on one
+  board kills only the router process and `results table` still merges every router's rows.
+  Its licence is GPL-3.0: benchmarking it is fine, and any idea taken from it is written here
+  from scratch, as everything here is.
+- **What KRT does beyond routing**, feature by feature against HyperRoute, is in
+  [KRT_PARITY.md](KRT_PARITY.md) (Lee, 2026-11-23: HyperRoute is to support all of it). The
+  benchmark runs KRT's `py_router/autoroute.py`, its whole-board chain: planes, fanouts,
+  capacitor moves, differential pairs and route passes. 21 of the boards KRT ships are in
+  `bench/corpus/krt` ([BENCHMARKS.md](BENCHMARKS.md), "The KiCad Routing Tools boards"), and since
+  2026-11-23 the comparison on `main` routes them too, as a second suite: one job per router
+  and suite, one table per suite. Its first run (2026-11-23, run 45143482009) took under three
+  hours, the slowest job being fastroute's on the 21 boards; a router stopped by the cap on
+  many more of them could still run past a job's six hours, and is then named in the table as
+  having no result, as tscircuit was on that run when its runner was shut down.
+- Each router runs with its own defaults apart from the time cap and thread count. In
+  particular, **KRT applies its own fab-floor rules** (0.1 mm track and clearance on the demo
+  boards) and rewrites the net classes in its output project. Scored against the board's own
+  rules, which is what the designer asked for, most of its DRC violations are `track_width`
+  and `clearance` errors from that choice. It also pours a ground plane where it sees one.
+- Freerouting and fastroute neck tracks down at pins below the project's minimum track
+  width, which KiCad doesn't write into the DSN, so KiCad reports `track_width` errors.
+  hyperroute is given the project's minimums by the harness. fastroute's
+  `--router.min_trace_width_um` would avoid this, but the benchmark runs every router with its
+  defaults.
+- `kicad-cli` lists at most 199 violations of one type. A count that reaches it is a lower
+  bound, and the history page marks it with `+`.
+- Freerouting writes its session only when it finishes, so a run stopped at the cap scores
+  nothing. fastroute and hyperroute keep their best result so far.
+- **pcb-routing is run through its own KiCad bridge** (`tools/kicad_route.py` in its
+  repository) with that bridge's defaults: it reads the net classes from the board, adds
+  0.002 mm to every clearance for its grid, and refills zones itself. Its engine accepts at
+  most seven routing layers and refuses a board whose grid exceeds its `--max-states`; such a
+  board scores nothing. It lays the nets of an attempt one after another on one core and
+  uses threads only to run several attempts side by side; the bridge's default is one attempt,
+  so here it runs single-threaded, and its "same output at any thread count" follows from
+  that.
+- hyperroute is deterministic for a given build. fastroute's parallel mode is
+  deterministic for any thread count. Freerouting's optimiser isn't: run it more than once
+  if a difference looks small.
+- **fastroute late-2026 additions** ([`parisxmas/fastroute`](https://github.com/parisxmas/fastroute),
+  audited 2026-12-15): added `--live` (local browser live routing viewer), `--initial-session`
+  (session resume), `--tune` (length/skew tuning), `--pairs` (differential pairs),
+  `--no-neckdown-classes`, direct plane targeting / rippable plane vias / fixed zone-stitching
+  via equivalence, `--obstacle-zones=NET_OR_CLASS`, and existing-copper load normalization.
+  Clean-room HyperRoute items 85, 86, and additions to items 17, 65, 67, and 68 track the
+  corresponding capabilities without borrowing any GPL-3.0 code.
+- Times on a 2-core VM understate tools that scale with cores. All routers were given all
+  cores.
+
+## External end-to-end layout benchmark (`ai-pcb-layout-boards`)
+
+`tools/ai_layout_bench.py` evaluates HyperRoute on a user-supplied local checkout of
+`mgwalkerjr95/ai-pcb-layout-boards`. That repository states no licence (`license: null`). This
+repository copies no board, project, schematic, Gerber, or judge file from it.
+
+The adapter verifies that the checkout exists, holds the required judge scripts (`referee.py`,
+`same_rules_drc.py`, and `score.py`), and has a clean Git `HEAD` 40-character commit SHA. If the
+checkout is missing, not a Git repository, or dirty, the adapter stops with a non-zero exit code.
+Pass `--allow-unpinned` to run on a non-git or dirty checkout; the adapter records that flag in
+the JSON output. All work runs inside an isolated scratch directory outside `--checkout`. After
+all runs finish, the adapter re-hashes `--checkout` and fails if any file changed or appeared.
+
+### Track 1: `place-route-pour` (unplaced starting kits)
+
+Run HyperRoute (`--place missing --auto-planes`) and KiCad `10.0.9` zone refill on the three
+unplaced starting kits (`buck`, `iox32`, `nvme_bridge`):
+
+```bash
+python3 tools/ai_layout_bench.py \
+  --checkout /path/to/ai-pcb-layout-boards \
+  --track place-route-pour \
+  --router build/hyperroute \
+  --work-dir /path/to/scratch/prp \
+  --threads 16 \
+  --out /path/to/results/ai_layout_prp.json
+```
+
+### Track 2: `route-only` (stripped placed boards)
+
+Copy the 23 placed boards into scratch, strip tracks and vias while holding part placement fixed,
+route with HyperRoute, and refill zones in KiCad `10.0.9`:
+
+```bash
+python3 tools/ai_layout_bench.py \
+  --checkout /path/to/ai-pcb-layout-boards \
+  --track route-only \
+  --router build/hyperroute \
+  --work-dir /path/to/scratch/route-only \
+  --threads 16 \
+  --out /path/to/results/ai_layout_route_only.json
+```
+
+### Run both tracks and filter boards
+
+Use `--track all` to run both tracks in one deterministic report. Use `--boards LIST` (for example
+`--boards buck,iox32` or `--boards buck/start`) to run a subset:
+
+```bash
+python3 tools/ai_layout_bench.py \
+  --checkout /path/to/ai-pcb-layout-boards \
+  --track all \
+  --boards buck,iox32,nvme \
+  --router build/hyperroute \
+  --work-dir /path/to/scratch/all \
+  --out /path/to/results/ai_layout_all.json
+```
+
+### Recorded outputs
+
+For each board, the JSON output records:
+
+- Git commit SHA, clean or dirty state, sorted input file SHA-256 hashes, and output board SHA-256.
+- Sanitized stage commands, KiCad `10.0.9` version, and router expansion count and budget.
+- External `referee.py --finished`, `same_rules_drc.py` (filtered violations and excluded
+  categories), and `score.py` results.
+- Raw all-severity KiCad DRC categories alongside HyperRoute's new-DRC-by-identity check.
+- `kicad-cli pcb drc --schematic-parity` results whenever a companion `.kicad_sch` file exists.
+- Via count and total track length (`mm`) side by side for comparison against published runs.

@@ -1,0 +1,402 @@
+{
+ "note": "2-core cloud VM, KiCad 10.0.8, one run each, the two builds one after the other with other work running: the seconds are a screen. base = main fb846e3 (router source of 7f17d3c); new = item-10 branch.",
+ "same_routed_vias_track_drc": true,
+ "boards": {
+  "StickHub-rules": {
+   "base": {
+    "routed_kicad": 197,
+    "of": 226,
+    "route_seconds": 8.75,
+    "vias": 52,
+    "track_mm": 449.3,
+    "new_drc": 0
+   },
+   "new": {
+    "routed_kicad": 197,
+    "of": 226,
+    "route_seconds": 3.71,
+    "vias": 52,
+    "track_mm": 449.3,
+    "new_drc": 0
+   }
+  },
+  "interf_u-rules": {
+   "base": {
+    "routed_kicad": 178,
+    "of": 200,
+    "route_seconds": 17.05,
+    "vias": 85,
+    "track_mm": 4911.5,
+    "new_drc": 0
+   },
+   "new": {
+    "routed_kicad": 178,
+    "of": 200,
+    "route_seconds": 15.01,
+    "vias": 85,
+    "track_mm": 4911.5,
+    "new_drc": 0
+   }
+  },
+  "StickHub-rules-sealed": {
+   "base": {
+    "routed_kicad": 206,
+    "of": 226,
+    "route_seconds": 11.04,
+    "vias": 50,
+    "track_mm": 383.4,
+    "new_drc": 0
+   },
+   "new": {
+    "routed_kicad": 206,
+    "of": 226,
+    "route_seconds": 4.49,
+    "vias": 50,
+    "track_mm": 383.4,
+    "new_drc": 0
+   }
+  },
+  "synthetic-StickHub-base": {
+   "base": {
+    "routed_kicad": 224,
+    "of": 226,
+    "route_seconds": 1.62,
+    "vias": 65,
+    "track_mm": 472.2,
+    "new_drc": 0
+   },
+   "new": {
+    "routed_kicad": 224,
+    "of": 226,
+    "route_seconds": 1.68,
+    "vias": 65,
+    "track_mm": 472.2,
+    "new_drc": 0
+   }
+  },
+  "synthetic-StickHub-pours-base": {
+   "base": {
+    "routed_kicad": 97,
+    "of": 128,
+    "route_seconds": 0.4,
+    "vias": 34,
+    "track_mm": 302.0,
+    "new_drc": 0
+   },
+   "new": {
+    "routed_kicad": 97,
+    "of": 128,
+    "route_seconds": 0.41,
+    "vias": 34,
+    "track_mm": 302.0,
+    "new_drc": 0
+   }
+  },
+  "synthetic-StickHub-pours-pw08": {
+   "base": {
+    "routed_kicad": 85,
+    "of": 128,
+    "route_seconds": 1.18,
+    "vias": 40,
+    "track_mm": 328.8,
+    "new_drc": 0
+   },
+   "new": {
+    "routed_kicad": 85,
+    "of": 128,
+    "route_seconds": 0.78,
+    "vias": 40,
+    "track_mm": 328.8,
+    "new_drc": 0
+   }
+  },
+  "synthetic-StickHub-pours-pw16": {
+   "base": {
+    "routed_kicad": 83,
+    "of": 128,
+    "route_seconds": 0.52,
+    "vias": 34,
+    "track_mm": 263.0,
+    "new_drc": 0
+   },
+   "new": {
+    "routed_kicad": 83,
+    "of": 128,
+    "route_seconds": 0.42,
+    "vias": 34,
+    "track_mm": 263.0,
+    "new_drc": 0
+   }
+  },
+  "synthetic-StickHub-pw08": {
+   "base": {
+    "routed_kicad": 203,
+    "of": 226,
+    "route_seconds": 9.71,
+    "vias": 57,
+    "track_mm": 418.2,
+    "new_drc": 0
+   },
+   "new": {
+    "routed_kicad": 203,
+    "of": 226,
+    "route_seconds": 3.66,
+    "vias": 57,
+    "track_mm": 418.2,
+    "new_drc": 0
+   }
+  },
+  "synthetic-StickHub-pw16": {
+   "base": {
+    "routed_kicad": 200,
+    "of": 226,
+    "route_seconds": 32.25,
+    "vias": 39,
+    "track_mm": 417.4,
+    "new_drc": 0
+   },
+   "new": {
+    "routed_kicad": 200,
+    "of": 226,
+    "route_seconds": 13.25,
+    "vias": 39,
+    "track_mm": 417.4,
+    "new_drc": 0
+   }
+  },
+  "synthetic-complex_hierarchy-base": {
+   "base": {
+    "routed_kicad": 112,
+    "of": 112,
+    "route_seconds": 0.35,
+    "vias": 3,
+    "track_mm": 1142.8,
+    "new_drc": 0
+   },
+   "new": {
+    "routed_kicad": 112,
+    "of": 112,
+    "route_seconds": 0.3,
+    "vias": 3,
+    "track_mm": 1142.8,
+    "new_drc": 0
+   }
+  },
+  "synthetic-complex_hierarchy-hv15": {
+   "base": {
+    "routed_kicad": 112,
+    "of": 112,
+    "route_seconds": 0.41,
+    "vias": 3,
+    "track_mm": 1142.8,
+    "new_drc": 0
+   },
+   "new": {
+    "routed_kicad": 112,
+    "of": 112,
+    "route_seconds": 0.35,
+    "vias": 3,
+    "track_mm": 1142.8,
+    "new_drc": 0
+   }
+  },
+  "synthetic-complex_hierarchy-hv30": {
+   "base": {
+    "routed_kicad": 112,
+    "of": 112,
+    "route_seconds": 0.5,
+    "vias": 3,
+    "track_mm": 1143.1,
+    "new_drc": 0
+   },
+   "new": {
+    "routed_kicad": 112,
+    "of": 112,
+    "route_seconds": 0.4,
+    "vias": 3,
+    "track_mm": 1143.1,
+    "new_drc": 0
+   }
+  },
+  "synthetic-complex_hierarchy-pw08": {
+   "base": {
+    "routed_kicad": 112,
+    "of": 112,
+    "route_seconds": 0.52,
+    "vias": 4,
+    "track_mm": 1131.3,
+    "new_drc": 0
+   },
+   "new": {
+    "routed_kicad": 112,
+    "of": 112,
+    "route_seconds": 0.4,
+    "vias": 4,
+    "track_mm": 1131.3,
+    "new_drc": 0
+   }
+  },
+  "synthetic-complex_hierarchy-pw16": {
+   "base": {
+    "routed_kicad": 112,
+    "of": 112,
+    "route_seconds": 0.7,
+    "vias": 5,
+    "track_mm": 1151.8,
+    "new_drc": 0
+   },
+   "new": {
+    "routed_kicad": 112,
+    "of": 112,
+    "route_seconds": 0.42,
+    "vias": 5,
+    "track_mm": 1151.8,
+    "new_drc": 0
+   }
+  },
+  "synthetic-interf_u-base": {
+   "base": {
+    "routed_kicad": 194,
+    "of": 200,
+    "route_seconds": 10.88,
+    "vias": 67,
+    "track_mm": 4399.2,
+    "new_drc": 0
+   },
+   "new": {
+    "routed_kicad": 194,
+    "of": 200,
+    "route_seconds": 9.37,
+    "vias": 67,
+    "track_mm": 4399.2,
+    "new_drc": 0
+   }
+  },
+  "synthetic-interf_u-pw08": {
+   "base": {
+    "routed_kicad": 179,
+    "of": 200,
+    "route_seconds": 19.76,
+    "vias": 75,
+    "track_mm": 4790.0,
+    "new_drc": 0
+   },
+   "new": {
+    "routed_kicad": 179,
+    "of": 200,
+    "route_seconds": 14.55,
+    "vias": 75,
+    "track_mm": 4790.0,
+    "new_drc": 0
+   }
+  },
+  "synthetic-interf_u-pw16": {
+   "base": {
+    "routed_kicad": 171,
+    "of": 200,
+    "route_seconds": 29.52,
+    "vias": 66,
+    "track_mm": 3838.0,
+    "new_drc": 0
+   },
+   "new": {
+    "routed_kicad": 171,
+    "of": 200,
+    "route_seconds": 16.98,
+    "vias": 66,
+    "track_mm": 3838.0,
+    "new_drc": 0
+   }
+  },
+  "synthetic-pic_programmer-base": {
+   "base": {
+    "routed_kicad": 125,
+    "of": 125,
+    "route_seconds": 1.27,
+    "vias": 9,
+    "track_mm": 1698.6,
+    "new_drc": 0
+   },
+   "new": {
+    "routed_kicad": 125,
+    "of": 125,
+    "route_seconds": 1.14,
+    "vias": 9,
+    "track_mm": 1698.6,
+    "new_drc": 0
+   }
+  },
+  "synthetic-pic_programmer-hv15": {
+   "base": {
+    "routed_kicad": 125,
+    "of": 125,
+    "route_seconds": 1.5,
+    "vias": 9,
+    "track_mm": 1698.8,
+    "new_drc": 0
+   },
+   "new": {
+    "routed_kicad": 125,
+    "of": 125,
+    "route_seconds": 1.22,
+    "vias": 9,
+    "track_mm": 1698.8,
+    "new_drc": 0
+   }
+  },
+  "synthetic-pic_programmer-hv30": {
+   "base": {
+    "routed_kicad": 125,
+    "of": 125,
+    "route_seconds": 1.53,
+    "vias": 9,
+    "track_mm": 1700.7,
+    "new_drc": 0
+   },
+   "new": {
+    "routed_kicad": 125,
+    "of": 125,
+    "route_seconds": 1.33,
+    "vias": 9,
+    "track_mm": 1700.7,
+    "new_drc": 0
+   }
+  },
+  "synthetic-pic_programmer-pw08": {
+   "base": {
+    "routed_kicad": 125,
+    "of": 125,
+    "route_seconds": 1.3,
+    "vias": 9,
+    "track_mm": 1698.6,
+    "new_drc": 0
+   },
+   "new": {
+    "routed_kicad": 125,
+    "of": 125,
+    "route_seconds": 1.09,
+    "vias": 9,
+    "track_mm": 1698.6,
+    "new_drc": 0
+   }
+  },
+  "synthetic-pic_programmer-pw16": {
+   "base": {
+    "routed_kicad": 125,
+    "of": 125,
+    "route_seconds": 1.86,
+    "vias": 7,
+    "track_mm": 1750.4,
+    "new_drc": 0
+   },
+   "new": {
+    "routed_kicad": 125,
+    "of": 125,
+    "route_seconds": 1.24,
+    "vias": 7,
+    "track_mm": 1750.4,
+    "new_drc": 0
+   }
+  }
+ }
+}

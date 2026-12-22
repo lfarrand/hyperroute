@@ -1,0 +1,38 @@
+[
+  {
+    "build": 161,
+    "requests": 122,
+    "scalar_infinite": 62,
+    "certified": 45
+  },
+  {
+    "build": 530,
+    "requests": 542,
+    "scalar_infinite": 20,
+    "certified": 0
+  },
+  {
+    "build": 540,
+    "requests": 8266,
+    "scalar_infinite": 1185,
+    "certified": 791
+  },
+  {
+    "build": 560,
+    "requests": 1926,
+    "scalar_infinite": 52,
+    "certified": 9
+  },
+  {
+    "build": 1121,
+    "requests": 8192,
+    "scalar_infinite": 1711,
+    "certified": 1656
+  },
+  {
+    "build": 1164,
+    "requests": 2060,
+    "scalar_infinite": 477,
+    "certified": 434
+  }
+]

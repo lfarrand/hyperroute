@@ -1,0 +1,470 @@
+{
+  "metrics": {
+    "connections": 1458,
+    "connections_routed": 1347,
+    "expansions": 715034267,
+    "searches": 37011,
+    "session": "4da8408e2ef04ce2257ec60f0d8bd2f098f00c3fe1af333f572a8114f7f1a6a7"
+  },
+  "host_totals": {
+    "open_ms": 69.5992,
+    "pack_ms": 152.92656,
+    "submit_ms": 133.08204,
+    "poll_ms": 3.751748,
+    "polls": 113590,
+    "eligible": 9884,
+    "busy": 3058,
+    "batches": 6826,
+    "cells": 195403776,
+    "ready_windows": 2512,
+    "consumed": 37039336
+  },
+  "device": {
+    "launches": 6826,
+    "samples": 214,
+    "command_ms": 2.429042
+  },
+  "phases": [
+    {
+      "phase": "static build",
+      "open_ms": 69.5992,
+      "pack_ms": 0,
+      "submit_ms": 0,
+      "poll_ms": 0,
+      "polls": 0,
+      "eligible": 0,
+      "busy": 0,
+      "batches": 0,
+      "cells": 0,
+      "ready_windows": 0,
+      "consumed": 0
+    },
+    {
+      "phase": "negotiate 1",
+      "open_ms": 0,
+      "pack_ms": 9.93101,
+      "submit_ms": 4.63604,
+      "poll_ms": 0.183284,
+      "polls": 5490,
+      "eligible": 660,
+      "busy": 230,
+      "batches": 430,
+      "cells": 12532912,
+      "ready_windows": 134,
+      "consumed": 634828
+    },
+    {
+      "phase": "negotiate 2",
+      "open_ms": 0,
+      "pack_ms": 11.355,
+      "submit_ms": 5.86683,
+      "poll_ms": 0.256109,
+      "polls": 7776,
+      "eligible": 636,
+      "busy": 148,
+      "batches": 488,
+      "cells": 14345620,
+      "ready_windows": 212,
+      "consumed": 2482886
+    },
+    {
+      "phase": "negotiate 3",
+      "open_ms": 0,
+      "pack_ms": 10.4313,
+      "submit_ms": 5.29872,
+      "poll_ms": 0.213629,
+      "polls": 6494,
+      "eligible": 613,
+      "busy": 145,
+      "batches": 468,
+      "cells": 13567576,
+      "ready_windows": 193,
+      "consumed": 2564657
+    },
+    {
+      "phase": "negotiate 4",
+      "open_ms": 0,
+      "pack_ms": 9.49079,
+      "submit_ms": 15.368,
+      "poll_ms": 0.221554,
+      "polls": 6580,
+      "eligible": 605,
+      "busy": 181,
+      "batches": 424,
+      "cells": 12221948,
+      "ready_windows": 175,
+      "consumed": 2652934
+    },
+    {
+      "phase": "negotiate 5",
+      "open_ms": 0,
+      "pack_ms": 9.80475,
+      "submit_ms": 5.36296,
+      "poll_ms": 0.239538,
+      "polls": 6949,
+      "eligible": 600,
+      "busy": 187,
+      "batches": 413,
+      "cells": 11842180,
+      "ready_windows": 164,
+      "consumed": 2704056
+    },
+    {
+      "phase": "negotiate 6",
+      "open_ms": 0,
+      "pack_ms": 9.14754,
+      "submit_ms": 47.6102,
+      "poll_ms": 0.24099,
+      "polls": 6537,
+      "eligible": 596,
+      "busy": 190,
+      "batches": 406,
+      "cells": 11411456,
+      "ready_windows": 154,
+      "consumed": 2577383
+    },
+    {
+      "phase": "negotiate 7",
+      "open_ms": 0,
+      "pack_ms": 8.92008,
+      "submit_ms": 5.11465,
+      "poll_ms": 0.217679,
+      "polls": 6628,
+      "eligible": 589,
+      "busy": 189,
+      "batches": 400,
+      "cells": 11398920,
+      "ready_windows": 145,
+      "consumed": 2535720
+    },
+    {
+      "phase": "negotiate 8",
+      "open_ms": 0,
+      "pack_ms": 9.3305,
+      "submit_ms": 5.22483,
+      "poll_ms": 0.212599,
+      "polls": 6554,
+      "eligible": 587,
+      "busy": 183,
+      "batches": 404,
+      "cells": 11388100,
+      "ready_windows": 150,
+      "consumed": 2392950
+    },
+    {
+      "phase": "negotiate 9",
+      "open_ms": 0,
+      "pack_ms": 8.6682,
+      "submit_ms": 4.66008,
+      "poll_ms": 0.241658,
+      "polls": 6816,
+      "eligible": 589,
+      "busy": 188,
+      "batches": 401,
+      "cells": 11307252,
+      "ready_windows": 146,
+      "consumed": 2411647
+    },
+    {
+      "phase": "negotiate 10",
+      "open_ms": 0,
+      "pack_ms": 8.37666,
+      "submit_ms": 4.06922,
+      "poll_ms": 0.203994,
+      "polls": 6447,
+      "eligible": 577,
+      "busy": 179,
+      "batches": 398,
+      "cells": 11013920,
+      "ready_windows": 144,
+      "consumed": 2272510
+    },
+    {
+      "phase": "negotiate 11",
+      "open_ms": 0,
+      "pack_ms": 8.48311,
+      "submit_ms": 4.30697,
+      "poll_ms": 0.215005,
+      "polls": 6821,
+      "eligible": 589,
+      "busy": 193,
+      "batches": 396,
+      "cells": 11243740,
+      "ready_windows": 143,
+      "consumed": 2684533
+    },
+    {
+      "phase": "negotiate 12",
+      "open_ms": 0,
+      "pack_ms": 8.41184,
+      "submit_ms": 4.24416,
+      "poll_ms": 0.221116,
+      "polls": 7163,
+      "eligible": 581,
+      "busy": 190,
+      "batches": 391,
+      "cells": 11044284,
+      "ready_windows": 142,
+      "consumed": 2775732
+    },
+    {
+      "phase": "negotiate 13",
+      "open_ms": 0,
+      "pack_ms": 8.49992,
+      "submit_ms": 4.16904,
+      "poll_ms": 0.217737,
+      "polls": 6937,
+      "eligible": 598,
+      "busy": 201,
+      "batches": 397,
+      "cells": 11165544,
+      "ready_windows": 139,
+      "consumed": 2272689
+    },
+    {
+      "phase": "negotiate 14",
+      "open_ms": 0,
+      "pack_ms": 8.47762,
+      "submit_ms": 4.56399,
+      "poll_ms": 0.234388,
+      "polls": 7166,
+      "eligible": 585,
+      "busy": 199,
+      "batches": 386,
+      "cells": 10839920,
+      "ready_windows": 131,
+      "consumed": 2472387
+    },
+    {
+      "phase": "negotiate 15",
+      "open_ms": 0,
+      "pack_ms": 8.65654,
+      "submit_ms": 4.39383,
+      "poll_ms": 0.218217,
+      "polls": 6605,
+      "eligible": 586,
+      "busy": 181,
+      "batches": 405,
+      "cells": 11351928,
+      "ready_windows": 158,
+      "consumed": 2333311
+    },
+    {
+      "phase": "endgame",
+      "open_ms": 0,
+      "pack_ms": 2.50029,
+      "submit_ms": 1.50904,
+      "poll_ms": 0.085983,
+      "polls": 2504,
+      "eligible": 114,
+      "busy": 17,
+      "batches": 97,
+      "cells": 2983772,
+      "ready_windows": 32,
+      "consumed": 155774
+    },
+    {
+      "phase": "second chance",
+      "open_ms": 0,
+      "pack_ms": 4.1817,
+      "submit_ms": 2.58854,
+      "poll_ms": 0.129289,
+      "polls": 3490,
+      "eligible": 249,
+      "busy": 87,
+      "batches": 162,
+      "cells": 5109800,
+      "ready_windows": 41,
+      "consumed": 569618
+    },
+    {
+      "phase": "repair",
+      "open_ms": 0,
+      "pack_ms": 0,
+      "submit_ms": 0,
+      "poll_ms": 0,
+      "polls": 0,
+      "eligible": 0,
+      "busy": 0,
+      "batches": 0,
+      "cells": 0,
+      "ready_windows": 0,
+      "consumed": 0
+    },
+    {
+      "phase": "cleanup",
+      "open_ms": 0,
+      "pack_ms": 8.25971,
+      "submit_ms": 4.09494,
+      "poll_ms": 0.198979,
+      "polls": 6633,
+      "eligible": 530,
+      "busy": 170,
+      "batches": 360,
+      "cells": 10634904,
+      "ready_windows": 109,
+      "consumed": 545721
+    },
+    {
+      "phase": "cleanup second chance",
+      "open_ms": 0,
+      "pack_ms": 0,
+      "submit_ms": 0,
+      "poll_ms": 0,
+      "polls": 0,
+      "eligible": 0,
+      "busy": 0,
+      "batches": 0,
+      "cells": 0,
+      "ready_windows": 0,
+      "consumed": 0
+    },
+    {
+      "phase": "export",
+      "open_ms": 0,
+      "pack_ms": 0,
+      "submit_ms": 0,
+      "poll_ms": 0,
+      "polls": 0,
+      "eligible": 0,
+      "busy": 0,
+      "batches": 0,
+      "cells": 0,
+      "ready_windows": 0,
+      "consumed": 0
+    },
+    {
+      "phase": "smoothing",
+      "open_ms": 0,
+      "pack_ms": 0,
+      "submit_ms": 0,
+      "poll_ms": 0,
+      "polls": 0,
+      "eligible": 0,
+      "busy": 0,
+      "batches": 0,
+      "cells": 0,
+      "ready_windows": 0,
+      "consumed": 0
+    },
+    {
+      "phase": "verify",
+      "open_ms": 0,
+      "pack_ms": 0,
+      "submit_ms": 0,
+      "poll_ms": 0,
+      "polls": 0,
+      "eligible": 0,
+      "busy": 0,
+      "batches": 0,
+      "cells": 0,
+      "ready_windows": 0,
+      "consumed": 0
+    }
+  ],
+  "sha256": {
+    "dsn": "24b73ce27ab69e0894a2ab4c74e01bb54c53807b32fe9ed79a9e58d475647471",
+    "executable": "19b9c4dd3b35f95b1e158474b3480277e3c2196be380f7f382b0f2d1b5a50aa5",
+    "module": "4b7f2de427e81ba69f7d0b108fd1a71cca441480bac4d7dff79e900655fe6a5c"
+  },
+  "stack_sample": {
+    "main_thread_samples": 4047,
+    "collapsed_leaf_counts_at_least_five": [
+      {
+        "function": "__workq_kernreturn",
+        "image": "libsystem_kernel.dylib",
+        "samples": 8420
+      },
+      {
+        "function": "kr::grid_router::GridRouter::search_window(kr::grid_router::GridRouter::Ctx&, int, std::vector<int> const&, kr::Box const&, int, int, int, int, std::vector<int>&)",
+        "image": "hyperroute",
+        "samples": 1725
+      },
+      {
+        "function": "kr::detail::RadixHeap::pop()",
+        "image": "hyperroute",
+        "samples": 1080
+      },
+      {
+        "function": "kr::grid_router::GridRouter::via_check(kr::grid_router::GridRouter::Ctx&, int, int, int)",
+        "image": "hyperroute",
+        "samples": 464
+      },
+      {
+        "function": "kr::grid_router::GridRouter::search_window(kr::grid_router::GridRouter::Ctx&, int, std::vector<int> const&, kr::Box const&, int, int, int, int, std::vector<int>&)::$_2::operator()(int, int, int) const",
+        "image": "hyperroute",
+        "samples": 249
+      },
+      {
+        "function": "kr::detail::RadixHeap::push(unsigned long long)",
+        "image": "hyperroute",
+        "samples": 135
+      },
+      {
+        "function": "kr::grid_router::GridRouter::route_connection(kr::grid_router::GridRouter::Ctx&, int, std::vector<int> const&, std::vector<int> const&, std::vector<int>&)",
+        "image": "hyperroute",
+        "samples": 95
+      },
+      {
+        "function": "kr::grid_router::GridRouter::stamp_net(int, int)",
+        "image": "hyperroute",
+        "samples": 89
+      },
+      {
+        "function": "start_wqthread",
+        "image": "libsystem_pthread.dylib",
+        "samples": 45
+      },
+      {
+        "function": "kr::grid_router::GridRouter::make_corridor(kr::grid_router::GridRouter::Ctx&, int, std::vector<int> const&, std::vector<int> const&, int*)",
+        "image": "hyperroute",
+        "samples": 42
+      },
+      {
+        "function": "kr::grid_router::GridRouter::net_window(int) const",
+        "image": "hyperroute",
+        "samples": 31
+      },
+      {
+        "function": "kr::grid_router::GridRouter::recent_via_near(kr::grid_router::GridRouter::Ctx const&, int, int, int, double) const",
+        "image": "hyperroute",
+        "samples": 21
+      },
+      {
+        "function": "kr::grid_router::GridRouter::edge_blocker(kr::grid_router::GridRouter::Ctx&, int, int)",
+        "image": "hyperroute",
+        "samples": 18
+      },
+      {
+        "function": "_dyld_start",
+        "image": "dyld",
+        "samples": 12
+      },
+      {
+        "function": "kr::gpu::Prices::begin(int, int, int, int, int, int, int, float const*, unsigned short const*, float)",
+        "image": "hyperroute",
+        "samples": 12
+      },
+      {
+        "function": "kr::grid_router::GridRouter::build_via_classes()",
+        "image": "hyperroute",
+        "samples": 10
+      },
+      {
+        "function": "kr::grid_router::GridRouter::route_net_work(kr::grid_router::GridRouter::Ctx&, int, std::vector<kr::grid_router::Conn>, std::vector<unsigned char>)",
+        "image": "hyperroute",
+        "samples": 9
+      },
+      {
+        "function": "kr::grid_router::GridRouter::stamp_net(int, int)::$_3::operator()(std::vector<kr::grid_router::StampOff> const&, bool, unsigned long, int, int, bool) const",
+        "image": "hyperroute",
+        "samples": 9
+      },
+      {
+        "function": "iokit_user_client_trap",
+        "image": "IOKit",
+        "samples": 7
+      }
+    ]
+  }
+}

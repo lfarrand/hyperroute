@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+#version 450
+layout(local_size_x=64) in;
+layout(set=0,binding=0,std430) buffer Data { uint v[]; } a;
+layout(push_constant) uniform Params { uint nodes,heap,result,count,capacity,quota; } p;
+const uint none=0xffffffffu;
+const uint inf=0x7f800000u;
+const ivec2 ds[8]=ivec2[8](ivec2(1,0),ivec2(1,1),ivec2(0,1),ivec2(-1,1),
+                            ivec2(-1,0),ivec2(-1,-1),ivec2(0,-1),ivec2(1,-1));
+bool weighted(){return a.v[0]==0x46574432u;}
+uint graph_at(uint graph,uint node){return graph+(weighted()?4u:2u)*node;}
+// Round a sum of nonnegative binary32 costs without permitting the driver to fuse
+// a preceding product with it or to regroup the two additions around a bend.
+uint jam(uint value,uint shift) {
+    if(shift==0u)return value;
+    if(shift>=32u)return uint(value!=0u);
+    return (value>>shift)|uint((value & ((1u<<shift)-1u))!=0u);
+}
+float add_cost(float x,float y){
+#ifdef KR_FORWARD_STRICT
+    uint a=floatBitsToUint(x),b=floatBitsToUint(y);
+    uint hi=max(a,b),lo=min(a,b);
+    if(lo==0u || hi==inf)return uintBitsToFloat(hi);
+    uint eh=hi>>23,el=lo>>23;
+    uint mh=(hi&0x7fffffu)|(eh!=0u?0x800000u:0u);
+    uint ml=(lo&0x7fffffu)|(el!=0u?0x800000u:0u);
+    uint e=max(eh,1u);
+    uint sum=(mh<<3)+jam(ml<<3,e-max(el,1u));
+    if((sum&0x8000000u)!=0u){sum=jam(sum,1u);e++;}
+    uint m=sum>>3,tail=sum&7u;
+    if(tail>4u || (tail==4u && (m&1u)!=0u))m++;
+    if(m==0x1000000u){m>>=1;e++;}
+    uint bits=e>=255u?inf:((m<0x800000u?0u:e)<<23)|(m&0x7fffffu);
+    return uintBitsToFloat(bits);
+#else
+    precise float result=x+y;
+    return result;
+#endif
+}
+uint state(uint c){return p.nodes+5*c;}
+uvec2 get_key(uint i){return uvec2(a.v[p.heap+2*i],a.v[p.heap+2*i+1]);}
+void store_key(uint i,uvec2 k){a.v[p.heap+2*i]=k.x;a.v[p.heap+2*i+1]=k.y;}
+bool before(uvec2 a,uvec2 b){return a.x<b.x || (a.x==b.x && a.y<b.y);}
+void push(inout uint size,uvec2 k){
+    uint i=size++;
+    while(i>0u){
+        uint parent=(i-1u)/2u;
+        uvec2 old=get_key(parent);
+        if(!before(k,old))break;
+        store_key(i,old);i=parent;
+    }
+    store_key(i,k);
+}
+uvec2 pop(inout uint size){
+    uvec2 best=get_key(0u),end=get_key(--size);
+    uint i=0u;
+    while(2u*i+1u<size){
+        uint child=2u*i+1u;
+        if(child+1u<size && before(get_key(child+1u),get_key(child)))child++;
+        uvec2 better=get_key(child);
+        if(!before(better,end))break;
+        store_key(i,better);i=child;
+    }
+    store_key(i,end);return best;
+}
+void improve(inout uint size,inout bool valid,uint graph,uint from,uint dest,float g,uint dir,uint since){
+    uint i=state(dest);
+    if(floatBitsToUint(g)>=a.v[i])return;
+    if(a.v[i+4]!=0u){if(since<a.v[i+3])valid=false;a.v[i+4]=0u;}
+    else a.v[i+3]=since;
+    a.v[i]=floatBitsToUint(g);a.v[i+1]=from;a.v[i+2]=dir;
+    precise float f=add_cost(g,uintBitsToFloat(a.v[graph_at(graph,dest)+1]));
+    push(size,uvec2(floatBitsToUint(f),dest));
+}
+void main(){
+    for(uint c=gl_LocalInvocationIndex;c<p.count;c+=64u){
+        uint i=state(c);
+        a.v[i]=inf;a.v[i+1]=none;a.v[i+2]=9u;a.v[i+3]=255u;a.v[i+4]=0u;
+    }
+    memoryBarrierBuffer();barrier();
+    if(gl_LocalInvocationIndex!=0u)return;
+    uint w=a.v[1],h=a.v[2],nl=a.v[3],plane=w*h;
+    uint ns=81u+8u*nl,seeds=a.v[ns],graph=ns+1u+seeds*(weighted()?2u:1u);
+    uint size=0u,taken=0u,trace=2166136261u,touched=0u,found=none;
+    bool valid=true;
+    for(uint k=0;k<seeds;k++){
+        uint pos=ns+1u+k*(weighted()?2u:1u);
+        uint c=a.v[pos];a.v[state(c)]=weighted()?a.v[pos+1u]:0u;
+        push(size,uvec2(a.v[graph_at(graph,c)+1u],c));
+    }
+    for(uint work=0u;size>0u;work++){
+        if(work>=p.quota || size+8u+nl>p.capacity){a.v[p.result]=1u;return;}
+        uvec2 key=pop(size);uint c=key.y,i=state(c);
+        if(a.v[i+4]!=0u)continue;
+        uint x=c%w,y=c/w%h,l=c/plane,bits=a.v[graph_at(graph,c)];
+        taken++; trace=((trace^c)*16777619u^key.x)*16777619u;
+        if(x==0u || x+1u==w || y==0u || y+1u==h)touched=1u;
+        if((bits&256u)!=0u){found=c;break;}
+        a.v[i+4]=1u;
+        float g=uintBitsToFloat(a.v[i]);uint dir=a.v[i+2],since=a.v[i+3];
+        for(uint d=0;d<8u;d++)if((bits&(1u<<d))!=0u){
+            uint dest=uint(int(c)+ds[d].y*int(w)+ds[d].x);
+            precise float cost=weighted()?uintBitsToFloat(a.v[graph_at(graph,dest)+2u]):1.0;
+            precise float edge=add_cost(uintBitsToFloat(a.v[81u+8u*l+d])*cost,uintBitsToFloat(a.v[9u+8u*min(dir,8u)+d]));
+            precise float ng=add_cost(g,edge);
+            improve(size,valid,graph,c,dest,ng,d,min(255u,since+1u));
+        }
+        if(dir!=8u && (bits&1024u)!=0u){
+            bool near=false;
+            if(!valid || since<a.v[7]){
+                uint n=c;
+                for(uint k=0;n!=none && k<a.v[7];k++){
+                    int dx=int(n%w)-int(x),dy=int(n/w%h)-int(y);
+                    if(a.v[state(n)+2]==8u && dx*dx+dy*dy<=int(a.v[8])){near=true;break;}
+                    n=a.v[state(n)+1];
+                }
+            }
+            if(!near)for(uint ll=0u;ll<nl;ll++)if(ll!=l){
+                uint dest=ll*plane+c%plane;
+                precise float cost=weighted()?uintBitsToFloat(a.v[graph_at(graph,dest)+3u]):1.0;
+                precise float ng=add_cost(g,uintBitsToFloat(a.v[6])*cost);
+                if((a.v[graph_at(graph,dest)]&512u)!=0u)improve(size,valid,graph,c,dest,ng,8u,0u);
+            }
+        }
+    }
+    uint len=0u;
+    while(found!=none){
+        if(len>=p.count){a.v[p.result]=2u;return;}
+        a.v[p.result+5u+len++]=found;found=a.v[state(found)+1];
+    }
+    a.v[p.result]=0u;a.v[p.result+1u]=taken;a.v[p.result+2u]=trace;a.v[p.result+3u]=touched;a.v[p.result+4u]=len;
+}

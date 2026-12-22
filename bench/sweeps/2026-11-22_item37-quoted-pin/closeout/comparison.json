@@ -1,0 +1,219 @@
+{
+  "session_commits": [
+    "54edc044677491ace2230089f1d5efcd43c35fb1",
+    "e5ae357faea945b10210694052747aa1a57c401b"
+  ],
+  "full_gate_run": 45081185237,
+  "full_gate_pr_head": "2bc69218b3a579677d4c2612c2e55be2266a0847",
+  "bench_full_json_sha256": "d1d3faf49c8f6a5df0682ac3e67d197bd2f94a00002ff1895e59abcdcef2691f",
+  "boards": [
+    {
+      "board": "ecc83-pp",
+      "dsn_body_sha256": "b9cfcf68e2a3dc2884eb9cfcd10cb470b45b479730a8bea90a670f70e19eb464",
+      "session_bytes": [
+        2194,
+        2194
+      ],
+      "session_sha256": [
+        "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+        "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+      ],
+      "expansions": [
+        51968,
+        51968
+      ],
+      "router_routed": 20,
+      "router_total": 20,
+      "not_attempted": 0,
+      "kicad_routed": 20,
+      "kicad_total": 20,
+      "router_open": 0,
+      "kicad_open": 0,
+      "drc_listed": 0,
+      "open_not_reported": [],
+      "new_violations": 0
+    },
+    {
+      "board": "interf_u",
+      "dsn_body_sha256": "a9eeb35c8df7391c952c729dd6acb8bce78d71ef52c2646e7636a21d535b1a2a",
+      "session_bytes": [
+        40702,
+        40702
+      ],
+      "session_sha256": [
+        "39659d734eb9f66e3cb7dcc1ac419762a84351148a0c0950e9265dd4547dc4a8",
+        "39659d734eb9f66e3cb7dcc1ac419762a84351148a0c0950e9265dd4547dc4a8"
+      ],
+      "expansions": [
+        57178706,
+        57178706
+      ],
+      "router_routed": 198,
+      "router_total": 200,
+      "not_attempted": 0,
+      "kicad_routed": 198,
+      "kicad_total": 200,
+      "router_open": 2,
+      "kicad_open": 2,
+      "drc_listed": 2,
+      "open_not_reported": [],
+      "new_violations": 0
+    },
+    {
+      "board": "pic_programmer",
+      "dsn_body_sha256": "a920d136d5374d1543bb00fb560becab1d385d5fe88879019123f6ef6c5542a8",
+      "session_bytes": [
+        14755,
+        14755
+      ],
+      "session_sha256": [
+        "a637a27bf6527fa014942184573693142809204b5a0778dedd5b7084644c4859",
+        "a637a27bf6527fa014942184573693142809204b5a0778dedd5b7084644c4859"
+      ],
+      "expansions": [
+        5311093,
+        5311093
+      ],
+      "router_routed": 125,
+      "router_total": 125,
+      "not_attempted": 0,
+      "kicad_routed": 125,
+      "kicad_total": 125,
+      "router_open": 0,
+      "kicad_open": 0,
+      "drc_listed": 0,
+      "open_not_reported": [],
+      "new_violations": 0
+    },
+    {
+      "board": "StickHub",
+      "dsn_body_sha256": "8a59febd373b5d525c5e08a67c73c8dc8a754c306b547b0c1c3812838ad78936",
+      "session_bytes": [
+        25917,
+        25917
+      ],
+      "session_sha256": [
+        "d089c233bb715aba3a5e6d60d0c5a3c0db07d4addfe59fd94b4fe4e78848669c",
+        "d089c233bb715aba3a5e6d60d0c5a3c0db07d4addfe59fd94b4fe4e78848669c"
+      ],
+      "expansions": [
+        6632984,
+        6632984
+      ],
+      "router_routed": 231,
+      "router_total": 233,
+      "not_attempted": 0,
+      "kicad_routed": 224,
+      "kicad_total": 226,
+      "router_open": 2,
+      "kicad_open": 2,
+      "drc_listed": 2,
+      "open_not_reported": [],
+      "new_violations": 0
+    },
+    {
+      "board": "multichannel_mixer-unrouted",
+      "dsn_body_sha256": "eb1f0d3ba0cbe56485def121d9971ed78003fa49386d6b19cd0a8a126b8c5db4",
+      "session_bytes": [
+        20482,
+        20482
+      ],
+      "session_sha256": [
+        "6e5743eeaed2d978393b842d3e041e22050582dd84abaa7af3aaf8e7af9bce0a",
+        "6e5743eeaed2d978393b842d3e041e22050582dd84abaa7af3aaf8e7af9bce0a"
+      ],
+      "expansions": [
+        5026043,
+        5026043
+      ],
+      "router_routed": 160,
+      "router_total": 200,
+      "not_attempted": 0,
+      "kicad_routed": 160,
+      "kicad_total": 200,
+      "router_open": 40,
+      "kicad_open": 40,
+      "drc_listed": 40,
+      "open_not_reported": [],
+      "new_violations": 0
+    },
+    {
+      "board": "complex_hierarchy",
+      "dsn_body_sha256": "2cb2e361140cc5fa9be361e2c4e8750bc6085083fab9c616c379ae5750cd19df",
+      "session_bytes": [
+        13321,
+        13321
+      ],
+      "session_sha256": [
+        "ea4b76898c094cfaa23265b62944c6fe9a5a42c7216da4203a573114770281f2",
+        "ea4b76898c094cfaa23265b62944c6fe9a5a42c7216da4203a573114770281f2"
+      ],
+      "expansions": [
+        1020459,
+        1020459
+      ],
+      "router_routed": 112,
+      "router_total": 112,
+      "not_attempted": 0,
+      "kicad_routed": 112,
+      "kicad_total": 112,
+      "router_open": 0,
+      "kicad_open": 0,
+      "drc_listed": 0,
+      "open_not_reported": [],
+      "new_violations": 0
+    },
+    {
+      "board": "kit-dev-coldfire-xilinx_5213",
+      "dsn_body_sha256": "29fbd674fb904c340352a34cc42b527035dc96c57e2648e50c18a86e7008803d",
+      "session_bytes": [
+        99070,
+        99207
+      ],
+      "session_sha256": [
+        "3dbfb1f9067abccdd6ff222d36769512cf7be73b06ca04bd39659b0bb5c3220c",
+        "f9e47e54b8657a2eb37a86915695d374431ce4b28c55857274e52f581cd76f47"
+      ],
+      "expansions": [
+        192474031,
+        192475837
+      ],
+      "router_routed": 526,
+      "router_total": 543,
+      "not_attempted": 0,
+      "kicad_routed": 517,
+      "kicad_total": 534,
+      "router_open": 17,
+      "kicad_open": 17,
+      "drc_listed": 17,
+      "open_not_reported": [],
+      "new_violations": 0
+    },
+    {
+      "board": "video",
+      "dsn_body_sha256": "d1d6be37d9269ff964243c98141c9b64f2217192558861c01a8b370576f307c3",
+      "session_bytes": [
+        245191,
+        245191
+      ],
+      "session_sha256": [
+        "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+        "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569"
+      ],
+      "expansions": [
+        715031871,
+        715031871
+      ],
+      "router_routed": 1360,
+      "router_total": 1471,
+      "not_attempted": 0,
+      "kicad_routed": 1347,
+      "kicad_total": 1458,
+      "router_open": 111,
+      "kicad_open": 111,
+      "drc_listed": 111,
+      "open_not_reported": [],
+      "new_violations": 0
+    }
+  ]
+}

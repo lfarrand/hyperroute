@@ -1,0 +1,405 @@
+{
+  "arms": {
+    "A_other": {
+      "times": [
+        130.368,
+        131.966,
+        150.772
+      ],
+      "seconds": {
+        "min": 130.368,
+        "median": 131.966,
+        "max": 150.772
+      },
+      "mhz": {
+        "min": 5336.135004575668,
+        "median": 5362.642078683827,
+        "max": 5373.141785396211
+      },
+      "bg": {
+        "min": 26.08507969303424,
+        "median": 26.29815682832546,
+        "max": 28.871447028423773
+      },
+      "coverage": {
+        "min": 97.21629760375808,
+        "median": 100,
+        "max": 100
+      },
+      "elapsed": {
+        "min": 130.7254352000018,
+        "median": 132.33892909999122,
+        "max": 151.168451799982
+      },
+      "nodeLarge": {
+        "min": 4,
+        "median": 4,
+        "max": 4
+      }
+    },
+    "B_other": {
+      "times": [
+        126.754,
+        131.035,
+        146.319
+      ],
+      "seconds": {
+        "min": 126.754,
+        "median": 131.035,
+        "max": 146.319
+      },
+      "mhz": {
+        "min": 5290.5360648862215,
+        "median": 5293.410607190486,
+        "max": 5304.237518288657
+      },
+      "bg": {
+        "min": 22.54140401998097,
+        "median": 24.859770715515122,
+        "max": 27.48169595314164
+      },
+      "coverage": {
+        "min": 94.43259520751617,
+        "median": 100,
+        "max": 100
+      },
+      "elapsed": {
+        "min": 127.08850650000386,
+        "median": 131.38002169999527,
+        "max": 146.7168525000161
+      },
+      "nodeLarge": {
+        "min": 4,
+        "median": 4,
+        "max": 4
+      }
+    },
+    "A": {
+      "times": [
+        127.824,
+        129.167,
+        159.502
+      ],
+      "seconds": {
+        "min": 127.824,
+        "median": 129.167,
+        "max": 159.502
+      },
+      "mhz": {
+        "min": 5364.438348203095,
+        "median": 5424.8577231424715,
+        "max": 5424.8865375865835
+      },
+      "bg": {
+        "min": 20.896352779333814,
+        "median": 21.192455050078436,
+        "max": 28.164094108306998
+      },
+      "coverage": {
+        "min": 100,
+        "median": 100,
+        "max": 100
+      },
+      "elapsed": {
+        "min": 128.1272825000051,
+        "median": 129.49060109999846,
+        "max": 159.9079197999963
+      },
+      "nodeLarge": {
+        "min": 4,
+        "median": 4,
+        "max": 4
+      }
+    },
+    "B": {
+      "times": [
+        120.046,
+        134.064,
+        136.663
+      ],
+      "seconds": {
+        "min": 120.046,
+        "median": 134.064,
+        "max": 136.663
+      },
+      "mhz": {
+        "min": 5297.391704705143,
+        "median": 5299.430660874041,
+        "max": 5300.272421912055
+      },
+      "bg": {
+        "min": 22.548669695003245,
+        "median": 23.81035514764565,
+        "max": 26.736796206464273
+      },
+      "coverage": {
+        "min": 94.43259520751617,
+        "median": 100,
+        "max": 100
+      },
+      "elapsed": {
+        "min": 120.38704959998722,
+        "median": 134.38296690001152,
+        "max": 137.0453903999878
+      },
+      "nodeLarge": {
+        "min": 4,
+        "median": 4,
+        "max": 4
+      }
+    },
+    "free": {
+      "times": [
+        144.748,
+        157.467,
+        157.624
+      ],
+      "seconds": {
+        "min": 144.748,
+        "median": 157.467,
+        "max": 157.624
+      },
+      "mhz": {
+        "min": 5321.818382459627,
+        "median": 5338.923774122798,
+        "max": 5361.055894869715
+      },
+      "bg": {
+        "min": 23.026185526185525,
+        "median": 25.085912776898734,
+        "max": 29.144913885898816
+      },
+      "coverage": {
+        "min": 94.43259520751617,
+        "median": 100,
+        "max": 100
+      },
+      "elapsed": {
+        "min": 145.15327560002333,
+        "median": 157.81861220000428,
+        "max": 158.0038387000095
+      },
+      "nodeLarge": {
+        "min": 4,
+        "median": 4,
+        "max": 4
+      }
+    }
+  },
+  "detail": [
+    {
+      "arm": "B_other",
+      "round": 1,
+      "seconds": 126.754,
+      "mhz": 5304.237518288657,
+      "bg": 24.859770715515122,
+      "coverage": 100,
+      "nodeLarge": 4,
+      "nodeTotal": 4,
+      "elapsed": 127.08850650000386,
+      "dir": "run_01_B_other_1",
+      "clockSamples": 63
+    },
+    {
+      "arm": "A_other",
+      "round": 1,
+      "seconds": 130.368,
+      "mhz": 5373.141785396211,
+      "bg": 26.29815682832546,
+      "coverage": 97.21629760375808,
+      "nodeLarge": 4,
+      "nodeTotal": 4,
+      "elapsed": 130.7254352000018,
+      "dir": "run_02_A_other_1",
+      "clockSamples": 65
+    },
+    {
+      "arm": "free",
+      "round": 1,
+      "seconds": 144.748,
+      "mhz": 5361.055894869715,
+      "bg": 29.144913885898816,
+      "coverage": 94.43259520751617,
+      "nodeLarge": 4,
+      "nodeTotal": 4,
+      "elapsed": 145.15327560002333,
+      "dir": "run_03_free_1",
+      "clockSamples": 72
+    },
+    {
+      "arm": "B",
+      "round": 1,
+      "seconds": 120.046,
+      "mhz": 5300.272421912055,
+      "bg": 22.548669695003245,
+      "coverage": 94.43259520751617,
+      "nodeLarge": 4,
+      "nodeTotal": 4,
+      "elapsed": 120.38704959998722,
+      "dir": "run_04_B_1",
+      "clockSamples": 59
+    },
+    {
+      "arm": "A",
+      "round": 1,
+      "seconds": 127.824,
+      "mhz": 5424.8865375865835,
+      "bg": 20.896352779333814,
+      "coverage": 100,
+      "nodeLarge": 4,
+      "nodeTotal": 4,
+      "elapsed": 128.1272825000051,
+      "dir": "run_05_A_1",
+      "clockSamples": 63
+    },
+    {
+      "arm": "A",
+      "round": 2,
+      "seconds": 129.167,
+      "mhz": 5424.8577231424715,
+      "bg": 21.192455050078436,
+      "coverage": 100,
+      "nodeLarge": 4,
+      "nodeTotal": 4,
+      "elapsed": 129.49060109999846,
+      "dir": "run_06_A_1",
+      "clockSamples": 64
+    },
+    {
+      "arm": "B",
+      "round": 2,
+      "seconds": 134.064,
+      "mhz": 5297.391704705143,
+      "bg": 26.736796206464273,
+      "coverage": 100,
+      "nodeLarge": 4,
+      "nodeTotal": 4,
+      "elapsed": 134.38296690001152,
+      "dir": "run_07_B_1",
+      "clockSamples": 66
+    },
+    {
+      "arm": "A_other",
+      "round": 2,
+      "seconds": 131.966,
+      "mhz": 5362.642078683827,
+      "bg": 26.08507969303424,
+      "coverage": 100,
+      "nodeLarge": 4,
+      "nodeTotal": 4,
+      "elapsed": 132.33892909999122,
+      "dir": "run_08_A_other_1",
+      "clockSamples": 65
+    },
+    {
+      "arm": "B_other",
+      "round": 2,
+      "seconds": 131.035,
+      "mhz": 5293.410607190486,
+      "bg": 22.54140401998097,
+      "coverage": 94.43259520751617,
+      "nodeLarge": 4,
+      "nodeTotal": 4,
+      "elapsed": 131.38002169999527,
+      "dir": "run_09_B_other_1",
+      "clockSamples": 65
+    },
+    {
+      "arm": "free",
+      "round": 2,
+      "seconds": 157.467,
+      "mhz": 5321.818382459627,
+      "bg": 23.026185526185525,
+      "coverage": 100,
+      "nodeLarge": 4,
+      "nodeTotal": 4,
+      "elapsed": 157.81861220000428,
+      "dir": "run_10_free_1",
+      "clockSamples": 78
+    },
+    {
+      "arm": "free",
+      "round": 3,
+      "seconds": 157.624,
+      "mhz": 5338.923774122798,
+      "bg": 25.085912776898734,
+      "coverage": 100,
+      "nodeLarge": 4,
+      "nodeTotal": 4,
+      "elapsed": 158.0038387000095,
+      "dir": "run_11_free_1",
+      "clockSamples": 78
+    },
+    {
+      "arm": "B_other",
+      "round": 3,
+      "seconds": 146.319,
+      "mhz": 5290.5360648862215,
+      "bg": 27.48169595314164,
+      "coverage": 100,
+      "nodeLarge": 4,
+      "nodeTotal": 4,
+      "elapsed": 146.7168525000161,
+      "dir": "run_12_B_other_1",
+      "clockSamples": 73
+    },
+    {
+      "arm": "A",
+      "round": 3,
+      "seconds": 159.502,
+      "mhz": 5364.438348203095,
+      "bg": 28.164094108306998,
+      "coverage": 100,
+      "nodeLarge": 4,
+      "nodeTotal": 4,
+      "elapsed": 159.9079197999963,
+      "dir": "run_13_A_1",
+      "clockSamples": 79
+    },
+    {
+      "arm": "A_other",
+      "round": 3,
+      "seconds": 150.772,
+      "mhz": 5336.135004575668,
+      "bg": 28.871447028423773,
+      "coverage": 100,
+      "nodeLarge": 4,
+      "nodeTotal": 4,
+      "elapsed": 151.168451799982,
+      "dir": "run_14_A_other_1",
+      "clockSamples": 75
+    },
+    {
+      "arm": "B",
+      "round": 3,
+      "seconds": 136.663,
+      "mhz": 5299.430660874041,
+      "bg": 23.81035514764565,
+      "coverage": 100,
+      "nodeLarge": 4,
+      "nodeTotal": 4,
+      "elapsed": 137.0453903999878,
+      "dir": "run_15_B_1",
+      "clockSamples": 68
+    }
+  ],
+  "drc": {
+    "before": 0,
+    "after": 0,
+    "new_violations": 0,
+    "before_unconnected": 499,
+    "after_unconnected": 111
+  },
+  "setupRuns": 4,
+  "overlaps": [],
+  "session": "761edb859a2be6ebb4feb2c9aa25e20dea3a35a2d956152fe475c6d3b34f4569",
+  "expansions": 715031871,
+  "searches": 37011,
+  "connections": [
+    1347,
+    1458
+  ],
+  "clockSamples": 1033,
+  "winsOtherB": 3,
+  "winsOrigB": 2
+}
