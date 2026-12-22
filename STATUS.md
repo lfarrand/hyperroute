@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 323.
 
-- Done: 176.
+- Done: 177.
 
-- Not done: 147.
+- Not done: 146.
 
 - In progress: 22.
 
-- Open: 125.
+- Open: 124.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**22 December 2026.**
+Item 239 is `done 2026-12-22`. [PR #408](https://github.com/lfarrand/hyperroute/pull/408) adds exact integer tests for side, crossing and tangent contact, and one fixed order for candidate paths (`include/kr/exact_geometry.hpp`, `src/exact_geometry.cpp`).
+They agree with a separate rational reference on one million generated cases, with the same bytes for 1 and 16 threads. No router code uses them yet and routes do not change. Item 244 can start.
 
 **22 December 2026.** The [pcb-diff-action review](docs/research/pcb-diff-action-2026-12-22/NOTES.md) adds items 321 to 323.
 They cover board changes that our comparison does not show, divided tracks and pictures for a route change.
@@ -1157,7 +1161,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 238 -->
     - **238** Add Topola and GridLess to the other-router benchmark on public boards.
     <!-- 239 -->
-    - **239** Make the free-angle geometry tests exact and stable in order.
     <!-- 240 -->
     - **240** Measure how many open connections a free-angle path can close (follows 227, 239).
     <!-- 241 -->
