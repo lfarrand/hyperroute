@@ -104,6 +104,23 @@ Not benchmarked here:
   could be scored here; that page says what running it would need. Every figure of its speed
   and quality found is the vendor's.
 
+## USB-C hub comparison on December 22, 2026
+
+The [new study](https://github.com/mgwalkerjr95/ai-pcb-layout-boards/blob/68bce44b810a97944a72cc6066d5031468976ae1/pd-hub/opus-5.6/RESULTS.md)
+adds one Claude Opus 5.6 run at high effort in KiCad 10.0.8.
+The author reports that Opus abandoned Freerouting and used its own Python router.
+The earlier Astra 6.3 run at high effort used its own C++ router.
+Each model designed its own circuit from the same prompt.
+
+| Upstream design | Footprints | Board vias | Via traversals on 20 fast paths | Worst planar mismatch | Gerber opens / shorts | Failed geometry categories |
+|---|---:|---:|---:|---:|---:|---:|
+| Opus 5.6 | 329 | 1,394 | 24 | 0.166 mm | 0 / 0 | 2 |
+| Astra 6.3 | 305 | 841 | 48 | 0.561 mm | 0 / 0 | 2 |
+
+The [source checks](research/ai-pcb-layout-boards-2026-12-22/NOTES.md) cover the saved copper and the published results.
+The author reports one run per design and no hardware tests.
+These results give no comparison of router speed. Item 184 keeps the original 23 layouts.
+
 ## Running the comparison
 
 **On every build of `main`** (since 2026-11-22) the `benchmark` workflow
