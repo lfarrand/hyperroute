@@ -45,9 +45,17 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
-**22 December 2026, against `main` = `d7d5d4cd` ([#302](https://github.com/lfarrand/hyperroute/pull/302)), Phase AO.**
+**22 December 2026, against `main` = `78c4c314` ([#360](https://github.com/lfarrand/hyperroute/pull/360)), Phase AO.**
 The [Copperweft review](research/copperweft-2026-12-22/NOTES.md) adds items 318 to 320 in wave 28.
-Of **320 items, 173 are done, 24 are in progress, 123 are open and none are blocked**.
+Of **320 items, 175 are done, 22 are in progress, 123 are open and none are blocked**.
+
+**22 December 2026, against `main` = `4089c254` ([#369](https://github.com/lfarrand/hyperroute/pull/369)), item 131.**
+[Item 131](#131-bus-lane-order-alternatives-on-the-2-layer-fb_t2q-boards) ([PR #360](https://github.com/lfarrand/hyperroute/pull/360)) is `done 2026-12-20`.
+Of **317 items, 175 are done, 22 are in progress, 120 are open and none are blocked**.
+
+**22 December 2026, against `main` = `d7d5d4cd` ([#302](https://github.com/lfarrand/hyperroute/pull/302)), item 118.**
+[Item 118](#118-checked-width-repair-of-kept-copper-without-rerouting---widen-kept) ([PR #369](https://github.com/lfarrand/hyperroute/pull/369)) is `done 2026-12-20`.
+Of **317 items, 174 are done, 23 are in progress, 120 are open and none are blocked**.
 
 **22 December 2026, against `main` = `5dc17aea` ([#401](https://github.com/lfarrand/hyperroute/pull/401)), item 111.**
 [Item 111](#111-copperhead-out-of-process-engine-adapter-for-hyperroute) ([PR #302](https://github.com/lfarrand/hyperroute/pull/302)) is `done 2026-12-20`, completing Phase S (items 98 to 115).
@@ -520,11 +528,11 @@ The states in this table are from GitHub on 22 December 2026.
 | 96 | [#290](https://github.com/lfarrand/hyperroute/pull/290) | draft, conflicts with `main` | in progress | Complete the solver checks and the platform tests. |
 | 109 | [#299](https://github.com/lfarrand/hyperroute/pull/299) | merged | done | Merged on 22 December 2026. |
 | 111 | [#302](https://github.com/lfarrand/hyperroute/pull/302) | merged | done | Merged on 22 December 2026. |
-| 118 | [#369](https://github.com/lfarrand/hyperroute/pull/369) | ready, conflicts with `main` | open, now in progress | Resolve the conflicts with `main` and repeat the required checks. |
+| 118 | [#369](https://github.com/lfarrand/hyperroute/pull/369) | merged | done | Merged on 22 December 2026. |
 | 119 | [#308](https://github.com/lfarrand/hyperroute/pull/308) | merged | done | Merged on 22 December 2026. |
 | 123 | [#317](https://github.com/lfarrand/hyperroute/pull/317) | draft, conflicts with `main` | open, now in progress | Check the one-second limit on all 29 boards in an exclusive PC slot. |
 | 128 | [#348](https://github.com/lfarrand/hyperroute/pull/348) | merged | done | Merged on 22 December 2026 (closed at its Kill gate). Item 234 repeats the audit on the large boards. |
-| 131 | [#360](https://github.com/lfarrand/hyperroute/pull/360) | ready, conflicts with `main` | open, now in progress | Resolve the conflicts with `main`. The option stays off by default. |
+| 131 | [#360](https://github.com/lfarrand/hyperroute/pull/360) | merged | done | Merged on 22 December 2026. The option stays off by default. |
 | 133 | [#319](https://github.com/lfarrand/hyperroute/pull/319) | draft, conflicts with `main` | open, now in progress | Run the two remaining suites. Item 235 takes the hole clearance errors. |
 | 135 | [#384](https://github.com/lfarrand/hyperroute/pull/384) | draft, conflicts with `main` | open, now in progress | Complete the 174 attempts of item 134 at one commit. Then run the 17 held-out boards once. |
 | 137 | [#393](https://github.com/lfarrand/hyperroute/pull/393) | draft, conflicts with `main` | open, now in progress | It waits for items 7 and 20 and for the signing identities that Lee selects. |
@@ -1702,7 +1710,7 @@ item's work can be done on a cloud machine.
 | 115 | Copperhead parity gaps on existing placement, plane, audit, plan and corpus modules | CI, VM, PC | copperhead_parity, part_data, placer, region_infer, placement_eval, dru_rules, power_planes, board_audit, audit_report, routing_plan, cli | 43, 46, 47, 61, 67, 68, 71, 72, 93 | done 2026-12-20 |
 | 116 | Audit of foreign copper in power pours (`PourIntrusion`) | CI, VM | board_audit, audit_report, tests | 68, 71 | done 2026-12-21 |
 | 117 | Named DC load cases (`--dc-cases`) and linear-density current map | VM, PC | thermal_dc, dc_cases, CLI, tests | 45 | done 2026-12-19 |
-| 118 | Checked width repair of kept copper without rerouting (`--widen-kept`) | VM, PC | router_cleanup, current_sizing, verify, tests | 17, 71 | in progress |
+| 118 | Checked width repair of kept copper without rerouting (`--widen-kept`) | VM, PC | router_cleanup, current_sizing, verify, tests | 17, 71 | done 2026-12-20 |
 | 119 | Coordinate point query for blockers and legal via sites (`--query-point`, `--query-via-sites`) | CI | CLI, router_grid, obstacles, tests | | done 2026-12-20 |
 | 120 | Detour outlier audit and optional re-route gate | VM, PC | router report, router_cleanup, compare_routes | | done 2026-12-21 |
 | 121 | What-if route without optional parts (`--without-parts`, `--without-dnp`) | VM, PC | CLI, board, region_infer, tests | 47 | done 2026-12-21 |
@@ -1715,7 +1723,7 @@ item's work can be done on a cloud machine.
 | 128 | Off-grid legal pad stubs and compatible access patterns | VM, PC | router_escape, router_grid, escape_lanes, CLI, tests | 127 | done 2026-12-20 |
 | 129 | Transactional bounded shove as a repair move | VM, PC | router_repair, router_cleanup, verify, CLI, tests | | done 2026-12-20 |
 | 130 | Scoped unroutability explanations from bounded window models | CI, VM | conflict_sat, unrouted_explain, router_repair, router report, CLI, tests | 82 | done 2026-12-20 |
-| 131 | Bus lane-order alternatives on the 2-layer `fb_t2q` boards | VM, PC | bus_guidance, escape_lanes, bus_router, bench sweeps, tests | 127 | in progress |
+| 131 | Bus lane-order alternatives on the 2-layer `fb_t2q` boards | VM, PC | bus_guidance, escape_lanes, bus_router, bench sweeps, tests | 127 | done 2026-12-20 |
 | 132 | Public large-board corpus from permissively licensed designs | VM, PC | bench corpus, corpus tools, bench_history, BENCHMARKS | | done 2026-12-21 |
 | 133 | External benchmark adapters (Koppar `autorouter-bench`, `pcb-corpus`, PCBWorld-Bench) | VM | tools, bench sweeps, OTHER_ROUTERS | | in progress |
 | 134 | Variant performance matrix, oracle and sealed hold-out protocol | VM, PC | tools, heldout corpus, bench sweeps, BENCHMARKS | | done 2026-12-21 |
@@ -1938,12 +1946,12 @@ than a wave has items, take them in the order the wave lists them.
 5. **Wave 5 (Phase S, Copperhead feature-parity additions and existing-item follow-ups).**
    Complete: items 98 to 115 are done.
 6. **Wave 6 (Phase T `kicad-pcb-workflow` feature-parity additions and existing-item follow-ups, audited 2026-12-16):**
-   **118** and **123** (items 116, 119, 120, 121, 122, 124 and 126 are done; item 118 follows 17 in step 1; all other remaining Phase T items have no open dependencies and may be taken in parallel at any time).
+   **123** (items 116, 118, 119, 120, 121, 122, 124 and 126 are done; item 123 has no open dependency).
 7. **Wave 7 (Phase U, the 2026-12-16 research round: completion, evaluation, platform, route quality, constraints, verification and scaling candidates):**
-   **131**, **133**, **135**, **137**,
-   **139**, **142**, **144**, **146**, **148**, **149** and **162** (items 128, 129, 130, 132, 134, 136, 138, 143 and 145 are done;
+   **133**, **135**, **137**,
+   **139**, **142**, **144**, **146**, **148**, **149** and **162** (items 128, 129, 130, 131, 132, 134, 136, 138, 143 and 145 are done;
    items 135 and 139 can start. Item 149 follows 148.
-   Item 137 follows 20 in step 3 and item 7. Item 147 moves to step 9 to use 167. Eight Phase U items have no open dependency.
+   Item 137 follows 20 in step 3 and item 7. Item 147 moves to step 9 to use 167. Seven Phase U items have no open dependency.
    Item 136 is done. Decision 42 keeps item 162 on hold.
    Decision 42 keeps the project on KiCad 10.0.9).
 8. **Wave 8 (Phase V, thermal and practice).**
@@ -1972,13 +1980,13 @@ than a wave has items, take them in the order the wave lists them.
 18. Wave 18 (Phase AE, open boards) covers **227**, **228**, **229**, **230**, **231**, **232**, **233**, **234**, **235**, **236** and **237**.
     Item 228 follows 82. Item 229 follows 227. Item 230 follows 17 and 229. Item 232 follows 81, 95 and 231. Item 233 follows 231. Item 234 follows 231. Item 235 follows 133. Item 237 follows 17. Items 227, 231 and 236 can start now.
 19. Wave 19 (Phase AL, speed and scale) covers **290**, **291**, **292**, **293**, **294**, **295**, **296**, **297** and **298**.
-    Item 292 follows 123 and 148. Item 293 follows 131 and 231. Item 294 follows 81 and 95. Item 295 follows 92. Item 297 follows 296. Item 298 follows 82. Items 290, 291 and 296 can start now.
+    Item 292 follows 123 and 148. Item 293 follows 231. Item 294 follows 81 and 95. Item 295 follows 92. Item 297 follows 296. Item 298 follows 82. Items 290, 291 and 296 can start now.
 20. Wave 20 (Phase AM, placement and physics) covers **299**, **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307** and **308**.
     Item 300 follows 299. Item 301 follows 96. Items 299, 302, 303, 304, 305, 306, 307 and 308 can start now.
 21. Wave 21 (Phase AN, inputs and verification) covers **309**, **310**, **311**, **312**, **313**, **314**, **315**, **316** and **317**.
     Item 316 follows 137. Items 309, 310, 311, 312, 313, 314, 315 and 317 can start now.
 22. Wave 22 (Phase AF, free-angle studies) covers **238**, **239**, **240**, **241**, **242**, **243**, **244** and **245**.
-    Item 240 follows 227 and 239. Item 241 follows 240. Item 242 follows 139 and 239. Item 243 follows 242 and 315. Item 244 follows 239. Item 245 follows 131 and 240. Items 238 and 239 can start now.
+    Item 240 follows 227 and 239. Item 241 follows 240. Item 242 follows 139 and 239. Item 243 follows 242 and 315. Item 244 follows 239. Item 245 follows 240. Items 238 and 239 can start now.
 23. Wave 23 (Phase AG, insulation and high current) covers **246**, **247**, **248**, **249**, **250**, **251**, **252**, **253**, **254** and **255**.
     Item 247 follows 142 and 246. Item 248 follows 247. Item 249 follows 247. Item 250 follows 246. Item 251 follows 247. Item 253 follows 247. Item 254 follows 306. Items 246, 252 and 255 can start now.
 24. Wave 24 (Phase AH, pin assignment) covers **256**, **257**, **258**, **259**, **260**, **261** and **262**.
@@ -2032,11 +2040,9 @@ flowchart LR
     i96["96 Verify solver scaling and calibrate with item 175 labels (in progress)"]
   end
   subgraph workflow_parity [Lane: workflow parity]
-    i118["118 Checked width repair of kept copper without rerouting (in progress)"]
     i123["123 Pre-run time and memory estimate (--estimate) (in progress)"]
   end
   subgraph research_round [Lane: research round]
-    i131["131 Bus lane-order alternatives on the 2-layer fb_t2q boards (in progress)"]
     i133["133 External benchmark adapters (in progress)"]
     i135["135 Verified incumbent-plus-variant portfolio and selector (in progress)"]
     i137["137 Signed and attested distribution, KiCad PCM package (in progress)"]
@@ -2211,7 +2217,6 @@ flowchart LR
   i7 --> i20
   i7 --> i92
   i81 --> i95
-  i17 --> i118
   i7 --> i137
   i20 --> i137
   i148 --> i149
@@ -2266,7 +2271,6 @@ flowchart LR
   i242 --> i243
   i315 --> i243
   i239 --> i244
-  i131 --> i245
   i240 --> i245
   i142 --> i247
   i246 --> i247
@@ -2300,7 +2304,6 @@ flowchart LR
   i133 --> i289
   i123 --> i292
   i148 --> i292
-  i131 --> i293
   i231 --> i293
   i81 --> i294
   i95 --> i294
@@ -2314,8 +2317,14 @@ flowchart LR
   i276 --> i320
 ```
 
-**22 December 2026, Phase AO.** The graph has 147 unfinished items and 104 dependencies.
-Of 320 items, 173 are done, 24 are in progress, 123 are open and none are blocked.
+**22 December 2026, Phase AO.** The graph has 145 unfinished items and 101 dependencies.
+Of 320 items, 175 are done, 22 are in progress, 123 are open and none are blocked.
+
+**22 December 2026, item 131.** The graph now has 142 unfinished items and 99 dependencies after closing item 131 and removing `i131`, `i131 --> i245` and `i131 --> i293`.
+Of 317 items, 175 are done, 22 are in progress, 120 are open and none are blocked.
+
+**22 December 2026, item 118.** The graph now has 143 unfinished items and 101 dependencies after closing item 118 and removing `i118` and `i17 --> i118`.
+Of 317 items, 174 are done, 23 are in progress, 120 are open and none are blocked.
 
 **22 December 2026, item 111.** The graph now has 144 unfinished items and 102 dependencies after closing item 111 and removing `i111` and the completed `Copperhead parity` lane. Phase S (items 98 to 115) is complete.
 Of 317 items, 173 are done, 24 are in progress, 120 are open and none are blocked.
@@ -2614,8 +2623,8 @@ item 27.
 | multicore compute | `src/router_endgame.cpp`, `src/global_router.cpp`, `src/router_negotiate.cpp`, `src/router_cleanup.cpp`, `src/router_search.cpp`, `src/router_repair.cpp`, `src/router_internal.hpp`, `src/cli.cpp`, `bench/sweeps/` | **81**, **82** (Phase O items 73–78 done 2026-12-14 to 2026-12-15; items 79–80 closed 2026-12-16) | RND fragment joins, synthetic losses and M2 timing. Measure stalls with IBS before deciding on AMAC. |
 | scoped GPU | `CMakeLists.txt`, `src/router_negotiate.cpp`, `src/router_escape.cpp`, `experiments/native_gpu/`, `bench/sweeps/` | **83**, **84**, **202** | Check the need for GPU scoring after MC9. Test full BGA routes beyond the synthetic screen. Port only the kernels that qualify. |
 | pre-ship hardening | `.github/workflows/release.yml`, `.github/workflows/benchmark.yml`, `tools/check_release_zip.py`, `tools/check_version.py`, `tools/bench_history.py`, `tools/ab_bench.py`, `tools/compare_routes.py`, `tools/connectivity_score.py`, `tools/paired_bench.py`, `tools/placement_eval.py`, `fuzz/fuzz_dsn.cpp`, `docs/DEVELOPMENT_DASHBOARD.md`, `include/kr/kicad_pcb.hpp`, `src/kicad_pcb.cpp`, `src/diff_pair_router.cpp`, `src/diff_pair_inspector.cpp`, `src/diff_pair_tuner.cpp`, `src/length_match.cpp`, `src/board_audit.cpp`, `src/cli.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/part_data.cpp`, `src/bus_router.cpp`, `kicad_plugin/hyperroute_ipc/`, `src/power_planes.cpp`, `src/place_route_loop.cpp`, `src/current_sizing.cpp`, `src/router_escape.cpp`, `src/escape_lanes.cpp`, `src/router_cleanup.cpp`, `src/router_repair.cpp`, `src/router_endgame.cpp`, `src/router_portfolio.cpp`, `src/heuristic.hpp`, `src/thermal_dc.cpp`, `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_placement.cpp`, `src/geometry.cpp`, `src/router_grid.cpp`, `tests/test_router.cpp`, `tests/test_geometry.cpp`, `tests/python/test_tools.py` | **92**, **94**, **95**, **96** | Live editor checks, power planes, escape losses, route recovery, memory use and solver scaling |
-| workflow parity | `src/workflow_parity.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/thermal_dc.cpp`, `src/cli.cpp`, `src/router_cleanup.cpp`, `src/current_sizing.cpp`, `src/verify.cpp`, `src/router_grid.cpp`, `src/obstacles.cpp`, `src/router.cpp`, `src/board.cpp`, `src/region_infer.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/placement_io.cpp`, `src/placer.cpp`, `src/bus_guidance.cpp`, `src/dru_rules.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `tools/visual_report.py`, `tools/compare_routes.py`, `docs/PERFORMANCE.md`, `tests/test_board_audit.cpp`, `tests/test_thermal_dc.cpp` | **118**, **123** | Checked width repair and time and memory estimates |
-| research round | `tools/gap_report.py`, `src/router_escape.cpp`, `src/router_grid.cpp`, `src/escape_lanes.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp`, `src/smooth.cpp`, `src/verify.cpp`, `src/conflict_sat.cpp`, `src/bus_guidance.cpp`, `src/bus_router.cpp`, `src/router_portfolio.cpp`, `src/router_endgame.cpp`, `src/cli.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/routing_plan.cpp`, `src/length_match.cpp`, `src/geometry.cpp`, `src/exact_copper_simd.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `include/kr/router.hpp`, `tools/heldout_corpus.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/determinism.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `fuzz/`, `bench/corpus/`, `bench/sweeps/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `kicad_plugin/hyperroute_ipc/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md` | **131**, **133**, **135**, **137**, **139**, **142**, **144**, **146**, **148**, **149**, **162** | The 2026-12-16 research round: why the last connections are open and three ways to close them, a larger and outside corpus, KiCad 11 and signed packages, route quality, two constraint audits, five verification additions and endgame memory and retries |
+| workflow parity | `src/workflow_parity.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/thermal_dc.cpp`, `src/cli.cpp`, `src/router_cleanup.cpp`, `src/current_sizing.cpp`, `src/verify.cpp`, `src/router_grid.cpp`, `src/obstacles.cpp`, `src/router.cpp`, `src/board.cpp`, `src/region_infer.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/placement_io.cpp`, `src/placer.cpp`, `src/bus_guidance.cpp`, `src/dru_rules.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `tools/visual_report.py`, `tools/compare_routes.py`, `docs/PERFORMANCE.md`, `tests/test_board_audit.cpp`, `tests/test_thermal_dc.cpp` | **123** | Pre-run time and memory estimates |
+| research round | `tools/gap_report.py`, `src/router_escape.cpp`, `src/router_grid.cpp`, `src/escape_lanes.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp`, `src/smooth.cpp`, `src/verify.cpp`, `src/conflict_sat.cpp`, `src/bus_guidance.cpp`, `src/bus_router.cpp`, `src/router_portfolio.cpp`, `src/router_endgame.cpp`, `src/cli.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/routing_plan.cpp`, `src/length_match.cpp`, `src/geometry.cpp`, `src/exact_copper_simd.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `include/kr/router.hpp`, `tools/heldout_corpus.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/determinism.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `fuzz/`, `bench/corpus/`, `bench/sweeps/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `kicad_plugin/hyperroute_ipc/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md` | **133**, **135**, **137**, **139**, **142**, **144**, **146**, **148**, **149**, **162** | The 2026-12-16 research round: why the last connections are open and three ways to close them, a larger and outside corpus, KiCad 11 and signed packages, route quality, two constraint audits, five verification additions and endgame memory and retries |
 | board inputs and review | `include/kr/board.hpp`, `src/board.cpp`, `include/kr/board_input.hpp`, `src/board_input.cpp`, `include/kr/cross_format.hpp`, `src/cross_format.cpp`, `src/cli.cpp`, `src/placement_io.cpp`, `src/place_route_loop.cpp`, `src/thermal_dc.cpp`, `src/thermal_contacts.cpp`, `src/thermal_placement.cpp`, `src/verify.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/audit_report.cpp`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_route_preview.py`, `tests/` | **171** | Footprint power, shared import checks, three independent reader modules, cross-format evidence, cooling contacts, finding locations and preview replay |
 | PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **177** and **179** | Coordinate shared CLI and report edits. |
 | circuit protection | `src/kicad_pcb.cpp`, `src/diff_channel_audit.cpp`, `src/board_audit.cpp`, `src/dc_cases.cpp`, `src/vmin_signoff.cpp`, `src/audit_report.cpp`, `tests/` | **203**, **204** | Paths around a switch and pin voltage limits for each power state |
@@ -2675,7 +2684,7 @@ The longest chains, which set how soon each gap can close:
 - KRT feature parity: 56, 65, 66, 70, 72 (and 17, 68, 71, 72; and 56–60, 69, 72).
 - Placement with thermals: 42, 43, 44, then 47 or 48, then 49; and 49 also waits for 17.
 - Items 88 to 91, 93 and 97 are complete. Items 92 and 94 to 96 follow their parent items.
-- The research round (Phase U, items 127–149): item 128 closed at its first Kill gate; 131 can use the item 127 ledger. Items 135 and 139 can start. Item 149 follows 148. Items 128, 129, 130, 132, 134, 136, 138, 143, 145 and 147 are done. Item 137 follows 20 and 7. Item 162 stays on hold (decision 42). Eight Phase U items have no open dependency.
+- The research round (Phase U, items 127–149): item 128 closed at its first Kill gate; item 131 is done. Items 135 and 139 can start. Item 149 follows 148. Items 128, 129, 130, 131, 132, 134, 136, 138, 143, 145 and 147 are done. Item 137 follows 20 and 7. Item 162 stays on hold (decision 42). Seven Phase U items have no open dependency.
 - The FYTA and Sculta trawl (Phase V, items 150–161): all items are done.
 - Board inputs and review (Phase W). Items 163, 164, 165, 166, 167, 168, 169 and 170 are done. Start 171 independently.
 - PR follow-ups (Phase X). Items 174, 175, 176, 178, 180, 181, 182 and 183 are done. The current and placement checks meet at 179. Item 177 waits only for 5. Items 89 and 91 are complete. Item 179 waits for 17 and 177.
@@ -2686,13 +2695,13 @@ The longest chains, which set how soon each gap can close:
 - GPU for each vendor (Phase AC, items 206 to 217). Items 206, 207, 209 and 210 can start now. Item 208 follows 206. Item 211 follows 207. Item 212 follows 206 and 210. Item 213 follows 208, 209 and 210. Item 214 follows 206, 207, 209 and 210. Item 215 follows 207. Item 216 follows 206 and 210. Item 217 follows 210.
 - Merge queue and release (Phase AD, items 218 to 226). Item 224 follows 144. Item 225 follows 135 and 218. Item 226 follows 20, 92, 137, 218 and 225. Items 218, 219, 220, 221, 222 and 223 can start now.
 - Open boards (Phase AE, items 227 to 237). Item 228 follows 82. Item 229 follows 227. Item 230 follows 17 and 229. Item 232 follows 81, 95 and 231. Item 233 follows 231. Item 234 follows 231. Item 235 follows 133. Item 237 follows 17. Items 227, 231 and 236 can start now.
-- Free-angle studies (Phase AF, items 238 to 245). Item 240 follows 227 and 239. Item 241 follows 240. Item 242 follows 139 and 239. Item 243 follows 242 and 315. Item 244 follows 239. Item 245 follows 131 and 240. Items 238 and 239 can start now.
+- Free-angle studies (Phase AF, items 238 to 245). Item 240 follows 227 and 239. Item 241 follows 240. Item 242 follows 139 and 239. Item 243 follows 242 and 315. Item 244 follows 239. Item 245 follows 240. Items 238 and 239 can start now.
 - Insulation and high current (Phase AG, items 246 to 255). Item 247 follows 142 and 246. Item 248 follows 247. Item 249 follows 247. Item 250 follows 246. Item 251 follows 247. Item 253 follows 247. Item 254 follows 306. Items 246, 252 and 255 can start now.
 - Pin assignment (Phase AH, items 256 to 262). Item 257 follows 256. Item 258 follows 257. Item 259 follows 256. Item 260 follows 256. Item 261 follows 256. Item 262 follows 258. Item 256 can start now.
 - Manufacture and test (Phase AI, items 263 to 272). Item 263 follows 142. Item 264 follows 263. Item 265 follows 264. Item 269 follows 142. Item 271 follows 263. Items 266, 267, 268, 270 and 272 can start now.
 - Editor and review (Phase AJ, items 273 to 281). Item 273 follows 92. Item 274 follows 229. Item 275 follows 92. Item 276 follows 171. Item 278 follows 275. Item 279 follows 273. Item 280 follows 135. Items 277 and 281 can start now.
 - Evaluation and record (Phase AK, items 282 to 289). Item 284 follows 135. Item 285 follows 277. Item 288 follows 221. Item 289 follows 133. Items 282, 283, 286 and 287 can start now.
-- Speed and scale (Phase AL, items 290 to 298). Item 292 follows 123 and 148. Item 293 follows 131 and 231. Item 294 follows 81 and 95. Item 295 follows 92. Item 297 follows 296. Item 298 follows 82. Items 290, 291 and 296 can start now.
+- Speed and scale (Phase AL, items 290 to 298). Item 292 follows 123 and 148. Item 293 follows 231. Item 294 follows 81 and 95. Item 295 follows 92. Item 297 follows 296. Item 298 follows 82. Items 290, 291 and 296 can start now.
 - Placement and physics (Phase AM, items 299 to 308). Item 300 follows 299. Item 301 follows 96. Items 299, 302, 303, 304, 305, 306, 307 and 308 can start now.
 - Inputs and verification (Phase AN, items 309 to 317). Item 316 follows 137. Items 309, 310, 311, 312, 313, 314, 315 and 317 can start now.
 - Copperweft (Phase AO, items 318 to 320). Item 318 can start now. Item 319 follows 240. Item 320 follows 276.
@@ -9984,9 +9993,20 @@ Item 163 must connect the footprint fields. These results are simulations only.
 
 ### 118. Checked width repair of kept copper without rerouting (`--widen-kept`)
 
-**Status:** in progress
+**Status:** done 2026-12-20
 
-**22 December 2026.** [PR #369](https://github.com/lfarrand/hyperroute/pull/369) is open and waits for merge. Resolve the conflicts with `main` and repeat the required checks.
+**Completed (2026-12-20, PR #369).** Added opt-in `--widen-kept NET=UM` in `include/kr/widen_kept.hpp`
+and `src/widen_kept.cpp`, hooked through `src/router_cleanup.cpp`, `src/router.cpp`, and `src/cli.cpp`.
+For each kept or routed segment on `NET` below target width `UM`, the pass computes the largest legal
+width quantized down to micrometre steps and Specctra session ticks without moving endpoints or vias,
+checks exact clearance against foreign copper, pads, holes, keepouts, board edges, and DRU rules, and
+runs behind `ImprovementGate` (`verify_routes()` plus kept-copper clearance and pad connectivity).
+The `--report` JSON emits `widen_kept` with widened counts, before/after minimum and length-weighted
+widths, and every remaining thin run with layer, coordinates, widths, and blocker. Catch2 tests in
+`tests/test_widen_kept.cpp` verify the 20-segment fixture (`12/20` widened, `8/20` remaining thin runs,
+`0` `verify_routes()` violations, `copper_connected()` pass, `0` live KiCad `10.0.9` DRC violations,
+`1t == 4t` byte-identical `.ses`, `.kicad_pcb`, and `widen_kept` JSON), `ImprovementGate` rollback on
+DRC and connectivity regressions, CLI error handling, and byte-identical default routes when off.
 
 **Why.** `kicad-pcb-workflow` (`scripts/widen_net.mjs`, `fix_clearance.mjs`, `patch_rules.mjs`, lessons 20 and 54 at `7d457ccd`) widens thin power segments to target width, checks DRC, and rolls back only colliding segments (widening `12/20` segments on the example net without rerouting). HyperRoute's closed loop widens and re-routes, and `docs/POWER_CURRENT.md` forbids unchecked width edits, leaving no exact-checked in-place segment widening pass.
 
@@ -10268,9 +10288,22 @@ In the 29-board KiCad `10.0.9` audit (`PC in use`, ordinary pages; [bench/sweeps
 
 ### 131. Bus lane-order alternatives on the 2-layer `fb_t2q` boards
 
-**Status:** in progress
+**Status:** done 2026-12-20
 
-**22 December 2026.** [PR #360](https://github.com/lfarrand/hyperroute/pull/360) is open and waits for merge. Resolve the conflicts with `main`. The option stays off by default.
+**2026-12-20, PR #360.** The [item 127 ledger](../bench/sweeps/2026-12-19_item127-pad-access/ledger.csv)
+shows 69 of 90 open connections on the four `fb_t2q` boards have a blocker in the same bus (`>= 30`).
+[PR #360](https://github.com/lfarrand/hyperroute/pull/360) adds opt-in `--bus-lane-orders`
+(`include/kr/bus_guidance.hpp`, `src/bus_guidance.cpp`, `include/kr/router.hpp`, `src/router.cpp`,
+`src/router_negotiate.cpp`, `src/cli.cpp`). The option tries five deterministic lane orders per bus
+cluster (`default`, `middle-out`, `reversed`, `outside-in`, `pad-row-position`) within a
+pass-boundary expansion limit and keeps the best verified result by fixed ranking. The option stays
+off by default, so default routing stays byte-identical. In the
+[29-board KiCad 10.0.9 sweep](../bench/sweeps/2026-12-20_item131-bus-lane-order/README.md) (PC in
+use, zero speed claims), `--bus-lane-orders` gains 21 KiCad-clean connections across the four
+`fb_t2q` boards (`466` to `487` of `556`; `+7`, `+5`, `+7`, `+2`, clearing `>= 8`), 42 connections on
+the 21 KRT boards (`3,940` to `3,982` of `4,688`), and 2 connections on the 8 demos (`2,805` to
+`2,807` of `2,835`), with zero losses and `0/29` new DRC violations. Session copper on `fb_t2q_fresh`
+matches byte-for-byte across 1, 4, and 32 threads and across Linux `clang++-18` and Windows MSVC.
 
 **Why.** The four `fb_t2q` boards are one design under four rule sets and hold 90 open connections (24, 24, 21 and 21; each routes 115 to 118 of 139). [REPORT-01](research/parallel-deep-research-2026-12-16/REPORT-01-completion.md) suggests that on a two-layer bus board the order in which a bus's members take their lanes decides whether the last ones fit, and that a small fixed set of orders, tried inside the budget, finds one that does. It is a hypothesis. `bus_guidance`, `escape_lanes` and `--bus-corridors` each fix one order today.
 
