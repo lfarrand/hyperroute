@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/placement_io.hpp"
 #include "kr/placement_reuse.hpp"
+#include "kr/thermal_dc.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -1377,6 +1378,7 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
             }
             PlacementPad pp;
             pp.pad_number = kpad.pad_number;
+            pp.exposed = is_exposed_thermal_pad(kpad);
             pp.uuid = kpad.uuid;
             pp.net_name = kpad.net_name;
             pp.net_id = kpad.net_id;
@@ -1559,7 +1561,7 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
 }
 
 PlacementBoard extract_placement_board_from_text(std::string_view pcb_text) {
-    return extract_placement_board(read_kicad_pcb(pcb_text));
+    return extract_placement_board(read_kicad_pcb(pcb_text, UnknownBoardToken::Preserve));
 }
 
 bool is_mounting_hole_placement_pad(const PlacementPart& part,
@@ -1928,7 +1930,7 @@ PlacementWriteResult apply_placement_moves_to_pcb_text(std::string_view pcb_text
 
     KiCadPcb pcb;
     try {
-        pcb = read_kicad_pcb(pcb_text);
+        pcb = read_kicad_pcb(pcb_text, UnknownBoardToken::Preserve);
     } catch (const std::exception& ex) {
         result.ok = false;
         result.errors.push_back(std::string("failed to parse .kicad_pcb: ") + ex.what());
@@ -2121,6 +2123,16 @@ std::string LayoutReuseResult::to_json() const {
     out += ",\"unplaced\":";
     append_json_string_array(out, unplaced);
     return out + "}\n";
+}
+
+std::vector<FloorplanChannelArray> extract_channel_arrays(
+    const PlacementBoard& board, const ChannelArrayDiscoverOptions& options) {
+    return discover_channel_arrays(board, options);
+}
+
+std::string serialize_channel_array_floorplan_json(
+    const std::vector<FloorplanChannelArray>& arrays) {
+    return "{\"schema_version\": 1, \"channel_arrays\": " + channel_arrays_to_json(arrays) + "}\n";
 }
 
 }  // namespace kr

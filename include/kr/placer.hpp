@@ -21,6 +21,7 @@
 #include <string_view>
 #include <vector>
 
+#include "kr/channel_arrays.hpp"
 #include "kr/geometry.hpp"
 
 namespace kr {
@@ -72,6 +73,14 @@ struct PlacerPin {
     Vec2 local_pos_um{0.0, 0.0};
     double pad_radius_um = 150.0;
     bool through_hole = false;
+    // Layer indices refer to the original side. A negative layer uses the part face.
+    int layer = -1;
+    int top_layer = -1;
+    int bot_layer = -1;
+    double drill_um = 0.0;
+    bool exposed = false;
+    PlacerSide pad_side = PlacerSide::Front;
+    std::optional<Shape> local_shape_um{};
 };
 
 struct PlacerPart {
@@ -176,6 +185,9 @@ struct PlacerOptions {
     bool check_opposite_side_pth_overlap = false;
     double opposite_side_pth_margin_um = 400.0;
     std::vector<std::pair<std::string, std::string>> allowed_opposite_side_overlaps;
+
+    // Optional override for every FloorplanChannelArray::mode (plan item 195).
+    std::optional<ChannelArrayMode> channel_array_mode_override;
 };
 
 // --- Declarative functional-block floorplan schema (schema_version = 1) ---
@@ -248,10 +260,11 @@ struct FloorplanSpec {
     std::vector<FloorplanAdjacency> adjacency;
     std::vector<FloorplanConnector> connectors;
     std::vector<FloorplanPartRule> part_rules;
+    std::vector<FloorplanChannelArray> channel_arrays;
 
     bool empty() const {
         return blocks.empty() && keep_away.empty() && adjacency.empty() &&
-               connectors.empty() && part_rules.empty();
+               connectors.empty() && part_rules.empty() && channel_arrays.empty();
     }
 };
 
@@ -437,6 +450,8 @@ struct PlacerReport {
     std::vector<PlacerCandidateSummary> candidates;
     std::vector<PlacerBusCrossings> bus_airline_crossings;
     std::vector<PlacerBusSwap> bus_swap_eco;
+    std::vector<ChannelArrayReport> channel_arrays;
+    std::optional<ChannelArrayComparisonReport> channel_array_comparison;
 
     std::string to_json() const;
 };

@@ -8,6 +8,7 @@ neighbouring net checks, missing and timed-out sessions, expected refusal, and f
 false-refusal reporting. Live KiCad tests run whenever `pcbnew` imports (and fail instead of
 skipping when `KR_REQUIRE_LIVE=1`).
 """
+from collections import defaultdict
 import contextlib
 import io
 import json
@@ -779,6 +780,103 @@ class CopperBenchAssertionsTest(unittest.TestCase):
         self.assertIn("Assertions: 0/2 passed", md)
 
 
+class HarnessControlTest(unittest.TestCase):
+    def test_incomplete_designer_cannot_pass_and_wrong_score_fails(self):
+        pads = [make_pad("a", "J1", "1", 0, 0, "N"), make_pad("b", "J2", "1", 10, 0, "N")]
+        base = dict(pads=pads, kicad_unconnected=1)
+        record = dict(board="b", baseline=base, designer=dict(base))
+        result = cs.control_report("gold", [record])
+        self.assertEqual((result["skipped_checks"], result["passed"]), (1, 0))
+        record["designer"]["kicad_unconnected"] = 0
+        self.assertEqual(cs.control_report("gold", [record])["failed"], 1)
+        record["designer"]["pad_groups_by_net"] = {"N": [["a", "b"]]}
+        self.assertEqual(cs.control_report("gold", [record])["passed"], 1)
+        record["designer"]["pads"] = pads[:1]
+        self.assertEqual(cs.control_report("gold", [record])["failed"], 1)
+        with self.assertRaisesRegex(ValueError, "duplicate board"):
+            cs.control_report("noop", [record, record])
+        with self.assertRaisesRegex(ValueError, "at least one"):
+            cs.control_report("gold", [])
+
+    def test_zero_opens_are_valid_but_invalid_baseline_counts_are_not(self):
+        pad = make_pad("a", "J1", "1", 0, 0, "N")
+        base = dict(pads=[pad], kicad_unconnected=0)
+        record = dict(board="b", baseline=base, designer=dict(base))
+        for mode in ("noop", "gold"):
+            self.assertEqual(cs.control_verdict(mode, record)["status"], "passed")
+        for count in (None, False, -1, "0"):
+            with self.subTest(count=count), self.assertRaisesRegex(ValueError, "invalid KiCad count"):
+                cs.control_verdict("gold", dict(record, baseline=dict(base, kicad_unconnected=count)))
+
+    def test_capped_geometry_is_not_a_kicad_open_count(self):
+        pads = [make_pad("a", "J1", "1", 0, 0, "N"), make_pad("b", "J2", "1", 10, 0, "N")]
+        base = dict(pads=pads, kicad_unconnected=1, unconnected_source="geometry")
+        record = dict(board="b", baseline=base, designer=dict(base))
+        for mode, status in (("noop", "passed"), ("gold", "incomplete_design")):
+            verdict = cs.control_verdict(mode, record)
+            self.assertEqual(verdict["status"], status)
+            self.assertIsNone(verdict["kicad_open"])
+            self.assertEqual(verdict["geometry_open"], 1)
+        # An isolated copper item can still have an open when all pads touch.
+        record["designer"].update(kicad_unconnected=0, pad_groups_by_net={"N": [["a", "b"]]})
+        self.assertEqual(cs.control_verdict("gold", record)["status"], "failed")
+
+    def test_replay_the_recorded_session_verdicts_without_kicad(self):
+        path = os.path.join(ROOT, "bench/sweeps/2026-12-13_e1-net-pad-scoring/scores_29boards.json")
+        with open(path, encoding="utf-8") as f:
+            saved = json.load(f)
+        with mock.patch.object(rt, "use_no_swig", side_effect=AssertionError("live call")):
+            replay = cs._replay_assertions(saved)
+        self.assertEqual(len(replay["assertion_results"]), 29)
+        self.assertEqual(replay["assertions"]["passed"], 13)
+        self.assertEqual(replay, saved)
+        with tempfile.TemporaryDirectory() as tmp:
+            output = os.path.join(tmp, "e1.json")
+            self.assertEqual(cs.main(["--rescore", path, "--json", output]), 0)
+            with open(path, "rb") as original, open(output, "rb") as copy:
+                self.assertEqual(copy.read(), original.read())
+        native = saved["boards"][0]["native_metrics"]
+        native.pop("new_drc_violations")
+        with self.assertRaisesRegex(ValueError, "DRC count"):
+            cs._replay_assertions(saved)
+        native["new_drc_violations"] = 0
+        first = next(iter(saved["boards"][0]["nets"].values()))
+        first["component_count"] += 1
+        with self.assertRaisesRegex(ValueError, "inconsistent pad groups"):
+            cs._replay_assertions(saved)
+
+    def test_both_tools_replay_and_reject_an_altered_verdict(self):
+        import paired_bench as pb
+        with tempfile.TemporaryDirectory() as tmp:
+            out = os.path.join(tmp, "report.json")
+            replay = os.path.join(tmp, "replay.json")
+            board = os.path.join(ROOT, "bench", "corpus", "krt", "cap_chain.kicad_pcb")
+            with mock.patch.object(rt, "use_no_swig", return_value=True), \
+                    mock.patch.object(rt, "prepare", return_value=(board, None)), \
+                    mock.patch.object(cs, "extract_kicad_board_snapshot", return_value={
+                        "pads": [make_pad("a", "U1", "1", 0, 0, "N"), make_pad("b", "U2", "1", 1, 0, "N")],
+                        "kicad_unconnected": 1, "copper": {"tracks": 0, "vias": 0},
+                    }):
+                self.assertEqual(pb.main(["--mode", "noop", board, "--json", out]), 0)
+            with mock.patch.object(rt, "use_no_swig", side_effect=AssertionError("live call")):
+                self.assertEqual(cs.main(["--rescore", out, "--json", replay]), 0)
+                with open(out, "rb") as a, open(replay, "rb") as b:
+                    self.assertEqual(a.read(), b.read())
+                with open(out, encoding="utf-8") as f:
+                    saved = json.load(f)
+                saved["verdicts"][0]["connected"] = 1
+                with open(out, "w", encoding="utf-8") as f:
+                    json.dump(saved, f)
+                with contextlib.redirect_stderr(io.StringIO()) as err:
+                    self.assertEqual(pb.main(["--rescore", out]), 2)
+                self.assertIn("verdicts differ", err.getvalue())
+                with contextlib.redirect_stderr(io.StringIO()) as err:
+                    self.assertEqual(cs.main(["--rescore", out, "--json", out]), 2)
+                    self.assertEqual(cs.main(["--mode", "noop", board, "--json", board]), 2)
+                self.assertIn("different file", err.getvalue())
+                self.assertIn("overwrite", err.getvalue())
+
+
 class CliAndBenchReplayTest(unittest.TestCase):
     def test_cli_score_snapshot_and_check_assertions(self):
         pads = [make_pad("p1", "R1", "1", 0, 0, "N1"), make_pad("p2", "R2", "1", 1_000_000, 0, "N1")]
@@ -942,6 +1040,189 @@ class LiveKiCadConnectivityScoreTest(unittest.TestCase):
     def setUp(self):
         if not HAVE_PCBNEW:
             self.fail("KR_REQUIRE_LIVE=1 but pcbnew could not be imported")
+
+    def test_empty_and_designer_controls_across_both_suites(self):
+        import bench
+        if not bench.demo_boards() and not REQUIRE_LIVE:
+            self.skipTest("KiCad demos not installed")
+        corpus = os.path.join(ROOT, "bench", "corpus", "krt")
+        paths = cs._control_paths([], corpus, True)
+        self.assertEqual(len(paths), 29)
+        records = [cs._control_inputs(p, "gold") for p in paths]
+        empty = cs.control_report("noop", records)
+        self.assertEqual(empty["passed"], 29)
+        self.assertEqual(sum(v["total"] for v in empty["verdicts"]), 7523)
+        self.assertTrue(all(v["connected"] == v["complete"] == 0 for v in empty["verdicts"]))
+        gold = cs.control_report("gold", records)
+        self.assertEqual((gold["passed"], gold["skipped_checks"], gold["failed"]), (8, 21, 0))
+        for row in gold["verdicts"]:
+            with self.subTest(board=row["board"]):
+                opens = row["kicad_open"] if row["kicad_open"] is not None else row["geometry_open"]
+                if opens > 0:
+                    self.assertEqual(row["status"], "incomplete_design")
+                else:
+                    self.assertEqual(row["connected"], row["total"])
+                    self.assertEqual(row["complete"], row["routable"])
+        self.assertEqual(cs.control_report("gold", json.loads(json.dumps(records))), gold)
+
+    def test_haasoscope_free_vias_explain_the_four_extra_opens(self):
+        import shutil
+
+        source = os.path.join(ROOT, "bench", "corpus", "krt", "haasoscope_pro_max_test.kicad_pcb")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = shutil.copy(source, tmp)
+            rt.copy_project_rules(source, path)
+            self.assertEqual(rt.drc(path)["unconnected"], 499)
+            with mock.patch.object(rt, "use_no_swig", return_value=False):
+                native = cs._control_inputs(path, "gold")
+            with mock.patch.object(rt, "use_no_swig", return_value=True):
+                geometric = cs._control_inputs(path, "gold")
+            self.assertEqual(native["baseline"]["kicad_unconnected"], 544)
+            self.assertEqual(cs.control_verdict("noop", geometric)["geometry_open"], 544)
+            self.assertEqual(native["designer"]["kicad_unconnected"], 548)
+            self.assertEqual(cs.control_verdict("gold", native)["status"], "incomplete_design")
+            verdict = cs.control_verdict("gold", geometric)
+            self.assertEqual((verdict["status"], verdict["kicad_open"], verdict["geometry_open"]),
+                             ("incomplete_design", None, 544))
+
+            # Compare the physical pad identities and groups on both sides of the strip.
+            pads = native["baseline"]["pads"]
+            self.assertEqual(len(pads), 1070)
+            expected = defaultdict(list)
+            for pad in pads:
+                expected[pad["net"]].append([pad["pad_id"]])
+            self.assertEqual(len(expected), 526)
+            for pair in (native, geometric):
+                for snap in (pair["baseline"], pair["designer"]):
+                    self.assertEqual(snap["pads"], pads)
+                    groups = {net: sorted(parts) for net, parts in snap["pad_groups_by_net"].items()}
+                    self.assertEqual(groups, expected)
+
+            board = pcbnew.LoadBoard(path)
+            self.assertEqual(len(board.Zones()), 0)
+            self.assertEqual(len(board.GetTracks()), 4)
+            board.BuildConnectivity()
+            by_net = {}
+            for via in board.GetTracks():
+                self.assertTrue(via.GetIsFree())
+                self.assertEqual(len(board.GetConnectivity().GetConnectedItems(via)), 1)
+                net = via.GetNetname()
+                by_net[net] = len(expected[net]) - 1
+                # Start each removal with all four vias.
+                trial = pcbnew.LoadBoard(path)
+                trial.Delete(next(v for v in trial.GetTracks() if v.GetNetname() == net))
+                trial.BuildConnectivity()
+                self.assertEqual(trial.GetConnectivity().GetUnconnectedCount(False), 547, net)
+                # Disconnect the pads too. The remaining decrease is the pad count for this net.
+                for pad in trial.GetPads():
+                    if pad.GetNetname() == net:
+                        pad.SetNetCode(0)
+                trial.BuildConnectivity()
+                self.assertEqual(trial.GetConnectivity().GetUnconnectedCount(False), 547 - by_net[net], net)
+            self.assertEqual(by_net, {"/fpga_adc/VLVDS": 9, "/fpga_adc/VA19": 15,
+                                      "/fpga_adc/VA11": 13, "/fpga_adc/VD11": 5})
+
+    def _check_padless_copper(self, source, stripped, pad_open, expected, off_delta=0):
+        import shutil
+
+        def groups(snapshot):
+            return {net: sorted(parts) for net, parts in snapshot["pad_groups_by_net"].items()}
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = shutil.copy(source, tmp)
+            rt.copy_project_rules(source, path)
+            with mock.patch.object(rt, "use_no_swig", return_value=False):
+                native = cs._control_inputs(path, "gold")
+            with mock.patch.object(rt, "use_no_swig", return_value=True):
+                geometric = cs._control_inputs(path, "gold")
+            for stage in ("baseline", "designer"):
+                self.assertEqual(groups(native[stage]), groups(geometric[stage]))
+            opens = pad_open + len(expected)
+            for pair in (native, geometric):
+                empty = cs.control_verdict("noop", pair)
+                self.assertEqual((empty["status"], empty["kicad_open"]), ("passed", stripped))
+                gold = cs.control_verdict("gold", pair)
+                self.assertEqual((gold["status"], gold["pad_open"], gold["kicad_open"]),
+                                 ("incomplete_design", pad_open, opens))
+
+            board = pcbnew.LoadBoard(path)
+            board.BuildConnectivity()
+            graph = board.GetConnectivity()
+            self.assertEqual(graph.GetUnconnectedCount(False), opens + off_delta)
+            # Find components before the exclusion of off-board pads. Count each component once.
+            components = {}
+            for item in board.GetTracks():
+                peers = list(graph.GetConnectedItems(item))
+                if any(peer.Type() == pcbnew.PCB_PAD_T for peer in peers):
+                    continue
+                ids = frozenset(peer.m_Uuid.AsString() for peer in peers)
+                # KiCad can return a PCB_TRACK wrapper for a via. Use its KiCad type.
+                tracks = sum(peer.Type() == pcbnew.PCB_TRACE_T for peer in peers)
+                vias = sum(peer.Type() == pcbnew.PCB_VIA_T for peer in peers)
+                components[ids] = (item.GetNetname(), tracks, vias)
+            self.assertCountEqual(components.values(), expected)
+
+            def check_removal(ids, remaining):
+                trial = pcbnew.LoadBoard(path)
+                for item in list(trial.GetTracks()):
+                    if item.m_Uuid.AsString() in ids:
+                        trial.Delete(item)
+                after = cs._control_snapshot(trial, pcbnew)
+                self.assertEqual(after["kicad_unconnected"], remaining)
+                self.assertEqual(groups(after), groups(native["designer"]))
+
+            for ids in components:
+                with self.subTest(component=sorted(ids)):
+                    check_removal(ids, opens - 1)
+            if len(components) > 1:
+                check_removal(set().union(*components), pad_open)
+            return native["designer"]
+
+    def test_qfn_foreign_track_adds_one_open_without_a_pad(self):
+        for name, pad_open in (("qfn_diffpair_escape", 1), ("qfn_interior_pads", 3)):
+            with self.subTest(board=name):
+                source = os.path.join(ROOT, "bench", "corpus", "krt", name + ".kicad_pcb")
+                snap = self._check_padless_copper(source, pad_open, pad_open, [("FOREIGN", 1, 0)])
+                labels = {p["pad_id"]: p["label"] for p in snap["pads"]}
+                parts = snap["pad_groups_by_net"]["FOREIGN"]
+                self.assertCountEqual([[labels[i] for i in group] for group in parts], [["U1-31"], ["U1-32"]])
+
+    def test_mixer_seven_padless_components_and_zone_refill(self):
+        import bench
+        import shutil
+
+        name = "multichannel_mixer-unrouted.kicad_pcb"
+        source = next((p for p in bench.demo_boards() if os.path.basename(p) == name), None)
+        if not source and not REQUIRE_LIVE:
+            self.skipTest("KiCad mixer demo not installed")
+        self.assertIsNotNone(source)
+        expected = [("vbias", 0, 1)] * 4 + [("+12V", 3, 1)] * 2 + [("+12V", 1, 0)]
+        snap = self._check_padless_copper(source, 160, 101, expected, off_delta=40)
+        groups = {net: [part[:] for part in parts] for net, parts in snap["pad_groups_by_net"].items()}
+        ids = {p["label"]: p["pad_id"] for p in snap["pads"]}
+        bias = "C2-1 IC1-3 IC1-6 IC1-7 IC2-3 IC2-5 IC4-3 IC4-5 IC5-3 IC5-5"
+        supply = "C3-2 C12-2 C30-2 IC1-8 IC2-8 IC4-8 J5-1 R1-2"
+        self.assertCountEqual(groups["vbias"], [[ids[label]] for label in bias.split()])
+        self.assertCountEqual(groups["+12V"], [[ids[label]] for label in supply.split()]
+                              + [sorted([ids["C39-2"], ids["IC5-8"]])])
+
+        # Refill closes one GND gap. The seven other gaps stay open.
+        with tempfile.TemporaryDirectory() as tmp:
+            path = shutil.copy(source, tmp)
+            rt.copy_project_rules(source, path)
+            board = pcbnew.LoadBoard(path)
+            pcbnew.ZONE_FILLER(board).Fill(board.Zones())
+            filled = cs._control_snapshot(board, pcbnew)
+            geometric = cs.extract_kicad_board_snapshot(path, refill=True)
+            groups["GND"].remove([ids["C29-1"]])
+            ground = next(part for part in groups["GND"] if ids["C1-2"] in part)
+            ground.append(ids["C29-1"])
+            ground.sort()
+            for result in (filled, geometric):
+                self.assertEqual(result["kicad_unconnected"], 107)
+                self.assertEqual(result["pad_groups_by_net"].keys(), groups.keys())
+                for net, parts in groups.items():
+                    self.assertCountEqual(result["pad_groups_by_net"][net], parts, net)
 
     def test_cap_chain_duplicate_uuids_reconcile_exactly_with_kicad(self):
         board_path = os.path.join(ROOT, "bench", "corpus", "krt", "cap_chain.kicad_pcb")

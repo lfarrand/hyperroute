@@ -316,6 +316,25 @@ TEST_CASE("Placer enum names, geometry transforms, and input validation", "[plac
     CHECK_FALSE(validate_placer_board(bad_b, opts, &err));
 }
 
+TEST_CASE("Floorplan hints are local to the object and omit ties", "[placer][name_hint]") {
+    FloorplanSpec spec;
+    std::string err;
+    CHECK_FALSE(parse_floorplan_json(R"({"schema_version":1,"bloks":[]})", spec, &err));
+    CHECK(err == "unknown key 'bloks' in floorplan root. Did you mean 'blocks'? See --help.");
+    CHECK_FALSE(parse_floorplan_json(R"({"schema_version":1,"na\nme":"x"})", spec, &err));
+    CHECK(err == "unknown key 'na\\nme' in floorplan root. See --help.");
+    CHECK_FALSE(parse_floorplan_json(R"({"schema_version":1,"adjacency":[{"block_c":"x"}]})", spec, &err));
+    CHECK(err == "unknown key 'block_c' in adjacency[0]. See --help.");  // block_a or block_b
+    CHECK_FALSE(parse_floorplan_json(R"({"schema_version":1,"part_rules":[{"attach_to_pni":"1"}]})", spec, &err));
+    CHECK_THAT(err, ContainsSubstring("Did you mean 'attach_to_pin'?"));
+    CHECK_FALSE(parse_floorplan_json(R"({"schema_version":1,"keep_away":[{"min_distanc_um":1}]})", spec, &err));
+    CHECK_THAT(err, ContainsSubstring("Did you mean 'min_distance_um'?"));
+    CHECK_FALSE(parse_floorplan_json(
+        R"({"schema_version":1,"blocks":[{"name":"a","target_box_um":{"x2":0}}]})", spec, &err));
+    CHECK_THAT(err, ContainsSubstring("unknown key 'x2'"));
+    CHECK(err.find("Did you mean") == std::string::npos);  // x0 or x1
+}
+
 TEST_CASE("Strict RFC 8259 floorplan JSON parser rejects unknown, duplicate, and malformed inputs",
           "[placer]") {
     FloorplanSpec spec;

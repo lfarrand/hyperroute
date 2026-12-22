@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "kr/board.hpp"
+#include "kr/channel_arrays.hpp"
 #include "kr/geometry.hpp"
 #include "kr/operating_power.hpp"
 #include "kr/kicad_pcb.hpp"
@@ -78,6 +79,8 @@ struct PlacementPad {
     std::vector<std::string> copper_layers;
     std::vector<Shape> copper_shapes_world; // world-space copper shape(s)
     bool copper_bounds_complete = true;
+
+    bool exposed = false;
 
     bool has_copper() const { return !copper_layers.empty() && pad_type != "np_thru_hole"; }
 };
@@ -290,5 +293,11 @@ struct PlacementWriteResult {
 
 PlacementWriteResult apply_placement_moves_to_pcb_text(std::string_view pcb_text,
                                                        const std::vector<PlacementMove>& moves);
+
+// Opt-in repeated-channel discovery and floorplan JSON bridge for native KiCad boards (item 195).
+std::vector<FloorplanChannelArray> extract_channel_arrays(
+    const PlacementBoard& board, const ChannelArrayDiscoverOptions& options = {});
+std::string serialize_channel_array_floorplan_json(
+    const std::vector<FloorplanChannelArray>& arrays);
 
 }  // namespace kr
