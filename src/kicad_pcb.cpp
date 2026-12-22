@@ -641,6 +641,11 @@ KiCadLayerKind layer_kind_from_raw(std::string_view raw_type) {
     return KiCadLayerKind::User;
 }
 
+bool is_copper_layer_wildcard(std::string_view name) {
+    return name == "F&B.Cu" || name.find('*') != std::string_view::npos ||
+           name.find('?') != std::string_view::npos;
+}
+
 std::vector<std::string> expand_pad_copper_layers(const KiCadSExpr* layers_node,
                                                   const std::vector<std::string>& board_copper) {
     std::vector<std::string> out;
@@ -1833,7 +1838,7 @@ KiCadPcb read_kicad_pcb(std::string_view text, UnknownBoardToken policy) {
             l.canonical_name = ln.atom_at(1);
             l.raw_type = ln.atom_at(2);
             if (ln.size() >= 4 && !ln.items[3].is_list) l.user_name = ln.items[3].atom;
-            l.is_copper = ends_with(l.canonical_name, ".Cu");
+            l.is_copper = ends_with(l.canonical_name, ".Cu") && !is_copper_layer_wildcard(l.canonical_name);
             l.kind = l.is_copper ? layer_kind_from_raw(l.raw_type) : KiCadLayerKind::User;
             if (l.is_copper) copper_indices.push_back(pcb.layers.size());
             pcb.layers.push_back(std::move(l));
@@ -2394,6 +2399,105 @@ KiCadPcb read_kicad_pcb(std::string_view text, UnknownBoardToken policy) {
 }
 
 KiCadPcb read_kicad_pcb_file(const std::string& path) { return read_kicad_pcb(read_file(path)); }
+
+namespace {
+
+// Sort independent fields, but keep the coordinate pairs and the path through a polygon in order.
+// The caller supplies the resolved net name. KiCad can rewrite IDs and cached fills on save.
+std::string fact_geometry(const KiCadSExpr& node) {
+    std::string result = "(" + node.head();
+    std::vector<std::string> fields;
+    for (std::size_t i = 1; i < node.size(); ++i) {
+        const auto& child = node.items[i];
+        if (!child.is_list) {
+            if (node.head() == "layers") fields.push_back(quote_kicad_string(child.atom));
+            else result += " " + quote_kicad_string(child.atom);
+            continue;
+        }
+        const auto& key = child.head();
+        if (key == "uuid" || key == "tstamp" || key == "net" || key == "net_name" ||
+            key == "filled_polygon" || key == "fill_segments") continue;
+        fields.push_back(fact_geometry(child));
+    }
+    if (node.head() != "pts") std::sort(fields.begin(), fields.end());
+    for (const auto& field : fields) result += " " + field;
+    return result + ")";
+}
+
+std::string fact_digest(std::vector<std::string>& records) {
+    std::sort(records.begin(), records.end());
+    std::string data;
+    for (const auto& record : records) data += record + "\n";
+    const auto bytes = sha1_digest(reinterpret_cast<const std::uint8_t*>(data.data()), data.size());
+    constexpr char hex[] = "0123456789abcdef";
+    std::string result;
+    for (auto byte : bytes) {
+        result += hex[byte >> 4];
+        result += hex[byte & 15];
+    }
+    return result;
+}
+
+}  // namespace
+
+std::string board_facts(const KiCadPcb& pcb) {
+    std::vector<std::string> outline, layers, footprints, zones;
+    for (const auto& item : pcb.root.items) {
+        if (!item.head().starts_with("gr_")) continue;
+        const auto* layer = item.find("layer");
+        if (layer && layer->size() > 1 && layer->atom_at(1) == "Edge.Cuts")
+            outline.push_back(fact_geometry(item));
+    }
+    for (const auto& layer : pcb.layers) {
+        if (layer.is_copper)
+            layers.push_back(quote_kicad_string(layer.canonical_name) + " " + quote_kicad_string(layer.raw_type));
+    }
+    for (const auto& fp : pcb.footprints) {
+        footprints.push_back("footprint " + quote_kicad_string(fp.reference) + " " +
+            quote_kicad_string(fp.library_id) + " " + quote_kicad_string(fp.value) + " " +
+            quote_kicad_string(fp.layer) + " at_mm=" + format_mm(fp.position_um.x) + "," +
+            format_mm(fp.position_um.y) + " deg=" + format_clean_double(fp.rotation_deg) +
+            (fp.locked ? " locked" : ""));
+        // Footprint rule areas are children of the footprint, outside pcb.zones.
+        for (const auto* zone : pcb.root.items.at(fp.top_level_index).find_all("zone")) {
+            const auto* name = zone->find("name");
+            const auto label = name && name->size() > 1 ? name->atom_at(1) : std::string{};
+            std::vector<std::string> shape{fact_geometry(*zone)};
+            zones.push_back("zone " + quote_kicad_string(label) + " footprint=" +
+                            quote_kicad_string(fp.reference) + (zone->find("keepout") ? " keepout" : "") +
+                            " sha1=" + fact_digest(shape));
+        }
+    }
+    std::map<std::string, std::vector<std::string>> copper;
+    for (const auto& net : pcb.nets)
+        if (!net.name.empty()) copper.try_emplace(net.name);
+    auto collect = [&](const auto& items) {
+        for (const auto& item : items)
+            copper[item.net_name].push_back(fact_geometry(pcb.root.items.at(item.top_level_index)));
+    };
+    collect(pcb.segments);
+    collect(pcb.arcs);
+    collect(pcb.vias);
+    for (const auto& zone : pcb.zones) {
+        std::vector<std::string> shape{fact_geometry(pcb.root.items.at(zone.top_level_index))};
+        zones.push_back("zone " + quote_kicad_string(zone.name) + " net=" + quote_kicad_string(zone.net_name) +
+                        (zone.is_keepout ? " keepout" : "") + " sha1=" + fact_digest(shape));
+    }
+
+    std::string result = "outline items=" + std::to_string(outline.size()) + " sha1=" + fact_digest(outline) +
+                         "\ncopper-layers";
+    std::sort(layers.begin(), layers.end());
+    for (const auto& layer : layers) result += " " + layer;
+    result += "\n";
+    std::sort(footprints.begin(), footprints.end());
+    for (const auto& row : footprints) result += row + "\n";
+    for (auto& [name, items] : copper)
+        result += "net " + quote_kicad_string(name) + " items=" + std::to_string(items.size()) +
+                  " sha1=" + fact_digest(items) + "\n";
+    std::sort(zones.begin(), zones.end());
+    for (const auto& row : zones) result += row + "\n";
+    return result;
+}
 
 std::string KiCadPcb::write_with_edits(const KiCadEditSet& edits) const {
     if (edits.empty()) return raw_text;

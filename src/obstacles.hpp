@@ -79,7 +79,9 @@ struct MaskClaim {
     int keep = -1;
     std::vector<std::pair<int, Vec2>> extra;
 };
-std::vector<MaskClaim> contested_mask_claims(const Board& b, const RouteResult& r, const RouterOptions& opt);
+// With fixed_owners, also include apertures that existing copper owns without a contest.
+std::vector<MaskClaim> contested_mask_claims(const Board& b, const RouteResult& r, const RouterOptions& opt,
+                                              bool fixed_owners = false);
 
 // Straighten routed wires in place (see smooth.cpp); returns the number of wires changed.
 // Options must already include the safety margin.
@@ -131,6 +133,14 @@ std::vector<EdgePadOutlineWindow> edge_pad_outline_windows(const Board& b, doubl
 bool edge_window_exempts(const std::vector<EdgePadOutlineWindow>& windows, int net, int layer, bool via,
                          const Shape& shape, Vec2 edge_a, Vec2 edge_b, double edge_clearance_um);
 
+// The item belongs to the checker. A null item indicates a point outside the outline.
+struct ClearanceHit {
+    const StaticItem* item;
+    const char* reason;
+    double distance, required;
+};
+const char* obstacle_kind(const StaticItem& item);
+
 // Exact check of one piece of routed copper against a board's static items (pads, keepouts,
 // existing copper, the edge, holes) and its outline: the verifier's own rules, built once
 // and queried per item. `opt` must already include the margin (with_margin).
@@ -141,7 +151,8 @@ public:
     StaticChecker(const StaticChecker&) = delete;
     StaticChecker& operator=(const StaticChecker&) = delete;
     // Appends a Violation per rule broken. layer -1 = all layers (a via); drill > 0 = a via hole.
-    void check(int net, int layer, bool via, const Shape& shape, double drill, std::vector<Violation>& out) const;
+    void check(int net, int layer, bool via, const Shape& shape, double drill, std::vector<Violation>& out,
+               std::vector<ClearanceHit>* hits = nullptr) const;
     bool clear(int net, int layer, bool via, const Shape& shape, double drill) const {
         std::vector<Violation> v;
         check(net, layer, via, shape, drill, v);
@@ -170,6 +181,10 @@ private:
     const PolicyContext* policy_ptr_ = nullptr;
     std::unique_ptr<PolicyContext> owned_policy_;
 };
+// The caller bounds the disk before enumeration. Each site is an independent choice.
+std::vector<Vec2> query_via_sites(const StaticChecker& checker, int net, const ViaPadstack& via,
+                                  Vec2 centre, double radius, double pitch);
+
 // The bucket table of an index over `area`. Starting from `bucket` (1000 if it is not positive),
 // the bucket size is doubled until the table has at most kMaxBuckets entries: one item far from
 // the rest, such as a stray track metres off the board, must not make the table gigabytes. Sets

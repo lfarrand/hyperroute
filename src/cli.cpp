@@ -89,6 +89,11 @@ const char* kUsage = "hyperroute " KR_VERSION R"( - HyperRoute: hyper-accelerate
 Usage:
   hyperroute --doctor[=json]
   hyperroute --input board.dsn --output board.ses [options]
+  hyperroute --board-facts [--] FILE
+  hyperroute --input board.dsn --query-point NET@X,Y,LAYER
+  hyperroute --input board.dsn --query-via-sites NET@X,Y,R [--grid-um N]
+             Read only. Use DSN coordinates in micrometres. JSON goes to standard output.
+             The via grid starts at X,Y. The default pitch is 100 um. R can be up to 500 steps.
   hyperroute --input board.dsn [--without-parts REFS] [--without-dnp --pcb-in board.kicad_pcb]
              [--report out.json]
   hyperroute --input board.kicad_pcb --inspect-diff-pair NAME [--report out.json]
@@ -408,6 +413,7 @@ Options:
   --preflight            Check the native board and its rules. Write JSON to stdout or --report.
   --infer-currents       Calculate currents and power from the board. Write a JSON report.
   --part-data CACHE      Read the local JSON cache. Report matches and missing parts.
+  --board-facts [--] FILE  Print a stable summary of a KiCad board for Git. Use this option alone.
   --inspect-diff-pair NAME  read-only inspection of one declared differential pair on a
                          .kicad_pcb (--input): writes versioned JSON with lengths, signed
                          skew, peak mismatch, uncoupled runs, delay, impedance, reference gaps
@@ -852,6 +858,95 @@ std::string json_str(const std::string& s) {
     }
     o << '"';
     return o.str();
+}
+
+int run_coordinate_query(const std::string& input, const std::string& spec, bool via, const RouterOptions& opt,
+                         const std::vector<RuleFloor>& floors, std::ostream& out, std::ostream& err) {
+    const auto at = spec.rfind('@');
+    const auto comma = spec.find(',', at);
+    const auto last = spec.find(',', comma == std::string::npos ? comma : comma + 1);
+    Vec2 p;
+    double radius = 0;
+    const double pitch = opt.grid_um > 0 ? opt.grid_um : 100;
+    if (at == 0 || at == std::string::npos || last == std::string::npos || last + 1 == spec.size() ||
+        !to_double(spec.substr(at + 1, comma - at - 1), p.x) || !valid_length_um(std::abs(p.x)) ||
+        !to_double(spec.substr(comma + 1, last - comma - 1), p.y) || !valid_length_um(std::abs(p.y)) ||
+        (via && (!to_double(spec.substr(last + 1), radius) || !valid_length_um(radius)))) {
+        err << "error: Use " << (via ? "NET@X,Y,R" : "NET@X,Y,LAYER") << " with distances in micrometres.\n";
+        return kExitUsage;
+    }
+    if (via && (pitch < 0.001 || radius / pitch > 500)) {
+        err << "error: Use a pitch of at least 0.001 um and a radius of at most 500 grid steps.\n";
+        return kExitUsage;
+    }
+
+    Board board;
+    try {
+        board = read_dsn(read_file(input));
+    } catch (const std::exception& e) {
+        err << "error: " << e.what() << "\n";
+        return kExitError;
+    }
+    for (const auto& w : board.warnings) err << "warning: " << w << "\n";
+    for (const auto& w : apply_rule_floors(board, floors)) err << "warning: " << w << "\n";
+    const int net = board.net_index(spec.substr(0, at));
+    const int layer = via ? -1 : board.layer_index(spec.substr(last + 1));
+    if (net < 0 || (!via && layer < 0)) {
+        err << "error: Unknown " << (net < 0 ? "net" : "layer") << " in the coordinate query.\n";
+        return kExitUsage;
+    }
+    const auto& n = board.nets[net];
+    if (via && (n.via < 0 || board.layers.size() < 2)) {
+        err << "error: The net needs a through via and at least two copper layers.\n";
+        return kExitUsage;
+    }
+
+    const auto rules = detail::with_margin(opt);
+    // Each candidate is the only new piece of copper. Only fixed copper can own an aperture first.
+    for (const auto& claim : detail::contested_mask_claims(board, {}, rules, true)) {
+        auto& mask = board.keepouts[claim.keepout];
+        mask.claimable = false;
+        mask.allowed_net = claim.keep;
+    }
+    const detail::StaticChecker checker(board, rules);
+    const double diameter = via ? board.vias[n.via].diameter : n.width;
+    const double drill = via ? board.vias[n.via].drill : 0;
+    std::vector<Violation> violations;
+    std::vector<detail::ClearanceHit> hits;
+    checker.check(net, layer, via, Shape::circle(p, diameter / 2), drill, violations, &hits);
+
+    std::ostringstream json;
+    json.imbue(std::locale::classic());
+    json << std::setprecision(17) << "{\"query\":" << (via ? "\"via_sites\"" : "\"point\"")
+         << ",\"net\":" << json_str(n.name) << ",\"x_um\":" << p.x << ",\"y_um\":" << p.y;
+    if (via) {
+        const auto& padstack = board.vias[n.via];
+        const auto sites = detail::query_via_sites(checker, net, padstack, p, radius, pitch);
+        json << ",\"via\":" << json_str(padstack.name) << ",\"diameter_um\":" << diameter
+             << ",\"drill_um\":" << drill << ",\"radius_um\":" << radius << ",\"grid_um\":" << pitch
+             << ",\"sites\":[";
+        for (std::size_t i = 0; i < sites.size(); ++i)
+            json << (i ? "," : "") << "{\"x_um\":" << sites[i].x << ",\"y_um\":" << sites[i].y << "}";
+        json << "]";
+    } else {
+        json << ",\"layer\":" << json_str(board.layers[layer].name) << ",\"width_um\":" << diameter;
+    }
+    json << ",\"status\":" << (violations.empty() ? "\"legal\"" : "\"blocked\"") << ",\"blockers\":[";
+    for (std::size_t i = 0; i < hits.size(); ++i) {
+        const auto& hit = hits[i];
+        const auto* item = hit.item;
+        const Pad* pad = item && item->pad_index >= 0 ? &board.pads[item->pad_index] : nullptr;
+        json << (i ? "," : "") << "{\"kind\":" << json_str(item ? detail::obstacle_kind(*item) : "outline")
+             << ",\"reason\":" << json_str(hit.reason)
+             << ",\"net\":" << (item && item->net >= 0 ? json_str(board.nets[item->net].name) : "null")
+             << ",\"pad\":" << (pad ? json_str(pad->ref + "-" + pad->pin) : "null")
+             << ",\"name\":" << (item && !item->name.empty() ? json_str(item->name) : "null")
+             << ",\"layer\":" << (item && item->layer >= 0 ? json_str(board.layers[item->layer].name) : "null")
+             << ",\"distance_um\":" << hit.distance << ",\"required_um\":" << hit.required
+             << ",\"shortfall_um\":" << std::max(0.0, hit.required - hit.distance) << "}";
+    }
+    out << json.str() << "]}\n";
+    return out ? kExitOk : kExitError;
 }
 
 bool add_via_spans(Board& board, const std::vector<std::string>& specs, std::ostream& err) {
@@ -2364,8 +2459,15 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string input_supplement;
     std::string truth_manifest;
     bool pour_layer_cost = false;
+    std::string query_spec;
+    bool query_via = false, query_conflict = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
+        if (a != "--query-point" && a != "--query-via-sites" && a != "--input" && a != "--grid-um" &&
+            a != "--edge-clearance-um" && a != "--min-clearance-um" && a != "--hole-clearance-um" &&
+            a != "--hole-to-hole-um" && a != "--clearance-margin-um" && a != "--class-width-um" &&
+            a != "--class-clearance-um" && a != "--net-width-um" && a != "--net-clearance-um")
+            query_conflict = true;
         if (a == "--without-dnp") {
             what_if.dnp = true;
             continue;
@@ -2410,6 +2512,15 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         } else if (a != "--reuse-variant" && a != "--threads" &&
                    a != "--verify-against-input" && a != "--eco-in" && a != "--no-verify-against-input") {
             reuse_conflict = a;
+        }
+        if (a == "--query-point" || a == "--query-via-sites") {
+            if (!query_spec.empty() || i + 1 == args.size() || args[i + 1].empty() || args[i + 1].starts_with("--")) {
+                err << "error: Specify one coordinate query and its value.\n";
+                return kExitUsage;
+            }
+            query_via = a == "--query-via-sites";
+            query_spec = args[++i];
+            continue;
         }
         if (a == "--dc-cases") {
             if (i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with('-')) {
@@ -2553,6 +2664,22 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (a == "-h" || a == "--help") {
             out << kUsage;
             return kExitOk;
+        }
+        if (a == "--board-facts") {
+            // Git can pass a temporary file or a working file whose name starts with '-'.
+            const bool plain_path = args.size() == 2 && !args[1].starts_with('-');
+            const bool literal_path = args.size() == 3 && args[1] == "--";
+            if (i != 0 || (!plain_path && !literal_path) || args.back().empty()) {
+                err << "error: Use --board-facts [--] FILE alone.\n";
+                return kExitUsage;
+            }
+            try {
+                out << board_facts(read_kicad_pcb_file(args.back()));
+                return kExitOk;
+            } catch (const std::exception& e) {
+                err << "error: " << e.what() << "\n";
+                return kExitError;
+            }
         }
         if (a == "--version") {
             out << "hyperroute " KR_VERSION "\n";
@@ -3726,6 +3853,13 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: " << message << "\n";
         report_unknown_option(args, i, report, message, err);
         return kExitUsage;
+    }
+    if (!query_spec.empty()) {
+        if (input.empty() || !native_path_error.empty() || query_conflict) {
+            err << "error: A read-only query accepts one DSN input and grid or clearance and width rules only.\n";
+            return kExitUsage;
+        }
+        return run_coordinate_query(input, query_spec, query_via, opt, floors, out, err);
     }
     if (what_if.dnp || !what_if.refs.empty()) {
         if (!native_path_error.empty() || !reuse_duplicate.empty() || !reuse_missing_path.empty()) {

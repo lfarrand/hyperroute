@@ -544,6 +544,13 @@ Add `--place-only` to run placement and legality checks without routing or therm
 simulation. Use `--place-weights uniform` to hold all net weights at `1.0` instead of
 using inferred region weights, and use `--place-seed N` to select a deterministic seed.
 
+### Compare two board revisions
+
+Use `hyperroute --board-facts board.kicad_pcb` to read a board without changing it.
+The command prints the outline, copper layers, footprints, nets and zones.
+See [Compare KiCad boards with Git](../README.md#compare-kicad-boards-with-git) to set up Git.
+Use the full board diff to check pad geometry and other details that the summary omits.
+
 ## Use a layout from an earlier revision
 
 Use an unrouted target board. Lock the connectors and other parts that must stay in position.
@@ -954,6 +961,28 @@ incomplete, pad by pad. The reasons and what to try:
 | connection dropped / net removed in the endgame | Its conflicts couldn't be settled. | As above; `--partial-negotiation` sometimes helps on 2-layer boards. |
 | time limit reached | Routing stopped at `--time-limit-s`. | A longer limit. |
 | removed by the exact clearance verifier | A router bug was caught before it reached your board. | Please report it, with the DSN. |
+
+### Check a track or a via before you route
+
+Use `hyperroute --input board.dsn --query-point "GND@5700,5000,F.Cu"` to check
+a track centre at (5700, 5000) µm on F.Cu. Use DSN axes and names. The check
+uses the net width. To check a through via at the same point and find other
+sites within 1 mm, use `--query-via-sites "GND@5700,5000,1000"` instead.
+The default grid pitch is 100 µm. Use `--grid-um` to change it.
+
+Read the JSON on standard output. For both commands, `status` and `blockers`
+describe the centre. A blocked centre can have legal sites nearby.
+Each blocker gives its kind, reason, net, pad, name and layer where available.
+Compare `distance_um` with `required_um` to see the clearance shortfall.
+Copper contact has zero gap. A negative distance indicates a point outside the
+outline or overlapping holes. Each entry in `sites` is a separate choice.
+The list includes the disk boundary and runs in order of increasing Y, then X.
+A zero radius checks the centre only.
+
+Check warnings on standard error. The result uses the geometry and rules in
+the DSN and the specified floors. A drill diameter of zero means that the DSN
+does not give a known drill size. Check the finished board with KiCad DRC.
+Neither command writes a session.
 
 ### Which nets are in the way: `--explain-unrouted`
 

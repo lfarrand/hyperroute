@@ -2,7 +2,7 @@
 
 ## Scope and method
 
-We used these reports for the plan review of 2026-12-22 (plan items 206 to 305).
+We used these reports for the plan review of 2026-12-22 (plan items 218 to 317).
 Parallel CLI made each report with the `ultra` processor. Each `PROMPT` file contains the exact request.
 Each `REPORT` file contains the reply as received. We changed no word in a report.
 The prompts name neither this project nor its author. They describe the router in general terms only.
@@ -39,10 +39,10 @@ We checked the repository facts that the plan items use. Each item names its sou
 - We did not read IEC 60664-1, IEC 62109-1, IPC-2221, IPC-2152, IPC-4761 or any other standard. These are licensed documents.
 - We did not read the papers, the application notes or the supplier pages that the reports cite.
 - We did not check the KiCad defect report about creepage near slots, or its present state.
-- We did not check that KiCad 10 has pin and gate swap with back annotation. Item 248 checks this in KiCad 10.0.9.
-- We did not check the Freerouting result on PCBench (872 of 1,157 boards). Item 277 measures it under one referee.
-- We did not read the patents that REPORT-01 names. Item 229 gives them to Lee for a legal review before any release.
-- We did not build or run Topola, GridLess or any other tool from a report. Item 226 does that on public boards.
+- We did not check that KiCad 10 has pin and gate swap with back annotation. Item 260 checks this in KiCad 10.0.9.
+- We did not check the Freerouting result on PCBench (872 of 1,157 boards). Item 289 measures it under one referee.
+- We did not read the patents that REPORT-01 names. Item 241 gives them to Lee for a legal review before any release.
+- We did not build or run Topola, GridLess or any other tool from a report. Item 238 does that on public boards.
 - We did not check the user comments in REPORT-04. The report says that its sample is small.
 
 ## How the plan uses the reports
@@ -52,12 +52,12 @@ An item that comes from a report has a measurement of its own, and most have a K
 
 | report | phase | items | first measurement |
 |---|---|---|---|
-| REPORT-01 | AE, free-angle studies | 226 to 233 | Item 228 counts the open connections that only a free-angle path can close. |
-| REPORT-02 | AF, insulation and high current | 234 to 243 | Item 236 compares the surface distance check with KiCad 10.0.9 at each limit. |
-| REPORT-03 | AG, pin assignment | 244 to 250 | Item 245 routes each permitted permutation of a small group. |
-| REPORT-05 | AH, manufacture and test | 251 to 260 | Item 252 counts the nets that a test fixture can reach. |
-| REPORT-04 | AI, editor and review | 261 to 269 | Item 262 compares the stated causes with two reviewers. |
-| REPORT-04 | AJ, evaluation and record | 270 to 277 | Item 271 repeats a record from a clean checkout. |
+| REPORT-01 | AF, free-angle studies | 238 to 245 | Item 240 counts the open connections that only a free-angle path can close. |
+| REPORT-02 | AG, insulation and high current | 246 to 255 | Item 248 compares the surface distance check with KiCad 10.0.9 at each limit. |
+| REPORT-03 | AH, pin assignment | 256 to 262 | Item 257 routes each permitted permutation of a small group. |
+| REPORT-05 | AI, manufacture and test | 263 to 272 | Item 264 counts the nets that a test fixture can reach. |
+| REPORT-04 | AJ, editor and review | 273 to 281 | Item 274 compares the stated causes with two reviewers. |
+| REPORT-04 | AK, evaluation and record | 282 to 289 | Item 283 repeats a record from a clean checkout. |
 
 ## What we left out
 

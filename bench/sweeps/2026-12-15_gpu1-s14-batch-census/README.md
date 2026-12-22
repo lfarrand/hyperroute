@@ -4,6 +4,8 @@
 
 **Wave-width measurement caveat:** Pass 1 (`batches = 1`) is an **exact** single-wave net count. For Passes 2–20 (`batches = 4` under `--wide-batch`), Step S14's `results.json` records per-pass totals (`batched_nets`, `batches`) rather than individual wave cardinalities, and `route_pass()` (`src/router_negotiate.cpp`) hash-partitions nets into unequal `K = 4` buckets while pinning up to four power nets to wave 0. Consequently, Passes 2–20 figures below are **per-pass mean wave widths (`batched_nets / batches`) and mean-based `C = 2` / `C = 4` estimates**, NOT measured individual-wave maxima (exact individual-wave maxima and per-wave `>= 2,048` counts for Passes 2–20 are unavailable in S14's per-pass telemetry and require per-wave instrumentation if Phase 2 reopens). By contrast, the **Amdahl ceilings** depend solely on exact total `negotiate` phase wall seconds and are unaffected by wave-bucketing skew.
 
+**Update, 2026-12-22.** Lee withdrew the item 19 no-go. The boundary below is a record of 15 December 2026. It does not apply to new work.
+
 **Architectural boundary (Plan Item 19 ban):** Closed plan item 19 ([docs/GPU_SPIKE.md](../../../docs/GPU_SPIKE.md)) permanently killed six fine-grid GPU families on today's corpus (wavefront A*, GAMER sweeps, rasterized clearance, Vulkan ray-query clearance, congestion warm-start, and embedded-geometry oracles). Plan item 83 is strictly limited to **CPU-authoritative, GPU-advisory bulk multi-net conflict-graph Maximum Independent Set (MIS) assignment and fixed-point candidate scoring** (`include/kr/gpu_mis.hpp`, `src/gpu_mis.cpp`).
 
 ---

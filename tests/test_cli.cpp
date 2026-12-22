@@ -3,6 +3,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
@@ -66,6 +68,201 @@ std::string good_dsn() {
     return krtest::make_dsn(s);
 }
 }  // namespace
+
+namespace {
+detail::JsonValue query_json(const Run& run) {
+    INFO(run.err);
+    REQUIRE(run.code == kExitOk);
+    detail::JsonValue result;
+    std::string error;
+    REQUIRE(detail::StrictJsonParser(run.out).parse(result, error));
+    return result;
+}
+}  // namespace
+
+TEST_CASE("cli: a point query measures the track gap on the selected layer", "[cli][coordinate-query]") {
+    TempDir t;
+    krtest::BoardSpec s;
+    s.comps = {{"SMD1", "U1", 5000, 5000}, {"SMD1", "U2", 9000, 5000}};
+    s.nets = {{"B", {"U1-1"}}, {"A@2", {"U2-1"}}};
+    const auto input = t.file("query.dsn", krtest::make_dsn(s));
+    auto point = [&](std::string spec) { return cli({"--input", input, "--query-point", spec}); };
+    // The pad ends at 5400. The near edge of the 250 um track is at 5575.
+    const auto hit = point("A@2@5700,5000,F.Cu");
+    const auto report = query_json(hit).obj_val;
+    CHECK(report.at("status").str_val == "blocked");
+    const auto& blockers = report.at("blockers").arr_val;
+    REQUIRE(blockers.size() == 1);
+    const auto& b = blockers.front().obj_val;
+    CHECK(b.at("kind").str_val == "pad");
+    CHECK(b.at("net").str_val == "B");
+    CHECK(b.at("pad").str_val == "U1-1");
+    CHECK(b.at("distance_um").num_val == 175);
+    CHECK(b.at("required_um").num_val == 210);
+    CHECK(b.at("shortfall_um").num_val == 35);
+    CHECK(point("A@2@5700,5000,F.Cu").out == hit.out);
+    const auto floor = query_json(cli({"--input", input, "--net-clearance-um", "B=300",
+                                       "--query-point", "A@2@5735,5000,F.Cu"}));
+    CHECK(floor.obj_val.at("blockers").arr_val.at(0).obj_val.at("shortfall_um").num_val == 100);
+    for (auto spec : {"A@2@5700,5000,B.Cu", "A@2@5735,5000,F.Cu", "A@2@9000,5000,F.Cu"}) {
+        const auto clear = query_json(point(spec)).obj_val;
+        CHECK(clear.at("status").str_val == "legal");
+        CHECK(clear.at("blockers").arr_val.empty());
+    }
+    CHECK(std::distance(fs::directory_iterator(t.path), fs::directory_iterator{}) == 1);
+}
+
+TEST_CASE("cli: the via disk matches direct geometry and every site passes the verifier", "[cli][coordinate-query]") {
+    TempDir t;
+    krtest::BoardSpec s;
+    s.comps = {{"SMD1", "U1", 2100, 5000}, {"TP1", "J1", 3200, 5600}};
+    s.nets = {{"A", {"J1-1"}}, {"B", {"U1-1"}}};
+    s.wiring = " (via \"Via[0-1]_600:300_um\" 850 4200 (net A))\n"
+               " (wire (path B.Cu 200 500 6200 5000 6200) (net B))\n";
+    s.extra_structure = " (via_keepout \"Test area\" (rect B.Cu 2100 3400 2300 3550))\n"
+                        " (wire_keepout \"Tracks only\" (rect F.Cu 750 4800 1200 5300))\n";
+    const auto dsn = krtest::make_dsn(s);
+    const auto input = t.file("sites.dsn", dsn);
+    const auto board = read_dsn(dsn);
+    const int net = board.net_index("A");
+    REQUIRE(net >= 0);
+    RouterOptions opt;
+    opt.hole_to_hole_um = 420;
+    opt.hole_clearance_um = 450;
+    const std::vector<std::string> args{"--query-via-sites", "A@1700,5000,1550", "--input", input,
+                                        "--grid-um", "100", "--hole-to-hole-um", "420", "--hole-clearance-um", "450"};
+    const auto run = cli(args);
+    const auto report = query_json(run).obj_val;
+    CHECK(cli(args).out == run.out);
+    CHECK(report.at("status").str_val == "blocked");
+    CHECK(report.at("drill_um").num_val == 300);
+    const auto& sites = report.at("sites").arr_val;
+    REQUIRE_FALSE(sites.empty());
+
+    // This oracle uses only the dimensions above. The drill-to-copper rule sets
+    // the 610 um reach (150 + 450 + 10). The via keepout checks copper only.
+    std::size_t next = 0;
+    for (int y = 3400; y <= 6600; y += 100) {
+        for (int x = 100; x <= 3300; x += 100) {
+            if (std::hypot(x - 1700, y - 5000) > 1550) continue;
+            const double pad = std::hypot(std::max(0, std::abs(x - 2100) - 400), std::max(0, std::abs(y - 5000) - 500));
+            const double zone = std::hypot(std::max(0, std::abs(x - 2200) - 100), std::max(0, y - 3550));
+            if (x < 810 || pad < 610 || zone < 510 || std::abs(y - 6200) < 710 ||
+                std::hypot(x - 850, y - 4200) < 730 || std::hypot(x - 3200, y - 5600) <= 1100)
+                continue;
+            CAPTURE(x, y);
+            REQUIRE(next < sites.size());
+            const auto& site = sites[next++].obj_val;
+            Vec2 pos{site.at("x_um").num_val, site.at("y_um").num_val};
+            REQUIRE(pos.x == x);
+            REQUIRE(pos.y == y);
+            RouteResult result;
+            result.nets.resize(board.nets.size());
+            result.nets[net].vias.push_back({board.nets[net].via, pos});
+            CHECK(verify_routes(board, result, opt).empty());
+        }
+    }
+    CHECK(next == sites.size());
+    CHECK(std::distance(fs::directory_iterator(t.path), fs::directory_iterator{}) == 1);
+}
+
+TEST_CASE("cli: coordinate queries distinguish holes, keepouts and mask owners", "[cli][coordinate-query]") {
+    TempDir t;
+    krtest::BoardSpec s;
+    s.nets = {{"N", {}}, {"P", {}}};
+    s.extra_structure = " (via_keepout \"Test area\" (rect B.Cu 7000 4000 7200 4400))\n"
+                        " (keepout \"kr_graphic|mask|U1|F.Mask|claim\" (rect F.Cu 11000 2000 16000 4000))\n";
+    s.wiring = " (via \"Via[0-1]_600:300_um\" 5000 5000 (net N))\n"
+               " (wire (path F.Cu 100 11000 2100 11200 2100) (net P))\n";
+    const auto input = t.file("query.dsn", krtest::make_dsn(s));
+    auto via = [&](std::string value) {
+        return query_json(cli({"--input", input, "--query-via-sites", value})).obj_val;
+    };
+    const auto at_hole = via("N@5100,5000,0");
+    CHECK(at_hole.at("sites").arr_val.empty());
+    const auto& hits = at_hole.at("blockers").arr_val;
+    REQUIRE(hits.size() == 2);
+    CHECK(std::any_of(hits.begin(), hits.end(), [](const auto& h) {
+        return h.obj_val.at("reason").str_val == "hole_to_hole" && h.obj_val.at("required_um").num_val == 260;
+    }));
+    const auto zone = via("N@7100,4200,0");
+    CHECK(zone.at("blockers").arr_val.at(0).obj_val.at("name").str_val == "Test area");
+    CHECK(query_json(cli({"--input", input, "--query-point", "N@7100,4200,B.Cu"})).obj_val.at("status").str_val == "legal");
+    CHECK(via("N@14000,3000,0").at("sites").arr_val.empty());
+    CHECK(via("P@14000,3000,0").at("sites").arr_val.size() == 1);
+    CHECK(via("P@-2000,3000,0").at("blockers").arr_val.at(0).obj_val.at("reason").str_val == "outside_outline");
+    CHECK(via("N@9000,5000,100").at("sites").arr_val.size() == 5);
+    // All four axial sites at seven pitches belong to the disk.
+    auto disk = [&](std::string radius) {
+        const auto run = cli({"--input", input, "--grid-um", "0.1", "--query-via-sites", "N@9000,5000," + radius});
+        return query_json(run).obj_val.at("sites").arr_val.size();
+    };
+    CHECK(disk("0.7") == 149);
+    CHECK(disk("0.69999") == 145);
+}
+
+TEST_CASE("cli: coordinate queries report every static obstacle kind and hole rule", "[cli][coordinate-query]") {
+    TempDir t;
+    krtest::BoardSpec s;
+    s.nets = {{"N", {}}, {"P", {}}};
+    s.wiring = " (wire (path F.Cu 200 2000 5000 3000 5000) (net P))\n";
+    s.extra_structure = " (keepout \"Copper keepout\" (rect F.Cu 4000 4000 4500 4500))\n"
+                        " (wire_keepout \"Track keepout\" (rect F.Cu 6000 4000 6500 4500))\n"
+                        " (keepout \"\" (rect signal 8000 4000 8500 4500))\n";
+    std::string dsn = krtest::make_dsn(s);
+    const auto parser_pos = dsn.find("(parser");
+    REQUIRE(parser_pos != std::string::npos);
+    const auto parser_end = dsn.find(")", dsn.find("(string_quote", parser_pos));
+    REQUIRE(parser_end != std::string::npos);
+    dsn.insert(parser_end + 1, " (constant HR_PAD_V1_slot \"(400 - (path hole 200 11000 5000 11400 5000))\")");
+    const auto input = t.file("kinds.dsn", dsn);
+    auto point = [&](std::string spec) {
+        return query_json(cli({"--input", input, "--query-point", spec})).obj_val;
+    };
+    auto via = [&](std::string spec, std::vector<std::string> extra = {}) {
+        std::vector<std::string> args{"--input", input, "--query-via-sites", spec};
+        args.insert(args.end(), extra.begin(), extra.end());
+        return query_json(cli(args)).obj_val;
+    };
+    auto has_kind = [](const auto& rep, const std::string& kind, const std::string& reason = "") {
+        const auto& arr = rep.at("blockers").arr_val;
+        return std::any_of(arr.begin(), arr.end(), [&](const auto& h) {
+            return h.obj_val.at("kind").str_val == kind &&
+                   (reason.empty() || h.obj_val.at("reason").str_val == reason);
+        });
+    };
+    CHECK(has_kind(point("N@2500,5000,F.Cu"), "fixed_copper", "contact"));
+    CHECK(has_kind(point("N@4250,4250,F.Cu"), "keepout", "contact"));
+    CHECK(has_kind(point("N@6250,4250,F.Cu"), "wire_keepout", "contact"));
+    CHECK(has_kind(point("N@200,5000,F.Cu"), "edge", "clearance"));
+    CHECK(has_kind(point("N@8250,4250,F.Cu"), "cutout", "contact"));
+    CHECK(has_kind(via("N@11200,5000,0"), "pad_hole", "hole_to_hole"));
+    CHECK(has_kind(via("N@2500,5650,0", {"--hole-clearance-um", "450"}), "fixed_copper", "hole_to_copper"));
+}
+
+TEST_CASE("cli: reject invalid coordinate queries before any writes", "[cli][coordinate-query]") {
+    TempDir t;
+    const auto input = t.file("board.dsn", good_dsn());
+    const auto out = t.at("forbidden.ses");
+    for (auto bad : {"", "A", "A@1,F.Cu", "@0,0,F.Cu", "A@nan,0,F.Cu", "A@1,2,X", "X@1,2,F.Cu"})
+        CHECK(cli({"--input", input, "--query-point", bad}).code == kExitUsage);
+    for (auto bad : {"A@1,2,-1", "A@1,2,inf", "A@1,2,3,4", "A@1,2,50001"})
+        CHECK(cli({"--query-via-sites", bad, "--input", input}).code == kExitUsage);
+    CHECK(cli({"--query-point", "A@0,0,F.Cu"}).code == kExitUsage);
+    CHECK(cli({"--input", input, "--query-via-sites", "A@1,2,0", "--grid-um", "1e-8"}).code == kExitUsage);
+    CHECK(cli({"--input", input, "--query-point", "A@0,0,F.Cu", "--query-via-sites", "A@0,0,0"}).code == kExitUsage);
+    for (auto flag : {"--output", "--report", "--save-plan", "--pcb-out"}) {
+        const auto rejected = cli({"--input", input, flag, out, "--query-point", "A@0,0,F.Cu"});
+        CHECK(rejected.code == kExitUsage);
+        CHECK(rejected.out.empty());
+        CHECK_FALSE(fs::exists(out));
+    }
+    krtest::BoardSpec s;
+    s.nets = {{"N", {}}};
+    s.with_via = false;
+    CHECK(cli({"--input", t.file("none.dsn", krtest::make_dsn(s)), "--query-via-sites", "N@1,1,1"}).code == kExitUsage);
+    CHECK(cli({"--input", t.at("missing.dsn"), "--query-point", "A@0,0,F.Cu"}).code == kExitError);
+}
 
 TEST_CASE("cli: the suggestion catalog matches every parsed option", "[cli][name_hint]") {
     // Use the same pattern as parsed_options in tools/check_options.py.
@@ -3870,4 +4067,129 @@ TEST_CASE("cli: local rip-up preserves a manual connection and the other net", "
     CHECK(krtest::copper_connected(board, result, board.net_index("A")));
     CHECK(krtest::copper_connected(board, result, board.net_index("B")));
     CHECK(verify_routes(board, result, RouterOptions{}).empty());
+}
+
+TEST_CASE("cli: board facts ignore item order and isolate copper changes", "[cli][board-facts]") {
+    TempDir dir;
+    const auto path = dir.at("git-blob");
+    const std::string header = R"((kicad_pcb
+        (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+        (net 1 "A") (net 2 "B"))";
+    const std::string first = R"(
+        (gr_line (start 0 0) (end 10 0) (layer "Edge.Cuts"))
+        (footprint "Lib:X" (property "Reference" "U2") (layer "F.Cu") (at 4 5 90))
+        (segment (start 1 1) (end 2 2) (width 0.2) (layer "F.Cu") (net 1))
+        (zone (net 2) (layer "B.Cu") (name "Plane")
+            (polygon (pts (xy 0 0) (xy 2 2) (xy 0 2)))))";
+    const std::string second = R"(
+        (gr_line (start 10 0) (end 10 10) (layer "Edge.Cuts"))
+        (footprint "Lib:Y" (property "Reference" "U1") (layer "B.Cu") (at 8 9))
+        (arc (start 1 2) (mid 2 3) (end 3 2) (width 0.1) (layer "B.Cu") (net 2))
+        (zone (net 1) (layer "F.Cu") (name "Fill")))";
+    const std::string via = R"((via (at 2 2) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1)))";
+    auto facts = [&](const std::string& body) {
+        const auto board = header + body + ")";
+        dir.file("git-blob", board);
+        auto r = cli({"--board-facts", path});
+        INFO(r.err);
+        REQUIRE(r.code == kExitOk);
+        CHECK(r.err.empty());
+        CHECK(read_kicad_pcb_file(path).serialize() == board);
+        std::istringstream input(r.out);
+        std::vector<std::string> rows;
+        for (std::string line; std::getline(input, line);) rows.push_back(line);
+        return rows;
+    };
+    const auto original = facts(first + via + second);
+    REQUIRE(original.size() == 8);
+    auto literal = cli({"--board-facts", "--", path});
+    REQUIRE(literal.code == kExitOk);
+    CHECK(literal.out == cli({"--board-facts", path}).out);
+    CHECK_THAT(original[0], StartsWith("outline "));
+    CHECK_THAT(original[1], StartsWith("copper-layers "));
+    CHECK_THAT(original[2], StartsWith("footprint \"U1\" "));
+    CHECK_THAT(original[3], StartsWith("footprint \"U2\" "));
+    CHECK_THAT(original[4], StartsWith("net \"A\" "));
+    CHECK_THAT(original[5], StartsWith("net \"B\" "));
+    CHECK_THAT(original[6], StartsWith("zone "));
+    CHECK_THAT(original[7], StartsWith("zone "));
+    CHECK(facts(second + via + first) == original);
+    const std::string reordered = R"((via (net "A") (layers "F.Cu" "B.Cu") (drill 0.3)
+        (uuid "22222222-2222-4222-8222-222222222222") (size 0.6) (at 2 2)))";
+    CHECK(facts(second + reordered + first) == original);
+
+    auto footprint = first;
+    footprint.replace(footprint.find("4 5 90"), 6, "5 5 90");
+    auto placed = facts(footprint + via + second);
+    REQUIRE(placed.size() == original.size());
+    CHECK_THAT(placed[3], ContainsSubstring("at_mm=5,5 deg=90"));
+    CHECK(placed[3] != original[3]);
+    placed[3] = original[3];
+    CHECK(placed == original);
+
+    auto polygon = first;
+    const std::string path_order = "(xy 2 2) (xy 0 2)";
+    polygon.replace(polygon.find(path_order), path_order.size(), "(xy 0 2) (xy 2 2)");
+    auto reshaped = facts(polygon + via + second);
+    REQUIRE(reshaped.size() == original.size());
+    CHECK_THAT(reshaped[7], StartsWith("zone \"Plane\" "));
+    CHECK(reshaped[7] != original[7]);
+    reshaped[7] = original[7];
+    CHECK(reshaped == original);
+
+    auto moved = via;
+    moved.replace(moved.find("2 2"), 3, "2 2.000001");
+    auto changed = facts(first + moved + second);
+    REQUIRE(changed.size() == original.size());
+    CHECK_THAT(changed[4], StartsWith("net \"A\" "));
+    CHECK(changed[4] != original[4]);
+    changed[4] = original[4];
+    CHECK(changed == original);
+}
+
+TEST_CASE("cli: board facts reject other operations and invalid input", "[cli][board-facts]") {
+    TempDir dir;
+    auto input = dir.file("bad", "(other)");
+    auto output = dir.at("unused");
+    CHECK(cli({"--board-facts"}).code == kExitUsage);
+    CHECK(cli({"--board-facts", "--help"}).code == kExitUsage);
+    CHECK(cli({"--board-facts", "--"}).code == kExitUsage);
+    CHECK(cli({"--board-facts", "--", "-missing-board.kicad_pcb"}).code == kExitError);
+    CHECK(cli({"--board-facts", "--", ""}).code == kExitUsage);
+    CHECK(cli({"--board-facts", "--", input, "--output", output}).code == kExitUsage);
+    CHECK(cli({"--board-facts", input, "--output", output}).code == kExitUsage);
+    CHECK(cli({"--report", output, "--board-facts", input}).code == kExitUsage);
+    CHECK_FALSE(fs::exists(output));
+    for (const auto& file : {input, output}) {
+        auto r = cli({"--board-facts", file});
+        CHECK(r.code == kExitError);
+        CHECK(r.out.empty());
+        CHECK_FALSE(r.err.empty());
+    }
+}
+
+TEST_CASE("board facts include keepouts in footprints", "[cli][board-facts]") {
+    auto facts = [](const std::string& rules) {
+        const std::string board = R"((kicad_pcb
+            (footprint "Connector:Header" (layer "B.Cu") (at 4 5)
+                (property "Reference" "J2")
+                (zone (layer "B.Cu") (keepout )" + rules + R"()
+                    (polygon (pts (xy 3 4) (xy 5 4) (xy 4 6)))))
+            (zone (name "Plane") (layer "F.Cu"))))";
+        std::istringstream input(board_facts(read_kicad_pcb(board)));
+        std::vector<std::string> rows;
+        for (std::string line; std::getline(input, line);) rows.push_back(line);
+        return rows;
+    };
+    const auto before = facts("(tracks allowed) (vias not_allowed)");
+    REQUIRE(before.size() == 5);
+    CHECK_THAT(before[3], StartsWith("zone \"\" footprint=\"J2\" keepout sha1="));
+    CHECK_THAT(before[4], StartsWith("zone \"Plane\" net="));
+    CHECK(facts("(vias not_allowed) (tracks allowed)") == before);
+
+    auto after = facts("(tracks allowed) (vias allowed)");
+    REQUIRE(after.size() == before.size());
+    CHECK(after[3] != before[3]);
+    after[3] = before[3];
+    CHECK(after == before);
 }

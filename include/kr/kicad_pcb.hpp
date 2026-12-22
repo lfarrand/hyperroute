@@ -413,6 +413,8 @@ inline constexpr int kKiCad1099NightlyBoardVersion = 20261031;
 enum class UnknownBoardToken { Reject, Preserve };
 KiCadPcb read_kicad_pcb(std::string_view text, UnknownBoardToken policy = UnknownBoardToken::Reject);
 KiCadPcb read_kicad_pcb_file(const std::string& path);
+// Return stable lines for Git textconv. Use a board from the native reader.
+std::string board_facts(const KiCadPcb& pcb);
 void write_kicad_pcb_file(const std::string& path, const KiCadPcb& pcb,
                           const KiCadEditSet& edits = {});
 
