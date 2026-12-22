@@ -6,9 +6,12 @@
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
+#include <limits>
+#include <map>
 #include <numbers>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 
 #include "kr/audit_report.hpp"
 #include "kr/dsn_reader.hpp"
@@ -78,18 +81,108 @@ RouteResult import_copper(Board& board, const KiCadPcb& pcb) {
     return candidate;
 }
 
+// Copperhead counts the net boxes that cross each 2 mm cell. Start at the
+// top left in KiCad coordinates. A cell at exactly the limit is legal.
+void check_capacity(const Board& board, std::ostream& out) {
+    constexpr double cell = 2000;
+    const auto edge = board.outline_bbox();
+    const double pitch = board.default_width + board.default_clearance;
+    REQUIRE(pitch > 0);
+    const int capacity = std::max(1, static_cast<int>(cell / pitch)) * static_cast<int>(board.layers.size());
+    const int cols = static_cast<int>(std::ceil((edge.x1 - edge.x0) / cell));
+    const int rows = static_cast<int>(std::ceil((edge.y1 - edge.y0) / cell));
+    REQUIRE(cols > 0);
+    REQUIRE(rows > 0);
+    std::vector<std::vector<const Net*>> cells(cols * rows);
+    for (const auto& net : board.nets) {
+        if (net.pads.size() < 2) continue;
+        Box box;
+        for (int i : net.pads) box.add(board.pads.at(i).pos);
+        const int left = std::max(0, static_cast<int>(std::floor((box.x0 - edge.x0) / cell)));
+        const int top = std::max(0, static_cast<int>(std::floor((edge.y1 - box.y1) / cell)));
+        const int right = std::min(cols - 1, static_cast<int>(std::floor((box.x1 - edge.x0) / cell)));
+        const int bottom = std::min(rows - 1, static_cast<int>(std::floor((edge.y1 - box.y0) / cell)));
+        for (int y = top; y <= bottom; ++y)
+            for (int x = left; x <= right; ++x)
+                cells[y * cols + x].push_back(&net);
+    }
+    // The metric gives a count. Name the part with the most distinct nets
+    // in overloaded cells. The reference breaks a tie in lexical order.
+    std::map<std::string, std::set<std::string>> affected;
+    int overflow = 0, peak = 0;
+    for (const auto& nets : cells) {
+        const int demand = static_cast<int>(nets.size());
+        peak = std::max(peak, demand);
+        if (demand <= capacity) continue;
+        ++overflow;
+        for (const auto* net : nets)
+            for (int i : net->pads) affected[board.pads.at(i).ref].insert(net->name);
+    }
+    out << "capacity\t" << capacity << '\t' << peak << '\t' << overflow << '\n';
+    if (!affected.empty()) {
+        const auto worst = std::ranges::max_element(affected, {}, [](const auto& p) { return p.second.size(); });
+        out << "diagnostic\tquality.congestion\t" << worst->first << '\n';
+    }
+}
+
+void check_attachment(const Board& board, const std::string& ref, double limit,
+                      std::istream& rule, std::ostream& out) {
+    std::string target;
+    REQUIRE(static_cast<bool>(rule >> target));
+    std::set<std::string> pins;
+    for (std::string pin; rule >> pin;) pins.insert(pin);
+    REQUIRE_FALSE(pins.empty());
+    double gap = std::numeric_limits<double>::infinity();
+    for (const auto& a : board.pads) {
+        if (a.ref != ref) continue;
+        for (const auto& b : board.pads) {
+            if (b.ref != target || !pins.contains(b.pin)) continue;
+            for (const auto& x : a.copper)
+                for (const auto& y : b.copper)
+                    gap = std::min(gap, dist_shape_shape(x.shape, y.shape));
+        }
+    }
+    REQUIRE(std::isfinite(gap));
+    out << "gap\t" << gap << '\n';
+    if (gap > limit + kZeroGap)
+        out << "diagnostic\tintent.relative.attached\t" << ref << '\t' << target << '\n';
+}
+
 FloorplanSpec check_rule(const KiCadPcb& pcb, Board& board, const RouteResult& candidate,
                          PlacerBoard& parts, std::ostream& out) {
     FloorplanSpec floorplan;
     // The test supplies one constraint at a time. The unit for distance is the millimeter.
     const char* rule = std::getenv("KR_MICROBOARD_RULE");
     if (!rule || !*rule) return floorplan;
+    if (std::string_view(rule) == "capacity") {
+        check_capacity(board, out);
+        return floorplan;
+    }
     std::istringstream input_rule(rule);
     std::string kind, name;
     double mm = 0;
     REQUIRE(static_cast<bool>(input_rule >> kind >> name >> mm));
     REQUIRE(mm > 0);
-    if (kind == "capacitor") {
+    if (kind == "attached") {
+        check_attachment(board, name, mm * 1000, input_rule, out);
+    } else if (kind == "spread") {
+        const auto* anchor = pcb.find_footprint(name);
+        REQUIRE(anchor != nullptr);
+        const KiCadFootprint* worst = nullptr;
+        double spread = -1;
+        for (std::string ref; input_rule >> ref;) {
+            const auto* part = pcb.find_footprint(ref);
+            REQUIRE(part != nullptr);
+            const double distance = norm(part->position_um - anchor->position_um);
+            if (distance > spread) {
+                spread = distance;
+                worst = part;
+            }
+        }
+        REQUIRE(worst != nullptr);
+        if (spread > mm * 1000)
+            out << "diagnostic\tintent.functional.group.spread\t" << worst->reference << '\n';
+    } else if (kind == "capacitor") {
         DecouplingAuditOptions options;
         options.use_canonical_net_names = false;
         options.explicit_supply_nets = {name};
@@ -159,11 +252,63 @@ FloorplanSpec check_rule(const KiCadPcb& pcb, Board& board, const RouteResult& c
         gap.block_b = b.name;
         gap.hard = true;
         gap.min_distance_um = mm * 1000;
+
+        // Report one pair for the intent. Keep all hard placement failures below.
+        const auto courtyard = [&](const std::string& ref) {
+            const auto it = std::ranges::find(parts.parts, ref, &PlacerPart::ref);
+            REQUIRE(it != parts.parts.end());
+            const auto box = placer_part_courtyard_world(*it);
+            return Shape::rect(box.x0, box.y0, box.x1, box.y1);
+        };
+        double minimum = std::numeric_limits<double>::infinity();
+        std::pair<std::string, std::string> nearest;
+        for (const auto& x : a.refs) {
+            for (const auto& y : b.refs) {
+                const double distance = dist_shape_shape(courtyard(x), courtyard(y));
+                if (distance < minimum) {
+                    minimum = distance;
+                    nearest = {x, y};
+                }
+            }
+        }
+        if (minimum < gap.min_distance_um)
+            out << "diagnostic\tintent.functional.separation\t" << nearest.first << '\t' << nearest.second << '\n';
     }
     return floorplan;
 }
 
 }  // namespace
+
+TEST_CASE("The verification adapter preserves rounded corners and rejects missing radii", "[microboard]") {
+    const auto pcb = read_kicad_pcb(R"((kicad_pcb
+        (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+        (footprint "example" (layer "F.Cu") (at 10 20) (property "Reference" "U1")
+            (pad "2" smd roundrect (at 0 0 90) (size 2 1) (layers "F.Cu") (roundrect_rratio 0.25))
+            (pad "2" smd roundrect (at 4 0) (size 2 1) (layers "F.Cu") (roundrect_rratio 0)))))");
+    const auto placement = extract_placement_board(pcb);
+    const auto router = build_router_board_from_kicad_pcb(pcb, placement);
+    const auto checked = build_verifier_board_from_kicad_pcb(pcb, placement, nullptr);
+    REQUIRE(checked.pads.size() == 2);
+    REQUIRE(router.pads.size() == 2);
+    const Vec2 corner{10500, -19000};
+    CHECK(point_in_shape(corner, router.pads.front().copper.at(0).shape));
+    REQUIRE(checked.pads.front().copper.size() == 1);
+    const auto& copper = checked.pads.front().copper.front();
+    CHECK(copper.layer == 0);
+    const double distance = dist_point_shape(corner, copper.shape);
+    CHECK(std::abs(distance - 250 * (std::sqrt(2.0) - 1)) < kZeroGap);
+    CHECK(point_in_shape({15000, -19500}, checked.pads.back().copper.at(0).shape));
+
+    auto text = pcb.raw_text;
+    const std::string radius = "(roundrect_rratio 0.25)";
+    auto capsule = text;
+    capsule.replace(capsule.find(radius), radius.size(), "(roundrect_rratio 0.5)");
+    const auto full = build_verifier_board_from_kicad_pcb(read_kicad_pcb(capsule), placement, nullptr);
+    CHECK(full.pads.at(0).copper.at(0).shape.kind == Shape::Kind::Capsule);
+    text.erase(text.find(radius), radius.size());
+    const auto invalid = read_kicad_pcb(text);
+    CHECK_THROWS_AS(build_verifier_board_from_kicad_pcb(invalid, placement, nullptr), std::invalid_argument);
+}
 
 // Only the Python tests read the expected results.
 TEST_CASE("Check the copper and placement of a native microboard", "[.microboard]") {
@@ -177,10 +322,9 @@ TEST_CASE("Check the copper and placement of a native microboard", "[.microboard
     REQUIRE(pcb.arcs.empty());
     REQUIRE(pcb.zones.empty());
     const auto placement = extract_placement_board(pcb);
-    // For a session use the original router input. The placement adapter encloses each
-    // roundrect in a rectangle. A routed track can pass close to its rounded corner.
+    // Check native copper and the original DSN geometry independently.
     const char* dsn = std::getenv("KR_MICROBOARD_DSN");
-    auto board = dsn && *dsn ? read_dsn(read_file(dsn)) : build_router_board_from_kicad_pcb(pcb, placement, &rules);
+    auto board = dsn && *dsn ? read_dsn(read_file(dsn)) : build_verifier_board_from_kicad_pcb(pcb, placement, &rules);
     REQUIRE_FALSE(board.boundaries.empty());
     REQUIRE(board.fixed_wires.empty());
     REQUIRE(board.fixed_vias.empty());

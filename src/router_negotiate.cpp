@@ -1406,6 +1406,13 @@ void GridRouter::plan_bus_and_guides(RouteResult& res, std::vector<int>& order) 
         }
         order.swap(reordered);
     }
+    // Route switching aggressor nets before quiet sense nets so sense branches see
+    // finalized switching copper deterministically across thread counts.
+    if (policy_.sense_quiet_active) {
+        std::stable_partition(order.begin(), order.end(), [&](int n) {
+            return policy_.is_quiet_aggressor(n) && !policy_.is_sense_tap_net(n) && !policy_.net_has_quiet_rules(n);
+        });
+    }
 }
 
 void GridRouter::run_global_route(const std::vector<int>& order) {
@@ -1725,9 +1732,9 @@ bool GridRouter::form_batch(const std::vector<int>& todo, std::vector<char>& tak
                     break;
                 }
         }
-        if (clear && policy_.keep_away_active) {
+        if (clear && (policy_.keep_away_active || policy_.sense_quiet_active)) {
             for (int bn : b.nets) {
-                if (policy_.are_keep_away_partners(todo[k], bn)) {
+                if (policy_.are_keep_away_partners(todo[k], bn) || policy_.are_sense_quiet_partners(todo[k], bn)) {
                     clear = false;
                     break;
                 }
@@ -1758,19 +1765,31 @@ bool GridRouter::form_batch(const std::vector<int>& todo, std::vector<char>& tak
 std::vector<std::vector<int>> GridRouter::soft_keep_away_groups(const std::vector<int>& nets) const {
     std::vector<std::vector<int>> groups;
     if (nets.empty()) return groups;
-    if (!policy_.keep_away_soft_active) {
+    if (!policy_.keep_away_soft_active && !policy_.sense_quiet_active) {
         groups.push_back(nets);
         return groups;
     }
+    std::vector<int> ordered = nets;
+    if (policy_.sense_quiet_active) {
+        std::stable_partition(ordered.begin(), ordered.end(), [&](int n) {
+            return policy_.is_quiet_aggressor(n) && !policy_.is_sense_tap_net(n) && !policy_.net_has_quiet_rules(n);
+        });
+    }
     std::vector<int> group_of(states_.size(), -1);
     std::vector<char> barred;  // per group: it holds a partner of the net being placed
-    for (int n : nets) {
+    for (int n : ordered) {
         barred.assign(groups.size(), 0);
         if (policy_.net_has_soft_keep_away(n)) {
             // The edges soft_keep_away_penalty follows to another net's NetState.
             for (const auto& edge : policy_.keep_away_adj[static_cast<std::size_t>(n)]) {
                 if (edge.soft_dist_um <= 0.0 || edge.soft_penalty <= 0.0) continue;
                 const int og = group_of[static_cast<std::size_t>(edge.other)];
+                if (og >= 0) barred[static_cast<std::size_t>(og)] = 1;
+            }
+        }
+        if (policy_.sense_quiet_active && static_cast<std::size_t>(n) < policy_.sense_quiet_adj.size()) {
+            for (int other : policy_.sense_quiet_adj[static_cast<std::size_t>(n)]) {
+                const int og = group_of[static_cast<std::size_t>(other)];
                 if (og >= 0) barred[static_cast<std::size_t>(og)] = 1;
             }
         }
@@ -2036,7 +2055,7 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                     waves[static_cast<std::size_t>(w)].push_back(n);
                 }
             }
-            if (policy_.keep_away_soft_active) {  // partners take a wave each (soft_keep_away_groups)
+            if (policy_.keep_away_soft_active || policy_.sense_quiet_active) {  // partners take a wave each (soft_keep_away_groups)
                 std::vector<std::vector<int>> apart;
                 for (const auto& W : waves)
                     for (std::vector<int>& part : soft_keep_away_groups(W)) apart.push_back(std::move(part));

@@ -1411,3 +1411,94 @@ TEST_CASE("capsule outline checks on many-edge polygonal outlines reject distant
     CHECK(chk.clear_with_edge_windows(n, 0, false, Shape::capsule({18000.0, 10000.0}, {19800.0, 10000.0}, 125.0), 0, wins));
     CHECK_FALSE(chk.clear_with_edge_windows(n, 0, false, Shape::capsule({10000.0, 18000.0}, {10000.0, 20500.0}, 125.0), 0, wins));
 }
+
+
+// ---------------------------------------------------------------- Plan Item 93: pour-crossing drop_dangling
+
+TEST_CASE("drop_dangling keeps trace crossing a copper pour without endpoints or vias inside it",
+          "[existing_normalize][existing][item93]") {
+    SECTION("pad-anchored trace crossing a same-net pour without endpoints inside the pour is kept; outer tail pruned") {
+        Board b = minimal_board(2);
+        const int gnd = add_net(b, "GND");
+        const int p1 = add_pad(b, "P1", "1", gnd, {2000.0, 5000.0}, 0, Shape::circle({2000.0, 5000.0}, 400.0));
+
+        Plane pl;
+        pl.net = gnd;
+        pl.layer = 0;
+        pl.outline = {{4000.0, 2000.0}, {7000.0, 2000.0}, {7000.0, 8000.0}, {4000.0, 8000.0}};
+        b.planes.push_back(pl);
+
+        // Segment 0 crosses the pour from P1 (x=2000) to x=9000 with neither endpoint inside [4000, 7000].
+        // Segment 1 is an unanchored tail strictly outside the pour (x=9000 -> x=13000).
+        b.fixed_wires.push_back({gnd, 0, 250.0, {{2000.0, 5000.0}, {9000.0, 5000.0}, {13000.0, 5000.0}}});
+
+        const auto ec = detail::analyse_existing(b, {}, {1});
+        REQUIRE(ec.segs.size() == 2);
+        CHECK(ec.seg_removed[0] == Removal::Kept);
+        CHECK(ec.seg_removed[1] == Removal::Dangling);
+        const int grp = ec.pad_group[static_cast<std::size_t>(p1)];
+        REQUIRE(grp >= 0);
+        REQUIRE(static_cast<std::size_t>(grp) < ec.group_pour.size());
+        CHECK(ec.group_pour[static_cast<std::size_t>(grp)] == 1);
+    }
+
+    SECTION("isolated trace crossing one pour is pruned; trace bridging two separate same-net pours is kept") {
+        Board b = minimal_board(2);
+        const int gnd = add_net(b, "GND");
+
+        Plane pl_a;
+        pl_a.net = gnd;
+        pl_a.layer = 0;
+        pl_a.outline = {{3000.0, 2000.0}, {5000.0, 2000.0}, {5000.0, 8000.0}, {3000.0, 8000.0}};
+        Plane pl_b;
+        pl_b.net = gnd;
+        pl_b.layer = 0;
+        pl_b.outline = {{9000.0, 2000.0}, {11000.0, 2000.0}, {11000.0, 8000.0}, {9000.0, 8000.0}};
+        b.planes.push_back(pl_a);
+        b.planes.push_back(pl_b);
+
+        // Wire 0 crosses only pl_a with no pads/vias -> dangling.
+        b.fixed_wires.push_back({gnd, 0, 250.0, {{1000.0, 3000.0}, {7000.0, 3000.0}}});
+        // Wire 1 crosses both pl_a and pl_b with neither endpoint inside either pour -> kept pour bridge.
+        b.fixed_wires.push_back({gnd, 0, 250.0, {{1000.0, 6000.0}, {13000.0, 6000.0}}});
+
+        const auto ec = detail::analyse_existing(b, {}, {1});
+        REQUIRE(ec.segs.size() == 2);
+        CHECK(ec.seg_removed[0] == Removal::Dangling);
+        CHECK(ec.seg_removed[1] == Removal::Kept);
+    }
+
+    SECTION("trace inside a pour cutout window is pruned; trace crossing solid rim and wrong-layer pours handled") {
+        Board b = minimal_board(2);
+        const int gnd = add_net(b, "GND");
+        const int pwr = add_net(b, "PWR");
+        add_pad(b, "P_IN", "1", gnd, {5000.0, 5000.0}, 0, Shape::circle({5000.0, 5000.0}, 300.0));
+        add_pad(b, "P_OUT", "1", gnd, {1000.0, 5000.0}, 0, Shape::circle({1000.0, 5000.0}, 300.0));
+        add_pad(b, "P_BOT", "1", gnd, {1000.0, 2500.0}, 1, Shape::circle({1000.0, 2500.0}, 300.0));
+        add_pad(b, "P_PWR", "1", pwr, {1000.0, 7500.0}, 0, Shape::circle({1000.0, 7500.0}, 300.0));
+
+        Plane pl;
+        pl.net = gnd;
+        pl.layer = 0;
+        pl.outline = {{3000.0, 1000.0}, {10000.0, 1000.0}, {10000.0, 9000.0}, {3000.0, 9000.0}};
+        // Window cutout [4000, 9000] x [3000, 7000] encloses P_IN and wire 0.
+        pl.windows.push_back({{4000.0, 3000.0}, {9000.0, 3000.0}, {9000.0, 7000.0}, {4000.0, 7000.0}});
+        b.planes.push_back(pl);
+
+        // Wire 0 stays strictly inside the window cutout -> does not touch solid pour -> pruned.
+        b.fixed_wires.push_back({gnd, 0, 250.0, {{5000.0, 5000.0}, {8000.0, 5000.0}}});
+        // Wire 1 starts at P_OUT, crosses the solid rim at x=3000..4000, ends inside window -> kept.
+        b.fixed_wires.push_back({gnd, 0, 250.0, {{1000.0, 5000.0}, {4500.0, 5000.0}}});
+        // Wire 2 is on B.Cu crossing the F.Cu pour -> wrong layer -> pruned.
+        b.fixed_wires.push_back({gnd, 1, 250.0, {{1000.0, 2500.0}, {12000.0, 2500.0}}});
+        // Wire 3 is on foreign net PWR crossing the GND pour -> wrong net -> pruned.
+        b.fixed_wires.push_back({pwr, 0, 250.0, {{1000.0, 7500.0}, {12000.0, 7500.0}}});
+
+        const auto ec = detail::analyse_existing(b, {}, {1, 1});
+        REQUIRE(ec.segs.size() == 4);
+        CHECK(ec.seg_removed[0] == Removal::Dangling);
+        CHECK(ec.seg_removed[1] == Removal::Kept);
+        CHECK(ec.seg_removed[2] == Removal::Dangling);
+        CHECK(ec.seg_removed[3] == Removal::Dangling);
+    }
+}

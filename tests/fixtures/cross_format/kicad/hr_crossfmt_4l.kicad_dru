@@ -1,0 +1,8 @@
+(version 1)
+(rule "board_edge"
+  (constraint edge_clearance (min 0.5mm))
+)
+(rule "power_clearance"
+  (condition "A.NetClass == 'Power'")
+  (constraint clearance (min 0.25mm))
+)

@@ -3,6 +3,7 @@
 // Plan item 36: a pad that is not wholly inside the board outline is off the board. Nothing is
 // routed to it and its connections are not counted; what was left out is reported.
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
 #include <sstream>
@@ -378,6 +379,9 @@ TEST_CASE("off board: a board with no outline counts every pad", "[off_board][ro
     dsn.erase(at, boundary.size());
     Board b = read_dsn(dsn);
     REQUIRE(b.boundaries.empty());
+    CHECK_THROWS_WITH(route_board(b, opts()), Catch::Matchers::ContainsSubstring("preflight.outline"));
+    // Clear import facts to test synthetic no-outline pad counting in GridRouter.
+    b.input.reset();
     RouteResult r = route_board(b, opts());
     CHECK(r.connections == 1);
     CHECK(r.connections_off_board == 0);
