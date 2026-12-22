@@ -1804,7 +1804,7 @@ item's work can be done on a cloud machine.
 | 201 | Check access for a vertical assembly tool | CI, VM | assembly_placement_audit, placement_io, board_audit, tests | 124, 199 | done 2026-12-21 |
 | 202 | Apple Metal, NVIDIA CUDA and Intel GPU backends for surviving scoped-GPU kernels | PC, CI, Lee | CMakeLists.txt, experiments/native_gpu, gpu_mis, gpu_bga_escape, tests | 83, 84, 206, 207, 208, 209, 210 | open |
 | 203 | Check for paths around a series protection switch | CI | kicad_pcb, diff_channel_audit, board_audit, tests | 186, 189 | open |
-| 204 | Check input pin voltage limits in each power state | CI | dc_cases, vmin_signoff, audit_report, tests | 117, 188 | open |
+| 204 | Check input pin voltage limits in each power state | CI | dc_cases, vmin_signoff, audit_report, tests | 117, 188 | done 2026-12-22 |
 | 205 | Reserve both paths of a local bypass capacitor before signal routing | CI, PC | place_route_loop, routing_plan, router, sense_tap, tests | 49, 68, 194 | open |
 | 206 | Count waves, searches and phase times on StudyPC for GPU work | PC | bench/sweeps, tools, CLI report |  | open |
 | 207 | Search contract: one path for each search, independent of the order of expansion | CI, PC | router search, router negotiation, bench/history, tests |  | open |
@@ -2063,7 +2063,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 203 -->
     - **203** Check for paths around a series protection switch.
     <!-- 204 -->
-    - **204** Check input pin voltage limits in each power state.
     <!-- 205 -->
     - **205** Reserve both paths of a local bypass capacitor before signal routing.
 
@@ -2431,7 +2430,6 @@ flowchart LR
     %% 203
     i203["203 Check for paths around a series protection switch"]
     %% 204
-    i204["204 Check input pin voltage limits in each power state"]
   end
   %% Lane: bypass capacitor routing
   subgraph bypass_capacitor_routing ["Lane: bypass capacitor routing"]
@@ -12942,7 +12940,7 @@ One and four threads give identical reports, even after a change in input order.
 
 ### 204. Check input pin voltage limits in each power state
 
-**Status:** open
+**Status:** done 2026-12-22
 
 **Why.** A control pin can connect to a live rail before the local supply starts.
 The Astra hub has control pins on one rail and separate supply pins on two converters.
@@ -12970,6 +12968,14 @@ Change the order of the states and compare the results.
 One and four threads give identical reports. Each report identifies the conditions as assumptions.
 
 **Kill criterion.** Reject a check that mixes states, treats an unknown voltage as safe or predicts damage from a limit alone.
+
+**Result (2026-12-22, [PR #404](https://github.com/lfarrand/hyperroute/pull/404)).** The optional `pin_voltage_states` field of a `--dc-cases` case holds the checks for `startup`, `normal` and `shutdown`.
+`src/pin_voltage_limits.cpp` binds each pin to the board. It compares the bounds in integer microvolts.
+The report gives `pass`, `possible_excess`, `definite_excess` or `unassessed` with the reasons. A case passes only if all its checks pass.
+The tests cover the 1 µV limit, the 6 V fixed limit and each reason for `unassessed`.
+The JSON and HTML are identical at one and four threads, and after a change in the order of the states.
+Without the field, the reports do not change.
+The check uses net names. It does not examine the copper continuity of a strap or pull-up.
 
 ### 205. Reserve both paths of a local bypass capacitor before signal routing
 

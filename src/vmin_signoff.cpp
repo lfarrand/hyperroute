@@ -12,6 +12,7 @@
 #include <numeric>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
@@ -409,6 +410,31 @@ double stackup_via_span_um(const ThermalDcStackup& stackup, int top_l, int bot_l
     return span;
 }
 
+// Every verdict except a pass is a finding. An unknown voltage is not safe.
+void add_pin_voltage_findings(VminCaseSignoffResult& res) {
+    for (const auto& check : res.pin_voltage_checks) {
+        VminSignoffFinding f;
+        f.severity = "warning";
+        switch (check.verdict) {
+            case PinVoltageVerdict::Pass:
+                continue;
+            case PinVoltageVerdict::PossibleExcess:
+                f.code = "pin_voltage.possible_excess";
+                break;
+            case PinVoltageVerdict::DefiniteExcess:
+                f.code = "pin_voltage.definite_excess";
+                f.severity = "error";
+                break;
+            case PinVoltageVerdict::Unassessed:
+                f.code = "pin_voltage.unassessed";
+                break;
+        }
+        f.element = pad_key(check.spec.input.ref, check.spec.input.pin);
+        f.message = pin_voltage_message(check);
+        res.findings.push_back(std::move(f));
+    }
+}
+
 }  // namespace
 
 const char* branch_kind_name(BranchKind kind) {
@@ -507,6 +533,13 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
     }
     if (spec.include_return_drop && spec.return_net.empty()) {
         res.error = "include_return_drop requires return_net";
+        return res;
+    }
+
+    try {
+        res.pin_voltage_checks = check_pin_voltages(board, spec.pin_voltage_checks);
+    } catch (const std::invalid_argument& e) {
+        res.error = e.what();
         return res;
     }
 
@@ -1447,8 +1480,10 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
         }
     }
 
+    add_pin_voltage_findings(res);
     res.ok = true;
     res.passed = (res.vmin_failures == 0 &&
+                  pin_voltages_passed(res.pin_voltage_checks) &&
                   res.kelvin_sense_failures == 0 &&
                   res.power_track_failures == 0 &&
                   res.via_cluster_failures == 0 &&
@@ -1615,6 +1650,9 @@ std::string format_vmin_signoff_json(const VminCaseSignoffResult& res) {
     }
     o << "],";
 
+    if (!res.pin_voltage_checks.empty())
+        o << "\"pin_voltage_limits\":" << format_pin_voltage_json(res.pin_voltage_checks) << ",";
+
     // Findings.
     o << "\"findings\":[";
     for (std::size_t i = 0; i < res.findings.size(); ++i) {
@@ -1702,6 +1740,7 @@ std::string render_vmin_signoff_html(const VminCaseSignoffResult& res) {
         }
         o << "</ul>";
     }
+    if (!res.pin_voltage_checks.empty()) o << render_pin_voltage_html(res.pin_voltage_checks);
     if (!res.findings.empty()) {
         o << "<ul>";
         for (const auto& f : res.findings) {

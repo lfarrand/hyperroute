@@ -1314,6 +1314,56 @@ via wall thickness, temperature, and solver grid pitch. Finding codes:
 - `vmin.via_cluster_ampacity`: a parallel via cluster or its peak via exceeds its IPC-2152 barrel current limit.
 - `vmin.kelvin_sense_resistance`: a declared Kelvin-sense leg exceeds `max_sense_mohm`.
 
+### Input pin voltage limits in each power state
+
+A control pin can connect to a live rail before the local supply starts.
+Add the optional `pin_voltage_states` object to a case to compare declared input voltages with the limits of the pin.
+Use one list of checks for each of the states `startup`, `normal` and `shutdown`. You can omit a state.
+The report does not check an omitted state. A check uses only the bounds of its own state.
+
+```json
+"pin_voltage_states": {
+  "startup": [
+    {
+      "input": {"ref": "U1", "pin": "3", "min_uv": 3300000, "max_uv": 3300000},
+      "supply": {"ref": "U1", "pin": "1", "min_uv": 0, "max_uv": 3000000},
+      "reference": {"ref": "U1", "pin": "2"},
+      "drive": {"path": "direct_strap", "source": {"ref": "J1", "pin": "3"}, "state": "active"},
+      "maximum": {"uv": 6000000, "source": "Datasheet revision B, table 5"},
+      "above_supply": {"uv": 300000, "source": "Datasheet revision B, table 5"}
+    }
+  ]
+}
+```
+
+- Give all voltages as whole numbers of microvolts against the `reference` pad.
+- `input` is the pin with the limit. `supply` is the local supply pin of that part.
+- `maximum` is the fixed limit. `above_supply` is the permitted offset above the local supply. Give a `source` for each.
+- `drive.path` is `direct_strap` or `pull_up`. The `source` pad of a strap must be on the net of the input.
+- For a pull-up, `source` is a pad on the far net. Give the reference of the `resistor`.
+  Use `"load": "included"` only if the input bounds include all current into and out of the pin net.
+- `drive.state` is `active`, `inactive` or `unknown`. An inactive source is not at zero volts. Give its bounds.
+
+The check uses the lower of the two limits. The verdict is one of these values:
+
+- `pass`: the highest input is not above the limit at the lowest supply voltage.
+- `possible_excess`: only part of the declared range is above the limit.
+- `definite_excess`: the lowest input is above the limit at the highest supply voltage.
+- `unassessed`: data is missing. The `unassessed_reasons` list gives each reason.
+
+The input and supply bounds are independent, even if both pins share a net.
+Thus a supply tolerance wider than `above_supply` gives `possible_excess` for an input that is strapped to its own supply.
+
+`worst_margin_uv` is the limit at the lowest supply minus the highest input.
+`best_margin_uv` is the limit at the highest supply minus the lowest input. A negative margin is an excess.
+`limit_source` gives the source of the limit that sets `worst_margin_uv`. If both limits are equal, it is the fixed maximum.
+
+The results are in the `pin_voltage_limits` object of `vmin_signoff` and in the `V_min sign-off` section of the HTML.
+The field also starts the other checks of that section. `passed` is `false` unless each input check gives `pass`.
+A missing pad, an incorrect drive path or a repeated input pin in one state stops the case with exit code 4.
+The conditions are assumptions, not measurements. The check compares nets. It does not check that the copper is continuous.
+It does not predict damage.
+
 ## Check an assembly variant
 
 Update the board from the schematic in KiCad 10. Save the board and the project together.
@@ -1466,6 +1516,19 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | --- | --- | --- | --- |
 | `SenseTapViolation` | The sense pin has no permitted connection to the load. | The first junction on the load copper, the distance to the permitted pad and the tap radius. | Connect the sense trace directly to a permitted pad. Keep it clear of the other load pads. |
 | `QuietZoneViolation` | Sense copper is too close to switch copper. | The edge clearance on the specified layers and the minimum clearance. | Move the sense trace or via outside the quiet zone. |
+| `pin_voltage.definite_excess` | All of the declared input range is above the limit. | Lowest input against the limit at the highest local supply, in microvolts. | Change the drive path or the power sequence, or add protection to the input. |
+| `pin_voltage.possible_excess` | Part of the declared input range is above the limit. | Highest input against the limit at the lowest local supply, in microvolts. | Get tighter bounds for this state or reduce the input voltage. |
+| `pin_voltage.unassessed` | The check lacks data for a verdict. | Fields of the check. The message gives each reason. | Supply the data in the reasons and repeat the check. |
+| `pin_voltage.drive_path_incomplete` | The path, its source or the pull-up resistor is missing. | The `drive` fields. | Specify the complete path to the input. |
+| `pin_voltage.drive_state_unknown` | The state of the source is unknown. | The `drive.state` field. | Find the state of the source for this power state. |
+| `pin_voltage.pull_up_load_unknown` | The load on a pull-up is unknown. | The `drive.load` field. | Calculate the input bounds with the load. Then set `load` to `included`. |
+| `pin_voltage.input_bounds_missing` | An input voltage bound is missing. | The `min_uv` and `max_uv` fields of `input`. | Supply both bounds, also for an inactive source. |
+| `pin_voltage.supply_pin_missing` | The local supply pin is missing. | The `supply` field. | Specify the supply pin of the part. |
+| `pin_voltage.supply_bounds_missing` | A local supply voltage bound is missing. | The `min_uv` and `max_uv` fields of `supply`. | Supply both bounds, also for a supply that is off. |
+| `pin_voltage.reference_missing` | The common reference pin is missing. | The `reference` field. | Specify the pad that is the reference for all voltages of the check. |
+| `pin_voltage.limit_missing` | One of the two limits is missing. | The `uv` fields of `maximum` and `above_supply`. | Get both limits from the data for the part. |
+| `pin_voltage.limit_source_missing` | A limit has no source. | The `source` fields of `maximum` and `above_supply`. | Name the document and table for each limit. |
+| `pin_voltage.part_not_fitted` | The input, supply, source or pull-up part is not fitted. | DNP flag of each part. | Check the assembly variant or specify the fitted path. |
 | `position.unassessed` | The check lacks reliable data. | Profile, board identity, reference and CSV fields. | Supply all conventions and correct the source data. |
 | `position.missing` | An expected reference is absent. | Assembly list after all filters. | Check the variant and export filters. |
 | `position.extra` | The board lacks this reference. | CSV reference. | Check the board revision. |

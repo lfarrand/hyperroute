@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 323.
 
-- Done: 177.
+- Done: 178.
 
-- Not done: 146.
+- Not done: 145.
 
 - In progress: 22.
 
-- Open: 124.
+- Open: 123.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**22 December 2026.** Item 204 is `done 2026-12-22` ([PR #404](https://github.com/lfarrand/hyperroute/pull/404)). The named DC cases of `--dc-cases` accept optional input pin voltage checks for the startup, normal and shutdown states.
+Each check compares the declared input range with a fixed maximum and an offset above the local supply, in integer microvolts.
+Missing data gives `unassessed`, not a pass. The [user guide](docs/USER_GUIDE.md#input-pin-voltage-limits-in-each-power-state) gives the format.
 
 **22 December 2026.**
 Item 239 is `done 2026-12-22`. [PR #408](https://github.com/lfarrand/hyperroute/pull/408) adds exact integer tests for side, crossing and tangent contact, and one fixed order for candidate paths (`include/kr/exact_geometry.hpp`, `src/exact_geometry.cpp`).
@@ -1020,7 +1024,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 203 -->
     - **203** Check for paths around a series protection switch.
     <!-- 204 -->
-    - **204** Check input pin voltage limits in each power state.
     <!-- 205 -->
     - **205** Reserve both paths of a local bypass capacitor before signal routing.
 
@@ -1332,7 +1335,7 @@ KiCad counts 2,805 of 2,835 connections in `pc/0035`. Five of the eight demos ar
   - **Decision 42 (`162`).** Use KiCad 11 only for comparison. The migration requires a change to decision 42.
   - **Phase X (`177, 179`).** Items 177 and 179 can use the private boards. They still need independent reference data.
   - **Scoped GPU ports (202).** Apple Metal, NVIDIA CUDA and Intel Level Zero need kernels that pass the StudyPC checks.
-  - **Phase AB (203 to 205).** The two circuit checks and the bypass capacitor trial can start independently.
+  - **Phase AB (203 and 205).** Item 204 is done. The protection switch check and the bypass capacitor trial can start independently.
   - **Phase AC (206 to 217), wave 16.** GPU work for each vendor. Items 206, 207, 209 and 210 can start now and need no GPU.
   - **Phase AD (218 to 226), wave 17.** Merge the open pull requests, stop the document conflicts and release v0.3.
   - **Phase AE (227 to 237), wave 18.** Find what the model lacks for each open connection. Complete the large boards.
