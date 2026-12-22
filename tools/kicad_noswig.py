@@ -1204,8 +1204,14 @@ def _parse_net_classes(pro, board_nets):
     raw_classes = ns.get("classes") or []
     classes_by_name = {}
 
+    # A class takes the values that it does not give from the Default class, as in KiCad.
+    default_mm = dict(DEFAULT_CLASS_MM)
+    for c in raw_classes:
+        if c.get("name") == "Default":
+            default_mm.update((key, c[key]) for key in DEFAULT_CLASS_MM if key in c)
+
     def class_rules(name, c):
-        rules = {key + "_um": float(c.get(key, mm)) * 1000.0 for key, mm in DEFAULT_CLASS_MM.items()}
+        rules = {key + "_um": float(c.get(key, mm)) * 1000.0 for key, mm in default_mm.items()}
         return dict(rules, name=name, priority=c.get("priority", 2147483647))
 
     for c in raw_classes:

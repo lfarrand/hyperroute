@@ -903,9 +903,11 @@ class KeepoutsAndDefaults(unittest.TestCase):
         got = dsn_geometry(ns.export_dsn_text(keepout_board(), "k.dsn"))
         self.assertEqual(set(got["rules"].values()), {(200.0, 200.0, "Via[0-3]_600:300_um")})
         default, _, classes = ns._parse_net_classes(
-            {"net_settings": {"classes": [{"name": "Default", "track_width": 0.3}, {"name": "HV", "clearance": 1}, {}]}}, [])
+            {"net_settings": {"classes": [{"name": "HV", "clearance": 1}, {"name": "Default", "track_width": 0.3}, {}]}}, [])
         self.assertEqual((default["track_width_um"], default["clearance_um"], default["via_diameter_um"]), (300, 200, 600))
-        self.assertEqual((classes["HV"]["clearance_um"], classes["HV"]["via_drill_um"]), (1000, 300))
+        # A class with no width of its own has the width of Default, also when it comes first.
+        self.assertEqual((classes["HV"]["clearance_um"], classes["HV"]["track_width_um"], classes["HV"]["via_drill_um"]),
+                         (1000, 300, 300))
 
     def test_import_keeps_the_layer_at_turned_back_pads(self):
         # Item 182's 17 open connections on multichannel_mixer: a drawing layer of type signal was a
@@ -1036,6 +1038,13 @@ class LiveSwigParity(unittest.TestCase):
             board = os.path.join(tmp, "k.kicad_pcb")
             with open(board, "w", encoding="utf-8") as f:
                 f.write(keepout_board())
+            self.check_board(board, 8 * 4 + 3, 16)
+            # The project gives the hole clearance, and class HV gives only its own clearance.
+            default = {"name": "Default", "track_width": 0.35, "clearance": 0.21, "via_diameter": 0.7, "via_drill": 0.35}
+            with open(os.path.join(tmp, "k.kicad_pro"), "w", encoding="utf-8") as f:
+                json.dump({"board": {"design_settings": {"rules": {"min_hole_clearance": 0.4}}},
+                           "net_settings": {"classes": [{"name": "HV", "clearance": 1.0, "priority": 0}, default],
+                                            "netclass_patterns": [{"netclass": "HV", "pattern": "A"}]}}, f)
             self.check_board(board, 8 * 4 + 3, 16)
 
     def test_rp2350_fpga_eensy(self):
