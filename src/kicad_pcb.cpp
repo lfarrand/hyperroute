@@ -641,6 +641,11 @@ KiCadLayerKind layer_kind_from_raw(std::string_view raw_type) {
     return KiCadLayerKind::User;
 }
 
+bool is_copper_layer_wildcard(std::string_view name) {
+    return name == "F&B.Cu" || name.find('*') != std::string_view::npos ||
+           name.find('?') != std::string_view::npos;
+}
+
 std::vector<std::string> expand_pad_copper_layers(const KiCadSExpr* layers_node,
                                                   const std::vector<std::string>& board_copper) {
     std::vector<std::string> out;
@@ -1833,7 +1838,7 @@ KiCadPcb read_kicad_pcb(std::string_view text, UnknownBoardToken policy) {
             l.canonical_name = ln.atom_at(1);
             l.raw_type = ln.atom_at(2);
             if (ln.size() >= 4 && !ln.items[3].is_list) l.user_name = ln.items[3].atom;
-            l.is_copper = ends_with(l.canonical_name, ".Cu");
+            l.is_copper = ends_with(l.canonical_name, ".Cu") && !is_copper_layer_wildcard(l.canonical_name);
             l.kind = l.is_copper ? layer_kind_from_raw(l.raw_type) : KiCadLayerKind::User;
             if (l.is_copper) copper_indices.push_back(pcb.layers.size());
             pcb.layers.push_back(std::move(l));
