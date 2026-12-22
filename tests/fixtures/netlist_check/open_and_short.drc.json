@@ -1,0 +1,106 @@
+{
+    "$schema": "https://schemas.kicad.org/drc.v1.json",
+    "coordinate_units": "mm",
+    "date": "2026-12-22T19:51:03",
+    "ignored_checks": [
+        {
+            "description": "Footprint has no courtyard defined",
+            "key": "missing_courtyard"
+        },
+        {
+            "description": "Track endpoint not centered on via",
+            "key": "track_not_centered_on_via"
+        },
+        {
+            "description": "Tuning profile track geometries",
+            "key": "tuning_profile_track_geometries"
+        },
+        {
+            "description": "Footprint doesn't match symbol's footprint filters",
+            "key": "footprint_filters_mismatch"
+        },
+        {
+            "description": "Footprint component type doesn't match footprint pads",
+            "key": "footprint_type_mismatch"
+        }
+    ],
+    "included_severities": [
+        "error"
+    ],
+    "kicad_version": "10.0.9",
+    "schematic_parity": [],
+    "source": "open_and_short.kicad_pcb",
+    "unconnected_items": [
+        {
+            "description": "Missing connection between items",
+            "items": [
+                {
+                    "description": "Track [OPEN] on F.Cu, length 10.3750 mm",
+                    "pos": {
+                        "x": 104.0,
+                        "y": 108.0
+                    },
+                    "uuid": "00000000-0000-4000-8000-000000000016"
+                },
+                {
+                    "description": "Pad 1 [OPEN] of R3 on F.Cu",
+                    "pos": {
+                        "x": 116.0,
+                        "y": 108.0
+                    },
+                    "uuid": "00000000-0000-4000-8000-000000000013"
+                }
+            ],
+            "severity": "error",
+            "type": "unconnected_items"
+        }
+    ],
+    "violations": [
+        {
+            "description": "Front solder mask aperture bridges items with different nets",
+            "items": [
+                {
+                    "description": "Track [SIG_A] on F.Cu, length 12.0000 mm",
+                    "pos": {
+                        "x": 104.0,
+                        "y": 112.0
+                    },
+                    "uuid": "00000000-0000-4000-8000-000000000023"
+                },
+                {
+                    "description": "Pad 1 [SIG_B] of R6 on F.Cu",
+                    "pos": {
+                        "x": 110.0,
+                        "y": 112.5
+                    },
+                    "uuid": "00000000-0000-4000-8000-000000000024"
+                }
+            ],
+            "severity": "error",
+            "type": "solder_mask_bridge"
+        },
+        {
+            "description": "Items shorting two nets (nets SIG_A and SIG_B)",
+            "items": [
+                {
+                    "description": "Track [SIG_A] on F.Cu, length 12.0000 mm",
+                    "pos": {
+                        "x": 104.0,
+                        "y": 112.0
+                    },
+                    "uuid": "00000000-0000-4000-8000-000000000023"
+                },
+                {
+                    "description": "Pad 1 [SIG_B] of R6 on F.Cu",
+                    "pos": {
+                        "x": 110.0,
+                        "y": 112.5
+                    },
+                    "uuid": "00000000-0000-4000-8000-000000000024"
+                }
+            ],
+            "severity": "error",
+            "type": "shorting_items"
+        }
+    ]
+}

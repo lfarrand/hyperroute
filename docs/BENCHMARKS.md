@@ -1237,6 +1237,12 @@ A unit test fails while `FULL_BASELINES` disagrees with the newest benchmark rec
 settings (KiCad's count, the expansions and, where the record holds it, the router's own count),
 or with `BASELINES` on the five shared boards, so a change of output cannot leave it behind.
 
+The `netlist-gate` workflow (plan item 310) checks the referee. Each week it routes the 29 boards,
+extracts the copper nets from the Gerber and drill files with KLayout, and compares the opens and the
+shorts with KiCad's. It is not a required check. The
+[first record](../bench/sweeps/2026-12-22_item310-netlist-check/README.md) has the same 818 opens in the
+two tools.
+
 Measured on GitHub's `ubuntu-24.04` runner on 2026-11-19, on pull request #28 (the workflow can
 be started by hand on `main` only once it is merged):
 

@@ -733,6 +733,13 @@ files without KiCad.
   islands first, then loads Item 107's IPC-D-356 netlist to report opens, shorts, unmatched
   test points, missing plated drills, X2/X3 label mismatches and an optional second-opinion
   verdict from `klayout` or `pcb-rnd`.
+- **Second netlist checker (item 310).** `tools/netlist_check.py` plots a board to Gerber and drill
+  files, extracts the copper nets with KLayout's Python module (no display) and finds the extracted
+  net at each pad, track, via and zone fill. It compares each open and each short with the KiCad DRC
+  report by item, and gives a cause for each known difference. It uses `tools/kicad_noswig.py` for
+  the netlist and `tools/fab_output_check.py` for the plots. It exits 1 on a difference without a
+  cause and 2 when it could not check a board. `.github/workflows/netlist-gate.yml` runs it on the
+  29 routed boards each week and is not a required check.
 
 ## DSN interpretation (observed from KiCad 10 exports)
 
