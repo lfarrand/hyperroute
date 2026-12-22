@@ -2443,8 +2443,8 @@ RUN_FILE_SCHEMA = 1
 
 def write_run_file(path, board_path, router, rule_options, router_options, result, files):
     """Save what a review record needs and the router's report does not have (plan item 277): the
-    options, the hash of the router, and the hash of each file of the run. No absolute path is
-    kept. An option that names a file keeps the file's name and hash."""
+    options, KiCad's connection counts, the hash of the router, and the hash of each file of the
+    run. No absolute path is kept. An option that names a file keeps the file's name and hash."""
     options, option_files = [], []
     for token in router_options:
         flag, sep, value = token.partition("=") if token.startswith("--") else ("", "", token)
@@ -2464,6 +2464,7 @@ def write_run_file(path, board_path, router, rule_options, router_options, resul
         "rule_options": list(rule_options),
         "router_options": options,
         "option_files": option_files,
+        "score": {k: result["score"].get(k) for k in ("connections", "routed", "unconnected", "off_board")},
         "refill_baseline": result["refill_baseline"],
         "refill_routed": result["refill_routed"],
         "files": {os.path.basename(f): file_sha256(f) for f in files if os.path.isfile(f)},
