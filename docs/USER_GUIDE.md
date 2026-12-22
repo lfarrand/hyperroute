@@ -869,6 +869,45 @@ or noisy load copper.
   The length includes the via barrels and the path around each hole in a plane.
   The audit compares this length with the direct distance between pads.
 
+### Reserve the paths of a bypass capacitor first
+
+Another net can take the only short path between a pin and its bypass capacitor.
+Set `reserve_before_routing` to `true` in a `decoupling_loops` entry to try the two paths first.
+The value is `false` by default, and the default route does not change.
+The trial uses `max_loop_mm` (10 mm by default) and, if you set it, `max_detour_ratio`.
+
+HyperRoute routes the board in the usual way. This result is the control.
+If the loop meets its limits, no trial runs. If it does not, HyperRoute does these steps:
+
+1. It connects the two supply pads and the two return pads with direct copper.
+2. It holds this copper and routes all the other connections again.
+3. It measures each loop again and compares the trial with the control.
+
+HyperRoute keeps the trial only if the loop meets its limits and each compliant loop stays compliant.
+A lost connection, a new violation or a change to locked copper rejects the trial.
+Then the output is the control, byte for byte.
+If `--widen-kept` changes the reserved copper, HyperRoute also rejects the trial.
+The `bypass_trials` section of the report gives the outcome, the cause and the loop lengths.
+
+Use the entry in a routing plan with `--plan`. It does not run with a native stage or a checkpoint.
+For placement, use `--bypass-loops` with the same plan or with a file that has only
+`schema_version` and `decoupling_loops`. Each legal placement gets its own trials.
+
+```bash
+hyperroute --pcb-in board.kicad_pcb --place missing --bypass-loops plan.json --pcb-out placed.kicad_pcb --place-report placement.json
+```
+
+HyperRoute measures the outline of each zone, but KiCad can leave gaps when it fills the zone.
+For a board with zones, make one board without the trial and one board with the trial.
+Then compare them after a refill. This tool is in the repository only:
+
+```bash
+python tools/bypass_refill.py --control control.kicad_pcb --trial trial.kicad_pcb --plan plan.json --router build/hyperroute --output chosen.kicad_pcb --report chosen.json
+```
+
+The tool copies the chosen board byte for byte. Refill the zones in KiCad before you use the board.
+The loop length is a layout check. It does not give the impedance or the stability of the supply.
+
 ## Whole-channel differential-pair audit
 
 Use `--inspect-channel` to check a differential channel on a native `.kicad_pcb` board.

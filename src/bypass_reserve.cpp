@@ -72,6 +72,8 @@ RouterOptions reserve_options(const RouterOptions& opt, std::vector<std::string>
     r.escalation = {};
     r.escape_planner = false;
     r.escape_lanes = false;
+    r.bus_lane_orders = false;
+    r.widen_kept.clear();
     r.global_route = false;
     // A fixed budget needs one thread. The result then does not depend on the thread count.
     r.threads = 1;

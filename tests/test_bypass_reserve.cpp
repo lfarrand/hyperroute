@@ -428,6 +428,21 @@ TEST_CASE("Bypass reservation reports why it reserved no copper", "[bypass_reser
     opt.only_parts = {"C1"};
     CHECK(reserve_bypass_paths(b, opt, bypass_loop()).ok);
 
+    // These options must not change the reserved copper or its fixed budget.
+    opt = options();
+    opt.bus_lane_orders = true;
+    WidenKeptTarget wide;
+    std::string why;
+    REQUIRE(parse_widen_kept_spec("/VCC=500", wide, why));
+    opt.widen_kept = {wide};
+    const auto plain = reserve_bypass_paths(b, options(), bypass_loop());
+    const auto same = reserve_bypass_paths(b, opt, bypass_loop());
+    REQUIRE(same.ok);
+    CHECK(same.expansions == plain.expansions);
+    REQUIRE(same.copper.wires.size() == plain.copper.wires.size());
+    for (std::size_t i = 0; i < same.copper.wires.size(); ++i)
+        CHECK(same.copper.wires[i].width == plain.copper.wires[i].width);
+
     Board closed = bypass_board();
     Keepout wall;
     wall.shape = Shape::rect(12500, 0, 13500, 20000);
