@@ -478,7 +478,7 @@ def _audit_html(section):
     rows = [(f["list"], _text({k: v for k, v in f.items() if k != "list"})) for f in section["findings"]]
     return (f"<details><summary>{summary}</summary>"
             + _capped(("List", "Finding"), rows)
-            + _table(("Value", ""), sorted(section["facts"].items()))
+            + _table(("Name", "Value"), sorted(section["facts"].items()))
             + (_table(("Other list in the audit file", "Rows"), sorted(section["other_lists"].items()))
                if section["other_lists"] else "")
             + "</details>")
@@ -498,7 +498,7 @@ def record_html(record):
         "<h2>Summary</h2>",
         f'<p class="{"bad" if open_nets else ""}">Nets that are open: {open_nets}.</p>',
         f'<p class="{"bad" if new else ""}">New DRC violations: {new}.</p>',
-        _table(("Result", ""), [
+        _table(("Result", "Value"), [
             ("Nets connected", result["nets"]["connected"]), ("Nets not checked", result["nets"]["not checked"]),
             ("Nets with one pad", result["nets"]["one pad"]),
             ("Connections that KiCad counts", result["kicad_connections"]),
@@ -508,7 +508,9 @@ def record_html(record):
             ("Connected in the router report", result["router_connected"]),
             ("Router exit code", result["router_exit"]), ("Router stopped at the time limit", result["timed_out"]),
             ("Pads off the board", result["off_board_pads"]),
-            ("Audit verdict", record["audit"]["verdict"]), ("Audit reasons", record["audit"]["reasons"])]),
+            ("Audit verdict", record["audit"]["verdict"]),
+            ("Audit findings", sum(s["finding_count"] or 0 for s in record["audit"]["sections"])),
+            ("Audit reasons", ", ".join(record["audit"]["reasons"]))]),
         "<h2>Reviewer</h2>", "<p>The program never completes these fields.</p>",
         _table(("Field", "Completed by the reviewer"),
                [(k.capitalize(), record["reviewer"][k]) for k in ("name", "date", "decision", "comments")], "box"),
@@ -519,7 +521,7 @@ def record_html(record):
                  record["files"][k] and record["files"][k]["sha256"]) for k, label in file_labels]),
         "<p>The input copy has no tracks and no vias. It keeps the zones only if the run used "
         "<code>--keep-pours</code>.</p>",
-        _table(("Program", ""), [("HyperRoute version", record["versions"]["hyperroute"]),
+        _table(("Program", "Value"), [("HyperRoute version", record["versions"]["hyperroute"]),
                                  ("SHA-256 of the router", record["versions"]["router_sha256"]),
                                  ("KiCad version", record["versions"]["kicad"])]),
         "<h2>Options</h2>", f"<pre>{vr._esc(' '.join(record['options']['router']) or 'Default options')}</pre>",

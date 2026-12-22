@@ -501,6 +501,7 @@ class Page(Run):
                         "Findings of each audit", "Result for each net"):
             self.assertIn(f"<h2>{heading}</h2>", page)
         self.assertIn("future_audit: the program has no summary for this audit", page)
+        self.assertIn("<tr><td>Audit findings</td><td>1</td></tr>", page)
         self.assertLess(page.index("<td>OPEN</td>"), page.index("<td>GND</td>"))
 
     def test_the_page_names_the_rows_that_it_leaves_out(self):
