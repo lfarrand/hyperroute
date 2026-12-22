@@ -15,6 +15,7 @@
 
 #include "kr/dsn_reader.hpp"
 #include "kr/board_input.hpp"
+#include "kr/input_referee.hpp"
 #include "kr/kicad_pcb.hpp"
 
 using namespace kr;
@@ -241,6 +242,293 @@ TEST_CASE("KiCad S-expression parser preserves exact byte spans, escapes, and co
     CHECK_THROWS_WITH(root.number_at(1), ContainsSubstring("expected a number"));
     KiCadSExpr empty_node;
     CHECK(empty_node.head().empty());
+}
+
+TEST_CASE("Native reader names unsupported board tokens and file versions", "[kicad_pcb][item136]") {
+    const std::string unknown = "(kicad_pcb (version 20260206) (future_copper (layer F.Cu)))";
+    const std::string newer = "(kicad_pcb (version 20260207) (generator pcbnew))";
+    CHECK_THROWS_WITH(read_kicad_pcb(unknown), ContainsSubstring("unknown board token 'future_copper'"));
+    CHECK_THROWS_WITH(read_kicad_pcb(newer), ContainsSubstring("unsupported board version 20260207"));
+    CHECK_THROWS_WITH(read_kicad_pcb("(kicad_pcb (version 99999999999999999999))"),
+                      ContainsSubstring("99999999999999999999"));
+    CHECK_THROWS_WITH(read_kicad_pcb("(kicad_pcb (version 20260206) (version 20260207))"),
+                      ContainsSubstring("duplicate board version"));
+    CHECK_THROWS_WITH(read_kicad_pcb("(kicad_pcb (version 20260206.1))"),
+                      ContainsSubstring("invalid board version"));
+    CHECK_THROWS_WITH(read_kicad_pcb("(kicad_pcb (version))"), ContainsSubstring("invalid board version"));
+    CHECK_THROWS_WITH(read_kicad_pcb("(kicad_pcb stray)"), ContainsSubstring("stray"));
+    CHECK_THROWS_WITH(read_kicad_pcb("(kicad_pcb ())"), ContainsSubstring("board token"));
+
+    // Placement must retain opaque records. It cannot interpret a newer file format.
+    const auto policy = UnknownBoardToken::Preserve;
+    CHECK(read_kicad_pcb(unknown, policy).serialize() == unknown);
+    CHECK_THROWS_WITH(read_kicad_pcb(newer, policy), ContainsSubstring("unsupported board version 20260207"));
+    const std::string current = "(kicad_pcb (version 20260206) (property \"future_copper\" \"ok\"))";
+    CHECK(read_kicad_pcb(current).serialize() == current);
+
+    // KiCad 10.99 nightly board format written by Sprocket, Backplane, and Cathode.
+    const std::string nightly_1099 =
+        "(kicad_pcb (version 20261031) (generator \"pcbnew\") (generator_version \"10.99\"))";
+    CHECK_THROWS_WITH(
+        read_kicad_pcb(nightly_1099),
+        ContainsSubstring("unsupported board version 20261031") &&
+            ContainsSubstring("KiCad 10.99 nightly") &&
+            ContainsSubstring("11.0.0-rc1") &&
+            ContainsSubstring("maximum 20260206") &&
+            ContainsSubstring("kicad-cli pcb downgrade"));
+    CHECK_THROWS_WITH(
+        read_kicad_pcb(nightly_1099, policy),
+        ContainsSubstring("unsupported board version 20261031") &&
+            ContainsSubstring("kicad-cli pcb downgrade"));
+
+    // Future KiCad 11 format versions must refuse with downgrade guidance.
+    const std::string kicad11_future =
+        "(kicad_pcb (version 20270101) (generator \"pcbnew\") (generator_version \"11.0\"))";
+    CHECK_THROWS_WITH(
+        read_kicad_pcb(kicad11_future),
+        ContainsSubstring("unsupported board version 20270101") &&
+            ContainsSubstring("maximum 20260206") &&
+            ContainsSubstring("kicad-cli pcb downgrade"));
+}
+
+TEST_CASE("KiCad 10.99 downgrade invariants hold under input referee", "[kicad_pcb][item136][input_referee]") {
+    auto build_board = [](int version, const std::string& gen, const std::string& gen_ver,
+                          double pad_x_mm, double drill_mm, const std::string& r1_pad2_net,
+                          double locked_x_mm, bool add_routed_track) {
+        std::ostringstream os;
+        os << "(kicad_pcb\n"
+           << "\t(version " << version << ")\n"
+           << "\t(generator \"" << gen << "\")\n"
+           << "\t(generator_version \"" << gen_ver << "\")\n"
+           << "\t(general (thickness 1.6))\n"
+           << "\t(layers\n"
+           << "\t\t(0 \"F.Cu\" signal)\n"
+           << "\t\t(4 \"In1.Cu\" power)\n"
+           << "\t\t(6 \"In2.Cu\" signal)\n"
+           << "\t\t(2 \"B.Cu\" signal)\n"
+           << "\t\t(44 \"Edge.Cuts\" user)\n"
+           << "\t\t(39 \"F.CrtYd\" user)\n"
+           << "\t)\n"
+           << "\t(net 0 \"\")\n"
+           << "\t(net 1 \"GND\")\n"
+           << "\t(net 2 \"SIG_A\")\n"
+           << "\t(gr_rect (start 0 0) (end 40 30) (stroke (width 0.1) (type solid)) (layer \"Edge.Cuts\"))\n"
+           << "\t(footprint \"Resistor_SMD:R_0603\" (layer \"F.Cu\") (at 10 10)\n"
+           << "\t\t(property \"Reference\" \"R1\" (at 0 0 0) (layer \"F.SilkS\"))\n"
+           << "\t\t(fp_rect (start -2 -1) (end 2 1) (stroke (width 0.05) (type solid)) (layer \"F.CrtYd\"))\n"
+           << "\t\t(pad \"1\" smd roundrect (at " << std::fixed << std::setprecision(4) << pad_x_mm
+           << " 0) (size 0.8 0.9) (layers \"F.Cu\" \"F.Mask\" \"F.Paste\") (roundrect_rratio 0.25) (net 1 \"GND\"))\n"
+           << "\t\t(pad \"2\" smd roundrect (at 0.8 0) (size 0.8 0.9) (layers \"F.Cu\" \"F.Mask\" \"F.Paste\") (roundrect_rratio 0.25) (net "
+           << (r1_pad2_net == "SIG_A" ? "2 \"SIG_A\"" : "1 \"GND\"") << "))\n"
+           << "\t)\n"
+           << "\t(footprint \"Connector_PinHeader:PinHeader_1x02\" (locked yes) (layer \"F.Cu\") (at "
+           << locked_x_mm << " 15)\n"
+           << "\t\t(property \"Reference\" \"J1\" (at 0 0 0) (layer \"F.SilkS\"))\n"
+           << "\t\t(fp_rect (start -2 -2) (end 2 5) (stroke (width 0.05) (type solid)) (layer \"F.CrtYd\"))\n"
+           << "\t\t(pad \"1\" thru_hole circle (at 0 0) (size 1.7 1.7) (drill " << drill_mm
+           << ") (layers \"*.Cu\" \"*.Mask\") (net 1 \"GND\"))\n"
+           << "\t\t(pad \"2\" thru_hole oval (at 0 2.54) (size 1.7 1.7) (drill " << drill_mm
+           << ") (layers \"*.Cu\" \"*.Mask\") (net 2 \"SIG_A\"))\n"
+           << "\t)\n"
+           << "\t(zone (net 1) (net_name \"GND\") (layer \"In1.Cu\") (hatch edge 0.5)\n"
+           << "\t\t(connect_pads (clearance 0.2))\n"
+           << "\t\t(min_thickness 0.25)\n"
+           << "\t\t(fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3))\n"
+           << "\t\t(polygon (pts (xy 1 1) (xy 39 1) (xy 39 29) (xy 1 29)))\n"
+           << "\t)\n";
+        if (add_routed_track) {
+            os << "\t(segment (start 10.8 10) (end 25 17.54) (width 0.2) (layer \"F.Cu\") (net 2))\n";
+        }
+        os << ")\n";
+        return os.str();
+    };
+
+    const std::string pre_nightly = build_board(kKiCad1099NightlyBoardVersion, "Sprocket", "10.99", -0.8, 1.0, "SIG_A", 25.0, false);
+    const std::string ref_baseline = build_board(kMaxSupportedKiCadPcbVersion, "Sprocket", "10.0", -0.8, 1.0, "SIG_A", 25.0, false);
+    const std::string post_downgrade = build_board(kMaxSupportedKiCadPcbVersion, "kicad-cli", "10.0.9", -0.8, 1.0, "SIG_A", 25.0, true);
+
+    // 1. Un-downgraded KiCad 10.99 nightly input must refuse cleanly in both reader and referee.
+    CHECK_THROWS_WITH(
+        verify_board_text_against_input_text(pre_nightly, post_downgrade),
+        ContainsSubstring("20261031") && ContainsSubstring("kicad-cli pcb downgrade"));
+
+    // 2. Cleanly downgraded board preserves 100% of pad centres, drills, nets, locked parts, and zones.
+    const InputRefereeReport clean = verify_board_text_against_input_text(ref_baseline, post_downgrade);
+    CHECK(clean.passed);
+    CHECK(clean.violations.empty());
+    CHECK(clean.components_checked == 2);
+    CHECK(clean.copper_pads_checked == 4);
+    CHECK(clean.zones_checked == 1);
+
+    // 3. Detect a pad centre shift introduced during conversion.
+    const std::string shifted_pad = build_board(kMaxSupportedKiCadPcbVersion, "kicad-cli", "10.0.9", -0.75, 1.0, "SIG_A", 25.0, false);
+    const InputRefereeReport pad_report = verify_board_text_against_input_text(ref_baseline, shifted_pad);
+    CHECK_FALSE(pad_report.passed);
+    CHECK(pad_report.has_code(kRefCodePadPoseMismatch));
+
+    // 4. Detect a drill diameter change introduced during conversion.
+    const std::string bad_drill = build_board(kMaxSupportedKiCadPcbVersion, "kicad-cli", "10.0.9", -0.8, 1.15, "SIG_A", 25.0, false);
+    const InputRefereeReport drill_report = verify_board_text_against_input_text(ref_baseline, bad_drill);
+    CHECK_FALSE(drill_report.passed);
+    CHECK(drill_report.has_code(kRefCodePadDrill));
+
+    // 5. Detect a dropped or reassigned net introduced during conversion.
+    const std::string bad_net = build_board(kMaxSupportedKiCadPcbVersion, "kicad-cli", "10.0.9", -0.8, 1.0, "GND", 25.0, false);
+    const InputRefereeReport net_report = verify_board_text_against_input_text(ref_baseline, bad_net);
+    CHECK_FALSE(net_report.passed);
+    CHECK(net_report.has_code(kRefCodeNetPartitionChanged));
+
+    // 6. Detect a moved locked component introduced during conversion.
+    const std::string moved_locked = build_board(kMaxSupportedKiCadPcbVersion, "kicad-cli", "10.0.9", -0.8, 1.0, "SIG_A", 25.05, false);
+    const InputRefereeReport lock_report = verify_board_text_against_input_text(ref_baseline, moved_locked);
+    CHECK_FALSE(lock_report.passed);
+    CHECK(lock_report.has_code(kRefCodeLockedPartMoved));
+}
+
+TEST_CASE("Native writer keeps copper on its DSN layer when display names overlap", "[kicad_pcb][item136]") {
+    const auto pcb = read_kicad_pcb(R"((kicad_pcb (version 20260206)
+        (layers (0 "F.Cu" signal "Upper Plane") (4 "In1.Cu" signal "B.Cu")
+                (6 "In2.Cu" power "Ground") (2 "B.Cu" signal "Lower")
+                (39 "User.1" signal "Notes.Cu"))))");
+    auto board = read_dsn(R"((pcb test (structure
+        (layer "Upper Plane" (type signal) (property (index 0)))
+        (layer B.Cu (type signal) (property (index 1)))
+        (layer Ground (type power) (property (index 2)))
+        (layer Lower (type signal) (property (index 3))))))");
+    REQUIRE(board.layer_index("B.Cu") == 1);
+    ViaPadstack via;
+    via.diameter = 600;
+    via.drill = 300;
+    via.kind = ViaKind::Blind;
+    via.layer_from = 0;
+    via.layer_to = 1;
+    board.vias.push_back(via);
+
+    KiCadEditSet edits;
+    KiCadSegment segment;
+    segment.start_um = {1000, 1000};
+    segment.end_um = {2000, 1000};
+    segment.width_um = 200;
+    segment.layer = pcb.canonical_copper_layer(1, board.layers[1].name);
+    edits.add_segments.push_back(segment);
+    edits.add_vias.push_back(make_kicad_via(board, -1, 0, {2000, 1000}, false, &pcb));
+    const auto saved = read_kicad_pcb(pcb.write_with_edits(edits));
+    REQUIRE(saved.segments.size() == 1);
+    CHECK(saved.segments.front().layer == "In1.Cu");
+    REQUIRE(saved.vias.size() == 1);
+    CHECK(saved.vias.front().start_layer == "F.Cu");
+    CHECK(saved.vias.front().end_layer == "In1.Cu");
+    CHECK(saved.vias.front().span_layers == std::vector<std::string>{"F.Cu", "In1.Cu"});
+
+    // Native records use index -1 and prefer canonical names over aliases.
+    CHECK(pcb.canonical_copper_layer(-1, "B.Cu") == "B.Cu");
+    CHECK(pcb.canonical_copper_layer(-1, "Ground") == "In2.Cu");
+    CHECK(pcb.canonical_copper_layer(-1, "unknown") == "unknown");
+
+    // DSN lookups resolve collisions by stack position, then exported display name.
+    CHECK(pcb.canonical_copper_layer(0, "Upper Plane") == "F.Cu");
+    CHECK(pcb.canonical_copper_layer(1, "B.Cu") == "In1.Cu");
+    CHECK(pcb.canonical_copper_layer(3, "B.Cu") == "B.Cu");
+    CHECK(pcb.canonical_copper_layer(0, "B.Cu") == "In1.Cu");
+    CHECK(pcb.canonical_copper_layer(1, "Ground") == "In2.Cu");
+    CHECK(pcb.canonical_copper_layer(1, "In2.Cu") == "In2.Cu");
+    CHECK(pcb.canonical_copper_layer(2, "Notes.Cu") == "In2.Cu");
+    CHECK(pcb.canonical_copper_layer(0, "") == "F.Cu");
+    CHECK(pcb.canonical_copper_layer(4, "unknown") == "unknown");
+}
+
+TEST_CASE("Native reader orders copper stack across KiCad layer orderings", "[kicad_pcb][item136]") {
+    struct OrderingCase {
+        const char* name;
+        const char* layers_sexpr;
+        int version;
+    };
+    const OrderingCase cases[] = {
+        {"kicad10_standard",
+         R"((0 "F.Cu" signal "Upper Plane") (4 "In1.Cu" signal "B.Cu")
+            (6 "In2.Cu" signal "In1.Cu") (2 "B.Cu" signal "F.Cu"))",
+         20260206},
+        {"kicad10_reordered_inner",
+         R"((0 "F.Cu" signal "Upper Plane") (6 "In2.Cu" signal "In1.Cu")
+            (4 "In1.Cu" signal "B.Cu") (2 "B.Cu" signal "F.Cu"))",
+         20260206},
+        {"kicad8_legacy_ids",
+         R"((0 "F.Cu" signal "Upper Plane") (1 "In1.Cu" signal "B.Cu")
+            (2 "In2.Cu" signal "In1.Cu") (31 "B.Cu" signal "F.Cu"))",
+         20240108},
+        {"kicad8_reordered_inner",
+         R"((0 "F.Cu" signal "Upper Plane") (2 "In2.Cu" signal "In1.Cu")
+            (1 "In1.Cu" signal "B.Cu") (31 "B.Cu" signal "F.Cu"))",
+         20240108},
+    };
+    const std::vector<std::string> dsn_names = {"Upper Plane", "B.Cu", "In1.Cu", "F.Cu"};
+    const std::vector<std::string> expected_canon = {"F.Cu", "In1.Cu", "In2.Cu", "B.Cu"};
+
+    auto board = read_dsn(R"((pcb test (structure
+        (layer "Upper Plane" (type signal) (property (index 0)))
+        (layer B.Cu (type signal) (property (index 1)))
+        (layer In1.Cu (type signal) (property (index 2)))
+        (layer F.Cu (type signal) (property (index 3))))))");
+    ViaPadstack blind;
+    blind.diameter = 600;
+    blind.drill = 300;
+    blind.kind = ViaKind::Blind;
+    blind.layer_from = 0;
+    blind.layer_to = 1;
+    board.vias.push_back(blind);
+    ViaPadstack buried;
+    buried.diameter = 600;
+    buried.drill = 300;
+    buried.kind = ViaKind::Buried;
+    buried.layer_from = 1;
+    buried.layer_to = 2;
+    board.vias.push_back(buried);
+
+    for (const auto& c : cases) {
+        CAPTURE(c.name);
+        const std::string raw = "(kicad_pcb (version " + std::to_string(c.version) +
+                                ") (layers " + c.layers_sexpr + R"( (39 "User.1" signal "Traces.Cu"))))";
+        const auto pcb = read_kicad_pcb(raw);
+        CHECK(pcb.copper_layer_names() == expected_canon);
+        CHECK(pcb.is_outer_copper_layer("F.Cu"));
+        CHECK(pcb.is_outer_copper_layer("B.Cu"));
+        CHECK(pcb.is_inner_copper_layer("In1.Cu"));
+        CHECK(pcb.is_inner_copper_layer("In2.Cu"));
+
+        KiCadEditSet edits;
+        for (int i = 0; i < 4; ++i) {
+            CHECK(pcb.canonical_copper_layer(i, dsn_names[i]) == expected_canon[i]);
+            KiCadSegment seg;
+            seg.start_um = {1000.0 * (i + 1), 1000.0};
+            seg.end_um = {1000.0 * (i + 1), 2000.0};
+            seg.width_um = 200.0;
+            seg.layer = pcb.canonical_copper_layer(i, dsn_names[i]);
+            edits.add_segments.push_back(seg);
+        }
+        edits.add_vias.push_back(make_kicad_via(board, -1, 0, {1500, 3000}, false, &pcb));
+        edits.add_vias.push_back(make_kicad_via(board, -1, 1, {2500, 3000}, false, &pcb));
+
+        const auto saved = read_kicad_pcb(pcb.write_with_edits(edits));
+        REQUIRE(saved.segments.size() == 4);
+        for (int i = 0; i < 4; ++i) {
+            CHECK(saved.segments[static_cast<std::size_t>(i)].layer == expected_canon[static_cast<std::size_t>(i)]);
+        }
+        REQUIRE(saved.vias.size() == 2);
+        CHECK(saved.vias[0].start_layer == "F.Cu");
+        CHECK(saved.vias[0].end_layer == "In1.Cu");
+        CHECK(saved.vias[0].span_layers == std::vector<std::string>{"F.Cu", "In1.Cu"});
+        CHECK(saved.vias[1].start_layer == "In1.Cu");
+        CHECK(saved.vias[1].end_layer == "In2.Cu");
+        CHECK(saved.vias[1].span_layers == std::vector<std::string>{"In1.Cu", "In2.Cu"});
+    }
+
+    // Two-layer board with swapped display names ("F.Cu" <-> "B.Cu").
+    const auto swapped = read_kicad_pcb(R"((kicad_pcb (version 20260206)
+        (layers (0 "F.Cu" signal "B.Cu") (2 "B.Cu" signal "F.Cu"))))");
+    CHECK(swapped.canonical_copper_layer(0, "B.Cu") == "F.Cu");
+    CHECK(swapped.canonical_copper_layer(1, "F.Cu") == "B.Cu");
+    CHECK(swapped.canonical_copper_layer(-1, "F.Cu") == "F.Cu");
+    CHECK(swapped.canonical_copper_layer(-1, "B.Cu") == "B.Cu");
 }
 
 TEST_CASE("Lossless round-trip of real corpus .kicad_pcb boards and stackup extraction", "[kicad_pcb]") {
@@ -883,6 +1171,34 @@ TEST_CASE("Hand-routed pair inspection: pads, tracks, vias, reference gap, byte-
     }
 }
 
+TEST_CASE("A native buried via obeys the blind and buried via rule", "[kicad_pcb][fab158]") {
+    auto board = make_hand_routed_pair_pcb(true, true, true, false);
+    const auto start = board.find("(via (at 28 10)");
+    REQUIRE(start != std::string::npos);
+    board.replace(start, board.find('\n', start) - start, R"(
+        (via micro (at 28 10) (size 0.4) (drill 0.1) (layers "F.Cu" "In1.Cu") (net "DIFF_P"))
+        (via buried (at 28 10) (size 0.5) (drill 0.2) (layers "In1.Cu" "In2.Cu") (net "DIFF_P"))
+        (via micro (at 28 10) (size 0.4) (drill 0.1) (layers "In2.Cu" "B.Cu") (net "DIFF_P")))");
+    DiffPairIntent intent;
+    intent.name = "DIFF";
+    intent.net_p = "DIFF_P";
+    intent.net_n = "DIFF_N";
+    KiCadDesignRules rules;
+    rules.board_rules.allow_blind_buried_vias = false;
+    const auto pcb = read_kicad_pcb(board);
+    const auto view = inspect_routed_diff_pair(pcb, intent, &rules);
+    REQUIRE(view.leg_p.vias.size() == 3);
+    CHECK(view.leg_p.vias[0].transition_permitted);
+    CHECK(view.leg_p.vias[1].via_type == "buried");
+    CHECK_FALSE(view.leg_p.vias[1].transition_permitted);
+    CHECK(view.leg_p.vias[2].transition_permitted);
+
+    rules.board_rules.allow_blind_buried_vias = true;
+    const auto allowed = inspect_routed_diff_pair(pcb, intent, &rules);
+    REQUIRE(allowed.leg_p.vias.size() == 3);
+    CHECK(allowed.leg_p.vias[1].transition_permitted);
+}
+
 TEST_CASE("Refusal of ambiguous or unsupported electrical models and floor violations on routed legs", "[kicad_pcb]") {
     DiffPairIntent intent;
     intent.name = "DIFF";
@@ -1118,7 +1434,7 @@ TEST_CASE("JSON escapes, DRU units/expressions, and rule resolution edge cases",
     lc.min_clearance_um = 120.0;
     lc.min_gap_um = 150.0;
     lc.max_gap_um = 300.0;
-    lc_rules.net_classes.push_back({"Default", 2147483647});
+    lc_rules.net_classes.emplace_back().name = "Default";
     lc_rules.layer_constraints.push_back(lc);
     ResolvedPairRules r_lc_f = resolve_diff_pair_rules(pcb, intent, lc_rules, "F.Cu");
     CHECK(r_lc_f.ok);
@@ -1753,4 +2069,140 @@ TEST_CASE("Production C++ read_kicad_pcb/write_with_edits JSON cross-check helpe
     std::ofstream f(out_path, std::ios::binary | std::ios::trunc);
     REQUIRE(f.good());
     f << os.str();
+}
+
+TEST_CASE("Native reader fuzz regressions: NUL bytes, empty zone_connect, and stackup/via/zone fixture",
+          "[kicad_pcb]") {
+    // Regression 1 (fuzz/regressions/nul-byte-root-token.kicad_pcb):
+    // Embedded NUL bytes must be rejected with a ParseError instead of truncating error tokens.
+    {
+        std::string with_nul = "(kicad_pcb\n\t(version 20260206)\n\t";
+        with_nul.push_back('\0');
+        with_nul += ")";
+        CHECK_THROWS_WITH(parse_kicad_sexpr(with_nul), ContainsSubstring("NUL byte"));
+        CHECK_THROWS_WITH(parse_kicad_sexpr_list(with_nul), ContainsSubstring("NUL byte"));
+        CHECK_THROWS_WITH(read_kicad_pcb(with_nul), ContainsSubstring("NUL byte"));
+
+        const std::string reg = read_file(repo_path("fuzz/regressions/nul-byte-root-token.kicad_pcb"));
+        CHECK_THROWS_WITH(read_kicad_pcb(reg), ContainsSubstring("NUL byte"));
+    }
+
+    // Regression 2 (fuzz/regressions/empty-pad-zone-connect.kicad_pcb):
+    // Replacing an empty or malformed (zone_connect) node must update it in place so the
+    // override persists on re-read without moving any pad.
+    {
+        const std::string reg =
+            read_file(repo_path("fuzz/regressions/empty-pad-zone-connect.kicad_pcb"));
+        KiCadPcb pcb = read_kicad_pcb(reg);
+        REQUIRE_FALSE(pcb.footprints.empty());
+        REQUIRE_FALSE(pcb.footprints.front().pads.empty());
+        const auto& pad = pcb.footprints.front().pads.front();
+        CHECK_FALSE(pad.zone_connect.has_value());
+
+        KiCadEditSet edits;
+        edits.set_pad_zone_connect.push_back({pad.footprint_ref, pad.pad_number, 2, pad.position_um});
+        const std::string updated_text = pcb.write_with_edits(edits);
+        const KiCadPcb updated = read_kicad_pcb(updated_text);
+        REQUIRE(updated.footprints.size() == pcb.footprints.size());
+        REQUIRE(updated.footprints.front().pads.size() == pcb.footprints.front().pads.size());
+        const auto& updated_pad = updated.footprints.front().pads.front();
+        REQUIRE(updated_pad.zone_connect.has_value());
+        CHECK(*updated_pad.zone_connect == 2);
+        CHECK(updated_pad.position_um.x == Approx(pad.position_um.x));
+        CHECK(updated_pad.position_um.y == Approx(pad.position_um.y));
+    }
+
+    // Extended fixture: explicit 4-layer stackup, through/blind/buried vias, copper + keepout zones.
+    {
+        const std::string raw = read_file(repo_path("tests/fixtures/native-stackup-vias-zones.kicad_pcb"));
+        KiCadPcb pcb = read_kicad_pcb(raw);
+        CHECK(pcb.write_with_edits({}) == raw);
+        CHECK(pcb.stackup.has_stackup);
+        CHECK(pcb.stackup.copper_layers.size() == 4);
+        CHECK(pcb.stackup.dielectrics.size() == 3);
+        CHECK(pcb.stackup.solder_masks.size() == 2);
+        CHECK(pcb.stackup.missing_fields.empty());
+        REQUIRE(pcb.vias.size() == 3);
+        CHECK(pcb.vias[0].via_type == "through");
+        CHECK(pcb.vias[0].span_layers == std::vector<std::string>{"F.Cu", "In1.Cu", "In2.Cu", "B.Cu"});
+        CHECK(pcb.vias[1].via_type == "blind");
+        CHECK(pcb.vias[1].span_layers == std::vector<std::string>{"F.Cu", "In1.Cu"});
+        CHECK(pcb.vias[2].via_type == "blind");
+        CHECK(pcb.vias[2].span_layers == std::vector<std::string>{"In1.Cu", "In2.Cu"});
+        REQUIRE(pcb.zones.size() == 2);
+        CHECK_FALSE(pcb.zones[0].is_keepout);
+        CHECK(pcb.zones[0].filled_polygons.size() == 1);
+        CHECK(pcb.zones[1].is_keepout);
+        CHECK(pcb.zones[1].layers == std::vector<std::string>{"F.Cu", "In2.Cu"});
+    }
+}
+
+TEST_CASE("Native board headers and net IDs fail with a named diagnostic", "[kicad_pcb]") {
+    CHECK_THROWS_WITH(read_kicad_pcb_file(repo_path("fuzz/regressions/incomplete-arc.kicad_pcb")),
+                      ContainsSubstring("incomplete KiCad copper arc"));
+    CHECK_THROWS_WITH(read_kicad_pcb_file(repo_path("fuzz/kicad_pcb_corpus/06_refusal_version.kicad_pcb")),
+                      ContainsSubstring("version") && ContainsSubstring("invalid_header"));
+    for (const char* header : {"(version)", "(version (bad))", "(version 1.5)", "(version 1e12)"}) {
+        CHECK_THROWS_WITH(read_kicad_pcb(std::string("(kicad_pcb ") + header + ")"),
+                          ContainsSubstring("version"));
+    }
+    CHECK_THROWS_WITH(read_kicad_pcb_file(repo_path("fuzz/regressions/net-id-exhausted.kicad_pcb")),
+                      ContainsSubstring("net id"));
+    const auto full = read_kicad_pcb(R"((kicad_pcb (net 2147483647 "last")))");
+    KiCadEditSet edit;
+    edit.add_vias.emplace_back().net_name = "next";
+    CHECK_THROWS_WITH(full.write_with_edits(edit), ContainsSubstring("net id"));
+}
+
+TEST_CASE("Pad thermal edits replace malformed fields in place", "[kicad_pcb]") {
+    const auto pcb = read_kicad_pcb_file(repo_path("fuzz/regressions/empty-pad-thermal.kicad_pcb"));
+    KiCadEditSet edit;
+    edit.set_pad_thermal_relief.push_back({"J1", "1", 200., 300., std::nullopt});
+    const auto after = read_kicad_pcb(pcb.write_with_edits(edit));
+    const auto& pad = after.footprints.at(0).pads.at(0);
+    CHECK(pad.thermal_gap_um == 200.);
+    CHECK(pad.thermal_bridge_width_um == 300.);
+    CHECK(pad.net_name == "GND");
+    CHECK(pad.position_um.x == 1000.);
+    CHECK(pad.position_um.y == 1000.);
+}
+
+TEST_CASE("Native edits keep both via faces and the nested thermal zones", "[kicad_pcb]") {
+    const auto pcb = read_kicad_pcb_file(repo_path("fuzz/kicad_pcb_corpus/05_thermal_family.kicad_pcb"));
+    for (int mode : {0, 1, 2}) {
+        KiCadEditSet edit;
+        edit.set_pad_zone_connect.push_back({"U1", "1", mode, std::nullopt});
+        const auto after = read_kicad_pcb(pcb.write_with_edits(edit));
+        const auto& pad = after.footprints.at(0).pads.at(0);
+        CHECK(pad.zone_connect == mode);
+        CHECK(pad.net_name == "FP_01");
+        CHECK(pad.position_um.x == Approx(21400.));
+        CHECK(pad.position_um.y == Approx(26250.));
+        REQUIRE(after.vias.size() == 2);
+        CHECK(after.vias[0].via_type == "blind");
+        CHECK(after.vias[0].span_layers == std::vector<std::string>{"F.Cu", "In1.Cu"});
+        CHECK(after.vias[1].via_type == "micro");
+        CHECK(after.vias[1].span_layers == std::vector<std::string>{"In2.Cu", "B.Cu"});
+        for (const auto& via : after.vias) {
+            const auto* tent = after.root.items.at(via.top_level_index).find("tenting");
+            REQUIRE(tent);
+            REQUIRE(tent->find("front"));
+            REQUIRE(tent->find("back"));
+            CHECK(tent->find("front")->atom_at(1) == (via.via_type == "blind" ? "yes" : "no"));
+            CHECK(tent->find("back")->atom_at(1) == (via.via_type == "blind" ? "no" : "yes"));
+        }
+        REQUIRE(after.zones.size() == 2);
+        const auto& outer = after.zones[0];
+        const auto& inner = after.zones[1];
+        CHECK(outer.layers == std::vector<std::string>{"F.Cu", "In1.Cu", "B.Cu"});
+        CHECK(outer.priority == 1);
+        CHECK(outer.net_name == "GND");
+        CHECK(outer.connect_pads_mode == "thermal");
+        CHECK(outer.thermal_gap_um == 350.);
+        CHECK(outer.thermal_bridge_width_um == 400.);
+        CHECK(inner.net_name == pad.net_name);
+        CHECK(inner.priority == 3);
+        CHECK(inner.connect_pads_mode == "thru_hole_only");
+        CHECK(inner.layers == std::vector<std::string>{"F.Cu"});
+    }
 }

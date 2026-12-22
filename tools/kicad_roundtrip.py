@@ -8,12 +8,13 @@ KiCad CLI checks the result. KiCad 10 can also supply its editor API through the
 Sub-commands
   prepare BOARD OUTDIR        strip tracks/vias/zones, save <name>.kicad_pcb + export <name>.dsn
   import  BOARD SES OUT       import a Specctra session into BOARD and save as OUT
-  drc     BOARD [REPORT]      run kicad-cli DRC, print a JSON summary
+  drc     BOARD [REPORT] [--schematic-parity]
+                              run kicad-cli DRC, print a JSON summary
   rescore RESULTS.json        recompute the scores of saved `run`/bench results from their boards
   off-board BOARD             list the pads that are on a net and not wholly inside the board outline,
                               and the connections KiCad counts with and without them (plan item 36)
   pads    BOARD               dump pad centres (nm, DSN axis convention) as JSON - ground truth for tests
-  run     BOARD OUTDIR ROUTER [--keep-pours] [--route-timeout S] [router args...]
+  run     BOARD OUTDIR ROUTER [--keep-pours] [--schematic-parity] [--route-timeout S] [router args...]
                               prepare -> route -> import -> DRC, prints one JSON summary line.
                               --keep-pours keeps copper pours, leaves their nets to them
                               (--skip-net) and refills zones before DRC. --route-timeout stops
@@ -29,6 +30,8 @@ Never modifies BOARD: every output goes to OUTDIR / OUT.
 """
 import codecs
 from collections import Counter
+from decimal import Decimal
+from itertools import zip_longest
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, wait
 import contextlib
@@ -396,13 +399,8 @@ def _noswig():
     return kicad_noswig
 
 
-def use_no_swig():
-    """True when the SWIG-free (pure-Python + kicad-cli) backend should be used.
-
-    Honours explicit `--no-swig` (`set_no_swig(True)`) or `KR_NO_SWIG=1` (never importing
-    `pcbnew`), forces SWIG on `KR_NO_SWIG=0` / `set_no_swig(False)`, and otherwise uses
-    `pcbnew` when importable with automatic SWIG-free fallback when `pcbnew` is absent.
-    """
+def no_swig_requested():
+    """Return the explicit backend choice, or None for automatic detection without a probe."""
     if _NO_SWIG is not None:
         return _NO_SWIG
     env = os.environ.get("KR_NO_SWIG", "").strip().lower()
@@ -410,6 +408,19 @@ def use_no_swig():
         return True
     if env in ("0", "false", "no", "off"):
         return False
+    return None
+
+
+def use_no_swig():
+    """True when the SWIG-free (pure-Python + kicad-cli) backend should be used.
+
+    Honours explicit `--no-swig` (`set_no_swig(True)`) or `KR_NO_SWIG=1` (never importing
+    `pcbnew`), forces SWIG on `KR_NO_SWIG=0` / `set_no_swig(False)`, and otherwise uses
+    `pcbnew` when importable with automatic SWIG-free fallback when `pcbnew` is absent.
+    """
+    requested = no_swig_requested()
+    if requested is not None:
+        return requested
     try:
         _pcbnew()
         return False
@@ -420,7 +431,8 @@ def use_no_swig():
 def strip_for_routing(pcbnew, board, keep_pours=False, keep_tracks=False):
     """Get a loaded board ready for DSN export; returns the nets of kept copper pours.
 
-    Tracks and vias are deleted unless keep_tracks. Rule areas that restrict neither tracks
+    Unless keep_tracks is set, remove tracks, vias, teardrops, board shapes on copper nets
+    and old pour fills. Keep the outlines of requested pours. Rule areas that restrict neither tracks
     nor vias (e.g. placement areas) are deleted, because KiCad's DSN export writes every rule
     area as a routing keepout regardless of its "do not allow" flags. Copper pours are deleted,
     or with keep_pours kept and their nets returned so they can be left to the pour. Copper and
@@ -429,12 +441,21 @@ def strip_for_routing(pcbnew, board, keep_pours=False, keep_tracks=False):
     if not keep_tracks:
         for item in list(board.GetTracks()):
             board.Delete(item)
+        for item in list(board.GetDrawings()):
+            if (isinstance(item, pcbnew.PCB_SHAPE) and pcbnew.IsCopperLayer(item.GetLayer())
+                    and item.GetNetname()):
+                board.Delete(item)
     pour_nets = []
     for zone in list(board.Zones()):
         if zone.GetIsRuleArea():
             if not (zone.GetDoNotAllowTracks() or zone.GetDoNotAllowVias()):
                 board.Delete(zone)
+        elif zone.IsTeardropArea():
+            if not keep_tracks:
+                board.Delete(zone)
         elif keep_pours and zone.GetNetname():
+            if not keep_tracks:
+                zone.UnFill()
             if zone.GetNetname() not in pour_nets:
                 pour_nets.append(zone.GetNetname())
         else:
@@ -646,6 +667,8 @@ def route_live(board, board_path, router, workdir, router_args=(), keep_pours=Tr
     cancel_file stops the router early (keeping what it has routed). Returns (exit code,
     router report dict or None, stderr text). The report gains "rule_notes": the project's
     custom rules that could not be passed to the router (KiCad's DRC still checks them)."""
+    if no_swig_requested():
+        raise RuntimeError("route_live requires pcbnew to change the open board. Use the file-based harness instead.")
     pcbnew = _pcbnew()
     os.makedirs(workdir, exist_ok=True)
     name = os.path.splitext(os.path.basename(board_path))[0]
@@ -838,26 +861,45 @@ def _strip_parens(t):
 
 
 def _condition_targets(cond):
-    """For one rule condition: a list (one per top-level || alternative) of (kind, name)
-    selectors, where kind is 'class' or 'net' and the alternative only applies to items so
-    selected (a positive selector in a conjunction restricts it); or None when some
-    alternative selects nothing we can name, so it might apply to any net."""
-    alts = []
+    """Find one positive net or class restriction per alternative. A parenthesized
+    union in a conjunction works only if every member names a target."""
+    targets = []
     for alt in _split_top(_strip_parens(cond), "||"):
-        picked = None
-        for t in _split_top(_strip_parens(alt), "&&"):
-            m = _SELECTOR.match(_strip_parens(t))
-            if not m or _strip_parens(t).startswith("!"):
-                continue
-            if m.group(1) == "NetName":
-                picked = ("net", m.group(2))
+        terms = [_strip_parens(t) for t in _split_top(_strip_parens(alt), "&&")]
+        # Keep the existing single selector when one is available.
+        for term in sorted(terms, key=lambda t: "||" in t):
+            group = []
+            for part in _split_top(term, "||"):
+                selector = _strip_parens(part)
+                m = _SELECTOR.match(selector)
+                if not m or selector.startswith("!"):
+                    break
+                if m.group(1) == "NetName":
+                    group.append(("net", m.group(2)))
+                else:
+                    group.append(("class", m.group(2) if m.group(2) is not None else m.group(3)))
             else:
-                picked = ("class", m.group(2) if m.group(2) is not None else m.group(3))
-            break
-        if picked is None:
+                targets.extend(group)
+                break
+        else:
             return None
-        alts.append(picked)
-    return alts
+    return targets
+
+
+def _plated_to_track(cond):
+    """A plated object (optionally also an NPTH) opposite a track, in either order."""
+    terms = [_strip_parens(t) for t in _split_top(_strip_parens(cond), "&&")]
+    if len(terms) != 2:
+        return False
+    for track, holes in (terms, terms[::-1]):
+        match = re.fullmatch(r"([AB])\.Type\s*==\s*'(?i:track)'", track)
+        if match:
+            other = "B" if match[1] == "A" else "A"
+            parts = {_strip_parens(t) for t in _split_top(holes, "||")}
+            return (other + ".isPlated()" in parts and
+                    all(t == other + ".isPlated()" or
+                        re.fullmatch(other + r"\.Pad_Type\s*==\s*'NPTH, mechanical'", t) for t in parts))
+    return False
 
 
 def custom_rule_floors(dru_path):
@@ -865,7 +907,8 @@ def custom_rule_floors(dru_path):
     the rules left out. Translated, as floors that only ever tighten the routing:
       * clearance and track_width minimums whose condition selects a net class or net (in every
         || alternative) -> --class-/--net-clearance-um and --class-/--net-width-um;
-      * unconditional clearance, hole_clearance and edge_clearance minimums -> the board-wide
+      * selected creepage minimums -> conservative clearance floors, with a note for KiCad;
+      * plated-to-track clearance and hole clearance, and unconditional board minimums -> board-wide
         options (largest wins).
     A rule restricted to some layers is applied on all of them (stricter, never looser).
     Anything else is reported, not guessed at: KiCad's DRC still checks it after routing."""
@@ -891,6 +934,11 @@ def custom_rule_floors(dru_path):
             mins = [dru_length_um(v[1]) for v in con[2:]
                     if isinstance(v, list) and len(v) > 1 and v[0] == "min" and isinstance(v[1], str)]
             value = mins[0] if mins and mins[0] is not None else None
+            if kind == "creepage" and value is not None and value > 0 and cond and _condition_targets(cond):
+                # A straight-line floor on every layer can exclude valid paths around slots.
+                # KiCad must still measure the actual surface path after session import.
+                notes.append("rule '%s': creepage uses a clearance floor. KiCad still checks creepage" % name)
+                kind = "clearance"
             if kind not in ("clearance", "track_width", "hole_clearance", "edge_clearance", "hole_to_hole"):
                 if isinstance(kind, str) and kind not in DRU_NOT_ROUTING:
                     notes.append("rule '%s': %s is not applied by the router; KiCad's DRC still checks it" % (name, kind))
@@ -898,7 +946,8 @@ def custom_rule_floors(dru_path):
             if value is None or value <= 0:
                 notes.append("rule '%s': %s has no minimum; not applied" % (name, kind))
                 continue
-            if cond is None or not cond.strip():
+            # The DSN interface has no separate track-to-plated-object minimum.
+            if not cond or not cond.strip() or (kind in ("clearance", "hole_clearance") and _plated_to_track(cond)):
                 opt = {"clearance": "--min-clearance-um", "hole_clearance": "--hole-clearance-um",
                        "edge_clearance": "--edge-clearance-um", "hole_to_hole": "--hole-to-hole-um"}.get(kind)
                 if opt is None:
@@ -1432,10 +1481,138 @@ def open_not_reported(open_by_kicad, report, left_alone=()):
     return sorted(n for n in open_by_kicad if n not in told)
 
 
-def drc(board_path, report=None, refill=False, all_track_errors=False):
+# KiCad lists at most this many errors of one type. An absent finding at the cap is inconclusive.
+DRC_TYPE_CAP = 199
+
+
+def _copper_key(items, layer):
+    # KiCad reports positions in mm to 1 nm. The gap text has less precision.
+    return layer, tuple(sorted((plain_net_name(net), round(x, 6), round(y, 6)) for net, x, y in items))
+
+
+def _kicad_key(error):
+    items = []
+    layers = set()
+    for item in error.get("items", []):
+        text = item.get("description", "")
+        net = _ITEM_NET.search(text)
+        pos = item.get("pos") or {}
+        if not net or pos.get("x") is None or pos.get("y") is None:
+            return None
+        items.append((net[1], pos["x"], pos["y"]))
+        layer = re.search(r" on ([^, ]+\.Cu)(?:,|$)", text)
+        if layer:
+            layers.add(layer[1])
+    if len(items) != 2 or len(layers) > 1:
+        return None
+    return _copper_key(items, next(iter(layers), None))
+
+
+def compare_clearances(report, routed, baseline):
+    """Compare final copper findings only. Do not infer a distance from a rule or a pass."""
+    if report.get("verifier_violations") is None or routed.get("clearances") is None:
+        return None
+    routed_cap = routed.get("violation_types", {}).get("clearance", 0) >= DRC_TYPE_CAP
+    baseline_cap = baseline.get("violation_types", {}).get("clearance", 0) >= DRC_TYPE_CAP
+    result = {"disagreements": [], "uncompared": [], "matched": 0, "truncated": routed_cap or baseline_cap}
+    pairs = {}
+    for finding in report["verifier_violations"]:
+        gap = finding.get("clearance")
+        if gap is None:
+            continue
+        if (finding.get("x_mm") is None or finding.get("y_mm") is None
+                or gap.get("other_x_mm") is None or gap.get("other_y_mm") is None):
+            result["uncompared"].append({"reason": "unknown_items", "verifier": finding})
+            continue
+        # The DSN Y axis points up. KiCad reports Y down.
+        key = _copper_key([(finding["net"], finding["x_mm"], -finding["y_mm"]),
+                           (finding["other"], gap["other_x_mm"], -gap["other_y_mm"])], gap["layer"])
+        pairs.setdefault(key, ([], []))[0].append(finding)
+
+    remaining = Counter(baseline["signatures"])
+    for error in routed["clearances"]:
+        signature = violation_signature(error)
+        if remaining[signature]:
+            remaining[signature] -= 1
+            continue
+        key = _kicad_key(error)
+        if key is None:
+            result["uncompared"].append({"reason": "unknown_items", "kicad": error})
+            continue
+        pairs.setdefault(key, ([], []))[1].append(error)
+
+    unknown_verify = any("verifier" in item for item in result["uncompared"])
+    unknown_kicad = any("kicad" in item for item in result["uncompared"])
+    for verify, kicad in pairs.values():
+        if verify and kicad and (len(verify) > 1 or len(kicad) > 1):
+            # A junction can have several tracks with the same start. Do not guess which UUID applies.
+            result["uncompared"].append({"reason": "ambiguous_items", "verifier": verify, "kicad": kicad})
+            continue
+        for finding, error in zip_longest(verify, kicad):
+            actual = re.search(r"\bactual (\d+(?:\.\d+)?) mm\b", error.get("description", "")) if error else None
+            v = finding["clearance"].get("actual_um") if finding else None
+            k = float(Decimal(actual[1]) * 1000) if actual else None
+            entry = {"verifier": finding, "kicad": error, "verifier_um": v, "kicad_um": k}
+            if finding is None or error is None:
+                capped = baseline_cap if finding is None else routed_cap
+                unknown = unknown_verify if finding is None else unknown_kicad
+                if capped or unknown:
+                    result["uncompared"].append(dict(entry, reason="truncated" if capped else "unknown_items"))
+                else:
+                    reason = "kicad_only" if finding is None else "verifier_only"
+                    result["disagreements"].append(dict(entry, reason=reason))
+            elif v is None or k is None:
+                result["uncompared"].append(dict(entry, reason="missing_distance"))
+            else:
+                # KiCad rounds the actual gap to 0.0001 mm. Allow half of that last digit.
+                delta = abs(Decimal(str(v)) - Decimal(str(k)))
+                # Discard floating-point noise from coordinate subtraction at the limit.
+                if round(delta, 9) > Decimal("0.05"):
+                    result["disagreements"].append(dict(entry, reason="distance", delta_um=float(delta)))
+                else:
+                    result["matched"] += 1
+    return result
+
+
+def drc(board_path, report=None, refill=False, all_track_errors=False,
+        schematic_parity=False, max_schematic_version=None):
     report = report or os.path.splitext(board_path)[0] + ".drc.json"
     _remove(report)  # never read a previous run's report
-    cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error", "--output", report]
+    sch_schema = None
+    run_parity_flag = False
+    if schematic_parity:
+        noswig = _noswig()
+        max_ver = (noswig.KICAD10_MAX_SCHEMATIC_VERSION
+                   if max_schematic_version is None else max_schematic_version)
+        sch_schema = noswig.inspect_schematic_schema(board_path, max_schema_version=max_ver)
+        if sch_schema["refusal_code"] == noswig.SCHEMATIC_SCHEMA_MISMATCH_CODE:
+            return {
+                "violations": 0,
+                "violation_types": {},
+                "signatures": [],
+                "unconnected": 0,
+                "unconnected_nets": {},
+                "report": report,
+                "refusal_code": noswig.SCHEMATIC_SCHEMA_MISMATCH_CODE,
+                "schematic_parity": {
+                    "checked": False,
+                    "status": "refused",
+                    "refusal_code": noswig.SCHEMATIC_SCHEMA_MISMATCH_CODE,
+                    "passed": False,
+                    "parity_violations": 0,
+                    "net_conflict_count": 0,
+                    "parity_types": {},
+                    "violations": [],
+                    "detail": sch_schema["detail"],
+                    "schema": sch_schema,
+                },
+            }
+        run_parity_flag = bool(sch_schema["present"])
+
+    severity_flag = "--severity-all" if run_parity_flag else "--severity-error"
+    cmd = ["kicad-cli", "pcb", "drc", "--format", "json", severity_flag, "--output", report]
+    if run_parity_flag:
+        cmd.append("--schematic-parity")
     if all_track_errors:
         # Moved-part incremental checks pass all_track_errors=True so a pre-existing track
         # shorting two pads reports both deterministically before and after SES import.
@@ -1449,17 +1626,69 @@ def drc(board_path, report=None, refill=False, all_track_errors=False):
         raise SystemExit(f"kicad-cli drc failed ({proc.returncode}): {proc.stderr.strip()[-500:]}")
     with open(report) as f:
         data = json.load(f)
+    raw_violations = data.get("violations", [])
+    if run_parity_flag:
+        error_violations = [v for v in raw_violations if str(v.get("severity", "error")).lower() == "error"]
+    else:
+        error_violations = raw_violations
     by_type = {}
-    for v in data.get("violations", []):
+    for v in error_violations:
         by_type[v["type"]] = by_type.get(v["type"], 0) + 1
-    return {
-        "violations": len(data.get("violations", [])),
+    out = {
+        "violations": len(error_violations),
         "violation_types": by_type,
-        "signatures": [violation_signature(v) for v in data.get("violations", [])],
+        "clearances": ([v for v in error_violations if v["type"] == "clearance"]
+                       if data.get("coordinate_units") == "mm" else None),
+        "signatures": [violation_signature(v) for v in error_violations],
         "unconnected": len(data.get("unconnected_items", [])),
         "unconnected_nets": open_nets(data.get("unconnected_items", [])),
         "report": report,
     }
+    if schematic_parity:
+        noswig = _noswig()
+        if not sch_schema["present"]:
+            out["schematic_parity"] = {
+                "checked": False,
+                "status": "no_schematic",
+                "refusal_code": None,
+                "passed": True,
+                "parity_violations": 0,
+                "net_conflict_count": 0,
+                "parity_types": {},
+                "violations": [],
+                "detail": "",
+                "schema": sch_schema,
+            }
+        elif "Failed to fetch schematic netlist" in (proc.stderr or ""):
+            out["refusal_code"] = noswig.SCHEMATIC_SCHEMA_MISMATCH_CODE
+            out["schematic_parity"] = {
+                "checked": False,
+                "status": "refused",
+                "refusal_code": noswig.SCHEMATIC_SCHEMA_MISMATCH_CODE,
+                "passed": False,
+                "parity_violations": 0,
+                "net_conflict_count": 0,
+                "parity_types": {},
+                "violations": [],
+                "detail": "kicad-cli failed to fetch schematic netlist for parity tests",
+                "schema": sch_schema,
+            }
+        else:
+            sp = noswig.summarize_schematic_parity(data)
+            sp_passed = sp["parity_violations"] == 0
+            out["schematic_parity"] = {
+                "checked": True,
+                "status": "passed" if sp_passed else "failed",
+                "refusal_code": None,
+                "passed": sp_passed,
+                "parity_violations": sp["parity_violations"],
+                "net_conflict_count": sp["net_conflict_count"],
+                "parity_types": sp["parity_types"],
+                "violations": sp["violations"],
+                "detail": "",
+                "schema": sch_schema,
+            }
+    return out
 
 
 def pads(board_path):
@@ -2200,7 +2429,8 @@ def evaluate_fab_rules(row, tier, rules_match):
     return result
 
 
-def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout=None, *, refill=None):
+def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout=None, *,
+        refill=None, schematic_parity=False):
     # Wall time of each round-trip stage, seconds (result["stages"]): what a user's run costs
     # beyond routing. "export" loads the board, strips it and writes the DSN; "import" reads
     # the session into the board and saves it; "drc" checks the routed board. The baseline
@@ -2270,7 +2500,13 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
         import_ses(stripped, ses, routed)
     stages["import"] = round(time.perf_counter() - t_stage, 3)
     t_stage = time.perf_counter()
-    result["drc"] = drc(routed, refill=refill_routed)
+    if schematic_parity:
+        _noswig().copy_companion_schematics(board_path, routed)
+        result["drc"] = drc(routed, refill=refill_routed, schematic_parity=True)
+        if "schematic_parity" in result["drc"]:
+            result["schematic_parity"] = result["drc"]["schematic_parity"]
+    else:
+        result["drc"] = drc(routed, refill=refill_routed)
     stages["drc"] = round(time.perf_counter() - t_stage, 3)
     t_stage = time.perf_counter()
     result["pour_nets"] = pour_nets
@@ -2286,6 +2522,9 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     stages["original"] = round(time.perf_counter() - t_stage, 3)
     if router_report is not None:
         result["router"] = router_report
+        comparison = compare_clearances(router_report, result["drc"], baseline)
+        if comparison is not None:
+            result["checker_comparison"] = comparison
         # What KiCad counts open and the router's report does not name (plan item 37).
         result["open_not_reported"] = open_not_reported(result["drc"].get("unconnected_nets", {}), result["router"],
                                                         pour_nets)
@@ -2362,9 +2601,12 @@ def split_run_options(extra):
 def main(argv):
     args = [argv[0]]
     no_swig = False
+    schematic_parity = False
     for tok in argv[1:]:
         if tok == "--no-swig":
             no_swig = True
+        elif tok == "--schematic-parity":
+            schematic_parity = True
         else:
             args.append(tok)
     if no_swig:
@@ -2380,7 +2622,11 @@ def main(argv):
     elif cmd == "import" and len(argv) == 5:
         print(import_ses(argv[2], argv[3], argv[4]))
     elif cmd == "drc" and len(argv) in (3, 4):
-        print(json.dumps(drc(argv[2], argv[3] if len(argv) == 4 else None)))
+        report_arg = argv[3] if len(argv) == 4 else None
+        res = drc(argv[2], report_arg, schematic_parity=True) if schematic_parity else drc(argv[2], report_arg)
+        print(json.dumps(res))
+        if schematic_parity and not res.get("schematic_parity", {}).get("passed", True):
+            return 1
     elif cmd == "rescore" and len(argv) == 3:
         with open(argv[2], encoding="utf-8") as f:
             data = json.load(f)
@@ -2396,8 +2642,14 @@ def main(argv):
         print(json.dumps(pads(argv[2])))
     elif cmd == "run" and len(argv) >= 5:
         keep, timeout, extra = split_run_options(argv[5:])
-        row = run(argv[2], argv[3], argv[4], extra, keep_pours=keep, route_timeout=timeout)
+        if schematic_parity:
+            row = run(argv[2], argv[3], argv[4], extra, keep_pours=keep, route_timeout=timeout,
+                      schematic_parity=True)
+        else:
+            row = run(argv[2], argv[3], argv[4], extra, keep_pours=keep, route_timeout=timeout)
         print(json.dumps(row))
+        if schematic_parity and not row.get("schematic_parity", {}).get("passed", True):
+            return 1
         return row.get("fab_check", {}).get("exit_code", 0)
     else:
         print(__doc__)

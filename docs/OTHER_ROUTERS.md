@@ -34,6 +34,7 @@ and, per version, in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
 | [Sprocket](https://github.com/spikonado/sprocket) | FSL-1.1 (Apache-2.0 future) | AI hardware agent with desktop, CLI and server modes; writes KiCad 10.99 (`20261031`) boards | agent session | no: see below |
 | [Backplane](https://github.com/BackplaneWorks/Backplane) | MIT workspace (GPL-3.0 KiCad fork) | AI hardware workspace over a forked KiCad 10.99 IPC server | agent session | no: see below |
 | [Cathode](https://cathode.ai) | commercial (GPL-3.0 KiCad 10.99 component) | desktop app (macOS, Windows, Linux beta) connected to hosted `Cathode Pro` / `Lite` models; no headless CLI | `.kicad_sch` + `.kicad_pcb` (`20261031` → `20260206` via `kicad-cli pcb downgrade`) | no: see below |
+| [Placemate](https://placemate.io/) | proprietary | KiCad 10 or Altium | board → offline HTML assembly guide | no routing result |
 | [DeepPCB](https://deeppcb.ai) | commercial | cloud service, KiCad plugin | uploads the board | no: needs an account |
 | [Quilter](https://www.quilter.ai) | commercial | cloud service | uploads the board | no: needs an account |
 | TopoR, Allegro/Specctra, Altium | commercial | desktop, mostly Windows | own formats or DSN | no: licences |
@@ -63,6 +64,16 @@ Not benchmarked here:
   `2` ground zones, `954.4 mm` track length — the longest of the ten runs, trading wirelength for 32
   collinear channel-ordered LEDs). Clean-room deterministic capabilities inspired by those artifacts
   are tracked in Phase Z (plan items 192 to 198).
+- **Placemate** (Fermium GmbH, [checked on 2026-12-21](research/placemate-2026-12-21/NOTES.md))
+  guides manual assembly of a finished board. Version `1.0.0` supports KiCad 10.0 or later on Windows, macOS and Linux.
+  Altium Designer 26, Altium Develop and the CLI require Windows.
+  The guide shows parts, pin marks and assembly progress in one offline HTML file.
+  The [terms](https://placemate.io/terms/) give one person a perpetual USD 25 license for both editors.
+
+  Readers need no license. Fermium states that the full product needs no server.
+  The [trial](https://placemate.io/privacy/) needs a key.
+  The EuroC and Cynthion demos give no routing result. We exclude Placemate from the router benchmark.
+  Phase AA covers independent assembly checks in items 199 to 201.
 - **route-rnd**: the Ubuntu packages (pcb-rnd 3.1.4, route-rnd 0.9.2) can't read KiCad 10
   boards ("unexpected layout version number"). pcb-rnd's DSN import loads the board with
   broken padstacks, and route-rnd then routes nothing.
@@ -85,6 +96,23 @@ Not benchmarked here:
   any-angle geometry with arcs afterwards. It reads a KiCad DSN and writes a session, so it
   could be scored here; that page says what running it would need. Every figure of its speed
   and quality found is the vendor's.
+
+## USB-C hub comparison on December 22, 2026
+
+The [new study](https://github.com/mgwalkerjr95/ai-pcb-layout-boards/blob/68bce44b810a97944a72cc6066d5031468976ae1/pd-hub/opus-5.6/RESULTS.md)
+adds one Claude Opus 5.6 run at high effort in KiCad 10.0.8.
+The author reports that Opus abandoned Freerouting and used its own Python router.
+The earlier Astra 6.3 run at high effort used its own C++ router.
+Each model designed its own circuit from the same prompt.
+
+| Upstream design | Footprints | Board vias | Via traversals on 20 fast paths | Worst planar mismatch | Gerber opens / shorts | Failed geometry categories |
+|---|---:|---:|---:|---:|---:|---:|
+| Opus 5.6 | 329 | 1,394 | 24 | 0.166 mm | 0 / 0 | 2 |
+| Astra 6.3 | 305 | 841 | 48 | 0.561 mm | 0 / 0 | 2 |
+
+The [source checks](research/ai-pcb-layout-boards-2026-12-22/NOTES.md) cover the saved copper and the published results.
+The author reports one run per design and no hardware tests.
+These results give no comparison of router speed. Item 184 keeps the original 23 layouts.
 
 ## Running the comparison
 
@@ -272,3 +300,73 @@ How routers are given:
   corresponding capabilities without borrowing any GPL-3.0 code.
 - Times on a 2-core VM understate tools that scale with cores. All routers were given all
   cores.
+
+## External end-to-end layout benchmark (`ai-pcb-layout-boards`)
+
+`tools/ai_layout_bench.py` evaluates HyperRoute on a user-supplied local checkout of
+`mgwalkerjr95/ai-pcb-layout-boards`. That repository states no licence (`license: null`). This
+repository copies no board, project, schematic, Gerber, or judge file from it.
+
+The adapter verifies that the checkout exists, holds the required judge scripts (`referee.py`,
+`same_rules_drc.py`, and `score.py`), and has a clean Git `HEAD` 40-character commit SHA. If the
+checkout is missing, not a Git repository, or dirty, the adapter stops with a non-zero exit code.
+Pass `--allow-unpinned` to run on a non-git or dirty checkout; the adapter records that flag in
+the JSON output. All work runs inside an isolated scratch directory outside `--checkout`. After
+all runs finish, the adapter re-hashes `--checkout` and fails if any file changed or appeared.
+
+### Track 1: `place-route-pour` (unplaced starting kits)
+
+Run HyperRoute (`--place missing --auto-planes`) and KiCad `10.0.9` zone refill on the three
+unplaced starting kits (`buck`, `iox32`, `nvme_bridge`):
+
+```bash
+python3 tools/ai_layout_bench.py \
+  --checkout /path/to/ai-pcb-layout-boards \
+  --track place-route-pour \
+  --router build/hyperroute \
+  --work-dir /path/to/scratch/prp \
+  --threads 16 \
+  --out /path/to/results/ai_layout_prp.json
+```
+
+### Track 2: `route-only` (stripped placed boards)
+
+Copy the 23 placed boards into scratch, strip tracks and vias while holding part placement fixed,
+route with HyperRoute, and refill zones in KiCad `10.0.9`:
+
+```bash
+python3 tools/ai_layout_bench.py \
+  --checkout /path/to/ai-pcb-layout-boards \
+  --track route-only \
+  --router build/hyperroute \
+  --work-dir /path/to/scratch/route-only \
+  --threads 16 \
+  --out /path/to/results/ai_layout_route_only.json
+```
+
+### Run both tracks and filter boards
+
+Use `--track all` to run both tracks in one deterministic report. Use `--boards LIST` (for example
+`--boards buck,iox32` or `--boards buck/start`) to run a subset:
+
+```bash
+python3 tools/ai_layout_bench.py \
+  --checkout /path/to/ai-pcb-layout-boards \
+  --track all \
+  --boards buck,iox32,nvme \
+  --router build/hyperroute \
+  --work-dir /path/to/scratch/all \
+  --out /path/to/results/ai_layout_all.json
+```
+
+### Recorded outputs
+
+For each board, the JSON output records:
+
+- Git commit SHA, clean or dirty state, sorted input file SHA-256 hashes, and output board SHA-256.
+- Sanitized stage commands, KiCad `10.0.9` version, and router expansion count and budget.
+- External `referee.py --finished`, `same_rules_drc.py` (filtered violations and excluded
+  categories), and `score.py` results.
+- Raw all-severity KiCad DRC categories alongside HyperRoute's new-DRC-by-identity check.
+- `kicad-cli pcb drc --schematic-parity` results whenever a companion `.kicad_sch` file exists.
+- Via count and total track length (`mm`) side by side for comparison against published runs.

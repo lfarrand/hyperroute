@@ -258,6 +258,175 @@ class NoSwigBoardPipeline(unittest.TestCase):
         kr.set_no_swig(None)
         self.tmp.cleanup()
 
+    def test_refuses_kicad1099_and_future_board_versions(self):
+        nightly = KICAD10_BOARD.replace("(version 20260206)", "(version 20261031)")
+        with self.assertRaises(ValueError) as ctx:
+            ns.parse_board(nightly)
+        msg = str(ctx.exception)
+        self.assertIn("20261031", msg)
+        self.assertIn("KiCad 10.99 nightly", msg)
+        self.assertIn("11.0.0-rc1", msg)
+        self.assertIn("20260206", msg)
+        self.assertIn("kicad-cli pcb downgrade", msg)
+
+        future = KICAD10_BOARD.replace("(version 20260206)", "(version 20270101)")
+        with self.assertRaises(ValueError) as ctx2:
+            ns.parse_board(future)
+        msg2 = str(ctx2.exception)
+        self.assertIn("20270101", msg2)
+        self.assertIn("20260206", msg2)
+        self.assertIn("kicad-cli pcb downgrade", msg2)
+
+        bad_ver = KICAD10_BOARD.replace("(version 20260206)", '(version "20260206")')
+        with self.assertRaises(ValueError) as ctx3:
+            ns.parse_board(bad_ver)
+        self.assertIn("invalid board version", str(ctx3.exception))
+
+        duplicate = KICAD10_BOARD.replace("(version 20260206)", "(version 20260206) (version 20261031)")
+        with self.assertRaisesRegex(ValueError, "duplicate board version"):
+            ns.parse_board(duplicate)
+
+        no_ver = KICAD10_BOARD.replace("(version 20260206)", "")
+        self.assertEqual(ns.parse_board(no_ver)["version"], 20240101)
+
+    def test_duplicate_references_keep_distinct_placements_and_net_pins(self):
+        # watchy repeats references on test points. A real suffix must take priority.
+        text = KICAD10_BOARD.replace('"Reference" "R2"', '"Reference" "R1"')
+        text = text.rstrip()[:-1] + """(footprint "Lib:X" (layer "F.Cu") (at 4 4)
+            (property "Reference" "R1@1")))"""
+        dsn = ns.export_dsn_text(text, "repeated.dsn")
+        self.assertIn("(place R1 5000 -5000", dsn)
+        self.assertIn("(place R1@2 15000 -5000", dsn)
+        self.assertIn("(place R1@1 4000 -4000", dsn)
+        self.assertIn("(pins R1-1 R1@2-1)", dsn)
+        self.assertIn("(pins R1-2 R1@2-2)", dsn)
+
+    def test_declared_inner_ids_set_dsn_and_blind_via_order(self):
+        # The swapped names in the item 168 cross-format fixture must remain swapped.
+        text = KICAD10_BOARD.replace('(2 "B.Cu" signal)',
+                                     '(6 "In1.Cu" signal) (4 "In2.Cu" signal) (2 "B.Cu" signal)')
+        dsn = ns.export_dsn_text(text, "swap.dsn")
+        structure = ns.sc._child(ns.sc.tree(dsn)[0], "structure")
+        self.assertEqual([x[1] for x in structure[1:] if isinstance(x, list) and x[0] == "layer"],
+                         ["F.Cu", "In2.Cu", "In1.Cu", "B.Cu"])
+        ses = """(session swap.ses (base_design swap.dsn) (routes (resolution um 10)
+          (library_out (padstack "Via[1-2]_600:300_um"
+            (shape (circle In1.Cu 600)) (shape (circle In2.Cu 600))))
+          (network_out (net VCC (via "Via[1-2]_600:300_um" 10000 -10000)))))"""
+        imported = ns.parse_board(ns.import_ses_text(text, ses))
+        self.assertEqual(imported["vias"][0]["layers"], ["In2.Cu", "In1.Cu"])
+
+    def test_live_swig_editor_refuses_before_import_or_file_changes(self):
+        with mock.patch.dict(os.environ, {"KR_NO_SWIG": "1"}), \
+                mock.patch.dict(sys.modules, {"pcbnew": None}), \
+                mock.patch.object(kr, "_pcbnew", side_effect=AssertionError("unexpected import")):
+            work = os.path.join(self.tmp.name, "live")
+            with self.assertRaisesRegex(RuntimeError, "route_live.*pcbnew"):
+                kr.route_live(object(), self.pcb10, "router", work)
+            self.assertFalse(os.path.exists(work))
+
+    def test_signal_user_layer_is_not_copper(self):
+        # The multichannel mixer demo labels User.1 through User.9 as signal.
+        text = KICAD10_BOARD.replace('(2 "B.Cu" signal)',
+                                     '(2 "B.Cu" signal) (39 "User.1" signal "Notes.Cu")')
+        board = ns.parse_board(text)
+        self.assertEqual(board["copper_canonical"], ["F.Cu", "B.Cu"])
+        self.assertEqual(board["all_layer_aliases"]["User.1"], "Notes.Cu")
+        dsn = ns.export_dsn_text(text, "demo.dsn")
+        self.assertNotIn("Notes.Cu", dsn)
+        self.assertIn("(layer F.Cu", dsn)
+        self.assertIn("(layer B.Cu", dsn)
+
+    def test_exported_copper_name_takes_priority_over_a_canonical_name(self):
+        # KiCad writes the display name in the DSN. The inner layer uses the
+        # old name of the back layer. Both display names are unique.
+        text = KICAD10_BOARD.replace('(2 "B.Cu" signal)',
+                                     '(4 "In1.Cu" signal "B.Cu") (6 "In2.Cu" power "Ground") '
+                                     '(2 "B.Cu" signal "Lower") (39 "User.1" signal "Notes.Cu")')
+        board = ns.parse_board(text)
+        self.assertEqual(board["copper_canonical"], ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"])
+        self.assertEqual(board["canonical_to_dsn"]["In1.Cu"], "B.Cu")
+        self.assertEqual(board["dsn_to_canonical"]["B.Cu"], "In1.Cu")
+        self.assertEqual(board["dsn_to_canonical"]["Lower"], "B.Cu")
+        self.assertEqual(board["dsn_to_canonical"]["In2.Cu"], "In2.Cu")
+        self.assertNotIn("Notes.Cu", board["dsn_to_canonical"])
+
+    def test_colliding_aliases_keep_dsn_indices_and_ses_layers_across_orderings(self):
+        # Test KiCad 10 standard, KiCad 10 reordered inner, and KiCad 8 legacy IDs.
+        cases = [
+            (
+                "kicad10_standard",
+                '(0 "F.Cu" signal "Upper Plane") (4 "In1.Cu" signal "B.Cu") '
+                '(6 "In2.Cu" signal "In1.Cu") (2 "B.Cu" signal "F.Cu")',
+                "20260206",
+            ),
+            (
+                "kicad10_reordered_inner",
+                '(0 "F.Cu" signal "Upper Plane") (6 "In2.Cu" signal "In1.Cu") '
+                '(4 "In1.Cu" signal "B.Cu") (2 "B.Cu" signal "F.Cu")',
+                "20260206",
+            ),
+            (
+                "kicad8_legacy_ids",
+                '(0 "F.Cu" signal "Upper Plane") (1 "In1.Cu" signal "B.Cu") '
+                '(2 "In2.Cu" signal "In1.Cu") (31 "B.Cu" signal "F.Cu")',
+                "20240108",
+            ),
+        ]
+        ses_text = (
+            '(session "demo.ses"\n'
+            '  (base_design "demo.dsn")\n'
+            '  (routes\n'
+            '    (resolution um 10)\n'
+            '    (library_out\n'
+            '      (padstack "Via[0-1]_600:300_um"\n'
+            '        (shape (circle "Upper Plane" 600))\n'
+            '        (shape (circle B.Cu 600))\n'
+            '      )\n'
+            '    )\n'
+            '    (network_out\n'
+            '      (net SIG_A\n'
+            '        (wire (path "Upper Plane" 2000 10000 -10000 20000 -10000))\n'
+            '        (wire (path B.Cu 2000 20000 -10000 30000 -10000))\n'
+            '        (wire (path In1.Cu 2000 30000 -10000 40000 -10000))\n'
+            '        (wire (path F.Cu 2000 40000 -10000 50000 -10000))\n'
+            '        (via "Via[0-1]_600:300_um" 20000 -10000)\n'
+            '      )\n'
+            '    )\n'
+            '  )\n'
+            ')\n'
+        )
+        for name, layers_expr, ver in cases:
+            with self.subTest(case=name):
+                text = KICAD10_BOARD.replace('(version 20260206)', f'(version {ver})')
+                text = text.replace(
+                    '(0 "F.Cu" signal)\n\t\t(2 "B.Cu" signal)',
+                    layers_expr,
+                )
+                board = ns.parse_board(text)
+                self.assertEqual(board["copper_canonical"], ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"])
+                dsn = ns.export_dsn_text(text, "demo.dsn")
+                # Check DSN layer order and (property (index N)) values.
+                struct = ns.sc._child(ns.sc.tree(dsn)[0], "structure")
+                dsn_layers = []
+                for lnode in struct[1:]:
+                    if isinstance(lnode, list) and lnode and lnode[0] == "layer":
+                        prop = ns.sc._child(lnode, "property")
+                        idx_node = ns.sc._child(prop, "index") if prop else None
+                        idx = int(idx_node[1]) if idx_node and len(idx_node) > 1 else -1
+                        dsn_layers.append((lnode[1], idx))
+                self.assertEqual(
+                    dsn_layers,
+                    [("Upper Plane", 0), ("B.Cu", 1), ("In1.Cu", 2), ("F.Cu", 3)],
+                )
+                imported = ns.import_ses_text(text, ses_text)
+                reloaded = ns.parse_board(imported)
+                seg_layers = [t["layer"] for t in reloaded["tracks"]]
+                self.assertEqual(seg_layers, ["F.Cu", "In1.Cu", "In2.Cu", "B.Cu"])
+                self.assertEqual(len(reloaded["vias"]), 1)
+                self.assertIn("(via blind ", imported)
+                self.assertEqual(reloaded["vias"][0]["layers"], ["F.Cu", "In1.Cu"])
+
     def test_strip_prepare_and_export_dsn_kicad9(self):
         kr.set_no_swig(True)
         out = os.path.join(self.tmp.name, "prep")
@@ -448,6 +617,7 @@ class NoSwigBoardPipeline(unittest.TestCase):
         self.assertEqual(pours, {"GND"})
         self.assertEqual(tight, {("SIG_B", "R1-2"): None, ("SIG_A", "R1-1@1"): False})
         self.assertEqual(snap["kicad_unconnected"], 2)
+        self.assertNotIn("unconnected_source", snap)
         self.assertEqual(snap["off_board_connections_excluded"], 1)
         self.assertEqual(len(snap["pad_groups_by_net"]["GND"]), 1)
         self.assertNotIn("OFF_NET", snap["pad_groups_by_net"])
@@ -475,6 +645,18 @@ class NoSwigBoardPipeline(unittest.TestCase):
         # SIG_A has 3 pads with segment+arc+via; SIG_B has 3 unconnected pads (2 open)
         self.assertEqual(cc_cap["unconnected_all"] - cc_cap["unconnected"], 1)
         self.assertGreaterEqual(cc_cap["unconnected"], 2)
+
+        # The second CLI call can also hit the cap after we exclude off-board pads.
+        def capped_onboard_only(cmd, **kwargs):
+            if os.path.basename(cmd[-1]).startswith("onboard_"):
+                return fake_cli_capped(cmd, **kwargs)
+            return fake_cli(cmd, **kwargs)
+
+        with mock.patch.object(kr, "run_hidden", side_effect=capped_onboard_only):
+            snap = connectivity_score.extract_kicad_board_snapshot(self.pcb9)
+        self.assertEqual(snap["unconnected_source"], "geometry")
+        self.assertEqual(snap["kicad_unconnected_all"], 3)
+        self.assertEqual(snap["kicad_unconnected"], cc_cap["unconnected"])
 
         # 3. Non-zero kicad-cli return raises SystemExit
         with mock.patch.object(kr, "run_hidden", return_value=subprocess.CompletedProcess([], 1, "", "boom")):
@@ -580,6 +762,26 @@ class LiveNoSwigIntegration(unittest.TestCase):
         if "ecc83-pp" not in demos or "pic_programmer" not in demos:
             return None, "KiCad demo boards not found"
         return (router, demos), None
+
+    @unittest.skipUnless(shutil.which("kicad-cli"), "KiCad CLI not installed")
+    def test_empty_designer_and_offline_controls_without_pcbnew(self):
+        import paired_bench
+
+        board = os.path.join(ROOT, "bench", "corpus", "krt", "qfn_underpad_coupling.kicad_pcb")
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict(sys.modules, {"pcbnew": None}), \
+                mock.patch.dict(os.environ, KR_NO_SWIG="1"), mock.patch.object(kr, "_NO_SWIG", None):
+            for mode, tool, replay in (("noop", connectivity_score, paired_bench),
+                                       ("gold", paired_bench, connectivity_score)):
+                path = os.path.join(tmp, mode + ".json")
+                self.assertEqual(tool.main(["--mode", mode, board, "--json", path]), 0)
+                with open(path, "rb") as stream:
+                    original = stream.read()
+                verdict = json.loads(original)["verdicts"][0]
+                self.assertEqual((verdict["status"], verdict["kicad_open"]), ("passed", 0))
+                with mock.patch.object(kr, "run_hidden", side_effect=AssertionError("CLI call")):
+                    self.assertEqual(replay.main(["--rescore", path, "--json", path + ".copy"]), 0)
+                with open(path + ".copy", "rb") as stream:
+                    self.assertEqual(original, stream.read())
 
     def test_live_ecc83_and_incremental_pic_programmer_zero_pcbnew(self):
         prereqs, reason = self._live_prereqs()
