@@ -476,15 +476,15 @@ def _poly_distance_within(polys_a, polys_b, reach_nm):
 # Board model extraction from `.kicad_pcb` + `.kicad_pro`
 # ---------------------------------------------------------------------------
 
-def _copper_sort_key(canonical_name):
+def _copper_sort_key(layer):
+    # Match the native reader. Inner IDs define the stack even if names disagree.
+    canonical_name = layer["canonical"]
     if canonical_name == "F.Cu":
-        return (0, 0, canonical_name)
+        return (0, 0, 0)
     if canonical_name == "B.Cu":
-        return (2, 0, canonical_name)
+        return (2, 0, 0)
     m = re.fullmatch(r"In(\d+)\.Cu", canonical_name)
-    if m:
-        return (1, int(m.group(1)), canonical_name)
-    return (1, 999, canonical_name)
+    return (1, layer["id"] if layer["id"] >= 0 else math.inf, int(m.group(1)) if m else math.inf)
 
 
 def _expand_layers(patterns, copper_canonical):
@@ -1239,8 +1239,27 @@ def parse_board(text, board_path=None):
         raise ValueError("not a KiCad .kicad_pcb file")
     root = roots[0]
 
-    ver_n = root.find("version")
-    version = int(ver_n.num(1, 20240101)) if ver_n is not None else 20240101
+    versions = root.find_all("version")
+    if len(versions) > 1:
+        raise ValueError("duplicate board version")
+    if versions:
+        ver_n = versions[0]
+        raw_ver = ver_n.atom(1, "")
+        if len(ver_n.items) != 2 or ver_n.items[1].is_list or ver_n.items[1].quoted or not (raw_ver.isascii() and raw_ver.isdigit()):
+            raise ValueError(f"invalid board version '{raw_ver}'")
+        version = int(raw_ver)
+        if version == KICAD1099_NIGHTLY_BOARD_VERSION:
+            raise ValueError(
+                f"unsupported board version {version} (KiCad 10.99 nightly or 11.0.0-rc1; maximum "
+                f"{KICAD10_MAX_BOARD_VERSION}); convert the file with kicad-cli pcb downgrade"
+            )
+        if version > KICAD10_MAX_BOARD_VERSION:
+            raise ValueError(
+                f"unsupported board version {version} (maximum {KICAD10_MAX_BOARD_VERSION}); "
+                "convert the file with kicad-cli pcb downgrade"
+            )
+    else:
+        version = 20240101
 
     # Layers
     layers_node = root.find("layers")
@@ -1256,7 +1275,8 @@ def parse_board(text, board_path=None):
             alias = entry.atom(3, "")
             dsn_name = alias if alias else canon
             all_layer_aliases[canon] = dsn_name
-            if canon.endswith(".Cu") or ltype in ("signal", "power", "mixed", "jumper"):
+            # Match the native reader. A User.* drawing layer can have type signal.
+            if canon.endswith(".Cu"):
                 copper_layers.append({
                     "id": lid,
                     "canonical": canon,
@@ -1264,13 +1284,14 @@ def parse_board(text, board_path=None):
                     "dsn_name": dsn_name,
                     "is_power": ltype == "power",
                 })
-    copper_layers.sort(key=lambda l: _copper_sort_key(l["canonical"]))
+    copper_layers.sort(key=_copper_sort_key)
     copper_canonical = [l["canonical"] for l in copper_layers]
     canonical_to_dsn = {l["canonical"]: l["dsn_name"] for l in copper_layers}
-    dsn_to_canonical = {}
+    # An exported display name can match another layer's canonical name.
+    # Use canonical names only as a fallback for names absent from the DSN.
+    dsn_to_canonical = {name: name for name in copper_canonical}
     for l in copper_layers:
         dsn_to_canonical[l["dsn_name"]] = l["canonical"]
-        dsn_to_canonical[l["canonical"]] = l["canonical"]
 
     # Nets
     nets_by_id = {}
@@ -1740,6 +1761,15 @@ def strip_pcb_text(text, keep_pours=False, keep_tracks=False, board_path=None):
     seen_pours = set()
 
     if not keep_tracks:
+        # A drawing on a named net can carry current after we remove the tracks.
+        # Keep footprint graphics, netless obstacles and drawings on other layers.
+        for node in board["root"].items[1:]:
+            if node.head not in ("gr_line", "gr_rect", "gr_arc", "gr_circle", "gr_poly", "gr_curve"):
+                continue
+            layer = node.find("layer")
+            if (layer and layer.atom(1) in board["copper_canonical"]
+                    and _extract_net_from_node(node, board["nets_by_id"], board["inline_nets"])):
+                edits.append((*_node_removal_span(text, node), ""))
         for tr in board["tracks"]:
             s, e = _node_removal_span(text, tr["node"])
             edits.append((s, e, ""))
@@ -1748,14 +1778,24 @@ def strip_pcb_text(text, keep_pours=False, keep_tracks=False, board_path=None):
             edits.append((s, e, ""))
 
     for z in board["zones"]:
+        node = z["node"]
+        attr = node.find("attr")
+        teardrop = node.find("teardrop") or (attr and attr.find("teardrop"))
         if z["is_temp_keepout"]:
-            s, e = _node_removal_span(text, z["node"])
+            s, e = _node_removal_span(text, node)
             edits.append((s, e, ""))
         elif z["is_rule_area"]:
             if not (z["no_tracks"] or z["no_vias"]):
                 s, e = _node_removal_span(text, z["node"])
                 edits.append((s, e, ""))
+        elif teardrop:
+            if not keep_tracks:
+                s, e = _node_removal_span(text, node)
+                edits.append((s, e, ""))
         elif keep_pours and z["net"]:
+            if not keep_tracks:
+                for fill in node.find_all("filled_polygon") + node.find_all("fill_segments"):
+                    edits.append((*_node_removal_span(text, fill), ""))
             if z["net"] not in seen_pours:
                 seen_pours.add(z["net"])
                 pour_nets.append(z["net"])
@@ -2003,11 +2043,21 @@ def export_dsn_text(board_text, dsn_name, board_path=None, keep_pours=False, kee
         padstack_list.append((ps_name, sh_lines))
         return ps_name
 
-    # Deterministic image names per footprint instance
+    # DSN placement and network records must use the same unique reference.
+    # Reserve actual names first, including any that already end in @N.
+    reserved = {fp["ref"] for fp in board["footprints"]}
+    occurrences = defaultdict(int)
     for idx, fp in enumerate(board["footprints"]):
         ref = fp["ref"]
         if not ref:
             continue
+        suffix = occurrences[ref]
+        if suffix:
+            while f"{ref}@{suffix}" in reserved:
+                suffix += 1
+            fp = dict(fp, ref=f"{ref}@{suffix}")
+        occurrences[ref] = suffix + 1
+        ref = fp["ref"]
         fx, fy = fp["pos_nm"]
         img_name = f"Img_{idx}_{ref}"
         pins = []
@@ -2248,14 +2298,16 @@ def import_ses_text(board_text, ses_text, board_path=None):
                 canon_layers = [dsn_to_canon.get(l, l) for l in ps_layers]
                 canon_layers = [l for l in canon_layers if l in cu_canonical]
                 if len(canon_layers) >= 2:
-                    canon_layers.sort(key=_copper_sort_key)
+                    canon_layers.sort(key=cu_canonical.index)
                     v_span = [canon_layers[0], canon_layers[-1]]
                 else:
                     v_span = default_via_layers
                 uid = _deterministic_uuid(f"via/{via_idx}/{bnet}/{vx}/{vy}/{dia_nm}/{drill_nm}/{v_span}")
                 via_idx += 1
+                is_partial = len(cu_canonical) >= 2 and v_span != [cu_canonical[0], cu_canonical[-1]]
+                via_head = "via blind" if is_partial else "via"
                 new_lines.append(
-                    f'\t(via (at {_nm_to_mm(vx)} {_nm_to_mm(vy)}) '
+                    f'\t({via_head} (at {_nm_to_mm(vx)} {_nm_to_mm(vy)}) '
                     f'(size {_nm_to_mm(dia_nm)}) (drill {_nm_to_mm(drill_nm)}) '
                     f'(layers {_quote_kicad_str(v_span[0])} {_quote_kicad_str(v_span[1])}) '
                     f'{net_clause} (uuid "{uid}"))'
@@ -2735,6 +2787,11 @@ def pad_copper_gap_mm(a, b, limit_mm=10.0):
 # ---------------------------------------------------------------------------
 # Schematic-to-board parity and schema pre-flight (plan item 198)
 # ---------------------------------------------------------------------------
+
+# Highest .kicad_pcb (version YYYYMMDD) supported by KiCad 10.0.9.
+KICAD10_MAX_BOARD_VERSION = 20260206
+# KiCad 10.99 nightly board version written by Sprocket, Backplane, and Cathode.
+KICAD1099_NIGHTLY_BOARD_VERSION = 20261031
 
 # Highest .kicad_sch (version YYYYMMDD) supported by stock KiCad 10.0.9.
 # KiCad 10.99 emits newer headers (such as 20261031) that kicad-cli 10.0.9
