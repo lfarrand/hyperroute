@@ -210,6 +210,13 @@ unrouted version until you save again, so you can always go back to it. It has n
 actions, its result is not one undo step, and it stops working when KiCad removes the old
 bindings.
 
+## Route from Copperhead
+
+[Register HyperRoute as a separate process](OTHER_ROUTERS.md#run-hyperroute-from-copperhead).
+Use the specified Copperhead revision. Select the full board and replace
+all routes. Use 2 to 6 copper layers, through vias and the default rules.
+Check the exported board with KiCad DRC and the original project rules.
+
 ## Route by hand (command line)
 
 1. In the PCB editor: **File > Export > Specctra DSN...** → `board.dsn`.

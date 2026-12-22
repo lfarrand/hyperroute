@@ -1,8 +1,19 @@
 # HyperRoute: status
 
-**2026-12-22, after [#402](https://github.com/lfarrand/hyperroute/pull/402) (`a9b9c48d`), plan review and Phases AD to AN.**
-The [plan](docs/PLAN.md#4-the-items) has **172 completed items out of 317**.
-Of the remaining 145, 25 are in progress, 120 are open and none are blocked.
+**2026-12-22, after [#302](https://github.com/lfarrand/hyperroute/pull/302) (`d7d5d4cd`), item 118 ([PR #369](https://github.com/lfarrand/hyperroute/pull/369)).**
+The [plan](docs/PLAN.md#4-the-items) has **174 completed items out of 317**.
+Of the remaining 143, 23 are in progress, 120 are open and none are blocked.
+
+**22 December 2026.** Item 118 is `done 2026-12-20`. [PR #369](https://github.com/lfarrand/hyperroute/pull/369) adds opt-in `--widen-kept NET=UM`.
+The pass widens kept and routed segments in place without moving endpoints or vias, checks exact clearance against foreign copper, pads, holes, keepouts, board edges and DRU rules behind `ImprovementGate`, and writes before/after width metrics and remaining thin runs with layer, coordinates and blocker to `--report`.
+The 20-segment fixture widens 12 of 20 segments, reports all 8 blocked thin runs, matches `1t == 4t` across `.ses`, `.kicad_pcb` and `widen_kept` JSON, and passes `verify_routes()`, `copper_connected()` and KiCad 10.0.9 DRC with zero violations. Default routing does not change when `--widen-kept` is off.
+
+**22 December 2026.** Item 111 is `done 2026-12-20`. [Item 111](https://github.com/lfarrand/hyperroute/pull/302) adds a Copperhead process adapter, completing Phase S (items 98 to 115).
+Repeat live runs with the updated adapter checks on the synthetic `completion` board gave identical sessions
+(14 of 14 connections, 467,192 expansions). Copperhead verified all six nets.
+KiCad 10.0.9 found no violations or unconnected items.
+The [test record](bench/sweeps/2026-12-19_item111-engine/README.md) includes the separate item 105 replay
+and its warning about a VCC track.
 
 The [plan review](docs/PLAN.md#2026-12-22-review-of-the-plan-and-the-next-100-items-phases-ad-to-an-items-218-to-317) compares the plan with `main` and with the open pull requests.
 Sixteen items move from `open` to `in progress`, because each has an open pull request that waits for merge (seven others from the 22 December 2026 snapshot — items 109, 119, 128, 143, 181, 183 and 185 — plus #400 and #402 merged first).
@@ -875,15 +886,15 @@ are not done.
 
 ## Order of work
 
-The plan's section 4 gives the reasons and dependencies. 145 items remain
-(`25` in progress, `120` open, `0` blocked).
+The plan's section 4 gives the reasons and dependencies. 143 items remain
+(`23` in progress, `120` open, `0` blocked).
 
 1. Wave 1 covers **17** (`W5` can use the MPS trials), **41** (`C10` / `C11`), **81** (`MC9` synthetic losses, fragment joins and timing), and **82** (`MC10` Track A IBS measurements).
 2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements) and **84** (`GPU2` synthetic screen complete, MPS evaluation remains).
 3. Wave 3 covers **20** (release after the live plugin check in 7 and the release gates).
 4. Wave 4 (Phase R pre-ship hardening, CLI/plugin, recovery and scaling follow-ups): **92**, **94**, **95** and **96** (item 93 is done; check lane losses in 94 and solver accuracy in 96 using calibration motor labels from done item 175).
-5. Wave 5 (Phase S Copperhead feature-parity additions and existing-item follow-ups): **111** (items 93, 98, 102, 103, 104, 106, 108, 109, 110, 112, 113 and 115 are done; the remaining Phase S item has no open dependency).
-6. Wave 6 (Phase T `kicad-pcb-workflow` feature-parity additions and existing-item follow-ups): **118** and **123** (items 116, 119, 120, 121, 122, 124 and 126 are done; 118 follows 17).
+5. Wave 5 (Phase S) is complete. Items 98 to 115 are done.
+6. Wave 6 (Phase T `kicad-pcb-workflow` feature-parity additions and existing-item follow-ups): **123** (items 116, 118, 119, 120, 121, 122, 124 and 126 are done).
 7. Wave 7 (Phase U, the 2026-12-16 research round): **131**, **133**, **135**, **137**, **139**, **142**, **144**, **146**, **148**, **149** and **162** (items 128, 129, 130, 132, 134, 136, 138, 143 and 145 are done; 135 and 139 can start; 149 follows 148; 147 moves to Wave 9; 137 follows 20 and 7; eight Phase U items have no open dependency. Item 136 is done. Item 162 stays on hold. Decision 42 keeps all remaining work on KiCad 10.0.9).
 8. Wave 8 (Phase V) is complete. Items 150 to 161 are done.
 9. Wave 9 (Phase W plus fabrication verification) covers **171**. Items 147, 163, 164, 165, 166, 167, 168, 169 and 170 are done. Start 171 independently.
@@ -929,7 +940,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 - **Historical snapshot, 2026-12-17, `405fe26a`.** The [numbered plan](docs/PLAN.md) includes the research in PRs #260 and #265. The [93-step queue](docs/NEXT_STEPS.md) still has 80 done. Of the four open steps, `C10` is ready and `C11`, `W5` and `V1` have unmet dependencies. Five steps are in progress, three wait for Lee and one is conditional.
 - **Router fix.** [PR #264](https://github.com/lfarrand/hyperroute/pull/264) fixed the soft keep-away data race reported by ThreadSanitizer on #260. The PR reports five passing ThreadSanitizer runs and 29 unchanged default sessions. Only the targeted tests exercise the race.
 - **Item 89 (done 2026-12-17).** [PR #270](https://github.com/lfarrand/hyperroute/pull/270) adds the M2 checks, SWIG-free scores, refill controls, compact reports and placement zones. [CI](https://github.com/lfarrand/hyperroute/actions/runs/50063031659/job/154338507253) reported 94% Python coverage at `1defdb06`.
-- **In progress (25 plan items, `7, 17, 41, 81–84, 92, 94–96, 111, 118, 123, 131, 133, 135, 137, 139, 142, 144, 146, 148–149, 171`)**
+- **In progress (23 plan items, `7, 17, 41, 81–84, 92, 94–96, 123, 131, 133, 135, 137, 139, 142, 144, 146, 148–149, 171`)**
   - **7 (`P1`):** IPC plugin merged; awaits Lee's live KiCad GUI edit-loop check on the PC (`< 10 s`, single undo).
   - **17 (`W5`).** Check the power connections after refill. At least 302 open connections involve nets left to pours on the three MPS boards.
   - **41 (`C10` / `C11`).** [PR #274](https://github.com/lfarrand/hyperroute/pull/274) closes two of the 32 demo connections from [PR #263](https://github.com/lfarrand/hyperroute/pull/263). The [pad list](bench/sweeps/2026-12-17_c10-final-access/demo_pads.csv) shows 24 open connections on `video`, four on `StickHub` and two on `interf_u`. Step C10 needs a fix or physical evidence for each. Step C11 follows C10.
@@ -950,7 +961,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **94.** [Escape lanes](bench/sweeps/2026-12-19_item94-escape-lanes/README.md) lost 25 connections overall and used 264 more vias. Check OrangeCrab and Glasgow, recovery after smoothing, GND negotiation, pruning and rollback before exclusive PC tests.
   - **96.** [Solver and placement checks](bench/sweeps/2026-12-17_item96-thermal-placement/README.md) reached 2,000 parts and over 250,000 cells. Mesh refinement, independent labels, platform tests and exclusive profiles remain.
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Test local blockers on the 13 pads where the audit found a full-width exit only without the saved copper.
-  - **Open pull requests waiting for merge (16 items):** `92` ([#387](https://github.com/lfarrand/hyperroute/pull/387)), `95` ([#382](https://github.com/lfarrand/hyperroute/pull/382)), `111` ([#302](https://github.com/lfarrand/hyperroute/pull/302)), `118` ([#369](https://github.com/lfarrand/hyperroute/pull/369)), `123` ([#317](https://github.com/lfarrand/hyperroute/pull/317)), `131` ([#360](https://github.com/lfarrand/hyperroute/pull/360)), `133` ([#319](https://github.com/lfarrand/hyperroute/pull/319)), `135` ([#384](https://github.com/lfarrand/hyperroute/pull/384)), `137` ([#393](https://github.com/lfarrand/hyperroute/pull/393)), `139` ([#385](https://github.com/lfarrand/hyperroute/pull/385)), `142` ([#324](https://github.com/lfarrand/hyperroute/pull/324)), `144` ([#325](https://github.com/lfarrand/hyperroute/pull/325)), `146` ([#326](https://github.com/lfarrand/hyperroute/pull/326)), `148` ([#327](https://github.com/lfarrand/hyperroute/pull/327)), `149` ([#383](https://github.com/lfarrand/hyperroute/pull/383)) and `171` ([#336](https://github.com/lfarrand/hyperroute/pull/336)).
+  - **Open pull requests waiting for merge (14 items):** `92` ([#387](https://github.com/lfarrand/hyperroute/pull/387)), `95` ([#382](https://github.com/lfarrand/hyperroute/pull/382)), `123` ([#317](https://github.com/lfarrand/hyperroute/pull/317)), `131` ([#360](https://github.com/lfarrand/hyperroute/pull/360)), `133` ([#319](https://github.com/lfarrand/hyperroute/pull/319)), `135` ([#384](https://github.com/lfarrand/hyperroute/pull/384)), `137` ([#393](https://github.com/lfarrand/hyperroute/pull/393)), `139` ([#385](https://github.com/lfarrand/hyperroute/pull/385)), `142` ([#324](https://github.com/lfarrand/hyperroute/pull/324)), `144` ([#325](https://github.com/lfarrand/hyperroute/pull/325)), `146` ([#326](https://github.com/lfarrand/hyperroute/pull/326)), `148` ([#327](https://github.com/lfarrand/hyperroute/pull/327)), `149` ([#383](https://github.com/lfarrand/hyperroute/pull/383)) and `171` ([#336](https://github.com/lfarrand/hyperroute/pull/336)).
     The [plan review](docs/PLAN.md#2026-12-22-review-of-the-plan-and-the-next-100-items-phases-ad-to-an-items-218-to-317) gives the state of each pull request and what remains. Item 218 gives the merge order.
 - **Open (120 plan items, `20, 162, 177, 179, 202–317`)**
   - **20 (`V1` / `V2`).** Item 20 needs the live plugin check in item 7 and both release gates at the proposed tag commit.
