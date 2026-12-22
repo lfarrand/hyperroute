@@ -10,6 +10,7 @@
 #include <map>
 #include <numeric>
 #include <set>
+#include <span>
 #include <tuple>
 
 #include "kr/router.hpp"
@@ -1517,12 +1518,11 @@ void plan_bga_region(const Board& board, const EscapeGridSpec& gr, const std::ve
                 // stops short behind a sibling lane's jog.
                 bool placed = false;
                 if (task.ring == 0) {
-                    std::vector<int> zero_via_layers;
-                    if (gp.is_tht) {
-                        zero_via_layers = pref_layers;
-                    } else if (gp.pad_layer >= 0) {
-                        zero_via_layers.push_back(gp.pad_layer);
-                    }
+                    // Read the layers in place. At -O3, GCC 14 reports a bad release
+                    // (free-nonheap-object) for a local vector that is filled in two ways here.
+                    const std::span<const int> zero_via_layers =
+                        gp.is_tht ? std::span<const int>(pref_layers)
+                                  : std::span<const int>(&gp.pad_layer, gp.pad_layer >= 0 ? 1u : 0u);
                     const int try_exits[2][2] = {
                         {outer_l, want_exit_t},
                         {outer_l, corr_base},
