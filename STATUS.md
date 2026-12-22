@@ -1,10 +1,26 @@
 # HyperRoute: status
 
-**2026-12-21, after [#359](https://github.com/lfarrand/hyperroute/pull/359) (`89ab2e4b`), item 136.**
-The [plan](docs/PLAN.md#4-the-items) has **152 completed items out of 202**.
-Of the remaining 50, 9 are in progress, 40 are open and item 5 is blocked.
+**2026-12-21, after `35915088` on main, item 120.**
+The [plan](docs/PLAN.md#4-the-items) has **155 completed items out of 202**.
+Of the remaining 47, 9 are in progress, 38 are open and none are blocked.
 The default router completed 15 of 29 boards. KiCad 10.0.9 counted 30 open
 connections on the demos and 748 on the KRT boards, with no new DRC violations.
+
+**21 December 2026.** [PR #309](https://github.com/lfarrand/hyperroute/pull/309) completes item 120 (`done 2026-12-21`).
+Retry improved 16 of 857 flagged paths on 6 boards. The flag count fell from 857 to 856.
+The [29-board check](bench/sweeps/2026-12-21_item120-29boards/README.md) found no lost connections and no new KiCad DRC violations.
+All 29 default sessions matched main at `9077feb2` byte for byte.
+
+**Item 5, done 2026-12-21.** Lee settled decisions 1 and 15 on 21 December 2026.
+The four private MPS projects stay outside HyperRoute on his PC. Commit only summary tables and benchmark records.
+The [MPS results](docs/BENCHMARKS.md#item-5-private-mps-boards-21-december-2026) show 3,316/3,950 connections in `lee-boards/0001`.
+KiCad 10.0.9 found zero new errors on all four boards and all three refill trials.
+The synthetic series `synthetic-mps/0001` uses 1.0 and 3.0 mm widths and requests 2.0 and 8.0 mm clearances.
+All 17 cases passed DRC. No eligible demo net had an 8 mm gap.
+
+**21 December 2026.** [PR #345](https://github.com/lfarrand/hyperroute/pull/345) completes item 145 (`done 2026-12-21`).
+The [native board checks](docs/ARCHITECTURE.md#native-board-readback-checks) cover pad and net identity,
+via spans and mask faces, multilayer zones, thermal reliefs and version diagnostics.
 
 **21 December 2026.** [PR #344](https://github.com/lfarrand/hyperroute/pull/344) completes item 136.
 The [KiCad 11.0.0-rc1 matrix](bench/sweeps/2026-12-21_item136-kicad11-matrix/README.md) covers all 29 boards.
@@ -757,19 +773,19 @@ are not done.
 
 ## Order of work
 
-The plan's section 4 gives the reasons and dependencies. 50 items remain
-(`9` in progress, `40` open, `1` blocked).
+The plan's section 4 gives the reasons and dependencies. 47 items remain
+(`9` in progress, `38` open, `0` blocked).
 
-1. Wave 1 covers **17** (`W5` awaits item 5), **41** (`C10` / `C11`), **81** (`MC9` synthetic losses, fragment joins and timing), and **82** (`MC10` Track A IBS measurements).
-2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements), **84** (`GPU2` synthetic screen complete), and **5** (Lee's boards for `W5` and real-board `GPU2` evaluation).
+1. Wave 1 covers **17** (`W5` can use the MPS trials), **41** (`C10` / `C11`), **81** (`MC9` synthetic losses, fragment joins and timing), and **82** (`MC10` Track A IBS measurements).
+2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements) and **84** (`GPU2` synthetic screen complete, MPS evaluation remains).
 3. Wave 3 covers **20** (release after the live plugin check in 7 and the release gates).
 4. Wave 4 (Phase R pre-ship hardening, CLI/plugin, recovery and scaling follow-ups): **92**, **94**, **95** and **96** (item 93 is done; check lane losses in 94 and solver accuracy in 96 using calibration motor labels from done item 175).
 5. Wave 5 (Phase S Copperhead feature-parity additions and existing-item follow-ups): **103**, **106**, **109**, **110**, **111** and **113** (items 93, 98, 102, 104, 108, 112 and 115 are done; all remaining Phase S items have no open dependency).
-6. Wave 6 (Phase T `kicad-pcb-workflow` feature-parity additions and existing-item follow-ups): **116**, **118**, **119**, **120**, **121**, **122** and **123** (items 124 and 126 are done; 118 follows 17).
-7. Wave 7 (Phase U, the 2026-12-16 research round): **128**, **131**, **133**, **134**, **135**, **137**, **139**, **142**, **143**, **144**, **145**, **146**, **148**, **149** and **162** (items 129, 130, 132, 136 and 138 are done; 135 follows 134; 139 can start; 149 follows 148; 145 can now start; 147 moves to Wave 9; 137 follows 20 and 7; eleven Phase U items have no open dependency. Item 136 is done. Item 162 stays on hold. Decision 42 keeps all remaining work on KiCad 10.0.9).
+6. Wave 6 (Phase T `kicad-pcb-workflow` feature-parity additions and existing-item follow-ups): **116**, **118**, **119**, **121**, **122** and **123** (items 120, 124 and 126 are done; 118 follows 17).
+7. Wave 7 (Phase U, the 2026-12-16 research round): **128**, **131**, **133**, **134**, **135**, **137**, **139**, **142**, **143**, **144**, **146**, **148**, **149** and **162** (items 129, 130, 132, 136, 138 and 145 are done; 135 follows 134; 139 can start; 149 follows 148; 147 moves to Wave 9; 137 follows 20 and 7; ten Phase U items have no open dependency. Item 136 is done. Item 162 stays on hold. Decision 42 keeps all remaining work on KiCad 10.0.9).
 8. Wave 8 (Phase V) is complete. Items 150 to 161 are done.
 9. Wave 9 (Phase W plus fabrication verification) covers **171**. Items 147, 163, 164, 165, 166, 167, 168, 169 and 170 are done. Start 171 independently.
-10. Wave 10 (Phase X) covers **177**, **179**, **181** and **183**. Items 174, 175, 176, 178, 180 and 182 are done. Start 181 independently. Item 177 waits only for 5. Item 179 follows 17 and 177. Item 183 can use the item 127 ledger.
+10. Wave 10 (Phase X) covers **177**, **179**, **181** and **183**. Items 174, 175, 176, 178, 180 and 182 are done. Start 177 and 181 independently. Item 179 follows 17 and 177. Item 183 can use the item 127 ledger.
 11. Wave 11 (Phase Y) covers **184**, **185** and **187**. Items 147, 186, 188, 189, 190 and 191 are done. Start 184, 185 and 187 independently.
 12. Wave 12 (Phase Z) is complete (items 192 to 198 are done).
 13. Wave 13 (Phase AA) is complete (items 199, 200 and 201 are done).
@@ -787,7 +803,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 - **Item 89 (done 2026-12-17).** [PR #270](https://github.com/lfarrand/hyperroute/pull/270) adds the M2 checks, SWIG-free scores, refill controls, compact reports and placement zones. [CI](https://github.com/lfarrand/hyperroute/actions/runs/50063031659/job/154338507253) reported 94% Python coverage at `1defdb06`.
 - **In progress (9 plan items, `7, 17, 41, 81–84, 94, 96`)**
   - **7 (`P1`):** IPC plugin merged; awaits Lee's live KiCad GUI edit-loop check on the PC (`< 10 s`, single undo).
-  - **17 (`W5`):** `W1` settled, `W2` (`#208`) and `W3` (`#210`, `#225`, `#240`) merged; `W5` post-refill power copper verification awaits Lee's private boards (`W4`, item `5`).
+  - **17 (`W5`).** Check the power connections after refill. At least 302 open connections involve nets left to pours on the three MPS boards.
   - **41 (`C10` / `C11`).** [PR #274](https://github.com/lfarrand/hyperroute/pull/274) closes two of the 32 demo connections from [PR #263](https://github.com/lfarrand/hyperroute/pull/263). The [pad list](bench/sweeps/2026-12-17_c10-final-access/demo_pads.csv) shows 24 open connections on `video`, four on `StickHub` and two on `interf_u`. Step C10 needs a fix or physical evidence for each. Step C11 follows C10.
   - **81 (`MC9`).** [PR #267](https://github.com/lfarrand/hyperroute/pull/267) changes the commit order in the parallel endgame and the second chance.
     The [results](bench/sweeps/2026-12-17_mc9-wave-losses/README.md) include the first different decision on each of the three boards that lost connections in #262.
@@ -806,15 +822,15 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **94.** [Escape lanes](bench/sweeps/2026-12-19_item94-escape-lanes/README.md) lost 25 connections overall and used 264 more vias. Check OrangeCrab and Glasgow, recovery after smoothing, GND negotiation, pruning and rollback before exclusive PC tests.
   - **96.** [Solver and placement checks](bench/sweeps/2026-12-17_item96-thermal-placement/README.md) reached 2,000 parts and over 250,000 cells. Mesh refinement, independent labels, platform tests and exclusive profiles remain.
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Test local blockers on the 13 pads where the audit found a full-width exit only without the saved copper.
-- **Open (40 plan items, `20, 92, 95, 103, 106, 109–111, 113, 116, 118–123, 128, 131, 133–135, 137, 139, 142–146, 148–149, 162, 171, 177, 179, 181, 183–185, 187, 202`)**
+- **Open (38 plan items, `20, 92, 95, 103, 106, 109–111, 113, 116, 118, 119, 121–123, 128, 131, 133–135, 137, 139, 142–144, 146, 148–149, 162, 171, 177, 179, 181, 183–185, 187, 202`)**
   - **20 (`V1` / `V2`).** Item 20 needs the live plugin check in item 7 and both release gates at the proposed tag commit.
-  - **Phases R, S, T.** Open work covers pre-ship checks (`92, 95`), Copperhead features (`103, 106, 109–111, 113`) and `kicad-pcb-workflow` features (`116, 118–123`).
-  - **Phase U (`128, 131, 133–135, 137, 139, 142–146, 148–149`) and decision 42 (`162`).** Items 129, 130, 132, 136 and 138 are done. Item 128 is below its threshold. Item 131 has 69 same-bus cases. Use KiCad 11 only for comparison. The migration requires a change to decision 42.
+  - **Phases R, S, T.** Open work covers pre-ship checks (`92, 95`), Copperhead features (`103, 106, 109–111, 113`) and `kicad-pcb-workflow` features (`116, 118, 119, 121–123`).
+  - **Phase U (`128, 131, 133–135, 137, 139, 142–144, 146, 148–149`) and decision 42 (`162`).** Items 129, 130, 132, 136, 138 and 145 are done. Item 128 is below its threshold. Item 131 has 69 same-bus cases. Use KiCad 11 only for comparison. The migration requires a change to decision 42.
   - **Phase W (`171`).** Items 147, 163, 164, 165, 166, 167, 168, 169 and 170 are done. Preview replay (`171`) can start now.
-  - **Phase X (`177, 179, 181, 183`).** Items 174, 175, 176, 178, 180 and 182 are done (leaving 177 waiting only for item 5). Check the placement and current models against independent references. Test the sequential stop rule at scale. Trace KRT losses by pad. The current comparison in 177 and thermal loop in 179 need Lee’s boards.
+  - **Phase X (`177, 179, 181, 183`).** Items 174, 175, 176, 178, 180 and 182 are done. Check the placement and current models against independent references. Test the sequential stop rule at scale. Trace KRT losses by pad. Items 177 and 179 can use the private boards. They still need independent reference data.
   - **Phase Y (`184, 185, 187`).** Items 186, 188, 189, 190 and 191 are done. Open work covers the external `ai-pcb-layout-boards` fixed-kit adapter, `gpuroute` harness integration and unmatched `.kicad_pro` slash-pattern pre-flight.
   - **Scoped GPU ports (202).** Apple Metal, NVIDIA CUDA and Intel Level Zero need kernels that pass the StudyPC checks.
-- **Blocked (1 plan item, `5`).** `W4` awaits Lee's remaining private boards, corpus permission and independently known currents.
+- **Blocked (0 plan items).**
 - **Closed `done 2026-12-16` (28 plan items):** `14`/`53` (`#239`), `15` (`#255`), `18` (`#212`), `42` (`#233`), `43` (`#241`), `44` (`#242`), `45` (`#234`), `46` (`#237`+`#251`), `47` (`#236`), `48` (`#244`), `49` (`#250`+`#251`), `55` (`#223`), `61` (`#238`), `64` (`#254`), `65` (`#210`+`#217`+`#231`), `66` (`#218`+`#246`+`#251`), `67` (`#214`+`#249`), `68` (`#210`+`#222`+`#225`+`#240`), `69` (`#215`), `70` (`#224`+`#248`+`#251`), `71` (`#216`+`#227`+`#247`+`#219`), `72` (`#220`+`#221`+`#251`), `79` (`#211`+`#258`, closed short of kill bar), `80` (`#213`+`#258`, closed short of kill bar), `85` (`#207`), `86` (`#209`), and `87` (`#226`+`#258`).
 - **Historical snapshot (2026-12-15 evening, `main` at `c76daf1b`):** Active work previously had 56 done, 1 in progress (`K2`), 12 non-placement open steps ready on needs, 3 waiting for Lee, 20 waiting on needs/order, and 1 conditional.
 - **Automatic Power Planes (Wave 1 priority — items 17, 65 [zone slice], 68; Steps `W1` done, `W6` / `W2` ready now):** Lee settled `W1` on 2026-12-15 in [docs/POWER_CURRENT.md](docs/POWER_CURRENT.md) (`--auto-planes` + `--plane NET:LAYER`, whole-board + multi-net split inner planes + local pours, geometric/rail selection + IPC-2152 at `10 °C` rise from native `KiCadStackup::copper_layers[i].thickness_um`, native `(zone ...)` thermal reliefs / solid-connect, off-layer stubs + power vias including `--plane-share R`, and KiCad `10.0.8` refill + DRC). `W6` (item 68) and `W2` (item 17) are unblocked at the top of Wave 1.
@@ -869,7 +885,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 - **Item 34** (`done 2026-11-22`, PRs #64/#65; `--large-pages`) and **Item 10** (`done 2026-11-22`, PR #66; class-net static tests remembered): both done. Step M1 (#165) diagnosed Windows error 1450 large-page refusal.
 - **Item 7** (IPC plugin, step P1): merged as #31 and #34, rehearsal staged in #94. Outstanding is the check in KiCad's window on the PC; the steps are in the item's section of the plan.
 - **Item 17** (Wave 1 priority; step `W1` done 2026-12-15, steps `W2`, `W3`, `W5` + item 68 step `W6` ahead): Lee settled the v1 contract in [docs/POWER_CURRENT.md](docs/POWER_CURRENT.md) (`--auto-planes`, `--plane NET:LAYER`, whole-board + multi-net split inner planes + local pours, geometric/rail + IPC-2152 sizing from native stackup `thickness_um`, native `(zone ...)` emission + `--plane-share R`, KiCad `10.0.8` refill + DRC); #120 and #137 plan the trace-heating estimate and FieldCraft comparison.
-- **Item 5** (step W4): the first private board has a trial record (#115). The remaining boards, corpus permission and independently known currents still wait for Lee. The tooling is ready (item 25).
+- **Item 5** (`W4`, done 2026-12-21). The [sweep](bench/sweeps/2026-12-21_item5-mps-corpus/README.md) identifies the four private revisions and the open connections.
 - **Item 32** (`done 2026-12-15`, step M4; PRs #69, #97): mimalloc, LTO and PGO were measured and not kept as defaults ([bench/sweeps/2026-11-22_item32-build-experiments](bench/sweeps/2026-11-22_item32-build-experiments/README.md)); Lee closed item 32 on 2026-12-15 without running the remaining `clang-cl` ISA / `norm()` 29-board repeats.
 
 ## Still needs Lee
@@ -877,7 +893,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
 Each has a working assumption in the plan's section 3 unless it says otherwise here. **Only 3 physical/human steps in [docs/NEXT_STEPS.md](docs/NEXT_STEPS.md#waiting-for-lee) now wait directly on Lee (`P1`, `W4`, plus `V2` waiting on `V1`)** — all 7 policy/architectural steps (`S8`, `C9`, `S12`, `C4`, `H3`, `M4`, `W1`, plus dropping the obsolete KRT DRC exception in `AGENTS.md`) were settled by Lee on 2026-12-15:
 
 - **Step `P1` (Plan item 7 — KiCad GUI edit loop):** Move a part on one of Lee's boards in the visible KiCad `10.0.9` editor on the PC, run "Re-route selected parts", confirm `< 10 s` to a reviewable board and single undo.
-- **Step `W4` (Plan item 5 — Lee's private board corpus):** Remaining private boards, corpus permission, and independently known currents to qualify item 17 (`W5`) and item 44 (`T3`).
+- **Item 177.** Supply independent loads and operating conditions for at least three authorized boards. Keep these values separate from current inference.
 - **Step `V2` (Plan item 20 — tag `v0.2.0`, waits on `V1`):** Tag the verified release candidate once `V1` produces a green full gate and release dry run.
 - **Flagged for Lee from PR `#258` (2026-12-16 exclusive Step M2 qualification, [evidence](bench/sweeps/2026-12-16_phase-p-c12-m2-qualification/README.md)):** Recommended Step `C12` follow-ups (queued in item `94`): drop `--via-renegotiate` (`0/41` commits, `+3.08%` wasted exp), evaluate promoting `--pass-rollback`'s end-of-negotiation best-snapshot settlement (`+7` on `haasoscope_pro_max_test`, `0/29` regressions, `+0.14%` exp), keep `--prune-unroutable` as opt-in (`+12` net, `orangecrab_ext_pll -8`), and keep `main --parallel-astar` as opt-in (`video` resolved `-7.52%` / `1.081×` faster, `0/8` new DRC).
 - **Settled on 2026-12-15 (removed from waiting):** `W1` (Automatic Power Planes contract locked in `docs/POWER_CURRENT.md`; `17`, `65 [zone slice]`, `68` prioritized into Wave 1), `S8` (promote `--wide-batch` to default -> `done`, #254), `C9` (promote `--escape-planner` to default -> `done`, #255), `S12` (apply `M = 40M` sequential negotiation stop rule -> `done`, #252), `C4` (fund 3rd bounded regional-repair candidate -> `done`, `C5` ready), `H3` (3 separate-root branches tagged `archive/feature-split-router` `52ae434e`, `archive/feature-track-pcb-routing` `6ee752ed`, `archive/wip-items-1-2` `e10c8842` and deleted from `origin` -> `done`), `M4` (item 32 closed -> `done`), `S13` (`--global-route` stays opt-in -> `done`), `S14`/`S15` (3rd coarse level NO-GO -> `done`), and the temporary `AGENTS.md` KRT DRC exception removed (`0` new DRC on all 29 boards).

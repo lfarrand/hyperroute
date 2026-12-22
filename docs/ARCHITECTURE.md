@@ -381,6 +381,126 @@ When `thermal_contacts` is empty or omitted, the solver runs the unchanged Item 
   residual, explicit assumptions, diagnostics, and simulated temperature rises with and without
   the sink. Every value is a simulation result.
 
+## Native board readback checks
+
+`fuzz/fuzz_kicad_pcb.cpp` checks native boards in two modes.
+For each board, it checks the bytes of an unchanged write. Then it edits a board
+property and the first pad's zone connection three times. Each readback must
+match the expected model, including the pad positions, nets and copper geometry.
+The check excludes byte offsets and element indices because the edits can
+change them. It compares all model fields for vias, stackup layers, zone
+outlines and filled polygons.
+
+Use `--copies BOARD NEW_DIR` to save the three edited files. The directory
+must be new. Exit code 3 identifies an input parse refusal. A parse error
+after a write is a failure.
+
+`tests/python/test_native_board_checks.py` runs the driver from CTest and the
+`fuzz` job. It counts a board only if all four readbacks pass. The driver must
+also refuse a schematic and name its root token. A missing board, an incomplete
+report or a changed model fails the test.
+
+The four geometry fixtures in `tests/fixtures/` are original examples.
+Use each file for a different check.
+
+| File | Features to check |
+|---|---|
+| `native-front.kicad_pcb` | U1 at +90 degrees on the front. Its two pads move with it. J1 and the front segment stay fixed. |
+| `native-back.kicad_pcb` | U1 at -90 degrees on the back. Two pads have the same number and different positions. |
+| `native-layers.kicad_pcb` | Four copper layers, four through-hole pads and two arcs. SENSE uses In1.Cu and RETURN uses B.Cu. In2.Cu has pads but no arc. |
+| `native-stackup-vias-zones.kicad_pcb` | Four copper layers, explicit copper/dielectric/mask stackup, through/blind/buried vias, copper pour zone with filled polygon, and two-layer keepout zone. |
+
+When built with `-DKR_FUZZ=ON`, `fuzz/fuzz_kicad_pcb.cpp` also compiles as `fuzz_kicad_pcb_libfuzzer`
+with `KR_LIBFUZZER=1`. It provides an S-expression tree mutator (`LLVMFuzzerCustomMutator`), subtree
+crossover (`LLVMFuzzerCustomCrossOver`), a 135-token KiCad dictionary (`fuzz/kicad_pcb.dict`), and
+seed inputs in `fuzz/kicad_pcb_corpus/`. On each parsed board it asserts byte-identical unchanged
+writes, model readback identity, pad immobility across property/pad/via/zone edits, and token-named
+parse refusals. Regressions stay in `fuzz/regressions/*.kicad_pcb`, and the CI `fuzz` job replays
+them before running 20,000 fixed-seed mutations (`-seed=1 -use_cmp=0 -timeout=30 -rss_limit_mb=2048`).
+
+The project and `fuzz/CMakeLists.txt` build the two modes. The DSN target
+uses `fuzz/fuzz_dsn.cpp` and `fuzz/corpus`. The native target uses these seeds.
+
+| File | Check |
+|---|---|
+| `01_two_layer_numeric_nets.kicad_pcb` | Numeric net table and a thermal zone. |
+| `02_four_layer_stackup_vias_zones.kicad_pcb` | Four-layer fixture with a keepout. |
+| `03_six_layer_bga_backdrill.kicad_pcb` | Microvia, backdrill and two pads with the same number. |
+| `04_refusal_schematic.kicad_pcb` | The diagnostic must name the schematic root. |
+| `05_thermal_family.kicad_pcb` | U1.1 from the synthetic held-out board `synth_4l_low_fine`, with two nested zones and opposite via mask settings. |
+| `06_refusal_version.kicad_pcb` | The diagnostic must name the version and its invalid value. |
+| `07_cap_chain.kicad_pcb` | C1 from the KRT board `cap_chain`. See the [MIT license](../bench/corpus/krt/LICENSE.KiCadRoutingTools). |
+
+The checks compare the two faces of each via in its `tenting` subtree.
+After a pad edit, the driver checks both thermal values and the zone connection.
+After a copper edit, it checks each new via span and each zone layer, priority and thermal rule.
+The other pads, nets, vias and zones must stay the same.
+`tests/test_kicad_pcb.cpp` checks the expected values and the five regression files
+`nul-byte-root-token.kicad_pcb`, `empty-pad-zone-connect.kicad_pcb`,
+`empty-pad-thermal.kicad_pcb`, `net-id-exhausted.kicad_pcb` and `incomplete-arc.kicad_pcb`.
+
+The feature counts for the movement checks come from the 29 public
+entries in `fuzz/native-board-2026-12-19.txt`. KiCad found a part with pads
+at a rotation of +90 or -90 degrees on 23 entries. It found a part with pads
+on the back on 15 entries and a repeated nonempty pad number in one part
+on 14 entries. The counts include both identical KRT files.
+
+Use `--move BOARD NEW_DIR` on `native-front.kicad_pcb` or `native-back.kicad_pcb`.
+The driver selects U1 in the parsed tree. It replaces only the X and Y
+coordinates in the footprint's own `at` list. U1 moves from (10, 8) to
+(14.25, 12.5) mm. Its rotation stays at +90 degrees on the front and
+-90 degrees on the back. The driver checks the translated model and writes
+`moved.kicad_pcb` to a new directory.
+
+The native tests use `--geometry BOARD` to compare each part, pad and segment
+with fixed values in micrometres and degrees. The two U1 pads with number 2
+on the back have different positions. Both must remain on RETURN. The J1
+through-hole pads and the SENSE segment must stay in place. The tests also
+compare all bytes outside the two coordinates.
+
+For a separate check with KiCad 10.0.9, run this command from the repository root.
+
+```powershell
+& 'C:\Program Files\KiCad\10.0\bin\python.exe' tests/python/native_board_geometry.py D:\build\fuzz_kicad_pcb.exe
+```
+
+For the two movements, KiCad loads copies of the input and the edit. It checks the board
+outline as well as the parts, pads and segment. KiCad saves the edit to a
+third file. Both readers check the saved file. A pad angle of 270 degrees
+is equivalent to -90 degrees. The check verifies net assignments. It does
+not test electrical continuity or run DRC.
+
+The same command checks the four-layer board. The native driver replaces
+`Revision` three times and sets the zone connection on J1.1 to 0, 1 and 2.
+`Assembly` must stay unchanged. Both readers check the input, the three edits
+and each file that KiCad saves. They compare the two properties, net names,
+copper layer order, pad geometry and pad connections with fixed values.
+For each arc they check the net, layer, width, start, midpoint and end.
+
+Use `PCB_IO_KICAD_SEXPR.SaveBoard` for this board. With no project file,
+`pcbnew.SaveBoard` in KiCad 10.0.9 cleared both board properties in the
+Windows check. The board file writer kept both. The check covers only
+the board file.
+
+For the offline public replay, build the `fuzz_kicad_pcb` target. Use the
+KiCad 10.0.9 Python interpreter from the repository root. Supply the executable
+path and the installed demos directory. For example, on Windows use
+
+```powershell
+$kicad = 'C:\Program Files\KiCad\10.0'
+& "$kicad\bin\python.exe" tests/python/native_board_corpus.py D:\build\fuzz_kicad_pcb.exe "$kicad\share\kicad\demos"
+```
+
+The script uses the eight demo paths and the 21 KRT manifest entries. It
+checks the KRT hashes and works on temporary copies. KiCad reads the input
+and the three edits. The script compares pad positions and nets, tracks,
+arc midpoints, via spans, top diameters and drills. It also checks each
+property and pad connection override. The counts must show 29 accepted
+inputs, 116 native readbacks and 87 successful KiCad checks. Pass `--heldout`
+to include the 17 held-out boards (46 inputs, 184 native readbacks, 138 KiCad
+checks, plus zone and stackup verification; see `fuzz/native-board-2026-12-20.txt`).
+Each group of three KiCad checks counts only after all three pass.
+
 ## Native copper arcs and differential pairs
 
 The native reader keeps the start, middle and end points of each copper arc in
@@ -1457,7 +1577,9 @@ differ from the count of missing connections in a partially connected net.
 final audit. On complete nets with measured paths it tries diagonal-first and
 diagonal-last routes. It can replace a uniform-width two-pad via chain on the
 first wire's layer. It also tries up to eight bent wires per net in export order.
-Each trial keeps the layer and width. A flagged pair must lose length or vias.
+Each trial keeps the layer and width. A replacement wire must keep the endpoints
+of same-layer branches on its centreline. KiCad can report an open circuit if the
+two tracks only touch at their edges. A flagged pair must lose length or vias.
 No pair can lose connectivity or increase either measure. The exact verifier
 must accept the board. The first accepted path ends the trials for that net.
 The pass skips protected, fixed, plane, guided and escape copper. It also skips

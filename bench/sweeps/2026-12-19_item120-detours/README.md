@@ -70,20 +70,7 @@ It built `origin/main` (`e59f0390`) in a separate folder for exact `.ses` compar
     `copper_connected()`, `verify_routes()`, `tools/compare_routes.py --detours`, and
     KiCad `10.0.9` DRC confirmed `0` violations and `0` open connections.
 
-## Remaining check on the PC
+## Live comparison on 21 and 22 December 2026
 
-Reserve the router slot. Confirm KiCad CLI and pcbnew 10.0.9. Use one release binary.
-Run the following commands in order. Set `$router` to that binary and `$out` to a new
-external output folder. Use ordinary pages. Record the machine and build settings.
-Keep both sets of reports and the native DRC results.
-
-```powershell
-python tools/bench.py --router $router --demos --out "$out/demo-base" --json "$out/demo-base.json"
-python tools/bench.py --router $router --demos --out "$out/demo-retry" --json "$out/demo-retry.json" -- --detour-retry
-python tools/bench.py --router $router --boards bench/corpus/krt --out "$out/krt-base" --json "$out/krt-base.json"
-python tools/bench.py --router $router --boards bench/corpus/krt --out "$out/krt-retry" --json "$out/krt-retry.json" -- --detour-retry
-```
-
-Compare the same pad pairs on each board. Check that the retry improves flagged paths.
-Require zero lost connections and zero new KiCad violations on every board.
-Check the session hashes at one and multiple threads before closing item 120.
+The [29-board comparison](../2026-12-21_item120-29boards/README.md) gives the KiCad results,
+the path changes and the session hashes for the default and retry runs.

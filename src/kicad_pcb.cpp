@@ -205,7 +205,18 @@ class KiCadSExprReader {
 public:
     explicit KiCadSExprReader(std::string_view text) : text_(text) {}
 
+    void reject_nul() const {
+        if (const std::size_t nul = text_.find('\0'); nul != std::string_view::npos) {
+            int ln = 1;
+            for (std::size_t i = 0; i < nul; ++i) {
+                if (text_[i] == '\n') ++ln;
+            }
+            throw ParseError("unexpected NUL byte in KiCad S-expression", ln);
+        }
+    }
+
     KiCadSExpr read_one() {
+        reject_nul();
         skip_ws_and_comments();
         if (pos_ >= text_.size()) throw ParseError("empty KiCad S-expression input", line_);
         if (text_[pos_] != '(') throw ParseError("expected '(' at start of KiCad S-expression", line_);
@@ -216,6 +227,7 @@ public:
     }
 
     std::vector<KiCadSExpr> read_many() {
+        reject_nul();
         std::vector<KiCadSExpr> out;
         for (;;) {
             skip_ws_and_comments();
@@ -1923,7 +1935,7 @@ KiCadPcb read_kicad_pcb(std::string_view text, UnknownBoardToken policy) {
     std::map<int, std::string> id_to_name;
     std::map<std::string, int> name_to_id;
     bool has_numeric_net_table = false;
-    int next_synthetic_net_id = 1;
+    std::int64_t next_synthetic_net_id = 1;
 
     auto ensure_net = [&](int& nid, const std::string& nname) {
         if (nname.empty()) return;
@@ -1932,8 +1944,14 @@ KiCadPcb read_kicad_pcb(std::string_view text, UnknownBoardToken policy) {
             if (nid < 0) nid = it->second;
             return;
         }
-        if (nid < 0) nid = next_synthetic_net_id++;
-        else next_synthetic_net_id = std::max(next_synthetic_net_id, nid + 1);
+        if (nid < 0) {
+            if (next_synthetic_net_id > std::numeric_limits<int>::max()) {
+                throw ParseError("net id space exhausted", pcb.root.line);
+            }
+            nid = static_cast<int>(next_synthetic_net_id++);
+        } else {
+            next_synthetic_net_id = std::max(next_synthetic_net_id, std::int64_t{nid} + 1);
+        }
         id_to_name[nid] = nname;
         name_to_id[nname] = nid;
         pcb.nets.push_back({nid, nname});
@@ -1951,7 +1969,7 @@ KiCadPcb read_kicad_pcb(std::string_view text, UnknownBoardToken policy) {
                 std::string name = item.items[2].atom;
                 id_to_name[id] = name;
                 if (!name.empty()) name_to_id[name] = id;
-                next_synthetic_net_id = std::max(next_synthetic_net_id, id + 1);
+                next_synthetic_net_id = std::max(next_synthetic_net_id, std::int64_t{id} + 1);
                 pcb.nets.push_back({id, std::move(name)});
             }
         } else if (h == "property" && item.size() >= 3 && !item.items[1].is_list && !item.items[2].is_list) {
@@ -2035,28 +2053,30 @@ KiCadPcb read_kicad_pcb(std::string_view text, UnknownBoardToken policy) {
                 pad.locked = node_is_locked(*padn);
                 pad.byte_start = padn->byte_start;
                 pad.byte_end = padn->byte_end;
-                if (const auto* zc = padn->find("zone_connect"); zc && zc->size() >= 2 && !zc->items[1].is_list) {
-                    double zv = 0.0;
-                    if (parse_number(zc->items[1].atom, zv)) {
-                        pad.zone_connect = static_cast<int>(std::llround(zv));
-                        pad.zone_connect_start = zc->byte_start;
-                        pad.zone_connect_end = zc->byte_end;
+                if (const auto* zc = padn->find("zone_connect")) {
+                    pad.zone_connect_start = zc->byte_start;
+                    pad.zone_connect_end = zc->byte_end;
+                    if (zc->size() >= 2 && !zc->items[1].is_list) {
+                        double zv = 0.0;
+                        if (parse_number(zc->items[1].atom, zv)) {
+                            pad.zone_connect = static_cast<int>(std::llround(zv));
+                        }
                     }
                 }
-                if (const auto* tg = padn->find("thermal_gap"); tg && tg->size() >= 2 && !tg->items[1].is_list) {
+                if (const auto* tg = padn->find("thermal_gap")) {
+                    pad.thermal_gap_start = tg->byte_start;
+                    pad.thermal_gap_end = tg->byte_end;
                     double gv = 0.0;
-                    if (parse_number(tg->items[1].atom, gv)) {
+                    if (tg->size() >= 2 && !tg->items[1].is_list && parse_number(tg->items[1].atom, gv)) {
                         pad.thermal_gap_um = gv * 1000.0;
-                        pad.thermal_gap_start = tg->byte_start;
-                        pad.thermal_gap_end = tg->byte_end;
                     }
                 }
-                if (const auto* tb = padn->find("thermal_bridge_width"); tb && tb->size() >= 2 && !tb->items[1].is_list) {
+                if (const auto* tb = padn->find("thermal_bridge_width")) {
+                    pad.thermal_bridge_start = tb->byte_start;
+                    pad.thermal_bridge_end = tb->byte_end;
                     double wv = 0.0;
-                    if (parse_number(tb->items[1].atom, wv)) {
+                    if (tb->size() >= 2 && !tb->items[1].is_list && parse_number(tb->items[1].atom, wv)) {
                         pad.thermal_bridge_width_um = wv * 1000.0;
-                        pad.thermal_bridge_start = tb->byte_start;
-                        pad.thermal_bridge_end = tb->byte_end;
                     }
                 }
                 if (const auto* at = padn->find("at"); at && at->size() >= 3) {
@@ -2418,7 +2438,7 @@ std::string KiCadPcb::write_with_edits(const KiCadEditSet& edits) const {
                                             pe.pad_number);
             }
             if (!patched_pad_starts.insert(target->byte_start).second) continue;
-            if (target->zone_connect && target->zone_connect_end > target->zone_connect_start &&
+            if (target->zone_connect_end > target->zone_connect_start &&
                 target->zone_connect_end <= target->byte_end) {
                 patches.push_back({target->zone_connect_start, target->zone_connect_end, zc_expr});
             } else {
@@ -2477,7 +2497,7 @@ std::string KiCadPcb::write_with_edits(const KiCadEditSet& edits) const {
             std::string tail_insert;
             if (te.thermal_gap_um.has_value() && std::isfinite(*te.thermal_gap_um) && *te.thermal_gap_um > 0.0) {
                 const std::string expr = "(thermal_gap " + format_mm(*te.thermal_gap_um) + ")";
-                if (target->thermal_gap_um && target->thermal_gap_end > target->thermal_gap_start &&
+                if (target->thermal_gap_end > target->thermal_gap_start &&
                     target->thermal_gap_end <= target->byte_end) {
                     patches.push_back({target->thermal_gap_start, target->thermal_gap_end, expr});
                 } else {
@@ -2487,7 +2507,7 @@ std::string KiCadPcb::write_with_edits(const KiCadEditSet& edits) const {
             if (te.thermal_bridge_width_um.has_value() && std::isfinite(*te.thermal_bridge_width_um) &&
                 *te.thermal_bridge_width_um > 0.0) {
                 const std::string expr = "(thermal_bridge_width " + format_mm(*te.thermal_bridge_width_um) + ")";
-                if (target->thermal_bridge_width_um && target->thermal_bridge_end > target->thermal_bridge_start &&
+                if (target->thermal_bridge_end > target->thermal_bridge_start &&
                     target->thermal_bridge_end <= target->byte_end) {
                     patches.push_back({target->thermal_bridge_start, target->thermal_bridge_end, expr});
                 } else {
@@ -2541,6 +2561,9 @@ std::string KiCadPcb::write_with_edits(const KiCadEditSet& edits) const {
         if (explicit_id >= 0) return explicit_id;
         auto it = net_ids.find(name);
         if (it != net_ids.end()) return it->second;
+        if (max_net_id == std::numeric_limits<int>::max()) {
+            throw std::invalid_argument("net id space exhausted");
+        }
         int id = ++max_net_id;
         net_ids[name] = id;
         new_nets.push_back({id, name});

@@ -1474,6 +1474,17 @@ This strips a copy of the board, routes it, imports the result and runs `kicad-c
 prints a JSON summary with the number of new DRC violations, which should always be 0. Your
 board file is never modified.
 
+### Check long detours
+
+Use `--report route.json` to inspect `detours.connections`.
+A flag means that the track exceeds three times the pad-centre distance or uses more than two vias.
+Use `--detour-ratio` and `--detour-vias` to change these limits.
+A missing path has no length or via count. A zero pad-centre distance gives no ratio.
+
+Add `--detour-retry` to try shorter paths on complete nets after verification.
+A flagged path must lose length or vias. No measured path can get longer, gain a via or lose its connection.
+A shorter path can still have a flag. Check the imported board with KiCad.
+
 ### Check the return path at a signal via
 
 Use a native board with a copper stackup and saved zone fills. For example, run
