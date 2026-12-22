@@ -2592,8 +2592,9 @@ TEST_CASE("Parts that use 85 percent of the board get legal positions", "[placer
     double area = 0;
     auto add = [&](int count, double w, double h) {
         for (int i = 0; i < count; ++i) {
-            const auto id = std::to_string(board.parts.size() + 1);
-            board.parts.push_back(make_two_pin_part("U" + id, w, h, "N" + id, "GND", {30000, 0}));
+            const std::size_t n = board.parts.size();
+            board.parts.push_back(make_two_pin_part("U" + std::to_string(n + 1), w, h,
+                                                    "N" + std::to_string(n % 5), "GND", {30000, 0}));
             area += w * h;
         }
     };
