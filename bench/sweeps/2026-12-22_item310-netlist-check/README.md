@@ -80,10 +80,11 @@ All the shorts are in the copper of the parts. The router did not make them.
 The 29 routed boards have no zone fills, because the benchmark removes the pours before it routes.
 Thus 12 KiCad demo boards as their designers drew them were a second check. This check is not a part of the 29-board result.
 
-- On 8 boards, the two tools have the same result: `StickHub`, `pic_programmer`, `video`, `ecc83-pp_v2`,
-  `complex_hierarchy`, `multichannel_mixer`, `kit-dev-coldfire-xilinx_5213` and, after the net tie change, `tinytapeout-demo`.
-- `tinytapeout-demo` has 9 net ties. They are the reason that the tool has the cause `net_tie`.
-- `One-Air-Max` has 4 shorts in KLayout only. Two have a cause. The other two are net ties; this board did not run again after that change.
+- On 7 boards, the two tools have the same result: `StickHub`, `pic_programmer`, `video`, `ecc83-pp_v2`,
+  `complex_hierarchy`, `multichannel_mixer` and `kit-dev-coldfire-xilinx_5213`.
+- On 2 boards, each difference has a stated cause. `tinytapeout-demo` has 9 net ties.
+  `One-Air-Max` has 2 net ties and 2 contacts through copper without a net.
+- 3 boards have a difference that the tool gives no cause for. The next points explain them.
 - `RoyalBlue54L-Feather` has 183 vias with a drill of 0.00001 mm. KiCad writes them to the drill file with a diameter of 0.000 mm.
   KLayout thus finds no hole, and each net that uses these vias is open. KiCad reports no open.
 - `CM5_MINIMA_3` has one GND zone fill that touches no other item. KLayout reports it as an open.
