@@ -45,6 +45,10 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**22 December 2026, against `main` = `7870f1f5` ([#299](https://github.com/lfarrand/hyperroute/pull/299)), item 183.**
+[Item 183](#183-trace-earlier-krt-connection-losses-by-physical-pad) ([PR #355](https://github.com/lfarrand/hyperroute/pull/355)) is `done 2026-12-20`.
+Of **205 items, 172 are done, 9 are in progress, 24 are open and none are blocked**.
+
 **22 December 2026, against `main` = `0dcb963d` ([#343](https://github.com/lfarrand/hyperroute/pull/343)), item 109.**
 [Item 109](#109-canonical-board-facts-text-view-for-git-diff) ([PR #299](https://github.com/lfarrand/hyperroute/pull/299)) is `done 2026-12-19`.
 Of **205 items, 171 are done, 9 are in progress, 25 are open and none are blocked**.
@@ -1623,7 +1627,7 @@ item's work can be done on a cloud machine.
 | 180 | Bound memory for the corridor overlap profile | CI, PC | corridor_profile, profile tests | 12, 31 | done 2026-12-20 |
 | 181 | Check the sequential stop rule on tiled video | CI, PC | router_negotiate, tail_pricing, tiled video | 31, 40, 91 | done 2026-12-20 |
 | 182 | Qualify optional routing modes and audit verdicts on all 29 boards | PC | CLI, routing plans, audit, KiCad round trip | 66, 67, 70, 71, 91, 173, 174 | done 2026-12-20 |
-| 183 | Trace earlier KRT connection losses by physical pad | CI, PC | DSN reader, settlement, connectivity_diff, KRT ledger | 37, 52, 127 | open |
+| 183 | Trace earlier KRT connection losses by physical pad | CI, PC | DSN reader, settlement, connectivity_diff, KRT ledger | 37, 52, 127 | done 2026-12-20 |
 | 184 | External end-to-end layout benchmark adapter for `ai-pcb-layout-boards` | VM, PC | tools, bench sweeps, OTHER_ROUTERS | 49, 65, 68 | done 2026-12-20 |
 | 185 | Add `gpuroute` to the cross-router benchmark harness with backend provenance | VM, PC | other_routers, bench, OTHER_ROUTERS, tests | | done 2026-12-20 |
 | 186 | Verify finished boards against the input circuit, footprints and locks (`--verify-against-input`) | CI, VM | kicad_pcb, board_audit, verify, CLI, tests | 65, 104 | done 2026-12-20 |
@@ -1694,10 +1698,9 @@ than a wave has items, take them in the order the wave lists them.
    Items 147, 163, 164, 165, 166, 167, 168, 169 and 170 are done. Start 171 independently.
    Coordinate changes in shared CLI and report files.
 10. **Wave 10 (Phase X, PR follow-ups).**
-    **177**, **179** and **183**.
-    Items 174, 175, 176, 178, 180, 181 and 182 are done. Start 177 independently.
+    **177** and **179**.
+    Items 174, 175, 176, 178, 180, 181, 182 and 183 are done. Start 177 independently.
     Item 179 follows 17 and 177.
-    Item 183 uses the current pad ledger from 127.
 11. **Wave 11 (Phase Y, AI layout benchmark research).**
     Complete: items 184 to 191 are done.
 12. **Wave 12 (Phase Z, Cathode electrical-intent and channel-macro research).**
@@ -1772,7 +1775,6 @@ flowchart LR
   subgraph followups [Lane: PR follow-ups]
     i177["177 Independent branch currents"]
     i179["179 Thermal placement on copper"]
-    i183["183 KRT losses by pad"]
   end
   subgraph protection [Lane: circuit protection]
     i203["203 Check for paths around a series protection switch"]
@@ -1799,6 +1801,9 @@ flowchart LR
   i83 --> i202
   i84 --> i202
 ```
+
+**22 December 2026, item 183.** The graph now has 33 unfinished items and 11 dependencies after closing item 183 and removing `i183`.
+Of 205 items, 172 are done, 9 are in progress, 24 are open and none are blocked.
 
 **22 December 2026, item 109.** The graph now has 34 unfinished items and 11 dependencies after closing item 109 and removing `i109`.
 Of 205 items, 171 are done, 9 are in progress, 25 are open and none are blocked.
@@ -2088,7 +2093,7 @@ item 27.
 | workflow parity | `src/workflow_parity.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/thermal_dc.cpp`, `src/cli.cpp`, `src/router_cleanup.cpp`, `src/current_sizing.cpp`, `src/verify.cpp`, `src/router_grid.cpp`, `src/obstacles.cpp`, `src/router.cpp`, `src/board.cpp`, `src/region_infer.cpp`, `src/existing.cpp`, `src/routing_plan.cpp`, `src/placement_io.cpp`, `src/placer.cpp`, `src/bus_guidance.cpp`, `src/dru_rules.cpp`, `src/power_planes.cpp`, `src/kicad_pcb.cpp`, `tools/visual_report.py`, `tools/compare_routes.py`, `docs/PERFORMANCE.md`, `tests/test_board_audit.cpp`, `tests/test_thermal_dc.cpp` | **118**, **123** | Checked width repair and time and memory estimates |
 | research round | `tools/gap_report.py`, `src/router_escape.cpp`, `src/router_grid.cpp`, `src/escape_lanes.cpp`, `src/router_repair.cpp`, `src/router_cleanup.cpp`, `src/smooth.cpp`, `src/verify.cpp`, `src/conflict_sat.cpp`, `src/bus_guidance.cpp`, `src/bus_router.cpp`, `src/router_portfolio.cpp`, `src/router_endgame.cpp`, `src/cli.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/routing_plan.cpp`, `src/length_match.cpp`, `src/geometry.cpp`, `src/exact_copper_simd.cpp`, `src/kicad_pcb.cpp`, `src/page_alloc.cpp`, `include/kr/router.hpp`, `tools/heldout_corpus.py`, `tools/bench_history.py`, `tools/compare_routes.py`, `tools/determinism.py`, `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, `tools/native_roundtrip_check.py`, `fuzz/`, `bench/corpus/`, `bench/sweeps/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `kicad_plugin/hyperroute_ipc/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md` | **131**, **133**, **135**, **137**, **139**, **142**, **144**, **146**, **148**, **149**, **162** | The 2026-12-16 research round: why the last connections are open and three ways to close them, a larger and outside corpus, KiCad 11 and signed packages, route quality, two constraint audits, five verification additions and endgame memory and retries |
 | board inputs and review | `include/kr/board.hpp`, `src/board.cpp`, `include/kr/board_input.hpp`, `src/board_input.cpp`, `include/kr/cross_format.hpp`, `src/cross_format.cpp`, `src/cli.cpp`, `src/placement_io.cpp`, `src/place_route_loop.cpp`, `src/thermal_dc.cpp`, `src/thermal_contacts.cpp`, `src/thermal_placement.cpp`, `src/verify.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/audit_report.cpp`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `tests/python/test_route_preview.py`, `tests/` | **171** | Footprint power, shared import checks, three independent reader modules, cross-format evidence, cooling contacts, finding locations and preview replay |
-| PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **177**, **179** and **183** | Coordinate shared CLI and report edits. |
+| PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **177** and **179** | Coordinate shared CLI and report edits. |
 | circuit protection | `src/kicad_pcb.cpp`, `src/diff_channel_audit.cpp`, `src/board_audit.cpp`, `src/dc_cases.cpp`, `src/vmin_signoff.cpp`, `src/audit_report.cpp`, `tests/` | **203**, **204** | Paths around a switch and pin voltage limits for each power state |
 | bypass capacitor routing | `src/place_route_loop.cpp`, `src/routing_plan.cpp`, `src/router.cpp`, `src/sense_tap.cpp`, `tests/test_sense_tap.cpp` | **205** | Reserve the supply and return paths together |
 
@@ -2137,7 +2142,7 @@ The longest chains, which set how soon each gap can close:
 - The research round (Phase U, items 127–149): item 128 closed at its first Kill gate; 131 can use the item 127 ledger. Items 135 and 139 can start. Item 149 follows 148. Items 128, 129, 130, 132, 134, 136, 138, 143, 145 and 147 are done. Item 137 follows 20 and 7. Item 162 stays on hold (decision 42). Eight Phase U items have no open dependency.
 - The FYTA and Sculta trawl (Phase V, items 150–161): all items are done.
 - Board inputs and review (Phase W). Items 163, 164, 165, 166, 167, 168, 169 and 170 are done. Start 171 independently.
-- PR follow-ups (Phase X). Items 174, 175, 176, 178, 180, 181 and 182 are done. The current and placement checks meet at 179. Item 177 waits only for 5. Items 89 and 91 are complete. Item 179 waits for 17 and 177.
+- PR follow-ups (Phase X). Items 174, 175, 176, 178, 180, 181, 182 and 183 are done. The current and placement checks meet at 179. Item 177 waits only for 5. Items 89 and 91 are complete. Item 179 waits for 17 and 177.
 - Layout gates and benchmarks (Phase Y). All items (184 to 191) are done.
 - Power intent and channels (Phase Z). All items (192 to 198) are done.
 - Circuit protection (Phase AB). Item 203 uses items 186 and 189. Item 204 uses items 117 and 188.
@@ -11095,7 +11100,7 @@ Check thread-count equality, disabled-mode identity and rollback.
 
 ### 183. Trace earlier KRT connection losses by physical pad
 
-**Status:** open
+**Status:** done 2026-12-20
 
 **Why.** [#100](https://github.com/lfarrand/hyperroute/pull/100) recorded ten lost OrangeCrab
 connections and [#104](https://github.com/lfarrand/hyperroute/pull/104) four on `esp_prog`,
@@ -11111,6 +11116,19 @@ blockers. Check the archived clean-branch priority experiment before proposing a
 connectivity and session bytes. Keep distinct physical pads sharing a printed number separate.
 
 **Done when.** Each historical loss has a pad-level disposition and the repeated-token regression passes without weakening a rule.
+
+**Result (2026-12-20).** Filed the physical-pad disposition ledger and offline replay in
+[`bench/sweeps/2026-12-20_item183-krt-pad-losses/`](../bench/sweeps/2026-12-20_item183-krt-pad-losses/README.md)
+using `tools/connectivity_diff.py` and the item 127 ledger (`krt-boards/0027`). Across 50 tracked
+historical loss records from `#100`, `#104` and `#98`, 29 recovered, 19 stay open (17 distinct
+physical pads across OrangeCrab, `esp_prog`, `watchy` and `ulx3s`) and 2 are unmatchable from
+count-only archives (`#104` `ulx3s` shared unrouted nets and `#98` `rp2350` `Net-(U2-GPIOR_35_CSO)`).
+Retained all local pad clearances, footprint copper and mask obstacles, and unique pad membership.
+Reviewed the archived clean-branch priority (`a09a4026`) and installed-step tie-break (`823bb9b9`)
+experiments and proposed no priority heuristic change. Deduplicated repeated DSN pad tokens per
+physical pad in `src/dsn_reader.cpp` while keeping distinct physical pads with a shared printed
+pin number separate, covered by Catch2 (`[dsn][pinref][item183]`, `[router][endgame][item183]`)
+and `tests/python/test_item183_krt_losses.py`.
 
 ### Phase Y (2026-12-20). AI layout benchmark adapter, comparator and sign-off gates (items 184 to 191)
 
