@@ -1560,6 +1560,14 @@ apply the same split. The diagnostics found this: on interf_u, Freerouting's DRC
 this version 1691 in 178 s. Every run gained: interf_u 188-194 became 193-198, StickHub
 218-222 became 225-231.
 
+**Coordinate queries** (item 119). The CLI reads a DSN and applies the rule
+floors before it starts a query. It assigns mask openings that fixed copper
+already touches. The verifier's `StaticChecker` records the obstacle and the
+two distances at each failed geometry check. A point uses a disk of the net
+width. The via query in `src/router_grid.cpp` tests the net's through via at
+each grid point in the search disk. All sites use the same static index. The
+query returns before route preparation or file output.
+
 **Failure diagnostics** (`--explain-unrouted`, after export and pull-tight, in its own `explain`
 phase on the final board): each unjoined
 pad's connection is searched again with the penalised search, against the net's clean tree,

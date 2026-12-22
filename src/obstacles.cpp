@@ -12,6 +12,20 @@
 
 namespace kr::detail {
 
+const char* obstacle_kind(const StaticItem& item) {
+    using Kind = StaticItem::Kind;
+    switch (item.kind) {
+        case Kind::Pad: return item.pad_hole ? "pad_hole" : "pad";
+        case Kind::Keepout: return "keepout";
+        case Kind::WireKeepout: return "wire_keepout";
+        case Kind::ViaKeepout: return "via_keepout";
+        case Kind::MaskKeepout: return "mask_keepout";
+        case Kind::Edge: return item.is_cutout ? "cutout" : "edge";
+        case Kind::FixedCopper: return item.drill > 0 ? "via_hole" : "fixed_copper";
+    }
+    return "unknown";
+}
+
 double net_clearance(const Board& b, int net, const RouterOptions& opt) {
     double c = (net >= 0 && net < static_cast<int>(b.nets.size())) ? b.nets[net].clearance : b.default_clearance;
     return std::max(c, opt.min_clearance_um) + opt.clearance_margin_um;
