@@ -45,6 +45,10 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**22 December 2026, against `main` = `78c4c314` ([#360](https://github.com/lfarrand/hyperroute/pull/360)), item 227.**
+[Item 227](#227-replay-the-designers-copper-for-each-open-connection) ([PR #409](https://github.com/lfarrand/hyperroute/pull/409)) is `done 2026-12-22`.
+Of **317 items, 176 are done, 22 are in progress, 119 are open and none are blocked**.
+
 **22 December 2026, against `main` = `4089c254` ([#369](https://github.com/lfarrand/hyperroute/pull/369)), item 131.**
 [Item 131](#131-bus-lane-order-alternatives-on-the-2-layer-fb_t2q-boards) ([PR #360](https://github.com/lfarrand/hyperroute/pull/360)) is `done 2026-12-20`.
 Of **317 items, 175 are done, 22 are in progress, 120 are open and none are blocked**.
@@ -1808,7 +1812,7 @@ item's work can be done on a cloud machine.
 | 224 | Make the route-identity job a required check after 20 green runs | CI, Lee | CI, AGENTS.md | 144 | open |
 | 225 | Select the default options for v0.3 from one combined check | VM, PC, Lee | router options, bench records, docs | 135, 218 | open |
 | 226 | Release v0.3 | CI, PC, Lee | release workflow, plugin, docs | 20, 92, 137, 218, 225 | open |
-| 227 | Replay the designer's copper for each open connection | CI, PC | tools/compare_routes.py, tools/gap_report.py, verify |  | open |
+| 227 | Replay the designer's copper for each open connection | CI, PC | tools/compare_routes.py, tools/gap_report.py, verify |  | done 2026-12-22 |
 | 228 | Grow the window of each UNSAT core until a route exists | VM, PC | conflict_sat, unrouted_explain, router_repair | 82 | open |
 | 229 | Name the obstacle class behind each bare-board proof | CI, PC | unrouted_explain, tools/gap_report.py | 227 | open |
 | 230 | Connect power and ground pads in a BGA field before signal routing | VM, PC | power_planes, router_escape, routing_plan | 17, 229 | open |
@@ -1963,8 +1967,8 @@ than a wave has items, take them in the order the wave lists them.
     Item 202 follows 83, 84 and 206 to 210.
 17. Wave 17 (Phase AD, merge queue and release) covers **218**, **219**, **220**, **221**, **222**, **223**, **224**, **225** and **226**.
     Item 224 follows 144. Item 225 follows 135 and 218. Item 226 follows 20, 92, 137, 218 and 225. Items 218, 219, 220, 221, 222 and 223 can start now.
-18. Wave 18 (Phase AE, open boards) covers **227**, **228**, **229**, **230**, **231**, **232**, **233**, **234**, **235**, **236** and **237**.
-    Item 228 follows 82. Item 229 follows 227. Item 230 follows 17 and 229. Item 232 follows 81, 95 and 231. Item 233 follows 231. Item 234 follows 231. Item 235 follows 133. Item 237 follows 17. Items 227, 231 and 236 can start now.
+18. Wave 18 (Phase AE, open boards) covers **228**, **229**, **230**, **231**, **232**, **233**, **234**, **235**, **236** and **237** (item 227 is done).
+    Item 228 follows 82. Item 230 follows 17 and 229. Item 232 follows 81, 95 and 231. Item 233 follows 231. Item 234 follows 231. Item 235 follows 133. Item 237 follows 17. Items 229, 231 and 236 can start now.
 19. Wave 19 (Phase AL, speed and scale) covers **290**, **291**, **292**, **293**, **294**, **295**, **296**, **297** and **298**.
     Item 292 follows 123 and 148. Item 293 follows 231. Item 294 follows 81 and 95. Item 295 follows 92. Item 297 follows 296. Item 298 follows 82. Items 290, 291 and 296 can start now.
 20. Wave 20 (Phase AM, placement and physics) covers **299**, **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307** and **308**.
@@ -1972,7 +1976,7 @@ than a wave has items, take them in the order the wave lists them.
 21. Wave 21 (Phase AN, inputs and verification) covers **309**, **310**, **311**, **312**, **313**, **314**, **315**, **316** and **317**.
     Item 316 follows 137. Items 309, 310, 311, 312, 313, 314, 315 and 317 can start now.
 22. Wave 22 (Phase AF, free-angle studies) covers **238**, **239**, **240**, **241**, **242**, **243**, **244** and **245**.
-    Item 240 follows 227 and 239. Item 241 follows 240. Item 242 follows 139 and 239. Item 243 follows 242 and 315. Item 244 follows 239. Item 245 follows 240. Items 238 and 239 can start now.
+    Item 240 follows 239. Item 241 follows 240. Item 242 follows 139 and 239. Item 243 follows 242 and 315. Item 244 follows 239. Item 245 follows 240. Items 238 and 239 can start now.
 23. Wave 23 (Phase AG, insulation and high current) covers **246**, **247**, **248**, **249**, **250**, **251**, **252**, **253**, **254** and **255**.
     Item 247 follows 142 and 246. Item 248 follows 247. Item 249 follows 247. Item 250 follows 246. Item 251 follows 247. Item 253 follows 247. Item 254 follows 306. Items 246, 252 and 255 can start now.
 24. Wave 24 (Phase AH, pin assignment) covers **256**, **257**, **258**, **259**, **260**, **261** and **262**.
@@ -2079,7 +2083,6 @@ flowchart LR
     i226["226 Release v0.3"]
   end
   subgraph open_boards [Lane: open boards]
-    i227["227 Replay the designer's copper for each open connection"]
     i228["228 Grow the window of each UNSAT core until a route exists"]
     i229["229 Name the obstacle class behind each bare-board proof"]
     i230["230 Connect power and ground pads in a BGA field before signal routing"]
@@ -2234,7 +2237,6 @@ flowchart LR
   i218 --> i226
   i225 --> i226
   i82 --> i228
-  i227 --> i229
   i17 --> i230
   i229 --> i230
   i81 --> i232
@@ -2244,7 +2246,6 @@ flowchart LR
   i231 --> i234
   i133 --> i235
   i17 --> i237
-  i227 --> i240
   i239 --> i240
   i240 --> i241
   i139 --> i242
@@ -2295,6 +2296,9 @@ flowchart LR
   i96 --> i301
   i137 --> i316
 ```
+
+**22 December 2026, item 227.** The graph now has 141 unfinished items and 97 dependencies after closing item 227 and removing `i227`, `i227 --> i229` and `i227 --> i240`.
+Of 317 items, 176 are done, 22 are in progress, 119 are open and none are blocked.
 
 **22 December 2026, item 131.** The graph now has 142 unfinished items and 99 dependencies after closing item 131 and removing `i131`, `i131 --> i245` and `i131 --> i293`.
 Of 317 items, 175 are done, 22 are in progress, 120 are open and none are blocked.
@@ -2607,7 +2611,7 @@ item 27.
 | bypass capacitor routing | `src/place_route_loop.cpp`, `src/routing_plan.cpp`, `src/router.cpp`, `src/sense_tap.cpp`, `tests/test_sense_tap.cpp` | **205** | Reserve the supply and return paths together |
 | GPU for each vendor | `experiments/native_gpu/`, `src/router.cpp`, `src/router_negotiate.cpp`, `src/power_planes.cpp`, `src/thermal_dc.cpp`, `src/placer.cpp`, `bench/sweeps/` | **206**, **207**, **208**, **209**, **210**, **211**, **212**, **213**, **214**, **215**, **216**, **217** | Count the work on StudyPC. Test the search contract. Then use the best variant of each vendor with the same board bytes. |
 | merge queue and release | `tools/check_findings.py`, `tools/kicad_roundtrip.py`, `tools/kicad_noswig.py`, `tools/connectivity_score.py`, `tests/python/test_briefs.py`, `src/dru_rules.cpp`, `src/diff_pair_inspector.cpp`, `src/escape_lanes.cpp`, `src/input_referee.cpp`, `src/cross_format.cpp`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `docs/USER_GUIDE.md` | **218**, **219**, **220**, **221**, **222**, **223**, **224**, **225**, **226** | Merge the open pull requests, stop the document conflicts and release v0.3. |
-| open boards | `tools/gap_report.py`, `tools/compare_routes.py`, `src/unrouted_explain.cpp`, `src/conflict_sat.cpp`, `src/power_planes.cpp`, `src/power_stage_pours.cpp`, `src/router_escape.cpp`, `src/router_repair.cpp`, `src/dsn_reader.cpp`, `src/obstacles.cpp`, `bench/corpus/large/` | **227**, **228**, **229**, **230**, **231**, **232**, **233**, **234**, **235**, **236**, **237** | Find what the model lacks for each open connection. Complete the large boards. |
+| open boards | `tools/gap_report.py`, `tools/compare_routes.py`, `src/unrouted_explain.cpp`, `src/conflict_sat.cpp`, `src/power_planes.cpp`, `src/power_stage_pours.cpp`, `src/router_escape.cpp`, `src/router_repair.cpp`, `src/dsn_reader.cpp`, `src/obstacles.cpp`, `bench/corpus/large/` | **228**, **229**, **230**, **231**, **232**, **233**, **234**, **235**, **236**, **237** | Find what the model lacks for each open connection. Complete the large boards. |
 | free-angle studies | `src/exact_copper_simd.cpp`, `src/verify.cpp`, `src/smooth.cpp`, `src/router_repair.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `tools/other_routers.py`, `tools/gridless_window_replay.py`, `docs/OTHER_ROUTERS.md`, `docs/TOPOR_COMPARISON.md` | **238**, **239**, **240**, **241**, **242**, **243**, **244**, **245** | Measure if free-angle geometry connects pads that the grid cannot. Build only what the measurement supports. |
 | insulation and high current | `src/dru_rules.cpp`, `src/verify.cpp`, `src/obstacles.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/region_infer.cpp`, `src/thermal_dc.cpp`, `src/commutation_loop.cpp`, `tools/corpus.py`, `bench/corpus/`, `docs/POWER_CURRENT.md` | **246**, **247**, **248**, **249**, **250**, **251**, **252**, **253**, **254**, **255** | Keep air distance and surface distance as two checks. Refuse a pass when an input is unknown. |
 | pin assignment | `src/routing_plan.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `src/router_escape.cpp`, `src/conflict_sat.cpp`, `tests/` | **256**, **257**, **258**, **259**, **260**, **261**, **262** | Find if a permitted change of pins closes an open connection. Keep each change reversible and recorded. |
@@ -2670,8 +2674,8 @@ The longest chains, which set how soon each gap can close:
 - Bypass capacitor routing (Phase AB). Item 205 uses items 49, 68 and 194.
 - GPU for each vendor (Phase AC, items 206 to 217). Items 206, 207, 209 and 210 can start now. Item 208 follows 206. Item 211 follows 207. Item 212 follows 206 and 210. Item 213 follows 208, 209 and 210. Item 214 follows 206, 207, 209 and 210. Item 215 follows 207. Item 216 follows 206 and 210. Item 217 follows 210.
 - Merge queue and release (Phase AD, items 218 to 226). Item 224 follows 144. Item 225 follows 135 and 218. Item 226 follows 20, 92, 137, 218 and 225. Items 218, 219, 220, 221, 222 and 223 can start now.
-- Open boards (Phase AE, items 227 to 237). Item 228 follows 82. Item 229 follows 227. Item 230 follows 17 and 229. Item 232 follows 81, 95 and 231. Item 233 follows 231. Item 234 follows 231. Item 235 follows 133. Item 237 follows 17. Items 227, 231 and 236 can start now.
-- Free-angle studies (Phase AF, items 238 to 245). Item 240 follows 227 and 239. Item 241 follows 240. Item 242 follows 139 and 239. Item 243 follows 242 and 315. Item 244 follows 239. Item 245 follows 240. Items 238 and 239 can start now.
+- Open boards (Phase AE, items 227 to 237). Item 228 follows 82. Item 230 follows 17 and 229. Item 232 follows 81, 95 and 231. Item 233 follows 231. Item 234 follows 231. Item 235 follows 133. Item 237 follows 17. Items 229, 231 and 236 can start now.
+- Free-angle studies (Phase AF, items 238 to 245). Item 240 follows 239. Item 241 follows 240. Item 242 follows 139 and 239. Item 243 follows 242 and 315. Item 244 follows 239. Item 245 follows 240. Items 238 and 239 can start now.
 - Insulation and high current (Phase AG, items 246 to 255). Item 247 follows 142 and 246. Item 248 follows 247. Item 249 follows 247. Item 250 follows 246. Item 251 follows 247. Item 253 follows 247. Item 254 follows 306. Items 246, 252 and 255 can start now.
 - Pin assignment (Phase AH, items 256 to 262). Item 257 follows 256. Item 258 follows 257. Item 259 follows 256. Item 260 follows 256. Item 261 follows 256. Item 262 follows 258. Item 256 can start now.
 - Manufacture and test (Phase AI, items 263 to 272). Item 263 follows 142. Item 264 follows 263. Item 265 follows 264. Item 269 follows 142. Item 271 follows 263. Items 266, 267, 268, 270 and 272 can start now.
@@ -12856,14 +12860,35 @@ Find what the model lacks for each open connection. Complete the large boards.
 The default router leaves 778 connections open on the 29 boards: 30 on the demos and 748 on the KRT boards.
 [Item 130](../bench/sweeps/2026-12-20_item130-29boards/README.md) gives 460 of them a minimal UNSAT core in a bounded window and 261 a proof that the bare board has no path.
 Item 127 found that pad access explains few of them: one pad is `grid-only` and 58 are `walled`.
-The designer connected all of them. This phase finds what the designer used that the router's model lacks, and then adds only that.
+The designer's boards that we have connect 564 of them (item 227). This phase finds what the designer used that the router's model lacks, and then adds only that.
 
 ### 227. Replay the designer's copper for each open connection
 
-**Status:** open
+**Status:** done 2026-12-22
 
-**Why.** The designer's board connects each of the 778 pads that the router leaves open.
-Item 112 has the designer's copper for each board. No tool tells us which property of that copper the router cannot make.
+**Completed (22 December 2026, [PR #409](https://github.com/lfarrand/hyperroute/pull/409)).** `tools/designer_replay.py` finds the designer's path for each open connection.
+`kr_verify_fixture BOARD.dsn replay` checks the path with the exact verifier and the rules that the router received. No route changes.
+The [ledger](../bench/sweeps/2026-12-22_item227-designer-copper/README.md) has all 778 connections, the counts by board and the replay command
+(PC in use, functional and count verification only, zero wall-clock speed claims).
+
+- 564 connections have a designer path and its classes. 214 have no path, so they have a reason and no class: 192 on Haasoscope,
+  15 on three `fb_t2q` boards and 7 on RP2350. The designer layouts that we have for these boards are not complete, or have other nets or parts.
+- Off the grid 529, narrower track 387, smaller via 349, free angle 21, pour 11, blind or buried via 10, arc 2, none 7.
+  A path can have more than one class. No path has a via in a through-hole pad or uses a layer that the router cannot use.
+- 452 of the 564 paths have a narrower track, a smaller via or a smaller clearance than the rules that the router received.
+  Most KRT boards have no project file, so they get default rules. The plan has no class for clearance. The ledger has these violations.
+- A class shows what the designer used. It does not show that the connection needs it.
+
+Decisions from the counts:
+
+- **Item 229.** Compare the classes. On the boards with default rules, also try the designer's rules before you add a model feature.
+- **Item 230.** Only 11 paths need a pour. The counts give no evidence for Haasoscope.
+- **Items 238 to 245.** 23 of 564 paths have a free angle or an arc. This alone does not support a free-angle router. 117 paths are
+  only off the grid, so item 240 must count "off the grid at 45 degrees" separately. Its kill criterion does not change.
+
+**Why.** The plan assumed that the designer's board connects each of the 778 pads that the router leaves open. The replay shows that this is not correct.
+It also assumed that item 112 has the designer's copper for each board. The sweep's `references.csv` names the source of each board.
+No tool told us which property of that copper the router cannot make.
 
 **Do.**
 - For each open connection, take the designer's path between the same two pad groups.

@@ -5,7 +5,7 @@
 
 Usage: python3 replay.py RUNS REFERENCES VERIFIER [--output DIR] [--jobs N]
 
-RUNS has the saved default runs (`bench.py --keep`). REFERENCES is a folder for the boards that
+RUNS has the saved default runs (the `--out` folder of `bench.py`). REFERENCES is a folder for the boards that
 `references.csv` names. The script downloads a board that is not there. It stops if the SHA-256 of
 a board or of a router session is different. No router run is necessary.
 """
@@ -13,7 +13,9 @@ import argparse
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 import csv
+import gzip
 import hashlib
+import io
 import json
 from pathlib import Path
 import shutil
@@ -43,10 +45,12 @@ def read_csv(path):
 
 
 def write_csv(path, columns, rows):
-    with open(path, "w", encoding="utf-8", newline="") as f:
-        out = csv.DictWriter(f, columns, lineterminator="\n", restval="", extrasaction="ignore")
-        out.writeheader()
-        out.writerows(rows)
+    text = io.StringIO(newline="")
+    out = csv.DictWriter(text, columns, lineterminator="\n", restval="", extrasaction="ignore")
+    out.writeheader()
+    out.writerows(rows)
+    data = text.getvalue().encode()
+    path.write_bytes(gzip.compress(data, mtime=0) if path.suffix == ".gz" else data)
 
 
 def reference(row, folder):
@@ -88,7 +92,9 @@ def table(boards, rows):
         found = [r for r in mine if r["result"] == "path"]
         out.append({"board": name, "open": len(mine), "path": len(found), "no path": len(mine) - len(found),
                     **{c: classes[c] for c in dr.CLASSES},
-                    "none, no violation": sum(r["classes"] == ["none"] and not any(r["checks"].values()) for r in found),
+                    "off-grid only": sum(r["classes"] == ["off-grid"] for r in found),
+                    "none, no violation": sum(r["classes"] == ["none"] and not any(r["checks"].values())
+                                              for r in found),
                     **{f"{k} violation": sum(bool(r["checks"][k]) for r in found) for k in CHECKS}})
     return out
 
@@ -99,9 +105,10 @@ def main(argv=None):
     ap.add_argument("references", type=Path)
     ap.add_argument("verifier", type=Path)
     ap.add_argument("--output", type=Path, default=HERE)
-    ap.add_argument("--jobs", type=int, default=4)
+    ap.add_argument("--jobs", type=int, default=2)
     args = ap.parse_args(argv)
-    args.references.mkdir(parents=True, exist_ok=True)
+    for folder in (args.references, args.output):
+        folder.mkdir(parents=True, exist_ok=True)
     with open(SWEEPS / "2026-12-19_item94-escape-lanes/results.json", encoding="utf-8") as f:
         sessions = {r["board"]: r["ses_sha256"] for r in json.load(f)}
     old = {(r["board"], int(r["edge"])): r for r in read_csv(SWEEPS / "2026-12-19_item127-pad-access/ledger.csv")}
@@ -121,7 +128,7 @@ def main(argv=None):
                       **{k: len(checks[k]) for k in CHECKS if checks},
                       **{k: f"{row[k]:.2f}" for k in COLUMNS if isinstance(row.get(k), float)}})
     write_csv(args.output / "ledger.csv", COLUMNS, lines)
-    write_csv(args.output / "violations.csv", ["board", "edge", "check", "what", "x_mm", "y_mm"],
+    write_csv(args.output / "violations.csv.gz", ["board", "edge", "check", "what", "x_mm", "y_mm"],
               [{"board": r["board"], "edge": r["edge"], "check": k, "what": v["what"],
                 "x_mm": round(v["x_mm"], 4), "y_mm": round(v["y_mm"], 4)}
                for r in rows for k in CHECKS for v in r.get("checks", {}).get(k, ())])

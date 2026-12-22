@@ -16,7 +16,9 @@ For each open connection of the KiCad report the tool does these steps:
    none, the path can also cross the filled area of a zone. The length in a fill is the straight
    distance. Pads are matched by position, so a net can have a different name.
 3. It checks the path with the exact verifier and the rules that the router received.
-4. It gives the path one or more classes. Each class is a property that the router cannot make:
+4. It gives the path one or more classes. Each class is a property that the router's search cannot
+   make. A short straight stub from a pad to a grid point can have any angle, because the router
+   makes such stubs:
      off-grid       a track or a via that is not on the routing grid
      free-angle     a straight track that is not at a multiple of 45 degrees
      arc            a curved track
@@ -48,6 +50,7 @@ CLASSES = ("off-grid", "free-angle", "arc", "narrow-track", "small-via", "via-in
 MATCH_NM = 5000      # Two copies of one pad are at most this far apart.
 TOLERANCE_UM = 1.0   # Limit for a grid, angle or size difference. Files round to 0.1 um or less.
 NECKDOWN_UM = 1000.0  # RouterOptions::neckdown_um
+STUB_GRIDS = 2       # A pad access stub of the router ends at most this many grid steps from its pad.
 STEP_MM = 0.05
 ROW_NM = 250_000
 
@@ -55,6 +58,17 @@ ROW_NM = 250_000
 def read_pcb(path):
     with open(path, encoding="utf-8") as f:
         return ns.parse_board(f.read(), board_path=path)
+
+
+def in_fixed_order(board):
+    """The board with its tracks and vias in an order that does not depend on the file.
+
+    `kicad-cli pcb upgrade` gives an old board new UUIDs, and KiCad writes the items in that order.
+    The order selects one of two paths with the same length."""
+    return dict(board, tracks=sorted(board["tracks"], key=lambda t: (
+        t["net"], t["layer"], t["start_nm"], t["end_nm"], t.get("mid_nm") or (), t["width_nm"])),
+                vias=sorted(board["vias"], key=lambda v: (
+                    v["net"], v["pos_nm"], v["size_nm"], v["drill_nm"], v["layers"])))
 
 
 # ---------------------------------------------------------------------------------------------
@@ -174,8 +188,8 @@ class DesignerCopper:
         def own(rows):
             return [r for r in rows if r["net"] in wanted]
         footprints = [dict(fp, pads=own(fp["pads"])) for fp in board["footprints"]]
-        graph = cr._graph("designer", dict(board, footprints=footprints, pads=own(board["pads"]), tracks=own(board["tracks"]),
-                                           vias=own(board["vias"]), zones=[]), None)
+        part = dict(board, footprints=footprints, zones=[], **{k: own(board[k]) for k in ("pads", "tracks", "vias")})
+        graph = cr._graph("designer", part, None)
         self.board, self.nets, self.names = board, graph["nets"], {}
         count = Counter()
         # The same order as compare_routes._graph.
@@ -335,6 +349,16 @@ def pad_distance_um(point, pads, layer):
                 for poly in pad["shape"]["polys"]), default=math.inf)
 
 
+def is_pad_stub(track, pads, layer, grid):
+    """True for a straight track from a pad to a near grid point, as `plan_no_terminal_pad_access` makes."""
+    g, px, py = grid
+    return any(
+        max(_off(b[0] * 1e3 - px, g), _off(b[1] * 1e3 - py, g)) <= TOLERANCE_UM
+        and pad_distance_um(a, pads, layer) <= track["width"] * 500 + TOLERANCE_UM
+        and pad_distance_um(b, pads, layer) <= STUB_GRIDS * g
+        for a, b in (track["pts"], track["pts"][::-1]))
+
+
 def classify(tracks, vias, fills, rules, grid, pads, layers):
     """The classes of one path, and the numbers behind them.
 
@@ -348,6 +372,8 @@ def classify(tracks, vias, fills, rules, grid, pads, layers):
             found.add("unusable-layer")
         if track.get("mid") is not None:
             found.add("arc")
+        elif is_pad_stub(track, pads, layers.get(layer), grid):
+            pass
         elif is_free_angle(track):
             found.add("free-angle")
         else:
@@ -367,8 +393,8 @@ def classify(tracks, vias, fills, rules, grid, pads, layers):
         if set(via["layers"]) < set(layers):
             found.add("partial-via")
         copper = {layers.get(l) for l in via["layers"]}
-        touched = [pad for pad in pads if copper & set(pad["cu_layers"]) and any(
-            ns._poly_poly_dist_nm([(x * 1e6, y * 1e6)], poly) <= via["diameter"] * 5e5 for poly in pad["shape"]["polys"])]
+        touched = [pad for pad in pads if any(pad_distance_um((x, y), [pad], l) <= via["diameter"] * 500
+                                              for l in copper)]
         if any(len(pad["cu_layers"]) > 1 for pad in touched):
             found.add("via-in-pad")
         elif touched:
@@ -431,7 +457,7 @@ def replay_board(run_dir, name, designer_path, verifier):
                      "classes": []})
     if designer_path is None:
         return rows
-    designer = read_pcb(designer_path)
+    designer = in_fixed_order(read_pcb(designer_path))
     if len(designer["copper_canonical"]) != len(routed["copper_canonical"]):
         raise ValueError(f"{designer_path} has a different number of copper layers")
     match = match_pads(routed, designer)

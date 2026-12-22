@@ -904,6 +904,11 @@ python3 tools/bench_history.py record run.json --series lee-boards --label "firs
   searches each such connection once more after routing, so the run takes longer; the result is
   the same (checked on one board: synthetic-StickHub-pours-base, 97 of 128 and 1,063,360
   expansions with and without). The full answers are in the `--json` rows under `router`.
+- **What the designer did for an open connection.** Run
+  `python3 tools/designer_replay.py RUN_DIR NAME DESIGNER.kicad_pcb --verifier build/tests/kr_verify_fixture`.
+  It gives the designer's path one or more classes, such as `narrow-track` or `off-grid`. The
+  [item 227 ledger](../bench/sweeps/2026-12-22_item227-designer-copper/README.md) has all 778
+  connections of the default router (PC in use, zero speed claims).
 - **Why a KiCad connection is open.** Run
   `python3 tools/bench.py --demos --router build/hyperroute --explain-unrouted --out bench-out --json run.json`
   with KiCad's Python. Each board gets a cause table and a `BOARD.gaps.json` file. To read

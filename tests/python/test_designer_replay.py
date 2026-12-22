@@ -79,13 +79,18 @@ class ClassFixtures(unittest.TestCase):
         for y in (10.05, 9.97):
             self.assertEqual(self.replay(track(10, y, 20, y)), ["off-grid"])
         # The diagonal line has the offset, although each axis is on a multiple of 50 um.
-        self.assertEqual(self.replay(track(10, 10, 12, 10), track(12, 10, 14.05, 12.05), track(14.05, 12.05, 17.95, 12.05),
-                                     track(17.95, 12.05, 20, 10)), ["off-grid"])
+        self.assertEqual(self.replay(track(10, 10, 12, 10), track(12, 10, 14.05, 12.05),
+                                     track(14.05, 12.05, 17.95, 12.05), track(17.95, 12.05, 20, 10)), ["off-grid"])
         self.assertEqual(self.replay(track(10, 10, 14.05, 10), via(14.05, 10), track(14.05, 10, 16, 10, layer="B.Cu"),
                                      via(16, 10), track(16, 10, 20, 10)), ["off-grid"])
 
     def test_free_angle(self):
         self.assertEqual(self.replay(track(10, 10, 15, 11), track(15, 11, 20, 10)), ["free-angle"])
+        # The router makes a short stub of any angle from a pad to a grid point.
+        for x, y, classes in ((10.7, 10.2, ["none"]), (10.7, 10.23, ["off-grid", "free-angle"]),
+                              (10.9, 10.2, ["free-angle"])):
+            self.assertEqual(self.replay(track(10.45, 10.13, x, y), track(x, y, 19, y), track(19, y, 19.6, y)),
+                             classes, (x, y))
 
     def test_arc(self):
         arc = '(arc (start 10 10) (mid 15 5) (end 20 10) (width 0.2) (layer "F.Cu") (net "A") (uuid "a"))'
@@ -146,8 +151,10 @@ class ClassFixtures(unittest.TestCase):
 
     def test_track_that_crosses_a_fill(self):
         inner = [(14, 9), (21, 9), (21, 11), (14, 11)]
-        self.assertEqual(self.replay(track(10, 10, 15, 10), track(15, 10, 15, 14), track(12, 14, 18, 14), zone(inner)), ["pour"])
-        crossing = dr.ns.parse_board(board(*PADS, track(10, 5, 10, 10), track(10, 5, 18, 5), zone([(13, 4), (15, 4), (15, 6), (13, 6)])))
+        self.assertEqual(self.replay(track(10, 10, 15, 10), track(15, 10, 15, 14), track(12, 14, 18, 14), zone(inner)),
+                         ["pour"])
+        small = zone([(13, 4), (15, 4), (15, 6), (13, 6)])
+        crossing = dr.ns.parse_board(board(*PADS, track(10, 5, 10, 10), track(10, 5, 18, 5), small))
         contacts = dr.DesignerCopper(crossing, {"A"}).contacts["A"][0]
         self.assertEqual(len(contacts), 1)
 
@@ -201,7 +208,9 @@ VERIFIER = os.environ.get("KR_VERIFY_FIXTURE")
 
 @unittest.skipUnless(VERIFIER or os.environ.get("KR_REQUIRE_LIVE") == "1", "needs KR_VERIFY_FIXTURE")
 class Boards(unittest.TestCase):
-    """The full tool with the exact verifier, on a DSN that the SWIG-free export writes."""
+    """The full tool with the exact verifier, on a DSN that the SWIG-free export writes.
+
+    The net rules in that DSN are 0.25 mm for a track and 0.8 mm with a 0.4 mm drill for a via."""
 
     def setUp(self):
         self.dir = tempfile.mkdtemp()
@@ -228,8 +237,8 @@ class Boards(unittest.TestCase):
         pads = (*PADS, *other, pad("P3", 30, 10), pad("P4", 30, 30), pad("P5", 35, 35))
         items = [self.edge("P1", "P2"), self.edge("P2", "P3"), self.edge("P3", "P4"), self.edge("P4", "P5")]
         design = (pad("P1", 10, 10, "N"), pad("P2", 20, 10, "N"), pad("P3", 30, 10, "N"), pad("P4", 30, 30, "M"),
-                  *other, track(10, 10, 20, 10, net="N"), track(20, 10, 30, 10, net="N"),
-                  track(25, 10.25, 25, 20, net="B"))
+                  *other, track(10, 10, 20, 10, net="N", width=0.25), track(20, 10, 30, 10, net="N", width=0.25),
+                  track(25, 10.25, 25, 20, net="B", width=0.25))
         path = self.write(pads, items, design)
         rows = dr.replay_board(self.dir, "b", path, VERIFIER)
         self.assertEqual([r["result"] for r in rows], ["path", "path", "pads on different designer nets",
@@ -251,18 +260,31 @@ class Boards(unittest.TestCase):
         self.assertEqual((rows[0]["classes"], rows[0]["fills"]), (["pour"], 1))
         self.assertEqual(rows[0]["checks"], {"margin": [], "rule": [], "copper": []})
 
+    def test_the_order_of_the_file_changes_nothing(self):
+        # `kicad-cli pcb upgrade` writes the tracks and vias of an old board in a new order each time.
+        # The two paths have the same length. Only one is narrow.
+        copper = [t for y, width in ((14, 0.25), (6, 0.15)) for t in (
+            track(10, 10, 10, y, width), track(10, y, 14, y, width), via(14, y, 0.8, 0.4),
+            track(14, y, 16, y, width, "B.Cu"), via(16, y, 0.8, 0.4), track(16, y, 20, y, width),
+            track(20, y, 20, 10, width))]
+        rows = [dr.replay_board(self.dir, "b", self.write(PADS, [self.edge("P1", "P2")], (*PADS, *order)), VERIFIER)
+                for order in (copper, copper[::-1])]
+        self.assertEqual(rows[0][0]["result"], "path")
+        self.assertEqual(*rows)
+
     def test_partial_via_reaches_the_verifier(self):
         near = pad("Q1", 14, 10.6, "B", size=0.4), pad("Q2", 14, 20, "B", size=0.4)
         span = '"F.Cu" "In1.Cu"'
         pads = (*PADS, *near)
-        design = (*pads, track(10, 10, 14, 10), via(14, 10, layers=span), track(14, 10, 16, 10, layer="In1.Cu"),
-                  via(16, 10, layers=span), track(16, 10, 20, 10))
+        design = (*pads, track(10, 10, 14, 10, width=0.25), via(14, 10, 0.8, 0.4, span),
+                  track(14, 10, 16, 10, layer="In1.Cu", width=0.25), via(16, 10, 0.8, 0.4, span),
+                  track(16, 10, 20, 10, width=0.25))
         rows = dr.replay_board(self.dir, "b", self.write(pads, [self.edge("P1", "P2")], design), VERIFIER)
         self.assertEqual(rows[0]["classes"], ["partial-via"])
         self.assertTrue(rows[0]["checks"]["rule"])
 
     def test_command_and_missing_board(self):
-        path = self.write(PADS, [self.edge("P1", "P2")], (*PADS, track(10, 10, 20, 10)))
+        path = self.write(PADS, [self.edge("P1", "P2")], (*PADS, track(10, 10, 20, 10, width=0.25)))
         out = os.path.join(self.dir, "rows.json")
         text = io.StringIO()
         with contextlib.redirect_stdout(text):
