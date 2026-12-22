@@ -610,6 +610,11 @@ TEST_CASE("verifier rejects touching copper even at zero clearance", "[verify]")
         REQUIRE(errors[0].clearance->other_where);
         CHECK(errors[0].where.x + errors[0].clearance->other_where->x == 11000);
     }
+    {
+        RouterOptions zero_margin = o;
+        zero_margin.clearance_margin_um = 0;
+        CHECK_FALSE(verify_routes(b, r, zero_margin).empty());  // Touching copper still fails at zero margin.
+    }
     r.nets[1].wires.clear();
     CHECK_FALSE(has(r));
     r.nets[0].wires.push_back({0, 250, {{8000, 8500}, {12000, 8500}}});
@@ -1600,6 +1605,8 @@ TEST_CASE("routed copper keeps the routed margin from routed copper, the full ma
     };
     CHECK(tracks(1.5));        // 201.5 um: beyond the routed margin
     CHECK_FALSE(tracks(0.5));  // 200.5 um: inside it
+    CHECK(tracks(0.9995));     // 0.5 nm below the limit is within the 1 nm tolerance.
+    CHECK_FALSE(tracks(0.998));  // 2 nm below the limit is outside the tolerance.
     // A via against a track: the same routed rule (via 600 um diameter at the default padstack).
     {
         RouteResult r;
