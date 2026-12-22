@@ -536,6 +536,19 @@ def export_dsn(pcbnew, board, dsn):
             f.write(inject_structure(text, extra))
 
 
+@contextlib.contextmanager
+def seeded_uuids(pcbnew, *paths):
+    """KiCad gives each new item a random UUID. Seed it from the bytes of the input files, so that the
+    same inputs give the same board bytes. Other inputs must not give the same UUIDs:
+    violation_signature() uses them as identity. Random UUIDs start again at the end."""
+    seed = hashlib.sha256("".join(str(file_sha256(p)) for p in paths).encode()).digest()
+    pcbnew.KIID.SeedGenerator(int.from_bytes(seed[:4], "big"))
+    try:
+        yield
+    finally:
+        pcbnew.KIID.SeedGenerator(int.from_bytes(os.urandom(4), "big"))
+
+
 def prepare(board_path, outdir, keep_pours=False):
     if use_no_swig():
         return _noswig().prepare(board_path, outdir, keep_pours=keep_pours,
@@ -543,8 +556,15 @@ def prepare(board_path, outdir, keep_pours=False):
     pcbnew = _pcbnew()
     os.makedirs(outdir, exist_ok=True)
     name = os.path.splitext(os.path.basename(board_path))[0]
-    board = pcbnew.LoadBoard(board_path)
-    pour_nets = strip_for_routing(pcbnew, board, keep_pours=keep_pours)
+    with seeded_uuids(pcbnew, board_path):  # for the temporary keepouts and items without a UUID
+        board = pcbnew.LoadBoard(board_path)
+        # KiCad saves footprints in the order of their UUIDs. For equal UUIDs, it uses the memory address.
+        used = set()
+        for footprint in board.GetFootprints():
+            if footprint.m_Uuid.AsString() in used:
+                footprint.ResetUuid()
+            used.add(footprint.m_Uuid.AsString())
+        pour_nets = strip_for_routing(pcbnew, board, keep_pours=keep_pours)
     stripped = os.path.join(outdir, name + ".kicad_pcb")
     dsn = os.path.join(outdir, name + ".dsn")
     for out in (stripped, dsn):
@@ -1403,16 +1423,9 @@ def import_ses(board_path, ses_path, out_path):
     pcbnew = _pcbnew()
     if same_file(out_path, board_path) or same_file(out_path, ses_path):
         raise SystemExit("refusing to overwrite an input file")
-    board = pcbnew.LoadBoard(board_path)
-    # KiCad gives each imported track and via a random UUID. Seed it from both input files, so that
-    # the same inputs give the same board bytes. Other inputs must not give the same UUIDs:
-    # violation_signature() uses them as identity.
-    seed = hashlib.sha256((str(file_sha256(board_path)) + str(file_sha256(ses_path))).encode()).digest()
-    pcbnew.KIID.SeedGenerator(int.from_bytes(seed[:4], "big"))
-    try:
+    with seeded_uuids(pcbnew, board_path, ses_path):  # each imported track and via is a new item
+        board = pcbnew.LoadBoard(board_path)
         imported = pcbnew.ImportSpecctraSES(board, ses_path)
-    finally:
-        pcbnew.KIID.SeedGenerator(int.from_bytes(os.urandom(4), "big"))
     if not imported:
         raise SystemExit("ImportSpecctraSES failed")
     for zone in list(board.Zones()):

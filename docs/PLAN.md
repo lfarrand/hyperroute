@@ -13766,8 +13766,9 @@ Item 171 checks the sequences of preview, cancel and Undo. It does not show the 
 
 **Result.** `tools/review_record.py` ([PR #410](https://github.com/lfarrand/hyperroute/pull/410)) writes one JSON file and one HTML page for a routed board.
 @@RESULT@@
-The harness now writes `NAME.run.json` with the options and the file hashes. It also seeds the UUIDs of
-the session import, because KiCad otherwise gives the routed board different bytes in each run.
+The harness now writes `NAME.run.json` with the options and the file hashes. It also seeds the UUIDs that KiCad
+makes in the strip step and in the session import. Before this change, two strips of one board gave different
+bytes on 15 of the 29 boards. A sixteenth board, `cap_chain`, has footprints that share a UUID and changed at times.
 KiCad cuts long DRC lists, so the totals come from its connectivity and the record names each cut list.
 The [record of the 29 boards](../bench/sweeps/2026-12-22_item277-review-record/README.md) gives the figures.
 The [user guide](USER_GUIDE.md#write-a-review-record) explains each field.

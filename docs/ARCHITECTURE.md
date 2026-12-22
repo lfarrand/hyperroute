@@ -1836,8 +1836,9 @@ if a hash is different. It then runs `--audit-board` on the routed board, or rea
 (`tools/review_record.schema.json`) and `NAME.review.html`.
 
 - **Bytes.** The record has no date, duration or local path, and each list has a fixed order.
-  `import_ses` seeds KiCad's UUID generator from the hashes of the board and the session.
-  The routed board thus has the same bytes for the same two inputs. Different inputs give different UUIDs,
+  `prepare` and `import_ses` seed KiCad's UUID generator from the hashes of their input files.
+  `prepare` also gives a new UUID to each footprint that shares one, because KiCad then sorts by memory address.
+  The two boards thus have the same bytes for the same inputs. Different inputs give different UUIDs,
   because `violation_signature()` uses them as the identity of a violation.
 - **Counts.** KiCad cuts a DRC list at 199 rows for each type, and at 499 for clearance and open
   connections. The totals therefore come from KiCad's connectivity. The record names each cut list.

@@ -551,6 +551,24 @@ class Harness(Run):
         self.assertEqual(one, two)
         self.assertNotEqual(one, other)
 
+    def test_the_input_copy_has_seeded_and_different_uuids(self):
+        uuids = ["one", "one", "two"]
+        footprints = [mock.MagicMock() for _ in uuids]
+        for footprint, uuid in zip(footprints, uuids):
+            footprint.m_Uuid.AsString.return_value = uuid
+        fake = mock.MagicMock()
+        fake.LoadBoard.return_value.GetFootprints.return_value = footprints
+        with mock.patch.object(kr, "use_no_swig", return_value=False), \
+                mock.patch.object(kr, "_pcbnew", return_value=fake), \
+                mock.patch.object(kr, "strip_for_routing", return_value=[]), \
+                mock.patch.object(kr, "export_dsn"):
+            for _ in range(2):
+                kr.prepare(self.path("demo.kicad_pcb"), self.path("out"))
+        self.assertEqual([f.ResetUuid.call_count for f in footprints], [0, 2, 0])
+        first, after, second, _ = [c.args[0] for c in fake.KIID.SeedGenerator.call_args_list]
+        self.assertEqual(first, second)
+        self.assertNotEqual(first, after)
+
     def test_an_import_that_fails(self):
         fake = mock.MagicMock()
         fake.ImportSpecctraSES.return_value = False
@@ -562,27 +580,44 @@ class Harness(Run):
 
 @unittest.skipUnless(os.environ.get("KR_ROUTER") and shutil.which("kicad-cli"), "needs KR_ROUTER and kicad-cli")
 class Live(unittest.TestCase):
+    """KiCad must make UUIDs on each board: `cap_chain` has footprints that share a UUID, `esp_prog`
+    gets temporary keepouts, and `fb_t2q_human` has items without a UUID."""
+
+    def run_tool(self, *cmd):
+        done = subprocess.run([sys.executable, *cmd], capture_output=True, text=True, timeout=600)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_the_input_copy_has_the_same_bytes(self):
+        script = "import sys, kicad_roundtrip as kr; kr.prepare(sys.argv[1], sys.argv[2])"
+        for board in ("cap_chain", "esp_prog", "fb_t2q_human"):
+            with self.subTest(board=board), tempfile.TemporaryDirectory() as tmp:
+                source = os.path.join(ROOT, "bench", "corpus", "krt", board + ".kicad_pcb")
+                hashes = []
+                for name in ("a", "b"):
+                    with mock.patch.dict(os.environ, PYTHONPATH=TOOLS):
+                        self.run_tool("-c", script, source, os.path.join(tmp, name))
+                    hashes.append(kr.file_sha256(os.path.join(tmp, name, board + ".kicad_pcb")))
+                self.assertEqual(hashes[0], hashes[1])
+
     def test_two_routed_runs_give_the_same_record(self):
-        board = os.path.join(ROOT, "bench", "corpus", "krt", "cap_chain.kicad_pcb")
-        outputs = []
-        with tempfile.TemporaryDirectory() as tmp:
-            for name in ("a", "b"):
-                out = os.path.join(tmp, name)
-                for cmd in ([os.path.join(TOOLS, "kicad_roundtrip.py"), "run", board, out, os.environ["KR_ROUTER"]],
-                            [os.path.join(TOOLS, "review_record.py"), os.path.join(out, "cap_chain.run.json"),
-                             "--router", os.environ["KR_ROUTER"]]):
-                    os.makedirs(out, exist_ok=True)
-                    done = subprocess.run([sys.executable, *cmd], capture_output=True, text=True, timeout=600)
-                    self.assertEqual(done.returncode, 0, done.stderr)
-                files = []
-                for ext in (".json", ".html"):
-                    with open(os.path.join(out, "cap_chain.review" + ext), "rb") as f:
-                        files.append(f.read())
-                outputs.append(files)
-        self.assertEqual(outputs[0], outputs[1])
-        record = json.loads(outputs[0][0])
-        self.assertEqual(schema_errors(record, SCHEMA), [])
-        self.assertEqual((record["result"]["kicad_open"], record["drc"]["new"]), (0, []))
+        for board, open_connections in (("cap_chain", 0), ("esp_prog", 1)):
+            with self.subTest(board=board), tempfile.TemporaryDirectory() as tmp:
+                source = os.path.join(ROOT, "bench", "corpus", "krt", board + ".kicad_pcb")
+                outputs = []
+                for name in ("a", "b"):
+                    out = os.path.join(tmp, name)
+                    self.run_tool(os.path.join(TOOLS, "kicad_roundtrip.py"), "run", source, out, os.environ["KR_ROUTER"])
+                    self.run_tool(os.path.join(TOOLS, "review_record.py"), os.path.join(out, board + ".run.json"),
+                                  "--router", os.environ["KR_ROUTER"])
+                    with open(os.path.join(out, board + ".review.json"), encoding="utf-8") as f:
+                        text = f.read()
+                    with open(os.path.join(out, board + ".review.html"), encoding="utf-8") as f:
+                        outputs.append((text, f.read()))
+                record = json.loads(outputs[0][0])
+                self.assertEqual(record, json.loads(outputs[1][0]))
+                self.assertEqual(outputs[0], outputs[1])
+                self.assertEqual(schema_errors(record, SCHEMA), [])
+                self.assertEqual((record["result"]["kicad_open"], record["drc"]["new"]), (open_connections, []))
 
 
 if __name__ == "__main__":
