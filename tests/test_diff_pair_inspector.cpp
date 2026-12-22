@@ -1406,3 +1406,46 @@ TEST_CASE("CLI --inspect-diff-pair is strictly read-only and emits versioned JSO
         CHECK(read_file(pcb_path) == pcb_bytes);
     }
 }
+
+TEST_CASE("The impedance model uses the pair gap only where the legs are coupled", "[diff_pair_inspector][item220]") {
+    BoardBuilder b;
+    DiffPairIntent intent;
+    intent.name = "LAUNCH";
+    intent.net_p = "LAUNCH_P";
+    intent.net_n = "LAUNCH_N";
+    intent.preferred_width_um = 200.0;
+    intent.preferred_gap_um = 200.0;
+    b.props.push_back(encode_pair_intent_property(intent));
+    b.pads = {
+        {"U1", "1", 5.0, 8.0, "F.Cu", "LAUNCH_P", std::nullopt, std::nullopt},
+        {"U1", "2", 7.0, 8.4, "F.Cu", "LAUNCH_N", std::nullopt, std::nullopt},
+        {"J1", "1", 25.0, 8.0, "F.Cu", "LAUNCH_P", std::nullopt, std::nullopt},
+        {"J1", "2", 25.0, 8.4, "F.Cu", "LAUNCH_N", std::nullopt, std::nullopt},
+    };
+    // The first 2 mm of P has no mate.
+    b.segs = {
+        {5.0, 8.0, 25.0, 8.0, 0.20, "F.Cu", "LAUNCH_P"},
+        {7.0, 8.4, 25.0, 8.4, 0.20, "F.Cu", "LAUNCH_N"},
+    };
+    const DiffPairInspectReport rep = inspect_diff_pair_by_name(read_kicad_pcb(b.build()), "LAUNCH");
+    REQUIRE(rep.geometry_complete);
+
+    int coupled = 0;
+    int uncoupled = 0;
+    for (const auto& s : rep.impedance_samples) {
+        REQUIRE(s.available);
+        REQUIRE(s.z0_ohm.has_value());
+        REQUIRE(s.z_diff_ohm.has_value());
+        if (s.coupled) {
+            ++coupled;
+            REQUIRE(s.gap_um.has_value());
+            CHECK(*s.gap_um == Approx(200.0));
+            CHECK(*s.z_diff_ohm < 1.95 * *s.z0_ohm);
+        } else {
+            ++uncoupled;
+            CHECK(*s.z_diff_ohm == Approx(2.0 * *s.z0_ohm));
+        }
+    }
+    CHECK(coupled > 0);
+    CHECK(uncoupled > 0);
+}

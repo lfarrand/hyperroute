@@ -2935,3 +2935,47 @@ TEST_CASE("escape lanes: PR #223 round-4 via-span regressions", "[escape_lanes][
         check_all_routed_connected(b, r);
     }
 }
+
+TEST_CASE("escape lanes: outer-ring BGA pads use their own layer or a preferred layer without a via",
+          "[escape_lanes][item220]") {
+    BgaFixtureSpec spec;
+    spec.n = 4;
+    spec.layers = 4;
+    spec.board_w = 24000.0;
+    spec.board_h = 24000.0;
+    std::string dsn = make_bga_dsn(spec);
+    // One perimeter ball is a through-hole pad. The other balls are F.Cu pads.
+    const std::string needle = "(pin BGAPad R0C0 ";
+    const std::size_t pos = dsn.find(needle);
+    REQUIRE(pos != std::string::npos);
+    dsn.replace(pos, needle.size(), "(pin TPPad R0C0 ");
+    const Board b = read_dsn(dsn);
+
+    RouterOptions opt;
+    opt.edge_clearance_um = 300.0;
+    opt.grid_um = 100.0;
+    opt.escape_lanes = true;
+    const EscapeLanePlan plan = plan_directional_escape_lanes(b, opt);
+
+    int smd = 0;
+    int tht = 0;
+    for (const auto& lane : plan.lanes) {
+        if (lane.ring != 0 || lane.has_via) continue;
+        CHECK(lane.escape_layer == lane.pad_layer);
+        std::set<int> copper;
+        for (const auto& cs : b.pads[static_cast<std::size_t>(lane.pad_index)].copper) copper.insert(cs.layer);
+        if (copper == std::set<int>{0}) {
+            ++smd;
+            CHECK(lane.pad_layer == 0);
+        } else {
+            ++tht;
+            const int dx = lane.side == 0 ? 1 : lane.side == 1 ? -1 : 0;
+            const int dy = lane.side == 2 ? 1 : lane.side == 3 ? -1 : 0;
+            const std::vector<int> preferred = preferred_signal_layers(b, dx, dy);
+            REQUIRE_FALSE(preferred.empty());
+            CHECK(lane.pad_layer == preferred.front());
+        }
+    }
+    CHECK(smd == 11);
+    CHECK(tht == 1);
+}

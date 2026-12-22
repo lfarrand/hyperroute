@@ -305,6 +305,12 @@ if(KR_BUILD_TESTS OR KR_FUZZ)
   add_executable(fuzz_kicad_pcb fuzz/fuzz_kicad_pcb.cpp)
   target_link_libraries(fuzz_kicad_pcb PRIVATE kr_core)
 endif()
+if(KR_BUILD_TESTS AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  # The DSN harness links with Clang's libFuzzer only. Compile it with GCC, so that its
+  # diagnostics are seen (plan item 220).
+  add_library(fuzz_dsn_compile OBJECT fuzz/fuzz_dsn.cpp)
+  target_link_libraries(fuzz_dsn_compile PRIVATE kr_core)
+endif()
 
 if(KR_BUILD_TESTS)
   enable_testing()
