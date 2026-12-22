@@ -1601,6 +1601,13 @@ void GridRouter::run_global_route(const std::vector<int>& order) {
         g_order.push_back(gi);
     }
 
+    // A forced seam waypoint changes congestion for unrelated nets. Keep the coarse
+    // paths and their replans unchanged. Use the portals for open connections only.
+    if (opt_.rnd_decompose) {
+        ensure_rnd_decomp();
+        phase_open_.rnd_regions = rnd_decomp_.tree.leaf_count;
+        phase_open_.rnd_portals_placed = static_cast<int>(rnd_decomp_.portals.size());
+    }
     const long long gexp = global_router_.route_all(global_inputs_, g_order, 10, [this]() { return out_of_time(); });
     global_congested_ = global_router_.congested_cells();
     ctx_[0].coarse_expansions += gexp;
@@ -3428,6 +3435,14 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
         phase("via renegotiate");
         soft_via_renegotiate(res, order);
         check_maps();
+    }
+    if (opt_.rnd_decompose && rnd_decomp_.activated && !check_live_stop() && !out_of_time()) {
+        phase("RND portal joins");
+        const int gained = repair_rnd_fragments(active_recovery_order());
+        if (gained > 0) {
+            note(res, "RND portal joins added " + std::to_string(gained) + " connections");
+            check_maps();
+        }
     }
     // After clean-up's second chance, so its gains are counted too.
     if (t.penalised_wins > 0)

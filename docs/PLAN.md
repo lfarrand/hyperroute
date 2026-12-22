@@ -8407,6 +8407,79 @@ no-go with exclusive M2 PC figures recorded.
 
 **Status:** in progress
 
+**21 December 2026, [PC checks](../bench/sweeps/2026-12-21_item81-pc-functional/README.md) at `82dbb849`.**
+All 29 default sessions matched `ddc12eee` byte for byte.
+The parallel endgame kept 6,745 of 7,523 connections and matched all 1,663 second chance attempts.
+KiCad 10.0.9 found zero new DRC violations in 103 runs.
+
+The synthetic RND sessions matched at 1, 8 and 16 requested threads on each board.
+Portal joins added seven connections on `video-4x` and 48 on `video-8x` with one negotiation pass on the latter.
+The parallel endgame made 667 attempts against 645 with global routing on `video-4x`.
+All five bounded `video-8x` runs made 3,087 attempts each.
+The parallel endgame lost two individual connections on the first board and ten on the second despite gains in both totals.
+The portal joins lost none against the parallel endgame.
+
+Keep both options off by default. Trace the losses and repeat the full `video-8x` comparison.
+The PC was in use. The 1.5× Step M2 test needs an exclusive slot.
+
+**20 December 2026, [PR #297](https://github.com/lfarrand/hyperroute/pull/297) offline audit and fixes (synced with `main` at `e59f0390`).**
+The [offline audit](../bench/sweeps/2026-12-19_mc9-fragment-joins/README.md#offline-audit-and-fixes-20-december-2026)
+found the causes of both open findings and fixed them in `src/router_endgame.cpp`:
+- **Parallel second chance (`1,065` vs `1,116` net attempts on `video-8x`):** `second_chance_parallel`
+  re-queued `keep_clean_part()` partial gains inside pass 2 before later chunks ran, and
+  checked pre-trim bounding-box overlap for retries. Both consumed extra penalised budget
+  and changed downstream attempt counts. The fix checks exact copper conflict (`conflicts_in`)
+  against earlier batch commits before `keep_clean_part()`, re-queues partial gains only in
+  pass 3 on an exact batch conflict, and matches `wide_batch` post-trim box retries. Across
+  a 400-seed contested differential probe (`1` and `2` layers, wide classes, `cleanup` on/off,
+  bounded and unbounded budgets) and a 120-seed paged-scratch probe, `--parallel-endgame`
+  matched default `wide_batch` byte for byte on every board (`0/400` and `0/120` differences).
+- **Portal fragment joins (`0` gains across 580 searches on `video-4x`):** `join_rnd_connection`
+  previously picked static-only seam cells without checking dynamic routed copper, ran under
+  the padded `count_m_` margin map (`exact_hard_ = false`) with `global_on_ = true`, restricted
+  endpoints to single pins, left `cx.route_pad` unreset, and rejected seam-line overlaps. The
+  fix checks dynamic exact clearance with own copper excluded, searches alternate legal signal
+  layers and outward seam shifts up to 16 cells (keeping up to two candidates for single-portal
+  chains), runs with `exact_hard_ = true` and `global_on_ = false`, collects all legal nodes on
+  the already-routed components in each terminal leaf, resets worker state per leg, and erases
+  simple seam-line loops during splicing while preserving all safety checks.
+
+Synthetic Catch2 regression tests in `tests/test_rnd_endgame.cpp` verify both fixes with
+`copper_connected()`, zero `verify_routes()` errors and bit-identical sessions at `1`, `4`,
+`8` and `16` threads (`[rnd_endgame],[rnd_tree],[golden],[cli],[router]`: 344 cases, 110,986
+assertions). Default-mode synthetic boards match `origin/main` (`e59f0390`) byte for byte across
+`1`, `4`, `8` and `16` threads. Changed-line C++ coverage (`llvm-cov-18`) is `371/392` (`94.64%`).
+Keep item 81 `in progress` and both options off by default until the PC runs `video-4x`,
+`video-8x`, all 29 benchmark boards with KiCad 10.0.9 DRC, and exclusive-PC Step M2 timing
+for the `1.5×` kill criterion.
+
+**19 December 2026, [draft #297](https://github.com/lfarrand/hyperroute/pull/297).**
+The [synthetic comparisons](../bench/sweeps/2026-12-17_mc9-wave-losses/split-v91.json)
+show that automatic portal waypoints changed the first global search on `video-4x`.
+[165 nets lost 189 connections and 157 gained 182](../bench/sweeps/2026-12-17_mc9-wave-losses/portal-nets.json).
+The draft keeps the global corridors unchanged. Workers route fragments of an open connection
+in parallel. The router checks the joined path before it keeps the new copper.
+
+In [one synthetic video-4x check](../bench/sweeps/2026-12-19_mc9-fragment-joins/video-4x.json),
+KiCad 10.0.9 confirmed 5,525 of 5,832 connections and zero new violations.
+The first 25 phase counts matched the earlier global control. The endgame counts differed.
+The portal joins added no connections. In the [same-build comparison](../bench/sweeps/2026-12-19_mc9-fragment-joins/README.md#clearance-on-the-saved-paths),
+RND gained seven connections and lost two. The RND session has no copper for
+`T01_/WRFULL` or `T04_/graphic/RESERV1`. Other nets conflict with both control paths.
+These final sessions do not show which search first changed the copper.
+
+On synthetic `video-8x`, the [saved reports](../bench/sweeps/2026-12-19_mc9-fragment-joins/README.md) at `62696d29` show 1,227 endgame decisions
+and 545 clean seeds in both runs. The default second chance processed 1,116 net attempts.
+The parallel run processed 1,065. Neither report records a reverse clearance retry.
+The draft fixes a separate error. The workers could retry before the batch finished
+and before the router checked the remaining budget.
+
+Keep item 81 open. Trace the first different copper commit on `video-8x`.
+Trace both losses on synthetic `video-4x` with global routing and RND.
+Repeat the 29 boards and the synthetic checks below.
+The tests on the PC must still establish the connection counts, KiCad 10.0.9 DRC,
+identical sessions at 1, 8 and 16 threads and the 1.5× target.
+
 **18 December 2026, [integration results](../bench/sweeps/2026-12-18_item81-endgame/README.md).**
 All 29 default sessions matched item 98. KiCad 10.0.9 confirmed 6,745 of 7,523 connections
 in `pc/0032` and `krt-boards/0025`. With RND, all 29 boards kept the same counts and
@@ -8478,7 +8551,7 @@ RND sessions matched across 1, 8 and 16 requested threads on each synthetic boar
 The router used at most nine workers on the smaller board and eight on the larger one.
 KiCad 10.0.9 found zero new violations. The quality check still fails.
 The first different commit on synthetic `video-8x` and the cause of the portal losses need further investigation.
-The router does not yet route and join independent copper fragments.
+That build did not route and join independent copper fragments.
 
 **Check against item 97 at `617713f7`.**
 The [repeat at `51cc898c`](../bench/sweeps/2026-12-17_mc9-wave-losses/v97.json) kept all 29 RND sessions from `509c8294`.

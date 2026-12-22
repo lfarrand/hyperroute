@@ -391,7 +391,7 @@ struct RouterOptions {
     LiveViewServer* live_view = nullptr;             // optional externally-owned live viewer bridge
     const LiveViewServer* live_stop_source = nullptr;  // internal: shared pass-boundary stop signal (portfolio)
     // Plan item 81 (Step MC9): opt-in fixed-tree Region-Based Net Decomposition (RND) with
-    // exact-clearance portals guiding coarse global corridors and disjoint regional endgame waves.
+    // checked portals for open connections and disjoint regional endgame waves.
     // Off by default so default routing stays 100% byte-identical.
     bool rnd_decompose = false;
     // Plan item 81 (Step MC9): opt-in deterministic parallel wave execution for endgame

@@ -173,6 +173,11 @@ loop and checks the distance to the return copper and the vias at both ends.
 The [29-board evaluation](bench/sweeps/2026-12-20_item129-bounded-shove/README.md) (`PC in use`, ordinary pages, KiCad `10.0.9`) routed `6,745/7,523` connections against `6,745/7,523` by default (`+0` net, `0` losses, `0/29` new DRC violations, `70` attempts, `0` verified recoveries, `70` rollbacks, `56,074` shove expansions, `29/29` byte-identical `.ses` files; `1t == 4t` verified on `interf_u` and `StickHub`).
 Because `0 < 10`, bounded shove is recorded as not kept for default routing in section 5 of `docs/PLAN.md`, and default routing did not change.
 
+**21 December 2026.** The [item 81 checks](bench/sweeps/2026-12-21_item81-pc-functional/README.md)
+confirmed identical default sessions on 29 boards and zero new DRC violations in 103 runs.
+Portal joins added seven connections on synthetic `video-4x` and 48 on synthetic `video-8x` with one negotiation pass on the latter.
+Item 81 stays in progress for individual net losses, the full `video-8x` check and the exclusive PC test.
+
 **21 December 2026.** [PR #320](https://github.com/lfarrand/hyperroute/pull/320) completes item 138 (`done 2026-12-21`).
 The [route quality report](docs/BENCHMARKS.md#route-quality) compares the router and the original copper by board and net class.
 Item 139 can start.
@@ -259,6 +264,12 @@ Live synthetic tiled `video` checks (`1×` to `16×`, `PC in use`, ordinary page
 Placemate guides manual assembly. [OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) gives the product details.
 The proposed checks cover the parts for each variant, pick-and-place coordinates and access for a vertical tool.
 Item 197 gets a note on polarity evidence. Default routing stays the same.
+
+**20 December 2026.** The [item 81 offline audit](bench/sweeps/2026-12-19_mc9-fragment-joins/README.md#offline-audit-and-fixes-20-december-2026)
+in [PR #297](https://github.com/lfarrand/hyperroute/pull/297) fixed pass-2 partial re-queues
+and pre-trim bounding-box retries in parallel second chance, and updated portal fragment
+joins to check dynamic exact clearance, alternate layers, component endpoints and seam-line
+loops.
 
 **20 December 2026.** [PR #364](https://github.com/lfarrand/hyperroute/pull/364) completes item 188 (`done 2026-12-20`), unblocking item 194.
 HyperRoute adds per-pin loaded power-rail `V_min` sign-off (`V_pin = V_source_min - dV_supply - dV_return`), optional return-net voltage drop, configurable plated-via wall thickness, split-pour series-neck detection, parallel stitching-via cluster ampacity, and high-impedance sense-branch separation with `max_sense_mohm` Kelvin checks in `include/kr/vmin_signoff.hpp` and `src/vmin_signoff.cpp`.
@@ -964,6 +975,11 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
     On synthetic `video-8x`, RND alone lost three against the default with no new DRC violations.
     The parallel endgame alone lost the same three without a region tree or portals.
     RND sessions matched at 1, 8 and 16 requested threads on each synthetic board.
+    The 19 December draft keeps global corridors unchanged. It tries portal joins for open connections.
+    Reverse clearance retries now wait for the previous batch to finish.
+    On [synthetic `video-4x`](bench/sweeps/2026-12-19_mc9-fragment-joins/README.md), KiCad 10.0.9 confirmed 5,525 of 5,832 connections and zero new violations.
+    No portal join added a connection. Against the same build with global routing,
+    RND gained seven connections and lost two. Other nets occupy both lost paths.
     Both switches stay off by default until the quality and speed checks pass.
   - **82 (`MC10`).** [PR #271](https://github.com/lfarrand/hyperroute/pull/271) connects the solver from #229 to `--conflict-repair`. The default stays off. The [29-board check](bench/sweeps/2026-12-18_item82-conflict-repair/README.md) gained two connections. One and eight threads gave identical sessions. KiCad 10.0.9 found zero new DRC violations. Track A needs AMD uProf IBS measurements on the PC in an exclusive slot.
   - **83 (`GPU1`):** Phase 1 (`#230`, S14 batch census & CPU-authoritative MIS engine) merged; Phase 2 RX 9070 XT kernel evaluation follows `MC9` timing.
