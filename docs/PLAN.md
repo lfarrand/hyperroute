@@ -45,6 +45,10 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**22 December 2026, against `main` = `4089c254` ([#369](https://github.com/lfarrand/hyperroute/pull/369)), item 221.**
+[Item 221](#221-check-all-refusal-and-violation-codes-against-the-user-guide) ([PR #412](https://github.com/lfarrand/hyperroute/pull/412)) is `done 2026-12-22`.
+Of **317 items, 175 are done, 23 are in progress, 119 are open and none are blocked**.
+
 **22 December 2026, against `main` = `d7d5d4cd` ([#302](https://github.com/lfarrand/hyperroute/pull/302)), item 118.**
 [Item 118](#118-checked-width-repair-of-kept-copper-without-rerouting---widen-kept) ([PR #369](https://github.com/lfarrand/hyperroute/pull/369)) is `done 2026-12-20`.
 Of **317 items, 174 are done, 23 are in progress, 120 are open and none are blocked**.
@@ -1798,7 +1802,7 @@ item's work can be done on a cloud machine.
 | 218 | Merge the open pull requests in a fixed order | CI, PC, Lee | pull requests, bench records, docs |  | open |
 | 219 | Generate the plan's counts, order and graph from the item table | CI | tools, tests, docs |  | open |
 | 220 | Build with GCC 13 and GCC 14 at `-O3 -Werror` in CI | CI | dru_rules, diff_pair_inspector, escape_lanes, tests, CI |  | open |
-| 221 | Check all refusal and violation codes against the user guide | CI | tools/check_findings.py, input_referee, cross_format, fab_profile_audit, docs |  | open |
+| 221 | Check all refusal and violation codes against the user guide | CI | tools/check_findings.py, input_referee, cross_format, fab_profile_audit, docs |  | done 2026-12-22 |
 | 222 | Count open connections exactly when KiCad truncates its report | CI, VM | tools/kicad_roundtrip.py, tools/kicad_noswig.py, tools/connectivity_score.py, tests |  | open |
 | 223 | Correct two SWIG-free import differences and isolate the reader state | CI, VM | tools/kicad_noswig.py, tests/python |  | open |
 | 224 | Make the route-identity job a required check after 20 green runs | CI, Lee | CI, AGENTS.md | 144 | open |
@@ -1957,8 +1961,8 @@ than a wave has items, take them in the order the wave lists them.
 16. Wave 16 (Phase AC, GPU for each vendor) covers **206**, **207**, **208**, **209**, **210**, **211**, **212**, **213**, **214**, **215**, **216**, **217** and **202**.
     Items 206, 207, 209 and 210 can start now. Item 208 follows 206. Item 211 follows 207. Item 212 follows 206 and 210. Item 213 follows 208, 209 and 210. Item 214 follows 206, 207, 209 and 210. Item 215 follows 207. Item 216 follows 206 and 210. Item 217 follows 210.
     Item 202 follows 83, 84 and 206 to 210.
-17. Wave 17 (Phase AD, merge queue and release) covers **218**, **219**, **220**, **221**, **222**, **223**, **224**, **225** and **226**.
-    Item 224 follows 144. Item 225 follows 135 and 218. Item 226 follows 20, 92, 137, 218 and 225. Items 218, 219, 220, 221, 222 and 223 can start now.
+17. Wave 17 (Phase AD, merge queue and release) covers **218**, **219**, **220**, **222**, **223**, **224**, **225** and **226**. Item 221 is done.
+    Item 224 follows 144. Item 225 follows 135 and 218. Item 226 follows 20, 92, 137, 218 and 225. Items 218, 219, 220, 222 and 223 can start now.
 18. Wave 18 (Phase AE, open boards) covers **227**, **228**, **229**, **230**, **231**, **232**, **233**, **234**, **235**, **236** and **237**.
     Item 228 follows 82. Item 229 follows 227. Item 230 follows 17 and 229. Item 232 follows 81, 95 and 231. Item 233 follows 231. Item 234 follows 231. Item 235 follows 133. Item 237 follows 17. Items 227, 231 and 236 can start now.
 19. Wave 19 (Phase AL, speed and scale) covers **290**, **291**, **292**, **293**, **294**, **295**, **296**, **297** and **298**.
@@ -1978,7 +1982,7 @@ than a wave has items, take them in the order the wave lists them.
 26. Wave 26 (Phase AJ, editor and review) covers **273**, **274**, **275**, **276**, **277**, **278**, **279**, **280** and **281**.
     Item 273 follows 92. Item 274 follows 229. Item 275 follows 92. Item 276 follows 171. Item 278 follows 275. Item 279 follows 273. Item 280 follows 135. Items 277 and 281 can start now.
 27. Wave 27 (Phase AK, evaluation and record) covers **282**, **283**, **284**, **285**, **286**, **287**, **288** and **289**.
-    Item 284 follows 135. Item 285 follows 277. Item 288 follows 221. Item 289 follows 133. Items 282, 283, 286 and 287 can start now.
+    Item 284 follows 135. Item 285 follows 277. Item 289 follows 133. Items 282, 283, 286, 287 and 288 can start now.
 
 
 **The completeness items, in the order to take them** (Lee, 2026-11-22): 14, 15, 36, 37, 38, 39,
@@ -2068,7 +2072,6 @@ flowchart LR
     i218["218 Merge the open pull requests in a fixed order"]
     i219["219 Generate the plan's counts, order and graph from the item table"]
     i220["220 Build with GCC 13 and GCC 14 at -O3 -Werror in CI"]
-    i221["221 Check all refusal and violation codes against the user guide"]
     i222["222 Count open connections exactly when KiCad truncates its report"]
     i223["223 Correct two SWIG-free import differences and isolate the reader state"]
     i224["224 Make the route-identity job a required check after 20 green runs"]
@@ -2279,7 +2282,6 @@ flowchart LR
   i135 --> i280
   i135 --> i284
   i277 --> i285
-  i221 --> i288
   i133 --> i289
   i123 --> i292
   i148 --> i292
@@ -2294,6 +2296,9 @@ flowchart LR
   i96 --> i301
   i137 --> i316
 ```
+
+**22 December 2026, item 221.** The graph now has 142 unfinished items and 100 dependencies after closing item 221 and removing `i221` and `i221 --> i288`. Item 288 can start.
+Of 317 items, 175 are done, 23 are in progress, 119 are open and none are blocked.
 
 **22 December 2026, item 118.** The graph now has 143 unfinished items and 101 dependencies after closing item 118 and removing `i118` and `i17 --> i118`.
 Of 317 items, 174 are done, 23 are in progress, 120 are open and none are blocked.
@@ -2602,7 +2607,7 @@ item 27.
 | circuit protection | `src/kicad_pcb.cpp`, `src/diff_channel_audit.cpp`, `src/board_audit.cpp`, `src/dc_cases.cpp`, `src/vmin_signoff.cpp`, `src/audit_report.cpp`, `tests/` | **203**, **204** | Paths around a switch and pin voltage limits for each power state |
 | bypass capacitor routing | `src/place_route_loop.cpp`, `src/routing_plan.cpp`, `src/router.cpp`, `src/sense_tap.cpp`, `tests/test_sense_tap.cpp` | **205** | Reserve the supply and return paths together |
 | GPU for each vendor | `experiments/native_gpu/`, `src/router.cpp`, `src/router_negotiate.cpp`, `src/power_planes.cpp`, `src/thermal_dc.cpp`, `src/placer.cpp`, `bench/sweeps/` | **206**, **207**, **208**, **209**, **210**, **211**, **212**, **213**, **214**, **215**, **216**, **217** | Count the work on StudyPC. Test the search contract. Then use the best variant of each vendor with the same board bytes. |
-| merge queue and release | `tools/check_findings.py`, `tools/kicad_roundtrip.py`, `tools/kicad_noswig.py`, `tools/connectivity_score.py`, `tests/python/test_briefs.py`, `src/dru_rules.cpp`, `src/diff_pair_inspector.cpp`, `src/escape_lanes.cpp`, `src/input_referee.cpp`, `src/cross_format.cpp`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `docs/USER_GUIDE.md` | **218**, **219**, **220**, **221**, **222**, **223**, **224**, **225**, **226** | Merge the open pull requests, stop the document conflicts and release v0.3. |
+| merge queue and release | `tools/check_findings.py`, `tools/kicad_roundtrip.py`, `tools/kicad_noswig.py`, `tools/connectivity_score.py`, `tests/python/test_briefs.py`, `src/dru_rules.cpp`, `src/diff_pair_inspector.cpp`, `src/escape_lanes.cpp`, `src/input_referee.cpp`, `src/cross_format.cpp`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `docs/USER_GUIDE.md` | **218**, **219**, **220**, **222**, **223**, **224**, **225**, **226** | Merge the open pull requests, stop the document conflicts and release v0.3. |
 | open boards | `tools/gap_report.py`, `tools/compare_routes.py`, `src/unrouted_explain.cpp`, `src/conflict_sat.cpp`, `src/power_planes.cpp`, `src/power_stage_pours.cpp`, `src/router_escape.cpp`, `src/router_repair.cpp`, `src/dsn_reader.cpp`, `src/obstacles.cpp`, `bench/corpus/large/` | **227**, **228**, **229**, **230**, **231**, **232**, **233**, **234**, **235**, **236**, **237** | Find what the model lacks for each open connection. Complete the large boards. |
 | free-angle studies | `src/exact_copper_simd.cpp`, `src/verify.cpp`, `src/smooth.cpp`, `src/router_repair.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `tools/other_routers.py`, `tools/gridless_window_replay.py`, `docs/OTHER_ROUTERS.md`, `docs/TOPOR_COMPARISON.md` | **238**, **239**, **240**, **241**, **242**, **243**, **244**, **245** | Measure if free-angle geometry connects pads that the grid cannot. Build only what the measurement supports. |
 | insulation and high current | `src/dru_rules.cpp`, `src/verify.cpp`, `src/obstacles.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/region_infer.cpp`, `src/thermal_dc.cpp`, `src/commutation_loop.cpp`, `tools/corpus.py`, `bench/corpus/`, `docs/POWER_CURRENT.md` | **246**, **247**, **248**, **249**, **250**, **251**, **252**, **253**, **254**, **255** | Keep air distance and surface distance as two checks. Refuse a pass when an input is unknown. |
@@ -2665,14 +2670,14 @@ The longest chains, which set how soon each gap can close:
 - Circuit protection (Phase AB). Item 203 uses items 186 and 189. Item 204 uses items 117 and 188.
 - Bypass capacitor routing (Phase AB). Item 205 uses items 49, 68 and 194.
 - GPU for each vendor (Phase AC, items 206 to 217). Items 206, 207, 209 and 210 can start now. Item 208 follows 206. Item 211 follows 207. Item 212 follows 206 and 210. Item 213 follows 208, 209 and 210. Item 214 follows 206, 207, 209 and 210. Item 215 follows 207. Item 216 follows 206 and 210. Item 217 follows 210.
-- Merge queue and release (Phase AD, items 218 to 226). Item 224 follows 144. Item 225 follows 135 and 218. Item 226 follows 20, 92, 137, 218 and 225. Items 218, 219, 220, 221, 222 and 223 can start now.
+- Merge queue and release (Phase AD, items 218 to 226). Item 224 follows 144. Item 225 follows 135 and 218. Item 226 follows 20, 92, 137, 218 and 225. Items 218, 219, 220, 222 and 223 can start now.
 - Open boards (Phase AE, items 227 to 237). Item 228 follows 82. Item 229 follows 227. Item 230 follows 17 and 229. Item 232 follows 81, 95 and 231. Item 233 follows 231. Item 234 follows 231. Item 235 follows 133. Item 237 follows 17. Items 227, 231 and 236 can start now.
 - Free-angle studies (Phase AF, items 238 to 245). Item 240 follows 227 and 239. Item 241 follows 240. Item 242 follows 139 and 239. Item 243 follows 242 and 315. Item 244 follows 239. Item 245 follows 131 and 240. Items 238 and 239 can start now.
 - Insulation and high current (Phase AG, items 246 to 255). Item 247 follows 142 and 246. Item 248 follows 247. Item 249 follows 247. Item 250 follows 246. Item 251 follows 247. Item 253 follows 247. Item 254 follows 306. Items 246, 252 and 255 can start now.
 - Pin assignment (Phase AH, items 256 to 262). Item 257 follows 256. Item 258 follows 257. Item 259 follows 256. Item 260 follows 256. Item 261 follows 256. Item 262 follows 258. Item 256 can start now.
 - Manufacture and test (Phase AI, items 263 to 272). Item 263 follows 142. Item 264 follows 263. Item 265 follows 264. Item 269 follows 142. Item 271 follows 263. Items 266, 267, 268, 270 and 272 can start now.
 - Editor and review (Phase AJ, items 273 to 281). Item 273 follows 92. Item 274 follows 229. Item 275 follows 92. Item 276 follows 171. Item 278 follows 275. Item 279 follows 273. Item 280 follows 135. Items 277 and 281 can start now.
-- Evaluation and record (Phase AK, items 282 to 289). Item 284 follows 135. Item 285 follows 277. Item 288 follows 221. Item 289 follows 133. Items 282, 283, 286 and 287 can start now.
+- Evaluation and record (Phase AK, items 282 to 289). Item 284 follows 135. Item 285 follows 277. Item 289 follows 133. Items 282, 283, 286, 287 and 288 can start now.
 - Speed and scale (Phase AL, items 290 to 298). Item 292 follows 123 and 148. Item 293 follows 131 and 231. Item 294 follows 81 and 95. Item 295 follows 92. Item 297 follows 296. Item 298 follows 82. Items 290, 291 and 296 can start now.
 - Placement and physics (Phase AM, items 299 to 308). Item 300 follows 299. Item 301 follows 96. Items 299, 302, 303, 304, 305, 306, 307 and 308 can start now.
 - Inputs and verification (Phase AN, items 309 to 317). Item 316 follows 137. Items 309, 310, 311, 312, 313, 314, 315 and 317 can start now.
@@ -12731,7 +12736,21 @@ No required check uses GCC 13 or GCC 14 at `-O3`.
 
 ### 221. Check all refusal and violation codes against the user guide
 
-**Status:** open
+**Status:** done 2026-12-22
+
+**Result.** [PR #412](https://github.com/lfarrand/hyperroute/pull/412) adds 73 rows to the [reference](USER_GUIDE.md#finding-and-refusal-codes). The table has 268 codes.
+- 24 `referee.*` codes, seven `ses.*` codes and four hole-to-copper codes.
+- Codes that this item did not name: five `vmin.*` codes, 22 differential pair and channel findings, seven
+  requirements of the place-and-route loop, three assembly findings and `GateLoopHazard`.
+
+Each of these families, except `GateLoopHazard`, has one function that returns the name. The report text did not change.
+`tools/check_findings.py` now reads `src` and `include`, and gives the file of each code that has no row.
+It finds a code in a name function, a code field, the `kind` of a finding or the first field of a record.
+It also finds each literal with the prefix of a known family.
+
+**Limits.** Families that had rows before this item keep their direct literals, for example `preflight.*` and
+the via span codes. The check reads these literals. A new family without a prefix, in a new type of expression,
+can still pass the check. The `reason` and `status` fields are explanations and have no rows.
 
 **Why.** `tools/check_findings.py` finds codes in known emitter patterns only.
 It does not read the `referee.*` codes of `src/input_referee.cpp`, the seven `ses.*` codes of `src/cross_format.cpp` or the four hole-to-copper profile codes.

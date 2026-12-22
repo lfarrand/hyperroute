@@ -1727,7 +1727,7 @@ or `status` field is an explanation and has no row.
 | `GateLoopHazard` | A gate drive path and its return path do not obey the loop limits. | Loop area, separation, layers and distance to the return vias. | Route the return next to the gate path and add return vias at the two ends. |
 | `solder-heat-near` | A small surface mount part is too close to a pad with a large thermal mass. | Distance between the pad edges against the limit. | Move the small part away from the large pad. |
 | `hole-covered` | A module covers a mounting hole. This is an assembly note and not a failure. | Module courtyard or body against the hole and its margin. | Install the screw before the module, or move the module. |
-| `hole-head-clear` | Copper or a via is in the area of a screw head. | Distance from the hole centre against the screw head clearance. | Move the copper or the via, or use a smaller screw head. |
+| `hole-head-clear` | Copper or a via is in the area of a screw head. | Distance from the hole centre to the edge of the copper against the screw head clearance. | Move the copper or the via, or use a smaller screw head. |
 | `floorplan` | The parts of a floorplan block cannot obey its constraints. | Result of the floorplan check before the first round. | Correct the block that the report names. |
 | `placement_legality` | The placement violates a rule. | Placement checks of the placer and of the KiCad board. | Correct the part or the constraint that the detail gives. |
 | `unrouted_connection` | One or more connections are open after the last round. | Number of open connections. | Examine the open connections, then change the placement or permit more rounds. |
