@@ -50,7 +50,7 @@ This revision compares the plan with `main` and with the open pull requests.
 Sixteen items move from `open` to `in progress`, because each has an open pull request that waits for merge (seven others from the 22 December 2026 snapshot — items 109, 119, 128, 143, 181, 183 and 185 — plus #400 and #402 merged first and keep their status).
 One hundred new items (218 to 317) follow in eleven phases (AD to AN, waves 17 to 27). [Section 1](#2026-12-22-review-of-the-plan-and-the-next-100-items-phases-ad-to-an-items-218-to-317) gives the review and its sources.
 Lee settled decision 49 on 22 December 2026, accepting the studies of Phases AF and AH and items 279 and 280.
-Of **317 items, 172 are done, 25 are in progress, 120 are open and none are blocked**.
+Of **317 items, 172 are done, 26 are in progress, 119 are open and none are blocked**.
 
 **22 December 2026, against `main` = `2c4926b5` ([#355](https://github.com/lfarrand/hyperroute/pull/355)), Phase AC.**
 Lee withdrew the item 19 GPU no-go and settled four questions about GPU work (decisions 44 to 47).
