@@ -81,6 +81,7 @@ TEST_CASE("polygon containment", "[geometry]") {
     std::vector<Vec2> sq{{0, 0}, {2, 0}, {2, 2}, {0, 2}};
     CHECK(point_in_polygon({1, 1}, sq));
     CHECK_FALSE(point_in_polygon({3, 1}, sq));
+    CHECK_FALSE(point_in_polygon({-1, 1}, sq));  // Even number of right-ray crossings stays outside.
     CHECK(dist_point_polyline_closed({1, 3}, sq) == Approx(1));
 }
 
@@ -367,6 +368,9 @@ TEST_CASE("segments_intersect agrees in all eight orders and rejects disjoint bo
     }
     CHECK(hits > 1000);    // the walk reaches both answers
     CHECK(misses > 1000);
+    // Overlapping AABBs where one line straddles the other segment, but the segments do not cross.
+    CHECK_FALSE(segments_intersect({0, 0}, {10, 10}, {1, 9}, {4, 6}));
+    CHECK_FALSE(segments_intersect({1, 9}, {4, 6}, {0, 0}, {10, 10}));
 }
 
 TEST_CASE("a shape at an absurd coordinate is still found by the distance functions", "[geometry]") {

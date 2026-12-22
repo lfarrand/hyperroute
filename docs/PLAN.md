@@ -11278,9 +11278,59 @@ The [first replay](../fuzz/native-board-2026-12-19.txt) covered the 29 public bo
 
 **Status:** in progress
 
-**22 December 2026.** [PR #326](https://github.com/lfarrand/hyperroute/pull/326) is open and waits for merge. The four `quality.yml` jobs must run on `main`.
+**Why.** At the review, CI ran sanitizers and measured coverage. It had no static analysis, standard library assertions or mutation tests. [REPORT-08](research/parallel-deep-research-2026-12-16/REPORT-08-verification-testing.md), ninth and tenth recommendations. Coverage says a line ran; a surviving mutant says no test would notice if it were wrong.
 
-**Why.** CI builds with the address, undefined-behaviour and thread sanitizers and measures coverage. It runs no static analyser, no build with the standard library's hardening checks, and no mutation testing (searched `.github/workflows/`). [REPORT-08](research/parallel-deep-research-2026-12-16/REPORT-08-verification-testing.md), ninth and tenth recommendations. Coverage says a line ran; a surviving mutant says no test would notice if it were wrong.
+**Implementation, 2026-12-19 (PR #326).** The [Code quality workflow](../.github/workflows/quality.yml)
+adds four optional checks. On a pull request or a push to `main`, download the C++ and Python
+CodeQL reports from the run artifacts. The workflow does not upload findings to code scanning.
+Read the clang-tidy log for changed C++ sources and headers. The hardened job runs the C++ tests
+with libstdc++ assertions. These checks do not change the release build.
+
+On Mondays, only the mutation job runs. Select **Run workflow** to run all four checks.
+[The mutation runner](../tests/mutation.py) builds a temporary copy. It checks three Catch2 cases
+before it changes one expression at a time. The six faults change a projection, a clearance
+comparison, its tolerance and the via distance limit in each of three kernels. The log gives the number of faults
+the tests detected and lists the processor paths that could not run. A surviving fault fails the job.
+Add a test for it or record why the change cannot affect the result. This sample does not measure
+the full test suite.
+
+**Windows check, 2026-12-19.** With MSVC 19.52 and Catch2 3.7.1, the three cases detected
+all six faults. Scalar, AVX2 and AVX-512 all ran. The zero-clearance case alone missed the
+reversed comparison in an initial trial. The sample now checks positive gaps, including gaps
+0.5 nm and 2 nm below the limit. After the run, all five source files matched the original
+Git objects. The three tests passed again after the rebuild.
+
+**Linux and CI check, 2026-12-20.** On PR #326 run `50548227662`, `codeql (c-cpp, manual)`
+passed in about 14 min 7 s, `codeql (python, none)` passed in about 2 min 11 s, and `hardened`
+passed all 1,057 C++ tests in 184.21 s of CTest time. The `clang-tidy` job failed because
+`github.event.before` pointed to an unfetched head commit after a pull request update. The job
+now uses `fetch-depth: 2` and diffs against `HEAD^1`, with an empty-tree fallback for a root
+commit. On native WSL Ubuntu with GCC 13.3.0, `-D_GLIBCXX_ASSERTIONS` and Catch2 3.4.0, Catch2
+returned the failure count instead of `42`. The mutation runner now accepts `42` or
+`min(failures, 255)` for an assertion failure. In native WSL Ubuntu, the hardened build passed
+all 22,526 targeted assertions, the mutation runner detected 6 of 6 faults with 0 survivors and
+0 untested paths, and all five source files matched their original Git hashes after the run.
+
+**Batch 5 audit, 2026-12-20 (PR #326, merged with `main` = `5b77f97a`).** See
+[bench/sweeps/2026-12-20_item146-quality-audit/README.md](../bench/sweeps/2026-12-20_item146-quality-audit/README.md).
+On PR #326 run `50599277547`, `clang-tidy` passed in ~32 s, `codeql (python, none)` passed in ~2 min,
+`codeql (c-cpp, manual)` passed (SARIF artifact `17355263108`), and `hardened` passed all 1,057 C++
+tests (`222.48 s` CTest). `.clang-tidy` now restricts `HeaderFilterRegex` to
+`(^|/)(include/kr/|src/[^/]+\.hpp$|tests/[^/]+\.hpp$)` so fetched Catch2 headers in
+`build/_deps/catch2-src/src/` do not emit third-party warnings. A local `clang-tidy-18` audit of
+24 C++ files found 0 errors, 0 warnings on the 5 core kernels and PR #326 test files, and 9 benign
+informational warnings on newly merged modules (documented in the audit report). In native WSL Ubuntu
+with GCC 13.3.0 and `-D_GLIBCXX_ASSERTIONS`, 243 Catch2 test cases (`1,557,409` assertions) across
+the core kernels and newly merged Batch 1–4 modules passed with 0 assertion failures. The mutation
+runner (`tests/mutation.py`) now covers 9 faults across `src/geometry.cpp` (3), `src/verify.cpp` (3),
+and the scalar, AVX2, and AVX-512 exact-copper kernels (3). Three surviving mutants became regression
+assertions in `tests/test_geometry.cpp` and `tests/test_router.cpp`, and one ray-direction flip
+(`p.x < x` to `p.x > x`) is recorded as equivalent. All 9 of 9 faults are killed with 0 survivors,
+0 untested CPU paths, and bit-identical source restoration (`72.49 s` incremental in WSL `ext4`).
+
+**Still open.** Merge PR #326 to `main`, run all four jobs on `main` (including `workflow_dispatch`
+for `mutation`), inspect both `main` CodeQL SARIF artifacts (`codeql-c-cpp` and `codeql-python`),
+and record the `main` run links and the `mutation` CI duration.
 
 **Do.**
 - Add a CodeQL workflow for C++ and Python, as a report at first.

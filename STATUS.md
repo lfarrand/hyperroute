@@ -18,6 +18,12 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: end counts -->
 
+**20 December 2026.** [PR #326](https://github.com/lfarrand/hyperroute/pull/326) advances item 146 (`in progress`, ready for merge to `main` to run all four checks there).
+`.github/workflows/quality.yml` adds four optional jobs (CodeQL C++/Python SARIF artifacts, `clang-tidy-18` on changed C++ files, GCC `-D_GLIBCXX_ASSERTIONS` hardened tests, and weekly/manual mutation testing) without changing `.github/workflows/ci.yml`'s eight required checks.
+`.clang-tidy` now excludes fetched `build/_deps/catch2-src/src/` headers, and `tests/mutation.py` checks 9 faults across `src/geometry.cpp`, `src/verify.cpp`, and the scalar, AVX2, and AVX-512 exact-copper kernels (`9/9` killed, `0` survivors, `0` untested paths, 3 surviving mutants turned into regression checks in `tests/test_geometry.cpp` and `tests/test_router.cpp`, and 1 equivalent ray-direction mutant documented in [bench/sweeps/2026-12-20_item146-quality-audit/README.md](bench/sweeps/2026-12-20_item146-quality-audit/README.md)).
+In native WSL Ubuntu `ext4`, `clang-tidy-18` audited 24 C++ files (`0` errors, `0` core warnings, `9` documented benign warnings) and GCC `13.3.0` `-D_GLIBCXX_ASSERTIONS` passed `1,557,409` assertions across `243` Catch2 test cases.
+Default routing did not change.
+
 **22 December 2026.** Item 204 is `done 2026-12-22` ([PR #404](https://github.com/lfarrand/hyperroute/pull/404)). The named DC cases of `--dc-cases` accept optional input pin voltage checks for the startup, normal and shutdown states.
 Each check compares the declared input range with a fixed maximum and an offset above the local supply, in integer microvolts.
 Missing data gives `unassessed`, not a pass. The [user guide](docs/USER_GUIDE.md#input-pin-voltage-limits-in-each-power-state) gives the format.
