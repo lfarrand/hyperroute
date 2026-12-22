@@ -1839,7 +1839,7 @@ item's work can be done on a cloud machine.
 | 236 | Remove the local blockers at the 13 pads that have a bare-board exit | VM, PC | router_repair, unrouted_explain |  | open |
 | 237 | Bridge power-pour islands and connect the pour nets | VM, PC | power_planes, power_stage_pours, pour_cost | 17 | open |
 | 238 | Add Topola and GridLess to the other-router benchmark on public boards | VM, PC | tools/other_routers.py, OTHER_ROUTERS, bench history |  | open |
-| 239 | Make the free-angle geometry tests exact and stable in order | CI | exact_copper, verify, tests | 143 | open |
+| 239 | Make the free-angle geometry tests exact and stable in order | CI | exact_geometry, tests | 143 | done 2026-12-22 |
 | 240 | Measure how many open connections a free-angle path can close | CI, PC | tools/gridless_window_replay.py, unrouted_explain, bench sweeps | 227, 239 | open |
 | 241 | Try free-angle repair for one open connection in a bounded window | VM, PC, Lee | router_repair, exact_copper, verify | 240 | open |
 | 242 | Shorten complete routes with a taut path in a rule-aware corridor | VM, PC | smooth, router_cleanup, verify | 139, 239 | open |
@@ -2204,7 +2204,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 238 -->
     - **238** Add Topola and GridLess to the other-router benchmark on public boards.
     <!-- 239 -->
-    - **239** Make the free-angle geometry tests exact and stable in order.
     <!-- 240 -->
     - **240** Measure how many open connections a free-angle path can close (follows 227, 239).
     <!-- 241 -->
@@ -2516,7 +2515,6 @@ flowchart LR
     %% 238
     i238["238 Add Topola and GridLess to the other-router benchmark on public boards"]
     %% 239
-    i239["239 Make the free-angle geometry tests exact and stable in order"]
     %% 240
     i240["240 Measure how many open connections a free-angle path can close"]
     %% 241
@@ -2826,19 +2824,16 @@ flowchart LR
   %% 240 follows 227
   i227 --> i240
   %% 240 follows 239
-  i239 --> i240
   %% 241 follows 240
   i240 --> i241
   %% 242 follows 139
   i139 --> i242
   %% 242 follows 239
-  i239 --> i242
   %% 243 follows 242
   i242 --> i243
   %% 243 follows 315
   i315 --> i243
   %% 244 follows 239
-  i239 --> i244
   %% 245 follows 131
   %% 245 follows 240
   i240 --> i245
@@ -13720,7 +13715,23 @@ The GridLess author reports one board with zero clearance errors and one board w
 
 ### 239. Make the free-angle geometry tests exact and stable in order
 
-**Status:** open
+**Status:** done 2026-12-22
+
+**Result ([PR #408](https://github.com/lfarrand/hyperroute/pull/408)).**
+`include/kr/exact_geometry.hpp` and `src/exact_geometry.cpp` hold three tests on integer coordinates and one order.
+`orientation` gives the side of a line. `crossing` separates no contact, a touch, a crossing and an overlap. `contact` compares the distance from a segment to a point with a radius.
+The tests are correct for every 64-bit coordinate. They have no tolerance and no rounding.
+`order_candidates` sorts by path length, then by the bytes of the net name, then by the points. The length of each segment is rounded down to one unit before the sum. Thus the order does not show which of two paths is shorter if their lengths differ by less than one unit for each segment.
+
+`tests/exact_rational_reference.hpp` solves the same cases with exact fractions and shares no code with the source. The results agree on one million generated cases.
+Five of the eight kinds of case are at or near a limit: almost on one line, one unit from a tangent, an end on a segment, or a coordinate at the 64-bit limits.
+1 and 16 threads give the same bytes. A stored hash makes each platform's `build-test` job check the same bytes.
+Candidates that arrive from 16 threads or from hash tables with three salts give the same bytes too.
+Nine deliberate faults in the source each fail the tests.
+
+No router code uses the new functions yet, so routes do not change. Items 240, 242 and 244 use them.
+The verifier and `kr/geometry.hpp` keep their floating-point tests and tolerances.
+A caller must convert micrometres to integers. A coordinate that is not a whole number of units has a rounding error before these tests start.
 
 **Why.** The report shows that Topola gave different results from one run to the next because of the order in a hash table.
 Item 143 checks clearance at the limit to 1 nm. Free-angle candidates also need exact tests for side, crossing and tangent.
