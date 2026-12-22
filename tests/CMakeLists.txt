@@ -43,6 +43,7 @@ add_executable(kr_tests
   test_audit_report.cpp
   test_rule_coverage.cpp
   test_net_bounds.cpp
+  test_insulation.cpp
   test_router.cpp
   test_ses_writer.cpp
   test_cli.cpp

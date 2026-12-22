@@ -200,6 +200,7 @@ Options:
   --bom-exclude-dnp      omit DNP parts from the two export sets
   --commutation-loops FILE  audit declared switching commutation loops from JSON (implies --audit-board)
   --net-bounds FILE      check the final copper against JSON net limits (implies --audit-board)
+  --insulation-domains FILE  check JSON insulation records between voltage domains (implies --audit-board)
   --report-html FILE     write HTML for --dc-cases or an audit (otherwise implies --audit-board)
   --dc-cases FILE        simulate named loads on --pcb-in and write JSON to --report or stdout
                          (exit 0 on success or 4 for a bad input or failed simulation)
@@ -816,6 +817,11 @@ void print_audit_summary(std::ostream& out,
         const auto& rows = ures.board_audit.net_bounds;
         const auto passed = std::count_if(rows.begin(), rows.end(), [](const auto& row) { return row.passed; });
         out << ", net_bounds_passed=" << passed << "/" << rows.size();
+    }
+    if (const auto& insulation = ures.board_audit.insulation; !insulation.empty()) {
+        out << ", insulation_passed=" << insulation.count(InsulationResult::Pass)
+            << ", insulation_failed=" << insulation.count(InsulationResult::Fail)
+            << ", insulation_unknown=" << insulation.count(InsulationResult::Unknown);
     }
     if (ures.board_audit.pick_and_place) {
         const auto& pos = *ures.board_audit.pick_and_place;
@@ -2401,6 +2407,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     detail::NetScopeFilter protection;
     std::string audit_json_path, report_html_path;
     std::string bounds_path;
+    std::string insulation_path;
     std::string tool_access_path;
     AssemblyVariantOptions assembly;
     std::string bom_path;
@@ -2546,15 +2553,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         constexpr double kMaxLength = 1e6;   // um (1 m)
         constexpr double kMaxCount = 1e6;    // iterations
         constexpr double kMaxSeconds = 1e7;  // ~116 days
-        if (a == "--net-bounds") {
-            if (!bounds_path.empty() || i + 1 >= args.size() || args[i + 1].empty() ||
+        if (a == "--net-bounds" || a == "--insulation-domains") {
+            auto& path = a == "--net-bounds" ? bounds_path : insulation_path;
+            if (!path.empty() || i + 1 >= args.size() || args[i + 1].empty() ||
                 args[i + 1].starts_with("--")) {
-                err << "error: specify one path for --net-bounds\n";
+                err << "error: specify one path for " << a << "\n";
                 return kExitUsage;
             }
             other_options = true;
-            bounds_path = args[++i];
-            list_file_inputs.emplace_back(bounds_path);
+            path = args[++i];
+            list_file_inputs.emplace_back(path);
             audit_board_flag = true;
             continue;
         }
@@ -4103,6 +4111,26 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return fail("input.read", bounds_path, e.what());
         }
     }
+    InsulationSpec insulation;
+    if (!insulation_path.empty()) {
+        if (pcb_in.empty() || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
+            place_mode != PlacementMode::Off || !floorplan_file.empty()) {
+            err << "error: --insulation-domains requires a standalone or post-route audit with --pcb-in\n";
+            return kExitUsage;
+        }
+        if (!check_no_path_alias(insulation_path, "--insulation-domains",
+                                 {pcb_out, output, report, audit_json_path, report_html_path,
+                                  save_plan_file, plan_report_path}, err)) return kExitUsage;
+        try {
+            insulation = parse_insulation_json(read_file(insulation_path));
+        } catch (const std::invalid_argument& e) {
+            err << "error: --insulation-domains '" << insulation_path << "': " << e.what() << "\n";
+            return kExitUsage;
+        } catch (const std::exception& e) {
+            err << "error: --insulation-domains '" << insulation_path << "': " << e.what() << "\n";
+            return fail("input.read", insulation_path, e.what());
+        }
+    }
     std::vector<CommutationLoopSpec> declared_commutation_loops;
     if (!commutation_loops_path.empty()) {
         if (pcb_in.empty() || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
@@ -5264,6 +5292,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (hole_head_clear_mm) uopt.board_audit.assembly_placement.hole_head_clear_mm = *hole_head_clear_mm;
         apply_cli_rule_floors_to_audit(false, design_rules, uopt);
         uopt.board_audit.net_bounds = std::move(net_bounds);
+        uopt.board_audit.insulation = std::move(insulation);
         if (parsed_plan) uopt.board_audit.channels = parsed_plan->channels;
         uopt.board_audit.commutation_loops.declared_loops = std::move(declared_commutation_loops);
 
@@ -6319,6 +6348,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 if (hole_head_clear_mm) uopt.board_audit.assembly_placement.hole_head_clear_mm = *hole_head_clear_mm;
                 apply_cli_rule_floors_to_audit(true, design_rules, uopt);
                 uopt.board_audit.net_bounds = std::move(net_bounds);
+                uopt.board_audit.insulation = std::move(insulation);
                 if (parsed_plan) uopt.board_audit.channels = parsed_plan->channels;
                 uopt.board_audit.commutation_loops.declared_loops = std::move(declared_commutation_loops);
                 if (!res.power_planes.resolved_zone_families.empty()) {

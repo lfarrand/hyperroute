@@ -12,7 +12,7 @@
 #include "strict_json.hpp"
 
 namespace kr {
-namespace {
+namespace detail {
 
 // The JSON reader decodes escapes. Check raw UTF-8 and reject control codes in net names.
 bool valid_name(std::string_view name) {
@@ -33,7 +33,7 @@ bool valid_name(std::string_view name) {
     return true;
 }
 
-}  // namespace
+}  // namespace detail
 
 NetBoundsMap parse_net_bounds_json(std::string_view text) {
     using Kind = detail::JsonValue::Kind;
@@ -48,7 +48,7 @@ NetBoundsMap parse_net_bounds_json(std::string_view text) {
 
     NetBoundsMap bounds;
     for (const auto& [name, entry] : fields.at("nets").obj_val) {
-        if (!valid_name(name)) throw std::invalid_argument("Invalid net name.");
+        if (!detail::valid_name(name)) throw std::invalid_argument("Invalid net name.");
         if (entry.obj_val.empty()) throw std::invalid_argument("Specify a bound for net " + name);
         auto& b = bounds[name];
         for (const auto& [key, value] : entry.obj_val) {
@@ -303,6 +303,10 @@ std::string measure(const KiCadPcb& pcb, const std::string& name, const NetBound
 }
 
 }  // namespace
+
+std::vector<Shape> detail::exact_pad_shapes(const KiCadPad& pad, const KiCadSExpr* node) {
+    return pad_shapes(pad, node);
+}
 
 NetBoundsReport audit_net_bounds(const KiCadPcb& pcb, const NetBoundsMap& bounds) {
     NetBoundsReport report;

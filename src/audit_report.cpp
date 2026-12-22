@@ -1422,6 +1422,15 @@ std::optional<std::string> find_broken_connectivity_pair(const ConnectivityParti
     return std::nullopt;
 }
 
+std::vector<Shape> detail::custom_pad_primitives(const KiCadPad& pad, const KiCadSExpr& node) {
+    KiCadPad bare = pad;
+    bare.size_um = {};  // Omit the anchor.
+    std::vector<Shape> shapes;
+    bool unverified = false;
+    build_exact_pad_shapes(bare, &node, shapes, unverified);
+    return shapes;
+}
+
 int cli_exit_code_for_verdict(const BoardVerdictReport& verdict) {
     switch (verdict.verdict) {
         case BoardVerdict::CompleteClean:
@@ -1691,6 +1700,8 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
                              res.board_audit.sense_tap_audit.total_quiet_violations() +
                              res.board_audit.sense_tap_audit.total_decoupling_failures();
     }
+    vi.insulation_failed = res.board_audit.insulation.count(InsulationResult::Fail);
+    vi.insulation_unknown = res.board_audit.insulation.count(InsulationResult::Unknown);
     if (res.board_audit.si.check_impedance == CheckStatus::Unavailable) {
         vi.checks_not_run.push_back("impedance");
     }
@@ -2107,6 +2118,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
         o << "  \"placement_intent\": " << format_placement_audit_json(res.board_audit.placement_intent) << ",\n";
     if (!res.board_audit.net_bounds.empty())
         o << "  \"net_bounds\": " << format_net_bounds_json(res.board_audit.net_bounds) << ",\n";
+    if (!res.board_audit.insulation.empty())
+        o << "  \"insulation\": " << format_insulation_json(res.board_audit.insulation) << ",\n";
     if (!res.board_audit.vmin_signoff.empty())
         o << "  \"vmin_signoff\": " << format_vmin_signoff_list_json(res.board_audit.vmin_signoff) << ",\n";
     if (!res.board_audit.sense_tap_audit.empty())
@@ -2737,6 +2750,34 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
                   << (check.passed ? "PASS" : "FAIL") << "</td></tr>\n";
             }
             o << "</tbody></table>\n";
+        }
+        o << "</div>\n";
+    }
+
+    if (!res.board_audit.insulation.empty()) {
+        o << "<h2>Insulation requirements</h2>\n<div class=\"panel\">\n"
+          << "<p>The user supplied each value. This check does not certify the board.</p>\n";
+        for (const auto& row : res.board_audit.insulation.pairs) {
+            o << "<h3><code>" << html_escape(row.a) << "</code> / <code>" << html_escape(row.b)
+              << "</code> &mdash; " << insulation_result_name(row.result) << "</h3>\n"
+              << "<table><thead><tr><th>Requirement</th><th>Required (mm)</th><th>Result</th>"
+              << "<th>Code</th><th>Reason</th></tr></thead><tbody>\n";
+            for (const auto& check : row.checks) {
+                o << "<tr><td>" << check.requirement << "</td><td>"
+                  << (check.required_mm ? net_bound_number(check.required_mm) : "Unavailable") << "</td><td>"
+                  << insulation_result_name(check.result) << "</td><td>"
+                  << (check.finding ? insulation_finding_kind_name(*check.finding) : "") << "</td><td>";
+                for (const auto& reason : check.reasons) o << html_escape(reason) << " ";
+                o << "</td></tr>\n";
+            }
+            o << "</tbody></table>\n";
+            for (const auto& record : row.records) {
+                o << "<table><thead><tr><th>Record</th><th>Value</th></tr></thead><tbody>\n";
+                for (const auto& field : insulation_fields(record))
+                    o << "<tr><td>" << field.name << "</td><td>"
+                      << (field.value ? html_escape(*field.value) : "Not supplied") << "</td></tr>\n";
+                o << "</tbody></table>\n";
+            }
         }
         o << "</div>\n";
     }

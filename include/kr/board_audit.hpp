@@ -37,6 +37,7 @@
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/zone_signature.hpp"
+#include "kr/insulation.hpp"
 #include "kr/net_bounds.hpp"
 #include "kr/router.hpp"
 #include "kr/rule_coverage.hpp"
@@ -582,6 +583,8 @@ struct BoardVerdictInput {
     bool strict_escalation_exit = false;  // applies only after the native check passed
     FabRuleCheck rule_checks{};
     std::vector<std::string> checks_not_run;
+    int insulation_failed = 0;   // Domain pairs with a failed requirement.
+    int insulation_unknown = 0;  // Domain pairs without a result.
 };
 
 struct BoardVerdictReport {
@@ -684,6 +687,7 @@ struct BoardAuditOptions {
     CommutationLoopAuditOptions commutation_loops{};
     std::optional<BoardVerdictInput> verdict_input = std::nullopt;
     NetBoundsMap net_bounds{};
+    InsulationSpec insulation{};
     PlacementIntent placement_intent{};
     AssemblyPlacementAuditOptions assembly_placement{};
     double min_inside_radius_um = kDefaultMinInsideRadiusUm;
@@ -714,6 +718,7 @@ struct BoardAuditReport {
     std::vector<GateDecisionRecord> gate_history;
     std::optional<BoardVerdictReport> verdict;
     NetBoundsReport net_bounds;
+    InsulationReport insulation{};
     std::vector<DiffChannelAuditReport> diff_channels;
     PlacementAudit placement_intent;
     AssemblyPlacementAuditReport assembly_placement;
