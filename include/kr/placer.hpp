@@ -111,6 +111,7 @@ struct PlacerPart {
     std::string value;
     Box local_body_um;  // Use the courtyard if there is no fabrication outline.
     Box local_copper_um;  // Use the pin disks if there are no pad dimensions.
+    bool copper_bounds_complete = true;
 };
 
 struct PlacerNet {
@@ -138,6 +139,7 @@ struct PlacerBoard {
     std::vector<PlacerKeepout> keepouts;
     std::vector<PlacerPart> parts;
     std::vector<PlacerNet> nets;
+    bool place_connectors = true;  // Layout reuse has its own pose policy.
 
     Box outline_bbox() const;
     bool has_valid_outline() const;
@@ -172,6 +174,7 @@ struct PlacerOptions {
     bool require_courtyard_in_outline = true;
     bool try_blocker_relocation = true;
     int max_blocker_relocations = 16;
+    double copper_to_edge_um = 500.0;
 
     // Opt-in per-side board utilization gate (62% warn, 95% refuse; Plan item 115).
     bool enable_utilization_gate = false;
@@ -233,6 +236,12 @@ struct FloorplanAdjacency {
     double max_distance_um = 0.0;
 };
 
+struct FloorplanConnector {
+    std::string ref;
+    std::string edge;  // right, top, left, bottom, or none to disable automatic placement
+    std::optional<int> angle_deg;
+};
+
 struct FloorplanPartRule {
     std::string ref;
     std::optional<Vec2> fixed_point_um;
@@ -249,12 +258,13 @@ struct FloorplanSpec {
     std::vector<FloorplanBlock> blocks;
     std::vector<FloorplanKeepAway> keep_away;
     std::vector<FloorplanAdjacency> adjacency;
+    std::vector<FloorplanConnector> connectors;
     std::vector<FloorplanPartRule> part_rules;
     std::vector<FloorplanChannelArray> channel_arrays;
 
     bool empty() const {
         return blocks.empty() && keep_away.empty() && adjacency.empty() &&
-               part_rules.empty() && channel_arrays.empty();
+               connectors.empty() && part_rules.empty() && channel_arrays.empty();
     }
 };
 
@@ -394,6 +404,17 @@ struct PlacerCandidateSummary {
     PlacerRouteScore route_score;
 };
 
+struct ConnectorPlacement {
+    std::string ref;
+    std::string edge;
+    std::string reason;
+    std::string rotation_reason;
+    double angle_deg = 0.0;
+    double gap_um = 0.0;
+};
+
+std::string connector_placements_json(const std::vector<ConnectorPlacement>& decisions);
+
 struct PlacerReport {
     int schema_version = kPlacerReportSchemaVersion;
     bool ok = true;
@@ -425,6 +446,7 @@ struct PlacerReport {
     PlacerLegalityReport legality;
     std::vector<PlacerBlockReport> blocks;
     std::vector<PlacerKeepAwayReport> keep_away;
+    std::vector<ConnectorPlacement> connectors;
     std::vector<PlacerCandidateSummary> candidates;
     std::vector<PlacerBusCrossings> bus_airline_crossings;
     std::vector<PlacerBusSwap> bus_swap_eco;

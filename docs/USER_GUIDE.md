@@ -457,6 +457,71 @@ specify operating power. A part marked DNP adds no device heat. Its copper can s
 produce Joule heat. Temperatures are simulation results. The placement report gives a separate
 comparison with published measurements in `assumptions.validation_comparison`.
 
+## Place connectors at the board edge
+
+Use `--place missing` for unlocked parts that are off the board. Use `--place all`
+to include unlocked parts on the board. Lock each part that must stay in position.
+The placer recognizes J and P references followed by a digit, connector names,
+pin headers and pin sockets. It excludes push-buttons and switches. A vertical
+header keeps its angle and has no automatic edge.
+
+A lock on a group also
+locks the parts in its nested groups. An existing connector can overhang
+the board if its pads are on the board.
+
+Use the optional `connectors` array in a version 1 floorplan to specify an edge.
+For example, save this file and give its path to `--floorplan`.
+
+```json
+{
+  "schema_version": 1,
+  "connectors": [
+    {"ref": "J1", "edge": "left"},
+    {"ref": "J2", "edge": "bottom", "angle_deg": 90},
+    {"ref": "J3", "edge": "none"}
+  ]
+}
+```
+
+Use one entry per reference. Use `right`, `top`, `left` or `bottom` for the board
+edge. Use `none` to disable the rule for that part. An explicit angle of 0, 90,
+180 or 270 degrees takes priority over the automatic turn. Do not use this array
+with `--reuse-layout`.
+
+A `part_rules` entry can specify `board_edge`. The values `east`, `north`, `west`
+and `south` select the right, top, left and bottom edges, respectively.
+The placer checks the edge margin, fixed point and attachment distance for an edge connector.
+If both arrays specify an edge, use the same edge in both arrays.
+
+Without a specified edge, the placer selects the edge nearest the center of the first
+matching region in block name order. It uses the hard fence before the target
+box in that block. Without a region it uses the center of the board bounds.
+Equal distances select right, top, left, then bottom.
+
+Check the selection on
+boards with recesses or curved edges. The search uses the four sides of the
+board bounds and checks the actual outline. An obstructed edge can prevent placement.
+
+The placer compares opposite extensions of the fabrication outline beyond the
+pad bounds. If the outline is missing, it uses the courtyard. The longer extension
+faces out. If there is no unique direction, the part keeps its angle.
+The placer keeps the original side if it permits the outward turn.
+A change of side requires permission from the placer options and the part.
+
+The body can extend past the selected edge. The pad bounds stay at the copper clearance plus
+250 µm. This gap also applies to cutouts. Hard fences and keepouts still apply.
+
+The placer includes pad offsets and the copper shapes that the reader can
+measure. It refuses an edge placement if it cannot bound the copper. Examples
+include trapezoidal pads, layer-specific pad stacks and custom pads with
+arcs. Check the placement violations for the reference and the reason.
+
+Check `rounds[].connectors` in the `--place-report` file. Each decision gives the
+reference, edge, reason, rotation reason, angle and required gap. A vertical
+header has an empty edge and the reason `vertical_header`. Check placement
+legality before you use the board. Each decision gives the requested edge and angle
+even when a part does not fit.
+
 ## Inspect the floorplan before placement
 
 ```bash
@@ -1454,6 +1519,7 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `hard_fence_violation` | Placement violates a mandatory block constraint. | Containment, exclusion or minimum distance between blocks. | Correct the block membership or position. |
 | `locked_part_moved` | A fixed or locked part has moved. | Position, angle and board side against the reference. | Restore the original placement. |
 | `clearance_violation` | Pads on different nets are too close. | Gap between pad edges against the larger net clearance. | Increase the distance between the pads. |
+| `missing_copper` | A movable connector has no copper pads. | Copper pad count for the specified edge rule. | Correct the footprint or set the connector edge to `none`. |
 | `unresolved_ref` | A floorplan reference matches no part. | Exact reference lookup. | Correct the reference designator. |
 | `unresolved_glob` | A reference pattern matches no part. | Number of matching references. | Correct the pattern. |
 | `unresolved_sheet` | A sheet selector matches no part. | Number of parts on the named sheet. | Check the sheet name and membership. |

@@ -1165,6 +1165,227 @@ TEST_CASE("PlaceRouteLoop: placed and routed board exports clean KiCad PCB for l
     }
 }
 
+TEST_CASE("Standalone and threaded placement use the same connector gap",
+          "[connector][place_route_loop]") {
+    TestPartDecl socket;
+    socket.ref = "J1";
+    socket.value = "USB";
+    socket.x_mm = 48;
+    socket.crtyd_hx_mm = 4;
+    TestPartDecl load;
+    load.ref = "R1";
+    load.uuid_num = 2;
+    load.locked = true;
+    load.x_mm = 15;
+    const auto pcb = read_kicad_pcb(make_kicad_board(
+        40, 24, {{1, "+5V_PWR"}, {2, "GND"}}, {socket, load}));
+    PlaceRouteLoopOptions opt;
+    opt.floorplan.connectors.push_back({"J1", "right", 0});
+    opt.router_options.edge_clearance_um = 800;
+    opt.threads = 1;
+    const auto only = run_place_only(pcb, opt);
+    INFO(only.error);
+    REQUIRE(only.ok);
+    REQUIRE(only.placer.report.connectors.size() == 1);
+    CHECK(only.placer.report.connectors.front().gap_um == 1050);
+    CHECK(only.placer.board.parts.front().pos_um.x == Approx(36750));
+    const auto repeated = run_place_only(read_kicad_pcb(only.placed_pcb_text), opt);
+    CHECK(repeated.ok);
+    CHECK(repeated.placed_pcb_text == only.placed_pcb_text);
+    const auto serial = run_place_route_verify_loop(pcb, opt);
+    INFO(format_place_route_loop_json(serial));
+    REQUIRE_FALSE(serial.rounds.empty());
+    REQUIRE(serial.rounds.front().placement_legal);
+    REQUIRE(serial.rounds.front().connectors.size() == 1);
+    CHECK(serial.rounds.front().connectors.front().gap_um == 1050);
+    opt.threads = 4;
+    const auto parallel = run_place_route_verify_loop(pcb, opt);
+    CHECK(format_place_route_loop_json(serial) == format_place_route_loop_json(parallel));
+    CHECK(serial.final_pcb_text == parallel.final_pcb_text);
+}
+
+TEST_CASE("KiCad fabrication outlines select the socket face on either side", "[connector]") {
+    TestPartDecl socket;
+    socket.ref = "J4";
+    socket.value = "USB_C";
+    socket.footprint = "Connector_USB:USB_C_Receptacle";
+    socket.angle_deg = 90;
+    socket.x_mm = 52;
+    socket.pad_w_mm = 1.0;
+    socket.pad_h_mm = 1.4;
+    for (const bool back : {false, true}) {
+        socket.layer = back ? "B.Cu" : "F.Cu";
+        auto text = make_kicad_board(40, 24, {{1, "+5V_PWR"}, {2, "GND"}}, {socket});
+        const auto pos = text.find("(fp_rect");
+        REQUIRE(pos != std::string::npos);
+        text.insert(pos, std::string("(fp_rect (start -2 -1) (end 5 1) (layer \"") +
+                             (back ? "B.Fab" : "F.Fab") + "\"))\n");
+        const auto pcb = read_kicad_pcb(text);
+        const auto input = extract_placement_board(pcb);
+        const auto board = build_placer_board_from_placement(input, pcb);
+        REQUIRE(board.parts.size() == 1);
+        auto dimensions_only = input;
+        for (auto& pad : dimensions_only.parts.front().pads) pad.copper_shapes_world.clear();
+        const auto fallback = build_placer_board_from_placement(dimensions_only, pcb);
+        CHECK(fallback.parts.front().local_copper_um.x0 == Approx(board.parts.front().local_copper_um.x0));
+        CHECK(fallback.parts.front().local_copper_um.y1 == Approx(board.parts.front().local_copper_um.y1));
+        FloorplanSpec fp;
+        fp.connectors.push_back({"J4", "left", std::nullopt});
+        PlacerOptions options;
+        options.mode = PlacerMode::Missing;
+        const auto placed = place_board(board, fp, options);
+        INFO(placed.report.to_json());
+        REQUIRE(placed.ok);
+        CHECK(placed.board.parts.front().angle_deg == 180);
+        CHECK(placed.board.parts.front().pos_um.x == Approx(2850));
+        const auto moves = extract_placement_moves(input, placed.board);
+        REQUIRE(moves.size() == 1);
+        const auto written = apply_placement_moves_to_pcb_text(text, moves);
+        REQUIRE(written.ok);
+        const auto output = extract_placement_board_from_text(written.pcb_text);
+        REQUIRE(check_placement_legality(output).legal);
+        REQUIRE(output.parts.front().pads.size() == 2);
+        CHECK(output.parts.front().pads.back().position_um.x == Approx(1250));
+
+        // Force a side change. The file must keep the same world-space pad positions.
+        auto flip_board = board;
+        flip_board.parts.front().allowed_rotations_deg = {0};
+        options.allow_side_flip = true;
+        const auto flipped = place_board(flip_board, fp, options);
+        REQUIRE(flipped.ok);
+        CHECK(flipped.board.parts.front().side != board.parts.front().side);
+        const auto flip_moves = extract_placement_moves(input, flipped.board);
+        const auto flip_text = apply_placement_moves_to_pcb_text(text, flip_moves);
+        REQUIRE(flip_text.ok);
+        const auto flip_output = extract_placement_board_from_text(flip_text.pcb_text);
+        const auto& after = flip_output.parts.at(0);
+        CHECK(after.side != input.parts.front().side);
+        CHECK(after.pads.at(1).position_um.x == Approx(1250));
+        CHECK(after.body_world.bbox_um.x0 < 0);
+
+        PlaceRouteLoopResult report;
+        report.rounds.emplace_back().connectors = placed.report.connectors;
+        const auto json = format_place_route_loop_json(report);
+        CHECK(json.find(R"("connectors":[{"ref":"J4","edge":"left","reason":"explicit")") !=
+              std::string::npos);
+    }
+}
+
+TEST_CASE("KiCad connector poses respect pad geometry and fixed parts", "[connector]") {
+    TestPartDecl socket;
+    socket.ref = "J1";
+    socket.footprint = "Connector_USB:USB_C_Receptacle";
+    socket.x_mm = 50;
+    socket.angle_deg = 90;
+    socket.pad_w_mm = 1;
+    const std::vector<TestNetDecl> nets{{1, "+5V_PWR"}, {2, "GND"}};
+    FloorplanSpec fp;
+    fp.connectors.push_back({"J1", "left", 0});
+
+    SECTION("The gap starts at the end of a custom pad, including the line width") {
+        for (const auto* side : {"F.Cu", "B.Cu"}) {
+            socket.layer = side;
+            auto text = make_kicad_board(40, 24, nets, {socket});
+            const auto pos = text.find("smd rect");
+            REQUIRE(pos != std::string::npos);
+            text.replace(pos, 8, "smd custom (primitives (gr_line (start 0 0) (end -1 0) (width 0.2)))");
+            const auto pcb = read_kicad_pcb(text);
+            const auto input = extract_placement_board(pcb);
+            const auto result = place_board(build_placer_board_from_placement(input, pcb), fp);
+            REQUIRE(result.ok);
+            const auto moves = extract_placement_moves(input, result.board);
+            const auto written = apply_placement_moves_to_pcb_text(text, moves);
+            REQUIRE(written.ok);
+            const auto output = extract_placement_board_from_text(written.pcb_text);
+            const auto& shapes = output.parts.at(0).pads.at(0).copper_shapes_world;
+            REQUIRE(shapes.size() == 2);
+            CHECK(shapes.front().bbox().x0 == Approx(750));
+        }
+    }
+    SECTION("The anchor cannot stand in for unsupported copper") {
+        for (const auto* pad : {
+                 "smd custom (primitives (gr_arc (start 0 0) (mid -1 1) (end -2 0) (width 0.2)))",
+                 "smd custom (primitives (gr_rect (start -1 -1) (end 0 0) (width 0.2)))",
+                 "smd trapezoid (rect_delta 0 0.4)"}) {
+            CAPTURE(pad);
+            auto text = make_kicad_board(40, 24, nets, {socket});
+            const auto pos = text.find("smd rect");
+            REQUIRE(pos != std::string::npos);
+            text.replace(pos, 8, pad);
+            const auto pcb = read_kicad_pcb(text);
+            const auto board = build_placer_board_from_placement(extract_placement_board(pcb), pcb);
+            const auto result = place_board(board, fp);
+            CHECK_FALSE(result.ok);
+            CHECK_FALSE(result.report.legality.ok);
+            CHECK(result.report.to_json().find("unsupported pad geometry") != std::string::npos);
+            CHECK(result.report.unplaced_parts == std::vector<std::string>{"J1"});
+        }
+    }
+    SECTION("A long pad fits parallel to the edge even if its bounding disk does not") {
+        socket.pad_w_mm = 0.5;
+        socket.pad_h_mm = 3;
+        socket.crtyd_hy_mm = 1.75;
+        const auto pcb = read_kicad_pcb(make_kicad_board(40, 24, nets, {socket}));
+        const auto board = build_placer_board_from_placement(extract_placement_board(pcb), pcb);
+        const auto result = place_board(board, fp);
+        REQUIRE(result.ok);
+        CHECK(result.board.parts.at(0).pos_um.x == Approx(2600));
+        CHECK(classify_movable_parts(result.board, PlacerMode::Missing).empty());
+        PlacerOptions options;
+        options.mode = PlacerMode::Missing;
+        const auto repeated = place_board(result.board, fp, options);
+        CHECK(repeated.ok);
+        CHECK(repeated.report.connectors.empty());
+    }
+    SECTION("The copper offset changes the gap of a through-hole pad") {
+        socket.thru_hole = true;
+        auto text = make_kicad_board(40, 24, nets, {socket});
+        const auto pos = text.find("(drill 0.6)");
+        REQUIRE(pos != std::string::npos);
+        text.insert(pos + 10, " (offset -0.1 0)");
+        const auto pcb = read_kicad_pcb(text);
+        const auto input = extract_placement_board(pcb);
+        const auto result = place_board(build_placer_board_from_placement(input, pcb), fp);
+        REQUIRE(result.ok);
+        CHECK(result.board.parts.at(0).pos_um.x == Approx(2950));
+    }
+    SECTION("A nested group lock takes priority over the explicit rule") {
+        socket.x_mm = 16;
+        const auto pcb = read_kicad_pcb(make_kicad_board(40, 24, nets, {socket}, 0.035, true,
+            "(group \"outer\" (locked yes) (uuid \"outer\") (members \"inner\"))"
+            "(group \"inner\" (uuid \"inner\") (members \"" + make_uuid(socket.uuid_num) + "\"))"));
+        const auto input = extract_placement_board(pcb);
+        CHECK(classify_placement_parts(input, PlacementMode::All).movable_count == 0);
+        const auto board = build_placer_board_from_placement(input, pcb);
+        const auto result = place_board(board, fp);
+        REQUIRE(result.ok);
+        CHECK(result.report.connectors.empty());
+        CHECK(extract_placement_moves(input, result.board).empty());
+    }
+    SECTION("An already placed connector can overhang the edge with all pads on board") {
+        socket.angle_deg = 0;
+        socket.x_mm = 2.4;
+        const auto pcb = read_kicad_pcb(make_kicad_board(40, 24, nets, {socket}));
+        const auto input = extract_placement_board(pcb);
+        const auto board = build_placer_board_from_placement(input, pcb);
+        PlacerOptions options;
+        options.mode = PlacerMode::Missing;
+        const auto result = place_board(board, fp, options);
+        REQUIRE(result.ok);
+        CHECK(result.report.connectors.empty());
+        CHECK(extract_placement_moves(input, result.board).empty());
+    }
+    SECTION("A circular outline cannot give a flat seat at its extreme") {
+        const auto pcb = read_kicad_pcb(make_kicad_board(40, 24, nets, {socket}, 0.035, false,
+            R"((gr_circle (center 12 12) (end 24 12) (layer "Edge.Cuts")))"));
+        const auto board = build_placer_board_from_placement(extract_placement_board(pcb), pcb);
+        REQUIRE(board.has_valid_outline());
+        const auto result = place_board(board, fp);
+        CHECK_FALSE(result.ok);
+        CHECK(result.report.unplaced_parts == std::vector<std::string>{"J1"});
+    }
+}
+
 // ---------------------------------------------------------------------------
 // 11. Item 175: multi-round PlaceRouteLoop preview OFF vs ON comparison
 // ---------------------------------------------------------------------------

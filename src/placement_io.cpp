@@ -493,7 +493,14 @@ void build_courtyard_from_primitives(const std::vector<std::vector<Vec2>>& open_
     }
 }
 
-std::vector<Shape> extract_pad_copper_shapes(const KiCadPad& kpad, const KiCadSExpr* pad_node) {
+std::vector<Shape> extract_pad_copper_shapes(const KiCadPad& kpad, const KiCadSExpr* pad_node,
+                                             bool& bounds_complete) {
+    // The placement reader uses the nominal rectangle for trapezoids and
+    // does not read layer-specific pad stacks. These cannot set an edge gap.
+    bounds_complete = pad_node && !pad_node->find("padstack") && !pad_node->find("rect_delta") &&
+                      (kpad.pad_shape == "circle" || kpad.pad_shape == "oval" ||
+                       kpad.pad_shape == "rect" || kpad.pad_shape == "roundrect" ||
+                       kpad.pad_shape == "custom") && kpad.size_um.x > 0 && kpad.size_um.y > 0;
     std::vector<Shape> shapes;
     if (kpad.pad_shape == "custom" && pad_node) {
         if (const auto* prims = pad_node->find("primitives")) {
@@ -501,11 +508,18 @@ std::vector<Shape> extract_pad_copper_shapes(const KiCadPad& kpad, const KiCadSE
                 const auto& pn = prims->items[i];
                 if (!pn.is_list) continue;
                 const std::string& ph = pn.head();
+                const auto before = shapes.size();
+                // Only gr_line below includes the stroke in the copper shape.
+                const auto* width = pn.find("width");
+                if (pn.find("stroke") || (ph != "gr_line" && width && width->number_at(1) != 0)) {
+                    bounds_complete = false;
+                }
                 auto to_board = [&](Vec2 lp) -> Vec2 {
                     return kpad.position_um + kicad_rotate_vec(lp, kpad.rotation_deg);
                 };
                 if (ph == "gr_poly") {
                     if (const auto* pts = pn.find("pts")) {
+                        if (pts->find("arc")) bounds_complete = false;
                         std::vector<Vec2> ring;
                         for (std::size_t k = 1; k < pts->size(); ++k) {
                             if (pts->items[k].is_list && pts->items[k].head() == "xy") {
@@ -539,6 +553,7 @@ std::vector<Shape> extract_pad_copper_shapes(const KiCadPad& kpad, const KiCadSE
                         shapes.push_back(Shape::capsule(to_board(s), to_board(e), w_um * 0.5));
                     }
                 }
+                if (shapes.size() == before) bounds_complete = false;
             }
         }
     }
@@ -1184,6 +1199,22 @@ bool PlacementBoard::inside_outline(Vec2 p) const {
     return true;
 }
 
+std::set<std::string> PlacementBoard::locked_group_members() const {
+    std::set<std::string> locked;
+    for (const auto& g : groups) {
+        if (g.locked) locked.insert(g.member_uuids.begin(), g.member_uuids.end());
+    }
+    // A group can contain another group.
+    std::size_t count;
+    do {
+        count = locked.size();
+        for (const auto& g : groups) {
+            if (locked.contains(g.uuid)) locked.insert(g.member_uuids.begin(), g.member_uuids.end());
+        }
+    } while (count != locked.size());
+    return locked;
+}
+
 const PlacementPart* PlacementBoard::find_part(std::string_view ref) const {
     for (const auto& p : parts) {
         if (p.reference == ref) return &p;
@@ -1360,7 +1391,7 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
             pp.drill_um = kpad.drill_um;
             pp.zone_connect = kpad.zone_connect;
             pp.copper_layers = kpad.copper_layers;
-            pp.copper_shapes_world = extract_pad_copper_shapes(kpad, matched_ast);
+            pp.copper_shapes_world = extract_pad_copper_shapes(kpad, matched_ast, pp.copper_bounds_complete);
             part.pads.push_back(std::move(pp));
         }
 
@@ -1590,6 +1621,7 @@ PlacementClassificationReport classify_placement_parts(const PlacementBoard& boa
 
     report.ok = true;
     report.parts.reserve(board.parts.size());
+    const auto locked = board.locked_group_members();
 
     for (const auto& part : board.parts) {
         PlacementPartClassification entry;
@@ -1662,7 +1694,7 @@ PlacementClassificationReport classify_placement_parts(const PlacementBoard& boa
             }
         }
 
-        if (part.locked) {
+        if (part.locked || (!part.uuid.empty() && locked.contains(part.uuid))) {
             if (geometrically_off_board) {
                 entry.classification = PlacementClass::LockedOffBoard;
                 entry.reason = "locked off board: " + first_off_reason;

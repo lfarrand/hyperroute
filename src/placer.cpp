@@ -769,7 +769,52 @@ struct CanonicalBlock {
     std::vector<std::uint8_t> is_member;
 };
 
+// Edge indices increase by a quarter turn in the placer's Y-up frame.
+constexpr std::array<std::string_view, 4> kEdges{"right", "top", "left", "bottom"};
+
+constexpr std::array<std::string_view, 4> kMechanicalEdges{"east", "north", "west", "south"};
+
+bool connector_rotation_allowed(const PlacerPart& part, double angle) {
+    if (part.allowed_rotations_deg.empty()) return true;
+    const double turn = normalize_angle_deg(angle);
+    return std::fmod(turn, 90.0) == 0.0 &&
+           std::any_of(part.allowed_rotations_deg.begin(), part.allowed_rotations_deg.end(),
+                       [turn](int r) { return normalize_angle_deg(r) == turn; });
+}
+
+struct ConnectorRule {
+    ConnectorPlacement report;
+    PlacerSide side;
+    bool horizontal = false;
+    double normal_position = 0.0;
+};
+
+Box connector_copper(const PlacerPart& part) {
+    if (!part.local_copper_um.empty()) return part.local_copper_um;
+    Box copper;
+    for (const auto& pin : part.pins) {
+        const Vec2 r{pin.pad_radius_um, pin.pad_radius_um};
+        copper.add(pin.local_pos_um - r);
+        copper.add(pin.local_pos_um + r);
+    }
+    return copper;
+}
+
+// Compare opposite extensions beyond the pad field. A long, centred header
+// has no mating direction. Ignore ties and sub-micrometre drawing noise.
+int mating_face(const Box& body, const Box& copper) {
+    const double dx = std::max(0.0, body.x1 - copper.x1) - std::max(0.0, copper.x0 - body.x0);
+    const double dy = std::max(0.0, body.y1 - copper.y1) - std::max(0.0, copper.y0 - body.y0);
+    if (std::abs(std::abs(dx) - std::abs(dy)) < 1.0) return -1;
+    if (std::abs(dx) > std::abs(dy)) return dx > 0 ? 0 : 2;
+    return dy > 0 ? 1 : 3;
+}
+
 struct CanonicalProblem {
+    std::map<std::size_t, ConnectorRule> connectors;
+    std::set<std::size_t> fixed_connectors;
+    FloorplanSpec connector_constraints;
+    std::map<std::string, std::size_t> constraint_parts;
     std::vector<int> canon_to_orig;
     std::vector<int> orig_to_canon;
     std::vector<std::uint8_t> movable;
@@ -784,6 +829,136 @@ struct CanonicalProblem {
     std::map<std::string, double> clearance;
     double collision_margin = 0.0;
 };
+
+void resolve_connectors(CanonicalProblem& cp, const PlacerBoard& board,
+                        const FloorplanSpec& fp, const PlacerOptions& options,
+                        const std::map<std::string, const PlacerPart*>& originals) {
+    const Box& outline = cp.outline_bbox;
+    for (std::size_t i = 0; i < cp.movable.size(); ++i) {
+        const auto& current = board.parts[static_cast<std::size_t>(cp.canon_to_orig[i])];
+        const auto it = originals.find(current.ref);
+        const auto& part = it == originals.end() ? current : *it->second;
+        const auto intent = std::find_if(fp.connectors.begin(), fp.connectors.end(),
+            [&](const auto& c) { return c.ref == part.ref; });
+        const bool stated = intent != fp.connectors.end();
+        if (stated && intent->edge == "none") continue;
+
+        std::string id;
+        for (char c : part.footprint + " " + part.value) {
+            if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+            if (c != '_' && c != '-' && c != ' ') id += c;
+        }
+        const auto has = [&](std::string_view token) { return id.find(token) != std::string::npos; };
+        const bool header = has("pinheader") || has("pinsocket");
+        const bool named = part.ref.size() > 1 && (part.ref[0] == 'J' || part.ref[0] == 'P') &&
+                           part.ref[1] >= '0' && part.ref[1] <= '9';
+        if (!stated && ((!named && !header && !has("connector")) ||
+                        has("button") || has("push") || has("switch") || has("tactile"))) continue;
+        if (part.pins.empty()) continue;
+
+        if (!cp.movable[i]) {
+            // Decision 35 permits the body of an existing socket to overhang.
+            // Keep the pad, cutout, keepout and collision checks.
+            cp.fixed_connectors.insert(i);
+            continue;
+        }
+
+        ConnectorRule rule{};
+        auto& d = rule.report;
+        d.ref = part.ref;
+        rule.side = part.side;
+        const bool vertical = header && !has("horizontal") && !has("rightangle") && !has("angled");
+        if (vertical && !stated) {
+            d.reason = "vertical_header";
+            d.rotation_reason = "preserve";
+            d.angle_deg = part.angle_deg;
+            cp.connectors.emplace(i, std::move(rule));
+            continue;
+        }
+
+        const auto mechanical = std::find_if(fp.part_rules.begin(), fp.part_rules.end(),
+            [&](const auto& r) {
+                return r.ref == part.ref && !r.board_edge.empty() && r.board_edge != "any";
+            });
+        std::size_t edge = 0;
+        if (stated) {
+            const auto e = std::find(kEdges.begin(), kEdges.end(), intent->edge);
+            if (e == kEdges.end()) continue;  // Invalid specs fail validation.
+            edge = static_cast<std::size_t>(e - kEdges.begin());
+            d.reason = "explicit";
+        } else if (mechanical != fp.part_rules.end()) {
+            const auto e = std::find(kMechanicalEdges.begin(), kMechanicalEdges.end(), mechanical->board_edge);
+            if (e == kMechanicalEdges.end()) continue;
+            edge = static_cast<std::size_t>(e - kMechanicalEdges.begin());
+            d.reason = "part_rule:" + mechanical->board_edge;
+        } else {
+            Vec2 center = cp.outline_centroid;
+            d.reason = "board_center";
+            for (int bi : cp.part_blocks[i]) {
+                const auto& block = fp.blocks[static_cast<std::size_t>(
+                    cp.blocks[static_cast<std::size_t>(bi)].spec_idx)];
+                const auto& region = block.hard_fence_um ? block.hard_fence_um : block.target_box_um;
+                if (!region) continue;
+                center = {(region->x0_um + region->x1_um) / 2, (region->y0_um + region->y1_um) / 2};
+                d.reason = (block.hard_fence_um ? "hard_fence:" : "target_box:") + block.name;
+                break;
+            }
+            const std::array<double, 4> distances{
+                outline.x1 - center.x, outline.y1 - center.y, center.x - outline.x0, center.y - outline.y0};
+            edge = static_cast<std::size_t>(std::min_element(distances.begin(), distances.end()) -
+                                            distances.begin());
+        }
+        d.edge = kEdges[edge];
+        d.gap_um = options.copper_to_edge_um + 250.0;
+        const Box copper = connector_copper(part);
+        const Box& fab = part.local_body_um;
+        const Box& body = (fab.x1 > fab.x0 && fab.y1 > fab.y0) ? fab : part.local_courtyard_um;
+        const int face = mating_face(body, copper);
+        if (stated && intent->angle_deg) {
+            d.angle_deg = *intent->angle_deg;
+            d.rotation_reason = "explicit";
+        } else if (vertical || face < 0) {
+            d.angle_deg = part.angle_deg;
+            d.rotation_reason = vertical ? "vertical_header" : "no_unique_face";
+        } else {
+            // Keep the original side if possible. Mirror local X before rotation.
+            for (PlacerSide side : effective_allowed_sides(part, options)) {
+                const int direction = side == PlacerSide::Back ? (6 - face) % 4 : face;
+                const int angle = 90 * ((static_cast<int>(edge) - direction + 4) % 4);
+                if (side != part.side && !connector_rotation_allowed(part, angle)) continue;
+                rule.side = side;
+                d.angle_deg = angle;
+                if (connector_rotation_allowed(part, angle)) break;
+            }
+            d.rotation_reason = "outward";
+        }
+
+        PlacerPart pose;
+        pose.angle_deg = d.angle_deg;
+        pose.side = rule.side;
+        const Box pads = transform_local_box(pose, copper);
+        rule.horizontal = edge == 1 || edge == 3;
+        const std::array<double, 4> positions{
+            outline.x1 - d.gap_um - pads.x1, outline.y1 - d.gap_um - pads.y1,
+            outline.x0 + d.gap_um - pads.x0, outline.y0 + d.gap_um - pads.y0};
+        rule.normal_position = positions[edge];
+        cp.connectors.emplace(i, std::move(rule));
+    }
+
+    if (fp.part_rules.empty() || cp.connectors.empty()) return;
+    for (std::size_t i = 0; i < cp.canon_to_orig.size(); ++i) {
+        cp.constraint_parts.emplace(board.parts[static_cast<std::size_t>(cp.canon_to_orig[i])].ref, i);
+    }
+    const auto at_edge = [&](const std::string& ref) {
+        const auto idx = cp.constraint_parts.find(ref);
+        if (idx == cp.constraint_parts.end()) return false;
+        const auto it = cp.connectors.find(idx->second);
+        return it != cp.connectors.end() && !it->second.report.edge.empty();
+    };
+    for (const auto& r : fp.part_rules) {
+        if (at_edge(r.ref) || at_edge(r.attach_to_part)) cp.connector_constraints.part_rules.push_back(r);
+    }
+}
 
 CanonicalProblem build_canonical_problem(const PlacerBoard& board, const FloorplanSpec& floorplan,
                                          const PlacerOptions& options,
@@ -803,7 +978,7 @@ CanonicalProblem build_canonical_problem(const PlacerBoard& board, const Floorpl
     }
 
     std::map<std::string, const PlacerPart*> ref_parts;
-    if (options.mode == PlacerMode::Missing && reference_board != nullptr) {
+    if (reference_board != nullptr) {
         for (const auto& rp : reference_board->parts) ref_parts[rp.ref] = &rp;
     }
 
@@ -939,6 +1114,9 @@ CanonicalProblem build_canonical_problem(const PlacerBoard& board, const Floorpl
                                0.5 * (cp.outline_bbox.y0 + cp.outline_bbox.y1)};
         cp.board_span = std::max({1000.0, cp.outline_bbox.x1 - cp.outline_bbox.x0,
                                   cp.outline_bbox.y1 - cp.outline_bbox.y0});
+    }
+    if (board.place_connectors && options.mode != PlacerMode::Off) {
+        resolve_connectors(cp, board, floorplan, options, ref_parts);
     }
     return cp;
 }
@@ -1160,6 +1338,45 @@ Box collision_bounds(const PlacerPart& part) {
     return box;
 }
 
+bool copper_bounds_inside(const PlacerBoard& board, const PlacerPart& part, double gap) {
+    if (!part.copper_bounds_complete) return false;
+    const Box pads = transform_local_box(part, connector_copper(part));
+    if (!box_inside_polygon(pads, board.outline_um, gap)) return false;
+    for (const auto& cut : board.cutouts_um) {
+        if (dist_shape_shape(Shape::polygon(box_to_polygon(pads)), Shape::polygon(cut))
+            < gap - kCoordEps) return false;
+    }
+    return true;
+}
+
+// Use the same check for the slot search, later moves and final verification.
+// Only the selected edge can intersect the courtyard. Keep copper inside the
+// real outline, including where the bounding box spans a recess.
+bool connector_pose_ok(const PlacerBoard& board, const PlacerPart& part,
+                       const ConnectorRule& rule, Box courtyard) {
+    const auto& d = rule.report;
+    if (part.side != rule.side || normalize_angle_deg(part.angle_deg) != normalize_angle_deg(d.angle_deg) ||
+        !connector_rotation_allowed(part, part.angle_deg)) return false;
+    if (d.edge.empty()) return true;
+    const double normal = rule.horizontal ? part.pos_um.y : part.pos_um.x;
+    if (std::abs(normal - rule.normal_position) > kCoordEps) return false;
+    // A mating tongue can extend beyond the courtyard in the fabrication drawing.
+    if (!part.local_body_um.empty()) {
+        const Box body = transform_local_box(part, part.local_body_um);
+        for (const auto& cut : board.cutouts_um) {
+            if (box_intersects_polygon(body, cut)) return false;
+        }
+        courtyard.add(body);
+    }
+    const Box outline = board.outline_bbox();
+    if (d.edge == "right") courtyard.x1 = std::min(courtyard.x1, outline.x1);
+    if (d.edge == "top") courtyard.y1 = std::min(courtyard.y1, outline.y1);
+    if (d.edge == "left") courtyard.x0 = std::max(courtyard.x0, outline.x0);
+    if (d.edge == "bottom") courtyard.y0 = std::max(courtyard.y0, outline.y0);
+    return box_inside_polygon(courtyard, board.outline_um, 0.0) &&
+           copper_bounds_inside(board, part, d.gap_um);
+}
+
 // Single-part exact hard-constraint check against outline, cutouts, keepouts, hard fences,
 // hard keep_away, placed parts' courtyards/keepouts, and inter-net pad clearances.
 bool is_part_pose_legal(const PlacerBoard& board, const FloorplanSpec& floorplan,
@@ -1171,19 +1388,45 @@ bool is_part_pose_legal(const PlacerBoard& board, const FloorplanSpec& floorplan
     const Box cw = placer_part_courtyard_world(part);
     const std::vector<Box> part_kos = placer_part_keepouts_world(part);
 
-    // 1. Pads inside board outline and outside every cutout.
-    for (const auto& pin : part.pins) {
-        const Vec2 wp = placer_part_pin_world(part, pin);
-        if (!pad_inside_polygon(wp, pin.pad_radius_um, board.outline_um)) return false;
-        for (const auto& cut : board.cutouts_um) {
-            if (pad_hits_polygon(wp, pin.pad_radius_um, cut)) return false;
+    // 1. An edge connector uses its copper bounds below. A disk around
+    // a long, narrow pad can cross the edge even when all copper is clear.
+    const auto connector = cp.connectors.find(static_cast<std::size_t>(ci));
+    const bool at_edge = connector != cp.connectors.end() && !connector->second.report.edge.empty();
+    if (!at_edge) {
+        for (const auto& pin : part.pins) {
+            const Vec2 wp = placer_part_pin_world(part, pin);
+            if (!pad_inside_polygon(wp, pin.pad_radius_um, board.outline_um)) return false;
+            for (const auto& cut : board.cutouts_um) {
+                if (pad_hits_polygon(wp, pin.pad_radius_um, cut)) return false;
+            }
         }
     }
 
     // 2. Courtyard inside board outline (unless overhanging connector with pads).
     const double edge_margin = cp.movable[static_cast<std::size_t>(ci)] ? options.outline_margin_um : 0.0;
-    if (!part.allow_body_overhang && (part.pins.empty() || options.require_courtyard_in_outline)) {
+    if (connector != cp.connectors.end() && !connector_pose_ok(board, part, connector->second, cw)) {
+        return false;
+    }
+    if (!at_edge && !part.allow_body_overhang && (part.pins.empty() || options.require_courtyard_in_outline)) {
         if (!box_inside_polygon(cw, board.outline_um, edge_margin)) return false;
+    }
+
+    // An attachment applies as soon as both parts have a pose. Check either
+    // endpoint again on each later move, including blocker relocation.
+    if (!cp.connector_constraints.part_rules.empty()) {
+        FloorplanSpec applicable;
+        for (const auto& r : cp.connector_constraints.part_rules) {
+            if (r.ref != part.ref && r.attach_to_part != part.ref) continue;
+            const auto other = cp.constraint_parts.find(r.ref == part.ref ? r.attach_to_part : r.ref);
+            if (other != cp.constraint_parts.end() && !active_mask[other->second]) {
+                if (r.ref != part.ref) continue;
+                applicable.part_rules.push_back(r);
+                applicable.part_rules.back().attach_to_part.clear();
+            } else {
+                applicable.part_rules.push_back(r);
+            }
+        }
+        if (!applicable.part_rules.empty() && !evaluate_part_floorplan_rules(board, applicable).ok) return false;
     }
 
     // 3. Courtyard clear of cutouts.
@@ -1374,8 +1617,13 @@ LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec&
     const double cw_h = part.local_courtyard_um.y1 - part.local_courtyard_um.y0;
     const double min_dim = std::max(grid, std::min(cw_w, cw_h));
 
+    const auto connector = cp.connectors.find(static_cast<std::size_t>(ci));
     LegalPoseCandidate best;
     auto eval_pose = [&](Vec2 pos, double ang, PlacerSide side) {
+        if (connector != cp.connectors.end()) {
+            ang = connector->second.report.angle_deg;
+            side = connector->second.side;
+        }
         part.pos_um = pos;
         part.angle_deg = ang;
         part.side = side;
@@ -1400,6 +1648,32 @@ LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec&
         snap_to_grid(std::clamp(target_pos.x, bounds.x0, bounds.x1), grid),
         snap_to_grid(std::clamp(target_pos.y, bounds.y0, bounds.y1), grid),
     };
+
+    if (connector != cp.connectors.end() && !connector->second.report.edge.empty()) {
+        if (!part.copper_bounds_complete) return {};
+        // Only the tangent is free. Do not round the copper gap to the placement grid.
+        const auto& rule = connector->second;
+        const double lo = rule.horizontal ? bounds.x0 : bounds.y0;
+        const double hi = rule.horizontal ? bounds.x1 : bounds.y1;
+        // A stated fixed point can fall between grid lines.
+        for (const auto& r : cp.connector_constraints.part_rules) {
+            if (r.ref != part.ref || !r.fixed_point_um) continue;
+            Vec2 pos = *r.fixed_point_um;
+            if (rule.horizontal) pos.y = rule.normal_position;
+            else pos.x = rule.normal_position;
+            eval_pose(pos, rule.report.angle_deg, rule.side);
+        }
+        const double step = std::max(grid, (hi - lo) / 10000.0);
+        for (double t = lo; t <= hi + kCoordEps && t + step > t; t += step) {
+            const Vec2 pos = rule.horizontal ? Vec2{t, rule.normal_position}
+                                             : Vec2{rule.normal_position, t};
+            eval_pose(pos, rule.report.angle_deg, rule.side);
+        }
+        part.pos_um = saved_pos;
+        part.angle_deg = saved_angle;
+        part.side = saved_side;
+        return best;
+    }
 
     // Stage 1: Exact target + expanding spiral search at fine and medium step sizes.
     const double step_fine = std::max(grid, std::round((0.5 * min_dim) / grid) * grid);
@@ -1606,7 +1880,7 @@ bool parse_floorplan_json(std::string_view json_text, FloorplanSpec& out, std::s
     if (!parser.parse(root, err)) return fail("floorplan JSON parse error: " + err);
     if (root.type != JsonVal::Type::Object) return fail("floorplan JSON root must be an object");
     if (!check_allowed_keys(root, {"schema_version", "blocks", "keep_away", "adjacency",
-                                   "part_rules", "channel_arrays"},
+                                   "part_rules", "channel_arrays", "connectors"},
                             "floorplan root", err)) {
         return fail(err);
     }
@@ -1622,6 +1896,30 @@ bool parse_floorplan_json(std::string_view json_text, FloorplanSpec& out, std::s
 
     FloorplanSpec spec;
     spec.schema_version = static_cast<int>(sv->int_val);
+
+    if (const auto* connectors = root.find("connectors")) {
+        if (connectors->type != JsonVal::Type::Array) return fail("'connectors' must be an array");
+        for (const auto& entry : connectors->arr_val) {
+            if (entry.type != JsonVal::Type::Object) return fail("connector must be an object");
+            if (!check_allowed_keys(entry, {"ref", "edge", "angle_deg"}, "connector", err)) {
+                return fail(err);
+            }
+            const auto* ref = entry.find("ref");
+            const auto* edge = entry.find("edge");
+            if (!ref || ref->type != JsonVal::Type::String ||
+                !edge || edge->type != JsonVal::Type::String) {
+                return fail("connector requires string fields 'ref' and 'edge'");
+            }
+            FloorplanConnector c{ref->str_val, edge->str_val, std::nullopt};
+            if (const auto* angle = entry.find("angle_deg")) {
+                if (!angle->is_int || angle->int_val < 0 || angle->int_val > 270) {
+                    return fail("connector angle_deg must be 0, 90, 180 or 270");
+                }
+                c.angle_deg = static_cast<int>(angle->int_val);
+            }
+            spec.connectors.push_back(std::move(c));
+        }
+    }
 
     if (const JsonVal* blocks_v = root.find("blocks")) {
         if (blocks_v->type != JsonVal::Type::Array) {
@@ -2074,6 +2372,19 @@ bool validate_floorplan(const FloorplanSpec& spec, std::string* error) {
         return fail("floorplan schema_version must be " +
                     std::to_string(kPlacerFloorplanSchemaVersion));
     }
+    std::set<std::string> connector_refs;
+    for (const auto& c : spec.connectors) {
+        if (c.ref.empty() || !connector_refs.insert(c.ref).second) {
+            return fail("empty or duplicate connector reference '" + c.ref + "'");
+        }
+        if (c.edge != "none" && std::find(kEdges.begin(), kEdges.end(), c.edge) == kEdges.end()) {
+            return fail("invalid connector edge for '" + c.ref + "'");
+        }
+        if (c.angle_deg && (c.edge == "none" || *c.angle_deg < 0 ||
+                            *c.angle_deg > 270 || *c.angle_deg % 90 != 0)) {
+            return fail("invalid connector angle for '" + c.ref + "'");
+        }
+    }
     std::set<std::string> names;
     for (const auto& blk : spec.blocks) {
         if (blk.name.empty()) return fail("floorplan block has empty name");
@@ -2188,6 +2499,17 @@ FloorplanFeasibilityResult check_floorplan_feasibility(const PlacerBoard& board,
         ref_to_idx[board.parts[static_cast<std::size_t>(i)].ref] = i;
     }
 
+    for (const auto& c : spec.connectors) {
+        if (!ref_to_idx.contains(c.ref)) {
+            add_diag("unresolved_ref", "", "unknown connector '" + c.ref + "'");
+        } else if (c.edge != "none") {
+            const auto& p = board.parts[static_cast<std::size_t>(ref_to_idx.at(c.ref))];
+            if (!p.locked && p.pins.empty() && (options.mode == PlacerMode::All ||
+                (options.mode == PlacerMode::Missing && !is_part_on_board(board, p)))) {
+                add_diag("missing_copper", "", "connector '" + c.ref + "' has no copper pads");
+            }
+        }
+    }
     std::vector<std::set<std::string>> block_member_sets(spec.blocks.size());
 
     // 1. Resolve part selectors and flag unresolved refs/globs/sheets/groups.
@@ -2427,6 +2749,9 @@ bool validate_placer_board(const PlacerBoard& board, const PlacerOptions& option
     if (!std::isfinite(options.placement_grid_um) || options.placement_grid_um < 0.0) {
         return fail("placement_grid_um must be finite and >= 0");
     }
+    if (!std::isfinite(options.copper_to_edge_um) || options.copper_to_edge_um < 0.0) {
+        return fail("copper_to_edge_um must be finite and >= 0");
+    }
     if (!std::isfinite(options.outline_margin_um) || options.outline_margin_um < 0.0) {
         return fail("outline_margin_um must be finite and >= 0");
     }
@@ -2475,6 +2800,9 @@ bool validate_placer_board(const PlacerBoard& board, const PlacerOptions& option
         if (!is_finite_vec(part.pos_um) || !std::isfinite(part.angle_deg)) {
             return fail("part '" + part.ref + "' has non-finite pose");
         }
+        if (!is_finite_box(part.local_body_um) || !is_finite_box(part.local_copper_um)) {
+            return fail("part '" + part.ref + "' has non-finite body or copper bounds");
+        }
         if (!is_finite_box(part.local_courtyard_um) ||
             part.local_courtyard_um.x1 < part.local_courtyard_um.x0 ||
             part.local_courtyard_um.y1 < part.local_courtyard_um.y0) {
@@ -2522,6 +2850,9 @@ bool is_part_on_board(const PlacerBoard& board, const PlacerPart& part) {
         }
         return true;
     }
+    // Containment of the pad bounds is sufficient even when the disk
+    // approximation of a long pad crosses the edge.
+    if (!part.local_copper_um.empty() && copper_bounds_inside(board, part, 2 * kCoordEps)) return true;
     for (const auto& pin : part.pins) {
         const Vec2 wp = placer_part_pin_world(part, pin);
         if (!pad_inside_polygon(wp, pin.pad_radius_um, board.outline_um)) return false;
@@ -2587,6 +2918,7 @@ void withhold_movable_coordinates(PlacerBoard& board, PlacerMode mode) {
 double compute_weighted_hpwl(const PlacerBoard& board) {
     PlacerOptions dummy_opts;
     FloorplanSpec empty_fp;
+    dummy_opts.mode = PlacerMode::Off;  // HPWL does not use connector rules.
     const CanonicalProblem cp = build_canonical_problem(board, empty_fp, dummy_opts);
     return compute_weighted_hpwl_canon(board, cp);
 }
@@ -2619,6 +2951,13 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
 
     const CanonicalProblem cp = build_canonical_problem(board, floorplan, options, reference_board);
     const int n = static_cast<int>(board.parts.size());
+
+    if (!cp.connector_constraints.part_rules.empty()) {
+        const auto checks = evaluate_part_floorplan_rules(board, cp.connector_constraints);
+        for (const auto& finding : checks.findings) {
+            add_v(PlacerViolationKind::HardFenceViolation, finding.ref, "", finding.detail);
+        }
+    }
 
     // 1. Check locked / fixed parts did not move against reference_board.
     if (reference_board != nullptr) {
@@ -2663,29 +3002,42 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
             board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)])];
         const Box& cw = world_cw[static_cast<std::size_t>(ci)];
 
+        const auto connector = cp.connectors.find(static_cast<std::size_t>(ci));
+        const bool at_edge = connector != cp.connectors.end() && !connector->second.report.edge.empty();
+        const bool fixed_connector = cp.fixed_connectors.contains(static_cast<std::size_t>(ci));
+        const bool fixed_copper_inside = fixed_connector && !part.local_copper_um.empty() &&
+                                         copper_bounds_inside(board, part, 2 * kCoordEps);
         bool pad_oob = false;
         bool pad_cut = false;
-        for (const auto& pin : part.pins) {
-            const Vec2 wp = placer_part_pin_world(part, pin);
-            if (!pad_oob && !pad_inside_polygon(wp, pin.pad_radius_um, board.outline_um)) {
-                pad_oob = true;
-                add_v(PlacerViolationKind::OutOfBounds, part.ref, "",
-                      "pad '" + pin.name + "' of '" + part.ref + "' lies outside board outline");
-            }
-            if (!pad_cut) {
-                for (const auto& cut : board.cutouts_um) {
-                    if (pad_hits_polygon(wp, pin.pad_radius_um, cut)) {
-                        pad_cut = true;
-                        add_v(PlacerViolationKind::CutoutCollision, part.ref, "",
-                              "pad '" + pin.name + "' of '" + part.ref + "' collides with board cutout");
-                        break;
+        if (!at_edge && !fixed_copper_inside) {
+            for (const auto& pin : part.pins) {
+                const Vec2 wp = placer_part_pin_world(part, pin);
+                if (!pad_oob && !pad_inside_polygon(wp, pin.pad_radius_um, board.outline_um)) {
+                    pad_oob = true;
+                    add_v(PlacerViolationKind::OutOfBounds, part.ref, "",
+                          "pad '" + pin.name + "' of '" + part.ref + "' lies outside board outline");
+                }
+                if (!pad_cut) {
+                    for (const auto& cut : board.cutouts_um) {
+                        if (pad_hits_polygon(wp, pin.pad_radius_um, cut)) {
+                            pad_cut = true;
+                            add_v(PlacerViolationKind::CutoutCollision, part.ref, "",
+                                  "pad '" + pin.name + "' of '" + part.ref + "' collides with board cutout");
+                            break;
+                        }
                     }
                 }
             }
         }
         const double edge_margin =
             cp.movable[static_cast<std::size_t>(ci)] ? options.outline_margin_um : 0.0;
-        if (!pad_oob && !part.allow_body_overhang &&
+        if (connector != cp.connectors.end() && !connector_pose_ok(board, part, connector->second, cw)) {
+            add_v(PlacerViolationKind::ClearanceViolation, part.ref, "",
+                  part.copper_bounds_complete
+                      ? "connector violates the required edge, angle or copper clearance"
+                      : "unsupported pad geometry prevents the connector clearance check");
+        }
+        if (!pad_oob && !at_edge && !fixed_connector && !part.allow_body_overhang &&
             (part.pins.empty() || options.require_courtyard_in_outline)) {
             if (!box_inside_polygon(cw, board.outline_um, edge_margin)) {
                 add_v(PlacerViolationKind::OutOfBounds, part.ref, "",
@@ -3579,7 +3931,7 @@ bool legalize_placement_impl(PlacerBoard& board, const FloorplanSpec& floorplan,
     }
     if (out_resolved_arrays) *out_resolved_arrays = resolved_arrays;
 
-    // Priority order: hard-fenced parts first, then largest courtyard area first, then refdes.
+    // Place hard-fenced parts first, then edge connectors, then use area and reference.
     auto is_hard_fenced = [&](int ci) {
         for (int bi : cp.part_blocks[static_cast<std::size_t>(ci)]) {
             const auto& blk = floorplan.blocks[static_cast<std::size_t>(
@@ -3598,6 +3950,11 @@ bool legalize_placement_impl(PlacerBoard& board, const FloorplanSpec& floorplan,
         const bool fa = is_hard_fenced(a);
         const bool fb = is_hard_fenced(b);
         if (fa != fb) return fa;
+        const auto edge_a = cp.connectors.find(static_cast<std::size_t>(a));
+        const auto edge_b = cp.connectors.find(static_cast<std::size_t>(b));
+        const bool fixed_a = edge_a != cp.connectors.end() && !edge_a->second.report.edge.empty();
+        const bool fixed_b = edge_b != cp.connectors.end() && !edge_b->second.report.edge.empty();
+        if (fixed_a != fixed_b) return fixed_a;
         const double aa = part_area(a);
         const double ab = part_area(b);
         if (std::abs(aa - ab) > 1e-6) return aa > ab;
@@ -4245,6 +4602,7 @@ PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorpla
     }
 
     const CanonicalProblem cp = build_canonical_problem(board, floorplan, options);
+    for (const auto& entry : cp.connectors) res.report.connectors.push_back(entry.second.report);
     res.report.initial_weighted_hpwl_um = compute_weighted_hpwl_canon(board, cp);
     res.report.initial_objective = evaluate_full_objective(board, floorplan, cp);
 
@@ -4414,6 +4772,25 @@ PlacerResult place_board_with_scorer(const PlacerBoard& board, const FloorplanSp
 
 // --- Deterministic locale-independent JSON report ---
 
+std::string connector_placements_json(const std::vector<ConnectorPlacement>& decisions) {
+    std::ostringstream os;
+    os.imbue(std::locale::classic());
+    os << "[";
+    for (std::size_t i = 0; i < decisions.size(); ++i) {
+        const auto& c = decisions[i];
+        if (i) os << ",";
+        os << "{\"ref\":" << json_escape(c.ref) << ",\"edge\":" << json_escape(c.edge)
+           << ",\"reason\":" << json_escape(c.reason)
+           << ",\"rotation_reason\":" << json_escape(c.rotation_reason) << ",\"angle_deg\":";
+        write_json_double(os, c.angle_deg);
+        os << ",\"gap_um\":";
+        write_json_double(os, c.gap_um);
+        os << "}";
+    }
+    os << "]";
+    return os.str();
+}
+
 std::string PlacerReport::to_json() const {
     std::ostringstream os;
     os.imbue(std::locale::classic());
@@ -4426,6 +4803,7 @@ std::string PlacerReport::to_json() const {
     os << "  \"error\": " << json_escape(error) << ",\n";
     os << "  \"movable_parts\": " << movable_parts << ",\n";
     os << "  \"placed_parts\": " << placed_parts << ",\n";
+    os << "  \"connectors\": " << connector_placements_json(connectors) << ",\n";
     os << "  \"unplaced_parts\": [";
     for (std::size_t i = 0; i < unplaced_parts.size(); ++i) {
         if (i > 0) os << ", ";
