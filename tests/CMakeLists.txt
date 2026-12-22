@@ -110,6 +110,7 @@ add_executable(kr_tests
   test_gpu_mis.cpp
   test_gpu_bga_escape.cpp
   test_checkpoint.cpp
+  test_wave_replay.cpp
   test_thermal_placement.cpp
   test_place_route_loop.cpp
   test_route_connection.cpp

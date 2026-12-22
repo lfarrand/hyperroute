@@ -1040,6 +1040,25 @@ router skipped because they could only fail (each phase's `repeats` in the repor
 that expanded the most nodes, with their net and phase. Both are in the `--report` JSON too
 (`phases`, `work`, `top_searches`). A long run is usually a few nets: the list names them.
 
+`--record-wave FILE` and `--replay-wave FILE` are for the developers of search kernels.
+Negotiation routes the nets in waves. All searches of a wave read the same frozen maps.
+The first command writes the maps, the searches and their results of one wave to a file.
+The second command does the searches of the file again, without a full run, and compares the results:
+
+```
+hyperroute --input board.dsn --output board.ses --record-wave board.hrwave --wave-index 2
+hyperroute --input board.dsn --output board.ses --replay-wave board.hrwave
+```
+
+Wave 1 is the full first pass. Subsequent passes have a maximum of four waves each when no soft
+keep-away rule applies. Use the same DSN file and the same options for the two commands.
+A replay checks this and refuses a file from another board. It checks `--output` but does not write it.
+The file is the same for each thread count and operating system.
+A wave cannot be recorded with `--no-wide-batch`, `--parallel-astar`, `--allow-partial-vias`,
+`--portfolio`, gate loops or a routing plan.
+
+The file contains the routes of the board. Do not publish a wave of a private board.
+
 `--count-cost-first` is a measurement for the router's developers. It counts the legality tests
 the search runs on each neighbouring cell, by kind, and how many of them would be skipped if the
 search first asked whether the neighbour was already reached at no greater cost. It changes no

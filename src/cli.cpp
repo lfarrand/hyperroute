@@ -57,6 +57,7 @@
 #include "kr/unrouted_explain.hpp"
 #include "kr/version.hpp"
 #include "kr/via_spans.hpp"
+#include "kr/wave_replay.hpp"
 #include "kr/widen_kept.hpp"
 #include "doctor.hpp"
 #include "existing.hpp"
@@ -392,6 +393,11 @@ Options:
                          repeatable, or @FILE)
   --drop-dangling        remove existing copper of the nets being routed that no longer reaches a
                          pad, back to the first junction (listed in --report)
+  --record-wave FILE     write the frozen state of one negotiation wave, its searches and their
+                         results to FILE. The routes do not change
+  --wave-index N         which wave to record, from 1 (default 1)
+  --replay-wave FILE     run the searches of a recorded wave again and compare the results. Repeat
+                         the other options of the recorded run. Writes no session or report
   --profile-searches N   list the N searches that expanded the most nodes (stderr and --report;
                          default 0 = off); -v also prints the per-phase profile
   --profile-budget       record the shared expansion pool and per-net admissions in --report
@@ -2418,6 +2424,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string_view reuse_conflict, reuse_duplicate, reuse_missing_path;
     std::optional<ReuseVariant> reuse_variant;
     std::string preroute_file, box_spec;
+    std::string record_wave_file, replay_wave_file;
+    WaveCapture wave_capture;
+    bool wave_index_set = false;
     std::string plan_file, save_plan_file, plan_report_path;
     PlacementMode place_mode = PlacementMode::Off;
     bool place_set = false;
@@ -2662,6 +2671,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             value = args[++i];
             if (a == "--preroute") list_file_inputs.emplace_back(value);
+            continue;
+        }
+        if (a == "--record-wave" || a == "--replay-wave") {
+            auto& value = a == "--record-wave" ? record_wave_file : replay_wave_file;
+            if (!value.empty() || i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with("--")) {
+                err << "error: Specify one file for " << a << ".\n";
+                return kExitUsage;
+            }
+            value = args[++i];
+            if (a == "--replay-wave") list_file_inputs.emplace_back(value);
             continue;
         }
         if (a == "-h" || a == "--help") {
@@ -3574,6 +3593,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.profile_corridors = true;
             continue;
         }
+        if (a == "--wave-index") {
+            if (!need(v, 1, 1000000)) return kExitUsage;
+            wave_capture.wave = static_cast<int>(v);
+            wave_index_set = true;
+            continue;
+        }
         if (a == "--profile-searches") {
             if (!need(v, 0, 10000)) return kExitUsage;
             opt.profile_searches = static_cast<int>(v);
@@ -4035,6 +4060,21 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     if (strict_sizes_set && fab_tier_set) {
         err << "error: --strict-sizes cannot be combined with --fab-tier\n";
         return kExitUsage;
+    }
+    if (wave_index_set && record_wave_file.empty()) {
+        err << "error: --wave-index needs --record-wave.\n";
+        return kExitUsage;
+    }
+    if (!record_wave_file.empty() || !replay_wave_file.empty()) {
+        if (!record_wave_file.empty() && !replay_wave_file.empty()) {
+            err << "error: Use --record-wave or --replay-wave, not both.\n";
+            return kExitUsage;
+        }
+        if (input.empty() || output.empty() || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
+            !floorplan_file.empty() || place_mode != PlacementMode::Off || autoroute || !plan_file.empty()) {
+            err << "error: --record-wave and --replay-wave need a DSN input and a session output, and no routing plan.\n";
+            return kExitUsage;
+        }
     }
     if (pour_layer_cost && (input.empty() || output.empty() || !inspect_diff_pair_name.empty() ||
                             !match_lengths_file.empty() || !floorplan_file.empty() || place_mode != PlacementMode::Off)) {
@@ -5483,12 +5523,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         std::vector<fs::path> forbid_plan_outs = route_protected_inputs;
         forbid_plan_outs.insert(forbid_plan_outs.end(), other_outputs.begin(), other_outputs.end());
         if (!check_no_path_alias(save_plan_file, "--save-plan", forbid_plan_outs, err) ||
-            !check_no_path_alias(plan_report_path, "--plan-report", forbid_plan_outs, err)) {
+            !check_no_path_alias(plan_report_path, "--plan-report", forbid_plan_outs, err) ||
+            !check_no_path_alias(record_wave_file, "--record-wave", forbid_plan_outs, err)) {
             return kExitUsage;
         }
         if (!save_plan_file.empty() && !plan_report_path.empty() &&
             same_file(fs::path(save_plan_file), fs::path(plan_report_path))) {
             err << "error: --save-plan and --plan-report must not name the same file\n";
+            return kExitUsage;
+        }
+        for (const std::string& other : {save_plan_file, plan_report_path}) {
+            if (record_wave_file.empty() || other.empty() || !same_file(fs::path(record_wave_file), fs::path(other))) continue;
+            err << "error: --record-wave must not name the same file as --save-plan or --plan-report\n";
             return kExitUsage;
         }
     }
@@ -5742,6 +5788,30 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::unique_ptr<CheckpointWriter> ckpt;
     RouterOptions route_opt = opt;
     route_opt.initial_session.clear();
+    if (!replay_wave_file.empty()) {
+        try {
+            const WaveRecord wave = decode_wave(read_file(replay_wave_file));
+            const WaveReplay replay = replay_wave(board, route_opt, wave);
+            for (const auto& line : replay.differences) out << line << "\n";
+            if (!replay.grids_match) out << "a map in the file is not the one of the live run\n";
+            out << "wave " << wave.wave << " (pass " << wave.pass + 1 << "): " << replay.searches << " searches, "
+                << replay.expansions << " expansions, " << replay.mismatched << " searches differ\n";
+            return replay.ok() ? kExitOk : kExitError;
+        } catch (const std::exception& e) {
+            err << "error: --replay-wave " << json_str(replay_wave_file) << ": " << e.what() << "\n";
+            return fail("operation.failed", replay_wave_file, e.what());
+        }
+    }
+    if (!record_wave_file.empty()) {
+        wave_capture.sink = [&](const WaveRecord& wave) {
+            if (!write_output(record_wave_file, encode_wave(wave), route_protected_inputs, "wave"))
+                throw std::runtime_error("cannot write the wave file");
+            std::lock_guard<std::mutex> lk(err_mu);
+            err << "wave " << wave.wave << " (pass " << wave.pass + 1 << "): " << wave.searches.size()
+                << " searches recorded\n";
+        };
+        route_opt.wave_capture = &wave_capture;
+    }
     if (opt.checkpoint) {
         std::function<void(const std::string&)> ckpt_info_log;
         if (opt.verbose) {
@@ -6607,6 +6677,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     // Wake any waiting Windows CTRL_CLOSE_EVENT / CTRL_SHUTDOWN_EVENT handler now that
     // all outputs and reports have been flushed to disk.
     notify_stop_flushed();
+    if (!record_wave_file.empty() && !wave_capture.recorded) {
+        err << "error: --record-wave: "
+            << (!wave_capture.error.empty() ? wave_capture.error
+                                            : "the run had " + std::to_string(wave_capture.waves_seen) + " waves, not " +
+                                                  std::to_string(wave_capture.wave))
+            << "\n";
+        return kExitError;
+    }
     if (rule_checks.pending()) return tier_failed ? kExitDrcFailed : kExitPartial;
     // When an audit flag was active in post-route mode, return the unified verdict exit code
     // so CLI exit status matches the emitted JSON/HTML verdict. Legacy runs without audit flags

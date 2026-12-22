@@ -45,6 +45,10 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**22 December 2026, against `main` = `4089c254` ([#369](https://github.com/lfarrand/hyperroute/pull/369)), item 209.**
+[Item 209](#209-record-a-wave-and-replay-it-against-a-kernel) ([PR #406](https://github.com/lfarrand/hyperroute/pull/406)) moves from `open` to `in progress`. The replay on Windows and macOS remains.
+Of **317 items, 174 are done, 24 are in progress, 119 are open and none are blocked**.
+
 **22 December 2026, against `main` = `d7d5d4cd` ([#302](https://github.com/lfarrand/hyperroute/pull/302)), item 118.**
 [Item 118](#118-checked-width-repair-of-kept-copper-without-rerouting---widen-kept) ([PR #369](https://github.com/lfarrand/hyperroute/pull/369)) is `done 2026-12-20`.
 Of **317 items, 174 are done, 23 are in progress, 120 are open and none are blocked**.
@@ -1786,7 +1790,7 @@ item's work can be done on a cloud machine.
 | 206 | Count waves, searches and phase times on StudyPC for GPU work | PC | bench/sweeps, tools, CLI report |  | open |
 | 207 | Search contract: one path for each search, independent of the order of expansion | CI, PC | router search, router negotiation, bench/history, tests |  | open |
 | 208 | Bound tests on the CPU for wave tables and exact distance tables | PC, CI | router search, bench/sweeps, tests | 206 | open |
-| 209 | Record a wave and replay it against a kernel | CI, VM | router negotiation, tools, tests | 185 | open |
+| 209 | Record a wave and replay it against a kernel | CI, VM | router negotiation, tools, tests | 185 | in progress |
 | 210 | GPU capability probe, variant selection and provenance in the report | CI, PC | experiments/native_gpu, CLI report, tests |  | open |
 | 211 | Run the explanation of unrouted pads in the worker pool, then as a GPU batch | CI, PC | router explain, experiments/native_gpu, tests | 207 | open |
 | 212 | Static build and zone raster with exact integers on the GPU | PC, CI | router static build, power_planes, experiments/native_gpu, tests | 206, 210 | open |
@@ -1955,7 +1959,7 @@ than a wave has items, take them in the order the wave lists them.
 14. Wave 14 moved into Wave 16 on 22 December 2026. Item 202 now also follows items 206 to 210.
 15. Wave 15 (Phase AB) covers **203**, **204** and **205**. All three can start independently.
 16. Wave 16 (Phase AC, GPU for each vendor) covers **206**, **207**, **208**, **209**, **210**, **211**, **212**, **213**, **214**, **215**, **216**, **217** and **202**.
-    Items 206, 207, 209 and 210 can start now. Item 208 follows 206. Item 211 follows 207. Item 212 follows 206 and 210. Item 213 follows 208, 209 and 210. Item 214 follows 206, 207, 209 and 210. Item 215 follows 207. Item 216 follows 206 and 210. Item 217 follows 210.
+    Item 209 is in progress. Items 206, 207 and 210 can start now. Item 208 follows 206. Item 211 follows 207. Item 212 follows 206 and 210. Item 213 follows 208, 209 and 210. Item 214 follows 206, 207, 209 and 210. Item 215 follows 207. Item 216 follows 206 and 210. Item 217 follows 210.
     Item 202 follows 83, 84 and 206 to 210.
 17. Wave 17 (Phase AD, merge queue and release) covers **218**, **219**, **220**, **221**, **222**, **223**, **224**, **225** and **226**.
     Item 224 follows 144. Item 225 follows 135 and 218. Item 226 follows 20, 92, 137, 218 and 225. Items 218, 219, 220, 221, 222 and 223 can start now.
@@ -2053,7 +2057,7 @@ flowchart LR
     i206["206 Census on StudyPC for GPU work"]
     i207["207 Search contract on the CPU"]
     i208["208 Bound tests for wave tables and distance tables"]
-    i209["209 Record and replay a wave"]
+    i209["209 Record and replay a wave (in progress)"]
     i210["210 Capability probe, variants and provenance"]
     i211["211 Explain unrouted pads in the pool, then on the GPU"]
     i212["212 Exact static build and zone raster on the GPU"]
@@ -2294,6 +2298,9 @@ flowchart LR
   i96 --> i301
   i137 --> i316
 ```
+
+**22 December 2026, item 209.** Item 209 is in progress. The graph still has 143 unfinished items and 101 dependencies.
+Of 317 items, 174 are done, 24 are in progress, 119 are open and none are blocked.
 
 **22 December 2026, item 118.** The graph now has 143 unfinished items and 101 dependencies after closing item 118 and removing `i118` and `i17 --> i118`.
 Of 317 items, 174 are done, 23 are in progress, 120 are open and none are blocked.
@@ -2664,7 +2671,7 @@ The longest chains, which set how soon each gap can close:
 - Power intent and channels (Phase Z). All items (192 to 198) are done.
 - Circuit protection (Phase AB). Item 203 uses items 186 and 189. Item 204 uses items 117 and 188.
 - Bypass capacitor routing (Phase AB). Item 205 uses items 49, 68 and 194.
-- GPU for each vendor (Phase AC, items 206 to 217). Items 206, 207, 209 and 210 can start now. Item 208 follows 206. Item 211 follows 207. Item 212 follows 206 and 210. Item 213 follows 208, 209 and 210. Item 214 follows 206, 207, 209 and 210. Item 215 follows 207. Item 216 follows 206 and 210. Item 217 follows 210.
+- GPU for each vendor (Phase AC, items 206 to 217). Item 209 is in progress. Items 206, 207 and 210 can start now. Item 208 follows 206. Item 211 follows 207. Item 212 follows 206 and 210. Item 213 follows 208, 209 and 210. Item 214 follows 206, 207, 209 and 210. Item 215 follows 207. Item 216 follows 206 and 210. Item 217 follows 210.
 - Merge queue and release (Phase AD, items 218 to 226). Item 224 follows 144. Item 225 follows 135 and 218. Item 226 follows 20, 92, 137, 218 and 225. Items 218, 219, 220, 221, 222 and 223 can start now.
 - Open boards (Phase AE, items 227 to 237). Item 228 follows 82. Item 229 follows 227. Item 230 follows 17 and 229. Item 232 follows 81, 95 and 231. Item 233 follows 231. Item 234 follows 231. Item 235 follows 133. Item 237 follows 17. Items 227, 231 and 236 can start now.
 - Free-angle studies (Phase AF, items 238 to 245). Item 240 follows 227 and 239. Item 241 follows 240. Item 242 follows 139 and 239. Item 243 follows 242 and 315. Item 244 follows 239. Item 245 follows 131 and 240. Items 238 and 239 can start now.
@@ -12455,7 +12462,30 @@ Stop the distance part if the negotiation expansions do not fall by half. Item 2
 
 ### 209. Record a wave and replay it against a kernel
 
-**Status:** open
+**Status:** in progress
+
+**22 December 2026.** [PR #406](https://github.com/lfarrand/hyperroute/pull/406) has the recorder and the replay. The replay on Windows and macOS remains.
+
+`--record-wave FILE` writes one wave of negotiation, and `--wave-index N` selects the wave.
+The file has the occupancy and history maps, the routes in place, and each search with its path, cost and expansions.
+It has a format version, a checksum and no names. It is the same for each thread count.
+`--replay-wave FILE` builds the static maps again, runs each search on the CPU and compares the results bit for bit.
+The C++ function `replay_wave` also accepts a kernel of class A or of class B.
+It does not use the harness of item 185. That harness runs `gpuroute` as a full external router, and it does not see one search.
+
+These replays on Linux gave the results of the live run, with 1 thread and with 4 threads. The live runs used 6 threads.
+
+| Board | Wave | Searches | Expansions | Searches that differ |
+|---|---|---|---|---|
+| `polarfire-som` | 1 | 1,688 | 307,352,093 | 0 |
+| `polarfire-som` | 6 | 925 | 22,696,516 | 0 |
+| `lpddr4-test-board` | 1 | 1,327 | 18,775,969 | 0 |
+| `lpddr4-test-board` | 6 | 769 | 10,001,547 | 0 |
+
+No check replays these boards on Windows and macOS yet. The description of PR #406 has a workflow for it. The login that pushed the pull request cannot add workflow files.
+The main CI records and replays the waves of small test boards on Linux, Windows and macOS.
+The tests change one cell of the file and require a failure. They also change the order of the searches and require the same results.
+Git ignores `*.hrwave` files. A wave of a private board contains its routes, so keep it out of the repository.
 
 **Why.** A kernel needs the input of the live router without a full run.
 A result of class A or B also needs a comparison with the CPU on each device.
