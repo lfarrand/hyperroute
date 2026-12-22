@@ -1,8 +1,12 @@
 # HyperRoute: status
 
-**2026-12-22, after [#302](https://github.com/lfarrand/hyperroute/pull/302) (`d7d5d4cd`), Phase AO.**
-The [plan](docs/PLAN.md#4-the-items) has **173 completed items out of 320**.
-Of the remaining 147, 24 are in progress, 123 are open and none are blocked.
+**2026-12-22, after [#302](https://github.com/lfarrand/hyperroute/pull/302) (`d7d5d4cd`), Phases AO and AP.**
+The [plan](docs/PLAN.md#4-the-items) has **173 completed items out of 323**.
+Of the remaining 150, 24 are in progress, 126 are open and none are blocked.
+
+**22 December 2026.** The [pcb-diff-action review](docs/research/pcb-diff-action-2026-12-22/NOTES.md) adds items 321 to 323.
+They cover board changes that our comparison does not show, divided tracks and pictures for a route change.
+No route or benchmark changed.
 
 **22 December 2026.** The [Copperweft source review](docs/research/copperweft-2026-12-22/NOTES.md) adds items 318 to 320.
 They cover a copper bridge between two pins without a net, paths between grid rows and the identity of copper after a reload.
@@ -886,8 +890,8 @@ are not done.
 
 ## Order of work
 
-The plan's section 4 gives the reasons and dependencies. 147 items remain
-(`24` in progress, `123` open, `0` blocked).
+The plan's section 4 gives the reasons and dependencies. 150 items remain
+(`24` in progress, `126` open, `0` blocked).
 
 1. Wave 1 covers **17** (`W5` can use the MPS trials), **41** (`C10` / `C11`), **81** (`MC9` synthetic losses, fragment joins and timing), and **82** (`MC10` Track A IBS measurements).
 2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements) and **84** (`GPU2` synthetic screen complete, MPS evaluation remains).
@@ -931,6 +935,8 @@ The plan's section 4 gives the reasons and dependencies. 147 items remain
     Item 284 follows 135. Item 285 follows 277. Item 288 follows 221. Item 289 follows 133. Items 282, 283, 286 and 287 can start now.
 28. Wave 28 (Phase AO, Copperweft) covers **318**, **319** and **320**.
     Item 318 follows 190, which is complete. Item 319 follows 240. Item 320 follows 276.
+29. Wave 29 (Phase AP, board comparison) covers **321**, **322** and **323**.
+    Item 321 can start now. Items 322 and 323 follow 321.
 
 Items 14, 15, 36, 37, 38, 39, 40 and 53 are complete. Item 41 is in progress.
 KiCad counts 2,805 of 2,835 connections in `pc/0035`. Five of the eight demos are complete.
@@ -965,7 +971,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Test local blockers on the 13 pads where the audit found a full-width exit only without the saved copper.
   - **Open pull requests waiting for merge (15 items):** `92` ([#387](https://github.com/lfarrand/hyperroute/pull/387)), `95` ([#382](https://github.com/lfarrand/hyperroute/pull/382)), `118` ([#369](https://github.com/lfarrand/hyperroute/pull/369)), `123` ([#317](https://github.com/lfarrand/hyperroute/pull/317)), `131` ([#360](https://github.com/lfarrand/hyperroute/pull/360)), `133` ([#319](https://github.com/lfarrand/hyperroute/pull/319)), `135` ([#384](https://github.com/lfarrand/hyperroute/pull/384)), `137` ([#393](https://github.com/lfarrand/hyperroute/pull/393)), `139` ([#385](https://github.com/lfarrand/hyperroute/pull/385)), `142` ([#324](https://github.com/lfarrand/hyperroute/pull/324)), `144` ([#325](https://github.com/lfarrand/hyperroute/pull/325)), `146` ([#326](https://github.com/lfarrand/hyperroute/pull/326)), `148` ([#327](https://github.com/lfarrand/hyperroute/pull/327)), `149` ([#383](https://github.com/lfarrand/hyperroute/pull/383)) and `171` ([#336](https://github.com/lfarrand/hyperroute/pull/336)).
     The [plan review](docs/PLAN.md#2026-12-22-review-of-the-plan-and-the-next-100-items-phases-ad-to-an-items-218-to-317) gives the state of each pull request and what remains. Item 218 gives the merge order.
-- **Open (123 plan items, `20, 162, 177, 179, 202–320`)**
+- **Open (126 plan items, `20, 162, 177, 179, 202–323`)**
   - **20 (`V1` / `V2`).** Item 20 needs the live plugin check in item 7 and both release gates at the proposed tag commit.
   - **Decision 42 (`162`).** Use KiCad 11 only for comparison. The migration requires a change to decision 42.
   - **Phase X (`177, 179`).** Items 177 and 179 can use the private boards. They still need independent reference data.
@@ -984,6 +990,7 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **Phase AJ (273 to 281), wave 26.** Let the engineer select the work, see each change and see why a connection stays open.
   - **Phase AK (282 to 289), wave 27.** Publish results that another person can repeat and compare under one referee.
   - **Phase AO (318 to 320), wave 28.** Check N/C pads, measure paths on shifted grids and identify copper after a reload.
+  - **Phase AP (321 to 323), wave 29.** Show each kind of board change, ignore divided tracks and make pictures for a route change.
 - **Blocked (0 plan items).**
 - **Closed `done 2026-12-16` (28 plan items):** `14`/`53` (`#239`), `15` (`#255`), `18` (`#212`), `42` (`#233`), `43` (`#241`), `44` (`#242`), `45` (`#234`), `46` (`#237`+`#251`), `47` (`#236`), `48` (`#244`), `49` (`#250`+`#251`), `55` (`#223`), `61` (`#238`), `64` (`#254`), `65` (`#210`+`#217`+`#231`), `66` (`#218`+`#246`+`#251`), `67` (`#214`+`#249`), `68` (`#210`+`#222`+`#225`+`#240`), `69` (`#215`), `70` (`#224`+`#248`+`#251`), `71` (`#216`+`#227`+`#247`+`#219`), `72` (`#220`+`#221`+`#251`), `79` (`#211`+`#258`, closed short of kill bar), `80` (`#213`+`#258`, closed short of kill bar), `85` (`#207`), `86` (`#209`), and `87` (`#226`+`#258`).
 - **Historical snapshot (2026-12-15 evening, `main` at `c76daf1b`):** Active work previously had 56 done, 1 in progress (`K2`), 12 non-placement open steps ready on needs, 3 waiting for Lee, 20 waiting on needs/order, and 1 conditional.
