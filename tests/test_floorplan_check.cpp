@@ -1,0 +1,535 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+// Plan item 346: each rule of a floorplan file has a state on any board.
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <set>
+#include <sstream>
+
+#include "kr/cli.hpp"
+#include "kr/floorplan_check.hpp"
+#include "kr/place_route_loop.hpp"
+#include "kr/placement_io.hpp"
+#include "kr/placement_reuse.hpp"
+#include "strict_json.hpp"
+
+using namespace kr;
+using Catch::Approx;
+using Catch::Matchers::ContainsSubstring;
+using State = FloorplanRuleState;
+namespace fs = std::filesystem;
+
+namespace {
+
+struct TestPart {
+    std::string ref;
+    double x, y;  // mm, KiCad: Y down
+    double rotation = 0;
+    bool back = false, locked = false;
+    std::string sheet = {}, net = "A";
+};
+
+const std::string kOutline = R"((gr_rect (start 0 0) (end 40 30) (layer "Edge.Cuts") (width 0.1)))";
+
+// Each part has a 2 mm x 1 mm courtyard and two pads at -0.6 mm and +0.6 mm.
+std::string board_text(const std::vector<TestPart>& parts, const std::string& extra = kOutline) {
+    std::ostringstream os;
+    os << "(kicad_pcb (version 20240108) (generator \"test\")\n(layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal) "
+          "(44 \"Edge.Cuts\" user) (46 \"B.CrtYd\" user) (47 \"F.CrtYd\" user))\n"
+          "(net 0 \"\") (net 1 \"A\") (net 2 \"B\") (net 3 \"GND\")\n";
+    int id = 0;
+    for (const auto& p : parts) {
+        const std::string side = p.back ? "B" : "F";
+        const std::string uuid = "00000000-0000-0000-0000-00000000000" + std::to_string(id++);
+        os << "(footprint \"T:P\" " << (p.locked ? "(locked yes) " : "") << "(layer \"" << side << ".Cu\") (uuid \""
+           << uuid << "\") (at " << p.x << " " << p.y << " " << p.rotation << ")\n"
+           << "(property \"Reference\" \"" << p.ref << "\" (at 0 0) (layer \"" << side << ".SilkS\"))\n";
+        if (!p.sheet.empty()) os << "(sheetname \"" << p.sheet << "\")\n";
+        os << "(fp_rect (start -1 -0.5) (end 1 0.5) (layer \"" << side << ".CrtYd\") (width 0.05))\n"
+           << "(pad \"1\" smd rect (at -0.6 0 " << p.rotation << ") (size 0.4 0.4) (layers \"" << side
+           << ".Cu\") (net " << (p.net == "A" ? 1 : 2) << " \"" << p.net << "\"))\n"
+           << "(pad \"2\" smd rect (at 0.6 0 " << p.rotation << ") (size 0.4 0.4) (layers \"" << side
+           << ".Cu\") (net 3 \"GND\")))\n";
+    }
+    os << extra << ")\n";
+    return os.str();
+}
+
+FloorplanSpec floorplan(const std::string& body) {
+    FloorplanSpec spec;
+    std::string error;
+    INFO(body);
+    const bool ok = parse_floorplan_json("{\"schema_version\": 1, " + body + "}", spec, &error);
+    INFO(error);
+    REQUIRE(ok);
+    return spec;
+}
+
+FloorplanRuleReport check(const std::vector<TestPart>& parts, const std::string& body,
+                          const std::string& extra = kOutline) {
+    return check_floorplan_rules(read_kicad_pcb(board_text(parts, extra)), floorplan(body));
+}
+
+const FloorplanRuleResult& row(const FloorplanRuleReport& report, const std::string& rule,
+                               const std::string& check = {}) {
+    const auto it = std::find_if(report.rules.begin(), report.rules.end(), [&](const auto& r) {
+        return r.rule == rule && (check.empty() || r.check == check);
+    });
+    INFO(rule << " " << check << "\n" << report.to_json());
+    REQUIRE(it != report.rules.end());
+    return *it;
+}
+
+std::string replaced(std::string text, const std::string& from, const std::string& to) {
+    for (std::size_t at = 0; (at = text.find(from, at)) != std::string::npos; at += to.size())
+        text.replace(at, from.size(), to);
+    return text;
+}
+
+struct Cli {
+    int code;
+    std::string out, err;
+};
+Cli cli(const std::vector<std::string>& args) {
+    std::ostringstream out, err;
+    const int code = run_cli(args, out, err);
+    return {code, out.str(), err.str()};
+}
+
+struct TempDir {
+    fs::path path = fs::temp_directory_path() /
+                    ("kr_floorplan_" + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
+    TempDir() { fs::create_directories(path); }
+    ~TempDir() {
+        std::error_code ec;
+        fs::remove_all(path, ec);
+    }
+    std::string at(const std::string& name) const { return (path / name).string(); }
+    std::string file(const std::string& name, const std::string& text) const {
+        std::ofstream(path / name, std::ios::binary) << text;
+        return at(name);
+    }
+};
+
+std::string slurp(const std::string& path) {
+    std::ifstream is(path, std::ios::binary);
+    return {std::istreambuf_iterator<char>(is), {}};
+}
+
+const std::string kUsbBoard =
+    (fs::path(KR_SOURCE_DIR) / "tests/fixtures/protection_switch/usb_c.kicad_pcb").string();
+const std::string kImpossible =
+    R"({"schema_version": 1, "part_rules": [{"ref": "C1", "attach_to_pin": "J1.A4", "max_distance_mm": 0.01}]})";
+
+}  // namespace
+
+TEST_CASE("Each rule type has a met and a not met fixture on each kind of part", "[floorplan_check]") {
+    struct Case {
+        const char* name;
+        std::string body;  // $ is the part under test
+        std::string rule, check;
+        TestPart good, bad;
+        std::optional<double> good_value, bad_value, limit;
+        bool hard = true;
+    };
+    const std::string array = R"("channel_arrays": [{"name": "bank", "mode": "hard", "columns": 2, "pitch_x_um": 5000,
+        "origin_um": [20000, -25000], "auto_discover": false, "roles": [{"role": "r", "side": "front"}],
+        "slices": [{"channel": 0, "refs": ["A1"]}, {"channel": 1, "refs": ["$"]}]}])";
+    const std::vector<Case> cases = {
+        // The file has Y up: KiCad y = 10 mm is -10 mm here.
+        {"fixed point", R"("part_rules": [{"ref": "$", "fixed_point_mm": [10, -10]}])", "part_rules[0].fixed_point_mm",
+         "fixed_point", {"$", 10, 10}, {"$", 13, 14}, 0.0, 5.0, 0.05},
+        {"board edge", R"("part_rules": [{"ref": "$", "board_edge": "north", "edge_margin_mm": 1.5}])",
+         "part_rules[0].board_edge", "board_edge", {"$", 20, 1}, {"$", 20, 28}, {}, {}, 1.5},
+        {"distance", R"("part_rules": [{"ref": "$", "attach_to_pin": "U1.1", "max_distance_mm": 3}])",
+         "part_rules[0].max_distance_mm", "max_distance", {"$", 19.4, 12}, {"$", 19.4, 10}, 3.0, 5.0, 3.0},
+        {"connector edge", R"("connectors": [{"ref": "$", "edge": "left"}])", "connectors[0].edge", "connector_edge",
+         {"$", 2, 15}, {"$", 10, 15}, 1.0, 9.0, 2.0},
+        {"connector angle", R"("connectors": [{"ref": "$", "edge": "left", "angle_deg": 90}])",
+         "connectors[0].angle_deg", "connector_angle", {"$", 2, 15, 90}, {"$", 2, 15, 0}, 0.0, 90.0, 0.0},
+        {"hard fence", R"("blocks": [{"name": "b", "refs": ["$"], "hard_fence_um": {"x0": 5000, "y0": -15000,
+          "x1": 15000, "y1": -5000}}])", "blocks[0].hard_fence_um", "hard_fence", {"$", 10, 10}, {"$", 10, 16}, 0.0, 1.5, 0.0},
+        {"exclusive fence", R"("blocks": [{"name": "b", "refs": ["U1"], "hard_fence_exclusive": true,
+          "hard_fence_um": {"x0": 15000, "y0": -20000, "x1": 25000, "y1": -10000}}])", "blocks[0].hard_fence_exclusive",
+         "hard_fence_exclusive", {"$", 5, 5}, {"$", 20, 10}, 0.0, 0.5, 0.0},
+        {"target box", R"("blocks": [{"name": "b", "refs": ["$"], "target_box_um": {"x0": 5000, "y0": -15000,
+          "x1": 15000, "y1": -5000}}])", "blocks[0].target_box_um", "target_box", {"$", 10, 10}, {"$", 18, 19}, 0.0, 5.0, 0.0, false},
+        {"side", R"("blocks": [{"name": "b", "refs": ["$"], "preferred_side": "front"}])", "blocks[0].preferred_side",
+         "preferred_side", {"$", 10, 10}, {"$", 10, 10, 0, true}, 0.0, 1.0, 0.0, false},
+        {"keep away", R"("blocks": [{"name": "a", "refs": ["$"]}, {"name": "b", "refs": ["U1"]}],
+          "keep_away": [{"block_a": "a", "block_b": "b", "min_distance_um": 4000, "hard": true}])", "keep_away[0]",
+         "keep_away", {"$", 14, 15}, {"$", 15, 15}, 4.0, 3.0, 4.0},
+        {"adjacency", R"("blocks": [{"name": "a", "refs": ["$"]}, {"name": "b", "refs": ["U1"]}],
+          "adjacency": [{"block_a": "a", "block_b": "b", "max_distance_um": 5000}])", "adjacency[0]", "adjacency",
+         {"$", 17, 11}, {"$", 14, 7}, 5.0, 10.0, 5.0, false},
+        {"channel position", array, "channel_arrays[0]", "channel_position", {"$", 25, 25}, {"$", 28, 21}, 0.0, 5.0, 0.0},
+        {"channel angle", array, "channel_arrays[0].rotation_deg", "channel_angle", {"$", 25, 25}, {"$", 25, 25, 90}, 0.0, 90.0, 0.0},
+        {"channel side", array, "channel_arrays[0].side", "channel_side", {"$", 25, 25}, {"$", 25, 25, 0, true}, 0.0, 1.0, 0.0},
+        {"loop area", R"("intent": {"hot_loops": [{"name": "h", "max_area_mm2": 20, "contacts": [{"ref": "$", "net": "A"},
+          {"ref": "U1", "net": "A"}, {"ref": "A1", "net": "A"}]}]})", "intent.hot_loops[0]", "hot_loop_area",
+         {"$", 17, 15}, {"$", 10, 15}, 15.0, 50.0, 20.0},
+        {"chain order", R"("intent": {"chains": [{"name": "c", "refs": ["U1", "$", "A1"], "max_detour_ratio": 1.2}]})",
+         "intent.chains[0].refs", "chain_order", {"$", 20, 20}, {"$", 20, 28}, 0.0, 1.0, 0.0},
+        {"chain detour", R"("intent": {"chains": [{"name": "c", "refs": ["U1", "$", "A1"], "max_detour_ratio": 1.2}]})",
+         "intent.chains[0].max_detour_ratio", "chain_detour", {"$", 20, 20}, {"$", 20, 28}, 1.0, 1.6, 1.2},
+        {"crystal", R"("intent": {"crystal_min_edge_mm": {"$": 3}})", "intent.crystal_min_edge_mm.$", "crystal_edge",
+         {"$", 5, 15}, {"$", 1, 15}, 5.0, 1.0, 3.0},
+        {"radio", R"("intent": {"radio_max_edge_mm": {"$": 3}})", "intent.radio_max_edge_mm.$", "radio_edge",
+         {"$", 1, 15}, {"$", 5, 15}, 1.0, 5.0, 3.0},
+        {"foreign part", R"("intent": {"blocks": [{"name": "b", "refs": ["U1", "A1", "B1"], "foreign_refs": ["$"]}]})",
+         "intent.blocks[0].foreign_refs[0]", "foreign_block_intrusion", {"$", 5, 5}, {"$", 22, 20}, 0.0, 2.0, 0.0},
+    };
+    for (const auto& kind : {std::pair{"C1", false}, {"C1", true}, {"J1", false}, {"J1", true}}) {
+        for (const auto& c : cases) {
+            CAPTURE(c.name, kind.first, kind.second);
+            for (const bool good : {true, false}) {
+                TestPart part = good ? c.good : c.bad;
+                part.ref = kind.first;
+                part.locked = kind.second;
+                const auto report = check({{"U1", 20, 15}, {"A1", 20, 25}, {"B1", 30, 20}, part},
+                                          replaced(c.body, "$", kind.first));
+                const auto& r = row(report, replaced(c.rule, "$", kind.first), c.check);
+                CAPTURE(good, report.to_json());
+                CHECK(r.state == (good ? State::Met : State::NotMet));
+                CHECK(r.hard == c.hard);
+                CHECK(report.ok() == (good || !c.hard));
+                CHECK(r.reason.empty() == good);
+                REQUIRE(r.measured);
+                if (const auto& value = good ? c.good_value : c.bad_value) CHECK(*r.measured == Approx(*value).margin(1e-6));
+                CHECK(r.limit == c.limit);
+                if (!good && !c.rule.starts_with("intent") && c.check != std::string("adjacency"))
+                    CHECK(std::find(r.parts.begin(), r.parts.end(), part.ref) != r.parts.end());
+            }
+        }
+    }
+    // The origin is a wish: the placer uses a different origin if this one is not legal.
+    const auto moved = check({{"A1", 25, 24}, {"C1", 20, 24}}, replaced(replaced(array, "[\"A1\"]", "[\"C1\"]"), "[\"$\"]", "[\"A1\"]"));
+    CHECK(row(moved, "channel_arrays[0]").state == State::Met);
+    CHECK(row(moved, "channel_arrays[0].origin_um").state == State::NotMet);
+    CHECK(*row(moved, "channel_arrays[0].origin_um").measured == Approx(1.0));
+    CHECK(moved.ok());
+}
+
+TEST_CASE("A connector edge uses the real outline", "[floorplan_check]") {
+    // The board has a recess at the top right: x 30 to 40, y 0 to 10.
+    const std::string recess = R"((gr_poly (pts (xy 0 0) (xy 30 0) (xy 30 10) (xy 40 10) (xy 40 30) (xy 0 30))
+        (layer "Edge.Cuts") (width 0.1)))";
+    const auto state = [&](TestPart part, const std::string& edge, const std::string& outline) {
+        const auto report = check({part}, R"("connectors": [{"ref": "J1", "edge": ")" + edge + "\"}]", outline);
+        return row(report, "connectors[0].edge");
+    };
+    CHECK(state({"J1", 28, 5}, "right", recess).state == State::Met);
+    CHECK(state({"J1", 38, 20}, "right", recess).state == State::Met);
+    CHECK(state({"J1", 28, 20}, "right", recess).state == State::NotMet);
+    CHECK(state({"J1", 20, 2}, "top", recess).state == State::Met);
+    CHECK(state({"J1", 20, 28}, "bottom", recess).state == State::Met);
+    CHECK(state({"J1", 20, 28}, "top", recess).state == State::NotMet);
+    CHECK(state({"J1", 35, 12}, "top", recess).state == State::Met);
+    // An overhang is at the edge. Pads off the board are not.
+    const auto overhang = state({"J1", 39.2, 15}, "right", kOutline);
+    CHECK(overhang.state == State::Met);
+    CHECK(*overhang.measured == 0.0);
+    const auto outside = state({"J1", 45, 15}, "right", kOutline);
+    CHECK(outside.state == State::NotMet);
+    CHECK_FALSE(outside.measured);
+    CHECK_THAT(outside.reason, ContainsSubstring("outside the board"));
+    // A pad shape without a known bound uses the pad centers and radii.
+    const auto trapezoid = read_kicad_pcb(replaced(board_text({{"J1", 2, 15}}), "smd rect", "smd trapezoid"));
+    const auto gap = check_floorplan_rules(trapezoid, floorplan(R"("connectors": [{"ref": "J1", "edge": "left"}])"));
+    CHECK(*row(gap, "connectors[0].edge").measured == Approx(1.0));
+    // The notch of this board is in front of the body, but the board continues after it.
+    const std::string notch = R"((gr_poly (pts (xy 0 0) (xy 40 0) (xy 40 20) (xy 20 20) (xy 20 22) (xy 40 22)
+        (xy 40 30) (xy 0 30)) (layer "Edge.Cuts") (width 0.1)))";
+    CHECK(state({"J1", 21, 18}, "bottom", notch).state == State::NotMet);
+}
+
+TEST_CASE("A rule without a usable part is not checked", "[floorplan_check]") {
+    const std::vector<TestPart> parts = {{"U1", 20, 15}, {"C1", 10, 10}, {"D1", 5, 5}, {"D1", 5, 20}, {"E1", 30, 5}};
+    const std::vector<std::tuple<std::string, std::string, std::string>> cases = {
+        {R"("part_rules": [{"ref": "X9", "fixed_point_mm": [1, 1]}])", "part_rules[0].fixed_point_mm", "no part 'X9'"},
+        {R"("part_rules": [{"ref": "D1", "fixed_point_mm": [5, -5]}])", "part_rules[0].fixed_point_mm", "ambiguous: 2 parts"},
+        {R"("part_rules": [{"ref": "C1", "attach_to_pin": "X9.1", "max_distance_mm": 3}])", "part_rules[0].max_distance_mm", "no part 'X9'"},
+        {R"("part_rules": [{"ref": "C1", "attach_to_pin": "D1.1", "max_distance_mm": 3}])", "part_rules[0].max_distance_mm", "ambiguous"},
+        {R"("part_rules": [{"ref": "C1", "attach_to_pin": "U1.99", "max_distance_mm": 3}])", "part_rules[0].max_distance_mm", "no pad or net '99'"},
+        {R"("connectors": [{"ref": "X9", "edge": "left", "angle_deg": 0}])", "connectors[0].angle_deg", "no part 'X9'"},
+        {R"("connectors": [{"ref": "D1", "edge": "left"}])", "connectors[0].edge", "ambiguous"},
+        {R"("blocks": [{"name": "b", "refs": ["X9"], "preferred_side": "front"}])", "blocks[0].preferred_side", "no part 'X9'"},
+        {R"("blocks": [{"name": "b", "refs": ["D1"]}])", "blocks[0]", "ambiguous"},
+        {R"("blocks": [{"name": "b", "ref_globs": ["C*", "Q*"]}])", "blocks[0]", "glob 'Q*' selects no part"},
+        {R"("blocks": [{"name": "b", "sheet_names": ["/x/"]}])", "blocks[0]", "sheet name '/x/' selects no part"},
+        {R"("blocks": [{"name": "b", "group_names": ["g"]}])", "blocks[0]", "group name 'g' selects no part"},
+        {R"("blocks": [{"name": "b"}])", "blocks[0]", "the block has no parts"},
+        {R"("blocks": [{"name": "b", "ref_globs": ["Q*"], "hard_fence_exclusive": true,
+          "hard_fence_um": {"x0": 0, "y0": -30000, "x1": 9000, "y1": 0}}])", "blocks[0].hard_fence_exclusive", "selects no part"},
+        {R"("blocks": [{"name": "a", "refs": ["C1"]}, {"name": "b", "refs": ["X9"]}],
+          "keep_away": [{"block_a": "a", "block_b": "b", "min_distance_um": 1, "hard": true}])", "keep_away[0]", "block 'b': the board has no part"},
+        {R"("blocks": [{"name": "a", "refs": ["C1"]}, {"name": "b", "refs": ["C1"]}],
+          "keep_away": [{"block_a": "a", "block_b": "b", "min_distance_um": 1, "hard": true}])", "keep_away[0]", "only the same part"},
+        {R"("channel_arrays": [{"name": "n", "mode": "hard", "auto_discover": false, "roles": [{"role": "r"}],
+          "slices": [{"refs": ["C1"]}, {"refs": ["X9"]}]}])", "channel_arrays[0]", "no part 'X9'"},
+        {R"("intent": {"crystal_min_edge_mm": {"X9": 1}})", "intent.crystal_min_edge_mm.X9", "no part 'X9'"},
+        {R"("intent": {"radio_max_edge_mm": {"D1": 1}})", "intent.radio_max_edge_mm.D1", "ambiguous"},
+        {R"("intent": {"chains": [{"name": "c", "refs": ["U1", "C1", "X9"], "max_detour_ratio": 2}]})", "intent.chains[0].max_detour_ratio", "no part 'X9'"},
+        {R"("intent": {"chains": [{"name": "c", "refs": ["U1", "C1"], "max_detour_ratio": 2}]})", "intent.chains[0].refs", "three or more parts"},
+        {R"("intent": {"hot_loops": [{"name": "h", "max_area_mm2": 5, "contacts": [{"ref": "D1", "net": "A"}]}]})", "intent.hot_loops[0]", "ambiguous"},
+        {R"("intent": {"blocks": [{"name": "b", "refs": ["U1", "C1", "E1"], "foreign_refs": ["X9"]}]})", "intent.blocks[0].foreign_refs[0]", "no part 'X9'"},
+    };
+    for (const auto& [body, rule, reason] : cases) {
+        CAPTURE(body);
+        const auto report = check(parts, body);
+        const auto& r = row(report, rule);
+        CHECK(r.state == State::NotChecked);
+        CHECK_FALSE(r.measured);
+        CHECK_THAT(r.reason, ContainsSubstring(reason));
+        CHECK(report.ok());
+        CHECK(r.hard == (rule != "blocks[0].preferred_side"));
+    }
+    // Without an outline, only the rules that need it have no result.
+    const auto open = check(parts, R"("connectors": [{"ref": "C1", "edge": "left"}], "part_rules": [
+        {"ref": "C1", "board_edge": "any", "fixed_point_mm": [10, -10]}])", "");
+    CHECK(row(open, "connectors[0].edge").reason == "the board has no closed outline");
+    CHECK(row(open, "part_rules[0].board_edge").reason == "the board has no closed outline");
+    CHECK(row(open, "part_rules[0].fixed_point_mm").state == State::Met);
+}
+
+TEST_CASE("A rule without a limit is not hard and is not met", "[floorplan_check]") {
+    const auto report = check({{"U1", 20, 15}, {"C1", 10, 10}, {"E1", 30, 5}}, R"(
+        "part_rules": [{"ref": "C1"}, {"ref": "C1", "attach_to_part": "U1"}, {"ref": "C1", "max_distance_mm": 1}],
+        "connectors": [{"ref": "U1", "edge": "none"}],
+        "blocks": [{"name": "a", "refs": ["U1"]}, {"name": "b", "refs": ["C1"]}],
+        "adjacency": [{"block_a": "a", "block_b": "b"}],
+        "channel_arrays": [{"name": "n", "mode": "free", "auto_discover": true}],
+        "intent": {"hot_loops": [{"name": "h", "contacts": []}],
+                   "blocks": [{"name": "i", "refs": ["U1"], "foreign_refs": []}]})");
+    for (const auto* rule : {"part_rules[0]", "part_rules[1].max_distance_mm", "part_rules[2].max_distance_mm",
+                             "connectors[0].edge", "adjacency[0]", "channel_arrays[0]", "intent.hot_loops[0]",
+                             "intent.blocks[0]"}) {
+        CAPTURE(rule);
+        CHECK(row(report, rule).state == State::NotChecked);
+        CHECK_FALSE(row(report, rule).hard);
+        CHECK_FALSE(row(report, rule).reason.empty());
+    }
+    CHECK(report.count(State::Met) == 2);
+    CHECK(report.count(State::NotChecked) == 8);
+    CHECK(report.count_hard(State::NotChecked) == 0);
+    CHECK(report.count(State::Met) + report.count(State::NotMet) + report.count(State::NotChecked) ==
+          static_cast<int>(report.rules.size()));
+}
+
+TEST_CASE("The state does not depend on the part order", "[floorplan_check]") {
+    std::vector<TestPart> parts = {{"U1", 20, 15}, {"C1", 10, 10}, {"C2", 30, 5}, {"C3", 35, 28}};
+    const std::string body = R"("blocks": [{"name": "c", "ref_globs": ["c?"], "hard_fence_um":
+        {"x0": 0, "y0": -12000, "x1": 25000, "y1": 0}}, {"name": "u", "refs": ["U1"]}],
+        "keep_away": [{"block_a": "c", "block_b": "u", "min_distance_um": 30000, "hard": true}])";
+    const auto first = check(parts, body);
+    CHECK(row(first, "blocks[0].hard_fence_um").parts == std::vector<std::string>{"C2", "C3"});
+    CHECK(row(first, "keep_away[0]").parts == std::vector<std::string>{"C1", "C2", "C3", "U1"});
+    std::reverse(parts.begin(), parts.end());
+    CHECK(check(parts, body).to_json() == first.to_json());
+}
+
+TEST_CASE("A block has the same members by reference, glob, sheet and group", "[floorplan_check]") {
+    // The other parts are on a different sheet, so the inference has its own opinion of them.
+    const std::vector<TestPart> parts = {{"U1", 10, 10, 0, false, false, "/power/"}, {"C11", 13, 10, 0, false, false, "/power/"},
+                                         {"C12", 16, 10, 0, false, false, "/power/"}, {"U2", 30, 20, 0, false, false, "/io/", "B"},
+                                         {"C21", 33, 20, 0, false, false, "/io/", "B"}};
+    const std::string group = kOutline + R"((group "amp" (uuid "00000000-0000-0000-0000-0000000000ff") (members
+        "00000000-0000-0000-0000-000000000001" "00000000-0000-0000-0000-000000000002")))";
+    const auto pcb = read_kicad_pcb(board_text(parts, group));
+    std::vector<std::string> sheets;
+    std::set<std::vector<std::string>> members, checked;
+    for (const std::string selector : {R"("refs": ["C11", "C12"])", R"("ref_globs": ["c1*"])", R"("group_names": ["amp"])",
+                                       R"("refs": ["C12"], "ref_globs": ["C11"])"}) {
+        CAPTURE(selector);
+        PlaceRouteLoopOptions options;
+        options.placement_mode = PlacementMode::All;
+        options.floorplan = floorplan(R"("blocks": [{"name": "mine", "hard_fence_um": {"x0": 0, "y0": -2, "x1": 1, "y1": 0}, )" +
+                                      selector + "}]");
+        const auto preview = preview_floorplan(pcb, options);
+        const auto region = std::find_if(preview.regions.regions.begin(), preview.regions.regions.end(),
+                                         [](const auto& r) { return r.source == RegionSource::Floorplan; });
+        REQUIRE(region != preview.regions.regions.end());
+        members.insert(region->member_refs);
+        // No inferred region has a part of the block of the user.
+        for (const auto& r : preview.regions.regions)
+            for (const auto& ref : r.member_refs) CHECK((&r == &*region || (ref != "C11" && ref != "C12")));
+        checked.insert(row(check_floorplan_rules(pcb, options.floorplan), "blocks[0].hard_fence_um").parts);
+    }
+    CHECK(members == std::set<std::vector<std::string>>{{"C11", "C12"}});
+    CHECK(checked == std::set<std::vector<std::string>>{{"C11", "C12"}});
+
+    PlaceRouteLoopOptions options;
+    options.placement_mode = PlacementMode::All;
+    options.floorplan = floorplan(R"("blocks": [{"name": "mine", "sheet_names": ["/POWER/"]}])");
+    const auto preview = preview_floorplan(pcb, options);
+    const auto region = std::find_if(preview.regions.regions.begin(), preview.regions.regions.end(),
+                                     [](const auto& r) { return r.source == RegionSource::Floorplan; });
+    REQUIRE(region != preview.regions.regions.end());
+    CHECK(region->member_refs == std::vector<std::string>{"C11", "C12", "U1"});
+}
+
+TEST_CASE("The intent object is read strictly", "[floorplan_check]") {
+    const auto spec = floorplan(R"("intent": {
+        "hot_loops": [{"name": "h", "contacts": [{"ref": "C1", "net": "VIN"}, {"ref": "Q1", "net": "SW"}], "max_area_mm2": 12.5}],
+        "chains": [{"name": "c", "refs": ["J1", "C1", "U1"], "max_detour_ratio": 1.5}, {"name": "d", "refs": []}],
+        "crystal_min_edge_mm": {"Y1": 2, "Y2": 3.5}, "radio_max_edge_mm": {"RF1": 1},
+        "blocks": [{"name": "b", "refs": ["U1"], "foreign_refs": ["U2", "U3"]}]})");
+    CHECK_FALSE(spec.empty());
+    REQUIRE(spec.intent.hot_loops.size() == 1);
+    CHECK(spec.intent.hot_loops[0].contacts[1].reference == "Q1");
+    CHECK(spec.intent.hot_loops[0].contacts[1].net == "SW");
+    CHECK(spec.intent.hot_loops[0].max_area_mm2 == 12.5);
+    REQUIRE(spec.intent.chains.size() == 2);
+    CHECK(spec.intent.chains[0].references.size() == 3);
+    CHECK(spec.intent.chains[1].max_detour_ratio < 0);
+    CHECK(spec.intent.crystal_min_edge_mm == std::vector<std::pair<std::string, double>>{{"Y1", 2}, {"Y2", 3.5}});
+    CHECK(spec.intent.radio_max_edge_mm.size() == 1);
+    CHECK(spec.intent.blocks[0].foreign_parts == std::vector<std::string>{"U2", "U3"});
+    CHECK(floorplan(R"("intent": {})").empty());
+
+    for (const std::string bad : {
+             R"([])", R"({"loops": []})", R"({"chains": {}})", R"({"chains": [1]})", R"({"chains": [{"refs": []}]})",
+             R"({"chains": [{"name": "", "refs": []}]})", R"({"chains": [{"name": "c"}]})",
+             R"({"chains": [{"name": "c", "refs": [""]}]})", R"({"chains": [{"name": "c", "refs": [], "max_detour_ratio": -1}]})",
+             R"({"chains": [{"name": "c", "refs": [], "limit": 1}]})", R"({"hot_loops": [{"contacts": []}]})",
+             R"({"hot_loops": [{"name": "h"}]})", R"({"hot_loops": [{"name": "h", "contacts": [1]}]})",
+             R"({"hot_loops": [{"name": "h", "contacts": [{"ref": "C1"}]}]})",
+             R"({"hot_loops": [{"name": "h", "contacts": [{"ref": "C1", "net": "A", "pad": "1"}]}]})",
+             R"({"hot_loops": [{"name": "h", "contacts": [], "max_area_mm2": "5"}]})",
+             R"({"blocks": [{"name": "b", "refs": []}]})", R"({"crystal_min_edge_mm": []})",
+             R"({"crystal_min_edge_mm": {"Y1": -1}})", R"({"radio_max_edge_mm": {"": 1}})"}) {
+        CAPTURE(bad);
+        FloorplanSpec out;
+        std::string error;
+        CHECK_FALSE(parse_floorplan_json("{\"schema_version\": 1, \"intent\": " + bad + "}", out, &error));
+        CHECK_THAT(error, ContainsSubstring("intent"));
+    }
+}
+
+TEST_CASE("cli: an impossible part rule is not met on a real board", "[cli][floorplan_check]") {
+    TempDir d;
+    const auto rules = d.file("rules.json", kImpossible);
+    const auto before = slurp(kUsbBoard);
+
+    // Before item 346, this run gave exit code 0 and "ok": true.
+    const auto placed = cli({"--pcb-in", kUsbBoard, "--place", "missing", "--place-only", "--floorplan", rules,
+                             "--pcb-out", d.at("out.kicad_pcb"), "--place-report", d.at("place.json")});
+    CHECK(placed.code == kExitDrcFailed);
+    CHECK_THAT(placed.err, ContainsSubstring("part_rules[0].max_distance_mm: not_met: C1 to J1.A4"));
+    const auto report = slurp(d.at("place.json"));
+    detail::JsonValue json;
+    std::string error;
+    REQUIRE(detail::StrictJsonParser(report).parse(json, error));
+    CHECK_FALSE(json.obj_val.at("ok").bool_val);
+    CHECK(json.obj_val.at("legality").obj_val.at("ok").bool_val);  // The placement is legal. The rule is not met.
+    CHECK_FALSE(json.obj_val.at("floorplan_rules").obj_val.at("ok").bool_val);
+
+    // The rule changes the report only.
+    const auto plain = cli({"--pcb-in", kUsbBoard, "--place", "missing", "--place-only", "--pcb-out",
+                            d.at("plain.kicad_pcb"), "--place-report", d.at("plain.json")});
+    CHECK(plain.code == kExitOk);
+    CHECK(slurp(d.at("plain.kicad_pcb")) == slurp(d.at("out.kicad_pcb")));
+    CHECK(slurp(d.at("plain.json")).find("floorplan_rules") == std::string::npos);
+    CHECK(plain.err.find("floorplan") == std::string::npos);
+
+    const auto checked = cli({"--pcb-in", kUsbBoard, "--check-floorplan", rules, "--report", d.at("check.json")});
+    CHECK(checked.code == kExitDrcFailed);
+    CHECK(checked.out.empty());
+    CHECK_THAT(slurp(d.at("check.json")), ContainsSubstring("\"state\": \"not_met\""));
+    CHECK_THAT(slurp(d.at("check.json")), ContainsSubstring("\"limit\": 0.010000"));
+    CHECK(slurp(kUsbBoard) == before);
+
+    // The loop and the layout reuse write the board and give the same exit code.
+    const auto small = d.file("small.kicad_pcb", board_text({{"U1", 20, 15, 0, false, true}, {"C1", 10, 10}}));
+    const auto near = d.file("near.json", replaced(kImpossible, "J1.A4", "U1.1"));
+    const auto loop = cli({"--pcb-in", small, "--place", "missing", "--place-rounds", "1", "--floorplan", near,
+                           "--pcb-out", d.at("loop.kicad_pcb")});
+    CHECK(loop.code == kExitDrcFailed);
+    CHECK_THAT(loop.err, ContainsSubstring("0 met, 1 not met, 0 not checked"));
+    CHECK(fs::exists(d.at("loop.kicad_pcb")));
+    const auto reuse = cli({"--pcb-in", small, "--reuse-layout", small, "--floorplan", near,
+                            "--pcb-out", d.at("reuse.kicad_pcb")});
+    CHECK(reuse.code == kExitDrcFailed);
+    CHECK_THAT(reuse.err, ContainsSubstring("0 met, 1 not met, 0 not checked"));
+    CHECK(fs::exists(d.at("reuse.kicad_pcb")));
+}
+
+TEST_CASE("cli: --check-floorplan has an exit code for each result", "[cli][floorplan_check]") {
+    TempDir d;
+    const auto board = d.file("b.kicad_pcb", board_text({{"U1", 20, 15}, {"C1", 10, 10, 0, false, true}}));
+    const auto run = [&](const std::string& body) {
+        return cli({"--pcb-in", board, "--check-floorplan", d.file("f.json", "{\"schema_version\": 1, " + body + "}")});
+    };
+    const auto met = run(R"("part_rules": [{"ref": "C1", "fixed_point_mm": [10, -10]}])");
+    CHECK(met.code == kExitOk);
+    CHECK(met.err == "floorplan: 1 met, 0 not met, 0 not checked\n");
+    detail::JsonValue json;
+    std::string error;
+    REQUIRE(detail::StrictJsonParser(met.out).parse(json, error));
+    CHECK(json.obj_val.at("floorplan_rules").obj_val.at("met").num_val == 1);
+
+    CHECK(run(R"("part_rules": [{"ref": "C1", "fixed_point_mm": [11, -10]}])").code == kExitDrcFailed);
+    const auto open = run(R"("part_rules": [{"ref": "C9", "fixed_point_mm": [11, -10]}])");
+    CHECK(open.code == kExitPartial);
+    CHECK_THAT(open.err, ContainsSubstring("not_checked: C9: the board has no part 'C9'"));
+    // A soft rule never changes the exit code.
+    const auto soft = run(R"("blocks": [{"name": "b", "refs": ["C1"], "preferred_side": "back"}])");
+    CHECK(soft.code == kExitOk);
+    CHECK_THAT(soft.err, ContainsSubstring("not_met (soft)"));
+    CHECK(soft.err.find("measured 1.000, limit <= 0.000 parts") != std::string::npos);
+
+    const auto rules = d.at("f.json");
+    const auto usage = [&](std::vector<std::string> args) {
+        const auto r = cli(args);
+        CAPTURE(r.err);
+        CHECK(r.code == kExitUsage);
+        CHECK_FALSE(r.err.empty());
+    };
+    usage({"--check-floorplan", rules});
+    usage({"--check-floorplan"});
+    usage({"--pcb-in", board, "--check-floorplan", rules, "--check-floorplan", rules});
+    usage({"--pcb-in", board, "--pcb-in", board, "--check-floorplan", rules});
+    usage({"--pcb-in", board, "--check-floorplan", rules, "--place", "all"});
+    usage({"--pcb-in", board, "--check-floorplan", rules, "--pcb-out", d.at("o.kicad_pcb")});
+    usage({"--pcb-in", board, "--check-floorplan", rules, "--report", board});
+    usage({"--pcb-in", board, "--check-floorplan", rules, "--report", rules});
+    usage({"--pcb-in", board, "--check-floorplan", d.file("bad.json", "{}")});
+    CHECK(slurp(board) == board_text({{"U1", 20, 15}, {"C1", 10, 10, 0, false, true}}));
+    CHECK(cli({"--pcb-in", board, "--check-floorplan", d.at("missing.json")}).code == kExitError);
+    CHECK(cli({"--pcb-in", d.at("missing.kicad_pcb"), "--check-floorplan", rules}).code == kExitError);
+}
+
+TEST_CASE("The loop and the layout reuse report the rules of the user", "[floorplan_check]") {
+    const auto text = board_text({{"U1", 20, 15, 0, false, true}, {"C1", 10, 10, 0, false, true}, {"C2", 30, 10}});
+    const auto pcb = read_kicad_pcb(text);
+    PlaceRouteLoopOptions options;
+    options.placement_mode = PlacementMode::All;
+    options.max_rounds = 1;
+    options.write_back_pcb = true;
+    const auto plain = run_place_route_verify_loop(pcb, options);
+    CHECK(plain.floorplan_rules.rules.empty());
+    CHECK(format_place_route_loop_json(plain).find("floorplan_rules") == std::string::npos);
+
+    options.floorplan = floorplan(R"("part_rules": [{"ref": "C1", "fixed_point_mm": [11, -10]}])");
+    const auto ruled = run_place_route_verify_loop(pcb, options);
+    CHECK(ruled.final_pcb_text == plain.final_pcb_text);
+    CHECK(ruled.verdict == LoopVerdict::Uncorrectable);
+    CHECK(ruled.recommended_exit_code == 1);
+    REQUIRE_FALSE(ruled.unmet_requirements.empty());
+    CHECK(ruled.unmet_requirements.back().kind == "floorplan");
+    CHECK(ruled.unmet_requirements.back().actual_value == Approx(1.0));
+    CHECK(ruled.unmet_requirements.size() == plain.unmet_requirements.size() + 1);
+    CHECK_THAT(format_place_route_loop_json(ruled), ContainsSubstring("\"floorplan_rules\":{\"ok\": false"));
+
+    const auto reused = reuse_layout(pcb, pcb, ReuseVariant::Keep, options.floorplan);
+    CHECK(reused.ok());
+    CHECK_FALSE(reused.floorplan_rules.ok());
+    CHECK_THAT(reused.to_json(), ContainsSubstring("\"floorplan_rules\":{\"ok\": false"));
+    CHECK(reuse_layout(pcb, pcb, ReuseVariant::Keep).to_json().find("floorplan_rules") == std::string::npos);
+}

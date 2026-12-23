@@ -138,10 +138,19 @@ struct PartFloorplanCheckFinding {
     double limit_mm = 0.0;
 };
 
+// One measured condition of a part rule, met or not.
+struct PartRuleMeasurement {
+    std::size_t rule = 0;  // index in FloorplanSpec::part_rules
+    std::string_view check;  // "fixed_point", "board_edge" or "max_distance"
+    double measured_mm = 0.0;
+    double limit_mm = 0.0;
+};
+
 struct PartFloorplanCheckReport {
     bool ok = true;
     int rules_checked = 0;
     std::vector<PartFloorplanCheckFinding> findings;
+    std::vector<PartRuleMeasurement> measurements;
 };
 
 // Check all `spec.part_rules` (`fixed_point_um`, `board_edge`, `attach_to_pin` + `max_distance_mm`)

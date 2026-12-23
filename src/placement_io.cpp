@@ -2115,6 +2115,7 @@ std::string LayoutReuseResult::to_json() const {
     append_json_string_array(out, kept);
     out += ",\"unplaced\":";
     append_json_string_array(out, unplaced);
+    if (!floorplan_rules.rules.empty()) out += ",\"floorplan_rules\":" + floorplan_rules.to_json();
     return out + "}\n";
 }
 

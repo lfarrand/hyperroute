@@ -1091,41 +1091,7 @@ CanonicalProblem build_canonical_problem(const PlacerBoard& board, const Floorpl
         cb.is_member.assign(static_cast<std::size_t>(n), std::uint8_t{0});
         for (int ci = 0; ci < n; ++ci) {
             const auto& part = board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)])];
-            bool match = false;
-            for (const auto& r : blk.refs) {
-                if (part.ref == r) {
-                    match = true;
-                    break;
-                }
-            }
-            if (!match) {
-                for (const auto& g : blk.ref_globs) {
-                    if (glob_match(g, part.ref, false)) {
-                        match = true;
-                        break;
-                    }
-                }
-            }
-            if (!match && !part.sheet_name.empty()) {
-                for (const auto& sh : blk.sheet_names) {
-                    if (glob_match(sh, part.sheet_name, false)) {
-                        match = true;
-                        break;
-                    }
-                }
-            }
-            if (!match) {
-                for (const auto& gn : blk.group_names) {
-                    for (const auto& pg : part.group_names) {
-                        if (glob_match(gn, pg, false)) {
-                            match = true;
-                            break;
-                        }
-                    }
-                    if (match) break;
-                }
-            }
-            if (match) {
+            if (floorplan_block_selects(blk, part.ref, part.sheet_name, part.group_names)) {
                 cb.members.push_back(ci);
                 cb.is_member[static_cast<std::size_t>(ci)] = std::uint8_t{1};
                 cp.part_blocks[static_cast<std::size_t>(ci)].push_back(bi_idx);
@@ -2299,6 +2265,151 @@ bool PlacerBoard::has_valid_outline() const {
 
 // --- Floorplan JSON parser & validators ---
 
+bool floorplan_block_selects(const FloorplanBlock& block, const std::string& ref,
+                             const std::string& sheet_name,
+                             const std::vector<std::string>& group_names) {
+    if (std::find(block.refs.begin(), block.refs.end(), ref) != block.refs.end()) return true;
+    const auto matches = [](const std::vector<std::string>& globs, const std::string& text) {
+        return std::any_of(globs.begin(), globs.end(),
+                           [&](const std::string& g) { return glob_match(g, text, false); });
+    };
+    if (matches(block.ref_globs, ref)) return true;
+    if (!sheet_name.empty() && matches(block.sheet_names, sheet_name)) return true;
+    return std::any_of(group_names.begin(), group_names.end(),
+                       [&](const std::string& name) { return matches(block.group_names, name); });
+}
+
+namespace {
+
+// The `intent` object of a floorplan file (plan item 346). A missing limit is permitted:
+// the check then reports the rule as not checked.
+bool parse_intent(const JsonVal& root, PlacementIntent& out, std::string& err) {
+    const auto objects = [&](const char* key, const std::vector<std::string_view>& allowed, auto read) {
+        const JsonVal* list = root.find(key);
+        if (!list) return true;
+        const std::string field = std::string("intent.") + key;
+        if (list->type != JsonVal::Type::Array) {
+            err = "'" + field + "' must be an array";
+            return false;
+        }
+        for (std::size_t i = 0; i < list->arr_val.size(); ++i) {
+            const JsonVal& item = list->arr_val[i];
+            const std::string ctx = field + "[" + std::to_string(i) + "]";
+            if (item.type != JsonVal::Type::Object) {
+                err = ctx + " must be an object";
+                return false;
+            }
+            if (!check_allowed_keys(item, allowed, ctx, err) || !read(item, ctx)) return false;
+        }
+        return true;
+    };
+    const auto text = [&](const JsonVal& item, const char* key, const std::string& ctx, std::string& dst) {
+        const JsonVal* v = item.find(key);
+        if (!v || v->type != JsonVal::Type::String || v->str_val.empty()) {
+            err = ctx + "." + key + " must be a non-empty string";
+            return false;
+        }
+        dst = v->str_val;
+        return true;
+    };
+    const auto refs = [&](const JsonVal& item, const char* key, const std::string& ctx,
+                          std::vector<std::string>& dst) {
+        const JsonVal* v = item.find(key);
+        if (!v) {
+            err = ctx + " requires '" + key + "'";
+            return false;
+        }
+        return parse_string_list(*v, ctx + "." + key, dst, err);
+    };
+    const auto limit = [&](const JsonVal& v, const std::string& field, double& dst) {
+        if (v.type != JsonVal::Type::Number || !std::isfinite(v.num_val) || v.num_val < 0.0) {
+            err = field + " must be a finite number >= 0";
+            return false;
+        }
+        dst = v.num_val;
+        return true;
+    };
+    const auto limits = [&](const char* key, std::vector<std::pair<std::string, double>>& dst) {
+        const JsonVal* v = root.find(key);
+        if (!v) return true;
+        const std::string field = std::string("intent.") + key;
+        if (v->type != JsonVal::Type::Object) {
+            err = "'" + field + "' must be an object of part references and limits";
+            return false;
+        }
+        for (const auto& ref : v->obj_keys) {
+            double value = 0.0;
+            if (ref.empty()) {
+                err = "'" + field + "' has an empty part reference";
+                return false;
+            }
+            if (!limit(*v->find(ref), field + "." + ref, value)) return false;
+            dst.emplace_back(ref, value);
+        }
+        return true;
+    };
+
+    if (root.type != JsonVal::Type::Object) {
+        err = "'intent' must be an object";
+        return false;
+    }
+    return check_allowed_keys(root, {"hot_loops", "chains", "crystal_min_edge_mm", "radio_max_edge_mm",
+                                     "blocks"}, "intent", err) &&
+           objects("hot_loops", {"name", "contacts", "max_area_mm2"},
+                   [&](const JsonVal& item, const std::string& ctx) {
+                       HotLoopIntent loop;
+                       const JsonVal* contacts = item.find("contacts");
+                       if (!text(item, "name", ctx, loop.name)) return false;
+                       if (!contacts || contacts->type != JsonVal::Type::Array) {
+                           err = ctx + ".contacts must be an array";
+                           return false;
+                       }
+                       for (std::size_t i = 0; i < contacts->arr_val.size(); ++i) {
+                           const JsonVal& c = contacts->arr_val[i];
+                           const std::string at = ctx + ".contacts[" + std::to_string(i) + "]";
+                           LoopContact contact;
+                           if (c.type != JsonVal::Type::Object) {
+                               err = at + " must be an object";
+                               return false;
+                           }
+                           if (!check_allowed_keys(c, {"ref", "net"}, at, err) ||
+                               !text(c, "ref", at, contact.reference) || !text(c, "net", at, contact.net)) {
+                               return false;
+                           }
+                           loop.contacts.push_back(std::move(contact));
+                       }
+                       const JsonVal* area = item.find("max_area_mm2");
+                       if (area && !limit(*area, ctx + ".max_area_mm2", loop.max_area_mm2)) return false;
+                       out.hot_loops.push_back(std::move(loop));
+                       return true;
+                   }) &&
+           objects("chains", {"name", "refs", "max_detour_ratio"},
+                   [&](const JsonVal& item, const std::string& ctx) {
+                       ChainIntent chain;
+                       const JsonVal* ratio = item.find("max_detour_ratio");
+                       if (!text(item, "name", ctx, chain.name) || !refs(item, "refs", ctx, chain.references) ||
+                           (ratio && !limit(*ratio, ctx + ".max_detour_ratio", chain.max_detour_ratio))) {
+                           return false;
+                       }
+                       out.chains.push_back(std::move(chain));
+                       return true;
+                   }) &&
+           objects("blocks", {"name", "refs", "foreign_refs"},
+                   [&](const JsonVal& item, const std::string& ctx) {
+                       BlockIntent block;
+                       if (!text(item, "name", ctx, block.name) || !refs(item, "refs", ctx, block.members) ||
+                           !refs(item, "foreign_refs", ctx, block.foreign_parts)) {
+                           return false;
+                       }
+                       out.blocks.push_back(std::move(block));
+                       return true;
+                   }) &&
+           limits("crystal_min_edge_mm", out.crystal_min_edge_mm) &&
+           limits("radio_max_edge_mm", out.radio_max_edge_mm);
+}
+
+}  // namespace
+
 bool parse_floorplan_json(std::string_view json_text, FloorplanSpec& out, std::string* error) {
     auto fail = [&](const std::string& msg) {
         if (error) *error = msg;
@@ -2311,7 +2422,7 @@ bool parse_floorplan_json(std::string_view json_text, FloorplanSpec& out, std::s
     if (!parser.parse(root, err)) return fail("floorplan JSON parse error: " + err);
     if (root.type != JsonVal::Type::Object) return fail("floorplan JSON root must be an object");
     if (!check_allowed_keys(root, {"schema_version", "blocks", "keep_away", "adjacency",
-                                   "part_rules", "channel_arrays", "connectors"},
+                                   "part_rules", "channel_arrays", "connectors", "intent"},
                             "floorplan root", err)) {
         return fail(err);
     }
@@ -2787,6 +2898,10 @@ bool parse_floorplan_json(std::string_view json_text, FloorplanSpec& out, std::s
             }
             spec.channel_arrays.push_back(std::move(ca));
         }
+    }
+
+    if (const JsonVal* intent = root.find("intent")) {
+        if (!parse_intent(*intent, spec.intent, err)) return fail(err);
     }
 
     if (!validate_floorplan(spec, &err)) return fail(err);
@@ -5347,6 +5462,57 @@ std::string connector_placements_json(const std::vector<ConnectorPlacement>& dec
     return os.str();
 }
 
+const char* floorplan_rule_state_name(FloorplanRuleState state) {
+    switch (state) {
+        case FloorplanRuleState::Met: return "met";
+        case FloorplanRuleState::NotMet: return "not_met";
+        case FloorplanRuleState::NotChecked: break;
+    }
+    return "not_checked";
+}
+
+int FloorplanRuleReport::count(FloorplanRuleState state) const {
+    return static_cast<int>(std::count_if(rules.begin(), rules.end(),
+                                          [&](const auto& r) { return r.state == state; }));
+}
+
+int FloorplanRuleReport::count_hard(FloorplanRuleState state) const {
+    return static_cast<int>(std::count_if(rules.begin(), rules.end(),
+                                          [&](const auto& r) { return r.hard && r.state == state; }));
+}
+
+std::string FloorplanRuleReport::to_json() const {
+    std::ostringstream os;
+    os.imbue(std::locale::classic());
+    // Six decimals: a 1 nm position step stays visible in a value in mm.
+    os << std::fixed << std::setprecision(6);
+    const auto number = [&](const std::optional<double>& v) {
+        if (v && std::isfinite(*v)) os << *v;
+        else os << "null";
+    };
+    os << "{\"ok\": " << (ok() ? "true" : "false") << ", \"met\": " << count(FloorplanRuleState::Met)
+       << ", \"not_met\": " << count(FloorplanRuleState::NotMet)
+       << ", \"not_checked\": " << count(FloorplanRuleState::NotChecked)
+       << ", \"hard_not_met\": " << count_hard(FloorplanRuleState::NotMet)
+       << ", \"hard_not_checked\": " << count_hard(FloorplanRuleState::NotChecked) << ", \"rules\": [";
+    for (std::size_t i = 0; i < rules.size(); ++i) {
+        const auto& r = rules[i];
+        os << (i ? ",\n    " : "\n    ") << "{\"rule\": " << json_escape(r.rule)
+           << ", \"check\": " << json_escape(r.check) << ", \"subject\": " << json_escape(r.subject)
+           << ", \"hard\": " << (r.hard ? "true" : "false")
+           << ", \"state\": " << json_escape(floorplan_rule_state_name(r.state)) << ", \"measured\": ";
+        number(r.measured);
+        os << ", \"limit\": ";
+        number(r.limit);
+        os << ", \"comparison\": " << json_escape(r.comparison) << ", \"unit\": " << json_escape(r.unit)
+           << ", \"parts\": [";
+        for (std::size_t k = 0; k < r.parts.size(); ++k) os << (k ? ", " : "") << json_escape(r.parts[k]);
+        os << "], \"reason\": " << json_escape(r.reason) << "}";
+    }
+    os << "]}";
+    return os.str();
+}
+
 std::string PlacerReport::to_json() const {
     std::ostringstream os;
     os.imbue(std::locale::classic());
@@ -5560,6 +5726,7 @@ std::string PlacerReport::to_json() const {
     if (channel_array_comparison) {
         os << ",\n  \"channel_array_comparison\": " << channel_array_comparison->to_json();
     }
+    if (!floorplan_rules.rules.empty()) os << ",\n  \"floorplan_rules\": " << floorplan_rules.to_json();
     os << "\n}\n";
     return os.str();
 }

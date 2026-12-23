@@ -75,6 +75,7 @@ add_library(kr_core STATIC
   src/fab_profile_audit.cpp
   src/finding_witness.cpp
   src/copperhead_parity.cpp
+  src/floorplan_check.cpp
   src/net_bounds.cpp
   src/insulation.cpp
   src/audit_report.cpp
