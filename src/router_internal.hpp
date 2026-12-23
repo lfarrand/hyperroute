@@ -14,6 +14,7 @@
 //   router_escape.cpp     the escape planner
 //   router_cleanup.cpp    clean-up
 //   router_incremental.cpp  existing copper joined into the tree (incremental routing)
+//   router_wave.cpp       a wave recorded, and its searches run again (plan item 209)
 //
 // Small helpers stay defined in the class, so every file can inline them. The hot A* helpers
 // (edge_blocker, exact_ok, via_check, ...) live in router_search.cpp with search_window.
@@ -75,6 +76,7 @@
 
 #include "kr/router.hpp"
 #include "kr/rnd_tree.hpp"
+#include "kr/wave_replay.hpp"
 #include "obstacles.hpp"
 #include "existing.hpp"
 #include "astar_heap.hpp"
@@ -97,6 +99,25 @@ struct LiveRayTiles;
 
 // Use the verifier's options, which already include the safety margin.
 bool retry_detour(const Board& board, RouteResult& result, int net, const RouterOptions& opt);
+
+// Exercise different bucket layouts without changing net IDs, costs or input order.
+#ifdef KR_TEST_HASH_SALT
+template <typename Key>
+struct RouteHash {
+    std::size_t operator()(const Key& key) const noexcept {
+        auto h = static_cast<std::uint64_t>(std::hash<Key>{}(key));
+        h ^= KR_TEST_HASH_SALT * 0x9e3779b97f4a7c15ULL;
+        h = (h ^ (h >> 30)) * 0xbf58476d1ce4e5b9ULL;
+        return static_cast<std::size_t>(h ^ (h >> 27));
+    }
+};
+#else
+template <typename Key>
+using RouteHash = std::hash<Key>;
+#endif
+
+template <typename Key, typename Value>
+using RouteMap = std::unordered_map<Key, Value, RouteHash<Key>>;
 
 using detail::SpatialIndex;
 using detail::StaticItem;
@@ -435,6 +456,16 @@ constexpr uint32_t via_search_flags(bool forbid_vias, bool wide_route) {
     return (forbid_vias ? 32u : 0u) | (wide_route ? 64u : 0u);
 }
 
+// Plan item 209: throws std::invalid_argument for an option a recorded wave cannot represent.
+void check_wave_options(const RouterOptions& opt);
+
+// Plan item 209: the searches of one net of a wave that is being recorded, in order.
+struct WaveLog {
+    std::vector<WaveSearch> searches;
+    std::vector<int> heuristic_sources;  // of the coarse backward heuristic built last
+    bool unsupported = false;            // a search used a mode the format does not hold
+};
+
 // A whole-net reroute can reach a different set of pads at the same count.
 inline bool keeps_joined_pads(const std::vector<uint8_t>& before, const std::vector<uint8_t>& after) {
     if (before.size() != after.size()) return false;
@@ -487,6 +518,9 @@ public:
 
     // The internal override exercises real admission boundaries on small test boards.
     RouteResult run(long long test_budget = -1);
+    // Plan item 209 (router_wave.cpp), instead of run(): set the board up, take the state of the
+    // record and run its searches.
+    WaveReplay replay_wave(const WaveRecord& rec, const WaveKernel& kernel);
     // Tests only: override the bounded starved-cleanup clear-path reserve (-1 = default).
     void set_test_starved_reserve(long long limit) { test_starved_reserve_ = limit; }
     // Tests only: override the post-route via-reduction expansion budget (-1 = default).
@@ -1310,6 +1344,8 @@ private:
         std::vector<int> rc_near;
         // Plan item 77 (Step MC5): reusable Q=8 sharded-ownership Epoch-KBFS scratch (allocated lazily).
         std::unique_ptr<detail::ShardedSearchState> par_state;
+        // Plan item 209: where the searches of the net under way are recorded (null = not recorded).
+        WaveLog* wave_log = nullptr;
     };
     static constexpr int kRoleOther = 0, kRoleCorridor = 1, kRoleWindow = 2, kRoleFallback = 3, kRoleDetour = 4;
     std::vector<Ctx> ctx_;
@@ -2847,8 +2883,8 @@ private:
     mutable std::atomic<bool> cancelled_{false};
     mutable std::atomic<long long> last_cancel_poll_{0};
 
-    void live_publish(const std::string& phase, int pass = 0, int conflicts = 0, const RouteResult* exported = nullptr,
-                      bool done = false) const;
+    void live_publish(RouteResult& result, const std::string& phase, int pass = 0, int conflicts = 0,
+                      const RouteResult* exported = nullptr) const;
     void live_log(const std::string& s) const;
     bool live_stop_requested() const;
 
@@ -2909,6 +2945,16 @@ private:
     // One group, `nets`, on a board without a soft keep-away.
     std::vector<std::vector<int>> soft_keep_away_groups(const std::vector<int>& nets) const;
     std::function<void(const char*, const std::vector<int>&)> test_wave_hook_;  // tests only
+    // Plan item 209 (router_wave.cpp). wave_state: the maps and routes as they are now.
+    // log_wave_search and wave_result: one search, on the worker that runs it.
+    uint64_t wave_fingerprint() const;
+    uint64_t wave_grid_hash() const;
+    WaveRecord wave_state() const;
+    void log_wave_search(const Ctx& cx, int net, const std::vector<int>& sources, int rx0, int ry0, int rx1, int ry1) const;
+    static WaveResult wave_result(const Ctx& cx, bool found, const std::vector<int>& path, long long expansions);
+    void finish_wave_record(WaveRecord& rec, std::vector<WaveLog>& logs);
+    void load_wave_state(const WaveRecord& rec);
+    WaveResult replay_search(Ctx& cx, const WaveSearch& s);
     // RouterOptions::profile_nets: record entry k of batch b.
     void profile_batch_net(const PassBatch& b, std::size_t k, int batch_index, long long expansions, long long solo_expansions,
                            bool solo, const std::array<int, 4>& read, const std::array<int, 4>& old_box);

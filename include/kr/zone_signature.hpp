@@ -18,11 +18,9 @@
 #include <vector>
 
 #include "kr/kicad_pcb.hpp"
+#include "kr/referee_codes.hpp"
 
 namespace kr {
-
-// Stable refusal code emitted when zone semantics drift across write-back or conversion.
-inline constexpr const char* kRefCodeZoneSemanticDrift = "referee.zone_semantic_drift";
 
 enum class ZoneDriftKind {
     ZoneMissing,

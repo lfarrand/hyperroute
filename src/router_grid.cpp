@@ -1714,7 +1714,7 @@ void GridRouter::choose_grid(RouteResult& res) {
     via_cost_ = opt_.via_cost > 0 ? opt_.via_cost : std::max(4.0, 2.0 * (max_dv + c_def_ + sx_) / g_);
     clearance_disks_.clear();
     clearance_disks_.push_back(make_disk_spans(0.0, g_, nx_, ny_));  // index 0: single-cell {(0, 0)}
-    std::unordered_map<uint64_t, int> disk_by_r;
+    RouteMap<uint64_t, int> disk_by_r;
     auto intern_disk = [&](double r) -> int {
         if (r <= 0.0) return 0;
         const uint64_t key = detail::double_bits(r);
@@ -1730,7 +1730,7 @@ void GridRouter::choose_grid(RouteResult& res) {
         disk_by_r.emplace(key, id);
         return id;
     };
-    std::unordered_map<uint64_t, int> spacing_by_r;
+    RouteMap<uint64_t, int> spacing_by_r;
     auto intern_spacing = [&](double spacing) -> int {
         if (spacing <= 1e-9) return -1;
         const uint64_t key = detail::double_bits(spacing);
@@ -3149,7 +3149,7 @@ void GridRouter::mark_fine_pitch_via_sites() {
     static constexpr double kFinePitchMaxPadSpanUm = 1300.0;
     const double pass = w_def_ + 2.0 * (c_def_ + sx_);
 
-    std::unordered_map<std::string, std::size_t> part_smd_count;
+    RouteMap<std::string, std::size_t> part_smd_count;
     for (std::size_t pi = 0; pi < b_.pads.size(); ++pi) {
         if (pad_place_[pi] != PadPlace::OnBoard) continue;
         const Pad& pad = b_.pads[pi];
@@ -3485,7 +3485,7 @@ void GridRouter::build_stamp_tables() {
     track_stamp_classes_.clear();
     via_stamp_classes_.clear();
     const double mc = m_ / g_;
-    std::unordered_map<uint64_t, int> track_by_r;
+    RouteMap<uint64_t, int> track_by_r;
     auto get_track = [&](double rs) {
         const uint64_t key = detail::double_bits(rs);
         if (auto it = track_by_r.find(key); it != track_by_r.end()) return it->second;
@@ -3500,7 +3500,7 @@ void GridRouter::build_stamp_tables() {
         track_by_r.emplace(key, id);
         return id;
     };
-    std::unordered_map<uint64_t, int> via_by_r;
+    RouteMap<uint64_t, int> via_by_r;
     auto get_via = [&](double vr) {
         const uint64_t key = detail::double_bits(vr);
         if (auto it = via_by_r.find(key); it != via_by_r.end()) return it->second;

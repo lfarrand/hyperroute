@@ -401,7 +401,8 @@ def _score_routed_pcb(board_path, stripped_pcb, routed_pcb, baseline_drc, keep_p
         left_out = base_counts["unconnected_all"] - base_counts["unconnected"]
         off_board = {"connections": left_out, "pads": base_counts["off_board_pads"]}
         off_board.update(kr.off_board_agreement(base_counts["off_board_pads"], router_report) or {})
-        score_res = kr.score(base_counts["unconnected"], after["unconnected"], off_board=left_out)
+        method = {"connections": base_counts["unconnected_source"], "unconnected": after["unconnected_source"]}
+        score_res = kr.score(base_counts["unconnected"], after["unconnected"], off_board=left_out, count_method=method)
     cw_issues = kr.class_width_issues(routed_pcb)
     copper = kr.copper_stats(routed_pcb)
     per_net = extract_per_net_copper(routed_pcb)

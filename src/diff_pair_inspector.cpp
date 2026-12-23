@@ -27,6 +27,22 @@ const char* check_status_name(CheckStatus status) {
     return "unavailable";
 }
 
+const char* inspector_finding_kind_name(InspectorFindingKind kind) {
+    switch (kind) {
+        case InspectorFindingKind::DelaySkewExceeded: return "delay_skew_exceeded";
+        case InspectorFindingKind::ImpedanceOutOfBand: return "impedance_out_of_band";
+        case InspectorFindingKind::LengthSkewExceeded: return "length_skew_exceeded";
+        case InspectorFindingKind::MissingReturnVia: return "missing_return_via";
+        case InspectorFindingKind::OpenLeg: return "open_leg";
+        case InspectorFindingKind::PolarityCrossing: return "polarity_crossing";
+        case InspectorFindingKind::ReferenceCopperGap: return "reference_copper_gap";
+        case InspectorFindingKind::SplitReferencePlane: return "split_reference_plane";
+        case InspectorFindingKind::UncoupledRunExceeded: return "uncoupled_run_exceeded";
+        case InspectorFindingKind::UnpermittedViaTransition: return "unpermitted_via_transition";
+    }
+    return "delay_skew_exceeded";
+}
+
 const char* delay_calibration_status_name(DelayCalibrationStatus status) {
     switch (status) {
         case DelayCalibrationStatus::Unavailable: return "unavailable";
@@ -1716,7 +1732,7 @@ DiffPairInspectReport inspect_diff_pair(const KiCadPcb& pcb, const DiffPairInten
             rep.check_connectivity.summary = os.str();
             for (const auto& e : view.leg_p.errors) {
                 InspectorFinding f;
-                f.kind = "open_leg";
+                f.kind = inspector_finding_kind_name(InspectorFindingKind::OpenLeg);
                 f.check = "connectivity";
                 f.leg = "P";
                 f.pos_um = view.leg_p.source_pad ? view.leg_p.source_pad->position_um : Vec2{};
@@ -1725,7 +1741,7 @@ DiffPairInspectReport inspect_diff_pair(const KiCadPcb& pcb, const DiffPairInten
             }
             for (const auto& e : view.leg_n.errors) {
                 InspectorFinding f;
-                f.kind = "open_leg";
+                f.kind = inspector_finding_kind_name(InspectorFindingKind::OpenLeg);
                 f.check = "connectivity";
                 f.leg = "N";
                 f.pos_um = view.leg_n.source_pad ? view.leg_n.source_pad->position_um : Vec2{};
@@ -1735,7 +1751,7 @@ DiffPairInspectReport inspect_diff_pair(const KiCadPcb& pcb, const DiffPairInten
         } else {
             rep.check_connectivity.summary = "P and N legs intersect on layer " + cross_layer;
             InspectorFinding f;
-            f.kind = "polarity_crossing";
+            f.kind = inspector_finding_kind_name(InspectorFindingKind::PolarityCrossing);
             f.check = "connectivity";
             f.leg = "pair";
             f.layer = cross_layer;
@@ -2019,7 +2035,7 @@ DiffPairInspectReport inspect_diff_pair(const KiCadPcb& pcb, const DiffPairInten
                                             " mm (|" + format_clean_num(abs_mm, 4) + " mm|) exceeds " +
                                             format_clean_num(lim_mm, 4) + " mm budget";
             InspectorFinding f;
-            f.kind = "length_skew_exceeded";
+            f.kind = inspector_finding_kind_name(InspectorFindingKind::LengthSkewExceeded);
             f.check = "length_skew";
             f.leg = rep.peak_local_length_mismatch.leg;
             f.layer = rep.peak_local_length_mismatch.layer;
@@ -2056,7 +2072,7 @@ DiffPairInspectReport inspect_diff_pair(const KiCadPcb& pcb, const DiffPairInten
                                            " ps (" + delay_calibration_status_name(rep.delay_calibration_status) +
                                            ") exceeds " + format_clean_num(*rep.skew_budget_ps, 3) + " ps budget";
             InspectorFinding f;
-            f.kind = "delay_skew_exceeded";
+            f.kind = inspector_finding_kind_name(InspectorFindingKind::DelaySkewExceeded);
             f.check = "delay_skew";
             f.leg = rep.peak_local_delay_skew.leg;
             f.layer = rep.peak_local_delay_skew.layer;
@@ -2081,7 +2097,7 @@ DiffPairInspectReport inspect_diff_pair(const KiCadPcb& pcb, const DiffPairInten
                 ur.exceeds_limit = true;
                 ++exceed_cnt;
                 InspectorFinding f;
-                f.kind = "uncoupled_run_exceeded";
+                f.kind = inspector_finding_kind_name(InspectorFindingKind::UncoupledRunExceeded);
                 f.check = "uncoupled_length";
                 f.leg = ur.leg;
                 f.layer = ur.layer;
@@ -2148,7 +2164,7 @@ DiffPairInspectReport inspect_diff_pair(const KiCadPcb& pcb, const DiffPairInten
                                            format_clean_num(*rep.max_z_diff_ohm, 2) + " ohm)";
         for (const auto& oob : rep.impedance_out_of_band_spans) {
             InspectorFinding f;
-            f.kind = "impedance_out_of_band";
+            f.kind = inspector_finding_kind_name(InspectorFindingKind::ImpedanceOutOfBand);
             f.check = "impedance_band";
             f.leg = oob.leg;
             f.layer = oob.layer;
@@ -2183,7 +2199,7 @@ DiffPairInspectReport inspect_diff_pair(const KiCadPcb& pcb, const DiffPairInten
         for (const auto& g : rep.reference_gaps) {
             total_gap_um += g.gap_length_um;
             InspectorFinding f;
-            f.kind = "reference_copper_gap";
+            f.kind = inspector_finding_kind_name(InspectorFindingKind::ReferenceCopperGap);
             f.check = "reference_copper";
             f.leg = g.leg;
             f.layer = g.signal_layer;
@@ -2198,7 +2214,7 @@ DiffPairInspectReport inspect_diff_pair(const KiCadPcb& pcb, const DiffPairInten
         }
         for (const auto& sf : rep.split_reference_findings) {
             InspectorFinding f;
-            f.kind = "split_reference_plane";
+            f.kind = inspector_finding_kind_name(InspectorFindingKind::SplitReferencePlane);
             f.check = "reference_copper";
             f.leg = sf.leg;
             f.layer = sf.layer;
@@ -2231,7 +2247,9 @@ DiffPairInspectReport inspect_diff_pair(const KiCadPcb& pcb, const DiffPairInten
             if (tr.status == CheckStatus::Fail) {
                 ++fail_cnt;
                 InspectorFinding f;
-                f.kind = tr.transition_permitted ? "missing_return_via" : "unpermitted_via_transition";
+                f.kind = inspector_finding_kind_name(tr.transition_permitted
+                                                         ? InspectorFindingKind::MissingReturnVia
+                                                         : InspectorFindingKind::UnpermittedViaTransition);
                 f.check = "return_vias";
                 f.leg = tr.leg;
                 f.layer = tr.from_layer;

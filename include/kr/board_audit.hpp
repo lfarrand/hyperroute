@@ -39,6 +39,7 @@
 #include "kr/zone_signature.hpp"
 #include "kr/insulation.hpp"
 #include "kr/net_bounds.hpp"
+#include "kr/protection_audit.hpp"
 #include "kr/router.hpp"
 #include "kr/rule_coverage.hpp"
 #include "kr/semantic_silkscreen.hpp"
@@ -702,6 +703,7 @@ struct BoardAuditOptions {
     std::vector<SenseTapContract> sense_taps;
     std::vector<DecouplingLoopSpec> decoupling_loops;
     std::vector<DiffChannelSpec> channels{};
+    std::vector<ProtectionCheckSpec> protection_checks{};  // From the plan. Empty: no check.
     SemanticSilkscreenOptions semantic_silkscreen{};
     std::string raw_dru_text{};
 };
@@ -720,6 +722,7 @@ struct BoardAuditReport {
     NetBoundsReport net_bounds;
     InsulationReport insulation{};
     std::vector<DiffChannelAuditReport> diff_channels;
+    std::vector<ProtectionCheckReport> protection_checks;
     PlacementAudit placement_intent;
     AssemblyPlacementAuditReport assembly_placement;
     InsideCornerReport inside_corners;

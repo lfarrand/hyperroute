@@ -719,6 +719,8 @@ def score_board_snapshot(
             "reconciliation": {
                 "kicad_baseline_unconnected": kicad_base_unconn,
                 "kicad_routed_unconnected": None,
+                "kicad_baseline_source": baseline_snapshot.get("unconnected_source"),
+                "kicad_routed_source": None,
                 "baseline_matches_kicad": None if kicad_base_unconn is None else (total_independent == kicad_base_unconn),
                 "routed_matches_kicad": None,
                 "pad_identities_preserved": True,
@@ -883,6 +885,8 @@ def score_board_snapshot(
         "reconciliation": {
             "kicad_baseline_unconnected": kicad_base_unconn,
             "kicad_routed_unconnected": kicad_routed_unconn,
+            "kicad_baseline_source": baseline_snapshot.get("unconnected_source"),
+            "kicad_routed_source": routed_snapshot.get("unconnected_source"),
             "baseline_matches_kicad": None if kicad_base_unconn is None else (total_independent == kicad_base_unconn),
             "routed_matches_kicad": None if kicad_routed_unconn is None else (open_total == kicad_routed_unconn),
             "pad_identities_preserved": ids_ok,
@@ -1431,21 +1435,18 @@ def extract_kicad_board_snapshot(board_path, refill=False):
         if not zone["is_rule_area"]:
             attribute(zone, (None, None))
 
-    snapshot = {
+    return {
         "board": os.path.splitext(os.path.basename(board_path))[0],
         "pads": pads,
         "pad_groups_by_net": groups,
         "kicad_unconnected": counts["unconnected"],
         "kicad_unconnected_all": counts["unconnected_all"],
+        "unconnected_source": counts["unconnected_source"],
         "off_board_connections_excluded": counts["unconnected_all"] - counts["unconnected"],
         "copper": ns.board_copper_stats(board),
         "copper_items": copper_items,
         "item_nets": dict(item_nets),
     }
-    # Keep the numeric field for existing readers. Mark a capped CLI report.
-    if "unconnected_source" in counts:
-        snapshot["unconnected_source"] = counts["unconnected_source"]
-    return snapshot
 
 
 def score_kicad_pair(
@@ -1634,7 +1635,8 @@ def _control_snapshot(board, api):
                 group.add(key)
         visited.update(group)
         groups[_norm_net(raw[i]["net"])].append(sorted(ids[live[key][0]] for key in group))
-    return dict(pads=pads, pad_groups_by_net=dict(groups), kicad_unconnected=counts["unconnected"])
+    return dict(pads=pads, pad_groups_by_net=dict(groups), kicad_unconnected=counts["unconnected"],
+                unconnected_source="pcbnew")
 
 
 def _control_inputs(path, mode):
@@ -1683,9 +1685,6 @@ def control_verdict(mode, record):
     elif mode == "gold" and opens > 0:
         # KiCad also counts isolated tracks and vias that have no pad.
         status = "incomplete_design"
-    elif mode == "gold" and geometric:
-        # A zero pad count cannot prove that all copper connects after CLI truncation.
-        status = "failed"
     elif not rec["routed_matches_kicad"] or conns["split_from_baseline"]:
         status = "failed"
     elif mode == "noop":

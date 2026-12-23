@@ -2664,3 +2664,37 @@ TEST_CASE("Round-2 coverage & edge cases: non-convex Kelvin pour, tangent touch,
         CHECK_FALSE(eng.evaluate_escalation(over_vdr).accepted);
     }
 }
+
+TEST_CASE("Keep-away groups separate nets whose rule signatures differ in one position", "[dru_rules][item220]") {
+    const KiCadPcb pcb = read_kicad_pcb(make_test_pcb());
+    const KiCadDesignRules rules = make_test_rules();
+    using Kind = KeepAwaySelector::Kind;
+
+    DruEngineConfig cfg;
+    cfg.keep_away_rules = {
+        {"a_b", {Kind::Net, "SIG_A"}, {Kind::Net, "SIG_B"}, 300.0, 0.0, 0.0},
+        {"a_hv", {Kind::Net, "SIG_A"}, {Kind::Net, "HV_RAIL"}, 500.0, 0.0, 0.0},
+        {"rf_b", {Kind::Net, "RF_50"}, {Kind::Net, "SIG_B"}, 700.0, 0.0, 0.0},
+    };
+    const auto eng = DruRuleEngine::compile(pcb, rules, cfg);
+    REQUIRE(eng.ok());
+    const auto hard = [](const DruRuleEngine& e, const char* a, const char* b) {
+        const int na = e.net_index(a);
+        const int nb = e.net_index(b);
+        REQUIRE(na >= 0);
+        REQUIRE(nb >= 0);
+        CHECK(e.query_keep_away(na, nb).hard_clearance_um == e.query_keep_away(nb, na).hard_clearance_um);
+        return e.query_keep_away(na, nb).hard_clearance_um;
+    };
+    CHECK(hard(eng, "SIG_A", "SIG_B") == 300.0);
+    CHECK(hard(eng, "SIG_A", "HV_RAIL") == 500.0);
+    CHECK(hard(eng, "RF_50", "SIG_B") == 700.0);
+    CHECK(hard(eng, "HV_RAIL", "SIG_B") == 0.0);
+    CHECK(hard(eng, "RF_50", "SIG_A") == 0.0);
+    CHECK(hard(eng, "ANALOG_IN", "NOISY_CLK") == 0.0);
+
+    // With no rule, each signature is empty and all nets are in one group.
+    const auto plain = DruRuleEngine::compile(pcb, rules, DruEngineConfig{});
+    REQUIRE(plain.ok());
+    CHECK(hard(plain, "SIG_A", "SIG_B") == 0.0);
+}

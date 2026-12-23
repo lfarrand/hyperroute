@@ -21,6 +21,7 @@
 #include "kr/board.hpp"
 #include "kr/bus_guidance.hpp"
 #include "kr/gate_loop.hpp"
+#include "kr/gpu_capability.hpp"
 #include "kr/current_sizing.hpp"
 #include "kr/dru_rules.hpp"
 #include "kr/power_planes.hpp"
@@ -33,6 +34,7 @@ namespace kr {
 
 struct InitialSessionStats;
 class LiveViewServer;
+struct WaveCapture;
 
 // Progress report, delivered through RouterOptions::progress.
 struct Progress {
@@ -219,6 +221,7 @@ struct RouterOptions {
     double detour_ratio = 3.0;
     int detour_vias = 2;
     bool cleanup = true;              // after routing, reroute nets with vias to remove the ones not needed
+    bool route_tidy = false;          // plan item 139: opt-in transactional post-route tidy passes behind ImprovementGate
     // Plan item 87 (Step C12): opt-in post-negotiation soft high-via-cost renegotiation
     // (2.5x via cost, falling back to 1.6x on non-improvement), mid-negotiation solo-unroutable
     // pruning with rip-up cascade capping, and mid-negotiation bad-pass explosion rollback.
@@ -256,6 +259,7 @@ struct RouterOptions {
     // batch and its expansions. tools/ready_set.py reads them to say how many nets could run at
     // once under another rule of scheduling. Changes no route.
     bool profile_nets = false;
+    bool stage_hashes = false;  // Record copper and live airlines at each completed stage.
     // Plan item 12: record each negotiation pass's search corridors (padded by the net's
     // clearance margin) and compute the 8-worker disjoint-corridor expansion and speed-up
     // bounds (PhaseProfile::corridors). Changes no route; off by default.
@@ -390,6 +394,8 @@ struct RouterOptions {
     int live_port = 0;
     LiveViewServer* live_view = nullptr;             // optional externally-owned live viewer bridge
     const LiveViewServer* live_stop_source = nullptr;  // internal: shared pass-boundary stop signal (portfolio)
+    // Plan item 209: record one wave of wide-batch negotiation (kr/wave_replay.hpp). Changes no route.
+    WaveCapture* wave_capture = nullptr;
     // Plan item 81 (Step MC9): opt-in fixed-tree Region-Based Net Decomposition (RND) with
     // exact-clearance portals guiding coarse global corridors and disjoint regional endgame waves.
     // Off by default so default routing stays 100% byte-identical.
@@ -1049,7 +1055,15 @@ struct ShoveStats {
     bool operator==(const ShoveStats&) const = default;
 };
 
+struct RouteStageHash {
+    std::string stage;
+    int pass = 0;
+    unsigned long long copper = 0;
+    unsigned long long airlines = 0;
+};
+
 struct RouteResult {
+    std::vector<RouteStageHash> stage_hashes;
     std::vector<NetRoute> nets;   // parallel to Board::nets
     double grid_um = 0;
     int grid_nx = 0, grid_ny = 0;
@@ -1103,6 +1117,7 @@ struct RouteResult {
     WorkProfile work;
     LargePagesReport large_pages;
     ScratchTilesReport scratch_tiles;
+    gpu::Report gpu;                        // plan item 210: the device and the variant that ran
     CopperAudit audit;
     PortfolioReport portfolio;
     PowerPlanePlanReport power_planes;
@@ -1136,6 +1151,8 @@ struct RouteResult {
     // Plan item 194: physical Kelvin sense-tap and quiet-zone violation counts.
     int sense_tap_violations = 0;
     int quiet_zone_violations = 0;
+    // Plan item 139: optional transactional post-route tidy JSON report (empty when --route-tidy is off).
+    std::string route_tidy_report_json;
     // Plan item 115: wide power-net fallback retry telemetry.
     struct PowerWidthFallbackEntry {
         std::string net_name;

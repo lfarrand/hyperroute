@@ -230,6 +230,21 @@ struct SplitReferenceFinding {
     std::string reason;
 };
 
+enum class InspectorFindingKind {
+    DelaySkewExceeded,
+    ImpedanceOutOfBand,
+    LengthSkewExceeded,
+    MissingReturnVia,
+    OpenLeg,
+    PolarityCrossing,
+    ReferenceCopperGap,
+    SplitReferencePlane,
+    UncoupledRunExceeded,
+    UnpermittedViaTransition,
+};
+
+const char* inspector_finding_kind_name(InspectorFindingKind kind);
+
 struct InspectorFinding {
     std::string kind;
     std::string check;

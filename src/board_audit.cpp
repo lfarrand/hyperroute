@@ -5867,6 +5867,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     if (!options.net_bounds.empty()) report.net_bounds = audit_net_bounds(pcb, options.net_bounds);
     if (!options.insulation.empty()) report.insulation = audit_insulation(pcb, options.insulation);
     if (!options.channels.empty()) report.diff_channels = audit_diff_channels(pcb, options.channels, rules);
+    report.protection_checks = audit_protection_checks(pcb, options.protection_checks);
     if (rules != nullptr || !options.raw_dru_text.empty()) {
         const KiCadDesignRules empty_rules;
         report.rule_coverage = analyze_rule_coverage(pcb, rules ? *rules : empty_rules, options.raw_dru_text);
@@ -6394,6 +6395,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
         o << "  \"insulation\": " << format_insulation_json(report.insulation) << ",\n";
     if (!report.diff_channels.empty())
         o << "  \"diff_channels\": " << format_diff_channels_array_json(report.diff_channels) << ",\n";
+    if (!report.protection_checks.empty())
+        o << "  \"protection_checks\": " << format_protection_checks_json(report.protection_checks) << ",\n";
     if (report.rule_coverage)
         o << "  \"rule_coverage\": " << format_rule_coverage_json(*report.rule_coverage) << ",\n";
     if (!report.vmin_signoff.empty())

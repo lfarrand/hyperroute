@@ -27,6 +27,7 @@ endif()
 add_library(kr_core STATIC
   src/sexpr.cpp
   src/geometry.cpp
+  src/exact_geometry.cpp
   src/board.cpp
   src/board_input.cpp
   src/cross_format.cpp
@@ -44,6 +45,7 @@ add_library(kr_core STATIC
   src/diff_pair_router.cpp
   src/diff_pair_inspector.cpp
   src/diff_channel_audit.cpp
+  src/protection_audit.cpp
   src/diff_pair_tuner.cpp
   src/current_sizing.cpp
   src/current_infer.cpp
@@ -53,8 +55,11 @@ add_library(kr_core STATIC
   src/thermal_dc.cpp
   src/thermal_validation.cpp
   src/dc_cases.cpp
+  src/pin_voltage_limits.cpp
+  src/via_current.cpp
   src/vmin_signoff.cpp
   src/sense_tap.cpp
+  src/bypass_reserve.cpp
   src/length_match.cpp
   src/channel_arrays.cpp
   src/placer.cpp
@@ -91,6 +96,8 @@ add_library(kr_core STATIC
   src/router_endgame.cpp
   src/router_repair.cpp
   src/router_speculate.cpp
+  src/router_wave.cpp
+  src/wave_replay.cpp
   src/router_escape.cpp
   src/escape_lanes.cpp
   src/gpu_bga_escape.cpp
@@ -98,6 +105,7 @@ add_library(kr_core STATIC
   src/router_incremental.cpp
   src/router_portfolio.cpp
   src/gpu_mis.cpp
+  src/gpu_capability.cpp
   src/power_planes.cpp
   src/power_stage_pours.cpp
   src/routing_plan.cpp
@@ -106,12 +114,14 @@ add_library(kr_core STATIC
   src/teardrops.cpp
   src/bus_guidance.cpp
   src/bus_router.cpp
+  src/swap_contract.cpp
   src/gate_loop.cpp
   src/existing.cpp
   src/verify.cpp
   src/smooth.cpp
   src/widen_kept.cpp
   src/route_quality.cpp
+  src/route_tidy.cpp
   src/clearance_metrics.cpp
   src/ses_reader.cpp
   src/ses_writer.cpp
@@ -131,6 +141,13 @@ configure_file(include/kr/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/k
 target_include_directories(kr_core PUBLIC include ${CMAKE_CURRENT_BINARY_DIR}/generated PRIVATE src)
 find_package(Threads REQUIRED)
 target_link_libraries(kr_core PUBLIC Threads::Threads)
+set(KR_TEST_HASH_SALT "" CACHE STRING "Test only: perturb router hash tables (1 or 2)")
+if(NOT KR_TEST_HASH_SALT STREQUAL "")
+  if(NOT KR_TEST_HASH_SALT MATCHES "^[12]$")
+    message(FATAL_ERROR "KR_TEST_HASH_SALT must be 1 or 2")
+  endif()
+  target_compile_definitions(kr_core PUBLIC KR_TEST_HASH_SALT=${KR_TEST_HASH_SALT})
+endif()
 if(WIN32)
   target_link_libraries(kr_core PRIVATE ws2_32)
 endif()
@@ -307,6 +324,12 @@ if(KR_BUILD_TESTS OR KR_FUZZ)
   add_executable(fuzz_kicad_pcb fuzz/fuzz_kicad_pcb.cpp)
   target_link_libraries(fuzz_kicad_pcb PRIVATE kr_core)
 endif()
+if(KR_BUILD_TESTS AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  # The DSN harness links with Clang's libFuzzer only. Compile it with GCC, so that its
+  # diagnostics are seen (plan item 220).
+  add_library(fuzz_dsn_compile OBJECT fuzz/fuzz_dsn.cpp)
+  target_link_libraries(fuzz_dsn_compile PRIVATE kr_core)
+endif()
 
 if(KR_BUILD_TESTS)
   enable_testing()
@@ -321,6 +344,13 @@ if(KR_BUILD_TESTS)
     add_test(NAME native_gpu_deferred COMMAND hr_gpu_check --deferred)
     set_tests_properties(native_gpu_deferred PROPERTIES ENVIRONMENT "HR_GPU_DEFER_INIT=1;HR_GPU_ENGINE=auto")
     add_test(NAME native_gpu_hardware COMMAND hr_gpu_check auto)
+    if(KR_GPU_ENGINES STREQUAL "emulated")
+      find_package(Python3 COMPONENTS Interpreter REQUIRED)
+      add_test(NAME native_gpu_variants COMMAND "${Python3_EXECUTABLE}"
+        "${CMAKE_CURRENT_SOURCE_DIR}/tests/python/test_native_gpu_variants.py")
+      set_tests_properties(native_gpu_variants PROPERTIES ENVIRONMENT
+        "KR_ROUTER=$<TARGET_FILE:hyperroute>;KR_GPU_CHECK=$<TARGET_FILE:hr_gpu_check>")
+    endif()
     if(TARGET hr_metal_error_check)
       add_test(NAME native_metal_encoder_failure COMMAND hr_metal_error_check)
     endif()

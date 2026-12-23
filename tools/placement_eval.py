@@ -1867,7 +1867,7 @@ def run_kicad_drc(pcb_path, *, drc_json_path=None, kicad_cli="kicad-cli", timeou
             "violation_count": len(violations),
             "signatures": [rt.violation_signature(v) for v in violations],
             "unconnected_items": unconnected,
-            "unconnected_count": len(unconnected),
+            "unconnected_count": ns.open_count(unconnected),
             "unconnected_nets": rt.open_nets(unconnected),
         }
     finally:
@@ -1985,6 +1985,8 @@ def route_and_verify_pcb(
             f.write(routed_pcb_text)
 
         routed_drc = run_kicad_drc(pcb_out, kicad_cli=kicad_cli, timeout=timeout, refill=refill)
+        if routed_drc["unconnected_count"] is None:
+            raise PlacementEvalError(f"KiCad cut its list of open connections at {ns.DRC_UNCONNECTED_CAP}")
         new_drc_count, new_drc_list = count_new_drc_violations(routed_drc, baseline_drc)
 
         routed_board = parse_kicad_pcb(routed_pcb_text)

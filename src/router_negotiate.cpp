@@ -2098,6 +2098,14 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                     }
                 }
                 if (test_wave_hook_) test_wave_hook_("negotiate", W);
+                // Plan item 209: the wave to record, its frozen state taken before the pool starts.
+                WaveCapture* const cap = opt_.wave_capture;
+                std::vector<WaveLog> wave_logs;
+                std::optional<WaveRecord> wave_rec;
+                if (cap && cap->waves_seen < cap->wave && ++cap->waves_seen == cap->wave) {
+                    wave_rec = wave_state();
+                    wave_logs.resize(W.size());
+                }
                 std::vector<NetState> old_states(W.size());
                 for (std::size_t k = 0; k < W.size(); ++k) old_states[k] = states_[W[k]];
                 const long long e0 = W.size() > 1 ? work_now().expansions : 0;
@@ -2108,8 +2116,10 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                     wcx.clipped = false;
                     wcx.clip_failed = false;
                     mark_own_stamp(wcx, n, old_states[k]);
+                    wcx.wave_log = wave_rec ? &wave_logs[k] : nullptr;
                     if (seeds[k].ok) route_net_from(wcx, n, seeds[k].conns, seeds[k].pads);
                     else route_net(wcx, n);
+                    wcx.wave_log = nullptr;
                     clear_own_stamp(wcx);
                     maybe_recycle_scratch(wcx);
                     wcx.concurrent = false;
@@ -2134,6 +2144,7 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                         W.size(), [&](std::size_t t, std::size_t rk) { run_wave_net(t, disp[rk]); },
                         [&] { return out_of_time(); }, WorkerPool::Deal::Spread, 0);
                 }
+                if (wave_rec) finish_wave_record(*wave_rec, wave_logs);
                 commit_search_tables();
                 std::vector<NetState> new_states(W.size());
                 for (std::size_t k = 0; k < W.size(); ++k) {
@@ -2411,7 +2422,7 @@ bool GridRouter::probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns, l
         joined_any[root] = 1;
         rep_joined[group_rep(root)] = 1;
     } else {
-        std::unordered_map<int, uint8_t> copper_nodes;
+        RouteMap<int, uint8_t> copper_nodes;
         for (const auto& c : st.conns)
             for (int nd : c.nodes) copper_nodes[nd] = 1;
         std::vector<uint8_t> rep_checked(np, 0);
@@ -3095,7 +3106,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
            << std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start_).count() << " s)";
         log(ss.str());
         progress("negotiate", iter + 1, static_cast<int>(next.size()));
-        live_publish("negotiate", iter + 1, static_cast<int>(next.size()));
+        live_publish(res, "negotiate", iter + 1, static_cast<int>(next.size()));
         last_conflicts = next.size();
         long long pass_routed = total_routed();
         // Retain the best completed pass whenever cooperative cancellation (SIGINT/SIGTERM/--cancel-file),
@@ -3334,7 +3345,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
         (void)check_live_stop();
     }
     check_maps();
-    live_publish("endgame");
+    live_publish(res, "endgame");
 
     // Rip-up repair: an incomplete net takes its least-conflicting path through the nets in
     // its way, which are then rerouted around it. Kept only if the board routes more
@@ -3352,7 +3363,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
             std::to_string(repair_attempts_) + " attempts, " + std::to_string(repair_reroutes_) + " reroutes, " +
             std::to_string(repair_locked_rejects_) + " crossed a locked net, " + std::to_string(repair_many_rejects_) +
             " too many blockers, " + std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start_).count()) + " s");
-        live_publish("repair", round + 1);
+        live_publish(res, "repair", round + 1);
         if (gained > 0) maybe_checkpoint("repair", round + 1);
         if (check_live_stop() || gained == 0) break;
     }
@@ -3421,7 +3432,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
                 }
             }
             (void)check_live_stop();
-            live_publish("cleanup");
+            live_publish(res, "cleanup");
         }
     }
     if (opt_.via_renegotiate && !check_live_stop()) {

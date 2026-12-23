@@ -1220,3 +1220,18 @@ TEST_CASE("Channel audit edge cases: default state, implicit passives, missing s
         CHECK(c4 == kExitUsage);
     }
 }
+
+TEST_CASE("Differential channel audit: the names of the findings are stable", "[item221]") {
+    CHECK(std::string(channel_finding_kind_name(ChannelFindingKind::ChannelBarrelSkewExceeded)) == "channel_barrel_skew_exceeded");
+    CHECK(std::string(channel_finding_kind_name(ChannelFindingKind::ChannelDelaySkewExceeded)) == "channel_delay_skew_exceeded");
+    CHECK(std::string(channel_finding_kind_name(ChannelFindingKind::ChannelEsdPadDisconnected)) == "channel_esd_pad_disconnected");
+    CHECK(std::string(channel_finding_kind_name(ChannelFindingKind::ChannelEsdStubExceeded)) == "channel_esd_stub_exceeded");
+    CHECK(std::string(channel_finding_kind_name(ChannelFindingKind::ChannelLengthSkewExceeded)) == "channel_length_skew_exceeded");
+    CHECK(std::string(channel_finding_kind_name(ChannelFindingKind::ChannelOpenLeg)) == "channel_open_leg");
+    CHECK(std::string(channel_finding_kind_name(ChannelFindingKind::ChannelPolarityInversion)) == "channel_polarity_inversion");
+    CHECK(std::string(channel_finding_kind_name(ChannelFindingKind::ChannelReferencePlaneGap)) == "channel_reference_plane_gap");
+    CHECK(std::string(channel_finding_kind_name(ChannelFindingKind::ChannelSplitReferencePlane)) == "channel_split_reference_plane");
+    CHECK(std::string(channel_finding_kind_name(ChannelFindingKind::ChannelViaAsymmetry)) == "channel_via_asymmetry");
+    CHECK(std::string(channel_finding_kind_name(ChannelFindingKind::UncompensatedUncoupledLaunch)) == "uncompensated_uncoupled_launch");
+    CHECK(std::string(channel_finding_kind_name(ChannelFindingKind::UnmodeledPackageDelay)) == "unmodeled_package_delay");
+}

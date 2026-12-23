@@ -79,6 +79,9 @@ is in [STATUS.md](STATUS.md), not here.
   `tests/python/test_briefs.py` fails if this sentence and the jobs of `ci.yml` disagree. It
   cannot see the branch's protection itself: when a check is added or dropped there, change this
   sentence in the same pull request.
+- **The `gcc-werror` jobs** are not required. They build the library, the program, the tests and
+  the fuzz harnesses with GCC 13 and GCC 14 at `-O3`, with each warning an error, and run the golden
+  sessions. Correct a warning at its cause. Do not disable it for a whole file.
 - **The `fuzz` job** (required since 2026-11-19) builds the
   libFuzzer harness, replays `fuzz/regressions` and `fuzz/corpus`, and runs a fixed number of
   mutations from a fixed seed. An input that breaks something goes into `fuzz/regressions` in the
@@ -108,10 +111,14 @@ is in [STATUS.md](STATUS.md), not here.
 
 - One pull request per plan item, squash-merged. Commit author: `Lee Farrand <lee@leefarrand.com>`.
 - The pull request that completes an item updates `docs/PLAN.md` (the status in the table and in the
-  item's section, with the date, the "Order of work" list and the dependency graph) and every other Markdown file the change makes stale: `STATUS.md`
-  (its header, its order of work and the lists the change touches), `README.md`,
+  item's section, with the date) and every other Markdown file the change makes stale: `STATUS.md`
+  (a dated note at the top and the lists the change touches), `README.md`,
   and in `docs/` the architecture, benchmarks, roadmap, user guide and other-routers pages.
-  `tests/python/test_briefs.py` fails if the plan's table, sections and order of work disagree, if
+  Then run `python3 tools/plan_graph.py`. It writes the counts, both "Order of work" lists and the
+  dependency graph from the plan's item, wave and lane tables. Do not edit the text between its
+  marker comments. After a merge of `main`, run it again: it also replaces a block that has a
+  conflict. Put the dated note for a merge in `STATUS.md` only, not in the plan's header.
+  `tests/python/test_briefs.py` fails if a generated block is not current, if the plan's table, sections and order of work disagree, if
   `STATUS.md`'s order of work is not the plan's, if
   the order puts an item before one it depends on, if the lane table and the graph's subgraphs
   disagree or a lane names a file that is not there, or if a brief links to a file that is not
@@ -180,8 +187,9 @@ each. The graph and the lanes are in the plan's section 4.
   Compare in expansions wherever the claim allows it: an expansion count is the same on every
   machine. Seconds are measured on Lee's PC, between runs interleaved there ("Speed is measured
   on Lee's PC", below).
-- **In the plan, change only your own item:** its row, its section, its place in the order of
-  work, and its node and arrows in the dependency graph. Section 1 and the decisions change only
+- **In the plan, change only your own item:** its row and its section. A new item also needs a place
+  in the wave table and, if it has a lane, in the lane table. `tools/plan_graph.py` changes the order
+  of work and the dependency graph. Section 1 and the decisions change only
   where the item's result says so.
 - **A speed-up from threads is measured on Lee's PC** (plan decisions 2 and 24), with the
   thread count, the processor and the commit recorded. The 2-core cloud machine cannot show it.
@@ -376,6 +384,8 @@ When reading the second suite:
   install, upgrade and delete there what the work needs, and reports each. From a Linux shell a
   Windows checkout can show every file as modified: compare with
   `-c core.autocrlf=true -c core.fileMode=false`. Never ask for a key, token or password.
+- **Do Linux clones, builds and tests in native WSL storage**, for example `~/hr-work/<task>`. Do not use
+  `/mnt/c`, `/mnt/d` or other Windows drive paths for them, because they make disk access slow.
 - **A shallow clone holds `main` only.** To look at another branch, fetch it by name:
   `git fetch --depth=30 origin "+refs/heads/NAME:refs/remotes/origin/NAME"`. Without that, a
   comparison against the branch fails or silently compares nothing.

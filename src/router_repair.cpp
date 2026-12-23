@@ -885,7 +885,7 @@ std::vector<int> GridRouter::pad_components(int net, const NetState& st) const {
             if (!p.off(k) && p.group[k] >= 0 && !p.off(static_cast<std::size_t>(p.rep[k])))
                 unite(static_cast<int>(k), p.rep[k]);
     }
-    std::unordered_map<int, int> owner;
+    RouteMap<int, int> owner;
     auto touch = [&](int node, int elem) {
         auto [it, fresh] = owner.emplace(node, elem);
         if (!fresh) unite(it->second, elem);
@@ -923,7 +923,7 @@ bool GridRouter::preserves_joined_components(int net, const std::vector<int>& be
                                              const std::vector<int>& after_comp) const {
     const NetPlan& p = plans_[static_cast<std::size_t>(net)];
     if (before_comp.size() != after_comp.size()) return false;
-    std::unordered_map<int, int> mapped;
+    RouteMap<int, int> mapped;
     for (std::size_t k = 0; k < before_comp.size(); ++k) {
         if (p.off(k) || before_comp[k] < 0) continue;
         auto [it, fresh] = mapped.emplace(before_comp[k], after_comp[k]);
@@ -973,7 +973,7 @@ void GridRouter::local_rip_conns(int net, const NetState& st, const int rbox[4],
                 if (!p.off(k) && p.group[k] >= 0 && !p.off(static_cast<std::size_t>(p.rep[k])))
                     unite(static_cast<int>(k), p.rep[k]);
         }
-        std::unordered_map<int, int> owner;
+        RouteMap<int, int> owner;
         auto touch = [&](int node, int elem) {
             auto [it, fresh] = owner.emplace(node, elem);
             if (!fresh) unite(it->second, elem);
@@ -1052,7 +1052,7 @@ bool GridRouter::reconnect_multi_tree(Ctx& cx, int net, const std::vector<Conn>&
             if (!p.off(k) && p.group[k] >= 0 && !p.off(static_cast<std::size_t>(p.rep[k])))
                 unite(static_cast<int>(k), p.rep[k]);
     }
-    std::unordered_map<int, int> owner;
+    RouteMap<int, int> owner;
     auto touch = [&](int node, int elem) {
         auto [it, fresh] = owner.emplace(node, elem);
         if (!fresh) unite(it->second, elem);
@@ -1073,7 +1073,7 @@ bool GridRouter::reconnect_multi_tree(Ctx& cx, int net, const std::vector<Conn>&
         std::vector<int> nodes;
         int box[4] = {0, 0, -1, -1};
     };
-    std::unordered_map<int, std::size_t> comp_idx;
+    RouteMap<int, std::size_t> comp_idx;
     std::vector<Comp> comps;
     for (std::size_t k = 0; k < np; ++k) {
         if (p.off(k)) continue;
@@ -1577,7 +1577,7 @@ bool GridRouter::try_witnessed_approach_repair(Ctx& cx, int target, const std::v
     const bool neck_allowed = tp.has_neck && !policy_.is_neckdown_forbidden(target) && (w_def_ + 1e-6 >= min_w);
 
     // Collect target's current main tree nodes (largest component).
-    std::unordered_map<int, int> comp_sz;
+    RouteMap<int, int> comp_sz;
     int main_root = -1;
     for (std::size_t k = 0; k < target_before_comp.size(); ++k) {
         if (target_before_comp[k] < 0) continue;
@@ -1958,7 +1958,7 @@ bool GridRouter::try_regional_multitree_repair(Ctx& cx, int target, const std::v
 
         // Save and zero existing negotiation history inside tc.rbox so local negotiation starts
         // fresh; restore every touched history entry atomically on exit (accept or rollback).
-        std::unordered_map<std::size_t, float> saved_hist;
+        RouteMap<std::size_t, float> saved_hist;
         auto touch_hist = [&](std::size_t ni, float val) {
             saved_hist.emplace(ni, hist_[ni]);
             set_history(ni, val);
@@ -2202,7 +2202,7 @@ bool GridRouter::try_witnessed_net(Ctx& cx, int net, long long budget_end) {
     // Identify open pads (not in the largest connected component, on-board, with terminals,
     // and not already marked statically unreachable).
     const std::vector<int> comp = pad_components(net, st);
-    std::unordered_map<int, int> comp_sz;
+    RouteMap<int, int> comp_sz;
     int main_root = -1;
     for (std::size_t k = 0; k < comp.size(); ++k) {
         if (comp[k] < 0) continue;
@@ -2399,7 +2399,7 @@ long long GridRouter::count_walled_in_pins(Ctx& cx, const int bx[4], int skip_ne
         if (ost.routed >= ost.connections) continue;
         const NetPlan& op = plans_[o];
         const std::vector<int> comp = pad_components(oi, ost);
-        std::unordered_map<int, int> csz;
+        RouteMap<int, int> csz;
         int mroot = -1;
         for (int c : comp) {
             if (c < 0) continue;

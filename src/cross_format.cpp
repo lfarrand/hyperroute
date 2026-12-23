@@ -582,6 +582,19 @@ std::vector<InputIssue> verify_supplement_digests(const std::map<std::string, st
     return issues;
 }
 
+const char* ses_refusal_code_name(SesRefusal refusal) {
+    switch (refusal) {
+        case SesRefusal::InspectionOnly: return "ses.inspection_only";
+        case SesRefusal::InvalidIdentifier: return "ses.invalid_identifier";
+        case SesRefusal::LossyMapping: return "ses.lossy_mapping";
+        case SesRefusal::ParseError: return "ses.parse_error";
+        case SesRefusal::StaleSupplement: return "ses.stale_supplement";
+        case SesRefusal::UnsupportedConstraint: return "ses.unsupported_constraint";
+        case SesRefusal::UnsupportedVia: return "ses.unsupported_via";
+    }
+    return "ses.inspection_only";
+}
+
 SesEligibility check_ses_eligibility(const Board& board, const RouteResult* route) {
     SesEligibility out;
     if (board.input) {
@@ -596,13 +609,13 @@ SesEligibility check_ses_eligibility(const Board& board, const RouteResult* rout
                 out.details.push_back(std::string(refusal_code(iss.fact)) + ": " + iss.object + ": " + iss.message);
             }
             if (is_stale) {
-                out.refusal_code = "ses.stale_supplement";
+                out.refusal_code = ses_refusal_code_name(SesRefusal::StaleSupplement);
                 out.reason = "Supplement digest does not match primary input file";
             } else if (is_unsupported_rule) {
-                out.refusal_code = "ses.unsupported_constraint";
+                out.refusal_code = ses_refusal_code_name(SesRefusal::UnsupportedConstraint);
                 out.reason = "Enabled design constraint is unsupported for lossless routing";
             } else {
-                out.refusal_code = "ses.inspection_only";
+                out.refusal_code = ses_refusal_code_name(SesRefusal::InspectionOnly);
                 out.reason = "Input is inspection-only or incomplete for routing (" +
                              std::string(refusal_code(el.reasons.front().fact)) + ")";
             }
@@ -612,7 +625,7 @@ SesEligibility check_ses_eligibility(const Board& board, const RouteResult* rout
             auto it = board.input->states.find(required_fact);
             if (it == board.input->states.end() || it->second != S::Supplied) {
                 out.allowed = false;
-                out.refusal_code = "ses.lossy_mapping";
+                out.refusal_code = ses_refusal_code_name(SesRefusal::LossyMapping);
                 out.reason = "Source pad/net/layer mapping is not supplied losslessly";
                 out.details.push_back(std::string(refusal_code(required_fact)) + ": not Supplied");
                 return out;
@@ -622,14 +635,14 @@ SesEligibility check_ses_eligibility(const Board& board, const RouteResult* rout
 
     if (board.layers.empty() || !(board.resolution_value > 0.0) || !(unit_to_um(board.resolution_unit) > 0.0)) {
         out.allowed = false;
-        out.refusal_code = "ses.lossy_mapping";
+        out.refusal_code = ses_refusal_code_name(SesRefusal::LossyMapping);
         out.reason = "Board lacks valid copper layers or session resolution";
         return out;
     }
 
     if (!board.pins_not_found.empty()) {
         out.allowed = false;
-        out.refusal_code = "ses.lossy_mapping";
+        out.refusal_code = ses_refusal_code_name(SesRefusal::LossyMapping);
         out.reason = "Source netlist has unresolved pins (" + std::to_string(board.pins_not_found.size()) + ")";
         return out;
     }
@@ -638,13 +651,13 @@ SesEligibility check_ses_eligibility(const Board& board, const RouteResult* rout
     for (const auto& layer : board.layers) {
         if (layer.name.empty() || has_quote(layer.name)) {
             out.allowed = false;
-            out.refusal_code = "ses.invalid_identifier";
+            out.refusal_code = ses_refusal_code_name(SesRefusal::InvalidIdentifier);
             out.reason = "Layer name '" + layer.name + "' cannot be written losslessly to Specctra SES";
             return out;
         }
         if (!seen_layers.insert(layer.name).second) {
             out.allowed = false;
-            out.refusal_code = "ses.lossy_mapping";
+            out.refusal_code = ses_refusal_code_name(SesRefusal::LossyMapping);
             out.reason = "Duplicate layer name '" + layer.name + "' makes SES layer identity ambiguous";
             return out;
         }
@@ -654,13 +667,13 @@ SesEligibility check_ses_eligibility(const Board& board, const RouteResult* rout
     for (const auto& net : board.nets) {
         if (net.name.empty() || has_quote(net.name)) {
             out.allowed = false;
-            out.refusal_code = "ses.invalid_identifier";
+            out.refusal_code = ses_refusal_code_name(SesRefusal::InvalidIdentifier);
             out.reason = "Net name '" + net.name + "' cannot be written losslessly to Specctra SES";
             return out;
         }
         if (!seen_nets.insert(net.name).second) {
             out.allowed = false;
-            out.refusal_code = "ses.lossy_mapping";
+            out.refusal_code = ses_refusal_code_name(SesRefusal::LossyMapping);
             out.reason = "Duplicate net name '" + net.name + "' makes SES net identity ambiguous";
             return out;
         }
@@ -673,7 +686,7 @@ SesEligibility check_ses_eligibility(const Board& board, const RouteResult* rout
         auto [it, inserted] = pin_net_map.emplace(std::make_pair(pad.ref, pad.pin), pad.net);
         if (!inserted && it->second != pad.net) {
             out.allowed = false;
-            out.refusal_code = "ses.lossy_mapping";
+            out.refusal_code = ses_refusal_code_name(SesRefusal::LossyMapping);
             out.reason = "Conflicting net assignment for pad " + pad.ref + "-" + pad.pin;
             return out;
         }
@@ -694,20 +707,20 @@ SesEligibility check_ses_eligibility(const Board& board, const RouteResult* rout
     for (int vi : used_vias) {
         if (vi < 0 || static_cast<std::size_t>(vi) >= board.vias.size()) {
             out.allowed = false;
-            out.refusal_code = "ses.unsupported_via";
+            out.refusal_code = ses_refusal_code_name(SesRefusal::UnsupportedVia);
             out.reason = "Via references out-of-range padstack";
             return out;
         }
         const ViaPadstack& vp = board.vias[static_cast<std::size_t>(vi)];
         if (vp.backdrill_from >= 0 || vp.backdrill_to >= 0) {
             out.allowed = false;
-            out.refusal_code = "ses.unsupported_via";
+            out.refusal_code = ses_refusal_code_name(SesRefusal::UnsupportedVia);
             out.reason = "Backdrilled via padstack '" + vp.name + "' cannot be represented losslessly in SES";
             return out;
         }
         if (vp.name.empty() || has_quote(vp.name) || !(vp.diameter > 0.0)) {
             out.allowed = false;
-            out.refusal_code = "ses.invalid_identifier";
+            out.refusal_code = ses_refusal_code_name(SesRefusal::InvalidIdentifier);
             out.reason = "Via padstack '" + vp.name + "' is not representable in Specctra SES";
             return out;
         }
@@ -840,7 +853,7 @@ SesRoundTripReport verify_ses_roundtrip(const Board& board, const RouteResult& r
         parsed = read_ses(ses_text);
     } catch (const std::exception& e) {
         rep.passed = false;
-        rep.refusal_code = "ses.parse_error";
+        rep.refusal_code = ses_refusal_code_name(SesRefusal::ParseError);
         rep.reason = e.what();
         rep.mismatches.push_back(e.what());
         return rep;

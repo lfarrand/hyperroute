@@ -1763,6 +1763,10 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     if (si_total > 0) {
         res.verdict.reasons.push_back("si_findings=" + std::to_string(si_total));
     }
+    if (const auto n = count_protection_results(res.board_audit.protection_checks, ProtectionStatus::Fail))
+        res.verdict.reasons.push_back("protection_failures=" + std::to_string(n));
+    if (const auto n = count_protection_results(res.board_audit.protection_checks, ProtectionStatus::Unassessed))
+        res.verdict.reasons.push_back("protection_unassessed=" + std::to_string(n));
     if (res.board_audit.rule_coverage && res.board_audit.rule_coverage->has_findings()) {
         res.verdict.reasons.push_back("rule_coverage_findings=" +
                                       std::to_string(res.board_audit.rule_coverage->diagnostics.size()));
@@ -2114,6 +2118,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
 
     if (!res.board_audit.diff_channels.empty())
         o << "  \"diff_channels\": " << format_diff_channels_array_json(res.board_audit.diff_channels) << ",\n";
+    if (!res.board_audit.protection_checks.empty())
+        o << "  \"protection_checks\": " << format_protection_checks_json(res.board_audit.protection_checks) << ",\n";
     if (!res.board_audit.placement_intent.empty())
         o << "  \"placement_intent\": " << format_placement_audit_json(res.board_audit.placement_intent) << ",\n";
     if (!res.board_audit.net_bounds.empty())
@@ -2122,6 +2128,15 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
         o << "  \"insulation\": " << format_insulation_json(res.board_audit.insulation) << ",\n";
     if (!res.board_audit.vmin_signoff.empty())
         o << "  \"vmin_signoff\": " << format_vmin_signoff_list_json(res.board_audit.vmin_signoff) << ",\n";
+    if (!res.board_audit.vmin_signoff.empty()) {
+        o << "  \"via_currents\": [";
+        for (std::size_t i = 0; i < res.board_audit.vmin_signoff.size(); ++i) {
+            const auto& vc = res.board_audit.vmin_signoff[i];
+            o << (i ? "," : "") << "{\"case\":" << json_escape(vc.name)
+              << ",\"nets\":" << format_via_current_list_json(vc.via_currents) << "}";
+        }
+        o << "],\n";
+    }
     if (!res.board_audit.sense_tap_audit.empty())
         o << "  \"sense_tap_audit\": " << format_sense_tap_audit_json(res.board_audit.sense_tap_audit) << ",\n";
     o << "  \"pcb_modified\": " << (res.pcb_modified ? "true" : "false") << ",\n";
@@ -2786,6 +2801,7 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "<h2>Power-Rail V_min Sign-Off</h2>\n<div class=\"panel\">\n";
         for (const auto& vc : res.board_audit.vmin_signoff) {
             o << render_vmin_signoff_html(vc) << "\n";
+            for (const auto& vias : vc.via_currents) o << render_via_current_html(vias) << "\n";
         }
         o << "</div>\n";
     }
@@ -2793,6 +2809,11 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "<h2>Kelvin Sense-Tap &amp; Decoupling-Loop Audit</h2>\n<div class=\"panel\">\n"
           << render_sense_tap_audit_html(res.board_audit.sense_tap_audit)
           << "</div>\n";
+    }
+
+    if (!res.board_audit.protection_checks.empty()) {
+        o << "<h2>Protection Switch Checks</h2>\n<div class=\"panel\">\n"
+          << render_protection_checks_html(res.board_audit.protection_checks) << "</div>\n";
     }
 
     // 3. Signal Integrity Findings
