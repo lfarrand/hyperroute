@@ -1060,8 +1060,8 @@ admissible `global_min_key > best_goal_key` stopping bound, and thread-count-ind
 `1t == 4t == 8t == 32t` determinism).
 
 With `--search-contract` (plan item 207, `src/search_contract.hpp`, default off), the order of
-expansion does not decide the path. It stays off because it routes fewer connections
-([record](../bench/sweeps/2026-12-23_item207-search-contract/README.md)). Costs are integers, 128
+expansion does not decide the path. It stays off: it does about two times the search work, and some
+boards lose connections ([record](../bench/sweeps/2026-12-23_item207-straight-loss/README.md)). Costs are integers, 128
 units for one straight step. Each cell has one label: its cost, its direction and the cell before
 it. The label is the best offer from the cells before it, each with its final label. A rule decides
 between equal offers: the smaller cell index (`index`), or first the step without a bend
