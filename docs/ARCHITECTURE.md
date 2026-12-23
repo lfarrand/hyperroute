@@ -1075,10 +1075,11 @@ throws an error if a final label would change. For the same reason it does not u
 `4 x 4` distances, which are not consistent. It uses the fine distances after 32,768 cells.
 
 A budget cannot count expanded cells, because that count depends on the order. A search that finds
-a path has a charge: the length of the path and the square of its detour, in cells, and not more
-than the cells in its window. A search without a path has a constant charge of 4,096 cells, or its
-limit if that is smaller. A limit on expansions becomes the largest cost with that charge. The report
-gives the charge as `expansions` and the expanded cells as `work.contract_nodes`.
+a path of `L` cells has a charge of `L + L * L / 4` cells, and not more than the cells in its window.
+The charge follows from the length and not from the cost, because one shared cell can cost as much as
+1,000 cells. A search without a path has a constant charge of 4,096 cells, or its limit if that is
+smaller. A limit on expansions becomes a limit on cost: the cost and the square of the detour, in
+cells. The report gives the charge as `expansions` and the expanded cells as `work.contract_nodes`.
 
 Exact segment-vs-shape queries use
 `segment_closer_than` (squared-distance fast reject/accept with a `1e-12` boundary fallback and

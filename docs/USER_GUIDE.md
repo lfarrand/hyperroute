@@ -1380,7 +1380,7 @@ Without the option it counted 6,745. The
 [record](../bench/sweeps/2026-12-23_item207-search-contract/README.md) gives the result of each board.
 With a rule, the path of each search is the path of least integer cost. It does not depend on the
 order in which the search expands cells. The default is `off`.
-In the report, `expansions` is then a charge that follows from the cost of each path.
+In the report, `expansions` is then a charge that follows from the length of each path.
 `work.contract_nodes` gives the number of expanded cells.
 
 ## Custom design rules

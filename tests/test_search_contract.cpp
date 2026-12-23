@@ -218,6 +218,17 @@ TEST_CASE("search contract: a limit on cost is the inverse of the charge", "[sea
     CHECK(cost_limit(most, 1000, most) == kNoCost - 1);
 }
 
+TEST_CASE("search contract: the charge of a path follows its length and not its price", "[search_contract]") {
+    using namespace kr::detail;
+    CHECK(path_charge(0, 40000) == 0);
+    CHECK(path_charge(1, 40000) == 1);
+    CHECK(path_charge(100, 40000) == 100 + 2500);
+    CHECK(path_charge(1000, 40000) == 40000);  // not more than the window
+    CHECK(path_charge(1'000'000'000, 1LL << 40) == 1LL << 40);
+    // One shared cell of the second chance: the old charge was the full window.
+    CHECK(search_charge(1100 * kUnitsPerCell, 100 * kUnitsPerCell, 40000) == 40000);
+}
+
 TEST_CASE("search contract: the heaps show the key that they pop next", "[search_contract][heap]") {
     std::mt19937 rng(7);
     detail::QuadHeap q;
