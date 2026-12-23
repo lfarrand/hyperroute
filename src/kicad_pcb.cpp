@@ -664,6 +664,10 @@ std::vector<std::string> expand_pad_copper_layers(const KiCadSExpr* layers_node,
         } else if (tok == "F&B.Cu") {
             if (is_board_copper("F.Cu")) add_unique("F.Cu");
             if (is_board_copper("B.Cu")) add_unique("B.Cu");
+        } else if (tok == "*In.Cu") {  // KiCad's name for the inner copper layers
+            for (const auto& c : board_copper) {
+                if (c != "F.Cu" && c != "B.Cu") add_unique(c);
+            }
         } else if (tok.find('*') != std::string::npos || tok.find('?') != std::string::npos) {
             for (const auto& c : board_copper) {
                 if (glob_match(tok, c)) add_unique(c);
@@ -2317,7 +2321,9 @@ KiCadPcb read_kicad_pcb(std::string_view text, UnknownBoardToken policy) {
                         pad.drill_offset_um = {off->number_at(1) * 1000.0, off->number_at(2) * 1000.0};
                     }
                 }
-                pad.copper_layers = expand_pad_copper_layers(padn->find("layers"), board_copper);
+                const auto* pad_layers = padn->find("layers");
+                pad.has_layer_list = pad_layers != nullptr;
+                pad.copper_layers = expand_pad_copper_layers(pad_layers, board_copper);
                 resolve_net_ref(padn->find("net"), nullptr, id_to_name, name_to_id,
                                 pad.net_id, pad.net_name, saw_named_only);
                 ensure_net(pad.net_id, pad.net_name);
@@ -3189,7 +3195,9 @@ KiCadDesignRules parse_kicad_project_rules(std::string_view json_text) {
                 read_opt_mm(r, "min_track_width", rules.board_rules.min_track_width_um);
                 read_opt_mm(r, "min_clearance", rules.board_rules.min_clearance_um);
                 read_opt_mm(r, "min_via_diameter", rules.board_rules.min_via_diameter_um);
+                // KiCad writes min_through_hole_diameter and does not read min_via_drill.
                 read_opt_mm(r, "min_via_drill", rules.board_rules.min_via_drill_um);
+                read_opt_mm(r, "min_through_hole_diameter", rules.board_rules.min_via_drill_um);
                 read_opt_mm(r, "min_via_annular_width", rules.board_rules.min_via_annular_width_um);
                 read_opt_mm(r, "min_microvia_diameter", rules.board_rules.min_microvia_diameter_um);
                 read_opt_mm(r, "min_microvia_drill", rules.board_rules.min_microvia_drill_um);

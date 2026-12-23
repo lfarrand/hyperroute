@@ -440,6 +440,8 @@ enum class DruAttr {
     BNetClass,
     ANetName,
     BNetName,
+    ANet,
+    BNet,
     AType,
     BType,
     ALayer,
@@ -454,6 +456,8 @@ DruAttr parse_attr(std::string_view ident) {
     if (k == "b.netclass") return DruAttr::BNetClass;
     if (k == "a.netname") return DruAttr::ANetName;
     if (k == "b.netname") return DruAttr::BNetName;
+    if (k == "a.net") return DruAttr::ANet;
+    if (k == "b.net") return DruAttr::BNet;
     if (k == "a.type") return DruAttr::AType;
     if (k == "b.type") return DruAttr::BType;
     if (k == "a.layer") return DruAttr::ALayer;
@@ -464,7 +468,7 @@ DruAttr parse_attr(std::string_view ident) {
 }
 
 bool attr_is_b(DruAttr a) {
-    return a == DruAttr::BNetClass || a == DruAttr::BNetName || a == DruAttr::BType ||
+    return a == DruAttr::BNetClass || a == DruAttr::BNetName || a == DruAttr::BNet || a == DruAttr::BType ||
            a == DruAttr::BLayer || a == DruAttr::BFootprint;
 }
 
@@ -508,6 +512,14 @@ struct DruToken {
     Kind kind = Kind::End;
     std::string text;
 };
+
+bool compares_two_nets(const CompiledExpr& e) {
+    if (e.op == CompiledExpr::Op::AttrCompareAttr)
+        return (e.lhs_attr == DruAttr::ANetName && e.rhs_attr == DruAttr::BNetName) ||
+               (e.lhs_attr == DruAttr::BNetName && e.rhs_attr == DruAttr::ANetName);
+    return (e.left && compares_two_nets(*e.left)) ||
+           std::any_of(e.children.begin(), e.children.end(), [](const auto& c) { return compares_two_nets(*c); });
+}
 
 std::vector<DruToken> tokenize_condition(std::string_view cond) {
     std::vector<DruToken> toks;
@@ -634,6 +646,7 @@ struct CompiledRule {
 struct EvalEnv {
     int net_a = -1;
     int net_b = -1;
+    bool nets_known = false;  // -1 is an item without a net, not a net that the query does not give
     int layer_a = -1;
     int layer_b = -1;
     std::uint64_t layer_mask_a = 0;
@@ -1582,6 +1595,8 @@ struct DruRuleEngine::Impl {
                     node->pattern = lit;
                     return node;
                 }
+                case DruAttr::ANet:
+                case DruAttr::BNet:
                 case DruAttr::None:
                     break;
             }
@@ -1667,8 +1682,8 @@ struct DruRuleEngine::Impl {
                     return make_node(CompiledExpr::Op::ConstUnknown);
                 }
                 DruToken rhs = take();
-                const DruAttr la = (lhs.kind == DruToken::Kind::Ident) ? parse_attr(lhs.text) : DruAttr::None;
-                const DruAttr ra = (rhs.kind == DruToken::Kind::Ident) ? parse_attr(rhs.text) : DruAttr::None;
+                DruAttr la = (lhs.kind == DruToken::Kind::Ident) ? parse_attr(lhs.text) : DruAttr::None;
+                DruAttr ra = (rhs.kind == DruToken::Kind::Ident) ? parse_attr(rhs.text) : DruAttr::None;
                 // Validate attribute-like identifier operands BEFORE attribute-vs-literal shortcuts
                 // so typos like `A.NetClass == B.NetClas` or `A.NetClas == B.NetClass` are rejected!
                 if (is_invalid_attr_ident(lhs, ra)) {
@@ -1678,6 +1693,18 @@ struct DruRuleEngine::Impl {
                 if (is_invalid_attr_ident(rhs, la)) {
                     report_error("unrecognized attribute '" + rhs.text + "'");
                     return make_node(CompiledExpr::Op::ConstUnknown);
+                }
+                // KiCad gives A.Net as a net code. Two codes compare as two net names do,
+                // but a code never equals a name.
+                auto is_net_code = [](DruAttr a) { return a == DruAttr::ANet || a == DruAttr::BNet; };
+                if (is_net_code(la) || is_net_code(ra)) {
+                    if (!is_net_code(la) || !is_net_code(ra) || la == ra) {
+                        report_error("KiCad compares A.Net only with B.Net; use A.NetName or B.NetName in '" +
+                                     lhs.text + (negate ? " != " : " == ") + rhs.text + "'");
+                        return make_node(CompiledExpr::Op::ConstUnknown);
+                    }
+                    la = DruAttr::ANetName;
+                    ra = DruAttr::BNetName;
                 }
                 if (la != DruAttr::None && ra != DruAttr::None) {
                     if (attr_is_b(la) || attr_is_b(ra)) uses_b_ = true;
@@ -1815,7 +1842,7 @@ struct DruRuleEngine::Impl {
                     return (((ma & mb) != 0) != e.negate) ? Tri::True : Tri::False;
                 }
                 if (same_pair(DruAttr::ANetName, DruAttr::BNetName)) {
-                    if (env.net_a < 0 || env.net_b < 0) return Tri::Unknown;
+                    if (!env.nets_known && (env.net_a < 0 || env.net_b < 0)) return Tri::Unknown;
                     return ((env.net_a == env.net_b) != e.negate) ? Tri::True : Tri::False;
                 }
                 if (same_pair(DruAttr::ANetClass, DruAttr::BNetClass)) {
@@ -2309,6 +2336,7 @@ struct DruRuleEngine::Impl {
             EvalEnv env;
             env.net_a = q.net_a;
             env.net_b = q.net_b;
+            env.nets_known = true;
             env.layer_a = q.layer_idx;
             env.layer_b = q.layer_idx;
             env.layer_mask_a = q.layer_mask_a;
@@ -3518,6 +3546,12 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
             cr.requires_area_overlap = analyze_required_area_overlap(*cr.expr, d.areas, cr.required_area_bbox);
         }
         cr.raw = std::move(r);
+        // Only a clearance query gives the nets of both items.
+        for (const auto& c : cr.raw.constraints) {
+            if (c.kind != "clearance" && compares_two_nets(*cr.expr))
+                d.warnings.push_back("rule '" + cr.raw.name + "': " + c.kind +
+                                     " is not applied in full, because its condition compares the nets of two items");
+        }
         const std::size_t idx = d.compiled_rules.size();
         if (cr.uses_area) {
             d.area_rule_indices.push_back(idx);
@@ -3594,12 +3628,18 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
             }
 
             obs.is_mounting_hole = is_npth || (is_netless && pad.pad_type == "thru_hole" && obs.drill_um > 0.0);
-            obs.has_copper = !is_npth && (pad.size_um.x > 0.0 || pad.size_um.y > 0.0);
+            // KiCad gives a plated hole copper on each layer, whatever its layer list says.
+            const bool on_each_layer = pad.pad_type == "thru_hole" ||
+                                       (!pad.has_layer_list && pad.copper_layers.empty());
+            obs.has_copper = !is_npth && (on_each_layer || !pad.copper_layers.empty()) &&
+                             (pad.size_um.x > 0.0 || pad.size_um.y > 0.0);
+            // A paste or mask aperture has no copper and no hole: it is not an obstacle.
+            if (!obs.has_copper && obs.drill_um <= 0.0) continue;
             if (obs.has_copper) {
                 obs.copper_shape = pad.copper_shape_world();
                 obs.copper_bbox_um = obs.copper_shape.bbox();
-                for (const auto& cl : pad.copper_layers) {
-                    obs.layer_mask |= d.match_layer_mask(cl);
+                if (!on_each_layer) {
+                    for (const auto& cl : pad.copper_layers) obs.layer_mask |= d.match_layer_mask(cl);
                 }
                 if (obs.layer_mask == 0) obs.layer_mask = d.all_layers_mask;
             } else {
@@ -5022,6 +5062,7 @@ EscalationDisclosureEntry DruRuleEngine::evaluate_escalation(const EscalationReq
             EvalEnv cenv;
             cenv.net_a = nid;
             cenv.net_b = peer_nid;
+            cenv.nets_known = true;
             cenv.layer_a = li;
             cenv.layer_b = li;
             cenv.type_a = DruItemType::Track;

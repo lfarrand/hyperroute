@@ -2253,3 +2253,35 @@ TEST_CASE("Wildcard layer tokens in the layer table are not copper layers", "[ki
     REQUIRE(after.zones.size() == 1);
     CHECK(after.zones[0].layers == std::vector<std::string>{"F.Cu"});
 }
+
+TEST_CASE("The KiCad key for the smallest hole sets the drill minimum of a via", "[kicad_pcb][item353]") {
+    auto drill = [](const std::string& keys) {
+        return parse_kicad_project_rules("{\"board\": {\"design_settings\": {\"rules\": {" + keys + "}}}}")
+            .board_rules.min_via_drill_um;
+    };
+    CHECK(drill("\"min_through_hole_diameter\": 0.15").value() == Approx(150.0));
+    CHECK(drill("\"min_via_drill\": 0.2").value() == Approx(200.0));
+    // KiCad 10.0.9 reads only its own key, so that key decides in either order.
+    CHECK(drill("\"min_through_hole_diameter\": 0.15, \"min_via_drill\": 0.4").value() == Approx(150.0));
+    CHECK(drill("\"min_via_drill\": 0.4, \"min_through_hole_diameter\": 0.15").value() == Approx(150.0));
+    CHECK(drill("\"min_through_hole_diameter\": 0.4, \"min_via_drill\": 0.15").value() == Approx(400.0));
+    CHECK_FALSE(drill("\"min_clearance\": 0.1").has_value());
+    CHECK_FALSE(drill("\"min_through_hole_diameter\": \"x\"").has_value());
+}
+
+TEST_CASE("The reader expands the inner layer wildcard of a pad and keeps a missing layer list apart", "[kicad_pcb][item353]") {
+    const KiCadPcb pcb = read_kicad_pcb(
+        "(kicad_pcb (version 20260206) (generator \"pcbnew\")\n"
+        " (layers (0 \"F.Cu\" signal) (4 \"In1.Cu\" signal) (6 \"In2.Cu\" signal) (2 \"B.Cu\" signal) (35 \"F.Paste\" user))\n"
+        " (footprint \"T:P\" (layer \"F.Cu\") (at 5 5) (property \"Reference\" \"P1\")\n"
+        "  (pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"*In.Cu\"))\n"
+        "  (pad \"2\" smd rect (at 2 0) (size 1 1) (layers \"F.Paste\"))\n"
+        "  (pad \"3\" smd rect (at 4 0) (size 1 1))))\n");
+    const auto& pads = pcb.footprints.at(0).pads;
+    REQUIRE(pads.size() == 3);
+    CHECK(pads[0].copper_layers == std::vector<std::string>{"In1.Cu", "In2.Cu"});
+    CHECK(pads[1].copper_layers.empty());
+    CHECK(pads[1].has_layer_list);
+    CHECK(pads[2].copper_layers.empty());
+    CHECK_FALSE(pads[2].has_layer_list);
+}

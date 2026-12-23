@@ -1663,6 +1663,37 @@ becomes `--class-clearance-um HV=2500 --class-width-um POWER=800`. A net with a 
 never necked down below it, so it may not reach a pad that is narrower than the floor: keep
 such a rule to the nets that need it.
 
+### Conditions that the native board path reads
+
+With `--pcb-in`, HyperRoute reads the `.kicad_dru` file itself. A condition can use these attributes of `A` and `B`:
+
+| Attribute | Use |
+|---|---|
+| `NetClass`, `NetName`, `Type`, `Layer`, `Reference` | Compare with a text or with the same attribute of the other item. |
+| `Net` | Compare only `A.Net` with `B.Net`. The result is the result of `A.NetName` and `B.NetName`. |
+
+An item without a net is different from each net, and it is equal to a different item without a net. This is the KiCad result.
+
+A `clearance` rule can compare the nets of `A` and `B`. The queries for holes do not have the net of each hole.
+Thus HyperRoute does not apply a `hole_to_hole` or `hole_clearance` rule where the result depends on `A.Net != B.Net`, `A.NetName != B.NetName`
+or one of these with `==`. The job then gives a warning with the name of the rule. KiCad applies the rule, so run the KiCad DRC on the result.
+
+KiCad gives `A.Net` as a number. `A.Net == 'GND'` is thus never true in KiCad, and KiCad gives no message.
+HyperRoute stops with an error for this use. Write `A.NetName == 'GND'`.
+
+KiCad 10.0.9 also accepts each property of a board item in a condition, for example `Via_Type`, `Pad_Type`, `Width`, `Hole_Size_X`,
+`Component_Class`, `Net_Class`, `Library_Link` and `Locked`. HyperRoute does not evaluate these properties. It stops with the message
+`unrecognized attribute`, because a rule that it ignores could permit copper that KiCad refuses.
+
+KiCad also has the variable `L` for the layer of the check. HyperRoute does not evaluate it: a rule with the condition
+`L == 'F.Cu'` loads, but it never applies. Write `A.Layer == 'F.Cu'` for a track rule.
+
+The pair router obeys the smallest hole of the project (`min_through_hole_diameter`). The main router uses the via of the DSN and does not change its drill.
+If that drill is smaller than the minimum, the job gives a warning with the net class, the drill and the minimum. Correct the net class in KiCad.
+
+A pad without a net is an obstacle on each layer where KiCad gives it copper. A plated hole has copper on each layer.
+A pad with a layer list that names no copper layer, for example a paste aperture, is not an obstacle if it has no hole.
+
 ## Compare thermal edits in C++
 
 All temperatures are simulated. The report gives the decision 39 warning
