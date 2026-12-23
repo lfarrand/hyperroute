@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "kr/audit_report.hpp"
@@ -191,11 +192,62 @@ TEST_CASE("zone cutouts: a file with malformed cutouts has a defined result", "[
     CHECK(polygons(again.zones[0]) == polygons(pcb.zones[1]));
 }
 
-TEST_CASE("zone cutouts: an incomplete arc in a cutout is a parse error", "[zone_cutouts][kicad_pcb]") {
-    // The fuzz target found this file.
-    CHECK_THROWS_AS(read_kicad_pcb_file(std::string(KR_SOURCE_DIR) + "/fuzz/regressions/zone-cutout-arc.kicad_pcb"),
-                    ParseError);
-    CHECK_THROWS_AS(read_kicad_pcb(board(keepout(kOuter + "(polygon (pts (arc (start 1 1) (mid 2 2)))))"))), ParseError);
+// tests/python/test_zone_cutouts.py has the same inputs for the reader of tools/kicad_noswig.py.
+TEST_CASE("zone cutouts: the points in the file select the outline", "[zone_cutouts][kicad_pcb]") {
+    const auto rings = [](const std::string& polygons) {
+        const auto r = read_zone_rings(parse_kicad_sexpr("(zone " + polygons + ")"));
+        std::vector<std::vector<std::pair<double, double>>> out(1 + r.cutouts_um.size());
+        for (const auto& p : r.outline_um) out[0].emplace_back(p.x, p.y);
+        for (std::size_t i = 0; i < r.cutouts_um.size(); ++i)
+            for (const auto& p : r.cutouts_um[i]) out[i + 1].emplace_back(p.x, p.y);
+        return out;
+    };
+    const auto ring = rings(kRing);
+    REQUIRE(ring.size() == 2);
+    REQUIRE(ring[0].size() == 4);
+    REQUIRE(ring[1].size() == 4);
+    for (const char* none : {"(polygon)", "(polygon (pts))", "(polygon (pts ()))", "(polygon (pts (other 1 2)))"}) {
+        INFO(none);
+        CHECK(rings(none + kRing) == ring);
+        CHECK(rings(kOuter + none + kCutout) == ring);
+    }
+    // The reader makes no ring from these outlines. The next polygon stays a cutout.
+    for (const char* outline : {"(polygon (pts (arc (start 40 25) (mid 25 40) (end 10 25))"
+                                " (arc (start 10 25) (mid 25 10) (end 40 25))))",
+                                "(polygon (pts (arc)))"}) {
+        INFO(outline);
+        const auto r = rings(outline + kCutout);
+        REQUIRE(r.size() == 2);
+        CHECK(r[0].empty());
+        CHECK(r[1] == ring[1]);
+    }
+}
+
+TEST_CASE("zone cutouts: an incomplete point in a cutout is a parse error", "[zone_cutouts][kicad_pcb]") {
+    const auto read = [](const std::string& points) {
+        return read_kicad_pcb(board(keepout(kOuter + "(polygon (pts " + points + "))")));
+    };
+    const std::vector<std::string> arc = {"(start 32 25)", "(mid 25 32)", "(end 18 25)"};
+    const std::string rest = " (xy 18 18) (xy 32 18)";
+    CHECK(read("(arc " + arc[0] + arc[1] + arc[2] + ")" + rest).zones.at(0).cutouts_um.size() == 1);
+    for (std::size_t i = 0; i < 3; ++i) {
+        const std::string name = arc[i].substr(0, arc[i].find(' '));
+        for (const std::string& bad : {std::string(), name + ")", name + " 2)", name + " 2 x)"}) {
+            auto points = arc;
+            points[i] = bad;
+            INFO(points[0] << points[1] << points[2]);
+            CHECK_THROWS_AS(read("(arc " + points[0] + points[1] + points[2] + ")" + rest), ParseError);
+        }
+    }
+    CHECK_THROWS_AS(read("(xy 32)" + rest), ParseError);
+    CHECK_THROWS_AS(read("(xy 32 x)" + rest), ParseError);
+    // The fuzz target found the first file. Its incomplete arc is in the outline.
+    const std::string dir = std::string(KR_SOURCE_DIR) + "/fuzz/regressions/";
+    const auto pcb = read_kicad_pcb_file(dir + "zone-cutout-arc.kicad_pcb");
+    REQUIRE(pcb.zones.size() == 1);
+    CHECK(pcb.zones[0].outline_um.empty());
+    CHECK(pcb.zones[0].cutouts_um.empty());
+    CHECK_THROWS_AS(read_kicad_pcb_file(dir + "zone-cutout-arc-point.kicad_pcb"), ParseError);
 }
 
 TEST_CASE("zone cutouts: the board grade has no false keepout violation", "[zone_cutouts][audit_report]") {

@@ -158,8 +158,49 @@ class NoSwigZones(unittest.TestCase):
         self.assertEqual(dsn_areas(self.dsn(keepout(CASES["two points first"]))), [])
         outer = polygons_text([OUTER])
         self.assertEqual(len(dsn_areas(self.dsn(keepout([OUTER]).replace(outer, outer + "(polygon)")))), 1)
-        with self.assertRaisesRegex(ValueError, "incomplete arc"):
-            self.dsn(keepout([OUTER]).replace(outer, outer + "(polygon (pts (arc (start 1 1) (mid 2 2))))"))
+
+    # tests/test_zone_cutouts.cpp has the same inputs for the C++ reader in the next two tests.
+    def rings(self, polygons):
+        return ns._zone_rings(ns.parse_sexpr("(zone %s)" % polygons)[0])
+
+    def test_the_points_in_the_file_select_the_outline(self):
+        outer, cutout = polygons_text([OUTER]), polygons_text([CUTOUT])
+        ring = self.rings(outer + cutout)
+        self.assertEqual((len(ring[0]), [len(c) for c in ring[1]]), (4, [4]))
+        for none in ("(polygon)", "(polygon (pts))", "(polygon (pts ()))", "(polygon (pts (other 1 2)))"):
+            with self.subTest(none):
+                self.assertEqual(self.rings(none + outer + cutout), ring)
+                self.assertEqual(self.rings(outer + none + cutout), ring)
+        # This reader reads the arcs of an outline, and the C++ reader does not. The next polygon is a
+        # cutout in the two readers.
+        outline, cutouts = self.rings("(polygon (pts (arc (start 40 25) (mid 25 40) (end 10 25))"
+                                      " (arc (start 10 25) (mid 25 10) (end 40 25))))" + cutout)
+        self.assertGreater(len(outline), 4)
+        self.assertEqual(cutouts, ring[1])
+        self.assertEqual(self.rings("(polygon (pts (arc)))" + cutout), ([], ring[1]))
+
+    def test_an_incomplete_point_in_a_cutout_is_an_error(self):
+        def read(points):
+            outer = polygons_text([OUTER])
+            return self.dsn(keepout([OUTER]).replace(outer, outer + "(polygon (pts %s))" % points))
+        arc, rest = ["(start 32 25)", "(mid 25 32)", "(end 18 25)"], " (xy 18 18) (xy 32 18)"
+        self.assertEqual([len(a[3]) for a in dsn_areas(read("(arc %s)" % "".join(arc) + rest))], [1])
+        bad = ["(xy 32)", "(xy 32 x)"]
+        for i in range(3):
+            name = arc[i].split()[0]
+            bad += ["(arc %s)" % "".join([*arc[:i], b, *arc[i + 1:]])
+                    for b in ("", name + ")", name + " 2)", name + " 2 x)")]
+        for points in bad:
+            with self.subTest(points), self.assertRaisesRegex(ValueError, "incomplete point"):
+                read(points + rest)
+        for name, error in (("zone-cutout-arc", False), ("zone-cutout-arc-point", True)):
+            path = os.path.join(HERE, "..", "..", "fuzz", "regressions", name + ".kicad_pcb")
+            with self.subTest(name), open(path, encoding="utf-8") as f:
+                zone = ns.parse_sexpr(f.read())[0].find("zone")
+                if error:
+                    self.assertRaisesRegex(ValueError, "incomplete point", ns._zone_rings, zone)
+                else:
+                    self.assertEqual(ns._zone_rings(zone), ([], []))
 
     def test_mask_opening_in_the_cutout_of_an_unfilled_pour(self):
         """A mask opening above a pour takes its net. An opening above the cutout does not."""

@@ -1469,17 +1469,28 @@ def _zone_layers(zone_node, copper_canonical):
 
 def _zone_rings(zone_node):
     """The outline and the cutouts of a zone, with the rules of KiCad 10.0.9: the first polygon that has
-    points is the outline, and each later polygon is a cutout. A cutout without an area has no effect."""
+    points is the outline, and each later polygon is a cutout. A cutout without an area has no effect.
+    The points in the file select the outline, and not the ring that this function makes from them."""
     rings = []
     for polygon in zone_node.find_all("polygon"):
         pts = polygon.find("pts")
-        if rings and any(c.is_list and c.head == "arc" and not all(c.find(k) for k in ("start", "mid", "end"))
-                         for c in (pts.items[1:] if pts is not None else [])):
-            raise ValueError("incomplete arc in a KiCad zone cutout")
-        ring = _parse_pts_nm(pts)
-        if ring:
-            rings.append(ring)
+        points = [c for c in pts.items[1:] if c.is_list and c.head in ("xy", "arc")] if pts is not None else []
+        if not points:
+            continue
+        if rings:
+            for c in points:
+                for p in [c] if c.head == "xy" else [c.find(k) for k in ("start", "mid", "end")]:
+                    _check_cutout_point(p)
+        rings.append(_parse_pts_nm(pts))
     return (rings[0] if rings else []), [r for r in rings[1:] if len(r) >= 3]
+
+
+def _check_cutout_point(node):
+    """num() gives 0.0 for a value that is missing or is not a number. That moves the edge of a cutout."""
+    try:
+        float(node.atom(1)), float(node.atom(2))
+    except (AttributeError, ValueError):
+        raise ValueError("incomplete point in a KiCad zone cutout") from None
 
 
 def _join_cutouts(outline, cutouts):

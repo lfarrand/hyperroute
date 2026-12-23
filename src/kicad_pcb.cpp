@@ -2985,26 +2985,29 @@ void write_kicad_pcb_file(const std::string& path, const KiCadPcb& pcb, const Ki
 }
 
 KiCadZoneRings read_zone_rings(const KiCadSExpr& zone_node) {
+    // The points in the file select the outline, and not the ring that this function makes from them.
+    const auto is_point = [](const KiCadSExpr& n) { return n.is_list && (n.head() == "xy" || n.head() == "arc"); };
+    const auto cutout_point = [](const KiCadSExpr* n, int line) -> Vec2 {
+        if (!n || n->size() < 3) throw ParseError("incomplete point in a KiCad zone cutout", line);
+        return {n->number_at(1) * 1000.0, n->number_at(2) * 1000.0};
+    };
     KiCadZoneRings rings;
     bool have_outline = false;
     for (const auto* polygon : zone_node.find_all("polygon")) {
         const auto* pts = polygon->find("pts");
-        if (!pts || pts->size() < 2) continue;
+        if (!pts || std::none_of(pts->items.begin(), pts->items.end(), is_point)) continue;
         std::vector<Vec2> ring;
         for (std::size_t k = 1; k < pts->size(); ++k) {
             const auto& pt = pts->items[k];
-            if (!pt.is_list) continue;
-            if (pt.head() == "xy" && pt.size() >= 3) {
-                ring.push_back({pt.number_at(1) * 1000.0, pt.number_at(2) * 1000.0});
-            } else if (pt.head() == "arc" && have_outline) {
+            if (!is_point(pt)) continue;
+            if (pt.head() == "xy") {
+                if (have_outline || pt.size() >= 3) ring.push_back(cutout_point(&pt, pt.line));
+            } else if (have_outline) {
                 // An arc in the outline is not read here. That changes the zones without a cutout.
                 KiCadArc arc;
-                for (const auto& [name, at] : {std::pair{"start", &arc.start_um}, std::pair{"mid", &arc.mid_um},
-                                               std::pair{"end", &arc.end_um}}) {
-                    const auto* node = pt.find(name);
-                    if (!node || node->size() < 3) throw ParseError("incomplete arc in a KiCad zone cutout", pt.line);
-                    *at = {node->number_at(1) * 1000.0, node->number_at(2) * 1000.0};
-                }
+                arc.start_um = cutout_point(pt.find("start"), pt.line);
+                arc.mid_um = cutout_point(pt.find("mid"), pt.line);
+                arc.end_um = cutout_point(pt.find("end"), pt.line);
                 ring.push_back(arc.start_um);
                 for (const auto& chord : arc.chords()) ring.push_back(chord.end_um);
             }

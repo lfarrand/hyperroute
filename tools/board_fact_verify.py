@@ -206,6 +206,66 @@ def _expand_pad_layers(raw_layers, copper_stack):
     return sorted(out)
 
 
+def _zone_polygons_mm(zone_node):
+    """The outline and the cutouts of a zone that has more than one polygon. kicad_noswig has the rules."""
+    ns = rt._noswig()
+
+    def sexpr(node):
+        if isinstance(node, list):
+            return ns.SExpr(True, "", [sexpr(item) for item in node], 0, 0)
+        return ns.SExpr(False, str(node), [], 0, 0)
+
+    outline, cutouts = ns._zone_rings(sexpr(["zone", *_children(zone_node, "polygon")]))
+    return [[(x / 1e6, y / 1e6) for x, y in ring] for ring in (outline, *cutouts)]
+
+
+def _spans(ax, ay, bx, by, rings):
+    """Divide the segment AB where it meets an edge of the rings: pairs of positions from 0 to 1."""
+    ts = {0.0, 1.0}
+    for ring in rings:
+        for (cx, cy), (dx, dy) in zip(ring, [*ring[1:], ring[0]]):
+            if (max(cx, dx) < min(ax, bx) - 1e-6 or min(cx, dx) > max(ax, bx) + 1e-6
+                    or max(cy, dy) < min(ay, by) - 1e-6 or min(cy, dy) > max(ay, by) + 1e-6):
+                continue
+            den = (bx - ax) * (dy - cy) - (by - ay) * (dx - cx)
+            if den == 0.0:
+                continue  # Parallel. The adjacent edges of the ring give the ends of a common part.
+            t = ((cx - ax) * (dy - cy) - (cy - ay) * (dx - cx)) / den
+            u = ((cx - ax) * (by - ay) - (cy - ay) * (bx - ax)) / den
+            if 0.0 < t < 1.0 and -1e-6 <= u <= 1.0 + 1e-6:
+                ts.add(t)
+    ts = sorted(ts)
+    return list(zip(ts, ts[1:]))
+
+
+def _zone_shape(zone):
+    """(outline, cutouts, rim) of a zone. The rim is the parts of the cutout edges that have the area of
+    the zone on one side. An edge in a different cutout, or between two cutouts, is not in the rim."""
+    outline, cutouts = zone["polygon_mm"], zone.get("cutouts_mm") or []
+    rim = []
+    for cutout in cutouts:
+        for (ax, ay), (bx, by) in zip(cutout, [*cutout[1:], cutout[0]]):
+            length = math.hypot(bx - ax, by - ay)
+            if length == 0.0:
+                continue
+            nx, ny = (ay - by) / length * 1e-5, (bx - ax) / length * 1e-5
+            for t0, t1 in _spans(ax, ay, bx, by, [outline, *cutouts]):
+                mx, my = ax + 0.5 * (t0 + t1) * (bx - ax), ay + 0.5 * (t0 + t1) * (by - ay)
+                if any(_point_in_polygon(x, y, outline) and not any(_point_in_polygon(x, y, c) for c in cutouts)
+                       for x, y in ((mx + nx, my + ny), (mx - nx, my - ny))):
+                    rim.append((ax + t0 * (bx - ax), ay + t0 * (by - ay), ax + t1 * (bx - ax), ay + t1 * (by - ay)))
+    return outline, cutouts, rim
+
+
+def _in_zone(shape, ax, ay, bx, by, reach=1e-5):
+    """True if an end of the segment AB is in the outline and the segment is not fully in the cutouts.
+    A segment in a cutout is in the zone if its distance to the rim is not more than `reach`."""
+    outline, cutouts, rim = shape
+    ends = [(x, y) for x, y in ((ax, ay), (bx, by)) if _point_in_polygon(x, y, outline)]
+    return any(not any(_point_in_polygon(x, y, c) for c in cutouts) for x, y in ends) or (
+        bool(ends) and any(_seg_seg_dist(ax, ay, bx, by, *edge) <= reach for edge in rim))
+
+
 def _load_native_rules(board_path):
     """Extract authoritative native design rules from sibling `.kicad_pro` and `.kicad_dru`."""
     rules = {
@@ -315,7 +375,7 @@ def compute_copper_connectivity(pads, copper_items, zones=()):
         net = _norm_net(z.get("net") or "")
         pts = z.get("polygon_mm") or ()
         if net and len(pts) >= 3:
-            zones_by_net[net].append({"layer": str(z.get("layer") or ""), "pts": pts})
+            zones_by_net[net].append({"layer": str(z.get("layer") or ""), "shape": _zone_shape(z)})
 
     groups_by_net = {}
     for net, npads in sorted(pads_by_net.items()):
@@ -394,18 +454,18 @@ def compute_copper_connectivity(pads, copper_items, zones=()):
 
         # Zone <-> Pad, Track, Via on same layer.
         for zi, z in enumerate(zlist):
-            pts = z["pts"]
+            shape = z["shape"]
             zlayer = z["layer"]
-            for i, (px, py, _, pl) in enumerate(p_geom):
-                if zlayer in pl and _point_in_polygon(px, py, pts):
+            for i, (px, py, pr, pl) in enumerate(p_geom):
+                if zlayer in pl and _in_zone(shape, px, py, px, py, pr + 1e-4):
                     union(z_off + zi, i)
             for j, tr in enumerate(tlist):
-                if tr["layer"] == zlayer and (
-                    _point_in_polygon(tr["ax"], tr["ay"], pts) or _point_in_polygon(tr["bx"], tr["by"], pts)
+                if tr["layer"] == zlayer and _in_zone(
+                    shape, tr["ax"], tr["ay"], tr["bx"], tr["by"], tr["half_w"] + 1e-4
                 ):
                     union(z_off + zi, t_off + j)
             for k, v in enumerate(vlist):
-                if zlayer in v["layers"] and _point_in_polygon(v["x"], v["y"], pts):
+                if zlayer in v["layers"] and _in_zone(shape, v["x"], v["y"], v["x"], v["y"], v["r"] + 1e-4):
                     union(z_off + zi, v_off + k)
 
         comp_pads = defaultdict(list)
@@ -659,12 +719,18 @@ def extract_native_board_facts(
             for xy in (_children(pts_n, "xy") if pts_n else ())
             if len(xy) >= 3
         ]
+        cutouts = []
+        if len(_children(z, "polygon")) > 1:
+            pts, *cutouts = _zone_polygons_mm(z)
+            if not cutouts:
+                pts = [(_round3(x), _round3(y)) for x, y in pts]
         for zl in zlayers:
             zones.append({
                 "net": znet,
                 "layer": zl,
                 "is_rule_area": is_rule_area,
                 "polygon_mm": pts,
+                **({"cutouts_mm": cutouts} if cutouts else {}),
             })
 
     # 5. Native connectivity: live KiCad if requested, else exact layer-aware geometric connectivity.
@@ -810,17 +876,23 @@ def check_reference_plane_coverage(native_facts, net, *, signal_layer=None, expe
             and z.get("layer") == ref_layer
             and len(z.get("polygon_mm") or ()) >= 3
         ]
+        planes = [_zone_shape(z) for z in matching_zones]
+        keepouts = [_zone_shape(z) for z in keepout_zones]
+        cut_rings = [ring for outline, cutouts, _ in planes + keepouts if cutouts for ring in (outline, *cutouts)]
         uncovered = []
         for tr in tracks:
             ax, ay = float(tr["start"][0]) / 1e6, float(tr["start"][1]) / 1e6
             bx, by = float(tr["end"][0]) / 1e6, float(tr["end"][1]) / 1e6
             length = math.hypot(bx - ax, by - ay)
             steps = max(2, int(math.ceil(length / 0.5)))
-            for s in range(steps + 1):
-                t = s / steps
+            samples = [s / steps for s in range(steps + 1)]
+            if cut_rings:
+                # One more sample between the edges, to find a cutout that is smaller than one step.
+                samples = sorted(samples + [0.5 * (t0 + t1) for t0, t1 in _spans(ax, ay, bx, by, cut_rings)])
+            for t in samples:
                 sx, sy = ax + t * (bx - ax), ay + t * (by - ay)
-                in_plane = any(_point_in_polygon(sx, sy, z["polygon_mm"]) for z in matching_zones)
-                in_cutout = any(_point_in_polygon(sx, sy, kz["polygon_mm"]) for kz in keepout_zones)
+                in_plane = any(_in_zone(shape, sx, sy, sx, sy) for shape in planes)
+                in_cutout = any(_in_zone(shape, sx, sy, sx, sy) for shape in keepouts)
                 if not in_plane or in_cutout:
                     uncovered.append({"x_mm": _round3(sx), "y_mm": _round3(sy)})
         if not uncovered:

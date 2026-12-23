@@ -464,8 +464,9 @@ The other pads, nets, vias and zones must stay the same.
 `nul-byte-root-token.kicad_pcb`, `empty-pad-zone-connect.kicad_pcb`,
 `empty-pad-thermal.kicad_pcb`, `net-id-exhausted.kicad_pcb`, `incomplete-arc.kicad_pcb`
 and `wildcard-copper-layer.kicad_pcb`.
-`tests/test_zone_cutouts.cpp` checks `zone-polygons.kicad_pcb` and `zone-cutout-arc.kicad_pcb`,
-which have malformed zone polygons.
+`tests/test_zone_cutouts.cpp` checks `zone-polygons.kicad_pcb`, `zone-cutout-arc.kicad_pcb` and
+`zone-cutout-arc-point.kicad_pcb`, which have malformed zone polygons.
+`tests/python/test_zone_cutouts.py` checks the last two files with the reader of `tools/kicad_noswig.py`.
 
 The feature counts for the movement checks come from the 29 public
 entries in `fuzz/native-board-2026-12-19.txt`. KiCad found a part with pads
