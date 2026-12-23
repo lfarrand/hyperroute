@@ -552,19 +552,31 @@ class Harness(Run):
         self.assertNotEqual(one, other)
 
     def test_the_input_copy_has_seeded_and_different_uuids(self):
-        uuids = ["one", "one", "two"]
-        footprints = [mock.MagicMock() for _ in uuids]
-        for footprint, uuid in zip(footprints, uuids):
-            footprint.m_Uuid.AsString.return_value = uuid
+        def make_footprint(sequence):
+            it = iter(sequence)
+            current = [next(it)]
+            fp = mock.MagicMock()
+            fp.m_Uuid.AsString.side_effect = lambda: current[0]
+            def reset():
+                current[0] = next(it)
+            fp.ResetUuid.side_effect = reset
+            return fp
+
+        runs = [
+            [make_footprint(["one"]), make_footprint(["one", "three"]), make_footprint(["two"])],
+            [make_footprint(["one"]), make_footprint(["one", "one", "three"]), make_footprint(["two"])],
+        ]
         fake = mock.MagicMock()
-        fake.LoadBoard.return_value.GetFootprints.return_value = footprints
+        fake.LoadBoard.return_value.GetFootprints.side_effect = runs
         with mock.patch.object(kr, "use_no_swig", return_value=False), \
                 mock.patch.object(kr, "_pcbnew", return_value=fake), \
                 mock.patch.object(kr, "strip_for_routing", return_value=[]), \
                 mock.patch.object(kr, "export_dsn"):
             for _ in range(2):
                 kr.prepare(self.path("demo.kicad_pcb"), self.path("out"))
-        self.assertEqual([f.ResetUuid.call_count for f in footprints], [0, 2, 0])
+        self.assertEqual([f.ResetUuid.call_count for f in runs[0]], [0, 1, 0])
+        self.assertEqual([f.ResetUuid.call_count for f in runs[1]], [0, 2, 0])
+        self.assertEqual(len({f.m_Uuid.AsString() for f in runs[1]}), 3)
         first, after, second, _ = [c.args[0] for c in fake.KIID.SeedGenerator.call_args_list]
         self.assertEqual(first, second)
         self.assertNotEqual(first, after)

@@ -600,7 +600,7 @@ def prepare(board_path, outdir, keep_pours=False, reader=None):
         # KiCad saves footprints in the order of their UUIDs. For equal UUIDs, it uses the memory address.
         used = set()
         for footprint in board.GetFootprints():
-            if footprint.m_Uuid.AsString() in used:
+            while footprint.m_Uuid.AsString() in used:
                 footprint.ResetUuid()
             used.add(footprint.m_Uuid.AsString())
         pour_nets = strip_for_routing(pcbnew, board, keep_pours=keep_pours)
