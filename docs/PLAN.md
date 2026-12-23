@@ -1976,7 +1976,7 @@ item's work can be done on a cloud machine.
 | 327 | Use the KiCad default for via tenting in the SWIG-free path | CI | tools/kicad_noswig.py, tests | 267 | open |
 | 328 | Place each decoupling capacitor at its supply pin | CI, PC | region_infer, placer, place_route_loop, placement_eval, CLI, tests | 46, 47, 178 | open |
 | 329 | Compare track width, spacing, via ring and edge distance with the fabrication profile | CI | fab_profile_audit, board_audit, CLI, tests | 190 | open |
-| 330 | Correct the JLCPCB profile values and use the profile that the report names | CI | copperhead_parity, fab_profile_audit, CLI, audit_report, tests | 190 |done 2026-12-23 |
+| 330 | Correct the JLCPCB profile values and use the profile that the report names | CI | copperhead_parity, fab_profile_audit, CLI, audit_report, tests | 190 | done 2026-12-23 |
 | 331 | Select the fabrication limits from copper weight, mask color and margin level | CI | fab_profile_audit, dru_rules, kicad_pcb, CLI, tests | 263, 329, 330 | open |
 | 332 | Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option | CI, PC | placer, place_route_loop, dru_rules, kicad_pcb, channel_arrays, thermal_placement, CLI, tests | 46, 299 | open |
 | 333 | Check the gap between package types against a named assembler profile | CI | assembly_placement_audit, fab_profile_audit, tests | 124, 263, 332 | open |
@@ -15986,6 +15986,7 @@ With the `jlcpcb_*` profiles, the audit rejected 245 vias on 6 boards. It now re
 The first two rows are the 33 small rings. The last row is a different defect: the audit compares the first size of an oval hole with the smaller size of the pad.
 That defect is not corrected here. No verdict and no exit code changed on the 29 boards.
 Without the option, an 8-layer board uses `2026-standard-multilayer` (0.09 mm). Only its name selects `jlcpcb_8l_hdi`.
+A board with 1 layer or no layer list counts as 2 layers, because JLCPCB gives the same track limit for 1 and 2 layers (0.10 mm).
 Two values stay open. `jlcpcb_8l_hdi` keeps 0.075 mm for track and spacing, but JLCPCB gives 0.09 mm for multilayer boards and 3 mil for HDI boards.
 The ring and hole limits of the OSH Park profiles are not OSH Park values.
 The presets of `--fab-tier` hold their own copy of similar limits. They change routes, so this item did not change them.

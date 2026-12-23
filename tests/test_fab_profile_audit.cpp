@@ -23,6 +23,7 @@
 #include "kr/fab_profile_audit.hpp"
 #include "kr/gerber_reader.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/routing_plan.hpp"
 
 using Catch::Approx;
 using Catch::Matchers::ContainsSubstring;
@@ -680,8 +681,11 @@ TEST_CASE("fab_profile_audit: via protection findings break ties by type", "[fab
 
 namespace {
 
+// 0 layers: a board without a layer list.
 std::string empty_board_text(int copper_layers) {
+    if (copper_layers == 0) return "(kicad_pcb (version 20260206))";
     std::string text = "(kicad_pcb (version 20260206) (layers (0 \"F.Cu\" signal)";
+    if (copper_layers == 1) return text + "))";
     for (int i = 1; i + 1 < copper_layers; ++i)
         text += " (" + std::to_string(2 * i + 2) + " \"In" + std::to_string(i) + ".Cu\" signal)";
     return text + " (2 \"B.Cu\" signal)))";
@@ -829,6 +833,82 @@ TEST_CASE("fab_profile_audit: the report names the profile that the audit used",
     own.id = "own-limits";
     own.min_via_drill_um = 123;
     CHECK(check("own-limits") == wanted(own));
+}
+
+TEST_CASE("fab_profile_audit: each layer count gets one default profile that the user can give back",
+          "[fab_profile_audit][cli][item330]") {
+    const auto [layers, name, track_um] = GENERATE(
+        std::tuple{0, "jlcpcb_2l_standard", 100}, std::tuple{1, "jlcpcb_2l_standard", 100},
+        std::tuple{2, "jlcpcb_2l_standard", 100}, std::tuple{3, "2026-standard-multilayer", 90},
+        std::tuple{4, "jlcpcb_4l_standard", 90}, std::tuple{6, "jlcpcb_6l_standard", 90},
+        std::tuple{8, "2026-standard-multilayer", 90}, std::tuple{10, "2026-standard-multilayer", 90});
+    INFO(layers << " layers");
+    CHECK(kr::default_fab_capability_profile(layers).id == name);
+    CHECK(kr::default_fab_capability_profile(layers).min_track_width_um == track_um);
+    const auto selected = kr::select_fab_profile_for_layers(layers, name);
+    CHECK(selected.ok);
+    CHECK(selected.board_copper_layers == layers);
+
+    const auto pcb = kr::read_kicad_pcb(empty_board_text(layers));
+    REQUIRE(static_cast<int>(pcb.copper_layer_names().size()) == layers);
+    CHECK(kr::audit_board(pcb).fab_profile.profile.id == name);
+    const auto unified = kr::run_unified_board_audit(pcb);
+    CHECK(unified.fab_profile == name);
+    CHECK(unified.board_audit.fab_profile.profile.id == name);
+
+    kr::Board board;
+    for (int i = 0; i < layers; ++i) board.layers.push_back({"L" + std::to_string(i)});
+    kr::RoutingPlan plan;
+    plan.name = "route";
+    plan.stages.emplace_back();
+    plan.stages.back().id = "route_all";
+    plan.stages.back().kind = kr::PlanStageKind::Route;
+    CHECK(kr::RoutingPlanRunner(kr::RoutingPlanRunnerOptions{}).run(board, plan).fab_profile == name);
+
+    const auto dir = std::filesystem::temp_directory_path() / ("kr_item330_layers_" + std::to_string(layers));
+    std::filesystem::create_directories(dir);
+    const auto path = (dir / "a.kicad_pcb").string(), json_path = (dir / "a.json").string();
+    std::ofstream(path, std::ios::binary) << empty_board_text(layers);
+    const auto audit = [&](std::vector<std::string> extra) {
+        std::vector<std::string> args = {"--pcb-in", path, "--audit-board", "--audit-json", json_path};
+        args.insert(args.end(), extra.begin(), extra.end());
+        std::filesystem::remove(json_path);
+        std::ostringstream out, err;
+        const int rc = kr::run_cli(args, out, err);
+        INFO(err.str());
+        REQUIRE(rc == kr::kExitOk);
+        std::ifstream in(json_path, std::ios::binary);
+        std::ostringstream text;
+        text << in.rdbuf();
+        return text.str();
+    };
+    const std::string automatic = audit({});
+    CHECK(report_name(automatic) == name);
+    CHECK(audit({"--fab-profile", report_name(automatic)}) == automatic);
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("fab_profile_audit: --inspect-gerber uses the profile that the user names", "[fab_profile_audit][cli][item330]") {
+    const std::string gerbers = std::string(KR_SOURCE_DIR) + "/tests/fixtures/gerber_metric";
+    const auto inspect = [&](std::vector<std::string> extra, int expected_rc) {
+        std::vector<std::string> args = {"--inspect-gerber", gerbers};
+        args.insert(args.end(), extra.begin(), extra.end());
+        std::ostringstream out, err;
+        const int rc = kr::run_cli(args, out, err);
+        INFO(err.str());
+        CHECK(rc == expected_rc);
+        return out.str();
+    };
+    const auto check = [](const std::string& json, const std::string& id, const std::string& track_um) {
+        CHECK_THAT(json, ContainsSubstring("\"profile\":{\"id\":\"" + id + "\""));
+        CHECK_THAT(limits_json(json), ContainsSubstring("\"min_track_width\":" + track_um + ","));
+        const auto eroded = json.find("\"eroded_connectivity\":{");
+        REQUIRE(eroded != std::string::npos);
+        CHECK_THAT(json.substr(eroded, 200), ContainsSubstring("\"min_track_width_um\":" + track_um + ","));
+    };
+    check(inspect({}, kr::kExitOk), "2026-standard-multilayer", "90.00");
+    check(inspect({"--fab-profile", "JLCPCB_2L_STANDARD"}, kr::kExitOk), "jlcpcb_2l_standard", "100.00");
+    CHECK(inspect({"--fab-profile", "no_such_fab"}, kr::kExitUsage).empty());
 }
 
 TEST_CASE("fab_profile_audit: the CLI gives one profile to the audit and to the report", "[fab_profile_audit][cli][item330]") {

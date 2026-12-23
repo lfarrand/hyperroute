@@ -374,6 +374,7 @@ std::vector<FabProfileSpec> builtin_fab_profiles();
 // or validate that `requested_profile` exists and matches `board_copper_layers`.
 // Refuses mismatched layer counts (`dru.fab_profile_layer_mismatch`), unknown names
 // (`dru.fab_profile_unknown`), and unsupported default layer counts (`dru.fab_profile_unsupported_layers`).
+// A board with 1 layer or without a layer list counts as a 2-layer board.
 FabProfileSelectionResult select_fab_profile_for_layers(
     int board_copper_layers,
     std::string_view requested_profile = "");
