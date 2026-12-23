@@ -603,7 +603,7 @@ The states in this table are from GitHub on 22 December 2026.
 | 123 | [#317](https://github.com/lfarrand/hyperroute/pull/317) | draft, conflicts with `main` | open, now in progress | Check the one-second limit on all 29 boards in an exclusive PC slot. |
 | 128 | [#348](https://github.com/lfarrand/hyperroute/pull/348) | merged | done | Merged on 22 December 2026 (closed at its Kill gate). Item 234 repeats the audit on the large boards. |
 | 131 | [#360](https://github.com/lfarrand/hyperroute/pull/360) | merged | done | Merged on 22 December 2026. The option stays off by default. |
-| 133 | [#319](https://github.com/lfarrand/hyperroute/pull/319) | draft, conflicts with `main` | open, now in progress | Run the two remaining suites. Item 235 takes the hole clearance errors. |
+| 133 | [#319](https://github.com/lfarrand/hyperroute/pull/319) | waits for review | done 2026-12-23 | The three runs are filed. Item 235 takes the footprint clearance. |
 | 135 | [#384](https://github.com/lfarrand/hyperroute/pull/384) | draft, conflicts with `main` | open, now in progress | Complete the 174 attempts of item 134 at one commit. Then run the 17 held-out boards once. |
 | 137 | [#393](https://github.com/lfarrand/hyperroute/pull/393) | draft, conflicts with `main` | open, now in progress | It waits for items 7 and 20 and for the signing identities that Lee selects. |
 | 139 | [#385](https://github.com/lfarrand/hyperroute/pull/385) | ready, conflicts with `main` | open, now in progress | Resolve the conflicts with `main`. Repeat the 29-board check on the final commit. |
@@ -1796,7 +1796,7 @@ item's work can be done on a cloud machine.
 | 130 | Scoped unroutability explanations from bounded window models | CI, VM | conflict_sat, unrouted_explain, router_repair, router report, CLI, tests | 82 | done 2026-12-20 |
 | 131 | Bus lane-order alternatives on the 2-layer `fb_t2q` boards | VM, PC | bus_guidance, escape_lanes, bus_router, bench sweeps, tests | 127 | done 2026-12-20 |
 | 132 | Public large-board corpus from permissively licensed designs | VM, PC | bench corpus, corpus tools, bench_history, BENCHMARKS | | done 2026-12-21 |
-| 133 | External benchmark adapters (Koppar `autorouter-bench`, `pcb-corpus`, PCBWorld-Bench) | VM | tools, bench sweeps, OTHER_ROUTERS | | in progress |
+| 133 | External benchmark adapters (Koppar `autorouter-bench`, `pcb-corpus`, PCBWorld-Bench) | VM | tools, bench sweeps, OTHER_ROUTERS | | done 2026-12-23 |
 | 134 | Variant performance matrix, oracle and sealed hold-out protocol | VM, PC | tools, heldout corpus, bench sweeps, BENCHMARKS | | done 2026-12-21 |
 | 135 | Verified incumbent-plus-variant portfolio and conservative selector | VM, PC | router_portfolio, CLI, tools, tests | 134 | in progress |
 | 136 | KiCad 11.0.0 release-candidate readiness matrix | VM, PC | kicad_noswig, kicad_roundtrip, kicad_pcb, kicad_plugin, CI workflows | | done 2026-12-21 |
@@ -2151,7 +2151,6 @@ than a wave has items, take them in the order the wave lists them.
 7. **Wave 7.** Phase U, the research round of 2026-12-16.
     <!-- 131 -->
     <!-- 133 -->
-    - **133** External benchmark adapters (Koppar `autorouter-bench`, `pcb-corpus`, PCBWorld-Bench) (in progress).
     <!-- 135 -->
     - **135** Verified incumbent-plus-variant portfolio and conservative selector (in progress).
     <!-- 137 -->
@@ -2634,7 +2633,6 @@ flowchart LR
   %% Lane: research round
   subgraph research_round ["Lane: research round"]
     %% 133
-    i133["133 External benchmark adapters (Koppar autorouter-bench, pcb-corpus, PCBWorld-Bench) (in progress)"]
     %% 135
     i135["135 Verified incumbent-plus-variant portfolio and conservative selector (in progress)"]
     %% 137
@@ -3127,7 +3125,6 @@ flowchart LR
   %% 233 follows 231
   %% 234 follows 231
   %% 235 follows 133
-  i133 --> i235
   %% 237 follows 17
   i17 --> i237
   %% 240 follows 227
@@ -3190,7 +3187,6 @@ flowchart LR
   %% 285 follows 277
   %% 288 follows 221
   %% 289 follows 133
-  i133 --> i289
   %% 292 follows 123
   i123 --> i292
   %% 292 follows 148
@@ -11320,9 +11316,11 @@ Item 5 stays open for Step W5.
 
 ### 133. External benchmark adapters (Koppar `autorouter-bench`, `pcb-corpus`, PCBWorld-Bench)
 
-**Status:** in progress
+**Status:** done 2026-12-23
 
-**22 December 2026.** [PR #319](https://github.com/lfarrand/hyperroute/pull/319) is open and waits for merge. The pull request is a draft. Run the two remaining suites. Item 235 takes the hole clearance errors.
+**Record (23 December 2026, [PR #319](https://github.com/lfarrand/hyperroute/pull/319)).** Each suite has one [complete run](../bench/sweeps/2026-12-23_item133-external-suites/README.md). Suite rule and our rule: Koppar 3 and 3 of 8, `pcb-corpus` 14 and 23 of 235, PCBWorld D3 105 and 109 of 119.
+Three held-out boards and one board that the suite rejects have no score. They stay in the total. Each open connection has a cause group. Two connections on one board have two possible explanations.
+The 30 hole errors of the first run are gone. Items 235, 237 and 377 own some of the faults that the runs show. The record lists the faults without an item. The optional set `zap25` was not run.
 
 **Why.** Every comparison so far is on our own 29 boards. Three public suites exist ([REPORT-03](research/parallel-deep-research-2026-12-16/REPORT-03-autorouter-landscape.md), [REPORT-06](research/parallel-deep-research-2026-12-16/REPORT-06-large-public-boards.md); existence checked, figures reported): [Koppar `autorouter-bench`](https://github.com/Koppar-AI/autorouter-bench) (eight pinned boards and a 25-board set, KiCad as referee, a 1,200 s cap), [`pcb-corpus`](https://github.com/punkfab/pcb-corpus) (235 boards of one to four layers) and [PCBWorld-Bench](https://github.com/LGAI-Research/PCBWorld) (679 boards; item 54's decision record already holds its scoring rule; its engine is GPL-3.0, so it runs out of process only).
 
@@ -14301,6 +14299,7 @@ The plan keeps the move for larger boards with sparse corridors.
 **Status:** open
 
 **Why.** The first external benchmark run has 30 hole clearance errors. A footprint clearance override at JP1 does not reach the router through the DSN.
+The [run of 23 December 2026](../bench/sweeps/2026-12-23_item133-external-suites/README.md) has no hole error on the eight boards. The DSN export now carries the rule. The fault at JP1 remains, and 18 `pcb-corpus` boards also have a footprint clearance.
 
 **Do.**
 - Find the hole-to-copper rule that each error breaks. Add the missing clearance to the obstacle model.

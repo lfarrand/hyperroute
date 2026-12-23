@@ -5,7 +5,8 @@ SCRATCH is the folder of one tools/external_bench.py run. PROBE is the built ite
 The cause comes from tools/gap_report.py. The access comes from the probe. No board is routed.
 The group keeps each known cause. It splits "indeterminate" with facts from the run record and the board:
 "pour net" (the harness gave the net to its pour with --skip-net), "no reference" (the DSN omits
-the pads of a footprint without a reference) and "verifier" (the exact check of the router removed the net).
+the pads of a footprint without a reference), "verifier" (the exact check of the router removed the net) and
+"router connected" (the router counts fewer open connections on the net than KiCad).
 Equal rows are one row with a count. "off-board" connections are in the count of the suite only.
 """
 from collections import Counter
@@ -54,7 +55,7 @@ def probe(exe, folder, route, why):
         return hits, failed
 
 
-def group(connection, pour_nets, removed):
+def group(connection, pour_nets, removed, differences):
     if connection["cause"] != "indeterminate":
         return connection["cause"]
     if connection.get("net") in pour_nets:
@@ -64,6 +65,9 @@ def group(connection, pour_nets, removed):
         return "no reference"
     if connection.get("net") in removed:
         return "verifier"
+    count = differences.get(connection.get("net"), {})
+    if connection["match"] in ("KiCad only", "unmatched") and (count.get("router_missing") or 0) < (count.get("kicad_comparable") or 0):
+        return "router connected"
     return "indeterminate"
 
 
@@ -89,7 +93,7 @@ def connections(exe, work, row):
         found = [gaps["explanations"][i] for i in indices]
         keys = [(e["net"], e["pad"]) for e in found]
         out.append(dict(
-            board=row["id"], net=c.get("net", ""), group=group(c, pour_nets, removed), cause=c["cause"], how=c["how"], match=c["match"],
+            board=row["id"], net=c.get("net", ""), group=group(c, pour_nets, removed, gaps["net_count_differences"]), cause=c["cause"], how=c["how"], match=c["match"],
             pads="|".join(pad for _, pad in keys),
             kind="|".join(sorted({e["kind"] for e in found if e.get("kind")})),
             access="|".join(hits[k]["access"] if k in hits else "not checked" for k in keys),

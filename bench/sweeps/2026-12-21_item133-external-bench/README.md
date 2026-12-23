@@ -1,5 +1,9 @@
 # Item 133. External boards on 21 December 2026
 
+**Note of 23 December 2026.** The [new record](../2026-12-23_item133-external-suites/README.md) replaces these results.
+It has the same eight boards on a newer commit, with 3 passes of 8 and no hole error. It also has the two other suites.
+The files here did not change.
+
 PC in use (functional/DRC score record, zero wall-clock speed claims).
 KiCad CLI reported 10.0.9. The Python module reported `10.0.9-10.0.9~ubuntu24.04.1`.
 The host ran Ubuntu 24.04 in WSL on the PC. Each attempt used 16 threads and ordinary pages.

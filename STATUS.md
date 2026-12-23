@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 382.
 
-- Done: 207.
+- Done: 208.
 
-- Not done: 175.
+- Not done: 174.
 
-- In progress: 20.
+- In progress: 19.
 
 - Open: 155.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**23 December 2026.** Item 133 is `done 2026-12-23`. Three external suites have a [complete run](bench/sweeps/2026-12-23_item133-external-suites/README.md) at pinned commits.
+HyperRoute passes 3 of 8 Koppar boards, 14 of 235 `pcb-corpus` boards and 105 of 119 PCBWorld D3 boards under the rule of each suite. Under our rule the counts are 3, 23 and 109.
+Most open connections on `pcb-corpus` are on pour nets (item 237). The runs also show faults of the DSN export that have no item. No route changed.
 
 **23 December 2026.** Lee set a new bar to open item 207 again (decision 50 in the [plan](docs/PLAN.md)): the mean and the worst run of six tie orders, no new DRC violation, and no more search work than `main`. Items 214 and 215 and part 2 of item 211 stay closed.
 Items 371 to 382 are new: the pad corners in the SWIG-free DSN, the lower bound of the search contract, four defects of the fabrication audit, the reader of the KiCad rules, the net names in the board fact tool, one list of supply names, the outline readers, a photo-like 3D scene in the local browser viewer, open input pins, the input capacitor of a converter, KiCad 7 text, and the order of the findings. No route changed.
@@ -1150,7 +1154,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 7. **Wave 7.** Phase U, the research round of 2026-12-16.
     <!-- 131 -->
     <!-- 133 -->
-    - **133** External benchmark adapters (Koppar `autorouter-bench`, `pcb-corpus`, PCBWorld-Bench) (in progress).
     <!-- 135 -->
     - **135** Verified incumbent-plus-variant portfolio and conservative selector (in progress).
     <!-- 137 -->

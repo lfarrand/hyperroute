@@ -19,24 +19,27 @@ and, per version, in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
 ## External suites (item 133)
 
 These suites are separate from the 29 regression boards. Each row uses one attempt per board.
-A dash means no complete measurement. The [input checks](../bench/sweeps/2026-12-21_item133-external-bench/inputs.json)
-give the manifest hashes and source commits. The adapter uses `--threads 16 --explain-unrouted`.
-It keeps the Ubuntu package revision in the KiCad Python version.
+A dash means no complete measurement. Each suite is at a pinned commit, with KiCad 10.0.9 as the judge.
 
 | Suite and test set | Boards | Router cap | Suite pass | Fully connected with no new violation by identity |
 |---|---:|---:|---:|---:|
-| [Koppar](https://github.com/Koppar-AI/autorouter-bench/tree/ac4b16dadfe6750e19af892acbb10242c1d2c8e9) placement | 8 | 1,200 s | 1/8 | 1/8 |
+| [Koppar](https://github.com/Koppar-AI/autorouter-bench/tree/ac4b16dadfe6750e19af892acbb10242c1d2c8e9) placement | 8 | 1,200 s | 3/8 | 3/8 |
 | Koppar zap25 placement | 25 | 1,200 s | - | - |
-| [pcb-corpus](https://github.com/punkfab/pcb-corpus/tree/1e999b4eefd5fdfcc90dc376d2882390245a8e0d) full manifest | 235 | 600 s | - | - |
-| [PCBWorld](https://github.com/LGAI-Research/PCBWorld/tree/b3d62f5c37e7528670d112e03d9a90029f23f4f3) D3 test, easy / medium / hard | 99 / 10 / 10 | local limit required | - | - |
+| [pcb-corpus](https://github.com/punkfab/pcb-corpus/tree/1e999b4eefd5fdfcc90dc376d2882390245a8e0d) full manifest | 235 | 600 s | 14/235 | 23/235 |
+| [PCBWorld](https://github.com/LGAI-Research/PCBWorld/tree/b3d62f5c37e7528670d112e03d9a90029f23f4f3) D3 test | 119 | 1,200 s (local) | 105/119 | 109/119 |
+| D3 easy / medium / hard | 99 / 10 / 10 | 1,200 s (local) | 90 / 8 / 7 | 94 / 8 / 7 |
 
-**21 December 2026.** [Koppar results and pad checks](../bench/sweeps/2026-12-21_item133-external-bench/README.md).
-KiCad 10.0.9, PC in use, ordinary pages, zero speed claims.
-Only `rp2040-minimal` passed both checks. The router made 3,681 of 3,696 connections.
-Four boards had 32 new errors in total. Four boards had 15 open connections in total.
-KiCad stopped at 199 zone intersections on the RK3328 reference. Its three open connections also prevent a pass.
-The PIC programmer matches a development board by hash and name. Without it, both scores are 1/7.
-The other two suites have input checks only.
+**23 December 2026.** The [record](../bench/sweeps/2026-12-23_item133-external-suites/README.md) has each board, each cause, the replay commands and the licences.
+The router was built from commit `fcb12b54`. The PC was in use, so there is no speed claim.
+
+- Failed, refused and rejected boards stay in the totals. D3 has four without a score: three held-out boards and one that the suite's script rejects.
+- On `pcb-corpus`, 7,660 of 37,694 connections on the board are open. 6,437 connections are on nets that the harness gives to a copper pour.
+  After the refill, these pours have separate parts. [Item 237](PLAN.md#237-bridge-power-pour-islands-and-connect-the-pour-nets) owns them.
+- On six `pcb-corpus` boards, HyperRoute did not find the main outline, so it routed nothing. They count as failures.
+- One corpus board stopped at the limit. It needs a repeat on a free PC.
+- D3 has no new error. Our rule does not count a pad outside the board outline. The suites do, and this makes the difference of four D3 boards.
+
+The [first Koppar run](../bench/sweeps/2026-12-21_item133-external-bench/README.md) of 21 December gave 1/8 on an older commit.
 
 - Koppar removes pours. It counts the increase in each error type from the human board.
   A pass needs all connections and no increase in any type. The MIT licence covers the code only.
@@ -65,11 +68,16 @@ Set `$scratch` to a directory outside the repository. Use a new subdirectory for
 Run one command at a time in the assigned router slot.
 
 ```powershell
-python tools/external_bench.py koppar --scratch "$scratch/k8" --router $router --kicad-python $py
-python tools/external_bench.py zap25 --scratch "$scratch/k25" --router $router --kicad-python $py
-python tools/external_bench.py pcb-corpus --scratch "$scratch/corpus" --router $router
-python tools/external_bench.py pcbworld --scratch "$scratch/d3" --router $router --kicad-python $py --cap 1200
+& $py -I tools/external_bench.py koppar --scratch "$scratch/k8" --router $router --kicad-python $py
+& $py -I tools/external_bench.py zap25 --scratch "$scratch/k25" --router $router --kicad-python $py
+& $py -I tools/external_bench.py pcb-corpus --scratch "$scratch/corpus" --router $router
+& $py -I tools/external_bench.py pcbworld --scratch "$scratch/d3" --router $router --kicad-python $py --cap 1200
 ```
+
+The router gets 16 threads for each board. Change this with `--threads`. `--jobs` routes more than one board at a time.
+Use `--prepare-only` to download and prepare the boards without a route. `--part-minutes N` starts no new board after `N` minutes.
+Then continue with the same command and `--resume`. The adapter refuses to continue with a different router, adapter or limit.
+It refuses the held-out boards of [item 134](BENCHMARKS.md) and keeps them in the total.
 
 The D3 example uses a local 1,200 s limit. Each limit covers the router process only.
 The pcb-corpus reference script limits its entire tool command. Do not compare times.
@@ -88,7 +96,8 @@ D3 uses one deterministic attempt. KiCad 10.0.9 differs from PCBWorld's KiCad 9.
 Treat the result as a local check of the clean-pass rule. It cannot reproduce the paper's
 checker or its potential reward. KiCad truncates DRC lists at 199 errors per type and 499
 unconnected items. The adapter records truncated DRC reports in `drc_truncated`. A truncated
-violation check or a timed-out run cannot record a pass.
+violation check or a timed-out run cannot record a pass. A board without a connection
+inside its outline cannot record a pass under the HyperRoute rule.
 
 The adapter validates board names across all four sets and rejects case collisions or
 duplicate PCBWorld design names before preparation. It hashes staged inputs and stripped
@@ -98,9 +107,9 @@ also compares each board against the 29 development boards (eight KiCad demos an
 boards) by file hash, source repository and board name. `totals` reports both unique passes
 and disjoint passes that exclude development-board overlap.
 
-The adapter writes `partial.json` atomically after each board. It writes `results.json`
-only when the row count equals the expected suite count, and refuses to overwrite an
-existing `results.json` or per-board folder. Keep failures in the denominator. An exit code
+The adapter writes `row.json` after each board and `partial.json` at the end of a part.
+It writes `results.json` only when the row count equals the expected suite count, and refuses
+to overwrite an existing `results.json`. Keep failures in the denominator. An exit code
 of 1 indicates unscored boards or a truncated run. Check the errors and keep the numbered
 scratch folders for diagnosis. A partial file does not qualify as a run.
 Copy only the final JSON and a run note into a new directory under `bench/sweeps/`.
