@@ -1975,7 +1975,7 @@ item's work can be done on a cloud machine.
 | 326 | Read the cutouts of a KiCad zone | CI, PC | src/kicad_pcb.cpp, src/dru_rules.cpp, tools/kicad_noswig.py, tests |  | open |
 | 327 | Use the KiCad default for via tenting in the SWIG-free path | CI | tools/kicad_noswig.py, tests | 267 | open |
 | 328 | Place each decoupling capacitor at its supply pin | CI, PC | region_infer, placer, place_route_loop, placement_eval, CLI, tests | 46, 47, 178 | open |
-| 329 | Compare track width, spacing, via ring and edge distance with the fabrication profile | CI | fab_profile_audit, board_audit, CLI, tests | 190 | open |
+| 329 | Compare track width, spacing, via ring and edge distance with the fabrication profile | CI | fab_profile_audit, board_audit, CLI, tests | 190 | done 2026-12-23 |
 | 330 | Correct the JLCPCB profile values and use the profile that the report names | CI | copperhead_parity, fab_profile_audit, CLI, audit_report, tests | 190 | done 2026-12-23 |
 | 331 | Select the fabrication limits from copper weight, mask color and margin level | CI | fab_profile_audit, dru_rules, kicad_pcb, CLI, tests | 263, 329, 330 | open |
 | 332 | Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option | CI, PC | placer, place_route_loop, dru_rules, kicad_pcb, channel_arrays, thermal_placement, CLI, tests | 46, 299 | open |
@@ -2403,7 +2403,6 @@ than a wave has items, take them in the order the wave lists them.
 
 33. **Wave 33.** Phase AT, checks and placement rules from design advice.
     <!-- 329 -->
-    - **329** Compare track width, spacing, via ring and edge distance with the fabrication profile.
     <!-- 330 -->
     <!-- 332 -->
     - **332** Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option (follows 299).
@@ -2829,7 +2828,6 @@ flowchart LR
     %% 327
     i327["327 Use the KiCad default for via tenting in the SWIG-free path"]
     %% 329
-    i329["329 Compare track width, spacing, via ring and edge distance with the fabrication profile"]
     %% 330
     %% 331
     i331["331 Select the fabrication limits from copper weight, mask color and margin level"]
@@ -3045,7 +3043,6 @@ flowchart LR
   %% 331 follows 263
   i263 --> i331
   %% 331 follows 329
-  i329 --> i331
   %% 331 follows 330
   %% 332 follows 299
   %% 333 follows 263
@@ -15934,7 +15931,7 @@ No item changes a default route or placement until its own test supports the cha
 
 ### 329. Compare track width, spacing, via ring and edge distance with the fabrication profile
 
-**Status:** open
+**Status:** done 2026-12-23
 
 **Why.** The fabrication audit of a `.kicad_pcb` file reports a track limit and a spacing limit, but it never uses them.
 `audit_board_fab_profile()` (`src/fab_profile_audit.cpp:1427`) reads neither `min_track_width_um` nor `min_copper_spacing_um`. Only the Gerber path reads them (`:1890`, `:2158`).
@@ -15952,6 +15949,16 @@ A Gerber export of the same board gives the same width result and spacing result
 **Done when.** The test board gives four findings and no clean verdict. The counts for the 29 boards are filed. The default routes do not change.
 
 **Kill criterion.** If the spacing check adds more than 10% to the audit time on `video`, give the spacing check its own option and keep the other three.
+
+**Result (2026-12-23).** `src/fab_board_limits.cpp` compares each track and arc width, the copper spacing, the via ring and the copper to edge distance with the profile.
+It uses the exact pad shapes of the board verifier. The new codes are `below_min_track_width`, `below_min_via_annular_ring` and `copper_to_board_edge`. Spacing uses `copper_spacing_violation`, the same code as the Gerber check.
+The test board gives four findings and the verdict `drc-failed`: without a project file, with matching rules and with loose rules. A Gerber file of a test board gives the same width and spacing.
+A finding changes the verdict only with `--fab-profile`. Without the option, the profile is only a reference.
+The report lists each limit that the audit did not check. The V-cut limit is always in this list, because a board file does not identify V-cut edges.
+On the [29 boards](../bench/sweeps/2026-12-23_item329-fab-limits/README.md), 8 boards have findings: 158 for width, 34 for spacing, 0 for the via ring and 7 for the edge.
+KiCad 10.0.9 with the same limits gives 158, 55, 0 and 9. Copper drawings, unnamed pads and one pad on `StickHub` cause the differences.
+The spacing check adds 0.15 s to an audit of 39.6 s on `video`, or about 0.4%. It needs no separate option.
+The ring check for component holes now uses the shape, rotation and offset of the hole. This removes the six false findings on oval holes that item 330 recorded.
 
 ### 330. Correct the JLCPCB profile values and use the profile that the report names
 

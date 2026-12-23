@@ -1,0 +1,1065 @@
+[
+ {
+  "board": "ecc83-pp",
+  "copper_layers": 2,
+  "profile": "jlcpcb_2l_standard",
+  "exit_code": 0,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "track_widths_checked": 59,
+  "spacing_objects_checked": 93,
+  "board_edges_checked": 4,
+  "limits_not_checked": [
+   {
+    "limit": "min_track_width",
+    "partial": true,
+    "count": 1,
+    "reason": "The copper width in zones and teardrops is not measured"
+   },
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "interf_u",
+  "copper_layers": 2,
+  "profile": "jlcpcb_2l_standard",
+  "exit_code": 3,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 1
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 1
+  },
+  "track_widths_checked": 731,
+  "spacing_objects_checked": 1217,
+  "board_edges_checked": 9,
+  "limits_not_checked": [
+   {
+    "limit": "min_track_width",
+    "partial": true,
+    "count": 23,
+    "reason": "The copper width in zones and teardrops is not measured"
+   },
+   {
+    "limit": "min_copper_spacing",
+    "partial": true,
+    "count": 6,
+    "reason": "Copper graphics and text are not checked"
+   },
+   {
+    "limit": "min_copper_to_routed_edge",
+    "partial": true,
+    "count": 6,
+    "reason": "Copper graphics and text are not checked"
+   },
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "pic_programmer",
+  "copper_layers": 2,
+  "profile": "jlcpcb_2l_standard",
+  "exit_code": 0,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "track_widths_checked": 370,
+  "spacing_objects_checked": 619,
+  "board_edges_checked": 5,
+  "limits_not_checked": [
+   {
+    "limit": "min_track_width",
+    "partial": true,
+    "count": 3,
+    "reason": "The copper width in zones and teardrops is not measured"
+   },
+   {
+    "limit": "min_copper_spacing",
+    "partial": true,
+    "count": 19,
+    "reason": "Copper graphics and text are not checked"
+   },
+   {
+    "limit": "min_copper_to_routed_edge",
+    "partial": true,
+    "count": 19,
+    "reason": "Copper graphics and text are not checked"
+   },
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "StickHub",
+  "copper_layers": 2,
+  "profile": "jlcpcb_2l_standard",
+  "exit_code": 3,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 3
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 2
+  },
+  "track_widths_checked": 1293,
+  "spacing_objects_checked": 1664,
+  "board_edges_checked": 20,
+  "limits_not_checked": [
+   {
+    "limit": "min_track_width",
+    "partial": true,
+    "count": 11,
+    "reason": "The copper width in zones and teardrops is not measured"
+   },
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "multichannel_mixer-unrouted",
+  "copper_layers": 2,
+  "profile": "jlcpcb_2l_standard",
+  "exit_code": 2,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "track_widths_checked": 140,
+  "spacing_objects_checked": 494,
+  "board_edges_checked": 4,
+  "limits_not_checked": [
+   {
+    "limit": "min_track_width",
+    "partial": true,
+    "count": 8,
+    "reason": "The copper width in zones and teardrops is not measured"
+   },
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "complex_hierarchy",
+  "copper_layers": 2,
+  "profile": "jlcpcb_2l_standard",
+  "exit_code": 0,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "track_widths_checked": 365,
+  "spacing_objects_checked": 699,
+  "board_edges_checked": 4,
+  "limits_not_checked": [
+   {
+    "limit": "min_track_width",
+    "partial": true,
+    "count": 169,
+    "reason": "The copper width in zones and teardrops is not measured"
+   },
+   {
+    "limit": "min_copper_spacing",
+    "partial": true,
+    "count": 2,
+    "reason": "Copper graphics and text are not checked"
+   },
+   {
+    "limit": "min_copper_to_routed_edge",
+    "partial": true,
+    "count": 2,
+    "reason": "Copper graphics and text are not checked"
+   },
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "kit-dev-coldfire-xilinx_5213",
+  "copper_layers": 4,
+  "profile": "jlcpcb_4l_standard",
+  "exit_code": 0,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "track_widths_checked": 2934,
+  "spacing_objects_checked": 4029,
+  "board_edges_checked": 4,
+  "limits_not_checked": [
+   {
+    "limit": "min_track_width",
+    "partial": true,
+    "count": 21,
+    "reason": "The copper width in zones and teardrops is not measured"
+   },
+   {
+    "limit": "min_copper_spacing",
+    "partial": true,
+    "count": 5,
+    "reason": "Copper graphics and text are not checked"
+   },
+   {
+    "limit": "min_copper_to_routed_edge",
+    "partial": true,
+    "count": 5,
+    "reason": "Copper graphics and text are not checked"
+   },
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "video",
+  "copper_layers": 4,
+  "profile": "jlcpcb_4l_standard",
+  "exit_code": 3,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 1
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 1
+  },
+  "track_widths_checked": 7932,
+  "spacing_objects_checked": 10866,
+  "board_edges_checked": 22,
+  "limits_not_checked": [
+   {
+    "limit": "min_track_width",
+    "partial": true,
+    "count": 8,
+    "reason": "The copper width in zones and teardrops is not measured"
+   },
+   {
+    "limit": "min_copper_spacing",
+    "partial": true,
+    "count": 1,
+    "reason": "Copper graphics and text are not checked"
+   },
+   {
+    "limit": "min_copper_to_routed_edge",
+    "partial": true,
+    "count": 1,
+    "reason": "Copper graphics and text are not checked"
+   },
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "cap_chain",
+  "copper_layers": 2,
+  "profile": "jlcpcb_2l_standard",
+  "exit_code": 2,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "track_widths_checked": 0,
+  "spacing_objects_checked": 8,
+  "board_edges_checked": 4,
+  "limits_not_checked": [
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "esp_prog",
+  "copper_layers": 2,
+  "profile": "jlcpcb_2l_standard",
+  "exit_code": 2,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 1,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "track_widths_checked": 0,
+  "spacing_objects_checked": 75,
+  "board_edges_checked": 4,
+  "limits_not_checked": [
+   {
+    "limit": "min_copper_spacing",
+    "partial": true,
+    "count": 1,
+    "reason": "Copper graphics and text are not checked"
+   },
+   {
+    "limit": "min_copper_to_routed_edge",
+    "partial": true,
+    "count": 1,
+    "reason": "Copper graphics and text are not checked"
+   },
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "fb_t2q_fresh",
+  "copper_layers": 2,
+  "profile": "jlcpcb_2l_standard",
+  "exit_code": 2,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "track_widths_checked": 531,
+  "spacing_objects_checked": 1019,
+  "board_edges_checked": 4,
+  "limits_not_checked": [
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "fb_t2q_human",
+  "copper_layers": 2,
+  "profile": "jlcpcb_2l_standard",
+  "exit_code": 3,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 8,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 8,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "track_widths_checked": 1320,
+  "spacing_objects_checked": 1918,
+  "board_edges_checked": 4,
+  "limits_not_checked": [
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "fb_t2q_pairs",
+  "copper_layers": 2,
+  "profile": "jlcpcb_2l_standard",
+  "exit_code": 2,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "track_widths_checked": 531,
+  "spacing_objects_checked": 1019,
+  "board_edges_checked": 4,
+  "limits_not_checked": [
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "fb_t2q_pairs2",
+  "copper_layers": 2,
+  "profile": "jlcpcb_2l_standard",
+  "exit_code": 2,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "track_widths_checked": 528,
+  "spacing_objects_checked": 1018,
+  "board_edges_checked": 4,
+  "limits_not_checked": [
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "flat_hierarchy",
+  "copper_layers": 2,
+  "profile": "jlcpcb_2l_standard",
+  "exit_code": 2,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "track_widths_checked": 0,
+  "spacing_objects_checked": 242,
+  "board_edges_checked": 5,
+  "limits_not_checked": [
+   {
+    "limit": "min_track_width",
+    "partial": true,
+    "count": 1,
+    "reason": "The copper width in zones and teardrops is not measured"
+   },
+   {
+    "limit": "min_copper_spacing",
+    "partial": true,
+    "count": 19,
+    "reason": "Copper graphics and text are not checked"
+   },
+   {
+    "limit": "min_copper_to_routed_edge",
+    "partial": true,
+    "count": 19,
+    "reason": "Copper graphics and text are not checked"
+   },
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "glasgow_revC",
+  "copper_layers": 4,
+  "profile": "jlcpcb_4l_standard",
+  "exit_code": 3,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 1
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 1
+  },
+  "track_widths_checked": 0,
+  "spacing_objects_checked": 1137,
+  "board_edges_checked": 4,
+  "limits_not_checked": [
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "haasoscope_pro_max_test",
+  "copper_layers": 10,
+  "profile": "2026-standard-multilayer",
+  "exit_code": 2,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "track_widths_checked": 0,
+  "spacing_objects_checked": 1074,
+  "board_edges_checked": 4,
+  "limits_not_checked": [
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "lvds_converter_dualclk",
+  "copper_layers": 2,
+  "profile": "jlcpcb_2l_standard",
+  "exit_code": 2,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "track_widths_checked": 0,
+  "spacing_objects_checked": 76,
+  "board_edges_checked": 4,
+  "limits_not_checked": [
+   {
+    "limit": "min_copper_spacing",
+    "partial": true,
+    "count": 1,
+    "reason": "Zones without a saved fill are not checked"
+   },
+   {
+    "limit": "min_copper_to_routed_edge",
+    "partial": true,
+    "count": 1,
+    "reason": "Zones without a saved fill are not checked"
+   },
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "orangecrab_ext_pll",
+  "copper_layers": 6,
+  "profile": "jlcpcb_6l_standard",
+  "exit_code": 3,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 26,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 26,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "track_widths_checked": 742,
+  "spacing_objects_checked": 1800,
+  "board_edges_checked": 4,
+  "limits_not_checked": [
+   {
+    "limit": "min_copper_spacing",
+    "partial": true,
+    "count": 4,
+    "reason": "Copper graphics and text are not checked"
+   },
+   {
+    "limit": "min_copper_to_routed_edge",
+    "partial": true,
+    "count": 4,
+    "reason": "Copper graphics and text are not checked"
+   },
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "qfn_csi_underpad_diff",
+  "copper_layers": 4,
+  "profile": "jlcpcb_4l_standard",
+  "exit_code": 2,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "track_widths_checked": 0,
+  "spacing_objects_checked": 53,
+  "board_edges_checked": 4,
+  "limits_not_checked": [
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "qfn_diffpair_escape",
+  "copper_layers": 2,
+  "profile": "jlcpcb_2l_standard",
+  "exit_code": 2,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "track_widths_checked": 3,
+  "spacing_objects_checked": 36,
+  "board_edges_checked": 4,
+  "limits_not_checked": [
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "qfn_interior_pads",
+  "copper_layers": 2,
+  "profile": "jlcpcb_2l_standard",
+  "exit_code": 2,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "track_widths_checked": 3,
+  "spacing_objects_checked": 40,
+  "board_edges_checked": 4,
+  "limits_not_checked": [
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "qfn_underpad_coupling",
+  "copper_layers": 2,
+  "profile": "jlcpcb_2l_standard",
+  "exit_code": 0,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "track_widths_checked": 1,
+  "spacing_objects_checked": 34,
+  "board_edges_checked": 4,
+  "limits_not_checked": [
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "rp2350_fpga_eensy_prePlane",
+  "copper_layers": 6,
+  "profile": "jlcpcb_6l_standard",
+  "exit_code": 3,
+  "hyperroute": {
+   "below_min_track_width": 158,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 158,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "track_widths_checked": 904,
+  "spacing_objects_checked": 1350,
+  "board_edges_checked": 4,
+  "limits_not_checked": [
+   {
+    "limit": "min_copper_to_routed_edge",
+    "partial": true,
+    "count": 33,
+    "reason": "Castellated pads are on the edge by design"
+   },
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "sonde_u",
+  "copper_layers": 2,
+  "profile": "jlcpcb_2l_standard",
+  "exit_code": 3,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 1
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 1
+  },
+  "track_widths_checked": 0,
+  "spacing_objects_checked": 115,
+  "board_edges_checked": 4,
+  "limits_not_checked": [
+   {
+    "limit": "min_track_width",
+    "partial": true,
+    "count": 7,
+    "reason": "The copper width in zones and teardrops is not measured"
+   },
+   {
+    "limit": "min_copper_spacing",
+    "partial": true,
+    "count": 8,
+    "reason": "Copper graphics and text are not checked"
+   },
+   {
+    "limit": "min_copper_to_routed_edge",
+    "partial": true,
+    "count": 8,
+    "reason": "Copper graphics and text are not checked"
+   },
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "splitflap_driver",
+  "copper_layers": 2,
+  "profile": "jlcpcb_2l_standard",
+  "exit_code": 2,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "track_widths_checked": 0,
+  "spacing_objects_checked": 295,
+  "board_edges_checked": 4,
+  "limits_not_checked": [
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "tigard",
+  "copper_layers": 4,
+  "profile": "jlcpcb_4l_standard",
+  "exit_code": 2,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 2,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "track_widths_checked": 0,
+  "spacing_objects_checked": 428,
+  "board_edges_checked": 4,
+  "limits_not_checked": [
+   {
+    "limit": "min_copper_spacing",
+    "partial": true,
+    "count": 1,
+    "reason": "Copper graphics and text are not checked"
+   },
+   {
+    "limit": "min_copper_to_routed_edge",
+    "partial": true,
+    "count": 1,
+    "reason": "Copper graphics and text are not checked"
+   },
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "ulx3s",
+  "copper_layers": 4,
+  "profile": "jlcpcb_4l_standard",
+  "exit_code": 2,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 12,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "track_widths_checked": 0,
+  "spacing_objects_checked": 1171,
+  "board_edges_checked": 4,
+  "limits_not_checked": [
+   {
+    "limit": "min_copper_spacing",
+    "partial": true,
+    "count": 6,
+    "reason": "Copper graphics and text are not checked"
+   },
+   {
+    "limit": "min_copper_to_routed_edge",
+    "partial": true,
+    "count": 6,
+    "reason": "Copper graphics and text are not checked"
+   },
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ },
+ {
+  "board": "watchy",
+  "copper_layers": 4,
+  "profile": "jlcpcb_4l_standard",
+  "exit_code": 2,
+  "hyperroute": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 0,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 0
+  },
+  "kicad_10_0_9": {
+   "below_min_track_width": 0,
+   "copper_spacing_violation": 6,
+   "below_min_via_annular_ring": 0,
+   "copper_to_board_edge": 3
+  },
+  "track_widths_checked": 0,
+  "spacing_objects_checked": 288,
+  "board_edges_checked": 21,
+  "limits_not_checked": [
+   {
+    "limit": "min_copper_spacing",
+    "partial": true,
+    "count": 12,
+    "reason": "Copper graphics and text are not checked"
+   },
+   {
+    "limit": "min_copper_to_routed_edge",
+    "partial": true,
+    "count": 12,
+    "reason": "Copper graphics and text are not checked"
+   },
+   {
+    "limit": "min_copper_to_vcut_edge",
+    "partial": false,
+    "count": 0,
+    "reason": "The board file does not identify V-cut edges. The audit uses the routed edge limit for each edge"
+   }
+  ]
+ }
+]
