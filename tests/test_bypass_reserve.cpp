@@ -453,6 +453,52 @@ TEST_CASE("Bypass reservation reports why it reserved no copper", "[bypass_reser
     CHECK(none.copper.wires.empty());
 }
 
+// With a search contract, the budget counts charges, not cells. The order of expansion must
+// not change the reserved copper, the charge or the outcome of the trial.
+TEST_CASE("Bypass reservation operates with a search contract", "[bypass_reserve][search_contract]") {
+    for (const SearchContract rule : {SearchContract::Index, SearchContract::Straight}) {
+        CAPTURE(static_cast<int>(rule));
+        const Board b = bypass_board();
+        auto opt = options();
+        opt.search_contract = rule;
+        const auto run = run_trials(b, {bypass_loop()}, {}, opt);
+        REQUIRE(run.trials.size() == 1);
+        INFO(run.trials[0].reason);
+        CHECK(run.trials[0].outcome == BypassOutcome::Kept);
+        CHECK(run.trials[0].after_mm <= kLimitMm);
+        CHECK(run.trials[0].reserve_expansions > 0);
+        CHECK(run.trials[0].reserve_expansions < kBypassReserveExpansions);
+        check_complete(b, run.result);
+
+        auto reversed = opt;
+        reversed.contract_reverse_heap = true;
+        auto no_bound = opt;
+        no_bound.contract_no_bound = true;
+        auto four = opt;
+        four.threads = 4;
+        for (const RouterOptions& other : {reversed, no_bound, four}) {
+            const auto again = run_trials(b, {bypass_loop()}, {}, other);
+            CHECK(session(b, again.result) == session(b, run.result));
+            CHECK(format_bypass_trials_json(again.trials) == format_bypass_trials_json(run.trials));
+        }
+
+        // A budget that ends too early stops the run at the same place each time.
+        auto small = opt;
+        small.max_expansions = 1;
+        const auto cut = route_board(b, small);
+        CHECK(cut.stopped_early);
+        CHECK(cut.connections_routed < cut.connections);
+        small.contract_reverse_heap = true;
+        const auto cut_again = route_board(b, small);
+        CHECK(session(b, cut_again) == session(b, cut));
+        CHECK(cut_again.expansions == cut.expansions);
+
+        const auto none = reserve_bypass_paths(blocked_board(), opt, bypass_loop());
+        CHECK_FALSE(none.ok);
+        CHECK(none.copper.wires.empty());
+    }
+}
+
 TEST_CASE("A reserved path can change layer", "[bypass_reserve]") {
     // The wall is on the front layer only. Both paths must cross it on the back layer.
     Board b = bypass_board();
