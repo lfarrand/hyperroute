@@ -4,9 +4,11 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <random>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -2910,4 +2912,165 @@ TEST_CASE("A.Net and B.Net compare nets as A.NetName and B.NetName do", "[dru_ru
     }
     CHECK(extract_dru_condition_net_selectors("A.Net != B.Net").empty());
     CHECK(extract_dru_condition_net_selectors("A.Net == 'SIG_A'").empty());
+}
+
+namespace {
+
+// The check without an index: it resolves the rules of each obstacle, as the engine did before item 354.
+HoleClearanceCheck linear_obstacle_check(const DruRuleEngine& eng, Vec2 a, Vec2 b, double half_width, int layer,
+                                         int net) {
+    HoleClearanceCheck res;
+    const double hw = std::max(0.0, half_width);
+    auto overlap = [](const Box& p, const Box& q) {
+        return !p.empty() && !q.empty() && p.x1 >= q.x0 - 1e-6 && q.x1 >= p.x0 - 1e-6 && p.y1 >= q.y0 - 1e-6 &&
+               q.y1 >= p.y0 - 1e-6;
+    };
+    // Returns true when the obstacle ends the check.
+    auto test = [&](const Shape& shape, double req, const std::string& label) {
+        ++res.rule_queries;
+        Box box;
+        box.add(a);
+        box.add(b);
+        if (!overlap(box.inflated(hw + req + 1e-6), shape.bbox())) return false;
+        const double gap = dist_segment_shape(a, b, shape) - hw;
+        res.min_gap_um = std::min(res.min_gap_um, gap);
+        if (!(gap < req - kZeroGap)) return false;
+        res.clear = false;
+        res.required_um = req;
+        res.obstacle_label = label;
+        return true;
+    };
+    for (const auto& obs : eng.netless_pad_obstacles()) {
+        const std::string name = obs.footprint_ref + "." + obs.pad_number;
+        if (obs.has_copper && (layer < 0 || (obs.layer_mask & (std::uint64_t{1} << layer)) != 0)) {
+            ClearanceQuery q;
+            q.net_a = net;
+            q.layer_idx = layer;
+            q.type_a = DruItemType::Track;
+            q.type_b = obs.pad_type == "thru_hole" ? DruItemType::PTH : DruItemType::Pad;
+            q.segment_um = std::make_pair(a, b);
+            q.point_b_um = obs.position_um;
+            q.footprint_ref_b = obs.footprint_ref;
+            q.pad_uuid_b = obs.uuid;
+            const double req = std::max(obs.copper_clearance_um, eng.query_clearance(q).effective_um);
+            if (test(obs.copper_shape, req, "netless_pad:" + name)) return res;
+        }
+        if (obs.drill_um > 0.0) {
+            const DruItemType type = obs.pad_type == "np_thru_hole" ? DruItemType::NPTH : DruItemType::PTH;
+            const double req = std::max(obs.hole_clearance_um,
+                                        eng.query_hole_clearance(net, layer, obs.hole_position_um, type, std::nullopt,
+                                                                 std::make_pair(a, b)).effective_um);
+            if (test(obs.hole_shape, req, (obs.is_mounting_hole ? "mounting_hole:" : "drill_hole:") + name)) return res;
+        }
+    }
+    return res;
+}
+
+}  // namespace
+
+TEST_CASE("The obstacle index gives the result of the linear check with fewer rule lookups", "[dru_rules][item354]") {
+    std::mt19937 rng(354);
+    auto real = [&](double lo, double hi) { return std::uniform_real_distribution<double>(lo, hi)(rng); };
+    auto pick = [&](int n) { return static_cast<int>(rng() % static_cast<unsigned>(n)); };
+    auto board = [&](int parts, double size_mm, const std::string& pad_clearance) {
+        std::ostringstream os;
+        os << "(kicad_pcb (version 20260206) (generator \"pcbnew\")\n"
+              " (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (35 \"F.Paste\" user))\n"
+              " (net 0 \"\") (net 1 \"SIG\") (net 2 \"HV\")\n";
+        for (int i = 0; i < parts; ++i) {
+            os << " (footprint \"T:P\" (layer \"F.Cu\") (at " << real(0, size_mm) << ' ' << real(0, size_mm) << ' '
+               << 15 * pick(24) << ") (property \"Reference\" \"" << (pick(3) ? "U" : "J") << i << "\")\n";
+            const double w = real(0.2, 4), h = real(0.2, 2);
+            const std::string end = (pick(3) ? "" : pad_clearance) + ")\n";
+            switch (pick(4)) {
+                case 0:
+                    os << "  (pad \"1\" smd rect (at 0 0) (size " << w << ' ' << h << ") (layers \"F.Cu\")" << end;
+                    break;
+                case 1:
+                    os << "  (pad \"1\" smd oval (at 0.5 0) (size " << w << ' ' << h << ") (layers \"B.Cu\")" << end;
+                    break;
+                case 2:
+                    os << "  (pad \"1\" thru_hole circle (at 0 0) (size " << h + 0.5 << ' ' << h + 0.5 << ") (drill "
+                       << h << ") (layers \"*.Cu\")" << end;
+                    break;
+                default:
+                    os << "  (pad \"\" np_thru_hole oval (at 0 0) (size " << w << ' ' << h << ") (drill oval " << w
+                       << ' ' << h << ") (layers \"*.Cu\")" << end;
+            }
+            os << " )\n";
+        }
+        return os.str() + ")\n";
+    };
+    // Each case has one clearance that is wider than each default of the board.
+    struct Case {
+        const char* rules;
+        const char* pad_clearance;
+        double hole_ring_um;
+    };
+    const Case cases[] = {
+        {"(version 1)", "", 0.0},
+        {"(version 1)\n(rule \"hv\" (condition \"A.NetName == 'HV'\") (constraint clearance (min 2.5mm)))", "", 0.0},
+        {"(version 1)\n(rule \"hv\" (condition \"A.NetName == 'HV'\") (constraint hole_clearance (min 3mm)))", "", 0.0},
+        {"(version 1)\n(rule \"far\" (condition \"A.NetName == 'SIG' && B.memberOfFootprint('J*')\")\n"
+         "  (constraint clearance (opt 1.7mm)))", "", 0.0},
+        {"(version 1)", " (clearance 2.2)", 0.0},
+        {"(version 1)", "", 2000.0},
+    };
+    const double inf = std::numeric_limits<double>::infinity();
+    long indexed = 0, linear = 0;
+    int blocked = 0, clear = 0;
+    for (const auto& [parts, size_mm] : {std::pair{1, 5.0}, {7, 20.0}, {60, 30.0}, {300, 120.0}}) {
+        for (const Case& c : cases) {
+            DruEngineConfig cfg;
+            cfg.raw_dru_text = c.rules;
+            cfg.default_mounting_hole_ring_um = c.hole_ring_um;
+            const auto eng = DruRuleEngine::compile(read_kicad_pcb(board(parts, size_mm, c.pad_clearance)), make_test_rules(), cfg);
+            REQUIRE(eng.ok());
+            REQUIRE(eng.netless_pad_obstacles().size() == static_cast<std::size_t>(parts));
+            auto compare = [&](Vec2 a, Vec2 b, double hw, int layer, int net) {
+                const auto got = eng.check_netless_pad_and_hole_clearance(a, b, hw, layer, net);
+                const auto want = linear_obstacle_check(eng, a, b, hw, layer, net);
+                INFO(a.x << ' ' << a.y << " to " << b.x << ' ' << b.y << " hw " << hw << " layer " << layer);
+                REQUIRE(got.clear == want.clear);
+                REQUIRE(got.min_gap_um == want.min_gap_um);
+                REQUIRE(got.required_um == want.required_um);
+                REQUIRE(got.obstacle_label == want.obstacle_label);
+                REQUIRE(got.rule_queries <= want.rule_queries);
+                ++(got.clear ? clear : blocked);
+                if (parts == 300) indexed += got.rule_queries, linear += want.rule_queries;
+            };
+            const double um = size_mm * 1000;
+            const int nets[] = {-1, eng.net_index("SIG"), eng.net_index("HV")};
+            for (int i = 0; i < 800; ++i) {
+                const Vec2 a{real(-0.2 * um, 1.2 * um), real(-0.2 * um, 1.2 * um)};
+                const double reach = i % 10 ? 300.0 : um;  // most tracks of a search are short
+                const Vec2 b = i % 5 ? a + Vec2{real(-reach, reach), real(-reach, reach)} : a;
+                compare(a, b, i % 7 ? real(0, 400) : 0.0, pick(3) - 1, nets[pick(3)]);
+            }
+            for (const Vec2 a : {Vec2{inf, 0}, {-inf, inf}, {std::nan(""), 0}, {1e12, -1e12}, {0, 0}}) {
+                for (const double hw : {-5.0, 0.0, 1e9, inf}) compare(a, {1000, 1000}, hw, 0, nets[1]);
+            }
+        }
+    }
+    CHECK(blocked > 1000);
+    CHECK(clear > 1000);
+    INFO("rule lookups: " << indexed << " with the index, " << linear << " without");
+    CHECK(indexed * 20 < linear);
+}
+
+TEST_CASE("An obstacle outside its reach needs no rule lookup", "[dru_rules][item354]") {
+    // One plated hole: the copper has a radius of 0.5 mm. The largest clearance is 0.5 mm.
+    const auto eng = DruRuleEngine::compile(
+        read_kicad_pcb("(kicad_pcb (version 20260206) (generator \"pcbnew\")\n"
+                       " (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))\n (net 0 \"\") (net 1 \"SIG\")\n"
+                       " (footprint \"T:P\" (layer \"F.Cu\") (at 10 10) (property \"Reference\" \"J1\")\n"
+                       "  (pad \"1\" thru_hole circle (at 0 0) (size 1 1) (drill 0.6) (layers \"*.Cu\"))))\n"),
+        make_test_rules(), {});
+    REQUIRE(eng.ok());
+    REQUIRE(eng.netless_pad_obstacles().size() == 1);
+    auto lookups = [&](double x) {
+        return eng.check_netless_pad_and_hole_clearance({x, 10000}, {x, 10000}, 100.0, 0, 1).rule_queries;
+    };
+    CHECK(lookups(10900) == 1);  // in the reach of the copper, but not of the hole
+    CHECK(lookups(14000) == 0);
 }

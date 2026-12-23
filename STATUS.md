@@ -10,13 +10,16 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Not done: 174.
 
-- In progress: 20.
+- In progress: 21.
 
-- Open: 154.
+- Open: 153.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**23 December 2026.** Item 354 is in progress. A job with `--pcb-in` now examines only the obstacles near a query, and it resolves the rules only for an obstacle that the query can touch.
+On `tigard`, the rule lookups go from 1,608,798,503 to 10,096, and the session does not change. The run under the PC timing protocol is open.
 
 **23 December 2026.** Item 353 corrects three input errors of the native board path (`--pcb-in`).
 A paste aperture no longer closes the pad below it, and a clearance rule with `A.Net != B.Net` applies as in KiCad, also to an item without a net.
@@ -1523,7 +1526,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 35. **Wave 35.** Phase AU, native input and search on large boards.
     <!-- 353 -->
     <!-- 354 -->
-    - **354** Find and remove the search cost of the native rule queries (follows 353).
+    - **354** Find and remove the search cost of the native rule queries (in progress; follows 353).
     <!-- 355 -->
     - **355** Read a filled board with more than four million records.
     <!-- 356 -->

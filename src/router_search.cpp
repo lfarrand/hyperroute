@@ -446,7 +446,8 @@ bool GridRouter::via_static_ok(int net, int x, int y) const {
     }
     if (!ok) return false;
     if (policy_.dru_active || policy_.keep_away_hard_active) {
-        detail::QueryScratch qs;
+        // A new scratch for each site would clear a mark for each static item.
+        thread_local detail::QueryScratch qs;
         if (!via_policy_static_ok(qs, net, center(x, y), p.via_dia, p.via_drill, 0, nl_ - 1, ViaKind::Through))
             return false;
     }

@@ -315,6 +315,7 @@ struct HoleClearanceCheck {
     double min_gap_um = 1e300;
     double required_um = 0.0;
     std::string obstacle_label;
+    int rule_queries = 0;  // rule lookups that the check made: a count of its cost
 };
 
 // ---------------------------------------------------------------------------
@@ -604,6 +605,8 @@ public:
     const std::vector<NetlessPadObstacle>& netless_pad_obstacles() const;
     HoleClearanceCheck check_netless_pad_and_hole_clearance(Vec2 a, Vec2 b, double track_half_width_um,
                                                             int layer_idx, int net_idx = -1) const;
+    // No hole-to-hole rule asks for more. Holes with a larger gap need no rule lookup.
+    double hole_to_hole_bound_um() const;
     HoleClearanceCheck check_hole_to_hole_spacing(Vec2 hole_a, double drill_a_um,
                                                   Vec2 hole_b, double drill_b_um,
                                                   int layer_idx = -1) const;

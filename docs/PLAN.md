@@ -2017,7 +2017,7 @@ item's work can be done on a cloud machine.
 | 351 | List the KiCad custom rules that a native job did not apply | CI | rule_coverage, cross_format, dru_rules, place_route_loop, audit_report, tests | 187 | open |
 | 352 | Place a board where parts share a reference or have none | CI | placer, place_route_loop, placement_io, CLI, tests | 42, 46 | open |
 | 353 | Read pads without copper, `A.Net` conditions and the KiCad drill minimum correctly | CI | dru_rules, kicad_pcb, tests | 56, 67 | done 2026-12-23 |
-| 354 | Find and remove the search cost of the native rule queries | CI, PC | dru_rules, obstacles, bench sweeps, tests | 353 | open |
+| 354 | Find and remove the search cost of the native rule queries | CI, PC | dru_rules, obstacles, bench sweeps, tests | 353 | in progress |
 | 355 | Read a filled board with more than four million records | CI | kicad_pcb, tests, fuzz | 56 | open |
 | 356 | Do not use the fill of a zone as a fixed obstacle for pairs | CI, PC | diff_pair_router, tests | 57 | open |
 | 357 | Keep each good pair and name each violation of a pair stage | CI | native_plan, routing_plan, tests | 174 | open |
@@ -2518,7 +2518,7 @@ than a wave has items, take them in the order the wave lists them.
 35. **Wave 35.** Phase AU, native input and search on large boards.
     <!-- 353 -->
     <!-- 354 -->
-    - **354** Find and remove the search cost of the native rule queries (follows 353).
+    - **354** Find and remove the search cost of the native rule queries (in progress; follows 353).
     <!-- 355 -->
     - **355** Read a filled board with more than four million records.
     <!-- 356 -->
@@ -2971,7 +2971,7 @@ flowchart LR
   subgraph native_large_boards ["Lane: native large boards"]
     %% 353
     %% 354
-    i354["354 Find and remove the search cost of the native rule queries"]
+    i354["354 Find and remove the search cost of the native rule queries (in progress)"]
     %% 355
     i355["355 Read a filled board with more than four million records"]
     %% 356
@@ -16743,7 +16743,28 @@ Each of the three synthetic boards routes 1/1, and KiCad 10.0.9 finds no violati
 
 ### 354. Find and remove the search cost of the native rule queries
 
-**Status:** open
+**Status:** in progress
+
+**Progress (2026-12-23).** The cause is found and corrected. Only the run under the PC timing protocol remains.
+
+- The profile of `tigard` with `--pcb-in` gives 66% of the samples to `check_netless_pad_and_hole_clearance()`. Each query examined each obstacle and resolved its rules before the box test.
+- Each obstacle without a net now has a reach: its box plus the largest clearance that a rule of the board can give. A grid of these boxes gives the obstacles near a query. The rules are resolved only if the query touches the reach.
+- The via check has the same type of limit for hole-to-hole rules.
+- One of the two rule lookups for the copper of an obstacle was redundant, because the obstacle already holds its local clearance. It is removed.
+
+The counts are for complete jobs with `--pcb-in`. The number of queries and the sessions are the same before and after.
+
+| Board | Queries | Obstacles examined, before | After | Rule lookups, before | After | Hole-to-hole lookups, before | After |
+|---|---|---|---|---|---|---|---|
+| `tigard` | 47,501,809 | 1,805,067,039 | 248,385,743 | 1,608,798,503 | 10,096 | 31,365,433 | 0 |
+| `StickHub` | 16,891,184 | 16,891,184 | 16,891,184 | 16,891,184 | 36,508 | 1,589,345 | 12,946 |
+| `watchy` | 17,984,770 | 359,694,225 | 51,721,661 | 428,737,854 | 8,808 | 12,759,120 | 0 |
+| `pic_programmer` | 12,130,118 | 133,422,964 | 19,274,547 | 230,449,646 | 9,625 | 15,114,473 | 0 |
+| `interf_u` | 58,919,595 | 353,445,306 | 84,690,606 | 1,060,288,929 | 94,532 | 45,352,896 | 0 |
+
+- **Sessions.** The default sessions of the 29 boards are byte-identical. With `--pcb-in`, all 29 boards are byte-identical with 1, 2 and 4 threads.
+- **Width rules.** The extra time for the width of each net has a different cause: `build_class_tests` makes one dense array for each width class. It needs its own design, so this item does not change it.
+- **Open.** The run under the PC timing protocol needs a PC with no other work.
 
 **Why.** On a large board, a job with `--pcb-in` does far fewer expansions in the same time than a job without it. This was a screen on a PC in use, not a benchmark.
 `check_netless_pad_and_hole_clearance()` in `src/dru_rules.cpp` examines each obstacle for each query. It resolves two rule clearances before the box test. This is a probable cause, not a proved one.
