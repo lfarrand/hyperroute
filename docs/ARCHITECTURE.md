@@ -529,10 +529,17 @@ point. The pair inspector divides arcs at track endpoints, arc endpoints,
 via centers and terminal pad centers on the same layer. It uses the same
 1 µm centerline tolerance as the straight tracks. It divides the exact length
 of each part among equal-angle chords for the local profiles.
-The audits also use chords for contact and clearance checks.
+The audits also use chords for contact checks and for some clearance checks.
 
-The target sagitta is 0.5 µm. The limit is 4096 chords per arc. The router and tuner
-increase the obstacle radius by the actual sagitta.
+`arc_chord_count` and `arc_chord_error` in `geometry.hpp` give the chord count and the
+largest distance between an arc and its chords: `r (1 - cos(step / 2))`. The error is at
+most 0.5 µm (`kArcChordErrorUm`). The limit is 4096 chords per arc, which keeps this error
+for a full circle up to a radius of 1.7 m. A clearance test adds the actual error to the
+copper radius (`KiCadArc::chords(true)`) or uses the exact distance to the arc. A contact
+test uses chords without the added error, so that it does not find false contact.
+`test_arc_chord_error.cpp` compares both results on one million pairs of arcs and shapes.
+The pair router, the pair tuner and the length matcher keep the chords of the board edge in blocks
+of 16 with one box each (`src/edge_blocks.hpp`). One box test skips a block that is far away.
 
 The tuner can replace only complete, unlocked straight tracks. It first tries one track. If that
 fails, it divides the remaining deficit among consecutive tracks on one layer.

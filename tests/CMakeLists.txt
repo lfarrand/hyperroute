@@ -129,6 +129,7 @@ add_executable(kr_tests
   test_zone_signature.cpp
   test_workflow_parity.cpp
   test_widen_kept.cpp
+  test_arc_chord_error.cpp
 )
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
 target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)

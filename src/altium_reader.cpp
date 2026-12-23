@@ -408,7 +408,10 @@ Shape make_pad_layer_shape(const AltiumPad& pad, const AltiumPadLayerGeom& g) {
                 return tf.apply(Shape::rect(off.x - hx, off.y - hy, off.x + hx, off.y + hy));
             }
             std::vector<Vec2> pts;
-            constexpr int kArcSteps = 4;
+            // Each chord touches the corner at its middle. The polygon thus covers the pad.
+            const int steps = arc_chord_count(cr, kPi * 0.5, kArcChordErrorUm, 4);
+            const double step = kPi * 0.5 / steps;
+            const double vr = cr / std::cos(step * 0.5);
             const std::array<Vec2, 4> centers = {{
                 {off.x + hx - cr, off.y + hy - cr},
                 {off.x - hx + cr, off.y + hy - cr},
@@ -417,10 +420,10 @@ Shape make_pad_layer_shape(const AltiumPad& pad, const AltiumPadLayerGeom& g) {
             }};
             for (int q = 0; q < 4; ++q) {
                 const double a0 = q * (kPi * 0.5);
-                for (int s = 0; s <= kArcSteps; ++s) {
-                    const double ang = a0 + (kPi * 0.5) * (static_cast<double>(s) / kArcSteps);
-                    pts.push_back({centers[static_cast<std::size_t>(q)].x + cr * std::cos(ang),
-                                   centers[static_cast<std::size_t>(q)].y + cr * std::sin(ang)});
+                for (int s = 0; s < steps; ++s) {
+                    const double ang = a0 + step * (s + 0.5);
+                    pts.push_back({centers[static_cast<std::size_t>(q)].x + vr * std::cos(ang),
+                                   centers[static_cast<std::size_t>(q)].y + vr * std::sin(ang)});
                 }
             }
             return tf.apply(Shape::polygon(std::move(pts)));
@@ -431,14 +434,16 @@ Shape make_pad_layer_shape(const AltiumPad& pad, const AltiumPadLayerGeom& g) {
     return Shape::circle(tf.apply(off), std::max(hx, hy));
 }
 
-std::vector<Vec2> discretize_arc(const AltiumArc& arc) {
+std::vector<Vec2> discretize_arc(const AltiumArc& arc, double& error_um) {
     double a0 = arc.start_angle_deg;
     double a1 = arc.end_angle_deg;
     double sweep = a1 - a0;
     while (sweep <= 0.0) sweep += 360.0;
     if (sweep > 360.0) sweep = std::fmod(sweep, 360.0);
     if (sweep <= 1e-6) sweep = 360.0;
-    const int steps = std::max(4, static_cast<int>(std::ceil(sweep / 15.0)));
+    const double sweep_rad = sweep * kPi / 180.0;
+    const int steps = arc_chord_count(arc.radius_um, sweep_rad, kArcChordErrorUm, 4);
+    error_um = arc_chord_error(arc.radius_um, sweep_rad, steps);
     std::vector<Vec2> pts;
     pts.reserve(static_cast<std::size_t>(steps) + 1u);
     for (int i = 0; i <= steps; ++i) {
@@ -1753,14 +1758,15 @@ Board build_routing_board(const AltiumBoard& ab, const InputFacts& facts, std::s
         board.fixed_wires.push_back({tr.net_index, li, tr.width_um, {tr.start_um, tr.end_um}});
     }
     for (const auto& arc : ab.arcs) {
-        const auto pts = discretize_arc(arc);
+        double chord_error_um = 0.0;
+        const auto pts = discretize_arc(arc, chord_error_um);
         if (arc.keepout) {
             const int li = (arc.layer == "KeepOutLayer") ? -1 : layer_idx(arc.layer);
             for (std::size_t i = 0; i + 1 < pts.size(); ++i) {
                 Keepout ko;
                 ko.kind = Keepout::Kind::All;
                 ko.layer = li;
-                ko.shape = Shape::capsule(pts[i], pts[i + 1], std::max(arc.width_um * 0.5, 1.0));
+                ko.shape = Shape::capsule(pts[i], pts[i + 1], std::max(arc.width_um * 0.5, 1.0) + chord_error_um);
                 ko.name = "Altium keepout arc";
                 board.keepouts.push_back(std::move(ko));
             }

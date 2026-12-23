@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 325.
 
-- Done: 197.
+- Done: 198.
 
-- Not done: 128.
+- Not done: 127.
 
 - In progress: 22.
 
-- Open: 106.
+- Open: 105.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**22 December 2026.** Item 315 is `done 2026-12-22`. [PR #427](https://github.com/lfarrand/hyperroute/pull/427) limits the arc-to-chord error to 0.5 um.
+Each clearance test of an arc adds the actual error or uses the exact arc. One million generated pairs give no case that passes with chords and fails with the exact arc.
+The rework also fixes clipped-ring end-row scanning in `BoundaryEdgeIndex::unsigned_dist()` (`src/fab_profile_audit.cpp`).
 
 **22 December 2026.** Item 223 is `done 2026-12-22`. [PR #429](https://github.com/lfarrand/hyperroute/pull/429) makes the SWIG-free DSN the same as KiCad's export on `multichannel_mixer` and `rp2350_fpga_eensy_prePlane`.
 It adds the keepouts of round holes without a copper ring, the rule areas of footprints and KiCad's default net class values.
@@ -1254,7 +1258,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 314 -->
     - **314** Add structure-aware fuzzing for the Altium, Allegro and Gerber readers.
     <!-- 315 -->
-    - **315** Bound the error of the arc-to-chord conversion against exact arcs.
     <!-- 316 -->
     - **316** Make the release binaries reproducible (follows 137).
     <!-- 317 -->

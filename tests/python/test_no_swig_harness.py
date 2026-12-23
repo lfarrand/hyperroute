@@ -335,6 +335,10 @@ class NoSwigParserAndGeometry(unittest.TestCase):
         # Both CW and CCW arcs
         self.assertGreater(len(ns._arc_points_nm((0, 0), (50000, -50000), (100000, 0))), 2)
         self.assertGreater(len(ns._arc_points_nm((0, 0), (50000, 50000), (100000, 0))), 2)
+        # A board edge with a radius of 200 mm: 128 chords for a circle had an error of 60 um
+        pts = ns._arc_points_nm((200_000_000, 0), (141_421_356, 141_421_356), (0, 200_000_000))
+        sagitta = max(200e6 - math.hypot((a[0] + b[0]) / 2, (a[1] + b[1]) / 2) for a, b in zip(pts, pts[1:]))
+        self.assertLessEqual(sagitta, ns.GRAPHIC_ARC_NM + 2)
         # Oval vertical, horizontal, square
         self.assertGreater(len(ns._oval_local_nm(2000, 1000)), 8)
         self.assertGreater(len(ns._oval_local_nm(1000, 2000)), 8)

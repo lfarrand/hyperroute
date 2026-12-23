@@ -184,10 +184,7 @@ std::vector<Vec2> tessellate_arc_3pt(Vec2 start, Vec2 mid, Vec2 end) {
     double sweep = (ccw_sm <= ccw_se + 1e-9) ? ccw_se : -(kTwoPi - ccw_se);
     if (std::abs(sweep) < 1e-9) return {start, end};
 
-    double step_ang = 2.0 * std::acos(std::clamp(1.0 - kArcSagittaUm / r, -1.0, 1.0));
-    if (!(step_ang > 1e-6)) step_ang = kPi / 32.0;
-    int segs = static_cast<int>(std::ceil(std::abs(sweep) / step_ang));
-    segs = std::clamp(segs, 8, 64);
+    const int segs = arc_chord_count(r, sweep, kArcSagittaUm, 8);
 
     std::vector<Vec2> pts;
     pts.reserve(static_cast<std::size_t>(segs) + 1u);
@@ -205,9 +202,7 @@ std::vector<Vec2> tessellate_arc_legacy(Vec2 center, Vec2 arc_start, double swee
     if (!(r > 1e-6) || std::abs(sweep_deg) < 1e-9) return {arc_start};
     const double ang0 = std::atan2(arc_start.y - center.y, arc_start.x - center.x);
     const double sweep = sweep_deg * (kPi / 180.0);
-    double step_ang = 2.0 * std::acos(std::clamp(1.0 - kArcSagittaUm / r, -1.0, 1.0));
-    if (!(step_ang > 1e-6)) step_ang = kPi / 32.0;
-    int segs = std::clamp(static_cast<int>(std::ceil(std::abs(sweep) / step_ang)), 8, 64);
+    const int segs = arc_chord_count(r, sweep, kArcSagittaUm, 8);
     std::vector<Vec2> pts;
     pts.reserve(static_cast<std::size_t>(segs) + 1u);
     for (int i = 0; i <= segs; ++i) {
@@ -219,9 +214,7 @@ std::vector<Vec2> tessellate_arc_legacy(Vec2 center, Vec2 arc_start, double swee
 
 std::vector<Vec2> tessellate_circle(Vec2 center, double radius) {
     if (!(radius > 1e-6)) return {};
-    double step_ang = 2.0 * std::acos(std::clamp(1.0 - kArcSagittaUm / radius, -1.0, 1.0));
-    if (!(step_ang > 1e-6)) step_ang = kPi / 32.0;
-    int segs = std::clamp(static_cast<int>(std::ceil(kTwoPi / step_ang)), 24, 128);
+    const int segs = arc_chord_count(radius, kTwoPi, kArcSagittaUm, 24);
     std::vector<Vec2> pts;
     pts.reserve(static_cast<std::size_t>(segs));
     for (int i = 0; i < segs; ++i) {

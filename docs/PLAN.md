@@ -1926,7 +1926,7 @@ item's work can be done on a cloud machine.
 | 312 | Use the physical stackup in pin-to-pin delay | CI | length_match, board_audit, plugin plan, tests |  | open |
 | 313 | Return a routed session to Altium and Allegro through their Specctra import | CI, Lee | cross_format, ses_writer, docs |  | open |
 | 314 | Add structure-aware fuzzing for the Altium, Allegro and Gerber readers | CI | fuzz, altium_reader, allegro_reader, gerber_reader |  | open |
-| 315 | Bound the error of the arc-to-chord conversion against exact arcs | CI | verify, exact_copper, tests |  | open |
+| 315 | Bound the error of the arc-to-chord conversion against exact arcs | CI | verify, exact_copper, tests |  | done 2026-12-22 |
 | 316 | Make the release binaries reproducible | CI, Lee | release workflow, CMake, tools | 137 | open |
 | 317 | Add Linux aarch64 to the golden-session matrix | CI | CI, tests/golden |  | open |
 | 318 | Detect a copper bridge between two separate N/C pads | CI, PC | tools/fab_output_check.py, tests | 190 | open |
@@ -2194,7 +2194,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 314 -->
     - **314** Add structure-aware fuzzing for the Altium, Allegro and Gerber readers.
     <!-- 315 -->
-    - **315** Bound the error of the arc-to-chord conversion against exact arcs.
     <!-- 316 -->
     - **316** Make the release binaries reproducible (follows 137).
     <!-- 317 -->
@@ -2676,7 +2675,6 @@ flowchart LR
     %% 314
     i314["314 Add structure-aware fuzzing for the Altium, Allegro and Gerber readers"]
     %% 315
-    i315["315 Bound the error of the arc-to-chord conversion against exact arcs"]
     %% 316
     i316["316 Make the release binaries reproducible"]
     %% 317
@@ -2803,7 +2801,6 @@ flowchart LR
   %% 243 follows 242
   i242 --> i243
   %% 243 follows 315
-  i315 --> i243
   %% 244 follows 239
   %% 245 follows 131
   %% 245 follows 240
@@ -15366,7 +15363,19 @@ Both tools can import a session file, so a native writer is possibly not necessa
 
 ### 315. Bound the error of the arc-to-chord conversion against exact arcs
 
-**Status:** open
+**Status:** done 2026-12-22
+
+**Completed (2026-12-22).** `arc_chord_count` and `arc_chord_error` in `include/kr/geometry.hpp` give one bound for all arcs.
+The error is at most 0.5 um for a full circle up to a radius of 1.7 m. The limit is 4096 chords.
+Each clearance test adds the actual error to the copper or uses the exact distance to the arc.
+`tests/test_arc_chord_error.cpp` compares one million pairs of arcs and shapes with a fixed seed. No pair passes with chords when the exact test fails.
+The old code had larger errors, which are now fixtures or bounds in the tests:
+
+- Board edges in the pair router, the pair tuner and the length matcher used 16 chords for an arc and 32 for a circle. The errors were 60 um and 241 um at a radius of 50 mm.
+- The silkscreen audit used two chords for an arc. The error was hundreds of micrometres.
+- Rounded pad corners in two audits were up to 2.4 um too small for a corner radius of 0.5 mm.
+- The limits of 64 or 128 chords gave an error of 60 um for a circle with a radius of 200 mm.
+- Four audits used chords of copper arcs without the added error of 0.5 um.
 
 **Why.** The router and some audits use chords in place of arcs. The verifier has exact arc tests.
 No test gives the largest clearance error that a chord causes at a given radius.
