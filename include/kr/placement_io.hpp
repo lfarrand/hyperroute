@@ -90,6 +90,7 @@ struct PlacementCourtyard {
     std::vector<Shape> shapes_world;                // closed polygons, circles, or fallback shapes
     std::vector<std::vector<Vec2>> polygons_world;  // extracted closed polygon rings
     Box bbox_um;                                    // union bounding box of courtyard primitives
+    double line_width_um = 0.0;                     // widest line of the drawing
 
     bool empty() const { return shapes_world.empty() && polygons_world.empty() && bbox_um.empty(); }
 };
@@ -121,6 +122,7 @@ struct PlacementPart {
     // KiCad (group ...) memberships containing this footprint's UUID
     std::vector<std::string> group_ids;
     std::vector<std::string> group_names;
+    std::vector<std::string> component_classes;  // classes in the board file
 
     std::size_t top_level_index = 0;
     std::size_t byte_start = 0;
@@ -179,6 +181,7 @@ struct PlacementBoard {
     int format_version = 0;
     std::vector<std::vector<Vec2>> outlines;  // outer board outline polygon(s) (um, KiCad Y-down)
     std::vector<Shape> cutouts;               // interior cut-outs subtracted from outlines
+    double edge_line_width_um = 0.0;          // widest line on Edge.Cuts
     std::vector<PlacementPart> parts;
     std::vector<PlacementGroup> groups;
     std::vector<PlacementKeepout> keepouts;
@@ -247,6 +250,9 @@ enum class PlacementViolationKind {
     OutsideBoardOutline,
     FootprintKeepoutCollision,
     CourtyardOverlap,
+    CourtyardGap,      // smaller than a custom rule
+    EdgeGap,           // smaller than a custom rule
+    RuleNotEvaluated,  // The rule has a condition or a value without a result. This is not a pass.
 };
 
 const char* placement_violation_kind_to_string(PlacementViolationKind kind);
@@ -259,6 +265,8 @@ struct PlacementLegalityViolation {
     std::string other_uuid;
     std::string side;
     std::string detail;
+    std::string rule{};  // name of the custom rule
+    std::string severity = "error";
 };
 
 struct PlacementLegalityReport {
@@ -268,7 +276,9 @@ struct PlacementLegalityReport {
     std::string to_json() const;
 };
 
-PlacementLegalityReport check_placement_legality(const PlacementBoard& board);
+// Give the rules to also check courtyard_clearance and physical_clearance (plan item 332).
+PlacementLegalityReport check_placement_legality(const PlacementBoard& board,
+                                                 const KiCadDesignRules* rules = nullptr);
 
 // ---------------------------------------------------------------------------
 // Lossless .kicad_pcb pose / rotation / side write-back

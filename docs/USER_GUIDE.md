@@ -632,6 +632,42 @@ Add `--place-only` to run placement and legality checks without routing or therm
 simulation. Use `--place-weights uniform` to hold all net weights at `1.0` instead of
 using inferred region weights, and use `--place-seed N` to select a deterministic seed.
 
+### Set the gap between the parts
+
+`--place-gap-um N` sets the minimum gap between two courtyards on one side of the board.
+`--place-grid-um N` sets the grid for the part positions. Each default is 250 µm.
+With a gap of 0, two courtyards can touch, but they cannot overlap.
+
+The custom rules of the board (`.kicad_dru`) set a minimum for each pair of parts:
+
+```
+(rule "HV parts" (constraint courtyard_clearance (min 1mm)) (condition "A.hasComponentClass('HV')"))
+(rule "Board edge" (constraint physical_clearance (min 2mm)) (condition "B.Layer == 'Edge.Cuts'"))
+```
+
+- `courtyard_clearance` applies to two courtyards on the same side.
+- `physical_clearance` applies to a courtyard and `Edge.Cuts`, and to two courtyards.
+- If two rules apply to a pair, the later rule applies, as in KiCad.
+- The larger of the option and the rule applies. A rule cannot decrease the gap of the option.
+- The placer does not move locked parts. If two locked parts break a rule, the report names the parts.
+- If HyperRoute cannot evaluate a condition, the placer uses the largest possible gap. The report names
+  the rule if a part does not have that gap.
+
+HyperRoute evaluates these parts of a condition: `Reference`, `Type`, `Layer`, `ComponentClass`, `Library_Link`,
+`hasComponentClass()`, `memberOfFootprint()`, `memberOfGroup()`, `memberOfSheet()`, `memberOfSheetOrChildren()`,
+`existsOnLayer()` and `getField()`, with `==`, `!=`, `&&`, `||`, `!` and parentheses.
+The value of a rule must be one number with `mm`, `mil` or `in`. The number 0 needs no unit.
+
+The placement report gives the gap, the grid and their source in `spacing`. `board_rules` gives the rules of the board.
+`board_rule_findings` gives each gap that is too small. `--audit-board` does the same check on a finished board.
+
+A `physical_clearance` rule without a condition also applies to the drawing lines of one courtyard.
+KiCad then reports errors that no placement can correct. Use a condition such as `B.Layer == 'Edge.Cuts'`.
+
+HyperRoute obeys the severity of a rule, but it does not read the severity in the KiCad project (`.kicad_pro`).
+If the project ignores the courtyard check, KiCad does not report a gap that HyperRoute reports.
+The search uses a box around each courtyard. For a rotated part, it can keep more space than the rule needs.
+
 ### Compare two board revisions
 
 Use `hyperroute --board-facts board.kicad_pcb` to read a board without changing it.
@@ -2131,6 +2167,9 @@ or `status` field is an explanation and has no row.
 | `outside_board_outline` | A footprint extends beyond the board. | Placement geometry against the outline. | Move the footprint inside the outline. |
 | `footprint_keepout_collision` | A footprint enters a placement keepout. | Footprint overlap with the restricted area. | Move the footprint clear of the keepout. |
 | `courtyard_overlap` | Two component courtyards conflict. | Overlap of the courtyard shapes with the applicable margins. | Separate the components and check the footprints. |
+| `courtyard_gap` | The gap between two courtyards is too small. The courtyards do not overlap. | Distance between the courtyards against `--place-gap-um` and the `courtyard_clearance` and `physical_clearance` rules. | Move one of the parts or change the rule. |
+| `edge_gap` | The gap between a courtyard and the board edge or a cutout is too small. | Distance between the courtyard and `Edge.Cuts` against the `physical_clearance` rules. | Move the part or change the rule. |
+| `rule_not_evaluated` | HyperRoute cannot evaluate a gap rule. This is not a pass. | The condition and the value of the rule. | Use KiCad to check the rule, or use a condition that the guide lists. |
 | `out_of_bounds` | The placer found a part outside the usable board area. | Part geometry against the outline and margin. | Move the part inside the usable area. |
 | `cutout_collision` | A part crosses a cutout. | Part geometry against the cutout boundary. | Move the part clear of the cutout. |
 | `keepout_collision` | A part enters a board or component keepout. | Overlap with the keepout. | Move the part or correct its orientation. |

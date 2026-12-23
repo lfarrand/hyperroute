@@ -5634,6 +5634,44 @@ std::vector<OutlineLoop> outline_loops(const std::vector<OutlineEdge>& edges, in
 
 }  // namespace
 
+int PlacementRulesAudit::failed() const {
+    return static_cast<int>(std::count_if(findings.begin(), findings.end(), [](const auto& f) {
+        return f.kind != PlacementViolationKind::RuleNotEvaluated && f.severity != "warning";
+    }));
+}
+
+int PlacementRulesAudit::not_evaluated() const {
+    return static_cast<int>(std::count_if(findings.begin(), findings.end(), [](const auto& f) {
+        return f.kind == PlacementViolationKind::RuleNotEvaluated;
+    }));
+}
+
+PlacementRulesAudit audit_placement_rules(const KiCadPcb& pcb, const KiCadDesignRules& rules) {
+    PlacementRulesAudit audit;
+    audit.rule_count = rules.placement_rules.size();
+    if (audit.empty()) return audit;
+    audit.findings = check_placement_legality(extract_placement_board(pcb), &rules).violations;
+    // The other placement checks do not use these rules.
+    std::erase_if(audit.findings, [](const auto& f) {
+        return f.rule.empty() && f.kind != PlacementViolationKind::CourtyardOverlap;
+    });
+    return audit;
+}
+
+std::string format_placement_rules_json(const PlacementRulesAudit& audit) {
+    std::ostringstream o;
+    o << "{\"failed\":" << audit.failed() << ",\"findings\":[";
+    for (std::size_t i = 0; i < audit.findings.size(); ++i) {
+        const auto& f = audit.findings[i];
+        o << (i ? "," : "") << "\n    {\"code\":" << json_escape(placement_violation_kind_to_string(f.kind))
+          << ",\"detail\":" << json_escape(f.detail) << ",\"part\":" << json_escape(f.part_ref)
+          << ",\"other_part\":" << json_escape(f.other_ref) << ",\"rule\":" << json_escape(f.rule)
+          << ",\"severity\":" << json_escape(f.severity) << ",\"side\":" << json_escape(f.side) << "}";
+    }
+    o << "],\"not_evaluated\":" << audit.not_evaluated() << ",\"rules\":" << audit.rule_count << "}";
+    return o.str();
+}
+
 PlacementAudit audit_placement_intent(const KiCadPcb& pcb, const PlacementIntent& intent) {
     PlacementAudit result;
     if (intent.hot_loops.empty() && intent.chains.empty() && intent.blocks.empty() &&
@@ -5854,6 +5892,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
         report.tool_access = audit_tool_access(*report.assembly_variant, *options.tool_access_json);
     }
     report.assembly_placement = audit_assembly_placement(pcb, options.assembly_placement);
+    if (rules != nullptr) report.placement_rules = audit_placement_rules(pcb, *rules);
     report.inside_corners = audit_inside_corners(pcb, options.min_inside_radius_um);
     report.fab_profile = audit_board_fab_profile(pcb, options.fab_profile);
     report.zone_signature = compute_board_zone_signature(pcb);
@@ -6377,6 +6416,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
       << format_assembly_placement_audit_json(report.assembly_placement) << ",\n";
     o << "  \"commutation_loop_audit\": "
       << format_commutation_loop_audit_json(report.commutation_loops, 2) << ",\n";
+    if (!report.placement_rules.empty())
+        o << "  \"placement_rules\": " << format_placement_rules_json(report.placement_rules) << ",\n";
     if (!report.placement_intent.empty())
         o << "  \"placement_intent\": " << format_placement_audit_json(report.placement_intent) << ",\n";
     o << "  \"inside_corners\": " << format_inside_corners_json(report.inside_corners) << ",\n";

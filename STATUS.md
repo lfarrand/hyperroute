@@ -6,17 +6,20 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 352.
 
-- Done: 203.
+- Done: 204.
 
-- Not done: 149.
+- Not done: 148.
 
 - In progress: 20.
 
-- Open: 129.
+- Open: 128.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**23 December 2026.** Item 332 is `done 2026-12-23`. The placer and `--audit-board` obey the KiCad rules `courtyard_clearance` and `physical_clearance`. With a rule of 1 mm, KiCad 10.0.9 finds no gap error on `pic_programmer` (79 before) and `multichannel_mixer` (119 before).
+`--place-gap-um` and `--place-grid-um` set the gap and the grid. The defaults stay at 250 µm, because each other value in the [series](bench/sweeps/2026-12-23_item332-gap-grid/README.md) loses connections on `interf_u`. The PC was in use, so the series makes no speed claims.
 
 **23 December 2026.** A review of [design guides and designer advice](docs/research/pcb-design-advice-2026-12-23/NOTES.md) adds items 329 to 351 (Phase AT, waves 33 and 34).
 They cover fabrication limits, floorplan rules, placement at the pins, parallel runs and part ratings. Item 352 corrects a stop of `--place` on boards with a shared reference. No route or benchmark changed.
@@ -1433,7 +1436,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 330 -->
     - **330** Correct the JLCPCB profile values and use the profile that the report names.
     <!-- 332 -->
-    - **332** Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option (follows 299).
     <!-- 334 -->
     - **334** Report ceramic capacitors that a board break or a screw can crack (follows 268).
     <!-- 335 -->

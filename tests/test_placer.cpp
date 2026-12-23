@@ -2808,7 +2808,8 @@ TEST_CASE("The placer report gives the overlap area and the unplaced parts", "[p
                    make_two_pin_part("U2", 2000, 2000, "", "", {6500, 6000}),
                    make_two_pin_part("U3", 2000, 2000, "", "", {8600, 6000})};
     const auto rep = verify_placement_legality(board);
-    CHECK(rep.courtyard_overlap_count == 2);
+    CHECK(rep.courtyard_overlap_count == 1);
+    CHECK(rep.courtyard_gap_count == 1);
     CHECK(rep.courtyard_overlap_area_um2 == Approx(500.0 * 1000.0));
 
     board.parts = {make_two_pin_part("U1", 30000, 30000, "", "", {5000, 5000})};

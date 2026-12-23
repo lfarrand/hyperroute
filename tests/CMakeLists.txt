@@ -17,6 +17,7 @@ add_executable(kr_tests
   test_placement_io.cpp
   test_operating_power.cpp
   test_placement_reuse.cpp
+  test_placement_rules.cpp
   test_diff_pair_router.cpp
   test_diff_pair_inspector.cpp
   test_diff_channel_audit.cpp
@@ -309,6 +310,9 @@ if(Python3_Interpreter_FOUND)
   # Plan item 178: eight-demo missing and full placement scorer.
   add_test(NAME python_demo_placement_178 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_demo_placement_178.py)
   set_tests_properties(python_demo_placement_178 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 332: KiCad gap rules and the gap and grid options of the placer.
+  add_test(NAME python_placement_rules_332 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_placement_rules_332.py)
+  set_tests_properties(python_placement_rules_332 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 126: kicad-pcb-workflow parity checks, survey group tables, zone DRC localization, editor lock.
   add_test(NAME python_workflow_parity_126 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_workflow_parity_126.py)
   set_tests_properties(python_workflow_parity_126 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")

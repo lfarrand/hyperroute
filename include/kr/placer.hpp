@@ -23,6 +23,7 @@
 
 #include "kr/channel_arrays.hpp"
 #include "kr/geometry.hpp"
+#include "kr/placement_rules.hpp"
 
 namespace kr {
 
@@ -62,6 +63,7 @@ enum class PlacerViolationKind {
     KeepoutCollision,
     HardFenceViolation,
     CourtyardOverlap,
+    CourtyardGap,  // no overlap, but less than the necessary gap
     LockedPartMoved,
     ClearanceViolation,
 };
@@ -112,6 +114,7 @@ struct PlacerPart {
     Box local_body_um;  // Use the courtyard if there is no fabrication outline.
     Box local_copper_um;  // Use the pin disks if there are no pad dimensions.
     bool copper_bounds_complete = true;
+    int rule_class = 0;  // class in PlacerBoard::rules
 };
 
 struct PlacerNet {
@@ -140,6 +143,7 @@ struct PlacerBoard {
     std::vector<PlacerPart> parts;
     std::vector<PlacerNet> nets;
     bool place_connectors = true;  // Layout reuse has its own pose policy.
+    std::shared_ptr<const PlacementRuleTable> rules;  // KiCad gap rules. Null if there are none.
 
     Box outline_bbox() const;
     bool has_valid_outline() const;
@@ -159,8 +163,11 @@ struct PlacerOptions {
     std::uint64_t seed = 1;
     int num_seeds = 1;
 
+    // Gap between two courtyards. A board rule can increase it (see placer_pair_gap_um).
     double courtyard_margin_um = 250.0;
     double placement_grid_um = 250.0;
+    std::string courtyard_margin_source = "default";
+    std::string placement_grid_source = "default";
     double outline_margin_um = 0.0;
 
     double density_weight = 1.0;
@@ -333,11 +340,20 @@ struct PlacerLegalityReport {
     int keepout_collision_count = 0;
     int hard_fence_violation_count = 0;
     int courtyard_overlap_count = 0;
+    int courtyard_gap_count = 0;
     int locked_part_moved_count = 0;
     int clearance_violation_count = 0;
     double courtyard_overlap_area_um2 = 0.0;  // Sum over the pairs. Margins do not count.
     std::vector<PlacerViolation> violations;
 };
+
+// Gap that the search and the final check need between the courtyards of two parts: the larger of
+// the option and the board rule. Two locked parts need no gap here. check_placement_legality()
+// compares them with the board rule. A negative value permits an overlap.
+double placer_pair_gap_um(const PlacerBoard& board, const PlacerPart& a, const PlacerPart& b,
+                          const PlacerOptions& options);
+// Distance that a board rule needs between a courtyard and the board edge or a cutout. 0 = no rule.
+double placer_edge_rule_um(const PlacerBoard& board, const PlacerPart& part);
 
 PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
                                                const FloorplanSpec& floorplan = {},
@@ -421,6 +437,18 @@ struct ConnectorPlacement {
 
 std::string connector_placements_json(const std::vector<ConnectorPlacement>& decisions);
 
+// The gap and the grid that the placer used (plan item 332).
+struct PlacerSpacingReport {
+    double gap_um = 0.0;
+    std::string gap_source;
+    double grid_um = 0.0;
+    std::string grid_source;
+    std::vector<KiCadPlacementRule> board_rules;
+    std::vector<std::string> board_rule_findings;  // from the check of the placed board
+
+    std::string to_json() const;
+};
+
 struct PlacerReport {
     int schema_version = kPlacerReportSchemaVersion;
     bool ok = true;
@@ -450,6 +478,7 @@ struct PlacerReport {
     int blockers_relocated = 0;
 
     bool proxy_disagreed_with_routed = false;
+    PlacerSpacingReport spacing;
     FloorplanFeasibilityResult feasibility;
     PlacerLegalityReport legality;
     std::vector<PlacerBlockReport> blocks;

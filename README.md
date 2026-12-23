@@ -583,6 +583,8 @@ Use `git diff --no-textconv -- board.kicad_pcb` for a full diff or a patch.
 | `--bypass-loops FILE` | | With `--place missing\|all` or `--floorplan`, read `decoupling_loops` from a routing plan or a JSON file (plan item 205). On each legal placement, try each loop that sets `reserve_before_routing` and misses its limit. Keep the ordinary route if the trial fails a check. Do not use this option with `--place-only`. |
 | `--place-weights MODE` | `inferred` | Select net weights for `--place`: `inferred` (default, use region inference) or `uniform` (keep all net weights at `1.0` without inferred region rules). |
 | `--place-seed N` | `1` | Set the deterministic integer seed (`1..1000000000`) for `--place`. |
+| `--place-gap-um N` | `250` | Set the minimum gap between two courtyards on one side for `--place` (`0..10000` µm). A larger `courtyard_clearance` or `physical_clearance` rule of the board applies. |
+| `--place-grid-um N` | `250` | Set the grid for the part positions for `--place` (`1..10000` µm). |
 | `--global-route`, `--no-global-route` | off | Run a capacity-constrained coarse global router before detailed negotiation (plan item 11), guiding detailed searches along adaptively widened corridors and re-planning conflicting nets on real occupancy once after pass 3. Opt-in: cuts expansions by ~41% on `video` with 5 fewer routed connections, while costing 3–9 connections on 2-layer `interf_u`. `--no-global-route` turns it off again. |
 | `--detour-retry` | off | Try two 45-degree paths on flagged nets after verification. Keep only a clean improvement. Requires verification. |
 | `--detour-ratio` | 3 | Flag a connection if its track length divided by its pad-centre distance exceeds this limit. A zero distance gives a null ratio. |

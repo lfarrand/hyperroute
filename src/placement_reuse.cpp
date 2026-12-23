@@ -349,7 +349,7 @@ LayoutReuseResult reuse_layout(const KiCadPcb& reference, const KiCadPcb& target
         result.error = check.violations.front().detail;
         return result;
     }
-    const auto native = check_placement_legality(placed);
+    const auto native = check_placement_legality(placed, rules);
     if (!native.legal) {
         result.error = native.violations.front().part_ref + ": " + native.violations.front().detail;
         return result;

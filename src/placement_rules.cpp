@@ -1,0 +1,543 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include "kr/placement_rules.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <map>
+#include <optional>
+#include <utility>
+
+#include "dru_condition.hpp"
+#include "kr/board.hpp"
+#include "kr/placement_io.hpp"
+#include "kr/sexpr.hpp"
+
+namespace kr {
+
+namespace {
+
+constexpr double kOverlapPermitted = -1.0;
+
+// KiCad needs a unit and rejects "um". It reads an expression such as 0.5mm + 0.4mm, this reader does not.
+std::optional<double> read_length_um(std::string_view text) {
+    double value = 0.0;
+    if (parse_number(text, value)) return value == 0.0 ? std::optional<double>(0.0) : std::nullopt;
+    static constexpr std::array<std::pair<std::string_view, double>, 3> kUnits{
+        {{"mm", 1000.0}, {"mil", 25.4}, {"in", 25400.0}}};
+    for (const auto& [unit, scale] : kUnits) {
+        if (!text.ends_with(unit)) continue;
+        text.remove_suffix(unit.size());
+        while (text.ends_with(' ')) text.remove_suffix(1);
+        if (parse_number(text, value) && std::isfinite(value)) return value * scale;
+        return std::nullopt;
+    }
+    return std::nullopt;
+}
+
+enum class Tri { False, True, Unknown };
+
+Tri tri(bool v) { return v ? Tri::True : Tri::False; }
+Tri tri_not(Tri v) { return v == Tri::Unknown ? v : tri(v == Tri::False); }
+Tri tri_and(Tri a, Tri b) {
+    if (a == Tri::False || b == Tri::False) return Tri::False;
+    return a == Tri::True && b == Tri::True ? Tri::True : Tri::Unknown;
+}
+Tri tri_or(Tri a, Tri b) { return tri_not(tri_and(tri_not(a), tri_not(b))); }
+
+// KiCad measures a footprint, a line of its courtyard and a line of the board edge.
+enum class Form { Footprint, CourtyardLine, BoardEdge };
+
+struct Item {
+    const PlacementPart* part = nullptr;  // null for the board edge
+    Form form = Form::BoardEdge;
+    bool back = false;       // side of the courtyard
+    bool other_side = false; // the footprint is on the opposite side
+
+    const char* layer() const {
+        if (form == Form::BoardEdge) return "Edge.Cuts";
+        if (form == Form::CourtyardLine) return back ? "B.CrtYd" : "F.CrtYd";
+        return back != other_side ? "B.Cu" : "F.Cu";
+    }
+};
+
+Tri layer_is(std::string_view layer, const std::string& pattern) {
+    if (glob_match(pattern, std::string(layer))) return Tri::True;
+    if (layer.ends_with(".CrtYd") && glob_match(pattern, std::string(layer.substr(0, 2)) + "Courtyard")) {
+        return Tri::True;
+    }
+    // Another name can be a name that the user gave to a layer.
+    for (std::string_view known : {"F.", "B.", "In", "Edge.", "User.", "Margin", "Dwgs.", "Cmts.", "Eco"}) {
+        if (pattern.starts_with(known)) return Tri::False;
+    }
+    return Tri::Unknown;
+}
+
+struct Operand {
+    enum class Kind { Literal, Number, Property, Function, Layer } kind = Kind::Literal;
+    std::string text;  // literal text or lower-case name
+    std::string arg;
+    bool b = false;    // B and not A
+};
+
+// One value of an operand. No value and not unknown means that KiCad has no such property for the item.
+struct Value {
+    std::optional<std::string> text;
+    bool unknown = false;
+};
+
+std::string lower(std::string s) {
+    for (char& c : s) {
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    }
+    return s;
+}
+
+struct Node {
+    enum class Op { Unknown, Or, And, Not, Equal, NotEqual, Call } op = Op::Unknown;
+    Operand lhs, rhs;
+    std::vector<Node> children;
+};
+
+class ConditionParser {
+public:
+    explicit ConditionParser(std::string_view text) : tokens_(tokenize_condition(text)) {}
+
+    // A condition that this parser cannot read has no result.
+    Node parse() {
+        Node node = parse_or(0);
+        return ok_ && tokens_[at_].kind == DruToken::Kind::End ? node : Node{};
+    }
+
+private:
+    using Kind = DruToken::Kind;
+    std::vector<DruToken> tokens_;
+    std::size_t at_ = 0;
+    bool ok_ = true;
+
+    bool take(Kind kind) {
+        if (tokens_[at_].kind != kind) return false;
+        ++at_;
+        return true;
+    }
+    Node fail() {
+        ok_ = false;
+        return {};
+    }
+    Node parse_list(int depth, Kind separator, Node::Op op) {
+        Node node{op, {}, {}, {}};
+        do {
+            node.children.push_back(separator == Kind::Or ? parse_list(depth, Kind::And, Node::Op::And)
+                                                          : parse_unary(depth));
+        } while (ok_ && take(separator));
+        return node;
+    }
+    Node parse_or(int depth) { return parse_list(depth, Kind::Or, Node::Op::Or); }
+    Node parse_unary(int depth) {
+        if (depth > 64) return fail();
+        if (take(Kind::Not)) return {Node::Op::Not, {}, {}, {parse_unary(depth + 1)}};
+        if (take(Kind::LParen)) {
+            Node node = parse_or(depth + 1);
+            return take(Kind::RParen) ? node : fail();
+        }
+        Node node;
+        if (!parse_operand(node.lhs)) return fail();
+        const bool equal = take(Kind::Eq);
+        if (equal || take(Kind::Neq)) {
+            node.op = equal ? Node::Op::Equal : Node::Op::NotEqual;
+            if (!parse_operand(node.rhs)) return fail();
+        } else {
+            if (node.lhs.kind != Operand::Kind::Function) return fail();
+            node.op = Node::Op::Call;
+        }
+        return node;
+    }
+    bool parse_operand(Operand& out) {
+        const DruToken token = tokens_[at_];
+        if (token.kind == Kind::String) {
+            out.text = token.text;
+            return take(Kind::String);
+        }
+        if (!take(Kind::Ident)) return false;
+        double number = 0.0;
+        if (parse_number(token.text, number)) {
+            out.kind = Operand::Kind::Number;
+            out.text = std::to_string(number);
+            return true;
+        }
+        if (token.text == "L") {
+            out.kind = Operand::Kind::Layer;
+            return true;
+        }
+        if (!token.text.starts_with("A.") && !token.text.starts_with("B.")) return false;
+        out.b = token.text[0] == 'B';
+        out.text = lower(token.text.substr(2));
+        out.kind = Operand::Kind::Property;
+        if (take(Kind::LParen)) {
+            out.kind = Operand::Kind::Function;
+            out.arg = tokens_[at_].text;
+            return take(Kind::String) && take(Kind::RParen);
+        }
+        return true;
+    }
+};
+
+struct Classes {
+    const KiCadDesignRules& rules;
+
+    bool dynamic() const { return rules.sheet_component_classes || !rules.project_component_classes.empty(); }
+    // The project can add a class to a footprint. The board file does not contain it.
+    Tri has(const PlacementPart& part, const std::string& name) const {
+        const auto& fixed = part.component_classes;
+        const auto& added = rules.project_component_classes;
+        if (std::find(fixed.begin(), fixed.end(), name) != fixed.end()) return Tri::True;
+        if (rules.sheet_component_classes || std::find(added.begin(), added.end(), name) != added.end()) {
+            return Tri::Unknown;
+        }
+        return Tri::False;
+    }
+};
+
+Value property(const Item& item, const std::string& name, const Classes& classes) {
+    if (name == "layer") return {item.layer(), false};
+    if (name == "type") return {item.form == Form::Footprint ? "Footprint" : "Graphic", false};
+    if (item.part == nullptr) return {std::nullopt, name != "reference" && name != "componentclass"};
+    if (name == "reference") return {item.part->reference, false};
+    if (name == "componentclass" && !classes.dynamic()) {
+        auto names = item.part->component_classes;
+        std::sort(names.begin(), names.end());
+        std::string joined;
+        for (const auto& n : names) joined += (joined.empty() ? "" : ",") + n;
+        return {joined, false};
+    }
+    if (item.form != Form::Footprint) return {std::nullopt, true};
+    if (name == "library_link") return {item.part->footprint, false};
+    // A footprint has no net.
+    return {std::nullopt, name != "netclass" && name != "netname"};
+}
+
+Tri sheet_is(const PlacementPart& part, std::string pattern, bool children) {
+    if (pattern.empty()) return Tri::Unknown;
+    if (!pattern.ends_with('/')) pattern += '/';
+    if (children) pattern += '*';
+    return tri(glob_match(pattern, part.sheetname.empty() ? "/" : part.sheetname));
+}
+
+Tri call(const Item& item, const Operand& f, const Classes& classes) {
+    if (f.text == "existsonlayer") {
+        const Tri own = layer_is(item.layer(), f.arg);
+        // A footprint exists on each layer of its pads, but not on the courtyard layer.
+        if (item.form != Form::Footprint || own != Tri::False) return own;
+        return f.arg.ends_with(".CrtYd") || f.arg.ends_with(".Courtyard") ? Tri::False : Tri::Unknown;
+    }
+    if (item.part == nullptr) {
+        return f.text == "hascomponentclass" || f.text == "memberoffootprint" ? Tri::False : Tri::Unknown;
+    }
+    if (f.text == "hascomponentclass") return classes.has(*item.part, f.arg);
+    if (f.text == "memberofsheet") return sheet_is(*item.part, f.arg, false);
+    if (f.text == "memberofsheetorchildren") return sheet_is(*item.part, f.arg, true);
+    if (f.text == "memberoffootprint") {
+        return tri(item.form == Form::CourtyardLine && glob_match(f.arg, item.part->reference));
+    }
+    if (item.form == Form::Footprint) {
+        if (f.text == "hasnetclass") return Tri::False;
+        if (f.text == "memberofgroup") {
+            const auto& names = item.part->group_names;
+            return tri(std::any_of(names.begin(), names.end(),
+                                   [&](const auto& n) { return glob_match(f.arg, n); }));
+        }
+    }
+    return Tri::Unknown;
+}
+
+struct Query {
+    Item a, b;
+    std::string_view layer;
+};
+
+Tri compare(const Operand& lhs, const Operand& rhs, const Query& q, const Classes& classes) {
+    if (lhs.kind == Operand::Kind::Literal && rhs.kind != Operand::Kind::Literal) {
+        return compare(rhs, lhs, q, classes);
+    }
+    const auto layer_of = [&](const Operand& o) -> std::optional<std::string_view> {
+        if (o.kind == Operand::Kind::Layer) return q.layer;
+        if (o.kind == Operand::Kind::Property && o.text == "layer") return (o.b ? q.b : q.a).layer();
+        return std::nullopt;
+    };
+    if (const auto layer = layer_of(lhs); layer && rhs.kind == Operand::Kind::Literal) {
+        return layer_is(*layer, rhs.text);
+    }
+    const auto value = [&](const Operand& o) -> Value {
+        if (const auto layer = layer_of(o)) return {std::string(*layer), false};
+        const Item& item = o.b ? q.b : q.a;
+        if (o.kind == Operand::Kind::Property) return property(item, o.text, classes);
+        if (o.kind != Operand::Kind::Function) return {o.text, false};
+        if (o.text != "getfield" || item.part == nullptr || item.form != Form::Footprint) return {std::nullopt, true};
+        if (o.arg == "Reference") return {item.part->reference, false};
+        if (o.arg == "Value") return {item.part->value, false};
+        const auto it = item.part->fields.find(o.arg);
+        if (it == item.part->fields.end()) return {std::nullopt, true};
+        return {it->second, false};
+    };
+    const Value l = value(lhs), r = value(rhs);
+    if (l.unknown || r.unknown) return Tri::Unknown;
+    if (!l.text || !r.text) return Tri::False;
+    if (rhs.kind != Operand::Kind::Literal) return tri(lower(*l.text) == lower(*r.text));
+    // The order of two classes in the name of a combination is not known.
+    if (lhs.text == "componentclass" && l.text->find(',') != std::string::npos &&
+        r.text->find(',') != std::string::npos && lower(*l.text) != lower(*r.text)) {
+        return Tri::Unknown;
+    }
+    return tri(glob_match(*r.text, *l.text));
+}
+
+// A property that KiCad does not have for the item gives false for == and for !=.
+bool undefined(const Operand& o, const Query& q, const Classes& classes) {
+    if (o.kind != Operand::Kind::Property) return false;
+    const Value v = property(o.b ? q.b : q.a, o.text, classes);
+    return !v.unknown && !v.text;
+}
+
+Tri evaluate(const Node& node, const Query& q, const Classes& classes) {
+    switch (node.op) {
+        case Node::Op::Unknown: return Tri::Unknown;
+        case Node::Op::Not: return tri_not(evaluate(node.children.front(), q, classes));
+        case Node::Op::Call: return call(node.lhs.b ? q.b : q.a, node.lhs, classes);
+        case Node::Op::Equal: return compare(node.lhs, node.rhs, q, classes);
+        case Node::Op::NotEqual:
+            if (undefined(node.lhs, q, classes) || undefined(node.rhs, q, classes)) return Tri::False;
+            return tri_not(compare(node.lhs, node.rhs, q, classes));
+        case Node::Op::And:
+        case Node::Op::Or: break;
+    }
+    const bool all = node.op == Node::Op::And;
+    Tri result = tri(all);
+    for (const auto& child : node.children) {
+        const Tri next = evaluate(child, q, classes);
+        result = all ? tri_and(result, next) : tri_or(result, next);
+    }
+    return result;
+}
+
+// Collect what the conditions can see of one item. Items with the same text have the same limits.
+void describe(const Node& node, const Query& q, const Classes& classes, std::string& out) {
+    for (const auto& child : node.children) describe(child, q, classes, out);
+    const auto add = [&](const Operand& o) {
+        if (o.kind != Operand::Kind::Property) return;
+        const Value v = property(q.a, o.text, classes);
+        out += (v.unknown ? "?" : v.text ? "=" + *v.text : "-") + std::string(1, '\0');
+    };
+    if (node.op == Node::Op::Call) out += std::to_string(static_cast<int>(call(q.a, node.lhs, classes)));
+    if (node.op != Node::Op::Equal && node.op != Node::Op::NotEqual) return;
+    if (node.rhs.kind == Operand::Kind::Literal && node.lhs.kind != Operand::Kind::Literal) {
+        // Only the result matters for a comparison with a constant.
+        out += std::to_string(static_cast<int>(evaluate(node, q, classes)));
+        return;
+    }
+    if (node.lhs.kind == Operand::Kind::Function || node.rhs.kind == Operand::Kind::Function) {
+        out += q.a.part->uuid + q.a.part->reference;
+    }
+    add(node.lhs);
+    add(node.rhs);
+}
+
+void raise(PlacementGapLimit& to, const PlacementGapLimit& from) {
+    if (from.min_um > to.min_um) {
+        to.min_um = from.min_um;
+        to.min_rule = from.min_rule;
+    }
+    if (from.max_um > to.max_um) {
+        to.max_um = from.max_um;
+        to.max_rule = from.max_rule;
+    }
+}
+
+}  // namespace
+
+std::vector<KiCadPlacementRule> parse_placement_rules(std::string_view dru_text) {
+    std::vector<KiCadPlacementRule> out;
+    for (const auto& form : parse_kicad_sexpr_list(dru_text)) {
+        if (!form.is_list || form.head() != "rule" || form.size() < 2) continue;
+        KiCadPlacementRule rule;
+        rule.name = form.atom_at(1);
+        bool gap_rule = false;
+        for (std::size_t i = 2; i < form.size(); ++i) {
+            const auto& child = form.items[i];
+            const std::string head = child.is_list ? child.head() : std::string();
+            const std::string text = child.size() >= 2 && !child.items[1].is_list ? child.items[1].atom : "";
+            if (head == "layer") {
+                rule.layer = text;
+            } else if (head == "condition") {
+                rule.condition = text;
+            } else if (head == "severity") {
+                rule.severity = text;
+            } else if (head != "constraint") {
+                rule.problem = "KiCad does not know '" + head + "'";
+            } else if (text == "courtyard_clearance" || text == "physical_clearance") {
+                gap_rule = true;
+                auto& limit = text == "courtyard_clearance" ? rule.courtyard_um : rule.physical_um;
+                const auto* min = child.find("min");
+                if (min == nullptr) continue;  // KiCad keeps the minimum of the previous rule.
+                if (min->size() == 2 && !min->items[1].is_list) limit = read_length_um(min->items[1].atom);
+                if (min->size() != 2 || !limit) rule.problem = "the value of " + text + " is not a length with a unit";
+            }
+        }
+        if (gap_rule) out.push_back(std::move(rule));
+    }
+    return out;
+}
+
+namespace {
+
+struct Evaluator {
+    const std::vector<KiCadPlacementRule>& rules;
+    Classes classes;
+    double edge_half_um;
+    std::vector<Node> conditions{};
+
+    // The courtyard on the side of the footprint, or the one on the opposite side.
+    static const PlacementCourtyard& courtyard(const PlacementPart& part, bool other_side) {
+        return (part.side == PlacementSide::Back) != other_side ? part.back_courtyard : part.front_courtyard;
+    }
+
+    // Later rules win. An unknown result can keep the earlier limit or use the new one.
+    PlacementGapLimit resolve(const Query& q, bool physical, double extra_um) const {
+        const double none = physical ? kOverlapPermitted : 0.0;
+        PlacementGapLimit out{none, none, -1, -1};
+        for (std::size_t i = 0; i < rules.size(); ++i) {
+            const auto& rule = rules[i];
+            const auto& value = physical ? rule.physical_um : rule.courtyard_um;
+            const bool ignored = rule.severity == "ignore";
+            if (!rule.problem.empty() || (!value && !ignored)) continue;
+            Tri match = Tri::True;
+            if (!rule.condition.empty()) {
+                const Query swapped{q.b, q.a, q.layer};
+                match = tri_or(evaluate(conditions[i], q, classes), evaluate(conditions[i], swapped, classes));
+            }
+            if (rule.layer == "outer" || rule.layer == "inner") {
+                match = tri_and(match, physical ? Tri::Unknown : tri(rule.layer == "outer"));
+            } else if (!rule.layer.empty()) {
+                match = tri_and(match, layer_is(q.layer, rule.layer));
+            }
+            if (match == Tri::False) continue;
+            double limit = kOverlapPermitted;
+            if (!ignored && *value > 0.0) limit = std::max(0.0, *value + extra_um);
+            if (!ignored && *value == 0.0) limit = none;
+            const int id = static_cast<int>(i);
+            const bool sure = match == Tri::True;
+            if (sure || limit < out.min_um) {
+                out.min_um = limit;
+                out.min_rule = id;
+            }
+            if (sure || limit > out.max_um) {
+                out.max_um = limit;
+                out.max_rule = id;
+            }
+        }
+        return out;
+    }
+
+    PlacementGapLimit pair(const PlacementPart& a, bool other_a, const PlacementPart& b, bool other_b,
+                           bool back) const {
+        const auto& cy_a = courtyard(a, other_a);
+        const auto& cy_b = courtyard(b, other_b);
+        if (cy_a.empty() || cy_b.empty()) return {};
+        const double slack = kKiCadCourtyardSlackUm;
+        const Item fa{&a, Form::Footprint, back, other_a}, fb{&b, Form::Footprint, back, other_b};
+        PlacementGapLimit out = resolve({fa, fb, back ? "B.Cu" : "F.Cu"}, false, -2 * slack);
+        for (Form form_a : {Form::Footprint, Form::CourtyardLine}) {
+            for (Form form_b : {Form::Footprint, Form::CourtyardLine}) {
+                const double extra = (form_a == Form::Footprint ? -slack : 0.5 * cy_a.line_width_um) +
+                                     (form_b == Form::Footprint ? -slack : 0.5 * cy_b.line_width_um);
+                raise(out, resolve({{&a, form_a, back, other_a}, {&b, form_b, back, other_b},
+                                    back ? "B.CrtYd" : "F.CrtYd"}, true, extra));
+            }
+        }
+        return out;
+    }
+
+    PlacementGapLimit edge(const PlacementPart& part, bool other_side, bool back) const {
+        PlacementGapLimit out{kOverlapPermitted, kOverlapPermitted, -1, -1};
+        if (courtyard(part, other_side).empty()) return out;
+        for (Form form : {Form::Footprint, Form::CourtyardLine}) {
+            const double extra = edge_half_um + (form == Form::Footprint
+                ? -kKiCadCourtyardSlackUm : 0.5 * courtyard(part, other_side).line_width_um);
+            raise(out, resolve({{&part, form, back, other_side}, {}, back ? "B.CrtYd" : "F.CrtYd"}, true, extra));
+        }
+        return out;
+    }
+};
+
+}  // namespace
+
+std::shared_ptr<const PlacementRuleTable> PlacementRuleTable::build(const PlacementBoard& board,
+                                                                    const KiCadDesignRules& rules) {
+    if (rules.placement_rules.empty()) return nullptr;
+    auto table = std::make_shared<PlacementRuleTable>();
+    table->rules_ = rules.placement_rules;
+    Evaluator eval{table->rules_, {rules}, 0.5 * board.edge_line_width_um};
+    for (const auto& rule : table->rules_) eval.conditions.push_back(ConditionParser(rule.condition).parse());
+
+    std::map<std::string, int> known;
+    std::vector<const PlacementPart*> sample;
+    for (const auto& part : board.parts) {
+        std::string text;
+        for (int k = 0; k < 8; ++k) {
+            const Item item{&part, (k & 1) ? Form::CourtyardLine : Form::Footprint, (k & 2) != 0, (k & 4) != 0};
+            const auto& cy = Evaluator::courtyard(part, item.other_side);
+            text += cy.empty() ? "|none" : "|" + std::to_string(cy.line_width_um) + ":";
+            for (const auto& node : eval.conditions) describe(node, {item, item, item.layer()}, eval.classes, text);
+        }
+        const auto [it, added] = known.emplace(std::move(text), static_cast<int>(sample.size()));
+        if (added) sample.push_back(&part);
+        table->part_class_.push_back(it->second);
+    }
+
+    const std::size_t n = sample.size();
+    table->classes_ = n;
+    table->class_widest_.assign(n, 0.0);
+    for (int k = 0; k < 8; ++k) {
+        const bool back = (k & 4) != 0, other_a = (k & 2) != 0, other_b = (k & 1) != 0;
+        auto& pairs = table->pairs_[static_cast<std::size_t>(k)];
+        pairs.reserve(n * n);
+        for (std::size_t a = 0; a < n; ++a) {
+            for (std::size_t b = 0; b < n; ++b) {
+                pairs.push_back(eval.pair(*sample[a], other_a, *sample[b], other_b, back));
+            }
+            if (!other_b) table->edges_[static_cast<std::size_t>(k >> 1)].push_back(eval.edge(*sample[a], other_a, back));
+        }
+    }
+    for (std::size_t a = 0; a < n; ++a) {
+        for (std::size_t b = 0; b < n; ++b) {
+            for (bool back : {false, true}) {
+                table->class_widest_[a] = std::max(
+                    table->class_widest_[a], table->pair_gap_um(static_cast<int>(a), static_cast<int>(b), back));
+            }
+        }
+        table->widest_ = std::max(table->widest_, table->class_widest_[a]);
+    }
+    return table;
+}
+
+const PlacementGapLimit& PlacementRuleTable::pair(int class_a, int class_b, bool back,
+                                                  bool other_a, bool other_b) const {
+    const std::size_t k = (back ? 4u : 0u) + (other_a ? 2u : 0u) + (other_b ? 1u : 0u);
+    return pairs_[k][static_cast<std::size_t>(class_a) * classes_ + static_cast<std::size_t>(class_b)];
+}
+
+const PlacementGapLimit& PlacementRuleTable::edge(int cls, bool back, bool other_side) const {
+    return edges_[(back ? 2u : 0u) + (other_side ? 1u : 0u)][static_cast<std::size_t>(cls)];
+}
+
+double PlacementRuleTable::pair_gap_um(int class_a, int class_b, bool back) const {
+    const double limit = pair(class_a, class_b, back).max_um;
+    return limit > 0.0 ? limit + 2 * kKiCadCourtyardSlackUm : limit;
+}
+
+double PlacementRuleTable::edge_gap_um(int cls, bool back) const {
+    const double limit = edge(cls, back).max_um;
+    return limit > 0.0 ? limit + kKiCadCourtyardSlackUm : 0.0;
+}
+
+}  // namespace kr

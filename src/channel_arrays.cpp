@@ -882,6 +882,7 @@ bool boxes_strictly_overlap(const Box& a, const Box& b) {
 }
 
 bool boxes_violate_margin(const Box& a, const Box& b, double margin) {
+    if (margin < 0.0) return false;  // A board rule permits an overlap.
     if (boxes_strictly_overlap(a, b)) return true;
     if (margin > kEps) return box_box_distance(a, b) < margin - kEps;
     return false;
@@ -1187,7 +1188,8 @@ bool resolve_channel_arrays(const PlacerBoard& board, const FloorplanSpec& floor
             dopt.default_columns = spec.columns;
             dopt.default_pitch_x_um = spec.pitch_x_um;
             dopt.default_pitch_y_um = spec.pitch_y_um;
-            dopt.member_spacing_um = std::max(250.0, margin + grid);
+            const double widest = board.rules ? board.rules->widest_gap_um() : 0.0;
+            dopt.member_spacing_um = std::max(250.0, std::max(margin, widest) + grid);
             dopt.grid_um = grid;
             if (!spec.roles.empty()) {
                 dopt.default_rotation_deg = spec.roles.front().rotation_deg;
@@ -1257,6 +1259,7 @@ bool resolve_channel_arrays(const PlacerBoard& board, const FloorplanSpec& floor
 
         // Compute slice relative bbox to derive automatic pitch when pitch <= 0.
         Box slice_rel_bb;
+        double slice_gap = margin;
         for (int k = 0; k < n_ch; ++k) {
             for (int r = 0; r < n_roles; ++r) {
                 const auto& ref = slices[static_cast<std::size_t>(k)].refs[static_cast<std::size_t>(r)];
@@ -1265,12 +1268,13 @@ bool resolve_channel_arrays(const PlacerBoard& board, const FloorplanSpec& floor
                 tmp.angle_deg = normalize_angle_deg(roles[static_cast<std::size_t>(r)].rotation_deg);
                 tmp.side = resolve_slot_side(roles[static_cast<std::size_t>(r)].side, tmp, options);
                 slice_rel_bb.add(placer_part_courtyard_world(tmp));
+                if (board.rules) slice_gap = std::max(slice_gap, board.rules->widest_gap_um(tmp.rule_class));
             }
         }
         const double auto_px =
-            ceil_to_grid((slice_rel_bb.x1 - slice_rel_bb.x0) + margin + grid, grid);
+            ceil_to_grid((slice_rel_bb.x1 - slice_rel_bb.x0) + slice_gap + grid, grid);
         const double auto_py =
-            ceil_to_grid((slice_rel_bb.y1 - slice_rel_bb.y0) + margin + grid, grid);
+            ceil_to_grid((slice_rel_bb.y1 - slice_rel_bb.y0) + slice_gap + grid, grid);
 
         res.pitch_x_um = (spec.pitch_x_um > kEps) ? spec.pitch_x_um : auto_px;
         res.pitch_y_um = (spec.layout == ChannelArrayLayout::Grid)
@@ -1512,7 +1516,7 @@ bool legalize_hard_channel_array(PlacerBoard& board, const FloorplanSpec& floorp
                              const std::vector<Box>& part_kos, const PlacerPart& other) -> const char* {
         const Box other_cw = placer_part_courtyard_world(other);
         if (parts_share_side(part, other)) {
-            if (boxes_violate_margin(cw, other_cw, options.courtyard_margin_um)) {
+            if (boxes_violate_margin(cw, other_cw, placer_pair_gap_um(board, part, other, options))) {
                 return "courtyard margin";
             }
             if (hits_keepout(part, cw, placer_part_keepouts_world(other)) ||
@@ -1588,14 +1592,17 @@ bool legalize_hard_channel_array(PlacerBoard& board, const FloorplanSpec& floorp
                     if (pad_hits_polygon(wp, pin.pad_radius_um, cut)) return false;
                 }
             }
-            if (!part.allow_body_overhang &&
-                (part.pins.empty() || options.require_courtyard_in_outline)) {
-                if (!box_inside_polygon(cw, board.outline_um, options.outline_margin_um)) {
+            const double edge_rule = placer_edge_rule_um(board, part);
+            if (edge_rule > 0.0 || (!part.allow_body_overhang &&
+                (part.pins.empty() || options.require_courtyard_in_outline))) {
+                if (!box_inside_polygon(cw, board.outline_um, std::max(options.outline_margin_um, edge_rule))) {
                     return false;
                 }
             }
             for (const auto& cut : board.cutouts_um) {
                 if (box_intersects_polygon(cw, cut)) return false;
+                if (edge_rule > 0.0 && dist_shape_shape(Shape::polygon(box_to_polygon(cw)), Shape::polygon(cut)) <
+                                           edge_rule - kEps) return false;
             }
             for (const auto& ko : board.keepouts) {
                 if (!keepout_applies_to_part(ko, part)) continue;

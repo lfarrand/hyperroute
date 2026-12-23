@@ -964,3 +964,54 @@ TEST_CASE("Hard slots check sibling pads and local keepouts before translation",
         CHECK(legal());
     }
 }
+
+TEST_CASE("A hard row obeys the gap rules of the board", "[channel_arrays][placement_rules]") {
+    auto board = make_16ch_expander_board(8, 72000.0, 42000.0);
+    board.cutouts_um.push_back({{30000.0, 1000.0}, {34000.0, 1000.0}, {34000.0, 9000.0}, {30000.0, 9000.0}});
+    kr::withhold_movable_coordinates(board, kr::PlacerMode::All);
+    kr::KiCadDesignRules rules;
+    rules.placement_rules = kr::parse_placement_rules(
+        "(rule gap (constraint courtyard_clearance (min 1.4mm)))"
+        "(rule rim (constraint physical_clearance (min 2mm)) (condition \"B.Layer == 'Edge.Cuts'\"))");
+    kr::PlacementBoard one;  // Each part of the board has the class of this part.
+    one.parts.resize(1);
+    one.parts[0].front_courtyard.bbox_um = kr::Box{0.0, 0.0, 1.0, 1.0};
+
+    kr::FloorplanSpec fp;
+    kr::FloorplanChannelArray row;
+    row.name = "led_row";
+    row.mode = kr::ChannelArrayMode::Hard;
+    row.layout = kr::ChannelArrayLayout::Row;
+    row.auto_discover = true;
+    row.min_channels = 4;
+    row.roles = {{"led", {0.0, 0.0}, 90.0, kr::ChannelArraySide::Front},
+                 {"resistor", {0.0, -3500.0}, 90.0, kr::ChannelArraySide::Front}};
+    fp.channel_arrays.push_back(row);
+
+    double pitch[2] = {0, 0};
+    for (const bool with_rules : {false, true}) {
+        if (with_rules) board.rules = kr::PlacementRuleTable::build(one, rules);
+        const auto res = kr::place_board(board, fp, {});
+        INFO(res.report.to_json());
+        REQUIRE(res.ok);
+        REQUIRE(res.report.channel_arrays.size() == 1);
+        pitch[with_rules] = res.report.channel_arrays[0].pitch_x_um;
+        double gap = 1e9, rim = 1e9;
+        for (std::size_t i = 1; i < res.board.parts.size(); ++i) {
+            const kr::Box a = kr::placer_part_courtyard_world(res.board.parts[i]);
+            rim = std::min({rim, a.x0, a.y0, 72000.0 - a.x1, 42000.0 - a.y1});
+            const double cx = std::max({0.0, 30000.0 - a.x1, a.x0 - 34000.0});
+            const double cy = std::max({0.0, 1000.0 - a.y1, a.y0 - 9000.0});
+            rim = std::min(rim, std::hypot(cx, cy));
+            for (std::size_t j = 0; j < i; ++j) {
+                const kr::Box b = kr::placer_part_courtyard_world(res.board.parts[j]);
+                gap = std::min(gap, std::hypot(std::max({0.0, a.x0 - b.x1, b.x0 - a.x1}),
+                                               std::max({0.0, a.y0 - b.y1, b.y0 - a.y1})));
+            }
+        }
+        CHECK(gap >= (with_rules ? 1410.0 : 250.0) - 0.1);
+        if (with_rules) CHECK(rim >= 2000.0 - 0.1);
+        if (!with_rules) CHECK(gap < 1400.0);
+    }
+    CHECK(pitch[1] >= pitch[0] + 1000.0);
+}

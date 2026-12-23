@@ -533,6 +533,17 @@ struct KiCadDruRule {
     std::vector<KiCadDruConstraint> constraints;
 };
 
+// A custom rule with courtyard_clearance or physical_clearance (plan item 332).
+struct KiCadPlacementRule {
+    std::string name;
+    std::string layer;
+    std::string condition;
+    std::string severity = "error";
+    std::optional<double> courtyard_um;  // A negative value permits an overlap.
+    std::optional<double> physical_um;
+    std::string problem;                 // The reason why the rule has no result.
+};
+
 struct KiCadDesignRules {
     KiCadBoardRules board_rules;
     std::vector<KiCadNetClass> net_classes;
@@ -541,6 +552,10 @@ struct KiCadDesignRules {
     std::vector<KiCadDiffPairDimension> diff_pair_dimensions;
     std::vector<KiCadLayerConstraint> layer_constraints;
     std::vector<KiCadDruRule> custom_rules;
+    std::vector<KiCadPlacementRule> placement_rules;
+    // Component classes that the project adds. The board file does not contain them.
+    std::vector<std::string> project_component_classes;
+    bool sheet_component_classes = false;
     std::vector<std::string> warnings;
 
     std::vector<std::string> net_classes_for_net(std::string_view net_name) const;

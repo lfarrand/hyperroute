@@ -656,8 +656,8 @@ bool quick_courtyard_screen(
     const PlacerBoard& board,
     std::size_t moved_idx,
     const Box& outline_bb,
-    double courtyard_margin_um,
-    double outline_margin_um) {
+    const PlacerOptions& options) {
+    const double outline_margin_um = options.outline_margin_um;
     const auto& p = board.parts[moved_idx];
     const Box cb = placer_part_courtyard_world(p);
     if (!p.allow_body_overhang) {
@@ -677,6 +677,7 @@ bool quick_courtyard_screen(
                                       [](const PlacerPin& pin) { return pin.through_hole; });
         if (!p_th && !q_th && p.side != q.side) continue;
         const Box qb = placer_part_courtyard_world(q);
+        const double courtyard_margin_um = placer_pair_gap_um(board, p, q, options);
         const double dx = std::max(0.0, std::max(cb.x0 - qb.x1, qb.x0 - cb.x1));
         const double dy = std::max(0.0, std::max(cb.y0 - qb.y1, qb.y0 - cb.y1));
         if (dx * dx + dy * dy < std::max(0.0, courtyard_margin_um - kCoordEps) *
@@ -1759,9 +1760,7 @@ ThermalPlacementResult refine_from_start_board(
                 PlacerBoard probe = work;
                 for (const Vec2& p : cands) {
                     probe.parts[orig_i].pos_um = p;
-                    if (quick_courtyard_screen(probe, orig_i, domain,
-                                               placer_options.courtyard_margin_um,
-                                               placer_options.outline_margin_um)) {
+                    if (quick_courtyard_screen(probe, orig_i, domain, placer_options)) {
                         plausible.push_back(p);
                     }
                 }
@@ -2480,9 +2479,7 @@ ThermalRankingCorrelationResult evaluate_kernel_ranking_correlation(
                             snap_to_grid(rx, domain.x0, grid_um),
                             snap_to_grid(ry, domain.y0, grid_um),
                         };
-                        if (!quick_courtyard_screen(cand, oi, domain,
-                                                    placer_options.courtyard_margin_um,
-                                                    placer_options.outline_margin_um)) {
+                        if (!quick_courtyard_screen(cand, oi, domain, placer_options)) {
                             continue;
                         }
                         if (verify_placement_legality(cand, floorplan, placer_options, &board).ok) {

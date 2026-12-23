@@ -358,6 +358,7 @@ struct PlaceRouteLoopResult {
     PlaceRouteLoopAssumptions assumptions;
     std::vector<LoopRoundRecord> rounds;
     std::vector<PlaceRouteLoopUnmetRequirement> unmet_requirements;
+    std::optional<PlacerSpacingReport> placement_spacing;  // of the last placement
 
     PlacementBoard final_placement;
     Board final_router_board;

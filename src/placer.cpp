@@ -239,6 +239,7 @@ bool boxes_strictly_overlap(const Box& a, const Box& b) {
 }
 
 bool boxes_violate_margin(const Box& a, const Box& b, double margin) {
+    if (margin < 0.0) return false;  // A board rule permits an overlap.
     if (boxes_strictly_overlap(a, b)) return true;
     if (margin > kCoordEps) {
         return box_box_distance(a, b) < margin - kCoordEps;
@@ -261,6 +262,29 @@ bool part_has_through_hole(const PlacerPart& part) {
 bool parts_share_side(const PlacerPart& a, const PlacerPart& b) {
     if (a.side == b.side) return true;
     return part_has_through_hole(a) || part_has_through_hole(b);
+}
+
+// True if the box is nearer to the polygon than a board rule permits.
+bool box_near_polygon(const Box& b, const std::vector<Vec2>& poly, double rule_um) {
+    return rule_um > 0.0 && dist_shape_shape(Shape::polygon(box_to_polygon(b)), Shape::polygon(poly)) <
+                                rule_um - kCoordEps;
+}
+
+std::string gap_text(double um) {
+    std::ostringstream os;
+    os.imbue(std::locale::classic());
+    os << std::fixed << std::setprecision(3) << um / 1000.0 << " mm";
+    return os.str();
+}
+
+// Name the board rule if it is larger than the option.
+std::string pair_gap_source(const PlacerBoard& board, const PlacerPart& a, const PlacerPart& b,
+                            const PlacerOptions& options) {
+    if (board.rules && placer_pair_gap_um(board, a, b, options) > options.courtyard_margin_um) {
+        const auto& limit = board.rules->pair(a.rule_class, b.rule_class, a.side == PlacerSide::Back);
+        return "rule '" + board.rules->rules()[static_cast<std::size_t>(limit.max_rule)].name + "'";
+    }
+    return options.courtyard_margin_source;
 }
 
 bool keepout_applies_to_part(const PlacerKeepout& ko, const PlacerPart& part) {
@@ -928,6 +952,8 @@ void resolve_connectors(CanonicalProblem& cp, const PlacerBoard& board,
             [&](const auto& r) {
                 return r.ref == part.ref && !r.board_edge.empty() && r.board_edge != "any";
             });
+        // A board rule that keeps the courtyard away from the edge is stronger than an assumed edge.
+        if (!stated && mechanical == fp.part_rules.end() && placer_edge_rule_um(board, part) > 0.0) continue;
         // The first entry is the selected edge. An automatic selection adds the others.
         std::vector<std::size_t> edges;
         if (stated) {
@@ -1055,7 +1081,7 @@ CanonicalProblem build_canonical_problem(const PlacerBoard& board, const Floorpl
         }
     }
 
-    cp.collision_margin = options.courtyard_margin_um;
+    cp.collision_margin = std::max(options.courtyard_margin_um, board.rules ? board.rules->widest_gap_um() : 0.0);
     for (const auto& ka : floorplan.keep_away)
         if (ka.hard) cp.collision_margin = std::max(cp.collision_margin, ka.min_distance_um);
     cp.part_nets.resize(static_cast<std::size_t>(n));
@@ -1589,11 +1615,14 @@ bool is_part_pose_legal(const PlacerBoard& board, const FloorplanSpec& floorplan
     }
 
     // 2. Courtyard inside board outline (unless overhanging connector with pads).
-    const double edge_margin = cp.movable[static_cast<std::size_t>(ci)] ? options.outline_margin_um : 0.0;
+    const double edge_rule = at_edge ? 0.0 : placer_edge_rule_um(board, part);
+    const double edge_margin = std::max(
+        cp.movable[static_cast<std::size_t>(ci)] ? options.outline_margin_um : 0.0, edge_rule);
     if (connector != cp.connectors.end() && !connector_pose_ok(board, part, connector->second, cw)) {
         return false;
     }
-    if (!at_edge && !part.allow_body_overhang && (part.pins.empty() || options.require_courtyard_in_outline)) {
+    if (edge_rule > 0.0 ||
+        (!at_edge && !part.allow_body_overhang && (part.pins.empty() || options.require_courtyard_in_outline))) {
         if (!box_inside_polygon(cw, board.outline_um, edge_margin)) return false;
     }
 
@@ -1617,7 +1646,7 @@ bool is_part_pose_legal(const PlacerBoard& board, const FloorplanSpec& floorplan
 
     // 3. Courtyard clear of cutouts.
     for (const auto& cut : board.cutouts_um) {
-        if (box_intersects_polygon(cw, cut)) return false;
+        if (box_intersects_polygon(cw, cut) || box_near_polygon(cw, cut, edge_rule)) return false;
     }
 
     // 4. Courtyard and pads clear of board keepouts on matching side.
@@ -1659,8 +1688,7 @@ bool is_part_pose_legal(const PlacerBoard& board, const FloorplanSpec& floorplan
         const Box other_cw = placer_part_courtyard_world(other);
 
         if (parts_share_side(part, other)) {
-            const double req_margin =
-                (part.locked && other.locked) ? 0.0 : options.courtyard_margin_um;
+            const double req_margin = placer_pair_gap_um(board, part, other, options);
             if (boxes_violate_margin(cw, other_cw, req_margin)) return false;
 
             // Footprint-owned local keepouts (e.g. antenna keepout).
@@ -1823,7 +1851,7 @@ LegalPoseCandidate find_edge_slot(PlacerBoard& board, const FloorplanSpec& floor
         if (!active_mask[j] || j == static_cast<std::size_t>(ci)) continue;
         const auto& other = board.parts[static_cast<std::size_t>(cp.canon_to_orig[j])];
         if (!parts_share_side(part, other)) continue;
-        touch(along(placer_part_courtyard_world(other)), options.courtyard_margin_um);
+        touch(along(placer_part_courtyard_world(other)), placer_pair_gap_um(board, part, other, options));
         for (const Box& ko : placer_part_keepouts_world(other)) touch(along(ko), 0.0);
     }
     for (const Vec2& p : board.outline_um) {
@@ -1876,9 +1904,8 @@ LegalPoseCandidate find_exact_slot(PlacerBoard& board, const FloorplanSpec& floo
         std::stable_partition(angles.begin(), angles.end(), [&](double a) { return a == preferred; });
     }
     const double grid = options.placement_grid_um > kCoordEps ? options.placement_grid_um : 1.0;
-    const bool contained = !part.allow_body_overhang &&
-                           (part.pins.empty() || options.require_courtyard_in_outline);
-    const double edge_margin = std::max(0.0, options.outline_margin_um);
+    const bool inside = !part.allow_body_overhang &&
+                        (part.pins.empty() || options.require_courtyard_in_outline);
     const bool pack = order == SlotOrder::Pack;
 
     struct Obstacle {
@@ -1891,6 +1918,9 @@ LegalPoseCandidate find_exact_slot(PlacerBoard& board, const FloorplanSpec& floo
             part.angle_deg = angle;
             part.side = side;
             const Box cw = placer_part_courtyard_world(part);
+            const double edge_rule = placer_edge_rule_um(board, part);
+            const bool contained = inside || edge_rule > 0.0;
+            const double edge_margin = std::max(std::max(0.0, options.outline_margin_um), edge_rule);
 
             Box domain = cp.outline_bbox;
             if (contained) {
@@ -1918,24 +1948,28 @@ LegalPoseCandidate find_exact_slot(PlacerBoard& board, const FloorplanSpec& floo
                 if (!active_mask[j] || j == static_cast<std::size_t>(ci)) continue;
                 const auto& other = board.parts[static_cast<std::size_t>(cp.canon_to_orig[j])];
                 if (!parts_share_side(part, other)) continue;
-                obstacles.push_back({placer_part_courtyard_world(other), options.courtyard_margin_um});
+                obstacles.push_back({placer_part_courtyard_world(other), placer_pair_gap_um(board, part, other, options)});
                 for (const Box& ko : placer_part_keepouts_world(other)) obstacles.push_back({ko, 0.0});
             }
 
-            std::vector<std::pair<Vec2, Vec2>> walls;  // cutouts and keepouts, no margin
+            struct Wall {
+                Vec2 a, b;
+                double margin;
+            };
+            std::vector<Wall> walls;  // cutouts and keepouts
             std::vector<double> rows{std::clamp(std::round(target.y), domain.y0, domain.y1), domain.y0};
             auto touch = [&](double y0, double y1, double margin) {
                 rows.push_back(round_up_um(y1 + margin - cw.y0));
                 rows.push_back(round_down_um(y0 - margin - cw.y1));
             };
-            auto add_wall = [&](const std::vector<Vec2>& poly) {
-                for_each_edge(poly, [&](Vec2 a, Vec2 b) { walls.emplace_back(a, b); });
+            auto add_wall = [&](const std::vector<Vec2>& poly, double margin) {
+                for_each_edge(poly, [&](Vec2 a, Vec2 b) { walls.push_back({a, b, margin}); });
                 const Box box = polygon_bbox(poly);
-                touch(box.y0, box.y1, 0.0);
+                touch(box.y0, box.y1, margin);
             };
-            for (const auto& cut : board.cutouts_um) add_wall(cut);
+            for (const auto& cut : board.cutouts_um) add_wall(cut, edge_rule);
             for (const auto& ko : board.keepouts) {
-                if (keepout_applies_to_part(ko, part)) add_wall(keepout_polygon(ko));
+                if (keepout_applies_to_part(ko, part)) add_wall(keepout_polygon(ko), 0.0);
             }
             for (const auto& o : obstacles) touch(o.box.y0, o.box.y1, o.margin);
             if (contained) {
@@ -1964,7 +1998,7 @@ LegalPoseCandidate find_exact_slot(PlacerBoard& board, const FloorplanSpec& floo
                     if (span) blocked.push_back(*span);
                 };
                 for (const auto& o : obstacles) block(blocked_by_box(cw, y, o.margin, o.box));
-                for (const auto& w : walls) block(blocked_by_segment(cw, y, 0.0, w.first, w.second));
+                for (const auto& w : walls) block(blocked_by_segment(cw, y, w.margin, w.a, w.b));
                 if (contained) {
                     for_each_edge(board.outline_um, [&](Vec2 a, Vec2 b) {
                         block(blocked_by_segment(cw, y, edge_margin, a, b));
@@ -2143,7 +2177,6 @@ LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec&
 
     // Also test exact perimeter anchors around already-placed parts (close-packing pockets).
     if (!best.found || best.disp > min_dim) {
-        const double pad_gap = options.courtyard_margin_um + grid;
         const int n = static_cast<int>(board.parts.size());
         for (int cj = 0; cj < n; ++cj) {
             if (cj == ci || !active_mask[static_cast<std::size_t>(cj)]) continue;
@@ -2156,6 +2189,7 @@ LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec&
                     part.angle_deg = static_cast<double>(ang);
                     part.side = s;
                     const Box lb = placer_part_courtyard_world(part);
+                    const double pad_gap = std::max(0.0, placer_pair_gap_um(board, part, other, options)) + grid;
                     const Vec2 anchors[4] = {
                         {snap_to_grid(ob.x1 + pad_gap - lb.x0, grid),
                          snap_to_grid(target_pos.y, grid)},
@@ -2267,6 +2301,7 @@ const char* placer_violation_kind_name(PlacerViolationKind kind) {
         case PlacerViolationKind::KeepoutCollision: return "keepout_collision";
         case PlacerViolationKind::HardFenceViolation: return "hard_fence_violation";
         case PlacerViolationKind::CourtyardOverlap: return "courtyard_overlap";
+        case PlacerViolationKind::CourtyardGap: return "courtyard_gap";
         case PlacerViolationKind::LockedPartMoved: return "locked_part_moved";
         case PlacerViolationKind::ClearanceViolation: return "clearance_violation";
     }
@@ -3356,6 +3391,20 @@ double compute_weighted_hpwl(const PlacerBoard& board) {
 
 // --- Hard-constraint legality verifier ---
 
+double placer_pair_gap_um(const PlacerBoard& board, const PlacerPart& a, const PlacerPart& b,
+                          const PlacerOptions& options) {
+    const bool fixed = a.locked && b.locked;
+    const double option = fixed ? 0.0 : options.courtyard_margin_um;
+    // KiCad compares only the courtyards on the same side.
+    if (!board.rules || a.side != b.side) return option;
+    const double rule = board.rules->pair_gap_um(a.rule_class, b.rule_class, a.side == PlacerSide::Back);
+    return fixed ? std::min(option, rule) : std::max(option, rule);
+}
+
+double placer_edge_rule_um(const PlacerBoard& board, const PlacerPart& part) {
+    return board.rules ? board.rules->edge_gap_um(part.rule_class, part.side == PlacerSide::Back) : 0.0;
+}
+
 PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
                                                const FloorplanSpec& floorplan,
                                                const PlacerOptions& options,
@@ -3369,6 +3418,7 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
             case PlacerViolationKind::KeepoutCollision: ++rep.keepout_collision_count; break;
             case PlacerViolationKind::HardFenceViolation: ++rep.hard_fence_violation_count; break;
             case PlacerViolationKind::CourtyardOverlap: ++rep.courtyard_overlap_count; break;
+            case PlacerViolationKind::CourtyardGap: ++rep.courtyard_gap_count; break;
             case PlacerViolationKind::LockedPartMoved: ++rep.locked_part_moved_count; break;
             case PlacerViolationKind::ClearanceViolation: ++rep.clearance_violation_count; break;
         }
@@ -3460,8 +3510,11 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
                 }
             }
         }
-        const double edge_margin =
-            cp.movable[static_cast<std::size_t>(ci)] ? options.outline_margin_um : 0.0;
+        // The check of the placed board compares a fixed part or a connector with the edge rule.
+        const double edge_rule = !at_edge && !fixed_connector && cp.movable[static_cast<std::size_t>(ci)]
+                                     ? placer_edge_rule_um(board, part) : 0.0;
+        const double edge_margin = std::max(
+            cp.movable[static_cast<std::size_t>(ci)] ? options.outline_margin_um : 0.0, edge_rule);
         const bool connector_ok = connector == cp.connectors.end() ||
             connector_pose_ok(board, part, connector->second, cw) ||
             std::any_of(connector->second.fallbacks.begin(), connector->second.fallbacks.end(),
@@ -3472,11 +3525,14 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
                       ? "connector violates the required edge, angle or copper clearance"
                       : "unsupported pad geometry prevents the connector clearance check");
         }
-        if (!pad_oob && !at_edge && !fixed_connector && !part.allow_body_overhang &&
-            (part.pins.empty() || options.require_courtyard_in_outline)) {
+        if (!pad_oob && (edge_rule > 0.0 || (!at_edge && !fixed_connector && !part.allow_body_overhang &&
+            (part.pins.empty() || options.require_courtyard_in_outline)))) {
             if (!box_inside_polygon(cw, board.outline_um, edge_margin)) {
                 add_v(PlacerViolationKind::OutOfBounds, part.ref, "",
-                      "courtyard of '" + part.ref + "' extends outside board outline");
+                      box_inside_polygon(cw, board.outline_um, 0.0)
+                          ? "gap between the courtyard of '" + part.ref + "' and the board edge is less than " +
+                                gap_text(edge_margin)
+                          : "courtyard of '" + part.ref + "' extends outside board outline");
             }
         }
         if (!pad_cut) {
@@ -3484,6 +3540,12 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
                 if (box_intersects_polygon(cw, cut)) {
                     add_v(PlacerViolationKind::CutoutCollision, part.ref, "",
                           "courtyard of '" + part.ref + "' intersects board cutout");
+                    break;
+                }
+                if (box_near_polygon(cw, cut, edge_rule)) {
+                    add_v(PlacerViolationKind::CutoutCollision, part.ref, "",
+                          "gap between the courtyard of '" + part.ref + "' and a board cutout is less than " +
+                              gap_text(edge_rule));
                     break;
                 }
             }
@@ -3567,17 +3629,23 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
                     }
                 }
             } else if (parts_share_side(pa, pb)) {
-                const double req_margin =
-                    (pa.locked && pb.locked) ? 0.0 : options.courtyard_margin_um;
+                const double req_margin = placer_pair_gap_um(board, pa, pb, options);
                 if (boxes_violate_margin(ba, bb, req_margin)) {
-                    if (boxes_strictly_overlap(ba, bb)) {
+                    const bool overlap = boxes_strictly_overlap(ba, bb);
+                    if (overlap) {
                         rep.courtyard_overlap_area_um2 +=
                             (std::min(ba.x1, bb.x1) - std::max(ba.x0, bb.x0)) *
                             (std::min(ba.y1, bb.y1) - std::max(ba.y0, bb.y0));
                     }
-                    add_v(PlacerViolationKind::CourtyardOverlap, pa.ref, pb.ref,
-                          "courtyards of '" + pa.ref + "' and '" + pb.ref +
-                              "' overlap or violate courtyard margin");
+                    const std::string who = "courtyards of '" + pa.ref + "' and '" + pb.ref + "'";
+                    if (overlap) {
+                        add_v(PlacerViolationKind::CourtyardOverlap, pa.ref, pb.ref, who + " overlap");
+                    } else {
+                        add_v(PlacerViolationKind::CourtyardGap, pa.ref, pb.ref,
+                              "gap between the " + who + " is " + gap_text(box_box_distance(ba, bb)) +
+                                  ", less than " + gap_text(req_margin) + " (" +
+                                  pair_gap_source(board, pa, pb, options) + ")");
+                    }
                 }
 
                 // Footprint-owned keepout checks (both directions).
@@ -4090,15 +4158,19 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
 
         // 5. Smooth pairwise courtyard-density spreading (ramping up across iterations).
         const double density_scale = options.density_weight * (0.25 + 2.75 * progress * progress);
-        const double pad_inflate = 0.5 * options.courtyard_margin_um + 150.0 * (1.0 - progress);
+        const auto pad_inflate = [&](const PlacerPart& part) {
+            const double rule = board.rules ? board.rules->widest_gap_um(part.rule_class) : 0.0;
+            return 0.5 * std::max(options.courtyard_margin_um, rule) + 150.0 * (1.0 - progress);
+        };
         if (density_scale > 0.0) {
             PlacementGrid density(cp);
             for (int ci = 0; ci < n; ++ci)
-                density.update(ci, cw[static_cast<std::size_t>(ci)].inflated(pad_inflate));
+                density.update(ci, cw[static_cast<std::size_t>(ci)].inflated(pad_inflate(
+                    board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)])])));
             for (int ci = 0; ci < n; ++ci) {
                 const auto& pa = board.parts[static_cast<std::size_t>(
                     cp.canon_to_orig[static_cast<std::size_t>(ci)])];
-                const Box ba = cw[static_cast<std::size_t>(ci)].inflated(pad_inflate);
+                const Box ba = cw[static_cast<std::size_t>(ci)].inflated(pad_inflate(pa));
                 const Vec2 ca_c{0.5 * (ba.x0 + ba.x1), 0.5 * (ba.y0 + ba.y1)};
                 for (int cj : density.query(ba)) {
                     if (cj <= ci) continue;
@@ -4110,7 +4182,7 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
                     const auto& pb = board.parts[static_cast<std::size_t>(
                         cp.canon_to_orig[static_cast<std::size_t>(cj)])];
                     if (!parts_share_side(pa, pb)) continue;
-                    const Box bb = cw[static_cast<std::size_t>(cj)].inflated(pad_inflate);
+                    const Box bb = cw[static_cast<std::size_t>(cj)].inflated(pad_inflate(pb));
                     const double ox = std::min(ba.x1, bb.x1) - std::max(ba.x0, bb.x0);
                     const double oy = std::min(ba.y1, bb.y1) - std::max(ba.y0, bb.y0);
                     if (ox <= 0.0 || oy <= 0.0) continue;
@@ -4169,7 +4241,7 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
             if (options.outline_weight > 0.0) {
                 const Box& ob = cp.outline_bbox;
                 const double ow = options.outline_weight / (0.05 * cp.board_span);
-                const double m = options.outline_margin_um;
+                const double m = std::max(options.outline_margin_um, placer_edge_rule_um(board, part));
                 if (b.x0 < ob.x0 + m) grad[static_cast<std::size_t>(ci)].x += (b.x0 - (ob.x0 + m)) * ow;
                 if (b.x1 > ob.x1 - m) grad[static_cast<std::size_t>(ci)].x += (b.x1 - (ob.x1 - m)) * ow;
                 if (b.y0 < ob.y0 + m) grad[static_cast<std::size_t>(ci)].y += (b.y0 - (ob.y0 + m)) * ow;
@@ -5129,6 +5201,12 @@ PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorpla
     res.board = board;
     res.report.mode = options.mode;
     res.report.seed = options.seed;
+    auto& spacing = res.report.spacing;
+    spacing.gap_um = options.courtyard_margin_um;
+    spacing.gap_source = options.courtyard_margin_source;
+    spacing.grid_um = options.placement_grid_um;
+    spacing.grid_source = options.placement_grid_source;
+    if (board.rules) spacing.board_rules = board.rules->rules();
 
     std::string err;
     if (!validate_placer_board(board, options, &err)) {
@@ -5347,6 +5425,36 @@ std::string connector_placements_json(const std::vector<ConnectorPlacement>& dec
     return os.str();
 }
 
+std::string PlacerSpacingReport::to_json() const {
+    std::ostringstream os;
+    os.imbue(std::locale::classic());
+    os << "{\"gap_um\": ";
+    write_json_double(os, gap_um);
+    os << ", \"gap_source\": " << json_escape(gap_source) << ", \"grid_um\": ";
+    write_json_double(os, grid_um);
+    os << ", \"grid_source\": " << json_escape(grid_source) << ", \"board_rules\": [";
+    for (std::size_t i = 0; i < board_rules.size(); ++i) {
+        const auto& rule = board_rules[i];
+        os << (i ? ", " : "") << "{\"name\": " << json_escape(rule.name)
+           << ", \"condition\": " << json_escape(rule.condition);
+        if (rule.courtyard_um) {
+            os << ", \"courtyard_clearance_um\": ";
+            write_json_double(os, *rule.courtyard_um);
+        }
+        if (rule.physical_um) {
+            os << ", \"physical_clearance_um\": ";
+            write_json_double(os, *rule.physical_um);
+        }
+        os << "}";
+    }
+    os << "], \"board_rule_findings\": [";
+    for (std::size_t i = 0; i < board_rule_findings.size(); ++i) {
+        os << (i ? ", " : "") << json_escape(board_rule_findings[i]);
+    }
+    os << "]}";
+    return os.str();
+}
+
 std::string PlacerReport::to_json() const {
     std::ostringstream os;
     os.imbue(std::locale::classic());
@@ -5374,6 +5482,7 @@ std::string PlacerReport::to_json() const {
     }
     os << "],\n";
     os << "  \"legalizer_pass\": " << json_escape(legalizer_pass) << ",\n";
+    os << "  \"spacing\": " << spacing.to_json() << ",\n";
 
     os << "  \"initial_weighted_hpwl_um\": ";
     write_json_double(os, initial_weighted_hpwl_um);
@@ -5462,6 +5571,7 @@ std::string PlacerReport::to_json() const {
     os << "    \"keepout_collision\": " << legality.keepout_collision_count << ",\n";
     os << "    \"hard_fence_violation\": " << legality.hard_fence_violation_count << ",\n";
     os << "    \"courtyard_overlap\": " << legality.courtyard_overlap_count << ",\n";
+    os << "    \"courtyard_gap\": " << legality.courtyard_gap_count << ",\n";
     os << "    \"courtyard_overlap_area_um2\": ";
     write_json_double(os, legality.courtyard_overlap_area_um2);
     os << ",\n";

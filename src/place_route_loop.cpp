@@ -962,6 +962,7 @@ PlacerBoard build_placer_board_from_placement(
         return placement.parts[a].uuid < placement.parts[b].uuid;
     });
 
+    if (rules != nullptr) out.rules = PlacementRuleTable::build(placement, *rules);
     std::set<std::string> net_names;
     const auto locked = placement.locked_group_members();
     out.parts.reserve(part_order.size());
@@ -984,6 +985,7 @@ PlacerBoard build_placer_board_from_placement(
         dst.side = (src.side == PlacementSide::Back) ? PlacerSide::Back : PlacerSide::Front;
         dst.locked = src.locked || (!src.uuid.empty() && locked.contains(src.uuid));
         dst.allow_side_flip = true;
+        if (out.rules) dst.rule_class = out.rules->part_class(idx);
 
         // Undo the KiCad pose before taking bounds. This includes pad offsets
         // and custom primitives, even when the footprint is on the back.
@@ -2401,7 +2403,10 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
     if (pwr.ok) {
         res.placed_pcb_text = pwr.pcb_text;
         const KiCadPcb placed_pcb = read_kicad_pcb(pwr.pcb_text);
-        res.kicad_legality = check_placement_legality(extract_placement_board(placed_pcb));
+        res.kicad_legality = check_placement_legality(extract_placement_board(placed_pcb), rules_ptr);
+        for (const auto& v : res.kicad_legality.violations) {
+            if (!v.rule.empty()) res.placer.report.spacing.board_rule_findings.push_back(v.detail);
+        }
     } else {
         res.placed_pcb_text = pcb.raw_text;
         res.error = pwr.errors.empty() ? "failed to apply placement moves" : pwr.errors.front();
@@ -2608,8 +2613,8 @@ PlaceRouteLoopResult run_place_route_verify_loop(
     std::vector<PlacementMove> current_moves;
     std::map<std::string, double> predicted_rise_by_ref;
     bool need_place = (options.placement_mode != PlacementMode::Off);
-    bool placement_legal = check_placement_legality(initial_placement).legal;
-    int placement_violations = static_cast<int>(check_placement_legality(initial_placement).violations.size());
+    bool placement_legal = check_placement_legality(initial_placement, rules_ptr).legal;
+    int placement_violations = static_cast<int>(check_placement_legality(initial_placement, rules_ptr).violations.size());
 
     // 5. Bounded closed loop: Place -> Route -> Solve -> Verify -> Targeted Correction.
     for (int round = 1; round <= options.max_rounds; ++round) {
@@ -2662,6 +2667,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
 
             current_placer_board = tpr.board;
             rec.connectors = tpr.report.placer_report.connectors;
+            res.placement_spacing = tpr.report.placer_report.spacing;
             current_moves = extract_placement_moves(initial_placement, current_placer_board);
 
             // Apply moves losslessly to KiCadPcb and re-extract PlacementBoard so pad shapes
@@ -2678,7 +2684,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
                                      "board", perr, 1.0, 0.0, 1.0, "count"});
             }
 
-            const PlacementLegalityReport kleg = check_placement_legality(current_placement);
+            const PlacementLegalityReport kleg = check_placement_legality(current_placement, rules_ptr);
             placement_legal = pwr.ok && tpr.ok && tpr.report.legality.ok && kleg.legal;
             placement_violations = static_cast<int>(tpr.report.legality.violations.size() +
                                                     kleg.violations.size() +
@@ -2689,6 +2695,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
                                      "placer: " + pv.detail, 1.0, 0.0, 1.0, "count"});
             }
             for (const auto& kv : kleg.violations) {
+                if (!kv.rule.empty()) res.placement_spacing->board_rule_findings.push_back(kv.detail);
                 rec.unmet.push_back({unmet_requirement_kind_name(UnmetRequirementKind::PlacementLegality),
                                      kv.part_ref.empty() ? "board" : kv.part_ref,
                                      "kicad: " + kv.detail, 1.0, 0.0, 1.0, "count"});
@@ -2699,7 +2706,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
                 predicted_rise_by_ref[pe.ref] = pe.predicted_rise_c;
             }
         } else {
-            const PlacementLegalityReport kleg = check_placement_legality(current_placement);
+            const PlacementLegalityReport kleg = check_placement_legality(current_placement, rules_ptr);
             placement_legal = kleg.legal;
             placement_violations = static_cast<int>(kleg.violations.size());
         }
@@ -3249,6 +3256,7 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
     }
     os << "\"rounds_run\":" << result.rounds_run << ",";
     os << "\"max_rounds\":" << result.max_rounds << ",";
+    if (result.placement_spacing) os << "\"spacing\":" << result.placement_spacing->to_json() << ",";
     os << "\"region_count\":" << result.region_count << ",";
     os << "\"region_other_parts\":" << result.region_other_parts << ",";
 

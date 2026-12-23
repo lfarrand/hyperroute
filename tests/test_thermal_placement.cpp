@@ -13,6 +13,7 @@
 #include <string_view>
 #include <vector>
 
+#include "kr/placement_io.hpp"
 #include "kr/thermal_placement.hpp"
 
 using namespace kr;
@@ -350,6 +351,48 @@ TEST_CASE("Thermal placement: hot part moves away from limited part and honors h
     REQUIRE_FALSE(c1_on.limit_c.has_value());
     REQUIRE(c1_on.margin_violation_c == 0.0);
     CHECK(r99_on.full_solver_rise_c < r99_off.full_solver_rise_c - 1.5);
+}
+
+TEST_CASE("The thermal search obeys the gap rules of the board", "[thermal_placement][placement_rules]") {
+    PlacerBoard board = make_rect_board("gap_rule", 40.0, 30.0);
+    board.parts.push_back(make_part("U1", 10.0, 15.0, 3.0, 3.0, /*locked=*/true));
+    board.parts.push_back(make_part("U2", 15.0, 15.0, 3.0, 3.0, /*locked=*/false));
+    board.parts.push_back(make_part("C1", 20.0, 15.0, 2.0, 2.0, /*locked=*/false));
+    add_net(board, "SIG", 1.0);
+    connect_pin(board, "U1", "1", "SIG");
+    connect_pin(board, "U2", "1", "SIG");
+    connect_pin(board, "C1", "1", "SIG");
+    KiCadDesignRules rules;
+    rules.placement_rules = parse_placement_rules(
+        "(rule gap (constraint courtyard_clearance (min 2mm)))"
+        "(rule rim (constraint physical_clearance (min 3mm)) (condition \"B.Layer == 'Edge.Cuts'\"))");
+    PlacementBoard one;  // Each part of the board has the class of this part.
+    one.parts.resize(1);
+    one.parts[0].front_courtyard.bbox_um = Box{0.0, 0.0, 1.0, 1.0};
+    board.rules = PlacementRuleTable::build(one, rules);
+
+    PlacerOptions options;
+    options.mode = PlacerMode::All;
+    const std::vector<ThermalPartSpec> specs{
+        ThermalPartSpec{"U1", 1.0, std::nullopt, std::nullopt, 5.0, std::nullopt, std::nullopt},
+        ThermalPartSpec{"U2", 2.0, std::nullopt, std::nullopt, 5.0, std::nullopt, std::nullopt}};
+    ThermalPlacementCopperModel copper;
+    copper.stackup = ThermalDcStackup::make_uniform(2, 35.0, 1600.0);
+    copper.layer_copper_fill_fraction = {0.4, 0.4};
+    ThermalPlacementOptions thermal;
+    thermal.thermal_weight = 8.0;
+    const auto res = place_board_with_thermals(board, specs, {}, options, copper, thermal);
+    REQUIRE(res.ok);
+    CHECK(verify_placement_legality(res.board, {}, options, &board).ok);
+    for (std::size_t i = 0; i < 3; ++i) {
+        const Box a = placer_part_courtyard_world(res.board.parts[i]);
+        CHECK(std::min({a.x0, a.y0, 40000.0 - a.x1, 30000.0 - a.y1}) >= 3000.0 - 0.1);
+        for (std::size_t j = 0; j < i; ++j) {
+            const Box b = placer_part_courtyard_world(res.board.parts[j]);
+            CHECK(std::hypot(std::max({0.0, a.x0 - b.x1, b.x0 - a.x1}),
+                             std::max({0.0, a.y0 - b.y1, b.y0 - a.y1})) >= 2010.0 - 0.1);
+        }
+    }
 }
 
 TEST_CASE("Thermal placement: Lee's synthetic inductor + derating capacitors benchmark & trade-off",
