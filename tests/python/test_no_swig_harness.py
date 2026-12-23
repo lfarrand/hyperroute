@@ -9,6 +9,7 @@ in `tools/kicad_roundtrip.py`, `tools/incremental_check.py`, `tools/bench.py`, a
 """
 import ast
 import contextlib
+import dataclasses
 import importlib.util
 import io
 import json
@@ -375,6 +376,7 @@ class UnlockedTextPosition(unittest.TestCase):
     (property "Note" "C" (at 0 3 unlocked) (layer "F.SilkS"))
     (property "Other" "D" (at 0 4 90 unlocked) (layer "F.SilkS"))
     (pad "1" smd rect (at 1 0 90) (size 1 2) (layers "F.Cu") (net 1 "N1"))
+    (pad "2" smd rect (at -1 0 90) (size 1 2) (layers "F.Cu") (net 1 "N1"))
   )
   (via (at 20 20) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))
 )
@@ -382,14 +384,26 @@ class UnlockedTextPosition(unittest.TestCase):
 
     @classmethod
     def plain(cls, value):
-        """The content of a reader result, without the parse tree and the source text, their offsets and hashes."""
+        """The content of a reader result, without the parse tree and the source text, their offsets and hashes.
+
+        A type that is not plain data is an error: its `repr()` can contain a memory address.
+        """
         if isinstance(value, dict):
-            return {str(k): cls.plain(v) for k, v in value.items()
-                    if k not in ("node", "_root", "text", "start", "end")
+            return {str(cls.plain(k)): cls.plain(v) for k, v in value.items()
+                    if k not in ("node", "root", "_root", "text", "start", "end")
                     and not str(k).endswith(("span", "sha256"))}
         if isinstance(value, (list, tuple)):
             return [cls.plain(v) for v in value]
-        return cls.plain(vars(value)) if hasattr(value, "__dict__") else repr(value)
+        if dataclasses.is_dataclass(value) and not isinstance(value, type):
+            return cls.plain(vars(value))
+        if value is None or type(value) in (str, int, float, bool):
+            return repr(value)
+        raise AssertionError(f"the test cannot compare a value of the type {type(value).__name__}")
+
+    def test_plain_refuses_an_object_without_plain_data(self):
+        for value in (ns.parse_sexpr("(at 1 2)")[0], object(), {"a": [object()]}, {object(): 1}, {1, 2}, ns.SExpr):
+            with self.assertRaisesRegex(AssertionError, "cannot compare a value of the type"):
+                self.plain(value)
 
     def test_python_readers_and_writers_accept_the_word(self):
         import board_fact_verify
@@ -424,9 +438,10 @@ class UnlockedTextPosition(unittest.TestCase):
             }
             for name, read in readers.items():
                 with self.subTest(reader=name):
-                    result = self.plain(read(self.BOARD))
-                    self.assertTrue(result)
-                    self.assertEqual(result, self.plain(read(without)))
+                    # Keep the two results alive, so that two objects cannot have the same address.
+                    result, expected = read(self.BOARD), read(without)
+                    self.assertTrue(self.plain(result))
+                    self.assertEqual(self.plain(result), self.plain(expected))
 
             # The two writers that move a part change its position only.
             src, dst = os.path.join(tmp, "src.kicad_pcb"), os.path.join(tmp, "dst.kicad_pcb")
