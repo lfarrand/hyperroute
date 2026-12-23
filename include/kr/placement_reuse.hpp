@@ -28,6 +28,7 @@ struct LayoutReuseResult {
     Vec2 translation_um;  // KiCad coordinates, positive Y down.
     std::string error;
     std::string pcb_text;  // Only a legal result contains a board.
+    FloorplanRuleReport floorplan_rules;  // The rules of the user on pcb_text. Not part of ok().
 
     bool ok() const { return error.empty(); }
     std::string to_json() const;
