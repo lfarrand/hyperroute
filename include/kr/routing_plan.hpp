@@ -29,7 +29,12 @@
 #include <vector>
 
 #include "kr/board.hpp"
+#include "kr/bypass_reserve.hpp"
+#include "kr/diff_channel_audit.hpp"
+#include "kr/gate_loop.hpp"
+#include "kr/protection_audit.hpp"
 #include "kr/router.hpp"
+#include "kr/sense_tap.hpp"
 
 namespace kr {
 
@@ -223,7 +228,12 @@ struct RoutingPlan {
     std::optional<FabTier> fab_tier;  // Explicit "none" requires strict sizes.
     std::vector<std::string> no_neckdown_classes;
     std::vector<PinConstraint> pin_constraints;
+    std::vector<SenseTapContract> sense_taps;
+    std::vector<DecouplingLoopSpec> decoupling_loops;
+    std::vector<DiffChannelSpec> channels;
     std::vector<ZoneFamilySpec> zone_families;
+    std::vector<GateLoopSpec> gate_loops;
+    std::vector<ProtectionCheckSpec> protection_checks;
 
     bool operator==(const RoutingPlan&) const = default;
 };
@@ -237,6 +247,7 @@ struct PlanValidationError {
     std::string message;
     std::size_t line = 0;
     std::size_t column = 0;
+    bool unknown_key = false;  // Show the key before any missing-field errors in the CLI.
 
     std::string format() const;
     bool operator==(const PlanValidationError&) const = default;
@@ -262,9 +273,11 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan);
 
 // Serialize a RoutingPlan into the KiCad IPC plugin's canonical schema_version = 1 JSON format
 // (kind = "hyperroute_routing_plan", matching kicad_plugin/hyperroute_ipc/plugin_tabs.py).
-// Throws std::invalid_argument for pin constraints. The plugin has no equivalent.
+// The plugin cannot represent pin constraints, zone families or a local reroute box.
+// Pass the runner's base options when exporting a plan with per-run settings.
 // Accepted by both plugin_tabs.routing_plan_to_settings() and parse_routing_plan_json().
 std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan);
+std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan, const RouterOptions& options);
 
 // Standard safe multi-stage pipeline preset (route -> cleanup_hygiene -> verify).
 RoutingPlan make_default_autoroute_plan();
@@ -382,6 +395,8 @@ struct PlanExecutionReport {
     std::vector<Violation> violations;
     FabRuleCheck rule_checks;
     std::vector<PinAudit> pin_audits;
+    SenseTapBoardAuditReport sense_tap_audit;
+    std::vector<BypassTrial> bypass_trials;  // One for each loop with reserve_before_routing.
     std::string native_pcb_text;  // Last accepted board. Do not copy it into the JSON report.
     // Board integrity digests and provenance labels (Plan item 115).
     std::string input_board_sha256;
@@ -431,9 +446,16 @@ public:
     PlanExecutionReport run_json(const Board& board, std::string_view json_text) const;
 
 private:
+    // Run the stages one time. The router keeps `held` copper, and the report counts it as routed copper.
+    PlanExecutionReport run_stages(const Board& input, const RoutingPlan& plan, const BypassCopper* held) const;
+
     RoutingPlanRunnerOptions options_;
     std::vector<std::pair<PlanStageKind, PlanStageHandler>> kind_handlers_;
     std::vector<std::pair<std::string, PlanStageHandler>> id_handlers_;
 };
+
+// Read `decoupling_loops` from a routing plan or from {"schema_version": 1, "decoupling_loops": [...]}.
+bool parse_decoupling_loops_json(std::string_view json_text, std::vector<DecouplingLoopSpec>& out_loops,
+                                 std::vector<std::string>& out_errors);
 
 }  // namespace kr

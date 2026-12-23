@@ -41,6 +41,12 @@ struct StaticItem {
     int pad_index = -1;  // use the pin origin to identify a pad in clearance reports
 };
 
+// Why a via cannot touch a pad of its own net.
+inline const char* via_on_pad_reason(const Board& b) {
+    return b.forbid_via_in_pad ? "via in a pad that the fabrication profile does not permit"
+                               : "via drilled into a through-hole pad";
+}
+
 // Effective clearance of a net: the board-wide floor, plus the safety margin.
 double net_clearance(const Board& b, int net, const RouterOptions& opt);
 
@@ -79,7 +85,9 @@ struct MaskClaim {
     int keep = -1;
     std::vector<std::pair<int, Vec2>> extra;
 };
-std::vector<MaskClaim> contested_mask_claims(const Board& b, const RouteResult& r, const RouterOptions& opt);
+// With fixed_owners, also include apertures that existing copper owns without a contest.
+std::vector<MaskClaim> contested_mask_claims(const Board& b, const RouteResult& r, const RouterOptions& opt,
+                                              bool fixed_owners = false);
 
 // Straighten routed wires in place (see smooth.cpp); returns the number of wires changed.
 // Options must already include the safety margin.
@@ -131,6 +139,14 @@ std::vector<EdgePadOutlineWindow> edge_pad_outline_windows(const Board& b, doubl
 bool edge_window_exempts(const std::vector<EdgePadOutlineWindow>& windows, int net, int layer, bool via,
                          const Shape& shape, Vec2 edge_a, Vec2 edge_b, double edge_clearance_um);
 
+// The item belongs to the checker. A null item indicates a point outside the outline.
+struct ClearanceHit {
+    const StaticItem* item;
+    const char* reason;
+    double distance, required;
+};
+const char* obstacle_kind(const StaticItem& item);
+
 // Exact check of one piece of routed copper against a board's static items (pads, keepouts,
 // existing copper, the edge, holes) and its outline: the verifier's own rules, built once
 // and queried per item. `opt` must already include the margin (with_margin).
@@ -141,7 +157,8 @@ public:
     StaticChecker(const StaticChecker&) = delete;
     StaticChecker& operator=(const StaticChecker&) = delete;
     // Appends a Violation per rule broken. layer -1 = all layers (a via); drill > 0 = a via hole.
-    void check(int net, int layer, bool via, const Shape& shape, double drill, std::vector<Violation>& out) const;
+    void check(int net, int layer, bool via, const Shape& shape, double drill, std::vector<Violation>& out,
+               std::vector<ClearanceHit>* hits = nullptr) const;
     bool clear(int net, int layer, bool via, const Shape& shape, double drill) const {
         std::vector<Violation> v;
         check(net, layer, via, shape, drill, v);
@@ -170,6 +187,10 @@ private:
     const PolicyContext* policy_ptr_ = nullptr;
     std::unique_ptr<PolicyContext> owned_policy_;
 };
+// The caller bounds the disk before enumeration. Each site is an independent choice.
+std::vector<Vec2> query_via_sites(const StaticChecker& checker, int net, const ViaPadstack& via,
+                                  Vec2 centre, double radius, double pitch);
+
 // The bucket table of an index over `area`. Starting from `bucket` (1000 if it is not positive),
 // the bucket size is doubled until the table has at most kMaxBuckets entries: one item far from
 // the rest, such as a stray track metres off the board, must not make the table gigabytes. Sets
@@ -289,6 +310,8 @@ struct PolicyContext {
     bool keep_away_soft_active = false;
     bool no_neckdown_active = false;
     bool kelvin_active = false;
+    bool sense_tap_active = false;
+    bool sense_quiet_active = false;
 
     const DruRuleEngine* dru = nullptr;
     int nl = 0;
@@ -334,6 +357,35 @@ struct PolicyContext {
         Shape star_shape_board;
     };
     std::vector<std::vector<KelvinNetInfo>> kelvin_by_net;
+
+    struct QuietZoneStaticShape {
+        int from_layer = 0;
+        int to_layer = 0;
+        Shape shape;
+    };
+
+    struct QuietRuleResolved {
+        std::vector<int> aggressor_nets;
+        double min_clearance_um = kDefaultQuietClearanceUm;
+        bool adjacent_layer_guard = true;
+        bool all_layers_projection = false;
+        bool hard = true;
+        double soft_penalty = 20.0;
+        std::vector<QuietZoneStaticShape> static_shapes;
+    };
+
+    struct SenseTapNetInfo {
+        int contract_idx = -1;
+        int sense_pad_k = -1;
+        std::vector<int> allowed_pad_ks;
+        std::vector<int> forbidden_pad_ks;
+        double tap_radius_um = kDefaultTapRadiusUm;
+        std::vector<QuietRuleResolved> quiet_rules;
+    };
+    std::vector<std::vector<SenseTapNetInfo>> sense_tap_by_net;
+    std::vector<std::vector<QuietRuleResolved>> quiet_rules_by_net;
+    std::vector<uint8_t> is_quiet_aggressor_net;
+    std::vector<std::vector<int>> sense_quiet_adj;
 
     std::vector<std::string> errors;
     std::vector<std::string> warnings;
@@ -384,6 +436,32 @@ struct PolicyContext {
     inline bool is_kelvin_net(int net) const {
         if (!kelvin_active || net < 0 || static_cast<std::size_t>(net) >= kelvin_by_net.size()) return false;
         return !kelvin_by_net[static_cast<std::size_t>(net)].empty();
+    }
+
+    inline bool is_sense_tap_net(int net) const {
+        if (!sense_tap_active || net < 0 || static_cast<std::size_t>(net) >= sense_tap_by_net.size()) return false;
+        return !sense_tap_by_net[static_cast<std::size_t>(net)].empty();
+    }
+
+    inline bool net_has_quiet_rules(int net) const {
+        if (!sense_quiet_active || net < 0 || static_cast<std::size_t>(net) >= quiet_rules_by_net.size()) return false;
+        return !quiet_rules_by_net[static_cast<std::size_t>(net)].empty();
+    }
+
+    inline bool is_quiet_aggressor(int net) const {
+        if (!sense_quiet_active || net < 0 || static_cast<std::size_t>(net) >= is_quiet_aggressor_net.size())
+            return false;
+        return is_quiet_aggressor_net[static_cast<std::size_t>(net)] != 0;
+    }
+
+    inline bool are_sense_quiet_partners(int a, int b) const {
+        if (!sense_quiet_active || a < 0 || b < 0 || a == b ||
+            static_cast<std::size_t>(a) >= sense_quiet_adj.size())
+            return false;
+        for (int other : sense_quiet_adj[static_cast<std::size_t>(a)]) {
+            if (other == b) return true;
+        }
+        return false;
     }
 
     inline bool net_has_hard_keep_away(int net) const {

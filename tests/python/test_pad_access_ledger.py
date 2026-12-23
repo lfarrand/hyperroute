@@ -117,3 +117,7 @@ class PadAccessLedger(unittest.TestCase):
                     self.assertEqual(sum(r["access"] == category for r in subset), int(group[category]))
                 self.assertEqual(sum(bool(r["bus_blockers"]) for r in subset), int(group["same_bus"]))
                 self.assertEqual(sum(r["evidence"] == "bare only" for r in subset), int(group["bare_only"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

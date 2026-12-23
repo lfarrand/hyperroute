@@ -19,6 +19,8 @@
 #include <utility>
 #include <vector>
 
+#include "kr/floorplan_check.hpp"
+#include "kr/thermal_validation.hpp"
 #include "kr/via_spans.hpp"
 
 namespace kr {
@@ -315,13 +317,20 @@ ResolvedBoardDesignRules resolve_board_design_rules(
 
 // Convert user FloorplanSpec into Item 47 InferFloorplanHint so region inference
 // respects user-declared functional blocks.
-InferFloorplanHint to_infer_floorplan_hint(const FloorplanSpec& fp) {
+InferFloorplanHint to_infer_floorplan_hint(const FloorplanSpec& fp, const PlacementBoard& placement) {
     InferFloorplanHint hint;
     for (const auto& blk : fp.blocks) {
         InferFloorplanBlockHint bh;
         bh.block_name = blk.name;
         bh.domain_label = blk.domain;
         bh.member_refs = blk.refs;
+        // A block that uses a glob, a sheet or a group has the same members as in the placer.
+        for (const auto& part : placement.parts) {
+            if (!part.reference.empty() &&
+                floorplan_block_selects(blk, part.reference, part.sheetname, part.group_names)) {
+                bh.member_refs.push_back(part.reference);
+            }
+        }
         hint.blocks.push_back(std::move(bh));
     }
     for (const auto& ka : fp.keep_away) {
@@ -561,11 +570,17 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
                 if (rec->max_power_w.is_usable_as_max_bound() && *rec->max_power_w.value > 0.0) {
                     loads[ref].rating_w = *rec->max_power_w.value;
                 }
+                if (rec->theta_jb_c_per_w.has_value() && *rec->theta_jb_c_per_w.value > 0)
+                    sp.package.theta_jb_c_per_w = rec->theta_jb_c_per_w.value;
+                if (rec->theta_jc_c_per_w.has_value() && *rec->theta_jc_c_per_w.value > 0)
+                    sp.package.theta_jc_c_per_w = rec->theta_jc_c_per_w.value;
+                if (rec->t_j_max_c.is_usable_as_max_bound())
+                    sp.package.t_j_max_c = rec->t_j_max_c.value;
                 if (rec->t_case_max_c.is_usable_as_max_bound()) {
                     sp.temp_limit_c = *rec->t_case_max_c.value;
                 } else if (rec->t_ambient_max_c.is_usable_as_max_bound()) {
                     sp.temp_limit_c = *rec->t_ambient_max_c.value;
-                } else if (rec->t_j_max_c.is_usable_as_max_bound()) {
+                } else if (!sp.package.theta_jb_c_per_w && rec->t_j_max_c.is_usable_as_max_bound()) {
                     sp.temp_limit_c = *rec->t_j_max_c.value;
                 }
                 if (rec->theta_ja_c_per_w.has_value() && *rec->theta_ja_c_per_w.value >= 0.0) {
@@ -601,7 +616,28 @@ std::vector<ThermalPartSpec> merge_part_thermal_specs(
         sp.margin_c = ex.margin_c;
         if (ex.package_area_mm2) sp.package_area_mm2 = ex.package_area_mm2;
         if (ex.theta_ja_c_per_w) sp.theta_ja_c_per_w = ex.theta_ja_c_per_w;
+        if (ex.package.theta_jb_c_per_w) sp.package.theta_jb_c_per_w = ex.package.theta_jb_c_per_w;
+        if (ex.package.theta_jc_c_per_w) sp.package.theta_jc_c_per_w = ex.package.theta_jc_c_per_w;
+        if (ex.package.t_j_max_c) sp.package.t_j_max_c = ex.package.t_j_max_c;
+        sp.package.exposed_pins = ex.package.exposed_pins;
         prov_sources.insert("explicit_override");
+    }
+
+    for (const auto& fp : pcb.footprints) {
+        const auto it = by_ref.find(fp.reference);
+        if (it == by_ref.end()) continue;
+        auto& package = it->second.package;
+        if (!package.theta_jb_c_per_w || !package.exposed_pins.empty()) continue;
+        // A pin list cannot distinguish two pads with the same number.
+        // In that case use the individual flags on the physical pads.
+        std::set<std::string> numbers;
+        for (const auto& pad : fp.pads) {
+            if (!numbers.insert(pad.pad_number).second) {
+                package.exposed_pins.clear();
+                break;
+            }
+            if (is_exposed_thermal_pad(pad)) package.exposed_pins.push_back(pad.pad_number);
+        }
     }
 
     for (auto& [ref, inputs] : loads) {
@@ -753,13 +789,17 @@ double compute_net_min_pad_span_um(const Board& board, int net_idx) {
 // Build ThermalPlacementCopperModel from actual routed copper so subsequent thermal
 // re-placement rounds see real tracks/vias/pours instead of an unrouted fill guess.
 ThermalPlacementCopperModel build_placement_copper_model_from_routed(
-    const ThermalDcBoard& routed_tdc) {
+    const ThermalDcBoard& routed_tdc, const PlacementBoard& placement) {
     ThermalPlacementCopperModel cm;
     cm.stackup = routed_tdc.stackup;
     cm.layer_copper_fill_fraction.assign(static_cast<std::size_t>(routed_tdc.stackup.num_layers()), 0.15);
     cm.pours = routed_tdc.pours;
     cm.tracks = routed_tdc.tracks;
     cm.pads = routed_tdc.pads;
+    for (const auto& part : placement.parts) {
+        cm.pad_poses[part.reference] = {{part.x_um, -part.y_um}, part.angle_deg,
+                                        part.side == PlacementSide::Back};
+    }
     cm.vias = routed_tdc.vias;
     cm.fixed_temps = routed_tdc.fixed_temps;
     return cm;
@@ -829,6 +869,19 @@ const char* loop_verdict_name(LoopVerdict verdict) {
         case LoopVerdict::InvalidInput: return "invalid_input";
     }
     return "uncorrectable";
+}
+
+const char* unmet_requirement_kind_name(UnmetRequirementKind kind) {
+    switch (kind) {
+        case UnmetRequirementKind::CopperCurrent: return "copper_current";
+        case UnmetRequirementKind::DrcViolation: return "drc_violation";
+        case UnmetRequirementKind::Floorplan: return "floorplan";
+        case UnmetRequirementKind::PartThermal: return "part_thermal";
+        case UnmetRequirementKind::PlacementLegality: return "placement_legality";
+        case UnmetRequirementKind::ThermalDcSolver: return "thermal_dc_solver";
+        case UnmetRequirementKind::UnroutedConnection: return "unrouted_connection";
+    }
+    return "copper_current";
 }
 
 const char* correction_action_name(CorrectionAction action) {
@@ -901,11 +954,13 @@ PlacerBoard build_placer_board_from_placement(
         else pk.side = PlacerSidePreference::Any;
         if (ko.outline_um.size() >= 3) {
             pk.polygon_um = flip_poly_y(ko.outline_um);
+            for (const auto& ring : ko.cutouts_um) pk.cutouts_um.push_back(flip_poly_y(ring));
         }
         pk.box_um = flip_box_y(ko.bbox_um);
         out.keepouts.push_back(std::move(pk));
     }
 
+    const auto layer_names = pcb.copper_layer_names();
     // Parts (sorted deterministically by reference).
     std::vector<std::size_t> part_order(placement.parts.size());
     for (std::size_t i = 0; i < part_order.size(); ++i) part_order[i] = i;
@@ -917,6 +972,7 @@ PlacerBoard build_placer_board_from_placement(
     });
 
     std::set<std::string> net_names;
+    const auto locked = placement.locked_group_members();
     out.parts.reserve(part_order.size());
     for (std::size_t idx : part_order) {
         const auto& src = placement.parts[idx];
@@ -924,20 +980,23 @@ PlacerBoard build_placer_board_from_placement(
         dst.ref = src.reference;
         dst.footprint = src.footprint;
         dst.value = src.value;
-        if (!src.local_body_um.empty()) {
-            const auto& b = src.local_body_um;
-            dst.local_body_um = src.side == PlacementSide::Back
+        const auto local_box = [&](const Box& b) {
+            return src.side == PlacementSide::Back
                 ? Box{-b.x1, -b.y1, -b.x0, -b.y0} : flip_box_y(b);
-        }
+        };
+        if (!src.local_body_um.empty()) dst.local_body_um = local_box(src.local_body_um);
         dst.sheet_name = src.sheetname;
         dst.group_names = src.group_names;
         dst.local_courtyard_um = compute_local_courtyard_yup(src);
         dst.pos_um = {src.x_um, -src.y_um};
         dst.angle_deg = src.angle_deg;
         dst.side = (src.side == PlacementSide::Back) ? PlacerSide::Back : PlacerSide::Front;
-        dst.locked = src.locked;
+        dst.locked = src.locked || (!src.uuid.empty() && locked.contains(src.uuid));
         dst.allow_side_flip = true;
 
+        // Undo the KiCad pose before taking bounds. This includes pad offsets
+        // and custom primitives, even when the footprint is on the back.
+        const Transform to_local{rotate({-src.x_um, -src.y_um}, src.angle_deg), src.angle_deg};
         dst.pins.reserve(src.pads.size());
         for (const auto& pad : src.pads) {
             if (!pad.has_copper()) continue;
@@ -947,14 +1006,41 @@ PlacerBoard build_placer_board_from_placement(
             const double lx = (src.side == PlacementSide::Back) ? -pad.local_position_um.x
                                                                 : pad.local_position_um.x;
             pin.local_pos_um = {lx, -pad.local_position_um.y};
-            // Pad angles are absolute in the board file. Bound the pad in the local frame.
-            const Vec2 axis = kicad_unrotate_point({1, 0}, pad.rotation_deg - src.angle_deg);
-            const double hx = 0.5 * (std::abs(axis.x) * pad.size_um.x + std::abs(axis.y) * pad.size_um.y);
-            const double hy = 0.5 * (std::abs(axis.y) * pad.size_um.x + std::abs(axis.x) * pad.size_um.y);
-            dst.local_copper_um.add(pin.local_pos_um - Vec2{hx, hy});
-            dst.local_copper_um.add(pin.local_pos_um + Vec2{hx, hy});
+            if (!pad.copper_bounds_complete) dst.copper_bounds_complete = false;
+            for (const auto& shape : pad.copper_shapes_world) {
+                dst.local_copper_um.add(local_box(to_local.apply(shape).bbox()));
+            }
+            if (pad.copper_shapes_world.empty()) {
+                // Pad angles are absolute in the board file. Bound the pad in the local frame.
+                const Vec2 axis = kicad_unrotate_point({1, 0}, pad.rotation_deg - src.angle_deg);
+                const double hx = 0.5 * (std::abs(axis.x) * pad.size_um.x + std::abs(axis.y) * pad.size_um.y);
+                const double hy = 0.5 * (std::abs(axis.y) * pad.size_um.x + std::abs(axis.x) * pad.size_um.y);
+                dst.local_copper_um.add(pin.local_pos_um - Vec2{hx, hy});
+                dst.local_copper_um.add(pin.local_pos_um + Vec2{hx, hy});
+            }
             pin.pad_radius_um = std::max(50.0, 0.5 * std::max(pad.size_um.x, pad.size_um.y));
             pin.through_hole = (pad.pad_type == "thru_hole");
+            pin.drill_um = pad.drill_um;
+            pin.exposed = pad.exposed;
+            pin.pad_side = dst.side;
+            int last = -1;
+            for (const auto& name : pad.copper_layers) {
+                const auto it = std::find(layer_names.begin(), layer_names.end(), name);
+                if (it == layer_names.end()) continue;
+                const int layer = static_cast<int>(it - layer_names.begin());
+                if (pin.layer < 0 || layer < pin.layer) pin.layer = layer;
+                last = std::max(last, layer);
+            }
+            if (last > pin.layer) {
+                pin.top_layer = pin.layer;
+                pin.bot_layer = last;
+            }
+            if (!pad.copper_shapes_world.empty()) {
+                const bool back = dst.side == PlacerSide::Back;
+                Transform local{{}, back ? dst.angle_deg : -dst.angle_deg, back};
+                local.offset = local.apply(dst.pos_um) * -1.0;
+                pin.local_shape_um = local.apply(flip_shape_y(pad.copper_shapes_world.back()));
+            }
             if (!pin.net_name.empty()) net_names.insert(pin.net_name);
             dst.pins.push_back(std::move(pin));
         }
@@ -1019,7 +1105,9 @@ std::vector<PlacementMove> extract_placement_moves(
         m.uuid = orig.uuid;
         m.new_x_um = new_x;
         m.new_y_um = new_y;
-        m.new_angle_deg = pp.angle_deg;
+        // The placer mirrors local X. The KiCad writer mirrors local Y.
+        // A half turn makes both transforms put the same pads on the board.
+        m.new_angle_deg = new_side == orig.side ? pp.angle_deg : std::fmod(pp.angle_deg + 180.0, 360.0);
         m.new_side = new_side;
         moves.push_back(std::move(m));
     }
@@ -1105,7 +1193,8 @@ static Board build_native_board(
     for (const auto& ko : placement.keepouts) {
         if (!ko.forbid_tracks && !ko.forbid_vias && !ko.forbid_pads) continue;
         if (ko.outline_um.size() < 3) continue;
-        const Shape poly = Shape::polygon(flip_poly_y(ko.outline_um));
+        Shape poly = Shape::polygon(flip_poly_y(ko.outline_um));
+        for (const auto& ring : ko.cutouts_um) poly.holes.push_back(Shape::polygon(flip_poly_y(ring)));
         Keepout::Kind kind = Keepout::Kind::All;
         if (ko.forbid_tracks && !ko.forbid_vias && !ko.forbid_pads) kind = Keepout::Kind::Wire;
         else if (!ko.forbid_tracks && ko.forbid_vias && !ko.forbid_pads) kind = Keepout::Kind::Via;
@@ -1282,12 +1371,11 @@ ThermalDcBoard build_thermal_dc_board_from_routed(
 
     // 1. Pads from Board (in consistent Board Y-up coordinates), preserving drill diameters
     // from PlacementBoard so plated through-hole pads conduct between copper layers.
-    std::map<std::pair<std::string, std::string>, double> pad_drill_map;
+    // The native board keeps the footprint order of copper pads, including repeated pins.
+    std::map<std::pair<std::string, std::string>, std::vector<const PlacementPad*>> physical;
     for (const auto& pp : placement.parts) {
-        for (const auto& pad : pp.pads) {
-            if (pad.drill_um > 0.0) {
-                pad_drill_map[{pp.reference, pad.pad_number}] = pad.drill_um;
-            }
+        for (auto it = pp.pads.rbegin(); it != pp.pads.rend(); ++it) {
+            if (it->has_copper()) physical[{pp.reference, it->pad_number}].push_back(&*it);
         }
     }
 
@@ -1319,9 +1407,13 @@ ThermalDcBoard build_thermal_dc_board_from_routed(
         }
         cp.shape_um = p.copper.front().shape;
         cp.center_um = p.pos;
-        if (const auto dit = pad_drill_map.find({p.ref, p.pin}); dit != pad_drill_map.end()) {
-            cp.drill_um = dit->second;
-        } else if (max_l > min_l) {
+        auto& matches = physical[{p.ref, p.pin}];
+        if (!matches.empty()) {
+            cp.exposed = matches.back()->exposed;
+            cp.drill_um = matches.back()->drill_um;
+            matches.pop_back();
+        }
+        if (cp.drill_um <= 0.0 && max_l > min_l) {
             const Box bb = cp.shape_um.bbox();
             const double span = bb.empty() ? 600.0 : std::min(bb.x1 - bb.x0, bb.y1 - bb.y0);
             cp.drill_um = std::max(150.0, std::min(600.0, span * 0.5));
@@ -1404,7 +1496,7 @@ ThermalDcBoard build_thermal_dc_board_from_routed(
 
     std::vector<const ThermalPartSpec*> sorted_specs;
     for (const auto& sp : part_specs) {
-        if (sp.power_specified || sp.power_w > 0.0 || sp.temp_limit_c.has_value()) {
+        if (sp.power_specified || sp.power_w > 0.0 || sp.temp_limit_c || sp.package.theta_jb_c_per_w) {
             sorted_specs.push_back(&sp);
         }
     }
@@ -1420,6 +1512,7 @@ ThermalDcBoard build_thermal_dc_board_from_routed(
         hs.ref = sp->ref;
         hs.layer = (pp.side == PlacementSide::Back) ? bottom_layer : 0;
         hs.power_w = std::max(0.0, sp->power_w);
+        hs.package = sp->package;
 
         Box fp_k = pp.active_courtyard().bbox_um;
         if (fp_k.empty()) {
@@ -2207,7 +2300,7 @@ PreparedPlacement prepare_placement(const KiCadPcb& pcb, const PlacementBoard& p
     // 3. Functional region inference (Item 47) when placement is active.
     if (options.enable_region_inference && (draw || options.placement_mode != PlacementMode::Off)) {
         InferBoard ib = build_infer_board_from_kicad_pcb(pcb, options.design_rules ? &*options.design_rules : nullptr);
-        ib.floorplan = to_infer_floorplan_hint(options.floorplan);
+        ib.floorplan = to_infer_floorplan_hint(options.floorplan, placement);
         // Enrich InferBoard with resolved part powers and net currents.
         std::map<std::string, double> pwr_map;
         for (const auto& power : assumptions.operating_power) {
@@ -2275,6 +2368,8 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
         initial_placement, pcb, rules_ptr, data.regions ? &(*data.regions) : nullptr);
 
     PlacerOptions base_placer_opt = options.placer_options;
+    base_placer_opt.copper_to_edge_um = std::max({base_placer_opt.copper_to_edge_um,
+        br.edge_clearance_um, options.router_options.edge_clearance_um});
     if (options.placement_mode == PlacementMode::Missing) {
         const std::set<std::string> movable_set(cls.movable_refs.begin(), cls.movable_refs.end());
         for (auto& pp : initial_placer_board.parts) {
@@ -2282,7 +2377,7 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
                 pp.locked = true;
             }
         }
-        base_placer_opt.mode = movable_set.empty() ? PlacerMode::Off : PlacerMode::All;
+        base_placer_opt.mode = movable_set.empty() ? PlacerMode::Missing : PlacerMode::All;
     } else {
         base_placer_opt.mode = to_placer_mode(options.placement_mode);
     }
@@ -2317,6 +2412,11 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
         res.placed_pcb_text = pwr.pcb_text;
         const KiCadPcb placed_pcb = read_kicad_pcb(pwr.pcb_text);
         res.kicad_legality = check_placement_legality(extract_placement_board(placed_pcb));
+        // Check only the rules of the user. The inferred region blocks are wishes.
+        if (options.placement_mode != PlacementMode::Off && !options.floorplan.empty()) {
+            res.placer.report.floorplan_rules =
+                check_floorplan_rules(placed_pcb, options.floorplan, rules_ptr, base_placer_opt);
+        }
     } else {
         res.placed_pcb_text = pcb.raw_text;
         res.error = pwr.errors.empty() ? "failed to apply placement moves" : pwr.errors.front();
@@ -2332,6 +2432,16 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
             res.error = res.kicad_legality.violations.front().detail;
         }
     }
+    // A legal placement that breaks a hard rule is not a good result. The board is still written.
+    const auto& floorplan_rules = res.placer.report.floorplan_rules;
+    if (floorplan_rules.hard_rule_broken()) {
+        if (res.ok) {
+            res.error = "hard floorplan rules that are not met: " +
+                        std::to_string(floorplan_rules.count_hard(FloorplanRuleState::NotMet));
+            res.placer.report.error = res.error;
+        }
+        res.ok = res.placer.report.ok = false;
+    }
     return res;
 }
 
@@ -2340,6 +2450,27 @@ PlaceRouteLoopResult run_place_route_verify_loop(
     const PlaceRouteLoopOptions& options) {
     PlaceRouteLoopResult res;
     res.max_rounds = options.max_rounds;
+    if (options.thermal_dc_options.surface_loss) {
+        constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+        auto& a = res.final_thermal_dc.assumptions;
+        a.film_coeff_w_m2k = kNaN;
+        a.film_coeff_top_w_m2k = kNaN;
+        a.film_coeff_bot_w_m2k = kNaN;
+        auto& loss = a.surface_loss.emplace();
+        loss.model = *options.thermal_dc_options.surface_loss;
+        loss.length_m = kNaN;
+        loss.top = {kNaN, kNaN, kNaN};
+        loss.bottom = {kNaN, kNaN, kNaN};
+        loss.rounds = 0;
+        loss.residual_c = kNaN;
+        if (std::isfinite(loss.model.air_speed_m_s) && loss.model.air_speed_m_s > 0.0) {
+            a.forced_air = init_forced_air_report(
+                loss.model.air_speed_m_s,
+                loss.model.air_angle_deg,
+                loss.model.air_channel_height_m,
+                loss.model.convection_mode);
+        }
+    }
 
     // 0. Validate inputs up front.
     if (options.max_rounds < 1) {
@@ -2390,6 +2521,15 @@ PlaceRouteLoopResult run_place_route_verify_loop(
     res.assumptions.ambient_c = options.thermal_materials.ambient_c;
     res.assumptions.film_coeff_w_m2k = options.thermal_materials.film_coeff_w_m2k;
     res.assumptions.placement_film_coeff_w_m2k = options.thermal_placement_options.film_coeff_w_m2k;
+    const bool has_forced_air =
+        (options.thermal_dc_options.surface_loss &&
+         std::isfinite(options.thermal_dc_options.surface_loss->air_speed_m_s) &&
+         options.thermal_dc_options.surface_loss->air_speed_m_s > 0.0) ||
+        (std::isfinite(options.thermal_placement_options.air_speed_m_s) &&
+         options.thermal_placement_options.air_speed_m_s > 0.0);
+    if (has_forced_air) {
+        res.assumptions.airflow = "forced_air_laminar_flat_plate";
+    }
     res.assumptions.default_temp_rise_c = options.current_sizing_config.delta_t_c;
     res.assumptions.via_plating_um = options.thermal_materials.via_plating_um;
 
@@ -2412,6 +2552,8 @@ PlaceRouteLoopResult run_place_route_verify_loop(
         initial_placement, pcb, rules_ptr, region_report ? &(*region_report) : nullptr);
 
     PlacerOptions base_placer_opt = options.placer_options;
+    base_placer_opt.copper_to_edge_um = std::max({base_placer_opt.copper_to_edge_um,
+        br.edge_clearance_um, options.router_options.edge_clearance_um});
     // Under PlacementMode::Missing, lock all non-movable (already on-board or locked) parts
     // and run the placer with PlacerMode::All so the exact initial movable set remains active
     // across global placement, legalization, refinement, and multi-round thermal re-placement.
@@ -2422,7 +2564,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
                 pp.locked = true;
             }
         }
-        base_placer_opt.mode = movable_set.empty() ? PlacerMode::Off : PlacerMode::All;
+        base_placer_opt.mode = movable_set.empty() ? PlacerMode::Missing : PlacerMode::All;
     } else {
         base_placer_opt.mode = to_placer_mode(options.placement_mode);
     }
@@ -2449,7 +2591,8 @@ PlaceRouteLoopResult run_place_route_verify_loop(
                                                  : feas.diagnostics.front().detail;
             for (const auto& d : feas.diagnostics) {
                 res.unmet_requirements.push_back(
-                    {"floorplan", d.block_name, d.detail, 0.0, 0.0, 0.0, "count"});
+                    {unmet_requirement_kind_name(UnmetRequirementKind::Floorplan), d.block_name,
+                     d.detail, 0.0, 0.0, 0.0, "count"});
             }
             return res;
         }
@@ -2462,6 +2605,19 @@ PlaceRouteLoopResult run_place_route_verify_loop(
     ThermalPlacementOptions working_thermal_opt = options.thermal_placement_options;
     working_thermal_opt.ambient_temp_c = options.thermal_materials.ambient_c;
     working_thermal_opt.threads = std::max(1, options.threads);
+    if (working_thermal_opt.max_dielectric_sublayers < 0) {
+        working_thermal_opt.max_dielectric_sublayers = options.thermal_dc_options.max_dielectric_sublayers;
+        working_thermal_opt.dielectric_sublayer_threshold_um = options.thermal_dc_options.dielectric_sublayer_threshold_um;
+    }
+    if (working_thermal_opt.air_speed_m_s == 0.0 &&
+        options.thermal_dc_options.surface_loss &&
+        std::isfinite(options.thermal_dc_options.surface_loss->air_speed_m_s) &&
+        options.thermal_dc_options.surface_loss->air_speed_m_s > 0.0) {
+        working_thermal_opt.air_speed_m_s = options.thermal_dc_options.surface_loss->air_speed_m_s;
+        working_thermal_opt.air_angle_deg = options.thermal_dc_options.surface_loss->air_angle_deg;
+        working_thermal_opt.air_channel_height_m =
+            options.thermal_dc_options.surface_loss->air_channel_height_m;
+    }
 
     ThermalPlacementCopperModel working_copper_model;
     working_copper_model.stackup = ThermalDcStackup::from_kicad_stackup(pcb.stackup, copper_layer_names);
@@ -2530,6 +2686,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
                 working_thermal_opt);
 
             current_placer_board = tpr.board;
+            rec.connectors = tpr.report.placer_report.connectors;
             current_moves = extract_placement_moves(initial_placement, current_placer_board);
 
             // Apply moves losslessly to KiCadPcb and re-extract PlacementBoard so pad shapes
@@ -2542,7 +2699,8 @@ PlaceRouteLoopResult run_place_route_verify_loop(
             } else {
                 const std::string perr =
                     pwr.errors.empty() ? "failed to apply placement moves" : pwr.errors.front();
-                rec.unmet.push_back({"placement_legality", "board", perr, 1.0, 0.0, 1.0, "count"});
+                rec.unmet.push_back({unmet_requirement_kind_name(UnmetRequirementKind::PlacementLegality),
+                                     "board", perr, 1.0, 0.0, 1.0, "count"});
             }
 
             const PlacementLegalityReport kleg = check_placement_legality(current_placement);
@@ -2551,11 +2709,13 @@ PlaceRouteLoopResult run_place_route_verify_loop(
                                                     kleg.violations.size() +
                                                     (pwr.ok ? 0 : 1));
             for (const auto& pv : tpr.report.legality.violations) {
-                rec.unmet.push_back({"placement_legality", pv.part_a.empty() ? "board" : pv.part_a,
+                rec.unmet.push_back({unmet_requirement_kind_name(UnmetRequirementKind::PlacementLegality),
+                                     pv.part_a.empty() ? "board" : pv.part_a,
                                      "placer: " + pv.detail, 1.0, 0.0, 1.0, "count"});
             }
             for (const auto& kv : kleg.violations) {
-                rec.unmet.push_back({"placement_legality", kv.part_ref.empty() ? "board" : kv.part_ref,
+                rec.unmet.push_back({unmet_requirement_kind_name(UnmetRequirementKind::PlacementLegality),
+                                     kv.part_ref.empty() ? "board" : kv.part_ref,
                                      "kicad: " + kv.detail, 1.0, 0.0, 1.0, "count"});
             }
 
@@ -2632,14 +2792,35 @@ PlaceRouteLoopResult run_place_route_verify_loop(
             route_opt.net_currents.clear();
         }
 
-        RouteResult route_res = route_board(router_board, route_opt);
-        if (options.enable_parallel_via_escalation && !escalated_net_required_vias.empty()) {
-            const ParallelViaEscalationResult pvr = escalate_parallel_transition_vias(
-                router_board, route_opt, escalated_net_required_vias, route_res,
+        auto stitch = [&](RouteResult& routed) {
+            if (!options.enable_parallel_via_escalation || escalated_net_required_vias.empty())
+                return ParallelViaEscalationResult{};
+            return escalate_parallel_transition_vias(
+                router_board, route_opt, escalated_net_required_vias, routed,
                 options.max_parallel_vias_per_transition);
-            rec.parallel_vias_added = pvr.vias_added;
-            rec.via_stitched_nets = pvr.stitched_nets;
+        };
+        RouteResult route_res = route_board(router_board, route_opt);
+        ParallelViaEscalationResult pvr = stitch(route_res);
+        if (placement_legal && wants_bypass_reserve(options.decoupling_loops)) {
+            RouterOptions trial_opt = route_opt;
+            trial_opt.live = false;
+            trial_opt.live_view = nullptr;
+            // Without other fixed copper, the router must join the held copper to the other pads.
+            if (router_board.fixed_wires.empty() && router_board.fixed_vias.empty()) trial_opt.incremental = -1;
+            ParallelViaEscalationResult trial_pvr;
+            BypassHooks hooks;
+            hooks.route = [&](const BypassCopper& held, RouteResult& out) {
+                out = route_board(detail::board_with_held(router_board, held), trial_opt);
+                auto error = detail::adopt_held(router_board, held, out);
+                if (error.empty()) trial_pvr = stitch(out);
+                return error;
+            };
+            hooks.keep = [&] { pvr = trial_pvr; };
+            rec.bypass_trials =
+                run_bypass_trials(router_board, route_opt, options.decoupling_loops, route_res, hooks);
         }
+        rec.parallel_vias_added = pvr.vias_added;
+        rec.via_stitched_nets = pvr.stitched_nets;
         const std::vector<Violation> ver_violations = verify_routes(router_board, route_res, route_opt);
 
         rec.connections = route_res.connections;
@@ -2666,7 +2847,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
 
         if (!tdc_report.ok) {
             rec.unmet.push_back({
-                "thermal_dc_solver", "board",
+                unmet_requirement_kind_name(UnmetRequirementKind::ThermalDcSolver), "board",
                 tdc_report.error.empty() ? "coupled thermal-DC solver failed" : tdc_report.error,
                 1.0, 0.0, 1.0, "count",
             });
@@ -2705,6 +2886,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
 
             if (tdc_report.ok) {
                 if (const auto sit = solved_part_map.find(sp->ref); sit != solved_part_map.end()) {
+                    ptc.package = sit->second->package;
                     ptc.solved_temp_c = sit->second->max_temp_c;
                     ptc.solved_rise_c = sit->second->max_rise_c;
                 } else {
@@ -2719,8 +2901,11 @@ PlaceRouteLoopResult run_place_route_verify_loop(
                     failing_part_refs.push_back(sp->ref);
                 }
             }
-            ptc.residual_c =
-                std::isfinite(ptc.solved_rise_c) ? (ptc.solved_rise_c - ptc.predicted_rise_c) : 0.0;
+            // Compare a junction prediction with the junction. The existing
+            // board checks keep their separate footprint temperature.
+            const double rise = ptc.package && ptc.package->junction_rise_c
+                ? *ptc.package->junction_rise_c : ptc.solved_rise_c;
+            ptc.residual_c = std::isfinite(rise) ? (rise - ptc.predicted_rise_c) : 0.0;
 
             if (ptc.predicted_rise_c > rec.max_predicted_rise_c) {
                 rec.max_predicted_rise_c = ptc.predicted_rise_c;
@@ -2749,14 +2934,14 @@ PlaceRouteLoopResult run_place_route_verify_loop(
         if (!rec.placement_legal) {
             bool already_recorded = false;
             for (const auto& u : rec.unmet) {
-                if (u.kind == "placement_legality") {
+                if (u.kind == unmet_requirement_kind_name(UnmetRequirementKind::PlacementLegality)) {
                     already_recorded = true;
                     break;
                 }
             }
             if (!already_recorded) {
                 rec.unmet.push_back({
-                    "placement_legality", "board",
+                    unmet_requirement_kind_name(UnmetRequirementKind::PlacementLegality), "board",
                     "placement has " + std::to_string(rec.placement_violations) + " hard constraint violation(s)",
                     static_cast<double>(rec.placement_violations), 0.0,
                     static_cast<double>(rec.placement_violations), "count",
@@ -2765,7 +2950,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
         }
         if (rec.verifier_violations > 0) {
             rec.unmet.push_back({
-                "drc_violation", "board",
+                unmet_requirement_kind_name(UnmetRequirementKind::DrcViolation), "board",
                 "exact clearance verifier reported " + std::to_string(rec.verifier_violations) + " violation(s)",
                 static_cast<double>(rec.verifier_violations), 0.0,
                 static_cast<double>(rec.verifier_violations), "count",
@@ -2774,7 +2959,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
         if (rec.connections_routed < rec.connections) {
             const int open_cnt = rec.connections - rec.connections_routed;
             rec.unmet.push_back({
-                "unrouted_connection", "board",
+                unmet_requirement_kind_name(UnmetRequirementKind::UnroutedConnection), "board",
                 std::to_string(open_cnt) + " of " + std::to_string(rec.connections) + " connection(s) unrouted",
                 static_cast<double>(open_cnt), 0.0, static_cast<double>(open_cnt), "count",
             });
@@ -2792,7 +2977,8 @@ PlaceRouteLoopResult run_place_route_verify_loop(
                 const double limit =
                     (unit == "A") ? ce.design_current_a : ce.allowed_temp_rise_c;
                 rec.unmet.push_back({
-                    "copper_current", ce.net, ce.failure_reason, actual, limit, shortfall, unit,
+                    unmet_requirement_kind_name(UnmetRequirementKind::CopperCurrent), ce.net,
+                    ce.failure_reason, actual, limit, shortfall, unit,
                 });
             }
         }
@@ -2806,7 +2992,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
                         : ("real-copper thermal solve failed before verifying derating limit " +
                            fmt_num(*pt.temp_limit_c, 2) + " C");
                 rec.unmet.push_back({
-                    "part_thermal", pt.ref, detail,
+                    unmet_requirement_kind_name(UnmetRequirementKind::PartThermal), pt.ref, detail,
                     std::isfinite(pt.solved_temp_c) ? pt.solved_temp_c : 0.0,
                     *pt.temp_limit_c, pt.overshoot_c, "C",
                 });
@@ -2892,7 +3078,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
             // (or placement was illegal) and placement is enabled.
             if (need_replace_thermal && can_replace) {
                 did_replace = true;
-                working_copper_model = build_placement_copper_model_from_routed(tdc_board);
+                working_copper_model = build_placement_copper_model_from_routed(tdc_board, current_placement);
                 working_thermal_opt.thermal_weight =
                     (working_thermal_opt.thermal_weight <= 0.0)
                         ? 2.0
@@ -2998,6 +3184,24 @@ PlaceRouteLoopResult run_place_route_verify_loop(
         res.rounds.push_back(std::move(rec));
     }
 
+    // Check the rules of the user on the last placement. No round sees this result, thus it
+    // does not change the placement or the routing.
+    if (options.placement_mode != PlacementMode::Off && !options.floorplan.empty()) {
+        res.floorplan_rules =
+            check_floorplan_rules(current_pcb, options.floorplan, rules_ptr, base_placer_opt);
+        for (const auto& r : res.floorplan_rules.rules) {
+            if (!r.hard || r.state != FloorplanRuleState::NotMet) continue;
+            const double actual = r.measured.value_or(0.0), limit = r.limit.value_or(0.0);
+            res.unmet_requirements.push_back(
+                {unmet_requirement_kind_name(UnmetRequirementKind::Floorplan), r.subject,
+                 r.rule + ": " + r.reason, actual, limit, actual - limit, r.unit});
+        }
+        if (res.floorplan_rules.hard_rule_broken()) {
+            res.verdict = LoopVerdict::Uncorrectable;
+            res.recommended_exit_code = 1;
+        }
+    }
+
     // 6. Lossless .kicad_pcb write-back with winning poses + winning copper/vias/zones.
     if (options.write_back_pcb && !pcb.raw_text.empty()) {
         std::vector<std::string> write_errors;
@@ -3006,6 +3210,10 @@ PlaceRouteLoopResult run_place_route_verify_loop(
             options.replace_existing_copper, &write_errors);
         if (!write_errors.empty() && res.error.empty()) {
             res.error = write_errors.front();
+        }
+        if (!res.final_pcb_text.empty()) {
+            for (const auto& f : lost_via_protection(pcb, res.final_pcb_text))
+                res.notes.push_back(f.code + ": " + f.message);
         }
     }
 
@@ -3093,7 +3301,14 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
        << (result.assumptions.temperatures_are_simulated ? "true" : "false") << ",";
     os << "\"copper_thickness_source\":\"" << json_escape(result.assumptions.copper_thickness_source) << "\",";
     os << "\"ambient_c\":" << fmt_num(result.assumptions.ambient_c, 2) << ",";
-    os << "\"film_coeff_w_m2k\":" << fmt_num(result.assumptions.film_coeff_w_m2k, 2) << ",";
+    if (const auto& loss = result.final_thermal_dc.assumptions.surface_loss) {
+        os << "\"surface_loss\":" << loss->to_json() << ",";
+    } else {
+        os << "\"film_coeff_w_m2k\":" << fmt_num(result.assumptions.film_coeff_w_m2k, 2) << ",";
+    }
+    if (const auto& fa = result.final_thermal_dc.assumptions.forced_air) {
+        os << "\"forced_air\":" << fa->to_json() << ",";
+    }
     os << "\"placement_film_coeff_w_m2k\":"
        << fmt_num(result.assumptions.placement_film_coeff_w_m2k, 2) << ",";
     os << "\"airflow\":\"" << json_escape(result.assumptions.airflow) << "\",";
@@ -3120,7 +3335,7 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
            << "\"thickness_oz\":" << fmt_num(l.thickness_oz, 3) << ","
            << "\"source\":\"" << thickness_source_name(l.source) << "\"}";
     }
-    os << "]},";
+    os << "],\"validation_comparison\":" << recorded_thermal_validation_summary().to_json() << "},";
 
     // Round-by-round history.
     os << "\"rounds\":[";
@@ -3130,6 +3345,7 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
         os << "{";
         os << "\"round\":" << r.round << ",";
         os << "\"placement_ran\":" << (r.placement_ran ? "true" : "false") << ",";
+        os << "\"connectors\":" << connector_placements_json(r.connectors) << ",";
         os << "\"placement_legal\":" << (r.placement_legal ? "true" : "false") << ",";
         os << "\"placement_violations\":" << r.placement_violations << ",";
         os << "\"hpwl_mm\":" << fmt_num(r.hpwl_mm, 4) << ",";
@@ -3151,6 +3367,7 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
         os << "\"correction_action\":\"" << correction_action_name(r.correction_action) << "\",";
         os << "\"correction_reason\":\"" << json_escape(r.correction_reason) << "\",";
 
+        if (!r.bypass_trials.empty()) os << "\"bypass_trials\":" << format_bypass_trials_json(r.bypass_trials) << ",";
         os << "\"parallel_vias_added\":" << r.parallel_vias_added << ",";
         os << "\"widened_nets\":[";
         for (std::size_t i = 0; i < r.widened_nets.size(); ++i) {
@@ -3219,6 +3436,7 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
                << "\"temp_limit_c\":";
             if (pt.temp_limit_c) os << fmt_num(*pt.temp_limit_c, 2);
             else os << "null";
+            if (pt.package) os << ",\"package\":" << pt.package->to_json();
             os << ",\"overshoot_c\":" << fmt_num(pt.overshoot_c, 3) << ","
                << "\"passed\":" << (pt.passed ? "true" : "false") << ","
                << "\"simulated\":true}";
@@ -3242,6 +3460,19 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
            << "\"unit\":\"" << json_escape(u.unit) << "\"}";
     }
     os << "]";
+
+    if (!result.floorplan_rules.rules.empty())
+        os << ",\"floorplan_rules\":" << result.floorplan_rules.to_json();
+
+    if (!result.notes.empty()) {
+        os << ",\"notes\":[";
+        for (std::size_t i = 0; i < result.notes.size(); ++i)
+            os << (i ? "," : "") << "\"" << json_escape(result.notes[i]) << "\"";
+        os << "]";
+    }
+
+    if (result.final_thermal_dc.analysis)
+        os << ",\"thermal_analysis\":" << result.final_thermal_dc.analysis->to_json();
 
     // Optional baseline comparison.
     if (result.comparison) {

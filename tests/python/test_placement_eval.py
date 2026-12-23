@@ -657,6 +657,18 @@ class ProxyRankInversionAndScoringTests(unittest.TestCase):
             self.assertEqual(rr["kicad_drc_new"], 0)
             self.assertEqual(rr["vias"], 1)
 
+            # KiCad cuts its list short on the routed board: the number of opens is not known.
+            def cut_list(cmd, **kwargs):
+                result = fake_run_hidden(cmd, **kwargs)
+                if cmd[0] == fake_cli:
+                    with open(cmd[cmd.index("--output") + 1], "w", encoding="utf-8") as f:
+                        json.dump({"violations": [], "unconnected_items": [{}] * pe.ns.DRC_UNCONNECTED_CAP}, f)
+                return result
+
+            with mock.patch.object(pe.rt, "run_hidden", side_effect=cut_list):
+                with self.assertRaisesRegex(pe.PlacementEvalError, "cut its list of open connections at 499"):
+                    pe.route_and_verify_pcb(KICAD7_SAMPLE, router=fake_router, kicad_cli=fake_cli)
+
             # Test router non-zero failure path
             def fail_router(cmd, **kwargs):
                 if cmd[0] == fake_cli:

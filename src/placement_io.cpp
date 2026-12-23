@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/placement_io.hpp"
 #include "kr/placement_reuse.hpp"
+#include "kr/thermal_dc.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -183,10 +184,7 @@ std::vector<Vec2> tessellate_arc_3pt(Vec2 start, Vec2 mid, Vec2 end) {
     double sweep = (ccw_sm <= ccw_se + 1e-9) ? ccw_se : -(kTwoPi - ccw_se);
     if (std::abs(sweep) < 1e-9) return {start, end};
 
-    double step_ang = 2.0 * std::acos(std::clamp(1.0 - kArcSagittaUm / r, -1.0, 1.0));
-    if (!(step_ang > 1e-6)) step_ang = kPi / 32.0;
-    int segs = static_cast<int>(std::ceil(std::abs(sweep) / step_ang));
-    segs = std::clamp(segs, 8, 64);
+    const int segs = arc_chord_count(r, sweep, kArcSagittaUm, 8);
 
     std::vector<Vec2> pts;
     pts.reserve(static_cast<std::size_t>(segs) + 1u);
@@ -204,9 +202,7 @@ std::vector<Vec2> tessellate_arc_legacy(Vec2 center, Vec2 arc_start, double swee
     if (!(r > 1e-6) || std::abs(sweep_deg) < 1e-9) return {arc_start};
     const double ang0 = std::atan2(arc_start.y - center.y, arc_start.x - center.x);
     const double sweep = sweep_deg * (kPi / 180.0);
-    double step_ang = 2.0 * std::acos(std::clamp(1.0 - kArcSagittaUm / r, -1.0, 1.0));
-    if (!(step_ang > 1e-6)) step_ang = kPi / 32.0;
-    int segs = std::clamp(static_cast<int>(std::ceil(std::abs(sweep) / step_ang)), 8, 64);
+    const int segs = arc_chord_count(r, sweep, kArcSagittaUm, 8);
     std::vector<Vec2> pts;
     pts.reserve(static_cast<std::size_t>(segs) + 1u);
     for (int i = 0; i <= segs; ++i) {
@@ -218,9 +214,7 @@ std::vector<Vec2> tessellate_arc_legacy(Vec2 center, Vec2 arc_start, double swee
 
 std::vector<Vec2> tessellate_circle(Vec2 center, double radius) {
     if (!(radius > 1e-6)) return {};
-    double step_ang = 2.0 * std::acos(std::clamp(1.0 - kArcSagittaUm / radius, -1.0, 1.0));
-    if (!(step_ang > 1e-6)) step_ang = kPi / 32.0;
-    int segs = std::clamp(static_cast<int>(std::ceil(kTwoPi / step_ang)), 24, 128);
+    const int segs = arc_chord_count(radius, kTwoPi, kArcSagittaUm, 24);
     std::vector<Vec2> pts;
     pts.reserve(static_cast<std::size_t>(segs));
     for (int i = 0; i < segs; ++i) {
@@ -492,7 +486,14 @@ void build_courtyard_from_primitives(const std::vector<std::vector<Vec2>>& open_
     }
 }
 
-std::vector<Shape> extract_pad_copper_shapes(const KiCadPad& kpad, const KiCadSExpr* pad_node) {
+std::vector<Shape> extract_pad_copper_shapes(const KiCadPad& kpad, const KiCadSExpr* pad_node,
+                                             bool& bounds_complete) {
+    // The placement reader uses the nominal rectangle for trapezoids and
+    // does not read layer-specific pad stacks. These cannot set an edge gap.
+    bounds_complete = pad_node && !pad_node->find("padstack") && !pad_node->find("rect_delta") &&
+                      (kpad.pad_shape == "circle" || kpad.pad_shape == "oval" ||
+                       kpad.pad_shape == "rect" || kpad.pad_shape == "roundrect" ||
+                       kpad.pad_shape == "custom") && kpad.size_um.x > 0 && kpad.size_um.y > 0;
     std::vector<Shape> shapes;
     if (kpad.pad_shape == "custom" && pad_node) {
         if (const auto* prims = pad_node->find("primitives")) {
@@ -500,11 +501,18 @@ std::vector<Shape> extract_pad_copper_shapes(const KiCadPad& kpad, const KiCadSE
                 const auto& pn = prims->items[i];
                 if (!pn.is_list) continue;
                 const std::string& ph = pn.head();
+                const auto before = shapes.size();
+                // Only gr_line below includes the stroke in the copper shape.
+                const auto* width = pn.find("width");
+                if (pn.find("stroke") || (ph != "gr_line" && width && width->number_at(1) != 0)) {
+                    bounds_complete = false;
+                }
                 auto to_board = [&](Vec2 lp) -> Vec2 {
                     return kpad.position_um + kicad_rotate_vec(lp, kpad.rotation_deg);
                 };
                 if (ph == "gr_poly") {
                     if (const auto* pts = pn.find("pts")) {
+                        if (pts->find("arc")) bounds_complete = false;
                         std::vector<Vec2> ring;
                         for (std::size_t k = 1; k < pts->size(); ++k) {
                             if (pts->items[k].is_list && pts->items[k].head() == "xy") {
@@ -538,6 +546,7 @@ std::vector<Shape> extract_pad_copper_shapes(const KiCadPad& kpad, const KiCadSE
                         shapes.push_back(Shape::capsule(to_board(s), to_board(e), w_um * 0.5));
                     }
                 }
+                if (shapes.size() == before) bounds_complete = false;
             }
         }
     }
@@ -707,6 +716,31 @@ bool polygons_strictly_overlap(const std::vector<Vec2>& a, const std::vector<Vec
     if (point_strictly_in_polygon(cb, b) && point_strictly_in_polygon(cb, a)) return true;
 
     return false;
+}
+
+// Is the shape in the ring? It can touch the ring.
+bool shape_in_polygon(const Shape& s, const std::vector<Vec2>& ring) {
+    const std::size_t n = ring.size();
+    if (s.kind != Shape::Kind::Polygon) {
+        const Vec2 end = s.kind == Shape::Kind::Circle ? s.a : s.b;
+        if (!point_in_polygon(s.a, ring)) return false;
+        for (std::size_t i = 0; i < n; ++i)
+            if (dist_segment_segment(s.a, end, ring[i], ring[(i + 1) % n]) < s.r - kZeroGap) return false;
+        return true;
+    }
+    const auto in_or_on = [&](Vec2 p) {
+        return point_in_polygon(p, ring) || dist_point_polyline_closed(p, ring) <= kZeroGap;
+    };
+    for (const Vec2& p : ring)
+        if (point_strictly_in_polygon(p, s.pts)) return false;
+    for (std::size_t k = 0; k < s.pts.size(); ++k) {
+        const Vec2 a = s.pts[k];
+        const Vec2 b = s.pts[(k + 1) % s.pts.size()];
+        if (!in_or_on(a) || !in_or_on((a + b) * 0.5)) return false;
+        for (std::size_t i = 0; i < n; ++i)
+            if (segments_properly_cross(a, b, ring[i], ring[(i + 1) % n])) return false;
+    }
+    return true;
 }
 
 bool shapes_strictly_overlap(const Shape& s, const Shape& t) {
@@ -1183,6 +1217,22 @@ bool PlacementBoard::inside_outline(Vec2 p) const {
     return true;
 }
 
+std::set<std::string> PlacementBoard::locked_group_members() const {
+    std::set<std::string> locked;
+    for (const auto& g : groups) {
+        if (g.locked) locked.insert(g.member_uuids.begin(), g.member_uuids.end());
+    }
+    // A group can contain another group.
+    std::size_t count;
+    do {
+        count = locked.size();
+        for (const auto& g : groups) {
+            if (locked.contains(g.uuid)) locked.insert(g.member_uuids.begin(), g.member_uuids.end());
+        }
+    } while (count != locked.size());
+    return locked;
+}
+
 const PlacementPart* PlacementBoard::find_part(std::string_view ref) const {
     for (const auto& p : parts) {
         if (p.reference == ref) return &p;
@@ -1346,6 +1396,7 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
             }
             PlacementPad pp;
             pp.pad_number = kpad.pad_number;
+            pp.exposed = is_exposed_thermal_pad(kpad);
             pp.uuid = kpad.uuid;
             pp.net_name = kpad.net_name;
             pp.net_id = kpad.net_id;
@@ -1358,7 +1409,7 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
             pp.drill_um = kpad.drill_um;
             pp.zone_connect = kpad.zone_connect;
             pp.copper_layers = kpad.copper_layers;
-            pp.copper_shapes_world = extract_pad_copper_shapes(kpad, matched_ast);
+            pp.copper_shapes_world = extract_pad_copper_shapes(kpad, matched_ast, pp.copper_bounds_complete);
             part.pads.push_back(std::move(pp));
         }
 
@@ -1508,19 +1559,10 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
             }
         }
         if (pk.forbid_footprints) pk.is_placement_rule_area = true;
-        if (const auto* poly = item.find("polygon")) {
-            if (const auto* pts = poly->find("pts")) {
-                for (std::size_t k = 1; k < pts->size(); ++k) {
-                    if (pts->items[k].is_list && pts->items[k].head() == "xy") {
-                        Vec2 p;
-                        if (read_xy_um(&pts->items[k], p)) {
-                            pk.bbox_um.add(p);
-                            pk.outline_um.push_back(p);
-                        }
-                    }
-                }
-            }
-        }
+        auto rings = read_zone_rings(item);
+        pk.outline_um = std::move(rings.outline_um);
+        pk.cutouts_um = std::move(rings.cutouts_um);
+        for (const Vec2& p : pk.outline_um) pk.bbox_um.add(p);
         board.keepouts.push_back(std::move(pk));
     }
 
@@ -1528,7 +1570,7 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
 }
 
 PlacementBoard extract_placement_board_from_text(std::string_view pcb_text) {
-    return extract_placement_board(read_kicad_pcb(pcb_text));
+    return extract_placement_board(read_kicad_pcb(pcb_text, UnknownBoardToken::Preserve));
 }
 
 bool is_mounting_hole_placement_pad(const PlacementPart& part,
@@ -1588,6 +1630,7 @@ PlacementClassificationReport classify_placement_parts(const PlacementBoard& boa
 
     report.ok = true;
     report.parts.reserve(board.parts.size());
+    const auto locked = board.locked_group_members();
 
     for (const auto& part : board.parts) {
         PlacementPartClassification entry;
@@ -1660,7 +1703,7 @@ PlacementClassificationReport classify_placement_parts(const PlacementBoard& boa
             }
         }
 
-        if (part.locked) {
+        if (part.locked || (!part.uuid.empty() && locked.contains(part.uuid))) {
             if (geometrically_off_board) {
                 entry.classification = PlacementClass::LockedOffBoard;
                 entry.reason = "locked off board: " + first_off_reason;
@@ -1784,13 +1827,18 @@ PlacementLegalityReport check_placement_legality(const PlacementBoard& board) {
     for (const auto& ko : board.keepouts) {
         if (!ko.forbid_footprints || ko.outline_um.size() < 3) continue;
         const Shape ko_shape = Shape::polygon(ko.outline_um);
+        const auto hits = [&](const Shape& s) {
+            return shapes_strictly_overlap(s, ko_shape) &&
+                   std::none_of(ko.cutouts_um.begin(), ko.cutouts_um.end(),
+                                [&](const auto& ring) { return shape_in_polygon(s, ring); });
+        };
         for (const auto& part : board.parts) {
             if (!ko.applies_to_side(part.side)) continue;
             bool collides = false;
             const auto& cy = part.active_courtyard();
             if (!cy.empty() && !cy.shapes_world.empty()) {
                 for (const auto& s : cy.shapes_world) {
-                    if (shapes_strictly_overlap(s, ko_shape)) {
+                    if (hits(s)) {
                         collides = true;
                         break;
                     }
@@ -1798,7 +1846,7 @@ PlacementLegalityReport check_placement_legality(const PlacementBoard& board) {
             } else if (!part.pads.empty()) {
                 for (const auto& pad : part.pads) {
                     for (const auto& s : pad.copper_shapes_world) {
-                        if (shapes_strictly_overlap(s, ko_shape)) {
+                        if (hits(s)) {
                             collides = true;
                             break;
                         }
@@ -1806,7 +1854,8 @@ PlacementLegalityReport check_placement_legality(const PlacementBoard& board) {
                     if (collides) break;
                 }
             } else {
-                collides = point_strictly_in_polygon({part.x_um, part.y_um}, ko.outline_um);
+                collides = point_strictly_in_polygon({part.x_um, part.y_um}, ko.outline_um) &&
+                           point_in_polygon({part.x_um, part.y_um}, ko.outline_um, ko.cutouts_um);
             }
             if (collides) {
                 report.legal = false;
@@ -1896,7 +1945,7 @@ PlacementWriteResult apply_placement_moves_to_pcb_text(std::string_view pcb_text
 
     KiCadPcb pcb;
     try {
-        pcb = read_kicad_pcb(pcb_text);
+        pcb = read_kicad_pcb(pcb_text, UnknownBoardToken::Preserve);
     } catch (const std::exception& ex) {
         result.ok = false;
         result.errors.push_back(std::string("failed to parse .kicad_pcb: ") + ex.what());
@@ -2088,7 +2137,18 @@ std::string LayoutReuseResult::to_json() const {
     append_json_string_array(out, kept);
     out += ",\"unplaced\":";
     append_json_string_array(out, unplaced);
+    if (!floorplan_rules.rules.empty()) out += ",\"floorplan_rules\":" + floorplan_rules.to_json();
     return out + "}\n";
+}
+
+std::vector<FloorplanChannelArray> extract_channel_arrays(
+    const PlacementBoard& board, const ChannelArrayDiscoverOptions& options) {
+    return discover_channel_arrays(board, options);
+}
+
+std::string serialize_channel_array_floorplan_json(
+    const std::vector<FloorplanChannelArray>& arrays) {
+    return "{\"schema_version\": 1, \"channel_arrays\": " + channel_arrays_to_json(arrays) + "}\n";
 }
 
 }  // namespace kr

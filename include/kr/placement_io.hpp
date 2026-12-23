@@ -16,11 +16,13 @@
 #include <cstddef>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "kr/board.hpp"
+#include "kr/channel_arrays.hpp"
 #include "kr/geometry.hpp"
 #include "kr/operating_power.hpp"
 #include "kr/kicad_pcb.hpp"
@@ -76,6 +78,9 @@ struct PlacementPad {
     std::optional<int> zone_connect;
     std::vector<std::string> copper_layers;
     std::vector<Shape> copper_shapes_world; // world-space copper shape(s)
+    bool copper_bounds_complete = true;
+
+    bool exposed = false;
 
     bool has_copper() const { return !copper_layers.empty() && pad_type != "np_thru_hole"; }
 };
@@ -159,6 +164,7 @@ struct PlacementKeepout {
     bool is_placement_rule_area = false;
     std::string placement_sheetname;
     std::vector<Vec2> outline_um;
+    std::vector<std::vector<Vec2>> cutouts_um;
     Box bbox_um;
 
     bool applies_to_side(PlacementSide side) const;
@@ -183,6 +189,7 @@ struct PlacementBoard {
     bool has_outline() const { return !outlines.empty(); }
     Box outline_bbox() const;
     bool inside_outline(Vec2 p) const;
+    std::set<std::string> locked_group_members() const;
     const PlacementPart* find_part(std::string_view ref) const;
     const PlacementPart* find_part_by_uuid(std::string_view uuid) const;
     std::optional<double> copper_thickness_um(std::string_view layer_name) const;
@@ -287,5 +294,11 @@ struct PlacementWriteResult {
 
 PlacementWriteResult apply_placement_moves_to_pcb_text(std::string_view pcb_text,
                                                        const std::vector<PlacementMove>& moves);
+
+// Opt-in repeated-channel discovery and floorplan JSON bridge for native KiCad boards (item 195).
+std::vector<FloorplanChannelArray> extract_channel_arrays(
+    const PlacementBoard& board, const ChannelArrayDiscoverOptions& options = {});
+std::string serialize_channel_array_floorplan_json(
+    const std::vector<FloorplanChannelArray>& arrays);
 
 }  // namespace kr

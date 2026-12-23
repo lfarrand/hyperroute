@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <iomanip>
 #include <locale>
 #include <map>
@@ -15,7 +16,9 @@
 #include <utility>
 
 #include "kr/thermal_dc.hpp"
+#include "kr/via_current.hpp"
 #include "kr/vmin_signoff.hpp"
+#include "name_hint.hpp"
 #include "strict_json.hpp"
 
 namespace kr {
@@ -30,7 +33,7 @@ void fields(const Value& v, std::initializer_list<std::string_view> allowed) {
     for (const auto& [key, value] : v.obj_val) {
         (void)value;
         if (std::find(allowed.begin(), allowed.end(), key) == allowed.end())
-            throw std::invalid_argument("unknown field " + key);
+            throw UnknownDcField("unknown field " + detail::single_line(key) + detail::key_hint(key, allowed));
     }
 }
 
@@ -69,6 +72,88 @@ double finite_nonneg_number(const Value& v, const char* key) {
     if (!std::isfinite(x) || x < 0.0)
         throw std::invalid_argument(std::string("invalid non-negative ") + key);
     return x;
+}
+
+std::optional<std::int64_t> microvolts(const Value& v, const char* key) {
+    if (!v.obj_val.contains(key)) return std::nullopt;
+    const double x = get(v, key, Kind::Number).num_val;
+    if (x != std::trunc(x) || std::abs(x) > static_cast<double>(kMaxPinMicrovolts))
+        throw std::invalid_argument(std::string(key) + " must be a whole number of microvolts in range");
+    return static_cast<std::int64_t>(x);
+}
+
+template <class E>
+E choice(const Value& v, const char* key, std::initializer_list<E> values, const char* (*text)(E)) {
+    const auto& name = name_of(v, key);
+    for (const E value : values)
+        if (name == text(value)) return value;
+    throw std::invalid_argument(std::string("invalid ") + key + " " + name);
+}
+
+PadRef parse_voltage_pin(const Value& check, const char* key, MicrovoltBounds& bounds) {
+    const auto& v = get(check, key, Kind::Object);
+    fields(v, {"ref", "pin", "min_uv", "max_uv"});
+    bounds = {microvolts(v, "min_uv"), microvolts(v, "max_uv")};
+    return {name_of(v, "ref"), name_of(v, "pin")};
+}
+
+PinVoltageLimit parse_voltage_limit(const Value& check, const char* key) {
+    PinVoltageLimit limit;
+    if (!check.obj_val.contains(key)) return limit;
+    const auto& v = get(check, key, Kind::Object);
+    fields(v, {"uv", "source"});
+    limit.uv = microvolts(v, "uv");
+    if (v.obj_val.contains("source")) limit.source = name_of(v, "source");
+    return limit;
+}
+
+PinDriveSpec parse_drive(const Value& v) {
+    fields(v, {"path", "source", "resistor", "state", "load"});
+    PinDriveSpec drive;
+    if (v.obj_val.contains("path"))
+        drive.path = choice(v, "path", {DrivePath::DirectStrap, DrivePath::PullUp}, drive_path_name);
+    if (v.obj_val.contains("source"))
+        drive.source = parse_pad_ref(get(v, "source", Kind::Object));
+    if (v.obj_val.contains("resistor")) drive.resistor = name_of(v, "resistor");
+    if (v.obj_val.contains("state"))
+        drive.state = choice(v, "state", {DriveState::Unknown, DriveState::Active, DriveState::Inactive},
+                             drive_state_name);
+    if (v.obj_val.contains("load")) {
+        const auto& load = name_of(v, "load");
+        if (load != "included" && load != "unknown")
+            throw std::invalid_argument("invalid load " + load);
+        drive.load_included = load == "included";
+    }
+    return drive;
+}
+
+// Omitted data stays empty. The check then reports `unassessed` with the reason.
+std::vector<PinVoltageCheckSpec> parse_pin_voltage_states(const Value& states) {
+    fields(states, {"startup", "normal", "shutdown"});
+    std::vector<PinVoltageCheckSpec> specs;
+    for (const auto state : {PowerState::Startup, PowerState::Normal, PowerState::Shutdown}) {
+        const char* name = power_state_name(state);
+        if (!states.obj_val.contains(name)) continue;
+        const auto& checks = get(states, name, Kind::Array).arr_val;
+        if (checks.empty()) throw std::invalid_argument(std::string("no pin voltage checks in ") + name);
+        for (const auto& check : checks) {
+            fields(check, {"input", "supply", "reference", "drive", "maximum", "above_supply"});
+            PinVoltageCheckSpec spec;
+            spec.state = state;
+            spec.input = parse_voltage_pin(check, "input", spec.input_bounds);
+            if (check.obj_val.contains("supply"))
+                spec.supply = parse_voltage_pin(check, "supply", spec.supply_bounds);
+            if (check.obj_val.contains("reference"))
+                spec.reference = parse_pad_ref(get(check, "reference", Kind::Object));
+            if (check.obj_val.contains("drive"))
+                spec.drive = parse_drive(get(check, "drive", Kind::Object));
+            spec.maximum = parse_voltage_limit(check, "maximum");
+            spec.above_supply = parse_voltage_limit(check, "above_supply");
+            specs.push_back(std::move(spec));
+        }
+    }
+    if (specs.empty()) throw std::invalid_argument("no states in pin_voltage_states");
+    return specs;
 }
 
 struct ParsedCaseInputs {
@@ -189,6 +274,11 @@ ParsedCaseInputs set_terminals(ThermalDcBoard& board,
             vs.return_terminals.push_back(
                 {name_of(rt, "ref"), name_of(rt, "pin"), get(rt, "current_a", Kind::Number).num_val});
         }
+        parsed.run_vmin_signoff = true;
+    }
+
+    if (c.obj_val.contains("pin_voltage_states")) {
+        vs.pin_voltage_checks = parse_pin_voltage_states(get(c, "pin_voltage_states", Kind::Object));
         parsed.run_vmin_signoff = true;
     }
 
@@ -340,8 +430,9 @@ std::string escape(std::string_view s) {
 }
 
 // Both faces use the same scale. Combine adjacent cells with the same colour.
-void panel(std::ostream& html, const ThermalDcReport& result, int layer, bool thermal,
-           double low, double high) {
+// The current map also shows each via of the case net. A red outline is a via above its limit.
+void panel(std::ostream& html, const ThermalDcReport& result, const ViaCurrentReport& vias,
+           int layer, bool thermal, double low, double high) {
     const auto& grid = result.assumptions;
     const auto& dc = result.dc_results.front();
     const auto& th = result.thermal_result;
@@ -372,12 +463,28 @@ void panel(std::ostream& html, const ThermalDcReport& result, int layer, bool th
                  << begin << ' ' << y << 'h' << x - begin << "v1H" << begin << "Z\"/>";
         }
     }
+    if (!thermal) {
+        for (const auto& row : vias.vias) {
+            const auto& via = row.via;
+            if (layer < via.top_layer || layer > via.bot_layer) continue;
+            const double radius = 0.5 * std::max(via.diameter_um, via.drill_um);
+            html << "<ellipse cx=\"" << (via.pos_um.x - grid.domain_um.x0) / grid.dx_um
+                 << "\" cy=\"" << (via.pos_um.y - grid.domain_um.y0) / grid.dy_um
+                 << "\" rx=\"" << radius / grid.dx_um << "\" ry=\"" << radius / grid.dy_um
+                 << "\" fill=\"none\" stroke=\""
+                 << (row.status == ViaCurrentStatus::AboveLimit ? "#d00000" : "#ffffff")
+                 << "\" vector-effect=\"non-scaling-stroke\"><title>" << escape(via.id) << " · "
+                 << via.current_a << " A · " << via_current_status_text(row.status)
+                 << "</title></ellipse>";
+        }
+    }
     html << "</g></svg></figure>";
 }
 
 void report_case(const ThermalDcBoard& board, const ThermalDcReport& result,
                  const Limits& limits, std::string_view name,
                  const VminCaseSignoffResult* vmin,
+                 const std::vector<ViaCurrentReport>& via_currents,
                  std::ostream& json, std::ostream* html) {
     const auto& dc = result.dc_results.at(0);
     const auto& grid = result.assumptions;
@@ -435,6 +542,7 @@ void report_case(const ThermalDcBoard& board, const ThermalDcReport& result,
     location(peak / plane, x, y);
     json << ",\"peak_temperature\":{\"temp_c\":" << result.max_temp_c;
     location(result.hottest_layer, result.hottest_pos_um.x, result.hottest_pos_um.y);
+    json << ",\"via_currents\":" << format_via_current_list_json(via_currents);
     if (vmin != nullptr) {
         json << ",\"vmin_signoff\":" << format_vmin_signoff_json(*vmin);
     }
@@ -458,11 +566,12 @@ void report_case(const ThermalDcBoard& board, const ThermalDcReport& result,
     for (bool thermal : {false, true}) {
         for (int l = 0; l < grid.num_layers; ++l) {
             if (l != 0 && l != grid.num_layers - 1) continue;
-            panel(*html, result, l, thermal, thermal ? result.min_temp_c : 0,
+            panel(*html, result, via_currents.front(), l, thermal, thermal ? result.min_temp_c : 0,
                   thermal ? result.max_temp_c : maximum);
         }
     }
     *html << "</div>";
+    for (const auto& vias : via_currents) *html << render_via_current_html(vias);
     if (vmin != nullptr) {
         *html << render_vmin_signoff_html(*vmin);
     }
@@ -526,7 +635,7 @@ DcCaseReports simulate_dc_cases(
                    "return_net", "include_return_drop", "return_reference", "return_terminals",
                    "via_wall_um", "ambient_c", "sense_pins", "max_sense_mohm",
                    "sense_current_threshold_a", "via_cluster_pitch_um",
-                   "delta_t_c", "parallel_via_sharing_factor"});
+                   "delta_t_c", "parallel_via_sharing_factor", "pin_voltage_states"});
         const auto& name = name_of(c, "name");
         if (!names.empty()) json << ',';
         if (!names.insert(name).second) throw std::invalid_argument("duplicate case " + name);
@@ -544,9 +653,14 @@ DcCaseReports simulate_dc_cases(
                     copy, parsed.vmin_spec, part_vmin_by_ref, &result);
                 if (!vmin_res->ok) throw std::runtime_error(vmin_res->error);
             }
+            const auto via_currents =
+                vmin_res ? vmin_res->via_currents
+                         : std::vector{check_via_currents(copy.stackup, result.dc_results.at(0))};
             report_case(copy, result, limits, name,
-                        vmin_res ? &(*vmin_res) : nullptr,
+                        vmin_res ? &(*vmin_res) : nullptr, via_currents,
                         json, html ? &page : nullptr);
+        } catch (const UnknownDcField& e) {
+            throw UnknownDcField("case " + name + ": " + e.what());
         } catch (const std::exception& e) {
             throw std::runtime_error("case " + name + ": " + e.what());
         }

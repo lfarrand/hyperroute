@@ -1246,7 +1246,7 @@ void GridRouter::plan_bus_and_guides(RouteResult& res, std::vector<int>& order) 
     res.guide_polylines_applied = 0;
     res.bus_stub_layer_swaps = 0;
 
-    if (opt_.bus_corridors) {
+    if (opt_.bus_corridors || opt_.bus_lane_order_override_active) {
         bus_plan_ = cluster_buses(b_, opt_.bus_options);
         std::vector<int> sig_layers;
         for (int l = 0; l < nl_; ++l) {
@@ -1257,7 +1257,7 @@ void GridRouter::plan_bus_and_guides(RouteResult& res, std::vector<int>& order) 
         }
         for (std::size_t ci = 0; ci < bus_plan_.clusters.size(); ++ci) {
             BusCluster& cl = bus_plan_.clusters[ci];
-            if (opt_.bus_optimize_stub_layers && sig_layers.size() >= 2) {
+            if (opt_.bus_corridors && opt_.bus_optimize_stub_layers && sig_layers.size() >= 2) {
                 optimize_bus_stub_layers(cl, sig_layers);
                 res.bus_stub_layer_swaps += static_cast<int>(cl.stub_layer_swaps.size());
             }
@@ -1276,7 +1276,7 @@ void GridRouter::plan_bus_and_guides(RouteResult& res, std::vector<int>& order) 
                 res.bus_nets_guided += routable_in_cluster;
             }
         }
-        if (res.bus_clusters_planned > 0) {
+        if (res.bus_clusters_planned > 0 && opt_.bus_corridors) {
             note(res, "bus corridors: planned " + std::to_string(res.bus_clusters_planned) + " cluster(s), " +
                           std::to_string(res.bus_nets_guided) + " guided net(s), " +
                           std::to_string(res.bus_stub_layer_swaps) + " stub layer swap(s)");
@@ -1384,14 +1384,17 @@ void GridRouter::plan_bus_and_guides(RouteResult& res, std::vector<int>& order) 
             if (!placed[static_cast<std::size_t>(n)]) reordered.push_back(n);
         }
         order.swap(reordered);
-    } else if (opt_.bus_corridors && !bus_plan_.clusters.empty()) {
+    } else if ((opt_.bus_corridors || opt_.bus_lane_order_override_active) && !bus_plan_.clusters.empty()) {
         std::vector<uint8_t> in_order(plans_.size(), 0);
         for (int n : order) in_order[static_cast<std::size_t>(n)] = 1;
         std::vector<uint8_t> placed(plans_.size(), 0);
         std::vector<int> reordered;
         reordered.reserve(order.size());
         for (const auto& cl : bus_plan_.clusters) {
-            for (std::size_t mi : cl.middle_out_order) {
+            const std::vector<std::size_t> lane_order =
+                opt_.bus_lane_order_override_active ? compute_bus_lane_order(cl, opt_.bus_lane_order)
+                                                    : cl.middle_out_order;
+            for (std::size_t mi : lane_order) {
                 if (mi >= cl.members.size()) continue;
                 const int nid = cl.members[mi].net_id;
                 if (nid >= 0 && static_cast<std::size_t>(nid) < plans_.size() &&
@@ -1405,6 +1408,13 @@ void GridRouter::plan_bus_and_guides(RouteResult& res, std::vector<int>& order) 
             if (!placed[static_cast<std::size_t>(n)]) reordered.push_back(n);
         }
         order.swap(reordered);
+    }
+    // Route switching aggressor nets before quiet sense nets so sense branches see
+    // finalized switching copper deterministically across thread counts.
+    if (policy_.sense_quiet_active) {
+        std::stable_partition(order.begin(), order.end(), [&](int n) {
+            return policy_.is_quiet_aggressor(n) && !policy_.is_sense_tap_net(n) && !policy_.net_has_quiet_rules(n);
+        });
     }
 }
 
@@ -1725,15 +1735,15 @@ bool GridRouter::form_batch(const std::vector<int>& todo, std::vector<char>& tak
                     break;
                 }
         }
-        if (clear && policy_.keep_away_active) {
+        if (clear && (policy_.keep_away_active || policy_.sense_quiet_active)) {
             for (int bn : b.nets) {
-                if (policy_.are_keep_away_partners(todo[k], bn)) {
+                if (policy_.are_keep_away_partners(todo[k], bn) || policy_.are_sense_quiet_partners(todo[k], bn)) {
                     clear = false;
                     break;
                 }
             }
         }
-        if (clear && opt_.bus_corridors && pass_index_ == 0 && !net_bus_ref_.empty()) {
+        if (clear && (opt_.bus_corridors || opt_.bus_serial_pass0) && pass_index_ == 0 && !net_bus_ref_.empty()) {
             const int cid = net_bus_ref_[static_cast<std::size_t>(todo[k])].first;
             if (cid >= 0) {
                 for (int existing : b.nets) {
@@ -1758,19 +1768,31 @@ bool GridRouter::form_batch(const std::vector<int>& todo, std::vector<char>& tak
 std::vector<std::vector<int>> GridRouter::soft_keep_away_groups(const std::vector<int>& nets) const {
     std::vector<std::vector<int>> groups;
     if (nets.empty()) return groups;
-    if (!policy_.keep_away_soft_active) {
+    if (!policy_.keep_away_soft_active && !policy_.sense_quiet_active) {
         groups.push_back(nets);
         return groups;
     }
+    std::vector<int> ordered = nets;
+    if (policy_.sense_quiet_active) {
+        std::stable_partition(ordered.begin(), ordered.end(), [&](int n) {
+            return policy_.is_quiet_aggressor(n) && !policy_.is_sense_tap_net(n) && !policy_.net_has_quiet_rules(n);
+        });
+    }
     std::vector<int> group_of(states_.size(), -1);
     std::vector<char> barred;  // per group: it holds a partner of the net being placed
-    for (int n : nets) {
+    for (int n : ordered) {
         barred.assign(groups.size(), 0);
         if (policy_.net_has_soft_keep_away(n)) {
             // The edges soft_keep_away_penalty follows to another net's NetState.
             for (const auto& edge : policy_.keep_away_adj[static_cast<std::size_t>(n)]) {
                 if (edge.soft_dist_um <= 0.0 || edge.soft_penalty <= 0.0) continue;
                 const int og = group_of[static_cast<std::size_t>(edge.other)];
+                if (og >= 0) barred[static_cast<std::size_t>(og)] = 1;
+            }
+        }
+        if (policy_.sense_quiet_active && static_cast<std::size_t>(n) < policy_.sense_quiet_adj.size()) {
+            for (int other : policy_.sense_quiet_adj[static_cast<std::size_t>(n)]) {
+                const int og = group_of[static_cast<std::size_t>(other)];
                 if (og >= 0) barred[static_cast<std::size_t>(og)] = 1;
             }
         }
@@ -2003,10 +2025,31 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
         constexpr int kWideBatchMinNets = 16;
         if (pass_index_ == 0 || static_cast<int>(todo.size()) >= kWideBatchMinNets) {
             const int waves_n = pass_index_ == 0 ? 1 : std::min(kWideBatchWaves, static_cast<int>(todo.size()));
-            std::vector<std::vector<int>> waves(static_cast<std::size_t>(waves_n));
+            std::vector<std::vector<int>> waves;
             if (waves_n == 1) {
-                waves[0] = todo;
+                if (opt_.bus_serial_pass0 && !net_bus_ref_.empty()) {
+                    // Route bus cluster members sequentially in the candidate lane order so each
+                    // member sees the copper stamped by earlier members of its bus; batch non-bus nets.
+                    std::vector<int> non_bus;
+                    for (int n : todo) {
+                        const std::size_t un = static_cast<std::size_t>(n);
+                        if (un < net_bus_ref_.size() && net_bus_ref_[un].first >= 0) {
+                            if (!non_bus.empty()) {
+                                waves.push_back(std::move(non_bus));
+                                non_bus.clear();
+                            }
+                            waves.push_back({n});
+                        } else {
+                            non_bus.push_back(n);
+                        }
+                    }
+                    if (!non_bus.empty()) waves.push_back(std::move(non_bus));
+                } else {
+                    waves.resize(1);
+                    waves[0] = todo;
+                }
             } else {
+                waves.resize(static_cast<std::size_t>(waves_n));
                 // Co-schedule the top kWideBatchCoPower largest nets together in wave 0 so high-fanout
                 // power nets run concurrently on separate cores rather than stalling consecutive waves.
                 std::vector<uint8_t> pinned0(todo.size(), 0);
@@ -2036,7 +2079,7 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                     waves[static_cast<std::size_t>(w)].push_back(n);
                 }
             }
-            if (policy_.keep_away_soft_active) {  // partners take a wave each (soft_keep_away_groups)
+            if (policy_.keep_away_soft_active || policy_.sense_quiet_active) {  // partners take a wave each (soft_keep_away_groups)
                 std::vector<std::vector<int>> apart;
                 for (const auto& W : waves)
                     for (std::vector<int>& part : soft_keep_away_groups(W)) apart.push_back(std::move(part));
@@ -2055,6 +2098,14 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                     }
                 }
                 if (test_wave_hook_) test_wave_hook_("negotiate", W);
+                // Plan item 209: the wave to record, its frozen state taken before the pool starts.
+                WaveCapture* const cap = opt_.wave_capture;
+                std::vector<WaveLog> wave_logs;
+                std::optional<WaveRecord> wave_rec;
+                if (cap && cap->waves_seen < cap->wave && ++cap->waves_seen == cap->wave) {
+                    wave_rec = wave_state();
+                    wave_logs.resize(W.size());
+                }
                 std::vector<NetState> old_states(W.size());
                 for (std::size_t k = 0; k < W.size(); ++k) old_states[k] = states_[W[k]];
                 const long long e0 = W.size() > 1 ? work_now().expansions : 0;
@@ -2065,8 +2116,10 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                     wcx.clipped = false;
                     wcx.clip_failed = false;
                     mark_own_stamp(wcx, n, old_states[k]);
+                    wcx.wave_log = wave_rec ? &wave_logs[k] : nullptr;
                     if (seeds[k].ok) route_net_from(wcx, n, seeds[k].conns, seeds[k].pads);
                     else route_net(wcx, n);
+                    wcx.wave_log = nullptr;
                     clear_own_stamp(wcx);
                     maybe_recycle_scratch(wcx);
                     wcx.concurrent = false;
@@ -2091,6 +2144,7 @@ void GridRouter::route_pass(const std::vector<int>& todo, bool partial) {
                         W.size(), [&](std::size_t t, std::size_t rk) { run_wave_net(t, disp[rk]); },
                         [&] { return out_of_time(); }, WorkerPool::Deal::Spread, 0);
                 }
+                if (wave_rec) finish_wave_record(*wave_rec, wave_logs);
                 commit_search_tables();
                 std::vector<NetState> new_states(W.size());
                 for (std::size_t k = 0; k < W.size(); ++k) {
@@ -2368,7 +2422,7 @@ bool GridRouter::probe_solo_unroutable(Ctx& cx, int net, int& reachable_conns, l
         joined_any[root] = 1;
         rep_joined[group_rep(root)] = 1;
     } else {
-        std::unordered_map<int, uint8_t> copper_nodes;
+        RouteMap<int, uint8_t> copper_nodes;
         for (const auto& c : st.conns)
             for (int nd : c.nodes) copper_nodes[nd] = 1;
         std::vector<uint8_t> rep_checked(np, 0);
@@ -2880,7 +2934,8 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     for (std::size_t i = 0; i < plans_.size(); ++i)
         if (plans_[i].routable) order.push_back(static_cast<int>(i));
     std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return plans_[a].hpwl < plans_[b].hpwl; });
-    if (opt_.bus_corridors || !opt_.guide_polylines.empty() || !opt_.bus_net_order_override.empty()) {
+    if (opt_.bus_corridors || opt_.bus_lane_order_override_active || !opt_.guide_polylines.empty() ||
+        !opt_.bus_net_order_override.empty()) {
         plan_bus_and_guides(res, order);
     }
     res.nets_to_route = static_cast<int>(order.size());
@@ -2944,7 +2999,8 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
     std::vector<long long> cum_neg_exp;
     std::vector<std::size_t> best_history;
     for (; !live_stopped && iter < std::max(1, opt_.max_iterations) && !todo.empty(); ++iter) {
-        pres_ = (iter == 0) ? ((opt_.bus_corridors && res.bus_clusters_planned > 0) ? 0.5f : 0.0f) : pres;
+        const bool bus_ordered_pass0 = (opt_.bus_corridors || opt_.bus_serial_pass0) && res.bus_clusters_planned > 0;
+        pres_ = (iter == 0) ? (bus_ordered_pass0 ? 0.5f : 0.0f) : pres;
         hard_ = false;
         soft_margin_on_ = cv.soft_margin;
         phase("negotiate " + std::to_string(iter + 1));
@@ -3050,7 +3106,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
            << std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start_).count() << " s)";
         log(ss.str());
         progress("negotiate", iter + 1, static_cast<int>(next.size()));
-        live_publish("negotiate", iter + 1, static_cast<int>(next.size()));
+        live_publish(res, "negotiate", iter + 1, static_cast<int>(next.size()));
         last_conflicts = next.size();
         long long pass_routed = total_routed();
         // Retain the best completed pass whenever cooperative cancellation (SIGINT/SIGTERM/--cancel-file),
@@ -3207,6 +3263,13 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
         const double growth =
             (cv.two_phase && slow_phase) || rolled_back_this_pass ? std::sqrt(opt_.pres_growth) : opt_.pres_growth;
         pres = std::min(pres * static_cast<float>(growth), 1e9f);
+        if (opt_.pass_expansions_budget > 0 && expansions >= opt_.pass_expansions_budget && !todo.empty()) {
+            res.pass_budget_stopped = true;
+            note(res, "negotiation stopped after " + std::to_string(iter + 1) +
+                          " passes at the lane-order expansion limit");
+            ++iter;
+            break;
+        }
         if (check_live_stop()) {
             ++iter;
             break;
@@ -3282,7 +3345,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
         (void)check_live_stop();
     }
     check_maps();
-    live_publish("endgame");
+    live_publish(res, "endgame");
 
     // Rip-up repair: an incomplete net takes its least-conflicting path through the nets in
     // its way, which are then rerouted around it. Kept only if the board routes more
@@ -3300,7 +3363,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
             std::to_string(repair_attempts_) + " attempts, " + std::to_string(repair_reroutes_) + " reroutes, " +
             std::to_string(repair_locked_rejects_) + " crossed a locked net, " + std::to_string(repair_many_rejects_) +
             " too many blockers, " + std::to_string(std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start_).count()) + " s");
-        live_publish("repair", round + 1);
+        live_publish(res, "repair", round + 1);
         if (gained > 0) maybe_checkpoint("repair", round + 1);
         if (check_live_stop() || gained == 0) break;
     }
@@ -3369,7 +3432,7 @@ void GridRouter::negotiate(RouteResult& res, long long test_budget) {
                 }
             }
             (void)check_live_stop();
-            live_publish("cleanup");
+            live_publish(res, "cleanup");
         }
     }
     if (opt_.via_renegotiate && !check_live_stop()) {

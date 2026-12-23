@@ -33,9 +33,13 @@ from collections import Counter
 from decimal import Decimal
 from itertools import zip_longest
 from pathlib import Path
+from typing import Optional
 from concurrent.futures import ThreadPoolExecutor, wait
 import contextlib
+import dataclasses
+import hashlib
 import json
+import math
 import os
 import queue
 import re
@@ -301,7 +305,7 @@ def run_hidden(cmd, input=None, capture_output=False, timeout=None, check=False,
         return done
 
 
-def run_tree(cmd, timeout, grace=5.0):
+def run_tree(cmd, timeout, grace=5.0, env=None, cwd=None):
     """Run cmd in its own process group; on timeout kill the whole tree (router included).
 
     On POSIX the group first gets SIGTERM and `grace` seconds to clean up (a nested run_tree in
@@ -309,6 +313,10 @@ def run_tree(cmd, timeout, grace=5.0):
     Returns (returncode, stdout, stderr), with returncode None on timeout.
     """
     kwargs = {"stdout": subprocess.PIPE, "stderr": subprocess.PIPE, "text": True}
+    if env is not None:
+        kwargs["env"] = env
+    if cwd is not None:
+        kwargs["cwd"] = cwd
     if os.name == "nt":
         with windows_job_process(cmd, **kwargs) as (proc, terminate):
             try:
@@ -365,13 +373,16 @@ def copy_project_rules(board_path, dest_board_path):
             shutil.copyfile(src_stem + ext, dst_stem + ext)
 
 
-_NO_SWIG = None  # None = auto (KR_NO_SWIG env var, else pcbnew if importable, else SWIG-free fallback)
+@dataclasses.dataclass(frozen=True)
+class BoardReader:
+    """One caller's choice of board reader. Each caller makes its own, so no choice outlives it.
 
+    `no_swig` is True for the SWIG-free reader and False for `pcbnew`. None selects from the
+    KR_NO_SWIG environment variable, and then from whether `pcbnew` can be imported. A function
+    that gets no reader uses that automatic selection.
+    """
 
-def set_no_swig(enabled):
-    """Explicitly select (True/False) or reset to auto (None) the SWIG-free backend."""
-    global _NO_SWIG
-    _NO_SWIG = None if enabled is None else bool(enabled)
+    no_swig: Optional[bool] = None
 
 
 def _pcbnew():
@@ -394,20 +405,28 @@ def _noswig():
     return kicad_noswig
 
 
-def use_no_swig():
-    """True when the SWIG-free (pure-Python + kicad-cli) backend should be used.
-
-    Honours explicit `--no-swig` (`set_no_swig(True)`) or `KR_NO_SWIG=1` (never importing
-    `pcbnew`), forces SWIG on `KR_NO_SWIG=0` / `set_no_swig(False)`, and otherwise uses
-    `pcbnew` when importable with automatic SWIG-free fallback when `pcbnew` is absent.
-    """
-    if _NO_SWIG is not None:
-        return _NO_SWIG
+def no_swig_requested(reader=None):
+    """Return the explicit backend choice, or None for automatic detection without a probe."""
+    if reader is not None and reader.no_swig is not None:
+        return reader.no_swig
     env = os.environ.get("KR_NO_SWIG", "").strip().lower()
     if env in ("1", "true", "yes", "on"):
         return True
     if env in ("0", "false", "no", "off"):
         return False
+    return None
+
+
+def use_no_swig(reader=None):
+    """True when the SWIG-free (pure-Python + kicad-cli) backend should be used.
+
+    Honours the caller's `BoardReader`, then `KR_NO_SWIG=1` (never importing `pcbnew`) or
+    `KR_NO_SWIG=0` (forcing SWIG), and otherwise uses `pcbnew` when importable with automatic
+    SWIG-free fallback when `pcbnew` is absent.
+    """
+    requested = no_swig_requested(reader)
+    if requested is not None:
+        return requested
     try:
         _pcbnew()
         return False
@@ -418,7 +437,8 @@ def use_no_swig():
 def strip_for_routing(pcbnew, board, keep_pours=False, keep_tracks=False):
     """Get a loaded board ready for DSN export; returns the nets of kept copper pours.
 
-    Tracks and vias are deleted unless keep_tracks. Rule areas that restrict neither tracks
+    Unless keep_tracks is set, remove tracks, vias, teardrops, board shapes on copper nets
+    and old pour fills. Keep the outlines of requested pours. Rule areas that restrict neither tracks
     nor vias (e.g. placement areas) are deleted, because KiCad's DSN export writes every rule
     area as a routing keepout regardless of its "do not allow" flags. Copper pours are deleted,
     or with keep_pours kept and their nets returned so they can be left to the pour. Copper and
@@ -427,12 +447,21 @@ def strip_for_routing(pcbnew, board, keep_pours=False, keep_tracks=False):
     if not keep_tracks:
         for item in list(board.GetTracks()):
             board.Delete(item)
+        for item in list(board.GetDrawings()):
+            if (isinstance(item, pcbnew.PCB_SHAPE) and pcbnew.IsCopperLayer(item.GetLayer())
+                    and item.GetNetname()):
+                board.Delete(item)
     pour_nets = []
     for zone in list(board.Zones()):
         if zone.GetIsRuleArea():
             if not (zone.GetDoNotAllowTracks() or zone.GetDoNotAllowVias()):
                 board.Delete(zone)
+        elif zone.IsTeardropArea():
+            if not keep_tracks:
+                board.Delete(zone)
         elif keep_pours and zone.GetNetname():
+            if not keep_tracks:
+                zone.UnFill()
             if zone.GetNetname() not in pour_nets:
                 pour_nets.append(zone.GetNetname())
         else:
@@ -441,8 +470,28 @@ def strip_for_routing(pcbnew, board, keep_pours=False, keep_tracks=False):
     return pour_nets
 
 
-def pad_clearance_constants(pcbnew, board):
+def _land_covers_hole(pcbnew, pad, layers, margin_nm):
+    """True if the land on every copper layer reaches at least margin_nm past the pad's hole."""
+    drill = pad.GetDrillSize()
+    for layer in layers:
+        if not pad.CanFlashLayer(layer) or pad.GetShape(layer) not in (
+                pcbnew.PAD_SHAPE_CIRCLE, pcbnew.PAD_SHAPE_RECTANGLE, pcbnew.PAD_SHAPE_OVAL,
+                pcbnew.PAD_SHAPE_ROUNDRECT):
+            return False
+        size, offset = pad.GetSize(layer), pad.GetOffset(layer)
+        ring = min(size.x - drill.x, size.y - drill.y) / 2 - math.hypot(offset.x, offset.y)
+        if ring < margin_nm:
+            return False
+    return True
+
+
+def pad_clearance_constants(pcbnew, board, hole_clearance_um=0.0):
     """Standard Specctra parser constants, one per physical pad with a positive local floor.
+
+    KiCad's DSN has the land of a pad but not its hole. A pad without a local floor therefore
+    gets a record of its hole only, with the hole clearance as the floor, when copper that is
+    legal against the land can be too close to the hole (plan item 231). hole_clearance_um is
+    the project's hole clearance with its custom rules; the board's own setting also counts.
 
     Payload coordinates are in KiCad's DSN units (um, y up). The net is UTF-8 hex so even
     spaces and quotes survive the outer DSN string. Layer ordinals follow the copper stack.
@@ -455,13 +504,19 @@ def pad_clearance_constants(pcbnew, board):
         return um(v.x) + " " + um(-v.y)
 
     layers = list(board.GetEnabledLayers().CuStack())
+    ds = board.GetDesignSettings()
+    hole_floor = max(ds.m_HoleClearance, int(round(hole_clearance_um * 1000)))
+    hole_margin = hole_floor - _copper_floor(ds)
     records = []
     for pad in board.GetPads():
         floor = pad.GetLocalClearance()
-        if floor is None or floor <= 0:
-            continue
+        hole_only = floor is None or floor <= 0
+        if hole_only:
+            if hole_floor <= 0 or not pad.HasHole() or _land_covers_hole(pcbnew, pad, layers, hole_margin):
+                continue
+            floor = hole_floor
         shapes = []
-        for index, layer in enumerate(layers):
+        for index, layer in enumerate([] if hole_only else layers):
             # A same-net route can flash a previously unused PTH land. Reserve the
             # possible land for foreign copper without changing KiCad's padstack.
             if not pad.CanFlashLayer(layer):
@@ -489,13 +544,19 @@ def pad_clearance_constants(pcbnew, board):
     return sorted(records)
 
 
-def export_dsn(pcbnew, board, dsn):
+def _project_hole_clearance_um(board_path):
+    """The --hole-clearance-um value of the board's project, or 0 when it has none."""
+    args = project_rules(board_path)
+    return float(args[args.index("--hole-clearance-um") + 1]) if "--hole-clearance-um" in args else 0.0
+
+
+def export_dsn(pcbnew, board, dsn, hole_clearance_um=0.0):
     """Export a DSN with partial rule areas (tracks only, or vias only) written as
     wire_keepout/via_keepout and graphic keepouts written with real polygon outlines and
     mask-clearance rules instead of KiCad's unnamed blanket keepouts. Removes those rule areas
     from `board`, so save any copy that should keep them first."""
     partial = partial_rule_area_keepouts(pcbnew, board)
-    pad_floors = pad_clearance_constants(pcbnew, board)
+    pad_floors = pad_clearance_constants(pcbnew, board, hole_clearance_um)
     graphics = graphic_keepout_dsn_lines(pcbnew, board)
     if not pcbnew.ExportSpecctraDSN(board, dsn):
         raise SystemExit("ExportSpecctraDSN failed")
@@ -513,15 +574,36 @@ def export_dsn(pcbnew, board, dsn):
             f.write(inject_structure(text, extra))
 
 
-def prepare(board_path, outdir, keep_pours=False):
-    if use_no_swig():
+@contextlib.contextmanager
+def seeded_uuids(pcbnew, *paths):
+    """KiCad gives each new item a random UUID. Seed it from the bytes of the input files, so that the
+    same inputs give the same board bytes. Other inputs must not give the same UUIDs:
+    violation_signature() uses them as identity. Random UUIDs start again at the end."""
+    seed = hashlib.sha256("".join(str(file_sha256(p)) for p in paths).encode()).digest()
+    pcbnew.KIID.SeedGenerator(int.from_bytes(seed[:4], "big"))
+    try:
+        yield
+    finally:
+        pcbnew.KIID.SeedGenerator(int.from_bytes(os.urandom(4), "big"))
+
+
+def prepare(board_path, outdir, keep_pours=False, reader=None):
+    if use_no_swig(reader):
         return _noswig().prepare(board_path, outdir, keep_pours=keep_pours,
-                                 same_file_fn=same_file, copy_rules_fn=copy_project_rules)
+                                 same_file_fn=same_file, copy_rules_fn=copy_project_rules,
+                                 hole_clearance_um=_project_hole_clearance_um(board_path))
     pcbnew = _pcbnew()
     os.makedirs(outdir, exist_ok=True)
     name = os.path.splitext(os.path.basename(board_path))[0]
-    board = pcbnew.LoadBoard(board_path)
-    pour_nets = strip_for_routing(pcbnew, board, keep_pours=keep_pours)
+    with seeded_uuids(pcbnew, board_path):  # for the temporary keepouts and items without a UUID
+        board = pcbnew.LoadBoard(board_path)
+        # KiCad saves footprints in the order of their UUIDs. For equal UUIDs, it uses the memory address.
+        used = set()
+        for footprint in board.GetFootprints():
+            while footprint.m_Uuid.AsString() in used:
+                footprint.ResetUuid()
+            used.add(footprint.m_Uuid.AsString())
+        pour_nets = strip_for_routing(pcbnew, board, keep_pours=keep_pours)
     stripped = os.path.join(outdir, name + ".kicad_pcb")
     dsn = os.path.join(outdir, name + ".dsn")
     for out in (stripped, dsn):
@@ -531,7 +613,7 @@ def prepare(board_path, outdir, keep_pours=False):
     # only, or vias only) as wire_keepout/via_keepout instead of KiCad's blanket keepout.
     if not pcbnew.SaveBoard(stripped, board):
         raise SystemExit("SaveBoard failed")
-    export_dsn(pcbnew, board, dsn)
+    export_dsn(pcbnew, board, dsn, _project_hole_clearance_um(board_path))
     # Bring the project's design rules along so DRC judges with the right settings.
     copy_project_rules(board_path, stripped)
     if keep_pours:
@@ -539,25 +621,70 @@ def prepare(board_path, outdir, keep_pours=False):
     return stripped, dsn
 
 
-def export_for_routing(board_path, dsn, keep_pours=True):
+def export_for_routing(board_path, dsn, keep_pours=True, reader=None):
     """Export a DSN for routing the saved board at board_path as it stands: existing tracks
     stay (the router keeps them), pours are kept if keep_pours, graphics become keepouts.
     Works on a copy loaded from disk; board_path isn't touched. Returns the pour nets."""
-    if use_no_swig():
-        return _noswig().export_for_routing(board_path, dsn, keep_pours=keep_pours, same_file_fn=same_file)
+    if use_no_swig(reader):
+        return _noswig().export_for_routing(board_path, dsn, keep_pours=keep_pours, same_file_fn=same_file,
+                                            hole_clearance_um=_project_hole_clearance_um(board_path))
     pcbnew = _pcbnew()
     if same_file(dsn, board_path):
         raise SystemExit("refusing to overwrite the input board")
     board = pcbnew.LoadBoard(board_path)
     pour_nets = strip_for_routing(pcbnew, board, keep_pours=keep_pours, keep_tracks=True)
-    export_dsn(pcbnew, board, dsn)
+    export_dsn(pcbnew, board, dsn, _project_hole_clearance_um(board_path))
     return pour_nets
+
+
+# The IPC-4761 protection modes of a via, and the board setting that each one can take.
+VIA_PROTECTION = (("FrontTenting", "m_TentViasFront"), ("BackTenting", "m_TentViasBack"),
+                  ("FrontCovering", "m_CoverViasFront"), ("BackCovering", "m_CoverViasBack"),
+                  ("FrontPlugging", "m_PlugViasFront"), ("BackPlugging", "m_PlugViasBack"),
+                  ("Capping", "m_CapVias"), ("Filling", "m_FillVias"))
+
+
+def import_session(pcbnew, board, ses):
+    """Import a Specctra session. KiCad replaces every unlocked via and drops its protection type,
+    so give the type back to the via at the same net, place and layers. Report each other loss.
+    Returns False if KiCad refuses the session."""
+    def vias():
+        return [t for t in board.GetTracks() if t.Type() == pcbnew.PCB_VIA_T]
+
+    def key(via):
+        return via.GetNetname(), via.TopLayer(), via.BottomLayer()
+
+    before = []
+    for via in vias():
+        modes = [getattr(via, f"Get{name}Mode")() for name, _ in VIA_PROTECTION]
+        if any(modes):  # 0 = from board, 1 = yes, 2 = no
+            before.append((key(via), via.GetPosition().x, via.GetPosition().y, modes))
+    if not pcbnew.ImportSpecctraSES(board, ses):
+        return False
+    if not before:
+        return True
+    after = {}
+    for via in vias():
+        after.setdefault(key(via), []).append(via)
+    design = board.GetDesignSettings()
+    lost = []
+    for place, x, y, modes in before:
+        via = next((v for v in after.get(place, ())
+                    if abs(v.GetPosition().x - x) <= 1000 and abs(v.GetPosition().y - y) <= 1000), None)
+        if via is not None:
+            for (name, _), mode in zip(VIA_PROTECTION, modes):
+                getattr(via, f"Set{name}Mode")(mode)
+        elif any(mode and (mode == 1) != bool(getattr(design, field))
+                 for (_, field), mode in zip(VIA_PROTECTION, modes)):
+            lost.append((place[0], x, y))
+    _noswig().warn_lost_vias(lost)
+    return True
 
 
 def apply_session(pcbnew, board, ses, refill=True):
     """Import a Specctra session into `board` (which may be the board open in the editor),
     drop any temporary keepouts, and refill the copper pours."""
-    if not pcbnew.ImportSpecctraSES(board, ses):
+    if not import_session(pcbnew, board, ses):
         raise RuntimeError("ImportSpecctraSES failed")
     for zone in list(board.Zones()):
         if _temporary_graphic_zone(zone):
@@ -644,6 +771,8 @@ def route_live(board, board_path, router, workdir, router_args=(), keep_pours=Tr
     cancel_file stops the router early (keeping what it has routed). Returns (exit code,
     router report dict or None, stderr text). The report gains "rule_notes": the project's
     custom rules that could not be passed to the router (KiCad's DRC still checks them)."""
+    if no_swig_requested():
+        raise RuntimeError("route_live requires pcbnew to change the open board. Use the file-based harness instead.")
     pcbnew = _pcbnew()
     os.makedirs(workdir, exist_ok=True)
     name = os.path.splitext(os.path.basename(board_path))[0]
@@ -836,26 +965,45 @@ def _strip_parens(t):
 
 
 def _condition_targets(cond):
-    """For one rule condition: a list (one per top-level || alternative) of (kind, name)
-    selectors, where kind is 'class' or 'net' and the alternative only applies to items so
-    selected (a positive selector in a conjunction restricts it); or None when some
-    alternative selects nothing we can name, so it might apply to any net."""
-    alts = []
+    """Find one positive net or class restriction per alternative. A parenthesized
+    union in a conjunction works only if every member names a target."""
+    targets = []
     for alt in _split_top(_strip_parens(cond), "||"):
-        picked = None
-        for t in _split_top(_strip_parens(alt), "&&"):
-            m = _SELECTOR.match(_strip_parens(t))
-            if not m or _strip_parens(t).startswith("!"):
-                continue
-            if m.group(1) == "NetName":
-                picked = ("net", m.group(2))
+        terms = [_strip_parens(t) for t in _split_top(_strip_parens(alt), "&&")]
+        # Keep the existing single selector when one is available.
+        for term in sorted(terms, key=lambda t: "||" in t):
+            group = []
+            for part in _split_top(term, "||"):
+                selector = _strip_parens(part)
+                m = _SELECTOR.match(selector)
+                if not m or selector.startswith("!"):
+                    break
+                if m.group(1) == "NetName":
+                    group.append(("net", m.group(2)))
+                else:
+                    group.append(("class", m.group(2) if m.group(2) is not None else m.group(3)))
             else:
-                picked = ("class", m.group(2) if m.group(2) is not None else m.group(3))
-            break
-        if picked is None:
+                targets.extend(group)
+                break
+        else:
             return None
-        alts.append(picked)
-    return alts
+    return targets
+
+
+def _plated_to_track(cond):
+    """A plated object (optionally also an NPTH) opposite a track, in either order."""
+    terms = [_strip_parens(t) for t in _split_top(_strip_parens(cond), "&&")]
+    if len(terms) != 2:
+        return False
+    for track, holes in (terms, terms[::-1]):
+        match = re.fullmatch(r"([AB])\.Type\s*==\s*'(?i:track)'", track)
+        if match:
+            other = "B" if match[1] == "A" else "A"
+            parts = {_strip_parens(t) for t in _split_top(holes, "||")}
+            return (other + ".isPlated()" in parts and
+                    all(t == other + ".isPlated()" or
+                        re.fullmatch(other + r"\.Pad_Type\s*==\s*'NPTH, mechanical'", t) for t in parts))
+    return False
 
 
 def custom_rule_floors(dru_path):
@@ -863,7 +1011,8 @@ def custom_rule_floors(dru_path):
     the rules left out. Translated, as floors that only ever tighten the routing:
       * clearance and track_width minimums whose condition selects a net class or net (in every
         || alternative) -> --class-/--net-clearance-um and --class-/--net-width-um;
-      * unconditional clearance, hole_clearance and edge_clearance minimums -> the board-wide
+      * selected creepage minimums -> conservative clearance floors, with a note for KiCad;
+      * plated-to-track clearance and hole clearance, and unconditional board minimums -> board-wide
         options (largest wins).
     A rule restricted to some layers is applied on all of them (stricter, never looser).
     Anything else is reported, not guessed at: KiCad's DRC still checks it after routing."""
@@ -889,6 +1038,11 @@ def custom_rule_floors(dru_path):
             mins = [dru_length_um(v[1]) for v in con[2:]
                     if isinstance(v, list) and len(v) > 1 and v[0] == "min" and isinstance(v[1], str)]
             value = mins[0] if mins and mins[0] is not None else None
+            if kind == "creepage" and value is not None and value > 0 and cond and _condition_targets(cond):
+                # A straight-line floor on every layer can exclude valid paths around slots.
+                # KiCad must still measure the actual surface path after session import.
+                notes.append("rule '%s': creepage uses a clearance floor. KiCad still checks creepage" % name)
+                kind = "clearance"
             if kind not in ("clearance", "track_width", "hole_clearance", "edge_clearance", "hole_to_hole"):
                 if isinstance(kind, str) and kind not in DRU_NOT_ROUTING:
                     notes.append("rule '%s': %s is not applied by the router; KiCad's DRC still checks it" % (name, kind))
@@ -896,7 +1050,8 @@ def custom_rule_floors(dru_path):
             if value is None or value <= 0:
                 notes.append("rule '%s': %s has no minimum; not applied" % (name, kind))
                 continue
-            if cond is None or not cond.strip():
+            # The DSN interface has no separate track-to-plated-object minimum.
+            if not cond or not cond.strip() or (kind in ("clearance", "hole_clearance") and _plated_to_track(cond)):
                 opt = {"clearance": "--min-clearance-um", "hole_clearance": "--hole-clearance-um",
                        "edge_clearance": "--edge-clearance-um", "hole_to_hole": "--hole-to-hole-um"}.get(kind)
                 if opt is None:
@@ -1104,6 +1259,60 @@ def _mask_has_nearby_fixed_copper(pcbnew, mask, mask_layer, cu_layer, copper, cl
     return False
 
 
+def _copper_floor(ds):
+    """The smallest copper clearance (nm) that any two nets of the board can have."""
+    return max(ds.m_MinClearance, ds.GetSmallestClearanceValue())
+
+
+def _via_mask_reach(pcbnew, ds, cu_layer, expansion, reach):
+    """Gap (nm) from a mask aperture's copper outline to a via: a via that is not tented also
+    has an aperture on this face, and the two apertures must not join."""
+    if ds.m_TentViasFront if cu_layer == pcbnew.F_Cu else ds.m_TentViasBack:
+        return reach
+    return max(reach, max(ds.m_SolderMaskMinWidth, ds.m_SolderMaskToCopperClearance)
+               + expansion + ds.m_SolderMaskExpansion)
+
+
+def _pad_mask_keepouts(pcbnew, board, mask_to_cu):
+    """Mask openings of pads that expose more than the copper clearance keeps free.
+
+    KiCad reports a mask bridge when an opening shows copper of two nets. The pad's own copper
+    is in the opening, so only the pad's net can enter it. Most openings are smaller than the
+    copper clearance around the pad and need no keepout."""
+    ds = board.GetDesignSettings()
+    entries = []
+    for fp in board.GetFootprints():
+        if fp.AllowSolderMaskBridges():
+            continue
+        for pad in fp.Pads():
+            on = pad.GetLayerSet().Seq()
+            floor = max(_copper_floor(ds), pad.GetLocalClearance() or 0)
+            for mask_layer, cu_layer in mask_to_cu.items():
+                if mask_layer not in on or not pad.CanFlashLayer(cu_layer):
+                    continue
+                size, drill = pad.GetSize(cu_layer), pad.GetDrillSize()
+                if pad.GetAttribute() == pcbnew.PAD_ATTRIB_NPTH and size.x <= drill.x and size.y <= drill.y:
+                    continue  # a bare hole shows no copper
+                expansion = pad.GetSolderMaskExpansion(cu_layer)
+                reach = max(0, ds.m_SolderMaskToCopperClearance + expansion)
+                via_reach = _via_mask_reach(pcbnew, ds, cu_layer, expansion, reach)
+                if via_reach <= floor:
+                    continue
+                entries.append({
+                    "layer": cu_layer,
+                    "layer_name": board.GetLayerName(cu_layer),
+                    "source_layer_name": board.GetLayerName(mask_layer),
+                    "ref": fp.GetReference(),
+                    "kind": "mask",
+                    "polygons": _item_polygons_nm(pcbnew, pad, cu_layer),
+                    "clearance_um": reach / 1000.0,
+                    "via_clearance_um": via_reach / 1000.0,
+                    "allowed_net": _net_name(pad),
+                    "claimable": False,
+                })
+    return entries
+
+
 def graphic_keepouts(pcbnew, board):
     """Collect real-geometry copper and solder-mask graphic obstacles from `board` and its
     footprints.
@@ -1114,13 +1323,14 @@ def graphic_keepouts(pcbnew, board):
     - Solder-mask openings on F.Mask/B.Mask are mapped to F.Cu/B.Cu with KiCad's solder-mask
       clearance and exempt the sole owning net. An isolated aperture also reserves its bounding
       box at copper clearance. Footprints that allow solder-mask bridges skip this handling.
+    - The mask opening of a pad is added when it is larger than the pad's copper clearance.
     - Non-copper, non-mask layers (silkscreen, fab, courtyard, paste, user) are ignored."""
     mask_to_cu = {pcbnew.F_Mask: pcbnew.F_Cu, pcbnew.B_Mask: pcbnew.B_Cu}
     entries = []
     graphics = list(_graphic_items(pcbnew, board))
     copper = {}
     ds = board.GetDesignSettings()
-    copper_floor = max(ds.m_MinClearance, ds.GetSmallestClearanceValue())
+    copper_floor = _copper_floor(ds)
     for item, fp in graphics:
         if hasattr(item, "IsVisible") and not item.IsVisible():
             continue
@@ -1164,12 +1374,7 @@ def graphic_keepouts(pcbnew, board):
                 # checkMaskAperture). One that already exposes two nets stays closed.
                 claimable = not exposed
                 clearance_um = reach / 1000.0
-                via_clearance_um = clearance_um
-                tented = ds.m_TentViasFront if cu_layer == pcbnew.F_Cu else ds.m_TentViasBack
-                if not tented:
-                    # An exposed through-via also has a mask aperture on this face.
-                    via_clearance_um = max(reach, max(ds.m_SolderMaskMinWidth, ds.m_SolderMaskToCopperClearance)
-                                           + expansion + ds.m_SolderMaskExpansion) / 1000.0
+                via_clearance_um = _via_mask_reach(pcbnew, ds, cu_layer, expansion, reach) / 1000.0
                 if claimable and not _mask_has_nearby_fixed_copper(
                         pcbnew, item, src_layer, cu_layer, copper[cu_layer], copper_floor):
                     # The box preserves the spacing of an isolated legacy keepout. Keep the
@@ -1188,7 +1393,7 @@ def graphic_keepouts(pcbnew, board):
                 allowed_net = _net_name(item)
             entries.append(dict(location, kind=kind, polygons=polys, clearance_um=clearance_um,
                                 via_clearance_um=via_clearance_um, allowed_net=allowed_net, claimable=claimable))
-    return entries
+    return entries + _pad_mask_keepouts(pcbnew, board, mask_to_cu)
 
 
 def _graphic_keepout_id(entry):
@@ -1345,15 +1550,17 @@ def partial_rule_area_keepouts(pcbnew, board):
     return lines
 
 
-def import_ses(board_path, ses_path, out_path):
-    if use_no_swig():
+def import_ses(board_path, ses_path, out_path, reader=None):
+    if use_no_swig(reader):
         return _noswig().import_ses(board_path, ses_path, out_path,
                                     same_file_fn=same_file, copy_rules_fn=copy_project_rules)
     pcbnew = _pcbnew()
     if same_file(out_path, board_path) or same_file(out_path, ses_path):
         raise SystemExit("refusing to overwrite an input file")
-    board = pcbnew.LoadBoard(board_path)
-    if not pcbnew.ImportSpecctraSES(board, ses_path):
+    with seeded_uuids(pcbnew, board_path, ses_path):  # each imported track and via is a new item
+        board = pcbnew.LoadBoard(board_path)
+        imported = import_session(pcbnew, board, ses_path)
+    if not imported:
         raise SystemExit("ImportSpecctraSES failed")
     for zone in list(board.Zones()):
         if _temporary_graphic_zone(zone):
@@ -1401,7 +1608,8 @@ def open_nets(unconnected_items):
     """{net: connections} from a DRC report's "unconnected_items": the nets KiCad counts a
     connection open on, by the net its first item names. An item whose description names no net
     is filed under "". KiCad cuts the list short on a board with hundreds open (video unrouted:
-    499 of 1458), so on such a board this is some of the nets, never a count to score with."""
+    499 of 1458), so on such a board this is some of the nets, never a count to score with:
+    drc() then sets "unconnected_truncated"."""
     nets = {}
     for u in unconnected_items:
         m = None
@@ -1525,6 +1733,9 @@ def compare_clearances(report, routed, baseline):
 
 def drc(board_path, report=None, refill=False, all_track_errors=False,
         schematic_parity=False, max_schematic_version=None):
+    """Run KiCad's DRC and condense its report. If KiCad can have cut its list of open
+    connections short, "unconnected_truncated" is True and "unconnected" is None:
+    connection_counts() gives the count of such a board."""
     report = report or os.path.splitext(board_path)[0] + ".drc.json"
     _remove(report)  # never read a previous run's report
     sch_schema = None
@@ -1540,6 +1751,7 @@ def drc(board_path, report=None, refill=False, all_track_errors=False,
                 "violation_types": {},
                 "signatures": [],
                 "unconnected": 0,
+                "unconnected_truncated": False,
                 "unconnected_nets": {},
                 "report": report,
                 "refusal_code": noswig.SCHEMATIC_SCHEMA_MISMATCH_CODE,
@@ -1580,6 +1792,8 @@ def drc(board_path, report=None, refill=False, all_track_errors=False,
         error_violations = [v for v in raw_violations if str(v.get("severity", "error")).lower() == "error"]
     else:
         error_violations = raw_violations
+    opens = data.get("unconnected_items", [])
+    open_count = _noswig().open_count(opens)
     by_type = {}
     for v in error_violations:
         by_type[v["type"]] = by_type.get(v["type"], 0) + 1
@@ -1589,8 +1803,9 @@ def drc(board_path, report=None, refill=False, all_track_errors=False,
         "clearances": ([v for v in error_violations if v["type"] == "clearance"]
                        if data.get("coordinate_units") == "mm" else None),
         "signatures": [violation_signature(v) for v in error_violations],
-        "unconnected": len(data.get("unconnected_items", [])),
-        "unconnected_nets": open_nets(data.get("unconnected_items", [])),
+        "unconnected": open_count,
+        "unconnected_truncated": open_count is None,
+        "unconnected_nets": open_nets(opens),
         "report": report,
     }
     if schematic_parity:
@@ -1640,9 +1855,9 @@ def drc(board_path, report=None, refill=False, all_track_errors=False,
     return out
 
 
-def pads(board_path):
+def pads(board_path, reader=None):
     """Pad centres in DSN orientation (y up), micrometres, keyed REF-PIN."""
-    if use_no_swig():
+    if use_no_swig(reader):
         return _noswig().pads(board_path)
     pcbnew = _pcbnew()
     board = pcbnew.LoadBoard(board_path)
@@ -1876,22 +2091,23 @@ def off_board_pads(pcbnew, board):
     return out
 
 
-def connection_counts(board_path, refill=False):
+def connection_counts(board_path, refill=False, reader=None):
     """A board's unrouted connections (ratsnest edges) as KiCad's connectivity counts them:
     {"unconnected": between pads on the board, "unconnected_all": every pad counted (the count
-    before plan item 36), "off_board_pads": the pads left out}. The pads off the board are
-    taken off their nets in the loaded copy only; nothing is written.
+    before plan item 36), "off_board_pads": the pads left out, "unconnected_source": the method}.
+    The pads off the board are taken off their nets in the loaded copy only; nothing is written.
 
-    KiCad's own count is used instead of the length of the DRC report's unconnected list, which
-    KiCad truncates on big boards (video: 499 listed of 1458)."""
-    if use_no_swig():
+    The method is "pcbnew" for the count of KiCad's Python module. Without that module it is
+    "kicad-cli" for a complete list in the DRC report. It is "geometry" where KiCad cut that list
+    short (video: 499 listed of 1458) and tools/kicad_noswig.py counted the board's copper."""
+    if use_no_swig(reader):
         return _noswig().connection_counts(board_path, refill=refill, run_hidden_fn=run_hidden,
                                            copy_rules_fn=copy_project_rules, pad_place_fn=pad_place)
     pcbnew = _pcbnew()
     board = pcbnew.LoadBoard(board_path)
     if refill and board.Zones():
         pcbnew.ZONE_FILLER(board).Fill(board.Zones())
-    return count_without_off_board(board, off_board_pads(pcbnew, board))
+    return dict(count_without_off_board(board, off_board_pads(pcbnew, board)), unconnected_source="pcbnew")
 
 
 def count_without_off_board(board, off, per_net=False):
@@ -1918,23 +2134,26 @@ def count_without_off_board(board, off, per_net=False):
     return counts
 
 
-def unconnected_count(board_path, refill=False, off_board=True):
+def unconnected_count(board_path, refill=False, off_board=True, reader=None):
     """Unrouted connections of a board as KiCad counts them, between pads on the board; with
     off_board=False, between all pads (the count before plan item 36)."""
-    return connection_counts(board_path, refill)["unconnected" if off_board else "unconnected_all"]
+    return connection_counts(board_path, refill, reader=reader)["unconnected" if off_board else "unconnected_all"]
 
 
-def score(baseline_unconnected, routed_unconnected, off_board=None):
+def score(baseline_unconnected, routed_unconnected, off_board=None, count_method=None):
     """Routed connections as KiCad counts them: the stripped board's unrouted connections minus
     those left on the routed board. The same measure for every router. `off_board` is the
     number of connections left out of both counts because they end on a pad off the board
-    (plan item 36); a score without the field was counted the old way, every pad included."""
+    (plan item 36); a score without the field was counted the old way, every pad included.
+    `count_method` names the method of each of the two counts (see connection_counts)."""
     out = {"connections": baseline_unconnected, "routed": baseline_unconnected - routed_unconnected,
            "unconnected": routed_unconnected,
            "percent": round(100.0 * (baseline_unconnected - routed_unconnected) / baseline_unconnected, 2)
            if baseline_unconnected else 100.0}
     if off_board is not None:
         out["off_board"] = off_board
+    if count_method is not None:
+        out["count_method"] = count_method
     return out
 
 
@@ -1963,21 +2182,23 @@ def off_board_agreement(kicad_pads, report):
     return {"router_agrees": not only_kicad and not only_router, "only_kicad": only_kicad, "only_router": only_router}
 
 
-def scored(stripped, routed, refill_stripped, refill_routed, report=None):
+def scored(stripped, routed, refill_stripped, refill_routed, report=None, reader=None):
     """(score, off_board) of a routed board against its stripped copy, by plan item 36's
     count. off_board is {"connections", "pads", and off_board_agreement's fields if the router
     reported its own set}. A router that ran copper to a pad off the board earns nothing for
     it: the pad is on no net in either count. Its violations there still count."""
-    base, after = connection_counts(stripped, refill=refill_stripped), connection_counts(routed, refill=refill_routed)
+    base = connection_counts(stripped, refill=refill_stripped, reader=reader)
+    after = connection_counts(routed, refill=refill_routed, reader=reader)
     left_out = base["unconnected_all"] - base["unconnected"]
     off = {"connections": left_out, "pads": base["off_board_pads"]}
     off.update(off_board_agreement(base["off_board_pads"], report) or {})
-    return score(base["unconnected"], after["unconnected"], off_board=left_out), off
+    method = {"connections": base["unconnected_source"], "unconnected": after["unconnected_source"]}
+    return score(base["unconnected"], after["unconnected"], off_board=left_out, count_method=method), off
 
 
-def copper_stats(board_path):
+def copper_stats(board_path, reader=None):
     """Track count, total track length (mm) and via count of a board."""
-    if use_no_swig():
+    if use_no_swig(reader):
         return _noswig().copper_stats(board_path)
     pcbnew = _pcbnew()
     board = pcbnew.LoadBoard(board_path)
@@ -1992,14 +2213,16 @@ def copper_stats(board_path):
     return {"tracks": tracks, "track_mm": round(length, 1), "vias": vias}
 
 
-def original_routing(board_path):
+def original_routing(board_path, reader=None):
     """The routing the board came with: copper_stats() of the board as given, plus
     "unconnected", the connections KiCad still counts open on it (its pours as the file has
-    them filled). None if the board has no track and no via."""
-    copper = copper_stats(board_path)
+    them filled), and "unconnected_source", the method of that count. None if the board has no
+    track and no via."""
+    copper = copper_stats(board_path, reader=reader)
     if not copper["tracks"] and not copper["vias"]:
         return None
-    return dict(copper, unconnected=unconnected_count(board_path))
+    counts = connection_counts(board_path, reader=reader)
+    return dict(copper, unconnected=counts["unconnected"], unconnected_source=counts["unconnected_source"])
 
 
 # A net whose tracks total less than this may be all neck-down (a short hop between fine-pitch
@@ -2017,7 +2240,7 @@ def class_track_widths(board_path):
     return {c["name"]: int(round(c["track_width"] * 1e6)) for c in classes if "name" in c and "track_width" in c}
 
 
-def class_width_issues(board_path, tracks=None, widths=None):
+def class_width_issues(board_path, tracks=None, widths=None, reader=None):
     """Nets whose net class asks for wider tracks than the board's narrowest class but that have
     no track at that width: the class width was ignored. (Neck-down near pads is allowed, so
     narrower tracks alone are not an issue; KiCad's DRC doesn't check class widths at all.)
@@ -2025,7 +2248,7 @@ def class_width_issues(board_path, tracks=None, widths=None):
     if widths is None:
         widths = class_track_widths(board_path)
     if tracks is None:
-        if use_no_swig():
+        if use_no_swig(reader):
             tracks = _noswig().class_width_tracks(board_path)
         else:
             pcbnew = _pcbnew()
@@ -2059,10 +2282,188 @@ def session_usable(ses):
     return os.path.exists(ses) and os.path.getsize(ses) > 0
 
 
-def finish_routed_board(stripped, routed):
+def file_sha256(path):
+    """Return the lowercase SHA-256 hex digest of an existing file, or None."""
+    if not path or not os.path.isfile(path):
+        return None
+    digest = hashlib.sha256()
+    try:
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(65536), b""):
+                digest.update(chunk)
+    except OSError:
+        return None
+    return digest.hexdigest()
+
+
+def _provenance_prefix_forms(raw):
+    """Return slash-normalized prefix candidates (without trailing slash) for `raw`."""
+    s = str(raw)
+    if not s:
+        return ()
+    forms = []
+    lit = s.replace("\\", "/").rstrip("/")
+    if lit:
+        forms.append(lit)
+    has_win_drive = len(s) >= 2 and s[0].isalpha() and s[1] == ":"
+    if not (os.name != "nt" and has_win_drive):
+        resolved = os.path.abspath(s).replace("\\", "/").rstrip("/")
+        if resolved and resolved not in forms:
+            forms.append(resolved)
+    return tuple(forms)
+
+
+def _match_provenance_prefix(text, prefix):
+    """Return the remaining suffix if slash-normalized `text` matches `prefix` on a path boundary."""
+    if not prefix:
+        return None
+    if text.startswith(prefix):
+        rest = text[len(prefix):]
+    elif (len(text) >= 2 and len(prefix) >= 2
+          and text[0].isalpha() and text[1] == ":"
+          and prefix[0].isalpha() and prefix[1] == ":"
+          and text[0].lower() == prefix[0].lower()
+          and text[2:].startswith(prefix[2:])):
+        rest = text[len(prefix):]
+    else:
+        return None
+    if not rest or rest.startswith("/"):
+        return rest
+    return None
+
+
+def sanitize_provenance_path(value, replacements=()):
+    """Normalize local user-home and temporary paths in provenance records."""
+    if value is None:
+        return None
+    text = str(value)
+    if text.startswith("-") and "=" in text:
+        flag, rhs = text.split("=", 1)
+        return flag + "=" + sanitize_provenance_path(rhs, replacements)
+    text = text.replace("\\", "/")
+    for raw, token in replacements:
+        if not raw:
+            continue
+        for norm in _provenance_prefix_forms(raw):
+            rest = _match_provenance_prefix(text, norm)
+            if rest is not None:
+                text = token + rest
+                break
+    home = os.path.expanduser("~").replace("\\", "/").rstrip("/")
+    if home and home != "~":
+        rest = _match_provenance_prefix(text, home)
+        if rest is not None:
+            text = "~" + rest
+    return text
+
+
+def sanitize_provenance_command(argv, replacements=()):
+    """Return a sanitized copy of an argv list for provenance logging."""
+    return [sanitize_provenance_path(tok, replacements) for tok in argv]
+
+
+def _external_binary_path(kind, cmd):
+    """Identify the primary binary, jar, or script file for an external router command."""
+    if not cmd:
+        return None
+    if kind == "freerouting" and "-jar" in cmd:
+        idx = cmd.index("-jar")
+        if idx + 1 < len(cmd):
+            return cmd[idx + 1]
+    if "--engine" in cmd:
+        idx = cmd.index("--engine")
+        if idx + 1 < len(cmd):
+            return cmd[idx + 1]
+    if "-jar" in cmd:
+        idx = cmd.index("-jar")
+        if idx + 1 < len(cmd):
+            return cmd[idx + 1]
+    exe = cmd[0]
+    base = os.path.basename(exe).lower()
+    if base.startswith("python") and len(cmd) > 1 and not cmd[1].startswith("-"):
+        return cmd[1]
+    if os.path.isfile(exe):
+        return exe
+    return shutil.which(exe) or exe
+
+
+def _infer_external_backend(kind, cmd):
+    """Infer a compute backend label for an external router invocation."""
+    if kind == "freerouting" or "-jar" in cmd:
+        return "jvm"
+    if any("tscircuit_bridge.py" in str(tok) for tok in cmd):
+        return "node"
+    if "--backend" in cmd:
+        idx = cmd.index("--backend")
+        if idx + 1 < len(cmd):
+            return str(cmd[idx + 1])
+    return "cpu"
+
+
+def _infer_external_shims(cmd):
+    """Detect known wrapper shims from an external router command."""
+    shims = []
+    if any("tscircuit_bridge.py" in str(tok) for tok in cmd):
+        shims.append("tscircuit_srj_bridge")
+    return shims
+
+
+def _load_runner_provenance(report_path):
+    """Read a runner-authored provenance JSON file when present and well-formed."""
+    if not report_path or not os.path.isfile(report_path):
+        return None
+    try:
+        with open(report_path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError):
+        return None
+    if isinstance(data, dict) and isinstance(data.get("stages"), list) and "backend" in data:
+        return data
+    return None
+
+
+def build_external_provenance(kind, cmd, code, timed_out, elapsed, refill_routed,
+                              output_usable, report_path=None):
+    """Build a uniform provenance record for an external router run."""
+    zone_refill = "bench_kicad_pipeline" if refill_routed else "none"
+    loaded = _load_runner_provenance(report_path)
+    if loaded is not None:
+        prov = dict(loaded)
+        prov.setdefault("backend", _infer_external_backend(kind, cmd))
+        prov.setdefault("binary_path", sanitize_provenance_path(_external_binary_path(kind, cmd)))
+        prov.setdefault("binary_sha256", None)
+        prov.setdefault("shims", [])
+        prov.setdefault("format_downgrade", None)
+        prov["zone_refill"] = prov.get("zone_refill") or zone_refill
+        if not output_usable and not prov.get("failed_stage"):
+            prov["failed_stage"] = "route"
+        return prov
+    binary = _external_binary_path(kind, cmd)
+    shims = _infer_external_shims(cmd)
+    failed_stage = None if (output_usable and (code == 0 or kind.startswith("template") or timed_out)) else "route"
+    return {
+        "backend": _infer_external_backend(kind, cmd),
+        "binary_path": sanitize_provenance_path(binary),
+        "binary_sha256": file_sha256(binary),
+        "stages": [{
+            "stage": "route",
+            "command": sanitize_provenance_command(cmd),
+            "exit_code": code,
+            "timed_out": bool(timed_out),
+            "seconds": round(elapsed, 3),
+            "shims": list(shims),
+        }],
+        "failed_stage": failed_stage,
+        "shims": shims,
+        "format_downgrade": None,
+        "zone_refill": zone_refill,
+    }
+
+
+def finish_routed_board(stripped, routed, reader=None):
     """For a router that wrote a board: drop the temporary keepouts the stripped board carried
     (as import_ses does) and give the board the project's rules."""
-    if use_no_swig():
+    if use_no_swig(reader):
         return _noswig().finish_routed_board(stripped, routed, copy_rules_fn=copy_project_rules)
     pcbnew = _pcbnew()
     board = pcbnew.LoadBoard(routed)
@@ -2200,8 +2601,49 @@ def evaluate_fab_rules(row, tier, rules_match):
     return result
 
 
+RUN_FILE_SCHEMA = 1
+
+
+def router_sha256(router):
+    """The SHA-256 of a router program, given as a path or as a command on PATH; None if absent."""
+    return file_sha256(router) or file_sha256(shutil.which(router))
+
+
+def write_run_file(path, board_path, router, rule_options, router_options, result, files):
+    """Save what a review record needs and the router's report does not have (plan item 277): the
+    options, KiCad's connection counts, the hash of the router, and the hash of each file of the
+    run. No absolute path is kept. An option that names a file keeps the file's name and hash."""
+    options, option_files = [], []
+    for token in router_options:
+        flag, sep, value = token.partition("=") if token.startswith("--") else ("", "", token)
+        digest = file_sha256(value)
+        if digest:
+            name = os.path.basename(value)
+            option_files.append({"name": name, "sha256": digest})
+            token = flag + sep + name
+        options.append(sanitize_provenance_path(token))
+    data = {
+        "schema_version": RUN_FILE_SCHEMA,
+        "board": result["board"],
+        "source": {"name": os.path.basename(board_path), "sha256": file_sha256(board_path)},
+        "router_sha256": router_sha256(router),
+        "router_exit": result["router_exit"],
+        "timed_out": result["timed_out"],
+        "rule_options": list(rule_options),
+        "router_options": options,
+        "option_files": option_files,
+        "score": {k: result["score"].get(k) for k in ("connections", "routed", "unconnected", "off_board")},
+        "refill_baseline": result["refill_baseline"],
+        "refill_routed": result["refill_routed"],
+        "files": {os.path.basename(f): file_sha256(f) for f in files if os.path.isfile(f)},
+    }
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        json.dump(data, f, indent=2, sort_keys=True)
+        f.write("\n")
+
+
 def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout=None, *,
-        refill=None, schematic_parity=False):
+        refill=None, schematic_parity=False, reader=None):
     # Wall time of each round-trip stage, seconds (result["stages"]): what a user's run costs
     # beyond routing. "export" loads the board, strips it and writes the DSN; "import" reads
     # the session into the board and saves it; "drc" checks the routed board. The baseline
@@ -2209,9 +2651,9 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     stages = {}
     t_stage = time.perf_counter()
     if keep_pours:
-        stripped, dsn, pour_nets = prepare(board_path, outdir, keep_pours=True)
+        stripped, dsn, pour_nets = prepare(board_path, outdir, keep_pours=True, reader=reader)
     else:
-        stripped, dsn = prepare(board_path, outdir)
+        stripped, dsn = prepare(board_path, outdir, reader=reader)
         pour_nets = []
     stages["export"] = round(time.perf_counter() - t_stage, 3)
     name = os.path.splitext(os.path.basename(board_path))[0]
@@ -2219,10 +2661,12 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     report = os.path.join(outdir, name + ".route.json")
     routed = os.path.join(outdir, name + ".routed.kicad_pcb")
     gaps = os.path.join(outdir, name + ".gaps.json")
-    for stale in (ses, report, routed, gaps, os.path.splitext(routed)[0] + ".drc.json"):
+    run_file = os.path.join(outdir, name + ".run.json")
+    for stale in (ses, report, routed, gaps, run_file, os.path.splitext(routed)[0] + ".drc.json"):
         _remove(stale)
     skip = [arg for net in pour_nets for arg in ("--skip-net", net)]
-    kind, cmd = router_command(router, dsn, ses, report, project_rules(board_path) + skip, router_args,
+    rule_options = project_rules(board_path)
+    kind, cmd = router_command(router, dsn, ses, report, rule_options + skip, router_args,
                                pcb=stripped, pcb_out=routed)
     output = routed if kind == "template-pcb" else ses
     t0 = time.perf_counter()
@@ -2254,16 +2698,21 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
         ok = code == 0 or kind.startswith("template")
     if timed_out:
         ok = True  # a router that keeps its best result on disk is scored with what it has
-    if not ok or not session_usable(output):
+    usable = session_usable(output)
+    if kind != "hyperroute":
+        result["provenance"] = build_external_provenance(
+            kind, cmd, code, timed_out, elapsed, refill_routed, ok and usable, report_path=report,
+        )
+    if not ok or not usable:
         result["error"] = "timeout" if timed_out else f"router exited with {code}"
         if tier:
             result["fab_check"] = evaluate_fab_rules(dict(result, router=router_report), tier, False)
         return result
     t_stage = time.perf_counter()
     if kind == "template-pcb":
-        finish_routed_board(stripped, routed)
+        finish_routed_board(stripped, routed, reader=reader)
     else:
-        import_ses(stripped, ses, routed)
+        import_ses(stripped, ses, routed, reader=reader)
     stages["import"] = round(time.perf_counter() - t_stage, 3)
     t_stage = time.perf_counter()
     if schematic_parity:
@@ -2277,14 +2726,15 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     t_stage = time.perf_counter()
     result["pour_nets"] = pour_nets
     result["new_violations"] = new_violations(result["drc"], baseline)
-    result["score"], result["off_board"] = scored(stripped, routed, refill_baseline, refill_routed, router_report)
-    result["copper"] = copper_stats(routed)
-    result["class_width_issues"] = class_width_issues(routed)
+    result["score"], result["off_board"] = scored(stripped, routed, refill_baseline, refill_routed, router_report,
+                                                  reader=reader)
+    result["copper"] = copper_stats(routed, reader=reader)
+    result["class_width_issues"] = class_width_issues(routed, reader=reader)
     stages["score"] = round(time.perf_counter() - t_stage, 3)
     # The board's own routing, where it has one: what the result is read against (plan item 5).
     # Bench-only work, timed apart like the baseline DRC.
     t_stage = time.perf_counter()
-    result["original"] = original_routing(board_path)
+    result["original"] = original_routing(board_path, reader=reader)
     stages["original"] = round(time.perf_counter() - t_stage, 3)
     if router_report is not None:
         result["router"] = router_report
@@ -2297,12 +2747,18 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
         if "--explain-unrouted" in router_args:
             import gap_report
             source = board_path if os.path.isfile(board_path) else None
-            detail = gap_report.from_artifacts(outdir, name, refill_routed, source_board=source, bench_row=result)
+            detail = gap_report.from_artifacts(outdir, name, refill_routed, source_board=source, bench_row=result,
+                                               reader=reader)
             with open(gaps, "w", encoding="utf-8") as f:
                 json.dump(detail, f, indent=2)
             result.update(gap_report.summary(detail))
     if tier:
         result["fab_check"] = evaluate_fab_rules(result, tier, same_project_rules(board_path, stripped, routed))
+    if kind == "hyperroute":
+        stems = [os.path.splitext(p)[0] for p in (stripped, routed)]
+        write_run_file(run_file, board_path, router, rule_options, skip + list(router_args), result,
+                       [stripped, dsn, ses, report, routed, baseline.get("report", ""), result["drc"].get("report", "")]
+                       + [stem + ext for stem in stems for ext in (".kicad_pro", ".kicad_dru")])
     return result
 
 
@@ -2323,7 +2779,7 @@ def replay_refill(row):
             row.get("refill_routed", pours or row.get("router_kind") == "template-pcb"))
 
 
-def rescore(rows):
+def rescore(rows, reader=None):
     """Recompute score and copper figures of `run` results from the boards they left on disk
     (for results written before a scoring change). Rows without a routed board are kept as is."""
     for r in rows:
@@ -2333,8 +2789,9 @@ def rescore(rows):
         stripped = r["unrouted_baseline"]["report"][:-len(".unrouted.drc.json")] + ".kicad_pcb"
         if not (os.path.exists(routed) and os.path.exists(stripped)):
             continue
-        r["score"], r["off_board"] = scored(stripped, routed, *replay_refill(r), report=r.get("router"))
-        r["copper"] = copper_stats(routed)
+        r["score"], r["off_board"] = scored(stripped, routed, *replay_refill(r), report=r.get("router"),
+                                             reader=reader)
+        r["copper"] = copper_stats(routed, reader=reader)
         # A new score cannot certify the original rules on the current board.
         check = r.get("fab_check")
         if check:
@@ -2375,8 +2832,7 @@ def main(argv):
             schematic_parity = True
         else:
             args.append(tok)
-    if no_swig:
-        set_no_swig(True)
+    reader = BoardReader(True if no_swig else None)
     argv = args
     if len(argv) < 2 or argv[1] in ("-h", "--help"):
         print(__doc__)
@@ -2384,9 +2840,9 @@ def main(argv):
     cmd = argv[1]
     install_cleanup_handler()
     if cmd == "prepare" and len(argv) == 4:
-        print(json.dumps(dict(zip(("board", "dsn"), prepare(argv[2], argv[3])))))
+        print(json.dumps(dict(zip(("board", "dsn"), prepare(argv[2], argv[3], reader=reader)))))
     elif cmd == "import" and len(argv) == 5:
-        print(import_ses(argv[2], argv[3], argv[4]))
+        print(import_ses(argv[2], argv[3], argv[4], reader=reader))
     elif cmd == "drc" and len(argv) in (3, 4):
         report_arg = argv[3] if len(argv) == 4 else None
         res = drc(argv[2], report_arg, schematic_parity=True) if schematic_parity else drc(argv[2], report_arg)
@@ -2397,22 +2853,22 @@ def main(argv):
         with open(argv[2], encoding="utf-8") as f:
             data = json.load(f)
         single = isinstance(data, dict)  # one `run` result, or a bench.py list of them
-        rows = rescore([data] if single else data)
+        rows = rescore([data] if single else data, reader=reader)
         with open(argv[2], "w", encoding="utf-8") as f:
             json.dump(rows[0] if single else rows, f, indent=2)
         print(json.dumps([{k: r.get(k) for k in ("board", "label", "score")} for r in rows]))
         return fab_exit(rows)
     elif cmd == "off-board" and len(argv) == 3:
-        print(json.dumps(connection_counts(argv[2])))
+        print(json.dumps(connection_counts(argv[2], reader=reader)))
     elif cmd == "pads" and len(argv) == 3:
-        print(json.dumps(pads(argv[2])))
+        print(json.dumps(pads(argv[2], reader=reader)))
     elif cmd == "run" and len(argv) >= 5:
         keep, timeout, extra = split_run_options(argv[5:])
         if schematic_parity:
             row = run(argv[2], argv[3], argv[4], extra, keep_pours=keep, route_timeout=timeout,
-                      schematic_parity=True)
+                      schematic_parity=True, reader=reader)
         else:
-            row = run(argv[2], argv[3], argv[4], extra, keep_pours=keep, route_timeout=timeout)
+            row = run(argv[2], argv[3], argv[4], extra, keep_pours=keep, route_timeout=timeout, reader=reader)
         print(json.dumps(row))
         if schematic_parity and not row.get("schematic_parity", {}).get("passed", True):
             return 1

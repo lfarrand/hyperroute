@@ -97,8 +97,8 @@ bool GridRouter::next_return_pair(int net, const std::vector<std::array<int, 3>>
     const auto& conns = state_of(cx, net).conns;
     // Build O(N) occurrence counts lazily only if a candidate pair is actually encountered.
     bool built_counts = false;
-    std::unordered_map<int, int> total_uses;
-    std::unordered_map<int, int> conn_owner;  // cix if unique to cix, -1 if seen in >=2 conns
+    RouteMap<int, int> total_uses;
+    RouteMap<int, int> conn_owner;  // cix if unique to cix, -1 if seen in >=2 conns
     auto ensure_counts = [&]() {
         if (built_counts) return;
         built_counts = true;
@@ -375,7 +375,7 @@ bool GridRouter::split_without_conn(int net, int skip_ci, std::vector<int>& comp
         for (std::size_t k = 0; k < np; ++k)
             if (p.group[k] >= 0) unite(static_cast<int>(k), p.rep[k]);
     }
-    std::unordered_map<int, int> owner;
+    RouteMap<int, int> owner;
     auto touch = [&](int node, int elem) {
         auto [it, fresh] = owner.emplace(node, elem);
         if (!fresh) unite(it->second, elem);
@@ -517,7 +517,7 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
             for (std::size_t k = 0; k < np; ++k)
                 if (p.group[k] >= 0) unite(static_cast<int>(k), p.rep[k]);
         }
-        std::unordered_map<int, int> owner;
+        RouteMap<int, int> owner;
         auto touch = [&](int node, int elem) {
             auto [it, fresh] = owner.emplace(node, elem);
             if (!fresh) unite(it->second, elem);
@@ -590,13 +590,13 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
             return out;
         }
         // Build O(N) sibling-node & pad tables to locate interior junction cuts without O(N^2) scans.
-        std::unordered_map<int, uint8_t> sibling;
+        RouteMap<int, uint8_t> sibling;
         for (int c = 0; c < static_cast<int>(st.conns.size()); ++c) {
             if (c == ci) continue;
             for (int nd : st.conns[static_cast<std::size_t>(c)].nodes) sibling[nd] = 1;
         }
         const NetPlan& p = plans_[net];
-        std::unordered_map<int, int> pad_at;
+        RouteMap<int, int> pad_at;
         for (std::size_t k = 0; k < p.terms.size(); ++k)
             for (int nd : p.terms[k]) pad_at.emplace(nd, static_cast<int>(k));
         std::vector<std::size_t> cuts{0};
@@ -1595,10 +1595,10 @@ int GridRouter::reroute_layer_changes(RouteResult& res, const std::vector<int>& 
                 }
                 if (states_[n].conns.empty() || conflicts(n) > 0 || via_len(n).first == 0) continue;
                 const NetPlan& plan = plans_[n];
-                std::unordered_map<int, int> pad_at;
+                RouteMap<int, int> pad_at;
                 for (std::size_t pk = 0; pk < plan.terms.size(); ++pk)
                     for (int nd : plan.terms[pk]) pad_at.emplace(nd, static_cast<int>(pk));
-                std::unordered_map<int, int> tail_owner;
+                RouteMap<int, int> tail_owner;
                 auto rebuild_tail_owner = [&]() {
                     tail_owner.clear();
                     const auto& cs = states_[n].conns;
@@ -4840,6 +4840,126 @@ void GridRouter::soft_via_renegotiate(RouteResult& res, const std::vector<int>& 
     }
 }
 
+// Retry with the two shortest octilinear paths. Never alter another net.
+// Check all tree edges before committing. Counts alone miss a broken branch.
+bool retry_detour(const Board& board, RouteResult& result, int net, const RouterOptions& opt) {
+    auto& route = result.nets.at(net);
+    const auto& spec = board.nets.at(net);
+    if (!opt.detour_retry || !opt.verify || !route.complete() || route.connections <= 0 ||
+        route.connections_existing || route.fanout || route.wires.empty() ||
+        std::find(opt.protected_nets.begin(), opt.protected_nets.end(), spec.name) != opt.protected_nets.end())
+        return false;
+    const auto same_net = [net](const auto& item) { return item.net == net; };
+    if (std::any_of(board.fixed_wires.begin(), board.fixed_wires.end(), same_net) ||
+        std::any_of(board.fixed_vias.begin(), board.fixed_vias.end(), same_net) ||
+        std::any_of(board.planes.begin(), board.planes.end(), same_net)) return false;
+    const auto before = connection_detours(board, result, net, opt);
+    if (std::none_of(before.begin(), before.end(), [](const auto& r) { return r.flagged; }) ||
+        std::any_of(before.begin(), before.end(), [](const auto& r) { return !r.routed_mm; }))
+        return false;
+
+    const auto accept = [&]() {
+        const auto after = connection_detours(board, result, net, opt);
+        bool better = false;
+        for (std::size_t k = 0; k < before.size(); ++k) {
+            const auto& a = before[k];
+            const auto& b = after[k];
+            if (!b.routed_mm || *b.routed_mm > *a.routed_mm || *b.vias > *a.vias) return false;
+            if (a.flagged && (*b.routed_mm < *a.routed_mm - kZeroGap / 1000 || *b.vias < *a.vias))
+                better = true;
+        }
+        return better && detail::verify_routes_raw(board, result, opt).empty();
+    };
+    const auto path = [](Vec2 a, Vec2 b, bool diagonal_first) {
+        const Vec2 delta = b - a;
+        const double d = std::min(std::abs(delta.x), std::abs(delta.y));
+        const Vec2 diagonal{std::copysign(d, delta.x), std::copysign(d, delta.y)};
+        const Vec2 bend = diagonal_first ? a + diagonal : b - diagonal;
+        std::vector<Vec2> pts{a};
+        if (norm(bend - a) > kZeroGap && norm(bend - b) > kZeroGap) pts.push_back(bend);
+        pts.push_back(b);
+        return pts;
+    };
+
+    // On an isolated two-pad net we can also remove the complete via chain.
+    // Keep an existing layer and width. Do not extend a neck-down.
+    const double width = route.wires.front().width;
+    if (spec.pads.size() == 2 && !route.vias.empty() &&
+        std::all_of(route.wires.begin(), route.wires.end(), [&](const auto& w) { return w.width == width; })) {
+        const auto& a = board.pads[spec.pads[0]];
+        const auto& b = board.pads[spec.pads[1]];
+        const int layer = route.wires.front().layer;
+        if (a.on_layer(layer) && b.on_layer(layer) && norm(a.pos - b.pos) > kZeroGap) {
+            auto wires = std::move(route.wires);
+            auto vias = std::move(route.vias);
+            route.vias.clear();
+            for (bool diagonal : {true, false}) {
+                route.wires = {{layer, width, path(a.pos, b.pos, diagonal)}};
+                if (accept()) return true;
+            }
+            route.wires = std::move(wires);
+            route.vias = std::move(vias);
+        }
+    }
+
+    // KiCad can report an open circuit when only the edges touch. Keep each
+    // centreline junction, including contacts away from a pad or via centre.
+    const auto touches = [](const std::vector<Vec2>& pts, const auto& distance) {
+        for (std::size_t k = 1; k < pts.size(); ++k)
+            if (distance(pts[k - 1], pts[k]) <= kZeroGap) return true;
+        return false;
+    };
+    const auto on_path = [&](Vec2 point, const std::vector<Vec2>& pts) {
+        return touches(pts, [&](Vec2 a, Vec2 b) { return dist_point_segment(point, a, b); });
+    };
+    int tried = 0;
+    for (auto& wire : route.wires) {
+        if (wire.pts.size() < 3 || norm(wire.pts.front() - wire.pts.back()) <= kZeroGap) continue;
+        if (++tried > 8) break;  // bound repeat graph construction on large nets
+        auto saved = std::move(wire.pts);
+        const auto loses_contact = [&](const auto& distance) {
+            return touches(saved, distance) && !touches(wire.pts, distance);
+        };
+        const auto loses_point = [&](Vec2 p) { return on_path(p, saved) && !on_path(p, wire.pts); };
+        const auto loses_pad = [&](Vec2 centre, const Shape& shape) {
+            return loses_point(centre) ||
+                   loses_contact([&](Vec2 a, Vec2 b) { return dist_segment_shape(a, b, shape); });
+        };
+        const auto loses_branch = [&] {
+            for (const auto& other : route.wires) {
+                if (&other == &wire || other.layer != wire.layer) continue;
+                for (Vec2 p : other.pts)
+                    if (loses_point(p)) return true;
+                for (Vec2 p : saved)
+                    if (on_path(p, other.pts) && !on_path(p, wire.pts)) return true;
+                for (std::size_t k = 1; k < other.pts.size(); ++k) {
+                    if (loses_contact([&](Vec2 a, Vec2 b) {
+                            return dist_segment_segment(a, b, other.pts[k - 1], other.pts[k]);
+                        })) return true;
+                }
+            }
+            for (const auto& v : route.vias) {
+                if (v.padstack < 0 || static_cast<std::size_t>(v.padstack) >= board.vias.size()) continue;
+                const auto& via = board.vias[v.padstack];
+                if (effective_via_span(board, via).contains(wire.layer) &&
+                    loses_pad(v.pos, Shape::circle(v.pos, via.diameter / 2))) return true;
+            }
+            for (int pi : spec.pads) {
+                const auto& pad = board.pads[pi];
+                for (const auto& c : pad.copper)
+                    if ((c.layer < 0 || c.layer == wire.layer) && loses_pad(pad.pos, c.shape)) return true;
+            }
+            return false;
+        };
+        for (bool diagonal : {true, false}) {
+            wire.pts = path(saved.front(), saved.back(), diagonal);
+            if (!loses_branch() && accept()) return true;
+        }
+        wire.pts = std::move(saved);
+    }
+    return false;
+}
+
 void GridRouter::cleanup(RouteResult& res, const std::vector<int>& order) {
     if (opt_.wide_batch) {
         const double saved_via_cost = via_cost_;
@@ -5007,6 +5127,21 @@ void GridRouter::cleanup(RouteResult& res, const std::vector<int>& order) {
     if (improved > 0)
         note(res, "clean-up rerouted " + std::to_string(improved) + " nets, removing " + std::to_string(vias_removed) +
                       " vias");
+}
+
+void GridRouter::widen_kept_pass(RouteResult& res) {
+    if (raw_opt_.widen_kept.empty() || !input_) return;
+    res.widen_kept = widen_kept_copper(*input_, res, raw_opt_);
+    for (const std::string& msg : res.widen_kept.notes) {
+        note(res, msg);
+    }
+    if (res.widen_kept.segments_widened > 0) {
+        note(res, "widen-kept widened " + std::to_string(res.widen_kept.segments_widened) + " of " +
+                      std::to_string(res.widen_kept.segments_examined) + " segments (" +
+                      std::to_string(res.widen_kept.remaining_thin_run_count) + " thin runs remain)");
+    } else if (res.widen_kept.gate_rolled_back) {
+        note(res, "widen-kept rolled back by ImprovementGate: " + res.widen_kept.gate_reason);
+    }
 }
 
 }  // namespace kr::grid_router

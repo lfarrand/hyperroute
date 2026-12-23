@@ -1,0 +1,11 @@
+Apple M5 Max unified=1 maxBuffer=86586540032 rt=1
+family 1007 1
+family 1008 1
+family 1009 1
+family 1010 1
+family 1011 0
+ulong arithmetic: runs, status 4, value 1099511627797
+ulong atomic max (void): runs, status 4, value 1099511627776
+ulong atomic fetch_add: does not compile
+ulong atomic compare_exchange: does not compile
+double: does not compile

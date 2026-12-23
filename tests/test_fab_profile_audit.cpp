@@ -2,19 +2,28 @@
 // Copyright (C) 2026 Lee Farrand
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <set>
 #include <sstream>
 #include <string>
+#include <tuple>
+#include <utility>
 #include <vector>
 
 #include "kr/audit_report.hpp"
 #include "kr/board_audit.hpp"
 #include "kr/cli.hpp"
+#include "kr/copperhead_parity.hpp"
 #include "kr/fab_profile_audit.hpp"
 #include "kr/gerber_reader.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/routing_plan.hpp"
 
 using Catch::Approx;
 using Catch::Matchers::ContainsSubstring;
@@ -152,7 +161,7 @@ TEST_CASE("fab_profile_audit: profile catalog and disclaimer metadata", "[fab_pr
     const auto ml = kr::lookup_fab_capability_profile("2026-standard-multilayer");
     REQUIRE(ml.has_value());
     CHECK(ml->id == "2026-standard-multilayer");
-    CHECK(ml->effective_date == "2026-12-16");
+    CHECK(ml->effective_date == "2026-12-23");
     CHECK(ml->min_track_width_um == Approx(90.0));
     CHECK(ml->pth_to_copper_outer_um == Approx(280.0));
     CHECK(ml->pth_to_copper_inner_um == Approx(300.0));
@@ -163,7 +172,7 @@ TEST_CASE("fab_profile_audit: profile catalog and disclaimer metadata", "[fab_pr
 
     const auto two_l = kr::lookup_fab_capability_profile("2026-standard-2layer");
     REQUIRE(two_l.has_value());
-    CHECK(two_l->min_track_width_um == Approx(127.0));
+    CHECK(two_l->min_track_width_um == Approx(100.0));
     CHECK(!kr::lookup_fab_capability_profile("nonexistent-profile").has_value());
 
     CHECK(std::string(kr::fab_hole_class_name(kr::FabHoleClass::Pth)) == "pth");
@@ -229,6 +238,74 @@ TEST_CASE("fab_profile_audit: 0.04 mm sliver bridge fails width-eroded connectiv
         CHECK(er.passed());
         CHECK(er.eroded_islands.size() == res.islands.size());
     }
+}
+
+TEST_CASE("fab_profile_audit: the edge index finds the nearest edge in the end rows", "[fab_profile_audit]") {
+    // Two vertical bars with short edges, one link at mid height. Each end row has empty cells
+    // between the bars, and the nearest edge is in an adjacent column.
+    kr::GerberCopperIsland island;
+    auto line = [&](kr::Vec2 a, kr::Vec2 b, int n) {
+        for (int i = 0; i < n; ++i) island.outer_um.push_back(a + (b - a) * (static_cast<double>(i) / n));
+    };
+    line({0, 0}, {400, 0}, 1);
+    line({400, 0}, {400, 9800}, 49);
+    line({400, 9800}, {5600, 9800}, 1);
+    line({5600, 9800}, {5600, 0}, 49);
+    line({5600, 0}, {6000, 0}, 1);
+    line({6000, 0}, {6000, 20000}, 100);
+    line({6000, 20000}, {5600, 20000}, 1);
+    line({5600, 20000}, {5600, 10200}, 49);
+    line({5600, 10200}, {400, 10200}, 1);
+    line({400, 10200}, {400, 20000}, 49);
+    line({400, 20000}, {0, 20000}, 1);
+    line({0, 20000}, {0, 0}, 100);
+    for (const auto& p : island.outer_um) island.bbox_um.add(p);
+
+    std::vector<kr::Vec2> points;
+    for (int iy = -4; iy <= 204; ++iy) {
+        for (int ix = -4; ix <= 64; ++ix) points.push_back({ix * 100.0 + 7.0, iy * 100.0 + 13.0});
+    }
+    const auto found = kr::detail::island_edge_distances(island, points);
+    REQUIRE(found.size() == points.size());
+    double worst_first_row = 0.0, worst_last_row = 0.0, worst_other = 0.0;
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        double exact = 1e300;
+        for (std::size_t k = 0; k < island.outer_um.size(); ++k) {
+            exact = std::min(exact, kr::dist_point_segment(points[i], island.outer_um[k],
+                                                           island.outer_um[(k + 1) % island.outer_um.size()]));
+        }
+        double& worst = points[i].y < 900.0 ? worst_first_row : points[i].y > 19100.0 ? worst_last_row : worst_other;
+        worst = std::max(worst, std::abs(found[i] - exact));
+    }
+    CHECK(worst_first_row <= 1e-9);
+    CHECK(worst_last_row <= 1e-9);
+    CHECK(worst_other <= 1e-9);
+}
+
+TEST_CASE("fab_profile_audit: erosion does not cut a wide track in the end rows of the edge index", "[fab_profile_audit]") {
+    // A vertical track of 432 um with a pad on one end, as on net /PC-A10 of the KiCad demo interf_u.
+    // The track is much wider than the limit of 90 um, so the island must stay one island.
+    const bool pad_at_top = GENERATE(false, true);
+    kr::GerberReadResult res;
+    kr::GerberCopperIsland island;
+    island.id = 0;
+    island.layer_index = 0;
+    island.layer_name = "F.Cu";
+    auto add = [&](double x, double y) { island.outer_um.push_back({x, pad_at_top ? 47700.0 - y : y}); };
+    add(307.2, 0);
+    for (int i = 0; i <= 75; ++i) add(739.2, i * 600.0);
+    add(1200, 45000);
+    add(1200, 47700);
+    add(0, 47700);
+    add(0, 45000);
+    for (int i = 75; i >= 1; --i) add(307.2, i * 600.0);
+    if (pad_at_top) std::reverse(island.outer_um.begin(), island.outer_um.end());
+    for (const auto& p : island.outer_um) island.bbox_um.add(p);
+    res.islands.push_back(island);
+
+    const auto er = kr::evaluate_gerber_eroded_connectivity(res, 90.0);
+    CHECK(er.eroded_islands.size() == 1);
+    CHECK(er.sliver_findings.empty());
 }
 
 TEST_CASE("fab_profile_audit: native KiCad hole-class clearances (PTH outer/inner, NPTH inner pour, PTH-to-hole, via-to-via)",
@@ -580,4 +657,294 @@ TEST_CASE("fab_profile_audit: CLI --fab-profile validation", "[fab_profile_audit
     err.str("");
     CHECK(kr::run_cli({"--fab-profile", "unknown-profile"}, out, err) == kr::kExitUsage);
     CHECK_THAT(err.str(), ContainsSubstring("unknown --fab-profile"));
+}
+
+TEST_CASE("fab_profile_audit: via protection findings break ties by type", "[fab_profile_audit][via_protection]") {
+    const auto audit = [](const std::string& first, const std::string& second) {
+        const std::string text =
+            "(kicad_pcb (version 20260206) (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))"
+            " (via (at 1 2) (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") " + first + " (net \"A\"))"
+            " (via (at 1 2) (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") " + second + " (net \"A\")))";
+        return kr::audit_board_fab_profile(kr::read_kicad_pcb(text), kr::standard_multilayer_fab_profile_2026());
+    };
+    const std::string type_ii = "(tenting (front yes) (back yes)) (covering (front yes) (back yes))";
+    const std::string type_vi = "(filling yes)";
+    const auto a = audit(type_vi, type_ii);
+    const auto b = audit(type_ii, type_vi);
+    REQUIRE(a.via_protection_findings.size() == 2);
+    REQUIRE(b.via_protection_findings.size() == 2);
+    CHECK(a.via_protection_findings[0].type == "II-b");
+    CHECK(a.via_protection_findings[1].type == "VI-b");
+    CHECK(b.via_protection_findings[0].type == "II-b");
+    CHECK(b.via_protection_findings[1].type == "VI-b");
+}
+
+namespace {
+
+// 0 layers: a board without a layer list.
+std::string empty_board_text(int copper_layers) {
+    if (copper_layers == 0) return "(kicad_pcb (version 20260206))";
+    std::string text = "(kicad_pcb (version 20260206) (layers (0 \"F.Cu\" signal)";
+    if (copper_layers == 1) return text + "))";
+    for (int i = 1; i + 1 < copper_layers; ++i)
+        text += " (" + std::to_string(2 * i + 2) + " \"In" + std::to_string(i) + ".Cu\" signal)";
+    return text + " (2 \"B.Cu\" signal)))";
+}
+
+std::string limits_json(const std::string& audit_json) {
+    const auto start = audit_json.find("\"limits_um\":{");
+    REQUIRE(start != std::string::npos);
+    return audit_json.substr(start, audit_json.find('}', start) - start);
+}
+
+// The profile name in report_meta, not the profile of the audit.
+std::string report_name(const std::string& unified_json) {
+    const auto start = unified_json.find("\"fab_profile\": \"");
+    REQUIRE(start != std::string::npos);
+    const auto name = start + std::string("\"fab_profile\": \"").size();
+    return unified_json.substr(name, unified_json.find('"', name) - name);
+}
+
+}  // namespace
+
+TEST_CASE("fab_profile_audit: each value of each built-in profile", "[fab_profile_audit][item330]") {
+    // track, spacing, PTH-copper outer, inner, NPTH-copper, PTH-hole, via-via, via-copper, via drill, via pad, PTH ring,
+    // extra cost: drill below, drill to, pad below
+    const std::vector<std::pair<std::string, std::vector<double>>> expected = {
+        {"2026-standard-2layer", {100, 100, 280, 300, 200, 450, 200, 200, 150, 250, 180, 200, 250, 450}},
+        {"2026-standard-multilayer", {90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450}},
+        {"jlcpcb_2l_standard", {100, 100, 280, 300, 200, 450, 200, 200, 150, 250, 180, 200, 250, 450}},
+        {"jlcpcb_4l_standard", {90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450}},
+        {"jlcpcb_6l_standard", {90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450}},
+        {"jlcpcb_8l_hdi", {75, 75, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450}},
+        {"oshpark_2l", {152.4, 152.4, 280, 300, 200, 450, 200, 200, 254, 508, 150, 300, 300, 450}},
+        {"oshpark_4l", {127, 127, 280, 300, 200, 450, 200, 200, 254, 457.2, 150, 200, 250, 450}},
+    };
+    for (const auto& [name, values] : expected) {
+        INFO(name);
+        const auto p = kr::lookup_fab_capability_profile(name);
+        REQUIRE(p);
+        CHECK(p->id == name);
+        CHECK(p->effective_date == (name.starts_with("oshpark") ? "2026-12-16" : "2026-12-23"));
+        CHECK(std::vector<double>{p->min_track_width_um, p->min_copper_spacing_um, p->pth_to_copper_outer_um,
+                                  p->pth_to_copper_inner_um, p->npth_to_copper_um, p->pth_to_hole_um, p->via_to_via_um,
+                                  p->via_to_copper_um, p->min_via_drill_um, p->min_via_pad_um, p->min_pth_annular_ring_um,
+                                  p->small_via_drill_surcharge_um, p->small_via_mid_drill_max_um,
+                                  p->small_via_mid_pad_min_um} == values);
+        CHECK(p->via_protection_confirmed == !name.starts_with("oshpark"));
+    }
+    // Each layer profile has limits, and the test has each profile.
+    const auto specs = kr::builtin_fab_profiles();
+    CHECK(specs.size() + 2 == expected.size());
+    for (const auto& spec : specs) {
+        INFO(spec.name);
+        CHECK(std::any_of(expected.begin(), expected.end(), [&](const auto& e) { return e.first == spec.name; }));
+    }
+}
+
+TEST_CASE("fab_profile_audit: JLCPCB limits for vias, rings and extra cost", "[fab_profile_audit][item330]") {
+    using V = std::vector<std::string>;
+    const auto codes = [](int layers, const std::string& item) {
+        std::string text = empty_board_text(layers);
+        text.insert(text.size() - 1, item);
+        const auto rep = kr::audit_board_fab_profile(kr::read_kicad_pcb(text), kr::default_fab_capability_profile(layers));
+        V out;
+        for (const auto& f : rep.hard_limit_findings) out.push_back(f.code);
+        for (const auto& f : rep.surcharge_findings) out.push_back(f.code);
+        return out;
+    };
+    const auto via = [](const std::string& drill, const std::string& pad) {
+        return " (via (at 5 5) (size " + pad + ") (drill " + drill + ") (layers \"F.Cu\" \"B.Cu\") (net \"A\"))";
+    };
+    const auto pin = [](const std::string& pad) {
+        return " (footprint \"T\" (layer \"F.Cu\") (at 5 5) (property \"Reference\" \"J1\") (pad \"1\" thru_hole circle (at 0 0)"
+               " (size " + pad + " " + pad + ") (drill 0.8) (layers \"*.Cu\") (net \"A\")))";
+    };
+    for (const int layers : {2, 4, 6, 8}) {
+        INFO(layers);
+        CHECK(codes(layers, via("0.15", "0.25")) == V{"small_via_surcharge"});
+        CHECK(codes(layers, via("0.149", "0.25")) == V{"below_min_via_drill", "small_via_surcharge"});
+        CHECK(codes(layers, via("0.15", "0.249")) == V{"below_min_via_pad", "small_via_surcharge"});
+        CHECK(codes(layers, via("0.15", "0.6")) == V{"small_via_surcharge"});
+        CHECK(codes(layers, via("0.2", "0.45")).empty());
+        CHECK(codes(layers, via("0.25", "0.449")) == V{"small_via_surcharge"});
+        CHECK(codes(layers, via("0.3", "0.4")).empty());
+    }
+    // The ring is (pad - 0.8 mm) / 2: 0.180, 0.179, 0.150 and 0.149 mm.
+    CHECK(codes(2, pin("1.16")).empty());
+    CHECK(codes(2, pin("1.158")) == V{"below_min_pth_annular_ring"});
+    CHECK(codes(4, pin("1.1")).empty());
+    CHECK(codes(4, pin("1.098")) == V{"below_min_pth_annular_ring"});
+}
+
+TEST_CASE("fab_profile_audit: the JLCPCB limits accept the small vias of public boards", "[fab_profile_audit][item330]") {
+    // The old limits rejected `vias` vias on these boards.
+    const auto [board, vias, rings] = GENERATE(std::tuple{"fb_t2q_human", 119, 0}, std::tuple{"fb_t2q_fresh", 9, 0},
+                                               std::tuple{"orangecrab_ext_pll", 77, 2});
+    INFO(board);
+    std::ifstream in(std::string(KR_SOURCE_DIR) + "/bench/corpus/krt/" + board + ".kicad_pcb", std::ios::binary);
+    REQUIRE(in);
+    std::ostringstream text;
+    text << in.rdbuf();
+    const auto pcb = kr::read_kicad_pcb(text.str());
+    auto profile = kr::default_fab_capability_profile(static_cast<int>(pcb.copper_layer_names().size()));
+    const auto count = [&] {
+        std::set<std::string> rejected;
+        int small_rings = 0;
+        for (const auto& f : kr::audit_board_fab_profile(pcb, profile).hard_limit_findings) {
+            if (f.code == "below_min_via_drill" || f.code == "below_min_via_pad") rejected.insert(f.subject);
+            small_rings += f.code == "below_min_pth_annular_ring";
+        }
+        return std::pair{static_cast<int>(rejected.size()), small_rings};
+    };
+    CHECK(count() == std::pair{0, rings});
+    profile.min_via_drill_um = pcb.copper_layer_names().size() == 2 ? 300 : 200;
+    profile.min_via_pad_um = pcb.copper_layer_names().size() == 2 ? 450 : 400;
+    CHECK(count() == std::pair{vias, rings});
+}
+
+TEST_CASE("fab_profile_audit: the report names the profile that the audit used", "[fab_profile_audit][item330]") {
+    const auto [layers, name] = GENERATE(std::pair{2, "jlcpcb_2l_standard"}, std::pair{4, "jlcpcb_4l_standard"},
+                                         std::pair{6, "jlcpcb_6l_standard"}, std::pair{8, "2026-standard-multilayer"},
+                                         std::pair{10, "2026-standard-multilayer"});
+    INFO(name);
+    const auto pcb = kr::read_kicad_pcb(empty_board_text(layers));
+    REQUIRE(static_cast<int>(pcb.copper_layer_names().size()) == layers);
+    kr::UnifiedAuditOptions options;
+    const auto check = [&](const std::string& expected) {
+        const auto result = kr::run_unified_board_audit(pcb, nullptr, options);
+        CHECK(result.fab_profile == expected);
+        CHECK(result.board_audit.fab_profile.profile.id == expected);
+        const std::string json = kr::format_unified_audit_json(result);
+        CHECK(report_name(json) == expected);
+        return limits_json(json);
+    };
+    const auto wanted = [](const kr::FabCapabilityProfile& profile) {
+        kr::FabProfileAuditReport report;
+        report.profile = profile;
+        return limits_json(kr::format_fab_profile_audit_json(report));
+    };
+    const auto profile = kr::lookup_fab_capability_profile(name);
+    REQUIRE(profile);
+    CHECK(check(name) == wanted(*profile));
+
+    // A caller that gives its own limits gets its own name in both places.
+    auto& own = options.board_audit.fab_profile.emplace(*profile);
+    own.id = "own-limits";
+    own.min_via_drill_um = 123;
+    CHECK(check("own-limits") == wanted(own));
+}
+
+TEST_CASE("fab_profile_audit: each layer count gets one default profile that the user can give back",
+          "[fab_profile_audit][cli][item330]") {
+    const auto [layers, name, track_um] = GENERATE(
+        std::tuple{0, "jlcpcb_2l_standard", 100}, std::tuple{1, "jlcpcb_2l_standard", 100},
+        std::tuple{2, "jlcpcb_2l_standard", 100}, std::tuple{3, "2026-standard-multilayer", 90},
+        std::tuple{4, "jlcpcb_4l_standard", 90}, std::tuple{6, "jlcpcb_6l_standard", 90},
+        std::tuple{8, "2026-standard-multilayer", 90}, std::tuple{10, "2026-standard-multilayer", 90});
+    INFO(layers << " layers");
+    CHECK(kr::default_fab_capability_profile(layers).id == name);
+    CHECK(kr::default_fab_capability_profile(layers).min_track_width_um == track_um);
+    const auto selected = kr::select_fab_profile_for_layers(layers, name);
+    CHECK(selected.ok);
+    CHECK(selected.board_copper_layers == layers);
+
+    const auto pcb = kr::read_kicad_pcb(empty_board_text(layers));
+    REQUIRE(static_cast<int>(pcb.copper_layer_names().size()) == layers);
+    CHECK(kr::audit_board(pcb).fab_profile.profile.id == name);
+    const auto unified = kr::run_unified_board_audit(pcb);
+    CHECK(unified.fab_profile == name);
+    CHECK(unified.board_audit.fab_profile.profile.id == name);
+
+    kr::Board board;
+    for (int i = 0; i < layers; ++i) board.layers.push_back({"L" + std::to_string(i)});
+    kr::RoutingPlan plan;
+    plan.name = "route";
+    plan.stages.emplace_back();
+    plan.stages.back().id = "route_all";
+    plan.stages.back().kind = kr::PlanStageKind::Route;
+    CHECK(kr::RoutingPlanRunner(kr::RoutingPlanRunnerOptions{}).run(board, plan).fab_profile == name);
+
+    const auto dir = std::filesystem::temp_directory_path() / ("kr_item330_layers_" + std::to_string(layers));
+    std::filesystem::create_directories(dir);
+    const auto path = (dir / "a.kicad_pcb").string(), json_path = (dir / "a.json").string();
+    std::ofstream(path, std::ios::binary) << empty_board_text(layers);
+    const auto audit = [&](std::vector<std::string> extra) {
+        std::vector<std::string> args = {"--pcb-in", path, "--audit-board", "--audit-json", json_path};
+        args.insert(args.end(), extra.begin(), extra.end());
+        std::filesystem::remove(json_path);
+        std::ostringstream out, err;
+        const int rc = kr::run_cli(args, out, err);
+        INFO(err.str());
+        REQUIRE(rc == kr::kExitOk);
+        std::ifstream in(json_path, std::ios::binary);
+        std::ostringstream text;
+        text << in.rdbuf();
+        return text.str();
+    };
+    const std::string automatic = audit({});
+    CHECK(report_name(automatic) == name);
+    CHECK(audit({"--fab-profile", report_name(automatic)}) == automatic);
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("fab_profile_audit: --inspect-gerber uses the profile that the user names", "[fab_profile_audit][cli][item330]") {
+    const std::string gerbers = std::string(KR_SOURCE_DIR) + "/tests/fixtures/gerber_metric";
+    const auto inspect = [&](std::vector<std::string> extra, int expected_rc) {
+        std::vector<std::string> args = {"--inspect-gerber", gerbers};
+        args.insert(args.end(), extra.begin(), extra.end());
+        std::ostringstream out, err;
+        const int rc = kr::run_cli(args, out, err);
+        INFO(err.str());
+        CHECK(rc == expected_rc);
+        return out.str();
+    };
+    const auto check = [](const std::string& json, const std::string& id, const std::string& track_um) {
+        CHECK_THAT(json, ContainsSubstring("\"profile\":{\"id\":\"" + id + "\""));
+        CHECK_THAT(limits_json(json), ContainsSubstring("\"min_track_width\":" + track_um + ","));
+        const auto eroded = json.find("\"eroded_connectivity\":{");
+        REQUIRE(eroded != std::string::npos);
+        CHECK_THAT(json.substr(eroded, 200), ContainsSubstring("\"min_track_width_um\":" + track_um + ","));
+    };
+    check(inspect({}, kr::kExitOk), "2026-standard-multilayer", "90.00");
+    check(inspect({"--fab-profile", "JLCPCB_2L_STANDARD"}, kr::kExitOk), "jlcpcb_2l_standard", "100.00");
+    CHECK(inspect({"--fab-profile", "no_such_fab"}, kr::kExitUsage).empty());
+}
+
+TEST_CASE("fab_profile_audit: the CLI gives one profile to the audit and to the report", "[fab_profile_audit][cli][item330]") {
+    const auto dir = std::filesystem::temp_directory_path() / "kr_item330_one_profile";
+    std::filesystem::create_directories(dir);
+    const auto board = (dir / "a.kicad_pcb").string(), json_path = (dir / "a.json").string();
+    std::ofstream(board, std::ios::binary) << empty_board_text(2);
+    const auto audit = [&](std::vector<std::string> extra) {
+        std::vector<std::string> args = {"--pcb-in", board, "--audit-board", "--audit-json", json_path};
+        args.insert(args.end(), extra.begin(), extra.end());
+        std::ostringstream out, err;
+        const int rc = kr::run_cli(args, out, err);
+        INFO(err.str());
+        CHECK(rc == kr::kExitOk);
+        std::ifstream in(json_path, std::ios::binary);
+        std::ostringstream text;
+        text << in.rdbuf();
+        return text.str();
+    };
+    const std::string automatic = audit({});
+    CHECK(report_name(automatic) == "jlcpcb_2l_standard");
+    CHECK_THAT(automatic, ContainsSubstring("{\"profile\":{\"id\":\"jlcpcb_2l_standard\""));
+    CHECK(limits_json(automatic) == limits_json(audit({"--fab-profile", "jlcpcb_2l_standard"})));
+
+    // The name is not case-sensitive. Each name gives its own limits.
+    const std::string reference = audit({"--fab-profile", "2026-Standard-2Layer"});
+    CHECK(report_name(reference) == "2026-standard-2layer");
+    CHECK_THAT(reference, ContainsSubstring("{\"profile\":{\"id\":\"2026-standard-2layer\""));
+    CHECK(report_name(audit({"--fab-profile", "OSHPARK_2L"})) == "oshpark_2l");
+
+    // An 8-layer board gets the HDI profile, with its less strict track limit, only by name.
+    std::ofstream(board, std::ios::binary) << empty_board_text(8);
+    const std::string eight = audit({}), hdi = audit({"--fab-profile", "jlcpcb_8l_hdi"});
+    CHECK(report_name(eight) == "2026-standard-multilayer");
+    CHECK(limits_json(eight) == limits_json(audit({"--fab-profile", "2026-standard-multilayer"})));
+    CHECK(report_name(hdi) == "jlcpcb_8l_hdi");
+    CHECK(limits_json(hdi) != limits_json(eight));
+    std::filesystem::remove_all(dir);
 }

@@ -1041,6 +1041,13 @@ class VerifyPowerRefillUnitTests(unittest.TestCase):
         rep_unc = eval_pcb(parallel_vias_pcb, drc=drc_unconn, currents={"+5V": {"net": "+5V", "current_a": 1.0, "temp_rise_c": 10.0}})
         self.assertFalse(rep_unc["pass"])
         self.assertEqual(rep_unc["summary"]["new_unconnected_items"], 1)
+        # KiCad can cut a list of 499 short. The counts are then not known, and the check fails.
+        other = {"type": "unconnected_items", "items": [{"description": "Pad 1 [N] of U2", "uuid": "u-2"}]}
+        for opens, summary in ((498, (True, 498, 0)), (499, (False, None, None))):
+            cut = {"violations": [], "unconnected_items": [other] * opens}
+            rep_cut = eval_pcb(parallel_vias_pcb, drc=cut, base_drc=cut)
+            self.assertEqual((rep_cut["pass"], rep_cut["summary"]["unconnected_items"],
+                              rep_cut["summary"]["new_unconnected_items"]), summary)
 
         # Thread #25: --skip-refill without --drc-json MUST NOT return pass=True.
         with tempfile.TemporaryDirectory(prefix="hr_vpr_nodrc_") as td:

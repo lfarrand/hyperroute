@@ -31,6 +31,7 @@
 #include <vector>
 
 #include "kr/board.hpp"
+#include "kr/bypass_reserve.hpp"
 #include "kr/current_infer.hpp"
 #include "kr/current_sizing.hpp"
 #include "kr/geometry.hpp"
@@ -161,16 +162,28 @@ struct PlaceRouteLoopPartThermalCheck {
     double predicted_temp_c = 0.0;
     double solved_rise_c = 0.0;
     double solved_temp_c = 0.0;
-    double residual_c = 0.0;  // solved_rise_c - predicted_rise_c
+    std::optional<PackageThermalResult> package;
+    double residual_c = 0.0;  // Junction rise when available, else board rise, minus prediction.
     std::optional<double> temp_limit_c;
     double overshoot_c = 0.0;  // max(0, solved_temp_c - *temp_limit_c)
     bool passed = true;
     bool simulated = true;
 };
 
+enum class UnmetRequirementKind {
+    CopperCurrent,
+    DrcViolation,
+    Floorplan,
+    PartThermal,
+    PlacementLegality,
+    ThermalDcSolver,
+    UnroutedConnection,
+};
+
+const char* unmet_requirement_kind_name(UnmetRequirementKind kind);
+
 struct PlaceRouteLoopUnmetRequirement {
-    std::string kind;    // "placement_legality", "drc_violation", "unrouted_connection",
-                         // "copper_current", "part_thermal", "floorplan"
+    std::string kind;    // from unmet_requirement_kind_name()
     std::string target;  // part reference, net name, or board scope
     std::string detail;
     double actual_value = 0.0;
@@ -182,6 +195,7 @@ struct PlaceRouteLoopUnmetRequirement {
 struct LoopRoundRecord {
     int round = 0;  // 1-based
     bool placement_ran = false;
+    std::vector<ConnectorPlacement> connectors;
     bool placement_legal = true;
     int placement_violations = 0;
     double hpwl_mm = 0.0;
@@ -210,6 +224,7 @@ struct LoopRoundRecord {
     std::vector<std::string> widened_nets;
     std::vector<std::string> via_stitched_nets;
     std::vector<std::string> thermally_penalized_parts;
+    std::vector<BypassTrial> bypass_trials;  // One for each loop with reserve_before_routing.
     std::vector<PlaceRouteLoopUnmetRequirement> unmet;
 };
 
@@ -287,6 +302,8 @@ struct PlaceRouteLoopOptions {
     // Automatically add clearance-verified parallel transition vias when via_count < required_via_count.
     bool enable_parallel_via_escalation = true;
     int max_parallel_vias_per_transition = 8;
+    // Loops with reserve_before_routing get a trial on each legal placement (item 205).
+    std::vector<DecouplingLoopSpec> decoupling_loops;
 };
 
 struct ParallelViaEscalationResult {
@@ -341,12 +358,14 @@ struct PlaceRouteLoopResult {
     PlaceRouteLoopAssumptions assumptions;
     std::vector<LoopRoundRecord> rounds;
     std::vector<PlaceRouteLoopUnmetRequirement> unmet_requirements;
+    FloorplanRuleReport floorplan_rules;  // The rules of the user on the last placement.
 
     PlacementBoard final_placement;
     Board final_router_board;
     RouteResult final_route_result;
     ThermalDcReport final_thermal_dc;
     std::string final_pcb_text;
+    std::vector<std::string> notes;  // "code: message" for each via protection type that final_pcb_text loses.
 
     std::optional<PlaceRouteLoopComparison> comparison;
     std::string floorplan_svg;  // Input poses. Excluded from the loop report.
