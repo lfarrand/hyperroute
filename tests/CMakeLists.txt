@@ -117,6 +117,7 @@ add_executable(kr_tests
   test_placement_intent.cpp
   test_floorplan_check.cpp
   test_tool_access_audit.cpp
+  test_open_pin_audit.cpp
   test_assembly_variant.cpp
   test_pick_and_place_audit.cpp
   test_assembly_placement_audit.cpp

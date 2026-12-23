@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 382.
 
-- Done: 208.
+- Done: 209.
 
-- Not done: 174.
+- Not done: 173.
 
 - In progress: 20.
 
-- Open: 154.
+- Open: 153.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**23 December 2026.** Item 379 is `done 2026-12-23`. The board audit now reports an input pin without a connection. It finds pin 3 of U506 on Bus Pirate 5 REV10 and gives no such fault on the corrected REV10A.
+On the 29 boards it gives 162 open inputs, all on one design that its author cut down ([record](bench/sweeps/2026-12-23_item379-open-pins/README.md)). Lee agreed that they are true open inputs.
+The review record now also has the errors of KiCad's electrical rules check for open pins. No verdict, exit code or route changed.
 
 **23 December 2026.** Item 353 corrects three input errors of the native board path (`--pcb-in`).
 A paste aperture no longer closes the pad below it, and a clearance rule with `A.Net != B.Net` applies as in KiCad, also to an item without a net.
@@ -1574,7 +1578,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 38. **Wave 38.** Phase AX, faults that a design review finds.
     <!-- 379 -->
-    - **379** Report an input pin that has no connection (follows 277).
     <!-- 380 -->
     - **380** Report a switching converter whose input capacitor is far or has the wrong type.
     <!-- 381 -->
