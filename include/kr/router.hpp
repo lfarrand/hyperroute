@@ -95,6 +95,13 @@ struct ConvergenceOptions {
     }
 };
 
+// Plan item 207 (decision 46): how a search chooses its path.
+enum class SearchContract {
+    Off,       // the path follows from the order of the heap
+    Index,     // least integer cost; of equal offers, the one from the smaller cell index
+    Straight,  // least integer cost; of equal offers, first the one without a bend
+};
+
 struct RouterOptions {
     double grid_um = 0;               // 0 = automatic
     double edge_clearance_um = 500;   // copper to board edge
@@ -303,6 +310,15 @@ struct RouterOptions {
     // cache; off by default, changes routes relative to serial A* when triggered, and stays
     // byte-identical across any thread count (1t == 4t == 8t == 16t == 32t).
     bool parallel_astar = false;
+    // Plan item 207: with a rule, the path of each search depends on the costs and the rule only,
+    // and each limit on expansions is a limit on cost. Then parallel_astar does nothing, and the
+    // heuristic weights are 1. Off by default: the routes are different.
+    SearchContract search_contract = SearchContract::Off;
+    // Tests only (no command-line option): with search_contract, expand cells of equal bound in
+    // the opposite order.
+    bool contract_reverse_heap = false;
+    // Tests only (no command-line option): with search_contract, use no lower bound (Dijkstra).
+    bool contract_no_bound = false;
     // Profiling: count the legality tests of the A* loop that a cost test placed before them
     // would skip (WorkProfile::legality). Changes no route; off by default because the count
     // itself costs a few loads per neighbour.
@@ -905,6 +921,9 @@ struct WorkProfile {
     // neighbour, by kind, and how many of each a cost test placed first would have skipped
     // (the neighbour was already reached at no greater cost than this move can give it, even
     // with no congestion on it). All zero when the option is off. Deterministic.
+    // Plan item 207, with a search contract: the cells that the searches and their lower bounds
+    // expanded. The other expansion counts then hold charges, which follow from the costs.
+    long long contract_nodes = 0;
     LegalityCounts legality;
     TargetFailureCounts target_failures;  // RouterOptions::count_target_failures (plan item 33, count 2)
     SelfCheck self_check;  // The CLI reports this data only with --self-check.

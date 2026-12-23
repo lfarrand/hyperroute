@@ -132,7 +132,8 @@ The proposal is a **search contract**. The result of a search is defined by the 
 
 With this contract, a parallel search and a serial search give the same path. A heuristic changes the work but not the path.
 The contract changes the routes one time, so the baselines change one time. Lee approved this test on 22 December 2026 (decision 46).
-Its cost on the CPU is not known. Step GV1 in [section 9](#9-proposed-steps) is plan item 207. It measures the cost before GPU work starts.
+Step GV1 in [section 9](#9-proposed-steps) is plan item 207. It tested the contract on 23 December 2026.
+The contract routed fewer connections than `main` on the 29 boards, so the item is closed ([record](../bench/sweeps/2026-12-23_item207-search-contract/README.md)).
 
 ## 6. Use the best features of each device
 
@@ -342,6 +343,10 @@ The speed of a Metal variant is measured on Lee's MacBook Pro M5 Max, against th
 
 Steps GV0 to GV3 are the gate. They cost little and they need no GPU. If GV1 fails, only classes B, C and D stay open, and 7.3, 7.4 on the GPU, 7.6 and 7.7 stop.
 
+**Result, 23 December 2026.** GV1 failed: 6,734 of 7,523 connections with the better tie rule, against 6,745 on `main`.
+Items 207, 214 and 215 and the GPU part of item 211 are closed. The method of 7.7 stops too.
+Open them again if a changed contract routes 6,745 connections or more on the 29 boards.
+
 ## 10. Proposed text for item 202
 
 Item 202 said: make one integer kernel and compile it for each vendor. This is the design that Lee rejected on 22 December 2026.
@@ -379,7 +384,7 @@ the Vulkan reference page of `VK_AMDX_shader_enqueue`, the HIP RT page of GPUOpe
 - No NVIDIA host and no Intel GPU host was available.
 - The speedups from papers, the licences and most citations in the reports were not checked. The hardware in those papers is not our hardware.
 - The Intel statements about `double` and about Embree 4.5.0 were not confirmed. The pages did not load in a form that could be read.
-- The search contract was not tested. Its cost on the CPU and its effect on completion are not known.
+- The effect of the search contract on speed is not known. Item 207 measured its effect on completion only ([record](../bench/sweeps/2026-12-23_item207-search-contract/README.md)).
 - Each stop rule is a proposal. Lee sets the final values.
 
 ## 12. Hosts for NVIDIA, Intel and Apple
