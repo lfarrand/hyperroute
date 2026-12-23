@@ -1997,7 +1997,7 @@ item's work can be done on a cloud machine.
 | 348 | Use KiCad placement rule areas as block regions | CI | placement_io, place_route_loop, placer, CLI, tests | 346 | open |
 | 349 | Show pin groups and buses in the floorplan picture and report | CI | floorplan_svg, bus_guidance, placement report, tests | 125, 175 | open |
 | 350 | Try a crossing term and a pin-side term in the placement refiner | CI, PC | placer, bus_guidance, placement_eval, tests | 300, 349 | open |
-| 351 | List the KiCad custom rules that a native job did not apply | CI | rule_coverage, cross_format, dru_rules, place_route_loop, audit_report, tests | 187 | open |
+| 351 | List the KiCad custom rules that a native job did not apply | CI | rule_coverage, cross_format, dru_rules, place_route_loop, audit_report, tests | 187 | done 2026-12-23 |
 | 352 | Place a board where parts share a reference or have none | CI | placer, place_route_loop, placement_io, CLI, tests | 42, 46 | open |
 
 
@@ -2429,7 +2429,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 349 -->
     - **349** Show pin groups and buses in the floorplan picture and report.
     <!-- 351 -->
-    - **351** List the KiCad custom rules that a native job did not apply.
     <!-- 352 -->
     - **352** Place a board where parts share a reference or have none.
 
@@ -2852,7 +2851,6 @@ flowchart LR
     %% 344
     i344["344 Check where separate ground nets join"]
     %% 351
-    i351["351 List the KiCad custom rules that a native job did not apply"]
   end
   %% Boards, editor, power, release and demos
   subgraph later ["Boards, editor, power, release and demos"]
@@ -16381,7 +16379,16 @@ The Cypress paper reports a crossing cost of 0.27 of the first value for 5% more
 
 ### 351. List the KiCad custom rules that a native job did not apply
 
-**Status:** open
+**Status:** done 2026-12-23
+
+**Result (2026-12-23).** `src/kicad_rule_support.cpp` holds one table with the 34 rule types of the KiCad 10.0 manual and the stages that apply them.
+A test for each stage proves the table: an argument that the table marks as applied changes a result, and the other arguments together do not.
+Placement applies no rule type. Routing applies seven of the 34 types and the audit applies five. Most of them are applied in part or only with an option.
+The placement, routing and audit reports contain the member `kicad_rules`, and the terminal gives a warning for each rule that the job does not apply in full.
+`--stop-on-ignored-rule` stops the job. The default is off. A board without a rule file gives the same bytes as before.
+The rule files of `vme-wren` (11 rules) and `jetson-agx-thor-baseboard` (5 rules) give a warning for each rule that the job does not apply in full.
+These two boards are too large for the reader (`input.limit`), so the check used their rule files on the board `pic_programmer`.
+The plugin keeps its own list. `tests/python/test_kicad_rule_support.py` compares that list with the table.
 
 **Why.** A user can write a rule in the `.kicad_dru` file that HyperRoute ignores, and no message says so.
 The plugin lists such rules. The native placement report and `--audit-board` do not. The 1 mm gap rule of item 332 was not named anywhere.

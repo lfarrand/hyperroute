@@ -3443,6 +3443,7 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
         }
         os << "}";
     }
+    if (result.kicad_rules) os << ",\"kicad_rules\":" << result.kicad_rules->to_json();
 
     os << "}";
     return os.str();

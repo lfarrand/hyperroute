@@ -26,6 +26,7 @@
 
 #include "kr/board_audit.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/kicad_rule_support.hpp"
 #include "kr/teardrops.hpp"
 
 namespace kr {
@@ -90,6 +91,7 @@ struct UnifiedAuditResult {
     std::vector<GateDecisionRecord> gate_history;
     BoardVerdictReport verdict;
     FindingWitnessBundle finding_witnesses;
+    std::optional<KiCadRuleReport> kicad_rules;  // set by the caller when the board has custom rules
 
     // Populated only when apply_hygiene_repairs or apply_teardrops mutates
     // the PCB and passes ImprovementGate.

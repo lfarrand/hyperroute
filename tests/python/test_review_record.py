@@ -421,8 +421,8 @@ class Audits(Run):
         self.assertEqual((set(rr.AUDITS) | rr.NOT_AUDITS) - sections, set())
         # These have no common list of findings. The record keeps them whole.
         self.assertEqual(sections - set(rr.AUDITS) - rr.NOT_AUDITS,
-                         {"commutation_loop_audit", "diff_channels", "insulation", "net_bounds", "placement_intent",
-                          "protection_checks", "sense_tap_audit", "via_currents", "vmin_signoff"})
+                         {"commutation_loop_audit", "diff_channels", "insulation", "kicad_rules", "net_bounds",
+                          "placement_intent", "protection_checks", "sense_tap_audit", "via_currents", "vmin_signoff"})
 
     def test_what_the_record_does_not_show(self):
         record = self.record()

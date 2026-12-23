@@ -1418,6 +1418,46 @@ becomes `--class-clearance-um HV=2500 --class-width-um POWER=800`. A net with a 
 never necked down below it, so it may not reach a pad that is narrower than the floor: keep
 such a rule to the nets that need it.
 
+### Custom rules in a native job
+
+A job with `--pcb-in` reads the `.kicad_dru` file next to the board. No stage applies all the rule types of KiCad 10.
+Before placement, routing or an audit starts, HyperRoute compares each rule with one table of rule types and stages.
+
+| Rule type | Placement | Routing | Audit |
+|---|---|---|---|
+| `clearance` | no | `min`, between tracks and in part for pads | `min`, for tracks, vias and pads, and in part for zones |
+| `track_width` | no | `min`, `opt`, `max` | no |
+| `via_diameter` | no | `min` | no |
+| `disallow` | no | tracks and vias, but not `buried_via` | tracks, vias and zones |
+| `hole_clearance` | no | `min`, in full only at the holes of pads without a net | `min`, only with `--add-teardrops` |
+| `hole_to_hole` | no | `min`, in full only at the holes of pads without a net | no |
+| `edge_clearance` | no | no | `min`, only with `--add-teardrops` |
+| `diff_pair_gap` | no | only in the differential pair stage of a plan | as the target gap of a channel without `coupled_gap_um` in the plan. This is not a check of the gap |
+| Each other type of KiCad 10 | no | no | no |
+
+The router also reads the types `via_drill` (`min`) and `via_span`. KiCad does not have these types.
+The router in the loop of `--place` and the router of `--cross-format-report` do not read the rule file.
+For `--cross-format-report`, only the terminal gives the warnings.
+
+The terminal gives a `warning:` line for each rule that no stage of the job applies in full. The line gives the rule, its line in the file and the reason:
+
+```text
+warning: rule 'courtyard_gap' (line 2): placement ignored courtyard_clearance: it does not use this type
+```
+
+A `note:` line gives other information:
+
+- the condition of a rule matches no net of the board. This rule is not an ignored rule;
+- the rule types that concern silkscreen, text, mask, paste or assertions, with the number of rules. One line gives all these types;
+- the rule types that concern only a stage that the job does not run.
+
+The placement report, the routing report and the audit report contain the member `kicad_rules`.
+It gives the state of each rule for each stage: `applied`, `applied_in_part` or `ignored`. The HTML audit report shows the same warnings.
+A board without a rule does not have this member.
+
+Use `--stop-on-ignored-rule` to stop the job before its work if there is a warning. The default is off.
+KiCad's DRC still checks each rule after the job.
+
 ## Compare thermal edits in C++
 
 All temperatures are simulated. The report gives the decision 39 warning

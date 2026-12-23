@@ -6,17 +6,22 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 352.
 
-- Done: 203.
+- Done: 204.
 
-- Not done: 149.
+- Not done: 148.
 
 - In progress: 20.
 
-- Open: 129.
+- Open: 128.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**23 December 2026.** Item 351 is `done 2026-12-23`. A job with `--pcb-in` gives a warning for each rule of the `.kicad_dru` file that it does not apply in full. The placement, routing and audit reports list each rule.
+One table gives the stages that apply each of the 34 KiCad 10 rule types. Placement applies none of them, so item 332 must change the cells of `courtyard_clearance` and `physical_clearance`.
+`--cross-format-report` uses the same table. It now accepts KiCad types such as `length` and `hole_size` with a warning, and refuses five names that KiCad does not have, such as `min_length`.
+No route and no placement changed.
 
 **23 December 2026.** A review of [design guides and designer advice](docs/research/pcb-design-advice-2026-12-23/NOTES.md) adds items 329 to 351 (Phase AT, waves 33 and 34).
 They cover fabrication limits, floorplan rules, placement at the pins, parallel runs and part ratings. Item 352 corrects a stop of `--place` on boards with a shared reference. No route or benchmark changed.
@@ -1455,7 +1460,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 349 -->
     - **349** Show pin groups and buses in the floorplan picture and report.
     <!-- 351 -->
-    - **351** List the KiCad custom rules that a native job did not apply.
     <!-- 352 -->
     - **352** Place a board where parts share a reference or have none.
 

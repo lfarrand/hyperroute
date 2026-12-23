@@ -5560,6 +5560,7 @@ std::string PlacerReport::to_json() const {
     if (channel_array_comparison) {
         os << ",\n  \"channel_array_comparison\": " << channel_array_comparison->to_json();
     }
+    if (kicad_rules) os << ",\n  \"kicad_rules\": " << kicad_rules->to_json();
     os << "\n}\n";
     return os.str();
 }

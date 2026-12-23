@@ -1,0 +1,562 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include "kr/kicad_rule_support.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <cstdio>
+#include <map>
+#include <set>
+#include <sstream>
+#include <stdexcept>
+
+#include "kr/board.hpp"
+#include "kr/dru_rules.hpp"
+#include "kr/rule_coverage.hpp"
+
+namespace kr {
+
+namespace {
+
+using Cell = RuleStageCell;
+constexpr Cell kNone{};
+constexpr std::string_view kHoleLimit = "it has full effect only at the holes of pads without a net";
+
+// The type names and the arguments come from the KiCad 10.0 manual (PCB Editor, "Custom rule
+// syntax") and from drc_rule_parser.cpp of KiCad 10.0.9. Both were read on 2026-12-23.
+// Cells: placement, routing, audit. Item 332 changes the placement and audit cells of
+// courtyard_clearance and physical_clearance.
+constexpr KiCadRuleSupport kTable[] = {
+    {"annular_width", "min max", "RA", RuleOrigin::Manual, {}},
+    {"assertion", "expression", "", RuleOrigin::Manual, {}},
+    {"bridged_mask", "", "", RuleOrigin::Manual, {}},
+    {"clearance", "min", "PRA", RuleOrigin::Manual,
+     {{kNone,
+       Cell{"min|opt", "track", "pad", "", RuleFeature::DiffPairStage, "max"},
+       Cell{"min|opt", "track via pad", "zone", "", RuleFeature::None, ""}}}},
+    {"connection_width", "min", "RA", RuleOrigin::Manual, {}},
+    {"courtyard_clearance", "min", "PA", RuleOrigin::Manual, {}},
+    {"creepage", "min", "RA", RuleOrigin::Manual, {}},
+    {"diff_pair_gap", "min opt max", "RA", RuleOrigin::Manual,
+     {{kNone, Cell{"", "", "", "", RuleFeature::DiffPairStage, "min opt max"},
+       Cell{"", "", "", "it sets the target gap of a channel, but does not check the gap", RuleFeature::Channels,
+            "min opt max"}}}},
+    {"diff_pair_uncoupled", "max", "RA", RuleOrigin::Manual, {}},
+    {"disallow", "track via through_via micro_via blind_via buried_via pad zone text graphic hole footprint",
+     "PRA", RuleOrigin::Manual,
+     // The router reads the permission for blind vias when it places a buried via.
+     {{kNone, Cell{"track via through_via blind_via micro_via", "", "", "", RuleFeature::None, ""},
+       Cell{"track via through_via blind_via buried_via micro_via zone", "", "", "", RuleFeature::None, ""}}}},
+    {"edge_clearance", "min", "PRA", RuleOrigin::Manual,
+     {{kNone, kNone, Cell{"", "", "", "", RuleFeature::Teardrops, "min"}}}},
+    {"hole_clearance", "min", "PRA", RuleOrigin::Manual,
+     {{kNone, Cell{"min|opt", "", "", kHoleLimit, RuleFeature::None, ""},
+       Cell{"", "", "", "", RuleFeature::Teardrops, "min"}}}},
+    {"hole_size", "min opt max", "RA", RuleOrigin::Manual, {}},
+    {"hole_to_hole", "min", "PRA", RuleOrigin::Manual,
+     {{kNone, Cell{"min|opt", "", "", kHoleLimit, RuleFeature::None, ""}, kNone}}},
+    {"length", "min opt max", "RA", RuleOrigin::Manual, {}},
+    {"min_resolved_spokes", "value", "RA", RuleOrigin::Manual, {}},
+    {"physical_clearance", "min", "PRA", RuleOrigin::Manual, {}},
+    {"physical_hole_clearance", "min", "PRA", RuleOrigin::Manual, {}},
+    {"silk_clearance", "min", "", RuleOrigin::Manual, {}},
+    {"skew", "min opt max within_diff_pairs", "RA", RuleOrigin::Manual, {}},
+    {"solder_mask_expansion", "opt", "", RuleOrigin::Manual, {}},
+    {"solder_mask_sliver", "min", "", RuleOrigin::ParserOnly, {}},
+    {"solder_paste_abs_margin", "opt", "", RuleOrigin::Manual, {}},
+    {"solder_paste_rel_margin", "opt", "", RuleOrigin::Manual, {}},
+    {"text_height", "min max", "", RuleOrigin::Manual, {}},
+    {"text_thickness", "min max", "", RuleOrigin::Manual, {}},
+    {"thermal_relief_gap", "min", "RA", RuleOrigin::Manual, {}},
+    {"thermal_spoke_width", "opt", "RA", RuleOrigin::Manual, {}},
+    {"track_angle", "min max", "RA", RuleOrigin::Manual, {}},
+    {"track_segment_length", "min max", "RA", RuleOrigin::Manual, {}},
+    {"track_width", "min opt max", "RA", RuleOrigin::Manual,
+     {{kNone, Cell{"min opt max", "track", "", "", RuleFeature::None, ""}, kNone}}},
+    {"uncoupled_length", "max", "RA", RuleOrigin::HyperRoute, {}},
+    {"via_count", "min max", "RA", RuleOrigin::Manual, {}},
+    {"via_dangling", "", "RA", RuleOrigin::Manual, {}},
+    {"via_diameter", "min opt max", "RA", RuleOrigin::Manual,
+     {{kNone, Cell{"min", "via", "", "", RuleFeature::None, ""}, kNone}}},
+    {"via_drill", "min opt max", "RA", RuleOrigin::HyperRoute,
+     {{kNone, Cell{"min", "via", "", "", RuleFeature::None, ""}, kNone}}},
+    {"via_span", "layers", "RA", RuleOrigin::HyperRoute,
+     {{kNone, Cell{"layers", "via", "", "", RuleFeature::None, ""}, kNone}}},
+    {"zone_connection", "solid thermal_reliefs none", "RA", RuleOrigin::Manual, {}},
+};
+
+constexpr RuleStage kStages[] = {RuleStage::Placement, RuleStage::Routing, RuleStage::Audit};
+constexpr std::string_view kStageLetters = "PRA";
+
+std::string lower(std::string_view s) {
+    std::string out(s);
+    std::transform(out.begin(), out.end(), out.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return out;
+}
+
+std::vector<std::string> words(std::string_view s, char separator = ' ') {
+    std::vector<std::string> out;
+    std::istringstream in{std::string(s)};
+    for (std::string w; std::getline(in, w, separator);)
+        if (!w.empty()) out.push_back(w);
+    return out;
+}
+
+bool contains(const std::vector<std::string>& list, const std::string& s) {
+    return std::find(list.begin(), list.end(), s) != list.end();
+}
+
+std::string join(const std::vector<std::string>& list, std::string_view separator) {
+    std::string out;
+    for (const auto& s : list) {
+        if (!out.empty()) out += separator;
+        out += s;
+    }
+    return out;
+}
+
+// "a", "a and b" or "a, b and c".
+std::string join_and(const std::vector<std::string>& list) {
+    if (list.size() < 2) return join(list, "");
+    const std::vector<std::string> head(list.begin(), list.end() - 1);
+    return join(head, ", ") + " and " + list.back();
+}
+
+std::string json_string(std::string_view s) {
+    std::string out = "\"";
+    for (const char ch : s) {
+        const auto c = static_cast<unsigned char>(ch);
+        if (c == '"' || c == '\\') {
+            out += '\\';
+            out += ch;
+        } else if (c < 0x20) {
+            char buf[8];
+            std::snprintf(buf, sizeof(buf), "\\u%04x", static_cast<unsigned>(c));
+            out += buf;
+        } else {
+            out += ch;
+        }
+    }
+    return out + "\"";
+}
+
+std::string json_list(const std::vector<std::string>& list) {
+    std::string out = "[";
+    for (std::size_t i = 0; i < list.size(); ++i) out += (i ? ", " : "") + json_string(list[i]);
+    return out + "]";
+}
+
+const char* feature_text(RuleFeature feature) {
+    switch (feature) {
+        case RuleFeature::None: return "";
+        case RuleFeature::DiffPairStage: return "the differential pair stage of a plan";
+        case RuleFeature::Teardrops: return "--add-teardrops";
+        case RuleFeature::Channels: return "a channel without coupled_gap_um in the plan";
+    }
+    return "";
+}
+
+std::vector<std::string> constraint_arguments(const std::string& type, const KiCadSExpr& node) {
+    std::vector<std::string> out;
+    for (std::size_t k = 2; k < node.size(); ++k) {
+        const KiCadSExpr& item = node.items[k];
+        std::string arg;
+        if (item.is_list) arg = lower(item.head());
+        else if (type == "min_resolved_spokes") arg = "value";
+        else if (type == "assertion") arg = "expression";
+        else if (type == "via_span") arg = "layers";
+        else arg = lower(item.atom);
+        if (!arg.empty() && !contains(out, arg)) out.push_back(arg);
+    }
+    return out;
+}
+
+// The object types that a condition names with `A.Type == '...'` or `B.Type == '...'`.
+std::vector<std::string> condition_object_types(std::string_view condition) {
+    const std::string text = lower(condition);
+    std::vector<std::string> out;
+    for (std::size_t at = text.find(".type"); at != std::string::npos; at = text.find(".type", at + 1)) {
+        std::size_t k = text.find_first_not_of(' ', at + 5);
+        if (k == std::string::npos || text.compare(k, 2, "==") != 0) continue;
+        k = text.find_first_not_of(' ', k + 2);
+        if (k == std::string::npos || (text[k] != '\'' && text[k] != '"')) continue;
+        const std::size_t end = text.find(text[k], k + 1);
+        if (end == std::string::npos) continue;
+        std::string type = text.substr(k + 1, end - k - 1);
+        if (!contains(out, type)) out.push_back(std::move(type));
+    }
+    return out;
+}
+
+bool matches_any(const std::string& pattern, const std::vector<std::string>& types) {
+    return std::any_of(types.begin(), types.end(),
+                       [&](const std::string& t) { return glob_match(pattern, t); });
+}
+
+// The part of an engine message after the rule name and the text of the condition.
+std::string condition_message(const std::string& message, const std::string& condition) {
+    const std::string mark = "condition \"" + condition + "\": ";
+    const auto at = message.find(mark);
+    return at == std::string::npos ? message : message.substr(at + mark.size());
+}
+
+struct ParsedCondition {
+    std::string error;
+    bool can_match = true;       // false: the condition is never true
+    bool has_alternative = false;
+    bool negated = false;
+    std::vector<std::string> object_types;
+};
+
+// Use the compiler of the rule engine, so that this report and the stages agree.
+ParsedCondition read_condition(const std::string& condition, const KiCadPcb& layers_only) {
+    ParsedCondition out;
+    if (condition.empty()) return out;
+    DruRule rule;
+    rule.name = "condition";
+    rule.condition = condition;
+    DruConstraint constraint;
+    constraint.kind = "clearance";
+    constraint.min_um = 1.0;
+    rule.constraints.push_back(constraint);
+    DruEngineConfig config;
+    config.extra_rules.push_back(std::move(rule));
+    const auto engine = DruRuleEngine::compile(layers_only, KiCadDesignRules{}, config);
+    out.has_alternative = condition.find("||") != std::string::npos;
+    for (std::size_t at = condition.find('!'); at != std::string::npos; at = condition.find('!', at + 1))
+        if (at + 1 >= condition.size() || condition[at + 1] != '=') out.negated = true;
+    out.object_types = condition_object_types(condition);
+    if (!engine.ok()) {
+        std::vector<std::string> messages;
+        bool only_functions = true;
+        for (const auto& e : engine.errors()) {
+            std::string m = condition_message(e, condition);
+            only_functions = only_functions && m.starts_with("unsupported function");
+            if (!contains(messages, m)) messages.push_back(std::move(m));
+        }
+        out.error = join(messages, "; ");
+        // An unknown term with an alternative can still be true: `known || unknown`.
+        out.can_match = only_functions && out.has_alternative;
+    }
+    return out;
+}
+
+// The reason why the parser of the engine refuses this constraint; empty if it reads it.
+std::string constraint_error(std::string_view text, const KiCadSExpr& node) {
+    std::vector<std::string> errors;
+    const std::string rule =
+        "(rule \"r\" " + std::string(text.substr(node.byte_start, node.byte_end - node.byte_start)) + ")";
+    parse_dru_rules(rule, nullptr, &errors);
+    if (errors.empty()) return {};
+    const std::string prefix = "rule 'r': ";
+    return errors.front().starts_with(prefix) ? errors.front().substr(prefix.size()) : errors.front();
+}
+
+RuleStageResult judge(RuleStage stage, const KiCadRuleSupport* row, const RuleConstraintResult& con,
+                      const std::string& error, const ParsedCondition& cond, const RuleJob& job) {
+    RuleStageResult out;
+    out.ignored_arguments = con.arguments;
+    if (!row) {
+        out.reason = "KiCad 10 has no such rule type";
+        return out;
+    }
+    const RuleStageCell& cell = row->cell(stage);
+    const bool feature_on = cell.feature != RuleFeature::None && job.has(cell.feature);
+    if (cell.applied.empty() && cell.feature_applied.empty()) {
+        out.reason = "it does not use this type";
+        return out;
+    }
+    if (stage == RuleStage::Routing && !job.router_reads_rules) {
+        out.reason = "the router of this job does not read the rule file";
+        return out;
+    }
+    if (cell.applied.empty() && !feature_on) {
+        out.reason = std::string("only ") + feature_text(cell.feature) + " uses this type";
+        return out;
+    }
+    if (!cond.can_match) {
+        out.reason = "the condition cannot be read";
+        return out;
+    }
+    if (!error.empty()) {
+        out.reason = "the constraint cannot be read: " + error;
+        return out;
+    }
+
+    std::vector<std::string> used;
+    for (const auto& word : words(cell.applied)) {
+        for (const auto& choice : words(word, '|')) {
+            if (!contains(con.arguments, choice)) continue;
+            used.push_back(choice);
+            break;
+        }
+    }
+    if (feature_on)
+        for (const auto& word : words(cell.feature_applied))
+            if (contains(con.arguments, word)) used.push_back(word);
+
+    const auto documented = words(row->arguments);
+    std::vector<std::string> not_used, not_kicad;
+    out.ignored_arguments.clear();
+    for (const auto& arg : con.arguments) {
+        if (contains(used, arg)) continue;
+        out.ignored_arguments.push_back(arg);
+        (contains(documented, arg) ? not_used : not_kicad).push_back(arg);
+    }
+    if (used.empty()) {
+        if (con.arguments.empty()) out.reason = "the constraint has no value";
+        else if (not_used.empty()) out.reason = "KiCad does not use " + join_and(not_kicad) + " for this type";
+        else out.reason = "it does not use " + join_and(not_used);
+        return out;
+    }
+
+    std::vector<std::string> reasons;
+    if (!not_used.empty()) reasons.push_back("it does not use " + join_and(not_used));
+    if (!cell.objects.empty()) {
+        const auto objects = words(cell.objects), part = words(cell.part_objects);
+        for (const auto& type : cond.object_types) {
+            if (matches_any(type, objects)) continue;
+            if (matches_any(type, part)) {
+                reasons.push_back("it compares only some objects of type '" + type + "'");
+                continue;
+            }
+            const std::string reason = "it does not compare objects of type '" + type + "'";
+            if (!cond.has_alternative && !cond.negated) {
+                out.ignored_arguments = con.arguments;
+                out.reason = reason;
+                return out;
+            }
+            reasons.push_back(reason);
+        }
+    }
+    if (!cell.limit.empty()) reasons.emplace_back(cell.limit);
+    if (!cond.error.empty()) reasons.emplace_back("a part of the condition cannot be read");
+    out.state = reasons.empty() ? RuleState::Applied : RuleState::AppliedInPart;
+    out.reason = join(reasons, "; ");
+    return out;
+}
+
+// The stages that a constraint concerns. `disallow` depends on its items.
+std::array<bool, kRuleStageCount> concerned_stages(const KiCadRuleSupport* row,
+                                                   const std::vector<std::string>& arguments) {
+    std::array<bool, kRuleStageCount> out{true, true, true};
+    if (!row) return out;
+    for (std::size_t s = 0; s < kRuleStageCount; ++s) out[s] = row->concerns(kStages[s]);
+    if (row->type != "disallow") return out;
+    out = {false, false, false};
+    for (const auto& item : arguments) {
+        if (item == "text" || item == "graphic") continue;
+        const bool part = item == "pad" || item == "footprint" || item == "hole";
+        out[0] = out[0] || part;
+        out[1] = out[1] || !part || item == "hole";
+        out[2] = true;
+    }
+    return out;
+}
+
+// The text for one constraint, or an empty text if a stage of the job applied it in full.
+std::string ignored_text(const RuleConstraintResult& con, const RuleJob& job) {
+    std::vector<std::pair<std::string, std::vector<std::string>>> groups;  // text, stages
+    for (const RuleStage stage : kStages) {
+        const auto s = static_cast<std::size_t>(stage);
+        if (!job.runs(stage) || !con.concerns[s]) continue;
+        const RuleStageResult& r = con.stages[s];
+        if (r.state == RuleState::Applied) return {};
+        const std::string text = (r.state == RuleState::Ignored ? " ignored " + con.type
+                                                                : " applied " + con.type + " in part") +
+                                 ": " + r.reason;
+        const auto it = std::find_if(groups.begin(), groups.end(), [&](const auto& g) { return g.first == text; });
+        if (it == groups.end()) groups.push_back({text, {rule_stage_name(stage)}});
+        else it->second.emplace_back(rule_stage_name(stage));
+    }
+    std::vector<std::string> parts;
+    for (const auto& [text, stages] : groups) parts.push_back(join_and(stages) + text);
+    return join(parts, "; ");
+}
+
+std::string counted(const std::map<std::string, int>& counts) {
+    std::vector<std::string> out;
+    for (const auto& [type, n] : counts) out.push_back(type + " (" + std::to_string(n) + ")");
+    return join(out, ", ");
+}
+
+void write_messages(KiCadRuleReport& report, const RuleJob& job) {
+    if (!report.file_error.empty()) {
+        report.ignored.push_back("the rule file cannot be read, and no stage applied its rules: " + report.file_error);
+        return;
+    }
+    std::map<std::string, int> no_copper, other_stage;
+    for (const auto& rule : report.rules) {
+        if (rule.disabled) continue;
+        const std::string head = "rule '" + rule.name + "' (line " + std::to_string(rule.line) + ")";
+        std::vector<std::string> parts;
+        bool in_job = rule.constraints.empty();
+        if (rule.constraints.empty()) parts.emplace_back("the rule has no constraint");
+        for (const auto& con : rule.constraints) {
+            const bool any = std::any_of(con.concerns.begin(), con.concerns.end(), [](bool b) { return b; });
+            const bool here = std::any_of(std::begin(kStages), std::end(kStages), [&](RuleStage s) {
+                return job.runs(s) && con.concerns[static_cast<std::size_t>(s)];
+            });
+            if (!any) ++no_copper[con.type];
+            else if (!here) ++other_stage[con.type];
+            in_job = in_job || here;
+            if (auto text = ignored_text(con, job); !text.empty()) parts.push_back(std::move(text));
+        }
+        if (!parts.empty()) {
+            if (!rule.condition_error.empty())
+                parts.insert(parts.begin(), "the condition cannot be read (" + rule.condition_error + ")");
+            report.ignored.push_back(head + ": " + join(parts, "; "));
+        } else if (rule.matches_no_net && in_job) {
+            report.notes.push_back(head + ": the condition matches no net of this board");
+        }
+    }
+    if (!no_copper.empty())
+        report.notes.push_back("no stage applies these types, which do not concern copper or placement: " +
+                               counted(no_copper));
+    if (!other_stage.empty())
+        report.notes.push_back("these types concern a stage that this job does not run: " + counted(other_stage));
+}
+
+}  // namespace
+
+const char* rule_stage_name(RuleStage stage) {
+    switch (stage) {
+        case RuleStage::Placement: return "placement";
+        case RuleStage::Routing: return "routing";
+        case RuleStage::Audit: return "audit";
+    }
+    return "unknown";
+}
+
+const char* rule_state_name(RuleState state) {
+    switch (state) {
+        case RuleState::Applied: return "applied";
+        case RuleState::AppliedInPart: return "applied_in_part";
+        case RuleState::Ignored: return "ignored";
+    }
+    return "unknown";
+}
+
+bool KiCadRuleSupport::concerns(RuleStage stage) const {
+    return stages.find(kStageLetters[static_cast<std::size_t>(stage)]) != std::string_view::npos;
+}
+
+bool RuleJob::runs(RuleStage stage) const {
+    return std::find(stages.begin(), stages.end(), stage) != stages.end();
+}
+
+bool RuleJob::has(RuleFeature feature) const {
+    return std::find(features.begin(), features.end(), feature) != features.end();
+}
+
+std::span<const KiCadRuleSupport> kicad_rule_support_table() { return kTable; }
+
+const KiCadRuleSupport* find_kicad_rule_support(std::string_view type) {
+    const auto it = std::find_if(std::begin(kTable), std::end(kTable),
+                                 [&](const KiCadRuleSupport& row) { return row.type == type; });
+    return it == std::end(kTable) ? nullptr : it;
+}
+
+KiCadRuleReport analyze_kicad_rules(std::string_view dru_text, const KiCadPcb& pcb,
+                                    const KiCadDesignRules& rules, const RuleJob& job) {
+    KiCadRuleReport report;
+    for (const RuleStage stage : kStages)
+        if (job.runs(stage)) report.job_stages.push_back(stage);
+    if (dru_text.find_first_not_of(" \t\r\n") == std::string_view::npos) return report;
+
+    std::vector<KiCadSExpr> forms;
+    std::set<std::size_t> without_net;  // rule numbers
+    try {
+        forms = parse_kicad_sexpr_list(dru_text);
+        for (const auto& sel : analyze_rule_coverage(pcb, rules, dru_text).dru_selectors)
+            if (!sel.negated && sel.matched_net_count == 0) without_net.insert(sel.rule_index);
+    } catch (const std::runtime_error& e) {
+        report.file_error = e.what();
+        write_messages(report, job);
+        return report;
+    }
+
+    KiCadPcb layers_only;
+    layers_only.layers = pcb.layers;
+    for (const auto& form : forms) {
+        // The same test as parse_dru_rules(), so that the rule numbers agree.
+        if (!form.is_list || form.head() != "rule" || form.size() < 2) continue;
+        KiCadRuleResult rule;
+        rule.name = form.atom_at(1);
+        rule.line = form.line;
+        if (const auto* s = form.find("severity"); s && s->size() >= 2) rule.severity = lower(s->atom_at(1));
+        if (const auto* c = form.find("condition"); c && c->size() >= 2) rule.condition = c->atom_at(1);
+        rule.disabled = rule.severity == "ignore";
+        const ParsedCondition cond = read_condition(rule.condition, layers_only);
+        rule.condition_error = cond.error;
+        rule.matches_no_net = without_net.count(report.rules.size()) > 0 && !cond.has_alternative;
+        for (const auto* node : form.find_all("constraint")) {
+            if (node->size() < 2 || node->items[1].is_list) continue;
+            RuleConstraintResult con;
+            con.type = lower(node->items[1].atom);
+            con.line = node->line;
+            con.arguments = constraint_arguments(con.type, *node);
+            const KiCadRuleSupport* row = find_kicad_rule_support(con.type);
+            con.known = row != nullptr;
+            con.concerns = concerned_stages(row, con.arguments);
+            const std::string error = constraint_error(dru_text, *node);
+            for (const RuleStage stage : kStages)
+                con.stages[static_cast<std::size_t>(stage)] = judge(stage, row, con, error, cond, job);
+            rule.constraints.push_back(std::move(con));
+        }
+        report.rules.push_back(std::move(rule));
+    }
+    write_messages(report, job);
+    return report;
+}
+
+std::string KiCadRuleReport::to_json() const {
+    std::vector<std::string> stage_names;
+    for (const RuleStage stage : job_stages) stage_names.emplace_back(rule_stage_name(stage));
+    std::ostringstream os;
+    os << "{\"schema_version\": " << schema_version << ", \"job_stages\": " << json_list(stage_names)
+       << ", \"file_error\": " << json_string(file_error) << ", \"rule_count\": " << rules.size()
+       << ",\n    \"ignored\": " << json_list(ignored) << ",\n    \"notes\": " << json_list(notes)
+       << ",\n    \"rules\": [";
+    for (std::size_t i = 0; i < rules.size(); ++i) {
+        const auto& r = rules[i];
+        os << (i ? "," : "") << "\n      {\"name\": " << json_string(r.name) << ", \"line\": " << r.line
+           << ", \"severity\": " << json_string(r.severity) << ", \"disabled\": " << (r.disabled ? "true" : "false")
+           << ", \"condition\": " << json_string(r.condition)
+           << ", \"condition_error\": " << json_string(r.condition_error)
+           << ", \"matches_no_net\": " << (r.matches_no_net ? "true" : "false") << ", \"constraints\": [";
+        for (std::size_t k = 0; k < r.constraints.size(); ++k) {
+            const auto& c = r.constraints[k];
+            os << (k ? "," : "") << "\n        {\"type\": " << json_string(c.type) << ", \"line\": " << c.line
+               << ", \"known\": " << (c.known ? "true" : "false") << ", \"arguments\": " << json_list(c.arguments);
+            for (const RuleStage stage : kStages) {
+                const auto& s = c.stages[static_cast<std::size_t>(stage)];
+                os << ", \"" << rule_stage_name(stage) << "\": {\"state\": \"" << rule_state_name(s.state)
+                   << "\", \"concerned\": " << (c.concerns[static_cast<std::size_t>(stage)] ? "true" : "false")
+                   << ", \"ignored_arguments\": " << json_list(s.ignored_arguments)
+                   << ", \"reason\": " << json_string(s.reason) << "}";
+            }
+            os << "}";
+        }
+        os << (r.constraints.empty() ? "]}" : "\n      ]}");
+    }
+    os << (rules.empty() ? "]}" : "\n    ]}");
+    return os.str();
+}
+
+std::vector<std::string> unknown_kicad_rule_types(std::string_view dru_text) {
+    std::vector<std::string> out;
+    for (const auto& form : parse_kicad_sexpr_list(dru_text)) {
+        if (!form.is_list || form.head() != "rule") continue;
+        const std::string name = form.size() > 1 && !form.items[1].is_list ? form.items[1].atom : "<unnamed>";
+        for (const auto* con : form.find_all("constraint")) {
+            if (con->size() < 2 || con->items[1].is_list) continue;
+            const std::string type = lower(con->items[1].atom);
+            if (!find_kicad_rule_support(type)) out.push_back(name + ":" + type);
+        }
+    }
+    return out;
+}
+
+}  // namespace kr
