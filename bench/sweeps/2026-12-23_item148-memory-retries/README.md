@@ -21,8 +21,42 @@ That sweep used an older base. It was not repeated on Windows.
 
 ## Item 149
 
-The `endgame` phase tried no connection two times, and exact repeats used 0% of its expansions.
-This is below the 20% limit in the kill condition of item 149.
+Item 149 asks how often the router tries a connection again although "nothing near it has changed since it last failed".
+Two definitions of such a repeat are possible, and they give very different numbers.
+
+| Definition | What it needs | Source |
+|---|---|---|
+| Exact repeat | A search with the same window, sources, targets, limits and mode as an earlier search of the phase. It also includes searches that found a path. | The `repeats` counters of the report |
+| No change near it (item 149) | The last attempt of this connection failed, in any phase. After that, no cell that the failed attempt expanded changed its occupied copper. | A temporary change of the router, which is not in the branch |
+
+**No change near it**, 29 boards, one thread. The denominator is all expansions of the phase.
+
+| Phase | Attempts after a failure / attempts | No change near it | Share of the expansions | Also the same search mode |
+|---|---:|---:|---:|---:|
+| endgame | 0 / 1,394 | 0 | 0.00% | 0.00% |
+| second chance | 1,414 / 4,415 | 788 | 46.87% | 2.53% |
+| repair | 4,582 / 29,700 | 4,472 | 54.04% | 0.58% |
+| cleanup second chance | 109 / 620 | 78 | 12.79% | 0.01% |
+| post-via recovery | 376 / 376 | 250 | 25.95% | 25.95% |
+| endgame and second chance together | 1,414 / 5,809 | 788 | 39.20% | 2.11% |
+
+- In the endgame, no connection had a failure before. Its share is 0% with the two definitions.
+- The second chance is above the 20% limit of item 149, but almost all of its repeats use a different search mode. For example, the
+  first search did not let the path cross other nets, and the next search did. Only 1.27% of the expansions of the second chance were repeats
+  with no change that failed again. A queue that skips all repeats with no change would lose connections.
+- The numbers with a border of two cells around the expanded area are a little smaller: 44.57% for the second chance, 53.88% for repair
+  and 37.28% for endgame and second chance together (0.20% with the same search mode).
+- The first review measured nine boards with its own program: 0% for the endgame, 30.56% for the second chance, 38.63% for repair
+  and 21.87% for endgame and second chance together.
+- The changed router gave the same sessions, expansions, searches and attempt counts as the branch on all 29 boards.
+- The tiled boards have no measurement with this definition.
+
+**The decision for item 149 is open.** Its kill condition names only the endgame expansions (0%). Its "Why" text also names the second chance (39.20% together).
+The project owner decides if the condition includes the second chance.
+
+The attempt counts of the report start again in each phase. Thus they do not show that a connection failed in an earlier phase.
+
+**Exact repeats.** The `endgame` phase tried no connection two times, and exact repeats used 0% of its expansions.
 
 | Default runs | Phase | Repeat attempts / attempts | Exact repeat expansions / expansions | Share |
 |---|---|---:|---:|---:|
@@ -52,7 +86,6 @@ On the 29 boards, exact repeats used 24.81% of the repair expansions. This numbe
   drops failed connections cannot skip them.
 
 For endgame and repair together, the exact repeats used 20.28% and the failed exact repeats used 4.58%.
-The kill condition names only the endgame.
 The two tiled boards made no repair attempts. Exact repeats used 0% of their endgame expansions.
 
 The search table has a limited size, so it can miss a repeat. It dropped five entries on `video`,
@@ -68,7 +101,8 @@ divided by all expansions of the phase.
 ## Memory at phase boundaries
 
 The table gives the largest sample of each field in MiB. Each column can have its maximum in a different phase.
-The four array columns are capacities of selected arrays. Their sum is not the resident memory.
+On Linux the peak can decrease a little between two phases, because the page counts of the kernel are approximate:
+`video-16x` went from 13,129,195,520 to 13,127,643,136 bytes. The four array columns are capacities of selected arrays. Their sum is not the resident memory.
 
 | Board | Workers | Peak working set | Grid | Heuristics | Scratch | Overlays | KiCad routed | New DRC | Endgame attempts | Endgame expansions |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -105,19 +139,36 @@ The four array columns are capacities of selected arrays. Their sum is not the r
 | `video-16x` | 7 | 12,521.0 | 2,085.5 | 1,049.4 | 1,681.1 | 28.0 | 22502/23328 | 0 | 4646 | 1,633,322,021 |
 
 The last two rows are synthetic copies of `video`. KiCad counted 5,650 of 5,832 connections on 4x and 22,502 of 23,328 on 16x,
-with no new DRC violation. These boards give no evidence about a real large board. The Windows sweep has the same counts,
+with no new DRC violation in the lists that it gave. On `video-16x` KiCad stopped the `silk_overlap` list at its limit
+(`drc_truncated`), so the result for this type is not complete. These boards give no evidence about a real large board. The Windows sweep has the same counts,
 expansions and attempts for both boards.
 
 ## Overhead
 
 An A/B run cannot show a difference of 0.1%, because the times of one board change by more than that.
-Thus [overhead.py](overhead.py) does two checks:
+Thus [overhead.py](overhead.py) does two separate checks.
 
-1. It measures the time of the added work and multiplies it by the counts of each board.
-   The sum of the 29 boards decides the 0.1% limit. The script also gives the share of each board.
-2. It alternates the router of `main` and the router of the branch. A board below 10 s has 8 to 200 pairs, a longer board has one pair,
-   and a board above 100 s has only one run of the branch. All sessions, counts and expansions must agree. The test fails if the 99%
-   interval of the median difference shows a loss that the added work does not explain (1% of the base time plus two times the calculated time).
+**1. The 0.1% limit.** The script measures the time of the added work and multiplies it by the counts of each board.
+**Decision of the project owner, 23 December 2026: the limit of 0.1% applies to the total of the 29 boards.**
+The report still lists the result of each board. A board above 0.1% is information and not a failure.
+The calculated time does not contain the attempts of speculative work that the router did not accept, and the merge of the worker counts. These costs are small.
+
+**2. The A/B comparison.** It looks for a loss that the calculation does not explain. **Its limit is 1%, not 0.1%.**
+It alternates the router of `main` and the router of the branch. All sessions, counts and expansions must agree.
+
+| Board | Evidence | Failure |
+|---|---|---|
+| Below 10 s | 8 to 200 pairs | The 99% interval of the median difference is above 1% of the base time plus two times the calculated time |
+| Above 10 s | 1 to 7 pairs, and the same search code in the two programs | The median of new / base is above 1.25 |
+
+One to seven pairs do not give a 99% interval. Their limit of 25% finds only a large loss, for example 50%.
+Thus the script also compares the machine code of 13 search functions, which expand the nodes, without the addresses.
+Only one difference is permitted: all changed field offsets move by the same number of bytes, because a structure has a new field.
+If the code is different, a board with fewer than eight pairs is "not checked".
+
+A board is also "not checked" without a base run, or if its interval extends above 25% of the base time.
+The summary gives the number of these boards and their part of the router time, and the return code is then 4 and not 0.
+`tests/python/test_item148_overhead.py` checks that a loss of 50% does not pass for a short board, a board with few pairs and a board without a base run.
 
 First estimate, with the PC in use:
 
@@ -130,7 +181,7 @@ First estimate, with the PC in use:
 The added time is 14 ms in 761 s of router time (0.0018%). But a phase close has a fixed time, and eight small boards
 have run times below 0.31 s. The estimate for them is above 0.1%: `ecc83-pp`, `cap_chain`, `esp_prog`, `qfn_csi_underpad_diff`,
 `qfn_diffpair_escape`, `qfn_interior_pads`, `qfn_underpad_coupling` and `sonde_u`. The largest value is 1.8%
-(0.25 ms of 14 ms) on `qfn_diffpair_escape`. The plan does not say if the limit applies to each board or to the total.
+(0.25 ms of 14 ms) on `qfn_diffpair_escape`.
 
 Run this command on a free PC. `BASE` is a build of `main`, `NEW` is a build of the branch and `DSN` is an output folder of `tools/bench.py`:
 
@@ -139,8 +190,16 @@ python3 bench/sweeps/2026-12-23_item148-memory-retries/overhead.py --base BASE/h
     --tests NEW/tests/kr_tests --dsn DSN --out DIR
 ```
 
-The return code is 0 for a pass, 1 for a fail, 2 for an error and 3 if other programs used the CPU.
-From the run times above, the test needs approximately 20 to 27 minutes.
+| Return code | Meaning |
+|---:|---|
+| 0 | pass |
+| 1 | fail: the 0.1% limit, a loss, or different sessions or counts |
+| 2 | error |
+| 3 | not valid: other programs used the CPU |
+| 4 | the evidence is not sufficient: a board is not checked |
+
+Each board first gets one pair. Then the script adds pairs to the boards above 10 s while the calculated end stays below 40 minutes
+(`--max-minutes`). With the run times above, which are from a PC in use, the first pairs need approximately 32 minutes. A free PC is faster.
 
 ## Method
 
@@ -154,5 +213,5 @@ The 2-hour limit of the shell stopped the first run of `video-4x`, so that board
 It compares the session bytes, routed counts, vias, searches and the expansions of each phase.
 The histograms are equal at 1, 4 and 16 threads.
 
-After these runs, the branch merged `main` at `8e971e1e`. That merge changes the board audits and the KiCad reader, and not the routing code.
+After these runs, the branch merged `main` at `8e971e1e` and then at `dcdaee33`. These merges change the board audits and the KiCad reader, and not the routing code.
 The records and the 116 runs were not repeated. The overhead test compares the sessions of the two new builds again.

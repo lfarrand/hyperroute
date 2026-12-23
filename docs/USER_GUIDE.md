@@ -1510,6 +1510,7 @@ that expanded the most nodes, with their net and phase. Both are in the `--repor
 
 Each phase in `--report` has a `memory` object. `peak_working_set_bytes` is the highest
 resident memory use since the process started. A later phase can show the same peak.
+On Linux it can also be a little lower, because the page counts of the kernel are approximate.
 The value is `null` if the operating system did not give it.
 The other byte counts give the capacity of selected arrays when the phase ended.
 Do not add these counts to the process peak.

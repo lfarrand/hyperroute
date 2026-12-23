@@ -59,7 +59,8 @@ struct PhaseProfileTest {
         b.note_attempt(1, 0);
         router.phase("repair");
         // Phases that came later than the first five. Only the repair steps count attempts.
-        for (const char* name : {"shove", "conflict repair", "route tidy", "widen kept"}) {
+        for (const char* name : {"shove", "conflict repair", "cleanup second chance", "post-via recovery", "route tidy",
+                                 "widen kept"}) {
             router.phase(name);
             a.note_attempt(3, 2);
         }
@@ -67,7 +68,7 @@ struct PhaseProfileTest {
             const detail::ScopedPeakQueryFailure fail;
             router.phase("");
         }
-        REQUIRE(router.phases_.size() == 8);
+        REQUIRE(router.phases_.size() == 10);
         const auto& m = router.phases_[0].memory;
         CHECK(m.grid_bytes == router.static_cell_.capacity() * sizeof(uint32_t));
         CHECK(m.scratch_bytes == a.nodes.storage_bytes() + b.sites.dir_bytes() + b.sites.slab_bytes());
@@ -80,15 +81,17 @@ struct PhaseProfileTest {
 #if defined(_WIN32) || defined(__linux__) || defined(__APPLE__)
         REQUIRE(m.peak_working_set_bytes.has_value());
         CHECK(*m.peak_working_set_bytes >= m.grid_bytes);
-        CHECK(router.phases_[6].memory.peak_working_set_bytes >= m.peak_working_set_bytes);
+        // Do not compare the two peaks. `VmHWM` can decrease a little, because the kernel counts are approximate.
+        REQUIRE(router.phases_[8].memory.peak_working_set_bytes.has_value());
+        CHECK(*router.phases_[8].memory.peak_working_set_bytes >= m.grid_bytes);
 #endif
         // A failed query has no value. The capacities do not depend on it.
         CHECK_FALSE(router.phases_.back().memory.peak_working_set_bytes.has_value());
         CHECK(router.phases_.back().memory.grid_bytes == m.grid_bytes);
         // "Not counted" and "counted, but none" are different.
-        for (std::size_t i : {0u, 6u, 7u}) CHECK_FALSE(router.phases_[i].connection_attempts.has_value());
-        for (std::size_t i : {1u, 2u, 3u, 4u, 5u}) REQUIRE(router.phases_[i].connection_attempts.has_value());
-        for (std::size_t i : {4u, 5u}) {
+        for (std::size_t i : {0u, 8u, 9u}) CHECK_FALSE(router.phases_[i].connection_attempts.has_value());
+        for (std::size_t i : {1u, 2u, 3u, 4u, 5u, 6u, 7u}) REQUIRE(router.phases_[i].connection_attempts.has_value());
+        for (std::size_t i : {4u, 5u, 6u, 7u}) {
             REQUIRE(router.phases_[i].connection_attempts->size() == 1);
             CHECK(router.phases_[i].connection_attempts->at(1) == 1);
         }

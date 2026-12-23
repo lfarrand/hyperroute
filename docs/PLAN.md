@@ -11756,19 +11756,25 @@ Sever an annulus, shift drill registration and mislabel an island while leaving 
 
 **Status:** in progress
 
-**23 December 2026.** [PR #327](https://github.com/lfarrand/hyperroute/pull/327) is open as a draft on the new base (`main` at `8e971e1e`).
+**23 December 2026.** [PR #327](https://github.com/lfarrand/hyperroute/pull/327) is open as a draft on the new base (`main` at `dcdaee33`).
 The fields are in the records `pc/0037`, `krt-boards/0030`, `synthetic-tiled-video/0001` (4x) and `synthetic-tiled-video/0002` (16x).
 The [sweep](../bench/sweeps/2026-12-23_item148-memory-retries/README.md) has the results.
 
 - Sessions, counts and expansions of all 29 boards equal those of `main` at 1 and 4 threads.
 - A failed memory query and a phase that does not count attempts give `null`. An empty object means zero attempts.
 - Linux reads `VmHWM`. The `getrusage` peak stays across `exec` and can belong to the program that started the router.
-- For item 149: exact repeats used 0% of the endgame expansions, on the 29 boards and on tiled `video`.
-  On the 29 boards they used 24.81% of the repair expansions. The repeats that failed again used 5.60%.
+- For item 149, two definitions of a repeat give different numbers on the 29 boards (share of the expansions):
+  - An exact repeat has the same window, sources, targets, limits and mode as an earlier search of the phase, which could also find a path.
+    Endgame 0%, second chance 0.01%, repair 24.81% (5.60% failed again). Tiled `video`: endgame 0%.
+  - The text of item 149: the connection failed before, in any phase, and nothing changed in the area that this attempt expanded.
+    Endgame 0%, second chance 46.87%, endgame and second chance together 39.20%, repair 54.04%.
+    With the same search mode also: 0%, 2.53%, 2.11% and 0.58%. A temporary change of the router measured this. It is not in the branch.
+- The attempt counts start again in each phase, so they do not show a failure in an earlier phase.
+
+**Decision, 23 December 2026.** The project owner decided that the overhead limit of 0.1% applies to the total of the 29 boards. The report still lists each board.
 
 **What remains.** Run the overhead test in an exclusive slot. The command is in the sweep. The first estimate is 0.0018% of the
 router time of the 29 boards. Eight boards with run times below 0.31 s have an estimate above 0.1%, up to 1.8%.
-The project owner must decide if the limit applies to each board or to the total.
 
 **PR review (2026-12-17).** Keep #63’s `pool_tasks`, `pool_stolen`, `worker_busy_seconds` and `conflict_nets` when `tools/bench_history.py` condenses each phase from `src/cli.cpp`. Test zero and absent fields separately. Exclude scheduling and timing fields from route identity. Measure the corridor profile separately in 180.
 
@@ -11788,6 +11794,11 @@ The project owner must decide if the limit applies to each board or to the total
 **Status:** in progress
 
 **22 December 2026.** [PR #383](https://github.com/lfarrand/hyperroute/pull/383) is open and waits for merge. The pull request is a draft. It follows item 148. Measure the repeat expansions on 29 boards and on `video` at 4x and 16x.
+
+**23 December 2026. Open decision.** Item 148 measured the attempts with no change near the connection since it last failed, on the 29 boards.
+They used 0% of the endgame expansions, and 39.20% of the endgame and second chance expansions together (2.11% with the same search mode).
+The kill condition below names only the endgame, and the "Why" text also names the second chance. The project owner decides if the condition includes the second chance.
+The [sweep of item 148](../bench/sweeps/2026-12-23_item148-memory-retries/README.md) has the two definitions of a repeat.
 
 **Why.** Step S14 (PR `#205`) found 60.8% to 70.6% of router time on tiled `video` in the serial endgame and second chance. Item 81 has since merged parallel endgame waves that no switch turns on, so today's share is not known: item 148 measures it. [REPORT-10](research/parallel-deep-research-2026-12-16/REPORT-10-very-large-boards.md) points to queue-based rip-up and re-route with bounded attempts in a detailed router for chips, which reports a third less run time; that figure is not ours. The hypothesis here: the endgame tries a connection again although nothing near it has changed since it last failed. Item 148's histogram tests it.
 

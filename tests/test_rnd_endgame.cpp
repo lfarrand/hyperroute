@@ -680,6 +680,11 @@ TEST_CASE("rnd_decompose + parallel_endgame: replan, trimmed/removed endgame, se
     CHECK(eg->parallel_endgame_nets >= 2);
     CHECK(sc->parallel_endgame_waves >= 1);
     CHECK(sc->parallel_endgame_nets >= 2);
+    // Each net of these waves makes at least one attempt, and its count must come back from the worker.
+    REQUIRE(sc->connection_attempts.has_value());
+    std::size_t sc_tries = 0;
+    for (const auto& [n, connections] : *sc->connection_attempts) sc_tries += n * connections;
+    CHECK(sc_tries >= static_cast<std::size_t>(sc->parallel_endgame_nets));
 
     // Regression (PR #245 thread #6): every admitted budget_unit in a multi-net penalised wave
     // receives its own per-net expansion cost (never 0 for earlier nets + whole wave on back()).

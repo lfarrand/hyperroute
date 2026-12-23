@@ -1405,7 +1405,9 @@ took from another's queue (`pool_stolen`), and the seconds each worker spent rou
 At phase close, `memory.peak_working_set_bytes` gives the process peak since startup.
 Windows reports the peak working set. macOS reports the maximum resident memory of `getrusage`.
 Linux reports `VmHWM` of `/proc/self/status`. The Linux `getrusage` keeps its maximum across `exec`,
-so it can give the memory of the program that started the router. The value is `null` if the query
+so it can give the memory of the program that started the router. `VmHWM` can decrease a little between
+two phases (by 1.6 MB of 13.1 GB on tiled `video` at 16x), because the page counts of the kernel are
+approximate. The value is `null` if the query
 fails, and never 0. Four counts give the capacity in bytes of selected
 arrays in the main router at that boundary. These counts apply to ordinary and large pages.
 
