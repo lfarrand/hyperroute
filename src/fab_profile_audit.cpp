@@ -1190,8 +1190,8 @@ void sort_findings(FabProfileAuditReport& report) {
               });
     std::sort(report.via_protection_findings.begin(), report.via_protection_findings.end(),
               [](const FabViaProtectionFinding& a, const FabViaProtectionFinding& b) {
-                  return std::tie(a.code, a.x_um, a.y_um, a.subject, a.overlap_target) <
-                         std::tie(b.code, b.x_um, b.y_um, b.subject, b.overlap_target);
+                  return std::tie(a.code, a.x_um, a.y_um, a.subject, a.type, a.overlap_target) <
+                         std::tie(b.code, b.x_um, b.y_um, b.subject, b.type, b.overlap_target);
               });
 }
 

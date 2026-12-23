@@ -397,6 +397,21 @@ class Audits(Run):
         self.assertEqual((rows["future_audit"]["finding_count"], rows["future_audit"]["data"]), (None, [{"row": 1}]))
         self.assertEqual((audit["source"], audit["verdict"]), ("file", "incomplete"))
 
+    def test_fab_profile_includes_via_protection_findings(self):
+        data = copy.deepcopy(AUDIT)
+        data["fab_profile"] = {
+            "hard_limit_findings": [],
+            "surcharge_findings": [],
+            "via_protection_checked": True,
+            "via_protection_findings": [{"code": "via_protection_not_offered", "type": "VI-b"}],
+        }
+        data["input_board_sha256"] = kr.file_sha256(self.path("demo.routed.kicad_pcb"))
+        self.put("audit.json", data)
+        rows = {s["key"]: s for s in self.record()["audit"]["sections"]}
+        self.assertEqual(rows["fab_profile"]["finding_count"], 1)
+        self.assertEqual(rows["fab_profile"]["findings"][0]["list"], "via_protection_findings")
+        self.assertEqual(rows["fab_profile"]["other_lists"], {})
+
     def test_the_sections_agree_with_the_program(self):
         with open(os.path.join(ROOT, "src", "audit_report.cpp"), encoding="utf-8") as f:
             text = f.read()
