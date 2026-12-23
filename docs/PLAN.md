@@ -13299,6 +13299,10 @@ Items 214 and 215 and part 2 of item 211 are closed too. Part 1 of item 211 can 
 Speed was not measured. New baselines are not necessary.
 Open the item again if a changed contract routes 6,745 connections or more on the 29 boards.
 
+**Later result, 23 December 2026.** [PR #442](https://github.com/lfarrand/hyperroute/pull/442) charges a path by its length ([record](../bench/sweeps/2026-12-23_item207-straight-loss/README.md)).
+`straight` then routes 6,788 connections with no new DRC violation, but it expands 2.1 times the cells of `main`.
+It loses 1 connection on `lpddr4-test-board`. The status and the bar of this item do not change. Lee decides if the item opens again.
+
 **Why.** Lee approved this test on 22 December 2026 (decision 46).
 Exact A* gives its path by the order of its heap. A GPU cannot keep that order.
 The [item 19 record](GPU_SPIKE.md) permits 4.07 parallel expansions at most with the exact order.

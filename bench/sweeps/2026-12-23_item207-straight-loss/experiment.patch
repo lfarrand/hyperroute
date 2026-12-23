@@ -1,0 +1,318 @@
+diff --git a/src/router.cpp b/src/router.cpp
+index 2e82cb9..3cc7d96 100644
+--- a/src/router.cpp
++++ b/src/router.cpp
+@@ -1052,6 +1052,21 @@ void GridRouter::phase(const std::string& next) {
+             for (std::size_t t = 0; t < used; ++t)
+                 phase_open_.worker_busy_seconds.push_back(pool_->busy_seconds(t) - phase_pool_busy0_[t]);
+         }
++        if (std::FILE* tf = detail::loss_exp().trace; tf && !spec_master_) {
++            int routed = 0;
++            std::string open_nets;
++            for (std::size_t ni = 0; ni < states_.size(); ++ni) {
++                routed += states_[ni].routed;
++                if (states_[ni].routed < states_[ni].connections)
++                    open_nets += (open_nets.empty() ? "\"" : ", \"") + b_.nets[ni].name + "\": " +
++                                 std::to_string(states_[ni].connections - states_[ni].routed);
++            }
++            std::fprintf(tf, "{\"phase\": \"%s\", \"routed\": %d, \"conflicts\": %d, \"expansions\": %lld, \"searches\": %lld, "
++                             "\"budget\": %lld, \"used\": %lld, \"open\": {%s}}\n",
++                         phase_open_.name.c_str(), routed, phase_open_.conflict_nets, phase_open_.expansions, phase_open_.searches,
++                         extra_budget_, extra_used_, open_nets.c_str());
++            std::fflush(tf);
++        }
+         phases_.push_back(std::move(phase_open_));
+         if (g_active_monitor && g_active_monitor->owner == this && g_active_monitor->prepared) {
+             if (g_active_monitor->watchdog && g_active_monitor->net_routed.size() == states_.size()) {
+diff --git a/src/router_internal.hpp b/src/router_internal.hpp
+index 73304dd..8a674ee 100644
+--- a/src/router_internal.hpp
++++ b/src/router_internal.hpp
+@@ -2465,6 +2465,8 @@ private:
+     // does not depend on what was expanded before the failure was known.
+     static constexpr long long kContractFailCharge = 4096;
+     bool contract_on() const { return opt_.search_contract != SearchContract::Off; }
++    bool cost_limits() const { const int v = detail::loss_exp().limits; return v < 0 ? contract_on() : v != 0; }
++    bool cost_budgets() const { const int v = detail::loss_exp().budgets; return v < 0 ? contract_on() : v != 0; }
+ 
+     // Keep the n costliest searches in `top` (a heap, cheapest kept at the front).
+     static void keep_top(std::vector<SearchRec>& top, const SearchRec& r, std::size_t n);
+@@ -2580,7 +2582,7 @@ private:
+         ++(k == detail::KnownFailure::Same ? cx.rep.skipped_same : cx.rep.skipped_interior);
+         if (backward) ++cx.rep.skipped_backward;
+         // Whether the failure was known can depend on the cells expanded. The charge must not.
+-        if (contract_on()) cx.expansions += kContractFailCharge;
++        if (cost_budgets()) cx.expansions += kContractFailCharge;
+         return true;
+     }
+     // A fallback search after a window search that failed without meeting its edge.
+diff --git a/src/router_search.cpp b/src/router_search.cpp
+index c915637..ab5cd0e 100644
+--- a/src/router_search.cpp
++++ b/src/router_search.cpp
+@@ -2318,7 +2318,7 @@ bool GridRouter::activate_coarse_heuristic_impl(Ctx& cx, int net, const std::vec
+                                 !cx.forbid_vias && p.via >= 0, kHeurCapMult, kHeurCapAdd, dir_step_, decode_fn,
+                                 node_pass_cost, track_edge_ok, node_via_cost, hexp, kHeurFineMaxExp);
+         }
+-        if (contract_on()) {
++        if (cost_budgets()) {
+             cx.search_nodes += hexp;  // the bound changes no path, so it has no charge
+         } else {
+             cx.coarse_expansions += hexp;
+@@ -2495,8 +2495,12 @@ bool GridRouter::activate_coarse_heuristic_impl(Ctx& cx, int net, const std::vec
+     const bool ok = cx.heur.build(cx.marked_goals, sources, rx0, ry0, rx1, ry1, cx.no_track_layers,
+                                   !cx.forbid_vias && p.via >= 0,
+                                   cmult, cadd, decode_fn, eval_sq, eval_via, hexp, &dir_step_, cmax);
+-    cx.coarse_expansions += hexp;
+-    cx.heur_expansions += hexp;
++    if (cost_budgets()) {
++        cx.search_nodes += hexp;
++    } else {
++        cx.coarse_expansions += hexp;
++        cx.heur_expansions += hexp;
++    }
+     cx.hcache_key = key;
+     cx.hcache_source_hash = src_hash;
+     cx.hcache_valid = ok || cx.heur.exhausted();
+@@ -2530,7 +2534,9 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
+     // then smallest node).
+     detail::RadixHeap& open = cx.heap;
+     open.clear();
+-    auto push = [&open](float f, int node) { open.push(detail::heap_key(f, node)); };
++    const detail::LossExp& ex_ = detail::loss_exp();
++    const bool by_cost = cost_limits(), by_charge = cost_budgets();
++    auto push = [&open, &ex_](float f, int node) { open.push(detail::heap_key(f, ex_.key(node))); };
+     // The contract finds the path of least cost, so its bound has no weight.
+     const double hw = Contract ? 1.0 : cx.search_weight > 0.0 ? cx.search_weight : opt_.astar_weight;
+     const bool hard = is_hard(cx);
+@@ -2844,6 +2850,8 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
+         if (!activate_coarse_heuristic_impl<Paged>(cx, net, valid_sources, rx0, ry0, rx1, ry1, false)) {
+             if (opt_.heuristic_fail_test) {
+                 if (cx.heur.met_window_edge()) cx.met_edge = true;
++                if (by_cost && cx.exp_limit > 0) cx.met_edge = true;
++                if (by_charge) cx.expansions += cx.exp_limit > 0 ? std::min(cx.exp_limit, kContractFailCharge) : kContractFailCharge;
+                 return false;
+             }
+         } else {
+@@ -2855,6 +2863,8 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
+         if (!activate_coarse_heuristic_impl<Paged>(cx, net, valid_sources, rx0, ry0, rx1, ry1, true)) {
+             if (opt_.heuristic_fail_test) {
+                 if (cx.fheur.met_window_edge()) cx.met_edge = true;
++                if (by_cost && cx.exp_limit > 0) cx.met_edge = true;
++                if (by_charge) cx.expansions += cx.exp_limit > 0 ? std::min(cx.exp_limit, kContractFailCharge) : kContractFailCharge;
+                 return false;
+             }
+         } else {
+@@ -2863,6 +2873,8 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
+         stage2_pending = false;
+     }
+     uint32_t contract_base = detail::kNoCost;  // the least cost of a path on an empty board
++    const uint32_t base_via = !partial_vias_active_ && !cx.forbid_vias && opt_.hist_increment >= 0.0 && goal_layers != 0
++                                  ? detail::cost_units(via_lb_f) : 0;
+     for (int s : sources) {
+         int l, x, y;
+         decode(s, l, x, y);
+@@ -2880,6 +2892,12 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
+             contract_base = std::min(contract_base, detail::add_cost(g, box_units(l, x, y)));
+             push_units(detail::add_cost(g, bound(s, l, x, y)), g, s);
+         } else {
++            if (by_cost || by_charge) {
++                const float g0 = rec_of(s).g;
++                uint32_t bu = box_units(l, x, y);
++                if (via_lb_u == 0 && l < 64 && !(goal_layers & (uint64_t{1} << l))) bu += base_via;
++                contract_base = std::min(contract_base, detail::add_cost(g0 > 0.0f ? detail::cost_units(g0) : 0u, bu));
++            }
+             const float hv = h(s, l, x, y);
+             if (!std::isfinite(hv)) continue;
+             push(hv, s);
+@@ -2889,10 +2907,10 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
+     // when it ends: from its cost, or from the limit, or the constant charge of a failure.
+     const long long window_cells = static_cast<long long>(rx1 - rx0 + 1) * (ry1 - ry0 + 1) * nl_;
+     const uint32_t max_cost =
+-        Contract && cx.exp_limit > 0 ? detail::cost_limit(cx.exp_limit, contract_base, window_cells) : detail::kNoCost;
++        by_cost && cx.exp_limit > 0 && contract_base != detail::kNoCost ? detail::cost_limit(cx.exp_limit, contract_base, window_cells) : detail::kNoCost;
+     const long long fail_charge = cx.exp_limit > 0 ? std::min(cx.exp_limit, kContractFailCharge) : kContractFailCharge;
+-    if constexpr (Contract) {
+-        cx.expansions += fail_charge;
++    if (by_charge) cx.expansions += fail_charge;
++    if (by_cost) {
+         // A failure counts as a stop at the limit when the limit is less than four times the half
+         // perimeter of the window. What the search expanded does not decide it.
+         const long long around = 4LL * ((rx1 - rx0 + 1) + (ry1 - ry0 + 1)) * detail::kUnitsPerCell;
+@@ -2902,7 +2920,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
+     if (partial_vias_active_) {
+         cx.last_path_vias.clear();
+     }
+-    long long& nodes_done = Contract ? cx.search_nodes : cx.expansions;
++    long long& nodes_done = by_charge ? cx.search_nodes : cx.expansions;
+     const long long e_start = nodes_done;
+     NodeRec* const* const node_dir = Paged ? cx.nodes.dir_data() : nullptr;
+     const std::size_t node_tx = Paged ? static_cast<std::size_t>(cx.nodes.tx()) : 0;
+@@ -2922,7 +2940,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
+             cx.rekey_buf.clear();
+             while (!open.empty() || (Contract && !ties.empty())) {
+                 const uint64_t entry = Contract && !ties.empty() ? ties.pop() : open.pop();
+-                const int en = static_cast<int>(static_cast<uint32_t>(entry) ^ (Contract ? flip : 0u));
++                const int en = Contract ? static_cast<int>(static_cast<uint32_t>(entry) ^ flip) : ex_.node(detail::heap_node(entry));
+                 const uint8_t ef = [&]() {
+                     if constexpr (Paged) return cx.nodes.get_idx(static_cast<std::size_t>(en)).flags;
+                     else return nodes_flat[en].flags;
+@@ -2960,7 +2978,10 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
+         };
+         if (lazy_trigger && (nodes_done - e_start) >= active_trigger) {
+             lazy_trigger = false;
+-            if (!trigger_rekey(false)) return false;
++            if (!trigger_rekey(false)) {
++                if (by_cost && cx.exp_limit > 0) cx.met_edge = true;
++                return false;
++            }
+         }
+         if (!Contract && opt_.parallel_astar && !partial_vias_active_ && !policy_.active && !spec_master_ && !fringe &&
+             !cx.concurrent && !cx.ov && !cx.spec_record && !prof_corr && !count_dom && !self_check &&
+@@ -2984,7 +3005,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
+             }
+         }
+         const uint64_t top = Contract ? ties.pop() : open.pop();
+-        const int n = static_cast<int>(static_cast<uint32_t>(top) ^ (Contract ? flip : 0u));
++        const int n = Contract ? static_cast<int>(static_cast<uint32_t>(top) ^ flip) : ex_.node(detail::heap_node(top));
+         const float f_pop = detail::heap_f(top);
+         if (stage2_pending && !lazy_trigger && (nodes_done - e_start) >= s2_trig) {
+             // Put `top` back before rekeying so it is not lost.
+@@ -2992,7 +3013,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
+             else open.push(top);
+             stage2_pending = false;
+             if (!trigger_rekey(true)) {
+-                if constexpr (Contract) cx.met_edge = true;  // as at the end of this function
++                if (by_cost) cx.met_edge = true;  // as at the end of this function
+                 return false;
+             }
+             continue;
+@@ -3024,8 +3045,11 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
+         } else {
+             const float hn = h(n, l, x, y);
+             if (!std::isfinite(hn) || (nrec.flags & kFlagExpanded)) continue;
++            if (max_cost != detail::kNoCost &&
++                (gn + (via_weighted ? hn / hw_f : hn)) * static_cast<float>(detail::kUnitsPerCell) > static_cast<float>(max_cost))
++                continue;
+         }
+-        if (!Contract && cx.exp_limit > 0 && (nodes_done - e_start) >= cx.exp_limit) {
++        if (!by_cost && cx.exp_limit > 0 && (nodes_done - e_start) >= cx.exp_limit) {
+             cx.limit_hit = true;
+             return false;
+         }
+@@ -3055,9 +3079,12 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
+                     const int m = static_cast<int>(static_cast<uint32_t>(ties.pop()) ^ flip);
+                     if (m < goal && (rec_of(m).flags & kFlagGoal)) goal = m;
+                 }
+-                cx.expansions += detail::search_charge(gn_u, contract_base, window_cells) - fail_charge;
+-                cx.limit_hit = false;
+             }
++            if (by_charge) {
++                const uint32_t cu = Contract ? gn_u : gn > 0.0f ? detail::cost_units(gn) : 0u;
++                cx.expansions += detail::search_charge(cu, contract_base, window_cells) - fail_charge;
++            }
++            cx.limit_hit = false;
+             path.clear();
+             if constexpr (Paged) {
+                 for (int c = goal; c >= 0; c = cx.nodes.get_idx(static_cast<std::size_t>(c)).parent) path.push_back(c);
+@@ -3065,6 +3092,11 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
+                 for (int c = goal; c >= 0; c = nodes_flat[c].parent) path.push_back(c);
+             }
+             std::reverse(path.begin(), path.end());
++            if (by_charge && ex_.by_length) {
++                const long long len = static_cast<long long>(path.size());
++                const uint32_t cu = Contract ? gn_u : gn > 0.0f ? detail::cost_units(gn) : 0u;
++                cx.expansions += std::min(window_cells, len + len * len / 4) - detail::search_charge(cu, contract_base, window_cells);
++            }
+             if (partial_vias_active_) {
+                 std::vector<int> exp_path;
+                 std::vector<int> exp_vias;
+@@ -3787,7 +3819,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
+     }
+     // With a limit or after s2_trig cells, the bound decides which cells the search expanded. Then
+     // a failure does not claim that the edge of its window was out of reach.
+-    if (Contract && (cx.exp_limit > 0 || nodes_done - e_start >= s2_trig)) cx.met_edge = true;
++    if (by_cost && (cx.exp_limit > 0 || nodes_done - e_start >= s2_trig)) cx.met_edge = true;
+     return false;
+ }
+ 
+@@ -4516,7 +4548,24 @@ bool GridRouter::search_window_parallel_impl(Ctx& cx, int net, const std::vector
+ 
+ bool GridRouter::search_window(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0, int rx1,
+                                int ry1, std::vector<int>& path) {
+-    if (contract_on()) {
++    struct Restore { double& w; double v; ~Restore() { w = v; } } restore{cx.search_weight, cx.search_weight};
++    if (detail::loss_exp().no_weight) cx.search_weight = 0.0;
++    struct Trace {
++        GridRouter& r; Ctx& cx; int net; const std::vector<int>& path; long long e0, n0; int win[4]; bool on;
++        ~Trace() {
++            if (!on) return;
++            std::fprintf(detail::loss_exp().trace,
++                         "{\"net\": \"%s\", \"in\": \"%s\", \"window\": [%d, %d, %d, %d], \"limit\": %lld, \"weight\": %.2f, \"hard\": %d, "
++                         "\"pen\": %d, \"found\": %d, \"hit\": %d, \"edge\": %d, \"len\": %zu, \"charge\": %lld, \"cells\": %lld}\n",
++                         r.b_.nets[static_cast<std::size_t>(net)].name.c_str(), r.phase_open_.name.c_str(), win[0], win[1], win[2], win[3],
++                         cx.exp_limit, cx.search_weight, r.is_hard(cx) ? 1 : 0, r.is_penalised(cx) ? 1 : 0, path.empty() ? 0 : 1,
++                         cx.limit_hit ? 1 : 0, cx.met_edge ? 1 : 0, path.size(), cx.expansions - e0, cx.expansions - e0 + cx.search_nodes - n0);
++        }
++    } trace_{*this, cx, net, path, cx.expansions, cx.search_nodes, {rx0, ry0, rx1, ry1},
++             detail::loss_exp().trace && !detail::loss_exp().nets.empty() &&
++                 detail::loss_exp().nets.find("," + b_.nets[static_cast<std::size_t>(net)].name + ",") != std::string::npos};
++    if (trace_.on) path.clear();
++    if (contract_on() && !(detail::loss_exp().keep_weight && cx.search_weight > 0.0)) {
+         return use_paged_scratch_ ? search_window_impl<true, true>(cx, net, sources, tbox, rx0, ry0, rx1, ry1, path)
+                                   : search_window_impl<false, true>(cx, net, sources, tbox, rx0, ry0, rx1, ry1, path);
+     }
+diff --git a/src/search_contract.hpp b/src/search_contract.hpp
+index c2b22bc..b469e5e 100644
+--- a/src/search_contract.hpp
++++ b/src/search_contract.hpp
+@@ -20,6 +20,9 @@
+ 
+ #include <algorithm>
+ #include <cstdint>
++#include <cstdio>
++#include <cstdlib>
++#include <string>
+ #include <limits>
+ 
+ #include "kr/router.hpp"
+@@ -38,6 +41,39 @@ inline constexpr float kMaxBoundCells = 4096.0f;
+ // The smallest price of a step or via, in units, for which bound_units is consistent.
+ inline constexpr uint32_t kMinBoundStep = 128;
+ 
++// Experiment switches (environment).
++struct LossExp {
++    int order = 0, limits = -1, budgets = -1;
++    bool no_weight = false, keep_weight = false, by_length = false;
++    uint32_t mul = 1, inv = 1, mask = 0;
++    std::FILE* trace = nullptr;
++    std::string nets;  // ",a,b,"
++    LossExp() {
++        auto num = [](const char* n, int d) { const char* v = std::getenv(n); return v ? std::atoi(v) : d; };
++        order = num("KR_LOSS_ORDER", 0);
++        limits = num("KR_LOSS_L", -1);
++        budgets = num("KR_LOSS_B", -1);
++        no_weight = num("KR_LOSS_W", 0) != 0;
++        keep_weight = num("KR_LOSS_KEEPW", 0) != 0;
++        if (const char* t = std::getenv("KR_LOSS_TRACE")) trace = std::fopen(t, "w");
++        if (const char* t = std::getenv("KR_LOSS_NETS")) nets = std::string(",") + t + ",";
++        by_length = num("KR_LOSS_C", 0) != 0;
++        if (order == 1) mask = ~0u;
++        if (order == 2) mask = 0x55555555u;
++        if (order == 3) mask = 0xAAAAAAAAu;
++        if (order == 4) mul = 0x9E3779B1u;
++        if (order == 5) mul = 0x85EBCA77u;
++        inv = mul;
++        for (int i = 0; i < 5; ++i) inv *= 2u - mul * inv;
++    }
++    int key(int node) const { return static_cast<int>((static_cast<uint32_t>(node) ^ mask) * mul); }
++    int node(int key) const { return static_cast<int>((static_cast<uint32_t>(key) * inv) ^ mask); }
++};
++inline const LossExp& loss_exp() {
++    static const LossExp e;
++    return e;
++}
++
+ // The price of one step or via, in units: the nearest integer, and at least 1.
+ inline uint32_t cost_units(float cells) {
+     const float u = cells * static_cast<float>(kUnitsPerCell) + 0.5f;
