@@ -39,9 +39,12 @@ const char* fab_hole_class_name(FabHoleClass kind);
 
 enum class FabFindingCode {
     BelowMinPthAnnularRing,
+    BelowMinTrackWidth,
+    BelowMinViaAnnularRing,
     BelowMinViaDrill,
     BelowMinViaPad,
     CopperSpacingViolation,
+    CopperToBoardEdge,
     FilledCappedViaRequired,
     FragileSliverConnection,
     NpthToCopper,
@@ -80,6 +83,19 @@ struct FabCapabilityProfile {
     double min_via_drill_um = 0.0;
     double min_via_pad_um = 0.0;
     double min_pth_annular_ring_um = 0.0;
+
+    // Limits of the board file audit (plan item 329). A limit stays empty when the supplier gives no
+    // value, and the audit then lists it in limits_not_checked.
+    std::optional<double> min_via_annular_ring_um;
+    std::optional<double> min_copper_to_routed_edge_um;
+    std::optional<double> min_copper_to_vcut_edge_um;
+    // The ring and drill limits apply to boards with this number of copper layers or more. The sources of the
+    // built-in profiles give no ring limit for 1 layer.
+    int ring_and_drill_min_layers = 0;
+    // A board without a layer list (0 layers) counts as a board that has the limits.
+    bool has_ring_and_drill_limits(int copper_layers) const {
+        return copper_layers == 0 || copper_layers >= ring_and_drill_min_layers;
+    }
 
     // Process-option / surcharge triggers (um), reported separately from hard limits. A smaller drill costs more.
     // A drill from there to the maximum costs more when the pad is smaller than the minimum.
@@ -197,11 +213,23 @@ struct FabViaProtectionFinding {
     std::string message;
 };
 
+// A limit that the audit did not compare with the board, or not with each object.
+struct FabLimitGap {
+    std::string limit;     // name in limits_um
+    bool partial = false;  // true: the audit checked the other objects
+    int count = 0;         // objects that the audit did not check
+    std::string reason;
+};
+
 struct FabProfileAuditReport {
     FabCapabilityProfile profile;
     int pth_holes_checked = 0;
     int via_holes_checked = 0;
     int npth_holes_checked = 0;
+    int track_widths_checked = 0;
+    int spacing_objects_checked = 0;
+    int board_edges_checked = 0;
+    std::vector<FabLimitGap> limits_not_checked;
     std::vector<FabLimitFinding> hard_limit_findings;
     std::vector<FabSurchargeFinding> surcharge_findings;
     // Gerber and drill files carry no protection type, so their audit leaves this false.
@@ -210,6 +238,10 @@ struct FabProfileAuditReport {
     std::optional<FabErodedConnectivityReport> eroded_connectivity;
 
     bool hard_limits_passed() const { return hard_limit_findings.empty(); }
+    // Findings for track width, copper spacing, via ring and edge distance (plan item 329).
+    int board_limit_failures() const;
+    // Limits that the audit did not compare with any object.
+    int unchecked_limits() const;
     bool has_surcharges() const { return !surcharge_findings.empty(); }
 };
 
@@ -220,7 +252,8 @@ FabErodedConnectivityReport evaluate_gerber_eroded_connectivity(
     double min_track_width_um = 90.0);
 
 // Evaluate hole-class fabrication clearances, hard drill/annular limits, and
-// process-option / surcharge requirements on a native KiCad board.
+// process-option / surcharge requirements on a native KiCad board. Compare track width,
+// copper spacing, via ring and edge distance with the exact copper shapes.
 FabProfileAuditReport audit_board_fab_profile(
     const KiCadPcb& pcb,
     const FabCapabilityProfile& profile = standard_multilayer_fab_profile_2026());
