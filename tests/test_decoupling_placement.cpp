@@ -179,7 +179,7 @@ TEST_CASE("Each supply pin gets one capacitor", "[decoupling_placement]") {
     CHECK(rule.ground_net == "GND");
     CHECK(rule.source == "inferred");
     CHECK(rule.rank == 0);
-    CHECK(rule.weight == 4.0);
+    CHECK(rule.weight == 2.0);
     CHECK(rule.limit_um == 5000.0);
     CHECK(rule.escape_um == 0.0);  // the pitch is 1.27 mm
 }
@@ -205,9 +205,9 @@ TEST_CASE("The smallest value comes first and a second round shares the pins", "
     CHECK(order == std::vector<std::string>{"C4", "C3", "C10", "C1", "C2", "C5"});
     CHECK(pins(plan) == std::map<std::string, std::string>{{"C4", "U1:1"}, {"C3", "U1:6"}, {"C10", "U1:1"},
                                                            {"C1", "U1:6"}, {"C2", "U1:1"}, {"C5", "U1:6"}});
-    CHECK(rule_of(plan, "C4").weight == 4.0);
+    CHECK(rule_of(plan, "C4").weight == 2.0);
     CHECK(rule_of(plan, "C10").rank == 1);
-    CHECK(rule_of(plan, "C10").weight == 2.0);
+    CHECK(rule_of(plan, "C10").weight == 1.0);
     CHECK(rule_of(plan, "C2").rank == 2);
 }
 
@@ -237,7 +237,7 @@ TEST_CASE("A bulk capacitor does not take the place of a small one", "[decouplin
                               cap("C3", "100n", "+3V3")});
     CHECK(rule_of(plan, "C1").bulk);
     CHECK(rule_of(plan, "C1").rank == 0);
-    CHECK(rule_of(plan, "C1").weight == 4.5);
+    CHECK(rule_of(plan, "C1").weight == 2.25);
     CHECK(rule_of(plan, "C1").limit_um == 6000.0);
     CHECK_FALSE(rule_of(plan, "C2").bulk);
     CHECK(rule_of(plan, "C2").rank == 0);
@@ -263,7 +263,7 @@ TEST_CASE("The pin type selects the supply pins", "[decoupling_placement]") {
 
 TEST_CASE("Fine pitch gives a short limit and an escape space", "[decoupling_placement]") {
     const auto plan = assign({ic("U1", 30, 20, kTwoSupplyPins, 0.5), cap("C1", "100n", "+3V3")});
-    CHECK(rule_of(plan, "C1").weight == 5.0);
+    CHECK(rule_of(plan, "C1").weight == 2.5);
     CHECK(rule_of(plan, "C1").limit_um == 3000.0);
     CHECK(rule_of(plan, "C1").escape_um == 1000.0);
 }
@@ -456,12 +456,12 @@ TEST_CASE("The cost has the rotation, the ground pad and the escape space", "[de
     };
     // The supply pad is 1 mm from the pin. The ground pad is 1 mm farther in the same direction.
     const double beside = cost(27500.0 - 1500.0, -17460.0, 180.0);
-    CHECK(beside == Approx(4.0 * (1000.0 + 0.5 * std::hypot(2000.0, 5080.0))));
+    CHECK(beside == Approx(2.0 * (1000.0 + 0.5 * std::hypot(2000.0, 5080.0))));
     CHECK(cost(27500.0 - 1500.0, -17460.0, 0.0) > beside);  // the ground pad is nearer to the pin
     // Each micrometer above the limit of 5 mm costs three times as much.
     const double at_limit = cost(27500.0 - 5500.0, -17460.0, 180.0);
     const double past = cost(27500.0 - 6500.0, -17460.0, 180.0);
-    CHECK(past - at_limit == Approx(4.0 * (3000.0 + 0.5 * (std::hypot(7000.0, 5080.0) - std::hypot(6000.0, 5080.0)))));
+    CHECK(past - at_limit == Approx(2.0 * (3000.0 + 0.5 * (std::hypot(7000.0, 5080.0) - std::hypot(6000.0, 5080.0)))));
 
     fp.decoupling.rules[0].escape_um = 1000.0;
     CHECK(cost(27500.0 - 6500.0, -17460.0, 180.0) == Approx(past));  // the gap is large

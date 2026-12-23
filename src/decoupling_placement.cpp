@@ -18,6 +18,10 @@
 namespace kr {
 namespace {
 
+// The full weights of the inferred rule lost connections on five of the eight KiCad demo boards.
+// With a scale of 0.25, one capacitor of the USB-C test board was not inside its limit.
+constexpr double kPullScale = 0.5;
+
 // Put C2 before C10 and pin 3 before pin 12.
 std::pair<std::size_t, std::string> name_key(const std::string& name) { return {name.size(), name}; }
 
@@ -183,7 +187,7 @@ private:
         rule.limit_um = cap.limit_um.value_or(1000.0 * pull.max_distance_mm);
         rule.escape_um = pin.fact.fine_pitch ? escape_um_ : 0.0;
         // A fixed capacitor does not pull. The rule only reports its distance.
-        if (!cap.part->locked) rule.weight = pull.weight / (rule.rank + 1);
+        if (!cap.part->locked) rule.weight = kPullScale * pull.weight / (rule.rank + 1);
 
         // A fixed capacitor outside its limit does not serve the pin.
         if (!cap.part->locked || !pin.ic->locked ||
