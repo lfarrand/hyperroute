@@ -149,6 +149,8 @@ if(Python3_Interpreter_FOUND)
   add_executable(kr_verify_fixture verify_fixture.cpp)
   target_link_libraries(kr_verify_fixture PRIVATE kr_core)
   target_include_directories(kr_verify_fixture PRIVATE ${CMAKE_SOURCE_DIR}/src)
+  add_test(NAME python_live_scene COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_live_scene.py)
+  set_tests_properties(python_live_scene PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>" TIMEOUT 25)
   add_test(NAME python_route_identity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_route_identity.py)
   add_test(NAME python_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tools.py)
   set_tests_properties(python_tools PROPERTIES ENVIRONMENT

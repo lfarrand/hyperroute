@@ -91,6 +91,15 @@ def main(argv):
         readme = f.read()
     parsed = parsed_options(cli)
     failures = differences(parsed, usage_options(cli), readme_options(readme))
+    # Check each raw literal before C++ joins the help text. MSVC limits one
+    # literal to 16,380 bytes. The viewer scripts have the same limit.
+    for source in ("cli.cpp", "live_scene.cpp", "live_view.cpp", "live_view_3d.cpp"):
+        path = os.path.join(args.root, "src", source)
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as stream:
+                for literal in re.finditer(r'R"(SCENE|HR_HTML|HR_3D|)\((.*?)\)\1"', stream.read(), re.DOTALL):
+                    if len(literal.group(2).encode()) > 16380:
+                        failures.append(f"Split the long string literal in src/{source} for MSVC.")
     for f in failures:
         print("FAIL:", f)
     if not failures:

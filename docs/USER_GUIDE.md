@@ -258,6 +258,49 @@ These exit codes apply to strict routing. For a tier, see [Check a fabrication t
   `completed_outputs` before you use any file. Layout reuse can still write a delta report.
 - `64`: bad command line.
 
+### See a finished board
+
+Put `kicad-cli` from KiCad 10 on `PATH`. Use a browser with WebGL2 and floating-point color buffers.
+To open a board without a routing job, run this command.
+
+```sh
+hyperroute --live-board board.kicad_pcb
+```
+
+The command opens the local viewer. If the system cannot start a browser, open the URL in the terminal.
+Set `KR_LIVE_NO_OPEN=1` to print the URL without starting a browser.
+Use `--live-port N` to select a loopback port. Use **Stop** or Ctrl+C to stop the server.
+Closing a tab keeps the server available for a new tab.
+
+To keep a routing job on the screen, add `--live-hold` to `--live`.
+Open the URL in the terminal. For the finished scene, supply both KiCad file options.
+Use the same board that supplied the DSN.
+
+```sh
+hyperroute --input board.dsn --output board.ses --pcb-in board.kicad_pcb --pcb-out result.kicad_pcb --live --live-hold
+```
+
+The viewer shows the route while KiCad prepares the scene. It uses the final output board and the original project folder.
+With only a DSN, the regular views stay available. Without `--live-hold`, the server stops when the job ends.
+
+- Drag to turn. Hold Shift and drag to move. Use the wheel or a touch pad to zoom.
+- Use the arrow keys to turn. Hold Shift with an arrow key to move. Use **+** and **−** to zoom.
+- Select **Top**, **Bottom**, or **3/4** to fit the assembly in the window.
+- Click a surface to set the focus. Click a part to see its reference. Set **Blur** to zero for a sharp view at all distances.
+- Use **Parts** to hide or show the parts. **Mask** starts with the front mask color if the file specifies a supported color.
+- Press **H** to hide or show the controls. Use **Layers / X-ray** for the layer switches, net selection and X-ray view.
+- Select a size and click **Save PNG**. The viewer keeps the proportions and waits for 96 samples before it writes the picture.
+  The size is the length of the longer side. The picture has a limit of 4,096 pixels per side and 10 million pixels in all.
+
+Use trusted boards and model files. KiCad reads model references from a private copy of the board.
+The viewer maps old KiCad library names to the KiCad 10 STEP library. It keeps the original project paths for local models.
+It removes the temporary files after export. The server keeps the scene in memory for reloads. Restart it to see changes.
+The limits are 128 MiB for the board, 256 MiB for the GLB file, 48 MiB for its JSON data and five minutes for export.
+
+Select the model count to see which references have no model. A footprint for a logo or a hole can also have no model.
+KiCad can return an error and supply a usable board. The viewer shows the available shapes and the error code.
+Check the terminal for the KiCad messages. If the scene cannot open, use the regular views.
+
 ### Check the inputs
 
 Run `hyperroute --preflight --input board.kicad_pcb` before you export a DSN.

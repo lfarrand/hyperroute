@@ -28,6 +28,7 @@
 #endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <windows.h>
 #else
 #include <arpa/inet.h>
 #include <fcntl.h>
@@ -94,6 +95,7 @@ std::string socket_error_text(const std::string& op) {
 }
 
 void configure_nonblocking(NativeSocket s) {
+    SetHandleInformation(reinterpret_cast<HANDLE>(s), HANDLE_FLAG_INHERIT, 0);
     u_long nonblock = 1;
     ioctlsocket(s, FIONBIO, &nonblock);
 }
@@ -144,6 +146,8 @@ std::string socket_error_text(const std::string& op) {
 }
 
 void configure_nonblocking(NativeSocket s) {
+    // The browser and KiCad must not keep the listener or clients open.
+    ::fcntl(s, F_SETFD, FD_CLOEXEC);
     const int flags = ::fcntl(s, F_GETFL, 0);
     if (flags >= 0) ::fcntl(s, F_SETFL, flags | O_NONBLOCK);
 #ifdef SO_NOSIGPIPE
@@ -325,7 +329,7 @@ std::string http_response(int status, const char* reason, const char* content_ty
       << "Connection: close\r\n";
     if (extra_headers && extra_headers[0] != '\0') o << extra_headers;
     o << "\r\n" << body;
-    return o.str();
+    return std::move(o).str();
 }
 
 }  // namespace
@@ -410,7 +414,9 @@ bool LiveViewServer::start(const Board& board, int port, std::string* error_out)
 
     {
         std::lock_guard<std::mutex> lock(mu_);
-        scene_.clear();
+        scene_response_.reset();
+        scene_pending_ = false;
+        scene_error_.clear();
         static_json_ = build_static_json(board);
         history_.clear();
         logs_.clear();
@@ -500,9 +506,26 @@ void LiveViewServer::publish(const LiveSnapshot& snapshot) {
     }
 }
 
+void LiveViewServer::prepare_scene() {
+    std::lock_guard<std::mutex> lock(mu_);
+    scene_pending_ = true;
+    scene_error_.clear();
+    scene_response_.reset();
+}
+
+void LiveViewServer::scene_error(std::string message) {
+    std::lock_guard<std::mutex> lock(mu_);
+    scene_pending_ = false;
+    scene_error_ = std::move(message);
+    scene_response_.reset();
+}
+
 void LiveViewServer::publish_scene(std::string glb) {
     std::lock_guard<std::mutex> lock(mu_);
-    scene_ = std::move(glb);
+    scene_pending_ = false;
+    scene_error_.clear();
+    // Share the complete response between tabs. Each scene can occupy 256 MiB.
+    scene_response_ = std::make_shared<const std::string>(http_response(200, "OK", "model/gltf-binary", glb));
 }
 
 void LiveViewServer::append_log(const std::string& line) {
@@ -778,7 +801,8 @@ std::string LiveViewServer::handle_http_request(const std::string& raw_request) 
     return dispatch_http_request(raw_request, nullptr);
 }
 
-std::string LiveViewServer::dispatch_http_request(const std::string& raw_request, bool* served_done_state) {
+std::string LiveViewServer::dispatch_http_request(const std::string& raw_request, bool* served_done_state,
+                                                  std::shared_ptr<const std::string>* shared) {
     if (served_done_state) *served_done_state = false;
     const std::size_t line_end = raw_request.find("\r\n");
     const std::string req_line = line_end == std::string::npos ? raw_request : raw_request.substr(0, line_end);
@@ -840,7 +864,7 @@ std::string LiveViewServer::dispatch_http_request(const std::string& raw_request
         bool available;
         {
             std::lock_guard<std::mutex> lock(mu_);
-            available = !scene_.empty();
+            available = scene_pending_ || scene_response_ || !scene_error_.empty();
         }
         return http_response(200, "OK", "text/html; charset=utf-8", index_html(stop_token(), available));
     }
@@ -852,8 +876,12 @@ std::string LiveViewServer::dispatch_http_request(const std::string& raw_request
             return http_response(403, "Forbidden", "application/json", "{}");
         }
         std::lock_guard<std::mutex> lock(mu_);
-        if (scene_.empty()) return http_response(404, "Not Found", "application/json", "{}");
-        return http_response(200, "OK", "model/gltf-binary", scene_);
+        if (scene_pending_) return http_response(202, "Accepted", "application/json", "{}");
+        if (!scene_error_.empty()) return http_response(422, "Unprocessable Content", "text/plain; charset=utf-8", scene_error_);
+        if (!scene_response_) return http_response(404, "Not Found", "application/json", "{}");
+        if (!shared) return *scene_response_;
+        *shared = scene_response_;
+        return {};
     }
     if (target == "/api/state") {
         if (method != "GET") {
@@ -888,6 +916,7 @@ void LiveViewServer::serve_loop() {
         std::chrono::steady_clock::time_point deadline{};
         std::string req;
         std::string resp;
+        std::shared_ptr<const std::string> shared;
         std::size_t resp_sent = 0;
         bool writing = false;
         bool served_done_state = false;
@@ -911,8 +940,9 @@ void LiveViewServer::serve_loop() {
 
     auto try_write = [&](ClientConn& c) -> int {
         // Returns: 0 = still writing, 1 = complete, -1 = error
-        while (c.resp_sent < c.resp.size()) {
-            const auto n = raw_send_chunk(c.fd, c.resp.data() + c.resp_sent, c.resp.size() - c.resp_sent);
+        const auto& response = c.shared ? *c.shared : c.resp;
+        while (c.resp_sent < response.size()) {
+            const auto n = raw_send_chunk(c.fd, response.data() + c.resp_sent, response.size() - c.resp_sent);
             if (n > 0) {
                 c.resp_sent += static_cast<std::size_t>(n);
                 continue;
@@ -998,7 +1028,7 @@ void LiveViewServer::serve_loop() {
                     if (!remove) {
                         if (complete || (eof && !c.req.empty())) {
                             bool done_state = false;
-                            std::string resp = dispatch_http_request(c.req, &done_state);
+                            std::string resp = dispatch_http_request(c.req, &done_state, &c.shared);
                             begin_write(c, std::move(resp), done_state, budget_ms);
                         } else if (c.req.size() >= kMaxRequestBytes) {
                             begin_write(c,
@@ -1625,7 +1655,9 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
     document.getElementById('m-vias').textContent = String(state.vias_count);
     document.getElementById('m-exp').textContent = state.expansions.toLocaleString();
     document.getElementById('m-sec').textContent = state.seconds.toFixed(2) + 's';
-    stopBtn.disabled = state.done || state.stopped;
+    const held = !!document.getElementById('scene-viewer');
+    stopBtn.disabled = (!held && state.done) || state.stopped;
+    if (held && state.done) stopBtn.textContent = 'Stop viewer';
     const atBottom = logsEl.scrollHeight - logsEl.scrollTop - logsEl.clientHeight < 24;
     logsEl.textContent = state.logs.join('\n');
     if (atBottom) logsEl.scrollTop = logsEl.scrollHeight;

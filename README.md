@@ -547,6 +547,8 @@ Use `git diff --no-textconv -- board.kicad_pcb` for a full diff or a patch.
 | `--astar-weight N` | 1 | Tuning flag: weight on the A* heuristic (0.5 to 10). Above 1 searches faster and finds longer paths. The sweep found no better setting. |
 | `--progress` | | JSON progress lines on stderr after each negotiation pass and at each phase change: `{"progress": phase, "pass": N, "nets_in_conflict": N, "seconds": S}`. |
 | `--live` | off | Start an embedded local browser live viewer bound strictly to `127.0.0.1` on an OS-assigned ephemeral port by default (also accepts `--live=PORT` or `--live-port N`). Serves a zero-dependency HTML5 Canvas UI with pan/zoom, layer toggles, net highlight, pass progress charts, rolling logs, and an interactive Stop button (`POST /api/stop`). Produces byte-identical `.ses` output unless Stop is pressed. |
+| `--live-board FILE` | off | Open a KiCad board in the local viewer without a route. The 3D scene uses the installed KiCad 10 CLI and WebGL2. |
+| `--live-hold` | off | Keep `--live` open until Stop or Ctrl+C. Supply `--pcb-in` and `--pcb-out` to see the finished board in 3D. |
 | `--live-port N` | 0 (ephemeral) | Loopback TCP port (`0..65535`) for the live viewer on `127.0.0.1` (implies `--live`); `0` (default) lets the OS assign an ephemeral port so simultaneous runs never collide. |
 | `--cancel-file PATH` | | Stop early once PATH exists, keeping what has been routed (exit code 2). The KiCad plugin uses it for its Cancel button. |
 | `--checkpoint` | off | Atomically write the best routed `.ses` so far to `--output` after escape/prepare and whenever a negotiation, endgame, repair or clean-up pass improves the score (fewer violations, then more connections routed, fewer vias, shorter track length). |

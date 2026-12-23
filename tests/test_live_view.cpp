@@ -43,6 +43,7 @@
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
 #include "route_checks.hpp"
+#include "scene_export.hpp"
 
 using namespace kr;
 using Catch::Matchers::ContainsSubstring;
@@ -1706,6 +1707,11 @@ TEST_CASE("live_view: CLI --live and --live-port options and byte-identical outp
     CHECK(read_file(ses_port) == read_file(ses_base));
 
     // Usage validation.
+    CHECK(std::get<0>(run({"--live-board"})) == kExitUsage);
+    CHECK(std::get<0>(run({"--live-board", dsn})) == kExitUsage);
+    CHECK(std::get<0>(run({"--live-board", "a.kicad_pcb", "--output", ses_live})) == kExitUsage);
+    CHECK(std::get<0>(run({"--live-board", d.at("missing.kicad_pcb")})) == kExitError);
+    CHECK(std::get<0>(run({"--live-hold"})) == kExitUsage);
     CHECK(std::get<0>(run({"--live-port", "-1"})) == kExitUsage);
     CHECK(std::get<0>(run({"--live-port", "70000"})) == kExitUsage);
     CHECK(std::get<0>(run({"--live-port", "1.5"})) == kExitUsage);
@@ -1734,8 +1740,16 @@ TEST_CASE("live_view: a finished board can show KiCad parts and silkscreen", "[l
     const auto token = "X-HyperRoute-Token: " + server.stop_token() + "\r\n";
     CHECK(get("/").find("createScene(") == std::string::npos);
     CHECK(get("/api/scene", token).starts_with("HTTP/1.1 404"));
+    server.prepare_scene();
+    CHECK(get("/api/scene", token).starts_with("HTTP/1.1 202"));
+    CHECK(get("/").find("createScene(") != std::string::npos);
+    server.scene_error("No board");
+    CHECK(get("/api/scene", token).starts_with("HTTP/1.1 422"));
+    CHECK(get("/api/scene", token).ends_with("No board"));
     const std::string binary("glTF\0data", 9);
     server.publish_scene(binary);
+    CHECK(server.handle_http_request("POST /api/scene HTTP/1.1\r\nHost: 127.0.0.1\r\n" + token + "\r\n")
+              .starts_with("HTTP/1.1 405"));
     CHECK(get("/api/scene").starts_with("HTTP/1.1 403"));
     CHECK(get("/api/scene", token + "Origin: https://example.com\r\n").starts_with("HTTP/1.1 403"));
     CHECK(get("/api/scene", token + "Host: example.com\r\n").starts_with("HTTP/1.1 403"));
@@ -1750,3 +1764,143 @@ TEST_CASE("live_view: a finished board can show KiCad parts and silkscreen", "[l
     CHECK(html.find("silkscreen") != std::string::npos);
     CHECK(html.find("gl.drawElements(") != std::string::npos);
 }
+
+TEST_CASE("live_view: prepare only model tokens and keep project models", "[live_view][scene]") {
+    const std::string input = R"pcb((kicad_pcb
+        (setup (stackup (layer "F.Mask" (color "Purple"))))
+        (footprint "A" (property "Reference" "U1") (property "Value" "${KISYS3DMOD}/a.wrl")
+            (model "${KISYS3DMOD}/a.wrl") (model "${KICAD6_3DMODEL_DIR}/b.wrl"))
+        (footprint "B" (property "Reference" "U2")
+            (model "${KIPRJMOD}/my parts/c.step") (model "d.wrl"))
+        (footprint "C" (property "Reference" "U3") (dnp yes))
+        (footprint "D" (property "Reference" "/private/name"))))pcb";
+    const auto scene = detail::prepare_scene(input, "project");
+    CHECK(scene.references == std::set<std::string>{"U1", "U2"});
+    CHECK(scene.mask == "Purple");
+    CHECK_THAT(scene.board, ContainsSubstring(R"((property "Value" "${KISYS3DMOD}/a.wrl"))"));
+    CHECK_THAT(scene.board, ContainsSubstring(R"((model "${KICAD10_3DMODEL_DIR}/a.step"))"));
+    CHECK_THAT(scene.board, ContainsSubstring(R"((model "${KICAD10_3DMODEL_DIR}/b.step"))"));
+    CHECK_THAT(scene.board, ContainsSubstring("project/my parts/c.step"));
+    CHECK_THAT(scene.board, ContainsSubstring("project/d.wrl"));
+    CHECK_THROWS(detail::prepare_scene("(not_a_board)", "project"));
+}
+
+namespace {
+
+std::string triangle_glb() {
+    std::string json = R"({
+        "asset":{"version":"2.0","generator":"/private/path"},
+        "scene":0,"scenes":[{"nodes":[0,1]}],
+        "nodes":[{"name":"board","mesh":0},{"name":"U1","children":[2]},{"name":"private","mesh":1}],
+        "meshes":[{"name":"private_PCB","primitives":[{"attributes":{"POSITION":0,"NORMAL":1},"indices":2,"material":0}]},
+                  {"name":"private_part","primitives":[{"attributes":{"POSITION":0,"NORMAL":1},"indices":2,"material":0}]}],
+        "materials":[{"name":"private","pbrMetallicRoughness":{"baseColorFactor":[1,1,1,1]}}],
+        "buffers":[{"byteLength":80}],
+        "bufferViews":[{"buffer":0,"byteLength":80}],
+        "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},
+                     {"bufferView":0,"byteOffset":36,"componentType":5126,"count":3,"type":"VEC3"},
+                     {"bufferView":0,"byteOffset":72,"componentType":5123,"count":3,"type":"SCALAR"}]})";
+    while (json.size() % 4) json += ' ';
+    const auto word = [](std::size_t n) {
+        std::string bytes;
+        for (int i = 0; i < 4; ++i) bytes += static_cast<char>((n >> (8 * i)) & 255);
+        return bytes;
+    };
+    const std::string payload = word(0) + word(0) + word(0) + word(0x3f800000) + word(0) + word(0) +
+        word(0) + word(0) + word(0x3f800000) + std::string(36, '\0') + word(65536) + word(2);
+    return "glTF" + word(2) + word(28 + json.size() + payload.size()) + word(json.size()) + "JSON" + json +
+           word(payload.size()) + std::string("BIN\0", 4) + payload;
+}
+
+}  // namespace
+
+TEST_CASE("live_view: strip private model data and reject damaged GLB files", "[live_view][scene]") {
+    std::ostringstream log;
+    const auto glb = triangle_glb();
+    const detail::SceneSource source{"", {"U1", "U2", "U3"}, "Green", {}, {}};
+    const auto scene = detail::filter_scene(glb, source, 2, log);
+    CHECK(scene.ends_with(glb.substr(glb.size() - 88)));
+    CHECK(scene.find("private") == std::string::npos);
+    CHECK_THAT(scene, ContainsSubstring(R"("name":"U1")"));
+    CHECK_THAT(scene, ContainsSubstring(R"("missing":["U2","U3"])"));
+    CHECK_THAT(scene, ContainsSubstring(R"("exitCode":2)"));
+    CHECK_THAT(log.str(), ContainsSubstring("U2, U3"));
+    for (const auto offset : {0u, 4u, 8u, 12u, 16u, 20u}) {
+        auto bad = glb;
+        bad[offset] = '!';
+        CHECK_THROWS(detail::filter_scene(bad, source, 0, log));
+    }
+    CHECK_THROWS(detail::filter_scene("glTF", source, 0, log));
+    CHECK_THROWS(detail::filter_scene(glb.substr(0, glb.size() - 1), source, 0, log));
+    auto bad = glb;
+    bad[bad.size() - 4 - 80] = 'X';
+    CHECK_THROWS(detail::filter_scene(bad, source, 0, log));
+}
+
+TEST_CASE("live_view: report a missing exporter and keep the regular views", "[live_view][scene]") {
+    LiveViewServer server;
+    std::ostringstream log;
+    TempDir tmp;
+    for (const auto& board : {std::string("(kicad_pcb)"), std::string()}) {
+        server.prepare_scene();
+        int calls = 0;
+        detail::hold_viewer(server, board, tmp.path, log, [&] { return ++calls > 1; }, tmp.at("no-cli"));
+        const auto response = server.handle_http_request("GET /api/scene HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            "X-HyperRoute-Token: " + server.stop_token() + "\r\n\r\n");
+        CHECK(response.starts_with("HTTP/1.1 422"));
+        CHECK_THAT(response, ContainsSubstring(board.empty() ? "--pcb-in" : "kicad-cli"));
+        CHECK(response.find(tmp.path.string()) == std::string::npos);
+    }
+    server.request_stop();
+    detail::hold_viewer(server, "", tmp.path, log, [] { return false; });
+}
+
+#ifndef _WIN32
+TEST_CASE("live_view: cancel and clean the KiCad export. Keep a usable partial scene", "[live_view][scene]") {
+    TempDir tmp;
+    const auto original = tmp.file("test.glb", triangle_glb());
+    for (const auto& mode : {"partial", "failure", "cancel", "oversize"}) {
+        CAPTURE(mode);
+        LiveViewServer server;
+        server.prepare_scene();
+        std::ostringstream log;
+        const auto marker = tmp.at("marker-" + std::string(mode));
+        const auto script = tmp.file("fake-cli", "#!/bin/sh\n"
+            "while [ \"$1\" != -o ]; do shift; done\n"
+            "echo \"$2\" > '" + marker + "'\n"
+            "case " + mode + " in\n"
+            "partial) cp '" + original + "' \"$2\";;\n"
+            "cancel) exec sleep 15;;\n"
+            "oversize) dd if=/dev/zero of=\"$2\" bs=1 count=1 seek=268435456;;\n"
+            "esac\necho 'No model for filename /private/file' >&2\nexit 2\n");
+        fs::permissions(script, fs::perms::owner_exec, fs::perm_options::add);
+        const auto request = "GET /api/scene HTTP/1.1\r\nHost: 127.0.0.1\r\nX-HyperRoute-Token: " +
+                             server.stop_token() + "\r\n\r\n";
+        const bool cancel = std::string_view(mode) == "cancel";
+        detail::hold_viewer(server, R"((kicad_pcb (footprint "A" (property "Reference" "U2"))))",
+                            tmp.path, log, [&] {
+            return (cancel && fs::exists(marker) && fs::file_size(marker) > 0) ||
+                   !server.handle_http_request(request).starts_with("HTTP/1.1 202");
+        }, script);
+        std::string output;
+        std::getline(std::ifstream(marker), output);
+        REQUIRE(!output.empty());
+        CHECK_FALSE(fs::exists(fs::path(output).parent_path()));
+        const auto response = server.handle_http_request(request);
+        CHECK(response.find("/private/") == std::string::npos);
+        CHECK(response == server.handle_http_request(request));
+        if (cancel) {
+            CHECK_THAT(log.str(), ContainsSubstring("export stopped"));
+        } else if (std::string_view(mode) == "oversize") {
+            // The size check can stop the process before it exits.
+            CHECK_THAT(log.str(), ContainsSubstring("size limit"));
+        } else {
+            CHECK_THAT(response, ContainsSubstring("KiCad could not find a model."));
+            CHECK_THAT(response, ContainsSubstring("U2"));
+            CHECK_THAT(log.str(), ContainsSubstring("U2"));
+            CHECK_THAT(log.str(), ContainsSubstring("returned 2"));
+        }
+        CHECK(response.starts_with(std::string_view(mode) == "partial" ? "HTTP/1.1 200" : "HTTP/1.1 422"));
+    }
+}
+#endif

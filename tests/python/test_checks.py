@@ -114,6 +114,18 @@ class OptionParsing(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("FAIL: --grid-um is parsed by src/cli.cpp but missing from README.md's option table", out)
 
+    def test_scene_literal_limit_in_bytes(self):
+        with tempfile.TemporaryDirectory() as d:
+            src = Path(d) / "src"
+            src.mkdir()
+            (src / "cli.cpp").write_text(CLI)
+            (Path(d) / "README.md").write_text(README)
+            for n, expected in ((8190, 0), (8191, 1)):
+                literal = 'R"SCENE(' + 'é' * n + ')SCENE"'
+                (src / "live_scene.cpp").write_text(literal + literal, encoding="utf-8")
+                code, output = run_main(co, ["--root", d])
+                self.assertEqual(code, expected, output)
+
     def test_main_bad_command_line(self):
         with redirect_stdout(io.StringIO()), unittest.mock.patch("sys.stderr", io.StringIO()):
             self.assertEqual(co.main(["--nope"]), 64)

@@ -13,6 +13,14 @@ const std::string& live_scene_js() {
 function createScene(canvas, bytes) {
   const gl = canvas.getContext('webgl2', {alpha:false, antialias:false});
   if (!gl) throw Error('This view needs WebGL2.');
+  gl.disable(gl.DITHER);
+  // Studio controls. Colors are linear RGB. Dimensions are in millimeters.
+  const look={
+    tinRoughness:.24, tinReflection:.19, padReflection:.43, contact:.39,
+    key:[-.42,.41], lightWidth:.96, aperture:1, grid:.062,
+    masks:{Green:[.008,.13,.054], Purple:[.046,.006,.134], Black:[.007,.008,.012],
+           Blue:[.008,.046,.23], Red:[.32,.009,.012], White:[.84,.85,.85], Yellow:[.65,.39,.006]}
+  };
   const add = (a,b,k=1) => a.map((x,i) => x+k*b[i]);
   const scale = (a,k) => a.map(x => x*k);
   const unit = a => scale(a,1/Math.hypot(...a));
@@ -49,15 +57,20 @@ function createScene(canvas, bytes) {
     }
     const rgb = color && attachment(color,gl.COLOR_ATTACHMENT0);
     if (!rgb) { gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE); }
+    // Use the interpolated surface normal even at a silhouette. Differences
+    // between adjacent depth pixels cross unrelated faces in a 2 by 2 quad.
+    const normals = color && depth && attachment(gl.RGBA16F,gl.COLOR_ATTACHMENT1);
+    if (normals) gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1]);
     const z = depth && attachment(gl.DEPTH_COMPONENT24,gl.DEPTH_ATTACHMENT);
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
       throw Error('WebGL cannot allocate a picture of this size.');
-    return {rgb,z, bind() {
+    return {rgb,z,normals, bind() {
       gl.bindFramebuffer(gl.FRAMEBUFFER,f);
       gl.viewport(0,0,w,h);
     }, dispose() {
       if (rgb) gl.deleteTexture(rgb);
       if (z) gl.deleteTexture(z);
+      if (normals) gl.deleteTexture(normals);
       gl.deleteFramebuffer(f);
     }};
   }
@@ -81,14 +94,22 @@ function createScene(canvas, bytes) {
   function array(id) {
     const a=doc.accessors[id], b=doc.bufferViews[a.bufferView];
     const start=28+size+(b.byteOffset||0)+(a.byteOffset||0);
+    const step=a.type==='VEC3'?12:a.componentType===5123?2:4;
+    check(start>=28+size && a.count>0 && (a.byteOffset||0)+a.count*step<=b.byteLength &&
+          (!b.byteStride || b.byteStride===step));
     if (a.componentType===5126 && a.type==='VEC3') return new Float32Array(bytes,start,3*a.count);
     if (a.componentType===5123 && a.type==='SCALAR') return new Uint16Array(bytes,start,a.count);
     if (a.componentType===5125 && a.type==='SCALAR') return new Uint32Array(bytes,start,a.count);
     throw Error('Unsupported KiCad mesh data.');
   }
-  const stride=10, solids=[], parts=[];
+  const stride=10, solids=[], parts=[], refs=[''], visited=new Set();
+  function check(valid) {
+    if (!valid) throw Error('Invalid or oversized KiCad mesh data.');
+  }
   let nv=0, ni=0;
-  function collect(id,origin,basis,ref) {
+  function collect(id,origin,basis,ref,level=0) {
+    check(level<64 && !visited.has(id));
+    visited.add(id);
     const node=doc.nodes[id];
     const t=node.translation||[0,0,0], q=node.rotation||[0,0,0,1];
     const rotate=v => add(add(scale(basis[0],v[0]),basis[1],v[1]),basis[2],v[2]);
@@ -105,27 +126,36 @@ function createScene(canvas, bytes) {
         ni+=doc.accessors[p.indices].count;
       }
     }
-    for (const child of node.children||[]) collect(child,pos,axes,ref||node.name);
+    for (const child of node.children||[]) collect(child,pos,axes,ref||node.name,level+1);
   }
   for (const id of doc.scenes[doc.scene].nodes)
     collect(id,[0,0,0],[[1,0,0],[0,0,1],[0,-1,0]],'');
   solids.sort((a,b)=>a.layer-b.layer);
   if (!solids.length || solids[0].layer!==1) throw Error('KiCad did not export a board body.');
+  check(Number.isSafeInteger(nv)&&Number.isSafeInteger(ni)&&nv>0&&ni>0&&nv<=8000000&&ni<=24000000);
   const vertices=new Float32Array(nv*stride), indices=new Uint32Array(ni);
   const lo=[Infinity,Infinity,Infinity], hi=lo.map(x=>-x);
   const bounds=[...lo], top=[...hi];
   let iv=0, ii=0, boardEnd=0, low=0, high=0;
-  for (const {pos,axes:[x,y,z],mesh,layer} of solids.concat(parts)) {
+  for (const {pos,axes:[x,y,z],mesh,layer,ref} of solids.concat(parts)) {
+    const part=ref ? refs.push(ref)-1 : 0;
     for (const p of mesh.primitives) {
       const positions=array(p.attributes.POSITION), normals=array(p.attributes.NORMAL);
       const color=doc.materials[p.material].pbrMetallicRoughness.baseColorFactor;
       // STEP carries colors, but does not distinguish pin and plastic finishes.
       const metal=color[0]>.4 && color[0]<.95 && color[2]>.29 && color[0]-color[2]<.24;
       const material=layer>0 ? layer : metal ? 7 : 0;
-      for (const i of array(p.indices)) indices[ii++]=iv/stride+i;
+      check(positions.length===normals.length);
+      const triangles=array(p.indices);
+      check(triangles.length%3===0);
+      for (const i of triangles) {
+        check(i<positions.length/3);
+        indices[ii++]=iv/stride+i;
+      }
       for (let j=0;j<positions.length;j+=3) {
         for (let k=0;k<3;k++) {
           const v=pos[k]+1000*(positions[j]*x[k]+positions[j+1]*y[k]+positions[j+2]*z[k]);
+          check(Number.isFinite(v));
           vertices[iv+k]=v;
           vertices[iv+k+3]=normals[j]*x[k]+normals[j+1]*y[k]+normals[j+2]*z[k];
           vertices[iv+k+6]=color[k];
@@ -134,7 +164,7 @@ function createScene(canvas, bytes) {
           top[k]=Math.max(top[k],v);
           if (k===2) { low=Math.min(low,v); high=Math.max(high,v); }
         }
-        vertices[iv+9]=material;
+        vertices[iv+9]=material+8*part;
         iv+=stride;
       }
     }
@@ -154,8 +184,8 @@ function createScene(canvas, bytes) {
     gl.enableVertexAttribArray(i);
     gl.vertexAttribPointer(i,i===2?4:3,gl.FLOAT,false,stride*4,i*12);
   }
-  const draw = (count=ni) => gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_INT,0);
-  const cam={blur:1,mask:[.008,.13,.054]};
+  const draw = (count=cam.parts?ni:boardEnd) => gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_INT,0);
+  const cam={blur:look.aperture,mask:look.masks.Green,parts:true};
   function preset(view) {
     const tall=extent[1]>extent[0];
     cam.target=add(scale(add(bounds,top),.5),center,-1);
@@ -187,20 +217,21 @@ function createScene(canvas, bytes) {
 
   // Make a relief map for the coating from the copper faces of each side.
   // Max blending keeps the union, even where a pad and a track overlap.
-  const relief=target(4096,4096,gl.RG8,false);
+  const relief=target(4096,4096,gl.RGBA8,false);
   const bake=program(`#version 300 es
 layout(location=0) in vec3 point;
 layout(location=2) in vec4 data;
 uniform float span;
-out vec2 face;
+out vec4 face;
 void main(){
-  face=point.z>0.?vec2(1,0):vec2(0,1);
-  gl_Position=vec4(point.xy*2./span,data.w>=2.&&data.w<=4.?0.:2.,1.);
+  vec2 side=point.z>0.?vec2(1,0):vec2(0,1);
+  face=data.w==5.?vec4(0.,0.,side):vec4(side,0.,0.);
+  gl_Position=vec4(point.xy*2./span,data.w>=2.&&data.w<=5.?0.:2.,1.);
 }`,`#version 300 es
 precision highp float;
-in vec2 face;
+in vec4 face;
 out vec4 color;
-void main(){color=vec4(face,0,1);}`);
+void main(){color=face;}`);
   use(bake);
   scalar('span',span);
   relief.bind();
@@ -224,7 +255,8 @@ void main(){}`);
   const surface=program(`#version 300 es
 layout(location=0) in vec3 point;
 layout(location=1) in vec3 normal;
-layout(location=2) in vec4 data;
+)SCENE";
+        js += R"SCENE(layout(location=2) in vec4 data;
 uniform mat3 axes;
 uniform vec3 eye;
 uniform vec2 shift,zoom;
@@ -241,10 +273,12 @@ uniform highp sampler2DShadow depthMap;
 uniform sampler2D relief;
 uniform mat3 light;
 uniform vec3 eye,key,mask;
-uniform float span,side;
+uniform float span,side,picking;
+uniform mat3 axes;
 in vec3 P,N;
 flat in vec4 paint;
-out vec4 color;
+layout(location=0) out vec4 color;
+layout(location=1) out vec4 surfaceNormal;
 
 float hash(vec3 p){
   p=fract(p*vec3(.1031,.11369,.13787));
@@ -274,10 +308,9 @@ vec3 studio(vec3 r,float blur){
 }
 void main(){
   vec3 V=normalize(eye-P),n=normalize(N);
-)SCENE";
-        js += R"SCENE(  if(dot(n,V)<0.)n=-n;
+  if(dot(n,V)<0.)n=-n;
   vec3 base=paint.rgb;
-  int kind=int(paint.w);
+  int kind=int(paint.w)%8;
   float rough=.46,metal=0.,coat=.025;
   float grain=hash(floor(P*148.))-.5;
   float speck=hash(floor(P*60.))-.5;
@@ -305,8 +338,8 @@ void main(){
     metal=.79;
   }else if(kind==7){
     base=vec3(.89,.88,.87);
-    rough=.13;
-    metal=.91;
+    rough=${look.tinRoughness};
+    metal=.83;
   }else{
     if(base.x>base.y*1.7&&base.x<.3) base*=vec3(2.1,1.44,1.);
     if(max(max(base.x,base.y),base.z)<.04)base=vec3(.002,.0025,.004)+base*.17;
@@ -319,12 +352,24 @@ void main(){
   vec3 fill=vec3(.9,.95,1.07)*ambient;
   vec3 sun=vec3(.94,.90,.86)*incidence*lit;
   float bump=kind==1?.14:kind==5?.022:kind==7?.029:.046;
-  vec3 room=studio(reflect(-V,normalize(n+bump*vec3(grain,speck,grain*speck))),rough);
+  float cone=min(.45,.36*length(fwidth(n)));
+  vec3 room=studio(reflect(-V,normalize(n+bump*vec3(grain,speck,grain*speck))),rough+cone);
+  room=mix(room,vec3(.23),smoothstep(.08,.45,cone));
   vec3 spec=mix(vec3(coat+.22*fresnel),mix(base,vec3(1.),fresnel),metal);
   vec3 result=(1.-metal)*base*(fill+sun)+spec*room*(.15+.85*lit);
-  if(kind==1)result+=.15*base;
+  if(kind==1)result=(result+.15*base)*mix(1.,.32,abs(n.z));
+  // KiCad leaves a gap between the mask sheet and the foil. The copper
+  // under the coating can be visible through this gap at the board edge.
+  if(kind==2){
+    vec2 coating=texture(relief,P.xy/span+.5).ba;
+    float covered=P.z>0.?coating.x:coating.y;
+    result=mix(result,.18*mask,smoothstep(.04,.25,covered));
+  }
   result*=1.+grain*(kind==5?.12:.2)+speck*(kind==1?.25:.05);
-  color=vec4(result,metal>.5?.77:kind==5?.12:.015);
+  color=vec4(result,kind==7?${look.tinReflection}:metal>.5?${look.padReflection}:kind==5?.09:.015);
+  // A half float represents every byte exactly, even on a large assembly.
+  float id=floor(paint.w/8.);
+  surfaceNormal=picking>0.?vec4(mod(id,256.),floor(id/256.),0,0):vec4(n*axes,0);
 }`);
 
   const quad=`#version 300 es
@@ -341,7 +386,8 @@ uniform mat3 axes,light;
 uniform vec2 zoom,shift;
 uniform float plane,span;
 in vec2 uv;
-out vec4 color;
+layout(location=0) out vec4 color;
+layout(location=1) out vec4 surfaceNormal;
 float grid(vec2 p,float width){
   vec2 d=abs(fract(p-.5)-.5);
   vec2 a=max(fwidth(p),vec2(.00001));
@@ -361,28 +407,31 @@ void main(){
   vec3 q=light*p*.5+.5;
   float shadow=texture(depthMap,q);
   if(max(abs(q.x-.5),abs(q.y-.5))>.5)shadow=1.;
-  float brightness=(.002+line*.062)*(.045+.955*shadow)*shade;
+  float brightness=(.002+line*${look.grid})*(.045+.955*shadow)*shade;
   if(t<0.)brightness=0.;
+  surfaceNormal=vec4(0.);
   color=vec4(vec3(.85,.92,1.)*brightness,0.);
 }`);
 
   const combine=program(quad,`#version 300 es
 precision highp float;
-uniform sampler2D picture,prior;
+uniform highp sampler2D picture,prior,normals;
 uniform highp sampler2D depth;
 uniform float clip,phase,preview;
-uniform vec2 zoom;
+uniform vec2 zoom,shift;
 vec3 point(vec2 p){
   float d=clip/max(1.e-7,1.-texture(depth,p).r);
-  return vec3((2.*p-1.)/zoom,-1.)*d;
+  return vec3((2.*p-1.-shift)/zoom,-1.)*d;
 }
 // Estimate the fraction of the visible hemisphere blocked by nearby surfaces.
 // Rotate the taps with the aperture samples to remove the sampling pattern.
 vec3 finish(vec2 p,vec4 pixel){
   vec3 center=point(p);
-  vec3 normal=normalize(cross(dFdx(center),dFdy(center)));
+  vec3 normal=texture(normals,p).xyz;
   if(center.z < -clip*500.)return pixel.rgb;
-  float t=6.2831853*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))*52.982+phase);
+  vec3 seed=fract(vec3(gl_FragCoord.xyx)*vec3(.1031,.1030,.0973));
+  seed+=dot(seed,seed.yzx+33.33);
+  float t=6.2831853*fract((seed.x+seed.y)*seed.z+phase);
   vec2 dir=vec2(cos(t),sin(t));
   float sum=0.;
   for(int i=0;i<12;i++){
@@ -397,18 +446,18 @@ vec3 finish(vec2 p,vec4 pixel){
   // Trace the short reflections of nearby pins and packages in the depth buffer.
   // Leave the studio reflection in place for off-screen or hidden surfaces.
   vec3 ray=reflect(normalize(center),normal);
-  ray.xy+=dir*(pixel.a>.5?.09:.18);
+  ray.xy+=dir*(pixel.a>.35?.14:.32);
   if(pixel.a>.05 && ray.z<.93){
     for(int i=1;i<=16;i++){
-      float stepLength=.014*float(i*i);
+      float stepLength=.014*pow(float(i)+fract(phase*13.)-.5,2.);
       vec3 pos=center+ray*stepLength;
-      vec2 at=.5-.5*zoom*pos.xy/pos.z;
+      vec2 at=.5+.5*shift-.5*zoom*pos.xy/pos.z;
       if(any(greaterThan(abs(at-.5),vec2(.5))))break;
       float behind=point(at).z-pos.z;
       if(behind>.01 && behind<.06+stepLength*.27){
         float f=pixel.a*(1.-smoothstep(1.,3.6,stepLength));
         vec3 reflection=texture(picture,at).rgb;
-        rgb=mix(rgb,reflection,f);
+        rgb=mix(rgb,min(reflection,vec3(.7)),f);
         break;
       }
     }
@@ -424,7 +473,7 @@ vec3 finish(vec2 p,vec4 pixel){
       rgb/=9.;
     }
   }
-  return rgb*max(.06,1.-sum*.29);
+  return rgb*max(.04,1.-sum*${look.contact});
 }
 uniform float weight;
 in vec2 uv;
@@ -435,7 +484,7 @@ void main(){
 }`);
   const film=program(quad,`#version 300 es
 precision highp float;
-uniform sampler2D image;
+uniform highp sampler2D image;
 in vec2 uv;
 out vec4 color;
 void main(){
@@ -451,12 +500,15 @@ void main(){
   const distancePass=program(quad,`#version 300 es
 precision highp float;
 uniform highp sampler2D depth;
+uniform highp sampler2D normals;
 uniform vec2 cursor;
 uniform float clip;
 out vec4 color;
 void main(){
   float d=texture(depth,cursor).r;
-  color=vec4(d<1.?clip/(1.-d):0.);
+  ivec2 size=textureSize(normals,0);
+  vec2 id=texelFetch(normals,clamp(ivec2(cursor*vec2(size)),ivec2(0),size-1),0).rg;
+  color=vec4(d<1.?clip/(1.-d):0.,dot(id,vec2(1,256)),0.,0.);
 }`);
   let shot,prior,next,width,height;
   function render(i,cursor) {
@@ -471,7 +523,7 @@ void main(){
     const {eye,axes,right,up,back}=frame();
     const side=back[2]>=0?1:-1;
     const u=i ? i*.754877666%1-.5 : 0, v=i ? i*.569840296%1-.5 : 0;
-    const key=unit([-.42+u*.96,.41+v*.96,side]);
+    const key=unit([look.key[0]+u*look.lightWidth,look.key[1]+v*look.lightWidth,side]);
     const x=unit(cross([0,0,1],key)),y=cross(key,x);
     const light=scale([x[0],y[0],-key[0],x[1],y[1],-key[1],x[2],y[2],-key[2]],1.25/span);
     shadow.bind();
@@ -483,17 +535,19 @@ void main(){
     draw();
 
     // A point on the focal plane stays at the same pixel as the lens moves.
-    const sample=(i*23)%97;
+    const sample=(i*37)%97;
     const angle=sample*2.39996323,r=Math.min(cam.distance*.075,cam.blur)*Math.sqrt(sample/96)*.5;
     const dx=Math.cos(angle)*r,dy=Math.sin(angle)*r;
     const lens=add(add(eye,right,dx),up,dy);
+    // Decouple pixel coverage from the direction of the area light.
+    const jx=i?i*.414213562%1-.5:0, jy=i?i*.732050808%1-.5:0;
     const zx=h/(.27*w),zy=1/.27;
     function camera(p) {
       use(p);
       vector('eye',lens);
       gl.uniformMatrix3fv(loc('axes'),false,axes);
       gl.uniform2f(loc('zoom'),zx,zy);
-      gl.uniform2f(loc('shift'),dx*zx/cam.distance+2*u/w,dy*zy/cam.distance+2*v/h);
+      gl.uniform2f(loc('shift'),dx*zx/cam.distance+2*jx/w,dy*zy/cam.distance+2*jy/h);
       scalar('span',span);
       gl.uniformMatrix3fv(loc('light'),false,light);
       texture('depthMap',0,shadow.z);
@@ -503,8 +557,10 @@ void main(){
     camera(surface);
     scalar('clip',cam.distance*.03);
     scalar('side',side);
+    scalar('picking',cursor?1:0);
     vector('key',key);
-    vector('mask',cam.mask);
+)SCENE";
+        js += R"SCENE(    vector('mask',cam.mask);
     texture('relief',1,relief.rgb);
     draw();
     gl.depthFunc(gl.LEQUAL);
@@ -518,6 +574,7 @@ void main(){
       scalar('clip',cam.distance*.03);
       gl.uniform2fv(loc('cursor'),cursor);
       texture('depth',0,shot.z);
+      texture('normals',1,shot.normals);
       gl.drawArrays(gl.TRIANGLES,0,3);
       const d=new Float32Array(4);
       gl.readPixels(0,0,1,1,gl.RGBA,gl.FLOAT,d);
@@ -525,16 +582,18 @@ void main(){
         cam.target=add(eye,back,-d[0]);
         cam.distance=d[0];
       }
-      return;
+      return refs[d[1]]||'';
     }
     next.bind();
     use(combine);
+    gl.uniform2f(loc("shift"),dx*zx/cam.distance+2*jx/w,dy*zy/cam.distance+2*jy/h);
     scalar('weight',1/Math.max(1,i));
     texture('picture',0,shot.rgb);
     texture('depth',2,shot.z);
+    texture('normals',3,shot.normals);
     gl.uniform2f(loc('zoom'),zx,zy);
     scalar('clip',cam.distance*.03);
-    scalar('phase',u);
+    scalar('phase',i*.618033989%1);
     scalar('preview',i===0?cam.blur*.25:0);
     texture('prior',1,prior.rgb);
     gl.drawArrays(gl.TRIANGLES,0,3);
@@ -552,7 +611,7 @@ void main(){
   function zoom(amount) {
     cam.distance=Math.max(.8,Math.min(span*12,cam.distance*Math.exp(amount)));
   }
-  return {cam,render,pan,zoom,preset,info:doc.extras||{}};
+  return {cam,render,pan,zoom,preset,masks:look.masks,info:doc.extras||{}};
 }
 
 function openSceneViewer(token) {
@@ -572,39 +631,108 @@ function openSceneViewer(token) {
       #scene-viewer select{background:#242730;color:inherit;border:1px solid #454853;border-radius:5px;padding:5px}
       #scene-viewer label{display:flex;align-items:center;gap:6px;color:#cdd0d8}
       #scene-viewer input{width:90px;accent-color:#b99af8}
+      #scene-viewer button{padding:5px 9px}
+      #scene-viewer [aria-pressed=true]{background:#42365a;border-color:#9678c8}
+      #scene-viewer #scene-save{background:#ccb2fa;color:#191028;border-color:#ccb2fa}
+      #scene-viewer #scene-warning{color:#ffd191}
+      #scene-viewer #scene-notes{flex-basis:100%;padding:6px;max-height:24vh;overflow:auto;line-height:1.55}
+      #scene-viewer #scene-ref{position:absolute;top:18px;left:18px;background:#141720eb;padding:8px 14px;
+        border:1px solid #444753;border-radius:8px;font:600 16px system-ui}
+      #scene-viewer #scene-ref:empty{display:none}
+      #scene-error{position:fixed;left:16px;bottom:40px;padding:12px 16px;border:1px solid #78694f;
+        background:#28231e;color:#ffe1ad;border-radius:8px;max-width:min(90vw,600px);max-height:40vh;overflow:auto}
       #scene-viewer output{font-variant-numeric:tabular-nums;min-width:52px;color:#b9bbcc}
     </style>
     <canvas aria-label="3D board. Drag to turn. Shift-drag to move. Click to focus. Press H for the controls."></canvas>
+    <span id="scene-ref" aria-live="polite"></span>
     <nav aria-label="Scene controls">
       <button data-view="hero">3/4</button><button data-view="top">Top</button><button data-view="bottom">Bottom</button>
-)SCENE";
-        js += R"SCENE(      <label>Mask <select><option>Green</option><option>Purple</option><option>Black</option>
-        <option>Blue</option><option>Red</option><option>White</option></select></label>
+      <label>Mask <select><option>Green</option><option>Purple</option><option>Black</option>
+        <option>Blue</option><option>Red</option><option>White</option><option>Yellow</option></select></label>
       <label>Blur <input type="range" min="0" max="3" step=".05" value="1"></label>
+      <button id="scene-parts" aria-pressed="true">Parts</button>
+      <select id="scene-size" aria-label="PNG size">
+        <option value="0">Screen size</option><option value="1920">1920 px</option><option value="3840">3840 px</option>
+      </select>
+      <button id="scene-save">Save PNG</button>
       <output>Load…</output><button id="scene-hide" title="Press H to show the controls">Hide (H)</button>
-      <button id="scene-close">Close</button>
+      <button id="scene-close">Layers / X-ray</button>
+      <button id="scene-stop">Stop</button>
     </nav>`;
   document.body.append(panel);
   const canvas=panel.querySelector('canvas'), nav=panel.querySelector('nav');
   const status=panel.querySelector('output'), select=panel.querySelector('select');
-  const masks=[[.008,.13,.054],[.046,.006,.134],[.007,.008,.012],
-               [.008,.046,.23],[.32,.009,.012],[.84,.85,.85]];
-  let scene, samples=0, pending=0, drag;
+  const ref=panel.querySelector('#scene-ref'), parts=panel.querySelector('#scene-parts');
+  const save=panel.querySelector('#scene-save'), size=panel.querySelector('#scene-size');
+  const button=document.createElement('button');
+  button.textContent='Preparing 3D…';
+  button.disabled=true;
+  document.getElementById('mode-toggle').append(button);
+  let scene, samples=0, pending=0, drag, saving=false;
+  function failed(message) {
+    panel.close();
+    const note=document.createElement('div');
+    note.id='scene-error';
+    note.role='alert';
+    note.textContent=message;
+    button.textContent='3D unavailable';
+    button.disabled=true;
+    document.body.append(note);
+  }
+  canvas.addEventListener('webglcontextlost',()=>failed('The graphics context is lost. Reload the page.'));
+  function download(blob) {
+    saving=false;
+    save.disabled=false;
+    if (!blob) { failed('Cannot write the PNG file.'); return; }
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(blob);
+    a.download='HyperRoute.png';
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+    resize();
+  }
+  save.onclick=()=>{
+    saving=true;
+    save.disabled=true;
+    resize();
+  };
+  parts.onclick=()=>{
+    scene.cam.parts=!scene.cam.parts;
+    parts.setAttribute('aria-pressed',String(scene.cam.parts));
+    ref.textContent='';
+    change();
+  };
+  panel.querySelector('#scene-stop').onclick=()=>{
+    panel.close();
+    document.getElementById('btn-stop').click();
+  };
+  panel.onclose=()=>{ saving=false; save.disabled=false; };
   function paint() {
     pending=0;
     if (!scene || !panel.open) return;
-    scene.render(samples);
+    try {
+      scene.render(samples);
+    } catch (error) {
+      failed(error.message);
+      return;
+    }
     status.value=samples===96?'Ready':samples+'/96';
     if (samples++<96) pending=requestAnimationFrame(paint);
+    else if (saving) canvas.toBlob(download,'image/png');
   }
   function change() {
+    status.value='0/96';
     samples=0;
     if (!pending) pending=requestAnimationFrame(paint);
   }
   function resize() {
     if (!panel.open) return;
-    canvas.width=Math.max(1,Math.round(canvas.clientWidth*devicePixelRatio));
-    canvas.height=Math.max(1,Math.round(canvas.clientHeight*devicePixelRatio));
+    const w=canvas.clientWidth,h=canvas.clientHeight;
+    const edge=saving && Number(size.value);
+    const scale=Math.min(4096/Math.max(w,h),Math.sqrt(10000000/(w*h)),
+                         edge?edge/Math.max(w,h):devicePixelRatio);
+    canvas.width=Math.max(1,Math.round(w*scale));
+    canvas.height=Math.max(1,Math.round(h*scale));
     change();
   }
   window.addEventListener('resize',resize);
@@ -613,7 +741,7 @@ function openSceneViewer(token) {
   panel.querySelector('#scene-close').onclick=()=>panel.close();
   for (const button of nav.querySelectorAll('[data-view]'))
     button.onclick=()=>{ scene.preset(button.dataset.view); change(); };
-  select.onchange=()=>{ scene.cam.mask=masks[select.selectedIndex]; change(); };
+  select.onchange=()=>{ scene.cam.mask=scene.masks[select.value]; change(); };
   panel.querySelector('input').oninput=e=>{ scene.cam.blur=Number(e.target.value); change(); };
   canvas.oncontextmenu=e=>e.preventDefault();
   canvas.onpointerdown=e=>{
@@ -634,7 +762,7 @@ function openSceneViewer(token) {
   canvas.onpointerup=e=>{
     if (!drag||drag.id!==e.pointerId) return;
     if (!drag.moved&&!drag.pan) {
-      scene.render(0,[e.clientX/canvas.clientWidth,1-e.clientY/canvas.clientHeight]);
+      ref.textContent=scene.render(0,[e.clientX/canvas.clientWidth,1-e.clientY/canvas.clientHeight]);
       change();
     }
     drag=null;
@@ -661,46 +789,53 @@ function openSceneViewer(token) {
     e.preventDefault();
     change();
   };
-  async function show() {
+
+  button.onclick=()=>{
     nav.hidden=false;
     panel.showModal();
     resize();
-    if (scene || nav.inert) return;
-    nav.inert=true;
-    for (const control of nav.querySelectorAll('[data-view],select,input')) control.disabled=false;
+  };
+  async function load() {
     try {
       const response=await fetch('/api/scene',{headers:{'X-HyperRoute-Token':token}});
-      if (!response.ok) throw Error('Cannot read the board scene. HTTP '+response.status);
-      scene=createScene(canvas,await response.arrayBuffer());
-      const selected=Array.from(select.options).findIndex(o=>o.text===scene.info.mask);
-      if (selected>=0) {
-        select.selectedIndex=selected;
-        scene.cam.mask=masks[selected];
+      if (response.status===202) { setTimeout(load,500); return; }
+      if (!response.ok) throw Error(response.status===422 ? await response.text() :
+                                     'Cannot read the board scene. HTTP '+response.status);
+      const bytes=await response.arrayBuffer();
+      button.textContent='3D Scene';
+      button.disabled=false;
+      button.click();
+      scene=createScene(canvas,bytes);
+      const mask=scene.info.mask||'';
+      if (/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(mask)) {
+        select.add(new Option(mask,mask));
+        scene.masks[mask]=[1,3,5].map(i=>Math.pow(parseInt(mask.slice(i,i+2),16)/255,2.2));
       }
-      const missing=scene.info.missing||[];
-      if (missing.length) {
+      const selected=Array.from(select.options).find(o=>o.text.toLowerCase()===mask.toLowerCase());
+      if (selected) {
+        select.value=selected.value;
+        scene.cam.mask=scene.masks[select.value];
+      }
+      const missing=scene.info.missing||[], code=scene.info.exitCode;
+)SCENE";
+        js += R"SCENE(      if (missing.length || code) {
         const note=document.createElement('button');
-        note.textContent=missing.length+' without a model';
+        note.id='scene-warning';
+        note.textContent=(code?'KiCad returned '+code+'. ':'')+missing.length+' without a model';
         const list=document.createElement('div');
-        list.textContent='No model: '+missing.join(', ');
-        list.hidden=true;
+        list.id='scene-notes';
+        list.textContent=(code?scene.info.message+' Check the terminal. ':'')+
+                         (missing.length?'No model for '+missing.join(', ')+'.':'');
+        list.hidden=!code;
         note.onclick=()=>{ list.hidden=!list.hidden; };
         nav.append(note,list);
       }
       change();
     } catch (error) {
-      status.value=error.message;
-      console.error(error);
-    } finally {
-      nav.inert=false;
-      if (!scene) for (const control of nav.querySelectorAll('[data-view],select,input')) control.disabled=true;
+      failed(error.message);
     }
   }
-  const button=document.createElement('button');
-  button.textContent='3D Scene';
-  button.onclick=show;
-  document.getElementById('mode-toggle').append(button);
-  show();
+  load();
 }
 )SCENE";
         return js;

@@ -2041,7 +2041,7 @@ item's work can be done on a cloud machine.
 | 375 | Read a net that has only a name in the board fact tool | CI | tools/board_fact_verify.py, tests |  | open |
 | 376 | Use one list of supply and ground net names for the placer and the decoupling audit | CI | region_infer, teardrops, decoupling_placement, tests | 328 | open |
 | 377 | Read round corners, polygon arcs and curves in each outline reader | CI | board_audit, placement_io, finding_witness, teardrops, length_match, diff_pair_router, diff_pair_tuner, tools/kicad_noswig.py, other Python tools, tests | 329 | open |
-| 378 | Show the finished board as a photo-like 3D scene in the local browser viewer | PC, CI | live_view, live_view_3d, cli, kicad_pcb, tests, docs | 85 | open |
+| 378 | Show the finished board as a photo-like 3D scene in the local browser viewer | PC, CI | live_view, live_view_3d, cli, kicad_pcb, tests, docs | 85 | in progress |
 | 379 | Report an input pin that has no connection | CI | board_audit, finding_witness, audit_report, tools/review_record.py, tests | 170, 277 | open |
 | 380 | Report a switching converter whose input capacitor is far or has the wrong type | CI | commutation_loop, region_infer, decoupling_review, audit_report, tests | 196 | open |
 | 381 | Read a KiCad 7 board that has unlocked text | CI | kicad_pcb, Python board readers, tests |  | done 2026-12-23 |
@@ -2557,7 +2557,7 @@ than a wave has items, take them in the order the wave lists them.
 
 37. **Wave 37.** Phase AW, the local browser viewer.
     <!-- 378 -->
-    - **378** Show the finished board as a photo-like 3D scene in the local browser viewer.
+    - **378** Show the finished board as a photo-like 3D scene in the local browser viewer (in progress).
 
 38. **Wave 38.** Phase AX, faults that a design review finds.
     <!-- 379 -->
@@ -3036,7 +3036,7 @@ flowchart LR
     %% 377
     i377["377 Read round corners, polygon arcs and curves in each outline reader"]
     %% 378
-    i378["378 Show the finished board as a photo-like 3D scene in the local browser viewer"]
+    i378["378 Show the finished board as a photo-like 3D scene in the local browser viewer (in progress)"]
     %% 379
     i379["379 Report an input pin that has no connection"]
     %% 380
@@ -17165,7 +17165,11 @@ Lee asked for this item on 23 December 2026, after a video of the 3D viewer of a
 
 ### 378. Show the finished board as a photo-like 3D scene in the local browser viewer
 
-**Status:** open
+**Status:** in progress
+
+**Result.** The local viewer can show a board with `--live-board` or the output of a route with `--live --live-hold`.
+It draws the KiCad triangles with WebGL2. It combines 96 samples for the still picture and PNG.
+The first pictures passed the visual check. The exclusive PC check and the review of the running viewer remain open.
 
 **Why.** The 3D view of `--live` (item 85) traces rays through a flat board. It shows copper, solder mask, pads, drill holes and cutouts. It has no parts, no silkscreen, no open air around a part and no focus, so a designer cannot judge the finished board.
 Lee gave a video of a viewer with these properties as the goal:
