@@ -4,22 +4,22 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 351.
+- Items in the plan: 352.
 
 - Done: 203.
 
-- Not done: 148.
+- Not done: 149.
 
 - In progress: 20.
 
-- Open: 128.
+- Open: 129.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
 
 **23 December 2026.** A review of [design guides and designer advice](docs/research/pcb-design-advice-2026-12-23/NOTES.md) adds items 329 to 351 (Phase AT, waves 33 and 34).
-They cover fabrication limits, floorplan rules, placement at the pins, parallel runs and part ratings. No route or benchmark changed.
+They cover fabrication limits, floorplan rules, placement at the pins, parallel runs and part ratings. Item 352 corrects a stop of `--place` on boards with a shared reference. No route or benchmark changed.
 
 **23 December 2026.** Phase AS adds item 328 (place each decoupling capacitor at its supply pin) in wave 32. Item 47 infers this rule, but the placer does not read it.
 
@@ -1456,6 +1456,8 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **349** Show pin groups and buses in the floorplan picture and report.
     <!-- 351 -->
     - **351** List the KiCad custom rules that a native job did not apply.
+    <!-- 352 -->
+    - **352** Place a board where parts share a reference or have none.
 
 34. **Wave 34.** Phase AT, items that need the first group.
     <!-- 331 -->

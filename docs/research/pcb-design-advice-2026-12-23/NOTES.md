@@ -147,7 +147,7 @@ We have no parallel-run measurement on copper that HyperRoute routed. Item 338 a
 
 **Item 264, test access.** EMA guide, 2018: test pads of 0.89 mm or larger, a pitch of 2.54 mm (1.27 mm costs more), and a distance from parts higher than 5.08 mm.
 
-## 7. Found, but not in an item
+## 7. A defect that the review found
 
-`--place all` stops with `duplicate part refdes` on boards where two parts have the same reference, such as `watchy`, `orangecrab_ext_pll`, `ulx3s` and `glasgow_revC` (`src/placer.cpp`).
-No document asks for this, so it has no item in this phase.
+`--place` stops with `duplicate part refdes` or `part has empty refdes` on eight of the public boards, for example `watchy`, `ulx3s` and `One-Air-Max`.
+No document asks for this, but it prevents placement on those boards. Item 352 corrects it.

@@ -47,6 +47,7 @@ utilization"). No existing item (1 to 72) is renumbered.
 
 **23 December 2026, Phase AT, on top of Phase AS.**
 A review of [nine design documents, four web pages and ten designer comments](research/pcb-design-advice-2026-12-23/NOTES.md) adds items 329 to 351 in waves 33 and 34.
+Item 352 corrects a placement defect that the review found.
 
 **23 December 2026, Phase AS, on top of Phase AR.**
 A question from Lee adds item 328 (place each decoupling capacitor at its supply pin) in wave 32.
@@ -513,13 +514,14 @@ measured: measure before building on it.
 
 ## 1. Reassessment
 
-### 2026-12-23. Advice of design guides and designers (Phase AT, items 329 to 351)
+### 2026-12-23. Advice of design guides and designers (Phase AT, items 329 to 352)
 
 We compared the advice in [13 documents and ten designer comments](research/pcb-design-advice-2026-12-23/NOTES.md) with the program.
 Completed or open items already cover most of it. The largest gaps are in the checks.
 The board audit does not compare track width and spacing with the fabrication profile.
 A floorplan rule can have no effect without a message, and no report shows long parallel runs.
 Placement also moves crystals away from their pins and puts designators below parts.
+Item 352 does not come from the advice. The review found that `--place` stops on a board with a shared reference.
 
 ### 2026-12-23. Decoupling capacitors at the supply pin (Phase AS, item 328)
 
@@ -1996,6 +1998,7 @@ item's work can be done on a cloud machine.
 | 349 | Show pin groups and buses in the floorplan picture and report | CI | floorplan_svg, bus_guidance, placement report, tests | 125, 175 | open |
 | 350 | Try a crossing term and a pin-side term in the placement refiner | CI, PC | placer, bus_guidance, placement_eval, tests | 300, 349 | open |
 | 351 | List the KiCad custom rules that a native job did not apply | CI | rule_coverage, cross_format, dru_rules, place_route_loop, audit_report, tests | 187 | open |
+| 352 | Place a board where parts share a reference or have none | CI | placer, place_route_loop, placement_io, CLI, tests | 42, 46 | open |
 
 
 ### Order of work
@@ -2048,7 +2051,7 @@ than a wave has items, take them in the order the wave lists them.
 | 30 | Phase AQ, inputs of the DC load check | 324, 325 | |
 | 31 | Phase AR, KiCad zone cutouts and default via tenting | 326, 327 | |
 | 32 | Phase AS, decoupling capacitors at the supply pin | 328 | |
-| 33 | Phase AT, checks and placement rules from design advice | 329, 330, 332, 334, 335, 337, 338, 340, 341, 342, 344, 346, 349, 351 | |
+| 33 | Phase AT, checks and placement rules from design advice | 329, 330, 332, 334, 335, 337, 338, 340, 341, 342, 344, 346, 349, 351, 352 | |
 | 34 | Phase AT, items that need the first group | 331, 333, 336, 339, 343, 345, 347, 348, 350 | |
 | beside | item 7, in a session of its own | 7 | The plugin is merged and checked against a PCB editor with no screen. The check in KiCad's window on the PC remains (move a part and "Re-route selected parts": under 10 s, one undo). The steps are in the item's section. |
 
@@ -2427,6 +2430,8 @@ than a wave has items, take them in the order the wave lists them.
     - **349** Show pin groups and buses in the floorplan picture and report.
     <!-- 351 -->
     - **351** List the KiCad custom rules that a native job did not apply.
+    <!-- 352 -->
+    - **352** Place a board where parts share a reference or have none.
 
 34. **Wave 34.** Phase AT, items that need the first group.
     <!-- 331 -->
@@ -2797,6 +2802,8 @@ flowchart LR
     i349["349 Show pin groups and buses in the floorplan picture and report"]
     %% 350
     i350["350 Try a crossing term and a pin-side term in the placement refiner"]
+    %% 352
+    i352["352 Place a board where parts share a reference or have none"]
   end
   %% Lane: inputs and verification
   subgraph inputs_and_verification ["Lane: inputs and verification"]
@@ -3394,7 +3401,7 @@ item 27.
 | editor and review | `kicad_plugin/hyperroute_ipc/hr_kicad.py`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `kicad_plugin/hyperroute_ipc/plugin_tabs.py`, `src/unrouted_explain.cpp`, `src/router_portfolio.cpp`, `src/audit_report.cpp`, `tools/visual_report.py`, `tools/session_copper.py`, `tools/corpus.py`, `src/kicad_pcb.cpp`, `.github/workflows/` | **273**, **274**, **275**, **276**, **278**, **279**, **280**, **281**, **320**, **321**, **322**, **323** | Let the engineer select the work, see each change and see why a connection stays open. |
 | evaluation and record | `tools/heldout_corpus.py`, `tools/corpus.py`, `tools/other_routers.py`, `tools/bench_history.py`, `tools/rule_corpus.py`, `bench/corpus/heldout/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md`, `docs/USER_GUIDE.md`, `README.md` | **282**, **283**, **284**, **285**, **286**, **287**, **288**, **289** | Publish results that another person can repeat and compare under one referee. |
 | speed and scale | `src/dru_rules.cpp`, `src/router_search.cpp`, `src/router_negotiate.cpp`, `src/exact_copper_simd.cpp`, `tools/bench.py`, `tools/determinism.py`, `kicad_plugin/hyperroute_ipc/`, `bench/history/`, `bench/corpus/large/` | **290**, **291**, **292**, **293**, **294**, **295**, **296**, **297**, **298** | Measure and remove the costs that the large boards and the native board path show. |
-| placement and physics | `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_airflow.cpp`, `src/thermal_dc.cpp`, `src/thermal_validation.cpp`, `src/dc_cases.cpp`, `src/commutation_loop.cpp`, `src/board_audit.cpp`, `tools/region_agreement.py`, `bench/region_labels/`, `bench/sweeps/` | **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307**, **308**, **324**, **325**, **328**, **332**, **335**, **336**, **337**, **343**, **345**, **346**, **347**, **348**, **349**, **350** | Correct the model errors that the validation items recorded and left open. |
+| placement and physics | `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_airflow.cpp`, `src/thermal_dc.cpp`, `src/thermal_validation.cpp`, `src/dc_cases.cpp`, `src/commutation_loop.cpp`, `src/board_audit.cpp`, `tools/region_agreement.py`, `bench/region_labels/`, `bench/sweeps/` | **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307**, **308**, **324**, **325**, **328**, **332**, **335**, **336**, **337**, **343**, **345**, **346**, **347**, **348**, **349**, **350**, **352** | Correct the model errors that the validation items recorded and left open. |
 | inputs and verification | `tools/fab_output_check.py`, `src/altium_reader.cpp`, `src/allegro_reader.cpp`, `src/gerber_reader.cpp`, `src/cross_format.cpp`, `src/length_match.cpp`, `src/verify.cpp`, `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `tools/kicad_noswig.py`, `fuzz/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml` | **309**, **310**, **311**, **312**, **313**, **314**, **315**, **316**, **317**, **318**, **326**, **327**, **329**, **330**, **331**, **333**, **334**, **338**, **339**, **340**, **341**, **342**, **344**, **351** | Check the readers and the results with independent tools and on one more platform. |
 
 
@@ -15923,7 +15930,7 @@ The rule is on by default only if all these conditions pass. If not, it stays an
 
 **Kill criterion.** If the rule loses connections on two or more demo boards after one correction of its weight, keep it off by default and record the boards.
 
-### Phase AT (2026-12-23). Advice of design guides and designers (items 329 to 351)
+### Phase AT (2026-12-23). Advice of design guides and designers (items 329 to 352)
 
 The [research notes](research/pcb-design-advice-2026-12-23/NOTES.md) list the sources, what HyperRoute already does, where the sources disagree and what we left out.
 No item changes a default route or placement until its own test supports the change.
@@ -16390,6 +16397,30 @@ Nine KiCad 10 rule types occur in no source file, for example `via_count`, `hole
 **Tests.** One rule of each type. A test that fails when the KiCad 10 manual has a type that the table does not have. A condition that cannot be read. A board without a rule file gives the same report as before.
 
 **Done when.** Each rule type of KiCad 10 gives one line in the report. The rule files of the demo boards have a warning for each rule that had no effect.
+
+### 352. Place a board where parts share a reference or have none
+
+**Status:** open
+
+**Why.** `--place` stops when two parts have the same reference, or when a part has no reference (`src/placer.cpp:3227` to `:3229`).
+On 23 December 2026, `--place all` and `--place missing` placed 0 parts on `watchy`, `orangecrab_ext_pll`, `ulx3s`, `glasgow_revC`, `microwave`, `esp_prog` and `One-Air-Max`. `--place all` also stopped on `tinytapeout-demo`.
+On most of these boards the parts are logos and other graphics without connected pads, such as `G***`, `REF**` and `POLY`.
+But `watchy` has two test points named `TP4` and two named `TP5`, and `tinytapeout-demo` has 130 parts named `STITCH1`, each with a connected pad.
+The terminal line gives only `ok=false, placed=0/0`. The reason is only in the JSON report.
+
+**Do.**
+- Identify a part by its footprint UUID in the placer and in the closed loop. Keep the reference as a label. `src/placement_io.cpp` can already move a part by its UUID.
+- If a file has no UUID, or two equal UUIDs, use the reference and the order in the file. State this in the report.
+- Check each map in `src/placer.cpp` and `src/place_route_loop.cpp` that has the reference as its key. One part must not replace the other without a message.
+- Apply a floorplan rule, a heat value or a current that names a shared reference to no part. Report the rule as ambiguous, and list the UUIDs. Permit the UUID in a floorplan file.
+- Do not move a part that has no connected pad because of this change, unless the user asks for it. Keep its area as an obstacle.
+- Print the reason for each stop in the terminal line.
+
+**Tests.** Two parts with one reference and different nets, two graphics without pads, an empty reference, a locked duplicate, a missing UUID and two equal UUIDs. A floorplan rule for a shared reference.
+The order of the parts in the file must not change the result, at one thread and at four threads.
+
+**Done when.** No board stops for this reason in either mode. Each moved part keeps its nets, pads and UUID after a KiCad 10.0.9 load.
+KiCad reports no new violation because of a part that was moved in place of its duplicate. Boards with unique references are byte-identical to `main`.
 
 ## 5. Findings for later stages, and left out on purpose
 
