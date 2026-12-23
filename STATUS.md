@@ -7,7 +7,7 @@ Of the remaining 141, 22 are in progress, 119 are open and none are blocked.
 **22 December 2026.** Item 203 is `done 2026-12-22`. [PR #413](https://github.com/lfarrand/hyperroute/pull/413) adds the optional plan array `protection_checks`.
 The board audit finds copper and part paths that stay closed after a series protection switch opens.
 It checks the normal connection first. Missing part data gives `unassessed`.
-Only synthetic boards were tested. Default routes and reports do not change.
+No real board with a protection switch was checked. Default routes and reports do not change.
 
 **22 December 2026.** Item 131 is `done 2026-12-20`. [PR #360](https://github.com/lfarrand/hyperroute/pull/360) adds
 opt-in `--bus-lane-orders` to try five deterministic lane orders per bus cluster within an

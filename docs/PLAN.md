@@ -12304,7 +12304,9 @@ Each contact is certain or possible. A normal connection passes only on a certai
 Isolation passes only if the normal connections pass and no possible path stays closed.
 All other results are failures or `unassessed`. The tests in `tests/test_protection_audit.cpp` cover all cases below.
 The JSON and HTML reports are identical at one and four threads and after a change in input order.
-Only synthetic boards were tested. No real connector board was checked.
+The check also gave the correct results on the USB-C connector of the KiCad demo board `One-Air-Max`.
+That board has no protection switch, so the series resistor `R63` had the role of the switch.
+No real board with a protection switch was checked.
 
 **Why.** A USB data line can have an electrostatic discharge (ESD) clamp and a direct path to the hub.
 The Opus board uses the clamp pins. Its series switches cannot break the data paths.
