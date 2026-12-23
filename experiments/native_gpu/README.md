@@ -53,6 +53,7 @@ Unknown never permits a variant, and the report writes it as `null`.
 | `conservative_raster` | unknown | unknown | unknown | unknown |
 | `watchdog` | unknown | `kernelExecTimeoutEnabled` | `cudaDevAttrKernelExecTimeout` | unknown |
 
+`atomics64` needs a 64-bit atomic add and compare-exchange. The Metal compiler of macOS 27.3 accepts only a 64-bit atomic minimum and maximum, so the Metal flag is no.
 HIP and CUDA give no limit for one buffer, so the flag holds the size of the device memory.
 On Windows, `watchdog_limit_ms` is 2,000. This is the Windows default. The module does not read the registry.
 In WSL, HIP reports no watchdog, but Windows has one. The flag is then unknown.

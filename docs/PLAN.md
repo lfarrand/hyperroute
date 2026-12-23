@@ -1831,7 +1831,7 @@ item's work can be done on a cloud machine.
 | 207 | Search contract: one path for each search, independent of the order of expansion | CI, PC | router search, router negotiation, bench/history, tests |  | open |
 | 208 | Bound tests on the CPU for wave tables and exact distance tables | PC, CI | router search, bench/sweeps, tests | 206 | open |
 | 209 | Record a wave and replay it against a kernel | CI, VM | router negotiation, tools, tests | 185 | done 2026-12-23 |
-| 210 | GPU capability probe, variant selection and provenance in the report | CI, PC | experiments/native_gpu, CLI report, tests |  | in progress |
+| 210 | GPU capability probe, variant selection and provenance in the report | CI, PC | experiments/native_gpu, CLI report, tests |  | done 2026-12-23 |
 | 211 | Run the explanation of unrouted pads in the worker pool, then as a GPU batch | CI, PC | router explain, experiments/native_gpu, tests | 207 | open |
 | 212 | Static build and zone raster with exact integers on the GPU | PC, CI | router static build, power_planes, experiments/native_gpu, tests | 206, 210 | open |
 | 213 | Wave tables on Metal shared memory and on HIP | PC, CI | experiments/native_gpu, router negotiation, bench/sweeps, tests | 208, 209, 210 | open |
@@ -2099,7 +2099,6 @@ than a wave has items, take them in the order the wave lists them.
     - **208** Bound tests on the CPU for wave tables and exact distance tables (follows 206).
     <!-- 209 -->
     <!-- 210 -->
-    - **210** GPU capability probe, variant selection and provenance in the report (in progress).
     <!-- 211 -->
     - **211** Run the explanation of unrouted pads in the worker pool, then as a GPU batch (follows 207).
     <!-- 212 -->
@@ -2458,7 +2457,6 @@ flowchart LR
     i208["208 Bound tests on the CPU for wave tables and exact distance tables"]
     %% 209
     %% 210
-    i210["210 GPU capability probe, variant selection and provenance in the report (in progress)"]
     %% 211
     i211["211 Run the explanation of unrouted pads in the worker pool, then as a GPU batch"]
     %% 212
@@ -2752,7 +2750,6 @@ flowchart LR
   i208 --> i202
   %% 202 follows 209
   %% 202 follows 210
-  i210 --> i202
   %% 208 follows 206
   i206 --> i208
   %% 211 follows 207
@@ -2760,27 +2757,22 @@ flowchart LR
   %% 212 follows 206
   i206 --> i212
   %% 212 follows 210
-  i210 --> i212
   %% 213 follows 208
   i208 --> i213
   %% 213 follows 209
   %% 213 follows 210
-  i210 --> i213
   %% 214 follows 206
   i206 --> i214
   %% 214 follows 207
   i207 --> i214
   %% 214 follows 209
   %% 214 follows 210
-  i210 --> i214
   %% 215 follows 207
   i207 --> i215
   %% 216 follows 206
   i206 --> i216
   %% 216 follows 210
-  i210 --> i216
   %% 217 follows 210
-  i210 --> i217
   %% 224 follows 144
   i144 --> i224
   %% 225 follows 135
@@ -13219,14 +13211,21 @@ Change one cell in the file. Require that the comparison fails. Change the order
 
 ### 210. GPU capability probe, variant selection and provenance in the report
 
-**Status:** in progress
+**Status:** done 2026-12-23
+
+**Result, 2026-12-23, [PR #437](https://github.com/lfarrand/hyperroute/pull/437).** The Metal checks pass on Lee's MacBook Pro M5 Max.
+`--report` gives the device, the driver, the flags and the variant `metal-shared`.
+The forced variant gives the same `.ses` bytes as the CPU on all 29 benchmark boards with 4 threads.
+`ecc83-pp`, `StickHub` and `interf_u` also give the same bytes with 1 and 18 threads.
+The router compared 6,550,450 used prices with the CPU, bit for bit, and found no difference. There is no speed claim.
+The flag `atomics64` is no on this device. The Metal compiler accepts a 64-bit atomic minimum and maximum, but refuses a 64-bit add and compare-exchange.
+The [record](../bench/sweeps/2026-12-23_item210-metal-m5-max/README.md) has the flags, the runs and the checks that were not done.
 
 **Progress, 2026-12-22, [PR #411](https://github.com/lfarrand/hyperroute/pull/411).** The probe, the result classes, the selection, the CPU fallback and the `gpu` object of `--report` are in the code.
 Unit tests set and clear each flag on fake devices. An emulated Metal module and an emulated HIP module run on the CPU.
 With them, each forced variant and each failure gives the same `.ses` file as the CPU.
 On the RX 9070 XT (WSL, ROCm nightly 10.4.0a20261222), `--report` gives the device, the driver, the flags and the variant.
 There, `hip-staged` and `hip-mapped` give the same `.ses` file as the CPU on `ecc83-pp`, `StickHub` and `interf_u`, with 1 and 4 threads.
-**Remains.** Build the Metal module, read the flags of the Apple M5 Max, force `metal-shared` and compare the `.ses` files.
 
 **Why.** Decision 45 asks for the best features of each device. The vendors have different memory, arithmetic and traversal hardware.
 The router needs one place that knows the device and one rule that keeps the board the same.

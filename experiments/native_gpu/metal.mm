@@ -54,7 +54,9 @@ struct Metal {
             constexpr auto apple9 = static_cast<MTLGPUFamily>(1009);
             flags.ray_traversal = flag(device.supportsRaytracing && [device supportsFamily:apple9]);
             flags.int64 = Flag::Yes;
-            // The atomic functions of the language take 32-bit types. It has no double.
+            // The language has no double. It gives a 64-bit atomic minimum and maximum without a
+            // return value. The compiler of macOS 27.3 refuses a 64-bit atomic add and
+            // compare-exchange, although Apple's feature tables list them from family Apple9.
             flags.atomics64 = Flag::No;
             flags.float64 = Flag::No;
         }
