@@ -18,6 +18,8 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: end counts -->
 
+**23 December 2026.** `gcc-werror (13)` and `gcc-werror (14)` are now required checks on `main`. There are ten required checks.
+
 **23 December 2026.** Phase AR adds items 326 (read the cutouts of a KiCad zone) and 327 (use the KiCad default for via tenting in the SWIG-free path) in wave 31.
 
 **22 December 2026.** Item 315 is `done 2026-12-22`. [PR #427](https://github.com/lfarrand/hyperroute/pull/427) limits the arc-to-chord error to 0.5 um.

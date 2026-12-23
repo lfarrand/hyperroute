@@ -57,7 +57,7 @@ AUDITS = {
     "decoupling_review": ("Decoupling capacitors", ("findings",)),
     "drill_aspect": ("Drill depth", ("findings",)),
     "fab_drills": ("Drill diameter", ("violations",)),
-    "fab_profile": ("Fabrication profile", ("hard_limit_findings", "surcharge_findings")),
+    "fab_profile": ("Fabrication profile", ("hard_limit_findings", "surcharge_findings", "via_protection_findings")),
     "hygiene": ("Copper hygiene", ("findings",)),
     "inside_corners": ("Inside corners of the outline", ("findings",)),
     "pick_and_place": ("Pick-and-place coordinates", ("findings",)),
