@@ -1,0 +1,51 @@
+{
+  "schema": "hyperroute.case.v1",
+  "router": "hyperroute 0.1.0",
+  "failure": {
+    "kind": "open",
+    "net": "N22",
+    "pad": "U69-P06",
+    "cause": "blocked by other nets",
+    "has_blockers": true
+  },
+  "command": [
+    "hyperroute",
+    "--input",
+    "case.dsn",
+    "--output",
+    "case.ses",
+    "--report",
+    "case.route.json",
+    "--explain-unrouted",
+    "--edge-clearance-um",
+    "127.0",
+    "--min-clearance-um",
+    "76.2",
+    "--hole-clearance-um",
+    "127.0",
+    "--hole-to-hole-um",
+    "250.0"
+  ],
+  "before": {
+    "nets": 95,
+    "parts": 71,
+    "pads": 389,
+    "layers": 8,
+    "other_objects": 1,
+    "bytes": 40972
+  },
+  "after": {
+    "nets": 3,
+    "parts": 2,
+    "pads": 72,
+    "layers": 1,
+    "other_objects": 0,
+    "bytes": 4258
+  },
+  "outline_replaced_by_box": true,
+  "trials": 59,
+  "max_trials": 500,
+  "stopped": "no more units can go",
+  "timeouts": 0,
+  "case_sha256": "927296da2ce1919f4280a44d79f1012569805da2ca15fb167f30a20fa39fb4f3"
+}

@@ -6,17 +6,23 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 325.
 
-- Done: 188.
+- Done: 189.
 
-- Not done: 137.
+- Not done: 136.
 
 - In progress: 22.
 
-- Open: 115.
+- Open: 114.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**22 December 2026.** Item 281 is `done 2026-12-22`. [PR #422](https://github.com/lfarrand/hyperroute/pull/422) adds `tools/reduce_case.py`.
+The tool reduces a failing board to a small case with generated names, while the same connection stays open for the same cause.
+The test reduces a board of 500 nets with one walled pad to fewer than 20 nets and keeps the failure.
+The [three demos](bench/sweeps/2026-12-22_item281-reduced-cases/README.md) go from 47, 156 and 95 nets to 9, 4 and 3.
+The [user guide](docs/USER_GUIDE.md#make-a-small-case-for-a-defect-report) tells a user how to attach the case.
 
 **22 December 2026.** Item 203 is `done 2026-12-22`. [PR #413](https://github.com/lfarrand/hyperroute/pull/413) adds the optional plan array `protection_checks`.
 The board audit finds copper and part paths that stay closed after a series protection switch opens.
@@ -1323,7 +1329,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 280 -->
     - **280** Offer the results of the portfolio as a set by via count (follows 135).
     <!-- 281 -->
-    - **281** Reduce a failing board to a small case that a user can share.
 
 27. **Wave 27.** Phase AK, evaluation and record.
     <!-- 282 -->

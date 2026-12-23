@@ -1,0 +1,51 @@
+{
+  "schema": "hyperroute.case.v1",
+  "router": "hyperroute 0.1.0",
+  "failure": {
+    "kind": "open",
+    "net": "N041",
+    "pad": "U205-P06",
+    "cause": "static",
+    "has_blockers": false
+  },
+  "command": [
+    "hyperroute",
+    "--input",
+    "case.dsn",
+    "--output",
+    "case.ses",
+    "--report",
+    "case.route.json",
+    "--explain-unrouted",
+    "--edge-clearance-um",
+    "300.0",
+    "--min-clearance-um",
+    "0.0",
+    "--hole-clearance-um",
+    "127.0",
+    "--hole-to-hole-um",
+    "0.0"
+  ],
+  "before": {
+    "nets": 156,
+    "parts": 210,
+    "pads": 650,
+    "layers": 4,
+    "other_objects": 29,
+    "bytes": 56038
+  },
+  "after": {
+    "nets": 4,
+    "parts": 4,
+    "pads": 43,
+    "layers": 2,
+    "other_objects": 0,
+    "bytes": 4237
+  },
+  "outline_replaced_by_box": true,
+  "trials": 68,
+  "max_trials": 500,
+  "stopped": "no more units can go",
+  "timeouts": 0,
+  "case_sha256": "8b9ae5d74364f6d186da5029b3770e6bfdee95af31aa9754068cd9a3e46c586e"
+}

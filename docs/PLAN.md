@@ -1892,7 +1892,7 @@ item's work can be done on a cloud machine.
 | 278 | Draw a guide path in the editor and give it to the router | CI, PC | plugin, routing_plan, route_preview | 275 | open |
 | 279 | Preview a suggested path that has marked conflicts, and never apply it | CI, PC, Lee | plugin, route_preview, verify | 273 | open |
 | 280 | Offer the results of the portfolio as a set by via count | VM, PC, Lee | router_portfolio, plugin, bench sweeps | 135 | open |
-| 281 | Reduce a failing board to a small case that a user can share | CI | tools, cli, tests |  | open |
+| 281 | Reduce a failing board to a small case that a user can share | CI | tools, cli, tests |  | done 2026-12-22 |
 | 282 | Publish a hard-case set of bus, fine-pitch and array regions | CI, PC | tools/corpus.py, bench corpus, BENCHMARKS |  | open |
 | 283 | Make each benchmark record repeatable from a clean checkout | CI | tools/bench_history.py, docs, CI |  | open |
 | 284 | Seal a second set of hold-out boards | VM, Lee | tools/heldout_corpus.py, heldout corpus | 135 | open |
@@ -2298,7 +2298,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 280 -->
     - **280** Offer the results of the portfolio as a set by via count (follows 135).
     <!-- 281 -->
-    - **281** Reduce a failing board to a small case that a user can share.
 
 27. **Wave 27.** Phase AK, evaluation and record.
     <!-- 282 -->
@@ -2608,7 +2607,6 @@ flowchart LR
     %% 280
     i280["280 Offer the results of the portfolio as a set by via count"]
     %% 281
-    i281["281 Reduce a failing board to a small case that a user can share"]
     %% 320
     i320["320 Identify copper from a previous job after a board reload"]
     %% 321
@@ -14652,7 +14650,7 @@ TopoR offers a set of results by via price. Decision 41 holds this until Lee nam
 
 ### 281. Reduce a failing board to a small case that a user can share
 
-**Status:** open
+**Status:** done 2026-12-22
 
 **Why.** A user with a private board cannot send it with a defect report.
 A small case that shows the same failure has no private content and is faster to debug.
@@ -14665,6 +14663,12 @@ A small case that shows the same failure has no private content and is faster to
 **Tests.** Reduce a 500-net fixture with one walled pad. The result must keep the failure and have fewer than 20 nets.
 
 **Done when.** The tool reduces one open connection from each of three demos. The user guide tells a user how to attach the case.
+
+**Result.** [PR #422](https://github.com/lfarrand/hyperroute/pull/422) adds `tools/reduce_case.py`.
+It keeps the open pad, its net and its cause, or the exit code and `input.*` fault code of an error.
+The test reduces the 500-net fixture to fewer than 20 nets.
+The [record](../bench/sweeps/2026-12-22_item281-reduced-cases/README.md) shows StickHub from 47 to 9 nets, openair-max from 156 to 4 and RoyalBlue54L-Feather from 95 to 3.
+A connection that is open because of congestion stays large: `interf_u` goes from 173 to 137 nets in 300 trials.
 
 ### Phase AK (2026-12-22). Evaluation, corpus and the public record (items 282 to 289)
 
