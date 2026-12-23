@@ -16265,7 +16265,7 @@ Suppliers also give a minimum and a recommended value. The audit has one level o
 With the 1 mm rule, KiCad 10.0.9 finds no gap error on `pic_programmer` and `multichannel_mixer`. Without a rule, the eight demos keep their bytes at one thread and at four threads.
 The defaults stay. In the [series of 459 placements and 201 routes](../bench/sweeps/2026-12-23_item332-gap-grid/README.md), each other value loses connections on `interf_u`. No value changes the number of legal parts.
 If a condition without a result can change what KiCad reports, the report has `rule_not_evaluated` and the audit verdict is `incomplete`. The placer uses the largest possible gap. A later rule without `min` keeps the previous minimum and gives its own severity, as in KiCad.
-A comparison of 400 random boards (seeds 332 to 731) with KiCad 10.0.9 found no difference in the findings, the severity and the exit code. On 200 random placements, KiCad found no error on a board that the placer passed. `KR_RANDOM_BOARDS=400` repeats it with `tests/python/test_placement_rules_332.py`.
+A comparison of 400 random boards (seeds 332 to 731) with KiCad 10.0.9 found one type of difference: on 5 boards, KiCad does not find a gap that HyperRoute reports, because its search distance uses only the `physical_clearance` rules without a condition. The other findings, severities and exit codes agree. On 200 random placements, KiCad found no error on a board that the placer passed. `KR_RANDOM_BOARDS=400` repeats it with `tests/python/test_placement_rules_332.py`.
 
 **Why.** The placer keeps 250 µm between all courtyards and puts parts on a 250 µm grid (`include/kr/placer.hpp:162`).
 No option changes the values, and the code gives no source. The KiCad default gap is 0.

@@ -682,6 +682,8 @@ In these cases, KiCad can report an error that HyperRoute does not report:
 
 In these cases, HyperRoute can report an error that KiCad does not report:
 
+- If a `physical_clearance` rule has no condition, KiCad uses the largest value of such rules as its search distance. It
+  does not find a larger gap that a rule with a condition refuses.
 - KiCad permits an overlap of 5 µm. With a rule for the pair, also with a rule of 0 mm, HyperRoute reports this overlap.
 - HyperRoute does not read the severity in the KiCad project (`.kicad_pro`). If the project ignores the courtyard
   check, KiCad does not report the gap.

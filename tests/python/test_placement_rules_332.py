@@ -377,6 +377,12 @@ class KiCadComparison(RouterCase):
                 result.setdefault(frozenset(refs), set()).add((severity, name[1] if name else "overlap"))
         return result
 
+    @staticmethod
+    def kicad_reach(rules):
+        """KiCad searches only to the largest physical_clearance without a condition, if there is one (mm)."""
+        return max([float(m[1]) for line in rules.splitlines() if "(condition" not in line
+                    for m in re.finditer(PHYS + r" \(min ([-\d.]+)mm", line)], default=0) or float("inf")
+
     def random_one(self, seed):
         """Return the differences between KiCad and HyperRoute for one random board."""
         parts, rules = random_board(seed)
@@ -387,20 +393,28 @@ class KiCadComparison(RouterCase):
         run(ROUTER, "--pcb-in", pcb, "--audit-board", "--audit-json", folder / "audit.json")
         audit = json.loads((folder / "audit.json").read_text(encoding="utf-8"))["placement_rules"]
         res = run(ROUTER, "--pcb-in", pcb, "--place", "all", "--place-only")  # All parts are locked.
-        ours, unknown, overlaps = {}, set(), set()
+        ours, unknown, overlaps, far = {}, set(), set(), {}
         for f in audit["findings"]:
             if f["code"] == "rule_not_evaluated":
                 unknown.add(f["rule"])
             else:
                 ours.setdefault(frozenset({f["part"], f["other_part"]} - {""}), set()).add((f["severity"], f["rule"]))
                 overlaps |= {frozenset({f["part"], f["other_part"]})} if f["code"] == "courtyard_overlap" else set()
-        out = []
+                gap = re.search(r" is ([\d.]+) mm, the rule needs", f["detail"])
+                if gap and float(gap[1]) > self.kicad_reach(rules) - 0.1 and PHYS in rules.splitlines()[int(f["rule"][1:])]:
+                    far.setdefault(frozenset({f["part"], f["other_part"]} - {""}), set()).add((f["severity"], f["rule"]))
+        out, missed = [], set()
         for key in sorted(kicad.keys() | ours.keys(), key=sorted):
             k, h = kicad.get(key, set()), ours.get(key, set())
+            if k != h and far.get(key):  # KiCad does not find these gaps.
+                missed |= far[key] - k
+                h = h - (far[key] - k)
             if unknown:  # Only the results that do not depend on the unknown rule are certain.
                 k, h = {s for s, _ in k}, {s for s, _ in h}
                 if h <= k:
                     continue
+            elif any(c in rules for c in RANDOM_UNKNOWN):  # HyperRoute can name a different rule with the same severity.
+                k, h = {s for s, _ in k}, {s for s, _ in h}
             elif key in overlaps:  # KiCad does not name the rule of an overlap of two courtyards.
                 named = {x for x in k if x[1] != "overlap"}
                 if named <= h and {s for s, _ in k} == {s for s, _ in h}:
@@ -408,9 +422,9 @@ class KiCadComparison(RouterCase):
             if k != h:
                 out.append(f"{sorted(key)}: KiCad {sorted(k)}, HyperRoute {sorted(h)}")
         errors = any(s == "error" for v in kicad.values() for s, _ in v)
-        if res.returncode != (3 if errors or unknown else 0):
+        if res.returncode != (3 if errors or unknown or "error" in {s for s, _ in missed} else 0):
             out.append(f"--place-only: exit code {res.returncode}, KiCad error {errors}, no result {sorted(unknown)}")
-        counts = (len(kicad), errors, bool(unknown), len(found))
+        counts = (len(kicad), errors, bool(unknown), len(found), bool(missed))
         return seed, counts, [f"seed {seed}: {d}\n{rules}" for d in out]
 
     def random_placement(self, seed):
@@ -441,7 +455,7 @@ class KiCadComparison(RouterCase):
         if RANDOM_BOARDS > 24:
             print(f"{len(results)} boards, {sum(c[0] for _, c, _ in results)} pairs with a finding, "
                   f"{sum(c[1] for _, c, _ in results)} boards with an error, {sum(c[2] for _, c, _ in results)} with "
-                  f"an unknown rule, most violations {max(c[3] for _, c, _ in results)}")
+                  f"an unknown rule, {sum(c[4] for _, c, _ in results)} with a gap that KiCad does not find")
         self.assertEqual([d for *_, out in results for d in out], [])
 
 
