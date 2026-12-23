@@ -141,6 +141,7 @@ A via on the open pad does not connect one more net on the three boards.
 ## Facts for decision 33
 
 - With the option on, video has 1,439 of 1,458, StickHub has 224 of 226 and interf_u has 198 of 200. The other five demos are complete.
+- The default router leaves 30 connections open. The option shows a legal path for 7 of them with the other copper in place.
 - Each of the 23 connections has a cause, and the table shows how it was found. The evidence is local: the other copper stays in place.
 - The owner of the project decides if a board gets a different bar. This record makes no proposal.
 

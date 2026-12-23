@@ -2280,10 +2280,11 @@ TEST_CASE("C10 changes layers at a legal via near an open pad", "[c10][via_acces
         CHECK(gap < need + 150);
     }
     SECTION("The next net stays clear of the new vias") {
+        // Tracks at this distance are legal, but two vias side by side are not.
         const int next = add_net(b, "next");
-        add_pad(b, next, "C", "1", {3000, 8050}, 0, 400);
-        add_pad(b, next, "D", "1", {11000, 8050}, 0, 400);
-        add_pad(b, next, "E", "1", {11000, 5950}, 0, 400);
+        add_pad(b, next, "C", "1", {4300, 7700}, 0, 300);
+        add_pad(b, next, "D", "1", {9700, 7700}, 0, 300);
+        add_pad(b, next, "E", "1", {9700, 6300}, 0, 300);
         res.nets.resize(b.nets.size());
         res.nets[next].connections = 2;
         CHECK(kr::detail::recover_narrow_gaps(b, res, raw) == 3);
