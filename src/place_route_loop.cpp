@@ -2433,8 +2433,8 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
             res.error = res.placer.report.error;
         } else if (!res.placer.report.legality.violations.empty()) {
             res.error = res.placer.report.legality.violations.front().detail;
-        } else if (!res.kicad_legality.violations.empty()) {
-            res.error = res.kicad_legality.violations.front().detail;
+        } else if (const auto* found = res.kicad_legality.first_error()) {
+            res.error = found->detail;
         }
     }
     // A legal placement that breaks a hard rule is not a good result. The board is still written.
@@ -2638,8 +2638,9 @@ PlaceRouteLoopResult run_place_route_verify_loop(
     std::vector<PlacementMove> current_moves;
     std::map<std::string, double> predicted_rise_by_ref;
     bool need_place = (options.placement_mode != PlacementMode::Off);
-    bool placement_legal = check_placement_legality(initial_placement, rules_ptr).legal;
-    int placement_violations = static_cast<int>(check_placement_legality(initial_placement, rules_ptr).violations.size());
+    const PlacementLegalityReport initial_legality = check_placement_legality(initial_placement, rules_ptr);
+    bool placement_legal = initial_legality.legal;
+    int placement_violations = initial_legality.error_count();
 
     // 5. Bounded closed loop: Place -> Route -> Solve -> Verify -> Targeted Correction.
     for (int round = 1; round <= options.max_rounds; ++round) {
@@ -2711,9 +2712,8 @@ PlaceRouteLoopResult run_place_route_verify_loop(
 
             const PlacementLegalityReport kleg = check_placement_legality(current_placement, rules_ptr);
             placement_legal = pwr.ok && tpr.ok && tpr.report.legality.ok && kleg.legal;
-            placement_violations = static_cast<int>(tpr.report.legality.violations.size() +
-                                                    kleg.violations.size() +
-                                                    (pwr.ok ? 0 : 1));
+            placement_violations = static_cast<int>(tpr.report.legality.violations.size()) +
+                                   kleg.error_count() + (pwr.ok ? 0 : 1);
             for (const auto& pv : tpr.report.legality.violations) {
                 rec.unmet.push_back({unmet_requirement_kind_name(UnmetRequirementKind::PlacementLegality),
                                      pv.part_a.empty() ? "board" : pv.part_a,
@@ -2721,6 +2721,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
             }
             for (const auto& kv : kleg.violations) {
                 if (!kv.rule.empty()) res.placement_spacing->board_rule_findings.push_back(kv.detail);
+                if (kv.severity == "warning") continue;
                 rec.unmet.push_back({unmet_requirement_kind_name(UnmetRequirementKind::PlacementLegality),
                                      kv.part_ref.empty() ? "board" : kv.part_ref,
                                      "kicad: " + kv.detail, 1.0, 0.0, 1.0, "count"});
@@ -2733,7 +2734,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
         } else {
             const PlacementLegalityReport kleg = check_placement_legality(current_placement, rules_ptr);
             placement_legal = kleg.legal;
-            placement_violations = static_cast<int>(kleg.violations.size());
+            placement_violations = kleg.error_count();
         }
 
         rec.placement_legal = placement_legal;

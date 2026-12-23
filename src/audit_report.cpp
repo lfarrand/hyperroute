@@ -1683,7 +1683,8 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
                              res.board_audit.sense_tap_audit.total_decoupling_failures();
     }
     vi.drc_violations += res.board_audit.placement_rules.failed();
-    if (res.board_audit.placement_rules.not_evaluated() > 0) vi.checks_not_run.push_back("placement_rules");
+    vi.gap_rules_unknown = res.board_audit.placement_rules.not_evaluated();
+    if (vi.gap_rules_unknown > 0) vi.checks_not_run.push_back("placement_rules");
     vi.insulation_failed = res.board_audit.insulation.count(InsulationResult::Fail);
     vi.insulation_unknown = res.board_audit.insulation.count(InsulationResult::Unknown);
     if (res.board_audit.si.check_impedance == CheckStatus::Unavailable) {

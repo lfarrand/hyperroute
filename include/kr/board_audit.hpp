@@ -588,6 +588,7 @@ struct BoardVerdictInput {
     std::vector<std::string> checks_not_run;
     int insulation_failed = 0;   // Domain pairs with a failed requirement.
     int insulation_unknown = 0;  // Domain pairs without a result.
+    int gap_rules_unknown = 0;   // Gap rules of the board without a result.
 };
 
 struct BoardVerdictReport {

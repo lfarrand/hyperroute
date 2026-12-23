@@ -87,9 +87,12 @@ The violations are in the copper of the router (`solder_mask_bridge`, `clearance
 | video | 3 | none | J4, P1, P2, P3, P8 | J4, P1, P2, P3, P8 |
 
 - On `video`, the report names the three pairs of KiCad: `P1` and `P2`, `P1` and `P3`, `P3` and `P8`.
-- The project of `StickHub` ignores courtyard errors. With the check on, KiCad finds the nine gaps that the report names, and 24 overlaps of the parts that have no position.
+- The project of `StickHub` ignores courtyard errors. With the check on, KiCad finds nine gaps, and 24 overlaps of the parts that have no position. The report names the same 33.
 - Before the change, the 1 mm rule had no effect. KiCad found 79 errors on `pic_programmer` and 119 on `multichannel_mixer`. Now it finds none on the two boards.
 - Without a rule, all eight boards have the same bytes as with the base, at one thread and at four threads.
+
+**Note after the review.** The rule check now compares each rule separately. All 40 rule runs were done again with `main` at `55e43188` as the base.
+The boards, the placed parts and the KiCad errors are equal to those above. Only the list of findings for `StickHub` changed, from 9 to 33, because the report now names the rule for an overlap also.
 
 ## Distance of the decoupling capacitors
 

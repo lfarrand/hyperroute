@@ -281,8 +281,8 @@ std::string gap_text(double um) {
 std::string pair_gap_source(const PlacerBoard& board, const PlacerPart& a, const PlacerPart& b,
                             const PlacerOptions& options) {
     if (board.rules && placer_pair_gap_um(board, a, b, options) > options.courtyard_margin_um) {
-        const auto& limit = board.rules->pair(a.rule_class, b.rule_class, a.side == PlacerSide::Back);
-        return "rule '" + board.rules->rules()[static_cast<std::size_t>(limit.max_rule)].name + "'";
+        const int rule = board.rules->pair_rule(a.rule_class, b.rule_class, a.side == PlacerSide::Back);
+        return "rule '" + board.rules->rules()[static_cast<std::size_t>(rule)].name + "'";
     }
     return options.courtyard_margin_source;
 }
@@ -3532,8 +3532,9 @@ double placer_pair_gap_um(const PlacerBoard& board, const PlacerPart& a, const P
     const double option = fixed ? 0.0 : options.courtyard_margin_um;
     // KiCad compares only the courtyards on the same side.
     if (!board.rules || a.side != b.side) return option;
-    const double rule = board.rules->pair_gap_um(a.rule_class, b.rule_class, a.side == PlacerSide::Back);
-    return fixed ? std::min(option, rule) : std::max(option, rule);
+    const bool back = a.side == PlacerSide::Back;
+    if (fixed) return board.rules->overlap_is_no_error(a.rule_class, b.rule_class, back) ? -1.0 : option;
+    return std::max(option, board.rules->pair_gap_um(a.rule_class, b.rule_class, back));
 }
 
 double placer_edge_rule_um(const PlacerBoard& board, const PlacerPart& part) {

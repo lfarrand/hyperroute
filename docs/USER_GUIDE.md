@@ -648,11 +648,15 @@ The custom rules of the board (`.kicad_dru`) set a minimum for each pair of part
 
 - `courtyard_clearance` applies to two courtyards on the same side.
 - `physical_clearance` applies to a courtyard and `Edge.Cuts`, and to two courtyards.
-- If two rules apply to a pair, the later rule applies, as in KiCad.
+- If two rules of one type apply to a pair, the later rule applies, as in KiCad.
+- HyperRoute checks each type separately, as KiCad does. The report names each rule that the gap breaks, with
+  the severity of that rule. A rule with `severity warning` does not hide an error of a different rule.
+- An overlap has the name and the severity of the rule that applies. Without a rule, an overlap is an error.
 - The larger of the option and the rule applies. A rule cannot decrease the gap of the option.
 - The placer does not move locked parts. If two locked parts break a rule, the report names the parts.
 - If HyperRoute cannot evaluate a condition, the placer uses the largest possible gap. The report names
-  the rule if a part does not have that gap.
+  the rule (`rule_not_evaluated`) if the rule can change the result or the severity for a pair. The verdict
+  of `--audit-board` is then `incomplete`, or `drc-failed` if there is also an error.
 
 HyperRoute evaluates these parts of a condition: `Reference`, `Type`, `Layer`, `ComponentClass`, `Library_Link`,
 `hasComponentClass()`, `memberOfFootprint()`, `memberOfGroup()`, `memberOfSheet()`, `memberOfSheetOrChildren()`,
@@ -2287,7 +2291,7 @@ or `status` field is an explanation and has no row.
 | `no_board_outline` | No usable outline is available for placement. | Presence of a board boundary. | Close the outline on Edge.Cuts and check the import. |
 | `outside_board_outline` | A footprint extends beyond the board. | Placement geometry against the outline. | Move the footprint inside the outline. |
 | `footprint_keepout_collision` | A footprint enters a placement keepout. | Footprint overlap with the restricted area. | Move the footprint clear of the keepout. |
-| `courtyard_overlap` | Two component courtyards conflict. | Overlap of the courtyard shapes with the applicable margins. | Separate the components and check the footprints. |
+| `courtyard_overlap` | Two component courtyards conflict. | Overlap of the courtyard shapes with the applicable margins. A gap rule of the board can set the severity. | Separate the components and check the footprints. |
 | `courtyard_gap` | The gap between two courtyards is too small. The courtyards do not overlap. | Distance between the courtyards against `--place-gap-um` and the `courtyard_clearance` and `physical_clearance` rules. | Move one of the parts or change the rule. |
 | `edge_gap` | The gap between a courtyard and the board edge or a cutout is too small. | Distance between the courtyard and `Edge.Cuts` against the `physical_clearance` rules. | Move the part or change the rule. |
 | `rule_not_evaluated` | HyperRoute cannot evaluate a gap rule. This is not a pass. | The condition and the value of the rule. | Use KiCad to check the rule, or use a condition that the guide lists. |

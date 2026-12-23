@@ -23,6 +23,7 @@ ROUTER = os.environ.get("KR_ROUTER", "")
 KICAD = shutil.which("kicad-cli")
 REQUIRE_LIVE = os.environ.get("KR_REQUIRE_LIVE") == "1"  # Then a missing KiCad is a failure.
 CY, PHYS = "courtyard_clearance", "physical_clearance"
+WARN = "(severity warning)"
 AB = "A.Reference == 'R1' && B.Reference == 'R2'"
 EDGE = "A.Reference == 'R1' && B.Layer == 'Edge.Cuts'"
 
@@ -101,6 +102,25 @@ CASES = {
     "circle, sufficient": ([footprint("R1", 30, 20)], rule(PHYS, "1.9mm", EDGE), CIRCLE),
     "arc, near": ([footprint("R1", 30, 20)], rule(PHYS, "2.1mm", EDGE), ARC),
     "arc, sufficient": ([footprint("R1", 30, 20)], rule(PHYS, "1.9mm", EDGE), ARC),
+    # KiCad does each check separately, with the severity of its own rule.
+    "warning rule with a larger gap": (pair(0.1), rule(CY, "0.25mm") + rule(PHYS, "1mm", AB, WARN), ""),
+    "warning rule for the courtyards": (pair(0.5), rule(CY, "2mm", "", WARN) + rule(PHYS, "1mm", AB), ""),
+    "edge, a rule for each item": ([footprint("R1", 2, 30)], rule(PHYS, "2mm", EDGE + " && A.Type == 'Footprint'") +
+                                   rule(PHYS, "3mm", EDGE + " && A.Type == 'Graphic'", WARN), ""),
+    "warning": (pair(0.5), rule(CY, "1mm", "", WARN), ""),
+    "overlap, warning": (pair(-0.3), rule(CY, "1mm", "", WARN), ""),
+    "overlap, warning with 0": (pair(-0.3), rule(CY, "0mm", "", WARN), ""),
+    "overlap, rule for other parts": (pair(-0.3), rule(CY, "1mm", "A.Reference == 'R9'", WARN), ""),
+    "overlap, permitted for the courtyards only": (pair(-0.3), rule(CY, "-1mm") + rule(PHYS, "1mm", AB), ""),
+}
+# KiCad finds no gap error. The reader of the routing rules refuses each rule, so the verdict has an error.
+REFUSED = {"overlap permitted", "class, case", "sheet"}
+# KiCad gives an error. HyperRoute has no result for the second rule, so it does not pass the board.
+UNKNOWN = {
+    "severity": (pair(0.1), rule(PHYS, "1mm", AB, name="phys") +
+                 rule(PHYS, "0.2mm", AB, "(layer outer) " + WARN, name="unknown"), ""),
+    "gap": (pair(0.5), rule(CY, "1mm", name="good") +
+            rule(CY, "0.2mm", "A.Orientation == 90 deg", name="unknown"), ""),
 }
 
 
@@ -131,7 +151,7 @@ def kicad_gap_errors(pcb, out):
         items = [i["description"] for i in v["items"]]
         if v["type"] == "courtyards_overlap" or (
                 v["type"] == "clearance" and not any(i.startswith(("Pad", "SMD pad", "PTH pad")) for i in items)):
-            found.append((v["type"], items))
+            found.append((v["type"], items, v["severity"]))
     return found
 
 
@@ -227,18 +247,50 @@ class KiCadComparison(RouterCase):
         rep = pcb.with_name("audit.json")
         res = run(ROUTER, "--pcb-in", pcb, "--audit-board", "--audit-json", rep)
         self.assertTrue(rep.exists(), res.stderr)
-        audit = json.loads(rep.read_text(encoding="utf-8"))["placement_rules"]
-        return name, kicad, audit
+        report = json.loads(rep.read_text(encoding="utf-8"))
+        return name, kicad, report["placement_rules"], report["verdict"], res.returncode
+
+    def all(self, cases):
+        with ThreadPoolExecutor(6) as pool:
+            return list(pool.map(self.one, enumerate(cases.items())))
 
     def test_the_audit_gives_the_result_of_kicad(self):
-        with ThreadPoolExecutor(6) as pool:
-            results = list(pool.map(self.one, enumerate(CASES.items())))
-        self.assertGreater(sum(bool(k) for _, k, _ in results), 10)
-        self.assertGreater(sum(not k for _, k, _ in results), 10)
-        for name, kicad, audit in results:
+        results = self.all(CASES)
+        self.assertGreater(sum(bool(k) for _, k, *_ in results), 10)
+        self.assertGreater(sum(not k for _, k, *_ in results), 10)
+        for name, kicad, audit, verdict, code in results:
             with self.subTest(name):
-                self.assertEqual(bool(kicad), audit["failed"] > 0, f"KiCad {kicad}, audit {audit}")
+                severities = {severity for *_, severity in kicad}
+                self.assertEqual(severities, {f["severity"] for f in audit["findings"]}, f"KiCad {kicad}, audit {audit}")
+                self.assertEqual("error" in severities, audit["failed"] > 0)
+                if name not in REFUSED:
+                    self.assertEqual("error" in severities, verdict["verdict"] == "drc-failed" and code == 3, verdict)
                 self.assertEqual(audit["not_evaluated"], 0)
+
+    def test_a_rule_without_a_result_does_not_pass(self):
+        for name, kicad, audit, verdict, code in self.all(UNKNOWN):
+            with self.subTest(name):
+                self.assertEqual({severity for *_, severity in kicad}, {"error"})
+                self.assertEqual([(f["code"], f["rule"]) for f in audit["findings"]], [("rule_not_evaluated", "unknown")])
+                self.assertIn("placement_rules", verdict["checks_not_run"])
+                self.assertNotEqual(code, 0)
+
+    def test_two_locked_parts_have_the_severity_of_kicad(self):
+        for index, (gap, rules, fails) in enumerate((
+                (0.5, rule(CY, "1mm") + rule(PHYS, "2mm", AB, WARN), True),
+                (0.5, rule(CY, "1mm", "", WARN), False),
+                (-0.3, rule(CY, "1mm", "", WARN), False),
+                (-0.3, rule(CY, "1mm"), True))):
+            with self.subTest(rules):
+                parts = [footprint("R1", 20, 20, locked=True), footprint("R2", 22 + gap, 20, locked=True)]
+                pcb = write_board(self.tmp / f"locked{index}", board(parts), rules)
+                res, out, report = self.place(pcb, name=f"locked{index}-out")
+                shutil.copy(pcb.with_suffix(".kicad_dru"), out.with_suffix(".kicad_dru"))
+                kicad = kicad_gap_errors(out, self.tmp / f"locked{index}.json")
+                self.assertEqual("error" in {severity for *_, severity in kicad}, fails)
+                self.assertEqual(res.returncode, 3 if fails else 0, res.stderr)
+                self.assertIn("rule 'r'", res.stderr)
+                self.assertGreater(len(report["spacing"]["board_rule_findings"]), 0)
 
 
 @unittest.skipUnless(KICAD or REQUIRE_LIVE, "kicad-cli is not available")
@@ -264,7 +316,7 @@ class DemoBoards(RouterCase):
             if pcb.with_suffix(suffix).exists():
                 shutil.copy(pcb.with_suffix(suffix), out.with_suffix(suffix))
         named = " ".join(report["spacing"]["board_rule_findings"]) + res.stderr
-        for kind, items in kicad_gap_errors(out, self.tmp / f"{stem}-drc.json"):
+        for kind, items, _ in kicad_gap_errors(out, self.tmp / f"{stem}-drc.json"):
             if kind == "courtyards_overlap":
                 refs = [i.replace("Footprint ", "") for i in items]
                 self.assertTrue(all(f"'{r}'" in named for r in refs), f"KiCad reports {refs}; the report does not")

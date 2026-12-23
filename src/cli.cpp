@@ -5261,6 +5261,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             for (const auto& finding : pres.placer.report.spacing.board_rule_findings) {
                 err << "place-only: " << finding << "\n";
             }
+            // An overlap that no rule and no message above explains, for example on the side
+            // opposite to the footprint.
+            if (const auto* found = pres.kicad_legality.first_error();
+                found && found->rule.empty() && pres.placer.report.no_legal_position.empty()) {
+                err << "place-only: " << found->detail << "\n";
+            }
             print_floorplan_rules(pres.placer.report.floorplan_rules);
             return pres.ok ? kExitOk : kExitDrcFailed;
         }

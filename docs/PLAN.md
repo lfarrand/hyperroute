@@ -16018,11 +16018,11 @@ Suppliers also give a minimum and a recommended value. The audit has one level o
 
 **Status:** done 2026-12-23
 
-**2026-12-23.** The placer obeys `courtyard_clearance` and `physical_clearance` for each pair of parts and for the board edge. The search, the array legalizer, the thermal search, the closed loop, the final check and `--audit-board` use one table of gaps.
+**2026-12-23.** The placer obeys `courtyard_clearance` and `physical_clearance` for each pair of parts and for the board edge. The search, the array legalizer and the thermal search use one table with the largest gap for each pair. The final check, the closed loop and `--audit-board` compare each rule separately, with its own severity, as KiCad does.
 `--place-gap-um` and `--place-grid-um` set the two values. The report gives the values, their source and each finding.
 With the 1 mm rule, KiCad 10.0.9 finds no gap error on `pic_programmer` and `multichannel_mixer`. Without a rule, the eight demos keep their bytes at one thread and at four threads.
 The defaults stay. In the [series of 459 placements and 201 routes](../bench/sweeps/2026-12-23_item332-gap-grid/README.md), each other value loses connections on `interf_u`. No value changes the number of legal parts.
-A condition that the reader cannot evaluate gives `rule_not_evaluated`, and the placer uses the largest possible gap. The reader uses `min` only.
+If a condition without a result can change what KiCad reports, the report has `rule_not_evaluated` and the audit verdict is `incomplete`. The placer uses the largest possible gap. The reader uses `min` only.
 
 **Why.** The placer keeps 250 µm between all courtyards and puts parts on a 250 µm grid (`include/kr/placer.hpp:162`).
 No option changes the values, and the code gives no source. The KiCad default gap is 0.

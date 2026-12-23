@@ -9,6 +9,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -20,6 +21,7 @@
 #include "kr/kicad_pcb.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/placement_io.hpp"
+#include "kr/placement_reuse.hpp"
 #include "kr/placement_rules.hpp"
 #include "kr/placer.hpp"
 
@@ -541,5 +543,224 @@ TEST_CASE("Gap rules: the board, the rules and the project files give the option
     CHECK(run({"--pcb-in", pcb, "--place", "all", "--place-gap-um", "-1"}, text) == kExitUsage);
     CHECK(run({"--pcb-in", pcb, "--place", "all", "--place-grid-um", "0"}, text) == kExitUsage);
     CHECK(run({"--pcb-in", pcb, "--place-grid-um", "50"}, text) == kExitUsage);
+    std::filesystem::remove_all(dir);
+}
+
+namespace {
+
+const std::string kWarn = "(severity warning)";
+const std::string kPair = "A.Reference == 'R1' && B.Reference == 'R2'";
+
+// Two rules, the distance of the parts (or of R1 to the edge), and the result.
+struct VerdictCase {
+    std::string name, rules;
+    double gap;
+    bool edge;
+    int audit_exit;
+    std::string verdict;
+    std::set<std::string> findings;  // "rule severity code"
+};
+
+std::vector<VerdictCase> verdict_cases() {
+    const std::string to_edge = "A.Reference == 'R1' && B.Layer == 'Edge.Cuts' && A.Type == ";
+    return {
+        {"warning rule with a larger gap", rule(kCy, "0.25mm", "", "cy") + rule(kPhys, "1mm", kPair, "wide", kWarn), 0.1,
+         false, kExitDrcFailed, "drc-failed", {"cy error courtyard_gap", "wide warning courtyard_gap"}},
+        {"warning rule for the courtyards", rule(kCy, "2mm", "", "cy", kWarn) + rule(kPhys, "1mm", kPair, "phys"), 0.5,
+         false, kExitDrcFailed, "drc-failed", {"cy warning courtyard_gap", "phys error courtyard_gap"}},
+        {"rule without a result can change the severity",
+         rule(kPhys, "1mm", kPair, "phys") + rule(kPhys, "0.2mm", kPair, "outer", "(layer outer) " + kWarn), 0.1, false,
+         kExitPartial, "incomplete", {"outer error rule_not_evaluated"}},
+        {"edge, a rule for each item",
+         rule(kPhys, "2mm", to_edge + "'Footprint'", "part") + rule(kPhys, "3mm", to_edge + "'Graphic'", "line", kWarn), 1,
+         true, kExitDrcFailed, "drc-failed", {"part error edge_gap", "line warning edge_gap"}},
+        {"edge, rule without a result", rule(kPhys, "2mm", to_edge + "'Footprint'", "part") +
+             rule(kPhys, "3mm", to_edge + "'Footprint'", "outer", "(layer outer) " + kWarn), 1,
+         true, kExitPartial, "incomplete", {"outer error rule_not_evaluated"}},
+        {"warning only", rule(kCy, "1mm", "", "cy", kWarn), 0.5, false, kExitOk, "complete-clean",
+         {"cy warning courtyard_gap"}},
+        {"error only", rule(kCy, "40mil", "", "cy"), 0.5, false, kExitDrcFailed, "drc-failed", {"cy error courtyard_gap"}},
+        {"overlap, warning", rule(kCy, "1mm", "", "cy", kWarn), -0.3, false, kExitOk, "complete-clean",
+         {"cy warning courtyard_overlap"}},
+        {"overlap, warning with 0", rule(kCy, "0mm", "", "cy", kWarn), -0.3, false, kExitOk, "complete-clean",
+         {"cy warning courtyard_overlap"}},
+        {"overlap, error", rule(kCy, "1mm", "", "cy"), -0.3, false, kExitDrcFailed, "drc-failed",
+         {"cy error courtyard_overlap"}},
+        {"overlap, rule for other parts", rule(kCy, "1mm", "A.Reference == 'R9'", "cy", kWarn), -0.3, false,
+         kExitDrcFailed, "drc-failed", {" error courtyard_overlap"}},
+        {"overlap, permitted for the courtyards only", rule(kCy, "-1mm", "", "cy") + rule(kPhys, "1mm", kPair, "phys"), -0.3,
+         false, kExitDrcFailed, "drc-failed", {"phys error courtyard_overlap"}},
+        {"overlap, rule without a result", rule(kCy, "1mm", "A.intersectsArea('x')", "area", kWarn), -0.3, false,
+         kExitPartial, "incomplete", {"area error rule_not_evaluated"}},
+    };
+}
+
+std::string two_parts(const VerdictCase& c) {
+    std::vector<Fp> parts{{"R1", 20, 20, "", "F", 0, 2, 2, true}, {"R2", 22 + c.gap, 20, "", "F", 0, 2, 2, true}};
+    if (c.edge) parts = {{"R1", 1 + c.gap, 20, "", "F", 0, 2, 2, true}, {"R2", 40, 40, "", "F", 0, 2, 2, true}};
+    std::string text = pcb_text(parts);
+    // Pads without a net: the board has no open connection, so only the gap rules change the verdict.
+    const std::string net = " (net 1 \"N\")))";
+    for (std::size_t at; (at = text.find(net)) != std::string::npos;) text.replace(at, net.size(), "))");
+    return text;
+}
+
+}  // namespace
+
+TEST_CASE("Gap rules: each check has its own severity in the verdict and the exit code", "[placement_rules][cli]") {
+    const auto dir = std::filesystem::temp_directory_path() / "kr_item332_verdict";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    const std::string pcb = (dir / "b.kicad_pcb").string(), report = (dir / "r.json").string();
+    const auto run = [&](std::vector<std::string> args, std::string& err_text) {
+        std::ostringstream out, err;
+        const int rc = run_cli(args, out, err);
+        err_text = err.str();
+        return rc;
+    };
+    const auto read = [&] {
+        std::stringstream s;
+        s << std::ifstream(report).rdbuf();
+        return s.str();
+    };
+    for (const auto& c : verdict_cases()) {
+        INFO(c.name);
+        const std::string text = two_parts(c);
+        std::ofstream(pcb, std::ios::binary) << text;
+        std::ofstream(dir / "b.kicad_dru", std::ios::binary) << "(version 1)\n" << c.rules;
+
+        const auto rules = dru(c.rules);
+        const auto audit = audit_placement_rules(read_kicad_pcb(text), rules);
+        std::set<std::string> found;
+        for (const auto& f : audit.findings) {
+            found.insert(f.rule + " " + f.severity + " " + placement_violation_kind_to_string(f.kind));
+        }
+        CHECK(found == c.findings);
+        CHECK(audit.findings.size() == c.findings.size());
+
+        std::string messages;
+        CHECK(run({"--pcb-in", pcb, "--audit-board", "--audit-json", report}, messages) == c.audit_exit);
+        const std::string json = read();
+        CHECK_THAT(json, ContainsSubstring("\"" + c.verdict + "\""));
+        const auto at = json.find("\"checks_not_run\"");
+        REQUIRE(at != std::string::npos);
+        CHECK((json.substr(at, json.find(']', at) - at).find("placement_rules") != std::string::npos) ==
+              (audit.not_evaluated() > 0));
+
+        // The placer keeps the two locked parts and gives the same result.
+        CHECK(run({"--pcb-in", pcb, "--place", "all", "--place-only", "--place-report", report}, messages) ==
+              (c.audit_exit == kExitOk ? kExitOk : kExitDrcFailed));
+        for (const auto& f : audit.findings) CHECK_THAT(messages, ContainsSubstring(f.detail));
+    }
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Gap rules: the message names the rule that has no result", "[placement_rules]") {
+    const std::vector<Fp> parts{{"R1", 20, 20}, {"R2", 22.5, 20}};
+    for (const std::string& extra : {std::string(), std::string("(severity ignore)")}) {
+        const auto rep = check(parts, rule(kCy, "1mm", "", "good") +
+                                          rule(kCy, "0.2mm", "A.Orientation == 0 deg", "unreadable", extra));
+        REQUIRE(rep.violations.size() == 1);
+        CHECK(rep.violations[0].rule == "unreadable");
+        CHECK(rep.violations[0].detail ==
+              "HyperRoute cannot evaluate rule 'unreadable' in 1 case: the gap between the courtyards of 'R1' and "
+              "'R2' is 0.500 mm, KiCad can need 1.000 mm");
+        CHECK_FALSE(rep.legal);
+    }
+    const auto unreadable = [](const std::string& min, const std::string& extra = "") {
+        return rule(kCy, min, "A.Orientation == 0 deg", "unreadable", extra);
+    };
+    // The result is the same with and without the later rule, so the first rule is sufficient.
+    const auto same = check(parts, rule(kCy, "1mm", "", "good") + unreadable("2mm"));
+    REQUIRE(same.violations.size() == 1);
+    CHECK(same.violations[0].rule == "good");
+    CHECK(same.violations[0].kind == PlacementViolationKind::CourtyardGap);
+    // A later rule that applies removes the rule without a result.
+    CHECK(check(parts, unreadable("2mm") + rule(kCy, "0.2mm")).legal);
+    // An overlap.
+    const auto over = check({{"R1", 20, 20}, {"R2", 21, 20}}, rule(kCy, "1mm", "", "good") + unreadable("-1mm"));
+    REQUIRE(over.violations.size() == 1);
+    CHECK_THAT(over.violations[0].detail, ContainsSubstring("rule 'unreadable'") && ContainsSubstring("overlap"));
+}
+
+TEST_CASE("Gap rules: the table of the placer is small and keeps different fields apart", "[placement_rules][placer]") {
+    std::vector<Fp> parts;
+    for (int i = 0; i < 40; ++i) parts.push_back({"R" + std::to_string(i + 1), 4.0 + 5 * (i % 10), 4.0 + 5 * (i / 10)});
+    // Each part has its own class. All courtyards are on one side.
+    const auto rules = dru(rule(kCy, "1mm", "A.Reference != B.Reference"));
+    const auto table = PlacementRuleTable::build(extract_placement_board_from_text(pcb_text(parts)), rules);
+    REQUIRE(table);
+    CHECK(table->part_class(39) == 39);
+    CHECK(table->pair_entries() == 2 * 40 * 40);  // One entry for each pair and each side of the board.
+    CHECK(table->pair_values() == 2);             // A pair, and a part with itself.
+    CHECK(table->pair_gap_um(0, 39, false) == Approx(1000));
+    CHECK(table->pair_gap_um(39, 0, true) == Approx(1000));
+
+    const auto mpn = [](const std::string& v) { return "(property \"MPN\" \"" + v + "\" (at 0 0 0) (layer \"F.Fab\"))"; };
+    const auto fields = dru(rule(kCy, "1mm", "A.getField('MPN') == B.getField('MPN')"));
+    const auto board = placer_board(pcb_text({{"R1", 10, 10, mpn("X")}, {"R2", 20, 10, mpn("X")}, {"R3", 30, 10, mpn("Y")}}),
+                                    fields);
+    CHECK(placer_pair_gap_um(board, board.parts[0], board.parts[1], {}) == Approx(1000));
+    CHECK(placer_pair_gap_um(board, board.parts[0], board.parts[2], {}) == 250);
+    CHECK(placer_pair_gap_um(board, board.parts[2], board.parts[1], {}) == 250);
+}
+
+TEST_CASE("Gap rules: the closed loop and the layout reuse check the placed board", "[placement_rules][place_route_loop][reuse]") {
+    const auto pcb = read_kicad_pcb(pcb_text({{"R1", 10, 10, "", "F", 0, 2, 2, true}, {"R2", 12.5, 10, "", "F", 0, 2, 2, true},
+                                              {"R3", 20, 20}}, "", 30));
+    for (const bool warning : {false, true}) {
+        PlaceRouteLoopOptions opt;
+        opt.placement_mode = PlacementMode::All;
+        opt.max_rounds = 1;
+        opt.design_rules = dru(rule(kCy, "1mm", "", "gap", warning ? kWarn : ""));
+        const auto res = run_place_route_verify_loop(pcb, opt);
+        const std::string json = format_place_route_loop_json(res);
+        INFO(json);
+        REQUIRE(res.rounds.size() == 1);
+        CHECK(res.rounds[0].placement_legal == warning);
+        CHECK(res.rounds[0].placement_violations == (warning ? 0 : 1));
+        const auto& unmet = res.rounds[0].unmet;
+        CHECK(std::any_of(unmet.begin(), unmet.end(), [](const auto& u) {
+                  return u.detail.find("rule 'gap'") != std::string::npos;
+              }) == !warning);
+        CHECK_THAT(json, ContainsSubstring("\"spacing\":{\"gap_um\": 250") &&
+                             ContainsSubstring("\"board_rule_findings\": [\"rule 'gap'"));
+    }
+
+    const auto old = read_kicad_pcb_file(KR_SOURCE_DIR "/tests/fixtures/reuse-reference.kicad_pcb");
+    const auto target = read_kicad_pcb_file(KR_SOURCE_DIR "/tests/fixtures/reuse-target.kicad_pcb");
+    // J1 and J2 are locked, with a distance of 30 mm between their origins.
+    const std::string locked = "A.Reference == 'J1' && B.Reference == 'J2'";
+    const auto error = dru(rule(kCy, "40mm", locked, "far")), warn = dru(rule(kCy, "40mm", locked, "far", kWarn));
+    const auto refused = reuse_layout(old, target, ReuseVariant::Keep, {}, &error);
+    CHECK_FALSE(refused.ok());
+    CHECK_THAT(refused.error, ContainsSubstring("rule 'far'"));
+    CHECK(refused.pcb_text.empty());
+    CHECK(reuse_layout(old, target, ReuseVariant::Keep, {}, &warn).ok());
+}
+
+TEST_CASE("Gap rules: an edge rule is stronger than the assumed edge of a connector", "[placement_rules][placer]") {
+    const std::string text = pcb_text({{"J1", 15, 15}, {"R1", 20, 20}}, "", 30);
+    PlacerOptions opt;
+    CHECK(place_board(placer_board(text, {}), {}, opt).report.connectors.size() == 1);
+    const auto placed = place_board(placer_board(text, dru(rule(kPhys, "3mm", "B.Layer == 'Edge.Cuts'"))), {}, opt);
+    INFO(placed.report.to_json());
+    CHECK(placed.ok);
+    CHECK(placed.report.connectors.empty());
+    const Box j = placer_part_courtyard_world(placed.board.parts[0]);
+    CHECK(std::min({j.x0, -j.y1, 30000 - j.x1, 30000 + j.y0}) >= 3000);
+}
+
+TEST_CASE("Gap rules: an overlap on the side opposite to the footprint has a message", "[placement_rules][cli]") {
+    const auto dir = std::filesystem::temp_directory_path() / "kr_item332_sides";
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    const std::string both = "(fp_rect (start -1 -1) (end 1 1) (stroke (width 0.05) (type solid)) (fill no) (layer \"B.CrtYd\"))";
+    const std::string pcb = (dir / "b.kicad_pcb").string();
+    std::ofstream(pcb, std::ios::binary) << pcb_text({{"R1", 10, 10, both, "F", 0, 2, 2, true},
+                                                      {"R2", 11, 10, "", "B", 0, 2, 2, true}}, "", 30);
+    std::ostringstream out, err;
+    CHECK(run_cli({"--pcb-in", pcb, "--place", "all", "--place-only"}, out, err) == kExitDrcFailed);
+    CHECK_THAT(err.str(), ContainsSubstring("back courtyards of 'R1' and 'R2' overlap"));
     std::filesystem::remove_all(dir);
 }

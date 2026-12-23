@@ -342,17 +342,6 @@ void describe(const Node& node, const Query& q, const Classes& classes, std::str
     add(node.rhs);
 }
 
-void raise(PlacementGapLimit& to, const PlacementGapLimit& from) {
-    if (from.min_um > to.min_um) {
-        to.min_um = from.min_um;
-        to.min_rule = from.min_rule;
-    }
-    if (from.max_um > to.max_um) {
-        to.max_um = from.max_um;
-        to.max_rule = from.max_rule;
-    }
-}
-
 }  // namespace
 
 std::vector<KiCadPlacementRule> parse_placement_rules(std::string_view dru_text) {
@@ -390,21 +379,38 @@ std::vector<KiCadPlacementRule> parse_placement_rules(std::string_view dru_text)
 
 namespace {
 
+// One gap that a rule can need. The first limit of a check is certain. Each later limit is that of
+// a later rule without a result, which replaces the first one if it applies.
+struct Limit {
+    double um = 0.0;
+    int rule = -1;
+};
+using Limits = std::vector<Limit>;
+
 struct Evaluator {
     const std::vector<KiCadPlacementRule>& rules;
     Classes classes;
     double edge_half_um;
     std::vector<Node> conditions{};
 
+    Evaluator(const PlacementBoard& board, const KiCadDesignRules& design_rules)
+        : rules(design_rules.placement_rules), classes{design_rules}, edge_half_um(0.5 * board.edge_line_width_um) {
+        for (const auto& rule : rules) conditions.push_back(ConditionParser(rule.condition).parse());
+    }
+
     // The courtyard on the side of the footprint, or the one on the opposite side.
     static const PlacementCourtyard& courtyard(const PlacementPart& part, bool other_side) {
         return (part.side == PlacementSide::Back) != other_side ? part.back_courtyard : part.front_courtyard;
     }
 
-    // Later rules win. An unknown result can keep the earlier limit or use the new one.
-    PlacementGapLimit resolve(const Query& q, bool physical, double extra_um) const {
+    bool is_error(const Limit& limit) const {
+        return limit.rule < 0 || rules[static_cast<std::size_t>(limit.rule)].severity != "warning";
+    }
+
+    // Later rules win.
+    void resolve(const Query& q, bool physical, double extra_um, Limits& out) const {
         const double none = physical ? kOverlapPermitted : 0.0;
-        PlacementGapLimit out{none, none, -1, -1};
+        out.assign(1, {none, -1});
         for (std::size_t i = 0; i < rules.size(); ++i) {
             const auto& rule = rules[i];
             const auto& value = physical ? rule.physical_um : rule.courtyard_um;
@@ -421,72 +427,129 @@ struct Evaluator {
                 match = tri_and(match, layer_is(q.layer, rule.layer));
             }
             if (match == Tri::False) continue;
-            double limit = kOverlapPermitted;
-            if (!ignored && *value > 0.0) limit = std::max(0.0, *value + extra_um);
-            if (!ignored && *value == 0.0) limit = none;
-            const int id = static_cast<int>(i);
-            const bool sure = match == Tri::True;
-            if (sure || limit < out.min_um) {
-                out.min_um = limit;
-                out.min_rule = id;
-            }
-            if (sure || limit > out.max_um) {
-                out.max_um = limit;
-                out.max_rule = id;
-            }
+            Limit limit{kOverlapPermitted, static_cast<int>(i)};
+            if (!ignored && *value > 0.0) limit.um = std::max(0.0, *value + extra_um);
+            if (!ignored && *value == 0.0) limit.um = none;
+            if (match == Tri::True) out.clear();
+            out.push_back(limit);
         }
-        return out;
     }
 
-    PlacementGapLimit pair(const PlacementPart& a, bool other_a, const PlacementPart& b, bool other_b,
-                           bool back) const {
+    // Call `check(limits)` for each check that KiCad does for two courtyards on one side.
+    template <class Check>
+    void pair(const PlacementPart& a, bool other_a, const PlacementPart& b, bool other_b, bool back,
+              Limits& limits, const Check& check) const {
         const auto& cy_a = courtyard(a, other_a);
         const auto& cy_b = courtyard(b, other_b);
-        if (cy_a.empty() || cy_b.empty()) return {};
         const double slack = kKiCadCourtyardSlackUm;
         const Item fa{&a, Form::Footprint, back, other_a}, fb{&b, Form::Footprint, back, other_b};
-        PlacementGapLimit out = resolve({fa, fb, back ? "B.Cu" : "F.Cu"}, false, -2 * slack);
+        resolve({fa, fb, back ? "B.Cu" : "F.Cu"}, false, -2 * slack, limits);
+        check(limits);
         for (Form form_a : {Form::Footprint, Form::CourtyardLine}) {
             for (Form form_b : {Form::Footprint, Form::CourtyardLine}) {
                 const double extra = (form_a == Form::Footprint ? -slack : 0.5 * cy_a.line_width_um) +
                                      (form_b == Form::Footprint ? -slack : 0.5 * cy_b.line_width_um);
-                raise(out, resolve({{&a, form_a, back, other_a}, {&b, form_b, back, other_b},
-                                    back ? "B.CrtYd" : "F.CrtYd"}, true, extra));
+                resolve({{&a, form_a, back, other_a}, {&b, form_b, back, other_b}, back ? "B.CrtYd" : "F.CrtYd"},
+                        true, extra, limits);
+                check(limits);
             }
         }
-        return out;
     }
 
-    PlacementGapLimit edge(const PlacementPart& part, bool other_side, bool back) const {
-        PlacementGapLimit out{kOverlapPermitted, kOverlapPermitted, -1, -1};
-        if (courtyard(part, other_side).empty()) return out;
+    template <class Check>
+    void edge(const PlacementPart& part, bool other_side, bool back, Limits& limits, const Check& check) const {
         for (Form form : {Form::Footprint, Form::CourtyardLine}) {
             const double extra = edge_half_um + (form == Form::Footprint
                 ? -kKiCadCourtyardSlackUm : 0.5 * courtyard(part, other_side).line_width_um);
-            raise(out, resolve({{&part, form, back, other_side}, {}, back ? "B.CrtYd" : "F.CrtYd"}, true, extra));
+            resolve({{&part, form, back, other_side}, {}, back ? "B.CrtYd" : "F.CrtYd"}, true, extra, limits);
+            check(limits);
         }
-        return out;
     }
 };
 
+// The result of one check in KiCad if this limit applies.
+enum class Outcome { Pass, Warning, Error };
+
+void add_hit(std::vector<PlacementRuleHit>& hits, const PlacementRuleHit& hit) {
+    const auto same = std::find_if(hits.begin(), hits.end(), [&](const auto& h) { return h.rule == hit.rule; });
+    if (same == hits.end()) {
+        hits.push_back(hit);
+    } else if (hit.evaluated != same->evaluated ? hit.evaluated : hit.limit_um > same->limit_um) {
+        *same = hit;  // A rule that the gap breaks is more important than one without a result.
+    }
+}
+
 }  // namespace
+
+struct PlacementRuleChecker::Impl {
+    const PlacementBoard& board;
+    Evaluator eval;
+
+    void compare(const Limits& limits, double gap_um, bool overlap, std::vector<PlacementRuleHit>& hits) const {
+        const auto outcome = [&](const Limit& limit) {
+            const bool broken = overlap ? limit.um >= 0.0 : limit.um > 0.0 && gap_um < limit.um - 1e-3;
+            return !broken ? Outcome::Pass : eval.is_error(limit) ? Outcome::Error : Outcome::Warning;
+        };
+        const Outcome certain = outcome(limits.front());
+        bool changes = false;
+        for (std::size_t i = 1; i < limits.size(); ++i) {
+            if (outcome(limits[i]) == certain) continue;
+            changes = true;
+            add_hit(hits, {limits[i].rule, std::max(limits[i].um, limits.front().um), false});
+        }
+        if (!changes && certain != Outcome::Pass) add_hit(hits, {limits.front().rule, limits.front().um, true});
+    }
+};
+
+PlacementRuleChecker::PlacementRuleChecker(const PlacementBoard& board, const KiCadDesignRules& rules)
+    : impl_(new Impl{board, Evaluator(board, rules)}) {
+    double line = 0.0;
+    for (const auto& part : board.parts) {
+        line = std::max({line, part.front_courtyard.line_width_um, part.back_courtyard.line_width_um});
+    }
+    for (const auto& rule : rules.placement_rules) {
+        reach_um_ = std::max({reach_um_, rule.courtyard_um.value_or(0.0), rule.physical_um.value_or(0.0)});
+    }
+    if (reach_um_ > 0.0) reach_um_ += line + impl_->eval.edge_half_um;
+}
+PlacementRuleChecker::~PlacementRuleChecker() = default;
+
+std::vector<PlacementRuleHit> PlacementRuleChecker::pair(std::size_t part_a, std::size_t part_b, bool back,
+                                                         double gap_um, bool overlap) const {
+    const auto& a = impl_->board.parts[part_a];
+    const auto& b = impl_->board.parts[part_b];
+    std::vector<PlacementRuleHit> hits;
+    Limits limits;
+    impl_->eval.pair(a, (a.side == PlacementSide::Back) != back, b, (b.side == PlacementSide::Back) != back, back,
+                     limits, [&](const Limits& l) { impl_->compare(l, gap_um, overlap, hits); });
+    return hits;
+}
+
+std::vector<PlacementRuleHit> PlacementRuleChecker::edge(std::size_t part, bool back, double gap_um) const {
+    const auto& p = impl_->board.parts[part];
+    std::vector<PlacementRuleHit> hits;
+    Limits limits;
+    impl_->eval.edge(p, (p.side == PlacementSide::Back) != back, back, limits,
+                     [&](const Limits& l) { impl_->compare(l, gap_um, false, hits); });
+    return hits;
+}
 
 std::shared_ptr<const PlacementRuleTable> PlacementRuleTable::build(const PlacementBoard& board,
                                                                     const KiCadDesignRules& rules) {
     if (rules.placement_rules.empty()) return nullptr;
     auto table = std::make_shared<PlacementRuleTable>();
     table->rules_ = rules.placement_rules;
-    Evaluator eval{table->rules_, {rules}, 0.5 * board.edge_line_width_um};
-    for (const auto& rule : table->rules_) eval.conditions.push_back(ConditionParser(rule.condition).parse());
+    const Evaluator eval(board, rules);
 
     std::map<std::string, int> known;
     std::vector<const PlacementPart*> sample;
     for (const auto& part : board.parts) {
-        std::string text;
-        for (int k = 0; k < 8; ++k) {
-            const Item item{&part, (k & 1) ? Form::CourtyardLine : Form::Footprint, (k & 2) != 0, (k & 4) != 0};
-            const auto& cy = Evaluator::courtyard(part, item.other_side);
-            text += cy.empty() ? "|none" : "|" + std::to_string(cy.line_width_um) + ":";
+        const auto& cy = Evaluator::courtyard(part, false);
+        std::string text = cy.empty() ? "none" : std::to_string(cy.line_width_um);
+        // The placer can move a part to the other side with its courtyard.
+        for (int k = 0; k < 4; ++k) {
+            const Item item{&part, (k & 1) ? Form::CourtyardLine : Form::Footprint, (k & 2) != 0, false};
+            text += '|';
             for (const auto& node : eval.conditions) describe(node, {item, item, item.layer()}, eval.classes, text);
         }
         const auto [it, added] = known.emplace(std::move(text), static_cast<int>(sample.size()));
@@ -497,47 +560,48 @@ std::shared_ptr<const PlacementRuleTable> PlacementRuleTable::build(const Placem
     const std::size_t n = sample.size();
     table->classes_ = n;
     table->class_widest_.assign(n, 0.0);
-    for (int k = 0; k < 8; ++k) {
-        const bool back = (k & 4) != 0, other_a = (k & 2) != 0, other_b = (k & 1) != 0;
-        auto& pairs = table->pairs_[static_cast<std::size_t>(k)];
-        pairs.reserve(n * n);
+    std::map<PairGap, std::uint32_t> values;
+    Limits limits;
+    for (const bool back : {false, true}) {
+        const std::size_t side = back ? 1 : 0;
+        auto& pairs = table->pairs_[side];
+        pairs.resize(n * n);
         for (std::size_t a = 0; a < n; ++a) {
-            for (std::size_t b = 0; b < n; ++b) {
-                pairs.push_back(eval.pair(*sample[a], other_a, *sample[b], other_b, back));
+            const bool no_courtyard = Evaluator::courtyard(*sample[a], false).empty();
+            // The rules are the same for the two orders of a pair.
+            for (std::size_t b = a; b < n; ++b) {
+                PairGap gap;
+                if (!no_courtyard && !Evaluator::courtyard(*sample[b], false).empty()) {
+                    gap = {kOverlapPermitted, -1, true};
+                    eval.pair(*sample[a], false, *sample[b], false, back, limits, [&](const Limits& checks) {
+                        for (const auto& limit : checks) {
+                            if (limit.um > gap.gap_um) {
+                                gap.gap_um = limit.um;
+                                gap.rule = limit.rule;
+                            }
+                            if (limit.um >= 0.0 && eval.is_error(limit)) gap.overlap_is_no_error = false;
+                        }
+                    });
+                    if (gap.gap_um > 0.0) gap.gap_um += 2 * kKiCadCourtyardSlackUm;
+                }
+                const auto [it, added] = values.emplace(gap, static_cast<std::uint32_t>(table->values_.size()));
+                if (added) table->values_.push_back(gap);
+                pairs[a * n + b] = pairs[b * n + a] = it->second;
+                for (const std::size_t c : {a, b}) {
+                    table->class_widest_[c] = std::max(table->class_widest_[c], gap.gap_um);
+                }
             }
-            if (!other_b) table->edges_[static_cast<std::size_t>(k >> 1)].push_back(eval.edge(*sample[a], other_a, back));
+            double edge = 0.0;
+            if (!no_courtyard) {
+                eval.edge(*sample[a], false, back, limits, [&](const Limits& checks) {
+                    for (const auto& limit : checks) edge = std::max(edge, limit.um);
+                });
+            }
+            table->edges_[side].push_back(edge > 0.0 ? edge + kKiCadCourtyardSlackUm : 0.0);
         }
     }
-    for (std::size_t a = 0; a < n; ++a) {
-        for (std::size_t b = 0; b < n; ++b) {
-            for (bool back : {false, true}) {
-                table->class_widest_[a] = std::max(
-                    table->class_widest_[a], table->pair_gap_um(static_cast<int>(a), static_cast<int>(b), back));
-            }
-        }
-        table->widest_ = std::max(table->widest_, table->class_widest_[a]);
-    }
+    for (const double gap : table->class_widest_) table->widest_ = std::max(table->widest_, gap);
     return table;
-}
-
-const PlacementGapLimit& PlacementRuleTable::pair(int class_a, int class_b, bool back,
-                                                  bool other_a, bool other_b) const {
-    const std::size_t k = (back ? 4u : 0u) + (other_a ? 2u : 0u) + (other_b ? 1u : 0u);
-    return pairs_[k][static_cast<std::size_t>(class_a) * classes_ + static_cast<std::size_t>(class_b)];
-}
-
-const PlacementGapLimit& PlacementRuleTable::edge(int cls, bool back, bool other_side) const {
-    return edges_[(back ? 2u : 0u) + (other_side ? 1u : 0u)][static_cast<std::size_t>(cls)];
-}
-
-double PlacementRuleTable::pair_gap_um(int class_a, int class_b, bool back) const {
-    const double limit = pair(class_a, class_b, back).max_um;
-    return limit > 0.0 ? limit + 2 * kKiCadCourtyardSlackUm : limit;
-}
-
-double PlacementRuleTable::edge_gap_um(int cls, bool back) const {
-    const double limit = edge(cls, back).max_um;
-    return limit > 0.0 ? limit + kKiCadCourtyardSlackUm : 0.0;
 }
 
 }  // namespace kr

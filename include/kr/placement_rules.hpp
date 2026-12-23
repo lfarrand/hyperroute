@@ -5,6 +5,9 @@
 // KiCad custom rules for the gap between two parts and between a part and the board edge
 // (plan item 332): courtyard_clearance and physical_clearance. KiCad 10.0.9 is the reference.
 
+#include <compare>
+#include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -22,15 +25,7 @@ std::vector<KiCadPlacementRule> parse_placement_rules(std::string_view dru_text)
 // KiCad reduces each courtyard by this distance before it measures.
 inline constexpr double kKiCadCourtyardSlackUm = 5.0;
 
-// The gap that KiCad needs. A condition without a result gives two limits: the smallest and the
-// largest that are possible. A negative limit permits an overlap.
-struct PlacementGapLimit {
-    double min_um = 0.0;
-    double max_um = 0.0;
-    int min_rule = -1;  // index in PlacementRuleTable::rules(), or -1 if no rule applies
-    int max_rule = -1;
-};
-
+// The gaps that the placer keeps. For each pair of parts it is the largest gap that a rule can need.
 class PlacementRuleTable {
 public:
     // Return null if the board has no gap rule.
@@ -38,30 +33,76 @@ public:
                                                            const KiCadDesignRules& rules);
 
     const std::vector<KiCadPlacementRule>& rules() const { return rules_; }
-    // Parts with the same class have the same limits. The index is that of PlacementBoard::parts.
+    // Parts with the same class have the same gaps. The index is that of PlacementBoard::parts.
     int part_class(std::size_t part) const { return part_class_[part]; }
 
-    // Distance between two courtyards on one side of the board.
-    // A footprint can also have a courtyard on the side opposite to it (`other`).
-    const PlacementGapLimit& pair(int class_a, int class_b, bool back,
-                                  bool other_a = false, bool other_b = false) const;
-    // Distance between a courtyard and the center of the Edge.Cuts line.
-    const PlacementGapLimit& edge(int cls, bool back, bool other_side = false) const;
-
-    // Limits for the search. They include the slack, so that the gap also obeys the nominal rule.
-    double pair_gap_um(int class_a, int class_b, bool back) const;
-    double edge_gap_um(int cls, bool back) const;
+    // Gap between two courtyards on one side of the board. It includes the slack, so that it also
+    // obeys the nominal rule. A negative value permits an overlap.
+    double pair_gap_um(int class_a, int class_b, bool back) const { return pair(class_a, class_b, back).gap_um; }
+    // The rule that needs this gap: an index in rules(), or -1.
+    int pair_rule(int class_a, int class_b, bool back) const { return pair(class_a, class_b, back).rule; }
+    // True if KiCad gives no error for an overlap: a rule permits it or makes it a warning.
+    bool overlap_is_no_error(int class_a, int class_b, bool back) const {
+        return pair(class_a, class_b, back).overlap_is_no_error;
+    }
+    // Distance between a courtyard and the center of the Edge.Cuts line. 0 = no rule.
+    double edge_gap_um(int cls, bool back) const { return edges_[back ? 1 : 0][static_cast<std::size_t>(cls)]; }
     double widest_gap_um(int cls) const { return class_widest_[static_cast<std::size_t>(cls)]; }  // largest pair gap of this class with each other class
     double widest_gap_um() const { return widest_; }
 
+    // Memory of the table: the entries for the pairs, and the different values that they use.
+    std::size_t pair_entries() const { return pairs_[0].size() + pairs_[1].size(); }
+    std::size_t pair_values() const { return values_.size(); }
+
 private:
+    struct PairGap {
+        double gap_um = 0.0;
+        int rule = -1;
+        bool overlap_is_no_error = false;
+        auto operator<=>(const PairGap&) const = default;
+    };
+    const PairGap& pair(int class_a, int class_b, bool back) const {
+        return values_[pairs_[back ? 1 : 0][static_cast<std::size_t>(class_a) * classes_ +
+                                            static_cast<std::size_t>(class_b)]];
+    }
+
     std::vector<KiCadPlacementRule> rules_;
     std::vector<int> part_class_;
     std::size_t classes_ = 0;
-    std::vector<PlacementGapLimit> pairs_[8];  // back, other_a, other_b
-    std::vector<PlacementGapLimit> edges_[4];  // back, other_side
+    std::vector<PairGap> values_;
+    std::vector<std::uint32_t> pairs_[2];  // front, back: index in values_ for each pair of classes
+    std::vector<double> edges_[2];
     std::vector<double> class_widest_;
     double widest_ = 0.0;
+};
+
+// A rule that a gap breaks, or a rule without a result that can change what KiCad reports.
+struct PlacementRuleHit {
+    int rule = -1;          // index in KiCadDesignRules::placement_rules; -1: an overlap without a rule
+    double limit_um = 0.0;  // the gap that KiCad needs, less the slack
+    bool evaluated = true;
+};
+
+// Compare one measured gap with each check that KiCad does for the two items. KiCad compares the two
+// courtyards with courtyard_clearance, and each footprint and each courtyard line with
+// physical_clearance. Each check has its own rule and its own severity.
+// `board` and `rules` must stay valid.
+class PlacementRuleChecker {
+public:
+    PlacementRuleChecker(const PlacementBoard& board, const KiCadDesignRules& rules);
+    ~PlacementRuleChecker();
+
+    // No rule can need a gap that is larger than this.
+    double reach_um() const { return reach_um_; }
+    // `back` is the side of the two courtyards. Each rule has one hit at most.
+    std::vector<PlacementRuleHit> pair(std::size_t part_a, std::size_t part_b, bool back, double gap_um,
+                                       bool overlap) const;
+    std::vector<PlacementRuleHit> edge(std::size_t part, bool back, double gap_um) const;
+
+private:
+    struct Impl;
+    std::unique_ptr<const Impl> impl_;
+    double reach_um_ = 0.0;
 };
 
 }  // namespace kr

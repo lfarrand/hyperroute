@@ -393,7 +393,8 @@ struct PlacerLegalityReport {
 
 // Gap that the search and the final check need between the courtyards of two parts: the larger of
 // the option and the board rule. Two locked parts need no gap here. check_placement_legality()
-// compares them with the board rule. A negative value permits an overlap.
+// compares them with the board rule. A negative value permits an overlap: for two locked parts, KiCad
+// gives no error for it.
 double placer_pair_gap_um(const PlacerBoard& board, const PlacerPart& a, const PlacerPart& b,
                           const PlacerOptions& options);
 // Distance that a board rule needs between a courtyard and the board edge or a cutout. 0 = no rule.

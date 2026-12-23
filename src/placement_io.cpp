@@ -1839,44 +1839,47 @@ std::string mm_text(double um) {
 class GapRuleCheck {
 public:
     GapRuleCheck(const PlacementBoard& board, const KiCadDesignRules* rules, PlacementLegalityReport& report)
-        : board_(board), report_(report), table_(rules ? PlacementRuleTable::build(board, *rules) : nullptr) {}
+        : board_(board), report_(report) {
+        if (rules == nullptr || rules->placement_rules.empty()) return;
+        rules_ = &rules->placement_rules;
+        checker_.emplace(board, *rules);
+    }
 
     // Return true if the pair needs no further overlap check.
     bool pair(std::size_t a, std::size_t b, bool back) {
-        if (!table_) return false;
+        if (!checker_) return false;
         const auto& pa = board_.parts[a];
         const auto& pb = board_.parts[b];
         const auto& ca = back ? pa.back_courtyard : pa.front_courtyard;
         const auto& cb = back ? pb.back_courtyard : pb.front_courtyard;
-        const auto& limit = table_->pair(table_->part_class(a), table_->part_class(b), back,
-                                         (pa.side == PlacementSide::Back) != back,
-                                         (pb.side == PlacementSide::Back) != back);
-        if (limit.max_um < 0.0) return true;
-        const bool overlap = courtyards_overlap(ca, cb);
-        if (overlap && limit.min_um >= 0.0) return false;
-        const std::string who = "courtyards of '" + pa.reference + "' and '" + pb.reference + "'";
-        if (overlap) {
-            unknown(limit.min_rule >= 0 ? limit.min_rule : limit.max_rule, pa, &pb, back, who + " overlap");
-            return true;
-        }
-        if (limit.max_um == 0.0) return true;
-        const Box near = ca.bbox_um.inflated(limit.max_um);
+        const Box near = ca.bbox_um.inflated(checker_->reach_um());
         if (near.x1 < cb.bbox_um.x0 || near.x0 > cb.bbox_um.x1 || near.y1 < cb.bbox_um.y0 ||
             near.y0 > cb.bbox_um.y1) return true;
-        measure(PlacementViolationKind::CourtyardGap, limit, courtyard_distance(ca, cb),
-                2 * kKiCadCourtyardSlackUm, pa, &pb, back, "the gap between the " + who);
-        return true;
+        const bool overlap = courtyards_overlap(ca, cb);
+        if (!overlap && checker_->reach_um() <= 0.0) return true;
+        const double gap = overlap ? 0.0 : courtyard_distance(ca, cb);
+        const std::string who = "courtyards of '" + pa.reference + "' and '" + pb.reference + "'";
+        bool without_rule = false;
+        for (const auto& hit : checker_->pair(a, b, back, gap, overlap)) {
+            if (hit.rule < 0) {
+                without_rule = true;
+                continue;
+            }
+            report(overlap ? PlacementViolationKind::CourtyardOverlap : PlacementViolationKind::CourtyardGap, hit, pa, &pb,
+                   back, overlap ? std::string(back ? "back " : "front ") + who + " overlap"
+                                 : gap_text("the gap between the " + who, gap, hit, 2 * kKiCadCourtyardSlackUm));
+        }
+        return !without_rule;
     }
 
     void edges() {
-        if (!table_) return;
-        for (std::size_t i = 0; i < board_.parts.size(); ++i) {
+        if (!checker_) return;
+        for (std::size_t i = 0; i < board_.parts.size() && checker_->reach_um() > 0.0; ++i) {
             const auto& part = board_.parts[i];
             for (const bool back : {false, true}) {
                 const auto& cy = back ? part.back_courtyard : part.front_courtyard;
-                const auto& limit = table_->edge(table_->part_class(i), back,
-                                                 (part.side == PlacementSide::Back) != back);
-                if (cy.empty() || limit.max_um <= 0.0) continue;
+                // A gap of 0 breaks each rule, so this finds the rules for the part before it measures.
+                if (cy.empty() || checker_->edge(i, back, 0.0).empty()) continue;
                 double gap = std::numeric_limits<double>::infinity();
                 const auto ring = [&](const std::vector<Vec2>& pts) {
                     for (std::size_t k = 0; k < pts.size(); ++k) {
@@ -1889,18 +1892,21 @@ public:
                     if (cut.kind == Shape::Kind::Polygon) ring(cut.pts);
                     else gap = std::min(gap, courtyard_distance(cy, cut));
                 }
-                measure(PlacementViolationKind::EdgeGap, limit, gap, kKiCadCourtyardSlackUm, part, nullptr, back,
-                        "the gap between the courtyard of '" + part.reference + "' and the board edge");
+                for (const auto& hit : checker_->edge(i, back, gap)) {
+                    report(PlacementViolationKind::EdgeGap, hit, part, nullptr, back,
+                           gap_text("the gap between the courtyard of '" + part.reference + "' and the board edge",
+                                    gap, hit, kKiCadCourtyardSlackUm));
+                }
             }
         }
-        for (const auto& rule : table_->rules()) {
+        for (const auto& rule : *rules_) {
             if (!rule.problem.empty()) {
                 add(PlacementViolationKind::RuleNotEvaluated, rule.name, "", {}, nullptr,
                     "rule '" + rule.name + "' was not checked: " + rule.problem);
             }
         }
         for (const auto& [id, found] : unknown_) {
-            const auto& name = table_->rules()[static_cast<std::size_t>(id)].name;
+            const auto& name = (*rules_)[static_cast<std::size_t>(id)].name;
             add(PlacementViolationKind::RuleNotEvaluated, name, found.side, *found.a, found.b,
                 "HyperRoute cannot evaluate rule '" + name + "' in " + std::to_string(found.count) +
                     (found.count == 1 ? " case: " : " cases. The first case: ") + found.text);
@@ -1917,9 +1923,14 @@ private:
     };
     const PlacementBoard& board_;
     PlacementLegalityReport& report_;
-    std::shared_ptr<const PlacementRuleTable> table_;
+    const std::vector<KiCadPlacementRule>* rules_ = nullptr;
+    std::optional<PlacementRuleChecker> checker_;
     std::map<int, Unknown> unknown_;  // one message for each rule
 
+    static std::string gap_text(const std::string& what, double gap, const PlacementRuleHit& hit, double slack) {
+        return what + " is " + mm_text(gap) + (hit.evaluated ? ", the rule needs " : ", KiCad can need ") +
+               mm_text(hit.limit_um + slack);
+    }
     void add(PlacementViolationKind kind, const std::string& rule, const std::string& side,
              const PlacementPart& a, const PlacementPart* b, std::string text,
              const std::string& severity = "error") {
@@ -1927,18 +1938,15 @@ private:
         report_.violations.push_back({kind, a.reference, a.uuid, b ? b->reference : "", b ? b->uuid : "",
                                       side, std::move(text), rule, severity});
     }
-    void unknown(int rule, const PlacementPart& a, const PlacementPart* b, bool back, const std::string& text) {
-        auto& entry = unknown_[rule];
-        if (entry.count++ == 0) entry = {1, &a, b, back ? "back" : "front", text};
-    }
-    void measure(PlacementViolationKind kind, const PlacementGapLimit& limit, double gap, double slack,
-                 const PlacementPart& a, const PlacementPart* b, bool back, const std::string& what) {
-        const bool sure = gap < limit.min_um - 1e-3;
-        if (!sure && gap >= limit.max_um - 1e-3) return;
-        const auto text = [&](double um) { return what + " is " + mm_text(gap) + ", the rule needs " + mm_text(um + slack); };
-        if (!sure) return unknown(limit.max_rule, a, b, back, text(limit.max_um));
-        const auto& rule = table_->rules()[static_cast<std::size_t>(limit.min_rule)];
-        add(kind, rule.name, back ? "back" : "front", a, b, "rule '" + rule.name + "': " + text(limit.min_um),
+    void report(PlacementViolationKind kind, const PlacementRuleHit& hit, const PlacementPart& a,
+                const PlacementPart* b, bool back, const std::string& text) {
+        if (!hit.evaluated) {
+            auto& entry = unknown_[hit.rule];
+            if (entry.count++ == 0) entry = {1, &a, b, back ? "back" : "front", text};
+            return;
+        }
+        const auto& rule = (*rules_)[static_cast<std::size_t>(hit.rule)];
+        add(kind, rule.name, back ? "back" : "front", a, b, "rule '" + rule.name + "': " + text,
             rule.severity == "warning" ? "warning" : "error");
     }
 };
@@ -2069,6 +2077,17 @@ PlacementLegalityReport check_placement_legality(const PlacementBoard& board, co
     gaps.edges();
 
     return report;
+}
+
+const PlacementLegalityViolation* PlacementLegalityReport::first_error() const {
+    const auto it = std::find_if(violations.begin(), violations.end(),
+                                 [](const auto& v) { return v.severity != "warning"; });
+    return it == violations.end() ? nullptr : &*it;
+}
+
+int PlacementLegalityReport::error_count() const {
+    return static_cast<int>(std::count_if(violations.begin(), violations.end(),
+                                          [](const auto& v) { return v.severity != "warning"; }));
 }
 
 std::string PlacementLegalityReport::to_json() const {

@@ -274,6 +274,9 @@ struct PlacementLegalityReport {
     bool legal = true;
     std::vector<PlacementLegalityViolation> violations;
 
+    // A violation of a rule with `severity warning` is not an error.
+    const PlacementLegalityViolation* first_error() const;  // null if there is none
+    int error_count() const;
     std::string to_json() const;
 };
 

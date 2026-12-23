@@ -351,8 +351,8 @@ LayoutReuseResult reuse_layout(const KiCadPcb& reference, const KiCadPcb& target
         return result;
     }
     const auto native = check_placement_legality(placed, rules);
-    if (!native.legal) {
-        result.error = native.violations.front().part_ref + ": " + native.violations.front().detail;
+    if (const auto* found = native.first_error()) {
+        result.error = found->part_ref + ": " + found->detail;
         return result;
     }
     if (!floorplan.empty()) result.floorplan_rules = check_floorplan_rules(pcb, floorplan, rules);
