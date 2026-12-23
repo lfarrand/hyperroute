@@ -287,7 +287,8 @@ TEST_CASE("A rule without a usable part is not checked", "[floorplan_check]") {
         CHECK(r.state == State::NotChecked);
         CHECK_FALSE(r.measured);
         CHECK_THAT(r.reason, ContainsSubstring(reason));
-        CHECK(report.ok());
+        CHECK_FALSE(report.ok());  // A hard rule without a result is not a pass.
+        CHECK_FALSE(report.hard_rule_broken());
         CHECK(r.hard == (rule != "blocks[0].preferred_side"));
     }
     // Without an outline, only the rules that need it have no result.
@@ -318,6 +319,7 @@ TEST_CASE("A rule without a limit is not hard and is not met", "[floorplan_check
     CHECK(report.count(State::Met) == 2);
     CHECK(report.count(State::NotChecked) == 8);
     CHECK(report.count_hard(State::NotChecked) == 0);
+    CHECK(report.ok());
     CHECK(report.count(State::Met) + report.count(State::NotMet) + report.count(State::NotChecked) ==
           static_cast<int>(report.rules.size()));
 }
@@ -503,6 +505,75 @@ TEST_CASE("cli: --check-floorplan has an exit code for each result", "[cli][floo
     CHECK(slurp(board) == board_text({{"U1", 20, 15}, {"C1", 10, 10, 0, false, true}}));
     CHECK(cli({"--pcb-in", board, "--check-floorplan", d.at("missing.json")}).code == kExitError);
     CHECK(cli({"--pcb-in", d.at("missing.kicad_pcb"), "--check-floorplan", rules}).code == kExitError);
+}
+
+TEST_CASE("cli: a hard rule without a result is not a pass and does not stop a placement", "[cli][floorplan_check]") {
+    TempDir d;
+    const TestPart anchor{"U1", 20, 15, 0, false, true};
+    const auto one = d.file("one.kicad_pcb", board_text({anchor, {"C1", 10, 10, 0, false, true}}));
+    const auto two = d.file("two.kicad_pcb", board_text({anchor, {"D1", 10, 10, 0, false, true}, {"D1", 10, 20, 0, false, true}}));
+    const auto parsed = [](const std::string& text) {
+        detail::JsonValue json;
+        std::string error;
+        INFO(text << error);
+        REQUIRE(detail::StrictJsonParser(text).parse(json, error));
+        return json;
+    };
+    struct Case {
+        const char* name;
+        std::string board, body;
+        int checked;           // exit code of --check-floorplan
+        bool ok, broken;       // floorplan_rules.ok, and a hard rule that is not met
+        bool refused = false;  // The placement refuses the file before it starts.
+    };
+    const std::string unknown = R"({"ref": "X9", "fixed_point_mm": [1, 1]})";
+    const std::string wrong = R"({"ref": "C1", "fixed_point_mm": [11, -10]})";
+    const std::vector<Case> cases = {
+        {"unknown part", one, "\"part_rules\": [" + unknown + "]", kExitPartial, false, false},
+        {"shared reference", two, R"("part_rules": [{"ref": "D1", "fixed_point_mm": [10, -10]}])", kExitPartial, false, false},
+        {"empty glob", one, R"("blocks": [{"name": "b", "ref_globs": ["Q*"]}])", kExitPartial, false, false, true},
+        {"block without parts", one, R"("blocks": [{"name": "b"}])", kExitPartial, false, false},
+        {"not met and not checked", one, "\"part_rules\": [" + unknown + ", " + wrong + "]", kExitDrcFailed, false, true},
+        {"soft rules only", one, R"("blocks": [{"name": "b", "refs": ["C1"], "preferred_side": "back"}, {"name": "u", "refs": ["U1"]}],
+          "adjacency": [{"block_a": "b", "block_b": "u"}])", kExitOk, true, false},
+    };
+    for (const auto& c : cases) {
+        CAPTURE(c.name);
+        const auto rules = d.file("rules.json", "{\"schema_version\": 1, " + c.body + "}");
+        const auto checked = cli({"--pcb-in", c.board, "--check-floorplan", rules});
+        CHECK(checked.code == c.checked);
+        const auto result = parsed(checked.out).obj_val.at("floorplan_rules");
+        CHECK(result.obj_val.at("ok").bool_val == c.ok);
+        CHECK((result.obj_val.at("hard_not_met").num_val > 0) == c.broken);
+        if (c.name == std::string("soft rules only")) {
+            CHECK(result.obj_val.at("not_met").num_val == 1);
+            CHECK(result.obj_val.at("not_checked").num_val == 1);
+        }
+
+        const std::vector<std::vector<std::string>> runs = {
+            {"--place", "missing", "--place-only"}, {"--place", "missing", "--place-rounds", "1"}, {"--reuse-layout", c.board}};
+        for (const auto& mode : runs) {
+            CAPTURE(mode.front(), mode.back());
+            std::vector<std::string> args = {"--pcb-in", c.board, "--place-report", d.at("report.json")};
+            args.insert(args.end(), mode.begin(), mode.end());
+            const auto plain = cli(args);  // Item 352: a shared reference stops this run also without a file.
+            fs::remove(d.at("report.json"));
+            args.insert(args.end(), {"--floorplan", rules});
+            const auto ruled = cli(args);
+            CAPTURE(plain.code, ruled.err);
+            CHECK(ruled.code == (c.refused ? kExitError : c.broken ? kExitDrcFailed : plain.code));
+            if (c.refused || plain.code == kExitError) continue;
+            const auto report = parsed(slurp(d.at("report.json"))).obj_val;
+            CHECK(report.at("floorplan_rules").obj_val.at("ok").bool_val == c.ok);
+            if (mode.back() == "--place-only")
+                CHECK(report.at("ok").bool_val == (ruled.code == kExitOk));
+        }
+        if (c.board == one) {
+            CHECK(cli({"--pcb-in", one, "--place", "missing", "--place-only"}).code == kExitOk);
+            CHECK(cli({"--pcb-in", one, "--place", "missing", "--place-rounds", "1"}).code == kExitOk);
+            CHECK(cli({"--pcb-in", one, "--reuse-layout", one}).code == kExitOk);
+        }
+    }
 }
 
 TEST_CASE("The loop and the layout reuse report the rules of the user", "[floorplan_check]") {

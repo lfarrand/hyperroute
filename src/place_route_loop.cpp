@@ -2432,7 +2432,7 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
     }
     // A legal placement that breaks a hard rule is not a good result. The board is still written.
     const auto& floorplan_rules = res.placer.report.floorplan_rules;
-    if (!floorplan_rules.ok()) {
+    if (floorplan_rules.hard_rule_broken()) {
         if (res.ok) {
             res.error = "hard floorplan rules that are not met: " +
                         std::to_string(floorplan_rules.count_hard(FloorplanRuleState::NotMet));
@@ -3194,7 +3194,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
                 {unmet_requirement_kind_name(UnmetRequirementKind::Floorplan), r.subject,
                  r.rule + ": " + r.reason, actual, limit, actual - limit, r.unit});
         }
-        if (!res.floorplan_rules.ok()) {
+        if (res.floorplan_rules.hard_rule_broken()) {
             res.verdict = LoopVerdict::Uncorrectable;
             res.recommended_exit_code = 1;
         }

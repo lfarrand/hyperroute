@@ -16293,6 +16293,7 @@ On the USB-C test board, C1 is 1.751 mm from pin 1 of U1. The 0.01 mm rule gives
 - **Exit codes.** The check includes only the rules in the file of the user. It never includes an inferred block.
   If a hard rule is `not_met`, `--place` writes the board, sets `ok` to false and gives exit code 3. A soft rule does not change the exit code.
   A hard rule that is `not_checked` gives a message from `--place` and exit code 2 from `--check-floorplan`. Thus a run that works today does not stop for a rule without a result.
+  `floorplan_rules.ok` is true only if all hard rules are `met`, because a rule without a result is not a pass.
 - **What is hard.** Part rules, connector edges and angles, fences, `keep_away` with `hard`, channel arrays with the mode `hard`, and `intent` limits.
   Target boxes, preferred sides, adjacency distances and array origins are soft. A rule without a limit is `not_checked` and is not hard.
 - **No result.** An unknown part, a reference that two parts share (item 352), an unknown pin, or a selector without parts gives `not_checked` and the reason.

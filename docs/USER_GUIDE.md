@@ -663,6 +663,9 @@ The command returns the first exit code that applies.
 `--place`, `--floorplan` and `--reuse-layout` make the same check on the new board. The report has the
 result in `floorplan_rules`. If a hard rule is `not_met`, the command writes the board and returns exit
 code 3. If a hard rule is `not_checked`, it gives a message and keeps its exit code.
+In the JSON, `floorplan_rules.ok` is `true` only if all hard rules are `met`. It is `false` if a hard rule is
+`not_met` or `not_checked`. The `ok` field at the top of the `--place-only` report gives the result of the
+run, so a `not_checked` rule does not change it.
 The check does not include the blocks that HyperRoute infers. `legality` in the report of `--place-only`
 tells you if the placement is legal. A legal placement can break a rule.
 
@@ -670,7 +673,7 @@ tells you if the placement is legal. A legal placement can break a rule.
 |------------------|---------|--------------------------|------|
 | `part_rules[].fixed_point_mm` | `fixed_point` | Distance from the part origin to the point, 0.05 mm maximum. | Yes |
 | `part_rules[].board_edge` | `board_edge` | Distance from the courtyard to that side of the board bounds, `edge_margin_mm` maximum. | Yes |
-| `part_rules[].max_distance_mm` | `max_distance` | Distance from the part origin to the nearest pad that `attach_to_pin` names, or to the origin of `attach_to_part`. | Yes |
+| `part_rules[].max_distance_mm` | `max_distance` | Smallest distance from the part to its anchor. On the part, the check uses the origin and the centers of all pads. The anchor is the center of the nearest pad that `attach_to_pin` names. Without `attach_to_pin`, it is the origin of `attach_to_part`. | Yes |
 | `connectors[].edge` | `connector_edge` | Distance from the connector to the outline on the named side. The limit is 2 mm, or the copper-to-edge distance plus 0.25 mm if that is larger. | Yes |
 | `connectors[].angle_deg` | `connector_angle` | Difference from the angle. | Yes |
 | `blocks[]` | `members` | Number of parts that the block selects, 1 minimum. | Yes |

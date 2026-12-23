@@ -376,7 +376,8 @@ Options:
   --reuse-layout FILE    place unlocked parts of --pcb-in from a reference board without routing
   --reuse-variant MODE   keep legal poses (default), pull toward them, or ignore the reference
   --floorplan-svg FILE   draw input poses and regions. Without --place, stop before placement.
-  --floorplan FILE       JSON floorplan for --reuse-layout or --place (default mode missing)
+  --floorplan FILE       JSON floorplan for --reuse-layout or --place (default mode missing).
+                         Exit code 3 also shows that the new board breaks a hard rule of the file.
   --check-floorplan FILE measure each rule of a JSON floorplan on --pcb-in and write no board.
                          Exit code 3: a hard rule is not met. 2: a hard rule has no result.
   --place-rounds N       max closed-loop place-route-verify correction rounds (1..20, default 4)
@@ -4935,8 +4936,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (report.empty()) out << json;
         else if (!write_atomic_bytes(report, json, protected_inputs, "report", err)) return kExitError;
         err << floorplan_rule_messages(result);
-        if (!result.ok()) return kExitDrcFailed;
-        return result.count_hard(FloorplanRuleState::NotChecked) > 0 ? kExitPartial : kExitOk;
+        if (result.hard_rule_broken()) return kExitDrcFailed;
+        return result.ok() ? kExitOk : kExitPartial;
     }
 
     const bool pre_audit_or_mutate = audit_board_flag || !audit_json_path.empty() ||
@@ -5190,7 +5191,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitError;
             }
             print_floorplan_rules(result.floorplan_rules);
-            return result.floorplan_rules.ok() ? kExitOk : kExitDrcFailed;
+            return result.floorplan_rules.hard_rule_broken() ? kExitDrcFailed : kExitOk;
         }
 
         PlaceRouteLoopOptions lopt;

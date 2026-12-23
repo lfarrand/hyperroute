@@ -304,8 +304,10 @@ struct FloorplanRuleReport {
 
     int count(FloorplanRuleState state) const;
     int count_hard(FloorplanRuleState state) const;
-    // No hard rule is broken. A rule without a result does not count as met.
-    bool ok() const { return count_hard(FloorplanRuleState::NotMet) == 0; }
+    // Each hard rule is met. A hard rule without a result is not a pass.
+    bool ok() const { return !hard_rule_broken() && count_hard(FloorplanRuleState::NotChecked) == 0; }
+    // A hard rule is not met. Only this makes a placement run fail: a rule without a result does not.
+    bool hard_rule_broken() const { return count_hard(FloorplanRuleState::NotMet) > 0; }
     std::string to_json() const;
 };
 
