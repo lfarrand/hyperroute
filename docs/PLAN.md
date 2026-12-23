@@ -1820,7 +1820,7 @@ item's work can be done on a cloud machine.
 | 206 | Count waves, searches and phase times on StudyPC for GPU work | PC | bench/sweeps, tools, CLI report |  | open |
 | 207 | Search contract: one path for each search, independent of the order of expansion | CI, PC | router search, router negotiation, bench/history, tests |  | open |
 | 208 | Bound tests on the CPU for wave tables and exact distance tables | PC, CI | router search, bench/sweeps, tests | 206 | open |
-| 209 | Record a wave and replay it against a kernel | CI, VM | router negotiation, tools, tests | 185 | in progress |
+| 209 | Record a wave and replay it against a kernel | CI, VM | router negotiation, tools, tests | 185 | done 2026-12-23 |
 | 210 | GPU capability probe, variant selection and provenance in the report | CI, PC | experiments/native_gpu, CLI report, tests |  | open |
 | 211 | Run the explanation of unrouted pads in the worker pool, then as a GPU batch | CI, PC | router explain, experiments/native_gpu, tests | 207 | open |
 | 212 | Static build and zone raster with exact integers on the GPU | PC, CI | router static build, power_planes, experiments/native_gpu, tests | 206, 210 | open |
@@ -2086,7 +2086,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 208 -->
     - **208** Bound tests on the CPU for wave tables and exact distance tables (follows 206).
     <!-- 209 -->
-    - **209** Record a wave and replay it against a kernel (in progress).
     <!-- 210 -->
     - **210** GPU capability probe, variant selection and provenance in the report.
     <!-- 211 -->
@@ -2455,7 +2454,6 @@ flowchart LR
     %% 208
     i208["208 Bound tests on the CPU for wave tables and exact distance tables"]
     %% 209
-    i209["209 Record a wave and replay it against a kernel (in progress)"]
     %% 210
     i210["210 GPU capability probe, variant selection and provenance in the report"]
     %% 211
@@ -2758,7 +2756,6 @@ flowchart LR
   %% 202 follows 208
   i208 --> i202
   %% 202 follows 209
-  i209 --> i202
   %% 202 follows 210
   i210 --> i202
   %% 208 follows 206
@@ -2772,7 +2769,6 @@ flowchart LR
   %% 213 follows 208
   i208 --> i213
   %% 213 follows 209
-  i209 --> i213
   %% 213 follows 210
   i210 --> i213
   %% 214 follows 206
@@ -2780,7 +2776,6 @@ flowchart LR
   %% 214 follows 207
   i207 --> i214
   %% 214 follows 209
-  i209 --> i214
   %% 214 follows 210
   i210 --> i214
   %% 215 follows 207
@@ -13183,9 +13178,9 @@ Stop the distance part if the negotiation expansions do not fall by half. Item 2
 
 ### 209. Record a wave and replay it against a kernel
 
-**Status:** in progress
+**Status:** done 2026-12-23
 
-**22 December 2026.** [PR #406](https://github.com/lfarrand/hyperroute/pull/406) has the recorder and the replay. The replay on Windows and macOS remains.
+**Result (2026-12-23, [PR #406](https://github.com/lfarrand/hyperroute/pull/406)).** The recorder and the replay are complete. Waves of two public large boards replay bit for bit on Linux, Windows and macOS.
 
 `--record-wave FILE` writes one wave of negotiation, and `--wave-index N` selects the wave.
 The file has the occupancy and history maps, the routes in place, and each search with its path, cost and expansions.
@@ -13203,7 +13198,8 @@ These replays on Linux gave the results of the live run, with 1 thread and with 
 | `lpddr4-test-board` | 1 | 1,327 | 18,775,969 | 0 |
 | `lpddr4-test-board` | 6 | 769 | 10,001,547 | 0 |
 
-No check has replayed these boards on Windows and macOS yet. `.github/workflows/wave-replay.yml` runs the replay on Linux, Windows and macOS.
+`.github/workflows/wave-replay.yml` records wave 1 of each board on Linux and replays the same files on Linux, Windows and macOS.
+[Run 51213414743](https://github.com/lfarrand/hyperroute/actions/runs/51213414743) found no search that differs on the three systems.
 The main CI records and replays the waves of small test boards on Linux, Windows and macOS.
 The tests change one cell of the file and require a failure. They also change the order of the searches and require the same results.
 Git ignores `*.hrwave` files. A wave of a private board contains its routes, so keep it out of the repository.
