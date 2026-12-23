@@ -13846,6 +13846,12 @@ A small case that shows the same failure has no private content and is faster to
 
 **Done when.** The tool reduces one open connection from each of three demos. The user guide tells a user how to attach the case.
 
+**Result.** [PR #422](https://github.com/lfarrand/hyperroute/pull/422) adds `tools/reduce_case.py`.
+It keeps the open pad, its net and its cause, or the exit code and `input.*` fault code of an error.
+The test reduces the 500-net fixture to fewer than 20 nets.
+The [record](../bench/sweeps/2026-12-22_item281-reduced-cases/README.md) shows StickHub from 47 to 9 nets, openair-max from 156 to 4 and RoyalBlue54L-Feather from 95 to 3.
+A connection that is open because of congestion stays large: `interf_u` goes from 173 to 137 nets in 300 trials.
+
 ### Phase AK (2026-12-22). Evaluation, corpus and the public record (items 282 to 289)
 
 Publish results that another person can repeat and compare under one referee.

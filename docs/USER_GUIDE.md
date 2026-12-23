@@ -1070,12 +1070,15 @@ The folder `case` contains three files:
 | `--keep-pours` | off | For a `.kicad_pcb` file: keep the copper pours. |
 | `--names FILE` | | Write the generated and original names to a private file outside `--out`. |
 
-The input can also be a DSN file. The tool gives the design rules of a `.kicad_pcb` project to the router.
+The input can also be a DSN file. From a `.kicad_pcb` file, the tool leaves out the tracks and vias that are on the board.
+If the failure needs that copper, use a DSN file that contains it.
+The tool gives the design rules of a `.kicad_pcb` project to the router.
 Put other router options after `--`, for example `-- --grid-um 50`. The tool renames the nets and classes in
 the width, clearance and `--skip-net` options. It refuses an option with a different name or a file path, because that could
 show private data.
 
 A large board can take many minutes, because the first trials route most of the board.
+If the connection is open because many nets use the same area, most nets must stay and the case is large.
 The case shows the same failure, but the other nets can take different paths than on your board.
 
 ## Where the time goes: `-v` and `--profile-searches`

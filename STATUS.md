@@ -7,6 +7,7 @@ Of the remaining 141, 22 are in progress, 119 are open and none are blocked.
 **22 December 2026.** Item 281 is `done 2026-12-22`. [PR #422](https://github.com/lfarrand/hyperroute/pull/422) adds `tools/reduce_case.py`.
 The tool reduces a failing board to a small case with generated names, while the same connection stays open for the same cause.
 The test reduces a board of 500 nets with one walled pad to fewer than 20 nets and keeps the failure.
+The [three demos](bench/sweeps/2026-12-22_item281-reduced-cases/README.md) go from 47, 156 and 95 nets to 9, 4 and 3.
 The [user guide](docs/USER_GUIDE.md#make-a-small-case-for-a-defect-report) tells a user how to attach the case.
 
 **22 December 2026.** Item 131 is `done 2026-12-20`. [PR #360](https://github.com/lfarrand/hyperroute/pull/360) adds
