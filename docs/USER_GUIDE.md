@@ -796,7 +796,20 @@ Without `--fab-profile`, the profile for the copper layer count is only a refere
 
 The JSON report lists each limit that the audit did not check in `limits_not_checked`, with the reason.
 If `partial` is true, the audit checked the other objects. If it is false, the verdict also names the limit in `checks_not_run`.
-A board file does not identify V-cut edges, so the audit always lists the V-cut limit. The Gerber audit does not check the via ring and the edge distances.
+A board file does not identify V-cut edges, so the audit always lists the V-cut limit.
+If an `Edge.Cuts` contour has a free end or a branch, the report lists `min_copper_to_routed_edge`, because part of the board edge can be missing. The audit still compares the copper with the lines that exist.
+If the board has no closed contour, `partial` is false. As in KiCad 10.0.9, two line ends join if the gap between them is 0.01 mm or less.
+
+Two pads of one footprint can have the same number. The spacing check uses these rules:
+
+- Pads without a number are always different pads.
+- Pads with the same number and two different nets are different copper. A gap below the limit is a finding, unless a net tie connects the pads.
+- If one or two of the pads have no net, or if the two short net names start with `unconnected-(`, there is no finding. The report lists such a pair in `limits_not_checked` if its gap is below the limit.
+
+KiCad 10.0.9 is different in two cases. For a pad with a net and a pad without a net in contact, its result is random.
+For two different nets, it reports a short also when the gap is above the limit. The board audit does not report this fault.
+
+The Gerber audit does not check the via ring and the edge distances.
 For a board with 1 copper layer, the sources give no ring limit. The board audit then makes no ring finding, and it lists `min_via_annular_ring` and `min_pth_annular_ring`.
 It also lists `min_via_drill` as partial if the board has holes, because JLCPCB needs a drill of 0.3 mm or more for 1 layer.
 The Gerber audit uses the ring limit of its profile for each layer count.
@@ -831,7 +844,7 @@ These values are **not confirmed**:
 - `jlcpcb_8l_hdi` keeps 0.075 mm for track and spacing. The capability page gives 0.09 mm for a multilayer board.
   For an HDI board, that page and the [HDI page](https://jlcpcb.com/help/article/hdi-pcb-capabilities-faq) give 3 mil (0.076 mm).
 - For a 1-layer board, the page gives the track limit in this table, but it gives no ring limit. It also gives a minimum drill of 0.3 mm, which the profiles do not have.
-- `oshpark_2l` and `oshpark_4l` have OSH Park values only for track, spacing, via drill and via pad. The other limits are not OSH Park values.
+- `oshpark_2l` and `oshpark_4l` have OSH Park values only for track, spacing, via drill, via pad, via ring and the distance to a routed edge. The other limits are not OSH Park values.
 
 The profiles do not change with copper weight, mask color or board thickness. The board audit [compares the copper](#board-copper-against-the-fabrication-profile) with the track and spacing limits.
 

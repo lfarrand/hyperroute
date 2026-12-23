@@ -16,6 +16,12 @@
 #include <tuple>
 #include <vector>
 
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
+
 #include "kr/audit_report.hpp"
 #include "kr/cli.hpp"
 #include "kr/copperhead_parity.hpp"
@@ -152,10 +158,34 @@ const std::string kProfileProject =
 "min_hole_to_hole":0.0}},"meta":{"version":3}},"net_settings":{"classes":[{"name":"Default","clearance":0.1,
 "track_width":0.1,"via_diameter":0.45,"via_drill":0.3}]}})";
 
+int process_id() {
+#ifdef _WIN32
+    return _getpid();
+#else
+    return static_cast<int>(getpid());
+#endif
+}
+
+// Parallel tests are different processes, so each call has its own directory.
+struct TempDir {
+    std::filesystem::path path;
+    TempDir() {
+        static int calls = 0;
+        path = std::filesystem::temp_directory_path() /
+               ("kr_item329_" + std::to_string(process_id()) + "_" + std::to_string(++calls));
+        std::filesystem::create_directories(path);
+    }
+    TempDir(const TempDir&) = delete;
+    ~TempDir() {
+        std::error_code ignored;
+        std::filesystem::remove_all(path, ignored);
+    }
+};
+
 CliRun run_audit(const std::string& items, const std::string& project,
                  const std::vector<std::string>& args = {"--fab-profile", "jlcpcb_2l_standard"}) {
-    const auto dir = std::filesystem::temp_directory_path() / "kr_item329_board_limits";
-    std::filesystem::create_directories(dir);
+    const TempDir temp;
+    const auto& dir = temp.path;
     const auto pcb = dir / "limits.kicad_pcb", json = dir / "limits.json", html = dir / "limits.html";
     std::ofstream(pcb, std::ios::binary) << board_text(items);
     if (!project.empty()) std::ofstream(dir / "limits.kicad_pro", std::ios::binary) << project;
@@ -171,7 +201,6 @@ CliRun run_audit(const std::string& items, const std::string& project,
         std::ifstream in(path, std::ios::binary);
         text->assign(std::istreambuf_iterator<char>(in), {});
     }
-    std::filesystem::remove_all(dir);
     return run;
 }
 
@@ -595,4 +624,113 @@ TEST_CASE("fab_board_limits: a board with 1 layer or 3 layers uses the limits fo
     own.ring_and_drill_min_layers = 0;
     own.min_pth_annular_ring_um = 180;
     CHECK(findings(audit_board_fab_profile(board(small_rings), own), "below_min_pth_annular_ring").size() == 1);
+}
+
+TEST_CASE("fab_board_limits: an outline that is not closed is not a pass", "[fab_board_limits]") {
+    const auto line = [](double x0, double y0, double x1, double y1) {
+        std::ostringstream o;
+        o << "(gr_line (start " << x0 << ' ' << y0 << ") (end " << x1 << ' ' << y1
+          << ") (stroke (width 0.05) (type solid)) (layer \"Edge.Cuts\"))\n";
+        return o.str();
+    };
+    // Three sides of the board in mixed directions. The left side comes last.
+    const std::string three = line(0, 0, 20, 0) + line(20, 20, 20, 0) + line(20, 20, 0, 20);
+    const std::string curve = "(stroke (width 0.05) (type solid)) (layer \"Edge.Cuts\"))\n";
+    struct Outline {
+        const char* name;
+        std::string edge;
+        int broken;    // contours with a free end or a branch
+        bool closed;   // the board also has a closed contour
+    };
+    const auto outline = GENERATE_COPY(
+        Outline{"rectangle", kEdge, 0, true},
+        Outline{"four lines", three + line(0, 0, 0, 20), 0, true},
+        Outline{"a gap of 10 um", three + line(0, 0.01, 0, 20), 0, true},
+        Outline{"gaps on the two ends", three + line(0, 0.006, 0, 19.992), 0, true},
+        Outline{"a side that is a straight arc", three + "(gr_arc (start 0 20) (mid 0 10) (end 0 0) " + curve, 0, true},
+        Outline{"a line without a length", three + line(0, 0, 0, 20) + line(0, 0, 0, 0), 0, true},
+        Outline{"a rectangle and a circle", kEdge + "(gr_circle (center 5 15) (end 6 15) " + curve, 0, true},
+        Outline{"three sides", three, 1, false},
+        Outline{"a gap of 11 um", three + line(0, 0.011, 0, 20), 1, false},
+        Outline{"a branch", three + line(0, 0, 0, 20) + line(20, 20, 12, 12), 1, false},
+        Outline{"a line from corner to corner", three + line(0, 0, 0, 20) + line(0, 0, 20, 20), 1, false},
+        Outline{"one short line", line(0, 0, 0.008, 0), 1, false},
+        Outline{"a rectangle and a line", kEdge + line(14, 5, 14, 9), 1, true},
+        Outline{"a rectangle and two lines", kEdge + line(14, 5, 14, 9) + line(16, 5, 16, 9), 2, true});
+    CAPTURE(outline.name);
+    // The track goes across the position of the left side.
+    const auto pcb = read_kicad_pcb(board_text(track(0, 8, 0, 12, 0.2, 1), outline.edge));
+    UnifiedAuditOptions opt;
+    opt.board_audit.fab_profile = jlc_profile();
+    const auto result = run_unified_board_audit(pcb, nullptr, opt);
+    const auto& report = result.board_audit.fab_profile;
+    const auto* g = gap(report, "min_copper_to_routed_edge", "a free end or a branch");
+    REQUIRE((g != nullptr) == (outline.broken > 0));
+    if (g) {
+        CHECK(g->count == outline.broken);
+        CHECK(g->partial == outline.closed);
+        CHECK((g->reason.find("Each Edge.Cuts contour") == 0) == !outline.closed);
+    }
+    const auto& not_run = result.verdict.checks_not_run;
+    CHECK(std::count(not_run.begin(), not_run.end(), "fab_profile.min_copper_to_routed_edge") == (outline.closed ? 0 : 1));
+
+    // The check still uses the lines that exist, also the lines of an open contour.
+    const auto near_line = [&](double x, double y0, double y1, const std::string& edge) {
+        return findings(audit(track(x, y0, x, y1, 0.2, 1), jlc_profile(), edge), "copper_to_board_edge").size();
+    };
+    CHECK(near_line(19.8, 8, 12, three) == 1);
+    CHECK(near_line(14.2, 6, 8, kEdge + line(14, 5, 14, 9)) == 1);
+}
+
+TEST_CASE("fab_board_limits: pads with the same number are one pad only without a short", "[fab_board_limits]") {
+    struct Pads {
+        const char* name;
+        std::string number, net_a, net_b;
+        bool finding, listed;
+    };
+    const std::string u1 = "unconnected-(U1-Pad1)", u2 = "unconnected-(U1-Pad1)_1";
+    // The result of KiCad 10.0.9 is the same, but for one pad with a net and one pad without a net it is random.
+    const auto pads = GENERATE_COPY(
+        Pads{"no number, no net", "", "", "", true, false},
+        Pads{"no number, one net", "", "A", "", true, false},
+        Pads{"no number, two nets", "", "A", "B", true, false},
+        Pads{"no number, unconnected nets", "", u1, u2, true, false},
+        Pads{"no number, the same net", "", "A", "A", false, false},
+        Pads{"same number, two nets", "1", "A", "B", true, false},
+        Pads{"same number, a net and an unconnected net", "1", "A", u1, true, false},
+        Pads{"same number, no net", "1", "", "", false, true},
+        Pads{"same number, one net", "1", "A", "", false, true},
+        Pads{"same number, unconnected nets", "1", u1, u2, false, true},
+        Pads{"same number, unconnected nets of a sheet", "1", "/s/" + u1, "/s/" + u2, false, true},
+        Pads{"same number, the same net", "1", "A", "A", false, false});
+    CAPTURE(pads.name);
+    const double gap_mm = GENERATE(0.05, -0.1);
+    const std::string jumpers = GENERATE(std::string(), "(duplicate_pad_numbers_are_jumpers yes) ", "(duplicate_pad_numbers_are_jumpers no) ");
+    CAPTURE(gap_mm, jumpers);
+    const auto run = [&](double distance, const std::string& extra) {
+        const auto pad = [&](double x, const std::string& net) {
+            std::ostringstream o;
+            o << "(pad \"" << pads.number << "\" smd rect (at " << x << " 0) (size 0.5 0.5) (layers \"F.Cu\")";
+            if (!net.empty()) o << " (net " << (net == "A" ? 1 : net == "B" ? 2 : x > 0 ? 4 : 3) << " \"" << net << "\")";
+            return o.str() + ") ";
+        };
+        return audit(footprint("U1", 10, 10, extra + pad(0, pads.net_a) + pad(0.5 + distance, pads.net_b)));
+    };
+    const char* reason = "count as one pad";
+    const auto near_pads = run(gap_mm, jumpers);
+    const auto found = findings(near_pads, "copper_spacing_violation");
+    REQUIRE(found.size() == (pads.finding ? 1 : 0));
+    if (pads.finding) CHECK(found[0].measured_um == Approx(std::max(0.0, gap_mm * 1000)).margin(1e-3));
+    const auto* g = gap(near_pads, "min_copper_spacing", reason);
+    REQUIRE((g != nullptr) == pads.listed);
+    if (g) CHECK((g->partial && g->count == 1));
+
+    // No result for pads that are not near, and a net tie connects its pads.
+    const auto far_pads = run(0.2, jumpers);
+    CHECK(findings(far_pads, "copper_spacing_violation").empty());
+    CHECK_FALSE(gap(far_pads, "min_copper_spacing", reason));
+    if (!pads.number.empty() && pads.finding) {
+        const auto tie = run(gap_mm, jumpers + "(net_tie_pad_groups \"1\") ");
+        CHECK(findings(tie, "copper_spacing_violation").empty());
+    }
 }

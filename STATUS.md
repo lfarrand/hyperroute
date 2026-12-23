@@ -19,7 +19,7 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 <!-- plan_graph: end counts -->
 
 **23 December 2026.** Item 329 is `done 2026-12-23`. The audit of a board file now compares track width, copper spacing, via ring and edge distance with the fabrication profile.
-With `--fab-profile`, a finding gives the verdict `drc-failed`. On the [29 boards](bench/sweeps/2026-12-23_item329-fab-limits/README.md), 8 boards have findings. The change also removes six false ring findings on oval holes.
+With `--fab-profile`, a finding gives the verdict `drc-failed`. On the [29 boards](bench/sweeps/2026-12-23_item329-fab-limits/README.md), 9 boards have findings. The change also removes six false ring findings on oval holes.
 
 **23 December 2026.** Item 330 corrects the JLCPCB limits of the fabrication audit. The report now names the profile that the audit used.
 On the 29 boards, the `jlcpcb_*` profiles rejected 245 vias and now reject none. The audit reports 27 more small rings on `complex_hierarchy`. No verdict changed, and default routing did not change.

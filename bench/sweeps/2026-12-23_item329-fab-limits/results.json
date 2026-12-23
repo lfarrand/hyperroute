@@ -850,6 +850,12 @@
   "board_edges_checked": 4,
   "limits_not_checked": [
    {
+    "limit": "min_copper_spacing",
+    "partial": true,
+    "count": 1,
+    "reason": "The pads of each of these near pairs have the same number in one footprint, and a pad has no net or the two nets are unconnected nets. They count as one pad"
+   },
+   {
     "limit": "min_copper_to_routed_edge",
     "partial": true,
     "count": 33,
@@ -1008,6 +1014,12 @@
     "reason": "Copper graphics and text are not checked"
    },
    {
+    "limit": "min_copper_spacing",
+    "partial": true,
+    "count": 4,
+    "reason": "The pads of each of these near pairs have the same number in one footprint, and a pad has no net or the two nets are unconnected nets. They count as one pad"
+   },
+   {
     "limit": "min_copper_to_routed_edge",
     "partial": true,
     "count": 6,
@@ -1025,10 +1037,10 @@
   "board": "watchy",
   "copper_layers": 4,
   "profile": "jlcpcb_4l_standard",
-  "exit_code": 2,
+  "exit_code": 3,
   "hyperroute": {
    "below_min_track_width": 0,
-   "copper_spacing_violation": 0,
+   "copper_spacing_violation": 4,
    "below_min_via_annular_ring": 0,
    "copper_to_board_edge": 0
   },

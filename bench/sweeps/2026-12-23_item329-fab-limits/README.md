@@ -40,17 +40,20 @@ Each cell gives the HyperRoute findings and then the KiCad findings.
 | splitflap_driver | `jlcpcb_2l_standard` | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
 | tigard | `jlcpcb_4l_standard` | 0 / 0 | 0 / 2 | 0 / 0 | 0 / 0 |
 | ulx3s | `jlcpcb_4l_standard` | 0 / 0 | 0 / 12 | 0 / 0 | 0 / 0 |
-| watchy | `jlcpcb_4l_standard` | 0 / 0 | 0 / 6 | 0 / 0 | 0 / 3 |
+| watchy | `jlcpcb_4l_standard` | 0 / 0 | 4 / 6 | 0 / 0 | 0 / 3 |
 
-In total, 8 boards have one or more findings: 158 for track width, 34 for copper spacing, 0 for the via ring and 7 for the edge.
-With `--fab-profile`, each of the 8 boards gets the verdict `drc-failed`.
+In total, 9 boards have one or more findings: 158 for track width, 38 for copper spacing, 0 for the via ring and 7 for the edge.
+With `--fab-profile`, each of the 9 boards gets the verdict `drc-failed`.
 
 ## Differences from KiCad
 
 - **Track width.** The two tools report the same 158 tracks, all on `rp2350_fpga_eensy_prePlane`. The text of the board file gives the same number.
-- **Copper spacing.** KiCad reports 21 more items. On `esp_prog`, `tigard`, `ulx3s` and `watchy`, 17 of them are contacts between a pad and a copper drawing in the footprint.
+- **Copper spacing.** KiCad reports 17 more items. On `esp_prog`, `tigard`, `ulx3s` and `watchy`, they are contacts between a pad and a copper drawing in the footprint.
   HyperRoute does not compare copper drawings. The report lists them in `limits_not_checked`.
-  The other four are contacts between pads of `J2` on `watchy` that have no number and no net. HyperRoute uses pads with the same number as one pad.
+  On `watchy`, the two tools report the same four contacts between pads of `J2` that have no number and no net.
+- **Pads with the same number.** HyperRoute lists 5 pairs of near pads and makes no finding: 4 pairs without a net on `ulx3s` and 1 pair on `rp2350_fpga_eensy_prePlane`.
+  The pair on `rp2350_fpga_eensy_prePlane` is pad 15 of `U8`. The two pads overlap, so the gap is 0. Their nets are `unconnected-(U8-VBAT-Pad15)` and `unconnected-(U8-VBAT-Pad15)_1`. KiCad reports none of the 5 pairs.
+- **Board outline.** Each `Edge.Cuts` contour of the 29 boards is closed, so no board has an entry for an open outline. KiCad also reports no `invalid_outline`.
 - **Copper to edge.** On `watchy`, KiCad reports a copper drawing of the antenna three times. HyperRoute lists it as not checked.
   On `StickHub`, the two tools report the ground zone on two layers. HyperRoute alone reports pad `JP1-1` at 0.135 mm from the edge.
   A calculation by hand gives the same distance. The reason that KiCad does not report the pad is not known.
@@ -58,6 +61,20 @@ With `--fab-profile`, each of the 8 boards gets the verdict `drc-failed`.
 An earlier run used the old limit of 0.127 mm for two layers. It gave 2,383 spacing findings and 1,387 width findings.
 A separate calculation from the text of `fb_t2q_fresh` gave the same 290 pairs of near tracks.
 The totals of KiCad in that run stopped at 199 or 499 for one type, so they were not complete.
+
+## Changed counts
+
+The first record of this folder (commit `3f8e8fad`) had other counts for one board. The rule for pads without a number caused the change.
+
+| Count | Before | After | Reason |
+|---|---:|---:|---|
+| Spacing findings on `watchy` | 0 | 4 | The audit used two pads without a number as one pad. Now they are different pads, as in KiCad. |
+| Spacing findings in total | 34 | 38 | The same 4 findings |
+| Boards with a finding | 8 | 9 | `watchy` had no finding before. |
+| Exit code of `watchy` | 2 | 3 | The verdict is now `drc-failed`. |
+| Spacing items that only KiCad reports | 21 | 17 | The same 4 findings |
+
+All the other counts are the same.
 
 ## Sample of findings
 
@@ -71,7 +88,7 @@ The totals of KiCad in that run stopped at 199 or 499 for one type, so they were
 ## Ring of component holes
 
 The old check compared the first size of an oval hole with the smaller size of the pad. It gave six false findings.
-The new check measures the smallest copper width round the hole.
+The new check measures the smallest copper width around the hole.
 
 | Board | Old check | New check |
 |---|---|---|

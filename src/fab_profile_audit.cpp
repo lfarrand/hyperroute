@@ -130,8 +130,8 @@ constexpr FabLimits kFabLimits[] = {
      "JLCPCB capability page, multilayer, 1 oz copper. The track and spacing limits are not confirmed "
      "(dated reference, not a live vendor quote)",
      75, 75, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450, 50, 200, 400},
-    // The track, spacing, via drill and via pad are OSH Park values. The other values are from the profiles above, and
-    // OSH Park does not confirm them.
+    // The track, spacing, via drill, via pad, via ring and routed edge are OSH Park values. The other values are from the
+    // profiles above, and OSH Park does not confirm them.
     {"oshpark_2l", "2026-12-16",
      "Standard 2-layer rigid PCB reference profile (dated reference, not a live vendor quote)",
      152.4, 152.4, 280, 300, 200, 450, 200, 200, 254, 508, 150, 300, 300, 450, 127, 381, std::nullopt},

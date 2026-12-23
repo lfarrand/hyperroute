@@ -4,6 +4,7 @@
 // against the fabrication profile.
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <limits>
 #include <map>
 #include <set>
@@ -29,6 +30,7 @@ struct CopperObject {
     int net = -1;  // -1: no net. Such copper is foreign to all other copper.
     int footprint = -1;
     std::string pad_number;
+    bool unconnected = false;                    // KiCad gives each unconnected pad its own net name
     std::vector<std::size_t> ties;               // net tie groups that contain the pad
     const std::vector<Vec2>* fill = nullptr;     // outline of a filled polygon
     Vec2 anchor;                                 // a point in the copper
@@ -56,6 +58,70 @@ struct Hit {
     Vec2 at;
     auto key() const { return std::tie(gap, layer, at.x, at.y); }
 };
+
+// The largest gap between two line ends that KiCad 10.0.9 accepts in a board outline.
+constexpr double kOutlineJoinUm = 10.0;
+
+struct Contours {
+    int closed = 0;
+    int broken = 0;  // with a free end or a branch
+};
+
+// Count the connected contours of the board edges. Line ends join at nanometer resolution, and then the
+// nearest free ends join up to kOutlineJoinUm.
+Contours count_contours(const std::vector<BoardEdge>& edges) {
+    struct Node {
+        Vec2 at;
+        int ends = 0;
+        std::size_t edge = 0, parent = 0;
+    };
+    std::vector<Node> nodes;
+    std::map<std::pair<double, double>, std::size_t> ids;
+    const auto root = [&](std::size_t i) {
+        while (nodes[i].parent != i) i = nodes[i].parent = nodes[nodes[i].parent].parent;
+        return i;
+    };
+    const auto join = [&](std::size_t a, std::size_t b) {
+        ++nodes[a].ends;
+        ++nodes[b].ends;
+        nodes[root(a)].parent = root(b);
+    };
+    for (std::size_t i = 0; i < edges.size(); ++i) {
+        std::array<std::size_t, 2> id{};
+        for (std::size_t k = 0; k < 2; ++k) {
+            const Vec2 p = k == 0 ? edges[i].a : edges[i].b;
+            id[k] = ids.try_emplace({std::round(p.x * 1000), std::round(p.y * 1000)}, nodes.size()).first->second;
+            if (id[k] == nodes.size()) nodes.push_back({p, 0, i, id[k]});
+        }
+        // A line without a length changes no contour.
+        if (id[0] != id[1] || edges[i].mid) join(id[0], id[1]);
+    }
+    std::vector<std::size_t> free_ends;
+    for (const auto& [key, id] : ids)
+        if (nodes[id].ends == 1) free_ends.push_back(id);
+    std::vector<std::tuple<double, std::size_t, std::size_t>> pairs;  // positions in free_ends, which has the order of x
+    for (std::size_t i = 0; i < free_ends.size(); ++i) {
+        for (std::size_t j = i + 1; j < free_ends.size(); ++j) {
+            const Node &a = nodes[free_ends[i]], &b = nodes[free_ends[j]];
+            if (b.at.x - a.at.x > kOutlineJoinUm + 0.001) break;
+            const double d = norm(b.at - a.at);
+            if (a.edge != b.edge && d <= kOutlineJoinUm + kLimitEpsUm) pairs.push_back({d, i, j});
+        }
+    }
+    std::sort(pairs.begin(), pairs.end());
+    for (const auto& [d, i, j] : pairs)
+        if (nodes[free_ends[i]].ends == 1 && nodes[free_ends[j]].ends == 1) join(free_ends[i], free_ends[j]);
+    std::map<std::size_t, bool> contours;  // true: each end joins one other end
+    for (std::size_t i = 0; i < nodes.size(); ++i) {
+        if (nodes[i].ends == 0) continue;
+        const bool good = nodes[i].ends == 2;
+        const auto it = contours.try_emplace(root(i), true).first;
+        it->second = it->second && good;
+    }
+    Contours out;
+    for (const auto& [id, good] : contours) ++(good ? out.closed : out.broken);
+    return out;
+}
 
 double arc_shape_gap(const KiCadArc& arc, const Shape& shape) {
     std::vector<double> crossings;
@@ -245,6 +311,8 @@ private:
         auto& o = objects_.emplace_back();
         o.label = std::move(label);
         o.net = net_id(net);
+        // The name without the sheet path. If there is no '/', npos + 1 is 0.
+        o.unconnected = std::string_view(net).substr(net.rfind('/') + 1).starts_with("unconnected-(");
         return o;
     }
     // Add a piece of the last object.
@@ -381,10 +449,15 @@ private:
 
     bool foreign(std::size_t i, std::size_t j) const {
         const auto &a = objects_[i], &b = objects_[j];
-        if (i == j || (a.net >= 0 && a.net == b.net)) return false;
-        // Pads with the same number are one pad.
-        if (a.footprint >= 0 && a.footprint == b.footprint && a.pad_number == b.pad_number) return false;
-        return !tied(a, b);
+        return i != j && (a.net < 0 || a.net != b.net) && !tied(a, b);
+    }
+
+    // As in KiCad, pads with the same number are one pad if their nets do not show a short. A pad without a
+    // number is always a different pad.
+    bool one_pad(std::size_t i, std::size_t j) const {
+        const auto &a = objects_[i], &b = objects_[j];
+        return a.footprint >= 0 && a.footprint == b.footprint && !a.pad_number.empty() && a.pad_number == b.pad_number &&
+               (a.net < 0 || b.net < 0 || (a.unconnected && b.unconnected));
     }
 
     // The order of two objects does not depend on the order of the file.
@@ -405,7 +478,12 @@ private:
 
     void check_spacing(double limit) {
         std::map<std::pair<std::size_t, std::size_t>, Hit> hits;
+        std::set<std::pair<std::size_t, std::size_t>> one_pad_pairs;
         const auto record = [&](std::size_t i, std::size_t j, const Hit& hit) {
+            if (one_pad(i, j)) {
+                one_pad_pairs.insert(std::minmax(i, j));
+                return;
+            }
             auto& best = hits[before(j, i) ? std::pair{j, i} : std::pair{i, j}];
             if (hit.key() < best.key()) best = hit;
         };
@@ -465,6 +543,9 @@ private:
                 .other = objects_[pair.second].label;
         }
         skip_copper("min_copper_spacing");
+        if (!one_pad_pairs.empty())
+            skip("min_copper_spacing", true, static_cast<int>(one_pad_pairs.size()),
+                 "The pads of each of these near pairs have the same number in one footprint, and a pad has no net or the two nets are unconnected nets. They count as one pad");
         int tie_pads = 0;
         for (const auto& o : objects_) tie_pads += o.ties.empty() ? 0 : 1;
         if (tie_pads > 0) skip("min_copper_spacing", true, tie_pads, "The nets that a net tie connects are not compared at its pads");
@@ -518,6 +599,14 @@ private:
             add(FabFindingCode::CopperToBoardEdge, names[hit.layer], hit.at, hit.gap, limit, objects_[object].label,
                 "The distance from copper to the board edge is below the profile limit for a routed edge")
                 .other = "Edge.Cuts";
+        }
+        const Contours contours = count_contours(edges);
+        if (contours.closed == 0) {
+            skip("min_copper_to_routed_edge", false, contours.broken,
+                 "Each Edge.Cuts contour has a free end or a branch. The audit compares the copper only with the lines that exist");
+        } else if (contours.broken > 0) {
+            skip("min_copper_to_routed_edge", true, contours.broken,
+                 "These Edge.Cuts contours have a free end or a branch. The audit compares the copper only with their lines");
         }
         if (skipped > 0) skip("min_copper_to_routed_edge", true, skipped, "Edge.Cuts items with an unsupported shape are not checked");
         skip_copper("min_copper_to_routed_edge");
