@@ -6,17 +6,20 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 382.
 
-- Done: 208.
+- Done: 209.
 
-- Not done: 174.
+- Not done: 173.
 
 - In progress: 20.
 
-- Open: 154.
+- Open: 153.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**23 December 2026.** Item 380 is done. The audit of a board file gives a warning when a step-down converter has no ceramic capacitor near its input pin. It puts an external diode in the loop and shows the loop on the board in the HTML report.
+On the ESP32-PoE-ISO Rev. N1, it names U5, C27 and D5 and gives 10.8 mm. The 29 boards have no finding. No route or exit code changed.
 
 **23 December 2026.** Item 381 is `done 2026-12-23`. The audit now reads a KiCad 7 board that has the word `unlocked` in the position of a text. No route changed.
 
@@ -1564,7 +1567,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 379 -->
     - **379** Report an input pin that has no connection (follows 277).
     <!-- 380 -->
-    - **380** Report a switching converter whose input capacitor is far or has the wrong type.
     <!-- 381 -->
 
 39. **Wave 39.** Phase AX, items that need the first group.

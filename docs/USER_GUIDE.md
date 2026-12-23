@@ -2257,6 +2257,8 @@ or `status` field is an explanation and has no row.
 | `electrical-intent.kelvin-sense-tap` | A Kelvin sense-tap contract is verified, violated or unassessed. | Distance in mm from the sense copper to the target tap pad, or the missing assumptions. | Tap the sense net directly at the target pad outside the high-current path. |
 | `electrical-intent.commutation-loop` | A switching commutation-loop inductance contract is verified, violated or unassessed. | Calibrated partial inductance in nH against the limit, or the missing assumptions. | Run calibrated partial-inductance checks and shorten the switching loop. |
 | `electrical-intent.thermal-dc-signoff` | Thermal temperature rise and DC IR-drop sign-off is verified, violated or unassessed. | Temperature rise in C and IR drop in mV against limits, or the missing assumptions. | Supply stackup data, DC loads and cooling boundary data, then run the thermal-DC check. |
+| `converter-review.input-capacitor-too-far` | A step-down converter has no ceramic capacitor near its input pin. The nearest ceramic capacitor, or the nearest one of a kind that is not known, is too far. | Path along the copper in mm against the limit. Without a copper path, the message gives the distance in a straight line. | Put a ceramic capacitor near the input pin and the return pin, on the same side. If the datasheet gives a different distance, set it with `--converter-input-cap-mm` or `input_cap_max_mm`. |
+| `converter-review.no-ceramic-input-capacitor` | The input of a step-down converter has only electrolytic capacitors or no capacitor. | Path along the copper in mm to the nearest electrolytic capacitor against the limit, or no measurement without a capacitor. | Read the datasheet of the converter. Add a ceramic capacitor near the input pin and the return pin. |
 | `pth_pad` | The drill finding identifies a plated through-hole pad. | Pad drill dimensions. | Check the pad drill and plating allowance. |
 | `npth_pad` | The drill finding identifies a non-plated hole. | Mechanical hole dimensions. | Check the hole against the mechanical drawing. |
 | `via` | The drill check or teardrop operation identifies a via. | Drill size or teardrop geometry at the via. | Use the reported limit or skip reason to adjust the via or track. |
@@ -2814,6 +2816,31 @@ The whole-board audit (`--audit-board`, `--audit-json`, `--report-html`) runs a 
 - **Stage 2 (closed-form partial inductance):** calculates PCB partial inductance (`l_pcb_nh`) separately from unmodeled component package inductance (`l_pkg_nh`) with Grover/Neumann coplanar strip-loop equations, Hammerstad-Jensen microstrip image-return equations with fringing, and via-pair loop equations with stated validity bounds.
 
 Under plan decision 39, every electromagnetic value has the status `unvalidated_closed_form_estimate` and compares layouts under identical assumptions only. When `di_dt_a_per_ns` or `l_pkg_nh` is absent, the audit outputs `overshoot_status = "unassessed_missing_edge_rate_or_pkg_inductance"`, `v_overshoot_estimate_v = null`, and `ringing_signoff_verdict = "refused"`. Even when both values are present, the audit emits no hardware pass or fail verdict. These findings do not change routed copper or exit codes.
+
+### Input capacitor of a step-down converter
+
+For each step-down converter in this audit, HyperRoute looks for a ceramic capacitor near the input pin. The result is `input_capacitor` in each loop of the audit JSON. The HTML report has a table and a drawing of each measured loop on the board.
+
+- **Input pin.** The function of the pin selects the input (`PVIN`, `VIN`, `IN`). The name of the net does not. If the board has no pin functions, the supply net must be the only possible input of the part. If not, the result is `not_known`.
+- **External diode.** A diode is in the loop when its cathode is on the switching net and its anode is on the return net. The pin functions or the pad names `K` and `A` must show the polarity. `low_switch_evidence` gives the reason.
+- **Kind of the capacitor.** A dielectric code such as `X7R` or `C0G` in the value shows a ceramic capacitor. A polarized footprint, the pins `+` and `-`, or a word such as `tantalum` shows an electrolytic one. A tantalum or polymer capacitor is in the electrolytic group. A chip footprint or a capacitance value alone is not evidence, thus the kind is `not_known`.
+- **Distance.** The distance is the planar length of the copper path between the pad centers. It does not include the height of a via. The message gives the layer changes and a capacitor on the other side of the board.
+
+| `state` | Meaning |
+|---|---|
+| `pass` | A ceramic capacitor is within the limit. |
+| `warning` | No ceramic capacitor is within the limit. The result has a finding code. |
+| `not_known` | The evidence is not sufficient. `reason` gives the cause, for example a near capacitor of an unknown kind. This is not a pass. |
+| `not_checked` | The stage is not a step-down stage, or the option is `0`. |
+
+The default limit of 5 mm is a choice of HyperRoute, and each message says so. Manufacturers say "as close as possible" and usually give no distance. For example, Texas Instruments SLYT614, page 11, step 1, says: "Place the input capacitor as close to the IC as allowed by manufacturing rules." Change the limit for all converters with `--converter-input-cap-mm N`. For one converter, declare its loop in `--commutation-loops FILE` with `input_cap_max_mm` and `input_cap_rule`, the sentence that the finding shows:
+
+```json
+[{"input_cap_ref": "C1", "high_switch_ref": "U1", "supply_net": "VIN", "return_net": "GND",
+  "topology": "buck_monolithic", "input_cap_max_mm": 3, "input_cap_rule": "Datasheet of U1, layout section."}]
+```
+
+A finding is a warning and not a DRC fault. Some datasheets accept an electrolytic input capacitor. Read the datasheet before you change the board.
 
 ## Power-stage polygon bridges and nested zone families
 

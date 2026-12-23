@@ -446,7 +446,7 @@ TEST_CASE("cli: each option consumes its arguments and leaves the next option fo
               "--plane-share", "100", "--plane-solid-nets", "GND,VCC", "--temp-rise-c", "10",
               "--stitch-spacing-mm", "2", "--auto-stitch", "--power-width-fallback", "--obstacle-zones"},
              {"--return-via-mm", "1", "--solder-heat-near-mm", "0.5", "--hole-head-clear-mm", "1",
-              "--max-drill-aspect", "10", "--min-inside-radius-mm", "0.1", "--max-drill-mm", "6",
+              "--converter-input-cap-mm", "3", "--max-drill-aspect", "10", "--min-inside-radius-mm", "0.1", "--max-drill-mm", "6",
               "--fab-profile", "2026-standard-2layer", "--strict-sizes"},
              {"--fab-profile", "jlcpcb_2l_standard", "--fab-tier", "standard", "--layer-cost", "F.Cu:2",
               "--net-layers", "GND:F.Cu,B.Cu", "--keep-away", "GND:VCC:1", "--no-neckdown-classes", "Power"},

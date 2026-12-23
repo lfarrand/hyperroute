@@ -1718,6 +1718,103 @@ static std::vector<BootstrapRelation> infer_bootstrap_relations(
     return result;
 }
 
+// Remove the pad number that KiCad 10 adds to a pin function ("VIN_2" becomes "VIN").
+static std::string pin_function_base(std::string_view pin_function, std::string_view pad_number) {
+    std::string up = to_upper_ascii(pin_function);
+    const std::string suffix = "_" + to_upper_ascii(pad_number);
+    if (!pad_number.empty() && up.size() > suffix.size() && ends_with_sv(up, suffix)) {
+        up.resize(up.size() - suffix.size());
+    }
+    return up;
+}
+
+static std::string without_trailing_digits(std::string text) {
+    while (!text.empty() && std::isdigit(static_cast<unsigned char>(text.back()))) text.pop_back();
+    return text;
+}
+
+int converter_input_pin_rank(std::string_view pin_function, std::string_view pad_number) {
+    const std::string up = pin_function_base(pin_function, pad_number);
+    // IN+ and IN- are the inputs of an amplifier.
+    if (up.find_first_of("+-~") != std::string::npos) return 0;
+    int rank = 0;
+    for (const std::string& token : split_tokens(up)) {
+        const std::string t = without_trailing_digits(token);
+        if (t == "EN" || t == "FB" || t == "SNS" || t == "SENSE" || t == "UVLO" || t == "PG" || t == "OK" ||
+            t == "OUT" || t == "VOUT") {
+            return 0;
+        }
+        if (t == "PVIN") rank = std::max(rank, 3);
+        else if (t == "VIN" || t == "IN" || t == "INPUT") rank = std::max(rank, 2);
+        else if (t == "AVIN" || t == "SVIN" || t == "VCC" || t == "PVCC" || t == "VDD" || t == "PVDD" ||
+                 t == "VBAT" || t == "VBUS" || t == "VS" || t == "VSUP" || t == "VPWR") {
+            rank = std::max(rank, 1);
+        }
+    }
+    return rank;
+}
+
+bool is_capacitor_part(std::string_view refdes, std::string_view footprint_lib_id) {
+    const std::string pre = refdes_prefix(refdes);
+    if (pre == "C") return true;
+    if (pre.empty() || (pre.front() != 'C' && pre != "EC" && pre != "TC")) return false;
+    const std::string lib = to_upper_ascii(footprint_lib_id);
+    const std::string leaf = lib.substr(lib.rfind(':') + 1);
+    return contains_sv(lib, "CAPACITOR") || starts_with_sv(leaf, "C_") || starts_with_sv(leaf, "CP_");
+}
+
+namespace {
+
+// A diode with one terminal on the switching net. Only the pin functions or the pad names K and A
+// give the polarity. The pad number 1 is not evidence.
+struct SwitchNetDiode {
+    std::string ref;
+    std::string other_net;
+    bool cathode_on_switch = false;
+    bool anode_on_switch = false;
+};
+
+std::vector<SwitchNetDiode> find_switch_net_diodes(const InferBoard& board, const std::string& sw_net) {
+    std::vector<SwitchNetDiode> out;
+    for (const InferPart& part : board.parts) {
+        const std::string pre = refdes_prefix(part.refdes);
+        if (part.is_dnp || (pre != "D" && pre != "CR" && pre != "VD")) continue;
+        const std::string text = to_upper_ascii(part.value + " " + part.footprint_lib_id);
+        if (contains_sv(text, "LED") || contains_sv(text, "TVS") || contains_sv(text, "ZENER")) continue;
+        SwitchNetDiode d;
+        d.ref = part.refdes;
+        bool touches = false, more_nets = false, other_k = false, other_a = false;
+        for (const InferPinIncidence& pin : part.pins) {
+            if (pin.net_name.empty()) continue;
+            const std::string name = without_trailing_digits(
+                pin.pin_function.empty() ? to_upper_ascii(pin.pad_number)
+                                         : pin_function_base(pin.pin_function, pin.pad_number));
+            const bool k = name == "K" || name == "C" || name == "CATHODE";
+            const bool a = name == "A" || name == "ANODE";
+            if (pin.net_name == sw_net) {
+                touches = true;
+                d.cathode_on_switch |= k;
+                d.anode_on_switch |= a;
+            } else {
+                more_nets |= !d.other_net.empty() && d.other_net != pin.net_name;
+                d.other_net = pin.net_name;
+                other_k |= k;
+                other_a |= a;
+            }
+        }
+        if (!touches || d.other_net.empty() || more_nets) continue;
+        // The two sides must agree. If not, the polarity is not known.
+        d.cathode_on_switch = d.cathode_on_switch && !d.anode_on_switch && other_a && !other_k;
+        d.anode_on_switch = d.anode_on_switch && !d.cathode_on_switch && other_k && !other_a;
+        out.push_back(std::move(d));
+    }
+    std::sort(out.begin(), out.end(),
+              [](const SwitchNetDiode& a, const SwitchNetDiode& b) { return a.ref < b.ref; });
+    return out;
+}
+
+}  // namespace
+
 // Infer high-di/dt half-bridge, buck, and boost switching commutation loops
 // (C_in_pos -> switch_high -> switch_low -> C_in_neg) from switching nodes,
 // power rails, ground returns, switches, inductors, and fitted decoupling caps.
@@ -1799,7 +1896,7 @@ static std::vector<InferredCommutationLoop> infer_commutation_loops(
             for (const auto& pin : part.pins) {
                 if (pin.net_name != sw_net) continue;
                 touches_sw = true;
-                const std::string fn = to_upper_ascii(pin.pin_function);
+                const std::string fn = pin_function_base(pin.pin_function, pin.pad_number);
                 if (fn == "SW" || fn == "LX" || fn == "PH" || fn == "PHASE" || fn == "VSW") {
                     has_sw_pin = true;
                 }
@@ -1836,26 +1933,105 @@ static std::vector<InferredCommutationLoop> infer_commutation_loops(
             return r;
         };
 
+        const std::vector<SwitchNetDiode> sw_diodes = find_switch_net_diodes(board, sw_net);
+        const SwitchNetDiode* catch_diode = nullptr;   // cathode on the switching net, anode on a return net
+        const SwitchNetDiode* step_up_diode = nullptr;  // anode on the switching net
+        std::string unknown_diode;
+        for (const SwitchNetDiode& d : sw_diodes) {
+            const bool to_ground = net_roles.count(d.other_net) &&
+                                   net_roles.at(d.other_net) == RegionNetRole::GroundRail;
+            if (d.cathode_on_switch && to_ground && !catch_diode) catch_diode = &d;
+            if (d.anode_on_switch && !to_ground && !step_up_diode) step_up_diode = &d;
+            if (!d.cathode_on_switch && !d.anode_on_switch && to_ground && unknown_diode.empty()) unknown_diode = d.ref;
+        }
+
+        // Capacitors between a supply net and a return net. The supply net can have an ordinary name,
+        // because the pin function of the converter shows that it is the input.
+        auto input_caps = [&](const std::string& sup_net, const std::string& ret_net) {
+            std::vector<std::string> refs;
+            for (const auto& part : board.parts) {
+                if (part.is_dnp || !is_capacitor_part(part.refdes, part.footprint_lib_id)) continue;
+                if (part_nets_set(part) == std::set<std::string>{sup_net, ret_net}) refs.push_back(part.refdes);
+            }
+            std::sort(refs.begin(), refs.end());
+            refs.erase(std::unique(refs.begin(), refs.end()), refs.end());
+            return refs;
+        };
+
+        // Decide if `sup_net` is the input of a step-down stage. `ic` is null for a discrete stage.
+        auto set_input_evidence = [&](InferredCommutationLoop& loop, const InferPart* ic) {
+            const std::string& sn = loop.supply_net;
+            auto set = [&](ConverterInputEvidence e, const std::string& why) {
+                loop.input_evidence = e;
+                loop.input_evidence_reason = why;
+            };
+            if (loop.topology.rfind("buck", 0) != 0 || inductors.empty())
+                return set(ConverterInputEvidence::NotAnInput, inductors.empty()
+                               ? "no inductor is on the switching net" : "the stage is not a step-down stage");
+            if (inductor_other_nets.count(sn))
+                return set(ConverterInputEvidence::NotAnInput,
+                           "the inductor connects to the supply net, thus this is a step-up stage");
+            if (step_up_diode)
+                return set(ConverterInputEvidence::NotAnInput,
+                           "the anode of " + step_up_diode->ref + " is on the switching net, thus this is a step-up stage");
+            if (!ic) return set(ConverterInputEvidence::StepDownInput, "the high switch connects to the supply net");
+            int rank = 0;
+            bool any_function = false;
+            for (const auto& pin : ic->pins) {
+                any_function |= !pin.pin_function.empty();
+                if (pin.net_name == sn) rank = std::max(rank, converter_input_pin_rank(pin.pin_function, pin.pad_number));
+            }
+            if (rank > 0) return set(ConverterInputEvidence::StepDownInput, "the pin function names the supply input");
+            if (any_function)
+                return set(ConverterInputEvidence::NotKnown, "no pin function on the supply net names an input");
+            // Without pin functions, the supply net must be the only possible input of the part.
+            for (const auto& n : part_nets_set(*ic)) {
+                if (n == sn || n == sw_net || is_bootstrap_net(n)) continue;
+                if (net_roles.count(n) && net_roles.at(n) == RegionNetRole::GroundRail) continue;
+                const bool rail = net_roles.count(n) && net_roles.at(n) == RegionNetRole::PowerRail;
+                if (rail || inductor_other_nets.count(n) || !input_caps(n, loop.return_net).empty())
+                    return set(ConverterInputEvidence::NotKnown,
+                               "the board has no pin functions, and " + n + " can also be the input");
+            }
+            set(ConverterInputEvidence::StepDownInput, "the supply net is the only supply of the part");
+        };
+
         auto emit_if_valid = [&](const std::string& topology,
                                  const std::string& hi_ref,
                                  const std::string& lo_ref,
                                  const std::string& sup_net,
                                  const std::string& ret_net,
-                                 const std::string& evidence) {
-            auto cit = bypass_caps.find({sup_net, ret_net});
-            if (cit == bypass_caps.end() || cit->second.empty()) return false;
+                                 const std::string& evidence,
+                                 const InferPart* ic = nullptr,
+                                 const std::vector<std::string>* caps = nullptr) {
+            if (!caps) {
+                auto cit = bypass_caps.find({sup_net, ret_net});
+                if (cit == bypass_caps.end() || cit->second.empty()) return false;
+                caps = &cit->second;
+            }
             InferredCommutationLoop loop;
             loop.name = topology + ":" + sw_net;
             loop.topology = topology;
             loop.switch_net = sw_net;
             loop.supply_net = sup_net;
             loop.return_net = ret_net;
-            loop.candidate_input_cap_refs = cit->second;
-            loop.input_cap_ref = cit->second.front();
+            loop.candidate_input_cap_refs = *caps;
+            if (!caps->empty()) loop.input_cap_ref = caps->front();
             loop.high_switch_ref = hi_ref;
             loop.low_switch_ref = lo_ref;
             loop.inductor_ref = inductor_ref;
             loop.evidence = evidence;
+            if (catch_diode && catch_diode->ref == lo_ref) {
+                loop.low_switch_evidence = catch_diode->ref + " has its cathode on " + sw_net +
+                                           " and its anode on " + ret_net;
+            } else if (catch_diode && ic) {
+                loop.low_switch_evidence = catch_diode->ref + " returns to " + catch_diode->other_net +
+                                           ", where the supply net has no capacitor, thus it is not in the loop";
+            } else if (!unknown_diode.empty() && unknown_diode != lo_ref) {
+                loop.low_switch_evidence = "the polarity of " + unknown_diode +
+                                           " is not known, thus it is not in the loop";
+            }
+            set_input_evidence(loop, ic);
             out.push_back(std::move(loop));
             return true;
         };
@@ -1933,7 +2109,33 @@ static std::vector<InferredCommutationLoop> infer_commutation_loops(
         if (!emitted && !regs.empty()) {
             for (const InferPart* ic : regs) {
                 auto sup_rails = part_rails(*ic, RegionNetRole::PowerRail);
-                const auto ret_rails = part_rails(*ic, RegionNetRole::GroundRail);
+                auto ret_rails = part_rails(*ic, RegionNetRole::GroundRail);
+                // A VIN pin is better evidence than the name of a net. Do not use it if the inductor
+                // connects to the same net, because the loop of a step-up stage is at its output.
+                int best_rank = 2;
+                std::set<std::string> input_nets;
+                for (const auto& pin : ic->pins) {
+                    if (pin.net_name.empty() || pin.net_name == sw_net) continue;
+                    if (net_roles.count(pin.net_name) &&
+                        net_roles.at(pin.net_name) == RegionNetRole::GroundRail) continue;
+                    const int rank = converter_input_pin_rank(pin.pin_function, pin.pad_number);
+                    if (rank > best_rank) input_nets.clear();
+                    if (rank >= best_rank) {
+                        best_rank = rank;
+                        input_nets.insert(pin.net_name);
+                    }
+                }
+                std::string input_net;
+                if (input_nets.size() == 1 && !step_up_diode && !inductors.empty() &&
+                    !inductor_other_nets.count(*input_nets.begin())) {
+                    input_net = *input_nets.begin();
+                    sup_rails = {input_net};
+                }
+                // The current of a catch diode returns at its anode. Try this net first.
+                if (catch_diode) {
+                    std::erase(ret_rails, catch_diode->other_net);
+                    ret_rails.insert(ret_rails.begin(), catch_diode->other_net);
+                }
                 if (sup_rails.empty() || ret_rails.empty()) continue;
                 // Prefer rails that are NOT the inductor's output rail (unless boost), and rank VIN/PVIN first.
                 std::sort(sup_rails.begin(), sup_rails.end(), [&](const std::string& a, const std::string& b) {
@@ -1947,14 +2149,28 @@ static std::vector<InferredCommutationLoop> infer_commutation_loops(
                         const bool is_boost =
                             contains_sv(to_upper_ascii(strip_net_leaf(sn)), "OUT") &&
                             !contains_sv(to_upper_ascii(strip_net_leaf(sn)), "IN");
-                        const std::string topo = is_boost ? "boost_monolithic" : "buck_monolithic";
-                        if (emit_if_valid(topo, ic->refdes, ic->refdes, sn, rn,
-                                          "monolithic switching converter IC with local supply/return bypass cap")) {
+                        const bool diode_low = catch_diode && !is_boost && rn == catch_diode->other_net;
+                        const std::string topo = is_boost ? "boost_monolithic"
+                                                          : (diode_low ? "buck_external_diode" : "buck_monolithic");
+                        const auto caps = input_net.empty() ? std::vector<std::string>{} : input_caps(sn, rn);
+                        if (emit_if_valid(topo, ic->refdes, diode_low ? catch_diode->ref : ic->refdes, sn, rn,
+                                          diode_low ? "switching converter IC with an external diode and an input capacitor"
+                                                    : "monolithic switching converter IC with local supply/return bypass cap",
+                                          ic, caps.empty() ? nullptr : &caps)) {
                             emitted = true;
                             break;
                         }
                     }
                     if (emitted) break;
+                }
+                // The pins show a step-down stage, but its input has no capacitor.
+                if (!emitted && !input_net.empty()) {
+                    const std::string& rn = ret_rails.front();
+                    const bool diode_low = catch_diode && rn == catch_diode->other_net;
+                    const std::vector<std::string> none;
+                    emitted = emit_if_valid(diode_low ? "buck_external_diode" : "buck_monolithic", ic->refdes,
+                                            diode_low ? catch_diode->ref : ic->refdes, input_net, rn,
+                                            "switching converter IC without an input capacitor", ic, &none);
                 }
                 if (emitted) break;
             }

@@ -308,9 +308,24 @@ struct BootstrapRelation {
     std::string switch_net;
 };
 
+// Rank a pin as the power input of a converter: 3 for PVIN, 2 for VIN or IN, 1 for another supply
+// name, and 0 for all other pins. KiCad 10 adds the pad number to the function ("VIN_2").
+int converter_input_pin_rank(std::string_view pin_function, std::string_view pad_number);
+
+// True if the reference designator, or the footprint of a similar designator, names a capacitor.
+bool is_capacitor_part(std::string_view refdes, std::string_view footprint_lib_id);
+
+// What the pins, the inductor and the diode show about the supply net of a switching stage.
+enum class ConverterInputEvidence {
+    NotKnown,       // the evidence is not sufficient
+    StepDownInput,  // the supply net is the input of a step-down stage
+    NotAnInput,     // a step-up stage, or a stage without an inductor
+};
+
 struct InferredCommutationLoop {
     std::string name;
-    std::string topology;  // "buck_discrete", "buck_monolithic", "boost_discrete", "boost_monolithic", "half_bridge"
+    // "buck_discrete", "buck_external_diode", "buck_monolithic", "boost_discrete", "boost_monolithic", "half_bridge"
+    std::string topology;
     std::string switch_net;
     std::string supply_net;
     std::string return_net;
@@ -320,6 +335,9 @@ struct InferredCommutationLoop {
     std::string low_switch_ref;
     std::string inductor_ref;
     std::string evidence;
+    std::string low_switch_evidence;  // why the low switch is a diode, or why a diode is not in the loop
+    ConverterInputEvidence input_evidence = ConverterInputEvidence::NotKnown;
+    std::string input_evidence_reason;
 };
 
 struct PartitionVariantSummary {

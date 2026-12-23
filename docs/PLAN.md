@@ -2043,7 +2043,7 @@ item's work can be done on a cloud machine.
 | 377 | Read round corners, polygon arcs and curves in each outline reader | CI | board_audit, placement_io, finding_witness, teardrops, length_match, diff_pair_router, diff_pair_tuner, tools/kicad_noswig.py, other Python tools, tests | 329 | open |
 | 378 | Show the finished board as a photo-like 3D scene in the local browser viewer | PC, CI | live_view, live_view_3d, cli, kicad_pcb, tests, docs | 85 | open |
 | 379 | Report an input pin that has no connection | CI | board_audit, finding_witness, audit_report, tools/review_record.py, tests | 170, 277 | open |
-| 380 | Report a switching converter whose input capacitor is far or has the wrong type | CI | commutation_loop, region_infer, decoupling_review, audit_report, tests | 196 | open |
+| 380 | Report a switching converter whose input capacitor is far or has the wrong type | CI | commutation_loop, region_infer, decoupling_review, audit_report, tests | 196 | done 2026-12-23 |
 | 381 | Read a KiCad 7 board that has unlocked text | CI | kicad_pcb, Python board readers, tests |  | done 2026-12-23 |
 | 382 | Show the findings that can stop the circuit first, with one picture for each | CI | audit_report, finding_witness, tools/review_record.py, tests | 379, 380 | open |
 
@@ -2563,7 +2563,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 379 -->
     - **379** Report an input pin that has no connection (follows 277).
     <!-- 380 -->
-    - **380** Report a switching converter whose input capacitor is far or has the wrong type.
     <!-- 381 -->
 
 39. **Wave 39.** Phase AX, items that need the first group.
@@ -3040,7 +3039,6 @@ flowchart LR
     %% 379
     i379["379 Report an input pin that has no connection"]
     %% 380
-    i380["380 Report a switching converter whose input capacitor is far or has the wrong type"]
     %% 381
     %% 382
     i382["382 Show the findings that can stop the circuit first, with one picture for each"]
@@ -3294,7 +3292,6 @@ flowchart LR
   %% 382 follows 379
   i379 --> i382
   %% 382 follows 380
-  i380 --> i382
 ```
 
 <!-- plan_graph: end graph -->
@@ -17245,7 +17242,15 @@ Count the findings on the 29 boards, and read each one. A person must agree that
 
 ### 380. Report a switching converter whose input capacitor is far or has the wrong type
 
-**Status:** open
+**Status:** done 2026-12-23
+
+**Completed (2026-12-23).** The loop audit now looks for a ceramic capacitor near the input pin of each step-down converter.
+- A diode with its cathode on the switching net and its anode on the return net is in the loop. The pin function, and not the net name, selects the supply net.
+- The kind of a capacitor is ceramic, electrolytic or not known. A chip footprint or a value alone is not evidence.
+- The codes are `converter-review.input-capacitor-too-far` and `converter-review.no-ceramic-input-capacitor`. The default limit is 5 mm along the copper. `--converter-input-cap-mm N` or `input_cap_max_mm` in a declared loop changes it. No datasheet that we read gives a distance in mm, thus the message says that the limit is a default.
+- On the original file `ESP32-PoE-ISO_Rev_N1.kicad_pcb` (Olimex, `c19307ec`), the finding names U5, C27 (electrolytic) and D5, with a path of 10.8 mm and a loop of 66.3 mm. The second converter, U7, passes with C6 at 1.9 mm. The corrected copy, without the word `unlocked`, gives the same values.
+- The 29 boards have no finding. Six boards have 13 loops: 6 are not step-down stages and 7 have the result `not known`, because the boards have no pin functions, no routed supply or no kind in the value text. On `rp2350_fpga_eensy`, the audit now uses the input net of U7 and not the net of its enable pin.
+- The datasheet of the TX4138 (V1.1, page 4) accepts an electrolytic input capacitor of 47 to 100 uF for most applications. It also asks for a short loop and names a 0.1 uF ceramic capacitor for a small loop. The finding is thus a warning for a person to read.
 
 **Why.** The loop of the input capacitor, the switch and the diode has fast current changes. The audit of item 196 measures this loop, but it gives only numbers. The designer gets no message that something is wrong.
 On the ESP32-PoE-ISO, the audit finds U5 and C27 without help: a path of 10.8 mm to the capacitor, a return path of 44.5 mm, an area of 106.5 mm2 and an estimate of 9.6 nH. It writes no finding. The review of Copperhead reports the same 10.8 mm.

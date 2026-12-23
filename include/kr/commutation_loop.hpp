@@ -27,6 +27,8 @@
 
 namespace kr {
 
+struct BoardGeometrySnapshot;
+
 constexpr int kCommutationLoopSchemaVersion = 1;
 
 // ---------------------------------------------------------------------------
@@ -35,7 +37,7 @@ constexpr int kCommutationLoopSchemaVersion = 1;
 
 struct CommutationLoopSpec {
     std::string name;
-    std::string topology = "buck_discrete";  // buck_discrete, buck_monolithic, boost_discrete, boost_monolithic, half_bridge, declared
+    std::string topology = "buck_discrete";  // buck_discrete, buck_external_diode, buck_monolithic, boost_discrete, boost_monolithic, half_bridge, declared
     std::string input_cap_ref;               // e.g. "C1"
     std::string high_switch_ref;             // e.g. "Q1" or "U1"
     std::string low_switch_ref;              // e.g. "Q2", "D1", or "U1" (same as high_switch_ref for monolithic IC)
@@ -55,6 +57,11 @@ struct CommutationLoopSpec {
     // Omitting either forces status "unassessed_missing_edge_rate_or_pkg_inductance".
     std::optional<double> di_dt_a_per_ns;
     std::optional<double> l_pkg_nh;
+
+    // Optional limit for the ceramic input capacitor, for example from the datasheet of the converter,
+    // and the sentence that the finding shows as its rule.
+    std::optional<double> input_cap_max_mm;
+    std::string input_cap_rule;
 };
 
 // Parse declared commutation loops from strict RFC-8259 JSON (either a JSON array
@@ -152,6 +159,52 @@ struct CommutationValidityBounds {
     std::vector<std::string> out_of_bounds_reasons;
 };
 
+// The kind of a capacitor from its value text, its footprint and its polarity. Conflicting or
+// missing evidence gives NotKnown. Tantalum and polymer types are polarized, thus Electrolytic.
+enum class CapacitorKind { NotKnown, Ceramic, Electrolytic };
+const char* capacitor_kind_str(CapacitorKind kind);
+CapacitorKind classify_capacitor_kind(const KiCadFootprint& footprint, std::string* evidence = nullptr);
+
+enum class InputCapacitorState {
+    NotChecked,  // not the input of a step-down stage, or the option is off
+    NotKnown,    // the evidence is not sufficient
+    Pass,        // a ceramic capacitor is within the limit
+    Warning,     // no ceramic capacitor is within the limit
+};
+const char* input_capacitor_state_str(InputCapacitorState state);
+
+// One capacitor between the supply net and the return net of a converter.
+struct InputCapacitorCandidate {
+    std::string reference;
+    CapacitorKind kind = CapacitorKind::NotKnown;
+    std::string kind_evidence;
+    double straight_mm = 0.0;           // between the nearest pad centers
+    std::optional<double> path_mm;      // planar length along the copper, absent without a copper path
+    int path_via_count = 0;
+    bool other_side = false;            // on the other side of the board from the converter
+    double distance_mm() const { return path_mm.value_or(straight_mm); }
+};
+
+// Item 380: is a ceramic capacitor near the input pins of the converter?
+struct InputCapacitorCheck {
+    InputCapacitorState state = InputCapacitorState::NotChecked;
+    std::string code;                   // a finding code, only for Warning
+    std::string reason;                 // for NotChecked and NotKnown
+    std::string message;
+    std::string rule;
+    std::string limit_source;           // "default", "option" or "user"
+    double limit_mm = 0.0;
+    std::string converter_ref;
+    std::string external_diode_ref;     // empty for an internal low switch
+    int capacitors_found = 0;
+    std::optional<InputCapacitorCandidate> capacitor;  // the capacitor of the message
+    std::optional<double> loop_length_mm;              // copper length of the loop through it
+    std::vector<LoopFilamentSegment> loop_segments;    // only if it is not the capacitor of the measured loop
+    std::string input_pad;
+    std::string input_pad_layer;
+    Vec2 input_pad_pos_um;
+};
+
 struct CommutationLoopResult {
     // Identification
     std::string name;
@@ -164,6 +217,8 @@ struct CommutationLoopResult {
     std::string switch_net;
     std::string return_net;
     bool switch_bridge_internal = false;
+    std::string low_switch_evidence;
+    InputCapacitorCheck input_capacitor;
 
     // Stage 1: Exact copper geometry
     bool geometry_ok = false;
@@ -211,7 +266,11 @@ struct CommutationLoopResult {
     std::string decision_39_disclaimer;
 };
 
+// The datasheets that this check follows give no distance in mm. This default is a choice of HyperRoute.
+constexpr double kDefaultConverterInputCapMm = 5.0;
+
 struct CommutationLoopAuditOptions {
+    std::optional<double> input_cap_max_mm;  // absent: the default. 0: do not check
     bool auto_infer_loops = true;
     std::vector<CommutationLoopSpec> declared_loops;
     double default_copper_thickness_um = 35.0;
@@ -226,6 +285,8 @@ struct CommutationLoopAuditReport {
     int loops_with_slot_crossings = 0;
     int loops_with_pulsed_vias = 0;
     int overshoot_refusals = 0;
+    int input_capacitor_findings = 0;
+    int input_capacitors_not_known = 0;
     std::vector<CommutationLoopResult> loops;
 };
 
@@ -244,7 +305,9 @@ CommutationLoopAuditReport audit_commutation_loops(
 std::string format_commutation_loop_audit_json(const CommutationLoopAuditReport& report,
                                                int base_indent = 2);
 
-// Self-contained HTML section body for the unified audit report.
-std::string render_commutation_loop_audit_html(const CommutationLoopAuditReport& report);
+// Self-contained HTML section body for the unified audit report. With the board geometry, the
+// section shows each measured loop on the board.
+std::string render_commutation_loop_audit_html(const CommutationLoopAuditReport& report,
+                                               const BoardGeometrySnapshot* geometry = nullptr);
 
 }  // namespace kr

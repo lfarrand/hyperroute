@@ -1999,6 +1999,44 @@ FindingWitnessBundle build_finding_witness_bundle(const KiCadPcb& pcb,
         }
     }
 
+    // 5b. Input capacitors of step-down converters (Item 380)
+    for (const auto& loop : board_audit.commutation_loops.loops) {
+        const InputCapacitorCheck& ic = loop.input_capacitor;
+        if (ic.state != InputCapacitorState::Warning) continue;
+        FindingWitness w;
+        w.rule_id = ic.code;
+        w.category = "converter";
+        w.severity = WitnessSeverity::Warning;
+        w.location_um = ic.input_pad_pos_um;
+        w.net_name = loop.supply_net;
+        w.reference = ic.converter_ref + ":" + ic.input_pad;
+        w.limit_value = ic.limit_mm;
+        w.units = "mm";
+        if (ic.capacitor && ic.capacitor->path_mm) {
+            w.measured_value = *ic.capacitor->path_mm;
+            w.exceedance_q6 = quantize_q6(*w.measured_value - *w.limit_value);
+        } else {
+            w.unavailable_reason = ic.capacitor ? "no_copper_path" : "no_input_capacitor";
+        }
+        w.layer = w.layer_span = ic.input_pad_layer;
+        w.layers = {ic.input_pad_layer};
+        w.object_id = make_pad_object_id(w.layer_span, ic.converter_ref, ic.input_pad, ic.input_pad_pos_um);
+        for (const auto& obj : bundle.geometry.objects) {
+            if (obj.object_type == "pad" && obj.reference == w.reference &&
+                norm(obj.pos_um - ic.input_pad_pos_um) <= 2.0) {
+                w.object_id = obj.object_id;
+                w.layer = obj.layer;
+                w.layer_span = obj.layer_span;
+                w.layers = obj.layers;
+                break;
+            }
+        }
+        // Two stages can share one input pad.
+        w.witness_id = w.rule_id + "|" + w.object_id + "|" + loop.name;
+        w.message = ic.message;
+        push_witness(std::move(w));
+    }
+
     // 6. Explicit board probes (including off-board probes)
     for (const auto& q : opt.probes) {
         bundle.witnesses.push_back(probe_board_location(pcb, bundle.geometry, q));
