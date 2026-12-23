@@ -863,6 +863,40 @@ Plan item 263 adds dated sources for these lists.
 
 All the lists are references. Confirm the via process with the supplier before you order.
 
+### Know the limits of the fabrication profiles
+
+Without `--fab-profile`, the audit of a board selects the profile from the number of copper layers.
+Boards with 2, 4 and 6 layers use the `jlcpcb_*` profile for that count. A board with 1 layer or no layer list counts as 2 layers.
+All other counts use `2026-standard-multilayer`.
+The audit uses `jlcpcb_8l_hdi` only if you give its name, because its track and spacing limits are less strict.
+A Gerber check uses `2026-standard-multilayer`. The report gives the name and the limits of the profile that the audit used.
+
+The `jlcpcb_*` and `2026-standard-*` limits are from the [JLCPCB capability page](https://jlcpcb.com/capabilities/pcb-capabilities), read on 23 December 2026.
+The page shows no date. The limits apply to a rigid FR-4 board with 1 oz copper. All values are minimums in mm.
+
+| Limit | 1 or 2 layers | 3 or more layers | Condition on the page |
+|---|---:|---:|---|
+| Track width and copper spacing | 0.10 | 0.09 | 1 oz copper. The page permits 3 mil (0.076 mm) in a BGA fan-out only. |
+| Via drill and via pad | 0.15 and 0.25 | 0.15 and 0.25 | A drill of 0.10 mm needs a board of 1 mm or less with an ENIG or OSP finish. The profiles do not use it. |
+| Component hole ring | 0.18 | 0.15 | 1 oz copper. The page recommends 0.25 mm and 0.20 mm. |
+| Component hole to copper, outer and inner layer | 0.28 and 0.30 | 0.28 and 0.30 | The page recommends 0.35 mm to a track. |
+| Unplated hole to copper | 0.20 | 0.20 | None |
+| Component hole to hole | 0.45 | 0.45 | None |
+| Via hole to via hole, and via hole to copper | 0.20 | 0.20 | None |
+
+A via costs more with a drill of 0.15 mm or less. A drill of 0.2 mm or 0.25 mm costs more with a pad below 0.45 mm.
+The report shows this as `small_via_surcharge`, not as an error.
+The JLCPCB page on [extra charges](https://jlcpcb.com/help/article/In-what-cases-will-there-be-charged-extra) (updated 10 November 2026) differs. It says that each hole below 0.3 mm costs more. Confirm the price with the supplier.
+
+These values are **not confirmed**:
+
+- `jlcpcb_8l_hdi` keeps 0.075 mm for track and spacing. The capability page gives 0.09 mm for a multilayer board.
+  For an HDI board, that page and the [HDI page](https://jlcpcb.com/help/article/hdi-pcb-capabilities-faq) give 3 mil (0.076 mm).
+- For a 1-layer board, the page gives the track limit in this table, but it gives no ring limit. It also gives a minimum drill of 0.3 mm, which the profiles do not have.
+- `oshpark_2l` and `oshpark_4l` have OSH Park values only for track, spacing, via drill and via pad. The other limits are not OSH Park values.
+
+The profiles do not change with copper weight, mask color or board thickness. The board audit reports the track and spacing limits, but it does not check them.
+
 ### Check manual copper and remove copper in a box
 
 Use `--preroute hand.json` with a DSN input and an SES output. Give all dimensions in

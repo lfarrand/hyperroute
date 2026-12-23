@@ -1782,11 +1782,9 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     for (const auto& ly : pcb.layers) {
         if (ly.is_copper) ++copper_layers;
     }
+    res.fab_profile = res.board_audit.fab_profile.profile.id;
     const FabProfileSelectionResult fpsel = select_fab_profile_for_layers(
-        copper_layers > 0 ? copper_layers : 2, opt.fab_profile);
-    res.fab_profile = !opt.fab_profile.empty()
-                          ? opt.fab_profile
-                          : (fpsel.ok ? fpsel.profile.name : "custom");
+        copper_layers > 0 ? copper_layers : 2, res.fab_profile);
     res.checker_versions = opt.checker_versions;
     if (res.checker_versions.find("hyperroute") == res.checker_versions.end()) {
         res.checker_versions["hyperroute"] = KR_VERSION;

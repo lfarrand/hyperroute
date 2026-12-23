@@ -1976,7 +1976,7 @@ item's work can be done on a cloud machine.
 | 327 | Use the KiCad default for via tenting in the SWIG-free path | CI | tools/kicad_noswig.py, tests | 267 | open |
 | 328 | Place each decoupling capacitor at its supply pin | CI, PC | region_infer, placer, place_route_loop, placement_eval, CLI, tests | 46, 47, 178 | open |
 | 329 | Compare track width, spacing, via ring and edge distance with the fabrication profile | CI | fab_profile_audit, board_audit, CLI, tests | 190 | open |
-| 330 | Correct the JLCPCB profile values and use the profile that the report names | CI | copperhead_parity, fab_profile_audit, CLI, audit_report, tests | 190 | open |
+| 330 | Correct the JLCPCB profile values and use the profile that the report names | CI | copperhead_parity, fab_profile_audit, CLI, audit_report, tests | 190 | done 2026-12-23 |
 | 331 | Select the fabrication limits from copper weight, mask color and margin level | CI | fab_profile_audit, dru_rules, kicad_pcb, CLI, tests | 263, 329, 330 | open |
 | 332 | Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option | CI, PC | placer, place_route_loop, dru_rules, kicad_pcb, channel_arrays, thermal_placement, CLI, tests | 46, 299 | open |
 | 333 | Check the gap between package types against a named assembler profile | CI | assembly_placement_audit, fab_profile_audit, tests | 124, 263, 332 | open |
@@ -2405,7 +2405,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 329 -->
     - **329** Compare track width, spacing, via ring and edge distance with the fabrication profile.
     <!-- 330 -->
-    - **330** Correct the JLCPCB profile values and use the profile that the report names.
     <!-- 332 -->
     - **332** Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option (follows 299).
     <!-- 334 -->
@@ -2830,7 +2829,6 @@ flowchart LR
     %% 329
     i329["329 Compare track width, spacing, via ring and edge distance with the fabrication profile"]
     %% 330
-    i330["330 Correct the JLCPCB profile values and use the profile that the report names"]
     %% 331
     i331["331 Select the fabrication limits from copper weight, mask color and margin level"]
     %% 333
@@ -3047,7 +3045,6 @@ flowchart LR
   %% 331 follows 329
   i329 --> i331
   %% 331 follows 330
-  i330 --> i331
   %% 332 follows 299
   %% 333 follows 263
   i263 --> i333
@@ -15954,7 +15951,7 @@ A Gerber export of the same board gives the same width result and spacing result
 
 ### 330. Correct the JLCPCB profile values and use the profile that the report names
 
-**Status:** open
+**Status:** done 2026-12-23
 
 **Why.** The audit gives wrong results in both directions, compared with the [JLCPCB capability page](https://jlcpcb.com/capabilities/pcb-capabilities) as read on 23 December 2026.
 The profiles reject 245 vias on 6 of the 29 boards. The page rejects none of them.
@@ -15970,6 +15967,25 @@ Without `--fab-profile`, the report of a two-layer board names `jlcpcb_2l_standa
 **Tests.** One test for each value of each profile. A two-layer board without the option shows the same name and limits in the audit and in the report.
 
 **Done when.** The capability limits reject none of the 245 vias and report the 33 small rings. The profile name and the limits agree on all 29 boards.
+
+**Result (2026-12-23).** The audit selects the profile one time, from the copper layer count, and the report gives the name of the same object.
+Before this change, the two names were different on all 29 boards. Now the name and the limits agree on all 29.
+`src/fab_profile_audit.cpp` has one table for the limits of the eight profiles, with the page, the date and the condition of each JLCPCB value.
+With the `jlcpcb_*` profiles, the audit rejected 245 vias on 6 boards. It now rejects 0.
+
+| Ring findings | Before | After |
+|---|---:|---:|
+| `complex_hierarchy` (ring below 0.18 mm) | 0 | 27 |
+| `glasgow_revC` and `orangecrab_ext_pll` (ring of 0.10 mm) | 6 | 6 |
+| Oval holes on `watchy`, `multichannel_mixer-unrouted` and `kit-dev-coldfire-xilinx_5213` | 6 | 6 |
+
+The first two rows are the 33 small rings. The last row is a different defect: the audit compares the first size of an oval hole with the smaller size of the pad.
+That defect is not corrected here. No verdict and no exit code changed on the 29 boards.
+Without the option, an 8-layer board uses `2026-standard-multilayer` (0.09 mm). Only its name selects `jlcpcb_8l_hdi`.
+A board with 1 layer or no layer list counts as 2 layers, because JLCPCB gives the same track limit for 1 and 2 layers (0.10 mm).
+Two values stay open. `jlcpcb_8l_hdi` keeps 0.075 mm for track and spacing, but JLCPCB gives 0.09 mm for multilayer boards and 3 mil for HDI boards.
+The ring and hole limits of the OSH Park profiles are not OSH Park values.
+The presets of `--fab-tier` hold their own copy of similar limits. They change routes, so this item did not change them.
 
 ### 331. Select the fabrication limits from copper weight, mask color and margin level
 

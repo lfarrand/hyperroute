@@ -6,17 +6,20 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 352.
 
-- Done: 204.
+- Done: 205.
 
-- Not done: 148.
+- Not done: 147.
 
 - In progress: 20.
 
-- Open: 128.
+- Open: 127.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**23 December 2026.** Item 330 corrects the JLCPCB limits of the fabrication audit. The report now names the profile that the audit used.
+On the 29 boards, the `jlcpcb_*` profiles rejected 245 vias and now reject none. The audit reports 27 more small rings on `complex_hierarchy`. No verdict changed, and default routing did not change.
 
 **23 December 2026.** Item 346 is done. `--check-floorplan FILE` measures each rule of a floorplan file on a placed board, and `--place` reports the same check.
 A hard rule that is not met now gives exit code 3. Before, a part rule away from an edge connector had no effect and gave no message. Placement and routing did not change.
@@ -1434,7 +1437,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 329 -->
     - **329** Compare track width, spacing, via ring and edge distance with the fabrication profile.
     <!-- 330 -->
-    - **330** Correct the JLCPCB profile values and use the profile that the report names.
     <!-- 332 -->
     - **332** Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option (follows 299).
     <!-- 334 -->
