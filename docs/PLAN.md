@@ -17245,7 +17245,8 @@ Count the findings on the 29 boards, and read each one. A person must agree that
 **Status:** done 2026-12-23
 
 **Completed (2026-12-23).** The loop audit now looks for a ceramic capacitor near the input pin of each step-down converter.
-- A diode with its cathode on the switching net and its anode on the return net is in the loop. The pin function, and not the net name, selects the supply net.
+- A rectifier diode with its cathode on the switching net and its anode on the return net is in the loop. The pin function, and not the net name, selects the supply net.
+- A finding or a pass needs evidence of a step-down stage, of the type of the diode and of the input pin. Without it, the loop stays as in item 196, and the result is `not known` with the reason. A TVS or Zener diode is not in the loop. An inverting stage and a step-up stage with a filter in the input have the result `not checked`. Each stage of a converter with two inputs has its own result.
 - The kind of a capacitor is ceramic, electrolytic or not known. A chip footprint or a value alone is not evidence.
 - The codes are `converter-review.input-capacitor-too-far` and `converter-review.no-ceramic-input-capacitor`. The default limit is 5 mm along the copper. `--converter-input-cap-mm N` or `input_cap_max_mm` in a declared loop changes it. No datasheet that we read gives a distance in mm, thus the message says that the limit is a default.
 - On the original file `ESP32-PoE-ISO_Rev_N1.kicad_pcb` (Olimex, `c19307ec`), the finding names U5, C27 (electrolytic) and D5, with a path of 10.8 mm and a loop of 66.3 mm. The second converter, U7, passes with C6 at 1.9 mm. The corrected copy, without the word `unlocked`, gives the same values.

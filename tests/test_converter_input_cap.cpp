@@ -327,6 +327,7 @@ TEST_CASE("input capacitor: the input pin and not the name of a net selects the 
     CHECK(kr::converter_input_pin_rank("Vin_3", "3") == 2);
     CHECK(kr::converter_input_pin_rank("VCC", "1") == 1);
     CHECK(kr::converter_input_pin_rank("IN+", "1") == 0);
+    CHECK(kr::converter_input_pin_rank("+IN", "1") == 0);
     CHECK(kr::converter_input_pin_rank("EN/VIN", "1") == 0);
     CHECK(kr::converter_input_pin_rank("SW", "1") == 0);
 }
@@ -518,5 +519,339 @@ TEST_CASE("input capacitor: the report shows the finding and the loop, and the e
 
     // A value outside of the range is a usage error.
     CHECK(run("bad", items, {"--converter-input-cap-mm", "-1"}).first != on.first);
+    fs::remove_all(dir);
+}
+
+namespace {
+
+// A second diode, 2 mm from the switching pin. A capacitor at a distance of `d` mm in `diode_cap` gives
+// a loop of d + 4 + 4 + d mm with a diode at x = 24, and d + 2 + 2 + d mm with a diode at x = 22.
+std::string diode(const std::string& ref, double x, const std::string& value, const std::string& other = "GND",
+                  const std::string& k = "K", const std::string& a = "A") {
+    return part("Diode_SMD:D_SMA", ref, value, {{"1", x, 10, "Net-(U1-SW)", k}, {"2", x, 14, other, a}});
+}
+std::string cap_on(const std::string& ref, double x, const std::string& net, double y = 9, double y_gnd = 11) {
+    return part("Capacitor_SMD:C_0805", ref, "10uF X7R", {{"1", x, y, net, ""}, {"2", x, y_gnd, "GND", ""}});
+}
+// A step-up converter with a filter in its input: the inductor is on +3V3 and the input pin is on VFILT.
+std::string filtered_step_up(const std::string& out_fn) {
+    return part("Package_SO:SOIC-8", "U1", "TPS61088",
+                {{"1", 20, 9, "VFILT", "VIN"}, {"2", 20, 10, "Net-(U1-SW)", "SW"}, {"3", 20, 11, "GND", "GND"},
+                 {"4", 22, 9, "+12V", out_fn}}) +
+           inductor("+3V3") + cap_on("C1", 8, "VFILT") + track(8, 9, 20, 9, "VFILT") + track(8, 11, 20, 11, "GND");
+}
+
+}  // namespace
+
+TEST_CASE("input capacitor: a diode that is not a rectifier is not in the loop", "[converter_input_cap]") {
+    const auto plain = only_loop({converter(), inductor(), near_cap("C1", 3, "10uF X7R")});
+    REQUIRE(plain.l_pcb_nh);
+    for (const std::string value : {"SMBJ24A", "SMAJ58A", "SMAJ58A/SMA", "BZT52C24", "1N4746A", "MMSZ5242B", "TVS 24V", "Zener 24V", "LED red"}) {
+        INFO(value);
+        const auto r = only_loop({converter(), inductor(), diode("D1", 24, value), track(20, 11, 20, 14, "GND"), near_cap("C1", 3, "10uF X7R")});
+        CHECK(r.topology == "buck_monolithic");
+        CHECK(r.low_switch_ref == "U1");
+        CHECK(r.total_copper_path_length_mm == Approx(6.0));
+        CHECK(r.l_pcb_nh.value() == Approx(*plain.l_pcb_nh));
+        CHECK_THAT(r.low_switch_evidence, ContainsSubstring("D1 is a TVS diode, a Zener diode or an LED, thus it is not in the loop"));
+        CHECK(r.input_capacitor.state == InputCapacitorState::Pass);
+        CHECK(r.input_capacitor.external_diode_ref.empty());
+    }
+    // The lists of part numbers are not complete, thus a type that no list contains is not evidence.
+    for (const std::string value : {"XY1234", "D", "", "SSOP", "1N9999", "B72500", "Schottky TVS"}) {
+        INFO(value);
+        for (const double d : {3.0, 12.0}) {
+            const auto r = only_loop({converter(), inductor(), diode("D1", 24, value), track(20, 11, 20, 14, "GND"), near_cap("C1", d, "10uF X7R")});
+            CHECK(r.topology == "buck_monolithic");
+            CHECK(r.total_copper_path_length_mm == Approx(2 * d));
+            CHECK_THAT(r.low_switch_evidence, ContainsSubstring("the type of D1 is not known, thus it is not in the loop"));
+            CHECK(r.input_capacitor.state == InputCapacitorState::NotKnown);
+            CHECK_THAT(r.input_capacitor.reason, ContainsSubstring("the type of D1 is not known"));
+        }
+    }
+    for (const std::string value : {"SS34", "SS510/100V/5A", "B340A", "B5819W", "MBRS340", "1N5819", "1N4007", "STPS3L60", "SK34", "Schottky 3A"}) {
+        INFO(value);
+        const auto r = only_loop({converter(), inductor(), diode("D1", 24, value), track(20, 11, 20, 14, "GND"), diode_cap("C1", 3, "10uF X7R", "Capacitor_SMD:C_0805")});
+        CHECK(r.topology == "buck_external_diode");
+        CHECK(r.low_switch_ref == "D1");
+        CHECK(r.input_capacitor.state == InputCapacitorState::Pass);
+    }
+    // A diode that is not fitted is not on the board.
+    std::string not_fitted = catch_diode();
+    not_fitted.replace(not_fitted.find("(at 0 0)"), 8, "(at 0 0) (attr smd dnp)");
+    const auto dnp = only_loop({converter(), inductor(), not_fitted, near_cap("C1", 3, "10uF X7R")});
+    CHECK(dnp.low_switch_ref == "U1");
+    CHECK(dnp.low_switch_evidence.empty());
+    CHECK(dnp.input_capacitor.state == InputCapacitorState::Pass);
+}
+
+TEST_CASE("input capacitor: more than one diode on the switching net", "[converter_input_cap]") {
+    const std::string cap = diode_cap("C1", 10, "10uF X7R", "Capacitor_SMD:C_0805");
+    const std::string gnd = track(20, 11, 20, 14, "GND");
+    // The rectifier is the catch diode in each order of the names. D1 is 4 mm and D2 is 2 mm from the pin.
+    for (const std::string clamp : {"SMAJ58A", "TVS", "XY1234"}) {
+        INFO(clamp);
+        const auto second = only_loop({converter(), inductor(), diode("D1", 24, clamp), diode("D2", 22, "SS34"), gnd, cap});
+        CHECK(second.low_switch_ref == "D2");
+        CHECK(second.total_copper_path_length_mm == Approx(24.0));
+        CHECK_THAT(second.low_switch_evidence, ContainsSubstring("D2 has its cathode on Net-(U1-SW)"));
+        CHECK_THAT(second.low_switch_evidence, ContainsSubstring("D1"));
+        CHECK_THAT(second.low_switch_evidence, ContainsSubstring("thus it is not in the loop"));
+        CHECK_THAT(second.input_capacitor.message, ContainsSubstring("The loop of C1, U1 and D2 has 24.0 mm of copper."));
+        const auto first = only_loop({converter(), inductor(), diode("D1", 24, "SS34"), diode("D2", 22, clamp), gnd, cap});
+        CHECK(first.low_switch_ref == "D1");
+        CHECK_THAT(first.input_capacitor.message, ContainsSubstring("The loop of C1, U1 and D1 has 28.0 mm of copper."));
+    }
+    // Two rectifiers: the correct one is not known.
+    const auto two = only_loop({converter(), inductor(), diode("D1", 24, "SS34"), diode("D2", 22, "SS34"), gnd, near_cap("C1", 3, "10uF X7R")});
+    CHECK(two.topology == "buck_monolithic");
+    CHECK_THAT(two.low_switch_evidence, ContainsSubstring("more than one diode can be the catch diode: D1 D2"));
+    CHECK(two.input_capacitor.state == InputCapacitorState::NotKnown);
+    // The catch diode is clear, but a second diode can take energy to an output.
+    const auto output = only_loop({converter(), inductor(), diode("D1", 24, "SS34"), diode("D2", 22, "SS34", "+12V", "", ""), gnd, cap});
+    CHECK(output.low_switch_ref == "D1");
+    CHECK(output.input_capacitor.state == InputCapacitorState::NotKnown);
+    CHECK_THAT(output.input_capacitor.reason, ContainsSubstring("the polarity of D2 is not known"));
+    // A dual diode in series between the ground and the input is not a catch diode of a known type.
+    const std::string dual = part("Package_TO_SOT_SMD:SOT-23", "D1", "SS34",
+                                  {{"3", 24, 10, "Net-(U1-SW)", "K"}, {"1", 24, 14, "GND", "A"}, {"2", 24, 7, "Spare1", "K"}});
+    const auto series = only_loop({converter(), inductor(), dual, near_cap("C1", 3, "10uF X7R")});
+    CHECK(series.low_switch_ref == "U1");
+    CHECK(series.input_capacitor.state == InputCapacitorState::NotKnown);
+    CHECK_THAT(series.input_capacitor.reason, ContainsSubstring("D1 connects the switching net to more than one net"));
+    // The capacitor is near, but the catch diode returns to a net on which the input has no capacitor.
+    const auto other = only_loop({converter(), inductor(), diode("D1", 24, "SS34", "PGND"), near_cap("C1", 3, "10uF X7R")});
+    CHECK(other.input_capacitor.state == InputCapacitorState::NotKnown);
+    CHECK_THAT(other.input_capacitor.reason, ContainsSubstring("D1 returns to PGND"));
+}
+
+TEST_CASE("input capacitor: an inverting stage is not a step-down stage", "[converter_input_cap]") {
+    const std::string cap = cap_on("C1", 8, "+12V") + track(8, 9, 20, 9, "+12V") + track(8, 11, 20, 11, "GND");
+    for (const std::string& d : {diode("D1", 24, "SS34", "-5V"), diode("D1", 24, "SS34", "-5V", "", ""), std::string()}) {
+        const auto r = only_loop({converter("VIN", "SW", "+12V"), inductor("GND"), d, cap}).input_capacitor;
+        CHECK(r.state == InputCapacitorState::NotChecked);
+        CHECK(r.code.empty());
+        CHECK_THAT(r.reason, ContainsSubstring("the inductor connects to the ground net GND, thus this is an inverting stage"));
+    }
+    // The inductor is not on the ground net, but the anode of the diode is on a negative supply.
+    const auto odd = only_loop({converter("VIN", "SW", "+12V"), inductor("X1"), diode("D1", 24, "SS34", "-5V"), cap}).input_capacitor;
+    CHECK(odd.state == InputCapacitorState::NotKnown);
+    CHECK_THAT(odd.reason, ContainsSubstring("the anode of D1 is on -5V"));
+}
+
+TEST_CASE("input capacitor: a step-up stage with a filter in its input", "[converter_input_cap]") {
+    // A synchronous stage has no diode, but it has an output pin.
+    const auto sync = only_loop({filtered_step_up("VOUT"), cap_on("C2", 23, "+12V", 7, 5)}).input_capacitor;
+    CHECK(sync.state == InputCapacitorState::NotChecked);
+    CHECK_THAT(sync.reason, ContainsSubstring("the output pin 4 of U1 is on +12V, but the inductor is not"));
+    // The pin has an unusual name.
+    const auto odd = only_loop({filtered_step_up("PWR"), cap_on("C2", 23, "+12V", 7, 5)}).input_capacitor;
+    CHECK(odd.state == InputCapacitorState::NotKnown);
+    CHECK_THAT(odd.reason, ContainsSubstring("pin 4 of U1 on +12V can be an output"));
+    // Without an output pin, the energy goes through a diode without polarity data or through a transistor.
+    const auto no_polarity = only_loop({filtered_step_up("EN"), diode("D1", 24, "SS34", "+12V", "", "")}).input_capacitor;
+    CHECK(no_polarity.state == InputCapacitorState::NotKnown);
+    CHECK_THAT(no_polarity.reason, ContainsSubstring("the polarity of D1 is not known"));
+    const std::string q = part("Package_TO_SOT_SMD:SOT-23", "Q1", "X", {{"1", 24, 10, "Net-(U1-SW)", "S"}, {"2", 24, 7, "+12V", "D"}});
+    const auto transistor = only_loop({filtered_step_up("EN"), q}).input_capacitor;
+    CHECK(transistor.state == InputCapacitorState::NotKnown);
+    CHECK_THAT(transistor.reason, ContainsSubstring("the function of Q1 on the switching net is not known"));
+    // The inductor on the supply net is sufficient evidence, without a diode and without an output pin.
+    const auto direct = only_loop({converter("VIN", "SW", "+3V3"), inductor("+3V3"), cap_on("C1", 8, "+3V3")}).input_capacitor;
+    CHECK(direct.state == InputCapacitorState::NotChecked);
+    CHECK_THAT(direct.reason, ContainsSubstring("the inductor connects to the supply net"));
+
+    // Control: an output pin on the net of the inductor belongs to a step-down stage.
+    const std::string down = part("Package_SO:SOIC-8", "U1", "TPS62160",
+                                  {{"1", 20, 9, "Spare1", "VIN"}, {"2", 20, 10, "Net-(U1-SW)", "SW"}, {"3", 20, 11, "GND", "GND"},
+                                   {"4", 22, 9, "+5V", "VOUT"}, {"5", 22, 10, "+1V8", "EN"}});
+    CHECK(only_loop({down, inductor(), cap_on("C2", 23, "+1V8", 7, 5), near_cap("C1", 3, "10uF X7R")}).input_capacitor.state ==
+          InputCapacitorState::Pass);
+    CHECK(only_loop({down, inductor(), near_cap("C1", 12, "10uF X7R")}).input_capacitor.state == InputCapacitorState::Warning);
+}
+
+TEST_CASE("input capacitor: a stage with external transistors", "[converter_input_cap]") {
+    const std::string high = part("Package_TO_SOT_SMD:SOT-223", "Q1", "NMOS", {{"1", 20, 9, "+12V", "D"}, {"2", 20, 10, "Net-(U1-SW)", "S"}});
+    const std::string cap = cap_on("C1", 17, "+12V") + track(17, 9, 20, 9, "+12V") + track(17, 11, 20, 11, "GND");
+    // A step-down stage and a step-up stage can have the same two transistors.
+    const std::string low = part("Package_TO_SOT_SMD:SOT-223", "Q2", "NMOS", {{"1", 20.5, 10, "Net-(U1-SW)", "D"}, {"2", 20, 11, "GND", "S"}});
+    const auto two = only_loop({high, low, inductor(), cap});
+    CHECK(two.topology == "buck_discrete");
+    CHECK(two.input_capacitor.state == InputCapacitorState::NotKnown);
+    // A catch diode shows the step-down stage. The clamp D1 is not the low switch.
+    const auto down = only_loop({high, diode("D1", 24, "SMAJ58A"), diode("D2", 22, "SS34"), inductor(), cap, track(20, 11, 20, 14, "GND"), track(20, 14, 24, 14, "GND")});
+    CHECK(down.low_switch_ref == "D2");
+    CHECK(down.input_capacitor.state == InputCapacitorState::Pass);
+}
+
+TEST_CASE("input capacitor: a converter with two inputs", "[converter_input_cap]") {
+    // Stage 1 has its pins at x = 20, and stage 2 at x = 34.
+    const auto dual = [](const std::string& in1, const std::string& in2, const std::string& value = "TPS62420") {
+        return part("Package_SO:SOIC-8", "U1", value,
+                    {{"1", 20, 9, in1, "PVIN1"}, {"2", 20, 10, "Net-(U1-SW1)", "SW1"}, {"3", 20, 11, "GND", "PGND1"},
+                     {"4", 34, 9, in2, "PVIN2"}, {"5", 34, 10, "Net-(U1-SW2)", "SW2"}, {"6", 34, 11, "GND", "PGND2"}}) +
+               part("Inductor_SMD:L_6.3x6.3", "L1", "10uH", {{"1", 20, 16, "Net-(U1-SW1)", ""}, {"2", 20, 20, "+3V3", ""}}) +
+               part("Inductor_SMD:L_6.3x6.3", "L2", "10uH", {{"1", 34, 16, "Net-(U1-SW2)", ""}, {"2", 34, 20, "+1V8", ""}});
+    };
+    const auto left = [](const std::string& net) {  // 2 mm from pin 1
+        return cap_on("C1", 18, net) + track(18, 9, 20, 9, net) + track(18, 11, 20, 11, "GND");
+    };
+    const auto right = [](const std::string& net) {  // 12 mm from pin 4
+        return cap_on("C2", 46, net) + track(46, 9, 34, 9, net) + track(46, 11, 34, 11, "GND");
+    };
+    const auto two_results = [](const std::vector<std::string>& items) {
+        const auto rep = audit(items);
+        REQUIRE(rep.loops.size() == 2);
+        CHECK(rep.loops[0].switch_net == "Net-(U1-SW1)");
+        CHECK(rep.loops[1].switch_net == "Net-(U1-SW2)");
+        CHECK(rep.input_capacitor_findings == 1);
+        const auto& a = rep.loops[0].input_capacitor;
+        const auto& b = rep.loops[1].input_capacitor;
+        CHECK(a.state == InputCapacitorState::Pass);
+        CHECK(a.input_pad == "1");
+        CHECK(a.capacitor->reference == "C1");
+        CHECK(b.state == InputCapacitorState::Warning);
+        CHECK(b.input_pad == "4");
+        CHECK(b.capacitor->reference == "C2");
+        CHECK(b.capacitor->path_mm.value() == Approx(12.0));
+        CHECK(b.loop_length_mm.value() == Approx(24.0));
+    };
+    two_results({dual("+12V", "+5V"), left("+12V"), right("+5V")});
+    // The two stages use one supply net. The loop of the second stage starts at its own pin.
+    two_results({dual("+12V", "+12V"), left("+12V"), right("+12V")});
+    // Nets with ordinary names.
+    two_results({dual("Spare1", "Spare2"), left("Spare1"), right("Spare2")});
+    // One capacitor near pin 1 for the two stages. Its path to the second stage is 2 + 14 mm.
+    const auto one_cap = audit({dual("+12V", "+12V"), left("+12V"), track(20, 9, 34, 9, "+12V"), track(20, 11, 34, 11, "GND")});
+    REQUIRE(one_cap.loops.size() == 2);
+    CHECK(one_cap.loops[0].input_capacitor.state == InputCapacitorState::Pass);
+    CHECK(one_cap.loops[1].forward_path_length_mm == Approx(16.0));
+    CHECK(one_cap.loops[1].input_capacitor.state == InputCapacitorState::Warning);
+    // The second stage has two input pads. No pad of the first stage is its input.
+    std::string two_pads = dual("+12V", "+12V");
+    two_pads.insert(two_pads.find("\n  )\n") + 1,
+                    "    (pad \"7\" smd rect (at 35 9) (size 0.4 0.4) (layers \"F.Cu\") (net \"+12V\") (pinfunction \"PVIN2\"))\n");
+    const auto pads = audit({two_pads, left("+12V"), track(20, 9, 34, 9, "+12V"), track(34, 9, 35, 9, "+12V"), track(20, 11, 34, 11, "GND")});
+    REQUIRE(pads.loops.size() == 2);
+    CHECK(pads.loops[1].forward_path_length_mm == Approx(16.0));
+    CHECK(pads.loops[1].input_capacitor.state == InputCapacitorState::Warning);
+    CHECK(pads.loops[1].input_capacitor.input_pad == "4");
+    CHECK(pads.loops[1].input_capacitor.capacitor->path_mm.value() == Approx(16.0));
+    // The switching pins have numbers, but the one input pin has none. It is the input of the two stages.
+    std::string shared = dual("+12V", "X9");
+    shared.replace(shared.find("PVIN1"), 5, "PVIN");
+    shared.replace(shared.find("PVIN2"), 5, "NC");
+    const auto common = audit({shared, left("+12V")});
+    REQUIRE(common.loops.size() == 2);
+    CHECK(common.loops[1].input_capacitor.state == InputCapacitorState::Pass);
+    // The second stage has no input pin with its number.
+    std::string missing = dual("+12V", "X9");
+    missing.replace(missing.find("PVIN2"), 5, "NC");
+    const auto no_pin = audit({missing, left("+12V")});
+    REQUIRE(no_pin.loops.size() == 2);
+    CHECK(no_pin.loops[0].input_capacitor.state == InputCapacitorState::Pass);
+    CHECK(no_pin.loops[1].input_capacitor.state == InputCapacitorState::NotKnown);
+    CHECK_THAT(no_pin.loops[1].input_capacitor.reason, ContainsSubstring("no input pin of U1 has the number of its switching pin"));
+
+    // One stage with two input pins. PVIN2 is 11 mm from PVIN1.
+    const auto single = [](const std::string& in1, const std::string& in2) {
+        return part("Package_SO:SOIC-8", "U1", "TPS62420",
+                    {{"1", 20, 9, in1, "PVIN1"}, {"2", 20, 10, "Net-(U1-SW)", "SW"}, {"3", 20, 11, "GND", "GND"}, {"4", 31, 9, in2, "PVIN2"}}) +
+               inductor("+3V3");
+    };
+    for (const auto& [a, b] : {std::pair<std::string, std::string>{"Spare1", "+12V"}, {"+12V", "Spare1"}, {"Spare1", "Spare2"}, {"+12V", "+5V"}}) {
+        INFO(a << " " << b);
+        const auto r = only_loop({single(a, b), left(a), cap_on("C2", 43, b) + track(43, 9, 31, 9, b)}).input_capacitor;
+        CHECK(r.state == InputCapacitorState::NotKnown);
+        CHECK_THAT(r.reason, ContainsSubstring("the input pins of U1 are on different nets:"));
+        CHECK_THAT(r.reason, ContainsSubstring(a));
+        CHECK_THAT(r.reason, ContainsSubstring(b));
+    }
+    // A stage does not disappear if its input nets have no capacitor.
+    CHECK(only_loop({single("Spare1", "+12V")}).input_capacitor.state == InputCapacitorState::NotKnown);
+    const auto near_one = only_loop({single("+12V", "+12V"), left("+12V"), track(20, 9, 31, 9, "+12V")}).input_capacitor;
+    CHECK(near_one.state == InputCapacitorState::NotKnown);
+    CHECK_THAT(near_one.reason, ContainsSubstring("C1 is near one input pin of U1, but pad 4 has no ceramic capacitor within 5.0 mm"));
+    const auto near_two = only_loop({single("+12V", "+12V"), left("+12V"), track(20, 9, 31, 9, "+12V"), cap_on("C2", 33, "+12V"),
+                                     track(33, 9, 31, 9, "+12V")}).input_capacitor;
+    CHECK(near_two.state == InputCapacitorState::Pass);
+    const auto far_two = only_loop({single("+12V", "+12V"), cap_on("C1", 8, "+12V"), track(8, 9, 31, 9, "+12V")}).input_capacitor;
+    CHECK(far_two.state == InputCapacitorState::Warning);
+}
+
+TEST_CASE("input capacitor: declared loops and stages with the same parts", "[converter_input_cap]") {
+    const std::string u = part("Package_SO:SOIC-8", "U1", "TPS62420",
+                               {{"1", 20, 9, "Spare1", "VIN"}, {"2", 20, 10, "Net-(U1-SW)", "SW1"}, {"3", 20, 11, "GND", "GND"},
+                                {"4", 22, 11, "Net-(U1-SW2)", "SW2"}});
+    const std::string l2 = part("Inductor_SMD:L_6.3x6.3", "L2", "10uH", {{"1", 34, 16, "Net-(U1-SW2)", ""}, {"2", 34, 20, "+1V8", ""}});
+    const std::vector<std::string> items = {u, inductor(), l2, near_cap("C1", 3, "10uF X7R")};
+    CHECK(audit(items).loops.size() == 2);
+    kr::CommutationLoopAuditOptions opt;
+    opt.declared_loops = kr::parse_commutation_loops_json(
+        R"json([{"input_cap_ref":"C1","high_switch_ref":"U1","supply_net":"Spare1","return_net":"GND","switch_net":"Net-(U1-SW)","topology":"buck_monolithic"}])json");
+    // The declared loop replaces only its own stage.
+    const auto one = audit(items, opt);
+    REQUIRE(one.loops.size() == 2);
+    CHECK(one.declared_loops_evaluated == 1);
+    CHECK(one.loops[1].switch_net == "Net-(U1-SW2)");
+    // Without a switching net, it replaces each stage with these parts and rails.
+    opt.declared_loops[0].switch_net.clear();
+    CHECK(audit(items, opt).loops.size() == 1);
+}
+
+TEST_CASE("input capacitor: capacitors that do not decide the result", "[converter_input_cap]") {
+    const std::string far = near_cap("C1", 12, "10uF X7R");
+    // The nearest capacitor has no copper path. The search continues to C3, 4 mm along the copper.
+    const std::string open_cap = part("Capacitor_SMD:C_0805", "C2", "10uF X7R", {{"1", 20, 6, "Spare1", ""}, {"2", 20, 4, "GND", ""}});
+    const std::string right = part("Capacitor_SMD:C_0805", "C3", "10uF X7R", {{"1", 24, 9, "Spare1", ""}, {"2", 24, 11, "GND", ""}}) +
+                              track(24, 9, 20, 9, "Spare1") + track(24, 11, 20, 11, "GND");
+    const auto next = only_loop({converter(), inductor(), open_cap, right}).input_capacitor;
+    CHECK(next.state == InputCapacitorState::Pass);
+    CHECK(next.capacitor->reference == "C3");
+    // An electrolytic capacitor is never the necessary capacitor, thus it does not make the result not known.
+    const std::string to_pgnd = part(kElectrolytic, "C2", "47uF", {{"1", 18, 9, "Spare1", ""}, {"2", 18, 7, "PGND", ""}});
+    CHECK(only_loop({converter(), inductor(), far, to_pgnd}).input_capacitor.state == InputCapacitorState::Warning);
+    const std::string no_path = part(kElectrolytic, "C2", "47uF", {{"1", 20, 6, "Spare1", ""}, {"2", 20, 4, "GND", ""}});
+    const auto line = only_loop({converter(), inductor(), no_path}).input_capacitor;
+    CHECK(line.state == InputCapacitorState::Warning);
+    CHECK(line.code == "converter-review.no-ceramic-input-capacitor");
+    CHECK_THAT(line.message, ContainsSubstring("3.0 mm in a straight line, without a copper path"));
+    // A near capacitor array has more than two nets. A far array makes no difference.
+    const auto array = [](double x) {
+        return part("Capacitor_SMD:C_Array_Convex_4x0402", "CN1", "4x100nF X7R",
+                    {{"1", x, 9, "Spare1", ""}, {"2", x, 8, "+5V", ""}, {"3", x, 7, "GND", ""}, {"4", x, 6, "GND", ""}});
+    };
+    const auto near_array = only_loop({converter(), inductor(), far, array(18)}).input_capacitor;
+    CHECK(near_array.state == InputCapacitorState::NotKnown);
+    CHECK_THAT(near_array.reason, ContainsSubstring("CN1 is near, but it has more than two nets"));
+    CHECK(only_loop({converter(), inductor(), far, array(12)}).input_capacitor.state == InputCapacitorState::Warning);
+    // The message shows that the distance is more than the limit.
+    const auto edge = only_loop({converter(), inductor(), near_cap("C1", 5.001, "10uF X7R")}).input_capacitor;
+    CHECK(edge.state == InputCapacitorState::Warning);
+    CHECK_THAT(edge.message, ContainsSubstring("within 5.0 mm of its input"));
+    CHECK_THAT(edge.message, ContainsSubstring("C1, 5.001 mm along the copper"));
+}
+
+TEST_CASE("input capacitor: names in the report and the severity of the finding", "[converter_input_cap]") {
+    namespace fs = std::filesystem;
+    const fs::path dir = fs::temp_directory_path() / ("kr_test_converter_input_cap_names_" + std::to_string(std::random_device{}()));
+    fs::create_directories(dir);
+    std::ofstream(dir / "b.kicad_pcb") << board_text({converter(), inductor(), near_cap("C1<b>&\\\"x", 12, "10uF X7R")});
+    std::ostringstream out, err;
+    kr::run_cli({"--pcb-in", (dir / "b.kicad_pcb").string(), "--audit-json", (dir / "b.json").string(), "--report-html",
+                 (dir / "b.html").string()}, out, err);
+    INFO(err.str());
+    const std::string html = read_all(dir / "b.html");
+    CHECK(html.find("C1<b>") == std::string::npos);
+    CHECK_THAT(html, ContainsSubstring("data-parts=\"U1, C1&lt;b&gt;&amp;&quot;x\""));
+    CHECK_THAT(html, ContainsSubstring(">C1&lt;b&gt;&amp;&quot;x</text>"));
+    CHECK_THAT(html, ContainsSubstring("<title>Loop U1, C1&lt;b&gt;&amp;&quot;x on the complete board</title>"));
+
+    const std::string json = read_all(dir / "b.json");
+    CHECK_THAT(json, ContainsSubstring("\"converter_input_capacitor_findings=1\""));
+    const auto rule = json.find("\"rule_id\":\"converter-review.input-capacitor-too-far\"");
+    REQUIRE(rule != std::string::npos);
+    const std::string witness = json.substr(json.rfind('{', rule), 4000);
+    CHECK_THAT(witness.substr(0, witness.find("\"severity\"") + 24), ContainsSubstring("\"severity\":\"warning\""));
     fs::remove_all(dir);
 }

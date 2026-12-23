@@ -2821,17 +2821,24 @@ Under plan decision 39, every electromagnetic value has the status `unvalidated_
 
 For each step-down converter in this audit, HyperRoute looks for a ceramic capacitor near the input pin. The result is `input_capacitor` in each loop of the audit JSON. The HTML report has a table and a drawing of each measured loop on the board.
 
+- **Step-down stage.** A finding or a pass needs evidence of a step-down stage. If the evidence is not sufficient, the result is `not_known` with the reason. In a step-down stage, the inductor is the only path from the switching net to an output. The result is `not_checked` in these conditions:
+  - The inductor connects the switching net to the supply net (step-up stage) or to a ground net (inverting stage).
+  - The anode of a diode is on the switching net.
+  - An output pin (`OUT`, `VOUT`, `PVOUT`, `VO`) is on a net that the inductor does not have. This shows a step-up stage with a filter in its input.
+- **Other parts on the switching net.** A transistor or a different part of an unknown function gives `not_known`. A stage with two external transistors can be a step-down stage or a step-up stage, thus it also gives `not_known`. Declare its loop to request the check.
 - **Input pin.** The function of the pin selects the input (`PVIN`, `VIN`, `IN`). The name of the net does not. If the board has no pin functions, the supply net must be the only possible input of the part. If not, the result is `not_known`.
-- **External diode.** A diode is in the loop when its cathode is on the switching net and its anode is on the return net. The pin functions or the pad names `K` and `A` must show the polarity. `low_switch_evidence` gives the reason.
+- **More than one input pin.** A number connects an input pin to its stage: `PVIN2` is the input of `SW2`. Each stage has its own result. If the input pins of one stage are on different nets, the result is `not_known`. If they are on one net, each pin must have a near ceramic capacitor for a `pass`. If only some of them have one, the result is `not_known`, and `reason` names the pad.
+- **External diode.** A diode is in the loop when its cathode is on the switching net, its anode is on the return net and its type is a rectifier. The pin functions or the pad names `K` and `A` must show the polarity. The value must show the type, for example `Schottky`, `SS34` or `1N5819`. A TVS diode, a Zener diode or an LED is not in the loop. If the type or the polarity is not known, or if two rectifiers are possible, no diode is in the loop and the result is `not_known`. `low_switch_evidence` names each diode and gives the reason.
 - **Kind of the capacitor.** A dielectric code such as `X7R` or `C0G` in the value shows a ceramic capacitor. A polarized footprint, the pins `+` and `-`, or a word such as `tantalum` shows an electrolytic one. A tantalum or polymer capacitor is in the electrolytic group. A chip footprint or a capacitance value alone is not evidence, thus the kind is `not_known`.
-- **Distance.** The distance is the planar length of the copper path between the pad centers. It does not include the height of a via. The message gives the layer changes and a capacitor on the other side of the board.
+- **Distance.** The distance is the planar length of the copper path between the pad centers. It does not include the height of a via. The message gives the layer changes and a capacitor on the other side of the board. If more than one path is possible, the audit uses the path with the lowest impedance. A narrow path can be shorter. Thus the distance can be longer than the shortest path, but never shorter.
+- **Capacitor array.** The check does not examine the capacitors in a part with more than two nets. If such a part is near and no other capacitor is sufficient, the result is `not_known`, and `reason` names the part.
 
 | `state` | Meaning |
 |---|---|
 | `pass` | A ceramic capacitor is within the limit. |
 | `warning` | No ceramic capacitor is within the limit. The result has a finding code. |
 | `not_known` | The evidence is not sufficient. `reason` gives the cause, for example a near capacitor of an unknown kind. This is not a pass. |
-| `not_checked` | The stage is not a step-down stage, or the option is `0`. |
+| `not_checked` | The evidence shows that the stage is not a step-down stage, or the option is `0`. `reason` gives the cause. |
 
 The default limit of 5 mm is a choice of HyperRoute, and each message says so. Manufacturers say "as close as possible" and usually give no distance. For example, Texas Instruments SLYT614, page 11, step 1, says: "Place the input capacitor as close to the IC as allowed by manufacturing rules." Change the limit for all converters with `--converter-input-cap-mm N`. For one converter, declare its loop in `--commutation-loops FILE` with `input_cap_max_mm` and `input_cap_rule`, the sentence that the finding shows:
 

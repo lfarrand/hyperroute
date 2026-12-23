@@ -338,6 +338,7 @@ struct InferredCommutationLoop {
     std::string low_switch_evidence;  // why the low switch is a diode, or why a diode is not in the loop
     ConverterInputEvidence input_evidence = ConverterInputEvidence::NotKnown;
     std::string input_evidence_reason;
+    std::vector<std::string> input_pads;  // the input pads of this stage, if the converter has other input pads
 };
 
 struct PartitionVariantSummary {

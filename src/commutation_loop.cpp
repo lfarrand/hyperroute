@@ -1671,6 +1671,7 @@ InputCapacitorCheck check_input_capacitor(
     const CommutationLoopResult& loop,
     ConverterInputEvidence evidence,
     const std::string& evidence_reason,
+    const std::vector<std::string>& stage_pads,
     const CommutationLoopAuditOptions& options,
     const AntipadSliverAuditReport* antipad_report) {
     InputCapacitorCheck out;
@@ -1696,7 +1697,10 @@ InputCapacitorCheck check_input_capacitor(
     // Use the pins that name the power input. An enable pin on the same net is not the input.
     std::vector<const KiCadPad*> input_pads;
     int best_rank = 0;
-    for (const KiCadPad* pad : resolve_terminal_pads(pcb, loop.high_switch_ref, loop.supply_net, spec.high_in_pad)) {
+    for (const KiCadPad* pad : resolve_terminal_pads(pcb, loop.high_switch_ref, loop.supply_net,
+                                                     stage_pads.empty() ? spec.high_in_pad : std::string())) {
+        // The other input pads of the converter are the inputs of its other stages.
+        if (!stage_pads.empty() && !std::binary_search(stage_pads.begin(), stage_pads.end(), pad->pad_number)) continue;
         const int rank = converter_input_pin_rank(pad->pin_function, pad->pad_number);
         if (rank > best_rank) input_pads.clear();
         if (rank >= best_rank) {
@@ -1717,6 +1721,7 @@ InputCapacitorCheck check_input_capacitor(
     };
     std::map<CapacitorKind, std::vector<Found>> by_kind;
     std::string other_return;  // a near capacitor that returns to a different ground net
+    std::string near_array;    // a near capacitor with more than two nets
     for (const auto& fp : pcb.footprints) {
         if (fp.dnp || !is_capacitor_part(fp.reference, fp.library_id)) continue;
         Found f;
@@ -1731,7 +1736,14 @@ InputCapacitorCheck check_input_capacitor(
             f.supply_pads.push_back(&pad);
             for (const KiCadPad* in : input_pads) straight_um = std::min(straight_um, norm(pad.position_um - in->position_um));
         }
-        if (f.supply_pads.empty() || other_nets.size() != 1) continue;
+        if (f.supply_pads.empty() || other_nets.empty()) continue;
+        if (other_nets.size() > 1) {
+            if (other_nets.count(loop.return_net) && straight_um * 1e-3 <= out.limit_mm &&
+                (near_array.empty() || fp.reference < near_array)) {
+                near_array = fp.reference;
+            }
+            continue;
+        }
         f.cand.reference = fp.reference;
         f.cand.kind = classify_capacitor_kind(fp, &f.cand.kind_evidence);
         f.cand.straight_mm = straight_um * 1e-3;
@@ -1749,6 +1761,22 @@ InputCapacitorCheck check_input_capacitor(
 
     // A copper path is never shorter than the straight line between the pads. Thus trace in the order
     // of the straight distance, and stop when no other capacitor can be nearer.
+    const auto measure = [&](const std::vector<const KiCadPad*>& from, const std::vector<const KiCadPad*>& to,
+                             InputCapacitorCandidate& cand, Vec2& end_um) {
+        const CopperBranchPath path = trace_copper_branch(
+            pcb, all_arc_segs, loop.supply_net, from, to, options.default_copper_thickness_um);
+        if (!path.connected) return false;
+        double length_um = 0.0;
+        bool in_via = false;
+        for (const auto& s : path.segments) {
+            if (s.kind != "via") length_um += norm(s.end_um - s.start_um);
+            else if (!in_via) ++cand.path_via_count;
+            in_via = s.kind == "via";
+        }
+        cand.path_mm = length_um * 1e-3;
+        end_um = path.end_pad_um;
+        return true;
+    };
     std::map<CapacitorKind, InputCapacitorCandidate> nearest;
     std::string near_without_path;
     Vec2 path_end_um = input_pads.front()->position_um;
@@ -1763,18 +1791,9 @@ InputCapacitorCheck check_input_capacitor(
                 (it->second.path_mm || f.cand.straight_mm > out.limit_mm)) {
                 break;
             }
-            const CopperBranchPath path = trace_copper_branch(
-                pcb, all_arc_segs, loop.supply_net, f.supply_pads, input_pads, options.default_copper_thickness_um);
-            if (path.connected) {
-                double length_um = 0.0;
-                bool in_via = false;
-                for (const auto& s : path.segments) {
-                    if (s.kind != "via") length_um += norm(s.end_um - s.start_um);
-                    else if (!in_via) ++f.cand.path_via_count;
-                    in_via = s.kind == "via";
-                }
-                f.cand.path_mm = length_um * 1e-3;
-                path_ends[f.cand.reference] = path.end_pad_um;
+            Vec2 end_um;
+            if (measure(f.supply_pads, input_pads, f.cand, end_um)) {
+                path_ends[f.cand.reference] = end_um;
             } else if (kind != CapacitorKind::Electrolytic && f.cand.straight_mm <= out.limit_mm &&
                        near_without_path.empty()) {
                 near_without_path = f.cand.reference;
@@ -1796,9 +1815,36 @@ InputCapacitorCheck check_input_capacitor(
     const auto within = [&](const InputCapacitorCandidate* c) {
         return c && c->path_mm && *c->path_mm <= out.limit_mm + 1e-6;
     };
+    // Each input pin must have a near ceramic capacitor. The board does not show if the pins have a
+    // connection inside the part. The pads of a transistor are one terminal.
+    const auto pin_without_ceramic = [&]() -> std::string {
+        if (best_rank == 0 && loop.high_switch_ref.starts_with("Q")) return {};
+        std::map<std::string, std::vector<const KiCadPad*>> pins;
+        for (const KiCadPad* pad : input_pads) pins[pad->pad_number].push_back(pad);
+        if (pins.size() < 2) return {};
+        const std::vector<Found>& list = by_kind[CapacitorKind::Ceramic];
+        for (const auto& pin : pins) {
+            const std::vector<const KiCadPad*>& pads = pin.second;
+            const bool near = std::any_of(list.begin(), list.end(), [&](const Found& f) {
+                double straight_um = std::numeric_limits<double>::infinity();
+                for (const KiCadPad* a : f.supply_pads)
+                    for (const KiCadPad* b : pads) straight_um = std::min(straight_um, norm(a->position_um - b->position_um));
+                InputCapacitorCandidate cand;
+                Vec2 end_um;
+                return straight_um * 1e-3 <= out.limit_mm && measure(f.supply_pads, pads, cand, end_um) && within(&cand);
+            });
+            if (!near) return pin.first;
+        }
+        return {};
+    };
     const InputCapacitorCandidate* shown = nullptr;
     if (within(ceramic)) {
-        out.state = InputCapacitorState::Pass;
+        const std::string far_pin = pin_without_ceramic();
+        out.state = far_pin.empty() ? InputCapacitorState::Pass : InputCapacitorState::NotKnown;
+        if (!far_pin.empty()) {
+            out.reason = ceramic->reference + " is near one input pin of " + loop.high_switch_ref + ", but pad " + far_pin +
+                         " has no ceramic capacitor within " + mm_text(out.limit_mm);
+        }
         shown = ceramic;
     } else if (within(unknown)) {
         out.state = InputCapacitorState::NotKnown;
@@ -1811,6 +1857,10 @@ InputCapacitorCheck check_input_capacitor(
     } else if (!other_return.empty()) {
         out.state = InputCapacitorState::NotKnown;
         out.reason = other_return + " is near, but it returns to a different ground net";
+        shown = ceramic ? ceramic : (unknown ? unknown : electrolytic);
+    } else if (!near_array.empty()) {
+        out.state = InputCapacitorState::NotKnown;
+        out.reason = near_array + " is near, but it has more than two nets, thus its capacitors are not known";
         shown = ceramic ? ceramic : (unknown ? unknown : electrolytic);
     } else {
         out.state = InputCapacitorState::Warning;
@@ -1841,6 +1891,7 @@ InputCapacitorCheck check_input_capacitor(
             other.input_cap_ref = shown->reference;
             other.cap_pos_pad.clear();
             other.cap_neg_pad.clear();
+            if (!stage_pads.empty()) other.high_in_pad = out.input_pad;
             const CommutationLoopResult r = evaluate_single_loop(
                 pcb, all_arc_segs, other, loop.source, options, antipad_report);
             if (r.geometry_ok) {
@@ -1851,9 +1902,15 @@ InputCapacitorCheck check_input_capacitor(
     }
 
     if (out.state != InputCapacitorState::Warning) return out;
-    const auto distance = [](const InputCapacitorCandidate& c) {
-        std::string text = c.path_mm ? mm_text(*c.path_mm) + " along the copper"
-                                     : mm_text(c.straight_mm) + " in a straight line, without a copper path";
+    const auto distance = [&](const InputCapacitorCandidate& c) {
+        // Show sufficient decimals to see that the distance is more than the limit.
+        int decimals = 1;
+        while (decimals < 6 && c.distance_mm() > out.limit_mm &&
+               fmt_fixed(c.distance_mm(), decimals) == fmt_fixed(out.limit_mm, decimals)) {
+            ++decimals;
+        }
+        std::string text = fmt_fixed(c.distance_mm(), decimals) +
+                           (c.path_mm ? " mm along the copper" : " mm in a straight line, without a copper path");
         if (c.path_via_count > 0)
             text += " with " + std::to_string(c.path_via_count) + (c.path_via_count == 1 ? " layer change" : " layer changes");
         if (c.other_side) text += ", on the other side of the board";
@@ -2465,13 +2522,14 @@ CommutationLoopAuditReport audit_commutation_loops(
     }
 
     // Track already-declared (high_switch, low_switch, supply_net, return_net) tuples so
-    // topology-inferred loops never duplicate an explicitly declared loop.
-    std::set<std::tuple<std::string, std::string, std::string, std::string>> seen_stages;
+    // topology-inferred loops never duplicate an explicitly declared loop. A converter can have more
+    // than one stage with the same parts and rails, thus keep the switching nets of each tuple.
+    std::map<std::tuple<std::string, std::string, std::string, std::string>, std::set<std::string>> seen_stages;
 
     // 1. Evaluate explicitly declared loops first.
     for (const auto& spec : options.declared_loops) {
         const std::string lo = spec.low_switch_ref.empty() ? spec.high_switch_ref : spec.low_switch_ref;
-        seen_stages.emplace(spec.high_switch_ref, lo, spec.supply_net, spec.return_net);
+        seen_stages[{spec.high_switch_ref, lo, spec.supply_net, spec.return_net}].insert(spec.switch_net);
         report.loops.push_back(evaluate_single_loop(
             pcb, all_arc_segs, spec, "declared", options, effective_antipad));
         // The user names the supply net and the converter. A limit in the declaration requests the check.
@@ -2479,7 +2537,7 @@ CommutationLoopAuditReport audit_commutation_loops(
         report.loops.back().input_capacitor = check_input_capacitor(
             pcb, all_arc_segs, spec, report.loops.back(),
             step_down ? ConverterInputEvidence::StepDownInput : ConverterInputEvidence::NotAnInput,
-            step_down ? "" : "the declared stage is not a step-down stage", options, effective_antipad);
+            step_down ? "" : "the declared stage is not a step-down stage", {}, options, effective_antipad);
         ++report.declared_loops_evaluated;
     }
 
@@ -2488,15 +2546,16 @@ CommutationLoopAuditReport audit_commutation_loops(
         const InferBoard ib = build_infer_board_from_kicad_pcb(pcb, rules);
         const RegionInferReport reg = discover_functional_regions(ib);
         for (const auto& inf : reg.commutation_loops) {
-            if (seen_stages.count({inf.high_switch_ref, inf.low_switch_ref, inf.supply_net, inf.return_net})) {
-                continue;
-            }
+            // A stage without an inductor, or a declared loop without a switching net, gives one loop.
+            const auto seen = [&](const std::string& low_ref) {
+                const auto it = seen_stages.find({inf.high_switch_ref, low_ref, inf.supply_net, inf.return_net});
+                return it != seen_stages.end() &&
+                       (inf.inductor_ref.empty() || it->second.count("") || it->second.count(inf.switch_net));
+            };
+            if (seen(inf.low_switch_ref)) continue;
             // A declared loop without a diode replaces the inferred loop with an external diode.
-            if (inf.topology == "buck_external_diode" &&
-                seen_stages.count({inf.high_switch_ref, inf.high_switch_ref, inf.supply_net, inf.return_net})) {
-                continue;
-            }
-            seen_stages.emplace(inf.high_switch_ref, inf.low_switch_ref, inf.supply_net, inf.return_net);
+            if (inf.topology == "buck_external_diode" && seen(inf.high_switch_ref)) continue;
+            seen_stages[{inf.high_switch_ref, inf.low_switch_ref, inf.supply_net, inf.return_net}].insert(inf.switch_net);
 
             // Among candidate bypass caps bridging (supply_net, return_net), pick the physically
             // closest fitted capacitor to the switching stage (deterministic tie-break by refdes).
@@ -2526,13 +2585,25 @@ CommutationLoopAuditReport audit_commutation_loops(
             spec.supply_net = inf.supply_net;
             spec.switch_net = inf.switch_net;
             spec.return_net = inf.return_net;
+            // The loop starts at the input pad of this stage that is the nearest to the capacitor.
+            const KiCadFootprint* cap_fp = pcb.find_footprint(chosen_cap);
+            double pad_dist = std::numeric_limits<double>::infinity();
+            for (const std::string& number : inf.input_pads) {
+                for (const KiCadPad* pad : resolve_terminal_pads(pcb, inf.high_switch_ref, inf.supply_net, number)) {
+                    const double d = cap_fp ? norm(pad->position_um - cap_fp->position_um) : 0.0;
+                    if (d < pad_dist) {
+                        pad_dist = d;
+                        spec.high_in_pad = number;
+                    }
+                }
+            }
 
             report.loops.push_back(evaluate_single_loop(
                 pcb, all_arc_segs, spec, "topology_discovered", options, effective_antipad));
             report.loops.back().low_switch_evidence = inf.low_switch_evidence;
             report.loops.back().input_capacitor = check_input_capacitor(
                 pcb, all_arc_segs, spec, report.loops.back(), inf.input_evidence, inf.input_evidence_reason,
-                options, effective_antipad);
+                inf.input_pads, options, effective_antipad);
             ++report.topology_loops_evaluated;
         }
     }
