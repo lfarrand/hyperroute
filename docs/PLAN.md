@@ -1838,7 +1838,7 @@ item's work can be done on a cloud machine.
 | 224 | Make the route-identity job a required check after 20 green runs | CI, Lee | CI, AGENTS.md | 144 | open |
 | 225 | Select the default options for v0.3 from one combined check | VM, PC, Lee | router options, bench records, docs | 135, 218 | open |
 | 226 | Release v0.3 | CI, PC, Lee | release workflow, plugin, docs | 20, 92, 137, 218, 225 | open |
-| 227 | Replay the designer's copper for each open connection | CI, PC | tools/compare_routes.py, tools/gap_report.py, verify |  | open |
+| 227 | Replay the designer's copper for each open connection | CI, PC | tools/compare_routes.py, tools/gap_report.py, verify |  | done 2026-12-22 |
 | 228 | Grow the window of each UNSAT core until a route exists | VM, PC | conflict_sat, unrouted_explain, router_repair | 82 | open |
 | 229 | Name the obstacle class behind each bare-board proof | CI, PC | unrouted_explain, tools/gap_report.py | 227 | open |
 | 230 | Connect power and ground pads in a BGA field before signal routing | VM, PC | power_planes, router_escape, routing_plan | 17, 229 | open |
@@ -2124,7 +2124,6 @@ than a wave has items, take them in the order the wave lists them.
 
 18. **Wave 18.** Phase AE, open boards.
     <!-- 227 -->
-    - **227** Replay the designer's copper for each open connection.
     <!-- 228 -->
     - **228** Grow the window of each UNSAT core until a route exists (follows 82).
     <!-- 229 -->
@@ -2491,7 +2490,6 @@ flowchart LR
   %% Lane: open boards
   subgraph open_boards ["Lane: open boards"]
     %% 227
-    i227["227 Replay the designer's copper for each open connection"]
     %% 228
     i228["228 Grow the window of each UNSAT core until a route exists"]
     %% 229
@@ -2803,7 +2801,6 @@ flowchart LR
   %% 228 follows 82
   i82 --> i228
   %% 229 follows 227
-  i227 --> i229
   %% 230 follows 17
   i17 --> i230
   %% 230 follows 229
@@ -2823,7 +2820,6 @@ flowchart LR
   %% 237 follows 17
   i17 --> i237
   %% 240 follows 227
-  i227 --> i240
   %% 240 follows 239
   %% 241 follows 240
   i240 --> i241
@@ -13630,10 +13626,31 @@ The designer connected all of them. This phase finds what the designer used that
 
 ### 227. Replay the designer's copper for each open connection
 
-**Status:** open
+**Status:** done 2026-12-22
 
-**Why.** The designer's board connects each of the 778 pads that the router leaves open.
-Item 112 has the designer's copper for each board. No tool tells us which property of that copper the router cannot make.
+**Completed (22 December 2026, [PR #409](https://github.com/lfarrand/hyperroute/pull/409)).** `tools/designer_replay.py` finds the designer's path for each open connection.
+`kr_verify_fixture BOARD.dsn replay` checks the path with the exact verifier and the rules that the router received. No route changes.
+The [ledger](../bench/sweeps/2026-12-22_item227-designer-copper/README.md) has all 778 connections, the counts by board and the replay command
+(PC in use, functional and count verification only, zero wall-clock speed claims).
+
+- 564 connections have a designer path and its classes. 214 have no path, so they have a reason and no class: 192 on Haasoscope,
+  15 on three `fb_t2q` boards and 7 on RP2350. The designer layouts that we have for these boards are not complete, or have other nets or parts.
+- Off the grid 529, narrower track 387, smaller via 349, free angle 21, pour 11, blind or buried via 10, arc 2, none 7.
+  A path can have more than one class. No path has a via in a through-hole pad or uses a layer that the router cannot use.
+- 452 of the 564 paths have a narrower track, a smaller via or a smaller clearance than the rules that the router received.
+  Most KRT boards have no project file, so they get default rules. The plan has no class for clearance. The ledger has these violations.
+- A class shows what the designer used. It does not show that the connection needs it.
+
+Decisions from the counts:
+
+- **Item 229.** Compare the classes. On the boards with default rules, also try the designer's rules before you add a model feature.
+- **Item 230.** Only 11 paths need a pour. The counts give no evidence for Haasoscope.
+- **Items 238 to 245.** 23 of 564 paths have a free angle or an arc. This alone does not support a free-angle router. 117 paths are
+  only off the grid, so item 240 must count "off the grid at 45 degrees" separately. Its kill criterion does not change.
+
+**Why.** The plan assumed that the designer's board connects each of the 778 pads that the router leaves open. The replay shows that this is not correct.
+It also assumed that item 112 has the designer's copper for each board. The sweep's `references.csv` names the source of each board.
+No tool told us which property of that copper the router cannot make.
 
 **Do.**
 - For each open connection, take the designer's path between the same two pad groups.
