@@ -32,6 +32,12 @@ Shape Shape::polygon(std::vector<Vec2> p) {
     return s;
 }
 
+Shape Shape::polygon(std::vector<Vec2> pts, const std::vector<std::vector<Vec2>>& cutouts) {
+    Shape s = polygon(std::move(pts));
+    for (const auto& ring : cutouts) s.holes.push_back(polygon(ring));
+    return s;
+}
+
 Shape Shape::rect(double x0, double y0, double x1, double y1) {
     if (x0 > x1) std::swap(x0, x1);
     if (y0 > y1) std::swap(y0, y1);
@@ -219,11 +225,30 @@ bool point_in_polygon(Vec2 p, const std::vector<Vec2>& poly) {
     return inside;
 }
 
+bool point_in_polygon(Vec2 p, const std::vector<Vec2>& poly, const std::vector<std::vector<Vec2>>& cutouts) {
+    return point_in_polygon(p, poly) &&
+           std::none_of(cutouts.begin(), cutouts.end(), [&](const auto& ring) { return point_in_polygon(p, ring); });
+}
+
 double dist_point_polyline_closed(Vec2 p, const std::vector<Vec2>& poly) {
     double best = 1e300;
     std::size_t n = poly.size();
     for (std::size_t i = 0; i < n; ++i) best = std::min(best, dist_point_segment(p, poly[i], poly[(i + 1) % n]));
     return best;
+}
+
+double arc_chord_error(double radius, double sweep, int count) {
+    // The same as r (1 - cos(step / 2)), without cancellation for a small step.
+    const double s = std::sin(sweep / (4.0 * count));
+    return 2.0 * radius * s * s;
+}
+
+int arc_chord_count(double radius, double sweep, double max_error, int min_count) {
+    // The sagitta of a small circle is at most its diameter.
+    if (!(radius > 0.5 * max_error)) return min_count;
+    const double step = 4.0 * std::asin(std::sqrt(0.5 * max_error / radius));
+    return static_cast<int>(std::clamp(std::ceil(std::abs(sweep) / step), static_cast<double>(min_count),
+                                       static_cast<double>(kMaxArcChords)));
 }
 
 // Exact, not within kZeroGap: grid points that lie on a pad's edge to within rounding decide which
@@ -472,6 +497,18 @@ bool boxes_overlap(const Box& a, const Box& b) {
 }
 
 }  // namespace
+
+void detail::split_round_boundary(Vec2 a, Vec2 b, const Shape& shape, std::vector<double>& cuts) {
+    const auto start = cuts.size();
+    seg_splits_against_solid(a, b, shape, cuts, kZeroGap);
+    // The splitter also tests the hidden halves of the two end circles.
+    if (shape.kind == Shape::Kind::Capsule) {
+        auto hidden = [&](double t) {
+            return std::abs(dist_point_segment(a + (b - a) * t, shape.a, shape.b) - shape.r) > kZeroGap;
+        };
+        cuts.erase(std::remove_if(cuts.begin() + static_cast<std::ptrdiff_t>(start), cuts.end(), hidden), cuts.end());
+    }
+}
 
 static double dist_point_solid(Vec2 p, const Shape& s) {
     switch (s.kind) {

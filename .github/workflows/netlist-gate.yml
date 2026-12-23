@@ -1,0 +1,87 @@
+name: netlist-gate
+# The second netlist checker on routed boards (docs/PLAN.md item 310). KiCad's DRC is the referee of
+# every other gate. This job routes the 8 KiCad demos and the 21 boards of bench/corpus/krt, plots
+# their Gerber and drill files, extracts the copper nets with KLayout, and compares each open and
+# each short with KiCad's report. It fails when the two tools differ and no cause is known, and also
+# when it could not check a board. Weekly, by hand, and on a pull request that edits the checker or
+# this file. It is not a required check.
+on:
+  schedule:
+    - cron: "17 6 * * 1"  # Mondays 06:17 UTC, after full-gate
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/netlist-gate.yml
+      - tools/netlist_check.py
+      - tests/python/test_netlist_check.py
+      - tests/fixtures/netlist_check/**
+concurrency:
+  # A new push to a pull request replaces its run; a scheduled or hand-started run is never cut.
+  group: netlist-gate-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  compare:
+    name: compare (${{ matrix.suite }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: demos
+            boards: --demos
+          - suite: krt-boards
+            boards: --boards bench/corpus/krt
+    steps:
+      - uses: actions/checkout@v5
+      - name: Install KiCad 10
+        # From the package store, as in ci.yml and full-gate.yml (see there).
+        uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
+        with:
+          version: "10.0.9"
+          packages: kicad kicad-demos
+      - name: Install KLayout
+        # The Python wheel: no display and no KLayout program. Pinned, so that a new release cannot
+        # change the result without a pull request.
+        run: python3 -m pip install --break-system-packages klayout==0.30.14
+      - name: The checker finds a known open and a known short
+        env:
+          KR_REQUIRE_KLAYOUT: "1"
+        run: python3 tests/python/test_netlist_check.py
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF
+          cmake --build build --parallel 4
+      - name: Route the boards
+        run: |
+          python3 tools/bench.py --router build/hyperroute --out bench-netlist \
+            --json bench-netlist.json --md bench-netlist.md --route-timeout 1500 --timeout 1800 \
+            ${{ matrix.boards }}
+      - name: Compare KLayout with KiCad
+        # Also after a board that did not route: the others are still compared, and the job stays red.
+        if: ${{ !cancelled() }}
+        run: |
+          python3 tools/netlist_check.py bench-netlist/*.routed.kicad_pcb --saved-drc \
+            --json netlist-check.json --md netlist-check.md
+      - name: Report
+        if: always()
+        run: |
+          {
+            echo "### ${{ matrix.suite }}"; echo
+            cat netlist-check.md 2>/dev/null || echo "the netlist check did not run"
+            echo; cat bench-netlist.md 2>/dev/null || true
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: netlist-gate-${{ matrix.suite }}
+          path: |
+            netlist-check.json
+            netlist-check.md
+            bench-netlist.json
+            bench-netlist.md
+            bench-netlist/*.routed.kicad_pcb
+            bench-netlist/*.drc.json

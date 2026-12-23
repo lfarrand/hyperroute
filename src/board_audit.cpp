@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include "board_shapes.hpp"
 #include "kr/board_audit.hpp"
+#include "kr/bus_guidance.hpp"
+#include "kr/thermal_dc.hpp"
 #include "kr/copperhead_parity.hpp"
 #include "kr/placement_io.hpp"
 
@@ -54,6 +57,7 @@ const char* hygiene_kind_name(HygieneKind kind) {
         case HygieneKind::AwkwardPadEntry: return "awkward_pad_entry";
         case HygieneKind::MountingHoleClearance: return "mounting_hole_clearance";
         case HygieneKind::SolderMaskHazard: return "solder_mask_hazard";
+        case HygieneKind::PourIntrusion: return "pour_intrusion";
         case HygieneKind::SilkscreenHazard: return "silkscreen_hazard";
     }
     return "orphan_stub";
@@ -1218,10 +1222,10 @@ std::vector<Vec2> sample_arc_points(Vec2 p0, Vec2 pm, Vec2 p1, double max_sagitt
 
 }  // namespace
 
-std::vector<KiCadSegment> extract_routed_copper_arc_segments(const KiCadPcb& pcb) {
+std::vector<KiCadSegment> extract_routed_copper_arc_segments(const KiCadPcb& pcb, bool enclose_copper) {
     std::vector<KiCadSegment> out;
     for (const auto& arc : pcb.arcs) {
-        const auto chords = arc.chords();
+        const auto chords = arc.chords(enclose_copper);
         out.insert(out.end(), chords.begin(), chords.end());
     }
     return out;
@@ -2739,6 +2743,13 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
         report.check_return_vias = CheckStatus::Pass;
     }
 
+    if (!options.gate_loops.empty()) {
+        GateLoopAuditResult gl = audit_gate_loops(pcb, options.gate_loops);
+        report.check_gate_loops = gl.status;
+        report.gate_loops = std::move(gl.loops);
+        report.gate_loop_hazards = std::move(gl.hazards);
+    }
+
     return report;
 }
 
@@ -3138,17 +3149,348 @@ void record_finding(HygieneAuditReport& report, HygieneFinding f) {
         case HygieneKind::AwkwardPadEntry: ++report.counts.awkward_pad_entries; break;
         case HygieneKind::MountingHoleClearance: ++report.counts.mounting_hole_hazards; break;
         case HygieneKind::SolderMaskHazard: ++report.counts.solder_mask_hazards; break;
+        case HygieneKind::PourIntrusion: ++report.counts.pour_intrusions; break;
         case HygieneKind::SilkscreenHazard: ++report.counts.silkscreen_hazards; break;
     }
     report.findings.push_back(std::move(f));
 }
 
+using PourEdge = std::pair<Vec2, Vec2>;
+
+const KiCadSExpr* zone_node(const KiCadPcb& pcb, const KiCadZone& z) {
+    return z.top_level_index && z.top_level_index < pcb.root.size()
+        ? &pcb.root.items[z.top_level_index] : nullptr;
+}
+
+bool blocks_pour(const KiCadPcb& pcb, const KiCadZone& other, const KiCadZone& z) {
+    if (!other.is_keepout) return other.priority > z.priority && other.net_name != z.net_name;
+    const auto* node = zone_node(pcb, other);
+    const auto* ko = node ? node->find("keepout") : nullptr;
+    const auto* flag = ko ? ko->find("copperpour") : nullptr;
+    if (!flag || flag->size() < 2) return false;
+    const auto& value = flag->atom_at(1);
+    return value == "not_allowed" || value == "no" || value == "false";
+}
+
+// Split an outline edge at crossings and at both ends of a collinear overlap.
+void split_edge(Vec2 a, Vec2 b, Vec2 u, Vec2 v, std::vector<double>& ts) {
+    const Vec2 d = b - a;
+    const double det = cross(d, v - u);
+    if (det != 0) {
+        const double t = cross(u - a, v - u) / det;
+        const double s = cross(u - a, d) / det;
+        if (t > 0 && t < 1 && s >= 0 && s <= 1) ts.push_back(t);
+    } else if (dot(d, d) > 0) {
+        for (Vec2 p : {u, v})
+            if (dist_point_segment(p, a, b) <= kZeroGap)
+                ts.push_back(std::clamp(dot(p - a, d) / dot(d, d), 0.0, 1.0));
+    }
+}
+
+struct PourRegion {
+    std::vector<Shape> islands;
+    std::vector<Shape> exclusions;
+    std::vector<PourEdge> edges;
+    Box box;
+
+    bool contains(Vec2 p) const {
+        const auto inside = [p](const Shape& shape) {
+            if (!point_in_polygon(p, shape.pts)) return false;
+            for (const auto& hole : shape.holes)
+                if (point_in_polygon(p, hole.pts)) return false;
+            return true;
+        };
+        return std::any_of(islands.begin(), islands.end(), inside) &&
+               std::none_of(exclusions.begin(), exclusions.end(), inside);
+    }
+};
+
+PourRegion pour_region(const KiCadPcb& pcb, const KiCadZone& z, const std::string& layer) {
+    PourRegion region;
+    for (const auto& fp : z.filled_polygons)
+        if (fp.layer == layer && fp.pts_um.size() >= 3)
+            region.islands.push_back(Shape::polygon(fp.pts_um));
+    if (region.islands.empty()) {
+        region.islands.push_back(z.area());
+        for (const auto& other : pcb.zones)
+            if (other.on_layer(layer) && other.outline_um.size() >= 3 && blocks_pour(pcb, other, z))
+                region.exclusions.push_back(other.area());
+    }
+    for (const auto& island : region.islands) region.box.add(island.bbox());
+
+    // KiCad joins rings in a filled polygon with a bridge traversed twice.
+    // Its two copies cancel in the even-odd test. Neither is a copper edge.
+    std::set<std::array<double, 4>> boundary;
+    auto ring = [&](const std::vector<Vec2>& pts) {
+        Vec2 a = pts.back();
+        for (const Vec2 b : pts) {
+            if (norm(b - a) > kZeroGap) {
+                const std::array<double, 4> reverse{b.x, b.y, a.x, a.y};
+                if (!boundary.erase(reverse)) boundary.insert({a.x, a.y, b.x, b.y});
+            }
+            a = b;
+        }
+    };
+    auto append = [&](const Shape& shape) {
+        ring(shape.pts);
+        for (const auto& hole : shape.holes) ring(hole.pts);
+    };
+    for (const auto& island : region.islands) append(island);
+    for (const auto& exclusion : region.exclusions) append(exclusion);
+    for (const auto& [x0, y0, x1, y1] : boundary) {
+        const Vec2 a{x0, y0}, b{x1, y1};
+        if (region.exclusions.empty()) {
+            region.edges.emplace_back(a, b);
+            continue;
+        }
+        // A rule area can extend beyond the pour. Only exposed edges can
+        // touch a track rim or via. Discard edges buried in another cutout.
+        std::vector<double> ts{0, 1};
+        for (const auto& [u, v, s, t] : boundary) split_edge(a, b, {u, v}, {s, t}, ts);
+        std::sort(ts.begin(), ts.end());
+        const Vec2 d = b - a;
+        const Vec2 normal = Vec2{-d.y, d.x} * (2 * kZeroGap / norm(d));
+        for (std::size_t i = 1; i < ts.size(); ++i) {
+            if (ts[i] == ts[i - 1]) continue;
+            const Vec2 mid = a + d * ((ts[i] + ts[i - 1]) / 2);
+            if (region.contains(mid + normal) != region.contains(mid - normal))
+                region.edges.emplace_back(a + d * ts[i - 1], a + d * ts[i]);
+        }
+    }
+    return region;
+}
+
+struct PourHit {
+    Vec2 pos;
+    double length = 0;
+    bool cut = false;
+};
+
+std::optional<PourHit> clip_track(const KiCadSegment& seg, const KiCadArc* arc, const PourRegion& zone) {
+    const Vec2 a = seg.start_um, b = seg.end_um, d = b - a;
+    if (arc && cross(arc->mid_um - a, d) == 0) arc = nullptr;
+    const double length = arc ? arc->length_um() : norm(d);
+    const auto point = [&](double t) { return arc ? arc->point_at(t) : a + d * t; };
+    std::vector<double> ts{0, 1};
+    double gap = std::numeric_limits<double>::infinity();
+    Vec2 nearest = a;
+    const double radius = seg.width_um / 2;
+    for (const auto& [u, v] : zone.edges) {
+        if (arc) {
+            Vec2 closest;
+            const double distance = arc->edge_intersections(u, v, ts, &closest);
+            if (distance < gap) {
+                gap = distance;
+                nearest = closest;
+            }
+            continue;
+        }
+        if (std::max(a.x, b.x) + radius < std::min(u.x, v.x) ||
+            std::min(a.x, b.x) - radius > std::max(u.x, v.x) ||
+            std::max(a.y, b.y) + radius < std::min(u.y, v.y) ||
+            std::min(a.y, b.y) - radius > std::max(u.y, v.y)) continue;
+        split_edge(a, b, u, v, ts);
+        const double distance = dist_segment_segment(a, b, u, v);
+        if (distance >= gap || distance + kZeroGap >= radius) continue;
+        gap = distance;
+        if (dist_point_segment(a, u, v) <= gap + kZeroGap) nearest = a;
+        else if (dist_point_segment(b, u, v) <= gap + kZeroGap) nearest = b;
+        else {
+            const Vec2 pt = dist_point_segment(u, a, b) <= gap + kZeroGap ? u : v;
+            nearest = point(std::clamp(dot(pt - a, d) / dot(d, d), 0.0, 1.0));
+        }
+    }
+    if (!length && zone.contains(a)) return PourHit{a};
+    std::sort(ts.begin(), ts.end());
+    auto on_edge = [&](Vec2 pt) {
+        for (const auto& [u, v] : zone.edges)
+            if (dist_point_segment(pt, u, v) <= kZeroGap) return true;
+        return false;
+    };
+    PourHit hit{nearest};
+    for (std::size_t i = 1; i < ts.size(); ++i) {
+        const double lo = ts[i - 1], hi = ts[i];
+        if ((hi - lo) * length <= kZeroGap) continue;
+        const Vec2 mid = point((lo + hi) / 2);
+        if (!zone.contains(mid) || on_edge(mid)) continue;
+        if (hit.length == 0) hit.pos = mid;
+        hit.length += (hi - lo) * length;
+        if (on_edge(point(lo)) && on_edge(point(hi))) hit.cut = true;
+    }
+    // A track edge can enter the zone while its centre line stays outside.
+    if (hit.length > 0 || gap + kZeroGap < seg.width_um / 2)
+        return hit;
+    return std::nullopt;
+}
+
+// Keep parallel paths. Use the same copper and cell size for both solves.
+void compare_pour_sections(const KiCadPcb& pcb, const PourRegion& zone, const std::vector<Shape>& masks,
+                           const HygieneAuditOptions& options, const ThermalDcOptions& dc, PourAudit& row) {
+    auto board = ThermalDcBoard::from_kicad_pcb(pcb);
+    const auto& layers = board.stackup.layer_names;
+    const auto layer = std::find(layers.begin(), layers.end(), row.layer);
+    const int index = static_cast<int>(layer - layers.begin());
+    // The DC adapter imports straight tracks. Include the parallel paths through native arcs.
+    for (const auto& arc : pcb.arcs) {
+        if (arc.net_name != row.net) continue;
+        const auto it = std::find(layers.begin(), layers.end(), arc.layer);
+        if (it == layers.end()) continue;
+        for (const auto& chord : arc.chords()) {
+            board.tracks.push_back({row.net, static_cast<int>(it - layers.begin()), chord.start_um,
+                                    chord.end_um, chord.width_um, arc.uuid});
+            board.domain_um.add(Shape::capsule(chord.start_um, chord.end_um, chord.width_um / 2).bbox());
+        }
+    }
+    const auto& z = pcb.zones[row.zone_index];
+    const std::string prefix = (z.uuid.empty() ? "zone_" + std::to_string(row.zone_index) : z.uuid) + "_";
+    std::erase_if(board.pours, [&](const CopperPour& p) {
+        return p.layer == index && p.net == row.net && p.id.starts_with(prefix);
+    });
+    const auto first = board.pours.size();
+    for (const auto& island : zone.islands) {
+        CopperPour pour;
+        pour.net = row.net;
+        pour.layer = index;
+        pour.outline_um = island.pts;
+        for (const auto& hole : island.holes) pour.holes_um.push_back(hole.pts);
+        board.pours.push_back(std::move(pour));
+    }
+    board.domain_um.add(zone.box);
+    std::map<std::string, PadRef> pins;
+    for (const auto& pad : board.pads) {
+        if (pad.net == row.net) pins[pad.ref + "-" + pad.pin] = {pad.ref, pad.pin};
+    }
+    for (const auto& current : options.net_currents) {
+        if (current.net != row.net || !(current.current_a > 0)) continue;
+        auto& result = row.cross_sections.emplace_back();
+        result.current_a = current.current_a;
+        result.from_pin = current.from_pin;
+        result.to_pin = current.to_pin;
+        if (pins.size() == 2 && result.from_pin.empty() && result.to_pin.empty()) {
+            result.from_pin = pins.begin()->first;
+            result.to_pin = pins.rbegin()->first;
+        }
+        if (!pins.contains(result.from_pin) || !pins.contains(result.to_pin) ||
+            result.from_pin == result.to_pin) {
+            result.error = "Specify two different pads on the pour net.";
+            continue;
+        }
+        auto solve = [&](std::optional<double>& value) {
+            const auto cut = find_current_bottleneck(board, row.net, {pins.at(result.from_pin)},
+                                                      {pins.at(result.to_pin)}, current.current_a, dc);
+            if (cut.ok) value = cut.min_cross_section_mm2;
+            else result.error = cut.error;
+        };
+        for (auto i = first; i < board.pours.size(); ++i) board.pours[i].exclusions = zone.exclusions;
+        solve(result.without_foreign_mm2);
+        if (!result.error.empty()) continue;
+        if (masks.empty()) {
+            result.with_foreign_mm2 = result.without_foreign_mm2;
+        } else {
+            for (auto i = first; i < board.pours.size(); ++i) {
+                auto& excluded = board.pours[i].exclusions;
+                excluded.insert(excluded.end(), masks.begin(), masks.end());
+            }
+            solve(result.with_foreign_mm2);
+        }
+    }
+}
+
 }  // namespace
+
+HygieneAuditReport audit_pour_intrusions(const KiCadPcb& pcb, const HygieneAuditOptions& options) {
+    HygieneAuditReport report;
+    std::set<std::string> power_layers;
+    for (const auto& layer : pcb.layers)
+        if (layer.kind == KiCadLayerKind::Power) power_layers.insert(layer.canonical_name);
+    const auto layers = pcb.copper_layer_names();
+    for (std::size_t zi = 0; zi < pcb.zones.size(); ++zi) {
+        const auto& z = pcb.zones[zi];
+        if (z.is_keepout || z.net_name.empty() || z.outline_um.size() < 3 || z.name == "$teardrop_padvia$")
+            continue;
+        const bool current = std::any_of(options.net_currents.begin(), options.net_currents.end(),
+            [&](const auto& c) { return c.net == z.net_name && c.current_a > 0; });
+        const bool power = current || is_power_or_ground_net_name(z.net_name);
+        if (!power && std::none_of(z.layers.begin(), z.layers.end(),
+                                   [&](const auto& name) { return power_layers.contains(name); })) continue;
+        if (const auto* node = zone_node(pcb, z))
+            if (const auto* attr = node->find("attr"); attr && attr->find("teardrop")) continue;
+        for (const auto& layer : layers) {
+            if (!power && !power_layers.contains(layer)) continue;
+            if (!z.on_layer(layer)) continue;
+            const auto zone = pour_region(pcb, z, layer);
+            const auto& box = zone.box;
+            auto& row = report.pours.emplace_back();
+            row.zone_index = zi;
+            row.net = z.net_name;
+            row.layer = layer;
+            std::set<std::string> nets;
+            std::vector<Shape> masks;
+            ThermalDcOptions dc;
+            auto add = [&](const std::string& net, const char* type, std::size_t i, const PourHit& hit) {
+                ++row.intrusions;
+                row.length_inside_um += hit.length;
+                row.cut |= hit.cut;
+                nets.insert(net);
+                HygieneFinding f;
+                f.kind = HygieneKind::PourIntrusion;
+                f.net_name = net;
+                f.layer = layer;
+                f.pos_um = hit.pos;
+                f.element_index = i;
+                f.measured_value = hit.length;
+                f.reference = "zone " + std::to_string(zi) + " (" + row.net + ")";
+                f.reason = std::string("Foreign ") + type + (hit.cut ? " crosses the pour." : " enters the pour.");
+                record_finding(report, std::move(f));
+            };
+            auto track = [&](const KiCadSegment& seg, const KiCadArc* arc, std::size_t i) {
+                if (seg.layer != layer || seg.net_name == row.net) return;
+                const double r = seg.width_um / 2;
+                const Vec2 a = seg.start_um, b = seg.end_um;
+                if (!arc && (std::max(a.x, b.x) + r < box.x0 || std::min(a.x, b.x) - r > box.x1 ||
+                             std::max(a.y, b.y) + r < box.y0 || std::min(a.y, b.y) - r > box.y1)) return;
+                const auto hit = clip_track(seg, arc, zone);
+                if (!hit) return;
+                add(seg.net_name, arc ? "arc" : "track", i, *hit);
+                report.findings.back().start_um = a;
+                report.findings.back().end_um = b;
+                if (!current) return;
+                // A thin cut can leave copper samples in both adjacent cells.
+                // Use the same finer grid for both solves, also for diagonal cuts.
+                // Keep the solver's cell limit and report its error if exceeded.
+                if (hit->cut) dc.cell_size_um = std::min(dc.cell_size_um, seg.width_um / 3);
+                if (arc) {
+                    for (const auto& c : arc->chords())
+                        masks.push_back(Shape::capsule(c.start_um, c.end_um, r));
+                } else {
+                    masks.push_back(Shape::capsule(a, b, r));
+                }
+            };
+            for (std::size_t i = 0; i < pcb.segments.size(); ++i) track(pcb.segments[i], nullptr, i);
+            for (std::size_t i = 0; i < pcb.arcs.size(); ++i) track(pcb.arcs[i], &pcb.arcs[i], i);
+            for (std::size_t i = 0; i < pcb.vias.size(); ++i) {
+                const auto& via = pcb.vias[i];
+                if (via.net_name == row.net || !via.spans_layer(layer)) continue;
+                const double r = via.size_um / 2;
+                if (!box.inflated(r).contains(via.position_um)) continue;
+                if (!zone.contains(via.position_um) &&
+                    std::none_of(zone.edges.begin(), zone.edges.end(), [&](const PourEdge& edge) {
+                        return dist_point_segment(via.position_um, edge.first, edge.second) + kZeroGap < r;
+                    })) continue;
+                add(via.net_name, "via", i, PourHit{via.position_um});
+                if (current) masks.push_back(Shape::circle(via.position_um, r));
+            }
+            row.offending_nets.assign(nets.begin(), nets.end());
+            if (current) compare_pour_sections(pcb, zone, masks, options, dc, row);
+        }
+    }
+    return report;
+}
 
 HygieneAuditReport audit_board_hygiene(const KiCadPcb& pcb,
                                        const KiCadDesignRules* rules,
                                        const HygieneAuditOptions& options) {
-    HygieneAuditReport report;
+    HygieneAuditReport report = audit_pour_intrusions(pcb, options);
 
     // Index copper elements by net (including top-level routed copper `(arc ...)` chords).
     const std::vector<KiCadSegment> arc_segs = extract_routed_copper_arc_segments(pcb);
@@ -3769,35 +4111,28 @@ HygieneAuditReport audit_board_hygiene(const KiCadPcb& pcb,
                 }
             }
 
-            // Check routed copper arcs against mounting hole (at most one finding per arc).
-            std::map<std::size_t, std::pair<double, const KiCadSegment*>> arc_mh_hits;
-            for (const auto& aseg : arc_segs) {
-                if (!pad.net_name.empty() && aseg.net_name == pad.net_name) continue;
-                const double edge_dist = dist_point_segment(pad.position_um, aseg.start_um, aseg.end_um) -
-                                         r_hole - 0.5 * aseg.width_um;
-                if (edge_dist < req_mh_clr - kEpsUm) {
-                    auto it = arc_mh_hits.find(aseg.top_level_index);
-                    if (it == arc_mh_hits.end() || edge_dist < it->second.first) {
-                        arc_mh_hits[aseg.top_level_index] = {edge_dist, &aseg};
-                    }
-                }
-            }
-            for (const auto& [tl_idx, hit] : arc_mh_hits) {
-                const auto* aseg = hit.second;
+            // Check routed copper arcs against mounting hole. The distance to the arc is exact.
+            for (const auto& arc : pcb.arcs) {
+                if (!pad.net_name.empty() && arc.net_name == pad.net_name) continue;
+                std::vector<double> crossings;
+                Vec2 closest;
+                const double edge_dist = arc.edge_intersections(pad.position_um, pad.position_um, crossings, &closest) -
+                                         r_hole - 0.5 * arc.width_um;
+                if (!(edge_dist < req_mh_clr - kEpsUm)) continue;
                 HygieneFinding f;
                 f.kind = HygieneKind::MountingHoleClearance;
                 f.severity = "error";
-                f.net_name = aseg->net_name;
-                f.layer = aseg->layer;
-                f.pos_um = (aseg->start_um + aseg->end_um) * 0.5;
-                f.start_um = aseg->start_um;
-                f.end_um = aseg->end_um;
-                f.measured_value = hit.first;
+                f.net_name = arc.net_name;
+                f.layer = arc.layer;
+                f.pos_um = closest;
+                f.start_um = arc.start_um;
+                f.end_um = arc.end_um;
+                f.measured_value = edge_dist;
                 f.threshold_value = req_mh_clr;
                 f.reference = ref_label;
-                f.element_index = tl_idx;
+                f.element_index = arc.top_level_index;
                 f.reason = "arc track clearance to mounting hole " + ref_label + " is " +
-                           format_num(hit.first, 1) + " um (required >= " +
+                           format_num(edge_dist, 1) + " um (required >= " +
                            format_num(req_mh_clr, 1) + " um)";
                 record_finding(report, std::move(f));
             }
@@ -4020,7 +4355,7 @@ HygieneAuditReport audit_board_hygiene(const KiCadPcb& pcb,
             if (seg.layer == "F.Cu") f_cu_copper.push_back(std::move(item));
             else b_cu_copper.push_back(std::move(item));
         }
-        for (const auto& aseg : arc_segs) {
+        for (const auto& aseg : extract_routed_copper_arc_segments(pcb, true)) {
             if (aseg.layer != "F.Cu" && aseg.layer != "B.Cu") continue;
             Shape sh = Shape::capsule(aseg.start_um, aseg.end_um, 0.5 * aseg.width_um);
             Box bb = sh.bbox();
@@ -4884,7 +5219,8 @@ double compute_board_objective(const KiCadPcb& pcb,
     if (si) {
         score += 50.0 * static_cast<double>(si->impedance_deviations.size() +
                                             si->reference_splits.size() +
-                                            si->return_via_findings.size());
+                                            si->return_via_findings.size() +
+                                            si->gate_loop_hazards.size());
     }
     return score;
 }
@@ -4989,13 +5325,16 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
     const bool escalated = input.used_fab_floor_escalation || !out.rule_checks.escalated_nets.empty();
     const bool unchecked = out.rule_checks.pending() || (escalated && !out.rule_checks.original_kicad_violations);
 
-    if (input.drc_violations > 0 || out.rule_checks.failed()) {
+    if (input.drc_violations > 0 || out.rule_checks.failed() || input.insulation_failed > 0 ||
+        input.fab_limits_failed > 0) {
         out.verdict = BoardVerdict::DrcFailed;
         out.exit_code = 2;
         out.exit_code_policy = "drc-failed always exits 2";
         if (out.rule_checks.failed()) {
             out.summary = "Fabrication rule check failed";
             out.reasons.push_back("see rule_checks for original and disclosed findings");
+        } else if (input.drc_violations <= 0) {
+            out.summary = input.insulation_failed > 0 ? "Insulation check failed" : "Fabrication profile check failed";
         } else {
             out.summary = "DRC failed with " + std::to_string(input.drc_violations) + " violation(s)";
             out.reasons.push_back("drc_violations=" + std::to_string(input.drc_violations));
@@ -5003,12 +5342,15 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
         if (effective_unrouted > 0) {
             out.reasons.push_back("unrouted_connections=" + std::to_string(effective_unrouted));
         }
-    } else if (effective_unrouted > 0 || input.connections_not_attempted > 0 || unchecked) {
+    } else if (effective_unrouted > 0 || input.connections_not_attempted > 0 || unchecked ||
+               input.insulation_unknown > 0) {
         out.verdict = BoardVerdict::Incomplete;
         out.exit_code = 1;
         out.exit_code_policy = "incomplete routing or checks exit 1";
         out.summary = "routing incomplete (" + std::to_string(effective_unrouted) + " unrouted, " +
                       std::to_string(input.connections_not_attempted) + " not attempted)";
+        if (effective_unrouted == 0 && input.connections_not_attempted <= 0)
+            out.summary = "Insulation requirements have unknown results";
         if (effective_unrouted > 0) {
             out.reasons.push_back("unrouted_connections=" + std::to_string(effective_unrouted));
         }
@@ -5040,6 +5382,12 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
                       "/" + std::to_string(input.total_connections) + " connections)";
     }
 
+    if (input.fab_limits_failed > 0)
+        out.reasons.push_back("fab_limits_failed=" + std::to_string(input.fab_limits_failed));
+    if (input.insulation_failed > 0)
+        out.reasons.push_back("insulation_failed=" + std::to_string(input.insulation_failed));
+    if (input.insulation_unknown > 0)
+        out.reasons.push_back("insulation_unknown=" + std::to_string(input.insulation_unknown));
     out.verdict_name = board_verdict_name(out.verdict);
     if (!input.checks_not_run.empty()) {
         std::set<std::string> dedup(input.checks_not_run.begin(), input.checks_not_run.end());
@@ -5175,27 +5523,65 @@ struct OutlineLoop {
     std::vector<Vec2> polygon;
 };
 
+// KiCad coordinates have nanometer resolution.
+std::pair<double, double> outline_key(Vec2 v) { return {std::round(v.x * 1000), std::round(v.y * 1000)}; }
+
+// The corner arcs of a rectangle. A radius of 0 gives the four corners.
+std::vector<OutlineEdge> rectangle_corners(Vec2 a, Vec2 b, double radius) {
+    const std::array<Vec2, 4> c = {a, Vec2{b.x, a.y}, b, Vec2{a.x, b.y}};
+    // KiCad limits the radius to half of the short side, in whole nanometers.
+    const double side = std::min(std::abs(b.x - a.x), std::abs(b.y - a.y));
+    radius = std::clamp(radius, 0.0, std::floor(std::round(side * 1000) / 2) / 1000);
+    if (!(radius > 0)) return {{c[0], c[0], {}}, {c[1], c[1], {}}, {c[2], c[2], {}}, {c[3], c[3], {}}};
+    std::array<Vec2, 4> from, to;  // the ends of the straight part of each side
+    for (std::size_t i = 0; i < 4; ++i) {
+        const Vec2 d = c[(i + 1) % 4] - c[i];
+        const Vec2 step = d * (radius / norm(d));
+        from[i] = c[i] + step;
+        to[i] = norm(d) - 2 * radius < 0.0005 ? from[i] : c[(i + 1) % 4] - step;
+    }
+    std::vector<OutlineEdge> arcs;
+    for (std::size_t i = 0; i < 4; ++i) {
+        const Vec2 p = to[(i + 3) % 4], q = from[i];
+        arcs.push_back({p, q, c[i] + (p - c[i] + q - c[i]) * (1 - std::sqrt(0.5))});
+    }
+    return arcs;
+}
+
+// `skipped` gets the box of each shape that the reader does not support. The box is empty if it is not known.
 void collect_outline(const KiCadSExpr& parent, Vec2 origin, double rotation,
-                     std::vector<OutlineEdge>& edges, int& skipped) {
+                     std::vector<OutlineEdge>& edges, std::vector<Box>& skipped) {
     auto world = [&](Vec2 p) { return origin + kicad_rotate(p, rotation); };
     for (const auto& node : parent.items) {
         const auto* layer = node.find("layer");
         if (!layer || layer->size() < 2 || layer->atom_at(1) != "Edge.Cuts") continue;
         const auto& h = node.head();
+        // As in KiCad, only a shape is a board edge. Text, dimensions, tables, barcodes and images are not.
+        if (!(h.starts_with("gr_") || h.starts_with("fp_")) || h.compare(3, 4, "text") == 0) continue;
         const auto* start = node.find("start");
         const auto* end = node.find("end");
-        std::vector<Vec2> points;
-        if (h == "gr_poly" || h == "fp_poly") {
-            const auto* pts = node.find("pts");
-            if (pts) {
-                for (std::size_t i = 1; i < pts->size(); ++i) {
-                    if (pts->items[i].head() != "xy") {
-                        points.clear();
-                        break;
-                    }
-                    points.push_back(world(parse_xy_mm(&pts->items[i])));
+        const auto* pts = node.find("pts");
+        // The arcs and the points (a == b) of a closed path. Straight lines connect them.
+        std::vector<OutlineEdge> path;
+        Box box;
+        if (pts && (h == "gr_poly" || h == "fp_poly")) {
+            for (std::size_t i = 1; i < pts->size(); ++i) {
+                const auto& item = pts->items[i];
+                if (item.head() == "xy") {
+                    const Vec2 p = world(parse_xy_mm(&item));
+                    path.push_back({p, p, std::nullopt});
+                } else if (item.head() == "arc" && item.find("start") && item.find("mid") && item.find("end")) {
+                    path.push_back({world(parse_xy_mm(item.find("start"))), world(parse_xy_mm(item.find("end"))),
+                                    world(parse_xy_mm(item.find("mid")))});
+                } else {
+                    path.clear();
+                    break;
                 }
             }
+            for (const auto& e : path) box.add(e.a);
+        } else if (pts && (h == "gr_curve" || h == "fp_curve")) {
+            // A Bezier curve stays in the box of its control points.
+            for (const auto* p : pts->find_all("xy")) box.add(world(parse_xy_mm(p)));
         } else if ((h == "gr_circle" || h == "fp_circle") && node.find("center") && end) {
             const Vec2 center = world(parse_xy_mm(node.find("center")));
             const Vec2 r = world(parse_xy_mm(end)) - center;
@@ -5214,24 +5600,29 @@ void collect_outline(const KiCadSExpr& parent, Vec2 origin, double rotation,
                 continue;
             }
             if (h == "gr_rect" || h == "fp_rect") {
-                points = {world(a), world({b.x, a.y}), world(b), world({a.x, b.y})};
+                const auto* radius = node.find("radius");
+                path = rectangle_corners(a, b, radius && radius->size() > 1 ? radius->number_at(1) * 1000 : 0);
+                for (auto& e : path) {
+                    e = {world(e.a), world(e.b), e.mid ? std::optional(world(*e.mid)) : std::nullopt};
+                }
             }
         }
-        if (points.size() < 3) {
-            ++skipped;
+        if (path.size() < 3 && std::none_of(path.begin(), path.end(), [](const auto& e) { return e.mid.has_value(); })) {
+            skipped.push_back(box);
             continue;
         }
-        if (norm(points.back() - points.front()) < 1e-6) points.pop_back();
-        for (std::size_t i = 0; i < points.size(); ++i) {
-            edges.push_back({points[i], points[(i + 1) % points.size()], std::nullopt});
+        for (std::size_t i = 0; i < path.size(); ++i) {
+            const Vec2 next = path[(i + 1) % path.size()].a;
+            if (path[i].mid) edges.push_back(path[i]);
+            if (outline_key(path[i].b) != outline_key(next)) edges.push_back({path[i].b, next, std::nullopt});
         }
     }
 }
 
-// KiCad coordinates have nanometre resolution. Join in either direction and
+// Join at the resolution of KiCad, in either direction, and
 // reject open and branched contours instead of guessing the side to mill.
 std::vector<OutlineLoop> outline_loops(const std::vector<OutlineEdge>& edges, int& skipped) {
-    auto key = [](Vec2 v) { return std::pair{std::round(v.x * 1000), std::round(v.y * 1000)}; };
+    const auto& key = outline_key;
     std::map<std::pair<double, double>, std::vector<std::size_t>> at;
     for (std::size_t i = 0; i < edges.size(); ++i) {
         at[key(edges[i].a)].push_back(i);
@@ -5273,6 +5664,18 @@ std::vector<OutlineLoop> outline_loops(const std::vector<OutlineEdge>& edges, in
 }
 
 }  // namespace
+
+std::vector<detail::BoardEdge> detail::board_edges(const KiCadPcb& pcb, std::vector<Box>& skipped) {
+    std::vector<OutlineEdge> edges;
+    collect_outline(pcb.root, {}, 0, edges, skipped);
+    for (const auto& fp : pcb.footprints) {
+        if (!fp.top_level_index || fp.top_level_index >= pcb.root.size()) continue;
+        collect_outline(pcb.root.items[fp.top_level_index], fp.position_um, fp.rotation_deg, edges, skipped);
+    }
+    std::vector<BoardEdge> out;
+    for (const auto& e : edges) out.push_back({e.a, e.b, e.mid});
+    return out;
+}
 
 PlacementAudit audit_placement_intent(const KiCadPcb& pcb, const PlacementIntent& intent) {
     PlacementAudit result;
@@ -5413,11 +5816,12 @@ InsideCornerReport audit_inside_corners(const KiCadPcb& pcb, double min_radius_u
     };
 
     std::vector<OutlineEdge> edges;
-    collect_outline(pcb.root, {}, 0, edges, report.skipped);
+    std::vector<Box> skipped;
+    collect_outline(pcb.root, {}, 0, edges, skipped);
     for (const auto& fp : pcb.footprints) {
         if (!fp.top_level_index || fp.top_level_index >= pcb.root.size()) continue;
         const auto& node = pcb.root.items[fp.top_level_index];
-        collect_outline(node, fp.position_um, fp.rotation_deg, edges, report.skipped);
+        collect_outline(node, fp.position_um, fp.rotation_deg, edges, skipped);
         const auto pads = node.find_all("pad");
         for (std::size_t i = 0; i < std::min(pads.size(), fp.pads.size()); ++i) {
             const auto* drill = pads[i]->find("drill");
@@ -5431,6 +5835,7 @@ InsideCornerReport audit_inside_corners(const KiCadPcb& pcb, double min_radius_u
             observe(pad.position_um + axis, std::min(w, h) / 2, "oval_slot", ref_pad);
         }
     }
+    report.skipped = static_cast<int>(skipped.size());
     const auto loops = outline_loops(edges, report.skipped);
     for (const auto& loop : loops) {
         const auto& pts = loop.polygon;
@@ -5477,6 +5882,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
         }
     }
     report.hygiene = audit_board_hygiene(pcb, rules, options.hygiene);
+    report.semantic_silkscreen = audit_semantic_silkscreen(pcb, options.semantic_silkscreen);
     report.antipad_sliver = audit_antipad_slots_and_etch_slivers(pcb, rules, options.antipad_sliver);
     report.commutation_loops =
         audit_commutation_loops(pcb, rules, options.commutation_loops, &report.antipad_sliver);
@@ -5494,9 +5900,18 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     }
     report.assembly_placement = audit_assembly_placement(pcb, options.assembly_placement);
     report.inside_corners = audit_inside_corners(pcb, options.min_inside_radius_um);
-    report.fab_profile = audit_board_fab_profile(pcb, options.fab_profile);
+    report.fab_profile = audit_board_fab_profile(
+        pcb, options.fab_profile ? *options.fab_profile
+                                 : default_fab_capability_profile(static_cast<int>(pcb.copper_layer_names().size())));
     report.zone_signature = compute_board_zone_signature(pcb);
     if (!options.net_bounds.empty()) report.net_bounds = audit_net_bounds(pcb, options.net_bounds);
+    if (!options.insulation.empty()) report.insulation = audit_insulation(pcb, options.insulation);
+    if (!options.channels.empty()) report.diff_channels = audit_diff_channels(pcb, options.channels, rules);
+    report.protection_checks = audit_protection_checks(pcb, options.protection_checks);
+    if (rules != nullptr || !options.raw_dru_text.empty()) {
+        const KiCadDesignRules empty_rules;
+        report.rule_coverage = analyze_rule_coverage(pcb, rules ? *rules : empty_rules, options.raw_dru_text);
+    }
     if (!options.vmin_signoff_cases.empty()) {
         const auto dc_board = ThermalDcBoard::from_kicad_pcb(pcb);
         std::map<std::string, double> part_vmin;
@@ -5508,11 +5923,17 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
                 dc_board, vc, options.vmin_part_cache != nullptr ? &part_vmin : nullptr));
         }
     }
+    if (!options.sense_taps.empty() || !options.decoupling_loops.empty()) {
+        report.sense_tap_audit = audit_sense_taps_kicad(pcb, options.sense_taps, options.decoupling_loops);
+    }
     if (!options.zone_families.empty()) {
         report.power_stage_pours = audit_power_stage_pours(pcb, options.zone_families, rules);
     }
     if (options.verdict_input) {
-        report.verdict = classify_board_verdict(*options.verdict_input);
+        BoardVerdictInput input = *options.verdict_input;
+        input.insulation_failed = report.insulation.count(InsulationResult::Fail);
+        input.insulation_unknown = report.insulation.count(InsulationResult::Unknown);
+        report.verdict = classify_board_verdict(input);
     }
     report.finding_witnesses =
         build_finding_witness_bundle(pcb, report, nullptr, nullptr, options.witness_options);
@@ -5603,6 +6024,90 @@ std::string format_net_bounds_json(const NetBoundsReport& report) {
     return o.str();
 }
 
+std::string format_insulation_json(const InsulationReport& report) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    auto list = [&](const std::vector<std::string>& values) {
+        o << "[";
+        for (std::size_t i = 0; i < values.size(); ++i) o << (i ? "," : "") << json_escape(values[i]);
+        o << "]";
+    };
+    o << "{\"domains\":{";
+    for (std::size_t i = 0; i < report.domains.size(); ++i) {
+        o << (i ? "," : "") << json_escape(report.domains[i].name) << ":";
+        list(report.domains[i].nets);
+    }
+    o << "},\"failed\":" << report.count(InsulationResult::Fail) << ",\"pairs\":[";
+    for (std::size_t i = 0; i < report.pairs.size(); ++i) {
+        const auto& row = report.pairs[i];
+        o << (i ? "," : "") << "\n    {\"air_between\":";
+        list(row.air_between);
+        o << ",\"air_distance_mm\":" << net_bound_number(row.air_distance_mm) << ",\"between\":";
+        list({row.a, row.b});
+        o << ",\"bound_through\":";
+        list(row.bound_through);
+        o << ",\"checks\":[";
+        for (std::size_t k = 0; k < row.checks.size(); ++k) {
+            const auto& check = row.checks[k];
+            o << (k ? "," : "") << "{\"code\":"
+              << (check.finding ? json_escape(insulation_finding_kind_name(*check.finding)) : "null") << ",\"reasons\":";
+            list(check.reasons);
+            o << ",\"required_mm\":" << net_bound_number(check.required_mm)
+              << ",\"requirement\":" << json_escape(check.requirement)
+              << ",\"result\":" << json_escape(insulation_result_name(check.result)) << "}";
+        }
+        o << "],\"conflicts\":";
+        list(row.conflicts);
+        o << ",\"lower_bound_mm\":" << net_bound_number(row.lower_bound_mm) << ",\"missing\":";
+        list(row.missing);
+        o << ",\"records\":[";
+        for (std::size_t k = 0; k < row.records.size(); ++k) {
+            o << (k ? ",{" : "{");
+            bool first = true;
+            for (const auto& field : insulation_fields(row.records[k])) {
+                o << (first ? "" : ",") << json_escape(field.name) << ":"
+                  << (!field.value ? "null" : field.is_text ? json_escape(*field.value) : *field.value);
+                first = false;
+            }
+            o << "}";
+        }
+        o << "],\"result\":" << json_escape(insulation_result_name(row.result)) << "}";
+    }
+    o << "\n  ],\"passed\":" << report.count(InsulationResult::Pass)
+      << ",\"unknown\":" << report.count(InsulationResult::Unknown) << "}";
+    return o.str();
+}
+
+std::string format_pour_audit_json(const std::vector<PourAudit>& pours) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << "[";
+    for (std::size_t i = 0; i < pours.size(); ++i) {
+        const auto& p = pours[i];
+        if (i) o << ",";
+        o << "{\"zone_index\":" << p.zone_index << ",\"net\":" << json_escape(p.net)
+          << ",\"layer\":" << json_escape(p.layer) << ",\"intrusions\":" << p.intrusions
+          << ",\"length_inside_um\":" << json_num(p.length_inside_um, 6)
+          << ",\"cut\":" << (p.cut ? "true" : "false") << ",\"offending_nets\":[";
+        for (std::size_t j = 0; j < p.offending_nets.size(); ++j)
+            o << (j ? "," : "") << json_escape(p.offending_nets[j]);
+        o << "],\"cross_sections\":[";
+        for (std::size_t j = 0; j < p.cross_sections.size(); ++j) {
+            const auto& c = p.cross_sections[j];
+            if (j) o << ",";
+            o << "{\"disclaimer\":" << json_escape(kThermalDcDisclaimer)
+              << ",\"from_pin\":" << json_escape(c.from_pin) << ",\"to_pin\":" << json_escape(c.to_pin)
+              << ",\"current_a\":" << json_num(c.current_a, 6)
+              << ",\"without_foreign_mm2\":" << json_opt_num(c.without_foreign_mm2, 1, 9)
+              << ",\"with_foreign_mm2\":" << json_opt_num(c.with_foreign_mm2, 1, 9)
+              << ",\"error\":" << (c.error.empty() ? "null" : json_escape(c.error)) << "}";
+        }
+        o << "]}";
+    }
+    o << "]";
+    return o.str();
+}
+
 std::string format_inside_corners_json(const InsideCornerReport& report) {
     std::ostringstream o;
     o.imbue(std::locale::classic());
@@ -5659,6 +6164,73 @@ std::string format_reference_transitions_json(const SiAuditReport& report) {
     return o.str();
 }
 
+std::string format_semantic_silkscreen_json(const SemanticSilkscreenReport& ss) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    // Semantic silkscreen audit (Item 197).
+    const auto& sc = ss.counts;
+    o << "{\n";
+    o << "    \"polarized_components_checked\": " << ss.polarized_components_checked << ",\n";
+    o << "    \"connectors_checked\": " << ss.connectors_checked << ",\n";
+    o << "    \"polarity_labels_checked\": " << ss.polarity_labels_checked << ",\n";
+    o << "    \"passed\": " << (ss.passed() ? "true" : "false") << ",\n";
+    o << "    \"counts\": {"
+      << "\"total\":" << sc.total() << ","
+      << "\"hidden_pin1_markers\":" << sc.hidden_pin1_markers << ","
+      << "\"missing_pin1_markers\":" << sc.missing_pin1_markers << ","
+      << "\"misplaced_pin1_markers\":" << sc.misplaced_pin1_markers << ","
+      << "\"polarity_label_mismatches\":" << sc.polarity_label_mismatches
+      << "},\n";
+    o << "    \"findings\": [\n";
+    for (std::size_t i = 0; i < ss.findings.size(); ++i) {
+        const auto& f = ss.findings[i];
+        o << "      {"
+          << "\"kind\":" << json_escape(semantic_silkscreen_kind_name(f.kind)) << ","
+          << "\"severity\":" << json_escape(f.severity) << ","
+          << "\"component_ref\":" << json_escape(f.component_ref) << ","
+          << "\"component_uuid\":" << (f.component_uuid.empty() ? "null" : json_escape(f.component_uuid)) << ","
+          << "\"pad_name\":" << json_escape(f.pin_number) << ","
+          << "\"pin_function\":" << json_escape(f.pin_function) << ","
+          << "\"pin_number\":" << json_escape(f.pin_number) << ","
+          << "\"pin_uuid\":" << (f.pin_uuid.empty() ? "null" : json_escape(f.pin_uuid)) << ","
+          << "\"net_name\":" << json_escape(f.net_name) << ","
+          << "\"glyph_kind\":" << json_escape(f.glyph_kind) << ","
+          << "\"glyph_text\":" << (f.glyph_text.empty() ? "null" : json_escape(f.glyph_text)) << ","
+          << "\"glyph_uuid\":" << (f.glyph_uuid.empty() ? "null" : json_escape(f.glyph_uuid)) << ","
+          << "\"layer\":" << json_escape(f.layer) << ","
+          << "\"position_mm\":[" << json_num(f.position_um.x / 1000.0, 4) << "," << json_num(f.position_um.y / 1000.0, 4) << "],"
+          << "\"pin_position_mm\":";
+        if (f.pin_position_um) {
+            o << "[" << json_num(f.pin_position_um->x / 1000.0, 4) << "," << json_num(f.pin_position_um->y / 1000.0, 4) << "]";
+        } else {
+            o << "null";
+        }
+        o << ",\"distance_to_target_mm\":" << json_opt_num(f.distance_to_target_um, 0.001, 4)
+          << ",\"distance_to_nearest_other_mm\":" << json_opt_num(f.distance_to_nearest_other_um, 0.001, 4)
+          << ",\"reason\":" << json_escape(f.reason)
+          << "}" << (i + 1 < ss.findings.size() ? "," : "") << "\n";
+    }
+    o << "    ],\n";
+    o << "    \"polarity_decisions\": [";
+    for (std::size_t i = 0; i < ss.polarity_decisions.size(); ++i) {
+        const auto& d = ss.polarity_decisions[i];
+        if (i) o << ",";
+        o << "\n      {"
+          << "\"component_ref\":" << json_escape(d.component_ref) << ","
+          << "\"component_uuid\":" << json_escape(d.component_uuid) << ","
+          << "\"pad_name\":" << json_escape(d.pad_name) << ","
+          << "\"pin_uuid\":" << json_escape(d.pin_uuid) << ","
+          << "\"pin_function\":" << json_escape(d.pin_function) << ","
+          << "\"net_name\":" << json_escape(d.net_name) << ","
+          << "\"glyph_text\":" << json_escape(d.glyph_text) << ","
+          << "\"glyph_uuid\":" << json_escape(d.glyph_uuid) << ","
+          << "\"polarity\":" << json_escape(d.polarity) << ","
+          << "\"reason\":" << json_escape(d.reason) << "}";
+    }
+    o << "\n    ]\n  }";
+    return o.str();
+}
+
 std::string format_board_audit_json(const BoardAuditReport& report) {
     std::ostringstream o;
     o.imbue(std::locale::classic());
@@ -5695,6 +6267,7 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     o << "    \"check_impedance\": " << json_escape(check_status_name(report.si.check_impedance)) << ",\n";
     o << "    \"check_reference_planes\": " << json_escape(check_status_name(report.si.check_reference_planes)) << ",\n";
     o << "    \"check_return_vias\": " << json_escape(check_status_name(report.si.check_return_vias)) << ",\n";
+    o << "    \"check_gate_loops\": " << json_escape(check_status_name(report.si.check_gate_loops)) << ",\n";
     o << "    \"audited_net_count\": " << report.si.audited_net_count << ",\n";
     o << "    \"audited_segment_count\": " << report.si.audited_segment_count << ",\n";
     o << "    \"audited_transition_count\": " << report.si.audited_transition_count << ",\n";
@@ -5754,7 +6327,9 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
           << "\"reason\":" << json_escape(r.reason)
           << "}" << (i + 1 < report.si.return_via_findings.size() ? "," : "") << "\n";
     }
-    o << "    ]";
+    o << "    ],\n";
+    o << "    \"gate_loops\": " << format_gate_loop_summaries_json(report.si.gate_loops) << ",\n";
+    o << "    \"gate_loop_hazards\": " << format_gate_loop_hazards_json(report.si.gate_loop_hazards);
     if (report.si.two_layer_return_path.has_value()) {
         const auto& tl = *report.si.two_layer_return_path;
         o << ",\n    \"two_layer_return_path\": {"
@@ -5796,8 +6371,10 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
       << "\"awkward_pad_entries\":" << c.awkward_pad_entries << ","
       << "\"mounting_hole_hazards\":" << c.mounting_hole_hazards << ","
       << "\"solder_mask_hazards\":" << c.solder_mask_hazards << ","
+      << "\"pour_intrusions\":" << c.pour_intrusions << ","
       << "\"silkscreen_hazards\":" << c.silkscreen_hazards
       << "},\n";
+    o << "    \"pours\": " << format_pour_audit_json(report.hygiene.pours) << ",\n";
     o << "    \"findings\": [\n";
     for (std::size_t i = 0; i < report.hygiene.findings.size(); ++i) {
         const auto& f = report.hygiene.findings[i];
@@ -5815,6 +6392,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     }
     o << "    ]\n";
     o << "  },\n";
+
+    o << "  \"semantic_silkscreen\": " << format_semantic_silkscreen_json(report.semantic_silkscreen) << ",\n";
 
     // Gate history.
     o << "  \"gate_history\": [\n";
@@ -5852,8 +6431,18 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     o << "  \"finding_witnesses\": " << format_finding_witness_bundle_json(report.finding_witnesses) << ",\n";
     if (!report.net_bounds.empty())
         o << "  \"net_bounds\": " << format_net_bounds_json(report.net_bounds) << ",\n";
+    if (!report.insulation.empty())
+        o << "  \"insulation\": " << format_insulation_json(report.insulation) << ",\n";
+    if (!report.diff_channels.empty())
+        o << "  \"diff_channels\": " << format_diff_channels_array_json(report.diff_channels) << ",\n";
+    if (!report.protection_checks.empty())
+        o << "  \"protection_checks\": " << format_protection_checks_json(report.protection_checks) << ",\n";
+    if (report.rule_coverage)
+        o << "  \"rule_coverage\": " << format_rule_coverage_json(*report.rule_coverage) << ",\n";
     if (!report.vmin_signoff.empty())
         o << "  \"vmin_signoff\": " << format_vmin_signoff_list_json(report.vmin_signoff) << ",\n";
+    if (!report.sense_tap_audit.empty())
+        o << "  \"sense_tap_audit\": " << format_sense_tap_audit_json(report.sense_tap_audit) << ",\n";
     if (report.power_stage_pours.enabled)
         o << "  \"power_stage_pours\": " << format_power_stage_audit_json(report.power_stage_pours) << ",\n";
 

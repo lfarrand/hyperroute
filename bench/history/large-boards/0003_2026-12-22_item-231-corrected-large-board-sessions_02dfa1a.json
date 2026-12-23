@@ -1,0 +1,3791 @@
+{
+ "schema": 2,
+ "label": "Item 231 corrected large-board sessions",
+ "commit": "02dfa1a96558961e7da9813d5b7a41c73d5c0b7c",
+ "date": "2026-12-22",
+ "machine": "Lee's PC, AMD Ryzen 9 9950X3D2, 16 cores, 32 threads, Windows 11 Pro, High performance, WSL 2 Ubuntu 24.04.3 ext4",
+ "kicad": "10.0.9",
+ "settings": "PC in use (functional/count verification only, zero wall-clock speed claims). Original project limits, default routing with --threads 16 --time-limit-s 15. Ordinary pages. The external limit was 120 seconds per process. No pours or zone refill.",
+ "notes": "PC in use (functional/count verification only, zero wall-clock speed claims). Other jobs ran at the same time, and the limit can change the result. GNU time %M gives peak RSS in KiB for each router process. LPDDR4 stopped in pass 5; an earlier run with the same search code stopped in pass 7 with 1,320 connections. PolarFire uses a 150 \u00b5m drill on a temporary copy. Jetson keeps the stricter 1 mm class floor, including 93 USB nets. KiCad found no new error on any board.",
+ "versions": {},
+ "routers": {
+  "hyperroute": [
+   {
+    "board": "jetson-agx-thor-baseboard",
+    "routed": 1713,
+    "connections": 3462,
+    "measure": "kicad",
+    "off_board": 0,
+    "router_routed": 1773,
+    "seconds": 24.02,
+    "stopped_early": true,
+    "new_violations": 0,
+    "checker_comparison": {
+     "disagreements": [],
+     "uncompared": [],
+     "matched": 0,
+     "truncated": false
+    },
+    "vias": 296,
+    "tracks": 2902,
+    "track_mm": 4372.9,
+    "designer_parity": {
+     "designer": {
+      "width_mm": [
+       0.1,
+       0.125,
+       2.0
+      ],
+      "wide_share": 0.015175954993208746,
+      "inner_share": 0.6218638380547346,
+      "vias": 3260
+     },
+     "routed": {
+      "width_mm": [
+       0.1,
+       0.1,
+       0.1
+      ],
+      "wide_share": 0.0,
+      "inner_share": 0.407061940892531,
+      "vias": 296
+     },
+     "common_nets": 343,
+     "narrower_nets": 82,
+     "via_ratio": 0.09079754601226994
+    },
+    "original": {
+     "vias": 3260,
+     "tracks": 22953,
+     "track_mm": 37582.3,
+     "unconnected": 0
+    },
+    "expansions": 212423342,
+    "router_seconds": 21.93,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.002
+     },
+     {
+      "phase": "escape planning",
+      "seconds": 0.002
+     },
+     {
+      "phase": "static build",
+      "seconds": 5.236
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 6.387,
+      "expansions": 137500491,
+      "searches": 4538,
+      "coarse_expansions": 1488890,
+      "batches": 1,
+      "batched_nets": 917,
+      "parallel_expansions": 137500491
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 4.31,
+      "expansions": 59328533,
+      "searches": 2393,
+      "coarse_expansions": 18227853,
+      "batches": 1,
+      "batched_nets": 125,
+      "parallel_expansions": 59328533
+     },
+     {
+      "phase": "endgame",
+      "seconds": 5.157,
+      "expansions": 15594318,
+      "searches": 51,
+      "coarse_expansions": 4971504,
+      "repeats": {
+       "failed": 14,
+       "failed_expansions": 50790,
+       "corridor_failed": 7,
+       "corridor_failed_expansions": 25395,
+       "window_failed": 7,
+       "window_failed_expansions": 25395,
+       "skipped_interior": 7
+      }
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.003
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.001
+     },
+     {
+      "phase": "export",
+      "seconds": 0.517
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.216
+     },
+     {
+      "phase": "finish escapes",
+      "seconds": 0.0
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.103
+     }
+    ],
+    "quality": {
+     "board": {
+      "connections": 1773,
+      "segments": 2902,
+      "bends": 1000,
+      "right_angle_corners": 8,
+      "acute_corners": 0,
+      "jogs": 4,
+      "bends_per_connection": 0.564015792442,
+      "segments_per_connection": 1.63677382967,
+      "wrong_way_share": 0.511879444954,
+      "vias_per_connection": [
+       394,
+       1356,
+       21,
+       2
+      ],
+      "two_pad_vias": {
+       "0": 88,
+       "1": 39,
+       "2": 18,
+       "3": 2
+      },
+      "bus_coherence": 0,
+      "pair_uncoupled_mm": null
+     },
+     "classes": {
+      "85Ohm-diff_DP,Default": {
+       "connections": 0,
+       "segments": 0,
+       "bends": 0,
+       "right_angle_corners": 0,
+       "acute_corners": 0,
+       "jogs": 0,
+       "bends_per_connection": null,
+       "segments_per_connection": null,
+       "wrong_way_share": null,
+       "vias_per_connection": [
+        0,
+        0,
+        0,
+        0
+       ],
+       "two_pad_vias": {},
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "85Ohm-diff_PCIE,Default": {
+       "connections": 0,
+       "segments": 0,
+       "bends": 0,
+       "right_angle_corners": 0,
+       "acute_corners": 0,
+       "jogs": 0,
+       "bends_per_connection": null,
+       "segments_per_connection": null,
+       "wrong_way_share": null,
+       "vias_per_connection": [
+        0,
+        0,
+        0,
+        0
+       ],
+       "two_pad_vias": {},
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "85Ohm-diff_SFI,Default": {
+       "connections": 0,
+       "segments": 0,
+       "bends": 0,
+       "right_angle_corners": 0,
+       "acute_corners": 0,
+       "jogs": 0,
+       "bends_per_connection": null,
+       "segments_per_connection": null,
+       "wrong_way_share": null,
+       "vias_per_connection": [
+        0,
+        0,
+        0,
+        0
+       ],
+       "two_pad_vias": {},
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "85Ohm-diff_USB_SS,Default": {
+       "connections": 0,
+       "segments": 0,
+       "bends": 0,
+       "right_angle_corners": 0,
+       "acute_corners": 0,
+       "jogs": 0,
+       "bends_per_connection": null,
+       "segments_per_connection": null,
+       "wrong_way_share": null,
+       "vias_per_connection": [
+        0,
+        0,
+        0,
+        0
+       ],
+       "two_pad_vias": {},
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "90Ohm-diff_CSI,Default": {
+       "connections": 0,
+       "segments": 0,
+       "bends": 0,
+       "right_angle_corners": 0,
+       "acute_corners": 0,
+       "jogs": 0,
+       "bends_per_connection": null,
+       "segments_per_connection": null,
+       "wrong_way_share": null,
+       "vias_per_connection": [
+        0,
+        0,
+        0,
+        0
+       ],
+       "two_pad_vias": {},
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "90Ohm-diff_USB_2.0,Default": {
+       "connections": 0,
+       "segments": 0,
+       "bends": 0,
+       "right_angle_corners": 0,
+       "acute_corners": 0,
+       "jogs": 0,
+       "bends_per_connection": null,
+       "segments_per_connection": null,
+       "wrong_way_share": null,
+       "vias_per_connection": [
+        0,
+        0,
+        0,
+        0
+       ],
+       "two_pad_vias": {},
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "Default": {
+       "connections": 1773,
+       "segments": 2902,
+       "bends": 1000,
+       "right_angle_corners": 8,
+       "acute_corners": 0,
+       "jogs": 4,
+       "bends_per_connection": 0.564015792442,
+       "segments_per_connection": 1.63677382967,
+       "wrong_way_share": 0.511879444954,
+       "vias_per_connection": [
+        394,
+        1356,
+        21,
+        2
+       ],
+       "two_pad_vias": {
+        "0": 88,
+        "1": 39,
+        "2": 18,
+        "3": 2
+       },
+       "bus_coherence": 0,
+       "pair_uncoupled_mm": null
+      }
+     }
+    },
+    "designer_quality": {
+     "board": {
+      "connections": 2070,
+      "segments": 22953,
+      "bends": 14291,
+      "right_angle_corners": 223,
+      "acute_corners": 219,
+      "jogs": 713,
+      "bends_per_connection": 6.903864734299517,
+      "segments_per_connection": 11.08840579710145,
+      "wrong_way_share": 0.5138663004487292,
+      "vias_per_connection": [
+       503,
+       720,
+       412,
+       435
+      ],
+      "two_pad_vias": {
+       "0": 242,
+       "2": 160,
+       "1": 125,
+       "3": 28,
+       "4": 29,
+       "5": 5,
+       "7": 1,
+       "6": 1
+      },
+      "bus_coherence": 0.18791232261550694,
+      "pair_uncoupled_mm": null
+     },
+     "classes": {
+      "85Ohm-diff_DP": {
+       "connections": 86,
+       "segments": 3072,
+       "bends": 1567,
+       "right_angle_corners": 12,
+       "acute_corners": 53,
+       "jogs": 97,
+       "bends_per_connection": 18.22093023255814,
+       "segments_per_connection": 35.72093023255814,
+       "wrong_way_share": 0.5130280010644706,
+       "vias_per_connection": [
+        20,
+        26,
+        39,
+        1
+       ],
+       "two_pad_vias": {
+        "0": 20,
+        "2": 39,
+        "1": 22,
+        "3": 1
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "85Ohm-diff_PCIE": {
+       "connections": 68,
+       "segments": 1445,
+       "bends": 1055,
+       "right_angle_corners": 1,
+       "acute_corners": 0,
+       "jogs": 40,
+       "bends_per_connection": 15.514705882352942,
+       "segments_per_connection": 21.25,
+       "wrong_way_share": 0.4978540730021886,
+       "vias_per_connection": [
+        20,
+        26,
+        12,
+        10
+       ],
+       "two_pad_vias": {
+        "1": 26,
+        "0": 16,
+        "2": 8,
+        "3": 10
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "85Ohm-diff_SFI": {
+       "connections": 14,
+       "segments": 333,
+       "bends": 171,
+       "right_angle_corners": 0,
+       "acute_corners": 0,
+       "jogs": 12,
+       "bends_per_connection": 12.214285714285714,
+       "segments_per_connection": 23.785714285714285,
+       "wrong_way_share": 0.4993843598793241,
+       "vias_per_connection": [
+        6,
+        4,
+        4,
+        0
+       ],
+       "two_pad_vias": {
+        "0": 6,
+        "2": 4
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "85Ohm-diff_USB_SS": {
+       "connections": 146,
+       "segments": 1893,
+       "bends": 1264,
+       "right_angle_corners": 4,
+       "acute_corners": 1,
+       "jogs": 178,
+       "bends_per_connection": 8.657534246575343,
+       "segments_per_connection": 12.965753424657533,
+       "wrong_way_share": 0.5862566845452071,
+       "vias_per_connection": [
+        72,
+        62,
+        12,
+        0
+       ],
+       "two_pad_vias": {
+        "0": 28,
+        "2": 12
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "90Ohm-diff_CSI": {
+       "connections": 40,
+       "segments": 3763,
+       "bends": 1145,
+       "right_angle_corners": 5,
+       "acute_corners": 89,
+       "jogs": 113,
+       "bends_per_connection": 28.625,
+       "segments_per_connection": 94.075,
+       "wrong_way_share": 0.36266264710232204,
+       "vias_per_connection": [
+        0,
+        0,
+        40,
+        0
+       ],
+       "two_pad_vias": {
+        "2": 40
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "90Ohm-diff_USB_2.0": {
+       "connections": 50,
+       "segments": 838,
+       "bends": 512,
+       "right_angle_corners": 0,
+       "acute_corners": 1,
+       "jogs": 39,
+       "bends_per_connection": 10.24,
+       "segments_per_connection": 16.76,
+       "wrong_way_share": 0.6118598779514515,
+       "vias_per_connection": [
+        4,
+        22,
+        24,
+        0
+       ],
+       "two_pad_vias": {
+        "2": 4,
+        "0": 4
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "Default": {
+       "connections": 1666,
+       "segments": 11609,
+       "bends": 8577,
+       "right_angle_corners": 201,
+       "acute_corners": 75,
+       "jogs": 234,
+       "bends_per_connection": 5.148259303721488,
+       "segments_per_connection": 6.968187274909964,
+       "wrong_way_share": 0.5278371045961252,
+       "vias_per_connection": [
+        381,
+        580,
+        281,
+        424
+       ],
+       "two_pad_vias": {
+        "0": 168,
+        "1": 77,
+        "2": 53,
+        "3": 17,
+        "4": 29,
+        "5": 5,
+        "7": 1,
+        "6": 1
+       },
+       "bus_coherence": 0.18791232261550694,
+       "pair_uncoupled_mm": 2.8487103559461544
+      }
+     }
+    },
+    "audit": {
+     "vias": 296,
+     "segments": 2902,
+     "right_angle_corners": 8,
+     "acute_corners": 1,
+     "stubs": 0,
+     "vias_in_smd_pads": 161,
+     "width_changes_neckdown": 0,
+     "width_changes_other": 0,
+     "track_mm": 4372.857,
+     "close_run_mm": 0.191
+    },
+    "clearance_min_ratio": 1.0101115094469588,
+    "tight_segment_share": 0.04410751206064783,
+    "stages": {
+     "export": 17.39,
+     "route": 24.02,
+     "import": 4.5,
+     "drc": 13.23,
+     "baseline_drc": 9.28,
+     "score": 8.61
+    },
+    "new_drc_findings": [],
+    "peak_rss_kib": 6340088,
+    "ses_sha256": "b50a5685560dea06983aed245a71d434e5ab2e8397fd8f1bddfcd841c84717c1",
+    "dsn_sha256": "6a65d758c6558d07fde5b54831dca28e4c5b320e852b9f75a0c49ce6ef710e6d",
+    "baseline_drc": {},
+    "routed_drc": {},
+    "rule_arguments": [
+     "--edge-clearance-um",
+     "400.0",
+     "--min-clearance-um",
+     "100.0",
+     "--hole-clearance-um",
+     "220.0",
+     "--hole-to-hole-um",
+     "250.0",
+     "--class-clearance-um",
+     "*diff*=1000.0"
+    ],
+    "workers": 8,
+    "grid_nx": 3252,
+    "grid_ny": 1809,
+    "grid_um": 55.4398
+   },
+   {
+    "board": "k410t-devboard",
+    "routed": 1737,
+    "connections": 3231,
+    "measure": "kicad",
+    "off_board": 0,
+    "router_routed": 1752,
+    "seconds": 22.92,
+    "stopped_early": true,
+    "new_violations": 0,
+    "checker_comparison": {
+     "disagreements": [],
+     "uncompared": [],
+     "matched": 0,
+     "truncated": false
+    },
+    "vias": 337,
+    "tracks": 2615,
+    "track_mm": 3173.0,
+    "designer_parity": {
+     "designer": {
+      "width_mm": [
+       0.1,
+       0.114,
+       2.0
+      ],
+      "wide_share": 0.04053265491909379,
+      "inner_share": 0.7133270975999482,
+      "vias": 2762
+     },
+     "routed": {
+      "width_mm": [
+       0.1,
+       0.1,
+       0.4
+      ],
+      "wide_share": 0.07139650290390928,
+      "inner_share": 0.3454737558706826,
+      "vias": 337
+     },
+     "common_nets": 301,
+     "narrower_nets": 180,
+     "via_ratio": 0.1220130340333092
+    },
+    "original": {
+     "vias": 2762,
+     "tracks": 19907,
+     "track_mm": 35927.9,
+     "unconnected": 7
+    },
+    "expansions": 240788837,
+    "router_seconds": 21.04,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.001
+     },
+     {
+      "phase": "escape planning",
+      "seconds": 0.001
+     },
+     {
+      "phase": "static build",
+      "seconds": 2.931
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 8.923,
+      "expansions": 195674123,
+      "searches": 5276,
+      "coarse_expansions": 667803,
+      "batches": 1,
+      "batched_nets": 902,
+      "parallel_expansions": 195674123,
+      "repeats": {
+       "failed": 2,
+       "failed_expansions": 500457,
+       "corridor_failed": 2,
+       "corridor_failed_expansions": 500457
+      }
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 2.163,
+      "expansions": 30590197,
+      "searches": 1279,
+      "coarse_expansions": 88523,
+      "batches": 1,
+      "batched_nets": 180,
+      "parallel_expansions": 30590197
+     },
+     {
+      "phase": "endgame",
+      "seconds": 6.488,
+      "expansions": 14524517,
+      "searches": 212,
+      "coarse_expansions": 4342976,
+      "repeats": {
+       "failed": 119,
+       "failed_expansions": 333799,
+       "corridor_failed": 60,
+       "corridor_failed_expansions": 167448,
+       "window_failed": 59,
+       "window_failed_expansions": 166351,
+       "skipped_interior": 59
+      }
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.002
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.001
+     },
+     {
+      "phase": "export",
+      "seconds": 0.297
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.166
+     },
+     {
+      "phase": "finish escapes",
+      "seconds": 0.0
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.067
+     }
+    ],
+    "quality": {
+     "board": {
+      "connections": 1752,
+      "segments": 2615,
+      "bends": 809,
+      "right_angle_corners": 10,
+      "acute_corners": 2,
+      "jogs": 10,
+      "bends_per_connection": 0.461757990868,
+      "segments_per_connection": 1.49257990868,
+      "wrong_way_share": 0.491939805376,
+      "vias_per_connection": [
+       322,
+       1409,
+       21,
+       0
+      ],
+      "two_pad_vias": {
+       "0": 93,
+       "1": 36,
+       "2": 17
+      },
+      "bus_coherence": 0.00810776534158,
+      "pair_uncoupled_mm": 607.661803361
+     },
+     "classes": {
+      "100Ohm-diff": {
+       "connections": 17,
+       "segments": 22,
+       "bends": 5,
+       "right_angle_corners": 0,
+       "acute_corners": 0,
+       "jogs": 0,
+       "bends_per_connection": 0.294117647059,
+       "segments_per_connection": 1.29411764706,
+       "wrong_way_share": 0.42358161462,
+       "vias_per_connection": [
+        17,
+        0,
+        0,
+        0
+       ],
+       "two_pad_vias": {},
+       "bus_coherence": null,
+       "pair_uncoupled_mm": 19.6287842585
+      },
+      "40Ohm-se_DQ": {
+       "connections": 4,
+       "segments": 7,
+       "bends": 1,
+       "right_angle_corners": 0,
+       "acute_corners": 0,
+       "jogs": 0,
+       "bends_per_connection": 0.25,
+       "segments_per_connection": 1.75,
+       "wrong_way_share": 0.31204164573,
+       "vias_per_connection": [
+        0,
+        4,
+        0,
+        0
+       ],
+       "two_pad_vias": {},
+       "bus_coherence": 0,
+       "pair_uncoupled_mm": null
+      },
+      "50Ohm-se": {
+       "connections": 11,
+       "segments": 14,
+       "bends": 2,
+       "right_angle_corners": 0,
+       "acute_corners": 0,
+       "jogs": 0,
+       "bends_per_connection": 0.181818181818,
+       "segments_per_connection": 1.27272727273,
+       "wrong_way_share": 0.242706173002,
+       "vias_per_connection": [
+        9,
+        2,
+        0,
+        0
+       ],
+       "two_pad_vias": {
+        "0": 6
+       },
+       "bus_coherence": 0,
+       "pair_uncoupled_mm": null
+      },
+      "80Ohm-diff_DQS": {
+       "connections": 1,
+       "segments": 3,
+       "bends": 1,
+       "right_angle_corners": 0,
+       "acute_corners": 0,
+       "jogs": 0,
+       "bends_per_connection": 1,
+       "segments_per_connection": 3,
+       "wrong_way_share": 0.707106781187,
+       "vias_per_connection": [
+        0,
+        1,
+        0,
+        0
+       ],
+       "two_pad_vias": {},
+       "bus_coherence": null,
+       "pair_uncoupled_mm": 0.241421356237
+      },
+      "85Ohm-diff_PCIe": {
+       "connections": 9,
+       "segments": 23,
+       "bends": 10,
+       "right_angle_corners": 0,
+       "acute_corners": 0,
+       "jogs": 0,
+       "bends_per_connection": 1.11111111111,
+       "segments_per_connection": 2.55555555556,
+       "wrong_way_share": 0.563123512761,
+       "vias_per_connection": [
+        0,
+        6,
+        3,
+        0
+       ],
+       "two_pad_vias": {
+        "1": 6,
+        "2": 3
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": 153.270937829
+      },
+      "90Ohm-diff": {
+       "connections": 17,
+       "segments": 57,
+       "bends": 30,
+       "right_angle_corners": 0,
+       "acute_corners": 0,
+       "jogs": 1,
+       "bends_per_connection": 1.76470588235,
+       "segments_per_connection": 3.35294117647,
+       "wrong_way_share": 0.518352997075,
+       "vias_per_connection": [
+        6,
+        4,
+        7,
+        0
+       ],
+       "two_pad_vias": {
+        "2": 7
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": 337.819483913
+      },
+      "Default": {
+       "connections": 1563,
+       "segments": 2300,
+       "bends": 714,
+       "right_angle_corners": 9,
+       "acute_corners": 2,
+       "jogs": 8,
+       "bends_per_connection": 0.456813819578,
+       "segments_per_connection": 1.47152911068,
+       "wrong_way_share": 0.486920269481,
+       "vias_per_connection": [
+        267,
+        1285,
+        11,
+        0
+       ],
+       "two_pad_vias": {
+        "0": 87,
+        "1": 30,
+        "2": 7
+       },
+       "bus_coherence": 0.00827776115295,
+       "pair_uncoupled_mm": 96.7011760033
+      },
+      "POE": {
+       "connections": 0,
+       "segments": 0,
+       "bends": 0,
+       "right_angle_corners": 0,
+       "acute_corners": 0,
+       "jogs": 0,
+       "bends_per_connection": null,
+       "segments_per_connection": null,
+       "wrong_way_share": null,
+       "vias_per_connection": [
+        0,
+        0,
+        0,
+        0
+       ],
+       "two_pad_vias": {},
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "Supply": {
+       "connections": 130,
+       "segments": 189,
+       "bends": 46,
+       "right_angle_corners": 1,
+       "acute_corners": 0,
+       "jogs": 1,
+       "bends_per_connection": 0.353846153846,
+       "segments_per_connection": 1.45384615385,
+       "wrong_way_share": 0.475942557944,
+       "vias_per_connection": [
+        23,
+        107,
+        0,
+        0
+       ],
+       "two_pad_vias": {},
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      }
+     }
+    },
+    "designer_quality": {
+     "board": {
+      "connections": 2181,
+      "segments": 19907,
+      "bends": 10915,
+      "right_angle_corners": 309,
+      "acute_corners": 555,
+      "jogs": 618,
+      "bends_per_connection": 5.004585052728106,
+      "segments_per_connection": 9.127464465841356,
+      "wrong_way_share": 0.5159683423624083,
+      "vias_per_connection": [
+       353,
+       632,
+       1112,
+       84
+      ],
+      "two_pad_vias": {
+       "1": 110,
+       "0": 228,
+       "3": 39,
+       "2": 252,
+       "4": 1,
+       "5": 1
+      },
+      "bus_coherence": null,
+      "pair_uncoupled_mm": null
+     },
+     "classes": {
+      "100Ohm-diff": {
+       "connections": 48,
+       "segments": 981,
+       "bends": 497,
+       "right_angle_corners": 17,
+       "acute_corners": 72,
+       "jogs": 48,
+       "bends_per_connection": 10.354166666666666,
+       "segments_per_connection": 20.4375,
+       "wrong_way_share": 0.4591359112328535,
+       "vias_per_connection": [
+        0,
+        48,
+        0,
+        0
+       ],
+       "two_pad_vias": {
+        "1": 8
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "40Ohm-se_DQ": {
+       "connections": 63,
+       "segments": 2032,
+       "bends": 519,
+       "right_angle_corners": 4,
+       "acute_corners": 86,
+       "jogs": 47,
+       "bends_per_connection": 8.238095238095237,
+       "segments_per_connection": 32.25396825396825,
+       "wrong_way_share": 0.4945809351252245,
+       "vias_per_connection": [
+        0,
+        54,
+        9,
+        0
+       ],
+       "two_pad_vias": {
+        "2": 9
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "50Ohm-se": {
+       "connections": 84,
+       "segments": 468,
+       "bends": 327,
+       "right_angle_corners": 6,
+       "acute_corners": 2,
+       "jogs": 13,
+       "bends_per_connection": 3.892857142857143,
+       "segments_per_connection": 5.571428571428571,
+       "wrong_way_share": 0.7065721207569152,
+       "vias_per_connection": [
+        36,
+        20,
+        28,
+        0
+       ],
+       "two_pad_vias": {
+        "0": 26,
+        "2": 28
+       },
+       "bus_coherence": 0.07396157273235655,
+       "pair_uncoupled_mm": null
+      },
+      "80Ohm-diff_DQS": {
+       "connections": 6,
+       "segments": 198,
+       "bends": 53,
+       "right_angle_corners": 0,
+       "acute_corners": 2,
+       "jogs": 6,
+       "bends_per_connection": 8.833333333333334,
+       "segments_per_connection": 33.0,
+       "wrong_way_share": 0.46660883614382087,
+       "vias_per_connection": [
+        0,
+        4,
+        2,
+        0
+       ],
+       "two_pad_vias": {
+        "2": 2
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "85Ohm-diff_PCIe": {
+       "connections": 64,
+       "segments": 968,
+       "bends": 705,
+       "right_angle_corners": 1,
+       "acute_corners": 0,
+       "jogs": 70,
+       "bends_per_connection": 11.015625,
+       "segments_per_connection": 15.125,
+       "wrong_way_share": 0.31391029199338066,
+       "vias_per_connection": [
+        32,
+        12,
+        20,
+        0
+       ],
+       "two_pad_vias": {
+        "1": 12,
+        "0": 32,
+        "2": 20
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "90Ohm-diff": {
+       "connections": 80,
+       "segments": 3074,
+       "bends": 1302,
+       "right_angle_corners": 6,
+       "acute_corners": 127,
+       "jogs": 142,
+       "bends_per_connection": 16.275,
+       "segments_per_connection": 38.425,
+       "wrong_way_share": 0.5849844899276752,
+       "vias_per_connection": [
+        8,
+        20,
+        34,
+        18
+       ],
+       "two_pad_vias": {
+        "2": 34,
+        "3": 18,
+        "0": 2
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "Default": {
+       "connections": 1489,
+       "segments": 11231,
+       "bends": 6999,
+       "right_angle_corners": 250,
+       "acute_corners": 254,
+       "jogs": 247,
+       "bends_per_connection": 4.700470114170584,
+       "segments_per_connection": 7.5426460711887175,
+       "wrong_way_share": 0.52090659542753,
+       "vias_per_connection": [
+        270,
+        439,
+        753,
+        27
+       ],
+       "two_pad_vias": {
+        "1": 82,
+        "0": 168,
+        "3": 21,
+        "2": 159,
+        "4": 1,
+        "5": 1
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "POE": {
+       "connections": 8,
+       "segments": 37,
+       "bends": 27,
+       "right_angle_corners": 0,
+       "acute_corners": 0,
+       "jogs": 0,
+       "bends_per_connection": 3.375,
+       "segments_per_connection": 4.625,
+       "wrong_way_share": 0.7063375613436556,
+       "vias_per_connection": [
+        0,
+        8,
+        0,
+        0
+       ],
+       "two_pad_vias": {
+        "1": 8
+       },
+       "bus_coherence": 0.06791861318850177,
+       "pair_uncoupled_mm": null
+      },
+      "Supply": {
+       "connections": 339,
+       "segments": 918,
+       "bends": 486,
+       "right_angle_corners": 25,
+       "acute_corners": 12,
+       "jogs": 45,
+       "bends_per_connection": 1.4336283185840708,
+       "segments_per_connection": 2.7079646017699117,
+       "wrong_way_share": 0.5145516377400753,
+       "vias_per_connection": [
+        7,
+        27,
+        266,
+        39
+       ],
+       "two_pad_vias": {},
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      }
+     }
+    },
+    "audit": {
+     "vias": 337,
+     "segments": 2615,
+     "right_angle_corners": 10,
+     "acute_corners": 3,
+     "stubs": 0,
+     "vias_in_smd_pads": 205,
+     "width_changes_neckdown": 0,
+     "width_changes_other": 0,
+     "track_mm": 3173.0,
+     "close_run_mm": 2.404
+    },
+    "clearance_min_ratio": 1.1,
+    "tight_segment_share": 0.0007648183556405354,
+    "stages": {
+     "export": 17.74,
+     "route": 22.92,
+     "import": 5.61,
+     "drc": 10.51,
+     "baseline_drc": 10.85,
+     "score": 10.47
+    },
+    "new_drc_findings": [],
+    "peak_rss_kib": 5938544,
+    "ses_sha256": "5c14d5fb930d814ecbbcda1d488f2476bdb6a4be9d487784a4f3c3ef317631c7",
+    "dsn_sha256": "12812ec349457162e4aae34080101d49d342328bb1fd0b884f0c47c80395a92e",
+    "baseline_drc": {
+     "hole_clearance": 8
+    },
+    "routed_drc": {
+     "hole_clearance": 8
+    },
+    "rule_arguments": [
+     "--edge-clearance-um",
+     "400.0",
+     "--min-clearance-um",
+     "100.0",
+     "--hole-clearance-um",
+     "200.0",
+     "--hole-to-hole-um",
+     "250.0"
+    ],
+    "workers": 9,
+    "grid_nx": 2405,
+    "grid_ny": 2405,
+    "grid_um": 50
+   },
+   {
+    "board": "lpddr4-test-board",
+    "routed": 1307,
+    "connections": 1331,
+    "measure": "kicad",
+    "off_board": 0,
+    "router_routed": 1307,
+    "seconds": 17.08,
+    "stopped_early": true,
+    "new_violations": 0,
+    "checker_comparison": {
+     "disagreements": [],
+     "uncompared": [],
+     "matched": 0,
+     "truncated": false
+    },
+    "vias": 524,
+    "tracks": 2891,
+    "track_mm": 5509.5,
+    "designer_parity": {
+     "designer": {
+      "width_mm": [
+       0.1,
+       0.14,
+       1.0
+      ],
+      "wide_share": 0.01655478549184621,
+      "inner_share": 0.43971819954250063,
+      "vias": 1214
+     },
+     "routed": {
+      "width_mm": [
+       0.1,
+       0.1,
+       0.1
+      ],
+      "wide_share": 0.0,
+      "inner_share": 0.48089996776577054,
+      "vias": 524
+     },
+     "common_nets": 302,
+     "narrower_nets": 225,
+     "via_ratio": 0.4316309719934102
+    },
+    "original": {
+     "vias": 1214,
+     "tracks": 5712,
+     "track_mm": 5475.5,
+     "unconnected": 0
+    },
+    "expansions": 146782520,
+    "router_seconds": 16.23,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.0
+     },
+     {
+      "phase": "escape planning",
+      "seconds": 0.001
+     },
+     {
+      "phase": "static build",
+      "seconds": 0.961
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 1.094,
+      "expansions": 18898513,
+      "searches": 2130,
+      "coarse_expansions": 101284,
+      "batches": 1,
+      "batched_nets": 325,
+      "parallel_expansions": 18898513,
+      "repeats": {
+       "failed": 1,
+       "failed_expansions": 38400,
+       "corridor_failed": 1,
+       "corridor_failed_expansions": 38400
+      }
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 2.543,
+      "expansions": 39251085,
+      "searches": 2046,
+      "coarse_expansions": 103249,
+      "batches": 4,
+      "batched_nets": 257,
+      "parallel_expansions": 39251085,
+      "repeats": {
+       "failed": 1,
+       "failed_expansions": 38400,
+       "corridor_failed": 1,
+       "corridor_failed_expansions": 38400
+      }
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 2.586,
+      "expansions": 30841852,
+      "searches": 1922,
+      "coarse_expansions": 92023,
+      "batches": 4,
+      "batched_nets": 188,
+      "parallel_expansions": 30841852,
+      "repeats": {
+       "failed": 1,
+       "failed_expansions": 38400,
+       "corridor_failed": 1,
+       "corridor_failed_expansions": 38400
+      }
+     },
+     {
+      "phase": "negotiate 4",
+      "seconds": 2.483,
+      "expansions": 26462585,
+      "searches": 1833,
+      "coarse_expansions": 87053,
+      "batches": 4,
+      "batched_nets": 146,
+      "parallel_expansions": 26462585,
+      "repeats": {
+       "failed": 1,
+       "failed_expansions": 38400,
+       "corridor_failed": 1,
+       "corridor_failed_expansions": 38400
+      }
+     },
+     {
+      "phase": "negotiate 5",
+      "seconds": 1.988,
+      "expansions": 17056774,
+      "searches": 1596,
+      "coarse_expansions": 69737,
+      "batches": 3,
+      "batched_nets": 84,
+      "parallel_expansions": 17056774,
+      "repeats": {
+       "failed": 1,
+       "failed_expansions": 38400,
+       "corridor_failed": 1,
+       "corridor_failed_expansions": 38400
+      }
+     },
+     {
+      "phase": "endgame",
+      "seconds": 3.387,
+      "expansions": 9299995,
+      "searches": 439,
+      "coarse_expansions": 1307017,
+      "repeats": {
+       "failed": 57,
+       "failed_expansions": 2349032,
+       "corridor_failed": 29,
+       "corridor_failed_expansions": 230770,
+       "window_failed": 25,
+       "window_failed_expansions": 1052652,
+       "fallback_failed": 3,
+       "fallback_failed_expansions": 1065610,
+       "skipped_same": 1,
+       "skipped_interior": 21
+      }
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.987,
+      "expansions": 4971716,
+      "searches": 324,
+      "coarse_expansions": 255160,
+      "batches": 2,
+      "batched_nets": 36,
+      "parallel_expansions": 4971716,
+      "repeats": {
+       "failed": 81,
+       "failed_expansions": 3906010,
+       "repeat_failed": 6,
+       "repeat_failed_expansions": 4279,
+       "content_repeat_failed": 6,
+       "content_repeat_failed_expansions": 4279,
+       "corridor_failed": 38,
+       "corridor_failed_expansions": 735517,
+       "window_failed": 38,
+       "window_failed_expansions": 1590184,
+       "fallback_failed": 5,
+       "fallback_failed_expansions": 1580309,
+       "skipped_same": 1,
+       "skipped_interior": 32
+      }
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.004
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "export",
+      "seconds": 0.06
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.089
+     },
+     {
+      "phase": "finish escapes",
+      "seconds": 0.0
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.041
+     }
+    ],
+    "quality": {
+     "board": {
+      "connections": 1307,
+      "segments": 2891,
+      "bends": 1240,
+      "right_angle_corners": 22,
+      "acute_corners": 1,
+      "jogs": 15,
+      "bends_per_connection": 0.948737566947,
+      "segments_per_connection": 2.21193573068,
+      "wrong_way_share": 0.515523573658,
+      "vias_per_connection": [
+       232,
+       995,
+       80,
+       0
+      ],
+      "two_pad_vias": {
+       "0": 133,
+       "1": 6,
+       "2": 58
+      },
+      "bus_coherence": 0.0122858581232,
+      "pair_uncoupled_mm": 354.355755816
+     },
+     "classes": {
+      "Default": {
+       "connections": 1307,
+       "segments": 2891,
+       "bends": 1240,
+       "right_angle_corners": 22,
+       "acute_corners": 1,
+       "jogs": 15,
+       "bends_per_connection": 0.948737566947,
+       "segments_per_connection": 2.21193573068,
+       "wrong_way_share": 0.515523573658,
+       "vias_per_connection": [
+        232,
+        995,
+        80,
+        0
+       ],
+       "two_pad_vias": {
+        "0": 133,
+        "1": 6,
+        "2": 58
+       },
+       "bus_coherence": 0.0122858581232,
+       "pair_uncoupled_mm": 354.355755816
+      }
+     }
+    },
+    "designer_quality": {
+     "board": {
+      "connections": 677,
+      "segments": 5712,
+      "bends": 3925,
+      "right_angle_corners": 54,
+      "acute_corners": 23,
+      "jogs": 109,
+      "bends_per_connection": 5.797636632200886,
+      "segments_per_connection": 8.437223042836042,
+      "wrong_way_share": 0.48372155265222655,
+      "vias_per_connection": [
+       212,
+       147,
+       183,
+       135
+      ],
+      "two_pad_vias": {
+       "0": 136,
+       "1": 6,
+       "2": 64,
+       "3": 1
+      },
+      "bus_coherence": null,
+      "pair_uncoupled_mm": null
+     },
+     "classes": {
+      "Default": {
+       "connections": 677,
+       "segments": 5712,
+       "bends": 3925,
+       "right_angle_corners": 54,
+       "acute_corners": 23,
+       "jogs": 109,
+       "bends_per_connection": 5.797636632200886,
+       "segments_per_connection": 8.437223042836042,
+       "wrong_way_share": 0.48372155265222655,
+       "vias_per_connection": [
+        212,
+        147,
+        183,
+        135
+       ],
+       "two_pad_vias": {
+        "0": 136,
+        "1": 6,
+        "2": 64,
+        "3": 1
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      }
+     }
+    },
+    "audit": {
+     "vias": 524,
+     "segments": 2891,
+     "right_angle_corners": 22,
+     "acute_corners": 5,
+     "stubs": 0,
+     "vias_in_smd_pads": 186,
+     "width_changes_neckdown": 0,
+     "width_changes_other": 0,
+     "track_mm": 5509.542,
+     "close_run_mm": 3.423
+    },
+    "clearance_min_ratio": 1.0569664858007255,
+    "tight_segment_share": 0.02940159114493255,
+    "stages": {
+     "export": 8.44,
+     "route": 17.08,
+     "import": 4.42,
+     "drc": 12.04,
+     "baseline_drc": 8.5,
+     "score": 9.13
+    },
+    "new_drc_findings": [],
+    "peak_rss_kib": 2776976,
+    "ses_sha256": "f8ea74a827d123f960d83832acdc4e5241981eb604197e2827a15bc7f60b486c",
+    "dsn_sha256": "827b7fab49ea6254b6a6e0602b6e67f81847a1be37c8a5f589c7f6562f76bfb1",
+    "baseline_drc": {
+     "courtyards_overlap": 24
+    },
+    "routed_drc": {
+     "courtyards_overlap": 24
+    },
+    "rule_arguments": [
+     "--edge-clearance-um",
+     "50.0",
+     "--min-clearance-um",
+     "100.0",
+     "--hole-clearance-um",
+     "250.0",
+     "--hole-to-hole-um",
+     "250.0"
+    ],
+    "workers": 14,
+    "grid_nx": 1985,
+    "grid_ny": 1625,
+    "grid_um": 55.5556
+   },
+   {
+    "board": "polarfire-som",
+    "routed": 918,
+    "connections": 1667,
+    "measure": "kicad",
+    "off_board": 0,
+    "router_routed": 927,
+    "seconds": 18.3,
+    "stopped_early": true,
+    "new_violations": 0,
+    "checker_comparison": {
+     "disagreements": [],
+     "uncompared": [],
+     "matched": 0,
+     "truncated": false
+    },
+    "vias": 329,
+    "tracks": 1958,
+    "track_mm": 1648.2,
+    "designer_parity": {
+     "designer": {
+      "width_mm": [
+       0.09,
+       0.09,
+       0.8
+      ],
+      "wide_share": 0.034270387432205215,
+      "inner_share": 0.7381799552043375,
+      "vias": 1565
+     },
+     "routed": {
+      "width_mm": [
+       0.09,
+       0.09,
+       0.1
+      ],
+      "wide_share": 0.0,
+      "inner_share": 0.3697686164900098,
+      "vias": 329
+     },
+     "common_nets": 174,
+     "narrower_nets": 119,
+     "via_ratio": 0.21022364217252396
+    },
+    "original": {
+     "vias": 1565,
+     "tracks": 13972,
+     "track_mm": 9450.4,
+     "unconnected": 1
+    },
+    "expansions": 260818779,
+    "router_seconds": 17.34,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.001
+     },
+     {
+      "phase": "escape planning",
+      "seconds": 0.001
+     },
+     {
+      "phase": "static build",
+      "seconds": 1.358
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 2.573,
+      "expansions": 77025907,
+      "searches": 2574,
+      "coarse_expansions": 85524,
+      "batches": 1,
+      "batched_nets": 481,
+      "parallel_expansions": 77025907,
+      "repeats": {
+       "failed": 2,
+       "failed_expansions": 414,
+       "corridor_failed": 1,
+       "corridor_failed_expansions": 207,
+       "window_failed": 1,
+       "window_failed_expansions": 207,
+       "skipped_same": 1
+      }
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 6.84,
+      "expansions": 144321706,
+      "searches": 2504,
+      "coarse_expansions": 54069096,
+      "batches": 4,
+      "batched_nets": 439,
+      "parallel_expansions": 144321706,
+      "repeats": {
+       "failed": 2,
+       "failed_expansions": 14092,
+       "corridor_failed": 2,
+       "corridor_failed_expansions": 14092
+      }
+     },
+     {
+      "phase": "negotiate 3",
+      "seconds": 1.507,
+      "expansions": 30255311,
+      "searches": 1311,
+      "coarse_expansions": 9291705,
+      "batches": 1,
+      "batched_nets": 102,
+      "parallel_expansions": 30255311
+     },
+     {
+      "phase": "endgame",
+      "seconds": 4.913,
+      "expansions": 9215855,
+      "searches": 166,
+      "coarse_expansions": 1332908,
+      "repeats": {
+       "failed": 93,
+       "failed_expansions": 4981568,
+       "corridor_failed": 46,
+       "corridor_failed_expansions": 1708816,
+       "window_failed": 46,
+       "window_failed_expansions": 2748464,
+       "fallback_failed": 1,
+       "fallback_failed_expansions": 524288,
+       "skipped_interior": 45
+      }
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.001
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "export",
+      "seconds": 0.031
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.091
+     },
+     {
+      "phase": "finish escapes",
+      "seconds": 0.0
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.024
+     }
+    ],
+    "quality": {
+     "board": {
+      "connections": 927,
+      "segments": 1958,
+      "bends": 965,
+      "right_angle_corners": 12,
+      "acute_corners": 1,
+      "jogs": 9,
+      "bends_per_connection": 1.04099244876,
+      "segments_per_connection": 2.11218985976,
+      "wrong_way_share": 0.481136202097,
+      "vias_per_connection": [
+       85,
+       807,
+       35,
+       0
+      ],
+      "two_pad_vias": {
+       "0": 39,
+       "1": 35,
+       "2": 30
+      },
+      "bus_coherence": 0,
+      "pair_uncoupled_mm": 174.323225694
+     },
+     "classes": {
+      "100Ohm-diff": {
+       "connections": 12,
+       "segments": 29,
+       "bends": 12,
+       "right_angle_corners": 0,
+       "acute_corners": 0,
+       "jogs": 0,
+       "bends_per_connection": 1,
+       "segments_per_connection": 2.41666666667,
+       "wrong_way_share": 0.60486105344,
+       "vias_per_connection": [
+        8,
+        2,
+        2,
+        0
+       ],
+       "two_pad_vias": {
+        "0": 8,
+        "1": 2,
+        "2": 2
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": 41.2755935721
+      },
+      "50Ohm-se": {
+       "connections": 27,
+       "segments": 114,
+       "bends": 69,
+       "right_angle_corners": 1,
+       "acute_corners": 0,
+       "jogs": 0,
+       "bends_per_connection": 2.55555555556,
+       "segments_per_connection": 4.22222222222,
+       "wrong_way_share": 0.490216649757,
+       "vias_per_connection": [
+        3,
+        13,
+        11,
+        0
+       ],
+       "two_pad_vias": {
+        "2": 8
+       },
+       "bus_coherence": 0,
+       "pair_uncoupled_mm": 18.7375180338
+      },
+      "85Ohm-diff_PCIe": {
+       "connections": 5,
+       "segments": 25,
+       "bends": 14,
+       "right_angle_corners": 0,
+       "acute_corners": 0,
+       "jogs": 0,
+       "bends_per_connection": 2.8,
+       "segments_per_connection": 5,
+       "wrong_way_share": 0.435222552094,
+       "vias_per_connection": [
+        0,
+        2,
+        3,
+        0
+       ],
+       "two_pad_vias": {
+        "1": 2,
+        "2": 3
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": 45.6107109812
+      },
+      "90Ohm-diff": {
+       "connections": 6,
+       "segments": 26,
+       "bends": 12,
+       "right_angle_corners": 0,
+       "acute_corners": 0,
+       "jogs": 0,
+       "bends_per_connection": 2,
+       "segments_per_connection": 4.33333333333,
+       "wrong_way_share": 0.332549701567,
+       "vias_per_connection": [
+        0,
+        2,
+        4,
+        0
+       ],
+       "two_pad_vias": {
+        "1": 2,
+        "2": 4
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": 56.326075678
+      },
+      "Default": {
+       "connections": 877,
+       "segments": 1764,
+       "bends": 858,
+       "right_angle_corners": 11,
+       "acute_corners": 1,
+       "jogs": 9,
+       "bends_per_connection": 0.978335233751,
+       "segments_per_connection": 2.01140250855,
+       "wrong_way_share": 0.483790273902,
+       "vias_per_connection": [
+        74,
+        788,
+        15,
+        0
+       ],
+       "two_pad_vias": {
+        "0": 31,
+        "1": 29,
+        "2": 13
+       },
+       "bus_coherence": 0,
+       "pair_uncoupled_mm": 12.3733274289
+      }
+     }
+    },
+    "designer_quality": {
+     "board": {
+      "connections": 1190,
+      "segments": 13972,
+      "bends": 8111,
+      "right_angle_corners": 90,
+      "acute_corners": 537,
+      "jogs": 643,
+      "bends_per_connection": 6.815966386554622,
+      "segments_per_connection": 11.741176470588234,
+      "wrong_way_share": 0.47366334910716584,
+      "vias_per_connection": [
+       75,
+       447,
+       651,
+       17
+      ],
+      "two_pad_vias": {
+       "2": 234,
+       "1": 73,
+       "0": 46,
+       "3": 2
+      },
+      "bus_coherence": null,
+      "pair_uncoupled_mm": null
+     },
+     "classes": {
+      "100Ohm-diff": {
+       "connections": 54,
+       "segments": 1685,
+       "bends": 929,
+       "right_angle_corners": 4,
+       "acute_corners": 91,
+       "jogs": 102,
+       "bends_per_connection": 17.203703703703702,
+       "segments_per_connection": 31.203703703703702,
+       "wrong_way_share": 0.4485442185530635,
+       "vias_per_connection": [
+        8,
+        8,
+        38,
+        0
+       ],
+       "two_pad_vias": {
+        "1": 8,
+        "2": 38,
+        "0": 8
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "50Ohm-se": {
+       "connections": 123,
+       "segments": 4338,
+       "bends": 2019,
+       "right_angle_corners": 35,
+       "acute_corners": 239,
+       "jogs": 194,
+       "bends_per_connection": 16.414634146341463,
+       "segments_per_connection": 35.26829268292683,
+       "wrong_way_share": 0.4751769476624186,
+       "vias_per_connection": [
+        0,
+        46,
+        77,
+        0
+       ],
+       "two_pad_vias": {
+        "2": 55
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "85Ohm-diff_PCIe": {
+       "connections": 26,
+       "segments": 632,
+       "bends": 407,
+       "right_angle_corners": 1,
+       "acute_corners": 28,
+       "jogs": 50,
+       "bends_per_connection": 15.653846153846153,
+       "segments_per_connection": 24.307692307692307,
+       "wrong_way_share": 0.6088157166577773,
+       "vias_per_connection": [
+        0,
+        8,
+        18,
+        0
+       ],
+       "two_pad_vias": {
+        "2": 18,
+        "1": 8
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "90Ohm-diff": {
+       "connections": 34,
+       "segments": 1136,
+       "bends": 498,
+       "right_angle_corners": 3,
+       "acute_corners": 22,
+       "jogs": 66,
+       "bends_per_connection": 14.647058823529411,
+       "segments_per_connection": 33.411764705882355,
+       "wrong_way_share": 0.4329602600936968,
+       "vias_per_connection": [
+        0,
+        8,
+        26,
+        0
+       ],
+       "two_pad_vias": {
+        "2": 26,
+        "1": 8
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "Default": {
+       "connections": 953,
+       "segments": 6181,
+       "bends": 4258,
+       "right_angle_corners": 47,
+       "acute_corners": 157,
+       "jogs": 231,
+       "bends_per_connection": 4.467995802728226,
+       "segments_per_connection": 6.4858342077649525,
+       "wrong_way_share": 0.47257190989741554,
+       "vias_per_connection": [
+        67,
+        377,
+        492,
+        17
+       ],
+       "two_pad_vias": {
+        "1": 49,
+        "2": 97,
+        "0": 38,
+        "3": 2
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      }
+     }
+    },
+    "audit": {
+     "vias": 329,
+     "segments": 1958,
+     "right_angle_corners": 12,
+     "acute_corners": 3,
+     "stubs": 0,
+     "vias_in_smd_pads": 214,
+     "width_changes_neckdown": 0,
+     "width_changes_other": 0,
+     "track_mm": 1648.179,
+     "close_run_mm": 2.443
+    },
+    "clearance_min_ratio": 1.031636710666472,
+    "tight_segment_share": 0.02093973442288049,
+    "stages": {
+     "export": 13.59,
+     "route": 18.3,
+     "import": 3.73,
+     "drc": 10.43,
+     "baseline_drc": 7.39,
+     "score": 8.51
+    },
+    "new_drc_findings": [],
+    "peak_rss_kib": 3781784,
+    "ses_sha256": "6c833e14f08dff0161fa5baf6120bce41cade8037b2f14a0305ac60dbec214a6",
+    "dsn_sha256": "b146d8243318195cc63d51bcfcc0ac8ac34fece8cc043c368c44f9a16df49086",
+    "baseline_drc": {
+     "courtyards_overlap": 2
+    },
+    "routed_drc": {
+     "courtyards_overlap": 2
+    },
+    "rule_arguments": [
+     "--edge-clearance-um",
+     "300.0",
+     "--min-clearance-um",
+     "90.0",
+     "--hole-clearance-um",
+     "190.0",
+     "--hole-to-hole-um",
+     "254.0"
+    ],
+    "workers": 16,
+    "grid_nx": 1215,
+    "grid_ny": 885,
+    "grid_um": 45.4545
+   },
+   {
+    "board": "data-center-rdimm-ddr4-tester",
+    "routed": 1270,
+    "connections": 2209,
+    "measure": "kicad",
+    "off_board": 0,
+    "router_routed": 1288,
+    "seconds": 18.07,
+    "stopped_early": true,
+    "new_violations": 0,
+    "checker_comparison": {
+     "disagreements": [],
+     "uncompared": [],
+     "matched": 0,
+     "truncated": false
+    },
+    "vias": 306,
+    "tracks": 2375,
+    "track_mm": 3833.2,
+    "designer_parity": {
+     "designer": {
+      "width_mm": [
+       0.08,
+       0.127,
+       1.0
+      ],
+      "wide_share": 0.025373276454227857,
+      "inner_share": 0.7212355277021356,
+      "vias": 2483
+     },
+     "routed": {
+      "width_mm": [
+       0.12,
+       0.12,
+       0.12
+      ],
+      "wide_share": 0.0,
+      "inner_share": 0.43974063468227387,
+      "vias": 306
+     },
+     "common_nets": 230,
+     "narrower_nets": 169,
+     "via_ratio": 0.12323801852597664
+    },
+    "original": {
+     "vias": 2483,
+     "tracks": 21964,
+     "track_mm": 25859.3,
+     "unconnected": 0
+    },
+    "expansions": 313754510,
+    "router_seconds": 16.88,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.024
+     },
+     {
+      "phase": "escape planning",
+      "seconds": 0.001
+     },
+     {
+      "phase": "static build",
+      "seconds": 1.031
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 5.834,
+      "expansions": 174005072,
+      "searches": 3795,
+      "coarse_expansions": 830989,
+      "batches": 1,
+      "batched_nets": 617,
+      "parallel_expansions": 174005072
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 5.008,
+      "expansions": 120790838,
+      "searches": 2668,
+      "coarse_expansions": 317243,
+      "batches": 2,
+      "batched_nets": 274,
+      "parallel_expansions": 120790838
+     },
+     {
+      "phase": "endgame",
+      "seconds": 4.658,
+      "expansions": 18958600,
+      "searches": 189,
+      "coarse_expansions": 5319507,
+      "repeats": {
+       "failed": 105,
+       "failed_expansions": 1733272,
+       "corridor_failed": 53,
+       "corridor_failed_expansions": 864371,
+       "window_failed": 52,
+       "window_failed_expansions": 868901,
+       "skipped_interior": 52
+      }
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.001
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "export",
+      "seconds": 0.087
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.188
+     },
+     {
+      "phase": "finish escapes",
+      "seconds": 0.0
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.043
+     }
+    ],
+    "quality": {
+     "board": {
+      "connections": 1288,
+      "segments": 2375,
+      "bends": 985,
+      "right_angle_corners": 11,
+      "acute_corners": 1,
+      "jogs": 12,
+      "bends_per_connection": 0.764751552795,
+      "segments_per_connection": 1.84394409938,
+      "wrong_way_share": 0.498938227633,
+      "vias_per_connection": [
+       237,
+       1020,
+       31,
+       0
+      ],
+      "two_pad_vias": {
+       "0": 75,
+       "1": 34,
+       "2": 29
+      },
+      "bus_coherence": 0,
+      "pair_uncoupled_mm": 1089.77174568
+     },
+     "classes": {
+      "Default": {
+       "connections": 1288,
+       "segments": 2375,
+       "bends": 985,
+       "right_angle_corners": 11,
+       "acute_corners": 1,
+       "jogs": 12,
+       "bends_per_connection": 0.764751552795,
+       "segments_per_connection": 1.84394409938,
+       "wrong_way_share": 0.498938227633,
+       "vias_per_connection": [
+        237,
+        1020,
+        31,
+        0
+       ],
+       "two_pad_vias": {
+        "0": 75,
+        "1": 34,
+        "2": 29
+       },
+       "bus_coherence": 0,
+       "pair_uncoupled_mm": 1089.77174568
+      }
+     }
+    },
+    "designer_quality": {
+     "board": {
+      "connections": 1247,
+      "segments": 21964,
+      "bends": 10524,
+      "right_angle_corners": 169,
+      "acute_corners": 1315,
+      "jogs": 1435,
+      "bends_per_connection": 8.439454691259021,
+      "segments_per_connection": 17.61347233360064,
+      "wrong_way_share": 0.5758088803762488,
+      "vias_per_connection": [
+       218,
+       320,
+       501,
+       208
+      ],
+      "two_pad_vias": {
+       "0": 130,
+       "2": 264,
+       "1": 60,
+       "3": 1,
+       "4": 1
+      },
+      "bus_coherence": null,
+      "pair_uncoupled_mm": null
+     },
+     "classes": {
+      "Default": {
+       "connections": 1247,
+       "segments": 21964,
+       "bends": 10524,
+       "right_angle_corners": 169,
+       "acute_corners": 1315,
+       "jogs": 1435,
+       "bends_per_connection": 8.439454691259021,
+       "segments_per_connection": 17.61347233360064,
+       "wrong_way_share": 0.5758088803762488,
+       "vias_per_connection": [
+        218,
+        320,
+        501,
+        208
+       ],
+       "two_pad_vias": {
+        "0": 130,
+        "2": 264,
+        "1": 60,
+        "3": 1,
+        "4": 1
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      }
+     }
+    },
+    "audit": {
+     "vias": 306,
+     "segments": 2375,
+     "right_angle_corners": 11,
+     "acute_corners": 3,
+     "stubs": 0,
+     "vias_in_smd_pads": 171,
+     "width_changes_neckdown": 0,
+     "width_changes_other": 0,
+     "track_mm": 3833.213,
+     "close_run_mm": 0.0
+    },
+    "clearance_min_ratio": 1.1128472222222223,
+    "tight_segment_share": 0,
+    "stages": {
+     "export": 9.36,
+     "route": 18.07,
+     "import": 3.95,
+     "drc": 6.76,
+     "baseline_drc": 8.82,
+     "score": 5.07
+    },
+    "new_drc_findings": [],
+    "peak_rss_kib": 4904764,
+    "ses_sha256": "8ad2f0d6f1b12830c66f1b8f5ca2b6b81829a8d27cd984347f8d24d4e845ea43",
+    "dsn_sha256": "eae343e001e63fbcd1f06db3f9cec6188c20ad92f6e9e8834e3761b52bd487f3",
+    "baseline_drc": {},
+    "routed_drc": {},
+    "rule_arguments": [
+     "--edge-clearance-um",
+     "49.99999999999999",
+     "--min-clearance-um",
+     "0.0",
+     "--hole-clearance-um",
+     "150.0",
+     "--hole-to-hole-um",
+     "250.0",
+     "--class-clearance-um",
+     "40Ohm-se_DQ=100.0"
+    ],
+    "workers": 9,
+    "grid_nx": 2785,
+    "grid_ny": 1642,
+    "grid_um": 55
+   },
+   {
+    "board": "data-center-rdimm-ddr5-tester",
+    "routed": 1565,
+    "connections": 2544,
+    "measure": "kicad",
+    "off_board": 0,
+    "router_routed": 1575,
+    "seconds": 20.97,
+    "stopped_early": true,
+    "new_violations": 0,
+    "checker_comparison": {
+     "disagreements": [],
+     "uncompared": [],
+     "matched": 0,
+     "truncated": false
+    },
+    "vias": 394,
+    "tracks": 2691,
+    "track_mm": 4304.6,
+    "designer_parity": {
+     "designer": {
+      "width_mm": [
+       0.1,
+       0.148,
+       2.0
+      ],
+      "wide_share": 0.04225020147430057,
+      "inner_share": 0.6937911084145494,
+      "vias": 2625
+     },
+     "routed": {
+      "width_mm": [
+       0.1,
+       0.1,
+       0.1
+      ],
+      "wide_share": 0.0,
+      "inner_share": 0.44963380544284365,
+      "vias": 394
+     },
+     "common_nets": 284,
+     "narrower_nets": 222,
+     "via_ratio": 0.1500952380952381
+    },
+    "original": {
+     "vias": 2625,
+     "tracks": 19710,
+     "track_mm": 27245.8,
+     "unconnected": 7
+    },
+    "expansions": 282654471,
+    "router_seconds": 19.33,
+    "phases": [
+     {
+      "phase": "setup",
+      "seconds": 0.002
+     },
+     {
+      "phase": "escape planning",
+      "seconds": 0.001
+     },
+     {
+      "phase": "static build",
+      "seconds": 2.85
+     },
+     {
+      "phase": "negotiate 1",
+      "seconds": 5.88,
+      "expansions": 156146184,
+      "searches": 4072,
+      "coarse_expansions": 1106764,
+      "batches": 1,
+      "batched_nets": 657,
+      "parallel_expansions": 156146184
+     },
+     {
+      "phase": "negotiate 2",
+      "seconds": 4.86,
+      "expansions": 108728458,
+      "searches": 2744,
+      "coarse_expansions": 575128,
+      "batches": 2,
+      "batched_nets": 273,
+      "parallel_expansions": 108728458
+     },
+     {
+      "phase": "endgame",
+      "seconds": 5.195,
+      "expansions": 17779829,
+      "searches": 147,
+      "coarse_expansions": 5433289,
+      "repeats": {
+       "failed": 74,
+       "failed_expansions": 1176338,
+       "corridor_failed": 37,
+       "corridor_failed_expansions": 587082,
+       "window_failed": 37,
+       "window_failed_expansions": 589256,
+       "skipped_interior": 37
+      }
+     },
+     {
+      "phase": "second chance",
+      "seconds": 0.0
+     },
+     {
+      "phase": "repair",
+      "seconds": 0.0
+     },
+     {
+      "phase": "cleanup",
+      "seconds": 0.002
+     },
+     {
+      "phase": "cleanup second chance",
+      "seconds": 0.001
+     },
+     {
+      "phase": "export",
+      "seconds": 0.177
+     },
+     {
+      "phase": "smoothing",
+      "seconds": 0.268
+     },
+     {
+      "phase": "finish escapes",
+      "seconds": 0.0
+     },
+     {
+      "phase": "verify",
+      "seconds": 0.093
+     }
+    ],
+    "quality": {
+     "board": {
+      "connections": 1575,
+      "segments": 2691,
+      "bends": 999,
+      "right_angle_corners": 15,
+      "acute_corners": 1,
+      "jogs": 6,
+      "bends_per_connection": 0.634285714286,
+      "segments_per_connection": 1.70857142857,
+      "wrong_way_share": 0.472481208297,
+      "vias_per_connection": [
+       292,
+       1249,
+       34,
+       0
+      ],
+      "two_pad_vias": {
+       "0": 59,
+       "1": 26,
+       "2": 32
+      },
+      "bus_coherence": 0.00788742972741,
+      "pair_uncoupled_mm": 894.713958045
+     },
+     "classes": {
+      "100Ohm-diff": {
+       "connections": 49,
+       "segments": 84,
+       "bends": 29,
+       "right_angle_corners": 0,
+       "acute_corners": 0,
+       "jogs": 0,
+       "bends_per_connection": 0.591836734694,
+       "segments_per_connection": 1.71428571429,
+       "wrong_way_share": 0.553889331641,
+       "vias_per_connection": [
+        21,
+        23,
+        5,
+        0
+       ],
+       "two_pad_vias": {
+        "0": 4,
+        "2": 5
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": 431.388831984
+      },
+      "12V": {
+       "connections": 19,
+       "segments": 21,
+       "bends": 3,
+       "right_angle_corners": 1,
+       "acute_corners": 0,
+       "jogs": 0,
+       "bends_per_connection": 0.157894736842,
+       "segments_per_connection": 1.10526315789,
+       "wrong_way_share": 0.344744806721,
+       "vias_per_connection": [
+        10,
+        9,
+        0,
+        0
+       ],
+       "two_pad_vias": {},
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "40Ohm-se_DQ": {
+       "connections": 12,
+       "segments": 50,
+       "bends": 23,
+       "right_angle_corners": 0,
+       "acute_corners": 0,
+       "jogs": 0,
+       "bends_per_connection": 1.91666666667,
+       "segments_per_connection": 4.16666666667,
+       "wrong_way_share": 0.45961434925,
+       "vias_per_connection": [
+        0,
+        0,
+        12,
+        0
+       ],
+       "two_pad_vias": {
+        "2": 12
+       },
+       "bus_coherence": 0,
+       "pair_uncoupled_mm": null
+      },
+      "50Ohm-se": {
+       "connections": 20,
+       "segments": 23,
+       "bends": 6,
+       "right_angle_corners": 0,
+       "acute_corners": 0,
+       "jogs": 0,
+       "bends_per_connection": 0.3,
+       "segments_per_connection": 1.15,
+       "wrong_way_share": 0.415475624335,
+       "vias_per_connection": [
+        5,
+        14,
+        1,
+        0
+       ],
+       "two_pad_vias": {
+        "1": 2,
+        "2": 1
+       },
+       "bus_coherence": 0,
+       "pair_uncoupled_mm": null
+      },
+      "80Ohm-diff_DQS": {
+       "connections": 7,
+       "segments": 29,
+       "bends": 14,
+       "right_angle_corners": 0,
+       "acute_corners": 0,
+       "jogs": 0,
+       "bends_per_connection": 2,
+       "segments_per_connection": 4.14285714286,
+       "wrong_way_share": 0.51901119318,
+       "vias_per_connection": [
+        0,
+        0,
+        7,
+        0
+       ],
+       "two_pad_vias": {
+        "2": 7
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": 382.842480184
+      },
+      "85Ohm-diff_PCIe": {
+       "connections": 3,
+       "segments": 6,
+       "bends": 2,
+       "right_angle_corners": 0,
+       "acute_corners": 0,
+       "jogs": 0,
+       "bends_per_connection": 0.666666666667,
+       "segments_per_connection": 2,
+       "wrong_way_share": 0.263649455125,
+       "vias_per_connection": [
+        1,
+        1,
+        1,
+        0
+       ],
+       "two_pad_vias": {
+        "1": 1,
+        "2": 1
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": 75.1399164148
+      },
+      "Default": {
+       "connections": 442,
+       "segments": 635,
+       "bends": 168,
+       "right_angle_corners": 5,
+       "acute_corners": 0,
+       "jogs": 2,
+       "bends_per_connection": 0.380090497738,
+       "segments_per_connection": 1.43665158371,
+       "wrong_way_share": 0.439035372185,
+       "vias_per_connection": [
+        248,
+        186,
+        8,
+        0
+       ],
+       "two_pad_vias": {
+        "0": 55,
+        "1": 23,
+        "2": 6
+       },
+       "bus_coherence": 0.0730865803305,
+       "pair_uncoupled_mm": 5.34272946248
+      },
+      "Supply": {
+       "connections": 1023,
+       "segments": 1843,
+       "bends": 754,
+       "right_angle_corners": 9,
+       "acute_corners": 1,
+       "jogs": 4,
+       "bends_per_connection": 0.737047898338,
+       "segments_per_connection": 1.80156402737,
+       "wrong_way_share": 0.477376977287,
+       "vias_per_connection": [
+        7,
+        1016,
+        0,
+        0
+       ],
+       "two_pad_vias": {},
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      }
+     }
+    },
+    "designer_quality": {
+     "board": {
+      "connections": 1594,
+      "segments": 19710,
+      "bends": 9437,
+      "right_angle_corners": 244,
+      "acute_corners": 1321,
+      "jogs": 1079,
+      "bends_per_connection": 5.920326223337516,
+      "segments_per_connection": 12.365119196988708,
+      "wrong_way_share": 0.47558412938449,
+      "vias_per_connection": [
+       267,
+       573,
+       440,
+       314
+      ],
+      "two_pad_vias": {
+       "0": 119,
+       "1": 76,
+       "2": 249,
+       "3": 1
+      },
+      "bus_coherence": null,
+      "pair_uncoupled_mm": null
+     },
+     "classes": {
+      "100Ohm-diff": {
+       "connections": 90,
+       "segments": 2086,
+       "bends": 580,
+       "right_angle_corners": 17,
+       "acute_corners": 224,
+       "jogs": 191,
+       "bends_per_connection": 6.444444444444445,
+       "segments_per_connection": 23.177777777777777,
+       "wrong_way_share": 0.4616337723362574,
+       "vias_per_connection": [
+        32,
+        46,
+        12,
+        0
+       ],
+       "two_pad_vias": {
+        "1": 10,
+        "2": 12,
+        "0": 8
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "12V": {
+       "connections": 2,
+       "segments": 21,
+       "bends": 14,
+       "right_angle_corners": 0,
+       "acute_corners": 1,
+       "jogs": 0,
+       "bends_per_connection": 7.0,
+       "segments_per_connection": 10.5,
+       "wrong_way_share": 0.35990574795787195,
+       "vias_per_connection": [
+        0,
+        0,
+        0,
+        2
+       ],
+       "two_pad_vias": {},
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "40Ohm-se_DQ": {
+       "connections": 83,
+       "segments": 4177,
+       "bends": 2113,
+       "right_angle_corners": 51,
+       "acute_corners": 508,
+       "jogs": 302,
+       "bends_per_connection": 25.457831325301203,
+       "segments_per_connection": 50.325301204819276,
+       "wrong_way_share": 0.5052668672083706,
+       "vias_per_connection": [
+        0,
+        0,
+        82,
+        1
+       ],
+       "two_pad_vias": {
+        "2": 82,
+        "3": 1
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "50Ohm-se": {
+       "connections": 61,
+       "segments": 2336,
+       "bends": 870,
+       "right_angle_corners": 10,
+       "acute_corners": 150,
+       "jogs": 98,
+       "bends_per_connection": 14.262295081967213,
+       "segments_per_connection": 38.295081967213115,
+       "wrong_way_share": 0.5425069750496911,
+       "vias_per_connection": [
+        0,
+        35,
+        26,
+        0
+       ],
+       "two_pad_vias": {
+        "2": 26,
+        "1": 2
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "80Ohm-diff_DQS": {
+       "connections": 40,
+       "segments": 2389,
+       "bends": 1303,
+       "right_angle_corners": 30,
+       "acute_corners": 286,
+       "jogs": 235,
+       "bends_per_connection": 32.575,
+       "segments_per_connection": 59.725,
+       "wrong_way_share": 0.519076118532048,
+       "vias_per_connection": [
+        0,
+        0,
+        40,
+        0
+       ],
+       "two_pad_vias": {
+        "2": 40
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "85Ohm-diff_PCIe": {
+       "connections": 55,
+       "segments": 1137,
+       "bends": 120,
+       "right_angle_corners": 0,
+       "acute_corners": 0,
+       "jogs": 35,
+       "bends_per_connection": 2.1818181818181817,
+       "segments_per_connection": 20.672727272727272,
+       "wrong_way_share": 0.4936488337973444,
+       "vias_per_connection": [
+        34,
+        21,
+        0,
+        0
+       ],
+       "two_pad_vias": {
+        "1": 18,
+        "0": 34
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "Default": {
+       "connections": 777,
+       "segments": 5464,
+       "bends": 3494,
+       "right_angle_corners": 72,
+       "acute_corners": 124,
+       "jogs": 153,
+       "bends_per_connection": 4.4967824967824965,
+       "segments_per_connection": 7.032175032175032,
+       "wrong_way_share": 0.420429757865592,
+       "vias_per_connection": [
+        195,
+        378,
+        201,
+        3
+       ],
+       "two_pad_vias": {
+        "0": 77,
+        "1": 46,
+        "2": 89
+       },
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      },
+      "Supply": {
+       "connections": 486,
+       "segments": 2100,
+       "bends": 943,
+       "right_angle_corners": 64,
+       "acute_corners": 28,
+       "jogs": 65,
+       "bends_per_connection": 1.940329218106996,
+       "segments_per_connection": 4.320987654320987,
+       "wrong_way_share": 0.5306090216650037,
+       "vias_per_connection": [
+        6,
+        93,
+        79,
+        308
+       ],
+       "two_pad_vias": {},
+       "bus_coherence": null,
+       "pair_uncoupled_mm": null
+      }
+     }
+    },
+    "audit": {
+     "vias": 394,
+     "segments": 2691,
+     "right_angle_corners": 15,
+     "acute_corners": 4,
+     "stubs": 0,
+     "vias_in_smd_pads": 224,
+     "width_changes_neckdown": 0,
+     "width_changes_other": 0,
+     "track_mm": 4304.565,
+     "close_run_mm": 0.825
+    },
+    "clearance_min_ratio": 1.072968507674183,
+    "tight_segment_share": 0.0007432181345224824,
+    "stages": {
+     "export": 16.24,
+     "route": 20.97,
+     "import": 4.52,
+     "drc": 9.27,
+     "baseline_drc": 8.74,
+     "score": 8.49
+    },
+    "new_drc_findings": [],
+    "peak_rss_kib": 4848892,
+    "ses_sha256": "7f5d4f0c84bbaa5d305e7137dd0e9117d05c8231052106dc2b85d618083d538b",
+    "dsn_sha256": "de755cfd9a2c9740f6abd0320e64e48f145d6764b2023c9201d496077bd13538",
+    "baseline_drc": {},
+    "routed_drc": {},
+    "rule_arguments": [
+     "--edge-clearance-um",
+     "200.0",
+     "--min-clearance-um",
+     "100.0",
+     "--hole-clearance-um",
+     "150.0",
+     "--hole-to-hole-um",
+     "250.0"
+    ],
+    "workers": 8,
+    "grid_nx": 2805,
+    "grid_ny": 1748,
+    "grid_um": 58.9335
+   }
+  ]
+ },
+ "compiler": "Clang 18.1.3, C++20, Ninja Release, -O3 -DNDEBUG -ffp-contract=off",
+ "series": "large-boards",
+ "synthetic": false,
+ "corpus": {
+  "name": "large",
+  "source": "Antmicro, Apache-2.0. See large-sources.json for commits and checksums",
+  "synthetic": false,
+  "boards": [
+   {
+    "board": "jetson-agx-thor-baseboard",
+    "file": "jetson-agx-thor-baseboard/jetson-agx-thor-baseboard.kicad_pcb",
+    "layers": 10,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 0
+     },
+     {
+      "name": "85Ohm-diff_DP",
+      "track_width_mm": null,
+      "clearance_mm": null,
+      "patterns": 0
+     },
+     {
+      "name": "85Ohm-diff_PCIE",
+      "track_width_mm": null,
+      "clearance_mm": null,
+      "patterns": 0
+     },
+     {
+      "name": "85Ohm-diff_SFI",
+      "track_width_mm": null,
+      "clearance_mm": null,
+      "patterns": 0
+     },
+     {
+      "name": "85Ohm-diff_USB_SS",
+      "track_width_mm": null,
+      "clearance_mm": null,
+      "patterns": 0
+     },
+     {
+      "name": "90Ohm-diff_CSI",
+      "track_width_mm": null,
+      "clearance_mm": null,
+      "patterns": 0
+     },
+     {
+      "name": "90Ohm-diff_USB_2.0",
+      "track_width_mm": null,
+      "clearance_mm": null,
+      "patterns": 0
+     }
+    ],
+    "rule_floors": [
+     "--class-clearance-um",
+     "*diff*=1000.0"
+    ],
+    "rule_notes": [
+     "rule '(85_ohm_inner': track_width has no minimum; not applied",
+     "rule '(85_ohm_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '(85_ohm_outer': track_width has no minimum; not applied",
+     "rule '(85_ohm_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '(90_ohm_inner': track_width has no minimum; not applied",
+     "rule '(90_ohm_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '(90_ohm_outer': track_width has no minimum; not applied",
+     "rule '(90_ohm_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it"
+    ],
+    "largest_clearance_mm": 1.0,
+    "widest_track_mm": 0.1,
+    "pours": {
+     "zones": 109,
+     "nets": [
+      "+1V15",
+      "+1V8",
+      "+20V",
+      "+3V3",
+      "+5V",
+      "+5V_AON",
+      "+5V_SOM",
+      "/CSI/CSIA_3V3",
+      "/CSI/CSIA_5V",
+      "/CSI/CSIB_3V3",
+      "/CSI/CSIB_5V",
+      "/DCDC/12V_OUT",
+      "/DCDC/12V_SW",
+      "/DCDC/16V_OUT",
+      "/DCDC/16V_SW",
+      "/DCDC/1V15_OUT",
+      "/DCDC/1V15_SW",
+      "/DCDC/1V8_SW",
+      "/DCDC/20V_OUT",
+      "/DCDC/20V_SW",
+      "/DCDC/3V3_OUT",
+      "/DCDC/3V3_SW",
+      "/DCDC/5V_OUT",
+      "/DCDC/5V_SW",
+      "/DCDC/5V_{AON}_OUT",
+      "/DCDC/5V_{AON}_SW",
+      "/DCDC/FAN_DCDC_BST",
+      "/DCDC/FAN_DCDC_SW",
+      "/Expansion connector/+12V_FMC",
+      "/Expansion connector/+3V3_FMC",
+      "/Expansion connector/+5V_FMC",
+      "/Expansion connector/+VCC_FMC",
+      "/Expansion connector/+V_{ADJ}",
+      "/M.2/3V3_M2",
+      "/Power/USBPD1_HV",
+      "/Power/USBPD2_HV",
+      "/Recovery USB/USBC2_VBUS",
+      "/SFP/SH",
+      "/USB DP Alt mode/USBC1_VBUS",
+      "/USB Debug, PD/USBC0_VBUS",
+      "/USB Hub/USBC3_VBUS",
+      "/USB Hub/USBC4_VBUS",
+      "FAN_VDD_REG",
+      "GND",
+      "Net-(Q9-D)",
+      "SYS_VIN_HV",
+      "VCC",
+      "VCC_IN",
+      "VCC_NO_OVP"
+     ]
+    },
+    "keep_pours": false,
+    "benchmark_rules": {
+     "source_scope": "same-layer zones only, except USB (200 nets)",
+     "router_scope": "all copper for *diff*, including 93 USB nets (293 nets)",
+     "clearance_um": 1000,
+     "source_project_sha256": "3a9efcc37ae6f7aecef16c51e7f40336acd54546a8a684dc3f6701183697ee4e",
+     "export_project_sha256": "3a9efcc37ae6f7aecef16c51e7f40336acd54546a8a684dc3f6701183697ee4e"
+    }
+   },
+   {
+    "board": "k410t-devboard",
+    "file": "kintex-410t-devboard/k410t-devboard.kicad_pcb",
+    "layers": 10,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 0
+     },
+     {
+      "name": "100Ohm-diff",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 30
+     },
+     {
+      "name": "40Ohm-se_DQ",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 36
+     },
+     {
+      "name": "50Ohm-se",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 107
+     },
+     {
+      "name": "80Ohm-diff_DQS",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 4
+     },
+     {
+      "name": "85Ohm-diff_PCIe",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 64
+     },
+     {
+      "name": "90Ohm-diff",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 60
+     },
+     {
+      "name": "POE",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.26,
+      "patterns": 8
+     },
+     {
+      "name": "Supply",
+      "track_width_mm": 0.4,
+      "clearance_mm": 0.1,
+      "patterns": 18
+     }
+    ],
+    "rule_floors": [],
+    "rule_notes": [
+     "rule 'DDR_40OHM_SE_outer': track_width has no minimum; not applied",
+     "rule 'DDR_40OHM_SE_outer': clearance has no minimum; not applied",
+     "rule 'DDR_40OHM_SE_inner': track_width has no minimum; not applied",
+     "rule 'DDR_40OHM_SE_inner': clearance has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_outer': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_80OHM_diff_outer': clearance has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_inner': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_80OHM_diff_inner': clearance has no minimum; not applied",
+     "rule '50OHM_SE_outer': track_width has no minimum; not applied",
+     "rule '50OHM_SE_outer': clearance has no minimum; not applied",
+     "rule '50OHM_SE_inner': track_width has no minimum; not applied",
+     "rule '50OHM_SE_inner': clearance has no minimum; not applied",
+     "rule '100OHM_diff_outer': track_width has no minimum; not applied",
+     "rule '100OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '100OHM_diff_outer': clearance has no minimum; not applied",
+     "rule '100OHM_diff_inner': track_width has no minimum; not applied",
+     "rule '100OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '100OHM_diff_inner': clearance has no minimum; not applied",
+     "rule 'diff_BGA_fanout': track_width has no minimum; not applied",
+     "rule 'diff_BGA_fanout': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'diff_BGA_fanout': clearance has no minimum; not applied",
+     "rule '9OHM_diff_outer': track_width has no minimum; not applied",
+     "rule '9OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '9OHM_diff_outer': clearance has no minimum; not applied",
+     "rule '90OHM_diff_inner': track_width has no minimum; not applied",
+     "rule '90OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '90OHM_diff_inner': clearance has no minimum; not applied",
+     "rule '90OHM_diff_inner': track_width has no minimum; not applied",
+     "rule '90OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '90OHM_diff_inner': clearance has no minimum; not applied",
+     "rule '85OHM_diff_outer': track_width has no minimum; not applied",
+     "rule '85OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '85OHM_diff_outer': clearance has no minimum; not applied",
+     "rule '85OHM_diff_inner': track_width has no minimum; not applied",
+     "rule '85OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '85OHM_diff_inner': clearance has no minimum; not applied",
+     "rule '85OHM_diff_FMC_fanout_outer': track_width has no minimum; not applied",
+     "rule '85OHM_diff_FMC_fanout_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '85OHM_diff_FMC_fanout_outer': clearance has no minimum; not applied"
+    ],
+    "largest_clearance_mm": 0.26,
+    "widest_track_mm": 0.4,
+    "pours": {
+     "zones": 98,
+     "nets": [
+      "+0V675_VREF",
+      "+0V675_VTT",
+      "+1V0",
+      "+1V0_MGTAVCC",
+      "+1V2",
+      "+1V2_MGTAVTT",
+      "+1V35",
+      "+1V8",
+      "+3V3",
+      "+5V",
+      "/DC-DC Converters/1V0_BS",
+      "/DC-DC Converters/1V0_REG",
+      "/DC-DC Converters/1V0_SW",
+      "/DC-DC Converters/1V2_local",
+      "/DC-DC Converters/1V35_local",
+      "/DC-DC Converters/1V7",
+      "/DC-DC Converters/1V7_local",
+      "/DC-DC Converters/1V8_local",
+      "/DC-DC Converters/3V3_local",
+      "/DC-DC Converters/3V3_local_2",
+      "/DC-DC Converters/5V_local",
+      "/DC-DC Converters/MGTAVCC_local",
+      "/DC-DC Converters/MGTAVTT_OUT",
+      "/DC-DC Converters/POE_DC",
+      "/DC-DC Converters/VDDR_VTT",
+      "/HDMI + Ethernet/ETH_3V3",
+      "/HDMI + Ethernet/ETH_CONN_SH",
+      "/Power supply/DC_IN",
+      "/Power supply/PD_VBUS",
+      "/Power supply/USB_DBG_PD.VBUS",
+      "/Power supply/USB_PD_VBUS",
+      "/Power supply/VDD",
+      "/Power supply/VSS",
+      "12P0V",
+      "GND",
+      "GNDD",
+      "Net-(F1-Pad1)",
+      "VCC_USR_A",
+      "VCC_USR_B",
+      "VDC"
+     ]
+    },
+    "keep_pours": false
+   },
+   {
+    "board": "lpddr4-test-board",
+    "file": "lpddr4-test-board/lpddr4-test-board.kicad_pcb",
+    "layers": 8,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.125,
+      "patterns": 0
+     },
+     {
+      "name": "50Ohm-se_LPDDR4_DQ",
+      "track_width_mm": 0.182,
+      "clearance_mm": 0.125,
+      "patterns": 0
+     },
+     {
+      "name": "80Ohm-diff_LPDDR4_DQS",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.125,
+      "patterns": 0
+     },
+     {
+      "name": "USB",
+      "track_width_mm": 0.15,
+      "clearance_mm": 0.125,
+      "patterns": 0
+     },
+     {
+      "name": "Z=100",
+      "track_width_mm": 0.14,
+      "clearance_mm": 0.125,
+      "patterns": 0
+     }
+    ],
+    "rule_floors": [],
+    "rule_notes": [],
+    "largest_clearance_mm": 0.125,
+    "widest_track_mm": 0.182,
+    "pours": {
+     "zones": 77,
+     "nets": [
+      "/Interfaces/1V8_FT",
+      "/Supply/0V6_REG",
+      "/Supply/1V0_REG",
+      "/Supply/1V0_SW",
+      "/Supply/1V1_REG",
+      "/Supply/1V1_SW",
+      "/Supply/1V2_REG",
+      "/Supply/1V2_SW",
+      "/Supply/1V8_REG",
+      "/Supply/1V8_SW",
+      "/Supply/3V3_REG",
+      "/Supply/3V3_SW",
+      "/Supply/VDD1V8",
+      "/Supply/VDD1_SW",
+      "/Supply/VDD2_SW",
+      "/Supply/VDDQ_0V6",
+      "0V6_DDR",
+      "1V0_SYS",
+      "1V1_DDR",
+      "1V1_SYS",
+      "1V2_SYS",
+      "1V8_DDR",
+      "1V8_SYS",
+      "3V3_SYS",
+      "GND",
+      "Net-(C141-Pad1)",
+      "Net-(IC2-SW)",
+      "Net-(J6-Pad1)",
+      "VCC5V0_INT",
+      "VDD1V1",
+      "VDDQ",
+      "VIN"
+     ]
+    },
+    "keep_pours": false
+   },
+   {
+    "board": "polarfire-som",
+    "file": "polarfire-som/polarfire-som.kicad_pcb",
+    "layers": 14,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.09,
+      "clearance_mm": 0.09,
+      "patterns": 0
+     },
+     {
+      "name": "100Ohm-diff",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.09,
+      "patterns": 11
+     },
+     {
+      "name": "40Ohm-se_DQ",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.09,
+      "patterns": 0
+     },
+     {
+      "name": "50Ohm-se",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.09,
+      "patterns": 14
+     },
+     {
+      "name": "80Ohm-diff_DQS",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.09,
+      "patterns": 0
+     },
+     {
+      "name": "85Ohm-diff_PCIe",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.09,
+      "patterns": 4
+     },
+     {
+      "name": "90Ohm-diff",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.09,
+      "patterns": 7
+     },
+     {
+      "name": "POE",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.26,
+      "patterns": 0
+     },
+     {
+      "name": "Supply",
+      "track_width_mm": 0.4,
+      "clearance_mm": 0.1,
+      "patterns": 0
+     }
+    ],
+    "rule_floors": [],
+    "rule_notes": [
+     "rule '50OHM_SE_outer': track_width has no minimum; not applied",
+     "rule '50OHM_SE_outer': clearance has no minimum; not applied",
+     "rule '50OHM_SE_inner': track_width has no minimum; not applied",
+     "rule '50OHM_SE_inner': clearance has no minimum; not applied",
+     "rule '100OHM_diff_outer': track_width has no minimum; not applied",
+     "rule '100OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '100OHM_diff_outer': clearance has no minimum; not applied",
+     "rule '100OHM_diff_inner': track_width has no minimum; not applied",
+     "rule '100OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '100OHM_diff_inner': clearance has no minimum; not applied",
+     "rule '9OHM_diff_outer': track_width has no minimum; not applied",
+     "rule '9OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '9OHM_diff_outer': clearance has no minimum; not applied",
+     "rule '90OHM_diff_inner': track_width has no minimum; not applied",
+     "rule '90OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '90OHM_diff_inner': clearance has no minimum; not applied",
+     "rule '85OHM_diff_outer': track_width has no minimum; not applied",
+     "rule '85OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '85OHM_diff_outer': clearance has no minimum; not applied",
+     "rule '85OHM_diff_inner': track_width has no minimum; not applied",
+     "rule '85OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '85OHM_diff_inner': clearance has no minimum; not applied"
+    ],
+    "largest_clearance_mm": 0.26,
+    "widest_track_mm": 0.4,
+    "pours": {
+     "zones": 65,
+     "nets": [
+      "+1V05",
+      "+1V1",
+      "+1V2",
+      "+1V8",
+      "+2V5",
+      "+3V3",
+      "+5V",
+      "/Supply/1V05_REG",
+      "/Supply/1V05_SW",
+      "/Supply/SENSE1_P",
+      "/Supply/SENSE2_P",
+      "/Supply/SENSE3_P",
+      "/Supply/SENSE4_P",
+      "GND",
+      "Net-(Q3-D)",
+      "Net-(U7-SW1)",
+      "Net-(U7-SW2)",
+      "Net-(U7-SW3)",
+      "Net-(U7-SW4)",
+      "SD_VDD",
+      "VDD",
+      "VDDAUX"
+     ]
+    },
+    "keep_pours": false,
+    "benchmark_rules": {
+     "scope": "temporary project, all nine through via classes",
+     "source_drill_um": 100,
+     "export_drill_um": 150,
+     "pad_um": 450,
+     "source_project_sha256": "7fe981005e41954872f7c3d75d091374ccc3207ab2cda9c1ebc170c775721215",
+     "export_project_sha256": "35d88b8845841ceddaa9cb45dc7aea78065a6733bc09d60b5863ba5d5dfd01b7"
+    }
+   },
+   {
+    "board": "data-center-rdimm-ddr4-tester",
+    "file": "rdimm-ddr4-tester/data-center-rdimm-ddr4-tester.kicad_pcb",
+    "layers": 12,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.12,
+      "clearance_mm": 0.09,
+      "patterns": 0
+     },
+     {
+      "name": "100Ohm-diff",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 0
+     },
+     {
+      "name": "40Ohm-se_DQ",
+      "track_width_mm": 0.2,
+      "clearance_mm": 0.1,
+      "patterns": 0
+     },
+     {
+      "name": "50Ohm-se",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 0
+     },
+     {
+      "name": "80Ohm-diff_DQS",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 0
+     },
+     {
+      "name": "85Ohm-diff_PCIe",
+      "track_width_mm": 0.11,
+      "clearance_mm": 0.09,
+      "patterns": 0
+     },
+     {
+      "name": "90Ohm-diff_FMC",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 0
+     },
+     {
+      "name": "90Ohm-diff_USB",
+      "track_width_mm": 0.15,
+      "clearance_mm": 0.13,
+      "patterns": 0
+     },
+     {
+      "name": "POE",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.33,
+      "patterns": 0
+     }
+    ],
+    "rule_floors": [
+     "--class-clearance-um",
+     "40Ohm-se_DQ=100.0"
+    ],
+    "rule_notes": [
+     "rule 'PCIe_85Ohm_in2': track_width has no minimum; not applied",
+     "rule 'PCIe_85Ohm_in2': clearance has no minimum; not applied",
+     "rule 'PCIe_85Ohm_in2': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'PCIe_85Ohm_in2_BGA': track_width has no minimum; not applied",
+     "rule 'PCIe_85Ohm_in2_BGA': clearance has no minimum; not applied",
+     "rule 'PCIe_85Ohm_in2_BGA': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'PCIe_85Ohm_in9': track_width has no minimum; not applied",
+     "rule 'PCIe_85Ohm_in9': clearance has no minimum; not applied",
+     "rule 'PCIe_85Ohm_in9': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'PCIe_85Ohm_in9_BGA': track_width has no minimum; not applied",
+     "rule 'PCIe_85Ohm_in9_BGA': clearance has no minimum; not applied",
+     "rule 'PCIe_85Ohm_in9_BGA': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'PCIe_85Ohm_in5': track_width has no minimum; not applied",
+     "rule 'PCIe_85Ohm_in5': clearance has no minimum; not applied",
+     "rule 'PCIe_85Ohm_in5': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'PCIe_85Ohm_in5_BGA': track_width has no minimum; not applied",
+     "rule 'PCIe_85Ohm_in5_BGA': clearance has no minimum; not applied",
+     "rule 'PCIe_85Ohm_in5_BGA': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'PCIe_85Ohm_outer_BGA': track_width has no minimum; not applied",
+     "rule 'PCIe_85Ohm_outer_BGA': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'PCIe_85Ohm_outer_BGA': clearance has no minimum; not applied",
+     "rule 'PCIe_85Ohm_outer': track_width has no minimum; not applied",
+     "rule 'PCIe_85Ohm_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'PCIe_85Ohm_outer': clearance has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_outer': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_80OHM_diff_outer': clearance has no minimum; not applied",
+     "rule 'DDR_40OHM_SE_outer': track_width has no minimum; not applied",
+     "rule 'DDR_40OHM_SE_outer': clearance has no minimum; not applied",
+     "rule 'DDR_50OHM_SE_BGA_L5': track_width has no minimum; not applied",
+     "rule 'DDR_50OHM_SE_BGA_L5': clearance has no minimum; not applied",
+     "rule 'DDR_100OHM_diff_BGA_L5': track_width has no minimum; not applied",
+     "rule 'DDR_100OHM_diff_BGA_L5': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_100OHM_diff_BGA_L5': clearance has no minimum; not applied",
+     "rule 'DDR_40OHM_SE_L5': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_L5': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_L5': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_80OHM_diff_L5': clearance has no minimum; not applied",
+     "rule 'DDR_50OHM_SE_BGA_L2': track_width has no minimum; not applied",
+     "rule 'DDR_50OHM_SE_BGA_L2': clearance has no minimum; not applied",
+     "rule 'DDR_100OHM_diff_BGA_L2': track_width has no minimum; not applied",
+     "rule 'DDR_100OHM_diff_BGA_L2': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_100OHM_diff_BGA_L2': clearance has no minimum; not applied",
+     "rule 'DDR_40OHM_SE_L2': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_L2': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_L2': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_80OHM_diff_L2': clearance has no minimum; not applied",
+     "rule 'DDR_50OHM_SE_BGA_L9': track_width has no minimum; not applied",
+     "rule 'DDR_50OHM_SE_BGA_L9': clearance has no minimum; not applied",
+     "rule 'DDR_100OHM_diff_BGA_L9': track_width has no minimum; not applied",
+     "rule 'DDR_100OHM_diff_BGA_L9': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_100OHM_diff_BGA_L9': clearance has no minimum; not applied",
+     "rule 'DDR_40OHM_SE_L9': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_L9': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_L9': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_80OHM_diff_L9': clearance has no minimum; not applied",
+     "rule 'DDR_50OHM_SE_BGA_L7': track_width has no minimum; not applied",
+     "rule 'DDR_50OHM_SE_BGA_L7': clearance has no minimum; not applied",
+     "rule 'DDR_100OHM_diff_BGA_L7': track_width has no minimum; not applied",
+     "rule 'DDR_100OHM_diff_BGA_L7': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_100OHM_diff_BGA_L7': clearance has no minimum; not applied",
+     "rule 'DDR_40OHM_SE_L7': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_L7': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_L7': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_80OHM_diff_L7': clearance has no minimum; not applied",
+     "rule 'FMC_90OHM_diff_inner_BGA': track_width has no minimum; not applied",
+     "rule 'FMC_90OHM_diff_inner_BGA': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'FMC_90OHM_diff_inner_BGA': clearance has no minimum; not applied"
+    ],
+    "largest_clearance_mm": 0.33,
+    "widest_track_mm": 0.2,
+    "pours": {
+     "zones": 116,
+     "nets": [
+      "/Ethernet/AVDDL_PLL",
+      "/Ethernet/PAIR_12",
+      "/Ethernet/PAIR_36",
+      "/Ethernet/VDD",
+      "/Ethernet/VSS",
+      "/Supply/VTTREF",
+      "/Supply/VTT_CNTL",
+      "12P0V",
+      "1V0_SYS",
+      "1V2_SYS",
+      "1V8_FT",
+      "1V8_SYS",
+      "3V3_SYS",
+      "5V0_SYS",
+      "GND",
+      "GNDD",
+      "NC",
+      "Net-(IC1-SW)",
+      "Net-(U12-BST)",
+      "Net-(U12-FB)",
+      "Net-(U12-SW)",
+      "Net-(U2-BST)",
+      "Net-(U2-SW)",
+      "Net-(U2-SW_VPP)",
+      "Net-(U2-VTTSNS)",
+      "Net-(U4-BST)",
+      "Net-(U4-FB)",
+      "Net-(U4-SW)",
+      "Net-(U5-SW)",
+      "Net-(U9-BST)",
+      "Net-(U9-FB)",
+      "Net-(U9-SW)",
+      "VCC0V6",
+      "VCC1V0",
+      "VCC1V2",
+      "VCC1V8",
+      "VCC2V5",
+      "VCC3V3",
+      "VCC5V0",
+      "VDD1V2",
+      "VDDQ",
+      "VIN",
+      "VIN_POE",
+      "VIN_RAW",
+      "VPP",
+      "VTT"
+     ]
+    },
+    "keep_pours": false
+   },
+   {
+    "board": "data-center-rdimm-ddr5-tester",
+    "file": "rdimm-ddr5-tester/data-center-rdimm-ddr5-tester.kicad_pcb",
+    "layers": 12,
+    "classes": [
+     {
+      "name": "Default",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 0
+     },
+     {
+      "name": "100Ohm-diff",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 25
+     },
+     {
+      "name": "12V",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.2,
+      "patterns": 4
+     },
+     {
+      "name": "40Ohm-se_DQ",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 3
+     },
+     {
+      "name": "50Ohm-se",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 47
+     },
+     {
+      "name": "80Ohm-diff_DQS",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 1
+     },
+     {
+      "name": "85Ohm-diff_PCIe",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 30
+     },
+     {
+      "name": "90Ohm-diff",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 2
+     },
+     {
+      "name": "Supply",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.1,
+      "patterns": 42
+     },
+     {
+      "name": "tunning",
+      "track_width_mm": 0.1,
+      "clearance_mm": 0.15,
+      "patterns": 0
+     }
+    ],
+    "rule_floors": [],
+    "rule_notes": [
+     "rule '50OHM_SE_outer': track_width has no minimum; not applied",
+     "rule '50OHM_SE_outer': clearance has no minimum; not applied",
+     "rule '50OHM_SE_inner': track_width has no minimum; not applied",
+     "rule '50OHM_SE_inner': clearance has no minimum; not applied",
+     "rule 'PCIe_85Ohm_outer': track_width has no minimum; not applied",
+     "rule 'PCIe_85Ohm_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'PCIe_85Ohm_outer': clearance has no minimum; not applied",
+     "rule 'PCIe_85Ohm_outer_FPGA': track_width has no minimum; not applied",
+     "rule 'PCIe_85Ohm_outer_FPGA': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'PCIe_85Ohm_outer_FPGA': clearance has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_outer': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_80OHM_diff_outer': clearance has no minimum; not applied",
+     "rule 'DDR_40OHM_SE_outer': track_width has no minimum; not applied",
+     "rule 'DDR_40OHM_SE_outer': clearance has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_inner': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_80OHM_diff_inner': clearance has no minimum; not applied",
+     "rule 'DDR_40OHM_SE_inner': track_width has no minimum; not applied",
+     "rule 'DDR_40OHM_SE_inner': clearance has no minimum; not applied",
+     "rule '100OHM_diff_inner': track_width has no minimum; not applied",
+     "rule '100OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '100OHM_diff_inner': clearance has no minimum; not applied",
+     "rule '100OHM_diff_outer': track_width has no minimum; not applied",
+     "rule '100OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '100OHM_diff_outer': clearance has no minimum; not applied",
+     "rule '90OHM_diff_outer': track_width has no minimum; not applied",
+     "rule '90OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule '90OHM_diff_outer': clearance has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_inner': track_width has no minimum; not applied",
+     "rule 'DDR_80OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+     "rule 'DDR_80OHM_diff_inner': clearance has no minimum; not applied"
+    ],
+    "largest_clearance_mm": 0.2,
+    "widest_track_mm": 0.1,
+    "pours": {
+     "zones": 100,
+     "nets": [
+      "+0V85",
+      "+0V9_MGTAVCC",
+      "+12V",
+      "+1V2",
+      "+1V2_MGTAVTT",
+      "+1V8",
+      "+1V8_MGTVCCAUX",
+      "+3V3",
+      "+3V3_AON",
+      "+5V",
+      "/DDR5 RDIMM/VIN_BULK",
+      "/DDR5 RDIMM/VIN_MGMT",
+      "/Debug FTDI + VNA/FTDI_3V3",
+      "/HDMI + SD Card/HDMI_VDD",
+      "/HDMI + SD Card/VCCB",
+      "/Supply/12V_PCIE_fused",
+      "/Supply/12V_aux",
+      "/Supply/12V_aux_fused",
+      "/Supply/DC-DC AUX, MGT/1V8_local",
+      "/Supply/DC-DC AUX, MGT/MGTAVCCAUX_local",
+      "/Supply/DC-DC AUX, MGT/MGTAVCC_local",
+      "/Supply/DC-DC AUX, MGT/MGTAVTT_local",
+      "/Supply/DC-DC IO/1V2_local",
+      "/Supply/DC-DC IO/3V3_local",
+      "/Supply/DC-DC IO/5V_local",
+      "/Supply/DC-DC IO/VDDQ_local",
+      "/Supply/DC-DC VCCINT/0V85_REG0",
+      "/Supply/DC-DC VCCINT/0V85_REG1",
+      "/Supply/DC-DC VCCINT/V_{CC}",
+      "GND",
+      "Net-(C215-Pad2)",
+      "Net-(C216-Pad2)",
+      "Net-(Q29-D)",
+      "Net-(U36-BST)",
+      "Net-(U4-BST)",
+      "VDC",
+      "VDDQ"
+     ]
+    },
+    "keep_pours": false
+   }
+  ]
+ },
+ "binary_sha256": "c971b5425dfbd9cc74fa77f910cd5f79a10da736ab2bc6f766a6b5de3009e54d"
+}

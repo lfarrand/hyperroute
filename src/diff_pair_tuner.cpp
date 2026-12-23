@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/diff_pair_tuner.hpp"
 
+#include "edge_blocks.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
@@ -206,42 +208,6 @@ bool layer_list_contains(const std::vector<int>& layers, int l) {
     return std::find(layers.begin(), layers.end(), l) != layers.end();
 }
 
-void append_arc_edges(Vec2 s, Vec2 m, Vec2 e, double half_stroke, std::vector<EdgeSegment>& out) {
-    const double ax = s.x, ay = s.y;
-    const double bx = m.x, by = m.y;
-    const double cx = e.x, cy = e.y;
-    const double d = 2.0 * (ax * (by - cy) + bx * (cy - ay) + cx * (ay - by));
-    if (std::abs(d) < 1e-6) {
-        out.push_back({s, e, half_stroke, Shape::capsule(s, e, half_stroke).bbox()});
-        return;
-    }
-    const double a2 = ax * ax + ay * ay;
-    const double b2 = bx * bx + by * by;
-    const double c2 = cx * cx + cy * cy;
-    const Vec2 center{(a2 * (by - cy) + b2 * (cy - ay) + c2 * (ay - by)) / d,
-                      (a2 * (cx - bx) + b2 * (ax - cx) + c2 * (bx - ax)) / d};
-    const double r = norm(s - center);
-    auto norm_ccw = [](double ang) {
-        while (ang < 0.0) ang += 2.0 * kPi;
-        while (ang >= 2.0 * kPi) ang -= 2.0 * kPi;
-        return ang;
-    };
-    const double a0 = std::atan2(s.y - center.y, s.x - center.x);
-    const double am = std::atan2(m.y - center.y, m.x - center.x);
-    const double a1 = std::atan2(e.y - center.y, e.x - center.x);
-    const double dm = norm_ccw(am - a0);
-    const double d1 = norm_ccw(a1 - a0);
-    const double sweep = (dm <= d1) ? d1 : (d1 - 2.0 * kPi);
-    constexpr int kSteps = 16;
-    Vec2 prev = s;
-    for (int i = 1; i <= kSteps; ++i) {
-        const double ang = a0 + sweep * (static_cast<double>(i) / kSteps);
-        const Vec2 cur = (i == kSteps) ? e : Vec2{center.x + r * std::cos(ang), center.y + r * std::sin(ang)};
-        out.push_back({prev, cur, half_stroke, Shape::capsule(prev, cur, half_stroke).bbox()});
-        prev = cur;
-    }
-}
-
 void extract_edge_cuts(const KiCadPcb& pcb, std::vector<EdgeSegment>& edges,
                        std::vector<Vec2>& outline_poly) {
     edges.clear();
@@ -305,30 +271,8 @@ void extract_edge_cuts(const KiCadPcb& pcb, std::vector<EdgeSegment>& edges,
                     add_seg(poly[k], poly[(k + 1) % poly.size()], hs);
                 }
             }
-        } else if (h == "gr_arc") {
-            const auto* st = item.find("start");
-            const auto* md = item.find("mid");
-            const auto* en = item.find("end");
-            if (st && md && en && st->size() >= 3 && md->size() >= 3 && en->size() >= 3) {
-                append_arc_edges({st->number_at(1) * 1000.0, st->number_at(2) * 1000.0},
-                                 {md->number_at(1) * 1000.0, md->number_at(2) * 1000.0},
-                                 {en->number_at(1) * 1000.0, en->number_at(2) * 1000.0}, hs, edges);
-            }
-        } else if (h == "gr_circle") {
-            const auto* ct = item.find("center");
-            const auto* en = item.find("end");
-            if (ct && en && ct->size() >= 3 && en->size() >= 3) {
-                const Vec2 c{ct->number_at(1) * 1000.0, ct->number_at(2) * 1000.0};
-                const Vec2 e{en->number_at(1) * 1000.0, en->number_at(2) * 1000.0};
-                const double r = norm(e - c);
-                constexpr int kSteps = 32;
-                for (int i = 0; i < kSteps; ++i) {
-                    const double a0 = (2.0 * kPi * i) / kSteps;
-                    const double a1 = (2.0 * kPi * ((i + 1) % kSteps)) / kSteps;
-                    add_seg({c.x + r * std::cos(a0), c.y + r * std::sin(a0)},
-                            {c.x + r * std::cos(a1), c.y + r * std::sin(a1)}, hs);
-                }
-            }
+        } else if (h == "gr_arc" || h == "gr_circle") {
+            for (const auto& c : graphic_stroke_chords(item, 2.0 * hs)) add_seg(c.start_um, c.end_um, 0.5 * c.width_um);
         }
     }
 
@@ -400,6 +344,7 @@ struct TunerBoardContext {
     std::vector<std::string> copper_layers;
     std::map<std::string, int> layer_to_idx;
     std::vector<EdgeSegment> edge_segments;
+    std::vector<Box> edge_boxes;
     std::vector<Vec2> board_outline;
     bool has_outline = false;
 
@@ -424,6 +369,7 @@ struct TunerBoardContext {
             layer_to_idx[copper_layers[static_cast<std::size_t>(i)]] = i;
         }
         extract_edge_cuts(p, edge_segments, board_outline);
+        edge_boxes = detail::edge_blocks(edge_segments);
         has_outline = !board_outline.empty();
 
         for (const auto& fp : p.footprints) {
@@ -467,7 +413,7 @@ struct TunerBoardContext {
         for (const auto& z : p.zones) {
             if (z.is_keepout && z.outline_um.size() >= 3) {
                 KeepoutObstacle ko;
-                ko.shape = Shape::polygon(z.outline_um);
+                ko.shape = z.area();
                 ko.bbox = ko.shape.bbox();
                 for (const auto& l : z.layers) {
                     auto it = layer_to_idx.find(l);
@@ -502,16 +448,7 @@ struct TunerBoardContext {
             if (!point_in_polygon(a, board_outline) || !point_in_polygon(b, board_outline)) return false;
         }
         const double req_base = half_w + r.edge_clearance_um + r.static_margin_um;
-        const Box sbb = Shape::capsule(a, b, 0.0).bbox();
-        for (const auto& es : edge_segments) {
-            const double req = req_base + es.half_stroke_um;
-            if (sbb.x1 + req < es.bbox.x0 || sbb.x0 - req > es.bbox.x1 ||
-                sbb.y1 + req < es.bbox.y0 || sbb.y0 - req > es.bbox.y1) {
-                continue;
-            }
-            if (dist_segment_segment(a, b, es.a, es.b) + kEpsUm < req) return false;
-        }
-        return true;
+        return detail::segment_clears_edges(a, b, req_base, kEpsUm, edge_segments, edge_boxes);
     }
 
     bool segment_clear(int layer, Vec2 a, Vec2 b, double half_w, std::string_view net,

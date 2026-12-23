@@ -26,17 +26,25 @@
 #include "kr/tool_access_audit.hpp"
 #include "kr/assembly_variant.hpp"
 #include "kr/pick_and_place_audit.hpp"
+#include "kr/placement_intent.hpp"
 #include "kr/assembly_placement_audit.hpp"
 #include "kr/board.hpp"
+#include "kr/diff_channel_audit.hpp"
 #include "kr/commutation_loop.hpp"
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/fab_profile_audit.hpp"
 #include "kr/finding_witness.hpp"
+#include "kr/gate_loop.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/zone_signature.hpp"
+#include "kr/insulation.hpp"
 #include "kr/net_bounds.hpp"
+#include "kr/protection_audit.hpp"
 #include "kr/router.hpp"
+#include "kr/rule_coverage.hpp"
+#include "kr/semantic_silkscreen.hpp"
+#include "kr/sense_tap.hpp"
 #include "kr/vmin_signoff.hpp"
 
 namespace kr {
@@ -285,6 +293,8 @@ struct SiAuditOptions {
     bool model_solder_mask = false;
     // Override only the advisory limit. By default use return_via_max_distance_um.
     std::optional<double> reference_transition_max_distance_um;
+    // Plan item 193: gate-drive and switching-return loop audit contracts.
+    std::vector<GateLoopSpec> gate_loops;
 };
 
 struct ConnectorStitchMetric {
@@ -312,6 +322,7 @@ struct SiAuditReport {
     CheckStatus check_impedance = CheckStatus::Unavailable;
     CheckStatus check_reference_planes = CheckStatus::Unavailable;
     CheckStatus check_return_vias = CheckStatus::Unavailable;
+    CheckStatus check_gate_loops = CheckStatus::Unavailable;
 
     int audited_net_count = 0;
     int audited_segment_count = 0;
@@ -323,6 +334,8 @@ struct SiAuditReport {
     std::vector<ReturnViaFinding> return_via_findings;
     std::vector<ReferenceTransition> reference_transitions;
     std::optional<TwoLayerReturnPathMetrics> two_layer_return_path = std::nullopt;
+    std::vector<GateLoopAuditSummary> gate_loops;
+    std::vector<GateLoopHazard> gate_loop_hazards;
 };
 
 const char* transition_status_name(CheckStatus status);
@@ -347,6 +360,7 @@ enum class HygieneKind {
     MountingHoleClearance,
     SolderMaskHazard,
     SilkscreenHazard,
+    PourIntrusion,
 };
 
 const char* hygiene_kind_name(HygieneKind kind);
@@ -377,11 +391,12 @@ struct HygieneCounts {
     int mounting_hole_hazards = 0;
     int solder_mask_hazards = 0;
     int silkscreen_hazards = 0;
+    int pour_intrusions = 0;
 
     int total() const {
         return orphan_stubs + redundant_loops + acute_acid_traps + soft_sliver_joints +
                dangling_vias + long_off_grid_segments + awkward_pad_entries +
-               mounting_hole_hazards + solder_mask_hazards + silkscreen_hazards;
+               mounting_hole_hazards + solder_mask_hazards + silkscreen_hazards + pour_intrusions;
     }
 };
 
@@ -403,12 +418,38 @@ struct HygieneAuditOptions {
     double silkscreen_min_text_height_um = 800.0;  // 0.8 mm minimum readable silkscreen text height
     bool check_silkscreen_text_height = true;
     bool check_silkscreen_under_body = true;
+    std::vector<NetCurrentSpec> net_currents{};
+};
+
+struct PourCrossSection {
+    std::string from_pin{};
+    std::string to_pin{};
+    double current_a = 0;
+    std::optional<double> without_foreign_mm2{};
+    std::optional<double> with_foreign_mm2{};
+    std::string error{};
+};
+
+struct PourAudit {
+    std::size_t zone_index = 0;
+    std::string net{};
+    std::string layer{};
+    int intrusions = 0;
+    double length_inside_um = 0;
+    bool cut = false;
+    std::vector<std::string> offending_nets{};
+    std::vector<PourCrossSection> cross_sections{};
 };
 
 struct HygieneAuditReport {
     HygieneCounts counts;
     std::vector<HygieneFinding> findings;
+    std::vector<PourAudit> pours{};
 };
+
+// Run only the power pour check on a saved board.
+HygieneAuditReport audit_pour_intrusions(const KiCadPcb& pcb, const HygieneAuditOptions& options = {});
+std::string format_pour_audit_json(const std::vector<PourAudit>& pours);
 
 HygieneAuditReport audit_board_hygiene(const KiCadPcb& pcb,
                                        const KiCadDesignRules* rules = nullptr,
@@ -544,6 +585,9 @@ struct BoardVerdictInput {
     bool strict_escalation_exit = false;  // applies only after the native check passed
     FabRuleCheck rule_checks{};
     std::vector<std::string> checks_not_run;
+    int fab_limits_failed = 0;   // Findings against the limits of the selected fabrication profile.
+    int insulation_failed = 0;   // Domain pairs with a failed requirement.
+    int insulation_unknown = 0;  // Domain pairs without a result.
 };
 
 struct BoardVerdictReport {
@@ -564,37 +608,6 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input);
 // ---------------------------------------------------------------------------
 
 // The caller specifies the design limits. An empty request leaves the report unchanged.
-struct LoopContact {
-    std::string reference{};
-    std::string net{};
-};
-
-struct HotLoopIntent {
-    std::string name{};
-    std::vector<LoopContact> contacts{};  // Pad centres in current path order.
-    double max_area_mm2 = -1;  // A missing limit skips the check.
-};
-
-struct ChainIntent {
-    std::string name{};
-    std::vector<std::string> references{};  // Source, intermediate parts, load.
-    double max_detour_ratio = -1;
-};
-
-struct BlockIntent {
-    std::string name{};
-    std::vector<std::string> members{};
-    std::vector<std::string> foreign_parts{};
-};
-
-struct PlacementIntent {
-    std::vector<HotLoopIntent> hot_loops{};
-    std::vector<ChainIntent> chains{};
-    std::vector<std::pair<std::string, double>> crystal_min_edge_mm{};
-    std::vector<std::pair<std::string, double>> radio_max_edge_mm{};
-    std::vector<BlockIntent> blocks{};
-};
-
 struct PlacementMeasurement {
     std::string check{};
     std::string subject{};
@@ -646,17 +659,26 @@ struct BoardAuditOptions {
     CommutationLoopAuditOptions commutation_loops{};
     std::optional<BoardVerdictInput> verdict_input = std::nullopt;
     NetBoundsMap net_bounds{};
+    InsulationSpec insulation{};
     PlacementIntent placement_intent{};
     AssemblyPlacementAuditOptions assembly_placement{};
     double min_inside_radius_um = kDefaultMinInsideRadiusUm;
     FindingWitnessOptions witness_options{};
-    FabCapabilityProfile fab_profile{};
+    // Without a value, audit_board() selects the profile from the copper layer count. The report names the
+    // profile that the audit used (BoardAuditReport::fab_profile.profile.id).
+    std::optional<FabCapabilityProfile> fab_profile;
     std::vector<ZoneFamilySpec> zone_families{};
     std::vector<VminCaseSpec> vmin_signoff_cases{};
     std::optional<AssemblyVariantOptions> assembly_variant;
     std::optional<PickAndPlaceOptions> pick_and_place;
     std::optional<std::string> tool_access_json;
     const PartDataCache* vmin_part_cache = nullptr;
+    std::vector<SenseTapContract> sense_taps;
+    std::vector<DecouplingLoopSpec> decoupling_loops;
+    std::vector<DiffChannelSpec> channels{};
+    std::vector<ProtectionCheckSpec> protection_checks{};  // From the plan. Empty: no check.
+    SemanticSilkscreenOptions semantic_silkscreen{};
+    std::string raw_dru_text{};
 };
 
 struct BoardAuditReport {
@@ -665,11 +687,15 @@ struct BoardAuditReport {
     std::vector<StackupLayerImpedanceSummary> stackup_impedances;
     SiAuditReport si;
     HygieneAuditReport hygiene;
+    SemanticSilkscreenReport semantic_silkscreen;
     AntipadSliverAuditReport antipad_sliver;
     CommutationLoopAuditReport commutation_loops;
     std::vector<GateDecisionRecord> gate_history;
     std::optional<BoardVerdictReport> verdict;
     NetBoundsReport net_bounds;
+    InsulationReport insulation{};
+    std::vector<DiffChannelAuditReport> diff_channels;
+    std::vector<ProtectionCheckReport> protection_checks;
     PlacementAudit placement_intent;
     AssemblyPlacementAuditReport assembly_placement;
     InsideCornerReport inside_corners;
@@ -681,6 +707,8 @@ struct BoardAuditReport {
     std::optional<PickAndPlaceReport> pick_and_place;
     std::optional<ToolAccessReport> tool_access;
     std::vector<VminCaseSignoffResult> vmin_signoff;
+    SenseTapBoardAuditReport sense_tap_audit;
+    std::optional<RuleCoverageReport> rule_coverage{};
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,
@@ -696,9 +724,11 @@ ZoneComparisonReport audit_zone_conversion_parity(const KiCadPcb& before_pcb,
                                                   const ZoneComparisonOptions& options);
 
 // Deterministic, versioned JSON serialization (schema_version = 1).
+std::string format_semantic_silkscreen_json(const SemanticSilkscreenReport& ss);
 std::string format_board_audit_json(const BoardAuditReport& report);
 
 // Convert native copper arcs to chords for the read-only audits. Each chord keeps the arc UUID.
-std::vector<KiCadSegment> extract_routed_copper_arc_segments(const KiCadPcb& pcb);
+// Set enclose_copper for a clearance test. The width of each chord then includes the chord error.
+std::vector<KiCadSegment> extract_routed_copper_arc_segments(const KiCadPcb& pcb, bool enclose_copper = false);
 
 }  // namespace kr

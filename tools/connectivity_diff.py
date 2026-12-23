@@ -41,6 +41,7 @@ import session_copper as sc  # noqa: E402
 SCHEMA_VERSION = 1
 COORD_FRAME = "kicad_mm_y_down"
 EVIDENCE_STATUSES = ("proved_blocker", "ambiguous", "unobserved")
+HISTORICAL_DISPOSITIONS = ("recovered", "still_open", "unmatchable")
 
 _NEG_PHASE_RE = re.compile(r"^negotiate\s+(\d+)$")
 _DRC_ITEM_NET = re.compile(r"\[(.*)\]")
@@ -2327,6 +2328,184 @@ def explain_pad(diff_report, board, *, pad_id=None, uuid=None, label=None, net=N
         "board": board,
         "query": {"pad_id": pad_id, "uuid": uuid, "label": label, "net": norm_net},
         "matches": matches,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Historical physical-pad loss matching (Plan item 183)
+# ---------------------------------------------------------------------------
+
+def physical_pad_key(component, pin, x_mm, y_mm, net):
+    """Canonical physical pad key `(component, pin, x_mm, y_mm, net)`."""
+    return (
+        str(component),
+        str(pin),
+        _clean_zero(round(float(x_mm), 4)),
+        _clean_zero(round(float(y_mm), 4)),
+        _norm_net(net),
+    )
+
+
+def extract_historical_pad_splits(before_groups, after_groups, *, pad_metadata=None, preferred_detached=None):
+    """Decompose historical before/after pad groups into individual split connections.
+
+    Uses `connectivity_score.diff_pad_groups` so intra-net splits are recovered even when
+    the net's total open count stays flat or decreases.
+    """
+    meta = pad_metadata or {}
+    pref = set(preferred_detached or ())
+    all_ids = sorted(
+        {pid for g in (before_groups or ()) for pid in g}
+        | {pid for g in (after_groups or ()) for pid in g}
+    )
+    if not all_ids:
+        return []
+    b_norm = cs._normalize_groups(all_ids, before_groups)
+    a_norm = cs._normalize_groups(all_ids, after_groups)
+    gdiff = cs.diff_pad_groups(b_norm, a_norm)
+
+    def _label(pid):
+        info = meta.get(pid)
+        return str(info["ref_pin"]) if isinstance(info, dict) and info.get("ref_pin") else str(pid)
+
+    def _piece_anchor_key(piece):
+        labels = sorted(_label(pid) for pid in piece)
+        is_pref_detached = all((pid in pref or _label(pid) in pref) for pid in piece)
+        return (-len(piece), 1 if is_pref_detached else 0, labels[0], piece[0])
+
+    splits = []
+    for sg in gdiff["split_groups"]:
+        pieces = sorted(sg["split_into"], key=_piece_anchor_key)
+        anchor = list(pieces[0])
+        for piece in pieces[1:]:
+            detached = list(piece)
+            splits.append({
+                "anchor_pad_ids": anchor,
+                "anchor_labels": [_label(pid) for pid in anchor],
+                "detached_pad_ids": detached,
+                "detached_labels": [_label(pid) for pid in detached],
+                "baseline_group_pad_ids": list(sg["baseline_pad_ids"]),
+                "baseline_group_labels": [_label(pid) for pid in sg["baseline_pad_ids"]],
+                "splits_count": 1,
+            })
+    return splits
+
+
+def _parse_hits_json(raw):
+    if isinstance(raw, dict):
+        return {str(k): int(v) for k, v in raw.items()}
+    if not raw:
+        return {}
+    data = json.loads(raw)
+    return {str(k): int(v) for k, v in data.items()} if isinstance(data, dict) else {}
+
+
+def _parse_first_nets(raw):
+    if isinstance(raw, list):
+        return [str(x) for x in raw if x]
+    if not raw:
+        return []
+    data = json.loads(raw)
+    return [str(x) for x in data if x] if isinstance(data, list) else []
+
+
+def classify_historical_pad_loss(
+    board,
+    net,
+    *,
+    current_open_rows,
+    historical_pads=None,
+    baseline_group_pads=None,
+    interference_by_edge=None,
+    unmatchable_reason=None,
+):
+    """Classify one historical pad-level loss against the current open-connection ledger.
+
+    Returns a dict with `disposition` in `("recovered", "still_open", "unmatchable")`,
+    exact matched ledger edges, Item 127 cause/access classes, and local blocker nets.
+    """
+    norm_net = _norm_net(net)
+    rows = [
+        r for r in (current_open_rows or ())
+        if str(r.get("board", board)) == str(board) and _norm_net(r.get("net") or "") == norm_net
+    ]
+    if unmatchable_reason or not historical_pads:
+        return {
+            "disposition": "unmatchable",
+            "reason": str(unmatchable_reason or "historical_pad_identity_missing"),
+            "matched_edges": [],
+            "matched_pads": [],
+            "item127_causes": [],
+            "item127_access": [],
+            "blockers": {},
+            "first_nets": [],
+        }
+
+    if not rows:
+        return {
+            "disposition": "recovered",
+            "reason": "net_complete_in_current_ledger",
+            "matched_edges": [],
+            "matched_pads": [],
+            "item127_causes": [],
+            "item127_access": [],
+            "blockers": {},
+            "first_nets": [],
+        }
+
+    target_set = {str(p) for p in historical_pads}
+    pair_set = {str(p) for p in (baseline_group_pads or ())}
+    matched = []
+    for row in rows:
+        rpad = str(row.get("pad") or "")
+        if rpad in target_set:
+            matched.append(row)
+        elif len(pair_set) == 2 and rpad in pair_set:
+            matched.append(row)
+
+    if not matched:
+        return {
+            "disposition": "recovered",
+            "reason": "detached_pad_not_open_in_current_ledger",
+            "matched_edges": [],
+            "matched_pads": [],
+            "item127_causes": [],
+            "item127_access": [],
+            "blockers": {},
+            "first_nets": [],
+        }
+
+    inter_map = interference_by_edge or {}
+    blocker_hits = Counter()
+    first_nets = set()
+    edges = []
+    matched_pads = []
+    causes = []
+    accesses = []
+    for row in matched:
+        edge = str(row.get("edge") or "")
+        edges.append(edge)
+        matched_pads.append(str(row.get("pad") or ""))
+        if row.get("cause"):
+            causes.append(str(row["cause"]))
+        if row.get("access"):
+            accesses.append(str(row["access"]))
+        inter = inter_map.get((str(board), edge))
+        if inter:
+            for bnet, cnt in _parse_hits_json(inter.get("hits")).items():
+                blocker_hits[bnet] += cnt
+            for fnet in _parse_first_nets(inter.get("first_nets")):
+                first_nets.add(fnet)
+
+    return {
+        "disposition": "still_open",
+        "reason": "matched_in_current_ledger",
+        "matched_edges": edges,
+        "matched_pads": matched_pads,
+        "item127_causes": sorted(set(causes)),
+        "item127_access": sorted(set(accesses)),
+        "blockers": dict(sorted(blocker_hits.items())),
+        "first_nets": sorted(first_nets),
     }
 
 

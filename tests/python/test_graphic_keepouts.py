@@ -153,6 +153,7 @@ class _Pad:
     def GetNetname(self): return self._net
     def GetNetCode(self): return self._code
     def GetLocalClearance(self): return None
+    def HasHole(self): return False
 
 
 class _Footprint:
@@ -224,6 +225,7 @@ class _Board:
             "m_MinClearance": copper_clearance,
             "GetSmallestClearanceValue": lambda self: copper_clearance,
             "m_SolderMaskExpansion": mask_exp,
+            "m_HoleClearance": 250000,
             "m_TentViasFront": True, "m_TentViasBack": True,
             "m_SolderMaskMinWidth": 0,
             "m_SolderMaskToCopperClearance": mask_to_cu,

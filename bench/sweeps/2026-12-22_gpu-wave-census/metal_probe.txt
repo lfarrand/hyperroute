@@ -1,0 +1,14 @@
+name Apple M5 Max
+architecture applegpu_g17s
+hasUnifiedMemory true
+maxBufferLength_GiB 80.63999938964844
+recommendedMaxWorkingSetSize_GiB 107.52000427246094
+maxThreadsPerThreadgroup 1024 1024 1024
+supportsRaytracing true
+supportsFunctionPointers true
+supportsRaytracingFromRender true
+rasterOrderGroups true
+programmableSamplePositions true
+sparseTileSizeInBytes 16384
+metal3 true apple9 true
+metal4 true

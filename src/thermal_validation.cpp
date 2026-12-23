@@ -291,6 +291,8 @@ bool parse_board_fixture(const JsonValue& root, ThermalValidationCaseSpec& spec,
         return false;
     }
     spec.options.surface_loss = nsl;
+    // Keep the relative heat imbalance below 1e-9 on the validation grids.
+    spec.options.pcg_rtol = 1e-12;
 
     // Solver options
     const JsonValue* slv = find_key(root, "solver");
@@ -1039,18 +1041,18 @@ ThermalValidationSummary recorded_thermal_validation_summary() {
     // These values match the four decimal places in
     // bench/sweeps/2026-12-20_item155-thermal-validation/results.json.
     s.measured_boards = {
-        {"eveloy_so8_jesd51_3_1s0p", "Eveloy (2003) Table 3.19, p. 86", 1, -20.8241, 20.8241, 20.8241, -20.8241, "U1"},
-        {"eveloy_so8_jesd51_7_2s2p", "Eveloy (2003) Table 3.19, p. 86", 1, -10.6631, 10.6631, 10.6631, -10.6631, "U1"},
-        {"eveloy_stage1_pqfp160_h", "Eveloy (2003) Table 3.2, p. 46", 1, 4.0455, 4.0455, 4.0455, 4.0455, "H"},
-        {"eveloy_stage3_15pqfp_array", "Eveloy (2003) Table 3.4, p. 47", 15, 3.6487, 5.4647, 7.3433, 14.3933, "M"},
+        {"eveloy_so8_jesd51_3_1s0p", "Eveloy (2003) Table 3.19, p. 86", 1, -17.7222, 17.7222, 17.7222, -17.7222, "U1"},
+        {"eveloy_so8_jesd51_7_2s2p", "Eveloy (2003) Table 3.19, p. 86", 1, -10.6582, 10.6582, 10.6582, -10.6582, "U1"},
+        {"eveloy_stage1_pqfp160_h", "Eveloy (2003) Table 3.2, p. 46", 1, 6.3455, 6.3455, 6.3455, 6.3455, "H"},
+        {"eveloy_stage3_15pqfp_array", "Eveloy (2003) Table 3.4, p. 47", 15, 5.9281, 6.6753, 8.7134, 16.6314, "M"},
     };
     s.jedec_plausibility_boards = {
-        {"jedec_jesd51_7_drv8833_pwp16", "TI DRV8833 SLVSAR1E Table 6.4, p. 5", -5.1420},
-        {"jedec_jesd51_7_drv8833_rty16", "TI DRV8833 SLVSAR1E Table 6.4, p. 5", -0.1408},
-        {"jedec_jesd51_7_drv8833_pw16", "TI DRV8833 SLVSAR1E Table 6.4, p. 5", -23.7906},
-        {"jedec_jesd51_7_tps5430_dda8", "TI TPS5430 SLVS632L Sec. 5.4, pp. 4-5", -5.6983},
-        {"jedec_jesd51_7_opa170_d8", "TI OPA170 SBOS557E Sec. 7.4, p. 8", -26.0372},
-        {"jedec_jesd51_7_opa170_dbv5", "TI OPA170 SBOS557E Sec. 7.4, p. 8", -103.1255},
+        {"jedec_jesd51_7_drv8833_pwp16", "TI DRV8833 SLVSAR1E Table 6.4, p. 5", -5.1343},
+        {"jedec_jesd51_7_drv8833_rty16", "TI DRV8833 SLVSAR1E Table 6.4, p. 5", -0.1307},
+        {"jedec_jesd51_7_drv8833_pw16", "TI DRV8833 SLVSAR1E Table 6.4, p. 5", -23.7841},
+        {"jedec_jesd51_7_tps5430_dda8", "TI TPS5430 SLVS632L Sec. 5.4, pp. 4-5", -5.6906},
+        {"jedec_jesd51_7_opa170_d8", "TI OPA170 SBOS557E Sec. 7.4, p. 8", -26.0282},
+        {"jedec_jesd51_7_opa170_dbv5", "TI OPA170 SBOS557E Sec. 7.4, p. 8", -103.1069},
     };
     return s;
 }

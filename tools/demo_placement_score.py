@@ -370,8 +370,13 @@ def extract_courtyard_boxes(pcb_text):
             lx, ly = pat.float_at(1), pat.float_at(2)
             rx, ry = pe.kicad_rotate_point(lx, ly, frot)
             px, py = fx + rx, fy + ry
-            hx = 0.5 * max(psz.float_at(1, 0.4), 0.1)
-            hy = 0.5 * max(psz.float_at(2, 0.4), 0.1)
+            # A saved pad angle includes the footprint angle. Turn the pad size with it.
+            pad_angle = math.radians(pat.float_at(3, 0.0) if len(pat.items) >= 4 else 0.0)
+            c, s = abs(math.cos(pad_angle)), abs(math.sin(pad_angle))
+            half_w = 0.5 * max(psz.float_at(1, 0.4), 0.1)
+            half_h = 0.5 * max(psz.float_at(2, 0.4), 0.1)
+            hx = c * half_w + s * half_h
+            hy = s * half_w + c * half_h
             pad_xs.extend([px - hx, px + hx])
             pad_ys.extend([py - hy, py + hy])
         if pad_xs and pad_ys:
@@ -807,7 +812,6 @@ def route_candidate_identical_rules(
     route_timeout=300,
 ):
     """Route a `.kicad_pcb` via zero-SWIG `kicad_roundtrip.run` with real KiCad 10.0.9 DRC & refill."""
-    rt.set_no_swig(True)
     has_zones = bool(re.search(r"\(zone\s", pcb_text))
     with tempfile.TemporaryDirectory(prefix="hr_item178_route_") as tmp:
         in_pcb = os.path.join(tmp, f"{board_name}.kicad_pcb")
@@ -824,6 +828,7 @@ def route_candidate_identical_rules(
             keep_pours=False,
             route_timeout=route_timeout,
             refill=has_zones,
+            reader=rt.BoardReader(True),
         )
     sc = row.get("score") or {}
     cu = row.get("copper") or {}

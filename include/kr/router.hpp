@@ -20,16 +20,21 @@
 
 #include "kr/board.hpp"
 #include "kr/bus_guidance.hpp"
+#include "kr/gate_loop.hpp"
+#include "kr/gpu_capability.hpp"
 #include "kr/current_sizing.hpp"
 #include "kr/dru_rules.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/escape_lanes.hpp"
+#include "kr/widen_kept.hpp"
+#include "kr/sense_tap.hpp"
 #include "kr/unrouted_explain.hpp"
 
 namespace kr {
 
 struct InitialSessionStats;
 class LiveViewServer;
+struct WaveCapture;
 
 // Progress report, delivered through RouterOptions::progress.
 struct Progress {
@@ -88,6 +93,13 @@ struct ConvergenceOptions {
         return conflict_order || endgame_handoff > 0 || tail_partial > 0 || big_partial > 0 || two_phase || history_spread ||
                history_decay || soft_margin;
     }
+};
+
+// Plan item 207 (decision 46): how a search chooses its path.
+enum class SearchContract {
+    Off,       // the path follows from the order of the heap
+    Index,     // least integer cost; of equal offers, the one from the smaller cell index
+    Straight,  // least integer cost; of equal offers, first the one without a bend
 };
 
 struct RouterOptions {
@@ -191,6 +203,7 @@ struct RouterOptions {
     bool repair_bar_locked = false;
     // The optional serial pass accepts only complete, certified assignments.
     bool conflict_repair = false;
+    bool shove = false;  // Try short lateral moves with the remaining repair budget.
     // Escape planner: before routing, give every pin of a fine-pitch part (one whose pins are
     // too close for a track to pass between) a reserved stub and via, alternately outward and
     // inward; kept only where a connection uses it. Default on (Step C9, plan item 15);
@@ -211,7 +224,11 @@ struct RouterOptions {
     // graph (0 = default kCorridorMinCells). Lets synthetic unit tests exercise global routing
     // on small grids without slowing down coverage builds.
     std::size_t global_min_cells = 0;
+    bool detour_retry = false;  // retry flagged routes after verification
+    double detour_ratio = 3.0;
+    int detour_vias = 2;
     bool cleanup = true;              // after routing, reroute nets with vias to remove the ones not needed
+    bool route_tidy = false;          // plan item 139: opt-in transactional post-route tidy passes behind ImprovementGate
     // Plan item 87 (Step C12): opt-in post-negotiation soft high-via-cost renegotiation
     // (2.5x via cost, falling back to 1.6x on non-improvement), mid-negotiation solo-unroutable
     // pruning with rip-up cascade capping, and mid-negotiation bad-pass explosion rollback.
@@ -232,6 +249,8 @@ struct RouterOptions {
     // Remove these nets' existing copper and route them afresh (routed even when only_nets or
     // only_parts leave them out).
     std::vector<std::string> reroute_nets;
+    // Limit reroute_nets to unlocked pieces strictly inside this rectangle (DSN micrometres).
+    std::optional<Box> reroute_box;
     // Remove existing copper of the nets being routed that no longer reaches a pad (see
     // RouteResult::removed_copper).
     bool drop_dangling = false;
@@ -247,6 +266,7 @@ struct RouterOptions {
     // batch and its expansions. tools/ready_set.py reads them to say how many nets could run at
     // once under another rule of scheduling. Changes no route.
     bool profile_nets = false;
+    bool stage_hashes = false;  // Record copper and live airlines at each completed stage.
     // Plan item 12: record each negotiation pass's search corridors (padded by the net's
     // clearance margin) and compute the 8-worker disjoint-corridor expansion and speed-up
     // bounds (PhaseProfile::corridors). Changes no route; off by default.
@@ -290,6 +310,15 @@ struct RouterOptions {
     // cache; off by default, changes routes relative to serial A* when triggered, and stays
     // byte-identical across any thread count (1t == 4t == 8t == 16t == 32t).
     bool parallel_astar = false;
+    // Plan item 207: with a rule, the path of each search depends on the costs and the rule only,
+    // and each limit on expansions is a limit on cost. Then parallel_astar does nothing, and the
+    // heuristic weights are 1. Off by default: the routes are different.
+    SearchContract search_contract = SearchContract::Off;
+    // Tests only (no command-line option): with search_contract, expand cells of equal bound in
+    // the opposite order.
+    bool contract_reverse_heap = false;
+    // Tests only (no command-line option): with search_contract, use no lower bound (Dijkstra).
+    bool contract_no_bound = false;
     // Profiling: count the legality tests of the A* loop that a cost test placed before them
     // would skip (WorkProfile::legality). Changes no route; off by default because the count
     // itself costs a few loads per neighbour.
@@ -381,6 +410,8 @@ struct RouterOptions {
     int live_port = 0;
     LiveViewServer* live_view = nullptr;             // optional externally-owned live viewer bridge
     const LiveViewServer* live_stop_source = nullptr;  // internal: shared pass-boundary stop signal (portfolio)
+    // Plan item 209: record one wave of wide-batch negotiation (kr/wave_replay.hpp). Changes no route.
+    WaveCapture* wave_capture = nullptr;
     // Plan item 81 (Step MC9): opt-in fixed-tree Region-Based Net Decomposition (RND) with
     // exact-clearance portals guiding coarse global corridors and disjoint regional endgame waves.
     // Off by default so default routing stays 100% byte-identical.
@@ -419,6 +450,22 @@ struct RouterOptions {
     std::vector<KeepAwayRule> keep_away_rules;               // symmetric pairwise hard/soft keep-away rules
     std::vector<std::string> no_neckdown_classes;            // net-class globs forbidden from neckdown/narrowing
     EscalationPolicy escalation;                             // StrictSizes (default) vs Disclosed fab-tier ladder
+    // Plan item 118: opt-in checked in-place width repair of kept and routed segments (--widen-kept NET=UM).
+    // Empty by default so default routing stays byte-identical.
+    std::vector<WidenKeptTarget> widen_kept;
+    // Plan item 194: physical Kelvin sense-tap and switching quiet-zone contracts.
+    // Empty by default so default routing stays 100% bit-identical ([golden]).
+    std::vector<SenseTapContract> sense_taps;
+    // Plan item 193: opt-in asymmetric gate-drive and switching-return loop corridors.
+    // Empty by default so default routing stays byte-identical ([golden]).
+    std::vector<GateLoopSpec> gate_loops;
+    // Plan item 131: opt-in deterministic per-bus lane-order alternatives tried within an
+    // expansion budget, keeping the best by fixed ranking. Off by default (byte-identical).
+    bool bus_lane_orders = false;
+    bool bus_lane_order_override_active = false;
+    BusLaneOrder bus_lane_order = BusLaneOrder::Default;
+    bool bus_serial_pass0 = false;
+    long long pass_expansions_budget = 0;
 };
 
 struct RoutedWire {
@@ -874,6 +921,9 @@ struct WorkProfile {
     // neighbour, by kind, and how many of each a cost test placed first would have skipped
     // (the neighbour was already reached at no greater cost than this move can give it, even
     // with no congestion on it). All zero when the option is off. Deterministic.
+    // Plan item 207, with a search contract: the cells that the searches and their lower bounds
+    // expanded. The other expansion counts then hold charges, which follow from the costs.
+    long long contract_nodes = 0;
     LegalityCounts legality;
     TargetFailureCounts target_failures;  // RouterOptions::count_target_failures (plan item 33, count 2)
     SelfCheck self_check;  // The CLI reports this data only with --self-check.
@@ -978,6 +1028,31 @@ struct PortfolioReport {
 // shorter total track length (quantized to 1 um / 1e-3 mm) -> lower attempt index.
 bool portfolio_better(const PortfolioAttemptReport& a, const PortfolioAttemptReport& b);
 
+// Plan item 131: one candidate lane-order attempt and summary report.
+struct BusLaneOrderAttemptReport {
+    int index = 0;
+    std::string label;
+    int routed = 0;
+    int connections = 0;
+    int violations = 0;
+    int vias = 0;
+    double track_mm = 0.0;
+    long long expansions = 0;
+    bool budget_stopped = false;
+};
+
+struct BusLaneOrderReport {
+    bool enabled = false;
+    int clusters = 0;
+    int winner_index = 0;
+    std::string winner_label;
+    long long budget_per_order = 0;
+    std::vector<BusLaneOrderAttemptReport> attempts;
+};
+
+// Strict deterministic total order for bus lane-order candidates.
+bool bus_lane_order_better(const BusLaneOrderAttemptReport& a, const BusLaneOrderAttemptReport& b);
+
 struct ConflictRepairStats {
     int probes = 0;
     int zones = 0;
@@ -991,7 +1066,23 @@ struct ConflictRepairStats {
     bool operator==(const ConflictRepairStats&) const = default;
 };
 
+struct ShoveStats {
+    int attempts = 0;
+    int verified_recoveries = 0;
+    int rollbacks = 0;
+    long long expansions = 0;
+    bool operator==(const ShoveStats&) const = default;
+};
+
+struct RouteStageHash {
+    std::string stage;
+    int pass = 0;
+    unsigned long long copper = 0;
+    unsigned long long airlines = 0;
+};
+
 struct RouteResult {
+    std::vector<RouteStageHash> stage_hashes;
     std::vector<NetRoute> nets;   // parallel to Board::nets
     double grid_um = 0;
     int grid_nx = 0, grid_ny = 0;
@@ -1045,6 +1136,7 @@ struct RouteResult {
     WorkProfile work;
     LargePagesReport large_pages;
     ScratchTilesReport scratch_tiles;
+    gpu::Report gpu;                        // plan item 210: the device and the variant that ran
     CopperAudit audit;
     PortfolioReport portfolio;
     PowerPlanePlanReport power_planes;
@@ -1057,6 +1149,7 @@ struct RouteResult {
     int pruned_unroutable_nets = 0;
     int pass_rollbacks = 0;
     ConflictRepairStats conflict_repair;
+    ShoveStats shove;
     EscapeLaneReport escape_lanes;
     std::vector<std::string> notes;
     // Plan item 66 (PR 2): deterministic counts of surviving routed partial-span, micro, and via-in-pad vias.
@@ -1073,6 +1166,12 @@ struct RouteResult {
     std::vector<std::string> escalated_nets;
     std::string escalation_report_json;
     int kelvin_violations = 0;
+    WidenKeptReport widen_kept;
+    // Plan item 194: physical Kelvin sense-tap and quiet-zone violation counts.
+    int sense_tap_violations = 0;
+    int quiet_zone_violations = 0;
+    // Plan item 139: optional transactional post-route tidy JSON report (empty when --route-tidy is off).
+    std::string route_tidy_report_json;
     // Plan item 115: wide power-net fallback retry telemetry.
     struct PowerWidthFallbackEntry {
         std::string net_name;
@@ -1093,7 +1192,24 @@ struct RouteResult {
         std::vector<std::string> narrow_nets;
     };
     PowerWidthFallbackReport power_width_fallback;
+    // Plan item 193: count of gate-loop drive/gate nets guided in bounded return corridors.
+    int gate_loops_guided = 0;
+    // Plan item 131: opt-in per-bus lane-order alternatives report and pass-budget flag.
+    BusLaneOrderReport bus_lane_orders;
+    bool pass_budget_stopped = false;
 };
+
+// One edge of the pad-centre minimum spanning tree. Indices refer to Net::pads.
+struct ConnectionDetour {
+    int from = 0, to = 0;
+    double airline_mm = 0;
+    std::optional<double> routed_mm, ratio;
+    std::optional<int> vias;
+    bool flagged = false;
+};
+
+std::vector<ConnectionDetour> connection_detours(const Board& board, const RouteResult& result,
+                                               int net, const RouterOptions& opt);
 
 // Route `board` with `opt`. `opt.initial_session` must be empty here (apply it to `board`
 // via apply_initial_session() or use route_board_with_session() so the augmented Board is

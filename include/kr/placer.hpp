@@ -21,7 +21,9 @@
 #include <string_view>
 #include <vector>
 
+#include "kr/channel_arrays.hpp"
 #include "kr/geometry.hpp"
+#include "kr/placement_intent.hpp"
 
 namespace kr {
 
@@ -110,6 +112,7 @@ struct PlacerPart {
     std::string value;
     Box local_body_um;  // Use the courtyard if there is no fabrication outline.
     Box local_copper_um;  // Use the pin disks if there are no pad dimensions.
+    bool copper_bounds_complete = true;
 };
 
 struct PlacerNet {
@@ -123,6 +126,7 @@ struct PlacerKeepout {
     PlacerKeepoutKind kind = PlacerKeepoutKind::FootprintForbid;
     PlacerSidePreference side = PlacerSidePreference::Any;
     std::vector<Vec2> polygon_um;  // If >= 3 points, polygon is used; otherwise box_um is used.
+    std::vector<std::vector<Vec2>> cutouts_um;  // A part that is in one of these does not collide.
     Box box_um{0.0, 0.0, 0.0, 0.0};
 
     static PlacerKeepout from_box(std::string keepout_name, const Box& box,
@@ -137,6 +141,7 @@ struct PlacerBoard {
     std::vector<PlacerKeepout> keepouts;
     std::vector<PlacerPart> parts;
     std::vector<PlacerNet> nets;
+    bool place_connectors = true;  // Layout reuse has its own pose policy.
 
     Box outline_bbox() const;
     bool has_valid_outline() const;
@@ -171,6 +176,7 @@ struct PlacerOptions {
     bool require_courtyard_in_outline = true;
     bool try_blocker_relocation = true;
     int max_blocker_relocations = 16;
+    double copper_to_edge_um = 500.0;
 
     // Opt-in per-side board utilization gate (62% warn, 95% refuse; Plan item 115).
     bool enable_utilization_gate = false;
@@ -181,6 +187,9 @@ struct PlacerOptions {
     bool check_opposite_side_pth_overlap = false;
     double opposite_side_pth_margin_um = 400.0;
     std::vector<std::pair<std::string, std::string>> allowed_opposite_side_overlaps;
+
+    // Optional override for every FloorplanChannelArray::mode (plan item 195).
+    std::optional<ChannelArrayMode> channel_array_mode_override;
 };
 
 // --- Declarative functional-block floorplan schema (schema_version = 1) ---
@@ -229,6 +238,12 @@ struct FloorplanAdjacency {
     double max_distance_um = 0.0;
 };
 
+struct FloorplanConnector {
+    std::string ref;
+    std::string edge;  // right, top, left, bottom, or none to disable automatic placement
+    std::optional<int> angle_deg;
+};
+
 struct FloorplanPartRule {
     std::string ref;
     std::optional<Vec2> fixed_point_um;
@@ -245,11 +260,56 @@ struct FloorplanSpec {
     std::vector<FloorplanBlock> blocks;
     std::vector<FloorplanKeepAway> keep_away;
     std::vector<FloorplanAdjacency> adjacency;
+    std::vector<FloorplanConnector> connectors;
     std::vector<FloorplanPartRule> part_rules;
+    std::vector<FloorplanChannelArray> channel_arrays;
+    PlacementIntent intent{};  // Checked on the placed board. The placer does not use it.
 
     bool empty() const {
-        return blocks.empty() && keep_away.empty() && adjacency.empty() && part_rules.empty();
+        return blocks.empty() && keep_away.empty() && adjacency.empty() &&
+               connectors.empty() && part_rules.empty() && channel_arrays.empty() && intent.empty();
     }
+};
+
+// True if one of the references, globs, sheets or groups of the block selects the part.
+bool floorplan_block_selects(const FloorplanBlock& block, const std::string& ref,
+                             const std::string& sheet_name,
+                             const std::vector<std::string>& group_names);
+
+// The state of one rule of a floorplan file on a placed board (plan item 346).
+// This is not a legality result: a legal placement can break a rule.
+enum class FloorplanRuleState {
+    Met,
+    NotMet,
+    NotChecked,
+};
+
+const char* floorplan_rule_state_name(FloorplanRuleState state);
+
+struct FloorplanRuleResult {
+    std::string rule;     // path in the file, for example "part_rules[0].max_distance_mm"
+    std::string check;
+    std::string subject;
+    bool hard = false;    // A hard rule that is not met makes the run fail.
+    FloorplanRuleState state = FloorplanRuleState::NotChecked;
+    std::optional<double> measured;
+    std::optional<double> limit;
+    std::string comparison = "<=";
+    std::string unit = "mm";
+    std::vector<std::string> parts;  // the parts that break the rule, sorted
+    std::string reason;              // set unless the rule is met
+};
+
+struct FloorplanRuleReport {
+    std::vector<FloorplanRuleResult> rules;
+
+    int count(FloorplanRuleState state) const;
+    int count_hard(FloorplanRuleState state) const;
+    // Each hard rule is met. A hard rule without a result is not a pass.
+    bool ok() const { return !hard_rule_broken() && count_hard(FloorplanRuleState::NotChecked) == 0; }
+    // A hard rule is not met. Only this makes a placement run fail: a rule without a result does not.
+    bool hard_rule_broken() const { return count_hard(FloorplanRuleState::NotMet) > 0; }
+    std::string to_json() const;
 };
 
 struct FloorplanDiagnostic {
@@ -319,6 +379,7 @@ struct PlacerLegalityReport {
     int courtyard_overlap_count = 0;
     int locked_part_moved_count = 0;
     int clearance_violation_count = 0;
+    double courtyard_overlap_area_um2 = 0.0;  // Sum over the pairs. Margins do not count.
     std::vector<PlacerViolation> violations;
 };
 
@@ -388,6 +449,22 @@ struct PlacerCandidateSummary {
     PlacerRouteScore route_score;
 };
 
+struct PlacerUnplacedPart {
+    std::string ref;
+    std::string reason;
+};
+
+struct ConnectorPlacement {
+    std::string ref;
+    std::string edge;
+    std::string reason;
+    std::string rotation_reason;
+    double angle_deg = 0.0;
+    double gap_um = 0.0;
+};
+
+std::string connector_placements_json(const std::vector<ConnectorPlacement>& decisions);
+
 struct PlacerReport {
     int schema_version = kPlacerReportSchemaVersion;
     bool ok = true;
@@ -398,6 +475,8 @@ struct PlacerReport {
     int movable_parts = 0;
     int placed_parts = 0;
     std::vector<std::string> unplaced_parts;
+    std::vector<PlacerUnplacedPart> no_legal_position;  // the reason for each unplaced part
+    std::string legalizer_pass;  // "nearest", "exact" or "repack"; empty if no part can move
 
     double initial_weighted_hpwl_um = 0.0;
     double final_weighted_hpwl_um = 0.0;
@@ -419,9 +498,15 @@ struct PlacerReport {
     PlacerLegalityReport legality;
     std::vector<PlacerBlockReport> blocks;
     std::vector<PlacerKeepAwayReport> keep_away;
+    // The rules of the user on the written board. The caller of place_board() fills this,
+    // because the check needs the board file. Empty without a floorplan.
+    FloorplanRuleReport floorplan_rules;
+    std::vector<ConnectorPlacement> connectors;
     std::vector<PlacerCandidateSummary> candidates;
     std::vector<PlacerBusCrossings> bus_airline_crossings;
     std::vector<PlacerBusSwap> bus_swap_eco;
+    std::vector<ChannelArrayReport> channel_arrays;
+    std::optional<ChannelArrayComparisonReport> channel_array_comparison;
 
     std::string to_json() const;
 };
@@ -447,8 +532,10 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
                           std::string* error = nullptr, PlacementPairCounts* counts = nullptr);
 
 // Stage 2: Deterministic hard-constraint legalizer with minimum-displacement search and
-// bounded movable-blocker relocation. Unplaceable parts retain their staged input pose
-// and are listed in `unplaced_parts`.
+// bounded movable-blocker relocation. If a part has no slot, a second pass solves for the
+// exact free positions and a third pass packs the movable parts again. The pass that places
+// the most parts wins, and the first pass wins a tie. Unplaceable parts retain their staged
+// input pose and are listed in `unplaced_parts`.
 bool legalize_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
                         const PlacerOptions& options,
                         const PlacerBoard& staged_reference,

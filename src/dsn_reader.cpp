@@ -892,6 +892,7 @@ private:
                 }
             }
         }
+        std::vector<int> pad_in_net(board_.pads.size(), -1);
         for (const SNode* n : nets) {
             Net net;
             net.name = n->atom_at(1);
@@ -920,6 +921,10 @@ private:
                         // The alias resolves even if every matching copy is assigned explicitly.
                         if (!match.exact && explicitly_named[match.pad]) continue;
                         const int p = match.pad;
+                        // Keep each physical pad once per net, while preserving distinct physical
+                        // pads that share a printed pin number.
+                        if (pad_in_net[p] == idx) continue;
+                        pad_in_net[p] = idx;
                         if (board_.pads[p].net >= 0 && board_.pads[p].net != idx) {
                             loss(InputFact::Nets, ref, "Conflicting net assignments");
                             board_.warnings.push_back("pin " + ref + " is listed in more than one net");
@@ -1003,6 +1008,11 @@ private:
     }
 
     void read_wiring(const SNode& w) {
+        auto locked = [](const SNode& item) {
+            const SNode* type = item.find("type");
+            return type && type->size() > 1 && !type->items[1].is_list &&
+                   (type->items[1].atom == "protect" || type->items[1].atom == "fix");
+        };
         for (const auto& item : w.items)
             if (item.is_list && item.head() != "wire" && item.head() != "via")
                 loss(InputFact::Geometry, item.head(), "Unsupported wiring record");
@@ -1019,6 +1029,7 @@ private:
                 }
                 FixedWire fw;
                 fw.net = net;
+                fw.locked = locked(*wire);
                 fw.layer = board_.layer_index(item.atom_at(1));
                 fw.width = length(item, 2);
                 fw.pts = coords(item, 3);
@@ -1033,6 +1044,7 @@ private:
         }
         for (const SNode* via : w.find_all("via")) {
             FixedVia fv;
+            fv.locked = locked(*via);
             fv.padstack = via_index(via->atom_at(1));
             fv.pos = {num(*via, 2), num(*via, 3)};
             fv.net = copper_net(*via);

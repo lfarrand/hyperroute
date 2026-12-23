@@ -178,7 +178,7 @@ TEST_CASE("ThermalValidation: primary-source fixtures load with complete provena
         CHECK(c.ny > 0);
         CHECK(c.surface_rounds > 0);
         CHECK(c.surface_residual_c <= 1e-6);
-        CHECK(c.energy_balance_rel_err < 1e-4);
+        CHECK(c.energy_balance_rel_err < 1e-9);
         CHECK(!c.probes.empty());
     }
 
@@ -436,7 +436,8 @@ TEST_CASE("ThermalValidation: 1t equals 4t byte-identical loop output with packa
 
     kr::PlaceRouteLoopOptions opt;
     opt.placement_mode = kr::PlacementMode::Missing;
-    opt.max_rounds = 2;
+    // The second route can still have a GND bottleneck. Permit one more width correction.
+    opt.max_rounds = 3;
     opt.net_currents.push_back({"+5V", 0.5, 10.0, 25.0, "", ""});
     kr::ThermalPartSpec r1;
     r1.ref = "R1";
@@ -453,6 +454,10 @@ TEST_CASE("ThermalValidation: 1t equals 4t byte-identical loop output with packa
 
     const kr::PlaceRouteLoopResult res1 = kr::run_place_route_verify_loop_from_text(pcb_text, opt);
     REQUIRE(res1.verdict == kr::LoopVerdict::Converged);
+
+    REQUIRE_FALSE(res1.rounds.empty());
+    CHECK(res1.rounds.back().copper_checks.all_passed);
+    CHECK(res1.final_thermal_dc.assumptions.total_thermal_sheets == 5);
 
     kr::PlaceRouteLoopOptions opt4 = opt;
     opt4.threads = 4;

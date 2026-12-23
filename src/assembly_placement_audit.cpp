@@ -439,7 +439,7 @@ AssemblyPlacementAuditReport audit_assembly_placement(
                 copper_zones.push_back({zone.net_name, zone.connect_pads_mode, poly.layer, std::move(sh), bb});
             }
         } else if (zone.outline_um.size() >= 3) {
-            Shape base_shape = Shape::polygon(zone.outline_um);
+            Shape base_shape = zone.area();
             Box bb = base_shape.bbox();
             for (const auto& layer : expand_zone_layers_for_audit(pcb, zone.layers)) {
                 copper_zones.push_back({zone.net_name, zone.connect_pads_mode, layer, base_shape, bb});

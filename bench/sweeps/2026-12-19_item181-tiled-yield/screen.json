@@ -1,0 +1,100 @@
+{
+  "source": "S14 7e99333f, KiCad 10.0.8, synthetic tiled video",
+  "scope": "Sequential only. Inclusive upper bounds. No observed yield stops.",
+  "runs": [
+    {
+      "board": "video-2x",
+      "args": [
+        "--threads",
+        "32"
+      ],
+      "passes": 33,
+      "first_possible_window": {
+        "first_pass": 19,
+        "last_pass": 22,
+        "previous_best": 397,
+        "best": 392,
+        "cleared": 5,
+        "expansions": 220264908,
+        "window_effective_exp_per_cleared": 44052981.6
+      },
+      "final_best": 376
+    },
+    {
+      "board": "video-2x",
+      "args": [
+        "--global-route",
+        "--threads",
+        "32"
+      ],
+      "passes": 29,
+      "first_possible_window": {
+        "first_pass": 14,
+        "last_pass": 17,
+        "previous_best": 514,
+        "best": 512,
+        "cleared": 2,
+        "expansions": 100982115,
+        "window_effective_exp_per_cleared": 50491057.5
+      },
+      "final_best": 500
+    },
+    {
+      "board": "video-4x",
+      "args": [
+        "--global-route",
+        "--threads",
+        "32"
+      ],
+      "passes": 28,
+      "first_possible_window": {
+        "first_pass": 23,
+        "last_pass": 26,
+        "previous_best": 1008,
+        "best": 1008,
+        "cleared": 0,
+        "expansions": 210563581,
+        "window_effective_exp_per_cleared": 210563581.0
+      },
+      "final_best": 1008
+    },
+    {
+      "board": "video-8x",
+      "args": [
+        "--global-route",
+        "--threads",
+        "32"
+      ],
+      "passes": 40,
+      "first_possible_window": {
+        "first_pass": 18,
+        "last_pass": 21,
+        "previous_best": 2205,
+        "best": 2200,
+        "cleared": 5,
+        "expansions": 227061425,
+        "window_effective_exp_per_cleared": 45412285.0
+      },
+      "final_best": 2142
+    },
+    {
+      "board": "video-16x",
+      "args": [
+        "--global-route",
+        "--threads",
+        "32"
+      ],
+      "passes": 40,
+      "first_possible_window": {
+        "first_pass": 21,
+        "last_pass": 24,
+        "previous_best": 4327,
+        "best": 4321,
+        "cleared": 6,
+        "expansions": 251822686,
+        "window_effective_exp_per_cleared": 41970447.666666664
+      },
+      "final_best": 4265
+    }
+  ]
+}

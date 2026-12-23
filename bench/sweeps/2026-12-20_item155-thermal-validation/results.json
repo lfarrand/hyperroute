@@ -10,11 +10,11 @@
     "disqualified_runs": 0,
     "worst_case_id": "eveloy_so8_jesd51_3_1s0p",
     "worst_probe_ref": "U1",
-    "worst_abs_error_c": 20.8241,
-    "worst_signed_error_c": -20.8241,
-    "mae_c": 6.528,
-    "rmse_c": 8.7323,
-    "mean_signed_error_c": 1.516
+    "worst_abs_error_c": 17.7222,
+    "worst_signed_error_c": -17.7222,
+    "mae_c": 7.492,
+    "rmse_c": 9.4481,
+    "mean_signed_error_c": 3.7159
   },
   "jedec_plausibility": {
     "case_count": 6,
@@ -24,11 +24,11 @@
     "disqualified_runs": 0,
     "worst_case_id": "jedec_jesd51_7_opa170_dbv5",
     "worst_probe_ref": "U1",
-    "worst_abs_error_c": 103.1255,
-    "worst_signed_error_c": -103.1255,
-    "mae_c": 27.3224,
-    "rmse_c": 44.6052,
-    "mean_signed_error_c": -27.3224
+    "worst_abs_error_c": 103.1069,
+    "worst_signed_error_c": -103.1069,
+    "mae_c": 27.3124,
+    "rmse_c": 44.5962,
+    "mean_signed_error_c": -27.3124
   },
   "cases": [
     {
@@ -46,18 +46,18 @@
       "ny": 76,
       "num_layers": 2,
       "surface_rounds": 23,
-      "surface_residual_c": 0.00000059,
-      "pcg_iters": 4,
-      "pcg_rel_residual": 0.000000000078,
-      "energy_balance_rel_err": 0.000000000121,
+      "surface_residual_c": 0.000000589,
+      "pcg_iters": 16,
+      "pcg_rel_residual": 0,
+      "energy_balance_rel_err": 0.000000000002,
       "worst_probe_ref": "U1",
-      "worst_abs_error_c": 20.8241,
-      "worst_signed_error_c": -20.8241,
-      "mae_c": 20.8241,
-      "rmse_c": 20.8241,
-      "mean_signed_error_c": -20.8241,
+      "worst_abs_error_c": 17.7222,
+      "worst_signed_error_c": -17.7222,
+      "mae_c": 17.7222,
+      "rmse_c": 17.7222,
+      "mean_signed_error_c": -17.7222,
       "probes": [
-        {"ref": "U1", "quantity": "junction_temp_c", "measured_c": 124.3, "predicted_c": 103.4759, "signed_error_c": -20.8241, "uncertainty_c": 1, "measured_rise_k": 104.3, "predicted_rise_k": 83.4759}
+        {"ref": "U1", "quantity": "junction_temp_c", "measured_c": 124.3, "predicted_c": 106.5778, "signed_error_c": -17.7222, "uncertainty_c": 1, "measured_rise_k": 104.3, "predicted_rise_k": 86.5778}
       ]
     },
     {
@@ -76,17 +76,17 @@
       "num_layers": 4,
       "surface_rounds": 22,
       "surface_residual_c": 0.000000994,
-      "pcg_iters": 9,
-      "pcg_rel_residual": 0.000000000074,
-      "energy_balance_rel_err": 0.000000000002,
+      "pcg_iters": 20,
+      "pcg_rel_residual": 0,
+      "energy_balance_rel_err": 0,
       "worst_probe_ref": "U1",
-      "worst_abs_error_c": 10.6631,
-      "worst_signed_error_c": -10.6631,
-      "mae_c": 10.6631,
-      "rmse_c": 10.6631,
-      "mean_signed_error_c": -10.6631,
+      "worst_abs_error_c": 10.6582,
+      "worst_signed_error_c": -10.6582,
+      "mae_c": 10.6582,
+      "rmse_c": 10.6582,
+      "mean_signed_error_c": -10.6582,
       "probes": [
-        {"ref": "U1", "quantity": "junction_temp_c", "measured_c": 84.9, "predicted_c": 74.2369, "signed_error_c": -10.6631, "uncertainty_c": 0.65, "measured_rise_k": 64.9, "predicted_rise_k": 54.2369}
+        {"ref": "U1", "quantity": "junction_temp_c", "measured_c": 84.9, "predicted_c": 74.2418, "signed_error_c": -10.6582, "uncertainty_c": 0.65, "measured_rise_k": 64.9, "predicted_rise_k": 54.2418}
       ]
     },
     {
@@ -104,18 +104,18 @@
       "ny": 78,
       "num_layers": 2,
       "surface_rounds": 21,
-      "surface_residual_c": 0.000000866,
-      "pcg_iters": 3,
-      "pcg_rel_residual": 0.000000000057,
-      "energy_balance_rel_err": 0.000000000003,
+      "surface_residual_c": 0.000000863,
+      "pcg_iters": 12,
+      "pcg_rel_residual": 0,
+      "energy_balance_rel_err": 0.000000000001,
       "worst_probe_ref": "U1",
-      "worst_abs_error_c": 0.0133,
-      "worst_signed_error_c": -0.0133,
-      "mae_c": 0.0133,
-      "rmse_c": 0.0133,
-      "mean_signed_error_c": -0.0133,
+      "worst_abs_error_c": 2.1529,
+      "worst_signed_error_c": 2.1529,
+      "mae_c": 2.1529,
+      "rmse_c": 2.1529,
+      "mean_signed_error_c": 2.1529,
       "probes": [
-        {"ref": "U1", "quantity": "junction_temp_c", "measured_c": 80.6, "predicted_c": 80.5867, "signed_error_c": -0.0133, "uncertainty_c": 0.7, "measured_rise_k": 63.6, "predicted_rise_k": 63.5867}
+        {"ref": "U1", "quantity": "junction_temp_c", "measured_c": 80.6, "predicted_c": 82.7529, "signed_error_c": 2.1529, "uncertainty_c": 0.7, "measured_rise_k": 63.6, "predicted_rise_k": 65.7529}
       ]
     },
     {
@@ -133,18 +133,18 @@
       "ny": 119,
       "num_layers": 2,
       "surface_rounds": 23,
-      "surface_residual_c": 0.000000494,
-      "pcg_iters": 4,
-      "pcg_rel_residual": 0.000000000071,
-      "energy_balance_rel_err": 0.000000000363,
+      "surface_residual_c": 0.000000491,
+      "pcg_iters": 15,
+      "pcg_rel_residual": 0,
+      "energy_balance_rel_err": 0.000000000007,
       "worst_probe_ref": "H",
-      "worst_abs_error_c": 4.0455,
-      "worst_signed_error_c": 4.0455,
-      "mae_c": 4.0455,
-      "rmse_c": 4.0455,
-      "mean_signed_error_c": 4.0455,
+      "worst_abs_error_c": 6.3455,
+      "worst_signed_error_c": 6.3455,
+      "mae_c": 6.3455,
+      "rmse_c": 6.3455,
+      "mean_signed_error_c": 6.3455,
       "probes": [
-        {"ref": "H", "quantity": "junction_temp_c", "measured_c": 85.6, "predicted_c": 89.6455, "signed_error_c": 4.0455, "uncertainty_c": 0.5, "measured_rise_k": 66, "predicted_rise_k": 70.0455}
+        {"ref": "H", "quantity": "junction_temp_c", "measured_c": 85.6, "predicted_c": 91.9455, "signed_error_c": 6.3455, "uncertainty_c": 0.5, "measured_rise_k": 66, "predicted_rise_k": 72.3455}
       ]
     },
     {
@@ -163,31 +163,31 @@
       "num_layers": 2,
       "surface_rounds": 22,
       "surface_residual_c": 0.000000509,
-      "pcg_iters": 2,
-      "pcg_rel_residual": 0.000000000043,
-      "energy_balance_rel_err": 0.000000000041,
+      "pcg_iters": 8,
+      "pcg_rel_residual": 0,
+      "energy_balance_rel_err": 0,
       "worst_probe_ref": "M",
-      "worst_abs_error_c": 14.3933,
-      "worst_signed_error_c": 14.3933,
-      "mae_c": 5.4647,
-      "rmse_c": 7.3433,
-      "mean_signed_error_c": 3.6487,
+      "worst_abs_error_c": 16.6314,
+      "worst_signed_error_c": 16.6314,
+      "mae_c": 6.6753,
+      "rmse_c": 8.7134,
+      "mean_signed_error_c": 5.9281,
       "probes": [
-        {"ref": "A", "quantity": "junction_temp_c", "measured_c": 94.9, "predicted_c": 87.1937, "signed_error_c": -7.7063, "uncertainty_c": 0.6, "measured_rise_k": 81.7, "predicted_rise_k": 73.9937},
-        {"ref": "B", "quantity": "junction_temp_c", "measured_c": 87.4, "predicted_c": 91.2849, "signed_error_c": 3.8849, "uncertainty_c": 0.6, "measured_rise_k": 74.2, "predicted_rise_k": 78.0849},
-        {"ref": "C", "quantity": "junction_temp_c", "measured_c": 87.9, "predicted_c": 91.0933, "signed_error_c": 3.1933, "uncertainty_c": 0.6, "measured_rise_k": 74.7, "predicted_rise_k": 77.8933},
-        {"ref": "D", "quantity": "junction_temp_c", "measured_c": 87.3, "predicted_c": 91.2849, "signed_error_c": 3.9849, "uncertainty_c": 0.6, "measured_rise_k": 74.1, "predicted_rise_k": 78.0849},
-        {"ref": "E", "quantity": "junction_temp_c", "measured_c": 85.3, "predicted_c": 87.1937, "signed_error_c": 1.8937, "uncertainty_c": 0.6, "measured_rise_k": 72.1, "predicted_rise_k": 73.9937},
-        {"ref": "F", "quantity": "junction_temp_c", "measured_c": 93, "predicted_c": 90.4441, "signed_error_c": -2.5559, "uncertainty_c": 0.6, "measured_rise_k": 79.8, "predicted_rise_k": 77.2441},
-        {"ref": "G", "quantity": "junction_temp_c", "measured_c": 96.1, "predicted_c": 94.9432, "signed_error_c": -1.1568, "uncertainty_c": 0.6, "measured_rise_k": 82.9, "predicted_rise_k": 81.7432},
-        {"ref": "H", "quantity": "junction_temp_c", "measured_c": 95.1, "predicted_c": 94.8545, "signed_error_c": -0.2455, "uncertainty_c": 0.6, "measured_rise_k": 81.9, "predicted_rise_k": 81.6545},
-        {"ref": "I", "quantity": "junction_temp_c", "measured_c": 92.9, "predicted_c": 94.9432, "signed_error_c": 2.0432, "uncertainty_c": 0.6, "measured_rise_k": 79.7, "predicted_rise_k": 81.7432},
-        {"ref": "J", "quantity": "junction_temp_c", "measured_c": 92.4, "predicted_c": 90.4441, "signed_error_c": -1.9559, "uncertainty_c": 0.6, "measured_rise_k": 79.2, "predicted_rise_k": 77.2441},
-        {"ref": "K", "quantity": "junction_temp_c", "measured_c": 85.9, "predicted_c": 87.1937, "signed_error_c": 1.2937, "uncertainty_c": 0.6, "measured_rise_k": 72.7, "predicted_rise_k": 73.9937},
-        {"ref": "L", "quantity": "junction_temp_c", "measured_c": 78.3, "predicted_c": 91.2849, "signed_error_c": 12.9849, "uncertainty_c": 0.6, "measured_rise_k": 65.1, "predicted_rise_k": 78.0849},
-        {"ref": "M", "quantity": "junction_temp_c", "measured_c": 76.7, "predicted_c": 91.0933, "signed_error_c": 14.3933, "uncertainty_c": 0.6, "measured_rise_k": 63.5, "predicted_rise_k": 77.8933},
-        {"ref": "N", "quantity": "junction_temp_c", "measured_c": 77.1, "predicted_c": 91.2849, "signed_error_c": 14.1849, "uncertainty_c": 0.6, "measured_rise_k": 63.9, "predicted_rise_k": 78.0849},
-        {"ref": "O", "quantity": "junction_temp_c", "measured_c": 76.7, "predicted_c": 87.1937, "signed_error_c": 10.4937, "uncertainty_c": 0.6, "measured_rise_k": 63.5, "predicted_rise_k": 73.9937}
+        {"ref": "A", "quantity": "junction_temp_c", "measured_c": 94.9, "predicted_c": 89.6119, "signed_error_c": -5.2881, "uncertainty_c": 0.6, "measured_rise_k": 81.7, "predicted_rise_k": 76.4119},
+        {"ref": "B", "quantity": "junction_temp_c", "measured_c": 87.4, "predicted_c": 93.5926, "signed_error_c": 6.1926, "uncertainty_c": 0.6, "measured_rise_k": 74.2, "predicted_rise_k": 80.3926},
+        {"ref": "C", "quantity": "junction_temp_c", "measured_c": 87.9, "predicted_c": 93.3314, "signed_error_c": 5.4314, "uncertainty_c": 0.6, "measured_rise_k": 74.7, "predicted_rise_k": 80.1314},
+        {"ref": "D", "quantity": "junction_temp_c", "measured_c": 87.3, "predicted_c": 93.5926, "signed_error_c": 6.2926, "uncertainty_c": 0.6, "measured_rise_k": 74.1, "predicted_rise_k": 80.3926},
+        {"ref": "E", "quantity": "junction_temp_c", "measured_c": 85.3, "predicted_c": 89.6119, "signed_error_c": 4.3119, "uncertainty_c": 0.6, "measured_rise_k": 72.1, "predicted_rise_k": 76.4119},
+        {"ref": "F", "quantity": "junction_temp_c", "measured_c": 93, "predicted_c": 92.6842, "signed_error_c": -0.3158, "uncertainty_c": 0.6, "measured_rise_k": 79.8, "predicted_rise_k": 79.4842},
+        {"ref": "G", "quantity": "junction_temp_c", "measured_c": 96.1, "predicted_c": 97.0714, "signed_error_c": 0.9714, "uncertainty_c": 0.6, "measured_rise_k": 82.9, "predicted_rise_k": 83.8714},
+        {"ref": "H", "quantity": "junction_temp_c", "measured_c": 95.1, "predicted_c": 96.9302, "signed_error_c": 1.8302, "uncertainty_c": 0.6, "measured_rise_k": 81.9, "predicted_rise_k": 83.7302},
+        {"ref": "I", "quantity": "junction_temp_c", "measured_c": 92.9, "predicted_c": 97.0714, "signed_error_c": 4.1714, "uncertainty_c": 0.6, "measured_rise_k": 79.7, "predicted_rise_k": 83.8714},
+        {"ref": "J", "quantity": "junction_temp_c", "measured_c": 92.4, "predicted_c": 92.6842, "signed_error_c": 0.2842, "uncertainty_c": 0.6, "measured_rise_k": 79.2, "predicted_rise_k": 79.4842},
+        {"ref": "K", "quantity": "junction_temp_c", "measured_c": 85.9, "predicted_c": 89.6119, "signed_error_c": 3.7119, "uncertainty_c": 0.6, "measured_rise_k": 72.7, "predicted_rise_k": 76.4119},
+        {"ref": "L", "quantity": "junction_temp_c", "measured_c": 78.3, "predicted_c": 93.5926, "signed_error_c": 15.2926, "uncertainty_c": 0.6, "measured_rise_k": 65.1, "predicted_rise_k": 80.3926},
+        {"ref": "M", "quantity": "junction_temp_c", "measured_c": 76.7, "predicted_c": 93.3314, "signed_error_c": 16.6314, "uncertainty_c": 0.6, "measured_rise_k": 63.5, "predicted_rise_k": 80.1314},
+        {"ref": "N", "quantity": "junction_temp_c", "measured_c": 77.1, "predicted_c": 93.5926, "signed_error_c": 16.4926, "uncertainty_c": 0.6, "measured_rise_k": 63.9, "predicted_rise_k": 80.3926},
+        {"ref": "O", "quantity": "junction_temp_c", "measured_c": 76.7, "predicted_c": 89.6119, "signed_error_c": 12.9119, "uncertainty_c": 0.6, "measured_rise_k": 63.5, "predicted_rise_k": 76.4119}
       ]
     },
     {
@@ -206,17 +206,17 @@
       "num_layers": 4,
       "surface_rounds": 22,
       "surface_residual_c": 0.0000006,
-      "pcg_iters": 6,
-      "pcg_rel_residual": 0.000000000069,
-      "energy_balance_rel_err": 0.000000000033,
+      "pcg_iters": 17,
+      "pcg_rel_residual": 0,
+      "energy_balance_rel_err": 0,
       "worst_probe_ref": "U1",
-      "worst_abs_error_c": 5.142,
-      "worst_signed_error_c": -5.142,
-      "mae_c": 5.142,
-      "rmse_c": 5.142,
-      "mean_signed_error_c": -5.142,
+      "worst_abs_error_c": 5.1343,
+      "worst_signed_error_c": -5.1343,
+      "mae_c": 5.1343,
+      "rmse_c": 5.1343,
+      "mean_signed_error_c": -5.1343,
       "probes": [
-        {"ref": "U1", "quantity": "junction_temp_c", "measured_c": 65.5, "predicted_c": 60.358, "signed_error_c": -5.142, "uncertainty_c": 0, "measured_rise_k": 40.5, "predicted_rise_k": 35.358}
+        {"ref": "U1", "quantity": "junction_temp_c", "measured_c": 65.5, "predicted_c": 60.3657, "signed_error_c": -5.1343, "uncertainty_c": 0, "measured_rise_k": 40.5, "predicted_rise_k": 35.3657}
       ]
     },
     {
@@ -235,17 +235,17 @@
       "num_layers": 4,
       "surface_rounds": 22,
       "surface_residual_c": 0.000000603,
-      "pcg_iters": 5,
-      "pcg_rel_residual": 0.000000000063,
-      "energy_balance_rel_err": 0.00000000007,
+      "pcg_iters": 16,
+      "pcg_rel_residual": 0,
+      "energy_balance_rel_err": 0,
       "worst_probe_ref": "U1",
-      "worst_abs_error_c": 0.1408,
-      "worst_signed_error_c": -0.1408,
-      "mae_c": 0.1408,
-      "rmse_c": 0.1408,
-      "mean_signed_error_c": -0.1408,
+      "worst_abs_error_c": 0.1307,
+      "worst_signed_error_c": -0.1307,
+      "mae_c": 0.1307,
+      "rmse_c": 0.1307,
+      "mean_signed_error_c": -0.1307,
       "probes": [
-        {"ref": "U1", "quantity": "junction_temp_c", "measured_c": 62.2, "predicted_c": 62.0592, "signed_error_c": -0.1408, "uncertainty_c": 0, "measured_rise_k": 37.2, "predicted_rise_k": 37.0592}
+        {"ref": "U1", "quantity": "junction_temp_c", "measured_c": 62.2, "predicted_c": 62.0693, "signed_error_c": -0.1307, "uncertainty_c": 0, "measured_rise_k": 37.2, "predicted_rise_k": 37.0693}
       ]
     },
     {
@@ -263,18 +263,18 @@
       "ny": 76,
       "num_layers": 4,
       "surface_rounds": 22,
-      "surface_residual_c": 0.000000641,
-      "pcg_iters": 6,
-      "pcg_rel_residual": 0.000000000063,
-      "energy_balance_rel_err": 0.00000000005,
+      "surface_residual_c": 0.00000064,
+      "pcg_iters": 17,
+      "pcg_rel_residual": 0,
+      "energy_balance_rel_err": 0,
       "worst_probe_ref": "U1",
-      "worst_abs_error_c": 23.7906,
-      "worst_signed_error_c": -23.7906,
-      "mae_c": 23.7906,
-      "rmse_c": 23.7906,
-      "mean_signed_error_c": -23.7906,
+      "worst_abs_error_c": 23.7841,
+      "worst_signed_error_c": -23.7841,
+      "mae_c": 23.7841,
+      "rmse_c": 23.7841,
+      "mean_signed_error_c": -23.7841,
       "probes": [
-        {"ref": "U1", "quantity": "junction_temp_c", "measured_c": 128.1, "predicted_c": 104.3094, "signed_error_c": -23.7906, "uncertainty_c": 0, "measured_rise_k": 103.1, "predicted_rise_k": 79.3094}
+        {"ref": "U1", "quantity": "junction_temp_c", "measured_c": 128.1, "predicted_c": 104.3159, "signed_error_c": -23.7841, "uncertainty_c": 0, "measured_rise_k": 103.1, "predicted_rise_k": 79.3159}
       ]
     },
     {
@@ -293,17 +293,17 @@
       "num_layers": 4,
       "surface_rounds": 22,
       "surface_residual_c": 0.000000601,
-      "pcg_iters": 6,
-      "pcg_rel_residual": 0.000000000065,
-      "energy_balance_rel_err": 0.000000000033,
+      "pcg_iters": 17,
+      "pcg_rel_residual": 0,
+      "energy_balance_rel_err": 0,
       "worst_probe_ref": "U1",
-      "worst_abs_error_c": 5.6983,
-      "worst_signed_error_c": -5.6983,
-      "mae_c": 5.6983,
-      "rmse_c": 5.6983,
-      "mean_signed_error_c": -5.6983,
+      "worst_abs_error_c": 5.6906,
+      "worst_signed_error_c": -5.6906,
+      "mae_c": 5.6906,
+      "rmse_c": 5.6906,
+      "mean_signed_error_c": -5.6906,
       "probes": [
-        {"ref": "U1", "quantity": "junction_temp_c", "measured_c": 67.3, "predicted_c": 61.6017, "signed_error_c": -5.6983, "uncertainty_c": 0, "measured_rise_k": 42.3, "predicted_rise_k": 36.6017}
+        {"ref": "U1", "quantity": "junction_temp_c", "measured_c": 67.3, "predicted_c": 61.6094, "signed_error_c": -5.6906, "uncertainty_c": 0, "measured_rise_k": 42.3, "predicted_rise_k": 36.6094}
       ]
     },
     {
@@ -322,17 +322,17 @@
       "num_layers": 4,
       "surface_rounds": 22,
       "surface_residual_c": 0.000000635,
-      "pcg_iters": 7,
-      "pcg_rel_residual": 0.000000000055,
-      "energy_balance_rel_err": 0.00000000003,
+      "pcg_iters": 17,
+      "pcg_rel_residual": 0,
+      "energy_balance_rel_err": 0,
       "worst_probe_ref": "U1",
-      "worst_abs_error_c": 26.0372,
-      "worst_signed_error_c": -26.0372,
-      "mae_c": 26.0372,
-      "rmse_c": 26.0372,
-      "mean_signed_error_c": -26.0372,
+      "worst_abs_error_c": 26.0282,
+      "worst_signed_error_c": -26.0282,
+      "mae_c": 26.0282,
+      "rmse_c": 26.0282,
+      "mean_signed_error_c": -26.0282,
       "probes": [
-        {"ref": "U1", "quantity": "junction_temp_c", "measured_c": 174.5, "predicted_c": 148.4628, "signed_error_c": -26.0372, "uncertainty_c": 0, "measured_rise_k": 149.5, "predicted_rise_k": 123.4628}
+        {"ref": "U1", "quantity": "junction_temp_c", "measured_c": 174.5, "predicted_c": 148.4718, "signed_error_c": -26.0282, "uncertainty_c": 0, "measured_rise_k": 149.5, "predicted_rise_k": 123.4718}
       ]
     },
     {
@@ -350,18 +350,18 @@
       "ny": 76,
       "num_layers": 4,
       "surface_rounds": 22,
-      "surface_residual_c": 0.00000065,
-      "pcg_iters": 5,
-      "pcg_rel_residual": 0.000000000075,
-      "energy_balance_rel_err": 0.000000000108,
+      "surface_residual_c": 0.000000649,
+      "pcg_iters": 17,
+      "pcg_rel_residual": 0,
+      "energy_balance_rel_err": 0,
       "worst_probe_ref": "U1",
-      "worst_abs_error_c": 103.1255,
-      "worst_signed_error_c": -103.1255,
-      "mae_c": 103.1255,
-      "rmse_c": 103.1255,
-      "mean_signed_error_c": -103.1255,
+      "worst_abs_error_c": 103.1069,
+      "worst_signed_error_c": -103.1069,
+      "mae_c": 103.1069,
+      "rmse_c": 103.1069,
+      "mean_signed_error_c": -103.1069,
       "probes": [
-        {"ref": "U1", "quantity": "junction_temp_c", "measured_c": 270.8, "predicted_c": 167.6745, "signed_error_c": -103.1255, "uncertainty_c": 0, "measured_rise_k": 245.8, "predicted_rise_k": 142.6745}
+        {"ref": "U1", "quantity": "junction_temp_c", "measured_c": 270.8, "predicted_c": 167.6931, "signed_error_c": -103.1069, "uncertainty_c": 0, "measured_rise_k": 245.8, "predicted_rise_k": 142.6931}
       ]
     }
   ]

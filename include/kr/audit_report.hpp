@@ -47,6 +47,8 @@ struct UnifiedAuditOptions {
     // escalate the final verdict to DrcFailed.
     bool strict_fab_drills = false;
     bool strict_decoupling = false;
+    bool strict_sense_taps = false;
+    bool strict_semantic_silkscreen = false;
 
     // Optional raw .kicad_dru text (preserves full priority/disallow/via_span
     // constraints for DruRuleEngine candidate verification inside ImprovementGate).
@@ -57,7 +59,6 @@ struct UnifiedAuditOptions {
     // Optional raw input board bytes and provenance labels (Plan item 115).
     std::string input_board_bytes;
     std::string benchmark_version;
-    std::string fab_profile;
     std::map<std::string, std::string> checker_versions;
     std::string budget;
 };
@@ -141,5 +142,10 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res);
 // Clean, self-contained single-file HTML5 audit report (dark/light CSS,
 // zero external fetches, zero external JS, strict HTML entity escaping).
 std::string render_unified_audit_html(const UnifiedAuditResult& res);
+
+namespace detail {
+// Return the copper primitives of a custom pad without its anchor. The caller checks the primitive kinds.
+std::vector<Shape> custom_pad_primitives(const KiCadPad& pad, const KiCadSExpr& node);
+}  // namespace detail
 
 }  // namespace kr

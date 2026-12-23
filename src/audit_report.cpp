@@ -16,9 +16,11 @@
 #include <tuple>
 #include <utility>
 
+#include "board_shapes.hpp"
 #include "kr/cli.hpp"
 #include "kr/dru_rules.hpp"
 #include "kr/geometry.hpp"
+#include "kr/thermal_dc.hpp"
 
 namespace kr {
 
@@ -123,12 +125,7 @@ Vec2 kicad_rotate_um(Vec2 p, double deg) {
 // Exact pad copper geometry (circle, oval, rect, roundrect, trapezoid, custom)
 // ---------------------------------------------------------------------------
 
-struct ExactPadGeom {
-    const KiCadPad* pad = nullptr;
-    std::vector<Shape> shapes;
-    Box bbox;
-    bool unverified = false;
-};
+using detail::ExactPadGeom;
 
 double read_prim_stroke_width_um(const KiCadSExpr& node) {
     if (const auto* st = node.find("stroke")) {
@@ -178,27 +175,7 @@ void build_exact_pad_shapes(const KiCadPad& pad,
             out_shapes.push_back(pad.copper_shape_world());
             return;
         }
-        const double ix = std::max(0.0, hx - r);
-        const double iy = std::max(0.0, hy - r);
-        if (ix <= 1e-6 && iy <= 1e-6) {
-            out_shapes.push_back(Shape::circle(center, r));
-            return;
-        }
-        // Sample exact circular arcs at the 4 corners (8 segments per quadrant = 32 vertices).
-        constexpr int kCornerSteps = 8;
-        const Vec2 corner_centers[4] = {{ix, iy}, {-ix, iy}, {-ix, -iy}, {ix, -iy}};
-        const double start_angles[4] = {0.0, 0.5 * kPi, kPi, 1.5 * kPi};
-        std::vector<Vec2> pts;
-        pts.reserve(4 * (kCornerSteps + 1));
-        for (int q = 0; q < 4; ++q) {
-            for (int k = 0; k <= kCornerSteps; ++k) {
-                const double ang = start_angles[q] + (0.5 * kPi * static_cast<double>(k)) / kCornerSteps;
-                const Vec2 local{corner_centers[q].x + r * std::cos(ang),
-                                 corner_centers[q].y + r * std::sin(ang)};
-                pts.push_back(center + kicad_rotate_um(local, pad.rotation_deg));
-            }
-        }
-        out_shapes.push_back(Shape::polygon(std::move(pts)));
+        append_rounded_rect_shapes(center, pad.size_um, r, pad.rotation_deg, out_shapes);
         return;
     }
 
@@ -483,7 +460,8 @@ void evaluate_candidate_dru_and_copper_violations(
         const std::string zkey = stable_entity_key(z.uuid, zi);
         const int ni = eng.net_index(z.net_name);
         const bool is_td = zone_is_teardrop(pcb, z);
-        auto push_poly = [&](const std::string& layer, const std::vector<Vec2>& pts) {
+        auto push_poly = [&](const std::string& layer, const std::vector<Vec2>& pts,
+                             const std::vector<std::vector<Vec2>>& cutouts = {}) {
             if (pts.size() < 3) return;
             ZonePolyInfo info;
             info.zone_idx = zi;
@@ -494,7 +472,7 @@ void evaluate_candidate_dru_and_copper_violations(
             info.layer_idx = eng.layer_index(layer);
             info.is_teardrop = is_td;
             info.pts = &pts;
-            info.shape = Shape::polygon(pts);
+            info.shape = Shape::polygon(pts, cutouts);
             info.bbox = info.shape.bbox();
             Vec2 c{0.0, 0.0};
             for (const auto& p : pts) c = c + p;
@@ -504,7 +482,7 @@ void evaluate_candidate_dru_and_copper_violations(
         if (!z.filled_polygons.empty()) {
             for (const auto& fp : z.filled_polygons) push_poly(fp.layer, fp.pts_um);
         } else if (z.outline_um.size() >= 3) {
-            for (const auto& l : expand_zone_layers(pcb, z.layers)) push_poly(l, z.outline_um);
+            for (const auto& l : expand_zone_layers(pcb, z.layers)) push_poly(l, z.outline_um, z.cutouts_um);
         }
     }
 
@@ -526,7 +504,7 @@ void evaluate_candidate_dru_and_copper_violations(
             }
         };
 
-        check_zone_point(zp.centroid);
+        if (zp.shape.holes.empty() || point_in_shape(zp.centroid, zp.shape)) check_zone_point(zp.centroid);
         for (std::size_t k = 0; k < pts.size(); ++k) {
             const Vec2 a = pts[k];
             const Vec2 b = pts[(k + 1) % pts.size()];
@@ -1374,6 +1352,10 @@ const char* verdict_badge_class(BoardVerdict v) {
 
 }  // namespace
 
+std::map<const KiCadPad*, ExactPadGeom> detail::exact_pad_geometry(const KiCadPcb& pcb) {
+    return build_exact_pad_geom_map(pcb);
+}
+
 // ---------------------------------------------------------------------------
 // Public API: Connectivity Partitions, Exit Codes, Grading & Unified Pipeline
 // ---------------------------------------------------------------------------
@@ -1421,6 +1403,15 @@ std::optional<std::string> find_broken_connectivity_pair(const ConnectivityParti
     return std::nullopt;
 }
 
+std::vector<Shape> detail::custom_pad_primitives(const KiCadPad& pad, const KiCadSExpr& node) {
+    KiCadPad bare = pad;
+    bare.size_um = {};  // Omit the anchor.
+    std::vector<Shape> shapes;
+    bool unverified = false;
+    build_exact_pad_shapes(bare, &node, shapes, unverified);
+    return shapes;
+}
+
 int cli_exit_code_for_verdict(const BoardVerdictReport& verdict) {
     switch (verdict.verdict) {
         case BoardVerdict::CompleteClean:
@@ -1454,13 +1445,15 @@ BoardGrade grade_kicad_pcb(const KiCadPcb& pcb,
     g.hygiene_findings = hy.counts.total();
     g.si_findings = static_cast<int>(si.impedance_deviations.size() +
                                      si.reference_splits.size() +
-                                     si.return_via_findings.size());
+                                     si.return_via_findings.size() +
+                                     si.gate_loop_hazards.size());
     g.objective_score = compute_board_objective(pcb, &si, &hy);
 
     if (opt.board_audit.verdict_input) {
         g.drc_violations += std::max(0, opt.board_audit.verdict_input->drc_violations);
     }
-    evaluate_candidate_dru_and_copper_violations(pcb, rules, opt, arc_segs, pad_geoms, g);
+    evaluate_candidate_dru_and_copper_violations(pcb, rules, opt, extract_routed_copper_arc_segments(pcb, true),
+                                                 pad_geoms, g);
 
     if (opt.strict_fab_drills) {
         const FabDrillAuditReport fd = audit_fab_drills(pcb, opt.fab_drills);
@@ -1474,6 +1467,14 @@ BoardGrade grade_kicad_pcb(const KiCadPcb& pcb,
         for (const auto& f : dc.findings) {
             ++g.drc_violations;
             g.violation_ids.push_back(f.rule_id + ":" + f.ic_ref + ":" + f.pin_number);
+        }
+    }
+    if (opt.strict_semantic_silkscreen) {
+        const SemanticSilkscreenReport ss = audit_semantic_silkscreen(pcb, opt.board_audit.semantic_silkscreen);
+        for (const auto& f : ss.findings) {
+            ++g.drc_violations;
+            g.violation_ids.push_back(std::string(semantic_silkscreen_kind_name(f.kind)) + ":" +
+                                      f.component_ref + ":" + f.pin_number);
         }
     }
 
@@ -1637,7 +1638,11 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     // Re-run all read-only audits on the exact winning PCB so every report field
     // matches the written copper. Exclude teardrop copper fillets from SI reference-plane
     // zones so tiny GND/power teardrops do not register as split reference planes.
-    res.board_audit = audit_board(state.pcb, rules, opt.board_audit);
+    BoardAuditOptions final_audit_opt = opt.board_audit;
+    if (final_audit_opt.raw_dru_text.empty() && !opt.raw_dru_text.empty()) {
+        final_audit_opt.raw_dru_text = opt.raw_dru_text;
+    }
+    res.board_audit = audit_board(state.pcb, rules, final_audit_opt);
     if (pcb_has_teardrop_zones(state.pcb)) {
         res.board_audit.si =
             audit_board_signal_integrity(pcb_without_teardrop_zones(state.pcb), rules, opt.board_audit.si);
@@ -1671,6 +1676,14 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
         vi.unrouted_connections = final_grade.unrouted_connections;
         vi.drc_violations = final_grade.drc_violations;
     }
+    if (opt.strict_sense_taps && !res.board_audit.sense_tap_audit.empty() &&
+        !res.board_audit.sense_tap_audit.passed()) {
+        vi.drc_violations += res.board_audit.sense_tap_audit.total_tap_violations() +
+                             res.board_audit.sense_tap_audit.total_quiet_violations() +
+                             res.board_audit.sense_tap_audit.total_decoupling_failures();
+    }
+    vi.insulation_failed = res.board_audit.insulation.count(InsulationResult::Fail);
+    vi.insulation_unknown = res.board_audit.insulation.count(InsulationResult::Unknown);
     if (res.board_audit.si.check_impedance == CheckStatus::Unavailable) {
         vi.checks_not_run.push_back("impedance");
     }
@@ -1683,6 +1696,12 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     if (std::string_view(res.board_audit.inside_corners.status()) == "not_run") {
         vi.checks_not_run.push_back("inside_corners");
     }
+    const int fab_failures = res.board_audit.fab_profile.board_limit_failures();
+    // Without a selected profile the limits are only a reference, so they do not change the verdict.
+    if (opt.board_audit.fab_profile) vi.fab_limits_failed = fab_failures;
+    for (const auto& gap : res.board_audit.fab_profile.limits_not_checked) {
+        if (!gap.partial) vi.checks_not_run.push_back("fab_profile." + gap.limit);
+    }
     res.verdict = classify_board_verdict(vi);
     // Align unified audit exit codes with HyperRoute's non-overlapping CLI contract:
     // 0 = clean, 2 = incomplete (outputs written), 3 = drc-failed (outputs written),
@@ -1692,6 +1711,9 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
         "0=complete-clean (or non-strict escalated), 2=incomplete (outputs written), "
         "3=drc-failed (outputs written); 1 reserved for hard error (nothing written)";
 
+    if (!opt.board_audit.fab_profile && fab_failures > 0) {
+        res.verdict.reasons.push_back("fab_reference_limit_findings=" + std::to_string(fab_failures));
+    }
     if (res.unverified_pad_shapes) {
         res.verdict.reasons.push_back("unverified_pad_shapes=true");
     }
@@ -1703,15 +1725,42 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
         res.verdict.reasons.push_back("decoupling_findings=" +
                                       std::to_string(res.decoupling.findings.size()));
     }
+    if (!res.board_audit.sense_tap_audit.empty() && !res.board_audit.sense_tap_audit.passed()) {
+        if (res.board_audit.sense_tap_audit.total_tap_violations() > 0) {
+            res.verdict.reasons.push_back("sense_tap_violations=" +
+                                          std::to_string(res.board_audit.sense_tap_audit.total_tap_violations()));
+        }
+        if (res.board_audit.sense_tap_audit.total_quiet_violations() > 0) {
+            res.verdict.reasons.push_back("quiet_zone_violations=" +
+                                          std::to_string(res.board_audit.sense_tap_audit.total_quiet_violations()));
+        }
+        if (res.board_audit.sense_tap_audit.total_decoupling_failures() > 0) {
+            res.verdict.reasons.push_back("decoupling_loop_failures=" +
+                                          std::to_string(res.board_audit.sense_tap_audit.total_decoupling_failures()));
+        }
+    }
     if (res.board_audit.hygiene.counts.total() > 0) {
         res.verdict.reasons.push_back("hygiene_findings=" +
                                       std::to_string(res.board_audit.hygiene.counts.total()));
     }
+    if (res.board_audit.semantic_silkscreen.counts.total() > 0) {
+        res.verdict.reasons.push_back("semantic_silkscreen_findings=" +
+                                      std::to_string(res.board_audit.semantic_silkscreen.counts.total()));
+    }
     const std::size_t si_total = res.board_audit.si.impedance_deviations.size() +
                                  res.board_audit.si.reference_splits.size() +
-                                 res.board_audit.si.return_via_findings.size();
+                                 res.board_audit.si.return_via_findings.size() +
+                                 res.board_audit.si.gate_loop_hazards.size();
     if (si_total > 0) {
         res.verdict.reasons.push_back("si_findings=" + std::to_string(si_total));
+    }
+    if (const auto n = count_protection_results(res.board_audit.protection_checks, ProtectionStatus::Fail))
+        res.verdict.reasons.push_back("protection_failures=" + std::to_string(n));
+    if (const auto n = count_protection_results(res.board_audit.protection_checks, ProtectionStatus::Unassessed))
+        res.verdict.reasons.push_back("protection_unassessed=" + std::to_string(n));
+    if (res.board_audit.rule_coverage && res.board_audit.rule_coverage->has_findings()) {
+        res.verdict.reasons.push_back("rule_coverage_findings=" +
+                                      std::to_string(res.board_audit.rule_coverage->diagnostics.size()));
     }
     if (!res.board_audit.antipad_sliver.merged_plane_antipad_slots.empty()) {
         res.verdict.reasons.push_back(
@@ -1743,11 +1792,9 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     for (const auto& ly : pcb.layers) {
         if (ly.is_copper) ++copper_layers;
     }
+    res.fab_profile = res.board_audit.fab_profile.profile.id;
     const FabProfileSelectionResult fpsel = select_fab_profile_for_layers(
-        copper_layers > 0 ? copper_layers : 2, opt.fab_profile);
-    res.fab_profile = !opt.fab_profile.empty()
-                          ? opt.fab_profile
-                          : (fpsel.ok ? fpsel.profile.name : "custom");
+        copper_layers > 0 ? copper_layers : 2, res.fab_profile);
     res.checker_versions = opt.checker_versions;
     if (res.checker_versions.find("hyperroute") == res.checker_versions.end()) {
         res.checker_versions["hyperroute"] = KR_VERSION;
@@ -2012,11 +2059,13 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
       << "\"mounting_hole_hazards\":" << hc.mounting_hole_hazards << ","
       << "\"orphan_stubs\":" << hc.orphan_stubs << ","
       << "\"redundant_loops\":" << hc.redundant_loops << ","
+      << "\"pour_intrusions\":" << hc.pour_intrusions << ","
       << "\"silkscreen_hazards\":" << hc.silkscreen_hazards << ","
       << "\"soft_sliver_joints\":" << hc.soft_sliver_joints << ","
       << "\"solder_mask_hazards\":" << hc.solder_mask_hazards << ","
       << "\"total\":" << hc.total()
       << "},\n";
+    o << "    \"pours\": " << format_pour_audit_json(res.board_audit.hygiene.pours) << ",\n";
     o << "    \"findings\": [";
     for (std::size_t i = 0; i < hy_findings.size(); ++i) {
         const auto& f = hy_findings[i];
@@ -2056,15 +2105,37 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     }
     o << "  },\n";
 
+    if (!res.board_audit.diff_channels.empty())
+        o << "  \"diff_channels\": " << format_diff_channels_array_json(res.board_audit.diff_channels) << ",\n";
+    if (!res.board_audit.protection_checks.empty())
+        o << "  \"protection_checks\": " << format_protection_checks_json(res.board_audit.protection_checks) << ",\n";
     if (!res.board_audit.placement_intent.empty())
         o << "  \"placement_intent\": " << format_placement_audit_json(res.board_audit.placement_intent) << ",\n";
     if (!res.board_audit.net_bounds.empty())
         o << "  \"net_bounds\": " << format_net_bounds_json(res.board_audit.net_bounds) << ",\n";
+    if (!res.board_audit.insulation.empty())
+        o << "  \"insulation\": " << format_insulation_json(res.board_audit.insulation) << ",\n";
     if (!res.board_audit.vmin_signoff.empty())
         o << "  \"vmin_signoff\": " << format_vmin_signoff_list_json(res.board_audit.vmin_signoff) << ",\n";
+    if (!res.board_audit.vmin_signoff.empty()) {
+        o << "  \"via_currents\": [";
+        for (std::size_t i = 0; i < res.board_audit.vmin_signoff.size(); ++i) {
+            const auto& vc = res.board_audit.vmin_signoff[i];
+            o << (i ? "," : "") << "{\"case\":" << json_escape(vc.name)
+              << ",\"nets\":" << format_via_current_list_json(vc.via_currents) << "}";
+        }
+        o << "],\n";
+    }
+    if (!res.board_audit.sense_tap_audit.empty())
+        o << "  \"sense_tap_audit\": " << format_sense_tap_audit_json(res.board_audit.sense_tap_audit) << ",\n";
     o << "  \"pcb_modified\": " << (res.pcb_modified ? "true" : "false") << ",\n";
     o << "  \"read_only\": " << (res.read_only ? "true" : "false") << ",\n";
+    if (res.board_audit.rule_coverage)
+        o << "  \"rule_coverage\": " << format_rule_coverage_json(*res.board_audit.rule_coverage) << ",\n";
     o << "  \"schema_version\": " << res.schema_version << ",\n";
+
+    o << "  \"semantic_silkscreen\": "
+      << format_semantic_silkscreen_json(res.board_audit.semantic_silkscreen) << ",\n";
 
     // signal_integrity
     o << "  \"signal_integrity\": {\n";
@@ -2076,6 +2147,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
       << json_escape(check_status_name(res.board_audit.si.check_reference_planes)) << ",\n";
     o << "    \"check_return_vias\": "
       << json_escape(check_status_name(res.board_audit.si.check_return_vias)) << ",\n";
+    o << "    \"check_gate_loops\": "
+      << json_escape(check_status_name(res.board_audit.si.check_gate_loops)) << ",\n";
     o << "    \"impedance_deviations\": [";
     for (std::size_t i = 0; i < imp_devs.size(); ++i) {
         const auto& d = imp_devs[i];
@@ -2123,6 +2196,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     if (!ref_splits.empty()) o << "\n    ";
     o << "],\n";
     o << "    \"reference_transitions\": " << format_reference_transitions_json(res.board_audit.si) << ",\n";
+    o << "    \"gate_loops\": " << format_gate_loop_summaries_json(res.board_audit.si.gate_loops) << ",\n";
+    o << "    \"gate_loop_hazards\": " << format_gate_loop_hazards_json(res.board_audit.si.gate_loop_hazards) << ",\n";
     o << "    \"return_via_findings\": [";
     for (std::size_t i = 0; i < ret_vias.size(); ++i) {
         const auto& r = ret_vias[i];
@@ -2288,6 +2363,7 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
     const auto ret_vias = sorted_return_vias(res.board_audit.si.return_via_findings);
     const auto imp_unavail = sorted_strings(res.board_audit.si.impedance_unavailable_reasons);
     const auto hy_findings = sorted_hygiene_findings(res.board_audit.hygiene.findings);
+    const auto& ss_findings = res.board_audit.semantic_silkscreen.findings;
     const auto fab_viols = sorted_fab_violations(res.fab_drills.violations);
     const auto dc_findings = sorted_decoupling_findings(res.decoupling.findings);
 
@@ -2301,7 +2377,14 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
     for (const auto& s : res.board_audit.stackup_impedances) {
         if (s.stackup_ready) ++stackup_ready;
     }
-    const std::size_t si_total = imp_devs.size() + ref_splits.size() + ret_vias.size();
+    const auto& channels = res.board_audit.diff_channels;
+    std::size_t channel_findings = 0;
+    for (const auto& channel : channels) {
+        for (const auto& f : channel.findings) {
+            if (f.severity != "info") ++channel_findings;
+        }
+    }
+    const std::size_t si_total = imp_devs.size() + ref_splits.size() + ret_vias.size() + channel_findings;
     const int hy_total = res.board_audit.hygiene.counts.total();
     int gate_accepted = 0;
     int gate_rolled_back = 0;
@@ -2380,13 +2463,22 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
 
     o << "<div class=\"card\"><div class=\"k\">SI Findings</div><div class=\"v\">"
       << si_total << "</div><div class=\"s\">Imp " << imp_devs.size()
-      << " &middot; Splits " << ref_splits.size() << " &middot; RetVia " << ret_vias.size() << "</div></div>\n";
+      << " &middot; Splits " << ref_splits.size() << " &middot; RetVia " << ret_vias.size();
+    if (!channels.empty()) o << " &middot; Channel findings " << channel_findings;
+    o << "</div></div>\n";
 
     o << "<div class=\"card\"><div class=\"k\">Hygiene Hazards</div><div class=\"v\">"
       << hy_total << "</div><div class=\"s\">Stubs " << res.board_audit.hygiene.counts.orphan_stubs
       << " &middot; Vias " << res.board_audit.hygiene.counts.dangling_vias
       << " &middot; Acid " << res.board_audit.hygiene.counts.acute_acid_traps << "</div></div>\n";
 
+    o << "<div class=\"card\"><div class=\"k\">Semantic Silkscreen</div><div class=\"v\">"
+      << ss_findings.size() << "</div><div class=\"s\">Pin-1 "
+      << (res.board_audit.semantic_silkscreen.counts.hidden_pin1_markers +
+          res.board_audit.semantic_silkscreen.counts.missing_pin1_markers +
+          res.board_audit.semantic_silkscreen.counts.misplaced_pin1_markers)
+      << " &middot; Polarity " << res.board_audit.semantic_silkscreen.counts.polarity_label_mismatches
+      << "</div></div>\n";
     o << "<div class=\"card\"><div class=\"k\">Antipad &amp; Slivers</div><div class=\"v\">"
       << res.board_audit.antipad_sliver.total_findings() << "</div><div class=\"s\">Slots "
       << res.board_audit.antipad_sliver.merged_plane_antipad_slots.size() << " &middot; Slivers "
@@ -2631,6 +2723,19 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "</tbody></table>\n</div>\n";
     }
 
+    if (const auto& coverage = res.board_audit.rule_coverage; coverage && coverage->has_findings()) {
+        o << "<h2>Rule coverage</h2>\n<div class=\"panel\">\n"
+          << "<table><thead><tr><th>Code</th><th>Severity</th><th>Object</th>"
+          << "<th>Message</th></tr></thead><tbody>\n";
+        for (const auto& diag : coverage->diagnostics) {
+            o << "<tr><td><code>" << html_escape(diag.code) << "</code></td>"
+              << "<td>" << html_escape(diag.severity) << "</td>"
+              << "<td><code>" << html_escape(diag.object) << "</code></td>"
+              << "<td>" << html_escape(diag.message) << "</td></tr>\n";
+        }
+        o << "</tbody></table>\n</div>\n";
+    }
+
     if (!res.board_audit.net_bounds.empty()) {
         o << "<h2>Net bounds</h2>\n<div class=\"panel\">\n"
           << "<p>These checks do not change the board verdict.</p>\n";
@@ -2653,12 +2758,51 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "</div>\n";
     }
 
+    if (!res.board_audit.insulation.empty()) {
+        o << "<h2>Insulation requirements</h2>\n<div class=\"panel\">\n"
+          << "<p>The user supplied each value. This check does not certify the board.</p>\n";
+        for (const auto& row : res.board_audit.insulation.pairs) {
+            o << "<h3><code>" << html_escape(row.a) << "</code> / <code>" << html_escape(row.b)
+              << "</code> &mdash; " << insulation_result_name(row.result) << "</h3>\n"
+              << "<table><thead><tr><th>Requirement</th><th>Required (mm)</th><th>Result</th>"
+              << "<th>Code</th><th>Reason</th></tr></thead><tbody>\n";
+            for (const auto& check : row.checks) {
+                o << "<tr><td>" << check.requirement << "</td><td>"
+                  << (check.required_mm ? net_bound_number(check.required_mm) : "Unavailable") << "</td><td>"
+                  << insulation_result_name(check.result) << "</td><td>"
+                  << (check.finding ? insulation_finding_kind_name(*check.finding) : "") << "</td><td>";
+                for (const auto& reason : check.reasons) o << html_escape(reason) << " ";
+                o << "</td></tr>\n";
+            }
+            o << "</tbody></table>\n";
+            for (const auto& record : row.records) {
+                o << "<table><thead><tr><th>Record</th><th>Value</th></tr></thead><tbody>\n";
+                for (const auto& field : insulation_fields(record))
+                    o << "<tr><td>" << field.name << "</td><td>"
+                      << (field.value ? html_escape(*field.value) : "Not supplied") << "</td></tr>\n";
+                o << "</tbody></table>\n";
+            }
+        }
+        o << "</div>\n";
+    }
+
     if (!res.board_audit.vmin_signoff.empty()) {
         o << "<h2>Power-Rail V_min Sign-Off</h2>\n<div class=\"panel\">\n";
         for (const auto& vc : res.board_audit.vmin_signoff) {
             o << render_vmin_signoff_html(vc) << "\n";
+            for (const auto& vias : vc.via_currents) o << render_via_current_html(vias) << "\n";
         }
         o << "</div>\n";
+    }
+    if (!res.board_audit.sense_tap_audit.empty()) {
+        o << "<h2>Kelvin Sense-Tap &amp; Decoupling-Loop Audit</h2>\n<div class=\"panel\">\n"
+          << render_sense_tap_audit_html(res.board_audit.sense_tap_audit)
+          << "</div>\n";
+    }
+
+    if (!res.board_audit.protection_checks.empty()) {
+        o << "<h2>Protection Switch Checks</h2>\n<div class=\"panel\">\n"
+          << render_protection_checks_html(res.board_audit.protection_checks) << "</div>\n";
     }
 
     // 3. Signal Integrity Findings
@@ -2666,6 +2810,7 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
       << "<p class=\"meta\">Checks: Impedance=<code>" << html_escape(check_status_name(res.board_audit.si.check_impedance))
       << "</code>, Reference Planes=<code>" << html_escape(check_status_name(res.board_audit.si.check_reference_planes))
       << "</code>, Return Vias=<code>" << html_escape(check_status_name(res.board_audit.si.check_return_vias))
+      << "</code>, Gate Loops=<code>" << html_escape(check_status_name(res.board_audit.si.check_gate_loops))
       << "</code> &middot; Audited " << res.board_audit.si.audited_net_count << " nets, "
       << res.board_audit.si.audited_segment_count << " segments, "
       << res.board_audit.si.audited_transition_count << " transitions.</p>\n";
@@ -2676,7 +2821,35 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "</ul>\n";
     }
 
-    if (imp_devs.empty() && ref_splits.empty() && ret_vias.empty()) {
+    if (!channels.empty()) {
+        o << "<h3>Differential channels</h3>\n";
+        for (const auto& channel : channels) {
+            o << "<h4><code>" << html_escape(channel.channel_name) << "</code> &mdash; "
+              << html_escape(check_status_name(channel.overall_status)) << "</h4>\n";
+            for (const auto& warning : channel.warnings) o << "<p>" << html_escape(warning) << "</p>\n";
+            for (const auto& state : channel.states) {
+                o << "<p><strong>" << html_escape(state.state) << "</strong> &mdash; "
+                  << html_escape(check_status_name(state.overall_status)) << "</p>\n"
+                  << "<table><thead><tr><th>Check</th><th>Result</th><th>Details</th></tr></thead><tbody>\n";
+                auto row = [&](const char* label, const CheckResult& check) {
+                    o << "<tr><td>" << label << "</td><td>" << html_escape(check_status_name(check.status))
+                      << "</td><td>" << html_escape(check.summary) << "</td></tr>\n";
+                };
+                row("Connectivity", state.check_connectivity);
+                row("Length skew", state.check_length_skew);
+                row("Delay skew", state.check_delay_skew);
+                row("Via balance", state.check_via_balance);
+                row("Polarity", state.check_polarity);
+                row("ESD stubs", state.check_esd_stubs);
+                row("Uncoupled launch", state.check_uncoupled_launch);
+                row("Reference coverage", state.check_reference_coverage);
+                o << "</tbody></table>\n";
+                for (const auto& f : state.findings) o << "<p>" << html_escape(f.summary) << "</p>\n";
+            }
+        }
+    }
+    if (channels.empty() && imp_devs.empty() && ref_splits.empty() && ret_vias.empty() &&
+        res.board_audit.si.gate_loop_hazards.empty()) {
         o << "<p class=\"empty\">No signal-integrity findings.</p>\n";
     }
     if (!imp_devs.empty()) {
@@ -2751,6 +2924,25 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         }
         o << "</tbody></table>\n";
     }
+    if (!res.board_audit.si.gate_loops.empty()) {
+        o << "<h3>Gate-Drive and Switching-Return Loops</h3>\n"
+          << "<table><thead><tr><th>Loop</th><th>Drive</th><th>Return</th><th>Area (mm&sup2;)</th>"
+          << "<th>Max Sep (mm)</th><th>Driver Via (mm)</th><th>FET Via (mm)</th><th>Status</th><th>Reason</th></tr></thead><tbody>\n";
+        for (const auto& gl : res.board_audit.si.gate_loops) {
+            o << "<tr><td><code>" << html_escape(gl.loop_name) << "</code></td>"
+              << "<td><code>" << html_escape(gl.drive_net)
+              << (gl.gate_net.empty() ? "" : (" / " + html_escape(gl.gate_net))) << "</code></td>"
+              << "<td><code>" << html_escape(gl.return_net) << "</code></td>"
+              << "<td class=\"num\">" << html_num(gl.loop_area_mm2, 3) << "</td>"
+              << "<td class=\"num\">" << html_num(gl.max_separation_mm, 3) << " / "
+              << html_num(gl.max_allowed_separation_mm, 3) << "</td>"
+              << "<td class=\"num\">" << html_opt_num(gl.driver_return_via_mm, 1.0, 3) << "</td>"
+              << "<td class=\"num\">" << html_opt_num(gl.fet_return_via_mm, 1.0, 3) << "</td>"
+              << "<td><code>" << html_escape(check_status_name(gl.status)) << "</code></td>"
+              << "<td>" << html_escape(gl.reason) << "</td></tr>\n";
+        }
+        o << "</tbody></table>\n";
+    }
     o << "</div>\n";
 
     // 4. Hygiene Hazards & Repairs
@@ -2764,9 +2956,38 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
                             std::to_string(hr.skipped_locked_elements) + " locked"))
           << "</p>\n";
     }
-    if (hy_findings.empty()) {
+    if (!res.board_audit.hygiene.pours.empty()) {
+        o << "<h3>Power pours</h3>";
+        const auto& pours = res.board_audit.hygiene.pours;
+        if (std::any_of(pours.begin(), pours.end(), [](const auto& row) { return !row.cross_sections.empty(); }))
+            o << "<p>DC sections: " << html_escape(kThermalDcDisclaimer) << "</p>";
+        o << "<table><thead><tr><th>Zone</th><th>Net</th><th>Layer</th>"
+          << "<th>Intrusions</th><th>Length inside (mm)</th><th>Cut</th><th>Foreign nets</th>"
+          << "<th>Minimum section without / with foreign copper (mm&sup2;)</th></tr></thead><tbody>\n";
+        for (const auto& row : res.board_audit.hygiene.pours) {
+            o << "<tr><td>" << row.zone_index << "</td><td>" << html_escape(row.net)
+              << "</td><td>" << html_escape(row.layer) << "</td><td>" << row.intrusions
+              << "</td><td>" << json_num(row.length_inside_um / 1000, 6)
+              << "</td><td>" << (row.cut ? "yes" : "no") << "</td><td>";
+            for (const auto& net : row.offending_nets) o << html_escape(net) << "<br>";
+            o << "</td><td>";
+            for (const auto& c : row.cross_sections) {
+                o << html_escape(c.from_pin) << " to " << html_escape(c.to_pin) << " ("
+                  << json_num(c.current_a, 6) << " A) ";
+                if (!c.error.empty()) o << html_escape(c.error);
+                else o << json_opt_num(c.without_foreign_mm2, 1, 9) << " / "
+                       << json_opt_num(c.with_foreign_mm2, 1, 9);
+                o << "<br>";
+            }
+            o << "</td></tr>\n";
+        }
+        o << "</tbody></table>\n";
+    }
+    if (hy_findings.empty() && hy_total == 0 &&
+        std::none_of(res.board_audit.hygiene.pours.begin(), res.board_audit.hygiene.pours.end(),
+                     [](const auto& row) { return row.intrusions > 0; })) {
         o << "<p class=\"empty\">No hygiene hazards detected.</p>\n";
-    } else {
+    } else if (!hy_findings.empty()) {
         o << "<table><thead><tr><th>Kind</th><th>Severity</th><th>Net</th><th>Layer</th>"
           << "<th>Position (mm)</th><th>Measured / Limit</th><th>Reference</th><th>Reason</th></tr></thead><tbody>\n";
         for (const auto& f : hy_findings) {
@@ -2785,6 +3006,50 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
     }
     o << "</div>\n";
 
+    // 5. Semantic Silkscreen Audit (Item 197)
+    o << "<h2>Semantic Silkscreen Audit</h2>\n<div class=\"panel\">\n"
+      << "<p class=\"meta\">Polarized parts checked: "
+      << res.board_audit.semantic_silkscreen.polarized_components_checked
+      << " &middot; Connectors checked: " << res.board_audit.semantic_silkscreen.connectors_checked
+      << " &middot; Polarity labels checked: " << res.board_audit.semantic_silkscreen.polarity_labels_checked
+      << "</p>\n";
+    if (ss_findings.empty()) {
+        o << "<p class=\"empty\">No marker or label errors. See the polarity evidence for unassessed terminals.</p>\n";
+    } else {
+        o << "<table><thead><tr><th>Kind</th><th>Ref:Pin</th><th>Net</th><th>Glyph</th>"
+          << "<th>Layer</th><th>Position (mm)</th><th>Target / Other (mm)</th><th>Reason</th></tr></thead><tbody>\n";
+        for (const auto& f : ss_findings) {
+            const std::string ref_pin = f.pin_number.empty() ? f.component_ref
+                                                             : (f.component_ref + ":" + f.pin_number);
+            const std::string glyph = f.glyph_text.empty() ? f.glyph_kind
+                                                           : (f.glyph_kind + " '" + f.glyph_text + "'");
+            o << "<tr><td><code>" << html_escape(semantic_silkscreen_kind_name(f.kind)) << "</code></td>"
+              << "<td><code>" << html_escape(ref_pin) << "</code></td>"
+              << "<td><code>" << html_escape(f.net_name.empty() ? "-" : f.net_name) << "</code></td>"
+              << "<td><code>" << html_escape(glyph) << "</code></td>"
+              << "<td><code>" << html_escape(f.layer) << "</code></td>"
+              << "<td class=\"num\">(" << html_num(f.position_um.x / 1000.0, 3) << ", "
+              << html_num(f.position_um.y / 1000.0, 3) << ")</td>"
+              << "<td class=\"num\">" << html_opt_num(f.distance_to_target_um, 0.001, 3) << " / "
+              << html_opt_num(f.distance_to_nearest_other_um, 0.001, 3) << "</td>"
+              << "<td>" << html_escape(f.reason) << "</td></tr>\n";
+        }
+        o << "</tbody></table>\n";
+    }
+    const auto& decisions = res.board_audit.semantic_silkscreen.polarity_decisions;
+    if (!decisions.empty()) {
+        o << "<h3>Polarity evidence</h3><table><thead><tr><th>Ref</th><th>Pad name</th>"
+          << "<th>Schematic pin function</th><th>Net</th><th>Label</th><th>Polarity</th>"
+          << "<th>Reason</th></tr></thead><tbody>\n";
+        for (const auto& d : decisions) {
+            o << "<tr><td>" << html_escape(d.component_ref) << "</td><td>" << html_escape(d.pad_name)
+              << "</td><td>" << html_escape(d.pin_function) << "</td><td>" << html_escape(d.net_name)
+              << "</td><td>" << html_escape(d.glyph_text) << "</td><td>" << html_escape(d.polarity)
+              << "</td><td>" << html_escape(d.reason) << "</td></tr>\n";
+        }
+        o << "</tbody></table>\n";
+    }
+    o << "</div>\n";
     // 4b. Plane Antipad Slots & Same-Net Etching Slivers
     o << render_antipad_sliver_audit_html(res.board_audit.antipad_sliver);
 
@@ -2893,7 +3158,22 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
       << fp_aud.via_holes_checked << " via, " << fp_aud.npth_holes_checked << " NPTH"
       << " &middot; Hard limits: " << fp_aud.hard_limit_findings.size()
       << " &middot; Process surcharges: " << fp_aud.surcharge_findings.size()
-      << " &middot; " << html_escape(fp_aud.profile.price_disclaimer) << "</p>\n";
+      << " &middot; " << html_escape(fp_aud.profile.price_disclaimer) << "</p>\n"
+      << "<p class=\"meta\">Via protection types that the profile lists: ";
+    for (std::size_t i = 0; i < fp_aud.profile.via_protection_types.size(); ++i)
+        o << (i ? ", " : "") << via_protection_type_name(fp_aud.profile.via_protection_types[i]);
+    o << " &middot; " << (fp_aud.profile.via_protection_confirmed ? "Source: " : "<strong>Not confirmed</strong>: ")
+      << html_escape(fp_aud.profile.via_protection_source) << "</p>\n";
+    if (!fp_aud.limits_not_checked.empty()) {
+        o << "<h3>Limits Not Checked</h3>\n"
+          << "<table><thead><tr><th>Limit</th><th>Extent</th><th>Objects</th><th>Reason</th></tr></thead><tbody>\n";
+        for (const auto& g : fp_aud.limits_not_checked) {
+            o << "<tr><td><code>" << html_escape(g.limit) << "</code></td><td>"
+              << (g.partial ? "Partly checked" : "Not checked") << "</td><td class=\"num\">"
+              << (g.count > 0 ? std::to_string(g.count) : "-") << "</td><td>" << html_escape(g.reason) << "</td></tr>\n";
+        }
+        o << "</tbody></table>\n";
+    }
     if (!fp_aud.hard_limit_findings.empty()) {
         o << "<h3>Hard Capability Limits</h3>\n"
           << "<table><thead><tr><th>Code</th><th>Layer</th><th>Subject</th><th>Other</th>"
@@ -2927,8 +3207,22 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         }
         o << "</tbody></table>\n";
     }
-    if (fp_aud.hard_limit_findings.empty() && fp_aud.surcharge_findings.empty()) {
-        o << "<p class=\"empty\">No hole-class hard limits or process surcharges triggered for this profile.</p>\n";
+    if (!fp_aud.via_protection_findings.empty()) {
+        o << "<h3>Via Protection</h3>\n"
+          << "<table><thead><tr><th>Code</th><th>Type</th><th>Subject</th><th>Overlap</th>"
+          << "<th>Message</th></tr></thead><tbody>\n";
+        for (const auto& f : fp_aud.via_protection_findings) {
+            o << "<tr><td><code>" << html_escape(f.code) << "</code></td>"
+              << "<td><code>" << html_escape(f.type) << "</code></td>"
+              << "<td><code>" << html_escape(f.subject) << "</code></td>"
+              << "<td><code>" << html_escape(f.overlap_target.empty() ? "-" : f.overlap_target) << "</code></td>"
+              << "<td>" << html_escape(f.message) << "</td></tr>\n";
+        }
+        o << "</tbody></table>\n";
+    }
+    if (fp_aud.hard_limit_findings.empty() && fp_aud.surcharge_findings.empty() &&
+        fp_aud.via_protection_findings.empty()) {
+        o << "<p class=\"empty\">No hard limits or process surcharges triggered for the checks that this audit made.</p>\n";
     }
     o << "</div>\n";
 

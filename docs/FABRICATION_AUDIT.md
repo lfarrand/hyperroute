@@ -30,8 +30,9 @@ separately.
   for through holes. For a blind, buried or microvia, add the copper foils at
   both ends and all copper and dielectric layers between them. Exclude masks.
   The check does not model plating allowance or backdrilling.
-- Use closed `Edge.Cuts` contours from board and footprint lines, rectangles,
-  straight polygons, circles and three-point arcs. The material side changes
+- Use closed `Edge.Cuts` contours from board and footprint lines, rectangles
+  with their corner radius, polygons with lines and arcs, circles and
+  three-point arcs. Ignore text and dimensions. The material side changes
   at each nested contour. A sharp inside turn has zero radius. Use the original
   arc for its radius and tangents. Use chords only to find contour direction
   and nesting. Treat joins within about 0.006 degrees of tangency as smooth.

@@ -155,6 +155,8 @@ struct CopperPour {
     std::vector<Vec2> outline_um;
     std::vector<std::vector<Vec2>> holes_um;
     std::string id;
+    // Optional copper masks for a comparison of two pours on the same solver grid.
+    std::vector<Shape> exclusions{};
 };
 
 // Match explicit KiCad pad numbers or pin functions. Never infer a pad from size.
@@ -347,6 +349,13 @@ struct ThermalDcOptions {
     // These options leave the grid limit and the default Jacobi method intact.
     bool geometric_multigrid = false;
     bool project_diagonal_tracks = false;
+
+    // Conducting FR-4 sub-layers inserted into dielectric plies thicker than
+    // `dielectric_sublayer_threshold_um` (Plan Item 151).
+    // 0 disables internal sheets and preserves exact one-step coupling.
+    int max_dielectric_sublayers = 3;
+    double dielectric_sublayer_threshold_um = 400.0;
+
     // Item 126 opt-in thermal/DC parity & FYTA additions:
     bool model_soldered_pth_leads = false;
     double pth_soldered_lead_conductance_s = 50.0;
@@ -369,6 +378,13 @@ struct ThermalDcOptions {
 // Structured solver results & reports
 // ---------------------------------------------------------------------------
 
+struct DielectricSublayerRef {
+    int sublayers = 0;
+    double disc_error_pct = 0.0;
+    double plate_top_peak_error_pct = 0.0;
+    double plate_bot_peak_error_pct = 0.0;
+};
+
 struct ThermalDcAssumptions {
     std::string disclaimer = kThermalDcDisclaimer;
     double film_coeff_w_m2k = 10.0;
@@ -386,6 +402,11 @@ struct ThermalDcAssumptions {
     int ny = 0;
     int num_layers = 0;
     Box domain_um;
+    int max_dielectric_sublayers = 0;
+    double dielectric_sublayer_threshold_um = 400.0;
+    std::vector<int> dielectric_sublayers;
+    int total_thermal_sheets = 0;
+    std::vector<DielectricSublayerRef> dielectric_sublayer_reference;
     std::string grid_pitch_disclosure;
     std::vector<std::string> nonstandard_assumptions;
     std::optional<SurfaceLossReport> surface_loss;
@@ -412,6 +433,12 @@ struct DcViaResult {
     double current_a = 0.0;
     double current_density_a_mm2 = 0.0;
     double voltage_drop_v = 0.0;
+    // Sum of the barrel resistance between adjacent copper layers, at the solved temperature.
+    double barrel_resistance_ohm = 0.0;
+    // One value for each pair of adjacent layers from top_layer to bot_layer.
+    // Positive current flows toward bot_layer. Empty if the solver has no barrel for this via.
+    // `current_a` is the largest magnitude in this list.
+    std::vector<double> interval_current_a{};
 };
 
 struct DcNetSolveResult {

@@ -1355,6 +1355,73 @@ double bus_neighbour_attraction_cost(
     return cost;
 }
 
+const char* bus_lane_order_name(BusLaneOrder order) {
+    switch (order) {
+        case BusLaneOrder::Default: return "middle-out";
+        case BusLaneOrder::Reversed: return "reversed";
+        case BusLaneOrder::OutsideIn: return "outside-in";
+        case BusLaneOrder::PadRowPosition: return "pad-row-position";
+    }
+    return "middle-out";
+}
+
+std::vector<std::size_t> compute_bus_lane_order(const BusCluster& cluster, BusLaneOrder order) {
+    const std::size_t m = cluster.members.size();
+    std::vector<std::size_t> out;
+    if (m == 0) return out;
+    out.reserve(m);
+
+    switch (order) {
+        case BusLaneOrder::Default: {
+            if (cluster.middle_out_order.size() == m) return cluster.middle_out_order;
+            const int mid = static_cast<int>((m - 1) / 2);
+            out.push_back(static_cast<std::size_t>(mid));
+            for (int step = 1; out.size() < m; ++step) {
+                if (mid + step < static_cast<int>(m)) out.push_back(static_cast<std::size_t>(mid + step));
+                if (mid - step >= 0) out.push_back(static_cast<std::size_t>(mid - step));
+            }
+            return out;
+        }
+        case BusLaneOrder::Reversed: {
+            for (std::size_t i = m; i > 0; --i) out.push_back(i - 1);
+            return out;
+        }
+        case BusLaneOrder::OutsideIn: {
+            std::size_t lo = 0;
+            std::size_t hi = m - 1;
+            while (lo <= hi) {
+                out.push_back(lo);
+                if (lo < hi) out.push_back(hi);
+                ++lo;
+                if (hi == 0) break;
+                --hi;
+            }
+            return out;
+        }
+        case BusLaneOrder::PadRowPosition: {
+            out.resize(m);
+            std::iota(out.begin(), out.end(), std::size_t{0});
+            std::sort(out.begin(), out.end(), [&](std::size_t a, std::size_t b) {
+                const BusMember& ma = cluster.members[a];
+                const BusMember& mb = cluster.members[b];
+                const Vec2 da = ma.start_pad.pos_um - cluster.start_centroid_um;
+                const Vec2 db = mb.start_pad.pos_um - cluster.start_centroid_um;
+                const std::int64_t pa = round_nm(dot(da, cluster.perp));
+                const std::int64_t pb = round_nm(dot(db, cluster.perp));
+                if (pa != pb) return pa < pb;
+                const std::int64_t aa = round_nm(dot(da, cluster.axis));
+                const std::int64_t ab = round_nm(dot(db, cluster.axis));
+                if (aa != ab) return aa > ab;
+                if (ma.net_name != mb.net_name) return ma.net_name < mb.net_name;
+                if (ma.net_id != mb.net_id) return ma.net_id < mb.net_id;
+                return a < b;
+            });
+            return out;
+        }
+    }
+    return out;
+}
+
 // ===========================================================================
 // 2. User-Layer Guide Polylines
 // ===========================================================================

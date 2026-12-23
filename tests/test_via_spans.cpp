@@ -1585,6 +1585,25 @@ TEST_CASE("multi-net partial-via routing is 1t == 4t == 8t deterministic with ze
     CHECK(r1.partial_vias_placed == r8.partial_vias_placed);
     CHECK(r1.microvias_placed == r4.microvias_placed);
     CHECK(r1.microvias_placed == r8.microvias_placed);
+
+    // Plan item 207: with a search contract, the heap order and the bound do not change the vias.
+    opt.search_contract = SearchContract::Index;
+    opt.threads = 1;
+    const RouteResult c1 = route_board(b, opt);
+    REQUIRE(c1.connections_routed == 6);
+    CHECK(c1.partial_vias_placed >= 6);
+    CHECK(verify_routes(b, c1, opt).empty());
+    CHECK(validate_via_span_rules(b, c1).empty());
+    for (int i = 0; i < 6; ++i) CHECK(krtest::copper_connected(b, c1, i));
+    for (int t : {4, 16}) {
+        opt.threads = t;
+        opt.contract_reverse_heap = t == 4;
+        opt.contract_no_bound = t == 16;
+        opt.force_paged_scratch = t == 16;
+        const RouteResult c = route_board(b, opt);
+        CHECK(ses_str(c) == ses_str(c1));
+        CHECK(c.expansions == c1.expansions);
+    }
 }
 
 TEST_CASE("native KiCad (via blind/micro ...) write-back round-trips losslessly and passes live KiCad DRC",
@@ -2077,8 +2096,8 @@ TEST_CASE("PR #246 review regressions: native KiCad via conversion and write_ses
 
     const KiCadVia v_cap = make_kicad_via(b, n0, ps_cap, {5000, 5000}, /*flip_y=*/false, &alias_pcb);
     CHECK(v_cap.via_type == "micro");
-    CHECK(v_cap.filled);
-    CHECK(v_cap.capped);
+    CHECK(v_cap.protection.filled == ViaFeature::Yes);
+    CHECK(v_cap.protection.capped == ViaFeature::Yes);
     CHECK(v_cap.start_layer == "F.Cu");
     CHECK(v_cap.end_layer == "In1.Cu");
     CHECK(v_cap.span_layers == std::vector<std::string>{"F.Cu", "In1.Cu"});
@@ -2113,8 +2132,8 @@ TEST_CASE("PR #246 review regressions: native KiCad via conversion and write_ses
     // None of the emitted vias should carry the unmapped DSN alias.
     const KiCadPcb rt = read_kicad_pcb(out_pcb);
     REQUIRE(rt.vias.size() == 3);
-    CHECK(rt.vias[0].filled);
-    CHECK(rt.vias[0].capped);
+    CHECK(rt.vias[0].protection.filled == ViaFeature::Yes);
+    CHECK(rt.vias[0].protection.capped == ViaFeature::Yes);
     CHECK(rt.vias[0].start_layer == "F.Cu");
     CHECK(rt.vias[0].end_layer == "In1.Cu");
     CHECK(rt.vias[1].drill_um == 300.0);

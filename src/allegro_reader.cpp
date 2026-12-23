@@ -20,8 +20,6 @@ namespace kr {
 namespace {
 
 constexpr double kPi = 3.14159265358979323846;
-constexpr double kMaxArcChordErrUm = 2.5;
-constexpr double kMaxArcStepRad = kPi / 12.0;  // 15 degrees
 constexpr double kExtractaTolUm = 0.5;
 
 struct AllegroDecodeError {
@@ -244,13 +242,7 @@ std::vector<Vec2> discretize_arc_um(Vec2 start, Vec2 end, Vec2 center, bool cloc
         while (sweep <= 0.0) sweep += 2.0 * kPi;
         if (std::abs(sweep) < 1e-9) sweep = 2.0 * kPi;
     }
-    double max_step = kMaxArcStepRad;
-    if (r > kMaxArcChordErrUm) {
-        const double cos_half = std::clamp(1.0 - kMaxArcChordErrUm / r, -1.0, 1.0);
-        const double chord_step = 2.0 * std::acos(cos_half);
-        if (chord_step > 0.0) max_step = std::min(max_step, chord_step);
-    }
-    const int steps = std::clamp(static_cast<int>(std::ceil(std::abs(sweep) / std::max(max_step, 1e-3))), 2, 128);
+    const int steps = arc_chord_count(r, sweep, kArcChordErrorUm, 2);
     budget.expand(static_cast<std::size_t>(steps) + 1u, 1u);
     std::vector<Vec2> pts;
     pts.reserve(static_cast<std::size_t>(steps) + 1u);
