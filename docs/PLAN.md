@@ -1878,7 +1878,7 @@ item's work can be done on a cloud machine.
 | 264 | Report test access for each net | CI | board_audit, audit_report, tests | 263 | open |
 | 265 | Add test points for nets without access, inside a fixed limit | VM, PC | router, routing_plan, board_audit | 264 | open |
 | 266 | Check equal track entry at the two pads of a small passive part | CI, VM | board_audit, router_cleanup, tests |  | open |
-| 267 | Keep the via protection type through import, routing and export | CI | board model, kicad_pcb, fab_profile_audit, tests |  | open |
+| 267 | Keep the via protection type through import, routing and export | CI | board model, kicad_pcb, fab_profile_audit, tests |  | done 2026-12-22 |
 | 268 | Reserve panel edges and fiducials before placement and routing | CI | placer, board_audit, tests |  | open |
 | 269 | Report copper density and layer symmetry | CI | board_audit, audit_report, tests | 142 | open |
 | 270 | Write a manifest for the release package and stop on lost intent | CI | tools/fab_output_check.py, cross_format, tests |  | done 2026-12-22 |
@@ -2265,7 +2265,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 266 -->
     - **266** Check equal track entry at the two pads of a small passive part.
     <!-- 267 -->
-    - **267** Keep the via protection type through import, routing and export.
     <!-- 268 -->
     - **268** Reserve panel edges and fiducials before placement and routing.
     <!-- 269 -->
@@ -2568,7 +2567,6 @@ flowchart LR
     %% 266
     i266["266 Check equal track entry at the two pads of a small passive part"]
     %% 267
-    i267["267 Keep the via protection type through import, routing and export"]
     %% 268
     i268["268 Reserve panel edges and fiducials before placement and routing"]
     %% 269
@@ -14428,7 +14426,7 @@ Unequal copper heats the pads at different rates, and the part can lift at one e
 
 ### 267. Keep the via protection type through import, routing and export
 
-**Status:** open
+**Status:** done 2026-12-22
 
 **Why.** The report states that IPC-4761 names seven protection types and that tenting is not a substitute for a filled and capped via in a pad.
 HyperRoute stores a via as tented or not tented.
@@ -14441,6 +14439,17 @@ HyperRoute stores a via as tented or not tented.
 **Tests.** Make three fixtures: tented only, filled and capped, and no stated type. Each must return from a round trip without change.
 
 **Done when.** No protection type is lost without a finding. The fabrication audit names the vias whose type the selected profile does not offer.
+
+**Completed (2026-12-22, PR #426).** `include/kr/via_protection.hpp` stores the KiCad 10 values for tenting, covering and plugging on each face, and for capping and filling.
+A via that states no value takes the value of the board. The defaults agree with KiCad 10.0.9 for current files and for files older than version 20250228.
+
+- **Writer.** `KiCadPcb::write_with_edits()` gives the stored fields to a new via when the edit removes a via at the same net, place and layers. This covers `--pcb-out` and the place and route loop.
+- **Python importers.** `tools/kicad_noswig.py` and `tools/kicad_roundtrip.py` do the same for a session.
+- **Losses.** `via_protection_dropped` names each via whose type the output board does not have. `via_protection_not_carried` names each via whose type a session file cannot carry. The cross-format facts list the loss `via_protection`.
+- **Audit.** `via_protection_not_offered` names each via whose type the profile does not offer. `via_in_pad_not_permitted` names each via in a soldered pad that is not type VII, or for which the profile does not offer type VII.
+- **Evidence.** Each profile records if a dated source confirms its list. The `oshpark_2l` and `oshpark_4l` lists are not confirmed, so the audit reports `via_protection_not_confirmed` and does not give a clean pass. Item 263 adds dated sources.
+- **Router.** With `--fab-profile`, the router puts no new via in a pad unless the profile offers type VII and the board gives new vias that type. A run without `--fab-profile` does not change.
+- **Tests.** The fixtures in `tests/fixtures/via_protection/` return without change from the C++ writer, the CLI and both Python importers.
 
 ### 268. Reserve panel edges and fiducials before placement and routing
 

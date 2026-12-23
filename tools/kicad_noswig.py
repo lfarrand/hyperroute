@@ -21,6 +21,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import uuid
 from typing import NamedTuple
@@ -2599,6 +2600,83 @@ def _resolve_board_net_name(board, ses_net):
     return ses_net
 
 
+def _read_via_protection(node, state, unstated_face=None):
+    """Update `state` with the IPC-4761 protection fields of a via or of the board setup.
+
+    KiCad writes `(tenting front back)` or `(tenting (front yes) (back none))`. A board list
+    clears the face that it does not name, so the caller passes `unstated_face=False` for it."""
+    for key in ("tenting", "covering", "plugging"):
+        field = node.find(key)
+        if field is None:
+            continue
+        if unstated_face is not None:
+            state[key, "front"] = state[key, "back"] = unstated_face
+        for item in field.items[1:]:
+            face, value = (item.head, item.atom(1)) if item.is_list else (item.value, "yes")
+            if face in ("front", "back") and value in ("yes", "no"):
+                state[key, face] = value == "yes"
+    for key in ("capping", "filling"):
+        field = node.find(key)
+        if field is not None and field.atom(1) in ("yes", "no"):
+            state[key] = field.atom(1) == "yes"
+    return state
+
+
+def _default_via_protection(board):
+    """The protection of a via that states nothing (`KiCadPcb::via_defaults` in the router)."""
+    state = {(key, face): key == "tenting" for key in ("tenting", "covering", "plugging")
+             for face in ("front", "back")}
+    state.update(capping=False, filling=False)
+    setup = board["root"].find("setup")
+    if setup is None:
+        return state
+    _read_via_protection(setup, state, unstated_face=False)
+    if board["version"] < 20250228:  # KiCad 10 reads the other fields of an older via as "no"
+        state = {key: value and key[0] == "tenting" for key, value in state.items()}
+    plot = setup.find("pcbplotparams")
+    mask = plot.find("viasonmask") if plot is not None else None
+    if mask is not None and mask.atom(1) in ("yes", "true"):
+        state["tenting", "front"] = state["tenting", "back"] = False
+    return state
+
+
+def warn_lost_vias(lost):
+    """Report vias `(net, x_nm, y_nm)` whose protection type the routed board does not carry."""
+    if lost:
+        places = ", ".join(f"{net} at ({_nm_to_mm(x)}, {_nm_to_mm(y)}) mm" for net, x, y in sorted(lost))
+        print(f"warning: via_protection_dropped: {len(lost)} via(s) lost the protection type: {places}",
+              file=sys.stderr)
+
+
+class _ViaProtectionCarrier:
+    """Give a new via the protection fields of the removed via at the same net, place and layers."""
+
+    def __init__(self, board, text):
+        defaults = _default_via_protection(board)
+        self.old = defaultdict(list)
+        for via in board["vias"]:
+            if not via["net"] or via["locked"]:
+                continue
+            fields = [item for item in via["node"].items[1:] if item.is_list and
+                      item.head in ("tenting", "covering", "plugging", "capping", "filling")]
+            if fields:
+                own = _read_via_protection(via["node"], dict(defaults)) != defaults
+                self.old[via["net"], frozenset(via["layers"])].append(
+                    {"pos": via["pos_nm"], "own": own, "used": False,
+                     "text": "".join(text[item.start:item.end] + " " for item in fields)})
+
+    def take(self, net, x, y, layers):
+        for old in self.old.get((net, frozenset(layers)), ()):
+            if abs(old["pos"][0] - x) <= 1000 and abs(old["pos"][1] - y) <= 1000:
+                old["used"] = True
+                return old["text"]
+        return ""
+
+    def lost(self):
+        return [(net, *old["pos"]) for (net, _), vias in self.old.items() for old in vias
+                if old["own"] and not old["used"]]
+
+
 def import_ses_text(board_text, ses_text, board_path=None):
     """Inject a Specctra `.ses` session into `.kicad_pcb` text without `pcbnew`."""
     board = parse_board(board_text, board_path=board_path)
@@ -2627,6 +2705,7 @@ def import_ses_text(board_text, ses_text, board_path=None):
             s, e = _node_removal_span(board_text, z["node"])
             edits.append((s, e, ""))
 
+    protection = _ViaProtectionCarrier(board, board_text)
     new_lines = []
     seg_idx = 0
     via_idx = 0
@@ -2674,9 +2753,10 @@ def import_ses_text(board_text, ses_text, board_path=None):
                     f'\t({via_head} (at {_nm_to_mm(vx)} {_nm_to_mm(vy)}) '
                     f'(size {_nm_to_mm(dia_nm)}) (drill {_nm_to_mm(drill_nm)}) '
                     f'(layers {_quote_kicad_str(v_span[0])} {_quote_kicad_str(v_span[1])}) '
-                    f'{net_clause} (uuid "{uid}"))'
+                    f'{protection.take(bnet, vx, vy, v_span)}{net_clause} (uuid "{uid}"))'
                 )
 
+    warn_lost_vias(protection.lost())
     cleaned = _apply_span_edits(board_text, edits)
     if not new_lines:
         return cleaned

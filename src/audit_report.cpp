@@ -3128,7 +3128,12 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
       << fp_aud.via_holes_checked << " via, " << fp_aud.npth_holes_checked << " NPTH"
       << " &middot; Hard limits: " << fp_aud.hard_limit_findings.size()
       << " &middot; Process surcharges: " << fp_aud.surcharge_findings.size()
-      << " &middot; " << html_escape(fp_aud.profile.price_disclaimer) << "</p>\n";
+      << " &middot; " << html_escape(fp_aud.profile.price_disclaimer) << "</p>\n"
+      << "<p class=\"meta\">Via protection types that the profile lists: ";
+    for (std::size_t i = 0; i < fp_aud.profile.via_protection_types.size(); ++i)
+        o << (i ? ", " : "") << via_protection_type_name(fp_aud.profile.via_protection_types[i]);
+    o << " &middot; " << (fp_aud.profile.via_protection_confirmed ? "Source: " : "<strong>Not confirmed</strong>: ")
+      << html_escape(fp_aud.profile.via_protection_source) << "</p>\n";
     if (!fp_aud.hard_limit_findings.empty()) {
         o << "<h3>Hard Capability Limits</h3>\n"
           << "<table><thead><tr><th>Code</th><th>Layer</th><th>Subject</th><th>Other</th>"
@@ -3162,7 +3167,21 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         }
         o << "</tbody></table>\n";
     }
-    if (fp_aud.hard_limit_findings.empty() && fp_aud.surcharge_findings.empty()) {
+    if (!fp_aud.via_protection_findings.empty()) {
+        o << "<h3>Via Protection</h3>\n"
+          << "<table><thead><tr><th>Code</th><th>Type</th><th>Subject</th><th>Overlap</th>"
+          << "<th>Message</th></tr></thead><tbody>\n";
+        for (const auto& f : fp_aud.via_protection_findings) {
+            o << "<tr><td><code>" << html_escape(f.code) << "</code></td>"
+              << "<td><code>" << html_escape(f.type) << "</code></td>"
+              << "<td><code>" << html_escape(f.subject) << "</code></td>"
+              << "<td><code>" << html_escape(f.overlap_target.empty() ? "-" : f.overlap_target) << "</code></td>"
+              << "<td>" << html_escape(f.message) << "</td></tr>\n";
+        }
+        o << "</tbody></table>\n";
+    }
+    if (fp_aud.hard_limit_findings.empty() && fp_aud.surcharge_findings.empty() &&
+        fp_aud.via_protection_findings.empty()) {
         o << "<p class=\"empty\">No hole-class hard limits or process surcharges triggered for this profile.</p>\n";
     }
     o << "</div>\n";

@@ -1038,6 +1038,11 @@ LoadedCrossFormatBoard load_cross_format_file(const fs::path& path, const CrossF
         for (const auto& seg : pcb.segments) {
             if (seg.locked && !seg.net_name.empty()) loaded.protected_nets.push_back(seg.net_name);
         }
+        if (const auto lost = uncarried_via_protection(pcb, "The common board model"); !lost.empty()) {
+            facts.expected_losses.push_back(
+                {"via_protection", "The common board model does not carry the protection type of " +
+                                       std::to_string(lost.size()) + (lost.size() == 1 ? " via" : " vias")});
+        }
     } else if (kind == BoardFormatKind::SpecctraDsn) {
         facts.format_key = "dsn";
         BoardInput bi = read_dsn_input(primary_bytes, path.filename().string());

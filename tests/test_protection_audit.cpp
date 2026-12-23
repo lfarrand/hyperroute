@@ -615,7 +615,12 @@ TEST_CASE("protection check: JSON and HTML reports", "[protection_audit][cli]") 
 
     // Without a check the reports have no new text.
     const auto none = run("none", {}, 2);
-    CHECK(none.first.find("protection") == std::string::npos);
+    // Match protection-switch keys specifically (fab_profile now carries via_protection_*).
+    CHECK(none.first.find("protection_checks") == std::string::npos);
+    CHECK(none.first.find("protection_failures") == std::string::npos);
+    CHECK(none.first.find("protection_unassessed") == std::string::npos);
+    CHECK(none.first.find("protection_bypass") == std::string::npos);
+    CHECK(none.first.find("protection_open_normal") == std::string::npos);
     CHECK(none.second.find("Protection Switch") == std::string::npos);
     CHECK(audit_protection_checks(read_kicad_pcb(board({})), {}).empty());
 }
