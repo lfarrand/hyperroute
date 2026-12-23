@@ -495,11 +495,12 @@ class KrtClassification(unittest.TestCase):
             self.assertEqual((t_strip["kicad_on_board_open"], t_strip["excluded_connections"]), (3, 2))
             self.assertEqual(t_strip["counts"], {"limit": 3})
 
-            # Unknown open count when nothing is available.
-            t_unk = gaps.from_timeout(folder, "B4", bench_row={"timed_out": True})
-            self.assertTrue(t_unk["open_count_unknown"])
-            self.assertIsNone(t_unk["kicad_on_board_open"])
-            self.assertEqual(t_unk["groups"]["cap_timeout"], 0)
+            # Unknown open count when nothing is available, or when KiCad cut its list short.
+            for baseline in ({}, {"unrouted_baseline": {"unconnected": None, "unconnected_truncated": True}}):
+                t_unk = gaps.from_timeout(folder, "B4", bench_row=dict(baseline, timed_out=True))
+                self.assertTrue(t_unk["open_count_unknown"])
+                self.assertIsNone(t_unk["kicad_on_board_open"])
+                self.assertEqual(t_unk["groups"]["cap_timeout"], 0)
 
             # Corrupt .route.json on a timed-out board falls back cleanly to from_timeout.
             (folder / "B5.route.json").write_text("{truncated", encoding="utf-8")

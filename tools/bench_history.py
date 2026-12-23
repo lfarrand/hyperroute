@@ -6,7 +6,7 @@
 Usage:
   python3 tools/bench_history.py record RESULTS.json --label "PR #5" --commit abc1234 \\
       [--date 2026-11-18] [--settings "..."] [--notes "..."] [--machine "..."] [--kicad 10.0.8] \\
-      [--rename kr-v9=hyperroute] [--version freerouting=2.5.0]
+      [--rename kr-v9=hyperroute] [--version freerouting=2.6.0]
   python3 tools/bench_history.py record RESULTS.json --series lee-boards --label ... --commit ...
   python3 tools/bench_history.py report            # rewrite docs/BENCHMARK_HISTORY.md
   python3 tools/bench_history.py check             # fail if the page is out of date
@@ -49,6 +49,7 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import corpus  # noqa: E402
+import route_quality  # noqa: E402
 from gap_report import GROUP_ORDER, counts_text  # noqa: E402
 from kicad_roundtrip import DRC_TYPE_CAP, run_hidden  # noqa: E402
 
@@ -115,6 +116,9 @@ def condense(row):
         # field is kept even when 0: a row without it was counted the old way, every pad included.
         if "off_board" in sc:
             out["off_board"] = sc["off_board"]
+        # Plan item 222: the method of each count. An older row does not have the field.
+        if "count_method" in sc:
+            out["count_method"] = sc["count_method"]
     else:
         out["routed"], out["connections"] = rep.get("connections_routed"), rep.get("connections")
         out["measure"] = "router"
@@ -148,8 +152,10 @@ def condense(row):
     for k in ("vias", "tracks", "track_mm"):
         if k in row.get("copper", {}):
             out[k] = row["copper"][k]
+    if "designer_parity" in row:
+        out["designer_parity"] = row["designer_parity"]
     if row.get("original"):  # the routing the board came with (plan item 5); not rendered on the page
-        out["original"] = {k: row["original"][k] for k in ("vias", "tracks", "track_mm", "unconnected")
+        out["original"] = {k: row["original"][k] for k in ("vias", "tracks", "track_mm", "unconnected", "unconnected_source")
                            if k in row["original"]}
     if rep.get("expansions") is not None:
         out["expansions"] = rep["expansions"]
@@ -158,6 +164,11 @@ def condense(row):
     if rep.get("phases"):
         # Zero counts are left out: most phases run no batches.
         out["phases"] = [condense_phase(p) for p in rep["phases"]]
+    # Keep both scopes. Older records have no measurement.
+    if isinstance(rep.get("quality"), dict):
+        out["quality"] = rep["quality"]
+    if isinstance(row.get("designer_quality"), dict):
+        out["designer_quality"] = row["designer_quality"]
     aud = rep.get("copper_audit")
     if isinstance(aud, dict):
         keep = {}
@@ -294,6 +305,45 @@ def quality_table(rows, boards, synthetic=False):
     return out
 
 
+def parity_table(rows, shown, supplement=None):
+    """Start a table only for runs that measured designer copper."""
+    if not supplement and not any("designer_parity" in row for row in rows):
+        return []
+    out = ["Designer parity (item 112). Each pair gives the original first and the result second.",
+           "Widths are the minimum, median and maximum across segments and arcs in mm.",
+           "Wide and inner are shares of track length. Wide means at least 0.4 mm.",
+           "Narrower counts nets with a lower median width among named nets with track on both boards.",
+           "The via ratio divides result vias by original vias. Connection counts can differ.",
+           "A dash means the measurement or its denominator is absent."]
+    if supplement:
+        out.append("This offline survey uses the saved boards from this run.")
+    out += ["", "| board | original widths | result widths | wide | inner | narrower / common | vias | via ratio |",
+            "|---|---|---|---|---|---|---|---|"]
+
+    def widths(side):
+        values = side["width_mm"]
+        return " / ".join(str(w) for w in values) if values else "-"
+
+    def share(value):
+        return f"{value:.2%}" if value is not None else "-"
+
+    for row in rows:
+        name = row["board"]
+        data = supplement[name]["designer_parity"] if supplement else row.get("designer_parity")
+        if data is None:
+            out.append(f"| {shown(name)} | - | - | - | - | - | - | - |")
+            continue
+        a, b = data["designer"], data["routed"]
+        count = data["narrower_nets"]
+        narrower = f"{count} / {data['common_nets']}" if count is not None else "- / 0"
+        ratio = f"{data['via_ratio']:.3f}" if data["via_ratio"] is not None else "-"
+        out.append(f"| {shown(name)} | {widths(a)} | {widths(b)} | "
+                   f"{share(a['wide_share'])} / {share(b['wide_share'])} | "
+                   f"{share(a['inner_share'])} / {share(b['inner_share'])} | "
+                   f"{narrower} | {a['vias']} / {b['vias']} | {ratio} |")
+    return out
+
+
 def history_label(row, rename):
     """Keep tier results separate from the default record for the same board."""
     label = row.get("label") or OURS
@@ -427,6 +477,16 @@ def load(history=HISTORY):
                 with open(os.path.join(history, name), encoding="utf-8") as f:
                     e = json.load(f)
                 e["_file"] = name
+                # Offline measurements supplement a specific run. Never rewrite the record.
+                path = os.path.join(history, "designer-parity", name)
+                if os.path.isfile(path):
+                    with open(path, encoding="utf-8") as f:
+                        survey = json.load(f)
+                    rows = e["routers"][OURS]
+                    if (survey["commit"] != e["commit"] or set(survey["boards"]) != {r["board"] for r in rows}
+                            or any("designer_parity" in r for r in rows)):
+                        raise ValueError(f"Designer survey does not match {name}")
+                    e["_designer_survey"] = survey["boards"]
                 entries.append(e)
     entries.sort(key=lambda e: e["_file"])  # files are numbered in the order they were recorded
     return entries
@@ -632,12 +692,19 @@ def version_block(e, boards, previous, synthetic=False, level="###", *, latest=F
         off = sum(entry_board_off(e).get(r["board"], 0) for r in rows)
         block.append(f"| **total** | **{routed}/{conns}**{off_text(off)} |{' |' * (2 * gaps + grouped + pours)} {pct} | | {secs:.1f} | | | | "
                      f"{violations_text(viol, any(capped(r) for r in rows))} |")
+        paired = route_quality.table(
+            (f"{shown(row['board'])} {source}", row.get(key))
+            for row in rows for source, key in (("router", "quality"), ("designer", "designer_quality")))
         for extra in (checker_table(rows, boards, synthetic, latest=latest and label == OURS),
                       quality_table(rows, boards, synthetic),
+                      paired,
                       phase_table(rows, boards, synthetic),
                       stage_table(rows, boards, synthetic)):
             if extra:
                 block += [""] + extra
+        survey = parity_table(rows, shown, e.get("_designer_survey") if label == OURS else None)
+        if survey:
+            block += [""] + survey
         previous[label] = (e["label"], rows)
     block.append("")
     return block
@@ -783,6 +850,25 @@ def render(entries, series=None):
     return "\n".join(lines).rstrip("\n") + "\n"
 
 
+def report(history=HISTORY):
+    """Keep the live comparison separate from the numbered runs and their offline surveys."""
+    text = render(load(history), load_series(history))
+    sweep = "sweeps/2026-12-21_item112-29boards"
+    path = os.path.join(history, "..", sweep, "results.json")
+    if not os.path.isfile(path):
+        return text
+    with open(path, encoding="utf-8") as f:
+        run = json.load(f)
+    rows = run["boards"]
+    names = [row["board"] for row in rows]
+    lines = ["", "## Live comparison on 21 December 2026", "",
+             f"[Item 112](../bench/{sweep}/README.md) used KiCad {run['environment']['kicad']} "
+             f"and HyperRoute `{run['commit'][:8]}`.",
+             run["environment"]["slot"] + ".", "",
+             *checker_table(rows, names), "", *parity_table(rows, lambda b: SHORT.get(b, b))]
+    return text + "\n".join(lines) + "\n"
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -830,7 +916,7 @@ def main(argv=None):
             ap.error(str(e))
         print(path)
         args.cmd = "report"
-    text = render(load(args.history), load_series(args.history))
+    text = report(args.history)
     if args.cmd == "check":
         current = ""
         if os.path.exists(args.page):

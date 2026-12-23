@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "decoupling_loops": [
+    {"name": "u1_c1", "ic_supply_pin": "U1:1", "cap_supply_pad": "C1:1", "cap_return_pad": "C1:2",
+     "ic_return_pin": "U1:2", "max_loop_mm": 12.5, "reserve_before_routing": true}
+  ],
+  "stages": [{"stage": "route", "id": "route"}]
+}

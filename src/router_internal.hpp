@@ -14,6 +14,7 @@
 //   router_escape.cpp     the escape planner
 //   router_cleanup.cpp    clean-up
 //   router_incremental.cpp  existing copper joined into the tree (incremental routing)
+//   router_wave.cpp       a wave recorded, and its searches run again (plan item 209)
 //
 // Small helpers stay defined in the class, so every file can inline them. The hot A* helpers
 // (edge_blocker, exact_ok, via_check, ...) live in router_search.cpp with search_window.
@@ -50,6 +51,7 @@
 #ifdef KR_NATIVE_GPU
 #include "engine.hpp"
 #endif
+#include "search_contract.hpp"
 
 #include <algorithm>
 #include <array>
@@ -75,6 +77,7 @@
 
 #include "kr/router.hpp"
 #include "kr/rnd_tree.hpp"
+#include "kr/wave_replay.hpp"
 #include "obstacles.hpp"
 #include "existing.hpp"
 #include "astar_heap.hpp"
@@ -94,6 +97,28 @@ namespace kr::grid_router {
 #ifdef KR_PERSISTENT_RT
 struct LiveRayTiles;
 #endif
+
+// Use the verifier's options, which already include the safety margin.
+bool retry_detour(const Board& board, RouteResult& result, int net, const RouterOptions& opt);
+
+// Exercise different bucket layouts without changing net IDs, costs or input order.
+#ifdef KR_TEST_HASH_SALT
+template <typename Key>
+struct RouteHash {
+    std::size_t operator()(const Key& key) const noexcept {
+        auto h = static_cast<std::uint64_t>(std::hash<Key>{}(key));
+        h ^= KR_TEST_HASH_SALT * 0x9e3779b97f4a7c15ULL;
+        h = (h ^ (h >> 30)) * 0xbf58476d1ce4e5b9ULL;
+        return static_cast<std::size_t>(h ^ (h >> 27));
+    }
+};
+#else
+template <typename Key>
+using RouteHash = std::hash<Key>;
+#endif
+
+template <typename Key, typename Value>
+using RouteMap = std::unordered_map<Key, Value, RouteHash<Key>>;
 
 using detail::SpatialIndex;
 using detail::StaticItem;
@@ -432,6 +457,16 @@ constexpr uint32_t via_search_flags(bool forbid_vias, bool wide_route) {
     return (forbid_vias ? 32u : 0u) | (wide_route ? 64u : 0u);
 }
 
+// Plan item 209: throws std::invalid_argument for an option a recorded wave cannot represent.
+void check_wave_options(const RouterOptions& opt);
+
+// Plan item 209: the searches of one net of a wave that is being recorded, in order.
+struct WaveLog {
+    std::vector<WaveSearch> searches;
+    std::vector<int> heuristic_sources;  // of the coarse backward heuristic built last
+    bool unsupported = false;            // a search used a mode the format does not hold
+};
+
 // A whole-net reroute can reach a different set of pads at the same count.
 inline bool keeps_joined_pads(const std::vector<uint8_t>& before, const std::vector<uint8_t>& after) {
     if (before.size() != after.size()) return false;
@@ -471,7 +506,8 @@ struct ConnectionAttempts {
         for (const auto& [key, n] : other.counts) counts[key] += n;
     }
     void finish(PhaseProfile& phase) {
-        for (const auto& entry : counts) ++phase.connection_attempts[entry.second];
+        if (phase.connection_attempts)
+            for (const auto& entry : counts) ++(*phase.connection_attempts)[entry.second];
         counts.clear();
     }
 };
@@ -499,6 +535,9 @@ public:
 
     // The internal override exercises real admission boundaries on small test boards.
     RouteResult run(long long test_budget = -1);
+    // Plan item 209 (router_wave.cpp), instead of run(): set the board up, take the state of the
+    // record and run its searches.
+    WaveReplay replay_wave(const WaveRecord& rec, const WaveKernel& kernel);
     // Tests only: override the bounded starved-cleanup clear-path reserve (-1 = default).
     void set_test_starved_reserve(long long limit) { test_starved_reserve_ = limit; }
     // Tests only: override the post-route via-reduction expansion budget (-1 = default).
@@ -687,6 +726,7 @@ private:
     static constexpr long long kHeurTrigger = 8192;
     static constexpr long long kHeurFinePenTrigger = 131072;
     static constexpr long long kHeurFineHardTrigger = 524288;
+    static constexpr long long kHeurContractTrigger = 32768;  // plan item 207: there is no coarse stage before it
     static constexpr long long kHeurFineMaxExp = 250000;
     static constexpr float kHeurCapMult = 1.0f;
     static constexpr float kHeurCapAdd = 16.0f;
@@ -837,8 +877,22 @@ private:
     void partial_exact_via_remove(int net);
     struct RepairOverlay;
     struct Ctx;
+    struct QuietForbidGuard;
+    struct QuietViaObstacle {
+        Shape shape;
+        Box bounds;
+        LayerSpan layers;
+        double clearance;
+    };
+    bool quiet_via_blocked(const Ctx& cx, Vec2 pos, LayerSpan span, double diameter) const;
+    bool quiet_via_blocked(const Ctx& cx, int net, int x, int y) const;
     float soft_keep_away_penalty(int net, int layer, int x, int y, Ctx& cx) const;
     void route_kelvin_net_work(Ctx& cx, int net);
+    void bar_quiet_keep_away_envelopes(Ctx& cx, int net,
+                                       const std::vector<detail::PolicyContext::QuietRuleResolved>& rules,
+                                       const std::vector<int>& exempt_nodes,
+                                       std::vector<int>& temp_barred, bool had_forbid) const;
+    void route_sense_tap_net_work(Ctx& cx, int net);
     bool partial_via_exact_conflict(int net, const PartialViaInfo& pv, int x, int y, double extra_margin,
                                     const Ctx* cx = nullptr) const;
     bool partial_via_only_exact_conflict(int net, const PartialViaInfo& pv, int x, int y, double extra_margin,
@@ -1107,11 +1161,16 @@ private:
         // searches again (see bar_reverse_conflicts).
         detail::PagedGrid3D<uint32_t> forbid;
         uint32_t forbid_gen = 0;
+        std::vector<QuietViaObstacle> quiet_via_obstacles;
         bool forbid_on = false;
         bool forbid_any = false;  // something is barred in this series (see may_mark_unreachable)
         detail::RadixHeap heap;  // open list (detail::heap_key)
         detail::QueryScratch qs;
         long long expansions = 0, searches = 0;
+        // Plan item 207, with a search contract: the cells expanded, by the backward heuristic too.
+        // Then `expansions` holds the charge of each search, which follows from its cost.
+        long long search_nodes = 0;
+        detail::QuadHeap contract_ties;  // the open cells of the smallest bound: (cost, cell)
         // Batched routing confines every search to the net's own window (so nets in a batch
         // can't interact); a connection that fails there sets clip_failed instead of being
         // marked unreachable, and the net is rerouted alone after the batch.
@@ -1312,6 +1371,8 @@ private:
         std::vector<int> rc_near;
         // Plan item 77 (Step MC5): reusable Q=8 sharded-ownership Epoch-KBFS scratch (allocated lazily).
         std::unique_ptr<detail::ShardedSearchState> par_state;
+        // Plan item 209: where the searches of the net under way are recorded (null = not recorded).
+        WaveLog* wave_log = nullptr;
     };
     static constexpr int kRoleOther = 0, kRoleCorridor = 1, kRoleWindow = 2, kRoleFallback = 3, kRoleDetour = 4;
     std::vector<Ctx> ctx_;
@@ -1688,6 +1749,7 @@ private:
                               std::vector<uint8_t>* lane_via_flags = nullptr) const;
     void finish_escapes(RouteResult& res);
     void finalize_escape_lanes_report(RouteResult& res);
+    void widen_kept_pass(RouteResult& res);
 
     void build_terminals(RouteResult& res);
     std::string terminal_blocker(Ctx& cx, int net, const Pad& pad, double width) const;
@@ -2459,11 +2521,17 @@ private:
     bool search(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0, int rx1, int ry1,
                 std::vector<int>& path);
 
+    // Plan item 207. A search that finds no path has no cost. Its charge is this constant, so it
+    // does not depend on what was expanded before the failure was known.
+    static constexpr long long kContractFailCharge = 4096;
+    bool contract_on() const { return opt_.search_contract != SearchContract::Off; }
+
     // Keep the n costliest searches in `top` (a heap, cheapest kept at the front).
     static void keep_top(std::vector<SearchRec>& top, const SearchRec& r, std::size_t n);
 
     // A* inside the (already clipped) window rx0..rx1, ry0..ry1.
-    template <bool Paged>
+    // Contract: the search of plan item 207.
+    template <bool Paged, bool Contract>
     bool search_window_impl(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0,
                             int rx1, int ry1, std::vector<int>& path);
     // Plan item 77 (Step MC5): single-CCD Q=8 sharded-ownership deterministic Epoch-KBFS handoff.
@@ -2571,6 +2639,8 @@ private:
         if (!opt_.skip_known_failures || k == detail::KnownFailure::None) return false;
         ++(k == detail::KnownFailure::Same ? cx.rep.skipped_same : cx.rep.skipped_interior);
         if (backward) ++cx.rep.skipped_backward;
+        // Whether the failure was known can depend on the cells expanded. The charge must not.
+        if (contract_on()) cx.expansions += kContractFailCharge;
         return true;
     }
     // A fallback search after a window search that failed without meeting its edge.
@@ -2744,6 +2814,8 @@ private:
 
     // Coarse path from the pad's cells to the tree's, widened into cx.corr. Fills the fine
     // window the corridor spans. False if the coarse grid has no path.
+    int contract_corridor_path(Ctx& cx, int net, const std::vector<int>& pad_terms, const Box& goals, int cx0, int cy0,
+                               int cx1, int cy1);
     bool make_corridor(Ctx& cx, int net, const std::vector<int>& pad_terms, const std::vector<int>& tree, int win[4]);
 
     // Fine search confined to the corridor between the pad and the tree.
@@ -2850,8 +2922,8 @@ private:
     mutable std::atomic<bool> cancelled_{false};
     mutable std::atomic<long long> last_cancel_poll_{0};
 
-    void live_publish(const std::string& phase, int pass = 0, int conflicts = 0, const RouteResult* exported = nullptr,
-                      bool done = false) const;
+    void live_publish(RouteResult& result, const std::string& phase, int pass = 0, int conflicts = 0,
+                      const RouteResult* exported = nullptr) const;
     void live_log(const std::string& s) const;
     bool live_stop_requested() const;
 
@@ -2912,6 +2984,16 @@ private:
     // One group, `nets`, on a board without a soft keep-away.
     std::vector<std::vector<int>> soft_keep_away_groups(const std::vector<int>& nets) const;
     std::function<void(const char*, const std::vector<int>&)> test_wave_hook_;  // tests only
+    // Plan item 209 (router_wave.cpp). wave_state: the maps and routes as they are now.
+    // log_wave_search and wave_result: one search, on the worker that runs it.
+    uint64_t wave_fingerprint() const;
+    uint64_t wave_grid_hash() const;
+    WaveRecord wave_state() const;
+    void log_wave_search(const Ctx& cx, int net, const std::vector<int>& sources, int rx0, int ry0, int rx1, int ry1) const;
+    static WaveResult wave_result(const Ctx& cx, bool found, const std::vector<int>& path, long long expansions);
+    void finish_wave_record(WaveRecord& rec, std::vector<WaveLog>& logs);
+    void load_wave_state(const WaveRecord& rec);
+    WaveResult replay_search(Ctx& cx, const WaveSearch& s);
     // RouterOptions::profile_nets: record entry k of batch b.
     void profile_batch_net(const PassBatch& b, std::size_t k, int batch_index, long long expansions, long long solo_expansions,
                            bool solo, const std::array<int, 4>& read, const std::array<int, 4>& old_box);
@@ -3121,10 +3203,17 @@ private:
     bool try_witnessed_net(Ctx& cx, int net, long long budget_end);
     long long count_walled_in_pins(Ctx& cx, const int bx[4], int skip_net);
     int witnessed_repair_pass(Ctx& cx, const std::vector<int>& order, int round);
+    bool repair_candidate(Ctx& cx, int n, const int* box, bool share, long long cap, NetState& candidate);
+    bool shove_eligible(int n) const;
+    std::vector<NetState> shove_choices(int n, const int box[4]) const;
+    bool try_shove(RouteResult& res, int target, NetState witness);
+    void shove_pass(RouteResult& res);
+    friend struct ShoveTest;
     void conflict_repair_pass(RouteResult& res);
     void attach_conflict_repair_explanations(RouteResult& res);
     std::vector<ScopedUnroutedCore> conflict_repair_cores_;
     friend struct ConflictRepairTest;
+    friend struct SenseTapRepairTest;
 
     // ------------------------------------------------ plan item 13 (router_speculate.cpp)
     // The second chance and repair take the incomplete nets one at a time, and most attempts
@@ -3354,6 +3443,8 @@ public:
     bool prepare_for_test(RouteResult& res);
     // The regression test supplies a tree before the parallel pass removes vias.
     friend struct ViaReductionTest;
+    // The regression test for plan item 231 supplies a tree that has a free end.
+    friend struct FreeEndTest;
     // Tests only: run spread_history on a prepared router and copy out hist_.
     bool probe_spread_history(RouteResult& res, const std::vector<std::pair<int, std::vector<int>>>& found, float step,
                               std::vector<float>& hist_out);
@@ -3423,6 +3514,9 @@ private:
     // ------------------------------------------------------------- export
     void export_result(RouteResult& res);
     void export_copper(std::size_t ni, const NetState& st, NetRoute& out) const;
+    // Copy the net's connections to `out` without their free ends. False (and no copy) when the
+    // net has no free end.
+    bool trim_free_ends(int net, const std::vector<Conn>& conns, std::vector<Conn>& out) const;
 
     // Why a net is incomplete: one (pad index, reason) per pad the routing doesn't join.
     std::vector<std::pair<std::size_t, std::string>> pad_reasons(int net, const std::vector<uint8_t>& joined) const;

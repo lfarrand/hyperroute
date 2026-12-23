@@ -7,6 +7,7 @@
 #include "kr/unrouted_explain.hpp"
 
 #include <cstring>
+#include <limits>
 #include <unordered_set>
 
 namespace kr::grid_router {
@@ -888,7 +889,7 @@ std::vector<int> GridRouter::pad_components(int net, const NetState& st) const {
             if (!p.off(k) && p.group[k] >= 0 && !p.off(static_cast<std::size_t>(p.rep[k])))
                 unite(static_cast<int>(k), p.rep[k]);
     }
-    std::unordered_map<int, int> owner;
+    RouteMap<int, int> owner;
     auto touch = [&](int node, int elem) {
         auto [it, fresh] = owner.emplace(node, elem);
         if (!fresh) unite(it->second, elem);
@@ -926,7 +927,7 @@ bool GridRouter::preserves_joined_components(int net, const std::vector<int>& be
                                              const std::vector<int>& after_comp) const {
     const NetPlan& p = plans_[static_cast<std::size_t>(net)];
     if (before_comp.size() != after_comp.size()) return false;
-    std::unordered_map<int, int> mapped;
+    RouteMap<int, int> mapped;
     for (std::size_t k = 0; k < before_comp.size(); ++k) {
         if (p.off(k) || before_comp[k] < 0) continue;
         auto [it, fresh] = mapped.emplace(before_comp[k], after_comp[k]);
@@ -976,7 +977,7 @@ void GridRouter::local_rip_conns(int net, const NetState& st, const int rbox[4],
                 if (!p.off(k) && p.group[k] >= 0 && !p.off(static_cast<std::size_t>(p.rep[k])))
                     unite(static_cast<int>(k), p.rep[k]);
         }
-        std::unordered_map<int, int> owner;
+        RouteMap<int, int> owner;
         auto touch = [&](int node, int elem) {
             auto [it, fresh] = owner.emplace(node, elem);
             if (!fresh) unite(it->second, elem);
@@ -1055,7 +1056,7 @@ bool GridRouter::reconnect_multi_tree(Ctx& cx, int net, const std::vector<Conn>&
             if (!p.off(k) && p.group[k] >= 0 && !p.off(static_cast<std::size_t>(p.rep[k])))
                 unite(static_cast<int>(k), p.rep[k]);
     }
-    std::unordered_map<int, int> owner;
+    RouteMap<int, int> owner;
     auto touch = [&](int node, int elem) {
         auto [it, fresh] = owner.emplace(node, elem);
         if (!fresh) unite(it->second, elem);
@@ -1076,7 +1077,7 @@ bool GridRouter::reconnect_multi_tree(Ctx& cx, int net, const std::vector<Conn>&
         std::vector<int> nodes;
         int box[4] = {0, 0, -1, -1};
     };
-    std::unordered_map<int, std::size_t> comp_idx;
+    RouteMap<int, std::size_t> comp_idx;
     std::vector<Comp> comps;
     for (std::size_t k = 0; k < np; ++k) {
         if (p.off(k)) continue;
@@ -1582,7 +1583,7 @@ bool GridRouter::try_witnessed_approach_repair(Ctx& cx, int target, const std::v
     const bool neck_allowed = tp.has_neck && !policy_.is_neckdown_forbidden(target) && (w_def_ + 1e-6 >= min_w);
 
     // Collect target's current main tree nodes (largest component).
-    std::unordered_map<int, int> comp_sz;
+    RouteMap<int, int> comp_sz;
     int main_root = -1;
     for (std::size_t k = 0; k < target_before_comp.size(); ++k) {
         if (target_before_comp[k] < 0) continue;
@@ -1964,7 +1965,7 @@ bool GridRouter::try_regional_multitree_repair(Ctx& cx, int target, const std::v
 
         // Save and zero existing negotiation history inside tc.rbox so local negotiation starts
         // fresh; restore every touched history entry atomically on exit (accept or rollback).
-        std::unordered_map<std::size_t, float> saved_hist;
+        RouteMap<std::size_t, float> saved_hist;
         auto touch_hist = [&](std::size_t ni, float val) {
             saved_hist.emplace(ni, hist_[ni]);
             set_history(ni, val);
@@ -2208,7 +2209,7 @@ bool GridRouter::try_witnessed_net(Ctx& cx, int net, long long budget_end) {
     // Identify open pads (not in the largest connected component, on-board, with terminals,
     // and not already marked statically unreachable).
     const std::vector<int> comp = pad_components(net, st);
-    std::unordered_map<int, int> comp_sz;
+    RouteMap<int, int> comp_sz;
     int main_root = -1;
     for (std::size_t k = 0; k < comp.size(); ++k) {
         if (comp[k] < 0) continue;
@@ -2406,7 +2407,7 @@ long long GridRouter::count_walled_in_pins(Ctx& cx, const int bx[4], int skip_ne
         if (ost.routed >= ost.connections) continue;
         const NetPlan& op = plans_[o];
         const std::vector<int> comp = pad_components(oi, ost);
-        std::unordered_map<int, int> csz;
+        RouteMap<int, int> csz;
         int mroot = -1;
         for (int c : comp) {
             if (c < 0) continue;
@@ -2505,6 +2506,186 @@ int GridRouter::witnessed_repair_pass(Ctx& cx, const std::vector<int>& order, in
     return gained;
 }
 
+// The search may cross routed copper. Restore the original maps before testing a proposal.
+bool GridRouter::repair_candidate(Ctx& cx, int n, const int* box, bool share, long long cap, NetState& candidate) {
+    NetState& st = states_[n];
+    const auto before = pad_components(n, st);
+    std::vector<Conn> kept;
+    if (box) local_rip_conns(n, st, box, kept);
+    else kept = st.conns;
+    stamp_net(n, -1);
+    NetState saved = st;
+    const float old_pres = pres_;
+    if (share) pres_ = kPenalisedPres;
+    int merges = 0;
+    cx.conflict_end = cx.expansions + cap;
+    const bool ok = reconnect_multi_tree(cx, n, kept, before, saved.routed, true, cap, share, true, box, merges);
+    cx.conflict_end = 0;
+    pres_ = old_pres;
+    candidate = std::move(st);
+    st = std::move(saved);
+    stamp_net(n, +1);
+    return ok;
+}
+
+bool GridRouter::shove_eligible(int n) const {
+    const auto& p = plans_[n];
+    // plan_nets excludes protected nets and nets outside the selection.
+    return p.routable && !p.not_selected && !p.fanout && !policy_.is_kelvin_net(n) &&
+           (net_guide_.empty() || !net_guide_[n]);
+}
+
+// Slide a straight run sideways. Leave both anchors in place and use 45-degree bends.
+// Try a short move near the contact, then extend the move towards the ends of the run.
+// A pad or branch that loses contact disqualifies the whole proposal at certification.
+std::vector<NetState> GridRouter::shove_choices(int n, const int box[4]) const {
+    const NetState& st = states_[n];
+    const int x = box[0] + (box[2] - box[0]) / 2;
+    const int y = box[1] + (box[3] - box[1]) / 2;
+    long long best = std::numeric_limits<long long>::max();
+    std::size_t conn = 0, mid = 0;
+    int dx = 0, dy = 0;
+    for (std::size_t i = 0; i < st.conns.size(); ++i) {
+        const auto& c = st.conns[i];
+        for (std::size_t k = 1; k + 1 < c.nodes.size(); ++k) {
+            const int a = c.nodes[k - 1], b = c.nodes[k], z = c.nodes[k + 1];
+            if (node_l(a) != node_l(b) || node_l(b) != node_l(z) || c.narrow[k]) continue;
+            const int u = node_x(b) - node_x(a), v = node_y(b) - node_y(a);
+            if (std::abs(u) + std::abs(v) != 1 || node_x(z) - node_x(b) != u || node_y(z) - node_y(b) != v)
+                continue;
+            const long long dist = std::abs(node_x(b) - x) + static_cast<long long>(std::abs(node_y(b) - y));
+            if (dist >= best) continue;
+            best = dist;
+            conn = i;
+            mid = k;
+            dx = u;
+            dy = v;
+        }
+    }
+    if (!mid) return {};
+    const auto& c = st.conns[conn];
+    const int layer = node_l(c.nodes[mid]);
+    auto straight = [&](std::size_t k) {
+        const int a = c.nodes[k], b = c.nodes[k + 1];
+        return !c.narrow[k] && !c.narrow[k + 1] && node_l(a) == layer && node_l(b) == layer &&
+               node_x(b) - node_x(a) == dx && node_y(b) - node_y(a) == dy;
+    };
+    std::vector<NetState> choices;
+    for (std::size_t reach : {4u, 8u}) {
+        std::size_t lo = mid, hi = mid;
+        while (lo > 0 && mid - lo < reach && straight(lo - 1)) --lo;
+        while (hi + 1 < c.nodes.size() && hi - mid < reach && straight(hi)) ++hi;
+        if (lo == mid || hi == mid) continue;
+        for (int offset : {2, -2, 4, -4}) {
+            auto nodes = c.nodes;
+            bool valid = true;
+            for (std::size_t k = lo + 1; k < hi; ++k) {
+                const int step = std::min({std::abs(offset), static_cast<int>(k - lo), static_cast<int>(hi - k)});
+                const int shift = offset > 0 ? step : -step;
+                const int px = node_x(nodes[k]) - dy * shift, py = node_y(nodes[k]) + dx * shift;
+                if (px < 0 || py < 0 || px >= nx_ || py >= ny_) {
+                    valid = false;
+                    break;
+                }
+                nodes[k] = static_cast<int>(idx(layer, px, py));
+            }
+            if (!valid || std::any_of(choices.begin(), choices.end(), [&](const NetState& prev) {
+                    return prev.conns[conn].nodes == nodes;
+                })) continue;
+            choices.push_back(st);
+            choices.back().conns[conn].nodes = std::move(nodes);
+        }
+    }
+    return choices;
+}
+
+bool GridRouter::try_shove(RouteResult& res, int target, NetState witness) {
+    if (!shove_eligible(target) || res.nets[target].complete() ||
+        witness.routed != res.nets[target].connections ||
+        witness.conns.size() != states_[target].conns.size() + 1) return false;
+    const Conn& path = witness.conns.back();
+    std::vector<int> blockers;
+    int box[4];
+    stamp_net(target, -1);
+    collect_path_blockers(target, path.nodes, path.narrow, blockers, box);
+    stamp_net(target, +1);
+    if (blockers.empty() || blockers.size() > 2) return false;
+    for (int n : blockers)
+        if (!shove_eligible(n) || !res.nets[n].complete()) return false;
+
+    // Fixed wires and vias never enter states_. Only the new grid paths can move.
+    auto first = shove_choices(blockers[0], box);
+    if (first.empty()) return false;
+    std::vector<NetState> second;
+    if (blockers.size() == 2) {
+        second = shove_choices(blockers[1], box);
+        if (second.empty()) return false;
+    }
+    auto attempt = [&](NetState& a, NetState* b) {
+        ConflictZone zone;
+        auto add = [&](int n, const NetState& st) {
+            if (!state_width_floor_ok(n, st)) return false;
+            NetRoute route;
+            export_copper(n, st, route);
+            const double scale = b_.units_per_um();
+            if (!(scale > 0.0) || !std::isfinite(scale)) return false;
+            for (const auto& w : route.wires) {
+                const double floor = std::max(effective_min_width(n), policy_.layer_width(n, w.layer, 0.0));
+                if (!std::isfinite(w.width) || w.width + 1e-6 < floor ||
+                    std::round(w.width * scale) / scale + 1e-6 < floor) return false;
+            }
+            const int required = res.nets[n].connections;
+            zone.nets.push_back({n, {{0, std::move(route.wires), std::move(route.vias), required}}, required});
+            return true;
+        };
+        if (!add(target, witness) || !add(blockers[0], a) || (b && !add(blockers[1], *b))) return false;
+        const auto solution = solve_conflict_zone(b_, raw_opt_, zone);
+        if (solution.status != ConflictSatStatus::Sat || out_of_time() || live_stop_requested()) return false;
+        // The adapter checks every pad of each changed net and clearance against the
+        // entire board at SES precision. A failure leaves the result and all maps intact.
+        if (!certify_and_apply_conflict_solution(b_, raw_opt_, zone, solution, res, false).committed) return false;
+        auto commit = [&](int n, NetState& st) {
+            stamp_net(n, -1);
+            states_[n] = std::move(st);
+            stamp_net(n, +1);
+        };
+        commit(target, witness);
+        commit(blockers[0], a);
+        if (b) commit(blockers[1], *b);
+        return true;
+    };
+    for (auto& a : first) {
+        for (std::size_t i = 0; i < std::max<std::size_t>(1, second.size()); ++i) {
+            if (out_of_time() || live_stop_requested()) return false;
+            ++res.shove.attempts;
+            if (attempt(a, second.empty() ? nullptr : &second[i])) {
+                ++res.shove.verified_recoveries;
+                return true;
+            }
+            ++res.shove.rollbacks;
+        }
+    }
+    return false;
+}
+
+void GridRouter::shove_pass(RouteResult& res) {
+    Ctx& cx = ctx_[0];
+    int probes = 0;
+    for (int n = 0; n < static_cast<int>(states_.size()); ++n) {
+        if (probes == 16 || !extra_left() || out_of_time() || live_stop_requested()) break;
+        if (!shove_eligible(n) || res.nets[n].connections - res.nets[n].connections_routed != 1) continue;
+        ++probes;
+        budget_unit(n, 0, PhaseProfile::BudgetUnit::admitted);
+        extra_begin();
+        const long long cap = std::min(240'000LL, extra_budget_ - extra_spent());
+        NetState witness;
+        const bool ok = repair_candidate(cx, n, nullptr, true, cap, witness);
+        res.shove.expansions += extra_spent() - extra_used_;
+        extra_end();
+        if (ok && !out_of_time() && !live_stop_requested()) try_shove(res, n, std::move(witness));
+    }
+}
+
 // MC10 Track B. The first complete route for the open net can cross other nets.
 // A minimal UNSAT core identifies the nets that need alternative routes.
 void GridRouter::conflict_repair_pass(RouteResult& res) {
@@ -2548,25 +2729,9 @@ void GridRouter::conflict_repair_pass(RouteResult& res) {
     // Remove only this net from the maps. Restore the maps before the caller uses the candidate.
     auto generate = [&](int n, const int* box, bool share, NetState& candidate) {
         if (stop()) return false;
-        NetState& st = states_[n];
-        const auto before = pad_components(n, st);
-        std::vector<Conn> kept;
-        if (box) local_rip_conns(n, st, box, kept);
-        else kept = st.conns;
-        stamp_net(n, -1);
-        NetState saved = st;
-        const float old_pres = pres_;
-        if (share) pres_ = kPenalisedPres;
-        int merges = 0;
         const long long cap = std::min(probe_work, end - cx.expansions);
-        cx.conflict_end = cx.expansions + cap;
-        const bool ok = reconnect_multi_tree(cx, n, kept, before, saved.routed, true, cap, share, true, box, merges);
-        cx.conflict_end = 0;
-        pres_ = old_pres;
-        candidate = std::move(st);
-        st = std::move(saved);
-        stamp_net(n, +1);
-        return ok && candidate.routed == res.nets[n].connections && !stop();
+        return repair_candidate(cx, n, box, share, cap, candidate) &&
+               candidate.routed == res.nets[n].connections && !stop();
     };
 
     for (std::size_t ti = 0; ti < targets.size(); ++ti) {

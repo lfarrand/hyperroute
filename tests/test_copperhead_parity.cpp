@@ -695,6 +695,14 @@ TEST_CASE("Item 115-8 & 115-9: 2-layer return-path metrics and board SHA-256 dig
     CHECK(pjson.find("\"input_board_sha256\"") != std::string::npos);
     CHECK(pjson.find("\"output_board_sha256\"") != std::string::npos);
     CHECK(pjson.find("\"provenance\"") != std::string::npos);
+    CHECK(prep.fab_profile == "jlcpcb_2l_standard");
+    rpopts.fab_profile.clear();
+    CHECK(RoutingPlanRunner(rpopts).run(route_brd, plan).fab_profile == "jlcpcb_2l_standard");
+    CHECK(default_fab_capability_profile(0).id == "jlcpcb_2l_standard");  // no layer list
+    CHECK(default_fab_capability_profile(8).id == "2026-standard-multilayer");
+    CHECK(default_fab_capability_profile(8).min_track_width_um == 90);
+    CHECK(default_fab_capability_profile(8).min_copper_spacing_um == 90);
+    CHECK(default_fab_capability_profile(10).id == "2026-standard-multilayer");
 }
 
 TEST_CASE("Item 115-10: wide power-net fallback retry, 1t == 4t determinism, and CLI fab-profile gate", "[copperhead_parity]") {
@@ -887,9 +895,10 @@ TEST_CASE("Item 115 edge cases, error paths, and branch coverage", "[copperhead_
         CHECK(comp.winning_source == PartitionSourceKind::Louvain);
     }
 
-    // 6. Auto-select 6L and 8L fab profiles and verify dated Item 190 profile compatibility.
+    // 6. Auto-select the 6L profile, select the 8L HDI profile by name only, and verify dated Item 190 profiles.
     CHECK(select_fab_profile_for_layers(6).profile.name == "jlcpcb_6l_standard");
-    CHECK(select_fab_profile_for_layers(8).profile.name == "jlcpcb_8l_hdi");
+    CHECK(select_fab_profile_for_layers(8).code == "dru.fab_profile_unsupported_layers");
+    CHECK(select_fab_profile_for_layers(8, "jlcpcb_8l_hdi").profile.name == "jlcpcb_8l_hdi");
     CHECK(select_fab_profile_for_layers(2, "2026-standard-2layer").ok);
     CHECK(select_fab_profile_for_layers(4, "2026-standard-2layer").code == "dru.fab_profile_layer_mismatch");
     CHECK(select_fab_profile_for_layers(4, "2026-standard-multilayer").ok);

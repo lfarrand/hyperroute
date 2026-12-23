@@ -115,6 +115,25 @@ Bounds make_bounds(double thr_um, double g) {
 
 }  // namespace
 
+TEST_CASE("Via scans include the squared distance limit", "[exact_simd]") {
+    // Fill a complete vector. Only the last via is on the circle. The others
+    // are inside its bounding box but outside the circle.
+    ExactViaBucket bucket;
+    for (int i = 0; i < 16; ++i)
+        bucket.push_back(1, i == 15 ? 3 : 4, 4, 0, 300.0, 150.0, 200.0, 125.0);
+    const auto query = make_via_box_query(0, false, nullptr, 0, 0, 0, 0, 0, 0, true, 25);
+    REQUIRE(query.fast32);
+    for (const auto* ops : available_backends()) {
+        DYNAMIC_SECTION(simd_level_name(ops->level)) {
+            HitRecorder result;
+            ops->scan_via_bucket(bucket, query, &HitRecorder::record, &result);
+            REQUIRE(result.hits.size() == 1);
+            CHECK(std::get<1>(result.hits.front()) == 15);
+            CHECK(std::get<2>(result.hits.front()) == 25);
+        }
+    }
+}
+
 TEST_CASE("Exact copper SIMD runtime detection and scoped override", "[exact_simd]") {
     const SimdLevel hw = detected_simd_level();
     CHECK(exact_copper_ops().level == hw);

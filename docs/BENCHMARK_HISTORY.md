@@ -806,6 +806,571 @@ Linux x86_64, 2 logical CPUs, Intel(R) Xeon(R) Processor @ 2.10GHz; KiCad 10.0.8
 
 Recorded apart from the demos above and never counted in their tables. Times marked (limit) are runs the router's own `--time-limit-s` cut short: the result is what it had by then, not a failure to route. (cap) and (timeout) are runs the harness stopped.
 
+### PR 419 clean track ends on KRT boards: 2026-12-23, `02dfa1a`
+
+WSL2 Ubuntu 24.04 on Windows 11 Pro, AMD Ryzen 9 9950X3D2 (16 cores, 32 threads); Clang 18.1.3, Release, -O3 -DNDEBUG -std=c++20 -ffp-contract=off; KiCad 10.0.9. Settings: 16 threads, 3600 s process cap, pours stripped, ordinary pages. 16 workers except on the boards in this list. Worker counts are 1 (qfn_diffpair_escape, qfn_underpad_coupling), 2 (qfn_interior_pads), 4 (cap_chain, qfn_csi_underpad_diff), 14 (lvds_converter_dualclk). PC in use (functional/count verification only, zero wall-clock speed claims). Item 231. The base is main at 4089c25f. The run used KiCad CLI and pcbnew 10.0.9. KiCad counted 3,940 of 4,688 connections and found no new DRC violations. The routed counts, vias and expansion counts of all 21 boards match krt-boards/0028. The sessions of eight boards changed: fb_t2q_pairs2, glasgow_revC, haasoscope_pro_max_test, orangecrab_ext_pll, rp2350_fpga_eensy_prePlane, splitflap_driver, tigard and ulx3s. The router now cuts free track ends there, and the smoothing step can then move the corners beside a cut. The other 13 sessions are equal to those of main. The comparison workflow runs the other routers separately on main.
+
+Source: KiCad Routing Tools (drandyhaas/KiCadRoutingTools) at 61565f3, 2026-11-22: its kicad_files folder, and awx for the four fb_t2q boards; see README.md beside this file for each board's origin and licence.
+
+| board | layers | classes: track / clearance (mm) | custom-rule floors (mm) | largest clearance (mm) | widest track (mm) | pours | rules not passed to the router |
+|---|---|---|---|---|---|---|---|
+| cap_chain | 2 |  |  |  |  | none | none |
+| esp_prog | 2 |  |  |  |  | none | none |
+| fb_t2q_fresh | 2 | Default 0.1/0, DDR3_Signal 0.1143/0.0889, Power 0.254/0.0889 |  | 0.0889 | 0.254 | none | none |
+| fb_t2q_human | 2 | Default 0.254/0, DDR3_Signal 0.1143/0.0889, Power 0.254/0.0889 |  | 0.0889 | 0.254 | none | none |
+| fb_t2q_pairs | 2 | Default 0.1/0, DDR3_Signal 0.1143/0.0889, Power 0.254/0.0889 |  | 0.0889 | 0.254 | none | none |
+| fb_t2q_pairs2 | 2 | Default 0.1/0.1, DDR3_Signal 0.1143/0.0889, Power 0.254/0.0889 |  | 0.1 | 0.254 | none | none |
+| flat_hierarchy | 2 | Default 0.2/0.2, Wide 0.5/0.4 |  | 0.4 | 0.5 | 1 (GND), stripped | none |
+| glasgow_revC | 4 | Default 0.2/0.2 |  | 0.2 | 0.2 | none | none |
+| haasoscope_pro_max_test | 10 |  |  |  |  | none | none |
+| lvds_converter_dualclk | 2 |  |  |  |  | none | none |
+| orangecrab_ext_pll | 6 |  |  |  |  | none | none |
+| qfn_csi_underpad_diff | 4 |  |  |  |  | none | none |
+| qfn_diffpair_escape | 2 |  |  |  |  | none | none |
+| qfn_interior_pads | 2 |  |  |  |  | none | none |
+| qfn_underpad_coupling | 2 |  |  |  |  | none | none |
+| rp2350_fpga_eensy_prePlane | 6 |  |  |  |  | none | none |
+| sonde_u | 2 |  |  |  |  | 1 (GND), stripped | none |
+| splitflap_driver | 2 |  |  |  |  | none | none |
+| tigard | 4 |  |  |  |  | none | none |
+| ulx3s | 4 |  |  |  |  | none | none |
+| watchy | 4 |  |  |  |  | none | none |
+
+**hyperroute** (change against PR 320 Route quality on KRT boards)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| cap_chain | 4/4 | 100.0 | = | 0.0 | +0.0 | 0 | 26.9 | 0 |
+| esp_prog | 45/46 | 97.8 | = | 0.2 | +0.0 | 14 | 274.5 | 0 |
+| fb_t2q_fresh | 115/139 | 82.7 | = | 20.8 | +1.8 | 124 | 1038.3 | 0 |
+| fb_t2q_human | 118/139 | 84.9 | = | 20.0 | +5.0 | 115 | 1033.1 | 0 |
+| fb_t2q_pairs | 115/139 | 82.7 | = | 25.3 | +4.5 | 124 | 1038.3 | 0 |
+| fb_t2q_pairs2 | 118/139 | 84.9 | = | 15.9 | +4.6 | 103 | 981.3 | 0 |
+| flat_hierarchy | 127/127 | 100.0 | = | 2.0 | +0.5 | 2 | 1813.6 | 0 |
+| glasgow_revC | 745/811 | 91.9 | = | 31.8 | +8.8 | 279 | 3570.8 | 0 |
+| haasoscope_pro_max_test | 336/544 | 61.8 | = | 138.7 | +34.8 | 173 | 2984.9 | 0 |
+| lvds_converter_dualclk | 54/54 | 100.0 | = | 0.2 | +0.0 | 17 | 431.8 | 0 |
+| orangecrab_ext_pll | 548/735 | 74.6 | = | 24.6 | +8.0 | 146 | 1533.8 | 0 |
+| qfn_csi_underpad_diff | 4/4 | 100.0 | = | 0.2 | +0.0 | 3 | 74.2 | 0 |
+| qfn_diffpair_escape | 1/1 | 100.0 | = | 0.0 | -0.0 | 0 | 0.3 | 0 |
+| qfn_interior_pads | 3/3 | 100.0 | = | 0.0 | +0.0 | 0 | 1.4 | 0 |
+| qfn_underpad_coupling | 0/0 |  | = | 0.0 | +0.0 | 0 | 0.0 | 0 |
+| rp2350_fpga_eensy_prePlane | 181/227 | 79.7 | = | 15.9 | +3.5 | 78 | 751.1 | 0 |
+| sonde_u | 66/66 | 100.0 | = | 0.2 | +0.0 | 3 | 527.7 | 0 |
+| splitflap_driver | 201/201 | 100.0 | = | 1.8 | +0.6 | 96 | 2530.4 | 0 |
+| tigard | 290/290 | 100.0 | = | 1.8 | +0.5 | 110 | 1617.1 | 0 |
+| ulx3s | 691/827 | 83.6 | = | 31.4 | +8.2 | 264 | 4449.8 | 0 |
+| watchy | 178/192 | 92.7 | = | 1.1 | +0.4 | 73 | 688.1 | 0 |
+| **total** | **3940/4688** | 84.0 | | 332.0 | | | | 0 |
+
+| board | clearance disagreements | within tolerance | unresolved groups | DRC at limit |
+|---|---|---|---|---|
+| cap_chain | 0 | 0 | 0 | no |
+| esp_prog | 0 | 0 | 0 | no |
+| fb_t2q_fresh | 0 | 0 | 0 | no |
+| fb_t2q_human | 0 | 0 | 0 | no |
+| fb_t2q_pairs | 0 | 0 | 0 | no |
+| fb_t2q_pairs2 | 0 | 0 | 0 | no |
+| flat_hierarchy | 0 | 0 | 0 | no |
+| glasgow_revC | 0 | 0 | 0 | no |
+| haasoscope_pro_max_test | 0 | 0 | 0 | no |
+| lvds_converter_dualclk | 0 | 0 | 0 | no |
+| orangecrab_ext_pll | 0 | 0 | 0 | no |
+| qfn_csi_underpad_diff | 0 | 0 | 0 | no |
+| qfn_diffpair_escape | 0 | 0 | 0 | no |
+| qfn_interior_pads | 0 | 0 | 0 | no |
+| qfn_underpad_coupling | 0 | 0 | 0 | no |
+| rp2350_fpga_eensy_prePlane | 0 | 0 | 0 | no |
+| sonde_u | 0 | 0 | 0 | no |
+| splitflap_driver | 0 | 0 | 0 | no |
+| tigard | 0 | 0 | 0 | no |
+| ulx3s | 0 | 0 | 0 | no |
+| watchy | 0 | 0 | 0 | no |
+
+Copper audit (final copper, report-only): *90°* and *acute* are degree-2 90° turns and acute (<85°) same-layer joints, *stubs* are loose track ends, *via-in-SMD* are vias whose hole centre lies inside a single-layer pad of their net, *width Δ* is neck-down / other width-change joints, and *close-run* is millimetres of track hugging a parallel foreign track while shifting opposite by min(w/4, clearance/2) stays clear.
+
+| board | vias | segments | track (mm) | 90° | acute | stubs | via-in-SMD | width Δ (neck/other) | close-run (mm) |
+|---|---|---|---|---|---|---|---|---|---|
+| cap_chain | 0 | 8 | 26.9 | 0 | 0 | 0 | 0 | 0/0 | 0.00 |
+| esp_prog | 14 | 132 | 274.5 | 3 | 0 | 0 | 5 | 0/0 | 0.82 |
+| fb_t2q_fresh | 124 | 786 | 1038.3 | 7 | 3 | 0 | 22 | 0/0 | 0.60 |
+| fb_t2q_human | 115 | 751 | 1033.1 | 9 | 3 | 0 | 21 | 0/0 | 7.59 |
+| fb_t2q_pairs | 124 | 786 | 1038.3 | 7 | 3 | 0 | 22 | 0/0 | 0.60 |
+| fb_t2q_pairs2 | 103 | 661 | 981.3 | 10 | 0 | 0 | 22 | 0/0 | 5.23 |
+| flat_hierarchy | 2 | 330 | 1813.6 | 3 | 1 | 0 | 0 | 0/0 | 0.00 |
+| glasgow_revC | 279 | 2388 | 3570.8 | 29 | 3 | 0 | 81 | 0/0 | 64.10 |
+| haasoscope_pro_max_test | 173 | 984 | 2984.9 | 14 | 9 | 0 | 115 | 0/0 | 3.04 |
+| lvds_converter_dualclk | 17 | 158 | 431.8 | 1 | 0 | 0 | 1 | 0/0 | 0.00 |
+| orangecrab_ext_pll | 146 | 1443 | 1533.8 | 20 | 11 | 0 | 39 | 0/0 | 13.78 |
+| qfn_csi_underpad_diff | 3 | 16 | 74.2 | 0 | 0 | 0 | 0 | 0/0 | 0.20 |
+| qfn_diffpair_escape | 0 | 1 | 0.3 | 0 | 0 | 0 | 0 | 0/0 | 0.00 |
+| qfn_interior_pads | 0 | 3 | 1.4 | 0 | 0 | 0 | 0 | 0/0 | 0.00 |
+| qfn_underpad_coupling | 0 | 0 | 0.0 | 0 | 0 | 0 | 0 | 0/0 | 0.00 |
+| rp2350_fpga_eensy_prePlane | 78 | 705 | 751.1 | 13 | 5 | 0 | 12 | 0/0 | 1.38 |
+| sonde_u | 3 | 156 | 527.7 | 0 | 0 | 0 | 0 | 0/0 | 0.00 |
+| splitflap_driver | 96 | 649 | 2530.4 | 2 | 2 | 0 | 28 | 0/0 | 41.12 |
+| tigard | 110 | 889 | 1617.1 | 9 | 10 | 0 | 25 | 0/0 | 18.22 |
+| ulx3s | 264 | 2074 | 4449.8 | 27 | 8 | 0 | 86 | 0/0 | 66.57 |
+| watchy | 73 | 495 | 688.1 | 9 | 3 | 0 | 30 | 0/0 | 3.82 |
+
+Route quality. The via bins count connections with a net mean of 0, (0, 1], (1, 2] and above 2.
+
+| source | scope | connections | bends/conn | 90° | acute | segments/conn | jogs | wrong-way share | via bins | bus coherence | pair uncoupled (mm) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| cap_chain router | board | 4 | 1 | 0 | 0 | 2 | 0 | 0.057806 | [4, 0, 0, 0] | n/a | 26.911 |
+| cap_chain router | Default | 4 | 1 | 0 | 0 | 2 | 0 | 0.057806 | [4, 0, 0, 0] | n/a | 26.911 |
+| cap_chain designer | board | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| cap_chain designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| esp_prog router | board | 45 | 1.7778 | 3 | 0 | 2.9333 | 0 | 0.57322 | [16, 27, 2, 0] | n/a | 19.071 |
+| esp_prog router | Default | 45 | 1.7778 | 3 | 0 | 2.9333 | 0 | 0.57322 | [16, 27, 2, 0] | n/a | 19.071 |
+| esp_prog designer | board | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| esp_prog designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| fb_t2q_fresh router | board | 115 | 4.5913 | 7 | 0 | 6.8348 | 41 | 0.49971 | [5, 76, 25, 9] | 0.00048081 | n/a |
+| fb_t2q_fresh router | DDR3_Signal | 48 | 9.5208 | 7 | 0 | 12.958 | 36 | 0.485 | [5, 9, 25, 9] | 0.00048081 | n/a |
+| fb_t2q_fresh router | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| fb_t2q_fresh router | Power | 67 | 1.0597 | 0 | 0 | 2.4478 | 5 | 0.58787 | [0, 67, 0, 0] | n/a | n/a |
+| fb_t2q_fresh designer | board | 0 | n/a | 0 | 0 | n/a | 385 | 0.54956 | [0, 0, 0, 0] | 0 | n/a |
+| fb_t2q_fresh designer | DDR3_Signal | 0 | n/a | 0 | 0 | n/a | 385 | 0.54956 | [0, 0, 0, 0] | 0 | n/a |
+| fb_t2q_fresh designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| fb_t2q_fresh designer | Power | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| fb_t2q_human router | board | 118 | 4.2203 | 9 | 1 | 6.3644 | 32 | 0.56672 | [6, 79, 29, 4] | 0.017434 | n/a |
+| fb_t2q_human router | DDR3_Signal | 48 | 8.4375 | 7 | 1 | 11.562 | 26 | 0.57191 | [6, 9, 29, 4] | 0.017434 | n/a |
+| fb_t2q_human router | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| fb_t2q_human router | Power | 70 | 1.3286 | 2 | 0 | 2.8 | 6 | 0.54168 | [0, 70, 0, 0] | n/a | n/a |
+| fb_t2q_human designer | board | 95 | 9.5684 | 16 | 5 | 13.895 | 36 | 0.43728 | [9, 40, 46, 0] | n/a | n/a |
+| fb_t2q_human designer | DDR3_Signal | 66 | 13.03 | 12 | 4 | 18.652 | 34 | 0.43575 | [9, 13, 44, 0] | n/a | n/a |
+| fb_t2q_human designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| fb_t2q_human designer | Power | 29 | 1.6897 | 4 | 1 | 3.069 | 2 | 0.48446 | [0, 27, 2, 0] | n/a | n/a |
+| fb_t2q_pairs router | board | 115 | 4.5913 | 7 | 0 | 6.8348 | 41 | 0.49971 | [5, 76, 25, 9] | 0.00048081 | n/a |
+| fb_t2q_pairs router | DDR3_Signal | 48 | 9.5208 | 7 | 0 | 12.958 | 36 | 0.485 | [5, 9, 25, 9] | 0.00048081 | n/a |
+| fb_t2q_pairs router | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| fb_t2q_pairs router | Power | 67 | 1.0597 | 0 | 0 | 2.4478 | 5 | 0.58787 | [0, 67, 0, 0] | n/a | n/a |
+| fb_t2q_pairs designer | board | 0 | n/a | 0 | 0 | n/a | 385 | 0.54956 | [0, 0, 0, 0] | 0 | n/a |
+| fb_t2q_pairs designer | DDR3_Signal | 0 | n/a | 0 | 0 | n/a | 385 | 0.54956 | [0, 0, 0, 0] | 0 | n/a |
+| fb_t2q_pairs designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| fb_t2q_pairs designer | Power | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| fb_t2q_pairs2 router | board | 118 | 3.5508 | 10 | 0 | 5.6017 | 20 | 0.4777 | [14, 77, 20, 7] | 0.016562 | n/a |
+| fb_t2q_pairs2 router | DDR3_Signal | 45 | 7.4 | 7 | 0 | 10.511 | 13 | 0.47618 | [14, 4, 20, 7] | 0.016562 | n/a |
+| fb_t2q_pairs2 router | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| fb_t2q_pairs2 router | Power | 73 | 1.1781 | 3 | 0 | 2.5753 | 7 | 0.48502 | [0, 73, 0, 0] | n/a | n/a |
+| fb_t2q_pairs2 designer | board | 0 | n/a | 0 | 0 | n/a | 379 | 0.56841 | [0, 0, 0, 0] | 0 | n/a |
+| fb_t2q_pairs2 designer | DDR3_Signal | 0 | n/a | 0 | 0 | n/a | 379 | 0.56841 | [0, 0, 0, 0] | 0 | n/a |
+| fb_t2q_pairs2 designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| fb_t2q_pairs2 designer | Power | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| flat_hierarchy router | board | 127 | 1.4331 | 3 | 0 | 2.5984 | 0 | 0.47883 | [113, 14, 0, 0] | n/a | n/a |
+| flat_hierarchy router | Default | 96 | 1.4792 | 3 | 0 | 2.6458 | 0 | 0.47651 | [91, 5, 0, 0] | n/a | n/a |
+| flat_hierarchy router | Wide,Default | 31 | 1.2903 | 0 | 0 | 2.4516 | 0 | 0.4843 | [22, 9, 0, 0] | n/a | n/a |
+| flat_hierarchy designer | board | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| flat_hierarchy designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| flat_hierarchy designer | Wide | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| glasgow_revC router | board | 813 | 1.6298 | 29 | 1 | 2.9373 | 65 | 0.50511 | [164, 592, 50, 7] | 0.11148 | 433.19 |
+| glasgow_revC router | Default | 813 | 1.6298 | 29 | 1 | 2.9373 | 65 | 0.50511 | [164, 592, 50, 7] | 0.11148 | 433.19 |
+| glasgow_revC designer | board | 68 | 0 | 0 | 0 | 0 | 0 | n/a | [68, 0, 0, 0] | n/a | n/a |
+| glasgow_revC designer | Default | 68 | 0 | 0 | 0 | 0 | 0 | n/a | [68, 0, 0, 0] | n/a | n/a |
+| haasoscope_pro_max_test router | board | 336 | 1.5536 | 14 | 2 | 2.9286 | 13 | 0.51842 | [29, 251, 54, 2] | 0 | 1890.4 |
+| haasoscope_pro_max_test router | Default | 336 | 1.5536 | 14 | 2 | 2.9286 | 13 | 0.51842 | [29, 251, 54, 2] | 0 | 1890.4 |
+| haasoscope_pro_max_test designer | board | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| haasoscope_pro_max_test designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| lvds_converter_dualclk router | board | 54 | 1.4259 | 1 | 0 | 2.9259 | 0 | 0.44673 | [8, 46, 0, 0] | n/a | 61.026 |
+| lvds_converter_dualclk router | Default | 54 | 1.4259 | 1 | 0 | 2.9259 | 0 | 0.44673 | [8, 46, 0, 0] | n/a | 61.026 |
+| lvds_converter_dualclk designer | board | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| lvds_converter_dualclk designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| orangecrab_ext_pll router | board | 553 | 1.3345 | 20 | 4 | 2.6094 | 36 | 0.47063 | [48, 476, 29, 0] | 0.041184 | 102.43 |
+| orangecrab_ext_pll router | Default | 553 | 1.3345 | 20 | 4 | 2.6094 | 36 | 0.47063 | [48, 476, 29, 0] | 0.041184 | 102.43 |
+| orangecrab_ext_pll designer | board | 23 | 21.87 | 0 | 0 | 32.261 | 276 | 0.53021 | [6, 3, 12, 2] | 0.026669 | 21.268 |
+| orangecrab_ext_pll designer | Default | 23 | 21.87 | 0 | 0 | 32.261 | 276 | 0.53021 | [6, 3, 12, 2] | 0.026669 | 21.268 |
+| qfn_csi_underpad_diff router | board | 4 | 2.25 | 0 | 0 | 4 | 0 | 0.51146 | [1, 3, 0, 0] | n/a | 73.574 |
+| qfn_csi_underpad_diff router | Default | 4 | 2.25 | 0 | 0 | 4 | 0 | 0.51146 | [1, 3, 0, 0] | n/a | 73.574 |
+| qfn_csi_underpad_diff designer | board | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| qfn_csi_underpad_diff designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| qfn_diffpair_escape router | board | 1 | 0 | 0 | 0 | 1 | 0 | 0 | [1, 0, 0, 0] | n/a | n/a |
+| qfn_diffpair_escape router | Default | 1 | 0 | 0 | 0 | 1 | 0 | 0 | [1, 0, 0, 0] | n/a | n/a |
+| qfn_diffpair_escape designer | board | 0 | n/a | 0 | 0 | n/a | 0 | 0.017288 | [0, 0, 0, 0] | n/a | 0.15995 |
+| qfn_diffpair_escape designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | 0.017288 | [0, 0, 0, 0] | n/a | 0.15995 |
+| qfn_interior_pads router | board | 3 | 0 | 0 | 0 | 1 | 0 | 0.39521 | [3, 0, 0, 0] | n/a | n/a |
+| qfn_interior_pads router | Default | 3 | 0 | 0 | 0 | 1 | 0 | 0.39521 | [3, 0, 0, 0] | n/a | n/a |
+| qfn_interior_pads designer | board | 0 | n/a | 0 | 0 | n/a | 0 | 0.017288 | [0, 0, 0, 0] | n/a | 0.15995 |
+| qfn_interior_pads designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | 0.017288 | [0, 0, 0, 0] | n/a | 0.15995 |
+| qfn_underpad_coupling router | board | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| qfn_underpad_coupling router | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| qfn_underpad_coupling designer | board | 0 | n/a | 0 | 0 | n/a | 0 | 1 | [0, 0, 0, 0] | n/a | n/a |
+| qfn_underpad_coupling designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | 1 | [0, 0, 0, 0] | n/a | n/a |
+| rp2350_fpga_eensy_prePlane router | board | 195 | 2.1692 | 13 | 3 | 3.6154 | 31 | 0.48174 | [23, 161, 11, 0] | 0 | 12.404 |
+| rp2350_fpga_eensy_prePlane router | Default | 195 | 2.1692 | 13 | 3 | 3.6154 | 31 | 0.48174 | [23, 161, 11, 0] | 0 | 12.404 |
+| rp2350_fpga_eensy_prePlane designer | board | 157 | 4.535 | 21 | 31 | 5.758 | 112 | 0.51706 | [70, 77, 9, 1] | 0 | 13.441 |
+| rp2350_fpga_eensy_prePlane designer | Default | 157 | 4.535 | 21 | 31 | 5.758 | 112 | 0.51706 | [70, 77, 9, 1] | 0 | 13.441 |
+| sonde_u router | board | 66 | 1.1818 | 0 | 0 | 2.3636 | 0 | 0.51814 | [62, 4, 0, 0] | n/a | n/a |
+| sonde_u router | Default | 66 | 1.1818 | 0 | 0 | 2.3636 | 0 | 0.51814 | [62, 4, 0, 0] | n/a | n/a |
+| sonde_u designer | board | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| sonde_u designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| splitflap_driver router | board | 201 | 1.7761 | 2 | 1 | 3.2289 | 3 | 0.54632 | [47, 125, 29, 0] | n/a | n/a |
+| splitflap_driver router | Default | 201 | 1.7761 | 2 | 1 | 3.2289 | 3 | 0.54632 | [47, 125, 29, 0] | n/a | n/a |
+| splitflap_driver designer | board | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| splitflap_driver designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| tigard router | board | 311 | 1.5691 | 9 | 8 | 2.8585 | 23 | 0.4696 | [63, 241, 7, 0] | 0.046983 | n/a |
+| tigard router | Default | 311 | 1.5691 | 9 | 8 | 2.8585 | 23 | 0.4696 | [63, 241, 7, 0] | 0.046983 | n/a |
+| tigard designer | board | 21 | 0 | 0 | 0 | 0 | 0 | n/a | [21, 0, 0, 0] | n/a | n/a |
+| tigard designer | Default | 21 | 0 | 0 | 0 | 0 | 0 | n/a | [21, 0, 0, 0] | n/a | n/a |
+| ulx3s router | board | 695 | 1.6201 | 27 | 2 | 2.9842 | 40 | 0.48216 | [101, 550, 34, 10] | 0.0094022 | 205.85 |
+| ulx3s router | Default | 695 | 1.6201 | 27 | 2 | 2.9842 | 40 | 0.48216 | [101, 550, 34, 10] | 0.0094022 | 205.85 |
+| ulx3s designer | board | 4 | 0 | 0 | 0 | 0 | 0 | n/a | [4, 0, 0, 0] | n/a | n/a |
+| ulx3s designer | Default | 4 | 0 | 0 | 0 | 0 | 0 | n/a | [4, 0, 0, 0] | n/a | n/a |
+| watchy router | board | 178 | 1.5337 | 9 | 2 | 2.7809 | 12 | 0.51595 | [45, 124, 9, 0] | 0.0031849 | 27.334 |
+| watchy router | Default | 178 | 1.5337 | 9 | 2 | 2.7809 | 12 | 0.51595 | [45, 124, 9, 0] | 0.0031849 | 27.334 |
+| watchy designer | board | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| watchy designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| cap_chain | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 100% |
+| esp_prog | 0.2 | 0.0 (0%) | 0.1 (77%) | 0.0 (0%) | 0.0 (2%) | 0.0 (0%) | 0.0 (22%) | 0.0 (0%) | 42% |
+| fb_t2q_fresh | 20.6 | 0.0 (0%) | 3.2 (40%) | 1.4 (3%) | 1.3 (14%) | 10.8 (31%) | 3.8 (11%) | 0.0 (0%) | 236% |
+| fb_t2q_human | 19.8 | 0.1 (0%) | 3.1 (38%) | 0.4 (1%) | 1.8 (19%) | 13.9 (38%) | 0.6 (3%) | 0.0 (0%) | 252% |
+| fb_t2q_pairs | 25.2 | 0.1 (0%) | 4.1 (40%) | 1.7 (3%) | 1.4 (14%) | 12.9 (31%) | 5.1 (11%) | 0.0 (0%) | 236% |
+| fb_t2q_pairs2 | 15.8 | 0.1 (0%) | 2.9 (37%) | 1.2 (4%) | 1.6 (24%) | 9.6 (33%) | 0.4 (2%) | 0.0 (0%) | 251% |
+| flat_hierarchy | 2.0 | 0.6 (0%) | 1.1 (84%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.3 (16%) | 0.0 (0%) | 65% |
+| glasgow_revC | 31.6 | 0.5 (0%) | 10.6 (61%) | 0.8 (2%) | 1.5 (7%) | 15.0 (25%) | 3.2 (6%) | 0.0 (0%) | 161% |
+| haasoscope_pro_max_test | 138.0 | 0.2 (0%) | 92.6 (90%) | 0.6 (0%) | 11.0 (6%) | 33.1 (3%) | 0.6 (0%) | 0.0 (0%) | 111% |
+| lvds_converter_dualclk | 0.2 | 0.0 (0%) | 0.2 (79%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (21%) | 0.0 (0%) | 42% |
+| orangecrab_ext_pll | 24.4 | 0.2 (0%) | 7.7 (69%) | 0.8 (1%) | 4.1 (13%) | 11.2 (17%) | 0.5 (1%) | 0.0 (0%) | 138% |
+| qfn_csi_underpad_diff | 0.2 | 0.0 (0%) | 0.1 (49%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (51%) | 0.0 (0%) | 123% |
+| qfn_diffpair_escape | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| qfn_interior_pads | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 100% |
+| qfn_underpad_coupling | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |  |
+| rp2350_fpga_eensy_prePlane | 15.8 | 0.1 (0%) | 2.9 (37%) | 0.0 (0%) | 0.3 (5%) | 11.9 (55%) | 0.6 (3%) | 0.0 (0%) | 225% |
+| sonde_u | 0.2 | 0.1 (0%) | 0.1 (83%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (17%) | 0.0 (0%) | 79% |
+| splitflap_driver | 1.6 | 0.1 (0%) | 1.0 (82%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.6 (18%) | 0.0 (0%) | 99% |
+| tigard | 1.7 | 0.1 (0%) | 1.2 (82%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.4 (18%) | 0.0 (0%) | 113% |
+| ulx3s | 31.2 | 0.2 (0%) | 15.0 (82%) | 1.1 (1%) | 9.3 (14%) | 3.4 (2%) | 2.2 (2%) | 0.0 (0%) | 120% |
+| watchy | 1.0 | 0.1 (0%) | 0.6 (72%) | 0.0 (0%) | 0.1 (12%) | 0.0 (0%) | 0.2 (16%) | 0.0 (0%) | 128% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| cap_chain | 0.24 | 0.02 | 0.01 | 6.09 | 100% |
+| esp_prog | 0.28 | 0.19 | 0.11 | 4.29 | 96% |
+| fb_t2q_fresh | 0.40 | 20.75 | 0.21 | 6.01 | 24% |
+| fb_t2q_human | 1.04 | 19.98 | 0.64 | 7.45 | 31% |
+| fb_t2q_pairs | 0.68 | 25.33 | 0.68 | 6.10 | 23% |
+| fb_t2q_pairs2 | 0.68 | 15.89 | 0.38 | 6.49 | 32% |
+| flat_hierarchy | 0.46 | 2.03 | 0.47 | 5.34 | 76% |
+| glasgow_revC | 0.89 | 31.84 | 0.75 | 8.99 | 25% |
+| haasoscope_pro_max_test | 0.34 | 138.72 | 0.41 | 5.34 | 4% |
+| lvds_converter_dualclk | 0.19 | 0.24 | 0.05 | 4.89 | 96% |
+| orangecrab_ext_pll | 0.74 | 24.60 | 0.42 | 5.19 | 21% |
+| qfn_csi_underpad_diff | 0.19 | 0.19 | 0.02 | 4.00 | 96% |
+| qfn_diffpair_escape | 0.19 | 0.01 | 0.02 | 5.21 | 100% |
+| qfn_interior_pads | 0.19 | 0.02 | 0.02 | 4.14 | 100% |
+| qfn_underpad_coupling | 0.19 | 0.02 | 0.02 | 4.98 | 100% |
+| rp2350_fpga_eensy_prePlane | 0.33 | 15.93 | 0.33 | 6.09 | 30% |
+| sonde_u | 0.30 | 0.25 | 0.07 | 4.73 | 95% |
+| splitflap_driver | 0.35 | 1.75 | 0.17 | 4.81 | 75% |
+| tigard | 0.27 | 1.75 | 0.25 | 6.18 | 79% |
+| ulx3s | 0.67 | 31.44 | 0.61 | 6.81 | 20% |
+| watchy | 0.45 | 1.05 | 0.17 | 4.88 | 84% |
+
+Designer parity (item 112). Each pair gives the original first and the result second.
+Widths are the minimum, median and maximum across segments and arcs in mm.
+Wide and inner are shares of track length. Wide means at least 0.4 mm.
+Narrower counts nets with a lower median width among named nets with track on both boards.
+The via ratio divides result vias by original vias. Connection counts can differ.
+A dash means the measurement or its denominator is absent.
+
+| board | original widths | result widths | wide | inner | narrower / common | vias | via ratio |
+|---|---|---|---|---|---|---|---|
+| cap_chain | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 0.00% | - / 0 | 0 / 0 | - |
+| esp_prog | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 0.00% | - / 0 | 0 / 14 | - |
+| fb_t2q_fresh | 0.1 / 0.127 / 0.127 | 0.1143 / 0.1143 / 0.254 | 0.00% / 0.00% | 0.00% / 0.00% | 35 / 36 | 9 / 124 | 13.778 |
+| fb_t2q_human | 0.1016 / 0.1143 / 0.3048 | 0.1143 / 0.1143 / 0.254 | 0.00% / 0.00% | 0.00% / 0.00% | 1 / 40 | 119 / 115 | 0.966 |
+| fb_t2q_pairs | 0.1 / 0.127 / 0.127 | 0.1143 / 0.1143 / 0.254 | 0.00% / 0.00% | 0.00% / 0.00% | 35 / 36 | 9 / 124 | 13.778 |
+| fb_t2q_pairs2 | 0.1 / 0.127 / 0.127 | 0.1143 / 0.1143 / 0.254 | 0.00% / 0.00% | 0.00% / 0.00% | 33 / 34 | 11 / 103 | 9.364 |
+| flat_hierarchy | - | 0.2 / 0.2 / 0.5 | - / 29.83% | - / 0.00% | - / 0 | 0 / 2 | - |
+| glasgow_revC | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 33.65% | - / 0 | 0 / 279 | - |
+| haasoscope_pro_max_test | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 67.95% | - / 0 | 4 / 173 | 43.250 |
+| lvds_converter_dualclk | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 0.00% | - / 0 | 0 / 17 | - |
+| orangecrab_ext_pll | 0.1 / 0.1 / 0.1 | 0.2 / 0.2 / 0.2 | 0.00% / 0.00% | 65.79% / 45.05% | 0 / 61 | 136 / 146 | 1.074 |
+| qfn_csi_underpad_diff | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 64.37% | - / 0 | 0 / 3 | - |
+| qfn_diffpair_escape | 0.127 / 0.127 / 0.127 | 0.2 / 0.2 / 0.2 | 0.00% / 0.00% | 0.00% / 0.00% | 0 / 1 | 0 / 0 | - |
+| qfn_interior_pads | 0.127 / 0.127 / 0.127 | 0.2 / 0.2 / 0.2 | 0.00% / 0.00% | 0.00% / 0.00% | 0 / 1 | 0 / 0 | - |
+| qfn_underpad_coupling | 0.2 / 0.2 / 0.2 | - | 0.00% / - | 0.00% / - | - / 0 | 0 / 0 | - |
+| rp2350_fpga_eensy_prePlane | 0.0762 / 0.09 / 0.1 | 0.2 / 0.2 / 0.2 | 0.00% / 0.00% | 43.02% / 56.02% | 0 / 45 | 70 / 78 | 1.114 |
+| sonde_u | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 0.00% | - / 0 | 0 / 3 | - |
+| splitflap_driver | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 0.00% | - / 0 | 0 / 96 | - |
+| tigard | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 40.63% | - / 0 | 0 / 110 | - |
+| ulx3s | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 39.22% | - / 0 | 0 / 264 | - |
+| watchy | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 28.93% | - / 0 | 0 / 73 | - |
+
+### PR 320 Route quality on KRT boards: 2026-12-21, `dcbae48`
+
+WSL2 Ubuntu 24.04 on Windows 11 Pro, AMD Ryzen 9 9950X3D2 (16 cores, 32 threads); Clang 18.1.3, Release, -O3 -DNDEBUG -std=c++20 -ffp-contract=off -Werror; KiCad 10.0.9. Settings: 16 threads, 3600 s process cap, pours stripped, ordinary pages. 16 workers except on the boards in this list. Worker counts are 1 (qfn_diffpair_escape, qfn_underpad_coupling), 2 (qfn_interior_pads), 4 (cap_chain, qfn_csi_underpad_diff), 14 (lvds_converter_dualclk). PC in use (functional route-quality and checker-comparison record; seconds carry no speed claim). Item 138. The base is main at a3279d30. The PC used the High performance power plan. The run used KiCad CLI and pcbnew 10.0.9. KiCad found no new DRC violations. All 21 session hashes, routed counts and expansion counts match krt-boards/0027. See bench/sweeps/2026-12-19_item94-escape-lanes/results.json for the session hashes. The checker comparison found no clearance disagreements. KiCad Routing Tools changed from 9aac81066 to 3be4f1df7. The other six versions did not change. The comparison workflow runs the other routers separately on main.
+
+Source: KiCad Routing Tools (drandyhaas/KiCadRoutingTools) at 61565f3, 2026-11-22: its kicad_files folder, and awx for the four fb_t2q boards; see README.md beside this file for each board's origin and licence.
+
+| board | layers | classes: track / clearance (mm) | custom-rule floors (mm) | largest clearance (mm) | widest track (mm) | pours | rules not passed to the router |
+|---|---|---|---|---|---|---|---|
+| cap_chain | 2 |  |  |  |  | none | none |
+| esp_prog | 2 |  |  |  |  | none | none |
+| fb_t2q_fresh | 2 | Default 0.1/0, DDR3_Signal 0.1143/0.0889, Power 0.254/0.0889 |  | 0.0889 | 0.254 | none | none |
+| fb_t2q_human | 2 | Default 0.254/0, DDR3_Signal 0.1143/0.0889, Power 0.254/0.0889 |  | 0.0889 | 0.254 | none | none |
+| fb_t2q_pairs | 2 | Default 0.1/0, DDR3_Signal 0.1143/0.0889, Power 0.254/0.0889 |  | 0.0889 | 0.254 | none | none |
+| fb_t2q_pairs2 | 2 | Default 0.1/0.1, DDR3_Signal 0.1143/0.0889, Power 0.254/0.0889 |  | 0.1 | 0.254 | none | none |
+| flat_hierarchy | 2 | Default 0.2/0.2, Wide 0.5/0.4 |  | 0.4 | 0.5 | 1 (GND), stripped | none |
+| glasgow_revC | 4 | Default 0.2/0.2 |  | 0.2 | 0.2 | none | none |
+| haasoscope_pro_max_test | 10 |  |  |  |  | none | none |
+| lvds_converter_dualclk | 2 |  |  |  |  | none | none |
+| orangecrab_ext_pll | 6 |  |  |  |  | none | none |
+| qfn_csi_underpad_diff | 4 |  |  |  |  | none | none |
+| qfn_diffpair_escape | 2 |  |  |  |  | none | none |
+| qfn_interior_pads | 2 |  |  |  |  | none | none |
+| qfn_underpad_coupling | 2 |  |  |  |  | none | none |
+| rp2350_fpga_eensy_prePlane | 6 |  |  |  |  | none | none |
+| sonde_u | 2 |  |  |  |  | 1 (GND), stripped | none |
+| splitflap_driver | 2 |  |  |  |  | none | none |
+| tigard | 4 |  |  |  |  | none | none |
+| ulx3s | 4 |  |  |  |  | none | none |
+| watchy | 4 |  |  |  |  | none | none |
+
+**hyperroute** (change against PR 278 Default routing on KRT boards)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| cap_chain | 4/4 | 100.0 | = | 0.0 | -0.1 | 0 | 26.9 | 0 |
+| esp_prog | 45/46 | 97.8 | = | 0.1 | -0.2 | 14 | 274.5 | 0 |
+| fb_t2q_fresh | 115/139 | 82.7 | = | 18.9 | +0.7 | 124 | 1038.3 | 0 |
+| fb_t2q_human | 118/139 | 84.9 | = | 15.0 | +0.4 | 115 | 1033.1 | 0 |
+| fb_t2q_pairs | 115/139 | 82.7 | = | 20.9 | +2.7 | 124 | 1038.3 | 0 |
+| fb_t2q_pairs2 | 118/139 | 84.9 | = | 11.3 | +0.2 | 103 | 981.6 | 0 |
+| flat_hierarchy | 127/127 | 100.0 | = | 1.5 | -1.3 | 2 | 1813.6 | 0 |
+| glasgow_revC | 745/811 | 91.9 | = | 23.1 | -4.7 | 279 | 3598.5 | 0 |
+| haasoscope_pro_max_test | 336/544 | 61.8 | = | 104.0 | -9.2 | 173 | 2993.5 | 0 |
+| lvds_converter_dualclk | 54/54 | 100.0 | = | 0.2 | -0.1 | 17 | 431.8 | 0 |
+| orangecrab_ext_pll | 548/735 | 74.6 | = | 16.6 | -2.8 | 146 | 1544.3 | 0 |
+| qfn_csi_underpad_diff | 4/4 | 100.0 | = | 0.2 | -0.2 | 3 | 74.2 | 0 |
+| qfn_diffpair_escape | 1/1 | 100.0 | = | 0.0 | -0.1 | 0 | 0.3 | 0 |
+| qfn_interior_pads | 3/3 | 100.0 | = | 0.0 | -0.1 | 0 | 1.4 | 0 |
+| qfn_underpad_coupling | 0/0 |  | = | 0.0 | -0.1 | 0 | 0.0 | 0 |
+| rp2350_fpga_eensy_prePlane | 181/227 | 79.7 | = | 12.4 | -1.7 | 78 | 752.3 | 0 |
+| sonde_u | 66/66 | 100.0 | = | 0.2 | -0.3 | 3 | 527.7 | 0 |
+| splitflap_driver | 201/201 | 100.0 | = | 1.1 | -0.5 | 96 | 2546.1 | 0 |
+| tigard | 290/290 | 100.0 | = | 1.2 | -0.6 | 110 | 1619.2 | 0 |
+| ulx3s | 691/827 | 83.6 | = | 23.2 | -2.9 | 264 | 4450.0 | 0 |
+| watchy | 178/192 | 92.7 | = | 0.7 | -0.3 | 73 | 688.1 | 0 |
+| **total** | **3940/4688** | 84.0 | | 250.6 | | | | 0 |
+
+| board | clearance disagreements | within tolerance | unresolved groups | DRC at limit |
+|---|---|---|---|---|
+| cap_chain | 0 | 0 | 0 | no |
+| esp_prog | 0 | 0 | 0 | no |
+| fb_t2q_fresh | 0 | 0 | 0 | no |
+| fb_t2q_human | 0 | 0 | 0 | no |
+| fb_t2q_pairs | 0 | 0 | 0 | no |
+| fb_t2q_pairs2 | 0 | 0 | 0 | no |
+| flat_hierarchy | 0 | 0 | 0 | no |
+| glasgow_revC | 0 | 0 | 0 | no |
+| haasoscope_pro_max_test | 0 | 0 | 0 | no |
+| lvds_converter_dualclk | 0 | 0 | 0 | no |
+| orangecrab_ext_pll | 0 | 0 | 0 | no |
+| qfn_csi_underpad_diff | 0 | 0 | 0 | no |
+| qfn_diffpair_escape | 0 | 0 | 0 | no |
+| qfn_interior_pads | 0 | 0 | 0 | no |
+| qfn_underpad_coupling | 0 | 0 | 0 | no |
+| rp2350_fpga_eensy_prePlane | 0 | 0 | 0 | no |
+| sonde_u | 0 | 0 | 0 | no |
+| splitflap_driver | 0 | 0 | 0 | no |
+| tigard | 0 | 0 | 0 | no |
+| ulx3s | 0 | 0 | 0 | no |
+| watchy | 0 | 0 | 0 | no |
+
+Copper audit (final copper, report-only): *90°* and *acute* are degree-2 90° turns and acute (<85°) same-layer joints, *stubs* are loose track ends, *via-in-SMD* are vias whose hole centre lies inside a single-layer pad of their net, *width Δ* is neck-down / other width-change joints, and *close-run* is millimetres of track hugging a parallel foreign track while shifting opposite by min(w/4, clearance/2) stays clear.
+
+| board | vias | segments | track (mm) | 90° | acute | stubs | via-in-SMD | width Δ (neck/other) | close-run (mm) |
+|---|---|---|---|---|---|---|---|---|---|
+| cap_chain | 0 | 8 | 26.9 | 0 | 0 | 0 | 0 | 0/0 | 0.00 |
+| esp_prog | 14 | 132 | 274.5 | 3 | 0 | 0 | 5 | 0/0 | 0.82 |
+| fb_t2q_fresh | 124 | 786 | 1038.3 | 7 | 3 | 0 | 22 | 0/0 | 0.60 |
+| fb_t2q_human | 115 | 751 | 1033.1 | 9 | 3 | 0 | 21 | 0/0 | 7.59 |
+| fb_t2q_pairs | 124 | 786 | 1038.3 | 7 | 3 | 0 | 22 | 0/0 | 0.60 |
+| fb_t2q_pairs2 | 103 | 662 | 981.6 | 10 | 0 | 1 | 22 | 0/0 | 5.23 |
+| flat_hierarchy | 2 | 330 | 1813.6 | 3 | 1 | 0 | 0 | 0/0 | 0.00 |
+| glasgow_revC | 279 | 2398 | 3598.5 | 29 | 3 | 3 | 81 | 0/0 | 64.10 |
+| haasoscope_pro_max_test | 173 | 985 | 2993.5 | 14 | 9 | 1 | 115 | 0/0 | 3.04 |
+| lvds_converter_dualclk | 17 | 158 | 431.8 | 1 | 0 | 0 | 1 | 0/0 | 0.00 |
+| orangecrab_ext_pll | 146 | 1449 | 1544.3 | 20 | 13 | 3 | 39 | 0/0 | 13.78 |
+| qfn_csi_underpad_diff | 3 | 16 | 74.2 | 0 | 0 | 0 | 0 | 0/0 | 0.20 |
+| qfn_diffpair_escape | 0 | 1 | 0.3 | 0 | 0 | 0 | 0 | 0/0 | 0.00 |
+| qfn_interior_pads | 0 | 3 | 1.4 | 0 | 0 | 0 | 0 | 0/0 | 0.00 |
+| qfn_underpad_coupling | 0 | 0 | 0.0 | 0 | 0 | 0 | 0 | 0/0 | 0.00 |
+| rp2350_fpga_eensy_prePlane | 78 | 706 | 752.3 | 13 | 5 | 1 | 12 | 0/0 | 1.38 |
+| sonde_u | 3 | 156 | 527.7 | 0 | 0 | 0 | 0 | 0/0 | 0.00 |
+| splitflap_driver | 96 | 652 | 2546.1 | 2 | 2 | 2 | 28 | 0/0 | 41.12 |
+| tigard | 110 | 890 | 1619.2 | 9 | 10 | 1 | 25 | 0/0 | 18.22 |
+| ulx3s | 264 | 2076 | 4450.0 | 27 | 9 | 0 | 86 | 0/0 | 66.57 |
+| watchy | 73 | 495 | 688.1 | 9 | 3 | 0 | 30 | 0/0 | 3.82 |
+
+Route quality. The via bins count connections with a net mean of 0, (0, 1], (1, 2] and above 2.
+
+| source | scope | connections | bends/conn | 90° | acute | segments/conn | jogs | wrong-way share | via bins | bus coherence | pair uncoupled (mm) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| cap_chain router | board | 4 | 1 | 0 | 0 | 2 | 0 | 0.057806 | [4, 0, 0, 0] | n/a | 26.911 |
+| cap_chain router | Default | 4 | 1 | 0 | 0 | 2 | 0 | 0.057806 | [4, 0, 0, 0] | n/a | 26.911 |
+| cap_chain designer | board | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| cap_chain designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| esp_prog router | board | 45 | 1.7778 | 3 | 0 | 2.9333 | 0 | 0.57322 | [16, 27, 2, 0] | n/a | 19.071 |
+| esp_prog router | Default | 45 | 1.7778 | 3 | 0 | 2.9333 | 0 | 0.57322 | [16, 27, 2, 0] | n/a | 19.071 |
+| esp_prog designer | board | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| esp_prog designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| fb_t2q_fresh router | board | 115 | 4.5913 | 7 | 0 | 6.8348 | 41 | 0.49971 | [5, 76, 25, 9] | 0.00048081 | n/a |
+| fb_t2q_fresh router | DDR3_Signal | 48 | 9.5208 | 7 | 0 | 12.958 | 36 | 0.485 | [5, 9, 25, 9] | 0.00048081 | n/a |
+| fb_t2q_fresh router | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| fb_t2q_fresh router | Power | 67 | 1.0597 | 0 | 0 | 2.4478 | 5 | 0.58787 | [0, 67, 0, 0] | n/a | n/a |
+| fb_t2q_fresh designer | board | 0 | n/a | 0 | 0 | n/a | 385 | 0.54956 | [0, 0, 0, 0] | 0 | n/a |
+| fb_t2q_fresh designer | DDR3_Signal | 0 | n/a | 0 | 0 | n/a | 385 | 0.54956 | [0, 0, 0, 0] | 0 | n/a |
+| fb_t2q_fresh designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| fb_t2q_fresh designer | Power | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| fb_t2q_human router | board | 118 | 4.2203 | 9 | 1 | 6.3644 | 32 | 0.56672 | [6, 79, 29, 4] | 0.017434 | n/a |
+| fb_t2q_human router | DDR3_Signal | 48 | 8.4375 | 7 | 1 | 11.562 | 26 | 0.57191 | [6, 9, 29, 4] | 0.017434 | n/a |
+| fb_t2q_human router | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| fb_t2q_human router | Power | 70 | 1.3286 | 2 | 0 | 2.8 | 6 | 0.54168 | [0, 70, 0, 0] | n/a | n/a |
+| fb_t2q_human designer | board | 95 | 9.5684 | 16 | 5 | 13.895 | 36 | 0.43728 | [9, 40, 46, 0] | n/a | n/a |
+| fb_t2q_human designer | DDR3_Signal | 66 | 13.03 | 12 | 4 | 18.652 | 34 | 0.43575 | [9, 13, 44, 0] | n/a | n/a |
+| fb_t2q_human designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| fb_t2q_human designer | Power | 29 | 1.6897 | 4 | 1 | 3.069 | 2 | 0.48446 | [0, 27, 2, 0] | n/a | n/a |
+| fb_t2q_pairs router | board | 115 | 4.5913 | 7 | 0 | 6.8348 | 41 | 0.49971 | [5, 76, 25, 9] | 0.00048081 | n/a |
+| fb_t2q_pairs router | DDR3_Signal | 48 | 9.5208 | 7 | 0 | 12.958 | 36 | 0.485 | [5, 9, 25, 9] | 0.00048081 | n/a |
+| fb_t2q_pairs router | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| fb_t2q_pairs router | Power | 67 | 1.0597 | 0 | 0 | 2.4478 | 5 | 0.58787 | [0, 67, 0, 0] | n/a | n/a |
+| fb_t2q_pairs designer | board | 0 | n/a | 0 | 0 | n/a | 385 | 0.54956 | [0, 0, 0, 0] | 0 | n/a |
+| fb_t2q_pairs designer | DDR3_Signal | 0 | n/a | 0 | 0 | n/a | 385 | 0.54956 | [0, 0, 0, 0] | 0 | n/a |
+| fb_t2q_pairs designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| fb_t2q_pairs designer | Power | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| fb_t2q_pairs2 router | board | 118 | 3.5508 | 10 | 0 | 5.6102 | 20 | 0.47786 | [14, 77, 20, 7] | 0.016562 | n/a |
+| fb_t2q_pairs2 router | DDR3_Signal | 45 | 7.4 | 7 | 0 | 10.511 | 13 | 0.47618 | [14, 4, 20, 7] | 0.016562 | n/a |
+| fb_t2q_pairs2 router | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| fb_t2q_pairs2 router | Power | 73 | 1.1781 | 3 | 0 | 2.589 | 7 | 0.48594 | [0, 73, 0, 0] | n/a | n/a |
+| fb_t2q_pairs2 designer | board | 0 | n/a | 0 | 0 | n/a | 379 | 0.56841 | [0, 0, 0, 0] | 0 | n/a |
+| fb_t2q_pairs2 designer | DDR3_Signal | 0 | n/a | 0 | 0 | n/a | 379 | 0.56841 | [0, 0, 0, 0] | 0 | n/a |
+| fb_t2q_pairs2 designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| fb_t2q_pairs2 designer | Power | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| flat_hierarchy router | board | 127 | 1.4331 | 3 | 0 | 2.5984 | 0 | 0.47883 | [113, 14, 0, 0] | n/a | n/a |
+| flat_hierarchy router | Default | 96 | 1.4792 | 3 | 0 | 2.6458 | 0 | 0.47651 | [91, 5, 0, 0] | n/a | n/a |
+| flat_hierarchy router | Wide,Default | 31 | 1.2903 | 0 | 0 | 2.4516 | 0 | 0.4843 | [22, 9, 0, 0] | n/a | n/a |
+| flat_hierarchy designer | board | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| flat_hierarchy designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| flat_hierarchy designer | Wide | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| glasgow_revC router | board | 813 | 1.6347 | 29 | 1 | 2.9496 | 66 | 0.50718 | [164, 592, 50, 7] | 0.11148 | 433.19 |
+| glasgow_revC router | Default | 813 | 1.6347 | 29 | 1 | 2.9496 | 66 | 0.50718 | [164, 592, 50, 7] | 0.11148 | 433.19 |
+| glasgow_revC designer | board | 68 | 0 | 0 | 0 | 0 | 0 | n/a | [68, 0, 0, 0] | n/a | n/a |
+| glasgow_revC designer | Default | 68 | 0 | 0 | 0 | 0 | 0 | n/a | [68, 0, 0, 0] | n/a | n/a |
+| haasoscope_pro_max_test router | board | 336 | 1.5565 | 14 | 2 | 2.9315 | 13 | 0.5198 | [29, 251, 54, 2] | 0 | 1890.4 |
+| haasoscope_pro_max_test router | Default | 336 | 1.5565 | 14 | 2 | 2.9315 | 13 | 0.5198 | [29, 251, 54, 2] | 0 | 1890.4 |
+| haasoscope_pro_max_test designer | board | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| haasoscope_pro_max_test designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| lvds_converter_dualclk router | board | 54 | 1.4259 | 1 | 0 | 2.9259 | 0 | 0.44673 | [8, 46, 0, 0] | n/a | 61.026 |
+| lvds_converter_dualclk router | Default | 54 | 1.4259 | 1 | 0 | 2.9259 | 0 | 0.44673 | [8, 46, 0, 0] | n/a | 61.026 |
+| lvds_converter_dualclk designer | board | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| lvds_converter_dualclk designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| orangecrab_ext_pll router | board | 553 | 1.3327 | 20 | 4 | 2.6203 | 35 | 0.47397 | [48, 476, 29, 0] | 0.041184 | 102.43 |
+| orangecrab_ext_pll router | Default | 553 | 1.3327 | 20 | 4 | 2.6203 | 35 | 0.47397 | [48, 476, 29, 0] | 0.041184 | 102.43 |
+| orangecrab_ext_pll designer | board | 23 | 21.87 | 0 | 0 | 32.261 | 276 | 0.53021 | [6, 3, 12, 2] | 0.026669 | 21.268 |
+| orangecrab_ext_pll designer | Default | 23 | 21.87 | 0 | 0 | 32.261 | 276 | 0.53021 | [6, 3, 12, 2] | 0.026669 | 21.268 |
+| qfn_csi_underpad_diff router | board | 4 | 2.25 | 0 | 0 | 4 | 0 | 0.51146 | [1, 3, 0, 0] | n/a | 73.574 |
+| qfn_csi_underpad_diff router | Default | 4 | 2.25 | 0 | 0 | 4 | 0 | 0.51146 | [1, 3, 0, 0] | n/a | 73.574 |
+| qfn_csi_underpad_diff designer | board | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| qfn_csi_underpad_diff designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| qfn_diffpair_escape router | board | 1 | 0 | 0 | 0 | 1 | 0 | 0 | [1, 0, 0, 0] | n/a | n/a |
+| qfn_diffpair_escape router | Default | 1 | 0 | 0 | 0 | 1 | 0 | 0 | [1, 0, 0, 0] | n/a | n/a |
+| qfn_diffpair_escape designer | board | 0 | n/a | 0 | 0 | n/a | 0 | 0.017288 | [0, 0, 0, 0] | n/a | 0.15995 |
+| qfn_diffpair_escape designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | 0.017288 | [0, 0, 0, 0] | n/a | 0.15995 |
+| qfn_interior_pads router | board | 3 | 0 | 0 | 0 | 1 | 0 | 0.39521 | [3, 0, 0, 0] | n/a | n/a |
+| qfn_interior_pads router | Default | 3 | 0 | 0 | 0 | 1 | 0 | 0.39521 | [3, 0, 0, 0] | n/a | n/a |
+| qfn_interior_pads designer | board | 0 | n/a | 0 | 0 | n/a | 0 | 0.017288 | [0, 0, 0, 0] | n/a | 0.15995 |
+| qfn_interior_pads designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | 0.017288 | [0, 0, 0, 0] | n/a | 0.15995 |
+| qfn_underpad_coupling router | board | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| qfn_underpad_coupling router | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| qfn_underpad_coupling designer | board | 0 | n/a | 0 | 0 | n/a | 0 | 1 | [0, 0, 0, 0] | n/a | n/a |
+| qfn_underpad_coupling designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | 1 | [0, 0, 0, 0] | n/a | n/a |
+| rp2350_fpga_eensy_prePlane router | board | 195 | 2.1641 | 13 | 3 | 3.6205 | 31 | 0.48257 | [23, 161, 11, 0] | 0 | 12.404 |
+| rp2350_fpga_eensy_prePlane router | Default | 195 | 2.1641 | 13 | 3 | 3.6205 | 31 | 0.48257 | [23, 161, 11, 0] | 0 | 12.404 |
+| rp2350_fpga_eensy_prePlane designer | board | 157 | 4.535 | 21 | 31 | 5.758 | 112 | 0.51706 | [70, 77, 9, 1] | 0 | 13.441 |
+| rp2350_fpga_eensy_prePlane designer | Default | 157 | 4.535 | 21 | 31 | 5.758 | 112 | 0.51706 | [70, 77, 9, 1] | 0 | 13.441 |
+| sonde_u router | board | 66 | 1.1818 | 0 | 0 | 2.3636 | 0 | 0.51814 | [62, 4, 0, 0] | n/a | n/a |
+| sonde_u router | Default | 66 | 1.1818 | 0 | 0 | 2.3636 | 0 | 0.51814 | [62, 4, 0, 0] | n/a | n/a |
+| sonde_u designer | board | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| sonde_u designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| splitflap_driver router | board | 201 | 1.7811 | 2 | 1 | 3.2438 | 3 | 0.54711 | [47, 125, 29, 0] | n/a | n/a |
+| splitflap_driver router | Default | 201 | 1.7811 | 2 | 1 | 3.2438 | 3 | 0.54711 | [47, 125, 29, 0] | n/a | n/a |
+| splitflap_driver designer | board | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| splitflap_driver designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| tigard router | board | 311 | 1.5691 | 9 | 8 | 2.8617 | 23 | 0.47029 | [63, 241, 7, 0] | 0.046983 | n/a |
+| tigard router | Default | 311 | 1.5691 | 9 | 8 | 2.8617 | 23 | 0.47029 | [63, 241, 7, 0] | 0.046983 | n/a |
+| tigard designer | board | 21 | 0 | 0 | 0 | 0 | 0 | n/a | [21, 0, 0, 0] | n/a | n/a |
+| tigard designer | Default | 21 | 0 | 0 | 0 | 0 | 0 | n/a | [21, 0, 0, 0] | n/a | n/a |
+| ulx3s router | board | 695 | 1.6201 | 27 | 2 | 2.9871 | 40 | 0.48216 | [101, 550, 34, 10] | 0.0094022 | 205.85 |
+| ulx3s router | Default | 695 | 1.6201 | 27 | 2 | 2.9871 | 40 | 0.48216 | [101, 550, 34, 10] | 0.0094022 | 205.85 |
+| ulx3s designer | board | 4 | 0 | 0 | 0 | 0 | 0 | n/a | [4, 0, 0, 0] | n/a | n/a |
+| ulx3s designer | Default | 4 | 0 | 0 | 0 | 0 | 0 | n/a | [4, 0, 0, 0] | n/a | n/a |
+| watchy router | board | 178 | 1.5337 | 9 | 2 | 2.7809 | 12 | 0.51595 | [45, 124, 9, 0] | 0.0031849 | 27.334 |
+| watchy router | Default | 178 | 1.5337 | 9 | 2 | 2.7809 | 12 | 0.51595 | [45, 124, 9, 0] | 0.0031849 | 27.334 |
+| watchy designer | board | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| watchy designer | Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| cap_chain | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 100% |
+| esp_prog | 0.1 | 0.0 (0%) | 0.1 (77%) | 0.0 (0%) | 0.0 (2%) | 0.0 (0%) | 0.0 (22%) | 0.0 (0%) | 42% |
+| fb_t2q_fresh | 18.8 | 0.0 (0%) | 2.6 (40%) | 1.4 (3%) | 0.9 (14%) | 10.3 (31%) | 3.6 (11%) | 0.0 (0%) | 236% |
+| fb_t2q_human | 14.9 | 0.0 (0%) | 2.3 (38%) | 0.2 (1%) | 1.1 (19%) | 10.8 (38%) | 0.3 (3%) | 0.0 (0%) | 252% |
+| fb_t2q_pairs | 20.8 | 0.1 (0%) | 3.4 (40%) | 1.0 (3%) | 1.2 (14%) | 11.7 (31%) | 3.4 (11%) | 0.0 (0%) | 236% |
+| fb_t2q_pairs2 | 11.2 | 0.0 (0%) | 2.2 (37%) | 0.8 (4%) | 1.1 (24%) | 6.9 (33%) | 0.3 (2%) | 0.0 (0%) | 251% |
+| flat_hierarchy | 1.4 | 0.4 (0%) | 0.8 (84%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.2 (16%) | 0.0 (0%) | 65% |
+| glasgow_revC | 22.9 | 0.3 (0%) | 8.3 (61%) | 0.6 (2%) | 1.0 (7%) | 10.5 (25%) | 2.3 (6%) | 0.0 (0%) | 161% |
+| haasoscope_pro_max_test | 103.3 | 0.2 (0%) | 67.6 (90%) | 0.3 (0%) | 8.5 (6%) | 26.1 (3%) | 0.6 (0%) | 0.0 (0%) | 111% |
+| lvds_converter_dualclk | 0.2 | 0.0 (0%) | 0.1 (79%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (21%) | 0.0 (0%) | 42% |
+| orangecrab_ext_pll | 16.5 | 0.1 (0%) | 5.2 (69%) | 0.6 (1%) | 2.7 (13%) | 7.5 (17%) | 0.4 (1%) | 0.0 (0%) | 138% |
+| qfn_csi_underpad_diff | 0.2 | 0.0 (0%) | 0.1 (49%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (51%) | 0.0 (0%) | 123% |
+| qfn_diffpair_escape | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0% |
+| qfn_interior_pads | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 100% |
+| qfn_underpad_coupling | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 | 0.0 |  |
+| rp2350_fpga_eensy_prePlane | 12.3 | 0.1 (0%) | 2.4 (37%) | 0.0 (0%) | 0.3 (5%) | 9.2 (55%) | 0.3 (3%) | 0.0 (0%) | 225% |
+| sonde_u | 0.2 | 0.1 (0%) | 0.1 (83%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (17%) | 0.0 (0%) | 79% |
+| splitflap_driver | 1.1 | 0.1 (0%) | 0.6 (82%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.4 (18%) | 0.0 (0%) | 99% |
+| tigard | 1.2 | 0.1 (0%) | 0.8 (82%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.3 (18%) | 0.0 (0%) | 113% |
+| ulx3s | 23.1 | 0.1 (0%) | 11.1 (82%) | 0.8 (1%) | 6.8 (14%) | 2.7 (2%) | 1.5 (2%) | 0.0 (0%) | 120% |
+| watchy | 0.6 | 0.0 (0%) | 0.4 (72%) | 0.0 (0%) | 0.1 (12%) | 0.0 (0%) | 0.1 (16%) | 0.0 (0%) | 128% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| cap_chain | 0.16 | 0.02 | 0.01 | 4.52 | 100% |
+| esp_prog | 0.18 | 0.14 | 0.05 | 4.11 | 97% |
+| fb_t2q_fresh | 0.27 | 18.91 | 0.22 | 4.05 | 19% |
+| fb_t2q_human | 0.38 | 14.96 | 0.19 | 4.90 | 27% |
+| fb_t2q_pairs | 0.49 | 20.86 | 0.21 | 3.86 | 18% |
+| fb_t2q_pairs2 | 0.28 | 11.29 | 0.18 | 3.66 | 27% |
+| flat_hierarchy | 0.41 | 1.50 | 0.14 | 4.02 | 75% |
+| glasgow_revC | 0.53 | 23.08 | 0.55 | 3.93 | 18% |
+| haasoscope_pro_max_test | 0.28 | 103.97 | 0.32 | 3.77 | 4% |
+| lvds_converter_dualclk | 0.16 | 0.21 | 0.04 | 3.33 | 94% |
+| orangecrab_ext_pll | 0.39 | 16.62 | 0.36 | 3.84 | 22% |
+| qfn_csi_underpad_diff | 0.16 | 0.17 | 0.02 | 4.02 | 96% |
+| qfn_diffpair_escape | 0.16 | 0.02 | 0.01 | 3.30 | 99% |
+| qfn_interior_pads | 0.15 | 0.02 | 0.01 | 3.27 | 99% |
+| qfn_underpad_coupling | 0.18 | 0.01 | 0.01 | 3.27 | 100% |
+| rp2350_fpga_eensy_prePlane | 0.30 | 12.39 | 0.17 | 3.49 | 24% |
+| sonde_u | 0.28 | 0.22 | 0.07 | 3.58 | 95% |
+| splitflap_driver | 0.20 | 1.14 | 0.17 | 3.62 | 78% |
+| tigard | 0.23 | 1.21 | 0.26 | 4.74 | 81% |
+| ulx3s | 0.43 | 23.20 | 0.49 | 3.91 | 17% |
+| watchy | 0.27 | 0.68 | 0.14 | 3.48 | 85% |
+
 ### PR 278 Default routing on KRT boards: 2026-12-19, `80b3995`
 
 Windows 11 Pro, AMD Ryzen 9 9950X3D2 (16 cores, 32 threads); MSVC 19.52.37032 (/DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG -std:c++20 -MD /W4 /permissive- /utf-8 /WX, Release); KiCad 10.0.9. Settings: all threads (32), 3600 s process cap, pours stripped, ordinary pages. Item 94. The base is main at c105a292 after PR 271. Default routing with escape lanes off. KiCad CLI and pcbnew 10.0.9, ordinary pages, High performance power plan. The PC was in use. No speed claim. tscircuit changed from 0.0.1182 to 0.0.1183. The other six versions stayed the same. The comparison workflow runs separately on main.
@@ -864,30 +1429,6 @@ Source: KiCad Routing Tools (drandyhaas/KiCadRoutingTools) at 61565f3, 2026-11-2
 | ulx3s | 691/827 | 83.6 | = | 26.1 | +1.5 | 264 | 4450.0 | 0 |
 | watchy | 178/192 | 92.7 | = | 1.0 | -0.1 | 73 | 688.1 | 0 |
 | **total** | **3940/4688** | 84.0 | | 271.9 | | | | 0 |
-
-| board | clearance disagreements | within tolerance | unresolved groups | DRC at limit |
-|---|---|---|---|---|
-| cap_chain | unavailable | | | |
-| esp_prog | unavailable | | | |
-| fb_t2q_fresh | unavailable | | | |
-| fb_t2q_human | unavailable | | | |
-| fb_t2q_pairs | unavailable | | | |
-| fb_t2q_pairs2 | unavailable | | | |
-| flat_hierarchy | unavailable | | | |
-| glasgow_revC | unavailable | | | |
-| haasoscope_pro_max_test | unavailable | | | |
-| lvds_converter_dualclk | unavailable | | | |
-| orangecrab_ext_pll | unavailable | | | |
-| qfn_csi_underpad_diff | unavailable | | | |
-| qfn_diffpair_escape | unavailable | | | |
-| qfn_interior_pads | unavailable | | | |
-| qfn_underpad_coupling | unavailable | | | |
-| rp2350_fpga_eensy_prePlane | unavailable | | | |
-| sonde_u | unavailable | | | |
-| splitflap_driver | unavailable | | | |
-| tigard | unavailable | | | |
-| ulx3s | unavailable | | | |
-| watchy | unavailable | | | |
 
 Copper audit (final copper, report-only): *90°* and *acute* are degree-2 90° turns and acute (<85°) same-layer joints, *stubs* are loose track ends, *via-in-SMD* are vias whose hole centre lies inside a single-layer pad of their net, *width Δ* is neck-down / other width-change joints, and *close-run* is millimetres of track hugging a parallel foreign track while shifting opposite by min(w/4, clearance/2) stays clear.
 
@@ -966,6 +1507,38 @@ Round trip: KiCad's DSN export, the router (process wall time), the session impo
 | tigard | 0.22 | 1.79 | 0.06 | 1.80 | 54% |
 | ulx3s | 0.33 | 26.15 | 0.12 | 2.37 | 10% |
 | watchy | 0.27 | 0.99 | 0.05 | 1.89 | 69% |
+
+Designer parity (item 112). Each pair gives the original first and the result second.
+Widths are the minimum, median and maximum across segments and arcs in mm.
+Wide and inner are shares of track length. Wide means at least 0.4 mm.
+Narrower counts nets with a lower median width among named nets with track on both boards.
+The via ratio divides result vias by original vias. Connection counts can differ.
+A dash means the measurement or its denominator is absent.
+This offline survey uses the saved boards from this run.
+
+| board | original widths | result widths | wide | inner | narrower / common | vias | via ratio |
+|---|---|---|---|---|---|---|---|
+| cap_chain | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 0.00% | - / 0 | 0 / 0 | - |
+| esp_prog | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 0.00% | - / 0 | 0 / 14 | - |
+| fb_t2q_fresh | 0.1 / 0.127 / 0.127 | 0.1143 / 0.1143 / 0.254 | 0.00% / 0.00% | 0.00% / 0.00% | 35 / 36 | 9 / 124 | 13.778 |
+| fb_t2q_human | 0.1016 / 0.1143 / 0.3048 | 0.1143 / 0.1143 / 0.254 | 0.00% / 0.00% | 0.00% / 0.00% | 1 / 40 | 119 / 115 | 0.966 |
+| fb_t2q_pairs | 0.1 / 0.127 / 0.127 | 0.1143 / 0.1143 / 0.254 | 0.00% / 0.00% | 0.00% / 0.00% | 35 / 36 | 9 / 124 | 13.778 |
+| fb_t2q_pairs2 | 0.1 / 0.127 / 0.127 | 0.1143 / 0.1143 / 0.254 | 0.00% / 0.00% | 0.00% / 0.00% | 33 / 34 | 11 / 103 | 9.364 |
+| flat_hierarchy | - | 0.2 / 0.2 / 0.5 | - / 29.83% | - / 0.00% | - / 0 | 0 / 2 | - |
+| glasgow_revC | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 34.16% | - / 0 | 0 / 279 | - |
+| haasoscope_pro_max_test | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 68.04% | - / 0 | 4 / 173 | 43.250 |
+| lvds_converter_dualclk | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 0.00% | - / 0 | 0 / 17 | - |
+| orangecrab_ext_pll | 0.1 / 0.1 / 0.1 | 0.2 / 0.2 / 0.2 | 0.00% / 0.00% | 65.79% / 45.35% | 0 / 61 | 136 / 146 | 1.074 |
+| qfn_csi_underpad_diff | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 64.37% | - / 0 | 0 / 3 | - |
+| qfn_diffpair_escape | 0.127 / 0.127 / 0.127 | 0.2 / 0.2 / 0.2 | 0.00% / 0.00% | 0.00% / 0.00% | 0 / 1 | 0 / 0 | - |
+| qfn_interior_pads | 0.127 / 0.127 / 0.127 | 0.2 / 0.2 / 0.2 | 0.00% / 0.00% | 0.00% / 0.00% | 0 / 1 | 0 / 0 | - |
+| qfn_underpad_coupling | 0.2 / 0.2 / 0.2 | - | 0.00% / - | 0.00% / - | - / 0 | 0 / 0 | - |
+| rp2350_fpga_eensy_prePlane | 0.0762 / 0.09 / 0.1 | 0.2 / 0.2 / 0.2 | 0.00% / 0.00% | 43.02% / 56.09% | 0 / 45 | 70 / 78 | 1.114 |
+| sonde_u | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 0.00% | - / 0 | 0 / 3 | - |
+| splitflap_driver | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 0.00% | - / 0 | 0 / 96 | - |
+| tigard | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 40.57% | - / 0 | 0 / 110 | - |
+| ulx3s | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 39.23% | - / 0 | 0 / 264 | - |
+| watchy | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 28.93% | - / 0 | 0 / 73 | - |
 
 ### PR 271 Default routing on KRT boards: 2026-12-18, `52d98c6`
 
@@ -4231,6 +4804,339 @@ Round trip: KiCad's DSN export, the router (process wall time), the session impo
 | ulx3s | 0.46 | 123.69 | 0.21 | 3.79 | 3% |
 | watchy | 0.34 | 3.15 | 0.09 | 3.04 | 52% |
 
+## Series `large-boards`
+
+Recorded apart from the demos above and never counted in their tables. Times marked (limit) are runs the router's own `--time-limit-s` cut short: the result is what it had by then, not a failure to route. (cap) and (timeout) are runs the harness stopped.
+
+### Item 231 corrected large-board sessions: 2026-12-22, `02dfa1a`
+
+Lee's PC, AMD Ryzen 9 9950X3D2, 16 cores, 32 threads, Windows 11 Pro, High performance, WSL 2 Ubuntu 24.04.3 ext4; Clang 18.1.3, C++20, Ninja Release, -O3 -DNDEBUG -ffp-contract=off; KiCad 10.0.9. Settings: PC in use (functional/count verification only, zero wall-clock speed claims). Original project limits, default routing with --threads 16 --time-limit-s 15. Ordinary pages. The external limit was 120 seconds per process. No pours or zone refill.. PC in use (functional/count verification only, zero wall-clock speed claims). Other jobs ran at the same time, and the limit can change the result. GNU time %M gives peak RSS in KiB for each router process. LPDDR4 stopped in pass 5; an earlier run with the same search code stopped in pass 7 with 1,320 connections. PolarFire uses a 150 µm drill on a temporary copy. Jetson keeps the stricter 1 mm class floor, including 93 USB nets. KiCad found no new error on any board.
+
+Source: Antmicro, Apache-2.0. See large-sources.json for commits and checksums.
+
+| board | layers | classes: track / clearance (mm) | custom-rule floors (mm) | largest clearance (mm) | widest track (mm) | pours | rules not passed to the router |
+|---|---|---|---|---|---|---|---|
+| jetson-agx-thor-baseboard | 10 | Default 0.1/0.1, 85Ohm-diff_DP /, 85Ohm-diff_PCIE /, 85Ohm-diff_SFI /, 85Ohm-diff_USB_SS /, 90Ohm-diff_CSI /, 90Ohm-diff_USB_2.0 / | *diff* clearance 1 | 1 | 0.1 | 109 (+1V15, +1V8, +20V, +3V3, and 45 more), stripped | 8 |
+| k410t-devboard | 10 | Default 0.1/0.1, 100Ohm-diff 0.1/0.1, 40Ohm-se_DQ 0.1/0.1, 50Ohm-se 0.1/0.1, 80Ohm-diff_DQS 0.1/0.1, 85Ohm-diff_PCIe 0.1/0.1, 90Ohm-diff 0.1/0.1, POE 0.1/0.26, Supply 0.4/0.1 |  | 0.26 | 0.4 | 98 (+0V675_VREF, +0V675_VTT, +1V0, +1V0_MGTAVCC, and 36 more), stripped | 41 |
+| lpddr4-test-board | 8 | Default 0.1/0.125, 50Ohm-se_LPDDR4_DQ 0.182/0.125, 80Ohm-diff_LPDDR4_DQS 0.1/0.125, USB 0.15/0.125, Z=100 0.14/0.125 |  | 0.125 | 0.182 | 77 (/Interfaces/1V8_FT, /Supply/0V6_REG, /Supply/1V0_REG, /Supply/1V0_SW, and 28 more), stripped | none |
+| polarfire-som | 14 | Default 0.09/0.09, 100Ohm-diff 0.1/0.09, 40Ohm-se_DQ 0.1/0.09, 50Ohm-se 0.1/0.09, 80Ohm-diff_DQS 0.1/0.09, 85Ohm-diff_PCIe 0.1/0.09, 90Ohm-diff 0.1/0.09, POE 0.1/0.26, Supply 0.4/0.1 |  | 0.26 | 0.4 | 65 (+1V05, +1V1, +1V2, +1V8, and 18 more), stripped | 22 |
+| data-center-rdimm-ddr4-tester | 12 | Default 0.12/0.09, 100Ohm-diff 0.1/0.1, 40Ohm-se_DQ 0.2/0.1, 50Ohm-se 0.1/0.1, 80Ohm-diff_DQS 0.1/0.1, 85Ohm-diff_PCIe 0.11/0.09, 90Ohm-diff_FMC 0.1/0.1, 90Ohm-diff_USB 0.15/0.13, POE 0.1/0.33 | 40Ohm-se_DQ clearance 0.1 | 0.33 | 0.2 | 116 (/Ethernet/AVDDL_PLL, /Ethernet/PAIR_12, /Ethernet/PAIR_36, /Ethernet/VDD, and 42 more), stripped | 68 |
+| data-center-rdimm-ddr5-tester | 12 | Default 0.1/0.1, 100Ohm-diff 0.1/0.1, 12V 0.1/0.2, 40Ohm-se_DQ 0.1/0.1, 50Ohm-se 0.1/0.1, 80Ohm-diff_DQS 0.1/0.1, 85Ohm-diff_PCIe 0.1/0.1, 90Ohm-diff 0.1/0.1, Supply 0.1/0.1, tunning 0.1/0.15 |  | 0.2 | 0.1 | 100 (+0V85, +0V9_MGTAVCC, +12V, +1V2, and 33 more), stripped | 32 |
+
+**hyperroute** (change against Item 132 stricter copper floors)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| jetson-agx-thor-baseboard | 1713/3462 | 49.5 | -347 | 24.0 (limit) | +5.7 | 296 | 4372.9 | 0 |
+| k410t-devboard | 1737/3231 | 53.8 | +510 | 22.9 (limit) | -4.1 | 337 | 3173.0 | 0 |
+| lpddr4-test-board | 1307/1331 | 98.2 | +49 | 17.1 (limit) | +1.3 | 524 | 5509.5 | 0 |
+| polarfire-som | 918/1667 | 55.1 | +83 | 18.3 (limit) | +2.2 | 329 | 1648.2 | 0 |
+| data-center-rdimm-ddr4-tester | 1270/2209 | 57.5 | -60 | 18.1 (limit) | +0.9 | 306 | 3833.2 | 0 |
+| data-center-rdimm-ddr5-tester | 1565/2544 | 61.5 | +280 | 21.0 (limit) | +2.9 | 394 | 4304.6 | 0 |
+| **total** | **8510/14444** | 58.9 | | 121.4 | | | | 0 |
+
+| board | clearance disagreements | within tolerance | unresolved groups | DRC at limit |
+|---|---|---|---|---|
+| jetson-agx-thor-baseboard | 0 | 0 | 0 | no |
+| k410t-devboard | 0 | 0 | 0 | no |
+| lpddr4-test-board | 0 | 0 | 0 | no |
+| polarfire-som | 0 | 0 | 0 | no |
+| data-center-rdimm-ddr4-tester | 0 | 0 | 0 | no |
+| data-center-rdimm-ddr5-tester | 0 | 0 | 0 | no |
+
+Copper audit (final copper, report-only): *90°* and *acute* are degree-2 90° turns and acute (<85°) same-layer joints, *stubs* are loose track ends, *via-in-SMD* are vias whose hole centre lies inside a single-layer pad of their net, *width Δ* is neck-down / other width-change joints, and *close-run* is millimetres of track hugging a parallel foreign track while shifting opposite by min(w/4, clearance/2) stays clear.
+
+| board | vias | segments | track (mm) | 90° | acute | stubs | via-in-SMD | width Δ (neck/other) | close-run (mm) |
+|---|---|---|---|---|---|---|---|---|---|
+| jetson-agx-thor-baseboard | 296 | 2902 | 4372.9 | 8 | 1 | 0 | 161 | 0/0 | 0.19 |
+| k410t-devboard | 337 | 2615 | 3173.0 | 10 | 3 | 0 | 205 | 0/0 | 2.40 |
+| lpddr4-test-board | 524 | 2891 | 5509.5 | 22 | 5 | 0 | 186 | 0/0 | 3.42 |
+| polarfire-som | 329 | 1958 | 1648.2 | 12 | 3 | 0 | 214 | 0/0 | 2.44 |
+| data-center-rdimm-ddr4-tester | 306 | 2375 | 3833.2 | 11 | 3 | 0 | 171 | 0/0 | 0.00 |
+| data-center-rdimm-ddr5-tester | 394 | 2691 | 4304.6 | 15 | 4 | 0 | 224 | 0/0 | 0.82 |
+
+Route quality. The via bins count connections with a net mean of 0, (0, 1], (1, 2] and above 2.
+
+| source | scope | connections | bends/conn | 90° | acute | segments/conn | jogs | wrong-way share | via bins | bus coherence | pair uncoupled (mm) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| jetson-agx-thor-baseboard router | board | 1773 | 0.56402 | 8 | 0 | 1.6368 | 4 | 0.51188 | [394, 1356, 21, 2] | 0 | n/a |
+| jetson-agx-thor-baseboard router | 85Ohm-diff_DP,Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| jetson-agx-thor-baseboard router | 85Ohm-diff_PCIE,Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| jetson-agx-thor-baseboard router | 85Ohm-diff_SFI,Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| jetson-agx-thor-baseboard router | 85Ohm-diff_USB_SS,Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| jetson-agx-thor-baseboard router | 90Ohm-diff_CSI,Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| jetson-agx-thor-baseboard router | 90Ohm-diff_USB_2.0,Default | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| jetson-agx-thor-baseboard router | Default | 1773 | 0.56402 | 8 | 0 | 1.6368 | 4 | 0.51188 | [394, 1356, 21, 2] | 0 | n/a |
+| jetson-agx-thor-baseboard designer | board | 2070 | 6.9039 | 223 | 219 | 11.088 | 713 | 0.51387 | [503, 720, 412, 435] | 0.18791 | n/a |
+| jetson-agx-thor-baseboard designer | 85Ohm-diff_DP | 86 | 18.221 | 12 | 53 | 35.721 | 97 | 0.51303 | [20, 26, 39, 1] | n/a | n/a |
+| jetson-agx-thor-baseboard designer | 85Ohm-diff_PCIE | 68 | 15.515 | 1 | 0 | 21.25 | 40 | 0.49785 | [20, 26, 12, 10] | n/a | n/a |
+| jetson-agx-thor-baseboard designer | 85Ohm-diff_SFI | 14 | 12.214 | 0 | 0 | 23.786 | 12 | 0.49938 | [6, 4, 4, 0] | n/a | n/a |
+| jetson-agx-thor-baseboard designer | 85Ohm-diff_USB_SS | 146 | 8.6575 | 4 | 1 | 12.966 | 178 | 0.58626 | [72, 62, 12, 0] | n/a | n/a |
+| jetson-agx-thor-baseboard designer | 90Ohm-diff_CSI | 40 | 28.625 | 5 | 89 | 94.075 | 113 | 0.36266 | [0, 0, 40, 0] | n/a | n/a |
+| jetson-agx-thor-baseboard designer | 90Ohm-diff_USB_2.0 | 50 | 10.24 | 0 | 1 | 16.76 | 39 | 0.61186 | [4, 22, 24, 0] | n/a | n/a |
+| jetson-agx-thor-baseboard designer | Default | 1666 | 5.1483 | 201 | 75 | 6.9682 | 234 | 0.52784 | [381, 580, 281, 424] | 0.18791 | 2.8487 |
+| k410t-devboard router | board | 1752 | 0.46176 | 10 | 2 | 1.4926 | 10 | 0.49194 | [322, 1409, 21, 0] | 0.0081078 | 607.66 |
+| k410t-devboard router | 100Ohm-diff | 17 | 0.29412 | 0 | 0 | 1.2941 | 0 | 0.42358 | [17, 0, 0, 0] | n/a | 19.629 |
+| k410t-devboard router | 40Ohm-se_DQ | 4 | 0.25 | 0 | 0 | 1.75 | 0 | 0.31204 | [0, 4, 0, 0] | 0 | n/a |
+| k410t-devboard router | 50Ohm-se | 11 | 0.18182 | 0 | 0 | 1.2727 | 0 | 0.24271 | [9, 2, 0, 0] | 0 | n/a |
+| k410t-devboard router | 80Ohm-diff_DQS | 1 | 1 | 0 | 0 | 3 | 0 | 0.70711 | [0, 1, 0, 0] | n/a | 0.24142 |
+| k410t-devboard router | 85Ohm-diff_PCIe | 9 | 1.1111 | 0 | 0 | 2.5556 | 0 | 0.56312 | [0, 6, 3, 0] | n/a | 153.27 |
+| k410t-devboard router | 90Ohm-diff | 17 | 1.7647 | 0 | 0 | 3.3529 | 1 | 0.51835 | [6, 4, 7, 0] | n/a | 337.82 |
+| k410t-devboard router | Default | 1563 | 0.45681 | 9 | 2 | 1.4715 | 8 | 0.48692 | [267, 1285, 11, 0] | 0.0082778 | 96.701 |
+| k410t-devboard router | POE | 0 | n/a | 0 | 0 | n/a | 0 | n/a | [0, 0, 0, 0] | n/a | n/a |
+| k410t-devboard router | Supply | 130 | 0.35385 | 1 | 0 | 1.4538 | 1 | 0.47594 | [23, 107, 0, 0] | n/a | n/a |
+| k410t-devboard designer | board | 2181 | 5.0046 | 309 | 555 | 9.1275 | 618 | 0.51597 | [353, 632, 1112, 84] | n/a | n/a |
+| k410t-devboard designer | 100Ohm-diff | 48 | 10.354 | 17 | 72 | 20.438 | 48 | 0.45914 | [0, 48, 0, 0] | n/a | n/a |
+| k410t-devboard designer | 40Ohm-se_DQ | 63 | 8.2381 | 4 | 86 | 32.254 | 47 | 0.49458 | [0, 54, 9, 0] | n/a | n/a |
+| k410t-devboard designer | 50Ohm-se | 84 | 3.8929 | 6 | 2 | 5.5714 | 13 | 0.70657 | [36, 20, 28, 0] | 0.073962 | n/a |
+| k410t-devboard designer | 80Ohm-diff_DQS | 6 | 8.8333 | 0 | 2 | 33 | 6 | 0.46661 | [0, 4, 2, 0] | n/a | n/a |
+| k410t-devboard designer | 85Ohm-diff_PCIe | 64 | 11.016 | 1 | 0 | 15.125 | 70 | 0.31391 | [32, 12, 20, 0] | n/a | n/a |
+| k410t-devboard designer | 90Ohm-diff | 80 | 16.275 | 6 | 127 | 38.425 | 142 | 0.58498 | [8, 20, 34, 18] | n/a | n/a |
+| k410t-devboard designer | Default | 1489 | 4.7005 | 250 | 254 | 7.5426 | 247 | 0.52091 | [270, 439, 753, 27] | n/a | n/a |
+| k410t-devboard designer | POE | 8 | 3.375 | 0 | 0 | 4.625 | 0 | 0.70634 | [0, 8, 0, 0] | 0.067919 | n/a |
+| k410t-devboard designer | Supply | 339 | 1.4336 | 25 | 12 | 2.708 | 45 | 0.51455 | [7, 27, 266, 39] | n/a | n/a |
+| lpddr4-test-board router | board | 1307 | 0.94874 | 22 | 1 | 2.2119 | 15 | 0.51552 | [232, 995, 80, 0] | 0.012286 | 354.36 |
+| lpddr4-test-board router | Default | 1307 | 0.94874 | 22 | 1 | 2.2119 | 15 | 0.51552 | [232, 995, 80, 0] | 0.012286 | 354.36 |
+| lpddr4-test-board designer | board | 677 | 5.7976 | 54 | 23 | 8.4372 | 109 | 0.48372 | [212, 147, 183, 135] | n/a | n/a |
+| lpddr4-test-board designer | Default | 677 | 5.7976 | 54 | 23 | 8.4372 | 109 | 0.48372 | [212, 147, 183, 135] | n/a | n/a |
+| polarfire-som router | board | 927 | 1.041 | 12 | 1 | 2.1122 | 9 | 0.48114 | [85, 807, 35, 0] | 0 | 174.32 |
+| polarfire-som router | 100Ohm-diff | 12 | 1 | 0 | 0 | 2.4167 | 0 | 0.60486 | [8, 2, 2, 0] | n/a | 41.276 |
+| polarfire-som router | 50Ohm-se | 27 | 2.5556 | 1 | 0 | 4.2222 | 0 | 0.49022 | [3, 13, 11, 0] | 0 | 18.738 |
+| polarfire-som router | 85Ohm-diff_PCIe | 5 | 2.8 | 0 | 0 | 5 | 0 | 0.43522 | [0, 2, 3, 0] | n/a | 45.611 |
+| polarfire-som router | 90Ohm-diff | 6 | 2 | 0 | 0 | 4.3333 | 0 | 0.33255 | [0, 2, 4, 0] | n/a | 56.326 |
+| polarfire-som router | Default | 877 | 0.97834 | 11 | 1 | 2.0114 | 9 | 0.48379 | [74, 788, 15, 0] | 0 | 12.373 |
+| polarfire-som designer | board | 1190 | 6.816 | 90 | 537 | 11.741 | 643 | 0.47366 | [75, 447, 651, 17] | n/a | n/a |
+| polarfire-som designer | 100Ohm-diff | 54 | 17.204 | 4 | 91 | 31.204 | 102 | 0.44854 | [8, 8, 38, 0] | n/a | n/a |
+| polarfire-som designer | 50Ohm-se | 123 | 16.415 | 35 | 239 | 35.268 | 194 | 0.47518 | [0, 46, 77, 0] | n/a | n/a |
+| polarfire-som designer | 85Ohm-diff_PCIe | 26 | 15.654 | 1 | 28 | 24.308 | 50 | 0.60882 | [0, 8, 18, 0] | n/a | n/a |
+| polarfire-som designer | 90Ohm-diff | 34 | 14.647 | 3 | 22 | 33.412 | 66 | 0.43296 | [0, 8, 26, 0] | n/a | n/a |
+| polarfire-som designer | Default | 953 | 4.468 | 47 | 157 | 6.4858 | 231 | 0.47257 | [67, 377, 492, 17] | n/a | n/a |
+| data-center-rdimm-ddr4-tester router | board | 1288 | 0.76475 | 11 | 1 | 1.8439 | 12 | 0.49894 | [237, 1020, 31, 0] | 0 | 1089.8 |
+| data-center-rdimm-ddr4-tester router | Default | 1288 | 0.76475 | 11 | 1 | 1.8439 | 12 | 0.49894 | [237, 1020, 31, 0] | 0 | 1089.8 |
+| data-center-rdimm-ddr4-tester designer | board | 1247 | 8.4395 | 169 | 1315 | 17.613 | 1435 | 0.57581 | [218, 320, 501, 208] | n/a | n/a |
+| data-center-rdimm-ddr4-tester designer | Default | 1247 | 8.4395 | 169 | 1315 | 17.613 | 1435 | 0.57581 | [218, 320, 501, 208] | n/a | n/a |
+| data-center-rdimm-ddr5-tester router | board | 1575 | 0.63429 | 15 | 1 | 1.7086 | 6 | 0.47248 | [292, 1249, 34, 0] | 0.0078874 | 894.71 |
+| data-center-rdimm-ddr5-tester router | 100Ohm-diff | 49 | 0.59184 | 0 | 0 | 1.7143 | 0 | 0.55389 | [21, 23, 5, 0] | n/a | 431.39 |
+| data-center-rdimm-ddr5-tester router | 12V | 19 | 0.15789 | 1 | 0 | 1.1053 | 0 | 0.34474 | [10, 9, 0, 0] | n/a | n/a |
+| data-center-rdimm-ddr5-tester router | 40Ohm-se_DQ | 12 | 1.9167 | 0 | 0 | 4.1667 | 0 | 0.45961 | [0, 0, 12, 0] | 0 | n/a |
+| data-center-rdimm-ddr5-tester router | 50Ohm-se | 20 | 0.3 | 0 | 0 | 1.15 | 0 | 0.41548 | [5, 14, 1, 0] | 0 | n/a |
+| data-center-rdimm-ddr5-tester router | 80Ohm-diff_DQS | 7 | 2 | 0 | 0 | 4.1429 | 0 | 0.51901 | [0, 0, 7, 0] | n/a | 382.84 |
+| data-center-rdimm-ddr5-tester router | 85Ohm-diff_PCIe | 3 | 0.66667 | 0 | 0 | 2 | 0 | 0.26365 | [1, 1, 1, 0] | n/a | 75.14 |
+| data-center-rdimm-ddr5-tester router | Default | 442 | 0.38009 | 5 | 0 | 1.4367 | 2 | 0.43904 | [248, 186, 8, 0] | 0.073087 | 5.3427 |
+| data-center-rdimm-ddr5-tester router | Supply | 1023 | 0.73705 | 9 | 1 | 1.8016 | 4 | 0.47738 | [7, 1016, 0, 0] | n/a | n/a |
+| data-center-rdimm-ddr5-tester designer | board | 1594 | 5.9203 | 244 | 1321 | 12.365 | 1079 | 0.47558 | [267, 573, 440, 314] | n/a | n/a |
+| data-center-rdimm-ddr5-tester designer | 100Ohm-diff | 90 | 6.4444 | 17 | 224 | 23.178 | 191 | 0.46163 | [32, 46, 12, 0] | n/a | n/a |
+| data-center-rdimm-ddr5-tester designer | 12V | 2 | 7 | 0 | 1 | 10.5 | 0 | 0.35991 | [0, 0, 0, 2] | n/a | n/a |
+| data-center-rdimm-ddr5-tester designer | 40Ohm-se_DQ | 83 | 25.458 | 51 | 508 | 50.325 | 302 | 0.50527 | [0, 0, 82, 1] | n/a | n/a |
+| data-center-rdimm-ddr5-tester designer | 50Ohm-se | 61 | 14.262 | 10 | 150 | 38.295 | 98 | 0.54251 | [0, 35, 26, 0] | n/a | n/a |
+| data-center-rdimm-ddr5-tester designer | 80Ohm-diff_DQS | 40 | 32.575 | 30 | 286 | 59.725 | 235 | 0.51908 | [0, 0, 40, 0] | n/a | n/a |
+| data-center-rdimm-ddr5-tester designer | 85Ohm-diff_PCIe | 55 | 2.1818 | 0 | 0 | 20.673 | 35 | 0.49365 | [34, 21, 0, 0] | n/a | n/a |
+| data-center-rdimm-ddr5-tester designer | Default | 777 | 4.4968 | 72 | 124 | 7.0322 | 153 | 0.42043 | [195, 378, 201, 3] | n/a | n/a |
+| data-center-rdimm-ddr5-tester designer | Supply | 486 | 1.9403 | 64 | 28 | 4.321 | 65 | 0.53061 | [6, 93, 79, 308] | n/a | n/a |
+
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| jetson-agx-thor-baseboard | 21.9 | 5.2 (0%) | 10.7 (93%) | 5.2 (7%) | 0.0 (0%) | 0.0 (0%) | 0.2 (0%) | 0.6 (0%) | 100% |
+| k410t-devboard | 21.0 | 2.9 (0%) | 11.1 (94%) | 6.5 (6%) | 0.0 (0%) | 0.0 (0%) | 0.2 (0%) | 0.4 (0%) | 100% |
+| lpddr4-test-board | 16.2 | 1.0 (0%) | 10.7 (90%) | 3.4 (6%) | 1.0 (3%) | 0.0 (0%) | 0.1 (0%) | 0.1 (0%) | 104% |
+| polarfire-som | 17.3 | 1.4 (0%) | 10.9 (96%) | 4.9 (4%) | 0.0 (0%) | 0.0 (0%) | 0.1 (0%) | 0.1 (0%) | 100% |
+| data-center-rdimm-ddr4-tester | 16.9 | 1.1 (0%) | 10.8 (94%) | 4.7 (6%) | 0.0 (0%) | 0.0 (0%) | 0.2 (0%) | 0.1 (0%) | 100% |
+| data-center-rdimm-ddr5-tester | 19.3 | 2.9 (0%) | 10.7 (94%) | 5.2 (6%) | 0.0 (0%) | 0.0 (0%) | 0.3 (0%) | 0.3 (0%) | 100% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| jetson-agx-thor-baseboard | 17.39 | 24.02 | 4.50 | 13.23 | 59% |
+| k410t-devboard | 17.74 | 22.92 | 5.61 | 10.51 | 60% |
+| lpddr4-test-board | 8.44 | 17.08 | 4.42 | 12.04 | 59% |
+| polarfire-som | 13.59 | 18.30 | 3.73 | 10.43 | 60% |
+| data-center-rdimm-ddr4-tester | 9.36 | 18.07 | 3.95 | 6.76 | 53% |
+| data-center-rdimm-ddr5-tester | 16.24 | 20.97 | 4.52 | 9.27 | 59% |
+
+Designer parity (item 112). Each pair gives the original first and the result second.
+Widths are the minimum, median and maximum across segments and arcs in mm.
+Wide and inner are shares of track length. Wide means at least 0.4 mm.
+Narrower counts nets with a lower median width among named nets with track on both boards.
+The via ratio divides result vias by original vias. Connection counts can differ.
+A dash means the measurement or its denominator is absent.
+
+| board | original widths | result widths | wide | inner | narrower / common | vias | via ratio |
+|---|---|---|---|---|---|---|---|
+| jetson-agx-thor-baseboard | 0.1 / 0.125 / 2.0 | 0.1 / 0.1 / 0.1 | 1.52% / 0.00% | 62.19% / 40.71% | 82 / 343 | 3260 / 296 | 0.091 |
+| k410t-devboard | 0.1 / 0.114 / 2.0 | 0.1 / 0.1 / 0.4 | 4.05% / 7.14% | 71.33% / 34.55% | 180 / 301 | 2762 / 337 | 0.122 |
+| lpddr4-test-board | 0.1 / 0.14 / 1.0 | 0.1 / 0.1 / 0.1 | 1.66% / 0.00% | 43.97% / 48.09% | 225 / 302 | 1214 / 524 | 0.432 |
+| polarfire-som | 0.09 / 0.09 / 0.8 | 0.09 / 0.09 / 0.1 | 3.43% / 0.00% | 73.82% / 36.98% | 119 / 174 | 1565 / 329 | 0.210 |
+| data-center-rdimm-ddr4-tester | 0.08 / 0.127 / 1.0 | 0.12 / 0.12 / 0.12 | 2.54% / 0.00% | 72.12% / 43.97% | 169 / 230 | 2483 / 306 | 0.123 |
+| data-center-rdimm-ddr5-tester | 0.1 / 0.148 / 2.0 | 0.1 / 0.1 / 0.1 | 4.23% / 0.00% | 69.38% / 44.96% | 222 / 284 | 2625 / 394 | 0.150 |
+
+### Item 132 stricter copper floors: 2026-12-21, `e6fda26`
+
+Lee's PC, AMD Ryzen 9 9950X3D2, 16 cores, 32 threads, Windows 11 Pro, High performance, WSL 2 Ubuntu 24.04.3 ext4; Clang 18.1.3, C++20, Ninja Release, -O3 -DNDEBUG -ffp-contract=off -Werror; KiCad 10.0.9. Settings: PC in use (functional/DRC/memory record, zero wall-clock speed claims). Stricter copper floors for Jetson, Kintex, LPDDR4 and PolarFire with --threads 16 --time-limit-s 15. Ordinary pages. The external limit was 120 seconds per process. No pours or zone refill.. PC in use — no wall-clock speed claim. GNU time %M gives peak RSS in KiB for each router process. The limit can change the result. PolarFire uses a 150 µm drill on a temporary copy. Jetson keeps the stricter 1 mm class floor, including 93 USB nets. Use the hole clearance as the minimum copper clearance on the four boards with errors in 0001. Keep the two RDIMM inputs unchanged.
+
+Source: Antmicro, Apache-2.0. See large-sources.json for commits and checksums.
+
+| board | layers | classes: track / clearance (mm) | custom-rule floors (mm) | largest clearance (mm) | widest track (mm) | pours | rules not passed to the router |
+|---|---|---|---|---|---|---|---|
+| jetson-agx-thor-baseboard | 10 | Default 0.1/0.1, 85Ohm-diff_DP /, 85Ohm-diff_PCIE /, 85Ohm-diff_SFI /, 85Ohm-diff_USB_SS /, 90Ohm-diff_CSI /, 90Ohm-diff_USB_2.0 / | *diff* clearance 1 | 1 | 0.1 | 109 (+1V15, +1V8, +20V, +3V3, and 45 more), stripped | 8 |
+| k410t-devboard | 10 | Default 0.1/0.1, 100Ohm-diff 0.1/0.1, 40Ohm-se_DQ 0.1/0.1, 50Ohm-se 0.1/0.1, 80Ohm-diff_DQS 0.1/0.1, 85Ohm-diff_PCIe 0.1/0.1, 90Ohm-diff 0.1/0.1, POE 0.1/0.26, Supply 0.4/0.1 |  | 0.26 | 0.4 | 98 (+0V675_VREF, +0V675_VTT, +1V0, +1V0_MGTAVCC, and 36 more), stripped | 41 |
+| lpddr4-test-board | 8 | Default 0.1/0.125, 50Ohm-se_LPDDR4_DQ 0.182/0.125, 80Ohm-diff_LPDDR4_DQS 0.1/0.125, USB 0.15/0.125, Z=100 0.14/0.125 |  | 0.125 | 0.182 | 77 (/Interfaces/1V8_FT, /Supply/0V6_REG, /Supply/1V0_REG, /Supply/1V0_SW, and 28 more), stripped | none |
+| polarfire-som | 14 | Default 0.09/0.09, 100Ohm-diff 0.1/0.09, 40Ohm-se_DQ 0.1/0.09, 50Ohm-se 0.1/0.09, 80Ohm-diff_DQS 0.1/0.09, 85Ohm-diff_PCIe 0.1/0.09, 90Ohm-diff 0.1/0.09, POE 0.1/0.26, Supply 0.4/0.1 |  | 0.26 | 0.4 | 65 (+1V05, +1V1, +1V2, +1V8, and 18 more), stripped | 22 |
+| data-center-rdimm-ddr4-tester | 12 | Default 0.12/0.09, 100Ohm-diff 0.1/0.1, 40Ohm-se_DQ 0.2/0.1, 50Ohm-se 0.1/0.1, 80Ohm-diff_DQS 0.1/0.1, 85Ohm-diff_PCIe 0.11/0.09, 90Ohm-diff_FMC 0.1/0.1, 90Ohm-diff_USB 0.15/0.13, POE 0.1/0.33 | 40Ohm-se_DQ clearance 0.1 | 0.33 | 0.2 | 116 (/Ethernet/AVDDL_PLL, /Ethernet/PAIR_12, /Ethernet/PAIR_36, /Ethernet/VDD, and 42 more), stripped | 68 |
+| data-center-rdimm-ddr5-tester | 12 | Default 0.1/0.1, 100Ohm-diff 0.1/0.1, 12V 0.1/0.2, 40Ohm-se_DQ 0.1/0.1, 50Ohm-se 0.1/0.1, 80Ohm-diff_DQS 0.1/0.1, 85Ohm-diff_PCIe 0.1/0.1, 90Ohm-diff 0.1/0.1, Supply 0.1/0.1, tunning 0.1/0.15 |  | 0.2 | 0.1 | 100 (+0V85, +0V9_MGTAVCC, +12V, +1V2, and 33 more), stripped | 32 |
+
+**hyperroute** (change against Item 132 large boards)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| jetson-agx-thor-baseboard | 2060/3462 | 59.5 | +347 | 18.3 (limit) | -4.6 | 640 | 8668.1 | 0 |
+| k410t-devboard | 1227/3231 | 38.0 | -494 | 27.0 (limit) | +4.2 | 209 | 1720.4 | 0 |
+| lpddr4-test-board | 1258/1331 | 94.5 | -47 | 15.7 (limit) | -0.8 | 516 | 5388.0 | 0 |
+| polarfire-som | 835/1667 | 50.1 | -36 | 16.1 (limit) | -1.4 | 342 | 1588.2 | 0 |
+| data-center-rdimm-ddr4-tester | 1330/2209 | 60.2 | +99 | 17.1 (limit) | -1.7 | 372 | 5594.4 | 0 |
+| data-center-rdimm-ddr5-tester | 1285/2544 | 50.5 | -242 | 18.1 (limit) | -2.1 | 433 | 5285.4 | 0 |
+| **total** | **7995/14444** | 55.4 | | 112.3 | | | | 0 |
+
+Copper audit (final copper, report-only): *90°* and *acute* are degree-2 90° turns and acute (<85°) same-layer joints, *stubs* are loose track ends, *via-in-SMD* are vias whose hole centre lies inside a single-layer pad of their net, *width Δ* is neck-down / other width-change joints, and *close-run* is millimetres of track hugging a parallel foreign track while shifting opposite by min(w/4, clearance/2) stays clear.
+
+| board | vias | segments | track (mm) | 90° | acute | stubs | via-in-SMD | width Δ (neck/other) | close-run (mm) |
+|---|---|---|---|---|---|---|---|---|---|
+| jetson-agx-thor-baseboard | 640 | 4145 | 8668.1 | 39 | 26 | 6 | 285 | 0/0 | 2.48 |
+| k410t-devboard | 209 | 2032 | 1720.4 | 16 | 1 | 0 | 118 | 2/0 | 0.00 |
+| lpddr4-test-board | 516 | 2933 | 5388.1 | 22 | 6 | 2 | 277 | 0/0 | 2.40 |
+| polarfire-som | 342 | 1721 | 1588.2 | 8 | 4 | 3 | 196 | 0/0 | 0.00 |
+| data-center-rdimm-ddr4-tester | 372 | 2619 | 5594.4 | 11 | 3 | 2 | 188 | 0/0 | 0.00 |
+| data-center-rdimm-ddr5-tester | 433 | 2192 | 5285.4 | 11 | 2 | 4 | 216 | 0/0 | 0.00 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| jetson-agx-thor-baseboard | 17.8 | 1.9 (0%) | 10.6 (93%) | 4.8 (7%) | 0.0 (0%) | 0.0 (0%) | 0.2 (0%) | 0.2 (0%) | 100% |
+| k410t-devboard | 26.3 | 1.7 (0%) | 24.1 (100%) | 0.2 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (0%) | 0.1 (0%) | 100% |
+| lpddr4-test-board | 15.4 | 0.3 (0%) | 10.5 (91%) | 0.6 (1%) | 3.9 (8%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 108% |
+| polarfire-som | 15.8 | 0.6 (0%) | 10.7 (96%) | 4.4 (4%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 100% |
+| data-center-rdimm-ddr4-tester | 16.7 | 1.0 (0%) | 10.9 (94%) | 4.6 (6%) | 0.0 (0%) | 0.0 (0%) | 0.2 (0%) | 0.1 (0%) | 100% |
+| data-center-rdimm-ddr5-tester | 17.6 | 1.8 (0%) | 10.9 (95%) | 4.8 (5%) | 0.0 (0%) | 0.0 (0%) | 0.1 (0%) | 0.1 (0%) | 100% |
+
+### Item 132 large boards: 2026-12-21, `4e43dc9`
+
+Lee's PC, AMD Ryzen 9 9950X3D2, 16 cores, 32 threads, Windows 11 Pro, High performance, WSL 2 Ubuntu 24.04.3 ext4; Clang 18.1.3, C++20, Ninja Release, -O3 -DNDEBUG -ffp-contract=off -Werror; KiCad 10.0.9. Settings: PC in use (functional/DRC/memory record, zero wall-clock speed claims). Default routing with --threads 16 --time-limit-s 15. Ordinary pages. The external limit was 120 seconds per process. No pours or zone refill.. PC in use — no wall-clock speed claim. GNU time %M gives peak RSS in KiB for each router process. The limit can change the result. PolarFire uses a 150 µm drill on a temporary copy. Jetson keeps the stricter 1 mm class floor, including 93 USB nets. KiCad found four new errors against the stripped copies. Reject the affected sessions.
+
+Source: Antmicro, Apache-2.0. See large-sources.json for commits and checksums.
+
+| board | layers | classes: track / clearance (mm) | custom-rule floors (mm) | largest clearance (mm) | widest track (mm) | pours | rules not passed to the router |
+|---|---|---|---|---|---|---|---|
+| jetson-agx-thor-baseboard | 10 | Default 0.1/0.1, 85Ohm-diff_DP /, 85Ohm-diff_PCIE /, 85Ohm-diff_SFI /, 85Ohm-diff_USB_SS /, 90Ohm-diff_CSI /, 90Ohm-diff_USB_2.0 / | *diff* clearance 1 | 1 | 0.1 | 109 (+1V15, +1V8, +20V, +3V3, and 45 more), stripped | 8 |
+| k410t-devboard | 10 | Default 0.1/0.1, 100Ohm-diff 0.1/0.1, 40Ohm-se_DQ 0.1/0.1, 50Ohm-se 0.1/0.1, 80Ohm-diff_DQS 0.1/0.1, 85Ohm-diff_PCIe 0.1/0.1, 90Ohm-diff 0.1/0.1, POE 0.1/0.26, Supply 0.4/0.1 |  | 0.26 | 0.4 | 98 (+0V675_VREF, +0V675_VTT, +1V0, +1V0_MGTAVCC, and 36 more), stripped | 41 |
+| lpddr4-test-board | 8 | Default 0.1/0.125, 50Ohm-se_LPDDR4_DQ 0.182/0.125, 80Ohm-diff_LPDDR4_DQS 0.1/0.125, USB 0.15/0.125, Z=100 0.14/0.125 |  | 0.125 | 0.182 | 77 (/Interfaces/1V8_FT, /Supply/0V6_REG, /Supply/1V0_REG, /Supply/1V0_SW, and 28 more), stripped | none |
+| polarfire-som | 14 | Default 0.09/0.09, 100Ohm-diff 0.1/0.09, 40Ohm-se_DQ 0.1/0.09, 50Ohm-se 0.1/0.09, 80Ohm-diff_DQS 0.1/0.09, 85Ohm-diff_PCIe 0.1/0.09, 90Ohm-diff 0.1/0.09, POE 0.1/0.26, Supply 0.4/0.1 |  | 0.26 | 0.4 | 65 (+1V05, +1V1, +1V2, +1V8, and 18 more), stripped | 22 |
+| data-center-rdimm-ddr4-tester | 12 | Default 0.12/0.09, 100Ohm-diff 0.1/0.1, 40Ohm-se_DQ 0.2/0.1, 50Ohm-se 0.1/0.1, 80Ohm-diff_DQS 0.1/0.1, 85Ohm-diff_PCIe 0.11/0.09, 90Ohm-diff_FMC 0.1/0.1, 90Ohm-diff_USB 0.15/0.13, POE 0.1/0.33 | 40Ohm-se_DQ clearance 0.1 | 0.33 | 0.2 | 116 (/Ethernet/AVDDL_PLL, /Ethernet/PAIR_12, /Ethernet/PAIR_36, /Ethernet/VDD, and 42 more), stripped | 68 |
+| data-center-rdimm-ddr5-tester | 12 | Default 0.1/0.1, 100Ohm-diff 0.1/0.1, 12V 0.1/0.2, 40Ohm-se_DQ 0.1/0.1, 50Ohm-se 0.1/0.1, 80Ohm-diff_DQS 0.1/0.1, 85Ohm-diff_PCIe 0.1/0.1, 90Ohm-diff 0.1/0.1, Supply 0.1/0.1, tunning 0.1/0.15 |  | 0.2 | 0.1 | 100 (+0V85, +0V9_MGTAVCC, +12V, +1V2, and 33 more), stripped | 32 |
+
+**hyperroute**
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| jetson-agx-thor-baseboard | 1713/3462 | 49.5 |  | 22.9 (limit) |  | 297 | 4375.6 | 1 (hole_clearance 1) |
+| k410t-devboard | 1721/3231 | 53.3 |  | 22.9 (limit) |  | 314 | 2825.3 | 1 (track_dangling 1) |
+| lpddr4-test-board | 1305/1331 | 98.0 |  | 16.6 (limit) |  | 518 | 5446.3 | 1 (hole_clearance 1) |
+| polarfire-som | 871/1667 | 52.2 |  | 17.4 (limit) |  | 298 | 1620.3 | 1 (solder_mask_bridge 1) |
+| data-center-rdimm-ddr4-tester | 1231/2209 | 55.7 |  | 18.8 (limit) |  | 236 | 3186.5 | 0 |
+| data-center-rdimm-ddr5-tester | 1527/2544 | 60.0 |  | 20.1 (limit) |  | 322 | 3884.4 | 0 |
+| **total** | **8368/14444** | 57.9 | | 118.7 | | | | 4 |
+
+Copper audit (final copper, report-only): *90°* and *acute* are degree-2 90° turns and acute (<85°) same-layer joints, *stubs* are loose track ends, *via-in-SMD* are vias whose hole centre lies inside a single-layer pad of their net, *width Δ* is neck-down / other width-change joints, and *close-run* is millimetres of track hugging a parallel foreign track while shifting opposite by min(w/4, clearance/2) stays clear.
+
+| board | vias | segments | track (mm) | 90° | acute | stubs | via-in-SMD | width Δ (neck/other) | close-run (mm) |
+|---|---|---|---|---|---|---|---|---|---|
+| jetson-agx-thor-baseboard | 297 | 2905 | 4375.6 | 8 | 1 | 1 | 161 | 0/0 | 0.19 |
+| k410t-devboard | 314 | 2564 | 2825.3 | 10 | 3 | 0 | 196 | 0/0 | 2.40 |
+| lpddr4-test-board | 518 | 2876 | 5446.3 | 22 | 5 | 0 | 184 | 0/0 | 3.42 |
+| polarfire-som | 298 | 1787 | 1620.3 | 13 | 2 | 2 | 204 | 0/0 | 2.44 |
+| data-center-rdimm-ddr4-tester | 236 | 2190 | 3186.5 | 5 | 3 | 1 | 124 | 0/0 | 0.00 |
+| data-center-rdimm-ddr5-tester | 322 | 2599 | 3884.5 | 16 | 5 | 0 | 193 | 0/0 | 0.00 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| jetson-agx-thor-baseboard | 22.1 | 5.4 (0%) | 10.7 (93%) | 5.4 (7%) | 0.0 (0%) | 0.0 (0%) | 0.2 (0%) | 0.3 (0%) | 100% |
+| k410t-devboard | 22.2 | 3.4 (0%) | 11.5 (94%) | 6.8 (6%) | 0.0 (0%) | 0.0 (0%) | 0.2 (0%) | 0.3 (0%) | 100% |
+| lpddr4-test-board | 16.1 | 0.8 (0%) | 10.6 (90%) | 3.9 (8%) | 0.7 (2%) | 0.0 (0%) | 0.1 (0%) | 0.1 (0%) | 102% |
+| polarfire-som | 17.0 | 1.4 (0%) | 11.1 (96%) | 4.4 (4%) | 0.0 (0%) | 0.0 (0%) | 0.1 (0%) | 0.1 (0%) | 100% |
+| data-center-rdimm-ddr4-tester | 18.1 | 1.7 (0%) | 11.1 (95%) | 4.9 (5%) | 0.0 (0%) | 0.0 (0%) | 0.2 (0%) | 0.1 (0%) | 100% |
+| data-center-rdimm-ddr5-tester | 19.6 | 3.4 (0%) | 10.8 (90%) | 5.0 (10%) | 0.0 (0%) | 0.0 (0%) | 0.2 (0%) | 0.1 (0%) | 100% |
+
+## Series `lee-boards`
+
+Recorded apart from the demos above and never counted in their tables. Times marked (limit) are runs the router's own `--time-limit-s` cut short: the result is what it had by then, not a failure to route. (cap) and (timeout) are runs the harness stopped.
+
+### MPS private boards: 2026-12-21, `d02ed31`
+
+Windows 11 Pro, AMD Ryzen 9 9950X3D2, 16 cores, 32 threads, 128 GB installed; MinGW-w64 GCC 16.2.0 Release -O3 -DNDEBUG -ffp-contract=off; KiCad 10.0.9. Settings: PC in use, High performance, ordinary pages, --threads 4 (4 workers), default scratch budget, pours stripped, --explain-unrouted, 3600 s router guard. No early stops. Times carry no speed claim. Private net lists and rule expressions omitted. The harness at d02ed312 uses the Release binary from 644a7bc6.
+
+Source: Four private MPS projects on Lee’s PC.
+
+| board | layers | classes: track / clearance (mm) | custom-rule floors (mm) | largest clearance (mm) | widest track (mm) | pours | rules not passed to the router |
+|---|---|---|---|---|---|---|---|
+| 13s-bms | 2 |  |  |  |  | none | none |
+| MPS_Switching_Cell_Controller | 12 | Default 0.15/0.1, HV 0.3/0.17 |  | 0.17 | 0.3 | 8 (4 private nets), stripped | 1 |
+| MPS_Switching_Cell | 12 | Default 0.35/0.2, Driver_Sense 0.3/0.35, Gate 0.4/0.2, HV 1/2, High_Current_Input 3/0.2, High_Current_Output 3/0.35, Isolated_DC_Output 2.3/0.35, Low_Current_Input 1/0.2, Power 0.5/0.3, Signal_Input 1/0.2 | hole clearance 0.3, min clearance 0.25, HV clearance 11, Power clearance 0.3, Power width 0.5 | 11 | 3 | 66 (22 private nets), stripped | 23 |
+| FaradynePortCell | 8 | Default 0.15/0.15, GATE 0.3/0.15, PRE 0.3/0.15, PWR 0.2/0.15, AUX 0.25/0.15 |  | 0.15 | 0.3 | 35 (10 private nets), stripped | none |
+
+- 13s-bms: lfarrand/mps-soldier-pack at a30aaf270b84426924d6e23216c18c3acbe2776c
+- MPS_Switching_Cell_Controller: lfarrand/mps-switching-cell-controller at 4e4bf324d6185934ce4e166266f9265f142c0b22
+- MPS_Switching_Cell: lfarrand/mps-switching-cell at 86fd618bb6673b28028faebcb0580ebe27822d72
+- FaradynePortCell: lfarrand/mps-usbc-power-board at 5a6c5b0b785ad19c306c037e89f0ce966a16736e
+
+**hyperroute**
+
+| board | routed | open by cause (other edges) | off-board edges / excluded | open by group | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 13s-bms | 123/124 | fine-pitch 1 | 0 / 0 | pad access 1 | 99.2 |  | 3.3 |  | 145 | 2038.3 | 0 |
+| MPS_Switching_Cell_Controller | 2179/2227 | congestion 46 (5 with 1 blocking net, 2 with 13 blocking nets, 1 with 15 blocking nets, 5 with 2 blocking nets, 7 with 3 blocking nets, 5 with 4 blocking nets, 7 with 5 blocking nets, 2 with 6 blocking nets, 5 with 7 blocking nets, 4 with 8 blocking nets, 3 with 9 blocking nets), fine-pitch 1, no-blocker 1 | 0 / 0 | stripped pour 5, pad access 1, congestion 42 | 97.8 |  | 631.0 |  | 1431 | 18050.9 | 0 |
+| MPS_Switching_Cell | 647/1231 | indeterminate 524, no-terminal 60 | 0 / 0 | stripped pour 219, pad access 47, other 318 | 52.6 |  | 169.3 |  | 254 | 8599.0 | 0 |
+| FaradynePortCell | 367/368 | indeterminate 1 | 0 / 0 | other 1 | 99.7 |  | 6.9 |  | 205 | 1902.5 | 0 |
+| **total** | **3316/3950** | | | | 83.9 | | 810.5 | | | | 0 |
+
+| board | clearance disagreements | within tolerance | unresolved groups | DRC at limit |
+|---|---|---|---|---|
+| 13s-bms | 0 | 0 | 0 | no |
+| MPS_Switching_Cell_Controller | 0 | 0 | 0 | no |
+| MPS_Switching_Cell | 0 | 0 | 0 | no |
+| FaradynePortCell | 0 | 0 | 0 | no |
+
+Copper audit (final copper, report-only): *90°* and *acute* are degree-2 90° turns and acute (<85°) same-layer joints, *stubs* are loose track ends, *via-in-SMD* are vias whose hole centre lies inside a single-layer pad of their net, *width Δ* is neck-down / other width-change joints, and *close-run* is millimetres of track hugging a parallel foreign track while shifting opposite by min(w/4, clearance/2) stays clear.
+
+| board | vias | segments | track (mm) | 90° | acute | stubs | via-in-SMD | width Δ (neck/other) | close-run (mm) |
+|---|---|---|---|---|---|---|---|---|---|
+| 13s-bms | 145 | 696 | 2038.3 | 9 | 0 | 0 | 17 | 0/0 | 46.63 |
+| MPS_Switching_Cell_Controller | 1431 | 9470 | 18050.9 | 79 | 32 | 0 | 506 | 0/0 | 9.03 |
+| MPS_Switching_Cell | 254 | 2155 | 8599.0 | 37 | 11 | 3 | 72 | 4/13 | 13.39 |
+| FaradynePortCell | 205 | 1200 | 1902.5 | 9 | 9 | 1 | 81 | 0/0 | 17.77 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| 13s-bms | 3.2 | 0.1 (0%) | 1.7 (67%) | 0.1 (3%) | 0.4 (11%) | 0.4 (8%) | 0.4 (10%) | 0.1 (1%) | 140% |
+| MPS_Switching_Cell_Controller | 630.5 | 1.4 (0%) | 193.3 (58%) | 20.3 (2%) | 57.7 (9%) | 0.0 (0%) | 79.8 (6%) | 277.9 (26%) | 123% |
+| MPS_Switching_Cell | 168.7 | 34.4 (0%) | 40.5 (66%) | 0.1 (0%) | 34.3 (13%) | 40.8 (8%) | 18.3 (14%) | 0.2 (0%) | 137% |
+| FaradynePortCell | 6.7 | 0.3 (0%) | 3.9 (75%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 2.5 (25%) | 0.0 (0%) | 118% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| 13s-bms | 0.17 | 3.33 | 0.05 | 1.99 | 40% |
+| MPS_Switching_Cell_Controller | 6.31 | 631.00 | 0.48 | 2.68 | 1% |
+| MPS_Switching_Cell | 1.59 | 169.29 | 0.28 | 220.27 | 57% |
+| FaradynePortCell | 0.62 | 6.89 | 0.08 | 1.98 | 28% |
+
 ## Series `pc`
 
 Benchmarks of the KiCad demos measured on Lee's PC (plan decision 29). Times here are never compared with the cloud records above; `FULL_BASELINES` follows the newest default-settings record in this series.
@@ -4273,6 +5179,8 @@ Benchmarks of the KiCad demos measured on Lee's PC (plan decision 29). Times her
 | PR 267 Default endgame on Windows | 2026-12-18 | 53afac2 | 20/20 | 112/112 | 125/125 | 160/160 (40 off-board) | 222/226 | 198/200 | 534/534 | 1434/1458 | 2805/2835 (40 off-board) | 147.8 |
 | PR 271 Default routing on Windows | 2026-12-18 | 52d98c6 | 20/20 | 112/112 | 125/125 | 160/160 (40 off-board) | 222/226 | 198/200 | 534/534 | 1434/1458 | 2805/2835 (40 off-board) | 154.9 |
 | PR 278 Default routing on Windows | 2026-12-19 | 80b3995 | 20/20 | 112/112 | 125/125 | 160/160 (40 off-board) | 222/226 | 198/200 | 534/534 | 1434/1458 | 2805/2835 (40 off-board) | 136.7 |
+| PR 320 Route quality on demos | 2026-12-21 | dcbae48 | 20/20 | 112/112 | 125/125 | 160/160 (40 off-board) | 222/226 | 198/200 | 534/534 | 1434/1458 | 2805/2835 (40 off-board) | 159.0 |
+| PR 419 clean track ends on demos | 2026-12-23 | 02dfa1a | 20/20 | 112/112 | 125/125 | 160/160 (40 off-board) | 222/226 | 198/200 | 534/534 | 1434/1458 | 2805/2835 (40 off-board) | 158.4 |
 
 ### Router time per board (s) (pc)
 
@@ -4312,6 +5220,258 @@ Benchmarks of the KiCad demos measured on Lee's PC (plan decision 29). Times her
 | PR 267 Default endgame on Windows | 0.2 | 0.7 | 1.6 | 1.2 | 2.6 | 4.2 | 39.0 | 98.2 |
 | PR 271 Default routing on Windows | 0.2 | 0.6 | 1.3 | 1.0 | 2.4 | 3.8 | 33.9 | 111.8 |
 | PR 278 Default routing on Windows | 0.2 | 0.7 | 1.5 | 1.0 | 2.5 | 4.0 | 34.3 | 92.6 |
+| PR 320 Route quality on demos | 0.0 | 0.5 | 0.8 | 1.0 | 2.5 | 4.0 | 36.2 | 114.0 |
+| PR 419 clean track ends on demos | 0.0 | 0.5 | 1.0 | 0.8 | 1.4 | 4.2 | 36.8 | 113.7 |
+
+### PR 419 clean track ends on demos: 2026-12-23, `02dfa1a`
+
+WSL2 Ubuntu 24.04 on Windows 11 Pro, AMD Ryzen 9 9950X3D2 (16 cores, 32 threads); Clang 18.1.3, Release, -O3 -DNDEBUG -std=c++20 -ffp-contract=off; KiCad 10.0.9. Settings: 16 threads, 3600 s process cap, pours stripped, ordinary pages. 16 workers except on the boards in this list. Worker counts are 9 (ecc83-pp). PC in use (functional/count verification only, zero wall-clock speed claims). Item 231. The base is main at 4089c25f. The run used KiCad CLI and pcbnew 10.0.9. KiCad counted 2,805 of 2,835 connections and found no new DRC violations. The routed counts, vias and expansion counts of all 8 boards match pc/0035. The sessions of kit-dev-coldfire-xilinx_5213 and video changed. The router now cuts free track ends there, and the smoothing step can then move the corners beside a cut. The other 6 sessions are equal to those of main. The comparison workflow runs the other routers separately on main.
+
+**hyperroute** (change against PR 320 Route quality on demos)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.0 | +0.0 | 0 | 206.0 | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 0.5 | -0.0 | 1 | 1172.7 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 1.0 | +0.2 | 4 | 1781.5 | 0 |
+| multichannel | 160/160 (40 off-board) | 100.0 | = | 0.8 | -0.1 | 38 | 1644.4 | 0 |
+| StickHub | 222/226 | 98.2 | = | 1.4 | -1.1 | 50 | 520.4 | 0 |
+| interf_u | 198/200 | 99.0 | = | 4.2 | +0.2 | 86 | 4697.7 | 0 |
+| coldfire | 534/534 | 100.0 | = | 36.8 | +0.6 | 359 | 8701.4 | 0 |
+| video | 1434/1458 | 98.4 | = | 113.7 | -0.3 | 927 | 33486.4 | 0 |
+| **total** | **2805/2835** (40 off-board) | 98.9 | | 158.4 | | | | 0 |
+
+| board | clearance disagreements | within tolerance | unresolved groups | DRC at limit |
+|---|---|---|---|---|
+| ecc83-pp | 0 | 0 | 0 | no |
+| complex_hierarchy | 0 | 0 | 0 | no |
+| pic_programmer | 0 | 0 | 0 | no |
+| multichannel | 0 | 0 | 0 | no |
+| StickHub | 0 | 0 | 0 | no |
+| interf_u | 0 | 0 | 0 | no |
+| coldfire | 0 | 0 | 0 | no |
+| video | 0 | 0 | 0 | no |
+
+Copper audit (final copper, report-only): *90°* and *acute* are degree-2 90° turns and acute (<85°) same-layer joints, *stubs* are loose track ends, *via-in-SMD* are vias whose hole centre lies inside a single-layer pad of their net, *width Δ* is neck-down / other width-change joints, and *close-run* is millimetres of track hugging a parallel foreign track while shifting opposite by min(w/4, clearance/2) stays clear.
+
+| board | vias | segments | track (mm) | 90° | acute | stubs | via-in-SMD | width Δ (neck/other) | close-run (mm) |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0 | 36 | 206.0 | 0 | 0 | 0 | 0 | 0/0 | 0.00 |
+| complex_hierarchy | 1 | 289 | 1172.7 | 3 | 0 | 0 | 0 | 0/0 | 6.51 |
+| pic_programmer | 4 | 334 | 1781.5 | 0 | 0 | 0 | 0 | 0/0 | 0.00 |
+| multichannel | 38 | 424 | 1644.4 | 2 | 1 | 0 | 4 | 0/0 | 20.00 |
+| StickHub | 50 | 553 | 520.5 | 4 | 1 | 0 | 19 | 0/0 | 6.25 |
+| interf_u | 86 | 1048 | 4697.7 | 11 | 0 | 0 | 0 | 0/0 | 7.83 |
+| coldfire | 359 | 2550 | 8701.4 | 16 | 7 | 0 | 23 | 7/15 | 70.18 |
+| video | 927 | 7218 | 33486.4 | 57 | 16 | 0 | 33 | 0/0 | 565.46 |
+
+Route quality. The via bins count connections with a net mean of 0, (0, 1], (1, 2] and above 2.
+
+| source | scope | connections | bends/conn | 90° | acute | segments/conn | jogs | wrong-way share | via bins | bus coherence | pair uncoupled (mm) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp router | board | 20 | 0.8 | 0 | 0 | 1.8 | 0 | 0.45326 | [20, 0, 0, 0] | n/a | n/a |
+| ecc83-pp router | Default | 20 | 0.8 | 0 | 0 | 1.8 | 0 | 0.45326 | [20, 0, 0, 0] | n/a | n/a |
+| ecc83-pp designer | board | 14 | 2.9286 | 1 | 0 | 4.2143 | 6 | 0.37762 | [14, 0, 0, 0] | n/a | n/a |
+| ecc83-pp designer | Default | 14 | 2.9286 | 1 | 0 | 4.2143 | 6 | 0.37762 | [14, 0, 0, 0] | n/a | n/a |
+| interf_u router | board | 198 | 3.6061 | 11 | 0 | 5.2929 | 24 | 0.54165 | [89, 88, 9, 12] | 0.074169 | n/a |
+| interf_u router | Default | 135 | 4.5481 | 10 | 0 | 6.4593 | 19 | 0.54107 | [89, 25, 9, 12] | 0.074169 | n/a |
+| interf_u router | Power | 63 | 1.5873 | 1 | 0 | 2.7937 | 5 | 0.54523 | [0, 63, 0, 0] | n/a | n/a |
+| interf_u designer | board | 197 | 2.3706 | 20 | 2 | 3.7107 | 14 | 0.89253 | [77, 94, 26, 0] | 0.061378 | n/a |
+| interf_u designer | Default | 137 | 2.6642 | 15 | 1 | 4.1898 | 13 | 0.91563 | [77, 34, 26, 0] | 0.061378 | n/a |
+| interf_u designer | Power | 60 | 1.7 | 5 | 1 | 2.6167 | 1 | 0.76458 | [0, 60, 0, 0] | n/a | n/a |
+| pic_programmer router | board | 125 | 1.504 | 0 | 0 | 2.672 | 2 | 0.49372 | [110, 15, 0, 0] | n/a | n/a |
+| pic_programmer router | Default | 75 | 1.7867 | 0 | 0 | 3 | 2 | 0.48825 | [60, 15, 0, 0] | n/a | n/a |
+| pic_programmer router | POWER | 50 | 1.08 | 0 | 0 | 2.18 | 0 | 0.50755 | [50, 0, 0, 0] | n/a | n/a |
+| pic_programmer designer | board | 86 | 3.1628 | 12 | 1 | 4.3023 | 11 | 0.5945 | [75, 11, 0, 0] | n/a | n/a |
+| pic_programmer designer | Default | 75 | 3.2933 | 10 | 1 | 4.4 | 11 | 0.60355 | [64, 11, 0, 0] | n/a | n/a |
+| pic_programmer designer | POWER | 11 | 2.2727 | 2 | 0 | 3.6364 | 0 | 0.50624 | [11, 0, 0, 0] | n/a | n/a |
+| StickHub router | board | 222 | 1.3063 | 4 | 1 | 2.491 | 10 | 0.47455 | [29, 189, 4, 0] | 0.1674 | 87.613 |
+| StickHub router | Default | 222 | 1.3063 | 4 | 1 | 2.491 | 10 | 0.47455 | [29, 189, 4, 0] | 0.1674 | 87.613 |
+| StickHub designer | board | 193 | 3.4508 | 18 | 12 | 6.6995 | 47 | 0.46789 | [38, 155, 0, 0] | n/a | n/a |
+| StickHub designer | Default | 193 | 3.4508 | 18 | 12 | 6.6995 | 47 | 0.46789 | [38, 155, 0, 0] | n/a | n/a |
+| multichannel router | board | 160 | 1.4062 | 2 | 1 | 2.65 | 3 | 0.438 | [80, 79, 1, 0] | n/a | n/a |
+| multichannel router | Default | 160 | 1.4062 | 2 | 1 | 2.65 | 3 | 0.438 | [80, 79, 1, 0] | n/a | n/a |
+| multichannel designer | board | 36 | 2.8889 | 6 | 1 | 3.8889 | 5 | 0.24284 | [35, 0, 0, 1] | n/a | n/a |
+| multichannel designer | Default | 36 | 2.8889 | 6 | 1 | 3.8889 | 5 | 0.24284 | [35, 0, 0, 1] | n/a | n/a |
+| complex_hierarchy router | board | 112 | 1.4554 | 3 | 0 | 2.5804 | 4 | 0.39847 | [110, 2, 0, 0] | n/a | n/a |
+| complex_hierarchy router | Default | 74 | 1.2568 | 0 | 0 | 2.3514 | 1 | 0.34182 | [72, 2, 0, 0] | n/a | n/a |
+| complex_hierarchy router | power | 38 | 1.8421 | 3 | 0 | 3.0263 | 3 | 0.46649 | [38, 0, 0, 0] | n/a | n/a |
+| complex_hierarchy designer | board | 87 | 3.1494 | 10 | 1 | 4.1954 | 2 | 0.60458 | [87, 0, 0, 0] | n/a | n/a |
+| complex_hierarchy designer | Default | 74 | 3.0405 | 10 | 1 | 4.0676 | 2 | 0.58208 | [74, 0, 0, 0] | n/a | n/a |
+| complex_hierarchy designer | power | 13 | 3.7692 | 0 | 0 | 4.9231 | 0 | 0.66438 | [13, 0, 0, 0] | n/a | n/a |
+| coldfire router | board | 534 | 2.9438 | 16 | 0 | 4.7753 | 48 | 0.48215 | [125, 315, 51, 43] | 0.010083 | n/a |
+| coldfire router | Default | 307 | 3.8925 | 9 | 0 | 6.0293 | 35 | 0.47875 | [125, 88, 51, 43] | 0.010083 | n/a |
+| coldfire router | POWER | 227 | 1.6608 | 7 | 0 | 3.0793 | 13 | 0.49839 | [0, 227, 0, 0] | n/a | n/a |
+| coldfire designer | board | 422 | 5.4242 | 77 | 14 | 6.9526 | 114 | 0.46293 | [147, 241, 28, 6] | 0.23215 | n/a |
+| coldfire designer | Default | 307 | 6.4267 | 33 | 9 | 7.9023 | 84 | 0.46176 | [147, 126, 28, 6] | 0.23215 | n/a |
+| coldfire designer | POWER | 115 | 2.7478 | 44 | 5 | 4.4174 | 30 | 0.47713 | [0, 115, 0, 0] | n/a | n/a |
+| video router | board | 1434 | 3.2287 | 57 | 9 | 5.0335 | 174 | 0.53946 | [150, 1036, 167, 81] | 0.040032 | n/a |
+| video router | Default | 1417 | 3.2301 | 56 | 9 | 5.0346 | 173 | 0.54012 | [150, 1019, 167, 81] | 0.040032 | n/a |
+| video router | pwr | 17 | 3.1176 | 1 | 0 | 4.9412 | 1 | 0.44949 | [0, 17, 0, 0] | n/a | n/a |
+| video designer | board | 1240 | 4.729 | 383 | 24 | 6.3968 | 468 | 0.74663 | [112, 925, 171, 32] | 0.2772 | n/a |
+| video designer | Default | 1223 | 4.7653 | 382 | 23 | 6.4227 | 467 | 0.74854 | [112, 908, 171, 32] | 0.2772 | n/a |
+| video designer | pwr | 17 | 2.1176 | 1 | 1 | 4.5294 | 1 | 0.42787 | [0, 17, 0, 0] | n/a | n/a |
+
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 58% |
+| complex_hierarchy | 0.4 | 0.1 (0%) | 0.2 (80%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (20%) | 0.0 (0%) | 96% |
+| pic_programmer | 0.9 | 0.2 (0%) | 0.5 (85%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (15%) | 0.0 (0%) | 69% |
+| multichannel | 0.8 | 0.1 (0%) | 0.5 (81%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.2 (19%) | 0.0 (0%) | 92% |
+| StickHub | 1.3 | 0.1 (0%) | 0.7 (49%) | 0.0 (0%) | 0.1 (8%) | 0.4 (33%) | 0.1 (9%) | 0.0 (0%) | 137% |
+| interf_u | 4.1 | 0.1 (0%) | 1.4 (54%) | 0.5 (6%) | 0.7 (15%) | 1.0 (13%) | 0.5 (12%) | 0.0 (0%) | 167% |
+| coldfire | 36.4 | 0.5 (0%) | 13.1 (63%) | 3.4 (4%) | 3.6 (10%) | 10.9 (12%) | 4.9 (11%) | 0.0 (0%) | 151% |
+| video | 112.9 | 1.8 (0%) | 51.5 (73%) | 18.2 (6%) | 27.9 (15%) | 0.0 (0%) | 13.3 (6%) | 0.2 (0%) | 127% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.21 | 0.04 | 0.03 | 5.05 | 99% |
+| complex_hierarchy | 0.65 | 0.45 | 0.12 | 5.25 | 93% |
+| pic_programmer | 0.54 | 1.00 | 0.14 | 4.18 | 83% |
+| multichannel | 0.45 | 0.85 | 0.16 | 3.50 | 83% |
+| StickHub | 0.47 | 1.37 | 0.17 | 5.08 | 81% |
+| interf_u | 0.57 | 4.22 | 0.46 | 5.21 | 60% |
+| coldfire | 0.76 | 36.78 | 0.62 | 5.67 | 16% |
+| video | 2.79 | 113.67 | 2.46 | 8.42 | 11% |
+
+Designer parity (item 112). Each pair gives the original first and the result second.
+Widths are the minimum, median and maximum across segments and arcs in mm.
+Wide and inner are shares of track length. Wide means at least 0.4 mm.
+Narrower counts nets with a lower median width among named nets with track on both boards.
+The via ratio divides result vias by original vias. Connection counts can differ.
+A dash means the measurement or its denominator is absent.
+
+| board | original widths | result widths | wide | inner | narrower / common | vias | via ratio |
+|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0.8 / 0.8 / 0.8 | 0.8 / 0.8 / 0.8 | 100.00% / 100.00% | 0.00% / 0.00% | 0 / 8 | 0 / 0 | - |
+| interf_u | 0.3 / 0.4318 / 0.5588 | 0.4 / 0.4 / 0.5 | 98.94% / 100.00% | 0.00% / 0.00% | 108 / 109 | 84 / 86 | 1.024 |
+| pic_programmer | 0.35 / 0.5 / 0.8 | 0.5 / 0.5 / 0.8 | 99.41% / 100.00% | 0.00% / 0.00% | 0 / 33 | 6 / 4 | 0.667 |
+| StickHub | 0.15 / 0.15 / 0.6 | 0.15 / 0.15 / 0.15 | 25.74% / 0.00% | 0.00% / 0.00% | 8 / 45 | 87 / 50 | 0.575 |
+| multichannel | 0.5 / 0.5 / 1.5 | 0.2 / 0.2 / 0.2 | 100.00% / 0.00% | 0.00% / 0.00% | 21 / 21 | 19 / 38 | 2.000 |
+| complex_hierarchy | 0.4 / 0.4318 / 0.6096 | 0.4 / 0.4 / 0.6 | 100.00% / 100.00% | 0.00% / 0.00% | 36 / 49 | 0 / 1 | - |
+| coldfire | 0.2 / 0.254 / 1.524 | 0.2 / 0.2 / 0.4 | 11.65% / 16.36% | 34.26% / 44.02% | 194 / 209 | 253 / 359 | 1.419 |
+| video | 0.2 / 0.2 / 0.23 | 0.2 / 0.2 / 0.25 | 0.00% / 0.00% | 9.47% / 48.27% | 0 / 365 | 808 / 927 | 1.147 |
+
+### PR 320 Route quality on demos: 2026-12-21, `dcbae48`
+
+WSL2 Ubuntu 24.04 on Windows 11 Pro, AMD Ryzen 9 9950X3D2 (16 cores, 32 threads); Clang 18.1.3, Release, -O3 -DNDEBUG -std=c++20 -ffp-contract=off -Werror; KiCad 10.0.9. Settings: 16 threads, 3600 s process cap, pours stripped, ordinary pages. 16 workers except on the boards in this list. Worker counts are 9 (ecc83-pp). PC in use (functional route-quality and checker-comparison record; seconds carry no speed claim). Item 138. The base is main at a3279d30. The PC used the High performance power plan. The run used KiCad CLI and pcbnew 10.0.9. KiCad found no new DRC violations. All 8 session hashes, routed counts and expansion counts match pc/0034. See bench/sweeps/2026-12-19_item94-escape-lanes/results.json for the session hashes. The checker comparison found no clearance disagreements. KiCad Routing Tools changed from 9aac81066 to 3be4f1df7. The other six versions did not change. The comparison workflow runs the other routers separately on main.
+
+**hyperroute** (change against PR 278 Default routing on Windows)
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 20/20 | 100.0 | = | 0.0 | -0.1 | 0 | 206.0 | 0 |
+| complex_hierarchy | 112/112 | 100.0 | = | 0.5 | -0.2 | 1 | 1172.7 | 0 |
+| pic_programmer | 125/125 | 100.0 | = | 0.8 | -0.7 | 4 | 1781.5 | 0 |
+| multichannel | 160/160 (40 off-board) | 100.0 | = | 1.0 | -0.1 | 38 | 1644.4 | 0 |
+| StickHub | 222/226 | 98.2 | = | 2.5 | +0.0 | 50 | 520.4 | 0 |
+| interf_u | 198/200 | 99.0 | = | 4.0 | -0.0 | 86 | 4697.7 | 0 |
+| coldfire | 534/534 | 100.0 | = | 36.2 | +1.9 | 359 | 8703.5 | 0 |
+| video | 1434/1458 | 98.4 | = | 114.0 | +21.4 | 927 | 33487.2 | 0 |
+| **total** | **2805/2835** (40 off-board) | 98.9 | | 159.0 | | | | 0 |
+
+| board | clearance disagreements | within tolerance | unresolved groups | DRC at limit |
+|---|---|---|---|---|
+| ecc83-pp | 0 | 0 | 0 | no |
+| complex_hierarchy | 0 | 0 | 0 | no |
+| pic_programmer | 0 | 0 | 0 | no |
+| multichannel | 0 | 0 | 0 | no |
+| StickHub | 0 | 0 | 0 | no |
+| interf_u | 0 | 0 | 0 | no |
+| coldfire | 0 | 0 | 0 | no |
+| video | 0 | 0 | 0 | no |
+
+Copper audit (final copper, report-only): *90°* and *acute* are degree-2 90° turns and acute (<85°) same-layer joints, *stubs* are loose track ends, *via-in-SMD* are vias whose hole centre lies inside a single-layer pad of their net, *width Δ* is neck-down / other width-change joints, and *close-run* is millimetres of track hugging a parallel foreign track while shifting opposite by min(w/4, clearance/2) stays clear.
+
+| board | vias | segments | track (mm) | 90° | acute | stubs | via-in-SMD | width Δ (neck/other) | close-run (mm) |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0 | 36 | 206.0 | 0 | 0 | 0 | 0 | 0/0 | 0.00 |
+| complex_hierarchy | 1 | 289 | 1172.7 | 3 | 0 | 0 | 0 | 0/0 | 6.51 |
+| pic_programmer | 4 | 334 | 1781.5 | 0 | 0 | 0 | 0 | 0/0 | 0.00 |
+| multichannel | 38 | 424 | 1644.4 | 2 | 1 | 0 | 4 | 0/0 | 20.00 |
+| StickHub | 50 | 553 | 520.5 | 4 | 1 | 0 | 19 | 0/0 | 6.25 |
+| interf_u | 86 | 1048 | 4697.7 | 11 | 0 | 0 | 0 | 0/0 | 7.83 |
+| coldfire | 359 | 2552 | 8703.5 | 16 | 7 | 1 | 23 | 7/15 | 70.18 |
+| video | 927 | 7222 | 33487.2 | 56 | 16 | 0 | 33 | 0/0 | 565.46 |
+
+Route quality. The via bins count connections with a net mean of 0, (0, 1], (1, 2] and above 2.
+
+| source | scope | connections | bends/conn | 90° | acute | segments/conn | jogs | wrong-way share | via bins | bus coherence | pair uncoupled (mm) |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp router | board | 20 | 0.8 | 0 | 0 | 1.8 | 0 | 0.45326 | [20, 0, 0, 0] | n/a | n/a |
+| ecc83-pp router | Default | 20 | 0.8 | 0 | 0 | 1.8 | 0 | 0.45326 | [20, 0, 0, 0] | n/a | n/a |
+| ecc83-pp designer | board | 14 | 2.9286 | 1 | 0 | 4.2143 | 6 | 0.37762 | [14, 0, 0, 0] | n/a | n/a |
+| ecc83-pp designer | Default | 14 | 2.9286 | 1 | 0 | 4.2143 | 6 | 0.37762 | [14, 0, 0, 0] | n/a | n/a |
+| interf_u router | board | 198 | 3.6061 | 11 | 0 | 5.2929 | 24 | 0.54165 | [89, 88, 9, 12] | 0.074169 | n/a |
+| interf_u router | Default | 135 | 4.5481 | 10 | 0 | 6.4593 | 19 | 0.54107 | [89, 25, 9, 12] | 0.074169 | n/a |
+| interf_u router | Power | 63 | 1.5873 | 1 | 0 | 2.7937 | 5 | 0.54523 | [0, 63, 0, 0] | n/a | n/a |
+| interf_u designer | board | 197 | 2.3706 | 20 | 2 | 3.7107 | 14 | 0.89253 | [77, 94, 26, 0] | 0.061378 | n/a |
+| interf_u designer | Default | 137 | 2.6642 | 15 | 1 | 4.1898 | 13 | 0.91563 | [77, 34, 26, 0] | 0.061378 | n/a |
+| interf_u designer | Power | 60 | 1.7 | 5 | 1 | 2.6167 | 1 | 0.76458 | [0, 60, 0, 0] | n/a | n/a |
+| pic_programmer router | board | 125 | 1.504 | 0 | 0 | 2.672 | 2 | 0.49372 | [110, 15, 0, 0] | n/a | n/a |
+| pic_programmer router | Default | 75 | 1.7867 | 0 | 0 | 3 | 2 | 0.48825 | [60, 15, 0, 0] | n/a | n/a |
+| pic_programmer router | POWER | 50 | 1.08 | 0 | 0 | 2.18 | 0 | 0.50755 | [50, 0, 0, 0] | n/a | n/a |
+| pic_programmer designer | board | 86 | 3.1628 | 12 | 1 | 4.3023 | 11 | 0.5945 | [75, 11, 0, 0] | n/a | n/a |
+| pic_programmer designer | Default | 75 | 3.2933 | 10 | 1 | 4.4 | 11 | 0.60355 | [64, 11, 0, 0] | n/a | n/a |
+| pic_programmer designer | POWER | 11 | 2.2727 | 2 | 0 | 3.6364 | 0 | 0.50624 | [11, 0, 0, 0] | n/a | n/a |
+| StickHub router | board | 222 | 1.3063 | 4 | 1 | 2.491 | 10 | 0.47455 | [29, 189, 4, 0] | 0.1674 | 87.613 |
+| StickHub router | Default | 222 | 1.3063 | 4 | 1 | 2.491 | 10 | 0.47455 | [29, 189, 4, 0] | 0.1674 | 87.613 |
+| StickHub designer | board | 193 | 3.4508 | 18 | 12 | 6.6995 | 47 | 0.46789 | [38, 155, 0, 0] | n/a | n/a |
+| StickHub designer | Default | 193 | 3.4508 | 18 | 12 | 6.6995 | 47 | 0.46789 | [38, 155, 0, 0] | n/a | n/a |
+| multichannel router | board | 160 | 1.4062 | 2 | 1 | 2.65 | 3 | 0.438 | [80, 79, 1, 0] | n/a | n/a |
+| multichannel router | Default | 160 | 1.4062 | 2 | 1 | 2.65 | 3 | 0.438 | [80, 79, 1, 0] | n/a | n/a |
+| multichannel designer | board | 36 | 2.8889 | 6 | 1 | 3.8889 | 5 | 0.73248 | [35, 0, 0, 1] | n/a | n/a |
+| multichannel designer | Default | 36 | 2.8889 | 6 | 1 | 3.8889 | 5 | 0.73248 | [35, 0, 0, 1] | n/a | n/a |
+| complex_hierarchy router | board | 112 | 1.4554 | 3 | 0 | 2.5804 | 4 | 0.39847 | [110, 2, 0, 0] | n/a | n/a |
+| complex_hierarchy router | Default | 74 | 1.2568 | 0 | 0 | 2.3514 | 1 | 0.34182 | [72, 2, 0, 0] | n/a | n/a |
+| complex_hierarchy router | power | 38 | 1.8421 | 3 | 0 | 3.0263 | 3 | 0.46649 | [38, 0, 0, 0] | n/a | n/a |
+| complex_hierarchy designer | board | 87 | 3.1494 | 10 | 1 | 4.1954 | 2 | 0.60458 | [87, 0, 0, 0] | n/a | n/a |
+| complex_hierarchy designer | Default | 74 | 3.0405 | 10 | 1 | 4.0676 | 2 | 0.58208 | [74, 0, 0, 0] | n/a | n/a |
+| complex_hierarchy designer | power | 13 | 3.7692 | 0 | 0 | 4.9231 | 0 | 0.66438 | [13, 0, 0, 0] | n/a | n/a |
+| coldfire router | board | 534 | 2.9457 | 16 | 0 | 4.779 | 48 | 0.48204 | [125, 315, 51, 43] | 0.010083 | n/a |
+| coldfire router | Default | 307 | 3.8925 | 9 | 0 | 6.0293 | 35 | 0.47875 | [125, 88, 51, 43] | 0.010083 | n/a |
+| coldfire router | POWER | 227 | 1.6652 | 7 | 0 | 3.0881 | 13 | 0.49774 | [0, 227, 0, 0] | n/a | n/a |
+| coldfire designer | board | 422 | 5.4242 | 77 | 14 | 6.9526 | 114 | 0.46293 | [147, 241, 28, 6] | 0.23215 | n/a |
+| coldfire designer | Default | 307 | 6.4267 | 33 | 9 | 7.9023 | 84 | 0.46176 | [147, 126, 28, 6] | 0.23215 | n/a |
+| coldfire designer | POWER | 115 | 2.7478 | 44 | 5 | 4.4174 | 30 | 0.47713 | [0, 115, 0, 0] | n/a | n/a |
+| video router | board | 1434 | 3.2273 | 56 | 9 | 5.0363 | 174 | 0.53946 | [150, 1036, 167, 81] | 0.040031 | n/a |
+| video router | Default | 1417 | 3.2287 | 55 | 9 | 5.0374 | 173 | 0.54012 | [150, 1019, 167, 81] | 0.040031 | n/a |
+| video router | pwr | 17 | 3.1176 | 1 | 0 | 4.9412 | 1 | 0.44949 | [0, 17, 0, 0] | n/a | n/a |
+| video designer | board | 1240 | 4.729 | 383 | 24 | 6.3968 | 468 | 0.74663 | [112, 925, 171, 32] | 0.2772 | n/a |
+| video designer | Default | 1223 | 4.7653 | 382 | 23 | 6.4227 | 467 | 0.74854 | [112, 908, 171, 32] | 0.2772 | n/a |
+| video designer | pwr | 17 | 2.1176 | 1 | 1 | 4.5294 | 1 | 0.42787 | [0, 17, 0, 0] | n/a | n/a |
+
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0.0 | 0.0 (0%) | 0.0 (100%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 58% |
+| complex_hierarchy | 0.4 | 0.1 (0%) | 0.2 (80%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (20%) | 0.0 (0%) | 96% |
+| pic_programmer | 0.8 | 0.2 (0%) | 0.4 (85%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (15%) | 0.0 (0%) | 69% |
+| multichannel | 0.8 | 0.1 (0%) | 0.5 (81%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.2 (19%) | 0.0 (0%) | 92% |
+| StickHub | 2.5 | 0.1 (0%) | 1.2 (49%) | 0.0 (0%) | 0.1 (8%) | 0.6 (33%) | 0.3 (9%) | 0.0 (0%) | 137% |
+| interf_u | 3.9 | 0.1 (0%) | 1.2 (54%) | 0.4 (6%) | 0.6 (15%) | 1.2 (13%) | 0.4 (12%) | 0.0 (0%) | 167% |
+| coldfire | 36.0 | 0.7 (0%) | 13.6 (63%) | 2.8 (4%) | 3.5 (10%) | 10.4 (12%) | 5.0 (11%) | 0.0 (0%) | 151% |
+| video | 113.5 | 1.9 (0%) | 57.0 (73%) | 19.3 (6%) | 23.4 (15%) | 0.0 (0%) | 11.8 (6%) | 0.0 (0%) | 127% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| ecc83-pp | 0.22 | 0.03 | 0.04 | 4.83 | 99% |
+| complex_hierarchy | 0.65 | 0.46 | 0.24 | 4.43 | 92% |
+| pic_programmer | 0.62 | 0.82 | 0.16 | 5.06 | 88% |
+| multichannel | 0.32 | 0.96 | 0.23 | 3.88 | 82% |
+| StickHub | 0.96 | 2.51 | 0.30 | 3.83 | 67% |
+| interf_u | 0.49 | 3.98 | 0.31 | 4.06 | 55% |
+| coldfire | 1.14 | 36.19 | 1.32 | 5.20 | 17% |
+| video | 1.95 | 114.01 | 1.98 | 5.62 | 8% |
 
 ### PR 278 Default routing on Windows: 2026-12-19, `80b3995`
 
@@ -4332,17 +5492,6 @@ KiCad counted 2,805 of 2,835 connections with no new DRC violations or class wid
 | coldfire | 534/534 | 100.0 | = | 34.3 | +0.4 | 359 | 8703.5 | 0 |
 | video | 1434/1458 | 98.4 | = | 92.6 | -19.2 | 927 | 33487.2 | 0 |
 | **total** | **2805/2835** (40 off-board) | 98.9 | | 136.7 | | | | 0 |
-
-| board | clearance disagreements | within tolerance | unresolved groups | DRC at limit |
-|---|---|---|---|---|
-| ecc83-pp | unavailable | | | |
-| complex_hierarchy | unavailable | | | |
-| pic_programmer | unavailable | | | |
-| multichannel | unavailable | | | |
-| StickHub | unavailable | | | |
-| interf_u | unavailable | | | |
-| coldfire | unavailable | | | |
-| video | unavailable | | | |
 
 Copper audit (final copper, report-only): *90°* and *acute* are degree-2 90° turns and acute (<85°) same-layer joints, *stubs* are loose track ends, *via-in-SMD* are vias whose hole centre lies inside a single-layer pad of their net, *width Δ* is neck-down / other width-change joints, and *close-run* is millimetres of track hugging a parallel foreign track while shifting opposite by min(w/4, clearance/2) stays clear.
 
@@ -4382,6 +5531,25 @@ Round trip: KiCad's DSN export, the router (process wall time), the session impo
 | interf_u | 0.33 | 4.00 | 0.05 | 2.05 | 38% |
 | coldfire | 0.56 | 34.26 | 0.14 | 2.20 | 8% |
 | video | 1.21 | 92.57 | 0.28 | 2.00 | 4% |
+
+Designer parity (item 112). Each pair gives the original first and the result second.
+Widths are the minimum, median and maximum across segments and arcs in mm.
+Wide and inner are shares of track length. Wide means at least 0.4 mm.
+Narrower counts nets with a lower median width among named nets with track on both boards.
+The via ratio divides result vias by original vias. Connection counts can differ.
+A dash means the measurement or its denominator is absent.
+This offline survey uses the saved boards from this run.
+
+| board | original widths | result widths | wide | inner | narrower / common | vias | via ratio |
+|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0.8 / 0.8 / 0.8 | 0.8 / 0.8 / 0.8 | 100.00% / 100.00% | 0.00% / 0.00% | 0 / 8 | 0 / 0 | - |
+| interf_u | 0.3 / 0.4318 / 0.5588 | 0.4 / 0.4 / 0.5 | 98.94% / 100.00% | 0.00% / 0.00% | 108 / 109 | 84 / 86 | 1.024 |
+| pic_programmer | 0.35 / 0.5 / 0.8 | 0.5 / 0.5 / 0.8 | 99.41% / 100.00% | 0.00% / 0.00% | 0 / 33 | 6 / 4 | 0.667 |
+| StickHub | 0.15 / 0.15 / 0.6 | 0.15 / 0.15 / 0.15 | 25.74% / 0.00% | 0.00% / 0.00% | 8 / 45 | 87 / 50 | 0.575 |
+| multichannel | 0.5 / 0.5 / 1.5 | 0.2 / 0.2 / 0.2 | 100.00% / 0.00% | 0.00% / 0.00% | 21 / 21 | 19 / 38 | 2.000 |
+| complex_hierarchy | 0.4 / 0.4318 / 0.6096 | 0.4 / 0.4 / 0.6 | 100.00% / 100.00% | 0.00% / 0.00% | 36 / 49 | 0 / 1 | - |
+| coldfire | 0.2 / 0.254 / 1.524 | 0.2 / 0.2 / 0.4 | 11.65% / 16.38% | 34.26% / 44.04% | 194 / 209 | 253 / 359 | 1.419 |
+| video | 0.2 / 0.2 / 0.23 | 0.2 / 0.2 / 0.25 | 0.00% / 0.00% | 9.47% / 48.27% | 0 / 365 | 808 / 927 | 1.147 |
 
 ### PR 271 Default routing on Windows: 2026-12-18, `52d98c6`
 
@@ -6389,3 +7557,240 @@ Round trip: KiCad's DSN export, the router (process wall time), the session impo
 | synthetic-pic_programmer-hv30 | 0.52 | 7.65 | 0.06 | 0.70 | 14% |
 | synthetic-pic_programmer-pw08 | 0.30 | 4.20 | 0.04 | 0.67 | 19% |
 | synthetic-pic_programmer-pw16 | 0.30 | 7.50 | 0.06 | 0.74 | 13% |
+
+## Series `synthetic-mps` (synthetic)
+
+**SYNTHETIC boards, generated from KiCad's demos: they are not evidence about any real board.** They stand in for boards with wide power classes and clearances in millimetres until real ones are recorded; nothing here says how a real board routes.
+
+Recorded apart from the demos above and never counted in their tables. Times marked (limit) are runs the router's own `--time-limit-s` cut short: the result is what it had by then, not a failure to route. (cap) and (timeout) are runs the harness stopped.
+
+### MPS widths and clearances (synthetic): 2026-12-21, `644a7bc`
+
+Windows 11 Pro, AMD Ryzen 9 9950X3D2, 16 cores, 32 threads, 128 GB installed; MinGW-w64 GCC 16.2.0 Release -O3 -DNDEBUG -ffp-contract=off; KiCad 10.0.9. Settings: PC in use, High performance, ordinary pages, --threads 4 (4 workers), default scratch budget, manifest pours, 1800 s router guard. No early stops. Times carry no speed claim. Synthetic only. KiCad 10.0.9 demos with --unpinned. No eligible two-pad net had an 8 mm gap.
+
+**SYNTHETIC boards, generated from KiCad's demos: they are not evidence about any real board.**
+
+Source: SYNTHETIC: generated by tools/rule_corpus.py --stand-in from KiCad's demo boards; not evidence about any real board; POWER 1, 3 mm, HV 2, 8 mm; UNPINNED: 8 source file(s) differ from kicad-demos 10.0.8, which the records before it were made from (complex_hierarchy/complex_hierarchy.kicad_pcb has changed; complex_hierarchy/complex_hierarchy.kicad_pro has changed; interf_u/interf_u.kicad_pcb has changed; interf_u/interf_u.kicad_pro has changed; pic_programmer/pic_programmer.kicad_pcb has changed; pic_programmer/pic_programmer.kicad_pro has changed; stickhub/StickHub.kicad_pcb has changed; stickhub/StickHub.kicad_pro has changed).
+
+| board | layers | classes: track / clearance (mm) | custom-rule floors (mm) | largest clearance (mm) | widest track (mm) | pours | rules not passed to the router |
+|---|---|---|---|---|---|---|---|
+| synthetic-StickHub-base | 2 | Default 0.15/0.15 |  | 0.15 | 0.15 | 5 (+1V8, +5V, GND), stripped | none |
+| synthetic-StickHub-pours-base | 2 | Default 0.15/0.15 |  | 0.15 | 0.15 | 5 (+1V8, +5V, GND), kept | none |
+| synthetic-StickHub-pours-pw10 | 2 | Default 0.15/0.15, POWER 1/0.15 | POWER width 1 | 0.15 | 1 | 5 (+1V8, +5V, GND), kept | none |
+| synthetic-StickHub-pours-pw30 | 2 | Default 0.15/0.15, POWER 3/0.15 | POWER width 3 | 0.15 | 3 | 5 (+1V8, +5V, GND), kept | none |
+| synthetic-StickHub-pw10 | 2 | Default 0.15/0.15, POWER 1/0.15 | POWER width 1 | 0.15 | 1 | 5 (+1V8, +5V, GND), stripped | none |
+| synthetic-StickHub-pw30 | 2 | Default 0.15/0.15, POWER 3/0.15 | POWER width 3 | 0.15 | 3 | 5 (+1V8, +5V, GND), stripped | none |
+| synthetic-complex_hierarchy-base | 2 | Default 0.4/0.3, power 0.6/0.3 |  | 0.3 | 0.6 | 168 (+12V, -VAA, /12Vext, /ampli_ht_horizontal/PIEZO_IN, and 46 more), stripped | none |
+| synthetic-complex_hierarchy-hv20 | 2 | Default 0.4/0.3, power 0.6/0.3, HV 0.4/0.3 | HV clearance 2 | 2 | 0.6 | 168 (+12V, -VAA, /12Vext, /ampli_ht_horizontal/PIEZO_IN, and 46 more), stripped | none |
+| synthetic-complex_hierarchy-pw10 | 2 | Default 0.4/0.3, power 0.6/0.3, POWER 1/0.3 | POWER width 1 | 0.3 | 1 | 168 (+12V, -VAA, /12Vext, /ampli_ht_horizontal/PIEZO_IN, and 46 more), stripped | none |
+| synthetic-complex_hierarchy-pw30 | 2 | Default 0.4/0.3, power 0.6/0.3, POWER 3/0.3 | POWER width 3 | 0.3 | 3 | 168 (+12V, -VAA, /12Vext, /ampli_ht_horizontal/PIEZO_IN, and 46 more), stripped | none |
+| synthetic-interf_u-base | 2 | Default 0.4/0.254, Power 0.5/0.254 |  | 0.254 | 0.5 | 1 (GND), stripped | none |
+| synthetic-interf_u-pw10 | 2 | Default 0.4/0.254, Power 0.5/0.254, POWER 1/0.254 | POWER width 1 | 0.254 | 1 | 1 (GND), stripped | none |
+| synthetic-interf_u-pw30 | 2 | Default 0.4/0.254, Power 0.5/0.254, POWER 3/0.254 | POWER width 3 | 0.254 | 3 | 1 (GND), stripped | none |
+| synthetic-pic_programmer-base | 2 | Default 0.5/0.25, POWER 0.8/0.28 |  | 0.28 | 0.8 | 1 (GND), stripped | none |
+| synthetic-pic_programmer-hv20 | 2 | Default 0.5/0.25, POWER 0.8/0.28, HV 0.5/0.25 | HV clearance 2 | 2 | 0.8 | 1 (GND), stripped | none |
+| synthetic-pic_programmer-pw10 | 2 | Default 0.5/0.25, POWER 1/0.28 | POWER width 1 | 0.28 | 1 | 1 (GND), stripped | none |
+| synthetic-pic_programmer-pw30 | 2 | Default 0.5/0.25, POWER 3/0.28 | POWER width 3 | 0.28 | 3 | 1 (GND), stripped | none |
+
+- synthetic-StickHub-base: control: the demo board and its rules unchanged (sha256 db314ccb436b237e9c53fdc7bb6f7182914f3ad4b2b90e7358d4b5343172ff86); no HV variant at 2, 8 mm: the most copper gap a two-pad net has is 0.225 mm
+- synthetic-StickHub-pours-base: control: the demo board and its rules unchanged (sha256 db314ccb436b237e9c53fdc7bb6f7182914f3ad4b2b90e7358d4b5343172ff86); no HV variant at 2, 8 mm: the most copper gap a two-pad net has is 0.225 mm
+- synthetic-StickHub-pours-pw10: POWER (1 mm) on +3.3V
+- synthetic-StickHub-pours-pw30: POWER (3 mm) on +3.3V
+- synthetic-StickHub-pw10: POWER (1 mm) on +5V
+- synthetic-StickHub-pw30: POWER (3 mm) on +5V
+- synthetic-complex_hierarchy-base: control: the demo board and its rules unchanged (sha256 7750a1964c4fc683272b100d8efed70461e543d5d22e7d54df5ccef3b0421a34); no HV variant at 8 mm: the most copper gap a two-pad net has is 4.713 mm
+- synthetic-complex_hierarchy-hv20: HV (2 mm) on /12Vext (pitch room 5 mm, copper gap 2 mm), /ampli_ht_horizontal/PIEZO_IN (pitch room 3.565 mm, copper gap 2 mm)
+- synthetic-complex_hierarchy-pw10: POWER (1 mm) on HT
+- synthetic-complex_hierarchy-pw30: POWER (3 mm) on HT
+- synthetic-interf_u-base: control: the demo board and its rules unchanged (sha256 ffc26d2ec84c4a2109b2912e6d1631e23f29e9712fd76db35cc11a634c7ce8c8); no HV variant at 2, 8 mm: the most copper gap a two-pad net has is 1.14 mm
+- synthetic-interf_u-pw10: POWER (1 mm) on VCC
+- synthetic-interf_u-pw30: POWER (3 mm) on VCC
+- synthetic-pic_programmer-base: control: the demo board and its rules unchanged (sha256 aba03b4359e8bf162fe00b27b0d3394f2141acfbd3d43d9cf8e05bf0845d9bd5); no HV variant at 8 mm: the most copper gap a two-pad net has is 3.4 mm
+- synthetic-pic_programmer-hv20: HV (2 mm) on Net-(C5-Pad1) (pitch room 5 mm, copper gap 3.4 mm), Net-(D1-A) (pitch room 5 mm, copper gap 2 mm)
+- synthetic-pic_programmer-pw10: POWER (1 mm) on GND, VCC
+- synthetic-pic_programmer-pw30: POWER (3 mm) on GND, VCC
+
+**hyperroute**
+
+| board | routed | % | change | time (s) | change | vias | track (mm) | new DRC violations |
+|---|---|---|---|---|---|---|---|---|
+| synthetic-StickHub-base | 222/226 | 98.2 |  | 1.6 |  | 50 | 520.4 | 0 |
+| synthetic-StickHub-pours-base | 100/128 | 78.1 |  | 0.5 |  | 38 | 287.7 | 0 |
+| synthetic-StickHub-pours-pw10 | 83/128 | 64.8 |  | 1.0 |  | 41 | 322.6 | 0 |
+| synthetic-StickHub-pours-pw30 | 83/128 | 64.8 |  | 0.7 |  | 36 | 259.7 | 0 |
+| synthetic-StickHub-pw10 | 214/226 | 94.7 |  | 4.2 |  | 45 | 535.8 | 0 |
+| synthetic-StickHub-pw30 | 188/226 | 83.2 |  | 1.8 |  | 43 | 435.7 | 0 |
+| synthetic-complex_hierarchy-base | 112/112 | 100.0 |  | 0.4 |  | 1 | 1172.7 | 0 |
+| synthetic-complex_hierarchy-hv20 | 112/112 | 100.0 |  | 0.6 |  | 1 | 1177.0 | 0 |
+| synthetic-complex_hierarchy-pw10 | 112/112 | 100.0 |  | 0.5 |  | 0 | 1275.8 | 0 |
+| synthetic-complex_hierarchy-pw30 | 112/112 | 100.0 |  | 1.1 |  | 8 | 1339.6 | 0 |
+| synthetic-interf_u-base | 198/200 | 99.0 |  | 3.5 |  | 86 | 4697.7 | 0 |
+| synthetic-interf_u-pw10 | 181/200 | 90.5 |  | 10.0 |  | 66 | 5094.7 | 0 |
+| synthetic-interf_u-pw30 | 175/200 | 87.5 |  | 32.6 |  | 104 | 5165.5 | 0 |
+| synthetic-pic_programmer-base | 125/125 | 100.0 |  | 1.0 |  | 4 | 1781.5 | 0 |
+| synthetic-pic_programmer-hv20 | 125/125 | 100.0 |  | 1.1 |  | 4 | 1782.9 | 0 |
+| synthetic-pic_programmer-pw10 | 125/125 | 100.0 |  | 1.1 |  | 0 | 1950.6 | 0 |
+| synthetic-pic_programmer-pw30 | 125/125 | 100.0 |  | 1.2 |  | 5 | 1818.8 | 0 |
+| **total** | **2392/2610** | 91.6 | | 63.1 | | | | 0 |
+
+| board | clearance disagreements | within tolerance | unresolved groups | DRC at limit |
+|---|---|---|---|---|
+| synthetic-StickHub-base | 0 | 0 | 0 | no |
+| synthetic-StickHub-pours-base | 0 | 0 | 0 | no |
+| synthetic-StickHub-pours-pw10 | 0 | 0 | 0 | no |
+| synthetic-StickHub-pours-pw30 | 0 | 0 | 0 | no |
+| synthetic-StickHub-pw10 | 0 | 0 | 0 | no |
+| synthetic-StickHub-pw30 | 0 | 0 | 0 | no |
+| synthetic-complex_hierarchy-base | 0 | 0 | 0 | no |
+| synthetic-complex_hierarchy-hv20 | 0 | 0 | 0 | no |
+| synthetic-complex_hierarchy-pw10 | 0 | 0 | 0 | no |
+| synthetic-complex_hierarchy-pw30 | 0 | 0 | 0 | no |
+| synthetic-interf_u-base | 0 | 0 | 0 | no |
+| synthetic-interf_u-pw10 | 0 | 0 | 0 | no |
+| synthetic-interf_u-pw30 | 0 | 0 | 0 | no |
+| synthetic-pic_programmer-base | 0 | 0 | 0 | no |
+| synthetic-pic_programmer-hv20 | 0 | 0 | 0 | no |
+| synthetic-pic_programmer-pw10 | 0 | 0 | 0 | no |
+| synthetic-pic_programmer-pw30 | 0 | 0 | 0 | no |
+
+Copper audit (final copper, report-only): *90°* and *acute* are degree-2 90° turns and acute (<85°) same-layer joints, *stubs* are loose track ends, *via-in-SMD* are vias whose hole centre lies inside a single-layer pad of their net, *width Δ* is neck-down / other width-change joints, and *close-run* is millimetres of track hugging a parallel foreign track while shifting opposite by min(w/4, clearance/2) stays clear.
+
+| board | vias | segments | track (mm) | 90° | acute | stubs | via-in-SMD | width Δ (neck/other) | close-run (mm) |
+|---|---|---|---|---|---|---|---|---|---|
+| synthetic-StickHub-base | 50 | 553 | 520.5 | 4 | 1 | 0 | 19 | 0/0 | 6.25 |
+| synthetic-StickHub-pours-base | 38 | 257 | 287.7 | 1 | 0 | 0 | 16 | 0/0 | 0.37 |
+| synthetic-StickHub-pours-pw10 | 41 | 274 | 322.6 | 2 | 2 | 0 | 16 | 0/0 | 2.22 |
+| synthetic-StickHub-pours-pw30 | 36 | 223 | 259.7 | 1 | 0 | 0 | 15 | 0/0 | 3.10 |
+| synthetic-StickHub-pw10 | 45 | 540 | 535.8 | 8 | 3 | 2 | 18 | 0/0 | 34.34 |
+| synthetic-StickHub-pw30 | 43 | 492 | 435.7 | 4 | 1 | 0 | 15 | 0/0 | 22.20 |
+| synthetic-complex_hierarchy-base | 1 | 289 | 1172.7 | 3 | 0 | 0 | 0 | 0/0 | 6.51 |
+| synthetic-complex_hierarchy-hv20 | 1 | 291 | 1177.0 | 3 | 0 | 0 | 0 | 0/0 | 6.51 |
+| synthetic-complex_hierarchy-pw10 | 0 | 291 | 1275.8 | 2 | 0 | 0 | 0 | 0/0 | 0.00 |
+| synthetic-complex_hierarchy-pw30 | 8 | 320 | 1339.6 | 1 | 0 | 0 | 0 | 0/0 | 13.65 |
+| synthetic-interf_u-base | 86 | 1048 | 4697.7 | 11 | 0 | 0 | 0 | 0/0 | 7.83 |
+| synthetic-interf_u-pw10 | 66 | 1060 | 5094.7 | 5 | 1 | 0 | 0 | 0/0 | 12.12 |
+| synthetic-interf_u-pw30 | 104 | 1176 | 5165.5 | 5 | 3 | 0 | 0 | 0/0 | 28.89 |
+| synthetic-pic_programmer-base | 4 | 334 | 1781.5 | 0 | 0 | 0 | 0 | 0/0 | 0.00 |
+| synthetic-pic_programmer-hv20 | 4 | 336 | 1782.9 | 0 | 0 | 0 | 0 | 0/0 | 0.00 |
+| synthetic-pic_programmer-pw10 | 0 | 358 | 1950.6 | 0 | 0 | 0 | 0 | 0/0 | 0.00 |
+| synthetic-pic_programmer-pw30 | 5 | 370 | 1818.8 | 1 | 1 | 0 | 0 | 0/0 | 2.02 |
+
+Phase profile: each cell is the phase's wall time in seconds and its share of the run's A* expansions; *parallel* is the share of negotiation's expansions that ran in batches of several nets (the same for any thread count).
+
+| board | router (s) | setup | negotiation | endgame | second chance | repair | cleanup | other | parallel |
+|---|---|---|---|---|---|---|---|---|---|
+| synthetic-StickHub-base | 1.4 | 0.1 (0%) | 0.6 (49%) | 0.0 (0%) | 0.1 (8%) | 0.4 (33%) | 0.2 (9%) | 0.0 (0%) | 137% |
+| synthetic-StickHub-pours-base | 0.3 | 0.1 (0%) | 0.1 (77%) | 0.0 (0%) | 0.1 (3%) | 0.0 (0%) | 0.1 (21%) | 0.0 (0%) | 120% |
+| synthetic-StickHub-pours-pw10 | 0.8 | 0.2 (0%) | 0.4 (74%) | 0.0 (0%) | 0.2 (9%) | 0.0 (0%) | 0.1 (18%) | 0.0 (0%) | 89% |
+| synthetic-StickHub-pours-pw30 | 0.5 | 0.3 (0%) | 0.1 (75%) | 0.0 (0%) | 0.1 (3%) | 0.0 (0%) | 0.1 (22%) | 0.0 (0%) | 93% |
+| synthetic-StickHub-pw10 | 4.1 | 0.1 (0%) | 1.1 (38%) | 0.0 (0%) | 0.3 (10%) | 2.2 (48%) | 0.3 (4%) | 0.0 (0%) | 221% |
+| synthetic-StickHub-pw30 | 1.6 | 0.3 (0%) | 0.5 (46%) | 0.0 (0%) | 0.1 (9%) | 0.6 (37%) | 0.1 (9%) | 0.0 (0%) | 174% |
+| synthetic-complex_hierarchy-base | 0.3 | 0.1 (0%) | 0.1 (80%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.0 (20%) | 0.0 (0%) | 96% |
+| synthetic-complex_hierarchy-hv20 | 0.4 | 0.2 (0%) | 0.1 (80%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (20%) | 0.0 (0%) | 96% |
+| synthetic-complex_hierarchy-pw10 | 0.4 | 0.1 (0%) | 0.2 (85%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (15%) | 0.0 (0%) | 85% |
+| synthetic-complex_hierarchy-pw30 | 0.9 | 0.1 (0%) | 0.6 (78%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.2 (22%) | 0.0 (0%) | 87% |
+| synthetic-interf_u-base | 3.4 | 0.1 (0%) | 1.3 (54%) | 0.3 (6%) | 0.5 (15%) | 0.8 (13%) | 0.4 (12%) | 0.0 (0%) | 167% |
+| synthetic-interf_u-pw10 | 9.8 | 0.1 (0%) | 3.2 (54%) | 0.5 (4%) | 1.3 (9%) | 3.9 (23%) | 0.8 (9%) | 0.0 (0%) | 170% |
+| synthetic-interf_u-pw30 | 32.4 | 0.1 (0%) | 5.5 (55%) | 0.7 (4%) | 11.7 (19%) | 13.3 (14%) | 1.1 (8%) | 0.0 (0%) | 167% |
+| synthetic-pic_programmer-base | 0.8 | 0.2 (0%) | 0.4 (85%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (15%) | 0.0 (0%) | 69% |
+| synthetic-pic_programmer-hv20 | 0.9 | 0.4 (0%) | 0.4 (85%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (15%) | 0.0 (0%) | 69% |
+| synthetic-pic_programmer-pw10 | 0.9 | 0.2 (0%) | 0.6 (87%) | 0.0 (0%) | 0.0 (0%) | 0.0 (0%) | 0.1 (13%) | 0.0 (0%) | 62% |
+| synthetic-pic_programmer-pw30 | 1.1 | 0.3 (0%) | 0.6 (82%) | 0.0 (1%) | 0.0 (0%) | 0.0 (0%) | 0.2 (17%) | 0.0 (0%) | 63% |
+
+Round trip: KiCad's DSN export, the router (process wall time), the session import and KiCad's DRC of the routed board, in seconds; *outside* is the share of that end-to-end run spent in KiCad.
+
+| board | export | route | import | DRC | outside |
+|---|---|---|---|---|---|
+| synthetic-StickHub-base | 0.39 | 1.57 | 0.07 | 2.00 | 61% |
+| synthetic-StickHub-pours-base | 0.41 | 0.53 | 0.09 | 2.69 | 86% |
+| synthetic-StickHub-pours-pw10 | 0.51 | 1.03 | 0.08 | 2.03 | 72% |
+| synthetic-StickHub-pours-pw30 | 0.43 | 0.67 | 0.07 | 2.31 | 81% |
+| synthetic-StickHub-pw10 | 0.36 | 4.21 | 0.06 | 1.87 | 35% |
+| synthetic-StickHub-pw30 | 0.36 | 1.75 | 0.07 | 1.83 | 56% |
+| synthetic-complex_hierarchy-base | 0.30 | 0.44 | 0.04 | 1.72 | 82% |
+| synthetic-complex_hierarchy-hv20 | 0.32 | 0.56 | 0.04 | 1.82 | 80% |
+| synthetic-complex_hierarchy-pw10 | 0.39 | 0.52 | 0.05 | 2.01 | 82% |
+| synthetic-complex_hierarchy-pw30 | 0.37 | 1.14 | 0.06 | 1.84 | 67% |
+| synthetic-interf_u-base | 0.31 | 3.55 | 0.05 | 1.81 | 38% |
+| synthetic-interf_u-pw10 | 0.29 | 10.04 | 0.05 | 2.03 | 19% |
+| synthetic-interf_u-pw30 | 0.29 | 32.58 | 0.05 | 1.78 | 6% |
+| synthetic-pic_programmer-base | 0.48 | 1.03 | 0.06 | 1.87 | 70% |
+| synthetic-pic_programmer-hv20 | 0.40 | 1.09 | 0.05 | 1.75 | 67% |
+| synthetic-pic_programmer-pw10 | 0.43 | 1.12 | 0.05 | 1.73 | 66% |
+| synthetic-pic_programmer-pw30 | 0.39 | 1.25 | 0.07 | 1.84 | 65% |
+
+## Live comparison on 21 December 2026
+
+[Item 112](../bench/sweeps/2026-12-21_item112-29boards/README.md) used KiCad 10.0.9 and HyperRoute `3c36f6e2`.
+PC in use (functional/count verification only, zero wall-clock speed claims).
+
+| board | clearance disagreements | within tolerance | unresolved groups | DRC at limit |
+|---|---|---|---|---|
+| ecc83-pp | 0 | 0 | 0 | no |
+| interf_u | 0 | 0 | 0 | no |
+| pic_programmer | 0 | 0 | 0 | no |
+| StickHub | 0 | 0 | 0 | no |
+| multichannel | 0 | 0 | 0 | no |
+| complex_hierarchy | 0 | 0 | 0 | no |
+| coldfire | 0 | 0 | 0 | no |
+| video | 0 | 0 | 0 | no |
+| cap_chain | 0 | 0 | 0 | no |
+| esp_prog | 0 | 0 | 0 | no |
+| fb_t2q_fresh | 0 | 0 | 0 | no |
+| fb_t2q_human | 0 | 0 | 0 | no |
+| fb_t2q_pairs | 0 | 0 | 0 | no |
+| fb_t2q_pairs2 | 0 | 0 | 0 | no |
+| flat_hierarchy | 0 | 0 | 0 | no |
+| glasgow_revC | 0 | 0 | 0 | no |
+| haasoscope_pro_max_test | 0 | 0 | 0 | no |
+| lvds_converter_dualclk | 0 | 0 | 0 | no |
+| orangecrab_ext_pll | 0 | 0 | 0 | no |
+| qfn_csi_underpad_diff | 0 | 0 | 0 | no |
+| qfn_diffpair_escape | 0 | 0 | 0 | no |
+| qfn_interior_pads | 0 | 0 | 0 | no |
+| qfn_underpad_coupling | 0 | 0 | 0 | no |
+| rp2350_fpga_eensy_prePlane | 0 | 0 | 0 | no |
+| sonde_u | 0 | 0 | 0 | no |
+| splitflap_driver | 0 | 0 | 0 | no |
+| tigard | 0 | 0 | 0 | no |
+| ulx3s | 0 | 0 | 0 | no |
+| watchy | 0 | 0 | 0 | no |
+
+Designer parity (item 112). Each pair gives the original first and the result second.
+Widths are the minimum, median and maximum across segments and arcs in mm.
+Wide and inner are shares of track length. Wide means at least 0.4 mm.
+Narrower counts nets with a lower median width among named nets with track on both boards.
+The via ratio divides result vias by original vias. Connection counts can differ.
+A dash means the measurement or its denominator is absent.
+
+| board | original widths | result widths | wide | inner | narrower / common | vias | via ratio |
+|---|---|---|---|---|---|---|---|
+| ecc83-pp | 0.8 / 0.8 / 0.8 | 0.8 / 0.8 / 0.8 | 100.00% / 100.00% | 0.00% / 0.00% | 0 / 8 | 0 / 0 | - |
+| interf_u | 0.3 / 0.4318 / 0.5588 | 0.4 / 0.4 / 0.5 | 98.94% / 100.00% | 0.00% / 0.00% | 108 / 109 | 84 / 86 | 1.024 |
+| pic_programmer | 0.35 / 0.5 / 0.8 | 0.5 / 0.5 / 0.8 | 99.41% / 100.00% | 0.00% / 0.00% | 0 / 33 | 6 / 4 | 0.667 |
+| StickHub | 0.15 / 0.15 / 0.6 | 0.15 / 0.15 / 0.15 | 25.74% / 0.00% | 0.00% / 0.00% | 8 / 45 | 87 / 50 | 0.575 |
+| multichannel | 0.5 / 0.5 / 1.5 | 0.2 / 0.2 / 0.2 | 100.00% / 0.00% | 0.00% / 0.00% | 21 / 21 | 19 / 38 | 2.000 |
+| complex_hierarchy | 0.4 / 0.4318 / 0.6096 | 0.4 / 0.4 / 0.6 | 100.00% / 100.00% | 0.00% / 0.00% | 36 / 49 | 0 / 1 | - |
+| coldfire | 0.2 / 0.254 / 1.524 | 0.2 / 0.2 / 0.4 | 11.65% / 16.38% | 34.26% / 44.04% | 194 / 209 | 253 / 359 | 1.419 |
+| video | 0.2 / 0.2 / 0.23 | 0.2 / 0.2 / 0.25 | 0.00% / 0.00% | 9.47% / 48.27% | 0 / 365 | 808 / 927 | 1.147 |
+| cap_chain | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 0.00% | - / 0 | 0 / 0 | - |
+| esp_prog | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 0.00% | - / 0 | 0 / 14 | - |
+| fb_t2q_fresh | 0.1 / 0.127 / 0.127 | 0.1143 / 0.1143 / 0.254 | 0.00% / 0.00% | 0.00% / 0.00% | 35 / 36 | 9 / 124 | 13.778 |
+| fb_t2q_human | 0.1016 / 0.1143 / 0.3048 | 0.1143 / 0.1143 / 0.254 | 0.00% / 0.00% | 0.00% / 0.00% | 1 / 40 | 119 / 115 | 0.966 |
+| fb_t2q_pairs | 0.1 / 0.127 / 0.127 | 0.1143 / 0.1143 / 0.254 | 0.00% / 0.00% | 0.00% / 0.00% | 35 / 36 | 9 / 124 | 13.778 |
+| fb_t2q_pairs2 | 0.1 / 0.127 / 0.127 | 0.1143 / 0.1143 / 0.254 | 0.00% / 0.00% | 0.00% / 0.00% | 33 / 34 | 11 / 103 | 9.364 |
+| flat_hierarchy | - | 0.2 / 0.2 / 0.5 | - / 29.83% | - / 0.00% | - / 0 | 0 / 2 | - |
+| glasgow_revC | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 34.16% | - / 0 | 0 / 279 | - |
+| haasoscope_pro_max_test | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 68.04% | - / 0 | 4 / 173 | 43.250 |
+| lvds_converter_dualclk | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 0.00% | - / 0 | 0 / 17 | - |
+| orangecrab_ext_pll | 0.1 / 0.1 / 0.1 | 0.2 / 0.2 / 0.2 | 0.00% / 0.00% | 65.79% / 45.35% | 0 / 61 | 136 / 146 | 1.074 |
+| qfn_csi_underpad_diff | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 64.37% | - / 0 | 0 / 3 | - |
+| qfn_diffpair_escape | 0.127 / 0.127 / 0.127 | 0.2 / 0.2 / 0.2 | 0.00% / 0.00% | 0.00% / 0.00% | 0 / 1 | 0 / 0 | - |
+| qfn_interior_pads | 0.127 / 0.127 / 0.127 | 0.2 / 0.2 / 0.2 | 0.00% / 0.00% | 0.00% / 0.00% | 0 / 1 | 0 / 0 | - |
+| qfn_underpad_coupling | 0.2 / 0.2 / 0.2 | - | 0.00% / - | 0.00% / - | - / 0 | 0 / 0 | - |
+| rp2350_fpga_eensy_prePlane | 0.0762 / 0.09 / 0.1 | 0.2 / 0.2 / 0.2 | 0.00% / 0.00% | 43.02% / 56.09% | 0 / 45 | 70 / 78 | 1.114 |
+| sonde_u | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 0.00% | - / 0 | 0 / 3 | - |
+| splitflap_driver | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 0.00% | - / 0 | 0 / 96 | - |
+| tigard | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 40.57% | - / 0 | 0 / 110 | - |
+| ulx3s | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 39.23% | - / 0 | 0 / 264 | - |
+| watchy | - | 0.2 / 0.2 / 0.2 | - / 0.00% | - / 28.93% | - / 0 | 0 / 73 | - |

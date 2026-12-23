@@ -101,8 +101,20 @@ struct PageUsage {
 // Windows private commit high-water mark for the current process, at the time of the query.
 std::optional<std::size_t> process_peak_private_bytes();
 
-// Maximum resident bytes since process start. A failed query has no value.
+// Maximum resident bytes of this process since it started. A failed query has no value.
 std::optional<std::uint64_t> process_peak_working_set_bytes() noexcept;
+
+// For tests: process_peak_working_set_bytes() fails on this thread while the object exists.
+class ScopedPeakQueryFailure {
+public:
+    ScopedPeakQueryFailure() noexcept;
+    ~ScopedPeakQueryFailure();
+    ScopedPeakQueryFailure(const ScopedPeakQueryFailure&) = delete;
+    ScopedPeakQueryFailure& operator=(const ScopedPeakQueryFailure&) = delete;
+
+private:
+    bool prev_;
+};
 
 // Best-effort snapshot of system physical memory, commit counters and process private bytes.
 SystemMemorySnapshot sample_system_memory();

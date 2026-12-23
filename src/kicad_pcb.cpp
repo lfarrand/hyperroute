@@ -5,10 +5,12 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <charconv>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <fstream>
+#include <iterator>
 #include <limits>
 #include <map>
 #include <queue>
@@ -203,7 +205,18 @@ class KiCadSExprReader {
 public:
     explicit KiCadSExprReader(std::string_view text) : text_(text) {}
 
+    void reject_nul() const {
+        if (const std::size_t nul = text_.find('\0'); nul != std::string_view::npos) {
+            int ln = 1;
+            for (std::size_t i = 0; i < nul; ++i) {
+                if (text_[i] == '\n') ++ln;
+            }
+            throw ParseError("unexpected NUL byte in KiCad S-expression", ln);
+        }
+    }
+
     KiCadSExpr read_one() {
+        reject_nul();
         skip_ws_and_comments();
         if (pos_ >= text_.size()) throw ParseError("empty KiCad S-expression input", line_);
         if (text_[pos_] != '(') throw ParseError("expected '(' at start of KiCad S-expression", line_);
@@ -214,6 +227,7 @@ public:
     }
 
     std::vector<KiCadSExpr> read_many() {
+        reject_nul();
         std::vector<KiCadSExpr> out;
         for (;;) {
             skip_ws_and_comments();
@@ -627,6 +641,11 @@ KiCadLayerKind layer_kind_from_raw(std::string_view raw_type) {
     return KiCadLayerKind::User;
 }
 
+bool is_copper_layer_wildcard(std::string_view name) {
+    return name == "F&B.Cu" || name.find('*') != std::string_view::npos ||
+           name.find('?') != std::string_view::npos;
+}
+
 std::vector<std::string> expand_pad_copper_layers(const KiCadSExpr* layers_node,
                                                   const std::vector<std::string>& board_copper) {
     std::vector<std::string> out;
@@ -696,6 +715,105 @@ bool node_has_flag(const KiCadSExpr& node, std::string_view key) {
     }
     return false;
 }
+
+// Read (tenting front back) or (tenting (front yes) (back none)). A face without a yes or no
+// value keeps its state.
+void read_via_faces(const KiCadSExpr& node, ViaFeature& front, ViaFeature& back) {
+    for (std::size_t i = 1; i < node.size(); ++i) {
+        const KiCadSExpr& face = node.items[i];
+        bool on = true;
+        if (face.is_list && (face.size() < 2 || face.items[1].is_list || !parse_yes_no(face.items[1].atom, on)))
+            continue;
+        const std::string& name = face.is_list ? face.head() : face.atom;
+        if (name == "front") front = on ? ViaFeature::Yes : ViaFeature::No;
+        else if (name == "back") back = on ? ViaFeature::Yes : ViaFeature::No;
+    }
+}
+
+void read_via_flag(const KiCadSExpr& node, ViaFeature& flag) {
+    bool on = true;
+    if (node.size() >= 2 && (node.items[1].is_list || !parse_yes_no(node.items[1].atom, on))) return;
+    flag = on ? ViaFeature::Yes : ViaFeature::No;
+}
+
+ViaProtection read_via_protection(const KiCadSExpr& item, const std::string& text, std::string& raw) {
+    ViaProtection p;
+    for (std::size_t i = 1; i < item.size(); ++i) {
+        const KiCadSExpr& node = item.items[i];
+        if (!node.is_list) continue;
+        const std::string& key = node.head();
+        if (key == "tenting") read_via_faces(node, p.tent_front, p.tent_back);
+        else if (key == "covering") read_via_faces(node, p.cover_front, p.cover_back);
+        else if (key == "plugging") read_via_faces(node, p.plug_front, p.plug_back);
+        else if (key == "capping") read_via_flag(node, p.capped);
+        else if (key == "filling") read_via_flag(node, p.filled);
+        else continue;
+        if (node.byte_end > node.byte_start && node.byte_end <= text.size()) {
+            if (!raw.empty()) raw += ' ';
+            raw += text.substr(node.byte_start, node.byte_end - node.byte_start);
+        }
+    }
+    return p;
+}
+
+// First file version in which a via can take covering, plugging, capping and filling from the
+// board. KiCad 10 reads an older via without these fields as "no".
+constexpr int kViaCoveringVersion = 20250228;
+
+void read_board_via_defaults(const KiCadSExpr& setup, int version, ViaProtection& d) {
+    const auto faces = [&](std::string_view key, ViaFeature& front, ViaFeature& back) {
+        const KiCadSExpr* node = setup.find(key);
+        if (!node) return;
+        front = back = ViaFeature::No;
+        read_via_faces(*node, front, back);
+    };
+    faces("tenting", d.tent_front, d.tent_back);
+    if (version >= kViaCoveringVersion) {
+        faces("covering", d.cover_front, d.cover_back);
+        faces("plugging", d.plug_front, d.plug_back);
+        if (const auto* node = setup.find("capping")) read_via_flag(*node, d.capped);
+        if (const auto* node = setup.find("filling")) read_via_flag(*node, d.filled);
+    }
+    // The KiCad 8 plot option wins over (tenting ...).
+    if (const auto* plot = setup.find("pcbplotparams"); plot && node_has_flag(*plot, "viasonmask"))
+        d.tent_front = d.tent_back = ViaFeature::No;
+}
+
+// Finds a via by net, place and layer pair. A DSN export can move a coordinate by 0.5 um and the
+// session rounds it again, so the tolerance is 1 um. The 1 um cell makes a 3x3 probe exact.
+class ViaPlaceIndex {
+public:
+    void add(const KiCadVia& via) {
+        if (std::isfinite(via.position_um.x) && std::isfinite(via.position_um.y))
+            cells_[key(via, 0, 0)].push_back(&via);
+    }
+    const KiCadVia* find(const KiCadVia& via) const {
+        if (cells_.empty() || !std::isfinite(via.position_um.x) || !std::isfinite(via.position_um.y)) return nullptr;
+        for (int dx = -1; dx <= 1; ++dx) {
+            for (int dy = -1; dy <= 1; ++dy) {
+                const auto it = cells_.find(key(via, dx, dy));
+                if (it == cells_.end()) continue;
+                for (const KiCadVia* c : it->second)
+                    if (same_place(*c, via)) return c;
+            }
+        }
+        return nullptr;
+    }
+
+private:
+    using Key = std::tuple<std::string, double, double>;
+    static Key key(const KiCadVia& via, int dx, int dy) {
+        return {via.net_name, std::floor(via.position_um.x) + dx, std::floor(via.position_um.y) + dy};
+    }
+    static bool same_place(const KiCadVia& a, const KiCadVia& b) {
+        constexpr double kTolUm = 1.0;
+        return std::abs(a.position_um.x - b.position_um.x) <= kTolUm &&
+               std::abs(a.position_um.y - b.position_um.y) <= kTolUm &&
+               ((a.start_layer == b.start_layer && a.end_layer == b.end_layer) ||
+                (a.start_layer == b.end_layer && a.end_layer == b.start_layer));
+    }
+    std::map<Key, std::vector<const KiCadVia*>> cells_;
+};
 
 bool node_is_locked(const KiCadSExpr& node) {
     return node_has_flag(node, "locked");
@@ -811,8 +929,23 @@ std::string format_via_sexpr(const KiCadVia& via, std::size_t emit_index, const 
        << quote_kicad_string(via.end_layer) << ")" << nl;
     if (via.remove_unused_layers) os << ind2 << "(remove_unused_layers yes)" << nl;
     if (via.keep_end_layers) os << ind2 << "(keep_end_layers yes)" << nl;
-    if (via.filled) os << ind2 << "(filling yes)" << nl;
-    if (via.capped) os << ind2 << "(capping yes)" << nl;
+    if (!via.protection_raw.empty()) {
+        os << ind2 << via.protection_raw << nl;
+    } else {
+        const ViaProtection& p = via.protection;
+        const auto word = [](ViaFeature f) {
+            return f == ViaFeature::Yes ? "yes" : f == ViaFeature::No ? "no" : "none";
+        };
+        const auto faces = [&](const char* key, ViaFeature front, ViaFeature back) {
+            if (front == ViaFeature::FromBoard && back == ViaFeature::FromBoard) return;
+            os << ind2 << "(" << key << " (front " << word(front) << ") (back " << word(back) << "))" << nl;
+        };
+        faces("tenting", p.tent_front, p.tent_back);
+        faces("covering", p.cover_front, p.cover_back);
+        faces("plugging", p.plug_front, p.plug_back);
+        if (p.capped != ViaFeature::FromBoard) os << ind2 << "(capping " << word(p.capped) << ")" << nl;
+        if (p.filled != ViaFeature::FromBoard) os << ind2 << "(filling " << word(p.filled) << ")" << nl;
+    }
     if (!via.backdrill_start_layer.empty() && !via.backdrill_end_layer.empty()) {
         os << ind2 << "(backdrill";
         if (via.backdrill_size_um > 0.0) os << " (size " << format_mm(via.backdrill_size_um) << ")";
@@ -1423,6 +1556,61 @@ ArcGeometry arc_geometry(const KiCadArc& arc) {
 }
 }  // namespace
 
+Vec2 KiCadArc::point_at(double fraction) const {
+    return arc_geometry(*this).point_at(*this, fraction);
+}
+
+double KiCadArc::edge_intersections(Vec2 a, Vec2 b, std::vector<double>& fractions, Vec2* closest) const {
+    const auto g = arc_geometry(*this);
+    const Vec2 edge = b - a;
+    const double len = norm(edge);
+    double gap = dist_point_segment(start_um, a, b);
+    if (closest) *closest = start_um;
+    auto consider = [&](Vec2 pt) {
+        const double distance = dist_point_segment(pt, a, b);
+        if (distance < gap) {
+            gap = distance;
+            if (closest) *closest = pt;
+        }
+    };
+    consider(end_um);
+    consider(g.point_at(*this, g.nearest_fraction(*this, a)));
+    if (len == 0) return gap;
+    consider(g.point_at(*this, g.nearest_fraction(*this, b)));
+    if (g.radius == 0) {
+        const Vec2 d = end_um - start_um;
+        const double det = cross(d, edge);
+        if (det != 0 && segments_intersect(start_um, end_um, a, b)) {
+            const double t = std::clamp(cross(a - start_um, edge) / det, 0.0, 1.0);
+            fractions.push_back(t);
+            if (closest) *closest = g.point_at(*this, t);
+            return 0;
+        }
+        return gap;
+    }
+    const Vec2 unit = edge * (1.0 / len);
+    const Vec2 center = start_um + g.offset;
+    const double along = dot(center - a, unit);
+    const double h = std::abs(cross(center - a, unit));
+    // An interior minimum lies on a normal to the edge or at an intersection.
+    if (along >= 0 && along <= len)
+        consider(g.point_at(*this, g.nearest_fraction(*this, a + unit * along)));
+    if (h <= g.radius) {
+        const double dx = std::sqrt((g.radius - h) * (g.radius + h));
+        for (double x : {along - dx, along + dx}) {
+            if (x < -kZeroGap || x > len + kZeroGap) continue;
+            const Vec2 pt = a + unit * x;
+            const double t = g.nearest_fraction(*this, pt);
+            if (norm(g.point_at(*this, t) - pt) <= kZeroGap) {
+                fractions.push_back(t);
+                if (closest) *closest = pt;
+                gap = 0;
+            }
+        }
+    }
+    return gap;
+}
+
 double KiCadArc::length_um() const {
     const auto g = arc_geometry(*this);
     return g.radius > 0.0 ? g.radius * std::abs(g.sweep) : KiCadSegment::length_um();
@@ -1452,13 +1640,9 @@ std::vector<KiCadSegment> arc_chords(const KiCadArc& arc, double from, double to
     chord.start_um = g.point_at(arc, from);
     chord.end_um = g.point_at(arc, to);
     if (g.radius == 0.0) return {chord};
-    // Limit the number of chords for large radii. Use the actual sagitta if it exceeds 0.5 um.
-    const double step = 4.0 * std::asin(std::sqrt(std::min(1.0, 0.25 / g.radius)));
     const double sweep = g.sweep * (to - from);
-    const int count = static_cast<int>(std::clamp(std::ceil(std::abs(sweep) / step), 2.0, 4096.0));
-    const double s = std::sin(sweep / (4.0 * count));
-    const double sagitta = 2.0 * g.radius * s * s;
-    if (enclose_copper) chord.width_um += 2.0 * sagitta;
+    const int count = arc_chord_count(g.radius, sweep, kArcChordErrorUm, 2);
+    if (enclose_copper) chord.width_um += 2.0 * arc_chord_error(g.radius, sweep, count);
     std::vector<KiCadSegment> out;
     out.reserve(count);
     for (int i = 1; i <= count; ++i) {
@@ -1474,6 +1658,47 @@ std::vector<KiCadSegment> KiCadArc::chords(bool enclose_copper) const {
     return arc_chords(*this, 0.0, 1.0, enclose_copper);
 }
 
+void append_rounded_rect_shapes(Vec2 center, Vec2 size_um, double radius_um, double rotation_deg,
+                                std::vector<Shape>& out) {
+    const double hx = size_um.x / 2;
+    const double x = std::max(0.0, hx - radius_um);
+    const double y = std::max(0.0, size_um.y / 2 - radius_um);
+    auto world = [&](double px, double py) { return center + kicad_rotate_point({px, py}, rotation_deg); };
+    // Two capsules make the round corners. The rectangle fills the space between them.
+    out.push_back(Shape::capsule(world(-x, y), world(x, y), radius_um));
+    if (y <= kZeroGap) return;
+    out.push_back(Shape::capsule(world(-x, -y), world(x, -y), radius_um));
+    out.push_back(Shape::polygon({world(-hx, -y), world(hx, -y), world(hx, y), world(-hx, y)}));
+}
+
+std::vector<KiCadSegment> graphic_stroke_chords(const KiCadSExpr& graphic, double stroke_um) {
+    const bool circle = graphic.head() == "gr_circle";
+    const auto* a = graphic.find(circle ? "center" : "start");
+    const auto* m = graphic.find(circle ? "end" : "mid");
+    const auto* b = graphic.find("end");
+    if (!a || !m || !b || a->size() < 3 || m->size() < 3 || b->size() < 3) return {};
+    auto point = [](const KiCadSExpr& n) { return Vec2{n.number_at(1) * 1000.0, n.number_at(2) * 1000.0}; };
+    KiCadArc arc;
+    arc.width_um = stroke_um;
+    arc.start_um = point(*a);
+    arc.mid_um = point(*m);
+    arc.end_um = point(*b);
+    if (!circle) return arc.chords(true);
+    // Three points cannot give a full circle. Use two halves with common ends.
+    const Vec2 center = point(*a);
+    const Vec2 r = point(*b) - center;
+    const Vec2 up{-r.y, r.x};
+    arc.start_um = center + r;
+    arc.mid_um = center + up;
+    arc.end_um = center - r;
+    auto out = arc.chords(true);
+    std::swap(arc.start_um, arc.end_um);
+    arc.mid_um = center - up;
+    const auto half = arc.chords(true);
+    out.insert(out.end(), half.begin(), half.end());
+    return out;
+}
+
 bool KiCadVia::spans_layer(std::string_view layer) const {
     return std::find(span_layers.begin(), span_layers.end(), layer) != span_layers.end();
 }
@@ -1482,11 +1707,65 @@ bool KiCadVia::spans_layer(std::string_view layer) const {
 // KiCadPcb queries & lossless reader / writer
 // ---------------------------------------------------------------------------
 
+namespace {
+
+// Match KiCad's copper stack order: F.Cu, inner copper ordered by declared
+// KiCad layer ID (with canonical In1.Cu..InN.Cu name as tie-breaker), B.Cu.
+std::tuple<int, int, int> copper_layer_rank(const KiCadLayer& layer) {
+    const std::string_view name = layer.canonical_name;
+    if (name == "F.Cu") return {0, 0, 0};
+    if (name == "B.Cu") return {2, 0, 0};
+    int name_rank = std::numeric_limits<int>::max();
+    if (name.size() > 5 && name.starts_with("In") && name.ends_with(".Cu")) {
+        const std::string_view num = name.substr(2, name.size() - 5);
+        int n = 0;
+        const auto* end = num.data() + num.size();
+        const auto [ptr, ec] = std::from_chars(num.data(), end, n);
+        if (ec == std::errc{} && ptr == end && n >= 0) name_rank = n;
+    }
+    const int id_rank = layer.id >= 0 ? layer.id : std::numeric_limits<int>::max();
+    return {1, id_rank, name_rank};
+}
+
+}  // namespace
+
 const KiCadLayer* KiCadPcb::find_layer(std::string_view canonical_name) const {
     for (const auto& l : layers) {
         if (l.canonical_name == canonical_name) return &l;
     }
     return nullptr;
+}
+
+std::string KiCadPcb::canonical_copper_layer(int index, const std::string& name) const {
+    // A DSN display name can equal another layer's canonical name.
+    // Native records pass index -1 and always prefer canonical names.
+    const KiCadLayer* canonical = nullptr;
+    const KiCadLayer* exported = nullptr;
+    const KiCadLayer* alias = nullptr;
+    const KiCadLayer* position = nullptr;
+    for (const auto& layer : layers) {
+        if (!layer.is_copper) continue;
+        const bool at_index = index >= 0 && layer.copper_order == index;
+        if (at_index) position = &layer;
+        const bool is_canonical = !name.empty() && layer.canonical_name == name;
+        const bool is_alias = !name.empty() && layer.user_name == name;
+        if (at_index && (is_alias || is_canonical)) return layer.canonical_name;
+        if (is_canonical) canonical = &layer;
+        if (is_alias && !alias) alias = &layer;
+        if (!name.empty()) {
+            const std::string& dsn_name = layer.user_name.empty() ? layer.canonical_name : layer.user_name;
+            if (dsn_name == name && !exported) exported = &layer;
+        }
+    }
+    if (index < 0) {
+        if (canonical) return canonical->canonical_name;
+        if (alias) return alias->canonical_name;
+        return name;
+    }
+    if (exported) return exported->canonical_name;
+    if (canonical) return canonical->canonical_name;
+    if (position) return position->canonical_name;
+    return name;
 }
 
 const KiCadLayer* KiCadPcb::find_layer_by_id(int id) const {
@@ -1497,10 +1776,20 @@ const KiCadLayer* KiCadPcb::find_layer_by_id(int id) const {
 }
 
 std::vector<std::string> KiCadPcb::copper_layer_names() const {
-    std::vector<std::string> out;
+    std::vector<const KiCadLayer*> copper;
     for (const auto& l : layers) {
-        if (l.is_copper) out.push_back(l.canonical_name);
+        if (l.is_copper) copper.push_back(&l);
     }
+    std::stable_sort(copper.begin(), copper.end(), [](const KiCadLayer* a, const KiCadLayer* b) {
+        const bool a_has = a->copper_order >= 0;
+        const bool b_has = b->copper_order >= 0;
+        if (a_has != b_has) return a_has;
+        if (a_has && a->copper_order != b->copper_order) return a->copper_order < b->copper_order;
+        return copper_layer_rank(*a) < copper_layer_rank(*b);
+    });
+    std::vector<std::string> out;
+    out.reserve(copper.size());
+    for (const auto* l : copper) out.push_back(l->canonical_name);
     return out;
 }
 
@@ -1606,7 +1895,61 @@ std::vector<const KiCadFilledPolygon*> KiCadPcb::filled_polygons_on_layer(
     return out;
 }
 
-KiCadPcb read_kicad_pcb(std::string_view text) {
+namespace {
+
+int board_version(const KiCadSExpr& field) {
+    if (field.size() != 2 || field.items[1].is_list || field.items[1].quoted) {
+        throw ParseError("invalid board version", field.line);
+    }
+    const auto& text = field.items[1].atom;
+    int version = 0;
+    const auto end = text.data() + text.size();
+    const auto result = std::from_chars(text.data(), end, version);
+    if (result.ptr != end || result.ec == std::errc::invalid_argument || version < 0) {
+        throw ParseError("invalid board version '" + text + "'", field.line);
+    }
+    if (result.ec == std::errc{} && version == kKiCad1099NightlyBoardVersion) {
+        throw ParseError(
+            "unsupported board version " + text + " (KiCad 10.99 nightly or 11.0.0-rc1; maximum " +
+            std::to_string(kMaxSupportedKiCadPcbVersion) +
+            "); convert the file with kicad-cli pcb downgrade",
+            field.line);
+    }
+    if (result.ec == std::errc::result_out_of_range || version > kMaxSupportedKiCadPcbVersion) {
+        throw ParseError(
+            "unsupported board version " + text + " (maximum " +
+            std::to_string(kMaxSupportedKiCadPcbVersion) +
+            "); convert the file with kicad-cli pcb downgrade",
+            field.line);
+    }
+    return version;
+}
+
+// These are board records, including records that the writer preserves verbatim.
+// A nested property or metadata field is not a new board record.
+void check_board_records(const KiCadSExpr& root, UnknownBoardToken policy) {
+    static constexpr std::string_view records[] = {
+        "version", "generator", "generator_version", "host", "general", "paper", "page", "title_block",
+        "layers", "setup", "property", "net", "net_class", "footprint", "module", "segment", "arc",
+        "via", "zone", "group", "gr_line", "gr_rect", "gr_circle", "gr_arc", "gr_poly", "gr_curve",
+        "gr_text", "gr_text_box", "dimension", "target", "image", "table", "generated", "variants",
+        "embedded_fonts", "embedded_files",
+    };
+    for (std::size_t i = 1; i < root.size(); ++i) {
+        const auto& item = root.items[i];
+        if (!item.is_list || item.head().empty() || item.items[0].quoted) {
+            throw ParseError("invalid board token '" + (item.is_list ? item.head() : item.atom) + "'", item.line);
+        }
+        if (policy == UnknownBoardToken::Reject &&
+            std::find(std::begin(records), std::end(records), item.head()) == std::end(records)) {
+            throw ParseError("unknown board token '" + item.head() + "'", item.line);
+        }
+    }
+}
+
+}  // namespace
+
+KiCadPcb read_kicad_pcb(std::string_view text, UnknownBoardToken policy) {
     KiCadPcb pcb;
     pcb.raw_text.assign(text.data(), text.size());
     pcb.root = parse_kicad_sexpr(pcb.raw_text);
@@ -1616,9 +1959,12 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
     }
     detect_formatting(pcb.raw_text, pcb.root, pcb.newline, pcb.indent);
 
-    if (const auto* ver = pcb.root.find("version"); ver && ver->size() >= 2) {
-        pcb.format_version = static_cast<int>(std::llround(ver->number_at(1)));
+    const auto versions = pcb.root.find_all("version");
+    if (versions.size() > 1) {
+        throw ParseError("duplicate board version", versions[1]->line);
     }
+    if (!versions.empty()) pcb.format_version = board_version(*versions.front());
+    check_board_records(pcb.root, policy);
     if (const auto* gen = pcb.root.find("generator"); gen && gen->size() >= 2 && !gen->items[1].is_list) {
         pcb.generator = gen->items[1].atom;
     }
@@ -1631,9 +1977,10 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
         }
     }
 
-    // Parse layers
-    int copper_order = 0;
+    // Parse layers. Keep file order in pcb.layers and assign copper_order
+    // in KiCad's canonical stack order (F.Cu, In1.Cu..InN.Cu, B.Cu).
     if (const auto* layers_node = pcb.root.find("layers")) {
+        std::vector<std::size_t> copper_indices;
         for (std::size_t i = 1; i < layers_node->size(); ++i) {
             const auto& ln = layers_node->items[i];
             if (!ln.is_list || ln.size() < 3) continue;
@@ -1642,16 +1989,23 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
             l.canonical_name = ln.atom_at(1);
             l.raw_type = ln.atom_at(2);
             if (ln.size() >= 4 && !ln.items[3].is_list) l.user_name = ln.items[3].atom;
-            l.is_copper = ends_with(l.canonical_name, ".Cu");
+            l.is_copper = ends_with(l.canonical_name, ".Cu") && !is_copper_layer_wildcard(l.canonical_name);
             l.kind = l.is_copper ? layer_kind_from_raw(l.raw_type) : KiCadLayerKind::User;
-            if (l.is_copper) l.copper_order = copper_order++;
+            if (l.is_copper) copper_indices.push_back(pcb.layers.size());
             pcb.layers.push_back(std::move(l));
+        }
+        std::stable_sort(copper_indices.begin(), copper_indices.end(), [&](std::size_t a, std::size_t b) {
+            return copper_layer_rank(pcb.layers[a]) < copper_layer_rank(pcb.layers[b]);
+        });
+        for (std::size_t order = 0; order < copper_indices.size(); ++order) {
+            pcb.layers[copper_indices[order]].copper_order = static_cast<int>(order);
         }
     }
     const std::vector<std::string> board_copper = pcb.copper_layer_names();
 
     // Parse stackup
     if (const auto* setup = pcb.root.find("setup")) {
+        read_board_via_defaults(*setup, pcb.format_version, pcb.via_defaults);
         if (const auto* st = setup->find("stackup")) {
             pcb.stackup.has_stackup = true;
             if (const auto* cf = st->find("copper_finish"); cf && cf->size() >= 2 && !cf->items[1].is_list) {
@@ -1793,7 +2147,7 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
     std::map<int, std::string> id_to_name;
     std::map<std::string, int> name_to_id;
     bool has_numeric_net_table = false;
-    int next_synthetic_net_id = 1;
+    std::int64_t next_synthetic_net_id = 1;
 
     auto ensure_net = [&](int& nid, const std::string& nname) {
         if (nname.empty()) return;
@@ -1802,8 +2156,14 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
             if (nid < 0) nid = it->second;
             return;
         }
-        if (nid < 0) nid = next_synthetic_net_id++;
-        else next_synthetic_net_id = std::max(next_synthetic_net_id, nid + 1);
+        if (nid < 0) {
+            if (next_synthetic_net_id > std::numeric_limits<int>::max()) {
+                throw ParseError("net id space exhausted", pcb.root.line);
+            }
+            nid = static_cast<int>(next_synthetic_net_id++);
+        } else {
+            next_synthetic_net_id = std::max(next_synthetic_net_id, std::int64_t{nid} + 1);
+        }
         id_to_name[nid] = nname;
         name_to_id[nname] = nid;
         pcb.nets.push_back({nid, nname});
@@ -1821,7 +2181,7 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
                 std::string name = item.items[2].atom;
                 id_to_name[id] = name;
                 if (!name.empty()) name_to_id[name] = id;
-                next_synthetic_net_id = std::max(next_synthetic_net_id, id + 1);
+                next_synthetic_net_id = std::max(next_synthetic_net_id, std::int64_t{id} + 1);
                 pcb.nets.push_back({id, std::move(name)});
             }
         } else if (h == "property" && item.size() >= 3 && !item.items[1].is_list && !item.items[2].is_list) {
@@ -1860,6 +2220,14 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
             }
             fp.uuid = read_uuid_from_node(item);
             fp.locked = node_is_locked(item);
+            if (const auto* attr = item.find("attr")) {
+                for (std::size_t ai = 1; ai < attr->size(); ++ai) {
+                    if (attr->items[ai].is_list) continue;
+                    const std::string& tok = attr->items[ai].atom;
+                    if (tok == "dnp") fp.dnp = true;
+                    else if (tok == "exclude_from_bom") fp.exclude_from_bom = true;
+                }
+            }
             // Reference & Value: KiCad 8-10 (property ...) or KiCad 6-7 (fp_text ...)
             for (const auto* pn : item.find_all("property")) {
                 if (pn->size() >= 3 && !pn->items[1].is_list && !pn->items[2].is_list) {
@@ -1867,6 +2235,11 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
                         fp.reference = pn->items[2].atom;
                     } else if (pn->items[1].atom == "Value" && fp.value.empty()) {
                         fp.value = pn->items[2].atom;
+                    } else if (pn->items[1].atom == "dnp" || pn->items[1].atom == "DNP") {
+                        const std::string& v = pn->items[2].atom;
+                        if (v == "yes" || v == "true" || v == "1" || v == "YES" || v == "TRUE") {
+                            fp.dnp = true;
+                        }
                     }
                 }
             }
@@ -1892,28 +2265,30 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
                 pad.locked = node_is_locked(*padn);
                 pad.byte_start = padn->byte_start;
                 pad.byte_end = padn->byte_end;
-                if (const auto* zc = padn->find("zone_connect"); zc && zc->size() >= 2 && !zc->items[1].is_list) {
-                    double zv = 0.0;
-                    if (parse_number(zc->items[1].atom, zv)) {
-                        pad.zone_connect = static_cast<int>(std::llround(zv));
-                        pad.zone_connect_start = zc->byte_start;
-                        pad.zone_connect_end = zc->byte_end;
+                if (const auto* zc = padn->find("zone_connect")) {
+                    pad.zone_connect_start = zc->byte_start;
+                    pad.zone_connect_end = zc->byte_end;
+                    if (zc->size() >= 2 && !zc->items[1].is_list) {
+                        double zv = 0.0;
+                        if (parse_number(zc->items[1].atom, zv)) {
+                            pad.zone_connect = static_cast<int>(std::llround(zv));
+                        }
                     }
                 }
-                if (const auto* tg = padn->find("thermal_gap"); tg && tg->size() >= 2 && !tg->items[1].is_list) {
+                if (const auto* tg = padn->find("thermal_gap")) {
+                    pad.thermal_gap_start = tg->byte_start;
+                    pad.thermal_gap_end = tg->byte_end;
                     double gv = 0.0;
-                    if (parse_number(tg->items[1].atom, gv)) {
+                    if (tg->size() >= 2 && !tg->items[1].is_list && parse_number(tg->items[1].atom, gv)) {
                         pad.thermal_gap_um = gv * 1000.0;
-                        pad.thermal_gap_start = tg->byte_start;
-                        pad.thermal_gap_end = tg->byte_end;
                     }
                 }
-                if (const auto* tb = padn->find("thermal_bridge_width"); tb && tb->size() >= 2 && !tb->items[1].is_list) {
+                if (const auto* tb = padn->find("thermal_bridge_width")) {
+                    pad.thermal_bridge_start = tb->byte_start;
+                    pad.thermal_bridge_end = tb->byte_end;
                     double wv = 0.0;
-                    if (parse_number(tb->items[1].atom, wv)) {
+                    if (tb->size() >= 2 && !tb->items[1].is_list && parse_number(tb->items[1].atom, wv)) {
                         pad.thermal_bridge_width_um = wv * 1000.0;
-                        pad.thermal_bridge_start = tb->byte_start;
-                        pad.thermal_bridge_end = tb->byte_end;
                     }
                 }
                 if (const auto* at = padn->find("at"); at && at->size() >= 3) {
@@ -2028,8 +2403,7 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
             via.free = node_has_flag(item, "free");
             via.remove_unused_layers = node_has_flag(item, "remove_unused_layers");
             via.keep_end_layers = node_has_flag(item, "keep_end_layers");
-            via.filled = node_has_flag(item, "filling");
-            via.capped = node_has_flag(item, "capping");
+            via.protection = read_via_protection(item, pcb.raw_text, via.protection_raw);
             if (const auto* bd = item.find("backdrill")) {
                 if (const auto* bsz = bd->find("size"); bsz && bsz->size() >= 2) {
                     via.backdrill_size_um = bsz->number_at(1) * 1000.0;
@@ -2135,16 +2509,9 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
                     if (parse_number(irm->items[1].atom, iv)) z.island_removal_mode = static_cast<int>(std::llround(iv));
                 }
             }
-            if (const auto* poly = item.find("polygon")) {
-                if (const auto* pts = poly->find("pts")) {
-                    for (std::size_t k = 1; k < pts->size(); ++k) {
-                        const auto& pt = pts->items[k];
-                        if (pt.is_list && pt.head() == "xy" && pt.size() >= 3) {
-                            z.outline_um.push_back({pt.number_at(1) * 1000.0, pt.number_at(2) * 1000.0});
-                        }
-                    }
-                }
-            }
+            auto rings = read_zone_rings(item);
+            z.outline_um = std::move(rings.outline_um);
+            z.cutouts_um = std::move(rings.cutouts_um);
             for (const auto* fp_node : item.find_all("filled_polygon")) {
                 KiCadFilledPolygon fp;
                 fp.net_name = z.net_name;
@@ -2176,6 +2543,105 @@ KiCadPcb read_kicad_pcb(std::string_view text) {
 }
 
 KiCadPcb read_kicad_pcb_file(const std::string& path) { return read_kicad_pcb(read_file(path)); }
+
+namespace {
+
+// Sort independent fields, but keep the coordinate pairs and the path through a polygon in order.
+// The caller supplies the resolved net name. KiCad can rewrite IDs and cached fills on save.
+std::string fact_geometry(const KiCadSExpr& node) {
+    std::string result = "(" + node.head();
+    std::vector<std::string> fields;
+    for (std::size_t i = 1; i < node.size(); ++i) {
+        const auto& child = node.items[i];
+        if (!child.is_list) {
+            if (node.head() == "layers") fields.push_back(quote_kicad_string(child.atom));
+            else result += " " + quote_kicad_string(child.atom);
+            continue;
+        }
+        const auto& key = child.head();
+        if (key == "uuid" || key == "tstamp" || key == "net" || key == "net_name" ||
+            key == "filled_polygon" || key == "fill_segments") continue;
+        fields.push_back(fact_geometry(child));
+    }
+    if (node.head() != "pts") std::sort(fields.begin(), fields.end());
+    for (const auto& field : fields) result += " " + field;
+    return result + ")";
+}
+
+std::string fact_digest(std::vector<std::string>& records) {
+    std::sort(records.begin(), records.end());
+    std::string data;
+    for (const auto& record : records) data += record + "\n";
+    const auto bytes = sha1_digest(reinterpret_cast<const std::uint8_t*>(data.data()), data.size());
+    constexpr char hex[] = "0123456789abcdef";
+    std::string result;
+    for (auto byte : bytes) {
+        result += hex[byte >> 4];
+        result += hex[byte & 15];
+    }
+    return result;
+}
+
+}  // namespace
+
+std::string board_facts(const KiCadPcb& pcb) {
+    std::vector<std::string> outline, layers, footprints, zones;
+    for (const auto& item : pcb.root.items) {
+        if (!item.head().starts_with("gr_")) continue;
+        const auto* layer = item.find("layer");
+        if (layer && layer->size() > 1 && layer->atom_at(1) == "Edge.Cuts")
+            outline.push_back(fact_geometry(item));
+    }
+    for (const auto& layer : pcb.layers) {
+        if (layer.is_copper)
+            layers.push_back(quote_kicad_string(layer.canonical_name) + " " + quote_kicad_string(layer.raw_type));
+    }
+    for (const auto& fp : pcb.footprints) {
+        footprints.push_back("footprint " + quote_kicad_string(fp.reference) + " " +
+            quote_kicad_string(fp.library_id) + " " + quote_kicad_string(fp.value) + " " +
+            quote_kicad_string(fp.layer) + " at_mm=" + format_mm(fp.position_um.x) + "," +
+            format_mm(fp.position_um.y) + " deg=" + format_clean_double(fp.rotation_deg) +
+            (fp.locked ? " locked" : ""));
+        // Footprint rule areas are children of the footprint, outside pcb.zones.
+        for (const auto* zone : pcb.root.items.at(fp.top_level_index).find_all("zone")) {
+            const auto* name = zone->find("name");
+            const auto label = name && name->size() > 1 ? name->atom_at(1) : std::string{};
+            std::vector<std::string> shape{fact_geometry(*zone)};
+            zones.push_back("zone " + quote_kicad_string(label) + " footprint=" +
+                            quote_kicad_string(fp.reference) + (zone->find("keepout") ? " keepout" : "") +
+                            " sha1=" + fact_digest(shape));
+        }
+    }
+    std::map<std::string, std::vector<std::string>> copper;
+    for (const auto& net : pcb.nets)
+        if (!net.name.empty()) copper.try_emplace(net.name);
+    auto collect = [&](const auto& items) {
+        for (const auto& item : items)
+            copper[item.net_name].push_back(fact_geometry(pcb.root.items.at(item.top_level_index)));
+    };
+    collect(pcb.segments);
+    collect(pcb.arcs);
+    collect(pcb.vias);
+    for (const auto& zone : pcb.zones) {
+        std::vector<std::string> shape{fact_geometry(pcb.root.items.at(zone.top_level_index))};
+        zones.push_back("zone " + quote_kicad_string(zone.name) + " net=" + quote_kicad_string(zone.net_name) +
+                        (zone.is_keepout ? " keepout" : "") + " sha1=" + fact_digest(shape));
+    }
+
+    std::string result = "outline items=" + std::to_string(outline.size()) + " sha1=" + fact_digest(outline) +
+                         "\ncopper-layers";
+    std::sort(layers.begin(), layers.end());
+    for (const auto& layer : layers) result += " " + layer;
+    result += "\n";
+    std::sort(footprints.begin(), footprints.end());
+    for (const auto& row : footprints) result += row + "\n";
+    for (auto& [name, items] : copper)
+        result += "net " + quote_kicad_string(name) + " items=" + std::to_string(items.size()) +
+                  " sha1=" + fact_digest(items) + "\n";
+    std::sort(zones.begin(), zones.end());
+    for (const auto& row : zones) result += row + "\n";
+    return result;
+}
 
 std::string KiCadPcb::write_with_edits(const KiCadEditSet& edits) const {
     if (edits.empty()) return raw_text;
@@ -2275,7 +2741,7 @@ std::string KiCadPcb::write_with_edits(const KiCadEditSet& edits) const {
                                             pe.pad_number);
             }
             if (!patched_pad_starts.insert(target->byte_start).second) continue;
-            if (target->zone_connect && target->zone_connect_end > target->zone_connect_start &&
+            if (target->zone_connect_end > target->zone_connect_start &&
                 target->zone_connect_end <= target->byte_end) {
                 patches.push_back({target->zone_connect_start, target->zone_connect_end, zc_expr});
             } else {
@@ -2334,7 +2800,7 @@ std::string KiCadPcb::write_with_edits(const KiCadEditSet& edits) const {
             std::string tail_insert;
             if (te.thermal_gap_um.has_value() && std::isfinite(*te.thermal_gap_um) && *te.thermal_gap_um > 0.0) {
                 const std::string expr = "(thermal_gap " + format_mm(*te.thermal_gap_um) + ")";
-                if (target->thermal_gap_um && target->thermal_gap_end > target->thermal_gap_start &&
+                if (target->thermal_gap_end > target->thermal_gap_start &&
                     target->thermal_gap_end <= target->byte_end) {
                     patches.push_back({target->thermal_gap_start, target->thermal_gap_end, expr});
                 } else {
@@ -2344,7 +2810,7 @@ std::string KiCadPcb::write_with_edits(const KiCadEditSet& edits) const {
             if (te.thermal_bridge_width_um.has_value() && std::isfinite(*te.thermal_bridge_width_um) &&
                 *te.thermal_bridge_width_um > 0.0) {
                 const std::string expr = "(thermal_bridge_width " + format_mm(*te.thermal_bridge_width_um) + ")";
-                if (target->thermal_bridge_width_um && target->thermal_bridge_end > target->thermal_bridge_start &&
+                if (target->thermal_bridge_end > target->thermal_bridge_start &&
                     target->thermal_bridge_end <= target->byte_end) {
                     patches.push_back({target->thermal_bridge_start, target->thermal_bridge_end, expr});
                 } else {
@@ -2398,6 +2864,9 @@ std::string KiCadPcb::write_with_edits(const KiCadEditSet& edits) const {
         if (explicit_id >= 0) return explicit_id;
         auto it = net_ids.find(name);
         if (it != net_ids.end()) return it->second;
+        if (max_net_id == std::numeric_limits<int>::max()) {
+            throw std::invalid_argument("net id space exhausted");
+        }
         int id = ++max_net_id;
         net_ids[name] = id;
         new_nets.push_back({id, name});
@@ -2414,8 +2883,18 @@ std::string KiCadPcb::write_with_edits(const KiCadEditSet& edits) const {
         const int nid = resolve_write_net(arc.net_name, arc.net_id);
         append_blocks.push_back(format_segment_sexpr(arc, i, indent, newline, uses_named_nets, nid, &arc.mid_um));
     }
+    ViaPlaceIndex removed_vias;
+    if (!edits.add_vias.empty()) {
+        const std::set<std::size_t> removed(edits.remove_top_level_indices.begin(),
+                                            edits.remove_top_level_indices.end());
+        for (const KiCadVia& via : vias)
+            if (!via.protection_raw.empty() && removed.count(via.top_level_index)) removed_vias.add(via);
+    }
     for (std::size_t i = 0; i < edits.add_vias.size(); ++i) {
-        const auto& via = edits.add_vias[i];
+        KiCadVia via = edits.add_vias[i];
+        if (via.protection_raw.empty() && !via.protection.stated()) {
+            if (const KiCadVia* old = removed_vias.find(via)) via.protection_raw = old->protection_raw;
+        }
         int nid = resolve_write_net(via.net_name, via.net_id);
         append_blocks.push_back(format_via_sexpr(via, i, indent, newline, uses_named_nets, nid));
     }
@@ -2505,6 +2984,41 @@ void write_kicad_pcb_file(const std::string& path, const KiCadPcb& pcb, const Ki
     if (!os) throw std::runtime_error("failed writing file: " + path);
 }
 
+KiCadZoneRings read_zone_rings(const KiCadSExpr& zone_node) {
+    // The points in the file select the outline, and not the ring that this function makes from them.
+    const auto is_point = [](const KiCadSExpr& n) { return n.is_list && (n.head() == "xy" || n.head() == "arc"); };
+    const auto cutout_point = [](const KiCadSExpr* n, int line) -> Vec2 {
+        if (!n || n->size() < 3) throw ParseError("incomplete point in a KiCad zone cutout", line);
+        return {n->number_at(1) * 1000.0, n->number_at(2) * 1000.0};
+    };
+    KiCadZoneRings rings;
+    bool have_outline = false;
+    for (const auto* polygon : zone_node.find_all("polygon")) {
+        const auto* pts = polygon->find("pts");
+        if (!pts || std::none_of(pts->items.begin(), pts->items.end(), is_point)) continue;
+        std::vector<Vec2> ring;
+        for (std::size_t k = 1; k < pts->size(); ++k) {
+            const auto& pt = pts->items[k];
+            if (!is_point(pt)) continue;
+            if (pt.head() == "xy") {
+                if (have_outline || pt.size() >= 3) ring.push_back(cutout_point(&pt, pt.line));
+            } else if (have_outline) {
+                // An arc in the outline is not read here. That changes the zones without a cutout.
+                KiCadArc arc;
+                arc.start_um = cutout_point(pt.find("start"), pt.line);
+                arc.mid_um = cutout_point(pt.find("mid"), pt.line);
+                arc.end_um = cutout_point(pt.find("end"), pt.line);
+                ring.push_back(arc.start_um);
+                for (const auto& chord : arc.chords()) ring.push_back(chord.end_um);
+            }
+        }
+        if (!have_outline) rings.outline_um = std::move(ring);
+        else if (ring.size() >= 3) rings.cutouts_um.push_back(std::move(ring));
+        have_outline = true;
+    }
+    return rings;
+}
+
 std::string deterministic_zone_uuid(std::string_view net_name, std::string_view layer_spec, std::size_t index) {
     std::ostringstream seed;
     seed << "hyperroute:zone|" << net_name << "|" << layer_spec << "|" << index;
@@ -2570,21 +3084,25 @@ std::string format_kicad_zone(const KiCadZone& zone, std::size_t emit_index,
     os << ind3 << "(thermal_bridge_width " << format_mm(std::max(10.0, zone.thermal_bridge_width_um)) << ")" << nl;
     os << ind3 << "(island_removal_mode " << std::clamp(zone.island_removal_mode, 0, 2) << ")" << nl;
     os << ind2 << ")" << nl;
-    os << ind2 << "(polygon" << nl;
-    os << ind3 << "(pts";
-    if (!zone.outline_um.empty()) {
-        os << nl << ind4;
-        for (std::size_t i = 0; i < zone.outline_um.size(); ++i) {
-            if (i > 0) {
-                if ((i % 4u) == 0u) os << nl << ind4;
-                else os << " ";
+    auto write_ring = [&](const std::vector<Vec2>& ring) {
+        os << ind2 << "(polygon" << nl;
+        os << ind3 << "(pts";
+        if (!ring.empty()) {
+            os << nl << ind4;
+            for (std::size_t i = 0; i < ring.size(); ++i) {
+                if (i > 0) {
+                    if ((i % 4u) == 0u) os << nl << ind4;
+                    else os << " ";
+                }
+                os << "(xy " << format_mm(ring[i].x) << " " << format_mm(ring[i].y) << ")";
             }
-            os << "(xy " << format_mm(zone.outline_um[i].x) << " " << format_mm(zone.outline_um[i].y) << ")";
+            os << nl << ind3;
         }
-        os << nl << ind3;
-    }
-    os << ")" << nl;
-    os << ind2 << ")" << nl;
+        os << ")" << nl;
+        os << ind2 << ")" << nl;
+    };
+    write_ring(zone.outline_um);
+    for (const auto& ring : zone.cutouts_um) write_ring(ring);
     for (const auto& fp : zone.filled_polygons) {
         if (fp.pts_um.size() < 3) continue;
         const std::string& flayer = !fp.layer.empty()
@@ -4224,6 +4742,55 @@ RoutedPairView inspect_routed_diff_pair_file(const std::string& pcb_path,
     return inspect_routed_diff_pair(pcb, intent, nullptr);
 }
 
+namespace {
+
+ViaProtectionFinding via_protection_finding(const KiCadPcb& pcb, const KiCadVia& via, const std::string& reason) {
+    ViaProtectionFinding f;
+    f.net_name = via.net_name;
+    f.position_um = via.position_um;
+    f.type = via_protection_label(pcb.effective_protection(via));
+    f.message = "via on net '" + via.net_name + "' at (" + format_mm(via.position_um.x) + ", " +
+                format_mm(via.position_um.y) + ") mm with protection type " + f.type + ": " + reason;
+    return f;
+}
+
+std::vector<const KiCadVia*> vias_with_own_protection(const KiCadPcb& pcb) {
+    std::vector<const KiCadVia*> out;
+    for (const KiCadVia& via : pcb.vias)
+        if (pcb.effective_protection(via) != pcb.via_defaults) out.push_back(&via);
+    return out;
+}
+
+}  // namespace
+
+std::vector<ViaProtectionFinding> lost_via_protection(const KiCadPcb& before, std::string_view after_text) {
+    std::vector<ViaProtectionFinding> out;
+    const auto own = vias_with_own_protection(before);
+    if (own.empty()) return out;
+    const KiCadPcb after = read_kicad_pcb(after_text);
+    ViaPlaceIndex index;
+    for (const KiCadVia& via : after.vias) index.add(via);
+    for (const KiCadVia* via : own) {
+        const KiCadVia* kept = index.find(*via);
+        if (kept && after.effective_protection(*kept) == before.effective_protection(*via)) continue;
+        auto f = via_protection_finding(before, *via, kept ? "the output board gives this via another type"
+                                                           : "the output board has no via at this place");
+        f.code = "via_protection_dropped";
+        out.push_back(std::move(f));
+    }
+    return out;
+}
+
+std::vector<ViaProtectionFinding> uncarried_via_protection(const KiCadPcb& pcb, std::string_view format) {
+    std::vector<ViaProtectionFinding> out;
+    for (const KiCadVia* via : vias_with_own_protection(pcb)) {
+        auto f = via_protection_finding(pcb, *via, std::string(format) + " has no field for the type");
+        f.code = "via_protection_not_carried";
+        out.push_back(std::move(f));
+    }
+    return out;
+}
+
 KiCadVia make_kicad_via(const Board& board, int net, int padstack_index, Vec2 pos_um, bool flip_y,
                         const KiCadPcb* target_pcb) {
     KiCadVia v;
@@ -4232,24 +4799,10 @@ KiCadVia make_kicad_via(const Board& board, int net, int padstack_index, Vec2 po
         v.net_name = board.nets[static_cast<std::size_t>(net)].name;
     }
     const int nl = static_cast<int>(board.layers.size());
-    const std::vector<std::string> pcb_copper = target_pcb ? target_pcb->copper_layer_names() : std::vector<std::string>{};
-    auto canonical_layer = [&](int board_layer_idx) -> std::string {
-        const std::string dsn_name =
-            (board_layer_idx >= 0 && board_layer_idx < nl)
-                ? board.layers[static_cast<std::size_t>(board_layer_idx)].name
-                : std::string{};
-        if (target_pcb) {
-            if (!dsn_name.empty()) {
-                if (const auto* l = target_pcb->find_layer(dsn_name); l && l->is_copper) return l->canonical_name;
-                for (const auto& l : target_pcb->layers) {
-                    if (l.is_copper && !l.user_name.empty() && l.user_name == dsn_name) return l.canonical_name;
-                }
-            }
-            if (board_layer_idx >= 0 && static_cast<std::size_t>(board_layer_idx) < pcb_copper.size()) {
-                return pcb_copper[static_cast<std::size_t>(board_layer_idx)];
-            }
-        }
-        return dsn_name;
+    auto canonical_layer = [&](int index) -> std::string {
+        if (index < 0 || index >= nl) return {};
+        const auto& name = board.layers[static_cast<std::size_t>(index)].name;
+        return target_pcb ? target_pcb->canonical_copper_layer(index, name) : name;
     };
 
     if (padstack_index < 0 || static_cast<std::size_t>(padstack_index) >= board.vias.size()) {
@@ -4264,8 +4817,8 @@ KiCadVia make_kicad_via(const Board& board, int net, int padstack_index, Vec2 po
     // while keeping drill strictly below copper diameter for fine micro-vias.
     v.drill_um = vp.drill > 0.0 ? vp.drill : std::min(vp.diameter * 0.75, std::max(150.0, vp.diameter * 0.5));
     if (vp.plugged_or_capped) {
-        v.filled = true;
-        v.capped = true;
+        v.protection.filled = ViaFeature::Yes;
+        v.protection.capped = ViaFeature::Yes;
     }
     // Match write_ses(): when a padstack has no explicit span, kind or backdrill, take legacy
     // DSN top..bot bounds when top < bot (leaving 0/0 defaults as full-stack through copper).

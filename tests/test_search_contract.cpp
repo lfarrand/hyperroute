@@ -1,0 +1,397 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+// Plan item 207: the path of a search does not depend on the order of expansion.
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <random>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "astar_heap.hpp"
+#include "fixtures.hpp"
+#include "kr/dsn_reader.hpp"
+#include "kr/router.hpp"
+#include "kr/ses_writer.hpp"
+#include "route_checks.hpp"
+#include "search_contract.hpp"
+
+using namespace kr;
+using krtest::BoardSpec;
+using krtest::make_dsn;
+
+namespace {
+
+std::string session_of(const Board& b, const RouteResult& r) {
+    std::ostringstream os;
+    write_ses(os, b, r, "contract", "contract.dsn");
+    return os.str();
+}
+
+void check_sound(const Board& b, const RouteResult& r, const RouterOptions& o) {
+    CHECK(verify_routes(b, r, o).empty());
+    CHECK(r.nets_dropped_by_verifier == 0);
+    for (std::size_t ni = 0; ni < b.nets.size(); ++ni)
+        if (r.nets[ni].connections > 0 && r.nets[ni].complete())
+            CHECK(krtest::copper_connected(b, r, static_cast<int>(ni)));
+}
+
+double wire_length(const RouteResult& r) {
+    double sum = 0.0;
+    for (const auto& nr : r.nets)
+        for (const auto& w : nr.wires)
+            for (std::size_t i = 1; i < w.pts.size(); ++i)
+                sum += std::hypot(w.pts[i].x - w.pts[i - 1].x, w.pts[i].y - w.pts[i - 1].y);
+    return sum;
+}
+
+int bends(const RouteResult& r) {
+    int n = 0;
+    for (const auto& nr : r.nets)
+        for (const auto& w : nr.wires)
+            for (std::size_t i = 2; i < w.pts.size(); ++i) {
+                const Vec2 a = w.pts[i - 2], b = w.pts[i - 1], c = w.pts[i];
+                n += std::abs((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x)) > 1e-6 ? 1 : 0;
+            }
+    return n;
+}
+
+int via_count(const RouteResult& r) {
+    int n = 0;
+    for (const auto& nr : r.nets) n += static_cast<int>(nr.vias.size());
+    return n;
+}
+
+// Routes the board with each heap order, lower bound, thread count and type of scratch memory.
+// Each result must be the same. Returns the first one.
+RouteResult check_one_result(const Board& b, RouterOptions o) {
+    RouteResult first;
+    std::string ses;
+    for (bool no_bound : {false, true})
+        for (bool reverse : {false, true})
+            for (bool paged : {false, true})
+                for (int threads : {1, 4, 16}) {
+                    // The thread count and the memory have no relation to the bound: test them in one order.
+                    if ((no_bound != reverse) && (paged || threads != 4)) continue;
+                    CAPTURE(no_bound, reverse, paged, threads);
+                    o.contract_no_bound = no_bound;
+                    o.contract_reverse_heap = reverse;
+                    o.force_paged_scratch = paged;
+                    o.threads = threads;
+                    RouteResult r = route_board(b, o);
+                    if (ses.empty()) {
+                        ses = session_of(b, r);
+                        check_sound(b, r, o);
+                        CHECK(r.work.contract_nodes > 0);
+                        first = std::move(r);
+                        continue;
+                    }
+                    CHECK(session_of(b, r) == ses);
+                    CHECK(r.expansions == first.expansions);
+                    CHECK(r.searches == first.searches);
+                    // The bound is not the same one: it changed the work, but not the result.
+                    if (no_bound) CHECK(r.work.contract_nodes > first.work.contract_nodes);
+                }
+    return first;
+}
+
+// The length of the tracks in steps of the grid. Vias have no length.
+long long track_steps(const RouteResult& r) { return std::llround(wire_length(r) / r.grid_um); }
+
+RouterOptions contract_options(SearchContract rule) {
+    RouterOptions o;
+    o.edge_clearance_um = 250;
+    o.search_contract = rule;
+    return o;
+}
+
+// One net on an empty layer. Without a bend cost, each order of the straight and diagonal steps
+// has the same cost.
+Board open_board() {
+    BoardSpec s;
+    s.w = 20000;
+    s.h = 14000;
+    s.layers = 1;
+    s.with_via = false;
+    s.width = 200;
+    s.comps = {{"SMD1", "U1", 2500, 3000}, {"SMD1", "U2", 17500, 10000}};
+    s.nets = {{"N1", {"U1-1", "U2-1"}}};
+    return read_dsn(make_dsn(s));
+}
+
+// Crossing nets, one with a wide class, between walls on two layers, and one pad in a closed ring.
+Board busy_board() {
+    BoardSpec s;
+    s.w = 24000;
+    s.h = 16000;
+    s.width = 200;
+    s.comps = {{"SMD1", "U1", 2500, 3000},   {"SMD1", "U2", 21500, 13000}, {"SMD1", "U3", 2500, 13000},
+               {"SMD1", "U4", 21500, 3000},  {"SMD1", "U5", 6000, 8000},   {"SMD1", "U6", 18000, 8000},
+               {"SMD1", "R1", 5000, 11000},  {"SMD1", "R2", 12250, 2000},  {"TP1", "T1", 2500, 8000},
+               {"TP1", "T2", 21500, 8000},   {"TP1", "T3", 12000, 14500}};
+    s.nets = {{"N1", {"U1-1", "U2-1"}},
+              {"N2", {"U3-1", "U4-1"}},
+              {"N3", {"U5-1", "U6-1"}},
+              {"BOXED", {"R1-1", "R2-1"}},
+              {"WIDE", {"T1-1", "T2-1", "T3-1"}}};
+    s.classes = "    (class power WIDE (rule (width 500) (clearance 300)))\n";
+    std::ostringstream ko;
+    auto box = [&ko](const char* layer, int x0, int y0, int x1, int y1) {
+        ko << "    (keepout \"\" (polygon " << layer << " 0  " << x0 << " " << y0 << " " << x1 << " " << y0 << " " << x1 << " "
+           << y1 << " " << x0 << " " << y1 << " " << x0 << " " << y0 << "))\n";
+    };
+    box("F.Cu", 9000, 1500, 10000, 13000);
+    box("F.Cu", 14000, 2500, 15000, 13500);
+    box("B.Cu", 11500, 5000, 12500, 11000);
+    for (const char* layer : {"F.Cu", "B.Cu"}) {
+        box(layer, 3800, 9800, 6200, 10100);
+        box(layer, 3800, 11900, 6200, 12200);
+        box(layer, 3800, 9800, 4100, 12200);
+        box(layer, 5900, 9800, 6200, 12200);
+    }
+    s.extra_structure = ko.str();
+    return read_dsn(make_dsn(s));
+}
+
+}  // namespace
+
+TEST_CASE("search contract: the integer prices", "[search_contract]") {
+    using namespace kr::detail;
+    CHECK(cost_units(1.0f) == 128);
+    CHECK(cost_units(1.41421356f) == 181);
+    CHECK(cost_units(0.0f) == 1);  // each step has a price
+    CHECK(cost_units(-3.0f) == 1);
+    CHECK(cost_units(1e9f) == kNoCost);
+    CHECK(cost_units(std::numeric_limits<float>::quiet_NaN()) == kNoCost);
+    CHECK(cost_units(1.5f * kMaxCellCost) < kNoCost);
+
+    CHECK(add_cost(3, 4) == 7);
+    CHECK(add_cost(kNoCost, 0) == kNoCost);
+    CHECK(add_cost(kNoCost - 1, 1) == kNoCost);
+    CHECK(add_cost(kNoCost - 2, 1) == kNoCost - 1);
+
+    CHECK(bound_units(0.0f) == 0);
+    CHECK(bound_units(-1.0f) == 0);
+    CHECK(bound_units(1e9f) == bound_units(kMaxBoundCells));
+}
+
+TEST_CASE("search contract: the lower bound falls by no more than the price of a step", "[search_contract]") {
+    using namespace kr::detail;
+    std::mt19937 rng(207);
+    std::uniform_real_distribution<float> at(0.0f, 1.1f * kMaxBoundCells), price(1.0f, 6.0f);
+    for (int i = 0; i < 200000; ++i) {
+        const float to = at(rng), w = price(rng);
+        REQUIRE(bound_units(to + w) <= bound_units(to) + cost_units(w));
+        REQUIRE(cost_units(w) >= kMinBoundStep);
+    }
+}
+
+TEST_CASE("search contract: the tie rules", "[search_contract]") {
+    using detail::tie_wins;
+    const auto I = SearchContract::Index, S = SearchContract::Straight;
+    CHECK(tie_wins(I, 4, false, 5, true));
+    CHECK_FALSE(tie_wins(I, 5, true, 4, false));
+    CHECK_FALSE(tie_wins(I, 5, true, 5, true));
+    CHECK(tie_wins(S, 5, true, 4, false));
+    CHECK_FALSE(tie_wins(S, 4, false, 5, true));
+    CHECK(tie_wins(S, 4, true, 5, true));
+    CHECK_FALSE(tie_wins(S, 5, false, 4, false));
+    for (SearchContract r : {I, S}) CHECK_FALSE(tie_wins(r, 0, true, -1, false));  // a start cell keeps its label
+}
+
+TEST_CASE("search contract: a limit on cost is the inverse of the charge", "[search_contract]") {
+    using namespace kr::detail;
+    const long long most = 40000;
+    CHECK(search_charge(10 * kUnitsPerCell, 10 * kUnitsPerCell, most) == 11);
+    CHECK(search_charge(14 * kUnitsPerCell, 10 * kUnitsPerCell, most) == 15 + 16);
+    CHECK(search_charge(5 * kUnitsPerCell, 10 * kUnitsPerCell, most) == 6);
+    CHECK(search_charge(kNoCost - 1, 0, most) == most);
+    for (uint32_t base : {0u, 1000u, 500000u})
+        for (long long charge : {1LL, 100LL, 5000LL, 39999LL}) {
+            CAPTURE(base, charge);
+            const uint32_t c = cost_limit(charge, base, most);
+            CHECK(c >= base);  // a direct path is never too expensive
+            CHECK(search_charge(c + 1, base, most) > charge);
+            if (c > base) CHECK(search_charge(c, base, most) <= charge);
+        }
+    CHECK(cost_limit(most, 1000, most) == kNoCost - 1);
+}
+
+TEST_CASE("search contract: the charge of a path follows its length and not its price", "[search_contract]") {
+    using namespace kr::detail;
+    CHECK(path_charge(0, 40000) == 0);
+    CHECK(path_charge(1, 40000) == 1);
+    CHECK(path_charge(100, 40000) == 100 + 2500);
+    CHECK(path_charge(1000, 40000) == 40000);  // not more than the window
+    CHECK(path_charge(1'000'000'000, 1LL << 40) == 1LL << 40);
+    // One shared cell of the second chance: the old charge was the full window.
+    CHECK(search_charge(1100 * kUnitsPerCell, 100 * kUnitsPerCell, 40000) == 40000);
+}
+
+// A wall on the top layer closes the board from edge to edge, so the one path has two vias. The price
+// of a via then changes the price of the path, but not its length.
+TEST_CASE("search contract: a search is charged by the length of its path", "[search_contract]") {
+    BoardSpec s;
+    s.w = 14000;
+    s.h = 8000;
+    s.width = 200;
+    s.comps = {{"SMD1", "U1", 4000, 4000}, {"SMD1", "U2", 10000, 4000}};
+    s.nets = {{"N1", {"U1-1", "U2-1"}}};
+    s.extra_structure = "    (keepout \"\" (polygon F.Cu 0  6800 0  7200 0  7200 8000  6800 8000  6800 0))\n";
+    const Board b = read_dsn(make_dsn(s));
+    for (SearchContract rule : {SearchContract::Index, SearchContract::Straight}) {
+        CAPTURE(static_cast<int>(rule));
+        RouterOptions o = contract_options(rule);
+        o.grid_um = 100;
+        o.bend_cost = 0.0;
+        o.cleanup = false;
+        o.via_cost = 10;
+        const RouteResult cheap = route_board(b, o);
+        o.via_cost = 300;
+        const RouteResult dear = route_board(b, o);
+        for (const RouteResult* r : {&cheap, &dear}) {
+            REQUIRE(r->connections_routed == 1);
+            REQUIRE(via_count(*r) == 2);
+            REQUIRE(r->searches == 1);
+        }
+        REQUIRE(session_of(b, dear) == session_of(b, cheap));
+        CHECK(dear.expansions == cheap.expansions);
+        // The path has the start cell, one cell for each step and one cell for each via.
+        CHECK(cheap.expansions == detail::path_charge(1 + track_steps(cheap) + 2, 1LL << 40));
+    }
+}
+
+// The default search counts the cells that it expands. Each cell of its path is one of them.
+TEST_CASE("search contract: the default search has no charge", "[search_contract]") {
+    BoardSpec s;
+    s.w = 8000;
+    s.h = 6000;
+    s.layers = 1;
+    s.with_via = false;
+    s.width = 200;
+    s.comps = {{"SMD1", "U1", 2500, 3000}, {"SMD1", "U2", 5500, 3000}};
+    s.nets = {{"N1", {"U1-1", "U2-1"}}};
+    const Board b = read_dsn(make_dsn(s));
+    RouterOptions o = contract_options(SearchContract::Off);
+    o.grid_um = 100;
+    o.cleanup = false;
+    const RouteResult r = route_board(b, o);
+    REQUIRE(r.connections_routed == 1);
+    REQUIRE(r.searches == 1);
+    CHECK(r.expansions >= 1 + track_steps(r));
+    CHECK(r.expansions <= 80 * 60);  // not more than the cells of the board
+    CHECK(r.work.contract_nodes == 0);
+}
+
+TEST_CASE("search contract: the heaps show the key that they pop next", "[search_contract][heap]") {
+    std::mt19937 rng(7);
+    detail::QuadHeap q;
+    detail::RadixHeap r;
+    uint64_t last = 0;
+    for (int i = 0; i < 4000; ++i) {
+        const uint64_t key = last + (static_cast<uint64_t>(rng() % 5) << 32) + rng() % 100;
+        q.push(key);
+        r.push(key);
+        if (i % 3 == 0) {
+            const uint64_t next = q.top();
+            REQUIRE(r.top() == next);
+            REQUIRE(q.pop() == next);
+            REQUIRE(r.pop() == next);
+            last = next;
+        }
+    }
+    while (!q.empty()) {
+        REQUIRE(r.top() == q.top());
+        REQUIRE(r.pop() == q.pop());
+    }
+    CHECK(r.empty());
+}
+
+TEST_CASE("search contract: one path of many with the least cost", "[search_contract]") {
+    const Board b = open_board();
+    RouterOptions o = contract_options(SearchContract::Index);
+    o.bend_cost = 0.0;
+    o.layer_direction_cost = 0.0;
+    o.cleanup = false;
+    o.heuristic_stage2_trigger = 64;
+    RouterOptions off = o;
+    off.search_contract = SearchContract::Off;
+    const RouteResult today = route_board(b, off);
+    REQUIRE(today.connections_routed == 1);
+    CHECK(today.work.contract_nodes == 0);
+    CHECK(today.expansions > 0);
+
+    const RouteResult index = check_one_result(b, o);
+    o.search_contract = SearchContract::Straight;
+    const RouteResult straight = check_one_result(b, o);
+    for (const RouteResult* r : {&index, &straight}) {
+        REQUIRE(r->connections_routed == 1);
+        CHECK(wire_length(*r) == Catch::Approx(wire_length(today)).epsilon(1e-3));
+    }
+    CHECK(bends(straight) <= bends(index));
+}
+
+TEST_CASE("search contract: a full board has one result for each tie rule", "[search_contract]") {
+    const Board b = busy_board();
+    for (SearchContract rule : {SearchContract::Index, SearchContract::Straight}) {
+        for (long long fine : {-1LL, 48LL}) {  // the usual trigger of the fine distances, and an early one
+            CAPTURE(static_cast<int>(rule), fine);
+            RouterOptions o = contract_options(rule);
+            o.heuristic_stage2_trigger = fine;
+            const RouteResult r = check_one_result(b, o);
+            CHECK(r.connections == 6);
+            CHECK(r.connections_routed == 5);  // BOXED has no path
+            CHECK(via_count(r) > 0);
+        }
+    }
+}
+
+TEST_CASE("search contract: the coarse corridor of a large window has one result", "[search_contract]") {
+    BoardSpec s;
+    s.w = 27000;
+    s.h = 21000;
+    s.width = 200;
+    s.comps = {{"SMD1", "U1", 2500, 2500}, {"SMD1", "U2", 24500, 18500}, {"SMD1", "U3", 2500, 18500}, {"SMD1", "U4", 24500, 2500}};
+    s.nets = {{"N1", {"U1-1", "U2-1"}}, {"N2", {"U3-1", "U4-1"}}};
+    s.extra_structure = "    (keepout \"\" (polygon F.Cu 0  12000 3000  14000 3000  14000 18000  12000 18000  12000 3000))\n";
+    const Board b = read_dsn(make_dsn(s));
+    RouterOptions o = contract_options(SearchContract::Index);
+    o.grid_um = 40;
+    const RouteResult r = check_one_result(b, o);
+    CHECK(r.connections_routed == 2);
+    long long coarse = 0;
+    for (const auto& ph : r.phases) coarse += ph.coarse_expansions;
+    CHECK(coarse > 0);
+    bool hit = false;  // a corridor gave a path; without one, the router uses the whole window
+    for (const std::string& note : r.notes)
+        hit |= note.starts_with("coarse-grid corridors: ") && !note.starts_with("coarse-grid corridors: 0 ");
+    CHECK(hit);
+}
+
+TEST_CASE("search contract: the test switches do nothing when it is off", "[search_contract]") {
+    const Board b = busy_board();
+    RouterOptions o = contract_options(SearchContract::Off);
+    o.threads = 4;
+    const RouteResult a = route_board(b, o);
+    o.contract_no_bound = o.contract_reverse_heap = true;
+    const RouteResult c = route_board(b, o);
+    CHECK(session_of(b, a) == session_of(b, c));
+    CHECK(a.expansions == c.expansions);
+    CHECK(a.expansions >= track_steps(a));  // each cell of a path was expanded
+    CHECK(c.work.contract_nodes == 0);
+}
+
+TEST_CASE("search contract: parallel A* and the heuristic weight have no effect", "[search_contract]") {
+    const Board b = busy_board();
+    RouterOptions o = contract_options(SearchContract::Index);
+    o.threads = 4;
+    const RouteResult a = route_board(b, o);
+    o.parallel_astar = true;
+    o.astar_weight = 1.5;
+    const RouteResult c = route_board(b, o);
+    CHECK(session_of(b, a) == session_of(b, c));
+}

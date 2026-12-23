@@ -9,7 +9,7 @@ Usage:
   python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600   # extra hyperroute options
   # compare routers (same boards, same time cap, same scoring):
   KR_JAVA=/usr/lib/jvm/java-25-openjdk-amd64/bin/java python3 tools/bench.py --demos --route-timeout 1200 \
-      --router build/hyperroute --router freerouting-2.5.0.jar \
+      --router build/hyperroute --router freerouting-2.6.0.jar \
       --router "fastroute=/opt/fastroute/fastroute -de {dsn} -do {ses} --max-time=1150"
 
 Thread sweep: route one board at several thread counts (hyperroute only); each count is its own
@@ -54,8 +54,10 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 from kicad_roundtrip import (  # noqa: E402
-    explain_rows, fab_exit, fab_request, round_trip_share, router_kind, run_tree, split_label,
+    explain_rows, fab_exit, fab_request, file_sha256, round_trip_share, router_kind,
+    run_tree, sanitize_provenance_command, sanitize_provenance_path, split_command, split_label,
 )
+import compare_routes  # noqa: E402
 import corpus  # noqa: E402
 import gap_report  # noqa: E402
 import other_routers  # noqa: E402
@@ -279,6 +281,47 @@ def incomplete_fab_check(tier):
             "verdict": "incomplete", "exit_code": 2}
 
 
+def attach_external_provenance(row, router, meta=None):
+    """Attach and normalize backend provenance on an external router bench row."""
+    kind = router_kind(router)
+    if kind == "hyperroute":
+        return row
+    meta = meta or {}
+    existing = row.get("provenance")
+    prov = dict(existing) if isinstance(existing, dict) else {}
+    inferred_backend = "jvm" if kind == "freerouting" else "cpu"
+    if not prov.get("backend"):
+        prov["backend"] = meta.get("backend") or inferred_backend
+    if not prov.get("binary_path") and meta.get("binary_path"):
+        prov["binary_path"] = sanitize_provenance_path(meta["binary_path"])
+    if not prov.get("binary_sha256"):
+        prov["binary_sha256"] = meta.get("binary_sha256") or file_sha256(meta.get("binary_path"))
+    if not isinstance(prov.get("stages"), list) or not prov["stages"]:
+        timed_out = bool(row.get("timed_out") or row.get("error") == "timeout")
+        prov["stages"] = [{
+            "stage": "route",
+            "command": sanitize_provenance_command(split_command(router)),
+            "exit_code": row.get("router_exit"),
+            "timed_out": timed_out,
+            "seconds": round(float(row.get("route_seconds") or 0.0), 3),
+            "shims": list(prov.get("shims") or []),
+        }]
+    prov.setdefault("shims", [])
+    prov.setdefault("format_downgrade", None)
+    prov.setdefault("zone_refill", "bench_kicad_pipeline" if row.get("refill_routed") else "none")
+    if "failed_stage" not in prov:
+        prov["failed_stage"] = "route" if "error" in row else None
+    elif "error" in row and not prov["failed_stage"]:
+        prov["failed_stage"] = "route"
+    for key in ("source", "licence", "commit"):
+        if meta.get(key) and key not in prov:
+            prov[key] = meta[key]
+    if row.get("router_version") and "router_version" not in prov:
+        prov["router_version"] = row["router_version"]
+    row["provenance"] = prov
+    return row
+
+
 def merge_rows(runs):
     """One list of rows from several runs' lists, in the order the tables want: board by board
     (first seen first), and within a board the routers in the order the runs were given. It is
@@ -478,12 +521,14 @@ def main():
         ap.error("two boards share a name: " + ", ".join(twice))
     routers = [split_label(spec) for spec in args.router]
     versions = {}
+    manifest_meta = {}
     if args.others:
         # A router that keeps its best result gets a limit just inside the cap.
         limit = max(1, int(args.route_timeout or 3600) - 10)
-        for label, spec, version in other_routers.load_manifest(args.others, limit):
-            routers.append((label, spec))
-            versions[label] = version
+        for entry in other_routers.load_manifest_entries(args.others, limit):
+            routers.append((entry["label"], entry["spec"]))
+            versions[entry["label"]] = entry["version"]
+            manifest_meta[entry["label"]] = entry
     if not routers:
         ap.error("no routers: pass --router and/or --others")
     if args.threads:
@@ -499,6 +544,7 @@ def main():
         ap.error("two routers share a label; name them with LABEL=")
     rows = []
     for board in boards:
+        designer = None
         for label, router, sweep in routers:
             threads = sweep[1] if sweep else None
             outdir = os.path.join(args.out, label) if len(routers) > 1 else args.out
@@ -512,11 +558,12 @@ def main():
                 extra = ["--keep-pours"] + extra
             if args.route_timeout:
                 extra = ["--route-timeout", str(args.route_timeout)] + extra
-            cmd = [sys.executable, os.path.join(HERE, "kicad_roundtrip.py"), "run", board, outdir, router]
-            if args.no_swig:
-                cmd.insert(2, "--no-swig")
-            cmd += extra
-            code, out, err = run_tree(cmd, outer)
+            with corpus.bench_input(board, entry) as source:
+                cmd = [sys.executable, os.path.join(HERE, "kicad_roundtrip.py"), "run", source, outdir, router]
+                if args.no_swig:
+                    cmd.insert(2, "--no-swig")
+                cmd += extra
+                code, out, err = run_tree(cmd, outer)
             name = os.path.splitext(os.path.basename(board))[0]
             if code is None:  # the whole-board cap: still recorded, with its version, like any row
                 row = {"board": name, "error": "timeout", "route_seconds": outer}
@@ -524,6 +571,9 @@ def main():
                 line = [l for l in out.splitlines() if l.startswith("{")]
                 row = json.loads(line[-1]) if line else {"board": name, "error": (err or "")[-500:] or f"exit {code}"}
             row["label"] = label
+            if row.get("router_kind") == "hyperroute" and "error" not in row:
+                routed = os.path.join(outdir, name + ".routed.kicad_pcb")
+                row["designer_parity"] = compare_routes.designer_parity(board, routed)
             tier = fab_request(extra, row.get("router"))
             if tier and "fab_check" not in row:
                 row["fab_check"] = incomplete_fab_check(tier)
@@ -537,11 +587,16 @@ def main():
             if sweep:
                 row["sweep_router"], row["threads"] = sweep
             report = row.get("router") or {}
+            if isinstance(report.get("quality"), dict) and "error" not in row:
+                if designer is None:
+                    designer = compare_routes.designer_quality(board)
+                row["designer_quality"] = designer
             for key in ("clearance_min_ratio", "tight_segment_share"):
                 if key in report:
                     row[key] = report[key]
             if label in versions:
                 row["router_version"] = versions[label]
+            attach_external_provenance(row, router, manifest_meta.get(label))
             rows.append(row)
             print(f"{name} / {label}: " + (row.get("error") or f"{routed_cell(row)} "
                                           f"in {row.get('route_seconds', 0):.1f}s"), file=sys.stderr, flush=True)

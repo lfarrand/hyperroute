@@ -1,0 +1,234 @@
+(pcb "/tmp/tmp74tw7z0u/polarfire-y5.dsn"
+  (parser
+    (string_quote ")
+    (space_in_quoted_tokens on)
+    (host_cad "KiCad's Pcbnew")
+    (host_version "10.0.9-10.0.9~ubuntu24.04.1")
+  )
+  (resolution um 10)
+  (unit um)
+  (structure
+    (keepout "kr_graphic|mask|Y5|F.Mask|net=2b315638" (polygon F.Cu 0  197450 -144780  197450 -144280  198050 -144280  198050 -144780  197450 -144780) (rule (clearance 102)))
+    (keepout "kr_graphic|mask|Y5|F.Mask|net=474e44" (polygon F.Cu 0  198550 -144780  198550 -144280  199150 -144280  199150 -144780  198550 -144780) (rule (clearance 102)))
+    (keepout "kr_graphic|mask|Y5|F.Mask|net=2f46504741204853494f2f50465f434c4b" (polygon F.Cu 0  198550 -143980  198550 -143480  199150 -143480  199150 -143980  198550 -143980) (rule (clearance 102)))
+    (keepout "kr_graphic|mask|Y5|F.Mask|net=2b315638" (polygon F.Cu 0  197450 -143980  197450 -143480  198050 -143480  198050 -143980  197450 -143980) (rule (clearance 102)))
+    (layer F.Cu
+      (type signal)
+      (property
+        (index 0)
+      )
+    )
+    (layer In1.Cu
+      (type power)
+      (property
+        (index 1)
+      )
+    )
+    (layer In2.Cu
+      (type signal)
+      (property
+        (index 2)
+      )
+    )
+    (layer In3.Cu
+      (type power)
+      (property
+        (index 3)
+      )
+    )
+    (layer In4.Cu
+      (type signal)
+      (property
+        (index 4)
+      )
+    )
+    (layer In5.Cu
+      (type power)
+      (property
+        (index 5)
+      )
+    )
+    (layer In6.Cu
+      (type power)
+      (property
+        (index 6)
+      )
+    )
+    (layer In7.Cu
+      (type signal)
+      (property
+        (index 7)
+      )
+    )
+    (layer In8.Cu
+      (type power)
+      (property
+        (index 8)
+      )
+    )
+    (layer In9.Cu
+      (type signal)
+      (property
+        (index 9)
+      )
+    )
+    (layer In10.Cu
+      (type power)
+      (property
+        (index 10)
+      )
+    )
+    (layer In11.Cu
+      (type signal)
+      (property
+        (index 11)
+      )
+    )
+    (layer In12.Cu
+      (type signal)
+      (property
+        (index 12)
+      )
+    )
+    (layer B.Cu
+      (type signal)
+      (property
+        (index 13)
+      )
+    )
+    (boundary
+      (path pcb 0  203000 -147000  196000 -147000  196000 -141000  203000 -141000
+            203000 -147000)
+    )
+    (via "Via[0-13]_450:100_um")
+    (rule
+      (width 90)
+      (clearance 90)
+      (clearance 22.5 (type smd_smd))
+    )
+  )
+  (placement
+    (component ""
+      (place P2 199700 -144700 front 0)
+      (place P1 198300 -142900 front 0)
+    )
+    (component "antmicro-footprints:Oscillator_SMD_ECS_1612MV_1.6x1.2x0.6mm"
+      (place Y5 198300 -144130 front 90 (PN Oscillator_50MHz_ECS_1612MV))
+    )
+    (component "antmicro-footprints:C_Array_0508_1220Metric"
+      (place C171 199840 -142840 back 180 (PN C_4x100nF_0508_1220Metric_array))
+    )
+  )
+  (library
+    (image ""
+      (pin Round[T]Pad_300.000000_um 1 0 0)
+    )
+    (image "antmicro-footprints:Oscillator_SMD_ECS_1612MV_1.6x1.2x0.6mm"
+      (pin Rect[T]Pad_500.000000x600.000000_um 1 -400 550)
+      (pin Rect[T]Pad_500.000000x600.000000_um 2 -400 -550)
+      (pin Rect[T]Pad_500.000000x600.000000_um 3 400 -550)
+      (pin Rect[T]Pad_500.000000x600.000000_um 4 400 550)
+    )
+    (image "antmicro-footprints:C_Array_0508_1220Metric"
+      (pin RoundRect[T]Pad_300.000000x560.000000_75.000000_um_0.000000_0 (rotate 270) 1 -660 750)
+      (pin RoundRect[T]Pad_300.000000x560.000000_75.000000_um_0.000000_0 (rotate 270) 2 -660 250)
+      (pin RoundRect[T]Pad_300.000000x560.000000_75.000000_um_0.000000_0 (rotate 270) 3 -660 -250)
+      (pin RoundRect[T]Pad_300.000000x560.000000_75.000000_um_0.000000_0 (rotate 270) 4 -660 -750)
+      (pin RoundRect[T]Pad_300.000000x560.000000_75.000000_um_0.000000_0 (rotate 270) 5 660 -750)
+      (pin RoundRect[T]Pad_300.000000x560.000000_75.000000_um_0.000000_0 (rotate 270) 6 660 -250)
+      (pin RoundRect[T]Pad_300.000000x560.000000_75.000000_um_0.000000_0 (rotate 270) 7 660 250)
+      (pin RoundRect[T]Pad_300.000000x560.000000_75.000000_um_0.000000_0 (rotate 270) 8 660 750)
+    )
+    (padstack Round[T]Pad_300.000000_um
+      (shape (circle F.Cu 300))
+      (attach off)
+    )
+    (padstack RoundRect[T]Pad_300.000000x560.000000_75.000000_um_0.000000_0
+      (shape (polygon F.Cu 0  -150 212.385  -145.648 234.263  -129.072 259.072  -104.263 275.648
+            -82.384 279.999  82.385 280  104.263 275.648  129.072 259.072
+            145.648 234.263  149.999 212.384  150 -212.385  145.648 -234.263
+            129.072 -259.072  104.263 -275.648  82.384 -279.999  -82.385 -280
+            -104.263 -275.648  -129.072 -259.072  -145.648 -234.263  -149.999 -212.384
+            -150 212.385))
+      (attach off)
+    )
+    (padstack Rect[T]Pad_500.000000x600.000000_um
+      (shape (rect F.Cu -250 -300 250 300))
+      (attach off)
+    )
+    (padstack "Via[0-13]_450:100_um"
+      (shape (circle F.Cu 450))
+      (shape (circle In1.Cu 450))
+      (shape (circle In2.Cu 450))
+      (shape (circle In3.Cu 450))
+      (shape (circle In4.Cu 450))
+      (shape (circle In5.Cu 450))
+      (shape (circle In6.Cu 450))
+      (shape (circle In7.Cu 450))
+      (shape (circle In8.Cu 450))
+      (shape (circle In9.Cu 450))
+      (shape (circle In10.Cu 450))
+      (shape (circle In11.Cu 450))
+      (shape (circle In12.Cu 450))
+      (shape (circle B.Cu 450))
+      (attach off)
+    )
+  )
+  (network
+    (net "/Bottom Connector/PCIE.TXD0_P"
+      (pins P2-1 P1-1 C171-1)
+    )
+    (net +1V8
+      (pins Y5-1 Y5-4)
+    )
+    (net GND
+      (pins Y5-2)
+    )
+    (net "/FPGA HSIO/PF_CLK"
+      (pins Y5-3)
+    )
+    (net "/Bottom Connector/PCIE.TXD0_N"
+      (pins C171-2)
+    )
+    (net "/Bottom Connector/PCIE.TXD1_P"
+      (pins C171-3)
+    )
+    (net "/Bottom Connector/PCIE.TXD1_N"
+      (pins C171-4)
+    )
+    (net /PCIe/XCVR_TX1_N
+      (pins C171-5)
+    )
+    (net /PCIe/XCVR_TX1_P
+      (pins C171-6)
+    )
+    (net /PCIe/XCVR_TX0_N
+      (pins C171-7)
+    )
+    (net /PCIe/XCVR_TX0_P
+      (pins C171-8)
+    )
+    (class kicad_default +1V8 "/FPGA HSIO/PF_CLK" GND
+      (circuit
+        (use_via "Via[0-13]_450:100_um")
+      )
+      (rule
+        (width 90)
+        (clearance 90)
+      )
+    )
+    (class "85Ohm-diff_PCIe" "/Bottom Connector/PCIE.TXD0_N" "/Bottom Connector/PCIE.TXD0_P"
+      "/Bottom Connector/PCIE.TXD1_N" "/Bottom Connector/PCIE.TXD1_P" /PCIe/XCVR_TX0_N
+      /PCIe/XCVR_TX0_P /PCIe/XCVR_TX1_N /PCIe/XCVR_TX1_P
+      (circuit
+        (use_via "Via[0-13]_450:100_um")
+      )
+      (rule
+        (width 100)
+        (clearance 90)
+      )
+    )
+  )
+  (wiring
+  )
+)

@@ -1,0 +1,1148 @@
+{
+  "summary": {
+    "attempts": {
+      "valid": 87,
+      "dirty": 0,
+      "skipped": 0,
+      "failed": 0,
+      "unverified": 0
+    },
+    "compared": 29,
+    "excluded": 0,
+    "totals": {
+      "default": 6735,
+      "pass_rollback": 6742,
+      "prune_unroutable": 6747
+    },
+    "best_single": "prune_unroutable",
+    "oracle": 6755,
+    "gap": 8,
+    "gain_over_default": 20
+  },
+  "boards": {
+    "ecc83-pp": {
+      "suite": "demos",
+      "group": "ecc83-pp",
+      "attempts": {
+        "default": {
+          "routed": 20,
+          "connections": 20,
+          "new_violations": 0,
+          "vias": 0,
+          "expansions": 51955,
+          "seconds": 0.14,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 20,
+          "connections": 20,
+          "new_violations": 0,
+          "vias": 0,
+          "expansions": 51955,
+          "seconds": 0.179,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 20,
+          "connections": 20,
+          "new_violations": 0,
+          "vias": 0,
+          "expansions": 51955,
+          "seconds": 0.149,
+          "status": "valid",
+          "delta": 0
+        }
+      },
+      "winner": "default",
+      "gain": 0
+    },
+    "interf_u": {
+      "suite": "demos",
+      "group": "interf_u",
+      "attempts": {
+        "default": {
+          "routed": 198,
+          "connections": 200,
+          "new_violations": 0,
+          "vias": 86,
+          "expansions": 32889047,
+          "seconds": 3.15,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 198,
+          "connections": 200,
+          "new_violations": 0,
+          "vias": 86,
+          "expansions": 32889047,
+          "seconds": 3.514,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 198,
+          "connections": 200,
+          "new_violations": 0,
+          "vias": 86,
+          "expansions": 32889047,
+          "seconds": 2.942,
+          "status": "valid",
+          "delta": 0
+        }
+      },
+      "winner": "default",
+      "gain": 0
+    },
+    "pic_programmer": {
+      "suite": "demos",
+      "group": "pic_programmer",
+      "attempts": {
+        "default": {
+          "routed": 125,
+          "connections": 125,
+          "new_violations": 0,
+          "vias": 4,
+          "expansions": 3247439,
+          "seconds": 0.86,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 125,
+          "connections": 125,
+          "new_violations": 0,
+          "vias": 4,
+          "expansions": 3247439,
+          "seconds": 0.916,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 125,
+          "connections": 125,
+          "new_violations": 0,
+          "vias": 4,
+          "expansions": 3247439,
+          "seconds": 0.765,
+          "status": "valid",
+          "delta": 0
+        }
+      },
+      "winner": "default",
+      "gain": 0
+    },
+    "StickHub": {
+      "suite": "demos",
+      "group": "StickHub",
+      "attempts": {
+        "default": {
+          "routed": 222,
+          "connections": 226,
+          "new_violations": 0,
+          "vias": 50,
+          "expansions": 8840897,
+          "seconds": 1.59,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 222,
+          "connections": 226,
+          "new_violations": 0,
+          "vias": 50,
+          "expansions": 8840897,
+          "seconds": 1.419,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 222,
+          "connections": 226,
+          "new_violations": 0,
+          "vias": 50,
+          "expansions": 8840897,
+          "seconds": 1.369,
+          "status": "valid",
+          "delta": 0
+        }
+      },
+      "winner": "default",
+      "gain": 0
+    },
+    "multichannel_mixer-unrouted": {
+      "suite": "demos",
+      "group": "multichannel_mixer-unrouted",
+      "attempts": {
+        "default": {
+          "routed": 160,
+          "connections": 160,
+          "new_violations": 0,
+          "vias": 38,
+          "expansions": 4342918,
+          "seconds": 0.86,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 160,
+          "connections": 160,
+          "new_violations": 0,
+          "vias": 38,
+          "expansions": 4342918,
+          "seconds": 0.703,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 160,
+          "connections": 160,
+          "new_violations": 0,
+          "vias": 38,
+          "expansions": 4342918,
+          "seconds": 0.686,
+          "status": "valid",
+          "delta": 0
+        }
+      },
+      "winner": "default",
+      "gain": 0
+    },
+    "complex_hierarchy": {
+      "suite": "demos",
+      "group": "complex_hierarchy",
+      "attempts": {
+        "default": {
+          "routed": 112,
+          "connections": 112,
+          "new_violations": 0,
+          "vias": 1,
+          "expansions": 1029658,
+          "seconds": 0.53,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 112,
+          "connections": 112,
+          "new_violations": 0,
+          "vias": 1,
+          "expansions": 1029658,
+          "seconds": 0.356,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 112,
+          "connections": 112,
+          "new_violations": 0,
+          "vias": 1,
+          "expansions": 1029658,
+          "seconds": 0.39,
+          "status": "valid",
+          "delta": 0
+        }
+      },
+      "winner": "default",
+      "gain": 0
+    },
+    "kit-dev-coldfire-xilinx_5213": {
+      "suite": "demos",
+      "group": "kit-dev-coldfire-xilinx_5213",
+      "attempts": {
+        "default": {
+          "routed": 534,
+          "connections": 534,
+          "new_violations": 0,
+          "vias": 359,
+          "expansions": 251654514,
+          "seconds": 31.32,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 534,
+          "connections": 534,
+          "new_violations": 0,
+          "vias": 359,
+          "expansions": 251654514,
+          "seconds": 25.108,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 534,
+          "connections": 534,
+          "new_violations": 0,
+          "vias": 359,
+          "expansions": 251654514,
+          "seconds": 26.695,
+          "status": "valid",
+          "delta": 0
+        }
+      },
+      "winner": "default",
+      "gain": 0
+    },
+    "video": {
+      "suite": "demos",
+      "group": "video",
+      "attempts": {
+        "default": {
+          "routed": 1432,
+          "connections": 1458,
+          "new_violations": 0,
+          "vias": 923,
+          "expansions": 999749470,
+          "seconds": 75.2,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 1432,
+          "connections": 1458,
+          "new_violations": 0,
+          "vias": 923,
+          "expansions": 999749470,
+          "seconds": 86.603,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 1432,
+          "connections": 1458,
+          "new_violations": 0,
+          "vias": 923,
+          "expansions": 999749470,
+          "seconds": 86.51,
+          "status": "valid",
+          "delta": 0
+        }
+      },
+      "winner": "default",
+      "gain": 0
+    },
+    "cap_chain": {
+      "suite": "krt",
+      "group": "cap_chain",
+      "attempts": {
+        "default": {
+          "routed": 4,
+          "connections": 4,
+          "new_violations": 0,
+          "vias": 0,
+          "expansions": 3252,
+          "seconds": 0.16,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 4,
+          "connections": 4,
+          "new_violations": 0,
+          "vias": 0,
+          "expansions": 3252,
+          "seconds": 0.16,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 4,
+          "connections": 4,
+          "new_violations": 0,
+          "vias": 0,
+          "expansions": 3252,
+          "seconds": 0.114,
+          "status": "valid",
+          "delta": 0
+        }
+      },
+      "winner": "default",
+      "gain": 0
+    },
+    "esp_prog": {
+      "suite": "krt",
+      "group": "esp_prog",
+      "attempts": {
+        "default": {
+          "routed": 45,
+          "connections": 46,
+          "new_violations": 0,
+          "vias": 14,
+          "expansions": 880948,
+          "seconds": 0.28,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 45,
+          "connections": 46,
+          "new_violations": 0,
+          "vias": 14,
+          "expansions": 880948,
+          "seconds": 0.291,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 45,
+          "connections": 46,
+          "new_violations": 0,
+          "vias": 14,
+          "expansions": 860731,
+          "seconds": 0.247,
+          "status": "valid",
+          "delta": 0
+        }
+      },
+      "winner": "default",
+      "gain": 0
+    },
+    "fb_t2q_fresh": {
+      "suite": "krt",
+      "group": "fb_t2q",
+      "attempts": {
+        "default": {
+          "routed": 115,
+          "connections": 139,
+          "new_violations": 0,
+          "vias": 124,
+          "expansions": 155564367,
+          "seconds": 16.91,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 115,
+          "connections": 139,
+          "new_violations": 0,
+          "vias": 124,
+          "expansions": 155564367,
+          "seconds": 18.661,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 115,
+          "connections": 139,
+          "new_violations": 0,
+          "vias": 124,
+          "expansions": 155564367,
+          "seconds": 14.908,
+          "status": "valid",
+          "delta": 0
+        }
+      },
+      "winner": "default",
+      "gain": 0
+    },
+    "fb_t2q_human": {
+      "suite": "krt",
+      "group": "fb_t2q",
+      "attempts": {
+        "default": {
+          "routed": 118,
+          "connections": 139,
+          "new_violations": 0,
+          "vias": 115,
+          "expansions": 127332988,
+          "seconds": 13.89,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 118,
+          "connections": 139,
+          "new_violations": 0,
+          "vias": 115,
+          "expansions": 127332988,
+          "seconds": 15.518,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 118,
+          "connections": 139,
+          "new_violations": 0,
+          "vias": 115,
+          "expansions": 127332988,
+          "seconds": 12.352,
+          "status": "valid",
+          "delta": 0
+        }
+      },
+      "winner": "default",
+      "gain": 0
+    },
+    "fb_t2q_pairs": {
+      "suite": "krt",
+      "group": "fb_t2q",
+      "attempts": {
+        "default": {
+          "routed": 115,
+          "connections": 139,
+          "new_violations": 0,
+          "vias": 124,
+          "expansions": 155564367,
+          "seconds": 14.76,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 115,
+          "connections": 139,
+          "new_violations": 0,
+          "vias": 124,
+          "expansions": 155564367,
+          "seconds": 20.812,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 115,
+          "connections": 139,
+          "new_violations": 0,
+          "vias": 124,
+          "expansions": 155564367,
+          "seconds": 14.713,
+          "status": "valid",
+          "delta": 0
+        }
+      },
+      "winner": "default",
+      "gain": 0
+    },
+    "fb_t2q_pairs2": {
+      "suite": "krt",
+      "group": "fb_t2q",
+      "attempts": {
+        "default": {
+          "routed": 118,
+          "connections": 139,
+          "new_violations": 0,
+          "vias": 103,
+          "expansions": 117171525,
+          "seconds": 10.3,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 118,
+          "connections": 139,
+          "new_violations": 0,
+          "vias": 103,
+          "expansions": 117171525,
+          "seconds": 8.831,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 118,
+          "connections": 139,
+          "new_violations": 0,
+          "vias": 103,
+          "expansions": 117171525,
+          "seconds": 8.886,
+          "status": "valid",
+          "delta": 0
+        }
+      },
+      "winner": "default",
+      "gain": 0
+    },
+    "flat_hierarchy": {
+      "suite": "krt",
+      "group": "flat_hierarchy",
+      "attempts": {
+        "default": {
+          "routed": 127,
+          "connections": 127,
+          "new_violations": 0,
+          "vias": 2,
+          "expansions": 5283358,
+          "seconds": 1.54,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 127,
+          "connections": 127,
+          "new_violations": 0,
+          "vias": 2,
+          "expansions": 5283358,
+          "seconds": 2.067,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 127,
+          "connections": 127,
+          "new_violations": 0,
+          "vias": 2,
+          "expansions": 5283358,
+          "seconds": 1.412,
+          "status": "valid",
+          "delta": 0
+        }
+      },
+      "winner": "default",
+      "gain": 0
+    },
+    "glasgow_revC": {
+      "suite": "krt",
+      "group": "glasgow_revC",
+      "attempts": {
+        "default": {
+          "routed": 742,
+          "connections": 811,
+          "new_violations": 0,
+          "vias": 278,
+          "expansions": 221818923,
+          "seconds": 24.32,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 742,
+          "connections": 811,
+          "new_violations": 0,
+          "vias": 278,
+          "expansions": 221818923,
+          "seconds": 29.523,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 745,
+          "connections": 811,
+          "new_violations": 0,
+          "vias": 289,
+          "expansions": 225889156,
+          "seconds": 19.81,
+          "status": "valid",
+          "delta": 3
+        }
+      },
+      "winner": "prune_unroutable",
+      "gain": 3
+    },
+    "haasoscope_pro_max_test": {
+      "suite": "krt",
+      "group": "haasoscope_pro_max_test",
+      "attempts": {
+        "default": {
+          "routed": 334,
+          "connections": 544,
+          "new_violations": 0,
+          "vias": 169,
+          "expansions": 2043453943,
+          "seconds": 111.3,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 341,
+          "connections": 544,
+          "new_violations": 0,
+          "vias": 194,
+          "expansions": 2049651921,
+          "seconds": 103.582,
+          "status": "valid",
+          "delta": 7
+        },
+        "prune_unroutable": {
+          "routed": 348,
+          "connections": 544,
+          "new_violations": 0,
+          "vias": 201,
+          "expansions": 2458041869,
+          "seconds": 124.38,
+          "status": "valid",
+          "delta": 14
+        }
+      },
+      "winner": "prune_unroutable",
+      "gain": 14
+    },
+    "lvds_converter_dualclk": {
+      "suite": "krt",
+      "group": "lvds_converter_dualclk",
+      "attempts": {
+        "default": {
+          "routed": 54,
+          "connections": 54,
+          "new_violations": 0,
+          "vias": 17,
+          "expansions": 1547820,
+          "seconds": 0.45,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 54,
+          "connections": 54,
+          "new_violations": 0,
+          "vias": 17,
+          "expansions": 1547820,
+          "seconds": 0.43,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 54,
+          "connections": 54,
+          "new_violations": 0,
+          "vias": 17,
+          "expansions": 1547820,
+          "seconds": 0.366,
+          "status": "valid",
+          "delta": 0
+        }
+      },
+      "winner": "default",
+      "gain": 0
+    },
+    "orangecrab_ext_pll": {
+      "suite": "krt",
+      "group": "orangecrab_ext_pll",
+      "attempts": {
+        "default": {
+          "routed": 547,
+          "connections": 735,
+          "new_violations": 0,
+          "vias": 143,
+          "expansions": 248571365,
+          "seconds": 18.54,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 547,
+          "connections": 735,
+          "new_violations": 0,
+          "vias": 143,
+          "expansions": 249350644,
+          "seconds": 16.275,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 539,
+          "connections": 735,
+          "new_violations": 0,
+          "vias": 137,
+          "expansions": 241723579,
+          "seconds": 14.182,
+          "status": "valid",
+          "delta": -8
+        }
+      },
+      "winner": "default",
+      "gain": 0
+    },
+    "qfn_csi_underpad_diff": {
+      "suite": "krt",
+      "group": "qfn_csi_underpad_diff",
+      "attempts": {
+        "default": {
+          "routed": 4,
+          "connections": 4,
+          "new_violations": 0,
+          "vias": 3,
+          "expansions": 1511886,
+          "seconds": 0.26,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 4,
+          "connections": 4,
+          "new_violations": 0,
+          "vias": 3,
+          "expansions": 1511886,
+          "seconds": 0.281,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 4,
+          "connections": 4,
+          "new_violations": 0,
+          "vias": 3,
+          "expansions": 1511886,
+          "seconds": 0.268,
+          "status": "valid",
+          "delta": 0
+        }
+      },
+      "winner": "default",
+      "gain": 0
+    },
+    "qfn_diffpair_escape": {
+      "suite": "krt",
+      "group": "qfn_diffpair_escape",
+      "attempts": {
+        "default": {
+          "routed": 1,
+          "connections": 1,
+          "new_violations": 0,
+          "vias": 0,
+          "expansions": 4,
+          "seconds": 0.12,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 1,
+          "connections": 1,
+          "new_violations": 0,
+          "vias": 0,
+          "expansions": 4,
+          "seconds": 0.146,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 1,
+          "connections": 1,
+          "new_violations": 0,
+          "vias": 0,
+          "expansions": 4,
+          "seconds": 0.143,
+          "status": "valid",
+          "delta": 0
+        }
+      },
+      "winner": "default",
+      "gain": 0
+    },
+    "qfn_interior_pads": {
+      "suite": "krt",
+      "group": "qfn_interior_pads",
+      "attempts": {
+        "default": {
+          "routed": 3,
+          "connections": 3,
+          "new_violations": 0,
+          "vias": 0,
+          "expansions": 38,
+          "seconds": 0.14,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 3,
+          "connections": 3,
+          "new_violations": 0,
+          "vias": 0,
+          "expansions": 38,
+          "seconds": 0.169,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 3,
+          "connections": 3,
+          "new_violations": 0,
+          "vias": 0,
+          "expansions": 38,
+          "seconds": 0.126,
+          "status": "valid",
+          "delta": 0
+        }
+      },
+      "winner": "default",
+      "gain": 0
+    },
+    "qfn_underpad_coupling": {
+      "suite": "krt",
+      "group": "qfn_underpad_coupling",
+      "attempts": {
+        "default": {
+          "routed": 0,
+          "connections": 0,
+          "new_violations": 0,
+          "vias": 0,
+          "expansions": 0,
+          "seconds": 0.14,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 0,
+          "connections": 0,
+          "new_violations": 0,
+          "vias": 0,
+          "expansions": 0,
+          "seconds": 0.12,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 0,
+          "connections": 0,
+          "new_violations": 0,
+          "vias": 0,
+          "expansions": 0,
+          "seconds": 0.204,
+          "status": "valid",
+          "delta": 0
+        }
+      },
+      "winner": "default",
+      "gain": 0
+    },
+    "rp2350_fpga_eensy_prePlane": {
+      "suite": "krt",
+      "group": "rp2350_fpga_eensy_prePlane",
+      "attempts": {
+        "default": {
+          "routed": 181,
+          "connections": 227,
+          "new_violations": 0,
+          "vias": 78,
+          "expansions": 109503618,
+          "seconds": 13.73,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 181,
+          "connections": 227,
+          "new_violations": 0,
+          "vias": 78,
+          "expansions": 109503618,
+          "seconds": 11.318,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 184,
+          "connections": 227,
+          "new_violations": 0,
+          "vias": 80,
+          "expansions": 107547440,
+          "seconds": 10.069,
+          "status": "valid",
+          "delta": 3
+        }
+      },
+      "winner": "prune_unroutable",
+      "gain": 3
+    },
+    "sonde_u": {
+      "suite": "krt",
+      "group": "sonde_u",
+      "attempts": {
+        "default": {
+          "routed": 66,
+          "connections": 66,
+          "new_violations": 0,
+          "vias": 3,
+          "expansions": 1221785,
+          "seconds": 0.41,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 66,
+          "connections": 66,
+          "new_violations": 0,
+          "vias": 3,
+          "expansions": 1221785,
+          "seconds": 0.322,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 66,
+          "connections": 66,
+          "new_violations": 0,
+          "vias": 3,
+          "expansions": 1221785,
+          "seconds": 0.492,
+          "status": "valid",
+          "delta": 0
+        }
+      },
+      "winner": "default",
+      "gain": 0
+    },
+    "splitflap_driver": {
+      "suite": "krt",
+      "group": "splitflap_driver",
+      "attempts": {
+        "default": {
+          "routed": 201,
+          "connections": 201,
+          "new_violations": 0,
+          "vias": 96,
+          "expansions": 9764432,
+          "seconds": 1.42,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 201,
+          "connections": 201,
+          "new_violations": 0,
+          "vias": 96,
+          "expansions": 9764432,
+          "seconds": 1.223,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 201,
+          "connections": 201,
+          "new_violations": 0,
+          "vias": 96,
+          "expansions": 9764432,
+          "seconds": 1.368,
+          "status": "valid",
+          "delta": 0
+        }
+      },
+      "winner": "default",
+      "gain": 0
+    },
+    "tigard": {
+      "suite": "krt",
+      "group": "tigard",
+      "attempts": {
+        "default": {
+          "routed": 290,
+          "connections": 290,
+          "new_violations": 0,
+          "vias": 110,
+          "expansions": 16381098,
+          "seconds": 1.5,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 290,
+          "connections": 290,
+          "new_violations": 0,
+          "vias": 110,
+          "expansions": 16381098,
+          "seconds": 1.289,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 290,
+          "connections": 290,
+          "new_violations": 0,
+          "vias": 110,
+          "expansions": 16381098,
+          "seconds": 1.416,
+          "status": "valid",
+          "delta": 0
+        }
+      },
+      "winner": "default",
+      "gain": 0
+    },
+    "ulx3s": {
+      "suite": "krt",
+      "group": "ulx3s",
+      "attempts": {
+        "default": {
+          "routed": 689,
+          "connections": 827,
+          "new_violations": 0,
+          "vias": 259,
+          "expansions": 576621669,
+          "seconds": 26.07,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 689,
+          "connections": 827,
+          "new_violations": 0,
+          "vias": 259,
+          "expansions": 576621669,
+          "seconds": 20.327,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 689,
+          "connections": 827,
+          "new_violations": 0,
+          "vias": 259,
+          "expansions": 576713078,
+          "seconds": 31.042,
+          "status": "valid",
+          "delta": 0
+        }
+      },
+      "winner": "default",
+      "gain": 0
+    },
+    "watchy": {
+      "suite": "krt",
+      "group": "watchy",
+      "attempts": {
+        "default": {
+          "routed": 178,
+          "connections": 192,
+          "new_violations": 0,
+          "vias": 73,
+          "expansions": 7169693,
+          "seconds": 1.02,
+          "status": "valid",
+          "delta": 0
+        },
+        "pass_rollback": {
+          "routed": 178,
+          "connections": 192,
+          "new_violations": 0,
+          "vias": 73,
+          "expansions": 7169693,
+          "seconds": 0.768,
+          "status": "valid",
+          "delta": 0
+        },
+        "prune_unroutable": {
+          "routed": 178,
+          "connections": 192,
+          "new_violations": 0,
+          "vias": 74,
+          "expansions": 5709425,
+          "seconds": 0.801,
+          "status": "valid",
+          "delta": 0
+        }
+      },
+      "winner": "default",
+      "gain": 0
+    }
+  },
+  "scope": "historical screen",
+  "item_135": "pending",
+  "kicad": "10.0.9",
+  "sources": [
+    "bench/history/pc/0026_2026-12-16_pr-239-steps-c4-c5-witnessed-regional-repair-on-windows_69c26b7.json",
+    "bench/history/krt-boards/0019_2026-12-16_pr-239-steps-c4-c5-witnessed-regional-repair-on-krt-boards_69c26b7.json",
+    "bench/sweeps/2026-12-16_phase-p-c12-m2-qualification/c12_29boards_summary.json"
+  ],
+  "flags": {
+    "default": [],
+    "pass_rollback": [
+      "--pass-rollback"
+    ],
+    "prune_unroutable": [
+      "--prune-unroutable"
+    ]
+  },
+  "omitted": [
+    "portfolio",
+    "parallel_astar",
+    "global_route"
+  ]
+}

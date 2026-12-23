@@ -1,0 +1,25 @@
+CONTEXT
+We develop a deterministic C++20 printed-circuit-board (PCB) autorouter and placer. It reads KiCad, Specctra DSN, Altium and Allegro boards.
+Its stages are:
+- grid A* search with a radix heap in bounded 3D windows (x, y, copper layer) at 50 to 200 micrometre pitch;
+- negotiated-congestion routing (PathFinder style) that routes 60 to 130+ independent nets in one wave, and up to 5,900 nets in the first pass of large tiled boards (23,000 connections);
+- BGA escape planning, layer assignment, differential pairs, length matching;
+- single-net repair and endgame searches;
+- exact clearance verification on continuous geometry (segments, arcs, pads, drills, polygons);
+- copper zone fill and island detection;
+- a sparse finite-volume thermal solver and a DC voltage-drop solver;
+- an analytical and annealing placer;
+- many design-rule audits (creepage, antipad slivers, return paths, copper balance).
+Hard rules: the final board must be the same on all platforms and at all thread counts. An exact CPU verifier makes the final legality decision. A GPU result can be advice that the CPU checks, or it must be bit-reproducible (integer or fixed-point arithmetic).
+Earlier measurements on an older version (boards of at most 1,500 connections and 4 layers): one GPU A* search in one window was much slower than one CPU core; GPU wavefront relaxation did 2.3 to 2.7 times more expansions than CPU A*; full-window sweeps did about 10 times more cell updates; but a batch of 160 independent windows ran 43 times faster on the GPU than on the CPU. The software changed much since then. Do not treat the earlier results as final.
+Requirement: the software must use the BEST features of each GPU platform (Apple Metal, AMD Radeon with Vulkan and HIP, NVIDIA CUDA, Intel GPUs). It must not use only the features that all vendors share.
+
+TASK 3 OF 5: NVIDIA CUDA (RTX 40 and RTX 50 consumer cards, RTX professional cards, and data-centre GPUs)
+Give a deep technical report, current to late 2026, with links to primary NVIDIA documentation, papers and source code.
+1. List the NVIDIA-only features and libraries that a PCB router or placer can use, with maturity, licence and redistribution terms for each one: OptiX (version 8 and later, custom primitives, curve primitives, any-hit programs, acceleration-structure refit and compaction), RT cores used for non-rendering spatial queries (RayJoin, LibRTS, RTNN, RTScan, RTIndeX, cuSpatial and newer work), cuGraph (single-source shortest paths, breadth-first search, maximal independent set, colouring, connected components), cuDSS, cuSOLVER, cuSPARSE, AmgX, cuOpt (linear programming with PDLP, mixed-integer heuristics, routing solvers), cuPDLP-type solvers, cuFFT, Thrust and CUB, CUDA Graphs, stream priorities, Multi-Process Service, unified memory and heterogeneous memory management, cooperative groups, Warp, PhysicsNeMo or equal for learned thermal surrogates, TensorRT.
+2. Published GPU routing and placement work that uses CUDA, with measured speedups and what each needs to be useful: GAMER, FastGR, InstantGR, HeLEM-GR, GGR or Superfast global routing, DGR (differentiable global routing), GPU detailed routing, GPU track assignment (GTA), GPU pin access, DREAMPlace, Xplace, Cypress (GPU PCB placement), GPU-accelerated PCB routers, GPU design-rule checkers (X-Check, OpenDRC, PDRC), GPU Steiner tree construction, GPU SAT and local-search solvers. For each one say if the method fits a PCB with 2 to 32 layers, non-Manhattan 45 degree and any-angle tracks, vias with drill-spacing rules, and net classes.
+3. Exact arithmetic and reproducibility on CUDA: 64-bit integers, 128-bit emulation, atomics, deterministic reductions and scatter, floating-point contraction, differences between GPU generations, and methods to make a kernel give the same bits as a CPU or another vendor.
+4. For each workload give the best NVIDIA-specific path, the published evidence, and the risks: (a) thousands of independent small grid shortest-path searches in one launch; (b) batched segment, capsule and polygon clearance queries with OptiX and RT cores; (c) exact or conservative rasterisation of copper for zone fill, island detection, copper density and distance fields; (d) sparse symmetric positive-definite solves for thermal and DC analysis with 1 to 50 million unknowns (cuDSS against AmgX against a CPU multifrontal solver); (e) analytical placement gradients; (f) maximal independent set, colouring and conflict-graph scoring; (g) linear-programming relaxations for layer assignment, escape routing and track assignment with a GPU first-order solver.
+5. Windows and Linux deployment: driver model, timeout rules, minimum CUDA version, how to ship optional CUDA modules that load at run time, and how applications such as Blender Cycles choose between CUDA and OptiX at run time.
+6. Give five ranked experiments that are specific to NVIDIA hardware, each with APIs, the batch size at which the GPU wins against a 16-core CPU, a pass or fail criterion, and the main risk.
+Separate facts that you verified in primary sources from estimates. Say clearly when you could not confirm a claim.

@@ -94,8 +94,10 @@ def main():
                 env = {k: v for k, v in os.environ.items() if not k.startswith("HR_GPU_")}
                 engine = "cpu" if mode in ("cpu", "candidate-cpu") else args.engine
                 env["HR_GPU_ENGINE"] = engine
-                if mode == "hip-mapped":
-                    env["HR_GPU_HIP_MAPPED"] = "1"
+                # Without a name, the module selects the variant by calibration.
+                variant = None
+                if args.compare_hip_memory and engine == "hip":
+                    variant = env["HR_GPU_VARIANT"] = "hip-mapped" if mode == "hip-mapped" else "hip-staged"
                 deferred = mode.endswith("-deferred")
                 if deferred:
                     env["HR_GPU_DEFER_INIT"] = "1"
@@ -117,8 +119,8 @@ def main():
                     raise ValueError(f"unexpected activation policy for {name}/{mode}")
                 if not matched or (engine != "cpu" and not deferred and not opened):
                     raise ValueError(f"missing native engine evidence for {name}/{mode}")
-                if (" (mapped host memory)" in proc.stderr) != (mode == "hip-mapped"):
-                    raise ValueError(f"unexpected memory mode for {name}/{mode}")
+                if variant and f" (variant {variant})" not in proc.stderr:
+                    raise ValueError(f"unexpected variant for {name}/{mode}")
                 batches, consumed = map(int, matched.groups())
                 if not opened and (batches or consumed):
                     raise ValueError(f"GPU work without an open engine for {name}/{mode}")

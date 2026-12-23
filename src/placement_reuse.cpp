@@ -10,6 +10,7 @@
 #include <tuple>
 #include <utility>
 
+#include "kr/floorplan_check.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/placement_io.hpp"
 
@@ -262,18 +263,7 @@ void repack(PlacerBoard& board, const FloorplanSpec& floorplan,
 }
 
 void apply_group_locks(PlacementBoard& board) {
-    std::set<std::string> locked;
-    for (const auto& g : board.groups) {
-        if (g.locked) locked.insert(g.member_uuids.begin(), g.member_uuids.end());
-    }
-    // A group can contain another group.
-    std::size_t count;
-    do {
-        count = locked.size();
-        for (const auto& g : board.groups) {
-            if (locked.contains(g.uuid)) locked.insert(g.member_uuids.begin(), g.member_uuids.end());
-        }
-    } while (count != locked.size());
+    const auto locked = board.locked_group_members();
     for (auto& p : board.parts) {
         if (!p.uuid.empty() && locked.contains(p.uuid)) p.locked = true;
     }
@@ -282,6 +272,7 @@ void apply_group_locks(PlacementBoard& board) {
 PlacerBoard target_board(const PlacementBoard& placement, const KiCadPcb& pcb,
                          const KiCadDesignRules* rules) {
     auto board = build_placer_board_from_placement(placement, pcb, rules);
+    board.place_connectors = false;
     // The adapter sets the net class clearance. The project minimum also applies.
     if (rules && rules->board_rules.min_clearance_um) {
         for (auto& net : board.nets) {
@@ -299,6 +290,10 @@ LayoutReuseResult reuse_layout(const KiCadPcb& reference, const KiCadPcb& target
     LayoutReuseResult result;
     result.variant = variant;
     if (!validate_floorplan(floorplan, &result.error)) return result;
+    if (!floorplan.connectors.empty()) {
+        result.error = "Connector rules require --place missing or --place all.";
+        return result;
+    }
     const auto old = extract_placement_board(reference);
     auto current = extract_placement_board(target);
     apply_group_locks(current);
@@ -360,6 +355,7 @@ LayoutReuseResult reuse_layout(const KiCadPcb& reference, const KiCadPcb& target
         result.error = native.violations.front().part_ref + ": " + native.violations.front().detail;
         return result;
     }
+    if (!floorplan.empty()) result.floorplan_rules = check_floorplan_rules(pcb, floorplan, rules);
     result.pcb_text = std::move(written.pcb_text);
     return result;
 }

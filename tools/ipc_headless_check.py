@@ -284,6 +284,21 @@ def run_action(action, socket, router, python, out):
     return done.returncode, seconds, done.stdout + done.stderr
 
 
+def open_connections(path, drc, fail):
+    """The open connections of a saved board, every pad counted. `drc` is kr.drc() of that board. It has
+    no count if KiCad can have cut its list short: then count the board itself. If that is not possible,
+    add a failure and return None."""
+    count, why = drc["unconnected"], "no count"
+    if count is None:
+        try:
+            count = kr.unconnected_count(path, refill=True, off_board=False)
+        except (Exception, SystemExit) as e:
+            why = "%s: %s" % (type(e).__name__, e)
+        if count is None:
+            fail("cannot count the open connections of %s: %s" % (os.path.basename(path), why))
+    return count
+
+
 def check(ed, router, python, out, part, dx_mm, dy_mm, max_seconds=None):
     """The checks, on a started Editor. Returns the summary; summary["failures"] lists what failed."""
     result = {"failures": []}
@@ -294,8 +309,9 @@ def check(ed, router, python, out, part, dx_mm, dy_mm, max_seconds=None):
     stripped = ed.copper()
     if count(stripped):
         fail("stripping left %d tracks and vias" % count(stripped))
-    base = kr.drc(ed.save_copy("stripped.kicad_pcb"), refill=True)
-    result["unconnected_stripped"] = base["unconnected"]
+    stripped_file = ed.save_copy("stripped.kicad_pcb")
+    base = kr.drc(stripped_file, refill=True)
+    result["unconnected_stripped"] = open_connections(stripped_file, base, fail)
 
     # 2. Route unrouted
     code, seconds, text = run_action("route_unrouted", ed.socket, router, python, out)
@@ -306,9 +322,11 @@ def check(ed, router, python, out, part, dx_mm, dy_mm, max_seconds=None):
         return result
     if not count(routed):
         fail("Route unrouted added no copper")
-    after = kr.drc(ed.save_copy("routed.kicad_pcb"), refill=True)
+    routed_file = ed.save_copy("routed.kicad_pcb")
+    after = kr.drc(routed_file, refill=True)
     new = kr.new_violations(after, base)
-    result["route_unrouted"].update(new_violations=len(new), unconnected=after["unconnected"])
+    routed_unconnected = open_connections(routed_file, after, fail)
+    result["route_unrouted"].update(new_violations=len(new), unconnected=routed_unconnected)
     if new:
         fail("Route unrouted: %d new DRC violations" % len(new))
     # The same session through KiCad's own importer must give the same board: the plugin reads
@@ -316,13 +334,13 @@ def check(ed, router, python, out, part, dx_mm, dy_mm, max_seconds=None):
     ref = reference_board(os.path.join(out, "stripped.kicad_pcb"), os.path.join(out, "work_route_unrouted"),
                           os.path.join(out, "reference.kicad_pcb"))
     differ = differs_from(routed, ic.board_copper(ref))
-    ref_unconnected = kr.drc(ref, refill=True)["unconnected"]
+    ref_unconnected = open_connections(ref, kr.drc(ref, refill=True), fail)
     result["route_unrouted"].update(nets_unlike_kicads_import=differ, unconnected_by_kicads_import=ref_unconnected)
     if differ:
         fail("Route unrouted: %d nets differ from KiCad's own import of the session: %s" % (len(differ), ", ".join(differ[:5])))
-    if after["unconnected"] != ref_unconnected:
+    if None not in (routed_unconnected, ref_unconnected) and routed_unconnected != ref_unconnected:
         fail("Route unrouted left %d unconnected; KiCad's own import of the same session leaves %d"
-             % (after["unconnected"], ref_unconnected))
+             % (routed_unconnected, ref_unconnected))
     ed.undo()
     result["route_unrouted"]["one_undo_restores"] = same_copper(ed.copper(), stripped)
     if not result["route_unrouted"]["one_undo_restores"]:
@@ -339,9 +357,10 @@ def check(ed, router, python, out, part, dx_mm, dy_mm, max_seconds=None):
         fail("moving %s changed the copper" % part)
     moved_file = ed.save_copy("moved.kicad_pcb")
     moved_drc = kr.drc(moved_file, os.path.join(out, "moved.drc.json"), refill=True, all_track_errors=True)
+    moved_unconnected = open_connections(moved_file, moved_drc, fail)
     code, seconds, text = run_action("reroute_selected_parts", ed.socket, router, python, out)
     rerouted = ed.copper()
-    step = {"part": part, "nets": nets, "exit": code, "seconds": seconds, "unconnected_moved": moved_drc["unconnected"],
+    step = {"part": part, "nets": nets, "exit": code, "seconds": seconds, "unconnected_moved": moved_unconnected,
             "tracks_and_vias": count(rerouted)}
     result["reroute_selected_parts"] = step
     if code not in (0, 2):
@@ -349,14 +368,16 @@ def check(ed, router, python, out, part, dx_mm, dy_mm, max_seconds=None):
         return result
     if max_seconds is not None and seconds > max_seconds:
         fail("Re-route selected parts took %.1f s, over %s s" % (seconds, max_seconds))
-    after = kr.drc(ed.save_copy("rerouted.kicad_pcb"), refill=True, all_track_errors=True)
+    rerouted_file = ed.save_copy("rerouted.kicad_pcb")
+    after = kr.drc(rerouted_file, refill=True, all_track_errors=True)
     new = ic.new_violations_by_place(after["report"], moved_drc["report"])
-    step.update(new_violations=len(new), unconnected=after["unconnected"])
+    rerouted_unconnected = open_connections(rerouted_file, after, fail)
+    step.update(new_violations=len(new), unconnected=rerouted_unconnected)
     if new:
         fail("Re-route selected parts: %d new DRC violations" % len(new))
-    if after["unconnected"] > result["route_unrouted"]["unconnected"]:
+    if None not in (rerouted_unconnected, routed_unconnected) and rerouted_unconnected > routed_unconnected:
         fail("Re-route selected parts left %d unconnected; before the move there were %d"
-             % (after["unconnected"], result["route_unrouted"]["unconnected"]))
+             % (rerouted_unconnected, routed_unconnected))
     ref = reference_board(moved_file, os.path.join(out, "work_reroute_selected_parts"),
                           os.path.join(out, "reference_rerouted.kicad_pcb"))
     differ = differs_from(rerouted, ic.board_copper(ref))
@@ -368,7 +389,8 @@ def check(ed, router, python, out, part, dx_mm, dy_mm, max_seconds=None):
     step["untouched_nets_changed"] = changed
     if changed:
         fail("nets without a pad on %s changed: %s" % (part, ", ".join(changed[:5])))
-    if same_copper(rerouted, moved) and moved_drc["unconnected"] > result["route_unrouted"]["unconnected"]:
+    if (same_copper(rerouted, moved) and None not in (moved_unconnected, routed_unconnected)
+            and moved_unconnected > routed_unconnected):
         fail("Re-route selected parts changed nothing though the move broke connections")
     ed.undo()
     step["one_undo_restores"] = same_copper(ed.copper(), moved)

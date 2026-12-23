@@ -247,6 +247,11 @@ TEST_CASE("parallel endgame: 1t == 4t == 8t == 16t bit-identical with 0 violatio
     CHECK(eg1->parallel_endgame_waves >= 1);
     CHECK(eg1->parallel_endgame_nets > eg1->parallel_endgame_waves);
     CHECK(eg1->parallel_endgame_conflicts_deferred > 0);
+    // The nets that the workers routed count their attempts too.
+    REQUIRE(eg1->connection_attempts.has_value());
+    std::size_t tries = 0;
+    for (const auto& [n, connections] : *eg1->connection_attempts) tries += n * connections;
+    CHECK(tries >= static_cast<std::size_t>(eg1->parallel_endgame_nets));
     // A stale candidate gets one more search at its turn.
     CHECK(*std::max_element(attempts.begin(), attempts.end()) == 2);
     REQUIRE(eg1->endgame_attempts.has_value());

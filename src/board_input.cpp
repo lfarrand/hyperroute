@@ -303,6 +303,8 @@ BoardInput read_kicad_input(std::string_view text, std::string source) {
     }
     for (const auto& zone : pcb.zones) {
         for (auto p : zone.outline_um) point(p);
+        for (const auto& ring : zone.cutouts_um)
+            for (auto p : ring) point(p);
         if (zone.is_keepout) continue;
         if (zone.net_name.empty()) issue(F::Nets, zone.uuid, "Missing zone net");
         net(zone);

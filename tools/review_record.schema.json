@@ -1,0 +1,298 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "SPDX-License-Identifier: AGPL-3.0-or-later. Copyright (C) 2026 Lee Farrand. Written by tools/review_record.py (plan item 277).",
+  "title": "HyperRoute review record",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "schema_version", "board", "versions", "files", "options", "rules", "result", "nets", "drc",
+               "stackup", "audit", "not_shown", "reviewer"],
+  "properties": {
+    "schema": {"const": "hyperroute-review-record"},
+    "schema_version": {"const": 1},
+    "board": {"type": "string"},
+    "versions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hyperroute", "router_sha256", "kicad"],
+      "properties": {
+        "hyperroute": {"type": ["string", "null"]},
+        "router_sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
+        "kicad": {"type": ["string", "null"]}
+      }
+    },
+    "files": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source_board", "input_board", "project", "custom_rules", "session", "output_board"],
+      "properties": {
+        "source_board": {"$ref": "#/$defs/file"},
+        "input_board": {"$ref": "#/$defs/file"},
+        "project": {"anyOf": [{"$ref": "#/$defs/file"}, {"type": "null"}]},
+        "custom_rules": {"anyOf": [{"$ref": "#/$defs/file"}, {"type": "null"}]},
+        "session": {"$ref": "#/$defs/file"},
+        "output_board": {"$ref": "#/$defs/file"}
+      }
+    },
+    "options": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["router", "files", "zones_filled_for_input_drc", "zones_filled_for_output_drc"],
+      "properties": {
+        "router": {"$ref": "#/$defs/strings"},
+        "files": {"type": "array", "items": {"$ref": "#/$defs/file"}},
+        "zones_filled_for_input_drc": {"type": "boolean"},
+        "zones_filled_for_output_drc": {"type": "boolean"}
+      }
+    },
+    "rules": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["used_by_router", "net_classes", "board_limits", "custom_rules", "not_supported", "without_effect"],
+      "properties": {
+        "used_by_router": {"$ref": "#/$defs/strings"},
+        "net_classes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "nets", "clearance_mm", "track_width_mm", "via_diameter_mm", "via_drill_mm"],
+            "properties": {
+              "name": {"type": "string"},
+              "nets": {"type": ["integer", "null"], "minimum": 0},
+              "clearance_mm": {"type": ["number", "null"]},
+              "track_width_mm": {"type": ["number", "null"]},
+              "via_diameter_mm": {"type": ["number", "null"]},
+              "via_drill_mm": {"type": ["number", "null"]}
+            }
+          }
+        },
+        "board_limits": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "value", "router_option"],
+            "properties": {
+              "name": {"type": "string"},
+              "value": {"type": ["number", "boolean"]},
+              "router_option": {"type": ["string", "null"]}
+            }
+          }
+        },
+        "custom_rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "constraints", "ignored"],
+            "properties": {
+              "name": {"type": "string"},
+              "constraints": {"$ref": "#/$defs/strings"},
+              "ignored": {"type": "boolean"}
+            }
+          }
+        },
+        "not_supported": {"$ref": "#/$defs/strings"},
+        "without_effect": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["code", "severity", "object", "message"],
+            "properties": {
+              "code": {"type": "string"},
+              "severity": {"type": "string"},
+              "object": {"type": "string"},
+              "message": {"type": "string"}
+            }
+          }
+        }
+      }
+    },
+    "result": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["router_exit", "timed_out", "router_connections", "router_connected", "kicad_connections",
+                   "kicad_connected", "kicad_open", "kicad_off_board", "nets", "off_board_pads", "router_notes"],
+      "properties": {
+        "router_exit": {"type": ["integer", "null"]},
+        "timed_out": {"type": "boolean"},
+        "router_connections": {"type": ["integer", "null"], "minimum": 0},
+        "router_connected": {"type": ["integer", "null"], "minimum": 0},
+        "kicad_connections": {"type": "integer", "minimum": 0},
+        "kicad_connected": {"type": "integer"},
+        "kicad_open": {"type": "integer", "minimum": 0},
+        "kicad_off_board": {"type": ["integer", "null"], "minimum": 0},
+        "nets": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["connected", "open", "one pad", "not checked"],
+          "properties": {
+            "connected": {"type": "integer", "minimum": 0},
+            "open": {"type": "integer", "minimum": 0},
+            "one pad": {"type": "integer", "minimum": 0},
+            "not checked": {"type": "integer", "minimum": 0}
+          }
+        },
+        "off_board_pads": {"type": "array"},
+        "router_notes": {"$ref": "#/$defs/strings"}
+      }
+    },
+    "nets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["net", "status", "pads", "kicad_open", "router_missing", "tracks", "track_mm", "vias",
+                     "layers", "reasons"],
+        "properties": {
+          "net": {"type": "string"},
+          "status": {"enum": ["connected", "open", "one pad", "not checked"]},
+          "pads": {"type": "integer", "minimum": 1},
+          "kicad_open": {"type": ["integer", "null"], "minimum": 0},
+          "router_missing": {"type": "integer", "minimum": 0},
+          "tracks": {"type": "integer", "minimum": 0},
+          "track_mm": {"type": "number", "minimum": 0},
+          "vias": {"type": "integer", "minimum": 0},
+          "layers": {"$ref": "#/$defs/strings"},
+          "reasons": {"$ref": "#/$defs/strings"}
+        }
+      }
+    },
+    "drc": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["severities", "checks_off", "input", "output", "new", "removed", "unchanged"],
+      "properties": {
+        "severities": {"$ref": "#/$defs/strings"},
+        "checks_off": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["key", "description"],
+            "properties": {"key": {"type": "string"}, "description": {"type": "string"}}
+          }
+        },
+        "input": {"$ref": "#/$defs/drc_totals"},
+        "output": {"$ref": "#/$defs/drc_totals"},
+        "new": {"type": "array", "items": {"$ref": "#/$defs/violation"}},
+        "removed": {"type": "array", "items": {"$ref": "#/$defs/violation"}},
+        "unchanged": {"type": "integer", "minimum": 0}
+      }
+    },
+    "stackup": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["copper_layers", "impedance_inputs"],
+      "properties": {
+        "copper_layers": {"$ref": "#/$defs/strings"},
+        "impedance_inputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["layer", "topology", "ready", "missing", "refusal"],
+            "properties": {
+              "layer": {"type": ["string", "null"]},
+              "topology": {"type": ["string", "null"]},
+              "ready": {"type": ["boolean", "null"]},
+              "missing": {"$ref": "#/$defs/strings"},
+              "refusal": {"type": ["string", "null"]}
+            }
+          }
+        }
+      }
+    },
+    "audit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["source", "verdict", "reasons", "unverified_pad_shapes", "sections"],
+      "properties": {
+        "source": {"enum": ["router of this run", "file"]},
+        "verdict": {"type": ["string", "null"]},
+        "reasons": {"$ref": "#/$defs/strings"},
+        "unverified_pad_shapes": {"type": ["boolean", "null"]},
+        "sections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["key", "title", "facts", "not_checked", "finding_count", "findings", "other_lists", "data"],
+            "properties": {
+              "key": {"type": "string"},
+              "title": {"type": "string"},
+              "facts": {"type": "object"},
+              "not_checked": {"$ref": "#/$defs/strings"},
+              "finding_count": {"type": ["integer", "null"], "minimum": 0},
+              "findings": {
+                "type": "array",
+                "items": {"type": "object", "required": ["list"], "properties": {"list": {"type": "string"}}}
+              },
+              "other_lists": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}},
+              "data": {}
+            }
+          }
+        }
+      }
+    },
+    "not_shown": {"$ref": "#/$defs/strings"},
+    "reviewer": {
+      "description": "The program writes four empty strings. Only a person completes them.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "date", "decision", "comments"],
+      "properties": {
+        "name": {"type": "string"},
+        "date": {"type": "string"},
+        "decision": {"type": "string"},
+        "comments": {"type": "string"}
+      }
+    }
+  },
+  "$defs": {
+    "strings": {"type": "array", "items": {"type": "string"}},
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "sha256"],
+      "properties": {
+        "name": {"type": "string"},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "drc_totals": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["violations", "types", "types_at_limit"],
+      "properties": {
+        "violations": {"type": "integer", "minimum": 0},
+        "types_at_limit": {"$ref": "#/$defs/strings"},
+        "types": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}}
+      }
+    },
+    "violation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "severity", "description", "items"],
+      "properties": {
+        "type": {"type": "string"},
+        "severity": {"type": "string"},
+        "description": {"type": "string"},
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["description", "x_mm", "y_mm"],
+            "properties": {
+              "description": {"type": "string"},
+              "x_mm": {"type": ["number", "null"]},
+              "y_mm": {"type": ["number", "null"]}
+            }
+          }
+        }
+      }
+    }
+  }
+}

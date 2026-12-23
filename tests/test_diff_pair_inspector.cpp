@@ -642,6 +642,9 @@ TEST_CASE("Unequal launches, package die_length/die_delay, and in-budget stripli
         // Both length_skew and delay_skew exceed budgets, and mixed package delay source is recorded.
         CHECK(rep.check_length_skew.status == CheckStatus::Fail);
         CHECK(rep.check_delay_skew.status == CheckStatus::Fail);
+        CHECK_THAT(format_diff_pair_report_json(rep), ContainsSubstring("\"kind\": \"uncoupled_run_exceeded\""));
+        CHECK_THAT(format_diff_pair_report_json(rep), ContainsSubstring("\"kind\": \"length_skew_exceeded\""));
+        CHECK_THAT(format_diff_pair_report_json(rep), ContainsSubstring("\"kind\": \"delay_skew_exceeded\""));
         CHECK(rep.delay_p.package_delay_source == "mixed");
         REQUIRE(rep.end_to_end_delay_skew_ps.has_value());
         CHECK(*rep.end_to_end_delay_skew_ps > 12.0);
@@ -923,6 +926,7 @@ TEST_CASE("Pair passing uncoupled-length limit while leaving impedance band repo
     CHECK(z_findings == 2);
 
     const std::string json = format_diff_pair_report_json(rep);
+    CHECK_THAT(json, ContainsSubstring("\"kind\": \"impedance_out_of_band\""));
     CHECK_THAT(json, ContainsSubstring("\"out_of_band_spans\": ["));
     CHECK_THAT(json, ContainsSubstring("\"start_x_mm\": 15.125"));
     CHECK_THAT(json, ContainsSubstring("\"end_x_mm\": 24.875"));
@@ -1005,6 +1009,8 @@ TEST_CASE("Reference-copper gap, split plane, and layer changes with and without
         CHECK_THAT(json, ContainsSubstring("\"reference_layer\": \"In1.Cu\""));
         CHECK_THAT(json, ContainsSubstring("\"gap_length_mm\": 4"));
         CHECK_THAT(json, ContainsSubstring("\"return_via_found\": false"));
+        CHECK_THAT(json, ContainsSubstring("\"kind\": \"reference_copper_gap\""));
+        CHECK_THAT(json, ContainsSubstring("\"kind\": \"missing_return_via\""));
     }
 
     // 2. Far GND return via (6 mm away > 2.5 mm limit) still fails and reports exact distance!
@@ -1033,6 +1039,16 @@ TEST_CASE("Reference-copper gap, split plane, and layer changes with and without
         CHECK(rep.layer_transitions[0].return_via_found);
         CHECK(rep.layer_transitions[0].nearest_return_via_net == "GND");
         CHECK(rep.layer_transitions[0].nearest_return_via_um.value() == Approx(1000.0));
+        CHECK(rep.findings.empty());
+
+        // The same copper fails if the intent permits only a blind via between the outer and the first inner layer.
+        intent.permitted_transitions.push_back({"F.Cu", "In1.Cu", "blind", 300.0, 150.0});
+        b_ok.props = {encode_pair_intent_property(intent)};
+        const auto refused = inspect_diff_pair_by_name(read_kicad_pcb(b_ok.build()), "VIA_PAIR");
+        CHECK(refused.check_return_vias.status == CheckStatus::Fail);
+        REQUIRE(refused.findings.size() == 2);
+        for (const auto& f : refused.findings) CHECK(f.kind == "unpermitted_via_transition");
+        CHECK_THAT(format_diff_pair_report_json(refused), ContainsSubstring("\"kind\": \"unpermitted_via_transition\""));
     }
 
     // 4. Split reference plane (GND + VCC_3V3 on In1.Cu) populates split_reference_findings.
@@ -1405,4 +1421,60 @@ TEST_CASE("CLI --inspect-diff-pair is strictly read-only and emits versioned JSO
                                     td.at("no_such_dir/out.json")})) == kExitError);
         CHECK(read_file(pcb_path) == pcb_bytes);
     }
+}
+
+TEST_CASE("The impedance model uses the pair gap only where the legs are coupled", "[diff_pair_inspector][item220]") {
+    BoardBuilder b;
+    DiffPairIntent intent;
+    intent.name = "LAUNCH";
+    intent.net_p = "LAUNCH_P";
+    intent.net_n = "LAUNCH_N";
+    intent.preferred_width_um = 200.0;
+    intent.preferred_gap_um = 200.0;
+    b.props.push_back(encode_pair_intent_property(intent));
+    b.pads = {
+        {"U1", "1", 5.0, 8.0, "F.Cu", "LAUNCH_P", std::nullopt, std::nullopt},
+        {"U1", "2", 7.0, 8.4, "F.Cu", "LAUNCH_N", std::nullopt, std::nullopt},
+        {"J1", "1", 25.0, 8.0, "F.Cu", "LAUNCH_P", std::nullopt, std::nullopt},
+        {"J1", "2", 25.0, 8.4, "F.Cu", "LAUNCH_N", std::nullopt, std::nullopt},
+    };
+    // The first 2 mm of P has no mate.
+    b.segs = {
+        {5.0, 8.0, 25.0, 8.0, 0.20, "F.Cu", "LAUNCH_P"},
+        {7.0, 8.4, 25.0, 8.4, 0.20, "F.Cu", "LAUNCH_N"},
+    };
+    const DiffPairInspectReport rep = inspect_diff_pair_by_name(read_kicad_pcb(b.build()), "LAUNCH");
+    REQUIRE(rep.geometry_complete);
+
+    int coupled = 0;
+    int uncoupled = 0;
+    for (const auto& s : rep.impedance_samples) {
+        REQUIRE(s.available);
+        REQUIRE(s.z0_ohm.has_value());
+        REQUIRE(s.z_diff_ohm.has_value());
+        if (s.coupled) {
+            ++coupled;
+            REQUIRE(s.gap_um.has_value());
+            CHECK(*s.gap_um == Approx(200.0));
+            CHECK(*s.z_diff_ohm < 1.95 * *s.z0_ohm);
+        } else {
+            ++uncoupled;
+            CHECK(*s.z_diff_ohm == Approx(2.0 * *s.z0_ohm));
+        }
+    }
+    CHECK(coupled > 0);
+    CHECK(uncoupled > 0);
+}
+
+TEST_CASE("Differential pair inspector: the names of the findings are stable", "[item221]") {
+    CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::DelaySkewExceeded)) == "delay_skew_exceeded");
+    CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::ImpedanceOutOfBand)) == "impedance_out_of_band");
+    CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::LengthSkewExceeded)) == "length_skew_exceeded");
+    CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::MissingReturnVia)) == "missing_return_via");
+    CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::OpenLeg)) == "open_leg");
+    CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::PolarityCrossing)) == "polarity_crossing");
+    CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::ReferenceCopperGap)) == "reference_copper_gap");
+    CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::SplitReferencePlane)) == "split_reference_plane");
+    CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::UncoupledRunExceeded)) == "uncoupled_run_exceeded");
+    CHECK(std::string(inspector_finding_kind_name(InspectorFindingKind::UnpermittedViaTransition)) == "unpermitted_via_transition");
 }

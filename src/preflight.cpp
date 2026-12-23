@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <utility>
 
 #include "kr/dru_rules.hpp"
 #include "kr/dsn_reader.hpp"
@@ -26,7 +27,8 @@ bool kicad_editor_lock_exists(const std::filesystem::path& pcb_path) {
     return std::filesystem::exists(lock_path, ec);
 }
 
-std::vector<InputFault> preflight(const KiCadPcb& pcb, const std::string& path) {
+std::vector<InputFault> preflight(const KiCadPcb& pcb, const std::string& path,
+                                  RuleCoverageReport* out_rule_coverage) {
     std::vector<InputFault> faults;
     if (kicad_editor_lock_exists(path)) {
         faults.push_back({"preflight.editor-lock", kicad_editor_lock_path(path).string(),
@@ -56,20 +58,37 @@ std::vector<InputFault> preflight(const KiCadPcb& pcb, const std::string& path) 
     const auto project = std::filesystem::path(path).replace_extension(".kicad_pro");
     const auto dru = std::filesystem::path(path).replace_extension(".kicad_dru");
     KiCadDesignRules rules;
+    bool project_ok = true;
     try {
         if (std::filesystem::exists(project)) rules = parse_kicad_project_rules(read_file(project.string()));
     } catch (const std::exception& e) {
+        project_ok = false;
         faults.push_back({"preflight.rules", project.string(), e.what()});
     }
     std::optional<DruRuleEngine> engine;
+    DruEngineConfig config;
+    bool dru_ok = true;
     try {
-        DruEngineConfig config;
         if (std::filesystem::exists(dru)) config.raw_dru_text = read_file(dru.string());
         engine.emplace(DruRuleEngine::compile(pcb, rules, config));
-        for (const auto& message : engine->errors())
+        for (const auto& message : engine->errors()) {
+            dru_ok = false;
             faults.push_back({"preflight.rules", dru.string(), message});
+        }
     } catch (const std::exception& e) {
+        dru_ok = false;
         faults.push_back({"preflight.rules", dru.string(), e.what()});
+    }
+
+    if (project_ok) {
+        auto coverage = analyze_rule_coverage(
+            pcb, rules, dru_ok ? std::string_view(config.raw_dru_text) : std::string_view{});
+        for (const auto& diag : coverage.diagnostics) {
+            if (diag.severity == "error") faults.push_back({diag.code, diag.object, diag.message});
+        }
+        if (out_rule_coverage) *out_rule_coverage = std::move(coverage);
+    } else if (out_rule_coverage) {
+        *out_rule_coverage = RuleCoverageReport{};
     }
 
     for (std::size_t i = 0; i < pcb.vias.size(); ++i) {

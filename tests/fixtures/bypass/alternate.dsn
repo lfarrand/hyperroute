@@ -1,0 +1,86 @@
+(pcb "alternate.dsn"
+  (parser
+    (string_quote ")
+    (space_in_quoted_tokens on)
+    (host_cad "KiCad's Pcbnew")
+    (host_version "10.0.9-10.0.9~ubuntu24.04.1")
+  )
+  (resolution um 10)
+  (unit um)
+  (structure
+    (layer F.Cu
+      (type signal)
+      (property
+        (index 0)
+      )
+    )
+    (layer B.Cu
+      (type signal)
+      (property
+        (index 1)
+      )
+    )
+    (boundary
+      (path pcb 0  26000 -20000  0 -20000  0 0  26000 0  26000 -20000)
+    )
+    (via "Via[0-1]_600:300_um")
+    (rule
+      (width 200)
+      (clearance 200)
+      (clearance 50 (type smd_smd))
+    )
+  )
+  (placement
+    (component Fixture:U1
+      (place U1 10000 -8500 front 0 (PN U1))
+      (place C1 16000 -8500 front 0 (PN C1))
+    )
+    (component Fixture:J1
+      (place J1 13000 -14000 front 0 (PN J1))
+      (place S1 13000 -3000 front 0 (PN S1))
+      (place S2 13000 -8500 front 0 (PN S2))
+    )
+  )
+  (library
+    (image Fixture:U1
+      (outline (polygon signal 0  795 -2195  -795 -2195  -795 2195  795 2195))
+      (pin Rect[T]Pad_800.000000x800.000000_um 1 0 -1500)
+      (pin Rect[T]Pad_800.000000x800.000000_um 2 0 1500)
+    )
+    (image Fixture:J1
+      (outline (polygon signal 0  695 -695  -695 -695  -695 695  695 695))
+      (pin Rect[T]Pad_800.000000x800.000000_um 1 0 0)
+    )
+    (padstack Rect[T]Pad_800.000000x800.000000_um
+      (shape (rect F.Cu -400 -400 400 400))
+      (attach off)
+    )
+    (padstack "Via[0-1]_600:300_um"
+      (shape (circle F.Cu 600))
+      (shape (circle B.Cu 600))
+      (attach off)
+    )
+  )
+  (network
+    (net /VCC
+      (pins U1-1 C1-1 J1-1)
+    )
+    (net /GND
+      (pins U1-2 C1-2)
+    )
+    (net /SIG
+      (pins S1-1 S2-1)
+    )
+    (class kicad_default /GND /SIG /VCC
+      (circuit
+        (use_via "Via[0-1]_600:300_um")
+      )
+      (rule
+        (width 200)
+        (clearance 200)
+      )
+    )
+  )
+  (wiring
+  )
+)

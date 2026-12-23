@@ -1176,7 +1176,7 @@ ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& rero
 }
 
 ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& reroute, const std::vector<uint8_t>& prune,
-                                const NetScopeFilter& scope) {
+                                const NetScopeFilter& scope, const Box* region) {
     ExistingCopper ec;
     // A wire of fewer than two points has no pieces: the session can't write it (write_ses
     // leaves it out), so it can't count as connecting anything.
@@ -1213,13 +1213,26 @@ ExistingCopper analyse_existing(const Board& b, const std::vector<uint8_t>& rero
     auto flagged = [](const std::vector<uint8_t>& f, int net) {
         return net >= 0 && static_cast<std::size_t>(net) < f.size() && f[static_cast<std::size_t>(net)];
     };
+    auto inside = [region](Vec2 pt) {
+        // A DSN coordinate converted to micrometres can round just inside an
+        // equal box limit. Allow for parsing and scaling at this magnitude.
+        auto before = [](double a, double b) {
+            const double scale = std::max(std::abs(a), std::abs(b));
+            return b - a > 2 * std::numeric_limits<double>::epsilon() * scale;
+        };
+        return before(region->x0, pt.x) && before(pt.x, region->x1) &&
+               before(region->y0, pt.y) && before(pt.y, region->y1);
+    };
     for (std::size_t s = 0; s < S; ++s) {
-        const int net = ec.segs[s].net;
-        if (flagged(reroute, net) && mutable_net(net) && !wire_is_locked[static_cast<std::size_t>(ec.segs[s].wire)])
+        const auto& seg = ec.segs[s];
+        const auto wire = static_cast<std::size_t>(seg.wire);
+        if (region && (b.fixed_wires[wire].locked || !inside(seg.a) || !inside(seg.b))) continue;
+        if (flagged(reroute, seg.net) && mutable_net(seg.net) && !wire_is_locked[wire])
             ec.seg_removed[s] = Removal::Rerouted;
     }
     for (std::size_t v = 0; v < V; ++v) {
         const int net = b.fixed_vias[v].net;
+        if (region && (b.fixed_vias[v].locked || !inside(b.fixed_vias[v].pos))) continue;
         if (flagged(reroute, net) && mutable_net(net) && !via_is_locked[v]) ec.via_removed[v] = Removal::Rerouted;
     }
 

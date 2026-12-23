@@ -5,6 +5,9 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -55,8 +58,16 @@ struct PhaseProfileTest {
         router.phase("second chance");
         b.note_attempt(1, 0);
         router.phase("repair");
-        router.phase("");
-        REQUIRE(router.phases_.size() == 4);
+        // Phases that came later than the first five. Only the repair steps count attempts.
+        for (const char* name : {"shove", "conflict repair", "route tidy", "widen kept"}) {
+            router.phase(name);
+            a.note_attempt(3, 2);
+        }
+        {
+            const detail::ScopedPeakQueryFailure fail;
+            router.phase("");
+        }
+        REQUIRE(router.phases_.size() == 8);
         const auto& m = router.phases_[0].memory;
         CHECK(m.grid_bytes == router.static_cell_.capacity() * sizeof(uint32_t));
         CHECK(m.scratch_bytes == a.nodes.storage_bytes() + b.sites.dir_bytes() + b.sites.slab_bytes());
@@ -69,16 +80,58 @@ struct PhaseProfileTest {
 #if defined(_WIN32) || defined(__linux__) || defined(__APPLE__)
         REQUIRE(m.peak_working_set_bytes.has_value());
         CHECK(*m.peak_working_set_bytes >= m.grid_bytes);
-        CHECK(router.phases_.back().memory.peak_working_set_bytes >= m.peak_working_set_bytes);
+        CHECK(router.phases_[6].memory.peak_working_set_bytes >= m.peak_working_set_bytes);
 #endif
-        CHECK(router.phases_[0].connection_attempts.empty());
-        const auto& hist = router.phases_[1].connection_attempts;
+        // A failed query has no value. The capacities do not depend on it.
+        CHECK_FALSE(router.phases_.back().memory.peak_working_set_bytes.has_value());
+        CHECK(router.phases_.back().memory.grid_bytes == m.grid_bytes);
+        // "Not counted" and "counted, but none" are different.
+        for (std::size_t i : {0u, 6u, 7u}) CHECK_FALSE(router.phases_[i].connection_attempts.has_value());
+        for (std::size_t i : {1u, 2u, 3u, 4u, 5u}) REQUIRE(router.phases_[i].connection_attempts.has_value());
+        for (std::size_t i : {4u, 5u}) {
+            REQUIRE(router.phases_[i].connection_attempts->size() == 1);
+            CHECK(router.phases_[i].connection_attempts->at(1) == 1);
+        }
+        const auto& hist = *router.phases_[1].connection_attempts;
         REQUIRE(hist.size() == 2);
         CHECK(hist.at(1) == 2);
         CHECK(hist.at(3) == 1);
-        REQUIRE(router.phases_[2].connection_attempts.size() == 1);
-        CHECK(router.phases_[2].connection_attempts.at(1) == 1);
-        CHECK(router.phases_[3].connection_attempts.empty());
+        REQUIRE(router.phases_[2].connection_attempts->size() == 1);
+        CHECK(router.phases_[2].connection_attempts->at(1) == 1);
+        CHECK(router.phases_[3].connection_attempts->empty());
+    }
+
+    // The time of the added work, with 32 workers: one memory query, one phase close, one attempt.
+    static void cost() {
+        Board board;
+        RouterOptions options;
+        GridRouter router(board, options, options);
+        router.ctx_.resize(32);
+        for (auto& cx : router.ctx_) {
+            cx.nodes.init(2, 256, 256);
+            cx.repair_ov = std::make_unique<GridRouter::RepairOverlay>();
+        }
+        auto median_ns = [](int runs, int per_run, auto&& work) {
+            std::vector<double> ns;
+            for (int i = 0; i < runs; ++i) {
+                const auto t0 = std::chrono::steady_clock::now();
+                for (int k = 0; k < per_run; ++k) work(k);
+                ns.push_back(std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - t0).count() /
+                             per_run);
+            }
+            std::nth_element(ns.begin(), ns.begin() + runs / 2, ns.end());
+            return ns[static_cast<std::size_t>(runs / 2)];
+        };
+        std::uint64_t sum = 0;
+        const double query = median_ns(2001, 1, [&](int) {
+            sum += detail::process_peak_working_set_bytes().value_or(0);
+        });
+        const double close = median_ns(2001, 1, [&](int) { router.close_phase_profile(); });
+        auto& cx = router.ctx_.front();
+        cx.count_attempts = true;
+        const double attempt = median_ns(101, 10000, [&](int k) { cx.note_attempt(k % 5000, k % 7); });
+        CHECK(sum > 0);
+        std::printf("{\"query_ns\": %.1f, \"close_ns\": %.1f, \"attempt_ns\": %.1f}\n", query, close, attempt);
     }
 };
 
@@ -86,6 +139,11 @@ struct PhaseProfileTest {
 
 TEST_CASE("phase memory and attempts combine worker data and reset at close", "[phase-telemetry]") {
     kr::grid_router::PhaseProfileTest::check();
+}
+
+// Not run by default: `kr_tests "[.phase-cost]"`. The overhead script of plan item 148 reads the line.
+TEST_CASE("phase telemetry: the time of one query, one close and one attempt", "[.phase-cost]") {
+    kr::grid_router::PhaseProfileTest::cost();
 }
 
 namespace {
@@ -491,7 +549,8 @@ TEST_CASE("wide_batch second_chance chunks penalised waves, skips non-interferin
     check_sound(b, r1);
     const auto& sc = find_phase(r1, "second chance");
     CHECK(sc.batches >= 2);
-    CHECK_FALSE(sc.connection_attempts.empty());
+    REQUIRE(sc.connection_attempts.has_value());
+    CHECK_FALSE(sc.connection_attempts->empty());
     CHECK(r1.connections_routed >= 8);
 
     o.threads = 4;

@@ -602,8 +602,23 @@ struct CompiledRuleArea {
     KeepoutFlags keepout;
     int net_filter_idx = -1;  // -1 = applies to all nets
     std::vector<Vec2> outline_um;
-    Shape polygon_shape;
+    Shape polygon_shape;  // with the cutouts as holes
     Box bbox_um;
+
+    bool contains(Vec2 p) const {
+        return point_in_or_on_polygon(p, outline_um, bbox_um) &&
+               (polygon_shape.holes.empty() || dist_point_shape(p, polygon_shape) <= kZeroGap);
+    }
+    bool intersects(Vec2 a, Vec2 b) const {
+        return segment_intersects_polygon(a, b, outline_um, bbox_um) &&
+               (polygon_shape.holes.empty() || dist_segment_shape(a, b, polygon_shape) <= kZeroGap);
+    }
+    bool encloses(Vec2 a, Vec2 b) const {
+        return segment_inside_polygon(a, b, outline_um, bbox_um) &&
+               std::none_of(polygon_shape.holes.begin(), polygon_shape.holes.end(), [&](const Shape& hole) {
+                   return segment_intersects_polygon(a, b, hole.pts, hole.bbox());
+               });
+    }
 };
 
 struct CompiledRule {
@@ -1717,12 +1732,12 @@ struct DruRuleEngine::Impl {
             const auto& area = areas[static_cast<std::size_t>(aid)];
             if (lmask != 0 && !area.all_layers && (area.layer_mask & lmask) == 0) continue;
             if (seg) {
-                if (is_intersects ? segment_intersects_polygon(seg->first, seg->second, area.outline_um, area.bbox_um)
-                                  : segment_inside_polygon(seg->first, seg->second, area.outline_um, area.bbox_um)) {
+                if (is_intersects ? area.intersects(seg->first, seg->second)
+                                  : area.encloses(seg->first, seg->second)) {
                     return Tri::True;
                 }
             } else if (pt) {
-                if (point_in_or_on_polygon(*pt, area.outline_um, area.bbox_um)) {
+                if (area.contains(*pt)) {
                     return Tri::True;
                 }
             }
@@ -2377,21 +2392,6 @@ void parse_keepout_flags_from_node(const KiCadSExpr& zone_node, bool& is_keepout
     flags.disallow_footprints = is_disallowed(ko->find("footprints"));
 }
 
-std::vector<Vec2> extract_zone_polygon_um(const KiCadSExpr& zone_node) {
-    std::vector<Vec2> pts_out;
-    const auto* poly = zone_node.find("polygon");
-    if (!poly) return pts_out;
-    const auto* pts = poly->find("pts");
-    if (!pts) return pts_out;
-    for (std::size_t k = 1; k < pts->size(); ++k) {
-        const auto& pt = pts->items[k];
-        if (pt.is_list && pt.head() == "xy" && pt.size() >= 3) {
-            pts_out.push_back({pt.number_at(1) * 1000.0, pt.number_at(2) * 1000.0});
-        }
-    }
-    return pts_out;
-}
-
 std::vector<std::string> extract_zone_layers(const KiCadSExpr& zone_node) {
     std::vector<std::string> out;
     if (const auto* ln = zone_node.find("layer"); ln && ln->size() >= 2 && !ln->items[1].is_list) {
@@ -2669,27 +2669,27 @@ std::vector<Vec2> shape_to_polygon_ccw(const Shape& s) {
     }
     if (s.kind == Shape::Kind::Circle ||
         (s.kind == Shape::Kind::Capsule && norm(s.b - s.a) <= 1e-9)) {
-        constexpr int kN = 32;
         const double r = std::max(0.0, s.r);
-        pts.reserve(kN);
-        for (int i = 0; i < kN; ++i) {
-            const double ang = (2.0 * kPi * static_cast<double>(i)) / static_cast<double>(kN);
+        const int n = arc_chord_count(r, 2.0 * kPi, kArcChordErrorUm, 32);
+        pts.reserve(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i) {
+            const double ang = (2.0 * kPi * static_cast<double>(i)) / static_cast<double>(n);
             pts.push_back({s.a.x + r * std::cos(ang), s.a.y + r * std::sin(ang)});
         }
         return pts;
     }
-    // Capsule: CCW stadium polygon with 16-segment semicircles at b and a.
+    // Capsule: CCW stadium polygon with equal chords on the semicircles at b and a.
     const Vec2 d = s.b - s.a;
     const double base_ang = std::atan2(d.y, d.x);
     const double r = std::max(0.0, s.r);
-    constexpr int kArc = 16;
-    pts.reserve(2 * (kArc + 1));
-    for (int i = 0; i <= kArc; ++i) {
-        const double ang = base_ang - 0.5 * kPi + kPi * (static_cast<double>(i) / static_cast<double>(kArc));
+    const int arc_n = arc_chord_count(r, kPi, kArcChordErrorUm, 16);
+    pts.reserve(2 * (static_cast<std::size_t>(arc_n) + 1));
+    for (int i = 0; i <= arc_n; ++i) {
+        const double ang = base_ang - 0.5 * kPi + kPi * (static_cast<double>(i) / static_cast<double>(arc_n));
         pts.push_back({s.b.x + r * std::cos(ang), s.b.y + r * std::sin(ang)});
     }
-    for (int i = 0; i <= kArc; ++i) {
-        const double ang = base_ang + 0.5 * kPi + kPi * (static_cast<double>(i) / static_cast<double>(kArc));
+    for (int i = 0; i <= arc_n; ++i) {
+        const double ang = base_ang + 0.5 * kPi + kPi * (static_cast<double>(i) / static_cast<double>(arc_n));
         pts.push_back({s.a.x + r * std::cos(ang), s.a.y + r * std::sin(ang)});
     }
     return pts;
@@ -3099,9 +3099,9 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
     }
 
     auto add_rule_area = [&](std::string name, std::string uuid, const std::vector<std::string>& layer_names,
-                             std::vector<Vec2> outline, bool is_keepout, const KeepoutFlags& ko_flags,
+                             KiCadZoneRings rings, bool is_keepout, const KeepoutFlags& ko_flags,
                              const std::string& net_filter) {
-        if (outline.size() < 3) return;
+        if (rings.outline_um.size() < 3) return;
         CompiledRuleArea area;
         area.id = static_cast<int>(d.areas.size());
         area.name = std::move(name);
@@ -3131,9 +3131,9 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
                 area.net_filter_idx = -2;  // never silently widen to all nets
             }
         }
-        for (const auto& pt : outline) area.bbox_um.add(pt);
-        area.polygon_shape = Shape::polygon(outline);
-        area.outline_um = std::move(outline);
+        for (const auto& pt : rings.outline_um) area.bbox_um.add(pt);
+        area.polygon_shape = Shape::polygon(rings.outline_um, rings.cutouts_um);
+        area.outline_um = std::move(rings.outline_um);
         d.areas.push_back(std::move(area));
     };
 
@@ -3166,7 +3166,7 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
                 KeepoutFlags flags;
                 parse_keepout_flags_from_node(item, is_ko, flags);
                 add_rule_area(std::move(name), read_uuid(item), extract_zone_layers(item),
-                              extract_zone_polygon_um(item), is_ko, flags, "");
+                              read_zone_rings(item), is_ko, flags, "");
             } else if (h == "footprint" || h == "module") {
                 std::string fp_ref;
                 Vec2 fp_pos_um;
@@ -3227,7 +3227,7 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
                     KeepoutFlags flags;
                     parse_keepout_flags_from_node(*zn, is_ko, flags);
                     add_rule_area(std::move(name), read_uuid(*zn), extract_zone_layers(*zn),
-                                  extract_zone_polygon_um(*zn), is_ko, flags, "");
+                                  read_zone_rings(*zn), is_ko, flags, "");
                 }
                 // Footprint solder-mask openings (honoring allow_soldermask_bridges!)
                 if (!footprint_allows_soldermask_bridges(item)) {
@@ -3308,7 +3308,7 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
                 flags.disallow_tracks = true;
                 flags.disallow_vias = true;
             }
-            add_rule_area(z.name, z.uuid, z.layers, z.outline_um, z.is_keepout, flags, "");
+            add_rule_area(z.name, z.uuid, z.layers, {z.outline_um, z.cutouts_um}, z.is_keepout, flags, "");
         }
     }
 
@@ -3411,7 +3411,7 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
 
     // Merge explicit extra rule areas, pad overrides, and mask openings from config.
     for (const auto& ra : config.extra_rule_areas) {
-        add_rule_area(ra.name, ra.uuid, ra.layers, ra.outline_um, ra.is_keepout, ra.keepout, ra.net_filter);
+        add_rule_area(ra.name, ra.uuid, ra.layers, {ra.outline_um, {}}, ra.is_keepout, ra.keepout, ra.net_filter);
     }
     for (const auto& po : config.extra_pad_overrides) {
         if (po.clearance_um && *po.clearance_um > 0.0) {
@@ -3700,7 +3700,13 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
                 sigs[i][r] = bits;
             }
         }
-        std::map<std::vector<std::uint8_t>, int> sig_to_group;
+        // Keep byte order explicit. GCC 13 and 14 diagnose an impossible memcmp
+        // length in libstdc++'s vector comparison at -O3.
+        const auto by_byte = [](const auto& a, const auto& b) {
+            return std::lexicographical_compare(a.begin(), a.end(), b.begin(), b.end(),
+                                                [](auto x, auto y) { return x < y; });
+        };
+        std::map<std::vector<std::uint8_t>, int, decltype(by_byte)> sig_to_group(by_byte);
         std::vector<std::vector<std::uint8_t>> group_sigs;
         d.keep_away_group.assign(N, -1);
         for (std::size_t i = 0; i < N; ++i) {
@@ -4222,7 +4228,7 @@ std::vector<int> DruRuleEngine::rule_areas_containing_point(Vec2 p, int layer_id
     }
     for (const auto& area : d.areas) {
         if (lbit != 0 && !area.all_layers && (area.layer_mask & lbit) == 0) continue;
-        if (point_in_or_on_polygon(p, area.outline_um, area.bbox_um)) hits.push_back(area.id);
+        if (area.contains(p)) hits.push_back(area.id);
     }
     return hits;
 }
@@ -4239,7 +4245,7 @@ std::vector<int> DruRuleEngine::rule_areas_intersecting_segment(Vec2 a, Vec2 b, 
     }
     for (const auto& area : d.areas) {
         if (lbit != 0 && !area.all_layers && (area.layer_mask & lbit) == 0) continue;
-        if (segment_intersects_polygon(a, b, area.outline_um, area.bbox_um)) hits.push_back(area.id);
+        if (area.intersects(a, b)) hits.push_back(area.id);
     }
     return hits;
 }
@@ -4253,7 +4259,7 @@ bool DruRuleEngine::point_in_rule_area(Vec2 p, std::string_view area_name, int l
     for (const auto& area : d.areas) {
         if (lbit != 0 && !area.all_layers && (area.layer_mask & lbit) == 0) continue;
         if (!area.name.empty() && glob_match(pat, area.name) &&
-            point_in_or_on_polygon(p, area.outline_um, area.bbox_um)) {
+            area.contains(p)) {
             return true;
         }
     }
@@ -4269,7 +4275,7 @@ bool DruRuleEngine::segment_inside_rule_area(Vec2 a, Vec2 b, std::string_view ar
     for (const auto& area : d.areas) {
         if (lbit != 0 && !area.all_layers && (area.layer_mask & lbit) == 0) continue;
         if (!area.name.empty() && glob_match(pat, area.name) &&
-            segment_inside_polygon(a, b, area.outline_um, area.bbox_um)) {
+            area.encloses(a, b)) {
             return true;
         }
     }
@@ -4286,7 +4292,7 @@ bool DruRuleEngine::segment_intersects_rule_area(Vec2 a, Vec2 b, std::string_vie
     for (const auto& area : d.areas) {
         if (lbit != 0 && !area.all_layers && (area.layer_mask & lbit) == 0) continue;
         if (!area.name.empty() && glob_match(pat, area.name) &&
-            segment_intersects_polygon(a, b, area.outline_um, area.bbox_um)) {
+            area.intersects(a, b)) {
             return true;
         }
     }
@@ -5413,6 +5419,13 @@ std::uint64_t DruRuleEngine::state_fingerprint() const {
             hash_double(h, p.x);
             hash_double(h, p.y);
         }
+        for (const auto& hole : a.polygon_shape.holes) {
+            hash_u64(h, hole.pts.size());
+            for (const auto& p : hole.pts) {
+                hash_double(h, p.x);
+                hash_double(h, p.y);
+            }
+        }
     }
 
     hash_u64(h, d.compiled_rules.size());
@@ -5519,6 +5532,130 @@ std::uint64_t DruRuleEngine::state_fingerprint() const {
     hash_u64(h, d.errors.size());
     for (const auto& err : d.errors) hash_str(h, err);
     return h;
+}
+
+std::vector<DruConditionNetSelector> extract_dru_condition_net_selectors(std::string_view condition) {
+    std::vector<DruConditionNetSelector> out;
+    const auto toks = tokenize_condition(condition);
+    auto attr_label = [](DruAttr attr) -> const char* {
+        switch (attr) {
+            case DruAttr::ANetClass: return "A.NetClass";
+            case DruAttr::BNetClass: return "B.NetClass";
+            case DruAttr::ANetName: return "A.NetName";
+            case DruAttr::BNetName: return "B.NetName";
+            default: return "";
+        }
+    };
+    auto add_attr_selector = [&](DruAttr attr, const std::string& pattern, bool negated) {
+        if (attr != DruAttr::ANetClass && attr != DruAttr::BNetClass &&
+            attr != DruAttr::ANetName && attr != DruAttr::BNetName) {
+            return;
+        }
+        const bool is_net = (attr == DruAttr::ANetName || attr == DruAttr::BNetName);
+        if (is_net && pattern.empty()) return;
+        DruConditionNetSelector sel;
+        sel.kind = is_net ? DruConditionNetSelector::Kind::NetName : DruConditionNetSelector::Kind::NetClass;
+        sel.side = attr_is_b(attr) ? "B" : "A";
+        sel.negated = negated;
+        sel.pattern = pattern;
+        sel.expression = std::string(attr_label(attr)) + (negated ? " != '" : " == '") + pattern + "'";
+        out.push_back(std::move(sel));
+    };
+
+    // A negated group changes the polarity of every selector inside it.
+    std::vector<bool> group_negated{false};
+    bool pending_not = false;
+    std::size_t i = 0;
+    while (i < toks.size() && toks[i].kind != DruToken::Kind::End) {
+        const DruToken& cur = toks[i];
+        if (cur.kind == DruToken::Kind::Not) {
+            pending_not = !pending_not;
+            ++i;
+            continue;
+        }
+        if (cur.kind == DruToken::Kind::And || cur.kind == DruToken::Kind::Or ||
+            cur.kind == DruToken::Kind::LParen || cur.kind == DruToken::Kind::RParen ||
+            cur.kind == DruToken::Kind::Comma) {
+            if (cur.kind == DruToken::Kind::LParen) {
+                group_negated.push_back(group_negated.back() != pending_not);
+            } else if (cur.kind == DruToken::Kind::RParen && group_negated.size() > 1) {
+                group_negated.pop_back();
+            }
+            pending_not = false;
+            ++i;
+            continue;
+        }
+        if (cur.kind == DruToken::Kind::Ident && i + 1 < toks.size() &&
+            toks[i + 1].kind == DruToken::Kind::LParen) {
+            const std::string call_name = cur.text;
+            const bool neg = group_negated.back() != pending_not;
+            pending_not = false;
+            i += 2;
+            std::vector<std::string> args;
+            while (i < toks.size() && toks[i].kind != DruToken::Kind::RParen &&
+                   toks[i].kind != DruToken::Kind::End) {
+                if (toks[i].kind == DruToken::Kind::String || toks[i].kind == DruToken::Kind::Ident) {
+                    args.push_back(toks[i].text);
+                }
+                ++i;
+            }
+            if (i < toks.size() && toks[i].kind == DruToken::Kind::RParen) ++i;
+
+            const std::string fn = to_lower_ascii(call_name);
+            std::string side = "A";
+            std::string method = fn;
+            if (starts_with_ci(fn, "ab.")) {
+                side = "AB";
+                method = fn.substr(3);
+            } else if (starts_with_ci(fn, "a.")) {
+                side = "A";
+                method = fn.substr(2);
+            } else if (starts_with_ci(fn, "b.")) {
+                side = "B";
+                method = fn.substr(2);
+            }
+            const std::string arg0 = args.empty() ? std::string("*") : args[0];
+            if (method == "hasnetclass") {
+                DruConditionNetSelector sel;
+                sel.kind = DruConditionNetSelector::Kind::NetClass;
+                sel.side = (side == "AB") ? "A" : side;
+                sel.negated = neg;
+                sel.pattern = arg0;
+                sel.expression = (neg ? "!" : "") + call_name + "('" + arg0 + "')";
+                out.push_back(std::move(sel));
+            } else if (method == "indiffpair" || method == "iscoupleddiffpair") {
+                DruConditionNetSelector sel;
+                sel.kind = DruConditionNetSelector::Kind::DiffPair;
+                sel.side = side;
+                sel.negated = neg;
+                sel.pattern = arg0;
+                sel.expression = (neg ? "!" : "") + call_name + "('" + arg0 + "')";
+                out.push_back(std::move(sel));
+            }
+            continue;
+        }
+        if ((cur.kind == DruToken::Kind::Ident || cur.kind == DruToken::Kind::String) &&
+            i + 2 < toks.size() &&
+            (toks[i + 1].kind == DruToken::Kind::Eq || toks[i + 1].kind == DruToken::Kind::Neq) &&
+            (toks[i + 2].kind == DruToken::Kind::Ident || toks[i + 2].kind == DruToken::Kind::String)) {
+            const bool cmp_neg = (toks[i + 1].kind == DruToken::Kind::Neq);
+            const bool eff_neg = (cmp_neg != pending_not) != group_negated.back();
+            pending_not = false;
+            const DruAttr la = (cur.kind == DruToken::Kind::Ident) ? parse_attr(cur.text) : DruAttr::None;
+            const DruAttr ra =
+                (toks[i + 2].kind == DruToken::Kind::Ident) ? parse_attr(toks[i + 2].text) : DruAttr::None;
+            if (la != DruAttr::None && ra == DruAttr::None) {
+                add_attr_selector(la, toks[i + 2].text, eff_neg);
+            } else if (ra != DruAttr::None && la == DruAttr::None) {
+                add_attr_selector(ra, cur.text, eff_neg);
+            }
+            i += 3;
+            continue;
+        }
+        pending_not = false;
+        ++i;
+    }
+    return out;
 }
 
 }  // namespace kr
