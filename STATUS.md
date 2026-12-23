@@ -6,11 +6,11 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 325.
 
-- Done: 184.
+- Done: 185.
 
-- Not done: 141.
+- Not done: 140.
 
-- In progress: 22.
+- In progress: 21.
 
 - Open: 119.
 
@@ -43,9 +43,10 @@ Finding `dc.via_barrel_current` gives the net, position and current of each via 
 The tests use hand calculations for one via and for five vias with unequal currents. No coupon data supports the limit yet (item 254).
 Routing does not change.
 
-**22 December 2026.** Item 209 is `in progress`. [PR #406](https://github.com/lfarrand/hyperroute/pull/406) adds `--record-wave`, `--wave-index` and `--replay-wave`.
+**23 December 2026.** Item 209 is `done 2026-12-23`. [PR #406](https://github.com/lfarrand/hyperroute/pull/406) adds `--record-wave`, `--wave-index` and `--replay-wave`.
 A wave file has the frozen maps of one negotiation wave, its searches and the CPU results. A replay compares a kernel or the CPU with them bit for bit.
-Four waves of `polarfire-som` and `lpddr4-test-board` (4,709 searches) replay on Linux with no difference. The replay on Windows and macOS remains (`.github/workflows/wave-replay.yml`).
+Four waves of `polarfire-som` and `lpddr4-test-board` (4,709 searches) replay on Linux with no difference.
+Wave 1 of each board also replays on Windows and macOS with no difference ([run 51213414743](https://github.com/lfarrand/hyperroute/actions/runs/51213414743)).
 Default routing does not change.
 
 **20 December 2026.** [PR #325](https://github.com/lfarrand/hyperroute/pull/325) (item 144)
@@ -1087,7 +1088,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 208 -->
     - **208** Bound tests on the CPU for wave tables and exact distance tables (follows 206).
     <!-- 209 -->
-    - **209** Record a wave and replay it against a kernel (in progress).
     <!-- 210 -->
     - **210** GPU capability probe, variant selection and provenance in the report.
     <!-- 211 -->

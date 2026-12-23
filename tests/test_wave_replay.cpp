@@ -414,7 +414,9 @@ TEST_CASE("wave comparison: a filter fails only when it misses a route", "[wave_
     r[0].path = {0, 6, 11};
     CHECK_THAT(compare_wave(rec, r).differences[0], ContainsSubstring("other nodes"));
 
-    rec.searches.assign(30, rec.searches[0]);
+    // assign() must not get a reference to an element of the same vector: libc++ then reads freed memory.
+    const auto first = rec.searches[0];
+    rec.searches.assign(30, first);
     const WaveReplay many = compare_wave(rec, std::vector<WaveResult>(30));
     CHECK(many.mismatched == 30);
     CHECK(many.differences.size() == 20);
