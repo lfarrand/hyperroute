@@ -401,11 +401,15 @@ struct BoundaryEdgeIndex {
                 if (cy + ring < ny) {
                     for (int gx = gx0; gx <= gx1; ++gx) visit_cell(gx, cy + ring);
                 }
+                // The rows above include the corners. A row outside the grid did not run, so the
+                // columns must then include the first or last row of the grid.
+                const int col_y0 = cy - ring >= 0 ? gy0 + 1 : gy0;
+                const int col_y1 = cy + ring < ny ? gy1 - 1 : gy1;
                 if (cx - ring >= 0) {
-                    for (int gy = gy0 + 1; gy <= gy1 - 1; ++gy) visit_cell(cx - ring, gy);
+                    for (int gy = col_y0; gy <= col_y1; ++gy) visit_cell(cx - ring, gy);
                 }
                 if (cx + ring < nx) {
-                    for (int gy = gy0 + 1; gy <= gy1 - 1; ++gy) visit_cell(cx + ring, gy);
+                    for (int gy = col_y0; gy <= col_y1; ++gy) visit_cell(cx + ring, gy);
                 }
             }
         }
@@ -1196,6 +1200,14 @@ bool check_small_via_surcharge(double drill_um, double pad_um, const FabCapabili
 // ---------------------------------------------------------------------------
 // 1. Width-Eroded Physical Gerber Connectivity
 // ---------------------------------------------------------------------------
+
+std::vector<double> detail::island_edge_distances(const GerberCopperIsland& island, const std::vector<Vec2>& points) {
+    const BoundaryEdgeIndex index(island);
+    std::vector<double> out;
+    out.reserve(points.size());
+    for (const Vec2 p : points) out.push_back(index.unsigned_dist(p));
+    return out;
+}
 
 FabErodedConnectivityReport evaluate_gerber_eroded_connectivity(const GerberReadResult& res,
                                                                 double min_track_width_um) {

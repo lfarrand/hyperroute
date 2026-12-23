@@ -25,6 +25,7 @@
 namespace kr {
 
 struct KiCadPcb;
+struct GerberCopperIsland;
 struct GerberReadResult;
 
 enum class FabHoleClass {
@@ -180,5 +181,13 @@ FabProfileAuditReport audit_gerber_fab_profile(
 
 // Deterministic, locale-independent JSON serialization of FabProfileAuditReport.
 std::string format_fab_profile_audit_json(const FabProfileAuditReport& report);
+
+namespace detail {
+
+// Distance from each point to the nearest edge of the island, from the edge index of the
+// eroded connectivity check.
+std::vector<double> island_edge_distances(const GerberCopperIsland& island, const std::vector<Vec2>& points);
+
+}  // namespace detail
 
 }  // namespace kr
