@@ -205,24 +205,9 @@ void extract_edge_item(const KiCadSExpr& item, const std::function<Vec2(Vec2)>& 
                        std::vector<GraphicObstacle>& edge_cuts, std::vector<Box>& skipped) {
     static const std::string kLayer = "Edge.Cuts";
     const auto shape = detail::read_outline_shape(item, world);
-    using Kind = detail::OutlineShape::Kind;
-    if (shape.kind == Kind::Unsupported) {
-        skipped.push_back(shape.box);
-    } else if (shape.kind == Kind::Circle) {
-        append_circle_edges(shape.center, shape.radius_um, 0.0, kLayer, edge_cuts);
-    } else if (shape.kind == Kind::Curve) {
-        double error = 0.0;
-        const auto pts = detail::curve_points(shape.control, kArcChordErrorUm, error);
-        append_polyline_edges(pts, false, error, kLayer, edge_cuts);
-    } else {
-        for (const auto& e : shape.edges) {
-            if (e.mid) {
-                sample_arc_edges(e.a, *e.mid, e.b, 0.0, kLayer, edge_cuts);
-            } else {
-                Shape sh = Shape::capsule(e.a, e.b, 0.0);
-                edge_cuts.push_back({kLayer, sh, sh.bbox()});
-            }
-        }
+    if (shape.kind == detail::OutlineShape::Kind::Unsupported) skipped.push_back(shape.box);
+    for (const auto& s : detail::outline_segments(shape, 0.0)) {
+        edge_cuts.push_back({kLayer, Shape::capsule(s.a, s.b, s.half_stroke_um), s.bbox});
     }
 }
 

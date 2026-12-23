@@ -34,6 +34,15 @@ BROKEN = (
     '(gr_curve (pts (xy 5 5) (xy 6 5) (xy 7 6)) (layer "Edge.Cuts"))',
     '(gr_poly (pts (xy 5 5) (xy 6 5)) (layer "Edge.Cuts"))',
     '(gr_rect (start 5 5) (layer "Edge.Cuts"))',
+    # An item in a polygon that is not a point, and an arc without `mid`.
+    '(gr_poly (pts (xy 5 5) (xy 9 5) (bow (start 9 5) (end 9 9)) (xy 9 9) (xy 5 9)) (layer "Edge.Cuts"))',
+    '(gr_poly (pts (xy 5 5) (xy 9 5) (arc (start 9 5) (end 9 9)) (xy 5 9)) (layer "Edge.Cuts"))',
+    # The direction of a full circle in a polygon is not known.
+    '(gr_poly (pts (xy 5 5) (xy 9 5) (arc (start 9 9) (mid 12 9) (end 9 9)) (xy 5 9)) (layer "Edge.Cuts"))',
+    # No circle goes through these points.
+    '(gr_arc (start 5 5) (mid 5 5) (end 5 5) (layer "Edge.Cuts"))',
+    '(gr_arc (start 5 5) (mid 9 5) (end 9 5) (layer "Edge.Cuts"))',
+    '(gr_arc (start 5 5) (mid 1 5) (end 5.000001 5) (layer "Edge.Cuts"))',
 )
 
 
@@ -56,7 +65,9 @@ def draw(kind, angle, x0, y0, x1, y1, r):
                ((x1 - r, y0), (x1 - d, y0 + d), (x1, y0 + r), (x1, y0)),
                ((x1, y1 - r), (x1 - d, y1 - d), (x1 - r, y1), (x1, y1)),
                ((x0 + r, y1), (x0 + d, y1 - d), (x0, y1 - r), (x0, y1))]
-    if kind == "rect":
+    if kind == "fullarc":  # one arc with equal ends, as KiCad writes a full circle
+        body = f"{head}arc (start {at(x1, y0 + r)}) (mid {at(x0, y0 + r)}) (end {at(x1, y0 + r)}) {EDGE}"
+    elif kind == "rect":
         body = f"{head}rect (start {at(x0, y0)}) (end {at(x1, y1)}) (radius {r}) {EDGE}"
     elif kind == "polyarc":
         body = head + "poly (pts " + " ".join(
@@ -139,33 +150,41 @@ def read_all(text):
 
 
 def cases(radii=(3.0,)):
-    for kind in KINDS:
-        for angle in FRAMES:
+    for angle in FRAMES:
+        for kind in KINDS:
             for r in radii:
                 yield kind, angle, r
+        yield "fullarc", angle, 5.0
 
 
 class OutlineReaders(unittest.TestCase):
     def test_each_shape_as_outline_and_as_cutout(self):
         for kind, angle, r in cases((0.05, 3.0, 5.0)):
-            shape = (angle if kind == "rect" else None, 10, 5, 26, 15, r)
+            x1 = 20 if kind == "fullarc" else 26
+            shape = (angle if kind == "rect" else None, 10, 5, x1, 15, r)
             text = draw(kind, angle, *shape[1:])
             limit = 0.0052 + (0.0003 * r if kind == "curve" else 0)
             with self.subTest(kind=kind, angle=angle, radius=r):
                 outer, holes, report, placement, corpus, err = read_all(board(text))
                 self.assertEqual((len(outer), len(holes), err, report.outline_warning), (1, 0, "", ""))
                 self.assertLess(ring_error(outer[0], *shape), limit)
-                points = [p for path in report.outline_paths for p in path]
+                points = [p for path in report.outline_paths for p in path] or [
+                    (x + q * math.cos(k), y + q * math.sin(k)) for x, y, q in report.outline_circles for k in range(6)]
                 # visual_report draws an arc with its own number of chords, so only the points are exact.
                 self.assertLess(max(abs(distance(p, *shape)) for p in points), limit)
                 self.assertLess(max(abs(distance(p, *shape)) for p in placement.outline_pts), limit)
                 # placement_eval has 8 chords for an arc, and it joins open lines with a tolerance of 0.05 mm.
-                if kind != "arc" and (kind != "curve" or r > 0.05):
+                if kind not in ("arc", "fullarc") and (kind != "curve" or r > 0.05):
                     self.assertLess(ring_error(placement.outline_pts, *shape), limit)
-                true_area = 160 - (4 - math.pi) * r * r
+                true_area = 10 * (x1 - 10) - (4 - math.pi) * r * r
                 self.assertAlmostEqual(area(outer[0]), true_area, delta=0.2)
-                if angle is None or angle % 90 == 0:
-                    self.assertEqual(corpus["outline_mm"], [10.0, 16.0])
+                box = [10.0, x1 - 10.0]
+                if kind == "rect" and angle == 30:  # each side has the centers of two corners and two radii
+                    c, s = math.cos(math.radians(30)), 0.5
+                    box = [(16 - 2 * r) * s + (10 - 2 * r) * c + 2 * r, (16 - 2 * r) * c + (10 - 2 * r) * s + 2 * r]
+                if kind == "rect" or angle is None or angle % 90 == 0:
+                    for a, b in zip(corpus["outline_mm"], box):
+                        self.assertAlmostEqual(a, b, delta=0.011)
 
                 outer, holes, report, placement, _, err = read_all(board('(gr_rect (start 0 0) (end 40 30) ' + EDGE + text))
                 self.assertEqual((len(outer), len(holes), err), (1, 1, ""))
@@ -214,7 +233,9 @@ class OutlineReaders(unittest.TestCase):
                 self.assertIn(f'<p class="outline-warning">{message}</p>', html)
                 self.assertEqual(summary["outline_warning"], message)
         for shape in ('(gr_text "EDGE" (at 5 5) (layer "Edge.Cuts"))', '(gr_line (start 5 5) (end 5 5) (layer "Edge.Cuts"))',
-                      '(gr_curve (pts (xy 5 5)) (layer "F.SilkS"))'):
+                      '(gr_curve (pts (xy 5 5)) (layer "F.SilkS"))',
+                      # A polygon can have an arc of some nanometers after rounding.
+                      '(gr_poly (pts (xy 5 5) (arc (start 9 5) (mid 9 5) (end 9.000002 5)) (xy 9 9)) (layer "Edge.Cuts"))'):
             with self.subTest(shape):
                 _, _, report, _, _, err = read_all(board(square + shape))
                 self.assertEqual((err, report.outline_warning), ("", ""))
@@ -272,10 +293,8 @@ class OutlineReadersLive(unittest.TestCase):
 
     def test_the_boundary_and_the_holes_match_kicad(self):
         import pcbnew
-        for kind, angle, _ in cases():
-            if kind == "rect" and (angle or 0) % 90:
-                continue  # KiCad draws these corner arcs as lines; USER_GUIDE.md gives the difference
-            text = draw(kind, angle, 10, 5, 26, 15, 3)
+        for kind, angle, r in cases():
+            text = draw(kind, angle, 10, 5, 20 if kind == "fullarc" else 26, 15, r)
             for hole in (False, True):
                 with self.subTest(kind=kind, angle=angle, hole=hole):
                     source = board(("(gr_rect (start 0 0) (end 40 30) " + EDGE if hole else "") + text)
@@ -285,7 +304,7 @@ class OutlineReadersLive(unittest.TestCase):
                     with open(dsn, encoding="utf-8") as f:
                         theirs = dsn_rings(f.read())
                     ours = dsn_rings(ns.export_dsn_text(source, "b"))
-                    self.assertEqual([len(r) for r in ours], [len(r) for r in theirs])
+                    self.assertEqual([len(rings) for rings in ours], [len(rings) for rings in theirs])
                     # Each side has an error of at most 5 um.
                     for a, b in zip(ours[0] + ours[1], theirs[0] + theirs[1]):
                         self.assertLess(gap(a, b), 0.0101)
@@ -300,10 +319,11 @@ class OutlineReadersLive(unittest.TestCase):
                 '(copperpour allowed) (footprints allowed)) (fill (thermal_gap 0.5) (thermal_bridge_width 0.5)) '
                 '(polygon (pts (xy 23 2.6) (xy 25.5 2.6) (xy 25.5 12) (xy 23 12))))')
         boards = {}
-        for kind in KINDS:
+        for kind in (*KINDS, "fullarc"):
             # The short way goes through the corner that is cut off, or through the cutout.
-            boards[kind, None, "corner"] = (draw(kind, None, 1, 1, 29, 15, 7) + pad("U1", 20, 4, "A")
-                                            + pad("J1", 27, 6, "A") + wall)
+            if kind != "fullarc":
+                boards[kind, None, "corner"] = (draw(kind, None, 1, 1, 29, 15, 7) + pad("U1", 20, 4, "A")
+                                                + pad("J1", 27, 6, "A") + wall)
             boards[kind, 90, "hole"] = ("(gr_rect (start 0 0) (end 30 20) " + EDGE + draw(kind, 90, 12, 6, 18, 12, 3)
                                         + pad("U1", 5, 9, "A") + pad("J1", 25, 9, "A"))
 

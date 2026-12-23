@@ -47,6 +47,15 @@ std::vector<BoardEdge> rectangle_corners(Vec2 a, Vec2 b, double radius) {
     return arcs;
 }
 
+// False if the three points do not give a center. KiCad cannot use such an arc, or, for a full circle,
+// does not store the direction. The limit of 10 nm permits the very small arcs that rounding makes.
+bool arc_is_clear(const BoardEdge& e) {
+    auto nm = [](Vec2 v) { return Vec2{std::round(v.x * 1000), std::round(v.y * 1000)}; };
+    const Vec2 u = nm(*e.mid) - nm(e.a), v = nm(e.b) - nm(*e.mid);
+    const bool one_line = std::abs(cross(u, v)) <= 0.5 * norm(u + v);
+    return !one_line || dot(u, v) > 0 || std::max(norm(u), norm(v)) <= 10;
+}
+
 // Half of the line width of a graphic. The board edge has no width in KiCad, so this adds a margin.
 double half_stroke_um(const KiCadSExpr& node) {
     if (const auto* stroke = node.find("stroke")) {
@@ -140,6 +149,11 @@ Vec2 BoardEdge::tangent(Vec2 point) const {
     return det > 0 ? Vec2{-r.y, r.x} : Vec2{r.y, -r.x};
 }
 
+bool is_old_arc(const KiCadSExpr& node) {
+    return node.head().ends_with("_arc") && node.find("start") && node.find("end") && node.find("angle") &&
+           !node.find("mid");
+}
+
 OutlineShape read_outline_shape(const KiCadSExpr& node, const std::function<Vec2(Vec2)>& world) {
     using Kind = OutlineShape::Kind;
     OutlineShape out;
@@ -159,6 +173,16 @@ OutlineShape read_outline_shape(const KiCadSExpr& node, const std::function<Vec2
     const auto* mid = point("mid");
     const auto* center = point("center");
     const auto* pts = node.find("pts");
+    auto circle = [&](Vec2 middle, Vec2 rim) {
+        out.center = world(middle);
+        const Vec2 r = world(rim) - out.center;
+        const Vec2 y{-r.y, r.x};
+        out.radius_um = norm(r);
+        out.box.add(out.center);
+        if (!(out.radius_um > 1e-3)) return;
+        out.edges = {{out.center + r, out.center - r, out.center + y}, {out.center - r, out.center + r, out.center - y}};
+        out.kind = Kind::Circle;
+    };
     // The arcs and the points (a == b) of a closed path. Straight lines connect them.
     std::vector<BoardEdge> path;
     if (type == "poly" && pts) {
@@ -168,12 +192,17 @@ OutlineShape read_outline_shape(const KiCadSExpr& node, const std::function<Vec2
                 const Vec2 p = world(xy_um(&item));
                 path.push_back({p, p, std::nullopt});
             } else if (item.head() == "arc" && item.find("start") && item.find("mid") && item.find("end")) {
-                path.push_back({world(xy_um(item.find("start"))), world(xy_um(item.find("end"))),
-                                world(xy_um(item.find("mid")))});
+                path.push_back({xy_um(item.find("start")), xy_um(item.find("end")), xy_um(item.find("mid"))});
+                if (arc_is_clear(path.back())) continue;
+                path.clear();
+                break;
             } else {
                 path.clear();
                 break;
             }
+        }
+        for (auto& e : path) {
+            if (e.mid) e = {world(e.a), world(e.b), world(*e.mid)};
         }
         for (const auto& e : path) out.box.add(e.a);
     } else if (type == "curve" && pts) {
@@ -185,21 +214,21 @@ OutlineShape read_outline_shape(const KiCadSExpr& node, const std::function<Vec2
         }
         return out;
     } else if (type == "circle" && center && end) {
-        out.center = world(xy_um(center));
-        const Vec2 r = world(xy_um(end)) - out.center;
-        const Vec2 y{-r.y, r.x};
-        out.radius_um = norm(r);
-        out.box.add(out.center);
-        if (!(out.radius_um > 1e-3)) return out;
-        out.edges = {{out.center + r, out.center - r, out.center + y}, {out.center - r, out.center + r, out.center - y}};
-        out.kind = Kind::Circle;
+        circle(xy_um(center), xy_um(end));
         return out;
     } else if (type == "line" && start && end) {
         out.edges = {{world(xy_um(start)), world(xy_um(end)), std::nullopt}};
         out.kind = Kind::Open;
         return out;
     } else if (type == "arc" && start && mid && end) {
-        out.edges = {{world(xy_um(start)), world(xy_um(end)), world(xy_um(mid))}};
+        const BoardEdge arc{xy_um(start), xy_um(end), xy_um(mid)};
+        if (outline_key(arc.a) == outline_key(arc.b)) {
+            circle((arc.a + *arc.mid) * 0.5, arc.a);  // a full circle: `mid` is opposite to `start`
+            return out;
+        }
+        out.box.add(world(arc.a));
+        if (!arc_is_clear(arc)) return out;
+        out.edges = {{world(arc.a), world(arc.b), world(*arc.mid)}};
         out.kind = Kind::Open;
         return out;
     } else if (type == "rect" && start && end) {
@@ -253,38 +282,50 @@ std::vector<BoardEdge> board_edges(const KiCadPcb& pcb, std::vector<Box>& skippe
     return out;
 }
 
+std::vector<EdgeSegment> outline_segments(const OutlineShape& shape, double half_stroke_um) {
+    std::vector<EdgeSegment> out;
+    auto add = [&](Vec2 a, Vec2 b, double half) { out.push_back({a, b, half, Shape::capsule(a, b, half).bbox()}); };
+    if (shape.kind == OutlineShape::Kind::Curve) {
+        double error = 0;
+        const auto pts = curve_points(shape.control, kArcChordErrorUm, error);
+        for (std::size_t i = 1; i < pts.size(); ++i) add(pts[i - 1], pts[i], half_stroke_um + error);
+    }
+    for (const auto& e : shape.edges) {
+        if (!e.mid) {
+            add(e.a, e.b, half_stroke_um);
+            continue;
+        }
+        KiCadArc arc;
+        arc.start_um = e.a;
+        arc.mid_um = *e.mid;
+        arc.end_um = e.b;
+        arc.width_um = 2.0 * half_stroke_um;
+        for (const auto& c : arc.chords(true)) add(c.start_um, c.end_um, 0.5 * c.width_um);
+    }
+    return out;
+}
+
 EdgeCuts read_edge_cuts(const KiCadPcb& pcb) {
     EdgeCuts out;
     std::vector<Box> skipped;
     for_each_shape(pcb, [&](const KiCadSExpr& node, const OutlineShape& shape) {
-        const double half = half_stroke_um(node);
-        auto add = [&](Vec2 a, Vec2 b, double hs) {
-            if (norm(b - a) < 1e-6) return;
-            out.segments.push_back({a, b, hs, Shape::capsule(a, b, hs).bbox()});
-        };
-        if (shape.kind == OutlineShape::Kind::Curve) {
-            double error = 0;
-            const auto pts = curve_points(shape.control, kArcChordErrorUm, error);
-            for (std::size_t i = 1; i < pts.size(); ++i) add(pts[i - 1], pts[i], half + error);
-        } else if (shape.edges.empty()) {
-            skipped.push_back(shape.box);
-        }
-        for (const auto& e : shape.edges) {
-            if (!e.mid) {
-                add(e.a, e.b, half);
-                continue;
-            }
-            KiCadArc arc;
-            arc.start_um = e.a;
-            arc.mid_um = *e.mid;
-            arc.end_um = e.b;
-            arc.width_um = 2.0 * half;
-            for (const auto& c : arc.chords(true)) add(c.start_um, c.end_um, 0.5 * c.width_um);
+        if (shape.kind == OutlineShape::Kind::Unsupported) skipped.push_back(shape.box);
+        for (const auto& s : outline_segments(shape, half_stroke_um(node))) {
+            if (norm(s.b - s.a) >= 1e-6) out.segments.push_back(s);
         }
     });
     out.outline = largest_polygon(out.segments);
     out.notes = outline_notes(skipped);
     return out;
+}
+
+std::vector<std::string> outline_warnings(const KiCadPcb& pcb, bool reads_old_arcs) {
+    std::vector<Box> skipped;
+    for_each_shape(pcb, [&](const KiCadSExpr& node, const OutlineShape& shape) {
+        if (shape.kind == OutlineShape::Kind::Unsupported && !(reads_old_arcs && is_old_arc(node)))
+            skipped.push_back(shape.box);
+    });
+    return outline_notes(skipped);
 }
 
 std::vector<std::string> outline_notes(const std::vector<Box>& skipped) {

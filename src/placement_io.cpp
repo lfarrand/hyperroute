@@ -453,8 +453,8 @@ void collect_edge_node(const KiCadSExpr& node, bool transform_world, Vec2 fp_pos
                                      Shape::circle(shape.center, shape.radius_um),
                                      kPi * shape.radius_um * shape.radius_um});
     } else if (shape.kind == Kind::Unsupported) {
-        // This reader also accepts an arc of an old file, with a center and an angle.
-        collect_graphic_node(node, transform_world, fp_pos, fp_rot_deg, open_polylines, closed_candidates);
+        if (detail::is_old_arc(node))
+            collect_graphic_node(node, transform_world, fp_pos, fp_rot_deg, open_polylines, closed_candidates);
     } else {
         std::vector<Vec2> pts;
         for (const auto& e : shape.edges) {

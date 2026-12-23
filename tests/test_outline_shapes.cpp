@@ -95,6 +95,8 @@ struct Rounded {
 
 const std::string kEdge = " (stroke (width 0.05) (type solid)) (fill no) (layer \"Edge.Cuts\"))";
 const std::array<std::string, 4> kKinds{"arc", "rect", "polyarc", "curve"};
+// One arc with equal ends. KiCad writes this for a full circle. It needs a shape that is a circle.
+const std::string kFullArc = "fullarc";
 
 std::string radius_text(double r) { return " (radius " + xy({r, 0}).substr(0, xy({r, 0}).find(' ')) + ")"; }
 
@@ -104,6 +106,10 @@ std::string draw(const std::string& kind, const Frame& f, const Rounded& s) {
     const auto [x1, y1] = s.hi;
     const double r = s.r, d = r * (1 - std::sqrt(0.5));
     const std::string head = "(" + f.prefix();
+    if (kind == kFullArc) {
+        const std::string a = f.point({x1, y0 + r});
+        return f.wrap(head + "arc (start " + a + ") (mid " + f.point({x0, y0 + r}) + ") (end " + a + ")" + kEdge);
+    }
     if (kind == "rect") return f.wrap(head + "rect (start " + f.point(s.lo) + ") (end " + f.point(s.hi) + ")" + radius_text(r) + kEdge);
     struct Corner {
         Vec2 a, m, b, c;
@@ -221,13 +227,31 @@ void each_case(Check check) {
         }
     }
 }
+// The same for a shape that is a circle.
+template <class Check>
+void each_round_case(Check check) {
+    each_case(check);
+    for (const auto& frame : kFrames) {
+        CAPTURE(kFullArc, frame.name);
+        check(kFullArc, frame);
+    }
+}
 
 // Shapes that no reader can use.
-const std::array<std::string, 4> kBroken{
+const std::array<std::string, 10> kBroken{
     "(gr_arc (start 5 5) (end 8 8) (layer \"Edge.Cuts\"))",
     "(gr_curve (pts (xy 5 5) (xy 6 5) (xy 7 6)) (layer \"Edge.Cuts\"))",
     "(gr_poly (pts (xy 5 5) (xy 6 5)) (layer \"Edge.Cuts\"))",
     "(gr_circle (center 5 5) (end 5 5) (layer \"Edge.Cuts\"))",
+    // An item in a polygon that is not a point, and an arc without `mid`.
+    "(gr_poly (pts (xy 5 5) (xy 9 5) (bow (start 9 5) (end 9 9)) (xy 9 9) (xy 5 9)) (layer \"Edge.Cuts\"))",
+    "(gr_poly (pts (xy 5 5) (xy 9 5) (arc (start 9 5) (end 9 9)) (xy 5 9)) (layer \"Edge.Cuts\"))",
+    // The direction of a full circle in a polygon is not known.
+    "(gr_poly (pts (xy 5 5) (xy 9 5) (arc (start 9 9) (mid 12 9) (end 9 9)) (xy 5 9)) (layer \"Edge.Cuts\"))",
+    // No circle goes through these points.
+    "(gr_arc (start 5 5) (mid 5 5) (end 5 5) (layer \"Edge.Cuts\"))",
+    "(gr_arc (start 5 5) (mid 9 5) (end 9 5) (layer \"Edge.Cuts\"))",
+    "(gr_arc (start 5 5) (mid 1 5) (end 5.000001 5) (layer \"Edge.Cuts\"))",
 };
 const std::string kSquare = "(gr_rect (start 0 0) (end 40 30) (layer \"Edge.Cuts\"))";
 
@@ -241,15 +265,18 @@ bool has_note(const std::vector<std::string>& notes) {
 
 TEST_CASE("Each outline reader gives the true edge", "[outline_shapes]") {
     // The largest error of the placer is 1 um. The other readers have 5 um.
-    for (const auto& kind : kKinds) {
+    std::vector<std::string> kinds(kKinds.begin(), kKinds.end());
+    kinds.push_back(kFullArc);
+    for (const auto& kind : kinds) {
         for (const auto& frame : kFrames) {
             for (const double radius : {0.0, 0.05, 3.0, 5.0, 99.0}) {
                 if (kind != "rect" && (radius == 0.0 || radius > 5.0)) continue;
+                if (kind == kFullArc && radius != 5.0) continue;
                 for (const bool cutout : {false, true}) {
                     CAPTURE(kind, frame.name, radius, cutout);
                     // The local shape has no tilt, so a rectangle turns with its footprint.
                     const Frame local{frame.name, frame.footprint, frame.at, 0};
-                    Rounded shape{{10, 5}, {26, 15}, radius};
+                    Rounded shape{{10, 5}, {kind == kFullArc ? 20.0 : 26.0, 15}, radius};
                     std::string text = draw(kind, local, shape);
                     if (frame.footprint) {
                         const auto at = text.find("(at ");
@@ -369,6 +396,8 @@ TEST_CASE("Each outline reader reports a shape that it cannot read", "[outline_s
     // Text on this layer is not a board edge in KiCad.
     check("(gr_text \"EDGE\" (at 5 5) (layer \"Edge.Cuts\"))", false);
     check("(gr_circle (center 5 5) (end 6 5) (layer \"Edge.Cuts\"))", false);
+    // A polygon can have an arc of some nanometers after rounding.
+    check("(gr_poly (pts (xy 5 5) (arc (start 9 5) (mid 9 5) (end 9.000002 5)) (xy 9 9)) (layer \"Edge.Cuts\"))", false);
 
     const auto two = read_kicad_pcb(board(kBroken[0] + kBroken[1]));
     CHECK(detail::read_edge_cuts(two).notes ==
@@ -415,7 +444,8 @@ TEST_CASE("The pair router stays away from a round outline", "[outline_shapes]")
         const auto r = route_diff_pairs(pcb, {intent}, rules, opt);
         REQUIRE(r.pairs_routed == 1);
         CHECK(track_edge_gap(read_kicad_pcb(r.routed_pcb_text), shape) >= 499.0);
-
+    });
+    each_round_case([&](const std::string& kind, const Frame& frame) {
         // A round cutout on the direct way.
         const Rounded hole{{12, 6}, {18, 12}, 3};
         const auto cutout = route_diff_pairs(read_kicad_pcb(board(
@@ -440,7 +470,7 @@ TEST_CASE("The pair tuner stays away from a round outline", "[outline_shapes]") 
     opt.uncoupled_length_limit_um = 1e6;
     opt.impedance_tolerance_ohm = 1e6;
     opt.check_em_effective_skew = false;
-    each_case([&](const std::string& kind, const Frame& frame) {
+    each_round_case([&](const std::string& kind, const Frame& frame) {
         const std::string copper =
             part("U1", {8, 14}, {{{0, 0}, {.3, .2}, "D_P"}, {{0, .4}, {.3, .2}, "D_N"}}) +
             part("U2", {40, 14}, {{{0, 0}, {.3, .2}, "D_P"}, {{0, .4}, {.3, .2}, "D_N"}}) + track({8, 14}, {40, 14}, "D_P") +
@@ -450,7 +480,7 @@ TEST_CASE("The pair tuner stays away from a round outline", "[outline_shapes]") 
             const auto r = tune_diff_pair_skew(read_kicad_pcb(board(edge + copper)), intent, &rules, opt);
             return read_kicad_pcb(r.modified ? r.tuned_pcb_text : board(edge + copper));
         };
-        CHECK(track_edge_gap(tuned(draw(kind, frame, shape)), shape) >= 499.0);
+        if (kind != kFullArc) CHECK(track_edge_gap(tuned(draw(kind, frame, shape)), shape) >= 499.0);
         // A small round cutout in the space that the meander uses without it.
         const std::string square = "(gr_rect (start 5 10.7) (end 48 30) (layer \"Edge.Cuts\"))";
         const Rounded hole{{9.6, 11.7}, {10.7, 12.8}, 0.55};
@@ -462,7 +492,7 @@ TEST_CASE("The pair tuner stays away from a round outline", "[outline_shapes]") 
 TEST_CASE("A teardrop stays away from a round cutout", "[outline_shapes]") {
     const auto rules = edge_rules();
     const Rounded hole{{7.30, 11.36}, {10.30, 14.36}, 1.5};
-    each_case([&](const std::string& kind, const Frame& frame) {
+    each_round_case([&](const std::string& kind, const Frame& frame) {
         const auto pcb = read_kicad_pcb(board(
             "(gr_rect (start 0 0) (end 30 30) (layer \"Edge.Cuts\"))" + draw(kind, frame, hole) +
             part("J1", {6, 15}, {{{0, 0}, {3, 3}, "S", .8}}) + part("J2", {20, 15}, {{{0, 0}, {1.6, 1.6}, "S", .8}}) +
@@ -534,4 +564,123 @@ TEST_CASE("A finding at a round cutout has its highlight", "[outline_shapes]") {
     CHECK(snapshot.outlines.size() == 2);
     CHECK(std::none_of(snapshot.objects.begin(), snapshot.objects.end(),
                        [](const BoardGeometryObject& o) { return o.object_type == "outline_corner"; }));
+}
+
+TEST_CASE("The length tuner stays away from a round cutout and from a circle", "[outline_shapes]") {
+    const auto rules = edge_rules();
+    LengthMatchOptions opt;
+    opt.groups.emplace_back();
+    REQUIRE(parse_length_group_spec("g:M*;tol=0.25mm", opt.groups.back()));
+    const std::string copper =
+        part("U1", {14, 8}, {{{0, 0}, {.3, .3}, "M0"}, {{-6, 12}, {.3, .3}, "M1"}}) +
+        part("U2", {24, 8}, {{{0, 0}, {.3, .3}, "M0"}}) + part("U3", {30, 20}, {{{0, 0}, {.3, .3}, "M1"}}) +
+        track({14, 8}, {24, 8}, "M0") + track({8, 20}, {30, 20}, "M1") + keepout({12, 8.5}, {26, 14});
+    auto tuned = [&](const std::string& edge) {
+        const auto r = match_board_lengths(read_kicad_pcb(board(edge + copper)), &rules, opt);
+        REQUIRE(r.modified);
+        return read_kicad_pcb(r.tuned_pcb_text);
+    };
+    const std::string square = "(gr_rect (start -10 -10) (end 50 50) (layer \"Edge.Cuts\"))";
+    const Rounded hole{{16.5, 3}, {20.5, 7}, 2}, round{{5.5, 5.5}, {33.5, 33.5}, 14};
+    CHECK(track_hole_gap(tuned(square), hole) < 499.0);
+    CHECK(track_edge_gap(tuned(square), round) < 499.0);
+    each_round_case([&](const std::string& kind, const Frame& frame) {
+        CHECK(track_hole_gap(tuned(square + draw(kind, frame, hole)), hole) >= 499.0);
+        CHECK(track_edge_gap(tuned(draw(kind, frame, round)), round) >= 499.0);
+    });
+}
+
+TEST_CASE("The error of a large edge in the teardrops is at most 0.5 um", "[outline_shapes]") {
+    const auto rules = edge_rules();
+    // The pad is on the right of a cutout with a radius of 50 mm, or in a round board. It moves along the
+    // edge, so that the nearest point is in turn near the middle and near the end of a chord.
+    for (const std::string kind : {"circle", "fullarc", "arc", "curve"}) {
+        for (const bool cutout : {true, false}) {
+            double low = 1e300, high = -1e300;
+            for (int step = 0; step < 6; ++step) {
+                const double r = 50.0, a = (20 + step * 0.09) * std::acos(-1.0) / 180.0;
+                const Vec2 n{std::cos(a), std::sin(a)}, t{-n.y, n.x};
+                const Rounded shape{{-r, -r}, {r, r}, r};
+                std::string edge = kind == "circle" ? "(gr_circle (center 0 0) (end 50 0)" + kEdge : draw(kind, kFrames[0], shape);
+                if (cutout) edge += "(gr_rect (start -90 -90) (end 90 90) (layer \"Edge.Cuts\"))";
+                // The distance in um from the teardrop to the true edge, or a negative value if there is none.
+                auto gap = [&](double offset) {
+                    const Vec2 p = n * (cutout ? r + offset : r - offset), q = p + t * 10.0;
+                    const auto pcb = read_kicad_pcb(board(edge + part("J1", p, {{{0, 0}, {1.6, 1.6}, "S", .8}}) +
+                                                          track(p, q, "S", .25)));
+                    TeardropPlanResult plan;
+                    apply_teardrops_to_pcb_text(pcb, {}, &rules, &plan);
+                    double out = 1e300;
+                    for (const auto& drop : plan.generated) {
+                        for (std::size_t i = 0; i < drop.polygon_um.size(); ++i) {
+                            const Vec2 u = drop.polygon_um[i], v = drop.polygon_um[(i + 1) % drop.polygon_um.size()];
+                            for (int k = 0; k < 20; ++k) {
+                                const Vec2 m = (u + (v - u) * (k / 20.0)) * 0.001;
+                                double d = norm(m) - r;
+                                if (kind == "curve") {  // not a true circle: measure the curve
+                                    const Vec2 c1 = Vec2{r, r * 0.5522847498}, c2 = Vec2{r * 0.5522847498, r};
+                                    double best = 1e300;
+                                    const double t0 = std::atan2(m.y, m.x) / std::acos(0.0);
+                                    for (int j = -400; j <= 400; ++j) {
+                                        const double w = t0 + j * 1e-4, z = 1 - w;
+                                        const Vec2 b = Vec2{r, 0} * (z * z * z) + c1 * (3 * z * z * w) + c2 * (3 * z * w * w) + Vec2{0, r} * (w * w * w);
+                                        best = std::min(best, norm(b - m));
+                                    }
+                                    d = std::copysign(best, d);
+                                }
+                                out = std::min(out, (cutout ? d : -d) * 1000);
+                            }
+                        }
+                    }
+                    return plan.generated.empty() ? -1.0 : out;
+                };
+                double no = 0.6, yes = 3.0;
+                REQUIRE(gap(no) < 0);
+                REQUIRE(gap(yes) > 0);
+                while (yes - no > 1e-5) (gap((yes + no) / 2) > 0 ? yes : no) = (yes + no) / 2;
+                low = std::min(low, gap(yes));
+                high = std::max(high, gap(yes));
+            }
+            CAPTURE(kind, cutout, low, high);
+            // The rule is 500 um, and the tool adds a margin of 10 um.
+            CHECK(low >= 509.95);
+            CHECK(high <= 511.1);
+        }
+    }
+}
+
+TEST_CASE("The placer reads an old arc and refuses an incomplete polygon", "[outline_shapes]") {
+    const std::string old_arc = "(gr_arc (start 5 5) (end 7 5) (angle 180) (layer \"Edge.Cuts\"))"
+                                "(gr_line (start 7 5) (end 3 5) (layer \"Edge.Cuts\"))";
+    const auto old = read_kicad_pcb(board(kSquare + old_arc));
+    CHECK(extract_placement_board(old).warnings.empty());
+    CHECK(extract_placement_board(old).cutouts.size() == 1);
+    CHECK(detail::outline_warnings(old, true).empty());
+    CHECK(has_note(detail::outline_warnings(old)));
+    // Without the arc, the `xy` points make a smaller cutout.
+    for (const auto& shape : kBroken) {
+        CAPTURE(shape);
+        const auto pcb = read_kicad_pcb(board(kSquare + shape));
+        CHECK(extract_placement_board(pcb).cutouts.empty());
+        CHECK(has_note(extract_placement_board(pcb).warnings));
+        CHECK(has_note(detail::outline_warnings(pcb, true)));
+    }
+}
+
+TEST_CASE("The audit measures a full circle that is one arc", "[outline_shapes]") {
+    const auto cutouts = [](const std::string& shape) {
+        std::vector<Box> skipped;
+        const auto edges = detail::board_edges(read_kicad_pcb(board(shape)), skipped);
+        CHECK(skipped.empty());
+        return edges;
+    };
+    const auto circle = cutouts("(gr_circle (center 10 10) (end 13 10) (layer \"Edge.Cuts\"))");
+    const auto arc = cutouts("(gr_arc (start 13 10) (mid 7 10) (end 13 10) (layer \"Edge.Cuts\"))");
+    REQUIRE(circle.size() == 2);
+    REQUIRE(arc.size() == 2);
+    for (std::size_t i = 0; i < 2; ++i) {
+        CHECK(norm(circle[i].a - arc[i].a) < 1e-6);
+        CHECK(norm(circle[i].b - arc[i].b) < 1e-6);
+        CHECK(norm(*circle[i].mid - *arc[i].mid) < 1e-6);
+    }
 }

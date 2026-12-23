@@ -843,7 +843,11 @@ def outline_shape(node):
         if kind == "line":
             return "open", [("line", point(subs["start"]), point(subs["end"]))]
         if kind == "arc":
-            return "open", [("arc", point(subs["start"]), point(subs["mid"]), point(subs["end"]))]
+            a, mid, b = point(subs["start"]), point(subs["mid"]), point(subs["end"])
+            if _nm(a) == _nm(b) != _nm(mid):  # a full circle: `mid` is opposite to `start`
+                return "closed", [("circle", ((a[0] + mid[0]) / 2, (a[1] + mid[1]) / 2), a)]
+            if _nm(a) != _nm(b) and _arc_is_clear(a, mid, b):
+                return "open", [("arc", a, mid, b)]
         if kind == "circle":
             return "closed", [("circle", point(subs["center"]), point(subs["end"]))]
         if kind == "curve":
@@ -861,11 +865,25 @@ def outline_shape(node):
                 else:
                     arc = {str(sub[0]): sub for sub in item[1:]}
                     path.append((point(arc["start"]), point(arc["mid"]), point(arc["end"])))
+                    if not _arc_is_clear(*path[-1]):
+                        return "unsupported", []
             if len(path) >= 3 or any(len(step) == 3 for step in path):
                 return "closed", _joined(path)
     except (KeyError, IndexError, TypeError, ValueError):
         pass
     return "unsupported", []
+
+
+def _arc_is_clear(a, mid, b):
+    """False if the three points do not give a center.
+
+    KiCad cannot use such an arc, or, for a full circle, does not store the direction. The limit of
+    10 nm permits the very small arcs that rounding makes.
+    """
+    (ax, ay), (mx, my), (bx, by) = _nm(a), _nm(mid), _nm(b)
+    ux, uy, vx, vy = mx - ax, my - ay, bx - mx, by - my
+    one_line = abs(ux * vy - uy * vx) <= 0.5 * math.hypot(bx - ax, by - ay)
+    return not one_line or ux * vx + uy * vy > 0 or max(math.hypot(ux, uy), math.hypot(vx, vy)) <= 10
 
 
 def _rectangle_path(a, b, radius):

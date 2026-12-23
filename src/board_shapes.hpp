@@ -63,6 +63,9 @@ struct OutlineShape {
 // `world` changes the coordinates of the drawing (board or footprint) to the board frame.
 OutlineShape read_outline_shape(const KiCadSExpr& node, const std::function<Vec2(Vec2)>& world);
 
+// An arc of an old file, with a center and an angle. Only the placer can read it.
+bool is_old_arc(const KiCadSExpr& node);
+
 // Points on a Bezier curve. The largest distance from a chord to the curve is error_um, which is at
 // most max_error_um unless the curve needs more than kMaxArcChords chords.
 std::vector<Vec2> curve_points(const std::array<Vec2, 4>& control, double max_error_um, double& error_um);
@@ -83,9 +86,13 @@ struct EdgeCuts {
     std::vector<std::string> notes;
 };
 EdgeCuts read_edge_cuts(const KiCadPcb& pcb);
+// The segments of one shape. Together with half_stroke_um they enclose its arcs and curves.
+std::vector<EdgeSegment> outline_segments(const OutlineShape& shape, double half_stroke_um);
 
 // One message if there are shapes that the reader does not support.
 std::vector<std::string> outline_notes(const std::vector<Box>& skipped);
+// The same message for a complete board, for the terminal.
+std::vector<std::string> outline_warnings(const KiCadPcb& pcb, bool reads_old_arcs = false);
 
 inline constexpr const char* kNoRingLimit = "The source of the profile gives no ring limit for a board with 1 copper layer";
 // Compare track width, copper spacing, via ring and edge distance with the profile (plan item 329).

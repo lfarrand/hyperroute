@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "preflight.hpp"
+#include "board_shapes.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -51,8 +52,11 @@ std::vector<InputFault> preflight(const KiCadPcb& pcb, const std::string& path,
     std::vector<Shape> outlines;
     for (const auto& polygon : board.outlines) outlines.push_back(Shape::polygon(polygon));
     const double area = solid_union_area(outlines) - solid_union_area(board.cutouts);
-    if (!(area > 0) || !board.warnings.empty())
-        faults.push_back({"preflight.outline", "Edge.Cuts", "Supply a closed board outline with positive area."});
+    if (!(area > 0) || !board.warnings.empty()) {
+        std::string message = "Supply a closed board outline with positive area.";
+        for (const auto& note : detail::outline_warnings(pcb, true)) message += " " + note;
+        faults.push_back({"preflight.outline", "Edge.Cuts", message});
+    }
 
     // Read each companion independently. A bad project must not hide a bad rule or pad.
     const auto project = std::filesystem::path(path).replace_extension(".kicad_pro");

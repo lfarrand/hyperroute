@@ -203,20 +203,16 @@ def _outline_points_from_graphic(node, fx=0.0, fy=0.0, frot=0.0):
             sub = _sexpr_first(node, key)
             if sub and len(sub) >= 3:
                 pts.append(_transform_point(fx, fy, frot, _float(sub[1]), _float(sub[2])))
+    elif parts and parts[0][0] == "circle":
+        (cx, cy), (ex, ey) = parts[0][1:]
+        r = math.hypot(ex - cx, ey - cy)
+        for dx, dy in ((-r, 0.0), (r, 0.0), (0.0, -r), (0.0, r)):
+            pts.append(_transform_point(fx, fy, frot, cx + dx, cy + dy))
     elif tag in ("gr_arc", "fp_arc"):
         for key in ("start", "mid", "end"):
             sub = _sexpr_first(node, key)
             if sub and len(sub) >= 3:
                 pts.append(_transform_point(fx, fy, frot, _float(sub[1]), _float(sub[2])))
-    elif tag in ("gr_circle", "fp_circle"):
-        center = _sexpr_first(node, "center")
-        end = _sexpr_first(node, "end")
-        if center and end and len(center) >= 3 and len(end) >= 3:
-            cx, cy = _float(center[1]), _float(center[2])
-            ex, ey = _float(end[1]), _float(end[2])
-            r = math.hypot(ex - cx, ey - cy)
-            for dx, dy in ((-r, 0.0), (r, 0.0), (0.0, -r), (0.0, r)):
-                pts.append(_transform_point(fx, fy, frot, cx + dx, cy + dy))
     elif tag in ("gr_poly", "fp_poly"):
         pts_node = _sexpr_first(node, "pts")
         if pts_node:

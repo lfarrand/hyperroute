@@ -62,6 +62,7 @@
 #include "kr/via_spans.hpp"
 #include "kr/wave_replay.hpp"
 #include "kr/widen_kept.hpp"
+#include "board_shapes.hpp"
 #include "doctor.hpp"
 #include "existing.hpp"
 #include "name_hint.hpp"
@@ -1174,6 +1175,11 @@ struct NativeAction {
         return true;
     }
 };
+
+// Each command that uses the board edge says which shapes it cannot read (plan item 377).
+void print_outline_warnings(const KiCadPcb& pcb, std::ostream& err, bool placement = false) {
+    for (const auto& w : detail::outline_warnings(pcb, placement)) err << "warning: " << w << "\n";
+}
 
 std::string lookup_board_parts(const KiCadPcb& pcb, const std::string& path) {
     PartDataCache cache, matches;
@@ -4736,7 +4742,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
 
         LengthMatchResult lm_res;
         try {
-            lm_res = match_board_lengths_with_project(read_board(match_lengths_file), match_lengths_file, lm_opts);
+            const auto lm_board = read_board(match_lengths_file);
+            print_outline_warnings(lm_board, err);
+            lm_res = match_board_lengths_with_project(lm_board, match_lengths_file, lm_opts);
         } catch (const std::exception& e) {
             err << "error: " << e.what() << "\n";
             return fail(board_error, match_lengths_file, e.what());
@@ -5137,6 +5145,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             err << "error: --pcb-in '" << pcb_in << "': " << e.what() << "\n";
             return fail(board_error, pcb_in, e.what());
         }
+        print_outline_warnings(pcb_doc, err, true);
 
         if (reuse) {
             LayoutReuseResult result;
@@ -5608,6 +5617,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 if (!tool_access_path.empty()) uopt.board_audit.tool_access_json = read_file(tool_access_path);
                 uopt.board_audit.assembly_variant = std::move(assembly);
             }
+            if (add_teardrops) print_outline_warnings(pcb_doc, err);
             ures = run_unified_board_audit(pcb_doc, &design_rules, uopt);
         } catch (const std::exception& e) {
             err << "error: audit failed: " << e.what() << "\n";
@@ -6151,6 +6161,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             if (fab_profile) runner_opt.fab_profile = fab_profile->id;
             std::optional<NativePlanInputs> native_inputs;
             if (native_plan) {
+                print_outline_warnings(*pcb_in_doc, err);
                 auto rules = load_kicad_design_rules(pcb_in);
                 UnifiedAuditOptions audit;
                 apply_cli_rule_floors_to_audit(true, rules, audit);
@@ -6721,6 +6732,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 vi.rule_checks = rule_checks;
                 uopt.board_audit.verdict_input = vi;
 
+                if (add_teardrops) print_outline_warnings(routed_pcb, err);
                 UnifiedAuditResult ures = run_unified_board_audit(routed_pcb, &design_rules, uopt);
                 if (!board.pins_not_found.empty()) {
                     const std::string pnf_reason = "pins_not_found=" + std::to_string(board.pins_not_found.size());
