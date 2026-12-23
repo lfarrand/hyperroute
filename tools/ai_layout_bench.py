@@ -356,7 +356,7 @@ def _run_drc_json(kicad_cli, board_path, report_path, *, severity_all=False, ref
         "violations": len(violations),
         "violation_types": dict(sorted(by_type.items())),
         "signatures": [rt.violation_signature(v) for v in violations],
-        "unconnected": len(data.get("unconnected_items", [])),
+        "unconnected": ns.open_count(data.get("unconnected_items", [])),
         "schematic_parity_count": len(parity_items),
         "schematic_parity_types": dict(sorted(parity_types.items())),
     }

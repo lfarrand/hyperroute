@@ -1815,7 +1815,7 @@ class HeadlessCheck(unittest.TestCase):
             imp.assert_called_once_with("b.kicad_pcb", os.path.join(d, "b.ses"), "out.kicad_pcb")
             rules.assert_called_once_with("b.kicad_pcb", "out.kicad_pcb")
 
-    def check(self, faults=(), exits=None, drc=None, seconds=0.5, max_seconds=None):
+    def check(self, faults=(), exits=None, drc=None, seconds=0.5, max_seconds=None, exact=None):
         hc = self.hc
         ed = FakeEditor(faults)
         exits = exits or {}
@@ -1832,9 +1832,17 @@ class HeadlessCheck(unittest.TestCase):
         def fake_drc(path, report=None, refill=False, all_track_errors=False):
             drc_calls.append((path, all_track_errors))
             return {"unconnected": counts[path], "signatures": ["new"] if path in ("bad",) else [], "report": path}
+
+        def exact_count(path, refill=False, off_board=True):
+            self.assertEqual((counts[path], refill, off_board), (None, True, False))
+            if path not in (exact or {}):
+                raise SystemExit("no outline for a shape")
+            return exact[path]
+
         def like_import(path):
             return {"Z": [("via", "", 1, 1, 1, 1, 600)]} if "unlike import" in ed.faults else ed.copper()
         with mock.patch.object(hc, "run_action", run_action), mock.patch.object(hc.kr, "drc", fake_drc), \
+                mock.patch.object(hc.kr, "unconnected_count", exact_count), \
                 mock.patch.object(hc, "reference_board", lambda source, work, out_path: "ref"), \
                 mock.patch.object(hc.ic, "board_copper", like_import), \
                 mock.patch.object(hc.kr, "new_violations", lambda after, base: ["v"] if "drc route" in ed.faults else []), \
@@ -1891,6 +1899,42 @@ class HeadlessCheck(unittest.TestCase):
         result, _ = self.check(drc={"routed.kicad_pcb": 1, "rerouted.kicad_pcb": 1})
         self.assertEqual(result["failures"], [])
         self.assertEqual(result["route_unrouted"]["unconnected_by_kicads_import"], 1)
+
+    def test_a_cut_drc_list_gives_the_exact_count_or_a_failure(self):
+        # KiCad lists at most 499 open connections. drc() then gives None in place of a count.
+        stripped, routed, moved, rerouted = ("%s.kicad_pcb" % n for n in ("stripped", "routed", "moved", "rerouted"))
+        every = dict.fromkeys((stripped, routed, "ref", moved, rerouted))
+        same = {stripped: 900, routed: 600, "ref": 600, moved: 602, rerouted: 600}
+        result, _ = self.check(drc=every, exact=same)
+        self.assertEqual(result["failures"], [])
+        self.assertEqual((result["unconnected_stripped"], result["route_unrouted"]["unconnected"],
+                          result["route_unrouted"]["unconnected_by_kicads_import"],
+                          result["reroute_selected_parts"]["unconnected_moved"],
+                          result["reroute_selected_parts"]["unconnected"]), (900, 600, 600, 602, 600))
+
+        import_text = "Route unrouted left %d unconnected; KiCad's own import of the same session leaves %d"
+        reroute_text = "Re-route selected parts left %d unconnected; before the move there were %d"
+        nothing_text = "Re-route selected parts changed nothing though the move broke connections"
+        for faults, drc, exact, failures in (
+                # the two lists cut, or only one of them
+                ((), every, dict(same, ref=599), [import_text % (600, 599)]),
+                ((), {routed: None, "ref": 498}, {routed: 600}, [import_text % (600, 498)]),
+                ((), {routed: 498, "ref": None, rerouted: 498}, {"ref": 600}, [import_text % (498, 600)]),
+                # the two comparisons after the move
+                ((), every, dict(same, **{rerouted: 601}), [reroute_text % (601, 600)]),
+                ((), {rerouted: None}, {rerouted: 600}, [reroute_text % (600, 0)]),
+                (["no reroute"], every, same, [nothing_text]),
+                (["no reroute"], {moved: None}, {moved: 600}, [nothing_text])):
+            with self.subTest(faults=faults, drc=drc, exact=exact):
+                self.assertEqual(self.check(faults, drc=drc, exact=exact)[0]["failures"], failures)
+
+        # A board that cannot be counted is a failure of its own, in each comparison.
+        for faults, unread in (((), [routed, "ref"]), ((), [routed]), ((), ["ref"]), ((), [rerouted]),
+                               (["no reroute"], [moved]), ((), list(every))):
+            with self.subTest(faults=faults, unread=unread):
+                counts = dict(dict.fromkeys(unread), **({} if "ref" in unread else {"ref": 0}))
+                self.assertEqual(self.check(faults, drc=counts)[0]["failures"], [
+                    "cannot count the open connections of %s: SystemExit: no outline for a shape" % n for n in unread])
 
     def test_run_action_runs_the_script_as_kicad_would(self):
         hc = self.hc
