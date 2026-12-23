@@ -77,6 +77,11 @@ std::string rule(const std::string& kind, const std::string& min, const std::str
     return "(rule \"" + name + "\" " + extra + " (constraint " + kind + " (min " + min + "))" +
            (condition.empty() ? "" : " (condition \"" + condition + "\")") + ")\n";
 }
+// The same rule with (max ...) or (opt ...) and no minimum.
+std::string without_min(std::string text) {
+    const auto at = text.find("(min ");
+    return text.replace(at, 5, "(max ");
+}
 const std::string kCy = "courtyard_clearance";
 const std::string kPhys = "physical_clearance";
 
@@ -549,6 +554,8 @@ TEST_CASE("Gap rules: the board, the rules and the project files give the option
 namespace {
 
 const std::string kWarn = "(severity warning)";
+const std::string kIgnore = "(severity ignore)";
+const std::string kEdge = "A.Reference == 'R1' && B.Layer == 'Edge.Cuts' && A.Type == 'Footprint'";
 const std::string kPair = "A.Reference == 'R1' && B.Reference == 'R2'";
 
 // Two rules, the distance of the parts (or of R1 to the edge), and the result.
@@ -563,7 +570,7 @@ struct VerdictCase {
 
 std::vector<VerdictCase> verdict_cases() {
     const std::string to_edge = "A.Reference == 'R1' && B.Layer == 'Edge.Cuts' && A.Type == ";
-    return {
+    std::vector<VerdictCase> cases{
         {"warning rule with a larger gap", rule(kCy, "0.25mm", "", "cy") + rule(kPhys, "1mm", kPair, "wide", kWarn), 0.1,
          false, kExitDrcFailed, "drc-failed", {"cy error courtyard_gap", "wide warning courtyard_gap"}},
         {"warning rule for the courtyards", rule(kCy, "2mm", "", "cy", kWarn) + rule(kPhys, "1mm", kPair, "phys"), 0.5,
@@ -592,7 +599,58 @@ std::vector<VerdictCase> verdict_cases() {
          false, kExitDrcFailed, "drc-failed", {"phys error courtyard_overlap"}},
         {"overlap, rule without a result", rule(kCy, "1mm", "A.intersectsArea('x')", "area", kWarn), -0.3, false,
          kExitPartial, "incomplete", {"area error rule_not_evaluated"}},
+        {"edge, then a rule that ignores the courtyards", rule(kPhys, "2mm", kEdge, "first") + rule(kCy, "0.2mm", "", "off", kIgnore),
+         1, true, kExitDrcFailed, "drc-failed", {"first error edge_gap"}},
+        {"edge, a later rule without a minimum",
+         rule(kPhys, "2mm", kEdge, "first", kWarn) + without_min(rule(kPhys, "5mm", kEdge, "later")), 1, true,
+         kExitDrcFailed, "drc-failed", {"later error edge_gap"}},
+        {"a rule with a result for one of its two types",
+         "(rule both (layer outer) (constraint courtyard_clearance (min 1mm)) (constraint physical_clearance (min 1mm)))",
+         0.4, false, kExitDrcFailed, "drc-failed", {"both error courtyard_gap"}},
     };
+    // Each type, with a rule for the other type.
+    for (const std::string& own : {kCy, kPhys}) {
+        const std::string& other = own == kCy ? kPhys : kCy;
+        const auto add = [&](const std::string& name, const std::string& rules, double gap, int code,
+                                        std::set<std::string> findings) {
+            const std::string verdict = code == kExitOk ? "complete-clean" : code == kExitPartial ? "incomplete" : "drc-failed";
+            cases.push_back({own + ", " + name, rules, gap, false, code, verdict, std::move(findings)});
+        };
+        const auto first = [&](const std::string& severity) { return rule(own, "1mm", kPair, "first", severity); };
+        const auto later = [&](const std::string& severity, const std::string& condition = kPair) {
+            return without_min(rule(own, "5mm", condition, "later", severity));
+        };
+        const std::string unknown = "A.intersectsArea('x')";
+        const std::string gap = " courtyard_gap", overlap = " courtyard_overlap";
+        add("then the other type is ignored", first("") + rule(other, "0.2mm", "", "off", kIgnore), 0.4, kExitDrcFailed,
+            {"first error" + gap});
+        add("then the other type is ignored without a minimum", first("") + without_min(rule(other, "5mm", "", "off", kIgnore)),
+            0.4, kExitDrcFailed, {"first error" + gap});
+        add("one rule ignores the two types", first("") + "(rule off (severity ignore) (constraint " + own +
+            " (max 5mm)) (constraint " + other + " (min 1mm)))", 0.4, kExitOk, {});
+        add("a later rule ignores it", first("") + later(kIgnore), 0.4, kExitOk, {});
+        add("warning, then an error rule without a minimum", first(kWarn) + later(""), 0.4, kExitDrcFailed,
+            {"later error" + gap});
+        add("error, then a warning rule without a minimum", first("") + later(kWarn), 0.4, kExitOk, {"later warning" + gap});
+        add("ignored, then an error rule without a minimum", first(kIgnore) + later(""), 0.4, kExitDrcFailed,
+            {"later error" + gap});
+        add("warning, then an unknown error rule without a minimum", first(kWarn) + later("", unknown), 0.4, kExitPartial,
+            {"later error rule_not_evaluated"});
+        add("error, then an unknown warning rule without a minimum", first("") + later(kWarn, unknown), 0.4, kExitPartial,
+            {"later error rule_not_evaluated"});
+        add("error, then an unknown error rule without a minimum", first("") + later("", unknown), 0.4, kExitDrcFailed,
+            {"first error" + gap});
+        add("an unknown rule gives the minimum of a later rule",
+            rule(own, "1mm", unknown, "area") + later(""), 0.4, kExitPartial, {"area error rule_not_evaluated"});
+        add("no minimum", later(""), 0.4, kExitOk, {});
+        add("overlap, only the other type is ignored", rule(other, "0.2mm", "", "off", kIgnore), -0.3,
+            own == kCy ? kExitDrcFailed : kExitOk,
+            own == kCy ? std::set<std::string>{" error" + overlap} : std::set<std::string>{});
+        // KiCad has a courtyard rule of 0 mm on each board. A later rule can change its severity.
+        add("overlap, a warning rule without a minimum", later(kWarn), -0.3, own == kCy ? kExitOk : kExitDrcFailed,
+            {own == kCy ? "later warning" + overlap : " error" + overlap});
+    }
+    return cases;
 }
 
 std::string two_parts(const VerdictCase& c) {
@@ -653,6 +711,31 @@ TEST_CASE("Gap rules: each check has its own severity in the verdict and the exi
         for (const auto& f : audit.findings) CHECK_THAT(messages, ContainsSubstring(f.detail));
     }
     std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("Gap rules: a rule with an unknown severity does not pass", "[placement_rules]") {
+    const auto rep = check({{"R1", 20, 20}, {"R2", 30, 20}}, rule(kCy, "1mm", "", "bad", "(severity high)"));
+    REQUIRE(rep.violations.size() == 1);
+    CHECK(rep.violations[0].kind == PlacementViolationKind::RuleNotEvaluated);
+    CHECK_THAT(rep.violations[0].detail, ContainsSubstring("KiCad does not know the severity 'high'"));
+}
+
+TEST_CASE("Gap rules: the placer keeps the gap that KiCad needs after all the rules", "[placement_rules][placer]") {
+    const auto gap = [](const std::string& rules) {
+        const auto board = placer_board(pcb_text({{"R1", 20, 20}, {"R2", 30, 20}}), dru(rules));
+        return placer_pair_gap_um(board, board.parts[0], board.parts[1], {});
+    };
+    CHECK(gap(rule(kCy, "1mm", "", "wide", kWarn)) == Approx(1000));  // A warning is also a finding of KiCad.
+    CHECK(gap(rule(kCy, "1mm") + rule(kPhys, "0.2mm", "", "off", kIgnore)) == Approx(1000));
+    CHECK(gap(rule(kPhys, "1mm", kPair) + rule(kCy, "0.2mm", "", "off", kIgnore)) == Approx(1060));
+    CHECK(gap(rule(kCy, "1mm") + without_min(rule(kCy, "5mm", "", "later", kWarn))) == Approx(1000));
+    CHECK(gap(rule(kCy, "1mm") + without_min(rule(kCy, "5mm", "", "off", kIgnore))) == 250);
+}
+
+TEST_CASE("Gap rules: the widest Edge.Cuts line can be in a footprint", "[placement_rules]") {
+    const std::string line = "(fp_line (start -1 5) (end 1 5) (stroke (width 0.4) (type solid)) (layer \"Edge.Cuts\"))";
+    CHECK(extract_placement_board_from_text(pcb_text({{"R1", 20, 20}})).edge_line_width_um == Approx(100));
+    CHECK(extract_placement_board_from_text(pcb_text({{"R1", 20, 20, line}})).edge_line_width_um == Approx(400));
 }
 
 TEST_CASE("Gap rules: the message names the rule that has no result", "[placement_rules]") {

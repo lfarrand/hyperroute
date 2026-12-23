@@ -350,7 +350,6 @@ std::vector<KiCadPlacementRule> parse_placement_rules(std::string_view dru_text)
         if (!form.is_list || form.head() != "rule" || form.size() < 2) continue;
         KiCadPlacementRule rule;
         rule.name = form.atom_at(1);
-        bool gap_rule = false;
         for (std::size_t i = 2; i < form.size(); ++i) {
             const auto& child = form.items[i];
             const std::string head = child.is_list ? child.head() : std::string();
@@ -361,10 +360,13 @@ std::vector<KiCadPlacementRule> parse_placement_rules(std::string_view dru_text)
                 rule.condition = text;
             } else if (head == "severity") {
                 rule.severity = text;
+                if (text != "error" && text != "warning" && text != "ignore" && text != "exclusion") {
+                    rule.problem = "KiCad does not know the severity '" + text + "'";
+                }
             } else if (head != "constraint") {
                 rule.problem = "KiCad does not know '" + head + "'";
             } else if (text == "courtyard_clearance" || text == "physical_clearance") {
-                gap_rule = true;
+                (text == "courtyard_clearance" ? rule.courtyard : rule.physical) = true;
                 auto& limit = text == "courtyard_clearance" ? rule.courtyard_um : rule.physical_um;
                 const auto* min = child.find("min");
                 if (min == nullptr) continue;  // KiCad keeps the minimum of the previous rule.
@@ -372,18 +374,20 @@ std::vector<KiCadPlacementRule> parse_placement_rules(std::string_view dru_text)
                 if (min->size() != 2 || !limit) rule.problem = "the value of " + text + " is not a length with a unit";
             }
         }
-        if (gap_rule) out.push_back(std::move(rule));
+        if (rule.courtyard || rule.physical) out.push_back(std::move(rule));
     }
     return out;
 }
 
 namespace {
 
-// One gap that a rule can need. The first limit of a check is certain. Each later limit is that of
-// a later rule without a result, which replaces the first one if it applies.
+// One gap that a rule can need. The first limit of a check is the one without the rules that have no
+// result. Each later limit is the one if such a rule applies.
 struct Limit {
     double um = 0.0;
-    int rule = -1;
+    int rule = -1;     // the last rule that applies: it gives the name and the severity
+    int unknown = -1;  // the rule without a result that gives this limit
+    std::optional<double> min_um{};
 };
 using Limits = std::vector<Limit>;
 
@@ -407,15 +411,13 @@ struct Evaluator {
         return limit.rule < 0 || rules[static_cast<std::size_t>(limit.rule)].severity != "warning";
     }
 
-    // Later rules win.
+    // A later rule replaces the name and the severity. It replaces the minimum only if it has one.
     void resolve(const Query& q, bool physical, double extra_um, Limits& out) const {
-        const double none = physical ? kOverlapPermitted : 0.0;
-        out.assign(1, {none, -1});
+        out.assign(1, {});
+        if (!physical) out.front().min_um = 0.0;  // KiCad has a courtyard rule of 0 mm on each board.
         for (std::size_t i = 0; i < rules.size(); ++i) {
             const auto& rule = rules[i];
-            const auto& value = physical ? rule.physical_um : rule.courtyard_um;
-            const bool ignored = rule.severity == "ignore";
-            if (!rule.problem.empty() || (!value && !ignored)) continue;
+            if (!rule.problem.empty() || !(physical ? rule.physical : rule.courtyard)) continue;
             Tri match = Tri::True;
             if (!rule.condition.empty()) {
                 const Query swapped{q.b, q.a, q.layer};
@@ -427,11 +429,33 @@ struct Evaluator {
                 match = tri_and(match, layer_is(q.layer, rule.layer));
             }
             if (match == Tri::False) continue;
-            Limit limit{kOverlapPermitted, static_cast<int>(i)};
-            if (!ignored && *value > 0.0) limit.um = std::max(0.0, *value + extra_um);
-            if (!ignored && *value == 0.0) limit.um = none;
-            if (match == Tri::True) out.clear();
-            out.push_back(limit);
+            const auto& value = physical ? rule.physical_um : rule.courtyard_um;
+            const std::size_t before = out.size();
+            for (std::size_t k = 0; k < before; ++k) {
+                Limit next = out[k];
+                next.rule = static_cast<int>(i);
+                if (value) next.min_um = value;
+                if (match == Tri::Unknown) next.unknown = next.rule;
+                if (match == Tri::True) out[k] = next;
+                else out.push_back(next);
+            }
+            // Keep the first of the equal limits.
+            std::size_t kept = 0;
+            for (std::size_t k = 0; k < out.size(); ++k) {
+                const auto end = out.begin() + static_cast<std::ptrdiff_t>(kept);
+                const Limit next = out[k];
+                if (std::none_of(out.begin(), end, [&](const Limit& l) {
+                        return l.rule == next.rule && l.min_um == next.min_um;
+                    })) out[kept++] = next;
+            }
+            out.resize(kept);
+        }
+        for (auto& limit : out) {
+            limit.um = kOverlapPermitted;
+            const bool ignored = limit.rule >= 0 && rules[static_cast<std::size_t>(limit.rule)].severity == "ignore";
+            if (ignored || !limit.min_um) continue;
+            if (*limit.min_um > 0.0) limit.um = std::max(0.0, *limit.min_um + extra_um);
+            else if (*limit.min_um == 0.0 && !physical) limit.um = 0.0;
         }
     }
 
@@ -495,7 +519,7 @@ struct PlacementRuleChecker::Impl {
         for (std::size_t i = 1; i < limits.size(); ++i) {
             if (outcome(limits[i]) == certain) continue;
             changes = true;
-            add_hit(hits, {limits[i].rule, std::max(limits[i].um, limits.front().um), false});
+            add_hit(hits, {limits[i].unknown, std::max(limits[i].um, limits.front().um), false});
         }
         if (!changes && certain != Outcome::Pass) add_hit(hits, {limits.front().rule, limits.front().um, true});
     }

@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
+import random
 import re
 import shutil
 import subprocess
@@ -23,7 +24,7 @@ ROUTER = os.environ.get("KR_ROUTER", "")
 KICAD = shutil.which("kicad-cli")
 REQUIRE_LIVE = os.environ.get("KR_REQUIRE_LIVE") == "1"  # Then a missing KiCad is a failure.
 CY, PHYS = "courtyard_clearance", "physical_clearance"
-WARN = "(severity warning)"
+WARN, IGNORE = "(severity warning)", "(severity ignore)"
 AB = "A.Reference == 'R1' && B.Reference == 'R2'"
 EDGE = "A.Reference == 'R1' && B.Layer == 'Edge.Cuts'"
 
@@ -53,6 +54,10 @@ def board(parts, extra="", size=60):
 def rule(kind, value, condition="", extra="", name="r"):
     cond = f'(condition "{condition}")' if condition else ""
     return f'(rule "{name}" {extra} (constraint {kind} (min {value})) {cond})\n'
+
+
+def no_min(text, word="max"):
+    return text.replace("(min ", f"({word} ")
 
 
 def pair(gap, extra="", **kw):
@@ -112,6 +117,20 @@ CASES = {
     "overlap, warning with 0": (pair(-0.3), rule(CY, "0mm", "", WARN), ""),
     "overlap, rule for other parts": (pair(-0.3), rule(CY, "1mm", "A.Reference == 'R9'", WARN), ""),
     "overlap, permitted for the courtyards only": (pair(-0.3), rule(CY, "-1mm") + rule(PHYS, "1mm", AB), ""),
+    # A rule applies only to its own types.
+    "overlap, physical ignored": (pair(-0.3), rule(PHYS, "0.2mm", "", IGNORE), ""),
+    "overlap, courtyards ignored": (pair(-0.3), rule(CY, "0.2mm", "", IGNORE), ""),
+    "courtyards, then physical ignored": (pair(0.4), rule(CY, "1mm") + rule(PHYS, "0.2mm", "", IGNORE), ""),
+    "physical, then courtyards ignored": (pair(0.4), rule(PHYS, "1mm", AB) + rule(CY, "0.2mm", "", IGNORE), ""),
+    "edge, then courtyards ignored": ([footprint("R1", 2, 30)], rule(PHYS, "2mm", EDGE) + rule(CY, "0.2mm", "", IGNORE), ""),
+    # A later rule without a minimum keeps the previous minimum and gives its own severity.
+    "warning, then error with max": (pair(0.4), rule(CY, "1mm", "", WARN) + no_min(rule(CY, "5mm")), ""),
+    "error, then warning with max": (pair(0.4), rule(CY, "1mm") + no_min(rule(CY, "5mm", "", WARN)), ""),
+    "physical warning, then error with opt": (pair(0.4), rule(PHYS, "1mm", AB, WARN) + no_min(rule(PHYS, "5mm", AB), "opt"), ""),
+    "physical error, then warning with opt": (pair(0.4), rule(PHYS, "1mm", AB) + no_min(rule(PHYS, "5mm", AB, WARN), "opt"), ""),
+    "error, then ignored with max": (pair(0.4), rule(CY, "1mm") + no_min(rule(CY, "5mm", "", IGNORE)), ""),
+    "overlap, warning with max": (pair(-0.3), no_min(rule(CY, "5mm", "", WARN)), ""),
+    "overlap, physical warning with max": (pair(-0.3), no_min(rule(PHYS, "5mm", AB, WARN)), ""),
 }
 # KiCad finds no gap error. The reader of the routing rules refuses each rule, so the verdict has an error.
 REFUSED = {"overlap permitted", "class, case", "sheet"}
@@ -121,7 +140,53 @@ UNKNOWN = {
                  rule(PHYS, "0.2mm", AB, "(layer outer) " + WARN, name="unknown"), ""),
     "gap": (pair(0.5), rule(CY, "1mm", name="good") +
             rule(CY, "0.2mm", "A.Orientation == 90 deg", name="unknown"), ""),
+    "severity without a minimum": (pair(0.4, angle=90), rule(CY, "1mm", "", WARN, name="good") +
+                                   no_min(rule(CY, "5mm", "A.Orientation == 90 deg", name="unknown")), ""),
 }
+
+
+# Random boards with two to four rules of the two types. KR_RANDOM_BOARDS sets the number of boards.
+RANDOM_SEED = 332
+RANDOM_BOARDS = int(os.environ.get("KR_RANDOM_BOARDS", "24"))
+RANDOM_CONDITIONS = (
+    "", "", "A.Type == 'Footprint' && B.Type == 'Footprint'", "A.Type == 'Graphic'", "A.Reference == 'R1*'",
+    "A.Reference == 'R*' && B.Reference == 'R*'", "!(A.Reference == 'R2*')", "A.Layer == 'B.CrtYd'",
+    "B.Layer == 'Edge.Cuts'", "A.Reference == 'E*' && B.Layer == 'Edge.Cuts'", "A.Reference == 'R*' || A.Reference == 'E2'",
+    "A.hasComponentClass('HV')", "A.memberOfSheet('/top/kid')", "A.getField('Value') == 'v'")
+RANDOM_UNKNOWN = ("A.Orientation == 90 deg", "A.intersectsArea('x')")
+
+
+def random_rule(rng, index):
+    def constraint(kind):
+        value = rng.choice(("0mm", "0.2mm", "0.5mm", "1mm", "1mm", "2mm", "3mm", "-0.2mm"))
+        return f"(constraint {kind} " + rng.choice(
+            (f"(min {value})",) * 6 + (f"(min {value}) (max 5mm)", "(max 5mm)", "(max 5mm)", "(opt 5mm)")) + ")"
+    kinds = rng.choice(((CY,), (CY,), (PHYS,), (PHYS,), (CY, PHYS)))
+    severity = rng.choice(("", "", "(severity error)", WARN, WARN, "(severity ignore)"))
+    layer = rng.choice(("",) * 8 + ("(layer F.Courtyard)", "(layer B.CrtYd)", "(layer F.Cu)", "(layer outer)"))
+    condition = rng.choice(RANDOM_UNKNOWN if rng.random() < 0.05 else RANDOM_CONDITIONS)
+    return (f'(rule "r{index}" {severity} {layer} {" ".join(map(constraint, kinds))}'
+            + (f' (condition "{condition}")' if condition else "") + ")\n")
+
+
+def random_board(seed, locked=1.0, two_sides=0.2):
+    """Return the parts and the rules: 12 pairs of parts and 6 parts near the board edge.
+    `two_sides` is the share of the parts that have a courtyard on each side of the board."""
+    rng = random.Random(seed)
+    gaps = (-0.5, -0.3, -0.1, 0, 0.1, 0.3, 0.7, 0.9, 1.2, 1.7, 2.3, 3.5)
+    both = ('(fp_rect (start -1 -1) (end 1 1) (stroke (width 0.05) (type solid)) (fill no) (layer "{}.CrtYd"))')
+
+    def part(ref, x, y):
+        side = rng.choice("FFFB")
+        extra = rng.choice(("", "", HV, SHEET)) + (both.format("FB"[side == "F"]) if rng.random() < two_sides else "")
+        return footprint(ref, round(x, 3), y, extra, side, rng.choice((0, 90)), rng.random() < locked)
+
+    parts = []
+    for i in range(12):
+        x, y = 8 + 15 * (i % 4), 10 + 20 * (i // 4)
+        parts += [part(f"R{2 * i + 1}", x, y), part(f"R{2 * i + 2}", x + 2 + rng.choice(gaps), y)]
+    parts += [part(f"E{i + 1}", 79 - rng.choice([g for g in gaps if g > 0]), 8 + 12 * i) for i in range(6)]
+    return parts, "".join(random_rule(rng, i) for i in range(rng.randint(2, 4)))
 
 
 def run(*args, timeout=300):
@@ -143,6 +208,10 @@ def write_board(folder, text, rules):
 
 def kicad_gap_errors(pcb, out):
     """Return the KiCad violations for a gap between courtyards or to the edge. Pads do not count."""
+    return [found[:3] for found in kicad_gaps(pcb, out)]
+
+
+def kicad_gaps(pcb, out):
     res = run(KICAD, "pcb", "drc", "--severity-all", "--format", "json", "-o", out, pcb)
     if not Path(out).exists():
         raise AssertionError(f"kicad-cli: {res.returncode} {res.stdout} {res.stderr}")
@@ -151,7 +220,7 @@ def kicad_gap_errors(pcb, out):
         items = [i["description"] for i in v["items"]]
         if v["type"] == "courtyards_overlap" or (
                 v["type"] == "clearance" and not any(i.startswith(("Pad", "SMD pad", "PTH pad")) for i in items)):
-            found.append((v["type"], items, v["severity"]))
+            found.append((v["type"], items, v["severity"], v["description"]))
     return found
 
 
@@ -280,7 +349,9 @@ class KiCadComparison(RouterCase):
                 (0.5, rule(CY, "1mm") + rule(PHYS, "2mm", AB, WARN), True),
                 (0.5, rule(CY, "1mm", "", WARN), False),
                 (-0.3, rule(CY, "1mm", "", WARN), False),
-                (-0.3, rule(CY, "1mm"), True))):
+                (-0.3, rule(CY, "1mm"), True),
+                (-0.3, rule(CY, "0mm", name="r") + rule(PHYS, "0.2mm", "", IGNORE, name="off"), True),
+                (0.4, rule(CY, "1mm", "", WARN, name="first") + no_min(rule(CY, "5mm")), True))):
             with self.subTest(rules):
                 parts = [footprint("R1", 20, 20, locked=True), footprint("R2", 22 + gap, 20, locked=True)]
                 pcb = write_board(self.tmp / f"locked{index}", board(parts), rules)
@@ -292,12 +363,93 @@ class KiCadComparison(RouterCase):
                 self.assertIn("rule 'r'", res.stderr)
                 self.assertGreater(len(report["spacing"]["board_rule_findings"]), 0)
 
+    @staticmethod
+    def by_parts(found):
+        """KiCad: the severity and the rule for each pair of parts, or for one part and the edge."""
+        result = {}
+        for _, items, severity, text in found:
+            refs = {m for i in items for m in re.findall(r"\b[RE]\d+\b", i)}
+            edge = any("Edge.Cuts" in i for i in items)
+            if any(" field of " in i for i in items):
+                continue  # HyperRoute checks only the courtyards.
+            if len(refs) == (1 if edge else 2):  # Not the drawing lines of one part.
+                name = re.search(r"rule '?(r\d)\b", text)
+                result.setdefault(frozenset(refs), set()).add((severity, name[1] if name else "overlap"))
+        return result
+
+    def random_one(self, seed):
+        """Return the differences between KiCad and HyperRoute for one random board."""
+        parts, rules = random_board(seed)
+        folder = self.tmp / f"random{seed}"
+        pcb = write_board(folder, board(parts, size=80), rules)
+        found = kicad_gaps(pcb, folder / "drc.json")
+        kicad = self.by_parts(found)
+        run(ROUTER, "--pcb-in", pcb, "--audit-board", "--audit-json", folder / "audit.json")
+        audit = json.loads((folder / "audit.json").read_text(encoding="utf-8"))["placement_rules"]
+        res = run(ROUTER, "--pcb-in", pcb, "--place", "all", "--place-only")  # All parts are locked.
+        ours, unknown, overlaps = {}, set(), set()
+        for f in audit["findings"]:
+            if f["code"] == "rule_not_evaluated":
+                unknown.add(f["rule"])
+            else:
+                ours.setdefault(frozenset({f["part"], f["other_part"]} - {""}), set()).add((f["severity"], f["rule"]))
+                overlaps |= {frozenset({f["part"], f["other_part"]})} if f["code"] == "courtyard_overlap" else set()
+        out = []
+        for key in sorted(kicad.keys() | ours.keys(), key=sorted):
+            k, h = kicad.get(key, set()), ours.get(key, set())
+            if unknown:  # Only the results that do not depend on the unknown rule are certain.
+                k, h = {s for s, _ in k}, {s for s, _ in h}
+                if h <= k:
+                    continue
+            elif key in overlaps:  # KiCad does not name the rule of an overlap of two courtyards.
+                named = {x for x in k if x[1] != "overlap"}
+                if named <= h and {s for s, _ in k} == {s for s, _ in h}:
+                    continue
+            if k != h:
+                out.append(f"{sorted(key)}: KiCad {sorted(k)}, HyperRoute {sorted(h)}")
+        errors = any(s == "error" for v in kicad.values() for s, _ in v)
+        if res.returncode != (3 if errors or unknown else 0):
+            out.append(f"--place-only: exit code {res.returncode}, KiCad error {errors}, no result {sorted(unknown)}")
+        counts = (len(kicad), errors, bool(unknown), len(found))
+        return seed, counts, [f"seed {seed}: {d}\n{rules}" for d in out]
+
+    def random_placement(self, seed):
+        """Place a random board. If HyperRoute passes the result, KiCad must have no error."""
+        # The placer does not keep a gap on the side opposite to a footprint. It reports such an overlap.
+        parts, rules = random_board(seed, 0.2, 0)
+        pcb = write_board(self.tmp / f"place{seed}", board(parts, size=80), rules)
+        res, out, _ = self.place(pcb, name=f"place{seed}-out")
+        shutil.copy(pcb.with_suffix(".kicad_dru"), out.with_suffix(".kicad_dru"))
+        kicad = self.by_parts(kicad_gaps(out, self.tmp / f"place{seed}-drc.json"))
+        errors = {k: v for k, v in kicad.items() if any(s == "error" for s, _ in v)}
+        return seed, res.returncode, errors, rules
+
+    def test_random_placements_have_no_hidden_error(self):
+        with ThreadPoolExecutor(6) as pool:
+            results = list(pool.map(self.random_placement, range(RANDOM_SEED, RANDOM_SEED + RANDOM_BOARDS // 2)))
+        passed = [r for r in results if r[1] == 0]
+        if RANDOM_BOARDS > 24:
+            print(f"{len(results)} placements, {len(passed)} with exit code 0, "
+                  f"{sum(bool(r[2]) for r in results)} with a KiCad error")
+        self.assertGreater(len(passed), len(results) // 4)
+        self.assertEqual([r for r in passed if r[2]], [])
+
+    def test_random_boards_give_the_result_of_kicad(self):
+        with ThreadPoolExecutor(6) as pool:
+            results = list(pool.map(self.random_one, range(RANDOM_SEED, RANDOM_SEED + RANDOM_BOARDS)))
+        self.assertGreater(sum(c[0] > 0 for _, c, _ in results), RANDOM_BOARDS // 2)
+        if RANDOM_BOARDS > 24:
+            print(f"{len(results)} boards, {sum(c[0] for _, c, _ in results)} pairs with a finding, "
+                  f"{sum(c[1] for _, c, _ in results)} boards with an error, {sum(c[2] for _, c, _ in results)} with "
+                  f"an unknown rule, most violations {max(c[3] for _, c, _ in results)}")
+        self.assertEqual([d for *_, out in results for d in out], [])
+
 
 @unittest.skipUnless(KICAD or REQUIRE_LIVE, "kicad-cli is not available")
 class DemoBoards(RouterCase):
     """The defect of the item: a 1 mm rule did not change the placement of two demo boards."""
 
-    def check_demo(self, stem):
+    def check_demo(self, stem, more_rules=""):
         import bench
         path = next((q for p in bench.demo_boards() if (q := Path(p).with_name(f"{stem}.kicad_pcb")).exists()), None)
         if path is None:
@@ -310,7 +462,7 @@ class DemoBoards(RouterCase):
         project = Path(path).with_suffix(".kicad_pro")
         if project.exists():
             shutil.copy(project, pcb.with_suffix(".kicad_pro"))
-        pcb.with_suffix(".kicad_dru").write_text("(version 1)\n" + rule(CY, "1mm", name="wide"), encoding="utf-8")
+        pcb.with_suffix(".kicad_dru").write_text("(version 1)\n" + rule(CY, "1mm", name="wide") + more_rules, encoding="utf-8")
         res, out, report = self.place(pcb, "--threads", "4", name=f"{stem}-out")
         for suffix in (".kicad_dru", ".kicad_pro"):
             if pcb.with_suffix(suffix).exists():
@@ -323,6 +475,9 @@ class DemoBoards(RouterCase):
 
     def test_pic_programmer(self):
         self.check_demo("pic_programmer")
+
+    def test_a_rule_that_ignores_the_other_type(self):
+        self.check_demo("pic_programmer", rule(PHYS, "0.2mm", "", IGNORE, name="off"))
 
     def test_multichannel_mixer(self):
         self.check_demo("multichannel_mixer")

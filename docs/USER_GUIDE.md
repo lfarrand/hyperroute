@@ -649,7 +649,9 @@ The custom rules of the board (`.kicad_dru`) set a minimum for each pair of part
 
 - `courtyard_clearance` applies to two courtyards on the same side.
 - `physical_clearance` applies to a courtyard and `Edge.Cuts`, and to two courtyards.
-- If two rules of one type apply to a pair, the later rule applies, as in KiCad.
+- A rule applies only to the types of its own constraints. `severity ignore` for one type does not change the other type.
+- If two rules of one type apply to a pair, the later rule applies, as in KiCad. If the later rule has no `min`, the
+  previous minimum stays, and the later rule gives the name and the severity.
 - HyperRoute checks each type separately, as KiCad does. The report names each rule that the gap breaks, with
   the severity of that rule. A rule with `severity warning` does not hide an error of a different rule.
 - An overlap has the name and the severity of the rule that applies. Without a rule, an overlap is an error.
@@ -667,12 +669,33 @@ The value of a rule must be one number with `mm`, `mil` or `in`. The number 0 ne
 The placement report gives the gap, the grid and their source in `spacing`. `board_rules` gives the rules of the board.
 `board_rule_findings` gives each gap that is too small. `--audit-board` does the same check on a finished board.
 
-A `physical_clearance` rule without a condition also applies to the drawing lines of one courtyard.
-KiCad then reports errors that no placement can correct. Use a condition such as `B.Layer == 'Edge.Cuts'`.
+These differences from KiCad 10.0.9 stay. Run the KiCad design rule check before you make the board.
 
-HyperRoute obeys the severity of a rule, but it does not read the severity in the KiCad project (`.kicad_pro`).
-If the project ignores the courtyard check, KiCad does not report a gap that HyperRoute reports.
-The search uses a box around each courtyard. For a rotated part, it can keep more space than the rule needs.
+In these cases, KiCad can report an error that HyperRoute does not report:
+
+- `physical_clearance` also applies to pads, copper, tracks, holes, text and other drawings. HyperRoute compares only
+  the courtyards and `Edge.Cuts`.
+- A `physical_clearance` rule without a condition also applies to the drawing lines of one courtyard. KiCad then
+  reports errors that no placement can correct. Use a condition such as `B.Layer == 'Edge.Cuts'`.
+- If a rule has a property that KiCad does not know, such as `A.Value`, KiCad can report other rules as errors, also
+  a rule with `severity warning`.
+
+In these cases, HyperRoute can report an error that KiCad does not report:
+
+- KiCad permits an overlap of 5 µm. With a rule for the pair, also with a rule of 0 mm, HyperRoute reports this overlap.
+- HyperRoute does not read the severity in the KiCad project (`.kicad_pro`). If the project ignores the courtyard
+  check, KiCad does not report the gap.
+- If HyperRoute has no result for a condition or a value, it reports the rule. KiCad can have a result without an error.
+- If a rule file has an error, KiCad uses none of its rules. HyperRoute uses the rules that it can read and reports
+  the rules that it cannot read.
+
+The placer can keep more space than the rule needs:
+
+- The search uses a box around each courtyard. This has an effect on rotated parts.
+- For a rule without a result, the search uses the largest possible gap.
+
+The placer does not keep a gap for a courtyard on the side opposite to its footprint. The final check reports such a
+gap, and the exit code is 3.
 
 ### Check each floorplan rule on a placed board
 

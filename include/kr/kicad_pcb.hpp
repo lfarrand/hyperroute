@@ -554,6 +554,8 @@ struct KiCadPlacementRule {
     std::string layer;
     std::string condition;
     std::string severity = "error";
+    bool courtyard = false;              // The rule has this constraint, with or without a minimum.
+    bool physical = false;
     std::optional<double> courtyard_um;  // A negative value permits an overlap.
     std::optional<double> physical_um;
     std::string problem;                 // The reason why the rule has no result.
