@@ -395,21 +395,6 @@ double compute_trace_ampacity_safe(
     return rw.resolved ? rw.current_a : 0.0;
 }
 
-double stackup_via_span_um(const ThermalDcStackup& stackup, int top_l, int bot_l) {
-    const int L = stackup.num_layers();
-    if (L <= 1) return kDefaultBoardThicknessUm;
-    const int lo = std::clamp(std::min(top_l, bot_l), 0, L - 1);
-    const int hi = std::clamp(std::max(top_l, bot_l), 0, L - 1);
-    if (hi <= lo) return kDefaultBoardThicknessUm;
-    double span = 0.5 * (stackup.layer_thickness_um[static_cast<std::size_t>(lo)] +
-                         stackup.layer_thickness_um[static_cast<std::size_t>(hi)]);
-    for (int l = lo; l < hi; ++l) {
-        span += stackup.dielectric_um[static_cast<std::size_t>(l)];
-        if (l > lo) span += stackup.layer_thickness_um[static_cast<std::size_t>(l)];
-    }
-    return span;
-}
-
 // Every verdict except a pass is a finding. An unknown voltage is not safe.
 void add_pin_voltage_findings(VminCaseSignoffResult& res) {
     for (const auto& check : res.pin_voltage_checks) {
@@ -463,6 +448,17 @@ const char* neck_kind_name(NeckKind kind) {
         case NeckKind::PourConstriction: return "pour_constriction";
     }
     return "series_track_neck";
+}
+
+const char* vmin_finding_code_name(VminFindingCode code) {
+    switch (code) {
+        case VminFindingCode::KelvinSenseResistance: return "vmin.kelvin_sense_resistance";
+        case VminFindingCode::PinUndervoltage: return "vmin.pin_undervoltage";
+        case VminFindingCode::PowerTrackAmpacity: return "vmin.power_track_ampacity";
+        case VminFindingCode::SeriesPourNeck: return "vmin.series_pour_neck";
+        case VminFindingCode::ViaClusterAmpacity: return "vmin.via_cluster_ampacity";
+    }
+    return "vmin.kelvin_sense_resistance";
 }
 
 std::map<std::string, double> resolve_part_vmin_map(
@@ -712,6 +708,8 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
         res.assumptions.layer_thickness_source.emplace_back(thickness_source_name(src));
     }
 
+    res.via_currents.push_back(check_via_currents(work.stackup, *supply_dc, spec.delta_t_c));
+
     // Map solved supply pad voltages by (ref, pin).
     std::map<std::pair<std::string, std::string>, double> supply_pad_v;
     for (const auto& pr : supply_dc->pads) {
@@ -817,6 +815,7 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
             res.error = "return net " + spec.return_net + ": " + ret_dc.error;
             return res;
         }
+        res.via_currents.push_back(check_via_currents(work.stackup, ret_dc, spec.delta_t_c));
         for (const auto& pr : ret_dc.pads) {
             return_pad_v[{pr.ref, pr.pin}] = pr.voltage_v;
         }
@@ -1077,7 +1076,8 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
                     << pr.dv_supply_v * 1000.0 << " mV, return drop "
                     << pr.dv_return_v * 1000.0 << " mV).";
                 res.findings.push_back(
-                    {"vmin.pin_undervoltage", "error", pad_key(pr.ref, pr.pin), msg.str()});
+                    {vmin_finding_code_name(VminFindingCode::PinUndervoltage), "error",
+                     pad_key(pr.ref, pr.pin), msg.str()});
             }
         }
 
@@ -1136,7 +1136,8 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
                             << pad_key(t.ref, t.pin) << " resistance " << r_mohm
                             << " mOhm exceeds limit " << *max_mohm << " mOhm.";
                         res.findings.push_back(
-                            {"vmin.kelvin_sense_resistance", "error", pad_key(t.ref, t.pin), msg.str()});
+                            {vmin_finding_code_name(VminFindingCode::KelvinSenseResistance), "error",
+                             pad_key(t.ref, t.pin), msg.str()});
                     }
                 }
             }
@@ -1254,7 +1255,9 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
                     << ta.layer_name << ") carries " << ta.carried_current_a
                     << " A above IPC-2152 limit " << ta.ampacity_a << " A.";
                 ta.reason = msg.str();
-                res.findings.push_back({"vmin.power_track_ampacity", "error", ta.track_id, ta.reason});
+                res.findings.push_back(
+                    {vmin_finding_code_name(VminFindingCode::PowerTrackAmpacity), "error",
+                     ta.track_id, ta.reason});
             } else {
                 ta.reason = "Power track current is within IPC-2152 limit.";
             }
@@ -1298,7 +1301,9 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
                         << nf.pour_a_id << " and " << nf.pour_b_id << " with "
                         << ta.carried_current_a << " A and " << ta.voltage_drop_mv << " mV drop.";
                     nf.reason = msg.str();
-                    res.findings.push_back({"vmin.series_pour_neck", "error", ta.track_id, nf.reason});
+                    res.findings.push_back(
+                        {vmin_finding_code_name(VminFindingCode::SeriesPourNeck), "error",
+                         ta.track_id, nf.reason});
                     res.series_necks.push_back(std::move(nf));
                 }
             }
@@ -1367,7 +1372,9 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
                     << bn.equivalent_width_um * 1e-3 << " mm below required "
                     << bn.required_width_um * 1e-3 << " mm for " << total_load_a << " A.";
                 nf.reason = msg.str();
-                res.findings.push_back({"vmin.series_pour_neck", "error", nf.element_id, nf.reason});
+                res.findings.push_back(
+                    {vmin_finding_code_name(VminFindingCode::SeriesPourNeck), "error",
+                     nf.element_id, nf.reason});
                 res.series_necks.push_back(std::move(nf));
             }
         }
@@ -1470,7 +1477,7 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
                         << " A (single via " << vc.single_via_ampacity_a << " A).";
                     vc.reason = msg.str();
                     res.findings.push_back(
-                        {"vmin.via_cluster_ampacity", "error",
+                        {vmin_finding_code_name(VminFindingCode::ViaClusterAmpacity), "error",
                          "via_cluster_" + std::to_string(vc.cluster_id), vc.reason});
                 } else {
                     vc.reason = "Parallel via cluster shares current within IPC-2152 barrel limit.";

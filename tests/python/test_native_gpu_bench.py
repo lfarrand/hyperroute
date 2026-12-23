@@ -46,9 +46,8 @@ class NativeScreen(unittest.TestCase):
         }))
         output = "native GPU prices 0 batches, 0 consumed"
         if env["HR_GPU_ENGINE"] == "hip":
-            output = "HyperRoute GPU hip on test device\nnative GPU prices 2 batches, 12 consumed"
-            if env.get("HR_GPU_HIP_MAPPED") == "1":
-                output = output.replace("test device", "test device (mapped host memory)")
+            variant = env.get("HR_GPU_VARIANT", "hip-staged")
+            output = f"HyperRoute GPU hip on test device (variant {variant})\nnative GPU prices 2 batches, 12 consumed"
         return subprocess.CompletedProcess(args, 2, stderr=output)
 
     def screen(self, *extra, route=None, boards=("one", "two")):
@@ -91,6 +90,23 @@ class NativeScreen(unittest.TestCase):
                          ["hip", "hip-mapped", "cpu", "hip-mapped", "cpu", "hip", "cpu", "hip", "hip-mapped"])
         with self.assertRaisesRegex(ValueError, "settings differ"):
             self.screen("--resume", boards=("one",))
+
+    def test_mapped_experiment_rejects_a_module_that_ran_a_different_variant(self):
+        def ignores_the_request(args, env, **kwargs):
+            return self.route(args, {k: v for k, v in env.items() if k != "HR_GPU_VARIANT"}, **kwargs)
+
+        with self.assertRaisesRegex(ValueError, "unexpected variant for one/hip-mapped"):
+            self.screen("--compare-hip-memory", route=ignores_the_request, boards=("one",))
+
+    def test_other_screens_leave_the_variant_to_the_module(self):
+        requested = []
+
+        def route(args, env, **kwargs):
+            requested.append(env.get("HR_GPU_VARIANT"))
+            return self.route(args, env, **kwargs)
+
+        self.assertEqual(self.screen(route=route, boards=("one",)), 6)
+        self.assertEqual(set(requested), {None})
 
     def test_deferred_screen_records_both_activation_outcomes(self):
         def route(args, env, **kwargs):

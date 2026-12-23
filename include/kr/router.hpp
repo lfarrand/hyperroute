@@ -21,6 +21,7 @@
 #include "kr/board.hpp"
 #include "kr/bus_guidance.hpp"
 #include "kr/gate_loop.hpp"
+#include "kr/gpu_capability.hpp"
 #include "kr/current_sizing.hpp"
 #include "kr/dru_rules.hpp"
 #include "kr/power_planes.hpp"
@@ -33,6 +34,7 @@ namespace kr {
 
 struct InitialSessionStats;
 class LiveViewServer;
+struct WaveCapture;
 
 // Progress report, delivered through RouterOptions::progress.
 struct Progress {
@@ -392,6 +394,8 @@ struct RouterOptions {
     int live_port = 0;
     LiveViewServer* live_view = nullptr;             // optional externally-owned live viewer bridge
     const LiveViewServer* live_stop_source = nullptr;  // internal: shared pass-boundary stop signal (portfolio)
+    // Plan item 209: record one wave of wide-batch negotiation (kr/wave_replay.hpp). Changes no route.
+    WaveCapture* wave_capture = nullptr;
     // Plan item 81 (Step MC9): opt-in fixed-tree Region-Based Net Decomposition (RND) with
     // exact-clearance portals guiding coarse global corridors and disjoint regional endgame waves.
     // Off by default so default routing stays 100% byte-identical.
@@ -1113,6 +1117,7 @@ struct RouteResult {
     WorkProfile work;
     LargePagesReport large_pages;
     ScratchTilesReport scratch_tiles;
+    gpu::Report gpu;                        // plan item 210: the device and the variant that ran
     CopperAudit audit;
     PortfolioReport portfolio;
     PowerPlanePlanReport power_planes;

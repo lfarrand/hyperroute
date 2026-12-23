@@ -167,12 +167,14 @@ KiCad 10.0.9 counted 548 opens. Removal of any one via from a fresh copy gave 54
 Removal of all four gave 544. The controls did not refill zones. A second check with
 refill enabled gave the same counts. Both controls still skip the incomplete design in `gold`.
 
-The CLI listed 499 opens on each copy of the original design. At this limit, the reader
-uses copper geometry to count gaps between pad groups. New control reports put this estimate
-in `geometry_open` and set `kicad_open` to `null`. A zero estimate cannot prove that the design
-is complete. The `gold` check fails in that case. The snapshot keeps the numeric
-`kicad_unconnected` field for compatibility and marks the estimate with `unconnected_source`
-set to `geometry`. Replay of older reports keeps their original fields.
+The CLI listed 499 opens on each copy of the original design. KiCad can cut a list of this length
+short, so it gives no count. The reader then counts the copper of the board itself. The count includes
+tracks, vias and copper graphics without a pad. For this design it also gives 548.
+New control reports put this count in `geometry_open` and set `kicad_open` to `null`.
+The snapshot keeps the numeric `kicad_unconnected` field and names the method in `unconnected_source`:
+`pcbnew`, `kicad-cli` or `geometry`. In a benchmark row, `score.count_method` names the method of the
+count before the route (`connections`) and after it (`unconnected`).
+Replay of older reports keeps their original fields.
 
 To repeat the check, put KiCad 10.0.9 on PATH and use its Python interpreter from the repository root.
 
@@ -544,7 +546,7 @@ Workers can use the full mask or a complete domain.
 
 The Python reader supplies pad groups for `connectivity_score.py` and direct copper contacts for `compare_routes.py`.
 The contact graph for route comparisons excludes pours.
-KiCad CLI supplies the open count. The geometry count replaces a truncated DRC list at 499 entries.
+KiCad CLI supplies the open count. If its list has 499 entries, the reader counts the copper of the board instead.
 The optional KiCad 10 adapter supplies the editor API and the native DSN reference export.
 
 Use `score-bench --compact-nets` for a report without pad groups.
@@ -904,6 +906,11 @@ python3 tools/bench_history.py record run.json --series lee-boards --label "firs
   searches each such connection once more after routing, so the run takes longer; the result is
   the same (checked on one board: synthetic-StickHub-pours-base, 97 of 128 and 1,063,360
   expansions with and without). The full answers are in the `--json` rows under `router`.
+- **What the designer did for an open connection.** Run
+  `python3 tools/designer_replay.py RUN_DIR NAME DESIGNER.kicad_pcb --verifier build/tests/kr_verify_fixture`.
+  It gives the designer's path one or more classes, such as `narrow-track` or `off-grid`. The
+  [item 227 ledger](../bench/sweeps/2026-12-22_item227-designer-copper/README.md) has all 778
+  connections of the default router (PC in use, zero speed claims).
 - **Why a KiCad connection is open.** Run
   `python3 tools/bench.py --demos --router build/hyperroute --explain-unrouted --out bench-out --json run.json`
   with KiCad's Python. Each board gets a cause table and a `BOARD.gaps.json` file. To read
@@ -1236,6 +1243,12 @@ benchmark record 0012, and the router's own count from a run of the same router 
 A unit test fails while `FULL_BASELINES` disagrees with the newest benchmark record at default
 settings (KiCad's count, the expansions and, where the record holds it, the router's own count),
 or with `BASELINES` on the five shared boards, so a change of output cannot leave it behind.
+
+The `netlist-gate` workflow (plan item 310) checks the referee. Each week it routes the 29 boards,
+extracts the copper nets from the Gerber and drill files with KLayout, and compares the opens and the
+shorts with KiCad's. It is not a required check. The
+[first record](../bench/sweeps/2026-12-22_item310-netlist-check/README.md) has the same 818 opens in the
+two tools.
 
 Measured on GitHub's `ubuntu-24.04` runner on 2026-11-19, on pull request #28 (the workflow can
 be started by hand on `main` only once it is merged):

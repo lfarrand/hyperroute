@@ -11,6 +11,7 @@ import ast
 import contextlib
 import io
 import json
+import math
 import os
 import shutil
 import subprocess
@@ -553,7 +554,7 @@ class NoSwigBoardPipeline(unittest.TestCase):
         self.assertIn('(net "VCC")', rtext)
         # Geometric connectivity verifies VCC is connected (0 open) and NET_1 has 1 open
         board = ns.parse_board(rtext, board_path=out10)
-        self.assertEqual(ns._geometric_unconnected_count(board), 1)
+        self.assertEqual(ns.open_connections(board), 1)
 
     def test_tools_have_no_pcbnew_imports(self):
         for folder, _, files in os.walk(TOOLS):
@@ -617,7 +618,7 @@ class NoSwigBoardPipeline(unittest.TestCase):
         self.assertEqual(pours, {"GND"})
         self.assertEqual(tight, {("SIG_B", "R1-2"): None, ("SIG_A", "R1-1@1"): False})
         self.assertEqual(snap["kicad_unconnected"], 2)
-        self.assertNotIn("unconnected_source", snap)
+        self.assertEqual(snap["unconnected_source"], "kicad-cli")
         self.assertEqual(snap["off_board_connections_excluded"], 1)
         self.assertEqual(len(snap["pad_groups_by_net"]["GND"]), 1)
         self.assertNotIn("OFF_NET", snap["pad_groups_by_net"])
@@ -632,30 +633,39 @@ class NoSwigBoardPipeline(unittest.TestCase):
         self.assertEqual(sig["tracks"][1]["mid"], [15, 11])
         self.assertTrue(all(c[-1] != self.pcb9 for c in calls))
 
-        # 2. At 499 truncation cap: falls back cleanly to pure-Python geometric connectivity
+        # 2. A list at the limit gives no total: the count is that of the board's copper.
         def fake_cli_capped(cmd, check=False, capture_output=True, text=True):
             out_idx = cmd.index("--output") + 1
             with open(cmd[out_idx], "w", encoding="utf-8") as f:
                 json.dump({"violations": [], "unconnected_items": [{}] * ns.DRC_UNCONNECTED_CAP}, f)
             return subprocess.CompletedProcess(cmd, 0, "", "")
 
-        with mock.patch.object(kr, "run_hidden", side_effect=fake_cli_capped):
+        with mock.patch.object(kr, "run_hidden", side_effect=fake_cli_capped), \
+                mock.patch.object(ns, "DRC_UNCONNECTED_CAP", 2):
             cc_cap = kr.connection_counts(self.pcb9, refill=False)
         # OFF_NET has 2 off-board pads -> 1 connection excluded; GND pour connects R1-1 & U-1-1;
         # SIG_A has 3 pads with segment+arc+via; SIG_B has 3 unconnected pads (2 open)
         self.assertEqual(cc_cap["unconnected_all"] - cc_cap["unconnected"], 1)
         self.assertGreaterEqual(cc_cap["unconnected"], 2)
+        self.assertEqual(cc_cap["unconnected_source"], "geometry")
+        # A count below the length of the cut list is wrong. It must not become a score.
+        with mock.patch.object(kr, "run_hidden", side_effect=fake_cli_capped):
+            with self.assertRaisesRegex(SystemExit, "KiCad lists 499"):
+                kr.connection_counts(self.pcb9, refill=False)
 
         # The second CLI call can also hit the cap after we exclude off-board pads.
         def capped_onboard_only(cmd, **kwargs):
             if os.path.basename(cmd[-1]).startswith("onboard_"):
                 return fake_cli_capped(cmd, **kwargs)
-            return fake_cli(cmd, **kwargs)
+            with open(cmd[cmd.index("--output") + 1], "w", encoding="utf-8") as f:
+                json.dump({"unconnected_items": [{}]}, f)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
 
-        with mock.patch.object(kr, "run_hidden", side_effect=capped_onboard_only):
+        with mock.patch.object(kr, "run_hidden", side_effect=capped_onboard_only), \
+                mock.patch.object(ns, "DRC_UNCONNECTED_CAP", 2):
             snap = connectivity_score.extract_kicad_board_snapshot(self.pcb9)
         self.assertEqual(snap["unconnected_source"], "geometry")
-        self.assertEqual(snap["kicad_unconnected_all"], 3)
+        self.assertEqual(snap["kicad_unconnected_all"], 1)
         self.assertEqual(snap["kicad_unconnected"], cc_cap["unconnected"])
 
         # 3. Non-zero kicad-cli return raises SystemExit
@@ -822,6 +832,227 @@ class LiveNoSwigIntegration(unittest.TestCase):
             data = json.loads(proc.stdout.strip().splitlines()[-1])
             self.assertEqual(data["ecc"]["routed"], 20)
             self.assertEqual(data["inc_unconn"], 0)
+
+
+def _copper_board(copper, pads=((0, 0), (6, 0))):
+    """A board with one square 1 mm pad on net N at each position, and the given copper."""
+    parts = "".join(f"""
+  (footprint "P" (layer "F.Cu") (at {x} {y}) (property "Reference" "P{i}" (at 0 0) (layer "F.SilkS"))
+    (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net "N")))""" for i, (x, y) in enumerate(pads))
+    return f"""(kicad_pcb (version 20260206) (generator "test")
+  (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+  (gr_rect (start -10 -10) (end 120 120) (stroke (width 0.1) (type solid)) (fill no) (layer "Edge.Cuts")){parts}
+{copper})
+"""
+
+
+def _track(x0, y0, x1, y1, net="N"):
+    return f'(segment (start {x0} {y0}) (end {x1} {y1}) (width 0.2) (layer "F.Cu") (net "{net}"))'
+
+
+def _via(x, y, net="N", options=""):
+    return f'(via (at {x} {y}) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") {options} (net "{net}"))'
+
+
+def _arc(x0, y0, x1, y1, x2, y2):
+    return f'(arc (start {x0} {y0}) (mid {x1} {y1}) (end {x2} {y2}) (width 0.2) (layer "F.Cu") (net "N"))'
+
+
+def _pad(shape, x, y, options="", kind="smd", layers='"F.Cu"'):
+    return (f'(footprint "Q" (layer "F.Cu") (at {x} {y} 30) (property "Reference" "Q1" (at 0 0) (layer "F.SilkS"))'
+            f'(pad "1" {kind} {shape} (at 0 0 30) (size 1 1.6) {options} (layers {layers}) (net "N")))')
+
+
+def _zone(*rects):
+    """One zone on net N with a filled rectangle for each (x0, y0, x1, y1)."""
+    def pts(x0, y0, x1, y1):
+        return f"(pts (xy {x0} {y0}) (xy {x1} {y0}) (xy {x1} {y1}) (xy {x0} {y1}))"
+    hull = pts(min(r[0] for r in rects), min(r[1] for r in rects), max(r[2] for r in rects), max(r[3] for r in rects))
+    fills = " ".join(f'(filled_polygon (layer "F.Cu") {pts(*r)})' for r in rects)
+    return (f'(zone (net "N") (layer "F.Cu") (hatch edge 0.5) (connect_pads yes (clearance 0.1)) (min_thickness 0.1) '
+            f'(fill yes (thermal_gap 0.5) (thermal_bridge_width 0.5)) (polygon {hull}) {fills})')
+
+
+def _graphic(kind, shape, fill, width=0.2):
+    return f'({kind} {shape} (stroke (width {width}) (type solid)) {fill} (layer "F.Cu") (net "N"))'
+
+
+_NO_RING = "(remove_unused_layers yes)"
+_TO_RING = _track(0, 0, 2.65, 0) + _track(3.35, 0, 6, 0)
+_FILL_TO_RING = _zone((-1, -1, 2.75, 1)) + _track(3, 0, 6, 0)
+_HALF_ARC = _arc(0, 0, 0.87868, 2.12132, 3, 3)
+
+# (what the copper is, the copper, open connections). Two pads with no copper have one open connection.
+OPEN_CASES = [
+    ("nothing", "", 1),
+    ("a track that joins the pads", _track(0, 0, 6, 0), 0),
+    ("an arc that joins the pads", _arc(0, 0, 3, 3, 6, 0), 0),
+    ("a track without a pad", _track(0, 10, 6, 10), 2),
+    ("a via without a pad", _via(3, 10), 2),
+    ("a track and a via in contact, without a pad", _track(0, 10, 6, 10) + _via(3, 10), 2),
+    ("two vias on a net without a pad", _via(3, 10, "M") + _via(6, 10, "M"), 2),
+    ("a zone island without a pad", _zone((0, 10, 6, 12)), 1),
+    ("a zone island with a via, without a pad", _zone((0, 10, 6, 12)) + _via(3, 11), 2),
+    ("a via that only overlaps the edge of a zone island", _zone((0, 10, 6, 12)) + _via(3, 12.2), 2),
+    ("a fill that joins the pads", _zone((-1, -1, 7, 1)), 0),
+    ("a fill smaller than the pad it is in", _zone((-0.2, -0.2, 0.2, 0.2)) + _track(0, 0, 6, 0), 0),
+    ("two islands of one zone that overlap", _zone((-1, -1, 3.5, 1), (3, -1, 7, 1)), 1),
+    ("two zones that overlap", _zone((-1, -1, 3.5, 1)) + _zone((3, -1.5, 7, 0.5)), 0),
+    ("a gap of 1 um", _track(0, 0, 2.8, 0) + _track(3.001, 0, 6, 0), 1),
+    ("two vias that touch at one point", _track(0, 0, 2.7, 0) + _via(2.7, 0) + _via(3.3, 0) + _track(3.3, 0, 6, 0), 1),
+    ("a line with a net", _graphic("gr_line", "(start 0 0) (end 6 0)", ""), 0),
+    ("the stroke of a filled polygon", _graphic(
+        "gr_poly", "(pts (xy 0.6 -1) (xy 5.4 -1) (xy 5.4 1) (xy 0.6 1))", "(fill yes)", 0.4), 0),
+    ("the hole of an open polygon", _graphic(
+        "gr_poly", "(pts (xy -2 -2) (xy 8 -2) (xy 8 2) (xy -2 2))", "(fill no)"), 2),
+    # KiCad can remove the ring of a via. A track must then reach the hole, but a zone connects to the ring.
+    ("tracks that reach the ring of a via", _TO_RING + _via(3, 0), 0),
+    ("tracks that reach a removed ring", _TO_RING + _via(3, 0, options=_NO_RING), 2),
+    ("tracks that reach a ring kept on the end layers", _TO_RING + _via(3, 0, options=_NO_RING + "(keep_end_layers yes)"), 0),
+    ("a removed ring in a fill", _FILL_TO_RING + _via(3, 0, options=_NO_RING), 0),
+    ("a removed ring in a fill that must not connect",
+     _FILL_TO_RING + _via(3, 0, options=_NO_RING + "(zone_layer_connections)"), 1),
+    ("a track that reaches the removed ring of a pad", _track(0, 0, 2.55, 0) + _pad(
+        "circle", 3, 0, _NO_RING + "(drill 0.4)", "thru_hole", '"*.Cu"'), 2),
+    # Copper that only touches a pad does not connect.
+    ("a via that touches a rectangle", _via(5.2, 0) + _track(0, 0, 5.2, 0), 1),
+    ("a via that touches a circle", _pad("circle", 3, 10) + _via(3.8, 10), 3),
+    ("a via that overlaps a circle by 10 nm", _pad("circle", 3, 10) + _via(3.79999, 10), 2),
+    ("a via 50 nm from the flat of an oval", _pad("oval", 3, 10) + _via(3.692863, 9.599975), 3),
+    ("a via 50 nm from the flat of a round rectangle", _pad("roundrect", 3, 10, "(roundrect_rratio 0.25)") + _via(3.692863, 9.599975), 3),
+    ("a via 1 um in the flat of a round rectangle",
+     _pad("roundrect", 3, 10, "(roundrect_rratio 0.25)") + _via(3.691956, 9.6005), 2),
+    ("a via at the round corner of a round rectangle", _pad("roundrect", 3, 10, "(roundrect_rratio 0.25)") + _via(3.95, 10.5), 2),
+    ("a via beside a chamfered pad", _pad(
+        "roundrect", 3, 10, "(roundrect_rratio 0) (chamfer_ratio 0.25) (chamfer top_right)") + _via(3.6, 9.6), 2),
+    # Two arcs with one centre connect at a common end, but not across a small gap.
+    ("two arcs with a common end", _HALF_ARC + _arc(3, 3, 5.12132, 2.12132, 6, 0), 0),
+    ("two arcs with a gap of 1 um", _HALF_ARC + _arc(3.001, 3, 5.12132, 2.12132, 6, 0), 1),
+    ("two arcs with one centre that overlap", _HALF_ARC + _arc(2.9, 2.998333, 5.12132, 2.12132, 6, 0), 0),
+    ("two arcs with different centres and a small gap", _HALF_ARC + _arc(3.05, 3, 6, 3, 6, 0), 0),
+    ("two arcs that cross", _arc(0, 0, 3, 3, 6, 0) + _arc(0, 4, 3, 1, 6, 4), 0),
+    ("one arc inside a second arc", _arc(0, 0, 3, 3, 6, 0) + _arc(1, 0.5, 3, 2.5, 5, 0.5), 1),
+    ("a straight track that touches an arc", _arc(0, 0, 3, 3, 6, 0) + _track(3, 3.2, 3, 6), 0),
+    ("a straight track that crosses an arc", _arc(0, 0, 3, 3, 6, 0) + _track(3, 1, 3, 6), 0),
+    ("a straight track beside an arc", _arc(0, 0, 3, 3, 6, 0) + _track(3, 3.21, 3, 6), 1),
+    ("a via on an arc", _arc(0, 0, 3, 3, 6, 0) + _via(3, 3.35), 0),
+    ("a via beside an arc", _arc(0, 0, 3, 3, 6, 0) + _via(3, 3.41), 1),
+    ("an arc whose width only reaches the pads", _arc(0.55, 0, 3, 1, 5.45, 0), 2),
+    ("an arc whose width only reaches a turned pad", _arc(3.6, 10, 5, 11, 6, 10) + _pad("rect", 3, 10), 2),
+    ("an arc in a pad", _arc(2.9, 10, 3, 9.9, 3.1, 10) + _pad("oval", 3, 10), 2),
+    ("a fill on an arc", _arc(0, 0, 3, 3, 6, 0) + _zone((2, 3.05, 4, 5)) + _track(3, 4, 3, 6), 0),
+    ("an arc that is a full circle", _arc(0, 0, 6, 0, 0, 0), 0),
+    ("an arc with almost no curve", _arc(0, 0, 3, 0, 6, 0), 0),
+]
+
+
+def _write_600_open(folder):
+    """601 pads on net N, one track without a pad and one zone island: 601 open connections."""
+    path = os.path.join(folder, "open600.kicad_pcb")
+    pads = [(4 * (i % 25), 4 * (i // 25)) for i in range(601)]
+    with open(path, "w", encoding="utf-8", newline="\n") as f:
+        f.write(_copper_board(_track(0, 110, 6, 110) + _zone((20, 110, 26, 112)), pads))
+    return path
+
+
+class OpenConnections(unittest.TestCase):
+    """Plan item 222: the count where KiCad cuts its report short."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.addCleanup(kr.set_no_swig, None)
+
+    def test_each_kind_of_copper(self):
+        for what, copper, opens in OPEN_CASES:
+            with self.subTest(what):
+                self.assertEqual(ns.open_connections(ns.parse_board(_copper_board(copper))), opens)
+
+    def test_an_excluded_pad_leaves_its_copper(self):
+        board = ns.parse_board(_copper_board(_track(6, 0, 6, 5)))
+        self.assertEqual(ns.open_connections(board), 1)
+        self.assertEqual(ns.open_connections(board, frozenset([1])), 1)
+        board = ns.parse_board(_copper_board(""))
+        self.assertEqual(ns.open_connections(board, frozenset([1])), 0)
+
+    def test_a_shape_that_the_reader_cannot_draw_stops_the_count(self):
+        curve = _graphic("gr_curve", "(pts (xy 0 0) (xy 2 2) (xy 4 2) (xy 6 0))", "")
+        with self.assertRaisesRegex(ValueError, "gr_curve on net N"):
+            ns.open_connections(ns.parse_board(_copper_board(curve)))
+
+    def test_bands_of_a_fill_agree_with_the_plain_polygon_test(self):
+        ring = [(int(1000 * (50 + (40 if i % 2 else 20) * math.cos(i * math.pi / 60))),
+                 int(1000 * (50 + (40 if i % 2 else 20) * math.sin(i * math.pi / 60)))) for i in range(120)]
+        fill = ns._Fill(ring)
+        self.assertGreater(len(fill.bands), 1)
+        for x in range(0, 100000, 3700):
+            for y in range(-3000, 104000, 3700):
+                self.assertEqual(fill.contains((x, y)), ns._point_in_ring((x, y), ring), (x, y))
+                near = any(ns._seg_seg_dist((x, y), (x + 900, y), a, b) < 500 for a, b in zip(ring, ring[1:] + ring[:1]))
+                self.assertEqual(fill.meets_segment((x, y), (x + 900, y), 500), near, (x, y))
+
+    def test_a_cut_report_gives_no_total(self):
+        path = _write_600_open(self.tmp.name)
+        listed = {"n": ns.DRC_UNCONNECTED_CAP}
+
+        def cli(cmd, **kwargs):
+            with open(cmd[cmd.index("--output") + 1], "w", encoding="utf-8") as f:
+                json.dump({"violations": [], "unconnected_items": [{}] * listed["n"]}, f)
+            return subprocess.CompletedProcess(cmd, 0, "", "")
+
+        kr.set_no_swig(True)
+        with mock.patch.object(kr, "run_hidden", side_effect=cli):
+            counts, checked = kr.connection_counts(path), kr.drc(path)
+            self.assertEqual((counts["unconnected"], counts["unconnected_all"], counts["unconnected_source"]),
+                             (601, 601, "geometry"))
+            self.assertEqual((checked["unconnected"], checked["unconnected_truncated"]), (None, True))
+            score, _ = kr.scored(path, path, False, False)
+            self.assertEqual(score["count_method"], {"connections": "geometry", "unconnected": "geometry"})
+            self.assertEqual((score["connections"], score["routed"]), (601, 0))
+            # One entry below the limit is a complete list.
+            listed["n"] -= 1
+            counts, checked = kr.connection_counts(path), kr.drc(path)
+        self.assertEqual((counts["unconnected"], counts["unconnected_source"]), (498, "kicad-cli"))
+        self.assertEqual((checked["unconnected"], checked["unconnected_truncated"]), (498, False))
+
+
+def _have_kicad():
+    try:
+        import importlib
+        importlib.import_module("pcbnew")
+    except ImportError:
+        return False
+    return shutil.which("kicad-cli") is not None
+
+
+@unittest.skipUnless(_have_kicad() or os.environ.get("KR_REQUIRE_LIVE") == "1", "KiCad not available")
+class OpenConnectionsLive(unittest.TestCase):
+    """The same boards through KiCad's own connectivity."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.addCleanup(kr.set_no_swig, None)
+
+    def test_each_kind_of_copper_matches_pcbnew(self):
+        kr.set_no_swig(False)
+        for i, (what, copper, opens) in enumerate(OPEN_CASES):
+            path = os.path.join(self.tmp.name, f"case{i}.kicad_pcb")
+            with open(path, "w", encoding="utf-8", newline="\n") as f:
+                f.write(_copper_board(copper))
+            with self.subTest(what):
+                counts = kr.connection_counts(path)
+                self.assertEqual((counts["unconnected"], counts["unconnected_source"]), (opens, "pcbnew"))
+
+    def test_600_opens_and_an_island_without_a_pad(self):
+        path = _write_600_open(self.tmp.name)
+        kr.set_no_swig(False)
+        native = kr.connection_counts(path)
+        self.assertEqual(kr.drc(path)["unconnected_truncated"], True)
+        kr.set_no_swig(True)
+        counts = kr.connection_counts(path)
+        self.assertEqual((native["unconnected"], counts["unconnected"]), (601, 601))
+        self.assertEqual((native["unconnected_source"], counts["unconnected_source"]), ("pcbnew", "geometry"))
 
 
 if __name__ == "__main__":

@@ -59,6 +59,36 @@ jobs:
       - name: Test
         shell: bash
         run: ctest --test-dir build --output-on-failure --parallel 6
+  gcc-werror:
+    # GCC 13 and GCC 14 at -O3 with each warning an error, in the library, the program, the tests
+    # and the fuzz harnesses (plan item 220). ubuntu-latest has a newer GCC, so build-test does not
+    # see the diagnostics of these two. Not a required check. ubuntu-24.04 has both compilers.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        gcc: [13, 14]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Ensure Ninja
+        run: command -v ninja >/dev/null || (sudo apt-get update && sudo apt-get install -y ninja-build)
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: gcc-werror-${{ matrix.gcc }}
+          max-size: 500M
+      - name: Configure
+        # KR_WERROR covers kr_core only. CMAKE_COMPILE_WARNING_AS_ERROR covers every target.
+        run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON
+          -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          -DCMAKE_C_COMPILER=gcc-${{ matrix.gcc }} -DCMAKE_CXX_COMPILER=g++-${{ matrix.gcc }}
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+      - name: Build
+        run: cmake --build build --parallel 4
+      - name: Golden sessions and the corrected code paths
+        run: build/tests/kr_tests "[golden],[item220]"
   coverage:
     # Clang source-based coverage at -O1 across 4 Catch2 shards. Python tests are excluded here
     # because this job gates C++ coverage of src/ and include/ (Python coverage runs in
@@ -359,6 +389,8 @@ jobs:
           run_bg test_dev_dashboard 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_dev_dashboard.py || rc=1'
           run_bg test_plan_graph 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_plan_graph.py || rc=1'
           run_bg test_gap_report 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_gap_report.py || rc=1'
+          run_bg test_designer_replay 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_designer_replay.py || rc=1'
+          run_bg test_reduce_case 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_reduce_case.py || rc=1'
           run_bg test_native_contacts 'python3 bench/sweeps/2026-11-23_per-pad-clearance-qualification/test_native_contacts.py || rc=1'
           run_bg test_checks 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_checks.py || rc=1'
           run_bg test_ipc_plugin 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ipc_plugin.py || rc=1'
@@ -376,9 +408,11 @@ jobs:
           run_bg test_tls_replay 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tls_replay.py || rc=1'
           run_bg test_current_sizing 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_current_sizing.py || rc=1'
           run_bg test_power_planes 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_power_planes.py || rc=1'
+          run_bg test_bypass_refill 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_bypass_refill.py || rc=1'
           run_bg test_visual_report 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_visual_report.py || rc=1'
           run_bg test_plugin_tabs 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_plugin_tabs.py || rc=1'
           run_bg test_part_data_fetch 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_part_data_fetch.py || rc=1'
+          run_bg test_netlist_check 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_netlist_check.py || rc=1'
           while [ "$active" -gt 0 ]; do
             wait -n || true
             active=$((active - 1))

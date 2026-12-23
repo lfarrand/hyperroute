@@ -20,6 +20,7 @@ add_executable(kr_tests
   test_diff_pair_router.cpp
   test_diff_pair_inspector.cpp
   test_diff_channel_audit.cpp
+  test_protection_audit.cpp
   test_diff_pair_tuner.cpp
   test_current_sizing.cpp
   test_current_infer.cpp
@@ -30,9 +31,11 @@ add_executable(kr_tests
   test_thermal_validation.cpp
   test_thermal_verification.cpp
   test_thermal_sublayers.cpp
+  test_via_current.cpp
   test_vmin_signoff.cpp
   test_pin_voltage_limits.cpp
   test_sense_tap.cpp
+  test_bypass_reserve.cpp
   test_length_match.cpp
   test_antipad_sliver_audit.cpp
   test_commutation_loop.cpp
@@ -99,6 +102,7 @@ add_executable(kr_tests
   test_live_view.cpp
   test_bus_guidance.cpp
   test_bus_router.cpp
+  test_swap_contract.cpp
   test_conflict_sat.cpp
   test_unrouted_explain.cpp
   test_rnd_endgame.cpp
@@ -111,8 +115,10 @@ add_executable(kr_tests
   test_assembly_placement_audit.cpp
   test_escape_lanes.cpp
   test_gpu_mis.cpp
+  test_gpu_capability.cpp
   test_gpu_bga_escape.cpp
   test_checkpoint.cpp
+  test_wave_replay.cpp
   test_thermal_placement.cpp
   test_place_route_loop.cpp
   test_route_connection.cpp
@@ -134,10 +140,13 @@ find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   add_executable(kr_verify_fixture verify_fixture.cpp)
   target_link_libraries(kr_verify_fixture PRIVATE kr_core)
+  target_include_directories(kr_verify_fixture PRIVATE ${CMAKE_SOURCE_DIR}/src)
   add_test(NAME python_route_identity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_route_identity.py)
   add_test(NAME python_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tools.py)
   set_tests_properties(python_tools PROPERTIES ENVIRONMENT
     "KR_VERIFY_FIXTURE=$<TARGET_FILE:kr_verify_fixture>;KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 205: choose between a control and a bypass trial after a refill (KiCad is replaced by a stub).
+  add_test(NAME python_bypass_refill COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_bypass_refill.py)
   add_test(NAME python_paired_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_paired_bench.py)
   add_test(NAME python_variant_matrix COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_variant_matrix.py)
   add_test(NAME python_gap_report COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gap_report.py)
@@ -223,6 +232,9 @@ if(Python3_Interpreter_FOUND)
   # Plan item 54 (held-out native KiCad corpus: dedupe, synthetic generator, manifest integrity, live eval).
   add_test(NAME python_heldout_corpus COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_heldout_corpus.py)
   set_tests_properties(python_heldout_corpus PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 281: reduce a failing board to a small case with generated names (no KiCad required).
+  add_test(NAME python_reduce_case COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_reduce_case.py)
+  set_tests_properties(python_reduce_case PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 62 (Selected-pad open explanation, shareable findings, stale revision check, native-fact verifier).
   add_test(NAME python_pad_explain COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_pad_explain.py)
   # Step S11: pass-by-pass negotiation tail pricing and marginal-yield stop-rule analysis (no KiCad required).
@@ -299,6 +311,12 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_item128_access_patterns COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item128_access_patterns.py)
   # Plan item 183: historical KRT connection losses traced by physical pad.
   add_test(NAME python_item183_krt_losses COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item183_krt_losses.py)
+  # Plan item 227: the classes of the designer copper, checked by the exact verifier.
+  add_test(NAME python_designer_replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_designer_replay.py)
+  set_tests_properties(python_designer_replay PROPERTIES ENVIRONMENT "KR_VERIFY_FIXTURE=$<TARGET_FILE:kr_verify_fixture>")
+  # Plan item 310: a second netlist checker (KLayout on Gerber and drill files). The cases that need
+  # klayout skip without it and run in `.github/workflows/netlist-gate.yml`.
+  add_test(NAME python_netlist_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_netlist_check.py)
   # Plan item 131: 29-board KiCad 10.0.9 bus lane-order sweep evidence and kill-gate check.
   add_test(NAME python_bus_lane_orders_sweep COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_bus_lane_orders_sweep.py)
 endif()

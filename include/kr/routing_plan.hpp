@@ -29,8 +29,10 @@
 #include <vector>
 
 #include "kr/board.hpp"
+#include "kr/bypass_reserve.hpp"
 #include "kr/diff_channel_audit.hpp"
 #include "kr/gate_loop.hpp"
+#include "kr/protection_audit.hpp"
 #include "kr/router.hpp"
 #include "kr/sense_tap.hpp"
 
@@ -231,6 +233,7 @@ struct RoutingPlan {
     std::vector<DiffChannelSpec> channels;
     std::vector<ZoneFamilySpec> zone_families;
     std::vector<GateLoopSpec> gate_loops;
+    std::vector<ProtectionCheckSpec> protection_checks;
 
     bool operator==(const RoutingPlan&) const = default;
 };
@@ -393,6 +396,7 @@ struct PlanExecutionReport {
     FabRuleCheck rule_checks;
     std::vector<PinAudit> pin_audits;
     SenseTapBoardAuditReport sense_tap_audit;
+    std::vector<BypassTrial> bypass_trials;  // One for each loop with reserve_before_routing.
     std::string native_pcb_text;  // Last accepted board. Do not copy it into the JSON report.
     // Board integrity digests and provenance labels (Plan item 115).
     std::string input_board_sha256;
@@ -442,9 +446,16 @@ public:
     PlanExecutionReport run_json(const Board& board, std::string_view json_text) const;
 
 private:
+    // Run the stages one time. The router keeps `held` copper, and the report counts it as routed copper.
+    PlanExecutionReport run_stages(const Board& input, const RoutingPlan& plan, const BypassCopper* held) const;
+
     RoutingPlanRunnerOptions options_;
     std::vector<std::pair<PlanStageKind, PlanStageHandler>> kind_handlers_;
     std::vector<std::pair<std::string, PlanStageHandler>> id_handlers_;
 };
+
+// Read `decoupling_loops` from a routing plan or from {"schema_version": 1, "decoupling_loops": [...]}.
+bool parse_decoupling_loops_json(std::string_view json_text, std::vector<DecouplingLoopSpec>& out_loops,
+                                 std::vector<std::string>& out_errors);
 
 }  // namespace kr

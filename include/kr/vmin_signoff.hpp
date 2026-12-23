@@ -26,6 +26,7 @@
 #include "kr/part_data.hpp"
 #include "kr/pin_voltage_limits.hpp"
 #include "kr/thermal_dc.hpp"
+#include "kr/via_current.hpp"
 
 namespace kr {
 
@@ -186,6 +187,16 @@ struct SeriesNeckFinding {
     std::string reason;
 };
 
+enum class VminFindingCode {
+    KelvinSenseResistance,
+    PinUndervoltage,
+    PowerTrackAmpacity,
+    SeriesPourNeck,
+    ViaClusterAmpacity,
+};
+
+const char* vmin_finding_code_name(VminFindingCode code);
+
 struct VminSignoffFinding {
     std::string code;
     std::string severity;  // "error" or "warning"
@@ -232,6 +243,7 @@ struct VminCaseSignoffResult {
     std::vector<PinVminResult> pins;
     std::vector<TrackBranchAudit> track_audits;
     std::vector<ViaClusterAudit> via_clusters;
+    std::vector<ViaCurrentReport> via_currents;  // Supply net, then the optional return net.
     std::vector<SeriesNeckFinding> series_necks;
     std::vector<PinVoltageCheckResult> pin_voltage_checks;
     std::vector<VminSignoffFinding> findings;

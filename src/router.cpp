@@ -540,6 +540,8 @@ SelfCheck GridRouter::probe_long_steps() {
 }
 
 RouteResult GridRouter::run(long long test_budget) {
+    // Plan item 209: only the first run of a call records. A replay sets up that one.
+    if (opt_.wave_capture && std::exchange(opt_.wave_capture->started, true)) opt_.wave_capture = nullptr;
     auto t0 = std::chrono::steady_clock::now();
     RouteResult res;
     RunMonitor monitor;
@@ -1210,6 +1212,7 @@ void GridRouter::finish_profile(RouteResult& res) {
 #ifdef KR_NATIVE_GPU
     std::cerr << "native GPU prices " << gpu_prices_.submitted << " batches, "
               << gpu_prices_.consumed << " consumed\n";
+    res.gpu = gpu_prices_.report();
 #endif
     phase("");
     res.phases = phases_;
@@ -2996,6 +2999,7 @@ void publish_final_live_snapshot(const Board& board, RouteResult& res, const Rou
 
 RouteResult route_board(const Board& board, const RouterOptions& opt) {
     require_routing_input(board);
+    if (opt.wave_capture) grid_router::check_wave_options(opt);
     if (!opt.initial_session.empty()) {
         throw std::invalid_argument(
             "RouterOptions::initial_session cannot be used with const Board route_board(): apply it to Board via "

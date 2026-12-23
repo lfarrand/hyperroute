@@ -127,6 +127,19 @@ struct CanonicalLossRecord {
     std::string reason;
 };
 
+// Reasons to refuse a Specctra .ses session.
+enum class SesRefusal {
+    InspectionOnly,
+    InvalidIdentifier,
+    LossyMapping,
+    ParseError,
+    StaleSupplement,
+    UnsupportedConstraint,
+    UnsupportedVia,
+};
+
+const char* ses_refusal_code_name(SesRefusal refusal);
+
 struct SesEligibility {
     bool allowed = false;
     std::string refusal_code;

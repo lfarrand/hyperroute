@@ -68,6 +68,7 @@ struct DecouplingLoopSpec {
     std::string ic_return_pin;                            // IC return pad ("REF:PIN" or "REF-PIN").
     double max_loop_mm = 10.0;                            // Maximum allowed routed copper + via barrel loop length (mm).
     std::optional<double> max_detour_ratio;               // Optional ceiling on total_loop_mm / euclidean_loop_mm.
+    bool reserve_before_routing = false;                  // If the loop misses its limit, try both paths first (item 205).
 
     bool operator==(const DecouplingLoopSpec&) const = default;
 };
