@@ -2029,6 +2029,14 @@ TEST_CASE("cli: --search-contract takes a rule and reports the cells it expanded
     CHECK(bad.code != kExitOk);
     CHECK_THAT(bad.err, ContainsSubstring("--search-contract"));
     CHECK(cli({"--input", dsn, "--output", out, "--search-contract"}).code != kExitOk);
+    // The usage text must warn that the option loses connections, with the result of the 29 boards.
+    const std::string help = cli({"--help"}).out;
+    const std::size_t at = help.find("  --search-contract RULE ");
+    REQUIRE(at != std::string::npos);
+    const std::string entry = help.substr(at, help.find("\n  --", at) - at);
+    CHECK_THAT(entry, ContainsSubstring("for tests only") && ContainsSubstring("routes fewer connections"));
+    CHECK_THAT(entry, ContainsSubstring("6711 (index)") && ContainsSubstring("6734 (straight)") &&
+                          ContainsSubstring("7523") && ContainsSubstring("6745"));
 }
 
 TEST_CASE("cli: --parallel-astar parses cleanly standalone and with --wide-batch", "[cli][parallel_astar]") {

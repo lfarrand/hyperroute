@@ -260,8 +260,10 @@ Options:
   --parallel-astar       plan item 77: opt-in single-CCD sharded-ownership deterministic parallel
                          A* for slow solo default-class searches (> 100,000 expansions; default
                          off; byte-identical across any --threads count)
-  --search-contract RULE plan item 207 test: the path of a search is the path of least integer
-                         cost, and does not depend on the order of expansion. RULE decides
+  --search-contract RULE for tests only (plan item 207): it routes fewer connections. On the 29
+                         benchmark boards, KiCad counts 6711 (index) or 6734 (straight) of 7523
+                         connections, against 6745 without it. The path of a search is the path
+                         of least integer cost, for each order of expansion. RULE decides
                          between equal costs: index (smaller cell index), straight (no bend, then
                          index) or off (default). Limits on expansions become limits on cost.
                          --parallel-astar and --astar-weight then do nothing
