@@ -338,6 +338,13 @@ class Item47MetricsCorrelationAndLockTests(unittest.TestCase):
         dc_loose = dps.compute_digital_decoupling_distance_mm(pcb_loose, labels)
         self.assertLess(dc_tight["mean_distance_mm"], dc_loose["mean_distance_mm"])
 
+        # C1 is near the power IC U7. The label file does not call U7 digital.
+        power_ic = {"ref": "U7", "x": 50, "y": 33, "pads": [(-2, 0, "+3.3V")] + [(i, 0, "GND") for i in range(5)]}
+        board = _make_board(parts=loose_parts + [power_ic])
+        for measure, ic in ((dps.compute_digital_decoupling_distance_mm, "U1"),
+                            (dps.compute_all_ic_decoupling_distance_mm, "U7")):
+            self.assertEqual([(c["cap"], c["ic"]) for c in measure(board, labels)["caps"]], [("C1", ic)])
+
         u_cand = {"power_loop": lp_loose, "decoupling": dc_loose,
                   "route": {"routed": 20, "new_drc_violations": 0}, "checks": {"all_legal": True}}
         i_cand = {"power_loop": lp_tight, "decoupling": dc_tight,
@@ -462,6 +469,50 @@ class Item47MetricsCorrelationAndLockTests(unittest.TestCase):
             md = (out_dir / "README.md").read_text(encoding="utf-8")
             self.assertIn("Prepared input SHA-256", md)
             self.assertIn("Withheld reference SHA-256", md)
+
+    def test_place_decoupling_option_and_parallel_routes(self):
+        pcb = _make_board(parts=_sample_mixed_parts())
+        rule = {"released": False, "capacitors": [], "skipped": [], "pins_without_capacitor": []}
+        for value, workers in (("on", 3), (None, 1)):
+            commands, routed = [], []
+
+            def _fake_run_hidden(cmd, **_kw):
+                commands.append(cmd)
+                Path(cmd[cmd.index("--pcb-out") + 1]).write_text(pcb, encoding="utf-8")
+                report = {"ok": True, "legality": {"ok": True, "violations": []}}
+                if value:
+                    report["decoupling"] = rule
+                Path(cmd[cmd.index("--place-report") + 1]).write_text(json.dumps(report), encoding="utf-8")
+                return mock.Mock(returncode=0, stdout="", stderr="")
+
+            def _fake_run(in_pcb, _out, _router, router_args, **_kw):
+                routed.append((Path(in_pcb).stem, router_args))
+                # The number of tracks identifies the board of this result.
+                return {"score": {"routed": 1, "connections": 1}, "copper": {"tracks": len(Path(in_pcb).stem)}}
+
+            with tempfile.TemporaryDirectory() as tmp:
+                boards = [Path(tmp) / f"{name}.kicad_pcb" for name in ("video", "ecc83-pp")]
+                for board in boards:
+                    board.write_text(pcb, encoding="utf-8")
+                with mock.patch.object(dps.bench, "demo_boards", return_value=[str(b) for b in boards]), \
+                     mock.patch.object(dps.rt, "run_hidden", side_effect=_fake_run_hidden), \
+                     mock.patch.object(dps.rt, "run", side_effect=_fake_run):
+                    payload = dps.run_all_demos(router=str(boards[0]), seeds=(1,), route_workers=workers,
+                                                router_args=["--threads", "1"], place_decoupling=value)
+            self.assertTrue(commands)
+            for cmd in commands:
+                self.assertEqual("--place-decoupling" in cmd, value is not None)
+                if value:
+                    self.assertEqual(cmd[cmd.index("--place-decoupling") + 1], value)
+            self.assertEqual(len(routed), len(set(name for name, _ in routed)))
+            self.assertTrue(all(args == ["--threads", "1"] for _, args in routed))
+            for board in payload["boards"]:
+                stem = board["board"]
+                self.assertEqual(board["control"]["route"]["tracks"], len(f"{stem}_control"))
+                for trial in board["trials"].values():
+                    for cand in trial["candidates"].values():
+                        self.assertEqual(cand["route"]["tracks"], len(f"{stem}_{cand['candidate_id']}"))
+                        self.assertEqual(cand.get("decoupling_rule"), rule if value else None)
 
     def test_wrappers_with_mocked_subprocesses(self):
         pcb = _make_board(parts=_sample_mixed_parts())

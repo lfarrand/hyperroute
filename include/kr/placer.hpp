@@ -255,6 +255,40 @@ struct FloorplanPartRule {
     int source_page = 0;           // Optional datasheet page citation
 };
 
+// The supply pin of one decoupling capacitor (item 328). assign_decoupling_capacitors() makes
+// it. The JSON floorplan gives a pin with a part rule instead.
+struct DecouplingRule {
+    std::string cap_ref;
+    std::string ic_ref;
+    std::string pin;
+    std::string supply_net;
+    std::string ground_net;
+    std::string source;      // "inferred", "part_rule" or "bypass_loop"
+    bool bulk = false;
+    int rank = 0;            // 0 for the first capacitor of the pin in its group
+    double weight = 0.0;     // cost for each micrometer; 0 for a fixed capacitor
+    double limit_um = 0.0;
+    double escape_um = 0.0;  // the space that the IC needs beside its pads
+};
+
+struct DecouplingPin {
+    std::string ic_ref;
+    std::string pin;
+    std::string net;
+};
+
+struct DecouplingSkip {
+    std::string cap_ref;
+    std::string reason;
+};
+
+struct DecouplingPlan {
+    bool enabled = false;
+    std::vector<DecouplingRule> rules;  // in the order of the assignment
+    std::vector<DecouplingSkip> skipped;
+    std::vector<DecouplingPin> pins_without_capacitor;
+};
+
 struct FloorplanSpec {
     int schema_version = kPlacerFloorplanSchemaVersion;
     std::vector<FloorplanBlock> blocks;
@@ -263,8 +297,10 @@ struct FloorplanSpec {
     std::vector<FloorplanConnector> connectors;
     std::vector<FloorplanPartRule> part_rules;
     std::vector<FloorplanChannelArray> channel_arrays;
+    DecouplingPlan decoupling;  // not a part of the JSON schema
     PlacementIntent intent{};  // Checked on the placed board. The placer does not use it.
 
+    // The decoupling plan has no user data to validate, so empty() does not read it.
     bool empty() const {
         return blocks.empty() && keep_away.empty() && adjacency.empty() &&
                connectors.empty() && part_rules.empty() && channel_arrays.empty() && intent.empty();
@@ -360,6 +396,9 @@ std::vector<std::string> classify_movable_parts(const PlacerBoard& board, Placer
 void withhold_movable_coordinates(PlacerBoard& board, PlacerMode mode = PlacerMode::All);
 
 double compute_weighted_hpwl(const PlacerBoard& board);
+
+// The cost of the decoupling rules in the unit of the weighted wirelength (item 328).
+double compute_decoupling_cost(const PlacerBoard& board, const FloorplanSpec& floorplan);
 
 // --- Legality verification ---
 
@@ -465,6 +504,30 @@ struct ConnectorPlacement {
 
 std::string connector_placements_json(const std::vector<ConnectorPlacement>& decisions);
 
+// The distances are between pad centers.
+struct DecouplingPlacement {
+    DecouplingRule rule;
+    double distance_um = 0.0;                  // supply pad to the pin
+    std::optional<double> ground_distance_um;  // ground pad to the nearest ground pad of the IC
+    bool met = true;
+    std::string reason;  // why the capacitor is outside its limit
+};
+
+struct DecouplingReport {
+    bool released = false;  // the legalizer placed more parts without the rule
+    std::vector<DecouplingPlacement> capacitors;  // sorted by reference
+    std::vector<DecouplingSkip> skipped;
+    std::vector<DecouplingPin> pins_without_capacitor;
+
+    std::string to_json() const;
+};
+
+// Measure each rule of `floorplan.decoupling`. `reference_board` gives the fixed parts.
+DecouplingReport evaluate_decoupling(const PlacerBoard& board, const FloorplanSpec& floorplan,
+                                     const PlacerOptions& options,
+                                     const std::vector<std::string>& unplaced_parts,
+                                     const PlacerBoard* reference_board = nullptr);
+
 struct PlacerReport {
     int schema_version = kPlacerReportSchemaVersion;
     bool ok = true;
@@ -502,6 +565,7 @@ struct PlacerReport {
     // because the check needs the board file. Empty without a floorplan.
     FloorplanRuleReport floorplan_rules;
     std::vector<ConnectorPlacement> connectors;
+    std::optional<DecouplingReport> decoupling;  // set only if the rule is on
     std::vector<PlacerCandidateSummary> candidates;
     std::vector<PlacerBusCrossings> bus_airline_crossings;
     std::vector<PlacerBusSwap> bus_swap_eco;

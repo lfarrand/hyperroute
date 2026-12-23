@@ -196,6 +196,7 @@ struct LoopRoundRecord {
     int round = 0;  // 1-based
     bool placement_ran = false;
     std::vector<ConnectorPlacement> connectors;
+    std::optional<DecouplingReport> decoupling;  // set only if the rule is on
     bool placement_legal = true;
     int placement_violations = 0;
     double hpwl_mm = 0.0;
@@ -290,6 +291,9 @@ struct PlaceRouteLoopOptions {
     double max_trace_width_um = 10000.0;
 
     bool enable_region_inference = true;
+    // Place each decoupling capacitor at its supply pin (item 328). This does not need
+    // the net weights and the blocks of the region inference.
+    bool place_decoupling = false;
     bool enable_current_inference = true;
     bool enable_auto_planes = false;
     bool replace_existing_copper = true;

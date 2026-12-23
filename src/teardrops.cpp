@@ -1624,24 +1624,6 @@ bool build_teardrop_param_patch(const KiCadSExpr& target_node, std::size_t base_
 // Reference-designator & net-name classification for decoupling audit
 // ---------------------------------------------------------------------------
 
-bool is_active_ic_reference(std::string_view ref) {
-    if (ref.size() < 2) return false;
-    const char c0 = static_cast<char>(std::toupper(static_cast<unsigned char>(ref[0])));
-    if (c0 == 'U' && std::isdigit(static_cast<unsigned char>(ref[1]))) return true;
-    if (ref.size() >= 3 && c0 == 'I' &&
-        static_cast<char>(std::toupper(static_cast<unsigned char>(ref[1]))) == 'C' &&
-        std::isdigit(static_cast<unsigned char>(ref[2]))) {
-        return true;
-    }
-    return false;
-}
-
-bool is_capacitor_reference(std::string_view ref) {
-    if (ref.size() < 2) return false;
-    const char c0 = static_cast<char>(std::toupper(static_cast<unsigned char>(ref[0])));
-    return c0 == 'C' && std::isdigit(static_cast<unsigned char>(ref[1]));
-}
-
 std::string strip_hierarchy_prefix(std::string_view net_name) {
     const std::size_t slash = net_name.rfind('/');
     std::string_view leaf = (slash == std::string_view::npos) ? net_name : net_name.substr(slash + 1);
@@ -2709,6 +2691,24 @@ FabDrillAuditReport audit_fab_drills(const KiCadPcb& pcb,
 // ---------------------------------------------------------------------------
 // 3. Copperhead `decoupling-review.net-uncoupled` & Proximity PI Audit
 // ---------------------------------------------------------------------------
+
+bool is_active_ic_reference(std::string_view ref) {
+    if (ref.size() < 2) return false;
+    const char c0 = static_cast<char>(std::toupper(static_cast<unsigned char>(ref[0])));
+    if (c0 == 'U' && std::isdigit(static_cast<unsigned char>(ref[1]))) return true;
+    if (ref.size() >= 3 && c0 == 'I' &&
+        static_cast<char>(std::toupper(static_cast<unsigned char>(ref[1]))) == 'C' &&
+        std::isdigit(static_cast<unsigned char>(ref[2]))) {
+        return true;
+    }
+    return false;
+}
+
+bool is_capacitor_reference(std::string_view ref) {
+    if (ref.size() < 2) return false;
+    const char c0 = static_cast<char>(std::toupper(static_cast<unsigned char>(ref[0])));
+    return c0 == 'C' && std::isdigit(static_cast<unsigned char>(ref[1]));
+}
 
 bool is_canonical_ground_net(std::string_view net_name) {
     if (net_name.empty()) return false;

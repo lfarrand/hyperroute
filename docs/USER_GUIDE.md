@@ -634,6 +634,55 @@ Add `--place-only` to run placement and legality checks without routing or therm
 simulation. Use `--place-weights uniform` to hold all net weights at `1.0` instead of
 using inferred region weights, and use `--place-seed N` to select a deterministic seed.
 
+### Place decoupling capacitors at the supply pins
+
+```bash
+hyperroute --pcb-in board.kicad_pcb --place missing --place-only --place-decoupling on \
+  --pcb-out placed.kicad_pcb --place-report placement.json
+```
+
+This option is off by default, because the router connected fewer nets on some of the [eight demo boards](../bench/sweeps/2026-12-23_item328-decoupling-placement/README.md).
+The loss was largest on `video` with `--place all`. Route the board with the option off and on, and compare the results.
+With `on`, the placer gives each decoupling capacitor one supply pin
+of one IC, and then holds the capacitor near that pin. The assignment has these rules:
+
+- Each supply pin gets a capacitor before a pin gets a second one.
+- The smallest values go to the pins first. The bulk capacitors follow as a separate group.
+- An IC on the same schematic sheet comes before an IC on a different sheet.
+- If the board file gives pin types, only the power pins of an IC count as supply pins.
+- A fixed part does not move. A capacitor that is not fitted gets no pin, also if a rule names it.
+- An IC that is not fitted gets a capacitor only if a rule of the user names this IC. Its pads stay on the board, and a different assembly variant can use them.
+
+The limit is 3 mm for an IC with a pitch of 0.65 mm or less, or with 32 pads or more.
+It is 5 mm for a different IC and 6 mm for a bulk capacitor.
+The distance goes from the center of the supply pad of the capacitor to the center of the supply pin.
+The placer also keeps space for the escape vias of a fine-pitch IC.
+
+To select the pin or the limit, add a part rule to the floorplan:
+
+```json
+{
+  "schema_version": 1,
+  "part_rules": [
+    {"ref": "C4", "attach_to_part": "U2", "attach_to_pin": "13", "max_distance_mm": 2.5}
+  ]
+}
+```
+
+`attach_to_pin` is a pin name or a net name. The letter case has no effect.
+Always give `attach_to_pin` together with `max_distance_mm`. Without it, the placer selects a pin on the net that the two parts share,
+but the [check of the floorplan rules](#check-each-floorplan-rule-on-a-placed-board) measures to the origin of the IC. The two reports can then disagree.
+If the two parts share more than one net that is not a ground net, `attach_to_pin` is necessary.
+
+A loop in the `--bypass-loops` file also gives the pin of its capacitor.
+
+Look at `decoupling` in the report. `--place-only` writes it at the top level, and the
+closed loop writes it for each round. `capacitors` gives the pin, `distance_mm`, `limit_mm` and `met` for each capacitor.
+If `met` is false, `reason` tells you why. `skipped` gives each capacitor without a pin and the reason.
+`pins_without_capacitor` gives each supply pin that has no capacitor.
+If `released` is true, the placer did not use this rule. It does this if some parts have no legal position with the rule,
+and a second try without the rule gives more parts a legal position.
+
 ### Check each floorplan rule on a placed board
 
 ```bash
