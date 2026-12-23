@@ -812,7 +812,6 @@ def route_candidate_identical_rules(
     route_timeout=300,
 ):
     """Route a `.kicad_pcb` via zero-SWIG `kicad_roundtrip.run` with real KiCad 10.0.9 DRC & refill."""
-    rt.set_no_swig(True)
     has_zones = bool(re.search(r"\(zone\s", pcb_text))
     with tempfile.TemporaryDirectory(prefix="hr_item178_route_") as tmp:
         in_pcb = os.path.join(tmp, f"{board_name}.kicad_pcb")
@@ -829,6 +828,7 @@ def route_candidate_identical_rules(
             keep_pours=False,
             route_timeout=route_timeout,
             refill=has_zones,
+            reader=rt.BoardReader(True),
         )
     sc = row.get("score") or {}
     cu = row.get("copper") or {}
