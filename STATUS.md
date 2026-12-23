@@ -4,19 +4,22 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 328.
+- Items in the plan: 351.
 
 - Done: 203.
 
-- Not done: 125.
+- Not done: 148.
 
 - In progress: 20.
 
-- Open: 105.
+- Open: 128.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**23 December 2026.** A review of [design guides and designer advice](docs/research/pcb-design-advice-2026-12-23/NOTES.md) adds items 329 to 351 (Phase AT, waves 33 and 34).
+They cover fabrication limits, floorplan rules, placement at the pins, parallel runs and part ratings. No route or benchmark changed.
 
 **23 December 2026.** Phase AS adds item 328 (place each decoupling capacitor at its supply pin) in wave 32. Item 47 infers this rule, but the placer does not read it.
 
@@ -1423,6 +1426,56 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 32. **Wave 32.** Phase AS, decoupling capacitors at the supply pin.
     <!-- 328 -->
     - **328** Place each decoupling capacitor at its supply pin.
+
+33. **Wave 33.** Phase AT, checks and placement rules from design advice.
+    <!-- 329 -->
+    - **329** Compare track width, spacing, via ring and edge distance with the fabrication profile.
+    <!-- 330 -->
+    - **330** Correct the JLCPCB profile values and use the profile that the report names.
+    <!-- 332 -->
+    - **332** Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option (follows 299).
+    <!-- 334 -->
+    - **334** Report ceramic capacitors that a board break or a screw can crack (follows 268).
+    <!-- 335 -->
+    - **335** Give the inferred distances between regions a source and an option.
+    <!-- 337 -->
+    - **337** Place reference designators so that a person can read them after assembly.
+    <!-- 338 -->
+    - **338** Report long parallel runs between nets on the same layer and on adjacent layers (follows 142).
+    <!-- 340 -->
+    - **340** Report the via stub from the actual layer heights (follows 142).
+    <!-- 341 -->
+    - **341** Report fast signals near a plane edge and signals that cross a foreign region.
+    <!-- 342 -->
+    - **342** Check the voltage and power rating of each passive part with a stated margin (follows 204).
+    <!-- 344 -->
+    - **344** Check where separate ground nets join (follows 203).
+    <!-- 346 -->
+    - **346** Check each floorplan rule on any board and name each rule without a check.
+    <!-- 349 -->
+    - **349** Show pin groups and buses in the floorplan picture and report.
+    <!-- 351 -->
+    - **351** List the KiCad custom rules that a native job did not apply.
+
+34. **Wave 34.** Phase AT, items that need the first group.
+    <!-- 331 -->
+    - **331** Select the fabrication limits from copper weight, mask color and margin level (follows 263, 329, 330).
+    <!-- 333 -->
+    - **333** Check the gap between package types against a named assembler profile (follows 263, 332).
+    <!-- 336 -->
+    - **336** Place crystals, protection parts and termination resistors at the pins that they serve (follows 328).
+    <!-- 339 -->
+    - **339** Add a cost for long parallel runs to the search (follows 338).
+    <!-- 343 -->
+    - **343** Report the impedance of each supply rail from the placed capacitors (follows 205, 328, 342).
+    <!-- 345 -->
+    - **345** Check part heights against height limits (follows 264).
+    <!-- 347 -->
+    - **347** Write the inferred blocks as a floorplan file that a user can edit (follows 346).
+    <!-- 348 -->
+    - **348** Use KiCad placement rule areas as block regions (follows 346).
+    <!-- 350 -->
+    - **350** Try a crossing term and a pin-side term in the placement refiner (follows 300, 349).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
