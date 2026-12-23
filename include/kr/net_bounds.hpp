@@ -10,7 +10,10 @@
 
 namespace kr {
 
+struct KiCadPad;
 struct KiCadPcb;
+struct KiCadSExpr;
+struct Shape;
 
 struct NetBounds {
     std::optional<double> max_area_mm2;
@@ -41,5 +44,12 @@ using NetBoundsReport = std::vector<NetBoundsResult>;
 NetBoundsReport audit_net_bounds(const KiCadPcb& pcb, const NetBoundsMap& bounds);
 std::string net_bound_number(std::optional<double> value);
 std::string format_net_bounds_json(const NetBoundsReport& report);
+
+namespace detail {
+// Accept UTF-8 text with no control codes and at least one character that is not a space.
+bool valid_name(std::string_view name);
+// Return the exact pad outline, or no shape if the audit does not support the pad.
+std::vector<Shape> exact_pad_shapes(const KiCadPad& pad, const KiCadSExpr* node);
+}  // namespace detail
 
 }  // namespace kr

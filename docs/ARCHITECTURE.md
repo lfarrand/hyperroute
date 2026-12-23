@@ -104,6 +104,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `name_hint` | `src/name_hint.hpp` suggests one unique name for an unknown CLI option, routing plan key, floorplan key or DC case field. |
 | `gate_loop` | `include/kr/gate_loop.hpp` and `src/gate_loop.cpp` identify gate drives, including those with a series resistor. They build a guide from the return copper and check each loop on the refilled board. The audit uses the connected path between the source and the driver return. |
 | `rule_coverage` | `include/kr/rule_coverage.hpp` and `src/rule_coverage.cpp` check `.kicad_pro` net-class rules and `.kicad_dru` net, net-class, and differential-pair selectors (plan item 187). The analyzer counts matched board nets, finds shadowed patterns and unused net classes, and reports exact sorted slash near-match candidates without modifying project rules. |
+| `insulation` | `include/kr/insulation.hpp` and `src/insulation.cpp` read the insulation records that the user supplies for each pair of voltage domains (plan item 246). The audit measures the air distance on each outer face. It also calculates a lower limit of all paths in plan view, through all other copper, also the copper of the other domains. Each requirement gives pass, fail or unknown. |
 | `cli` | Argument parsing, safe output, JSON report. `main.cpp` only calls `run_cli`. |
 | `doctor` | `src/doctor.cpp` and `src/doctor.hpp` check the allocator, CPU topology, build, SIMD, GPU, KiCad and IPC environment. The CLI selects this command before it processes paths. Text and JSON use the same checks in the same order. |
 
@@ -113,7 +114,7 @@ It uses one polygon with sides tangent to the corner arcs. This keeps all the co
 inside the outline and gives one clearance check per pad and layer.
 The adapter uses file order because two pads can have the same number.
 The routing adapter keeps the rectangular envelope.
-The part data cache and the net bounds audit use the same private JSON reader in
+The part data cache, the net bounds audit and the insulation audit use the same private JSON reader in
 `src/strict_json.hpp`. The reader rejects duplicate keys, invalid numbers and text after the document.
 
 ## Thermal model and reference cases (item 150)

@@ -6,17 +6,23 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 325.
 
-- Done: 195.
+- Done: 196.
 
-- Not done: 130.
+- Not done: 129.
 
 - In progress: 22.
 
-- Open: 108.
+- Open: 107.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**23 December 2026.** Item 246 is `done 2026-12-23`. [PR #424](https://github.com/lfarrand/hyperroute/pull/424) adds opt-in `--insulation-domains FILE`.
+The file gives the voltage domains and one insulation record for each pair. The user supplies every value.
+The audit gives pass, fail or unknown for clearance and creepage. A missing input, a conflict or copper that it cannot measure prevents a pass.
+A path between two domains can go through all other copper, also the copper of a third domain.
+The check does not calculate the surface path. Item 247 adds it. Default routing and reports do not change.
 
 **22 December 2026.** Item 267 is `done 2026-12-22`. [PR #426](https://github.com/lfarrand/hyperroute/pull/426) keeps the IPC-4761 protection type of each via through import, routing and export.
 The router reports each via whose type an output does not carry. The fabrication audit names the vias whose type the profile does not offer, and reports `via_protection_not_confirmed` for unconfirmed supplier lists (`oshpark_2l`, `oshpark_4l`).
@@ -1267,7 +1273,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 23. **Wave 23.** Phase AG, insulation and high current.
     <!-- 246 -->
-    - **246** Record the insulation requirement for each pair of voltage domains.
     <!-- 247 -->
     - **247** Check surface distance separately from air distance, with a path as evidence (follows 142, 246).
     <!-- 248 -->
