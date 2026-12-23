@@ -45,7 +45,7 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
-**22 December 2026, against `main` = `78c4c31f` ([#360](https://github.com/lfarrand/hyperroute/pull/360)), item 270.**
+**22 December 2026, against `main` = `78c4c314` ([#360](https://github.com/lfarrand/hyperroute/pull/360)), item 270.**
 [Item 270](#270-write-a-manifest-for-the-release-package-and-stop-on-lost-intent) ([PR #417](https://github.com/lfarrand/hyperroute/pull/417)) is `done 2026-12-22`.
 Of **317 items, 176 are done, 22 are in progress, 119 are open and none are blocked**.
 
@@ -13651,7 +13651,9 @@ HyperRoute stores a via as tented or not tented.
   the part fields of a variant, and the four types of via protection. The format `via-protection` carries the last four.
 - A removed file, a changed drill tool and a missing manifest each stop the check with exit code 5.
   A changed drill tool is found from the IPC-D-356 netlist when the manifest has the new hash also.
-- On the 29 benchmark boards the package files agree with each other. Two boards lose the colour of the dielectric layers. The other 27 lose nothing.
+- On the 29 benchmark boards, with the format `via-protection` added, the package files agree with each other.
+  Two boards lose the colour of the dielectric layers. The other 27 lose nothing.
+  With the default formats, three `fb_t2q` boards also lose the filling and capping of their vias.
 - `cross_format` did not change. Its losses are about the `.ses` output, not about the fabrication files.
 
 **Why.** Item 147 checks that Gerber and drill files connect the correct pads. It does not check that the package is complete.

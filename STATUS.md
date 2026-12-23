@@ -1,6 +1,6 @@
 # HyperRoute: status
 
-**2026-12-22, after [#360](https://github.com/lfarrand/hyperroute/pull/360) (`78c4c31f`), item 270 ([PR #417](https://github.com/lfarrand/hyperroute/pull/417)).**
+**2026-12-22, after [#360](https://github.com/lfarrand/hyperroute/pull/360) (`78c4c314`), item 270 ([PR #417](https://github.com/lfarrand/hyperroute/pull/417)).**
 The [plan](docs/PLAN.md#4-the-items) has **176 completed items out of 317**.
 Of the remaining 141, 22 are in progress, 119 are open and none are blocked.
 
