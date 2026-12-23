@@ -17,6 +17,7 @@
 #include <tuple>
 #include <utility>
 
+#include "board_shapes.hpp"
 #include "kr/board_audit.hpp"
 #include "kr/gerber_reader.hpp"
 #include "kr/kicad_pcb.hpp"
@@ -49,9 +50,12 @@ const char* fab_hole_class_name(FabHoleClass kind) {
 const char* fab_finding_code_name(FabFindingCode code) {
     switch (code) {
         case FabFindingCode::BelowMinPthAnnularRing: return "below_min_pth_annular_ring";
+        case FabFindingCode::BelowMinTrackWidth: return "below_min_track_width";
+        case FabFindingCode::BelowMinViaAnnularRing: return "below_min_via_annular_ring";
         case FabFindingCode::BelowMinViaDrill: return "below_min_via_drill";
         case FabFindingCode::BelowMinViaPad: return "below_min_via_pad";
         case FabFindingCode::CopperSpacingViolation: return "copper_spacing_violation";
+        case FabFindingCode::CopperToBoardEdge: return "copper_to_board_edge";
         case FabFindingCode::FilledCappedViaRequired: return "filled_capped_via_required";
         case FabFindingCode::FragileSliverConnection: return "fragile_sliver_connection";
         case FabFindingCode::NpthToCopper: return "npth_to_copper";
@@ -75,6 +79,7 @@ struct FabLimits {
     double pth_to_copper_outer, pth_to_copper_inner, npth_to_copper, pth_to_hole, via_to_via, via_to_copper;
     double via_drill, via_pad, pth_ring;
     double surcharge_drill, surcharge_mid_drill, surcharge_mid_pad;
+    std::optional<double> via_ring, routed_edge, vcut_edge;  // empty: the supplier gives no value
 };
 
 // The only table with the limits of the built-in profiles (um).
@@ -89,43 +94,50 @@ struct FabLimits {
 //   via to copper         "Via hole to Track" and "Inner layer via hole to copper clearance" 0.2 mm
 //   via drill, via pad    0.15 mm and 0.25 mm on 2 or more layers. The page gives 0.1 mm and 0.2 mm only for a board of
 //                         1 mm or less with an ENIG or OSP finish, so the table does not use them
-//   PTH ring              0.18 mm on 2 layers (0.25 mm recommended), 0.15 mm on more layers (0.20 mm recommended)
+//   PTH ring              0.18 mm on 2 layers (0.25 mm recommended), 0.15 mm on more layers (0.20 mm recommended).
+//                         The page gives no ring limit for 1 layer, and it gives a minimum drill of 0.3 mm there
 //   extra cost            a via drill of 0.1 or 0.15 mm, or a drill of 0.2 or 0.25 mm with a pad below 0.45 mm. The page
 //                         on extra charges (updated 2026-11-10) differs: it says that each hole below 0.3 mm costs more
+//   via ring              "Via diameter should be 0.1mm (0.15mm preferred) larger than Via hole size", thus 0.05 mm
+//   copper to edge        0.2 mm to a routed edge and 0.4 mm to a V-cut edge
+//
+// Source of the via ring and the routed edge of the oshpark_* rows, read on 2026-12-23. The pages show no date:
+//   https://docs.oshpark.com/services/two-layer/   ring 5 mil, 15 mil from copper to the board edge
+//   https://docs.oshpark.com/services/four-layer/  ring 4 mil, 15 mil from copper to the board edge
 constexpr FabLimits kFabLimits[] = {
     // id, date, description
     //  track, spacing | PTH-copper outer, inner, NPTH-copper, PTH-hole, via-via, via-copper | via drill, pad, PTH ring
-    //  | extra cost: drill below, drill to, pad below
+    //  | extra cost: drill below, drill to, pad below | via ring, copper to routed edge, copper to V-cut edge
     {"2026-standard-multilayer", "2026-12-23",
      "Standard multilayer rigid PCB reference profile (dated reference, not a live vendor quote)",
-     90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450},
+     90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450, 50, 200, 400},
     {"2026-standard-2layer", "2026-12-23",
      "Standard 2-layer rigid PCB reference profile (dated reference, not a live vendor quote)",
-     100, 100, 280, 300, 200, 450, 200, 200, 150, 250, 180, 200, 250, 450},
+     100, 100, 280, 300, 200, 450, 200, 200, 150, 250, 180, 200, 250, 450, 50, 200, 400},
     {"jlcpcb_2l_standard", "2026-12-23",
      "JLCPCB capability page, 2 layers, 1 oz copper (dated reference, not a live vendor quote)",
-     100, 100, 280, 300, 200, 450, 200, 200, 150, 250, 180, 200, 250, 450},
+     100, 100, 280, 300, 200, 450, 200, 200, 150, 250, 180, 200, 250, 450, 50, 200, 400},
     {"jlcpcb_4l_standard", "2026-12-23",
      "JLCPCB capability page, multilayer, 1 oz copper (dated reference, not a live vendor quote)",
-     90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450},
+     90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450, 50, 200, 400},
     {"jlcpcb_6l_standard", "2026-12-23",
      "JLCPCB capability page, multilayer, 1 oz copper (dated reference, not a live vendor quote)",
-     90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450},
+     90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450, 50, 200, 400},
     // Not confirmed: the track and the spacing. The capability page gives 0.09 mm for a multilayer board and 3 mil
     // (76.2 um) for an HDI board, and 75 um is below the two values. The HDI page gives the same 3 mil and the same via
     // drill and via pad (https://jlcpcb.com/help/article/hdi-pcb-capabilities-faq).
     {"jlcpcb_8l_hdi", "2026-12-23",
      "JLCPCB capability page, multilayer, 1 oz copper. The track and spacing limits are not confirmed "
      "(dated reference, not a live vendor quote)",
-     75, 75, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450},
-    // The track, spacing, via drill and via pad are OSH Park values. The other values are from the profiles above, and
-    // OSH Park does not confirm them.
+     75, 75, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450, 50, 200, 400},
+    // The track, spacing, via drill, via pad, via ring and routed edge are OSH Park values. The other values are from the
+    // profiles above, and OSH Park does not confirm them.
     {"oshpark_2l", "2026-12-16",
      "Standard 2-layer rigid PCB reference profile (dated reference, not a live vendor quote)",
-     152.4, 152.4, 280, 300, 200, 450, 200, 200, 254, 508, 150, 300, 300, 450},
+     152.4, 152.4, 280, 300, 200, 450, 200, 200, 254, 508, 150, 300, 300, 450, 127, 381, std::nullopt},
     {"oshpark_4l", "2026-12-16",
      "Standard multilayer rigid PCB reference profile (dated reference, not a live vendor quote)",
-     127, 127, 280, 300, 200, 450, 200, 200, 254, 457.2, 150, 200, 250, 450},
+     127, 127, 280, 300, 200, 450, 200, 200, 254, 457.2, 150, 200, 250, 450, 101.6, 381, std::nullopt},
 };
 
 }  // namespace
@@ -164,6 +176,10 @@ std::optional<FabCapabilityProfile> lookup_fab_capability_profile(std::string_vi
         p.small_via_drill_surcharge_um = row.surcharge_drill;
         p.small_via_mid_drill_max_um = row.surcharge_mid_drill;
         p.small_via_mid_pad_min_um = row.surcharge_mid_pad;
+        p.min_via_annular_ring_um = row.via_ring;
+        p.min_copper_to_routed_edge_um = row.routed_edge;
+        p.min_copper_to_vcut_edge_um = row.vcut_edge;
+        p.ring_and_drill_min_layers = 2;
         if (p.id.rfind("2026-", 0) != 0) set_supplier_via_protection(p);
         return p;
     }
@@ -180,6 +196,19 @@ void set_supplier_via_protection(FabCapabilityProfile& profile) {
         profile.via_protection_types = {ViaProtectionType::None, ViaProtectionType::I};
         if (profile.id == "oshpark_4l") profile.via_protection_source = "OSH Park 4-layer page, old copy without a date";
     }
+}
+
+int FabProfileAuditReport::board_limit_failures() const {
+    static const std::set<std::string> codes = {
+        fab_finding_code_name(FabFindingCode::BelowMinTrackWidth), fab_finding_code_name(FabFindingCode::BelowMinViaAnnularRing),
+        fab_finding_code_name(FabFindingCode::CopperSpacingViolation), fab_finding_code_name(FabFindingCode::CopperToBoardEdge)};
+    return static_cast<int>(std::count_if(hard_limit_findings.begin(), hard_limit_findings.end(),
+                                          [](const FabLimitFinding& f) { return codes.contains(f.code); }));
+}
+
+int FabProfileAuditReport::unchecked_limits() const {
+    return static_cast<int>(std::count_if(limits_not_checked.begin(), limits_not_checked.end(),
+                                          [](const FabLimitGap& g) { return !g.partial; }));
 }
 
 namespace {
@@ -1130,6 +1159,8 @@ BottleneckPoint locate_sliver_bottleneck(const GerberCopperIsland& isl, const Er
 struct PadExtraInfo {
     bool front_paste = false;
     bool back_paste = false;
+    double drill_height_um = 0.0;  // second size of an oval hole; 0 for a round hole
+    double corner_ratio = 0.25;    // roundrect_rratio
 };
 
 std::vector<std::vector<PadExtraInfo>> extract_pad_paste_info(const KiCadPcb& pcb) {
@@ -1158,11 +1189,62 @@ std::vector<std::vector<PadExtraInfo>> extract_pad_paste_info(const KiCadPcb& pc
                     }
                 }
             }
+            if (const auto* drill = padn->find("drill"); drill && drill->size() >= 4 && drill->atom_at(1) == "oval" &&
+                                                         !drill->items[3].is_list)
+                out[fp_idx][pi].drill_height_um = drill->number_at(3) * 1000.0;
+            if (const auto* ratio = padn->find("roundrect_rratio"); ratio && ratio->size() >= 2)
+                out[fp_idx][pi].corner_ratio = std::clamp(ratio->number_at(1), 0.0, 0.5);
             ++pi;
         }
         ++fp_idx;
     }
     return out;
+}
+
+// The smallest distance from the line a-b to the outline of the shape. Negative if an end is out of the shape.
+double depth_in_shape(const Shape& shape, Vec2 a, Vec2 b) {
+    if (shape.kind != Shape::Kind::Polygon) {
+        const Vec2 end = shape.kind == Shape::Kind::Circle ? shape.a : shape.b;
+        return shape.r - std::max(dist_point_segment(a, shape.a, end), dist_point_segment(b, shape.a, end));
+    }
+    double line = std::numeric_limits<double>::infinity(), out_a = line, out_b = line;
+    for (std::size_t i = 0; i < shape.pts.size(); ++i) {
+        const Vec2 p = shape.pts[i], q = shape.pts[(i + 1) % shape.pts.size()];
+        line = std::min(line, dist_segment_segment(a, b, p, q));
+        out_a = std::min(out_a, dist_point_segment(a, p, q));
+        out_b = std::min(out_b, dist_point_segment(b, p, q));
+    }
+    const bool in_a = point_in_polygon(a, shape.pts), in_b = point_in_polygon(b, shape.pts);
+    if (in_a && in_b) return line;
+    return -std::max(in_a ? 0.0 : out_a, in_b ? 0.0 : out_b);
+}
+
+struct PadRing {
+    double width_um = 0.0;
+    bool exact = true;  // false: the ring can be wider, because the pad has more than one shape
+};
+
+// The smallest copper width round the hole of a pad.
+PadRing pad_ring(const KiCadPad& pad, const PadExtraInfo& extra, const std::vector<Shape>& copper) {
+    const double w = pad.drill_um, h = extra.drill_height_um > 0.0 ? extra.drill_height_um : w;
+    const double half = 0.5 * std::abs(w - h);
+    // KiCad has a Y-down frame, and a positive angle turns the pad counterclockwise on the screen.
+    const double angle = pad.rotation_deg * std::acos(-1.0) / 180.0, c = std::cos(angle), s = std::sin(angle);
+    const Vec2 axis = w > h ? Vec2{half * c, -half * s} : Vec2{half * s, half * c};
+    const Vec2 a = pad.position_um - axis, b = pad.position_um + axis;
+    const double hole_r = 0.5 * std::min(w, h);
+    if (pad.pad_shape == "roundrect") {
+        // The pad is a smaller rectangle that grows by the corner radius on each side.
+        const double r = extra.corner_ratio * std::min(pad.size_um.x, pad.size_um.y);
+        KiCadPad inner = pad;
+        inner.pad_shape = "rect";
+        inner.size_um = {pad.size_um.x - 2.0 * r, pad.size_um.y - 2.0 * r};
+        const Shape rect = inner.copper_shape_world();
+        return {r + std::min(depth_in_shape(rect, a, a), depth_in_shape(rect, b, b)) - hole_r, true};
+    }
+    double depth = -std::numeric_limits<double>::infinity();
+    for (const Shape& shape : copper) depth = std::max(depth, depth_in_shape(shape, a, b));
+    return {depth - hole_r, copper.size() == 1};
 }
 
 // ---------------------------------------------------------------------------
@@ -1252,8 +1334,8 @@ bool spans_overlap_layers(const std::vector<std::string>& a, const std::vector<s
 void sort_findings(FabProfileAuditReport& report) {
     std::sort(report.hard_limit_findings.begin(), report.hard_limit_findings.end(),
               [](const FabLimitFinding& a, const FabLimitFinding& b) {
-                  return std::tie(a.code, a.layer, a.x_um, a.y_um, a.subject, a.other) <
-                         std::tie(b.code, b.layer, b.x_um, b.y_um, b.subject, b.other);
+                  return std::tie(a.code, a.layer, a.x_um, a.y_um, a.subject, a.other, a.measured_um) <
+                         std::tie(b.code, b.layer, b.x_um, b.y_um, b.subject, b.other, b.measured_um);
               });
     std::sort(report.surcharge_findings.begin(), report.surcharge_findings.end(),
               [](const FabSurchargeFinding& a, const FabSurchargeFinding& b) {
@@ -1503,6 +1585,9 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
 
     const auto pad_paste = extract_pad_paste_info(pcb);
     const auto all_copper_layers = pcb.copper_layer_names();
+    const auto pad_copper = detail::exact_pad_geometry(pcb);
+    const bool layer_limits = profile.has_ring_and_drill_limits(static_cast<int>(all_copper_layers.size()));
+    int unknown_rings = 0;
 
     struct BoardHole {
         FabHoleClass kind = FabHoleClass::Pth;
@@ -1538,9 +1623,12 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
             bh.pad_idx = pi;
             if (bh.kind == FabHoleClass::Pth) {
                 ++report.pth_holes_checked;
-                if (bh.pad_um > 0.0) {
-                    const double annular = 0.5 * (bh.pad_um - bh.drill_um);
-                    if (annular < profile.min_pth_annular_ring_um - kGeomEpsUm) {
+                if (layer_limits && bh.pad_um > 0.0) {
+                    const PadRing ring = pad_ring(pad, pad_paste[fi][pi], pad_copper.at(&pad).shapes);
+                    const double annular = ring.width_um;
+                    if (annular < profile.min_pth_annular_ring_um - kGeomEpsUm && !ring.exact) {
+                        ++unknown_rings;
+                    } else if (annular < profile.min_pth_annular_ring_um - kGeomEpsUm) {
                         FabLimitFinding f;
                         f.code = fab_finding_code_name(FabFindingCode::BelowMinPthAnnularRing);
                         f.layer = all_copper_layers.empty() ? "F.Cu" : all_copper_layers.front();
@@ -1872,6 +1960,20 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
             }
         }
     }
+
+    if (!layer_limits) {
+        report.limits_not_checked.push_back({"min_pth_annular_ring", false, report.pth_holes_checked, detail::kNoRingLimit});
+        if (!holes.empty()) {
+            report.limits_not_checked.push_back(
+                {"min_via_drill", true, static_cast<int>(holes.size()),
+                 "The drill limit of the profile is for 2 or more copper layers. A board with 1 layer can need a larger drill"});
+        }
+    }
+    if (unknown_rings > 0) {
+        report.limits_not_checked.push_back({"min_pth_annular_ring", true, unknown_rings,
+                                             "The ring of a custom pad with more than one shape is not measured"});
+    }
+    detail::check_board_copper_limits(pcb, profile, report);
 
     sort_findings(report);
     return report;
@@ -2253,6 +2355,13 @@ FabProfileAuditReport audit_gerber_fab_profile(const GerberReadResult& res, cons
         }
     }
 
+    for (const auto& [limit, value] : {std::pair{"min_via_annular_ring", profile.min_via_annular_ring_um},
+                                       std::pair{"min_copper_to_routed_edge", profile.min_copper_to_routed_edge_um},
+                                       std::pair{"min_copper_to_vcut_edge", profile.min_copper_to_vcut_edge_um}}) {
+        report.limits_not_checked.push_back(
+            {limit, false, 0, value ? "The Gerber audit does not make this check" : "The profile gives no value"});
+    }
+
     sort_findings(report);
     return report;
 }
@@ -2304,6 +2413,13 @@ std::string format_fab_profile_audit_json(const FabProfileAuditReport& report) {
     write_json_num(o, report.profile.min_via_pad_um, 2);
     o << ",\"min_pth_annular_ring\":";
     write_json_num(o, report.profile.min_pth_annular_ring_um, 2);
+    for (const auto& [limit, value] : {std::pair{"min_via_annular_ring", report.profile.min_via_annular_ring_um},
+                                       std::pair{"min_copper_to_routed_edge", report.profile.min_copper_to_routed_edge_um},
+                                       std::pair{"min_copper_to_vcut_edge", report.profile.min_copper_to_vcut_edge_um}}) {
+        o << ",\"" << limit << "\":";
+        if (value) write_json_num(o, *value, 2);
+        else o << "null";
+    }
     o << ",\"small_via_drill_surcharge\":";
     write_json_num(o, report.profile.small_via_drill_surcharge_um, 2);
     o << ",\"small_via_mid_drill_max\":";
@@ -2313,6 +2429,10 @@ std::string format_fab_profile_audit_json(const FabProfileAuditReport& report) {
     o << "}},\"summary\":{\"pth_holes_checked\":" << report.pth_holes_checked
       << ",\"via_holes_checked\":" << report.via_holes_checked
       << ",\"npth_holes_checked\":" << report.npth_holes_checked
+      << ",\"track_widths_checked\":" << report.track_widths_checked
+      << ",\"spacing_objects_checked\":" << report.spacing_objects_checked
+      << ",\"board_edges_checked\":" << report.board_edges_checked
+      << ",\"all_limits_checked\":" << (report.limits_not_checked.empty() ? "true" : "false")
       << ",\"hard_limit_count\":" << report.hard_limit_findings.size()
       << ",\"surcharge_count\":" << report.surcharge_findings.size()
       << ",\"hard_limits_passed\":" << (report.hard_limits_passed() ? "true" : "false")
@@ -2320,7 +2440,17 @@ std::string format_fab_profile_audit_json(const FabProfileAuditReport& report) {
       << ",\"via_protection_checked\":" << (report.via_protection_checked ? "true" : "false")
       << ",\"via_protection_count\":" << report.via_protection_findings.size() << "}";
 
-    o << ",\"hard_limit_findings\":[";
+    o << ",\"limits_not_checked\":[";
+    for (std::size_t i = 0; i < report.limits_not_checked.size(); ++i) {
+        const auto& g = report.limits_not_checked[i];
+        if (i) o << ',';
+        o << "{\"limit\":";
+        write_json_str(o, g.limit);
+        o << ",\"partial\":" << (g.partial ? "true" : "false") << ",\"count\":" << g.count << ",\"reason\":";
+        write_json_str(o, g.reason);
+        o << '}';
+    }
+    o << "],\"hard_limit_findings\":[";
     for (std::size_t i = 0; i < report.hard_limit_findings.size(); ++i) {
         const auto& f = report.hard_limit_findings[i];
         if (i) o << ',';
