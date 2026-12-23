@@ -664,6 +664,10 @@ std::vector<std::string> expand_pad_copper_layers(const KiCadSExpr* layers_node,
         } else if (tok == "F&B.Cu") {
             if (is_board_copper("F.Cu")) add_unique("F.Cu");
             if (is_board_copper("B.Cu")) add_unique("B.Cu");
+        } else if (tok == "*In.Cu") {  // KiCad's name for the inner copper layers
+            for (const auto& c : board_copper) {
+                if (c != "F.Cu" && c != "B.Cu") add_unique(c);
+            }
         } else if (tok.find('*') != std::string::npos || tok.find('?') != std::string::npos) {
             for (const auto& c : board_copper) {
                 if (glob_match(tok, c)) add_unique(c);
@@ -2316,7 +2320,9 @@ KiCadPcb read_kicad_pcb(std::string_view text, UnknownBoardToken policy) {
                         pad.drill_offset_um = {off->number_at(1) * 1000.0, off->number_at(2) * 1000.0};
                     }
                 }
-                pad.copper_layers = expand_pad_copper_layers(padn->find("layers"), board_copper);
+                const auto* pad_layers = padn->find("layers");
+                pad.has_layer_list = pad_layers != nullptr;
+                pad.copper_layers = expand_pad_copper_layers(pad_layers, board_copper);
                 resolve_net_ref(padn->find("net"), nullptr, id_to_name, name_to_id,
                                 pad.net_id, pad.net_name, saw_named_only);
                 ensure_net(pad.net_id, pad.net_name);

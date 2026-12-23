@@ -2075,6 +2075,7 @@ TEST_CASE("DRU router: a paste-only pad does not close the pad below it, and A.N
         }
         return s + ")\n";
     };
+    std::string messages;
     auto route = [&](const std::string& extra, const std::string& condition) {
         d.write("t.kicad_pcb", pcb(extra));
         d.write("t.kicad_dru", "(version 1)\n(rule \"different nets\" (constraint hole_to_hole (min 0.5mm))\n"
@@ -2085,10 +2086,22 @@ TEST_CASE("DRU router: a paste-only pad does not close the pad below it, and A.N
         INFO(out.str() << err.str());
         CHECK(code == kr::kExitOk);
         CHECK_THAT(d.read("r.json"), ContainsSubstring("\"connections_routed\": 1"));
+        CHECK_THAT(err.str(), ContainsSubstring("rule 'different nets': hole_to_hole is not applied in full"));
+        messages = err.str();
         return d.read("t.ses");
     };
     const std::string plain = route("", "A.NetName != B.NetName");
     CHECK(route("", "A.Net != B.Net") == plain);
     CHECK(route("  (pad \"\" smd rect (at 0 0) (size 0.36 0.56) (layers \"F.Paste\"))\n",
                 "A.NetName != B.NetName") == plain);
+
+    // The via of the DSN has a drill of 0.3 mm. The router keeps it and gives a warning.
+    const char* drill = "net class 'Default': the via drill of 0.3 mm is smaller than the minimum hole of the project, 0.35 mm";
+    CHECK_THAT(messages, !ContainsSubstring("via drill"));
+    d.write("t.kicad_pro", R"({"board": {"design_settings": {"rules": {"min_through_hole_diameter": 0.35}}}})");
+    CHECK(route("", "A.Net != B.Net") == plain);
+    CHECK_THAT(messages, ContainsSubstring(drill));
+    d.write("t.kicad_pro", R"({"board": {"design_settings": {"rules": {"min_through_hole_diameter": 0.3}}}})");
+    route("", "A.Net != B.Net");
+    CHECK_THAT(messages, !ContainsSubstring("via drill"));
 }

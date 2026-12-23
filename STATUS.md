@@ -19,7 +19,9 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 <!-- plan_graph: end counts -->
 
 **23 December 2026.** Item 353 corrects three input errors of the native board path (`--pcb-in`).
-A paste aperture no longer closes the pad below it, a rule with `A.Net != B.Net` loads, and the KiCad drill minimum applies to vias.
+A paste aperture no longer closes the pad below it, and a clearance rule with `A.Net != B.Net` applies as in KiCad, also to an item without a net.
+The pair router obeys the KiCad drill minimum. The main router gives a warning if the via drill of a net class is smaller.
+A `hole_to_hole` or `hole_clearance` rule that compares two nets still has no effect. The job now gives a warning for it.
 The default sessions of the 29 boards are byte-identical to the base (`dd72f69`). With `--pcb-in`, sessions change on boards that have pads without copper.
 
 **23 December 2026.** Phase AU adds items 353 to 370 (waves 35 and 36) from work on Lee's first private board.

@@ -513,6 +513,14 @@ struct DruToken {
     std::string text;
 };
 
+bool compares_two_nets(const CompiledExpr& e) {
+    if (e.op == CompiledExpr::Op::AttrCompareAttr)
+        return (e.lhs_attr == DruAttr::ANetName && e.rhs_attr == DruAttr::BNetName) ||
+               (e.lhs_attr == DruAttr::BNetName && e.rhs_attr == DruAttr::ANetName);
+    return (e.left && compares_two_nets(*e.left)) ||
+           std::any_of(e.children.begin(), e.children.end(), [](const auto& c) { return compares_two_nets(*c); });
+}
+
 std::vector<DruToken> tokenize_condition(std::string_view cond) {
     std::vector<DruToken> toks;
     std::size_t i = 0;
@@ -638,6 +646,7 @@ struct CompiledRule {
 struct EvalEnv {
     int net_a = -1;
     int net_b = -1;
+    bool nets_known = false;  // -1 is an item without a net, not a net that the query does not give
     int layer_a = -1;
     int layer_b = -1;
     std::uint64_t layer_mask_a = 0;
@@ -1833,7 +1842,7 @@ struct DruRuleEngine::Impl {
                     return (((ma & mb) != 0) != e.negate) ? Tri::True : Tri::False;
                 }
                 if (same_pair(DruAttr::ANetName, DruAttr::BNetName)) {
-                    if (env.net_a < 0 || env.net_b < 0) return Tri::Unknown;
+                    if (!env.nets_known && (env.net_a < 0 || env.net_b < 0)) return Tri::Unknown;
                     return ((env.net_a == env.net_b) != e.negate) ? Tri::True : Tri::False;
                 }
                 if (same_pair(DruAttr::ANetClass, DruAttr::BNetClass)) {
@@ -2327,6 +2336,7 @@ struct DruRuleEngine::Impl {
             EvalEnv env;
             env.net_a = q.net_a;
             env.net_b = q.net_b;
+            env.nets_known = true;
             env.layer_a = q.layer_idx;
             env.layer_b = q.layer_idx;
             env.layer_mask_a = q.layer_mask_a;
@@ -3536,6 +3546,12 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
             cr.requires_area_overlap = analyze_required_area_overlap(*cr.expr, d.areas, cr.required_area_bbox);
         }
         cr.raw = std::move(r);
+        // Only a clearance query gives the nets of both items.
+        for (const auto& c : cr.raw.constraints) {
+            if (c.kind != "clearance" && compares_two_nets(*cr.expr))
+                d.warnings.push_back("rule '" + cr.raw.name + "': " + c.kind +
+                                     " is not applied in full, because its condition compares the nets of two items");
+        }
         const std::size_t idx = d.compiled_rules.size();
         if (cr.uses_area) {
             d.area_rule_indices.push_back(idx);
@@ -3612,14 +3628,18 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
             }
 
             obs.is_mounting_hole = is_npth || (is_netless && pad.pad_type == "thru_hole" && obs.drill_um > 0.0);
-            obs.has_copper = !is_npth && !pad.copper_layers.empty() && (pad.size_um.x > 0.0 || pad.size_um.y > 0.0);
+            // KiCad gives a plated hole copper on each layer, whatever its layer list says.
+            const bool on_each_layer = pad.pad_type == "thru_hole" ||
+                                       (!pad.has_layer_list && pad.copper_layers.empty());
+            obs.has_copper = !is_npth && (on_each_layer || !pad.copper_layers.empty()) &&
+                             (pad.size_um.x > 0.0 || pad.size_um.y > 0.0);
             // A paste or mask aperture has no copper and no hole: it is not an obstacle.
             if (!obs.has_copper && obs.drill_um <= 0.0) continue;
             if (obs.has_copper) {
                 obs.copper_shape = pad.copper_shape_world();
                 obs.copper_bbox_um = obs.copper_shape.bbox();
-                for (const auto& cl : pad.copper_layers) {
-                    obs.layer_mask |= d.match_layer_mask(cl);
+                if (!on_each_layer) {
+                    for (const auto& cl : pad.copper_layers) obs.layer_mask |= d.match_layer_mask(cl);
                 }
                 if (obs.layer_mask == 0) obs.layer_mask = d.all_layers_mask;
             } else {
@@ -5042,6 +5062,7 @@ EscalationDisclosureEntry DruRuleEngine::evaluate_escalation(const EscalationReq
             EvalEnv cenv;
             cenv.net_a = nid;
             cenv.net_b = peer_nid;
+            cenv.nets_known = true;
             cenv.layer_a = li;
             cenv.layer_b = li;
             cenv.type_a = DruItemType::Track;

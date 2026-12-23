@@ -831,6 +831,49 @@ class LiveGraphicKeepouts(unittest.TestCase):
                         self.assertFalse(item.GetEffectiveShape(layer).Collide(track.GetEffectiveShape(copper), 0),
                                          (item.m_Uuid.AsString(), track.GetNetname(), track.GetPosition()))
 
+    def test_native_job_routes_around_the_copper_of_pads_without_a_net(self):
+        # Each pad is in the straight path of the net. Its DSN pad has no copper, so only the native board shows it.
+        # Each case has the pad of the net, the pad without a net and the layer of the route.
+        thru = '(pad "1" thru_hole circle (at 0 0) (size 1.2 1.2) (drill 0.6) (layers "*.Cu" "*.Mask") (net 1 "SIG"))'
+        smd = '(pad "1" smd circle (at 0 0) (size 1.2 1.2) (layers "F.Cu" "F.Mask") (net 1 "SIG"))'
+        cases = {
+            "inner": (thru, '(pad "1" smd circle (at 0 0) (size 1.4 1.4) (layers "*In.Cu"))', "In1.Cu"),
+            "plated": (smd, '(pad "1" thru_hole circle (at 0 0) (size 1.4 1.4) (drill 0.4) (layers "*.Mask"))', "F.Cu"),
+            "no_list": (smd, '(pad "1" smd circle (at 0 0) (size 1.4 1.4))', "F.Cu"),
+        }
+        with tempfile.TemporaryDirectory() as td:
+            for name, (net_pad, pad, layer) in cases.items():
+                with self.subTest(name):
+                    # The hole of the plated pad is off the path, so only the copper of the pad is in the path.
+                    parts = "".join(
+                        '(footprint "T:P" (layer "F.Cu") (at %s) (property "Reference" "%s") %s)\n' % part
+                        for part in (("5 10", "J1", net_pad), ("35 10", "J2", net_pad), ("20 10.55", "P1", pad)))
+                    src = os.path.join(td, name + ".kicad_pcb")
+                    with open(src, "w", encoding="utf-8") as f:
+                        f.write('(kicad_pcb (version 20241229) (generator "pcbnew") (generator_version "9.0")\n'
+                                '(general (thickness 1.6)) (paper "A4")\n'
+                                '(layers (0 "F.Cu" signal) (4 "In1.Cu" signal) (6 "In2.Cu" signal) (2 "B.Cu" signal)\n'
+                                ' (1 "F.Mask" user) (3 "B.Mask" user) (25 "Edge.Cuts" user))\n'
+                                '(net 0 "") (net 1 "SIG")\n'
+                                '(gr_rect (start 0 0) (end 40 20) (stroke (width 0.1) (type default)) (fill none)'
+                                ' (layer "Edge.Cuts"))\n' + parts + ")\n")
+                    with open(os.path.join(td, name + ".kicad_dru"), "w", encoding="utf-8") as f:
+                        f.write("(version 1)\n")
+                    with open(os.path.join(td, name + ".kicad_pro"), "w", encoding="utf-8") as f:
+                        json.dump({"board": {"design_settings": {"rules": {"min_clearance": 0.2}}},
+                                   "net_settings": {"classes": [{"name": "Default", "clearance": 0.2, "track_width": 0.2,
+                                                                 "via_diameter": 0.6, "via_drill": 0.3}],
+                                                    "meta": {"version": 4}}}, f)
+                    reader = kr.BoardReader(True)
+                    stripped, dsn = kr.prepare(src, os.path.join(td, name), reader=reader)
+                    ses, routed = os.path.join(td, name + ".ses"), os.path.join(td, name + "_routed.kicad_pcb")
+                    done = subprocess.run([ROUTER, "--input", dsn, "--output", ses, "--pcb-in", stripped, "--threads", "1",
+                                           "--net-layers", "SIG:" + layer], capture_output=True, text=True, timeout=120)
+                    self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                    kr.import_ses(src, ses, routed, reader=reader)
+                    kinds = set(kr.drc(routed)["violation_types"])
+                    self.assertFalse(kinds & {"shorting_items", "clearance", "hole_clearance", "solder_mask_bridge"}, kinds)
+
     def test_avoidable_copper_tab_crossing_front_and_back(self):
         # Reuses #92 case1a geometry: F.Cu <no net> tab touching U1-1 (NetA1), with NetB crossing directly
         # across the tab's path; plus a B.Cu mirror on the opposite side. Router must detour cleanly.

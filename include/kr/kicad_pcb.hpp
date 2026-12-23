@@ -151,6 +151,7 @@ struct KiCadPad {
     double drill_um = 0.0;
     Vec2 drill_offset_um;                 // pad-local copper offset from (drill ... (offset ox oy))
     std::vector<std::string> copper_layers;
+    bool has_layer_list = false;          // the file names the layers, so an empty copper_layers means no copper
     std::optional<double> package_length_um;  // from (die_length <mm>)
     std::optional<double> package_delay_ps;   // from (die_delay <ps>)
     std::string pin_function;

@@ -2508,6 +2508,30 @@ int run_dc_cases(const std::vector<std::string>& args, const std::string& pcb, c
     return kExitOk;
 }
 
+// The router takes each via from the DSN. KiCad refuses a via with a drill below the minimum of the project.
+void warn_small_via_drills(const Board& board, const std::string& pcb_path, std::ostream& err) {
+    KiCadDesignRules rules;
+    try {
+        rules = load_kicad_design_rules(pcb_path);
+    } catch (const std::exception& e) {
+        err << "warning: the via drills are not checked, because the project of '" << pcb_path
+            << "' cannot be read: " << e.what() << "\n";
+        return;
+    }
+    const double least = rules.board_rules.min_via_drill_um.value_or(0.0);
+    std::set<std::pair<std::string, double>> small;
+    for (const Net& net : board.nets) {
+        if (net.via < 0) continue;
+        const double drill = board.vias[static_cast<std::size_t>(net.via)].drill;
+        if (drill > 0.0 && drill + 1e-3 < least)
+            small.emplace(net.class_name.empty() || net.class_name == "kicad_default" ? "Default" : net.class_name, drill);
+    }
+    for (const auto& [name, drill] : small)
+        err << "warning: net class '" << name << "': the via drill of " << drill / 1000.0
+            << " mm is smaller than the minimum hole of the project, " << least / 1000.0
+            << " mm (min_through_hole_diameter); KiCad reports each such via\n";
+}
+
 }  // namespace
 
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
@@ -6010,6 +6034,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
 
     std::unique_ptr<DruRuleEngine> compiled_dru;
     if (pcb_in_doc) {
+        warn_small_via_drills(board, pcb_in, err);
         const std::string raw_dru = load_companion_dru_text(pcb_in);
         bool has_kelvin_group = false;
         bool has_keepout_zone = false;
