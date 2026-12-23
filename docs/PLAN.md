@@ -1910,7 +1910,7 @@ item's work can be done on a cloud machine.
 | 296 | Write a timing protocol for Apple hardware and start a `mac` record series | Lee, CI | tools/bench.py, AGENTS.md, bench/history |  | open |
 | 297 | Add NEON kernels for the exact clearance checks | CI, Lee | exact_copper_simd, tests | 296 | open |
 | 298 | Act on the IBS cache-miss profile | PC | router_search, bench sweeps | 82 | open |
-| 299 | Make placement legal on boards with a curved outline or dense parts | VM, PC | placer, placement_eval, tests |  | open |
+| 299 | Make placement legal on boards with a curved outline or dense parts | VM, PC | placer, placement_eval, tests |  | done 2026-12-22 |
 | 300 | Calibrate the inferred net weights on routed results | PC | placer, region_infer, bench sweeps | 299 | open |
 | 301 | Increase region agreement with the designer's groups to 90% | CI, VM | region_infer, tests | 96 | open |
 | 302 | Apply floorplan part rules as forces in the placer | VM | placer, floorplan, tests |  | open |
@@ -2165,7 +2165,6 @@ than a wave has items, take them in the order the wave lists them.
 
 20. **Wave 20.** Phase AM, placement and physics.
     <!-- 299 -->
-    - **299** Make placement legal on boards with a curved outline or dense parts.
     <!-- 300 -->
     - **300** Calibrate the inferred net weights on routed results (follows 299).
     <!-- 301 -->
@@ -2656,8 +2655,6 @@ flowchart LR
   end
   %% Lane: placement and physics
   subgraph placement_and_physics ["Lane: placement and physics"]
-    %% 299
-    i299["299 Make placement legal on boards with a curved outline or dense parts"]
     %% 300
     i300["300 Calibrate the inferred net weights on routed results"]
     %% 301
@@ -2713,6 +2710,7 @@ flowchart LR
     %% 111
     %% 118
     %% 131
+    %% 299
     %% 7
     i7["7 Plugin on the IPC API, with incremental modes (in progress)"]
   end
@@ -2897,7 +2895,6 @@ flowchart LR
   %% 298 follows 82
   i82 --> i298
   %% 300 follows 299
-  i299 --> i300
   %% 301 follows 96
   i96 --> i301
   %% 316 follows 137
@@ -3231,7 +3228,7 @@ item 27.
 | editor and review | `kicad_plugin/hyperroute_ipc/hr_kicad.py`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `kicad_plugin/hyperroute_ipc/plugin_tabs.py`, `src/unrouted_explain.cpp`, `src/router_portfolio.cpp`, `src/audit_report.cpp`, `tools/visual_report.py`, `tools/session_copper.py`, `tools/corpus.py`, `src/kicad_pcb.cpp`, `.github/workflows/` | **273**, **274**, **275**, **276**, **277**, **278**, **279**, **280**, **281**, **320**, **321**, **322**, **323** | Let the engineer select the work, see each change and see why a connection stays open. |
 | evaluation and record | `tools/heldout_corpus.py`, `tools/corpus.py`, `tools/other_routers.py`, `tools/bench_history.py`, `tools/rule_corpus.py`, `bench/corpus/heldout/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md`, `docs/USER_GUIDE.md`, `README.md` | **282**, **283**, **284**, **285**, **286**, **287**, **288**, **289** | Publish results that another person can repeat and compare under one referee. |
 | speed and scale | `src/dru_rules.cpp`, `src/router_search.cpp`, `src/router_negotiate.cpp`, `src/exact_copper_simd.cpp`, `tools/bench.py`, `tools/determinism.py`, `kicad_plugin/hyperroute_ipc/`, `bench/history/`, `bench/corpus/large/` | **290**, **291**, **292**, **293**, **294**, **295**, **296**, **297**, **298** | Measure and remove the costs that the large boards and the native board path show. |
-| placement and physics | `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_airflow.cpp`, `src/thermal_dc.cpp`, `src/thermal_validation.cpp`, `src/dc_cases.cpp`, `src/commutation_loop.cpp`, `src/board_audit.cpp`, `tools/region_agreement.py`, `bench/region_labels/`, `bench/sweeps/` | **299**, **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307**, **308**, **324**, **325** | Correct the model errors that the validation items recorded and left open. |
+| placement and physics | `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_airflow.cpp`, `src/thermal_dc.cpp`, `src/thermal_validation.cpp`, `src/dc_cases.cpp`, `src/commutation_loop.cpp`, `src/board_audit.cpp`, `tools/region_agreement.py`, `bench/region_labels/`, `bench/sweeps/` | **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307**, **308**, **324**, **325** | Correct the model errors that the validation items recorded and left open. |
 | inputs and verification | `tools/fab_output_check.py`, `src/altium_reader.cpp`, `src/allegro_reader.cpp`, `src/gerber_reader.cpp`, `src/cross_format.cpp`, `src/length_match.cpp`, `src/verify.cpp`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `fuzz/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml` | **309**, **310**, **311**, **312**, **313**, **314**, **315**, **316**, **317**, **318** | Check the readers and the results with independent tools and on one more platform. |
 
 
@@ -14990,7 +14987,15 @@ The figures come from the pull requests of items 103, 115, 117, 140, 151, 154, 1
 
 ### 299. Make placement legal on boards with a curved outline or dense parts
 
-**Status:** open
+**Status:** done 2026-12-22
+
+**2026-12-22, [PR #423](https://github.com/lfarrand/hyperroute/pull/423).** The legaliser has two new passes. They run only when a part has no position.
+The exact pass solves for the free positions between the courtyards and the outline polygon. It puts an edge connector against the real edge, also on a curve.
+An automatic connector can use another edge. A stated edge does not change. The repack pass puts the movable parts down again in a fixed order.
+The report names each part that has no legal position and gives the reason.
+In the [68 demo placements](../bench/sweeps/2026-12-22_item299-legal-placement/README.md) (PC in use, no speed claims), `multichannel_mixer` is legal in all runs.
+`StickHub` places 93 of 94 parts and names `J8`. In the trial with withheld parts it places 9 of 10 and names `J7`.
+All 45 placements that were legal before keep their bytes. The other 11 runs that failed on `ecc83-pp`, `complex_hierarchy` and `video` are now legal.
 
 **Why.** The placement score of item 178 could not make a legal placement on `StickHub` and `multichannel_mixer`.
 The legaliser leaves overlaps where the outline is curved or where the parts fill most of the area.
