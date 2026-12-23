@@ -1060,6 +1060,7 @@
   "refused_sealed": 0,
   "truncated_drc": 1,
   "timed_out": 0,
+  "no_connection_on_board": 0,
   "not_complete": 4,
   "suite_pass": 3,
   "identity_pass": 3,
@@ -1072,5 +1073,26 @@
  "adapter_commit": "fcb12b54cc50c7817df1080b6541ea6ae5286781",
  "pages": "ordinary",
  "host": "PC in use (counts only, no speed claim)",
- "environment": "Ubuntu 24.04 on WSL2, Clang 18.1.3, Ninja Release, KR_WERROR=ON"
+ "environment": "Ubuntu 24.04 on WSL2, Clang 18.1.3, Ninja Release, KR_WERROR=ON",
+ "totals_as_run": {
+  "expected": 8,
+  "attempts": 8,
+  "missing_expected": 0,
+  "unique_boards": 8,
+  "duplicate_boards": 0,
+  "dev_overlap_boards": 1,
+  "disjoint_unique_boards": 7,
+  "unscored": 0,
+  "refused_sealed": 0,
+  "truncated_drc": 1,
+  "timed_out": 0,
+  "not_complete": 4,
+  "suite_pass": 3,
+  "identity_pass": 3,
+  "disjoint_suite_pass": 3,
+  "disjoint_identity_pass": 3,
+  "raw_suite_pass": 3,
+  "raw_identity_pass": 3
+ },
+ "totals_note": "After the run, a board with 0 connections on the board stopped to count as a pass or as complete. No board was routed again. Changed from pass to fail: none"
 }

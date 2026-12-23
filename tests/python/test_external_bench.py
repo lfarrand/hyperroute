@@ -26,7 +26,7 @@ class Scores(unittest.TestCase):
                 ("B", "short|x", "short|x", [], True)]:
             with self.subTest(board=name):
                 row = {"drc": {"signatures": [new]}, "unrouted_baseline": {"signatures": [old]},
-                       "score": {"unconnected": 0}}
+                       "score": {"connections": 3, "unconnected": 0}}
                 ours = eb.hyperroute_score(row)
                 self.assertEqual(ours["new_violations"], added)
                 self.assertEqual(ours["pass"], identity_pass)
@@ -50,7 +50,7 @@ class Scores(unittest.TestCase):
         self.assertTrue(eb.suite_score("pcb-corpus", 0, 0, 0)["pass"])
         score = eb.hyperroute_score({"drc": {"signatures": ["x", "x"]},
                                       "unrouted_baseline": {"signatures": ["x"]},
-                                      "score": {"unconnected": 0}})
+                                      "score": {"connections": 3, "unconnected": 0}})
         self.assertEqual(score["new_violations"], ["x"])
 
     def test_d3_uses_groups_instead_of_ratsnest(self):
@@ -89,7 +89,7 @@ class Scores(unittest.TestCase):
         trunc_row = {
             "drc": {"signatures": [], "violation_types": {"clearance": eb.DRC_TYPE_CAP}},
             "unrouted_baseline": {"signatures": []},
-            "score": {"unconnected": 0},
+            "score": {"connections": 3, "unconnected": 0},
         }
         hr = eb.hyperroute_score(trunc_row)
         self.assertFalse(hr["pass"])
@@ -98,7 +98,7 @@ class Scores(unittest.TestCase):
         timed_out = eb.hyperroute_score({
             "drc": {"signatures": []},
             "unrouted_baseline": {"signatures": []},
-            "score": {"unconnected": 0},
+            "score": {"connections": 3, "unconnected": 0},
             "timed_out": True,
             "router_exit": None,
         })
@@ -108,12 +108,29 @@ class Scores(unittest.TestCase):
         bad_exit = eb.hyperroute_score({
             "drc": {"signatures": []},
             "unrouted_baseline": {"signatures": []},
-            "score": {"unconnected": 0},
+            "score": {"connections": 3, "unconnected": 0},
             "timed_out": False,
             "router_exit": 3,
         })
         self.assertFalse(bad_exit["pass"])
         self.assertEqual(bad_exit["disqualified"], "router_exit_3")
+
+    def test_a_board_without_a_connection_on_the_board_cannot_pass(self):
+        # All pads are outside the outline that HyperRoute reads: 0 of 0 connections, 5 not counted.
+        empty = eb.hyperroute_score({
+            "drc": {"signatures": []},
+            "unrouted_baseline": {"signatures": []},
+            "score": {"connections": 0, "unconnected": 0, "off_board": 5},
+            "router_exit": 0,
+        })
+        self.assertFalse(empty["pass"])
+        self.assertEqual(empty["disqualified"], "no_connection_on_board")
+        whole = {"connections": 3, "unconnected": 0, "pass": True}
+        part = {"connections": 3, "unconnected": 1, "pass": False}
+        totals = eb.run_totals([{"hyperroute": h} for h in (empty, whole, part)] + [{"error": "x"}], 4)
+        self.assertEqual(totals["no_connection_on_board"], 1)
+        self.assertEqual(totals["not_complete"], 3)
+        self.assertEqual(totals["identity_pass"], 1)
 
     def test_pad_groups_follow_a_chain_of_tracks(self):
         board = mock.Mock()
@@ -205,7 +222,7 @@ class Adapter(unittest.TestCase):
         self.write("guides/easy0/processed_v9_guide_v3.kicad_pro", "rules")
         board = eb.stage(self.work, "pcbworld", "0_easy0", self.work / "in")
         self.assertEqual(board.read_text(), "guide")
-        row = {"timed_out": False, "router_exit": 0, "score": {"unconnected": 0}, "gap_counts": {},
+        row = {"timed_out": False, "router_exit": 0, "score": {"connections": 3, "unconnected": 0}, "gap_counts": {},
                "drc": {"signatures": [], "violations": 0}, "unrouted_baseline": {"signatures": []}}
         with mock.patch.object(eb, "read_groups", side_effect=[{"a": 3}, {"a": 1}]), \
                 mock.patch.object(eb.rt, "run", return_value=row):
@@ -310,7 +327,7 @@ class Adapter(unittest.TestCase):
         errors = [{"severity": "error", "type": "short"}, {"severity": "warning", "type": "other"},
                   {"severity": "error", "type": "excluded", "excluded": True}]
         path = self.write("errors.json", json.dumps({"violations": errors}))
-        row = {"router_exit": 0, "timed_out": False, "score": {"unconnected": 0},
+        row = {"router_exit": 0, "timed_out": False, "score": {"connections": 3, "unconnected": 0},
                "drc": {"report": str(path), "signatures": ["short|a"]},
                "unrouted_baseline": {"signatures": []}}
         with mock.patch.object(eb.rt, "run", return_value=row) as route, \
@@ -332,7 +349,7 @@ class Adapter(unittest.TestCase):
         self.write("boards/0/circuit.kicad_pro", "rules")
         many = [{"severity": "error", "type": "clearance"} for _ in range(eb.DRC_TYPE_CAP)]
         path = self.write("capped.json", json.dumps({"violations": many}))
-        row = {"router_exit": 0, "timed_out": False, "score": {"unconnected": 0},
+        row = {"router_exit": 0, "timed_out": False, "score": {"connections": 3, "unconnected": 0},
                "drc": {"report": str(path), "signatures": [f"clearance|{i}" for i in range(eb.DRC_TYPE_CAP)],
                        "violation_types": {"clearance": eb.DRC_TYPE_CAP}},
                "unrouted_baseline": {"signatures": [], "violation_types": {"short": eb.DRC_TYPE_CAP}}}
@@ -348,7 +365,7 @@ class Adapter(unittest.TestCase):
         self.assertEqual(result["drc_truncated"]["reference"], ["clearance"])
 
         clean_path = self.write("clean.json", json.dumps({"violations": []}))
-        timed_out_row = {"router_exit": None, "timed_out": True, "score": {"unconnected": 0},
+        timed_out_row = {"router_exit": None, "timed_out": True, "score": {"connections": 3, "unconnected": 0},
                          "drc": {"report": str(clean_path), "signatures": [], "violation_types": {}},
                          "unrouted_baseline": {"signatures": [], "violation_types": {}}}
         with mock.patch.object(eb.rt, "run", return_value=timed_out_row), \
@@ -465,7 +482,7 @@ class Adapter(unittest.TestCase):
             out.mkdir(parents=True, exist_ok=True)
             (out / "board.kicad_pcb").write_text(stripped_by_idx[idx], encoding="utf-8")
             return {
-                "router_exit": 0, "timed_out": False, "score": {"unconnected": 0},
+                "router_exit": 0, "timed_out": False, "score": {"connections": 3, "unconnected": 0},
                 "drc": {"report": str(none_open), "violations": 0, "signatures": [], "violation_types": {}},
                 "unrouted_baseline": {"signatures": [], "violation_types": {}},
             }
@@ -500,6 +517,7 @@ class Adapter(unittest.TestCase):
             "refused_sealed": 0,
             "truncated_drc": 0,
             "timed_out": 0,
+            "no_connection_on_board": 0,
             "not_complete": 0,
             "suite_pass": 4,
             "identity_pass": 4,
@@ -556,7 +574,7 @@ class Adapter(unittest.TestCase):
                 calls.append(name)
                 if name == "b1":
                     raise KeyError("a fault of one board")
-                return {"hyperroute": {"pass": True, "unconnected": 0}, "suite_score": {"pass": True}}
+                return {"hyperroute": {"pass": True, "connections": 3, "unconnected": 0}, "suite_score": {"pass": True}}
             with mock.patch.dict(eb.SETS, {"pcb-corpus": (3, 600, ("corpus",))}), \
                     mock.patch.object(eb, "fetch", side_effect=fetch) as get, \
                     mock.patch.object(eb, "check_versions", return_value={"kicad-cli": "10.0.9"}), \
@@ -630,7 +648,7 @@ class Adapter(unittest.TestCase):
         # KiCad cuts its list of open connections at 499 entries, and drc() then gives no count.
         cut = self.write("cut.json", json.dumps({"unconnected_items": [{}] * 499}))
         one_open = self.write("one_open.json", json.dumps({"unconnected_items": [{}]}))
-        ok = {"router_exit": 2, "timed_out": False, "score": {"unconnected": 1},
+        ok = {"router_exit": 2, "timed_out": False, "score": {"connections": 3, "unconnected": 1},
               "drc": {"report": str(one_open), "unconnected": 1, "violations": 0, "signatures": []},
               "unrouted_baseline": {"signatures": []}}
         timeout = {"router_exit": None, "timed_out": True, "error": "timeout"}

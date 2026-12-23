@@ -459,7 +459,9 @@ def hyperroute_score(row):
     trunc = sorted(set(drc_truncation(row["drc"])) | set(drc_truncation(row["unrouted_baseline"])))
     timed_out = bool(row.get("timed_out"))
     bad_exit = row.get("router_exit") not in (None, 0, 2)
-    passed = score["unconnected"] == 0 and not fresh and not trunc and not timed_out and not bad_exit
+    # A board on which no pad is inside the outline has 0 of 0 connections. Nothing was routed.
+    empty = not score["connections"]
+    passed = score["unconnected"] == 0 and not empty and not fresh and not trunc and not timed_out and not bad_exit
     out = {**score, "new_violations": fresh, "pass": passed}
     if trunc:
         out["drc_truncated"] = trunc
@@ -467,6 +469,8 @@ def hyperroute_score(row):
         out["disqualified"] = "timeout"
     elif bad_exit:
         out["disqualified"] = f"router_exit_{row.get('router_exit')}"
+    elif empty:
+        out["disqualified"] = "no_connection_on_board"
     return out
 
 
@@ -672,6 +676,33 @@ def saved_rows(work, rows, resume):
     return done
 
 
+def run_totals(results, expected):
+    unique_rows = [r for r in results if "duplicate_of" not in r]
+    disjoint_rows = [r for r in unique_rows if not r.get("dev_overlap")]
+    return {
+        "expected": expected,
+        "attempts": len(results),
+        "missing_expected": max(0, expected - len(results)),
+        "unique_boards": len(unique_rows),
+        "duplicate_boards": len(results) - len(unique_rows),
+        "dev_overlap_boards": len(unique_rows) - len(disjoint_rows),
+        "disjoint_unique_boards": len(disjoint_rows),
+        "unscored": sum("error" in r for r in results),
+        "refused_sealed": sum("sealed" in r for r in results),
+        "truncated_drc": sum(bool(r.get("drc_truncated")) for r in results),
+        "timed_out": sum(bool(r.get("timed_out")) for r in results),
+        "no_connection_on_board": sum(r.get("hyperroute", {}).get("connections") == 0 for r in results),
+        "not_complete": sum(not r.get("hyperroute", {}).get("connections") or r["hyperroute"]["unconnected"] != 0
+                            for r in results),
+        "suite_pass": sum(_row_counts_as_pass(r, "suite_score") for r in unique_rows),
+        "identity_pass": sum(_row_counts_as_pass(r, "hyperroute") for r in unique_rows),
+        "disjoint_suite_pass": sum(_row_counts_as_pass(r, "suite_score") for r in disjoint_rows),
+        "disjoint_identity_pass": sum(_row_counts_as_pass(r, "hyperroute") for r in disjoint_rows),
+        "raw_suite_pass": sum(_row_counts_as_pass(r, "suite_score") for r in results),
+        "raw_identity_pass": sum(_row_counts_as_pass(r, "hyperroute") for r in results),
+    }
+
+
 def run_set(report, work, rows, router, python, *, dev_boards=None, threads=16, jobs=1, minutes=None,
             resume=False):
     """Route the boards that have no saved row. `minutes` starts no new board after that time."""
@@ -709,28 +740,7 @@ def run_set(report, work, rows, router, python, *, dev_boards=None, threads=16, 
     results = report["rows"] = [done[i] for i in sorted(done)]
     boards_ref = load_dev_boards() if dev_boards is None else dev_boards
     report["identities"] = annotate_identities(results, boards_ref)
-    unique_rows = [r for r in results if "duplicate_of" not in r]
-    disjoint_rows = [r for r in unique_rows if not r.get("dev_overlap")]
-    report["totals"] = {
-        "expected": report["expected"],
-        "attempts": len(results),
-        "missing_expected": max(0, report["expected"] - len(results)),
-        "unique_boards": len(unique_rows),
-        "duplicate_boards": len(results) - len(unique_rows),
-        "dev_overlap_boards": len(unique_rows) - len(disjoint_rows),
-        "disjoint_unique_boards": len(disjoint_rows),
-        "unscored": sum("error" in r for r in results),
-        "refused_sealed": sum("sealed" in r for r in results),
-        "truncated_drc": sum(bool(r.get("drc_truncated")) for r in results),
-        "timed_out": sum(bool(r.get("timed_out")) for r in results),
-        "not_complete": sum(r.get("hyperroute", {}).get("unconnected") != 0 for r in results),
-        "suite_pass": sum(_row_counts_as_pass(r, "suite_score") for r in unique_rows),
-        "identity_pass": sum(_row_counts_as_pass(r, "hyperroute") for r in unique_rows),
-        "disjoint_suite_pass": sum(_row_counts_as_pass(r, "suite_score") for r in disjoint_rows),
-        "disjoint_identity_pass": sum(_row_counts_as_pass(r, "hyperroute") for r in disjoint_rows),
-        "raw_suite_pass": sum(_row_counts_as_pass(r, "suite_score") for r in results),
-        "raw_identity_pass": sum(_row_counts_as_pass(r, "hyperroute") for r in results),
-    }
+    report["totals"] = run_totals(results, report["expected"])
     complete = len(results) == report["expected"]
     if not complete:
         report["status"] = "partial"

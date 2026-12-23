@@ -1,9 +1,9 @@
-board,licence,threads,connections,open,suite_connections,suite_open,suite_errors,suite_pass,new_violations,identity_pass,causes,truncated,timed_out,dev_overlap,duplicate_of,load_start,load_end,reason
-pic-programmer,GPL-3.0-or-later (KiCad demos),8,125,0,125,0,2,False,clearance=2,False,,,False,pic_programmer,,247.5,261.8,
-rp2040-minimal,Raspberry Pi design files (revision 3 of the same design is MIT),8,150,0,150,0,0,True,,True,,,False,,,247.5,261.8,
-pico-vga,Raspberry Pi design files (revision 3 of the same design is MIT),8,180,0,180,0,0,True,,True,,,False,,,261.8,242.8,
-cm5io,"Raspberry Pi design files, see the Product Information Portal terms",8,431,3,431,3,0,False,,False,fine-pitch=2 no-blocker=1,,False,,,261.8,191.6,
-rk3328-som-evb,GPL-3.0 / CERN-OHL-1.2,8,462,3,462,3,0,False,,False,fine-pitch=3,reference:zones_intersect,False,,,242.8,213.6,
-scalenode-cm4,Apache-2.0,8,446,0,446,0,0,True,,True,,,False,,,213.6,210.4,
-stmp157-som-evb,GPL-3.0,8,905,6,905,6,0,False,,False,congestion=3 fine-pitch=3,,False,,,191.6,259.5,
-imx8mp-som-evb,GPL-3.0,8,997,3,997,3,0,False,,False,fine-pitch=3,,False,,,210.4,255.4,
+board,licence,threads,connections,open,off_board,suite_connections,suite_open,suite_errors,suite_pass,new_violations,identity_pass,causes,truncated,timed_out,dev_overlap,duplicate_of,load_start,load_end,reason
+pic-programmer,GPL-3.0-or-later (KiCad demos),8,125,0,0,125,0,2,False,clearance=2,False,,,False,pic_programmer,,247.5,261.8,
+rp2040-minimal,Raspberry Pi design files (revision 3 of the same design is MIT),8,150,0,0,150,0,0,True,,True,,,False,,,247.5,261.8,
+pico-vga,Raspberry Pi design files (revision 3 of the same design is MIT),8,180,0,0,180,0,0,True,,True,,,False,,,261.8,242.8,
+cm5io,"Raspberry Pi design files, see the Product Information Portal terms",8,431,3,0,431,3,0,False,,False,fine-pitch=2 no-blocker=1,,False,,,261.8,191.6,
+rk3328-som-evb,GPL-3.0 / CERN-OHL-1.2,8,462,3,0,462,3,0,False,,False,fine-pitch=3,reference:zones_intersect,False,,,242.8,213.6,
+scalenode-cm4,Apache-2.0,8,446,0,0,446,0,0,True,,True,,,False,,,213.6,210.4,
+stmp157-som-evb,GPL-3.0,8,905,6,0,905,6,0,False,,False,congestion=3 fine-pitch=3,,False,,,191.6,259.5,
+imx8mp-som-evb,GPL-3.0,8,997,3,0,997,3,0,False,,False,fine-pitch=3,,False,,,210.4,255.4,
