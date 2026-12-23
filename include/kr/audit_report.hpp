@@ -59,7 +59,6 @@ struct UnifiedAuditOptions {
     // Optional raw input board bytes and provenance labels (Plan item 115).
     std::string input_board_bytes;
     std::string benchmark_version;
-    std::string fab_profile;
     std::map<std::string, std::string> checker_versions;
     std::string budget;
 };

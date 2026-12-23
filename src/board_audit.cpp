@@ -5855,7 +5855,9 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     }
     report.assembly_placement = audit_assembly_placement(pcb, options.assembly_placement);
     report.inside_corners = audit_inside_corners(pcb, options.min_inside_radius_um);
-    report.fab_profile = audit_board_fab_profile(pcb, options.fab_profile);
+    report.fab_profile = audit_board_fab_profile(
+        pcb, options.fab_profile ? *options.fab_profile
+                                 : default_fab_capability_profile(static_cast<int>(pcb.copper_layer_names().size())));
     report.zone_signature = compute_board_zone_signature(pcb);
     if (!options.net_bounds.empty()) report.net_bounds = audit_net_bounds(pcb, options.net_bounds);
     if (!options.insulation.empty()) report.insulation = audit_insulation(pcb, options.insulation);

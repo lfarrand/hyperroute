@@ -232,6 +232,7 @@ Options:
                          clearances, surcharges, width-eroded Gerber connectivity, critical/advisory
                          DRC splits, and report provenance (2026-standard-multilayer,
                          2026-standard-2layer, jlcpcb_2l_standard, jlcpcb_4l_standard, etc.).
+                         Default for a board: the standard profile for its copper layer count.
                          A routing run then puts no via in a pad unless the profile offers filled
                          and capped vias (IPC-4761 type VII) and new vias of the board have that type
   --layer-cost SPEC      per-layer routing cost multiplier LAYER:MULT (repeatable, finite > 0,
@@ -2571,8 +2572,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     double max_drill_mm = 6.3;
     double max_drill_aspect = FabDrillAuditOptions{}.max_aspect_ratio;
     double min_inside_radius_um = kDefaultMinInsideRadiusUm;
-    FabCapabilityProfile fab_profile = standard_multilayer_fab_profile_2026();
-    std::string fab_profile_name;
+    std::optional<FabCapabilityProfile> fab_profile;  // empty: the layer count of the board selects it
     std::optional<double> transition_limit_um;
     std::optional<double> solder_heat_near_mm;
     std::optional<double> hole_head_clear_mm;
@@ -3229,42 +3229,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             const std::string pname = args[++i];
-            if (const auto parsed_profile = lookup_fab_capability_profile(pname)) {
-                fab_profile = *parsed_profile;
-                fab_profile_name = parsed_profile->id;
-            } else {
-                const FabProfileSelectionResult probe_sel = select_fab_profile_for_layers(2, pname);
-                if (probe_sel.code == "dru.fab_profile_unknown") {
-                    err << "error: unknown --fab-profile '" << pname
-                        << "' (expected 2026-standard-multilayer, 2026-standard-2layer, or a built-in layer profile such as jlcpcb_2l_standard)\n";
-                    return kExitUsage;
-                }
-                fab_profile_name = pname;
-                for (const auto& bp : builtin_fab_profiles()) {
-                    bool eq = (bp.name.size() == pname.size());
-                    for (std::size_t ci = 0; eq && ci < pname.size(); ++ci) {
-                        const char ca = (bp.name[ci] >= 'A' && bp.name[ci] <= 'Z')
-                                            ? static_cast<char>(bp.name[ci] - 'A' + 'a')
-                                            : bp.name[ci];
-                        const char cb = (pname[ci] >= 'A' && pname[ci] <= 'Z')
-                                            ? static_cast<char>(pname[ci] - 'A' + 'a')
-                                            : pname[ci];
-                        if (ca != cb) eq = false;
-                    }
-                    if (eq) {
-                        fab_profile = (bp.expected_copper_layers <= 2)
-                                          ? standard_2layer_fab_profile_2026()
-                                          : standard_multilayer_fab_profile_2026();
-                        fab_profile.id = bp.name;
-                        fab_profile.min_track_width_um = bp.floor.min_track_width_um;
-                        fab_profile.min_copper_spacing_um = bp.floor.min_clearance_um;
-                        fab_profile.min_via_drill_um = bp.floor.min_via_drill_um;
-                        fab_profile.min_via_pad_um = bp.floor.min_via_diameter_um;
-                        set_supplier_via_protection(fab_profile);
-                        fab_profile_name = bp.name;
-                        break;
-                    }
-                }
+            fab_profile = lookup_fab_capability_profile(pname);
+            if (!fab_profile) {
+                err << "error: unknown --fab-profile '" << pname
+                    << "' (expected 2026-standard-multilayer, 2026-standard-2layer, or a built-in layer profile such as jlcpcb_2l_standard)\n";
+                return kExitUsage;
             }
             continue;
         }
@@ -4424,7 +4393,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             err << "error: " << e.what() << "\n";
             return fail("input.geometry", inspect_gerber_path, e.what());
         }
-        const std::string json = gerber_inspect_json(gres, fab_profile);
+        const std::string json = gerber_inspect_json(gres, fab_profile.value_or(standard_multilayer_fab_profile_2026()));
         if (!report.empty()) {
             std::error_code ec;
             fs::path rep_path(report);
@@ -5580,13 +5549,13 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return fail(board_error, pcb_in, e.what());
         }
 
-        if (!fab_profile_name.empty()) {
+        if (fab_profile) {
             int copper_layers = 0;
             for (const auto& ly : pcb_doc.layers) {
                 if (ly.is_copper) ++copper_layers;
             }
             const FabProfileSelectionResult fpsel =
-                select_fab_profile_for_layers(copper_layers, fab_profile_name);
+                select_fab_profile_for_layers(copper_layers, fab_profile->id);
             if (!fpsel.ok) {
                 err << "error: " << fpsel.reason << "\n";
                 return fail(fpsel.code, pcb_in, fpsel.reason);
@@ -5599,7 +5568,6 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         uopt.board_audit.hygiene.net_currents = opt.net_currents;
         uopt.decoupling.max_distance_mm_by_class = decoupling_limits;
         uopt.board_name = fs::path(pcb_in).stem().string();
-        uopt.fab_profile = fab_profile_name;
         uopt.fab_drills.max_drill_um = max_drill_mm * 1000.0;
         uopt.fab_drills.max_aspect_ratio = max_drill_aspect;
         uopt.board_audit.min_inside_radius_um = min_inside_radius_um;
@@ -6088,15 +6056,15 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
     }
     std::string via_in_pad_note;
-    if (!fab_profile_name.empty()) {
+    if (fab_profile) {
         // A new via states nothing, so it takes the type of the board.
         const ViaProtection new_via = pcb_in_doc ? pcb_in_doc->via_defaults : KiCadPcb{}.via_defaults;
-        if (!fab_profile.permits_via_in_pad(new_via)) {
+        if (!fab_profile->permits_via_in_pad(new_via)) {
             board.forbid_via_in_pad = true;
             via_in_pad_note = "no new via goes in a pad: a via in a pad must be IPC-4761 type VII. New vias have type " +
-                              via_protection_label(new_via) + ", and profile " + fab_profile.id +
-                              (fab_profile.offers(ViaProtectionType::VII) ? " offers" : " does not offer") + " type VII" +
-                              (fab_profile.via_protection_confirmed ? "" : " (no dated source confirms this)");
+                              via_protection_label(new_via) + ", and profile " + fab_profile->id +
+                              (fab_profile->offers(ViaProtectionType::VII) ? " offers" : " does not offer") + " type VII" +
+                              (fab_profile->via_protection_confirmed ? "" : " (no dated source confirms this)");
         }
     }
     std::unique_ptr<CheckpointWriter> ckpt;
@@ -6173,7 +6141,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             RoutingPlanRunnerOptions runner_opt;
             runner_opt.base_options = route_opt;
             runner_opt.use_route_via_reduction = parsed_plan.has_value();
-            runner_opt.fab_profile = fab_profile_name;
+            if (fab_profile) runner_opt.fab_profile = fab_profile->id;
             std::optional<NativePlanInputs> native_inputs;
             if (native_plan) {
                 auto rules = load_kicad_design_rules(pcb_in);
@@ -6710,7 +6678,6 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 uopt.board_audit.hygiene.net_currents = opt.net_currents;
                 uopt.decoupling.max_distance_mm_by_class = decoupling_limits;
                 uopt.board_name = fs::path(pcb_in).stem().string();
-                uopt.fab_profile = fab_profile_name;
                 uopt.fab_drills.max_drill_um = max_drill_mm * 1000.0;
                 uopt.fab_drills.max_aspect_ratio = max_drill_aspect;
                 uopt.board_audit.min_inside_radius_um = min_inside_radius_um;
