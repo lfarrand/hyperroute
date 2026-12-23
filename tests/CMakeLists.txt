@@ -41,6 +41,7 @@ add_executable(kr_tests
   test_commutation_loop.cpp
   test_board_audit.cpp
   test_semantic_silkscreen.cpp
+  test_fab_board_limits.cpp
   test_fab_profile_audit.cpp
   test_reference_transition.cpp
   test_finding_locations.cpp
