@@ -295,6 +295,10 @@ TEST_CASE("The profile audit names vias of a type that the profile does not offe
     CHECK_THAT(format_unified_audit_json(result), ContainsSubstring("\"code\":\"via_in_pad_not_permitted\",\"type\":\"I-b\""));
     CHECK_THAT(render_unified_audit_html(result), ContainsSubstring("<h3>Via Protection</h3>"));
     CHECK_THAT(render_unified_audit_html(result), ContainsSubstring("<code>U1-1</code>"));
+    CHECK_THAT(render_unified_audit_html(result), ContainsSubstring("<code>via_in_pad_not_permitted</code>"));
+    const auto filled = run_unified_board_audit(board("", "(filling yes)"), nullptr, opt);
+    CHECK_THAT(format_unified_audit_json(filled), ContainsSubstring("\"code\":\"via_protection_not_offered\",\"type\":\"VI-b\""));
+    CHECK_THAT(render_unified_audit_html(filled), ContainsSubstring("<code>via_protection_not_offered</code>"));
 }
 
 TEST_CASE("A profile without a dated source does not give a clean pass", "[via_protection][fab_profile_audit]") {
@@ -389,6 +393,7 @@ TEST_CASE("The CLI keeps the via protection type and reports a loss", "[via_prot
         // A session file alone cannot carry the type.
         const std::string alone = route(session("Via[0-1]_600:300_um", 10000), "");
         CHECK((alone.find("via_protection_not_carried") != std::string::npos) == own);
+        CHECK((slurp(t.at("r.json")).find("\"code\": \"via_protection_not_carried\"") != std::string::npos) == own);
     }
 }
 

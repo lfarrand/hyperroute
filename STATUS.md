@@ -6,11 +6,11 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 327.
 
-- Done: 202.
+- Done: 203.
 
-- Not done: 125.
+- Not done: 124.
 
-- In progress: 21.
+- In progress: 20.
 
 - Open: 104.
 
@@ -28,6 +28,11 @@ The forced variant `metal-shared` gives the same `.ses` bytes as the CPU on all 
 The [record](bench/sweeps/2026-12-23_item210-metal-m5-max/README.md) makes no speed claim. Item 217 can now start. Default routing does not change.
 
 **23 December 2026.** `gcc-werror (13)` and `gcc-werror (14)` are now required checks on `main`. There are ten required checks.
+
+**22 December 2026.** [PR #324](https://github.com/lfarrand/hyperroute/pull/324) completes item 142.
+The [ledger](docs/AUDIT_COVERAGE.md) gives a fault case, a clean control, the report formats and a limit for each audit function, report field and finding code.
+A test compares it with the source and the user guide. A pull request that adds a finding code must also add its row.
+The minimum width of a surface pad has no check, because no dated process limit is available. No audit rule and no route changed.
 
 **23 December 2026.** Phase AR adds items 326 (read the cutouts of a KiCad zone) and 327 (use the KiCad default for via tenting in the SWIG-free path) in wave 31.
 
@@ -1117,7 +1122,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **137** Signed and attested distribution: KiCad PCM package, Windows signing, macOS notarisation, SBOM and provenance (in progress; follows 7, 20).
     <!-- 139 -->
     <!-- 142 -->
-    - **142** Coverage ledger for the round's signal-integrity, power and manufacturing checks (in progress).
     <!-- 144 -->
     - **144** Cross-machine route-identity matrix with a first-differing-stage report (in progress).
     <!-- 146 -->
