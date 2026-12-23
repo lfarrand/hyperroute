@@ -365,11 +365,11 @@ class TestKeyInputsAndDiffs(unittest.TestCase):
             self.assertEqual(pb.detect_kicad_build(run_cmd=lambda *a, **kw: (_ for _ in ()).throw(OSError("no cli"))), "unavailable")
 
         fake_pcbnew = types.SimpleNamespace(Version=lambda: "10.0.8")
-        with mock.patch.dict(os.environ, KR_NO_SWIG="1"), mock.patch.object(pb.kr, "_NO_SWIG", None), \
+        with mock.patch.dict(os.environ, KR_NO_SWIG="1"), \
                 mock.patch.object(pb.kr, "_pcbnew", side_effect=AssertionError("legacy API call")):
             self.assertEqual(pb.detect_kicad_build(run_cmd=lambda *a, **kw: Proc(0, "10.0.9")), "10.0.9")
 
-        with mock.patch.dict(sys.modules, {"pcbnew": fake_pcbnew}), mock.patch.object(pb.kr, "_NO_SWIG", False):
+        with mock.patch.dict(sys.modules, {"pcbnew": fake_pcbnew}), mock.patch.dict(os.environ, KR_NO_SWIG="0"):
             self.assertEqual(pb.detect_kicad_build(run_cmd=lambda *a, **kw: Proc(0, "10.0.8")), "10.0.8")
             self.assertEqual(
                 pb.detect_kicad_build(run_cmd=lambda *a, **kw: Proc(0, "10.0.9")),

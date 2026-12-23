@@ -194,15 +194,15 @@ class Pipeline(unittest.TestCase):
                     json.dump(self.report, f)
             return self.code, "", "router said no"
 
-        ic.move_part = lambda src, dst, ref, dx, dy: ["PART"]
-        ic.board_copper = lambda p: self.copper[kind(p)]
+        ic.move_part = lambda src, dst, ref, dx, dy, reader=None: ["PART"]
+        ic.board_copper = lambda p, reader=None: self.copper[kind(p)]
         ic.new_violations_by_place = lambda a, b: self.new
         ic.dsn_copper = lambda p: self.wiring
         ic.session_copper = lambda p: self.session
-        kr.export_for_routing = lambda b, dsn, keep_pours=True: open(dsn, "w").close() or []
+        kr.export_for_routing = lambda b, dsn, keep_pours=True, reader=None: open(dsn, "w").close() or []
         kr.project_rules = lambda b: ["--edge-clearance-um", "300"]
         kr.run_tree = run_tree
-        kr.import_ses = lambda b, s, o: o
+        kr.import_ses = lambda b, s, o, reader=None: o
         self.refills = []
         self.drc_all_track_errors = []
 
@@ -211,7 +211,7 @@ class Pipeline(unittest.TestCase):
             self.drc_all_track_errors.append((kind(p), all_track_errors))
             return {"report": report or p + ".drc.json"}
 
-        def unconnected_count(p, refill=False):
+        def unconnected_count(p, refill=False, reader=None):
             self.refills.append(("unconnected", kind(p), refill))
             return self.unconnected[kind(p)]
 
@@ -276,7 +276,7 @@ class Pipeline(unittest.TestCase):
     def test_full_route_first_unless_given(self):
         calls = []
 
-        def full(board, outdir, router, args):
+        def full(board, outdir, router, args, reader=None):
             calls.append((board, outdir, args))
             return {"route_seconds": 4.0}
         kr.run = full
@@ -284,7 +284,7 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(r["failures"], [])
         self.assertEqual(r["full_route_seconds"], 4.0)
         self.assertEqual(calls, [("/b/board.kicad_pcb", os.path.join(self.d, "full"), ["--threads", "1"])])
-        kr.run = lambda *a: {"error": "timeout"}
+        kr.run = lambda *a, **kw: {"error": "timeout"}
         r = ic.run("/b/board.kicad_pcb", "hyperroute", "Q1", 0, 3, self.d)
         self.assertEqual(r["failures"], ["full route: timeout"])
 

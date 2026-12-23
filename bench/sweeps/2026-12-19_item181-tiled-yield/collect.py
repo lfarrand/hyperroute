@@ -35,10 +35,10 @@ def preflight(folder):
 
 
 def collect(router, board, folder, size):
-    kr.set_no_swig(False)
+    reader = kr.BoardReader(False)
     folder.mkdir(parents=True)
     preflight(folder)
-    stripped, dsn = kr.prepare(str(board), str(folder))
+    stripped, dsn = kr.prepare(str(board), str(folder), reader=reader)
     baseline = kr.drc(stripped)
     rules = kr.project_rules(str(board))
     pair = dict(tiles=size, kicad="10.0.9", binary_sha256=sha(router), dsn_sha256=sha(dsn),
@@ -66,9 +66,9 @@ def collect(router, board, folder, size):
         if sum(p["expansions"] for p in phases) != r["expansions"]:
             raise ValueError("phase totals disagree")
         pool, = [p["budget"]["limit"] for p in phases if p["phase"] == "second chance"]
-        kr.import_ses(stripped, ses, routed)
+        kr.import_ses(stripped, ses, routed, reader=reader)
         new = kr.new_violations(kr.drc(routed), baseline)
-        score, _ = kr.scored(stripped, routed, False, False, r)
+        score, _ = kr.scored(stripped, routed, False, False, r, reader=reader)
         fields = ("connections", "connections_routed", "expansions", "iterations", "workers",
                   "stopped_early", "yield_stop_exp")
         keys = ("phase", "expansions", "coarse_expansions", "conflict_nets")

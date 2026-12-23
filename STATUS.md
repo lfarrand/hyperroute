@@ -6,17 +6,24 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 325.
 
-- Done: 196.
+- Done: 197.
 
-- Not done: 129.
+- Not done: 128.
 
 - In progress: 22.
 
-- Open: 107.
+- Open: 106.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**22 December 2026.** Item 223 is `done 2026-12-22`. [PR #429](https://github.com/lfarrand/hyperroute/pull/429) makes the SWIG-free DSN the same as KiCad's export on `multichannel_mixer` and `rp2350_fpga_eensy_prePlane`.
+It adds the keepouts of round holes without a copper ring, the rule areas of footprints and KiCad's default net class values.
+It also adds the outline width of copper polygons.
+Each caller now makes its own `BoardReader`, so one test module cannot change the reader of the next.
+On the 29 benchmark boards without SWIG, 6039 of 7523 connections routed before the merge of item 231 (5751 without this item), with 6 new violations (17 without it) (PC in use, functional check only, zero speed claims).
+One difference stays: the SWIG-free reader ignores the cut-out of a board rule area, which blocks the outer layers of `glasgow_revC`.
 
 **23 December 2026.** Item 246 is `done 2026-12-23`. [PR #424](https://github.com/lfarrand/hyperroute/pull/424) adds opt-in `--insulation-domains FILE`.
 The file gives the voltage domains and one insulation record for each pair. The user supplies every value.
@@ -1165,7 +1172,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 221 -->
     <!-- 222 -->
     <!-- 223 -->
-    - **223** Correct two SWIG-free import differences and isolate the reader state.
     <!-- 224 -->
     - **224** Make the route-identity job a required check after 20 green runs (follows 144).
     <!-- 225 -->

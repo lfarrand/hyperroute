@@ -515,10 +515,10 @@ def _bench_row_pour_nets(bench_row):
     return {rt.plain_net_name(n) for n in (pours.get("nets") or ())}
 
 
-def _board_evidence(routed, report, dsn, refill=False):
+def _board_evidence(routed, report, dsn, refill=False, reader=None):
     """Read the pad identities and count the off-board connections for each net."""
     space = track_space(dsn)
-    if not rt.use_no_swig():
+    if not rt.use_no_swig(reader):
         pcbnew = rt._pcbnew()
         board = pcbnew.LoadBoard(str(routed))
         if board is None:
@@ -574,7 +574,7 @@ def _board_evidence(routed, report, dsn, refill=False):
     return pads, tight, counts, pours
 
 
-def from_timeout(folder, name, bench_row=None, stripped_pour_nets=()):
+def from_timeout(folder, name, bench_row=None, stripped_pour_nets=(), reader=None):
     """Classify a board whose run was stopped by a harness timeout without a router report."""
     folder = Path(folder)
     stripped_pours = {rt.plain_net_name(n) for n in stripped_pour_nets}
@@ -584,7 +584,7 @@ def from_timeout(folder, name, bench_row=None, stripped_pour_nets=()):
         drc = json.loads(drc_path.read_text(encoding="utf-8"))
         dsn_path = folder / (name + ".dsn")
         dsn_text = dsn_path.read_text(encoding="utf-8") if dsn_path.is_file() else ""
-        pads, tight, counts, _ = _board_evidence(routed, {}, dsn_text)
+        pads, tight, counts, _ = _board_evidence(routed, {}, dsn_text, reader=reader)
         return reconcile({}, drc["unconnected_items"], pads, tight,
                          counts["unconnected_all"], counts["unconnected"], (), counts["excluded_by_net"],
                          stripped_pour_nets=stripped_pours, timed_out=True)
@@ -600,7 +600,7 @@ def from_timeout(folder, name, bench_row=None, stripped_pour_nets=()):
         stripped = folder / (name + ".kicad_pcb")
         if stripped.is_file():
             try:
-                cc = rt.connection_counts(str(stripped))
+                cc = rt.connection_counts(str(stripped), reader=reader)
                 on_board_open = cc["unconnected"]
                 all_open = cc["unconnected_all"]
                 excluded = all_open - on_board_open
@@ -630,7 +630,8 @@ def from_timeout(folder, name, bench_row=None, stripped_pour_nets=()):
     return out
 
 
-def from_artifacts(folder, name, refill=False, source_board=None, stripped_pour_nets=None, bench_row=None):
+def from_artifacts(folder, name, refill=False, source_board=None, stripped_pour_nets=None, bench_row=None,
+                   reader=None):
     folder = Path(folder)
     def artifact(suffix):
         return folder / (name + suffix)
@@ -647,18 +648,18 @@ def from_artifacts(folder, name, refill=False, source_board=None, stripped_pour_
     drc_path = artifact(".routed.drc.json")
     routed = artifact(".routed.kicad_pcb")
     if timed_out and (not routed.is_file() or not drc_path.is_file() or not report_path.is_file()):
-        return from_timeout(folder, name, bench_row=bench_row, stripped_pour_nets=orig_pour_nets)
+        return from_timeout(folder, name, bench_row=bench_row, stripped_pour_nets=orig_pour_nets, reader=reader)
     try:
         report = json.loads(report_path.read_text(encoding="utf-8"))
     except ValueError:
         if timed_out:
-            return from_timeout(folder, name, bench_row=bench_row, stripped_pour_nets=orig_pour_nets)
+            return from_timeout(folder, name, bench_row=bench_row, stripped_pour_nets=orig_pour_nets, reader=reader)
         raise
     drc = json.loads(drc_path.read_text(encoding="utf-8"))
     if not routed.is_file():
         raise FileNotFoundError(routed)
     dsn_text = artifact(".dsn").read_text(encoding="utf-8")
-    pads, tight, counts, pour_nets = _board_evidence(routed, report, dsn_text, refill)
+    pads, tight, counts, pour_nets = _board_evidence(routed, report, dsn_text, refill, reader=reader)
     effective_stripped = orig_pour_nets - pour_nets
     return reconcile(report, drc["unconnected_items"], pads, tight,
                      counts["unconnected_all"], counts["unconnected"], pour_nets, counts["excluded_by_net"],

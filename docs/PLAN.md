@@ -1834,7 +1834,7 @@ item's work can be done on a cloud machine.
 | 220 | Build with GCC 13 and GCC 14 at `-O3 -Werror` in CI | CI | dru_rules, diff_pair_inspector, escape_lanes, tests, CI |  | done 2026-12-22 |
 | 221 | Check all refusal and violation codes against the user guide | CI | tools/check_findings.py, input_referee, cross_format, fab_profile_audit, docs |  | done 2026-12-22 |
 | 222 | Count open connections exactly when KiCad truncates its report | CI, VM | tools/kicad_roundtrip.py, tools/kicad_noswig.py, tools/connectivity_score.py, tests |  | done 2026-12-22 |
-| 223 | Correct two SWIG-free import differences and isolate the reader state | CI, VM | tools/kicad_noswig.py, tests/python |  | open |
+| 223 | Correct two SWIG-free import differences and isolate the reader state | CI, VM | tools/kicad_noswig.py, tests/python |  | done 2026-12-22 |
 | 224 | Make the route-identity job a required check after 20 green runs | CI, Lee | CI, AGENTS.md | 144 | open |
 | 225 | Select the default options for v0.3 from one combined check | VM, PC, Lee | router options, bench records, docs | 135, 218 | open |
 | 226 | Release v0.3 | CI, PC, Lee | release workflow, plugin, docs | 20, 92, 137, 218, 225 | open |
@@ -2112,7 +2112,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 221 -->
     <!-- 222 -->
     <!-- 223 -->
-    - **223** Correct two SWIG-free import differences and isolate the reader state.
     <!-- 224 -->
     - **224** Make the route-identity job a required check after 20 green runs (follows 144).
     <!-- 225 -->
@@ -2466,7 +2465,6 @@ flowchart LR
     %% 221
     %% 222
     %% 223
-    i223["223 Correct two SWIG-free import differences and isolate the reader state"]
     %% 224
     i224["224 Make the route-identity job a required check after 20 green runs"]
     %% 225
@@ -13550,7 +13548,41 @@ The two counts can then disagree on a board that has many open connections, such
 
 ### 223. Correct two SWIG-free import differences and isolate the reader state
 
-**Status:** open
+**Status:** done 2026-12-22
+
+**Closeout ([PR #429](https://github.com/lfarrand/hyperroute/pull/429)).** The measurements show different causes from the two in **Why**.
+
+- `multichannel_mixer`. The import of rotated `B.Cu` footprints was correct. The DSN had the drawing layers `User.1`, `User.2` and `User.3` as copper, because the board gives them the type `signal`.
+  The 17 open connections of item 182 occur again with the tools from before item 136, with 31 segments on these layers.
+  Item 136 ([#344](https://github.com/lfarrand/hyperroute/pull/344)) had already corrected this. Now the two imports of one session are the same.
+- `rp2350_fpga_eensy_prePlane`. The holes are round, not slots, and their positions were correct. The SWIG-free DSN had no keepout for a round hole without a copper ring.
+  KiCad writes a circle on all copper layers. Its diameter is the drill and two times the hole clearance (0.25 mm by default).
+  The SWIG-free DSN now has these circles and the rule areas of the footprints: 31 keepouts, the same as KiCad.
+- A third difference was on both boards. Without a project file, KiCad uses a 0.2 mm track and a 0.6 mm via with a 0.3 mm drill. The SWIG-free path used 0.25, 0.8 and 0.4 mm. It now uses KiCad's values.
+- A fourth difference was found by the board runs below. The SWIG-free DSN had filled copper polygons and rectangles without their outline width.
+  On `esp_prog` a track came to 0.168 mm of a polygon, where the rule is 0.2 mm. The shapes now agree with KiCad for each fill value and for width 0.
+- The module-level state is removed. Each caller makes a `BoardReader` and gives it as `reader=`. `tools/qualify_optional_modes.py` set the old state when a test imported it.
+- `tests/python/test_no_swig_harness.py` has a board fixture with turned front and back footprints. It compares the fixture and both boards with `pcbnew`, which runs in its own process.
+- After the merge of `99e13dbd`, 80 Python test modules ran in one process in name order and in reverse order. The results are the same: 1663 cases, 42 skips and no failures.
+  The other three modules need a C++ program and passed in `ctest`.
+  The first runs showed one more dependence. `tools/qualify_optional_modes.py` stopped when an earlier module had loaded `pcbnew`. It now checks only its own import.
+
+**Board runs without SWIG.** The 29 benchmark boards were routed with the tools of `78c4c314` and of this item, with one router binary, 4 threads and KiCad 10.0.9 DRC
+(PC in use, functional check only, zero speed claims). These runs were before the merges of `50cb4973` and `99e13dbd`.
+
+| Boards | Routed before | Routed after | Vias before | Vias after | New violations before | New violations after |
+|---|---:|---:|---:|---:|---:|---:|
+| `rp2350_fpga_eensy_prePlane` | 152 of 227 | 185 of 227 | 31 | 72 | 9 `hole_clearance` | 0 |
+| All 29 boards | 5751 of 7523 | 6039 of 7523 | 2576 | 2898 | 17 | 6 |
+
+- No board loses a connection in these runs. The session does not change on 13 boards.
+- The 6 violations that stay are `solder_mask_bridge` on `ulx3s`. The mask lines of RP1, RP2 and RP3 touch the copper of their own part. They were there before.
+- After the merge, the DSN of nine boards changed, because item 231 adds hole records and reads the via tenting. These boards were routed again with one router
+  and with the tools of `main` (`99e13dbd`) and of this item. They connect 2101 and 2292 of 3456, with 521 and 741 vias, and with 7 new violations each, all on `ulx3s`.
+  `rp2350_fpga_eensy_prePlane` has 0 new violations on both sides, because the hole records of item 231 also prevent them. It connects 152 and 185 of 227.
+- Each of the 3013 pad holes on 34 boards has a sufficient land, a hole record or a keepout circle. The two export paths agree. A round hole without a copper ring has the circle and the record.
+- `glasgow_revC` routes 44 of 811 connections before and after. The SWIG-free reader ignores the cut-out of a board rule area, and thus blocks `F.Cu` and `B.Cu` fully.
+  The DSN from `pcbnew` has the cut-out, and the router then connects 813 of its 879 connections, not 102. This item does not correct that.
 
 **Why.** Item 182 found two differences between the SWIG-free path and the SWIG export.
 One is a rotated `B.Cu` import on `multichannel_mixer`. The other is the drill offset of a slot without plating on `rp2350_fpga_eensy_prePlane`.
