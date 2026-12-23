@@ -6,17 +6,20 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 352.
 
-- Done: 205.
+- Done: 206.
 
-- Not done: 147.
+- Not done: 146.
 
 - In progress: 21.
 
-- Open: 126.
+- Open: 125.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**23 December 2026.** Item 329 is `done 2026-12-23`. The audit of a board file now compares track width, copper spacing, via ring and edge distance with the fabrication profile.
+With `--fab-profile`, a finding gives the verdict `drc-failed`. On the [29 boards](bench/sweeps/2026-12-23_item329-fab-limits/README.md), 9 boards have findings. The change also removes six false ring findings on oval holes.
 
 **23 December 2026.** Item 326 is in progress. The KiCad readers now keep the cutouts of a zone, and the audits, the routing keepouts, the placement checks, the DSN export and the zone writer use them.
 The audit of the routed `glasgow_revC` goes from 2,202 false violations to 0. The SWIG-free path connects 807 of its 879 connections (102 before), and the path with `pcbnew` connects 813.
@@ -1445,7 +1448,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 33. **Wave 33.** Phase AT, checks and placement rules from design advice.
     <!-- 329 -->
-    - **329** Compare track width, spacing, via ring and edge distance with the fabrication profile.
     <!-- 330 -->
     <!-- 332 -->
     - **332** Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option (follows 299).
