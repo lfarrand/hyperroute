@@ -15985,6 +15985,7 @@ With the `jlcpcb_*` profiles, the audit rejected 245 vias on 6 boards. It now re
 
 The first two rows are the 33 small rings. The last row is a different defect: the audit compares the first size of an oval hole with the smaller size of the pad.
 That defect is not corrected here. No verdict and no exit code changed on the 29 boards.
+Without the option, an 8-layer board uses `2026-standard-multilayer` (0.09 mm). Only its name selects `jlcpcb_8l_hdi`.
 Two values stay open. `jlcpcb_8l_hdi` keeps 0.075 mm for track and spacing, but JLCPCB gives 0.09 mm for multilayer boards and 3 mil for HDI boards.
 The ring and hole limits of the OSH Park profiles are not OSH Park values.
 The presets of `--fab-tier` hold their own copy of similar limits. They change routes, so this item did not change them.

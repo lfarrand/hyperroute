@@ -1410,7 +1410,6 @@ FabProfileSelectionResult select_fab_profile_for_layers(
         if (board_copper_layers == 2) auto_name = "jlcpcb_2l_standard";
         else if (board_copper_layers == 4) auto_name = "jlcpcb_4l_standard";
         else if (board_copper_layers == 6) auto_name = "jlcpcb_6l_standard";
-        else if (board_copper_layers == 8) auto_name = "jlcpcb_8l_hdi";
         else {
             out.ok = false;
             out.code = "dru.fab_profile_unsupported_layers";

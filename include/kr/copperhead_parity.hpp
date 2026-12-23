@@ -378,8 +378,8 @@ FabProfileSelectionResult select_fab_profile_for_layers(
     int board_copper_layers,
     std::string_view requested_profile = "");
 
-// The profile for a board when the user selects none: the layer profile above, or the 2026 multilayer reference
-// profile for a layer count that has no layer profile.
+// The profile for a board when the user selects none: the standard layer profile above for 2, 4 or 6 layers,
+// or the 2026 multilayer reference profile. An HDI profile has less strict limits, so only its name selects it.
 FabCapabilityProfile default_fab_capability_profile(int board_copper_layers);
 
 // Split DRC findings into critical vs advisory using `profile` (unknown rule types default to

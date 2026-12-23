@@ -230,7 +230,7 @@ Options:
                          clearances, surcharges, width-eroded Gerber connectivity, critical/advisory
                          DRC splits, and report provenance (2026-standard-multilayer,
                          2026-standard-2layer, jlcpcb_2l_standard, jlcpcb_4l_standard, etc.).
-                         Default for a board: the profile for its copper layer count.
+                         Default for a board: the standard profile for its copper layer count.
                          A routing run then puts no via in a pad unless the profile offers filled
                          and capped vias (IPC-4761 type VII) and new vias of the board have that type
   --layer-cost SPEC      per-layer routing cost multiplier LAYER:MULT (repeatable, finite > 0,

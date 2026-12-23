@@ -779,7 +779,8 @@ All the lists are references. Confirm the via process with the supplier before y
 ### Know the limits of the fabrication profiles
 
 Without `--fab-profile`, the audit of a board selects the profile from the number of copper layers.
-Boards with 2, 4, 6 and 8 layers use the `jlcpcb_*` profile for that count. All other counts use `2026-standard-multilayer`.
+Boards with 2, 4 and 6 layers use the `jlcpcb_*` profile for that count. All other counts use `2026-standard-multilayer`.
+The audit uses `jlcpcb_8l_hdi` only if you give its name, because its track and spacing limits are less strict.
 A Gerber check uses `2026-standard-multilayer`. The report gives the name and the limits of the profile that the audit used.
 
 The `jlcpcb_*` and `2026-standard-*` limits are from the [JLCPCB capability page](https://jlcpcb.com/capabilities/pcb-capabilities), read on 23 December 2026.
@@ -802,7 +803,7 @@ The JLCPCB page on [extra charges](https://jlcpcb.com/help/article/In-what-cases
 These values are **not confirmed**:
 
 - `jlcpcb_8l_hdi` keeps 0.075 mm for track and spacing. The capability page gives 0.09 mm for a multilayer board.
-  For an HDI board, that page and the [HDI page](https://jlcpcb.com/help/article/hdi-pcb-capabilities-faq) give 3 mil (0.076 mm). Use `2026-standard-multilayer` for an 8-layer board without the HDI process.
+  For an HDI board, that page and the [HDI page](https://jlcpcb.com/help/article/hdi-pcb-capabilities-faq) give 3 mil (0.076 mm).
 - `oshpark_2l` and `oshpark_4l` have OSH Park values only for track, spacing, via drill and via pad. The other limits are not OSH Park values.
 
 The profiles do not change with copper weight, mask color or board thickness. The board audit reports the track and spacing limits, but it does not check them.

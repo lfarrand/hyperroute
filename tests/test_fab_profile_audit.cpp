@@ -801,7 +801,7 @@ TEST_CASE("fab_profile_audit: the JLCPCB limits accept the small vias of public 
 
 TEST_CASE("fab_profile_audit: the report names the profile that the audit used", "[fab_profile_audit][item330]") {
     const auto [layers, name] = GENERATE(std::pair{2, "jlcpcb_2l_standard"}, std::pair{4, "jlcpcb_4l_standard"},
-                                         std::pair{6, "jlcpcb_6l_standard"}, std::pair{8, "jlcpcb_8l_hdi"},
+                                         std::pair{6, "jlcpcb_6l_standard"}, std::pair{8, "2026-standard-multilayer"},
                                          std::pair{10, "2026-standard-multilayer"});
     INFO(name);
     const auto pcb = kr::read_kicad_pcb(empty_board_text(layers));
@@ -858,5 +858,13 @@ TEST_CASE("fab_profile_audit: the CLI gives one profile to the audit and to the 
     CHECK(report_name(reference) == "2026-standard-2layer");
     CHECK_THAT(reference, ContainsSubstring("{\"profile\":{\"id\":\"2026-standard-2layer\""));
     CHECK(report_name(audit({"--fab-profile", "OSHPARK_2L"})) == "oshpark_2l");
+
+    // An 8-layer board gets the HDI profile, with its less strict track limit, only by name.
+    std::ofstream(board, std::ios::binary) << empty_board_text(8);
+    const std::string eight = audit({}), hdi = audit({"--fab-profile", "jlcpcb_8l_hdi"});
+    CHECK(report_name(eight) == "2026-standard-multilayer");
+    CHECK(limits_json(eight) == limits_json(audit({"--fab-profile", "2026-standard-multilayer"})));
+    CHECK(report_name(hdi) == "jlcpcb_8l_hdi");
+    CHECK(limits_json(hdi) != limits_json(eight));
     std::filesystem::remove_all(dir);
 }
