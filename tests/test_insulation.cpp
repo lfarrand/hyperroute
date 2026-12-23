@@ -518,6 +518,22 @@ TEST_CASE("Insulation: the reports print each record and the verdict refuses a p
     CHECK_THAT(html, ContainsSubstring("<td>supplied_by</td><td>&lt;A &amp; B&gt;</td>"));
     CHECK_THAT(html, ContainsSubstring("<td>edition</td><td>Not supplied</td>"));
 
+    // Each code is in the two reports.
+    const auto low = fields + R"("min_clearance_mm":4,"min_creepage_mm":8)";
+    for (const auto& [code, pairs] : {
+             std::pair<std::string, std::string>{"insulation.clearance-low",
+                                                 record(fields + R"("min_clearance_mm":9,"min_creepage_mm":8)")},
+             {"insulation.input-missing", ""},
+             {"insulation.record-conflict", record(fields + distances) + "," + record(low)},
+             {"insulation.not-measured", record(fields + R"("min_clearance_mm":8,"min_creepage_mm":9)")}}) {
+        CAPTURE(code);
+        const auto result = run(spec(pairs));
+        CHECK_THAT(format_unified_audit_json(result), ContainsSubstring("{\"code\":\"" + code + "\""));
+        CHECK_THAT(render_unified_audit_html(result), ContainsSubstring("<td>" + code + "</td>"));
+        CHECK_THAT(format_unified_audit_json(pass), !ContainsSubstring(code));
+        CHECK_THAT(render_unified_audit_html(pass), !ContainsSubstring(code));
+    }
+
     BoardAuditOptions options;
     options.insulation = parse_insulation_json(spec(""));
     options.verdict_input = BoardVerdictInput{};

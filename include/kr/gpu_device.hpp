@@ -17,7 +17,7 @@ struct Capabilities {
     Flag unified_memory{};       // the CPU and the GPU use the same pages
     Flag ray_traversal{};        // traversal in hardware, not an API that emulates it
     Flag int64{};
-    Flag atomics64{};
+    Flag atomics64{};            // add and compare-exchange too, not only minimum and maximum
     Flag float64{};
     Flag conservative_raster{};
     Flag watchdog{};             // the system stops a kernel that runs too long

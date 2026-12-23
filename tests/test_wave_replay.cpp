@@ -313,6 +313,8 @@ TEST_CASE("wave replay: another board, other options and unsupported modes are r
     refused([](RouterOptions& o) { o.allow_partial_vias = true; }, "partial vias");
     refused([](RouterOptions& o) { o.portfolio = 2; }, "a portfolio");
     refused([](RouterOptions& o) { o.gate_loops.emplace_back(); }, "gate loops");
+    refused([](RouterOptions& o) { o.search_contract = SearchContract::Index; }, "a search contract");
+    refused([](RouterOptions& o) { o.search_contract = SearchContract::Straight; }, "a search contract");
     CHECK_FALSE(capture.started);
 }
 
@@ -463,6 +465,19 @@ TEST_CASE("cli: --record-wave and --replay-wave", "[wave_replay][cli]") {
     CHECK_THAT(other.err, ContainsSubstring("not recorded from this board with these options"));
     CHECK_THAT(run({"--replay-wave", at("b.dsn")}, "none.ses").err, ContainsSubstring("not a recorded wave"));
     CHECK(run({"--replay-wave", at("missing.hrwave")}, "none.ses").code == kExitError);
+
+    for (const std::string rule : {"index", "straight"}) {
+        CAPTURE(rule);
+        const Run record = run({"--record-wave", at("contract.hrwave"), "--search-contract", rule}, "none.ses");
+        CHECK(record.code == kExitError);
+        CHECK_THAT(record.err, ContainsSubstring("cannot be recorded or replayed with a search contract"));
+        CHECK_FALSE(fs::exists(at("contract.hrwave")));
+        CHECK_FALSE(fs::exists(at("none.ses")));
+        const Run replay = run({"--replay-wave", at("w.hrwave"), "--search-contract", rule}, "none.ses");
+        CHECK(replay.code == kExitError);
+        CHECK_THAT(replay.err, ContainsSubstring("cannot be recorded or replayed with a search contract"));
+    }
+    CHECK(run({"--replay-wave", at("w.hrwave"), "--search-contract", "off"}, "none.ses").code == kExitOk);
 
     const Run never = run({"--record-wave", at("never.hrwave"), "--wave-index", "100000"});
     CHECK(never.code == kExitError);

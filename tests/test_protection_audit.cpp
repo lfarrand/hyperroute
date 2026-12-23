@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
-// Plan item 203. All boards in this file are original synthetic boards.
+// Plan item 203. All boards in these tests are original synthetic boards.
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
@@ -621,6 +621,7 @@ TEST_CASE("protection check: JSON and HTML reports", "[protection_audit][cli]") 
     CHECK_THAT(broken.first, ContainsSubstring("\"code\":\"protection_open_normal_path\""));
     CHECK_THAT(broken.first, ContainsSubstring("\"path_text\":\"\",\"path\":[]"));
     CHECK_THAT(broken.first, ContainsSubstring("protection_unassessed=1"));
+    CHECK_THAT(broken.first, ContainsSubstring("\"code\":\"protection_unassessed\""));
     CHECK_THAT(broken.second, ContainsSubstring("protection_open_normal_path"));
 
     // Without a check the reports have no new text.
@@ -633,4 +634,95 @@ TEST_CASE("protection check: JSON and HTML reports", "[protection_audit][cli]") 
     CHECK(none.first.find("protection_open_normal") == std::string::npos);
     CHECK(none.second.find("Protection Switch") == std::string::npos);
     CHECK(audit_protection_checks(read_kicad_pcb(board({})), {}).empty());
+}
+
+namespace {
+
+// A USB-C board with a TPD6S300A, routed by HyperRoute. See the README in its folder.
+std::string usb_c_file(const std::string& name) {
+    std::ifstream is(fs::path(KR_SOURCE_DIR) / "tests" / "fixtures" / "protection_switch" / name, std::ios::binary);
+    REQUIRE(is);
+    std::ostringstream os;
+    os << is.rdbuf();
+    return os.str();
+}
+
+// Remove the DNP attribute of one part.
+std::string fit_part(std::string text, const std::string& ref) {
+    const auto name = text.find("(property \"Reference\" \"" + ref + "\"");
+    REQUIRE(name != std::string::npos);
+    const std::string dnp = "(attr smd dnp)";
+    const auto attr = text.find(dnp, name);
+    REQUIRE(attr != std::string::npos);
+    REQUIRE(attr < text.find("\n\t(footprint ", name));
+    return text.replace(attr, dnp.size(), "(attr smd)");
+}
+
+// Remove the tracks and vias of one net.
+std::string without_tracks(std::string text, const std::string& net) {
+    std::size_t removed = 0;
+    for (const std::string head : {"\n\t(segment\n", "\n\t(via\n"}) {
+        for (auto at = text.find(head); at != std::string::npos;) {
+            const auto end = text.find("\n\t)", at + 1);
+            REQUIRE(end != std::string::npos);
+            if (text.substr(at, end - at).find("(net \"" + net + "\")") == std::string::npos) {
+                at = text.find(head, end);
+                continue;
+            }
+            text.erase(at, end + 3 - at);
+            ++removed;
+            at = text.find(head, at);
+        }
+    }
+    REQUIRE(removed > 0);
+    return text;
+}
+
+}  // namespace
+
+TEST_CASE("protection check: a routed USB-C board with a TPD6S300A", "[protection_audit]") {
+    const auto plan = parse_routing_plan_json(usb_c_file("plan.json"));
+    REQUIRE(plan.ok);
+    REQUIRE(validate_routing_plan(plan.plan).empty());
+    const std::string good = usb_c_file("usb_c.kicad_pcb");
+    const auto states = [&](const std::string& text) {
+        const auto reports = audit_protection_checks(read_kicad_pcb(text), plan.plan.protection_checks);
+        REQUIRE(reports.size() == 1);
+        REQUIRE(reports[0].states.size() == 2);
+        return reports[0].states;
+    };
+    // The isolation failures of a state, as "FROM TO".
+    const auto failures = [](const ProtectionStateReport& state) {
+        Items out;
+        for (const auto& r : state.isolation)
+            if (r.status == kFail) out.push_back(r.from + " " + r.to);
+        return out;
+    };
+    SECTION("the correct assembly passes") {
+        for (const auto& state : states(good)) {
+            CHECK(state.status == kPass);
+            CHECK(state.connections.size() == 4);
+            CHECK(state.isolation.size() == 18);
+        }
+    }
+    SECTION("a bypass of CC2 fails for one plug direction") {
+        const auto s = states(fit_part(good, "R5"));
+        CHECK(s[0].status == kPass);
+        CHECK(s[1].status == kFail);
+        CHECK(failures(s[1]) == Items{"J1.B5 U2.1", "J1.B5 U2.14"});
+        for (const auto& r : s[1].isolation)
+            if (r.status == kFail) CHECK_THAT(format_protection_path(r.path), ContainsSubstring("R5.1 > R5.2"));
+    }
+    SECTION("a bypass of D+ fails for both plug directions") {
+        const auto s = states(fit_part(good, "R6"));
+        CHECK(failures(s[0]) == Items{"J1.A6 J2.8"});
+        CHECK(failures(s[1]) == Items{"J1.B6 J2.8"});
+    }
+    SECTION("an open CC1 line is an open normal path") {
+        const auto s = states(without_tracks(good, "CC1"));
+        CHECK(s[0].status == kFail);
+        CHECK(failures(s[0]).empty());
+        CHECK(s[0].connections[0].finding == ProtectionFindingKind::OpenNormalPath);
+        CHECK(s[1].status == kPass);
+    }
 }

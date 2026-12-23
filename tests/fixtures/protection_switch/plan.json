@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "stages": [{"stage": "route"}],
+  "protection_checks": [{
+    "name": "USB-C CC and USB 2.0",
+    "source": "make_board.py, net tables J1, U2 and J2",
+    "parts": [
+      {"ref": "C5", "kind": "shunt", "source": "Capacitor from CC1 to GND"},
+      {"ref": "C6", "kind": "shunt", "source": "Capacitor from CC2 to GND"},
+      {"ref": "R5", "kind": "series", "pairs": [["1", "2"]], "source": "0-ohm bypass of CC2, not fitted"},
+      {"ref": "R6", "kind": "series", "pairs": [["1", "2"]], "source": "0-ohm bypass of USB D+, not fitted"}
+    ],
+    "states": [
+      {
+        "state": "plug_a",
+        "exposed": ["J1.A5", "J1.A6", "J1.A7"],
+        "protected": ["U2.1", "U2.10", "U2.11", "U2.14", "J2.8", "J2.9"],
+        "switches": [{"ref": "U1", "pairs": [["4", "12"], ["5", "11"], ["1", "15"], ["2", "14"]],
+                      "source": "TI SLVSEL8 (June 2018), Pin Functions"}],
+        "required": [["J1.A5", "U2.10"], ["J1.A5", "U2.11"], ["J1.A6", "J2.8"], ["J1.A7", "J2.9"]]
+      },
+      {
+        "state": "plug_b",
+        "exposed": ["J1.B5", "J1.B6", "J1.B7"],
+        "protected": ["U2.1", "U2.10", "U2.11", "U2.14", "J2.8", "J2.9"],
+        "switches": [{"ref": "U1", "pairs": [["4", "12"], ["5", "11"], ["1", "15"], ["2", "14"]],
+                      "source": "TI SLVSEL8 (June 2018), Pin Functions"}],
+        "required": [["J1.B5", "U2.1"], ["J1.B5", "U2.14"], ["J1.B6", "J2.8"], ["J1.B7", "J2.9"]]
+      }
+    ]
+  }]
+}

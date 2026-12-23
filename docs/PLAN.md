@@ -45,6 +45,17 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**23 December 2026, Phase AT, on top of Phase AS.**
+A review of [nine design documents, four web pages and ten designer comments](research/pcb-design-advice-2026-12-23/NOTES.md) adds items 329 to 351 in waves 33 and 34.
+Item 352 corrects a placement defect that the review found.
+
+**23 December 2026, Phase AS, on top of Phase AR.**
+A question from Lee adds item 328 (place each decoupling capacitor at its supply pin) in wave 32.
+
+**23 December 2026, items 207, 211, 214 and 215.**
+[Item 207](#207-search-contract-one-path-for-each-search-independent-of-the-order-of-expansion) ([PR #430](https://github.com/lfarrand/hyperroute/pull/430)) is `done 2026-12-23`. It closed at its stop rule.
+Items 214 and 215 and part 2 of item 211 need the contract, so they are closed too. Part 1 of item 211 stays open.
+
 **23 December 2026, Phase AR, on top of Phase AQ.**
 Review of items 277 and 223 adds items 326 (zone cutouts in the three KiCad readers) and 327 (KiCad default via tenting in the SWIG-free path) in wave 31.
 
@@ -502,6 +513,20 @@ Numeric targets are proposals for Lee to adjust. Where a line says "hypothesis",
 measured: measure before building on it.
 
 ## 1. Reassessment
+
+### 2026-12-23. Advice of design guides and designers (Phase AT, items 329 to 352)
+
+We compared the advice in [13 documents and ten designer comments](research/pcb-design-advice-2026-12-23/NOTES.md) with the program.
+Completed or open items already cover most of it. The largest gaps are in the checks.
+The board audit does not compare track width and spacing with the fabrication profile.
+A floorplan rule can have no effect without a message, and no report shows long parallel runs.
+Placement also moves crystals away from their pins and puts designators below parts.
+Item 352 does not come from the advice. The review found that `--place` stops on a board with a shared reference.
+
+### 2026-12-23. Decoupling capacitors at the supply pin (Phase AS, item 328)
+
+Lee asked if the program places decoupling capacitors as near to the IC pins as possible. It does not.
+Item 47 infers a rule for each capacitor, but the placer does not read it. Item 328 closes this gap.
 
 ### 2026-12-23. KiCad zone cutouts and default via tenting (Phase AR, items 326 and 327)
 
@@ -1763,7 +1788,7 @@ item's work can be done on a cloud machine.
 | 139 | Transactional post-route tidy passes with a protected-intent guard | VM, PC | router_cleanup, smooth, verify, CLI, tests | 138 | done 2026-12-21 |
 | 140 | Return-via audit at signal layer transitions | CI, VM | board_audit, audit_report, tests | | done 2026-12-20 |
 | 141 | Pin-pair topology and delay constraints (fly-by, T and star) | VM, PC | routing_plan, length_match, board_audit, router, tests | | done 2026-12-20 |
-| 142 | Coverage ledger for the round's signal-integrity, power and manufacturing checks | CI | docs, test_board_audit, test_audit_report | | in progress |
+| 142 | Coverage ledger for the round's signal-integrity, power and manufacturing checks | CI | docs, test_checks, test_board_audit, test_audit_report | | done 2026-12-22 |
 | 143 | Independent exact-boundary clearance oracle at ±1 nm | CI | tests, geometry, exact_copper_simd | | done 2026-12-20 |
 | 144 | Cross-machine route-identity matrix with a first-differing-stage report | CI, PC | determinism, CI workflow, router report | | in progress |
 | 145 | Structure-aware fuzzing of the native `.kicad_pcb` reader with semantic assertions | CI | fuzz harness, kicad_pcb, CI workflow | 88 | done 2026-12-21 |
@@ -1828,15 +1853,15 @@ item's work can be done on a cloud machine.
 | 204 | Check input pin voltage limits in each power state | CI | dc_cases, vmin_signoff, audit_report, tests | 117, 188 | done 2026-12-22 |
 | 205 | Reserve both paths of a local bypass capacitor before signal routing | CI, PC | place_route_loop, routing_plan, router, sense_tap, tests | 49, 68, 194 | done 2026-12-22 |
 | 206 | Count waves, searches and phase times on StudyPC for GPU work | PC | bench/sweeps, tools, CLI report |  | open |
-| 207 | Search contract: one path for each search, independent of the order of expansion | CI, PC | router search, router negotiation, bench/history, tests |  | open |
+| 207 | Search contract: one path for each search, independent of the order of expansion | CI, PC | router search, router negotiation, bench/history, tests |  | done 2026-12-23 |
 | 208 | Bound tests on the CPU for wave tables and exact distance tables | PC, CI | router search, bench/sweeps, tests | 206 | open |
 | 209 | Record a wave and replay it against a kernel | CI, VM | router negotiation, tools, tests | 185 | done 2026-12-23 |
-| 210 | GPU capability probe, variant selection and provenance in the report | CI, PC | experiments/native_gpu, CLI report, tests |  | in progress |
+| 210 | GPU capability probe, variant selection and provenance in the report | CI, PC | experiments/native_gpu, CLI report, tests |  | done 2026-12-23 |
 | 211 | Run the explanation of unrouted pads in the worker pool, then as a GPU batch | CI, PC | router explain, experiments/native_gpu, tests | 207 | open |
 | 212 | Static build and zone raster with exact integers on the GPU | PC, CI | router static build, power_planes, experiments/native_gpu, tests | 206, 210 | open |
 | 213 | Wave tables on Metal shared memory and on HIP | PC, CI | experiments/native_gpu, router negotiation, bench/sweeps, tests | 208, 209, 210 | open |
-| 214 | Parallel search for one long window on Metal and HIP | PC, CI | experiments/native_gpu, router search, bench/sweeps, tests | 206, 207, 209, 210 | open |
-| 215 | Pattern routes for pass 1 with a fixed tie rule | CI, PC | router negotiation, experiments/native_gpu, tests | 207 | open |
+| 214 | Parallel search for one long window on Metal and HIP | PC, CI | experiments/native_gpu, router search, bench/sweeps, tests | 206, 207, 209, 210 | done 2026-12-23 |
+| 215 | Pattern routes for pass 1 with a fixed tie rule | CI, PC | router negotiation, experiments/native_gpu, tests | 207 | done 2026-12-23 |
 | 216 | Hardware BVH filter for batch checks, and solver tiers for each vendor | PC, CI | verify, thermal_dc, experiments/native_gpu, tests | 206, 210 | open |
 | 217 | Placement on a GPU with a result for each device | PC, CI | placer, experiments/native_gpu, CLI report, tests | 46, 210 | open |
 | 218 | Merge the open pull requests in a fixed order | CI, PC, Lee | pull requests, bench records, docs |  | open |
@@ -1949,6 +1974,31 @@ item's work can be done on a cloud machine.
 | 325 | Check the zone fills before a DC result | CI, PC | dc_cases, USER_GUIDE, tests |  | open |
 | 326 | Read the cutouts of a KiCad zone | CI, PC | src/kicad_pcb.cpp, src/dru_rules.cpp, tools/kicad_noswig.py, tests |  | in progress |
 | 327 | Use the KiCad default for via tenting in the SWIG-free path | CI | tools/kicad_noswig.py, tests | 267 | open |
+| 328 | Place each decoupling capacitor at its supply pin | CI, PC | region_infer, placer, place_route_loop, placement_eval, CLI, tests | 46, 47, 178 | open |
+| 329 | Compare track width, spacing, via ring and edge distance with the fabrication profile | CI | fab_profile_audit, board_audit, CLI, tests | 190 | open |
+| 330 | Correct the JLCPCB profile values and use the profile that the report names | CI | copperhead_parity, fab_profile_audit, CLI, audit_report, tests | 190 | open |
+| 331 | Select the fabrication limits from copper weight, mask color and margin level | CI | fab_profile_audit, dru_rules, kicad_pcb, CLI, tests | 263, 329, 330 | open |
+| 332 | Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option | CI, PC | placer, place_route_loop, dru_rules, kicad_pcb, channel_arrays, thermal_placement, CLI, tests | 46, 299 | open |
+| 333 | Check the gap between package types against a named assembler profile | CI | assembly_placement_audit, fab_profile_audit, tests | 124, 263, 332 | open |
+| 334 | Report ceramic capacitors that a board break or a screw can crack | CI | assembly_placement_audit, board_audit, CLI, tests | 124, 268 | open |
+| 335 | Give the inferred distances between regions a source and an option | CI | region_infer, placement report, CLI, tests | 47 | open |
+| 336 | Place crystals, protection parts and termination resistors at the pins that they serve | CI, PC | region_infer, placer, place_route_loop, placement_eval, CLI, tests | 47, 328 | open |
+| 337 | Place reference designators so that a person can read them after assembly | CI, PC | placement_io, placer, board_audit, CLI, tests | 46, 71 | open |
+| 338 | Report long parallel runs between nets on the same layer and on adjacent layers | CI | board_audit, audit_report, routing_plan, tests | 71, 142 | open |
+| 339 | Add a cost for long parallel runs to the search | CI, PC | router_search, router_negotiate, routing_plan, tests | 338 | open |
+| 340 | Report the via stub from the actual layer heights | CI | via_spans, board_audit, tests | 66, 142 | open |
+| 341 | Report fast signals near a plane edge and signals that cross a foreign region | CI | board_audit, region_infer, audit_report, tests | 47, 71 | open |
+| 342 | Check the voltage and power rating of each passive part with a stated margin | CI | part_data, pin_voltage_limits, assembly_variant, audit_report, tests | 43, 204 | open |
+| 343 | Report the impedance of each supply rail from the placed capacitors | CI, PC | new pdn_impedance module, part_data, commutation_loop, audit_report, tests | 205, 328, 342 | open |
+| 344 | Check where separate ground nets join | CI | protection_audit, routing_plan, audit_report, tests | 203 | open |
+| 345 | Check part heights against height limits | CI | placement_io, placer, assembly_placement_audit, CLI, tests | 102, 264 | open |
+| 346 | Check each floorplan rule on any board and name each rule without a check | CI | placer, copperhead_parity, place_route_loop, CLI, tests | 46, 102 | open |
+| 347 | Write the inferred blocks as a floorplan file that a user can edit | CI | placer, place_route_loop, region_infer, CLI, tests | 47, 346 | open |
+| 348 | Use KiCad placement rule areas as block regions | CI | placement_io, place_route_loop, placer, CLI, tests | 346 | open |
+| 349 | Show pin groups and buses in the floorplan picture and report | CI | floorplan_svg, bus_guidance, placement report, tests | 125, 175 | open |
+| 350 | Try a crossing term and a pin-side term in the placement refiner | CI, PC | placer, bus_guidance, placement_eval, tests | 300, 349 | open |
+| 351 | List the KiCad custom rules that a native job did not apply | CI | rule_coverage, cross_format, dru_rules, place_route_loop, audit_report, tests | 187 | open |
+| 352 | Place a board where parts share a reference or have none | CI | placer, place_route_loop, placement_io, CLI, tests | 42, 46 | open |
 
 
 ### Order of work
@@ -2000,6 +2050,9 @@ than a wave has items, take them in the order the wave lists them.
 | 29 | Phase AP, board comparison | 321, 322, 323 | |
 | 30 | Phase AQ, inputs of the DC load check | 324, 325 | |
 | 31 | Phase AR, KiCad zone cutouts and default via tenting | 326, 327 | |
+| 32 | Phase AS, decoupling capacitors at the supply pin | 328 | |
+| 33 | Phase AT, checks and placement rules from design advice | 329, 330, 332, 334, 335, 337, 338, 340, 341, 342, 344, 346, 349, 351, 352 | |
+| 34 | Phase AT, items that need the first group | 331, 333, 336, 339, 343, 345, 347, 348, 350 | |
 | beside | item 7, in a session of its own | 7 | The plugin is merged and checked against a PCB editor with no screen. The check in KiCad's window on the PC remains (move a part and "Re-route selected parts": under 10 s, one undo). The steps are in the item's section. |
 
 
@@ -2053,7 +2106,6 @@ than a wave has items, take them in the order the wave lists them.
     - **137** Signed and attested distribution: KiCad PCM package, Windows signing, macOS notarisation, SBOM and provenance (in progress; follows 7, 20).
     <!-- 139 -->
     <!-- 142 -->
-    - **142** Coverage ledger for the round's signal-integrity, power and manufacturing checks (in progress).
     <!-- 144 -->
     - **144** Cross-machine route-identity matrix with a first-differing-stage report (in progress).
     <!-- 146 -->
@@ -2094,12 +2146,10 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 206 -->
     - **206** Count waves, searches and phase times on StudyPC for GPU work.
     <!-- 207 -->
-    - **207** Search contract: one path for each search, independent of the order of expansion.
     <!-- 208 -->
     - **208** Bound tests on the CPU for wave tables and exact distance tables (follows 206).
     <!-- 209 -->
     <!-- 210 -->
-    - **210** GPU capability probe, variant selection and provenance in the report (in progress).
     <!-- 211 -->
     - **211** Run the explanation of unrouted pads in the worker pool, then as a GPU batch (follows 207).
     <!-- 212 -->
@@ -2107,9 +2157,7 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 213 -->
     - **213** Wave tables on Metal shared memory and on HIP (follows 208, 209, 210).
     <!-- 214 -->
-    - **214** Parallel search for one long window on Metal and HIP (follows 206, 207, 209, 210).
     <!-- 215 -->
-    - **215** Pattern routes for pass 1 with a fixed tie rule (follows 207).
     <!-- 216 -->
     - **216** Hardware BVH filter for batch checks, and solver tiers for each vendor (follows 206, 210).
     <!-- 217 -->
@@ -2349,6 +2397,62 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 327 -->
     - **327** Use the KiCad default for via tenting in the SWIG-free path (follows 267).
 
+32. **Wave 32.** Phase AS, decoupling capacitors at the supply pin.
+    <!-- 328 -->
+    - **328** Place each decoupling capacitor at its supply pin.
+
+33. **Wave 33.** Phase AT, checks and placement rules from design advice.
+    <!-- 329 -->
+    - **329** Compare track width, spacing, via ring and edge distance with the fabrication profile.
+    <!-- 330 -->
+    - **330** Correct the JLCPCB profile values and use the profile that the report names.
+    <!-- 332 -->
+    - **332** Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option (follows 299).
+    <!-- 334 -->
+    - **334** Report ceramic capacitors that a board break or a screw can crack (follows 268).
+    <!-- 335 -->
+    - **335** Give the inferred distances between regions a source and an option.
+    <!-- 337 -->
+    - **337** Place reference designators so that a person can read them after assembly.
+    <!-- 338 -->
+    - **338** Report long parallel runs between nets on the same layer and on adjacent layers (follows 142).
+    <!-- 340 -->
+    - **340** Report the via stub from the actual layer heights (follows 142).
+    <!-- 341 -->
+    - **341** Report fast signals near a plane edge and signals that cross a foreign region.
+    <!-- 342 -->
+    - **342** Check the voltage and power rating of each passive part with a stated margin (follows 204).
+    <!-- 344 -->
+    - **344** Check where separate ground nets join (follows 203).
+    <!-- 346 -->
+    - **346** Check each floorplan rule on any board and name each rule without a check.
+    <!-- 349 -->
+    - **349** Show pin groups and buses in the floorplan picture and report.
+    <!-- 351 -->
+    - **351** List the KiCad custom rules that a native job did not apply.
+    <!-- 352 -->
+    - **352** Place a board where parts share a reference or have none.
+
+34. **Wave 34.** Phase AT, items that need the first group.
+    <!-- 331 -->
+    - **331** Select the fabrication limits from copper weight, mask color and margin level (follows 263, 329, 330).
+    <!-- 333 -->
+    - **333** Check the gap between package types against a named assembler profile (follows 263, 332).
+    <!-- 336 -->
+    - **336** Place crystals, protection parts and termination resistors at the pins that they serve (follows 328).
+    <!-- 339 -->
+    - **339** Add a cost for long parallel runs to the search (follows 338).
+    <!-- 343 -->
+    - **343** Report the impedance of each supply rail from the placed capacitors (follows 205, 328, 342).
+    <!-- 345 -->
+    - **345** Check part heights against height limits (follows 264).
+    <!-- 347 -->
+    - **347** Write the inferred blocks as a floorplan file that a user can edit (follows 346).
+    <!-- 348 -->
+    - **348** Use KiCad placement rule areas as block regions (follows 346).
+    <!-- 350 -->
+    - **350** Try a crossing term and a pin-side term in the placement refiner (follows 300, 349).
+
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
 - **7** Plugin on the IPC API, with incremental modes (in progress).
@@ -2419,7 +2523,6 @@ flowchart LR
     i137["137 Signed and attested distribution: KiCad PCM package, Windows signing, macOS notarisation, SBOM and provenance (in progress)"]
     %% 139
     %% 142
-    i142["142 Coverage ledger for the round's signal-integrity, power and manufacturing checks (in progress)"]
     %% 144
     i144["144 Cross-machine route-identity matrix with a first-differing-stage report (in progress)"]
     %% 146
@@ -2453,12 +2556,10 @@ flowchart LR
     %% 206
     i206["206 Count waves, searches and phase times on StudyPC for GPU work"]
     %% 207
-    i207["207 Search contract: one path for each search, independent of the order of expansion"]
     %% 208
     i208["208 Bound tests on the CPU for wave tables and exact distance tables"]
     %% 209
     %% 210
-    i210["210 GPU capability probe, variant selection and provenance in the report (in progress)"]
     %% 211
     i211["211 Run the explanation of unrouted pads in the worker pool, then as a GPU batch"]
     %% 212
@@ -2466,9 +2567,7 @@ flowchart LR
     %% 213
     i213["213 Wave tables on Metal shared memory and on HIP"]
     %% 214
-    i214["214 Parallel search for one long window on Metal and HIP"]
     %% 215
-    i215["215 Pattern routes for pass 1 with a fixed tie rule"]
     %% 216
     i216["216 Hardware BVH filter for batch checks, and solver tiers for each vendor"]
     %% 217
@@ -2679,6 +2778,32 @@ flowchart LR
     i324["324 Accept a DC terminal that has several pads with one number"]
     %% 325
     i325["325 Check the zone fills before a DC result"]
+    %% 328
+    i328["328 Place each decoupling capacitor at its supply pin"]
+    %% 332
+    i332["332 Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option"]
+    %% 335
+    i335["335 Give the inferred distances between regions a source and an option"]
+    %% 336
+    i336["336 Place crystals, protection parts and termination resistors at the pins that they serve"]
+    %% 337
+    i337["337 Place reference designators so that a person can read them after assembly"]
+    %% 343
+    i343["343 Report the impedance of each supply rail from the placed capacitors"]
+    %% 345
+    i345["345 Check part heights against height limits"]
+    %% 346
+    i346["346 Check each floorplan rule on any board and name each rule without a check"]
+    %% 347
+    i347["347 Write the inferred blocks as a floorplan file that a user can edit"]
+    %% 348
+    i348["348 Use KiCad placement rule areas as block regions"]
+    %% 349
+    i349["349 Show pin groups and buses in the floorplan picture and report"]
+    %% 350
+    i350["350 Try a crossing term and a pin-side term in the placement refiner"]
+    %% 352
+    i352["352 Place a board where parts share a reference or have none"]
   end
   %% Lane: inputs and verification
   subgraph inputs_and_verification ["Lane: inputs and verification"]
@@ -2704,6 +2829,30 @@ flowchart LR
     i326["326 Read the cutouts of a KiCad zone (in progress)"]
     %% 327
     i327["327 Use the KiCad default for via tenting in the SWIG-free path"]
+    %% 329
+    i329["329 Compare track width, spacing, via ring and edge distance with the fabrication profile"]
+    %% 330
+    i330["330 Correct the JLCPCB profile values and use the profile that the report names"]
+    %% 331
+    i331["331 Select the fabrication limits from copper weight, mask color and margin level"]
+    %% 333
+    i333["333 Check the gap between package types against a named assembler profile"]
+    %% 334
+    i334["334 Report ceramic capacitors that a board break or a screw can crack"]
+    %% 338
+    i338["338 Report long parallel runs between nets on the same layer and on adjacent layers"]
+    %% 339
+    i339["339 Add a cost for long parallel runs to the search"]
+    %% 340
+    i340["340 Report the via stub from the actual layer heights"]
+    %% 341
+    i341["341 Report fast signals near a plane edge and signals that cross a foreign region"]
+    %% 342
+    i342["342 Check the voltage and power rating of each passive part with a stated margin"]
+    %% 344
+    i344["344 Check where separate ground nets join"]
+    %% 351
+    i351["351 List the KiCad custom rules that a native job did not apply"]
   end
   %% Boards, editor, power, release and demos
   subgraph later ["Boards, editor, power, release and demos"]
@@ -2747,40 +2896,29 @@ flowchart LR
   %% 202 follows 206
   i206 --> i202
   %% 202 follows 207
-  i207 --> i202
   %% 202 follows 208
   i208 --> i202
   %% 202 follows 209
   %% 202 follows 210
-  i210 --> i202
   %% 208 follows 206
   i206 --> i208
   %% 211 follows 207
-  i207 --> i211
   %% 212 follows 206
   i206 --> i212
   %% 212 follows 210
-  i210 --> i212
   %% 213 follows 208
   i208 --> i213
   %% 213 follows 209
   %% 213 follows 210
-  i210 --> i213
   %% 214 follows 206
-  i206 --> i214
   %% 214 follows 207
-  i207 --> i214
   %% 214 follows 209
   %% 214 follows 210
-  i210 --> i214
   %% 215 follows 207
-  i207 --> i215
   %% 216 follows 206
   i206 --> i216
   %% 216 follows 210
-  i210 --> i216
   %% 217 follows 210
-  i210 --> i217
   %% 224 follows 144
   i144 --> i224
   %% 225 follows 135
@@ -2829,7 +2967,6 @@ flowchart LR
   %% 245 follows 240
   i240 --> i245
   %% 247 follows 142
-  i142 --> i247
   %% 247 follows 246
   %% 248 follows 247
   i247 --> i248
@@ -2850,13 +2987,11 @@ flowchart LR
   %% 262 follows 258
   i258 --> i262
   %% 263 follows 142
-  i142 --> i263
   %% 264 follows 263
   i263 --> i264
   %% 265 follows 264
   i264 --> i265
   %% 269 follows 142
-  i142 --> i269
   %% 271 follows 263
   i263 --> i271
   %% 273 follows 92
@@ -2909,6 +3044,42 @@ flowchart LR
   %% 323 follows 321
   i321 --> i323
   %% 327 follows 267
+  %% 331 follows 263
+  i263 --> i331
+  %% 331 follows 329
+  i329 --> i331
+  %% 331 follows 330
+  i330 --> i331
+  %% 332 follows 299
+  %% 333 follows 263
+  i263 --> i333
+  %% 333 follows 332
+  i332 --> i333
+  %% 334 follows 268
+  i268 --> i334
+  %% 336 follows 328
+  i328 --> i336
+  %% 338 follows 142
+  %% 339 follows 338
+  i338 --> i339
+  %% 340 follows 142
+  %% 342 follows 204
+  %% 343 follows 205
+  %% 343 follows 328
+  i328 --> i343
+  %% 343 follows 342
+  i342 --> i343
+  %% 344 follows 203
+  %% 345 follows 264
+  i264 --> i345
+  %% 347 follows 346
+  i346 --> i347
+  %% 348 follows 346
+  i346 --> i348
+  %% 350 follows 300
+  i300 --> i350
+  %% 350 follows 349
+  i349 --> i350
 ```
 
 <!-- plan_graph: end graph -->
@@ -3230,8 +3401,8 @@ item 27.
 | editor and review | `kicad_plugin/hyperroute_ipc/hr_kicad.py`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `kicad_plugin/hyperroute_ipc/plugin_tabs.py`, `src/unrouted_explain.cpp`, `src/router_portfolio.cpp`, `src/audit_report.cpp`, `tools/visual_report.py`, `tools/session_copper.py`, `tools/corpus.py`, `src/kicad_pcb.cpp`, `.github/workflows/` | **273**, **274**, **275**, **276**, **278**, **279**, **280**, **281**, **320**, **321**, **322**, **323** | Let the engineer select the work, see each change and see why a connection stays open. |
 | evaluation and record | `tools/heldout_corpus.py`, `tools/corpus.py`, `tools/other_routers.py`, `tools/bench_history.py`, `tools/rule_corpus.py`, `bench/corpus/heldout/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md`, `docs/USER_GUIDE.md`, `README.md` | **282**, **283**, **284**, **285**, **286**, **287**, **288**, **289** | Publish results that another person can repeat and compare under one referee. |
 | speed and scale | `src/dru_rules.cpp`, `src/router_search.cpp`, `src/router_negotiate.cpp`, `src/exact_copper_simd.cpp`, `tools/bench.py`, `tools/determinism.py`, `kicad_plugin/hyperroute_ipc/`, `bench/history/`, `bench/corpus/large/` | **290**, **291**, **292**, **293**, **294**, **295**, **296**, **297**, **298** | Measure and remove the costs that the large boards and the native board path show. |
-| placement and physics | `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_airflow.cpp`, `src/thermal_dc.cpp`, `src/thermal_validation.cpp`, `src/dc_cases.cpp`, `src/commutation_loop.cpp`, `src/board_audit.cpp`, `tools/region_agreement.py`, `bench/region_labels/`, `bench/sweeps/` | **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307**, **308**, **324**, **325** | Correct the model errors that the validation items recorded and left open. |
-| inputs and verification | `tools/fab_output_check.py`, `src/altium_reader.cpp`, `src/allegro_reader.cpp`, `src/gerber_reader.cpp`, `src/cross_format.cpp`, `src/length_match.cpp`, `src/verify.cpp`, `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `tools/kicad_noswig.py`, `fuzz/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml` | **309**, **310**, **311**, **312**, **313**, **314**, **315**, **316**, **317**, **318**, **326**, **327** | Check the readers and the results with independent tools and on one more platform. |
+| placement and physics | `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_airflow.cpp`, `src/thermal_dc.cpp`, `src/thermal_validation.cpp`, `src/dc_cases.cpp`, `src/commutation_loop.cpp`, `src/board_audit.cpp`, `tools/region_agreement.py`, `bench/region_labels/`, `bench/sweeps/` | **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307**, **308**, **324**, **325**, **328**, **332**, **335**, **336**, **337**, **343**, **345**, **346**, **347**, **348**, **349**, **350**, **352** | Correct the model errors that the validation items recorded and left open. |
+| inputs and verification | `tools/fab_output_check.py`, `src/altium_reader.cpp`, `src/allegro_reader.cpp`, `src/gerber_reader.cpp`, `src/cross_format.cpp`, `src/length_match.cpp`, `src/verify.cpp`, `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `tools/kicad_noswig.py`, `fuzz/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml` | **309**, **310**, **311**, **312**, **313**, **314**, **315**, **316**, **317**, **318**, **326**, **327**, **329**, **330**, **331**, **333**, **334**, **338**, **339**, **340**, **341**, **342**, **344**, **351** | Check the readers and the results with independent tools and on one more platform. |
 
 
 A lane's items are the numbers in bold. An item that is done can stay in its lane.
@@ -11170,13 +11341,17 @@ byte-identical `.ses` files and identical expansion counts against `origin/main`
 
 ### 142. Coverage ledger for the round's signal-integrity, power and manufacturing checks
 
-**Status:** in progress
+**Status:** done 2026-12-22
 
-**22 December 2026.** [PR #324](https://github.com/lfarrand/hyperroute/pull/324) is open and waits for merge. Resolve the conflicts with `main`.
+**Result (2026-12-22, [PR #324](https://github.com/lfarrand/hyperroute/pull/324)).** The [ledger](AUDIT_COVERAGE.md) maps the eleven recommendations to source, tests and gaps.
+It also gives a fault case, a clean control, the report formats and a limit for each audit function, report field and finding code.
+An offline test compares the ledger with the source and the user guide. A new code without a row makes the test fail.
+Items 140 and 141 cover the reference transitions and the pin constraints. Items 246 and 247 cover insulation, item 263 covers process profiles and item 269 covers copper balance.
+The remaining proposals need a decision from Lee. No audit rule and no default route changed.
 
 **22 December 2026.** The [hub review](research/ai-pcb-layout-boards-2026-12-22/NOTES.md) identifies 0.20 mm wide surface pads.
-Check the minimum pad dimensions separately from pad clearance and via diameter.
-Use a dated process limit and a rotated pad fixture. Leave acceptance open without a limit.
+A rotated pad fixture shows that no check examines the pad width. The ledger proposes this check for item 263.
+Acceptance of the pad check stays open, because no dated process limit is available.
 
 **Why.** [REPORT-04](research/parallel-deep-research-2026-12-16/REPORT-04-si-pi-emc-constraints.md) makes eleven recommendations. Much of the ground is built (item 71's impedance solver and audits, via span and stub metadata, the decoupling audit, a creepage margin in region inference). This review confirmed two gaps, which are items 140 and 141, and did not establish which of the other nine are met in full. Building any of them before knowing would repeat shipped work.
 
@@ -12974,7 +13149,9 @@ All other results are failures or `unassessed`. The tests in `tests/test_protect
 The JSON and HTML reports are identical at one and four threads and after a change in input order.
 The check also gave the correct results on the USB-C connector of the KiCad demo board `One-Air-Max`.
 That board has no protection switch, so the series resistor `R63` had the role of the switch.
-No real board with a protection switch was checked.
+A routed USB-C test board with a TI TPD6S300A followed on 23 December 2026 ([folder](../tests/fixtures/protection_switch/README.md)).
+The check passes its correct assembly and finds a bypass of CC2, a bypass of USB D+ and an open CC1 line.
+That board is synthetic. No manufactured board with a protection switch was checked.
 
 **Why.** A USB data line can have an electrostatic discharge (ESD) clamp and a direct path to the hub.
 The Opus board uses the clamp pins. Its series switches cannot break the data paths.
@@ -13119,7 +13296,15 @@ It names the three phases with the largest share on each board. It states the ca
 
 ### 207. Search contract: one path for each search, independent of the order of expansion
 
-**Status:** open
+**Status:** done 2026-12-23
+
+**Result.** Closed at its stop rule on 23 December 2026 with a [record of the loss](../bench/sweeps/2026-12-23_item207-search-contract/README.md) ([PR #430](https://github.com/lfarrand/hyperroute/pull/430)).
+KiCad 10.0.9 counted 6,711 (`index`) and 6,734 (`straight`) of 7,523 connections, against 6,745 on `main`.
+No board has a new DRC violation. Each rule gave the same session at `1t == 4t == 16t` on all 29 boards.
+The default search does not change. `--search-contract index|straight` stays as an option for tests.
+Items 214 and 215 and part 2 of item 211 are closed too. Part 1 of item 211 can start.
+Speed was not measured. New baselines are not necessary.
+Open the item again if a changed contract routes 6,745 connections or more on the 29 boards.
 
 **Why.** Lee approved this test on 22 December 2026 (decision 46).
 Exact A* gives its path by the order of its heap. A GPU cannot keep that order.
@@ -13219,14 +13404,21 @@ Change one cell in the file. Require that the comparison fails. Change the order
 
 ### 210. GPU capability probe, variant selection and provenance in the report
 
-**Status:** in progress
+**Status:** done 2026-12-23
+
+**Result, 2026-12-23, [PR #437](https://github.com/lfarrand/hyperroute/pull/437).** The Metal checks pass on Lee's MacBook Pro M5 Max.
+`--report` gives the device, the driver, the flags and the variant `metal-shared`.
+The forced variant gives the same `.ses` bytes as the CPU on all 29 benchmark boards with 4 threads.
+`ecc83-pp`, `StickHub` and `interf_u` also give the same bytes with 1 and 18 threads.
+The router compared 6,550,450 used prices with the CPU, bit for bit, and found no difference. There is no speed claim.
+The flag `atomics64` is no on this device. The Metal compiler accepts a 64-bit atomic minimum and maximum, but refuses a 64-bit add and compare-exchange.
+The [record](../bench/sweeps/2026-12-23_item210-metal-m5-max/README.md) has the flags, the runs and the checks that were not done.
 
 **Progress, 2026-12-22, [PR #411](https://github.com/lfarrand/hyperroute/pull/411).** The probe, the result classes, the selection, the CPU fallback and the `gpu` object of `--report` are in the code.
 Unit tests set and clear each flag on fake devices. An emulated Metal module and an emulated HIP module run on the CPU.
 With them, each forced variant and each failure gives the same `.ses` file as the CPU.
 On the RX 9070 XT (WSL, ROCm nightly 10.4.0a20261222), `--report` gives the device, the driver, the flags and the variant.
 There, `hip-staged` and `hip-mapped` give the same `.ses` file as the CPU on `ecc83-pp`, `StickHub` and `interf_u`, with 1 and 4 threads.
-**Remains.** Build the Metal module, read the flags of the Apple M5 Max, force `metal-shared` and compare the `.ses` files.
 
 **Why.** Decision 45 asks for the best features of each device. The vendors have different memory, arithmetic and traversal hardware.
 The router needs one place that knows the device and one rule that keeps the board the same.
@@ -13253,6 +13445,10 @@ Read the flags of the Apple M5 Max and of the RX 9070 XT on actual hardware.
 ### 211. Run the explanation of unrouted pads in the worker pool, then as a GPU batch
 
 **Status:** open
+
+**Part 2 is closed.** It closed at its stop rule on 23 December 2026, because item 207 is closed ([record of item 207](../bench/sweeps/2026-12-23_item207-search-contract/README.md), [PR #430](https://github.com/lfarrand/hyperroute/pull/430)).
+Part 1 stays open and can start now. It does not need the contract.
+Open part 2 again if a changed contract routes 6,745 connections or more on the 29 boards.
 
 **Why.** The `explain` phase took 277.8 s of 631.0 s on the controller board of item 5.
 It made 1,099 searches in sequence. The board does not change in this phase, and the output goes to the report.
@@ -13321,7 +13517,12 @@ The host is StudyPC for HIP and the MacBook Pro M5 Max for Metal (decision 48).
 
 ### 214. Parallel search for one long window on Metal and HIP
 
-**Status:** open
+**Status:** done 2026-12-23
+
+**Result.** Closed at its stop rule on 23 December 2026, because item 207 is closed ([record of item 207](../bench/sweeps/2026-12-23_item207-search-contract/README.md), [PR #430](https://github.com/lfarrand/hyperroute/pull/430)).
+KiCad 10.0.9 counted 6,711 (`index`) and 6,734 (`straight`) of 7,523 connections with the contract, against 6,745 on `main`.
+The kernel needs the tie rule of the contract. No kernel was written and nothing was measured for this item.
+Open this item again if a changed contract routes 6,745 connections or more on the 29 boards.
 
 **Why.** One worker sets the time of most negotiation phases in the census. One long search is a possible cause.
 A published A* with cost buckets from the two ends is 8.56 times faster than one CPU thread (geometric mean, from the report, not checked).
@@ -13345,7 +13546,12 @@ A record from the MacBook Pro M5 Max gives the same for the Metal variant (decis
 
 ### 215. Pattern routes for pass 1 with a fixed tie rule
 
-**Status:** open
+**Status:** done 2026-12-23
+
+**Result.** Closed by the stop rule of item 207 on 23 December 2026 ([record of item 207](../bench/sweeps/2026-12-23_item207-search-contract/README.md), [PR #430](https://github.com/lfarrand/hyperroute/pull/430)).
+KiCad 10.0.9 counted 6,711 (`index`) and 6,734 (`straight`) of 7,523 connections with the contract, against 6,745 on `main`.
+The pattern paths need the tie rule of the contract. No pattern code was written and nothing was measured for this item.
+Open this item again if a changed contract routes 6,745 connections or more on the 29 boards.
 
 **Why.** Pass 1 routes each net on a board without other routes. Most connections need a simple path.
 Pass 1 was 14.2% of the `polarfire-som` census run and 1.5% of the `lpddr4-test-board` run. Thus the gain has a low limit.
@@ -14430,6 +14636,8 @@ The report shows one supplier whose service stackup overrides the stackup in the
 - Refuse a profile value whose conditions do not match the board. Report the mismatch.
 - Give each profile a version. Print the version in each report.
 
+**Data.** The [design advice notes](research/pcb-design-advice-2026-12-23/NOTES.md#6-values-for-open-items) give the Würth Elektronik limits. Items 330 and 331 use this format.
+
 **Tests.** Encode one two-layer profile and one heavy-copper profile. Test a board on each side of each limit.
 
 **Done when.** Each value in a shipped profile has a source and a date. A board that does not match the conditions gets a finding, not a pass.
@@ -14446,6 +14654,8 @@ The report states that fixture suppliers publish different pad sizes and distanc
 - For each net, list the exposed copper that satisfies the profile: test pads, through-hole pins and vias without mask.
 - Report the nets with no access. Report access as physical access only, not as fault coverage.
 - Never count a target on a net that the user marks as not to be probed.
+
+**Data.** The [design advice notes](research/pcb-design-advice-2026-12-23/NOTES.md#6-values-for-open-items) give a pad size, a pitch and a height rule. Item 345 supplies the part heights.
 
 **Tests.** Use a sparse fixture and a dense fixture. Two targets nearer than the pitch must not both count.
 
@@ -14537,7 +14747,7 @@ A via that states no value takes the value of the board. The defaults agree with
 
 **Do.**
 - Calculate the copper fraction of each layer on a fixed grid after zone refill.
-- Compare each layer with its opposite layer in the stackup.
+- Compare each layer with its opposite layer in the stackup. Also compare the dielectric thickness of opposite layers.
 - Report cells and layer pairs outside the limits of the process profile. Add no copper.
 
 **Tests.** Use a balanced fixture and a fixture with all copper on one side. The values must agree with the hand values.
@@ -15679,6 +15889,542 @@ Two gaps in the KiCad board readers came out of the reviews of item 277 ([#410](
 **Tests.** Boards without the entry, with the entry, and with a different value on one via. Compare the DSN of the two export paths, and compare the via types with KiCad.
 
 **Done when.** The two export paths give the same DSN for these boards, and KiCad DRC finds no new violation on the 29 boards.
+
+### Phase AS (2026-12-23). Decoupling capacitors at the supply pin (item 328)
+
+A question from Lee on 23 December 2026 showed that an inferred placement rule has no effect.
+
+### 328. Place each decoupling capacitor at its supply pin
+
+**Status:** open
+
+**Why.** Item 47 asked for "a decoupling capacitor near the pin it serves, with a largest distance".
+`src/region_infer.cpp` makes a `RegionDecouplingRule` for each capacitor, but only the JSON report reads it. The placer does not.
+The rule also names an IC and not a supply pin. The inferred net weights add to the problem: a shared power or ground net has the weight 0.15, and a signal has 1.0.
+
+On 23 December 2026, `--place missing --place-only` placed the eight capacitors of the [USB-C test board](../tests/fixtures/protection_switch/README.md) with three seeds.
+The distance is from the supply pad of the capacitor to the nearest supply pin that it serves.
+
+| Capacitors | Placed by hand | Inferred weights (default) | Uniform weights |
+|---|---|---|---|
+| C2, C3, C4 and C8 on the shared 3.3 V net | 1.9 to 5.4 mm | 7.6 to 15.7 mm | 2.0 to 8.5 mm |
+| C1 on its own net | 1.6 mm | 1.6 mm | 1.6 mm |
+
+This is one small board. It shows the defect, but it gives no general figure.
+
+**Do.**
+- Give each decoupling capacitor one supply pin of one IC. Use the net, the value, the package and the number of supply pins.
+  Give each supply pin a capacitor before a pin gets a second one. Put the smallest values nearest to the pins. Keep bulk capacitors as a separate group with a larger limit.
+- Add the rule to the placement objective: the distance from the supply pad to its pin, and the distance from the ground pad to the nearest ground pin or thermal pad of the IC.
+  Use the rule in the global step, the legalizer and the local refinement. Include the rotation of the capacitor.
+- Do not move fixed parts. Do not take the space that the escape of a fine-pitch part needs. Do not break a hard constraint for this rule.
+- Let a floorplan or a plan file give the pin and the limit for a capacitor. A user value replaces the inferred value.
+- Report each capacitor with its pin, distance and limit. Report each supply pin without a capacitor. Give the reason when a limit is not met.
+- Add an option that turns the rule off.
+
+**Tests.** One fixture for each part of the assignment: one capacitor for each pin, more pins than capacitors, more capacitors than pins, two ICs on one rail, bulk and small values, and an IC with two rails.
+A capacitor with an unknown value, an unfitted capacitor, a fixed capacitor and a full area round the IC must give a legal result and a report.
+A signal capacitor, a crystal load capacitor and a bootstrap capacitor must not get the rule.
+The result is the same at one and four threads and for each input order. With the rule off, the placement is byte-identical to `main`. Routing without `--place` does not change.
+
+**Done when.** On the USB-C board, each capacitor on the 3.3 V net is inside its limit, or the report gives the reason, with each of three seeds.
+On the eight KiCad demo boards, with the method of item 178, the median and the largest decoupling distance are smaller than on `main`.
+No board routes fewer connections, breaks a hard constraint or has a new KiCad 10.0.9 DRC violation.
+The rule is on by default only if all these conditions pass. If not, it stays an option, and the figures are filed.
+
+**Kill criterion.** If the rule loses connections on two or more demo boards after one correction of its weight, keep it off by default and record the boards.
+
+### Phase AT (2026-12-23). Advice of design guides and designers (items 329 to 352)
+
+The [research notes](research/pcb-design-advice-2026-12-23/NOTES.md) list the sources, what HyperRoute already does, where the sources disagree and what we left out.
+No item changes a default route or placement until its own test supports the change.
+
+### 329. Compare track width, spacing, via ring and edge distance with the fabrication profile
+
+**Status:** open
+
+**Why.** The fabrication audit of a `.kicad_pcb` file reports a track limit and a spacing limit, but it never uses them.
+`audit_board_fab_profile()` (`src/fab_profile_audit.cpp:1427`) reads neither `min_track_width_um` nor `min_copper_spacing_um`. Only the Gerber path reads them (`:1890`, `:2158`).
+A test board with 0.05 mm tracks, a 0.05 mm gap and a via ring of 0.025 mm gets `complete-clean` with `--fab-profile jlcpcb_2l_standard`. The limit of that profile is 0.127 mm.
+KiCad 10.0.9 reports the same board with its default rules, but a project file with loose rules hides the error.
+
+**Do.**
+- Compare each segment width, each arc width and the spacing between different nets with the profile. Use the exact shapes of the verifier.
+- Add the via ring, the distance from copper to a routed edge and the distance to a V-cut edge to `FabCapabilityProfile`. A value stays empty when the supplier gives none.
+- Add a finding code for each check to the audit and to the user guide. List each limit that the audit did not check.
+
+**Tests.** One board on each side of each limit, with and without a project file, and one board with loose project rules.
+A Gerber export of the same board gives the same width result and spacing result.
+
+**Done when.** The test board gives four findings and no clean verdict. The counts for the 29 boards are filed. The default routes do not change.
+
+**Kill criterion.** If the spacing check adds more than 10% to the audit time on `video`, give the spacing check its own option and keep the other three.
+
+### 330. Correct the JLCPCB profile values and use the profile that the report names
+
+**Status:** open
+
+**Why.** The audit gives wrong results in both directions, compared with the [JLCPCB capability page](https://jlcpcb.com/capabilities/pcb-capabilities) as read on 23 December 2026.
+The profiles reject 245 vias on 6 of the 29 boards. The page rejects none of them.
+The profiles accept 27 component holes on `complex_hierarchy` with a ring from 0.15 mm to 0.18 mm. The page requires 0.18 mm on two layers.
+Without `--fab-profile`, the report of a two-layer board names `jlcpcb_2l_standard` (`src/audit_report.cpp:1785`), but the audit uses the multilayer limits (`src/cli.cpp:2559`).
+
+**Do.**
+- Correct the profile name first. Select the profile one time, from the layer count, and give the same object to the audit and to the report.
+- Set the values from the table in the [research notes](research/pcb-design-advice-2026-12-23/jlcpcb/NOTES.md), with the source and the date.
+- Put the values in one table. `src/cli.cpp:3230` now joins two tables and drops the hole clearance.
+- If item 263 starts first, move the values into item 263 and keep only the name correction here.
+
+**Tests.** One test for each value of each profile. A two-layer board without the option shows the same name and limits in the audit and in the report.
+
+**Done when.** The capability limits reject none of the 245 vias and report the 33 small rings. The profile name and the limits agree on all 29 boards.
+
+### 331. Select the fabrication limits from copper weight, mask color and margin level
+
+**Status:** open
+
+**Why.** Copper weight changes no limit in an audit. `fab_floor_for_copper_weight()` (`src/dru_rules.cpp:924`) exists, but no command gives it a weight.
+A 2 oz board with 0.15 mm tracks gets `complete-clean`. JLCPCB requires 0.16 mm.
+Würth Elektronik gives an outer spacing of 120, 180, 275 and 390 µm for foils of 1/2, 1, 2 and 3 oz ([BASIC design rules](https://www.we-online.com), April 2023).
+The mask strip limit is fixed at 0.10 mm. JLCPCB requires 0.13 mm for black and white and 0.20 mm for 2 oz.
+Suppliers also give a minimum and a recommended value. The audit has one level only. On 6 boards, 153 component holes are below the recommended ring and 33 of these are below the minimum.
+
+**Do.**
+- Add rows for copper weight and mask color to each profile. Do not interpolate. A weight without a row gives `unknown`.
+- Read the copper thickness and the mask color from the stackup. Add `--copper-weight` for a board without a stackup. Ten of the 29 boards have none.
+- Add an optional recommended value for each limit. Report a value between the two levels as a warning that does not change the verdict.
+- Add an option, off by default, that routes with the recommended values first. It uses the minimum only for connections that stay open.
+
+**Tests.** The same board at 1 oz and 2 oz on each side of 0.16 mm. A mask strip of 0.11 mm in green and in black. A ring at 0.17, 0.20 and 0.26 mm gives an error, a warning and no finding. A board without a stackup.
+
+**Done when.** The 2 oz board gives a finding for width, spacing and ring. A board without a stackup gives `unknown` and not a pass. A paired benchmark shows completion and via count with the router option on and off.
+
+**Kill criterion.** If the router option loses one connection on the 29 boards, ship only the report.
+
+### 332. Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option
+
+**Status:** open
+
+**Why.** The placer keeps 250 µm between all courtyards and puts parts on a 250 µm grid (`include/kr/placer.hpp:162`).
+No option changes the values, and the code gives no source. The KiCad default gap is 0.
+The placer also ignores the KiCad rules `courtyard_clearance` and `physical_clearance`. We gave two demo boards a gap rule of 1 mm. The placed files had the same bytes as without the rule, with `ok=true`.
+KiCad 10.0.9 then found 79 errors on `pic_programmer` and 119 on `multichannel_mixer`.
+On 16 boards, 855 of 1,720 parts (50%) are nearer than 250 µm to a different courtyard. On seven dense boards the share is 77% to 97%.
+Experienced designers also say that manufacture needs no placement grid.
+
+**Do.**
+- Read `courtyard_clearance` and use it for each pair of parts. A board rule is the minimum. The user value can be larger.
+- Read `physical_clearance` between a courtyard and `Edge.Cuts`, and the component classes of each footprint for the rule conditions.
+- If two locked parts break a rule, report it and do not move them. Add the same check to `--audit-board`.
+- Add an option for the gap and one for the grid. Use the same values in each placement module and in `verify_placement_legality()`.
+- Write both values and their source in the placement report. Use different messages for an overlap and for a gap that is too small.
+- Test gaps of 0, 100 and 250 µm and grids of 50, 100 and 250 µm on the eight demos with three seeds and the method of item 178.
+
+**Tests.** A pair on each side of the limit. A rule for one pair or one component class only. A part near a straight edge, a curved edge and a cutout. A gap of 0 permits contact and refuses an overlap. The defaults give the same bytes as before, at one thread and at four threads.
+
+**Done when.** With the 1 mm rule, KiCad finds no gap error on the two demo boards, or the report names the part and the reason. The record gives the legal parts, routed connections, length and new KiCad violations for each value.
+A default changes only if no board loses a connection and one board or more improves.
+
+**Kill criterion.** If no value improves a board, keep the defaults and ship only the options and the board rule.
+If a rule leaves two or more boards without a legal placement, make it a cost and keep the report.
+
+### 333. Check the gap between package types against a named assembler profile
+
+**Status:** open
+
+**Why.** One courtyard gap is too large for small chip parts and too small for a QFN or a BGA.
+JLCPCB gives 0.15 mm between two 0402 parts and 1.0 mm between a QFN and a chip part.
+On 20 board files, 83 of 161 near pairs of a QFN or BGA with a chip part are below that value. For all other pairs it is 10 of 1,615.
+Suppliers disagree by a factor of about seven for two 0402 parts, so a table must belong to one named assembler.
+
+**Do.**
+- Add an assembler profile with the page, the date, the package pairs, the gaps and the point of measurement. Use the format of item 263.
+- Permit a different gap at the side and at the end of a part, as Allegro does.
+- Get the package type from the footprint name and the pads. Report an unknown type as not assessed.
+- Report the pair, the distance, the limit and the source. Give no finding without a profile.
+- Item 328 has priority for a decoupling capacitor. Report the conflict.
+
+**Tests.** Each pair type on both sides of its limit, a part on the other side, a part at 45 degrees and an unknown footprint. The report without a profile does not change.
+
+**Done when.** The audit gives the count for each pair type on the 29 boards. A person confirms the point of measurement, because the supplier shows it only as a picture.
+
+**Kill criterion.** If the package type is wrong for more than 5% of a labeled sample, keep the check for named parts only.
+
+### 334. Report ceramic capacitors that a board break or a screw can crack
+
+**Status:** open
+
+**Why.** Murata, KEMET and TDK say that the position and the direction of a ceramic capacitor near a break line change the stress in it. A crack can cause a short circuit.
+Two of the designer comments give the same advice for board edges and screws. HyperRoute has no such check.
+On 19 boards, 81 of 471 chip capacitors are within 5 mm of the edge, and 39 of these are more than 45 degrees from parallel. On `video`, 8 of the 69 parts of size 1206 or larger are within 5 mm.
+Knowles gives a stress zone of 5 mm from an edge or a fixing point.
+A rule with the distance only is too wide: 190 capacitors are inside the 10 mm of the Murata example.
+
+**Do.**
+- For each two-pad chip capacitor, measure the distance and the angle to the nearest break line, screw hole and connector.
+- Take the break lines and the separation method from the panel profile of item 268. Without a profile, treat the board edge as a possible break line and give a note only.
+- Do not use the direction rule for a cutting disc. Murata says that it is not valid there.
+- Make the distance, the angle and the smallest size configurable. Sort the findings: near and perpendicular first.
+
+**Tests.** Parallel and perpendicular parts on both sides of the limit, a curved edge, a slot between the part and the edge, a resistor and a cutting disc.
+
+**Done when.** The audit lists the parts on the 29 boards with distance, angle, limit and source. The text says that this is a risk and not a failure rate.
+
+**Kill criterion.** If the default gives a finding for more than 25% of the capacitors on the 29 boards, use only the perpendicular parts.
+
+### 335. Give the inferred distances between regions a source and an option
+
+**Status:** open
+
+**Why.** The placer keeps 8 mm between switching and analog regions and 5 mm for three other pairs (`include/kr/region_infer.hpp:191`).
+Neither the header nor the plan gives a source. A user can change a distance only with a floorplan file.
+The documents recommend separation, but none gives a general distance.
+
+**Do.**
+- Call the four values assumptions in the placement report and in the user guide.
+- Add one plan key or option for each value. A value of 0 turns the rule off.
+- Report the distance that each pair of regions has after placement. Measure the same pairs on the labeled boards of item 47.
+
+**Tests.** The defaults give the same placement bytes. A value of 0 removes the force. A floorplan value has priority.
+
+**Done when.** The report shows each value, its source and the result. The distances on the labeled boards are filed.
+
+**Kill criterion.** If the labeled boards have fewer than ten such pairs, do not change a default. Keep the labels and the options.
+
+### 336. Place crystals, protection parts and termination resistors at the pins that they serve
+
+**Status:** open
+
+**Why.** Item 328 corrects the decoupling capacitors only. The same defect exists for other parts whose position a data sheet fixes.
+`src/region_infer.cpp` has no rule for a crystal, a surge protection part, a termination resistor or a feedback divider.
+On 23 December 2026, `--place all --place-only` moved the 8 MHz crystal of `kit-dev-coldfire-xilinx_5213` from 23.3 mm to 62.0, 27.1 and 40.5 mm from its IC pins (seeds 1, 2 and 3).
+On `RoyalBlue54L-Feather`, seed 1, the two crystals went from 3.3 and 5.4 mm to 7.9 and 8.6 mm. That placement was not fully legal, so it is weak evidence.
+Sierra Circuits and the EMA guide put the crystal next to its IC. TI (SZZA009) asks for a small oscillator loop and for unrelated parts at 25 mm or more. Sierra puts surge parts next to the connector and a parallel termination next to the receiver. TI puts a series resistor next to the driver.
+
+**Do.**
+- Infer a rule for each class from the circuit and not from the reference letter alone: crystal and load capacitors to the oscillator pins, protection part to the connector pin, series resistor to the driver, parallel termination to the receiver, feedback divider to the feedback pin.
+- If the driver or the receiver is not clear, give no rule and say so in the report.
+- Use the placement term that item 328 adds. Do not write a second one. Include the ground pin of the crystal load capacitors.
+- Let a floorplan or a plan file give or remove a rule. Add an option for each class.
+- Report each part with its pin, distance and limit. A limit needs a source, or the report calls it an assumption.
+
+**Tests.** One fixture for each class, one with an unclear driver, one with a fixed part and one with a connector on the other side of the board. With the options off, the placement is byte-identical.
+
+**Done when.** On the demo boards with these parts, the median distance is smaller than on `main` with each of three seeds, or the report gives the reason.
+No board routes fewer connections, breaks a hard constraint or has a new KiCad 10.0.9 DRC violation. A class is on by default only if it passes.
+
+**Kill criterion.** If the inference is wrong for more than 5% of the parts of a class on the labeled boards, keep that class as a plan file rule only.
+
+### 337. Place reference designators so that a person can read them after assembly
+
+**Status:** open
+
+**Why.** The placer moves each reference designator with its part and never finds a free position for it.
+On `kit-dev-coldfire-xilinx_5213`, 6 of 160 visible designators have their center inside a courtyard in the original board. After `--place all --place-only` the count is 82, 92 and 83 (seeds 1, 2 and 3).
+The designer comments ask for designators and polarity marks that stay visible after assembly.
+The audit reports text below a body and text lower than 0.8 mm. It does not correct either, and it does not check the line width.
+
+**Do.**
+- After placement, give each moved part a designator position from a fixed list of candidates. Avoid pads, mask openings, bodies, holes, the edge and other text.
+- Use one or two reading directions. Keep the text size of the board. Do not move a designator that the user locked or hid.
+- If no position is free, leave the designator, report it and do not make the text smaller. In a dense group, report the group so that the user can draw a labeled box.
+- Extend the audit: line width, two reading directions, and one line for a board name and a revision that nobody can read on the board.
+
+**Tests.** A free part, a dense group without space, a part on the bottom side, a locked designator, a hidden designator and a part at 45 degrees. A run without `--place` changes no text.
+
+**Done when.** On the demo boards, a full placement gives no more hidden designators than the original board, or the report lists each one. KiCad 10.0.9 reports no new silkscreen violation.
+
+**Kill criterion.** If the step makes the total number of silkscreen violations larger on two or more demo boards, keep the report only.
+
+### 338. Report long parallel runs between nets on the same layer and on adjacent layers
+
+**Status:** open
+
+**Why.** The TI, Sierra Circuits, Analog Devices and Jones guides all give a rule for crosstalk, and HyperRoute has no check for single nets. `src/diff_pair_inspector.cpp:1662` defers it, and the ledger of item 142 confirms the gap with a fixture.
+KiCad 10 has no rule for it. The guides disagree on the number: 2 to 3 track widths (TI SCAA082A), 5 widths between pairs and 1.27 mm for clocks (Sierra Circuits).
+On the original copper of 12 demo boards, `video` has 206 net pairs that run in parallel for 10 mm or more with a gap below 2 track widths. The longest run is 284 mm.
+It also has 27 pairs that overlap for 5 mm or more on adjacent copper layers, up to 227 mm. This count includes buses, where a long run can be correct, and it does not look for a plane between the layers.
+
+**Do.**
+- For each pair of nets, report the total parallel length by layer, gap and height above the reference plane. Include arcs, diagonal tracks and the overlap on adjacent signal layers without a plane between them.
+- Let the user give up to four pairs of length and gap for a net class, as the `Max Parallel` rule of Allegro does.
+- Estimate the backward coupling from the gap and the height. Give the formula and its limits. Do not give a pass from an estimate without a stackup.
+- Let a plan file name aggressors, victims, groups that are permitted to run together, and a limit. Without limits, the report has a list and no verdict.
+- Do not count the two sides of a differential pair or two nets of one length group as an error by default.
+
+**Tests.** The fixture of item 142 (20 mm against 2 mm). Two tracks at each side of the gap limit, an overlap with and without a plane, a diagonal run, an arc and a differential pair. The sum does not depend on how a track is divided.
+
+**Done when.** The audit gives the list for the 29 boards, for the copper of the designer and for the routed copper. The estimate agrees with a field solution on three cross sections within a stated error.
+
+**Kill criterion.** Calculate 20 listed pairs with a field solver. If the order of the list does not agree with the order of the results, show lengths and gaps only, without an estimate.
+
+### 339. Add a cost for long parallel runs to the search
+
+**Status:** open
+
+**Why.** A report shows a long parallel run after the route is complete. A designer avoids it before.
+Clearance classes can keep two nets apart, but they do this for the full length and use routing space where a short run does no harm.
+
+**Do.**
+- Use the aggressor and victim names of item 338. Without names, change nothing.
+- Add a soft cost for a step next to a named aggressor, on the same layer and on an adjacent layer without a plane. Keep the cost below the cost of an open connection.
+- First try the present `--keep-away` soft penalty. Add new code only if the penalty cannot do this.
+
+**Tests.** Two nets with space use a larger gap, and two nets in a narrow channel still route. The routes are byte-identical without names and equal at one and four threads.
+
+**Done when.** On three boards with named clocks, the longest run above the limit is shorter, and no board loses a connection. Time, vias and length are filed.
+
+**Kill criterion.** If the cost loses a connection or makes the search more than 10% slower on boards that use it, keep the report only.
+
+### 340. Report the via stub from the actual layer heights
+
+**Status:** open
+
+**Why.** A via stub causes a reflection in a fast signal. TI and Sierra Circuits both ask for a back drill, a blind via or a layer change that leaves no stub.
+The ledger of item 142 found that `src/via_spans.cpp:293` uses a mean dielectric thickness, and that the limit gives no warning when the thickness is missing.
+
+**Do.**
+- Calculate each stub from the layer heights of the stackup, the used layers and the back drill with its depth tolerance.
+- Report the stub length, the quarter-wave frequency and the net. Without a stackup, report `unknown`.
+- Compare with a limit that the user gives for a net or a class. Do not supply a general limit.
+
+**Tests.** The fixtures of item 142. A stackup with one thick core, a stub on each side, a blind via and a back drill at each end of its tolerance.
+
+**Done when.** The report gives the ten longest stubs of each board with a stackup. The lengths agree with a hand calculation on two boards.
+
+### 341. Report fast signals near a plane edge and signals that cross a foreign region
+
+**Status:** open
+
+**Why.** TI, Sierra Circuits and Analog Devices ask for two things that no audit measures.
+The first is distance to the edge: a fast signal must not run at the edge of its reference plane or of the board. The present check finds a gap below the track, but not an edge beside it.
+The second is the area of the return current: on a common ground plane, a digital track must stay out of the analog area. HyperRoute infers the regions, and only the placer uses them.
+
+**Do.**
+- For each fast net, measure the distance from the track to the edge of the reference copper and to the board edge. Report the length below a limit in units of the height above the plane.
+- For each net, report the length inside a region of a different kind. Do not count a net that has a pin in that region.
+- Give the limit and its source for each finding. The guides give 3 track widths of plane on each side (Sierra Circuits).
+- Add no routing rule. A user can already write a KiCad rule area.
+
+**Tests.** A track at each side of the edge limit, a track beside a slot, a net with a pin in the analog region, a digital net that crosses it and a board without regions.
+
+**Done when.** The list for the 29 boards is filed, for the copper of the designer and for the routed copper. The text says that a crossing is a review point and not an error.
+
+**Kill criterion.** If the reviewer of ten findings finds that more than half come from a wrong region, keep the edge check and stop the region check until item 301 is done.
+
+### 342. Check the voltage and power rating of each passive part with a stated margin
+
+**Status:** open
+
+**Why.** Item 204 compares the pin voltage of an IC with its limits. Nothing compares a capacitor, a resistor or an inductor with the circuit.
+`PartThermalElectricalRecord` in `include/kr/part_data.hpp` has no field for the voltage rating of a capacitor.
+One designer asks for a rated voltage of two times the working voltage. Two others say that a ceramic capacitor loses capacitance under DC voltage, and more in a small package.
+
+**Do.**
+- Add the rated voltage and, when the source gives it, the capacitance at a DC voltage to the part data, with source and qualification.
+- Use the rail voltages that the plan file or the net analysis gives. Do not take a voltage from a net name without a note.
+- Report the voltage ratio of each capacitor, the power ratio of each resistor with a known current, and the current ratio of each inductor.
+- Make the margin configurable for each class. Call the factor of two an assumption, because the comments give no source.
+- An unknown rating or voltage gives `unknown` and not a pass.
+
+**Tests.** A part on each side of the margin, a part between two rails, a negative rail, an unfitted part, a missing rating and a part with a DC bias curve.
+
+**Done when.** The report works on the USB-C test board and on two demo boards with cached part data. The count of unknown parts is in the report.
+
+### 343. Report the impedance of each supply rail from the placed capacitors
+
+**Status:** open
+
+**Why.** The sources disagree on decoupling. TI and Sierra Circuits ask for several values in parallel. Two designers call this obsolete and ask for one large value in a small package. A third gives a case where the large part resonates alone.
+A calculation for the actual board answers the question better than a rule. HyperRoute knows the position of each capacitor, its tracks and vias, and the planes, but it gives no impedance.
+The AVX paper gives an inductance of 0.6 to 1.25 nH for the capacitor alone. Sierra Circuits gives 1.53 nH for one pair of vias, so the connection can matter more than the part.
+
+**Do.**
+- For each rail, build a model of the regulator, the capacitors, the inductance of their connections and the plane pair. Use the DC bias value of item 342 when it exists.
+- Report the impedance from 1 kHz to a stated upper frequency at each supply pin, with each resonance peak and its cause.
+- Compare with a target only if the user gives the voltage, the permitted ripple and the current step: target = voltage × ripple / step.
+- State the limits of the model: no package, no die, no plane modes above a stated frequency.
+
+**Tests.** One capacitor and two different capacitors against the closed form. The 0.1 µF values of the AVX paper. A longer track gives a larger impedance above the resonance.
+
+**Done when.** The model agrees with a SPICE run of the same network, and with one published measured board within a stated error. The report shows the result for one value and for three values on the USB-C test board.
+
+**Kill criterion.** If no published board with a full stackup and part list exists for the comparison, keep the output as a relative comparison between two placements and give no pass or fail.
+
+### 344. Check where separate ground nets join
+
+**Status:** open
+
+**Why.** Many designs join an analog, a power or a chassis ground to the main ground at one point, through a 0 Ω resistor, a ferrite part or a net tie. Other sources ask for one solid plane. The choice belongs to the designer.
+After the choice, a second join or a missing join is an error that an electrical check does not find, because each join is a legal part.
+
+**Do.**
+- Let a plan file name the ground nets, the permitted joins and the number of joins. Without it, list the joins and give no verdict.
+- Use the path search of item 203. A join is a net tie, a fitted part below a stated impedance, or a mounting hole that connects a shield.
+- Report a missing join, an extra join and the position of each join. Include each assembly variant.
+- For each signal between two ground nets, report the distance to the nearest join.
+
+**Tests.** One join, no join, two joins, an unfitted 0 Ω part, a net tie and a capacitor that must not count as a DC join.
+
+**Done when.** The check passes on one demo board with two ground nets and finds each of the four seeded faults.
+
+### 345. Check part heights against height limits
+
+**Status:** open
+
+**Why.** The placer and the audits use the outline of a part and not its height.
+The comments ask for a check that the board fits its case. The EMA guide keeps test points away from parts higher than 5.08 mm, and Sierra Circuits keeps tall parts out of the air flow to a hot BGA.
+Item 264 needs the part height for its distance rule, but no item supplies it.
+
+**Do.**
+- Read a height from a footprint field, the part data or the bounding box of the 3D model, in that order. Give the source of each value. A missing height gives `unknown`.
+- Let a plan file give areas with a maximum height on each side of the board. Report each part above the limit.
+- Use a limit as a hard constraint in the placer when the user asks for it.
+- Give the heights to item 264. Leave the full 3D collision check to a mechanical CAD tool.
+
+**Tests.** A part on each side of the limit, a part partly in an area, both board sides, a missing height and two sources that disagree.
+
+**Done when.** The check works on one demo board with 3D models and one height area. The report gives the share of parts with a known height for each demo board.
+
+**Kill criterion.** If fewer than half of the parts on the demo boards have a height from a model or a field, ship the plan file input only.
+
+### 346. Check each floorplan rule on any board and name each rule without a check
+
+**Status:** open
+
+**Why.** A floorplan rule can have no effect, and the command gives no message.
+We gave the USB-C test board an impossible rule: C1 within 0.01 mm of a pin of U1. `--place` returned `ok: true`.
+`src/placer.cpp:986` keeps a part rule only if one of its parts is at a movable edge connector. The final check does not see the other rules.
+The checks of item 102 for a hot loop, a chain order, a crystal, a radio and foreign parts have no command option.
+
+**Do.**
+- Call `evaluate_part_floorplan_rules()` for all part rules in `verify_placement_legality()`. Keep the connector rules in the search as they are.
+- Add `--check-floorplan FILE`, which reads a placed board and changes nothing. Report each rule with the measured value and the limit.
+- Add an optional `intent` object to the floorplan file for the fields of `PlacementIntent`.
+- Give each rule one state: `met`, `not_met` or `not_checked` with a reason.
+- Give the region inference the globs, sheets and groups of a block, not only its references.
+
+**Tests.** One fixture that passes and one that fails for each rule type, on a movable part, a fixed part and a connector. A block by glob, sheet, group or reference has the same members.
+
+**Done when.** The 0.01 mm rule gives `not_met` and a non-zero exit code. Each rule in the file has a state. Placement without a floorplan is byte-identical.
+Do this item before item 302. If item 302 adds the check first, keep only `--check-floorplan` here.
+
+### 347. Write the inferred blocks as a floorplan file that a user can edit
+
+**Status:** open
+
+**Why.** One designer advises a placement diagram before the layout starts. HyperRoute infers most of such a diagram, but it writes it in a report that it cannot read back.
+The inferred blocks agree with the labels on 74.2% of the parts, so a user must often correct one. Today this needs a full floorplan file written by hand.
+
+**Do.**
+- Add `--floorplan-out FILE`. Write the blocks, adjacency, keep-away and part rules with clear names.
+- Do not write a position or a box that comes from a movable part. Item 46 forbids this.
+- Give each block and rule a source: `user`, `kicad_group`, `sheet` or `inferred`. The placer does not use this field.
+- When the file comes back, do not infer a second block for a part that has one.
+
+**Tests.** Write, read and write again gives the same bytes. Input order changes nothing. Placement from the file is equal to placement from the inferred rules. Move one part to a different block: only its rules change.
+
+**Done when.** The round trip passes on the eight demo boards, and the user guide shows how to correct one block.
+
+**Kill criterion.** If the format cannot hold a rule without loss, name the rule and write no file. Never write a file that gives a different placement without a message.
+
+### 348. Use KiCad placement rule areas as block regions
+
+**Status:** open
+
+**Why.** A KiCad 10 user can draw an area and connect it to a sheet, a component class or a group. This is a native form of the placement diagram.
+`src/placement_io.cpp:1533` reads only the sheet name, and nothing uses it. The KiCad DRC does not report a part outside its area.
+The evidence for demand is small: 1 of 88 tracked boards has an active area.
+
+**Do.**
+- Read the three source types and the component classes of each footprint. A sheet includes its child sheets.
+- Do not treat an area that only forbids footprints as a placement area.
+- Make one block for each active area, with its polygon and its board side. A block in the floorplan file has priority.
+- Add `--rule-areas off|soft|hard`. Start with `soft`, because KiCad does not enforce the area and item 46 uses soft regions.
+- Report two areas with one source, an area without parts and an area that is too small.
+
+**Tests.** One fixture for each source type, a nested sheet, a polygon that is not a rectangle, an area on the bottom side, a disabled area and two areas with one source.
+
+**Done when.** HyperRoute and a KiCad 10.0.9 custom rule name the same outside parts on each fixture. Boards without an active area are byte-identical.
+
+**Kill criterion.** If `soft` loses connections on two or more boards, make `off` the default and record the result.
+
+### 349. Show pin groups and buses in the floorplan picture and report
+
+**Status:** open
+
+**Why.** Pin groups and buses are the main content of a placement diagram. The floorplan picture has blocks, but no pins and no lines (`src/floorplan_svg.cpp`).
+On 16 boards that people placed, 52% of 317 pin groups are on the side that faces the connected part. Chance gives 25%.
+
+**Do.**
+- Make pin groups from the signal nets that two parts share and from the bus clusters. Leave out power and ground.
+- For each group, report the part, the pins, the package side, the connected part, the angle, the crossings and an estimate of the bus width.
+- In the picture, draw a mark for each group and one line for each bus with its net count. Add an option that turns this layer off.
+
+**Tests.** A part with a bus on each side, at four angles and on both board sides. A group on all sides has no side. The option changes no placement.
+
+**Done when.** The report agrees with hand labels on one simple board and one dense board. If the picture is not readable, it shows the largest groups and says how many it hides.
+
+### 350. Try a crossing term and a pin-side term in the placement refiner
+
+**Status:** open
+
+**Why.** The refiner turns and exchanges parts by wirelength only. It counts bus crossings but uses the count only for the listed swaps of item 125.
+The Cypress paper reports a crossing cost of 0.27 of the first value for 5% more wirelength. It gives no routed result for this table, so this item is a trial.
+
+**Do.**
+- Add two optional costs to `refine_placement_impl()`: exact bus crossings, and the pin-side angle. Both have the weight 0 by default.
+- Select the weights on half of the boards and check them on the other half, with the method of item 300.
+- Route each candidate with `tools/placement_eval.py`. Compare legal placements only.
+
+**Tests.** The result is equal at one and four threads and for each input order. Weight 0 is byte-identical. A reversed bus gets fewer crossings without a new overlap.
+
+**Done when.** The table gives open connections, vias, length and new DRC violations for each board with three seeds, for no term, crossings only and both terms.
+
+**Kill criterion.** If the check half does not have fewer vias with an equal or better number of connections, keep both weights at 0 and record the table.
+
+### 351. List the KiCad custom rules that a native job did not apply
+
+**Status:** open
+
+**Why.** A user can write a rule in the `.kicad_dru` file that HyperRoute ignores, and no message says so.
+The plugin lists such rules. The native placement report and `--audit-board` do not. The 1 mm gap rule of item 332 was not named anywhere.
+`detect_unsupported_kicad_dru_constraints()` (`src/cross_format.cpp:416`) accepts a rule type when it knows the name, even if no code applies it. Only the cross-format report calls it.
+Nine KiCad 10 rule types occur in no source file, for example `via_count`, `hole_size` and `zone_connection`.
+
+**Do.**
+- Make one table with each KiCad 10 rule type and the stages that apply it: placement, routing, audit or none. Replace the list in `src/cross_format.cpp` with it.
+- For each rule in the file, report the stages that applied it and the stages that ignored it. Give the rule name and the line.
+- Include a rule whose condition uses an unsupported function, such as `hasComponentClass()`.
+- Write a warning in the placement report, the routing report and the audit. Add an option that stops the job.
+
+**Tests.** One rule of each type. A test that fails when the KiCad 10 manual has a type that the table does not have. A condition that cannot be read. A board without a rule file gives the same report as before.
+
+**Done when.** Each rule type of KiCad 10 gives one line in the report. The rule files of the demo boards have a warning for each rule that had no effect.
+
+### 352. Place a board where parts share a reference or have none
+
+**Status:** open
+
+**Why.** `--place` stops when two parts have the same reference, or when a part has no reference (`src/placer.cpp:3227` to `:3229`).
+On 23 December 2026, `--place all` and `--place missing` placed 0 parts on `watchy`, `orangecrab_ext_pll`, `ulx3s`, `glasgow_revC`, `microwave`, `esp_prog` and `One-Air-Max`. `--place all` also stopped on `tinytapeout-demo`.
+On most of these boards the parts are logos and other graphics without connected pads, such as `G***`, `REF**` and `POLY`.
+But `watchy` has two test points named `TP4` and two named `TP5`, and `tinytapeout-demo` has 130 parts named `STITCH1`, each with a connected pad.
+The terminal line gives only `ok=false, placed=0/0`. The reason is only in the JSON report.
+
+**Do.**
+- Identify a part by its footprint UUID in the placer and in the closed loop. Keep the reference as a label. `src/placement_io.cpp` can already move a part by its UUID.
+- If a file has no UUID, or two equal UUIDs, use the reference and the order in the file. State this in the report.
+- Check each map in `src/placer.cpp` and `src/place_route_loop.cpp` that has the reference as its key. One part must not replace the other without a message.
+- Apply a floorplan rule, a heat value or a current that names a shared reference to no part. Report the rule as ambiguous, and list the UUIDs. Permit the UUID in a floorplan file.
+- Do not move a part that has no connected pad because of this change, unless the user asks for it. Keep its area as an obstacle.
+- Print the reason for each stop in the terminal line.
+
+**Tests.** Two parts with one reference and different nets, two graphics without pads, an empty reference, a locked duplicate, a missing UUID and two equal UUIDs. A floorplan rule for a shared reference.
+The order of the parts in the file must not change the result, at one thread and at four threads.
+
+**Done when.** No board stops for this reason in either mode. Each moved part keeps its nets, pads and UUID after a KiCad 10.0.9 load.
+KiCad reports no new violation because of a part that was moved in place of its duplicate. Boards with unique references are byte-identical to `main`.
 
 ## 5. Findings for later stages, and left out on purpose
 

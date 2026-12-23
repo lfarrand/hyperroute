@@ -4,15 +4,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 327.
+- Items in the plan: 352.
 
-- Done: 198.
+- Done: 203.
 
-- Not done: 129.
+- Not done: 149.
 
-- In progress: 23.
+- In progress: 21.
 
-- Open: 106.
+- Open: 128.
 
 - Blocked: 0.
 
@@ -21,6 +21,32 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 **23 December 2026.** Item 326 is in progress. The KiCad readers now keep the cutouts of a zone, and the audits, the routing keepouts, the placement checks, the DSN export and the zone writer use them.
 The audit of the routed `glasgow_revC` goes from 2,202 false violations to 0. The SWIG-free path connects 807 of its 879 connections (102 before), and the path with `pcbnew` connects 813.
 The remaining difference comes from the round corners of pads in the SWIG-free DSN, not from the cutouts. It needs its own item.
+
+**23 December 2026.** A review of [design guides and designer advice](docs/research/pcb-design-advice-2026-12-23/NOTES.md) adds items 329 to 351 (Phase AT, waves 33 and 34).
+They cover fabrication limits, floorplan rules, placement at the pins, parallel runs and part ratings. Item 352 corrects a stop of `--place` on boards with a shared reference. No route or benchmark changed.
+
+**23 December 2026.** Phase AS adds item 328 (place each decoupling capacitor at its supply pin) in wave 32. Item 47 infers this rule, but the placer does not read it.
+
+**23 December 2026.** Item 203 has a routed test board with a real protection switch, the TI TPD6S300A ([folder](tests/fixtures/protection_switch/README.md)).
+HyperRoute routed all 72 connections, and KiCad 10.0.9 found no unconnected items and two silkscreen warnings.
+The check passes the correct assembly. It finds each of the two fitted bypass parts and an open CC1 line in the correct plug direction.
+The board is synthetic, and nobody manufactured it. The check itself did not change.
+
+**23 December 2026.** Item 207 is `done 2026-12-23`. [PR #430](https://github.com/lfarrand/hyperroute/pull/430) tests the search contract and closes it at its stop rule.
+KiCad 10.0.9 counted 6,711 (`index`) and 6,734 (`straight`) of 7,523 connections on the [29 boards](bench/sweeps/2026-12-23_item207-search-contract/README.md), against 6,745 on `main`, with no new DRC violation.
+The default search does not change. `--search-contract` stays as an option for tests.
+Items 214 and 215 are `done 2026-12-23` for the same reason, because they need the contract. Part 2 of item 211 is closed. Part 1 stays open and can start.
+
+**23 December 2026.** Item 210 is `done 2026-12-23`. [PR #437](https://github.com/lfarrand/hyperroute/pull/437) adds the Metal checks from Lee's MacBook Pro M5 Max.
+The forced variant `metal-shared` gives the same `.ses` bytes as the CPU on all 29 benchmark boards, and `--report` gives the device, the driver, the flags and the variant.
+The [record](bench/sweeps/2026-12-23_item210-metal-m5-max/README.md) makes no speed claim. Item 217 can now start. Default routing does not change.
+
+**23 December 2026.** `gcc-werror (13)` and `gcc-werror (14)` are now required checks on `main`. There are ten required checks.
+
+**22 December 2026.** [PR #324](https://github.com/lfarrand/hyperroute/pull/324) completes item 142.
+The [ledger](docs/AUDIT_COVERAGE.md) gives a fault case, a clean control, the report formats and a limit for each audit function, report field and finding code.
+A test compares it with the source and the user guide. A pull request that adds a finding code must also add its row.
+The minimum width of a surface pad has no check, because no dated process limit is available. No audit rule and no route changed.
 
 **23 December 2026.** Phase AR adds items 326 (read the cutouts of a KiCad zone) and 327 (use the KiCad default for via tenting in the SWIG-free path) in wave 31.
 
@@ -1110,7 +1136,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **137** Signed and attested distribution: KiCad PCM package, Windows signing, macOS notarisation, SBOM and provenance (in progress; follows 7, 20).
     <!-- 139 -->
     <!-- 142 -->
-    - **142** Coverage ledger for the round's signal-integrity, power and manufacturing checks (in progress).
     <!-- 144 -->
     - **144** Cross-machine route-identity matrix with a first-differing-stage report (in progress).
     <!-- 146 -->
@@ -1151,12 +1176,10 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 206 -->
     - **206** Count waves, searches and phase times on StudyPC for GPU work.
     <!-- 207 -->
-    - **207** Search contract: one path for each search, independent of the order of expansion.
     <!-- 208 -->
     - **208** Bound tests on the CPU for wave tables and exact distance tables (follows 206).
     <!-- 209 -->
     <!-- 210 -->
-    - **210** GPU capability probe, variant selection and provenance in the report (in progress).
     <!-- 211 -->
     - **211** Run the explanation of unrouted pads in the worker pool, then as a GPU batch (follows 207).
     <!-- 212 -->
@@ -1164,9 +1187,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 213 -->
     - **213** Wave tables on Metal shared memory and on HIP (follows 208, 209, 210).
     <!-- 214 -->
-    - **214** Parallel search for one long window on Metal and HIP (follows 206, 207, 209, 210).
     <!-- 215 -->
-    - **215** Pattern routes for pass 1 with a fixed tie rule (follows 207).
     <!-- 216 -->
     - **216** Hardware BVH filter for batch checks, and solver tiers for each vendor (follows 206, 210).
     <!-- 217 -->
@@ -1406,6 +1427,62 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 327 -->
     - **327** Use the KiCad default for via tenting in the SWIG-free path (follows 267).
 
+32. **Wave 32.** Phase AS, decoupling capacitors at the supply pin.
+    <!-- 328 -->
+    - **328** Place each decoupling capacitor at its supply pin.
+
+33. **Wave 33.** Phase AT, checks and placement rules from design advice.
+    <!-- 329 -->
+    - **329** Compare track width, spacing, via ring and edge distance with the fabrication profile.
+    <!-- 330 -->
+    - **330** Correct the JLCPCB profile values and use the profile that the report names.
+    <!-- 332 -->
+    - **332** Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option (follows 299).
+    <!-- 334 -->
+    - **334** Report ceramic capacitors that a board break or a screw can crack (follows 268).
+    <!-- 335 -->
+    - **335** Give the inferred distances between regions a source and an option.
+    <!-- 337 -->
+    - **337** Place reference designators so that a person can read them after assembly.
+    <!-- 338 -->
+    - **338** Report long parallel runs between nets on the same layer and on adjacent layers (follows 142).
+    <!-- 340 -->
+    - **340** Report the via stub from the actual layer heights (follows 142).
+    <!-- 341 -->
+    - **341** Report fast signals near a plane edge and signals that cross a foreign region.
+    <!-- 342 -->
+    - **342** Check the voltage and power rating of each passive part with a stated margin (follows 204).
+    <!-- 344 -->
+    - **344** Check where separate ground nets join (follows 203).
+    <!-- 346 -->
+    - **346** Check each floorplan rule on any board and name each rule without a check.
+    <!-- 349 -->
+    - **349** Show pin groups and buses in the floorplan picture and report.
+    <!-- 351 -->
+    - **351** List the KiCad custom rules that a native job did not apply.
+    <!-- 352 -->
+    - **352** Place a board where parts share a reference or have none.
+
+34. **Wave 34.** Phase AT, items that need the first group.
+    <!-- 331 -->
+    - **331** Select the fabrication limits from copper weight, mask color and margin level (follows 263, 329, 330).
+    <!-- 333 -->
+    - **333** Check the gap between package types against a named assembler profile (follows 263, 332).
+    <!-- 336 -->
+    - **336** Place crystals, protection parts and termination resistors at the pins that they serve (follows 328).
+    <!-- 339 -->
+    - **339** Add a cost for long parallel runs to the search (follows 338).
+    <!-- 343 -->
+    - **343** Report the impedance of each supply rail from the placed capacitors (follows 205, 328, 342).
+    <!-- 345 -->
+    - **345** Check part heights against height limits (follows 264).
+    <!-- 347 -->
+    - **347** Write the inferred blocks as a floorplan file that a user can edit (follows 346).
+    <!-- 348 -->
+    - **348** Use KiCad placement rule areas as block regions (follows 346).
+    <!-- 350 -->
+    - **350** Try a crossing term and a pin-side term in the placement refiner (follows 300, 349).
+
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
 - **7** Plugin on the IPC API, with incremental modes (in progress).
@@ -1451,7 +1528,7 @@ KiCad counts 2,805 of 2,835 connections in `pc/0036`. Five of the eight demos ar
   - **Phase X (`177, 179`).** Items 177 and 179 can use the private boards. They still need independent reference data.
   - **Scoped GPU ports (202).** Apple Metal, NVIDIA CUDA and Intel Level Zero need kernels that pass the StudyPC checks.
   - **Phase AB (203).** Items 204 and 205 are done. The protection switch check can start independently.
-  - **Phase AC (206 to 217), wave 16.** GPU work for each vendor. Items 206, 207, 209 and 210 can start now and need no GPU.
+  - **Phase AC (206 to 217), wave 16.** GPU work for each vendor. Items 206, part 1 of item 211 and item 217 can start now. Items 209 and 210 are done. Items 207, 214 and 215 and part 2 of item 211 are closed.
   - **Phase AD (218 to 226), wave 17.** Merge the open pull requests, stop the document conflicts and release v0.3.
   - **Phase AE (227 to 237), wave 18.** Find what the model lacks for each open connection. Complete the large boards.
   - **Phase AL (290 to 298), wave 19.** Measure and remove the costs that the large boards and the native board path show.

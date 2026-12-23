@@ -73,13 +73,13 @@ is in [STATUS.md](STATUS.md), not here.
   the stored hashes (the failure prints the new ones) in the same pull request.
 - **Router tests** use `copper_connected()` from `tests/route_checks.hpp` as well as the verifier:
   the verifier checks clearance only.
-- **Eight checks are required on `main`**: the three `build-test` jobs, `coverage`, both
-  `sanitizers` jobs, `kicad-roundtrip` and `fuzz`. The branch must be up to date with `main`,
+- **Ten checks are required on `main`**: the three `build-test` jobs, both `gcc-werror` jobs,
+  `coverage`, both `sanitizers` jobs, `kicad-roundtrip` and `fuzz`. The branch must be up to date with `main`,
   history is linear (squash merge), and every review conversation must be resolved.
   `tests/python/test_briefs.py` fails if this sentence and the jobs of `ci.yml` disagree. It
   cannot see the branch's protection itself: when a check is added or dropped there, change this
   sentence in the same pull request.
-- **The `gcc-werror` jobs** are not required. They build the library, the program, the tests and
+- **The `gcc-werror` jobs** (required since 2026-12-23) build the library, the program, the tests and
   the fuzz harnesses with GCC 13 and GCC 14 at `-O3`, with each warning an error, and run the golden
   sessions. Correct a warning at its cause. Do not disable it for a whole file.
 - **The `fuzz` job** (required since 2026-11-19) builds the
