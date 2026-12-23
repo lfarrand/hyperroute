@@ -6,13 +6,13 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 352.
 
-- Done: 204.
+- Done: 206.
 
-- Not done: 148.
+- Not done: 146.
 
-- In progress: 20.
+- In progress: 21.
 
-- Open: 128.
+- Open: 125.
 
 - Blocked: 0.
 
@@ -20,6 +20,22 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 **23 December 2026.** Item 328 is `done 2026-12-23`. The new option `--place-decoupling on` places each decoupling capacitor at one supply pin and reports the pin, the distance and the limit.
 The option is off by default. On the [eight demo boards](bench/sweeps/2026-12-23_item328-decoupling-placement/README.md) it reduces most decoupling distances, but four boards lose connections in one or more trials.
+
+**23 December 2026.** Item 326 is in progress. The KiCad readers now keep the cutouts of a zone, and the audits, the routing keepouts, the placement checks, the DSN export and the zone writer use them.
+The audit of the routed `glasgow_revC` goes from 2,202 false violations to 0. The SWIG-free path connects 807 of its 879 connections (102 before), and the path with `pcbnew` connects 813.
+The remaining difference comes from the round corners of pads in the SWIG-free DSN, not from the cutouts. It needs its own item.
+
+**23 December 2026.** [PR #442](https://github.com/lfarrand/hyperroute/pull/442) explains the connections that `--search-contract straight` loses ([record](bench/sweeps/2026-12-23_item207-straight-loss/README.md)).
+The loss of 11 is inside the variation of the tie order, but the budgets cause a true loss on two boards.
+A path now has a charge by its length. With this charge, KiCad 10.0.9 counted 6,788 of 7,523 connections on the 29 boards, against 6,745 on `main`, with no new DRC violation.
+The search expands 2.1 times the cells of `main`, and one large board loses 1 connection.
+Item 207 stays `done 2026-12-23`, and its bar does not change. The default search does not change.
+
+**23 December 2026.** Item 330 corrects the JLCPCB limits of the fabrication audit. The report now names the profile that the audit used.
+On the 29 boards, the `jlcpcb_*` profiles rejected 245 vias and now reject none. The audit reports 27 more small rings on `complex_hierarchy`. No verdict changed, and default routing did not change.
+
+**23 December 2026.** Item 346 is done. `--check-floorplan FILE` measures each rule of a floorplan file on a placed board, and `--place` reports the same check.
+A hard rule that is not met now gives exit code 3. Before, a part rule away from an edge connector had no effect and gave no message. Placement and routing did not change.
 
 **23 December 2026.** A review of [design guides and designer advice](docs/research/pcb-design-advice-2026-12-23/NOTES.md) adds items 329 to 351 (Phase AT, waves 33 and 34).
 They cover fabrication limits, floorplan rules, placement at the pins, parallel runs and part ratings. Item 352 corrects a stop of `--place` on boards with a shared reference. No route or benchmark changed.
@@ -1422,7 +1438,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 31. **Wave 31.** Phase AR, KiCad zone cutouts and default via tenting.
     <!-- 326 -->
-    - **326** Read the cutouts of a KiCad zone.
+    - **326** Read the cutouts of a KiCad zone (in progress).
     <!-- 327 -->
     - **327** Use the KiCad default for via tenting in the SWIG-free path (follows 267).
 
@@ -1433,7 +1449,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 329 -->
     - **329** Compare track width, spacing, via ring and edge distance with the fabrication profile.
     <!-- 330 -->
-    - **330** Correct the JLCPCB profile values and use the profile that the report names.
     <!-- 332 -->
     - **332** Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option (follows 299).
     <!-- 334 -->
@@ -1453,7 +1468,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 344 -->
     - **344** Check where separate ground nets join (follows 203).
     <!-- 346 -->
-    - **346** Check each floorplan rule on any board and name each rule without a check.
     <!-- 349 -->
     - **349** Show pin groups and buses in the floorplan picture and report.
     <!-- 351 -->

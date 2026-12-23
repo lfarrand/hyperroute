@@ -569,7 +569,8 @@ with `--reuse-layout`.
 
 A `part_rules` entry can specify `board_edge`. The values `east`, `north`, `west`
 and `south` select the right, top, left and bottom edges, respectively.
-The placer checks the edge margin, fixed point and attachment distance for an edge connector.
+The placer uses the edge margin, fixed point and attachment distance to place an edge connector.
+It does not move other parts to obey a part rule, but it [checks all part rules](#check-each-floorplan-rule-on-a-placed-board) on the new board.
 If both arrays specify an edge, use the same edge in both arrays.
 
 Without a specified edge, the placer selects the edge nearest the center of the first
@@ -617,8 +618,8 @@ hyperroute --pcb-in board.kicad_pcb --floorplan-svg board.svg --report regions.j
 ```
 
 This command reads the input positions. It does not move parts or route the board.
-Add `--floorplan FILE` to supply named blocks and fences. Use explicit references for
-region hints. The preview does not check whether a fence is feasible.
+Add `--floorplan FILE` to supply named blocks and fences. A block can select its parts by
+reference, glob, sheet name or group name. The preview does not check whether a fence is feasible.
 Use separate paths for the input, the SVG and the optional JSON report.
 
 Match the numbers to the domain legend. A shaded box shows the extent of a block.
@@ -673,6 +674,92 @@ closed loop writes it for each round. `capacitors` gives the pin, `distance_mm`,
 If `met` is false, `reason` tells you why. `skipped` gives each capacitor without a pin and the reason.
 `pins_without_capacitor` gives each supply pin that has no capacitor.
 If `released` is true, the board had no legal placement with this rule, and the placer placed the parts without it.
+
+### Check each floorplan rule on a placed board
+
+```bash
+hyperroute --pcb-in placed.kicad_pcb --check-floorplan rules.json --report check.json
+```
+
+This command measures each rule of the file on the board. It moves no part and writes no board.
+You can use a board from KiCad or from another tool. A locked part gets the same check as a movable part.
+Without `--report`, the JSON goes to standard output. Standard error names each rule that is not met or
+not checked. Use only `--pcb-in` and `--report` with this option.
+
+Each rule has one state.
+
+| State | Meaning |
+|-------|---------|
+| `met` | The measured value obeys the limit. |
+| `not_met` | The measured value does not obey the limit. `parts` names the parts. |
+| `not_checked` | There is no result. `reason` gives the cause, for example an unknown part, a reference that two parts share, or a glob that selects no part. |
+
+The command returns the first exit code that applies.
+
+| Exit code | Cause |
+|-----------|-------|
+| 3 | A hard rule is `not_met`. |
+| 2 | A hard rule is `not_checked`. |
+| 0 | All hard rules are `met`. A soft rule does not change the exit code. |
+
+`--place`, `--floorplan` and `--reuse-layout` make the same check on the new board. The report has the
+result in `floorplan_rules`. If a hard rule is `not_met`, the command writes the board and returns exit
+code 3. If a hard rule is `not_checked`, it gives a message and keeps its exit code.
+In the JSON, `floorplan_rules.ok` is `true` only if all hard rules are `met`. It is `false` if a hard rule is
+`not_met` or `not_checked`. The `ok` field at the top of the `--place-only` report gives the result of the
+run, so a `not_checked` rule does not change it.
+The check does not include the blocks that HyperRoute infers. `legality` in the report of `--place-only`
+tells you if the placement is legal. A legal placement can break a rule.
+
+| Rule in the file | `check` | Measured value and limit | Hard |
+|------------------|---------|--------------------------|------|
+| `part_rules[].fixed_point_mm` | `fixed_point` | Distance from the part origin to the point, 0.05 mm maximum. | Yes |
+| `part_rules[].board_edge` | `board_edge` | Distance from the courtyard to that side of the board bounds, `edge_margin_mm` maximum. | Yes |
+| `part_rules[].max_distance_mm` | `max_distance` | Smallest distance from the part to its anchor. On the part, the check uses the origin and the centers of all pads. The anchor is the center of the nearest pad that `attach_to_pin` names. Without `attach_to_pin`, it is the origin of `attach_to_part`. | Yes |
+| `connectors[].edge` | `connector_edge` | Distance from the connector to the outline on the named side. The limit is 2 mm, or the copper-to-edge distance plus 0.25 mm if that is larger. | Yes |
+| `connectors[].angle_deg` | `connector_angle` | Difference from the angle. | Yes |
+| `blocks[]` | `members` | Number of parts that the block selects, 1 minimum. | Yes |
+| `blocks[].hard_fence_um` | `hard_fence` | Largest distance that the courtyard of a member is outside the fence. | Yes |
+| `blocks[].hard_fence_exclusive` | `hard_fence_exclusive` | Largest depth of a different part in the fence. | Yes |
+| `blocks[].target_box_um` | `target_box` | Largest distance from a member origin to the box. | No |
+| `blocks[].preferred_side` | `preferred_side` | Number of members on the other side. | No |
+| `keep_away[]` | `keep_away` | Smallest distance between the courtyards. | If `hard` is `true` |
+| `adjacency[]` | `adjacency` | Distance between the mean positions of the two blocks, `max_distance_um` maximum. | No |
+| `channel_arrays[]` | `channel_position`, `channel_angle`, `channel_side` | Largest error against the slots, measured from the first slot. | If `mode` is `hard` |
+| `channel_arrays[].origin_um` | `channel_origin` | Distance from the first slot to the origin. | No |
+| `intent` | See the next table. | See the next table. | Yes |
+
+A rule without a limit is `not_checked` and is not hard. Examples are an `adjacency` rule without
+`max_distance_um` and the connector edge `none`. Weights are not rules, so they have no state.
+
+Lengths in a floorplan file use a Y axis that points up. KiCad uses a Y axis that points down.
+Thus the KiCad position (10 mm, 20 mm) is `"fixed_point_mm": [10, -20]`.
+
+Use the optional `intent` object to state limits that the placer does not use as a force.
+
+```json
+{
+  "schema_version": 1,
+  "part_rules": [{"ref": "C1", "attach_to_pin": "U1.4", "max_distance_mm": 2.5}],
+  "intent": {
+    "hot_loops": [{"name": "buck", "max_area_mm2": 20, "contacts": [
+      {"ref": "C1", "net": "VIN"}, {"ref": "U1", "net": "VIN"}, {"ref": "U1", "net": "GND"}, {"ref": "C1", "net": "GND"}]}],
+    "chains": [{"name": "input", "refs": ["J1", "F1", "D1", "U1"], "max_detour_ratio": 1.3}],
+    "crystal_min_edge_mm": {"Y1": 3},
+    "radio_max_edge_mm": {"U2": 5},
+    "blocks": [{"name": "analog", "refs": ["U3", "R1", "R2"], "foreign_refs": ["U1", "L1"]}]
+  }
+}
+```
+
+| `intent` field | `check` | Measured value and limit |
+|----------------|---------|--------------------------|
+| `hot_loops[]` | `hot_loop_area` | Area of the polygon through the pads, in the order of `contacts`. |
+| `chains[].refs` | `chain_order` | Number of steps that go back toward the source, 0 maximum. |
+| `chains[].max_detour_ratio` | `chain_detour` | Length of the path through the parts divided by the direct distance. |
+| `crystal_min_edge_mm` | `crystal_edge` | Distance from the crystal to the board edge, a minimum. |
+| `radio_max_edge_mm` | `radio_edge` | Distance from the radio part to the board edge, a maximum. |
+| `blocks[]` | `foreign_block_intrusion` | Depth of a foreign part in the area between the block members, 0 maximum. |
 
 ### Compare two board revisions
 
@@ -817,6 +904,40 @@ The JSON report gives the status in `profile.via_protection`, and the HTML repor
 Plan item 263 adds dated sources for these lists.
 
 All the lists are references. Confirm the via process with the supplier before you order.
+
+### Know the limits of the fabrication profiles
+
+Without `--fab-profile`, the audit of a board selects the profile from the number of copper layers.
+Boards with 2, 4 and 6 layers use the `jlcpcb_*` profile for that count. A board with 1 layer or no layer list counts as 2 layers.
+All other counts use `2026-standard-multilayer`.
+The audit uses `jlcpcb_8l_hdi` only if you give its name, because its track and spacing limits are less strict.
+A Gerber check uses `2026-standard-multilayer`. The report gives the name and the limits of the profile that the audit used.
+
+The `jlcpcb_*` and `2026-standard-*` limits are from the [JLCPCB capability page](https://jlcpcb.com/capabilities/pcb-capabilities), read on 23 December 2026.
+The page shows no date. The limits apply to a rigid FR-4 board with 1 oz copper. All values are minimums in mm.
+
+| Limit | 1 or 2 layers | 3 or more layers | Condition on the page |
+|---|---:|---:|---|
+| Track width and copper spacing | 0.10 | 0.09 | 1 oz copper. The page permits 3 mil (0.076 mm) in a BGA fan-out only. |
+| Via drill and via pad | 0.15 and 0.25 | 0.15 and 0.25 | A drill of 0.10 mm needs a board of 1 mm or less with an ENIG or OSP finish. The profiles do not use it. |
+| Component hole ring | 0.18 | 0.15 | 1 oz copper. The page recommends 0.25 mm and 0.20 mm. |
+| Component hole to copper, outer and inner layer | 0.28 and 0.30 | 0.28 and 0.30 | The page recommends 0.35 mm to a track. |
+| Unplated hole to copper | 0.20 | 0.20 | None |
+| Component hole to hole | 0.45 | 0.45 | None |
+| Via hole to via hole, and via hole to copper | 0.20 | 0.20 | None |
+
+A via costs more with a drill of 0.15 mm or less. A drill of 0.2 mm or 0.25 mm costs more with a pad below 0.45 mm.
+The report shows this as `small_via_surcharge`, not as an error.
+The JLCPCB page on [extra charges](https://jlcpcb.com/help/article/In-what-cases-will-there-be-charged-extra) (updated 10 November 2026) differs. It says that each hole below 0.3 mm costs more. Confirm the price with the supplier.
+
+These values are **not confirmed**:
+
+- `jlcpcb_8l_hdi` keeps 0.075 mm for track and spacing. The capability page gives 0.09 mm for a multilayer board.
+  For an HDI board, that page and the [HDI page](https://jlcpcb.com/help/article/hdi-pcb-capabilities-faq) give 3 mil (0.076 mm).
+- For a 1-layer board, the page gives the track limit in this table, but it gives no ring limit. It also gives a minimum drill of 0.3 mm, which the profiles do not have.
+- `oshpark_2l` and `oshpark_4l` have OSH Park values only for track, spacing, via drill and via pad. The other limits are not OSH Park values.
+
+The profiles do not change with copper weight, mask color or board thickness. The board audit reports the track and spacing limits, but it does not check them.
 
 ### Check manual copper and remove copper in a box
 
@@ -1416,13 +1537,13 @@ the report), without changing any route. `--pin-order` selects the pad chaining 
 (`prim`, `farthest`, or `dsn`; default `prim`).
 
 `--search-contract index` and `--search-contract straight` are for tests of the search (plan item 207).
-**Do not use them to route a board: they route fewer connections.** On the 29 benchmark boards,
-KiCad 10.0.9 counted 6,711 connections with `index` and 6,734 with `straight`, of 7,523.
-Without the option it counted 6,745. The
-[record](../bench/sweeps/2026-12-23_item207-search-contract/README.md) gives the result of each board.
+**Do not use them to route a board: some boards lose connections, and the search does about two times
+the work.** On the 29 benchmark boards, KiCad 10.0.9 counted 6,750 connections with `index` and 6,788
+with `straight`, of 7,523. Without the option it counted 6,745. The
+[record](../bench/sweeps/2026-12-23_item207-straight-loss/README.md) gives the result of each board.
 With a rule, the path of each search is the path of least integer cost. It does not depend on the
 order in which the search expands cells. The default is `off`.
-In the report, `expansions` is then a charge that follows from the cost of each path.
+In the report, `expansions` is then a charge that follows from the length of each path.
 `work.contract_nodes` gives the number of expanded cells.
 
 ## Custom design rules
@@ -2302,7 +2423,7 @@ or `status` field is an explanation and has no row.
 | `solder-heat-near` | A small surface mount part is too close to a pad with a large thermal mass. | Distance between the pad edges against the limit. | Move the small part away from the large pad. |
 | `hole-covered` | A module covers a mounting hole. This is an assembly note and not a failure. | Module courtyard or body against the hole and its margin. | Install the screw before the module, or move the module. |
 | `hole-head-clear` | Copper or a via is in the area of a screw head. | Distance from the hole centre to the edge of the copper against the screw head clearance. | Move the copper or the via, or use a smaller screw head. |
-| `floorplan` | The parts of a floorplan block cannot obey its constraints. | Result of the floorplan check before the first round. | Correct the block that the report names. |
+| `floorplan` | The parts of a floorplan block cannot obey its constraints, or the last placement breaks a hard rule. | Result of the floorplan check before the first round and of the rule check after the last round. | Correct the block or the rule that the report names, or move the part. |
 | `placement_legality` | The placement violates a rule. | Placement checks of the placer and of the KiCad board. | Correct the part or the constraint that the detail gives. |
 | `unrouted_connection` | One or more connections are open after the last round. | Number of open connections. | Examine the open connections, then change the placement or permit more rounds. |
 | `drc_violation` | The routed copper violates a clearance rule. | Number of violations from the exact clearance check. | Find the violations with KiCad DRC and correct the copper or the rule. |

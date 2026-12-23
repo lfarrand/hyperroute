@@ -23,6 +23,9 @@ The default search does not change.
 The cause of the loss was not examined. The contract changes the order of equal paths, the limits and the budgets
 at the same time. This comparison does not separate them.
 
+Later result, 23 December 2026: [the record of the lost connections](../2026-12-23_item207-straight-loss/README.md)
+separates them. The budgets cause the true part of the loss.
+
 ## Cost of the default search
 
 With the option off, the head of this pull request executes 0.07% to 0.25% more instructions than `main`.

@@ -1121,23 +1121,14 @@ struct ClearanceContext {
                     if (!forbids("copperpour") && !forbids("tracks") && !forbids("pads")) continue;
                     auto zlayers = expand_zone_copper_layers(pcb, *znode);
                     if (zlayers.empty()) continue;
-                    const auto* poly = znode->find("polygon");
-                    const auto* pts_node = poly ? poly->find("pts") : nullptr;
-                    if (!pts_node) continue;
-                    std::vector<Vec2> pts;
-                    for (std::size_t k = 1; k < pts_node->size(); ++k) {
-                        const auto& pt = pts_node->items[k];
-                        if (pt.is_list && pt.head() == "xy" && pt.size() >= 3) {
-                            pts.push_back({pt.number_at(1) * 1000.0, pt.number_at(2) * 1000.0});
-                        }
-                    }
-                    if (pts.size() >= 3) {
+                    auto rings = read_zone_rings(*znode);
+                    if (rings.outline_um.size() >= 3) {
                         std::string zname = fp.reference;
                         if (const auto* nm = znode->find("name"); nm && nm->size() >= 2 && !nm->items[1].is_list &&
                             !nm->items[1].atom.empty()) {
                             zname = nm->items[1].atom;
                         }
-                        Shape ksh = Shape::polygon(std::move(pts));
+                        Shape ksh = Shape::polygon(std::move(rings.outline_um), rings.cutouts_um);
                         Box kbb = ksh.bbox();
                         footprint_keepouts.push_back({std::move(zname), std::move(zlayers), std::move(ksh), kbb});
                     }
@@ -1181,7 +1172,7 @@ struct ClearanceContext {
                     existing_teardrops.push_back({fp.layer, z.net_name, fp.bbox_um, std::move(sh)});
                 }
             } else if (z.outline_um.size() >= 3 && !z.layers.empty()) {
-                Shape sh = Shape::polygon(z.outline_um);
+                Shape sh = z.area();
                 Box bb = sh.bbox();
                 for (const auto& l : z.layers) {
                     existing_teardrops.push_back({l, z.net_name, bb, sh});
@@ -1375,7 +1366,7 @@ struct ClearanceContext {
             const bool on_layer = std::find(z.layers.begin(), z.layers.end(), layer) != z.layers.end();
             if (z.is_keepout) {
                 if (!on_layer || z.outline_um.size() < 3) continue;
-                const Shape ksh = Shape::polygon(z.outline_um);
+                const Shape ksh = z.area();
                 const double req = base_clr + opt.clearance_margin_um;
                 if (boxes_within(pbox, ksh.bbox(), req)) {
                     const double d = dist_shape_shape(poly, ksh);

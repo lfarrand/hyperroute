@@ -37,6 +37,7 @@
 #include "kr/diff_pair_tuner.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/gerber_reader.hpp"
+#include "kr/floorplan_check.hpp"
 #include "kr/input_referee.hpp"
 #include "kr/thermal_dc.hpp"
 #include "dc_cases.hpp"
@@ -116,6 +117,7 @@ Usage:
   hyperroute --pcb-in after.kicad_pcb --verify-against-input before.kicad_pcb [--eco-in eco.json]
              [--report out.json]
   hyperroute --pcb-in board.kicad_pcb --floorplan-svg out.svg [--floorplan fp.json] [--report regions.json]
+  hyperroute --pcb-in board.kicad_pcb --check-floorplan fp.json [--report out.json]
   hyperroute --pcb-in board.kicad_pcb --place missing|all [--place-only]
              [--place-weights inferred|uniform] [--place-decoupling on|off] [--place-seed N]
              [--floorplan fp.json] [--place-rounds N] [--bypass-loops loops.json]
@@ -230,6 +232,7 @@ Options:
                          clearances, surcharges, width-eroded Gerber connectivity, critical/advisory
                          DRC splits, and report provenance (2026-standard-multilayer,
                          2026-standard-2layer, jlcpcb_2l_standard, jlcpcb_4l_standard, etc.).
+                         Default for a board: the standard profile for its copper layer count.
                          A routing run then puts no via in a pad unless the profile offers filled
                          and capped vias (IPC-4761 type VII) and new vias of the board have that type
   --layer-cost SPEC      per-layer routing cost multiplier LAYER:MULT (repeatable, finite > 0,
@@ -272,12 +275,13 @@ Options:
   --parallel-astar       plan item 77: opt-in single-CCD sharded-ownership deterministic parallel
                          A* for slow solo default-class searches (> 100,000 expansions; default
                          off; byte-identical across any --threads count)
-  --search-contract RULE for tests only (plan item 207): it routes fewer connections. On the 29
-                         benchmark boards, KiCad counts 6711 (index) or 6734 (straight) of 7523
-                         connections, against 6745 without it. The path of a search is the path
-                         of least integer cost, for each order of expansion. RULE decides
-                         between equal costs: index (smaller cell index), straight (no bend, then
-                         index) or off (default). Limits on expansions become limits on cost.
+  --search-contract RULE for tests only (plan item 207): it does about two times the search work,
+                         and some boards lose connections. On the 29 benchmark boards, KiCad counts
+                         6750 (index) or 6788 (straight) of 7523 connections, against 6745 without
+                         it. The path of a search is the path of least integer cost, for each
+                         order of expansion. RULE decides between equal costs: index (smaller cell
+                         index), straight (no bend, then index) or off (default). Limits on
+                         expansions become limits on cost.
                          --parallel-astar and --astar-weight then do nothing
   --rnd-decompose        plan item 81: opt-in fixed-tree Region-Based Net Decomposition. A board
                          of 500 or more routable nets with 16 or more connections across a region
@@ -374,7 +378,10 @@ Options:
   --reuse-layout FILE    place unlocked parts of --pcb-in from a reference board without routing
   --reuse-variant MODE   keep legal poses (default), pull toward them, or ignore the reference
   --floorplan-svg FILE   draw input poses and regions. Without --place, stop before placement.
-  --floorplan FILE       JSON floorplan for --reuse-layout or --place (default mode missing)
+  --floorplan FILE       JSON floorplan for --reuse-layout or --place (default mode missing).
+                         Exit code 3 also shows that the new board breaks a hard rule of the file.
+  --check-floorplan FILE measure each rule of a JSON floorplan on --pcb-in and write no board.
+                         Exit code 3: a hard rule is not met. 2: a hard rule has no result.
   --place-rounds N       max closed-loop place-route-verify correction rounds (1..20, default 4)
   --place-report FILE    write the placement report or the layout reuse delta as JSON
   --place-only           run placement and legality checks without routing or thermal solve
@@ -2539,6 +2546,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool no_verify_against_input = false;
     std::string floorplan_file, place_report_path, floorplan_svg, bypass_loops_file;
     std::string_view preview_conflict;
+    std::string check_floorplan_file;
+    std::string_view check_floorplan_conflict;
     std::string reuse_file;
     std::string_view reuse_conflict, reuse_duplicate, reuse_missing_path;
     std::optional<ReuseVariant> reuse_variant;
@@ -2567,8 +2576,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     double max_drill_mm = 6.3;
     double max_drill_aspect = FabDrillAuditOptions{}.max_aspect_ratio;
     double min_inside_radius_um = kDefaultMinInsideRadiusUm;
-    FabCapabilityProfile fab_profile = standard_multilayer_fab_profile_2026();
-    std::string fab_profile_name;
+    std::optional<FabCapabilityProfile> fab_profile;  // empty: the layer count of the board selects it
     std::optional<double> transition_limit_um;
     std::optional<double> solder_heat_near_mm;
     std::optional<double> hole_head_clear_mm;
@@ -2624,6 +2632,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         // Record option names here so a path or a channel name cannot act as a switch.
         if (a != "--input" && a != "--plan" && a != "--report" && a != "--inspect-channel")
             channel_conflict = a;
+        if (a != "--check-floorplan" && a != "--pcb-in" && a != "--report") check_floorplan_conflict = a;
         if (a != "--floorplan-svg" && a != "--pcb-in" && a != "--floorplan" && a != "--report" &&
             a != "--currents-file" && a != "--net-current" && a != "--temp-rise-c" &&
             a != "--threads" && a != "--place" && a != "--place-only" &&
@@ -2837,6 +2846,15 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             inspect_channel_spec = args[++i];
+            continue;
+        }
+        if (a == "--check-floorplan") {
+            if (!check_floorplan_file.empty() || ++i >= args.size() || args[i].empty() ||
+                args[i].starts_with('-')) {
+                err << "error: specify --check-floorplan once with a file path\n";
+                return kExitUsage;
+            }
+            check_floorplan_file = args[i];
             continue;
         }
         if (a == "--floorplan-svg") {
@@ -3215,42 +3233,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             const std::string pname = args[++i];
-            if (const auto parsed_profile = lookup_fab_capability_profile(pname)) {
-                fab_profile = *parsed_profile;
-                fab_profile_name = parsed_profile->id;
-            } else {
-                const FabProfileSelectionResult probe_sel = select_fab_profile_for_layers(2, pname);
-                if (probe_sel.code == "dru.fab_profile_unknown") {
-                    err << "error: unknown --fab-profile '" << pname
-                        << "' (expected 2026-standard-multilayer, 2026-standard-2layer, or a built-in layer profile such as jlcpcb_2l_standard)\n";
-                    return kExitUsage;
-                }
-                fab_profile_name = pname;
-                for (const auto& bp : builtin_fab_profiles()) {
-                    bool eq = (bp.name.size() == pname.size());
-                    for (std::size_t ci = 0; eq && ci < pname.size(); ++ci) {
-                        const char ca = (bp.name[ci] >= 'A' && bp.name[ci] <= 'Z')
-                                            ? static_cast<char>(bp.name[ci] - 'A' + 'a')
-                                            : bp.name[ci];
-                        const char cb = (pname[ci] >= 'A' && pname[ci] <= 'Z')
-                                            ? static_cast<char>(pname[ci] - 'A' + 'a')
-                                            : pname[ci];
-                        if (ca != cb) eq = false;
-                    }
-                    if (eq) {
-                        fab_profile = (bp.expected_copper_layers <= 2)
-                                          ? standard_2layer_fab_profile_2026()
-                                          : standard_multilayer_fab_profile_2026();
-                        fab_profile.id = bp.name;
-                        fab_profile.min_track_width_um = bp.floor.min_track_width_um;
-                        fab_profile.min_copper_spacing_um = bp.floor.min_clearance_um;
-                        fab_profile.min_via_drill_um = bp.floor.min_via_drill_um;
-                        fab_profile.min_via_pad_um = bp.floor.min_via_diameter_um;
-                        set_supplier_via_protection(fab_profile);
-                        fab_profile_name = bp.name;
-                        break;
-                    }
-                }
+            fab_profile = lookup_fab_capability_profile(pname);
+            if (!fab_profile) {
+                err << "error: unknown --fab-profile '" << pname
+                    << "' (expected 2026-standard-multilayer, 2026-standard-2layer, or a built-in layer profile such as jlcpcb_2l_standard)\n";
+                return kExitUsage;
             }
             continue;
         }
@@ -4094,6 +4081,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return kExitUsage;
         }
     }
+    if (!check_floorplan_file.empty()) {
+        if (!check_floorplan_conflict.empty()) {
+            err << "error: Do not use " << check_floorplan_conflict << " with --check-floorplan.\n";
+            return kExitUsage;
+        }
+        if (!native_path_error.empty() || !reuse_duplicate.empty() || !reuse_missing_path.empty()) {
+            err << "error: --check-floorplan: specify each path once\n";
+            return kExitUsage;
+        }
+    }
     const bool preview_only = !floorplan_svg.empty() && !place_set;
     if (!floorplan_svg.empty()) {
         if (!preview_conflict.empty() || !reuse_duplicate.empty() || !reuse_missing_path.empty() ||
@@ -4410,7 +4407,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             err << "error: " << e.what() << "\n";
             return fail("input.geometry", inspect_gerber_path, e.what());
         }
-        const std::string json = gerber_inspect_json(gres, fab_profile);
+        const std::string json = gerber_inspect_json(gres, fab_profile.value_or(standard_multilayer_fab_profile_2026()));
         if (!report.empty()) {
             std::error_code ec;
             fs::path rep_path(report);
@@ -4881,6 +4878,51 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         return true;
     };
 
+    if (!check_floorplan_file.empty()) {
+        if (lower_extension(fs::path(pcb_in)) != ".kicad_pcb") {
+            err << "error: --check-floorplan requires --pcb-in <board.kicad_pcb>\n";
+            return kExitUsage;
+        }
+        const std::vector<fs::path> protected_inputs = {
+            fs::path(pcb_in), fs::path(pcb_in).replace_extension(".kicad_pro"),
+            fs::path(pcb_in).replace_extension(".kicad_dru"), fs::path(check_floorplan_file)};
+#ifdef _WIN32
+        if (report.ends_with('.') || report.ends_with(' ')) {
+            err << "error: --report must not end with a period or space on Windows\n";
+            return kExitUsage;
+        }
+#endif
+        if (!check_no_path_alias(report, "--report", protected_inputs, err)) return kExitUsage;
+        FloorplanSpec floorplan;
+        std::string text, problem;
+        try {
+            text = read_file(check_floorplan_file);
+        } catch (const std::exception& e) {
+            err << "error: --check-floorplan '" << detail::single_line(check_floorplan_file) << "': " << e.what() << "\n";
+            return fail("input.read", check_floorplan_file, e.what());
+        }
+        if (!parse_floorplan_json(text, floorplan, &problem)) {
+            err << "error: --check-floorplan '" << detail::single_line(check_floorplan_file) << "': " << problem << "\n";
+            fail("input.invalid", check_floorplan_file, problem);
+            return kExitUsage;
+        }
+        FloorplanRuleReport result;
+        try {
+            const KiCadPcb board = read_board(pcb_in);
+            const KiCadDesignRules rules = load_kicad_design_rules(pcb_in);
+            result = check_floorplan_rules(board, floorplan, &rules);
+        } catch (const std::exception& e) {
+            err << "error: --pcb-in '" << detail::single_line(pcb_in) << "': " << e.what() << "\n";
+            return fail(board_error, pcb_in, e.what());
+        }
+        const std::string json = "{\"schema_version\": 1, \"floorplan_rules\": " + result.to_json() + "}\n";
+        if (report.empty()) out << json;
+        else if (!write_atomic_bytes(report, json, protected_inputs, "report", err)) return kExitError;
+        err << floorplan_rule_messages(result);
+        if (result.hard_rule_broken()) return kExitDrcFailed;
+        return result.ok() ? kExitOk : kExitPartial;
+    }
+
     const bool pre_audit_or_mutate = audit_board_flag || !audit_json_path.empty() ||
                                      !report_html_path.empty() || add_teardrops || repair_hygiene;
     const bool pre_place_active = reuse || place_mode != PlacementMode::Off || !floorplan_file.empty();
@@ -4976,6 +5018,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         for (const auto& t : trials)
             err << "bypass loop " << detail::single_line(t.loop) << ": " << bypass_outcome_name(t.outcome)
                 << (t.reason.empty() ? "" : ". ") << t.reason << "\n";
+    };
+    const auto print_floorplan_rules = [&](const FloorplanRuleReport& rules) {
+        if (!rules.rules.empty()) err << floorplan_rule_messages(rules);
     };
     if (place_active || preview_only) {
         if (pcb_in.empty()) {
@@ -5129,7 +5174,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             if (!pcb_out.empty() && !write_atomic_bytes(pcb_out, result.pcb_text, protected_inputs, "output", err)) {
                 return kExitError;
             }
-            return kExitOk;
+            print_floorplan_rules(result.floorplan_rules);
+            return result.floorplan_rules.hard_rule_broken() ? kExitDrcFailed : kExitOk;
         }
 
         PlaceRouteLoopOptions lopt;
@@ -5202,6 +5248,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             for (const auto& part : pres.placer.report.no_legal_position) {
                 err << "place-only: " << part.ref << ": " << part.reason << "\n";
             }
+            print_floorplan_rules(pres.placer.report.floorplan_rules);
             return pres.ok ? kExitOk : kExitDrcFailed;
         }
         PlaceRouteLoopResult lres;
@@ -5258,6 +5305,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (!place_report_path.empty()) out << ", place_report=" << place_report_path;
         out << "\nnote: " << kPlaceRouteLoopSimulationNote << "\n";
         for (const auto& n : lres.notes) err << "note: " << n << "\n";
+        print_floorplan_rules(lres.floorplan_rules);
         return lres.verdict == LoopVerdict::Converged ? kExitOk : kExitDrcFailed;
     }
 
@@ -5517,13 +5565,13 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return fail(board_error, pcb_in, e.what());
         }
 
-        if (!fab_profile_name.empty()) {
+        if (fab_profile) {
             int copper_layers = 0;
             for (const auto& ly : pcb_doc.layers) {
                 if (ly.is_copper) ++copper_layers;
             }
             const FabProfileSelectionResult fpsel =
-                select_fab_profile_for_layers(copper_layers, fab_profile_name);
+                select_fab_profile_for_layers(copper_layers, fab_profile->id);
             if (!fpsel.ok) {
                 err << "error: " << fpsel.reason << "\n";
                 return fail(fpsel.code, pcb_in, fpsel.reason);
@@ -5536,7 +5584,6 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         uopt.board_audit.hygiene.net_currents = opt.net_currents;
         uopt.decoupling.max_distance_mm_by_class = decoupling_limits;
         uopt.board_name = fs::path(pcb_in).stem().string();
-        uopt.fab_profile = fab_profile_name;
         uopt.fab_drills.max_drill_um = max_drill_mm * 1000.0;
         uopt.fab_drills.max_aspect_ratio = max_drill_aspect;
         uopt.board_audit.min_inside_radius_um = min_inside_radius_um;
@@ -5887,6 +5934,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 pl.layer = li;
                 pl.outline.reserve(kz.outline_um.size());
                 for (const Vec2& p : kz.outline_um) pl.outline.push_back({p.x, -p.y});
+                pl.windows = kz.cutouts_um;
+                for (auto& ring : pl.windows)
+                    for (Vec2& p : ring) p.y = -p.y;
                 board.planes.push_back(std::move(pl));
             }
         }
@@ -6025,15 +6075,15 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
     }
     std::string via_in_pad_note;
-    if (!fab_profile_name.empty()) {
+    if (fab_profile) {
         // A new via states nothing, so it takes the type of the board.
         const ViaProtection new_via = pcb_in_doc ? pcb_in_doc->via_defaults : KiCadPcb{}.via_defaults;
-        if (!fab_profile.permits_via_in_pad(new_via)) {
+        if (!fab_profile->permits_via_in_pad(new_via)) {
             board.forbid_via_in_pad = true;
             via_in_pad_note = "no new via goes in a pad: a via in a pad must be IPC-4761 type VII. New vias have type " +
-                              via_protection_label(new_via) + ", and profile " + fab_profile.id +
-                              (fab_profile.offers(ViaProtectionType::VII) ? " offers" : " does not offer") + " type VII" +
-                              (fab_profile.via_protection_confirmed ? "" : " (no dated source confirms this)");
+                              via_protection_label(new_via) + ", and profile " + fab_profile->id +
+                              (fab_profile->offers(ViaProtectionType::VII) ? " offers" : " does not offer") + " type VII" +
+                              (fab_profile->via_protection_confirmed ? "" : " (no dated source confirms this)");
         }
     }
     std::unique_ptr<CheckpointWriter> ckpt;
@@ -6110,7 +6160,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             RoutingPlanRunnerOptions runner_opt;
             runner_opt.base_options = route_opt;
             runner_opt.use_route_via_reduction = parsed_plan.has_value();
-            runner_opt.fab_profile = fab_profile_name;
+            if (fab_profile) runner_opt.fab_profile = fab_profile->id;
             std::optional<NativePlanInputs> native_inputs;
             if (native_plan) {
                 auto rules = load_kicad_design_rules(pcb_in);
@@ -6647,7 +6697,6 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 uopt.board_audit.hygiene.net_currents = opt.net_currents;
                 uopt.decoupling.max_distance_mm_by_class = decoupling_limits;
                 uopt.board_name = fs::path(pcb_in).stem().string();
-                uopt.fab_profile = fab_profile_name;
                 uopt.fab_drills.max_drill_um = max_drill_mm * 1000.0;
                 uopt.fab_drills.max_aspect_ratio = max_drill_aspect;
                 uopt.board_audit.min_inside_radius_um = min_inside_radius_um;

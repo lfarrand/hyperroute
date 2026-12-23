@@ -23,6 +23,20 @@
 
 namespace kr {
 
+namespace {
+
+std::string to_lower_ascii(std::string_view sv) {
+    std::string out;
+    out.reserve(sv.size());
+    for (unsigned char ch : sv) {
+        if (ch >= 'A' && ch <= 'Z') out.push_back(static_cast<char>(ch - 'A' + 'a'));
+        else out.push_back(static_cast<char>(ch));
+    }
+    return out;
+}
+
+}  // namespace
+
 const char* fab_hole_class_name(FabHoleClass kind) {
     switch (kind) {
         case FabHoleClass::Pth: return "pth";
@@ -51,31 +65,77 @@ const char* fab_finding_code_name(FabFindingCode code) {
     return "below_min_pth_annular_ring";
 }
 
+namespace {
+
+struct FabLimits {
+    const char* id;
+    const char* date;
+    const char* description;
+    double track, spacing;
+    double pth_to_copper_outer, pth_to_copper_inner, npth_to_copper, pth_to_hole, via_to_via, via_to_copper;
+    double via_drill, via_pad, pth_ring;
+    double surcharge_drill, surcharge_mid_drill, surcharge_mid_pad;
+};
+
+// The only table with the limits of the built-in profiles (um).
+//
+// Source of the jlcpcb_* and 2026-standard-* rows: https://jlcpcb.com/capabilities/pcb-capabilities, read on
+// 2026-12-23. The page shows no date. Each value is a minimum for a rigid FR-4 board with 1 oz copper:
+//   track, spacing        0.10 mm on 1 and 2 layers, 0.09 mm on more layers (3 mil only in a BGA fan-out)
+//   PTH to copper         "PTH to Track" 0.28 mm (0.35 mm recommended). Inner layer PTH pad hole to copper 0.3 mm
+//   NPTH to copper        "NPTH to Track" 0.2 mm
+//   PTH to hole           "Pad Hole-to-Hole Spacing" 0.45 mm
+//   via to via            "Via Hole-to-Hole Spacing" 0.2 mm
+//   via to copper         "Via hole to Track" and "Inner layer via hole to copper clearance" 0.2 mm
+//   via drill, via pad    0.15 mm and 0.25 mm on 2 or more layers. The page gives 0.1 mm and 0.2 mm only for a board of
+//                         1 mm or less with an ENIG or OSP finish, so the table does not use them
+//   PTH ring              0.18 mm on 2 layers (0.25 mm recommended), 0.15 mm on more layers (0.20 mm recommended)
+//   extra cost            a via drill of 0.1 or 0.15 mm, or a drill of 0.2 or 0.25 mm with a pad below 0.45 mm. The page
+//                         on extra charges (updated 2026-11-10) differs: it says that each hole below 0.3 mm costs more
+constexpr FabLimits kFabLimits[] = {
+    // id, date, description
+    //  track, spacing | PTH-copper outer, inner, NPTH-copper, PTH-hole, via-via, via-copper | via drill, pad, PTH ring
+    //  | extra cost: drill below, drill to, pad below
+    {"2026-standard-multilayer", "2026-12-23",
+     "Standard multilayer rigid PCB reference profile (dated reference, not a live vendor quote)",
+     90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450},
+    {"2026-standard-2layer", "2026-12-23",
+     "Standard 2-layer rigid PCB reference profile (dated reference, not a live vendor quote)",
+     100, 100, 280, 300, 200, 450, 200, 200, 150, 250, 180, 200, 250, 450},
+    {"jlcpcb_2l_standard", "2026-12-23",
+     "JLCPCB capability page, 2 layers, 1 oz copper (dated reference, not a live vendor quote)",
+     100, 100, 280, 300, 200, 450, 200, 200, 150, 250, 180, 200, 250, 450},
+    {"jlcpcb_4l_standard", "2026-12-23",
+     "JLCPCB capability page, multilayer, 1 oz copper (dated reference, not a live vendor quote)",
+     90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450},
+    {"jlcpcb_6l_standard", "2026-12-23",
+     "JLCPCB capability page, multilayer, 1 oz copper (dated reference, not a live vendor quote)",
+     90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450},
+    // Not confirmed: the track and the spacing. The capability page gives 0.09 mm for a multilayer board and 3 mil
+    // (76.2 um) for an HDI board, and 75 um is below the two values. The HDI page gives the same 3 mil and the same via
+    // drill and via pad (https://jlcpcb.com/help/article/hdi-pcb-capabilities-faq).
+    {"jlcpcb_8l_hdi", "2026-12-23",
+     "JLCPCB capability page, multilayer, 1 oz copper. The track and spacing limits are not confirmed "
+     "(dated reference, not a live vendor quote)",
+     75, 75, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450},
+    // The track, spacing, via drill and via pad are OSH Park values. The other values are from the profiles above, and
+    // OSH Park does not confirm them.
+    {"oshpark_2l", "2026-12-16",
+     "Standard 2-layer rigid PCB reference profile (dated reference, not a live vendor quote)",
+     152.4, 152.4, 280, 300, 200, 450, 200, 200, 254, 508, 150, 300, 300, 450},
+    {"oshpark_4l", "2026-12-16",
+     "Standard multilayer rigid PCB reference profile (dated reference, not a live vendor quote)",
+     127, 127, 280, 300, 200, 450, 200, 200, 254, 457.2, 150, 200, 250, 450},
+};
+
+}  // namespace
+
 FabCapabilityProfile standard_multilayer_fab_profile_2026() {
-    return FabCapabilityProfile{};
+    return *lookup_fab_capability_profile("2026-standard-multilayer");
 }
 
 FabCapabilityProfile standard_2layer_fab_profile_2026() {
-    FabCapabilityProfile p;
-    p.id = "2026-standard-2layer";
-    p.effective_date = "2026-12-16";
-    p.description =
-        "Standard 2-layer rigid PCB reference profile (dated reference, not a live vendor quote)";
-    p.min_track_width_um = 127.0;
-    p.min_copper_spacing_um = 127.0;
-    p.pth_to_copper_outer_um = 280.0;
-    p.pth_to_copper_inner_um = 300.0;
-    p.npth_to_copper_um = 200.0;
-    p.pth_to_hole_um = 450.0;
-    p.via_to_via_um = 200.0;
-    p.via_to_copper_um = 200.0;
-    p.min_via_drill_um = 200.0;
-    p.min_via_pad_um = 350.0;
-    p.min_pth_annular_ring_um = 150.0;
-    p.small_via_drill_surcharge_um = 300.0;
-    p.small_via_mid_drill_max_um = 300.0;
-    p.small_via_mid_pad_min_um = 450.0;
-    return p;
+    return *lookup_fab_capability_profile("2026-standard-2layer");
 }
 
 bool FabCapabilityProfile::offers(ViaProtectionType type) const {
@@ -83,8 +143,30 @@ bool FabCapabilityProfile::offers(ViaProtectionType type) const {
 }
 
 std::optional<FabCapabilityProfile> lookup_fab_capability_profile(std::string_view id) {
-    if (id.empty() || id == "2026-standard-multilayer") return standard_multilayer_fab_profile_2026();
-    if (id == "2026-standard-2layer") return standard_2layer_fab_profile_2026();
+    const std::string want = id.empty() ? "2026-standard-multilayer" : to_lower_ascii(id);
+    for (const FabLimits& row : kFabLimits) {
+        if (want != row.id) continue;
+        FabCapabilityProfile p;
+        p.id = row.id;
+        p.effective_date = row.date;
+        p.description = row.description;
+        p.min_track_width_um = row.track;
+        p.min_copper_spacing_um = row.spacing;
+        p.pth_to_copper_outer_um = row.pth_to_copper_outer;
+        p.pth_to_copper_inner_um = row.pth_to_copper_inner;
+        p.npth_to_copper_um = row.npth_to_copper;
+        p.pth_to_hole_um = row.pth_to_hole;
+        p.via_to_via_um = row.via_to_via;
+        p.via_to_copper_um = row.via_to_copper;
+        p.min_via_drill_um = row.via_drill;
+        p.min_via_pad_um = row.via_pad;
+        p.min_pth_annular_ring_um = row.pth_ring;
+        p.small_via_drill_surcharge_um = row.surcharge_drill;
+        p.small_via_mid_drill_max_um = row.surcharge_mid_drill;
+        p.small_via_mid_pad_min_um = row.surcharge_mid_pad;
+        if (p.id.rfind("2026-", 0) != 0) set_supplier_via_protection(p);
+        return p;
+    }
     return std::nullopt;
 }
 
@@ -103,16 +185,6 @@ void set_supplier_via_protection(FabCapabilityProfile& profile) {
 namespace {
 
 constexpr double kGeomEpsUm = 1e-4;
-
-std::string to_lower_ascii(std::string_view sv) {
-    std::string out;
-    out.reserve(sv.size());
-    for (unsigned char ch : sv) {
-        if (ch >= 'A' && ch <= 'Z') out.push_back(static_cast<char>(ch - 'A' + 'a'));
-        else out.push_back(static_cast<char>(ch));
-    }
-    return out;
-}
 
 double ring_signed_area(const std::vector<Vec2>& ring) {
     const std::size_t n = ring.size();

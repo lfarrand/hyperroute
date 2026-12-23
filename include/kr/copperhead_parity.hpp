@@ -18,6 +18,7 @@
 #include "kr/board.hpp"
 #include "kr/board_audit.hpp"
 #include "kr/dru_rules.hpp"
+#include "kr/fab_profile_audit.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/part_data.hpp"
@@ -138,10 +139,19 @@ struct PartFloorplanCheckFinding {
     double limit_mm = 0.0;
 };
 
+// One measured condition of a part rule, met or not.
+struct PartRuleMeasurement {
+    std::size_t rule = 0;  // index in FloorplanSpec::part_rules
+    std::string_view check;  // "fixed_point", "board_edge" or "max_distance"
+    double measured_mm = 0.0;
+    double limit_mm = 0.0;
+};
+
 struct PartFloorplanCheckReport {
     bool ok = true;
     int rules_checked = 0;
     std::vector<PartFloorplanCheckFinding> findings;
+    std::vector<PartRuleMeasurement> measurements;
 };
 
 // Check all `spec.part_rules` (`fixed_point_um`, `board_edge`, `attach_to_pin` + `max_distance_mm`)
@@ -349,11 +359,11 @@ std::vector<CriticalNetProbeResult> screen_placement_candidates_with_probe(
 // 6. Explicit critical vs advisory DRC lists per fab profile + layer check
 // ---------------------------------------------------------------------------
 
+// The limits of a profile are in lookup_fab_capability_profile(name).
 struct FabProfileSpec {
     std::string name;
     int expected_copper_layers = 2;
     FabTier tier = FabTier::Standard;
-    FabFloorSpec floor;
     std::vector<std::string> critical_drc_types;
     std::vector<std::string> advisory_drc_types;
 };
@@ -373,9 +383,14 @@ std::vector<FabProfileSpec> builtin_fab_profiles();
 // or validate that `requested_profile` exists and matches `board_copper_layers`.
 // Refuses mismatched layer counts (`dru.fab_profile_layer_mismatch`), unknown names
 // (`dru.fab_profile_unknown`), and unsupported default layer counts (`dru.fab_profile_unsupported_layers`).
+// A board with 1 layer or without a layer list counts as a 2-layer board.
 FabProfileSelectionResult select_fab_profile_for_layers(
     int board_copper_layers,
     std::string_view requested_profile = "");
+
+// The profile for a board when the user selects none: the standard layer profile above for 2, 4 or 6 layers,
+// or the 2026 multilayer reference profile. An HDI profile has less strict limits, so only its name selects it.
+FabCapabilityProfile default_fab_capability_profile(int board_copper_layers);
 
 // Split DRC findings into critical vs advisory using `profile` (unknown rule types default to
 // critical fail-closed) and compute both raw and unique-affected-object counts.

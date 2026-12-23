@@ -72,6 +72,7 @@ struct Shape {
     static Shape circle(Vec2 c, double radius);
     static Shape capsule(Vec2 p0, Vec2 p1, double radius);
     static Shape polygon(std::vector<Vec2> pts);
+    static Shape polygon(std::vector<Vec2> pts, const std::vector<std::vector<Vec2>>& cutouts);
     static Shape rect(double x0, double y0, double x1, double y1);
 
     Box bbox() const;
@@ -99,6 +100,8 @@ double dist_point_segment(Vec2 p, Vec2 a, Vec2 b);
 bool segments_intersect(Vec2 a, Vec2 b, Vec2 c, Vec2 d);
 double dist_segment_segment(Vec2 a, Vec2 b, Vec2 c, Vec2 d);
 bool point_in_polygon(Vec2 p, const std::vector<Vec2>& poly);  // even-odd rule
+// Is the point in the polygon and not in a cutout of it?
+bool point_in_polygon(Vec2 p, const std::vector<Vec2>& poly, const std::vector<std::vector<Vec2>>& cutouts);
 double dist_point_polyline_closed(Vec2 p, const std::vector<Vec2>& poly);
 
 // Distance from a point / segment to the copper of a shape (0 if touching or inside).

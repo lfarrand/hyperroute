@@ -90,6 +90,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `audit_report` | Unified post-route audit pipeline, gated teardrops/hygiene orchestration, and JSON/HTML report engine (`include/kr/audit_report.hpp`, `src/audit_report.cpp`; plan item 71): combines stackup impedance, SI, hygiene, fab-drill, decoupling proximity, native copper/DRU verification, and teardrop telemetry into a single read-only-by-default pipeline with automatic `ImprovementGate` rollback on regression and CLI flags (`--audit-board`, `--audit-json`, `--report-html`, `--add-teardrops`, `--repair-hygiene`, `--max-drill-mm`, `--max-drill-aspect`, `--min-inside-radius-mm`). |
 | `live_view` | Embedded local live browser routing viewer (`include/kr/live_view.hpp`, `src/live_view.cpp`, `src/live_view_3d.cpp`; plan item 85, `--live`, `--live-port`): zero-dependency single-thread loopback (`127.0.0.1`) HTTP/1.1 server serving a self-contained HTML5 Canvas 2D and WebGL2 GLSL 3D ray-traced PCB UI (`/`), JSON board/cutout/drill-hole/exact-pad-shape/copper/via-span/airline/pass-history snapshots (`/api/state`), and an interactive stop endpoint (`POST /api/stop`) polled only at deterministic pass boundaries so non-stopped runs stay byte-identical. |
 | `conflict_sat` | Bounded deterministic minimal UNSAT-core (`SATRoute` pattern) and local conflict-zone multi-net solver (`include/kr/conflict_sat.hpp`, `src/conflict_sat.cpp`; plan item 82 / Step MC10, Track B): builds exact continuous-geometry pairwise incompatibility graphs matching `verify_routes()`, solves coupled 1–32 net zones via zero-dependency CDCL (2-watched literals, 1-UIP learning, conflict-directed backjumping, deterministic Luby restarts) and connected-component weighted branch-and-bound (full exact optimization and MaxSAT partial fallback), extracts deletion-minimized minimal UNSAT cores, and commits solutions only after exact `verify_routes()` certification with clean rollback on violations. |
+| `floorplan_check` | Read-only check of each rule of a floorplan file on a placed board (`include/kr/floorplan_check.hpp`, `src/floorplan_check.cpp`; plan item 346). It gives each rule the state `met`, `not_met` or `not_checked`. It uses `evaluate_part_floorplan_rules()`, `resolve_channel_arrays()` and `audit_placement_intent()` and adds no force to the placer. `verify_placement_legality()` stays separate, because the searches call it. `--check-floorplan`, `--place` and `--reuse-layout` report the result. |
 | `floorplan_svg` | Read-only preview of the input board (`src/floorplan_svg.cpp`). The placement loop and the preview use the same current, part power and region calculations. The renderer joins parts by input index and converts Y-up fences to Y-down board coordinates. |
 | `unrouted_explain` | `include/kr/unrouted_explain.hpp` and `src/unrouted_explain.cpp` build scoped unroutability explanations from bounded window models (plan item 130). For each open connection, the report gives the minimal UNSAT core nets, the contended cells, tracks, and vias with layer and micrometre coordinates, the window bounds, and the candidate counts per net. When no window core exists, the report gives an explicit reason. Bounded cores state `no solution among K candidates in this window`. The report states `no path` only after an obstacle-only bare-board proof. |
 | `region_infer` | Deterministic functional-region & net classification, hierarchical/hypergraph clustering, and placement weight/constraint synthesis (`include/kr/region_infer.hpp`, `src/region_infer.cpp`; plan item 47, PR 1 of 2): self-contained netlist/hierarchy model plus read-only `KiCadPcb` adapter, rail-aligned net-role classification (`power_rail`, `ground_rail`, `switching_node`, `clock_or_high_speed`, `analog_or_rf`, `control_or_enable`, `digital_signal`), 4-tier cascade (floorplan hints → KiCad `(group ...)` → multi-sheet hierarchy → deterministic Louvain modularity clustering with decoupling-cap and pull-resistor attachment), smooth evidence-based `RegionKind` inference (`power`, `digital`, `analog_rf`, `mixed`, `other` with Decision 36 `other_parts` accounting), `PlacementRuleSet` synthesis (`keep_away`, signal-flow `adjacency`, cohesion/thermal/escape/switching-loop weights), and locale-independent JSON reporting. |
@@ -211,7 +212,8 @@ through the pads and the case. These values are simulation results. No measureme
 
 ## Placement intent (item 102)
 
-Set `BoardAuditOptions::placement_intent` in C++ to check the final board. Supply each
+Set `BoardAuditOptions::placement_intent` in C++ to check the final board, or use the `intent`
+object of a floorplan file (`include/kr/placement_intent.hpp`, plan item 346). Supply each
 reference and design limit. The audit does not change the board or the verdict.
 An empty request adds no fields. Each requested check gives a result in the board
 and unified JSON reports and in the unified HTML report. A skipped check has a
@@ -397,6 +399,16 @@ When `thermal_contacts` is empty or omitted, the solver runs the unchanged Item 
   residual, explicit assumptions, diagnostics, and simulated temperature rises with and without
   the sink. Every value is a simulation result.
 
+## Cutouts of KiCad zones
+
+A KiCad zone can have more than one `(polygon ...)`. The first one that has points is the outline.
+Each later one is a cutout. KiCad 10.0.9 writes only one outline for a zone, and its DRC uses the
+same rule (plan item 326). A cutout with fewer than three points has no effect.
+`read_zone_rings()` in `src/kicad_pcb.cpp` is the C++ reader of these rings, and `_zone_rings()` in
+`tools/kicad_noswig.py` is the Python reader. `KiCadZone::area()` and `KiCadZone::contains()` use the
+outline minus the cutouts. `KiCadZone::outline_um` has the outline only: do not use it as the area.
+The two DSN exporters write a cutout as a `(window ...)`.
+
 ## Native board readback checks
 
 `fuzz/fuzz_kicad_pcb.cpp` checks native boards in two modes.
@@ -405,7 +417,7 @@ property and the first pad's zone connection three times. Each readback must
 match the expected model, including the pad positions, nets and copper geometry.
 The check excludes byte offsets and element indices because the edits can
 change them. It compares all model fields for vias, stackup layers, zone
-outlines and filled polygons.
+outlines, zone cutouts and filled polygons.
 
 Use `--copies BOARD NEW_DIR` to save the three edited files. The directory
 must be new. Exit code 3 identifies an input parse refusal. A parse error
@@ -455,6 +467,9 @@ The other pads, nets, vias and zones must stay the same.
 `nul-byte-root-token.kicad_pcb`, `empty-pad-zone-connect.kicad_pcb`,
 `empty-pad-thermal.kicad_pcb`, `net-id-exhausted.kicad_pcb`, `incomplete-arc.kicad_pcb`
 and `wildcard-copper-layer.kicad_pcb`.
+`tests/test_zone_cutouts.cpp` checks `zone-polygons.kicad_pcb`, `zone-cutout-arc.kicad_pcb` and
+`zone-cutout-arc-point.kicad_pcb`, which have malformed zone polygons.
+`tests/python/test_zone_cutouts.py` checks the last two files with the reader of `tools/kicad_noswig.py`.
 
 The feature counts for the movement checks come from the 29 public
 entries in `fuzz/native-board-2026-12-19.txt`. KiCad found a part with pads
@@ -1061,8 +1076,8 @@ admissible `global_min_key > best_goal_key` stopping bound, and thread-count-ind
 `1t == 4t == 8t == 32t` determinism).
 
 With `--search-contract` (plan item 207, `src/search_contract.hpp`, default off), the order of
-expansion does not decide the path. It stays off because it routes fewer connections
-([record](../bench/sweeps/2026-12-23_item207-search-contract/README.md)). Costs are integers, 128
+expansion does not decide the path. It stays off: it does about two times the search work, and some
+boards lose connections ([record](../bench/sweeps/2026-12-23_item207-straight-loss/README.md)). Costs are integers, 128
 units for one straight step. Each cell has one label: its cost, its direction and the cell before
 it. The label is the best offer from the cells before it, each with its final label. A rule decides
 between equal offers: the smaller cell index (`index`), or first the step without a bend
@@ -1076,10 +1091,11 @@ throws an error if a final label would change. For the same reason it does not u
 `4 x 4` distances, which are not consistent. It uses the fine distances after 32,768 cells.
 
 A budget cannot count expanded cells, because that count depends on the order. A search that finds
-a path has a charge: the length of the path and the square of its detour, in cells, and not more
-than the cells in its window. A search without a path has a constant charge of 4,096 cells, or its
-limit if that is smaller. A limit on expansions becomes the largest cost with that charge. The report
-gives the charge as `expansions` and the expanded cells as `work.contract_nodes`.
+a path of `L` cells has a charge of `L + L * L / 4` cells, and not more than the cells in its window.
+The charge follows from the length and not from the cost, because one shared cell can cost as much as
+1,000 cells. A search without a path has a constant charge of 4,096 cells, or its limit if that is
+smaller. A limit on expansions becomes a limit on cost: the cost and the square of the detour, in
+cells. The report gives the charge as `expansions` and the expanded cells as `work.contract_nodes`.
 
 Exact segment-vs-shape queries use
 `segment_closer_than` (squared-distance fast reject/accept with a `1e-12` boundary fallback and

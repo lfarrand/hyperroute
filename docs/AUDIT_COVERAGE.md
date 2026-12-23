@@ -151,6 +151,7 @@ A clean control applies only to the check in its row. Skipped, unknown and unass
 | Requirements of the placement and route loop `placement_legality` `unrouted_connection` `drc_violation` | `place_route_loop:a bad placement` | Same | JSON Fault | The internal verifier gives the rule faults. Run KiCad DRC on the final board. |
 | Copper and part temperature in the loop `copper_current` `part_thermal` | `place_route_loop:uncorrectable board` | `place_route_loop:self-correcting thermal` | API Fault | The clean control has a limit for the part temperature only. |
 | Solver and floorplan in the loop `thermal_dc_solver` | `place_route_loop:thermal runaway` | `place_route_loop:a bad placement` | API Fault | A solver failure gives no temperature. |
+| Rules of a floorplan file on a placed board | `floorplan_check:Each rule type has` | Same | JSON `floorplan_check:cli: an impossible part rule` | A rule for an unknown or shared reference has no result. The check does not include inferred blocks. |
 | Floorplan input of the loop `floorplan` | `place_route_loop:modes, FloorplanSpec` | `place_route_loop:cutouts, keepouts` | API Fault | The loop stops before the first round. |
 | Outline and footprint `no_board_outline` `outside_board_outline` `footprint_keepout_collision` `courtyard_overlap` | `placement_io:placement legality` | Same | API `placement_io:no-outline refusal` | Only the applicable side and keepouts count. |
 | Placement legality `out_of_bounds` `cutout_collision` `keepout_collision` `hard_fence_violation` `locked_part_moved` `clearance_violation` | `placer:Hard-constraint legality` | `placer:Reference-free coordinate` | JSON Clean | The placement report uses the declared hard constraints. |
@@ -177,7 +178,7 @@ A clean control applies only to the check in its row. Skipped, unknown and unass
 
 | Check and identifiers | Fault | Clean control | Report | Limit |
 |---|---|---|---|---|
-| Fabricator selection `dru.fab_profile_layer_mismatch` `dru.fab_profile_unknown` `dru.fab_profile_unsupported_layers` | `copperhead_parity:fab profile layer gate` | Same | API `fab_profile_audit:CLI --fab-profile` | The catalog has a finite set of layer counts. |
+| Fabricator selection `dru.fab_profile_layer_mismatch` `dru.fab_profile_unknown` `dru.fab_profile_unsupported_layers` | `copperhead_parity:fab profile layer gate` | Same | API `fab_profile_audit:CLI --fab-profile` | The catalog has a finite set of layer counts. The audit uses `2026-standard-multilayer` for a count other than 2, 4 or 6, and the report gives that name. A board with 1 layer or no layer list counts as 2 layers. |
 | Drill range `audit_fab_drills` `fab-rules.min-drill` `min_drill` `pth_pad` `npth_pad` `via` | `audit_report:Unified reports separate` | Same | JSON/HTML Fault | A drill limit alone gives no ring width. |
 | Maximum hole `fab-rules.max-drill` `max_drill` | `audit_report:read-only unified` | `audit_report:Unified reports separate` | JSON/HTML Fault | The diameter limit applies to holes on the input board. |
 | Depth and inside radius `audit_inside_corners` `@inside_corners` `fab-rules.max-drill-aspect` `fab-rules.min-inside-radius` | `audit_report:Fabrication advice` | `audit_report:Inside corners` | JSON/HTML Fault | A missing depth or an open contour limits the result. |

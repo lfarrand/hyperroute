@@ -1467,16 +1467,57 @@ def _zone_layers(zone_node, copper_canonical):
     return []
 
 
+def _zone_rings(zone_node):
+    """The outline and the cutouts of a zone, with the rules of KiCad 10.0.9: the first polygon that has
+    points is the outline, and each later polygon is a cutout. A cutout without an area has no effect.
+    The points in the file select the outline, and not the ring that this function makes from them."""
+    rings = []
+    for polygon in zone_node.find_all("polygon"):
+        pts = polygon.find("pts")
+        points = [c for c in pts.items[1:] if c.is_list and c.head in ("xy", "arc")] if pts is not None else []
+        if not points:
+            continue
+        if rings:
+            for c in points:
+                for p in [c] if c.head == "xy" else [c.find(k) for k in ("start", "mid", "end")]:
+                    _check_cutout_point(p)
+        rings.append(_parse_pts_nm(pts))
+    return (rings[0] if rings else []), [r for r in rings[1:] if len(r) >= 3]
+
+
+def _check_cutout_point(node):
+    """num() gives 0.0 for a value that is missing or is not a number. That moves the edge of a cutout."""
+    try:
+        float(node.atom(1)), float(node.atom(2))
+    except (AttributeError, ValueError):
+        raise ValueError("incomplete point in a KiCad zone cutout") from None
+
+
+def _join_cutouts(outline, cutouts):
+    """One ring for an outline with cutouts. A horizontal bridge in the copper joins each cutout."""
+    ring = list(outline)
+    for cut in sorted(cutouts, key=max, reverse=True):
+        k = cut.index(max(cut))
+        x, y = cut[k]
+        hits = [(a[0] + (y - a[1]) * (b[0] - a[0]) / (b[1] - a[1]), i)
+                for i, (a, b) in enumerate(zip(ring, ring[1:] + ring[:1])) if (a[1] > y) != (b[1] > y)]
+        hits = [h for h in hits if h[0] >= x]
+        if hits:
+            bridge_x, i = min(hits)
+            ring[i + 1:i + 1] = [(bridge_x, y), *cut[k:], *cut[:k + 1], (bridge_x, y)]
+    return ring
+
+
 def _footprint_rule_areas(fp_node, copper_canonical):
     """The rule areas inside a footprint that restrict tracks or vias. The file gives their
     outlines in board coordinates, unlike the footprint's pads."""
     areas = []
     for zone in fp_node.find_all("zone"):
         is_rule, no_tracks, no_vias = _zone_keepout_flags(zone)
-        polygon = zone.find("polygon")
-        outline = _parse_pts_nm(polygon.find("pts")) if polygon is not None else []
+        outline, cutouts = _zone_rings(zone)
         if is_rule and (no_tracks or no_vias) and len(outline) >= 3:
             areas.append({"kind": _keepout_kind(no_tracks, no_vias), "outline": outline,
+                          "cutouts": cutouts,
                           "layers": _zone_layers(zone, copper_canonical)})
     return areas
 
@@ -1826,8 +1867,7 @@ def parse_board(text, board_path=None):
         net_name = _extract_net_from_node(child, nets_by_id, inline_nets)
         if net_name:
             seen_nets.add(net_name)
-        poly_n = child.find("polygon")
-        outline = _parse_pts_nm(poly_n.find("pts")) if poly_n is not None else []
+        outline, cutouts = _zone_rings(child)
         filled = []
         for fp in child.find_all("filled_polygon"):
             fl = fp.find("layer")
@@ -1844,6 +1884,7 @@ def parse_board(text, board_path=None):
             "layers": z_layers,
             "net": net_name,
             "outline": outline,
+            "cutouts": cutouts,
             "filled_polygons": filled,
         })
 
@@ -2059,7 +2100,7 @@ def _extract_graphic_keepouts(board, keep_pours=False, keep_tracks=False):
                     continue
                 zpolys = [p for l, p in z["filled_polygons"] if l == cu_layer]
                 if not zpolys and cu_layer in z["layers"] and len(z["outline"]) >= 3:
-                    zpolys = [z["outline"]]
+                    zpolys = [_join_cutouts(z["outline"], z["cutouts"])]
                 zbbox = _bbox_of_polys(zpolys)
                 if zpolys and zbbox:
                     items.append((zpolys, zbbox, z["net"], False, 0, 0))
@@ -2196,7 +2237,13 @@ def _dsn_poly_coords(pts_nm, precise=False):
     return "  ".join(fmt % (x / 1000.0, -y / 1000.0) for x, y in pts)
 
 
-def _dsn_keepout_line(kind, layer_name, pts_nm, *, name="", clearance_um=None, via_clearance_um=None):
+def _dsn_windows(layer_name, cutouts_nm):
+    """The cutouts of a keepout or a plane, as pcbnew writes them."""
+    return "".join(" (window (polygon %s 0  %s))" % (_dsn_token(layer_name), _dsn_poly_coords(ring))
+                   for ring in cutouts_nm)
+
+
+def _dsn_keepout_line(kind, layer_name, pts_nm, *, cutouts=(), name="", clearance_um=None, via_clearance_um=None):
     layer = _dsn_token(layer_name)
     poly = "(polygon %s 0  %s)" % (layer, _dsn_poly_coords(pts_nm, precise=bool(name)))
     name_tok = _dsn_token(name) if name else '""'
@@ -2206,7 +2253,7 @@ def _dsn_keepout_line(kind, layer_name, pts_nm, *, name="", clearance_um=None, v
         if via_clearance_um is not None and via_clearance_um > clearance_um:
             via = " (clearance %.12g (type via_via))" % via_clearance_um
         rule = " (rule (clearance %.12g)%s)" % (clearance_um, via)
-    return "    (%s %s %s%s)" % (kind, name_tok, poly, rule)
+    return "    (%s %s %s%s%s)" % (kind, name_tok, poly, _dsn_windows(layer_name, cutouts), rule)
 
 
 def _graphic_keepout_id(entry):
@@ -2346,7 +2393,7 @@ def export_dsn_text(board_text, dsn_name, board_path=None, keep_pours=False, kee
             continue
         kind = _keepout_kind(z["no_tracks"], z["no_vias"])
         for clayer in z["layers"]:
-            lines.append(_dsn_keepout_line(kind, canon_to_dsn[clayer], z["outline"]))
+            lines.append(_dsn_keepout_line(kind, canon_to_dsn[clayer], z["outline"], cutouts=z["cutouts"]))
 
     # Copper layers
     for idx, layer in enumerate(cu_layers):
@@ -2373,8 +2420,9 @@ def export_dsn_text(board_text, dsn_name, board_path=None, keep_pours=False, kee
                 continue
             net_tok = _dsn_token(_dsn_net_name(z["net"]))
             for clayer in z["layers"]:
-                lines.append('    (plane %s (polygon %s 0  %s))' % (
-                    net_tok, _dsn_token(canon_to_dsn[clayer]), _dsn_poly_coords(z["outline"])))
+                lines.append('    (plane %s (polygon %s 0  %s)%s)' % (
+                    net_tok, _dsn_token(canon_to_dsn[clayer]), _dsn_poly_coords(z["outline"]),
+                    _dsn_windows(canon_to_dsn[clayer], z["cutouts"])))
 
     # Existing vias must be registered before (via ...) line
     existing_vias = []
@@ -2484,8 +2532,9 @@ def export_dsn_text(board_text, dsn_name, board_path=None, keep_pours=False, kee
             if pad["net"]:
                 net_pins[pad["net"]].append(_dsn_pin_ref(ref, pin_id))
         for area in fp["rule_areas"]:
-            pts = [(x - fx, y - fy) for x, y in area["outline"]]
-            keepouts.extend("  " + _dsn_keepout_line(area["kind"], canon_to_dsn[clayer], pts) for clayer in area["layers"])
+            pts, *cutouts = ([(x - fx, y - fy) for x, y in ring] for ring in (area["outline"], *area["cutouts"]))
+            keepouts.extend("  " + _dsn_keepout_line(area["kind"], canon_to_dsn[clayer], pts, cutouts=cutouts)
+                            for clayer in area["layers"])
         images.append((img_name, fp, pins, keepouts))
 
     # Placement section

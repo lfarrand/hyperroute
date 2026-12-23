@@ -526,7 +526,7 @@ PartFloorplanCheckReport evaluate_part_floorplan_rules(
     const Box obb = board.outline_bbox();
 
     for (const auto& rule : spec.part_rules) {
-        ++report.rules_checked;
+        const auto rule_index = static_cast<std::size_t>(report.rules_checked++);
         const auto pit = part_by_ref.find(rule.ref);
         if (pit == part_by_ref.end()) {
             PartFloorplanCheckFinding f;
@@ -541,6 +541,7 @@ PartFloorplanCheckReport evaluate_part_floorplan_rules(
 
         if (rule.fixed_point_um.has_value()) {
             const double dist_mm = norm(part.pos_um - *rule.fixed_point_um) / 1000.0;
+            report.measurements.push_back({rule_index, "fixed_point", dist_mm, fixed_point_tolerance_mm});
             if (dist_mm > fixed_point_tolerance_mm + 1e-9) {
                 PartFloorplanCheckFinding f;
                 f.code = "placement.part_rule_violation";
@@ -567,6 +568,7 @@ PartFloorplanCheckReport evaluate_part_floorplan_rules(
             else if (edge == "east") edge_dist_mm = d_east;
             else if (edge == "south") edge_dist_mm = d_south;
             else if (edge == "north") edge_dist_mm = d_north;
+            report.measurements.push_back({rule_index, "board_edge", edge_dist_mm, rule.edge_margin_mm});
 
             if (edge_dist_mm > rule.edge_margin_mm + 1e-9) {
                 PartFloorplanCheckFinding f;
@@ -594,16 +596,28 @@ PartFloorplanCheckReport evaluate_part_floorplan_rules(
                 report.ok = false;
             } else {
                 const PlacerPart& anchor = *ait->second;
+                const auto distance_mm = [&](Vec2 point) {
+                    double best = norm(part.pos_um - point) / 1000.0;
+                    for (const auto& pp : part.pins) {
+                        best = std::min(best, norm(placer_part_pin_world(part, pp) - point) / 1000.0);
+                    }
+                    return best;
+                };
                 Vec2 anchor_pt = anchor.pos_um;
                 bool found_pin = rule.attach_to_pin.empty();
+                double nearest_mm = std::numeric_limits<double>::infinity();
+                if (found_pin) nearest_mm = distance_mm(anchor_pt);
                 if (!rule.attach_to_pin.empty()) {
                     const std::string want_pin = to_upper_ascii(rule.attach_to_pin);
                     for (const auto& pin : anchor.pins) {
                         if (to_upper_ascii(pin.name) == want_pin ||
                             to_upper_ascii(pin.net_name) == want_pin) {
-                            anchor_pt = placer_part_pin_world(anchor, pin);
+                            // The placer search uses the first pad. The measurement uses the
+                            // nearest one, because a net or a pad number can have several pads.
+                            const Vec2 pad = placer_part_pin_world(anchor, pin);
+                            if (!found_pin) anchor_pt = pad;
                             found_pin = true;
-                            break;
+                            nearest_mm = std::min(nearest_mm, distance_mm(pad));
                         }
                     }
                 }
@@ -617,11 +631,8 @@ PartFloorplanCheckReport evaluate_part_floorplan_rules(
                     report.findings.push_back(std::move(f));
                     report.ok = false;
                 } else {
-                    double best_dist_mm = norm(part.pos_um - anchor_pt) / 1000.0;
-                    for (const auto& pp : part.pins) {
-                        const double d = norm(placer_part_pin_world(part, pp) - anchor_pt) / 1000.0;
-                        best_dist_mm = std::min(best_dist_mm, d);
-                    }
+                    report.measurements.push_back({rule_index, "max_distance", nearest_mm, rule.max_distance_mm});
+                    const double best_dist_mm = distance_mm(anchor_pt);
                     if (best_dist_mm > rule.max_distance_mm + 1e-9) {
                         PartFloorplanCheckFinding f;
                         f.code = "placement.part_rule_violation";
@@ -1349,7 +1360,6 @@ std::vector<FabProfileSpec> builtin_fab_profiles() {
     jlcpcb2.name = "jlcpcb_2l_standard";
     jlcpcb2.expected_copper_layers = 2;
     jlcpcb2.tier = FabTier::Standard;
-    jlcpcb2.floor = {127.0, 127.0, 450.0, 300.0, 254.0};
     jlcpcb2.critical_drc_types = crit;
     jlcpcb2.advisory_drc_types = adv;
     profiles.push_back(std::move(jlcpcb2));
@@ -1358,7 +1368,6 @@ std::vector<FabProfileSpec> builtin_fab_profiles() {
     jlcpcb4.name = "jlcpcb_4l_standard";
     jlcpcb4.expected_copper_layers = 4;
     jlcpcb4.tier = FabTier::Advanced;
-    jlcpcb4.floor = {90.0, 90.0, 400.0, 200.0, 200.0};
     jlcpcb4.critical_drc_types = crit;
     jlcpcb4.advisory_drc_types = adv;
     profiles.push_back(std::move(jlcpcb4));
@@ -1367,7 +1376,6 @@ std::vector<FabProfileSpec> builtin_fab_profiles() {
     jlcpcb6.name = "jlcpcb_6l_standard";
     jlcpcb6.expected_copper_layers = 6;
     jlcpcb6.tier = FabTier::Advanced;
-    jlcpcb6.floor = {90.0, 90.0, 400.0, 200.0, 200.0};
     jlcpcb6.critical_drc_types = crit;
     jlcpcb6.advisory_drc_types = adv;
     profiles.push_back(std::move(jlcpcb6));
@@ -1376,7 +1384,6 @@ std::vector<FabProfileSpec> builtin_fab_profiles() {
     jlcpcb8.name = "jlcpcb_8l_hdi";
     jlcpcb8.expected_copper_layers = 8;
     jlcpcb8.tier = FabTier::Hdi;
-    jlcpcb8.floor = {75.0, 75.0, 300.0, 150.0, 180.0};
     jlcpcb8.critical_drc_types = crit;
     jlcpcb8.advisory_drc_types = adv;
     profiles.push_back(std::move(jlcpcb8));
@@ -1385,7 +1392,6 @@ std::vector<FabProfileSpec> builtin_fab_profiles() {
     osh2.name = "oshpark_2l";
     osh2.expected_copper_layers = 2;
     osh2.tier = FabTier::Standard;
-    osh2.floor = {152.4, 152.4, 508.0, 254.0, 254.0};
     osh2.critical_drc_types = crit;
     osh2.advisory_drc_types = adv;
     profiles.push_back(std::move(osh2));
@@ -1394,7 +1400,6 @@ std::vector<FabProfileSpec> builtin_fab_profiles() {
     osh4.name = "oshpark_4l";
     osh4.expected_copper_layers = 4;
     osh4.tier = FabTier::Advanced;
-    osh4.floor = {127.0, 127.0, 457.2, 254.0, 254.0};
     osh4.critical_drc_types = crit;
     osh4.advisory_drc_types = adv;
     profiles.push_back(std::move(osh4));
@@ -1409,14 +1414,15 @@ FabProfileSelectionResult select_fab_profile_for_layers(
     std::string_view requested_profile) {
     FabProfileSelectionResult out;
     out.board_copper_layers = board_copper_layers;
+    // The JLCPCB page gives one track limit for 1 and 2 layers. A board without a layer list also counts as 2 layers.
+    const int layers = std::max(board_copper_layers, 2);
     const auto profiles = builtin_fab_profiles();
 
     if (requested_profile.empty()) {
         std::string auto_name;
-        if (board_copper_layers == 2) auto_name = "jlcpcb_2l_standard";
-        else if (board_copper_layers == 4) auto_name = "jlcpcb_4l_standard";
-        else if (board_copper_layers == 6) auto_name = "jlcpcb_6l_standard";
-        else if (board_copper_layers == 8) auto_name = "jlcpcb_8l_hdi";
+        if (layers == 2) auto_name = "jlcpcb_2l_standard";
+        else if (layers == 4) auto_name = "jlcpcb_4l_standard";
+        else if (layers == 6) auto_name = "jlcpcb_6l_standard";
         else {
             out.ok = false;
             out.code = "dru.fab_profile_unsupported_layers";
@@ -1435,7 +1441,7 @@ FabProfileSelectionResult select_fab_profile_for_layers(
 
     const std::string want = to_lower_ascii(trim_ascii(requested_profile));
     if (want == "2026-standard-2layer") {
-        if (board_copper_layers != 2) {
+        if (layers != 2) {
             out.ok = false;
             out.code = "dru.fab_profile_layer_mismatch";
             out.reason = "fabrication profile '2026-standard-2layer' requires 2 copper layers, but board has " +
@@ -1446,16 +1452,15 @@ FabProfileSelectionResult select_fab_profile_for_layers(
         out.profile.name = "2026-standard-2layer";
         out.profile.expected_copper_layers = 2;
         out.profile.tier = FabTier::Standard;
-        out.profile.floor = {127.0, 127.0, 350.0, 200.0, 150.0};
         out.profile.critical_drc_types = standard_critical_drc_types();
         out.profile.advisory_drc_types = standard_advisory_drc_types();
         return out;
     }
     if (want == "2026-standard-multilayer") {
-        if (board_copper_layers < 4) {
+        if (layers < 3) {
             out.ok = false;
             out.code = "dru.fab_profile_layer_mismatch";
-            out.reason = "fabrication profile '2026-standard-multilayer' requires at least 4 copper layers, but board has " +
+            out.reason = "fabrication profile '2026-standard-multilayer' requires at least 3 copper layers, but board has " +
                          std::to_string(board_copper_layers);
             return out;
         }
@@ -1463,14 +1468,13 @@ FabProfileSelectionResult select_fab_profile_for_layers(
         out.profile.name = "2026-standard-multilayer";
         out.profile.expected_copper_layers = board_copper_layers;
         out.profile.tier = FabTier::Advanced;
-        out.profile.floor = {90.0, 90.0, 250.0, 150.0, 150.0};
         out.profile.critical_drc_types = standard_critical_drc_types();
         out.profile.advisory_drc_types = standard_advisory_drc_types();
         return out;
     }
     for (const auto& p : profiles) {
         if (to_lower_ascii(p.name) == want) {
-            if (p.expected_copper_layers != board_copper_layers) {
+            if (p.expected_copper_layers != layers) {
                 out.ok = false;
                 out.code = "dru.fab_profile_layer_mismatch";
                 out.reason = "fabrication profile '" + p.name + "' requires " +
@@ -1489,6 +1493,11 @@ FabProfileSelectionResult select_fab_profile_for_layers(
     out.code = "dru.fab_profile_unknown";
     out.reason = "unknown fabrication profile '" + std::string(requested_profile) + "'";
     return out;
+}
+
+FabCapabilityProfile default_fab_capability_profile(int board_copper_layers) {
+    const FabProfileSelectionResult sel = select_fab_profile_for_layers(board_copper_layers);
+    return *lookup_fab_capability_profile(sel.ok ? sel.profile.name : "2026-standard-multilayer");
 }
 
 DrcCountSummary classify_drc_findings_by_profile(

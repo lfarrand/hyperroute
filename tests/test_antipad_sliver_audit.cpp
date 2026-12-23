@@ -251,6 +251,12 @@ TEST_CASE("MergedPlaneAntipadSlot detects 4-via 0.70 mm row under diff pair and 
         CHECK(f.crossed_nets[1] == "USB_D-");
     }
 
+    SECTION("Vias in a cutout of an unrefilled plane have no antipads") {
+        KiCadPcb pcb = build_four_via_board(0.70, false);
+        pcb.zones.at(0).cutouts_um = {{{8000, 8000}, {14000, 8000}, {14000, 12000}, {8000, 12000}}};
+        CHECK(audit_antipad_slots_and_etch_slivers(pcb).merged_plane_antipad_slots.empty());
+    }
+
     SECTION("1.20 mm pitch preserves >= 0.15 mm ground webs and passes in both modes") {
         const KiCadPcb pcb_refilled = build_four_via_board(1.20, true);
         const auto rep_refilled = audit_antipad_slots_and_etch_slivers(pcb_refilled);
