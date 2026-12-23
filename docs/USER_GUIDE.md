@@ -649,7 +649,8 @@ of one IC, and then holds the capacitor near that pin. The assignment has these 
 - The smallest values go to the pins first. The bulk capacitors follow as a separate group.
 - An IC on the same schematic sheet comes before an IC on a different sheet.
 - If the board file gives pin types, only the power pins of an IC count as supply pins.
-- A fixed part does not move. A capacitor that is not fitted gets no pin.
+- A fixed part does not move. A capacitor that is not fitted gets no pin, also if a rule names it.
+- An IC that is not fitted gets a capacitor only if a rule of the user names this IC. Its pads stay on the board, and a different assembly variant can use them.
 
 The limit is 3 mm for an IC with a pitch of 0.65 mm or less, or with 32 pads or more.
 It is 5 mm for a different IC and 6 mm for a bulk capacitor.
@@ -667,13 +668,19 @@ To select the pin or the limit, add a part rule to the floorplan:
 }
 ```
 
+`attach_to_pin` is a pin name or a net name. The letter case has no effect.
+Always give `attach_to_pin` together with `max_distance_mm`. Without it, the placer selects a pin on the net that the two parts share,
+but the [check of the floorplan rules](#check-each-floorplan-rule-on-a-placed-board) measures to the origin of the IC. The two reports can then disagree.
+If the two parts share more than one net that is not a ground net, `attach_to_pin` is necessary.
+
 A loop in the `--bypass-loops` file also gives the pin of its capacitor.
 
 Look at `decoupling` in the report. `--place-only` writes it at the top level, and the
 closed loop writes it for each round. `capacitors` gives the pin, `distance_mm`, `limit_mm` and `met` for each capacitor.
 If `met` is false, `reason` tells you why. `skipped` gives each capacitor without a pin and the reason.
 `pins_without_capacitor` gives each supply pin that has no capacitor.
-If `released` is true, the board had no legal placement with this rule, and the placer placed the parts without it.
+If `released` is true, the placer did not use this rule. It does this if some parts have no legal position with the rule,
+and a second try without the rule gives more parts a legal position.
 
 ### Check each floorplan rule on a placed board
 

@@ -3222,6 +3222,7 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
     const auto collect_decoupling_facts = [&] {
         for (std::size_t cp = 0; cp < n_parts; ++cp) {
             const InferPart& part = board.parts[canon_to_orig_part[cp]];
+            if (part.is_dnp) report.decoupling_facts.unfitted_parts.push_back(part.refdes);
             if (is_decoupling_cap[cp]) {
                 DecouplingCapacitorFact cap;
                 cap.ref = part.refdes;
@@ -3229,7 +3230,6 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
                 cap.ground_net = canon_nets[part_ground_nets[cp].front()].cls.net_name;
                 cap.value_uf = parse_capacitance_uf(part.value);
                 cap.bulk = is_bulk_capacitor(part);
-                cap.fitted = !part.is_dnp;
                 for (const RegionDecouplingRule& rule : rules.decoupling_rules) {
                     if (rule.cap_ref == cap.ref && rule.rail_name == cap.supply_net) {
                         cap.target_ic_ref = rule.target_ic_ref;

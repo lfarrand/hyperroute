@@ -279,7 +279,6 @@ struct DecouplingCapacitorFact {
     std::string ground_net;
     std::optional<double> value_uf;
     bool bulk = false;
-    bool fitted = true;
     std::string target_ic_ref;  // the IC of its RegionDecouplingRule; empty if it has none
 };
 
@@ -296,6 +295,7 @@ struct SupplyPinFact {
 struct DecouplingFacts {
     std::vector<DecouplingCapacitorFact> capacitors;
     std::vector<SupplyPinFact> supply_pins;
+    std::vector<std::string> unfitted_parts;  // the references of all parts that are not fitted
 };
 
 struct RegionCohesionRule {

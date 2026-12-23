@@ -3,6 +3,7 @@
 #include "kr/decoupling_placement.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -22,6 +23,7 @@ namespace {
 // With a scale of 0.25, one capacitor of the USB-C test board was not inside its limit.
 // See bench/sweeps/2026-12-23_item328-decoupling-placement/ for the results with a scale of 0.5.
 constexpr double kPullScale = 0.5;
+constexpr const char* kNotFitted = "the capacitor is not fitted";
 
 // Put C2 before C10 and pin 3 before pin 12.
 std::pair<std::size_t, std::string> name_key(const std::string& name) { return {name.size(), name}; }
@@ -57,7 +59,7 @@ double pad_distance(const PlacerPart& a, const std::string& net_a, const PlacerP
 class Assignment {
 public:
     Assignment(const PlacerBoard& board, const DecouplingFacts& facts, double escape_um)
-        : escape_um_(escape_um) {
+        : escape_um_(escape_um), unfitted_(facts.unfitted_parts.begin(), facts.unfitted_parts.end()) {
         for (const PlacerPart& part : board.parts) parts_.emplace(part.ref, &part);
         for (const SupplyPinFact& fact : facts.supply_pins) {
             if (const auto it = parts_.find(fact.ic_ref); it != parts_.end()) pins_.push_back({fact, it->second});
@@ -66,7 +68,10 @@ public:
             return std::pair(name_key(a.fact.ic_ref), name_key(a.fact.pin)) <
                    std::pair(name_key(b.fact.ic_ref), name_key(b.fact.pin));
         });
-        for (const DecouplingCapacitorFact& fact : facts.capacitors) facts_.emplace(fact.ref, fact);
+        for (const DecouplingCapacitorFact& fact : facts.capacitors) {
+            facts_.emplace(fact.ref, fact);
+            ground_nets_.insert(fact.ground_net);
+        }
     }
 
     DecouplingPlan run(const FloorplanSpec& user, const std::vector<DecouplingLoopSpec>& loops) {
@@ -76,8 +81,8 @@ public:
         for (const auto& [ref, fact] : facts_) {
             const auto part = parts_.find(ref);
             if (part == parts_.end() || done_.contains(ref)) continue;
-            if (!fact.fitted) {
-                skip(ref, "the capacitor is not fitted");
+            if (unfitted_.contains(ref)) {
+                skip(ref, kNotFitted);
                 continue;
             }
             Capacitor cap{fact, part->second, "inferred", {}, {}};
@@ -214,20 +219,29 @@ private:
         }
     }
 
-    // Find the pins that a user rule names. `pin` can be a pin name, a net name or empty.
+    // True if a user rule means this pin. The check of `max_distance_mm` in the floorplan report
+    // (evaluate_part_floorplan_rules) also accepts a net name and ignores the letter case.
+    static bool names_pin(const std::string& wanted, const std::string& pin, const std::string& net) {
+        const auto same = [&](const std::string& name) {
+            return std::equal(wanted.begin(), wanted.end(), name.begin(), name.end(), [](unsigned char a, unsigned char b) {
+                return std::tolower(a) == std::tolower(b);
+            });
+        };
+        return wanted.empty() || same(pin) || same(net);
+    }
+
+    // Find the pins of the IC that a user rule means and that are on one of the nets.
     std::vector<std::size_t> named_pins(const PlacerPart& ic, const std::string& pin,
-                                        const std::string& supply, const std::set<std::string>& nets) {
+                                        const std::set<std::string>& nets) {
         std::vector<std::size_t> found;
         for (std::size_t i = 0; i < pins_.size(); ++i) {
             const SupplyPinFact& fact = pins_[i].fact;
-            if (pins_[i].ic != &ic || !nets.contains(fact.net)) continue;
-            if (pin.empty() ? fact.net == supply : (pin == fact.pin || pin == fact.net)) found.push_back(i);
+            if (pins_[i].ic == &ic && nets.contains(fact.net) && names_pin(pin, fact.pin, fact.net)) found.push_back(i);
         }
         if (!found.empty()) return found;
         // The user can also name a pin that the inference does not know.
         for (const PlacerPin& p : ic.pins) {
-            if (!nets.contains(p.net_name)) continue;
-            if (pin.empty() ? p.net_name != supply : (pin != p.name && pin != p.net_name)) continue;
+            if (!nets.contains(p.net_name) || !names_pin(pin, p.name, p.net_name)) continue;
             SupplyPinFact fact{ic.ref, p.name, p.net_name, false, false};
             for (const Pin& known : pins_) {
                 if (known.ic != &ic) continue;
@@ -247,40 +261,54 @@ private:
         const auto known = facts_.find(cap_ref);
         if (part == parts_.end() || done_.contains(cap_ref)) return;
         if (known == facts_.end() && !is_capacitor_reference(cap_ref)) return;
-        if (known != facts_.end() && !known->second.fitted) return;
-
-        const std::string where = ic_ref + (pin.empty() ? "" : ":" + pin);
-        const auto ic = parts_.find(ic_ref);
-        if (ic == parts_.end()) {
-            skip(cap_ref, "the user rule names " + where + ", but this part is not on the board");
+        if (unfitted_.contains(cap_ref)) {
+            skip(cap_ref, kNotFitted);
             return;
         }
+        const auto reject = [&](const std::string& why) {
+            skip(cap_ref, "the user rule names " + ic_ref + (pin.empty() ? "" : ":" + pin) + ", but " + why);
+        };
+        // An IC that is not fitted is permitted here. Its pads stay on the board, and a different
+        // assembly variant can use it.
+        const auto ic = parts_.find(ic_ref);
+        if (ic == parts_.end()) return reject("this part is not on the board");
+
         std::set<std::string> nets;
         for (const PlacerPin& p : part->second->pins) {
             if (!p.net_name.empty()) nets.insert(p.net_name);
         }
-        std::set<std::string> supply = nets;
+        if (nets.size() < 2) return reject("the capacitor has fewer than two nets");
+        const auto is_ground = [&](const std::string& net) {
+            if (known != facts_.end()) return net == known->second.ground_net;
+            return ground_nets_.contains(net) || is_canonical_ground_net(net);
+        };
+        std::set<std::string> joined;  // the nets that join the capacitor to a pin that the rule means
+        for (const PlacerPin& p : ic->second->pins) {
+            if (nets.contains(p.net_name) && names_pin(pin, p.name, p.net_name)) joined.insert(p.net_name);
+        }
+        if (joined.empty()) return reject("no net joins it to the capacitor");
+        std::erase_if(joined, is_ground);
+        if (joined.empty()) return reject("only a ground net joins it to the capacitor");
         for (const PlacerPin& p : part->second->pins) {
-            if (!cap_pad.empty() && p.name == cap_pad) supply = {p.net_name};
+            if (cap_pad.empty() || p.name != cap_pad) continue;
+            if (!joined.contains(p.net_name)) return reject("pad " + cap_pad + " of the capacitor has a different net");
+            joined = {p.net_name};
         }
-        if (known != facts_.end()) supply.erase(known->second.ground_net);
-        const std::vector<std::size_t> pins =
-            nets.size() == 2 ? named_pins(*ic->second, pin,
-                                          known != facts_.end() ? known->second.supply_net : "", supply)
-                             : std::vector<std::size_t>{};
-        if (pins.empty()) {
-            skip(cap_ref, "the user rule names " + where + ", but no net joins it to the capacitor");
-            return;
+        if (pin.empty() && joined.size() > 1) {
+            return reject("more than one net joins it to the capacitor. Add attach_to_pin to the rule");
         }
+
         Capacitor cap;
         if (known != facts_.end()) cap.fact = known->second;
         cap.fact.ref = cap_ref;
         cap.part = part->second;
         cap.source = source;
         if (max_distance_mm > 0.0) cap.limit_um = 1000.0 * max_distance_mm;
-        const std::size_t chosen = best_pin(cap, pins);
+        const std::size_t chosen = best_pin(cap, named_pins(*ic->second, pin, joined));
         nets.erase(pins_[chosen].fact.net);
-        cap.fact.ground_net = *nets.begin();
+        // A capacitor with three nets or more can have no clear ground net. The rule then has none.
+        const auto ground = nets.size() == 1 ? nets.begin() : std::find_if(nets.begin(), nets.end(), is_ground);
+        cap.fact.ground_net = ground == nets.end() ? "" : *ground;
         add_rule(cap, chosen);
     }
 
@@ -300,6 +328,8 @@ private:
     }
 
     double escape_um_;
+    std::set<std::string> unfitted_;
+    std::set<std::string> ground_nets_;
     std::map<std::string, const PlacerPart*> parts_;
     std::map<std::string, DecouplingCapacitorFact> facts_;
     std::vector<Pin> pins_;
