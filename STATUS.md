@@ -4,15 +4,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 352.
+- Items in the plan: 382.
 
-- Done: 205.
+- Done: 208.
 
-- Not done: 147.
+- Not done: 174.
 
-- In progress: 21.
+- In progress: 20.
 
-- Open: 126.
+- Open: 154.
 
 - Blocked: 0.
 
@@ -23,15 +23,26 @@ With the option, KiCad 10.0.9 counted 2,812 of 2,835 connections on the demos (2
 `--report` now names the closed pads and the nets in the way for each net that this pass cannot connect. 23 demo connections stay open, and the record gives the cause of each.
 The option stays off by default. Default routing did not change, and item 41 stays in progress.
 
-**23 December 2026.** Item 326 is in progress. The KiCad readers now keep the cutouts of a zone, and the audits, the routing keepouts, the placement checks, the DSN export and the zone writer use them.
+**23 December 2026.** Item 381 is `done 2026-12-23`. The audit now reads a KiCad 7 board that has the word `unlocked` in the position of a text. No route changed.
+
+**23 December 2026.** Lee set a new bar to open item 207 again (decision 50 in the [plan](docs/PLAN.md)): the mean and the worst run of six tie orders, no new DRC violation, and no more search work than `main`. Items 214 and 215 and part 2 of item 211 stay closed.
+Items 371 to 382 are new: the pad corners in the SWIG-free DSN, the lower bound of the search contract, four defects of the fabrication audit, the reader of the KiCad rules, the net names in the board fact tool, one list of supply names, the outline readers, a photo-like 3D scene in the local browser viewer, open input pins, the input capacitor of a converter, KiCad 7 text, and the order of the findings. No route changed.
+
+**23 December 2026.** Item 329 is `done 2026-12-23`. The audit of a board file now compares track width, copper spacing, via ring and edge distance with the fabrication profile.
+With `--fab-profile`, a finding gives the verdict `drc-failed`. On the [29 boards](bench/sweeps/2026-12-23_item329-fab-limits/README.md), 9 boards have findings. The change also removes six false ring findings on oval holes.
+
+**23 December 2026.** Phase AU adds items 353 to 370 (waves 35 and 36) from work on Lee's first private board.
+They correct the native board input, the cost of its rules in the search, and plans with pairs, planes and kept copper in one job. No route or benchmark changed.
+
+**23 December 2026.** Item 326 is done. The KiCad readers now keep the cutouts of a zone, and the audits, the routing keepouts, the placement checks, the DSN export and the zone writer use them.
 The audit of the routed `glasgow_revC` goes from 2,202 false violations to 0. The SWIG-free path connects 807 of its 879 connections (102 before), and the path with `pcbnew` connects 813.
-The remaining difference comes from the round corners of pads in the SWIG-free DSN, not from the cutouts. It needs its own item.
+The remaining difference comes from the round corners of pads in the SWIG-free DSN, not from the cutouts. Item 371 owns it.
 
 **23 December 2026.** [PR #442](https://github.com/lfarrand/hyperroute/pull/442) explains the connections that `--search-contract straight` loses ([record](bench/sweeps/2026-12-23_item207-straight-loss/README.md)).
 The loss of 11 is inside the variation of the tie order, but the budgets cause a true loss on two boards.
 A path now has a charge by its length. With this charge, KiCad 10.0.9 counted 6,788 of 7,523 connections on the 29 boards, against 6,745 on `main`, with no new DRC violation.
 The search expands 2.1 times the cells of `main`, and one large board loses 1 connection.
-Item 207 stays `done 2026-12-23`, and its bar does not change. The default search does not change.
+Item 207 stays `done 2026-12-23`. The default search does not change.
 
 **23 December 2026.** Item 330 corrects the JLCPCB limits of the fabrication audit. The report now names the profile that the audit used.
 On the 29 boards, the `jlcpcb_*` profiles rejected 245 vias and now reject none. The audit reports 27 more small rings on `complex_hierarchy`. No verdict changed, and default routing did not change.
@@ -1222,6 +1233,8 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **217** Placement on a GPU with a result for each device (follows 210).
     <!-- 202 -->
     - **202** Apple Metal, NVIDIA CUDA and Intel GPU backends for surviving scoped-GPU kernels (follows 83, 84, 206, 207, 208, 209, 210).
+    <!-- 372 -->
+    - **372** Test a lower bound that does not stop at 4,096 cells in the search contract (follows 207).
 
 17. **Wave 17.** Phase AD, merge queue and release.
     <!-- 218 -->
@@ -1451,17 +1464,21 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 31. **Wave 31.** Phase AR, KiCad zone cutouts and default via tenting.
     <!-- 326 -->
-    - **326** Read the cutouts of a KiCad zone (in progress).
     <!-- 327 -->
     - **327** Use the KiCad default for via tenting in the SWIG-free path (follows 267).
+    <!-- 371 -->
+    - **371** Give the SWIG-free DSN the pad corners of KiCad (follows 326).
+    <!-- 375 -->
+    - **375** Read a net that has only a name in the board fact tool.
 
 32. **Wave 32.** Phase AS, decoupling capacitors at the supply pin.
     <!-- 328 -->
     - **328** Place each decoupling capacitor at its supply pin.
+    <!-- 376 -->
+    - **376** Use one list of supply and ground net names for the placer and the decoupling audit (follows 328).
 
 33. **Wave 33.** Phase AT, checks and placement rules from design advice.
     <!-- 329 -->
-    - **329** Compare track width, spacing, via ring and edge distance with the fabrication profile.
     <!-- 330 -->
     <!-- 332 -->
     - **332** Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option (follows 299).
@@ -1488,6 +1505,12 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **351** List the KiCad custom rules that a native job did not apply.
     <!-- 352 -->
     - **352** Place a board where parts share a reference or have none.
+    <!-- 373 -->
+    - **373** Let each confirmed fabrication limit change the verdict, and correct three audit defects (follows 329, 330).
+    <!-- 374 -->
+    - **374** Read the KiCad custom rules as KiCad 10 reads them (follows 332, 351).
+    <!-- 377 -->
+    - **377** Read round corners, polygon arcs and curves in each outline reader (follows 329).
 
 34. **Wave 34.** Phase AT, items that need the first group.
     <!-- 331 -->
@@ -1508,6 +1531,61 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **348** Use KiCad placement rule areas as block regions (follows 346).
     <!-- 350 -->
     - **350** Try a crossing term and a pin-side term in the placement refiner (follows 300, 349).
+
+35. **Wave 35.** Phase AU, native input and search on large boards.
+    <!-- 353 -->
+    - **353** Read pads without copper, `A.Net` conditions and the KiCad drill minimum correctly.
+    <!-- 354 -->
+    - **354** Find and remove the search cost of the native rule queries (follows 353).
+    <!-- 355 -->
+    - **355** Read a filled board with more than four million records.
+    <!-- 356 -->
+    - **356** Do not use the fill of a zone as a fixed obstacle for pairs.
+    <!-- 357 -->
+    - **357** Keep each good pair and name each violation of a pair stage.
+    <!-- 358 -->
+    - **358** Apply one hole distance for one net and a different distance for two nets in the search (follows 353).
+    <!-- 359 -->
+    - **359** Protect an area of a layer from other nets.
+    <!-- 360 -->
+    - **360** Include each phase in `--time-limit-s`.
+    <!-- 361 -->
+    - **361** Do not leave dangling tracks from escape lanes.
+    <!-- 362 -->
+    - **362** Give the commit of the build in `--version` and in the report.
+
+36. **Wave 36.** Phase AU, items that need the first group.
+    <!-- 363 -->
+    - **363** Complete a pair that has more than two pads on each net (follows 356, 357).
+    <!-- 364 -->
+    - **364** Permit native stages with skipped nets and existing copper (follows 356, 357, 363).
+    <!-- 365 -->
+    - **365** Refill the zones and check them in a routing plan (follows 364).
+    <!-- 366 -->
+    - **366** Tune the length from the driver to each receiver (follows 312).
+    <!-- 367 -->
+    - **367** Use return vias and solid reference planes in the search (follows 341).
+    <!-- 368 -->
+    - **368** Obey the trunk width, breakout length and leg limits of a pair (follows 363).
+    <!-- 369 -->
+    - **369** Write checkpoints for a native plan (follows 364).
+    <!-- 370 -->
+    - **370** Route from the board file without a DSN (follows 353, 364).
+
+37. **Wave 37.** Phase AW, the local browser viewer.
+    <!-- 378 -->
+    - **378** Show the finished board as a photo-like 3D scene in the local browser viewer.
+
+38. **Wave 38.** Phase AX, faults that a design review finds.
+    <!-- 379 -->
+    - **379** Report an input pin that has no connection (follows 277).
+    <!-- 380 -->
+    - **380** Report a switching converter whose input capacitor is far or has the wrong type.
+    <!-- 381 -->
+
+39. **Wave 39.** Phase AX, items that need the first group.
+    <!-- 382 -->
+    - **382** Show the findings that can stop the circuit first, with one picture for each (follows 379, 380).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
