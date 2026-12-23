@@ -4,19 +4,22 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 352.
+- Items in the plan: 370.
 
 - Done: 205.
 
-- Not done: 147.
+- Not done: 165.
 
 - In progress: 21.
 
-- Open: 126.
+- Open: 144.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**23 December 2026.** Phase AU adds items 353 to 370 (waves 35 and 36) from work on Lee's first private board.
+They correct the native board input, the cost of its rules in the search, and plans with pairs, planes and kept copper in one job. No route or benchmark changed.
 
 **23 December 2026.** Item 326 is in progress. The KiCad readers now keep the cutouts of a zone, and the audits, the routing keepouts, the placement checks, the DSN export and the zone writer use them.
 The audit of the routed `glasgow_revC` goes from 2,202 false violations to 0. The SWIG-free path connects 807 of its 879 connections (102 before), and the path with `pcbnew` connects 813.
@@ -1492,6 +1495,46 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **348** Use KiCad placement rule areas as block regions (follows 346).
     <!-- 350 -->
     - **350** Try a crossing term and a pin-side term in the placement refiner (follows 300, 349).
+
+35. **Wave 35.** Phase AU, native input and search on large boards.
+    <!-- 353 -->
+    - **353** Read pads without copper, `A.Net` conditions and the KiCad drill minimum correctly.
+    <!-- 354 -->
+    - **354** Find and remove the search cost of the native rule queries (follows 353).
+    <!-- 355 -->
+    - **355** Read a filled board with more than four million records.
+    <!-- 356 -->
+    - **356** Do not use the fill of a zone as a fixed obstacle for pairs.
+    <!-- 357 -->
+    - **357** Keep each good pair and name each violation of a pair stage.
+    <!-- 358 -->
+    - **358** Apply one hole distance for one net and a different distance for two nets in the search (follows 353).
+    <!-- 359 -->
+    - **359** Protect an area of a layer from other nets.
+    <!-- 360 -->
+    - **360** Include each phase in `--time-limit-s`.
+    <!-- 361 -->
+    - **361** Do not leave dangling tracks from escape lanes.
+    <!-- 362 -->
+    - **362** Give the commit of the build in `--version` and in the report.
+
+36. **Wave 36.** Phase AU, items that need the first group.
+    <!-- 363 -->
+    - **363** Complete a pair that has more than two pads on each net (follows 356, 357).
+    <!-- 364 -->
+    - **364** Permit native stages with skipped nets and existing copper (follows 356, 357, 363).
+    <!-- 365 -->
+    - **365** Refill the zones and check them in a routing plan (follows 364).
+    <!-- 366 -->
+    - **366** Tune the length from the driver to each receiver (follows 312).
+    <!-- 367 -->
+    - **367** Use return vias and solid reference planes in the search (follows 341).
+    <!-- 368 -->
+    - **368** Obey the trunk width, breakout length and leg limits of a pair (follows 363).
+    <!-- 369 -->
+    - **369** Write checkpoints for a native plan (follows 364).
+    <!-- 370 -->
+    - **370** Route from the board file without a DSN (follows 353, 364).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
