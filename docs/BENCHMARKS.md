@@ -861,6 +861,27 @@ KiCad counted 7,995 of 14,444 connections and no new DRC violations.
 The stricter floors can prevent valid routes. This result does not clear the errors at the original limits.
 The cap can change which connections the router attempts. Do not infer the cause of a change from these two runs.
 
+### Corrected sessions with the original limits (item 231)
+
+[large-boards/0003](../bench/history/large-boards/0003_2026-12-22_item-231-corrected-large-board-sessions_02dfa1a.json) uses HyperRoute `02dfa1a9` with the original project limits, `--threads 16` and `--time-limit-s 15`.
+**PC in use (functional/count verification only, zero wall-clock speed claims).**
+The run used ordinary pages. Other jobs ran at the same time.
+
+| Board | KiCad connections | New DRC | Peak RSS (KiB) | Workers |
+|---|---:|---:|---:|---:|
+| jetson-agx-thor-baseboard | 1,713 / 3,462 | 0 | 6,340,088 | 8 |
+| k410t-devboard | 1,737 / 3,231 | 0 | 5,938,544 | 9 |
+| lpddr4-test-board | 1,307 / 1,331 | 0 | 2,776,976 | 14 |
+| polarfire-som | 918 / 1,667 | 0 | 3,781,784 | 16 |
+| data-center-rdimm-ddr4-tester | 1,270 / 2,209 | 0 | 4,904,764 | 9 |
+| data-center-rdimm-ddr5-tester | 1,565 / 2,544 | 0 | 4,848,892 | 8 |
+
+KiCad counted 8,510 of 14,444 connections and no new DRC violations. All six runs stopped early.
+LPDDR4 stopped in pass 5. An earlier run with the same search code stopped in pass 7 with 1,320 connections.
+The time limit can change the sessions, so a clean run alone does not show that a cause is corrected.
+The [region copies](../tests/fixtures/large_board_regions/README.md) show that: KiCad reports each recorded clearance and mask error on them,
+and the corrected export and router give no new error there.
+
 ## A corpus of your own boards
 
 Plan item 25. A corpus is a folder of KiCad projects; `tools/bench.py --boards DIR` routes every
