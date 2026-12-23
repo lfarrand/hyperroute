@@ -1,0 +1,23 @@
+%TF.GenerationSoftware,KiCad,Pcbnew,10.0.9-10.0.9~ubuntu24.04.1*%
+%TF.CreationDate,2026-12-22T19:33:50+00:00*%
+%TF.ProjectId,special-features,73706563-6961-46c2-9d66-656174757265,B*%
+%TF.SameCoordinates,Original*%
+%TF.FileFunction,Paste,Top*%
+%TF.FilePolarity,Positive*%
+%FSLAX46Y46*%
+G04 Gerber Fmt 4.6, Leading zero omitted, Abs format (unit mm)*
+G04 Created by KiCad (PCBNEW 10.0.9-10.0.9~ubuntu24.04.1) date 2026-12-22 19:33:50*
+%MOMM*%
+%LPD*%
+G01*
+G04 APERTURE LIST*
+%ADD10R,1.000000X1.000000*%
+G04 APERTURE END LIST*
+D10*
+%TO.C,R1*%
+X35000000Y20000000D03*
+%TD*%
+%TO.C,R2*%
+X35000000Y16000000D03*
+%TD*%
+M02*
