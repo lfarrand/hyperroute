@@ -138,6 +138,7 @@ find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   add_executable(kr_verify_fixture verify_fixture.cpp)
   target_link_libraries(kr_verify_fixture PRIVATE kr_core)
+  target_include_directories(kr_verify_fixture PRIVATE ${CMAKE_SOURCE_DIR}/src)
   add_test(NAME python_route_identity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_route_identity.py)
   add_test(NAME python_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tools.py)
   set_tests_properties(python_tools PROPERTIES ENVIRONMENT
@@ -305,6 +306,9 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_item128_access_patterns COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item128_access_patterns.py)
   # Plan item 183: historical KRT connection losses traced by physical pad.
   add_test(NAME python_item183_krt_losses COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item183_krt_losses.py)
+  # Plan item 227: the classes of the designer copper, checked by the exact verifier.
+  add_test(NAME python_designer_replay COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_designer_replay.py)
+  set_tests_properties(python_designer_replay PROPERTIES ENVIRONMENT "KR_VERIFY_FIXTURE=$<TARGET_FILE:kr_verify_fixture>")
   # Plan item 310: a second netlist checker (KLayout on Gerber and drill files). The cases that need
   # klayout skip without it and run in `.github/workflows/netlist-gate.yml`.
   add_test(NAME python_netlist_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_netlist_check.py)

@@ -1875,6 +1875,13 @@ writer. The Python test checks the same fixture with live KiCad DRC, including a
 corner-arc pad exported to DSN and a copper arc track. Only the junction test requests all track
 errors. A separate unit test supplies a synthetic verifier gap.
 
+With the argument `replay`, the same program checks supplied paths on a DSN board. The tool
+`tools/designer_replay.py` uses it (item 227). For each connection that a routed board leaves open,
+the tool finds the designer's path between the two pad groups. It gives the path a class for each
+property that the router cannot make. The program checks each path three times: with the rules and
+the router margin, with the rules only, and against the other copper of the designer. The
+[ledger](../bench/sweeps/2026-12-22_item227-designer-copper/README.md) has the results.
+
 ## Repository path check (item 161)
 
 In a Git checkout, CTest and CI run `tools/check_local_paths.py`. It reads the text files that

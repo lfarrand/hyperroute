@@ -6,17 +6,24 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 325.
 
-- Done: 186.
+- Done: 187.
 
-- Not done: 139.
+- Not done: 138.
 
 - In progress: 21.
 
-- Open: 118.
+- Open: 117.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**22 December 2026.** Item 227 is `done 2026-12-22`. [PR #409](https://github.com/lfarrand/hyperroute/pull/409) adds `tools/designer_replay.py`.
+The tool finds the designer's path for each connection that the router leaves open, checks it with the exact verifier and gives it classes.
+The [ledger](bench/sweeps/2026-12-22_item227-designer-copper/README.md) has all 778 connections (PC in use, zero speed claims).
+564 have a designer path. 214 do not, because the layouts that we have for Haasoscope, RP2350 and `fb_t2q` are not complete or have other nets.
+452 paths have a narrower track, a smaller via or a smaller clearance than the rules that the router received. 529 are off the grid.
+Only 23 have a free angle or an arc, and 11 need a pour. No route changes.
 
 **22 December 2026.** Item 222 is `done 2026-12-22`. [PR #407](https://github.com/lfarrand/hyperroute/pull/407) corrects the open count when KiCad cuts its list short at 499 entries.
 The reader without SWIG then counts the copper of the board itself, including tracks and vias without a pad.
@@ -1132,7 +1139,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 18. **Wave 18.** Phase AE, open boards.
     <!-- 227 -->
-    - **227** Replay the designer's copper for each open connection.
     <!-- 228 -->
     - **228** Grow the window of each UNSAT core until a route exists (follows 82).
     <!-- 229 -->
