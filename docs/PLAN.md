@@ -13569,19 +13569,24 @@ The two counts can then disagree on a board that has many open connections, such
   On `esp_prog` a track came to 0.168 mm of a polygon, where the rule is 0.2 mm. The shapes now agree with KiCad for each fill value and for width 0.
 - The module-level state is removed. Each caller makes a `BoardReader` and gives it as `reader=`. `tools/qualify_optional_modes.py` set the old state when a test imported it.
 - `tests/python/test_no_swig_harness.py` has a board fixture with turned front and back footprints. It compares the fixture and both boards with `pcbnew`, which runs in its own process.
-- All 75 Python test modules ran in one process in name order and in reverse order. The results are the same: 1452 cases, 55 skips and no failures.
+- After the merge of `99e13dbd`, 80 Python test modules ran in one process in name order and in reverse order. The results are the same: 1663 cases, 42 skips and no failures.
+  The other three modules need a C++ program and passed in `ctest`.
   The first runs showed one more dependence. `tools/qualify_optional_modes.py` stopped when an earlier module had loaded `pcbnew`. It now checks only its own import.
 
 **Board runs without SWIG.** The 29 benchmark boards were routed with the tools of `78c4c314` and of this item, with one router binary, 4 threads and KiCad 10.0.9 DRC
-(PC in use, functional check only, zero speed claims). These runs were before the merge of `50cb4973`.
+(PC in use, functional check only, zero speed claims). These runs were before the merges of `50cb4973` and `99e13dbd`.
 
 | Boards | Routed before | Routed after | Vias before | Vias after | New violations before | New violations after |
 |---|---:|---:|---:|---:|---:|---:|
 | `rp2350_fpga_eensy_prePlane` | 152 of 227 | 185 of 227 | 31 | 72 | 9 `hole_clearance` | 0 |
 | All 29 boards | 5751 of 7523 | 6039 of 7523 | 2576 | 2898 | 17 | 6 |
 
-- No board loses a connection. The session does not change on 13 boards.
+- No board loses a connection in these runs. The session does not change on 13 boards.
 - The 6 violations that stay are `solder_mask_bridge` on `ulx3s`. The mask lines of RP1, RP2 and RP3 touch the copper of their own part. They were there before.
+- After the merge, the DSN of nine boards changed, because item 231 adds hole records and reads the via tenting. These boards were routed again with one router
+  and with the tools of `main` (`99e13dbd`) and of this item. They connect 2101 and 2292 of 3456, with 521 and 741 vias, and with 7 new violations each, all on `ulx3s`.
+  `rp2350_fpga_eensy_prePlane` has 0 new violations on both sides, because the hole records of item 231 also prevent them. It connects 152 and 185 of 227.
+- Each of the 3013 pad holes on 34 boards has a sufficient land, a hole record or a keepout circle. The two export paths agree. A round hole without a copper ring has the circle and the record.
 - `glasgow_revC` routes 44 of 811 connections before and after. The SWIG-free reader ignores the cut-out of a board rule area, and thus blocks `F.Cu` and `B.Cu` fully.
   The DSN from `pcbnew` has the cut-out, and the router then connects 813 of its 879 connections, not 102. This item does not correct that.
 

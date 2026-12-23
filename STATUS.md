@@ -22,7 +22,7 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 It adds the keepouts of round holes without a copper ring, the rule areas of footprints and KiCad's default net class values.
 It also adds the outline width of copper polygons.
 Each caller now makes its own `BoardReader`, so one test module cannot change the reader of the next.
-On the 29 benchmark boards without SWIG, 6039 of 7523 connections route (5751 before), with 6 new violations (17 before) (PC in use, functional check only, zero speed claims).
+On the 29 benchmark boards without SWIG, 6039 of 7523 connections routed before the merge of item 231 (5751 without this item), with 6 new violations (17 without it) (PC in use, functional check only, zero speed claims).
 One difference stays: the SWIG-free reader ignores the cut-out of a board rule area, which blocks the outer layers of `glasgow_revC`.
 
 **22 December 2026.** Item 277 is `done 2026-12-22`. [PR #410](https://github.com/lfarrand/hyperroute/pull/410) adds `tools/review_record.py`. It writes one JSON file and one HTML page for a routed board: hashes, version, options, rules, the result for each net, the DRC difference and the findings of each audit. The reviewer's fields are empty, and only a person completes them. The tool made a record for each of the 29 boards. Two complete runs gave the same bytes, and each record agrees with the schema. KiCad counted 6,745 of 7,523 connections and 0 new DRC violations. The audits gave 29,159 findings. The [record of the 29 boards](bench/sweeps/2026-12-22_item277-review-record/README.md) gives the figures.
