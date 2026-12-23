@@ -359,6 +359,87 @@ class NoSwigParserAndGeometry(unittest.TestCase):
         self.assertEqual(ns._poly_poly_dist_nm([], a), float("inf"))
 
 
+class UnlockedTextPosition(unittest.TestCase):
+    """Plan item 381: KiCad 7 writes `unlocked` in the position of a text, with or without an angle."""
+
+    BOARD = """(kicad_pcb (version 20221018) (generator pcbnew)
+  (general (thickness 1.6)) (paper "A4")
+  (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (37 "F.SilkS" user) (44 "Edge.Cuts" user))
+  (net 0 "") (net 1 "N1")
+  (gr_rect (start 0 0) (end 30 30) (stroke (width 0.1) (type solid)) (fill none) (layer "Edge.Cuts"))
+  (gr_text "A" (at 5 5 unlocked) (layer "F.SilkS"))
+  (gr_text "B" (at 6 5 90 unlocked) (layer "F.SilkS"))
+  (footprint "T:R" (layer "F.Cu") (tstamp 00000000-0000-0000-0000-000000000001) (at 10 10 90)
+    (fp_text reference "R1" (at 0 1 unlocked) (layer "F.SilkS"))
+    (fp_text value "1k" (at 0 2 90 unlocked) (layer "F.SilkS"))
+    (property "Note" "C" (at 0 3 unlocked) (layer "F.SilkS"))
+    (property "Other" "D" (at 0 4 90 unlocked) (layer "F.SilkS"))
+    (pad "1" smd rect (at 1 0 90) (size 1 2) (layers "F.Cu") (net 1 "N1"))
+  )
+  (via (at 20 20) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))
+)
+"""
+
+    @classmethod
+    def plain(cls, value):
+        """The content of a reader result, without the parse tree and the source text, their offsets and hashes."""
+        if isinstance(value, dict):
+            return {str(k): cls.plain(v) for k, v in value.items()
+                    if k not in ("node", "_root", "text", "start", "end")
+                    and not str(k).endswith(("span", "sha256"))}
+        if isinstance(value, (list, tuple)):
+            return [cls.plain(v) for v in value]
+        return cls.plain(vars(value)) if hasattr(value, "__dict__") else repr(value)
+
+    def test_python_readers_and_writers_accept_the_word(self):
+        import board_fact_verify
+        import demo_placement_score
+        import heldout_corpus
+        import native_roundtrip_check
+        import placement_eval
+        import release_manifest
+        import verify_power_refill
+        import visual_report
+
+        without = self.BOARD.replace(" unlocked)", ")")
+        self.assertEqual(self.BOARD.count("unlocked"), 6)
+        with tempfile.TemporaryDirectory() as tmp:
+            def from_file(text):
+                path = os.path.join(tmp, "board.kicad_pcb")
+                with open(path, "w", encoding="utf-8", newline="\n") as f:
+                    f.write(text)
+                return {k: v for k, v in release_manifest.read_board(path).items() if k != "file"}
+
+            readers = {
+                "kicad_noswig": ns.parse_board,
+                "board_fact_verify": lambda text: board_fact_verify.extract_native_board_facts(pcb_text=text),
+                "demo_placement_score": demo_placement_score.extract_courtyard_boxes,
+                "heldout_corpus": heldout_corpus.extract_board_geometry,
+                "native_roundtrip_check": lambda text: native_roundtrip_check.extract_native_board(
+                    text, board_name="board"),
+                "placement_eval": placement_eval.parse_kicad_pcb,
+                "release_manifest": from_file,
+                "verify_power_refill": verify_power_refill.parse_kicad_pcb_text,
+                "visual_report": visual_report.parse_kicad_pcb,
+            }
+            for name, read in readers.items():
+                with self.subTest(reader=name):
+                    result = self.plain(read(self.BOARD))
+                    self.assertTrue(result)
+                    self.assertEqual(result, self.plain(read(without)))
+
+            # The two writers that move a part change its position only.
+            src, dst = os.path.join(tmp, "src.kicad_pcb"), os.path.join(tmp, "dst.kicad_pcb")
+            with open(src, "w", encoding="utf-8", newline="\n") as f:
+                f.write(self.BOARD)
+            ns.move_part(src, dst, "R1", 1, 0, copy_rules_fn=lambda *_: None)
+            with open(dst, encoding="utf-8") as f:
+                self.assertEqual(f.read(), self.BOARD.replace("(at 10 10 90)", "(at 11 10 90)"))
+            moved = placement_eval.transform_footprint_pose(self.BOARD, "R1", x_mm=11)
+            self.assertTrue(moved["ok"])
+            self.assertEqual(moved["pcb_text"], self.BOARD.replace("(at 10 10 90)", "(at 11 10 90)"))
+
+
 class NoSwigBoardPipeline(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

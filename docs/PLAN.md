@@ -2044,7 +2044,7 @@ item's work can be done on a cloud machine.
 | 378 | Show the finished board as a photo-like 3D scene in the local browser viewer | PC, CI | live_view, live_view_3d, cli, kicad_pcb, tests, docs | 85 | open |
 | 379 | Report an input pin that has no connection | CI | board_audit, finding_witness, audit_report, tools/review_record.py, tests | 170, 277 | open |
 | 380 | Report a switching converter whose input capacitor is far or has the wrong type | CI | commutation_loop, region_infer, decoupling_review, audit_report, tests | 196 | open |
-| 381 | Read a KiCad 7 board that has unlocked text | CI | kicad_pcb, Python board readers, tests |  | open |
+| 381 | Read a KiCad 7 board that has unlocked text | CI | kicad_pcb, Python board readers, tests |  | done 2026-12-23 |
 | 382 | Show the findings that can stop the circuit first, with one picture for each | CI | audit_report, finding_witness, tools/review_record.py, tests | 379, 380 | open |
 
 
@@ -2565,7 +2565,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 380 -->
     - **380** Report a switching converter whose input capacitor is far or has the wrong type.
     <!-- 381 -->
-    - **381** Read a KiCad 7 board that has unlocked text.
 
 39. **Wave 39.** Phase AX, items that need the first group.
     <!-- 382 -->
@@ -3043,7 +3042,6 @@ flowchart LR
     %% 380
     i380["380 Report a switching converter whose input capacitor is far or has the wrong type"]
     %% 381
-    i381["381 Read a KiCad 7 board that has unlocked text"]
     %% 382
     i382["382 Show the findings that can stop the circuit first, with one picture for each"]
     %% 7
@@ -17267,7 +17265,7 @@ Run the check on the 29 boards and read each finding.
 
 ### 381. Read a KiCad 7 board that has unlocked text
 
-**Status:** open
+**Status:** done 2026-12-23
 
 **Why.** HyperRoute stops at the ESP32-PoE-ISO Rev. N1 and Rev. O with `'at' expected a number, got 'unlocked'`. KiCad 10.0.9 opens the N1 file and runs its DRC. KiCad 7 wrote this word in the position of a text: `(at 1 2 unlocked)` or `(at 1 2 90 unlocked)`. The N1 file has 28 of the first form and 21 of the second form.
 After the word was removed in a copy, HyperRoute read the board and completed the audit.
@@ -17280,6 +17278,11 @@ After the word was removed in a copy, HyperRoute read the board and completed th
 **Tests.** The two forms on a footprint text, a property and a board text, in the C++ reader and the Python readers. A different word in the same place gives the error with its line number. Read and write give the same bytes.
 
 **Done when.** The audit reads both Olimex files without a change to them, and the result is equal to the result of the corrected copy.
+
+**Record (23 December 2026).** The board reader did not have the fault. Only the silkscreen part of the hygiene audit (`parse_graphic_node()` in `src/board_audit.cpp`) read the word as the angle. It now uses 0 degrees if the word comes directly after the coordinates. A different word there stays an error with its line number.
+The nine Python readers and the writers accepted the two forms before this change. New tests protect them.
+The audit reads the original Rev. N1 (49 words) and Rev. O (50 words). Its JSON is equal to the JSON of the corrected copies, but for the checksums of the board files. N1 has 569 signal and 5,883 hygiene findings. Rev. O has 554 and 5,805.
+KiCad 10.0.9 accepts the word on a footprint text and a property, but refuses it on a board text. HyperRoute accepts it there also, as this item asks. An unknown word after an angle, for example `(at 1 2 90 foo)`, had no effect before this change and has none now. KiCad refuses it.
 
 ### 382. Show the findings that can stop the circuit first, with one picture for each
 
