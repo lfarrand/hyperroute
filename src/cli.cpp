@@ -4262,6 +4262,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
     if (stop_on_ignored_rule &&
         (pcb_in.empty() || reuse || preview_only || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
+         !cross_format_report.empty() ||
          (input.empty() && place_mode == PlacementMode::Off && floorplan_file.empty() && !audit_board_flag &&
           audit_json_path.empty() && report_html_path.empty() && !add_teardrops && !repair_hygiene))) {
         err << "error: --stop-on-ignored-rule needs --pcb-in and placement, routing or a board audit.\n";
@@ -6021,6 +6022,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     if (pcb_in_doc) {
         RuleJob rule_job;
         rule_job.stages = {RuleStage::Routing};
+        rule_job.adds_partial_vias = opt.allow_partial_vias;
         if (audit_or_mutate) rule_job.stages.push_back(RuleStage::Audit);
         if (add_teardrops) rule_job.features.push_back(RuleFeature::Teardrops);
         if (parsed_plan && uses_channel_gap_rule(*parsed_plan)) rule_job.features.push_back(RuleFeature::Channels);

@@ -188,12 +188,16 @@ std::string without_rule_members(std::string json) {
     return json;
 }
 
+// A rule file that exists, but that no program can read as a file. This also works on Windows.
+const std::string kDirectory = "<directory>";
+
 Run run(const SmallBoard& b, const std::string& dru, std::vector<std::string> args, const std::string& copper) {
     const TempDir dir;
     dir.write("b.kicad_pcb", b.pcb);
     dir.write("b.kicad_pro", b.pro);
     dir.write("b.dsn", b.dsn);
-    if (!dru.empty()) dir.write("b.kicad_dru", dru);
+    if (dru == kDirectory) fs::create_directory(dir.path / "b.kicad_dru");
+    else if (!dru.empty()) dir.write("b.kicad_dru", dru);
     for (auto& a : args)
         if (a.starts_with("@")) a = dir.at(a.substr(1));
     std::ostringstream o, e;
@@ -226,6 +230,18 @@ const RuleConstraintResult& only(const KiCadRuleReport& r) {
 
 RuleJob job(std::vector<RuleStage> stages, std::vector<RuleFeature> features = {}) {
     return {std::move(stages), std::move(features), true};
+}
+
+// The small board without its inner layers.
+std::string two_layer_pcb() {
+    std::string pcb = SmallBoard().pcb;
+    for (const std::string name : {"\"In1.Cu\"", "\"In2.Cu\""}) {
+        const auto at = pcb.find(name);
+        REQUIRE(at != std::string::npos);
+        const auto from = pcb.rfind('\n', at);
+        pcb.erase(from, pcb.find('\n', at) - from);
+    }
+    return pcb;
 }
 
 KiCadRuleReport analyze(const std::string& dru, const RuleJob& j) {
@@ -470,13 +486,58 @@ TEST_CASE("KiCad rules: applied, applied in part and ignored are different state
         auto r = analyze(rule("c", "(constraint clearance (min 0.2mm) (opt 0.3mm))"), routing);
         CHECK(at(r, R).state == RuleState::Applied);
         CHECK(at(r, R).ignored_arguments == std::vector<std::string>{"opt"});
-        r = analyze(rule("c", "(constraint clearance (opt 0.3mm))"), routing);
-        CHECK(at(r, R).state == RuleState::Applied);
+        // Without `min`, HyperRoute uses `opt` as the limit. KiCad does not.
+        for (const std::string type : {"clearance", "hole_clearance", "hole_to_hole"}) {
+            INFO(type);
+            const std::string reason = "it uses opt, but KiCad does not use opt for this type";
+            r = analyze(rule("c", "(constraint " + type + " (opt 0.3mm))"), routing);
+            CHECK(at(r, R).state == RuleState::AppliedInPart);
+            CHECK(at(r, R).reason.starts_with(reason));
+            CHECK(r.ignored.size() == 1);
+            r = analyze(rule("c", "(constraint " + type + " (min 0.2mm) (opt 0.3mm))"), routing);
+            CHECK(at(r, R).reason.find(reason) == std::string::npos);
+        }
+        r = analyze(rule("c", "(constraint clearance (opt 0.3mm))"), job({A}));
+        CHECK(at(r, A).state == RuleState::AppliedInPart);
         r = analyze(rule("c", "(constraint clearance (max 0.3mm))"), routing);
         CHECK(at(r, R).state == RuleState::Ignored);
         CHECK(at(r, R).reason == "KiCad does not use max for this type");
         r = analyze(rule("c", "(constraint clearance)"), routing);
         CHECK(at(r, R).reason == "the constraint has no value");
+    }
+    SECTION("via types") {
+        const std::string reason = "it does not read the via type, and also gives findings for vias of other types";
+        auto audit = [&](const std::string& items, const std::string& via_type, bool adds = false) {
+            KiCadPcb pcb = read_kicad_pcb(SmallBoard(true).pcb);
+            REQUIRE(pcb.vias.size() > 1);
+            for (auto& via : pcb.vias) via.via_type = "through";
+            if (!via_type.empty()) pcb.vias[0].via_type = via_type;
+            RuleJob j = job({A});
+            j.adds_partial_vias = adds;
+            const auto r = analyze_kicad_rules(rule("d", "(constraint disallow " + items + ")"), pcb, {}, j);
+            CHECK((at(r, A).state == RuleState::Applied) == at(r, A).reason.empty());
+            return at(r, A).reason;
+        };
+        for (const std::string item : {"blind_via", "buried_via", "micro_via"}) {
+            CHECK(audit(item, "") == reason);
+            CHECK(audit("track " + item, "") == reason);
+            CHECK(audit("via " + item, "").empty());
+        }
+        CHECK(audit("through_via", "").empty());
+        CHECK(audit("through_via", "blind") == reason);
+        CHECK(audit("through_via", "", true) == reason);
+        CHECK(audit("through_via blind_via", "blind").empty());
+        CHECK(audit("through_via blind_via", "micro") == reason);
+        CHECK(audit("through_via blind_via buried_via micro_via", "micro", true).empty());
+
+        // Routing places no buried via where the rule disallows blind vias or all vias.
+        auto route = [&](const std::string& items) {
+            return at(analyze(rule("d", "(constraint disallow " + items + ")"), routing), R).state;
+        };
+        for (const std::string item : {"through_via", "blind_via", "micro_via", "via buried_via", "blind_via buried_via"})
+            CHECK(route(item) == RuleState::Applied);
+        CHECK(route("buried_via") == RuleState::Ignored);
+        CHECK(route("through_via buried_via") == RuleState::AppliedInPart);
     }
     SECTION("object types") {
         auto clearance = [](const std::string& cond) {
@@ -559,6 +620,135 @@ TEST_CASE("KiCad rules: a rule without a net and a disabled rule are not ignored
     CHECK(r.rules.at(0).disabled);
     CHECK(r.ignored.empty());
     CHECK(r.notes.empty());
+}
+
+TEST_CASE("KiCad rules: a layer clause that selects no copper layer", "[kicad_rules][cli]") {
+    const KiCadPcb four = read_kicad_pcb(SmallBoard().pcb), two = read_kicad_pcb(two_layer_pcb());
+    REQUIRE(four.copper_layer_names().size() == 4);
+    REQUIRE(two.copper_layer_names().size() == 2);
+    auto with = [](const std::string& layer, const KiCadPcb& pcb, const std::string& con = "(constraint clearance (min 1mm))",
+                   const std::string& more = "") {
+        return analyze_kicad_rules(rule("r", con, "(layer " + layer + ") " + more), pcb, {}, job({R}));
+    };
+    SECTION("a name that KiCad does not have") {
+        for (const std::string layer : {"\"NoSuchLayer\"", "\"In99.Cu\"", "\"f.silks\"", "\"no*\""}) {
+            INFO(layer);
+            const std::string name = layer.substr(1, layer.size() - 2);
+            const auto r = with(layer, four);
+            CHECK(at(r, R).state == RuleState::Ignored);
+            CHECK(at(r, R).reason == "the layer does not exist");
+            CHECK_FALSE(r.rules[0].matches_no_layer);
+            CHECK(r.ignored == std::vector<std::string>{
+                                   "rule 'r' (line 1): KiCad 10 has no layer with the name '" + name +
+                                   "' and refuses a rule file that contains it; routing ignored clearance: the layer does not exist"});
+            CHECK(r.notes.empty());
+        }
+    }
+    SECTION("a layer that the board does not have, or that is not copper") {
+        for (const std::string layer : {"inner", "\"In3.Cu\"", "\"F.SilkS\"", "\"F.Silkscreen\"", "\"User.45\"", "\"*.Mask\""}) {
+            INFO(layer);
+            const auto r = with(layer, two);
+            CHECK(at(r, R).state == RuleState::Applied);
+            CHECK(r.rules[0].matches_no_layer);
+            CHECK(r.rules[0].layer_error.empty());
+            CHECK(r.ignored.empty());
+            CHECK(r.notes == std::vector<std::string>{"rule 'r' (line 1): the layer clause '" + r.rules[0].layer +
+                                                      "' selects no copper layer of this board"});
+            CHECK_THAT(r.to_json(), ContainsSubstring("\"layer_error\": \"\", \"matches_no_layer\": true"));
+        }
+    }
+    SECTION("a layer of the board") {
+        for (const std::string layer : {"outer", "\"F.Cu\"", "F.Cu", "\"*.Cu\"", "\"F.*\""}) {
+            INFO(layer);
+            const auto r = with(layer, two);
+            CHECK(at(r, R).state == RuleState::Applied);
+            CHECK_FALSE(r.rules[0].matches_no_layer);
+            CHECK(r.ignored.empty());
+            CHECK(r.notes.empty());
+        }
+        CHECK(with("inner", four).notes.empty());
+        CHECK(with("\"In2.Cu\"", four).notes.empty());
+    }
+    SECTION("the note does not hide a part of the rule that is not read") {
+        auto r = with("inner", two, "(constraint hole_size (min 1mm))");
+        CHECK(r.ignored.size() == 1);
+        CHECK(r.notes.empty());
+        r = with("inner", two, "(constraint clearance (min 1mm))", "(condition \"A.hasComponentClass('HV')\")");
+        CHECK(r.ignored.size() == 1);
+        CHECK(r.notes.empty());
+        r = with("inner", two, "(constraint clearance (min 1mm))", "(condition \"A.NetName == 'NO_NET'\")");
+        CHECK(r.ignored.empty());
+        CHECK(r.notes.size() == 2);
+    }
+    SECTION("the engine uses the same layers") {
+        const auto layers = four.copper_layer_names();
+        CHECK(dru_layer_mask("", layers) == 0b1111);
+        CHECK(dru_layer_mask("*.Cu", layers) == 0b1111);
+        CHECK(dru_layer_mask("outer", layers) == 0b1001);
+        CHECK(dru_layer_mask("inner", layers) == 0b0110);
+        CHECK(dru_layer_mask("inner", two.copper_layer_names()) == 0);
+        CHECK(dru_layer_mask("In2.Cu", layers) == 0b0100);
+        CHECK(dru_layer_mask("B.*", layers) == 0b1000);
+        CHECK(dru_layer_mask("NoSuchLayer", layers) == 0);
+    }
+    SECTION("one rule file for boards with two and four layers does not stop a job") {
+        SmallBoard b;
+        b.pcb = two_layer_pcb();
+        auto args = kAuditArgs;
+        args.emplace_back("--stop-on-ignored-rule");
+        Run r = run(b, rule("r", "(constraint clearance (min 0.1mm))", "(layer inner)"), args, "r.json");
+        INFO(r.err);
+        CHECK_THAT(r.err, ContainsSubstring("note: rule 'r' (line 1): the layer clause 'inner' selects no copper layer"));
+        CHECK_THAT(r.copper, ContainsSubstring("\"matches_no_layer\": true"));
+        r = run(b, rule("r", "(constraint clearance (min 0.1mm))", "(layer \"NoSuchLayer\")"), args, "r.json");
+        CHECK(r.code == kExitError);
+        CHECK(r.copper.empty());
+    }
+}
+
+TEST_CASE("KiCad rules: a rule file that cannot be read stops the job", "[kicad_rules][cli]") {
+    const SmallBoard b;
+    const std::vector<std::string> lengths = {"--match-lengths", "@b.kicad_pcb", "--output", "@o.kicad_pcb"};
+    const std::vector<std::string> pair = {"--input", "@b.kicad_pcb", "--inspect-diff-pair", "SIG", "--report", "@r.json"};
+    const std::vector<std::string> cross = {"--input", "@b.kicad_pcb", "--cross-format-report", "@r.json"};
+    auto reuse = kPlaceArgs;
+    reuse.erase(std::find(reuse.begin(), reuse.end(), "--place"), std::find(reuse.begin(), reuse.end(), "--pcb-out"));
+    reuse.insert(reuse.end(), {"--reuse-layout", "@b.kicad_pcb"});
+    for (const auto& base : {kPlaceArgs, kRouteArgs, kAuditArgs, lengths, pair, cross, reuse}) {
+        for (const bool stop : {false, true}) {
+            const bool native = base == kPlaceArgs || base == kRouteArgs || base == kAuditArgs;
+            if (stop && !native) continue;
+            auto args = base;
+            if (stop) args.emplace_back("--stop-on-ignored-rule");
+            const Run r = run(b, kDirectory, args, has(args, "--output") && native ? "o.ses" : "o.kicad_pcb");
+            INFO(args[0] << " " << args[2] << ": " << r.err);
+            CHECK(r.code == kExitError);
+            CHECK(r.copper.empty());
+            CHECK_THAT(r.err, ContainsSubstring("error: "));
+            CHECK_THAT(r.err, ContainsSubstring("b.kicad_dru'"));
+            // `--report` holds the error. The other reports do not exist.
+            CHECK((r.report.empty() || r.report.find("b.kicad_dru") != std::string::npos));
+        }
+    }
+    const TempDir dir;
+    const std::string board = dir.at("b.kicad_pcb");
+    CHECK(load_companion_dru_text(board).empty());  // no rule file
+    CHECK(load_kicad_design_rules(board).custom_rules.empty());
+    fs::create_directory(dir.path / "b.kicad_dru");
+    CHECK_THROWS_WITH(load_companion_dru_text(board), ContainsSubstring("cannot read '") && ContainsSubstring("directory"));
+    CHECK_THROWS_WITH(load_kicad_design_rules(board), ContainsSubstring("cannot read '"));
+}
+
+TEST_CASE("KiCad rules: a note names the types that KiCad does not have", "[kicad_rules]") {
+    const std::string dru = rule("a", constraint("via_drill", "min")) + rule("b", constraint("via_drill", "min")) +
+                            rule("c", constraint("via_span", "layers"));
+    const auto r = analyze(dru, job({R}));
+    CHECK(r.ignored.empty());  // routing applies them
+    CHECK(r.notes == std::vector<std::string>{"KiCad 10 does not have these types and refuses a rule file that contains "
+                                              "them: via_drill (2), via_span (1)"});
+    CHECK(r.rules[0].constraints[0].stages[static_cast<std::size_t>(R)].state == RuleState::Applied);
+    CHECK_THAT(analyze(rule("a", constraint("uncoupled_length", "max"), "(severity ignore)"), job({A})).notes.at(0),
+               ContainsSubstring("uncoupled_length (1)"));
 }
 
 TEST_CASE("KiCad rules: the rule files of real boards have a warning for each rule without an effect", "[kicad_rules]") {
@@ -697,6 +887,21 @@ TEST_CASE("KiCad rules: --stop-on-ignored-rule stops the job before its output",
     std::ostringstream o, e;
     CHECK(run_cli({"--input", "a.dsn", "--output", "a.ses", "--stop-on-ignored-rule"}, o, e) == kExitUsage);
     CHECK_THAT(e.str(), ContainsSubstring("--stop-on-ignored-rule needs --pcb-in"));
+
+    // These jobs do not stop for a rule, so they must refuse the option.
+    for (const std::vector<std::string>& args : std::vector<std::vector<std::string>>{
+             {"--pcb-in", "@b.kicad_pcb", "--input", "@b.kicad_pcb", "--cross-format-report", "@r.json"},
+             {"--pcb-in", "@b.kicad_pcb", "--audit-board", "--input", "@b.kicad_pcb", "--cross-format-report", "@r.json"},
+             {"--pcb-in", "@b.kicad_pcb", "--dc-cases", "@b.dsn", "--report-html", "@o.html", "--report", "@r.json"}}) {
+        auto with_option = args;
+        with_option.emplace_back("--stop-on-ignored-rule");
+        const Run r = run(b, bad, with_option, "o.html");
+        INFO(r.err);
+        CHECK(r.code == kExitUsage);
+        CHECK(r.report.empty());
+        CHECK(r.copper.empty());
+        CHECK_THAT(r.err, ContainsSubstring("--stop-on-ignored-rule"));
+    }
 }
 
 TEST_CASE("KiCad rules: unknown types for the cross-format reader", "[kicad_rules]") {

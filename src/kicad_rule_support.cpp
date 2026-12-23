@@ -44,7 +44,7 @@ constexpr KiCadRuleSupport kTable[] = {
     {"diff_pair_uncoupled", "max", "RA", RuleOrigin::Manual, {}},
     {"disallow", "track via through_via micro_via blind_via buried_via pad zone text graphic hole footprint",
      "PRA", RuleOrigin::Manual,
-     // The router reads the permission for blind vias when it places a buried via.
+     // The router uses the permission for blind vias also for buried vias: see used_with_others().
      {{kNone, Cell{"track via through_via blind_via micro_via", "", "", "", RuleFeature::None, ""},
        Cell{"track via through_via blind_via buried_via micro_via zone", "", "", "", RuleFeature::None, ""}}}},
     {"edge_clearance", "min", "PRA", RuleOrigin::Manual,
@@ -201,6 +201,27 @@ std::string condition_message(const std::string& message, const std::string& con
     return at == std::string::npos ? message : message.substr(at + mark.size());
 }
 
+// True if the rule parser of KiCad 10.0.9 accepts this name in a layer clause. It compares the name,
+// with wildcards, with the file names and the display names of all layers, not only of this board.
+// `kicad-cli pcb drc` gave the same result for each name on 2026-12-23.
+bool kicad_accepts_layer(const std::string& clause) {
+    static constexpr std::string_view kNames[] = {
+        "outer",        "inner",        "F.Cu",         "B.Cu",      "F.Adhes",       "F.Adhesive",
+        "B.Adhes",      "B.Adhesive",   "F.Paste",      "B.Paste",   "F.SilkS",       "F.Silkscreen",
+        "B.SilkS",      "B.Silkscreen", "F.Mask",       "B.Mask",    "Dwgs.User",     "User.Drawings",
+        "Cmts.User",    "User.Comments", "Eco1.User",   "User.Eco1", "Eco2.User",     "User.Eco2",
+        "Edge.Cuts",    "Margin",       "F.CrtYd",      "F.Courtyard", "B.CrtYd",     "B.Courtyard",
+        "F.Fab",        "B.Fab",        "Rescue"};
+    auto same = [&](const std::string& name) { return glob_match(clause, name, true); };
+    if (std::any_of(std::begin(kNames), std::end(kNames), [&](std::string_view n) { return same(std::string(n)); }))
+        return true;
+    for (int i = 1; i <= 62; ++i)
+        if (same("In" + std::to_string(i) + ".Cu")) return true;
+    for (int i = 1; i <= 45; ++i)
+        if (same("User." + std::to_string(i))) return true;
+    return false;
+}
+
 struct ParsedCondition {
     std::string error;
     bool can_match = true;       // false: the condition is never true
@@ -253,8 +274,27 @@ std::string constraint_error(std::string_view text, const KiCadSExpr& node) {
     return errors.front().starts_with(prefix) ? errors.front().substr(prefix.size()) : errors.front();
 }
 
+// An item of `disallow` that has its effect through another item of the same rule.
+bool used_with_others(RuleStage stage, const KiCadRuleSupport& row, const std::string& item,
+                      const std::vector<std::string>& used) {
+    if (stage != RuleStage::Routing || row.type != "disallow" || item != "buried_via") return false;
+    return contains(used, "via") || contains(used, "blind_via");
+}
+
+// The audit does not read the type of a via. A rule for some types thus gives findings for each via.
+// `via_items` has the types of the vias that the audit can find.
+bool audit_mixes_vias(const std::vector<std::string>& arguments, const std::set<std::string>& via_items) {
+    if (contains(arguments, "via")) return false;
+    if (contains(arguments, "through_via"))
+        return std::any_of(via_items.begin(), via_items.end(),
+                           [&](const std::string& item) { return !contains(arguments, item); });
+    // Almost each board has through vias.
+    return contains(arguments, "blind_via") || contains(arguments, "buried_via") || contains(arguments, "micro_via");
+}
+
 RuleStageResult judge(RuleStage stage, const KiCadRuleSupport* row, const RuleConstraintResult& con,
-                      const std::string& error, const ParsedCondition& cond, const RuleJob& job) {
+                      const std::string& error, const ParsedCondition& cond, bool layer_exists,
+                      const std::set<std::string>& via_items, const RuleJob& job) {
     RuleStageResult out;
     out.ignored_arguments = con.arguments;
     if (!row) {
@@ -279,6 +319,10 @@ RuleStageResult judge(RuleStage stage, const KiCadRuleSupport* row, const RuleCo
         out.reason = "the condition cannot be read";
         return out;
     }
+    if (!layer_exists) {
+        out.reason = "the layer does not exist";
+        return out;
+    }
     if (!error.empty()) {
         out.reason = "the constraint cannot be read: " + error;
         return out;
@@ -300,7 +344,7 @@ RuleStageResult judge(RuleStage stage, const KiCadRuleSupport* row, const RuleCo
     std::vector<std::string> not_used, not_kicad;
     out.ignored_arguments.clear();
     for (const auto& arg : con.arguments) {
-        if (contains(used, arg)) continue;
+        if (contains(used, arg) || used_with_others(stage, *row, arg, used)) continue;
         out.ignored_arguments.push_back(arg);
         (contains(documented, arg) ? not_used : not_kicad).push_back(arg);
     }
@@ -313,6 +357,11 @@ RuleStageResult judge(RuleStage stage, const KiCadRuleSupport* row, const RuleCo
 
     std::vector<std::string> reasons;
     if (!not_used.empty()) reasons.push_back("it does not use " + join_and(not_used));
+    for (const auto& arg : used)
+        if (!contains(documented, arg))
+            reasons.push_back("it uses " + arg + ", but KiCad does not use " + arg + " for this type");
+    if (stage == RuleStage::Audit && row->type == "disallow" && audit_mixes_vias(con.arguments, via_items))
+        reasons.emplace_back("it does not read the via type, and also gives findings for vias of other types");
     if (!cell.objects.empty()) {
         const auto objects = words(cell.objects), part = words(cell.part_objects);
         for (const auto& type : cond.object_types) {
@@ -386,8 +435,12 @@ void write_messages(KiCadRuleReport& report, const RuleJob& job) {
         report.ignored.push_back("the rule file cannot be read, and no stage applied its rules: " + report.file_error);
         return;
     }
-    std::map<std::string, int> no_copper, other_stage;
+    std::map<std::string, int> no_copper, other_stage, not_in_kicad;
     for (const auto& rule : report.rules) {
+        for (const auto& con : rule.constraints) {
+            const KiCadRuleSupport* row = find_kicad_rule_support(con.type);
+            if (row && row->origin == RuleOrigin::HyperRoute) ++not_in_kicad[con.type];
+        }
         if (rule.disabled) continue;
         const std::string head = "rule '" + rule.name + "' (line " + std::to_string(rule.line) + ")";
         std::vector<std::string> parts;
@@ -404,11 +457,14 @@ void write_messages(KiCadRuleReport& report, const RuleJob& job) {
             if (auto text = ignored_text(con, job); !text.empty()) parts.push_back(std::move(text));
         }
         if (!parts.empty()) {
+            if (!rule.layer_error.empty()) parts.insert(parts.begin(), rule.layer_error);
             if (!rule.condition_error.empty())
                 parts.insert(parts.begin(), "the condition cannot be read (" + rule.condition_error + ")");
             report.ignored.push_back(head + ": " + join(parts, "; "));
-        } else if (rule.matches_no_net && in_job) {
-            report.notes.push_back(head + ": the condition matches no net of this board");
+        } else if (in_job) {
+            if (rule.matches_no_net) report.notes.push_back(head + ": the condition matches no net of this board");
+            if (rule.matches_no_layer)
+                report.notes.push_back(head + ": the layer clause '" + rule.layer + "' selects no copper layer of this board");
         }
     }
     if (!no_copper.empty())
@@ -416,6 +472,9 @@ void write_messages(KiCadRuleReport& report, const RuleJob& job) {
                                counted(no_copper));
     if (!other_stage.empty())
         report.notes.push_back("these types concern a stage that this job does not run: " + counted(other_stage));
+    if (!not_in_kicad.empty())
+        report.notes.push_back("KiCad 10 does not have these types and refuses a rule file that contains them: " +
+                               counted(not_in_kicad));
 }
 
 }  // namespace
@@ -479,6 +538,11 @@ KiCadRuleReport analyze_kicad_rules(std::string_view dru_text, const KiCadPcb& p
 
     KiCadPcb layers_only;
     layers_only.layers = pcb.layers;
+    std::vector<std::string> copper = pcb.copper_layer_names();
+    if (copper.empty()) copper = {"F.Cu", "B.Cu"};  // the same default as the rule engine
+    std::set<std::string> via_items;
+    for (const auto& via : pcb.vias) via_items.insert(via.via_type + "_via");
+    if (job.adds_partial_vias) via_items.insert({"blind_via", "buried_via", "micro_via"});
     for (const auto& form : forms) {
         // The same test as parse_dru_rules(), so that the rule numbers agree.
         if (!form.is_list || form.head() != "rule" || form.size() < 2) continue;
@@ -491,6 +555,13 @@ KiCadRuleReport analyze_kicad_rules(std::string_view dru_text, const KiCadPcb& p
         const ParsedCondition cond = read_condition(rule.condition, layers_only);
         rule.condition_error = cond.error;
         rule.matches_no_net = without_net.count(report.rules.size()) > 0 && !cond.has_alternative;
+        if (const auto* l = form.find("layer"); l && l->size() >= 2) rule.layer = l->atom_at(1);
+        if (dru_layer_mask(rule.layer, copper) == 0) {
+            rule.matches_no_layer = kicad_accepts_layer(rule.layer);
+            if (!rule.matches_no_layer)
+                rule.layer_error =
+                    "KiCad 10 has no layer with the name '" + rule.layer + "' and refuses a rule file that contains it";
+        }
         for (const auto* node : form.find_all("constraint")) {
             if (node->size() < 2 || node->items[1].is_list) continue;
             RuleConstraintResult con;
@@ -502,7 +573,8 @@ KiCadRuleReport analyze_kicad_rules(std::string_view dru_text, const KiCadPcb& p
             con.concerns = concerned_stages(row, con.arguments);
             const std::string error = constraint_error(dru_text, *node);
             for (const RuleStage stage : kStages)
-                con.stages[static_cast<std::size_t>(stage)] = judge(stage, row, con, error, cond, job);
+                con.stages[static_cast<std::size_t>(stage)] =
+                    judge(stage, row, con, error, cond, rule.layer_error.empty(), via_items, job);
             rule.constraints.push_back(std::move(con));
         }
         report.rules.push_back(std::move(rule));
@@ -525,7 +597,9 @@ std::string KiCadRuleReport::to_json() const {
            << ", \"severity\": " << json_string(r.severity) << ", \"disabled\": " << (r.disabled ? "true" : "false")
            << ", \"condition\": " << json_string(r.condition)
            << ", \"condition_error\": " << json_string(r.condition_error)
-           << ", \"matches_no_net\": " << (r.matches_no_net ? "true" : "false") << ", \"constraints\": [";
+           << ", \"matches_no_net\": " << (r.matches_no_net ? "true" : "false")
+           << ", \"layer\": " << json_string(r.layer) << ", \"layer_error\": " << json_string(r.layer_error)
+           << ", \"matches_no_layer\": " << (r.matches_no_layer ? "true" : "false") << ", \"constraints\": [";
         for (std::size_t k = 0; k < r.constraints.size(); ++k) {
             const auto& c = r.constraints[k];
             os << (k ? "," : "") << "\n        {\"type\": " << json_string(c.type) << ", \"line\": " << c.line

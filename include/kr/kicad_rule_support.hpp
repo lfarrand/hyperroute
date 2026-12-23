@@ -65,6 +65,7 @@ struct RuleJob {
     std::vector<RuleStage> stages;
     std::vector<RuleFeature> features;
     bool router_reads_rules = true;  // false: the router of the placement loop
+    bool adds_partial_vias = false;  // the router can add blind, buried and micro vias
 
     bool runs(RuleStage stage) const;
     bool has(RuleFeature feature) const;
@@ -97,6 +98,10 @@ struct KiCadRuleResult {
     bool disabled = false;        // severity ignore: KiCad does not check the rule
     // A net selector of the condition matches no net (item 187). This is not an ignored rule.
     bool matches_no_net = false;
+    std::string layer;        // the layer clause; empty: the file gives none
+    std::string layer_error;  // the layer does not exist in KiCad, and no stage applies the rule
+    // The layer clause is correct, but it selects no copper layer of this board. This is not an ignored rule.
+    bool matches_no_layer = false;
     std::vector<RuleConstraintResult> constraints;
 };
 
@@ -107,7 +112,8 @@ struct KiCadRuleReport {
     std::vector<KiCadRuleResult> rules;
     // One line for each copper or placement rule that no stage of the job applied in full.
     std::vector<std::string> ignored;
-    // Other lines: rules that match no net, and one line for the types that do not concern the job.
+    // Other lines: rules that match no net or no copper layer, one line for the types that do not
+    // concern the job, and one line for the types that KiCad does not have.
     std::vector<std::string> notes;
 
     bool empty() const { return rules.empty() && file_error.empty(); }

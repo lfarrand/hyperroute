@@ -7,6 +7,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <limits>
 #include <map>
@@ -19,6 +20,8 @@
 #include <tuple>
 #include <utility>
 #include <vector>
+
+#include "kr/dsn_reader.hpp"
 
 namespace kr {
 
@@ -960,11 +963,31 @@ std::string load_companion_dru_text(const std::string& pcb_path) {
     std::string stem = pcb_path;
     const std::size_t dot = stem.rfind('.');
     if (dot != std::string::npos) stem = stem.substr(0, dot);
-    std::ifstream f(stem + ".kicad_dru", std::ios::binary);
-    if (!f) return {};
-    std::ostringstream ss;
-    ss << f.rdbuf();
-    return ss.str();
+    const std::string path = stem + ".kicad_dru";
+    std::error_code ec;
+    const auto type = std::filesystem::status(path, ec).type();
+    if (type == std::filesystem::file_type::not_found) return {};
+    // Some C++ libraries read a directory as an empty file.
+    if (type == std::filesystem::file_type::directory)
+        throw std::runtime_error("cannot read '" + path + "': it is a directory");
+    return read_file(path);
+}
+
+std::uint64_t dru_layer_mask(std::string_view clause, const std::vector<std::string>& copper_layers) {
+    const std::string p = trim_ascii(clause);
+    const std::string pl = to_lower_ascii(p);
+    const bool all = p.empty() || p == "*" || p == "*.Cu" || p == "all";
+    const bool outer = pl == "outer" || pl == "outer_layers" || pl == "f&b.cu";
+    const bool inner = pl == "inner" || pl == "inner_layers";
+    const std::size_t count = std::min<std::size_t>(copper_layers.size(), 64);
+    std::uint64_t mask = 0;
+    for (std::size_t i = 0; i < count; ++i) {
+        const bool is_outer = i == 0 || i + 1 == count;
+        if (all || (outer && is_outer) || (inner && !is_outer) ||
+            (!outer && !inner && glob_match(p, copper_layers[i])))
+            mask |= std::uint64_t{1} << i;
+    }
+    return mask;
 }
 
 std::vector<DruRule> parse_dru_rules(std::string_view dru_text, std::vector<std::string>* warnings,
@@ -1204,8 +1227,6 @@ struct DruRuleEngine::Impl {
     std::vector<std::string> layers;
     std::map<std::string, int> layer_map;
     std::uint64_t all_layers_mask = 0;
-    std::uint64_t outer_layers_mask = 0;
-    std::uint64_t inner_layers_mask = 0;
 
     // Interned nets (sorted deterministically by net name)
     std::vector<std::string> nets;
@@ -1273,20 +1294,7 @@ struct DruRuleEngine::Impl {
     EscalationPolicy escalation;
     FabFloorSpec active_fab_floor;
 
-    std::uint64_t match_layer_mask(std::string_view pattern) const {
-        const std::string p = trim_ascii(pattern);
-        if (p.empty() || p == "*" || p == "*.Cu" || p == "all") return all_layers_mask;
-        const std::string pl = to_lower_ascii(p);
-        if (pl == "outer" || pl == "outer_layers" || pl == "f&b.cu") return outer_layers_mask;
-        if (pl == "inner" || pl == "inner_layers") return inner_layers_mask;
-        std::uint64_t mask = 0;
-        for (int i = 0; i < static_cast<int>(layers.size()); ++i) {
-            if (glob_match(p, layers[static_cast<std::size_t>(i)])) {
-                mask |= (std::uint64_t{1} << i);
-            }
-        }
-        return mask;
-    }
+    std::uint64_t match_layer_mask(std::string_view pattern) const { return dru_layer_mask(pattern, layers); }
 
     const KiCadNetClass* find_net_class(const std::string& name) const {
         auto it = class_def_map.find(name);
@@ -3032,11 +3040,6 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
         d.layer_map[lname] = i;
         const std::uint64_t bit = (std::uint64_t{1} << i);
         d.all_layers_mask |= bit;
-        if (i == 0 || i + 1 == static_cast<int>(d.layers.size())) {
-            d.outer_layers_mask |= bit;
-        } else {
-            d.inner_layers_mask |= bit;
-        }
     }
 
     // 2. Intern nets deterministically (sorted by net name, skipping empty/netless).

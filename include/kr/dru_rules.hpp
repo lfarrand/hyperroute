@@ -78,7 +78,12 @@ std::vector<DruRule> convert_kicad_dru_rules(const std::vector<KiCadDruRule>& ru
                                              int starting_source_order = 0);
 
 // Load companion <stem>.kicad_dru raw text next to `pcb_path` if present (empty string if absent).
+// Throws std::exception if the file exists and cannot be read.
 std::string load_companion_dru_text(const std::string& pcb_path);
+
+// The copper layers that the layer clause of a rule selects: bit i is `copper_layers[i]`, in board
+// order. An empty clause selects each layer. The rule engine uses this function.
+std::uint64_t dru_layer_mask(std::string_view clause, const std::vector<std::string>& copper_layers);
 
 // ---------------------------------------------------------------------------
 // Query entity types, keepout flags, and rule provenance
