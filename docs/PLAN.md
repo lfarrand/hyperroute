@@ -7267,6 +7267,15 @@ or the reason it cannot be emptied is recorded with a count.
 
 **Status:** in progress
 
+**Step C10 (23 December 2026).** The [29-board check](../bench/sweeps/2026-12-23_item41-via-access/README.md) repeated the count on `main` at `55e4318` and added local vias to `--c10-pad-recovery`.
+The default count and the 30 open pads did not change: 2,805 of 2,835.
+With the option, KiCad 10.0.9 counted 2,812 on the demos (5 more on video, 2 on StickHub) and 3,945 of 4,688 on the KRT boards (3,940 without it).
+All previous pad pairs and copper stay in place, and no board has a new DRC violation.
+23 connections stay open on the demos: 19 on video, two on StickHub and two on interf_u. The record gives the closed pads and the evidence for each.
+The router connects all of these nets if no other net has copper. The evidence is local and does not prove that a connection is impossible.
+A finer lattice did not help. `/DQ5` has a legal path on a different lattice, and `/TVG4` competes with `/TVG6`.
+The next correction must move copper of other nets. Keep the option off by default and C10 open. The C11 limits and decision 33 stay in effect.
+
 **Step C10 (21 December 2026).** The [eight-demo check](../bench/sweeps/2026-12-21_item41-c10-recovery/README.md) tested `--c10-pad-recovery` after cleanup.
 The router moved a diagonal between rotated pads and added five tracks on the back of StickHub.
 This connected C13-1 and U1-28 on `+1V8` and kept all previous pad pairs.

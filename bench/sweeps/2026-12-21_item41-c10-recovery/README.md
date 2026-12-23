@@ -4,6 +4,10 @@ KiCad 10.0.9 counted 2,807 of 2,835 connections with `--c10-pad-recovery` on 21 
 The option closed 2 of the 30 open connections. It kept all previous pad pairs.
 No board had a new DRC violation, a class width error or an exact verifier violation.
 
+**Note, 23 December 2026.** On `main` at `55e4318`, the option also tries local vias and connects 2,812 of 2,835.
+The 24 open connections on video are now 19. The list of the 30 default gaps is the same, but 11 local cores or reasons changed.
+The [new record](../2026-12-23_item41-via-access/README.md) gives the figures. The figures below stay as measured on 21 December.
+
 The option is off by default. Item 41 stays in progress. Step C11 waits for C10.
 Decision 33 reserves a change of target for Lee.
 

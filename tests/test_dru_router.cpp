@@ -6,6 +6,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
@@ -2138,6 +2139,16 @@ TEST_CASE("C10 keeps every previous pad pair or discards the trial", "[c10][narr
         CHECK(trial.issues[1].find("0 via sites; routed copper in the way: other") != std::string::npos);
         CHECK(trial.vias.empty());
     }
+    SECTION("The exact verifier rejects a trial with a new via") {
+        // The search index does not have the one-point wires around the pad on the other layer.
+        add_pad(b, target, "F", "1", {8000, 6000}, 1);
+        ++trial.connections;
+        for (int dx : {-750, 0, 750})
+            for (int dy : {-750, 0, 750})
+                if (dx != 0 || dy != 0) res.nets[other].wires.push_back({1, 200, {{8000.0 + dx, 6000.0 + dy}}});
+        check_rollback("the exact check refused the trial");
+        CHECK(trial.vias.empty());
+    }
     SECTION("The exact verifier rejects a trial across a copper dot") {
         // A one-point wire has no segment in the search index. The verifier checks the dot.
         res.nets[other].wires.push_back({0, 600, {{5000, 3000}}});
@@ -2247,6 +2258,49 @@ TEST_CASE("C10 changes layers at a legal via near an open pad", "[c10][via_acces
         for (std::size_t i = 1; i < 3; ++i)
             for (const auto& pad : b.pads)
                 CHECK(kr::dist_shape_shape(kr::Shape::circle(res.nets[sig].vias[i].pos, r), pad.copper[0].shape) > 0);
+    }
+    SECTION("The copper, hole and keep-away distances each limit a new via") {
+        // The path stays on the top layer up to the wall, so the largest distance sets the via.
+        const auto [hole, away] = GENERATE(std::pair{0.0, 0.0}, std::pair{600.0, 0.0}, std::pair{0.0, 700.0});
+        const bool fixed = GENERATE(false, true);
+        CAPTURE(hole, away, fixed);
+        if (fixed) {
+            b.fixed_wires.push_back({other, 0, 200, {{7000, 200}, {7000, 13800}}});
+            res.nets[other].wires.clear();
+        }
+        opt.hole_clearance_um = hole;
+        if (away > 0) opt.keep_away_rules = {{"apart", {kr::KeepAwaySelector::Kind::Net, "sig"},
+                                                    {kr::KeepAwaySelector::Kind::Net, "other"}, away, 0, 0}};
+        REQUIRE(kr::detail::recover_narrow_gaps(b, res, kr::detail::with_margin(opt)) == 1);
+        REQUIRE(res.nets[sig].vias.size() == 2);
+        CHECK(kr::verify_routes(b, res, opt).empty());
+        const double need = std::max({300.0 + 200.0, 150.0 + hole, 300.0 + away});
+        const double gap = std::abs(res.nets[sig].vias[0].pos.x - 7000) - 100;
+        CHECK(gap >= need);
+        CHECK(gap < need + 150);
+    }
+    SECTION("The next net stays clear of the new vias") {
+        const int next = add_net(b, "next");
+        add_pad(b, next, "C", "1", {3000, 8050}, 0, 400);
+        add_pad(b, next, "D", "1", {11000, 8050}, 0, 400);
+        add_pad(b, next, "E", "1", {11000, 5950}, 0, 400);
+        res.nets.resize(b.nets.size());
+        res.nets[next].connections = 2;
+        CHECK(kr::detail::recover_narrow_gaps(b, res, raw) == 3);
+        CHECK(krtest::copper_connected(b, res, sig));
+        CHECK(krtest::copper_connected(b, res, next));
+        CHECK(kr::verify_routes(b, res, opt).empty());
+    }
+    SECTION("A short detour costs less than two vias") {
+        b = make_rect_board(2, 30, 14);
+        const int wide = add_net(b, "sig");
+        add_net(b, "other");
+        add_pad(b, wide, "A", "1", {3000, 7000}, 0, 400);
+        add_pad(b, wide, "B", "1", {18000, 7000}, 0, 400);
+        res.nets[other].wires = {{0, 200, {{10000, 200}, {10000, 7500}}}};
+        REQUIRE(kr::detail::recover_narrow_gaps(b, res, raw) == 1);
+        CHECK(res.nets[sig].vias.empty());
+        CHECK(kr::verify_routes(b, res, opt).empty());
     }
     SECTION("A via on the pad is not a legal site") {
         // The wall and this frame leave room for a via only on pad A.
