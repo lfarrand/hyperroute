@@ -1725,3 +1725,28 @@ TEST_CASE("live_view: CLI --live and --live-port options and byte-identical outp
     CHECK_THAT(eb, ContainsSubstring("live viewer failed to start"));
     busy.stop();
 }
+
+TEST_CASE("live_view: a finished board can show KiCad parts and silkscreen", "[live_view][scene]") {
+    LiveViewServer server;
+    const auto get = [&](const std::string& path, const std::string& headers = "") {
+        return server.handle_http_request("GET " + path + " HTTP/1.1\r\nHost: 127.0.0.1\r\n" + headers + "\r\n");
+    };
+    const auto token = "X-HyperRoute-Token: " + server.stop_token() + "\r\n";
+    CHECK(get("/").find("createScene(") == std::string::npos);
+    CHECK(get("/api/scene", token).starts_with("HTTP/1.1 404"));
+    const std::string binary("glTF\0data", 9);
+    server.publish_scene(binary);
+    CHECK(get("/api/scene").starts_with("HTTP/1.1 403"));
+    CHECK(get("/api/scene", token + "Origin: https://example.com\r\n").starts_with("HTTP/1.1 403"));
+    CHECK(get("/api/scene", token + "Host: example.com\r\n").starts_with("HTTP/1.1 403"));
+    const auto response = get("/api/scene", token);
+    CHECK(response.starts_with("HTTP/1.1 200"));
+    CHECK(response.ends_with(binary));
+    CHECK(response.find("Content-Type: model/gltf-binary") != std::string::npos);
+    const auto html = get("/");
+    CHECK(html.find("openSceneViewer(STOP_TOKEN)") != std::string::npos);
+    CHECK(html.find(binary) == std::string::npos);
+    CHECK(html.find("createScene(") != std::string::npos);
+    CHECK(html.find("silkscreen") != std::string::npos);
+    CHECK(html.find("gl.drawElements(") != std::string::npos);
+}

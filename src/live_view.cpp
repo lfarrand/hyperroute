@@ -41,6 +41,7 @@ namespace kr {
 
 namespace detail {
 const char* live_view_3d_js();
+const std::string& live_scene_js();
 }  // namespace detail
 
 namespace {
@@ -409,6 +410,7 @@ bool LiveViewServer::start(const Board& board, int port, std::string* error_out)
 
     {
         std::lock_guard<std::mutex> lock(mu_);
+        scene_.clear();
         static_json_ = build_static_json(board);
         history_.clear();
         logs_.clear();
@@ -496,6 +498,11 @@ void LiveViewServer::publish(const LiveSnapshot& snapshot) {
     if (snapshot.done) {
         done_published_.store(true, std::memory_order_release);
     }
+}
+
+void LiveViewServer::publish_scene(std::string glb) {
+    std::lock_guard<std::mutex> lock(mu_);
+    scene_ = std::move(glb);
 }
 
 void LiveViewServer::append_log(const std::string& line) {
@@ -830,7 +837,23 @@ std::string LiveViewServer::dispatch_http_request(const std::string& raw_request
                                  "{\"error\":\"method not allowed\"}", "Allow: GET\r\n");
         }
         last_client_poll_ms_.store(steady_now_ms(), std::memory_order_release);
-        return http_response(200, "OK", "text/html; charset=utf-8", index_html(stop_token()));
+        bool available;
+        {
+            std::lock_guard<std::mutex> lock(mu_);
+            available = !scene_.empty();
+        }
+        return http_response(200, "OK", "text/html; charset=utf-8", index_html(stop_token(), available));
+    }
+    if (target == "/api/scene") {
+        if (method != "GET") {
+            return http_response(405, "Method Not Allowed", "application/json", "{}", "Allow: GET\r\n");
+        }
+        if (!constant_time_equal(token_val, stop_token())) {
+            return http_response(403, "Forbidden", "application/json", "{}");
+        }
+        std::lock_guard<std::mutex> lock(mu_);
+        if (scene_.empty()) return http_response(404, "Not Found", "application/json", "{}");
+        return http_response(200, "OK", "model/gltf-binary", scene_);
     }
     if (target == "/api/state") {
         if (method != "GET") {
@@ -1028,7 +1051,7 @@ void LiveViewServer::serve_loop() {
     for (auto& c : clients) close_socket(c.fd);
 }
 
-std::string LiveViewServer::index_html(const std::string& stop_token) {
+std::string LiveViewServer::index_html(const std::string& stop_token, bool scene) {
     // Split into chunks well under MSVC's 16,380-byte single string literal limit (C2026).
     std::string html;
     html.reserve(46000);
@@ -1160,6 +1183,7 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
 <script>
 )HR_HTML";
     html += detail::live_view_3d_js();
+    if (scene) html += detail::live_scene_js();
     html += R"HR_HTML(
 (() => {
   const STOP_TOKEN = ")HR_HTML";
@@ -1700,6 +1724,9 @@ section h3{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var
   resize();
   poll();
   pollTimer = setInterval(poll, 250);
+)HR_HTML";
+    if (scene) html += "  openSceneViewer(STOP_TOKEN);\n";
+    html += R"HR_HTML(
 })();
 </script>
 </body>
