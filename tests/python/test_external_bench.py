@@ -238,6 +238,31 @@ class Adapter(unittest.TestCase):
         with self.assertRaisesRegex(FileNotFoundError, "Missing PCBWorld guide for 0002_other"):
             eb.stage(self.work, "pcbworld", "0002_other", self.work / "missing")
 
+    def test_a_held_out_board_is_refused_and_stays_in_the_count(self):
+        d3 = {k: {"train": [], "test": [f"{i}_{k}{i}" for i in range(n)]}
+              for k, n in (("easy", 99), ("medium", 10), ("hard", 10))}
+        d3["easy"]["test"][1] = "0057_tepmachcha_tepmachcha"
+        self.write("world/configs/datasets/d3.json", json.dumps(d3))
+        rows = eb.manifest(self.work, "pcbworld")
+        self.assertEqual([r["sealed"] for r in rows if "sealed" in r], ["tepmachcha"])
+        self.assertEqual(eb.sealed_board("festlv/mavbridge@abc/board.kicad_pcb"), "mavbridge")
+        self.assertIsNone(eb.sealed_board("festlv/other@abc/board.kicad_pcb"))
+
+        self.write("pcbench/PCBs/easy0/processed.kicad_pcb", "board")
+        self.write("world/tools/datagen/pcbench_prep/make_guide.py",
+                   "helper = Path('/tmp/_make_guide_refill_helper.py')")
+        with mock.patch.object(eb, "command"):
+            eb.prepare(self.work, "pcbworld", rows[:2], self.router)
+        self.assertEqual([p.name for p in (self.work / "selected").iterdir()], ["easy0"])
+
+        report = {"suite": "pcbworld", "expected": 1, "cap_seconds": 1200}
+        with mock.patch.object(eb.rt, "run") as route, contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(eb.run_set(report, self.work, rows[1:2], self.router, self.router, dev_boards=[]), 1)
+            route.assert_not_called()
+        self.assertIn("held-out board", report["rows"][0]["error"])
+        for key in ("refused_sealed", "unscored", "unique_boards", "not_complete"):
+            self.assertEqual(report["totals"][key], 1)
+
     def test_manifest_rejects_case_collisions_and_duplicate_d3_stems(self):
         boards = [{"name": f"board{i}", "home": "https://example.com/b", "licence": "MIT"} for i in range(8)]
         boards[1]["name"] = "Board0"
@@ -472,6 +497,7 @@ class Adapter(unittest.TestCase):
             "dev_overlap_boards": 1,
             "disjoint_unique_boards": 3,
             "unscored": 0,
+            "refused_sealed": 0,
             "truncated_drc": 0,
             "timed_out": 0,
             "not_complete": 0,

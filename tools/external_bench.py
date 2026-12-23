@@ -172,6 +172,20 @@ def find_dev_overlaps(entry, dev_boards, *, board_hashes=()):
     return matches
 
 
+def sealed_board(source, root=ROOT):
+    """Name the held-out board that has this source, or None. Read the list only, never a board.
+
+    The protocol of plan item 134 lets the held-out boards run only for a final decision on a default."""
+    repos = set(_extract_repos(source))
+    for item in load(Path(root) / "bench/corpus/heldout/manifest.json")["boards"]:
+        origin = item["source"]
+        if not isinstance(origin, dict) or "upstream_repo" not in origin:
+            continue
+        if source == "PCBench/" + origin["pcbench_path"].rsplit("/", 1)[0] or origin["upstream_repo"].lower() in repos:
+            return item["board"]
+    return None
+
+
 def fetch(work, key):
     """Extract files from a pinned GitHub source archive into a fresh directory."""
     repo, rev = SOURCES[key]
@@ -232,6 +246,10 @@ def manifest(work, suite):
             if stem_folded in seen_stems:
                 raise ValueError(f"Duplicate PCBWorld design {name!r}")
             seen_stems.add(stem_folded)
+    for row in rows:
+        board = sealed_board(row["source"])
+        if board:
+            row["sealed"] = board
     return rows
 
 
@@ -283,6 +301,8 @@ def prepare(work, suite, rows, python, jobs=1):
         raise ValueError("Unexpected guide helper location")
     guide.write_text(code.replace(helper, "Path(__file__).with_name('_refill.py')"), encoding="utf-8")
     for row in rows:
+        if "sealed" in row:
+            continue
         name = _pcbworld_stem(row["id"])
         shutil.copytree(work / "pcbench/PCBs" / name, work / "selected" / name)
     env.update(PCBENCH_PCBS_ROOT=str(work / "selected"), PCBENCH_V9_ROOT=str(work / "converted"),
@@ -618,6 +638,8 @@ def attempt(work, suite, index, entry, router, python, cap, threads):
     folder = work / str(index)
     load_before = os.getloadavg()[0] if hasattr(os, "getloadavg") else None
     try:
+        if "sealed" in entry:
+            raise ValueError(f"Refused: {entry['sealed']} is a held-out board (plan item 134)")
         data = one(work, suite, entry["id"], folder, router, python, cap, threads)
     except (Exception, SystemExit) as exc:
         data = {"error": f"{type(exc).__name__}: {exc}"}
@@ -698,6 +720,7 @@ def run_set(report, work, rows, router, python, *, dev_boards=None, threads=16, 
         "dev_overlap_boards": len(unique_rows) - len(disjoint_rows),
         "disjoint_unique_boards": len(disjoint_rows),
         "unscored": sum("error" in r for r in results),
+        "refused_sealed": sum("sealed" in r for r in results),
         "truncated_drc": sum(bool(r.get("drc_truncated")) for r in results),
         "timed_out": sum(bool(r.get("timed_out")) for r in results),
         "not_complete": sum(r.get("hyperroute", {}).get("unconnected") != 0 for r in results),
