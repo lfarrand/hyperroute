@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 382.
 
-- Done: 208.
+- Done: 211.
 
-- Not done: 174.
+- Not done: 171.
 
 - In progress: 21.
 
-- Open: 153.
+- Open: 150.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**23 December 2026.** Items 355, 356 and 357 are done. The native reader loads a filled board with more than four million records, and its limit follows the size of the file.
+A pair can cross the fill of a zone that KiCad can fill again. Fill the zones again before you check DRC.
+A pair stage now keeps each good pair, also if a different pair fails, and the plan report names each failed pair and each violation. The default sessions of the 29 boards are byte-identical.
 
 **23 December 2026.** Item 354 is in progress. A job with `--pcb-in` now examines only the obstacles near a query, and it resolves the rules only for an obstacle that the query can touch.
 On `tigard`, the rule lookups go from 1,608,798,503 to 10,096, and the session does not change. The run under the PC timing protocol is open.
@@ -1528,11 +1532,8 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 354 -->
     - **354** Find and remove the search cost of the native rule queries (in progress; follows 353).
     <!-- 355 -->
-    - **355** Read a filled board with more than four million records.
     <!-- 356 -->
-    - **356** Do not use the fill of a zone as a fixed obstacle for pairs.
     <!-- 357 -->
-    - **357** Keep each good pair and name each violation of a pair stage.
     <!-- 358 -->
     - **358** Apply one hole distance for one net and a different distance for two nets in the search (follows 353).
     <!-- 359 -->

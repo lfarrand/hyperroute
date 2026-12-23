@@ -1023,6 +1023,13 @@ routes the other nets and adds teardrops. Change the example limit to the design
   `name` and optional `width_um` and `gap_um` preferences. A zero uses the board preference.
   The tuner checks `skew_budget_mm` and `skew_budget_ps` when specified. A pair value
   overrides the stage value for that unit. The board limit still applies.
+- The `diff_pairs` stage keeps each pair that passes its own check. The order of `pair_rules` has
+  no effect: if two pairs conflict, the pair with the first name stays. If a pair fails, the
+  stage has `ok` false and `partial` true, `error` gives each reason, and the plan is incomplete.
+  A later route stage can connect the nets of a failed pair as usual nets.
+- A pair can cross the fill of a zone, because KiCad fills the zone again. The output board keeps
+  the old fill, so fill all zones again before you check DRC. The fill of a teardrop, the fill of a
+  zone without an outline and a keepout stay obstacles.
 - Put `length_match` after routing and before cleanup. Each entry in `groups` needs
   `name` and `net_patterns`. Use `target_mm` and `tolerance_mm` for length.
   For delay, set `time_matching` to true and use `target_ps` and `tolerance_ps`.
@@ -1043,9 +1050,14 @@ to select nets. Do not combine explicit net protection with teardrops.
 
 The native board and session change together at each accepted stage. Native plans
 always roll back a failed or regressive stage, even if `rollback_on_regression`
-is false. A rollback makes the result incomplete. Set `fail_fast` to true to skip
-the remaining stages after a rollback. Inspect the stage notes, errors and kept
+is false. A `diff_pairs` stage with one or more good pairs keeps those pairs. A rollback or a
+failed pair makes the result incomplete. Set `fail_fast` to true to skip the remaining stages after it. Inspect the stage notes, errors and kept
 metrics in the report. Check the imported copper before use.
+
+In the plan report, a `diff_pairs` stage has a `pairs` list with `name`, `net_p`, `net_n`, `ok` and
+`reason`. A stage that adds a violation has a `violations` list, also if the runner removed the stage.
+Each entry has `type`, `net`, `other`, `layer`, `x_mm` and `y_mm`. The position uses the frame of the
+DSN, as in the run report. The layer is `*.Cu` for a via or a hole.
 
 ## Pin order and delay
 

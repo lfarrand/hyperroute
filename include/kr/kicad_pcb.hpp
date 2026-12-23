@@ -49,6 +49,10 @@ struct KiCadSExpr {
     std::size_t size() const { return items.size(); }
 };
 
+// The largest number of records (lists and atoms) that the reader accepts in a file of this size.
+// One record uses approximately 100 to 200 bytes of memory, so the absolute limit stops hostile input.
+std::size_t kicad_record_limit(std::size_t bytes);
+
 // Parse one top-level KiCad S-expression list (e.g. a .kicad_pcb file).
 KiCadSExpr parse_kicad_sexpr(std::string_view text);
 

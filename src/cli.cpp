@@ -6197,6 +6197,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             if (native_plan) {
                 for (const auto& stage : prep.stages) {
                     if (stage.rolled_back) err << "plan stage " << stage.id << ": " << stage.rollback_reason << "\n";
+                    if (stage.partial) err << "plan stage " << stage.id << ": partial success: " << stage.error << "\n";
                 }
                 prep.result.audit = detail::audit_copper(board, prep.result, route_opt);
             }

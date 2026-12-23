@@ -1101,3 +1101,36 @@ TEST_CASE("The pair router uses the cutouts of a keepout", "[diff_pair][zone_cut
     CHECK_FALSE(route_diff_pair(with_keepout(outer), make_pair_intent(), rules, opts).routed);
     CHECK(route_diff_pair(with_keepout(outer + cutout), make_pair_intent(), rules, opts).routed);
 }
+
+TEST_CASE("A pair crosses the fill of a zone that KiCad can fill again", "[diff_pair][item356]") {
+    SyntheticBoardOpts board;
+    board.four_layer = false;
+    board.include_stackup = false;
+    // The strip closes both layers from edge to edge between the source and the load.
+    const std::string points = " (pts (xy 12 -5) (xy 18 -5) (xy 18 25) (xy 12 25))";
+    const std::string outline = "(polygon" + points + ")";
+    const std::string fill = "(filled_polygon (layer \"F.Cu\")" + points + ") (filled_polygon (layer \"B.Cu\")" + points + ")";
+    const auto route = [&](const std::string& body, bool load_on_back = false) {
+        SyntheticBoardOpts opts = board;
+        opts.load_on_back = load_on_back;
+        std::string text = make_synthetic_pair_pcb(opts);
+        text.insert(text.rfind(')'), "(zone (net \"GND\") (layers \"F.Cu\" \"B.Cu\") (uuid \"strip\") " + body + ")\n");
+        DiffPairRouteOptions options;
+        options.strategy = DiffPairStrategy::Joint;
+        return route_diff_pair(read_kicad_pcb(text), make_pair_intent(), KiCadDesignRules{}, options);
+    };
+    const auto crossed = route(outline + fill);
+    REQUIRE(crossed.routed);
+    CHECK(crossed.metrics.violations.empty());
+    // A via pair can also go through the fill.
+    CHECK(route("(polygon (pts (xy -5 -5) (xy 35 -5) (xy 35 25) (xy -5 25)))"
+                "(filled_polygon (layer \"F.Cu\") (pts (xy -5 -5) (xy 35 -5) (xy 35 25) (xy -5 25)))"
+                "(filled_polygon (layer \"B.Cu\") (pts (xy -5 -5) (xy 35 -5) (xy 35 25) (xy -5 25)))", true).routed);
+
+    // KiCad does not fill these zones again, or the copper is a part of a pad or via.
+    CHECK_FALSE(route(fill).routed);
+    CHECK_FALSE(route("(polygon (pts (xy 12 -5) (xy 18 25)))" + fill).routed);
+    CHECK_FALSE(route("(attr (teardrop (type padvia))) " + outline + fill).routed);
+    CHECK_FALSE(route("(name \"$teardrop_padvia$\") " + outline + fill).routed);
+    CHECK_FALSE(route("(keepout (tracks not_allowed) (vias not_allowed)) " + outline).routed);
+}

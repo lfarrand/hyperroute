@@ -8,6 +8,7 @@
 #include <stdexcept>
 #include <utility>
 
+#include "kr/bypass_reserve.hpp"
 #include "kr/diff_pair_router.hpp"
 #include "kr/diff_pair_tuner.hpp"
 #include "kr/length_match.hpp"
@@ -136,46 +137,125 @@ std::vector<DiffPairIntent> native_pair_requests(const DiffPairsStageParams& p, 
 
 namespace {
 
+// Keep each pair that passes its own check. A pair that fails does not remove a good pair.
 void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const NativePlanInputs& inputs,
                  KiCadPcb& pcb, Names& keep, PlanStageOutcome& out) {
-    const auto pairs = native_pair_requests(p, ctx.board, pcb, keep);
+    auto pairs = native_pair_requests(p, ctx.board, pcb, keep);
+    // The order of the names decides which pair stays, so that the order of the request has no effect.
+    std::sort(pairs.begin(), pairs.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
     DiffPairRouteOptions opt;
     opt.strategy = p.mode == DiffPairStageMode::Joint ? DiffPairStrategy::Joint : DiffPairStrategy::LeadAndFollow;
     opt.static_margin_um = std::max(opt.static_margin_um, ctx.options.clearance_margin_um);
-    const auto routed = route_diff_pairs(pcb, pairs, inputs.rules, opt);
+    auto routed = route_diff_pairs(pcb, pairs, inputs.rules, opt);
     out.expansions = routed.total_expansions;
+
+    std::map<int, std::size_t> owner;  // net to pair
+    for (std::size_t i = 0; i < pairs.size(); ++i) {
+        out.pairs.push_back({pairs[i].name, pairs[i].net_p, pairs[i].net_n, routed.pairs[i].routed, {}});
+        if (!routed.pairs[i].routed)
+            out.pairs[i].reason = routed.pairs[i].refusal_reasons.empty() ? "The pair router found no route."
+                                                                         : routed.pairs[i].refusal_reasons.front();
+        for (const auto& name : {pairs[i].net_p, pairs[i].net_n}) owner[ctx.board.net_index(name)] = i;
+    }
+    bool rejected = true;
+    auto reject = [&](std::size_t i, std::string why) {
+        if (!out.pairs[i].ok) return;
+        out.pairs[i].ok = false;
+        out.pairs[i].reason = std::move(why);
+        rejected = true;
+    };
+    auto failures = [&] {
+        std::string text;
+        for (const auto& pair : out.pairs)
+            if (!pair.ok) text += (text.empty() ? "" : "; ") + pair.name + ": " + pair.reason;
+        return text;
+    };
+
+    const RouteResult before = ctx.result;
+    std::vector<Violation> old;
+    compute_stage_metrics(ctx.board, before, ctx.options, &old);
+    KiCadPcb candidate;
+    std::vector<bool> tuned(pairs.size());
+    // Remove the pairs that fail and do the check again, because a removed pair can change the tuning of a different pair.
+    while (rejected) {
+        if (std::none_of(out.pairs.begin(), out.pairs.end(), [](const StagePair& pair) { return pair.ok; }))
+            throw std::invalid_argument(failures());
+        rejected = false;
+        ctx.result = before;
+        candidate = read_kicad_pcb(routed.routed_pcb_text);
+        for (std::size_t i = 0; i < pairs.size(); ++i) {
+            const auto& pair = pairs[i];
+            if (!out.pairs[i].ok || (!pair.budgets.skew_limit_um && !pair.budgets.skew_limit_ps)) continue;
+            DiffPairTuneOptions tune;
+            tune.skew_limit_um = pair.budgets.skew_limit_um;
+            tune.skew_limit_ps = pair.budgets.skew_limit_ps;
+            tune.static_margin_um = opt.static_margin_um;
+            const auto result = tune_diff_pair_skew(candidate, pair, &inputs.rules, tune);
+            if (!result.ok)
+                reject(i, result.refusal_reasons.empty() ? "Cannot meet the skew budget." : result.refusal_reasons.front());
+            else if (tune.skew_limit_ps && !result.final_inspect.end_to_end_abs_delay_skew_ps)
+                reject(i, "Cannot verify the delay budget.");
+            else if (result.modified)
+                candidate = read_kicad_pcb(result.tuned_pcb_text);
+            tuned[i] = result.modified;
+        }
+        for (std::size_t i = 0; i < pairs.size(); ++i) {
+            if (!out.pairs[i].ok) continue;
+            try {
+                import_tracks(ctx, candidate, {pairs[i].net_p, pairs[i].net_n}, true);
+            } catch (const std::invalid_argument& e) {
+                reject(i, e.what());
+            }
+        }
+        const auto groups = detail::joined_pad_groups(ctx.board, ctx.result);
+        std::map<int, int> joined;  // net to its first group
+        for (std::size_t k = 0; k < groups.size(); ++k) {
+            const int net = ctx.board.pads[k].net;
+            const auto it = owner.find(net);
+            if (groups[k] >= 0 && it != owner.end() && joined.emplace(net, groups[k]).first->second != groups[k])
+                reject(it->second, "Incomplete native connection on " + ctx.board.nets[net].name);
+        }
+        std::vector<Violation> now;
+        compute_stage_metrics(ctx.board, ctx.result, ctx.options, &now);
+        if (detail::count_new_violations(old, now) > 0) {
+            // Add one pair at a time, so that each violation belongs to the pair that adds it.
+            const RouteResult all = ctx.result;
+            ctx.result = before;
+            ctx.result.nets.resize(all.nets.size());
+            for (std::size_t i = 0; i < pairs.size(); ++i) {
+                if (!out.pairs[i].ok) continue;
+                const RouteResult kept = ctx.result;
+                for (const auto& name : {pairs[i].net_p, pairs[i].net_n}) {
+                    const int net = ctx.board.net_index(name);
+                    ctx.result.nets[net] = all.nets[net];
+                }
+                compute_stage_metrics(ctx.board, ctx.result, ctx.options, &now);
+                const auto added = detail::new_violations(old, now);
+                if (added.empty()) continue;
+                for (auto& v : detail::describe_violations(ctx.board, ctx.result, added))
+                    out.violations.push_back(std::move(v));
+                reject(i, added.front().what);
+                ctx.result = kept;
+            }
+        }
+        if (!rejected) break;
+        for (std::size_t i = 0; i < pairs.size(); ++i)
+            if (!out.pairs[i].ok) atomic_rip_up_pair_by_net(routed, pcb, pairs[i].net_p);
+    }
+
+    pcb = std::move(candidate);
     out.note = std::string(diff_pair_strategy_name(opt.strategy)) + ", pairs=" +
                std::to_string(routed.pairs_routed) + "/" + std::to_string(routed.pairs_requested);
-    if (!routed.all_routed) {
-        for (const auto& pair : routed.pairs)
-            if (!pair.routed && !pair.refusal_reasons.empty())
-                throw std::invalid_argument(pair.pair_name + ": " + pair.refusal_reasons.front());
-        throw std::invalid_argument("The pair router could not complete all pairs.");
+    for (std::size_t i = 0; i < pairs.size(); ++i) {
+        if (!out.pairs[i].ok) continue;
+        if (pairs[i].budgets.skew_limit_um || pairs[i].budgets.skew_limit_ps)
+            out.note += ", " + pairs[i].name + (tuned[i] ? " tuned" : " within budget");
+        keep.insert({pairs[i].net_p, pairs[i].net_n});
     }
-    pcb = read_kicad_pcb(routed.routed_pcb_text);
-    for (const auto& pair : pairs) {
-        if (!pair.budgets.skew_limit_um && !pair.budgets.skew_limit_ps) continue;
-        DiffPairTuneOptions tune;
-        tune.skew_limit_um = pair.budgets.skew_limit_um;
-        tune.skew_limit_ps = pair.budgets.skew_limit_ps;
-        tune.static_margin_um = opt.static_margin_um;
-        const auto result = tune_diff_pair_skew(pcb, pair, &inputs.rules, tune);
-        if (!result.ok)
-            throw std::invalid_argument(pair.name + ": " + (result.refusal_reasons.empty()
-                                            ? "Cannot meet the skew budget." : result.refusal_reasons.front()));
-        if (tune.skew_limit_ps && !result.final_inspect.end_to_end_abs_delay_skew_ps)
-            throw std::invalid_argument(pair.name + ": Cannot verify the delay budget.");
-        if (result.modified) pcb = read_kicad_pcb(result.tuned_pcb_text);
-        out.note += ", " + pair.name + (result.modified ? " tuned" : " within budget");
-    }
-    Names legs;
-    for (const auto& pair : pairs) {
-        legs.insert(pair.net_p);
-        legs.insert(pair.net_n);
-    }
-    import_tracks(ctx, pcb, legs, true);
-    keep.insert(legs.begin(), legs.end());
     ctx.has_routed = true;
+    out.error = failures();
+    out.partial = !out.error.empty();
+    out.ok = !out.partial;
 }
 
 void match_lengths(const LengthMatchStageParams& p, PlanStageContext& ctx, const NativePlanInputs& inputs,

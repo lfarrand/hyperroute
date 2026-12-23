@@ -2018,9 +2018,9 @@ item's work can be done on a cloud machine.
 | 352 | Place a board where parts share a reference or have none | CI | placer, place_route_loop, placement_io, CLI, tests | 42, 46 | open |
 | 353 | Read pads without copper, `A.Net` conditions and the KiCad drill minimum correctly | CI | dru_rules, kicad_pcb, tests | 56, 67 | done 2026-12-23 |
 | 354 | Find and remove the search cost of the native rule queries | CI, PC | dru_rules, obstacles, bench sweeps, tests | 353 | in progress |
-| 355 | Read a filled board with more than four million records | CI | kicad_pcb, tests, fuzz | 56 | open |
-| 356 | Do not use the fill of a zone as a fixed obstacle for pairs | CI, PC | diff_pair_router, tests | 57 | open |
-| 357 | Keep each good pair and name each violation of a pair stage | CI | native_plan, routing_plan, tests | 174 | open |
+| 355 | Read a filled board with more than four million records | CI | kicad_pcb, tests, fuzz | 56 | done 2026-12-23 |
+| 356 | Do not use the fill of a zone as a fixed obstacle for pairs | CI, PC | diff_pair_router, tests | 57 | done 2026-12-23 |
+| 357 | Keep each good pair and name each violation of a pair stage | CI | native_plan, routing_plan, tests | 174 | done 2026-12-23 |
 | 358 | Apply one hole distance for one net and a different distance for two nets in the search | CI, PC | dru_rules, router_grid, router_negotiate, router_search, obstacles, tests | 353 | open |
 | 359 | Protect an area of a layer from other nets | CI | board, dsn_reader, dru_rules, CLI, tests | 67 | open |
 | 360 | Include each phase in `--time-limit-s` | CI | router, router_negotiate, router_escape, CLI, tests | 86 | open |
@@ -2520,11 +2520,8 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 354 -->
     - **354** Find and remove the search cost of the native rule queries (in progress; follows 353).
     <!-- 355 -->
-    - **355** Read a filled board with more than four million records.
     <!-- 356 -->
-    - **356** Do not use the fill of a zone as a fixed obstacle for pairs.
     <!-- 357 -->
-    - **357** Keep each good pair and name each violation of a pair stage.
     <!-- 358 -->
     - **358** Apply one hole distance for one net and a different distance for two nets in the search (follows 353).
     <!-- 359 -->
@@ -2973,11 +2970,8 @@ flowchart LR
     %% 354
     i354["354 Find and remove the search cost of the native rule queries (in progress)"]
     %% 355
-    i355["355 Read a filled board with more than four million records"]
     %% 356
-    i356["356 Do not use the fill of a zone as a fixed obstacle for pairs"]
     %% 357
-    i357["357 Keep each good pair and name each violation of a pair stage"]
     %% 358
     i358["358 Apply one hole distance for one net and a different distance for two nets in the search"]
     %% 359
@@ -3254,13 +3248,9 @@ flowchart LR
   %% 354 follows 353
   %% 358 follows 353
   %% 363 follows 356
-  i356 --> i363
   %% 363 follows 357
-  i357 --> i363
   %% 364 follows 356
-  i356 --> i364
   %% 364 follows 357
-  i357 --> i364
   %% 364 follows 363
   i363 --> i364
   %% 365 follows 364
@@ -16783,7 +16773,16 @@ Width rules for each net also increase the time to build the static map.
 
 ### 355. Read a filled board with more than four million records
 
-**Status:** open
+**Status:** done 2026-12-23
+
+**Completed (2026-12-23).** The record limit follows the size of the file: one record for each 3 bytes, but not less than 4,000,000 and not more than 16,000,000.
+The error names the limit and the size of the file.
+
+- KiCad 10 writes approximately 7 bytes for each record, so a usual board does not come near the limit for its size.
+- A synthetic board of 25.1 MB with a fill of 1,200,000 points stopped with `input.limit` before. Now it loads. The peak memory of the job is 627 MB; the same job without a board file uses 94 MB.
+- A synthetic board of 50.1 MB loads with a peak of 1,177 MB. In each case, the reader needs approximately 21 MB for each MB of the file.
+- A file of 60 MB with one record for each 2 bytes stops at 16,000,000 records, with a peak of 1,454 MB. A file of 60 MB with only opening brackets stops at the depth limit.
+- The reader of the DSN keeps its fixed limit of 4,000,000 records.
 
 **Why.** The native reader stops at 4,000,000 records (`src/kicad_pcb.cpp`). A large board with filled zones can have more.
 
@@ -16797,7 +16796,15 @@ Width rules for each net also increase the time to build the static map.
 
 ### 356. Do not use the fill of a zone as a fixed obstacle for pairs
 
-**Status:** open
+**Status:** done 2026-12-23
+
+**Completed (2026-12-23).** The pair router ignores the fill of a zone that KiCad can fill again. The search for the reference plane still uses each fill.
+
+- KiCad 10.0.9 fills each zone that is not a rule area and has three or more corners (`pcbnew/zone_filler.cpp`). The fill of a zone with fewer corners stays an obstacle.
+- The fill of a teardrop also stays an obstacle, because it is a part of its pad, via or track.
+- A synthetic board has ground fills on both layers. The pair had no route before. Now it routes, and KiCad 10.0.9 finds no violation and no open item after a refill of the native output and of the session.
+- The existing pair tests do not change.
+- The pair tuner and the length matcher still use each fill as an obstacle, and their tests expect it. This item does not change them.
 
 **Why.** `src/diff_pair_router.cpp` rejects a pair track on the fill of a zone of a different net. KiCad moves that fill after the route.
 A pair on a board with filled ground zones on the outer layers thus finds no route.
@@ -16812,7 +16819,15 @@ A pair on a board with filled ground zones on the outer layers thus finds no rou
 
 ### 357. Keep each good pair and name each violation of a pair stage
 
-**Status:** open
+**Status:** done 2026-12-23
+
+**Completed (2026-12-23).** The pair stage keeps each pair that passes its own check, and the plan report gives the reason for each failed pair.
+
+- The stage sorts the pairs by name. The result is the same for each order of `pair_rules` and each number of threads.
+- After the route and the tuning, the stage checks the connections and the violations. If there are new violations, it adds one pair at a time. A pair that adds a violation leaves the board, and the stage tunes the other pairs again.
+- With a failed pair and a good pair, the stage has `ok` false, `rolled_back` false and the new field `partial` true. The plan is incomplete. Without a good pair, the stage goes back as before.
+- A stage has a new list `violations` with the type, both nets, the layer and the position, also if the runner removed the stage. A pair stage has a new list `pairs`. All other fields stay.
+- Synthetic board with one good pair and one closed pair: 0 connections before, 2 after.
 
 **Why.** `src/native_plan.cpp` stops the pair stage if one pair fails, and all pairs are lost. When the check removes a stage, the report does not name the violations.
 

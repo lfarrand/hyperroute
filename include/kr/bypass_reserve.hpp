@@ -85,6 +85,7 @@ Board board_with_held(const Board& board, const BypassCopper& held);
 std::string adopt_held(const Board& board, const BypassCopper& held, RouteResult& result);
 
 // Defined in routing_plan.cpp, beside the plan metrics that use the same rules.
+std::vector<Violation> new_violations(const std::vector<Violation>& before, const std::vector<Violation>& after);
 int count_new_violations(const std::vector<Violation>& before, const std::vector<Violation>& after);
 // One group number for each on-board pad of a net to route. -1 for all other pads.
 std::vector<int> joined_pad_groups(const Board& board, const RouteResult& result);

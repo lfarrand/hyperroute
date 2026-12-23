@@ -6,6 +6,8 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <map>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -2970,4 +2972,219 @@ TEST_CASE("Via reduction and native output reject incompatible requests before r
     const auto with_pass = RoutingPlanRunner(options).run(bare_plan_board(), plan);
     CHECK_FALSE(has_error_at(with_pass.validation_errors, "stages[1].params.via_reduce"));
     CHECK(with_pass.stages_executed == 0);
+}
+
+namespace {
+struct StagePairBoard {
+    std::string pcb;
+    Board board;
+    std::map<std::string, double> gap_um;
+};
+
+struct StagePairSpec {
+    std::string name;
+    double y_mm;
+    bool closed = false;  // a keepout with a hole around the source pads
+    double gap_um = 400;
+    double clearance_um = 200;  // of the DSN
+};
+
+// Pairs from x = 5 mm to x = 25 mm. Each leg is 200 um wide.
+StagePairBoard stage_pair_board(const std::vector<StagePairSpec>& specs) {
+    StagePairBoard out;
+    out.board.layers = {{"F.Cu"}, {"B.Cu"}};
+    out.board.vias.push_back({"Via[0-1]_600:300_um", 600, 300, 0, 1});
+    std::ostringstream nets, body;
+    for (const auto& spec : specs) {
+        const double pitch = (spec.gap_um + 200) / 1000;
+        out.gap_um[spec.name] = spec.gap_um;
+        for (const auto& [suffix, dy] : {std::pair{"_P", 0.0}, std::pair{"_N", pitch}}) {
+            Net net;
+            net.name = spec.name + suffix;
+            net.width = 200;
+            net.clearance = spec.clearance_um;
+            net.via = 0;
+            const int id = static_cast<int>(out.board.nets.size());
+            nets << "(net " << id + 1 << " \"" << net.name << "\")";
+            for (const auto& [ref, x] : {std::pair{"U", 5.0}, std::pair{"J", 25.0}}) {
+                const Vec2 at{x * 1000, -(spec.y_mm + dy) * 1000};
+                const std::vector<Vec2> box = {{at.x - 250, at.y - 40}, {at.x + 250, at.y - 40},
+                                               {at.x + 250, at.y + 40}, {at.x - 250, at.y + 40}};
+                net.pads.push_back(static_cast<int>(out.board.pads.size()));
+                out.board.pads.push_back({ref + spec.name, suffix + 1, id, at, {{0, Shape::polygon(box)}}});
+                body << "(footprint \"T\" (layer \"F.Cu\") (at " << x << " " << spec.y_mm + dy
+                     << ") (property \"Reference\" \"" << ref + spec.name << "\" (at 0 0) (layer \"F.SilkS\")) (pad \""
+                     << suffix + 1 << "\" smd rect (at 0 0) (size 0.5 0.08) (layers \"F.Cu\") (net " << id + 1 << " \""
+                     << net.name << "\")))\n";
+            }
+            out.board.nets.push_back(std::move(net));
+        }
+        if (spec.closed) {
+            const auto ring = [&](double r) {
+                std::ostringstream o;
+                const double y0 = spec.y_mm - r, y1 = spec.y_mm + pitch + r;
+                o << "(polygon (pts (xy " << 5 - r << " " << y0 << ") (xy " << 5 + r << " " << y0 << ") (xy " << 5 + r
+                  << " " << y1 << ") (xy " << 5 - r << " " << y1 << ")))";
+                return o.str();
+            };
+            body << "(zone (net 0) (net_name \"\") (layers \"F.Cu\" \"B.Cu\") (keepout (tracks not_allowed) (vias not_allowed)) "
+                 << ring(1.4) << ring(0.6) << ")\n";
+        }
+    }
+    out.pcb = "(kicad_pcb (version 20260101) (generator \"test\") (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n" +
+              nets.str() + "\n" + body.str() + "(gr_rect (start 0 0) (end 30 20) (layer \"Edge.Cuts\")))\n";
+    return out;
+}
+
+PlanExecutionReport run_pair_stage(const StagePairBoard& b, const std::vector<std::string>& order, int threads = 1,
+                                   double skew_mm = -1) {
+    const auto pcb = read_kicad_pcb(b.pcb);
+    NativePlanInputs inputs{pcb, {}, {}, {}};
+    RoutingPlanRunnerOptions options;
+    options.native = &inputs;
+    options.threads_override = threads;
+    DiffPairsStageParams params;
+    for (const auto& name : order) {
+        params.pair_rules.emplace_back();
+        params.pair_rules.back().name = name;
+        params.pair_rules.back().width_um = 200;
+        params.pair_rules.back().gap_um = b.gap_um.at(name);
+    }
+    if (skew_mm >= 0) params.pair_rules.back().skew_budget_mm = skew_mm;
+    RoutingPlan plan;
+    plan.stages = {{"pairs", PlanStageKind::DiffPairs, true, true, false, params},
+                   {"verify", PlanStageKind::Verify, true, true, false, VerifyStageParams{}}};
+    return RoutingPlanRunner(options).run(b.board, plan);
+}
+}  // namespace
+
+TEST_CASE("A pair without a route does not remove the good pairs", "[plan_contract][item357]") {
+    const auto b = stage_pair_board({{"A", 2}, {"B", 8, true}, {"C", 14}});
+    const auto report = run_pair_stage(b, {"A", "B", "C"});
+    REQUIRE(report.validation_errors.empty());
+    const auto& stage = report.stages.at(0);
+    CHECK_FALSE(stage.ok);
+    CHECK(stage.partial);
+    CHECK_FALSE(stage.rolled_back);
+    CHECK_THAT(stage.note, ContainsSubstring("pairs=2/3"));
+    REQUIRE(stage.pairs.size() == 3);
+    CHECK(stage.pairs[0].ok);
+    CHECK(stage.pairs[0].reason.empty());
+    CHECK_FALSE(stage.pairs[1].ok);
+    CHECK_FALSE(stage.pairs[1].reason.empty());
+    CHECK(stage.error == "B: " + stage.pairs[1].reason);
+    CHECK(stage.pairs[2].ok);
+    CHECK(report.verdict == PlanVerdict::Incomplete);
+    CHECK(report.final_metrics.connections_routed == 4);
+    CHECK(report.result.nets.at(2).wires.empty());
+    const auto kept = read_kicad_pcb(report.native_pcb_text);
+    CHECK_FALSE(kept.segments_on_net("A_P").empty());
+    CHECK(kept.segments_on_net("B_P").empty());
+    CHECK(kept.segments_on_net("B_N").empty());
+    CHECK_FALSE(kept.segments_on_net("C_N").empty());
+    const auto json = format_plan_report_json(report, false);
+    CHECK_THAT(json, ContainsSubstring("\"partial\": true"));
+    CHECK_THAT(json, ContainsSubstring("{\"name\": \"C\", \"net_p\": \"C_P\", \"net_n\": \"C_N\", \"ok\": true, \"reason\": \"\"}"));
+
+    for (const auto& order : std::vector<std::vector<std::string>>{{"C", "B", "A"}, {"B", "C", "A"}})
+        for (int threads : {1, 4}) {
+            const auto other = run_pair_stage(b, order, threads);
+            CHECK(format_plan_report_json(other, false) == json);
+            CHECK(other.native_pcb_text == report.native_pcb_text);
+        }
+}
+
+TEST_CASE("The report names each violation of a rejected pair", "[plan_contract][item357]") {
+    // The tracks of the pairs are 400 um apart. The board file permits that, but the DSN needs 450 um for pair B.
+    const auto b = stage_pair_board({{"A", 1.8}, {"B", 3.0, false, 800, 450}, {"C", 14}});
+    const auto report = run_pair_stage(b, {"A", "B", "C"});
+    REQUIRE(report.validation_errors.empty());
+    const auto& stage = report.stages.at(0);
+    CHECK(stage.partial);
+    REQUIRE(stage.pairs.size() == 3);
+    CHECK(stage.pairs[0].ok);
+    CHECK_FALSE(stage.pairs[1].ok);
+    CHECK(stage.pairs[2].ok);  // The rejected pair B has no effect on the check of pair C.
+    CHECK_THAT(stage.pairs[1].reason, ContainsSubstring("clearance"));
+    REQUIRE_FALSE(stage.violations.empty());
+    for (const auto& v : stage.violations) {
+        CHECK_THAT(v.type, ContainsSubstring("clearance"));
+        CHECK(std::set<std::string>{v.net, v.other} == std::set<std::string>{"A_N", "B_P"});
+        CHECK(v.layer == "F.Cu");
+        CHECK(v.where.x >= 5000);
+        CHECK(v.where.x <= 25000);
+        CHECK(v.where.y <= -2400);
+        CHECK(v.where.y >= -3000);
+    }
+    CHECK_THAT(format_plan_report_json(report, false), ContainsSubstring("\"layer\": \"F.Cu\", \"x_mm\": "));
+    CHECK(report.final_metrics.drc_violations == 0);
+    CHECK(read_kicad_pcb(report.native_pcb_text).segments_on_net("B_P").empty());
+    const auto other = run_pair_stage(b, {"C", "B", "A"}, 4);
+    CHECK(format_plan_report_json(other, false) == format_plan_report_json(report, false));
+    CHECK(other.native_pcb_text == report.native_pcb_text);
+}
+
+TEST_CASE("A pair stage without a good pair goes back and gives each reason", "[plan_contract][item357]") {
+    const auto b = stage_pair_board({{"A", 2, true}, {"B", 8, true}});
+    const auto report = run_pair_stage(b, {"B", "A"});
+    const auto& stage = report.stages.at(0);
+    CHECK_FALSE(stage.ok);
+    CHECK_FALSE(stage.partial);
+    CHECK(stage.rolled_back);
+    CHECK(stage.pairs.size() == 2);
+    CHECK_THAT(stage.rollback_reason, ContainsSubstring("A: ") && ContainsSubstring("; B: "));
+    CHECK(report.native_pcb_text == b.pcb);
+}
+
+TEST_CASE("A pair that fails its own check leaves the board", "[plan_contract][item357]") {
+    auto b = stage_pair_board({{"A", 2}, {"B", 8}});
+    SECTION("a net with a pad that the pair does not connect") {
+        b.board.nets[2].pads.push_back(static_cast<int>(b.board.pads.size()));
+        b.board.pads.push_back({"R1", "1", 2, {15000, -12000}, {{0, Shape::circle({15000, -12000}, 200)}}});
+        b.pcb.insert(b.pcb.rfind("(gr_rect"), "(footprint \"T\" (layer \"F.Cu\") (at 15 12) (property \"Reference\" \"R1\" (at 0 0) "
+                     "(layer \"F.SilkS\")) (pad \"1\" smd circle (at 0 0) (size 0.4 0.4) (layers \"F.Cu\") (net 3 \"B_P\")))\n");
+    }
+    SECTION("a layer that the DSN forbids") { b.board.pads[4].copper.clear(); }
+    const auto report = run_pair_stage(b, {"A", "B"});
+    REQUIRE(report.validation_errors.empty());
+    const auto& stage = report.stages.at(0);
+    CHECK(stage.partial);
+    CHECK(stage.pairs.at(0).ok);
+    CHECK_FALSE(stage.pairs.at(1).ok);
+    CHECK_THAT(stage.error, ContainsSubstring("B: "));
+    CHECK(report.result.nets.at(3).wires.empty());
+    CHECK(read_kicad_pcb(report.native_pcb_text).segments_on_net("B_N").empty());
+}
+
+TEST_CASE("A removed stage names its violations", "[plan_contract][item357]") {
+    RoutingPlanRunner runner;
+    RoutingPlan plan;
+    plan.stages = {{"short", PlanStageKind::Route, true, true, false, RouteStageParams{}}};
+    runner.set_stage_id_handler("short", [](const PlanStage&, PlanStageContext& ctx) {
+        ctx.result.nets.resize(2);
+        ctx.result.nets[0].wires.push_back({1, 250, {{1000, -2000}, {11000, -2000}}});
+        ctx.result.nets[1].wires.push_back({1, 250, {{5000, -1000}, {5000, -3000}}});
+        return PlanStageOutcome{};
+    });
+    const auto report = runner.run(bare_plan_board(), plan);
+    const auto& stage = report.stages.at(0);
+    CHECK(stage.rolled_back);
+    REQUIRE(stage.violations.size() == 1);
+    CHECK(std::set<std::string>{stage.violations[0].net, stage.violations[0].other} == std::set<std::string>{"DATA", "CLK"});
+    CHECK(stage.violations[0].layer == "B.Cu");
+
+    // A violation without a measured distance gets the layer of the copper at its position.
+    RouteResult copper;
+    copper.nets.resize(2);
+    copper.nets[0].wires.push_back({1, 250, {{1000, -2000}, {11000, -2000}}});
+    copper.nets[0].vias.push_back({0, {11000, -2000}});
+    const auto named = detail::describe_violations(bare_plan_board(), copper,
+                                                   {{"wire", 0, -1, {6000, -2100}}, {"hole", 0, 1, {11000, -2000}},
+                                                    {"board", -1, -1, {0, 0}}});
+    REQUIRE(named.size() == 3);
+    CHECK(named[0].layer == "B.Cu");
+    CHECK(named[0].other.empty());
+    CHECK(named[1].layer == "*.Cu");
+    CHECK(named[1].other == "CLK");
+    CHECK(named[2].net.empty());
 }

@@ -5250,19 +5250,45 @@ RoutingPlan make_power_plane_autoroute_plan(std::vector<std::string> plane_specs
 // Metrics computation and pipeline orchestrator
 // ---------------------------------------------------------------------------
 
-int detail::count_new_violations(const std::vector<Violation>& before, const std::vector<Violation>& after) {
+std::vector<Violation> detail::new_violations(const std::vector<Violation>& before,
+                                              const std::vector<Violation>& after) {
     std::map<ViolationKey, int> counts;
     for (const Violation& v : before) ++counts[make_violation_key(v)];
-    int added = 0;
+    std::vector<Violation> added;
     for (const Violation& v : after) {
         auto it = counts.find(make_violation_key(v));
         if (it != counts.end() && it->second > 0) {
             --it->second;
         } else {
-            ++added;
+            added.push_back(v);
         }
     }
     return added;
+}
+
+int detail::count_new_violations(const std::vector<Violation>& before, const std::vector<Violation>& after) {
+    return static_cast<int>(new_violations(before, after).size());
+}
+
+std::vector<StageViolation> detail::describe_violations(const Board& board, const RouteResult& result,
+                                                        const std::vector<Violation>& violations) {
+    auto net_name = [&](int net) { return net >= 0 ? board.nets.at(net).name : std::string(); };
+    std::vector<StageViolation> out;
+    for (const Violation& v : violations) {
+        // The position is on the copper of the first net. A position on a via has no single layer.
+        int layer = v.clearance ? v.clearance->layer : -1;
+        if (!v.clearance && v.net_a >= 0 && v.net_a < static_cast<int>(result.nets.size())) {
+            const NetRoute& net = result.nets[v.net_a];
+            const bool via = std::any_of(net.vias.begin(), net.vias.end(),
+                                         [&](const RoutedVia& x) { return norm(x.pos - v.where) <= 1.0; });
+            for (const RoutedWire& w : net.wires)
+                for (std::size_t k = 1; k < w.pts.size() && !via && layer < 0; ++k)
+                    if (dist_point_segment(v.where, w.pts[k - 1], w.pts[k]) <= w.width / 2 + 1.0) layer = w.layer;
+        }
+        out.push_back({v.what, net_name(v.net_a), net_name(v.net_b),
+                       layer >= 0 ? board.layers.at(layer).name : "*.Cu", v.where});
+    }
+    return out;
 }
 
 std::vector<int> detail::joined_pad_groups(const Board& board, const RouteResult& result) {
@@ -5654,14 +5680,14 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
                         if (snapshot_protected.count(name)) continue;
                         const auto& net = active_result.nets.at(board.net_index(name));
                         if (net.connections_routed < net.connections) {
-                            outcome.ok = false;
+                            outcome.ok = outcome.partial = false;
                             outcome.error = "Incomplete native connection on " + name;
                             break;
                         }
                     }
                 }
             } catch (const std::exception& e) {
-                outcome.ok = false;
+                outcome.ok = outcome.partial = false;
                 outcome.error = e.what();
             }
         }
@@ -5691,10 +5717,16 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
             any_verify_failed = true;
         }
 
-        const int new_drc_count = detail::count_new_violations(current_violations, after_violations);
+        const auto new_violations = detail::new_violations(current_violations, after_violations);
+        const int new_drc_count = static_cast<int>(new_violations.size());
+        srep.partial = outcome.partial;
+        srep.pairs = std::move(outcome.pairs);
+        srep.violations = std::move(outcome.violations);
+        for (auto& v : detail::describe_violations(board, active_result, new_violations))
+            srep.violations.push_back(std::move(v));
         std::string rollback_reason;
         if (srep.rollback_on_regression) {
-            if (!outcome.ok) {
+            if (!outcome.ok && !outcome.partial) {
                 rollback_reason = outcome.error.empty() ? "stage returned failure" : ("stage failed: " + outcome.error);
             } else if (after_metrics.drc_violations > srep.before.drc_violations) {
                 rollback_reason = "DRC violations increased (" + std::to_string(srep.before.drc_violations) + " -> " +
@@ -5987,7 +6019,29 @@ std::string format_plan_report_json(const PlanExecutionReport& report, bool incl
         os << "      \"delta_vias\": " << s.delta_vias << ",\n";
         os << "      \"delta_track_um\": " << s.delta_track_um << ",\n";
         os << "      \"note\": " << json_escape(s.note) << ",\n";
-        os << "      \"error\": " << json_escape(s.error) << "\n";
+        os << "      \"error\": " << json_escape(s.error);
+        if (s.partial) os << ",\n      \"partial\": true";
+        const auto list = [&](const char* key, const auto& items, auto&& write) {
+            if (items.empty()) return;
+            os << ",\n      \"" << key << "\": [";
+            for (std::size_t j = 0; j < items.size(); ++j) {
+                os << (j ? ",\n        {" : "\n        {");
+                write(items[j]);
+                os << "}";
+            }
+            os << "\n      ]";
+        };
+        list("pairs", s.pairs, [&](const StagePair& p) {
+            os << "\"name\": " << json_escape(p.name) << ", \"net_p\": " << json_escape(p.net_p) << ", \"net_n\": "
+               << json_escape(p.net_n) << ", \"ok\": " << (p.ok ? "true" : "false") << ", \"reason\": "
+               << json_escape(p.reason);
+        });
+        list("violations", s.violations, [&](const StageViolation& v) {
+            os << "\"type\": " << json_escape(v.type) << ", \"net\": " << json_escape(v.net) << ", \"other\": "
+               << json_escape(v.other) << ", \"layer\": " << json_escape(v.layer) << ", \"x_mm\": "
+               << json_double(v.where.x / 1000.0) << ", \"y_mm\": " << json_double(v.where.y / 1000.0);
+        });
+        os << "\n";
         os << "    }" << (i + 1 < report.stages.size() ? ",\n" : "\n");
     }
     os << (report.stages.empty() ? "]\n" : "  ]\n");

@@ -181,6 +181,11 @@ struct DiffPairBoardRouteResult {
     std::vector<std::string> notes;
 };
 
+// True for a zone whose fill stays in its position: KiCad does not fill a zone with fewer than three
+// corners again, and a teardrop is a part of its pad, via or track. The fill of each other zone moves away
+// from a new track when KiCad fills the zones again, so that a pair can cross it.
+bool zone_fill_is_fixed(const KiCadPcb& pcb, const KiCadZone& zone);
+
 // Route one or more declared differential pairs onto `pcb` using the chosen strategy.
 // Respects hard rule floors before proposing any copper, preserves coupled geometry
 // across repairs, and enforces atomic pair rip-up and rollback.
