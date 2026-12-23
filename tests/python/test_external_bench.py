@@ -132,7 +132,6 @@ class Adapter(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.addCleanup(eb.rt.set_no_swig, None)
         self.work = Path(tmp.name).resolve()
         self.router = self.work / "hyperroute.exe"
         self.router.write_bytes(b"offline fixture")
@@ -148,8 +147,7 @@ class Adapter(unittest.TestCase):
         python = Path(os.environ["KR_EXTERNAL_KICAD_PYTHON"])
         eb.check_versions(python)
         board = Path(__file__).resolve().parents[1] / "fixtures/arc-pair.kicad_pcb"
-        eb.rt.set_no_swig(True)
-        stripped, _ = eb.rt.prepare(str(board), str(self.work / "stripped"))
+        stripped, _ = eb.rt.prepare(str(board), str(self.work / "stripped"), reader=eb.READER)
         self.assertEqual(eb.read_groups(python, stripped), {"DP_P": 2, "DP_N": 2})
         self.assertEqual(eb.read_groups(python, board), {"DP_P": 1, "DP_N": 1})
 
@@ -207,13 +205,14 @@ class Adapter(unittest.TestCase):
         self.write("guides/easy0/processed_v9_guide_v3.kicad_pro", "rules")
         board = eb.stage(self.work, "pcbworld", "0_easy0", self.work / "in")
         self.assertEqual(board.read_text(), "guide")
-        row = {"timed_out": False, "router_exit": 0, "score": {"unconnected": 0},
+        row = {"timed_out": False, "router_exit": 0, "score": {"unconnected": 0}, "gap_counts": {},
                "drc": {"signatures": [], "violations": 0}, "unrouted_baseline": {"signatures": []}}
         with mock.patch.object(eb, "read_groups", side_effect=[{"a": 3}, {"a": 1}]), \
                 mock.patch.object(eb.rt, "run", return_value=row):
             result = eb.one(self.work, "pcbworld", "0_easy0", self.work / "out", self.router, self.router, 90)
         self.assertTrue(result["suite_score"]["pass"])
         self.assertEqual(result["suite_score"]["made"], 2)
+        self.assertEqual(result["gap_counts"], {})
         d3["easy"]["test"].pop()
         self.write("world/configs/datasets/d3.json", json.dumps(d3))
         with self.assertRaises(ValueError):
@@ -431,6 +430,8 @@ class Adapter(unittest.TestCase):
             self.write(folder + "board.kicad_pcb", ref)
             self.write(folder + "board.kicad_pro", pro)
 
+        none_open = self.write("none_open.json", json.dumps({"unconnected_items": []}))
+        four_open = self.write("four_open.json", json.dumps({"unconnected_items": [{}] * 4}))
         stripped_by_idx = {str(i): spec[3] for i, spec in enumerate(specs)}
 
         def fake_run(board_path, outdir, router, args, **kwargs):
@@ -440,14 +441,14 @@ class Adapter(unittest.TestCase):
             (out / "board.kicad_pcb").write_text(stripped_by_idx[idx], encoding="utf-8")
             return {
                 "router_exit": 0, "timed_out": False, "score": {"unconnected": 0},
-                "drc": {"unconnected": 0, "violations": 0, "signatures": [], "violation_types": {}},
+                "drc": {"report": str(none_open), "violations": 0, "signatures": [], "violation_types": {}},
                 "unrouted_baseline": {"signatures": [], "violation_types": {}},
             }
 
         report = {"suite": "pcb-corpus", "expected": 6, "cap_seconds": 600}
         devs = eb.load_dev_boards(demo_paths=())
         with mock.patch.object(eb.rt, "run", side_effect=fake_run), \
-                mock.patch.object(eb.rt, "drc", return_value={"unconnected": 4, "violation_types": {}}):
+                mock.patch.object(eb.rt, "drc", return_value={"report": str(four_open), "violation_types": {}}):
             code = eb.run_set(report, work, manifest_rows, self.router, None, dev_boards=devs)
         self.assertEqual(code, 0)
         self.assertTrue((work / "results.json").is_file())
@@ -473,6 +474,7 @@ class Adapter(unittest.TestCase):
             "unscored": 0,
             "truncated_drc": 0,
             "timed_out": 0,
+            "not_complete": 0,
             "suite_pass": 4,
             "identity_pass": 4,
             "disjoint_suite_pass": 3,
@@ -514,6 +516,77 @@ class Adapter(unittest.TestCase):
             eb.run_set({"suite": "pcb-corpus", "expected": 1, "cap_seconds": 600},
                        work, rows, self.router, None, dev_boards=[])
 
+    def test_a_run_in_parts_keeps_each_row_and_repeats_only_a_stopped_board(self):
+        work = self.work / "parts"
+        rows = [{"id": f"b{i}", "repo": "acme/b", "commit": "1", "path": f"b{i}", "licence": "MIT",
+                 "ref_drv": 0} for i in range(3)]
+
+        def fetch(dest, key):
+            self.write("parts/corpus/manifest.json", json.dumps(rows))
+
+        def run(calls, clock, *extra):
+            def one(work, suite, name, folder, router, python, cap, threads):
+                folder.mkdir()
+                calls.append(name)
+                if name == "b1":
+                    raise KeyError("a fault of one board")
+                return {"hyperroute": {"pass": True, "unconnected": 0}, "suite_score": {"pass": True}}
+            with mock.patch.dict(eb.SETS, {"pcb-corpus": (3, 600, ("corpus",))}), \
+                    mock.patch.object(eb, "fetch", side_effect=fetch) as get, \
+                    mock.patch.object(eb, "check_versions", return_value={"kicad-cli": "10.0.9"}), \
+                    mock.patch.object(eb.time, "monotonic", side_effect=clock), \
+                    mock.patch.object(eb, "one", side_effect=one), contextlib.redirect_stdout(io.StringIO()):
+                code = eb.main(["pcb-corpus", "--scratch", str(work), "--router", str(self.router), *extra])
+            return code, get.call_count
+
+        calls = []
+        self.assertEqual(run(calls, [], "--prepare-only"), (0, 1))
+        self.assertEqual(calls, [])
+        # The first part ends after two boards. The third board starts in the next part.
+        self.assertEqual(run(calls, [0, 1, 2, 61], "--resume", "--part-minutes", "1"), (1, 0))
+        self.assertEqual(calls, ["b0", "b1"])
+        self.assertFalse((work / "results.json").exists())
+        self.assertEqual(eb.load(work / "partial.json")["totals"]["missing_expected"], 1)
+        (work / "0/row.json").unlink()  # as after a stop in the middle of a board
+        (work / "0/log").write_text("first")
+        self.assertEqual(run(calls, [], "--resume"), (1, 0))
+        self.assertEqual(calls, ["b0", "b1", "b0", "b2"])
+        self.assertEqual((work / "0.stopped-1/log").read_text(), "first")
+        report = eb.load(work / "results.json")
+        self.assertEqual([r["id"] for r in report["rows"]], ["b0", "b1", "b2"])
+        self.assertIn("KeyError", report["rows"][1]["error"])
+        self.assertEqual((report["totals"]["unscored"], report["totals"]["raw_identity_pass"]), (1, 2))
+        self.assertEqual(report["rows"][0]["threads"], 16)
+
+        (work / "results.json").unlink()
+        self.router.write_bytes(b"another router")
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()) as err:
+            run(calls, [], "--resume")
+        self.assertIn("router_sha256", err.getvalue())
+        with self.assertRaisesRegex(ValueError, "holds b0"):
+            eb.saved_rows(work, [{"id": "other"}], True)
+
+    def test_parallel_boards_give_the_rows_in_manifest_order(self):
+        work = self.work / "parallel"
+        work.mkdir()
+        rows = [{"id": f"b{i}", "source": f"acme/b{i}@1/b.kicad_pcb"} for i in range(3)]
+        report = {"suite": "pcb-corpus", "expected": 3, "cap_seconds": 600}
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(eb.run_set(report, work, rows, self.router, None, dev_boards=[], jobs=2), 1)
+        saved = eb.load(work / "results.json")["rows"]
+        self.assertEqual([r["id"] for r in saved], ["b0", "b1", "b2"])
+        self.assertTrue(all("FileNotFoundError" in r["error"] for r in saved))
+
+    def test_the_tool_and_the_suite_scripts_run_isolated(self):
+        out = eb.command([sys.executable, "-I", eb.__file__, "--help"], capture_output=True, text=True).stdout
+        self.assertIn("--part-minutes", out)
+        self.write("suite/helper.py", "VALUE = 7")
+        self.write("suite/json.py", "raise SystemExit('the suite replaced a standard module')")
+        script = self.write("suite/run.py", "import json, sys, helper; print(json.dumps([helper.VALUE, *sys.argv[1:]]))")
+        out = eb.command(eb.suite_script(script, "--workers", 2), cwd=self.work / "suite",
+                         capture_output=True, text=True).stdout
+        self.assertEqual(json.loads(out), [7, "--workers", "2"])
+
     def test_corpus_replay_preserves_failed_rows_and_project(self):
         work = self.work / "new"
         rows = [{"id": str(i), "repo": f"example/repo{i}", "commit": "abc", "path": "board",
@@ -528,22 +601,27 @@ class Adapter(unittest.TestCase):
                 self.write(folder + "board.kicad_pro", "project")
                 self.write(folder + "board.kicad_dru", "custom")
 
+        # KiCad cuts its list of open connections at 499 entries, and drc() then gives no count.
+        cut = self.write("cut.json", json.dumps({"unconnected_items": [{}] * 499}))
+        one_open = self.write("one_open.json", json.dumps({"unconnected_items": [{}]}))
         ok = {"router_exit": 2, "timed_out": False, "score": {"unconnected": 1},
-              "drc": {"unconnected": 1, "violations": 0, "signatures": []},
+              "drc": {"report": str(one_open), "unconnected": 1, "violations": 0, "signatures": []},
               "unrouted_baseline": {"signatures": []}}
         timeout = {"router_exit": None, "timed_out": True, "error": "timeout"}
         with mock.patch.dict(eb.SETS, {"pcb-corpus": (3, 600, ("corpus",))}), \
                 mock.patch.object(eb, "fetch", side_effect=fetch), \
                 mock.patch.object(eb.rt, "run_hidden") as hidden, \
-                mock.patch.object(eb.rt, "drc", return_value={"unconnected": eb.DRC_UNCONNECTED_CAP}) as drc, \
+                mock.patch.object(eb.rt, "drc", return_value={
+                    "report": str(cut), "unconnected": None, "unconnected_truncated": True}) as drc, \
                 mock.patch.object(eb.rt, "run", side_effect=[ok, timeout]) as route:
             hidden.return_value.stdout = "10.0.9\n"
             args = ["pcb-corpus", "--scratch", str(work), "--router", str(self.router)]
             self.assertEqual(eb.main(args), 1)
             self.assertFalse(drc.call_args.kwargs["refill"])
-            self.assertEqual(route.call_args.kwargs, {"keep_pours": True, "route_timeout": 600, "refill": True})
+            self.assertEqual(route.call_args.kwargs, {"keep_pours": True, "route_timeout": 600, "refill": True,
+                                                       "reader": eb.READER})
             self.assertEqual(route.call_args.args[3], ["--threads", "16", "--explain-unrouted"])
-            self.assertTrue(eb.rt.use_no_swig())
+            self.assertTrue(eb.rt.use_no_swig(eb.READER))
         report = eb.load(work / "results.json")
         self.assertEqual(report["replay_argv"][2:], args)
         self.assertEqual(report["totals"]["unscored"], 2)
@@ -551,8 +629,11 @@ class Adapter(unittest.TestCase):
         self.assertEqual(report["totals"]["unique_boards"], 3)
         self.assertEqual(report["totals"]["truncated_drc"], 1)
         self.assertEqual(report["totals"]["timed_out"], 1)
+        self.assertEqual(report["totals"]["not_complete"], 3)
         self.assertEqual(report["totals"]["suite_pass"], 0)
         self.assertEqual(report["totals"]["identity_pass"], 0)
+        self.assertEqual(report["rows"][0]["suite_score"]["connections"], 499)
+        self.assertEqual(report["rows"][0]["suite_score"]["open"], 1)
         self.assertEqual(report["rows"][0]["drc_truncated"], {"initial": ["unconnected_items"]})
         self.assertEqual(report["rows"][1]["error"], "timeout")
         self.assertIn("FileNotFoundError", report["rows"][2]["error"])
@@ -563,6 +644,8 @@ class Adapter(unittest.TestCase):
         with mock.patch.object(eb, "fetch") as fetch, contextlib.redirect_stderr(io.StringIO()):
             for suite, work, extra in [("pcb-corpus", eb.ROOT / "unsafe", []),
                                        ("pcb-corpus", self.work, []), ("koppar", self.work / "new", []),
+                                       ("pcb-corpus", self.work / "new", ["--resume"]),
+                                       ("pcb-corpus", self.work / "new", ["--jobs", "0"]),
                                        ("zap25", self.work / "new", ["--cap", "2"]),
                                        ("pcbworld", self.work / "new", [])]:
                 with self.assertRaises(SystemExit):

@@ -3,6 +3,7 @@
 """Run one external test set. See docs/OTHER_ROUTERS.md for licences and limits."""
 import argparse
 from collections import Counter
+from concurrent.futures import ProcessPoolExecutor, as_completed
 import hashlib
 import json
 import os
@@ -11,18 +12,25 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 import urllib.request
 import zipfile
 
-import bench as bench_mod
-import kicad_roundtrip as rt
+# `python -I` leaves out the script folder. Add it, so that this tool can run isolated.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bench as bench_mod  # noqa: E402
+import kicad_roundtrip as rt  # noqa: E402
 
 
 ROOT = Path(__file__).resolve().parents[1]
 KICAD = "10.0.9"
-# KiCad CLI truncates per-type violation lists at 199 entries and unconnected_items at 499.
-DRC_TYPE_CAP = 199
-DRC_UNCONNECTED_CAP = 499
+# KiCad CLI cuts each list of one violation type at 199 entries. kicad_roundtrip.drc() reports
+# a cut list of open connections as "unconnected_truncated".
+DRC_TYPE_CAP = rt.DRC_TYPE_CAP
+READER = rt.BoardReader(no_swig=True)
+# Run a suite script isolated. Its own folder comes last, so it cannot replace a standard module.
+ISOLATED = ("import runpy, sys; sys.argv = sys.argv[1:]; sys.path.append(sys.argv.pop(0)); "
+            "runpy.run_path(sys.argv[0], run_name='__main__')")
 # Keep the D3 preparation scripts at the revision that the KiCad 10 patches target.
 SOURCES = {
     "koppar": ("Koppar-AI/autorouter-bench", "ac4b16dadfe6750e19af892acbb10242c1d2c8e9"),
@@ -247,7 +255,11 @@ def check_versions(python):
     return versions
 
 
-def prepare(work, suite, rows, python):
+def suite_script(script, *args):
+    return [sys.executable, "-I", "-c", ISOLATED, script.parent, script, *args]
+
+
+def prepare(work, suite, rows, python, jobs=1):
     """Run only the pinned upstream preparation scripts. No engine or policy is needed."""
     if suite == "pcb-corpus":
         return
@@ -255,7 +267,7 @@ def prepare(work, suite, rows, python):
                KICAD_CLI=shutil.which("kicad-cli"), PYTHONUTF8="1")
     if suite != "pcbworld":
         env.update(BENCH_WORK=str(work), BOARD_SET="zap25" if suite == "zap25" else "")
-        command([sys.executable, work / "koppar/scripts/fetch_boards.py"], cwd=work, env=env)
+        command(suite_script(work / "koppar/scripts/fetch_boards.py"), cwd=work, env=env)
         return
 
     world = work / "world"
@@ -276,9 +288,9 @@ def prepare(work, suite, rows, python):
     env.update(PCBENCH_PCBS_ROOT=str(work / "selected"), PCBENCH_V9_ROOT=str(work / "converted"),
                PCBENCH_NEWDRC_OUT=str(work / "guides"))
     for script in ("convert_v9.py", "drc_fix_v9.py"):
-        command([sys.executable, prep / script, "--workers", "1"], cwd=work, env=env)
-    command([sys.executable, guide, "--workers", "1", "--base-dir", work / "guides",
-             "--stem", "processed_v9", "--suffix", "_guide_v3", "--log", work / "guide.json"],
+        command(suite_script(prep / script, "--workers", jobs), cwd=work, env=env)
+    command(suite_script(guide, "--workers", jobs, "--base-dir", work / "guides",
+                         "--stem", "processed_v9", "--suffix", "_guide_v3", "--log", work / "guide.json"),
             cwd=work, env=env)
 
 
@@ -331,11 +343,12 @@ def pad_groups(board):
 
 def read_groups(python, board):
     # Keep PCBWorld's checker separate from the SWIG-free export and import.
-    code = ("import pcbnew, sys, json; from external_bench import pad_groups; "
+    code = ("import sys; sys.path.insert(0, sys.argv.pop(1)); "
+            "import pcbnew, json; from external_bench import pad_groups; "
             "b = pcbnew.LoadBoard(sys.argv[1]); "
             "pcbnew.ZONE_FILLER(b).Fill(b.Zones()); "
             "print(json.dumps(pad_groups(b)), flush=True)")
-    out = command([python, "-c", code, board], cwd=ROOT / "tools", capture_output=True, text=True)
+    out = command([python, "-I", "-c", code, ROOT / "tools", board], capture_output=True, text=True)
     return json.loads(out.stdout)
 
 
@@ -358,6 +371,11 @@ def errors(report):
                    and not v.get("excluded") and "type" in v)
 
 
+def listed_opens(report):
+    """Count KiCad's list of open connections, as the corpus script does. KiCad can cut the list."""
+    return len(load(Path(report["report"]))["unconnected_items"])
+
+
 def _violation_counts(drc_report):
     if "violation_types" in drc_report and drc_report["violation_types"] is not None:
         return dict(drc_report["violation_types"])
@@ -370,7 +388,7 @@ def _violation_counts(drc_report):
 def drc_truncation(drc_report, *, check_unconnected=False):
     """Return sorted categories that reached KiCad's DRC truncation limit."""
     saturated = [vtype for vtype, count in _violation_counts(drc_report).items() if count >= DRC_TYPE_CAP]
-    if check_unconnected and drc_report.get("unconnected", 0) >= DRC_UNCONNECTED_CAP:
+    if check_unconnected and drc_report.get("unconnected_truncated"):
         saturated.append("unconnected_items")
     return sorted(saturated)
 
@@ -514,7 +532,7 @@ def annotate_identities(rows, dev_boards):
     return summary
 
 
-def one(work, suite, name, folder, router, python, cap):
+def one(work, suite, name, folder, router, python, cap, threads=16):
     board = stage(work, suite, name, folder)
     inputs = {f.name: _sha256_file(f) for f in sorted(folder.glob("board.kicad_*"))}
     rules_hashes = {k: v for k, v in inputs.items() if k != "board.kicad_pcb"}
@@ -531,9 +549,13 @@ def one(work, suite, name, folder, router, python, cap):
     out = folder / "route"
     keep = suite in ("pcb-corpus", "pcbworld")
     try:
-        row = rt.run(str(board), str(out), str(router), ["--threads", "16", "--explain-unrouted"],
-                     keep_pours=keep, route_timeout=cap, refill=True)
-        result.update(timed_out=row["timed_out"], router_exit=row["router_exit"])
+        row = rt.run(str(board), str(out), str(router), ["--threads", str(threads), "--explain-unrouted"],
+                     keep_pours=keep, route_timeout=cap, refill=True, reader=READER)
+        result.update(timed_out=row["timed_out"], router_exit=row["router_exit"],
+                      **{k: v for k, v in row.items() if k.startswith("gap_")})
+        session = out / "board.ses"
+        if session.is_file():
+            result["session_sha256"] = _sha256_file(session)
         stripped, routed = out / board.name, out / "board.routed.kicad_pcb"
         if stripped.is_file():
             result["stripped_sha256"] = _sha256_file(stripped)
@@ -555,7 +577,7 @@ def one(work, suite, name, folder, router, python, cap):
             initial_trunc = drc_truncation(initial, check_unconnected=True)
             if initial_trunc:
                 trunc_info["initial"] = initial_trunc
-            external = suite_score(suite, initial["unconnected"], row["drc"]["unconnected"],
+            external = suite_score(suite, listed_opens(initial), listed_opens(row["drc"]),
                                    row["drc"]["violations"], truncated=bool(routed_trunc))
         else:
             reference = rt.drc(str(board), refill=True)
@@ -579,7 +601,7 @@ def one(work, suite, name, folder, router, python, cap):
         if trunc_info:
             result["drc_truncated"] = trunc_info
         return dict(result, suite_score=external, hyperroute=hyperroute_score(row))
-    except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, SystemExit) as exc:
+    except (Exception, SystemExit) as exc:  # a board from outside can fail in each step: keep its row and reason
         return dict(result, error=f"{type(exc).__name__}: {exc}")
 
 
@@ -591,27 +613,78 @@ def _row_counts_as_pass(row, key):
     )
 
 
-def run_set(report, work, rows, router, python, *, dev_boards=None):
+def attempt(work, suite, index, entry, router, python, cap, threads):
+    """Route and score one board. Save its row at once, so that a stop does not lose it."""
+    folder = work / str(index)
+    load_before = os.getloadavg()[0] if hasattr(os, "getloadavg") else None
+    try:
+        data = one(work, suite, entry["id"], folder, router, python, cap, threads)
+    except (Exception, SystemExit) as exc:
+        data = {"error": f"{type(exc).__name__}: {exc}"}
+    row = {**entry, "artifact_dir": str(index), "threads": threads, **data}
+    if load_before is not None:
+        row["host_load"] = [round(load_before, 1), round(os.getloadavg()[0], 1)]
+    folder.mkdir(exist_ok=True)
+    _write_json_atomic(folder / "row.json", row)
+    return row
+
+
+def saved_rows(work, rows, resume):
+    """Read the finished rows of earlier parts. Keep the files of a stopped attempt under a new name."""
+    done = {}
+    for index, entry in enumerate(rows):
+        folder = work / str(index)
+        if not folder.exists():
+            continue
+        if not resume:
+            raise FileExistsError(f"Refusing to overwrite existing artifact folder {folder}")
+        if (folder / "row.json").is_file():
+            done[index] = load(folder / "row.json")
+            if done[index]["id"] != entry["id"]:
+                raise ValueError(f"{folder} holds {done[index]['id']}, not {entry['id']}")
+        else:
+            n = 1
+            while (work / f"{index}.stopped-{n}").exists():
+                n += 1
+            folder.rename(work / f"{index}.stopped-{n}")
+    return done
+
+
+def run_set(report, work, rows, router, python, *, dev_boards=None, threads=16, jobs=1, minutes=None,
+            resume=False):
+    """Route the boards that have no saved row. `minutes` starts no new board after that time."""
     results_path = work / "results.json"
     if results_path.exists():
         raise FileExistsError(f"Refusing to overwrite existing {results_path}")
-    for index in range(len(rows)):
-        folder = work / str(index)
-        if folder.exists():
-            raise FileExistsError(f"Refusing to overwrite existing artifact folder {folder}")
-    rt.set_no_swig(True)
+    done = saved_rows(work, rows, resume)
     report["status"] = "partial"
-    results = report["rows"] = []
-    for index, entry in enumerate(rows):
-        folder = work / str(index)
-        try:
-            data = one(work, report["suite"], entry["id"], folder, router, python,
-                       report["cap_seconds"])
-        except (OSError, ValueError, RuntimeError, subprocess.SubprocessError, SystemExit) as exc:
-            data = {"error": f"{type(exc).__name__}: {exc}"}
-        results.append({**entry, "artifact_dir": str(index), **data})
+    todo = [i for i in range(len(rows)) if i not in done]
+    end = None if minutes is None else time.monotonic() + 60 * minutes
+
+    def save(index, row):
+        done[index] = row
         # An interrupted set must not look like a complete run.
-        _write_json_atomic(work / "partial.json", report)
+        _write_json_atomic(work / "partial.json", {**report, "rows": [done[i] for i in sorted(done)]})
+        print(f"{len(done)}/{len(rows)} {row['id']}: {row.get('error') or row['hyperroute']['pass']}", flush=True)
+
+    args = (router, python, report["cap_seconds"], threads)
+    if jobs == 1:
+        for index in todo:
+            if end is not None and time.monotonic() >= end:
+                break
+            save(index, attempt(work, report["suite"], index, rows[index], *args))
+    else:
+        with ProcessPoolExecutor(jobs) as pool:
+            running = {}
+            while todo or running:
+                while todo and len(running) < jobs and (end is None or time.monotonic() < end):
+                    index = todo.pop(0)
+                    running[pool.submit(attempt, work, report["suite"], index, rows[index], *args)] = index
+                if not running:
+                    break
+                future = next(as_completed(running))
+                save(running.pop(future), future.result())
+    results = report["rows"] = [done[i] for i in sorted(done)]
     boards_ref = load_dev_boards() if dev_boards is None else dev_boards
     report["identities"] = annotate_identities(results, boards_ref)
     unique_rows = [r for r in results if "duplicate_of" not in r]
@@ -627,6 +700,7 @@ def run_set(report, work, rows, router, python, *, dev_boards=None):
         "unscored": sum("error" in r for r in results),
         "truncated_drc": sum(bool(r.get("drc_truncated")) for r in results),
         "timed_out": sum(bool(r.get("timed_out")) for r in results),
+        "not_complete": sum(r.get("hyperroute", {}).get("unconnected") != 0 for r in results),
         "suite_pass": sum(_row_counts_as_pass(r, "suite_score") for r in unique_rows),
         "identity_pass": sum(_row_counts_as_pass(r, "hyperroute") for r in unique_rows),
         "disjoint_suite_pass": sum(_row_counts_as_pass(r, "suite_score") for r in disjoint_rows),
@@ -652,13 +726,20 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("suite", choices=SETS)
     parser.add_argument("--scratch", type=Path, required=True, help="new directory outside this repository")
+    parser.add_argument("--resume", action="store_true", help="continue a stopped run in the same scratch directory")
+    parser.add_argument("--prepare-only", action="store_true", help="download and prepare the boards, but route none")
+    parser.add_argument("--part-minutes", type=float, help="start no new board after this time")
+    parser.add_argument("--jobs", type=int, default=1, help="boards at a time (default 1)")
+    parser.add_argument("--threads", type=int, default=16, help="router threads for each board (default 16)")
     parser.add_argument("--router", type=Path, required=True, help="HyperRoute executable")
     parser.add_argument("--kicad-python", type=Path, help="KiCad Python for upstream preparation and checks")
     parser.add_argument("--cap", type=int, help="local router limit in seconds for PCBWorld only")
     args = parser.parse_args(argv)
     work = args.scratch.resolve()
-    if work == ROOT or ROOT in work.parents or work.exists():
-        parser.error("use a new scratch directory outside the repository")
+    if work == ROOT or ROOT in work.parents or work.exists() != args.resume:
+        parser.error("use a new scratch directory outside the repository, or --resume for a stopped run")
+    if args.jobs < 1 or args.threads < 1 or (args.part_minutes is not None and args.part_minutes <= 0):
+        parser.error("--jobs, --threads and --part-minutes must be positive")
     count, cap, sources = SETS[args.suite]
     if cap is None:
         if not args.cap or args.cap < 1:
@@ -680,12 +761,27 @@ def main(argv=None):
               "adapter_sha256": _sha256_file(Path(__file__)),
               "replay_argv": [sys.executable, str(Path(__file__).resolve()),
                               *(sys.argv[1:] if argv is None else argv)]}
-    work.mkdir(parents=True)
-    for key in sources:
-        fetch(work, key)
-    rows = manifest(work, args.suite)
-    prepare(work, args.suite, rows, python)
-    return run_set(report, work, rows, router, python)
+    header = work / "run.json"
+    if args.resume:
+        first = load(header)
+        # The command can change between two parts. The inputs, the router and the limits cannot.
+        changed = [k for k in report if k != "replay_argv" and report[k] != first.get(k)]
+        if changed:
+            parser.error("--resume needs the same run. Different: " + ", ".join(changed))
+        report = first
+        rows = manifest(work, args.suite)
+    else:
+        work.mkdir(parents=True)
+        for key in sources:
+            fetch(work, key)
+        rows = manifest(work, args.suite)
+        prepare(work, args.suite, rows, python, args.jobs)
+        _write_json_atomic(header, report)
+    if args.prepare_only:
+        print(header)
+        return 0
+    return run_set(report, work, rows, router, python, threads=args.threads, jobs=args.jobs,
+                   minutes=args.part_minutes, resume=args.resume)
 
 
 if __name__ == "__main__":
