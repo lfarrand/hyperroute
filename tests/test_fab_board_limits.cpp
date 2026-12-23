@@ -13,10 +13,12 @@
 #include <limits>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "kr/audit_report.hpp"
 #include "kr/cli.hpp"
+#include "kr/copperhead_parity.hpp"
 #include "kr/fab_profile_audit.hpp"
 #include "kr/gerber_reader.hpp"
 #include "kr/kicad_pcb.hpp"
@@ -523,4 +525,74 @@ TEST_CASE("fab_board_limits: the ring of a component hole uses the hole shape, t
     CHECK(findings(unknown, "below_min_pth_annular_ring").empty());
     REQUIRE(gap(unknown, "min_pth_annular_ring", "custom pad"));
     CHECK(gap(unknown, "min_pth_annular_ring", "custom pad")->count == 1);
+}
+
+TEST_CASE("fab_board_limits: a board with 1 layer or 3 layers uses the limits for its layer count", "[fab_board_limits]") {
+    // The limits are 100 um on 1 or 2 layers and 90 um on 3 layers. 0 layers: a board without a layer list.
+    const auto [layers, copper_limit, pin_limit] =
+        GENERATE(std::tuple{0, 100.0, 180.0}, std::tuple{1, 100.0, 0.0}, std::tuple{2, 100.0, 180.0}, std::tuple{3, 90.0, 150.0});
+    CAPTURE(layers);
+    const auto board = [&](const std::string& items) {
+        std::string text = board_text(items);
+        const std::string two = R"((0 "F.Cu" signal) (2 "B.Cu" signal))";
+        const auto at = text.find(two);
+        REQUIRE(at != std::string::npos);
+        text.replace(at, two.size(), layers == 0   ? ""
+                                     : layers == 1 ? R"((0 "F.Cu" signal))"
+                                     : layers == 2 ? two
+                                                   : R"((0 "F.Cu" signal) (4 "In1.Cu" signal) (2 "B.Cu" signal))");
+        auto pcb = read_kicad_pcb(text);
+        REQUIRE(static_cast<int>(pcb.copper_layer_names().size()) == layers);
+        return pcb;
+    };
+    const auto pin = [&](double ring_um) {
+        return footprint("J1", 14, 14, "(pad \"1\" thru_hole circle (at 0 0) (size " + std::to_string(1.0 + 0.002 * ring_um) +
+                                           " " + std::to_string(1.0 + 0.002 * ring_um) +
+                                           ") (drill 1) (layers \"*.Cu\" \"*.Mask\") (net 1 \"A\"))");
+    };
+    const auto run = [&](const std::string& items) {
+        const auto pcb = board(items);
+        return audit_board_fab_profile(pcb, default_fab_capability_profile(layers));
+    };
+    // `width` and `gap` in um.
+    const auto copper = [&](double width, double gap_um) {
+        return track(5, 5, 9, 5, width / 1000, 1) + track(5, 5 + (width + gap_um) / 1000, 9, 5 + (width + gap_um) / 1000, width / 1000, 2);
+    };
+    const auto above = run(copper(copper_limit + 2, copper_limit + 2) + track(2, 0.31, 9, 0.31, 0.2, 1));
+    CHECK(above.board_limit_failures() == 0);
+    const auto below = run(copper(copper_limit - 2, copper_limit - 2) + track(2, 0.29, 9, 0.29, 0.2, 1));
+    CHECK(findings(below, "below_min_track_width").size() == 2);
+    REQUIRE(findings(below, "copper_spacing_violation").size() == 1);
+    CHECK(findings(below, "copper_spacing_violation")[0].limit_um == copper_limit);
+    REQUIRE(findings(below, "copper_to_board_edge").size() == 1);
+    CHECK(findings(below, "copper_to_board_edge")[0].limit_um == 200.0);
+
+    // The page gives no ring limit for 1 layer: no finding, and the report lists the two limits.
+    const std::string small_rings = via(5, 15, 0.45, 0.40, 1) + pin(pin_limit > 0 ? pin_limit - 1 : 10);
+    const auto rings = run(small_rings);
+    const bool has_limit = layers != 1;
+    CHECK(findings(rings, "below_min_via_annular_ring").size() == (has_limit ? 1 : 0));
+    CHECK(findings(rings, "below_min_pth_annular_ring").size() == (has_limit ? 1 : 0));
+    if (has_limit) CHECK(findings(run(pin(pin_limit + 1)), "below_min_pth_annular_ring").empty());
+    for (const char* limit : {"min_via_annular_ring", "min_pth_annular_ring"}) {
+        const auto* g = gap(rings, limit, "no ring limit for a board with 1 copper layer");
+        REQUIRE((g != nullptr) == !has_limit);
+        if (g) CHECK((!g->partial && g->count == 1));
+    }
+    const auto* drill = gap(rings, "min_via_drill", "for 2 or more copper layers");
+    REQUIRE((drill != nullptr) == !has_limit);
+    if (drill) CHECK((drill->partial && drill->count == 2));
+    CHECK_FALSE(gap(run(copper(200, 200)), "min_via_drill", ""));
+
+    UnifiedAuditOptions opt;
+    opt.board_audit.fab_profile = default_fab_capability_profile(layers);
+    const auto verdict = run_unified_board_audit(board(small_rings), nullptr, opt).verdict;
+    for (const char* limit : {"fab_profile.min_via_annular_ring", "fab_profile.min_pth_annular_ring"}) {
+        CHECK(std::count(verdict.checks_not_run.begin(), verdict.checks_not_run.end(), limit) == (has_limit ? 0 : 1));
+    }
+    // The supplier values are for the built-in profiles. The limits of the caller apply to each layer count.
+    auto own = default_fab_capability_profile(layers);
+    own.ring_and_drill_min_layers = 0;
+    own.min_pth_annular_ring_um = 180;
+    CHECK(findings(audit_board_fab_profile(board(small_rings), own), "below_min_pth_annular_ring").size() == 1);
 }

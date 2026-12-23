@@ -218,6 +218,8 @@ private:
 
     void check_via_rings() {
         if (!profile_.min_via_annular_ring_um) return no_value("min_via_annular_ring");
+        if (!profile_.has_ring_and_drill_limits(static_cast<int>(pcb_.copper_layer_names().size())))
+            return skip("min_via_annular_ring", false, report_.via_holes_checked, kNoRingLimit);
         const double limit = *profile_.min_via_annular_ring_um;
         int padstacks = 0;
         for (const auto& v : pcb_.vias) {
@@ -393,13 +395,21 @@ private:
         return key(objects_[i]) < key(objects_[j]);
     }
 
+    // Without a layer list in the file, the layers that the copper names.
+    std::vector<std::string> copper_layers() const {
+        auto names = pcb_.copper_layer_names();
+        if (names.empty())
+            for (const auto& [name, pieces] : layers_) names.push_back(name);
+        return names;
+    }
+
     void check_spacing(double limit) {
         std::map<std::pair<std::size_t, std::size_t>, Hit> hits;
         const auto record = [&](std::size_t i, std::size_t j, const Hit& hit) {
             auto& best = hits[before(j, i) ? std::pair{j, i} : std::pair{i, j}];
             if (hit.key() < best.key()) best = hit;
         };
-        const auto names = pcb_.copper_layer_names();
+        const auto names = copper_layers();
         std::vector<char> in_scope(objects_.size(), 0);
         for (std::size_t li = 0; li < names.size(); ++li) {
             const auto it = layers_.find(names[li]);
@@ -488,7 +498,7 @@ private:
         SpatialIndex index;
         index.build(boxes, kIndexBucketUm);
         std::map<std::size_t, Hit> hits;
-        const auto names = pcb_.copper_layer_names();
+        const auto names = copper_layers();
         for (std::size_t li = 0; li < names.size(); ++li) {
             const auto it = layers_.find(names[li]);
             if (it == layers_.end()) continue;

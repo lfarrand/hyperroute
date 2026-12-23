@@ -15959,6 +15959,7 @@ On the [29 boards](../bench/sweeps/2026-12-23_item329-fab-limits/README.md), 8 b
 KiCad 10.0.9 with the same limits gives 158, 55, 0 and 9. Copper drawings, unnamed pads and one pad on `StickHub` cause the differences.
 The spacing check adds 0.15 s to an audit of 39.6 s on `video`, or about 0.4%. It needs no separate option.
 The ring check for component holes now uses the shape, rotation and offset of the hole. This removes the six false findings on oval holes that item 330 recorded.
+JLCPCB gives no ring limit for 1 copper layer, and a minimum drill of 0.3 mm. On such a board, the audit makes no ring finding and lists the ring and drill limits as not checked.
 
 ### 330. Correct the JLCPCB profile values and use the profile that the report names
 

@@ -94,7 +94,8 @@ struct FabLimits {
 //   via to copper         "Via hole to Track" and "Inner layer via hole to copper clearance" 0.2 mm
 //   via drill, via pad    0.15 mm and 0.25 mm on 2 or more layers. The page gives 0.1 mm and 0.2 mm only for a board of
 //                         1 mm or less with an ENIG or OSP finish, so the table does not use them
-//   PTH ring              0.18 mm on 2 layers (0.25 mm recommended), 0.15 mm on more layers (0.20 mm recommended)
+//   PTH ring              0.18 mm on 2 layers (0.25 mm recommended), 0.15 mm on more layers (0.20 mm recommended).
+//                         The page gives no ring limit for 1 layer, and it gives a minimum drill of 0.3 mm there
 //   extra cost            a via drill of 0.1 or 0.15 mm, or a drill of 0.2 or 0.25 mm with a pad below 0.45 mm. The page
 //                         on extra charges (updated 2026-11-10) differs: it says that each hole below 0.3 mm costs more
 //   via ring              "Via diameter should be 0.1mm (0.15mm preferred) larger than Via hole size", thus 0.05 mm
@@ -178,6 +179,7 @@ std::optional<FabCapabilityProfile> lookup_fab_capability_profile(std::string_vi
         p.min_via_annular_ring_um = row.via_ring;
         p.min_copper_to_routed_edge_um = row.routed_edge;
         p.min_copper_to_vcut_edge_um = row.vcut_edge;
+        p.ring_and_drill_min_layers = 2;
         if (p.id.rfind("2026-", 0) != 0) set_supplier_via_protection(p);
         return p;
     }
@@ -1584,6 +1586,7 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
     const auto pad_paste = extract_pad_paste_info(pcb);
     const auto all_copper_layers = pcb.copper_layer_names();
     const auto pad_copper = detail::exact_pad_geometry(pcb);
+    const bool layer_limits = profile.has_ring_and_drill_limits(static_cast<int>(all_copper_layers.size()));
     int unknown_rings = 0;
 
     struct BoardHole {
@@ -1620,7 +1623,7 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
             bh.pad_idx = pi;
             if (bh.kind == FabHoleClass::Pth) {
                 ++report.pth_holes_checked;
-                if (bh.pad_um > 0.0) {
+                if (layer_limits && bh.pad_um > 0.0) {
                     const PadRing ring = pad_ring(pad, pad_paste[fi][pi], pad_copper.at(&pad).shapes);
                     const double annular = ring.width_um;
                     if (annular < profile.min_pth_annular_ring_um - kGeomEpsUm && !ring.exact) {
@@ -1958,6 +1961,14 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
         }
     }
 
+    if (!layer_limits) {
+        report.limits_not_checked.push_back({"min_pth_annular_ring", false, report.pth_holes_checked, detail::kNoRingLimit});
+        if (!holes.empty()) {
+            report.limits_not_checked.push_back(
+                {"min_via_drill", true, static_cast<int>(holes.size()),
+                 "The drill limit of the profile is for 2 or more copper layers. A board with 1 layer can need a larger drill"});
+        }
+    }
     if (unknown_rings > 0) {
         report.limits_not_checked.push_back({"min_pth_annular_ring", true, unknown_rings,
                                              "The ring of a custom pad with more than one shape is not measured"});

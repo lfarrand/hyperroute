@@ -774,6 +774,8 @@ If a list is not confirmed, the audit does not give a clean pass. It reports `vi
 The JSON report gives the status in `profile.via_protection`, and the HTML report shows "Not confirmed".
 Plan item 263 adds dated sources for these lists.
 
+All the lists are references. Confirm the via process with the supplier before you order.
+
 ### Board copper against the fabrication profile
 
 The board audit compares the copper of a `.kicad_pcb` file with the fabrication profile:
@@ -795,8 +797,9 @@ Without `--fab-profile`, the profile for the copper layer count is only a refere
 The JSON report lists each limit that the audit did not check in `limits_not_checked`, with the reason.
 If `partial` is true, the audit checked the other objects. If it is false, the verdict also names the limit in `checks_not_run`.
 A board file does not identify V-cut edges, so the audit always lists the V-cut limit. The Gerber audit does not check the via ring and the edge distances.
-
-All the lists are references. Confirm the via process with the supplier before you order.
+For a board with 1 copper layer, the sources give no ring limit. The board audit then makes no ring finding, and it lists `min_via_annular_ring` and `min_pth_annular_ring`.
+It also lists `min_via_drill` as partial if the board has holes, because JLCPCB needs a drill of 0.3 mm or more for 1 layer.
+The Gerber audit uses the ring limit of its profile for each layer count.
 
 ### Know the limits of the fabrication profiles
 
@@ -813,7 +816,7 @@ The page shows no date. The limits apply to a rigid FR-4 board with 1 oz copper.
 |---|---:|---:|---|
 | Track width and copper spacing | 0.10 | 0.09 | 1 oz copper. The page permits 3 mil (0.076 mm) in a BGA fan-out only. |
 | Via drill and via pad | 0.15 and 0.25 | 0.15 and 0.25 | A drill of 0.10 mm needs a board of 1 mm or less with an ENIG or OSP finish. The profiles do not use it. |
-| Component hole ring | 0.18 | 0.15 | 1 oz copper. The page recommends 0.25 mm and 0.20 mm. |
+| Component hole ring | 0.18 (2 layers only) | 0.15 | 1 oz copper. The page recommends 0.25 mm and 0.20 mm. |
 | Component hole to copper, outer and inner layer | 0.28 and 0.30 | 0.28 and 0.30 | The page recommends 0.35 mm to a track. |
 | Unplated hole to copper | 0.20 | 0.20 | None |
 | Component hole to hole | 0.45 | 0.45 | None |
@@ -2237,7 +2240,7 @@ or `status` field is an explanation and has no row.
 | `referee.net_partition_changed` | The pads are not on the same nets as before. | Groups of connected pads and the pads without a net, after the permitted ECO swaps. | Restore the nets, or give the ECO file of the permitted swap with `--eco-in`. |
 | `referee.eco_invalid` | The ECO file does not agree with the reference board. | Component and pad names, old nets, duplicate entries and net balance. | Make the ECO file again from the reference board. |
 | `referee.zone_semantic_drift` | A copper zone changed. | Layers, priority, pad connection, settings, outline and filled copper. The `kind` field gives the specific change. | Find the `kind` in this table and restore that property. |
-| `below_min_pth_annular_ring` | A component plated through-hole annular ring is below the fabrication profile limit. | Smallest copper width round the hole against the profile minimum. In a board file, the check includes the shape, the rotation and the offset of the hole. | Enlarge the pad diameter or reduce the finished drill diameter. |
+| `below_min_pth_annular_ring` | A component plated through-hole annular ring is below the fabrication profile limit. | Smallest copper width around the hole against the profile minimum. In a board file, the check includes the shape, the rotation and the offset of the hole. | Enlarge the pad diameter or reduce the finished drill diameter. |
 | `below_min_track_width` | A track segment or a track arc is narrower than the fabrication profile limit. | Width of each segment and arc in the board file against the profile minimum. The check does not measure copper in zones, teardrops or pad necks. | Make the track wider, or select a profile that permits the width. |
 | `below_min_via_annular_ring` | The copper ring of a via is below the fabrication profile limit. | Half of the difference between the via diameter and the drill diameter, against the profile minimum. | Enlarge the via or decrease its drill diameter. |
 | `copper_to_board_edge` | Copper is too close to the edge of the board or of a cut-out. | Distance from tracks, arcs, vias, pads and filled zones to the `Edge.Cuts` curves, against the limit for a routed edge. Castellated pads are not compared. | Move the copper away from the edge. Then refill the zones. |

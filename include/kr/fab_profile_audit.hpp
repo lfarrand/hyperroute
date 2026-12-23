@@ -89,6 +89,13 @@ struct FabCapabilityProfile {
     std::optional<double> min_via_annular_ring_um;
     std::optional<double> min_copper_to_routed_edge_um;
     std::optional<double> min_copper_to_vcut_edge_um;
+    // The ring and drill limits apply to boards with this number of copper layers or more. The sources of the
+    // built-in profiles give no ring limit for 1 layer.
+    int ring_and_drill_min_layers = 0;
+    // A board without a layer list (0 layers) counts as a board that has the limits.
+    bool has_ring_and_drill_limits(int copper_layers) const {
+        return copper_layers == 0 || copper_layers >= ring_and_drill_min_layers;
+    }
 
     // Process-option / surcharge triggers (um), reported separately from hard limits. A smaller drill costs more.
     // A drill from there to the maximum costs more when the pad is smaller than the minimum.
