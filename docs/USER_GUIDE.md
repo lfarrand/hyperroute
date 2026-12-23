@@ -1765,6 +1765,9 @@ The counts in `result` come from KiCad's connectivity and have no limit.
 A net with a pad off the board is `open`, because KiCad lists its connection. The counts in `result` do not
 include that connection. A board can thus have all its counted connections and still have open nets.
 
+The audit has its own clearance check. Its verdict can thus be `drc-failed` when KiCad finds no new violation.
+The number in `audit.reasons` is from the audit, and the numbers in `drc` are from KiCad. Examine both.
+
 The page shows at most 100 findings in each table. The JSON file has all of them.
 
 ### Check foreign copper in a power pour
