@@ -24,6 +24,7 @@
 #include <unordered_map>
 
 #include "kr/audit_report.hpp"
+#include "kr/gpu_capability.hpp"
 #include "kr/bus_guidance.hpp"
 #include "kr/bus_router.hpp"
 #include "kr/checkpoint.hpp"
@@ -1587,6 +1588,47 @@ std::string parse_converge(const std::string& list, ConvergenceOptions& cv) {
 }
 
 }  // namespace
+
+std::string detail::gpu_json(const gpu::Report& report) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    const auto text_or_null = [](const std::string& s) { return s.empty() ? std::string("null") : json_str(s); };
+    const auto flag = [](gpu::Flag f) { return f == gpu::Flag::Unknown ? "null" : f == gpu::Flag::Yes ? "true" : "false"; };
+    o << "{\"schema_version\": 1, \"status\": " << json_str(report.status)
+      << ", \"reason\": " << text_or_null(report.reason) << ", \"engine\": " << json_str(report.engine)
+      << ", \"device\": ";
+    if (report.device) {
+        const auto& f = report.device->flags;
+        const auto known = [](std::uint64_t n) { return n ? std::to_string(n) : std::string("null"); };
+        o << "{\"name\": " << json_str(report.device->name) << ", \"driver\": " << text_or_null(report.device->driver)
+          << ", \"flags\": {\"unified_memory\": " << flag(f.unified_memory)
+          << ", \"max_buffer_bytes\": " << known(f.max_buffer_bytes) << ", \"ray_traversal\": " << flag(f.ray_traversal)
+          << ", \"int64\": " << flag(f.int64) << ", \"atomics64\": " << flag(f.atomics64)
+          << ", \"float64\": " << flag(f.float64) << ", \"conservative_raster\": " << flag(f.conservative_raster)
+          << ", \"watchdog\": " << flag(f.watchdog) << ", \"watchdog_limit_ms\": " << known(f.watchdog_ms) << "}}";
+    } else {
+        o << "null";
+    }
+    o << ", \"workloads\": [";
+    for (std::size_t i = 0; i < report.workloads.size(); ++i) {
+        const auto& w = report.workloads[i];
+        o << (i ? ", " : "") << "{\"name\": " << json_str(w.name) << ", \"class\": \"" << static_cast<char>(w.result_class)
+          << "\", \"variant\": " << json_str(w.variant) << ", \"selection\": " << json_str(w.selection)
+          << ", \"batches\": " << w.batches << ", \"results_used\": " << w.results_used << ", \"variants\": [";
+        for (std::size_t k = 0; k < w.variants.size(); ++k) {
+            const auto& v = w.variants[k];
+            o << (k ? ", " : "") << "{\"name\": " << json_str(v.name) << ", \"permitted\": " << (v.permitted ? "true" : "false")
+              << ", \"reason\": " << text_or_null(v.reason) << ", \"class_test\": "
+              << (!v.class_test ? "null" : *v.class_test ? "\"passed\"" : "\"failed\"") << ", \"calibration_us\": ";
+            if (v.calibration_us) o << *v.calibration_us;
+            else o << "null";
+            o << "}";
+        }
+        o << "]}";
+    }
+    o << "]}";
+    return o.str();
+}
 
 std::string detail::quality_json(const detail::RouteQuality& quality) {
     std::ostringstream out;
@@ -6704,6 +6746,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"phases\": " << phases_json(board, res) << ",\n  \"work\": " << work_json(res.work)
           << ",\n  \"large_pages\": " << pages
           << ",\n  \"scratch_tiles\": " << scratch_tiles_json(res.scratch_tiles)
+          << ",\n  \"gpu\": " << detail::gpu_json(res.gpu)
           << ",\n  \"copper_audit\": " << copper_audit_json(res.audit)
           << ",\n  \"quality\": " << quality_json(detail::route_quality(board, res));
         if (opt.stage_hashes) {

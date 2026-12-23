@@ -114,6 +114,7 @@ add_executable(kr_tests
   test_assembly_placement_audit.cpp
   test_escape_lanes.cpp
   test_gpu_mis.cpp
+  test_gpu_capability.cpp
   test_gpu_bga_escape.cpp
   test_checkpoint.cpp
   test_wave_replay.cpp

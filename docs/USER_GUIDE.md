@@ -1064,6 +1064,28 @@ The report excludes zero-length segments, holes, board edges, mask openings and 
 It skips pairs without a positive clearance rule.
 If no pair qualifies, both values are `null`. These ratios do not replace the KiCad DRC check.
 
+### GPU data in the routing report
+
+The `gpu` object of `--report` shows if a GPU did a part of the work. A standard build has no GPU code.
+It gives `"status": "not_built"`, `"engine": "cpu"` and `"device": null`.
+
+An experimental build with `KR_NATIVE_GPU=ON` can give these values of `status`:
+
+| Status | Meaning |
+|---|---|
+| `active` | The router opened the GPU in `device`. |
+| `cpu_selected` | `HR_GPU_ENGINE=cpu` selected the CPU. |
+| `unavailable` | No GPU could be used. `reason` gives the cause for each engine. |
+| `not_opened` | The router did not need the GPU. |
+| `failed` | The GPU failed during the route and the CPU did the remaining work. `reason` gives the error. |
+
+- `device` gives the name, the driver and the capability flags. A flag of `null` is not known.
+- `workloads` gives the result class, the selected variant, the batches and the results that the router used.
+- `variants` gives each variant that the router tried, its class test, its time in microseconds and the reason if it is not permitted.
+
+The selected variant changes the time only. It must not change the route.
+Set `HR_GPU_VARIANT` to force one variant. The [native GPU page](../experiments/native_gpu/README.md) gives the names and the flags.
+
 ## When something stays unrouted
 
 `-v` prints, and the `--report` JSON lists under `unrouted_details`, why each net is

@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
 #include "driver.hpp"
-#ifdef KR_NATIVE_GPU_PROFILE
 #include "profile.hpp"
-#endif
 #include <cstddef>
 #include <memory>
 #include <string_view>
@@ -13,19 +11,25 @@ namespace kr::gpu {
 class Engine {
 public:
     static constexpr unsigned capacity = 65536;
-    // auto selects a usable native engine. An explicit vendor must be available.
-    static std::unique_ptr<Engine> open(std::string_view choice);
+    // auto selects a usable native engine. An explicit engine or variant must be available.
+    // The report gets the device, its flags and what each variant did.
+    static std::unique_ptr<Engine> open(std::string_view choice, std::string_view variant, Report& report);
     ~Engine();
     Engine(const Engine&) = delete;
     Engine& operator=(const Engine&) = delete;
     Cell* input() const { return queue_.input; }
     const float* output() const { return queue_.output; }
-    const char* device() const { return queue_.device; }
     void submit(unsigned count, float pressure);
     bool ready();
+    // Compare six batches with the CPU bit for bit. Throws at the first difference.
+    void class_test();
+    // The shortest of three full batches, in microseconds, with the host writes and reads.
+    double calibrate();
 private:
     Engine() = default;
-    void* library_{};
+    static std::unique_ptr<Engine> open_module(std::string_view name, std::string_view variant, Report& report);
+    void wait();
+    std::shared_ptr<void> library_;  // outlives the queue: ~Engine closes the queue first
     Queue queue_{};
     bool pending_{};
 };
@@ -38,6 +42,7 @@ public:
     bool begin(long long expansions, int x0, int y0, int x1, int y1, int layers, int nx, int ny,
                const float* history, const std::uint16_t* occupancy, float pressure);
     const float* poll();
+    Report report() const;
     std::uint64_t submitted{}, consumed{};
     bool verify{};
 #ifdef KR_NATIVE_GPU_PROFILE
@@ -49,9 +54,7 @@ private:
     bool allow_fallback_{};
     void open();
     bool ready();
-#ifdef KR_NATIVE_GPU_PROFILE
     HostProfile profile_;
-#endif
     void failed(const std::runtime_error& error);
 };
 }
