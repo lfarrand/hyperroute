@@ -12958,7 +12958,9 @@ All other results are failures or `unassessed`. The tests in `tests/test_protect
 The JSON and HTML reports are identical at one and four threads and after a change in input order.
 The check also gave the correct results on the USB-C connector of the KiCad demo board `One-Air-Max`.
 That board has no protection switch, so the series resistor `R63` had the role of the switch.
-No real board with a protection switch was checked.
+A routed USB-C test board with a TI TPD6S300A followed on 23 December 2026 ([folder](../tests/fixtures/protection_switch/README.md)).
+The check passes its correct assembly and finds a bypass of CC2, a bypass of USB D+ and an open CC1 line.
+That board is synthetic. No manufactured board with a protection switch was checked.
 
 **Why.** A USB data line can have an electrostatic discharge (ESD) clamp and a direct path to the hub.
 The Opus board uses the clamp pins. Its series switches cannot break the data paths.

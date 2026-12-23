@@ -18,6 +18,11 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: end counts -->
 
+**23 December 2026.** Item 203 has a routed test board with a real protection switch, the TI TPD6S300A ([folder](tests/fixtures/protection_switch/README.md)).
+HyperRoute routed all 72 connections, and KiCad 10.0.9 found no unconnected items and two silkscreen warnings.
+The check passes the correct assembly. It finds each of the two fitted bypass parts and an open CC1 line in the correct plug direction.
+The board is synthetic, and nobody manufactured it. The check itself did not change.
+
 **23 December 2026.** Item 207 is `done 2026-12-23`. [PR #430](https://github.com/lfarrand/hyperroute/pull/430) tests the search contract and closes it at its stop rule.
 KiCad 10.0.9 counted 6,711 (`index`) and 6,734 (`straight`) of 7,523 connections on the [29 boards](bench/sweeps/2026-12-23_item207-search-contract/README.md), against 6,745 on `main`, with no new DRC violation.
 The default search does not change. `--search-contract` stays as an option for tests.
