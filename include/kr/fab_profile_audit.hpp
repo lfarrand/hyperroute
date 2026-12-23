@@ -55,35 +55,37 @@ enum class FabFindingCode {
 
 const char* fab_finding_code_name(FabFindingCode code);
 
+// The values of the built-in profiles are in one table (kFabLimits in src/fab_profile_audit.cpp).
+// Get a profile from lookup_fab_capability_profile(): a new object has no limit.
 struct FabCapabilityProfile {
-    std::string id = "2026-standard-multilayer";
-    std::string effective_date = "2026-12-16";
-    std::string description =
-        "Standard multilayer rigid PCB reference profile (dated reference, not a live vendor quote)";
+    std::string id;
+    std::string effective_date;  // the date of the values
+    std::string description;
     std::string price_disclaimer =
         "Dated reference capability profile only; not a live vendor price quote.";
 
-    // Track width and copper spacing limits (um).
-    double min_track_width_um = 90.0;      // 0.09 mm (erosion radius = 0.5 * 90 = 45 um)
-    double min_copper_spacing_um = 90.0;   // 0.09 mm copper-to-copper spacing
+    // Track width and copper spacing limits (um). The erosion radius is half the track width.
+    double min_track_width_um = 0.0;
+    double min_copper_spacing_um = 0.0;
 
     // Hole-class clearance limits from hole wall (um).
-    double pth_to_copper_outer_um = 280.0; // 0.28 mm component PTH hole wall to foreign outer copper
-    double pth_to_copper_inner_um = 300.0; // 0.30 mm component PTH hole wall to foreign inner copper
-    double npth_to_copper_um = 200.0;      // 0.20 mm NPTH hole wall to any copper (outer and inner pours)
-    double pth_to_hole_um = 450.0;         // 0.45 mm component PTH hole wall to any other hole wall
-    double via_to_via_um = 200.0;          // 0.20 mm via hole wall to via hole wall
-    double via_to_copper_um = 200.0;       // 0.20 mm via hole wall to foreign copper
+    double pth_to_copper_outer_um = 0.0;  // component PTH to foreign outer copper
+    double pth_to_copper_inner_um = 0.0;  // component PTH to foreign inner copper
+    double npth_to_copper_um = 0.0;       // NPTH to any copper (outer and inner pours)
+    double pth_to_hole_um = 0.0;          // component PTH to any other hole wall
+    double via_to_via_um = 0.0;           // via hole wall to via hole wall
+    double via_to_copper_um = 0.0;        // via hole wall to foreign copper
 
     // Hard capability drill and annular-ring floors (um).
-    double min_via_drill_um = 150.0;       // 0.15 mm hard floor
-    double min_via_pad_um = 250.0;         // 0.25 mm hard floor
-    double min_pth_annular_ring_um = 150.0; // 0.15 mm hard floor
+    double min_via_drill_um = 0.0;
+    double min_via_pad_um = 0.0;
+    double min_pth_annular_ring_um = 0.0;
 
-    // Process-option / surcharge triggers (um), reported separately from hard limits.
-    double small_via_drill_surcharge_um = 200.0; // < 0.20 mm via drill triggers small_via_surcharge
-    double small_via_mid_drill_max_um = 250.0;   // 0.20..0.25 mm drill with pad < 0.45 mm triggers surcharge
-    double small_via_mid_pad_min_um = 450.0;
+    // Process-option / surcharge triggers (um), reported separately from hard limits. A smaller drill costs more.
+    // A drill from there to the maximum costs more when the pad is smaller than the minimum.
+    double small_via_drill_surcharge_um = 0.0;
+    double small_via_mid_drill_max_um = 0.0;
+    double small_via_mid_pad_min_um = 0.0;
 
     // IPC-4761 via protection types that the profile offers (plan item 267). A plugged via needs
     // mask on the plugged face (type IV), and a filled via is always capped (type VII).

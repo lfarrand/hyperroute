@@ -17,6 +17,7 @@
 #include "kr/audit_report.hpp"
 #include "kr/board_audit.hpp"
 #include "kr/cli.hpp"
+#include "kr/copperhead_parity.hpp"
 #include "kr/fab_profile_audit.hpp"
 #include "kr/gerber_reader.hpp"
 #include "kr/kicad_pcb.hpp"
@@ -699,6 +700,40 @@ std::string report_name(const std::string& unified_json) {
 }
 
 }  // namespace
+
+TEST_CASE("fab_profile_audit: each value of each built-in profile", "[fab_profile_audit][item330]") {
+    // track, spacing, PTH-copper outer, inner, NPTH-copper, PTH-hole, via-via, via-copper, via drill, via pad, PTH ring,
+    // extra cost: drill below, drill to, pad below
+    const std::vector<std::pair<std::string, std::vector<double>>> expected = {
+        {"2026-standard-2layer", {127, 127, 280, 300, 200, 450, 200, 200, 200, 350, 150, 300, 300, 450}},
+        {"2026-standard-multilayer", {90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450}},
+        {"jlcpcb_2l_standard", {127, 127, 280, 300, 200, 450, 200, 200, 300, 450, 150, 300, 300, 450}},
+        {"jlcpcb_4l_standard", {90, 90, 280, 300, 200, 450, 200, 200, 200, 400, 150, 200, 250, 450}},
+        {"jlcpcb_6l_standard", {90, 90, 280, 300, 200, 450, 200, 200, 200, 400, 150, 200, 250, 450}},
+        {"jlcpcb_8l_hdi", {75, 75, 280, 300, 200, 450, 200, 200, 150, 300, 150, 200, 250, 450}},
+        {"oshpark_2l", {152.4, 152.4, 280, 300, 200, 450, 200, 200, 254, 508, 150, 300, 300, 450}},
+        {"oshpark_4l", {127, 127, 280, 300, 200, 450, 200, 200, 254, 457.2, 150, 200, 250, 450}},
+    };
+    for (const auto& [name, values] : expected) {
+        INFO(name);
+        const auto p = kr::lookup_fab_capability_profile(name);
+        REQUIRE(p);
+        CHECK(p->id == name);
+        CHECK(std::vector<double>{p->min_track_width_um, p->min_copper_spacing_um, p->pth_to_copper_outer_um,
+                                  p->pth_to_copper_inner_um, p->npth_to_copper_um, p->pth_to_hole_um, p->via_to_via_um,
+                                  p->via_to_copper_um, p->min_via_drill_um, p->min_via_pad_um, p->min_pth_annular_ring_um,
+                                  p->small_via_drill_surcharge_um, p->small_via_mid_drill_max_um,
+                                  p->small_via_mid_pad_min_um} == values);
+        CHECK(p->via_protection_confirmed == !name.starts_with("oshpark"));
+    }
+    // Each layer profile has limits, and the test has each profile.
+    const auto specs = kr::builtin_fab_profiles();
+    CHECK(specs.size() + 2 == expected.size());
+    for (const auto& spec : specs) {
+        INFO(spec.name);
+        CHECK(std::any_of(expected.begin(), expected.end(), [&](const auto& e) { return e.first == spec.name; }));
+    }
+}
 
 TEST_CASE("fab_profile_audit: the report names the profile that the audit used", "[fab_profile_audit][item330]") {
     const auto [layers, name] = GENERATE(std::pair{2, "jlcpcb_2l_standard"}, std::pair{4, "jlcpcb_4l_standard"},

@@ -18,7 +18,6 @@
 #include <utility>
 
 #include "kr/board_audit.hpp"
-#include "kr/copperhead_parity.hpp"
 #include "kr/gerber_reader.hpp"
 #include "kr/kicad_pcb.hpp"
 
@@ -66,31 +65,59 @@ const char* fab_finding_code_name(FabFindingCode code) {
     return "below_min_pth_annular_ring";
 }
 
+namespace {
+
+struct FabLimits {
+    const char* id;
+    const char* date;
+    const char* description;
+    double track, spacing;
+    double pth_to_copper_outer, pth_to_copper_inner, npth_to_copper, pth_to_hole, via_to_via, via_to_copper;
+    double via_drill, via_pad, pth_ring;
+    double surcharge_drill, surcharge_mid_drill, surcharge_mid_pad;
+};
+
+// The only table with the limits of the built-in profiles (um).
+constexpr FabLimits kFabLimits[] = {
+    // id, date, description
+    //  track, spacing | PTH-copper outer, inner, NPTH-copper, PTH-hole, via-via, via-copper | via drill, pad, PTH ring
+    //  | extra cost: drill below, drill to, pad below
+    {"2026-standard-multilayer", "2026-12-16",
+     "Standard multilayer rigid PCB reference profile (dated reference, not a live vendor quote)",
+     90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450},
+    {"2026-standard-2layer", "2026-12-16",
+     "Standard 2-layer rigid PCB reference profile (dated reference, not a live vendor quote)",
+     127, 127, 280, 300, 200, 450, 200, 200, 200, 350, 150, 300, 300, 450},
+    {"jlcpcb_2l_standard", "2026-12-16",
+     "Standard 2-layer rigid PCB reference profile (dated reference, not a live vendor quote)",
+     127, 127, 280, 300, 200, 450, 200, 200, 300, 450, 150, 300, 300, 450},
+    {"jlcpcb_4l_standard", "2026-12-16",
+     "Standard multilayer rigid PCB reference profile (dated reference, not a live vendor quote)",
+     90, 90, 280, 300, 200, 450, 200, 200, 200, 400, 150, 200, 250, 450},
+    {"jlcpcb_6l_standard", "2026-12-16",
+     "Standard multilayer rigid PCB reference profile (dated reference, not a live vendor quote)",
+     90, 90, 280, 300, 200, 450, 200, 200, 200, 400, 150, 200, 250, 450},
+    {"jlcpcb_8l_hdi", "2026-12-16",
+     "Standard multilayer rigid PCB reference profile (dated reference, not a live vendor quote)",
+     75, 75, 280, 300, 200, 450, 200, 200, 150, 300, 150, 200, 250, 450},
+    // The track, spacing, via drill and via pad are OSH Park values. The other values are from the profiles above, and
+    // OSH Park does not confirm them.
+    {"oshpark_2l", "2026-12-16",
+     "Standard 2-layer rigid PCB reference profile (dated reference, not a live vendor quote)",
+     152.4, 152.4, 280, 300, 200, 450, 200, 200, 254, 508, 150, 300, 300, 450},
+    {"oshpark_4l", "2026-12-16",
+     "Standard multilayer rigid PCB reference profile (dated reference, not a live vendor quote)",
+     127, 127, 280, 300, 200, 450, 200, 200, 254, 457.2, 150, 200, 250, 450},
+};
+
+}  // namespace
+
 FabCapabilityProfile standard_multilayer_fab_profile_2026() {
-    return FabCapabilityProfile{};
+    return *lookup_fab_capability_profile("2026-standard-multilayer");
 }
 
 FabCapabilityProfile standard_2layer_fab_profile_2026() {
-    FabCapabilityProfile p;
-    p.id = "2026-standard-2layer";
-    p.effective_date = "2026-12-16";
-    p.description =
-        "Standard 2-layer rigid PCB reference profile (dated reference, not a live vendor quote)";
-    p.min_track_width_um = 127.0;
-    p.min_copper_spacing_um = 127.0;
-    p.pth_to_copper_outer_um = 280.0;
-    p.pth_to_copper_inner_um = 300.0;
-    p.npth_to_copper_um = 200.0;
-    p.pth_to_hole_um = 450.0;
-    p.via_to_via_um = 200.0;
-    p.via_to_copper_um = 200.0;
-    p.min_via_drill_um = 200.0;
-    p.min_via_pad_um = 350.0;
-    p.min_pth_annular_ring_um = 150.0;
-    p.small_via_drill_surcharge_um = 300.0;
-    p.small_via_mid_drill_max_um = 300.0;
-    p.small_via_mid_pad_min_um = 450.0;
-    return p;
+    return *lookup_fab_capability_profile("2026-standard-2layer");
 }
 
 bool FabCapabilityProfile::offers(ViaProtectionType type) const {
@@ -98,19 +125,28 @@ bool FabCapabilityProfile::offers(ViaProtectionType type) const {
 }
 
 std::optional<FabCapabilityProfile> lookup_fab_capability_profile(std::string_view id) {
-    const std::string want = to_lower_ascii(id);
-    if (want.empty() || want == "2026-standard-multilayer") return standard_multilayer_fab_profile_2026();
-    if (want == "2026-standard-2layer") return standard_2layer_fab_profile_2026();
-    for (const auto& bp : builtin_fab_profiles()) {
-        if (to_lower_ascii(bp.name) != want) continue;
-        FabCapabilityProfile p = (bp.expected_copper_layers <= 2) ? standard_2layer_fab_profile_2026()
-                                                                  : standard_multilayer_fab_profile_2026();
-        p.id = bp.name;
-        p.min_track_width_um = bp.floor.min_track_width_um;
-        p.min_copper_spacing_um = bp.floor.min_clearance_um;
-        p.min_via_drill_um = bp.floor.min_via_drill_um;
-        p.min_via_pad_um = bp.floor.min_via_diameter_um;
-        set_supplier_via_protection(p);
+    const std::string want = id.empty() ? "2026-standard-multilayer" : to_lower_ascii(id);
+    for (const FabLimits& row : kFabLimits) {
+        if (want != row.id) continue;
+        FabCapabilityProfile p;
+        p.id = row.id;
+        p.effective_date = row.date;
+        p.description = row.description;
+        p.min_track_width_um = row.track;
+        p.min_copper_spacing_um = row.spacing;
+        p.pth_to_copper_outer_um = row.pth_to_copper_outer;
+        p.pth_to_copper_inner_um = row.pth_to_copper_inner;
+        p.npth_to_copper_um = row.npth_to_copper;
+        p.pth_to_hole_um = row.pth_to_hole;
+        p.via_to_via_um = row.via_to_via;
+        p.via_to_copper_um = row.via_to_copper;
+        p.min_via_drill_um = row.via_drill;
+        p.min_via_pad_um = row.via_pad;
+        p.min_pth_annular_ring_um = row.pth_ring;
+        p.small_via_drill_surcharge_um = row.surcharge_drill;
+        p.small_via_mid_drill_max_um = row.surcharge_mid_drill;
+        p.small_via_mid_pad_min_um = row.surcharge_mid_pad;
+        if (p.id.rfind("2026-", 0) != 0) set_supplier_via_protection(p);
         return p;
     }
     return std::nullopt;

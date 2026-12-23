@@ -1349,7 +1349,6 @@ std::vector<FabProfileSpec> builtin_fab_profiles() {
     jlcpcb2.name = "jlcpcb_2l_standard";
     jlcpcb2.expected_copper_layers = 2;
     jlcpcb2.tier = FabTier::Standard;
-    jlcpcb2.floor = {127.0, 127.0, 450.0, 300.0, 254.0};
     jlcpcb2.critical_drc_types = crit;
     jlcpcb2.advisory_drc_types = adv;
     profiles.push_back(std::move(jlcpcb2));
@@ -1358,7 +1357,6 @@ std::vector<FabProfileSpec> builtin_fab_profiles() {
     jlcpcb4.name = "jlcpcb_4l_standard";
     jlcpcb4.expected_copper_layers = 4;
     jlcpcb4.tier = FabTier::Advanced;
-    jlcpcb4.floor = {90.0, 90.0, 400.0, 200.0, 200.0};
     jlcpcb4.critical_drc_types = crit;
     jlcpcb4.advisory_drc_types = adv;
     profiles.push_back(std::move(jlcpcb4));
@@ -1367,7 +1365,6 @@ std::vector<FabProfileSpec> builtin_fab_profiles() {
     jlcpcb6.name = "jlcpcb_6l_standard";
     jlcpcb6.expected_copper_layers = 6;
     jlcpcb6.tier = FabTier::Advanced;
-    jlcpcb6.floor = {90.0, 90.0, 400.0, 200.0, 200.0};
     jlcpcb6.critical_drc_types = crit;
     jlcpcb6.advisory_drc_types = adv;
     profiles.push_back(std::move(jlcpcb6));
@@ -1376,7 +1373,6 @@ std::vector<FabProfileSpec> builtin_fab_profiles() {
     jlcpcb8.name = "jlcpcb_8l_hdi";
     jlcpcb8.expected_copper_layers = 8;
     jlcpcb8.tier = FabTier::Hdi;
-    jlcpcb8.floor = {75.0, 75.0, 300.0, 150.0, 180.0};
     jlcpcb8.critical_drc_types = crit;
     jlcpcb8.advisory_drc_types = adv;
     profiles.push_back(std::move(jlcpcb8));
@@ -1385,7 +1381,6 @@ std::vector<FabProfileSpec> builtin_fab_profiles() {
     osh2.name = "oshpark_2l";
     osh2.expected_copper_layers = 2;
     osh2.tier = FabTier::Standard;
-    osh2.floor = {152.4, 152.4, 508.0, 254.0, 254.0};
     osh2.critical_drc_types = crit;
     osh2.advisory_drc_types = adv;
     profiles.push_back(std::move(osh2));
@@ -1394,7 +1389,6 @@ std::vector<FabProfileSpec> builtin_fab_profiles() {
     osh4.name = "oshpark_4l";
     osh4.expected_copper_layers = 4;
     osh4.tier = FabTier::Advanced;
-    osh4.floor = {127.0, 127.0, 457.2, 254.0, 254.0};
     osh4.critical_drc_types = crit;
     osh4.advisory_drc_types = adv;
     profiles.push_back(std::move(osh4));
@@ -1446,7 +1440,6 @@ FabProfileSelectionResult select_fab_profile_for_layers(
         out.profile.name = "2026-standard-2layer";
         out.profile.expected_copper_layers = 2;
         out.profile.tier = FabTier::Standard;
-        out.profile.floor = {127.0, 127.0, 350.0, 200.0, 150.0};
         out.profile.critical_drc_types = standard_critical_drc_types();
         out.profile.advisory_drc_types = standard_advisory_drc_types();
         return out;
@@ -1463,7 +1456,6 @@ FabProfileSelectionResult select_fab_profile_for_layers(
         out.profile.name = "2026-standard-multilayer";
         out.profile.expected_copper_layers = board_copper_layers;
         out.profile.tier = FabTier::Advanced;
-        out.profile.floor = {90.0, 90.0, 250.0, 150.0, 150.0};
         out.profile.critical_drc_types = standard_critical_drc_types();
         out.profile.advisory_drc_types = standard_advisory_drc_types();
         return out;

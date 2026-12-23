@@ -350,11 +350,11 @@ std::vector<CriticalNetProbeResult> screen_placement_candidates_with_probe(
 // 6. Explicit critical vs advisory DRC lists per fab profile + layer check
 // ---------------------------------------------------------------------------
 
+// The limits of a profile are in lookup_fab_capability_profile(name).
 struct FabProfileSpec {
     std::string name;
     int expected_copper_layers = 2;
     FabTier tier = FabTier::Standard;
-    FabFloorSpec floor;
     std::vector<std::string> critical_drc_types;
     std::vector<std::string> advisory_drc_types;
 };
