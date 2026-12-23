@@ -135,6 +135,7 @@ struct TeardropPlanResult {
     int skipped_disabled = 0;
     std::vector<GeneratedTeardrop> generated;
     std::vector<SkippedTeardropJunction> skipped;
+    std::vector<std::string> notes;  // for example, a board edge that is not complete
 };
 
 // Format a native KiCad 8/9/10 `(teardrops ...)` parameter block for a pad or via.

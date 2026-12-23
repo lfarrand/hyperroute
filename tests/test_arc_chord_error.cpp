@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include "board_shapes.hpp"
 #include "edge_blocks.hpp"
 #include "kr/antipad_sliver_audit.hpp"
 #include "kr/audit_report.hpp"
@@ -339,34 +340,31 @@ TEST_CASE("Rounded pad shapes have no corner error", "[arc_chords]") {
 
 TEST_CASE("Chords of a board edge enclose its stroke", "[arc_chords]") {
     // Sixteen chords for this arc and 32 for this circle had errors of 60 um and 241 um.
-    const auto pcb = read_kicad_pcb(
-        "(kicad_pcb (version 20240108) (layers (0 \"F.Cu\" signal) (44 \"Edge.Cuts\" user))"
-        " (gr_arc (start 50 0) (mid 35.355339 35.355339) (end 0 50) (stroke (width 0.1)) (layer \"Edge.Cuts\"))"
-        " (gr_circle (center 0 0) (end 50 0) (stroke (width 0.1)) (layer \"Edge.Cuts\"))"
-        " (gr_arc (start 50 0) (end 0 50) (stroke (width 0.1)) (layer \"Edge.Cuts\")))");
-    int seen = 0;
-    for (const auto& item : pcb.root.items) {
-        if (item.head() != "gr_arc" && item.head() != "gr_circle") continue;
-        const auto chords = graphic_stroke_chords(item, 100.0);
-        if (++seen == 3) {
-            CHECK(chords.empty());  // no middle point
-            continue;
-        }
+    auto cuts = [](const std::string& shape) {
+        return detail::read_edge_cuts(read_kicad_pcb(
+            "(kicad_pcb (version 20240108) (layers (0 \"F.Cu\" signal) (44 \"Edge.Cuts\" user)) (gr_" + shape +
+            " (stroke (width 0.1)) (layer \"Edge.Cuts\")))"));
+    };
+    const auto arc = cuts("arc (start 50 0) (mid 35.355339 35.355339) (end 0 50)");
+    const auto circle = cuts("circle (center 0 0) (end 50 0)");
+    for (const auto* edge : {&arc, &circle}) {
+        const auto& chords = edge->segments;
         REQUIRE(chords.size() > 50);
-        CHECK(chords[0].width_um <= 100.0 + 2.0 * kArcChordErrorUm + 1e-9);
-        const double sweep = seen == 1 ? kPi / 2 : 2.0 * kPi;
+        CHECK(chords[0].half_stroke_um <= 50.0 + kArcChordErrorUm + 1e-9);
+        const double sweep = edge == &arc ? kPi / 2 : 2.0 * kPi;
         double worst = -1e300;
         for (int k = 0; k <= 5000; ++k) {
             const Vec2 p = polar(50050.0, sweep * k / 5000);  // the outer edge of the stroke
             double gap = 1e300;
-            for (const auto& c : chords)
-                gap = std::min(gap, dist_point_segment(p, c.start_um, c.end_um) - c.width_um / 2);
+            for (const auto& c : chords) gap = std::min(gap, dist_point_segment(p, c.a, c.b) - c.half_stroke_um);
             worst = std::max(worst, gap);
         }
         CHECK(worst <= 0.001);  // the coordinates of the file have a step of 1 nm
         CHECK(worst > -0.1);
     }
-    CHECK(seen == 3);
+    const auto no_middle = cuts("arc (start 50 0) (end 0 50)");
+    CHECK(no_middle.segments.empty());
+    CHECK(no_middle.notes.size() == 1);
 }
 
 TEST_CASE("Edge blocks give the same result as a test of each edge", "[arc_chords]") {
