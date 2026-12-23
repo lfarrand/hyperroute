@@ -17169,7 +17169,9 @@ Lee asked for this item on 23 December 2026, after a video of the 3D viewer of a
 
 **Result.** The local viewer can show a board with `--live-board` or the output of a route with `--live --live-hold`.
 It draws the KiCad triangles with WebGL2. It combines 96 samples for the still picture and PNG.
-The first pictures passed the visual check. The exclusive PC check and the review of the running viewer remain open.
+Lee approved the look from the pictures on 23 December 2026. He then found a flicker during rotation.
+The viewer now keeps the shadow stable during motion. It blends the preview into the still picture.
+The exclusive frame rate test on the PC is not done.
 
 **Why.** The 3D view of `--live` (item 85) traces rays through a flat board. It shows copper, solder mask, pads, drill holes and cutouts. It has no parts, no silkscreen, no open air around a part and no focus, so a designer cannot judge the finished board.
 Lee gave a video of a viewer with these properties as the goal:

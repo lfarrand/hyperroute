@@ -254,9 +254,9 @@ void main(){}`);
 
   const surface=program(`#version 300 es
 layout(location=0) in vec3 point;
-layout(location=1) in vec3 normal;
 )SCENE";
-        js += R"SCENE(layout(location=2) in vec4 data;
+        js += R"SCENE(layout(location=1) in vec3 normal;
+layout(location=2) in vec4 data;
 uniform mat3 axes;
 uniform vec3 eye;
 uniform vec2 shift,zoom;
@@ -378,13 +378,37 @@ void main(){
   uv=vec2(gl_VertexID==1?2.:0.,gl_VertexID==2?2.:0.);
   gl_Position=vec4(uv*2.-1.,1.,1.);
 }`;
+  // The moving camera sees the same area light on every frame. Filter its
+  // center shadow in board space once per side, independent of screen zoom.
+  const shadows=[target(768,768,gl.R8,false),target(768,768,gl.R8,false)];
+  const soften=program(quad,`#version 300 es
+precision highp float;
+uniform highp sampler2DShadow depthMap;
+uniform mat3 light;
+uniform float span,plane;
+in vec2 uv;
+out vec4 color;
+void main(){
+  vec3 p=vec3((uv-.5)*span*1.6,plane);
+  vec2 dir=vec2(1.,0.);
+  float sum=0.;
+  float radius=(abs(plane)+.8)*${look.lightWidth}*.55;
+  for(int i=0;i<64;i++){
+    vec2 d=dir*radius*sqrt((float(i)+.5)/64.);
+    vec3 q=light*(p+vec3(d,0))*.5+.5;
+    sum+=texture(depthMap,q);
+    dir=mat2(-.73737,.67549,-.67549,-.73737)*dir;
+  }
+  color=vec4(sum/64.,0.,0.,1.);
+}`);
   const mat=program(quad,`#version 300 es
 precision highp float;
 uniform highp sampler2DShadow depthMap;
 uniform vec3 eye;
 uniform mat3 axes,light;
 uniform vec2 zoom,shift;
-uniform float plane,span;
+uniform float plane,span,moving;
+uniform highp sampler2D softShadow;
 in vec2 uv;
 layout(location=0) out vec4 color;
 layout(location=1) out vec4 surfaceNormal;
@@ -406,6 +430,7 @@ void main(){
   float line=max(major,.16*minor*step(.22,max(tick.x,tick.y)));
   vec3 q=light*p*.5+.5;
   float shadow=texture(depthMap,q);
+  if(moving>0.)shadow=texture(softShadow,m/1.6+.5).r;
   if(max(abs(q.x-.5),abs(q.y-.5))>.5)shadow=1.;
   float brightness=(.002+line*${look.grid})*(.045+.955*shadow)*shade;
   if(t<0.)brightness=0.;
@@ -484,11 +509,13 @@ void main(){
 }`);
   const film=program(quad,`#version 300 es
 precision highp float;
-uniform highp sampler2D image;
+uniform highp sampler2D image,motionImage;
+uniform float samples;
 in vec2 uv;
 out vec4 color;
 void main(){
   vec3 x=texture(image,uv).rgb;
+  if(samples<64.)x=mix(texture(motionImage,uv).rgb,x,smoothstep(4.,64.,samples));
   x*=1.-.49*dot(uv-.5,uv-.5);
   x=x*(1.+.31*x)/(1.+.79*x);
   color=vec4(pow(x,vec3(.455)),1.);
@@ -510,20 +537,27 @@ void main(){
   vec2 id=texelFetch(normals,clamp(ivec2(cursor*vec2(size)),ivec2(0),size-1),0).rg;
   color=vec4(d<1.?clip/(1.-d):0.,dot(id,vec2(1,256)),0.,0.);
 }`);
-  let shot,prior,next,width,height;
-  function render(i,cursor) {
+  let shot,prior,next,motion,width,height;
+  function render(i,cursor,opposite=false) {
     const w=canvas.width,h=canvas.height;
     if (width!==w||height!==h) {
-      if (shot) for(const f of [shot,prior,next]) f.dispose();
+      if (shot) for(const f of [shot,prior,next,motion]) f.dispose();
       shot=target(w,h,gl.RGBA16F,true);
       prior=target(w,h,gl.RGBA16F,false);
       next=target(w,h,gl.RGBA16F,false);
+      motion=target(w,h,gl.RGBA16F,false);
       width=w; height=h;
     }
     const {eye,axes,right,up,back}=frame();
-    const side=back[2]>=0?1:-1;
+    // At grazing angles both sides can be visible. Cross-fade their
+    // lighting and mats over the last few degrees of the orbit.
+    const blend=!i && !cursor && !opposite && Math.abs(back[2])<.08;
+    if (blend) render(0,null,true);
+    const side=(back[2]>=0?1:-1)*(opposite?-1:1);
+    const plane=side>0?low-.35:high+.35;
     const u=i ? i*.754877666%1-.5 : 0, v=i ? i*.569840296%1-.5 : 0;
-    const key=unit([look.key[0]+u*look.lightWidth,look.key[1]+v*look.lightWidth,side]);
+)SCENE";
+        js += R"SCENE(    const key=unit([look.key[0]+u*look.lightWidth,look.key[1]+v*look.lightWidth,side]);
     const x=unit(cross([0,0,1],key)),y=cross(key,x);
     const light=scale([x[0],y[0],-key[0],x[1],y[1],-key[1],x[2],y[2],-key[2]],1.25/span);
     shadow.bind();
@@ -552,6 +586,16 @@ void main(){
       gl.uniformMatrix3fv(loc('light'),false,light);
       texture('depthMap',0,shadow.z);
     }
+    const penumbra=shadows[side>0?0:1];
+    if (!i && !cursor && penumbra.parts!==cam.parts) {
+      penumbra.bind();
+      gl.disable(gl.DEPTH_TEST);
+      camera(soften);
+      scalar('plane',plane);
+      gl.drawArrays(gl.TRIANGLES,0,3);
+      gl.enable(gl.DEPTH_TEST);
+      penumbra.parts=cam.parts;
+    }
     shot.bind();
     gl.clear(gl.DEPTH_BUFFER_BIT);
     camera(surface);
@@ -559,13 +603,14 @@ void main(){
     scalar('side',side);
     scalar('picking',cursor?1:0);
     vector('key',key);
-)SCENE";
-        js += R"SCENE(    vector('mask',cam.mask);
+    vector('mask',cam.mask);
     texture('relief',1,relief.rgb);
     draw();
     gl.depthFunc(gl.LEQUAL);
     camera(mat);
-    scalar('plane',side>0?low-.35:high+.35);
+    scalar('plane',plane);
+    scalar('moving',!i ? 1 : 0);
+    texture('softShadow',1,penumbra.rgb);
     gl.drawArrays(gl.TRIANGLES,0,3);
     gl.disable(gl.DEPTH_TEST);
     if (cursor) {
@@ -584,10 +629,13 @@ void main(){
       }
       return refs[d[1]]||'';
     }
-    next.bind();
+    // Keep the preview separate from the original 96-sample exposure.
+    const output=i || opposite ? next : motion;
+    output.bind();
     use(combine);
     gl.uniform2f(loc("shift"),dx*zx/cam.distance+2*jx/w,dy*zy/cam.distance+2*jy/h);
-    scalar('weight',1/Math.max(1,i));
+    const edge=Math.min(1,Math.abs(back[2])/.08);
+    scalar('weight',blend ? .5+.5*edge*edge*(3-2*edge) : 1/Math.max(1,i));
     texture('picture',0,shot.rgb);
     texture('depth',2,shot.z);
     texture('normals',3,shot.normals);
@@ -597,11 +645,14 @@ void main(){
     scalar('preview',i===0?cam.blur*.25:0);
     texture('prior',1,prior.rgb);
     gl.drawArrays(gl.TRIANGLES,0,3);
+    if (output===next) [prior,next]=[next,prior];
+    if (opposite) return;
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
     use(film);
-    texture('image',0,next.rgb);
+    texture('image',0,output.rgb);
+    texture('motionImage',1,motion.rgb);
+    scalar('samples',i);
     gl.drawArrays(gl.TRIANGLES,0,3);
-    [prior,next]=[next,prior];
   }
   function pan(dx,dy) {
     const {right,up}=frame();
@@ -707,9 +758,16 @@ function openSceneViewer(token) {
     document.getElementById('btn-stop').click();
   };
   panel.onclose=()=>{ saving=false; save.disabled=false; };
+  let movingUntil=0;
   function paint() {
     pending=0;
     if (!scene || !panel.open) return;
+    // Do not advance the lens or light between pointer events. Wheel
+    // events have no release, so allow a short gap in a touch pad gesture.
+    if (samples && !saving && (drag?.moved || performance.now()<movingUntil)) {
+      if (!drag?.moved) pending=requestAnimationFrame(paint);
+      return;
+    }
     try {
       scene.render(samples);
     } catch (error) {
@@ -754,7 +812,8 @@ function openSceneViewer(token) {
     const dx=e.clientX-drag.x, dy=e.clientY-drag.y;
     if (!drag.moved && Math.hypot(dx,dy)<3) return;
     drag.moved=true;
-    drag.x=e.clientX; drag.y=e.clientY;
+)SCENE";
+        js += R"SCENE(    drag.x=e.clientX; drag.y=e.clientY;
     if (drag.pan) scene.pan(dx,dy);
     else { scene.cam.yaw-=dx*.006; scene.cam.pitch+=dy*.006; }
     change();
@@ -765,12 +824,18 @@ function openSceneViewer(token) {
       ref.textContent=scene.render(0,[e.clientX/canvas.clientWidth,1-e.clientY/canvas.clientHeight]);
       change();
     }
-    drag=null;
+    endDrag();
   };
-  canvas.onlostpointercapture=()=>{ drag=null; };
+  function endDrag() {
+    const moved=drag?.moved;
+    drag=null;
+    if (moved && !pending) pending=requestAnimationFrame(paint);
+  }
+  canvas.onlostpointercapture=endDrag;
   canvas.addEventListener('wheel',e=>{
     e.preventDefault();
     if (!scene) return;
+    movingUntil=performance.now()+150;
     const unit=e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:1;
     if (e.shiftKey) scene.pan(-e.deltaX*unit,-e.deltaY*unit);
     else scene.zoom(e.deltaY*unit*(e.ctrlKey ? .008 : .0013));
@@ -786,6 +851,7 @@ function openSceneViewer(token) {
       else { scene.cam.yaw-=.06*x; scene.cam.pitch+=.06*y; }
     } else if (['+','=','-'].includes(e.key)) scene.zoom(e.key==='-' ? .1 : -.1);
     else return;
+    movingUntil=performance.now()+150;
     e.preventDefault();
     change();
   };
@@ -817,8 +883,7 @@ function openSceneViewer(token) {
         scene.cam.mask=scene.masks[select.value];
       }
       const missing=scene.info.missing||[], code=scene.info.exitCode;
-)SCENE";
-        js += R"SCENE(      if (missing.length || code) {
+      if (missing.length || code) {
         const note=document.createElement('button');
         note.id='scene-warning';
         note.textContent=(code?'KiCad returned '+code+'. ':'')+missing.length+' without a model';

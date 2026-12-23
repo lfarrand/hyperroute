@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 // Start tests/python/test_live_scene.py --serve with KR_ROUTER set.
 // Run node tests/live_scene.mjs <printed URL> <Chrome executable> with Node 22+.
+import {keepFrames,motionFrames,checkShadows} from './live_scene_motion.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {existsSync, mkdtempSync, readFileSync, rmSync} from 'node:fs';
@@ -64,6 +65,7 @@ async function test() {
   await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride',{width:1920,height:1080,deviceScaleFactor:1,mobile:false});
   await send('Browser.setDownloadBehavior',{behavior:'allow',downloadPath:profile});
+  await keepFrames(send);
   await send('Page.navigate',{url});
   await ready();
   assert.equal(await evaluate("document.querySelector('#scene-viewer select').value"),'Purple');
@@ -123,6 +125,7 @@ async function test() {
   await until(()=>evaluate("document.querySelector('#scene-viewer')?.open"));
   await ready();
   assert.deepEqual(await capture(),image);
+  checkShadows(await motionFrames(send,evaluate));
   await send('Page.addScriptToEvaluateOnNewDocument',{source:`
     window.noWebGLTest=true;
     const context=HTMLCanvasElement.prototype.getContext;

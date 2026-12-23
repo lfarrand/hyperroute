@@ -23,7 +23,8 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 **23 December 2026.** Item 378 is in progress. The local viewer shows the KiCad assembly and can save a PNG.
 On the PC in use, the RX 9070 XT showed 57.5 frames per second on StickHub and 57.9 on pic_programmer at 1920 × 1080.
 Both pictures reached 96 samples in 1.73 seconds. These results are preliminary.
-The exclusive check and the check on integrated graphics remain open.
+Lee approved the look from the pictures. He found a shadow flicker when he turned the board.
+The preview now uses a fixed soft shadow. The exclusive frame rate test and the test on integrated graphics remain open.
 
 **23 December 2026.** Lee set a new bar to open item 207 again (decision 50 in the [plan](docs/PLAN.md)): the mean and the worst run of six tie orders, no new DRC violation, and no more search work than `main`. Items 214 and 215 and part 2 of item 211 stay closed.
 Items 371 to 382 are new: the pad corners in the SWIG-free DSN, the lower bound of the search contract, four defects of the fabrication audit, the reader of the KiCad rules, the net names in the board fact tool, one list of supply names, the outline readers, a photo-like 3D scene in the local browser viewer, open input pins, the input capacitor of a converter, KiCad 7 text, and the order of the findings. No route changed.

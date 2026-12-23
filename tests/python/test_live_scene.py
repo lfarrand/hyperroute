@@ -10,6 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
+import signal
 import struct
 import subprocess
 import sys
@@ -98,7 +99,7 @@ DSN = """(pcb test.dsn
   (network (net "CLK" (pins A-1 B-1))) (wiring))"""
 
 
-def launch(root, route=False):
+def launch(root, route=False, wait=False):
     source = root / "test.kicad_pcb"
     source.write_text(BOARD)
     (root / "boxes.glb").write_bytes(boxes())
@@ -110,6 +111,11 @@ cp "$3" "$TEST_DIR/copy"
 cp "$TEST_DIR/boxes.glb" "$2"
 echo 'No model for filename /private/part.step' >&2
 exit 2
+""")
+    if wait:
+        exporter.write_text("""#!/bin/sh
+echo $$ > "$TEST_DIR/started"
+exec sleep 10
 """)
     exporter.chmod(0o700)
     env = dict(os.environ, PATH=str(root) + os.pathsep + os.environ["PATH"], TMPDIR=str(root),
@@ -170,6 +176,30 @@ class SceneTest(unittest.TestCase):
             finally:
                 if process.poll() is None:
                     process.terminate()
+
+    @unittest.skipUnless(sys.platform == "linux", "SIGHUP on Linux")
+    def test_hangup(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            marker = root / "started"
+            child = None
+            with launch(root, wait=True) as process:
+                try:
+                    for _ in range(250):
+                        if marker.exists() and marker.stat().st_size:
+                            child = int(marker.read_text())
+                            break
+                        time.sleep(.02)
+                    self.assertIsNotNone(child)
+                    process.send_signal(signal.SIGHUP)
+                    self.assertEqual(process.wait(timeout=5), 0)
+                    self.assertFalse(list(root.glob("hyperroute-scene-*")))
+                    self.assertFalse(Path(f"/proc/{child}").exists())
+                finally:
+                    if process.poll() is None:
+                        process.terminate()
+                    if child and Path(f"/proc/{child}").exists():
+                        os.kill(child, signal.SIGTERM)
 
     def test_hold(self):
         with tempfile.TemporaryDirectory() as directory:

@@ -17,6 +17,7 @@
 #include "kr/checkpoint.hpp"
 #include "kr/cli.hpp"
 #include "kr/live_view.hpp"
+#include "name_hint.hpp"
 #include "strict_json.hpp"
 
 #ifdef _WIN32
@@ -52,20 +53,87 @@ bool display_name(const std::string& value) {
            std::none_of(value.begin(), value.end(), [](unsigned char ch) { return ch < 32; });
 }
 
+// KiCad text is UTF-8. Keep native Windows paths wide until we write the copy.
+std::string portable_path(const fs::path& path) {
+    const auto bytes = path.u8string();
+    std::string result(bytes.begin(), bytes.end());
+    std::replace(result.begin(), result.end(), '\\', '/');
+    return result;
+}
+
+fs::path environment_path(const std::string& name) {
+#ifdef _WIN32
+    const auto* value = _wgetenv(fs::path(name).c_str());
+#else
+    const auto* value = std::getenv(name.c_str());
+#endif
+    return value ? fs::path(value) : fs::path{};
+}
+
+bool library_variable(std::string_view name) {
+    if (name == "KISYS3DMOD") return true;
+    if (!name.starts_with("KICAD") || !name.ends_with("_3DMODEL_DIR")) return false;
+    name.remove_prefix(5);
+    name.remove_suffix(std::string_view("_3DMODEL_DIR").size());
+    return !name.empty() && name.find_first_not_of("0123456789") == std::string_view::npos;
+}
+
+// Reject UNC paths, device paths, URLs and further variable substitutions.
+// A drive letter is only valid in an absolute path.
+bool local_path(std::string_view path) {
+    if (path.empty() || static_cast<unsigned char>(path.front()) <= ' ' || path.starts_with("//") ||
+        path.find_first_of("$%\r\n\t") != std::string_view::npos || path.find('\0') != std::string_view::npos)
+        return false;
+    const bool drive = path.size() >= 3 && path.substr(1, 2) == ":/" &&
+                       ((path[0] >= 'a' && path[0] <= 'z') || (path[0] >= 'A' && path[0] <= 'Z'));
+    return path.find(':', drive ? 2 : 0) == std::string_view::npos && !(drive && path.substr(2).starts_with("//"));
+}
+
 std::string model_file(std::string name, const fs::path& project) {
     std::replace(name.begin(), name.end(), '\\', '/');
-    const auto slash = name.find('/');
-    const std::string var = name.substr(0, slash);
-    if (slash != std::string::npos && (var == "${KISYS3DMOD}" ||
-        (var.starts_with("${KICAD") && var.ends_with("_3DMODEL_DIR}")))) {
-        name.replace(0, slash, "${KICAD10_3DMODEL_DIR}");
-        if (name.ends_with(".wrl") || name.ends_with(".WRL")) name.replace(name.size() - 4, 4, ".step");
-    } else if (name.starts_with("${KIPRJMOD}/")) {
-        name = project.generic_string() + name.substr(var.size());
-    } else if (name.find('$') == std::string::npos && fs::path(name).is_relative()) {
-        name = (project / name).generic_string();
+    if (name.starts_with("kicad-embed://")) {
+        const auto embedded = std::string_view(name).substr(14);
+        return local_path(embedded) && embedded.front() != '/' ? name : "";
     }
-    return name;
+    std::string variable;
+    if (name.starts_with("${") || name.starts_with("$(")) {
+        const auto end = name.find(name[1] == '{' ? "}/" : ")/", 2);
+        if (end == std::string::npos) return {};
+        variable = name.substr(2, end - 2);
+        name.erase(0, end + 2);
+    } else if (name.starts_with(':')) {
+        const auto end = name.find(':', 1);
+        if (end == std::string::npos) return {};
+        variable = name.substr(1, end - 1);
+        name.erase(0, end + 1);
+    }
+    if (!local_path(name)) return {};
+    const fs::path relative(std::u8string(name.begin(), name.end()));
+    if (!variable.empty()) {
+        if (name.front() == '/' || name.find(':') != std::string::npos) return {};
+        if (library_variable(variable)) {
+            // The installed library is the only variable left for KiCad.
+            const auto library = portable_path(environment_path("KICAD10_3DMODEL_DIR"));
+            if (!library.empty() && !local_path(library)) return {};
+            if (name.ends_with(".wrl") || name.ends_with(".WRL")) name.replace(name.size() - 4, 4, ".step");
+            return "${KICAD10_3DMODEL_DIR}/" + name;
+        }
+        if (variable != "KIPRJMOD") {
+            if (variable.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_")
+                != std::string::npos) return {};
+            const auto dir = environment_path(variable);
+            const auto root = portable_path(dir);
+            if (!local_path(root) || !dir.is_absolute()) return {};
+            return portable_path(dir / relative);
+        }
+    }
+    if (relative.is_absolute()) return name;
+    // Only the user can supply the share root. Do not let the board leave it.
+    const auto base = portable_path(project);
+    if (base.starts_with("//") &&
+        (relative.has_root_path() || std::find(relative.begin(), relative.end(), "..") != relative.end()))
+        return {};
+    return portable_path(project / relative);
 }
 
 std::string read_limited(const fs::path& path, std::size_t limit) {
@@ -97,25 +165,84 @@ struct Scratch {
     }
 };
 
+// Resolve a bare executable ourselves. CreateProcess searches the current
+// directory before PATH, even if the caller supplied a different working folder.
+fs::path executable(const fs::path& command) {
+    if (command.is_absolute()) return command;
+    if (command.has_parent_path()) return {};
+    auto file = command;
+#ifdef _WIN32
+    if (!file.has_extension()) file += L".exe";
+    constexpr auto separator = L';';
+#else
+    constexpr auto separator = ':';
+#endif
+    const auto path = environment_path("PATH").native();
+    std::size_t start = 0;
+    for (;;) {
+        const auto end = path.find(separator, start);
+        auto entry = path.substr(start, end - start);
+        if (entry.size() >= 2 && entry.front() == '"' && entry.back() == '"') entry = entry.substr(1, entry.size() - 2);
+        const fs::path folder(entry);
+        if (folder.is_absolute()) {
+            const auto candidate = folder / file;
+            std::error_code ec;
+            if (fs::is_regular_file(candidate, ec)) {
+#ifdef _WIN32
+                return candidate;
+#else
+                if (::access(candidate.c_str(), X_OK) == 0) return candidate;
+#endif
+            }
+        }
+        if (end == fs::path::string_type::npos) return {};
+        start = end + 1;
+    }
+}
+
+#ifndef _WIN32
+struct ViewerHangup {
+    struct sigaction previous {};
+    bool installed = false;
+    ViewerHangup() {
+        struct sigaction action {};
+        action.sa_handler = [](int) { request_stop(); };
+        sigemptyset(&action.sa_mask);
+        installed = sigaction(SIGHUP, &action, &previous) == 0;
+    }
+    ~ViewerHangup() {
+        if (installed) sigaction(SIGHUP, &previous, nullptr);
+    }
+};
+#endif
+
 // Launch with an argument vector. Never put a board path in a shell command.
 int export_glb(const fs::path& dir, const std::string& command, const std::function<bool()>& cancel) {
     const auto deadline = std::chrono::steady_clock::now() + 5min;
     const auto output = dir / "board.glb";
     const auto log = dir / "export.log";
-    std::vector<std::string> args{command, "pcb", "export", "glb", "--no-dnp", "--subst-models",
+    const auto program = executable(command);
+    const std::vector<fs::path> args{program, "pcb", "export", "glb", "--no-dnp", "--subst-models",
         "--cut-vias-in-body", "--include-tracks", "--include-pads", "--include-zones", "--include-silkscreen",
-        "--include-soldermask", "-o", output.string(), (dir / "board.kicad_pcb").string()};
+        "--include-soldermask", "-o", output, dir / "board.kicad_pcb"};
     const char* missing = "Cannot start kicad-cli. Check the KiCad installation and PATH.";
+    if (program.empty()) throw std::runtime_error(missing);
     const auto abort = [&] {
         std::error_code ec;
-        return cancel() || std::chrono::steady_clock::now() >= deadline || (fs::file_size(output, ec) > max_scene && !ec);
+        if (cancel() || std::chrono::steady_clock::now() >= deadline) return true;
+        if (fs::file_size(output, ec) > max_scene && !ec) return true;
+        return fs::file_size(log, ec) > 4 * mib && !ec;
     };
 #ifdef _WIN32
     std::wstring line;
     for (const auto& arg : args) {
         if (!line.empty()) line += L' ';
         line += L'"';
-        line += fs::path(arg).wstring();
+        // A Windows file name cannot contain a quote. Double any trailing
+        // backslashes, so the final one cannot escape the closing quote.
+        const auto& text = arg.native();
+        line += text;
+        for (auto it = text.rbegin(); it != text.rend() && *it == L'\\'; ++it) line += L'\\';
         line += L'"';
     }
     SECURITY_ATTRIBUTES security{sizeof(SECURITY_ATTRIBUTES), nullptr, TRUE};
@@ -126,7 +253,7 @@ int export_glb(const fs::path& dir, const std::string& command, const std::funct
     start.dwFlags = STARTF_USESTDHANDLES;
     start.hStdOutput = start.hStdError = file;
     PROCESS_INFORMATION process{};
-    const BOOL started = CreateProcessW(nullptr, line.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr,
+    const BOOL started = CreateProcessW(program.c_str(), line.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr,
                                         dir.c_str(), &start, &process);
     CloseHandle(file);
     if (!started) throw std::runtime_error(missing);
@@ -142,7 +269,7 @@ int export_glb(const fs::path& dir, const std::string& command, const std::funct
     CloseHandle(process.hProcess);
 #else
     std::vector<char*> argv;
-    for (auto& arg : args) argv.push_back(arg.data());
+    for (const auto& arg : args) argv.push_back(const_cast<char*>(arg.c_str()));
     argv.push_back(nullptr);
     posix_spawn_file_actions_t io;
     if (posix_spawn_file_actions_init(&io) != 0) throw std::runtime_error(missing);
@@ -150,7 +277,7 @@ int export_glb(const fs::path& dir, const std::string& command, const std::funct
     const bool started = posix_spawn_file_actions_addopen(&io, STDOUT_FILENO, log.c_str(),
                                                           O_CREAT | O_EXCL | O_WRONLY, 0600) == 0 &&
                          posix_spawn_file_actions_adddup2(&io, STDOUT_FILENO, STDERR_FILENO) == 0 &&
-                         posix_spawnp(&pid, argv[0], &io, nullptr, argv.data(), environ) == 0;
+                         posix_spawn(&pid, program.c_str(), &io, nullptr, argv.data(), environ) == 0;
     posix_spawn_file_actions_destroy(&io);
     if (!started) throw std::runtime_error(missing);
     int status = 0;
@@ -270,24 +397,48 @@ SceneSource prepare_scene(const std::string& board, const fs::path& project) {
         }
     }
     std::size_t offset = 0;
-    for (const auto* part : root.find_all("footprint")) {
-        if (const auto* dnp = part->find("dnp"); dnp && dnp->atom_at(1) == "yes") continue;
-        for (const auto* field : part->find_all("property")) {
-            if (field->atom_at(1) == "Reference" && display_name(field->atom_at(2))) {
-                result.references.insert(field->atom_at(2));
-                if (!part->find("model")) result.without_model.insert(field->atom_at(2));
+    for (const auto& part : root.items) {
+        if (part.head() != "footprint" && part.head() != "module") continue;
+        bool dnp = false;
+        if (const auto* attr = part.find("attr")) {
+            for (const auto& item : attr->items)
+                if (!item.is_list && item.atom == "dnp") dnp = true;
+        }
+        std::string ref;
+        for (const auto* field : part.find_all("property")) {
+            const auto& key = field->atom_at(1);
+            const auto& value = field->atom_at(2);
+            if (key == "Reference" && ref.empty()) ref = value;
+            if ((key == "DNP" || key == "dnp") &&
+                (value == "yes" || value == "true" || value == "1" || value == "YES" || value == "TRUE"))
+                dnp = true;
+        }
+        for (const auto* field : part.find_all("fp_text"))
+            if (field->atom_at(1) == "reference" && ref.empty()) ref = field->atom_at(2);
+        // Filter every model, even if the exporter should omit the footprint.
+        const auto models = part.find_all("model");
+        bool refused = false;
+        for (const auto* model : models) {
+            const auto& name = model->atom_at(1);
+            const auto updated = model_file(name, project);
+            if (updated.empty()) {
+                result.board.append(board, offset, model->byte_start - offset);
+                offset = model->byte_end;
+                refused = true;
+            } else if (updated != name) {
+                const auto& token = model->items[1];
+                result.board.append(board, offset, token.byte_start - offset);
+                result.board += quote_kicad_string(updated);
+                offset = token.byte_end;
             }
         }
-        for (const auto* model : part->find_all("model")) {
-            const auto& name = model->atom_at(1);
-            if (name.empty()) continue;
-            const auto updated = model_file(name, project);
-            if (updated == name) continue;
-            const auto& token = model->items[1];
-            result.board.append(board, offset, token.byte_start - offset);
-            result.board += quote_kicad_string(updated);
-            offset = token.byte_end;
+        if (dnp) continue;
+        if (!display_name(ref) || ref.starts_with("Hidden reference ")) {
+            const auto label = "Hidden reference " + std::to_string(result.hidden.size() + 1);
+            ref = result.hidden.emplace(ref, label).first->second;
         }
+        result.references.insert(ref);
+        if (models.empty() || refused) result.without_model.insert(ref);
     }
     result.board.append(board, offset);
     return result;
@@ -308,11 +459,15 @@ std::string filter_scene(std::string glb, const SceneSource& source, int exit_co
     auto missing = source.references;
     for (auto& node : root["nodes"].arr_val) {
         auto& obj = node.obj_val;
-        const auto& name = obj["name"].str_val;
-        if (source.references.contains(name) && obj.contains("children") && !obj.at("children").arr_val.empty())
-            missing.erase(name);
-        else
+        auto& name = obj["name"].str_val;
+        if (!name.empty()) {
+            if (const auto it = source.hidden.find(name); it != source.hidden.end()) name = it->second;
+        }
+        if (source.references.contains(name) && obj.contains("children") && !obj.at("children").arr_val.empty()) {
+            if (!source.without_model.contains(name)) missing.erase(name);
+        } else {
             obj.erase("name");
+        }
     }
     static const std::set<std::string> layers{"PCB", "copper", "via", "pad", "soldermask", "silkscreen"};
     bool body = false;
@@ -352,6 +507,9 @@ std::string filter_scene(std::string glb, const SceneSource& source, int exit_co
 
 void hold_viewer(LiveViewServer& server, const std::string& board, const fs::path& project, std::ostream& log,
                  const std::function<bool()>& cancel, const std::string& command) {
+#ifndef _WIN32
+    ViewerHangup hangup;
+#endif
     const auto stopped = [&] { return server.stop_requested() || cancel(); };
     if (stopped()) return;
     int code = 0;
@@ -372,7 +530,7 @@ void hold_viewer(LiveViewServer& server, const std::string& board, const fs::pat
                 // Only known messages can go on the page. KiCad includes local paths.
                 source.diagnostic = "KiCad reported an export error.";
                 for (int n = 0; n < 32 && diagnostics.getline(line, sizeof(line)); ++n) {
-                    log << line << '\n';
+                    log << single_line(line) << '\n';
                     const std::string_view text(line);
                     if (text.starts_with("readVRML() failed"))
                         source.diagnostic = "KiCad could not read a VRML model.";

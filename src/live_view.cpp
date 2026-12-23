@@ -914,6 +914,7 @@ void LiveViewServer::serve_loop() {
     struct ClientConn {
         NativeSocket fd = kBadSocket;
         std::chrono::steady_clock::time_point deadline{};
+        std::chrono::steady_clock::time_point scene_limit{};
         std::string req;
         std::string resp;
         std::shared_ptr<const std::string> shared;
@@ -935,7 +936,13 @@ void LiveViewServer::serve_loop() {
         c.writing = true;
         c.served_done_state = done_state;
         const auto now = client_now_();
-        c.deadline = std::max(c.deadline, now + std::chrono::milliseconds(std::min(budget_ms, 500)));
+        if (c.shared) {
+            // At 1 MiB/s the maximum 256 MiB scene needs over four minutes.
+            c.scene_limit = now + std::chrono::minutes(5);
+            c.deadline = now + std::chrono::milliseconds(budget_ms);
+        } else {
+            c.deadline = std::max(c.deadline, now + std::chrono::milliseconds(std::min(budget_ms, 500)));
+        }
     };
 
     auto try_write = [&](ClientConn& c) -> int {
@@ -945,6 +952,12 @@ void LiveViewServer::serve_loop() {
             const auto n = raw_send_chunk(c.fd, response.data() + c.resp_sent, response.size() - c.resp_sent);
             if (n > 0) {
                 c.resp_sent += static_cast<std::size_t>(n);
+                if (c.shared) {
+                    const auto now = client_now_();
+                    if (now >= c.scene_limit) return -1;
+                    const auto idle = std::chrono::milliseconds(client_timeout_ms_.load(std::memory_order_acquire));
+                    c.deadline = std::min(c.scene_limit, now + idle);
+                }
                 continue;
             }
             if (n < 0 && last_error_would_block()) return 0;

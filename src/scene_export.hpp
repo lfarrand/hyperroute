@@ -4,6 +4,7 @@
 
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <ostream>
 #include <set>
 #include <string>
@@ -19,6 +20,7 @@ struct SceneSource {
     std::string mask;
     std::set<std::string> without_model;
     std::string diagnostic;
+    std::map<std::string, std::string> hidden;
 };
 
 SceneSource prepare_scene(const std::string& board, const std::filesystem::path& project);

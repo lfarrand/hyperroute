@@ -4069,11 +4069,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         return kExitUsage;
     }
     if (!live_board.empty()) {
-        if (viewer_args != args.size() || lower_extension(live_board) != ".kicad_pcb") {
+        const fs::path path(std::u8string(live_board.begin(), live_board.end()));
+        if (viewer_args != args.size() || lower_extension(path) != ".kicad_pcb") {
             err << "error: Use --live-board FILE.kicad_pcb with an optional --live-port N only.\n";
             return kExitUsage;
         }
-        return detail::view_board(live_board, opt.live_port, err);
+        return detail::view_board(path, opt.live_port, err);
     }
     if (live_hold && (!opt.live || input.empty() || output.empty())) {
         err << "error: --live-hold needs --live and a routing job.\n";

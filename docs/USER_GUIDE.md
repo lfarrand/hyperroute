@@ -292,12 +292,18 @@ With only a DSN, the regular views stay available. Without `--live-hold`, the se
 - Select a size and click **Save PNG**. The viewer keeps the proportions and waits for 96 samples before it writes the picture.
   The size is the length of the longer side. The picture has a limit of 4,096 pixels per side and 10 million pixels in all.
 
-Use trusted boards and model files. KiCad reads model references from a private copy of the board.
-The viewer maps old KiCad library names to the KiCad 10 STEP library. It keeps the original project paths for local models.
-It removes the temporary files after export. The server keeps the scene in memory for reloads. Restart it to see changes.
-The limits are 128 MiB for the board, 256 MiB for the GLB file, 48 MiB for its JSON data and five minutes for export.
+Use trusted boards and model files. Add the absolute path of the KiCad program folder to `PATH`.
+The viewer gives KiCad a private copy of the board. It keeps embedded models and maps old library names to KiCad 10 STEP files.
+It removes network model paths, URLs and unknown variables from the copy. If you open a project on a share, use relative model paths below the project folder.
+The viewer removes the temporary files after export. The server keeps the scene in memory for reloads. Restart it to see changes.
 
-Select the model count to see which references have no model. A footprint for a logo or a hole can also have no model.
+The size limits are 128 MiB for the board, 256 MiB for the GLB file and 48 MiB for its JSON data.
+The viewer stops an export after five minutes or if the log exceeds 4 MiB.
+A scene transfer can take five minutes. The server closes the connection after two seconds without progress.
+
+Select the model count to see which references have no model. This list includes models that the viewer refused.
+It excludes parts with the DNP attribute. The viewer gives each private reference a number.
+A footprint for a logo or a hole can also have no model.
 KiCad can return an error and supply a usable board. The viewer shows the available shapes and the error code.
 Check the terminal for the KiCad messages. If the scene cannot open, use the regular views.
 
