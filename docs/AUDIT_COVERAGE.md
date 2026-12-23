@@ -1,7 +1,7 @@
 # Item 142. Electrical and manufacturing checks
 
 The first table follows the [eleven recommendations in REPORT-04](research/parallel-deep-research-2026-12-16/REPORT-04-si-pi-emc-constraints.md#synthesis).
-The source lines refer to [merge train 3 at 0e04dc8f](https://github.com/lfarrand/hyperroute/tree/0e04dc8fae9786f3c9a434a3892b81a95aea5078) on 23 December 2026.
+The source lines refer to [`main` at 50cb4973](https://github.com/lfarrand/hyperroute/tree/50cb497388d9a48bfd542cbe9cc0d48b45c20009) on 23 December 2026.
 
 Source files are in `src/`. Test files are in `tests/`. The last column gives proposals for Lee.
 The synthetic examples show what each check can detect. They do not certify a board.
