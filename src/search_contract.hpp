@@ -16,7 +16,8 @@
 // consistent bound gives the same path.
 //
 // The limits are integers too. A limit on expansions becomes a limit on cost (cost_limit), and a
-// search is charged to a budget by its cost (search_charge), not by the cells it expanded.
+// search is charged to a budget by the length of its path (path_charge), not by the cells it
+// expanded.
 
 #include <algorithm>
 #include <cstdint>
@@ -66,9 +67,17 @@ inline bool tie_wins(SearchContract rule, int parent, bool straight, int old_par
     return parent < old_parent;
 }
 
-// The charge of a search that found a path of cost `cost`, when `base` is the distance to the
-// target: the length of the path and the square of its detour, in cells. It is not more than
+// The charge of a search that found a path of `length` cells: the path, and a square with a side of
+// half that length. The price of the path has no effect. One shared cell can cost as much as 1000
+// cells, but it does not make the search visit more of the board. The charge is not more than
 // `most`, the number of cells in the window: a search expands each cell one time.
+inline long long path_charge(long long length, long long most) {
+    return std::min(most, length + length * length / 4);
+}
+
+// The cells for a path of cost `cost`, when `base` is the distance to the target: the cost and the
+// square of the detour, in cells. It is not more than `most`. Only a limit (cost_limit) and the
+// coarse corridor search use it.
 inline long long search_charge(uint32_t cost, uint32_t base, long long most) {
     const long long detour = cost > base ? (cost - base) / kUnitsPerCell : 0;
     return std::min(most, static_cast<long long>(cost) / kUnitsPerCell + 1 + detour * detour);

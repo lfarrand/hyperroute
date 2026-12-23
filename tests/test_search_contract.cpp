@@ -99,6 +99,9 @@ RouteResult check_one_result(const Board& b, RouterOptions o) {
     return first;
 }
 
+// The length of the tracks in steps of the grid. Vias have no length.
+long long track_steps(const RouteResult& r) { return std::llround(wire_length(r) / r.grid_um); }
+
 RouterOptions contract_options(SearchContract rule) {
     RouterOptions o;
     o.edge_clearance_um = 250;
@@ -218,6 +221,72 @@ TEST_CASE("search contract: a limit on cost is the inverse of the charge", "[sea
     CHECK(cost_limit(most, 1000, most) == kNoCost - 1);
 }
 
+TEST_CASE("search contract: the charge of a path follows its length and not its price", "[search_contract]") {
+    using namespace kr::detail;
+    CHECK(path_charge(0, 40000) == 0);
+    CHECK(path_charge(1, 40000) == 1);
+    CHECK(path_charge(100, 40000) == 100 + 2500);
+    CHECK(path_charge(1000, 40000) == 40000);  // not more than the window
+    CHECK(path_charge(1'000'000'000, 1LL << 40) == 1LL << 40);
+    // One shared cell of the second chance: the old charge was the full window.
+    CHECK(search_charge(1100 * kUnitsPerCell, 100 * kUnitsPerCell, 40000) == 40000);
+}
+
+// A wall on the top layer closes the board from edge to edge, so the one path has two vias. The price
+// of a via then changes the price of the path, but not its length.
+TEST_CASE("search contract: a search is charged by the length of its path", "[search_contract]") {
+    BoardSpec s;
+    s.w = 14000;
+    s.h = 8000;
+    s.width = 200;
+    s.comps = {{"SMD1", "U1", 4000, 4000}, {"SMD1", "U2", 10000, 4000}};
+    s.nets = {{"N1", {"U1-1", "U2-1"}}};
+    s.extra_structure = "    (keepout \"\" (polygon F.Cu 0  6800 0  7200 0  7200 8000  6800 8000  6800 0))\n";
+    const Board b = read_dsn(make_dsn(s));
+    for (SearchContract rule : {SearchContract::Index, SearchContract::Straight}) {
+        CAPTURE(static_cast<int>(rule));
+        RouterOptions o = contract_options(rule);
+        o.grid_um = 100;
+        o.bend_cost = 0.0;
+        o.cleanup = false;
+        o.via_cost = 10;
+        const RouteResult cheap = route_board(b, o);
+        o.via_cost = 300;
+        const RouteResult dear = route_board(b, o);
+        for (const RouteResult* r : {&cheap, &dear}) {
+            REQUIRE(r->connections_routed == 1);
+            REQUIRE(via_count(*r) == 2);
+            REQUIRE(r->searches == 1);
+        }
+        REQUIRE(session_of(b, dear) == session_of(b, cheap));
+        CHECK(dear.expansions == cheap.expansions);
+        // The path has the start cell, one cell for each step and one cell for each via.
+        CHECK(cheap.expansions == detail::path_charge(1 + track_steps(cheap) + 2, 1LL << 40));
+    }
+}
+
+// The default search counts the cells that it expands. Each cell of its path is one of them.
+TEST_CASE("search contract: the default search has no charge", "[search_contract]") {
+    BoardSpec s;
+    s.w = 8000;
+    s.h = 6000;
+    s.layers = 1;
+    s.with_via = false;
+    s.width = 200;
+    s.comps = {{"SMD1", "U1", 2500, 3000}, {"SMD1", "U2", 5500, 3000}};
+    s.nets = {{"N1", {"U1-1", "U2-1"}}};
+    const Board b = read_dsn(make_dsn(s));
+    RouterOptions o = contract_options(SearchContract::Off);
+    o.grid_um = 100;
+    o.cleanup = false;
+    const RouteResult r = route_board(b, o);
+    REQUIRE(r.connections_routed == 1);
+    REQUIRE(r.searches == 1);
+    CHECK(r.expansions >= 1 + track_steps(r));
+    CHECK(r.expansions <= 80 * 60);  // not more than the cells of the board
+    CHECK(r.work.contract_nodes == 0);
+}
+
 TEST_CASE("search contract: the heaps show the key that they pop next", "[search_contract][heap]") {
     std::mt19937 rng(7);
     detail::QuadHeap q;
@@ -254,6 +323,7 @@ TEST_CASE("search contract: one path of many with the least cost", "[search_cont
     const RouteResult today = route_board(b, off);
     REQUIRE(today.connections_routed == 1);
     CHECK(today.work.contract_nodes == 0);
+    CHECK(today.expansions > 0);
 
     const RouteResult index = check_one_result(b, o);
     o.search_contract = SearchContract::Straight;
@@ -311,6 +381,7 @@ TEST_CASE("search contract: the test switches do nothing when it is off", "[sear
     const RouteResult c = route_board(b, o);
     CHECK(session_of(b, a) == session_of(b, c));
     CHECK(a.expansions == c.expansions);
+    CHECK(a.expansions >= track_steps(a));  // each cell of a path was expanded
     CHECK(c.work.contract_nodes == 0);
 }
 

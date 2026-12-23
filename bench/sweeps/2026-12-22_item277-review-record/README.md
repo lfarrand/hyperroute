@@ -11,6 +11,10 @@ The records have 1,834 connected nets, 601 open nets, 1,088 nets with one pad an
 The audits gave 29,159 findings. 14 boards have the verdict `complete-clean`.
 KiCad did not cut a DRC list on any board.
 
+**Note, 23 December 2026 (item 330).** These figures are from the audit before item 330. That audit used the multilayer limits on each board.
+With the corrected limits, a 2-layer board needs a component hole ring of 0.18 mm, not 0.15 mm, so `complex_hierarchy` gets more `fab_profile` findings.
+The verdicts do not change, because these findings do not change a verdict. The records were not made again.
+
 ## A fault that this check found
 
 The first design made only the session import reproducible. The input copy still changed.

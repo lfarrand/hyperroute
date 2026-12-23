@@ -1157,3 +1157,31 @@ TEST_CASE("length_match: JSON escapes, ferrite chains, custom rules, circle outl
     REQUIRE(res_ns.groups.size() == 1);
     CHECK(res_ns.groups[0].members.size() == 2);
 }
+
+TEST_CASE("Length matching uses the cutouts of a keepout", "[length_match][zone_cutouts]") {
+    LmBoardBuilder bb;
+    for (int i = 0; i < 2; ++i) {
+        const std::string net = "DQ" + std::to_string(i);
+        const double x = 15.0 + 4.0 * i, y = 6.0 + 8.0 * i;
+        bb.pads.push_back({"U1", std::to_string(i + 1), 5.0, y, "F.Cu", net});
+        bb.pads.push_back({"U2", std::to_string(i + 1), x, y, "F.Cu", net});
+        bb.segs.push_back({5.0, y, x, y, 0.20, "F.Cu", net});
+    }
+    const std::string plain = bb.build();
+    // The board is in the cutout of a keepout, so that the result is that of the board without the keepout.
+    const std::string outer = "(polygon (pts (xy -90 -90) (xy 190 -90) (xy 190 190) (xy -90 190)))";
+    const std::string cutout = "(polygon (pts (xy -80 -80) (xy 180 -80) (xy 180 180) (xy -80 180)))";
+    const auto with_keepout = [&](const std::string& polygons) {
+        std::string text = plain;
+        text.insert(text.rfind(')'), "(zone (net 0) (net_name \"\") (layers \"F.Cu\" \"In1.Cu\" \"In2.Cu\" \"B.Cu\")"
+                                     " (uuid \"ring\") (keepout (tracks not_allowed) (vias not_allowed)) " + polygons + ")\n");
+        return read_kicad_pcb(text);
+    };
+    LengthMatchOptions opts;
+    opts.mode = LengthMatchMode::Length;
+    LengthMatchGroupSpec g;
+    REQUIRE(parse_length_group_spec("byte0:DQ*;tol=0.25mm", g));
+    opts.groups.push_back(g);
+    CHECK_FALSE(match_board_lengths(with_keepout(outer), nullptr, opts).all_matched);
+    CHECK(match_board_lengths(with_keepout(outer + cutout), nullptr, opts).all_matched);
+}

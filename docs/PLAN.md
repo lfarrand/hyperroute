@@ -531,7 +531,7 @@ Item 47 infers a rule for each capacitor, but the placer does not read it. Item 
 ### 2026-12-23. KiCad zone cutouts and default via tenting (Phase AR, items 326 and 327)
 
 Two gaps in the KiCad board readers came out of the reviews of item 277 ([#410](https://github.com/lfarrand/hyperroute/pull/410)) and item 223 ([#429](https://github.com/lfarrand/hyperroute/pull/429)).
-First, three readers (`read_kicad_pcb()`, `extract_zone_polygon_um()` and the zone reader in `tools/kicad_noswig.py`) keep only the first `(polygon ...)` of a zone and drop its cutouts, which produces 2,202 false violations in the audit of `glasgow_revC` and blocks its outer layers on the SWIG-free path.
+First, three readers (`read_kicad_pcb()`, `extract_zone_polygon_um()` and the zone reader in `tools/kicad_noswig.py`) kept only the first `(polygon ...)` of a zone and dropped its cutouts, which produced 2,202 false violations in the audit of `glasgow_revC` and blocked its outer layers on the SWIG-free path.
 Second, when a board file omits `tenting`, KiCad 10.0.9 uses tented vias, whereas the SWIG-free reader treats them as not tented.
 Item 326 closes the first gap and item 327 the second.
 
@@ -1972,11 +1972,11 @@ item's work can be done on a cloud machine.
 | 323 | Make before and after pictures when a pull request changes a route | CI | workflow, tools/visual_report.py, docs | 321 | open |
 | 324 | Accept a DC terminal that has several pads with one number | CI, PC | dc_cases, thermal_dc, USER_GUIDE, tests |  | open |
 | 325 | Check the zone fills before a DC result | CI, PC | dc_cases, USER_GUIDE, tests |  | open |
-| 326 | Read the cutouts of a KiCad zone | CI, PC | src/kicad_pcb.cpp, src/dru_rules.cpp, tools/kicad_noswig.py, tests |  | open |
+| 326 | Read the cutouts of a KiCad zone | CI, PC | src/kicad_pcb.cpp, src/dru_rules.cpp, tools/kicad_noswig.py, tests |  | in progress |
 | 327 | Use the KiCad default for via tenting in the SWIG-free path | CI | tools/kicad_noswig.py, tests | 267 | open |
 | 328 | Place each decoupling capacitor at its supply pin | CI, PC | region_infer, placer, place_route_loop, placement_eval, CLI, tests | 46, 47, 178 | open |
 | 329 | Compare track width, spacing, via ring and edge distance with the fabrication profile | CI | fab_profile_audit, board_audit, CLI, tests | 190 | open |
-| 330 | Correct the JLCPCB profile values and use the profile that the report names | CI | copperhead_parity, fab_profile_audit, CLI, audit_report, tests | 190 | open |
+| 330 | Correct the JLCPCB profile values and use the profile that the report names | CI | copperhead_parity, fab_profile_audit, CLI, audit_report, tests | 190 | done 2026-12-23 |
 | 331 | Select the fabrication limits from copper weight, mask color and margin level | CI | fab_profile_audit, dru_rules, kicad_pcb, CLI, tests | 263, 329, 330 | open |
 | 332 | Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option | CI, PC | placer, place_route_loop, dru_rules, kicad_pcb, channel_arrays, thermal_placement, CLI, tests | 46, 299 | done 2026-12-23 |
 | 333 | Check the gap between package types against a named assembler profile | CI | assembly_placement_audit, fab_profile_audit, tests | 124, 263, 332 | open |
@@ -1992,7 +1992,7 @@ item's work can be done on a cloud machine.
 | 343 | Report the impedance of each supply rail from the placed capacitors | CI, PC | new pdn_impedance module, part_data, commutation_loop, audit_report, tests | 205, 328, 342 | open |
 | 344 | Check where separate ground nets join | CI | protection_audit, routing_plan, audit_report, tests | 203 | open |
 | 345 | Check part heights against height limits | CI | placement_io, placer, assembly_placement_audit, CLI, tests | 102, 264 | open |
-| 346 | Check each floorplan rule on any board and name each rule without a check | CI | placer, copperhead_parity, place_route_loop, CLI, tests | 46, 102 | open |
+| 346 | Check each floorplan rule on any board and name each rule without a check | CI | placer, copperhead_parity, place_route_loop, CLI, tests | 46, 102 | done 2026-12-23 |
 | 347 | Write the inferred blocks as a floorplan file that a user can edit | CI | placer, place_route_loop, region_infer, CLI, tests | 47, 346 | open |
 | 348 | Use KiCad placement rule areas as block regions | CI | placement_io, place_route_loop, placer, CLI, tests | 346 | open |
 | 349 | Show pin groups and buses in the floorplan picture and report | CI | floorplan_svg, bus_guidance, placement report, tests | 125, 175 | open |
@@ -2393,7 +2393,7 @@ than a wave has items, take them in the order the wave lists them.
 
 31. **Wave 31.** Phase AR, KiCad zone cutouts and default via tenting.
     <!-- 326 -->
-    - **326** Read the cutouts of a KiCad zone.
+    - **326** Read the cutouts of a KiCad zone (in progress).
     <!-- 327 -->
     - **327** Use the KiCad default for via tenting in the SWIG-free path (follows 267).
 
@@ -2405,7 +2405,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 329 -->
     - **329** Compare track width, spacing, via ring and edge distance with the fabrication profile.
     <!-- 330 -->
-    - **330** Correct the JLCPCB profile values and use the profile that the report names.
     <!-- 332 -->
     <!-- 334 -->
     - **334** Report ceramic capacitors that a board break or a screw can crack (follows 268).
@@ -2424,7 +2423,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 344 -->
     - **344** Check where separate ground nets join (follows 203).
     <!-- 346 -->
-    - **346** Check each floorplan rule on any board and name each rule without a check.
     <!-- 349 -->
     - **349** Show pin groups and buses in the floorplan picture and report.
     <!-- 351 -->
@@ -2791,7 +2789,6 @@ flowchart LR
     %% 345
     i345["345 Check part heights against height limits"]
     %% 346
-    i346["346 Check each floorplan rule on any board and name each rule without a check"]
     %% 347
     i347["347 Write the inferred blocks as a floorplan file that a user can edit"]
     %% 348
@@ -2824,13 +2821,12 @@ flowchart LR
     %% 318
     i318["318 Detect a copper bridge between two separate N/C pads"]
     %% 326
-    i326["326 Read the cutouts of a KiCad zone"]
+    i326["326 Read the cutouts of a KiCad zone (in progress)"]
     %% 327
     i327["327 Use the KiCad default for via tenting in the SWIG-free path"]
     %% 329
     i329["329 Compare track width, spacing, via ring and edge distance with the fabrication profile"]
     %% 330
-    i330["330 Correct the JLCPCB profile values and use the profile that the report names"]
     %% 331
     i331["331 Select the fabrication limits from copper weight, mask color and margin level"]
     %% 333
@@ -3047,7 +3043,6 @@ flowchart LR
   %% 331 follows 329
   i329 --> i331
   %% 331 follows 330
-  i330 --> i331
   %% 332 follows 299
   %% 333 follows 263
   i263 --> i333
@@ -3070,9 +3065,7 @@ flowchart LR
   %% 345 follows 264
   i264 --> i345
   %% 347 follows 346
-  i346 --> i347
   %% 348 follows 346
-  i346 --> i348
   %% 350 follows 300
   i300 --> i350
   %% 350 follows 349
@@ -13303,6 +13296,10 @@ Items 214 and 215 and part 2 of item 211 are closed too. Part 1 of item 211 can 
 Speed was not measured. New baselines are not necessary.
 Open the item again if a changed contract routes 6,745 connections or more on the 29 boards.
 
+**Later result, 23 December 2026.** [PR #442](https://github.com/lfarrand/hyperroute/pull/442) charges a path by its length ([record](../bench/sweeps/2026-12-23_item207-straight-loss/README.md)).
+`straight` then routes 6,788 connections with no new DRC violation, but it expands 2.1 times the cells of `main`.
+It loses 1 connection on `lpddr4-test-board`. The status and the bar of this item do not change. Lee decides if the item opens again.
+
 **Why.** Lee approved this test on 22 December 2026 (decision 46).
 Exact A* gives its path by the order of its heap. A GPU cannot keep that order.
 The [item 19 record](GPU_SPIKE.md) permits 4.07 parallel expansions at most with the exact order.
@@ -15861,15 +15858,19 @@ Two gaps in the KiCad board readers came out of the reviews of item 277 ([#410](
 
 ### 326. Read the cutouts of a KiCad zone
 
-**Status:** open
+**Status:** in progress
 
-**Why.** A KiCad zone can have more than one `(polygon ...)`. The first one is the outline, and the others are cutouts. Three readers keep only the first one: `read_kicad_pcb()`, `extract_zone_polygon_um()` and the zone reader in `tools/kicad_noswig.py`. On `glasgow_revC`, one rule area is a ring that is 1.7 mm wide. The audit uses its full rectangle, and reports 2,202 false violations (1,923 tracks and 279 vias) and the verdict `drc-failed`. KiCad 10.0.9 finds 0 new violations. It is the only board with a zone cutout in `bench/corpus` and `tests/fixtures` (checked on 23 December 2026). On the SWIG-free path, the false keepout also blocks the two outer layers: the router connects 102 of 879 connections, and 813 with the DSN from `pcbnew` (measured by the agent of item 223, [#429](https://github.com/lfarrand/hyperroute/pull/429)).
+**Why.** A KiCad zone can have more than one `(polygon ...)`. The first one is the outline, and the others are cutouts. Three readers kept only the first one: `read_kicad_pcb()`, `extract_zone_polygon_um()` and the zone reader in `tools/kicad_noswig.py`. The rule areas of footprints had two more readers with the same gap, in `src/placement_io.cpp` and `src/teardrops.cpp`. On `glasgow_revC`, one rule area is a ring that is 1.7 mm wide. The audit used its full rectangle, and reported 2,202 false violations (1,923 tracks and 279 vias) and the verdict `drc-failed`. KiCad 10.0.9 finds 0 new violations. It is the only board with a zone cutout in `bench/corpus` and `tests/fixtures` (checked on 23 December 2026). On the SWIG-free path, the false keepout also blocked the two outer layers: the router connected 102 of 879 connections, and 813 with the DSN from `pcbnew` (measured by the agent of item 223, [#429](https://github.com/lfarrand/hyperroute/pull/429)).
 
 **Do.** First, write zones with cutouts in KiCad 10.0.9 and find how KiCad stores and uses them: a cutout, two cutouts, an outline in a cutout, and a zone with two separate outlines. Then keep all the polygons in the three readers. Use them in each audit, in the routing keepouts, in the placement checks and in the zone export. Keep the cutouts when the program writes the board again. Make sure that the DSN of the SWIG-free path is the same as the DSN of KiCad for these boards.
+
+**What KiCad 10.0.9 does (23 December 2026).** The first polygon that has points is the outline. Each later polygon is a cutout, in the DRC and after a reload. KiCad saves only one outline. A zone with an outline in a cutout loses the inner outline when KiCad saves it: its filled area goes from 563.969 to 499.985 mm². A zone with two separate outlines loses the second one: 719.969 to 359.985 mm². A cutout with fewer than three points has no effect. If the cutouts of a file overlap, cross or nest, the DRC of KiCad and its zone fill do not agree. The program follows the DRC. KiCad does not write such a file.
 
 **Tests.** Compare with KiCad DRC: a track in a cutout is legal, and a track in the ring is not. Do this for tracks, vias, pads, footprints and copper pours. `glasgow_revC` must have no false keepout violation. On the SWIG-free path, it must route as many connections as with the DSN from `pcbnew`. The sessions of boards without a cutout must stay byte-identical.
 
 **Done when.** The three readers agree with KiCad 10.0.9 on the test boards, the verdict of `glasgow_revC` has no false violation, and the two export paths route the same number of its connections.
+
+**Result (23 December 2026).** The first two parts of "Done when" are complete. The third part is not. All readers agree with KiCad 10.0.9 on the test boards, for tracks, vias, pads, footprints and pours. The audit of the routed `glasgow_revC` goes from 2,202 violations to 0. The SWIG-free path connects 807 of 879 connections (102 before), and the path with `pcbnew` connects 813. The cutouts do not cause this difference of 6: with KiCad's pad shapes in the SWIG-free DSN, the router makes the same searches and also connects 813. The two exporters use different polygons for the round corners of pads. The largest difference of a pad edge is 2.7 µm. A correction changes the sessions of boards without a cutout, which this item does not permit. It needs its own item or a different "Done when" text.
 
 ### 327. Use the KiCad default for via tenting in the SWIG-free path
 
@@ -15955,7 +15956,7 @@ A Gerber export of the same board gives the same width result and spacing result
 
 ### 330. Correct the JLCPCB profile values and use the profile that the report names
 
-**Status:** open
+**Status:** done 2026-12-23
 
 **Why.** The audit gives wrong results in both directions, compared with the [JLCPCB capability page](https://jlcpcb.com/capabilities/pcb-capabilities) as read on 23 December 2026.
 The profiles reject 245 vias on 6 of the 29 boards. The page rejects none of them.
@@ -15971,6 +15972,25 @@ Without `--fab-profile`, the report of a two-layer board names `jlcpcb_2l_standa
 **Tests.** One test for each value of each profile. A two-layer board without the option shows the same name and limits in the audit and in the report.
 
 **Done when.** The capability limits reject none of the 245 vias and report the 33 small rings. The profile name and the limits agree on all 29 boards.
+
+**Result (2026-12-23).** The audit selects the profile one time, from the copper layer count, and the report gives the name of the same object.
+Before this change, the two names were different on all 29 boards. Now the name and the limits agree on all 29.
+`src/fab_profile_audit.cpp` has one table for the limits of the eight profiles, with the page, the date and the condition of each JLCPCB value.
+With the `jlcpcb_*` profiles, the audit rejected 245 vias on 6 boards. It now rejects 0.
+
+| Ring findings | Before | After |
+|---|---:|---:|
+| `complex_hierarchy` (ring below 0.18 mm) | 0 | 27 |
+| `glasgow_revC` and `orangecrab_ext_pll` (ring of 0.10 mm) | 6 | 6 |
+| Oval holes on `watchy`, `multichannel_mixer-unrouted` and `kit-dev-coldfire-xilinx_5213` | 6 | 6 |
+
+The first two rows are the 33 small rings. The last row is a different defect: the audit compares the first size of an oval hole with the smaller size of the pad.
+That defect is not corrected here. No verdict and no exit code changed on the 29 boards.
+Without the option, an 8-layer board uses `2026-standard-multilayer` (0.09 mm). Only its name selects `jlcpcb_8l_hdi`.
+A board with 1 layer or no layer list counts as 2 layers, because JLCPCB gives the same track limit for 1 and 2 layers (0.10 mm).
+Two values stay open. `jlcpcb_8l_hdi` keeps 0.075 mm for track and spacing, but JLCPCB gives 0.09 mm for multilayer boards and 3 mil for HDI boards.
+The ring and hole limits of the OSH Park profiles are not OSH Park values.
+The presets of `--fab-tier` hold their own copy of similar limits. They change routes, so this item did not change them.
 
 ### 331. Select the fabrication limits from copper weight, mask color and margin level
 
@@ -16289,7 +16309,25 @@ Item 264 needs the part height for its distance rule, but no item supplies it.
 
 ### 346. Check each floorplan rule on any board and name each rule without a check
 
-**Status:** open
+**Status:** done 2026-12-23
+
+**Result (2026-12-23).** `--check-floorplan FILE` gives each rule of the file the state `met`, `not_met` or `not_checked`, and writes no board.
+`--place`, `--floorplan` and `--reuse-layout` make the same check on the new board (`src/floorplan_check.cpp`).
+On the USB-C test board, C1 is 1.751 mm from pin 1 of U1. The 0.01 mm rule gives `not_met` and exit code 3. Before, the command gave `ok: true` and exit code 0.
+
+- **Legality and rules stay separate.** We did not extend `verify_placement_legality()`. The bus pair, thermal and reuse searches call it, so more rules there would select different positions.
+  The report gives `legality` and `floorplan_rules`.
+- **Exit codes.** The check includes only the rules in the file of the user. It never includes an inferred block.
+  If a hard rule is `not_met`, `--place` writes the board, sets `ok` to false and gives exit code 3. A soft rule does not change the exit code.
+  A hard rule that is `not_checked` gives a message from `--place` and exit code 2 from `--check-floorplan`. Thus a run that works today does not stop for a rule without a result.
+  `floorplan_rules.ok` is true only if all hard rules are `met`, because a rule without a result is not a pass.
+- **What is hard.** Part rules, connector edges and angles, fences, `keep_away` with `hard`, channel arrays with the mode `hard`, and `intent` limits.
+  Target boxes, preferred sides, adjacency distances and array origins are soft. A rule without a limit is `not_checked` and is not hard.
+- **No result.** An unknown part, a reference that two parts share (item 352), an unknown pin, or a selector without parts gives `not_checked` and the reason.
+- **Members.** The region inference now gets the parts of a block by reference, glob, sheet and group. The user block and an inferred block no longer have the same part.
+- **Same bytes.** The board files of the base and this change are equal for `--place missing` and `--place all`, with no floorplan, with a connector rule and with the 0.01 mm rule.
+
+One defect stays open. The connector search uses the first pad that `attach_to_pin` names, but the new check uses the nearest one. A net on many pads can thus give two different distances.
 
 **Why.** A floorplan rule can have no effect, and the command gives no message.
 We gave the USB-C test board an impossible rule: C1 within 0.01 mm of a pin of U1. `--place` returned `ok: true`.

@@ -388,6 +388,14 @@ TEST_CASE("Item 195: Hard mode exact collinear row, uniform rotation, fixed offs
         CHECK(std::abs((r.pos_um.y - d.pos_um.y) - (-3500.0)) < 1e-6);
     }
 
+    // The same row in the cutout of a keepout that is on the whole board.
+    auto ring_board = board;
+    ring_board.keepouts[0].polygon_um = ring_board.outline_um;
+    ring_board.keepouts[0].cutouts_um = {{{1000, 1000}, {71000, 1000}, {71000, 41000}, {1000, 41000}}};
+    const auto in_ring = kr::place_board(ring_board, fp_row, opts);
+    CHECK(in_ring.ok);
+    CHECK(in_ring.report.legality.keepout_collision_count == 0);
+
     // 2D 4x4 grid mode check.
     auto board_grid = make_16ch_expander_board(16, 60000.0, 48000.0);
     kr::withhold_movable_coordinates(board_grid, kr::PlacerMode::All);

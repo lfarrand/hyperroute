@@ -601,8 +601,23 @@ struct CompiledRuleArea {
     KeepoutFlags keepout;
     int net_filter_idx = -1;  // -1 = applies to all nets
     std::vector<Vec2> outline_um;
-    Shape polygon_shape;
+    Shape polygon_shape;  // with the cutouts as holes
     Box bbox_um;
+
+    bool contains(Vec2 p) const {
+        return point_in_or_on_polygon(p, outline_um, bbox_um) &&
+               (polygon_shape.holes.empty() || dist_point_shape(p, polygon_shape) <= kZeroGap);
+    }
+    bool intersects(Vec2 a, Vec2 b) const {
+        return segment_intersects_polygon(a, b, outline_um, bbox_um) &&
+               (polygon_shape.holes.empty() || dist_segment_shape(a, b, polygon_shape) <= kZeroGap);
+    }
+    bool encloses(Vec2 a, Vec2 b) const {
+        return segment_inside_polygon(a, b, outline_um, bbox_um) &&
+               std::none_of(polygon_shape.holes.begin(), polygon_shape.holes.end(), [&](const Shape& hole) {
+                   return segment_intersects_polygon(a, b, hole.pts, hole.bbox());
+               });
+    }
 };
 
 struct CompiledRule {
@@ -1716,12 +1731,12 @@ struct DruRuleEngine::Impl {
             const auto& area = areas[static_cast<std::size_t>(aid)];
             if (lmask != 0 && !area.all_layers && (area.layer_mask & lmask) == 0) continue;
             if (seg) {
-                if (is_intersects ? segment_intersects_polygon(seg->first, seg->second, area.outline_um, area.bbox_um)
-                                  : segment_inside_polygon(seg->first, seg->second, area.outline_um, area.bbox_um)) {
+                if (is_intersects ? area.intersects(seg->first, seg->second)
+                                  : area.encloses(seg->first, seg->second)) {
                     return Tri::True;
                 }
             } else if (pt) {
-                if (point_in_or_on_polygon(*pt, area.outline_um, area.bbox_um)) {
+                if (area.contains(*pt)) {
                     return Tri::True;
                 }
             }
@@ -2374,21 +2389,6 @@ void parse_keepout_flags_from_node(const KiCadSExpr& zone_node, bool& is_keepout
     flags.disallow_pads = is_disallowed(ko->find("pads"));
     flags.disallow_copperpour = is_disallowed(ko->find("copperpour"));
     flags.disallow_footprints = is_disallowed(ko->find("footprints"));
-}
-
-std::vector<Vec2> extract_zone_polygon_um(const KiCadSExpr& zone_node) {
-    std::vector<Vec2> pts_out;
-    const auto* poly = zone_node.find("polygon");
-    if (!poly) return pts_out;
-    const auto* pts = poly->find("pts");
-    if (!pts) return pts_out;
-    for (std::size_t k = 1; k < pts->size(); ++k) {
-        const auto& pt = pts->items[k];
-        if (pt.is_list && pt.head() == "xy" && pt.size() >= 3) {
-            pts_out.push_back({pt.number_at(1) * 1000.0, pt.number_at(2) * 1000.0});
-        }
-    }
-    return pts_out;
 }
 
 std::vector<std::string> extract_zone_layers(const KiCadSExpr& zone_node) {
@@ -3098,9 +3098,9 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
     }
 
     auto add_rule_area = [&](std::string name, std::string uuid, const std::vector<std::string>& layer_names,
-                             std::vector<Vec2> outline, bool is_keepout, const KeepoutFlags& ko_flags,
+                             KiCadZoneRings rings, bool is_keepout, const KeepoutFlags& ko_flags,
                              const std::string& net_filter) {
-        if (outline.size() < 3) return;
+        if (rings.outline_um.size() < 3) return;
         CompiledRuleArea area;
         area.id = static_cast<int>(d.areas.size());
         area.name = std::move(name);
@@ -3130,9 +3130,9 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
                 area.net_filter_idx = -2;  // never silently widen to all nets
             }
         }
-        for (const auto& pt : outline) area.bbox_um.add(pt);
-        area.polygon_shape = Shape::polygon(outline);
-        area.outline_um = std::move(outline);
+        for (const auto& pt : rings.outline_um) area.bbox_um.add(pt);
+        area.polygon_shape = Shape::polygon(rings.outline_um, rings.cutouts_um);
+        area.outline_um = std::move(rings.outline_um);
         d.areas.push_back(std::move(area));
     };
 
@@ -3165,7 +3165,7 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
                 KeepoutFlags flags;
                 parse_keepout_flags_from_node(item, is_ko, flags);
                 add_rule_area(std::move(name), read_uuid(item), extract_zone_layers(item),
-                              extract_zone_polygon_um(item), is_ko, flags, "");
+                              read_zone_rings(item), is_ko, flags, "");
             } else if (h == "footprint" || h == "module") {
                 std::string fp_ref;
                 Vec2 fp_pos_um;
@@ -3226,7 +3226,7 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
                     KeepoutFlags flags;
                     parse_keepout_flags_from_node(*zn, is_ko, flags);
                     add_rule_area(std::move(name), read_uuid(*zn), extract_zone_layers(*zn),
-                                  extract_zone_polygon_um(*zn), is_ko, flags, "");
+                                  read_zone_rings(*zn), is_ko, flags, "");
                 }
                 // Footprint solder-mask openings (honoring allow_soldermask_bridges!)
                 if (!footprint_allows_soldermask_bridges(item)) {
@@ -3307,7 +3307,7 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
                 flags.disallow_tracks = true;
                 flags.disallow_vias = true;
             }
-            add_rule_area(z.name, z.uuid, z.layers, z.outline_um, z.is_keepout, flags, "");
+            add_rule_area(z.name, z.uuid, z.layers, {z.outline_um, z.cutouts_um}, z.is_keepout, flags, "");
         }
     }
 
@@ -3410,7 +3410,7 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
 
     // Merge explicit extra rule areas, pad overrides, and mask openings from config.
     for (const auto& ra : config.extra_rule_areas) {
-        add_rule_area(ra.name, ra.uuid, ra.layers, ra.outline_um, ra.is_keepout, ra.keepout, ra.net_filter);
+        add_rule_area(ra.name, ra.uuid, ra.layers, {ra.outline_um, {}}, ra.is_keepout, ra.keepout, ra.net_filter);
     }
     for (const auto& po : config.extra_pad_overrides) {
         if (po.clearance_um && *po.clearance_um > 0.0) {
@@ -4227,7 +4227,7 @@ std::vector<int> DruRuleEngine::rule_areas_containing_point(Vec2 p, int layer_id
     }
     for (const auto& area : d.areas) {
         if (lbit != 0 && !area.all_layers && (area.layer_mask & lbit) == 0) continue;
-        if (point_in_or_on_polygon(p, area.outline_um, area.bbox_um)) hits.push_back(area.id);
+        if (area.contains(p)) hits.push_back(area.id);
     }
     return hits;
 }
@@ -4244,7 +4244,7 @@ std::vector<int> DruRuleEngine::rule_areas_intersecting_segment(Vec2 a, Vec2 b, 
     }
     for (const auto& area : d.areas) {
         if (lbit != 0 && !area.all_layers && (area.layer_mask & lbit) == 0) continue;
-        if (segment_intersects_polygon(a, b, area.outline_um, area.bbox_um)) hits.push_back(area.id);
+        if (area.intersects(a, b)) hits.push_back(area.id);
     }
     return hits;
 }
@@ -4258,7 +4258,7 @@ bool DruRuleEngine::point_in_rule_area(Vec2 p, std::string_view area_name, int l
     for (const auto& area : d.areas) {
         if (lbit != 0 && !area.all_layers && (area.layer_mask & lbit) == 0) continue;
         if (!area.name.empty() && glob_match(pat, area.name) &&
-            point_in_or_on_polygon(p, area.outline_um, area.bbox_um)) {
+            area.contains(p)) {
             return true;
         }
     }
@@ -4274,7 +4274,7 @@ bool DruRuleEngine::segment_inside_rule_area(Vec2 a, Vec2 b, std::string_view ar
     for (const auto& area : d.areas) {
         if (lbit != 0 && !area.all_layers && (area.layer_mask & lbit) == 0) continue;
         if (!area.name.empty() && glob_match(pat, area.name) &&
-            segment_inside_polygon(a, b, area.outline_um, area.bbox_um)) {
+            area.encloses(a, b)) {
             return true;
         }
     }
@@ -4291,7 +4291,7 @@ bool DruRuleEngine::segment_intersects_rule_area(Vec2 a, Vec2 b, std::string_vie
     for (const auto& area : d.areas) {
         if (lbit != 0 && !area.all_layers && (area.layer_mask & lbit) == 0) continue;
         if (!area.name.empty() && glob_match(pat, area.name) &&
-            segment_intersects_polygon(a, b, area.outline_um, area.bbox_um)) {
+            area.intersects(a, b)) {
             return true;
         }
     }
@@ -5417,6 +5417,13 @@ std::uint64_t DruRuleEngine::state_fingerprint() const {
         for (const auto& p : a.outline_um) {
             hash_double(h, p.x);
             hash_double(h, p.y);
+        }
+        for (const auto& hole : a.polygon_shape.holes) {
+            hash_u64(h, hole.pts.size());
+            for (const auto& p : hole.pts) {
+                hash_double(h, p.x);
+                hash_double(h, p.y);
+            }
         }
     }
 

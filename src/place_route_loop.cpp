@@ -19,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+#include "kr/floorplan_check.hpp"
 #include "kr/thermal_validation.hpp"
 #include "kr/via_spans.hpp"
 
@@ -316,13 +317,20 @@ ResolvedBoardDesignRules resolve_board_design_rules(
 
 // Convert user FloorplanSpec into Item 47 InferFloorplanHint so region inference
 // respects user-declared functional blocks.
-InferFloorplanHint to_infer_floorplan_hint(const FloorplanSpec& fp) {
+InferFloorplanHint to_infer_floorplan_hint(const FloorplanSpec& fp, const PlacementBoard& placement) {
     InferFloorplanHint hint;
     for (const auto& blk : fp.blocks) {
         InferFloorplanBlockHint bh;
         bh.block_name = blk.name;
         bh.domain_label = blk.domain;
         bh.member_refs = blk.refs;
+        // A block that uses a glob, a sheet or a group has the same members as in the placer.
+        for (const auto& part : placement.parts) {
+            if (!part.reference.empty() &&
+                floorplan_block_selects(blk, part.reference, part.sheetname, part.group_names)) {
+                bh.member_refs.push_back(part.reference);
+            }
+        }
         hint.blocks.push_back(std::move(bh));
     }
     for (const auto& ka : fp.keep_away) {
@@ -946,6 +954,7 @@ PlacerBoard build_placer_board_from_placement(
         else pk.side = PlacerSidePreference::Any;
         if (ko.outline_um.size() >= 3) {
             pk.polygon_um = flip_poly_y(ko.outline_um);
+            for (const auto& ring : ko.cutouts_um) pk.cutouts_um.push_back(flip_poly_y(ring));
         }
         pk.box_um = flip_box_y(ko.bbox_um);
         out.keepouts.push_back(std::move(pk));
@@ -1186,7 +1195,8 @@ static Board build_native_board(
     for (const auto& ko : placement.keepouts) {
         if (!ko.forbid_tracks && !ko.forbid_vias && !ko.forbid_pads) continue;
         if (ko.outline_um.size() < 3) continue;
-        const Shape poly = Shape::polygon(flip_poly_y(ko.outline_um));
+        Shape poly = Shape::polygon(flip_poly_y(ko.outline_um));
+        for (const auto& ring : ko.cutouts_um) poly.holes.push_back(Shape::polygon(flip_poly_y(ring)));
         Keepout::Kind kind = Keepout::Kind::All;
         if (ko.forbid_tracks && !ko.forbid_vias && !ko.forbid_pads) kind = Keepout::Kind::Wire;
         else if (!ko.forbid_tracks && ko.forbid_vias && !ko.forbid_pads) kind = Keepout::Kind::Via;
@@ -2292,7 +2302,7 @@ PreparedPlacement prepare_placement(const KiCadPcb& pcb, const PlacementBoard& p
     // 3. Functional region inference (Item 47) when placement is active.
     if (options.enable_region_inference && (draw || options.placement_mode != PlacementMode::Off)) {
         InferBoard ib = build_infer_board_from_kicad_pcb(pcb, options.design_rules ? &*options.design_rules : nullptr);
-        ib.floorplan = to_infer_floorplan_hint(options.floorplan);
+        ib.floorplan = to_infer_floorplan_hint(options.floorplan, placement);
         // Enrich InferBoard with resolved part powers and net currents.
         std::map<std::string, double> pwr_map;
         for (const auto& power : assumptions.operating_power) {
@@ -2407,6 +2417,11 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
         for (const auto& v : res.kicad_legality.violations) {
             if (!v.rule.empty()) res.placer.report.spacing.board_rule_findings.push_back(v.detail);
         }
+        // Check only the rules of the user. The inferred region blocks are wishes.
+        if (options.placement_mode != PlacementMode::Off && !options.floorplan.empty()) {
+            res.placer.report.floorplan_rules =
+                check_floorplan_rules(placed_pcb, options.floorplan, rules_ptr, base_placer_opt);
+        }
     } else {
         res.placed_pcb_text = pcb.raw_text;
         res.error = pwr.errors.empty() ? "failed to apply placement moves" : pwr.errors.front();
@@ -2421,6 +2436,16 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
         } else if (!res.kicad_legality.violations.empty()) {
             res.error = res.kicad_legality.violations.front().detail;
         }
+    }
+    // A legal placement that breaks a hard rule is not a good result. The board is still written.
+    const auto& floorplan_rules = res.placer.report.floorplan_rules;
+    if (floorplan_rules.hard_rule_broken()) {
+        if (res.ok) {
+            res.error = "hard floorplan rules that are not met: " +
+                        std::to_string(floorplan_rules.count_hard(FloorplanRuleState::NotMet));
+            res.placer.report.error = res.error;
+        }
+        res.ok = res.placer.report.ok = false;
     }
     return res;
 }
@@ -3166,6 +3191,24 @@ PlaceRouteLoopResult run_place_route_verify_loop(
         res.rounds.push_back(std::move(rec));
     }
 
+    // Check the rules of the user on the last placement. No round sees this result, thus it
+    // does not change the placement or the routing.
+    if (options.placement_mode != PlacementMode::Off && !options.floorplan.empty()) {
+        res.floorplan_rules =
+            check_floorplan_rules(current_pcb, options.floorplan, rules_ptr, base_placer_opt);
+        for (const auto& r : res.floorplan_rules.rules) {
+            if (!r.hard || r.state != FloorplanRuleState::NotMet) continue;
+            const double actual = r.measured.value_or(0.0), limit = r.limit.value_or(0.0);
+            res.unmet_requirements.push_back(
+                {unmet_requirement_kind_name(UnmetRequirementKind::Floorplan), r.subject,
+                 r.rule + ": " + r.reason, actual, limit, actual - limit, r.unit});
+        }
+        if (res.floorplan_rules.hard_rule_broken()) {
+            res.verdict = LoopVerdict::Uncorrectable;
+            res.recommended_exit_code = 1;
+        }
+    }
+
     // 6. Lossless .kicad_pcb write-back with winning poses + winning copper/vias/zones.
     if (options.write_back_pcb && !pcb.raw_text.empty()) {
         std::vector<std::string> write_errors;
@@ -3425,6 +3468,9 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
            << "\"unit\":\"" << json_escape(u.unit) << "\"}";
     }
     os << "]";
+
+    if (!result.floorplan_rules.rules.empty())
+        os << ",\"floorplan_rules\":" << result.floorplan_rules.to_json();
 
     if (!result.notes.empty()) {
         os << ",\"notes\":[";

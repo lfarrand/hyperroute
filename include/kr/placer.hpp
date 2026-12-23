@@ -23,6 +23,7 @@
 
 #include "kr/channel_arrays.hpp"
 #include "kr/geometry.hpp"
+#include "kr/placement_intent.hpp"
 #include "kr/placement_rules.hpp"
 
 namespace kr {
@@ -128,6 +129,7 @@ struct PlacerKeepout {
     PlacerKeepoutKind kind = PlacerKeepoutKind::FootprintForbid;
     PlacerSidePreference side = PlacerSidePreference::Any;
     std::vector<Vec2> polygon_um;  // If >= 3 points, polygon is used; otherwise box_um is used.
+    std::vector<std::vector<Vec2>> cutouts_um;  // A part that is in one of these does not collide.
     Box box_um{0.0, 0.0, 0.0, 0.0};
 
     static PlacerKeepout from_box(std::string keepout_name, const Box& box,
@@ -268,11 +270,53 @@ struct FloorplanSpec {
     std::vector<FloorplanConnector> connectors;
     std::vector<FloorplanPartRule> part_rules;
     std::vector<FloorplanChannelArray> channel_arrays;
+    PlacementIntent intent{};  // Checked on the placed board. The placer does not use it.
 
     bool empty() const {
         return blocks.empty() && keep_away.empty() && adjacency.empty() &&
-               connectors.empty() && part_rules.empty() && channel_arrays.empty();
+               connectors.empty() && part_rules.empty() && channel_arrays.empty() && intent.empty();
     }
+};
+
+// True if one of the references, globs, sheets or groups of the block selects the part.
+bool floorplan_block_selects(const FloorplanBlock& block, const std::string& ref,
+                             const std::string& sheet_name,
+                             const std::vector<std::string>& group_names);
+
+// The state of one rule of a floorplan file on a placed board (plan item 346).
+// This is not a legality result: a legal placement can break a rule.
+enum class FloorplanRuleState {
+    Met,
+    NotMet,
+    NotChecked,
+};
+
+const char* floorplan_rule_state_name(FloorplanRuleState state);
+
+struct FloorplanRuleResult {
+    std::string rule;     // path in the file, for example "part_rules[0].max_distance_mm"
+    std::string check;
+    std::string subject;
+    bool hard = false;    // A hard rule that is not met makes the run fail.
+    FloorplanRuleState state = FloorplanRuleState::NotChecked;
+    std::optional<double> measured;
+    std::optional<double> limit;
+    std::string comparison = "<=";
+    std::string unit = "mm";
+    std::vector<std::string> parts;  // the parts that break the rule, sorted
+    std::string reason;              // set unless the rule is met
+};
+
+struct FloorplanRuleReport {
+    std::vector<FloorplanRuleResult> rules;
+
+    int count(FloorplanRuleState state) const;
+    int count_hard(FloorplanRuleState state) const;
+    // Each hard rule is met. A hard rule without a result is not a pass.
+    bool ok() const { return !hard_rule_broken() && count_hard(FloorplanRuleState::NotChecked) == 0; }
+    // A hard rule is not met. Only this makes a placement run fail: a rule without a result does not.
+    bool hard_rule_broken() const { return count_hard(FloorplanRuleState::NotMet) > 0; }
+    std::string to_json() const;
 };
 
 struct FloorplanDiagnostic {
@@ -483,6 +527,9 @@ struct PlacerReport {
     PlacerLegalityReport legality;
     std::vector<PlacerBlockReport> blocks;
     std::vector<PlacerKeepAwayReport> keep_away;
+    // The rules of the user on the written board. The caller of place_board() fills this,
+    // because the check needs the board file. Empty without a floorplan.
+    FloorplanRuleReport floorplan_rules;
     std::vector<ConnectorPlacement> connectors;
     std::vector<PlacerCandidateSummary> candidates;
     std::vector<PlacerBusCrossings> bus_airline_crossings;

@@ -166,6 +166,7 @@ struct PlacementKeepout {
     bool is_placement_rule_area = false;
     std::string placement_sheetname;
     std::vector<Vec2> outline_um;
+    std::vector<std::vector<Vec2>> cutouts_um;
     Box bbox_um;
 
     bool applies_to_side(PlacementSide side) const;

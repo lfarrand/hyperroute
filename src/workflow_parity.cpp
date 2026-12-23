@@ -198,6 +198,11 @@ double dist_point_to_filled_polygon(Vec2 p, const std::vector<Vec2>& poly) {
     return dist_point_to_polygon_boundary(p, poly);
 }
 
+double dist_point_to_zone(Vec2 p, const KiCadZone& zone) {
+    if (zone.cutouts_um.empty()) return dist_point_to_filled_polygon(p, zone.outline_um);
+    return dist_point_shape(p, zone.area());
+}
+
 double dist_point_to_box(Vec2 p, const Box& b) {
     if (b.empty()) return std::numeric_limits<double>::infinity();
     const double dx = (p.x < b.x0) ? (b.x0 - p.x) : (p.x > b.x1 ? (p.x - b.x1) : 0.0);
@@ -725,7 +730,7 @@ StitchingPlanResult plan_stitching_vias(
 
     auto inside_own_zone = [&](Vec2 p) -> bool {
         for (const KiCadZone* z : own_zones) {
-            if (point_in_polygon(p, z->outline_um)) return true;
+            if (z->contains(p)) return true;
         }
         return false;
     };
@@ -764,7 +769,7 @@ StitchingPlanResult plan_stitching_vias(
 
         // 3. Foreign zone clearance (>= 0.7 mm default).
         for (const KiCadZone* fz : foreign_zones) {
-            const double d = dist_point_to_filled_polygon(p, fz->outline_um) - via_r;
+            const double d = dist_point_to_zone(p, *fz) - via_r;
             if (d < cfg.foreign_zone_clearance_um - 1e-6) {
                 ++out.rejected_foreign_zone;
                 return false;
@@ -866,7 +871,7 @@ ForeignPourViaPierceReport audit_foreign_pour_via_piercing(
         for (const auto& z : pcb.zones) {
             if (z.is_keepout || z.outline_um.size() < 3) continue;
             if (z.net_name == via.net_name) continue;
-            if (!point_in_polygon(via.position_um, z.outline_um)) continue;
+            if (!z.contains(via.position_um)) continue;
             for (const std::string& zl : z.layers) {
                 if (!via.spans_layer(zl)) continue;
                 if (!seen_layer_net.emplace(zl, z.net_name).second) continue;
@@ -1140,7 +1145,7 @@ ImuSpacingReport audit_imu_spacing(
             }
             for (const auto& z : pcb.zones) {
                 if (z.is_keepout || z.net_name != hnet || z.outline_um.size() < 3) continue;
-                const double d = dist_point_to_filled_polygon(imu->position_um, z.outline_um);
+                const double d = dist_point_to_zone(imu->position_um, z);
                 if (d < best_d) {
                     best_d = d;
                     best_pos = z.outline_um.front();
@@ -1461,7 +1466,7 @@ PowerThinRunReport list_power_net_thin_runs(
                             break;
                         }
                     }
-                    if (layer_match && point_in_polygon(pads[pi]->position_um, zones[zi]->outline_um)) {
+                    if (layer_match && zones[zi]->contains(pads[pi]->position_um)) {
                         unite(pi, zone_off + zi);
                     }
                 }
@@ -1486,7 +1491,7 @@ PowerThinRunReport list_power_net_thin_runs(
                             break;
                         }
                     }
-                    if (layer_match && point_in_polygon(vias[vi]->position_um, zones[zi]->outline_um)) {
+                    if (layer_match && zones[zi]->contains(vias[vi]->position_um)) {
                         unite(via_off + vi, zone_off + zi);
                     }
                 }
@@ -1500,8 +1505,7 @@ PowerThinRunReport list_power_net_thin_runs(
                         zones[zi]->layers.end()) {
                         continue;
                     }
-                    if (point_in_polygon(seg.start_um, zones[zi]->outline_um) ||
-                        point_in_polygon(seg.end_um, zones[zi]->outline_um)) {
+                    if (zones[zi]->contains(seg.start_um) || zones[zi]->contains(seg.end_um)) {
                         unite(seg_off + i, zone_off + zi);
                     }
                 }
