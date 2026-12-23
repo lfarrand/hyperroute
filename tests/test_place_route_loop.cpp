@@ -2514,3 +2514,13 @@ TEST_CASE("PlaceRouteLoop: item 156 heat paths and thermal edits on +5V_PWR fixt
     CHECK(format_place_route_loop_json(stripped) == base_json);
     verify_all_nets_clean_and_connected(res1, opt1);
 }
+
+TEST_CASE("PlaceRouteLoop: the names of the unmet requirements are stable", "[item221]") {
+    CHECK(std::string(unmet_requirement_kind_name(UnmetRequirementKind::CopperCurrent)) == "copper_current");
+    CHECK(std::string(unmet_requirement_kind_name(UnmetRequirementKind::DrcViolation)) == "drc_violation");
+    CHECK(std::string(unmet_requirement_kind_name(UnmetRequirementKind::Floorplan)) == "floorplan");
+    CHECK(std::string(unmet_requirement_kind_name(UnmetRequirementKind::PartThermal)) == "part_thermal");
+    CHECK(std::string(unmet_requirement_kind_name(UnmetRequirementKind::PlacementLegality)) == "placement_legality");
+    CHECK(std::string(unmet_requirement_kind_name(UnmetRequirementKind::ThermalDcSolver)) == "thermal_dc_solver");
+    CHECK(std::string(unmet_requirement_kind_name(UnmetRequirementKind::UnroutedConnection)) == "unrouted_connection");
+}

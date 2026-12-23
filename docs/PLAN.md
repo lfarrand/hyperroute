@@ -1832,7 +1832,7 @@ item's work can be done on a cloud machine.
 | 218 | Merge the open pull requests in a fixed order | CI, PC, Lee | pull requests, bench records, docs |  | open |
 | 219 | Generate the plan's counts, order and graph from the item table | CI | tools, tests, docs |  | done 2026-12-22 |
 | 220 | Build with GCC 13 and GCC 14 at `-O3 -Werror` in CI | CI | dru_rules, diff_pair_inspector, escape_lanes, tests, CI |  | done 2026-12-22 |
-| 221 | Check all refusal and violation codes against the user guide | CI | tools/check_findings.py, input_referee, cross_format, fab_profile_audit, docs |  | open |
+| 221 | Check all refusal and violation codes against the user guide | CI | tools/check_findings.py, input_referee, cross_format, fab_profile_audit, docs |  | done 2026-12-22 |
 | 222 | Count open connections exactly when KiCad truncates its report | CI, VM | tools/kicad_roundtrip.py, tools/kicad_noswig.py, tools/connectivity_score.py, tests |  | done 2026-12-22 |
 | 223 | Correct two SWIG-free import differences and isolate the reader state | CI, VM | tools/kicad_noswig.py, tests/python |  | open |
 | 224 | Make the route-identity job a required check after 20 green runs | CI, Lee | CI, AGENTS.md | 144 | open |
@@ -2110,7 +2110,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 219 -->
     <!-- 220 -->
     <!-- 221 -->
-    - **221** Check all refusal and violation codes against the user guide.
     <!-- 222 -->
     <!-- 223 -->
     - **223** Correct two SWIG-free import differences and isolate the reader state.
@@ -2471,7 +2470,6 @@ flowchart LR
     %% 219
     %% 220
     %% 221
-    i221["221 Check all refusal and violation codes against the user guide"]
     %% 222
     %% 223
     i223["223 Correct two SWIG-free import differences and isolate the reader state"]
@@ -2879,7 +2877,6 @@ flowchart LR
   %% 285 follows 277
   i277 --> i285
   %% 288 follows 221
-  i221 --> i288
   %% 289 follows 133
   i133 --> i289
   %% 292 follows 123
@@ -13509,7 +13506,21 @@ No required check uses GCC 13 or GCC 14 at `-O3`.
 
 ### 221. Check all refusal and violation codes against the user guide
 
-**Status:** open
+**Status:** done 2026-12-22
+
+**Result.** [PR #412](https://github.com/lfarrand/hyperroute/pull/412) adds 73 rows to the [reference](USER_GUIDE.md#finding-and-refusal-codes). The table has 268 codes.
+- 24 `referee.*` codes, seven `ses.*` codes and four hole-to-copper codes.
+- Codes that this item did not name: five `vmin.*` codes, 22 differential pair and channel findings, seven
+  requirements of the place-and-route loop, three assembly findings and `GateLoopHazard`.
+
+Each of these families, except `GateLoopHazard`, has one function that returns the name. The report text did not change.
+`tools/check_findings.py` now reads `src` and `include`, and gives the file of each code that has no row.
+It finds a code in a name function, a code field, the `kind` of a finding or the first field of a record.
+It also finds each literal with the prefix of a known family.
+
+**Limits.** Families that had rows before this item keep their direct literals, for example `preflight.*` and
+the via span codes. The check reads these literals. A new family without a prefix, in a new type of expression,
+can still pass the check. The `reason` and `status` fields are explanations and have no rows.
 
 **Why.** `tools/check_findings.py` finds codes in known emitter patterns only.
 It does not read the `referee.*` codes of `src/input_referee.cpp`, the seven `ses.*` codes of `src/cross_format.cpp` or the four hole-to-copper profile codes.

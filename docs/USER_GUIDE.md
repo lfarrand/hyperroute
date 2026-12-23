@@ -1816,6 +1816,9 @@ Check the symbol and footprint against the component data sheet.
 Find the name from the report in the first column. Use the reported net, layer,
 location and limit to check the cause. After a change, refill the zones and run
 the audit and KiCad DRC again. Check connectivity before you remove copper.
+The table has the values of the `code`, `finding_code`, `rule_id`, `refusal_code`
+and `error_code` fields. It also has the `kind` or `class` of a finding. A `reason`
+or `status` field is an explanation and has no row.
 
 | Code | Meaning | What the check measures | Usual correction |
 | --- | --- | --- | --- |
@@ -2009,6 +2012,30 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `outline_changed` | A copper zone outline polygon changed. | Canonical outline polygon digest of the candidate zone against the reference zone. | Restore the original zone boundary points. |
 | `filled_area_drift` | The refilled copper area of a zone changed beyond tolerance on a layer. | Poured polygon copper area per layer against the reference fill area within the absolute and relative limits. | Refill the zones in KiCad and check for new tracks, vias or cutouts that block the pour. |
 | `pad_contact_drift` | The set of pads contacted by a filled copper zone changed on a layer. | Same-net copper pads touching the poured zone polygons on each layer within contact tolerance. | Refill the zones and remove copper obstacles that isolate the pad from the pour. |
+| `referee.copper_layer_count` | The copper layers differ from the reference board. | Names, order and number of the copper layers. | Use the layer stack of the reference board. |
+| `referee.component_missing` | A component of the reference board is absent. | Footprint references of the two boards. | Restore the footprint or select the correct reference board. |
+| `referee.component_extra` | The candidate board has a component that the reference board does not have. | Footprint references of the two boards. | Remove the footprint or select the correct reference board. |
+| `referee.duplicate_reference` | Two footprints on one board have the same reference. | Number of footprints for each reference. | Give each footprint its own reference. |
+| `referee.pad_missing` | A footprint has fewer pads with this number than the reference board. | Number of pads for each pad number. | Restore the footprint from the reference board. |
+| `referee.pad_extra` | A footprint has more pads with this number than the reference board. | Number of pads for each pad number. | Restore the footprint from the reference board. |
+| `referee.footprint_mirrored` | A footprint is a mirror image of the original. | Fit of the pads or the courtyard to a rotation and a move, with and without a reflection. | Restore the footprint. Use the KiCad flip command to change its side. |
+| `referee.pad_pose_mismatch` | The pads moved in relation to each other. | Largest pad error after the best rotation and move, with a limit of 2 µm. | Restore the pad positions of the footprint. |
+| `referee.pad_shape` | A pad has a different shape. | KiCad pad shape. | Restore the pad shape. |
+| `referee.pad_size` | A pad has a different size or orientation. | Pad width, height and angle, with a limit of 2 µm for each dimension. | Restore the pad size and angle. |
+| `referee.pad_corner_radius` | The corners of a pad changed. | Corner ratio, corner radius and chamfer ratio. | Restore the corner settings of the pad. |
+| `referee.pad_drill` | The hole of a pad changed. | Drill shape, size, angle and offset. | Restore the drill settings of the pad. |
+| `referee.pad_plating` | The type of a pad changed. | KiCad pad type: surface mount, plated hole, non-plated hole or connector. | Restore the pad type. |
+| `referee.pad_layers` | A pad is on different copper layers. | Copper layers of the pad, with a permitted side change included. | Restore the copper layers of the pad. |
+| `referee.courtyard_deleted` | A footprint has no courtyard on a side that had one. | Courtyard polygons on the front and the back. | Restore the courtyard. |
+| `referee.courtyard_shrunk` | A courtyard does not cover its original area. | Courtyard area and the largest distance outside the new courtyard. | Restore the courtyard. |
+| `referee.courtyard_overlap` | The courtyards of two components overlap on the candidate board. | Overlap area on each side. Contact without overlap is permitted. | Move one of the components. |
+| `referee.locked_part_moved` | A locked or fixed component moved. | Position change with a limit of 10 µm, angle change with a limit of 0.05°, and board side. | Put the component back, or unlock it on the reference board. |
+| `referee.assembly_side_violation` | A component is on the back, but its assembly is permitted on the front only. | Board side against the assembly side property. | Move the component to the front or correct the property. |
+| `referee.outline_changed` | The outer edge of the board changed or is not closed. | Difference in area and the largest edge distance on `Edge.Cuts`. | Restore the board outline. |
+| `referee.cutout_changed` | A board cutout changed. | Difference in area and the largest edge distance of the cutouts. | Restore the cutout. |
+| `referee.net_partition_changed` | The pads are not on the same nets as before. | Groups of connected pads and the pads without a net, after the permitted ECO swaps. | Restore the nets, or give the ECO file of the permitted swap with `--eco-in`. |
+| `referee.eco_invalid` | The ECO file does not agree with the reference board. | Component and pad names, old nets, duplicate entries and net balance. | Make the ECO file again from the reference board. |
+| `referee.zone_semantic_drift` | A copper zone changed. | Layers, priority, pad connection, settings, outline and filled copper. The `kind` field gives the specific change. | Find the `kind` in this table and restore that property. |
 | `below_min_pth_annular_ring` | A component plated through-hole annular ring is below the fabrication profile limit. | Radial copper width around the finished drill against the profile minimum. | Enlarge the pad diameter or reduce the finished drill diameter. |
 | `below_min_via_drill` | A via finished drill diameter is below the fabrication profile hard minimum. | Finished via drill diameter against the profile hard minimum. | Increase the via drill diameter or select a tighter fabrication capability profile. |
 | `below_min_via_pad` | A via copper pad diameter is below the fabrication profile hard minimum. | Outer via pad diameter against the profile hard minimum. | Increase the via pad diameter or select a tighter fabrication capability profile. |
@@ -2018,6 +2045,10 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `pth_to_hole` | A component plated through-hole wall is too close to an adjacent drill hole wall. | Wall-to-wall distance between the component PTH drill and the neighbouring hole against the profile minimum. | Increase the hole-to-hole spacing between the component pin and the nearby drill. |
 | `small_via_surcharge` | A via uses a small drill or pad tier that triggers a fabricator process surcharge rather than a hard failure. | Via drill and pad diameter against the dated profile surcharge threshold. | Enlarge the via drill and pad to standard dimensions, or accept the process surcharge. |
 | `via_to_via` | Two via drill walls are closer than the fabrication profile minimum via-to-via clearance. | Wall-to-wall distance between the two via drills against the profile minimum. | Increase the centre-to-centre spacing between the two vias. |
+| `pth_to_copper_outer` | Copper on an outer layer is too close to a component plated through-hole. | Distance from the hole wall to copper of a different net against the profile minimum. | Move the copper away from the hole. Then refill the zones. |
+| `pth_to_copper_inner` | Copper on an inner layer is too close to a component plated through-hole. | Distance from the hole wall to copper of a different net against the profile minimum. | Increase the zone clearance or move the track. Then refill the zones. |
+| `npth_to_copper` | Copper is too close to a non-plated hole. | Distance from the hole wall to all copper on each layer against the profile minimum. | Increase the clearance around the hole. Then refill the zones. |
+| `via_to_copper` | Copper is too close to the drill of a via. | Distance from the via hole wall to copper of a different net against the profile minimum. | Move the via or the copper, or decrease the drill diameter if the profile permits it. |
 | `placement.utilization_warn` | Courtyard area on one board side reached the warning limit. | Sum of part courtyard areas divided by net board area on each side against 62%. | Move parts to the opposite side, use smaller packages or enlarge the board. |
 | `placement.utilization_refuse` | Courtyard area on one board side reached the refusal limit or the board area is invalid. | Sum of part courtyard areas divided by net board area on each side against 95%. | Reduce part area, split parts across sides, enlarge the board or correct the outline. |
 | `placement.part_rule_violation` | A part violates a per-part floorplan rule. | Position against `fixed_point`, edge margin against `board_edge`, or pin distance against `attach_to_pin` and `max_distance_mm`. | Move the part to satisfy the rule or adjust the floorplan limit. |
@@ -2041,15 +2072,57 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `split_pour_bridge` | A thin series power track bridges two separate same-net copper pour islands under load. | Bridge track width against half of the smaller pour span, IPC-2152 ampacity and series voltage drop across the split pours. | Merge the split pours, widen the bridge pour or add parallel stitching vias across a lower-resistance layer. |
 | `series_track_neck` | A series power-delivery track outside a pour exceeds its ampacity limit or drops excessive voltage. | Solved track current against IPC-2152 ampacity and track voltage drop against `25 mV` or `2%` of `v_source_min`. | Widen the series power track, shorten the run or replace the neck with a copper pour. |
 | `pour_constriction` | A single copper pour narrows internally below the IPC-2152 width needed for the total load current. | Min-cut equivalent copper neck width across the pour between source and load pads against the required IPC-2152 width. | Widen the pinched pour corridor or move clearances and cutouts that narrow the pour. |
+| `ses.inspection_only` | The input has data for inspection only. | Facts that routing must have against the supplied facts. | Supply the missing data in the supplement file. |
+| `ses.stale_supplement` | The supplement does not agree with the input files. | SHA-256 digest of each file against the digest in the supplement. | Make the supplement again from the current files. |
+| `ses.unsupported_constraint` | The design uses a rule that the router cannot obey. | Enabled constraints against the supported rule types. | Remove the constraint or change it to a supported rule. |
+| `ses.lossy_mapping` | A session file cannot identify each layer, net and pad correctly. | Supplied facts, layers, resolution, unresolved pins and duplicate names. | Correct the pins or names that the reason gives. |
+| `ses.invalid_identifier` | A layer, net or via padstack name is empty or contains a quotation mark, or a via diameter is not valid. | Each name that the session must contain, and the via diameter. | Change the name or correct the padstack in the source design. |
+| `ses.unsupported_via` | A session file cannot contain this via. | Padstack index and backdrill layers. | Use a defined via without a backdrill. |
+| `ses.parse_error` | The program could not read the session that it wrote. | Result of the second read of the session text. | Keep the input and the reason, and report a program error. |
+| `vmin.pin_undervoltage` | The voltage at a power pin is below its minimum. | Lowest source voltage less the supply drop and the return drop, against the pin minimum. | Decrease the resistance of the supply and return paths. |
+| `vmin.kelvin_sense_resistance` | A Kelvin sense connection has too much resistance. | Copper resistance between the reference pad and the sense pin against the limit. | Make the sense trace shorter or wider. |
+| `vmin.power_track_ampacity` | A power track carries too much current. | Track current against the IPC-2152 limit. | Make the track wider, add parallel copper or decrease the current. |
+| `vmin.series_pour_neck` | A narrow length of copper carries the current of a power pour. | Neck width, current and voltage drop against the adjacent pours or the necessary width. | Make the neck wider or join the pours with more copper. |
+| `vmin.via_cluster_ampacity` | A group of parallel vias carries too much current. | Total current and largest via current against the group limit and the single via limit. | Add parallel vias or increase the drill diameter. |
+| `open_leg` | One net of a differential pair has no complete path. | Copper connection from the source pad to the load pad. | Complete the connection of the named net. |
+| `polarity_crossing` | The two nets of a pair cross on one layer. | Intersection of the P and N centre lines. | Route the nets again without the crossing. |
+| `length_skew_exceeded` | The length difference of a pair exceeds its budget. | P length less N length against the limit in mm. | Tune the shorter net near the source of the difference. |
+| `delay_skew_exceeded` | The delay difference of a pair exceeds its budget. | P delay less N delay against the limit in ps. | Tune the faster net and check the stackup data. |
+| `uncoupled_run_exceeded` | One net of a pair runs too far without the other net. | Length of the uncoupled run against the limit. | Move the two nets together again. |
+| `impedance_out_of_band` | Part of a pair is outside the target impedance range. | Calculated differential impedance against the lower and upper limits. | Correct the track width, the pair gap or the stackup data. |
+| `reference_copper_gap` | A pair crosses an area without reference copper. | Length of the gap in the filled reference copper below or above the track. | Fill the gap or move the pair. |
+| `split_reference_plane` | A pair crosses a split between two reference zones. | Reference zones at the two sides of the crossing. | Route on one continuous reference zone. |
+| `missing_return_via` | A layer change of a pair has no adjacent return via. | Distance from the signal via to a via that connects the reference layers. | Add a return via near the layer change. |
+| `unpermitted_via_transition` | A pair changes between layers that its rules do not permit. | Layers of the via against the permitted transitions. | Use a permitted pair of layers. |
+| `channel_open_leg` | One part of a differential channel is not complete. | Copper connection of each leg of the channel. | Complete the connection of the named leg. |
+| `channel_length_skew_exceeded` | The length difference of the full channel exceeds its budget. | Sum of the signed track length differences against the limit in mm. | Tune the shorter net. |
+| `channel_barrel_skew_exceeded` | The length difference of the channel exceeds its budget when the via barrels are included. | Sum of the signed track and via barrel length differences against the limit in mm. | Use the same via layers for P and N, or tune the shorter net. |
+| `channel_delay_skew_exceeded` | The delay difference of the full channel exceeds its budget. | Sum of the signed delay differences against the limit in ps. | Tune the faster net and supply the package delays. |
+| `channel_via_asymmetry` | The two nets of a channel have different numbers of vias. | P via count less N via count against the permitted difference. | Use the same number of vias on each net. |
+| `channel_polarity_inversion` | P and N change places in a channel. | Net and pin identity at each leg and component. | Correct the pin connections, or permit the inversion in the channel file. |
+| `channel_esd_pad_disconnected` | An ESD or test pad has no connection to its channel net. | Copper connection from the pad to the main path. | Connect the pad. |
+| `channel_esd_stub_exceeded` | The branch to an ESD pad or test pad, or a dangling branch, is too long. | Branch length against `max_stub_mm`. | Route the net through the pad or remove the branch. |
+| `channel_reference_plane_gap` | A channel crosses an area without reference copper. | Length of the gap in the filled reference copper. | Refill the zones, fill the gap or move the channel. |
+| `channel_split_reference_plane` | A channel crosses a split between two reference zones. | Reference zones at the two sides of the crossing. | Route on one continuous reference zone. |
+| `uncompensated_uncoupled_launch` | The two nets run apart at a component without a width correction. | Length of the uncoupled run against its limit, and its impedance or width. | Make the run shorter or use the recommended width. |
+| `unmodeled_package_delay` | The channel has no package delay for a component. This is information and not a failure. | Package delay values for the P and N pins. | Supply the package delays from the component data. |
+| `GateLoopHazard` | A gate drive path and its return path do not obey the loop limits. | Loop area, separation, layers and distance to the return vias. | Route the return next to the gate path and add return vias at the two ends. |
+| `solder-heat-near` | A small surface mount part is too close to a pad with a large thermal mass. | Distance between the pad edges against the limit. | Move the small part away from the large pad. |
+| `hole-covered` | A module covers a mounting hole. This is an assembly note and not a failure. | Module courtyard or body against the hole and its margin. | Install the screw before the module, or move the module. |
+| `hole-head-clear` | Copper or a via is in the area of a screw head. | Distance from the hole centre to the edge of the copper against the screw head clearance. | Move the copper or the via, or use a smaller screw head. |
+| `floorplan` | The parts of a floorplan block cannot obey its constraints. | Result of the floorplan check before the first round. | Correct the block that the report names. |
+| `placement_legality` | The placement violates a rule. | Placement checks of the placer and of the KiCad board. | Correct the part or the constraint that the detail gives. |
+| `unrouted_connection` | One or more connections are open after the last round. | Number of open connections. | Examine the open connections, then change the placement or permit more rounds. |
+| `drc_violation` | The routed copper violates a clearance rule. | Number of violations from the exact clearance check. | Find the violations with KiCad DRC and correct the copper or the rule. |
+| `copper_current` | The copper of a net cannot carry its design current. | Smallest current limit against the design current, or temperature rise against the limit. | Make the copper wider or add parallel vias. |
+| `part_thermal` | The simulated temperature of a part exceeds its limit. | Part temperature against the derated limit. | Add copper or cooling, or move the part away from heat sources. |
+| `thermal_dc_solver` | The thermal and current calculation did not finish. | Result of the solver. | Correct the input data that the detail gives. |
 
 Some reports give a message without a code. For `impedance_deviations`,
 compare the calculated impedance with the target and tolerance. Check the
 stackup and track dimensions. For `return_via_findings`, check the reference
 nets on both sides of the transition. If they match, check the distance to
-a via that connects both planes. Do not join different nets. Hole-wall-to-copper
-profile findings (`pth_to_copper_outer`, `pth_to_copper_inner`, `npth_to_copper`
-and `via_to_copper`) report the hole wall distance to nearby copper against the
-selected `--fab-profile` limits.
+a via that connects both planes. Do not join different nets.
 
 ## Checking a result yourself
 

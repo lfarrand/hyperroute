@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 325.
 
-- Done: 189.
+- Done: 190.
 
-- Not done: 136.
+- Not done: 135.
 
 - In progress: 22.
 
-- Open: 114.
+- Open: 113.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**22 December 2026.** Item 221 is `done 2026-12-22`. [PR #412](https://github.com/lfarrand/hyperroute/pull/412) adds 73 rows to the [code reference](docs/USER_GUIDE.md#finding-and-refusal-codes), which now has 295 codes across the merged repository.
+The new rows include the `referee.*`, `ses.*` and `vmin.*` codes, the hole-to-copper codes and the differential pair findings.
+`tools/check_findings.py` now also reads `include` and gives the file of each code that has no row. The report text and default routing did not change.
 
 **22 December 2026.** Item 281 is `done 2026-12-22`. [PR #422](https://github.com/lfarrand/hyperroute/pull/422) adds `tools/reduce_case.py`.
 The tool reduces a failing board to a small case with generated names, while the same connection stays open for the same cause.
@@ -1141,7 +1145,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 219 -->
     <!-- 220 -->
     <!-- 221 -->
-    - **221** Check all refusal and violation codes against the user guide.
     <!-- 222 -->
     <!-- 223 -->
     - **223** Correct two SWIG-free import differences and isolate the reader state.

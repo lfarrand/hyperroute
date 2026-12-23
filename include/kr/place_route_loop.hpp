@@ -170,9 +170,20 @@ struct PlaceRouteLoopPartThermalCheck {
     bool simulated = true;
 };
 
+enum class UnmetRequirementKind {
+    CopperCurrent,
+    DrcViolation,
+    Floorplan,
+    PartThermal,
+    PlacementLegality,
+    ThermalDcSolver,
+    UnroutedConnection,
+};
+
+const char* unmet_requirement_kind_name(UnmetRequirementKind kind);
+
 struct PlaceRouteLoopUnmetRequirement {
-    std::string kind;    // "placement_legality", "drc_violation", "unrouted_connection",
-                         // "copper_current", "part_thermal", "floorplan"
+    std::string kind;    // from unmet_requirement_kind_name()
     std::string target;  // part reference, net name, or board scope
     std::string detail;
     double actual_value = 0.0;
