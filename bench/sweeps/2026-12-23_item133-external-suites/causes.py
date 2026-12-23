@@ -3,6 +3,9 @@
 Run with the KiCad Python: python3 -I causes.py SCRATCH PROBE OUTPUT.csv
 SCRATCH is the folder of one tools/external_bench.py run. PROBE is the built item 127 probe.cpp.
 The cause comes from tools/gap_report.py. The access comes from the probe. No board is routed.
+The group keeps each known cause. It splits "indeterminate" with facts from the run record and the board:
+"pour net" (the harness gave the net to its pour with --skip-net) and "no reference" (the DSN omits
+the pads of a footprint without a reference).
 """
 from collections import Counter
 import csv
@@ -16,7 +19,7 @@ sys.path[:0] = [str(HERE.parent / "2026-12-19_item127-pad-access"), str(HERE.par
 import replay  # noqa: E402
 import kicad_roundtrip as rt  # noqa: E402
 
-FIELDS = "board net cause how match pads access evidence blockers note".split()
+FIELDS = "board net group cause how match pads kind access evidence blockers note".split()
 KINDS = {"no terminal": "no terminal", "static": "static"}
 
 
@@ -48,13 +51,26 @@ def probe(exe, folder, route, why):
         return hits, failed
 
 
+def group(connection, pour_nets):
+    if connection["cause"] != "indeterminate":
+        return connection["cause"]
+    if connection.get("net") in pour_nets:
+        return "pour net"
+    # KiCad writes "PTH pad 1 [net] of U1". The text stops after "of " if there is no reference.
+    if any(e["description"].endswith("] of ") for e in connection.get("endpoints", [])):
+        return "no reference"
+    return "indeterminate"
+
+
 def connections(exe, work, row):
     """One output row for each open connection. A board without a result gets one row with its reason."""
     folder = work / row["artifact_dir"]
     route = folder / "route"
     if "error" in row or not (route / "board.gaps.json").is_file():
-        return [dict(board=row["id"], cause="limit" if row.get("timed_out") else "no result",
-                     note=row.get("error", "no gap report"))]
+        reason = "limit" if row.get("timed_out") else "no result"
+        return [dict(board=row["id"], group=reason, cause=reason, note=row.get("error", "no gap report"))]
+    options = load(route / "board.run.json")["router_options"]
+    pour_nets = {rt.plain_net_name(n) for o, n in zip(options, options[1:]) if o == "--skip-net"}
     gaps = load(route / "board.gaps.json")
     report = route / "board.route.json"
     why = pad_reasons(load(report)) if report.is_file() else {}
@@ -67,15 +83,17 @@ def connections(exe, work, row):
         found = [gaps["explanations"][i] for i in indices]
         keys = [(e["net"], e["pad"]) for e in found]
         out.append(dict(
-            board=row["id"], net=c.get("net", ""), cause=c["cause"], how=c["how"], match=c["match"],
+            board=row["id"], net=c.get("net", ""), group=group(c, pour_nets), cause=c["cause"], how=c["how"], match=c["match"],
             pads="|".join(pad for _, pad in keys),
+            kind="|".join(sorted({e["kind"] for e in found if e.get("kind")})),
             access="|".join(hits[k]["access"] if k in hits else "not checked" for k in keys),
             evidence="|".join(hits[k]["evidence"] if k in hits else "" for k in keys),
             blockers="|".join(sorted({rt.plain_net_name(b["net"]) for e in found for b in e.get("blockers") or []})),
             note="; ".join(failed[k] for k in keys if k in failed)))
     if len(out) != row["hyperroute"]["unconnected"]:
-        out.append(dict(board=row["id"], cause="count differs",
-                        note=f"{len(out)} rows, KiCad counts {row['hyperroute']['unconnected']}"))
+        out.append(dict(board=row["id"], group="count differs", cause="count differs",
+                        note=f"{len(out)} rows, the score has {row['hyperroute']['unconnected']}; "
+                             f"{gaps['excluded_connections']} excluded for off-board pads"))
     return out
 
 
@@ -88,7 +106,7 @@ def main(work, exe, output):
         writer = csv.DictWriter(stream, fieldnames=FIELDS, restval="", lineterminator="\n")
         writer.writeheader()
         writer.writerows(out)
-    print(json.dumps({"boards": len(open_rows), "rows": len(out), "causes": Counter(r["cause"] for r in out),
+    print(json.dumps({"boards": len(open_rows), "rows": len(out), "groups": Counter(r["group"] for r in out),
                       "access": Counter(a for r in out for a in r.get("access", "").split("|") if a)}))
 
 
