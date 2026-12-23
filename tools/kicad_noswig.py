@@ -34,6 +34,7 @@ DRC_UNCONNECTED_CAP = 499
 TMP_KEEPOUT = "kr_tmp_keepout"
 OFF_BOARD_ARC_NM = 100
 GRAPHIC_ARC_NM = 5000
+DEFAULT_LINE_NM = 100_000  # KiCad draws an unfilled shape of width 0 with a 0.1 mm line
 _CONNECT_TOL_NM = 2000  # 2 um geometric touch tolerance for fallback connectivity
 _CHAIN_TOL_NM = 10000   # 10 um endpoint tolerance when chaining Edge.Cuts segments
 # KiCad 10's values for a board whose project does not give them (measured with 10.0.9).
@@ -580,11 +581,13 @@ def _stroke_width_nm(node):
 
 
 def _is_filled(node):
+    """True if KiCad fills this shape. Without a `fill` value KiCad fills a polygon, and a rectangle or a circle
+    that has no outline width. The outline of a hatched shape is filled for the copper area."""
     fill = node.find("fill")
     if fill is None:
-        return False
+        return node.head.endswith("_poly") or node.head.endswith(("_rect", "_circle")) and _stroke_width_nm(node) <= 0
     val = fill.atom(1, "")
-    if val in ("solid", "yes"):
+    if val in ("solid", "yes", "hatch", "reverse_hatch", "cross_hatch"):
         return True
     t = fill.find("type")
     if t is not None and t.atom(1, "") in ("solid", "yes"):
@@ -827,12 +830,23 @@ def _graphic_to_polygons_nm(node, fx=0, fy=0, frot=0.0, error_nm=GRAPHIC_ARC_NM)
         rx, ry = kicad_rotate(x_nm, y_nm, frot)
         return (int(round(fx + rx)), int(round(fy + ry)))
 
+    filled = _is_filled(node)
     sw = _stroke_width_nm(node)
+    if sw <= 0:
+        sw = 0 if filled else DEFAULT_LINE_NM
     half_sw = sw / 2.0
+
+    def with_outline(corners):
+        """The filled area, if any, and one capsule for each edge of the outline."""
+        polys = [corners] if filled else []
+        if sw:
+            polys += [_capsule_polygon_nm(a, b, half_sw, error_nm) for a, b in zip(corners, corners[1:] + corners[:1])
+                      if a != b]
+        return polys
 
     if tag in ("gr_poly", "fp_poly"):
         pts = [to_world(x, y) for x, y in _parse_pts_nm(node.find("pts"))]
-        return [pts] if len(pts) >= 3 else []
+        return with_outline(pts) if len(pts) >= 3 else []
 
     if tag in ("gr_rect", "fp_rect"):
         s, e = node.find("start"), node.find("end")
@@ -840,16 +854,7 @@ def _graphic_to_polygons_nm(node, fx=0, fy=0, frot=0.0, error_nm=GRAPHIC_ARC_NM)
             return []
         x0, y0 = _mm_to_nm(s.num(1)), _mm_to_nm(s.num(2))
         x1, y1 = _mm_to_nm(e.num(1)), _mm_to_nm(e.num(2))
-        if _is_filled(node) or sw <= 0:
-            corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
-            return [[to_world(x, y) for x, y in corners]]
-        corners = [to_world(x, y) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))]
-        polys = []
-        for i in range(4):
-            c = _capsule_polygon_nm(corners[i], corners[(i + 1) % 4], half_sw, error_nm)
-            if c:
-                polys.append(c)
-        return polys
+        return with_outline([to_world(x, y) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))])
 
     if tag in ("gr_line", "fp_line"):
         s, e = node.find("start"), node.find("end")
@@ -857,8 +862,7 @@ def _graphic_to_polygons_nm(node, fx=0, fy=0, frot=0.0, error_nm=GRAPHIC_ARC_NM)
             return []
         a = to_world(_mm_to_nm(s.num(1)), _mm_to_nm(s.num(2)))
         b = to_world(_mm_to_nm(e.num(1)), _mm_to_nm(e.num(2)))
-        r = half_sw if half_sw > 0 else 5000.0
-        c = _capsule_polygon_nm(a, b, r, error_nm)
+        c = _capsule_polygon_nm(a, b, half_sw, error_nm)
         return [c] if c else []
 
     if tag in ("gr_arc", "fp_arc"):
@@ -869,10 +873,9 @@ def _graphic_to_polygons_nm(node, fx=0, fy=0, frot=0.0, error_nm=GRAPHIC_ARC_NM)
         mid = to_world(_mm_to_nm(m.num(1)), _mm_to_nm(m.num(2)))
         b = to_world(_mm_to_nm(e.num(1)), _mm_to_nm(e.num(2)))
         pts = _arc_points_nm(a, mid, b, error_nm)
-        r = half_sw if half_sw > 0 else 5000.0
         polys = []
         for p0, p1 in zip(pts, pts[1:]):
-            c = _capsule_polygon_nm(p0, p1, r, error_nm)
+            c = _capsule_polygon_nm(p0, p1, half_sw, error_nm)
             if c:
                 polys.append(c)
         return polys
@@ -884,7 +887,7 @@ def _graphic_to_polygons_nm(node, fx=0, fy=0, frot=0.0, error_nm=GRAPHIC_ARC_NM)
         cw = to_world(_mm_to_nm(c.num(1)), _mm_to_nm(c.num(2)))
         ew = to_world(_mm_to_nm(e.num(1)), _mm_to_nm(e.num(2)))
         rad = math.hypot(ew[0] - cw[0], ew[1] - cw[1])
-        if _is_filled(node) or sw <= 0:
+        if filled:
             poly = _circle_polygon_nm(cw[0], cw[1], rad + half_sw, error_nm, outside=True)
             return [poly] if poly else []
         # Stroked hollow circle: approximate with ring of capsules so interior stays open

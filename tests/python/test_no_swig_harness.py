@@ -935,6 +935,43 @@ class KeepoutsAndDefaults(unittest.TestCase):
             self.assertEqual(sorted(t["layer"] for t in board["tracks"]), ["B.Cu", "F.Cu", "In1.Cu"])
 
 
+def graphic_shapes():
+    """Copper shapes with each fill, with and without an outline width: (file text, x0, x1 of the copper in mm, and
+    whether the centre is copper). KiCad draws an unfilled shape of width 0 with a 0.1 mm line."""
+    geometry = {"poly": "(pts (xy 10 10) (xy 20 10) (xy 20 15) (xy 10 15))", "rect": "(start 10 10) (end 20 15)",
+                "circle": "(center 15 12.5) (end 20 12.5)", "line": "(start 10 12) (end 20 12)",
+                "arc": "(start 10 12) (mid 15 7) (end 20 12)"}
+    for shape, points in geometry.items():
+        for fill in (None,) if shape in ("line", "arc") else ("yes", "no", "hatch", None):
+            for width in (0.2, 0):
+                filled = fill in ("yes", "hatch") or fill is None and (
+                    shape == "poly" or shape in ("rect", "circle") and not width)
+                grow = (width or (0 if filled else 0.1)) / 2
+                text = "(gr_%s %s (stroke (width %s) (type solid))%s (layer \"F.Cu\"))" % (
+                    shape, points, width, " (fill %s)" % fill if fill else "")
+                yield text, 10 - grow, 20 + grow, filled
+
+
+class GraphicOutlines(unittest.TestCase):
+    """Plan item 223: copper graphics include their outline width, as in KiCad."""
+
+    def test_fill_and_outline_width(self):
+        for text, x0, x1, filled in graphic_shapes():
+            with self.subTest(text):
+                polys = ns._graphic_to_polygons_nm(ns.parse_sexpr(text)[0])
+                box = ns._bbox_of_polys(polys)
+                self.assertAlmostEqual(box[0] / 1e6, x0, delta=0.006)
+                self.assertAlmostEqual(box[2] / 1e6, x1, delta=0.006)
+                self.assertEqual(any(ns._point_in_ring((15e6, 12.5e6), p) for p in polys), filled)
+
+    def test_turned_footprint_polygon(self):
+        node = ns.parse_sexpr("(fp_poly (pts (xy 0 0) (xy 4 0) (xy 4 1) (xy 0 1)) (stroke (width 0.11) (type solid))"
+                              " (fill yes) (layer \"F.Cu\"))")[0]
+        box = ns._bbox_of_polys(ns._graphic_to_polygons_nm(node, 10_000_000, 20_000_000, 90.0))
+        for got, want in zip(box, (9.945, 15.945, 11.055, 20.055)):
+            self.assertAlmostEqual(got / 1e6, want, delta=0.006)
+
+
 class ReaderIsolation(unittest.TestCase):
     """Plan item 223: a caller's choice of reader does not reach another caller."""
 
@@ -1046,6 +1083,29 @@ class LiveSwigParity(unittest.TestCase):
                            "net_settings": {"classes": [{"name": "HV", "clearance": 1.0, "priority": 0}, default],
                                             "netclass_patterns": [{"netclass": "HV", "pattern": "A"}]}}, f)
             self.check_board(board, 8 * 4 + 3, 16)
+
+    def test_graphic_outlines(self):
+        script = ("import json, sys, pcbnew\n"
+                  "for path in sys.argv[1:]:\n"
+                  "    item = list(pcbnew.LoadBoard(path).GetDrawings())[0]\n"
+                  "    s = pcbnew.SHAPE_POLY_SET()\n"
+                  "    item.TransformShapeToPolygon(s, pcbnew.F_Cu, 0, 5000, pcbnew.ERROR_OUTSIDE)\n"
+                  "    b = s.BBox()\n"
+                  "    print(json.dumps([b.GetLeft() / 1e6, b.GetRight() / 1e6,"
+                  " s.Contains(pcbnew.VECTOR2I(15000000, 12500000))]))\n")
+        shapes = list(graphic_shapes())
+        with tempfile.TemporaryDirectory() as tmp:
+            paths = [os.path.join(tmp, "%d.kicad_pcb" % i) for i in range(len(shapes))]
+            for path, shape in zip(paths, shapes):
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write("(kicad_pcb (version 20260206) (generator \"pcbnew\") (general (thickness 1.6)) (layers"
+                            " (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user)) %s)" % shape[0])
+            lines = self.swig(["-c", script] + paths).strip().splitlines()[-len(shapes):]
+        for (text, x0, x1, filled), line in zip(shapes, lines):
+            left, right, centre = json.loads(line)
+            self.assertAlmostEqual(left, x0, delta=0.006, msg=text)
+            self.assertAlmostEqual(right, x1, delta=0.006, msg=text)
+            self.assertEqual(centre, filled, text)
 
     def test_rp2350_fpga_eensy(self):
         self.check_board(os.path.join(ROOT, "bench", "corpus", "krt", "rp2350_fpga_eensy_prePlane.kicad_pcb"), 31, 475)
