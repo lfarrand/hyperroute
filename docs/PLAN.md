@@ -1974,7 +1974,7 @@ item's work can be done on a cloud machine.
 | 325 | Check the zone fills before a DC result | CI, PC | dc_cases, USER_GUIDE, tests |  | open |
 | 326 | Read the cutouts of a KiCad zone | CI, PC | src/kicad_pcb.cpp, src/dru_rules.cpp, tools/kicad_noswig.py, tests |  | open |
 | 327 | Use the KiCad default for via tenting in the SWIG-free path | CI | tools/kicad_noswig.py, tests | 267 | open |
-| 328 | Place each decoupling capacitor at its supply pin | CI, PC | region_infer, placer, place_route_loop, placement_eval, CLI, tests | 46, 47, 178 | open |
+| 328 | Place each decoupling capacitor at its supply pin | CI, PC | region_infer, placer, place_route_loop, placement_eval, CLI, tests | 46, 47, 178 | done 2026-12-23 |
 | 329 | Compare track width, spacing, via ring and edge distance with the fabrication profile | CI | fab_profile_audit, board_audit, CLI, tests | 190 | open |
 | 330 | Correct the JLCPCB profile values and use the profile that the report names | CI | copperhead_parity, fab_profile_audit, CLI, audit_report, tests | 190 | open |
 | 331 | Select the fabrication limits from copper weight, mask color and margin level | CI | fab_profile_audit, dru_rules, kicad_pcb, CLI, tests | 263, 329, 330 | open |
@@ -2397,9 +2397,8 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 327 -->
     - **327** Use the KiCad default for via tenting in the SWIG-free path (follows 267).
 
-32. **Wave 32.** Phase AS, decoupling capacitors at the supply pin.
+32. **Wave 32.** Phase AS, decoupling capacitors at the supply pin. No open items.
     <!-- 328 -->
-    - **328** Place each decoupling capacitor at its supply pin.
 
 33. **Wave 33.** Phase AT, checks and placement rules from design advice.
     <!-- 329 -->
@@ -2779,7 +2778,6 @@ flowchart LR
     %% 325
     i325["325 Check the zone fills before a DC result"]
     %% 328
-    i328["328 Place each decoupling capacitor at its supply pin"]
     %% 332
     i332["332 Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option"]
     %% 335
@@ -3058,7 +3056,6 @@ flowchart LR
   %% 334 follows 268
   i268 --> i334
   %% 336 follows 328
-  i328 --> i336
   %% 338 follows 142
   %% 339 follows 338
   i338 --> i339
@@ -3066,7 +3063,6 @@ flowchart LR
   %% 342 follows 204
   %% 343 follows 205
   %% 343 follows 328
-  i328 --> i343
   %% 343 follows 342
   i342 --> i343
   %% 344 follows 203
@@ -15892,7 +15888,12 @@ A question from Lee on 23 December 2026 showed that an inferred placement rule h
 
 ### 328. Place each decoupling capacitor at its supply pin
 
-**Status:** open
+**Status:** done 2026-12-23
+
+**Done (2026-12-23).** `--place-decoupling on` gives each decoupling capacitor one supply pin and places it there. The kill criterion applies, so the option is off by default.
+On the USB-C board, each 3.3 V capacitor is inside its limit with three seeds. On the [eight demo boards](../bench/sweeps/2026-12-23_item328-decoupling-placement/README.md), most decoupling distances are smaller.
+After the one weight correction, `interf_u`, `StickHub`, `kit-dev-coldfire-xilinx_5213` and `video` still lose connections in one or more trials.
+With the rule off, the placement and the routing are byte-identical to the base commit in the cases that we compared.
 
 **Why.** Item 47 asked for "a decoupling capacitor near the pin it serves, with a largest distance".
 `src/region_infer.cpp` makes a `RegionDecouplingRule` for each capacitor, but only the JSON report reads it. The placer does not.

@@ -6,17 +6,20 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 352.
 
-- Done: 203.
+- Done: 204.
 
-- Not done: 149.
+- Not done: 148.
 
 - In progress: 20.
 
-- Open: 129.
+- Open: 128.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**23 December 2026.** Item 328 is `done 2026-12-23`. The new option `--place-decoupling on` places each decoupling capacitor at one supply pin and reports the pin, the distance and the limit.
+The option is off by default. On the [eight demo boards](bench/sweeps/2026-12-23_item328-decoupling-placement/README.md) it reduces most decoupling distances, but four boards lose connections in one or more trials.
 
 **23 December 2026.** A review of [design guides and designer advice](docs/research/pcb-design-advice-2026-12-23/NOTES.md) adds items 329 to 351 (Phase AT, waves 33 and 34).
 They cover fabrication limits, floorplan rules, placement at the pins, parallel runs and part ratings. Item 352 corrects a stop of `--place` on boards with a shared reference. No route or benchmark changed.
@@ -1423,9 +1426,8 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 327 -->
     - **327** Use the KiCad default for via tenting in the SWIG-free path (follows 267).
 
-32. **Wave 32.** Phase AS, decoupling capacitors at the supply pin.
+32. **Wave 32.** Phase AS, decoupling capacitors at the supply pin. No open items.
     <!-- 328 -->
-    - **328** Place each decoupling capacitor at its supply pin.
 
 33. **Wave 33.** Phase AT, checks and placement rules from design advice.
     <!-- 329 -->

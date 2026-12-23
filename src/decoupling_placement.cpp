@@ -20,6 +20,7 @@ namespace {
 
 // The full weights of the inferred rule lost connections on five of the eight KiCad demo boards.
 // With a scale of 0.25, one capacitor of the USB-C test board was not inside its limit.
+// See bench/sweeps/2026-12-23_item328-decoupling-placement/ for the results with a scale of 0.5.
 constexpr double kPullScale = 0.5;
 
 // Put C2 before C10 and pin 3 before pin 12.

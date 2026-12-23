@@ -639,7 +639,9 @@ hyperroute --pcb-in board.kicad_pcb --place missing --place-only --place-decoupl
   --pcb-out placed.kicad_pcb --place-report placement.json
 ```
 
-This option is off by default. With `on`, the placer gives each decoupling capacitor one supply pin
+This option is off by default, because the router connected fewer nets on some of the [eight demo boards](../bench/sweeps/2026-12-23_item328-decoupling-placement/README.md).
+The loss was largest on `video` with `--place all`. Route the board with the option off and on, and compare the results.
+With `on`, the placer gives each decoupling capacitor one supply pin
 of one IC, and then holds the capacitor near that pin. The assignment has these rules:
 
 - Each supply pin gets a capacitor before a pin gets a second one.
