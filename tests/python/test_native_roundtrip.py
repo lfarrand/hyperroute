@@ -905,8 +905,31 @@ class OfflineSyntheticSchemaAndParityTests(unittest.TestCase):
             self.assertEqual(res["original"]["errors"], 1)
             self.assertEqual(res["original"]["warnings"], 1)
             self.assertEqual(res["original"]["unconnected_count"], 1)
-            # KiCad can cut a list of 499 short, so it gives no count.
+            # KiCad can cut a list of 499 short, so it gives no count. The parity check then counts the boards.
             self.assertIsNone(nrc.summarize_drc_json({"unconnected_items": [{}] * 499})["unconnected_count"])
+            cut_drc = dict(sample_drc, unconnected_items=[{}] * 499)
+
+            def fake_cut_cmd(cmd, timeout=180.0, env=None):
+                with open(cmd[cmd.index("--output") + 1], "w", encoding="utf-8") as fout:
+                    json.dump(cut_drc, fout)
+                return mock.Mock(returncode=0, stdout="", stderr="")
+
+            def spread(pads):
+                return "(kicad_pcb (version 20241229) (generator pcbnew) (layers (0 F.Cu signal) (2 B.Cu signal)) (net 0 \"\") " \
+                    "(net 1 N) (footprint F (layer F.Cu) (uuid u) (at 0 0) (property Reference U1)" + "".join(
+                        f" (pad {i} smd rect (at {i} 0) (size 0.5 0.5) (layers F.Cu) (net 1 N))" for i in range(pads)) + "))"
+
+            spread_path = os.path.join(d, "spread.kicad_pcb")
+            with open(spread_path, "w", encoding="utf-8") as f:
+                f.write(spread(601))
+            with mock.patch.object(nrc, "_run_cmd", side_effect=fake_cut_cmd):
+                for pads, ok in ((601, True), (602, False)):
+                    res = nrc.check_drc_parity("fake-cli", spread_path, spread(pads), d, "spread")
+                    self.assertEqual((res["original"]["unconnected_count"], res["roundtrip"]["unconnected_count"],
+                                      res["parity_ok"]), (600, pads - 1, ok))
+                # Copper that disagrees with a full list is an error, not a pass.
+                with self.assertRaisesRegex(SystemExit, "but KiCad lists 499"):
+                    nrc.check_drc_parity("fake-cli", spread_path, spread(3), d, "spread")
 
             bad_drc = {"violations": [], "unconnected_items": []}
             calls = [sample_drc, bad_drc]

@@ -2872,7 +2872,7 @@ def _listed_opens(report_path):
         return open_count(json.load(f).get("unconnected_items", []))
 
 
-def _opens_past_cap(board, excluded_pad_indices=frozenset()):
+def opens_past_cap(board, excluded_pad_indices=frozenset()):
     """Count the open connections of a board whose list KiCad cut short. The list is a lower bound."""
     count = open_connections(board, excluded_pad_indices)
     if count < DRC_UNCONNECTED_CAP:
@@ -2919,7 +2919,7 @@ def connection_counts(board_path, refill=False, *, run_hidden_fn, copy_rules_fn,
         source = "kicad-cli"
         if unconn_all is None:
             source = "geometry"
-            unconn_all = _opens_past_cap(board)
+            unconn_all = opens_past_cap(board)
             unconn_onboard = open_connections(board, excluded) if off else unconn_all
         elif not off:
             unconn_onboard = unconn_all
@@ -2932,7 +2932,7 @@ def connection_counts(board_path, refill=False, *, run_hidden_fn, copy_rules_fn,
             unconn_onboard = listed_opens(disc_board, "onboard.drc.json")
             if unconn_onboard is None:
                 source = "geometry"
-                unconn_onboard = _opens_past_cap(board, excluded)
+                unconn_onboard = opens_past_cap(board, excluded)
 
     result = {
         "unconnected": unconn_onboard,

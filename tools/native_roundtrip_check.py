@@ -2008,7 +2008,12 @@ def run_kicad_drc(kicad_cli: str, pcb_path: str, out_json_path: str) -> dict[str
     if not os.path.isfile(out_json_path):
         raise RuntimeError(f"kicad-cli drc produced no JSON (rc={proc.returncode}): {proc.stderr.strip()}")
     with open(out_json_path, encoding="utf-8") as f:
-        return summarize_drc_json(json.load(f))
+        summary = summarize_drc_json(json.load(f))
+    if summary["unconnected_count"] is None:  # KiCad can have cut its list short: count the copper of the board
+        ns = _noswig()
+        with open(pcb_path, encoding="utf-8") as f:
+            summary["unconnected_count"] = ns.opens_past_cap(ns.parse_board(f.read(), board_path=pcb_path))
+    return summary
 
 
 def _noswig():
