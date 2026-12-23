@@ -3,6 +3,7 @@
 #include "kr/insulation.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <initializer_list>
 #include <limits>
@@ -162,7 +163,7 @@ struct Copper {
 
 // One potential: a domain, a net without a domain, or one object without a net.
 struct Group {
-    std::string name;
+    std::string name;  // The text for a reason, for example "domain AUX" or "net X".
     std::vector<Copper> items;
     Box box;
     std::vector<std::string> unmeasured;
@@ -184,23 +185,64 @@ bool on_copper(const KiCadSExpr& node) {
     return false;
 }
 
+// Only a text item can be hidden. The "hide" field of a barcode hides only its text.
 bool hidden(const KiCadSExpr& node) {
+    if (node.head() != "fp_text" && node.head() != "property") return false;
     const auto* hide = node.find("hide");
     if (hide) return hide->size() < 2 || hide->atom_at(1) == "yes";
-    return std::any_of(node.items.begin(), node.items.end(),
-                       [](const auto& item) { return !item.is_list && !item.quoted && item.atom == "hide"; });
+    // The first three items are the head, the type or name, and the text.
+    for (std::size_t i = 3; i < node.size(); ++i)
+        if (!node.items[i].is_list && !node.items[i].quoted && node.items[i].atom == "hide") return true;
+    return false;
 }
 
-// An unplated hole has copper only if the pad extends past the hole.
-bool bare_hole(const KiCadPad& pad, const KiCadSExpr* node) {
-    if (pad.pad_type != "np_thru_hole") return false;
-    double w = pad.drill_um, h = pad.drill_um;
-    const auto* drill = node ? node->find("drill") : nullptr;
-    if (drill && drill->size() >= 3 && drill->atom_at(1) == "oval") {
-        w = drill->number_at(2) * 1000;
-        h = drill->size() >= 4 && !drill->items[3].is_list ? drill->number_at(3) * 1000 : w;
+const KiCadSExpr* board_record(const KiCadPcb& pcb, std::size_t index) {
+    return index > 0 && index < pcb.root.size() ? &pcb.root.items[index] : nullptr;
+}
+
+// The board reader uses zero or a default if one of these fields is absent or is not a number.
+bool has_number(const KiCadSExpr* field, std::size_t index) {
+    if (!field || field->size() <= index || field->items[index].is_list) return false;
+    const auto& text = field->items[index].atom;
+    double value = 0;
+    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+    return error == std::errc{} && end == text.data() + text.size() && std::isfinite(value);
+}
+
+bool has_point(const KiCadSExpr* record, const char* key) {
+    return !record || (has_number(record->find(key), 1) && has_number(record->find(key), 2));
+}
+
+bool has_placement(const KiCadSExpr* record) {
+    return has_point(record, "at") && (!record || record->find("at")->size() < 4 || has_number(record->find("at"), 3));
+}
+
+struct Hole {
+    Vec2 size_um;
+    bool oval = false;
+};
+
+std::optional<Hole> pad_hole(const KiCadPad& pad, const KiCadSExpr* node) {
+    Hole hole{{pad.drill_um, pad.drill_um}};
+    if (const auto* drill = node ? node->find("drill") : nullptr) {
+        hole.oval = drill->size() >= 2 && drill->atom_at(1) == "oval";
+        const std::size_t x = hole.oval ? 2 : 1;
+        if (!has_number(drill, x)) return std::nullopt;
+        hole.size_um.x = hole.size_um.y = drill->number_at(x) * 1000;
+        if (drill->size() > x + 1 && !drill->items[x + 1].is_list) {
+            if (!hole.oval || !has_number(drill, x + 1)) return std::nullopt;
+            hole.size_um.y = drill->number_at(x + 1) * 1000;
+        }
     }
-    return pad.size_um.x <= w && pad.size_um.y <= h;
+    if (!(hole.size_um.x > 0) || !(hole.size_um.y > 0)) return std::nullopt;
+    return hole;
+}
+
+// KiCad 10 removes the copper of an unplated pad only under these conditions (PAD::FlashLayer).
+bool bare_hole(const KiCadPad& pad, const std::optional<Hole>& hole) {
+    return pad.pad_type == "np_thru_hole" && hole && pad.pad_shape == (hole->oval ? "oval" : "circle") &&
+           pad.drill_offset_um.x == 0 && pad.drill_offset_um.y == 0 && hole->size_um.x >= pad.size_um.x &&
+           hole->size_um.y >= pad.size_um.y;
 }
 
 // Return no shape if this check cannot describe all the copper of the pad.
@@ -218,12 +260,20 @@ std::vector<Shape> pad_copper(const KiCadPad& pad, const KiCadSExpr* node) {
             if (!has("start") || !has("end")) return {};
         } else if (item.head() == "gr_circle") {
             if (!has("center") || !has("end")) return {};
+            const auto *center = item.find("center"), *end = item.find("end");
+            if (center->number_at(1) == end->number_at(1) && center->number_at(2) == end->number_at(2)) return {};
         } else {
             const auto* points = item.head() == "gr_poly" ? item.find("pts") : nullptr;
             if (!points || points->size() < 4) return {};
             for (std::size_t k = 1; k < points->size(); ++k)
                 if (points->items[k].head() != "xy" || points->items[k].size() < 3) return {};
         }
+        // A line has no copper without a width. The width of the other items can be zero.
+        const auto* stroke = item.find("stroke");
+        const auto* width = stroke ? stroke->find("width") : item.find("width");
+        if (!has_number(width, 1) || width->number_at(1) < 0 ||
+            (item.head() == "gr_line" && width->number_at(1) == 0))
+            return {};
     }
     KiCadPad anchor = pad;
     const auto* options = node->find("options");
@@ -246,33 +296,49 @@ class CopperMap {
 public:
     CopperMap(const KiCadPcb& pcb, const std::vector<std::string>& domains, std::map<std::string, std::size_t> owner)
         : owner_(std::move(owner)) {
-        for (const auto& name : domains) groups.push_back({name, {}, {}, {}});
+        for (const auto& name : domains) groups.push_back({"domain " + name, {}, {}, {}});
         read_footprints(pcb);
         for (const auto& s : pcb.segments) {
-            if (s.width_um > 0) add(s.net_name, {Shape::capsule(s.start_um, s.end_um, s.width_um / 2)}, {s.layer},
-                                    "track" + at_mm(s.start_um));
-            else skip(s.net_name, "track" + at_mm(s.start_um));
+            const auto label = "track" + at_mm(s.start_um);
+            const auto* node = board_record(pcb, s.top_level_index);
+            if (s.width_um > 0 && has_point(node, "start") && has_point(node, "end"))
+                add(s, {Shape::capsule(s.start_um, s.end_um, s.width_um / 2)}, {s.layer}, label);
+            else skip(s, label);
         }
         for (const auto& arc : pcb.arcs) {
+            const auto label = "arc" + at_mm(arc.start_um);
+            const Vec2 first = arc.mid_um - arc.start_um, second = arc.end_um - arc.mid_um;
+            const double turn = cross(first, second);
+            // Three points on one line, with the middle point not between the ends, give no arc.
+            if (!(arc.width_um > 0) || !std::isfinite(turn) || (turn == 0 && dot(first, second) < 0)) {
+                skip(arc, label);
+                continue;
+            }
             std::vector<Shape> shapes;
             // The chords contain all the arc copper. The excess is less than 1 um.
             for (const auto& c : arc.chords(true))
                 shapes.push_back(Shape::capsule(c.start_um, c.end_um, c.width_um / 2));
-            add(arc.net_name, std::move(shapes), {arc.layer}, "arc" + at_mm(arc.start_um));
+            add(arc, std::move(shapes), {arc.layer}, label);
         }
         for (const auto& via : pcb.vias) {
             const auto label = "via" + at_mm(via.position_um);
-            if (via.size_um > 0 && !via.span_layers.empty() && via.padstack_raw.empty())
-                add(via.net_name, {Shape::circle(via.position_um, via.size_um / 2)}, via.span_layers, label);
-            else skip(via.net_name, label);
+            // The plated hole is copper also if it is larger than the via pad.
+            if (via.size_um > 0 && via.drill_um > 0 && !via.span_layers.empty() && via.padstack_raw.empty() &&
+                has_point(board_record(pcb, via.top_level_index), "at"))
+                add(via, {Shape::circle(via.position_um, std::max(via.size_um, via.drill_um) / 2)}, via.span_layers,
+                    label);
+            else skip(via, label);
         }
         read_zones(pcb);
-        for (const auto& item : pcb.root.items) {
-            const auto& head = item.head();
-            if ((head.starts_with("gr_") || head == "dimension" || head == "image" || head == "table" ||
-                 head == "target") && on_copper(item))
-                skip({}, head);
-        }
+        // This check measures no drawings. An unknown record on a copper layer is thus not measured.
+        for (const auto& item : pcb.root.items)
+            if (!is_one_of(item, {"segment", "arc", "via", "zone", "footprint", "module", "generated"}) &&
+                on_copper(item))
+                skip_drawing(item.head());
+        const auto* setup = pcb.root.find("setup");
+        const auto* stackup = setup ? setup->find("stackup") : nullptr;
+        const auto* plating = stackup ? stackup->find("edge_plating") : nullptr;
+        if (plating && !(plating->size() >= 2 && plating->atom_at(1) == "no")) skip_drawing("plating of the board edge");
     }
 
     std::vector<Group> groups;  // The domains come first.
@@ -280,18 +346,31 @@ public:
 private:
     std::map<std::string, std::size_t> owner_;
 
-    Group& group(const std::string& net) {
-        if (net.empty()) return groups.emplace_back(Group{"no net", {}, {}, {}});
+    static bool is_one_of(const KiCadSExpr& item, std::initializer_list<std::string_view> heads) {
+        return std::find(heads.begin(), heads.end(), item.head()) != heads.end();
+    }
+
+    Group& group(const std::string& net, const std::string& label) {
+        if (net.empty()) return groups.emplace_back(Group{label + " with no net", {}, {}, {}});
         const auto [it, added] = owner_.emplace(net, groups.size());
-        if (added) groups.push_back({net, {}, {}, {}});
+        if (added) groups.push_back({"net " + net, {}, {}, {}});
         return groups[it->second];
     }
 
-    void skip(const std::string& net, std::string label) { group(net).unmeasured.push_back(std::move(label)); }
+    void skip_drawing(const std::string& label) { group({}, label).unmeasured.push_back(label); }
 
-    void add(const std::string& net, std::vector<Shape> shapes, const std::vector<std::string>& layers,
+    template <class Item>
+    void skip(const Item& item, const std::string& label) {
+        group(item.net_name, label).unmeasured.push_back(label);
+    }
+
+    template <class Item>
+    void add(const Item& item, std::vector<Shape> shapes, const std::vector<std::string>& layers,
              const std::string& label, double grow = 0) {
-        auto& g = group(net);
+        // The board has no name for this net number. The copper can thus be a part of each domain.
+        if (item.net_name.empty() && item.net_id > 0) return skip(item, label + " on an unknown net");
+        if (shapes.empty()) return skip(item, label);
+        auto& g = group(item.net_name, label);
         auto on = [&](const char* name) { return std::find(layers.begin(), layers.end(), name) != layers.end(); };
         const bool front = on("F.Cu"), back = on("B.Cu");
         const auto full = label + " on " + (layers.size() == 1 ? layers[0] : front && back ? "all faces" : "some layers");
@@ -306,49 +385,90 @@ private:
         }
     }
 
+    void read_pad(const KiCadPad& pad, const KiCadSExpr* node, bool placed, const std::string& label) {
+        const bool plated = pad.pad_type == "thru_hole";
+        if (pad.copper_layers.empty()) {
+            // The pad can be an opening in the mask or the paste.
+            if (plated || !node || !node->find("layers") || on_copper(*node)) skip(pad, label);
+            return;
+        }
+        const auto hole = pad_hole(pad, node);
+        if (!placed || !has_placement(node) || (plated && !hole)) return skip(pad, label);
+        if (bare_hole(pad, hole)) return;
+        auto shapes = pad_copper(pad, node);
+        if (plated && !shapes.empty() &&
+            (pad.drill_offset_um.x != 0 || pad.drill_offset_um.y != 0 || hole->size_um.x > pad.size_um.x ||
+             hole->size_um.y > pad.size_um.y)) {
+            // The plated hole can extend past the pad.
+            KiCadPad barrel = pad;
+            barrel.pad_shape = "oval";
+            barrel.size_um = hole->size_um;
+            barrel.drill_offset_um = {};
+            shapes.push_back(barrel.copper_shape_world());
+        }
+        add(pad, std::move(shapes), pad.copper_layers, label);
+    }
+
     void read_footprints(const KiCadPcb& pcb) {
         for (const auto& fp : pcb.footprints) {
-            const auto* node = fp.top_level_index > 0 && fp.top_level_index < pcb.root.size()
-                                   ? &pcb.root.items[fp.top_level_index] : nullptr;
-            const auto nodes = node ? node->find_all("pad") : std::vector<const KiCadSExpr*>{};
-            for (std::size_t i = 0; i < fp.pads.size(); ++i) {
-                const auto& pad = fp.pads[i];
-                const auto* pad_node = i < nodes.size() ? nodes[i] : nullptr;
-                if (pad.copper_layers.empty() || bare_hole(pad, pad_node)) continue;
-                const auto label = "pad " + fp.reference + "-" + pad.pad_number;
-                auto shapes = pad_copper(pad, pad_node);
-                if (shapes.empty()) skip(pad.net_name, label);
-                else add(pad.net_name, std::move(shapes), pad.copper_layers, label);
+            const auto* node = board_record(pcb, fp.top_level_index);
+            std::vector<const KiCadSExpr*> nodes;
+            if (node) {
+                for (const auto* pad : node->find_all("pad")) {
+                    if (pad->size() >= 4) nodes.push_back(pad);
+                    else skip_drawing("incomplete pad of " + fp.reference);  // The board reader ignores this pad.
+                }
             }
+            for (std::size_t i = 0; i < fp.pads.size(); ++i)
+                read_pad(fp.pads[i], i < nodes.size() ? nodes[i] : nullptr, has_placement(node),
+                         "pad " + fp.reference + "-" + fp.pads[i].pad_number);
             if (!node) continue;
             for (const auto& item : node->items) {
-                const auto& head = item.head();
-                const bool copper = head.starts_with("fp_") || head == "property" || head == "dimension" ||
-                                    head == "image" || head == "table" || (head == "zone" && !item.find("keepout"));
-                if (copper && on_copper(item) && !hidden(item)) skip({}, head + " of " + fp.reference);
+                const bool other = is_one_of(item, {"pad", "stackup"}) || (item.head() == "zone" && item.find("keepout"));
+                if (!other && on_copper(item) && !hidden(item)) skip_drawing(item.head() + " of " + fp.reference);
             }
         }
     }
 
     void read_zones(const KiCadPcb& pcb) {
         for (const auto& zone : pcb.zones) {
-            const bool copper = std::any_of(zone.layers.begin(), zone.layers.end(),
-                                            [](const auto& layer) { return layer.ends_with(".Cu"); });
-            if (zone.is_keepout || !copper) continue;
+            if (zone.is_keepout) continue;
+            const auto* node = board_record(pcb, zone.top_level_index);
             const auto label = "zone " + (zone.name.empty() ? zone.net_name : zone.name);
-            if (zone.filled_polygons.empty()) {
-                skip(zone.net_name, label + " without a fill");
+            std::vector<std::string> layers;
+            for (const auto& layer : zone.layers)
+                if (layer.ends_with(".Cu")) layers.push_back(layer);
+            if (layers.empty()) {
+                if (node && (on_copper(*node) || (!node->find("layer") && !node->find("layers"))))
+                    skip(zone, label + " without a known layer");
                 continue;
             }
+            for (const auto& layer : layers)
+                if (std::none_of(zone.filled_polygons.begin(), zone.filled_polygons.end(),
+                                 [&](const auto& fill) { return fill.layer == layer; }))
+                    skip(zone, label + " without a fill on " + layer);
             // KiCad draws a stroke around the fill of an older file unless this field is "no".
-            const auto* node = zone.top_level_index > 0 && zone.top_level_index < pcb.root.size()
-                                   ? &pcb.root.items[zone.top_level_index] : nullptr;
             const auto* flag = node ? node->find("filled_areas_thickness") : nullptr;
             const bool stroke = pcb.format_version < 20250210 && !(flag && flag->size() >= 2 && flag->atom_at(1) == "no");
+            if (node && !complete_fill(*node, stroke)) skip(zone, label + " with an incomplete fill");
             const double grow = stroke ? std::max(0.0, zone.min_thickness_um / 2) : 0;
             for (const auto& fill : zone.filled_polygons)
-                add(zone.net_name, {Shape::polygon(fill.pts_um)}, {fill.layer}, label, grow);
+                add(zone, {Shape::polygon(fill.pts_um)}, {fill.layer}, label, grow);
         }
+    }
+
+    // The board reader ignores each part of a fill that is not a point.
+    static bool complete_fill(const KiCadSExpr& zone, bool stroke) {
+        if (zone.find("fill_segments")) return false;
+        const auto* thickness = zone.find("min_thickness");
+        if (stroke && (!has_number(thickness, 1) || thickness->number_at(1) < 0)) return false;
+        for (const auto* fill : zone.find_all("filled_polygon")) {
+            const auto* points = fill->find("pts");
+            if (!points || points->size() < 4) return false;
+            for (std::size_t i = 1; i < points->size(); ++i)
+                if (points->items[i].head() != "xy" || points->items[i].size() < 3) return false;
+        }
+        return true;
     }
 };
 
@@ -383,9 +503,9 @@ struct Bound {
 };
 
 // Find the shortest path in plan view over all layers (Dijkstra's algorithm).
-// The path can cross copper that has no domain at no cost.
+// The path can cross all other copper at no cost, also the copper of the other domains.
 // No path through air or along a surface is shorter.
-Bound lower_bound(const std::vector<Group>& groups, std::size_t domains, std::size_t a, std::size_t b) {
+Bound lower_bound(const std::vector<Group>& groups, std::size_t a, std::size_t b) {
     Bound out;
     Gap direct;
     min_gap(groups[a], groups[b], false, direct);
@@ -394,7 +514,9 @@ Bound lower_bound(const std::vector<Group>& groups, std::size_t domains, std::si
     std::vector<double> dist(groups.size(), unlimited);
     std::vector<std::size_t> from(groups.size(), none);
     std::vector<bool> done(groups.size());
-    for (std::size_t i = domains; i < groups.size(); ++i) {
+    done[a] = done[b] = true;
+    for (std::size_t i = 0; i < groups.size(); ++i) {
+        if (done[i]) continue;
         Gap gap{out.um};
         min_gap(groups[a], groups[i], false, gap);
         if (gap.a) dist[i] = gap.um;
@@ -402,7 +524,7 @@ Bound lower_bound(const std::vector<Group>& groups, std::size_t domains, std::si
     std::size_t last = none;
     for (;;) {
         std::size_t next = none;
-        for (std::size_t i = domains; i < groups.size(); ++i)
+        for (std::size_t i = 0; i < groups.size(); ++i)
             if (!done[i] && dist[i] < out.um && (next == none || dist[i] < dist[next])) next = i;
         if (next == none) break;
         done[next] = true;
@@ -412,7 +534,7 @@ Bound lower_bound(const std::vector<Group>& groups, std::size_t domains, std::si
             out.um = dist[next] + end.um;
             last = next;
         }
-        for (std::size_t i = domains; i < groups.size(); ++i) {
+        for (std::size_t i = 0; i < groups.size(); ++i) {
             if (done[i]) continue;
             Gap step{std::min(out.um, dist[i]) - dist[next]};
             min_gap(groups[next], groups[i], false, step);
@@ -472,9 +594,10 @@ InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spe
 
     const CopperMap copper(pcb, names, owner);
     const auto& groups = copper.groups;
-    std::vector<std::string> unmeasured_other;
-    for (std::size_t i = count; i < groups.size(); ++i)
-        unmeasured_other.insert(unmeasured_other.end(), groups[i].unmeasured.begin(), groups[i].unmeasured.end());
+    // A path between two domains can go through this copper. Thus it applies to every pair.
+    std::vector<std::string> unmeasured;
+    for (const auto& group : groups)
+        unmeasured.insert(unmeasured.end(), group.unmeasured.begin(), group.unmeasured.end());
 
     for (std::size_t a = 0; a < count; ++a) {
         for (std::size_t b = a + 1; b < count; ++b) {
@@ -500,7 +623,7 @@ InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spe
             row.missing.assign(missing.begin(), missing.end());
             row.conflicts.assign(conflicts.begin(), conflicts.end());
 
-            std::vector<std::string> conflict_text, missing_text, unmeasured = unmeasured_other;
+            std::vector<std::string> conflict_text, missing_text;
             if (!row.conflicts.empty())
                 conflict_text.push_back("The records disagree on " + joined(row.conflicts) + ".");
             if (row.records.empty()) missing_text.push_back("No record for this pair.");
@@ -509,7 +632,6 @@ InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spe
             for (const std::size_t d : {a, b}) {
                 conflict_text.insert(conflict_text.end(), faults[d].conflicts.begin(), faults[d].conflicts.end());
                 missing_text.insert(missing_text.end(), faults[d].missing.begin(), faults[d].missing.end());
-                unmeasured.insert(unmeasured.end(), groups[d].unmeasured.begin(), groups[d].unmeasured.end());
                 if (groups[d].items.empty()) unmeasured_text.push_back("Domain " + names[d] + " has no measured copper.");
             }
             if (!unmeasured.empty())
@@ -522,7 +644,7 @@ InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spe
                 row.air_distance_mm = to_mm(air.um);
                 row.air_between = {air.a->label, air.b->label};
             }
-            const auto bound = lower_bound(groups, count, a, b);
+            const auto bound = lower_bound(groups, a, b);
             if (bound.um < unlimited) row.lower_bound_mm = to_mm(bound.um);
             row.bound_through = bound.through;
 
@@ -552,8 +674,8 @@ InsulationReport audit_insulation(const KiCadPcb& pcb, const InsulationSpec& spe
                 } else if (*row.lower_bound_mm >= *check.required_mm) {
                     check.result = InsulationResult::Pass;
                 } else if (to_mm(bound.direct_um) >= *check.required_mm) {
-                    unknown(InsulationFindingKind::InputMissing,
-                            {"Copper with no domain is between " + between + ": " + joined(row.bound_through) +
+                    unknown(InsulationFindingKind::NotMeasured,
+                            {"Other copper is between " + between + ": " + joined(row.bound_through) +
                              ". The path through it can be " + net_bound_number(row.lower_bound_mm) + " mm."});
                 } else if (creepage) {
                     unknown(InsulationFindingKind::NotMeasured,

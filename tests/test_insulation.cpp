@@ -232,22 +232,73 @@ TEST_CASE("Insulation: the nets of a domain must be clear", "[insulation]") {
                   InsulationFindingKind::NotMeasured, "Domain HV has no measured copper.");
 }
 
+TEST_CASE("Insulation: copper of the other domains cannot shorten a path without a report", "[insulation][cli]") {
+    const auto x = [](const std::string& start, const std::string& end, const std::string& net) {
+        return "(segment (start " + start + ") (end " + end + ") (width 1) (layer \"F.Cu\") (net " + net + "))";
+    };
+    const auto low = fields + R"("min_clearance_mm":1.5,"min_creepage_mm":1.5)";
+    // The first pair is AUX / HV and the second is AUX / LV.
+    const auto json = spec(record(fields + distances) + "," + record(low, R"(["HV","AUX"])") + "," +
+                               record(low, R"(["AUX","LV"])"),
+                           R"("HV":["HV1"],"AUX":["X"],"LV":["LV"])");
+    const auto text = board(x("13.5 10", "16.5 10", "3"));
+    const auto report = audit_insulation(read_kicad_pcb(text), parse_insulation_json(json));
+    REQUIRE(report.pairs.size() == 3);
+    CHECK(report.pairs[0].result == InsulationResult::Pass);
+    CHECK(report.pairs[1].result == InsulationResult::Pass);
+    const auto& row = report.pairs[2];
+    CHECK(row.air_distance_mm == 8);
+    CHECK(row.lower_bound_mm == 4);
+    CHECK(row.bound_through == std::vector<std::string>{"domain AUX"});
+    check_unknown(row, InsulationFindingKind::NotMeasured, "Other copper is between HV and LV: domain AUX.");
+
+    namespace fs = std::filesystem;
+    const auto dir = fs::temp_directory_path() / "kr_insulation_item246_domains";
+    fs::remove_all(dir);
+    fs::create_directories(dir);
+    std::ofstream(dir / "board.kicad_pcb", std::ios::binary) << text;
+    std::ofstream(dir / "domains.json", std::ios::binary) << json;
+    std::ostringstream out, err;
+    CHECK(run_cli({"--pcb-in", (dir / "board.kicad_pcb").string(), "--insulation-domains",
+                   (dir / "domains.json").string()}, out, err) == kExitPartial);
+    CHECK_THAT(out.str(), ContainsSubstring("insulation_passed=2, insulation_failed=0, insulation_unknown=1"));
+    fs::remove_all(dir);
+
+    // The path goes through two other domains. No path through one of them is too short.
+    const auto four = audit_insulation(read_kicad_pcb(board(x("13 10", "13 12", "3") + x("17 10", "17 12", "4"))),
+                                       parse_insulation_json(spec(record(fields + R"("min_clearance_mm":7,"min_creepage_mm":7)"),
+                                                                  R"("HV":["HV1"],"AUX":["X"],"PE":["Y"],"LV":["LV"])")));
+    REQUIRE(four.pairs.size() == 6);
+    const auto& chain = four.pairs[3];
+    CHECK(chain.a == "HV");
+    CHECK(chain.b == "LV");
+    CHECK(chain.lower_bound_mm == 6);
+    CHECK(chain.bound_through == std::vector<std::string>{"domain AUX", "domain PE"});
+    check_unknown(chain, InsulationFindingKind::NotMeasured, "domain AUX, domain PE");
+
+    // The zone of the third domain has no fill. The other pads are far from its outline.
+    const auto open = audit_insulation(
+        read_kicad_pcb(board(R"((zone (net 3) (net_name "X") (layer "F.Cu") (polygon (pts (xy 30 30) (xy 34 30) (xy 34 31)))))")),
+        parse_insulation_json(json));
+    check_unknown(open.pairs.at(2), InsulationFindingKind::NotMeasured, "The first is zone X without a fill on F.Cu.");
+}
+
 TEST_CASE("Insulation: copper with no domain cannot shorten a path without a report", "[insulation]") {
     const auto x = [](const std::string& start, const std::string& end, const std::string& layer = "F.Cu") {
         return "(segment (start " + start + ") (end " + end + ") (width 1) (layer \"" + layer + "\") (net 3))";
     };
     const auto near = check(x("15 10", "16 10"));
-    check_unknown(near, InsulationFindingKind::InputMissing, "Copper with no domain is between HV and LV: X.");
+    check_unknown(near, InsulationFindingKind::NotMeasured, "Other copper is between HV and LV: net X.");
     CHECK(near.air_distance_mm == 8);
     CHECK(near.lower_bound_mm == 6);
-    CHECK(near.bound_through == std::vector<std::string>{"X"});
+    CHECK(near.bound_through == std::vector<std::string>{"net X"});
     CHECK(check(x("15 10", "16 10", "In1.Cu")).lower_bound_mm == 6);
     CHECK(check(x("15 30", "16 30")).result == InsulationResult::Pass);
 
     // The path crosses two objects. Each object alone is too far from one domain.
     const auto two = check(x("13 10", "13.5 10") + "(via (at 17 10) (size 1) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net 0))");
     CHECK(two.lower_bound_mm == 5.5);
-    CHECK(two.bound_through == std::vector<std::string>{"X", "no net"});
+    CHECK(two.bound_through == std::vector<std::string>{"net X", "via at (17, 10) mm with no net"});
 
     // The same net can have two parts. The check assumes that they connect.
     CHECK(check(x("12 10", "12 12") + x("18 10", "18 12")).lower_bound_mm == 1);
@@ -309,6 +360,11 @@ TEST_CASE("Insulation: measure tracks, arcs, vias, zones and custom pads", "[ins
 
 TEST_CASE("Insulation: copper without a measured shape prevents a pass but not a failure", "[insulation]") {
     const std::string smd = "(pad \"1\" smd ", tail = " (at 0 0) (size 1 1) (layers \"F.Cu\") (net 1 \"HV1\")";
+    const std::string plated = "(pad \"1\" thru_hole circle (at 0 0) (size 2 2) (net 1 \"HV1\") ";
+    const std::string good = R"((filled_polygon (layer "F.Cu") (pts (xy 30 30) (xy 34 30) (xy 34 31))))";
+    const auto zone = [](const std::string& layers, const std::string& fill) {
+        return "(zone (net 3) (net_name \"X\") " + layers + " (min_thickness 0.2) " + fill + ")";
+    };
     const std::vector<std::string> unmeasured = {
         pad(smd + "trapezoid" + tail + ")", "10 30"),
         pad(smd + "custom" + tail + ")", "10 30"),
@@ -324,7 +380,43 @@ TEST_CASE("Insulation: copper without a measured shape prevents a pass but not a
         R"((gr_text "LOGO" (at 30 30) (layer "B.Cu")))",
         R"((zone (net 3) (net_name "X") (layer "F.Cu") (polygon (pts (xy 30 30) (xy 34 30) (xy 34 31)))))",
         R"((segment (start 30 30) (end 34 30) (width 0) (layer "F.Cu") (net 2)))",
-        R"((via (at 30 30) (size 0) (drill 0.3) (layers "F.Cu" "B.Cu") (net 2)))"};
+        R"((via (at 30 30) (size 0) (drill 0.3) (layers "F.Cu" "B.Cu") (net 2)))",
+        // Tracks, arcs and vias.
+        R"((segment (start 30 30) (width 1) (layer "In1.Cu") (net 2)))",
+        R"((segment (end 34 30) (width 1) (layer "F.Cu") (net 2)))",
+        R"((segment (start 30 30) (end 34 30) (width 1) (layer "F.Cu") (net 9)))",
+        R"((arc (start 30 30) (mid 34 30) (end 30 30) (width 1) (layer "F.Cu") (net 2)))",
+        R"((via (size 1) (drill 0.3) (layers "F.Cu" "B.Cu") (net 2)))",
+        R"((via (at 30 30) (size 1) (layers "F.Cu" "B.Cu") (net 2)))",
+        // Pads.
+        pad("(pad \"1\" smd)", "10 30"),
+        pad("(pad \"1\" smd rect (at 0 0) (size 1 1) (net 1 \"HV1\"))", "10 30"),
+        pad("(pad \"1\" smd rect (at 0 0 x) (size 1 1) (layers \"F.Cu\") (net 1 \"HV1\"))", "10 30"),
+        pad(smd + "rect" + tail + ")", "10 30 x"),
+        "(footprint \"Test:X\" (layer \"F.Cu\") (property \"Reference\" \"X1\") " + smd + "rect" + tail + "))",
+        // Custom pads.
+        pad(smd + "custom" + tail + " (primitives (gr_line (start 0 0) (end 1 0) (width -1))))", "10 30"),
+        pad(smd + "custom" + tail + " (primitives (gr_line (start 0 0) (end 1 0) (width 0))))", "10 30"),
+        pad(smd + "custom" + tail + " (primitives (gr_rect (start 0 0) (end 1 1))))", "10 30"),
+        pad(smd + "custom" + tail + " (primitives (gr_circle (center 1 0) (end 1 0) (width 0.1))))", "10 30"),
+        // Holes and slots.
+        pad(plated + "(layers \"*.Cu\"))", "10 30"),
+        pad(plated + "(drill 0) (layers \"*.Cu\"))", "10 30"),
+        pad(plated + "(drill 1 2) (layers \"*.Cu\"))", "10 30"),
+        pad(plated + "(drill oval 1 x) (layers \"*.Cu\"))", "10 30"),
+        pad(plated + "(drill 1) (layers \"*.Mask\"))", "10 30"),
+        // Zones, also with a fill on one of two layers or with a part of a fill that the reader ignores.
+        zone(R"((layers "F.Cu" "In1.Cu"))", good),
+        zone(R"((layer "F.Cu"))", good + R"((filled_polygon (layer "F.Cu") (island) (pts (xy 34 34) (xy 35 34) (xy 35 35)
+            (arc (start 35 35) (mid 36 34) (end 35 33)))))"),
+        zone(R"((layer "F.Cu"))", good + R"((filled_polygon (layer "F.Cu") (island) (pts (xy 34 34) (xy 35 34))))"),
+        zone(R"((layer "F.Cu"))", good + R"((fill_segments (layer "F.Cu") (pts (xy 34 34) (xy 35 34))))"),
+        zone("", good),
+        // Text and drawings.
+        R"((gr_text "LOGO" (at 30 30) (layer "In1.Cu")))",
+        pad("(fp_text user hide (at 0 0) (layer \"F.Cu\"))", "10 30"),
+        pad("(barcode (at 0 0) (layer \"F.Cu\") (size 5 5) (text \"X\") (hide yes))", "10 30"),
+        R"((setup (stackup (layer "F.Cu" (type "copper")) (edge_plating yes))))"};
     const auto strict = spec(record(fields + R"("min_clearance_mm":9,"min_creepage_mm":9)"));
     for (const auto& extra : unmeasured) {
         CAPTURE(extra);
@@ -338,11 +430,35 @@ TEST_CASE("Insulation: copper without a measured shape prevents a pass but not a
     pcb.segments[0].end_um.x = std::numeric_limits<double>::quiet_NaN();
     CHECK(audit_insulation(pcb, parse_insulation_json(complete)).pairs[0].result == InsulationResult::Unknown);
 
+    // The board reader rejects these widths. A different source of the model can supply them.
+    auto arcs = read_kicad_pcb(board(R"((arc (start 30 30) (mid 32 32) (end 34 30) (width 1) (layer "F.Cu") (net 2)))"));
+    CHECK(audit_insulation(arcs, parse_insulation_json(complete)).pairs[0].result == InsulationResult::Pass);
+    for (const double width : {0.0, -1000.0, std::numeric_limits<double>::quiet_NaN()}) {
+        CAPTURE(width);
+        arcs.arcs[0].width_um = width;
+        check_unknown(audit_insulation(arcs, parse_insulation_json(complete)).pairs[0], InsulationFindingKind::NotMeasured,
+                      "The first is arc at (30, 30) mm.");
+    }
+    arcs.arcs[0].width_um = 1000;
+    arcs.arcs[0].mid_um.x = std::numeric_limits<double>::quiet_NaN();
+    CHECK(audit_insulation(arcs, parse_insulation_json(complete)).pairs[0].result == InsulationResult::Unknown);
+
+    // An older file draws a stroke around the fill. Without its width the size of the copper is not known.
+    for (const char* thickness : {"", "(min_thickness -1)", "(min_thickness x)"}) {
+        CAPTURE(thickness);
+        const auto old = "(zone (net 3) (net_name \"X\") (layer \"F.Cu\") " + std::string(thickness) + good + ")";
+        CHECK(check(old).result == InsulationResult::Pass);
+        check_unknown(check(old, complete, "20240108"), InsulationFindingKind::NotMeasured, "with an incomplete fill");
+    }
+
     const std::vector<std::string> no_copper = {
         pad("(fp_text user \"X\" (at 0 0) (layer \"F.Cu\") hide)", "10 30"),
         pad("(property \"Value\" \"X\" (at 0 0) (layer \"F.Cu\") (hide yes))", "10 30"),
         pad("(zone (net 0) (net_name \"\") (layers \"F.Cu\") (keepout (tracks not_allowed)) (polygon (pts (xy 0 0) (xy 1 0) (xy 1 1))))",
             "10 30"),
+        pad("(pad \"\" smd rect (at 0 0) (size 3 3) (layers \"F.Mask\"))"),
+        zone(R"((layer "F.SilkS"))", ""),
+        R"((setup (stackup (layer "F.Cu" (type "copper")) (edge_plating no))))",
         pad("(pad \"\" np_thru_hole circle (at 0 0) (size 3 3) (drill 3) (layers \"*.Cu\" \"*.Mask\"))"),
         pad("(pad \"\" np_thru_hole oval (at 0 0) (size 2 3) (drill oval 2 3) (layers \"*.Cu\" \"*.Mask\"))"),
         R"((gr_text "TOP" (at 30 30) (layer "F.SilkS")))",
@@ -353,6 +469,14 @@ TEST_CASE("Insulation: copper without a measured shape prevents a pass but not a
     }
     // This unplated hole has a ring of copper.
     CHECK(check(pad("(pad \"\" np_thru_hole circle (at 0 0) (size 3 3) (drill 2) (layers \"*.Cu\"))")).lower_bound_mm == 5);
+    // KiCad keeps the copper of these unplated pads. The hole does not remove the corners or the offset copper.
+    CHECK(check(pad("(pad \"\" np_thru_hole rect (at 0 0) (size 3 3) (drill 3) (layers \"*.Cu\"))")).lower_bound_mm == 5);
+    CHECK(check(pad("(pad \"\" np_thru_hole circle (at 0 0) (size 3 3) (drill 3 (offset 0 1)) (layers \"*.Cu\"))"))
+              .result == InsulationResult::Unknown);
+    // A plated hole is copper, also outside its pad.
+    CHECK(check(pad("(pad \"\" thru_hole circle (at 0 0) (size 3 3) (drill 2 (offset 0 20)) (layers \"*.Cu\"))")).lower_bound_mm == 6);
+    CHECK(check(pad("(pad \"\" thru_hole oval (at 0 0) (size 1 1) (drill oval 3 1) (layers \"*.Cu\"))")).lower_bound_mm == 5);
+    CHECK(check(R"((via (at 15 10) (size 1) (drill 3) (layers "F.Cu" "B.Cu") (net 0)))").lower_bound_mm == 5);
 }
 
 TEST_CASE("Insulation: the reports print each record and the verdict refuses a pass", "[insulation]") {

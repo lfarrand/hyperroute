@@ -6,17 +6,23 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 325.
 
-- Done: 190.
+- Done: 191.
 
-- Not done: 135.
+- Not done: 134.
 
 - In progress: 22.
 
-- Open: 113.
+- Open: 112.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**23 December 2026.** Item 246 is `done 2026-12-23`. [PR #424](https://github.com/lfarrand/hyperroute/pull/424) adds opt-in `--insulation-domains FILE`.
+The file gives the voltage domains and one insulation record for each pair. The user supplies every value.
+The audit gives pass, fail or unknown for clearance and creepage. A missing input, a conflict or copper that it cannot measure prevents a pass.
+A path between two domains can go through all other copper, also the copper of a third domain.
+The check does not calculate the surface path. Item 247 adds it. Default routing and reports do not change.
 
 **22 December 2026.** Item 221 is `done 2026-12-22`. [PR #412](https://github.com/lfarrand/hyperroute/pull/412) adds 73 rows to the [code reference](docs/USER_GUIDE.md#finding-and-refusal-codes), which now has 295 codes across the merged repository.
 The new rows include the `referee.*`, `ses.*` and `vmin.*` codes, the hole-to-copper codes and the differential pair findings.
@@ -1257,7 +1263,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 23. **Wave 23.** Phase AG, insulation and high current.
     <!-- 246 -->
-    - **246** Record the insulation requirement for each pair of voltage domains.
     <!-- 247 -->
     - **247** Check surface distance separately from air distance, with a path as evidence (follows 142, 246).
     <!-- 248 -->

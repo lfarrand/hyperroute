@@ -1909,9 +1909,9 @@ or `status` field is an explanation and has no row.
 | `rule_coverage.shadowed-netclass-pattern` | Earlier patterns match all nets of this pattern. | The check counts the nets that only the new pattern adds. | Check the earlier patterns before you remove a duplicate. |
 | `rule_coverage.unused-net-class` | No board net uses this class. | The check counts nets in each declared class except `Default`. | Check the class assignments and patterns in the project. |
 | `insulation.clearance-low` | Two voltage domains are too close through air. | Straight distance on one outer face in mm against `min_clearance_mm` of the record. | Move the copper apart, or correct the record if its value is wrong. |
-| `insulation.input-missing` | The check lacks an input for this pair, so the result is unknown. | Record fields, net patterns, and copper without a domain that shortens the path. | Supply the missing value, or put the net in a domain. |
+| `insulation.input-missing` | The check lacks an input for this pair, so the result is unknown. | Record fields and net patterns. | Supply the missing value, or correct the net pattern. |
 | `insulation.record-conflict` | Two records for one pair disagree or a net is in two domains, so the result is unknown. | Each field of the records except `supplied_by`, and the nets of each domain. | Find the correct record and remove the other one, or put the net in one domain. |
-| `insulation.not-measured` | The check cannot measure some copper or the surface path, so the result is unknown. | Copper without a measured shape, or the lower limit of all paths against `min_creepage_mm`. | Fill the zones and save the board. Measure the reported path with an independent tool. |
+| `insulation.not-measured` | The check cannot measure some copper or the surface path, so the result is unknown. | Copper without a measured shape, or the lower limit of all paths, also through other copper, against `min_clearance_mm` and `min_creepage_mm`. | Fill the zones and save the board. Move the copper that the reason names, or measure the path with an independent tool. |
 | `net_name` | The selector specifies a net name. | The check compares the pattern with full board net names. | Check the sheet path and the net name. |
 | `net_class` | The selector specifies a net class. | The check compares the pattern with the classes of each board net. | Check the class name and the nets in that class. |
 | `diff_pair` | The selector specifies a differential pair. | The check compares the pattern with the pair name and the names of its two nets. | Check the pair name and the names of both nets. |
@@ -2361,18 +2361,24 @@ The audit gives one result for clearance and one for creepage for each pair of d
 | Unknown | An input is missing, two records disagree or the check cannot measure some copper. The result is also unknown if only the lower limit is less than the requirement. | The same causes apply. |
 
 The air distance is the shortest straight distance between the copper of the two domains on one outer face.
-The lower limit is the shortest path in plan view over all copper layers. The path can go through copper that has no domain at no cost.
+The lower limit is the shortest path in plan view over all copper layers. The path can go through all other copper at no cost.
+Other copper is the copper of the other domains, of nets without a domain and of objects without a net.
+For example, `HV` and `LV` are 10 mm apart, and a third domain has copper from 2 mm to 8 mm between them.
+The lower limit for `HV / LV` is then 4 mm. If the requirement is 8 mm, the result is unknown, and the reason names the third domain.
 A slot can make the true surface path longer than this limit. HyperRoute does not calculate that path or give credit for a slot.
 Solder mask and coatings also get no credit.
 
 If two records for one pair disagree, the report prints the two records and the fields that differ.
 It does not select a value. A different `supplied_by` alone is not a conflict.
 
-The check cannot measure these objects. Each one prevents a pass for the pairs that it can affect:
+The check cannot measure these objects. Each one prevents a pass for every pair, because a path can go through it:
 
-- Zones without a saved fill. Fill the zones and save the board before the check.
+- Zones without a saved fill on each of their copper layers, or with a fill that is not complete. Fill the zones and save the board before the check.
 - Trapezoid and chamfered pads, pads and vias with a custom pad stack, and some custom pads.
-- Text, graphics, dimensions and images on a copper layer.
+- Tracks, arcs, vias, pads and holes without a valid position, size, drill or width.
+- Copper on a net number that the board does not name.
+- Text, graphics, barcodes, dimensions and images on a copper layer.
+- Plating on the board edge.
 
 The check does not include component bodies, leads or other metal parts.
 It does not use the thickness of the insulation between layers.

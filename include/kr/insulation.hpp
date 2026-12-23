@@ -81,7 +81,7 @@ struct InsulationPairResult {
     std::optional<double> air_distance_mm;  // Straight distance on one outer face.
     std::vector<std::string> air_between;   // The two objects at that distance.
     std::optional<double> lower_bound_mm;   // No path between the domains is shorter than this.
-    std::vector<std::string> bound_through; // Copper with no domain on the path of the lower bound.
+    std::vector<std::string> bound_through; // The other domains, nets and objects on that path.
     std::vector<InsulationCheck> checks;
     InsulationResult result = InsulationResult::Unknown;  // The worst result of the checks.
 };
