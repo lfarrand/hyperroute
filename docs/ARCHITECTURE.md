@@ -760,6 +760,9 @@ positive local pad clearances. Each quoted value holds the floor, the DSN net na
 (`-` for no net), and placed shapes in DSN units. Copper shapes use copper-stack indices. A
 `path hole` is a circular or slotted drill on all layers. The reader adds these as static
 obstacles owned by the pad's net. They add no terminals and do not depend on image or pin names.
+KiCad's DSN has the land of a pad but not its hole. A pad without a local clearance thus gets a
+record with only its `path hole` when its land does not keep other copper at the hole clearance
+(plan item 231). The floor of that record is the project's hole clearance, custom rules included.
 
 - Placement: `world = R(rot) · (mirror_x if back) · pin + (x, y)`. Mirroring is applied
   before rotation, rotation is counter-clockwise, and y points up. This was checked against
@@ -884,6 +887,8 @@ The reference route cannot write a session or change the live view.
   Pull-tight keeps such apertures closed, so straightening never makes a new claim. Visible footprint fields,
   including custom copper and mask text, use KiCad’s glyph polygons so the spaces between
   strokes remain available for routing.
+  The mask opening of a pad gets the same type of keepout when it is larger than the copper
+  clearance around the pad (plan item 231). Only the net of the pad can enter that opening.
   A footprint's
   explicit bridge permission exempts its mask openings. The board-wide permission applies only
   within each footprint. Copper graphics retain their explicitly assigned net where one exists.
@@ -1431,6 +1436,11 @@ conflict is kept (a net's conflict count rising counts; conflicts other pairs al
 2. Reroute the whole net with no sharing, keeping whatever connections fit.
 3. Keep just the clean connections; the other pads stay unrouted.
 4. Remove the net.
+
+A clean connection can end on a connection that step 3 drops. `trim_free_ends()` in `router.cpp`
+cuts such a free end when the copper is exported, back to the last node that a pad or another
+connection holds (plan item 231). It does not change the router's state, so the search does not
+change. It skips fan-out nets and nets that own a plane, because the pour can hold the end.
 
 **Parallel endgame (item 81).** Either `--parallel-endgame` or `--rnd-decompose` enables the waves.
 Each worker tries a net on a sparse overlay. The current copper areas limit the nets in a wave.

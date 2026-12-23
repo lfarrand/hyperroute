@@ -1,0 +1,186 @@
+(pcb "/tmp/tmptpx5u4do/lpddr4-j1.dsn"
+  (parser
+    (constant HR_PAD_V1_0744b0a4-3c47-4647-8136-abaef71abfd0 "(250 - (path hole 800 138735.328 -130947.157 138735.328 -130947.157))")
+    (constant HR_PAD_V1_cb55040f-7504-4ccf-8064-d64b1ae3224c "(250 - (path hole 800 133736.328 -130947.157 133736.328 -130947.157))")
+    (string_quote ")
+    (space_in_quoted_tokens on)
+    (host_cad "KiCad's Pcbnew")
+    (host_version "10.0.9-10.0.9~ubuntu24.04.1")
+  )
+  (resolution um 10)
+  (unit um)
+  (structure
+    (layer F.Cu
+      (type signal)
+      (property
+        (index 0)
+      )
+    )
+    (layer In1.GND
+      (type power)
+      (property
+        (index 1)
+      )
+    )
+    (layer In2.Cu
+      (type signal)
+      (property
+        (index 2)
+      )
+    )
+    (layer In3.GND
+      (type power)
+      (property
+        (index 3)
+      )
+    )
+    (layer In4.VCC
+      (type power)
+      (property
+        (index 4)
+      )
+    )
+    (layer In5.Cu
+      (type signal)
+      (property
+        (index 5)
+      )
+    )
+    (layer In6.VCC
+      (type power)
+      (property
+        (index 6)
+      )
+    )
+    (layer B.Cu
+      (type signal)
+      (property
+        (index 7)
+      )
+    )
+    (boundary
+      (path pcb 0  142500 -138000  130000 -138000  130000 -126000  142500 -126000
+            142500 -138000)
+    )
+    (via "Via[0-7]_500:200_um")
+    (rule
+      (width 100)
+      (clearance 125)
+      (clearance 31.25 (type smd_smd))
+    )
+  )
+  (placement
+    (component "antmicro-footprints:USB-Micro-B_Receptacle_WE_629105150521"
+      (place J1 136236.328 -132796.157 front 0 (PN "USB-Micro-B_629105150521"))
+    )
+    (component ""
+      (place P1 134600 -131199.999 front 0)
+    )
+  )
+  (library
+    (image "antmicro-footprints:USB-Micro-B_Receptacle_WE_629105150521"
+      (pin Oval[A]Pad_800.000000x800.000000_um @1 -2500 1849)
+      (pin Oval[A]Pad_800.000000x800.000000_um @2 2499 1849)
+      (pin RoundRect[T]Pad_450.000000x1300.000000_112.500000_um_0.000000_0 1 -1301 2949)
+      (pin RoundRect[T]Pad_450.000000x1300.000000_112.500000_um_0.000000_0 2 -652 2949)
+      (pin RoundRect[T]Pad_450.000000x1300.000000_112.500000_um_0.000000_0 3 0 2949)
+      (pin RoundRect[T]Pad_450.000000x1300.000000_112.500000_um_0.000000_0 4 650 2949)
+      (pin RoundRect[T]Pad_450.000000x1300.000000_112.500000_um_0.000000_0 5 1300 2949)
+      (pin Oval[A]Pad_1150.000000x1800.000000_um SH -3875 -901)
+      (pin Oval[A]Pad_1450.000000x2000.000000_um SH@1 -3726 2899)
+      (pin Oval[A]Pad_1450.000000x2000.000000_um SH@2 3725 2899)
+      (pin Oval[A]Pad_1150.000000x1800.000000_um SH@3 3874 -901)
+    )
+    (image ""
+      (pin Round[T]Pad_300.000000_um 1 0 0)
+    )
+    (padstack Round[T]Pad_300.000000_um
+      (shape (circle F.Cu 300))
+      (attach off)
+    )
+    (padstack Oval[A]Pad_1150.000000x1800.000000_um
+      (shape (path F.Cu 1150  0 -325  0 325))
+      (shape (path In1.GND 1150  0 -325  0 325))
+      (shape (path In2.Cu 1150  0 -325  0 325))
+      (shape (path In3.GND 1150  0 -325  0 325))
+      (shape (path In4.VCC 1150  0 -325  0 325))
+      (shape (path In5.Cu 1150  0 -325  0 325))
+      (shape (path In6.VCC 1150  0 -325  0 325))
+      (shape (path B.Cu 1150  0 -325  0 325))
+      (attach off)
+    )
+    (padstack Oval[A]Pad_1450.000000x2000.000000_um
+      (shape (path F.Cu 1450  0 -275  0 275))
+      (shape (path In1.GND 1450  0 -275  0 275))
+      (shape (path In2.Cu 1450  0 -275  0 275))
+      (shape (path In3.GND 1450  0 -275  0 275))
+      (shape (path In4.VCC 1450  0 -275  0 275))
+      (shape (path In5.Cu 1450  0 -275  0 275))
+      (shape (path In6.VCC 1450  0 -275  0 275))
+      (shape (path B.Cu 1450  0 -275  0 275))
+      (attach off)
+    )
+    (padstack Oval[A]Pad_800.000000x800.000000_um
+      (shape (path F.Cu 800  0 0  0 0))
+      (shape (path In1.GND 800  0 0  0 0))
+      (shape (path In2.Cu 800  0 0  0 0))
+      (shape (path In3.GND 800  0 0  0 0))
+      (shape (path In4.VCC 800  0 0  0 0))
+      (shape (path In5.Cu 800  0 0  0 0))
+      (shape (path In6.VCC 800  0 0  0 0))
+      (shape (path B.Cu 800  0 0  0 0))
+      (attach off)
+    )
+    (padstack RoundRect[T]Pad_450.000000x1300.000000_112.500000_um_0.000000_0
+      (shape (polygon F.Cu 0  -225 548.581  -218.473 581.395  -193.608 618.608  -156.395 643.473
+            -123.58 649.999  123.581 650  156.395 643.473  193.608 618.608
+            218.473 581.395  224.999 548.58  225 -548.581  218.473 -581.395
+            193.608 -618.608  156.395 -643.473  123.58 -649.999  -123.581 -650
+            -156.395 -643.473  -193.608 -618.608  -218.473 -581.395  -224.999 -548.58
+            -225 548.581))
+      (attach off)
+    )
+    (padstack "Via[0-7]_500:200_um"
+      (shape (circle F.Cu 500))
+      (shape (circle In1.GND 500))
+      (shape (circle In2.Cu 500))
+      (shape (circle In3.GND 500))
+      (shape (circle In4.VCC 500))
+      (shape (circle In5.Cu 500))
+      (shape (circle In6.VCC 500))
+      (shape (circle B.Cu 500))
+      (attach off)
+    )
+  )
+  (network
+    (net VBUS
+      (pins J1-1)
+    )
+    (net DBG_USB_N
+      (pins J1-2)
+    )
+    (net DBG_USB_P
+      (pins J1-3)
+    )
+    (net "unconnected-(J1-ID-Pad4)"
+      (pins J1-4)
+    )
+    (net GND
+      (pins J1-5)
+    )
+    (net "Net-(J1-SHIELD)"
+      (pins J1-SH J1-SH@1 J1-SH@2 J1-SH@3 P1-1)
+    )
+    (class kicad_default DBG_USB_N DBG_USB_P GND "Net-(J1-SHIELD)" VBUS "unconnected-(J1-ID-Pad4)"
+      (circuit
+        (use_via "Via[0-7]_500:200_um")
+      )
+      (rule
+        (width 100)
+        (clearance 125)
+      )
+    )
+  )
+  (wiring
+  )
+)
