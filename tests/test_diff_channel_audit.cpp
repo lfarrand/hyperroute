@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <sstream>
 #include <string>
 #include <tuple>
@@ -426,6 +427,18 @@ std::string build_usbc_channel_board(const UsbcFixtureConfig& cfg) {
     return b.build();
 }
 
+// The codes of one channel state. The JSON report must have the same codes.
+std::set<std::string> json_finding_codes(const DiffChannelAuditReport& rep, std::size_t state = 0) {
+    std::set<std::string> codes;
+    const std::string json = format_diff_channel_report_json(rep);
+    for (const auto& f : rep.states.at(state).findings) {
+        codes.insert(f.kind);
+        CHECK_THAT(json, ContainsSubstring("\"kind\":\"" + f.kind + "\""));
+    }
+    codes.erase("unmodeled_package_delay");  // Information only. The fixture gives no package delays.
+    return codes;
+}
+
 }  // namespace
 
 TEST_CASE("Multi-span USB-C channel distinguishes cumulative skew cancellation from compounding",
@@ -459,6 +472,7 @@ TEST_CASE("Multi-span USB-C channel distinguishes cumulative skew cancellation f
         CHECK(st_a.check_reference_coverage.status == CheckStatus::Pass);
         CHECK(st_a.overall_status == CheckStatus::Pass);
         CHECK(rep.overall_status == CheckStatus::Pass);
+        CHECK(json_finding_codes(rep).empty());
     }
 
     SECTION("same-sign skews across legs compound and fail channel budget") {
@@ -511,6 +525,9 @@ TEST_CASE("Plug-A vs Plug-B mux asymmetry, via barrels and explicit unmodeled pa
         CHECK(*st_b.end_to_end_barrel_included_mismatch_um > 2500.0);
         CHECK(st_b.check_length_skew.status == CheckStatus::Fail);
         CHECK(st_b.overall_status == CheckStatus::Fail);
+        CHECK(json_finding_codes(rep, 1).contains("channel_via_asymmetry"));
+        CHECK(json_finding_codes(rep, 1).contains("channel_barrel_skew_exceeded"));
+        CHECK_FALSE(json_finding_codes(rep, 1).contains("channel_length_skew_exceeded"));
 
         // Explicit unmodeled package delay markers for U1, ac_caps, U2, J1.
         CHECK(st_b.has_unmodeled_package_delay);
@@ -579,6 +596,7 @@ TEST_CASE("Injected P/N polarity inversions are detected across series passives,
         REQUIRE_FALSE(rep.states[0].polarity_events.empty());
         CHECK(rep.states[0].polarity_events[0].kind == "series_component_swap");
         CHECK(rep.states[0].polarity_events[0].location == "ac_caps");
+        CHECK(json_finding_codes(rep).contains("channel_polarity_inversion"));
     }
 
     SECTION("polarity swap at USB-C connector pins") {
@@ -592,6 +610,7 @@ TEST_CASE("Injected P/N polarity inversions are detected across series passives,
         CHECK(rep.states[0].end_to_end_polarity_inverted);
         CHECK(rep.states[0].polarity_inversions_count == 1);
         CHECK(rep.states[1].check_polarity.status == CheckStatus::Pass);
+        CHECK_FALSE(json_finding_codes(rep, 1).contains("channel_polarity_inversion"));
     }
 
     SECTION("double swap across caps and connector reports both events and restored end polarity") {
@@ -736,6 +755,7 @@ TEST_CASE("ESD T-stub 2.2 mm fails while 0 mm flow-through ESD pad passes", "[di
         CHECK(st_a.legs[2].stubs[0].pad_ref == "D1.1");
         CHECK_FALSE(st_a.legs[2].stubs[0].flow_through);
         CHECK(st_a.legs[2].stubs[0].exceeds_limit);
+        CHECK(json_finding_codes(rep) == std::set<std::string>{"channel_esd_stub_exceeded"});
     }
 
     SECTION("0 mm flow-through ESD pad passes with flow_through=true") {
@@ -747,6 +767,7 @@ TEST_CASE("ESD T-stub 2.2 mm fails while 0 mm flow-through ESD pad passes", "[di
         const auto& st_a = rep.states[0];
         CHECK(st_a.check_esd_stubs.status == CheckStatus::Pass);
         CHECK(st_a.stub_violations_count == 0);
+        CHECK(json_finding_codes(rep).empty());
         CHECK(st_a.flow_through_pad_count == 1);
         CHECK(st_a.max_stub_um == Approx(0.0).margin(1.0));
         REQUIRE(st_a.legs[2].stubs.size() == 1);
@@ -797,6 +818,7 @@ TEST_CASE("Uncoupled fine-pitch pad launch impedance excursion and reference-pla
             }
         }
         CHECK(saw_j1_uncomp);
+        CHECK(json_finding_codes(rep).contains("uncompensated_uncoupled_launch"));
     }
 
     SECTION("width-compensated uncoupled pad launch passes") {
@@ -818,6 +840,7 @@ TEST_CASE("Uncoupled fine-pitch pad launch impedance excursion and reference-pla
         const auto& st_a = rep.states[0];
         CHECK(st_a.check_uncoupled_launch.status == CheckStatus::Pass);
         CHECK(st_a.uncompensated_launch_count == 0);
+        CHECK_FALSE(json_finding_codes(rep).contains("uncompensated_uncoupled_launch"));
         bool saw_compensated = false;
         for (const auto& ul : st_a.legs[2].uncoupled_launches) {
             if (ul.length_um > 1000.0 && ul.width_compensated) saw_compensated = true;
@@ -837,6 +860,24 @@ TEST_CASE("Uncoupled fine-pitch pad launch impedance excursion and reference-pla
         CHECK(st_a.ref_coverage_pct < 99.0);
         CHECK(st_a.legs[1].ref_coverage_pct < 80.0);
         CHECK(st_a.legs[1].ref_gap_count >= 2);
+        CHECK(json_finding_codes(rep) == std::set<std::string>{"channel_reference_plane_gap"});
+    }
+
+    SECTION("a plane with two nets gives a split plane and no gap") {
+        auto pcb = read_kicad_pcb(build_usbc_channel_board({}));
+        CHECK(json_finding_codes(inspect_diff_channel(pcb, spec)).empty());
+        const auto in1 = std::find_if(pcb.zones.begin(), pcb.zones.end(), [](const auto& z) { return z.on_layer("In1.Cu"); });
+        REQUIRE(in1 != pcb.zones.end());
+        auto other = *in1;
+        other.net_name = "VCC";
+        other.filled_polygons.at(0).net_name = "VCC";
+        for (auto& p : in1->filled_polygons.at(0).pts_um) p.x = std::min(p.x, 28000.0);
+        for (auto& p : other.filled_polygons.at(0).pts_um) p.x = std::max(p.x, 28000.0);
+        pcb.zones.push_back(other);
+        const auto rep = inspect_diff_channel(pcb, spec);
+        CHECK(rep.states[0].check_reference_coverage.status == CheckStatus::Fail);
+        CHECK(rep.states[0].legs[1].split_plane_crossings == 2);
+        CHECK(json_finding_codes(rep) == std::set<std::string>{"channel_split_reference_plane"});
     }
 
     SECTION("unfilled zone flags unfilled_zones_present and fails reference coverage") {
@@ -1048,6 +1089,7 @@ TEST_CASE("Channel audit edge cases: default state, implicit passives, missing s
         CHECK(rep.states[0].state == "default");
         CHECK(rep.states[0].check_length_skew.status == CheckStatus::Pass);
         CHECK(rep.states[0].check_delay_skew.status == CheckStatus::Fail);
+        CHECK(json_finding_codes(rep) == std::set<std::string>{"channel_delay_skew_exceeded"});
         CHECK(rep.states[0].has_unmodeled_package_delay);
     }
 
@@ -1100,6 +1142,7 @@ TEST_CASE("Channel audit edge cases: default state, implicit passives, missing s
         CHECK(rep.states[0].check_via_balance.status == CheckStatus::Unavailable);
         CHECK(rep.states[0].check_esd_stubs.status == CheckStatus::Unavailable);
         CHECK(rep.states[0].check_uncoupled_launch.status == CheckStatus::Unavailable);
+        CHECK(json_finding_codes(rep) == std::set<std::string>{"channel_open_leg"});
 
         // Missing pad and missing leg id handling.
         spec.legs[0].load_p = "NO_PART.9";

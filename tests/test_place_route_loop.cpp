@@ -5,6 +5,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <cmath>
 #include <cstdint>
@@ -13,6 +14,7 @@
 #include <fstream>
 #include <iomanip>
 #include <locale>
+#include <set>
 #include <sstream>
 #include <string>
 #include <string_view>
@@ -23,6 +25,7 @@
 #include "route_checks.hpp"
 
 using Catch::Approx;
+using Catch::Matchers::ContainsSubstring;
 using namespace kr;
 
 namespace {
@@ -759,7 +762,8 @@ TEST_CASE("PlaceRouteLoop: modes, FloorplanSpec, PartDataCache, baselines & JSON
         fopt.floorplan = bad_fp;
         const auto fr = run_place_route_verify_loop(pcb, fopt);
         CHECK(fr.verdict == LoopVerdict::InvalidInput);
-        CHECK_FALSE(fr.unmet_requirements.empty());
+        REQUIRE_FALSE(fr.unmet_requirements.empty());
+        CHECK(fr.unmet_requirements[0].kind == "floorplan");
     }
 }
 
@@ -2513,6 +2517,49 @@ TEST_CASE("PlaceRouteLoop: item 156 heat paths and thermal edits on +5V_PWR fixt
     stripped.final_thermal_dc.analysis.reset();
     CHECK(format_place_route_loop_json(stripped) == base_json);
     verify_all_nets_clean_and_connected(res1, opt1);
+}
+
+TEST_CASE("PlaceRouteLoop: a bad placement, an open net and a rule fault each give their own requirement",
+          "[place_route_loop][item142]") {
+    TestPartDecl u1, r1;
+    u1.ref = "U1"; u1.uuid_num = 10; u1.x_mm = 8.0; u1.locked = true;
+    r1.ref = "R1"; r1.uuid_num = 20; r1.x_mm = 22.0; r1.locked = true;
+    PlaceRouteLoopOptions opt;
+    opt.placement_mode = PlacementMode::Off;
+    opt.max_rounds = 1;
+    opt.thermal_dc_options.cell_size_um = 1000.0;
+    std::string extra;
+    std::set<std::string> expected;
+    SECTION("clean control") {}
+    SECTION("two courtyards overlap") {
+        r1.x_mm = 12.8;
+        expected = {"placement_legality"};
+    }
+    SECTION("a keepout on each layer divides the board") {
+        extra = "\t(zone (net 0) (net_name \"\") (layers \"*.Cu\") (uuid \"" + make_uuid(9201) + "\")\n"
+                "\t\t(keepout (tracks not_allowed) (vias not_allowed) (pads allowed) (copperpour allowed) "
+                "(footprints allowed))\n"
+                "\t\t(polygon (pts (xy 14 0) (xy 16 0) (xy 16 20) (xy 14 20)))\n\t)\n";
+        expected = {"unrouted_connection"};
+    }
+    SECTION("the routed copper cannot obey a sense tap contract") {
+        SenseTapContract tap;
+        tap.net = "+5V_PWR";
+        tap.sense_pin = "R1:1";
+        tap.allowed_tap_pads = {"U9:1"};  // The board does not have this part.
+        opt.router_options.sense_taps = {tap};
+        // The router leaves the tap open, and the verifier reports the contract.
+        expected = {"drc_violation", "unrouted_connection"};
+    }
+    const auto text = make_kicad_board(30.0, 20.0, {{1, "+5V_PWR"}, {2, "GND"}}, {u1, r1}, 0.035, true, extra);
+    const auto res = run_place_route_verify_loop_from_text(text, opt);
+    const auto json = format_place_route_loop_json(res);
+    INFO(json);
+    std::set<std::string> kinds;
+    for (const auto& u : res.unmet_requirements) kinds.insert(u.kind);
+    CHECK(kinds == expected);
+    CHECK(res.verdict == (expected.empty() ? LoopVerdict::Converged : LoopVerdict::Uncorrectable));
+    for (const auto& kind : expected) CHECK_THAT(json, ContainsSubstring("{\"kind\":\"" + kind + "\""));
 }
 
 TEST_CASE("PlaceRouteLoop: the names of the unmet requirements are stable", "[item221]") {

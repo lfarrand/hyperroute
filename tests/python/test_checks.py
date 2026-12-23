@@ -336,14 +336,10 @@ class AuditCoverage(unittest.TestCase):
                         "check_impedance", "check_reference_planes", "check_return_vias"}
             expected.update("@" + field for field in fields - metadata)
 
-        # These writers use measurements, class labels or aggregate initializers.
-        # They bypass the literal name functions that check_findings reads.
+        # These writers use measurement and limit names. They are not codes, so the guide does not list them.
         for file, pattern in [
             ("board_audit", r'"(\w+)"'),
             ("net_bounds", r'\bcheck\("(\w+)"'),
-            ("assembly_placement_audit", r'case AssemblyAuditClass::\w+:\s*return "([^"]+)"'),
-            ("fab_profile_audit", r'"(\w+_to_copper(?:_inner|_outer)?)"'),
-            ("vmin_signoff", r'"(vmin\.\w+)"'),
         ]:
             source = (self.root / "src" / (file + ".cpp")).read_text(encoding="utf-8")
             if file == "board_audit":
