@@ -12797,6 +12797,8 @@ The two counts can then disagree on a board that has many open connections, such
 - A third difference was on both boards. Without a project file, KiCad uses a 0.2 mm track and a 0.6 mm via with a 0.3 mm drill. The SWIG-free path used 0.25, 0.8 and 0.4 mm. It now uses KiCad's values.
 - The module-level state is removed. Each caller makes a `BoardReader` and gives it as `reader=`. `tools/qualify_optional_modes.py` set the old state when a test imported it.
 - `tests/python/test_no_swig_harness.py` has a board fixture with turned front and back footprints. It compares the fixture and both boards with `pcbnew`, which runs in its own process.
+- All 75 Python test modules ran in one process in name order and in reverse order. The results are the same: 1452 cases, 55 skips and no failures.
+  The first runs showed one more dependence. `tools/qualify_optional_modes.py` stopped when an earlier module had loaded `pcbnew`. It now checks only its own import.
 
 **Why.** Item 182 found two differences between the SWIG-free path and the SWIG export.
 One is a rotated `B.Cu` import on `multichannel_mixer`. The other is the drill offset of a slot without plating on `rp2350_fpga_eensy_prePlane`.
