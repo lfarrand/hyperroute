@@ -577,9 +577,18 @@ matching region in block name order. It uses the hard fence before the target
 box in that block. Without a region it uses the center of the board bounds.
 Equal distances select right, top, left, then bottom.
 
-Check the selection on
-boards with recesses or curved edges. The search uses the four sides of the
-board bounds and checks the actual outline. An obstructed edge can prevent placement.
+The first search uses the four sides of the board bounds and checks the actual outline.
+If a part has no position there, the placer solves for the exact free positions
+between the courtyards and the outline. An edge connector then keeps its copper gap from the
+real edge, also on a curve. An automatic connector can use another edge,
+and the decision has the reason `alternate_edge`. A specified edge does not change.
+If a part still has no position, the placer packs the movable parts again.
+It keeps the result that places the most parts.
+
+The report gives the search in `legalizer_pass` (`nearest`, `exact` or `repack`).
+`no_legal_position` gives each part that does not fit and the reason. `--place-only`
+also writes these parts to standard error and exits with code 3.
+Check the connectors on boards with recesses or curved edges.
 
 The placer compares opposite extensions of the fabrication outline beyond the
 pad bounds. If the outline is missing, it uses the courtyard. The longer extension
@@ -598,8 +607,8 @@ arcs. Check the placement violations for the reference and the reason.
 Check `rounds[].connectors` in the `--place-report` file. Each decision gives the
 reference, edge, reason, rotation reason, angle and required gap. A vertical
 header has an empty edge and the reason `vertical_header`. Check placement
-legality before you use the board. Each decision gives the requested edge and angle
-even when a part does not fit.
+legality before you use the board. If a part does not fit, its decision gives the first edge and
+angle that the placer tried.
 
 ## Inspect the floorplan before placement
 
@@ -1750,6 +1759,83 @@ The check reports larger precision or an absolute value of 10 million or more as
 For each decimal value, the limit is half a unit in the last printed place.
 For example, six decimal places in inches give a limit of 0.0000127 mm. An error at the limit passes.
 
+## Write and check a release package
+
+A release package is a folder with the fabrication files and `release-manifest.json`.
+The manifest gives each file, its SHA-256 hash and its purpose. It also gives the board revision, the stackup, the assembly variant and the drill tools.
+You need `kicad-cli` to write a package. You do not need it to check one.
+
+```sh
+python3 tools/fab_output_check.py --pcb unit.kicad_pcb --write-package release/ --variant A --hyperroute build/hyperroute
+python3 tools/fab_output_check.py --package release/ --hyperroute build/hyperroute
+```
+
+The folder for `--write-package` must be new or empty. Omit `--variant` for the base assembly.
+Use `--formats` to select the files:
+
+| Format | Files | Default |
+|---|---|---|
+| `gerber` | Gerber layers and the Gerber job file | Always necessary |
+| `excellon` | Drill files | Always necessary |
+| `ipcd356` | IPC-D-356 netlist | Always necessary |
+| `position` | Pick-and-place CSV without the DNP parts | Yes |
+| `via-protection` | One Gerber file for each type of via protection | No |
+
+### Lost intent
+
+A file format can drop a feature of the board with no message. The tool looks for each special feature in the exported files.
+If it does not find a feature, it lists the feature, writes no package and stops with exit code 4.
+Tell the board house about each lost feature in a different document. Then accept the losses by name:
+
+```sh
+python3 tools/fab_output_check.py --pcb unit.kicad_pcb --write-package release/ --formats gerber,excellon,ipcd356,position,via-protection --accept-lost backdrill,microvia --hyperroute build/hyperroute
+```
+
+The manifest keeps the list of lost features and shows that you accepted them.
+
+| Lost-intent code | Feature that no file has |
+|---|---|
+| `assembly_dnp`, `assembly_variant` | The parts to leave out, or the selected variant. Add the `position` format. |
+| `assembly_variant_fields` | Part fields that the variant changes. The package has no bill of materials. |
+| `backdrill` | A backdrill. KiCad 10.0.9 does not write the backdrill of a pad. |
+| `castellated_edge`, `edge_connector`, `edge_plating` | A board edge property |
+| `castellated_pad`, `press_fit_pad` | The type of a plated hole |
+| `copper_finish`, `impedance_control` | A board property |
+| `microvia` | The microvia type. The drill file gives it the same label as a blind or buried via. |
+| `post_machining` | A counterbore or countersink. The drill file has a comment at most. |
+| `stackup_color`, `stackup_material`, `stackup_thickness` | A value of a stackup layer |
+| `via_capping`, `via_covering`, `via_filling`, `via_plugging` | A type of via protection. Add the `via-protection` format. |
+
+The check of the dielectric constant and the loss tangent applies only to a board with impedance control.
+The tool does not look for other features, such as text notes on a drawing layer.
+
+### Package findings
+
+| Package finding | Meaning |
+|---|---|
+| `release.manifest_missing`, `release.manifest_invalid` | The folder has no manifest, or the tool cannot use it. |
+| `release.file_missing`, `release.file_changed`, `release.file_unlisted` | The files are not the files in the manifest. |
+| `release.file_unreadable` | The tool cannot read the file. |
+| `release.file_purpose_mismatch` | The file, the job file and the manifest do not give the same purpose. |
+| `release.lost_intent` | The manifest has a lost feature that no person accepted. |
+| `release.revision_mismatch` | A file is from a different revision or project. |
+| `release.layer_count_mismatch` | The number of copper layers is different. |
+| `release.drill_tool_mismatch`, `release.drill_hit_mismatch` | A drill diameter or position does not agree with the manifest or the netlist. |
+| `release.outline_mismatch` | The outline does not agree with the job file or the manifest. |
+
+| Exit code | Meaning |
+|---|---|
+| `0` | The check passed. With `--write-package`, the package is in the folder. |
+| `1` | A program or a file is not available. |
+| `2` | The connectivity check failed. |
+| `3` | `--strict-labels` found a label mismatch. |
+| `4` | The formats lose board intent. There is no package. |
+| `5` | A package finding is present. |
+| `64` | The command line or an input file is not valid. |
+
+If `--gerber-dir` has a `release-manifest.json`, the tool does the same package check.
+The hashes find accidental changes. The manifest has no signature, so it cannot prove who made the package.
+
 ## Check vertical tool access
 
 Supply the board and its adjacent KiCad project. Select one side for each check.
@@ -2137,6 +2223,97 @@ python3 tools/kicad_roundtrip.py run my_board.kicad_pcb out/ build/hyperroute
 This strips a copy of the board, routes it, imports the result and runs `kicad-cli pcb drc`. It
 prints a JSON summary with the number of new DRC violations, which should always be 0. Your
 board file is never modified.
+
+### Write a review record
+
+A review record joins the results of one routed board for the person who must approve it.
+It is one JSON file and one HTML page. `kicad_roundtrip.py run` leaves its files in one folder.
+Give the run file of that folder and the same router program:
+
+```bash
+python3 tools/kicad_roundtrip.py run my_board.kicad_pcb out/ build/hyperroute
+python3 tools/review_record.py out/my_board.run.json --router build/hyperroute
+```
+
+The tool writes `out/my_board.review.json` and `out/my_board.review.html`. Use `--json` and `--html`
+to select other names. The tool runs the board audit (`--audit-board`) on the routed board. For an audit
+with more options, such as `--plan` or `--net-bounds`, make the audit file first. Then use
+`--audit-json audit.json` in place of `--router`.
+
+The tool stops with an error if a file changed after the run, if the router program is not that of
+the run, or if the audit file is of another board. In these cases, route the board again.
+
+The same files give the same bytes. Two runs with the same board, router and options also give the
+same record. The record has no date, no duration and no local path.
+
+**The program never completes the reviewer's fields.** Write your name, the date, your decision and
+your comments in the `reviewer` block of the JSON file, or on a printed page. The tool does not
+replace a JSON file in which a person completed one of these fields. It can replace the HTML page.
+
+The [schema](../tools/review_record.schema.json) gives the type of each field. The fields are:
+
+| Field | Meaning |
+|---|---|
+| `schema`, `schema_version` | The name and version of the record format. |
+| `board` | The name of the board, from the file name. |
+| `versions.hyperroute` | The version of HyperRoute that made the audit. |
+| `versions.router_sha256` | The SHA-256 of the router program. Two builds of one version have different values. |
+| `versions.kicad` | The version of KiCad that made the DRC reports. |
+| `files.source_board` | The board that you gave to `kicad_roundtrip.py`. |
+| `files.input_board` | The copy that was routed. It has no tracks and no vias. It has zones only with `--keep-pours`. |
+| `files.project`, `files.custom_rules` | The `.kicad_pro` and `.kicad_dru` files beside the copy, or null. |
+| `files.session` | The Specctra session from the router. |
+| `files.output_board` | The routed board. Each entry in `files` has a `name` and a `sha256`. |
+| `options.router` | The router options of the run. A file path is cut to its file name. |
+| `options.files` | The name and SHA-256 of each file that an option names. |
+| `options.zones_filled_for_input_drc`, `options.zones_filled_for_output_drc` | True if KiCad filled the zones before that DRC. |
+| `rules.used_by_router` | The limits that the harness read from the project and gave to the router. |
+| `rules.net_classes` | Each net class: its number of nets, clearance, track width, via diameter and via drill. |
+| `rules.board_limits` | Each limit of the project. `router_option` is null if the router did not receive the limit. |
+| `rules.custom_rules` | Each custom rule and its constraints. `ignored` is true if its severity is ignore. |
+| `rules.not_supported` | Custom rules that the router did not apply, or applied as a different limit. KiCad still checks them. |
+| `rules.without_effect` | Patterns and selectors that agree with no net, and other possible errors in the rules. |
+| `result.router_exit`, `result.timed_out` | The exit code of the router, and if the time limit stopped it. |
+| `result.router_connections`, `result.router_connected` | The counts in the router report. Null if there is no report. |
+| `result.kicad_connections`, `result.kicad_connected`, `result.kicad_open` | The counts of KiCad's connectivity, without pads off the board. |
+| `result.kicad_off_board` | The connections left out because they end at a pad off the board. |
+| `result.nets` | The number of nets with each status. |
+| `result.off_board_pads`, `result.router_notes` | The pads off the board, and the notes of the router. |
+| `nets` | One row for each net that has a pad. |
+| `nets[].status` | `connected`, `open`, `one pad` (nothing to connect) or `not checked`. |
+| `nets[].kicad_open`, `nets[].router_missing` | The open connections in KiCad's DRC, and in the router report. Either one makes the net `open`. |
+| `nets[].tracks`, `nets[].track_mm`, `nets[].vias`, `nets[].layers`, `nets[].pads` | The copper and the pads of the net. |
+| `nets[].reasons` | Why the router left the net open. |
+| `drc.input`, `drc.output` | The violations before and after the route, with a count for each type. |
+| `drc.new`, `drc.removed`, `drc.unchanged` | The difference between the two reports. A violation is the same if its type and its items are the same. |
+| `drc.input.types_at_limit`, `drc.output.types_at_limit` | Types for which KiCad possibly cut its list. |
+| `drc.severities`, `drc.checks_off` | The severities in the reports, and the checks that the project sets to ignore. |
+| `stackup.copper_layers` | The copper layers from top to bottom. |
+| `stackup.impedance_inputs` | For each layer, if the board file has the data for an impedance formula. |
+| `audit.source` | `router of this run`, or `file` for `--audit-json`. |
+| `audit.verdict`, `audit.reasons` | The verdict of the audit and its reasons. `complete-clean` can have findings. |
+| `audit.unverified_pad_shapes` | True if the audit could not check the exact shape of a pad. |
+| `audit.sections` | One row for each audit. |
+| `audit.sections[].finding_count`, `audit.sections[].findings` | The findings. `list` names the list in the audit file. |
+| `audit.sections[].not_checked` | The parts of the audit that did not finish. Zero findings do not mean a pass if this list has a value. |
+| `audit.sections[].facts` | The single values of the audit, such as counts and limits. |
+| `audit.sections[].other_lists` | The length of each other list in the audit file. |
+| `audit.sections[].data` | The full audit, if the tool has no summary for it. `finding_count` is then null. |
+| `not_shown` | What the record does not show, such as impedance and thermal behaviour. Read this list first. |
+| `reviewer` | `name`, `date`, `decision` and `comments`. Always empty from the program. |
+
+KiCad stops its DRC list at 499 open connections, at 499 clearance violations and at 199 violations
+of each other type. When a list is that long, the record names the type in `types_at_limit`.
+If the list of open connections is that long, each net that is not in the list is `not checked`.
+The counts in `result` come from KiCad's connectivity and have no limit.
+
+A net with a pad off the board is `open`, because KiCad lists its connection. The counts in `result` do not
+include that connection. A board can thus have all its counted connections and still have open nets.
+
+The audit has its own clearance check. Its verdict can thus be `drc-failed` when KiCad finds no new violation.
+The number in `audit.reasons` is from the audit, and the numbers in `drc` are from KiCad. Examine both.
+
+The page shows at most 100 findings in each table. The JSON file has all of them.
 
 ### Check foreign copper in a power pour
 

@@ -5162,6 +5162,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 << ", unplaced=" << pres.placer.report.unplaced_parts.size()
                 << ", weights=" << (place_weights_inferred ? "inferred" : "uniform")
                 << ", seed=" << place_seed << "\n";
+            for (const auto& part : pres.placer.report.no_legal_position) {
+                err << "place-only: " << part.ref << ": " << part.reason << "\n";
+            }
             return pres.ok ? kExitOk : kExitDrcFailed;
         }
         PlaceRouteLoopResult lres;

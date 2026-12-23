@@ -1,0 +1,169 @@
+(pcb "/tmp/tmplzlfr0ag/kintex-vdc.dsn"
+  (parser
+    (string_quote ")
+    (space_in_quoted_tokens on)
+    (host_cad "KiCad's Pcbnew")
+    (host_version "10.0.9-10.0.9~ubuntu24.04.1")
+  )
+  (resolution um 10)
+  (unit um)
+  (structure
+    (layer F.Cu
+      (type signal)
+      (property
+        (index 0)
+      )
+    )
+    (layer In1.Cu
+      (type power)
+      (property
+        (index 1)
+      )
+    )
+    (layer In2.Cu
+      (type power)
+      (property
+        (index 2)
+      )
+    )
+    (layer In3.Cu
+      (type signal)
+      (property
+        (index 3)
+      )
+    )
+    (layer In4.Cu
+      (type power)
+      (property
+        (index 4)
+      )
+    )
+    (layer In5.Cu
+      (type signal)
+      (property
+        (index 5)
+      )
+    )
+    (layer In6.Cu
+      (type power)
+      (property
+        (index 6)
+      )
+    )
+    (layer In7.Cu
+      (type signal)
+      (property
+        (index 7)
+      )
+    )
+    (layer In8.Cu
+      (type power)
+      (property
+        (index 8)
+      )
+    )
+    (layer B.Cu
+      (type signal)
+      (property
+        (index 9)
+      )
+    )
+    (boundary
+      (path pcb 0  193000 -189000  180000 -189000  180000 -176000  193000 -176000
+            193000 -189000)
+    )
+    (via "Via[0-9]_450:200_um")
+    (rule
+      (width 100)
+      (clearance 100)
+      (clearance 25 (type smd_smd))
+    )
+  )
+  (placement
+    (component "antmicro-footprints:Nexperia_SOD128"
+      (place D17 188625 -179999 front 0 (PN PMEG3050EP,115))
+    )
+    (component "antmicro-footprints:C_0603_1608Metric"
+      (place C206 186525 -184373.999 front -90 (PN C_1u_25V_0603))
+      (place C314 186000 -181850 back 180 (PN C_1u_25V_0603))
+    )
+    (component "antmicro-footprints:SOT-23-5"
+      (place U44 186550 -184800 back 90 (PN NCP718BSN330T1G))
+    )
+  )
+  (library
+    (image "antmicro-footprints:Nexperia_SOD128"
+      (pin Rect[T]Pad_809.600000x1905.000000_um 1 -2298 0)
+      (pin Rect[T]Pad_809.600000x1905.000000_um 2 2297 0)
+    )
+    (image "antmicro-footprints:C_0603_1608Metric"
+      (pin RoundRect[T]Pad_800.000000x1000.000000_160.000000_um_0.000000_0 1 -700 0)
+      (pin RoundRect[T]Pad_800.000000x1000.000000_160.000000_um_0.000000_0 2 700 0)
+    )
+    (image "antmicro-footprints:SOT-23-5"
+      (pin Rect[T]Pad_550.000000x1000.000000_um (rotate 270) 1 -1351 951)
+      (pin Rect[T]Pad_550.000000x1000.000000_um (rotate 270) 2 -1351 0)
+      (pin Rect[T]Pad_550.000000x1000.000000_um (rotate 270) 3 -1351 -949)
+      (pin Rect[T]Pad_550.000000x1000.000000_um (rotate 270) 4 1350 -949)
+      (pin Rect[T]Pad_550.000000x1000.000000_um (rotate 270) 5 1350 951)
+    )
+    (padstack RoundRect[T]Pad_800.000000x1000.000000_160.000000_um_0.000000_0
+      (shape (polygon F.Cu 0  -400 355.761  -390.717 402.429  -355.354 455.354  -302.429 490.717
+            -255.76 499.999  255.761 500  302.429 490.717  355.354 455.354
+            390.717 402.429  399.999 355.76  400 -355.761  390.717 -402.429
+            355.354 -455.354  302.429 -490.717  255.76 -499.999  -255.761 -500
+            -302.429 -490.717  -355.354 -455.354  -390.717 -402.429  -399.999 -355.76
+            -400 355.761))
+      (attach off)
+    )
+    (padstack Rect[T]Pad_550.000000x1000.000000_um
+      (shape (rect F.Cu -275 -500 275 500))
+      (attach off)
+    )
+    (padstack Rect[T]Pad_809.600000x1905.000000_um
+      (shape (rect F.Cu -404.8 -952.5 404.8 952.5))
+      (attach off)
+    )
+    (padstack "Via[0-9]_450:200_um"
+      (shape (circle F.Cu 450))
+      (shape (circle In1.Cu 450))
+      (shape (circle In2.Cu 450))
+      (shape (circle In3.Cu 450))
+      (shape (circle In4.Cu 450))
+      (shape (circle In5.Cu 450))
+      (shape (circle In6.Cu 450))
+      (shape (circle In7.Cu 450))
+      (shape (circle In8.Cu 450))
+      (shape (circle B.Cu 450))
+      (attach off)
+    )
+  )
+  (network
+    (net VDC
+      (pins D17-1 C206-2 C314-1 U44-1 U44-3)
+    )
+    (net "/DC-DC Converters/POE_DC"
+      (pins D17-2)
+    )
+    (net GND
+      (pins C206-1 C314-2 U44-2)
+    )
+    (net "unconnected-(U44-NC-Pad4)"
+      (pins U44-4)
+    )
+    (net +3V3_AON
+      (pins U44-5)
+    )
+    (class kicad_default +3V3_AON "/DC-DC Converters/POE_DC" GND VDC "unconnected-(U44-NC-Pad4)"
+      (circuit
+        (use_via "Via[0-9]_450:200_um")
+      )
+      (rule
+        (width 100)
+        (clearance 100)
+      )
+    )
+  )
+  (wiring
+  )
+)

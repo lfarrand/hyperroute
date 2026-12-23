@@ -1,0 +1,628 @@
+(kicad_pcb
+	(version 20260206)
+	(generator "pcbnew")
+	(generator_version "10.0")
+	(general
+		(thickness 1.711)
+		(legacy_teardrops no)
+	)
+	(paper "A4")
+	(title_block
+		(title "Antmicro Baseboard for Jetson AGX Thor")
+		(date "2026-06-24")
+		(rev "1.1.3")
+		(company "Antmicro Ltd")
+		(comment 1 "www.antmicro.com")
+	)
+	(layers
+		(0 "F.Cu" signal)
+		(4 "In1.Cu" signal)
+		(6 "In2.Cu" signal)
+		(8 "In3.Cu" signal)
+		(10 "In4.Cu" jumper)
+		(12 "In5.Cu" signal)
+		(14 "In6.Cu" signal)
+		(16 "In7.Cu" signal)
+		(18 "In8.Cu" signal)
+		(2 "B.Cu" signal)
+		(9 "F.Adhes" user "F.Adhesive")
+		(11 "B.Adhes" user "B.Adhesive")
+		(13 "F.Paste" user)
+		(15 "B.Paste" user)
+		(5 "F.SilkS" user "F.Silkscreen")
+		(7 "B.SilkS" user "B.Silkscreen")
+		(1 "F.Mask" user)
+		(3 "B.Mask" user)
+		(17 "Dwgs.User" user "User.Drawings")
+		(19 "Cmts.User" user "User.Comments")
+		(21 "Eco1.User" user "User.Eco1")
+		(23 "Eco2.User" user "User.Eco2")
+		(25 "Edge.Cuts" user)
+		(27 "Margin" user)
+		(31 "F.CrtYd" user "F.Courtyard")
+		(29 "B.CrtYd" user "B.Courtyard")
+		(35 "F.Fab" user)
+		(33 "B.Fab" user)
+		(39 "User.1" user)
+		(41 "User.2" user)
+		(43 "User.3" user)
+		(45 "User.4" user)
+		(47 "User.5" user)
+		(49 "User.6" user)
+		(51 "User.7" user)
+		(53 "User.8" user)
+		(55 "User.9" user "overlay")
+	)
+	(setup
+		(stackup
+			(layer "F.SilkS"
+				(type "Top Silk Screen")
+				(color "White")
+			)
+			(layer "F.Paste"
+				(type "Top Solder Paste")
+			)
+			(layer "F.Mask"
+				(type "Top Solder Mask")
+				(color "Black")
+				(thickness 0.01)
+			)
+			(layer "F.Cu"
+				(type "copper")
+				(thickness 0.035)
+			)
+			(layer "dielectric 1"
+				(type "prepreg")
+				(thickness 0.12)
+				(material "PR2116")
+				(epsilon_r 4.1)
+				(loss_tangent 0.02)
+			)
+			(layer "In1.Cu"
+				(type "copper")
+				(thickness 0.018)
+			)
+			(layer "dielectric 2"
+				(type "core")
+				(thickness 0.2)
+				(material "FR4")
+				(epsilon_r 4.3)
+				(loss_tangent 0.02)
+			)
+			(layer "In2.Cu"
+				(type "copper")
+				(thickness 0.018)
+			)
+			(layer "dielectric 3"
+				(type "prepreg")
+				(thickness 0.07)
+				(material "PR1080")
+				(epsilon_r 3.96)
+				(loss_tangent 0.02) addsublayer
+				(thickness 0.07)
+				(material "PR1080")
+				(epsilon_r 3.96)
+				(loss_tangent 0)
+			)
+			(layer "In3.Cu"
+				(type "copper")
+				(thickness 0.018)
+			)
+			(layer "dielectric 4"
+				(type "core")
+				(thickness 0.2)
+				(material "FR4")
+				(epsilon_r 4.3)
+				(loss_tangent 0.02)
+			)
+			(layer "In4.Cu"
+				(type "copper")
+				(thickness 0.018)
+			)
+			(layer "dielectric 5"
+				(type "prepreg")
+				(thickness 0.07)
+				(material "PR1080")
+				(epsilon_r 3.96)
+				(loss_tangent 0.02) addsublayer
+				(thickness 0.07)
+				(material "PR1080")
+				(epsilon_r 3.96)
+				(loss_tangent 0)
+			)
+			(layer "In5.Cu"
+				(type "copper")
+				(thickness 0.018)
+			)
+			(layer "dielectric 6"
+				(type "core")
+				(thickness 0.2)
+				(material "FR4")
+				(epsilon_r 4.3)
+				(loss_tangent 0.02)
+			)
+			(layer "In6.Cu"
+				(type "copper")
+				(thickness 0.035)
+			)
+			(layer "dielectric 7"
+				(type "prepreg")
+				(thickness 0.07)
+				(material "PR1080")
+				(epsilon_r 3.96)
+				(loss_tangent 0.02) addsublayer
+				(thickness 0.07)
+				(material "PR1080")
+				(epsilon_r 3.96)
+				(loss_tangent 0)
+			)
+			(layer "In7.Cu"
+				(type "copper")
+				(thickness 0.018)
+			)
+			(layer "dielectric 8"
+				(type "core")
+				(thickness 0.2)
+				(material "FR4")
+				(epsilon_r 4.3)
+				(loss_tangent 0.02)
+			)
+			(layer "In8.Cu"
+				(type "copper")
+				(thickness 0.018)
+			)
+			(layer "dielectric 9"
+				(type "prepreg")
+				(thickness 0.12)
+				(material "PR2116")
+				(epsilon_r 4.1)
+				(loss_tangent 0.02)
+			)
+			(layer "B.Cu"
+				(type "copper")
+				(thickness 0.035)
+			)
+			(layer "B.Mask"
+				(type "Bottom Solder Mask")
+				(color "Black")
+				(thickness 0.01)
+			)
+			(layer "B.Paste"
+				(type "Bottom Solder Paste")
+			)
+			(layer "B.SilkS"
+				(type "Bottom Silk Screen")
+				(color "White")
+			)
+			(copper_finish "ENIG")
+			(dielectric_constraints no)
+		)
+		(pad_to_mask_clearance 0)
+		(allow_soldermask_bridges_in_footprints no)
+		(tenting
+			(front yes)
+			(back yes)
+		)
+		(covering
+			(front no)
+			(back no)
+		)
+		(plugging
+			(front no)
+			(back no)
+		)
+		(capping no)
+		(filling no)
+		(aux_axis_origin 59.930532 153.71)
+		(pcbplotparams
+			(layerselection 0x00000000_00000000_55555555_5755f5ff)
+			(plot_on_all_layers_selection 0x00000000_00000000_00000000_00000000)
+			(disableapertmacros no)
+			(usegerberextensions no)
+			(usegerberattributes yes)
+			(usegerberadvancedattributes yes)
+			(creategerberjobfile yes)
+			(dashed_line_dash_ratio 12)
+			(dashed_line_gap_ratio 3)
+			(svgprecision 4)
+			(plotframeref no)
+			(mode 1)
+			(useauxorigin no)
+			(pdf_front_fp_property_popups yes)
+			(pdf_back_fp_property_popups yes)
+			(pdf_metadata yes)
+			(pdf_single_document no)
+			(dxfpolygonmode yes)
+			(dxfimperialunits yes)
+			(dxfusepcbnewfont yes)
+			(psnegative no)
+			(psa4output no)
+			(plot_black_and_white yes)
+			(sketchpadsonfab no)
+			(plotpadnumbers no)
+			(hidednponfab no)
+			(sketchdnponfab yes)
+			(crossoutdnponfab yes)
+			(subtractmaskfromsilk no)
+			(outputformat 1)
+			(mirror no)
+			(drillshape 1)
+			(scaleselection 1)
+			(outputdirectory "")
+		)
+	)
+	(footprint "antmicro-footprints:Molex_Mini-Fit_2x3_50362462"
+		(locked yes)
+		(layer "F.Cu")
+		(uuid "5e983724-0a7a-42e8-a665-41bc506ad524")
+		(at 228.031 59.49 -90)
+		(property "Reference" "J2"
+			(at -3.89 -10.74 0)
+			(layer "F.SilkS")
+			(uuid "380cffd5-1499-4b1b-a9f4-8db0ff324c24")
+			(effects
+				(font
+					(size 0.7 0.7)
+					(thickness 0.15)
+				)
+				(justify right top)
+			)
+		)
+		(property "Value" "Molex_Mini-Fit_2x3_50362462"
+			(at -3.85 8.2 90)
+			(layer "F.Fab")
+			(uuid "64fd49fc-b07c-4d30-840c-733233ef5803")
+			(effects
+				(font
+					(size 0.7 0.7)
+					(thickness 0.15)
+				)
+				(justify right top)
+			)
+		)
+		(property "Datasheet" "https://www.molex.com/content/dam/molex/molex-dot-com/products/automated/en-us/salesdrawingpdf/556/5569/050362462_sd.pdf?inline"
+			(at 0 0 90)
+			(layer "F.Fab")
+			(uuid "ad9405c9-b5df-4b46-a13a-191392288451")
+			(effects
+				(font
+					(size 0.7 0.7)
+					(thickness 0.15)
+				)
+				(justify right top)
+			)
+		)
+		(property "Description" "Pin Header, Wire-to-Board, 2 Rows, 6 Contacts, Through Hole Right-Angle, Mini-Fit, 13A/pin, 600V, 4.2mm"
+			(at 0 0 90)
+			(layer "F.Fab")
+			(uuid "db56ba79-58b8-430a-a027-296c98043d73")
+			(effects
+				(font
+					(size 0.7 0.7)
+					(thickness 0.15)
+				)
+				(justify right top)
+			)
+		)
+		(property "MPN" "50362462"
+			(at 0 0 270)
+			(unlocked yes)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "1271b120-0188-4a42-908f-6afad3ce6af0")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Manufacturer" "Molex"
+			(at 0 0 270)
+			(unlocked yes)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "62932a27-db2a-466b-92a6-ee38bc344fcd")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "Author" "Antmicro"
+			(at 0 0 270)
+			(unlocked yes)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "c721ac1b-f4d7-4792-a818-29f2ee43ad36")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(property "License" "Apache-2.0"
+			(at 0 0 270)
+			(unlocked yes)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "938a5548-5d72-40d3-bf72-6e0abd7e615d")
+			(effects
+				(font
+					(size 1 1)
+					(thickness 0.15)
+				)
+			)
+		)
+		(path "/18ddd5dc-52e2-402c-b2e2-8bb33f110eab/8f7f136b-2582-4b4e-98e8-f7f00dff5fe2")
+		(sheetname "/Power/")
+		(sheetfile "power.kicad_sch")
+		(units
+			(unit
+				(name "A")
+				(pins "1" "2" "3" "4" "5" "6")
+			)
+		)
+		(attr through_hole)
+		(duplicate_pad_numbers_are_jumpers no)
+		(pad "" np_thru_hole circle
+			(at 0 -7.3 90)
+			(size 3.05 3.05)
+			(drill 3)
+			(layers "*.Cu" "*.Mask")
+			(uuid "ca60b4de-acef-4add-b5eb-31fca3b125ac")
+		)
+		(pad "" np_thru_hole circle
+			(at 8.4 -7.3 90)
+			(size 3.05 3.05)
+			(drill 3)
+			(layers "*.Cu" "*.Mask")
+			(uuid "b24c1582-d7d1-4fab-a722-5509af97a70b")
+		)
+		(pad "1" thru_hole rect
+			(at 0 0 90)
+			(size 2.4 2.4)
+			(drill 1.8)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "VCC_IN")
+			(pinfunction "1_1")
+			(pintype "input")
+			(uuid "263b1e5b-6ece-48a7-be32-21271031f934")
+		)
+		(pad "2" thru_hole circle
+			(at 4.2 0 90)
+			(size 2.4 2.4)
+			(drill 1.8)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "VCC_IN")
+			(pinfunction "2_2")
+			(pintype "input")
+			(uuid "7b3bcf71-af12-40d9-88a8-e880ef1a421a")
+		)
+		(pad "3" thru_hole circle
+			(at 8.4 0 90)
+			(size 2.4 2.4)
+			(drill 1.8)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "VCC_IN")
+			(pinfunction "3_3")
+			(pintype "input")
+			(uuid "f5a63331-1e40-46a5-a3dd-46615b567e2f")
+		)
+		(pad "4" thru_hole circle
+			(at 0 5.5 90)
+			(size 2.4 2.4)
+			(drill 1.8)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "GND")
+			(pinfunction "4_4")
+			(pintype "input")
+			(uuid "ac7ae49a-658e-4721-9ab3-f39bfe362198")
+		)
+		(pad "5" thru_hole circle
+			(at 4.2 5.5 90)
+			(size 2.4 2.4)
+			(drill 1.8)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "GND")
+			(pinfunction "5_5")
+			(pintype "input")
+			(uuid "a94738ea-25bc-47b0-9013-80ae30dd0d04")
+		)
+		(pad "6" thru_hole circle
+			(at 8.4 5.5 90)
+			(size 2.4 2.4)
+			(drill 1.8)
+			(layers "*.Cu" "*.Mask")
+			(remove_unused_layers no)
+			(net "GND")
+			(pinfunction "6_6")
+			(pintype "input")
+			(uuid "f42cdcd7-c65b-4bb1-ac94-899c2985c5d6")
+		)
+		(embedded_fonts no)
+	)
+	(footprint ""
+		(layer "F.Cu")
+		(uuid "b3e73cc7-9f0e-4a24-84a9-cd89b21c408e")
+		(at 237.0391 65)
+		(property "Reference" "P1"
+			(at 0 0 0)
+			(layer "F.SilkS")
+			(hide yes)
+			(uuid "286fe0dd-f418-44de-8b6d-49195cf05a7a")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" ""
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "92efb1fe-363f-4cc2-aca0-22185cda83d6")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "1dd155de-3a6d-44b9-99cf-966952041e99")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "6b16eed4-0b30-4c3a-924e-162fdc555341")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(duplicate_pad_numbers_are_jumpers no)
+		(pad "1" smd circle
+			(at 0 0)
+			(size 0.3 0.3)
+			(layers "F.Cu")
+			(net "Net-(D65-C)")
+			(uuid "d4ad33f2-4d0c-4d12-b1d7-d17f9fae787a")
+		)
+		(embedded_fonts no)
+	)
+	(footprint ""
+		(layer "F.Cu")
+		(uuid "f687f593-8517-4d8d-90c5-2c7513acebc2")
+		(at 237.0391 72)
+		(property "Reference" "P2"
+			(at 0 0 0)
+			(layer "F.SilkS")
+			(hide yes)
+			(uuid "b93a1db3-606a-47a3-ac5e-7c30ae4bda1f")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Value" ""
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "9f3f2919-79be-4ad8-83cc-dcd418b17985")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Datasheet" ""
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "19a8c404-8edf-44ba-9430-ab96513cb8ae")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(property "Description" ""
+			(at 0 0 0)
+			(layer "F.Fab")
+			(hide yes)
+			(uuid "c166534a-1092-4325-94e8-1162dfee8f24")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+			)
+		)
+		(duplicate_pad_numbers_are_jumpers no)
+		(pad "1" smd circle
+			(at 0 0)
+			(size 0.3 0.3)
+			(layers "F.Cu")
+			(net "Net-(D65-C)")
+			(uuid "532992d0-3628-4475-86ec-af60a438dcb2")
+		)
+		(embedded_fonts no)
+	)
+	(gr_rect
+		(start 219 56)
+		(end 241 74)
+		(stroke
+			(width 0.05)
+			(type default)
+		)
+		(fill no)
+		(layer "Edge.Cuts")
+		(uuid "090567db-1305-45c8-88a0-f1e45cde5ef4")
+	)
+	(embedded_fonts no)
+	(embedded_files
+		(file
+			(name "9774040360R (rev1).stp")
+			(type model)
+			(data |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
+				GA4=|
+			)
+			(checksum "BDBC97283013EA6A4D5F75409A94FB28")
+		)
+	)
+)

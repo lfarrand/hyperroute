@@ -6,13 +6,13 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 325.
 
-- Done: 191.
+- Done: 195.
 
-- Not done: 134.
+- Not done: 130.
 
 - In progress: 22.
 
-- Open: 112.
+- Open: 108.
 
 - Blocked: 0.
 
@@ -23,6 +23,14 @@ The file gives the voltage domains and one insulation record for each pair. The 
 The audit gives pass, fail or unknown for clearance and creepage. A missing input, a conflict or copper that it cannot measure prevents a pass.
 A path between two domains can go through all other copper, also the copper of a third domain.
 The check does not calculate the surface path. Item 247 adds it. Default routing and reports do not change.
+
+**22 December 2026.** Item 277 is `done 2026-12-22`. [PR #410](https://github.com/lfarrand/hyperroute/pull/410) adds `tools/review_record.py`. It writes one JSON file and one HTML page for a routed board: hashes, version, options, rules, the result for each net, the DRC difference and the findings of each audit. The reviewer's fields are empty, and only a person completes them. The tool made a record for each of the 29 boards. Two complete runs gave the same bytes, and each record agrees with the schema. KiCad counted 6,745 of 7,523 connections and 0 new DRC violations. The audits gave 29,159 findings. The [record of the 29 boards](bench/sweeps/2026-12-22_item277-review-record/README.md) gives the figures.
+
+**22 December 2026.** Item 231 is `done 2026-12-22`. [PR #419](https://github.com/lfarrand/hyperroute/pull/419) corrects the four rejected large-board sessions. The exporters now send the pad holes and the pad mask openings that the copper clearance does not cover. The export cuts free track ends. KiCad 10.0.9 finds zero new DRC violations on all six large boards with the original project limits ([large-boards/0003](bench/history/large-boards/0003_2026-12-22_item-231-corrected-large-board-sessions_02dfa1a.json), PC in use, no speed claim). The routed counts of the 29 benchmark boards do not change (`pc/0036`, `krt-boards/0029`).
+
+**22 December 2026.** Item 270 is `done 2026-12-22`. [PR #417](https://github.com/lfarrand/hyperroute/pull/417) adds a release package with a manifest to `tools/fab_output_check.py`. The manifest gives each file, its hash and its purpose, the board revision, the stackup, the assembly variant and the drill tools. If the selected formats drop a feature of the board, the tool lists it and writes no package; you can accept named losses. The check fails if the manifest is missing, or if a file is missing, changed or does not agree with the other files. The [user guide](docs/USER_GUIDE.md#write-and-check-a-release-package) gives the commands and codes. Routing does not change.
+
+**22 December 2026.** Item 299 is `done 2026-12-22`. [PR #423](https://github.com/lfarrand/hyperroute/pull/423) adds two legaliser passes for boards with a curved outline or dense parts. They run only when a part has no position. In the [68 demo placements](bench/sweeps/2026-12-22_item299-legal-placement/README.md) (PC in use, no speed claims), `multichannel_mixer` is legal in all runs, and `StickHub` places all parts except one connector, which the report names. All 45 placements that were legal before keep their bytes.
 
 **22 December 2026.** Item 221 is `done 2026-12-22`. [PR #412](https://github.com/lfarrand/hyperroute/pull/412) adds 73 rows to the [code reference](docs/USER_GUIDE.md#finding-and-refusal-codes), which now has 295 codes across the merged repository.
 The new rows include the `referee.*`, `ses.*` and `vmin.*` codes, the hole-to-copper codes and the differential pair findings.
@@ -1170,7 +1178,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 230 -->
     - **230** Connect power and ground pads in a BGA field before signal routing (follows 17, 229).
     <!-- 231 -->
-    - **231** Correct the four rejected large-board sessions.
     <!-- 232 -->
     - **232** Route the six large boards without a cap (follows 81, 95, 231).
     <!-- 233 -->
@@ -1206,7 +1213,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 20. **Wave 20.** Phase AM, placement and physics.
     <!-- 299 -->
-    - **299** Make placement legal on boards with a curved outline or dense parts.
     <!-- 300 -->
     - **300** Calibrate the inferred net weights on routed results (follows 299).
     <!-- 301 -->
@@ -1313,7 +1319,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 269 -->
     - **269** Report copper density and layer symmetry (follows 142).
     <!-- 270 -->
-    - **270** Write a manifest for the release package and stop on lost intent.
     <!-- 271 -->
     - **271** Report the features that put a board in a higher price class (follows 263).
     <!-- 272 -->
@@ -1329,7 +1334,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 276 -->
     - **276** Show the copper difference of one job and check that Undo restores the board (follows 171).
     <!-- 277 -->
-    - **277** Write a review record for each routed board.
     <!-- 278 -->
     - **278** Draw a guide path in the editor and give it to the router (follows 275).
     <!-- 279 -->
@@ -1385,7 +1389,7 @@ Beside the waves: item 7, in a session of its own.
 <!-- plan_graph: end order -->
 
 Items 14, 15, 36, 37, 38, 39, 40 and 53 are complete.
-KiCad counts 2,805 of 2,835 connections in `pc/0035`. Five of the eight demos are complete.
+KiCad counts 2,805 of 2,835 connections in `pc/0036`. Five of the eight demos are complete.
 
 ## What is open, and what each waits for
 
