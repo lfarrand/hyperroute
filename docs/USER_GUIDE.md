@@ -1642,6 +1642,13 @@ The solver subtracts the base rise from the new rise. A negative value means tha
   The `conflict_repair` section of `--report` shows how many groups the solver tried (`zones`)
   and how many connections it added (`gained`). In a plan, these counters include each route stage that the plan keeps.
   A repeated repair counts again. A failure to find a route applies only to the candidates in that group.
+- **Pad access.** Use `--c10-pad-recovery` to try the open connections again after cleanup. The default is off.
+  The router tries short off-grid tracks on one layer. Then it tries a legal via near the pad and a path on a different layer.
+  It keeps all previous copper. If one pad on the net stays open or the clearance check fails, it removes all new copper for that net.
+  `--no-cleanup` disables this pass.
+  For each net that stays open, `unrouted_details[].reasons` in `--report` can give a line that starts with `pad access:`.
+  `is closed` names a pad that no legal step or via can leave with the other copper in place, and the nets of the copper in the way.
+  Move one of these nets or the pad to make a channel. The line does not prove that the board has no legal route.
 - **Speed:** results are the same for any `--threads`. Very large grids (over 250k cells per
   layer) use coarse corridors automatically, and long post-negotiation searches automatically
   activate an admissible obstacle- and congestion-aware backward heuristic (passing

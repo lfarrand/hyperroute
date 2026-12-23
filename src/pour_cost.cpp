@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
+#include <map>
+#include <memory>
 #include <numeric>
 #include <queue>
 #include <utility>
@@ -182,6 +184,10 @@ constexpr double kNarrowSqrt2 = 1.4142135623730950488;
 constexpr int kNarrowMaxExpansions = 40000;
 constexpr double kC10MaxDistanceUm = 12000.0;
 constexpr std::size_t kC10MaxObstacles = 1024;
+constexpr int kC10ProbePoints = 100000;
+constexpr int kC10MaxPoints = 2000000;
+constexpr int kC10NetPoints = 8000000;
+constexpr double kC10MaxLattice = 4e7;
 constexpr std::size_t kNarrowMaxAxisLines = 220;
 
 double quantize_01um(double v) { return std::round(v * 10.0) * 0.1; }
@@ -415,6 +421,150 @@ void prune_collinear_pts(std::vector<Vec2>& pts) {
     pts = std::move(out);
 }
 
+// Item 41: a path that can change layers. The points of a square lattice are the candidates for
+// track corners and vias.
+struct Lattice {
+    Vec2 low;     // the first point, quantized to 0.1 um
+    double step;  // quantized to 0.1 um
+    int nx, ny, layers;
+    // The points in `area` of the lattice that has a point at `through`.
+    Lattice(Vec2 through, double pitch, const Box& area, int layer_count) : step(pitch), layers(layer_count) {
+        const int left = std::max(0, floor_to_cell((through.x - area.x0) / step));
+        const int down = std::max(0, floor_to_cell((through.y - area.y0) / step));
+        low = {quantize_01um(through.x - left * step), quantize_01um(through.y - down * step)};
+        nx = left + 1 + std::max(0, floor_to_cell((area.x1 - through.x) / step));
+        ny = down + 1 + std::max(0, floor_to_cell((area.y1 - through.y) / step));
+    }
+    int cells() const { return nx * ny; }
+    int id(int x, int y, int layer) const { return (layer * ny + y) * nx + x; }
+    Vec2 at(int cell) const {
+        return {quantize_01um(low.x + (cell % nx) * step), quantize_01um(low.y + (cell / nx) * step)};
+    }
+};
+
+struct LayeredPath {
+    enum class End { Found, Closed, Limit } end = End::Closed;
+    int points = 0;     // lattice points that the search expanded
+    int via_sites = 0;  // legal via sites among them
+    std::vector<std::pair<int, std::vector<Vec2>>> tracks;  // layer and corners
+    std::vector<Vec2> vias;
+};
+
+// A* from `from` to `to` with integer costs in units of 0.1 um. The checks are exact, so each step
+// of the path is legal. With End::Closed, no path on this lattice leaves the points it expanded.
+template <class ClearStep, class ClearVia>
+LayeredPath find_layered_path(const Lattice& lat, const std::vector<const NetCopper*>& from,
+                              const std::vector<const NetCopper*>& to, double via_cost_um, int limit,
+                              ClearStep&& clear_step, ClearVia&& clear_via) {
+    enum : std::uint8_t { kChecked = 1, kClear = 2, kGoal = 4, kClosed = 8 };
+    LayeredPath out;
+    const int cells = lat.cells(), nx = lat.nx, ny = lat.ny;
+    const std::size_t n = static_cast<std::size_t>(cells) * static_cast<std::size_t>(lat.layers);
+    const int straight = static_cast<int>(std::lround(lat.step * 10.0));
+    const int diagonal = static_cast<int>(std::lround(lat.step * 10.0 * kNarrowSqrt2));
+    const int via_cost = static_cast<int>(std::lround(via_cost_um * 10.0));
+    std::vector<std::uint8_t> state(n, 0);
+    std::vector<std::int8_t> via_ok(static_cast<std::size_t>(cells), -1);
+    auto point_clear = [&](int id) {
+        auto& s = state[static_cast<std::size_t>(id)];
+        if (!(s & kChecked)) {
+            const Vec2 p = lat.at(id % cells);
+            s = static_cast<std::uint8_t>(s | kChecked | (clear_step(id / cells, p, p) ? kClear : 0));
+        }
+        return (s & kClear) != 0;
+    };
+    auto for_points = [&](const std::vector<const NetCopper*>& copper, auto&& fn) {
+        for (const NetCopper* item : copper) {
+            const Box bb = item->shape.bbox();
+            const int x0 = std::max(0, ceil_to_cell((bb.x0 - lat.low.x) / lat.step));
+            const int y0 = std::max(0, ceil_to_cell((bb.y0 - lat.low.y) / lat.step));
+            const int x1 = std::min(nx - 1, floor_to_cell((bb.x1 - lat.low.x) / lat.step));
+            const int y1 = std::min(ny - 1, floor_to_cell((bb.y1 - lat.low.y) / lat.step));
+            for (int y = y0; y <= y1; ++y)
+                for (int x = x0; x <= x1; ++x) {
+                    if (!point_in_shape(lat.at(y * nx + x), item->shape)) continue;
+                    for (int l = std::max(0, item->span.from); l <= std::min(lat.layers - 1, item->span.to); ++l)
+                        if (point_clear(lat.id(x, y, l))) fn(lat.id(x, y, l), x, y);
+                }
+        }
+    };
+    int gx0 = nx, gy0 = ny, gx1 = -1, gy1 = -1;
+    for_points(to, [&](int id, int x, int y) {
+        state[static_cast<std::size_t>(id)] |= kGoal;
+        gx0 = std::min(gx0, x); gx1 = std::max(gx1, x);
+        gy0 = std::min(gy0, y); gy1 = std::max(gy1, y);
+    });
+    auto bound = [&](int x, int y) {
+        if (gx1 < 0) return 0;  // no goal is in reach: the search only measures the closed region
+        const int dx = std::max({gx0 - x, x - gx1, 0}), dy = std::max({gy0 - y, y - gy1, 0});
+        return std::min(dx, dy) * diagonal + std::abs(dx - dy) * straight;
+    };
+    using Entry = std::pair<int, int>;  // cost and point; equal costs take the smaller point
+    std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> heap;
+    std::vector<int> cost(n, std::numeric_limits<int>::max()), prev(n, -1);
+    for_points(from, [&](int id, int x, int y) {
+        cost[static_cast<std::size_t>(id)] = 0;
+        heap.push({bound(x, y), id});
+    });
+    int last = -1;
+    while (!heap.empty()) {
+        const int id = heap.top().second;
+        heap.pop();
+        const auto u = static_cast<std::size_t>(id);
+        if (state[u] & kClosed) continue;
+        if (state[u] & kGoal) {
+            last = id;
+            break;
+        }
+        if (out.points == limit) {
+            out.end = LayeredPath::End::Limit;
+            return out;
+        }
+        state[u] |= kClosed;
+        ++out.points;
+        const int layer = id / cells, cell = id % cells, x = cell % nx, y = cell / nx;
+        const Vec2 p = lat.at(cell);
+        auto offer = [&](int next, int c) {
+            cost[static_cast<std::size_t>(next)] = c;
+            prev[static_cast<std::size_t>(next)] = id;
+            heap.push({c + bound(next % cells % nx, next % cells / nx), next});
+        };
+        for (int dy = -1; dy <= 1; ++dy)
+            for (int dx = -1; dx <= 1; ++dx) {
+                if ((dx == 0 && dy == 0) || x + dx < 0 || x + dx >= nx || y + dy < 0 || y + dy >= ny) continue;
+                const int next = lat.id(x + dx, y + dy, layer);
+                const int c = cost[u] + (dx != 0 && dy != 0 ? diagonal : straight);
+                if (c < cost[static_cast<std::size_t>(next)] && point_clear(next) &&
+                    clear_step(layer, p, lat.at(next % cells)))
+                    offer(next, c);
+            }
+        auto& via = via_ok[static_cast<std::size_t>(cell)];
+        if (via < 0) {
+            via = clear_via(p) ? 1 : 0;
+            out.via_sites += via;
+        }
+        if (via == 1)
+            for (int l = 0; l < lat.layers; ++l)
+                if (const int next = lat.id(x, y, l), c = cost[u] + via_cost; c < cost[static_cast<std::size_t>(next)])
+                    offer(next, c);
+    }
+    if (last < 0) return out;
+    out.end = LayeredPath::End::Found;
+    std::vector<int> ids;
+    for (int id = last; id >= 0; id = prev[static_cast<std::size_t>(id)]) ids.push_back(id);
+    std::reverse(ids.begin(), ids.end());
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        const int layer = ids[i] / cells;
+        const Vec2 p = lat.at(ids[i] % cells);
+        if (i == 0 || layer != ids[i - 1] / cells) {
+            if (i > 0) out.vias.push_back(p);
+            out.tracks.push_back({layer, {}});
+        }
+        out.tracks.back().second.push_back(p);
+    }
+    return out;
+}
+
 }  // namespace
 
 std::vector<double> pour_cover(const Board& board, const KiCadPcb* pcb) {
@@ -506,6 +656,7 @@ int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOpt
         }
     }
 
+    std::map<int, int>* blockers = nullptr;  // if set, counts the refusals by routed copper of each net
     auto clear_seg = [&](int net_id, int layer, Vec2 pa, Vec2 pb, double width) -> bool {
         if (pol_on) {
             if (!pol.is_layer_allowed(net_id, layer)) return false;
@@ -567,6 +718,99 @@ int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOpt
                     hole_need = pol.dru_hole_clearance(net_id, layer, other.shape.a, hole_need, opt.clearance_margin_um);
                 if (dist_point_shape(other.shape.a, seg) < other.drill * 0.5 + hole_need + kNarrowSafetyEps) ok = false;
             }
+            if (!ok && blockers) ++(*blockers)[other.net];
+        });
+        return ok;
+    };
+
+    // Replace runs of points by fewer octilinear segments if each new segment is clear.
+    auto shorten = [&](int net_id, int layer, double width, std::vector<Vec2>& raw_pts) {
+        for (int pass = 0; pass < 3; ++pass) {
+            bool shortened = false;
+            std::vector<Vec2> out;
+            out.push_back(raw_pts.front());
+            std::size_t idx = 0;
+            while (idx + 1 < raw_pts.size()) {
+                std::size_t best_j = idx + 1;
+                std::vector<Vec2> best_rep{raw_pts[idx + 1]};
+                for (std::size_t j = raw_pts.size() - 1; j > idx + 1; --j) {
+                    const Vec2 pa = raw_pts[idx];
+                    const Vec2 pb = raw_pts[j];
+                    if (octilinear_seg(pa, pb)) {
+                        if (clear_seg(net_id, layer, pa, pb, width)) {
+                            best_j = j;
+                            best_rep = {pb};
+                            shortened = true;
+                            break;
+                        }
+                    } else {
+                        const double diag = std::min(std::abs(pb.x - pa.x), std::abs(pb.y - pa.y));
+                        const double sx = pb.x > pa.x ? 1.0 : -1.0;
+                        const double sy = pb.y > pa.y ? 1.0 : -1.0;
+                        const Vec2 m1{quantize_01um(pa.x + sx * diag), quantize_01um(pa.y + sy * diag)};
+                        const Vec2 m2{quantize_01um(pb.x - sx * diag), quantize_01um(pb.y - sy * diag)};
+                        if (clear_seg(net_id, layer, pa, m1, width) &&
+                            clear_seg(net_id, layer, m1, pb, width)) {
+                            best_j = j;
+                            best_rep = {m1, pb};
+                            shortened = true;
+                            break;
+                        }
+                        if (clear_seg(net_id, layer, pa, m2, width) &&
+                            clear_seg(net_id, layer, m2, pb, width)) {
+                            best_j = j;
+                            best_rep = {m2, pb};
+                            shortened = true;
+                            break;
+                        }
+                    }
+                }
+                for (const Vec2& rp : best_rep)
+                    if (norm(rp - out.back()) > 0.05) out.push_back(rp);
+                idx = best_j;
+            }
+            prune_collinear_pts(out);
+            raw_pts = std::move(out);
+            if (!shortened) break;
+        }
+    };
+
+    // Item 41: the via rules of verify_routes_raw(), and no via on a pad of the net itself.
+    std::unique_ptr<StaticChecker> via_statics;
+    if (c10) via_statics = std::make_unique<StaticChecker>(board, opt, pol_on ? &pol : nullptr);
+    auto clear_via = [&](int net_id, const ViaPadstack& vp, Vec2 at) {
+        const Shape disc = Shape::circle(at, vp.diameter * 0.5);
+        if (!via_statics->clear(net_id, -1, true, disc, vp.drill)) return false;
+        for (int pi : board.nets[static_cast<std::size_t>(net_id)].pads)
+            for (const auto& cs : board.pads[static_cast<std::size_t>(pi)].copper)
+                if (dist_shape_shape(disc, cs.shape) <= kNarrowTouchTol) return false;
+        auto holes_apart = [&](Vec2 other, double drill) {
+            const double need = pol_on ? pol.dru_hole_to_hole(0, at, other, opt.hole_to_hole_um, rm) : opt.hole_to_hole_um;
+            return norm(at - other) >= (vp.drill + drill) * 0.5 + need + kNarrowSafetyEps;
+        };
+        for (const auto& own : result.nets[static_cast<std::size_t>(net_id)].vias) {
+            const ViaPadstack& op = board.vias[static_cast<std::size_t>(own.padstack)];
+            if (!holes_apart(own.pos, op.drill) || norm(at - own.pos) < (vp.diameter + op.diameter) * 0.5) return false;
+        }
+        const double rcl = routed_clearance(board, net_id, opt);
+        bool ok = true;
+        dyn.query(disc.bbox().inflated(reach + opt.hole_to_hole_um), [&](const DynItem& other) {
+            if (!ok || other.net == net_id) return;
+            double need = std::max(rcl, routed_clearance(board, other.net, opt));
+            double hole = opt.hole_clearance_um, other_hole = hole;
+            if (pol_on) {
+                need = pol.effective_pair_clearance_span(net_id, other.net, other.span.from, other.span.to, disc,
+                                                         other.shape, need, rm);
+                hole = pol.dru_hole_clearance(net_id, other.span.from, at, hole, rm);
+                other_hole = pol.dru_hole_clearance(other.net, 0, other.shape.a, other_hole, rm);
+            }
+            if (dist_shape_shape(disc, other.shape) < need + kNarrowSafetyEps ||
+                dist_point_shape(at, other.shape) < vp.drill * 0.5 + hole + kNarrowSafetyEps ||
+                (other.drill > 0.0 && (!holes_apart(other.shape.a, other.drill) ||
+                                       dist_point_shape(other.shape.a, disc) < other.drill * 0.5 + other_hole + kNarrowSafetyEps))) {
+                ok = false;
+                if (blockers) ++(*blockers)[other.net];
+            }
         });
         return ok;
     };
@@ -597,6 +841,89 @@ int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOpt
         }
         return {};
     };
+    // Item 41: leave a pad group on a short exact track, change layers at a legal via and continue
+    // to another group. All copper stays in place. A short search from each group comes first: if
+    // one group is closed, the net cannot be complete. The issues then give the cause.
+    auto via_access = [&](int net_id, const std::vector<NetCopper>& copper, const std::vector<int>& roots,
+                          const std::vector<int>& groups, const std::vector<std::vector<int>>& group_pads,
+                          int& points_left) {
+        const Net& bn = board.nets[static_cast<std::size_t>(net_id)];
+        NetRoute& nr = result.nets[static_cast<std::size_t>(net_id)];
+        if (bn.via < 0) return false;
+        const ViaPadstack& vp = board.vias[static_cast<std::size_t>(bn.via)];
+        if (!effective_via_span(board, vp).is_full_through(nl)) return false;
+        const Box outline = board.outline_bbox();
+        const Box& area = outline.empty() ? board_area : outline;
+        if ((area.x1 - area.x0) * (area.y1 - area.y0) * nl > kC10MaxLattice * base_pitch * base_pitch) {
+            nr.issues.push_back("pad access: the board is too large for the search");
+            return false;
+        }
+        const double base_w = bn.width > 0.0 ? bn.width : board.default_width;
+        std::vector<double> widths(static_cast<std::size_t>(nl), base_w);
+        if (pol_on)
+            for (int l = 0; l < nl; ++l) widths[static_cast<std::size_t>(l)] = pol.layer_width(net_id, l, base_w);
+        const double via_cost = 2.0 * (vp.diameter + routed_clearance(board, net_id, opt));
+        auto first_pad = [&](std::size_t group) -> const Pad& {
+            return board.pads[static_cast<std::size_t>(bn.pads[static_cast<std::size_t>(group_pads[group].front())])];
+        };
+        auto search = [&](std::size_t group, int limit) {
+            const Vec2 pos = first_pad(group).pos;
+            const Lattice lat({quantize_01um(pos.x), quantize_01um(pos.y)}, quantize_01um(base_pitch), area, nl);
+            std::vector<const NetCopper*> from, to;
+            for (std::size_t i = 0; i < copper.size(); ++i) {
+                if (roots[i] == groups[group]) from.push_back(&copper[i]);
+                else if (std::find(groups.begin(), groups.end(), roots[i]) != groups.end()) to.push_back(&copper[i]);
+            }
+            std::map<int, int> refusals;
+            blockers = &refusals;
+            LayeredPath path = find_layered_path(
+                lat, from, to, via_cost, std::min(limit, points_left),
+                [&](int l, Vec2 a, Vec2 b) { return clear_seg(net_id, l, a, b, widths[static_cast<std::size_t>(l)]); },
+                [&](Vec2 p) { return clear_via(net_id, vp, p); });
+            blockers = nullptr;
+            points_left -= path.points;
+            if (path.end == LayeredPath::End::Closed) {
+                std::vector<std::pair<int, int>> worst;  // most refusals first, then the net index
+                for (const auto& [net, count] : refusals) worst.push_back({-count, net});
+                std::sort(worst.begin(), worst.end());
+                std::string why = "pad access: " + first_pad(group).ref + "-" + first_pad(group).pin + " is closed after " +
+                                  std::to_string(path.points) + " points and " + std::to_string(path.via_sites) + " via sites";
+                for (std::size_t i = 0; i < std::min<std::size_t>(worst.size(), 6); ++i)
+                    why += (i ? ", " : "; routed copper in the way: ") + board.nets[static_cast<std::size_t>(worst[i].second)].name;
+                nr.issues.push_back(worst.empty() ? why + "; no routed copper in the way" : why);
+            }
+            return path;
+        };
+        std::vector<std::size_t> order(groups.size());
+        std::iota(order.begin(), order.end(), std::size_t{0});
+        std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+            return group_pads[a].size() < group_pads[b].size();
+        });
+        LayeredPath path;
+        path.end = LayeredPath::End::Limit;
+        bool closed = false;
+        for (std::size_t group : order) {
+            LayeredPath probe = search(group, kC10ProbePoints);
+            closed = closed || probe.end == LayeredPath::End::Closed;
+            if (probe.end == LayeredPath::End::Found && path.end != LayeredPath::End::Found) path = std::move(probe);
+        }
+        if (closed) return false;
+        for (std::size_t group : {order.front(), order.back()})
+            if (path.end == LayeredPath::End::Limit) path = search(group, kC10MaxPoints);
+        if (path.end == LayeredPath::End::Limit)
+            nr.issues.push_back("pad access: no path in the search limit");
+        if (path.end != LayeredPath::End::Found) return false;
+        for (auto& [layer, pts] : path.tracks) {
+            const double width = widths[static_cast<std::size_t>(layer)];
+            prune_collinear_pts(pts);
+            if (pts.size() < 2) continue;
+            shorten(net_id, layer, width, pts);
+            nr.wires.push_back({layer, width, std::move(pts)});
+        }
+        for (Vec2 p : path.vias) nr.vias.push_back({bn.via, p});
+        ++nr.connections_routed;
+        return true;
+    };
     int total_recovered = 0;
 
     for (int net_id : open_nets) {
@@ -608,6 +935,8 @@ int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOpt
         // The trial can only append wires. Do not publish them to the obstacle index
         // until the entire net passes. Other nets and all previous pad pairs stay intact.
         const auto first_wire = nr.wires.size();
+        const auto first_via = nr.vias.size();
+        int points_left = kC10NetPoints;
         const int before = nr.connections_routed;
         while (nr.connections_routed < nr.connections) {
             std::vector<int> onboard_pad_ks;
@@ -987,54 +1316,7 @@ int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOpt
                     }
                     prune_collinear_pts(raw_pts);
 
-                    for (int pass = 0; pass < 3; ++pass) {
-                        bool shortened = false;
-                        std::vector<Vec2> out;
-                        out.push_back(raw_pts.front());
-                        std::size_t idx = 0;
-                        while (idx + 1 < raw_pts.size()) {
-                            std::size_t best_j = idx + 1;
-                            std::vector<Vec2> best_rep{raw_pts[idx + 1]};
-                            for (std::size_t j = raw_pts.size() - 1; j > idx + 1; --j) {
-                                const Vec2 pa = raw_pts[idx];
-                                const Vec2 pb = raw_pts[j];
-                                if (octilinear_seg(pa, pb)) {
-                                    if (clear_seg(net_id, layer, pa, pb, width)) {
-                                        best_j = j;
-                                        best_rep = {pb};
-                                        shortened = true;
-                                        break;
-                                    }
-                                } else {
-                                    const double diag = std::min(std::abs(pb.x - pa.x), std::abs(pb.y - pa.y));
-                                    const double sx = pb.x > pa.x ? 1.0 : -1.0;
-                                    const double sy = pb.y > pa.y ? 1.0 : -1.0;
-                                    const Vec2 m1{quantize_01um(pa.x + sx * diag), quantize_01um(pa.y + sy * diag)};
-                                    const Vec2 m2{quantize_01um(pb.x - sx * diag), quantize_01um(pb.y - sy * diag)};
-                                    if (clear_seg(net_id, layer, pa, m1, width) &&
-                                        clear_seg(net_id, layer, m1, pb, width)) {
-                                        best_j = j;
-                                        best_rep = {m1, pb};
-                                        shortened = true;
-                                        break;
-                                    }
-                                    if (clear_seg(net_id, layer, pa, m2, width) &&
-                                        clear_seg(net_id, layer, m2, pb, width)) {
-                                        best_j = j;
-                                        best_rep = {m2, pb};
-                                        shortened = true;
-                                        break;
-                                    }
-                                }
-                            }
-                            for (const Vec2& rp : best_rep)
-                                if (norm(rp - out.back()) > 0.05) out.push_back(rp);
-                            idx = best_j;
-                        }
-                        prune_collinear_pts(out);
-                        raw_pts = std::move(out);
-                        if (!shortened) break;
-                    }
+                    shorten(net_id, layer, width, raw_pts);
 
                     bool final_ok = raw_pts.size() >= 2;
                     for (std::size_t k = 0; final_ok && k + 1 < raw_pts.size(); ++k)
@@ -1046,12 +1328,15 @@ int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOpt
                     joined_one = true;
                 }
             }
+            if (!joined_one && c10) joined_one = via_access(net_id, copper, roots, comp_ids, comp_pads, points_left);
             if (!joined_one) break;
         }
         if (nr.connections_routed == before) continue;
         if (c10 && (!nr.complete() || !check_copper_connected(board, result, net_id) ||
                     !verify_routes_raw(board, result, opt).empty())) {
             nr.wires.resize(first_wire);
+            nr.vias.resize(first_via);
+            if (nr.complete()) nr.issues.push_back("pad access: the exact check refused the trial");
             nr.connections_routed = before;
             continue;
         }
@@ -1060,6 +1345,10 @@ int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOpt
             for (std::size_t k = 1; k < wire.pts.size(); ++k)
                 dyn.add({net_id, {wire.layer, wire.layer},
                          Shape::capsule(wire.pts[k - 1], wire.pts[k], wire.width * 0.5), 0.0});
+        }
+        for (std::size_t vi = first_via; vi < nr.vias.size(); ++vi) {
+            const ViaPadstack& vp = board.vias[static_cast<std::size_t>(nr.vias[vi].padstack)];
+            dyn.add({net_id, all_layers, Shape::circle(nr.vias[vi].pos, vp.diameter * 0.5), vp.drill});
         }
         total_recovered += nr.connections_routed - before;
         if (nr.complete()) nr.issues.clear();

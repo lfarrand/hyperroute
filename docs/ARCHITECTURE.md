@@ -1759,14 +1759,27 @@ Each offset moves both ends of the diagonal. Two short tracks connect the ends t
 If these trials fail, the grid search adds local coordinates a quarter pitch on each side of the nearest terminals.
 The pitch for this offset is the grid pitch with limits of 80 and 150 µm.
 The board grid and the previous copper stay fixed.
-The search uses one layer per path and adds no vias.
+This grid search uses one layer per path and adds no vias.
 
 The two anchors must be at most 12 mm apart. The search adds a margin of 3 mm, then 6 mm.
 It skips windows with more than 1,024 obstacles or 220 anchor coordinates per axis.
 Each search stops at 40,000 expansions.
 
-The router adds the trial wires to the obstacle index only after all pads on the net connect and the board passes exact verification.
-If either check fails, the router discards all trial wires for that net and restores its count.
+**Local via access (item 41).** If no path on one layer connects two pad groups, C10 searches all layers together.
+The points of a square lattice are the candidates for corners and vias. The lattice has the grid pitch and a point at the center of a pad in the group.
+The search covers the board. It uses the through via of the net class, and only on nets with that via.
+Each step and each via must pass the exact checks against pads, fixed copper, routed copper and holes. A new via cannot touch a pad of its own net.
+Costs are integers, and equal costs take the smaller point index. One thread does the search, so `--threads` cannot change the result.
+
+A search of at most 100,000 points starts from each pad group. A group is closed if its search ends before this limit without a path.
+The net then stays open, because each group must connect. `unrouted_details[].reasons` in `--report` names the pad,
+the number of points and via sites in the closed region, and up to six nets with routed copper that refused a step.
+If no group is closed and no path is found, the search tries again with a limit of 2,000,000 points from the smallest group and then from the largest group.
+All searches for one net can use at most 8,000,000 points. The search does not start if the lattice for the board has more than 40,000,000 points.
+A closed group is a result for this lattice, this via and the copper on the board. It does not prove that the board has no legal route.
+
+The router adds the trial wires and vias to the obstacle index only after all pads on the net connect and the board passes exact verification.
+If either check fails, the router discards all trial copper for that net and restores its count.
 `--no-cleanup` disables C10. If you select C10 and `--pour-layer-cost` together, C10 applies its checks to the narrow-gap search.
 
 The parallel pass can propose two changes to different paths on the same net in one wave.

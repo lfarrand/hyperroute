@@ -1907,6 +1907,31 @@ TEST_CASE("Narrow-gap recovery closes a 32.8 um between-grid-columns pad corrido
         CHECK_FALSE(krtest::copper_connected(b, kr::route_board(b, opt), sig));
     }
 
+    SECTION("C10 passes the slot and then changes layers") {
+        b.nets[sig].pads.clear();
+        b.pads.clear();
+        add_pad(b, sig, "U24", "11", {5490.0, 10000.0}, 0);
+        add_pad(b, sig, "U11", "109", {5490.0, 2000.0}, 3);
+        // These pads set the phase of the board grid. No grid column is in the slot.
+        for (int i = 0; i < 9; ++i) {
+            const int n = add_net(b, "N" + std::to_string(i));
+            for (int k : {0, 1})
+                add_pad(b, n, "P" + std::to_string(i), std::to_string(k + 1), {1270.0 + 1088.5716 * i, 10900.0 + 600.0 * k}, 0, 400);
+        }
+        CHECK_FALSE(krtest::copper_connected(b, kr::route_board(b, base_opt), sig));
+        kr::RouterOptions opt = base_opt;
+        opt.c10_pad_recovery = true;
+        const auto serial = kr::route_board(b, opt);
+        REQUIRE(krtest::copper_connected(b, serial, sig));
+        CHECK(serial.nets[sig].vias.size() == 1);
+        CHECK(kr::verify_routes(b, serial, opt).empty());
+        for (int threads : {4, 16}) {
+            opt.threads = threads;
+            CHECK(render_ses(b, kr::route_board(b, opt)) == render_ses(b, serial));
+        }
+        return;  // the checks below use the first two pads
+    }
+
     // With poured_inner_layers active, narrow-gap recovery connects the pad cleanly through the 32.8 um slot.
     kr::RouterOptions opt_1t = base_opt;
     opt_1t.poured_inner_layers = (std::uint64_t{1} << 1) | (std::uint64_t{1} << 2);
@@ -2069,7 +2094,7 @@ TEST_CASE("C10 keeps every previous pad pair or discards the trial", "[c10][narr
     REQUIRE(krtest::copper_connected(b, res, other));
     REQUIRE(kr::verify_routes(b, res, opt).empty());
 
-    auto check_rollback = [&] {
+    auto check_rollback = [&](const std::string& cause) {
         REQUIRE(kr::verify_routes(b, res, opt).empty());
         const auto original = render_ses(b, res);
         const int before = trial.connections_routed;
@@ -2077,7 +2102,9 @@ TEST_CASE("C10 keeps every previous pad pair or discards the trial", "[c10][narr
         CHECK(render_ses(b, res) == original);
         CHECK(kr::verify_routes(b, res, opt).empty());
         CHECK(trial.connections_routed == before);
-        CHECK(trial.issues == std::vector<std::string>{"C-1 open"});
+        REQUIRE(trial.issues.size() >= 2);
+        CHECK(trial.issues[0] == "C-1 open");
+        CHECK(trial.issues[1].find(cause) != std::string::npos);
         CHECK(krtest::copper_connected(b, res, other));
         CHECK_FALSE(krtest::copper_connected(b, res, target));
     };
@@ -2088,15 +2115,33 @@ TEST_CASE("C10 keeps every previous pad pair or discards the trial", "[c10][narr
         CHECK(krtest::copper_connected(b, res, other));
         CHECK(kr::verify_routes(b, res, opt).empty());
     }
-    SECTION("The third pad can connect but the fourth pad needs a via") {
+    SECTION("The fourth pad is on the other layer and connects through a via") {
         add_pad(b, target, "F", "1", {8000, 3000}, 1);
         ++trial.connections;
-        check_rollback();
+        REQUIRE(kr::detail::recover_narrow_gaps(b, res, kr::detail::with_margin(opt)) == 2);
+        CHECK(trial.vias.size() == 1);
+        REQUIRE(trial.wires.front().pts.size() == 2);  // the previous track
+        CHECK(trial.wires.front().pts[1].x == 4000);
+        CHECK(trial.issues.empty());
+        CHECK(krtest::copper_connected(b, res, target));
+        CHECK(krtest::copper_connected(b, res, other));
+        CHECK(kr::verify_routes(b, res, opt).empty());
+    }
+    SECTION("The third pad can connect but the fourth pad is closed") {
+        // A frame of routed copper on both layers leaves no way out for a track or a via.
+        add_pad(b, target, "F", "1", {8000, 6000}, 1);
+        ++trial.connections;
+        for (int layer : {0, 1})
+            res.nets[other].wires.push_back(
+                {layer, 200, {{7200, 5200}, {8800, 5200}, {8800, 6800}, {7200, 6800}, {7200, 5200}}});
+        check_rollback("F-1 is closed after ");
+        CHECK(trial.issues[1].find("0 via sites; routed copper in the way: other") != std::string::npos);
+        CHECK(trial.vias.empty());
     }
     SECTION("The exact verifier rejects a trial across a copper dot") {
         // A one-point wire has no segment in the search index. The verifier checks the dot.
         res.nets[other].wires.push_back({0, 600, {{5000, 3000}}});
-        check_rollback();
+        check_rollback("the exact check refused the trial");
     }
 }
 
@@ -2153,4 +2198,90 @@ TEST_CASE("C10 shifts the whole diagonal between two rotated pad rows", "[c10][n
     CHECK(path[2].x == Approx(5180));
     CHECK(krtest::copper_connected(b, res, rail));
     CHECK(kr::verify_routes(b, res, opt).empty());
+}
+
+TEST_CASE("C10 changes layers at a legal via near an open pad", "[c10][via_access]") {
+    auto b = make_rect_board(2, 14, 14);
+    const int sig = add_net(b, "sig");
+    const int other = add_net(b, "other");
+    add_pad(b, sig, "A", "1", {3000, 7000}, 0, 400);
+    add_pad(b, sig, "B", "1", {11000, 7000}, 0, 400);
+    kr::RouteResult res;
+    res.grid_um = 100;
+    res.nets.resize(b.nets.size());
+    res.nets[sig].connections = 1;
+    res.nets[sig].issues = {"open"};
+    // A routed wall on the top layer: the path must use the bottom layer.
+    res.nets[other].wires.push_back({0, 200, {{7000, 200}, {7000, 13800}}});
+    kr::RouterOptions opt;
+    opt.edge_clearance_um = 50;
+    opt.c10_pad_recovery = true;
+    const auto raw = kr::detail::with_margin(opt);
+    auto check_open = [&](const std::string& cause) {
+        CHECK(kr::detail::recover_narrow_gaps(b, res, raw) == 0);
+        CHECK(res.nets[sig].wires.empty());
+        CHECK(res.nets[sig].vias.empty());
+        CHECK(res.nets[sig].connections_routed == 0);
+        const auto& issues = res.nets[sig].issues;
+        CHECK(std::any_of(issues.begin(), issues.end(),
+                          [&](const std::string& s) { return s.find(cause) != std::string::npos; }));
+    };
+
+    SECTION("Two vias pass the wall and stay clear of routed vias, holes and pads") {
+        // Routed vias of both nets near each pad. A new via must keep the hole and copper distances.
+        res.nets[other].vias = {{0, {4000, 7000}}, {0, {10000, 7300}}};
+        res.nets[sig].vias = {{0, {3000, 9000}}};
+        opt.hole_to_hole_um = 600;
+        opt.hole_clearance_um = 350;
+        for (const auto& v : kr::verify_routes(b, res, opt)) UNSCOPED_INFO(v.what);
+        REQUIRE(kr::verify_routes(b, res, opt).empty());
+        const int gained = kr::detail::recover_narrow_gaps(b, res, kr::detail::with_margin(opt));
+        CAPTURE(res.nets[sig].issues);
+        REQUIRE(gained == 1);
+        REQUIRE(res.nets[sig].vias.size() == 3);
+        CHECK(res.nets[sig].vias[0].pos.y == Approx(9000));
+        CHECK(res.nets[sig].issues.empty());
+        CHECK(krtest::copper_connected(b, res, sig));
+        CHECK(kr::verify_routes(b, res, opt).empty());
+        const double r = b.vias[0].diameter / 2;
+        for (std::size_t i = 1; i < 3; ++i)
+            for (const auto& pad : b.pads)
+                CHECK(kr::dist_shape_shape(kr::Shape::circle(res.nets[sig].vias[i].pos, r), pad.copper[0].shape) > 0);
+    }
+    SECTION("A via on the pad is not a legal site") {
+        // The wall and this frame leave room for a via only on pad A.
+        res.nets[other].wires.push_back(
+            {0, 200, {{2300, 6300}, {3700, 6300}, {3700, 7700}, {2300, 7700}, {2300, 6300}}});
+        check_open("A-1 is closed after ");
+        CHECK(res.nets[sig].issues[1].find(" 0 via sites") != std::string::npos);
+    }
+    SECTION("A pad between fixed copper has no routed copper in the way") {
+        for (int layer : {0, 1})
+            b.fixed_wires.push_back(
+                {other, layer, 200, {{2400, 6400}, {3600, 6400}, {3600, 7600}, {2400, 7600}, {2400, 6400}}});
+        check_open("; no routed copper in the way");
+    }
+    SECTION("A long wall on both layers closes the large region of each pad") {
+        b = make_rect_board(2, 60, 30);
+        const int wide = add_net(b, "sig");
+        add_net(b, "other");
+        add_pad(b, wide, "A", "1", {3000, 7000}, 0, 400);
+        add_pad(b, wide, "B", "1", {57000, 7000}, 0, 400);
+        res.nets[other].wires = {{0, 200, {{30000, 200}, {30000, 29800}}}, {1, 200, {{30000, 200}, {30000, 29800}}}};
+        check_open("A-1 is closed after ");
+        CHECK(res.nets[sig].issues.back().find("routed copper in the way: other") != std::string::npos);
+    }
+    SECTION("A board that is too large for the search keeps its copper") {
+        b = make_rect_board(2, 900, 900);
+        const int wide = add_net(b, "sig");
+        add_net(b, "other");
+        add_pad(b, wide, "A", "1", {3000, 7000}, 0, 400);
+        add_pad(b, wide, "B", "1", {890000, 7000}, 0, 400);
+        res.nets[other].wires = {{0, 200, {{7000, 200}, {7000, 899800}}}};
+        check_open("the board is too large for the search");
+    }
+    SECTION("A net without a via padstack stays open") {
+        b.nets[sig].via = -1;
+        check_open("open");
+    }
 }

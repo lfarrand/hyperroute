@@ -446,7 +446,7 @@ struct RouterOptions {
     const DruRuleEngine* dru_engine = nullptr;               // non-owning compiled DRU engine
     std::vector<LayerCostOverride> layer_cost_multipliers;   // per-layer routing cost multipliers (finite > 0)
     std::uint64_t poured_inner_layers = 0;                    // inner layers with at least 80% input pour cover
-    bool c10_pad_recovery = false;  // Try local off-grid pad access without a change to other copper.
+    bool c10_pad_recovery = false;  // Try off-grid pad access and local vias without a change to other copper.
     std::vector<NetLayerRestriction> net_layer_restrictions; // per-net/class allowed copper layer restrictions
     std::vector<KeepAwayRule> keep_away_rules;               // symmetric pairwise hard/soft keep-away rules
     std::vector<std::string> no_neckdown_classes;            // net-class globs forbidden from neckdown/narrowing

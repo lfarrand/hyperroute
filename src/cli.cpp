@@ -391,7 +391,7 @@ Options:
                          and try the loops with reserve_before_routing before the other nets
   --global-route         plan congestion-aware coarse corridors before detailed negotiation
                          (plan item 11, opt-in); --no-global-route turns it off
-  --c10-pad-recovery     try off-grid pad access after cleanup and keep all prior copper
+  --c10-pad-recovery     try off-grid pad access and local vias after cleanup and keep all prior copper
   --detour-retry         retry flagged routes after verification (default off)
   --detour-ratio N       flag a routed length / airline length above N (default 3)
   --detour-vias N        flag a path with more than N vias (default 2)
