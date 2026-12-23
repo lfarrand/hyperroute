@@ -6,17 +6,19 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 325.
 
-- Done: 190.
+- Done: 191.
 
-- Not done: 135.
+- Not done: 134.
 
 - In progress: 22.
 
-- Open: 113.
+- Open: 112.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**22 December 2026.** Item 299 is `done 2026-12-22`. [PR #423](https://github.com/lfarrand/hyperroute/pull/423) adds two legaliser passes for boards with a curved outline or dense parts. They run only when a part has no position. In the [68 demo placements](bench/sweeps/2026-12-22_item299-legal-placement/README.md) (PC in use, no speed claims), `multichannel_mixer` is legal in all runs, and `StickHub` places all parts except one connector, which the report names. All 45 placements that were legal before keep their bytes.
 
 **22 December 2026.** Item 221 is `done 2026-12-22`. [PR #412](https://github.com/lfarrand/hyperroute/pull/412) adds 73 rows to the [code reference](docs/USER_GUIDE.md#finding-and-refusal-codes), which now has 295 codes across the merged repository.
 The new rows include the `referee.*`, `ses.*` and `vmin.*` codes, the hole-to-copper codes and the differential pair findings.
@@ -1200,7 +1202,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 20. **Wave 20.** Phase AM, placement and physics.
     <!-- 299 -->
-    - **299** Make placement legal on boards with a curved outline or dense parts.
     <!-- 300 -->
     - **300** Calibrate the inferred net weights on routed results (follows 299).
     <!-- 301 -->

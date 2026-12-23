@@ -3606,7 +3606,9 @@ TEST_CASE("cli: --place-only supports uniform and inferred weights and determini
         (footprint "Huge" (layer "F.Cu") (at 30 10) (property "Reference" "U1")
           (fp_rect (start -10 -10) (end 10 10) (layer "F.CrtYd"))
           (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu")))))";
-    CHECK(cli({"--pcb-in", d.file("tiny.kicad_pcb", tiny), "--place", "missing", "--place-only"}).code == kExitDrcFailed);
+    const auto r_tiny = cli({"--pcb-in", d.file("tiny.kicad_pcb", tiny), "--place", "missing", "--place-only"});
+    CHECK(r_tiny.code == kExitDrcFailed);
+    CHECK_THAT(r_tiny.err, ContainsSubstring("place-only: U1: no legal position on the board with only the fixed parts"));
 
     // Unwritable output paths report output.write cleanly.
     CHECK(cli({"--pcb-in", input, "--place", "missing", "--place-only",
