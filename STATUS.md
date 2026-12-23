@@ -18,6 +18,12 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: end counts -->
 
+**23 December 2026.** Item 353 corrects three input errors of the native board path (`--pcb-in`).
+A paste aperture no longer closes the pad below it, and a clearance rule with `A.Net != B.Net` applies as in KiCad, also to an item without a net.
+The pair router obeys the KiCad drill minimum. The main router gives a warning if the via drill of a net class is smaller.
+A `hole_to_hole` or `hole_clearance` rule that compares two nets still has no effect. The job now gives a warning for it.
+The default sessions of the 29 boards are byte-identical to the base (`dd72f69`). With `--pcb-in`, sessions change on boards that have pads without copper.
+
 **23 December 2026.** Item 328 is `done 2026-12-23`. The new option `--place-decoupling on` places each decoupling capacitor at one supply pin and reports the pin, the distance and the limit.
 The option is off by default. On the [eight demo boards](bench/sweeps/2026-12-23_item328-decoupling-placement/README.md) it reduces most decoupling distances, but four boards lose connections in one or more trials.
 
@@ -1525,7 +1531,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 35. **Wave 35.** Phase AU, native input and search on large boards.
     <!-- 353 -->
-    - **353** Read pads without copper, `A.Net` conditions and the KiCad drill minimum correctly.
     <!-- 354 -->
     - **354** Find and remove the search cost of the native rule queries (follows 353).
     <!-- 355 -->

@@ -2016,7 +2016,7 @@ item's work can be done on a cloud machine.
 | 350 | Try a crossing term and a pin-side term in the placement refiner | CI, PC | placer, bus_guidance, placement_eval, tests | 300, 349 | open |
 | 351 | List the KiCad custom rules that a native job did not apply | CI | rule_coverage, cross_format, dru_rules, place_route_loop, audit_report, tests | 187 | open |
 | 352 | Place a board where parts share a reference or have none | CI | placer, place_route_loop, placement_io, CLI, tests | 42, 46 | open |
-| 353 | Read pads without copper, `A.Net` conditions and the KiCad drill minimum correctly | CI | dru_rules, kicad_pcb, tests | 56, 67 | open |
+| 353 | Read pads without copper, `A.Net` conditions and the KiCad drill minimum correctly | CI | dru_rules, kicad_pcb, tests | 56, 67 | done 2026-12-23 |
 | 354 | Find and remove the search cost of the native rule queries | CI, PC | dru_rules, obstacles, bench sweeps, tests | 353 | open |
 | 355 | Read a filled board with more than four million records | CI | kicad_pcb, tests, fuzz | 56 | open |
 | 356 | Do not use the fill of a zone as a fixed obstacle for pairs | CI, PC | diff_pair_router, tests | 57 | open |
@@ -2516,7 +2516,6 @@ than a wave has items, take them in the order the wave lists them.
 
 35. **Wave 35.** Phase AU, native input and search on large boards.
     <!-- 353 -->
-    - **353** Read pads without copper, `A.Net` conditions and the KiCad drill minimum correctly.
     <!-- 354 -->
     - **354** Find and remove the search cost of the native rule queries (follows 353).
     <!-- 355 -->
@@ -2968,7 +2967,6 @@ flowchart LR
   %% Lane: native large boards
   subgraph native_large_boards ["Lane: native large boards"]
     %% 353
-    i353["353 Read pads without copper, A.Net conditions and the KiCad drill minimum correctly"]
     %% 354
     i354["354 Find and remove the search cost of the native rule queries"]
     %% 355
@@ -3248,9 +3246,7 @@ flowchart LR
   %% 350 follows 349
   i349 --> i350
   %% 354 follows 353
-  i353 --> i354
   %% 358 follows 353
-  i353 --> i358
   %% 363 follows 356
   i356 --> i363
   %% 363 follows 357
@@ -3272,7 +3268,6 @@ flowchart LR
   %% 369 follows 364
   i364 --> i369
   %% 370 follows 353
-  i353 --> i370
   %% 370 follows 364
   i364 --> i370
   %% 371 follows 326
@@ -16709,7 +16704,25 @@ No item changes a default route before its own test supports the change.
 
 ### 353. Read pads without copper, `A.Net` conditions and the KiCad drill minimum correctly
 
-**Status:** open
+**Status:** done 2026-12-23
+
+**Completed (2026-12-23).** The native board path reads the three inputs correctly.
+Each of the three synthetic boards routes 1/1, and KiCad 10.0.9 finds no violations. Before, the paste board gave 0/1 and the `A.Net` board stopped with exit code 1.
+
+- A pad is not an obstacle only if its layer list names no copper layer and it has no hole. A pad with only a hole stays an obstacle on each layer.
+- A plated hole blocks each layer with its copper, and `*In.Cu` means the inner layers. A pad without a layer list also blocks each layer.
+- `A.Net` compared with `B.Net` gives the result of the net names. Each other use of `Net` is an error.
+- In a clearance rule, an item without a net is different from each net and equal to a different item without a net, as in KiCad 10.0.9.
+- A `hole_to_hole` or `hole_clearance` rule that compares two nets has no effect, because these queries do not have both nets. The job gives a warning.
+- `min_through_hole_diameter` sets the smallest via drill of the pair router. The old key applies only when the KiCad key is absent.
+- The main router keeps the via drill of the DSN. It gives a warning if the drill is smaller than the minimum.
+- KiCad 10.0.9 accepts 162 other property names that the parser refuses. None of them is both simple and exact, so the parser still refuses them. The [user guide](USER_GUIDE.md#conditions-that-the-native-board-path-reads) gives the conditions that it reads.
+- The default sessions of the 29 boards are byte-identical to the base (`dd72f69`).
+- With `--pcb-in`, 20 of the 29 boards are identical. The other results are for boards that have pads without copper. KiCad 10.0.9 finds no new violation on them.
+- Six of those boards connect more: `glasgow_revC` 102 of 879 (19 before), `rp2350_fpga_eensy_prePlane` 196 of 241 (120), `tigard` 311 of 311 (303), `StickHub` 221 of 226 (216), `watchy` 178 of 192 (177) and `kit-dev-coldfire-xilinx_5213` 534 of 534 (533).
+- `ulx3s` connects 699 of 831 (700 before). The change removes only four paste apertures in one `GND` pad, and that net is complete in both sessions. The order of the negotiation then changes: 25 nets are open only before, and 24 only after. The repair stops at its work budget in both runs.
+- `orangecrab_ext_pll` connects 551 of 740; the base gave no result in 6000 s.
+- `video` gave no result in 6000 s with the base or the new program, so its sessions are not compared. Item 354 examines the cost.
 
 **Why.** Three input errors stop or limit a job that reads the native board.
 - The custom rule engine adds each pad without a net as an obstacle. It does not check if the pad has copper. A paste aperture then closes the pad below it, and the router reports "no legal grid terminal".
