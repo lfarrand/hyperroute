@@ -37,6 +37,7 @@ from concurrent.futures import ThreadPoolExecutor, wait
 import contextlib
 import hashlib
 import json
+import math
 import os
 import queue
 import re
@@ -464,8 +465,28 @@ def strip_for_routing(pcbnew, board, keep_pours=False, keep_tracks=False):
     return pour_nets
 
 
-def pad_clearance_constants(pcbnew, board):
+def _land_covers_hole(pcbnew, pad, layers, margin_nm):
+    """True if the land on every copper layer reaches at least margin_nm past the pad's hole."""
+    drill = pad.GetDrillSize()
+    for layer in layers:
+        if not pad.CanFlashLayer(layer) or pad.GetShape(layer) not in (
+                pcbnew.PAD_SHAPE_CIRCLE, pcbnew.PAD_SHAPE_RECTANGLE, pcbnew.PAD_SHAPE_OVAL,
+                pcbnew.PAD_SHAPE_ROUNDRECT):
+            return False
+        size, offset = pad.GetSize(layer), pad.GetOffset(layer)
+        ring = min(size.x - drill.x, size.y - drill.y) / 2 - math.hypot(offset.x, offset.y)
+        if ring < margin_nm:
+            return False
+    return True
+
+
+def pad_clearance_constants(pcbnew, board, hole_clearance_um=0.0):
     """Standard Specctra parser constants, one per physical pad with a positive local floor.
+
+    KiCad's DSN has the land of a pad but not its hole. A pad without a local floor therefore
+    gets a record of its hole only, with the hole clearance as the floor, when copper that is
+    legal against the land can be too close to the hole (plan item 231). hole_clearance_um is
+    the project's hole clearance with its custom rules; the board's own setting also counts.
 
     Payload coordinates are in KiCad's DSN units (um, y up). The net is UTF-8 hex so even
     spaces and quotes survive the outer DSN string. Layer ordinals follow the copper stack.
@@ -478,13 +499,19 @@ def pad_clearance_constants(pcbnew, board):
         return um(v.x) + " " + um(-v.y)
 
     layers = list(board.GetEnabledLayers().CuStack())
+    ds = board.GetDesignSettings()
+    hole_floor = max(ds.m_HoleClearance, int(round(hole_clearance_um * 1000)))
+    hole_margin = hole_floor - _copper_floor(ds)
     records = []
     for pad in board.GetPads():
         floor = pad.GetLocalClearance()
-        if floor is None or floor <= 0:
-            continue
+        hole_only = floor is None or floor <= 0
+        if hole_only:
+            if hole_floor <= 0 or not pad.HasHole() or _land_covers_hole(pcbnew, pad, layers, hole_margin):
+                continue
+            floor = hole_floor
         shapes = []
-        for index, layer in enumerate(layers):
+        for index, layer in enumerate([] if hole_only else layers):
             # A same-net route can flash a previously unused PTH land. Reserve the
             # possible land for foreign copper without changing KiCad's padstack.
             if not pad.CanFlashLayer(layer):
@@ -512,13 +539,19 @@ def pad_clearance_constants(pcbnew, board):
     return sorted(records)
 
 
-def export_dsn(pcbnew, board, dsn):
+def _project_hole_clearance_um(board_path):
+    """The --hole-clearance-um value of the board's project, or 0 when it has none."""
+    args = project_rules(board_path)
+    return float(args[args.index("--hole-clearance-um") + 1]) if "--hole-clearance-um" in args else 0.0
+
+
+def export_dsn(pcbnew, board, dsn, hole_clearance_um=0.0):
     """Export a DSN with partial rule areas (tracks only, or vias only) written as
     wire_keepout/via_keepout and graphic keepouts written with real polygon outlines and
     mask-clearance rules instead of KiCad's unnamed blanket keepouts. Removes those rule areas
     from `board`, so save any copy that should keep them first."""
     partial = partial_rule_area_keepouts(pcbnew, board)
-    pad_floors = pad_clearance_constants(pcbnew, board)
+    pad_floors = pad_clearance_constants(pcbnew, board, hole_clearance_um)
     graphics = graphic_keepout_dsn_lines(pcbnew, board)
     if not pcbnew.ExportSpecctraDSN(board, dsn):
         raise SystemExit("ExportSpecctraDSN failed")
@@ -539,7 +572,8 @@ def export_dsn(pcbnew, board, dsn):
 def prepare(board_path, outdir, keep_pours=False):
     if use_no_swig():
         return _noswig().prepare(board_path, outdir, keep_pours=keep_pours,
-                                 same_file_fn=same_file, copy_rules_fn=copy_project_rules)
+                                 same_file_fn=same_file, copy_rules_fn=copy_project_rules,
+                                 hole_clearance_um=_project_hole_clearance_um(board_path))
     pcbnew = _pcbnew()
     os.makedirs(outdir, exist_ok=True)
     name = os.path.splitext(os.path.basename(board_path))[0]
@@ -554,7 +588,7 @@ def prepare(board_path, outdir, keep_pours=False):
     # only, or vias only) as wire_keepout/via_keepout instead of KiCad's blanket keepout.
     if not pcbnew.SaveBoard(stripped, board):
         raise SystemExit("SaveBoard failed")
-    export_dsn(pcbnew, board, dsn)
+    export_dsn(pcbnew, board, dsn, _project_hole_clearance_um(board_path))
     # Bring the project's design rules along so DRC judges with the right settings.
     copy_project_rules(board_path, stripped)
     if keep_pours:
@@ -567,13 +601,14 @@ def export_for_routing(board_path, dsn, keep_pours=True):
     stay (the router keeps them), pours are kept if keep_pours, graphics become keepouts.
     Works on a copy loaded from disk; board_path isn't touched. Returns the pour nets."""
     if use_no_swig():
-        return _noswig().export_for_routing(board_path, dsn, keep_pours=keep_pours, same_file_fn=same_file)
+        return _noswig().export_for_routing(board_path, dsn, keep_pours=keep_pours, same_file_fn=same_file,
+                                            hole_clearance_um=_project_hole_clearance_um(board_path))
     pcbnew = _pcbnew()
     if same_file(dsn, board_path):
         raise SystemExit("refusing to overwrite the input board")
     board = pcbnew.LoadBoard(board_path)
     pour_nets = strip_for_routing(pcbnew, board, keep_pours=keep_pours, keep_tracks=True)
-    export_dsn(pcbnew, board, dsn)
+    export_dsn(pcbnew, board, dsn, _project_hole_clearance_um(board_path))
     return pour_nets
 
 
@@ -1155,6 +1190,60 @@ def _mask_has_nearby_fixed_copper(pcbnew, mask, mask_layer, cu_layer, copper, cl
     return False
 
 
+def _copper_floor(ds):
+    """The smallest copper clearance (nm) that any two nets of the board can have."""
+    return max(ds.m_MinClearance, ds.GetSmallestClearanceValue())
+
+
+def _via_mask_reach(pcbnew, ds, cu_layer, expansion, reach):
+    """Gap (nm) from a mask aperture's copper outline to a via: a via that is not tented also
+    has an aperture on this face, and the two apertures must not join."""
+    if ds.m_TentViasFront if cu_layer == pcbnew.F_Cu else ds.m_TentViasBack:
+        return reach
+    return max(reach, max(ds.m_SolderMaskMinWidth, ds.m_SolderMaskToCopperClearance)
+               + expansion + ds.m_SolderMaskExpansion)
+
+
+def _pad_mask_keepouts(pcbnew, board, mask_to_cu):
+    """Mask openings of pads that expose more than the copper clearance keeps free.
+
+    KiCad reports a mask bridge when an opening shows copper of two nets. The pad's own copper
+    is in the opening, so only the pad's net can enter it. Most openings are smaller than the
+    copper clearance around the pad and need no keepout."""
+    ds = board.GetDesignSettings()
+    entries = []
+    for fp in board.GetFootprints():
+        if fp.AllowSolderMaskBridges():
+            continue
+        for pad in fp.Pads():
+            on = pad.GetLayerSet().Seq()
+            floor = max(_copper_floor(ds), pad.GetLocalClearance() or 0)
+            for mask_layer, cu_layer in mask_to_cu.items():
+                if mask_layer not in on or not pad.CanFlashLayer(cu_layer):
+                    continue
+                size, drill = pad.GetSize(cu_layer), pad.GetDrillSize()
+                if pad.GetAttribute() == pcbnew.PAD_ATTRIB_NPTH and size.x <= drill.x and size.y <= drill.y:
+                    continue  # a bare hole shows no copper
+                expansion = pad.GetSolderMaskExpansion(cu_layer)
+                reach = max(0, ds.m_SolderMaskToCopperClearance + expansion)
+                via_reach = _via_mask_reach(pcbnew, ds, cu_layer, expansion, reach)
+                if via_reach <= floor:
+                    continue
+                entries.append({
+                    "layer": cu_layer,
+                    "layer_name": board.GetLayerName(cu_layer),
+                    "source_layer_name": board.GetLayerName(mask_layer),
+                    "ref": fp.GetReference(),
+                    "kind": "mask",
+                    "polygons": _item_polygons_nm(pcbnew, pad, cu_layer),
+                    "clearance_um": reach / 1000.0,
+                    "via_clearance_um": via_reach / 1000.0,
+                    "allowed_net": _net_name(pad),
+                    "claimable": False,
+                })
+    return entries
+
+
 def graphic_keepouts(pcbnew, board):
     """Collect real-geometry copper and solder-mask graphic obstacles from `board` and its
     footprints.
@@ -1165,13 +1254,14 @@ def graphic_keepouts(pcbnew, board):
     - Solder-mask openings on F.Mask/B.Mask are mapped to F.Cu/B.Cu with KiCad's solder-mask
       clearance and exempt the sole owning net. An isolated aperture also reserves its bounding
       box at copper clearance. Footprints that allow solder-mask bridges skip this handling.
+    - The mask opening of a pad is added when it is larger than the pad's copper clearance.
     - Non-copper, non-mask layers (silkscreen, fab, courtyard, paste, user) are ignored."""
     mask_to_cu = {pcbnew.F_Mask: pcbnew.F_Cu, pcbnew.B_Mask: pcbnew.B_Cu}
     entries = []
     graphics = list(_graphic_items(pcbnew, board))
     copper = {}
     ds = board.GetDesignSettings()
-    copper_floor = max(ds.m_MinClearance, ds.GetSmallestClearanceValue())
+    copper_floor = _copper_floor(ds)
     for item, fp in graphics:
         if hasattr(item, "IsVisible") and not item.IsVisible():
             continue
@@ -1215,12 +1305,7 @@ def graphic_keepouts(pcbnew, board):
                 # checkMaskAperture). One that already exposes two nets stays closed.
                 claimable = not exposed
                 clearance_um = reach / 1000.0
-                via_clearance_um = clearance_um
-                tented = ds.m_TentViasFront if cu_layer == pcbnew.F_Cu else ds.m_TentViasBack
-                if not tented:
-                    # An exposed through-via also has a mask aperture on this face.
-                    via_clearance_um = max(reach, max(ds.m_SolderMaskMinWidth, ds.m_SolderMaskToCopperClearance)
-                                           + expansion + ds.m_SolderMaskExpansion) / 1000.0
+                via_clearance_um = _via_mask_reach(pcbnew, ds, cu_layer, expansion, reach) / 1000.0
                 if claimable and not _mask_has_nearby_fixed_copper(
                         pcbnew, item, src_layer, cu_layer, copper[cu_layer], copper_floor):
                     # The box preserves the spacing of an isolated legacy keepout. Keep the
@@ -1239,7 +1324,7 @@ def graphic_keepouts(pcbnew, board):
                 allowed_net = _net_name(item)
             entries.append(dict(location, kind=kind, polygons=polys, clearance_um=clearance_um,
                                 via_clearance_um=via_clearance_um, allowed_net=allowed_net, claimable=claimable))
-    return entries
+    return entries + _pad_mask_keepouts(pcbnew, board, mask_to_cu)
 
 
 def _graphic_keepout_id(entry):

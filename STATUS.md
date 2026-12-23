@@ -6,17 +6,19 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 325.
 
-- Done: 192.
+- Done: 193.
 
-- Not done: 133.
+- Not done: 132.
 
 - In progress: 22.
 
-- Open: 111.
+- Open: 110.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**22 December 2026.** Item 231 is `done 2026-12-22`. [PR #419](https://github.com/lfarrand/hyperroute/pull/419) corrects the four rejected large-board sessions. The exporters now send the pad holes and the pad mask openings that the copper clearance does not cover. The export cuts free track ends. KiCad 10.0.9 finds zero new DRC violations on all six large boards with the original project limits ([large-boards/0003](bench/history/large-boards/0003_2026-12-22_item-231-corrected-large-board-sessions_02dfa1a.json), PC in use, no speed claim). The routed counts of the 29 benchmark boards do not change (`pc/0036`, `krt-boards/0029`).
 
 **22 December 2026.** Item 270 is `done 2026-12-22`. [PR #417](https://github.com/lfarrand/hyperroute/pull/417) adds a release package with a manifest to `tools/fab_output_check.py`. The manifest gives each file, its hash and its purpose, the board revision, the stackup, the assembly variant and the drill tools. If the selected formats drop a feature of the board, the tool lists it and writes no package; you can accept named losses. The check fails if the manifest is missing, or if a file is missing, changed or does not agree with the other files. The [user guide](docs/USER_GUIDE.md#write-and-check-a-release-package) gives the commands and codes. Routing does not change.
 
@@ -1168,7 +1170,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 230 -->
     - **230** Connect power and ground pads in a BGA field before signal routing (follows 17, 229).
     <!-- 231 -->
-    - **231** Correct the four rejected large-board sessions.
     <!-- 232 -->
     - **232** Route the six large boards without a cap (follows 81, 95, 231).
     <!-- 233 -->
@@ -1382,7 +1383,7 @@ Beside the waves: item 7, in a session of its own.
 <!-- plan_graph: end order -->
 
 Items 14, 15, 36, 37, 38, 39, 40 and 53 are complete.
-KiCad counts 2,805 of 2,835 connections in `pc/0035`. Five of the eight demos are complete.
+KiCad counts 2,805 of 2,835 connections in `pc/0036`. Five of the eight demos are complete.
 
 ## What is open, and what each waits for
 

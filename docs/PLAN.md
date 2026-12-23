@@ -1842,7 +1842,7 @@ item's work can be done on a cloud machine.
 | 228 | Grow the window of each UNSAT core until a route exists | VM, PC | conflict_sat, unrouted_explain, router_repair | 82 | open |
 | 229 | Name the obstacle class behind each bare-board proof | CI, PC | unrouted_explain, tools/gap_report.py | 227 | open |
 | 230 | Connect power and ground pads in a BGA field before signal routing | VM, PC | power_planes, router_escape, routing_plan | 17, 229 | open |
-| 231 | Correct the four rejected large-board sessions | VM, PC | router_grid, obstacles, verify, bench/corpus/large |  | open |
+| 231 | Correct the four rejected large-board sessions | VM, PC | router_grid, obstacles, verify, bench/corpus/large |  | done 2026-12-22 |
 | 232 | Route the six large boards without a cap | PC | bench/history/large-boards, tools/bench.py | 81, 95, 231 | open |
 | 233 | Test bounded shove with its own budget on the large boards | PC | router_repair, bench/sweeps | 231 | open |
 | 234 | Repeat the pad-access audit on the large boards | PC | tools/gap_report.py, bench/sweeps | 128, 231 | open |
@@ -2129,7 +2129,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 230 -->
     - **230** Connect power and ground pads in a BGA field before signal routing (follows 17, 229).
     <!-- 231 -->
-    - **231** Correct the four rejected large-board sessions.
     <!-- 232 -->
     - **232** Route the six large boards without a cap (follows 81, 95, 231).
     <!-- 233 -->
@@ -2487,8 +2486,6 @@ flowchart LR
     i229["229 Name the obstacle class behind each bare-board proof"]
     %% 230
     i230["230 Connect power and ground pads in a BGA field before signal routing"]
-    %% 231
-    i231["231 Correct the four rejected large-board sessions"]
     %% 232
     i232["232 Route the six large boards without a cap"]
     %% 233
@@ -2707,6 +2704,7 @@ flowchart LR
     %% 111
     %% 118
     %% 131
+    %% 231
     %% 299
     %% 270
     %% 7
@@ -2798,11 +2796,8 @@ flowchart LR
   %% 232 follows 95
   i95 --> i232
   %% 232 follows 231
-  i231 --> i232
   %% 233 follows 231
-  i231 --> i233
   %% 234 follows 231
-  i231 --> i234
   %% 235 follows 133
   i133 --> i235
   %% 237 follows 17
@@ -2881,7 +2876,6 @@ flowchart LR
   i148 --> i292
   %% 293 follows 131
   %% 293 follows 231
-  i231 --> i293
   %% 294 follows 81
   i81 --> i294
   %% 294 follows 95
@@ -3218,7 +3212,7 @@ item 27.
 | bypass capacitor routing | `src/place_route_loop.cpp`, `src/routing_plan.cpp`, `src/router.cpp`, `src/sense_tap.cpp`, `tests/test_sense_tap.cpp` | **205** | Reserve the supply and return paths together |
 | GPU for each vendor | `experiments/native_gpu/`, `src/router.cpp`, `src/router_negotiate.cpp`, `src/power_planes.cpp`, `src/thermal_dc.cpp`, `src/placer.cpp`, `bench/sweeps/` | **206**, **207**, **208**, **209**, **210**, **211**, **212**, **213**, **214**, **215**, **216**, **217** | Count the work on StudyPC. Test the search contract. Then use the best variant of each vendor with the same board bytes. |
 | merge queue and release | `tools/plan_graph.py`, `tools/check_findings.py`, `tools/kicad_roundtrip.py`, `tools/kicad_noswig.py`, `tools/connectivity_score.py`, `tests/python/test_briefs.py`, `src/dru_rules.cpp`, `src/diff_pair_inspector.cpp`, `src/escape_lanes.cpp`, `src/input_referee.cpp`, `src/cross_format.cpp`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `docs/USER_GUIDE.md` | **218**, **219**, **220**, **221**, **222**, **223**, **224**, **225**, **226** | Merge the open pull requests, stop the document conflicts and release v0.3. |
-| open boards | `tools/gap_report.py`, `tools/compare_routes.py`, `src/unrouted_explain.cpp`, `src/conflict_sat.cpp`, `src/power_planes.cpp`, `src/power_stage_pours.cpp`, `src/router_escape.cpp`, `src/router_repair.cpp`, `src/dsn_reader.cpp`, `src/obstacles.cpp`, `bench/corpus/large/` | **227**, **228**, **229**, **230**, **231**, **232**, **233**, **234**, **235**, **236**, **237** | Find what the model lacks for each open connection. Complete the large boards. |
+| open boards | `tools/gap_report.py`, `tools/compare_routes.py`, `src/unrouted_explain.cpp`, `src/conflict_sat.cpp`, `src/power_planes.cpp`, `src/power_stage_pours.cpp`, `src/router_escape.cpp`, `src/router_repair.cpp`, `src/dsn_reader.cpp`, `src/obstacles.cpp`, `bench/corpus/large/` | **227**, **228**, **229**, **230**, **232**, **233**, **234**, **235**, **236**, **237** | Find what the model lacks for each open connection. Complete the large boards. |
 | free-angle studies | `src/exact_copper_simd.cpp`, `src/verify.cpp`, `src/smooth.cpp`, `src/router_repair.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `tools/other_routers.py`, `tools/gridless_window_replay.py`, `docs/OTHER_ROUTERS.md`, `docs/TOPOR_COMPARISON.md` | **238**, **239**, **240**, **241**, **242**, **243**, **244**, **245**, **319** | Measure if free-angle geometry connects pads that the grid cannot. Build only what the measurement supports. |
 | insulation and high current | `src/dru_rules.cpp`, `src/verify.cpp`, `src/obstacles.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/region_infer.cpp`, `src/thermal_dc.cpp`, `src/commutation_loop.cpp`, `tools/corpus.py`, `bench/corpus/`, `docs/POWER_CURRENT.md` | **246**, **247**, **248**, **249**, **250**, **251**, **252**, **253**, **254**, **255** | Keep air distance and surface distance as two checks. Refuse a pass when an input is unknown. |
 | pin assignment | `src/swap_contract.cpp`, `src/routing_plan.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `src/router_escape.cpp`, `src/conflict_sat.cpp`, `tests/` | **256**, **257**, **258**, **259**, **260**, **261**, **262** | Find if a permitted change of pins closes an open connection. Keep each change reversible and recorded. |
@@ -13748,7 +13742,26 @@ A signal escape can take the via site that a ground pad needs.
 
 ### 231. Correct the four rejected large-board sessions
 
-**Status:** open
+**Status:** done 2026-12-22
+
+**Result.** [PR #419](https://github.com/lfarrand/hyperroute/pull/419) corrects three causes and does not change a board file.
+
+- KiCad's DSN has the land of a pad but not its hole. The holes of J2 and J1 have almost no land around them.
+  A pad now gets a record of its hole when its land does not keep other copper at the hole clearance.
+- The mask opening of Y5 is larger than the copper clearance of PolarFire.
+  Such an opening is now a mask keepout that only the net of the pad can enter.
+- The endgame can keep a connection and drop the one that it ended on. This left the open VDC track end on Kintex.
+  The export now cuts a track end that no pad and no other connection holds.
+
+Four [region copies](../tests/fixtures/large_board_regions/README.md) are the regression fixtures.
+KiCad 10.0.9 reports each recorded clearance and mask error on them. The corrected sessions have no new error,
+pass the verifier and `copper_connected()`, and are equal at one and four threads.
+[large-boards/0003](../bench/history/large-boards/0003_2026-12-22_item-231-corrected-large-board-sessions_02dfa1a.json) has zero new DRC violations on all six boards with the original project limits.
+On the 29 benchmark boards, the routed counts, vias and expansion counts do not change
+([pc/0036](../bench/history/pc/0036_2026-12-23_pr-419-clean-track-ends-on-demos_02dfa1a.json), [krt-boards/0029](../bench/history/krt-boards/0029_2026-12-23_pr-419-clean-track-ends-on-krt-boards_02dfa1a.json)).
+The sessions of coldfire, video and eight KRT boards change. The router cuts free track ends there, and the smoothing step can then move the corners beside a cut.
+Three limits stay. A pad with a mask opening but no copper gets no keepout. The export does not cut a track of a net that owns a plane.
+KiCad's DSN gives a custom pad as its convex hull. A track can end in a notch of such a pad. KiCad reports this as a warning at Jetson Q32-5.
 
 **Why.** The first large-board record rejects four sessions. Jetson J2 and LPDDR4 J1 have hole clearance errors.
 Kintex has an open track end on VDC. PolarFire has a solder mask bridge at Y5.
