@@ -636,11 +636,13 @@ TEST_CASE("fab_board_limits: an outline that is not closed is not a pass", "[fab
     // Three sides of the board in mixed directions. The left side comes last.
     const std::string three = line(0, 0, 20, 0) + line(20, 20, 20, 0) + line(20, 20, 0, 20);
     const std::string curve = "(stroke (width 0.05) (type solid)) (layer \"Edge.Cuts\"))\n";
+    const char* const outside = "are not in the box of a closed contour";
     struct Outline {
         const char* name;
         std::string edge;
         int broken;    // contours with a free end or a branch
-        bool closed;   // the board also has a closed contour
+        bool partial;  // each of them is in the box of a closed contour
+        const char* reason = "in the box of a closed contour";
     };
     const auto outline = GENERATE_COPY(
         Outline{"rectangle", kEdge, 0, true},
@@ -650,13 +652,26 @@ TEST_CASE("fab_board_limits: an outline that is not closed is not a pass", "[fab
         Outline{"a side that is a straight arc", three + "(gr_arc (start 0 20) (mid 0 10) (end 0 0) " + curve, 0, true},
         Outline{"a line without a length", three + line(0, 0, 0, 20) + line(0, 0, 0, 0), 0, true},
         Outline{"a rectangle and a circle", kEdge + "(gr_circle (center 5 15) (end 6 15) " + curve, 0, true},
-        Outline{"three sides", three, 1, false},
-        Outline{"a gap of 11 um", three + line(0, 0.011, 0, 20), 1, false},
-        Outline{"a branch", three + line(0, 0, 0, 20) + line(20, 20, 12, 12), 1, false},
-        Outline{"a line from corner to corner", three + line(0, 0, 0, 20) + line(0, 0, 20, 20), 1, false},
-        Outline{"one short line", line(0, 0, 0.008, 0), 1, false},
+        Outline{"three sides", three, 1, false, "Each Edge.Cuts contour"},
+        Outline{"a gap of 11 um", three + line(0, 0.011, 0, 20), 1, false, "Each Edge.Cuts contour"},
+        Outline{"a branch", three + line(0, 0, 0, 20) + line(20, 20, 12, 12), 1, false, "Each Edge.Cuts contour"},
+        Outline{"a line from corner to corner", three + line(0, 0, 0, 20) + line(0, 0, 20, 20), 1, false, "Each Edge.Cuts contour"},
+        Outline{"one short line", line(0, 0, 0.008, 0), 1, false, "Each Edge.Cuts contour"},
         Outline{"a rectangle and a line", kEdge + line(14, 5, 14, 9), 1, true},
-        Outline{"a rectangle and two lines", kEdge + line(14, 5, 14, 9) + line(16, 5, 16, 9), 2, true});
+        Outline{"a rectangle and two lines", kEdge + line(14, 5, 14, 9) + line(16, 5, 16, 9), 2, true},
+        Outline{"three sides round a circle", three + "(gr_circle (center 5 15) (end 6 15) " + curve, 1, false, outside},
+        Outline{"three sides round a rectangle", three + "(gr_rect (start 5 5) (end 9 9) (fill none) " + curve, 1, false, outside},
+        Outline{"a rectangle and a line outside it", kEdge + line(24, 5, 24, 9), 1, false, outside},
+        Outline{"a line that leaves the rectangle", kEdge + line(14, 5, 24, 5), 1, false, outside},
+        Outline{"a line 10 um over the side", kEdge + line(14, 5, 20.0099, 5), 1, true},
+        Outline{"a line 11 um over the side", kEdge + line(14, 5, 20.011, 5), 1, false, outside},
+        Outline{"one line inside and one outside", kEdge + line(14, 5, 14, 9) + line(24, 5, 24, 9), 2, false, outside},
+        Outline{"a line from one rectangle to a second one",
+                kEdge + "(gr_rect (start 25 0) (end 35 20) (fill none) " + curve + line(14, 5, 30, 5), 1, false, outside},
+        Outline{"an arc that leaves the rectangle",
+                kEdge + "(gr_arc (start 18 5) (mid 23 10) (end 18 15) " + curve, 1, false, outside},
+        Outline{"a line in the curve of a closed contour",
+                line(10, 5, 10, 15) + "(gr_arc (start 10 15) (mid 15 10) (end 10 5) " + curve + line(12, 9, 12, 11), 1, true});
     CAPTURE(outline.name);
     // The track goes across the position of the left side.
     const auto pcb = read_kicad_pcb(board_text(track(0, 8, 0, 12, 0.2, 1), outline.edge));
@@ -668,11 +683,11 @@ TEST_CASE("fab_board_limits: an outline that is not closed is not a pass", "[fab
     REQUIRE((g != nullptr) == (outline.broken > 0));
     if (g) {
         CHECK(g->count == outline.broken);
-        CHECK(g->partial == outline.closed);
-        CHECK((g->reason.find("Each Edge.Cuts contour") == 0) == !outline.closed);
+        CHECK(g->partial == outline.partial);
+        CHECK_THAT(g->reason, ContainsSubstring(outline.reason));
     }
     const auto& not_run = result.verdict.checks_not_run;
-    CHECK(std::count(not_run.begin(), not_run.end(), "fab_profile.min_copper_to_routed_edge") == (outline.closed ? 0 : 1));
+    CHECK(std::count(not_run.begin(), not_run.end(), "fab_profile.min_copper_to_routed_edge") == (outline.partial ? 0 : 1));
 
     // The check still uses the lines that exist, also the lines of an open contour.
     const auto near_line = [&](double x, double y0, double y1, const std::string& edge) {

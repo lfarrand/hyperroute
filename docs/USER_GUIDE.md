@@ -798,7 +798,8 @@ The JSON report lists each limit that the audit did not check in `limits_not_che
 If `partial` is true, the audit checked the other objects. If it is false, the verdict also names the limit in `checks_not_run`.
 A board file does not identify V-cut edges, so the audit always lists the V-cut limit.
 If an `Edge.Cuts` contour has a free end or a branch, the report lists `min_copper_to_routed_edge`, because part of the board edge can be missing. The audit still compares the copper with the lines that exist.
-If the board has no closed contour, `partial` is false. As in KiCad 10.0.9, two line ends join if the gap between them is 0.01 mm or less.
+`partial` is true only if the bounding box of each such contour is in the bounding box of one closed contour. In each other case, the contour can be the outline of the board, so `partial` is false and the verdict names the limit.
+As in KiCad 10.0.9, two line ends join if the gap between them is 0.01 mm or less.
 
 Two pads of one footprint can have the same number. The spacing check uses these rules:
 

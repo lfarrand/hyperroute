@@ -65,11 +65,13 @@ constexpr double kOutlineJoinUm = 10.0;
 struct Contours {
     int closed = 0;
     int broken = 0;  // with a free end or a branch
+    // Each broken contour is in the box of one closed contour. If not, it can be the outline of the board.
+    bool broken_inside = true;
 };
 
 // Count the connected contours of the board edges. Line ends join at nanometer resolution, and then the
-// nearest free ends join up to kOutlineJoinUm.
-Contours count_contours(const std::vector<BoardEdge>& edges) {
+// nearest free ends join up to kOutlineJoinUm. `boxes` has the box of each edge, with the curve of an arc.
+Contours count_contours(const std::vector<BoardEdge>& edges, const std::vector<Box>& boxes) {
     struct Node {
         Vec2 at;
         int ends = 0;
@@ -77,6 +79,7 @@ Contours count_contours(const std::vector<BoardEdge>& edges) {
     };
     std::vector<Node> nodes;
     std::map<std::pair<double, double>, std::size_t> ids;
+    std::vector<std::size_t> edge_nodes;
     const auto root = [&](std::size_t i) {
         while (nodes[i].parent != i) i = nodes[i].parent = nodes[nodes[i].parent].parent;
         return i;
@@ -93,6 +96,7 @@ Contours count_contours(const std::vector<BoardEdge>& edges) {
             id[k] = ids.try_emplace({std::round(p.x * 1000), std::round(p.y * 1000)}, nodes.size()).first->second;
             if (id[k] == nodes.size()) nodes.push_back({p, 0, i, id[k]});
         }
+        edge_nodes.push_back(id[0]);
         // A line without a length changes no contour.
         if (id[0] != id[1] || edges[i].mid) join(id[0], id[1]);
     }
@@ -111,15 +115,31 @@ Contours count_contours(const std::vector<BoardEdge>& edges) {
     std::sort(pairs.begin(), pairs.end());
     for (const auto& [d, i, j] : pairs)
         if (nodes[free_ends[i]].ends == 1 && nodes[free_ends[j]].ends == 1) join(free_ends[i], free_ends[j]);
-    std::map<std::size_t, bool> contours;  // true: each end joins one other end
+    struct Contour {
+        bool closed = true;  // each end joins one other end
+        Box box;
+    };
+    std::map<std::size_t, Contour> contours;
     for (std::size_t i = 0; i < nodes.size(); ++i) {
         if (nodes[i].ends == 0) continue;
         const bool good = nodes[i].ends == 2;
-        const auto it = contours.try_emplace(root(i), true).first;
-        it->second = it->second && good;
+        auto& contour = contours[root(i)];
+        contour.closed = contour.closed && good;
+    }
+    for (std::size_t i = 0; i < edges.size(); ++i) {
+        const auto it = contours.find(root(edge_nodes[i]));
+        if (it != contours.end()) it->second.box.add(boxes[i]);
     }
     Contours out;
-    for (const auto& [id, good] : contours) ++(good ? out.closed : out.broken);
+    for (const auto& [id, c] : contours) {
+        ++(c.closed ? out.closed : out.broken);
+        if (c.closed) continue;
+        const bool inside = std::any_of(contours.begin(), contours.end(), [&box = c.box](const auto& other) {
+            const Box outer = other.second.box.inflated(kOutlineJoinUm);
+            return other.second.closed && outer.contains(Vec2{box.x0, box.y0}) && outer.contains(Vec2{box.x1, box.y1});
+        });
+        out.broken_inside = out.broken_inside && inside;
+    }
     return out;
 }
 
@@ -600,13 +620,17 @@ private:
                 "The distance from copper to the board edge is below the profile limit for a routed edge")
                 .other = "Edge.Cuts";
         }
-        const Contours contours = count_contours(edges);
+        const Contours contours = count_contours(edges, boxes);
         if (contours.closed == 0) {
             skip("min_copper_to_routed_edge", false, contours.broken,
                  "Each Edge.Cuts contour has a free end or a branch. The audit compares the copper only with the lines that exist");
         } else if (contours.broken > 0) {
-            skip("min_copper_to_routed_edge", true, contours.broken,
-                 "These Edge.Cuts contours have a free end or a branch. The audit compares the copper only with their lines");
+            skip("min_copper_to_routed_edge", contours.broken_inside, contours.broken,
+                 contours.broken_inside
+                     ? "These Edge.Cuts contours have a free end or a branch, and each is in the box of a closed contour. "
+                       "The audit compares the copper only with their lines"
+                     : "These Edge.Cuts contours have a free end or a branch, and one or more are not in the box of a closed "
+                       "contour. The board outline can be open. The audit compares the copper only with the lines that exist");
         }
         if (skipped > 0) skip("min_copper_to_routed_edge", true, skipped, "Edge.Cuts items with an unsupported shape are not checked");
         skip_copper("min_copper_to_routed_edge");
