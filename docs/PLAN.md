@@ -13579,10 +13579,25 @@ The two counts can then disagree on a board that has many open connections, such
   KiCad writes a circle on all copper layers. Its diameter is the drill and two times the hole clearance (0.25 mm by default).
   The SWIG-free DSN now has these circles and the rule areas of the footprints: 31 keepouts, the same as KiCad.
 - A third difference was on both boards. Without a project file, KiCad uses a 0.2 mm track and a 0.6 mm via with a 0.3 mm drill. The SWIG-free path used 0.25, 0.8 and 0.4 mm. It now uses KiCad's values.
+- A fourth difference was found by the board runs below. The SWIG-free DSN had filled copper polygons and rectangles without their outline width.
+  On `esp_prog` a track came to 0.168 mm of a polygon, where the rule is 0.2 mm. The shapes now agree with KiCad for each fill value and for width 0.
 - The module-level state is removed. Each caller makes a `BoardReader` and gives it as `reader=`. `tools/qualify_optional_modes.py` set the old state when a test imported it.
 - `tests/python/test_no_swig_harness.py` has a board fixture with turned front and back footprints. It compares the fixture and both boards with `pcbnew`, which runs in its own process.
 - All 75 Python test modules ran in one process in name order and in reverse order. The results are the same: 1452 cases, 55 skips and no failures.
   The first runs showed one more dependence. `tools/qualify_optional_modes.py` stopped when an earlier module had loaded `pcbnew`. It now checks only its own import.
+
+**Board runs without SWIG.** The 29 benchmark boards were routed with the tools of `78c4c314` and of this item, with one router binary, 4 threads and KiCad 10.0.9 DRC
+(PC in use, functional check only, zero speed claims). These runs were before the merge of `50cb4973`.
+
+| Boards | Routed before | Routed after | Vias before | Vias after | New violations before | New violations after |
+|---|---:|---:|---:|---:|---:|---:|
+| `rp2350_fpga_eensy_prePlane` | 152 of 227 | 185 of 227 | 31 | 72 | 9 `hole_clearance` | 0 |
+| All 29 boards | 5751 of 7523 | 6039 of 7523 | 2576 | 2898 | 17 | 6 |
+
+- No board loses a connection. The session does not change on 13 boards.
+- The 6 violations that stay are `solder_mask_bridge` on `ulx3s`. The mask lines of RP1, RP2 and RP3 touch the copper of their own part. They were there before.
+- `glasgow_revC` routes 44 of 811 connections before and after. The SWIG-free reader ignores the cut-out of a board rule area, and thus blocks `F.Cu` and `B.Cu` fully.
+  The DSN from `pcbnew` has the cut-out, and the router then connects 813 of its 879 connections, not 102. This item does not correct that.
 
 **Why.** Item 182 found two differences between the SWIG-free path and the SWIG export.
 One is a rotated `B.Cu` import on `multichannel_mixer`. The other is the drill offset of a slot without plating on `rp2350_fpga_eensy_prePlane`.

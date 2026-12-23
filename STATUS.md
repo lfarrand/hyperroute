@@ -20,7 +20,10 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 **22 December 2026.** Item 223 is `done 2026-12-22`. [PR #429](https://github.com/lfarrand/hyperroute/pull/429) makes the SWIG-free DSN the same as KiCad's export on `multichannel_mixer` and `rp2350_fpga_eensy_prePlane`.
 It adds the keepouts of round holes without a copper ring, the rule areas of footprints and KiCad's default net class values.
+It also adds the outline width of copper polygons.
 Each caller now makes its own `BoardReader`, so one test module cannot change the reader of the next.
+On the 29 benchmark boards without SWIG, 6039 of 7523 connections route (5751 before), with 6 new violations (17 before) (PC in use, functional check only, zero speed claims).
+One difference stays: the SWIG-free reader ignores the cut-out of a board rule area, which blocks the outer layers of `glasgow_revC`.
 
 **22 December 2026.** Item 221 is `done 2026-12-22`. [PR #412](https://github.com/lfarrand/hyperroute/pull/412) adds 73 rows to the [code reference](docs/USER_GUIDE.md#finding-and-refusal-codes), which now has 295 codes across the merged repository.
 The new rows include the `referee.*`, `ses.*` and `vmin.*` codes, the hole-to-copper codes and the differential pair findings.
