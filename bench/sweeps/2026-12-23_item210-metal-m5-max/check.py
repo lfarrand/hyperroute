@@ -82,8 +82,6 @@ with ThreadPoolExecutor(CORES) as pool:
     rows = list(pool.map(run, jobs))
 
 cpu = {(r["board"], r["threads"]): r for r in rows if r["arm"] == "cpu"}
-with open(os.path.join(REPO, "bench/sweeps/2026-12-22_metal-price-m5-max/inputs.json"), encoding="utf-8") as f:
-    earlier = json.load(f)["ses_sha256_cpu_round1"]
 failures = []
 for r in rows:
     where = f"{r['board']} t{r['threads']} {r['arm']}"
@@ -111,8 +109,6 @@ summary = {
     "batches": sum(w["batches"] for w in work), "prices_used": sum(w["results_used"] for w in work),
     "prices_verified": sum(w["results_used"] for w in verified),
     "device_runs_with_prices": sum(w["results_used"] > 0 for w in work),
-    "boards_with_the_session_of_2026_12_22": sum(
-        r.get("session_sha256") == earlier[b] for (b, t), r in cpu.items() if t == 4),
 }
 with open(os.path.join(HERE, "results.json"), "w", encoding="utf-8") as f:
     json.dump({"summary": summary, "dsn_sha256_without_line_1": inputs, "runs": rows}, f, indent=1)

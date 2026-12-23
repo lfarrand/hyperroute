@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 325.
 
-- Done: 194.
+- Done: 195.
 
-- Not done: 131.
+- Not done: 130.
 
-- In progress: 22.
+- In progress: 21.
 
 - Open: 109.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**23 December 2026.** Item 210 is `done 2026-12-23`. [PR #437](https://github.com/lfarrand/hyperroute/pull/437) adds the Metal checks from Lee's MacBook Pro M5 Max.
+The forced variant `metal-shared` gives the same `.ses` bytes as the CPU on all 29 benchmark boards, and `--report` gives the device, the driver, the flags and the variant.
+The [record](bench/sweeps/2026-12-23_item210-metal-m5-max/README.md) makes no speed claim. Item 217 can now start. Default routing does not change.
 
 **22 December 2026.** Item 277 is `done 2026-12-22`. [PR #410](https://github.com/lfarrand/hyperroute/pull/410) adds `tools/review_record.py`. It writes one JSON file and one HTML page for a routed board: hashes, version, options, rules, the result for each net, the DRC difference and the findings of each audit. The reviewer's fields are empty, and only a person completes them. The tool made a record for each of the 29 boards. Two complete runs gave the same bytes, and each record agrees with the schema. KiCad counted 6,745 of 7,523 connections and 0 new DRC violations. The audits gave 29,159 findings. The [record of the 29 boards](bench/sweeps/2026-12-22_item277-review-record/README.md) gives the figures.
 
@@ -1129,7 +1133,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **208** Bound tests on the CPU for wave tables and exact distance tables (follows 206).
     <!-- 209 -->
     <!-- 210 -->
-    - **210** GPU capability probe, variant selection and provenance in the report (in progress).
     <!-- 211 -->
     - **211** Run the explanation of unrouted pads in the worker pool, then as a GPU batch (follows 207).
     <!-- 212 -->
