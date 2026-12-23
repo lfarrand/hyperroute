@@ -5776,6 +5776,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     }
     report.assembly_placement = audit_assembly_placement(pcb, options.assembly_placement);
     report.inside_corners = audit_inside_corners(pcb, options.min_inside_radius_um);
+    report.open_pins = audit_open_pins(pcb);
     report.fab_profile = audit_board_fab_profile(
         pcb, options.fab_profile ? *options.fab_profile
                                  : default_fab_capability_profile(static_cast<int>(pcb.copper_layer_names().size())));
@@ -6005,6 +6006,30 @@ std::string format_inside_corners_json(const InsideCornerReport& report) {
           << ",\"units\":\"mm\"}";
     }
     o << "]}";
+    return o.str();
+}
+
+std::string format_open_pins_json(const OpenPinReport& report) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << "{\"status\":" << json_escape(report.status()) << ",\"reason\":" << json_escape(report.reason())
+      << ",\"pins_checked\":" << report.pins_checked << ",\"pins_without_type\":" << report.pins_without_type;
+    for (const auto& [name, list] : {std::pair{"findings", &report.findings}, std::pair{"notes", &report.notes}}) {
+        o << ",\"" << name << "\":[";
+        for (const auto& f : *list) {
+            if (&f != &list->front()) o << ",";
+            o << "\n    {\"code\":" << json_escape(open_pin_code_name(f.issue))
+              << ",\"reference\":" << json_escape(f.reference) << ",\"value\":" << json_escape(f.value)
+              << ",\"pad_name\":" << json_escape(f.pad_number)
+              << ",\"pin_function\":" << json_escape(f.pin_function)
+              << ",\"pin_type\":" << json_escape(f.pin_type) << ",\"net\":" << json_escape(f.net_name)
+              << ",\"layer\":" << json_escape(f.layer) << ",\"position_mm\":["
+              << json_num(f.position_um.x / 1000, 4) << "," << json_num(f.position_um.y / 1000, 4)
+              << "],\"pin_uuid\":" << json_escape(f.pin_uuid) << "}";
+        }
+        o << "]";
+    }
+    o << "}";
     return o.str();
 }
 
@@ -6303,6 +6328,7 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     if (!report.placement_intent.empty())
         o << "  \"placement_intent\": " << format_placement_audit_json(report.placement_intent) << ",\n";
     o << "  \"inside_corners\": " << format_inside_corners_json(report.inside_corners) << ",\n";
+    o << "  \"open_pins\": " << format_open_pins_json(report.open_pins) << ",\n";
     o << "  \"fab_profile\": " << format_fab_profile_audit_json(report.fab_profile) << ",\n";
     o << "  \"finding_witnesses\": " << format_finding_witness_bundle_json(report.finding_witnesses) << ",\n";
     if (!report.net_bounds.empty())

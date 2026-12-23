@@ -1696,6 +1696,7 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     if (std::string_view(res.board_audit.inside_corners.status()) == "not_run") {
         vi.checks_not_run.push_back("inside_corners");
     }
+    if (res.board_audit.open_pins.pins_checked == 0) vi.checks_not_run.push_back("open_pins");
     const int fab_failures = res.board_audit.fab_profile.board_limit_failures();
     // Without a selected profile the limits are only a reference, so they do not change the verdict.
     if (opt.board_audit.fab_profile) vi.fab_limits_failed = fab_failures;
@@ -1743,6 +1744,8 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
         res.verdict.reasons.push_back("hygiene_findings=" +
                                       std::to_string(res.board_audit.hygiene.counts.total()));
     }
+    if (const auto n = res.board_audit.open_pins.findings.size())
+        res.verdict.reasons.push_back("open_input_pins=" + std::to_string(n));
     if (res.board_audit.semantic_silkscreen.counts.total() > 0) {
         res.verdict.reasons.push_back("semantic_silkscreen_findings=" +
                                       std::to_string(res.board_audit.semantic_silkscreen.counts.total()));
@@ -1990,6 +1993,7 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "  \"drill_aspect\": " << format_drill_aspect_json(res.fab_drills) << ",\n";
     o << "  \"fab_profile\": " << format_fab_profile_audit_json(res.board_audit.fab_profile) << ",\n";
     o << "  \"inside_corners\": " << format_inside_corners_json(res.board_audit.inside_corners) << ",\n";
+    o << "  \"open_pins\": " << format_open_pins_json(res.board_audit.open_pins) << ",\n";
 
     // fab_drills
     o << "  \"fab_drills\": {\n";
@@ -3001,6 +3005,29 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
               << html_opt_num(f.threshold_value, 1.0, 2) << "</td>"
               << "<td>" << html_escape(f.reference) << "</td>"
               << "<td>" << html_escape(f.reason) << "</td></tr>\n";
+        }
+        o << "</tbody></table>\n";
+    }
+    o << "</div>\n";
+
+    // Pins without a connection (plan item 379)
+    const auto& open_pins = res.board_audit.open_pins;
+    o << "<h2>Pins without a connection</h2>\n<div class=\"panel\">\n<p class=\"meta\">Status: "
+      << open_pins.status() << " &middot; Pins checked: " << open_pins.pins_checked
+      << " &middot; Open inputs: " << open_pins.findings.size()
+      << " &middot; Other open pins (notes): " << open_pins.notes.size() << "</p>\n";
+    if (const auto reason = open_pins.reason(); !reason.empty()) o << "<p>" << html_escape(reason) << "</p>\n";
+    if (!open_pins.findings.empty() || !open_pins.notes.empty()) {
+        o << "<table><thead><tr><th>Code</th><th>Part</th><th>Pin</th><th>Pin name</th><th>Pin type</th>"
+          << "<th>Position (mm)</th></tr></thead><tbody>\n";
+        for (const auto* list : {&open_pins.findings, &open_pins.notes}) {
+            for (const auto& f : *list) {
+                o << "<tr><td><code>" << open_pin_code_name(f.issue) << "</code></td><td>"
+                  << html_escape(f.reference + " " + f.value) << "</td><td><code>" << html_escape(f.pad_number)
+                  << "</code></td><td><code>" << html_escape(f.pin_function) << "</code></td><td>"
+                  << html_escape(f.pin_type) << "</td><td class=\"num\">(" << html_num(f.position_um.x / 1000, 3)
+                  << ", " << html_num(f.position_um.y / 1000, 3) << ") " << html_escape(f.layer) << "</td></tr>\n";
+            }
         }
         o << "</tbody></table>\n";
     }

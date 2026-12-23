@@ -858,6 +858,10 @@ void print_audit_summary(std::ostream& out,
         << " (" << ures.fab_drills.aspect_status() << ")"
         << ", inside_corners=" << ures.board_audit.inside_corners.findings.size()
         << " (" << ures.board_audit.inside_corners.status() << ")"
+        << ", open_inputs=" << ures.board_audit.open_pins.findings.size()
+        << " (" << ures.board_audit.open_pins.status();
+    if (const int n = ures.board_audit.open_pins.pins_without_type) out << ", " << n << " pins without a type";
+    out << ")"
         << ", decoupling=" << ures.decoupling.findings.size();
     const auto& fab = ures.board_audit.fab_profile;
     out << ", fab_limits=" << fab.board_limit_failures() << " (" << fab.unchecked_limits() << " not checked)";
