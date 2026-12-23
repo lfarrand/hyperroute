@@ -923,6 +923,21 @@ The DSN has no stackup. The audit uses the length matcher's FR4 estimates and a 
 with equal layer spacing. It excludes package delay. Check the actual stackup before you accept the design.
 The plugin plan format cannot store these constraints. Omit `pin_constraints` to keep the usual pin order.
 
+## Arcs and chords
+
+Some checks divide an arc into straight chords. The largest distance between the arc and a chord is
+`r × (1 - cos(a / 2))`, where `r` is the radius and `a` is the angle of one chord.
+HyperRoute selects the number of chords so that this error is at most 0.5 µm.
+The limit is 4096 chords. A full circle with a radius of more than 1.7 m can thus have a larger error.
+
+Each clearance check of a copper arc or a curved board edge uses the exact arc, or adds the actual error to the copper.
+A check with chords can thus report a gap up to 1 µm too small, but not too large.
+A gap that is less than 1 µm above the limit can fail the check. Increase the gap in this case.
+
+KiCad and other tools write chords in the DSN file. HyperRoute cannot see the initial arc in that file.
+The safety margin of 10 µm (`--clearance-margin-um`) includes this error. KiCad permits 5 µm.
+HyperRoute also routes Altium and Allegro boards with chords. The same margin includes that error of 0.5 µm.
+
 ## Kelvin sense-tap and quiet-zone contracts
 
 Add `sense_taps` and `decoupling_loops` to a version 1 pipeline plan (`--plan`) when a feedback or

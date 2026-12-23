@@ -179,27 +179,7 @@ void build_exact_pad_shapes(const KiCadPad& pad,
             out_shapes.push_back(pad.copper_shape_world());
             return;
         }
-        const double ix = std::max(0.0, hx - r);
-        const double iy = std::max(0.0, hy - r);
-        if (ix <= 1e-6 && iy <= 1e-6) {
-            out_shapes.push_back(Shape::circle(center, r));
-            return;
-        }
-        // Sample exact circular arcs at the 4 corners (8 segments per quadrant = 32 vertices).
-        constexpr int kCornerSteps = 8;
-        const Vec2 corner_centers[4] = {{ix, iy}, {-ix, iy}, {-ix, -iy}, {ix, -iy}};
-        const double start_angles[4] = {0.0, 0.5 * kPi, kPi, 1.5 * kPi};
-        std::vector<Vec2> pts;
-        pts.reserve(4 * (kCornerSteps + 1));
-        for (int q = 0; q < 4; ++q) {
-            for (int k = 0; k <= kCornerSteps; ++k) {
-                const double ang = start_angles[q] + (0.5 * kPi * static_cast<double>(k)) / kCornerSteps;
-                const Vec2 local{corner_centers[q].x + r * std::cos(ang),
-                                 corner_centers[q].y + r * std::sin(ang)};
-                pts.push_back(center + kicad_rotate_um(local, pad.rotation_deg));
-            }
-        }
-        out_shapes.push_back(Shape::polygon(std::move(pts)));
+        append_rounded_rect_shapes(center, pad.size_um, r, pad.rotation_deg, out_shapes);
         return;
     }
 
@@ -1471,7 +1451,8 @@ BoardGrade grade_kicad_pcb(const KiCadPcb& pcb,
     if (opt.board_audit.verdict_input) {
         g.drc_violations += std::max(0, opt.board_audit.verdict_input->drc_violations);
     }
-    evaluate_candidate_dru_and_copper_violations(pcb, rules, opt, arc_segs, pad_geoms, g);
+    evaluate_candidate_dru_and_copper_violations(pcb, rules, opt, extract_routed_copper_arc_segments(pcb, true),
+                                                 pad_geoms, g);
 
     if (opt.strict_fab_drills) {
         const FabDrillAuditReport fd = audit_fab_drills(pcb, opt.fab_drills);

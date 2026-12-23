@@ -110,6 +110,18 @@ double dist_shape_shape(const Shape& s, const Shape& t);
 // Include the boundary at zero distance. A positive gap excludes the point, even below kZeroGap.
 bool point_in_shape(Vec2 p, const Shape& s);
 
+// Divide an arc into equal chords. The largest distance between the arc and a chord is the sagitta
+// r (1 - cos(step / 2)), at the middle of the chord. A capsule on the chord thus covers the copper
+// of the arc if its radius grows by the sagitta. This is the bound for each clearance test that
+// uses chords: the error is at most kArcChordErrorUm, and the test adds it to the copper.
+// kMaxArcChords limits the memory. It keeps this error for a full circle up to a radius of 1.7 m.
+constexpr double kArcChordErrorUm = 0.5;
+constexpr int kMaxArcChords = 4096;
+// The sagitta for `count` equal chords. The sweep is in radians and can be negative.
+double arc_chord_error(double radius, double sweep, int count);
+// The smallest count in [min_count, kMaxArcChords] with a sagitta of at most max_error.
+int arc_chord_count(double radius, double sweep, double max_error, int min_count);
+
 // Area of the union in square micrometers. Supply solid shapes without holes.
 double solid_union_area(const std::vector<Shape>& solids);
 
