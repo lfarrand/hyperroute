@@ -7,8 +7,11 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "kr/audit_report.hpp"
@@ -670,4 +673,91 @@ TEST_CASE("fab_profile_audit: via protection findings break ties by type", "[fab
     CHECK(a.via_protection_findings[1].type == "VI-b");
     CHECK(b.via_protection_findings[0].type == "II-b");
     CHECK(b.via_protection_findings[1].type == "VI-b");
+}
+
+namespace {
+
+std::string empty_board_text(int copper_layers) {
+    std::string text = "(kicad_pcb (version 20260206) (layers (0 \"F.Cu\" signal)";
+    for (int i = 1; i + 1 < copper_layers; ++i)
+        text += " (" + std::to_string(2 * i + 2) + " \"In" + std::to_string(i) + ".Cu\" signal)";
+    return text + " (2 \"B.Cu\" signal)))";
+}
+
+std::string limits_json(const std::string& audit_json) {
+    const auto start = audit_json.find("\"limits_um\":{");
+    REQUIRE(start != std::string::npos);
+    return audit_json.substr(start, audit_json.find('}', start) - start);
+}
+
+// The profile name in report_meta, not the profile of the audit.
+std::string report_name(const std::string& unified_json) {
+    const auto start = unified_json.find("\"fab_profile\": \"");
+    REQUIRE(start != std::string::npos);
+    const auto name = start + std::string("\"fab_profile\": \"").size();
+    return unified_json.substr(name, unified_json.find('"', name) - name);
+}
+
+}  // namespace
+
+TEST_CASE("fab_profile_audit: the report names the profile that the audit used", "[fab_profile_audit][item330]") {
+    const auto [layers, name] = GENERATE(std::pair{2, "jlcpcb_2l_standard"}, std::pair{4, "jlcpcb_4l_standard"},
+                                         std::pair{6, "jlcpcb_6l_standard"}, std::pair{8, "jlcpcb_8l_hdi"},
+                                         std::pair{10, "2026-standard-multilayer"});
+    INFO(name);
+    const auto pcb = kr::read_kicad_pcb(empty_board_text(layers));
+    REQUIRE(static_cast<int>(pcb.copper_layer_names().size()) == layers);
+    kr::UnifiedAuditOptions options;
+    const auto check = [&](const std::string& expected) {
+        const auto result = kr::run_unified_board_audit(pcb, nullptr, options);
+        CHECK(result.fab_profile == expected);
+        CHECK(result.board_audit.fab_profile.profile.id == expected);
+        const std::string json = kr::format_unified_audit_json(result);
+        CHECK(report_name(json) == expected);
+        return limits_json(json);
+    };
+    const auto wanted = [](const kr::FabCapabilityProfile& profile) {
+        kr::FabProfileAuditReport report;
+        report.profile = profile;
+        return limits_json(kr::format_fab_profile_audit_json(report));
+    };
+    const auto profile = kr::lookup_fab_capability_profile(name);
+    REQUIRE(profile);
+    CHECK(check(name) == wanted(*profile));
+
+    // A caller that gives its own limits gets its own name in both places.
+    auto& own = options.board_audit.fab_profile.emplace(*profile);
+    own.id = "own-limits";
+    own.min_via_drill_um = 123;
+    CHECK(check("own-limits") == wanted(own));
+}
+
+TEST_CASE("fab_profile_audit: the CLI gives one profile to the audit and to the report", "[fab_profile_audit][cli][item330]") {
+    const auto dir = std::filesystem::temp_directory_path() / "kr_item330_one_profile";
+    std::filesystem::create_directories(dir);
+    const auto board = (dir / "a.kicad_pcb").string(), json_path = (dir / "a.json").string();
+    std::ofstream(board, std::ios::binary) << empty_board_text(2);
+    const auto audit = [&](std::vector<std::string> extra) {
+        std::vector<std::string> args = {"--pcb-in", board, "--audit-board", "--audit-json", json_path};
+        args.insert(args.end(), extra.begin(), extra.end());
+        std::ostringstream out, err;
+        const int rc = kr::run_cli(args, out, err);
+        INFO(err.str());
+        CHECK(rc == kr::kExitOk);
+        std::ifstream in(json_path, std::ios::binary);
+        std::ostringstream text;
+        text << in.rdbuf();
+        return text.str();
+    };
+    const std::string automatic = audit({});
+    CHECK(report_name(automatic) == "jlcpcb_2l_standard");
+    CHECK_THAT(automatic, ContainsSubstring("{\"profile\":{\"id\":\"jlcpcb_2l_standard\""));
+    CHECK(limits_json(automatic) == limits_json(audit({"--fab-profile", "jlcpcb_2l_standard"})));
+
+    // The name is not case-sensitive. Each name gives its own limits.
+    const std::string reference = audit({"--fab-profile", "2026-Standard-2Layer"});
+    CHECK(report_name(reference) == "2026-standard-2layer");
+    CHECK_THAT(reference, ContainsSubstring("{\"profile\":{\"id\":\"2026-standard-2layer\""));
+    CHECK(report_name(audit({"--fab-profile", "OSHPARK_2L"})) == "oshpark_2l");
+    std::filesystem::remove_all(dir);
 }

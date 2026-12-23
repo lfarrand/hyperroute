@@ -18,6 +18,7 @@
 #include "kr/board.hpp"
 #include "kr/board_audit.hpp"
 #include "kr/dru_rules.hpp"
+#include "kr/fab_profile_audit.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/part_data.hpp"
@@ -376,6 +377,10 @@ std::vector<FabProfileSpec> builtin_fab_profiles();
 FabProfileSelectionResult select_fab_profile_for_layers(
     int board_copper_layers,
     std::string_view requested_profile = "");
+
+// The profile for a board when the user selects none: the layer profile above, or the 2026 multilayer reference
+// profile for a layer count that has no layer profile.
+FabCapabilityProfile default_fab_capability_profile(int board_copper_layers);
 
 // Split DRC findings into critical vs advisory using `profile` (unknown rule types default to
 // critical fail-closed) and compute both raw and unique-affected-object counts.

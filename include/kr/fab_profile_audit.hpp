@@ -103,6 +103,7 @@ struct FabCapabilityProfile {
 // Built-in dated capability profiles.
 FabCapabilityProfile standard_multilayer_fab_profile_2026();
 FabCapabilityProfile standard_2layer_fab_profile_2026();
+// Find a built-in profile by name. ASCII case is not important, and an empty name gives the multilayer profile.
 std::optional<FabCapabilityProfile> lookup_fab_capability_profile(std::string_view id);
 // Set the via protection list of a supplier profile, and the evidence for it, from profile.id.
 // A supplier without a known source is not confirmed.

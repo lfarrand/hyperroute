@@ -693,7 +693,9 @@ struct BoardAuditOptions {
     AssemblyPlacementAuditOptions assembly_placement{};
     double min_inside_radius_um = kDefaultMinInsideRadiusUm;
     FindingWitnessOptions witness_options{};
-    FabCapabilityProfile fab_profile{};
+    // Without a value, audit_board() selects the profile from the copper layer count. The report names the
+    // profile that the audit used (BoardAuditReport::fab_profile.profile.id).
+    std::optional<FabCapabilityProfile> fab_profile;
     std::vector<ZoneFamilySpec> zone_families{};
     std::vector<VminCaseSpec> vmin_signoff_cases{};
     std::optional<AssemblyVariantOptions> assembly_variant;

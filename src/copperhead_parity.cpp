@@ -1491,6 +1491,12 @@ FabProfileSelectionResult select_fab_profile_for_layers(
     return out;
 }
 
+FabCapabilityProfile default_fab_capability_profile(int board_copper_layers) {
+    // A board without a layer list counts as a 2-layer board.
+    const FabProfileSelectionResult sel = select_fab_profile_for_layers(std::max(board_copper_layers, 2));
+    return *lookup_fab_capability_profile(sel.ok ? sel.profile.name : "2026-standard-multilayer");
+}
+
 DrcCountSummary classify_drc_findings_by_profile(
     const FabProfileSpec& profile,
     const std::vector<DrcFindingRecord>& findings,

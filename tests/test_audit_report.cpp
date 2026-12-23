@@ -1770,7 +1770,7 @@ TEST_CASE("Unified reports separate process costs from drill and ring faults", "
     CHECK(clean.fab_drills.passed());
     CHECK(clean.board_audit.fab_profile.hard_limits_passed());
     CHECK_FALSE(clean.board_audit.fab_profile.has_surcharges());
-    auto& profile = options.board_audit.fab_profile;
+    auto& profile = options.board_audit.fab_profile.emplace(standard_multilayer_fab_profile_2026());
     profile.pth_to_copper_outer_um = 2200;
     profile.pth_to_hole_um = 2300;
     profile.min_pth_annular_ring_um = 450;

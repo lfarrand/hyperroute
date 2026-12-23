@@ -18,10 +18,25 @@
 #include <utility>
 
 #include "kr/board_audit.hpp"
+#include "kr/copperhead_parity.hpp"
 #include "kr/gerber_reader.hpp"
 #include "kr/kicad_pcb.hpp"
 
 namespace kr {
+
+namespace {
+
+std::string to_lower_ascii(std::string_view sv) {
+    std::string out;
+    out.reserve(sv.size());
+    for (unsigned char ch : sv) {
+        if (ch >= 'A' && ch <= 'Z') out.push_back(static_cast<char>(ch - 'A' + 'a'));
+        else out.push_back(static_cast<char>(ch));
+    }
+    return out;
+}
+
+}  // namespace
 
 const char* fab_hole_class_name(FabHoleClass kind) {
     switch (kind) {
@@ -83,8 +98,21 @@ bool FabCapabilityProfile::offers(ViaProtectionType type) const {
 }
 
 std::optional<FabCapabilityProfile> lookup_fab_capability_profile(std::string_view id) {
-    if (id.empty() || id == "2026-standard-multilayer") return standard_multilayer_fab_profile_2026();
-    if (id == "2026-standard-2layer") return standard_2layer_fab_profile_2026();
+    const std::string want = to_lower_ascii(id);
+    if (want.empty() || want == "2026-standard-multilayer") return standard_multilayer_fab_profile_2026();
+    if (want == "2026-standard-2layer") return standard_2layer_fab_profile_2026();
+    for (const auto& bp : builtin_fab_profiles()) {
+        if (to_lower_ascii(bp.name) != want) continue;
+        FabCapabilityProfile p = (bp.expected_copper_layers <= 2) ? standard_2layer_fab_profile_2026()
+                                                                  : standard_multilayer_fab_profile_2026();
+        p.id = bp.name;
+        p.min_track_width_um = bp.floor.min_track_width_um;
+        p.min_copper_spacing_um = bp.floor.min_clearance_um;
+        p.min_via_drill_um = bp.floor.min_via_drill_um;
+        p.min_via_pad_um = bp.floor.min_via_diameter_um;
+        set_supplier_via_protection(p);
+        return p;
+    }
     return std::nullopt;
 }
 
@@ -103,16 +131,6 @@ void set_supplier_via_protection(FabCapabilityProfile& profile) {
 namespace {
 
 constexpr double kGeomEpsUm = 1e-4;
-
-std::string to_lower_ascii(std::string_view sv) {
-    std::string out;
-    out.reserve(sv.size());
-    for (unsigned char ch : sv) {
-        if (ch >= 'A' && ch <= 'Z') out.push_back(static_cast<char>(ch - 'A' + 'a'));
-        else out.push_back(static_cast<char>(ch));
-    }
-    return out;
-}
 
 double ring_signed_area(const std::vector<Vec2>& ring) {
     const std::size_t n = ring.size();

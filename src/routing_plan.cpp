@@ -5838,11 +5838,9 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
     }
     report.benchmark_version =
         options_.benchmark_version.empty() ? "hyperroute-bench-v1" : options_.benchmark_version;
-    const FabProfileSelectionResult fpsel =
-        select_fab_profile_for_layers(static_cast<int>(board.layers.size()), options_.fab_profile);
     report.fab_profile = !options_.fab_profile.empty()
                              ? options_.fab_profile
-                             : (fpsel.ok ? fpsel.profile.name : "custom");
+                             : default_fab_capability_profile(static_cast<int>(board.layers.size())).id;
     report.checker_versions = options_.checker_versions;
     if (report.checker_versions.find("hyperroute") == report.checker_versions.end()) {
         report.checker_versions["hyperroute"] = KR_VERSION;

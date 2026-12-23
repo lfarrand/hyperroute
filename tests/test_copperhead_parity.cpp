@@ -695,6 +695,11 @@ TEST_CASE("Item 115-8 & 115-9: 2-layer return-path metrics and board SHA-256 dig
     CHECK(pjson.find("\"input_board_sha256\"") != std::string::npos);
     CHECK(pjson.find("\"output_board_sha256\"") != std::string::npos);
     CHECK(pjson.find("\"provenance\"") != std::string::npos);
+    CHECK(prep.fab_profile == "jlcpcb_2l_standard");
+    rpopts.fab_profile.clear();
+    CHECK(RoutingPlanRunner(rpopts).run(route_brd, plan).fab_profile == "jlcpcb_2l_standard");
+    CHECK(default_fab_capability_profile(0).id == "jlcpcb_2l_standard");  // no layer list
+    CHECK(default_fab_capability_profile(10).id == "2026-standard-multilayer");
 }
 
 TEST_CASE("Item 115-10: wide power-net fallback retry, 1t == 4t determinism, and CLI fab-profile gate", "[copperhead_parity]") {
