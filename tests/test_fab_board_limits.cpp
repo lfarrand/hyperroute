@@ -467,3 +467,60 @@ TEST_CASE("fab_board_limits: the distance between two arcs is exact", "[fab_boar
         }
     }
 }
+
+TEST_CASE("fab_board_limits: the ring of a component hole uses the hole shape, the rotation and the offset", "[fab_board_limits]") {
+    struct Hole {
+        const char* name;
+        std::string pad;   // after the pad number
+        double ring;       // um
+    };
+    const std::string poly = "(options (clearance outline) (anchor circle)) (primitives (gr_poly (pts (xy -1 -1) (xy 1 -1) (xy 1 1) "
+                             "(xy -1 1)) (width 0) (fill yes)))";
+    const auto hole = GENERATE_COPY(
+        Hole{"round hole", "circle (at 0 0) (size 1.2 1.2) (drill 1)", 100},
+        Hole{"oval hole along x", "oval (at 0 0) (size 2.2 1.2) (drill oval 2 1)", 100},
+        Hole{"oval hole along y", "oval (at 0 0) (size 1.2 2.2) (drill oval 1 2)", 100},
+        Hole{"oval hole across the pad", "rect (at 0 0) (size 2.2 1.2) (drill oval 0.8 1.1)", 50},
+        Hole{"the end of an oval hole", "rect (at 0 0) (size 2.1 3) (drill oval 2 1)", 50},
+        Hole{"rotated pad", "oval (at 0 0 90) (size 2.2 1.2) (drill oval 2 1)", 100},
+        Hole{"rotated pad with an offset", "rect (at 0 0 30) (size 2 2) (drill 1 (offset 0.42 0))", 80},
+        Hole{"offset along y", "circle (at 0 0) (size 2 2) (drill 1 (offset 0 0.4))", 100},
+        Hole{"offset of an oval hole", "oval (at 0 0 90) (size 3 1.6) (drill oval 2 1 (offset 0.42 0))", 80},
+        Hole{"round corner", "roundrect (at 0 0) (size 1.2 1.2) (drill 1 (offset 0 0)) (roundrect_rratio 0.25)", 100},
+        Hole{"hole in a round corner", "roundrect (at 0 0) (size 2 2) (drill 1 (offset 0.3 0.4)) (roundrect_rratio 0.5)", 0},
+        Hole{"trapezoid", "trapezoid (at 0 0) (size 1.2 1.2) (rect_delta 0 0) (drill 1)", 100},
+        Hole{"hole out of the copper", "rect (at 0 0) (size 1 1) (drill 1 (offset 2 0))", 0});
+    CAPTURE(hole.name);
+    const double turn = GENERATE(0.0, 90.0, 37.0);
+    const auto text = [&](const std::string& pad) {
+        // The angle of a pad in the file includes the angle of its footprint.
+        std::string body = pad;
+        const auto at = body.find("(at 0 0") + 7, end = body.find(')', at);
+        const double own = at == end ? 0.0 : std::stod(body.substr(at, end - at));
+        std::ostringstream angle, fp;
+        angle << ' ' << own + turn;
+        body.replace(at, end - at, angle.str());
+        fp << "(footprint \"t:J\" (layer \"F.Cu\") (at 10 10 " << turn
+           << ") (property \"Reference\" \"J1\" (at 0 0) (layer \"F.SilkS\")) (pad \"1\" thru_hole " << body
+           << " (layers \"*.Cu\" \"*.Mask\") (net 1 \"A\")))\n";
+        return fp.str();
+    };
+    auto profile = jlc_profile();
+    profile.min_pth_annular_ring_um = hole.ring + 0.01;
+    const auto below = findings(audit(text(hole.pad), profile), "below_min_pth_annular_ring");
+    REQUIRE(below.size() == 1);
+    CHECK(below[0].measured_um == Approx(hole.ring).margin(1e-3));
+    if (hole.ring > 0) {
+        profile.min_pth_annular_ring_um = hole.ring - 0.01;
+        CHECK(findings(audit(text(hole.pad), profile), "below_min_pth_annular_ring").empty());
+    }
+    // One shape of a custom pad gives the ring. If no shape gives it, the report lists the pad.
+    profile.min_pth_annular_ring_um = 499;
+    const auto custom = text("custom (at 0 0) (size 1.2 1.2) (drill 1) " + poly);
+    CHECK_FALSE(gap(audit(custom, profile), "min_pth_annular_ring", "custom pad"));
+    profile.min_pth_annular_ring_um = 501;
+    const auto unknown = audit(custom, profile);
+    CHECK(findings(unknown, "below_min_pth_annular_ring").empty());
+    REQUIRE(gap(unknown, "min_pth_annular_ring", "custom pad"));
+    CHECK(gap(unknown, "min_pth_annular_ring", "custom pad")->count == 1);
+}

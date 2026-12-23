@@ -1157,6 +1157,8 @@ BottleneckPoint locate_sliver_bottleneck(const GerberCopperIsland& isl, const Er
 struct PadExtraInfo {
     bool front_paste = false;
     bool back_paste = false;
+    double drill_height_um = 0.0;  // second size of an oval hole; 0 for a round hole
+    double corner_ratio = 0.25;    // roundrect_rratio
 };
 
 std::vector<std::vector<PadExtraInfo>> extract_pad_paste_info(const KiCadPcb& pcb) {
@@ -1185,11 +1187,62 @@ std::vector<std::vector<PadExtraInfo>> extract_pad_paste_info(const KiCadPcb& pc
                     }
                 }
             }
+            if (const auto* drill = padn->find("drill"); drill && drill->size() >= 4 && drill->atom_at(1) == "oval" &&
+                                                         !drill->items[3].is_list)
+                out[fp_idx][pi].drill_height_um = drill->number_at(3) * 1000.0;
+            if (const auto* ratio = padn->find("roundrect_rratio"); ratio && ratio->size() >= 2)
+                out[fp_idx][pi].corner_ratio = std::clamp(ratio->number_at(1), 0.0, 0.5);
             ++pi;
         }
         ++fp_idx;
     }
     return out;
+}
+
+// The smallest distance from the line a-b to the outline of the shape. Negative if an end is out of the shape.
+double depth_in_shape(const Shape& shape, Vec2 a, Vec2 b) {
+    if (shape.kind != Shape::Kind::Polygon) {
+        const Vec2 end = shape.kind == Shape::Kind::Circle ? shape.a : shape.b;
+        return shape.r - std::max(dist_point_segment(a, shape.a, end), dist_point_segment(b, shape.a, end));
+    }
+    double line = std::numeric_limits<double>::infinity(), out_a = line, out_b = line;
+    for (std::size_t i = 0; i < shape.pts.size(); ++i) {
+        const Vec2 p = shape.pts[i], q = shape.pts[(i + 1) % shape.pts.size()];
+        line = std::min(line, dist_segment_segment(a, b, p, q));
+        out_a = std::min(out_a, dist_point_segment(a, p, q));
+        out_b = std::min(out_b, dist_point_segment(b, p, q));
+    }
+    const bool in_a = point_in_polygon(a, shape.pts), in_b = point_in_polygon(b, shape.pts);
+    if (in_a && in_b) return line;
+    return -std::max(in_a ? 0.0 : out_a, in_b ? 0.0 : out_b);
+}
+
+struct PadRing {
+    double width_um = 0.0;
+    bool exact = true;  // false: the ring can be wider, because the pad has more than one shape
+};
+
+// The smallest copper width round the hole of a pad.
+PadRing pad_ring(const KiCadPad& pad, const PadExtraInfo& extra, const std::vector<Shape>& copper) {
+    const double w = pad.drill_um, h = extra.drill_height_um > 0.0 ? extra.drill_height_um : w;
+    const double half = 0.5 * std::abs(w - h);
+    // KiCad has a Y-down frame, and a positive angle turns the pad counterclockwise on the screen.
+    const double angle = pad.rotation_deg * std::acos(-1.0) / 180.0, c = std::cos(angle), s = std::sin(angle);
+    const Vec2 axis = w > h ? Vec2{half * c, -half * s} : Vec2{half * s, half * c};
+    const Vec2 a = pad.position_um - axis, b = pad.position_um + axis;
+    const double hole_r = 0.5 * std::min(w, h);
+    if (pad.pad_shape == "roundrect") {
+        // The pad is a smaller rectangle that grows by the corner radius on each side.
+        const double r = extra.corner_ratio * std::min(pad.size_um.x, pad.size_um.y);
+        KiCadPad inner = pad;
+        inner.pad_shape = "rect";
+        inner.size_um = {pad.size_um.x - 2.0 * r, pad.size_um.y - 2.0 * r};
+        const Shape rect = inner.copper_shape_world();
+        return {r + std::min(depth_in_shape(rect, a, a), depth_in_shape(rect, b, b)) - hole_r, true};
+    }
+    double depth = -std::numeric_limits<double>::infinity();
+    for (const Shape& shape : copper) depth = std::max(depth, depth_in_shape(shape, a, b));
+    return {depth - hole_r, copper.size() == 1};
 }
 
 // ---------------------------------------------------------------------------
@@ -1530,6 +1583,8 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
 
     const auto pad_paste = extract_pad_paste_info(pcb);
     const auto all_copper_layers = pcb.copper_layer_names();
+    const auto pad_copper = detail::exact_pad_geometry(pcb);
+    int unknown_rings = 0;
 
     struct BoardHole {
         FabHoleClass kind = FabHoleClass::Pth;
@@ -1566,8 +1621,11 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
             if (bh.kind == FabHoleClass::Pth) {
                 ++report.pth_holes_checked;
                 if (bh.pad_um > 0.0) {
-                    const double annular = 0.5 * (bh.pad_um - bh.drill_um);
-                    if (annular < profile.min_pth_annular_ring_um - kGeomEpsUm) {
+                    const PadRing ring = pad_ring(pad, pad_paste[fi][pi], pad_copper.at(&pad).shapes);
+                    const double annular = ring.width_um;
+                    if (annular < profile.min_pth_annular_ring_um - kGeomEpsUm && !ring.exact) {
+                        ++unknown_rings;
+                    } else if (annular < profile.min_pth_annular_ring_um - kGeomEpsUm) {
                         FabLimitFinding f;
                         f.code = fab_finding_code_name(FabFindingCode::BelowMinPthAnnularRing);
                         f.layer = all_copper_layers.empty() ? "F.Cu" : all_copper_layers.front();
@@ -1900,6 +1958,10 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
         }
     }
 
+    if (unknown_rings > 0) {
+        report.limits_not_checked.push_back({"min_pth_annular_ring", true, unknown_rings,
+                                             "The ring of a custom pad with more than one shape is not measured"});
+    }
     detail::check_board_copper_limits(pcb, profile, report);
 
     sort_findings(report);
