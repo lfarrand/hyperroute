@@ -226,6 +226,20 @@ double dist_point_polyline_closed(Vec2 p, const std::vector<Vec2>& poly) {
     return best;
 }
 
+double arc_chord_error(double radius, double sweep, int count) {
+    // The same as r (1 - cos(step / 2)), without cancellation for a small step.
+    const double s = std::sin(sweep / (4.0 * count));
+    return 2.0 * radius * s * s;
+}
+
+int arc_chord_count(double radius, double sweep, double max_error, int min_count) {
+    // The sagitta of a small circle is at most its diameter.
+    if (!(radius > 0.5 * max_error)) return min_count;
+    const double step = 4.0 * std::asin(std::sqrt(0.5 * max_error / radius));
+    return static_cast<int>(std::clamp(std::ceil(std::abs(sweep) / step), static_cast<double>(min_count),
+                                       static_cast<double>(kMaxArcChords)));
+}
+
 // Exact, not within kZeroGap: grid points that lie on a pad's edge to within rounding decide which
 // cells are its terminals, and counting them in changes routes (two router tests fail with it).
 bool point_in_shape(Vec2 p, const Shape& s) { return dist_point_shape(p, s) <= 0.0; }

@@ -74,7 +74,7 @@ def replay(k, folder, row, work, fix=False):
     ses = work / (name + ".ses")
     ses.write_bytes(session)
     routed = work / (name + ".routed.kicad_pcb")
-    rt.import_ses(str(copy), str(ses), str(routed))
+    rt.import_ses(str(copy), str(ses), str(routed), reader=rt.BoardReader(False))
     drc = rt.drc(str(routed), refill=True, all_track_errors=True)
     require(not drc["violations"], f"{name}: {drc['violation_types']}")
     require(drc["unconnected_nets"] == expected, f"{name}: expected {expected}, got {drc['unconnected_nets']}")
@@ -105,7 +105,6 @@ def main():
     version = rt.run_hidden(["kicad-cli", "version"], check=True, capture_output=True, text=True)
     k = rt._pcbnew()
     require(version.stdout.strip() == k.GetBuildVersion() == "10.0.9", "use KiCad 10.0.9")
-    rt.set_no_swig(False)
     rows = json.loads((HERE.parent / "2026-12-18_item98-pour-layer-cost/retained.json").read_bytes())
     video = next(row for row in rows if row["board"] == "video" and row["mode"] == "after")
     results = []

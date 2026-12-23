@@ -1221,10 +1221,10 @@ std::vector<Vec2> sample_arc_points(Vec2 p0, Vec2 pm, Vec2 p1, double max_sagitt
 
 }  // namespace
 
-std::vector<KiCadSegment> extract_routed_copper_arc_segments(const KiCadPcb& pcb) {
+std::vector<KiCadSegment> extract_routed_copper_arc_segments(const KiCadPcb& pcb, bool enclose_copper) {
     std::vector<KiCadSegment> out;
     for (const auto& arc : pcb.arcs) {
-        const auto chords = arc.chords();
+        const auto chords = arc.chords(enclose_copper);
         out.insert(out.end(), chords.begin(), chords.end());
     }
     return out;
@@ -4126,35 +4126,28 @@ HygieneAuditReport audit_board_hygiene(const KiCadPcb& pcb,
                 }
             }
 
-            // Check routed copper arcs against mounting hole (at most one finding per arc).
-            std::map<std::size_t, std::pair<double, const KiCadSegment*>> arc_mh_hits;
-            for (const auto& aseg : arc_segs) {
-                if (!pad.net_name.empty() && aseg.net_name == pad.net_name) continue;
-                const double edge_dist = dist_point_segment(pad.position_um, aseg.start_um, aseg.end_um) -
-                                         r_hole - 0.5 * aseg.width_um;
-                if (edge_dist < req_mh_clr - kEpsUm) {
-                    auto it = arc_mh_hits.find(aseg.top_level_index);
-                    if (it == arc_mh_hits.end() || edge_dist < it->second.first) {
-                        arc_mh_hits[aseg.top_level_index] = {edge_dist, &aseg};
-                    }
-                }
-            }
-            for (const auto& [tl_idx, hit] : arc_mh_hits) {
-                const auto* aseg = hit.second;
+            // Check routed copper arcs against mounting hole. The distance to the arc is exact.
+            for (const auto& arc : pcb.arcs) {
+                if (!pad.net_name.empty() && arc.net_name == pad.net_name) continue;
+                std::vector<double> crossings;
+                Vec2 closest;
+                const double edge_dist = arc.edge_intersections(pad.position_um, pad.position_um, crossings, &closest) -
+                                         r_hole - 0.5 * arc.width_um;
+                if (!(edge_dist < req_mh_clr - kEpsUm)) continue;
                 HygieneFinding f;
                 f.kind = HygieneKind::MountingHoleClearance;
                 f.severity = "error";
-                f.net_name = aseg->net_name;
-                f.layer = aseg->layer;
-                f.pos_um = (aseg->start_um + aseg->end_um) * 0.5;
-                f.start_um = aseg->start_um;
-                f.end_um = aseg->end_um;
-                f.measured_value = hit.first;
+                f.net_name = arc.net_name;
+                f.layer = arc.layer;
+                f.pos_um = closest;
+                f.start_um = arc.start_um;
+                f.end_um = arc.end_um;
+                f.measured_value = edge_dist;
                 f.threshold_value = req_mh_clr;
                 f.reference = ref_label;
-                f.element_index = tl_idx;
+                f.element_index = arc.top_level_index;
                 f.reason = "arc track clearance to mounting hole " + ref_label + " is " +
-                           format_num(hit.first, 1) + " um (required >= " +
+                           format_num(edge_dist, 1) + " um (required >= " +
                            format_num(req_mh_clr, 1) + " um)";
                 record_finding(report, std::move(f));
             }
@@ -4377,7 +4370,7 @@ HygieneAuditReport audit_board_hygiene(const KiCadPcb& pcb,
             if (seg.layer == "F.Cu") f_cu_copper.push_back(std::move(item));
             else b_cu_copper.push_back(std::move(item));
         }
-        for (const auto& aseg : arc_segs) {
+        for (const auto& aseg : extract_routed_copper_arc_segments(pcb, true)) {
             if (aseg.layer != "F.Cu" && aseg.layer != "B.Cu") continue;
             Shape sh = Shape::capsule(aseg.start_um, aseg.end_um, 0.5 * aseg.width_um);
             Box bb = sh.bbox();
@@ -5347,13 +5340,15 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
     const bool escalated = input.used_fab_floor_escalation || !out.rule_checks.escalated_nets.empty();
     const bool unchecked = out.rule_checks.pending() || (escalated && !out.rule_checks.original_kicad_violations);
 
-    if (input.drc_violations > 0 || out.rule_checks.failed()) {
+    if (input.drc_violations > 0 || out.rule_checks.failed() || input.insulation_failed > 0) {
         out.verdict = BoardVerdict::DrcFailed;
         out.exit_code = 2;
         out.exit_code_policy = "drc-failed always exits 2";
         if (out.rule_checks.failed()) {
             out.summary = "Fabrication rule check failed";
             out.reasons.push_back("see rule_checks for original and disclosed findings");
+        } else if (input.drc_violations <= 0) {
+            out.summary = "Insulation check failed";
         } else {
             out.summary = "DRC failed with " + std::to_string(input.drc_violations) + " violation(s)";
             out.reasons.push_back("drc_violations=" + std::to_string(input.drc_violations));
@@ -5361,12 +5356,15 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
         if (effective_unrouted > 0) {
             out.reasons.push_back("unrouted_connections=" + std::to_string(effective_unrouted));
         }
-    } else if (effective_unrouted > 0 || input.connections_not_attempted > 0 || unchecked) {
+    } else if (effective_unrouted > 0 || input.connections_not_attempted > 0 || unchecked ||
+               input.insulation_unknown > 0) {
         out.verdict = BoardVerdict::Incomplete;
         out.exit_code = 1;
         out.exit_code_policy = "incomplete routing or checks exit 1";
         out.summary = "routing incomplete (" + std::to_string(effective_unrouted) + " unrouted, " +
                       std::to_string(input.connections_not_attempted) + " not attempted)";
+        if (effective_unrouted == 0 && input.connections_not_attempted <= 0)
+            out.summary = "Insulation requirements have unknown results";
         if (effective_unrouted > 0) {
             out.reasons.push_back("unrouted_connections=" + std::to_string(effective_unrouted));
         }
@@ -5398,6 +5396,10 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
                       "/" + std::to_string(input.total_connections) + " connections)";
     }
 
+    if (input.insulation_failed > 0)
+        out.reasons.push_back("insulation_failed=" + std::to_string(input.insulation_failed));
+    if (input.insulation_unknown > 0)
+        out.reasons.push_back("insulation_unknown=" + std::to_string(input.insulation_unknown));
     out.verdict_name = board_verdict_name(out.verdict);
     if (!input.checks_not_run.empty()) {
         std::set<std::string> dedup(input.checks_not_run.begin(), input.checks_not_run.end());
@@ -5856,6 +5858,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.fab_profile = audit_board_fab_profile(pcb, options.fab_profile);
     report.zone_signature = compute_board_zone_signature(pcb);
     if (!options.net_bounds.empty()) report.net_bounds = audit_net_bounds(pcb, options.net_bounds);
+    if (!options.insulation.empty()) report.insulation = audit_insulation(pcb, options.insulation);
     if (!options.channels.empty()) report.diff_channels = audit_diff_channels(pcb, options.channels, rules);
     report.protection_checks = audit_protection_checks(pcb, options.protection_checks);
     if (rules != nullptr || !options.raw_dru_text.empty()) {
@@ -5880,7 +5883,10 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
         report.power_stage_pours = audit_power_stage_pours(pcb, options.zone_families, rules);
     }
     if (options.verdict_input) {
-        report.verdict = classify_board_verdict(*options.verdict_input);
+        BoardVerdictInput input = *options.verdict_input;
+        input.insulation_failed = report.insulation.count(InsulationResult::Fail);
+        input.insulation_unknown = report.insulation.count(InsulationResult::Unknown);
+        report.verdict = classify_board_verdict(input);
     }
     report.finding_witnesses =
         build_finding_witness_bundle(pcb, report, nullptr, nullptr, options.witness_options);
@@ -5968,6 +5974,60 @@ std::string format_net_bounds_json(const NetBoundsReport& report) {
           << ",\"reason\":" << json_escape(row.reason) << "}";
     }
     o << "\n  ]";
+    return o.str();
+}
+
+std::string format_insulation_json(const InsulationReport& report) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    auto list = [&](const std::vector<std::string>& values) {
+        o << "[";
+        for (std::size_t i = 0; i < values.size(); ++i) o << (i ? "," : "") << json_escape(values[i]);
+        o << "]";
+    };
+    o << "{\"domains\":{";
+    for (std::size_t i = 0; i < report.domains.size(); ++i) {
+        o << (i ? "," : "") << json_escape(report.domains[i].name) << ":";
+        list(report.domains[i].nets);
+    }
+    o << "},\"failed\":" << report.count(InsulationResult::Fail) << ",\"pairs\":[";
+    for (std::size_t i = 0; i < report.pairs.size(); ++i) {
+        const auto& row = report.pairs[i];
+        o << (i ? "," : "") << "\n    {\"air_between\":";
+        list(row.air_between);
+        o << ",\"air_distance_mm\":" << net_bound_number(row.air_distance_mm) << ",\"between\":";
+        list({row.a, row.b});
+        o << ",\"bound_through\":";
+        list(row.bound_through);
+        o << ",\"checks\":[";
+        for (std::size_t k = 0; k < row.checks.size(); ++k) {
+            const auto& check = row.checks[k];
+            o << (k ? "," : "") << "{\"code\":"
+              << (check.finding ? json_escape(insulation_finding_kind_name(*check.finding)) : "null") << ",\"reasons\":";
+            list(check.reasons);
+            o << ",\"required_mm\":" << net_bound_number(check.required_mm)
+              << ",\"requirement\":" << json_escape(check.requirement)
+              << ",\"result\":" << json_escape(insulation_result_name(check.result)) << "}";
+        }
+        o << "],\"conflicts\":";
+        list(row.conflicts);
+        o << ",\"lower_bound_mm\":" << net_bound_number(row.lower_bound_mm) << ",\"missing\":";
+        list(row.missing);
+        o << ",\"records\":[";
+        for (std::size_t k = 0; k < row.records.size(); ++k) {
+            o << (k ? ",{" : "{");
+            bool first = true;
+            for (const auto& field : insulation_fields(row.records[k])) {
+                o << (first ? "" : ",") << json_escape(field.name) << ":"
+                  << (!field.value ? "null" : field.is_text ? json_escape(*field.value) : *field.value);
+                first = false;
+            }
+            o << "}";
+        }
+        o << "],\"result\":" << json_escape(insulation_result_name(row.result)) << "}";
+    }
+    o << "\n  ],\"passed\":" << report.count(InsulationResult::Pass)
+      << ",\"unknown\":" << report.count(InsulationResult::Unknown) << "}";
     return o.str();
 }
 
@@ -6324,6 +6384,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     o << "  \"finding_witnesses\": " << format_finding_witness_bundle_json(report.finding_witnesses) << ",\n";
     if (!report.net_bounds.empty())
         o << "  \"net_bounds\": " << format_net_bounds_json(report.net_bounds) << ",\n";
+    if (!report.insulation.empty())
+        o << "  \"insulation\": " << format_insulation_json(report.insulation) << ",\n";
     if (!report.diff_channels.empty())
         o << "  \"diff_channels\": " << format_diff_channels_array_json(report.diff_channels) << ",\n";
     if (!report.protection_checks.empty())

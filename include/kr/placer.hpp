@@ -335,6 +335,7 @@ struct PlacerLegalityReport {
     int courtyard_overlap_count = 0;
     int locked_part_moved_count = 0;
     int clearance_violation_count = 0;
+    double courtyard_overlap_area_um2 = 0.0;  // Sum over the pairs. Margins do not count.
     std::vector<PlacerViolation> violations;
 };
 
@@ -404,6 +405,11 @@ struct PlacerCandidateSummary {
     PlacerRouteScore route_score;
 };
 
+struct PlacerUnplacedPart {
+    std::string ref;
+    std::string reason;
+};
+
 struct ConnectorPlacement {
     std::string ref;
     std::string edge;
@@ -425,6 +431,8 @@ struct PlacerReport {
     int movable_parts = 0;
     int placed_parts = 0;
     std::vector<std::string> unplaced_parts;
+    std::vector<PlacerUnplacedPart> no_legal_position;  // the reason for each unplaced part
+    std::string legalizer_pass;  // "nearest", "exact" or "repack"; empty if no part can move
 
     double initial_weighted_hpwl_um = 0.0;
     double final_weighted_hpwl_um = 0.0;
@@ -477,8 +485,10 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
                           std::string* error = nullptr, PlacementPairCounts* counts = nullptr);
 
 // Stage 2: Deterministic hard-constraint legalizer with minimum-displacement search and
-// bounded movable-blocker relocation. Unplaceable parts retain their staged input pose
-// and are listed in `unplaced_parts`.
+// bounded movable-blocker relocation. If a part has no slot, a second pass solves for the
+// exact free positions and a third pass packs the movable parts again. The pass that places
+// the most parts wins, and the first pass wins a tie. Unplaceable parts retain their staged
+// input pose and are listed in `unplaced_parts`.
 bool legalize_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
                         const PlacerOptions& options,
                         const PlacerBoard& staged_reference,

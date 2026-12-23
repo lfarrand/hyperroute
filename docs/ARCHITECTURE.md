@@ -19,11 +19,12 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `allegro_reader.cpp`, `allegro_reader.hpp` | Item 166. Clean-room native Cadence Allegro binary `.brd` reader and optional Extracta supplement reader. |
 | `altium_reader.cpp`, `altium_reader.hpp` | Item 165. Clean-room reader for native Altium Designer binary `.PcbDoc` files and `.PrjPcb` project variants. |
 | `gerber_reader.cpp`, `gerber_reader.hpp` | Item 167. Clean-room RS-274X (with X2/X3 attributes), `.gbrjob` / versioned manifest, and XNC / Excellon drill reader with exact dark-minus-clear surviving copper, cross-layer plated connectivity, attribute conflict detection, and Item 164 eligibility checks. |
-| `fab_profile_audit.cpp`, `fab_profile_audit.hpp` | Item 190. Dated fabrication capability profiles, hole-class clearance rules (`pth_to_copper_outer`, `pth_to_copper_inner`, `npth_to_copper`, `pth_to_hole`, `via_to_via`, `via_to_copper`), process-option surcharge classification (`small_via_surcharge`, `filled_capped_via_required`) kept separate from hard capability failures, and width-eroded physical Gerber connectivity (`fragile_sliver_connection` without net-label repair). |
+| `fab_profile_audit.cpp`, `fab_profile_audit.hpp` | Item 190. Dated fabrication capability profiles, hole-class clearance rules (`pth_to_copper_outer`, `pth_to_copper_inner`, `npth_to_copper`, `pth_to_hole`, `via_to_via`, `via_to_copper`), process-option surcharge classification (`small_via_surcharge`, `filled_capped_via_required`), via protection types that a profile offers (`via_protection_not_offered`, `via_protection_not_confirmed`, `via_in_pad_not_permitted`), kept separate from hard capability failures, and width-eroded physical Gerber connectivity (`fragile_sliver_connection` without net-label repair). |
 | `dsn_reader` | Clean-room DSN → `Board`: layers (index 0 = top), outline, rules, net classes, padstacks, images, placement, network, wiring. A pin a net names that no placed part has is counted (`Board::pins_not_found`, `connections_not_attempted`), never only warned of. |
 | `board` | `Board` helpers, and rule floors (`apply_rule_floors`): widths and clearances the DSN can't carry, raised on the matched nets before routing, so the grid, the static obstacles and the verifier all see them. |
 | `pour_cost` | `src/pour_cost.cpp` and `src/pour_cost.hpp` measure the union of the pour outlines on each copper layer for `--pour-layer-cost` and run post-export off-grid narrow-gap recovery (`recover_narrow_gaps`) for open signal connections when poured inner-layer costs are active. |
 | `via_spans` | Blind, buried and micro-via span data model (`include/kr/via_spans.hpp`, `src/via_spans.cpp`; plan item 66): `ViaKind`, `LayerSpan`, `DrillPairRule`, `ViaInPadPolicy`, `ViaSpanRules`, deterministic `parse_via_span_spec()`, `validate_via_span_rules()`, backdrill/stub-span checks, and `spans_overlap()` / `via_touches_layer()` helpers. |
+| `via_protection` | Item 267. IPC-4761 via protection (`include/kr/via_protection.hpp`, `src/via_protection.cpp`): the three states of each KiCad 10 field, the board default and the type (none, I to VII, or other). `KiCadPcb::write_with_edits()` carries the stored fields to a new via at the same net, place and layers. `lost_via_protection()` and `uncarried_via_protection()` name each loss. `Board::forbid_via_in_pad` makes the router and the verifier refuse a new via on any pad. |
 | `geometry` | Circles, capsules (tracks, ovals, paths) and polygons, with exact point/segment/shape distances. Micrometres, y up. |
 | `exact_geometry` | Item 239 (`include/kr/exact_geometry.hpp`, `src/exact_geometry.cpp`). Exact side, crossing and tangent tests for free-angle paths on 64-bit integer coordinates, and one order for candidate paths by length, net name and points. No tolerance and no 128-bit compiler type. The router does not use it yet. |
 | `FabRuleCheck` | For a tier request, `src/verify.cpp` checks the same copper against the original and selected inputs. The CLI, plan and audit share the result. Only the round trip can supply native evidence. `tools/kicad_roundtrip.py` compares the original rule files and identifies the nets and dimensions for each new KiCad error. |
@@ -72,7 +73,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `length_match` | Deterministic single-ended length matching and multi-net bus/group delay matcher (`include/kr/length_match.hpp`, `src/length_match.cpp`; plan item 69): explicit/JSON groups, KiCad 10 `.kicad_pro` tuning profiles, and automatic DDR2–DDR5 / LPDDR4/5 byte-lane, clock, and command/address classification; microstrip vs stripline `--time-matching` propagation delay, stackup via-barrel delay, pad `die_length`/`die_delay`, cross-series-component chain tracing, pair-to-group matching, exact-clearance-verified multi-run spillover 45° trombone meanders with area-bounded shortfall reporting, and `(locked yes)` + lossless board-property protection through cleanup. |
 | `placement_reuse` | The optional revision command matches parts in six tiers and fits one rigid transform. It uses the board adapter from `place_route_loop` and the public placer functions. It checks the output board again before it returns the board and delta. Items 46 and 61 take no reference input. |
 | `channel_arrays` | `include/kr/channel_arrays.hpp` and `src/channel_arrays.cpp` find repeated channels, check array positions and compare placement modes (item 195). |
-| `placer` | Standalone deterministic analytical global placer, hard-constraint legalizer, swap/rotation refiner, and declarative functional-block floorplan schema (`include/kr/placer.hpp`, `src/placer.cpp`; plan item 46, PR 1 of 2): reference-free `withhold_movable_coordinates()`, strict RFC 8259 `parse_floorplan_json()` with pre-placement feasibility checks, LogSumExp weighted-HPWL global placement with soft block cohesion/target/adjacency/`keep_away` and courtyard density spreading, minimum-displacement legalizer with bounded movable-blocker relocation, local quarter-turn/nudge/swap refinement, multi-seed routing-score hook (`place_board_with_scorer`), and locale-independent JSON reporting. Item 96 uses a spatial grid for density and legalization. The index includes remote pads and local keepouts. The exact checks use canonical order. The final verifier checks all pairs. Item 103 selects a connector edge from the floorplan or block region. The legalizer and verifier check the mating face, pad clearance and applicable part rules. The placement report records each decision. |
+| `placer` | Standalone deterministic analytical global placer, hard-constraint legalizer, swap/rotation refiner, and declarative functional-block floorplan schema (`include/kr/placer.hpp`, `src/placer.cpp`; plan item 46, PR 1 of 2): reference-free `withhold_movable_coordinates()`, strict RFC 8259 `parse_floorplan_json()` with pre-placement feasibility checks, LogSumExp weighted-HPWL global placement with soft block cohesion/target/adjacency/`keep_away` and courtyard density spreading, minimum-displacement legalizer with bounded movable-blocker relocation, local quarter-turn/nudge/swap refinement, multi-seed routing-score hook (`place_board_with_scorer`), and locale-independent JSON reporting. Item 96 uses a spatial grid for density and legalization. The index includes remote pads and local keepouts. The exact checks use canonical order. The final verifier checks all pairs. Item 103 selects a connector edge from the floorplan or block region. The legalizer and verifier check the mating face, pad clearance and applicable part rules. The placement report records each decision. Item 299 adds two legalizer passes that run only when a part has no slot. The exact pass solves each row for the free intervals between the courtyards and the outline polygon, and puts an edge connector against the real edge. The repack pass puts the movable parts down again in a fixed order. The report names each part that has no legal position and gives the reason. |
 | `semantic_silkscreen` | Item 197 (`include/kr/semantic_silkscreen.hpp`, `src/semantic_silkscreen.cpp`) checks marks on `F.SilkS` and `B.SilkS` after rotation and text reflection. It checks pin-1 marks separately from polarity marks. The audit uses pad names and schematic pin functions for polarity. It also checks connector nets. Both reports include the evidence and the reason for each decision. |
 | `teardrops` | Native KiCad 8/9/10 teardrop generator and Copperhead manufacturing/PI audits (`include/kr/teardrops.hpp`, `src/teardrops.cpp`; plan item 71, PR 2): deterministic pad/via `(teardrops ...)` parameter emission and exact-clearance-guarded teardrop copper zones with RFC-4122 UUIDv5 and lossless `.kicad_pcb` write-back, `fab-rules.max-drill` / `min-drill` audit across PTH/NPTH/via drills, advisory depth-to-diameter check by copper span, `decoupling-review.net-uncoupled` and proximity (Euclidean + routed copper path) IC decoupling audit, and deterministic `schema_version = 1` JSON reporting. |
 | `antipad_sliver_audit` | Read-only post-refill plane-slot and same-net etching-sliver audit (`include/kr/antipad_sliver_audit.hpp`, `src/antipad_sliver_audit.cpp`; plan item 191). It checks refilled reference-plane polygons (or exact via, PTH and NPTH antipad unions where fills are absent) for merged multi-hole antipad slots and flags adjacent-layer traces that cross them (`merged_plane_antipad_slot`). It also finds sub-minimum non-overlapping same-net copper gaps (`same_net_etch_sliver`) while excluding connected joints, bridging copper and filled pours, and formats deterministic JSON and HTML sections. |
@@ -103,6 +104,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `name_hint` | `src/name_hint.hpp` suggests one unique name for an unknown CLI option, routing plan key, floorplan key or DC case field. |
 | `gate_loop` | `include/kr/gate_loop.hpp` and `src/gate_loop.cpp` identify gate drives, including those with a series resistor. They build a guide from the return copper and check each loop on the refilled board. The audit uses the connected path between the source and the driver return. |
 | `rule_coverage` | `include/kr/rule_coverage.hpp` and `src/rule_coverage.cpp` check `.kicad_pro` net-class rules and `.kicad_dru` net, net-class, and differential-pair selectors (plan item 187). The analyzer counts matched board nets, finds shadowed patterns and unused net classes, and reports exact sorted slash near-match candidates without modifying project rules. |
+| `insulation` | `include/kr/insulation.hpp` and `src/insulation.cpp` read the insulation records that the user supplies for each pair of voltage domains (plan item 246). The audit measures the air distance on each outer face. It also calculates a lower limit of all paths in plan view, through all other copper, also the copper of the other domains. Each requirement gives pass, fail or unknown. |
 | `cli` | Argument parsing, safe output, JSON report. `main.cpp` only calls `run_cli`. |
 | `doctor` | `src/doctor.cpp` and `src/doctor.hpp` check the allocator, CPU topology, build, SIMD, GPU, KiCad and IPC environment. The CLI selects this command before it processes paths. Text and JSON use the same checks in the same order. |
 
@@ -112,7 +114,7 @@ It uses one polygon with sides tangent to the corner arcs. This keeps all the co
 inside the outline and gives one clearance check per pad and layer.
 The adapter uses file order because two pads can have the same number.
 The routing adapter keeps the rectangular envelope.
-The part data cache and the net bounds audit use the same private JSON reader in
+The part data cache, the net bounds audit and the insulation audit use the same private JSON reader in
 `src/strict_json.hpp`. The reader rejects duplicate keys, invalid numbers and text after the document.
 
 ## Thermal model and reference cases (item 150)
@@ -527,10 +529,17 @@ point. The pair inspector divides arcs at track endpoints, arc endpoints,
 via centers and terminal pad centers on the same layer. It uses the same
 1 µm centerline tolerance as the straight tracks. It divides the exact length
 of each part among equal-angle chords for the local profiles.
-The audits also use chords for contact and clearance checks.
+The audits also use chords for contact checks and for some clearance checks.
 
-The target sagitta is 0.5 µm. The limit is 4096 chords per arc. The router and tuner
-increase the obstacle radius by the actual sagitta.
+`arc_chord_count` and `arc_chord_error` in `geometry.hpp` give the chord count and the
+largest distance between an arc and its chords: `r (1 - cos(step / 2))`. The error is at
+most 0.5 µm (`kArcChordErrorUm`). The limit is 4096 chords per arc, which keeps this error
+for a full circle up to a radius of 1.7 m. A clearance test adds the actual error to the
+copper radius (`KiCadArc::chords(true)`) or uses the exact distance to the arc. A contact
+test uses chords without the added error, so that it does not find false contact.
+`test_arc_chord_error.cpp` compares both results on one million pairs of arcs and shapes.
+The pair router, the pair tuner and the length matcher keep the chords of the board edge in blocks
+of 16 with one box each (`src/edge_blocks.hpp`). One box test skips a block that is far away.
 
 The tuner can replace only complete, unlocked straight tracks. It first tries one track. If that
 fails, it divides the remaining deficit among consecutive tracks on one layer.
@@ -736,6 +745,15 @@ files without KiCad.
   islands first, then loads Item 107's IPC-D-356 netlist to report opens, shorts, unmatched
   test points, missing plated drills, X2/X3 label mismatches and an optional second-opinion
   verdict from `klayout` or `pcb-rnd`.
+- **Release package (item 270).** `tools/release_manifest.py` reads the board file and the exported
+  files without `pcbnew`. It has no table of what a format can carry. It looks for each special
+  feature of the board (drill class, via protection, backdrill, stackup value, assembly variant) in
+  the files, at its position, and gives a lost feature a code. `fab_output_check.py --write-package`
+  exports to a temporary folder and copies the package only if you accepted each loss and the
+  connectivity and agreement checks pass. `release-manifest.json` has sorted keys, SHA-256 digests
+  and no time or path, so the same files give the same bytes. `--package` checks the files against
+  the manifest and against each other: layer count, revision, purpose, outline and drill tools. The
+  IPC-D-356 netlist gives an independent diameter for each hole.
 - **Second netlist checker (item 310).** `tools/netlist_check.py` plots a board to Gerber and drill
   files, extracts the copper nets with KLayout's Python module (no display) and finds the extracted
   net at each pad, track, via and zone fill. It compares each open and each short with the KiCad DRC
@@ -751,6 +769,9 @@ positive local pad clearances. Each quoted value holds the floor, the DSN net na
 (`-` for no net), and placed shapes in DSN units. Copper shapes use copper-stack indices. A
 `path hole` is a circular or slotted drill on all layers. The reader adds these as static
 obstacles owned by the pad's net. They add no terminals and do not depend on image or pin names.
+KiCad's DSN has the land of a pad but not its hole. A pad without a local clearance thus gets a
+record with only its `path hole` when its land does not keep other copper at the hole clearance
+(plan item 231). The floor of that record is the project's hole clearance, custom rules included.
 
 - Placement: `world = R(rot) · (mirror_x if back) · pin + (x, y)`. Mirroring is applied
   before rotation, rotation is counter-clockwise, and y points up. This was checked against
@@ -875,6 +896,8 @@ The reference route cannot write a session or change the live view.
   Pull-tight keeps such apertures closed, so straightening never makes a new claim. Visible footprint fields,
   including custom copper and mask text, use KiCad’s glyph polygons so the spaces between
   strokes remain available for routing.
+  The mask opening of a pad gets the same type of keepout when it is larger than the copper
+  clearance around the pad (plan item 231). Only the net of the pad can enter that opening.
   A footprint's
   explicit bridge permission exempts its mask openings. The board-wide permission applies only
   within each footprint. Copper graphics retain their explicitly assigned net where one exists.
@@ -1423,6 +1446,11 @@ conflict is kept (a net's conflict count rising counts; conflicts other pairs al
 3. Keep just the clean connections; the other pads stay unrouted.
 4. Remove the net.
 
+A clean connection can end on a connection that step 3 drops. `trim_free_ends()` in `router.cpp`
+cuts such a free end when the copper is exported, back to the last node that a pad or another
+connection holds (plan item 231). It does not change the router's state, so the search does not
+change. It skips fan-out nets and nets that own a plane, because the pour can hold the end.
+
 **Parallel endgame (item 81).** Either `--parallel-endgame` or `--rnd-decompose` enables the waves.
 Each worker tries a net on a sparse overlay. The current copper areas limit the nets in a wave.
 A search can go outside these areas. The router keeps up to 32 results across waves.
@@ -1883,6 +1911,26 @@ the tool finds the designer's path between the two pad groups. It gives the path
 property that the router cannot make. The program checks each path three times: with the rules and
 the router margin, with the rules only, and against the other copper of the designer. The
 [ledger](../bench/sweeps/2026-12-22_item227-designer-copper/README.md) has the results.
+
+### Review record
+
+`tools/review_record.py` (plan item 277) joins the files of one round trip for a person who must approve
+the board. `tools/kicad_roundtrip.py run` writes `NAME.run.json` as its last step: the options, KiCad's
+connection counts, the hash of the router, and the hash of each file of the run. The tool stops
+if a hash is different. It then runs `--audit-board` on the routed board, or reads an audit file whose
+`input_board_sha256` is that of the routed board. It writes `NAME.review.json`
+(`tools/review_record.schema.json`) and `NAME.review.html`.
+
+- **Bytes.** The record has no date, duration or local path, and each list has a fixed order.
+  `prepare` and `import_ses` seed KiCad's UUID generator from the hashes of their input files.
+  `prepare` also gives a new UUID to each footprint that shares one, because KiCad then sorts by memory address.
+  The two boards thus have the same bytes for the same inputs. Different inputs give different UUIDs,
+  because `violation_signature()` uses them as the identity of a violation.
+- **Counts.** KiCad cuts a DRC list at 199 rows for each type, and at 499 for clearance and open
+  connections. The totals therefore come from KiCad's connectivity. The record names each cut list.
+- **New audits.** A section of the audit file that the tool does not know goes into the record whole.
+  `tests/python/test_review_record.py` compares the known sections with `format_unified_audit_json`.
+- **The reviewer.** The tool writes empty fields. It does not replace a record that a person completed.
 
 ## Repository path check (item 161)
 

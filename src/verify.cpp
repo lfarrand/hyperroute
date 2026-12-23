@@ -126,7 +126,7 @@ std::vector<SpanStaticItem> build_span_static_items(const Board& b, const Router
             it.span = layer_to_span(c.layer);
             it.net = pad.net;
             it.clearance = detail::net_clearance(b, pad.net, opt);
-            it.multilayer = count > 1;
+            it.multilayer = count > 1 || b.forbid_via_in_pad;
             it.shape = c.shape;
             it.pad_index = static_cast<int>(pi);
             items.push_back(std::move(it));
@@ -446,7 +446,7 @@ std::vector<Violation> verify_routes_span_aware(const Board& b, const RouteResul
                                 return;
                             }
                             if (it.via && s.multilayer && !s.is_fixed_via && dist_shape_shape(it.shape, s.shape) < kTol)
-                                out.push_back({describe(b, "via drilled into a through-hole pad", it.net, s.net),
+                                out.push_back({describe(b, detail::via_on_pad_reason(b), it.net, s.net),
                                                it.net, s.net, it.shape.a});
                             else if (it.via && s.is_fixed_via && s.drill == 0 &&
                                      dist_shape_shape(it.shape, s.shape) < kTol)
@@ -727,7 +727,7 @@ void detail::StaticChecker::check(int net, int layer, bool via, const Shape& sha
                     // same net: only forbid drilling a via through a multi-layer pad/via
                     if (via && s.multilayer && dist_shape_shape(shape, s.shape) < kTol) {
                         if (hits) hits->push_back({&s, "drill_overlap", dist_shape_shape(shape, s.shape), kTol});
-                        out.push_back({describe(b, "via drilled into a through-hole pad", net, s.net), net, s.net, shape.a});
+                        out.push_back({describe(b, detail::via_on_pad_reason(b), net, s.net), net, s.net, shape.a});
                     }
                     return;
                 }

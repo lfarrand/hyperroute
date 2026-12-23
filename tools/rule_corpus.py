@@ -295,7 +295,7 @@ def pour_nets(board):
 
 def make_variant(board_path, outdir, pcbnew=None, suffix="-rules", sealed=False, min_room_mm=FINE_PITCH_MM,
                  power_width_mm=POWER_WIDTH_MM, hv_clearance_mm=HV_CLEARANCE_MM, keep_pours=False, name=None,
-                 hv_nets=None, gap_limit_mm=GAP_LIMIT_MM):
+                 hv_nets=None, gap_limit_mm=GAP_LIMIT_MM, reader=None):
     """Write the variant; return (path, {"power": net, "hv": [nets], "hv_room_mm": [mm],
     "hv_gap_mm": [mm]}): each HV net's room (a pitch) and copper gap (see the module text).
     sealed: the old HV placement (first two by name). power_width_mm or hv_clearance_mm None
@@ -306,7 +306,7 @@ def make_variant(board_path, outdir, pcbnew=None, suffix="-rules", sealed=False,
     use_noswig = False
     if pcbnew is None:
         import kicad_roundtrip as kr
-        if kr.use_no_swig():
+        if kr.use_no_swig(reader):
             use_noswig = True
         else:
             pcbnew = kr._pcbnew()
@@ -468,7 +468,7 @@ def _drop_stale_variants(outdir, stems, made):
 
 
 def stand_in(outdir, boards, pcbnew=None, widths=STAND_IN_WIDTHS_MM, clearances=STAND_IN_CLEARANCES_MM,
-             source=None):
+             source=None, reader=None):
     """Write the synthetic stand-in set for `boards` ([(path, keep pours)]) and its manifest.
     Returns [(path, chosen nets)]. An HV step is made only where a two-pad net has that much
     copper gap, on the same nets for every step of a board (stand_in_hv_nets); a step that is
@@ -484,7 +484,7 @@ def stand_in(outdir, boards, pcbnew=None, widths=STAND_IN_WIDTHS_MM, clearances=
     use_noswig = False
     if pcbnew is None:
         import kicad_roundtrip as kr
-        if kr.use_no_swig():
+        if kr.use_no_swig(reader):
             use_noswig = True
         else:
             pcbnew = kr._pcbnew()
@@ -532,7 +532,8 @@ def stand_in(outdir, boards, pcbnew=None, widths=STAND_IN_WIDTHS_MM, clearances=
             name = stand_in_name(stem, kind, value, keep_pours)
             if kind == "hv" and value not in hv_steps:
                 continue
-            made.append(make_variant(path, outdir, pcbnew=pcbnew, name=name, keep_pours=keep_pours, **args))
+            made.append(make_variant(path, outdir, pcbnew=pcbnew, name=name, keep_pours=keep_pours, reader=reader,
+                                     **args))
             chosen = made[-1][1]
             if kind == "pw":
                 power = chosen["power"] if isinstance(chosen["power"], list) else [chosen["power"]]
@@ -556,7 +557,7 @@ def parse_mm_list(text):
     return values
 
 
-def stand_in_main(outdir, options):
+def stand_in_main(outdir, options, reader=None):
     """`OUTDIR --stand-in [options]`: 0 done, 1 sources not found or not the pinned ones, 64 usage."""
     widths, clearances, unpinned = STAND_IN_WIDTHS_MM, STAND_IN_CLEARANCES_MM, False
     options = list(options)
@@ -587,7 +588,7 @@ def stand_in_main(outdir, options):
         return 1
     try:
         made = stand_in(outdir, boards, widths=widths, clearances=clearances,
-                        source=stand_in_source(widths, clearances, differences))
+                        source=stand_in_source(widths, clearances, differences), reader=reader)
     except ValueError as e:
         print("--stand-in: %s" % e, file=sys.stderr)
         return 64
@@ -605,9 +606,10 @@ def main(argv):
             no_swig = True
         else:
             args.append(tok)
+    reader = None
     if no_swig:
         import kicad_roundtrip as kr
-        kr.set_no_swig(True)
+        reader = kr.BoardReader(True)
     argv = args
     if len(argv) < 3 or argv[1] in ("-h", "--help"):
         print(__doc__)
@@ -615,7 +617,7 @@ def main(argv):
     outdir = argv[1]
     rest = argv[2:]
     if rest[0] == "--stand-in":
-        return stand_in_main(outdir, rest[1:])
+        return stand_in_main(outdir, rest[1:], reader=reader)
     sealed = rest[:1] == ["--sealed"]
     if sealed:
         rest = rest[1:]
@@ -625,7 +627,8 @@ def main(argv):
         return 1
     notes = {}
     for b in boards:
-        path, chosen = make_variant(b, outdir, sealed=sealed, suffix="-rules-sealed" if sealed else "-rules")
+        path, chosen = make_variant(b, outdir, sealed=sealed, suffix="-rules-sealed" if sealed else "-rules",
+                                    reader=reader)
         notes[os.path.splitext(os.path.basename(path))[0]] = variant_note(chosen)
         print(path)
         print("  %s" % json.dumps(chosen), file=sys.stderr)

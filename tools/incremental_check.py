@@ -36,10 +36,10 @@ sys.path.insert(0, HERE)
 import kicad_roundtrip as kr  # noqa: E402
 
 
-def move_part(src, dst, ref, dx_mm, dy_mm):
+def move_part(src, dst, ref, dx_mm, dy_mm, reader=None):
     """Save src as dst with part `ref` moved by (dx, dy) mm (KiCad's y points down). Returns
     the part's nets."""
-    if kr.use_no_swig():
+    if kr.use_no_swig(reader):
         return kr._noswig().move_part(src, dst, ref, dx_mm, dy_mm, copy_rules_fn=kr.copy_project_rules)
     pcbnew = kr._pcbnew()
     board = pcbnew.LoadBoard(src)
@@ -88,9 +88,9 @@ def new_violations_by_place(report, baseline_report, tol_mm=0.002):
     return new
 
 
-def board_copper(path):
+def board_copper(path, reader=None):
     """Tracks and vias of a board by net: {net: sorted [(kind, layer, x0, y0, x1, y1, width)]}."""
-    if kr.use_no_swig():
+    if kr.use_no_swig(reader):
         return kr._noswig().board_copper(path)
     pcbnew = kr._pcbnew()
     board = pcbnew.LoadBoard(path)
@@ -185,20 +185,21 @@ def dsn_copper(dsn):
     return {n: _items(wires.get(n, []), vias.get(n, []), scale) for n in set(wires) | set(vias)}
 
 
-def run(board, router, part, dx, dy, outdir, routed=None, max_seconds=None, router_args=()):
+def run(board, router, part, dx, dy, outdir, routed=None, max_seconds=None, router_args=(),
+        reader=None):
     os.makedirs(outdir, exist_ok=True)
     name = os.path.splitext(os.path.basename(board))[0]
     result = {"board": name, "part": part, "dx_mm": dx, "dy_mm": dy, "failures": []}
     fail = result["failures"].append
     if routed is None:
-        full = kr.run(board, os.path.join(outdir, "full"), router, list(router_args))
+        full = kr.run(board, os.path.join(outdir, "full"), router, list(router_args), reader=reader)
         result["full_route_seconds"] = full.get("route_seconds")
         if "error" in full:
             fail("full route: " + full["error"])
             return result
         routed = os.path.join(outdir, "full", name + ".routed.kicad_pcb")
     moved = os.path.join(outdir, name + ".moved.kicad_pcb")
-    nets = move_part(routed, moved, part, dx, dy)
+    nets = move_part(routed, moved, part, dx, dy, reader=reader)
     result["part_nets"] = nets
     dsn = os.path.join(outdir, name + ".moved.dsn")
     ses = os.path.join(outdir, name + ".moved.ses")
@@ -206,7 +207,7 @@ def run(board, router, part, dx, dy, outdir, routed=None, max_seconds=None, rout
     rerouted = os.path.join(outdir, name + ".rerouted.kicad_pcb")
     for stale in (dsn, ses, report, rerouted):
         kr._remove(stale)
-    kr.export_for_routing(moved, dsn, keep_pours=True)
+    kr.export_for_routing(moved, dsn, keep_pours=True, reader=reader)
     cmd = [router, "--input", dsn, "--output", ses, "--report", report, "--only-parts", part, "--drop-dangling"]
     cmd += kr.project_rules(moved) + list(router_args)
     t0 = time.perf_counter()
@@ -225,7 +226,7 @@ def run(board, router, part, dx, dy, outdir, routed=None, max_seconds=None, rout
         fail("the router stopped early")
     if max_seconds is not None and rep["seconds"] > max_seconds:
         fail(f"re-route took {rep['seconds']:.2f} s, over {max_seconds} s")
-    kr.import_ses(moved, ses, rerouted)
+    kr.import_ses(moved, ses, rerouted, reader=reader)
     # Retained pours must be refilled around the moved part and the new copper before they can be
     # judged: stale fills would report clearance errors, or hide missing connections, that the
     # filled board does not have. Every board is refilled alike (a no-op without zones).
@@ -235,9 +236,9 @@ def run(board, router, part, dx, dy, outdir, routed=None, max_seconds=None, rout
     result["new_violations"] = new
     if new:
         fail(f"{len(new)} new DRC violations")
-    result["unconnected_full"] = kr.unconnected_count(routed, refill=True)
-    result["unconnected_moved"] = kr.unconnected_count(moved, refill=True)
-    result["unconnected_rerouted"] = kr.unconnected_count(rerouted, refill=True)
+    result["unconnected_full"] = kr.unconnected_count(routed, refill=True, reader=reader)
+    result["unconnected_moved"] = kr.unconnected_count(moved, refill=True, reader=reader)
+    result["unconnected_rerouted"] = kr.unconnected_count(rerouted, refill=True, reader=reader)
     if result["unconnected_rerouted"] > result["unconnected_full"]:
         fail(f"{result['unconnected_rerouted']} unrouted connections, the full route had {result['unconnected_full']}")
     # Incremental: only what the move broke is routed again; the rest counts as existing.
@@ -245,7 +246,7 @@ def run(board, router, part, dx, dy, outdir, routed=None, max_seconds=None, rout
     result["connections_new"] = new
     if new > result["unconnected_moved"]:
         fail(f"routed {new} connections again; the moved board had only {result['unconnected_moved']} unrouted")
-    before, now = board_copper(routed), board_copper(rerouted)
+    before, now = board_copper(routed, reader=reader), board_copper(rerouted, reader=reader)
     changed, shift = [], 0
     for n in sorted(set(before) | set(now)):
         if n in nets:
@@ -283,10 +284,8 @@ def main(argv):
                     help="use the SWIG-free pure-Python + kicad-cli backend (no import pcbnew)")
     ap.add_argument("board")
     args = ap.parse_args(argv[:cut])
-    if args.no_swig:
-        kr.set_no_swig(True)
     r = run(args.board, args.router, args.part, args.dx, args.dy, args.out, args.routed, args.max_seconds,
-            argv[cut + 1:])
+            argv[cut + 1:], reader=kr.BoardReader(True if args.no_swig else None))
     if args.json:
         with open(args.json, "w") as f:
             json.dump(r, f, indent=2)

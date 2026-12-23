@@ -97,7 +97,7 @@ Both paths reject a newer version. The separate Python reader has no equivalent 
 
 ### DSN checks
 
-Use Python 3.13 and call `kicad_roundtrip.set_no_swig(True)` before `prepare`.
+Use Python 3.13 and call `kicad_roundtrip.prepare` with `reader=kicad_roundtrip.BoardReader(True)`.
 Check that the process did not import `pcbnew`.
 For the second export, set `KR_NO_SWIG=0` and run `hr_bridge.py export BOARD DSN`
 with the KiCad interpreter. This path keeps tracks and pours. The first path strips them.

@@ -209,6 +209,7 @@ Options:
   --bom-exclude-dnp      omit DNP parts from the two export sets
   --commutation-loops FILE  audit declared switching commutation loops from JSON (implies --audit-board)
   --net-bounds FILE      check the final copper against JSON net limits (implies --audit-board)
+  --insulation-domains FILE  check JSON insulation records between voltage domains (implies --audit-board)
   --report-html FILE     write HTML for --dc-cases or an audit (otherwise implies --audit-board)
   --dc-cases FILE        simulate named loads on --pcb-in and write JSON to --report or stdout
                          (exit 0 on success or 4 for a bad input or failed simulation)
@@ -228,7 +229,9 @@ Options:
   --fab-profile NAME     dated capability or layer-matched fabrication profile for hole-class
                          clearances, surcharges, width-eroded Gerber connectivity, critical/advisory
                          DRC splits, and report provenance (2026-standard-multilayer,
-                         2026-standard-2layer, jlcpcb_2l_standard, jlcpcb_4l_standard, etc.)
+                         2026-standard-2layer, jlcpcb_2l_standard, jlcpcb_4l_standard, etc.).
+                         A routing run then puts no via in a pad unless the profile offers filled
+                         and capped vias (IPC-4761 type VII) and new vias of the board have that type
   --layer-cost SPEC      per-layer routing cost multiplier LAYER:MULT (repeatable, finite > 0,
                          e.g. In1.Cu:4.0)
   --pour-layer-cost      set the track cost to 3 on inner layers with at least 80% pour cover
@@ -843,6 +846,11 @@ void print_audit_summary(std::ostream& out,
         const auto& rows = ures.board_audit.net_bounds;
         const auto passed = std::count_if(rows.begin(), rows.end(), [](const auto& row) { return row.passed; });
         out << ", net_bounds_passed=" << passed << "/" << rows.size();
+    }
+    if (const auto& insulation = ures.board_audit.insulation; !insulation.empty()) {
+        out << ", insulation_passed=" << insulation.count(InsulationResult::Pass)
+            << ", insulation_failed=" << insulation.count(InsulationResult::Fail)
+            << ", insulation_unknown=" << insulation.count(InsulationResult::Unknown);
     }
     if (ures.board_audit.pick_and_place) {
         const auto& pos = *ures.board_audit.pick_and_place;
@@ -2511,6 +2519,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     detail::NetScopeFilter protection;
     std::string audit_json_path, report_html_path;
     std::string bounds_path;
+    std::string insulation_path;
     std::string tool_access_path;
     AssemblyVariantOptions assembly;
     std::string bom_path;
@@ -2659,15 +2668,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         constexpr double kMaxLength = 1e6;   // um (1 m)
         constexpr double kMaxCount = 1e6;    // iterations
         constexpr double kMaxSeconds = 1e7;  // ~116 days
-        if (a == "--net-bounds") {
-            if (!bounds_path.empty() || i + 1 >= args.size() || args[i + 1].empty() ||
+        if (a == "--net-bounds" || a == "--insulation-domains") {
+            auto& path = a == "--net-bounds" ? bounds_path : insulation_path;
+            if (!path.empty() || i + 1 >= args.size() || args[i + 1].empty() ||
                 args[i + 1].starts_with("--")) {
-                err << "error: specify one path for --net-bounds\n";
+                err << "error: specify one path for " << a << "\n";
                 return kExitUsage;
             }
             other_options = true;
-            bounds_path = args[++i];
-            list_file_inputs.emplace_back(bounds_path);
+            path = args[++i];
+            list_file_inputs.emplace_back(path);
             audit_board_flag = true;
             continue;
         }
@@ -3225,6 +3235,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                         fab_profile.min_copper_spacing_um = bp.floor.min_clearance_um;
                         fab_profile.min_via_drill_um = bp.floor.min_via_drill_um;
                         fab_profile.min_via_pad_um = bp.floor.min_via_diameter_um;
+                        set_supplier_via_protection(fab_profile);
                         fab_profile_name = bp.name;
                         break;
                     }
@@ -4295,6 +4306,26 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return fail("input.read", bounds_path, e.what());
         }
     }
+    InsulationSpec insulation;
+    if (!insulation_path.empty()) {
+        if (pcb_in.empty() || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
+            place_mode != PlacementMode::Off || !floorplan_file.empty()) {
+            err << "error: --insulation-domains requires a standalone or post-route audit with --pcb-in\n";
+            return kExitUsage;
+        }
+        if (!check_no_path_alias(insulation_path, "--insulation-domains",
+                                 {pcb_out, output, report, audit_json_path, report_html_path,
+                                  save_plan_file, plan_report_path}, err)) return kExitUsage;
+        try {
+            insulation = parse_insulation_json(read_file(insulation_path));
+        } catch (const std::invalid_argument& e) {
+            err << "error: --insulation-domains '" << insulation_path << "': " << e.what() << "\n";
+            return kExitUsage;
+        } catch (const std::exception& e) {
+            err << "error: --insulation-domains '" << insulation_path << "': " << e.what() << "\n";
+            return fail("input.read", insulation_path, e.what());
+        }
+    }
     std::vector<CommutationLoopSpec> declared_commutation_loops;
     if (!commutation_loops_path.empty()) {
         if (pcb_in.empty() || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
@@ -5134,6 +5165,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 << ", unplaced=" << pres.placer.report.unplaced_parts.size()
                 << ", weights=" << (place_weights_inferred ? "inferred" : "uniform")
                 << ", seed=" << place_seed << "\n";
+            for (const auto& part : pres.placer.report.no_legal_position) {
+                err << "place-only: " << part.ref << ": " << part.reason << "\n";
+            }
             return pres.ok ? kExitOk : kExitDrcFailed;
         }
         PlaceRouteLoopResult lres;
@@ -5189,6 +5223,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (!pcb_out.empty()) out << ", pcb_out=" << pcb_out;
         if (!place_report_path.empty()) out << ", place_report=" << place_report_path;
         out << "\nnote: " << kPlaceRouteLoopSimulationNote << "\n";
+        for (const auto& n : lres.notes) err << "note: " << n << "\n";
         return lres.verdict == LoopVerdict::Converged ? kExitOk : kExitDrcFailed;
     }
 
@@ -5486,6 +5521,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (hole_head_clear_mm) uopt.board_audit.assembly_placement.hole_head_clear_mm = *hole_head_clear_mm;
         apply_cli_rule_floors_to_audit(false, design_rules, uopt);
         uopt.board_audit.net_bounds = std::move(net_bounds);
+        uopt.board_audit.insulation = std::move(insulation);
         if (parsed_plan) {
             uopt.board_audit.channels = parsed_plan->channels;
             uopt.board_audit.decoupling_loops = parsed_plan->decoupling_loops;
@@ -5954,6 +5990,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return fail(code, preroute_file, e.what());
         }
     }
+    std::string via_in_pad_note;
+    if (!fab_profile_name.empty()) {
+        // A new via states nothing, so it takes the type of the board.
+        const ViaProtection new_via = pcb_in_doc ? pcb_in_doc->via_defaults : KiCadPcb{}.via_defaults;
+        if (!fab_profile.permits_via_in_pad(new_via)) {
+            board.forbid_via_in_pad = true;
+            via_in_pad_note = "no new via goes in a pad: a via in a pad must be IPC-4761 type VII. New vias have type " +
+                              via_protection_label(new_via) + ", and profile " + fab_profile.id +
+                              (fab_profile.offers(ViaProtectionType::VII) ? " offers" : " does not offer") + " type VII" +
+                              (fab_profile.via_protection_confirmed ? "" : " (no dated source confirms this)");
+        }
+    }
     std::unique_ptr<CheckpointWriter> ckpt;
     RouterOptions route_opt = opt;
     route_opt.initial_session.clear();
@@ -6163,6 +6211,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
     if (!report.empty()) status.completed.push_back(output);
 
+    std::vector<ViaProtectionFinding> via_protection_findings;
+    if (pcb_in_doc && pcb_out.empty()) via_protection_findings = uncarried_via_protection(*pcb_in_doc, "the session file");
     std::optional<UnifiedAuditResult> post_route_audit;
     if ((!pcb_out.empty() || audit_or_mutate) && pcb_in_doc) {
         // Resolve DSN layer names (which may carry KiCad user aliases like "Top_layer") back to
@@ -6579,6 +6629,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 if (hole_head_clear_mm) uopt.board_audit.assembly_placement.hole_head_clear_mm = *hole_head_clear_mm;
                 apply_cli_rule_floors_to_audit(true, design_rules, uopt);
                 uopt.board_audit.net_bounds = std::move(net_bounds);
+                uopt.board_audit.insulation = std::move(insulation);
                 if (parsed_plan) uopt.board_audit.channels = parsed_plan->channels;
                 if (parsed_plan) uopt.board_audit.protection_checks = parsed_plan->protection_checks;
                 uopt.board_audit.commutation_loops.declared_loops = std::move(declared_commutation_loops);
@@ -6641,11 +6692,15 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 int ref_rc = kExitOk;
                 if (!check_writeback_referee(ref_path, pcb_bytes, ref_rc, allow_added_pours)) return ref_rc;
             }
+            via_protection_findings = lost_via_protection(*pcb_in_doc, pcb_bytes);
             if (!write_output(pcb_out, pcb_bytes, protected_inputs, "output")) {
                 return fail("output.write", pcb_out, "Cannot write the board.");
             }
         }
     }
+
+    if (!via_in_pad_note.empty()) res.notes.push_back(via_in_pad_note);
+    for (const auto& f : via_protection_findings) res.notes.push_back(f.code + ": " + f.message);
 
     int unrouted = res.connections - res.connections_routed;  // pads off the board are in neither
     out << "routed " << res.connections_routed << "/" << res.connections << " connections";
@@ -6850,6 +6905,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"partial_vias_placed\": " << res.partial_vias_placed
           << ",\n  \"microvias_placed\": " << res.microvias_placed
           << ",\n  \"via_in_pad_placed\": " << res.via_in_pad_placed;
+        if (!via_protection_findings.empty()) {
+            const auto report_precision = r.precision(12);
+            r << ",\n  \"via_protection_findings\": [";
+            for (std::size_t i = 0; i < via_protection_findings.size(); ++i) {
+                const auto& f = via_protection_findings[i];
+                r << (i ? ", " : "") << "{\"code\": " << json_str(f.code) << ", \"net\": " << json_str(f.net_name)
+                  << ", \"x_um\": " << f.position_um.x << ", \"y_um\": " << f.position_um.y
+                  << ", \"type\": " << json_str(f.type) << ", \"message\": " << json_str(f.message) << "}";
+            }
+            r << "]";
+            r.precision(report_precision);
+        }
         if (rule_checks.pending()) {
             r << ",\n  \"verdict\": " << json_str(tier_failed ? "drc-failed" : "incomplete")
               << ",\n  \"exit_code\": " << (tier_failed ? kExitDrcFailed : kExitPartial);

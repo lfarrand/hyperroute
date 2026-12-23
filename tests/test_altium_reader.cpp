@@ -1184,6 +1184,18 @@ TEST_CASE("altium: alternate stream formats, DIFAT/MiniFAT guards, standalone va
                           [](const Keepout& k) { return k.kind == Keepout::Kind::Via; }));
         CHECK(std::any_of(inp.board.keepouts.begin(), inp.board.keepouts.end(),
                           [](const Keepout& k) { return k.kind == Keepout::Kind::Wire; }));
+        // The chords of the keepout arc (radius 50 mil, width 6 mil) enclose its copper.
+        // The reader subtracts the sheet origin (0.5 in, 10 mm) from the centre (700 mil, 700 mil).
+        const Vec2 arc_center{(700.0 - 500.0) * 25.4, 700.0 * 25.4 - 10000.0};
+        for (int i = 0; i <= 900; ++i) {
+            const double angle = i * 0.1 * 3.14159265358979323846 / 180.0;
+            const double radius = 53.0 * 25.4;
+            const Vec2 p{arc_center.x + radius * std::cos(angle), arc_center.y + radius * std::sin(angle)};
+            CAPTURE(i);
+            CHECK(std::any_of(inp.board.keepouts.begin(), inp.board.keepouts.end(), [&](const Keepout& k) {
+                return k.name == "Altium keepout arc" && dist_point_shape(p, k.shape) <= 0.001;
+            }));
+        }
 
         // Binary FullStack subrecord 5 (32x9 bytes) + square hole + vertical oval pad
         PadSpec fs_pad;

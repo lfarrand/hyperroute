@@ -252,7 +252,7 @@ These exit codes apply to strict routing. For a tier, see [Check a fabrication t
   and `pins_not_found`: the router never saw that pad, so its own counts of routed connections do
   not include the connection.
 - `3`: outputs were written, but the unified board audit reported `drc-failed` (clearance/short,
-  custom `.kicad_dru` disallow/keepout, or DRC failure).
+  custom `.kicad_dru` disallow/keepout, insulation clearance below its record, or DRC failure).
 - `1` indicates an input or run-time error. If you specified `--report`, check `code`, `message` and
   `completed_outputs` before you use any file. Layout reuse can still write a delta report.
 - `64`: bad command line.
@@ -577,9 +577,18 @@ matching region in block name order. It uses the hard fence before the target
 box in that block. Without a region it uses the center of the board bounds.
 Equal distances select right, top, left, then bottom.
 
-Check the selection on
-boards with recesses or curved edges. The search uses the four sides of the
-board bounds and checks the actual outline. An obstructed edge can prevent placement.
+The first search uses the four sides of the board bounds and checks the actual outline.
+If a part has no position there, the placer solves for the exact free positions
+between the courtyards and the outline. An edge connector then keeps its copper gap from the
+real edge, also on a curve. An automatic connector can use another edge,
+and the decision has the reason `alternate_edge`. A specified edge does not change.
+If a part still has no position, the placer packs the movable parts again.
+It keeps the result that places the most parts.
+
+The report gives the search in `legalizer_pass` (`nearest`, `exact` or `repack`).
+`no_legal_position` gives each part that does not fit and the reason. `--place-only`
+also writes these parts to standard error and exits with code 3.
+Check the connectors on boards with recesses or curved edges.
 
 The placer compares opposite extensions of the fabrication outline beyond the
 pad bounds. If the outline is missing, it uses the courtyard. The longer extension
@@ -598,8 +607,8 @@ arcs. Check the placement violations for the reference and the reason.
 Check `rounds[].connectors` in the `--place-report` file. Each decision gives the
 reference, edge, reason, rotation reason, angle and required gap. A vertical
 header has an empty edge and the reason `vertical_header`. Check placement
-legality before you use the board. Each decision gives the requested edge and angle
-even when a part does not fit.
+legality before you use the board. If a part does not fit, its decision gives the first edge and
+angle that the placer tried.
 
 ## Inspect the floorplan before placement
 
@@ -736,6 +745,36 @@ kept and listed in the report's `existing_violations`: move the track or the par
 
 KiCad's DSN export rounds coordinates to about six significant digits, so tracks more than
 100 mm from the origin come back from any DSN round trip moved by up to 0.5 µm.
+
+### Keep the protection type of a via
+
+KiCad 10 stores tenting, covering and plugging for each face of a via, and capping and filling for the via.
+Together they give the IPC-4761 type. A via that states nothing takes the values from the board setup.
+
+- `--pcb-out` keeps the type of each via that stays on the same net, place and layers.
+- A new via states nothing, so it takes the type of the board.
+- If a via with its own type moves or goes away, the run reports `via_protection_dropped`.
+- A session file cannot carry the type. With `--pcb-in` and no `--pcb-out`, the run reports `via_protection_not_carried`.
+
+The report lists these findings in `via_protection_findings`.
+The import commands in `tools/kicad_roundtrip.py` also keep the type.
+The IPC plugin does not: a via that it replaces takes the type of the board.
+
+With `--fab-profile`, the router puts no new via in a pad unless two conditions are true.
+The profile offers type VII (filled and capped), and the board setup gives new vias that type.
+
+| Profile | Types that it lists | Source | Confirmed |
+|---|---|---|---|
+| `jlcpcb_*` | None, I (tented), IV (plugged and covered) and VII (filled and capped) | JLCPCB help page, 10 November 2026. It gives no layer limit. | Yes |
+| `2026-standard-*` | The same types as `jlcpcb_*` | The same page. These profiles do not name a supplier. | Yes |
+| `oshpark_2l` | None and I (tented) | No source was found for the OSH Park 2-layer page. | **No** |
+| `oshpark_4l` | None and I (tented) | An old copy of the OSH Park 4-layer page, without a date. | **No** |
+
+If a list is not confirmed, the audit does not give a clean pass. It reports `via_protection_not_confirmed` for each via type on the board that the list contains.
+The JSON report gives the status in `profile.via_protection`, and the HTML report shows "Not confirmed".
+Plan item 263 adds dated sources for these lists.
+
+All the lists are references. Confirm the via process with the supplier before you order.
 
 ### Check manual copper and remove copper in a box
 
@@ -883,6 +922,21 @@ A plane or a connection through track edges alone cannot establish a path in thi
 The DSN has no stackup. The audit uses the length matcher's FR4 estimates and a 1.6 mm board
 with equal layer spacing. It excludes package delay. Check the actual stackup before you accept the design.
 The plugin plan format cannot store these constraints. Omit `pin_constraints` to keep the usual pin order.
+
+## Arcs and chords
+
+Some checks divide an arc into straight chords. The largest distance between the arc and a chord is
+`r × (1 - cos(a / 2))`, where `r` is the radius and `a` is the angle of one chord.
+HyperRoute selects the number of chords so that this error is at most 0.5 µm.
+The limit is 4096 chords. A full circle with a radius of more than 1.7 m can thus have a larger error.
+
+Each clearance check of a copper arc or a curved board edge uses the exact arc, or adds the actual error to the copper.
+A check with chords can thus report a gap up to 1 µm too small, but not too large.
+A gap that is less than 1 µm above the limit can fail the check. Increase the gap in this case.
+
+KiCad and other tools write chords in the DSN file. HyperRoute cannot see the initial arc in that file.
+The safety margin of 10 µm (`--clearance-margin-um`) includes this error. KiCad permits 5 µm.
+HyperRoute also routes Altium and Allegro boards with chords. The same margin includes that error of 0.5 µm.
 
 ## Kelvin sense-tap and quiet-zone contracts
 
@@ -1750,6 +1804,83 @@ The check reports larger precision or an absolute value of 10 million or more as
 For each decimal value, the limit is half a unit in the last printed place.
 For example, six decimal places in inches give a limit of 0.0000127 mm. An error at the limit passes.
 
+## Write and check a release package
+
+A release package is a folder with the fabrication files and `release-manifest.json`.
+The manifest gives each file, its SHA-256 hash and its purpose. It also gives the board revision, the stackup, the assembly variant and the drill tools.
+You need `kicad-cli` to write a package. You do not need it to check one.
+
+```sh
+python3 tools/fab_output_check.py --pcb unit.kicad_pcb --write-package release/ --variant A --hyperroute build/hyperroute
+python3 tools/fab_output_check.py --package release/ --hyperroute build/hyperroute
+```
+
+The folder for `--write-package` must be new or empty. Omit `--variant` for the base assembly.
+Use `--formats` to select the files:
+
+| Format | Files | Default |
+|---|---|---|
+| `gerber` | Gerber layers and the Gerber job file | Always necessary |
+| `excellon` | Drill files | Always necessary |
+| `ipcd356` | IPC-D-356 netlist | Always necessary |
+| `position` | Pick-and-place CSV without the DNP parts | Yes |
+| `via-protection` | One Gerber file for each type of via protection | No |
+
+### Lost intent
+
+A file format can drop a feature of the board with no message. The tool looks for each special feature in the exported files.
+If it does not find a feature, it lists the feature, writes no package and stops with exit code 4.
+Tell the board house about each lost feature in a different document. Then accept the losses by name:
+
+```sh
+python3 tools/fab_output_check.py --pcb unit.kicad_pcb --write-package release/ --formats gerber,excellon,ipcd356,position,via-protection --accept-lost backdrill,microvia --hyperroute build/hyperroute
+```
+
+The manifest keeps the list of lost features and shows that you accepted them.
+
+| Lost-intent code | Feature that no file has |
+|---|---|
+| `assembly_dnp`, `assembly_variant` | The parts to leave out, or the selected variant. Add the `position` format. |
+| `assembly_variant_fields` | Part fields that the variant changes. The package has no bill of materials. |
+| `backdrill` | A backdrill. KiCad 10.0.9 does not write the backdrill of a pad. |
+| `castellated_edge`, `edge_connector`, `edge_plating` | A board edge property |
+| `castellated_pad`, `press_fit_pad` | The type of a plated hole |
+| `copper_finish`, `impedance_control` | A board property |
+| `microvia` | The microvia type. The drill file gives it the same label as a blind or buried via. |
+| `post_machining` | A counterbore or countersink. The drill file has a comment at most. |
+| `stackup_color`, `stackup_material`, `stackup_thickness` | A value of a stackup layer |
+| `via_capping`, `via_covering`, `via_filling`, `via_plugging` | A type of via protection. Add the `via-protection` format. |
+
+The check of the dielectric constant and the loss tangent applies only to a board with impedance control.
+The tool does not look for other features, such as text notes on a drawing layer.
+
+### Package findings
+
+| Package finding | Meaning |
+|---|---|
+| `release.manifest_missing`, `release.manifest_invalid` | The folder has no manifest, or the tool cannot use it. |
+| `release.file_missing`, `release.file_changed`, `release.file_unlisted` | The files are not the files in the manifest. |
+| `release.file_unreadable` | The tool cannot read the file. |
+| `release.file_purpose_mismatch` | The file, the job file and the manifest do not give the same purpose. |
+| `release.lost_intent` | The manifest has a lost feature that no person accepted. |
+| `release.revision_mismatch` | A file is from a different revision or project. |
+| `release.layer_count_mismatch` | The number of copper layers is different. |
+| `release.drill_tool_mismatch`, `release.drill_hit_mismatch` | A drill diameter or position does not agree with the manifest or the netlist. |
+| `release.outline_mismatch` | The outline does not agree with the job file or the manifest. |
+
+| Exit code | Meaning |
+|---|---|
+| `0` | The check passed. With `--write-package`, the package is in the folder. |
+| `1` | A program or a file is not available. |
+| `2` | The connectivity check failed. |
+| `3` | `--strict-labels` found a label mismatch. |
+| `4` | The formats lose board intent. There is no package. |
+| `5` | A package finding is present. |
+| `64` | The command line or an input file is not valid. |
+
+If `--gerber-dir` has a `release-manifest.json`, the tool does the same package check.
+The hashes find accidental changes. The manifest has no signature, so it cannot prove who made the package.
+
 ## Check vertical tool access
 
 Supply the board and its adjacent KiCad project. Select one side for each check.
@@ -1908,6 +2039,10 @@ or `status` field is an explanation and has no row.
 | `preflight.unmatched-netclass-pattern` | A pattern or assignment in `.kicad_pro` matches no board net. | The check compares the pattern or exact name with each board net. | Check the initial `/` and the sheet path against the proposed names. |
 | `rule_coverage.shadowed-netclass-pattern` | Earlier patterns match all nets of this pattern. | The check counts the nets that only the new pattern adds. | Check the earlier patterns before you remove a duplicate. |
 | `rule_coverage.unused-net-class` | No board net uses this class. | The check counts nets in each declared class except `Default`. | Check the class assignments and patterns in the project. |
+| `insulation.clearance-low` | Two voltage domains are too close through air. | Straight distance on one outer face in mm against `min_clearance_mm` of the record. | Move the copper apart, or correct the record if its value is wrong. |
+| `insulation.input-missing` | The check lacks an input for this pair, so the result is unknown. | Record fields and net patterns. | Supply the missing value, or correct the net pattern. |
+| `insulation.record-conflict` | Two records for one pair disagree or a net is in two domains, so the result is unknown. | Each field of the records except `supplied_by`, and the nets of each domain. | Find the correct record and remove the other one, or put the net in one domain. |
+| `insulation.not-measured` | The check cannot measure some copper or the surface path, so the result is unknown. | Copper without a measured shape, or the lower limit of all paths, also through other copper, against `min_clearance_mm` and `min_creepage_mm`. | Fill the zones and save the board. Move the copper that the reason names, or measure the path with an independent tool. |
 | `net_name` | The selector specifies a net name. | The check compares the pattern with full board net names. | Check the sheet path and the net name. |
 | `net_class` | The selector specifies a net class. | The check compares the pattern with the classes of each board net. | Check the class name and the nets in that class. |
 | `diff_pair` | The selector specifies a differential pair. | The check compares the pattern with the pair name and the names of its two nets. | Check the pair name and the names of both nets. |
@@ -2041,6 +2176,11 @@ or `status` field is an explanation and has no row.
 | `below_min_via_pad` | A via copper pad diameter is below the fabrication profile hard minimum. | Outer via pad diameter against the profile hard minimum. | Increase the via pad diameter or select a tighter fabrication capability profile. |
 | `copper_spacing_violation` | Two different-net copper features are closer than the fabrication profile minimum spacing. | Edge-to-edge gap between dark copper features against the profile minimum spacing. | Increase the trace or pour clearance between the two nets. |
 | `filled_capped_via_required` | A via sits inside a soldered SMD pad or overlaps a paste aperture and needs an epoxy-filled and capped process. | Overlap between the via hole or pad and soldered SMD pads or paste apertures. | Tent and move the via outside the SMD pad and paste aperture, or order a filled and capped via process. |
+| `via_in_pad_not_permitted` | A via in a soldered pad is not filled and capped, or the profile does not offer such a via. | Overlap of the via and a soldered pad, the IPC-4761 type of the via and the types that the profile offers. | Move the via out of the pad. Alternatively, set the via to filled and capped and select a profile that offers type VII. |
+| `via_protection_not_confirmed` | No dated source confirms that the supplier offers the protection type of these vias. | IPC-4761 type of each via against a profile list that is not confirmed. | Ask the supplier if it offers the type, or select a profile with a confirmed list. |
+| `via_protection_not_offered` | The fabrication profile does not offer the protection type of a via. | IPC-4761 type of the via against the types that the profile offers. | Change the tenting, covering, plugging, capping or filling of the via, or select another profile. |
+| `via_protection_dropped` | The output board does not have the protection type of an input via. | Type of each input via against the output via at the same net, place and layers. | Set the type again on the via that replaces it. |
+| `via_protection_not_carried` | A session file has no field for the protection type of a via. | Vias of the `--pcb-in` board whose type differs from the board default. | Write the board with `--pcb-out`, or set the type again after the import. |
 | `fragile_sliver_connection` | Two copper regions join only through a bridge narrower than the minimum track width and open under half-width erosion. | Widest surviving copper path across the bottleneck against the profile minimum track width. | Widen the connecting track or pour neck above the minimum track width. |
 | `pth_to_hole` | A component plated through-hole wall is too close to an adjacent drill hole wall. | Wall-to-wall distance between the component PTH drill and the neighbouring hole against the profile minimum. | Increase the hole-to-hole spacing between the component pin and the nearby drill. |
 | `small_via_surcharge` | A via uses a small drill or pad tier that triggers a fabricator process surcharge rather than a hard failure. | Via drill and pad diameter against the dated profile surcharge threshold. | Enlarge the via drill and pad to standard dimensions, or accept the process surcharge. |
@@ -2133,6 +2273,97 @@ python3 tools/kicad_roundtrip.py run my_board.kicad_pcb out/ build/hyperroute
 This strips a copy of the board, routes it, imports the result and runs `kicad-cli pcb drc`. It
 prints a JSON summary with the number of new DRC violations, which should always be 0. Your
 board file is never modified.
+
+### Write a review record
+
+A review record joins the results of one routed board for the person who must approve it.
+It is one JSON file and one HTML page. `kicad_roundtrip.py run` leaves its files in one folder.
+Give the run file of that folder and the same router program:
+
+```bash
+python3 tools/kicad_roundtrip.py run my_board.kicad_pcb out/ build/hyperroute
+python3 tools/review_record.py out/my_board.run.json --router build/hyperroute
+```
+
+The tool writes `out/my_board.review.json` and `out/my_board.review.html`. Use `--json` and `--html`
+to select other names. The tool runs the board audit (`--audit-board`) on the routed board. For an audit
+with more options, such as `--plan` or `--net-bounds`, make the audit file first. Then use
+`--audit-json audit.json` in place of `--router`.
+
+The tool stops with an error if a file changed after the run, if the router program is not that of
+the run, or if the audit file is of another board. In these cases, route the board again.
+
+The same files give the same bytes. Two runs with the same board, router and options also give the
+same record. The record has no date, no duration and no local path.
+
+**The program never completes the reviewer's fields.** Write your name, the date, your decision and
+your comments in the `reviewer` block of the JSON file, or on a printed page. The tool does not
+replace a JSON file in which a person completed one of these fields. It can replace the HTML page.
+
+The [schema](../tools/review_record.schema.json) gives the type of each field. The fields are:
+
+| Field | Meaning |
+|---|---|
+| `schema`, `schema_version` | The name and version of the record format. |
+| `board` | The name of the board, from the file name. |
+| `versions.hyperroute` | The version of HyperRoute that made the audit. |
+| `versions.router_sha256` | The SHA-256 of the router program. Two builds of one version have different values. |
+| `versions.kicad` | The version of KiCad that made the DRC reports. |
+| `files.source_board` | The board that you gave to `kicad_roundtrip.py`. |
+| `files.input_board` | The copy that was routed. It has no tracks and no vias. It has zones only with `--keep-pours`. |
+| `files.project`, `files.custom_rules` | The `.kicad_pro` and `.kicad_dru` files beside the copy, or null. |
+| `files.session` | The Specctra session from the router. |
+| `files.output_board` | The routed board. Each entry in `files` has a `name` and a `sha256`. |
+| `options.router` | The router options of the run. A file path is cut to its file name. |
+| `options.files` | The name and SHA-256 of each file that an option names. |
+| `options.zones_filled_for_input_drc`, `options.zones_filled_for_output_drc` | True if KiCad filled the zones before that DRC. |
+| `rules.used_by_router` | The limits that the harness read from the project and gave to the router. |
+| `rules.net_classes` | Each net class: its number of nets, clearance, track width, via diameter and via drill. |
+| `rules.board_limits` | Each limit of the project. `router_option` is null if the router did not receive the limit. |
+| `rules.custom_rules` | Each custom rule and its constraints. `ignored` is true if its severity is ignore. |
+| `rules.not_supported` | Custom rules that the router did not apply, or applied as a different limit. KiCad still checks them. |
+| `rules.without_effect` | Patterns and selectors that agree with no net, and other possible errors in the rules. |
+| `result.router_exit`, `result.timed_out` | The exit code of the router, and if the time limit stopped it. |
+| `result.router_connections`, `result.router_connected` | The counts in the router report. Null if there is no report. |
+| `result.kicad_connections`, `result.kicad_connected`, `result.kicad_open` | The counts of KiCad's connectivity, without pads off the board. |
+| `result.kicad_off_board` | The connections left out because they end at a pad off the board. |
+| `result.nets` | The number of nets with each status. |
+| `result.off_board_pads`, `result.router_notes` | The pads off the board, and the notes of the router. |
+| `nets` | One row for each net that has a pad. |
+| `nets[].status` | `connected`, `open`, `one pad` (nothing to connect) or `not checked`. |
+| `nets[].kicad_open`, `nets[].router_missing` | The open connections in KiCad's DRC, and in the router report. Either one makes the net `open`. |
+| `nets[].tracks`, `nets[].track_mm`, `nets[].vias`, `nets[].layers`, `nets[].pads` | The copper and the pads of the net. |
+| `nets[].reasons` | Why the router left the net open. |
+| `drc.input`, `drc.output` | The violations before and after the route, with a count for each type. |
+| `drc.new`, `drc.removed`, `drc.unchanged` | The difference between the two reports. A violation is the same if its type and its items are the same. |
+| `drc.input.types_at_limit`, `drc.output.types_at_limit` | Types for which KiCad possibly cut its list. |
+| `drc.severities`, `drc.checks_off` | The severities in the reports, and the checks that the project sets to ignore. |
+| `stackup.copper_layers` | The copper layers from top to bottom. |
+| `stackup.impedance_inputs` | For each layer, if the board file has the data for an impedance formula. |
+| `audit.source` | `router of this run`, or `file` for `--audit-json`. |
+| `audit.verdict`, `audit.reasons` | The verdict of the audit and its reasons. `complete-clean` can have findings. |
+| `audit.unverified_pad_shapes` | True if the audit could not check the exact shape of a pad. |
+| `audit.sections` | One row for each audit. |
+| `audit.sections[].finding_count`, `audit.sections[].findings` | The findings. `list` names the list in the audit file. |
+| `audit.sections[].not_checked` | The parts of the audit that did not finish. Zero findings do not mean a pass if this list has a value. |
+| `audit.sections[].facts` | The single values of the audit, such as counts and limits. |
+| `audit.sections[].other_lists` | The length of each other list in the audit file. |
+| `audit.sections[].data` | The full audit, if the tool has no summary for it. `finding_count` is then null. |
+| `not_shown` | What the record does not show, such as impedance and thermal behaviour. Read this list first. |
+| `reviewer` | `name`, `date`, `decision` and `comments`. Always empty from the program. |
+
+KiCad stops its DRC list at 499 open connections, at 499 clearance violations and at 199 violations
+of each other type. When a list is that long, the record names the type in `types_at_limit`.
+If the list of open connections is that long, each net that is not in the list is `not checked`.
+The counts in `result` come from KiCad's connectivity and have no limit.
+
+A net with a pad off the board is `open`, because KiCad lists its connection. The counts in `result` do not
+include that connection. A board can thus have all its counted connections and still have open nets.
+
+The audit has its own clearance check. Its verdict can thus be `drc-failed` when KiCad finds no new violation.
+The number in `audit.reasons` is from the audit, and the numbers in `drc` are from KiCad. Examine both.
+
+The page shows at most 100 findings in each table. The JSON file has all of them.
 
 ### Check foreign copper in a power pour
 
@@ -2287,6 +2518,104 @@ Check the result for the **net** even when all its upper limits pass.
 The console gives the number of nets that passed. The checks do not change copper, the board verdict or its exit code.
 An invalid file gives exit code 64. A file that the program cannot open gives exit code 1.
 Without `--net-bounds`, the reports omit this section.
+
+### Check insulation between voltage domains
+
+Supply your insulation records in a UTF-8 JSON file beside the board. Use `--insulation-domains` with `--pcb-in`.
+For a check after routing, add the same options to the DSN command.
+
+```bash
+hyperroute --pcb-in converter.kicad_pcb --insulation-domains insulation.json --audit-json audit.json --report-html audit.html
+```
+
+HyperRoute does not certify a board. It compares copper distances with the values that you supply.
+It supplies no value and contains no table from a standard. Get each distance from the standard that applies to your product.
+
+The values in this example are synthetic. Do not use them for a design.
+
+```json
+{
+  "schema_version": 1,
+  "domains": {
+    "PRIMARY": ["HV+", "HV-"],
+    "SECONDARY": ["GND", "+3V*"]
+  },
+  "pairs": [
+    {
+      "between": ["PRIMARY", "SECONDARY"],
+      "working_voltage_v": 50,
+      "peak_voltage_v": 80,
+      "insulation_type": "basic",
+      "pollution_degree": 2,
+      "material_group": "IIIa",
+      "standard": "EXAMPLE-STANDARD",
+      "edition": "EXAMPLE-EDITION",
+      "supplied_by": "Example Engineer",
+      "min_clearance_mm": 2,
+      "min_creepage_mm": 3
+    }
+  ]
+}
+```
+
+Name two or more domains. Give each domain its nets as exact names or as patterns with `*` and `?`.
+Names are case-sensitive. If a net is in two domains, the result is unknown for each pair with one of those domains.
+Give one record for each pair of domains. A pair without a record is unknown.
+
+| Field | Value |
+| --- | --- |
+| `between` | The names of two different domains. The order has no effect. |
+| `working_voltage_v` | The working voltage in V. |
+| `peak_voltage_v` | The peak voltage in V. It must not be less than the working voltage. |
+| `insulation_type` | `functional`, `basic`, `supplementary`, `double` or `reinforced`. |
+| `pollution_degree` | 1, 2, 3 or 4. |
+| `material_group` | `I`, `II`, `IIIa` or `IIIb`. |
+| `standard` and `edition` | The document that gives the distances, and its edition. |
+| `supplied_by` | The person or team that supplied the record. |
+| `min_clearance_mm` | The minimum distance through air, in mm. |
+| `min_creepage_mm` | The minimum distance along the surface, in mm. |
+| `min_slot_width_mm` | Optional. The minimum slot width, in mm. The report prints it, but the check does not use it. |
+
+A pass needs all the fields except `min_slot_width_mm`. If you do not know a value, omit the field or use `null`.
+The result for that pair is then unknown.
+
+The audit gives one result for clearance and one for creepage for each pair of declared domains.
+
+| Result | Clearance | Creepage |
+| --- | --- | --- |
+| Pass | All inputs are present and the lower limit of all paths meets the requirement. | The same conditions apply. |
+| Fail | A measured distance on `F.Cu` or `B.Cu` is less than the requirement. | This check does not give this result. |
+| Unknown | An input is missing, two records disagree or the check cannot measure some copper. The result is also unknown if only the lower limit is less than the requirement. | The same causes apply. |
+
+The air distance is the shortest straight distance between the copper of the two domains on one outer face.
+The lower limit is the shortest path in plan view over all copper layers. The path can go through all other copper at no cost.
+Other copper is the copper of the other domains, of nets without a domain and of objects without a net.
+For example, `HV` and `LV` are 10 mm apart, and a third domain has copper from 2 mm to 8 mm between them.
+The lower limit for `HV / LV` is then 4 mm. If the requirement is 8 mm, the result is unknown, and the reason names the third domain.
+A slot can make the true surface path longer than this limit. HyperRoute does not calculate that path or give credit for a slot.
+Solder mask and coatings also get no credit.
+
+If two records for one pair disagree, the report prints the two records and the fields that differ.
+It does not select a value. A different `supplied_by` alone is not a conflict.
+
+The check cannot measure these objects. Each one prevents a pass for every pair, because a path can go through it:
+
+- Zones without a saved fill on each of their copper layers, or with a fill that is not complete. Fill the zones and save the board before the check.
+- Trapezoid and chamfered pads, pads and vias with a custom pad stack, and some custom pads.
+- Tracks, arcs, vias, pads and holes without a valid position, size, drill or width.
+- Copper on a net number that the board does not name.
+- Text, graphics, barcodes, dimensions and images on a copper layer.
+- Plating on the board edge.
+
+The check does not include component bodies, leads or other metal parts.
+It does not use the thickness of the insulation between layers.
+
+Read `insulation` in the audit JSON or **Insulation requirements** in the HTML report.
+The report prints each record with each finding. A failed pair gives the verdict `drc-failed` and exit code 3.
+An unknown pair gives the verdict `incomplete` and exit code 2. This differs from `--net-bounds`, which does not change the verdict.
+
+The reader rejects unknown or duplicate keys and impossible values with exit code 64.
+A file that the program cannot open gives exit code 1. Without `--insulation-domains`, the reports omit this section.
 
 ## Plane antipad slots and same-net etching slivers
 

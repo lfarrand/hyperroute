@@ -25,8 +25,8 @@ import bench  # noqa: E402
 import kicad_noswig as kn  # noqa: E402
 import kicad_roundtrip as kr  # noqa: E402
 
-# Force zero-SWIG operation for every round-trip call.
-kr.set_no_swig(True)
+# Every round-trip call of this tool gets this reader, so none imports pcbnew.
+NO_SWIG = kr.BoardReader(True)
 
 QFN_TOKENS = ("QFN", "DFN", "WQFN", "VQFN", "MLF")
 BGA_TOKENS = ("BGA", "FBGA", "TFBGA", "WFBGA", "LFBGA")
@@ -395,16 +395,16 @@ def _score_routed_pcb(board_path, stripped_pcb, routed_pcb, baseline_drc, keep_p
     drc_res = kr.drc(routed_pcb, refill=keep_pours)
     new_v = kr.new_violations(drc_res, baseline_drc)
     if base_counts is None:
-        score_res, off_board = kr.scored(stripped_pcb, routed_pcb, keep_pours, keep_pours, router_report)
+        score_res, off_board = kr.scored(stripped_pcb, routed_pcb, keep_pours, keep_pours, router_report, reader=NO_SWIG)
     else:
-        after = kr.connection_counts(routed_pcb, refill=keep_pours)
+        after = kr.connection_counts(routed_pcb, refill=keep_pours, reader=NO_SWIG)
         left_out = base_counts["unconnected_all"] - base_counts["unconnected"]
         off_board = {"connections": left_out, "pads": base_counts["off_board_pads"]}
         off_board.update(kr.off_board_agreement(base_counts["off_board_pads"], router_report) or {})
         method = {"connections": base_counts["unconnected_source"], "unconnected": after["unconnected_source"]}
         score_res = kr.score(base_counts["unconnected"], after["unconnected"], off_board=left_out, count_method=method)
-    cw_issues = kr.class_width_issues(routed_pcb)
-    copper = kr.copper_stats(routed_pcb)
+    cw_issues = kr.class_width_issues(routed_pcb, reader=NO_SWIG)
+    copper = kr.copper_stats(routed_pcb, reader=NO_SWIG)
     per_net = extract_per_net_copper(routed_pcb)
     return {
         "drc": drc_res,
@@ -466,12 +466,12 @@ def qualify_board(entry, router, workdir, threads=4, route_timeout=600, run_esca
     bdir = os.path.join(workdir, board_name)
     os.makedirs(bdir, exist_ok=True)
     if keep_pours:
-        stripped_pcb, dsn_path, pour_nets = kr.prepare(board_path, bdir, keep_pours=True)
+        stripped_pcb, dsn_path, pour_nets = kr.prepare(board_path, bdir, keep_pours=True, reader=NO_SWIG)
     else:
-        stripped_pcb, dsn_path = kr.prepare(board_path, bdir, keep_pours=False)
+        stripped_pcb, dsn_path = kr.prepare(board_path, bdir, keep_pours=False, reader=NO_SWIG)
         pour_nets = []
     baseline_drc = kr.drc(stripped_pcb, os.path.join(bdir, "baseline.drc.json"), refill=keep_pours)
-    base_counts = kr.connection_counts(stripped_pcb, refill=keep_pours)
+    base_counts = kr.connection_counts(stripped_pcb, refill=keep_pours, reader=NO_SWIG)
 
     rule_args = kr.project_rules(board_path)
     skip_args = [a for net in pour_nets for a in ("--skip-net", net)]
@@ -565,7 +565,7 @@ def qualify_board(entry, router, workdir, threads=4, route_timeout=600, run_esca
         }
 
     ctrl_imported = os.path.join(bdir, "strict.imported.kicad_pcb")
-    kr.import_ses(stripped_pcb, ctrl_ses, ctrl_imported)
+    kr.import_ses(stripped_pcb, ctrl_ses, ctrl_imported, reader=NO_SWIG)
     ctrl_scored = _score_routed_pcb(board_path, stripped_pcb, ctrl_imported, baseline_drc, keep_pours, ctrl_rep, base_counts)
     ctrl_per_net = ctrl_scored["per_net"]
 
@@ -607,7 +607,7 @@ def qualify_board(entry, router, workdir, threads=4, route_timeout=600, run_esca
         nat_scored = ctrl_scored
     elif kr.session_usable(nat_ses):
         nat_imp = os.path.join(bdir, "native_rules.imported.kicad_pcb")
-        kr.import_ses(stripped_pcb, nat_ses, nat_imp)
+        kr.import_ses(stripped_pcb, nat_ses, nat_imp, reader=NO_SWIG)
         nat_scored = _score_routed_pcb(board_path, stripped_pcb, nat_imp, baseline_drc, keep_pours, nat_rep, base_counts)
     else:
         nat_scored = None
@@ -652,7 +652,7 @@ def qualify_board(entry, router, workdir, threads=4, route_timeout=600, run_esca
         plan_scored = ctrl_scored
     elif kr.session_usable(plan_ses):
         plan_imp = os.path.join(bdir, "plan.imported.kicad_pcb")
-        kr.import_ses(stripped_pcb, plan_ses, plan_imp)
+        kr.import_ses(stripped_pcb, plan_ses, plan_imp, reader=NO_SWIG)
         plan_scored = _score_routed_pcb(board_path, stripped_pcb, plan_imp, baseline_drc, keep_pours, plan_rep, base_counts)
     else:
         plan_scored = None
@@ -726,7 +726,7 @@ def qualify_board(entry, router, workdir, threads=4, route_timeout=600, run_esca
         bus_scored = ctrl_scored
     elif kr.session_usable(bus_ses):
         bus_imp = os.path.join(bdir, "bus.imported.kicad_pcb")
-        kr.import_ses(stripped_pcb, bus_ses, bus_imp)
+        kr.import_ses(stripped_pcb, bus_ses, bus_imp, reader=NO_SWIG)
         bus_scored = _score_routed_pcb(board_path, stripped_pcb, bus_imp, baseline_drc, keep_pours, bus_rep, base_counts)
     else:
         bus_scored = None
@@ -763,7 +763,7 @@ def qualify_board(entry, router, workdir, threads=4, route_timeout=600, run_esca
             g_scored = ctrl_scored
         elif kr.session_usable(g_ses):
             g_imp = os.path.join(bdir, "guide.imported.kicad_pcb")
-            kr.import_ses(stripped_pcb, g_ses, g_imp)
+            kr.import_ses(stripped_pcb, g_ses, g_imp, reader=NO_SWIG)
             g_scored = _score_routed_pcb(board_path, stripped_pcb, g_imp, baseline_drc, keep_pours, g_rep, base_counts)
         else:
             g_scored = None
@@ -805,7 +805,7 @@ def qualify_board(entry, router, workdir, threads=4, route_timeout=600, run_esca
             q_scored = ctrl_scored
         elif kr.session_usable(q_ses):
             q_imp = os.path.join(bdir, "qfn.imported.kicad_pcb")
-            kr.import_ses(stripped_pcb, q_ses, q_imp)
+            kr.import_ses(stripped_pcb, q_ses, q_imp, reader=NO_SWIG)
             q_scored = _score_routed_pcb(board_path, stripped_pcb, q_imp, baseline_drc, keep_pours, q_rep, base_counts)
         else:
             q_scored = None
@@ -881,7 +881,7 @@ def qualify_board(entry, router, workdir, threads=4, route_timeout=600, run_esca
                 pv_scored = ctrl_scored
             elif kr.session_usable(pv_ses):
                 pv_imp = os.path.join(bdir, "partial_via.imported.kicad_pcb")
-                kr.import_ses(stripped_pcb, pv_ses, pv_imp)
+                kr.import_ses(stripped_pcb, pv_ses, pv_imp, reader=NO_SWIG)
                 pv_scored = _score_routed_pcb(board_path, stripped_pcb, pv_imp, baseline_drc, keep_pours, pv_rep, base_counts)
             else:
                 pv_scored = None
@@ -926,7 +926,7 @@ def qualify_board(entry, router, workdir, threads=4, route_timeout=600, run_esca
             ft_scored = ctrl_scored
         elif kr.session_usable(ft_ses):
             ft_imp = os.path.join(bdir, "fab_standard.imported.kicad_pcb")
-            kr.import_ses(stripped_pcb, ft_ses, ft_imp)
+            kr.import_ses(stripped_pcb, ft_ses, ft_imp, reader=NO_SWIG)
             ft_scored = _score_routed_pcb(board_path, stripped_pcb, ft_imp, baseline_drc, keep_pours, ft_rep, base_counts)
         else:
             ft_scored = None
@@ -966,7 +966,7 @@ def run_controlled_checks(router, demo_list, workdir):
         bp = by_name["pic_programmer"]["path"]
         tdir = os.path.join(cdir, "threads_1v4")
         os.makedirs(tdir, exist_ok=True)
-        _, dsn = kr.prepare(bp, tdir, keep_pours=False)
+        _, dsn = kr.prepare(bp, tdir, keep_pours=False, reader=NO_SWIG)
         rargs = kr.project_rules(bp)
         plan_file = os.path.join(tdir, "plan.json")
         _run_cmd([router, "--save-plan", plan_file, "--strict-sizes"] + rargs, timeout=60)
@@ -1005,7 +1005,7 @@ def run_controlled_checks(router, demo_list, workdir):
         bp = by_name["ecc83-pp"]["path"]
         ddir = os.path.join(cdir, "disabled_identity")
         os.makedirs(ddir, exist_ok=True)
-        _, dsn = kr.prepare(bp, ddir, keep_pours=False)
+        _, dsn = kr.prepare(bp, ddir, keep_pours=False, reader=NO_SWIG)
         rargs = kr.project_rules(bp)
         ses_def = os.path.join(ddir, "default.ses")
         ses_str = os.path.join(ddir, "strict.ses")
@@ -1306,9 +1306,9 @@ def render_markdown_report(payload):
         "`tigard` shows a constant +21 pin-entry offset (`298/311` router vs `277/290` KiCad; both show 13 open connections) and "
         "`rp2350_fpga_eensy_prePlane` shows a constant +14 offset (`166/241` vs `152/227`; both show 75 open connections) because "
         "KiCad merges repeated footprint pads while DSN exports individual pin entries. `rp2350_fpga_eensy_prePlane` also shows 9 `hole_clearance` "
-        "findings under zero-SWIG DSN export (`kicad_noswig.py`) because NPTH slot drill offsets differ from SWIG `pcbnew` export.",
+        "findings under zero-SWIG DSN export (`kicad_noswig.py`) because the DSN of that run had no hole clearance keepouts (corrected by item 223).",
         "3. **`multichannel_mixer-unrouted`:** Router routes 160/160 on-board connections (+40 off-board excluded by Item 36), "
-        "while zero-SWIG SES import leaves 17 `B.Cu` rotated-footprint connections open. Native `--pcb-in` audit reports `drc-failed` "
+        "while the DSN of that run had drawing layers as copper, which left 17 connections open (corrected by item 136). Native `--pcb-in` audit reports `drc-failed` "
         "from 39 pre-existing violations on the input board, whereas relative KiCad DRC shows 0 new violations.",
         "4. **Native `.kicad_dru` / `--pcb-in` timing on dense boards (`video`, `fb_t2q_*`, `rp2350`, `tigard`, `haasoscope`):** "
         "Passing `--pcb-in` compiles and runs `DruRuleEngine` on every edge query, hitting the bounded timeout on dense boards; "
@@ -1355,7 +1355,7 @@ def main(argv=None):
     parser.add_argument("--resume", action="store_true", help="Reuse completed board rows already in --json.")
     args = parser.parse_args(argv)
 
-    assert "pcbnew" not in sys.modules, "SWIG pcbnew module must never be imported"
+    swig_before = "pcbnew" in sys.modules  # another tool in this process can have loaded it
     all_boards = discover_all_29_boards(ROOT)
     selected = all_boards
     if args.boards.strip():
@@ -1422,7 +1422,7 @@ def main(argv=None):
         controlled = run_controlled_checks(args.router, all_boards, args.out)
         write_outputs(rows, controlled)
 
-    assert "pcbnew" not in sys.modules, "SWIG pcbnew module was imported unexpectedly"
+    assert swig_before or "pcbnew" not in sys.modules, "SWIG pcbnew module was imported unexpectedly"
     print(f"Wrote {len(rows)} board rows to {args.json} and {args.markdown}", flush=True)
     return 0
 

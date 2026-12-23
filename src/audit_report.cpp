@@ -179,27 +179,7 @@ void build_exact_pad_shapes(const KiCadPad& pad,
             out_shapes.push_back(pad.copper_shape_world());
             return;
         }
-        const double ix = std::max(0.0, hx - r);
-        const double iy = std::max(0.0, hy - r);
-        if (ix <= 1e-6 && iy <= 1e-6) {
-            out_shapes.push_back(Shape::circle(center, r));
-            return;
-        }
-        // Sample exact circular arcs at the 4 corners (8 segments per quadrant = 32 vertices).
-        constexpr int kCornerSteps = 8;
-        const Vec2 corner_centers[4] = {{ix, iy}, {-ix, iy}, {-ix, -iy}, {ix, -iy}};
-        const double start_angles[4] = {0.0, 0.5 * kPi, kPi, 1.5 * kPi};
-        std::vector<Vec2> pts;
-        pts.reserve(4 * (kCornerSteps + 1));
-        for (int q = 0; q < 4; ++q) {
-            for (int k = 0; k <= kCornerSteps; ++k) {
-                const double ang = start_angles[q] + (0.5 * kPi * static_cast<double>(k)) / kCornerSteps;
-                const Vec2 local{corner_centers[q].x + r * std::cos(ang),
-                                 corner_centers[q].y + r * std::sin(ang)};
-                pts.push_back(center + kicad_rotate_um(local, pad.rotation_deg));
-            }
-        }
-        out_shapes.push_back(Shape::polygon(std::move(pts)));
+        append_rounded_rect_shapes(center, pad.size_um, r, pad.rotation_deg, out_shapes);
         return;
     }
 
@@ -1422,6 +1402,15 @@ std::optional<std::string> find_broken_connectivity_pair(const ConnectivityParti
     return std::nullopt;
 }
 
+std::vector<Shape> detail::custom_pad_primitives(const KiCadPad& pad, const KiCadSExpr& node) {
+    KiCadPad bare = pad;
+    bare.size_um = {};  // Omit the anchor.
+    std::vector<Shape> shapes;
+    bool unverified = false;
+    build_exact_pad_shapes(bare, &node, shapes, unverified);
+    return shapes;
+}
+
 int cli_exit_code_for_verdict(const BoardVerdictReport& verdict) {
     switch (verdict.verdict) {
         case BoardVerdict::CompleteClean:
@@ -1462,7 +1451,8 @@ BoardGrade grade_kicad_pcb(const KiCadPcb& pcb,
     if (opt.board_audit.verdict_input) {
         g.drc_violations += std::max(0, opt.board_audit.verdict_input->drc_violations);
     }
-    evaluate_candidate_dru_and_copper_violations(pcb, rules, opt, arc_segs, pad_geoms, g);
+    evaluate_candidate_dru_and_copper_violations(pcb, rules, opt, extract_routed_copper_arc_segments(pcb, true),
+                                                 pad_geoms, g);
 
     if (opt.strict_fab_drills) {
         const FabDrillAuditReport fd = audit_fab_drills(pcb, opt.fab_drills);
@@ -1691,6 +1681,8 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
                              res.board_audit.sense_tap_audit.total_quiet_violations() +
                              res.board_audit.sense_tap_audit.total_decoupling_failures();
     }
+    vi.insulation_failed = res.board_audit.insulation.count(InsulationResult::Fail);
+    vi.insulation_unknown = res.board_audit.insulation.count(InsulationResult::Unknown);
     if (res.board_audit.si.check_impedance == CheckStatus::Unavailable) {
         vi.checks_not_run.push_back("impedance");
     }
@@ -2113,6 +2105,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
         o << "  \"placement_intent\": " << format_placement_audit_json(res.board_audit.placement_intent) << ",\n";
     if (!res.board_audit.net_bounds.empty())
         o << "  \"net_bounds\": " << format_net_bounds_json(res.board_audit.net_bounds) << ",\n";
+    if (!res.board_audit.insulation.empty())
+        o << "  \"insulation\": " << format_insulation_json(res.board_audit.insulation) << ",\n";
     if (!res.board_audit.vmin_signoff.empty())
         o << "  \"vmin_signoff\": " << format_vmin_signoff_list_json(res.board_audit.vmin_signoff) << ",\n";
     if (!res.board_audit.vmin_signoff.empty()) {
@@ -2756,6 +2750,34 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "</div>\n";
     }
 
+    if (!res.board_audit.insulation.empty()) {
+        o << "<h2>Insulation requirements</h2>\n<div class=\"panel\">\n"
+          << "<p>The user supplied each value. This check does not certify the board.</p>\n";
+        for (const auto& row : res.board_audit.insulation.pairs) {
+            o << "<h3><code>" << html_escape(row.a) << "</code> / <code>" << html_escape(row.b)
+              << "</code> &mdash; " << insulation_result_name(row.result) << "</h3>\n"
+              << "<table><thead><tr><th>Requirement</th><th>Required (mm)</th><th>Result</th>"
+              << "<th>Code</th><th>Reason</th></tr></thead><tbody>\n";
+            for (const auto& check : row.checks) {
+                o << "<tr><td>" << check.requirement << "</td><td>"
+                  << (check.required_mm ? net_bound_number(check.required_mm) : "Unavailable") << "</td><td>"
+                  << insulation_result_name(check.result) << "</td><td>"
+                  << (check.finding ? insulation_finding_kind_name(*check.finding) : "") << "</td><td>";
+                for (const auto& reason : check.reasons) o << html_escape(reason) << " ";
+                o << "</td></tr>\n";
+            }
+            o << "</tbody></table>\n";
+            for (const auto& record : row.records) {
+                o << "<table><thead><tr><th>Record</th><th>Value</th></tr></thead><tbody>\n";
+                for (const auto& field : insulation_fields(record))
+                    o << "<tr><td>" << field.name << "</td><td>"
+                      << (field.value ? html_escape(*field.value) : "Not supplied") << "</td></tr>\n";
+                o << "</tbody></table>\n";
+            }
+        }
+        o << "</div>\n";
+    }
+
     if (!res.board_audit.vmin_signoff.empty()) {
         o << "<h2>Power-Rail V_min Sign-Off</h2>\n<div class=\"panel\">\n";
         for (const auto& vc : res.board_audit.vmin_signoff) {
@@ -3128,7 +3150,12 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
       << fp_aud.via_holes_checked << " via, " << fp_aud.npth_holes_checked << " NPTH"
       << " &middot; Hard limits: " << fp_aud.hard_limit_findings.size()
       << " &middot; Process surcharges: " << fp_aud.surcharge_findings.size()
-      << " &middot; " << html_escape(fp_aud.profile.price_disclaimer) << "</p>\n";
+      << " &middot; " << html_escape(fp_aud.profile.price_disclaimer) << "</p>\n"
+      << "<p class=\"meta\">Via protection types that the profile lists: ";
+    for (std::size_t i = 0; i < fp_aud.profile.via_protection_types.size(); ++i)
+        o << (i ? ", " : "") << via_protection_type_name(fp_aud.profile.via_protection_types[i]);
+    o << " &middot; " << (fp_aud.profile.via_protection_confirmed ? "Source: " : "<strong>Not confirmed</strong>: ")
+      << html_escape(fp_aud.profile.via_protection_source) << "</p>\n";
     if (!fp_aud.hard_limit_findings.empty()) {
         o << "<h3>Hard Capability Limits</h3>\n"
           << "<table><thead><tr><th>Code</th><th>Layer</th><th>Subject</th><th>Other</th>"
@@ -3162,7 +3189,21 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         }
         o << "</tbody></table>\n";
     }
-    if (fp_aud.hard_limit_findings.empty() && fp_aud.surcharge_findings.empty()) {
+    if (!fp_aud.via_protection_findings.empty()) {
+        o << "<h3>Via Protection</h3>\n"
+          << "<table><thead><tr><th>Code</th><th>Type</th><th>Subject</th><th>Overlap</th>"
+          << "<th>Message</th></tr></thead><tbody>\n";
+        for (const auto& f : fp_aud.via_protection_findings) {
+            o << "<tr><td><code>" << html_escape(f.code) << "</code></td>"
+              << "<td><code>" << html_escape(f.type) << "</code></td>"
+              << "<td><code>" << html_escape(f.subject) << "</code></td>"
+              << "<td><code>" << html_escape(f.overlap_target.empty() ? "-" : f.overlap_target) << "</code></td>"
+              << "<td>" << html_escape(f.message) << "</td></tr>\n";
+        }
+        o << "</tbody></table>\n";
+    }
+    if (fp_aud.hard_limit_findings.empty() && fp_aud.surcharge_findings.empty() &&
+        fp_aud.via_protection_findings.empty()) {
         o << "<p class=\"empty\">No hole-class hard limits or process surcharges triggered for this profile.</p>\n";
     }
     o << "</div>\n";

@@ -67,10 +67,13 @@ SAMPLE_PRO = {
 
 class QualifyOptionalModesTests(unittest.TestCase):
     def test_zero_swig_never_imports_pcbnew(self):
-        self.assertNotIn("pcbnew", sys.modules)
+        # Use a new process: another test module can have loaded pcbnew in this one.
+        script = "import sys; sys.path.insert(0, sys.argv[1]); import qualify_optional_modes; assert 'pcbnew' not in sys.modules"
+        proc = qm.kr.run_hidden([sys.executable, "-c", script, TOOLS], capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
         src = Path(TOOLS, "qualify_optional_modes.py").read_text(encoding="utf-8")
         self.assertNotIn("import pcbnew", src)
-        self.assertTrue(qm.kr.use_no_swig())
+        self.assertTrue(qm.kr.use_no_swig(qm.NO_SWIG))
 
     def test_canonical_user_layer_and_sha256(self):
         self.assertEqual(qm.canonical_user_layer("Dwgs.User"), "User.Drawings")
@@ -268,7 +271,7 @@ class QualifyOptionalModesTests(unittest.TestCase):
             fake_router = os.path.join(td, "hyperroute")
             Path(fake_router).write_bytes(b"fake-bin")
 
-            def fake_prepare(bp, outdir, keep_pours=False):
+            def fake_prepare(bp, outdir, keep_pours=False, reader=None):
                 sp = os.path.join(outdir, "b4.kicad_pcb")
                 dsn = os.path.join(outdir, "b4.dsn")
                 Path(sp).write_text(SAMPLE_4L_PCB, encoding="utf-8")
@@ -370,7 +373,7 @@ class QualifyOptionalModesTests(unittest.TestCase):
                  mock.patch.object(qm.kr, "drc", return_value={"violations": []}), \
                  mock.patch.object(qm.kr, "connection_counts", return_value={"unconnected": 2, "unconnected_all": 2, "off_board_pads": [], "unconnected_source": "kicad-cli"}), \
                  mock.patch.object(qm.kr, "project_rules", return_value=["--class-width-um", "DDR3_Signal=114"]), \
-                 mock.patch.object(qm.kr, "import_ses", side_effect=lambda s, ses, o: Path(o).write_text(SAMPLE_4L_PCB, encoding="utf-8")):
+                 mock.patch.object(qm.kr, "import_ses", side_effect=lambda s, ses, o, reader=None: Path(o).write_text(SAMPLE_4L_PCB, encoding="utf-8")):
                 rc = qm.main([
                     "--router", fake_router, "--out", out_dir, "--json", out_json,
                     "--markdown", out_md, "--boards", "b4", "--lock-file", lock_path, "--commit", "deadbee",
@@ -436,7 +439,7 @@ class QualifyOptionalModesTests(unittest.TestCase):
                 self.assertEqual(s_cached["score"]["count_method"], {"connections": "geometry", "unconnected": "kicad-cli"})
 
             # Exercise 2-layer board + keep_pours=True + controlled checks for pic_programmer and ecc83-pp + --resume.
-            def fake_prepare(p, outdir, keep_pours=False):
+            def fake_prepare(p, outdir, keep_pours=False, reader=None):
                 sp = os.path.join(outdir, "b.kicad_pcb")
                 dsn = os.path.join(outdir, "b.dsn")
                 Path(sp).write_text(pcb2, encoding="utf-8")
@@ -492,8 +495,10 @@ class QualifyOptionalModesTests(unittest.TestCase):
             with mock.patch.object(qm, "discover_all_29_boards", return_value=fake_boards),                  mock.patch.object(qm, "kicad_cli_version", return_value="10.0.9"),                  mock.patch.object(qm, "_run_cmd", side_effect=fake_run_cmd),                  mock.patch.object(qm, "_score_routed_pcb", return_value={
                      "drc": {"violations": 0}, "new_violations": [], "score": {"connections": 1, "routed": 1, "off_board": 0},
                      "off_board": {}, "class_width_issues": [], "copper": {"vias": 0}, "per_net": {"N1": {"segments": 1, "vias": 0}},
-                 }),                  mock.patch.object(qm.kr, "prepare", side_effect=fake_prepare),                  mock.patch.object(qm.kr, "drc", return_value={"violations": 0}),                  mock.patch.object(qm.kr, "connection_counts", return_value={"unconnected": 1, "unconnected_all": 1, "off_board_pads": [], "unconnected_source": "kicad-cli"}),                  mock.patch.object(qm.kr, "project_rules", return_value=[]),                  mock.patch.object(qm.kr, "import_ses", side_effect=lambda s, ses, o: Path(o).write_text(pcb2, encoding="utf-8")):
-                rc = qm.main(["--router", fake_router, "--out", os.path.join(td, "w"), "--json", out_json, "--markdown", out_md, "--boards", "ecc83-pp"])
+                 }),                  mock.patch.object(qm.kr, "prepare", side_effect=fake_prepare),                  mock.patch.object(qm.kr, "drc", return_value={"violations": 0}),                  mock.patch.object(qm.kr, "connection_counts", return_value={"unconnected": 1, "unconnected_all": 1, "off_board_pads": [], "unconnected_source": "kicad-cli"}),                  mock.patch.object(qm.kr, "project_rules", return_value=[]),                  mock.patch.object(qm.kr, "import_ses", side_effect=lambda s, ses, o, reader=None: Path(o).write_text(pcb2, encoding="utf-8")):
+                # A pcbnew that another tool loaded before this run is not an error of this tool.
+                with mock.patch.dict(sys.modules, {"pcbnew": object()}):
+                    rc = qm.main(["--router", fake_router, "--out", os.path.join(td, "w"), "--json", out_json, "--markdown", out_md, "--boards", "ecc83-pp"])
                 self.assertEqual(rc, 0)
                 data = json.loads(Path(out_json).read_text(encoding="utf-8"))
                 self.assertTrue(data["controlled_checks"]["thread_equality_1t_vs_4t"]["passed"])
@@ -524,7 +529,7 @@ class QualifyOptionalModesTests(unittest.TestCase):
             fake_router = os.path.join(td, "hyperroute")
             Path(fake_router).write_bytes(b"bin")
 
-            def fake_prepare(bp, outdir, keep_pours=False):
+            def fake_prepare(bp, outdir, keep_pours=False, reader=None):
                 sp = os.path.join(outdir, "r.kicad_pcb")
                 dp = os.path.join(outdir, "r.dsn")
                 Path(sp).write_text(SAMPLE_4L_PCB, encoding="utf-8")

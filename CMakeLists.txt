@@ -36,6 +36,7 @@ add_library(kr_core STATIC
   src/gerber_reader.cpp
   src/pour_cost.cpp
   src/via_spans.cpp
+  src/via_protection.cpp
   src/dsn_reader.cpp
   src/kicad_pcb.cpp
   src/dru_rules.cpp
@@ -75,6 +76,7 @@ add_library(kr_core STATIC
   src/finding_witness.cpp
   src/copperhead_parity.cpp
   src/net_bounds.cpp
+  src/insulation.cpp
   src/audit_report.cpp
   src/conflict_sat.cpp
   src/unrouted_explain.cpp

@@ -296,13 +296,13 @@ class LiveFixtures(unittest.TestCase):
         self.assertTrue(c1a["dsn_has_keepout"])
         self.assertEqual(c1a["dsn_keepouts"], ['"kr_graphic|copper|U1|F.Cu"'])
         self.assertEqual(c1a["new_by_cause"], {"fp_copper_polygon_touching_pad_omitted": 2})
-        # Re-importing the exact same .ses produces identical geometry with fresh UUIDs
+        # Re-importing the exact same .ses gives the same geometry and the same UUIDs (item 277).
         reimp = c1a["reimport_check"]["counts"]
         self.assertEqual(reimp["new_by_geometry"], 0)
         self.assertEqual(reimp["gone_by_geometry"], 0)
-        self.assertEqual(reimp["matched_exact_uuid_and_geometry"], 0)
+        self.assertEqual(reimp["matched_geometry_uuid_only_diff"], 0)
         self.assertEqual(
-            reimp["matched_geometry_uuid_only_diff"] + reimp["matched_geometry_zero_contact_type_flip"],
+            reimp["matched_exact_uuid_and_geometry"] + reimp["matched_geometry_zero_contact_type_flip"],
             2,
         )
 

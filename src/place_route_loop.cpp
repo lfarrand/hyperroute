@@ -3168,6 +3168,10 @@ PlaceRouteLoopResult run_place_route_verify_loop(
         if (!write_errors.empty() && res.error.empty()) {
             res.error = write_errors.front();
         }
+        if (!res.final_pcb_text.empty()) {
+            for (const auto& f : lost_via_protection(pcb, res.final_pcb_text))
+                res.notes.push_back(f.code + ": " + f.message);
+        }
     }
 
     return res;
@@ -3413,6 +3417,13 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
            << "\"unit\":\"" << json_escape(u.unit) << "\"}";
     }
     os << "]";
+
+    if (!result.notes.empty()) {
+        os << ",\"notes\":[";
+        for (std::size_t i = 0; i < result.notes.size(); ++i)
+            os << (i ? "," : "") << "\"" << json_escape(result.notes[i]) << "\"";
+        os << "]";
+    }
 
     if (result.final_thermal_dc.analysis)
         os << ",\"thermal_analysis\":" << result.final_thermal_dc.analysis->to_json();

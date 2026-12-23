@@ -4,15 +4,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 325.
+- Items in the plan: 327.
 
-- Done: 191.
+- Done: 199.
 
-- Not done: 134.
+- Not done: 128.
 
 - In progress: 21.
 
-- Open: 113.
+- Open: 107.
 
 - Blocked: 0.
 
@@ -22,6 +22,37 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 The [ledger](docs/AUDIT_COVERAGE.md) gives a fault case, a clean control, the report formats and a limit for each audit function, report field and finding code.
 A test compares it with the source and the user guide. A pull request that adds a finding code must also add its row.
 The minimum width of a surface pad has no check, because no dated process limit is available. No audit rule and no route changed.
+
+**23 December 2026.** Phase AR adds items 326 (read the cutouts of a KiCad zone) and 327 (use the KiCad default for via tenting in the SWIG-free path) in wave 31.
+
+**22 December 2026.** Item 315 is `done 2026-12-22`. [PR #427](https://github.com/lfarrand/hyperroute/pull/427) limits the arc-to-chord error to 0.5 um.
+Each clearance test of an arc adds the actual error or uses the exact arc. One million generated pairs give no case that passes with chords and fails with the exact arc.
+The rework also fixes clipped-ring end-row scanning in `BoundaryEdgeIndex::unsigned_dist()` (`src/fab_profile_audit.cpp`).
+
+**22 December 2026.** Item 223 is `done 2026-12-22`. [PR #429](https://github.com/lfarrand/hyperroute/pull/429) makes the SWIG-free DSN the same as KiCad's export on `multichannel_mixer` and `rp2350_fpga_eensy_prePlane`.
+It adds the keepouts of round holes without a copper ring, the rule areas of footprints and KiCad's default net class values.
+It also adds the outline width of copper polygons.
+Each caller now makes its own `BoardReader`, so one test module cannot change the reader of the next.
+On the 29 benchmark boards without SWIG, 6039 of 7523 connections routed before the merge of item 231 (5751 without this item), with 6 new violations (17 without it) (PC in use, functional check only, zero speed claims).
+One difference stays: the SWIG-free reader ignores the cut-out of a board rule area, which blocks the outer layers of `glasgow_revC`.
+
+**23 December 2026.** Item 246 is `done 2026-12-23`. [PR #424](https://github.com/lfarrand/hyperroute/pull/424) adds opt-in `--insulation-domains FILE`.
+The file gives the voltage domains and one insulation record for each pair. The user supplies every value.
+The audit gives pass, fail or unknown for clearance and creepage. A missing input, a conflict or copper that it cannot measure prevents a pass.
+A path between two domains can go through all other copper, also the copper of a third domain.
+The check does not calculate the surface path. Item 247 adds it. Default routing and reports do not change.
+
+**22 December 2026.** Item 267 is `done 2026-12-22`. [PR #426](https://github.com/lfarrand/hyperroute/pull/426) keeps the IPC-4761 protection type of each via through import, routing and export.
+The router reports each via whose type an output does not carry. The fabrication audit names the vias whose type the profile does not offer, and reports `via_protection_not_confirmed` for unconfirmed supplier lists (`oshpark_2l`, `oshpark_4l`).
+With `--fab-profile`, the router puts no new via in a pad unless the profile and the via type permit it. Default routing does not change.
+
+**22 December 2026.** Item 277 is `done 2026-12-22`. [PR #410](https://github.com/lfarrand/hyperroute/pull/410) adds `tools/review_record.py`. It writes one JSON file and one HTML page for a routed board: hashes, version, options, rules, the result for each net, the DRC difference and the findings of each audit. The reviewer's fields are empty, and only a person completes them. The tool made a record for each of the 29 boards. Two complete runs gave the same bytes, and each record agrees with the schema. KiCad counted 6,745 of 7,523 connections and 0 new DRC violations. The audits gave 29,159 findings. The [record of the 29 boards](bench/sweeps/2026-12-22_item277-review-record/README.md) gives the figures.
+
+**22 December 2026.** Item 231 is `done 2026-12-22`. [PR #419](https://github.com/lfarrand/hyperroute/pull/419) corrects the four rejected large-board sessions. The exporters now send the pad holes and the pad mask openings that the copper clearance does not cover. The export cuts free track ends. KiCad 10.0.9 finds zero new DRC violations on all six large boards with the original project limits ([large-boards/0003](bench/history/large-boards/0003_2026-12-22_item-231-corrected-large-board-sessions_02dfa1a.json), PC in use, no speed claim). The routed counts of the 29 benchmark boards do not change (`pc/0036`, `krt-boards/0029`).
+
+**22 December 2026.** Item 270 is `done 2026-12-22`. [PR #417](https://github.com/lfarrand/hyperroute/pull/417) adds a release package with a manifest to `tools/fab_output_check.py`. The manifest gives each file, its hash and its purpose, the board revision, the stackup, the assembly variant and the drill tools. If the selected formats drop a feature of the board, the tool lists it and writes no package; you can accept named losses. The check fails if the manifest is missing, or if a file is missing, changed or does not agree with the other files. The [user guide](docs/USER_GUIDE.md#write-and-check-a-release-package) gives the commands and codes. Routing does not change.
+
+**22 December 2026.** Item 299 is `done 2026-12-22`. [PR #423](https://github.com/lfarrand/hyperroute/pull/423) adds two legaliser passes for boards with a curved outline or dense parts. They run only when a part has no position. In the [68 demo placements](bench/sweeps/2026-12-22_item299-legal-placement/README.md) (PC in use, no speed claims), `multichannel_mixer` is legal in all runs, and `StickHub` places all parts except one connector, which the report names. All 45 placements that were legal before keep their bytes.
 
 **22 December 2026.** Item 221 is `done 2026-12-22`. [PR #412](https://github.com/lfarrand/hyperroute/pull/412) adds 73 rows to the [code reference](docs/USER_GUIDE.md#finding-and-refusal-codes), which now has 295 codes across the merged repository.
 The new rows include the `referee.*`, `ses.*` and `vmin.*` codes, the hole-to-copper codes and the differential pair findings.
@@ -1151,7 +1182,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 221 -->
     <!-- 222 -->
     <!-- 223 -->
-    - **223** Correct two SWIG-free import differences and isolate the reader state.
     <!-- 224 -->
     - **224** Make the route-identity job a required check after 20 green runs (follows 144).
     <!-- 225 -->
@@ -1168,7 +1198,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 230 -->
     - **230** Connect power and ground pads in a BGA field before signal routing (follows 17, 229).
     <!-- 231 -->
-    - **231** Correct the four rejected large-board sessions.
     <!-- 232 -->
     - **232** Route the six large boards without a cap (follows 81, 95, 231).
     <!-- 233 -->
@@ -1204,7 +1233,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 20. **Wave 20.** Phase AM, placement and physics.
     <!-- 299 -->
-    - **299** Make placement legal on boards with a curved outline or dense parts.
     <!-- 300 -->
     - **300** Calibrate the inferred net weights on routed results (follows 299).
     <!-- 301 -->
@@ -1236,7 +1264,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 314 -->
     - **314** Add structure-aware fuzzing for the Altium, Allegro and Gerber readers.
     <!-- 315 -->
-    - **315** Bound the error of the arc-to-chord conversion against exact arcs.
     <!-- 316 -->
     - **316** Make the release binaries reproducible (follows 137).
     <!-- 317 -->
@@ -1261,7 +1288,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 23. **Wave 23.** Phase AG, insulation and high current.
     <!-- 246 -->
-    - **246** Record the insulation requirement for each pair of voltage domains.
     <!-- 247 -->
     - **247** Check surface distance separately from air distance, with a path as evidence (follows 142, 246).
     <!-- 248 -->
@@ -1306,13 +1332,11 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 266 -->
     - **266** Check equal track entry at the two pads of a small passive part.
     <!-- 267 -->
-    - **267** Keep the via protection type through import, routing and export.
     <!-- 268 -->
     - **268** Reserve panel edges and fiducials before placement and routing.
     <!-- 269 -->
     - **269** Report copper density and layer symmetry (follows 142).
     <!-- 270 -->
-    - **270** Write a manifest for the release package and stop on lost intent.
     <!-- 271 -->
     - **271** Report the features that put a board in a higher price class (follows 263).
     <!-- 272 -->
@@ -1328,7 +1352,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 276 -->
     - **276** Show the copper difference of one job and check that Undo restores the board (follows 171).
     <!-- 277 -->
-    - **277** Write a review record for each routed board.
     <!-- 278 -->
     - **278** Draw a guide path in the editor and give it to the router (follows 275).
     <!-- 279 -->
@@ -1377,6 +1400,12 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 325 -->
     - **325** Check the zone fills before a DC result.
 
+31. **Wave 31.** Phase AR, KiCad zone cutouts and default via tenting.
+    <!-- 326 -->
+    - **326** Read the cutouts of a KiCad zone.
+    <!-- 327 -->
+    - **327** Use the KiCad default for via tenting in the SWIG-free path (follows 267).
+
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
 - **7** Plugin on the IPC API, with incremental modes (in progress).
@@ -1384,7 +1413,7 @@ Beside the waves: item 7, in a session of its own.
 <!-- plan_graph: end order -->
 
 Items 14, 15, 36, 37, 38, 39, 40 and 53 are complete.
-KiCad counts 2,805 of 2,835 connections in `pc/0035`. Five of the eight demos are complete.
+KiCad counts 2,805 of 2,835 connections in `pc/0036`. Five of the eight demos are complete.
 
 ## What is open, and what each waits for
 
@@ -1413,7 +1442,7 @@ KiCad counts 2,805 of 2,835 connections in `pc/0035`. Five of the eight demos ar
   - **94.** [Escape lanes](bench/sweeps/2026-12-19_item94-escape-lanes/README.md) lost 25 connections overall and used 264 more vias. Check OrangeCrab and Glasgow, recovery after smoothing, GND negotiation, pruning and rollback before exclusive PC tests.
   - **96.** [Solver and placement checks](bench/sweeps/2026-12-17_item96-thermal-placement/README.md) reached 2,000 parts and over 250,000 cells. Mesh refinement, independent labels, platform tests and exclusive profiles remain.
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Test local blockers on the 13 pads where the audit found a full-width exit only without the saved copper.
-  - **Open pull requests waiting for merge (11 items):** `92` ([#387](https://github.com/lfarrand/hyperroute/pull/387)), `95` ([#382](https://github.com/lfarrand/hyperroute/pull/382)), `123` ([#317](https://github.com/lfarrand/hyperroute/pull/317)), `133` ([#319](https://github.com/lfarrand/hyperroute/pull/319)), `135` ([#384](https://github.com/lfarrand/hyperroute/pull/384)), `137` ([#393](https://github.com/lfarrand/hyperroute/pull/393)), `144` ([#325](https://github.com/lfarrand/hyperroute/pull/325)), `146` ([#326](https://github.com/lfarrand/hyperroute/pull/326)), `148` ([#327](https://github.com/lfarrand/hyperroute/pull/327)), `149` ([#383](https://github.com/lfarrand/hyperroute/pull/383)) and `171` ([#336](https://github.com/lfarrand/hyperroute/pull/336)).
+  - **Open pull requests waiting for merge (12 items):** `92` ([#387](https://github.com/lfarrand/hyperroute/pull/387)), `95` ([#382](https://github.com/lfarrand/hyperroute/pull/382)), `123` ([#317](https://github.com/lfarrand/hyperroute/pull/317)), `133` ([#319](https://github.com/lfarrand/hyperroute/pull/319)), `135` ([#384](https://github.com/lfarrand/hyperroute/pull/384)), `137` ([#393](https://github.com/lfarrand/hyperroute/pull/393)), `142` ([#324](https://github.com/lfarrand/hyperroute/pull/324)), `144` ([#325](https://github.com/lfarrand/hyperroute/pull/325)), `146` ([#326](https://github.com/lfarrand/hyperroute/pull/326)), `148` ([#327](https://github.com/lfarrand/hyperroute/pull/327)), `149` ([#383](https://github.com/lfarrand/hyperroute/pull/383)) and `171` ([#336](https://github.com/lfarrand/hyperroute/pull/336)).
     The [plan review](docs/PLAN.md#2026-12-22-review-of-the-plan-and-the-next-100-items-phases-ad-to-an-items-218-to-317) gives the state of each pull request and what remains. Item 218 gives the merge order.
 - **Open**
 

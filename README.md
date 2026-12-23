@@ -69,6 +69,7 @@ From the repository root, use Python 3 with KiCad 10.0.9's `pcbnew` module and
 ```bash
 python3 tools/kicad_roundtrip.py run bench/corpus/krt/cap_chain.kicad_pcb out build/hyperroute
 python3 tools/visual_report.py --pcb out/cap_chain.routed.kicad_pcb --before out/cap_chain.kicad_pcb --drc-json out/cap_chain.routed.drc.json --out out/review.html
+python3 tools/review_record.py out/cap_chain.run.json --router build/hyperroute
 ```
 
 The harness removes tracks, vias and zones from a **copy**, routes it, imports
@@ -76,6 +77,9 @@ the session, then compares KiCad's checks before and after. On this sample, expe
 `score.routed` and `score.connections` to be 4 and `new_violations` to be empty.
 Open `out/review.html` to compare copper or open `out/cap_chain.routed.kicad_pcb`
 in KiCad. Use the editor or an incremental DSN for a board whose tracks you want to keep.
+The last command writes a review record as `out/cap_chain.review.json` and `out/cap_chain.review.html`:
+the file hashes, options, rules, result for each net, DRC difference and audit findings, with empty fields
+for the reviewer. The user guide explains each field.
 
 ## Use with KiCad
 
@@ -492,6 +496,7 @@ Use `git diff --no-textconv -- board.kicad_pcb` for a full diff or a patch.
 | `--bom-exclude-dnp` | off | Omit DNP parts from both export sets. Use this option if the KiCad export excludes DNP parts. |
 | `--commutation-loops FILE` | off | Audit declared switching commutation loops from JSON on `--pcb-in` (implies `--audit-board`). Report exact copper loop geometry, return-plane slot crossings, and unvalidated closed-form `L_pcb_nh` estimates in `--audit-json` and `--report-html`. Refuse overshoot sign-off when `di_dt_a_per_ns` or `l_pkg_nh` is absent. |
 | `--net-bounds FILE` | off | Check the final copper on `--pcb-in` against JSON limits for each named net. Use `max_area_mm2`, `max_length_mm` and `min_width_mm`. This option implies `--audit-board`. The results appear in `--audit-json` and `--report-html`. They do not change the board verdict or the exit code. See docs/USER_GUIDE.md. |
+| `--insulation-domains FILE` | off | Check the final copper on `--pcb-in` against your insulation records for each pair of voltage domains. The JSON file supplies each value. This option implies `--audit-board`. Each requirement gives pass, fail or unknown in `--audit-json` and `--report-html`. A failed pair gives exit code 3. An unknown pair gives exit code 2. See docs/USER_GUIDE.md. |
 | `--report-html FILE` | | Write a self-contained HTML audit report (implies `--audit-board`) or the current and temperature maps for `--dc-cases`. Use a separate output file. |
 | `--dc-cases FILE` | off | Simulate named DC loads, the current in each via barrel and per-pin `V_min` sign-off on `--pcb-in` without routing (accepts optional `--part-data CACHE`). Write JSON to `--report` or stdout. See docs/USER_GUIDE.md for the input format, assumptions and exit codes. |
 | `--add-teardrops` | off | Apply clearance-verified native KiCad 8/9/10 teardrops gated by `ImprovementGate` when writing `--pcb-out` (requires `--pcb-in` and `--pcb-out`). |
@@ -502,7 +507,7 @@ Use `git diff --no-textconv -- board.kicad_pcb` for a full diff or a patch.
 | `--max-drill-aspect N` | 8 | Report larger ratios of depth to finished diameter. This is an assumed limit. |
 | `--min-inside-radius-mm N` | 0.25 | Report smaller inside radii on the outline, cut-outs and slots. This is an assumed limit. |
 | `--max-drill-mm N` | 6.3 | Maximum allowed drill diameter in millimetres for the `fab-rules.max-drill` audit (must be finite and `> 0`). |
-| `--fab-profile NAME` | `2026-standard-multilayer` / auto | Select a dated fabrication capability profile (`2026-standard-multilayer`, `2026-standard-2layer`) or layer-matched fabrication profile (`jlcpcb_2l_standard`, `jlcpcb_4l_standard`, `jlcpcb_6l_standard`, `jlcpcb_8l_hdi`, `oshpark_2l`, `oshpark_4l`) for hole-class clearances (`pth_to_copper_outer`, `pth_to_copper_inner`, `npth_to_copper`, `pth_to_hole`, `via_to_via`, `via_to_copper`), process surcharges (`small_via_surcharge`, `filled_capped_via_required`), width-eroded Gerber connectivity, copper layer-count checks, critical vs advisory DRC splits, and report provenance. Reference profile only, not a live vendor price quote. |
+| `--fab-profile NAME` | `2026-standard-multilayer` / auto | Select a dated fabrication capability profile (`2026-standard-multilayer`, `2026-standard-2layer`) or layer-matched fabrication profile (`jlcpcb_2l_standard`, `jlcpcb_4l_standard`, `jlcpcb_6l_standard`, `jlcpcb_8l_hdi`, `oshpark_2l`, `oshpark_4l`) for hole-class clearances (`pth_to_copper_outer`, `pth_to_copper_inner`, `npth_to_copper`, `pth_to_hole`, `via_to_via`, `via_to_copper`), process surcharges (`small_via_surcharge`, `filled_capped_via_required`), via protection types (`via_protection_not_offered`, `via_protection_not_confirmed`, `via_in_pad_not_permitted`), width-eroded Gerber connectivity, copper layer-count checks, critical vs advisory DRC splits, and report provenance. A routing run puts no new via in a pad unless the profile offers filled and capped vias and the board gives new vias that type. Reference profile only, not a live vendor price quote. |
 | `--layer-cost SPEC` | | Per-layer routing cost multiplier `LAYER:MULT` (repeatable, finite `> 0`, e.g. `In1.Cu:4.0`). Scales planar routing cost on matching copper layers while keeping the A* heuristic admissible. |
 | `--pour-layer-cost` | off | Set the track cost multiplier to 3 on inner layers with at least 80% pour cover. Manual `--layer-cost` values take priority. With `--report`, a change in cost can cause a second route to measure the effect. |
 | `--net-layers SPEC` | | Restrict matching nets or net classes to listed copper layers `PATTERN:L1,L2,...` (repeatable, e.g. `CLK*:F.Cu,B.Cu` or `class:RF:F.Cu`). Enforced during search and verification. |
