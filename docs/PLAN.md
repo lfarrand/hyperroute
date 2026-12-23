@@ -45,6 +45,12 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**23 December 2026, Phase AV, on top of Phase AU.**
+Lee closed item 326 on the zone cutouts and set a new bar for item 207 (decision 50). Seven follow-ups are new: items 371 (pad corners in the SWIG-free DSN), 372 (lower bound of the search contract), 373 (fabrication audit), 374 (reader of the KiCad rules), 375 (net names in the board fact tool), 376 (list of supply names) and 377 (outline readers).
+Items 371 and 375 go in wave 31, item 372 in wave 16, item 376 in wave 32, and items 373, 374 and 377 in wave 33.
+Phase AW has one item: 378 (a photo-like 3D scene in the local browser viewer). It goes in wave 37.
+Phase AX has four items from a review of two public design reviews: 379 (open input pins), 380 (input capacitor of a converter), 381 (KiCad 7 text) and 382 (order and pictures of findings). They go in waves 38 and 39.
+
 **23 December 2026, Phase AU, on top of Phase AT.**
 Work on Lee's first private board (item 5) adds items 353 to 370 in waves 35 and 36.
 
@@ -1605,6 +1611,7 @@ kept for the record.
 | 47 | **Settled by Lee, 2026-12-22.** Must placement on a GPU give the same board on each device? | No. A GPU placement can be different on different devices (item 217). The CPU placer stays the default and stays byte-identical. The route of one placement stays byte-identical on all backends. | Floating-point results are different on each vendor. The published gains for placement on a GPU are large. | Lee asks for fixed-point placement kernels. |
 | 48 | **Settled by Lee, 2026-12-22.** Where is the speed of a Metal variant measured? | On Lee's MacBook Pro with the Apple M5 Max (18 CPU cores, 40 GPU cores, 128 GB). Compare a Metal variant with the CPU router on that Mac, in the same interleaved run. Use the PC timing protocol with the macOS equivalents for power and sleep. Do not compare seconds from the Mac with seconds from StudyPC. Decision 24 stays the rule for all other speed. | StudyPC cannot run Metal. | Lee names a different Mac. |
 | 49 | **Settled by Lee, 2026-12-22.** Can the studies of free-angle geometry, pin assignment, a marked draft path and a result set by via count be plan items? | Yes, as studies. Items 238 to 245 measure free-angle geometry. Items 256 to 262 measure pin, gate and pair assignment. Item 279 shows a draft path with marked conflicts. Item 280 offers a result set by via count. Each option stays off by default, and most items have a Kill gate. | Decision 41 holds each of TopoR's gaps until Lee names it. A measurement on our boards lets Lee decide with data. Three research reports of 2026-12-22 found no measured gain for these gaps. | Lee removes any of these items. Item 240 or item 257 shows no usable gain, and the items that depend on it close without code. |
+| 50 | **Settled by Lee, 2026-12-23.** When can item 207 (the search contract) open again? | Only if a changed contract meets four conditions on one base. (1) On the 29 boards, it routes at least the mean of six runs: `main` and the five fixed tie orders of the [record](../bench/sweeps/2026-12-23_item207-straight-loss/README.md). (2) No board, large boards included, has fewer connections than its worst run of these six. (3) It has 0 new DRC violations. (4) It expands no more cells than `main`. Until then, items 214 and 215 and part 2 of item 211 stay closed. | The old bar was one run at 6,745 connections. The tie order alone moves the total from 6,722 to 6,765, so one run is a weak test. The conditions were written after the result of PR #442 was known. | A contract that meets the four conditions (item 372 is the next test). |
 
 Assumptions that differ from the first plan, for Lee to confirm by merging: 11 changes the order
 of phase C; 12 gives up "20 numbered items" as the plan's shape; item 5's tooling and item 10's
@@ -1982,10 +1989,10 @@ item's work can be done on a cloud machine.
 | 323 | Make before and after pictures when a pull request changes a route | CI | workflow, tools/visual_report.py, docs | 321 | open |
 | 324 | Accept a DC terminal that has several pads with one number | CI, PC | dc_cases, thermal_dc, USER_GUIDE, tests |  | open |
 | 325 | Check the zone fills before a DC result | CI, PC | dc_cases, USER_GUIDE, tests |  | open |
-| 326 | Read the cutouts of a KiCad zone | CI, PC | src/kicad_pcb.cpp, src/dru_rules.cpp, tools/kicad_noswig.py, tests |  | in progress |
+| 326 | Read the cutouts of a KiCad zone | CI, PC | src/kicad_pcb.cpp, src/dru_rules.cpp, tools/kicad_noswig.py, tests |  | done 2026-12-23 |
 | 327 | Use the KiCad default for via tenting in the SWIG-free path | CI | tools/kicad_noswig.py, tests | 267 | open |
 | 328 | Place each decoupling capacitor at its supply pin | CI, PC | region_infer, placer, place_route_loop, placement_eval, CLI, tests | 46, 47, 178 | open |
-| 329 | Compare track width, spacing, via ring and edge distance with the fabrication profile | CI | fab_profile_audit, board_audit, CLI, tests | 190 | open |
+| 329 | Compare track width, spacing, via ring and edge distance with the fabrication profile | CI | fab_profile_audit, board_audit, CLI, tests | 190 | done 2026-12-23 |
 | 330 | Correct the JLCPCB profile values and use the profile that the report names | CI | copperhead_parity, fab_profile_audit, CLI, audit_report, tests | 190 | done 2026-12-23 |
 | 331 | Select the fabrication limits from copper weight, mask color and margin level | CI | fab_profile_audit, dru_rules, kicad_pcb, CLI, tests | 263, 329, 330 | open |
 | 332 | Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option | CI, PC | placer, place_route_loop, dru_rules, kicad_pcb, channel_arrays, thermal_placement, CLI, tests | 46, 299 | open |
@@ -2027,6 +2034,18 @@ item's work can be done on a cloud machine.
 | 368 | Obey the trunk width, breakout length and leg limits of a pair | CI, PC | diff_pair_router, routing_plan, tests | 363 | open |
 | 369 | Write checkpoints for a native plan | CI | cli, native_plan, routing_plan, tests | 86, 364 | open |
 | 370 | Route from the board file without a DSN | CI, PC | kicad_pcb, board_input, CLI, tests | 353, 364 | open |
+| 371 | Give the SWIG-free DSN the pad corners of KiCad | CI, PC | tools/kicad_noswig.py, bench sweeps, tests | 326 | open |
+| 372 | Test a lower bound that does not stop at 4,096 cells in the search contract | CI, PC | src/search_contract.hpp, router search, bench/sweeps, tests | 207 | open |
+| 373 | Let each confirmed fabrication limit change the verdict, and correct three audit defects | CI | fab_profile_audit, audit_report, tests | 329, 330 | open |
+| 374 | Read the KiCad custom rules as KiCad 10 reads them | CI | dru_rules, kicad_pcb, place_route_loop, audit_report, kicad_rule_support, tests | 332, 351 | open |
+| 375 | Read a net that has only a name in the board fact tool | CI | tools/board_fact_verify.py, tests |  | open |
+| 376 | Use one list of supply and ground net names for the placer and the decoupling audit | CI | region_infer, teardrops, decoupling_placement, tests | 328 | open |
+| 377 | Read round corners, polygon arcs and curves in each outline reader | CI | board_audit, placement_io, finding_witness, teardrops, length_match, diff_pair_router, diff_pair_tuner, tools/kicad_noswig.py, other Python tools, tests | 329 | open |
+| 378 | Show the finished board as a photo-like 3D scene in the local browser viewer | PC, CI | live_view, live_view_3d, cli, kicad_pcb, tests, docs | 85 | open |
+| 379 | Report an input pin that has no connection | CI | board_audit, finding_witness, audit_report, tools/review_record.py, tests | 170, 277 | open |
+| 380 | Report a switching converter whose input capacitor is far or has the wrong type | CI | commutation_loop, region_infer, decoupling_review, audit_report, tests | 196 | open |
+| 381 | Read a KiCad 7 board that has unlocked text | CI | kicad_pcb, Python board readers, tests |  | open |
+| 382 | Show the findings that can stop the circuit first, with one picture for each | CI | audit_report, finding_witness, tools/review_record.py, tests | 379, 380 | open |
 
 
 ### Order of work
@@ -2062,7 +2081,7 @@ than a wave has items, take them in the order the wave lists them.
 | 13 | Phase AA, assembly checks | | Items 199 to 201. |
 | 14 | Moved into wave 16 on 22 December 2026 | | Item 202 now also follows items 206 to 210. |
 | 15 | Phase AB, circuit protection and bypass capacitors | 203, 204, 205 | |
-| 16 | Phase AC, GPU for each vendor | 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 202 | |
+| 16 | Phase AC, GPU for each vendor | 206, 207, 208, 209, 210, 211, 212, 213, 214, 215, 216, 217, 202, 372 | |
 | 17 | Phase AD, merge queue and release | 218, 219, 220, 221, 222, 223, 224, 225, 226 | |
 | 18 | Phase AE, open boards | 227, 228, 229, 230, 231, 232, 233, 234, 235, 236, 237 | |
 | 19 | Phase AL, speed and scale | 290, 291, 292, 293, 294, 295, 296, 297, 298 | |
@@ -2077,12 +2096,15 @@ than a wave has items, take them in the order the wave lists them.
 | 28 | Phase AO, Copperweft | 318, 319, 320 | |
 | 29 | Phase AP, board comparison | 321, 322, 323 | |
 | 30 | Phase AQ, inputs of the DC load check | 324, 325 | |
-| 31 | Phase AR, KiCad zone cutouts and default via tenting | 326, 327 | |
-| 32 | Phase AS, decoupling capacitors at the supply pin | 328 | |
-| 33 | Phase AT, checks and placement rules from design advice | 329, 330, 332, 334, 335, 337, 338, 340, 341, 342, 344, 346, 349, 351, 352 | |
+| 31 | Phase AR, KiCad zone cutouts and default via tenting | 326, 327, 371, 375 | |
+| 32 | Phase AS, decoupling capacitors at the supply pin | 328, 376 | |
+| 33 | Phase AT, checks and placement rules from design advice | 329, 330, 332, 334, 335, 337, 338, 340, 341, 342, 344, 346, 349, 351, 352, 373, 374, 377 | |
 | 34 | Phase AT, items that need the first group | 331, 333, 336, 339, 343, 345, 347, 348, 350 | |
 | 35 | Phase AU, native input and search on large boards | 353, 354, 355, 356, 357, 358, 359, 360, 361, 362 | |
 | 36 | Phase AU, items that need the first group | 363, 364, 365, 366, 367, 368, 369, 370 | |
+| 37 | Phase AW, the local browser viewer | 378 | |
+| 38 | Phase AX, faults that a design review finds | 379, 380, 381 | |
+| 39 | Phase AX, items that need the first group | 382 | |
 | beside | item 7, in a session of its own | 7 | The plugin is merged and checked against a PCB editor with no screen. The check in KiCad's window on the PC remains (move a part and "Re-route selected parts": under 10 s, one undo). The steps are in the item's section. |
 
 
@@ -2194,6 +2216,8 @@ than a wave has items, take them in the order the wave lists them.
     - **217** Placement on a GPU with a result for each device (follows 210).
     <!-- 202 -->
     - **202** Apple Metal, NVIDIA CUDA and Intel GPU backends for surviving scoped-GPU kernels (follows 83, 84, 206, 207, 208, 209, 210).
+    <!-- 372 -->
+    - **372** Test a lower bound that does not stop at 4,096 cells in the search contract (follows 207).
 
 17. **Wave 17.** Phase AD, merge queue and release.
     <!-- 218 -->
@@ -2423,17 +2447,21 @@ than a wave has items, take them in the order the wave lists them.
 
 31. **Wave 31.** Phase AR, KiCad zone cutouts and default via tenting.
     <!-- 326 -->
-    - **326** Read the cutouts of a KiCad zone (in progress).
     <!-- 327 -->
     - **327** Use the KiCad default for via tenting in the SWIG-free path (follows 267).
+    <!-- 371 -->
+    - **371** Give the SWIG-free DSN the pad corners of KiCad (follows 326).
+    <!-- 375 -->
+    - **375** Read a net that has only a name in the board fact tool.
 
 32. **Wave 32.** Phase AS, decoupling capacitors at the supply pin.
     <!-- 328 -->
     - **328** Place each decoupling capacitor at its supply pin.
+    <!-- 376 -->
+    - **376** Use one list of supply and ground net names for the placer and the decoupling audit (follows 328).
 
 33. **Wave 33.** Phase AT, checks and placement rules from design advice.
     <!-- 329 -->
-    - **329** Compare track width, spacing, via ring and edge distance with the fabrication profile.
     <!-- 330 -->
     <!-- 332 -->
     - **332** Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option (follows 299).
@@ -2460,6 +2488,12 @@ than a wave has items, take them in the order the wave lists them.
     - **351** List the KiCad custom rules that a native job did not apply.
     <!-- 352 -->
     - **352** Place a board where parts share a reference or have none.
+    <!-- 373 -->
+    - **373** Let each confirmed fabrication limit change the verdict, and correct three audit defects (follows 329, 330).
+    <!-- 374 -->
+    - **374** Read the KiCad custom rules as KiCad 10 reads them (follows 332, 351).
+    <!-- 377 -->
+    - **377** Read round corners, polygon arcs and curves in each outline reader (follows 329).
 
 34. **Wave 34.** Phase AT, items that need the first group.
     <!-- 331 -->
@@ -2519,6 +2553,22 @@ than a wave has items, take them in the order the wave lists them.
     - **369** Write checkpoints for a native plan (follows 364).
     <!-- 370 -->
     - **370** Route from the board file without a DSN (follows 353, 364).
+
+37. **Wave 37.** Phase AW, the local browser viewer.
+    <!-- 378 -->
+    - **378** Show the finished board as a photo-like 3D scene in the local browser viewer.
+
+38. **Wave 38.** Phase AX, faults that a design review finds.
+    <!-- 379 -->
+    - **379** Report an input pin that has no connection (follows 277).
+    <!-- 380 -->
+    - **380** Report a switching converter whose input capacitor is far or has the wrong type.
+    <!-- 381 -->
+    - **381** Read a KiCad 7 board that has unlocked text.
+
+39. **Wave 39.** Phase AX, items that need the first group.
+    <!-- 382 -->
+    - **382** Show the findings that can stop the circuit first, with one picture for each (follows 379, 380).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
@@ -2892,11 +2942,9 @@ flowchart LR
     %% 318
     i318["318 Detect a copper bridge between two separate N/C pads"]
     %% 326
-    i326["326 Read the cutouts of a KiCad zone (in progress)"]
     %% 327
     i327["327 Use the KiCad default for via tenting in the SWIG-free path"]
     %% 329
-    i329["329 Compare track width, spacing, via ring and edge distance with the fabrication profile"]
     %% 330
     %% 331
     i331["331 Select the fabrication limits from copper weight, mask color and margin level"]
@@ -2968,10 +3016,34 @@ flowchart LR
     %% 111
     %% 118
     %% 131
+    %% 372
+    i372["372 Test a lower bound that does not stop at 4,096 cells in the search contract"]
     %% 231
     %% 299
     %% 270
     %% 277
+    %% 371
+    i371["371 Give the SWIG-free DSN the pad corners of KiCad"]
+    %% 375
+    i375["375 Read a net that has only a name in the board fact tool"]
+    %% 376
+    i376["376 Use one list of supply and ground net names for the placer and the decoupling audit"]
+    %% 373
+    i373["373 Let each confirmed fabrication limit change the verdict, and correct three audit defects"]
+    %% 374
+    i374["374 Read the KiCad custom rules as KiCad 10 reads them"]
+    %% 377
+    i377["377 Read round corners, polygon arcs and curves in each outline reader"]
+    %% 378
+    i378["378 Show the finished board as a photo-like 3D scene in the local browser viewer"]
+    %% 379
+    i379["379 Report an input pin that has no connection"]
+    %% 380
+    i380["380 Report a switching converter whose input capacitor is far or has the wrong type"]
+    %% 381
+    i381["381 Read a KiCad 7 board that has unlocked text"]
+    %% 382
+    i382["382 Show the findings that can stop the circuit first, with one picture for each"]
     %% 7
     i7["7 Plugin on the IPC API, with incremental modes (in progress)"]
   end
@@ -3150,7 +3222,6 @@ flowchart LR
   %% 331 follows 263
   i263 --> i331
   %% 331 follows 329
-  i329 --> i331
   %% 331 follows 330
   %% 332 follows 299
   %% 333 follows 263
@@ -3205,6 +3276,22 @@ flowchart LR
   %% 370 follows 353
   %% 370 follows 364
   i364 --> i370
+  %% 371 follows 326
+  %% 372 follows 207
+  %% 373 follows 329
+  %% 373 follows 330
+  %% 374 follows 332
+  i332 --> i374
+  %% 374 follows 351
+  i351 --> i374
+  %% 376 follows 328
+  i328 --> i376
+  %% 377 follows 329
+  %% 379 follows 277
+  %% 382 follows 379
+  i379 --> i382
+  %% 382 follows 380
+  i380 --> i382
 ```
 
 <!-- plan_graph: end graph -->
@@ -13430,11 +13517,14 @@ No board has a new DRC violation. Each rule gave the same session at `1t == 4t =
 The default search does not change. `--search-contract index|straight` stays as an option for tests.
 Items 214 and 215 and part 2 of item 211 are closed too. Part 1 of item 211 can start.
 Speed was not measured. New baselines are not necessary.
-Open the item again if a changed contract routes 6,745 connections or more on the 29 boards.
+Open the item again only if a changed contract meets the four conditions of decision 50 (23 December 2026). Before, the bar was 6,745 connections on the 29 boards.
 
 **Later result, 23 December 2026.** [PR #442](https://github.com/lfarrand/hyperroute/pull/442) charges a path by its length ([record](../bench/sweeps/2026-12-23_item207-straight-loss/README.md)).
 `straight` then routes 6,788 connections with no new DRC violation, but it expands 2.1 times the cells of `main`.
-It loses 1 connection on `lpddr4-test-board`. The status and the bar of this item do not change. Lee decides if the item opens again.
+It loses 1 connection on `lpddr4-test-board`. The status of this item does not change.
+
+**Decision, 23 December 2026.** Lee set a new bar (decision 50). `straight` with this charge meets the first three conditions on the 29 boards, but not the fourth.
+On the two large boards of the record, it meets the second condition against four runs, and the third condition was not examined. Item 372 tests a method to decrease the search work.
 
 **Why.** Lee approved this test on 22 December 2026 (decision 46).
 Exact A* gives its path by the order of its heap. A GPU cannot keep that order.
@@ -13578,7 +13668,7 @@ Read the flags of the Apple M5 Max and of the RX 9070 XT on actual hardware.
 
 **Part 2 is closed.** It closed at its stop rule on 23 December 2026, because item 207 is closed ([record of item 207](../bench/sweeps/2026-12-23_item207-search-contract/README.md), [PR #430](https://github.com/lfarrand/hyperroute/pull/430)).
 Part 1 stays open and can start now. It does not need the contract.
-Open part 2 again if a changed contract routes 6,745 connections or more on the 29 boards.
+Open part 2 again only if a changed contract meets the four conditions of decision 50 (23 December 2026). Before, the bar was 6,745 connections on the 29 boards.
 
 **Why.** The `explain` phase took 277.8 s of 631.0 s on the controller board of item 5.
 It made 1,099 searches in sequence. The board does not change in this phase, and the output goes to the report.
@@ -13652,7 +13742,7 @@ The host is StudyPC for HIP and the MacBook Pro M5 Max for Metal (decision 48).
 **Result.** Closed at its stop rule on 23 December 2026, because item 207 is closed ([record of item 207](../bench/sweeps/2026-12-23_item207-search-contract/README.md), [PR #430](https://github.com/lfarrand/hyperroute/pull/430)).
 KiCad 10.0.9 counted 6,711 (`index`) and 6,734 (`straight`) of 7,523 connections with the contract, against 6,745 on `main`.
 The kernel needs the tie rule of the contract. No kernel was written and nothing was measured for this item.
-Open this item again if a changed contract routes 6,745 connections or more on the 29 boards.
+Open this item again only if a changed contract meets the four conditions of decision 50 (23 December 2026). Before, the bar was 6,745 connections on the 29 boards.
 
 **Why.** One worker sets the time of most negotiation phases in the census. One long search is a possible cause.
 A published A* with cost buckets from the two ends is 8.56 times faster than one CPU thread (geometric mean, from the report, not checked).
@@ -13681,7 +13771,7 @@ A record from the MacBook Pro M5 Max gives the same for the Metal variant (decis
 **Result.** Closed by the stop rule of item 207 on 23 December 2026 ([record of item 207](../bench/sweeps/2026-12-23_item207-search-contract/README.md), [PR #430](https://github.com/lfarrand/hyperroute/pull/430)).
 KiCad 10.0.9 counted 6,711 (`index`) and 6,734 (`straight`) of 7,523 connections with the contract, against 6,745 on `main`.
 The pattern paths need the tie rule of the contract. No pattern code was written and nothing was measured for this item.
-Open this item again if a changed contract routes 6,745 connections or more on the 29 boards.
+Open this item again only if a changed contract meets the four conditions of decision 50 (23 December 2026). Before, the bar was 6,745 connections on the 29 boards.
 
 **Why.** Pass 1 routes each net on a board without other routes. Most connections need a simple path.
 Pass 1 was 14.2% of the `polarfire-som` census run and 1.5% of the `lpddr4-test-board` run. Thus the gain has a low limit.
@@ -15994,19 +16084,21 @@ Two gaps in the KiCad board readers came out of the reviews of item 277 ([#410](
 
 ### 326. Read the cutouts of a KiCad zone
 
-**Status:** in progress
+**Status:** done 2026-12-23
 
 **Why.** A KiCad zone can have more than one `(polygon ...)`. The first one is the outline, and the others are cutouts. Three readers kept only the first one: `read_kicad_pcb()`, `extract_zone_polygon_um()` and the zone reader in `tools/kicad_noswig.py`. The rule areas of footprints had two more readers with the same gap, in `src/placement_io.cpp` and `src/teardrops.cpp`. On `glasgow_revC`, one rule area is a ring that is 1.7 mm wide. The audit used its full rectangle, and reported 2,202 false violations (1,923 tracks and 279 vias) and the verdict `drc-failed`. KiCad 10.0.9 finds 0 new violations. It is the only board with a zone cutout in `bench/corpus` and `tests/fixtures` (checked on 23 December 2026). On the SWIG-free path, the false keepout also blocked the two outer layers: the router connected 102 of 879 connections, and 813 with the DSN from `pcbnew` (measured by the agent of item 223, [#429](https://github.com/lfarrand/hyperroute/pull/429)).
 
-**Do.** First, write zones with cutouts in KiCad 10.0.9 and find how KiCad stores and uses them: a cutout, two cutouts, an outline in a cutout, and a zone with two separate outlines. Then keep all the polygons in the three readers. Use them in each audit, in the routing keepouts, in the placement checks and in the zone export. Keep the cutouts when the program writes the board again. Make sure that the DSN of the SWIG-free path is the same as the DSN of KiCad for these boards.
+**Do.** First, write zones with cutouts in KiCad 10.0.9 and find how KiCad stores and uses them: a cutout, two cutouts, an outline in a cutout, and a zone with two separate outlines. Then keep all the polygons in the three readers. Use them in each audit, in the routing keepouts, in the placement checks and in the zone export. Keep the cutouts when the program writes the board again. Write each cutout to the DSN of the SWIG-free path.
 
 **What KiCad 10.0.9 does (23 December 2026).** The first polygon that has points is the outline. Each later polygon is a cutout, in the DRC and after a reload. KiCad saves only one outline. A zone with an outline in a cutout loses the inner outline when KiCad saves it: its filled area goes from 563.969 to 499.985 mm². A zone with two separate outlines loses the second one: 719.969 to 359.985 mm². A cutout with fewer than three points has no effect. If the cutouts of a file overlap, cross or nest, the DRC of KiCad and its zone fill do not agree. The program follows the DRC. KiCad does not write such a file.
 
-**Tests.** Compare with KiCad DRC: a track in a cutout is legal, and a track in the ring is not. Do this for tracks, vias, pads, footprints and copper pours. `glasgow_revC` must have no false keepout violation. On the SWIG-free path, it must route as many connections as with the DSN from `pcbnew`. The sessions of boards without a cutout must stay byte-identical.
+**Tests.** Compare with KiCad DRC: a track in a cutout is legal, and a track in the ring is not. Do this for tracks, vias, pads, footprints and copper pours. `glasgow_revC` must have no false keepout violation. The sessions of boards without a cutout must stay byte-identical.
 
-**Done when.** The three readers agree with KiCad 10.0.9 on the test boards, the verdict of `glasgow_revC` has no false violation, and the two export paths route the same number of its connections.
+**Done when.** The three readers agree with KiCad 10.0.9 on the test boards, and the verdict of `glasgow_revC` has no false violation.
 
-**Result (23 December 2026).** The first two parts of "Done when" are complete. The third part is not. All readers agree with KiCad 10.0.9 on the test boards, for tracks, vias, pads, footprints and pours. The audit of the routed `glasgow_revC` goes from 2,202 violations to 0. The SWIG-free path connects 807 of 879 connections (102 before), and the path with `pcbnew` connects 813. The cutouts do not cause this difference of 6: with KiCad's pad shapes in the SWIG-free DSN, the router makes the same searches and also connects 813. The two exporters use different polygons for the round corners of pads. The largest difference of a pad edge is 2.7 µm. A correction changes the sessions of boards without a cutout, which this item does not permit. It needs its own item or a different "Done when" text.
+**Scope, decided by Lee on 23 December 2026.** Before, this item also required an equal DSN from the two export paths, and an equal number of routed connections. The cutouts do not cause the difference that stays. Item 371 owns these two parts, because a correction changes the routes of boards without a cutout.
+
+**Result (23 December 2026).** All readers agree with KiCad 10.0.9 on the test boards, for tracks, vias, pads, footprints and pours. The audit of the routed `glasgow_revC` goes from 2,202 violations to 0. The SWIG-free path connects 807 of 879 connections (102 before), and the path with `pcbnew` connects 813. The cutouts do not cause this difference of 6: with KiCad's pad shapes in the SWIG-free DSN, the router makes the same searches and also connects 813. The two exporters use different polygons for the round corners of pads. The largest difference of a pad edge is 2.7 µm. A correction changes the sessions of boards without a cutout, which this item does not permit. Item 371 owns it.
 
 ### 327. Use the KiCad default for via tenting in the SWIG-free path
 
@@ -16071,7 +16163,7 @@ No item changes a default route or placement until its own test supports the cha
 
 ### 329. Compare track width, spacing, via ring and edge distance with the fabrication profile
 
-**Status:** open
+**Status:** done 2026-12-23
 
 **Why.** The fabrication audit of a `.kicad_pcb` file reports a track limit and a spacing limit, but it never uses them.
 `audit_board_fab_profile()` (`src/fab_profile_audit.cpp:1427`) reads neither `min_track_width_um` nor `min_copper_spacing_um`. Only the Gerber path reads them (`:1890`, `:2158`).
@@ -16089,6 +16181,19 @@ A Gerber export of the same board gives the same width result and spacing result
 **Done when.** The test board gives four findings and no clean verdict. The counts for the 29 boards are filed. The default routes do not change.
 
 **Kill criterion.** If the spacing check adds more than 10% to the audit time on `video`, give the spacing check its own option and keep the other three.
+
+**Result (2026-12-23).** `src/fab_board_limits.cpp` compares each track and arc width, the copper spacing, the via ring and the copper to edge distance with the profile.
+It uses the exact pad shapes of the board verifier. The new codes are `below_min_track_width`, `below_min_via_annular_ring` and `copper_to_board_edge`. Spacing uses `copper_spacing_violation`, the same code as the Gerber check.
+The test board gives four findings and the verdict `drc-failed`: without a project file, with matching rules and with loose rules. A Gerber file of a test board gives the same width and spacing.
+A finding changes the verdict only with `--fab-profile`. Without the option, the profile is only a reference.
+The report lists each limit that the audit did not check. The V-cut limit is always in this list, because a board file does not identify V-cut edges.
+On the [29 boards](../bench/sweeps/2026-12-23_item329-fab-limits/README.md), 9 boards have findings: 158 for width, 38 for spacing, 0 for the via ring and 7 for the edge.
+KiCad 10.0.9 with the same limits gives 158, 55, 0 and 9. Copper drawings and one pad on `StickHub` cause the differences.
+An early count had 34 for spacing and 8 boards, because the audit used two pads without a number as one pad. The 4 new findings are on `watchy`, and KiCad reports the same 4.
+The edge check uses the corner radius of a rectangle and the arcs of a polygon. The report lists the edge limit if an `Edge.Cuts` contour has a free end or a branch, or if the audit cannot read a shape. No board of the 29 has such a contour or shape.
+The spacing check adds 0.15 s to an audit of 39.6 s on `video`, or about 0.4%. It needs no separate option.
+The ring check for component holes now uses the shape, rotation and offset of the hole. This removes the six false findings on oval holes that item 330 recorded.
+JLCPCB gives no ring limit for 1 copper layer, and a minimum drill of 0.3 mm. On such a board, the audit makes no ring finding and lists the ring and drill limits as not checked.
 
 ### 330. Correct the JLCPCB profile values and use the profile that the report names
 
@@ -16890,6 +16995,322 @@ A plan cannot limit where the narrow part is permitted.
 **Tests.** The 29 boards, a board without an outline and a board with custom pads.
 
 **Done when.** A job with only `--pcb-in` gives the routed count of the DSN job on the 29 boards, with zero new DRC violations.
+
+### Phase AV (2026-12-23). Follow-ups of items 207, 326, 328, 329 and 351 (items 371 to 377)
+
+Lee approved these items on 23 December 2026. Items 371 and 375 are in wave 31, item 372 in wave 16, item 376 in wave 32, and items 373, 374 and 377 in wave 33.
+
+### 371. Give the SWIG-free DSN the pad corners of KiCad
+
+**Status:** open
+
+**Why.** On `glasgow_revC`, the router connects 813 of 879 connections with the DSN from `pcbnew`, and 807 with the DSN of the SWIG-free path (item 326, [PR #443](https://github.com/lfarrand/hyperroute/pull/443)).
+The two exporters use different polygons for the round corners of pads. The largest difference of a pad edge is 2.7 µm.
+With the placement and the pad library of KiCad in the SWIG-free DSN, the router makes the same searches and also connects 813.
+The SWIG-free DSN has two more differences. It has no `smd_smd` clearance, and it divides the round mask openings into 462 keepouts, against 37 in the DSN of KiCad. These two did not change the result on this board.
+
+**Do.**
+- Find the rule that KiCad 10.0.9 uses for the polygon of a round corner, a circle and an oval: the number of points, their first angle, and whether the points are on the curve or outside it.
+- Use the same rule in `tools/kicad_noswig.py`. Do not copy KiCad code.
+- Write the `smd_smd` clearance, and write each mask opening as KiCad does.
+- Write a tool or a test that compares the two DSN files by their geometry, not only by their bytes.
+
+**Tests.** Compare the pads of the two DSN files for each shape, with rotation, offset and chamfered corners. Compare the complete DSN files on the 29 boards.
+Route the 29 boards with the SWIG-free DSN before and after the change. Record the connections, the KiCad 10.0.9 DRC result and the sessions that change.
+
+**Done when.** The two DSN files have the same pads, clearances and keepouts on the 29 boards, or the record names each difference and its reason. The two paths connect the same number of connections on `glasgow_revC`.
+No board has a new DRC violation. Routes can change with this item, so Lee accepts the record before a new baseline is written.
+
+### 372. Test a lower bound that does not stop at 4,096 cells in the search contract
+
+**Status:** open
+
+**Why.** With the charge of [PR #442](https://github.com/lfarrand/hyperroute/pull/442), `--search-contract straight` meets the first three conditions of decision 50 on the 29 boards. It expands 2.1 times the cells of `main`, so it does not meet the fourth.
+The lower bound of the contract stops at 4,096 cells (`kMaxBoundCells` in `src/search_contract.hpp`), because the backward distances are floats. One shared cell can cost 1,000 cells in the second chance.
+Thus the bound guides a search little when the path crosses some shared cells. It is not known how much of the search work this causes.
+
+**Do.**
+- First, measure the part of the expanded cells that comes from searches with a distance above 4,096 cells. Count the cells that a search expands, not the charge of the contract.
+- If this part is large, keep the backward distances as integers, or use a different exact form. Then remove the stop. The bound must stay consistent.
+- Do not change the tie rule, the charge or the limits on cost. They can change the routes.
+
+**Tests.** Each consistent bound gives the same path. Require sessions that are byte-identical to those of `straight` on `main`, on the 29 boards, at 1, 4 and 16 threads and with the reversed heap.
+Test distances near 4,096 cells, near the largest cell price and near the 32-bit limit.
+
+**Kill.** Stop if searches above 4,096 cells expand less than half of the cells that the contract expands more than `main`. The change then cannot meet the fourth condition alone.
+
+**Done when.** A record gives the cells of `main` and of the contract on the 29 boards and on `lpddr4-test-board` and `polarfire-som`, and compares the result with the four conditions. Lee then decides if item 207 opens again.
+
+### 373. Let each confirmed fabrication limit change the verdict, and correct three audit defects
+
+**Status:** open
+
+**Why.** The agent of item 329 ([PR #444](https://github.com/lfarrand/hyperroute/pull/444)) found four defects in the fabrication audit and did not correct them.
+1. With `--fab-profile`, only the findings for track width, copper spacing, via ring and edge distance change the verdict (`FabProfileAuditReport::board_limit_failures()`). A finding for via drill, via pad, the ring of a component hole or a hole clearance does not.
+   Thus the audit can give `complete-clean` for a board that the selected fabricator cannot make.
+2. A `via_to_via` finding gives its two vias in the order of the file. The report changes when only the order of the file changes.
+3. The Gerber erosion check examines an island only if it breaks into two or more parts. An isolated track that disappears completely can be missed. This is from reading the code only.
+4. The checks from hole to copper use the bounding rectangle of a rounded or custom pad. This can give a false finding. This is from reading the code only.
+
+**Do.**
+- Write a test that fails for each defect. If defect 3 or 4 does not occur, record that and make no change for it.
+- Let each limit with a source change the verdict with `--fab-profile`. A limit that the profile does not confirm, such as the ring and hole limits of the OSH Park profiles, is listed, but it gives no `drc-failed`.
+- Without `--fab-profile`, keep the present verdict and exit code.
+- Sort the two holes of each finding by position. Use the exact pad shape of the board verifier for the distance from a hole to copper.
+- Decide the edge rule for pads of the type `connect`. KiCad 10.0.9 does not check them against the board edge, but HyperRoute reports pad `JP1-1` of `StickHub`, which is 0.135 mm from the edge and is a solder jumper, not an edge connector.
+
+**Tests.** One board for each limit, at the limit and below it, with and without `--fab-profile`. One board with its vias in two file orders. A Gerber file with one isolated thin track. Rounded, oval, rotated and custom pads near a hole.
+Record the verdict of the 29 boards before and after the change. Explain each changed verdict.
+
+**Done when.** Each confirmed limit of the selected profile changes the verdict, and each of the four defects has a correction or a record that it does not occur. Default routes stay byte-identical.
+
+### 374. Read the KiCad custom rules as KiCad 10 reads them
+
+**Status:** open
+
+**Why.** The agent of item 351 ([PR #445](https://github.com/lfarrand/hyperroute/pull/445)) compared the readers of the `.kicad_dru` file with KiCad 10.0.9. It found these differences and did not correct them. Item 351 only reports them.
+
+A rule has no effect, or stops a job:
+1. The router of the placement loop and of `--cross-format-report` does not read the custom rules.
+2. Routing with `--pcb-in` stops on the types `assertion` and `zone_connection`, and on a condition with `fromTo()`.
+3. `disallow buried_via` alone has no effect in routing. `disallow blind_via` also stops buried vias.
+4. A condition such as `L == 'F.Cu'` is accepted, but the rule never applies. The rule engine has no field for the layer of the check. The user guide names this gap (item 353).
+5. `assign_component_class` in the rule file is ignored.
+6. `min_resolved_spokes` is read, but no stage uses it.
+
+A rule has a different effect:
+
+7. The board audit uses a `disallow` rule for blind, buried or micro vias on each via, through vias included.
+8. `clearance` with `opt` and without `min` uses `opt` as the clearance.
+9. The engine reads `via_drill`, which KiCad 10 does not have, and does not use `hole_size`.
+10. The search distance limits the rules for holes of vias, so a larger rule can be missed.
+
+The reader accepts what KiCad refuses, or gives no message:
+
+11. The layer names `all`, `outer_layers`, `inner_layers` and `f.cu` have an effect. KiCad 10 refuses them.
+12. An empty `(layer)` clause applies to all layers. KiCad gives an error.
+13. KiCad refuses the complete rule file if one rule has an unknown layer or type. HyperRoute applies the other rules.
+14. A `.kicad_pro` file that exists and cannot be read is treated as absent.
+15. A condition with `A.Footprint` has an effect. KiCad 10 does not have this property.
+16. A layer name that the board gives to a copper layer, such as `GND` for `In1.Cu`, has no effect in a `layer` clause. KiCad applies such a rule. A board name also replaces the name that KiCad shows. Examine the same names in a condition with `A.Layer` (item 351).
+
+**Do.**
+- First, repeat each difference with a small board and KiCad 10.0.9. Keep each one as a test. If a difference does not occur, record that and make no change for it.
+- Correct group 1 first, then group 2, then group 3. Make one commit for each correction, so that each one can be examined alone.
+- If a correction is not possible in the router, stop the job or give the warning of item 351. Do not apply a part of a rule without a message.
+- For point 13, apply the other rules, as today, and give the warning. Do not refuse the file.
+- Change the table of item 351 (`src/kicad_rule_support.cpp`) in the same commit as the behavior.
+
+**Tests.** For each point, one board that obeys the rule and one that does not. Compare the findings with `kicad-cli pcb drc`. Boards with 2 and 4 copper layers, and with through, blind, buried and micro vias.
+A rule file that has only correct rules of the present types gives the same result as before.
+
+**Done when.** Each of the 16 points has a correction, a stop with a clear message, or a record that it does not occur. The table of item 351 agrees with the behavior of each stage.
+Boards without a `.kicad_dru` file are byte-identical to `main`. The record lists each benchmark board with a rule file whose route or verdict changes, and the reason.
+
+### 375. Read a net that has only a name in the board fact tool
+
+**Status:** open
+
+**Why.** KiCad 10 writes the net of a pad, a track, a via and a zone as `(net "GND")`. Older files have a number and a name, `(net 1 "GND")`.
+`tools/board_fact_verify.py` reads the name after the number, or looks for the number in the net table of the file. A file with only names has neither. Its pads, tracks and vias, and each zone without `net_name`, thus have no net in the facts.
+The connection checks of the tool then have no result for these items.
+The coordinator confirmed this in the source on 23 December 2026.
+
+**Do.**
+- Read both forms with one function for pads, tracks, vias and zones. Compare it with the reader in `src/kicad_pcb.cpp` and in `tools/kicad_noswig.py`, and use the same rules.
+- Examine each other Python tool that reads a net from a board file. Correct the same defect, and list the tools in the record.
+- Do not accept an unknown form without a message. A net without a name and a pad without a net are different cases.
+
+**Tests.** One board in the two forms gives the same facts, apart from the net numbers. Pads, tracks, vias and zones, an empty name, a name that contains only digits, a quoted name with spaces, and a file with the two forms.
+An open connection on a KiCad 10 board must give a finding.
+
+**Done when.** The facts of a board are the same before and after KiCad 10.0.9 saves it. The facts of the files in the old form are byte-identical to `main`. The record names each public board whose verdict changes.
+
+### 376. Use one list of supply and ground net names for the placer and the decoupling audit
+
+**Status:** open
+
+**Why.** The placer and the decoupling audit each have a list of supply names, and the lists are different.
+The audit (`src/teardrops.cpp`) accepts `VREF`, `VUSB` and `VAA`. The placer (`src/region_infer.cpp`) does not.
+The placer accepts `VCORE`, `VLED`, `VPWR` and `VREG`. The audit does not. No list has `VBIAS`.
+Thus the audit can report a capacitor that `--place-decoupling` (item 328) does not move, and the placer can move a capacitor that the audit does not examine. The two parts also use different tests for an IC.
+
+**Do.**
+- Make one function for the net names and one for the ICs. Use them in the region inference, in `--place-decoupling` and in the decoupling audit.
+- Keep the reason for each difference. For example, the region inference treats `VREF` as an analog signal, because it is not a supply rail. It can still need a capacitor near its pin. Use two answers, "supply rail" and "needs a decoupling capacitor", if one answer is not sufficient.
+- Accept a name in a hierarchical sheet, such as `/PSU/VCORE`. Do not accept `VREF_SEL` or `VBUS_DET`, which are signals.
+- `src/bus_guidance.cpp`, `src/power_planes.cpp` and `src/channel_arrays.cpp` have their own lists. Record the differences, but do not change these files: their lists can change routes.
+
+**Tests.** A table of names with the expected answer, for each function. A capacitor on `VREF`, `VUSB`, `VAA`, `VCORE` and `VBIAS`: the placer and the audit must select the same capacitors and the same ICs.
+
+**Done when.** On the 29 boards, the audit and `--place-decoupling` examine the same pairs of capacitor and IC, or the record gives the reason for each different pair.
+The record gives the pairs that are new and the pairs that are gone. Default routes stay byte-identical. If the placement without an option changes on a board, the record gives its connections before and after, and Lee decides.
+
+### 377. Read round corners, polygon arcs and curves in each outline reader
+
+**Status:** open
+
+**Why.** KiCad 10 writes a rectangle with round corners as `gr_rect` or `fp_rect` with a `radius`. Item 329 ([PR #444](https://github.com/lfarrand/hyperroute/pull/444)) corrected the reader of the board audit. Its agent found ten other readers that ignore the radius. Some of them also skip or ignore the arcs of a polygon, and all of them skip a Bezier curve.
+The coordinator tested the DSN export of `tools/kicad_noswig.py` on `main` on 23 December 2026. A 20 mm board with a corner radius of 5 mm gets a boundary with four sharp corners. The export of KiCad 10.0.9 has round corners.
+Thus the router can put copper outside the board, and the placer can put a part there. None of the 45 benchmark boards that the coordinator read has such an outline, so no benchmark shows the fault.
+
+| Reader | Radius | Polygon arcs | Curves |
+| --- | --- | --- | --- |
+| `src/placement_io.cpp`, `tools/kicad_noswig.py`, `tools/visual_report.py` | ignored | read | skipped |
+| `src/finding_witness.cpp` | ignored | polygon skipped | skipped |
+| `src/teardrops.cpp`, `src/length_match.cpp`, `src/diff_pair_router.cpp`, `src/diff_pair_tuner.cpp`, `tools/placement_eval.py`, `tools/heldout_corpus.py` | ignored | ignored | skipped |
+
+**Do.**
+- Repeat the fault for each reader with a small board first. Only the row of `finding_witness.cpp` and the radius in `kicad_noswig.py` have a test run. The other rows come from reading the code.
+- Use one C++ function and one Python function for the outline shapes: line, arc, circle, rectangle with a radius, polygon with arcs, and Bezier curve. Start from the reader of item 329. Then use them in each reader.
+- Use the rules of KiCad 10.0.9 for the largest radius, for the curve and for the items that are not a board edge, such as text.
+- A polygon that replaces an arc or a curve must have a known largest error. Copper must not become legal outside the true outline because of this error.
+- A shape that a reader cannot use must give a message. It must not disappear.
+
+**Tests.** Each shape as the outline and as a cutout, on the board and in a rotated footprint, for each reader. A radius of 0, a small radius and the largest radius. A curve that goes outside the box of its ends.
+Compare the DSN boundary with the export of KiCad 10.0.9 by geometry. Route a board where the shortest path goes through a cut corner, and place a part near one. KiCad must report no `copper_edge_clearance` violation.
+A finding at a round cutout has its highlight in the HTML report.
+
+**Done when.** Each reader in the table gives the outline of KiCad 10.0.9 within the known error, or gives a clear message. The router, the placer, the teardrops, the length tuner and the pair tools put no copper and no part outside a round outline.
+Boards without these shapes are byte-identical to `main` in routes, placement and reports.
+
+### Phase AW (2026-12-23). The local browser viewer (item 378)
+
+Lee asked for this item on 23 December 2026, after a video of the 3D viewer of a different program. It is in wave 37.
+
+### 378. Show the finished board as a photo-like 3D scene in the local browser viewer
+
+**Status:** open
+
+**Why.** The 3D view of `--live` (item 85) traces rays through a flat board. It shows copper, solder mask, pads, drill holes and cutouts. It has no parts, no silkscreen, no open air around a part and no focus, so a designer cannot judge the finished board.
+Lee gave a video of a viewer with these properties as the goal:
+
+- The parts are on the board, with metal pins, dark packages and reflections.
+- White silkscreen, solder mask that shows the copper below it, gold pads, and brown board edges, also in a cutout.
+- A dark room with a soft light and a cutting mat with a grid below the board.
+- The camera moves freely around the board. The part at the center is sharp, and the near and far parts are not sharp.
+- The picture is a little grainy while the camera moves, and becomes clean when the camera stops.
+- A button writes the picture to a PNG file.
+
+**Facts, 23 December 2026.** The coordinator read the code on `main` and tested KiCad 10.0.9.
+
+- The shader has no triangle meshes. The state of the viewer has no silkscreen and no part shapes.
+- The server stops when the job ends. There is no option that only shows a board.
+- `kicad-cli pcb export glb` writes the board, the copper, the mask, the silkscreen and the parts to one file, and gives each part its reference as a name. It took 15 s for `StickHub` (8 MB, 135,444 triangles) and 40 s for `pic_programmer` (17 MB, 379,207 triangles), with other work on the PC.
+- Two results need care. For `pic_programmer`, the command wrote the file but gave return code 2. For `StickHub`, it did not find 70 part models. The board names `.wrl` files below the old variables `KISYS3DMOD` and `KICAD6_3DMODEL_DIR`, and KiCad 10 installs only `.step` files. To set the variables is not sufficient. A temporary copy of the board with the new folder variable and `.step` names decreased the number to 16. These 16 are models in the folder of the project, which the copy did not have.
+
+**Do.**
+
+1. **Data.** With a KiCad board file, make the scene with the `kicad-cli` of the user, in the background and in a private temporary folder. Correct the old model names in a temporary copy of the board, not in the file of the user. Keep the models of the project folder available. Keep the result for the same board file. Show the list of parts without a model.
+2. **Show a board without a route.** Add an option that opens the viewer for a board file and stays open until the user stops it. After a route with `--live`, the user can also keep the viewer open and see the result in 3D.
+3. **Renderer.** Draw the triangle meshes with WebGL2: a fast picture while the camera moves, and a picture that improves in steps when it stops. Compare two methods on the same boards before the choice: rays through a tree of the triangles in a texture, and normal triangle drawing with shadows and ambient light.
+4. **Look.** Materials for solder mask, bare copper, gold, tin, silkscreen, board edge, plastic and metal. Add purple to the mask colors, and use the mask color of the board file when it has one. Add the room, the light and the mat. The mat can show the name HyperRoute.
+5. **Camera.** Turn, move and zoom without jumps, for the mouse, the touch pad and the keyboard. A click sets the point of focus. The blur has a control and can be off. The views top, bottom and three-quarter stay.
+6. **PNG.** A button writes the present view, with a choice of size, after the picture is clean.
+7. **Use for the design.** Keep the X-ray view, the layer switches and the net highlight. A click on a part shows its reference. Parts can be hidden.
+8. **Failure.** If KiCad, a model or WebGL2 is not there, the page says what is missing and shows the present view. It never shows an invented part as a real part.
+
+**Limits.**
+
+- Write the code from the KiCad and WebGL2 documents. Do not copy code, names, logos or pictures of the program in the video, and do not commit the video.
+- Do not put KiCad part models in the repository. Tests use small synthetic shapes.
+- Add no package and no download from the internet. The page stays one file from the program, and each string stays below the limit of the Microsoft compiler. If this is not possible, stop and ask Lee.
+- The server stays on `127.0.0.1`, with the present checks of the host, the origin and the token. It gives no path of the user's PC to the page.
+- The scene is read-only. Routes, reports and the search are byte-identical with and without the viewer.
+
+**Tests.** The scene data of a synthetic board: outline, cutout, silkscreen, one part on each side, a part without a model, a damaged file and a file above the size limit. A missing `kicad-cli`, a return code that is not 0 and a job that the user stops. No process and no temporary folder stays.
+A browser test opens the page, waits for the clean picture and compares areas of it: a part, the silkscreen, a gold pad, a cutout and the board edge. It also clicks, turns, reloads and writes a PNG. The present `[live_view]` tests stay green.
+Record the time to the first picture, the frame rate and the memory on a small board, `StickHub`, `pic_programmer` and one board with more than 1,000 parts, on the PC and on a computer without a separate graphics card.
+
+**Done when.** One command opens `StickHub` in the browser with its parts, silkscreen, mask, gold pads and cutouts, on the mat and with focus blur. On the PC, the picture has at least 30 frames each second at 1920 x 1080 while the camera moves, and it is clean not more than 3 s after the camera stops.
+The PNG has the same view. Default routes are byte-identical. Lee looks at the viewer next to the video and accepts it.
+
+**Kill criterion.** If no method gives 30 frames each second on the PC for `pic_programmer`, keep the triangle drawing without rays, record the figures, and ask Lee before more work.
+
+### Phase AX (2026-12-23). Faults that a design review finds (items 379 to 382)
+
+Lee asked for a review of two public pictures from [Copperhead](https://x.com/copperheadhq) on 23 December 2026. Each picture shows one fault on an open hardware board that passed the usual checks. Items 379, 380 and 381 are in wave 38. Item 382 is in wave 39.
+
+The coordinator ran HyperRoute (`main` with item 329) and KiCad 10.0.9 on the same boards on 23 December 2026. No file of these boards is in the repository.
+
+| Board | Source | Fault | Result of HyperRoute |
+| --- | --- | --- | --- |
+| Bus Pirate 5 REV10 | `DangerousPrototypes/BusPirate5-hardware` at `acb9cd66`, folder `bus_pirate_pcb/development/5-REV10-PFET-bug` | The inverting input of the amplifier U506 (pin 3) has no connection. REV10A connects it to the output. | 2,280 hygiene and 968 signal findings. None of them names pin 3. |
+| ESP32-PoE-ISO Rev. N1 | `OLIMEX/ESP32-POE-ISO` at `c19307ec` | The converter U5 has no ceramic capacitor at its input. The nearest one, C27, is electrolytic and 10.8 mm away. | It cannot read the file. In a corrected copy, it measures the loop of U5 and C27, but gives no finding. |
+
+### 379. Report an input pin that has no connection
+
+**Status:** open
+
+**Why.** An open input has no defined level. On the Bus Pirate 5 REV10, this fault makes a voltage reading always 5 V. The router and the DRC accept the board, because a pad that is alone on its net has no missing connection.
+The board file has the type of each pin (`pintype`). `src/kicad_pcb.cpp` reads it, but no check uses it for this purpose.
+A test with the board file alone gives a clear result. REV10 has 870 pads and exactly one input pin that is alone on its net without a no-connect mark: pin 3 of U506. REV10A and the ESP32-PoE-ISO have none.
+
+**Do.**
+- Report each pad with the type `input` or `power_in` that is alone on its net or has no net, and has no `no_connect` mark. Give the part, the pin number, the pin name and the position.
+- Treat pads with the same number in one part as one pin. Do not report a part that is not fitted.
+- Give open outputs, tri-state pins and bidirectional pins as a note, not as a fault. Passive pins get no message.
+- If the board has no pin types, say that the check did not run. This is not a pass.
+- If the schematic is next to the board, let `tools/review_record.py` also run the ERC of KiCad and add its errors for pins. On REV10, the ERC gives 7 such errors in a list of 270 messages, and most of the others are about libraries. Join an ERC error and a board finding for the same pin.
+
+**Tests.** A synthetic amplifier with an open input and with a connected input. A no-connect mark, two pads with one number, a pad without a net, a part that is not fitted, and a board without pin types.
+Count the findings on the 29 boards, and read each one. A person must agree that it is an open input.
+
+**Done when.** The check finds pin 3 of U506 on REV10 and gives no fault on REV10A. The record lists each finding on the 29 boards with a decision: a true open input or a false one. Not more than 1 of 10 is false.
+
+### 380. Report a switching converter whose input capacitor is far or has the wrong type
+
+**Status:** open
+
+**Why.** The loop of the input capacitor, the switch and the diode has fast current changes. The audit of item 196 measures this loop, but it gives only numbers. The designer gets no message that something is wrong.
+On the ESP32-PoE-ISO, the audit finds U5 and C27 without help: a path of 10.8 mm to the capacitor, a return path of 44.5 mm, an area of 106.5 mm2 and an estimate of 9.6 nH. It writes no finding. The review of Copperhead reports the same 10.8 mm.
+The audit also has a fault. It names U5 as the low switch, but the converter has an external diode, D5. So the diode is not in the loop. The decoupling review does not name U5.
+
+**Do.**
+- Find the external diode of a converter that has no low switch inside, and put it in the loop. A diode has its cathode on the switching net and its anode on the return net.
+- Find the kind of each input capacitor from its value text, its footprint and its polarity: ceramic, electrolytic or not known. Do not guess. `Not known` is a correct answer.
+- Give a finding when no ceramic capacitor is on the input within a distance along the copper. Use the value of the part datasheet if the user gives one. If not, use a default that the option can change, and say in the message that it is a default.
+- The finding gives the converter, the capacitor, the path length, the loop length and the sentence of the rule. It is a warning and not a DRC fault.
+- Show the loop on the board in the HTML report.
+
+**Tests.** Synthetic converters with a low switch inside and with a diode. A near ceramic capacitor, a far one, only an electrolytic one, one on the other side of the board, and one whose kind is not known. Each layout has a known loop length.
+Run the check on the 29 boards and read each finding.
+
+**Done when.** On a corrected copy of the ESP32-PoE-ISO, the check names U5, C27 and D5, gives 10.8 mm and says that no ceramic capacitor is there. The synthetic layouts give the known lengths. Default routes and the exit code do not change.
+
+### 381. Read a KiCad 7 board that has unlocked text
+
+**Status:** open
+
+**Why.** HyperRoute stops at the ESP32-PoE-ISO Rev. N1 and Rev. O with `'at' expected a number, got 'unlocked'`. KiCad 10.0.9 opens the N1 file and runs its DRC. KiCad 7 wrote this word in the position of a text: `(at 1 2 unlocked)` or `(at 1 2 90 unlocked)`. The N1 file has 28 of the first form and 21 of the second form.
+After the word was removed in a copy, HyperRoute read the board and completed the audit.
+
+**Do.**
+- Accept the word in the position of each text object, with and without an angle. An unknown word stays an error.
+- Do the same in the Python tools that read a board, if they have the fault.
+- Keep the original bytes when HyperRoute writes the board again.
+
+**Tests.** The two forms on a footprint text, a property and a board text, in the C++ reader and the Python readers. A different word in the same place gives the error with its line number. Read and write give the same bytes.
+
+**Done when.** The audit reads both Olimex files without a change to them, and the result is equal to the result of the corrected copy.
+
+### 382. Show the findings that can stop the circuit first, with one picture for each
+
+**Status:** open
+
+**Why.** The audit of the Bus Pirate 5 REV10 gives more than 3,000 findings. The largest groups are 578 tracks that are not on the grid and 499 silkscreen gaps. A designer does not find one important fault in this list.
+Each Copperhead picture shows one fault on one page: the board with the part marked, the copper near it with pin numbers, the correct and the present circuit, and one line with the check and its severity. A person understands it in a few seconds.
+HyperRoute has the position of each finding (item 170) and a review record (item 277), but no order by effect and no picture that a person can send.
+
+**Do.**
+- Give each finding code one of three groups: the circuit cannot work, the circuit can be unreliable, and quality or cost. Write the reason for each code in the user guide. The group does not change the severity, the verdict or the exit code.
+- Put the groups in this order in the HTML report and in the review record. Show the count of each group at the top. Join findings with the same cause on the same object.
+- For one finding, write one page as SVG: the board with a mark, the copper near the fault with pad numbers and a scale in mm, the measured value, the limit, and the name of the check. The page uses only facts of the finding. It has no invented circuit.
+- Let the user select the finding by its number. Do not add a package.
+
+**Tests.** Each finding code has a group, and a new code without a group fails a test. Two runs give the same bytes. The mark is on the correct pad for a rotated part on each side of the board. A finding without a position gives a page that says so.
+
+**Done when.** The open input of the Bus Pirate 5 REV10 is in the first group and in the first ten findings of the report. Its page shows U506 and pin 3. Lee reads the pages of five findings and accepts them. The JSON fields that exist now do not change.
 
 ## 5. Findings for later stages, and left out on purpose
 

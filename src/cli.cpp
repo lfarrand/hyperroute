@@ -229,7 +229,8 @@ Options:
   --min-inside-radius-mm N  minimum inside radius in mm (assumed 0.25)
   --max-drill-mm N       maximum allowed drill diameter in mm for fab-drill audit (default 6.3)
   --fab-profile NAME     dated capability or layer-matched fabrication profile for hole-class
-                         clearances, surcharges, width-eroded Gerber connectivity, critical/advisory
+                         clearances, track width, copper spacing, via ring, copper-to-edge distance,
+                         surcharges, width-eroded Gerber connectivity, critical/advisory
                          DRC splits, and report provenance (2026-standard-multilayer,
                          2026-standard-2layer, jlcpcb_2l_standard, jlcpcb_4l_standard, etc.).
                          Default for a board: the standard profile for its copper layer count.
@@ -856,6 +857,8 @@ void print_audit_summary(std::ostream& out,
         << ", inside_corners=" << ures.board_audit.inside_corners.findings.size()
         << " (" << ures.board_audit.inside_corners.status() << ")"
         << ", decoupling=" << ures.decoupling.findings.size();
+    const auto& fab = ures.board_audit.fab_profile;
+    out << ", fab_limits=" << fab.board_limit_failures() << " (" << fab.unchecked_limits() << " not checked)";
     if (!ures.board_audit.net_bounds.empty()) {
         const auto& rows = ures.board_audit.net_bounds;
         const auto passed = std::count_if(rows.begin(), rows.end(), [](const auto& row) { return row.passed; });

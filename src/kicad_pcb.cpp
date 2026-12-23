@@ -1625,6 +1625,35 @@ double KiCadArc::distance_um(Vec2 point) const {
     return norm(point - g.point_at(*this, g.nearest_fraction(*this, point)));
 }
 
+double KiCadArc::arc_distance_um(const KiCadArc& other) const {
+    const auto g = arc_geometry(*this), h = arc_geometry(other);
+    std::vector<double> crossings;
+    if (g.radius == 0.0) return other.edge_intersections(start_um, end_um, crossings);
+    if (h.radius == 0.0) return edge_intersections(other.start_um, other.end_um, crossings);
+    double gap = std::min({distance_um(other.start_um), distance_um(other.end_um),
+                           other.distance_um(start_um), other.distance_um(end_um)});
+    const Vec2 center = start_um + g.offset;
+    const Vec2 between = other.start_um + h.offset - center;
+    const double d = norm(between);
+    if (d == 0.0) return gap;  // concentric arcs: an end gives the minimum
+    // An interior minimum lies on the line through the centers or at a crossing of the circles.
+    const Vec2 along = between * (1.0 / d);
+    const Vec2 across{-along.y, along.x};
+    auto consider = [&](double x, double y) {
+        const Vec2 p = center + along * x + across * y;
+        if (distance_um(p) <= kZeroGap) gap = std::min(gap, other.distance_um(p));
+    };
+    consider(g.radius, 0.0);
+    consider(-g.radius, 0.0);
+    const double x = 0.5 * (d + (g.radius - h.radius) * (g.radius + h.radius) / d);
+    if (std::abs(x) <= g.radius) {
+        const double y = std::sqrt((g.radius - x) * (g.radius + x));
+        consider(x, y);
+        consider(x, -y);
+    }
+    return gap;
+}
+
 std::vector<Vec2> KiCadArc::probe_points_um(Vec2 point, double reach_um) const {
     const auto g = arc_geometry(*this);
     const double length = g.radius > 0.0 ? g.radius * std::abs(g.sweep) : KiCadSegment::length_um();

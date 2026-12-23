@@ -213,6 +213,7 @@ struct KiCadArc : KiCadSegment {
 
     double length_um() const;
     double distance_um(Vec2 point) const;  // Distance to the arc centerline.
+    double arc_distance_um(const KiCadArc& other) const;  // Distance between the two centerlines.
     Vec2 point_at(double fraction) const;
     // Append the fractions at polygon edge crossings. Return the minimum gap to the edge.
     // If requested, also return the closest point on the centerline.
