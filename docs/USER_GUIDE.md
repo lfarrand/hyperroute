@@ -797,11 +797,12 @@ The page shows no date. The limits apply to a rigid FR-4 board with 1 oz copper.
 
 A via costs more with a drill of 0.15 mm or less. A drill of 0.2 mm or 0.25 mm costs more with a pad below 0.45 mm.
 The report shows this as `small_via_surcharge`, not as an error.
+The JLCPCB page on [extra charges](https://jlcpcb.com/help/article/In-what-cases-will-there-be-charged-extra) (updated 10 November 2026) differs. It says that each hole below 0.3 mm costs more. Confirm the price with the supplier.
 
 These values are **not confirmed**:
 
 - `jlcpcb_8l_hdi` keeps 0.075 mm for track and spacing. The capability page gives 0.09 mm for a multilayer board.
-  The [HDI page](https://jlcpcb.com/help/article/hdi-pcb-capabilities-faq) gives 3 mil. Use `2026-standard-multilayer` for an 8-layer board without the HDI process.
+  For an HDI board, that page and the [HDI page](https://jlcpcb.com/help/article/hdi-pcb-capabilities-faq) give 3 mil (0.076 mm). Use `2026-standard-multilayer` for an 8-layer board without the HDI process.
 - `oshpark_2l` and `oshpark_4l` have OSH Park values only for track, spacing, via drill and via pad. The other limits are not OSH Park values.
 
 The profiles do not change with copper weight, mask color or board thickness. The board audit reports the track and spacing limits, but it does not check them.

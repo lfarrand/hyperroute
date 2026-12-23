@@ -90,7 +90,8 @@ struct FabLimits {
 //   via drill, via pad    0.15 mm and 0.25 mm on 2 or more layers. The page gives 0.1 mm and 0.2 mm only for a board of
 //                         1 mm or less with an ENIG or OSP finish, so the table does not use them
 //   PTH ring              0.18 mm on 2 layers (0.25 mm recommended), 0.15 mm on more layers (0.20 mm recommended)
-//   extra cost            a via drill of 0.1 or 0.15 mm, or a drill of 0.2 or 0.25 mm with a pad below 0.45 mm
+//   extra cost            a via drill of 0.1 or 0.15 mm, or a drill of 0.2 or 0.25 mm with a pad below 0.45 mm. The page
+//                         on extra charges (updated 2026-11-10) differs: it says that each hole below 0.3 mm costs more
 constexpr FabLimits kFabLimits[] = {
     // id, date, description
     //  track, spacing | PTH-copper outer, inner, NPTH-copper, PTH-hole, via-via, via-copper | via drill, pad, PTH ring
@@ -110,8 +111,9 @@ constexpr FabLimits kFabLimits[] = {
     {"jlcpcb_6l_standard", "2026-12-23",
      "JLCPCB capability page, multilayer, 1 oz copper (dated reference, not a live vendor quote)",
      90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450},
-    // Not confirmed: the track and the spacing. The capability page gives 0.09 mm, and the HDI page gives 3 mil
-    // (https://jlcpcb.com/help/article/hdi-pcb-capabilities-faq). The two pages agree on the via drill and the via pad.
+    // Not confirmed: the track and the spacing. The capability page gives 0.09 mm for a multilayer board and 3 mil
+    // (76.2 um) for an HDI board, and 75 um is below the two values. The HDI page gives the same 3 mil and the same via
+    // drill and via pad (https://jlcpcb.com/help/article/hdi-pcb-capabilities-faq).
     {"jlcpcb_8l_hdi", "2026-12-23",
      "JLCPCB capability page, multilayer, 1 oz copper. The track and spacing limits are not confirmed "
      "(dated reference, not a live vendor quote)",
