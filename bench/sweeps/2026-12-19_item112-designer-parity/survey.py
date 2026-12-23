@@ -49,7 +49,7 @@ def survey(folder, series, number, inputs, ledger):
         if copper(replay) != copper(pcbnew.LoadBoard(str(routed))):
             raise ValueError(f"{name} routed copper differs from the saved session")
         for path, expected in ((source, row.get("original")), (routed, row)):
-            counts = kr.copper_stats(str(path))
+            counts = kr.copper_stats(str(path), reader=kr.BoardReader(False))
             expected = expected or dict(tracks=0, vias=0, track_mm=0)
             if any(counts[k] != expected[k] for k in counts):
                 raise ValueError(f"{path} copper differs from {record.name}: {counts}")
@@ -66,7 +66,6 @@ def survey(folder, series, number, inputs, ledger):
 if __name__ == "__main__":
     if pcbnew.GetBuildVersion() != "10.0.9":
         raise SystemExit("Use KiCad 10.0.9")
-    kr.set_no_swig(False)
     ledger_file = ROOT / "bench/sweeps/2026-12-19_item94-escape-lanes/results.json"
     ledger = {r["board"]: r for r in json.loads(ledger_file.read_text(encoding="utf-8"))}
     demos = {Path(path).stem: Path(path) for path in bench.demo_boards()}

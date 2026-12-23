@@ -25,34 +25,10 @@
 #include <vector>
 
 #include "kr/kicad_pcb.hpp"
+#include "kr/referee_codes.hpp"
 #include "kr/zone_signature.hpp"
 
 namespace kr {
-
-// Stable refusal codes emitted by the input board referee.
-inline constexpr const char* kRefCodeCopperLayerCount = "referee.copper_layer_count";
-inline constexpr const char* kRefCodeComponentMissing = "referee.component_missing";
-inline constexpr const char* kRefCodeComponentExtra = "referee.component_extra";
-inline constexpr const char* kRefCodeDuplicateReference = "referee.duplicate_reference";
-inline constexpr const char* kRefCodePadMissing = "referee.pad_missing";
-inline constexpr const char* kRefCodePadExtra = "referee.pad_extra";
-inline constexpr const char* kRefCodeFootprintMirrored = "referee.footprint_mirrored";
-inline constexpr const char* kRefCodePadPoseMismatch = "referee.pad_pose_mismatch";
-inline constexpr const char* kRefCodePadShape = "referee.pad_shape";
-inline constexpr const char* kRefCodePadSize = "referee.pad_size";
-inline constexpr const char* kRefCodePadCornerRadius = "referee.pad_corner_radius";
-inline constexpr const char* kRefCodePadDrill = "referee.pad_drill";
-inline constexpr const char* kRefCodePadPlating = "referee.pad_plating";
-inline constexpr const char* kRefCodePadLayers = "referee.pad_layers";
-inline constexpr const char* kRefCodeCourtyardDeleted = "referee.courtyard_deleted";
-inline constexpr const char* kRefCodeCourtyardShrunk = "referee.courtyard_shrunk";
-inline constexpr const char* kRefCodeCourtyardOverlap = "referee.courtyard_overlap";
-inline constexpr const char* kRefCodeLockedPartMoved = "referee.locked_part_moved";
-inline constexpr const char* kRefCodeAssemblySideViolation = "referee.assembly_side_violation";
-inline constexpr const char* kRefCodeOutlineChanged = "referee.outline_changed";
-inline constexpr const char* kRefCodeCutoutChanged = "referee.cutout_changed";
-inline constexpr const char* kRefCodeNetPartitionChanged = "referee.net_partition_changed";
-inline constexpr const char* kRefCodeEcoInvalid = "referee.eco_invalid";
 
 // Authorized pin-to-net reassignment from an item 70 ECO JSON file.
 struct EcoPinAssignment {

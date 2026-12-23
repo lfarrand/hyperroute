@@ -13,6 +13,7 @@
 #include <locale>
 #include <map>
 #include <numeric>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <utility>
@@ -787,6 +788,10 @@ struct ConnectorRule {
     PlacerSide side;
     bool horizontal = false;
     double normal_position = 0.0;
+    // The normal position follows the real outline, not the board bounds.
+    bool follows_outline = false;
+    // Rules to try, in order, when no slot obeys this rule.
+    std::vector<ConnectorRule> fallbacks;
 };
 
 Box connector_copper(const PlacerPart& part) {
@@ -810,8 +815,10 @@ int mating_face(const Box& body, const Box& copper) {
     return dy > 0 ? 1 : 3;
 }
 
+using ConnectorRules = std::map<std::size_t, ConnectorRule>;
+
 struct CanonicalProblem {
-    std::map<std::size_t, ConnectorRule> connectors;
+    ConnectorRules connectors;
     std::set<std::size_t> fixed_connectors;
     FloorplanSpec connector_constraints;
     std::map<std::string, std::size_t> constraint_parts;
@@ -829,6 +836,47 @@ struct CanonicalProblem {
     std::map<std::string, double> clearance;
     double collision_margin = 0.0;
 };
+
+// Set the angle, the side and the normal position for one board edge.
+void aim_connector(ConnectorRule& rule, const PlacerPart& part, const PlacerOptions& options,
+                   const Box& outline, std::size_t edge, const std::optional<int>* stated_angle,
+                   bool vertical) {
+    auto& d = rule.report;
+    d.edge = kEdges[edge];
+    d.gap_um = options.copper_to_edge_um + 250.0;
+    const Box copper = connector_copper(part);
+    const Box& fab = part.local_body_um;
+    const Box& body = (fab.x1 > fab.x0 && fab.y1 > fab.y0) ? fab : part.local_courtyard_um;
+    const int face = mating_face(body, copper);
+    if (stated_angle && stated_angle->has_value()) {
+        d.angle_deg = **stated_angle;
+        d.rotation_reason = "explicit";
+    } else if (vertical || face < 0) {
+        d.angle_deg = part.angle_deg;
+        d.rotation_reason = vertical ? "vertical_header" : "no_unique_face";
+    } else {
+        // Keep the original side if possible. Mirror local X before rotation.
+        for (PlacerSide side : effective_allowed_sides(part, options)) {
+            const int direction = side == PlacerSide::Back ? (6 - face) % 4 : face;
+            const int angle = 90 * ((static_cast<int>(edge) - direction + 4) % 4);
+            if (side != part.side && !connector_rotation_allowed(part, angle)) continue;
+            rule.side = side;
+            d.angle_deg = angle;
+            if (connector_rotation_allowed(part, angle)) break;
+        }
+        d.rotation_reason = "outward";
+    }
+
+    PlacerPart pose;
+    pose.angle_deg = d.angle_deg;
+    pose.side = rule.side;
+    const Box pads = transform_local_box(pose, copper);
+    rule.horizontal = edge == 1 || edge == 3;
+    const std::array<double, 4> positions{
+        outline.x1 - d.gap_um - pads.x1, outline.y1 - d.gap_um - pads.y1,
+        outline.x0 + d.gap_um - pads.x0, outline.y0 + d.gap_um - pads.y0};
+    rule.normal_position = positions[edge];
+}
 
 void resolve_connectors(CanonicalProblem& cp, const PlacerBoard& board,
                         const FloorplanSpec& fp, const PlacerOptions& options,
@@ -880,16 +928,17 @@ void resolve_connectors(CanonicalProblem& cp, const PlacerBoard& board,
             [&](const auto& r) {
                 return r.ref == part.ref && !r.board_edge.empty() && r.board_edge != "any";
             });
-        std::size_t edge = 0;
+        // The first entry is the selected edge. An automatic selection adds the others.
+        std::vector<std::size_t> edges;
         if (stated) {
             const auto e = std::find(kEdges.begin(), kEdges.end(), intent->edge);
             if (e == kEdges.end()) continue;  // Invalid specs fail validation.
-            edge = static_cast<std::size_t>(e - kEdges.begin());
+            edges = {static_cast<std::size_t>(e - kEdges.begin())};
             d.reason = "explicit";
         } else if (mechanical != fp.part_rules.end()) {
             const auto e = std::find(kMechanicalEdges.begin(), kMechanicalEdges.end(), mechanical->board_edge);
             if (e == kMechanicalEdges.end()) continue;
-            edge = static_cast<std::size_t>(e - kMechanicalEdges.begin());
+            edges = {static_cast<std::size_t>(e - kMechanicalEdges.begin())};
             d.reason = "part_rule:" + mechanical->board_edge;
         } else {
             Vec2 center = cp.outline_centroid;
@@ -905,43 +954,21 @@ void resolve_connectors(CanonicalProblem& cp, const PlacerBoard& board,
             }
             const std::array<double, 4> distances{
                 outline.x1 - center.x, outline.y1 - center.y, center.x - outline.x0, center.y - outline.y0};
-            edge = static_cast<std::size_t>(std::min_element(distances.begin(), distances.end()) -
-                                            distances.begin());
+            edges = {0, 1, 2, 3};
+            std::stable_sort(edges.begin(), edges.end(), [&](std::size_t a, std::size_t b) {
+                return distances[a] < distances[b];
+            });
         }
-        d.edge = kEdges[edge];
-        d.gap_um = options.copper_to_edge_um + 250.0;
-        const Box copper = connector_copper(part);
-        const Box& fab = part.local_body_um;
-        const Box& body = (fab.x1 > fab.x0 && fab.y1 > fab.y0) ? fab : part.local_courtyard_um;
-        const int face = mating_face(body, copper);
-        if (stated && intent->angle_deg) {
-            d.angle_deg = *intent->angle_deg;
-            d.rotation_reason = "explicit";
-        } else if (vertical || face < 0) {
-            d.angle_deg = part.angle_deg;
-            d.rotation_reason = vertical ? "vertical_header" : "no_unique_face";
-        } else {
-            // Keep the original side if possible. Mirror local X before rotation.
-            for (PlacerSide side : effective_allowed_sides(part, options)) {
-                const int direction = side == PlacerSide::Back ? (6 - face) % 4 : face;
-                const int angle = 90 * ((static_cast<int>(edge) - direction + 4) % 4);
-                if (side != part.side && !connector_rotation_allowed(part, angle)) continue;
-                rule.side = side;
-                d.angle_deg = angle;
-                if (connector_rotation_allowed(part, angle)) break;
-            }
-            d.rotation_reason = "outward";
+        const std::optional<int>* angle = stated ? &intent->angle_deg : nullptr;
+        const ConnectorRule unaimed = rule;
+        aim_connector(rule, part, options, outline, edges.front(), angle, vertical);
+        for (std::size_t edge : edges) {
+            ConnectorRule next = unaimed;
+            aim_connector(next, part, options, outline, edge, angle, vertical);
+            next.follows_outline = true;
+            if (edge != edges.front()) next.report.reason = "alternate_edge";
+            rule.fallbacks.push_back(std::move(next));
         }
-
-        PlacerPart pose;
-        pose.angle_deg = d.angle_deg;
-        pose.side = rule.side;
-        const Box pads = transform_local_box(pose, copper);
-        rule.horizontal = edge == 1 || edge == 3;
-        const std::array<double, 4> positions{
-            outline.x1 - d.gap_um - pads.x1, outline.y1 - d.gap_um - pads.y1,
-            outline.x0 + d.gap_um - pads.x0, outline.y0 + d.gap_um - pads.y0};
-        rule.normal_position = positions[edge];
         cp.connectors.emplace(i, std::move(rule));
     }
 
@@ -1349,6 +1376,152 @@ bool copper_bounds_inside(const PlacerBoard& board, const PlacerPart& part, doub
     return true;
 }
 
+// An interval on one axis. A blocked interval does not include its ends.
+struct Span {
+    double lo = 0.0;
+    double hi = 0.0;
+};
+
+// The part of the line y = v that is closer than `margin` to the segment ab.
+void add_capsule_span(double v, double margin, Vec2 a, Vec2 b, double shift, Span& out) {
+    auto add = [&](double lo, double hi) {
+        out.lo = std::min(out.lo, lo - shift);
+        out.hi = std::max(out.hi, hi - shift);
+    };
+    for (const Vec2 c : {a, b}) {
+        const double dy = v - c.y;
+        if (std::abs(dy) >= margin) continue;
+        const double half = std::sqrt(margin * margin - dy * dy);
+        add(c.x - half, c.x + half);
+    }
+    const double len = norm(b - a);
+    if (len <= kCoordEps) return;
+    const Vec2 n{(a.y - b.y) / len * margin, (b.x - a.x) / len * margin};
+    const std::array<Vec2, 4> quad{a + n, b + n, b - n, a - n};
+    for (std::size_t i = 0; i < quad.size(); ++i) {
+        const Vec2 p = quad[i];
+        const Vec2 q = quad[(i + 1) % quad.size()];
+        if ((p.y > v) == (q.y > v)) continue;
+        const double x = p.x + (v - p.y) / (q.y - p.y) * (q.x - p.x);
+        add(x, x);
+    }
+}
+
+// Move `box` to (u, v). Find each u that puts the box closer than `margin` to the
+// segment ab. The box and the segment are convex, so the answer is one interval.
+std::optional<Span> blocked_by_segment(const Box& box, double v, double margin, Vec2 a, Vec2 b) {
+    Span out{std::numeric_limits<double>::infinity(), -std::numeric_limits<double>::infinity()};
+    if (a.y > b.y) std::swap(a, b);
+    auto add_band = [&](double y0, double y1, double grow) {
+        if (b.y <= y0 + kCoordEps || a.y >= y1 - kCoordEps) return;
+        auto at = [&](double y) {
+            return b.y - a.y > kCoordEps ? a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x) : a.x;
+        };
+        const double x0 = a.y < y0 ? at(y0) : a.x;
+        const double x1 = b.y > y1 ? at(y1) : b.x;
+        out.lo = std::min(out.lo, std::min(x0, x1) - box.x1 - grow);
+        out.hi = std::max(out.hi, std::max(x0, x1) - box.x0 + grow);
+    };
+    add_band(v + box.y0, v + box.y1, margin);
+    if (margin > kCoordEps) {
+        add_band(v + box.y0 - margin, v + box.y1 + margin, 0.0);
+        for (double cx : {box.x0, box.x1}) {
+            for (double cy : {box.y0, box.y1}) add_capsule_span(v + cy, margin, a, b, cx, out);
+        }
+    }
+    if (out.lo >= out.hi) return std::nullopt;
+    return out;
+}
+
+// Move `box` to (u, v). Find each u that violates the margin to another box.
+std::optional<Span> blocked_by_box(const Box& box, double v, double margin, const Box& other) {
+    const double dy = std::max(other.y0 - v - box.y1, v + box.y0 - other.y1);
+    double half = margin;
+    if (dy > -kCoordEps) {
+        if (dy >= margin - kCoordEps) return std::nullopt;
+        const double rise = std::max(0.0, dy);
+        half = std::sqrt(margin * margin - rise * rise);
+    }
+    return Span{other.x0 - box.x1 - half, other.x1 - box.x0 + half};
+}
+
+// Return the free intervals in ascending order. An interval can be one point.
+std::vector<Span> free_spans(Span domain, std::vector<Span> blocked) {
+    std::sort(blocked.begin(), blocked.end(), [](const Span& a, const Span& b) {
+        return a.lo != b.lo ? a.lo < b.lo : a.hi < b.hi;
+    });
+    std::vector<Span> out;
+    double cursor = domain.lo;
+    for (const Span& b : blocked) {
+        if (b.lo > domain.hi) break;
+        if (b.lo >= cursor - kCoordEps) out.push_back({cursor, std::max(cursor, b.lo)});
+        cursor = std::max(cursor, b.hi);
+    }
+    if (cursor <= domain.hi + kCoordEps) out.push_back({cursor, std::max(cursor, domain.hi)});
+    return out;
+}
+
+// Use whole micrometres inside a free interval, so that a saved board keeps the gap.
+double round_up_um(double x) { return std::ceil(x - 0.5 * kCoordEps); }
+double round_down_um(double x) { return std::floor(x + 0.5 * kCoordEps); }
+
+double settle_in_span(const Span& free, double want) {
+    const double lo = round_up_um(free.lo);
+    const double hi = round_down_um(free.hi);
+    if (lo > hi) return 0.5 * (free.lo + free.hi);
+    return std::clamp(std::round(want), lo, hi);
+}
+
+Vec2 swap_xy(Vec2 p) { return {p.y, p.x}; }
+Box swap_xy(const Box& b) { return {b.y0, b.x0, b.y1, b.x1}; }
+
+template <class Visit>
+void for_each_edge(const std::vector<Vec2>& poly, Visit visit) {
+    for (std::size_t i = 0; i < poly.size(); ++i) visit(poly[i], poly[(i + 1) % poly.size()]);
+}
+
+// Find where the copper stops when the part moves out of the board at `tangent`.
+// `pads` gives the copper bounds for a part at the origin. A strip of board that is too
+// narrow for the copper blocks the edge: the part must not go behind the strip.
+std::optional<double> outline_contact(const PlacerBoard& board, const ConnectorRule& rule,
+                                      const Box& pads, double tangent) {
+    const bool outward = rule.report.edge == "right" || rule.report.edge == "top";
+    const Box box = rule.horizontal ? swap_xy(pads) : pads;
+    const Box bounds = rule.horizontal ? swap_xy(board.outline_bbox()) : board.outline_bbox();
+    std::vector<Span> blocked;
+    auto add_edge = [&](Vec2 a, Vec2 b) {
+        if (rule.horizontal) {
+            a = swap_xy(a);
+            b = swap_xy(b);
+        }
+        if (const auto span = blocked_by_segment(box, tangent, rule.report.gap_um, a, b)) {
+            blocked.push_back(*span);
+        }
+    };
+    for_each_edge(board.outline_um, add_edge);
+    auto spans = free_spans({bounds.x0 - box.x0, bounds.x1 - box.x1}, std::move(blocked));
+    if (outward) std::reverse(spans.begin(), spans.end());
+    for (const Span& span : spans) {
+        // Count how often a line from the copper to the outside crosses the outline.
+        const double x = 0.5 * (span.lo + span.hi) + 0.5 * (box.x0 + box.x1);
+        const double y = tangent + 0.5 * (box.y0 + box.y1);
+        int crossings = 0;
+        for_each_edge(board.outline_um, [&](Vec2 a, Vec2 b) {
+            if (rule.horizontal) {
+                a = swap_xy(a);
+                b = swap_xy(b);
+            }
+            if ((a.y > y) == (b.y > y)) return;
+            const double at = a.x + (y - a.y) / (b.y - a.y) * (b.x - a.x);
+            if (outward ? at > x : at < x) ++crossings;
+        });
+        if (crossings == 0) continue;  // outside the board
+        if (crossings > 1) return std::nullopt;
+        return settle_in_span(span, outward ? span.hi : span.lo);
+    }
+    return std::nullopt;
+}
+
 // Use the same check for the slot search, later moves and final verification.
 // Only the selected edge can intersect the courtyard. Keep copper inside the
 // real outline, including where the bounding box spans a recess.
@@ -1359,7 +1532,21 @@ bool connector_pose_ok(const PlacerBoard& board, const PlacerPart& part,
         !connector_rotation_allowed(part, part.angle_deg)) return false;
     if (d.edge.empty()) return true;
     const double normal = rule.horizontal ? part.pos_um.y : part.pos_um.x;
-    if (std::abs(normal - rule.normal_position) > kCoordEps) return false;
+    double expected = rule.normal_position;
+    Box limit = board.outline_bbox();
+    if (rule.follows_outline) {
+        PlacerPart origin = part;
+        origin.pos_um = {0.0, 0.0};
+        const Box pads = transform_local_box(origin, connector_copper(part));
+        const auto contact = outline_contact(board, rule, pads,
+                                             rule.horizontal ? part.pos_um.x : part.pos_um.y);
+        if (!contact) return false;
+        expected = *contact;
+        // A curved edge crosses the body. Only the body past the copper can overhang.
+        limit = {part.pos_um.x + pads.x0, part.pos_um.y + pads.y0,
+                 part.pos_um.x + pads.x1, part.pos_um.y + pads.y1};
+    }
+    if (std::abs(normal - expected) > kCoordEps) return false;
     // A mating tongue can extend beyond the courtyard in the fabrication drawing.
     if (!part.local_body_um.empty()) {
         const Box body = transform_local_box(part, part.local_body_um);
@@ -1368,11 +1555,10 @@ bool connector_pose_ok(const PlacerBoard& board, const PlacerPart& part,
         }
         courtyard.add(body);
     }
-    const Box outline = board.outline_bbox();
-    if (d.edge == "right") courtyard.x1 = std::min(courtyard.x1, outline.x1);
-    if (d.edge == "top") courtyard.y1 = std::min(courtyard.y1, outline.y1);
-    if (d.edge == "left") courtyard.x0 = std::max(courtyard.x0, outline.x0);
-    if (d.edge == "bottom") courtyard.y0 = std::max(courtyard.y0, outline.y0);
+    if (d.edge == "right") courtyard.x1 = std::min(courtyard.x1, limit.x1);
+    if (d.edge == "top") courtyard.y1 = std::min(courtyard.y1, limit.y1);
+    if (d.edge == "left") courtyard.x0 = std::max(courtyard.x0, limit.x0);
+    if (d.edge == "bottom") courtyard.y0 = std::max(courtyard.y0, limit.y0);
     return box_inside_polygon(courtyard, board.outline_um, 0.0) &&
            copper_bounds_inside(board, part, d.gap_um);
 }
@@ -1574,6 +1760,247 @@ bool candidate_better(const LegalPoseCandidate& a, const LegalPoseCandidate& b) 
     return a.pos.x < b.pos.x;
 }
 
+// Put the pose of a part back at the end of a search.
+class PoseGuard {
+    PlacerPart& part;
+    Vec2 pos;
+    double angle;
+    PlacerSide side;
+
+public:
+    explicit PoseGuard(PlacerPart& p) : part(p), pos(p.pos_um), angle(p.angle_deg), side(p.side) {}
+    PoseGuard(const PoseGuard&) = delete;
+    PoseGuard& operator=(const PoseGuard&) = delete;
+    ~PoseGuard() {
+        part.pos_um = pos;
+        part.angle_deg = angle;
+        part.side = side;
+    }
+};
+
+// Nearest moves a part as little as possible. Pack uses the lowest free position.
+enum class SlotOrder { Nearest, Pack };
+
+void sort_unique(std::vector<double>& v) {
+    std::sort(v.begin(), v.end());
+    v.erase(std::unique(v.begin(), v.end()), v.end());
+}
+
+// Slide an edge connector along the outline. Try each grid line and each line where
+// the courtyard touches another courtyard or a side of the outline.
+LegalPoseCandidate find_edge_slot(PlacerBoard& board, const FloorplanSpec& floorplan,
+                                  const PlacerOptions& options, const CanonicalProblem& cp,
+                                  int ci, Vec2 target, const std::vector<std::uint8_t>& active_mask,
+                                  PlacementGrid& index, PlacementPairCounts* counts, SlotOrder order) {
+    PlacerPart& part =
+        board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)])];
+    const ConnectorRule& rule = cp.connectors.at(static_cast<std::size_t>(ci));
+    LegalPoseCandidate best;
+    if (!part.copper_bounds_complete) return best;
+    const PoseGuard guard(part);
+    part.pos_um = {0.0, 0.0};
+    part.angle_deg = rule.report.angle_deg;
+    part.side = rule.side;
+    const Box pads = transform_local_box(part, connector_copper(part));
+    auto along = [&](const Box& b) { return rule.horizontal ? Span{b.x0, b.x1} : Span{b.y0, b.y1}; };
+    const Span body = along(placer_part_courtyard_world(part));
+    const Span bounds = along(cp.outline_bbox);
+    const double wanted = rule.horizontal ? target.x : target.y;
+
+    std::vector<double> tangents{std::clamp(std::round(wanted), bounds.lo, bounds.hi)};
+    const double grid = options.placement_grid_um > kCoordEps ? options.placement_grid_um : 1.0;
+    const double step = std::max(grid, (bounds.hi - bounds.lo) / 1024.0);
+    for (double t = bounds.lo; t <= bounds.hi + kCoordEps; t += step) tangents.push_back(t);
+    for (const auto& r : cp.connector_constraints.part_rules) {
+        if (r.ref != part.ref || !r.fixed_point_um) continue;
+        tangents.push_back(rule.horizontal ? r.fixed_point_um->x : r.fixed_point_um->y);
+    }
+    auto touch = [&](const Span& other, double margin) {
+        tangents.push_back(round_up_um(other.hi + margin - body.lo));
+        tangents.push_back(round_down_um(other.lo - margin - body.hi));
+    };
+    for (std::size_t j = 0; j < active_mask.size(); ++j) {
+        if (!active_mask[j] || j == static_cast<std::size_t>(ci)) continue;
+        const auto& other = board.parts[static_cast<std::size_t>(cp.canon_to_orig[j])];
+        if (!parts_share_side(part, other)) continue;
+        touch(along(placer_part_courtyard_world(other)), options.courtyard_margin_um);
+        for (const Box& ko : placer_part_keepouts_world(other)) touch(along(ko), 0.0);
+    }
+    for (const Vec2& p : board.outline_um) {
+        const double side = rule.horizontal ? p.x : p.y;
+        touch({side, side}, 0.0);
+    }
+    sort_unique(tangents);
+
+    for (double t : tangents) {
+        const auto normal = outline_contact(board, rule, pads, t);
+        if (!normal) continue;
+        part.pos_um = rule.horizontal ? Vec2{t, *normal} : Vec2{*normal, t};
+        if (!is_part_pose_legal(board, floorplan, options, cp, ci, active_mask, &index, counts)) continue;
+        LegalPoseCandidate cand;
+        cand.found = true;
+        cand.pos = part.pos_um;
+        cand.angle = part.angle_deg;
+        cand.side = part.side;
+        cand.disp = norm(cand.pos - target);
+        cand.cost = order == SlotOrder::Pack ? t
+                                             : cand.disp + 0.35 * compute_incident_hpwl(board, cp, ci);
+        if (candidate_better(cand, best)) best = cand;
+        if (order == SlotOrder::Pack) break;
+    }
+    return best;
+}
+
+// Find the nearest (or the lowest) free position between exact courtyards and outline.
+// Each row is a grid line or a line where the courtyard touches an obstacle above or
+// below. In a row, solve for the free intervals and not for sample points. If all the
+// obstacles are rectangles, a free region always has a corner on one of these rows.
+LegalPoseCandidate find_exact_slot(PlacerBoard& board, const FloorplanSpec& floorplan,
+                                   const PlacerOptions& options, const CanonicalProblem& cp,
+                                   int ci, Vec2 target, double target_angle,
+                                   const std::vector<std::uint8_t>& active_mask,
+                                   PlacementGrid& index, PlacementPairCounts* counts, SlotOrder order) {
+    PlacerPart& part =
+        board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)])];
+    LegalPoseCandidate best;
+    const PoseGuard guard(part);
+
+    std::vector<PlacerSide> sides = effective_allowed_sides(part, options);
+    std::vector<double> angles;
+    if (const auto header = cp.connectors.find(static_cast<std::size_t>(ci)); header != cp.connectors.end()) {
+        sides = {header->second.side};
+        angles = {header->second.report.angle_deg};
+    } else {
+        for (int r : effective_allowed_rotations(part)) angles.push_back(r);
+        const double preferred = std::round(normalize_angle_deg(target_angle));
+        std::stable_partition(angles.begin(), angles.end(), [&](double a) { return a == preferred; });
+    }
+    const double grid = options.placement_grid_um > kCoordEps ? options.placement_grid_um : 1.0;
+    const bool contained = !part.allow_body_overhang &&
+                           (part.pins.empty() || options.require_courtyard_in_outline);
+    const double edge_margin = std::max(0.0, options.outline_margin_um);
+    const bool pack = order == SlotOrder::Pack;
+
+    struct Obstacle {
+        Box box;
+        double margin;
+    };
+    for (PlacerSide side : sides) {
+        for (double angle : angles) {
+            part.pos_um = {0.0, 0.0};
+            part.angle_deg = angle;
+            part.side = side;
+            const Box cw = placer_part_courtyard_world(part);
+
+            Box domain = cp.outline_bbox;
+            if (contained) {
+                domain = {domain.x0 + edge_margin - cw.x0, domain.y0 + edge_margin - cw.y0,
+                          domain.x1 - edge_margin - cw.x1, domain.y1 - edge_margin - cw.y1};
+            }
+            std::vector<Obstacle> obstacles;
+            for (const auto& cb : cp.blocks) {
+                const auto& blk = floorplan.blocks[static_cast<std::size_t>(cb.spec_idx)];
+                if (!blk.hard_fence_um) continue;
+                const Box fence = blk.hard_fence_um->to_box();
+                if (cb.is_member[static_cast<std::size_t>(ci)]) {
+                    domain.x0 = std::max(domain.x0, fence.x0 - cw.x0);
+                    domain.y0 = std::max(domain.y0, fence.y0 - cw.y0);
+                    domain.x1 = std::min(domain.x1, fence.x1 - cw.x1);
+                    domain.y1 = std::min(domain.y1, fence.y1 - cw.y1);
+                } else if (blk.hard_fence_exclusive) {
+                    obstacles.push_back({fence, 0.0});
+                }
+            }
+            if (domain.x1 < domain.x0 - kCoordEps || domain.y1 < domain.y0 - kCoordEps) continue;
+            domain.x1 = std::max(domain.x0, domain.x1);
+            domain.y1 = std::max(domain.y0, domain.y1);
+            for (std::size_t j = 0; j < active_mask.size(); ++j) {
+                if (!active_mask[j] || j == static_cast<std::size_t>(ci)) continue;
+                const auto& other = board.parts[static_cast<std::size_t>(cp.canon_to_orig[j])];
+                if (!parts_share_side(part, other)) continue;
+                obstacles.push_back({placer_part_courtyard_world(other), options.courtyard_margin_um});
+                for (const Box& ko : placer_part_keepouts_world(other)) obstacles.push_back({ko, 0.0});
+            }
+
+            std::vector<std::pair<Vec2, Vec2>> walls;  // cutouts and keepouts, no margin
+            std::vector<double> rows{std::clamp(std::round(target.y), domain.y0, domain.y1), domain.y0};
+            auto touch = [&](double y0, double y1, double margin) {
+                rows.push_back(round_up_um(y1 + margin - cw.y0));
+                rows.push_back(round_down_um(y0 - margin - cw.y1));
+            };
+            auto add_wall = [&](const std::vector<Vec2>& poly) {
+                for_each_edge(poly, [&](Vec2 a, Vec2 b) { walls.emplace_back(a, b); });
+                const Box box = polygon_bbox(poly);
+                touch(box.y0, box.y1, 0.0);
+            };
+            for (const auto& cut : board.cutouts_um) add_wall(cut);
+            for (const auto& ko : board.keepouts) {
+                if (keepout_applies_to_part(ko, part)) add_wall(keepout_polygon(ko));
+            }
+            for (const auto& o : obstacles) touch(o.box.y0, o.box.y1, o.margin);
+            if (contained) {
+                for_each_edge(board.outline_um, [&](Vec2 a, Vec2 b) {
+                    if (std::abs(a.y - b.y) <= kCoordEps) touch(a.y, a.y, edge_margin);
+                });
+            }
+            const double row_step = std::max(grid, (domain.y1 - domain.y0) / 256.0);
+            for (double y = domain.y0; y <= domain.y1 + kCoordEps; y += row_step) rows.push_back(y);
+            sort_unique(rows);
+            std::erase_if(rows, [&](double y) {
+                return y < domain.y0 - kCoordEps || y > domain.y1 + kCoordEps;
+            });
+            if (!pack) {
+                std::stable_sort(rows.begin(), rows.end(), [&](double a, double b) {
+                    return std::abs(a - target.y) < std::abs(b - target.y);
+                });
+            }
+
+            const double column_step = std::max(grid, (domain.x1 - domain.x0) / 256.0);
+            for (double y : rows) {
+                // Pack compares the top of the courtyard, so that a flat turn wins.
+                if ((pack ? y + cw.y1 : std::abs(y - target.y)) >= best.cost) break;
+                std::vector<Span> blocked;
+                auto block = [&](const std::optional<Span>& span) {
+                    if (span) blocked.push_back(*span);
+                };
+                for (const auto& o : obstacles) block(blocked_by_box(cw, y, o.margin, o.box));
+                for (const auto& w : walls) block(blocked_by_segment(cw, y, 0.0, w.first, w.second));
+                if (contained) {
+                    for_each_edge(board.outline_um, [&](Vec2 a, Vec2 b) {
+                        block(blocked_by_segment(cw, y, edge_margin, a, b));
+                    });
+                }
+                const double wanted = pack ? domain.x0 : target.x;
+                std::vector<double> columns;
+                for (const Span& span : free_spans({domain.x0, domain.x1}, std::move(blocked))) {
+                    columns.push_back(settle_in_span(span, wanted));
+                    // Pads, attachments and local keepouts can still refuse the best column.
+                    for (double x = std::ceil(span.lo / column_step) * column_step; x <= span.hi;
+                         x += column_step) {
+                        columns.push_back(x);
+                    }
+                }
+                std::stable_sort(columns.begin(), columns.end(), [&](double a, double b) {
+                    return std::abs(a - wanted) < std::abs(b - wanted);
+                });
+                for (double x : columns) {
+                    const double disp = norm(Vec2{x, y} - target);
+                    const double cost = pack ? y + cw.y1 : disp;
+                    if (cost >= best.cost) break;
+                    part.pos_um = {x, y};
+                    if (!is_part_pose_legal(board, floorplan, options, cp, ci, active_mask, &index, counts)) {
+                        continue;
+                    }
+                    best = {true, part.pos_um, angle, side, cost, disp};
+                    break;
+                }
+            }
+        }
+        if (best.found) break;
+    }
+    return best;
+}
+
 LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec& floorplan,
                                         const PlacerOptions& options, const CanonicalProblem& cp,
                                         int ci, Vec2 target_pos, double target_angle,
@@ -1618,6 +2045,10 @@ LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec&
     const double min_dim = std::max(grid, std::min(cw_w, cw_h));
 
     const auto connector = cp.connectors.find(static_cast<std::size_t>(ci));
+    if (connector != cp.connectors.end() && connector->second.follows_outline) {
+        return find_edge_slot(board, floorplan, options, cp, ci, target_pos, active_mask, index,
+                              counts, SlotOrder::Nearest);
+    }
     LegalPoseCandidate best;
     auto eval_pose = [&](Vec2 pos, double ang, PlacerSide side) {
         if (connector != cp.connectors.end()) {
@@ -3031,7 +3462,11 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
         }
         const double edge_margin =
             cp.movable[static_cast<std::size_t>(ci)] ? options.outline_margin_um : 0.0;
-        if (connector != cp.connectors.end() && !connector_pose_ok(board, part, connector->second, cw)) {
+        const bool connector_ok = connector == cp.connectors.end() ||
+            connector_pose_ok(board, part, connector->second, cw) ||
+            std::any_of(connector->second.fallbacks.begin(), connector->second.fallbacks.end(),
+                        [&](const ConnectorRule& rule) { return connector_pose_ok(board, part, rule, cw); });
+        if (!connector_ok) {
             add_v(PlacerViolationKind::ClearanceViolation, part.ref, "",
                   part.copper_bounds_complete
                       ? "connector violates the required edge, angle or copper clearance"
@@ -3135,6 +3570,11 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
                 const double req_margin =
                     (pa.locked && pb.locked) ? 0.0 : options.courtyard_margin_um;
                 if (boxes_violate_margin(ba, bb, req_margin)) {
+                    if (boxes_strictly_overlap(ba, bb)) {
+                        rep.courtyard_overlap_area_um2 +=
+                            (std::min(ba.x1, bb.x1) - std::max(ba.x0, bb.x0)) *
+                            (std::min(ba.y1, bb.y1) - std::max(ba.y0, bb.y0));
+                    }
                     add_v(PlacerViolationKind::CourtyardOverlap, pa.ref, pb.ref,
                           "courtyards of '" + pa.ref + "' and '" + pb.ref +
                               "' overlap or violate courtyard margin");
@@ -3825,19 +4265,39 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
 
 namespace {
 
-bool legalize_placement_impl(PlacerBoard& board, const FloorplanSpec& floorplan,
-                             const PlacerOptions& options, const PlacerBoard& staged_reference,
-                             std::vector<std::string>* unplaced_parts, int* blockers_relocated,
-                             std::string* error, PlacementPairCounts* counts,
-                             std::vector<ResolvedChannelArray>* out_resolved_arrays) {
-    if (counts) counts->legalizer = 0;
+// Nearest is the usual pass. The other two run only when a part has no slot.
+// Exact adds the exact slot search. Repack puts all movable parts down again, lowest first.
+enum class LegalizeStage { Nearest, Exact, Repack };
+
+const char* legalize_stage_name(LegalizeStage stage) {
+    switch (stage) {
+        case LegalizeStage::Nearest: return "nearest";
+        case LegalizeStage::Exact: return "exact";
+        case LegalizeStage::Repack: return "repack";
+    }
+    return "unknown";
+}
+
+struct LegalizeDetails {
+    LegalizeStage stage = LegalizeStage::Nearest;
+    ConnectorRules connectors;  // the rules that the poses obey
+    std::vector<ResolvedChannelArray> arrays;
+    std::vector<PlacerUnplacedPart> no_position;
+};
+
+bool legalize_pass(PlacerBoard& board, const FloorplanSpec& floorplan,
+                   const PlacerOptions& options, const PlacerBoard& staged_reference,
+                   LegalizeStage stage, std::vector<std::string>* unplaced_parts,
+                   int* blockers_relocated, std::string* error, PlacementPairCounts* counts,
+                   LegalizeDetails& details) {
+    details = {};
+    details.stage = stage;
     if (unplaced_parts) unplaced_parts->clear();
     if (blockers_relocated) *blockers_relocated = 0;
-    if (out_resolved_arrays) out_resolved_arrays->clear();
     if (!validate_placer_board(board, options, error)) return false;
     if (options.mode == PlacerMode::Off) return true;
 
-    const CanonicalProblem cp = build_canonical_problem(board, floorplan, options, &staged_reference);
+    CanonicalProblem cp = build_canonical_problem(board, floorplan, options, &staged_reference);
     const int n = static_cast<int>(board.parts.size());
 
     // Save target poses from global placement, and index staged fallback poses.
@@ -3929,7 +4389,7 @@ bool legalize_placement_impl(PlacerBoard& board, const FloorplanSpec& floorplan,
             }
         }
     }
-    if (out_resolved_arrays) *out_resolved_arrays = resolved_arrays;
+    details.arrays = resolved_arrays;
 
     // Place hard-fenced parts first, then edge connectors, then use area and reference.
     auto is_hard_fenced = [&](int ci) {
@@ -3961,14 +4421,38 @@ bool legalize_placement_impl(PlacerBoard& board, const FloorplanSpec& floorplan,
         return a < b;
     });
 
+    bool exact = stage != LegalizeStage::Nearest;
+    // A connector keeps the rule that gave it a slot. Later moves must obey that rule.
+    auto find_slot = [&](int id) {
+        const auto i = static_cast<std::size_t>(id);
+        LegalPoseCandidate slot;
+        if (stage != LegalizeStage::Repack) {
+            slot = find_best_legal_slot(board, floorplan, options, cp, id, target_pos[i], target_ang[i],
+                                        target_side[i], active_mask, index, counts);
+        }
+        if (slot.found || !exact) return slot;
+        const auto order = stage == LegalizeStage::Repack ? SlotOrder::Pack : SlotOrder::Nearest;
+        const auto it = cp.connectors.find(i);
+        if (it == cp.connectors.end() || it->second.report.edge.empty()) {
+            return find_exact_slot(board, floorplan, options, cp, id, target_pos[i], target_ang[i],
+                                   active_mask, index, counts, order);
+        }
+        const ConnectorRule selected = it->second;
+        for (const ConnectorRule& rule : selected.fallbacks) {
+            it->second = rule;
+            slot = find_edge_slot(board, floorplan, options, cp, id, target_pos[i], active_mask, index,
+                                  counts, order);
+            if (slot.found) return slot;
+        }
+        it->second = selected;
+        return slot;
+    };
+
     int reloc_used = 0;
+    const bool relocate = options.try_blocker_relocation && stage != LegalizeStage::Repack;
 
     for (int ci : movable_order) {
-        LegalPoseCandidate best =
-            find_best_legal_slot(board, floorplan, options, cp, ci,
-                                 target_pos[static_cast<std::size_t>(ci)],
-                                 target_ang[static_cast<std::size_t>(ci)],
-                                 target_side[static_cast<std::size_t>(ci)], active_mask, index, counts);
+        const LegalPoseCandidate best = find_slot(ci);
 
         if (best.found) {
             PlacerPart& part = board.parts[static_cast<std::size_t>(
@@ -3982,7 +4466,7 @@ bool legalize_placement_impl(PlacerBoard& board, const FloorplanSpec& floorplan,
 
         // Stage 3: Bounded movable-blocker relocation.
         bool placed_via_reloc = false;
-        if (options.try_blocker_relocation && reloc_used < options.max_blocker_relocations) {
+        if (relocate && reloc_used < options.max_blocker_relocations) {
             std::vector<int> placed_movables;
             for (int cj : movable_order) {
                 if (cj == ci || !active_mask[static_cast<std::size_t>(cj)]) continue;
@@ -4029,10 +4513,7 @@ bool legalize_placement_impl(PlacerBoard& board, const FloorplanSpec& floorplan,
                     blocker.side = slot_b.side;
                     activate(blk_ci);
 
-                    LegalPoseCandidate slot_i = find_best_legal_slot(
-                        board, floorplan, options, cp, ci, target_pos[static_cast<std::size_t>(ci)],
-                        target_ang[static_cast<std::size_t>(ci)],
-                        target_side[static_cast<std::size_t>(ci)], active_mask, index, counts);
+                    const LegalPoseCandidate slot_i = find_slot(ci);
                     if (slot_i.found) {
                         PlacerPart& part_i = board.parts[static_cast<std::size_t>(
                             cp.canon_to_orig[static_cast<std::size_t>(ci)])];
@@ -4071,7 +4552,72 @@ bool legalize_placement_impl(PlacerBoard& board, const FloorplanSpec& floorplan,
     std::sort(unplaced.begin(), unplaced.end());
     if (unplaced_parts) *unplaced_parts = unplaced;
     if (blockers_relocated) *blockers_relocated = reloc_used;
+
+    details.connectors = cp.connectors;
+
+    // Give a reason for each unplaced part. Search again with only the fixed parts.
+    exact = true;
+    for (std::size_t j = 0; j < active_mask.size(); ++j) {
+        active_mask[j] = static_cast<std::uint8_t>(!cp.movable[j]);
+    }
+    for (int ci = 0; ci < n; ++ci) {
+        const auto i = static_cast<std::size_t>(ci);
+        const auto& part = board.parts[static_cast<std::size_t>(cp.canon_to_orig[i])];
+        if (!std::binary_search(unplaced.begin(), unplaced.end(), part.ref)) continue;
+        if (hard_array_member[i]) {
+            details.no_position.push_back({part.ref, "the fixed channel array has no legal position"});
+            continue;
+        }
+        const auto it = cp.connectors.find(i);
+        std::string where = "the board";
+        if (it != cp.connectors.end() && !it->second.report.edge.empty()) {
+            where = it->second.fallbacks.size() == 1 ? "the " + it->second.report.edge + " edge" : "a board edge";
+        }
+        details.no_position.push_back(
+            {part.ref, find_slot(ci).found
+                           ? "fits on " + where + " alone, but not with the other movable parts"
+                           : "no legal position on " + where + " with only the fixed parts"});
+    }
     return unplaced.empty();
+}
+
+// Keep the usual result if it is complete. If not, keep the pass that places the most
+// parts. The earlier pass wins a tie.
+bool legalize_placement_impl(PlacerBoard& board, const FloorplanSpec& floorplan,
+                             const PlacerOptions& options, const PlacerBoard& staged_reference,
+                             std::vector<std::string>* unplaced_parts, int* blockers_relocated,
+                             std::string* error, PlacementPairCounts* counts,
+                             LegalizeDetails* out_details) {
+    if (counts) counts->legalizer = 0;
+    const PlacerBoard targets = board;
+    const std::string prior_error = error ? *error : std::string();
+    std::vector<std::string> unplaced;
+    int relocated = 0;
+    LegalizeDetails details;
+    bool ok = legalize_pass(board, floorplan, options, staged_reference, LegalizeStage::Nearest,
+                            &unplaced, &relocated, error, counts, details);
+    for (LegalizeStage stage : {LegalizeStage::Exact, LegalizeStage::Repack}) {
+        if (unplaced.empty()) break;
+        PlacerBoard trial = targets;
+        std::vector<std::string> trial_unplaced;
+        int trial_relocated = 0;
+        std::string trial_error = prior_error;
+        LegalizeDetails trial_details;
+        const bool trial_ok =
+            legalize_pass(trial, floorplan, options, staged_reference, stage, &trial_unplaced,
+                          &trial_relocated, &trial_error, counts, trial_details);
+        if (trial_unplaced.size() >= unplaced.size()) continue;
+        board = std::move(trial);
+        unplaced = std::move(trial_unplaced);
+        relocated = trial_relocated;
+        if (error) *error = trial_error;
+        details = std::move(trial_details);
+        ok = trial_ok;
+    }
+    if (unplaced_parts) *unplaced_parts = std::move(unplaced);
+    if (blockers_relocated) *blockers_relocated = relocated;
+    if (out_details) *out_details = std::move(details);
+    return ok;
 }
 
 }  // namespace
@@ -4225,17 +4771,20 @@ PlacerRefineStats refine_bus_pairs(PlacerBoard& board, const FloorplanSpec& floo
 PlacerRefineStats refine_placement_impl(
     PlacerBoard& board, const FloorplanSpec& floorplan, const PlacerOptions& options,
     const PlacerBoard* reference_board,
-    const std::vector<ResolvedChannelArray>* resolved_arrays = nullptr) {
+    const std::vector<ResolvedChannelArray>* resolved_arrays = nullptr,
+    const ConnectorRules* connectors = nullptr) {
     PlacerRefineStats stats;
     if (options.bus_swap_pairs) {
         if (!validate_placer_board(board, options) || !validate_floorplan(floorplan)) return stats;
-        const auto cp = build_canonical_problem(board, floorplan, options, reference_board);
+        auto cp = build_canonical_problem(board, floorplan, options, reference_board);
+        if (connectors) cp.connectors = *connectors;
         return refine_bus_pairs(board, floorplan, options, cp, reference_board);
     }
     if (options.mode == PlacerMode::Off || options.max_swap_passes <= 0) return stats;
     if (!board.has_valid_outline()) return stats;
 
-    const CanonicalProblem cp = build_canonical_problem(board, floorplan, options, reference_board);
+    CanonicalProblem cp = build_canonical_problem(board, floorplan, options, reference_board);
+    if (connectors) cp.connectors = *connectors;
     const int n = static_cast<int>(board.parts.size());
     std::vector<std::uint8_t> all_active(static_cast<std::size_t>(n), std::uint8_t{1});
 
@@ -4637,10 +5186,14 @@ PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorpla
     // Stage 2: Hard-constraint legalization (with staged input reference for unplaceable fallback).
     std::vector<std::string> unplaced;
     int reloc_cnt = 0;
-    std::vector<ResolvedChannelArray> resolved_arrays;
+    LegalizeDetails details;
     const bool all_legalized = legalize_placement_impl(
-        res.board, floorplan, options, board, &unplaced, &reloc_cnt, &err, nullptr,
-        floorplan.channel_arrays.empty() ? nullptr : &resolved_arrays);
+        res.board, floorplan, options, board, &unplaced, &reloc_cnt, &err, nullptr, &details);
+    const std::vector<ResolvedChannelArray>& resolved_arrays = details.arrays;
+    res.report.legalizer_pass = legalize_stage_name(details.stage);
+    res.report.no_legal_position = details.no_position;
+    res.report.connectors.clear();
+    for (const auto& entry : details.connectors) res.report.connectors.push_back(entry.second.report);
     res.report.unplaced_parts = unplaced;
     res.report.blockers_relocated = reloc_cnt;
     res.report.placed_parts = movable_cnt - static_cast<int>(unplaced.size());
@@ -4649,7 +5202,7 @@ PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorpla
     if (all_legalized) {
         PlacerRefineStats rstats = refine_placement_impl(
             res.board, floorplan, options, &board,
-            resolved_arrays.empty() ? nullptr : &resolved_arrays);
+            resolved_arrays.empty() ? nullptr : &resolved_arrays, &details.connectors);
         res.report.refine_passes = rstats.passes;
         res.report.rotations_improved = rstats.rotations_improved;
         res.report.nudges_improved = rstats.nudges_improved;
@@ -4692,7 +5245,10 @@ PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorpla
     res.report.ok = all_legalized && res.report.legality.ok;
     if (!all_legalized && res.report.error.empty()) {
         res.report.error = "unable to legally place " + std::to_string(unplaced.size()) +
-                           " part(s)";
+                           " part(s): ";
+        for (std::size_t i = 0; i < unplaced.size(); ++i) {
+            res.report.error += (i ? ", " : "") + unplaced[i];
+        }
     }
     res.ok = res.report.ok;
     return res;
@@ -4810,6 +5366,14 @@ std::string PlacerReport::to_json() const {
         os << json_escape(unplaced_parts[i]);
     }
     os << "],\n";
+    os << "  \"no_legal_position\": [";
+    for (std::size_t i = 0; i < no_legal_position.size(); ++i) {
+        if (i > 0) os << ", ";
+        os << "{\"ref\": " << json_escape(no_legal_position[i].ref)
+           << ", \"reason\": " << json_escape(no_legal_position[i].reason) << "}";
+    }
+    os << "],\n";
+    os << "  \"legalizer_pass\": " << json_escape(legalizer_pass) << ",\n";
 
     os << "  \"initial_weighted_hpwl_um\": ";
     write_json_double(os, initial_weighted_hpwl_um);
@@ -4898,6 +5462,9 @@ std::string PlacerReport::to_json() const {
     os << "    \"keepout_collision\": " << legality.keepout_collision_count << ",\n";
     os << "    \"hard_fence_violation\": " << legality.hard_fence_violation_count << ",\n";
     os << "    \"courtyard_overlap\": " << legality.courtyard_overlap_count << ",\n";
+    os << "    \"courtyard_overlap_area_um2\": ";
+    write_json_double(os, legality.courtyard_overlap_area_um2);
+    os << ",\n";
     os << "    \"locked_part_moved\": " << legality.locked_part_moved_count << ",\n";
     os << "    \"clearance_violation\": " << legality.clearance_violation_count << ",\n";
     os << "    \"violations\": [";

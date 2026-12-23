@@ -723,7 +723,7 @@ class RunPipeline(unittest.TestCase):
         self.drc_refills = []
         out = os.path.join(d, "out")
 
-        def prepare(board, outdir, keep_pours=False):
+        def prepare(board, outdir, keep_pours=False, reader=None):
             os.makedirs(outdir, exist_ok=True)
             stripped, dsn = os.path.join(outdir, "b.kicad_pcb"), os.path.join(outdir, "b.dsn")
             open(dsn, "w").close()
@@ -737,7 +737,7 @@ class RunPipeline(unittest.TestCase):
             return {"unconnected": 3 if routed else 10, "signatures": sigs, "violations": len(sigs),
                     "report": path[:-len(".kicad_pcb")] + (".drc.json" if routed else ".unrouted.drc.json")}
 
-        def unconnected_count(path, refill=False):
+        def unconnected_count(path, refill=False, reader=None):
             self.refills.append((os.path.basename(path), refill))
             return 3 if path.endswith(".routed.kicad_pcb") else 10
 
@@ -745,19 +745,20 @@ class RunPipeline(unittest.TestCase):
         # KiCad's geometry would find off the board, each costing one connection of both counts.
         self.off_board = []
 
-        def connection_counts(path, refill=False):
+        def connection_counts(path, refill=False, reader=None):
             n = unconnected_count(path, refill)
-            return {"unconnected": n - len(self.off_board), "unconnected_all": n, "off_board_pads": list(self.off_board)}
+            return {"unconnected": n - len(self.off_board), "unconnected_all": n, "off_board_pads": list(self.off_board),
+                    "unconnected_source": "kicad-cli" if n == 3 else "geometry"}
 
         kr.prepare = prepare
         kr.drc = drc
-        kr.import_ses = lambda b, s, o: open(o, "w").close() or o
-        kr.copper_stats = lambda p: {"tracks": 1, "track_mm": 2.0, "vias": 3}
-        kr.class_width_issues = lambda p: []
+        kr.import_ses = lambda b, s, o, reader=None: open(o, "w").close() or o
+        kr.copper_stats = lambda p, reader=None: {"tracks": 1, "track_mm": 2.0, "vias": 3}
+        kr.class_width_issues = lambda p, reader=None: []
         kr.project_rules = lambda b: []
         kr.unconnected_count = unconnected_count
         kr.connection_counts = connection_counts
-        kr.finish_routed_board = lambda stripped, routed: self.refills.append(("finished", routed))
+        kr.finish_routed_board = lambda stripped, routed, reader=None: self.refills.append(("finished", routed))
         self.out = out
 
     def tearDown(self):
@@ -824,6 +825,7 @@ class RunPipeline(unittest.TestCase):
         self.assertNotIn("error", r)
         self.assertEqual(r["router_kind"], "template")
         self.assertEqual(r["score"]["routed"], 7)
+        self.assertEqual(r["score"]["count_method"], {"connections": "geometry", "unconnected": "kicad-cli"})
         self.assertEqual(r["new_violations"], ["clearance|u1|u2"])
         self.assertEqual(r["copper"]["vias"], 3)
         self.assertEqual(r["pour_nets"], ["GND"])
@@ -861,7 +863,8 @@ class RunPipeline(unittest.TestCase):
         st = r["stages"]
         self.assertEqual(sorted(st), sorted(["export", "route", "baseline_drc", "import", "drc", "score", "original"]))
         # the routing the board came with is read from the board as given, its pours as the file has them
-        self.assertEqual(r["original"], {"tracks": 1, "track_mm": 2.0, "vias": 3, "unconnected": 10})
+        self.assertEqual(r["original"], {"tracks": 1, "track_mm": 2.0, "vias": 3, "unconnected": 10,
+                                         "unconnected_source": "geometry"})
         self.assertIn(("b.kicad_pcb", False), self.refills)
         self.assertTrue(all(v >= 0 for v in st.values()))
         self.assertEqual(st["route"], r["route_seconds"])
@@ -874,13 +877,14 @@ class RunPipeline(unittest.TestCase):
         self.assertIsNone(kr.round_trip_share(bad["stages"]))
 
     def test_a_board_that_came_unrouted_has_no_original_routing(self):
-        kr.copper_stats = lambda p: {"tracks": 0, "track_mm": 0.0, "vias": 0}
+        kr.copper_stats = lambda p, reader=None: {"tracks": 0, "track_mm": 0.0, "vias": 0}
         asked = []
-        kr.unconnected_count = lambda path, refill=False: asked.append(path) or 5
+        kr.connection_counts = lambda path, reader=None: asked.append(path) or {"unconnected": 5, "unconnected_source": "pcbnew"}
         self.assertIsNone(kr.original_routing("/boards/b.kicad_pcb"))
         self.assertEqual(asked, [])
-        kr.copper_stats = lambda p: {"tracks": 0, "track_mm": 0.0, "vias": 2}  # vias alone are routing
-        self.assertEqual(kr.original_routing("/boards/b.kicad_pcb"), {"tracks": 0, "track_mm": 0.0, "vias": 2, "unconnected": 5})
+        kr.copper_stats = lambda p, reader=None: {"tracks": 0, "track_mm": 0.0, "vias": 2}  # vias alone are routing
+        self.assertEqual(kr.original_routing("/boards/b.kicad_pcb"),
+                         {"tracks": 0, "track_mm": 0.0, "vias": 2, "unconnected": 5, "unconnected_source": "pcbnew"})
         self.assertEqual(asked, ["/boards/b.kicad_pcb"])
 
     def test_round_trip_share(self):
@@ -2478,8 +2482,8 @@ class RuleCorpus(unittest.TestCase):
                     self.assertEqual(rule_corpus.main(["x", out, "--sealed"]), 1)
             finally:
                 rule_corpus.make_variant = saved
-            self.assertEqual(calls, [(src, {"sealed": True, "suffix": "-rules-sealed"}),
-                                     (src, {"sealed": False, "suffix": "-rules"})])
+            self.assertEqual(calls, [(src, {"reader": None, "sealed": True, "suffix": "-rules-sealed"}),
+                                     (src, {"reader": None, "sealed": False, "suffix": "-rules"})])
             # the folder is a synthetic corpus: bench.py --boards labels it so (review of #30)
             m = corpus.load(out)
             self.assertEqual((m["synthetic"], m["source"]), (True, rule_corpus.RULES_SOURCE))
@@ -2750,7 +2754,7 @@ class RuleCorpus(unittest.TestCase):
                         os.path.relpath(os.path.join(dp, f), root).replace(os.sep, "/"): rule_corpus.file_sha256(os.path.join(dp, f))
                         for dp, _, fs in os.walk(root) for f in fs})
                     self.assertEqual(rule_corpus.main(["x", out, "--stand-in"]), 0)
-                    self.assertEqual(calls[-1][1], {"widths": rule_corpus.STAND_IN_WIDTHS_MM,
+                    self.assertEqual(calls[-1][1], {"reader": None, "widths": rule_corpus.STAND_IN_WIDTHS_MM,
                                                     "clearances": rule_corpus.STAND_IN_CLEARANCES_MM,
                                                     "source": rule_corpus.stand_in_source(rule_corpus.STAND_IN_WIDTHS_MM,
                                                                                           rule_corpus.STAND_IN_CLEARANCES_MM)})
@@ -3853,6 +3857,15 @@ class History(unittest.TestCase):
         self.assertEqual(bh.condense(row)["original"], {"vias": 2, "tracks": 9, "track_mm": 30.5, "unconnected": 1})
         self.assertNotIn("original", bh.condense(dict(bench_row("b", 5, 5, 1.0), original=None)))
         self.assertNotIn("original", bh.condense(bench_row("b", 5, 5, 1.0)))
+
+    def test_condense_keeps_the_count_method(self):
+        method = {"connections": "geometry", "unconnected": "kicad-cli"}
+        row = bench_row("b", 5, 9, 1.0, original={"unconnected": 1, "unconnected_source": "geometry"})
+        row["score"]["count_method"] = method
+        kept = bh.condense(row)
+        self.assertEqual((kept["count_method"], kept["original"]),
+                         (method, {"unconnected": 1, "unconnected_source": "geometry"}))
+        self.assertNotIn("count_method", bh.condense(bench_row("b", 5, 9, 1.0)))
 
     def test_condense_keeps_the_routers_own_count(self):
         # Plan item 88: beside KiCad's count, and where the router's count is the only one.

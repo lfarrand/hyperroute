@@ -24,6 +24,7 @@
 #include "kr/board.hpp"
 #include "kr/geometry.hpp"
 #include "kr/sexpr.hpp"
+#include "kr/via_protection.hpp"
 
 namespace kr {
 
@@ -217,9 +218,17 @@ struct KiCadArc : KiCadSegment {
     double edge_intersections(Vec2 a, Vec2 b, std::vector<double>& fractions, Vec2* closest = nullptr) const;
     // Follow the arc in each available direction from the closest point, stopping at the ends.
     std::vector<Vec2> probe_points_um(Vec2 point, double reach_um) const;
-    // Equal-angle chords. For clearance tests grow the radius by the actual sagitta.
+    // Equal-angle chords with at most kArcChordErrorUm of error. For clearance tests set
+    // enclose_copper: the width then grows by the actual error on each side.
     std::vector<KiCadSegment> chords(bool enclose_copper = false) const;
 };
+
+// Chords that enclose the stroke of a gr_arc or a gr_circle. Empty if a point is missing.
+std::vector<KiCadSegment> graphic_stroke_chords(const KiCadSExpr& graphic, double stroke_um);
+
+// Append solid shapes whose union is exactly a rounded rectangle, without corner chords.
+void append_rounded_rect_shapes(Vec2 center, Vec2 size_um, double radius_um, double rotation_deg,
+                                std::vector<Shape>& out);
 
 struct KiCadVia {
     Vec2 position_um;
@@ -236,8 +245,10 @@ struct KiCadVia {
     bool free = false;                    // KiCad (free yes) — via not bound to a net
     bool remove_unused_layers = false;    // KiCad (remove_unused_layers yes)
     bool keep_end_layers = false;         // KiCad (keep_end_layers yes)
-    bool filled = false;                  // KiCad 10 (filling yes) — filled via-in-pad (IPC-4761)
-    bool capped = false;                  // KiCad 10 (capping yes) — capped via-in-pad (IPC-4761 Type VII)
+    ViaProtection protection;             // values that the via states; FromBoard = not stated
+    // Verbatim (tenting ...), (covering ...), (plugging ...), (capping ...) and (filling ...)
+    // nodes of the file. When this is not empty, the writer emits it in place of `protection`.
+    std::string protection_raw;
     std::string backdrill_start_layer;    // KiCad 10 (backdrill (layers "<start>" "<end>"))
     std::string backdrill_end_layer;
     double backdrill_size_um = 0.0;       // optional KiCad 10 (backdrill (size <mm>)) in um (0 = omitted)
@@ -297,7 +308,7 @@ struct KiCadPcb;
 // KiCad Y-down when `flip_y` is true). Maps Blind/Buried -> via_type="blind", Micro -> "micro",
 // Through -> "through" with exact inclusive copper layer endpoints. When `target_pcb` is provided,
 // DSN layer aliases (e.g. "Top_layer") are mapped to canonical KiCad layer names ("F.Cu", etc.).
-// Preserves plugged/capped via-in-pad treatment (`filled`/`capped`), backdrill layer spans, and
+// Preserves plugged/capped via-in-pad treatment (`protection`), backdrill layer spans, and
 // resolves unknown (`drill == 0`) drills using the CLI fallback (`std::min(0.75*d, max(150, 0.5*d))`).
 // Throws std::invalid_argument if `padstack_index` is out of range, or the padstack has
 // non-positive diameter or an invalid backdrill span.
@@ -362,6 +373,9 @@ struct KiCadPcb {
     std::string newline = "\n";
     std::string indent = "\t";
     bool uses_named_nets = false;
+    // The protection of a via that states nothing. KiCad tents both faces by default.
+    ViaProtection via_defaults{ViaFeature::Yes, ViaFeature::Yes, ViaFeature::No, ViaFeature::No,
+                               ViaFeature::No,  ViaFeature::No,  ViaFeature::No, ViaFeature::No};
 
     std::vector<KiCadLayer> layers;
     KiCadStackup stackup;
@@ -395,12 +409,33 @@ struct KiCadPcb {
     std::vector<const KiCadFilledPolygon*> filled_polygons_on_layer(
         std::string_view layer, std::string_view net_filter = {}) const;
 
+    ViaProtection effective_protection(const KiCadVia& via) const {
+        return resolve_via_protection(via.protection, via_defaults);
+    }
+
     // Emit the unmodified board byte-for-byte identically.
     std::string serialize() const { return raw_text; }
 
-    // Emit the board with edits applied while keeping all unrelated bytes verbatim.
+    // Emit the board with edits applied while keeping all unrelated bytes verbatim. An added via
+    // that states no protection takes that of a removed via on the same net, place and layers.
     std::string write_with_edits(const KiCadEditSet& edits) const;
 };
+
+// A via whose protection an output does not carry.
+struct ViaProtectionFinding {
+    std::string code;
+    std::string net_name;
+    Vec2 position_um;
+    std::string type;  // via_protection_label() of the input via
+    std::string message;
+};
+
+// Name each via of `before` whose protection differs from the board default and is not on a via
+// at the same net, place and layers of `after_text` (code via_protection_dropped).
+std::vector<ViaProtectionFinding> lost_via_protection(const KiCadPcb& before, std::string_view after_text);
+// Name each via whose protection differs from the board default, for an output format that has
+// no field for it (code via_protection_not_carried).
+std::vector<ViaProtectionFinding> uncarried_via_protection(const KiCadPcb& pcb, std::string_view format);
 
 // Highest .kicad_pcb format version written by KiCad 10.0.9 and supported by the native reader.
 inline constexpr int kMaxSupportedKiCadPcbVersion = 20260206;

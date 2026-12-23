@@ -1,0 +1,835 @@
+{
+ "schema_version": 1,
+ "item": 310,
+ "router_commit": "5dc17aea",
+ "klayout_version": "0.30.14",
+ "kicad_version": "10.0.9",
+ "totals": {
+  "opens": {
+   "same": 818,
+   "kicad": 818,
+   "klayout": 818
+  },
+  "shorts": {
+   "same": 2,
+   "kicad": 6,
+   "klayout": 7
+  },
+  "pads": 12668,
+  "new_violations": 0,
+  "differences": 5,
+  "without_a_cause": 0
+ },
+ "boards": [
+  {
+   "board": "complex_hierarchy",
+   "suite": "demos",
+   "copper_layers": 2,
+   "pads": 165,
+   "connections": 112,
+   "routed": 112,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "shorts": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "differences": []
+  },
+  {
+   "board": "ecc83-pp",
+   "suite": "demos",
+   "copper_layers": 2,
+   "pads": 33,
+   "connections": 20,
+   "routed": 20,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "shorts": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "differences": []
+  },
+  {
+   "board": "interf_u",
+   "suite": "demos",
+   "copper_layers": 2,
+   "pads": 379,
+   "connections": 200,
+   "routed": 198,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 2,
+    "klayout": 2,
+    "same": 2
+   },
+   "shorts": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "differences": []
+  },
+  {
+   "board": "kit-dev-coldfire-xilinx_5213",
+   "suite": "demos",
+   "copper_layers": 4,
+   "pads": 821,
+   "connections": 534,
+   "routed": 534,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "shorts": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "differences": []
+  },
+  {
+   "board": "multichannel_mixer-unrouted",
+   "suite": "demos",
+   "copper_layers": 2,
+   "pads": 327,
+   "connections": 160,
+   "routed": 160,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 40,
+    "klayout": 40,
+    "same": 40
+   },
+   "shorts": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "differences": []
+  },
+  {
+   "board": "pic_programmer",
+   "suite": "demos",
+   "copper_layers": 2,
+   "pads": 247,
+   "connections": 125,
+   "routed": 125,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "shorts": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "differences": []
+  },
+  {
+   "board": "StickHub",
+   "suite": "demos",
+   "copper_layers": 2,
+   "pads": 274,
+   "connections": 226,
+   "routed": 222,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 4,
+    "klayout": 4,
+    "same": 4
+   },
+   "shorts": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "differences": []
+  },
+  {
+   "board": "video",
+   "suite": "demos",
+   "copper_layers": 4,
+   "pads": 2118,
+   "connections": 1458,
+   "routed": 1434,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 24,
+    "klayout": 24,
+    "same": 24
+   },
+   "shorts": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "differences": []
+  },
+  {
+   "board": "cap_chain",
+   "suite": "krt-boards",
+   "copper_layers": 2,
+   "pads": 8,
+   "connections": 4,
+   "routed": 4,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "shorts": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "differences": []
+  },
+  {
+   "board": "esp_prog",
+   "suite": "krt-boards",
+   "copper_layers": 2,
+   "pads": 77,
+   "connections": 46,
+   "routed": 45,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 1,
+    "klayout": 1,
+    "same": 1
+   },
+   "shorts": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "differences": []
+  },
+  {
+   "board": "fb_t2q_fresh",
+   "suite": "krt-boards",
+   "copper_layers": 2,
+   "pads": 479,
+   "connections": 139,
+   "routed": 115,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 24,
+    "klayout": 24,
+    "same": 24
+   },
+   "shorts": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "differences": []
+  },
+  {
+   "board": "fb_t2q_human",
+   "suite": "krt-boards",
+   "copper_layers": 2,
+   "pads": 479,
+   "connections": 139,
+   "routed": 118,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 21,
+    "klayout": 21,
+    "same": 21
+   },
+   "shorts": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "differences": []
+  },
+  {
+   "board": "fb_t2q_pairs",
+   "suite": "krt-boards",
+   "copper_layers": 2,
+   "pads": 479,
+   "connections": 139,
+   "routed": 115,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 24,
+    "klayout": 24,
+    "same": 24
+   },
+   "shorts": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "differences": []
+  },
+  {
+   "board": "fb_t2q_pairs2",
+   "suite": "krt-boards",
+   "copper_layers": 2,
+   "pads": 479,
+   "connections": 139,
+   "routed": 118,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 21,
+    "klayout": 21,
+    "same": 21
+   },
+   "shorts": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "differences": []
+  },
+  {
+   "board": "flat_hierarchy",
+   "suite": "krt-boards",
+   "copper_layers": 2,
+   "pads": 247,
+   "connections": 127,
+   "routed": 127,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "shorts": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "differences": []
+  },
+  {
+   "board": "glasgow_revC",
+   "suite": "krt-boards",
+   "copper_layers": 4,
+   "pads": 1141,
+   "connections": 811,
+   "routed": 745,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 66,
+    "klayout": 66,
+    "same": 66
+   },
+   "shorts": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "differences": []
+  },
+  {
+   "board": "haasoscope_pro_max_test",
+   "suite": "krt-boards",
+   "copper_layers": 10,
+   "pads": 1070,
+   "connections": 544,
+   "routed": 336,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 208,
+    "klayout": 208,
+    "same": 208
+   },
+   "shorts": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "differences": []
+  },
+  {
+   "board": "lvds_converter_dualclk",
+   "suite": "krt-boards",
+   "copper_layers": 2,
+   "pads": 76,
+   "connections": 54,
+   "routed": 54,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "shorts": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "differences": []
+  },
+  {
+   "board": "orangecrab_ext_pll",
+   "suite": "krt-boards",
+   "copper_layers": 6,
+   "pads": 924,
+   "connections": 735,
+   "routed": 548,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 187,
+    "klayout": 187,
+    "same": 187
+   },
+   "shorts": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "differences": []
+  },
+  {
+   "board": "qfn_csi_underpad_diff",
+   "suite": "krt-boards",
+   "copper_layers": 4,
+   "pads": 53,
+   "connections": 4,
+   "routed": 4,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "shorts": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "differences": []
+  },
+  {
+   "board": "qfn_diffpair_escape",
+   "suite": "krt-boards",
+   "copper_layers": 2,
+   "pads": 33,
+   "connections": 1,
+   "routed": 1,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "shorts": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "differences": []
+  },
+  {
+   "board": "qfn_interior_pads",
+   "suite": "krt-boards",
+   "copper_layers": 2,
+   "pads": 37,
+   "connections": 3,
+   "routed": 3,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "shorts": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "differences": []
+  },
+  {
+   "board": "qfn_underpad_coupling",
+   "suite": "krt-boards",
+   "copper_layers": 2,
+   "pads": 33,
+   "connections": 0,
+   "routed": 0,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "shorts": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "differences": []
+  },
+  {
+   "board": "rp2350_fpga_eensy_prePlane",
+   "suite": "krt-boards",
+   "copper_layers": 6,
+   "pads": 381,
+   "connections": 227,
+   "routed": 181,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 46,
+    "klayout": 46,
+    "same": 46
+   },
+   "shorts": {
+    "kicad": 0,
+    "klayout": 1,
+    "same": 0
+   },
+   "differences": [
+    {
+     "cause": "same_pad_number",
+     "kind": "short",
+     "nets": [
+      "unconnected-(U8-VBAT-Pad15)",
+      "unconnected-(U8-VBAT-Pad15)_1"
+     ],
+     "only": "klayout",
+     "pads": [
+      "U8-15"
+     ]
+    }
+   ]
+  },
+  {
+   "board": "sonde_u",
+   "suite": "krt-boards",
+   "copper_layers": 2,
+   "pads": 108,
+   "connections": 66,
+   "routed": 66,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "shorts": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "differences": []
+  },
+  {
+   "board": "splitflap_driver",
+   "suite": "krt-boards",
+   "copper_layers": 2,
+   "pads": 297,
+   "connections": 201,
+   "routed": 201,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "shorts": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "differences": []
+  },
+  {
+   "board": "tigard",
+   "suite": "krt-boards",
+   "copper_layers": 4,
+   "pads": 434,
+   "connections": 290,
+   "routed": 290,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 0,
+    "klayout": 0,
+    "same": 0
+   },
+   "shorts": {
+    "kicad": 1,
+    "klayout": 1,
+    "same": 1
+   },
+   "differences": []
+  },
+  {
+   "board": "ulx3s",
+   "suite": "krt-boards",
+   "copper_layers": 4,
+   "pads": 1173,
+   "connections": 827,
+   "routed": 691,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 136,
+    "klayout": 136,
+    "same": 136
+   },
+   "shorts": {
+    "kicad": 4,
+    "klayout": 4,
+    "same": 1
+   },
+   "differences": [
+    {
+     "cause": "zero_gap_clearance",
+     "kind": "short",
+     "nets": [
+      "+2V5",
+      "/power/P2V5"
+     ],
+     "only": "klayout",
+     "pads": [
+      "C10-1",
+      "C11-1",
+      "C12-1",
+      "C19-1",
+      "C23-1",
+      "C29-1",
+      "C30-1",
+      "J5-1",
+      "L2-2",
+      "R22-1",
+      "R23-1",
+      "RA2-1",
+      "RP2-1",
+      "RP2-2",
+      "RV2-1",
+      "U1-F6",
+      "U1-P15",
+      "U1-P6",
+      "U1-V10",
+      "U1-V11",
+      "U1-V17",
+      "U1-V18",
+      "U11-2"
+     ]
+    },
+    {
+     "cause": "zero_gap_clearance",
+     "kind": "short",
+     "nets": [
+      "+3V3",
+      "/power/P3V3"
+     ],
+     "only": "klayout",
+     "pads": [
+      "C16-1",
+      "C20-1",
+      "C21-1",
+      "C24-1",
+      "C25-1",
+      "C31-1",
+      "C32-1",
+      "C33-1",
+      "C34-1",
+      "C35-1",
+      "C46-1",
+      "C50-1",
+      "C51-1",
+      "C52-1",
+      "C6-1",
+      "C7-1",
+      "C8-1",
+      "D11-2",
+      "D14-1",
+      "J2-1",
+      "J2-19",
+      "J2-2",
+      "J2-20",
+      "J4-2",
+      "J5-3",
+      "L3-2",
+      "L4-1",
+      "L5-1",
+      "LCD1-2",
+      "R11-1",
+      "R12-1",
+      "R27-1",
+      "R28-1",
+      "R29-1",
+      "R30-1",
+      "R31-1",
+      "R32-1",
+      "R33-1",
+      "R34-1",
+      "R38-2",
+      "R39-1",
+      "R56-1",
+      "R62-2",
+      "R65-1",
+      "R7-1",
+      "RA3-1",
+      "RP3-1",
+      "RP3-2",
+      "RV3-2",
+      "U1-F11",
+      "U1-F12",
+      "U1-H14",
+      "U1-H15",
+      "U1-J15",
+      "U1-L14",
+      "U1-L15",
+      "U1-L6",
+      "U1-L7",
+      "U1-M15",
+      "U1-M6",
+      "U1-P10",
+      "U1-P9",
+      "U10-8",
+      "U11-8",
+      "U2-1",
+      "U2-14",
+      "U2-27",
+      "U2-3",
+      "U2-43",
+      "U2-49",
+      "U2-9",
+      "U9-2",
+      "Y1-1",
+      "Y1-4"
+     ]
+    },
+    {
+     "cause": "zero_gap_clearance",
+     "kind": "short",
+     "nets": [
+      "+1V1",
+      "/power/P1V1"
+     ],
+     "only": "klayout",
+     "pads": [
+      "C17-1",
+      "C2-1",
+      "C22-1",
+      "C27-1",
+      "C28-1",
+      "C3-1",
+      "C4-1",
+      "L1-2",
+      "RA1-1",
+      "RP1-1",
+      "RP1-2",
+      "U1-H10",
+      "U1-H11",
+      "U1-H12",
+      "U1-H13",
+      "U1-H8",
+      "U1-H9",
+      "U1-J13",
+      "U1-J8",
+      "U1-K13",
+      "U1-K8",
+      "U1-L13",
+      "U1-L8",
+      "U1-M13",
+      "U1-M8",
+      "U1-N10",
+      "U1-N11",
+      "U1-N12",
+      "U1-N13",
+      "U1-N8",
+      "U1-N9",
+      "U1-T10",
+      "U1-T11",
+      "U1-T12",
+      "U1-T13",
+      "U1-T14",
+      "U1-T15",
+      "U1-T6",
+      "U1-T7",
+      "U1-T8",
+      "U1-T9",
+      "U1-U15",
+      "U1-U6"
+     ]
+    }
+   ]
+  },
+  {
+   "board": "watchy",
+   "suite": "krt-boards",
+   "copper_layers": 4,
+   "pads": 296,
+   "connections": 192,
+   "routed": 178,
+   "new_violations": 0,
+   "no_copper": 0,
+   "opens": {
+    "kicad": 14,
+    "klayout": 14,
+    "same": 14
+   },
+   "shorts": {
+    "kicad": 1,
+    "klayout": 1,
+    "same": 0
+   },
+   "differences": [
+    {
+     "cause": "chain_of_copper_without_a_net",
+     "kind": "short",
+     "nets": [
+      "GND",
+      "Net-(AE1-FEED)"
+     ],
+     "only": "klayout",
+     "pads": [
+      "AE1-1",
+      "AE1-2"
+     ]
+    }
+   ]
+  }
+ ]
+}

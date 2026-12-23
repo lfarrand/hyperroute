@@ -168,7 +168,7 @@ std::vector<StaticItem> build_static_items(const Board& b, const RouterOptions& 
             it.layer = c.layer;
             it.net = pad.net;
             it.clearance = net_clearance(b, pad.net, opt);
-            it.multilayer = count > 1;
+            it.multilayer = count > 1 || b.forbid_via_in_pad;
             it.shape = c.shape;
             items.push_back(std::move(it));
         }
@@ -1079,7 +1079,7 @@ void StaticChecker::check_with_edge_windows(int net, int layer, bool via, const 
                 }
                 if (s.net == net && s.net >= 0) {
                     if (via && s.multilayer && dist_shape_shape(shape, s.shape) < kTol)
-                        out.push_back({describe_static(b, "via drilled into a through-hole pad", net, s.net), net, s.net,
+                        out.push_back({describe_static(b, via_on_pad_reason(b), net, s.net), net, s.net,
                                        shape.a});
                     return;
                 }

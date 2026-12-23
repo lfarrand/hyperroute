@@ -270,8 +270,12 @@ void parse_silk_node(const KiCadSExpr& node,
         sp.rep_point_um = m;
         sp.length_um = norm(m - a) + norm(b - m);
         sp.stroke_width_um = sw;
-        sp.add_shape(Shape::capsule(a, m, 0.5 * sw));
-        sp.add_shape(Shape::capsule(m, b, 0.5 * sw));
+        KiCadArc arc;
+        arc.start_um = a;
+        arc.mid_um = m;
+        arc.end_um = b;
+        arc.width_um = sw;
+        for (const auto& c : arc.chords(true)) sp.add_shape(Shape::capsule(c.start_um, c.end_um, 0.5 * c.width_um));
         out.push_back(std::move(sp));
     } else if (h == "gr_rect" || h == "fp_rect") {
         const auto* st = node.find("start");

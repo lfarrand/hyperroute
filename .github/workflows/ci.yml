@@ -59,6 +59,36 @@ jobs:
       - name: Test
         shell: bash
         run: ctest --test-dir build --output-on-failure --parallel 6
+  gcc-werror:
+    # GCC 13 and GCC 14 at -O3 with each warning an error, in the library, the program, the tests
+    # and the fuzz harnesses (plan item 220). ubuntu-latest has a newer GCC, so build-test does not
+    # see the diagnostics of these two. Not a required check. ubuntu-24.04 has both compilers.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        gcc: [13, 14]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Ensure Ninja
+        run: command -v ninja >/dev/null || (sudo apt-get update && sudo apt-get install -y ninja-build)
+      - name: Setup ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: gcc-werror-${{ matrix.gcc }}
+          max-size: 500M
+      - name: Configure
+        # KR_WERROR covers kr_core only. CMAKE_COMPILE_WARNING_AS_ERROR covers every target.
+        run: >
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON
+          -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          -DCMAKE_C_COMPILER=gcc-${{ matrix.gcc }} -DCMAKE_CXX_COMPILER=g++-${{ matrix.gcc }}
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+      - name: Build
+        run: cmake --build build --parallel 4
+      - name: Golden sessions and the corrected code paths
+        run: build/tests/kr_tests "[golden],[item220]"
   coverage:
     # Clang source-based coverage at -O1 across 4 Catch2 shards. Python tests are excluded here
     # because this job gates C++ coverage of src/ and include/ (Python coverage runs in
@@ -310,6 +340,7 @@ jobs:
         # API cannot be reached fails the step (exit 3); it does not skip.
         env:
           KR_ROUTER: ${{ github.workspace }}/build/hyperroute
+          HYPERROUTE_BIN: ${{ github.workspace }}/build/hyperroute
           KR_VERIFY_FIXTURE: ${{ github.workspace }}/build/tests/kr_verify_fixture
           KR_TESTS: ${{ github.workspace }}/build/tests/kr_tests
           KR_REQUIRE_LIVE: "1"
@@ -338,6 +369,7 @@ jobs:
             ) > "py-logs/$name.log" 2>&1 &
             active=$((active + 1))
           }
+          run_bg test_route_identity 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_route_identity.py || rc=1'
           run_bg test_tools 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tools.py || rc=1'
           run_bg test_fab_rules 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_fab_rules.py || rc=1'
           run_bg test_native_roundtrip 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_native_roundtrip.py || rc=1'
@@ -348,15 +380,20 @@ jobs:
           run_bg test_corpus_large 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_corpus_large.py || rc=1'
           run_bg test_copperhead 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_copperhead.py || rc=1'
           run_bg test_ulx3s_drc_repros 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ulx3s_drc_repros.py || rc=1'
+          run_bg test_large_board_regions 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_large_board_regions.py || rc=1'
           run_bg test_krt_drc_reproduction 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_krt_drc_reproduction.py || rc=1'
           run_bg test_tiled_video 'TILED_VIDEO_DEMO=/usr/share/kicad/demos/video python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tiled_video.py || rc=1'
           run_bg test_plugin 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_plugin.py || rc=1'
           run_bg test_incremental 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_incremental.py || rc=1'
           run_bg test_off_board 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_off_board.py || rc=1'
+          run_bg test_via_protection 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_via_protection.py || rc=1'
           run_bg test_reverse_path_evidence 'python3 tests/python/test_reverse_path_evidence.py HistoricalPaths.test_native_bottom_via_land_can_change_a_clearance_verdict || rc=1'
           run_bg test_paired_bench 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_paired_bench.py || rc=1'
           run_bg test_dev_dashboard 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_dev_dashboard.py || rc=1'
+          run_bg test_plan_graph 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_plan_graph.py || rc=1'
           run_bg test_gap_report 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_gap_report.py || rc=1'
+          run_bg test_designer_replay 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_designer_replay.py || rc=1'
+          run_bg test_reduce_case 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_reduce_case.py || rc=1'
           run_bg test_native_contacts 'python3 bench/sweeps/2026-11-23_per-pad-clearance-qualification/test_native_contacts.py || rc=1'
           run_bg test_checks 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_checks.py || rc=1'
           run_bg test_ipc_plugin 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ipc_plugin.py || rc=1'
@@ -374,9 +411,14 @@ jobs:
           run_bg test_tls_replay 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tls_replay.py || rc=1'
           run_bg test_current_sizing 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_current_sizing.py || rc=1'
           run_bg test_power_planes 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_power_planes.py || rc=1'
+          run_bg test_bypass_refill 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_bypass_refill.py || rc=1'
           run_bg test_visual_report 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_visual_report.py || rc=1'
+          run_bg test_review_record 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_review_record.py || rc=1'
           run_bg test_plugin_tabs 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_plugin_tabs.py || rc=1'
           run_bg test_part_data_fetch 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_part_data_fetch.py || rc=1'
+          run_bg test_release_manifest 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_release_manifest.py || rc=1'
+          run_bg test_netlist_check 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_netlist_check.py || rc=1'
+          run_bg test_fab_output_check 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_fab_output_check.py || rc=1'
           while [ "$active" -gt 0 ]; do
             wait -n || true
             active=$((active - 1))
@@ -411,3 +453,59 @@ jobs:
             ipc-headless-out/*.log
             bench-out/*.drc.json
             bench-out/*.route.json
+            bench-out/*.dsn
+            bench-out/*.kicad_pro
+            bench-out/*.kicad_dru
+
+  # Keep the optional salted builds independent of the three required build-test jobs.
+  # Use a single export, including project rules, for every machine and both salts.
+  route-identity:
+    needs: kicad-roundtrip
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        salt: [1, 2]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - uses: actions/download-artifact@v8
+        with:
+          name: kicad-roundtrip
+          path: gate
+      - name: Build with a test hash salt
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=OFF -DKR_TEST_HASH_SALT=${{ matrix.salt }}
+          cmake --build build --config Release --target hyperroute --parallel 2
+      - name: Record session, stages and diagnostics
+        shell: bash
+        run: |
+          router=build/hyperroute
+          if [[ "$RUNNER_OS" == Windows ]]; then router=build/Release/hyperroute.exe; fi
+          python tools/route_identity.py record "$router" gate/bench-out "$RUNNER_OS" ${{ matrix.salt }}
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: identity-${{ runner.os }}-${{ matrix.salt }}
+          path: ${{ runner.os }}-${{ matrix.salt }}.json
+          if-no-files-found: error
+
+  compare-routes:
+    needs: route-identity
+    if: always() && !cancelled()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: identity-*
+          merge-multiple: true
+          path: evidence
+      - name: Report the first difference for each board and pair
+        if: always()
+        run: |
+          set -o pipefail
+          python3 tools/route_identity.py compare evidence | tee -a "$GITHUB_STEP_SUMMARY"

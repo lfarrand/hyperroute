@@ -111,6 +111,23 @@ struct DiffChannelSpec {
 // Audit report structures
 // ---------------------------------------------------------------------------
 
+enum class ChannelFindingKind {
+    ChannelBarrelSkewExceeded,
+    ChannelDelaySkewExceeded,
+    ChannelEsdPadDisconnected,
+    ChannelEsdStubExceeded,
+    ChannelLengthSkewExceeded,
+    ChannelOpenLeg,
+    ChannelPolarityInversion,
+    ChannelReferencePlaneGap,
+    ChannelSplitReferencePlane,
+    ChannelViaAsymmetry,
+    UncompensatedUncoupledLaunch,
+    UnmodeledPackageDelay,
+};
+
+const char* channel_finding_kind_name(ChannelFindingKind kind);
+
 struct ChannelFinding {
     std::string kind;
     std::string check;
@@ -166,7 +183,7 @@ struct ChannelUncoupledLaunchMeasurement {
 };
 
 struct ChannelUnmodeledPackageDelay {
-    std::string code = "unmodeled_package_delay";
+    std::string code = channel_finding_kind_name(ChannelFindingKind::UnmodeledPackageDelay);
     std::string component;
     std::string role;  // "source_ic", "series_passive", "common_mode_choke", "esd_inline", "mux", "load_connector"
     std::string state;

@@ -89,11 +89,11 @@ bool same_via(const KiCadVia& a, const KiCadVia& b) {
            same_double(a.drill_um, b.drill_um) &&
            same_double(a.backdrill_size_um, b.backdrill_size_um) &&
            std::tie(a.via_type, a.start_layer, a.end_layer, a.span_layers, a.net_name, a.net_id,
-                    a.uuid, a.locked, a.free, a.remove_unused_layers, a.keep_end_layers, a.filled,
-                    a.capped, a.backdrill_start_layer, a.backdrill_end_layer, a.padstack_raw) ==
+                    a.uuid, a.locked, a.free, a.remove_unused_layers, a.keep_end_layers, a.protection,
+                    a.protection_raw, a.backdrill_start_layer, a.backdrill_end_layer, a.padstack_raw) ==
                std::tie(b.via_type, b.start_layer, b.end_layer, b.span_layers, b.net_name, b.net_id,
                         b.uuid, b.locked, b.free, b.remove_unused_layers, b.keep_end_layers,
-                        b.filled, b.capped, b.backdrill_start_layer, b.backdrill_end_layer,
+                        b.protection, b.protection_raw, b.backdrill_start_layer, b.backdrill_end_layer,
                         b.padstack_raw);
 }
 
@@ -171,7 +171,7 @@ bool pads_unmoved(const KiCadPcb& before, const KiCadPcb& after) {
     return true;
 }
 
-// The audits read per-face tenting from the via subtree, outside KiCadVia.
+// The verbatim tenting node, so that a report can name a tenting change.
 std::string_view tenting(const KiCadPcb& board, const KiCadVia& via) {
     const auto* node = board.root.items.at(via.top_level_index).find("tenting");
     if (!node) return {};
@@ -209,10 +209,10 @@ std::string difference(const KiCadPcb& a, const KiCadPcb& b) {
     }
     if (!same_pred(a.segments, b.segments, same_segment)) return "segment";
     if (!same_pred(a.arcs, b.arcs, same_arc)) return "arc";
-    if (!same_pred(a.vias, b.vias, same_via)) return "via";
-    for (std::size_t i = 0; i < a.vias.size(); ++i) {
+    for (std::size_t i = 0; i < std::min(a.vias.size(), b.vias.size()); ++i) {
         if (tenting(a, a.vias[i]) != tenting(b, b.vias[i])) return "via tenting";
     }
+    if (!same_pred(a.vias, b.vias, same_via)) return "via";
     if (!same_pred(a.zones, b.zones, same_zone)) return "zone";
     return {};
 }

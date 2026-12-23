@@ -144,4 +144,9 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res);
 // zero external fetches, zero external JS, strict HTML entity escaping).
 std::string render_unified_audit_html(const UnifiedAuditResult& res);
 
+namespace detail {
+// Return the copper primitives of a custom pad without its anchor. The caller checks the primitive kinds.
+std::vector<Shape> custom_pad_primitives(const KiCadPad& pad, const KiCadSExpr& node);
+}  // namespace detail
+
 }  // namespace kr

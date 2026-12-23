@@ -15,9 +15,24 @@ This tool checks the fabrication files that a board house receives:
    issues, X2/X3 attribute label mismatches, and an optional second-opinion verdict
    from `klayout` or `pcb-rnd` when installed on PATH.
 
+It also writes and checks a release package (Plan Item 270). A package has the fabrication
+files and `release-manifest.json`. The tool writes no package if a file format drops a
+feature of the board and you did not accept the loss.
+
 Usage:
   python3 tools/fab_output_check.py --pcb BOARD.kicad_pcb --hyperroute BIN [--json out.json]
   python3 tools/fab_output_check.py --gerber-dir DIR --ipcd356 NETLIST.d356 --hyperroute BIN [--json out.json]
+  python3 tools/fab_output_check.py --pcb BOARD.kicad_pcb --write-package DIR --hyperroute BIN [--accept-lost CODES]
+  python3 tools/fab_output_check.py --package DIR --hyperroute BIN [--json out.json]
+
+Exit codes:
+  0   The check passed. With --write-package, the package is in DIR.
+  1   A program or a file is not available.
+  2   The connectivity check or the self-test failed.
+  3   --strict-labels found a label mismatch.
+  4   The package was refused: the formats lose board intent (`release.lost_intent`).
+  5   The package does not agree with its manifest, or its files do not agree.
+  64  The command line or an input file is not valid.
 """
 from __future__ import annotations
 
@@ -35,6 +50,8 @@ import subprocess
 import sys
 import tempfile
 from typing import Any
+
+import release_manifest as rm
 
 SCHEMA_VERSION = 1
 COORD_FRAME = "gerber_um_y_up"
@@ -81,7 +98,7 @@ def _normalize_net_label(name: str) -> str:
 @dataclass(frozen=True)
 class IpcTestPoint:
     line_number: int
-    record_type: str  # "317", "327", or "367"
+    record_type: str  # "307" (blind or buried via), "317", "327", or "367"
     raw_net: str
     net: str
     ref: str
@@ -310,7 +327,7 @@ def prepare_gerber_manifest(gerber_dir: str, work_dir: str) -> str:
     return manifest_path
 
 
-def plot_board_fab_outputs(board_path: str, out_dir: str, kicad_cli: str) -> str:
+def plot_board_fab_outputs(board_path: str, out_dir: str, kicad_cli: str, variant: str | None = None) -> str:
     """Plot Gerber and separate PTH/NPTH Excellon drill files using `kicad-cli`."""
     os.makedirs(out_dir, exist_ok=True)
     gerb_cmd = [
@@ -321,6 +338,7 @@ def plot_board_fab_outputs(board_path: str, out_dir: str, kicad_cli: str) -> str
         "--use-drill-file-origin",
         "--output",
         out_dir,
+        *(["--variant", variant] if variant else []),
         board_path,
     ]
     gerb_proc = _run_cmd(gerb_cmd)
@@ -422,10 +440,11 @@ def parse_ipcd356_netlist(text: str) -> dict[str, Any]:
     mechanical_holes: list[IpcTestPoint] = []
 
     for number, line in enumerate(records[:-1], 1):
-        if not line or line.startswith(("P ", "C ")):
+        # Record 027 gives the land of the via in the 307 record before it. It adds no contact.
+        if not line or line.startswith(("P ", "C ", "027")):
             continue
         rec_type = line[:3]
-        if rec_type not in ("317", "327", "367"):
+        if rec_type not in ("307", "317", "327", "367"):
             raise ValueError(f"Invalid IPC-D-356 record type at line {number}: {rec_type!r}")
         if len(line) < 57:
             raise ValueError(f"Truncated IPC-D-356 record at line {number}")
@@ -438,7 +457,7 @@ def parse_ipcd356_netlist(text: str) -> dict[str, Any]:
         ref = line[20:26].strip()
         pin = line[27:31].strip()
         midpoint = line[31:32].strip() == "M"
-        is_via = rec_type == "317" and ref == "VIA" and midpoint
+        is_via = rec_type in ("307", "317") and ref == "VIA" and midpoint
 
         drill_dia_um = 0.0
         drill_field = line[32:37].strip()
@@ -1818,6 +1837,8 @@ def check_fabrication_outputs(
             "hit_tol_um": tol_um,
             "fab_profile": fab_profile or "2026-standard-multilayer",
         }
+        profiles = [layer for layer in physical_state.get("layers", []) if layer.get("role") == "profile"]
+        report["outline_bbox_um"] = profiles[0].get("bbox_um") if len(profiles) == 1 else None
         report["second_checker"] = run_second_checker(
             actual_gerber_dir,
             mode=second_checker_mode,
@@ -1828,6 +1849,125 @@ def check_fabrication_outputs(
         return report
 
 
+def _export_package_files(
+    board_path: str, stage: str, work_dir: str, kicad_cli: str, formats: tuple[str, ...], variant: str | None,
+) -> None:
+    """Export each selected format of a release package into `stage`."""
+    stem = os.path.splitext(os.path.basename(board_path))[0]
+    plot_board_fab_outputs(board_path, stage, kicad_cli, variant)
+    export_board_ipcd356(board_path, os.path.join(stage, f"{stem}.d356"), kicad_cli)
+    if "position" in formats:
+        out_file = os.path.join(stage, f"{stem}-positions.csv")
+        cmd = [kicad_cli, "pcb", "export", "pos", "--format", "csv", "--units", "mm", "--use-drill-file-origin",
+               "--exclude-dnp", *(["--variant", variant] if variant else []), "--output", out_file, board_path]
+        proc = _run_cmd(cmd)
+        if proc.returncode != 0 or not os.path.isfile(out_file):
+            raise RuntimeError(f"kicad-cli position export failed for {board_path}: {proc.stderr or proc.stdout}")
+    if "via-protection" in formats:
+        # Only the Gerber drill export writes these files. Its drill files repeat the Excellon files.
+        out_dir = os.path.join(work_dir, "via_protection")
+        os.makedirs(out_dir)
+        cmd = [kicad_cli, "pcb", "export", "drill", "--format", "gerber", "--drill-origin", "plot",
+               "--output", out_dir, board_path]
+        proc = _run_cmd(cmd)
+        if proc.returncode != 0:
+            raise RuntimeError(
+                f"kicad-cli via protection export failed for {board_path}: {proc.stderr or proc.stdout}"
+            )
+        for name in sorted(os.listdir(out_dir)):
+            if rm.describe_file(os.path.join(out_dir, name))[0] == "via-protection":
+                shutil.copyfile(os.path.join(out_dir, name), os.path.join(stage, name))
+
+
+def write_release_package(
+    board_path: str,
+    package_dir: str,
+    *,
+    formats: tuple[str, ...] = rm.DEFAULT_FORMATS,
+    variant: str | None = None,
+    accepted: frozenset[str] = frozenset(),
+    kicad_cli: str | None = None,
+    **check_args: Any,
+) -> dict[str, Any]:
+    """Export, check and write a release package. A package that fails a check is not written."""
+    if os.path.lexists(package_dir) and (not os.path.isdir(package_dir) or os.listdir(package_dir)):
+        raise ValueError(f"--write-package needs a new or empty folder: {package_dir}")
+    board = rm.read_board(board_path, variant)
+    kcli = find_executable(kicad_cli, ["kicad-cli"])
+    if not kcli:
+        raise FileNotFoundError("kicad-cli executable not found (pass --kicad-cli PATH)")
+
+    report: dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION, "mode": "write_package", "refusal_code": None,
+        "findings": [], "connectivity": None,
+    }
+    with tempfile.TemporaryDirectory(prefix="hr_release_") as tmpdir:
+        stage = os.path.join(tmpdir, "package")
+        os.makedirs(stage)
+        _export_package_files(board_path, stage, tmpdir, kcli, formats, variant)
+        pkg = rm.read_package(stage, os.listdir(stage))
+        if pkg["findings"]:
+            first = pkg["findings"][0]
+            raise RuntimeError(f"cannot read the exported file {first['file']}: {first['message']}")
+        intent = rm.compare_intent(board, pkg)
+        report["intent"] = intent
+        if any(entry["code"] not in accepted for entry in intent["lost"]):
+            return {**report, "verdict": "refused", "refusal_code": "release.lost_intent"}
+
+        report["connectivity"] = connectivity = check_fabrication_outputs(
+            gerber_dir=stage, ipcd356_path=pkg["netlist"], **check_args)
+        outline = connectivity["outline_bbox_um"]
+        if outline is None:
+            raise RuntimeError("the export has no single outline file")
+        manifest = rm.build_manifest(stage, board, pkg, intent, accepted, formats, outline)
+        with open(os.path.join(stage, rm.MANIFEST_NAME), "w", encoding="utf-8", newline="\n") as f:
+            f.write(rm.manifest_text(manifest))
+        checked = rm.check_package(stage, parse_ipcd356_netlist)
+        report["findings"] = checked["findings"] + rm.check_outline(manifest, pkg, outline)
+        if report["findings"] or not connectivity["geometry_ok"]:
+            return {**report, "verdict": "fail"}
+
+        os.makedirs(package_dir, exist_ok=True)
+        # The manifest is last: an interrupted copy has no manifest and fails the check.
+        for name in sorted(pkg["files"]) + [rm.MANIFEST_NAME]:
+            shutil.copyfile(os.path.join(stage, name), os.path.join(package_dir, name))
+    return {**report, "verdict": "pass"}
+
+
+def check_release_package(package_dir: str, **check_args: Any) -> dict[str, Any]:
+    """Check a release package. The connectivity check runs only on files that match the manifest."""
+    if not os.path.isdir(package_dir):
+        raise FileNotFoundError(f"package folder not found: {package_dir}")
+    checked = rm.check_package(package_dir, parse_ipcd356_netlist)
+    report: dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION, "mode": "check_package", "refusal_code": None,
+        "findings": checked["findings"], "connectivity": None,
+        "intent": (checked["manifest"] or {}).get("intent"),
+    }
+    if not report["findings"]:
+        report["connectivity"] = connectivity = check_fabrication_outputs(
+            gerber_dir=package_dir, ipcd356_path=checked["package"]["netlist"], **check_args)
+        report["findings"] = rm.check_outline(
+            checked["manifest"], checked["package"], connectivity["outline_bbox_um"])
+    passed = not report["findings"] and report["connectivity"]["geometry_ok"]
+    return {**report, "verdict": "pass" if passed else "fail"}
+
+
+def _print_release_result(report: dict[str, Any]) -> None:
+    """Write the reasons of a release package failure to stderr."""
+    if report["verdict"] == "refused":
+        print("fab_output_check: release.lost_intent: the selected formats do not carry:", file=sys.stderr)
+        for entry in report["intent"]["lost"]:
+            first = entry["objects"][0]
+            text = f"{first['object']} {first['detail']}".strip()
+            print(f"  {entry['code']} ({entry['count']}), first: {text}. {entry['reason']}", file=sys.stderr)
+        codes = ",".join(entry["code"] for entry in report["intent"]["lost"])
+        print(f"  Add a format with --formats, or accept the list with --accept-lost {codes}", file=sys.stderr)
+    for item in report["findings"]:
+        name = f" {item['file']}:" if item["file"] else ""
+        print(f"fab_output_check: {item['code']}:{name} {item['message']}", file=sys.stderr)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         description=__doc__,
@@ -1835,6 +1975,19 @@ def main(argv: list[str] | None = None) -> int:
     )
     ap.add_argument("--pcb", help="KiCad .kicad_pcb file to plot and check with kicad-cli")
     ap.add_argument("--gerber-dir", help="Pre-plotted Gerber and Excellon drill folder")
+    ap.add_argument("--package", metavar="DIR", help="Check a release package against its release-manifest.json")
+    ap.add_argument("--write-package", metavar="DIR", help="With --pcb: write a checked release package to a new folder")
+    ap.add_argument(
+        "--formats",
+        help="With --write-package: comma-separated formats (default: %s; optional: via-protection)"
+        % ",".join(rm.DEFAULT_FORMATS),
+    )
+    ap.add_argument("--variant", help="With --write-package: the assembly variant of the board to export")
+    ap.add_argument(
+        "--accept-lost",
+        metavar="CODES",
+        help="With --write-package: comma-separated codes of the lost features that you accept",
+    )
     ap.add_argument("--ipcd356", help="IPC-D-356 netlist file (required with --gerber-dir)")
     ap.add_argument("--hyperroute", help="Path to the hyperroute CLI executable")
     ap.add_argument("--kicad-cli", help="Path to the kicad-cli executable (default: on PATH)")
@@ -1885,19 +2038,50 @@ def main(argv: list[str] | None = None) -> int:
                 sys.stdout.write(text)
             return 0 if report["passed"] else 2
 
-        report = check_fabrication_outputs(
-            board_path=args.pcb,
-            gerber_dir=args.gerber_dir,
-            ipcd356_path=args.ipcd356,
-            hyperroute_bin=args.hyperroute,
-            kicad_cli=args.kicad_cli,
-            plot_dir=args.plot_dir,
-            tol_um=args.tol_um,
-            second_checker_mode=args.second_checker,
-            klayout_bin=args.klayout,
-            pcbrnd_bin=args.pcb_rnd,
-            fab_profile=args.fab_profile,
-        )
+        check_args = {
+            "hyperroute_bin": args.hyperroute,
+            "tol_um": args.tol_um,
+            "second_checker_mode": args.second_checker,
+            "klayout_bin": args.klayout,
+            "pcbrnd_bin": args.pcb_rnd,
+            "fab_profile": args.fab_profile,
+        }
+        if not args.write_package and (args.formats is not None or args.variant is not None
+                                       or args.accept_lost is not None):
+            raise ValueError("--formats, --variant and --accept-lost need --write-package")
+        # A Gerber folder that has a manifest is a package, so it gets the package check.
+        package_dir = args.package
+        if args.gerber_dir and os.path.lexists(os.path.join(args.gerber_dir, rm.MANIFEST_NAME)):
+            package_dir = package_dir or args.gerber_dir
+        release = None
+        if args.write_package:
+            if not args.pcb or args.package or args.gerber_dir or args.ipcd356 or args.plot_dir:
+                raise ValueError("--write-package needs --pcb and no other input or --plot-dir")
+            release = write_release_package(
+                args.pcb,
+                args.write_package,
+                formats=rm.parse_formats(args.formats) if args.formats is not None else rm.DEFAULT_FORMATS,
+                variant=args.variant,
+                accepted=rm.parse_accepted(args.accept_lost or ""),
+                kicad_cli=args.kicad_cli,
+                **check_args,
+            )
+        elif package_dir:
+            if args.pcb or (args.package and (args.gerber_dir or args.ipcd356)):
+                raise ValueError("--package reads its own netlist; do not give another input")
+            release = check_release_package(package_dir, **check_args)
+        if release is not None:
+            _print_release_result(release)
+            report = release["connectivity"]
+        else:
+            report = check_fabrication_outputs(
+                board_path=args.pcb,
+                gerber_dir=args.gerber_dir,
+                ipcd356_path=args.ipcd356,
+                kicad_cli=args.kicad_cli,
+                plot_dir=args.plot_dir,
+                **check_args,
+            )
     except ValueError as exc:
         print(f"fab_output_check: {exc}", file=sys.stderr)
         return 64
@@ -1905,7 +2089,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"fab_output_check: {exc}", file=sys.stderr)
         return 1
 
-    if args.drc_json:
+    if args.drc_json and report is not None:
         try:
             with open(args.drc_json, "r", encoding="utf-8") as f:
                 drc_data = json.load(f)
@@ -1914,13 +2098,17 @@ def main(argv: list[str] | None = None) -> int:
             print(f"fab_output_check: failed to read --drc-json: {exc}", file=sys.stderr)
             return 1
 
-    text = json.dumps(report, indent=2, sort_keys=True) + "\n"
+    text = json.dumps(report if release is None else release, indent=2, sort_keys=True) + "\n"
     if args.json_out:
         with open(args.json_out, "w", encoding="utf-8", newline="\n") as f:
             f.write(text)
     else:
         sys.stdout.write(text)
 
+    if release is not None and release["verdict"] == "refused":
+        return 4
+    if release is not None and release["findings"]:
+        return 5
     if not report["geometry_ok"]:
         return 2
     if args.strict_labels and not report["attributes_ok"]:

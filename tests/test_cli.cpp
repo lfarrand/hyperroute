@@ -478,6 +478,9 @@ TEST_CASE("cli: help, version and usage errors", "[cli]") {
     CHECK(cli({"--detour-vias", "-1"}).code == kExitUsage);
     CHECK(cli({"--detour-ratio", "nan"}).code == kExitUsage);
     CHECK(cli({"--detour-ratio", "-1"}).code == kExitUsage);
+    const auto unknown = cli({"--threads", "4", "--route-tidy", "--fab-tier", "hdi", "--bogus"});
+    CHECK(unknown.code == kExitUsage);
+    CHECK_THAT(unknown.err, StartsWith("error: unknown option '--bogus'"));
     const auto mixed = cli({"--stall-iterations", "2", "--layer-direction-cost", "1", "--autoroute",
                             "--wide-batch", "--detour-retry", "--unknown-after-groups"});
     CHECK(mixed.code == kExitUsage);
@@ -1699,6 +1702,10 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
     // the system gave (which is the machine's business: only the shape is checked here).
     CHECK_THAT(report0, ContainsSubstring("\"large_pages\": {\"requested\": false, \"status\": \"off\", \"page_bytes\": 0, "
                                           "\"bytes\": 0, \"large_bytes\": 0, \"arrays\": []}"));
+#ifndef KR_NATIVE_GPU
+    CHECK_THAT(report0, ContainsSubstring("\"gpu\": {\"schema_version\": 1, \"status\": \"not_built\", \"reason\": null, "
+                                          "\"engine\": \"cpu\", \"device\": null, \"workloads\": []}"));
+#endif
     Run lp = cli({"--input", dsn, "--output", d.at("large.ses"), "--report", d.at("lp.json"), "--edge-clearance-um", "300",
                   "--no-wide-batch", "--large-pages"});
     CHECK(lp.code == kExitOk);
@@ -3628,7 +3635,9 @@ TEST_CASE("cli: --place-only supports uniform and inferred weights and determini
         (footprint "Huge" (layer "F.Cu") (at 30 10) (property "Reference" "U1")
           (fp_rect (start -10 -10) (end 10 10) (layer "F.CrtYd"))
           (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu")))))";
-    CHECK(cli({"--pcb-in", d.file("tiny.kicad_pcb", tiny), "--place", "missing", "--place-only"}).code == kExitDrcFailed);
+    const auto r_tiny = cli({"--pcb-in", d.file("tiny.kicad_pcb", tiny), "--place", "missing", "--place-only"});
+    CHECK(r_tiny.code == kExitDrcFailed);
+    CHECK_THAT(r_tiny.err, ContainsSubstring("place-only: U1: no legal position on the board with only the fixed parts"));
 
     // Unwritable output paths report output.write cleanly.
     CHECK(cli({"--pcb-in", input, "--place", "missing", "--place-only",

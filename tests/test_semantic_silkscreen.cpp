@@ -404,6 +404,18 @@ TEST_CASE("semantic_silkscreen: QFN/IC pin-1 marker visibility, placement, and m
         CHECK_THAT(rep.findings[0].reason, ContainsSubstring("solder pad"));
     }
 
+    SECTION("QFN with a pin-1 arc that overlaps a solder pad fails HiddenPin1Marker") {
+        // The arc reaches the pad corner at (-2.5, -1.2). Its two chords stay 0.29 mm away.
+        const std::string arc_on_pad =
+            "\t\t(fp_arc (start -2.01 -2.21) (mid -3.51 -0.71) (end -5.01 -2.21) "
+            "(stroke (width 0.15) (type solid)) (layer \"F.SilkS\"))\n";
+        const KiCadPcb pcb = read_kicad_pcb(wrap_pcb(
+            make_qfn_footprint("U1", "F.Cu", 20.0, 20.0, 0.0, arc_on_pad)));
+        const SemanticSilkscreenReport rep = audit_semantic_silkscreen(pcb);
+        REQUIRE(rep.counts.hidden_pin1_markers == 1);
+        CHECK_THAT(rep.findings[0].reason, ContainsSubstring("solder pad"));
+    }
+
     SECTION("QFN with external pin-1 dot closer to pin 4 than pin 1 fails MisplacedPin1Marker") {
         // Pin 4 is at (+2.1, -1.0). External dot at (+3.0, -1.6) is visible but closer to pin 4.
         const std::string dot_near_p4 =

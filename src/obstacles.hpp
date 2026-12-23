@@ -41,6 +41,12 @@ struct StaticItem {
     int pad_index = -1;  // use the pin origin to identify a pad in clearance reports
 };
 
+// Why a via cannot touch a pad of its own net.
+inline const char* via_on_pad_reason(const Board& b) {
+    return b.forbid_via_in_pad ? "via in a pad that the fabrication profile does not permit"
+                               : "via drilled into a through-hole pad";
+}
+
 // Effective clearance of a net: the board-wide floor, plus the safety margin.
 double net_clearance(const Board& b, int net, const RouterOptions& opt);
 

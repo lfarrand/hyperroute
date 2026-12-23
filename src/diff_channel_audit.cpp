@@ -19,6 +19,24 @@
 
 namespace kr {
 
+const char* channel_finding_kind_name(ChannelFindingKind kind) {
+    switch (kind) {
+        case ChannelFindingKind::ChannelBarrelSkewExceeded: return "channel_barrel_skew_exceeded";
+        case ChannelFindingKind::ChannelDelaySkewExceeded: return "channel_delay_skew_exceeded";
+        case ChannelFindingKind::ChannelEsdPadDisconnected: return "channel_esd_pad_disconnected";
+        case ChannelFindingKind::ChannelEsdStubExceeded: return "channel_esd_stub_exceeded";
+        case ChannelFindingKind::ChannelLengthSkewExceeded: return "channel_length_skew_exceeded";
+        case ChannelFindingKind::ChannelOpenLeg: return "channel_open_leg";
+        case ChannelFindingKind::ChannelPolarityInversion: return "channel_polarity_inversion";
+        case ChannelFindingKind::ChannelReferencePlaneGap: return "channel_reference_plane_gap";
+        case ChannelFindingKind::ChannelSplitReferencePlane: return "channel_split_reference_plane";
+        case ChannelFindingKind::ChannelViaAsymmetry: return "channel_via_asymmetry";
+        case ChannelFindingKind::UncompensatedUncoupledLaunch: return "uncompensated_uncoupled_launch";
+        case ChannelFindingKind::UnmodeledPackageDelay: return "unmodeled_package_delay";
+    }
+    return "channel_barrel_skew_exceeded";
+}
+
 namespace {
 
 constexpr double kEpsUm = 1e-6;
@@ -1133,7 +1151,7 @@ ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
         const double max_stub_um = spec.max_stub_mm * 1000.0;
         auto disconnected = [&](const std::string& label, const std::string& pad, const std::string& net) {
             ChannelFinding f;
-            f.kind = "channel_esd_pad_disconnected";
+            f.kind = channel_finding_kind_name(ChannelFindingKind::ChannelEsdPadDisconnected);
             f.check = "esd_stubs";
             f.leg_id = leg_id;
             f.leg = label;
@@ -1158,7 +1176,7 @@ ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
             if (sm.exceeds_limit) {
                 ++st.stub_violations_count;
                 ChannelFinding f;
-                f.kind = "channel_esd_stub_exceeded";
+                f.kind = channel_finding_kind_name(ChannelFindingKind::ChannelEsdStubExceeded);
                 f.check = "esd_stubs";
                 f.severity = "error";
                 f.leg_id = leg_id;
@@ -1183,7 +1201,7 @@ ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
             if (ul.exceeds_limit) {
                 ++st.uncompensated_launch_count;
                 ChannelFinding f;
-                f.kind = "uncompensated_uncoupled_launch";
+                f.kind = channel_finding_kind_name(ChannelFindingKind::UncompensatedUncoupledLaunch);
                 f.check = "uncoupled_launch";
                 f.severity = "error";
                 f.leg_id = leg_id;
@@ -1224,7 +1242,7 @@ ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
 
         for (const auto& g : pair_rep.reference_gaps) {
             ChannelFinding f;
-            f.kind = "channel_reference_plane_gap";
+            f.kind = channel_finding_kind_name(ChannelFindingKind::ChannelReferencePlaneGap);
             f.check = "reference_coverage";
             f.severity = "error";
             f.leg_id = leg_id;
@@ -1241,7 +1259,7 @@ ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
         }
         for (const auto& sf : pair_rep.split_reference_findings) {
             ChannelFinding f;
-            f.kind = "channel_split_reference_plane";
+            f.kind = channel_finding_kind_name(ChannelFindingKind::ChannelSplitReferencePlane);
             f.check = "reference_coverage";
             f.severity = "error";
             f.leg_id = leg_id;
@@ -1264,7 +1282,7 @@ ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
         // An open pad already has a specific finding. Report a separate open leg only for the trunk.
         if (!pair_rep.geometry_complete) {
             ChannelFinding f;
-            f.kind = "channel_open_leg";
+            f.kind = channel_finding_kind_name(ChannelFindingKind::ChannelOpenLeg);
             f.check = "connectivity";
             f.severity = "error";
             f.leg_id = leg_id;
@@ -1334,7 +1352,7 @@ ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
     st.package_delay_status = st.has_unmodeled_package_delay ? "unmodeled_package_delay" : "complete";
     for (const auto& u : st.unmodeled_package_delays) {
         ChannelFinding f;
-        f.kind = "unmodeled_package_delay";
+        f.kind = channel_finding_kind_name(ChannelFindingKind::UnmodeledPackageDelay);
         f.check = "package_delay";
         f.severity = "info";
         f.component = u.component;
@@ -1418,7 +1436,7 @@ ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
             if (planar_fail) {
                 ++st.check_length_skew.findings_count;
                 ChannelFinding f;
-                f.kind = "channel_length_skew_exceeded";
+                f.kind = channel_finding_kind_name(ChannelFindingKind::ChannelLengthSkewExceeded);
                 f.check = "length_skew";
                 f.severity = "error";
                 f.measured_value = st.end_to_end_planar_mismatch_um / 1000.0;
@@ -1432,7 +1450,7 @@ ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
             if (barrel_fail) {
                 ++st.check_length_skew.findings_count;
                 ChannelFinding f;
-                f.kind = "channel_barrel_skew_exceeded";
+                f.kind = channel_finding_kind_name(ChannelFindingKind::ChannelBarrelSkewExceeded);
                 f.check = "length_skew";
                 f.severity = "error";
                 f.measured_value = (*st.end_to_end_barrel_included_mismatch_um) / 1000.0;
@@ -1474,7 +1492,7 @@ ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
                                       st.delay_scope + ", " + st.package_delay_status + ") exceeds +/-" +
                                       format_clean_num(*spec.skew_budget_ps, 3) + " ps";
         ChannelFinding f;
-        f.kind = "channel_delay_skew_exceeded";
+        f.kind = channel_finding_kind_name(ChannelFindingKind::ChannelDelaySkewExceeded);
         f.check = "delay_skew";
         f.severity = "error";
         f.measured_value = *st.cumulative_signed_delay_skew_ps;
@@ -1501,7 +1519,7 @@ ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
                                        " (P=" + std::to_string(st.vias_p) + ", N=" + std::to_string(st.vias_n) +
                                        ") exceeds max_via_asymmetry " + std::to_string(spec.max_via_asymmetry);
         ChannelFinding f;
-        f.kind = "channel_via_asymmetry";
+        f.kind = channel_finding_kind_name(ChannelFindingKind::ChannelViaAsymmetry);
         f.check = "via_balance";
         f.severity = "error";
         f.measured_value = static_cast<double>(st.via_asymmetry);
@@ -1527,7 +1545,7 @@ ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
                                     (st.end_to_end_polarity_inverted ? " (end-to-end polarity inverted)" : "");
         for (const auto& ev : st.polarity_events) {
             ChannelFinding f;
-            f.kind = "channel_polarity_inversion";
+            f.kind = channel_finding_kind_name(ChannelFindingKind::ChannelPolarityInversion);
             f.check = "polarity";
             f.severity = "error";
             f.component = ev.location;

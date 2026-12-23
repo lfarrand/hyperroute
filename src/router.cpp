@@ -3,6 +3,7 @@
 // The router's driver: run() and its phases, the profile, export and --explain-unrouted.
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
+#include "kr/route_tidy.hpp"
 #include "existing.hpp"
 #include "pour_cost.hpp"
 #include "kr/board_input.hpp"
@@ -12,13 +13,73 @@
 #include "kr/via_spans.hpp"
 #include "kr/copperhead_parity.hpp"
 
+#include <tuple>
 #include <unordered_set>
+#include <utility>
 #ifdef KR_NATIVE_GPU
 #include <iostream>
 #endif
 
 namespace kr {
 namespace {
+
+// Component representatives come from hash tables. Publish the same order on every host.
+void order_airlines(LiveSnapshot& snap) {
+    const auto key = [](const LiveAirline& a) {
+        return std::tie(a.net, a.x0, a.y0, a.x1, a.y1);
+    };
+    std::sort(snap.airlines.begin(), snap.airlines.end(),
+              [&](const auto& a, const auto& b) { return key(a) < key(b); });
+}
+
+// FNV-1a on fixed-width words, low byte first. Do not hash padding, clocks or native sizes.
+struct StageDigest {
+    std::uint64_t value = 14695981039346656037ULL;
+
+    void add(std::uint64_t word) {
+        for (int i = 0; i < 8; ++i) {
+            value ^= word & 255;
+            value *= 1099511628211ULL;
+            word >>= 8;
+        }
+    }
+
+    void coordinate(double v) { add(std::bit_cast<std::uint64_t>(v == 0 ? 0.0 : v)); }
+};
+
+RouteStageHash snapshot_hash(const LiveSnapshot& snap, StageDigest copper = {}) {
+    copper.add(snap.connections_total);
+    copper.add(snap.connections_routed);
+    copper.add(snap.segments.size());
+    for (const auto& s : snap.segments) {
+        copper.add(s.net);
+        copper.add(s.layer);
+        copper.coordinate(s.width_um);
+        copper.coordinate(s.x0);
+        copper.coordinate(s.y0);
+        copper.coordinate(s.x1);
+        copper.coordinate(s.y1);
+    }
+    copper.add(snap.vias_list.size());
+    for (const auto& v : snap.vias_list) {
+        copper.add(v.net);
+        copper.add(v.layer_from);
+        copper.add(v.layer_to);
+        copper.coordinate(v.diameter_um);
+        copper.coordinate(v.x);
+        copper.coordinate(v.y);
+    }
+    StageDigest lines;
+    lines.add(snap.airlines.size());
+    for (const auto& a : snap.airlines) {
+        lines.add(a.net);
+        lines.coordinate(a.x0);
+        lines.coordinate(a.y0);
+        lines.coordinate(a.x1);
+        lines.coordinate(a.y1);
+    }
+    return {snap.phase == "setup" ? "escape" : snap.phase, snap.pass, copper.value, lines.value};
+}
 
 LayerSpan live_layer_span(int layer) {
     return layer < 0 ? LayerSpan{-1, -1} : LayerSpan{layer, layer};
@@ -479,6 +540,8 @@ SelfCheck GridRouter::probe_long_steps() {
 }
 
 RouteResult GridRouter::run(long long test_budget) {
+    // Plan item 209: only the first run of a call records. A replay sets up that one.
+    if (opt_.wave_capture && std::exchange(opt_.wave_capture->started, true)) opt_.wave_capture = nullptr;
     auto t0 = std::chrono::steady_clock::now();
     RouteResult res;
     RunMonitor monitor;
@@ -537,7 +600,7 @@ RouteResult GridRouter::run(long long test_budget) {
     if (monitor.watchdog) monitor.watchdog->record_commit("", existing_routed, monitor.total_conns);
     if (monitor.emit_all_checkpoints)
         maybe_checkpoint(opt_.escape_planner || !escapes_.empty() ? "escape" : "prepare", 0);
-    live_publish("setup");
+    live_publish(res, "setup");
     negotiate(res, test_budget);
     phase("export");
     export_result(res);
@@ -677,6 +740,34 @@ RouteResult GridRouter::run(long long test_budget) {
                 note(res, "detour retry improved " + b_.nets[ni].name);
         }
     }
+    if (opt_.route_tidy) {
+        phase("route tidy");
+        progress("route tidy");
+        RouterOptions tidy_opt = raw_opt_;
+        tidy_opt.escalation.mode = verify_opt.escalation.mode;
+        // The masks refer to the input board. plan_existing already applied them to b_.
+        auto removed_wires = std::exchange(res.fixed_wire_removed, {});
+        auto removed_vias = std::exchange(res.fixed_via_removed, {});
+        auto kept_parts = std::exchange(res.fixed_wire_kept_parts, {});
+        const RouteTidyReport tidy_rep = run_route_tidy(b_, res, tidy_opt);
+        res.fixed_wire_removed = std::move(removed_wires);
+        res.fixed_via_removed = std::move(removed_vias);
+        res.fixed_wire_kept_parts = std::move(kept_parts);
+        res.route_tidy_report_json = route_tidy_report_json(tidy_rep);
+        if (tidy_rep.total_edits_committed > 0) {
+            note(res, "route-tidy committed " + std::to_string(tidy_rep.total_edits_committed) +
+                          " edits (jogs " + std::to_string(tidy_rep.before.jogs) + "->" +
+                          std::to_string(tidy_rep.after.jogs) + ", vias " +
+                          std::to_string(tidy_rep.before.vias) + "->" +
+                          std::to_string(tidy_rep.after.vias) + ", non-straight pad entries " +
+                          std::to_string(tidy_rep.before.pad_entry.non_straight_entries) + "->" +
+                          std::to_string(tidy_rep.after.pad_entry.non_straight_entries) + ")");
+        }
+    }
+    if (!raw_opt_.widen_kept.empty()) {
+        phase("widen kept");
+        widen_kept_pass(res);
+    }
     res.audit = detail::audit_copper(b_, res, raw_opt_);
     if (policy_.kelvin_active) res.kelvin_violations = detail::audit_kelvin_routes(b_, res, policy_, nullptr);
     if (!opt_.sense_taps.empty()) {
@@ -708,7 +799,7 @@ RouteResult GridRouter::run(long long test_budget) {
     if ((monitor.emit_all_checkpoints || monitor.emit_settled_checkpoints) && !res.power_planes.auto_outer_rollback)
         opt_.on_checkpoint(res, "verify", res.iterations);
     if (monitor.watchdog) monitor.watchdog->stop();
-    live_publish("verify", res.iterations, 0, &res, false);
+    live_publish(res, "verify", res.iterations, 0, &res);
     progress("done");
     if (live_stop_requested()) {
         stopped_early_.store(true, std::memory_order_relaxed);
@@ -754,9 +845,9 @@ bool GridRouter::live_stop_requested() const {
     return src && src->stop_requested();
 }
 
-void GridRouter::live_publish(const std::string& phase_name, int pass, int conflicts_n,
-                              const RouteResult* exported, bool done) const {
-    if (!opt_.live_view || spec_master_) return;
+void GridRouter::live_publish(RouteResult& result, const std::string& phase_name, int pass, int conflicts_n,
+                              const RouteResult* exported) const {
+    if ((!opt_.live_view && !opt_.stage_hashes) || spec_master_) return;
     LiveSnapshot snap;
     snap.phase = phase_name;
     snap.pass = pass;
@@ -764,7 +855,6 @@ void GridRouter::live_publish(const std::string& phase_name, int pass, int confl
     const WorkSnap w = work_now();
     snap.expansions = w.expansions;
     snap.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t_start_).count();
-    snap.done = done;
 
     // Draw retained existing copper (matching write_ses(): skip 0/1-point fixed wires and temporary escape stubs).
     const std::size_t fixed_w_end = std::min(base_wires_, b_.fixed_wires.size());
@@ -847,7 +937,7 @@ void GridRouter::live_publish(const std::string& phase_name, int pass, int confl
 
         // Incremental existing copper groups join their pads (and pours they reach).
         if (p.group.size() == bn.pads.size()) {
-            std::unordered_map<int, int> grp_first;
+            grid_router::RouteMap<int, int> grp_first;
             for (std::size_t i = 0; i < num_pads; ++i) {
                 const int g = p.group[on_pads[i]];
                 if (g < 0) continue;
@@ -878,7 +968,7 @@ void GridRouter::live_publish(const std::string& phase_name, int pass, int confl
         }
 
         if (has_new_copper && !states_[ni].conns.empty()) {
-            std::unordered_map<int, int> node_owner;
+            grid_router::RouteMap<int, int> node_owner;
             for (std::size_t i = 0; i < num_pads; ++i) {
                 const std::size_t k = on_pads[i];
                 if (k < p.terms.size()) {
@@ -917,7 +1007,7 @@ void GridRouter::live_publish(const std::string& phase_name, int pass, int confl
 
         // Emit one airline per disconnected component back to component 0's nearest pad.
         const int root = uf_find(0);
-        std::unordered_map<int, std::size_t> comp_rep;
+        grid_router::RouteMap<int, std::size_t> comp_rep;
         for (std::size_t i = 1; i < num_pads; ++i) {
             const int r = uf_find(static_cast<int>(i));
             if (r != root) comp_rep.emplace(r, on_pads[i]);
@@ -1021,7 +1111,32 @@ void GridRouter::live_publish(const std::string& phase_name, int pass, int confl
         }
         snap.vias = static_cast<int>(snap.vias_list.size());
     }
-    opt_.live_view->publish(snap);
+    order_airlines(snap);
+    if (opt_.stage_hashes) {
+        StageDigest copper;
+        // The viewer omits temporary escape stubs. Include their plan at the first boundary.
+        if (phase_name == "setup") {
+            copper.add(escapes_.size());
+            for (const auto& e : escapes_) {
+                copper.add(e.net);
+                copper.add(e.k);
+                copper.add(e.layer);
+                copper.add(e.lane_layer);
+                copper.coordinate(e.width);
+                copper.coordinate(e.dia);
+                copper.coordinate(e.drill);
+                for (const auto* path : {&e.pts, &e.lane_pts}) {
+                    copper.add(path->size());
+                    for (const auto& pt : *path) {
+                        copper.coordinate(pt.x);
+                        copper.coordinate(pt.y);
+                    }
+                }
+            }
+        }
+        result.stage_hashes.push_back(snapshot_hash(snap, copper));
+    }
+    if (opt_.live_view) opt_.live_view->publish(snap);
 }
 
 void GridRouter::phase(const std::string& next) {
@@ -1097,6 +1212,7 @@ void GridRouter::finish_profile(RouteResult& res) {
 #ifdef KR_NATIVE_GPU
     std::cerr << "native GPU prices " << gpu_prices_.submitted << " batches, "
               << gpu_prices_.consumed << " consumed\n";
+    res.gpu = gpu_prices_.report();
 #endif
     phase("");
     res.phases = phases_;
@@ -1233,11 +1349,125 @@ void GridRouter::export_result(RouteResult& res) {
     }
 }
 
+// A connection ends on a pad or on the tree of its net. clean_seed() can keep a connection and
+// drop the one that it ended on. That leaves a free end, which KiCad reports as an open track end
+// (plan item 231). Cut each free end back to the last node that a pad or another connection
+// holds. No pad loses its connection.
+bool GridRouter::trim_free_ends(int net, const std::vector<Conn>& conns, std::vector<Conn>& out) const {
+    const NetPlan& p = plans_[net];
+    // The far end of a fan-out stub is in the pour. A pour of the net can also hold a track.
+    if (conns.empty() || p.fanout ||
+        std::any_of(b_.planes.begin(), b_.planes.end(), [&](const Plane& pl) { return pl.net == net; }))
+        return false;
+    std::unordered_set<int> pad_nodes;
+    for (const auto& t : p.terms) pad_nodes.insert(t.begin(), t.end());
+    // A connection of one node makes no copper, so it holds nothing and cannot have a free end.
+    if (std::all_of(conns.begin(), conns.end(), [&](const Conn& c) {
+            return c.nodes.size() < 2 || (pad_nodes.contains(c.nodes.front()) && pad_nodes.contains(c.nodes.back()));
+        }))
+        return false;
+
+    auto is_via = [&](const Conn& c, std::size_t k) { return node_l(c.nodes[k]) != node_l(c.nodes[k + 1]); };
+    auto via_of = [&](const Conn& c, std::size_t k) -> const ViaPadstack* {
+        const int ps = resolve_conn_via_padstack(net, c, k, node_l(c.nodes[k]), node_l(c.nodes[k + 1]));
+        return ps >= 0 && static_cast<std::size_t>(ps) < b_.vias.size() ? &b_.vias[static_cast<std::size_t>(ps)] : nullptr;
+    };
+    // How many connections have copper at each node. A via also has copper between its two nodes
+    // and, for a through via, on the layers past them.
+    std::unordered_map<int, int> uses;
+    auto count_via = [&](const Conn& c, std::size_t k, int delta) {
+        const ViaPadstack* via = is_via(c, k) ? via_of(c, k) : nullptr;
+        if (!via) return;
+        const LayerSpan span = effective_via_span(b_, *via);
+        const int n = c.nodes[k];
+        for (int l = 0; l < nl_; ++l)
+            if (l != node_l(n) && l != node_l(c.nodes[k + 1]) && via_touches_layer(span, l))
+                uses[static_cast<int>(idx(l, node_x(n), node_y(n)))] += delta;
+    };
+    struct Range {
+        std::size_t lo = 0, hi = 0;  // the first and last node that stay
+    };
+    std::vector<Range> keep(conns.size());
+    for (std::size_t i = 0; i < conns.size(); ++i) {
+        const Conn& c = conns[i];
+        if (c.nodes.size() < 2) continue;
+        keep[i].hi = c.nodes.size() - 1;
+        for (std::size_t k = 0; k < c.nodes.size(); ++k) {
+            ++uses[c.nodes[k]];
+            if (k + 1 < c.nodes.size()) count_via(c, k, +1);
+        }
+    }
+    // KiCad also reports an end that only touches the edge of a pad, so the end must be in the pad.
+    auto in_pad = [&](Vec2 pos, auto&& on_layer) {
+        const auto& pads = b_.nets[static_cast<std::size_t>(net)].pads;
+        for (std::size_t k = 0; k < pads.size(); ++k) {
+            if (p.off(k)) continue;
+            for (const auto& cs : b_.pads[static_cast<std::size_t>(pads[k])].copper)
+                if (on_layer(cs.layer) && point_in_shape(pos, cs.shape)) return true;
+        }
+        return false;
+    };
+    // `next` is the node beside the end, and `step` the first node of the transition between them.
+    auto held = [&](const Conn& c, std::size_t end, std::size_t next, std::size_t step) {
+        const int n = c.nodes[end], l = node_l(n);
+        if (pad_nodes.contains(n) || uses[n] > 1) return true;
+        const Vec2 pos = center(node_x(n), node_y(n));
+        if (!is_via(c, step)) return in_pad(pos, [&](int pl) { return pl == -1 || pl == l; });
+        const ViaPadstack* via = via_of(c, step);
+        if (!via) return true;
+        // The via must join its track to copper on another layer.
+        const int from = node_l(c.nodes[next]);
+        const LayerSpan span = effective_via_span(b_, *via);
+        for (int vl = 0; vl < nl_; ++vl) {
+            const int m = static_cast<int>(idx(vl, node_x(n), node_y(n)));
+            if (vl != from && via_touches_layer(span, vl) && (pad_nodes.contains(m) || uses[m] > 1)) return true;
+        }
+        return in_pad(pos, [&](int pl) { return pl != from && via_touches_layer(span, pl); });
+    };
+    bool cut = false;
+    for (bool again = true; again;) {
+        again = false;
+        for (std::size_t i = 0; i < conns.size(); ++i) {
+            const Conn& c = conns[i];
+            Range& r = keep[i];
+            while (r.lo < r.hi) {
+                const bool front = !held(c, r.lo, r.lo + 1, r.lo);
+                if (!front && held(c, r.hi, r.hi - 1, r.hi - 1)) break;
+                const std::size_t step = front ? r.lo : r.hi - 1;
+                --uses[c.nodes[front ? r.lo : r.hi]];
+                count_via(c, step, -1);
+                if (front) ++r.lo;
+                else --r.hi;
+                if (r.lo == r.hi) --uses[c.nodes[r.lo]];
+                cut = again = true;
+            }
+        }
+    }
+    if (!cut) return false;
+    out.clear();
+    for (std::size_t i = 0; i < conns.size(); ++i) {
+        const Conn& c = conns[i];
+        const auto lo = static_cast<std::ptrdiff_t>(keep[i].lo), hi = static_cast<std::ptrdiff_t>(keep[i].hi);
+        if (c.nodes.size() >= 2 && lo == hi) continue;
+        Conn t;
+        t.nodes.assign(c.nodes.begin() + lo, c.nodes.begin() + hi + 1);
+        t.narrow.assign(c.narrow.begin() + lo, c.narrow.begin() + hi + 1);
+        if (c.via_padstacks.size() == c.nodes.size()) {
+            t.via_padstacks.assign(c.via_padstacks.begin() + lo, c.via_padstacks.begin() + hi + 1);
+            t.via_padstacks.back() = -1;
+        }
+        out.push_back(std::move(t));
+    }
+    return true;
+}
+
 // Candidate routes and the final session must use the same neck-downs, via spans and junctions.
 void GridRouter::export_copper(std::size_t ni, const NetState& st, NetRoute& out) const {
     const NetPlan& p = plans_[ni];
     std::set<int> keep(st.junctions.begin(), st.junctions.end());
-    for (const auto& c : st.conns) {
+    std::vector<Conn> trimmed;
+    const bool cut = trim_free_ends(static_cast<int>(ni), st.conns, trimmed);
+    for (const auto& c : cut ? trimmed : st.conns) {
         std::vector<int> run;
         std::vector<uint8_t> nar;
         auto flush = [&]() {
@@ -2079,6 +2309,7 @@ void maybe_apply_disclosed_escalation(const Board& board, const RouterOptions& o
 namespace detail {
 RouteResult route_board_single(const Board& board, const RouterOptions& opt);
 RouteResult route_board_portfolio(const Board& board, const RouterOptions& opt);
+RouteResult route_board_bus_lane_orders(const Board& board, const RouterOptions& opt);
 }  // namespace detail
 
 
@@ -2342,6 +2573,168 @@ RouteResult route_board_with_gate_loops(const Board& board, const RouterOptions&
     return combined;
 }
 
+bool bus_lane_order_better(const BusLaneOrderAttemptReport& a, const BusLaneOrderAttemptReport& b) {
+    if (a.violations != b.violations) return a.violations < b.violations;
+    if (a.routed != b.routed) return a.routed > b.routed;
+    if (a.vias != b.vias) return a.vias < b.vias;
+    auto quant_um = [](double mm) -> long long {
+        if (!std::isfinite(mm)) return std::numeric_limits<long long>::max();
+        return std::llround(mm * 1000.0);
+    };
+    const long long a_um = quant_um(a.track_mm);
+    const long long b_um = quant_um(b.track_mm);
+    if (a_um != b_um) return a_um < b_um;
+    return a.index < b.index;
+}
+
+RouteResult detail::route_board_bus_lane_orders(const Board& board, const RouterOptions& opt) {
+    const auto t0 = std::chrono::steady_clock::now();
+    RouterOptions base_opt = opt;
+    base_opt.bus_lane_orders = false;
+    base_opt.bus_lane_order_override_active = false;
+    base_opt.bus_serial_pass0 = false;
+    base_opt.pass_expansions_budget = 0;
+
+    // Count bus clusters with at least two routable nets (at least two on-board pads).
+    const BusPlan detected = cluster_buses(board, opt.bus_options);
+    int active_clusters = 0;
+    for (const auto& cl : detected.clusters) {
+        int routable = 0;
+        for (const auto& mem : cl.members) {
+            if (mem.net_id < 0 || static_cast<std::size_t>(mem.net_id) >= board.nets.size()) continue;
+            const Net& bn = board.nets[static_cast<std::size_t>(mem.net_id)];
+            int on_board = 0;
+            for (int pi : bn.pads) {
+                if (pi >= 0 && static_cast<std::size_t>(pi) < board.pads.size() &&
+                    board.pad_place(board.pads[static_cast<std::size_t>(pi)]) == PadPlace::OnBoard) {
+                    ++on_board;
+                }
+            }
+            if (on_board >= 2) ++routable;
+        }
+        if (routable >= 2) ++active_clusters;
+    }
+
+    if (active_clusters == 0) {
+        RouteResult res = detail::route_board_single(board, base_opt);
+        res.bus_lane_orders.enabled = true;
+        res.bus_lane_orders.clusters = 0;
+        res.bus_lane_orders.winner_index = 0;
+        res.bus_lane_orders.winner_label = "default";
+        return res;
+    }
+
+    auto make_attempt_report = [&](int idx, const std::string& label, const RouteResult& r) {
+        const std::vector<Violation> viols = verify_routes(board, r, opt);
+        BusLaneOrderAttemptReport rep;
+        rep.index = idx;
+        rep.label = label;
+        rep.routed = r.connections_routed;
+        rep.connections = r.connections;
+        rep.violations = static_cast<int>(viols.size());
+        rep.vias = r.audit.vias;
+        rep.track_mm = r.audit.track_mm;
+        rep.expansions = r.expansions;
+        rep.budget_stopped = r.pass_budget_stopped;
+        return rep;
+    };
+
+    // Attempt 0 is always the unmodified baseline configuration.
+    const LiveViewServer* stop_src = opt.live_stop_source ? opt.live_stop_source : opt.live_view;
+    auto is_cancelled = [&]() -> bool {
+        if (stop_src && stop_src->stop_requested()) return true;
+        if (opt.cancel && opt.cancel()) return true;
+        return false;
+    };
+
+    RouteResult r0 = detail::route_board_single(board, base_opt);
+    BusLaneOrderAttemptReport rep0 = make_attempt_report(0, "default", r0);
+    if ((rep0.routed >= rep0.connections && rep0.violations == 0) || r0.stopped_early || is_cancelled()) {
+        r0.bus_lane_orders.enabled = true;
+        r0.bus_lane_orders.clusters = active_clusters;
+        r0.bus_lane_orders.winner_index = 0;
+        r0.bus_lane_orders.winner_label = rep0.label;
+        r0.bus_lane_orders.budget_per_order = 0;
+        r0.bus_lane_orders.attempts.push_back(std::move(rep0));
+        return r0;
+    }
+
+    // Deterministic expansion limit per alternative (counted in A* expansions, never seconds).
+    const long long budget = std::max<long long>(2000000LL, r0.expansions);
+
+    static constexpr BusLaneOrder kOrders[] = {
+        BusLaneOrder::Default,
+        BusLaneOrder::Reversed,
+        BusLaneOrder::OutsideIn,
+        BusLaneOrder::PadRowPosition,
+    };
+
+    std::vector<BusLaneOrderAttemptReport> attempts;
+    attempts.reserve(1 + sizeof(kOrders) / sizeof(kOrders[0]));
+    attempts.push_back(rep0);
+
+    RouteResult winner = std::move(r0);
+    BusLaneOrderAttemptReport win_rep = rep0;
+    bool any_stopped_early = false;
+
+    for (std::size_t k = 0; k < sizeof(kOrders) / sizeof(kOrders[0]); ++k) {
+        if (is_cancelled()) {
+            any_stopped_early = true;
+            break;
+        }
+        const BusLaneOrder order = kOrders[k];
+        RouterOptions cand_opt = base_opt;
+        cand_opt.bus_lane_order_override_active = true;
+        cand_opt.bus_lane_order = order;
+        cand_opt.bus_serial_pass0 = true;
+        cand_opt.pass_expansions_budget = budget;
+        // Silence intermediate per-candidate progress/checkpoints; only the winning result returns.
+        cand_opt.verbose = false;
+        cand_opt.log = nullptr;
+        cand_opt.progress = nullptr;
+        cand_opt.checkpoint = false;
+        cand_opt.on_checkpoint = nullptr;
+        cand_opt.live = false;
+        cand_opt.live_view = nullptr;
+        if (stop_src) cand_opt.live_stop_source = stop_src;
+
+        RouteResult cand_res = detail::route_board_single(board, cand_opt);
+        const bool cand_stopped = cand_res.stopped_early;
+        const int idx = static_cast<int>(k) + 1;
+        BusLaneOrderAttemptReport rep = make_attempt_report(idx, bus_lane_order_name(order), cand_res);
+        attempts.push_back(rep);
+        if (bus_lane_order_better(rep, win_rep)) {
+            winner = std::move(cand_res);
+            win_rep = rep;
+        }
+        if (cand_stopped) {
+            any_stopped_early = true;
+            break;
+        }
+    }
+
+    winner.stopped_early = winner.stopped_early || any_stopped_early;
+
+    winner.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - t0).count();
+    winner.bus_lane_orders.enabled = true;
+    winner.bus_lane_orders.clusters = active_clusters;
+    winner.bus_lane_orders.winner_index = win_rep.index;
+    winner.bus_lane_orders.winner_label = win_rep.label;
+    winner.bus_lane_orders.budget_per_order = budget;
+    winner.bus_lane_orders.attempts = std::move(attempts);
+
+    std::ostringstream msg;
+    msg.imbue(std::locale::classic());
+    msg << std::fixed << std::setprecision(2)
+        << "bus lane orders: selected #" << win_rep.index << " (" << win_rep.label << ") of "
+        << winner.bus_lane_orders.attempts.size() << ": "
+        << win_rep.routed << "/" << win_rep.connections << " routed, "
+        << win_rep.violations << " violations, " << win_rep.vias << " vias, "
+        << win_rep.track_mm << " mm (default: " << rep0.routed << "/" << rep0.connections << ")";
+    winner.notes.push_back(msg.str());
+    return winner;
+}
+
 RouteResult detail::route_board_single(const Board& board, const RouterOptions& opt) {
     if (!opt.gate_loops.empty()) return route_board_with_gate_loops(board, opt);
     RouteResult first = route_once(board, opt);
@@ -2431,8 +2824,8 @@ RouteResult detail::route_board_single(const Board& board, const RouterOptions& 
 }
 
 namespace {
-void publish_final_live_snapshot(const Board& board, const RouteResult& res, LiveViewServer& server,
-                                 bool include_existing) {
+void publish_final_live_snapshot(const Board& board, RouteResult& res, const RouterOptions& opt) {
+    const bool include_existing = opt.incremental != 0;
     LiveSnapshot snap;
     snap.phase = "done";
     snap.pass = res.iterations;
@@ -2632,7 +3025,7 @@ void publish_final_live_snapshot(const Board& board, const RouteResult& res, Liv
                 };
 
                 constexpr std::int64_t kMaxCellsPerItem = 64;
-                std::unordered_map<std::uint64_t, std::vector<std::size_t>> grid;
+                grid_router::RouteMap<std::uint64_t, std::vector<std::size_t>> grid;
                 grid.reserve(items.size() * 2);
                 std::vector<std::size_t> large_items;
                 for (std::size_t i = 0; i < items.size(); ++i) {
@@ -2686,7 +3079,7 @@ void publish_final_live_snapshot(const Board& board, const RouteResult& res, Liv
                     }
                 } else {
                     const int root = find_root(first_pad_item[0]);
-                    std::unordered_map<int, std::size_t> comp_rep;
+                    grid_router::RouteMap<int, std::size_t> comp_rep;
                     for (std::size_t i = 1; i < on_pads.size(); ++i) {
                         const int r = find_root(first_pad_item[i]);
                         if (r != root) comp_rep.emplace(r, on_pads[i]);
@@ -2713,12 +3106,15 @@ void publish_final_live_snapshot(const Board& board, const RouteResult& res, Liv
         }
     }
     snap.vias = static_cast<int>(snap.vias_list.size());
-    server.publish(snap);
+    order_airlines(snap);
+    if (opt.stage_hashes) res.stage_hashes.push_back(snapshot_hash(snap));
+    if (opt.live_view) opt.live_view->publish(snap);
 }
 }  // namespace
 
 RouteResult route_board(const Board& board, const RouterOptions& opt) {
     require_routing_input(board);
+    if (opt.wave_capture) grid_router::check_wave_options(opt);
     if (!opt.initial_session.empty()) {
         throw std::invalid_argument(
             "RouterOptions::initial_session cannot be used with const Board route_board(): apply it to Board via "
@@ -2745,11 +3141,14 @@ RouteResult route_board(const Board& board, const RouterOptions& opt) {
     }
     if (opt.power_width_fallback) {
         RouteResult fb_res = route_with_power_width_fallback(board, opt);
-        if (opt.live_view) publish_final_live_snapshot(board, fb_res, *opt.live_view, opt.incremental != 0);
+        if (opt.live_view || opt.stage_hashes) publish_final_live_snapshot(board, fb_res, opt);
         return fb_res;
     }
-    RouteResult res = opt.portfolio > 1 ? detail::route_board_portfolio(board, opt) : detail::route_board_single(board, opt);
-    if (opt.live_view) publish_final_live_snapshot(board, res, *opt.live_view, opt.incremental != 0);
+    RouteResult res = opt.portfolio > 1
+                          ? detail::route_board_portfolio(board, opt)
+                          : (opt.bus_lane_orders ? detail::route_board_bus_lane_orders(board, opt)
+                                                 : detail::route_board_single(board, opt));
+    if (opt.live_view || opt.stage_hashes) publish_final_live_snapshot(board, res, opt);
     return res;
 }
 

@@ -2,8 +2,10 @@
 // Copyright (C) 2026 Lee Farrand
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <sstream>
 #include <string>
@@ -229,6 +231,74 @@ TEST_CASE("fab_profile_audit: 0.04 mm sliver bridge fails width-eroded connectiv
         CHECK(er.passed());
         CHECK(er.eroded_islands.size() == res.islands.size());
     }
+}
+
+TEST_CASE("fab_profile_audit: the edge index finds the nearest edge in the end rows", "[fab_profile_audit]") {
+    // Two vertical bars with short edges, one link at mid height. Each end row has empty cells
+    // between the bars, and the nearest edge is in an adjacent column.
+    kr::GerberCopperIsland island;
+    auto line = [&](kr::Vec2 a, kr::Vec2 b, int n) {
+        for (int i = 0; i < n; ++i) island.outer_um.push_back(a + (b - a) * (static_cast<double>(i) / n));
+    };
+    line({0, 0}, {400, 0}, 1);
+    line({400, 0}, {400, 9800}, 49);
+    line({400, 9800}, {5600, 9800}, 1);
+    line({5600, 9800}, {5600, 0}, 49);
+    line({5600, 0}, {6000, 0}, 1);
+    line({6000, 0}, {6000, 20000}, 100);
+    line({6000, 20000}, {5600, 20000}, 1);
+    line({5600, 20000}, {5600, 10200}, 49);
+    line({5600, 10200}, {400, 10200}, 1);
+    line({400, 10200}, {400, 20000}, 49);
+    line({400, 20000}, {0, 20000}, 1);
+    line({0, 20000}, {0, 0}, 100);
+    for (const auto& p : island.outer_um) island.bbox_um.add(p);
+
+    std::vector<kr::Vec2> points;
+    for (int iy = -4; iy <= 204; ++iy) {
+        for (int ix = -4; ix <= 64; ++ix) points.push_back({ix * 100.0 + 7.0, iy * 100.0 + 13.0});
+    }
+    const auto found = kr::detail::island_edge_distances(island, points);
+    REQUIRE(found.size() == points.size());
+    double worst_first_row = 0.0, worst_last_row = 0.0, worst_other = 0.0;
+    for (std::size_t i = 0; i < points.size(); ++i) {
+        double exact = 1e300;
+        for (std::size_t k = 0; k < island.outer_um.size(); ++k) {
+            exact = std::min(exact, kr::dist_point_segment(points[i], island.outer_um[k],
+                                                           island.outer_um[(k + 1) % island.outer_um.size()]));
+        }
+        double& worst = points[i].y < 900.0 ? worst_first_row : points[i].y > 19100.0 ? worst_last_row : worst_other;
+        worst = std::max(worst, std::abs(found[i] - exact));
+    }
+    CHECK(worst_first_row <= 1e-9);
+    CHECK(worst_last_row <= 1e-9);
+    CHECK(worst_other <= 1e-9);
+}
+
+TEST_CASE("fab_profile_audit: erosion does not cut a wide track in the end rows of the edge index", "[fab_profile_audit]") {
+    // A vertical track of 432 um with a pad on one end, as on net /PC-A10 of the KiCad demo interf_u.
+    // The track is much wider than the limit of 90 um, so the island must stay one island.
+    const bool pad_at_top = GENERATE(false, true);
+    kr::GerberReadResult res;
+    kr::GerberCopperIsland island;
+    island.id = 0;
+    island.layer_index = 0;
+    island.layer_name = "F.Cu";
+    auto add = [&](double x, double y) { island.outer_um.push_back({x, pad_at_top ? 47700.0 - y : y}); };
+    add(307.2, 0);
+    for (int i = 0; i <= 75; ++i) add(739.2, i * 600.0);
+    add(1200, 45000);
+    add(1200, 47700);
+    add(0, 47700);
+    add(0, 45000);
+    for (int i = 75; i >= 1; --i) add(307.2, i * 600.0);
+    if (pad_at_top) std::reverse(island.outer_um.begin(), island.outer_um.end());
+    for (const auto& p : island.outer_um) island.bbox_um.add(p);
+    res.islands.push_back(island);
+
+    const auto er = kr::evaluate_gerber_eroded_connectivity(res, 90.0);
+    CHECK(er.eroded_islands.size() == 1);
+    CHECK(er.sliver_findings.empty());
 }
 
 TEST_CASE("fab_profile_audit: native KiCad hole-class clearances (PTH outer/inner, NPTH inner pour, PTH-to-hole, via-to-via)",

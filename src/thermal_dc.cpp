@@ -1696,7 +1696,8 @@ DcNetSolveResult solve_dc_net_impl(
     }
 
     for (const auto& ve : via_edges) {
-        const double dv = std::abs(v_act[ve.u_act] - v_act[ve.v_act]);
+        const double signed_dv = v_act[ve.u_act] - v_act[ve.v_act];
+        const double dv = std::abs(signed_dv);
         const double i_via = ve.g * dv;
         const double j_via = (ve.area_mm2 > 0.0) ? (i_via / ve.area_mm2) : 0.0;
         if (ve.via_result_idx >= 0) {
@@ -1704,6 +1705,8 @@ DcNetSolveResult solve_dc_net_impl(
             if (i_via > vr.current_a) vr.current_a = i_via;
             if (j_via > vr.current_density_a_mm2) vr.current_density_a_mm2 = j_via;
             vr.voltage_drop_v += dv;
+            vr.barrel_resistance_ohm += 1.0 / ve.g;
+            vr.interval_current_a.push_back(ve.g * signed_dv);
         }
         if (j_via > max_j) {
             max_j = j_via;
@@ -3758,8 +3761,8 @@ ThermalDcBoard ThermalDcBoard::from_kicad_pcb(const KiCadPcb& pcb) {
         cv.top_layer = min_l;
         cv.bot_layer = max_l;
         cv.via_type = v.via_type.empty() ? std::string("through") : v.via_type;
-        cv.filled = v.filled;
-        cv.capped = v.capped;
+        cv.filled = v.protection.filled == ViaFeature::Yes;
+        cv.capped = v.protection.capped == ViaFeature::Yes;
         cv.id = v.uuid.empty() ? ("via_" + std::to_string(vi)) : v.uuid;
         b.vias.push_back(std::move(cv));
     }

@@ -2669,27 +2669,27 @@ std::vector<Vec2> shape_to_polygon_ccw(const Shape& s) {
     }
     if (s.kind == Shape::Kind::Circle ||
         (s.kind == Shape::Kind::Capsule && norm(s.b - s.a) <= 1e-9)) {
-        constexpr int kN = 32;
         const double r = std::max(0.0, s.r);
-        pts.reserve(kN);
-        for (int i = 0; i < kN; ++i) {
-            const double ang = (2.0 * kPi * static_cast<double>(i)) / static_cast<double>(kN);
+        const int n = arc_chord_count(r, 2.0 * kPi, kArcChordErrorUm, 32);
+        pts.reserve(static_cast<std::size_t>(n));
+        for (int i = 0; i < n; ++i) {
+            const double ang = (2.0 * kPi * static_cast<double>(i)) / static_cast<double>(n);
             pts.push_back({s.a.x + r * std::cos(ang), s.a.y + r * std::sin(ang)});
         }
         return pts;
     }
-    // Capsule: CCW stadium polygon with 16-segment semicircles at b and a.
+    // Capsule: CCW stadium polygon with equal chords on the semicircles at b and a.
     const Vec2 d = s.b - s.a;
     const double base_ang = std::atan2(d.y, d.x);
     const double r = std::max(0.0, s.r);
-    constexpr int kArc = 16;
-    pts.reserve(2 * (kArc + 1));
-    for (int i = 0; i <= kArc; ++i) {
-        const double ang = base_ang - 0.5 * kPi + kPi * (static_cast<double>(i) / static_cast<double>(kArc));
+    const int arc_n = arc_chord_count(r, kPi, kArcChordErrorUm, 16);
+    pts.reserve(2 * (static_cast<std::size_t>(arc_n) + 1));
+    for (int i = 0; i <= arc_n; ++i) {
+        const double ang = base_ang - 0.5 * kPi + kPi * (static_cast<double>(i) / static_cast<double>(arc_n));
         pts.push_back({s.b.x + r * std::cos(ang), s.b.y + r * std::sin(ang)});
     }
-    for (int i = 0; i <= kArc; ++i) {
-        const double ang = base_ang + 0.5 * kPi + kPi * (static_cast<double>(i) / static_cast<double>(kArc));
+    for (int i = 0; i <= arc_n; ++i) {
+        const double ang = base_ang + 0.5 * kPi + kPi * (static_cast<double>(i) / static_cast<double>(arc_n));
         pts.push_back({s.a.x + r * std::cos(ang), s.a.y + r * std::sin(ang)});
     }
     return pts;

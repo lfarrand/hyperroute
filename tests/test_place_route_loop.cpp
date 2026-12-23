@@ -1375,14 +1375,32 @@ TEST_CASE("KiCad connector poses respect pad geometry and fixed parts", "[connec
         CHECK(result.report.connectors.empty());
         CHECK(extract_placement_moves(input, result.board).empty());
     }
-    SECTION("A circular outline cannot give a flat seat at its extreme") {
+    SECTION("A connector on a circular outline keeps the copper gap from the curve") {
         const auto pcb = read_kicad_pcb(make_kicad_board(40, 24, nets, {socket}, 0.035, false,
             R"((gr_circle (center 12 12) (end 24 12) (layer "Edge.Cuts")))"));
         const auto board = build_placer_board_from_placement(extract_placement_board(pcb), pcb);
         REQUIRE(board.has_valid_outline());
         const auto result = place_board(board, fp);
-        CHECK_FALSE(result.ok);
-        CHECK(result.report.unplaced_parts == std::vector<std::string>{"J1"});
+        INFO(result.report.to_json());
+        REQUIRE(result.ok);
+        CHECK(result.report.legalizer_pass == "exact");
+        // Item 299: measure from the circle itself. The outline is a polygon in the circle,
+        // so the gap can be a little more than 750 um.
+        const auto& part = result.board.parts.at(0);
+        const Box& copper = part.local_copper_um;
+        REQUIRE_FALSE(copper.empty());
+        REQUIRE(part.angle_deg == 0);
+        const Box bounds = board.outline_bbox();
+        const Vec2 center{(bounds.x0 + bounds.x1) / 2, (bounds.y0 + bounds.y1) / 2};
+        double farthest = 0;
+        for (double x : {copper.x0, copper.x1}) {
+            for (double y : {copper.y0, copper.y1}) {
+                farthest = std::max(farthest, norm(part.pos_um + Vec2{x, y} - center));
+            }
+        }
+        CHECK(part.pos_um.x < center.x);
+        CHECK(12000 - farthest >= 749);
+        CHECK(12000 - farthest <= 800);
     }
 }
 
@@ -2513,4 +2531,14 @@ TEST_CASE("PlaceRouteLoop: item 156 heat paths and thermal edits on +5V_PWR fixt
     stripped.final_thermal_dc.analysis.reset();
     CHECK(format_place_route_loop_json(stripped) == base_json);
     verify_all_nets_clean_and_connected(res1, opt1);
+}
+
+TEST_CASE("PlaceRouteLoop: the names of the unmet requirements are stable", "[item221]") {
+    CHECK(std::string(unmet_requirement_kind_name(UnmetRequirementKind::CopperCurrent)) == "copper_current");
+    CHECK(std::string(unmet_requirement_kind_name(UnmetRequirementKind::DrcViolation)) == "drc_violation");
+    CHECK(std::string(unmet_requirement_kind_name(UnmetRequirementKind::Floorplan)) == "floorplan");
+    CHECK(std::string(unmet_requirement_kind_name(UnmetRequirementKind::PartThermal)) == "part_thermal");
+    CHECK(std::string(unmet_requirement_kind_name(UnmetRequirementKind::PlacementLegality)) == "placement_legality");
+    CHECK(std::string(unmet_requirement_kind_name(UnmetRequirementKind::ThermalDcSolver)) == "thermal_dc_solver");
+    CHECK(std::string(unmet_requirement_kind_name(UnmetRequirementKind::UnroutedConnection)) == "unrouted_connection");
 }

@@ -1,0 +1,186 @@
+(pcb "/tmp/tmp26trpxfm/jetson-j2.dsn"
+  (parser
+    (constant HR_PAD_V1_b24c1582-d7d1-4fab-a722-5509af97a70b "(220 - (path hole 3000 235331 -67890 235331 -67890))")
+    (constant HR_PAD_V1_ca60b4de-acef-4add-b5eb-31fca3b125ac "(220 - (path hole 3000 235331 -59490 235331 -59490))")
+    (string_quote ")
+    (space_in_quoted_tokens on)
+    (host_cad "KiCad's Pcbnew")
+    (host_version "10.0.9-10.0.9~ubuntu24.04.1")
+  )
+  (resolution um 10)
+  (unit um)
+  (structure
+    (layer F.Cu
+      (type signal)
+      (property
+        (index 0)
+      )
+    )
+    (layer In1.Cu
+      (type signal)
+      (property
+        (index 1)
+      )
+    )
+    (layer In2.Cu
+      (type signal)
+      (property
+        (index 2)
+      )
+    )
+    (layer In3.Cu
+      (type signal)
+      (property
+        (index 3)
+      )
+    )
+    (layer In4.Cu
+      (type jumper)
+      (property
+        (index 4)
+      )
+    )
+    (layer In5.Cu
+      (type signal)
+      (property
+        (index 5)
+      )
+    )
+    (layer In6.Cu
+      (type signal)
+      (property
+        (index 6)
+      )
+    )
+    (layer In7.Cu
+      (type signal)
+      (property
+        (index 7)
+      )
+    )
+    (layer In8.Cu
+      (type signal)
+      (property
+        (index 8)
+      )
+    )
+    (layer B.Cu
+      (type signal)
+      (property
+        (index 9)
+      )
+    )
+    (boundary
+      (path pcb 0  241000 -74000  219000 -74000  219000 -56000  241000 -56000
+            241000 -74000)
+    )
+    (via "Via[0-9]_450:100_um")
+    (rule
+      (width 100)
+      (clearance 100)
+      (clearance 25 (type smd_smd))
+    )
+  )
+  (placement
+    (component "antmicro-footprints:Molex_Mini-Fit_2x3_50362462"
+      (place J2 228031 -59490 front -90 (PN "Molex_Mini-Fit_2x3_50362462"))
+    )
+    (component ""
+      (place P1 237039.1 -65000 front 0)
+      (place P2 237039.1 -72000 front 0)
+    )
+  )
+  (library
+    (image "antmicro-footprints:Molex_Mini-Fit_2x3_50362462"
+      (pin Round[A]Pad_3050.000000_um (rotate 180) @1 0 7300)
+      (pin Round[A]Pad_3050.000000_um (rotate 180) @2 8400 7300)
+      (pin Rect[A]Pad_2400.000000x2400.000000_um (rotate 180) 1 0 0)
+      (pin Round[A]Pad_2400.000000_um (rotate 180) 2 4200 0)
+      (pin Round[A]Pad_2400.000000_um (rotate 180) 3 8400 0)
+      (pin Round[A]Pad_2400.000000_um (rotate 180) 4 0 -5500)
+      (pin Round[A]Pad_2400.000000_um (rotate 180) 5 4200 -5500)
+      (pin Round[A]Pad_2400.000000_um (rotate 180) 6 8400 -5500)
+    )
+    (image ""
+      (pin Round[T]Pad_300.000000_um 1 0 0)
+    )
+    (padstack Round[A]Pad_2400.000000_um
+      (shape (circle F.Cu 2400))
+      (shape (circle In1.Cu 2400))
+      (shape (circle In2.Cu 2400))
+      (shape (circle In3.Cu 2400))
+      (shape (circle In4.Cu 2400))
+      (shape (circle In5.Cu 2400))
+      (shape (circle In6.Cu 2400))
+      (shape (circle In7.Cu 2400))
+      (shape (circle In8.Cu 2400))
+      (shape (circle B.Cu 2400))
+      (attach off)
+    )
+    (padstack Round[T]Pad_300.000000_um
+      (shape (circle F.Cu 300))
+      (attach off)
+    )
+    (padstack Round[A]Pad_3050.000000_um
+      (shape (circle F.Cu 3050))
+      (shape (circle In1.Cu 3050))
+      (shape (circle In2.Cu 3050))
+      (shape (circle In3.Cu 3050))
+      (shape (circle In4.Cu 3050))
+      (shape (circle In5.Cu 3050))
+      (shape (circle In6.Cu 3050))
+      (shape (circle In7.Cu 3050))
+      (shape (circle In8.Cu 3050))
+      (shape (circle B.Cu 3050))
+      (attach off)
+    )
+    (padstack Rect[A]Pad_2400.000000x2400.000000_um
+      (shape (rect F.Cu -1200 -1200 1200 1200))
+      (shape (rect In1.Cu -1200 -1200 1200 1200))
+      (shape (rect In2.Cu -1200 -1200 1200 1200))
+      (shape (rect In3.Cu -1200 -1200 1200 1200))
+      (shape (rect In4.Cu -1200 -1200 1200 1200))
+      (shape (rect In5.Cu -1200 -1200 1200 1200))
+      (shape (rect In6.Cu -1200 -1200 1200 1200))
+      (shape (rect In7.Cu -1200 -1200 1200 1200))
+      (shape (rect In8.Cu -1200 -1200 1200 1200))
+      (shape (rect B.Cu -1200 -1200 1200 1200))
+      (attach off)
+    )
+    (padstack "Via[0-9]_450:100_um"
+      (shape (circle F.Cu 450))
+      (shape (circle In1.Cu 450))
+      (shape (circle In2.Cu 450))
+      (shape (circle In3.Cu 450))
+      (shape (circle In4.Cu 450))
+      (shape (circle In5.Cu 450))
+      (shape (circle In6.Cu 450))
+      (shape (circle In7.Cu 450))
+      (shape (circle In8.Cu 450))
+      (shape (circle B.Cu 450))
+      (attach off)
+    )
+  )
+  (network
+    (net VCC_IN
+      (pins J2-1 J2-2 J2-3)
+    )
+    (net GND
+      (pins J2-4 J2-5 J2-6)
+    )
+    (net "Net-(D65-C)"
+      (pins P1-1 P2-1)
+    )
+    (class kicad_default GND "Net-(D65-C)" VCC_IN
+      (circuit
+        (use_via "Via[0-9]_450:100_um")
+      )
+      (rule
+        (width 100)
+        (clearance 100)
+      )
+    )
+  )
+  (wiring
+  )
+)

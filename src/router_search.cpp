@@ -1864,7 +1864,9 @@ bool GridRouter::search(Ctx& cx, int net, const std::vector<int>& sources, const
         }
     }
     const long long e0 = cx.expansions, he0 = cx.heur_expansions, ce0 = cx.coarse_expansions;
+    if (cx.wave_log) log_wave_search(cx, net, sources, rx0, ry0, rx1, ry1);
     const bool found = search_window(cx, net, sources, tbox, rx0, ry0, rx1, ry1, path);
+    if (cx.wave_log) cx.wave_log->searches.back().result = wave_result(cx, found, path, cx.expansions - e0);
     if (pass_corr_prof_ && cx.corr_pass_order >= 0) {
         const long long total_ex = (cx.expansions - e0) + (cx.coarse_expansions - ce0) + cx.corr_pending_coarse;
         record_corridor_search(cx, net, sources, path, found, rx0, ry0, rx1, ry1, total_ex);
@@ -2503,6 +2505,7 @@ bool GridRouter::activate_coarse_heuristic_impl(Ctx& cx, int net, const std::vec
     cx.heur_mono_key = mkey;
     cx.heur_mono_src_hash = src_hash;
     cx.heur_mono_valid = ok || cx.heur.exhausted();
+    if (cx.wave_log) cx.wave_log->heuristic_sources = sources;
     return ok;
 }
 
