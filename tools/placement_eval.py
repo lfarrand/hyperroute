@@ -49,6 +49,7 @@ import kicad_noswig as ns  # noqa: E402
 import session_copper as sc  # noqa: E402
 
 SCHEMA_VERSION = 1
+OUTLINE_ERR_MM = 0.005
 
 _SEXPR_TOKEN_RE = re.compile(r'"(?:[^"\\]|\\.)*"|[()]|#[^\n]*|[^\s()"]+')
 _UNESCAPE_MAP = {"n": "\n", "r": "\r", "t": "\t", '"': '"', "\\": "\\"}
@@ -441,6 +442,12 @@ def _ring_abs_area(ring):
     return abs(0.5 * area2)
 
 
+def _outline_arc(start, mid, end):
+    """Points on an arc of a rectangle or a polygon of the outline. The error is at most OUTLINE_ERR_MM."""
+    points = ns._arc_points_nm(*((x * 1e6, y * 1e6) for x, y in (start, mid, end)), OUTLINE_ERR_MM * 1e6)
+    return [start, *((x / 1e6, y / 1e6) for x, y in points[1:-1]), end]
+
+
 def _chain_edge_segments(edge_segments, tol=0.05):
     """Order Edge.Cuts segments into closed rings and return the largest outer ring."""
     if not edge_segments:
@@ -571,51 +578,50 @@ def parse_kicad_pcb(pcb_text):
     edge_segments = []
     outline_pts = []
     rings = []
-    for gr in root.items[1:]:
+    skipped = []
+    drawings = [(gr, None) for gr in root.items[1:]]
+    for fp_node in root.find_all("footprint"):
+        drawings += [(item, fp_node.find("at")) for item in fp_node.items[1:]]
+    for gr, at in drawings:
         if not isinstance(gr, SList):
             continue
         lay = gr.find("layer")
         if lay is None or lay.atom_at(1) != "Edge.Cuts":
             continue
-        if gr.head == "gr_line":
-            st = gr.find("start")
-            en = gr.find("end")
-            if st and en:
-                edge_segments.append(((st.float_at(1), st.float_at(2)), (en.float_at(1), en.float_at(2))))
-        elif gr.head == "gr_arc":
-            st = gr.find("start")
-            md = gr.find("mid")
-            en = gr.find("end")
-            if st and md and en:
-                edge_segments.extend(_tessellate_arc_3pt(
-                    (st.float_at(1), st.float_at(2)),
-                    (md.float_at(1), md.float_at(2)),
-                    (en.float_at(1), en.float_at(2)),
-                ))
-            elif st and en:
-                edge_segments.append(((st.float_at(1), st.float_at(2)), (en.float_at(1), en.float_at(2))))
-        elif gr.head == "gr_rect":
-            st = gr.find("start")
-            en = gr.find("end")
-            if st and en:
-                x0, y0 = st.float_at(1), st.float_at(2)
-                x1, y1 = en.float_at(1), en.float_at(2)
-                outline_pts = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
-        elif gr.head == "gr_poly":
-            pts_node = gr.find("pts")
-            if pts_node:
-                outline_pts = [(xy.float_at(1), xy.float_at(2)) for xy in pts_node.find_all("xy")]
-        elif gr.head == "gr_circle":
-            ct = gr.find("center")
-            en = gr.find("end")
-            if ct and en:
-                cx, cy = ct.float_at(1), ct.float_at(2)
-                r = math.hypot(en.float_at(1) - cx, en.float_at(2) - cy)
+        shape = ns.outline_shape(ns.plain_node(gr))
+        if shape is None:
+            continue
+        kind, parts = shape
+        lines = []
+        for part, *p in parts:
+            if at:
+                turned = [ns.kicad_rotate(x, y, at.float_at(3)) for x, y in p]
+                p = [(at.float_at(1) + x, at.float_at(2) + y) for x, y in turned]
+            if part == "circle":
+                (cx, cy), end = p
+                r = math.hypot(end[0] - cx, end[1] - cy)
                 outline_pts = [(cx + r * math.cos(2 * math.pi * k / 16), cy + r * math.sin(2 * math.pi * k / 16))
                                for k in range(16)]
+            elif part == "arc" and kind == "open":
+                lines.extend(_tessellate_arc_3pt(*p))
+            else:
+                if part != "line":
+                    p = ns.curve_points(*p, OUTLINE_ERR_MM) if part == "curve" else _outline_arc(*p)
+                lines.extend(zip(p, p[1:]))
+        if kind == "open":
+            edge_segments.extend(lines)
+        elif lines:
+            outline_pts = [a for a, _ in lines]
+        elif not outline_pts:
+            st, en = gr.find("start"), gr.find("end")
+            if gr.head == "gr_arc" and st and en:  # an arc of an old file: only its chord is known here
+                edge_segments.append(((st.float_at(1), st.float_at(2)), (en.float_at(1), en.float_at(2))))
+            skipped.append(gr.head)
         if outline_pts:
             rings.append(outline_pts)
             outline_pts = []
+    if skipped:
+        print(f"warning: outline_shape_skipped: {ns.outline_warning(skipped)}", file=sys.stderr)
     outline_edges = list(edge_segments)
     for ring in rings:
         outline_edges.extend(zip(ring, ring[1:] + ring[:1]))
