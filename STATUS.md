@@ -6,17 +6,20 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 352.
 
-- Done: 203.
+- Done: 204.
 
-- Not done: 149.
+- Not done: 148.
 
 - In progress: 20.
 
-- Open: 129.
+- Open: 128.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**23 December 2026.** Item 330 corrects the JLCPCB limits of the fabrication audit. The report now names the profile that the audit used.
+On the 29 boards, the `jlcpcb_*` profiles rejected 245 vias and now reject none. The audit reports 27 more small rings on `complex_hierarchy`. No verdict changed, and default routing did not change.
 
 **23 December 2026.** A review of [design guides and designer advice](docs/research/pcb-design-advice-2026-12-23/NOTES.md) adds items 329 to 351 (Phase AT, waves 33 and 34).
 They cover fabrication limits, floorplan rules, placement at the pins, parallel runs and part ratings. Item 352 corrects a stop of `--place` on boards with a shared reference. No route or benchmark changed.
@@ -1431,7 +1434,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 329 -->
     - **329** Compare track width, spacing, via ring and edge distance with the fabrication profile.
     <!-- 330 -->
-    - **330** Correct the JLCPCB profile values and use the profile that the report names.
     <!-- 332 -->
     - **332** Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option (follows 299).
     <!-- 334 -->
