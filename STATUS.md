@@ -6,17 +6,19 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 325.
 
-- Done: 191.
+- Done: 192.
 
-- Not done: 134.
+- Not done: 133.
 
 - In progress: 22.
 
-- Open: 112.
+- Open: 111.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**22 December 2026.** Item 270 is `done 2026-12-22`. [PR #417](https://github.com/lfarrand/hyperroute/pull/417) adds a release package with a manifest to `tools/fab_output_check.py`. The manifest gives each file, its hash and its purpose, the board revision, the stackup, the assembly variant and the drill tools. If the selected formats drop a feature of the board, the tool lists it and writes no package; you can accept named losses. The check fails if the manifest is missing, or if a file is missing, changed or does not agree with the other files. The [user guide](docs/USER_GUIDE.md#write-and-check-a-release-package) gives the commands and codes. Routing does not change.
 
 **22 December 2026.** Item 299 is `done 2026-12-22`. [PR #423](https://github.com/lfarrand/hyperroute/pull/423) adds two legaliser passes for boards with a curved outline or dense parts. They run only when a part has no position. In the [68 demo placements](bench/sweeps/2026-12-22_item299-legal-placement/README.md) (PC in use, no speed claims), `multichannel_mixer` is legal in all runs, and `StickHub` places all parts except one connector, which the report names. All 45 placements that were legal before keep their bytes.
 
@@ -1309,7 +1311,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 269 -->
     - **269** Report copper density and layer symmetry (follows 142).
     <!-- 270 -->
-    - **270** Write a manifest for the release package and stop on lost intent.
     <!-- 271 -->
     - **271** Report the features that put a board in a higher price class (follows 263).
     <!-- 272 -->

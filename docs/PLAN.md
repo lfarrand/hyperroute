@@ -1881,7 +1881,7 @@ item's work can be done on a cloud machine.
 | 267 | Keep the via protection type through import, routing and export | CI | board model, kicad_pcb, fab_profile_audit, tests |  | open |
 | 268 | Reserve panel edges and fiducials before placement and routing | CI | placer, board_audit, tests |  | open |
 | 269 | Report copper density and layer symmetry | CI | board_audit, audit_report, tests | 142 | open |
-| 270 | Write a manifest for the release package and stop on lost intent | CI | tools/fab_output_check.py, cross_format, tests |  | open |
+| 270 | Write a manifest for the release package and stop on lost intent | CI | tools/fab_output_check.py, cross_format, tests |  | done 2026-12-22 |
 | 271 | Report the features that put a board in a higher price class | CI | fab_profile_audit, audit_report, tests | 263 | open |
 | 272 | Check the board outline in the exported files | CI | gerber_reader, tools/fab_output_check.py, tests |  | open |
 | 273 | Show the cause and the place of each open connection in the editor | CI, PC | plugin, unrouted_explain, route_preview | 92 | open |
@@ -2272,7 +2272,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 269 -->
     - **269** Report copper density and layer symmetry (follows 142).
     <!-- 270 -->
-    - **270** Write a manifest for the release package and stop on lost intent.
     <!-- 271 -->
     - **271** Report the features that put a board in a higher price class (follows 263).
     <!-- 272 -->
@@ -2578,8 +2577,6 @@ flowchart LR
     i268["268 Reserve panel edges and fiducials before placement and routing"]
     %% 269
     i269["269 Report copper density and layer symmetry"]
-    %% 270
-    i270["270 Write a manifest for the release package and stop on lost intent"]
     %% 271
     i271["271 Report the features that put a board in a higher price class"]
     %% 272
@@ -2711,6 +2708,7 @@ flowchart LR
     %% 118
     %% 131
     %% 299
+    %% 270
     %% 7
     i7["7 Plugin on the IPC API, with incremental modes (in progress)"]
   end
@@ -3224,7 +3222,7 @@ item 27.
 | free-angle studies | `src/exact_copper_simd.cpp`, `src/verify.cpp`, `src/smooth.cpp`, `src/router_repair.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `tools/other_routers.py`, `tools/gridless_window_replay.py`, `docs/OTHER_ROUTERS.md`, `docs/TOPOR_COMPARISON.md` | **238**, **239**, **240**, **241**, **242**, **243**, **244**, **245**, **319** | Measure if free-angle geometry connects pads that the grid cannot. Build only what the measurement supports. |
 | insulation and high current | `src/dru_rules.cpp`, `src/verify.cpp`, `src/obstacles.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/region_infer.cpp`, `src/thermal_dc.cpp`, `src/commutation_loop.cpp`, `tools/corpus.py`, `bench/corpus/`, `docs/POWER_CURRENT.md` | **246**, **247**, **248**, **249**, **250**, **251**, **252**, **253**, **254**, **255** | Keep air distance and surface distance as two checks. Refuse a pass when an input is unknown. |
 | pin assignment | `src/swap_contract.cpp`, `src/routing_plan.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `src/router_escape.cpp`, `src/conflict_sat.cpp`, `tests/` | **256**, **257**, **258**, **259**, **260**, **261**, **262** | Find if a permitted change of pins closes an open connection. Keep each change reversible and recorded. |
-| manufacture and test | `src/fab_profile_audit.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/router_search.cpp`, `src/placer.cpp`, `src/gerber_reader.cpp`, `tools/fab_output_check.py`, `tools/rule_corpus.py`, `bench/corpus/` | **263**, **264**, **265**, **266**, **267**, **268**, **269**, **270**, **271**, **272** | Check the board against a named process and report what a test fixture can reach. |
+| manufacture and test | `src/fab_profile_audit.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/router_search.cpp`, `src/placer.cpp`, `src/gerber_reader.cpp`, `tools/fab_output_check.py`, `tools/rule_corpus.py`, `bench/corpus/` | **263**, **264**, **265**, **266**, **267**, **268**, **269**, **271**, **272** | Check the board against a named process and report what a test fixture can reach. |
 | editor and review | `kicad_plugin/hyperroute_ipc/hr_kicad.py`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `kicad_plugin/hyperroute_ipc/plugin_tabs.py`, `src/unrouted_explain.cpp`, `src/router_portfolio.cpp`, `src/audit_report.cpp`, `tools/visual_report.py`, `tools/session_copper.py`, `tools/corpus.py`, `src/kicad_pcb.cpp`, `.github/workflows/` | **273**, **274**, **275**, **276**, **277**, **278**, **279**, **280**, **281**, **320**, **321**, **322**, **323** | Let the engineer select the work, see each change and see why a connection stays open. |
 | evaluation and record | `tools/heldout_corpus.py`, `tools/corpus.py`, `tools/other_routers.py`, `tools/bench_history.py`, `tools/rule_corpus.py`, `bench/corpus/heldout/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md`, `docs/USER_GUIDE.md`, `README.md` | **282**, **283**, **284**, **285**, **286**, **287**, **288**, **289** | Publish results that another person can repeat and compare under one referee. |
 | speed and scale | `src/dru_rules.cpp`, `src/router_search.cpp`, `src/router_negotiate.cpp`, `src/exact_copper_simd.cpp`, `tools/bench.py`, `tools/determinism.py`, `kicad_plugin/hyperroute_ipc/`, `bench/history/`, `bench/corpus/large/` | **290**, **291**, **292**, **293**, **294**, **295**, **296**, **297**, **298** | Measure and remove the costs that the large boards and the native board path show. |
@@ -14466,7 +14464,21 @@ HyperRoute stores a via as tented or not tented.
 
 ### 270. Write a manifest for the release package and stop on lost intent
 
-**Status:** open
+**Status:** done 2026-12-22
+
+**Result ([PR #417](https://github.com/lfarrand/hyperroute/pull/417)).** `tools/fab_output_check.py --write-package DIR` writes the files and `release-manifest.json`.
+`--package DIR` checks them again. `tools/release_manifest.py` has the manifest and the checks.
+- The tool looks for each special feature of the board in the exported files. A feature is carried only if a file has it at the correct position.
+- If a feature is lost, the tool lists it, writes no package and stops with exit code 4 (`release.lost_intent`). `--accept-lost CODES` accepts named losses.
+- The fixture `tests/fixtures/release_package/` has one of each special feature and the files that KiCad 10.0.9 made from it.
+  With the default formats, KiCad drops eight of its features with no message: a pad backdrill, a microvia label, counterbores and countersinks,
+  the part fields of a variant, and the four types of via protection. The format `via-protection` carries the last four.
+- A removed file, a changed drill tool and a missing manifest each stop the check with exit code 5.
+  A changed drill tool is found from the IPC-D-356 netlist when the manifest has the new hash also.
+- On the 29 benchmark boards, with the format `via-protection` added, the package files agree with each other.
+  Two boards lose the colour of the dielectric layers. The other 27 lose nothing.
+  With the default formats, three `fb_t2q` boards also lose the filling and capping of their vias.
+- `cross_format` did not change. Its losses are about the `.ses` output, not about the fabrication files.
 
 **Why.** Item 147 checks that Gerber and drill files connect the correct pads. It does not check that the package is complete.
 The report states that a format can drop intent, such as via protection, with no message.
