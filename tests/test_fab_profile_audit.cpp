@@ -764,7 +764,8 @@ TEST_CASE("fab_profile_audit: JLCPCB limits for vias, rings and extra cost", "[f
         INFO(layers);
         CHECK(codes(layers, via("0.15", "0.25")) == V{"small_via_surcharge"});
         CHECK(codes(layers, via("0.149", "0.25")) == V{"below_min_via_drill", "small_via_surcharge"});
-        CHECK(codes(layers, via("0.15", "0.249")) == V{"below_min_via_pad", "small_via_surcharge"});
+        CHECK(codes(layers, via("0.15", "0.249")) ==
+              V{"below_min_via_annular_ring", "below_min_via_pad", "small_via_surcharge"});
         CHECK(codes(layers, via("0.15", "0.6")) == V{"small_via_surcharge"});
         CHECK(codes(layers, via("0.2", "0.45")).empty());
         CHECK(codes(layers, via("0.25", "0.449")) == V{"small_via_surcharge"});

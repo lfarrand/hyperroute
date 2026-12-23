@@ -266,6 +266,55 @@ TEST_CASE("Inside corners use the material side and original radii", "[fab158][b
     CHECK(fp.findings[0].position_um.y == 10500);
 }
 
+TEST_CASE("A rounded rectangle and a polygon arc keep their radius in the corner check", "[fab158][board_audit]") {
+    const auto check = [](const std::string& shapes, const std::string& outer = "") {
+        return audit_inside_corners(read_kicad_pcb(
+            "(kicad_pcb (version 20260206) (generator pcbnew) (gr_rect (start 0 0) (end 20 20) " + outer +
+            " (layer Edge.Cuts)) " + shapes + ")"), 250);
+    };
+    // A radius of 2 mm is not four sharp corners.
+    const auto cutout = check("(gr_rect (start 5 5) (end 11 10) (radius 2) (layer Edge.Cuts))", "(radius 3)");
+    CHECK(cutout.contours == 2);
+    CHECK(cutout.checked == 4);
+    REQUIRE(cutout.smallest_um);
+    CHECK(std::abs(*cutout.smallest_um - 2000) < 1e-6);
+    CHECK(cutout.findings.empty());
+    CHECK(std::string(cutout.status()) == "complete");
+
+    const auto turned = check(R"((footprint "Slot" (layer "F.Cu") (at 10 10 37)
+        (fp_rect (start 3 2) (end -3 -2) (radius 0.1) (layer "Edge.Cuts"))))");
+    REQUIRE(turned.findings.size() == 4);
+    for (const auto& f : turned.findings) {
+        CHECK(std::abs(f.radius_um - 100) < 1e-6);
+        CHECK(f.source_kind == "outline_arc");
+    }
+
+    // The largest radius is half of the short side, and no line without a length stays in the contour.
+    for (const char* end : {"(end 9 9)", "(end 14 9)", "(end 9 14)"}) {
+        CAPTURE(end);
+        const auto full = check("(gr_rect (start 5 5) " + std::string(end) + " (radius 30) (layer Edge.Cuts))");
+        CHECK(full.contours == 2);
+        CHECK(full.checked == 4);
+        CHECK(full.skipped == 0);
+        REQUIRE(full.smallest_um);
+        CHECK(std::abs(*full.smallest_um - 2000) < 1e-6);
+    }
+
+    // A cutout with two sharp corners and a half circle with a radius of 1 mm.
+    const auto poly = check("(gr_poly (pts (xy 5 5) (xy 9 5) (arc (start 9 5) (mid 10 6) (end 9 7)) (xy 5 7)) (layer Edge.Cuts))");
+    CHECK(poly.contours == 2);
+    CHECK(poly.checked == 3);
+    CHECK(poly.findings.size() == 2);
+    CHECK(poly.skipped == 0);
+
+    // Text is not a contour. A curve is one, and the audit does not support it.
+    const std::string text = "(gr_text \"A\" (at 10 10) (layer Edge.Cuts))";
+    CHECK(std::string(check(text).status()) == "complete");
+    const auto curve = check("(gr_curve (pts (xy 5 5) (xy 6 6) (xy 7 6) (xy 8 5)) (layer Edge.Cuts))" + text);
+    CHECK(curve.skipped == 1);
+    CHECK(std::string(curve.status()) == "partial");
+}
+
 TEST_CASE("Fabrication advice reports measurements and missing depth", "[fab158][audit_report]") {
     auto pcb = read_kicad_pcb(R"(
         (kicad_pcb (version 20260206) (generator pcbnew) (general (thickness 1.6))

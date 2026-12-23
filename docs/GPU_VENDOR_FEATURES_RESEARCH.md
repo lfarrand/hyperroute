@@ -345,7 +345,7 @@ Steps GV0 to GV3 are the gate. They cost little and they need no GPU. If GV1 fai
 
 **Result, 23 December 2026.** GV1 failed: 6,734 of 7,523 connections with the better tie rule, against 6,745 on `main`.
 Items 207, 214 and 215 and the GPU part of item 211 are closed. The method of 7.7 stops too.
-Open them again if a changed contract routes 6,745 connections or more on the 29 boards.
+Open them again only if a changed contract meets the four conditions of decision 50 in the [plan](PLAN.md). Before, the bar was 6,745 connections on the 29 boards.
 
 ## 10. Proposed text for item 202
 

@@ -11,6 +11,7 @@ Use `--max-drill-aspect` and `--min-inside-radius-mm` with the limits from
 your fabricator. The defaults of 8 and 0.25 mm are assumptions. Read the
 **Fabrication advice** section of the HTML report. If the stackup is missing,
 the depth check shows `not_run`. These checks do not change the route or verdict.
+The corner check uses the radius of a rounded rectangle and the arcs of a polygon.
 
 ## Check a fabrication tier
 
@@ -903,6 +904,49 @@ Plan item 263 adds dated sources for these lists.
 
 All the lists are references. Confirm the via process with the supplier before you order.
 
+### Board copper against the fabrication profile
+
+The board audit compares the copper of a `.kicad_pcb` file with the fabrication profile:
+
+- `below_min_track_width`: the width of each track segment and each track arc.
+- `copper_spacing_violation`: the gap between tracks, arcs, vias, pads and filled zones of different nets.
+- `below_min_via_annular_ring`: half of the difference between the via diameter and the drill diameter.
+- `copper_to_board_edge`: the distance from copper to each `Edge.Cuts` curve, with the limit for a routed edge.
+
+The project rules do not change these limits. With `--fab-profile`, one finding gives the verdict `drc-failed` and exit code 3.
+Without `--fab-profile`, the profile for the copper layer count is only a reference. The report lists the findings, but the verdict does not change.
+
+| Profile | Via ring | Copper to a routed edge | Copper to a V-cut edge | Source |
+|---|---|---|---|---|
+| `jlcpcb_*` and `2026-standard-*` | 0.05 mm | 0.2 mm | 0.4 mm | [JLCPCB capability page](https://jlcpcb.com/capabilities/pcb-capabilities) without a date, read on 23 December 2026. The via diameter must be 0.1 mm more than the hole. |
+| `oshpark_2l` | 0.127 mm | 0.381 mm | No value | [OSH Park 2-layer page](https://docs.oshpark.com/services/two-layer/) without a date, read on 23 December 2026 |
+| `oshpark_4l` | 0.1016 mm | 0.381 mm | No value | [OSH Park 4-layer page](https://docs.oshpark.com/services/four-layer/) without a date, read on 23 December 2026 |
+
+The JSON report lists each limit that the audit did not check in `limits_not_checked`, with the reason.
+If `partial` is true, the audit checked the other objects. If it is false, the verdict also names the limit in `checks_not_run`.
+A board file does not identify V-cut edges, so the audit always lists the V-cut limit.
+If an `Edge.Cuts` contour has a free end or a branch, the report lists `min_copper_to_routed_edge`, because part of the board edge can be missing. The audit still compares the copper with the lines that exist.
+`partial` is true only if the bounding box of each such contour is in the bounding box of one closed contour. In each other case, the contour can be the outline of the board, so `partial` is false and the verdict names the limit.
+The audit reads lines, arcs, circles, rectangles with a corner radius, and polygons with arcs. As in KiCad, the largest corner radius is half of the short side.
+If a footprint has an angle that is not a multiple of 90 degrees, KiCad 10.0.9 uses straight lines for the corner arcs of its rectangles. In a test with a radius of 5 mm, KiCad gave a distance that was 0.11 mm too large. HyperRoute uses the arc.
+The audit does not compare copper with a Bezier curve (`gr_curve`, `fp_curve`) or a shape that it cannot read. The report lists these shapes, and the same box rule gives `partial`. The box of a curve contains its control points. If the box is not known, `partial` is false.
+KiCad does not use text, dimensions, tables, barcodes and images on `Edge.Cuts` as a board edge, so the audit ignores them.
+As in KiCad 10.0.9, two line ends join if the gap between them is 0.01 mm or less.
+
+Two pads of one footprint can have the same number. The spacing check uses these rules:
+
+- Pads without a number are always different pads.
+- Pads with the same number and two different nets are different copper. A gap below the limit is a finding, unless a net tie connects the pads.
+- If one or two of the pads have no net, or if the two short net names start with `unconnected-(`, there is no finding. The report lists such a pair in `limits_not_checked` if its gap is below the limit.
+
+KiCad 10.0.9 is different in two cases. For a pad with a net and a pad without a net, its result is random, in contact and with a gap below the limit.
+For two different nets, it reports a short also when the gap is above the limit. The board audit does not report this fault.
+
+The Gerber audit does not check the via ring and the edge distances.
+For a board with 1 copper layer, the sources give no ring limit. The board audit then makes no ring finding, and it lists `min_via_annular_ring` and `min_pth_annular_ring`.
+It also lists `min_via_drill` as partial if the board has holes, because JLCPCB needs a drill of 0.3 mm or more for 1 layer.
+The Gerber audit uses the ring limit of its profile for each layer count.
+
 ### Know the limits of the fabrication profiles
 
 Without `--fab-profile`, the audit of a board selects the profile from the number of copper layers.
@@ -918,7 +962,7 @@ The page shows no date. The limits apply to a rigid FR-4 board with 1 oz copper.
 |---|---:|---:|---|
 | Track width and copper spacing | 0.10 | 0.09 | 1 oz copper. The page permits 3 mil (0.076 mm) in a BGA fan-out only. |
 | Via drill and via pad | 0.15 and 0.25 | 0.15 and 0.25 | A drill of 0.10 mm needs a board of 1 mm or less with an ENIG or OSP finish. The profiles do not use it. |
-| Component hole ring | 0.18 | 0.15 | 1 oz copper. The page recommends 0.25 mm and 0.20 mm. |
+| Component hole ring | 0.18 (2 layers only) | 0.15 | 1 oz copper. The page recommends 0.25 mm and 0.20 mm. |
 | Component hole to copper, outer and inner layer | 0.28 and 0.30 | 0.28 and 0.30 | The page recommends 0.35 mm to a track. |
 | Unplated hole to copper | 0.20 | 0.20 | None |
 | Component hole to hole | 0.45 | 0.45 | None |
@@ -933,9 +977,9 @@ These values are **not confirmed**:
 - `jlcpcb_8l_hdi` keeps 0.075 mm for track and spacing. The capability page gives 0.09 mm for a multilayer board.
   For an HDI board, that page and the [HDI page](https://jlcpcb.com/help/article/hdi-pcb-capabilities-faq) give 3 mil (0.076 mm).
 - For a 1-layer board, the page gives the track limit in this table, but it gives no ring limit. It also gives a minimum drill of 0.3 mm, which the profiles do not have.
-- `oshpark_2l` and `oshpark_4l` have OSH Park values only for track, spacing, via drill and via pad. The other limits are not OSH Park values.
+- `oshpark_2l` and `oshpark_4l` have OSH Park values only for track, spacing, via drill, via pad, via ring and the distance to a routed edge. The other limits are not OSH Park values.
 
-The profiles do not change with copper weight, mask color or board thickness. The board audit reports the track and spacing limits, but it does not check them.
+The profiles do not change with copper weight, mask color or board thickness. The board audit [compares the copper](#board-copper-against-the-fabrication-profile) with the track and spacing limits.
 
 ### Check manual copper and remove copper in a box
 
@@ -2345,10 +2389,13 @@ or `status` field is an explanation and has no row.
 | `referee.net_partition_changed` | The pads are not on the same nets as before. | Groups of connected pads and the pads without a net, after the permitted ECO swaps. | Restore the nets, or give the ECO file of the permitted swap with `--eco-in`. |
 | `referee.eco_invalid` | The ECO file does not agree with the reference board. | Component and pad names, old nets, duplicate entries and net balance. | Make the ECO file again from the reference board. |
 | `referee.zone_semantic_drift` | A copper zone changed. | Layers, priority, pad connection, settings, outline and filled copper. The `kind` field gives the specific change. | Find the `kind` in this table and restore that property. |
-| `below_min_pth_annular_ring` | A component plated through-hole annular ring is below the fabrication profile limit. | Radial copper width around the finished drill against the profile minimum. | Enlarge the pad diameter or reduce the finished drill diameter. |
+| `below_min_pth_annular_ring` | A component plated through-hole annular ring is below the fabrication profile limit. | Smallest copper width around the hole against the profile minimum. In a board file, the check includes the shape, the rotation and the offset of the hole. | Enlarge the pad diameter or reduce the finished drill diameter. |
+| `below_min_track_width` | A track segment or a track arc is narrower than the fabrication profile limit. | Width of each segment and arc in the board file against the profile minimum. The check does not measure copper in zones, teardrops or pad necks. | Make the track wider, or select a profile that permits the width. |
+| `below_min_via_annular_ring` | The copper ring of a via is below the fabrication profile limit. | Half of the difference between the via diameter and the drill diameter, against the profile minimum. | Enlarge the via or decrease its drill diameter. |
+| `copper_to_board_edge` | Copper is too close to the edge of the board or of a cut-out. | Distance from tracks, arcs, vias, pads and filled zones to the `Edge.Cuts` curves, against the limit for a routed edge. Castellated pads are not compared. | Move the copper away from the edge. Then refill the zones. |
 | `below_min_via_drill` | A via finished drill diameter is below the fabrication profile hard minimum. | Finished via drill diameter against the profile hard minimum. | Increase the via drill diameter or select a tighter fabrication capability profile. |
 | `below_min_via_pad` | A via copper pad diameter is below the fabrication profile hard minimum. | Outer via pad diameter against the profile hard minimum. | Increase the via pad diameter or select a tighter fabrication capability profile. |
-| `copper_spacing_violation` | Two different-net copper features are closer than the fabrication profile minimum spacing. | Edge-to-edge gap between dark copper features against the profile minimum spacing. | Increase the trace or pour clearance between the two nets. |
+| `copper_spacing_violation` | Two different-net copper features are closer than the fabrication profile minimum spacing. | Edge-to-edge gap between dark copper features of a Gerber package, or between tracks, arcs, vias, pads and filled zones of a board file, against the profile minimum spacing. | Increase the trace or pour clearance between the two nets. |
 | `filled_capped_via_required` | A via sits inside a soldered SMD pad or overlaps a paste aperture and needs an epoxy-filled and capped process. | Overlap between the via hole or pad and soldered SMD pads or paste apertures. | Tent and move the via outside the SMD pad and paste aperture, or order a filled and capped via process. |
 | `via_in_pad_not_permitted` | A via in a soldered pad is not filled and capped, or the profile does not offer such a via. | Overlap of the via and a soldered pad, the IPC-4761 type of the via and the types that the profile offers. | Move the via out of the pad. Alternatively, set the via to filled and capped and select a profile that offers type VII. |
 | `via_protection_not_confirmed` | No dated source confirms that the supplier offers the protection type of these vias. | IPC-4761 type of each via against a profile list that is not confirmed. | Ask the supplier if it offers the type, or select a profile with a confirmed list. |
