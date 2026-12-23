@@ -252,7 +252,7 @@ These exit codes apply to strict routing. For a tier, see [Check a fabrication t
   and `pins_not_found`: the router never saw that pad, so its own counts of routed connections do
   not include the connection.
 - `3`: outputs were written, but the unified board audit reported `drc-failed` (clearance/short,
-  custom `.kicad_dru` disallow/keepout, or DRC failure).
+  custom `.kicad_dru` disallow/keepout, insulation clearance below its record, or DRC failure).
 - `1` indicates an input or run-time error. If you specified `--report`, check `code`, `message` and
   `completed_outputs` before you use any file. Layout reuse can still write a delta report.
 - `64`: bad command line.
@@ -2024,6 +2024,10 @@ or `status` field is an explanation and has no row.
 | `preflight.unmatched-netclass-pattern` | A pattern or assignment in `.kicad_pro` matches no board net. | The check compares the pattern or exact name with each board net. | Check the initial `/` and the sheet path against the proposed names. |
 | `rule_coverage.shadowed-netclass-pattern` | Earlier patterns match all nets of this pattern. | The check counts the nets that only the new pattern adds. | Check the earlier patterns before you remove a duplicate. |
 | `rule_coverage.unused-net-class` | No board net uses this class. | The check counts nets in each declared class except `Default`. | Check the class assignments and patterns in the project. |
+| `insulation.clearance-low` | Two voltage domains are too close through air. | Straight distance on one outer face in mm against `min_clearance_mm` of the record. | Move the copper apart, or correct the record if its value is wrong. |
+| `insulation.input-missing` | The check lacks an input for this pair, so the result is unknown. | Record fields and net patterns. | Supply the missing value, or correct the net pattern. |
+| `insulation.record-conflict` | Two records for one pair disagree or a net is in two domains, so the result is unknown. | Each field of the records except `supplied_by`, and the nets of each domain. | Find the correct record and remove the other one, or put the net in one domain. |
+| `insulation.not-measured` | The check cannot measure some copper or the surface path, so the result is unknown. | Copper without a measured shape, or the lower limit of all paths, also through other copper, against `min_clearance_mm` and `min_creepage_mm`. | Fill the zones and save the board. Move the copper that the reason names, or measure the path with an independent tool. |
 | `net_name` | The selector specifies a net name. | The check compares the pattern with full board net names. | Check the sheet path and the net name. |
 | `net_class` | The selector specifies a net class. | The check compares the pattern with the classes of each board net. | Check the class name and the nets in that class. |
 | `diff_pair` | The selector specifies a differential pair. | The check compares the pattern with the pair name and the names of its two nets. | Check the pair name and the names of both nets. |
@@ -2499,6 +2503,104 @@ Check the result for the **net** even when all its upper limits pass.
 The console gives the number of nets that passed. The checks do not change copper, the board verdict or its exit code.
 An invalid file gives exit code 64. A file that the program cannot open gives exit code 1.
 Without `--net-bounds`, the reports omit this section.
+
+### Check insulation between voltage domains
+
+Supply your insulation records in a UTF-8 JSON file beside the board. Use `--insulation-domains` with `--pcb-in`.
+For a check after routing, add the same options to the DSN command.
+
+```bash
+hyperroute --pcb-in converter.kicad_pcb --insulation-domains insulation.json --audit-json audit.json --report-html audit.html
+```
+
+HyperRoute does not certify a board. It compares copper distances with the values that you supply.
+It supplies no value and contains no table from a standard. Get each distance from the standard that applies to your product.
+
+The values in this example are synthetic. Do not use them for a design.
+
+```json
+{
+  "schema_version": 1,
+  "domains": {
+    "PRIMARY": ["HV+", "HV-"],
+    "SECONDARY": ["GND", "+3V*"]
+  },
+  "pairs": [
+    {
+      "between": ["PRIMARY", "SECONDARY"],
+      "working_voltage_v": 50,
+      "peak_voltage_v": 80,
+      "insulation_type": "basic",
+      "pollution_degree": 2,
+      "material_group": "IIIa",
+      "standard": "EXAMPLE-STANDARD",
+      "edition": "EXAMPLE-EDITION",
+      "supplied_by": "Example Engineer",
+      "min_clearance_mm": 2,
+      "min_creepage_mm": 3
+    }
+  ]
+}
+```
+
+Name two or more domains. Give each domain its nets as exact names or as patterns with `*` and `?`.
+Names are case-sensitive. If a net is in two domains, the result is unknown for each pair with one of those domains.
+Give one record for each pair of domains. A pair without a record is unknown.
+
+| Field | Value |
+| --- | --- |
+| `between` | The names of two different domains. The order has no effect. |
+| `working_voltage_v` | The working voltage in V. |
+| `peak_voltage_v` | The peak voltage in V. It must not be less than the working voltage. |
+| `insulation_type` | `functional`, `basic`, `supplementary`, `double` or `reinforced`. |
+| `pollution_degree` | 1, 2, 3 or 4. |
+| `material_group` | `I`, `II`, `IIIa` or `IIIb`. |
+| `standard` and `edition` | The document that gives the distances, and its edition. |
+| `supplied_by` | The person or team that supplied the record. |
+| `min_clearance_mm` | The minimum distance through air, in mm. |
+| `min_creepage_mm` | The minimum distance along the surface, in mm. |
+| `min_slot_width_mm` | Optional. The minimum slot width, in mm. The report prints it, but the check does not use it. |
+
+A pass needs all the fields except `min_slot_width_mm`. If you do not know a value, omit the field or use `null`.
+The result for that pair is then unknown.
+
+The audit gives one result for clearance and one for creepage for each pair of declared domains.
+
+| Result | Clearance | Creepage |
+| --- | --- | --- |
+| Pass | All inputs are present and the lower limit of all paths meets the requirement. | The same conditions apply. |
+| Fail | A measured distance on `F.Cu` or `B.Cu` is less than the requirement. | This check does not give this result. |
+| Unknown | An input is missing, two records disagree or the check cannot measure some copper. The result is also unknown if only the lower limit is less than the requirement. | The same causes apply. |
+
+The air distance is the shortest straight distance between the copper of the two domains on one outer face.
+The lower limit is the shortest path in plan view over all copper layers. The path can go through all other copper at no cost.
+Other copper is the copper of the other domains, of nets without a domain and of objects without a net.
+For example, `HV` and `LV` are 10 mm apart, and a third domain has copper from 2 mm to 8 mm between them.
+The lower limit for `HV / LV` is then 4 mm. If the requirement is 8 mm, the result is unknown, and the reason names the third domain.
+A slot can make the true surface path longer than this limit. HyperRoute does not calculate that path or give credit for a slot.
+Solder mask and coatings also get no credit.
+
+If two records for one pair disagree, the report prints the two records and the fields that differ.
+It does not select a value. A different `supplied_by` alone is not a conflict.
+
+The check cannot measure these objects. Each one prevents a pass for every pair, because a path can go through it:
+
+- Zones without a saved fill on each of their copper layers, or with a fill that is not complete. Fill the zones and save the board before the check.
+- Trapezoid and chamfered pads, pads and vias with a custom pad stack, and some custom pads.
+- Tracks, arcs, vias, pads and holes without a valid position, size, drill or width.
+- Copper on a net number that the board does not name.
+- Text, graphics, barcodes, dimensions and images on a copper layer.
+- Plating on the board edge.
+
+The check does not include component bodies, leads or other metal parts.
+It does not use the thickness of the insulation between layers.
+
+Read `insulation` in the audit JSON or **Insulation requirements** in the HTML report.
+The report prints each record with each finding. A failed pair gives the verdict `drc-failed` and exit code 3.
+An unknown pair gives the verdict `incomplete` and exit code 2. This differs from `--net-bounds`, which does not change the verdict.
+
+The reader rejects unknown or duplicate keys and impossible values with exit code 64.
+A file that the program cannot open gives exit code 1. Without `--insulation-domains`, the reports omit this section.
 
 ## Plane antipad slots and same-net etching slivers
 

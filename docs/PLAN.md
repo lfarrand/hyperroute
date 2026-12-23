@@ -1857,7 +1857,7 @@ item's work can be done on a cloud machine.
 | 243 | Offer arc fillets as a checked output option | CI, VM | smooth, kicad_pcb, tests | 242, 315 | open |
 | 244 | Check that free-angle copper survives each output format | CI | ses_writer, kicad_pcb, cross_format, tests | 239 | open |
 | 245 | Give the nets of a two-layer bus a crossing order before detailed routing | VM, PC | bus_guidance, routing_plan, router | 131, 240 | open |
-| 246 | Record the insulation requirement for each pair of voltage domains | CI | dru_rules, board model, audit_report, tests |  | open |
+| 246 | Record the insulation requirement for each pair of voltage domains | CI | insulation, board_audit, audit_report, cli, tests |  | done 2026-12-23 |
 | 247 | Check surface distance separately from air distance, with a path as evidence | CI, VM | verify, board_audit, finding_witness, tests | 142, 246 | open |
 | 248 | Compare the surface distance check with KiCad on fixtures at each limit | CI, VM | tests, tools, docs | 247 | open |
 | 249 | Use the surface distance check when the router accepts a path | VM, PC, Lee | router_search, obstacles, router_repair | 247 | open |
@@ -2220,7 +2220,6 @@ than a wave has items, take them in the order the wave lists them.
 
 23. **Wave 23.** Phase AG, insulation and high current.
     <!-- 246 -->
-    - **246** Record the insulation requirement for each pair of voltage domains.
     <!-- 247 -->
     - **247** Check surface distance separately from air distance, with a path as evidence (follows 142, 246).
     <!-- 248 -->
@@ -2520,7 +2519,6 @@ flowchart LR
   %% Lane: insulation and high current
   subgraph insulation_and_high_current ["Lane: insulation and high current"]
     %% 246
-    i246["246 Record the insulation requirement for each pair of voltage domains"]
     %% 247
     i247["247 Check surface distance separately from air distance, with a path as evidence"]
     %% 248
@@ -2815,13 +2813,11 @@ flowchart LR
   %% 247 follows 142
   i142 --> i247
   %% 247 follows 246
-  i246 --> i247
   %% 248 follows 247
   i247 --> i248
   %% 249 follows 247
   i247 --> i249
   %% 250 follows 246
-  i246 --> i250
   %% 251 follows 247
   i247 --> i251
   %% 253 follows 247
@@ -14041,7 +14037,21 @@ The standards are licensed documents. No item copies a table from a standard int
 
 ### 246. Record the insulation requirement for each pair of voltage domains
 
-**Status:** open
+**Status:** done 2026-12-23
+
+**Completed (2026-12-23, PR #424).** The option `--insulation-domains FILE` reads the records from a JSON file.
+The file names the voltage domains and gives one or more records for each pair.
+The reader is in `include/kr/insulation.hpp` and `src/insulation.cpp`. The program supplies no value, and no standard table is in the repository.
+- Each pair of declared domains gets one result for clearance and one for creepage: pass, fail or unknown. A pair without a record is unknown.
+- A missing input or a conflict between records prevents a pass. Copper without a measured shape prevents a pass for every pair.
+- The clearance check measures the straight distance between copper on one outer face. A distance below the requirement fails, even if another object is not measured.
+- The two checks pass only if a lower limit of all paths, over all copper layers, meets the requirement. A path can go through all other copper, also the copper of a third domain.
+- The creepage check does not calculate the surface path, so it never fails a pair. If the lower limit is too short, the result is unknown. Item 247 adds the path.
+- A failed pair gives the verdict `drc-failed`. An unknown pair gives `incomplete`.
+- The JSON and HTML reports print each record with each finding. Without the option, the reports do not change.
+
+`src/dru_rules.cpp` did not need a change. The tests are in `tests/test_insulation.cpp`. They use synthetic values.
+The [user guide](USER_GUIDE.md#check-insulation-between-voltage-domains) gives the file format and one example.
 
 **Why.** Today a creepage value arrives as one number in a rule. The number has no source, no voltage and no insulation type.
 The report shows that the applicable standard changed in 2025 and in 2026. A value without its edition cannot be reviewed.
