@@ -13,6 +13,8 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from unittest import mock
 
@@ -501,17 +503,19 @@ class OpenPins(Run):
         super().setUp()
         self.board = os.path.join(self.tmp.name, "project", "demo.kicad_pcb")
         os.makedirs(os.path.dirname(self.board))
-        for name, text in (("demo.kicad_pcb", board_text(True)), ("demo.kicad_pro", "{}"),
+        for name, text in (("demo.kicad_pcb", board_text(True)), ("demo.kicad_pro", '{"erc": {}}'),
                            ("demo.kicad_sch", sheet("sub.kicad_sch")), ("sub.kicad_sch", sheet())):
             self.put(name, text, os.path.dirname(self.board))
 
     def keep(self):
         return kr.keep_schematic(self.board, self.dir, "demo")
 
-    def erc(self, report=ERC, code=0):
-        """The record with a stand-in for kicad-cli."""
+    def erc(self, report=ERC, code=0, refused=()):
+        """The record with a stand-in for kicad-cli. It gives an error only for a refused sheet that it gets as
+        the first sheet, as KiCad does."""
         def run(cmd, **_):
-            self.command = cmd
+            if os.path.basename(cmd[-1]) in refused:
+                return subprocess.CompletedProcess(cmd, 3, "", "Failed to load schematic")
             if report is not None:
                 with open(cmd[cmd.index("--output") + 1], "w", encoding="utf-8") as f:
                     json.dump(report, f)
@@ -558,7 +562,51 @@ class OpenPins(Run):
         self.assertEqual([s["name"] for s in erc["sheets"]], ["demo.kicad_sch", "sub.kicad_sch"])
         self.assertEqual(erc["checks_off"], ["pin_not_driven"])
         self.assertIn("KiCad check that is off in the schematic: pin_not_driven.", record["not_shown"])
-        self.assertEqual(self.command[-1], kr.schematic_copy(self.dir, "demo")[:-len("pcb")] + "sch")
+        folder = os.path.dirname(kr.schematic_copy(self.dir, "demo"))
+        self.assertEqual(sorted(c.args[0][-1] for c in self.cli.call_args_list),
+                         [os.path.join(folder, n) for n in ("demo.kicad_sch", "sub.kicad_sch")])
+
+    def test_a_sheet_that_kicad_refuses_is_not_a_pass(self):
+        self.keep()
+        self.not_run("kicad-cli failed for sub.kicad_sch (exit 3): Failed to load schematic", refused=["sub.kicad_sch"])
+
+    @unittest.skipUnless(shutil.which("kicad-cli"), "needs kicad-cli")
+    def test_kicad_refuses_a_sheet_below_the_first_one(self):
+        folder = os.path.dirname(self.board)
+        head = ('(kicad_sch (version 20260306) (generator "eeschema") (generator_version "10.0") '
+                '(uuid "00000000-0000-4000-8000-00000000000%d") (paper "A4") (lib_symbols)')
+        self.put("demo.kicad_sch", head % 1 + ' (sheet (at 50 50) (size 20 20) (uuid "00000000-0000-4000-8000-000000000002")'
+                 ' (property "Sheetname" "s" (at 50 49 0)) (property "Sheetfile" "sub.kicad_sch" (at 50 71 0))))\n', folder)
+        good = head % 3 + "\n)\n"
+        for text, status in ((good, "complete"), (good.replace("\n", "\n<<<<<<< HEAD\n", 1), "not run")):
+            self.put("sub.kicad_sch", text, folder)
+            self.keep()
+            record = self.record()
+            erc = record["open_pins"]["erc"]
+            self.assertEqual(erc["status"], status, erc["reason"])
+        self.assertIn("sub.kicad_sch (exit 3)", erc["reason"])
+        self.assertTrue(any("sub.kicad_sch" in row for row in record["not_shown"]))
+
+    def test_not_more_than_four_kicad_programs_run_at_one_time(self):
+        names = [f"s{i}.kicad_sch" for i in range(9)]
+        self.put("demo.kicad_sch", sheet(*names), os.path.dirname(self.board))
+        for name in names:
+            self.put(name, sheet(), os.path.dirname(self.board))
+        self.keep()
+        lock, active, most = threading.Lock(), [], []
+
+        def run(cmd, **_):
+            with lock:
+                active.append(cmd)
+                most.append(len(active))
+            time.sleep(0.02)
+            with lock:
+                active.remove(cmd)
+            return subprocess.CompletedProcess(cmd, 3, "", "")
+        with mock.patch.object(kr, "run_hidden", side_effect=run):
+            self.record()
+        self.assertEqual(len(most), 10)
+        self.assertLessEqual(max(most), 4)
 
     def test_an_erc_that_cannot_run_is_not_a_pass(self):
         self.not_run("no schematic")
@@ -587,6 +635,53 @@ class OpenPins(Run):
         os.remove(self.board[:-len("pcb")] + "sch")
         self.assertEqual(self.keep(), [])
         self.not_run("no schematic")
+
+    def test_a_run_keeps_the_schematic_and_its_hashes(self):
+        out = os.path.join(self.tmp.name, "out")
+
+        def prepare(board, outdir, reader=None):
+            os.makedirs(outdir)
+            self.put("demo.kicad_pcb", board_text(False), outdir)
+            self.put("demo.dsn", "(pcb demo)", outdir)
+            return self.path("demo.kicad_pcb", outdir), self.path("demo.dsn", outdir)
+
+        def route(cmd, timeout):
+            with open(cmd[cmd.index("--output") + 1], "w", encoding="utf-8") as f:
+                f.write("(session demo)")
+            return 0, "", ""
+        score = {"connections": 3, "routed": 3, "unconnected": 0, "off_board": 0}
+        with mock.patch.multiple(kr, prepare=prepare, run_tree=route, import_ses=mock.DEFAULT, original_routing=mock.DEFAULT,
+                                 drc=mock.Mock(return_value={"signatures": [], "violations": 0}),
+                                 scored=mock.Mock(return_value=(score, [])), copper_stats=mock.DEFAULT,
+                                 class_width_issues=mock.DEFAULT):
+            kr.run(self.board, out, "hyperroute", [])
+        files = self.load("demo.run.json", out)["files"]
+        for name in ("demo.kicad_sch", "sub.kicad_sch", "demo.kicad_pro"):
+            source = kr.file_sha256(os.path.join(os.path.dirname(self.board), name))
+            self.assertEqual(files.get("demo.schematic/" + name), source, name)
+            self.assertEqual(kr.file_sha256(os.path.join(out, "demo.schematic", name)), source)
+
+    def test_a_sheet_that_is_not_readable_does_not_stop_the_run(self):
+        copy_file = shutil.copyfile
+        for lost, text in (("sub.kicad_sch", "does not have these sheets: sub.kicad_sch"),
+                           ("demo.kicad_sch", "or it was not readable")):
+            def copyfile(source, target):
+                if os.path.basename(source) == lost:
+                    raise PermissionError(13, "Permission denied")
+                return copy_file(source, target)
+            err = io.StringIO()
+            with mock.patch.object(shutil, "copyfile", copyfile), contextlib.redirect_stderr(err):
+                kept = [os.path.basename(p) for p in self.keep()]
+            self.assertIn("demo.kicad_pro", kept)
+            self.assertNotIn(lost, kept)
+            self.assertIn("cannot copy the schematic for the review record: Permission denied", err.getvalue())
+            self.not_run(text)
+
+    def test_two_parts_with_one_reference_both_get_the_error(self):
+        note = dict(OPEN_PINS["findings"][0], position_mm=[8, 9])
+        error = {"reference": "U1", "pin": "3", "type": "pin_not_driven", "severity": "error", "description": "x", "sheet": "/"}
+        rows = rr.open_pin_rows({"open_pins": {"findings": [OPEN_PINS["findings"][0], note]}}, [error])
+        self.assertEqual([(r["x_mm"], len(r["erc"])) for r in rows], [(1, 1), (8, 1)])
 
     def test_the_source_schematic_is_safe(self):
         with mock.patch.object(kr, "schematic_copy", return_value=self.board), self.assertRaises(SystemExit):

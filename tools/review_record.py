@@ -24,6 +24,7 @@ each field. It needs no `pcbnew`.
 """
 import argparse
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 import json
 import math
 import os
@@ -84,6 +85,7 @@ DRC_LIMITS = {"clearance": 499, "unconnected_items": 499}
 # The ERC messages about a pin without a connection or without a driver. The other messages of the ERC
 # (most are about libraries) give a count only.
 ERC_PIN_TYPES = ("pin_not_connected", "pin_not_driven")
+MAX_KICAD_PROCESSES = 4
 ERC_PIN = re.compile(r"^Symbol (\S+) (?:Hidden pin|Pin) (\S+) \[")
 
 NOT_SHOWN = (
@@ -242,13 +244,14 @@ def drc_difference(before, after):
 
 def run_erc(board_path):
     """The ERC of the schematic next to `board_path`. KiCad gives no error for a sheet that it cannot
-    find, so this function examines the sheets first."""
+    find or cannot load below the first sheet. So this function examines the list of the sheets, and
+    then runs the ERC on each sheet file alone, where KiCad gives an exit code."""
     erc = {"status": "not run", "reason": "", "kicad": None, "sheets": [], "messages": None, "types": {},
            "checks_off": [], "errors": []}
     info = noswig.inspect_schematic_schema(board_path)
     lost = info["missing_sheets"] + info["outside_sheets"]
     if not info["present"]:
-        erc["reason"] = "the run has no schematic, because none was next to the board"
+        erc["reason"] = "the run has no schematic, because none was next to the board or it was not readable"
     elif info["refusal_code"]:
         erc["reason"] = info["detail"]
     elif lost:
@@ -256,23 +259,29 @@ def run_erc(board_path):
     if erc["reason"]:
         return erc
     folder = os.path.dirname(board_path)
-    erc["sheets"] = [{"name": name, "sha256": kr.file_sha256(os.path.join(folder, name))}
-                     for name in sorted(s["file"] for s in info["sheets"])]
+    names = [s["file"] for s in info["sheets"]]  # The first one is the root. Its report has all sheets.
+    erc["sheets"] = [{"name": name, "sha256": kr.file_sha256(os.path.join(folder, name))} for name in sorted(names)]
     with tempfile.TemporaryDirectory(prefix="hr_erc_") as tmp:
-        out = os.path.join(tmp, "erc.json")
-        try:
+        reports = [os.path.join(tmp, f"{i}.json") for i in range(len(names))]
+
+        def check(name, out):
             # --severity-all also gives the messages that the designer excluded.
-            proc = kr.run_hidden(["kicad-cli", "sch", "erc", "--format", "json", "--units", "mm", "--severity-error",
-                                  "--severity-warning", "--output", out,
-                                  os.path.splitext(board_path)[0] + ".kicad_sch"], capture_output=True, text=True)
+            return kr.run_hidden(["kicad-cli", "sch", "erc", "--format", "json", "--units", "mm", "--severity-error",
+                                  "--severity-warning", "--output", out, os.path.join(folder, name)],
+                                 capture_output=True, text=True)
+
+        try:
+            with ThreadPoolExecutor(MAX_KICAD_PROCESSES) as pool:
+                done = list(pool.map(check, names, reports))
         except OSError as exc:
             erc["reason"] = f"cannot run kicad-cli: {exc.strerror}"
             return erc
-        if proc.returncode != 0 or not os.path.isfile(out):
-            erc["reason"] = (f"kicad-cli failed (exit {proc.returncode}): "
-                             + vr._sanitize_text((proc.stderr or "").strip()[-300:]))
+        refused = [f"{name} (exit {proc.returncode}): " + vr._sanitize_text((proc.stderr or "").strip()[-300:])
+                   for name, out, proc in zip(names, reports, done) if proc.returncode != 0 or not os.path.isfile(out)]
+        if refused:
+            erc["reason"] = "kicad-cli failed for " + "; ".join(sorted(refused))
             return erc
-        data = _read_json(out, "ERC report")
+        data = _read_json(reports[0], "ERC report")
     messages = [(str(sheet.get("path", "")), v) for sheet in data["sheets"] for v in sheet["violations"]
                 if not v.get("excluded")]
     for sheet, v in messages:
@@ -292,19 +301,21 @@ def run_erc(board_path):
 def open_pin_rows(audit, errors):
     """One row for each pin that the board audit or the ERC names. The part and the pin number join them."""
     section = audit.get("open_pins") or {}
-    rows, by_pin = [], {}
+    rows = []
 
     def add(reference, pin, **values):
         rows.append(dict({"reference": reference, "pin": pin, "pin_name": None, "pin_type": None, "board": None,
                           "x_mm": None, "y_mm": None, "erc": []}, **values))
-        return by_pin.setdefault((reference, pin), rows[-1])
+        return rows[-1:]
 
     for f in (section.get("findings") or []) + (section.get("notes") or []):
         add(f["reference"], f["pad_name"], pin_name=f["pin_function"], pin_type=f["pin_type"], board=f["code"],
             x_mm=f["position_mm"][0], y_mm=f["position_mm"][1])
     for e in errors:
-        row = by_pin.get((e["reference"], e["pin"])) or add(e["reference"], e["pin"])
-        row["erc"].append({k: e[k] for k in ("type", "severity", "description", "sheet")})
+        # Two parts can share a reference. The ERC does not say which part it means, so each row gets the error.
+        same = [r for r in rows if (r["reference"], r["pin"]) == (e["reference"], e["pin"])]
+        for row in same or add(e["reference"], e["pin"]):
+            row["erc"].append({k: e[k] for k in ("type", "severity", "description", "sheet")})
     rank = {"pin.open_input": 0, None: 1}
     return sorted(rows, key=lambda r: (rank.get(r["board"], 2), r["reference"], r["pin"], _order(r)))
 

@@ -1,6 +1,6 @@
 # Item 379. Input pins without a connection
 
-**Result.** The check gives 162 findings on the 29 boards. The decision for each one is: true open input.
+**Result.** The check gives 162 findings on the 29 boards. The decision for each one is: true open input. Lee agreed on 23 December 2026.
 All of them are on one board, `haasoscope_pro_max_test`. This result thus says little about the rate of false findings on complete designs.
 
 - Program: branch `item-379-open-input-pins`, Release build, `--audit-board`.
@@ -18,7 +18,7 @@ These boards are not in the repository.
 | Bus Pirate 5 REV10 | 1 | 3 | Pin 3 (`-`) of the amplifier U506. Before the change, no finding gave this pin. |
 | Bus Pirate 5 REV10A (corrected) | 0 | 3 | The pin has a connection. |
 | Bus Pirate 5 REV8 | not run | not run | The board has no pin types. |
-| ESP32-PoE-ISO N1 and O | 0 | 0 | The test used copies without the word `unlocked`, which the reader does not know. |
+| ESP32-PoE-ISO N1 and O | 0 | 0 | The reader of item 381 reads the original files. The result is the same as the first result, which used copies without the word `unlocked`. |
 
 The electrical rules check (ERC) of KiCad 10.0.9 gives 270 messages for REV10. Seven of them are errors for open pins, on six pins.
 The review record puts them in six rows, and one row joins the two errors for U506 pin 3 with the finding of the board audit.
@@ -78,5 +78,6 @@ The basis of each decision:
 
 The 63 notes are 60 outputs, 2 bidirectional pins and 1 power output on the same three parts. The same basis applies.
 
-**Limit.** An agent made these decisions. It did not read the data sheets, which can let some of these inputs stay open.
-A designer then adds a no-connect mark. A person must still confirm the decisions.
+**Who decided.** An agent made these decisions from the pin types and the net names. On 23 December 2026, Lee agreed that the 162 pins are true open inputs.
+
+**Limit.** The agent did not read the data sheets, which can let some of these inputs stay open. A designer then adds a no-connect mark.

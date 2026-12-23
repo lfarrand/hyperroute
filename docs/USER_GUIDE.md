@@ -28,11 +28,11 @@ Read **Pins without a connection** in the HTML report, or `open_pins` in the JSO
 - A passive pin gives no message.
 - Each row has the part, the pin number, the pin name, the pin type, the net, the layer and the position.
 
-The pads with one number in one part are one pin. A pin with a no-connect mark in the schematic is not a finding.
+The pads with one number in one part are one pin. The check does not examine or count a pad without a number. A pin with a no-connect mark in the schematic is not a finding.
 A part with the DNP flag is not a finding, but its pads count as a connection for the other pins.
 
 The pin types come from the schematic. A board without pin types gives the status `not_run`. This is not a pass.
-The status `partial` means that some fitted pins have no type, and `pins_without_type` gives their number.
+The status `partial` means that some fitted pins have no type, and `pins_without_type` gives their number. The text report also gives this number.
 
 These rows do not change the verdict or the exit code. `verdict.reasons` has `open_input_pins=N`.
 The check reads the net list. It does not read the copper: a pin that the router left open has a net with other pins.
@@ -2501,6 +2501,8 @@ the run, or if the audit file is of another board. In these cases, route the boa
 If a schematic is next to the board, `kicad_roundtrip.py run` copies it with its sheets into `out/my_board.schematic/`.
 The tool then runs KiCad's electrical rules check (ERC) on this copy. The record joins the ERC errors for open pins with the
 findings of the board audit. If the ERC cannot run, or if a sheet is absent, the record gives the reason. This is not a pass.
+KiCad gives no error when it cannot load a sheet below the first one. The tool thus runs the ERC on each sheet file, with not more than four
+KiCad programs at one time. If KiCad refuses a sheet, the ERC has the status `not run`, and the reason gives the name of the sheet.
 
 The same files give the same bytes. Two runs with the same board, router and options also give the
 same record. The record has no date, no duration and no local path.

@@ -150,6 +150,56 @@ TEST_CASE("A board without pin types does not pass the open pin check", "[open-p
     CHECK(std::count(rest.begin(), rest.end(), "open_pins") == 0);
 }
 
+TEST_CASE("The pads of a part that is not fitted count as a connection", "[open-pins]") {
+    const auto input = part("U1", 10, pad("1", "A", "input"));
+    CHECK(audit(board(input)).findings.size() == 1);
+    CHECK(audit(board(input + part("R9", 20, pad("1", "A", "passive"), "smd dnp"))).findings.empty());
+}
+
+TEST_CASE("The types of all pads of a pin count, and the input is first", "[open-pins]") {
+    const std::vector<std::string> pads = {pad("7", "", "output", 0), pad("7", "", "input", 1), pad("7", "", "passive", 2)};
+    for (const auto& order : {std::vector<int>{0, 1, 2}, {1, 0, 2}, {2, 1, 0}}) {
+        const auto report = audit(board(part("U1", 10, pads[order[0]] + pads[order[1]] + pads[order[2]])));
+        CHECK(report.pins_checked == 1);
+        CHECK(report.notes.empty());
+        REQUIRE(report.findings.size() == 1);
+        CHECK(report.findings[0].pin_type == "input");
+        CHECK(report.findings[0].position_um.x == 11000);  // The position of the input pad.
+    }
+}
+
+TEST_CASE("The position of an open pin is that of its first pad in X order", "[open-pins]") {
+    const std::vector<std::string> pads = {pad("7", "", "input", 2), pad("7", "", "input", 1), pad("7", "", "input", 3)};
+    for (const auto& order : {std::vector<int>{0, 1, 2}, {1, 0, 2}, {2, 0, 1}}) {
+        const auto report = audit(board(part("U1", 10, pads[order[0]] + pads[order[1]] + pads[order[2]])));
+        REQUIRE(report.findings.size() == 1);
+        CHECK(report.findings[0].position_um.x == 11000);
+    }
+}
+
+TEST_CASE("A pad without copper is not a pin", "[open-pins]") {
+    const auto report = audit(board(part("U1", 10, "(pad \"9\" smd rect (at 0 0) (size 1 1) (layers \"F.Paste\") "
+                                                   "(pintype \"input\"))\n")));
+    CHECK(report.findings.empty());
+    CHECK(report.pins_checked == 0);
+}
+
+TEST_CASE("Each open pin report has the inputs, the notes and the position", "[open-pins]") {
+    const auto pcb = kr::read_kicad_pcb(board(part("U1", 10, pad("1", "", "input", 2.5, "A<B&C") +
+                                                                 pad("2", "", "output", 3) + pad("3", "", "tri_state", 4))));
+    const auto result = kr::run_unified_board_audit(pcb);
+    const auto& reasons = result.verdict.reasons;
+    CHECK(std::count(reasons.begin(), reasons.end(), "open_input_pins=1") == 1);  // Without the two notes.
+    for (const auto& json : {kr::format_unified_audit_json(result), kr::format_board_audit_json(result.board_audit)}) {
+        CHECK(json.find("\"open_pins\": {\"status\":\"complete\"") != std::string::npos);
+        CHECK(json.find("\"position_mm\":[12.5,10],\"pin_uuid\":\"1-2.5\"") != std::string::npos);
+    }
+    const auto html = kr::render_unified_audit_html(result);
+    CHECK(html.find("<code>A&lt;B&amp;C</code>") != std::string::npos);
+    CHECK(html.find("A<B&C") == std::string::npos);
+    CHECK(html.find("(12.500, 10.000) F.Cu") != std::string::npos);
+}
+
 TEST_CASE("The order of the parts and the pads does not change the open pin report", "[open-pins]") {
     const std::vector<std::string> pads = {pad("2", "", "input", 1), pad("1", "", "input"), pad("9", "", "output", 2)};
     const auto forward = board(part("U1", 10, pads[0] + pads[1] + pads[2]) + part("U2", 20, pads[1] + pads[2]));
@@ -202,5 +252,8 @@ TEST_CASE("Open pin reports keep the verdict and are identical at one and four t
     const auto four = run(amplifier("", ""), "4");
     CHECK(four.json == open.json);
     CHECK(four.html == open.html);
+    // The summary gives the number of the pins that the check did not examine.
+    const auto partial = run(board(part("U1", 10, pad("1", "", "") + pad("2", "", "", 1) + pad("3", "", "input", 2))), "1");
+    CHECK(partial.summary.find("open_inputs=1 (partial, 2 pins without a type), ") != std::string::npos);
     fs::remove_all(dir);
 }

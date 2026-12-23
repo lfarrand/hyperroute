@@ -2628,8 +2628,11 @@ def keep_schematic(board_path, outdir, name):
         raise SystemExit("refusing to overwrite the source schematic")
     for path in sheets():  # an old sheet must not replace one that the project does not have now
         _remove(path)
-    if not _noswig().copy_companion_schematics(board_path, target):
-        return []
+    try:
+        if not _noswig().copy_companion_schematics(board_path, target):
+            return []
+    except OSError as exc:  # the route is complete, and the record names each sheet that the copy does not have
+        print(f"warning: cannot copy the schematic for the review record: {exc.strerror}", file=sys.stderr)
     copy_project_rules(board_path, target)
     return sheets() + [stem + ".kicad_pro"]
 

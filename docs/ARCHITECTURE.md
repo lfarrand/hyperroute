@@ -1970,8 +1970,9 @@ if a hash is different. It then runs `--audit-board` on the routed board, or rea
 - **Counts.** KiCad cuts a DRC list at 199 rows for each type, and at 499 for clearance and open
   connections. The totals therefore come from KiCad's connectivity. The record names each cut list.
 - **Open pins (item 379).** `run` copies the schematic of the source board into `NAME.schematic/`, and `NAME.run.json` has the
-  hash of each sheet. The tool runs `kicad-cli sch erc` on the copy. KiCad gives exit code 0 when a sheet is absent,
-  so the tool examines the sheets first. The part and the pin number join an ERC error and a finding of `audit_open_pins()`.
+  hash of each sheet. The tool runs `kicad-cli sch erc` on the copy. KiCad gives exit code 0 when a sheet is absent
+  or when it cannot load a sheet below the first one. So the tool examines the list of the sheets first, and runs the ERC on each sheet file.
+  A sheet that KiCad refuses gives `not run`. The part and the pin number join an ERC error and a finding of `audit_open_pins()`.
 - **New audits.** A section of the audit file that the tool does not know goes into the record whole.
   `tests/python/test_review_record.py` compares the known sections with `format_unified_audit_json`.
 - **The reviewer.** The tool writes empty fields. It does not replace a record that a person completed.
