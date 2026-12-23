@@ -2684,6 +2684,11 @@ TEST_CASE("The exact pass finds a gap that is not on the grid", "[placer][item29
         }
     };
     SECTION("Between fixed parts") { add_fixed(PlacerSide::Front); }
+    SECTION("A vertical header between fixed parts") {
+        add_fixed(PlacerSide::Front);
+        part.ref = "J1";
+        part.footprint = "Connector_PinHeader_2.54mm:PinHeader_1x02_Vertical";
+    }
     SECTION("Between fixed parts on the back side") {
         add_fixed(PlacerSide::Back);
         for (auto& f : board.parts) f.local_courtyard_um = {-f.local_courtyard_um.x1, f.local_courtyard_um.y0,
@@ -2739,7 +2744,7 @@ TEST_CASE("The exact pass finds a gap that is not on the grid", "[placer][item29
     CHECK_FALSE(none.ok);
     if (none.report.feasibility.ok) {
         REQUIRE(none.report.no_legal_position.size() == 1);
-        CHECK(none.report.no_legal_position[0].ref == "U1");
+        CHECK(none.report.no_legal_position[0].ref == part.ref);
         CHECK(none.report.no_legal_position[0].reason == "no legal position on the board with only the fixed parts");
     }
 }

@@ -45,6 +45,10 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**22 December 2026, against `main` = `78c4c314` ([#360](https://github.com/lfarrand/hyperroute/pull/360)), item 299.**
+[Item 299](#299-make-placement-legal-on-boards-with-a-curved-outline-or-dense-parts) ([PR #423](https://github.com/lfarrand/hyperroute/pull/423)) is `done 2026-12-22`.
+Of **317 items, 176 are done, 22 are in progress, 119 are open and none are blocked**.
+
 **22 December 2026, against `main` = `4089c254` ([#369](https://github.com/lfarrand/hyperroute/pull/369)), item 131.**
 [Item 131](#131-bus-lane-order-alternatives-on-the-2-layer-fb_t2q-boards) ([PR #360](https://github.com/lfarrand/hyperroute/pull/360)) is `done 2026-12-20`.
 Of **317 items, 175 are done, 22 are in progress, 120 are open and none are blocked**.
@@ -1880,7 +1884,7 @@ item's work can be done on a cloud machine.
 | 296 | Write a timing protocol for Apple hardware and start a `mac` record series | Lee, CI | tools/bench.py, AGENTS.md, bench/history |  | open |
 | 297 | Add NEON kernels for the exact clearance checks | CI, Lee | exact_copper_simd, tests | 296 | open |
 | 298 | Act on the IBS cache-miss profile | PC | router_search, bench sweeps | 82 | open |
-| 299 | Make placement legal on boards with a curved outline or dense parts | VM, PC | placer, placement_eval, tests |  | open |
+| 299 | Make placement legal on boards with a curved outline or dense parts | VM, PC | placer, placement_eval, tests |  | done 2026-12-22 |
 | 300 | Calibrate the inferred net weights on routed results | PC | placer, region_infer, bench sweeps | 299 | open |
 | 301 | Increase region agreement with the designer's groups to 90% | CI, VM | region_infer, tests | 96 | open |
 | 302 | Apply floorplan part rules as forces in the placer | VM | placer, floorplan, tests |  | open |
@@ -1967,8 +1971,8 @@ than a wave has items, take them in the order the wave lists them.
     Item 228 follows 82. Item 229 follows 227. Item 230 follows 17 and 229. Item 232 follows 81, 95 and 231. Item 233 follows 231. Item 234 follows 231. Item 235 follows 133. Item 237 follows 17. Items 227, 231 and 236 can start now.
 19. Wave 19 (Phase AL, speed and scale) covers **290**, **291**, **292**, **293**, **294**, **295**, **296**, **297** and **298**.
     Item 292 follows 123 and 148. Item 293 follows 231. Item 294 follows 81 and 95. Item 295 follows 92. Item 297 follows 296. Item 298 follows 82. Items 290, 291 and 296 can start now.
-20. Wave 20 (Phase AM, placement and physics) covers **299**, **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307** and **308**.
-    Item 300 follows 299. Item 301 follows 96. Items 299, 302, 303, 304, 305, 306, 307 and 308 can start now.
+20. Wave 20 (Phase AM, placement and physics) covers **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307** and **308** (item 299 is done).
+    Item 301 follows 96. Items 300, 302, 303, 304, 305, 306, 307 and 308 can start now.
 21. Wave 21 (Phase AN, inputs and verification) covers **309**, **310**, **311**, **312**, **313**, **314**, **315**, **316** and **317**.
     Item 316 follows 137. Items 309, 310, 311, 312, 313, 314, 315 and 317 can start now.
 22. Wave 22 (Phase AF, free-angle studies) covers **238**, **239**, **240**, **241**, **242**, **243**, **244** and **245**.
@@ -2167,7 +2171,6 @@ flowchart LR
     i298["298 Act on the IBS cache-miss profile"]
   end
   subgraph physics2 [Lane: placement and physics]
-    i299["299 Make placement legal on boards with a curved outline or dense parts"]
     i300["300 Calibrate the inferred net weights on routed results"]
     i301["301 Increase region agreement with the designer's groups to 90%"]
     i302["302 Apply floorplan part rules as forces in the placer"]
@@ -2291,10 +2294,12 @@ flowchart LR
   i92 --> i295
   i296 --> i297
   i82 --> i298
-  i299 --> i300
   i96 --> i301
   i137 --> i316
 ```
+
+**22 December 2026, item 299.** The graph now has 141 unfinished items and 98 dependencies after closing item 299 and removing `i299` and `i299 --> i300`.
+Of 317 items, 176 are done, 22 are in progress, 119 are open and none are blocked.
 
 **22 December 2026, item 131.** The graph now has 142 unfinished items and 99 dependencies after closing item 131 and removing `i131`, `i131 --> i245` and `i131 --> i293`.
 Of 317 items, 175 are done, 22 are in progress, 120 are open and none are blocked.
@@ -2615,7 +2620,7 @@ item 27.
 | editor and review | `kicad_plugin/hyperroute_ipc/route_preview.py`, `kicad_plugin/hyperroute_ipc/plugin_tabs.py`, `src/unrouted_explain.cpp`, `src/router_portfolio.cpp`, `src/audit_report.cpp`, `tools/visual_report.py`, `tools/session_copper.py`, `tools/corpus.py` | **273**, **274**, **275**, **276**, **277**, **278**, **279**, **280**, **281** | Let the engineer select the work, see each change and see why a connection stays open. |
 | evaluation and record | `tools/heldout_corpus.py`, `tools/corpus.py`, `tools/other_routers.py`, `tools/bench_history.py`, `tools/rule_corpus.py`, `bench/corpus/heldout/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md`, `docs/USER_GUIDE.md`, `README.md` | **282**, **283**, **284**, **285**, **286**, **287**, **288**, **289** | Publish results that another person can repeat and compare under one referee. |
 | speed and scale | `src/dru_rules.cpp`, `src/router_search.cpp`, `src/router_negotiate.cpp`, `src/exact_copper_simd.cpp`, `tools/bench.py`, `tools/determinism.py`, `kicad_plugin/hyperroute_ipc/`, `bench/history/`, `bench/corpus/large/` | **290**, **291**, **292**, **293**, **294**, **295**, **296**, **297**, **298** | Measure and remove the costs that the large boards and the native board path show. |
-| placement and physics | `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_airflow.cpp`, `src/thermal_dc.cpp`, `src/thermal_validation.cpp`, `src/dc_cases.cpp`, `src/commutation_loop.cpp`, `src/board_audit.cpp`, `tools/region_agreement.py`, `bench/region_labels/`, `bench/sweeps/` | **299**, **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307**, **308** | Correct the model errors that the validation items recorded and left open. |
+| placement and physics | `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_airflow.cpp`, `src/thermal_dc.cpp`, `src/thermal_validation.cpp`, `src/dc_cases.cpp`, `src/commutation_loop.cpp`, `src/board_audit.cpp`, `tools/region_agreement.py`, `bench/region_labels/`, `bench/sweeps/` | **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307**, **308** | Correct the model errors that the validation items recorded and left open. |
 | inputs and verification | `src/altium_reader.cpp`, `src/allegro_reader.cpp`, `src/gerber_reader.cpp`, `src/cross_format.cpp`, `src/length_match.cpp`, `src/verify.cpp`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `fuzz/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml` | **309**, **310**, **311**, **312**, **313**, **314**, **315**, **316**, **317** | Check the readers and the results with independent tools and on one more platform. |
 
 
@@ -2678,7 +2683,7 @@ The longest chains, which set how soon each gap can close:
 - Editor and review (Phase AJ, items 273 to 281). Item 273 follows 92. Item 274 follows 229. Item 275 follows 92. Item 276 follows 171. Item 278 follows 275. Item 279 follows 273. Item 280 follows 135. Items 277 and 281 can start now.
 - Evaluation and record (Phase AK, items 282 to 289). Item 284 follows 135. Item 285 follows 277. Item 288 follows 221. Item 289 follows 133. Items 282, 283, 286 and 287 can start now.
 - Speed and scale (Phase AL, items 290 to 298). Item 292 follows 123 and 148. Item 293 follows 231. Item 294 follows 81 and 95. Item 295 follows 92. Item 297 follows 296. Item 298 follows 82. Items 290, 291 and 296 can start now.
-- Placement and physics (Phase AM, items 299 to 308). Item 300 follows 299. Item 301 follows 96. Items 299, 302, 303, 304, 305, 306, 307 and 308 can start now.
+- Placement and physics (Phase AM, items 299 to 308). Item 299 is done. Item 301 follows 96. Items 300, 302, 303, 304, 305, 306, 307 and 308 can start now.
 - Inputs and verification (Phase AN, items 309 to 317). Item 316 follows 137. Items 309, 310, 311, 312, 313, 314, 315 and 317 can start now.
 
 Wave 1 is a session each on its items (decision 20). Where fewer sessions run than a wave has
@@ -14145,7 +14150,15 @@ The figures come from the pull requests of items 103, 115, 117, 140, 151, 154, 1
 
 ### 299. Make placement legal on boards with a curved outline or dense parts
 
-**Status:** open
+**Status:** done 2026-12-22
+
+**2026-12-22, [PR #423](https://github.com/lfarrand/hyperroute/pull/423).** The legaliser has two new passes. They run only when a part has no position.
+The exact pass solves for the free positions between the courtyards and the outline polygon. It puts an edge connector against the real edge, also on a curve.
+An automatic connector can use another edge. A stated edge does not change. The repack pass puts the movable parts down again in a fixed order.
+The report names each part that has no legal position and gives the reason.
+In the [68 demo placements](../bench/sweeps/2026-12-22_item299-legal-placement/README.md) (PC in use, no speed claims), `multichannel_mixer` is legal in all runs.
+`StickHub` places 93 of 94 parts and names `J8`. In the trial with withheld parts it places 9 of 10 and names `J7`.
+All 45 placements that were legal before keep their bytes. The other 11 runs that failed on `ecc83-pp`, `complex_hierarchy` and `video` are now legal.
 
 **Why.** The placement score of item 178 could not make a legal placement on `StickHub` and `multichannel_mixer`.
 The legaliser leaves overlaps where the outline is curved or where the parts fill most of the area.
