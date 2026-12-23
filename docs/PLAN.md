@@ -45,6 +45,10 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**23 December 2026, against `main` = `5dc17aea` ([#401](https://github.com/lfarrand/hyperroute/pull/401)), item 207.**
+[Item 207](#207-search-contract-one-path-for-each-search-independent-of-the-order-of-expansion) ([PR #430](https://github.com/lfarrand/hyperroute/pull/430)) is `done 2026-12-23`. It closed at its stop rule.
+Of **317 items, 173 are done, 25 are in progress, 119 are open and none are blocked**.
+
 **22 December 2026, against `main` = `a9b9c48d` ([#402](https://github.com/lfarrand/hyperroute/pull/402)), plan review and Phases AD to AN.**
 This revision compares the plan with `main` and with the open pull requests.
 Sixteen items move from `open` to `in progress`, because each has an open pull request that waits for merge (seven others from the 22 December 2026 snapshot — items 109, 119, 128, 143, 181, 183 and 185 — plus #400 and #402 merged first and keep their status).
@@ -1776,7 +1780,7 @@ item's work can be done on a cloud machine.
 | 204 | Check input pin voltage limits in each power state | CI | dc_cases, vmin_signoff, audit_report, tests | 117, 188 | open |
 | 205 | Reserve both paths of a local bypass capacitor before signal routing | CI, PC | place_route_loop, routing_plan, router, sense_tap, tests | 49, 68, 194 | open |
 | 206 | Count waves, searches and phase times on StudyPC for GPU work | PC | bench/sweeps, tools, CLI report |  | open |
-| 207 | Search contract: one path for each search, independent of the order of expansion | CI, PC | router search, router negotiation, bench/history, tests |  | open |
+| 207 | Search contract: one path for each search, independent of the order of expansion | CI, PC | router search, router negotiation, bench/history, tests |  | done 2026-12-23 |
 | 208 | Bound tests on the CPU for wave tables and exact distance tables | PC, CI | router search, bench/sweeps, tests | 206 | open |
 | 209 | Record a wave and replay it against a kernel | CI, VM | router negotiation, tools, tests | 185 | open |
 | 210 | GPU capability probe, variant selection and provenance in the report | CI, PC | experiments/native_gpu, CLI report, tests |  | open |
@@ -1946,8 +1950,8 @@ than a wave has items, take them in the order the wave lists them.
     Complete: items 199, 200 and 201 are done.
 14. Wave 14 moved into Wave 16 on 22 December 2026. Item 202 now also follows items 206 to 210.
 15. Wave 15 (Phase AB) covers **203**, **204** and **205**. All three can start independently.
-16. Wave 16 (Phase AC, GPU for each vendor) covers **206**, **207**, **208**, **209**, **210**, **211**, **212**, **213**, **214**, **215**, **216**, **217** and **202**.
-    Items 206, 207, 209 and 210 can start now. Item 208 follows 206. Item 211 follows 207. Item 212 follows 206 and 210. Item 213 follows 208, 209 and 210. Item 214 follows 206, 207, 209 and 210. Item 215 follows 207. Item 216 follows 206 and 210. Item 217 follows 210.
+16. Wave 16 (Phase AC, GPU for each vendor) covers **206**, **208**, **209**, **210**, **211**, **212**, **213**, **214**, **215**, **216**, **217** and **202**.
+    Items 206, 209, 210 and part 1 of item 211 can start now. Item 207 is closed, so items 214 and 215 and part 2 of item 211 stop. Item 208 follows 206. Item 212 follows 206 and 210. Item 213 follows 208, 209 and 210. Item 216 follows 206 and 210. Item 217 follows 210.
     Item 202 follows 83, 84 and 206 to 210.
 17. Wave 17 (Phase AD, merge queue and release) covers **218**, **219**, **220**, **221**, **222**, **223**, **224**, **225** and **226**.
     Item 224 follows 144. Item 225 follows 135 and 218. Item 226 follows 20, 92, 137, 218 and 225. Items 218, 219, 220, 221, 222 and 223 can start now.
@@ -2047,7 +2051,6 @@ flowchart LR
   end
   subgraph gpu_vendor [Lane: GPU for each vendor]
     i206["206 Census on StudyPC for GPU work"]
-    i207["207 Search contract on the CPU"]
     i208["208 Bound tests for wave tables and distance tables"]
     i209["209 Record and replay a wave"]
     i210["210 Capability probe, variants and provenance"]
@@ -2200,22 +2203,18 @@ flowchart LR
   i83 --> i202
   i84 --> i202
   i206 --> i202
-  i207 --> i202
   i208 --> i202
   i209 --> i202
   i210 --> i202
   i206 --> i208
-  i207 --> i211
   i206 --> i212
   i210 --> i212
   i208 --> i213
   i209 --> i213
   i210 --> i213
   i206 --> i214
-  i207 --> i214
   i209 --> i214
   i210 --> i214
-  i207 --> i215
   i206 --> i216
   i210 --> i216
   i210 --> i217
@@ -2291,6 +2290,9 @@ flowchart LR
   i96 --> i301
   i137 --> i316
 ```
+
+**23 December 2026, item 207.** The graph now has 144 unfinished items and 98 dependencies after closing item 207 and removing `i207`.
+Of 317 items, 173 are done, 25 are in progress, 119 are open and none are blocked.
 
 **22 December 2026, plan review (Phases AD to AN).** The graph has 145 unfinished items and 102 dependencies.
 
@@ -2593,7 +2595,7 @@ item 27.
 | PR follow-ups | `src/cli.cpp`, `src/routing_plan.cpp`, `src/region_infer.cpp`, `src/place_route_loop.cpp`, `src/corridor_profile.hpp`, `src/router_negotiate.cpp`, `tools/part_data_fetch.py`, `tools/placement_eval.py`, `tools/tail_pricing.py`, `tools/connectivity_diff.py`, `tests/` | **177** and **179** | Coordinate shared CLI and report edits. |
 | circuit protection | `src/kicad_pcb.cpp`, `src/diff_channel_audit.cpp`, `src/board_audit.cpp`, `src/dc_cases.cpp`, `src/vmin_signoff.cpp`, `src/audit_report.cpp`, `tests/` | **203**, **204** | Paths around a switch and pin voltage limits for each power state |
 | bypass capacitor routing | `src/place_route_loop.cpp`, `src/routing_plan.cpp`, `src/router.cpp`, `src/sense_tap.cpp`, `tests/test_sense_tap.cpp` | **205** | Reserve the supply and return paths together |
-| GPU for each vendor | `experiments/native_gpu/`, `src/router.cpp`, `src/router_negotiate.cpp`, `src/power_planes.cpp`, `src/thermal_dc.cpp`, `src/placer.cpp`, `bench/sweeps/` | **206**, **207**, **208**, **209**, **210**, **211**, **212**, **213**, **214**, **215**, **216**, **217** | Count the work on StudyPC. Test the search contract. Then use the best variant of each vendor with the same board bytes. |
+| GPU for each vendor | `experiments/native_gpu/`, `src/router.cpp`, `src/router_negotiate.cpp`, `src/power_planes.cpp`, `src/thermal_dc.cpp`, `src/placer.cpp`, `bench/sweeps/` | **206**, **208**, **209**, **210**, **211**, **212**, **213**, **214**, **215**, **216**, **217** | Count the work on StudyPC. Then use the best variant of each vendor with the same board bytes. |
 | merge queue and release | `tools/check_findings.py`, `tools/kicad_roundtrip.py`, `tools/kicad_noswig.py`, `tools/connectivity_score.py`, `tests/python/test_briefs.py`, `src/dru_rules.cpp`, `src/diff_pair_inspector.cpp`, `src/escape_lanes.cpp`, `src/input_referee.cpp`, `src/cross_format.cpp`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `docs/USER_GUIDE.md` | **218**, **219**, **220**, **221**, **222**, **223**, **224**, **225**, **226** | Merge the open pull requests, stop the document conflicts and release v0.3. |
 | open boards | `tools/gap_report.py`, `tools/compare_routes.py`, `src/unrouted_explain.cpp`, `src/conflict_sat.cpp`, `src/power_planes.cpp`, `src/power_stage_pours.cpp`, `src/router_escape.cpp`, `src/router_repair.cpp`, `src/dsn_reader.cpp`, `src/obstacles.cpp`, `bench/corpus/large/` | **227**, **228**, **229**, **230**, **231**, **232**, **233**, **234**, **235**, **236**, **237** | Find what the model lacks for each open connection. Complete the large boards. |
 | free-angle studies | `src/exact_copper_simd.cpp`, `src/verify.cpp`, `src/smooth.cpp`, `src/router_repair.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `tools/other_routers.py`, `tools/gridless_window_replay.py`, `docs/OTHER_ROUTERS.md`, `docs/TOPOR_COMPARISON.md` | **238**, **239**, **240**, **241**, **242**, **243**, **244**, **245** | Measure if free-angle geometry connects pads that the grid cannot. Build only what the measurement supports. |
@@ -2656,7 +2658,7 @@ The longest chains, which set how soon each gap can close:
 - Power intent and channels (Phase Z). All items (192 to 198) are done.
 - Circuit protection (Phase AB). Item 203 uses items 186 and 189. Item 204 uses items 117 and 188.
 - Bypass capacitor routing (Phase AB). Item 205 uses items 49, 68 and 194.
-- GPU for each vendor (Phase AC, items 206 to 217). Items 206, 207, 209 and 210 can start now. Item 208 follows 206. Item 211 follows 207. Item 212 follows 206 and 210. Item 213 follows 208, 209 and 210. Item 214 follows 206, 207, 209 and 210. Item 215 follows 207. Item 216 follows 206 and 210. Item 217 follows 210.
+- GPU for each vendor (Phase AC, items 206 to 217). Items 206, 209, 210 and part 1 of item 211 can start now. Item 207 is closed, so items 214 and 215 and part 2 of item 211 stop. Item 208 follows 206. Item 212 follows 206 and 210. Item 213 follows 208, 209 and 210. Item 216 follows 206 and 210. Item 217 follows 210.
 - Merge queue and release (Phase AD, items 218 to 226). Item 224 follows 144. Item 225 follows 135 and 218. Item 226 follows 20, 92, 137, 218 and 225. Items 218, 219, 220, 221, 222 and 223 can start now.
 - Open boards (Phase AE, items 227 to 237). Item 228 follows 82. Item 229 follows 227. Item 230 follows 17 and 229. Item 232 follows 81, 95 and 231. Item 233 follows 231. Item 234 follows 231. Item 235 follows 133. Item 237 follows 17. Items 227, 231 and 236 can start now.
 - Free-angle studies (Phase AF, items 238 to 245). Item 240 follows 227 and 239. Item 241 follows 240. Item 242 follows 139 and 239. Item 243 follows 242 and 315. Item 244 follows 239. Item 245 follows 131 and 240. Items 238 and 239 can start now.
@@ -12374,7 +12376,15 @@ It names the three phases with the largest share on each board. It states the ca
 
 ### 207. Search contract: one path for each search, independent of the order of expansion
 
-**Status:** open
+**Status:** done 2026-12-23
+
+**Result.** Closed at its stop rule on 23 December 2026 with a [record of the loss](../bench/sweeps/2026-12-23_item207-search-contract/README.md) ([PR #430](https://github.com/lfarrand/hyperroute/pull/430)).
+KiCad 10.0.9 counted 6,711 (`index`) and 6,734 (`straight`) of 7,523 connections, against 6,745 on `main`.
+No board has a new DRC violation. Each rule gave the same session at `1t == 4t == 16t` on all 29 boards.
+The default search does not change. `--search-contract index|straight` stays as an option for tests.
+Items 214 and 215 and part 2 of item 211 stop. Part 1 of item 211 can start.
+Speed was not measured. New baselines are not necessary.
+Open the item again if a changed contract routes 6,745 connections or more on the 29 boards.
 
 **Why.** Lee approved this test on 22 December 2026 (decision 46).
 Exact A* gives its path by the order of its heap. A GPU cannot keep that order.

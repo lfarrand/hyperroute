@@ -1,5 +1,14 @@
 # HyperRoute: status
 
+**2026-12-23, item 207, [PR #430](https://github.com/lfarrand/hyperroute/pull/430).**
+The [plan](docs/PLAN.md#4-the-items) has **173 completed items out of 317**.
+Of the remaining 144, 25 are in progress, 119 are open and none are blocked.
+
+Item 207 is `done 2026-12-23`. The [search contract](bench/sweeps/2026-12-23_item207-search-contract/README.md) closed at its stop rule.
+KiCad 10.0.9 counted 6,711 (`index`) and 6,734 (`straight`) of 7,523 connections, against 6,745 on `main`, with no new DRC violation.
+The default search does not change. `--search-contract` stays as an option for tests.
+Items 214 and 215 and part 2 of item 211 stop. Part 1 of item 211 can start.
+
 **2026-12-22, after [#402](https://github.com/lfarrand/hyperroute/pull/402) (`a9b9c48d`), plan review and Phases AD to AN.**
 The [plan](docs/PLAN.md#4-the-items) has **172 completed items out of 317**.
 Of the remaining 145, 25 are in progress, 120 are open and none are blocked.
@@ -875,8 +884,8 @@ are not done.
 
 ## Order of work
 
-The plan's section 4 gives the reasons and dependencies. 145 items remain
-(`25` in progress, `120` open, `0` blocked).
+The plan's section 4 gives the reasons and dependencies. 144 items remain
+(`25` in progress, `119` open, `0` blocked).
 
 1. Wave 1 covers **17** (`W5` can use the MPS trials), **41** (`C10` / `C11`), **81** (`MC9` synthetic losses, fragment joins and timing), and **82** (`MC10` Track A IBS measurements).
 2. Wave 2 covers **83** (`GPU1` after the `MC9` measurements) and **84** (`GPU2` synthetic screen complete, MPS evaluation remains).
@@ -893,8 +902,8 @@ The plan's section 4 gives the reasons and dependencies. 145 items remain
 13. Wave 13 (Phase AA) is complete (items 199, 200 and 201 are done).
 14. Wave 14 moved into Wave 16 on 22 December 2026. Item 202 now also follows items 206 to 210.
 15. Wave 15 (Phase AB) covers **203**, **204** and **205**. All three can start independently.
-16. Wave 16 (Phase AC, GPU for each vendor) covers **206**, **207**, **208**, **209**, **210**, **211**, **212**, **213**, **214**, **215**, **216**, **217** and **202**.
-    Items 206, 207, 209 and 210 can start now. Item 208 follows 206. Item 211 follows 207. Item 212 follows 206 and 210. Item 213 follows 208, 209 and 210. Item 214 follows 206, 207, 209 and 210. Item 215 follows 207. Item 216 follows 206 and 210. Item 217 follows 210.
+16. Wave 16 (Phase AC, GPU for each vendor) covers **206**, **208**, **209**, **210**, **211**, **212**, **213**, **214**, **215**, **216**, **217** and **202**.
+    Items 206, 209, 210 and part 1 of item 211 can start now. Item 207 is closed, so items 214 and 215 and part 2 of item 211 stop. Item 208 follows 206. Item 212 follows 206 and 210. Item 213 follows 208, 209 and 210. Item 216 follows 206 and 210. Item 217 follows 210.
     Item 202 follows 83, 84 and 206 to 210.
 17. Wave 17 (Phase AD, merge queue and release) covers **218**, **219**, **220**, **221**, **222**, **223**, **224**, **225** and **226**.
     Item 224 follows 144. Item 225 follows 135 and 218. Item 226 follows 20, 92, 137, 218 and 225. Items 218, 219, 220, 221, 222 and 223 can start now.
@@ -952,13 +961,13 @@ Beside any of it: **7**, in progress until its check in KiCad's window on the PC
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Test local blockers on the 13 pads where the audit found a full-width exit only without the saved copper.
   - **Open pull requests waiting for merge (16 items):** `92` ([#387](https://github.com/lfarrand/hyperroute/pull/387)), `95` ([#382](https://github.com/lfarrand/hyperroute/pull/382)), `111` ([#302](https://github.com/lfarrand/hyperroute/pull/302)), `118` ([#369](https://github.com/lfarrand/hyperroute/pull/369)), `123` ([#317](https://github.com/lfarrand/hyperroute/pull/317)), `131` ([#360](https://github.com/lfarrand/hyperroute/pull/360)), `133` ([#319](https://github.com/lfarrand/hyperroute/pull/319)), `135` ([#384](https://github.com/lfarrand/hyperroute/pull/384)), `137` ([#393](https://github.com/lfarrand/hyperroute/pull/393)), `139` ([#385](https://github.com/lfarrand/hyperroute/pull/385)), `142` ([#324](https://github.com/lfarrand/hyperroute/pull/324)), `144` ([#325](https://github.com/lfarrand/hyperroute/pull/325)), `146` ([#326](https://github.com/lfarrand/hyperroute/pull/326)), `148` ([#327](https://github.com/lfarrand/hyperroute/pull/327)), `149` ([#383](https://github.com/lfarrand/hyperroute/pull/383)) and `171` ([#336](https://github.com/lfarrand/hyperroute/pull/336)).
     The [plan review](docs/PLAN.md#2026-12-22-review-of-the-plan-and-the-next-100-items-phases-ad-to-an-items-218-to-317) gives the state of each pull request and what remains. Item 218 gives the merge order.
-- **Open (120 plan items, `20, 162, 177, 179, 202–317`)**
+- **Open (119 plan items, `20, 162, 177, 179, 202–206, 208–317`)**
   - **20 (`V1` / `V2`).** Item 20 needs the live plugin check in item 7 and both release gates at the proposed tag commit.
   - **Decision 42 (`162`).** Use KiCad 11 only for comparison. The migration requires a change to decision 42.
   - **Phase X (`177, 179`).** Items 177 and 179 can use the private boards. They still need independent reference data.
   - **Scoped GPU ports (202).** Apple Metal, NVIDIA CUDA and Intel Level Zero need kernels that pass the StudyPC checks.
   - **Phase AB (203 to 205).** The two circuit checks and the bypass capacitor trial can start independently.
-  - **Phase AC (206 to 217), wave 16.** GPU work for each vendor. Items 206, 207, 209 and 210 can start now and need no GPU.
+  - **Phase AC (206 to 217), wave 16.** GPU work for each vendor. Items 206, 209, 210 and part 1 of item 211 can start now and need no GPU. Item 207 is closed.
   - **Phase AD (218 to 226), wave 17.** Merge the open pull requests, stop the document conflicts and release v0.3.
   - **Phase AE (227 to 237), wave 18.** Find what the model lacks for each open connection. Complete the large boards.
   - **Phase AL (290 to 298), wave 19.** Measure and remove the costs that the large boards and the native board path show.

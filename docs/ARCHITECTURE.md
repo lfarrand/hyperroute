@@ -1021,13 +1021,14 @@ admissible `global_min_key > best_goal_key` stopping bound, and thread-count-ind
 `1t == 4t == 8t == 32t` determinism).
 
 With `--search-contract` (plan item 207, `src/search_contract.hpp`, default off), the order of
-expansion does not decide the path. Costs are integers, 128 units for one straight step. Each cell
-has one label: its cost, its direction and the cell before it. The label is the best offer from the
-cells before it, each with its final label. A rule decides between equal offers: the smaller cell
-index (`index`), or first the step without a bend (`straight`). Of the target cells with the least
-cost, the search takes the smallest cell index. A bend price depends on the direction in the label
-of the cell before. Thus this is the least cost for one label in each cell, not for each pair of
-cell and direction.
+expansion does not decide the path. It stays off because it routes fewer connections
+([record](../bench/sweeps/2026-12-23_item207-search-contract/README.md)). Costs are integers, 128
+units for one straight step. Each cell has one label: its cost, its direction and the cell before
+it. The label is the best offer from the cells before it, each with its final label. A rule decides
+between equal offers: the smaller cell index (`index`), or first the step without a bend
+(`straight`). Of the target cells with the least cost, the search takes the smallest cell index. A
+bend price depends on the direction in the label of the cell before. Thus this is the least cost for
+one label in each cell, not for each pair of cell and direction.
 
 The search expands cells in the order of (bound, cost), with a consistent lower bound. Then each
 label is final when its cell is expanded, and the order of equal cells has no effect. The search

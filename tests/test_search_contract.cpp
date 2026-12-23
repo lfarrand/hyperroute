@@ -280,6 +280,28 @@ TEST_CASE("search contract: a full board has one result for each tie rule", "[se
     }
 }
 
+TEST_CASE("search contract: the coarse corridor of a large window has one result", "[search_contract]") {
+    BoardSpec s;
+    s.w = 27000;
+    s.h = 21000;
+    s.width = 200;
+    s.comps = {{"SMD1", "U1", 2500, 2500}, {"SMD1", "U2", 24500, 18500}, {"SMD1", "U3", 2500, 18500}, {"SMD1", "U4", 24500, 2500}};
+    s.nets = {{"N1", {"U1-1", "U2-1"}}, {"N2", {"U3-1", "U4-1"}}};
+    s.extra_structure = "    (keepout \"\" (polygon F.Cu 0  12000 3000  14000 3000  14000 18000  12000 18000  12000 3000))\n";
+    const Board b = read_dsn(make_dsn(s));
+    RouterOptions o = contract_options(SearchContract::Index);
+    o.grid_um = 40;
+    const RouteResult r = check_one_result(b, o);
+    CHECK(r.connections_routed == 2);
+    long long coarse = 0;
+    for (const auto& ph : r.phases) coarse += ph.coarse_expansions;
+    CHECK(coarse > 0);
+    bool hit = false;  // a corridor gave a path; without one, the router uses the whole window
+    for (const std::string& note : r.notes)
+        hit |= note.starts_with("coarse-grid corridors: ") && !note.starts_with("coarse-grid corridors: 0 ");
+    CHECK(hit);
+}
+
 TEST_CASE("search contract: the test switches do nothing when it is off", "[search_contract]") {
     const Board b = busy_board();
     RouterOptions o = contract_options(SearchContract::Off);

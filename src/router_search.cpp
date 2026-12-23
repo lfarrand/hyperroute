@@ -6122,7 +6122,8 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
 
 // The coarse path of make_corridor under the search contract: the path of least integer cost, and
 // of equal offers the one from the smaller cell. The price of a step does not read the label, so an
-// equal offer can change the cell before a cell that was expanded.
+// equal offer can change the cell before a cell that was expanded. The reported expansions include
+// the coarse search, so it has a charge too.
 int GridRouter::contract_corridor_path(Ctx& cx, int net, const std::vector<int>& pad_terms, const Box& goals, int cx0,
                                        int cy0, int cx1, int cy1) {
     const NetPlan& p = plans_[net];
@@ -6136,6 +6137,12 @@ int GridRouter::contract_corridor_path(Ctx& cx, int net, const std::vector<int>&
     detail::RadixHeap& open = cx.cheap;
     open.clear();
     auto units_of = [&cx](int c) { return std::bit_cast<uint32_t>(cx.cgcost[static_cast<std::size_t>(c)]); };
+    auto box_units = [&](int c) {
+        const int X = c % cnx_, Y = (c % cl) / cnx_;
+        const uint32_t dx = static_cast<uint32_t>(std::max({0, gx0 - X, X - gx1}));
+        const uint32_t dy = static_cast<uint32_t>(std::max({0, gy0 - Y, Y - gy1}));
+        return (std::max(dx, dy) - std::min(dx, dy)) * step_u[0] + std::min(dx, dy) * step_u[1];
+    };
     auto put = [&](int c, uint32_t g, int parent) {
         const std::size_t u = static_cast<std::size_t>(c);
         const bool seen = cx.cseen[u] == cx.cseen_gen;
@@ -6145,13 +6152,15 @@ int GridRouter::contract_corridor_path(Ctx& cx, int net, const std::vector<int>&
         cx.cgcost[u] = std::bit_cast<float>(g);
         cx.cparent[u] = parent;
         if (!lower) return;
-        const int X = c % cnx_, Y = (c % cl) / cnx_;
-        const uint32_t dx = static_cast<uint32_t>(std::max({0, gx0 - X, X - gx1}));
-        const uint32_t dy = static_cast<uint32_t>(std::max({0, gy0 - Y, Y - gy1}));
-        const uint32_t h = opt_.contract_no_bound ? 0 : (std::max(dx, dy) - std::min(dx, dy)) * step_u[0] + std::min(dx, dy) * step_u[1];
+        const uint32_t h = opt_.contract_no_bound ? 0 : box_units(c);
         open.push((static_cast<uint64_t>(detail::add_cost(g, h)) << 32) | (static_cast<uint32_t>(c) ^ flip));
     };
-    for (int t : pad_terms) put((node_l(t) * cny_ + node_y(t) / cf_) * cnx_ + node_x(t) / cf_, 0, -1);
+    uint32_t base = detail::kNoCost;
+    for (int t : pad_terms) {
+        const int c = (node_l(t) * cny_ + node_y(t) / cf_) * cnx_ + node_x(t) / cf_;
+        base = std::min(base, box_units(c));
+        put(c, 0, -1);
+    }
     int found = -1;
     while (!open.empty()) {
         const uint64_t top = open.pop();
@@ -6160,7 +6169,7 @@ int GridRouter::contract_corridor_path(Ctx& cx, int net, const std::vector<int>&
         const int c = static_cast<int>(static_cast<uint32_t>(top) ^ flip);
         const int L = c / cl, Y = (c % cl) / cnx_, X = c % cnx_;
         const uint32_t g = units_of(c);
-        ++cx.coarse_expansions;
+        ++cx.search_nodes;
         if (cx.cgoal[static_cast<std::size_t>(c)] == cx.cgoal_gen) {
             if (found < 0 || g < units_of(found) || (g == units_of(found) && c < found)) found = c;
             continue;
@@ -6182,6 +6191,9 @@ int GridRouter::contract_corridor_path(Ctx& cx, int net, const std::vector<int>&
             if (open_cell(nc)) put(nc, detail::add_cost(g, via_w), c);
         }
     }
+    const long long cells = static_cast<long long>(cx1 - cx0 + 1) * (cy1 - cy0 + 1) * nl_;
+    cx.coarse_expansions += found >= 0 ? detail::search_charge(units_of(found), base, cells)
+                                       : std::min<long long>(cells, kContractFailCharge);
     return found;
 }
 
@@ -6217,7 +6229,11 @@ bool GridRouter::make_corridor(Ctx& cx, int net, const std::vector<int>& pad_ter
     const uint32_t pass = static_cast<uint32_t>(cf_);  // at least a row's worth of free cells
     detail::RadixHeap& open = cx.cheap;
     open.clear();
-    for (int t : pad_terms) {
+    int found = -1;
+    if (contract_on()) {
+        found = contract_corridor_path(cx, net, pad_terms, gb, cx0, cy0, cx1, cy1);
+        open.clear();
+    } else for (int t : pad_terms) {
         int c = cnode(t);
         if (cx.cseen[c] == cx.cseen_gen) continue;
         cx.cseen[c] = cx.cseen_gen;
@@ -6226,11 +6242,6 @@ bool GridRouter::make_corridor(Ctx& cx, int net, const std::vector<int>& pad_ter
         open.push(detail::heap_key(h(node_x(t) / cf_, node_y(t) / cf_), c));
     }
     const float via_c = static_cast<float>(cur_via_cost(cx) / cf_);
-    int found = -1;
-    if (contract_on()) {
-        found = contract_corridor_path(cx, net, pad_terms, gb, cx0, cy0, cx1, cy1);
-        open.clear();
-    }
     while (!open.empty()) {
         const uint64_t top = open.pop();
         int c = detail::heap_node(top), L = c / cl, Y = (c % cl) / cnx_, X = c % cnx_;
