@@ -10,7 +10,9 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <limits>
+#include <numbers>
 #include <sstream>
 #include <string>
 #include <tuple>
@@ -651,6 +653,7 @@ TEST_CASE("fab_board_limits: an outline that is not closed is not a pass", "[fab
         Outline{"gaps on the two ends", three + line(0, 0.006, 0, 19.992), 0, true},
         Outline{"a side that is a straight arc", three + "(gr_arc (start 0 20) (mid 0 10) (end 0 0) " + curve, 0, true},
         Outline{"a line without a length", three + line(0, 0, 0, 20) + line(0, 0, 0, 0), 0, true},
+        Outline{"the nearest ends join first", three + line(0, 20, 0.001, 0) + line(-0.008, 0, 5, 5), 1, true},
         Outline{"a rectangle and a circle", kEdge + "(gr_circle (center 5 15) (end 6 15) " + curve, 0, true},
         Outline{"three sides", three, 1, false, "Each Edge.Cuts contour"},
         Outline{"a gap of 11 um", three + line(0, 0.011, 0, 20), 1, false, "Each Edge.Cuts contour"},
@@ -695,6 +698,147 @@ TEST_CASE("fab_board_limits: an outline that is not closed is not a pass", "[fab
     };
     CHECK(near_line(19.8, 8, 12, three) == 1);
     CHECK(near_line(14.2, 6, 8, kEdge + line(14, 5, 14, 9)) == 1);
+}
+
+TEST_CASE("fab_board_limits: a rounded rectangle has its corner arcs", "[fab_board_limits]") {
+    // A rectangle round the position (10, 10), in the board or in a footprint with a rotation.
+    struct Place {
+        const char* kind;
+        double angle;
+    };
+    const auto place = GENERATE(Place{"gr_rect", 0}, Place{"fp_rect", 0}, Place{"fp_rect", 90}, Place{"fp_rect", 37});
+    CAPTURE(place.kind, place.angle);
+    const bool in_footprint = std::string(place.kind) == "fp_rect";
+    const auto rect = [&](double x0, double y0, double x1, double y1, const std::string& radius) {
+        std::ostringstream o;
+        const double shift = in_footprint ? 0 : 10;
+        o << std::setprecision(10) << '(' << place.kind << " (start " << x0 + shift << ' ' << y0 + shift << ") (end " << x1 + shift
+          << ' ' << y1 + shift << ") " << radius << " (stroke (width 0.05) (type solid)) (fill none) (layer \"Edge.Cuts\"))";
+        if (!in_footprint) return o.str();
+        std::ostringstream f;
+        f << "(footprint \"t:E\" (layer \"F.Cu\") (at 10 10 " << place.angle << ") " << o.str() << ")\n";
+        return f.str();
+    };
+    // A track to (10, 10) from a position in the rectangle.
+    const auto to_center = [&](double x, double y) {
+        const double a = place.angle * std::numbers::pi / 180;
+        return track(10 + x * std::cos(a) + y * std::sin(a), 10 - x * std::sin(a) + y * std::cos(a), 10, 10, 0.2, 1);
+    };
+    const auto hits = [&](const std::string& items, const std::string& edge, int edges) {
+        const auto report = audit(items, jlc_profile(), edge);
+        CHECK(report.board_edges_checked == edges);
+        CHECK(gap(report, "min_copper_to_routed_edge", "") == nullptr);  // the contour is closed
+        return findings(report, "copper_to_board_edge");
+    };
+    // The end of the track has this gap to the arc with the radius r and the center (cx, cy).
+    const auto at_arc = [&](double cx, double cy, double r, double gap_mm) {
+        const double d = (r - gap_mm - 0.1) * std::sqrt(0.5);
+        return to_center(cx + std::copysign(d, cx), cy + std::copysign(d, cy));
+    };
+
+    struct Ends {
+        double x0, y0, x1, y1;
+    };
+    for (const Ends e : {Ends{-10, -10, 10, 10}, Ends{10, 10, -10, -10}, Ends{10, -10, -10, 10}, Ends{-10, 10, 10, -10}}) {
+        CAPTURE(e.x0, e.y0);
+        const auto edge = rect(e.x0, e.y0, e.x1, e.y1, "(radius 5)");
+        for (const double sx : {-1.0, 1.0}) {
+            for (const double sy : {-1.0, 1.0}) {
+                CAPTURE(sx, sy);
+                const auto cut = hits(to_center(9.5 * sx, 9.5 * sy), edge, 8);
+                REQUIRE(cut.size() == 1);
+                CHECK(cut[0].measured_um == Approx(0).margin(1e-6));
+                const auto near = hits(at_arc(5 * sx, 5 * sy, 5, 0.199), edge, 8);
+                REQUIRE(near.size() == 1);
+                CHECK(near[0].measured_um == Approx(199).margin(0.2));
+                CHECK(hits(at_arc(5 * sx, 5 * sy, 5, 0.201), edge, 8).empty());
+            }
+        }
+        // Without a radius, the same copper is on the board.
+        CHECK(hits(to_center(9.5, 9.5), rect(e.x0, e.y0, e.x1, e.y1, ""), 4).empty());
+        CHECK(hits(to_center(9.5, 9.5), rect(e.x0, e.y0, e.x1, e.y1, "(radius 0)"), 4).empty());
+    }
+
+    // As in KiCad 10.0.9, the largest radius is half of the short side.
+    for (const char* radius : {"(radius 4)", "(radius 4.0005)", "(radius 30)"}) {
+        CAPTURE(radius);
+        const auto oval = rect(-10, -4, 10, 4, radius);
+        CHECK(hits(at_arc(-6, -0.0, 4, 0.199), oval, 6).size() == 1);
+        CHECK(hits(at_arc(6, 0.0, 4, 0.201), oval, 6).empty());
+        CHECK(hits(at_arc(0.0, 6, 4, 0.199), rect(-4, -10, 4, 10, radius), 6).size() == 1);
+        const auto circle = rect(-4, -4, 4, 4, radius);
+        CHECK(hits(at_arc(0.0, 0.0, 4, 0.199), circle, 4).size() == 1);
+        CHECK(hits(at_arc(-0.0, 0.0, 4, 0.201), circle, 4).empty());
+    }
+    CHECK(hits(at_arc(-6.1, -0.1, 3.9, 0.199), rect(-10, -4, 10, 4, "(radius 3.9)"), 8).size() == 1);
+    // Half of an odd number of nanometers leaves a line of 1 nm.
+    CHECK(hits(at_arc(6, 0.0, 4, 0.201), rect(-10, -4, 10, 4.000001, "(radius 30)"), 8).empty());
+}
+
+TEST_CASE("fab_board_limits: a skipped shape can be the board outline", "[fab_board_limits]") {
+    const std::string end = " (stroke (width 0.05) (type solid)) (layer \"Edge.Cuts\"))\n";
+    const auto poly = [&](const std::string& pts) { return "(gr_poly (pts " + pts + ") (fill none)" + end; };
+    const auto curve = [&](const std::string& pts) { return "(gr_curve (pts " + pts + ")" + end; };
+    const std::string hole = "(gr_circle (center 5 15) (end 6 15) (fill none)" + end;
+    const std::string arc = "(arc (start 0 20) (mid -10 10) (end 0 0))";
+    const std::string curves = curve("(xy 0 0) (xy 5 1) (xy 15 1) (xy 20 0)") + curve("(xy 20 0) (xy 19 5) (xy 19 15) (xy 20 20)") +
+                               curve("(xy 20 20) (xy 15 19) (xy 5 19) (xy 0 20)") + curve("(xy 0 20) (xy 1 15) (xy 1 5) (xy 0 0)");
+    const std::string inside = curve("(xy 5 5) (xy 6 6) (xy 7 6) (xy 8 5)");
+    const std::string text = "(layer \"Edge.Cuts\") (effects (font (size 1 1) (thickness 0.15)))";
+    const std::string dimension = "(dimension (type aligned) (layer \"Edge.Cuts\") (pts (xy 0 0) (xy 20 0)) (height -5) (gr_text \"20\" (at 10 -6) " +
+                                  text + "))\n";
+    struct Outline {
+        const char* name;
+        std::string edge;
+        int skipped;       // shapes that the report lists
+        bool partial;      // each of them is in the box of a closed contour
+        std::size_t hits;  // the track goes through the side at x = 20
+        const char* reason = "unsupported shape";
+    };
+    const auto outline = GENERATE_COPY(
+        Outline{"a polygon with an arc", poly(arc + " (xy 20 0) (xy 20 20)"), 0, true, 1},
+        Outline{"a polygon with an arc and a hole", poly(arc + " (xy 20 0) (xy 20 20)") + hole, 0, true, 1},
+        Outline{"the arc is last and its ends are points", poly("(xy 0 0) (xy 20 0) (xy 20 20) (xy 0 20) " + arc) + hole, 0, true, 1},
+        Outline{"a line to the arc", poly("(xy 20 0) (xy 20 20) (xy 1 20) " + arc) + hole, 0, true, 1},
+        Outline{"a polygon that repeats a point", poly("(xy 0 0) (xy 20 0) (xy 20 0) (xy 20 20) (xy 0 20) (xy 0 0)"), 0, true, 1},
+        Outline{"four curves", curves, 4, false, 0, "no supported Edge.Cuts line"},
+        Outline{"four curves and a hole", curves + hole, 4, false, 0},
+        Outline{"a curve in a rectangle", kEdge + inside, 1, true, 1},
+        Outline{"a footprint curve in a rectangle",
+                kEdge + footprint("H1", 10, 10, "(fp_curve (pts (xy 1 1) (xy 2 2) (xy 3 2) (xy 4 1))" + end), 1, true, 1},
+        Outline{"a curve that leaves the rectangle", kEdge + curve("(xy 5 5) (xy 6 30) (xy 7 30) (xy 8 5)"), 1, false, 1},
+        Outline{"one curve inside and one outside", kEdge + inside + curve("(xy 30 5) (xy 31 6) (xy 32 6) (xy 33 5)"), 2, false, 1},
+        Outline{"a polygon of two points in a rectangle", kEdge + poly("(xy 5 5) (xy 8 5)"), 1, true, 1},
+        Outline{"a polygon with an item that is not known", kEdge + poly("(xy 5 5) (xy 8 5) (spline 1 2) (xy 8 8)"), 1, false, 1},
+        Outline{"an arc of KiCad 5 in a rectangle", kEdge + "(gr_arc (start 10 10) (end 12 10) (angle 90)" + end, 1, false, 1},
+        // KiCad does not use text and dimensions as a board edge.
+        Outline{"text in a rectangle", kEdge + "(gr_text \"A\" (at 10 10) " + text + ")", 0, true, 1},
+        Outline{"text outside a rectangle", kEdge + "(gr_text \"A\" (at 30 10) " + text + ")", 0, true, 1},
+        Outline{"a text box outside a rectangle", kEdge + "(gr_text_box \"A\" (start 30 5) (end 34 8) " + text + ")", 0, true, 1},
+        Outline{"footprint text", kEdge + footprint("H1", 30, 10, "(fp_text user \"A\" (at 0 0) " + text + ")"), 0, true, 1},
+        Outline{"a dimension", kEdge + dimension, 0, true, 1},
+        Outline{"only text", "(gr_text \"A\" (at 10 10) " + text + ")", 0, false, 0, "no supported Edge.Cuts line"});
+    CAPTURE(outline.name);
+    const auto pcb = read_kicad_pcb(board_text(track(15, 8, 25, 8, 0.2, 1), outline.edge));
+    UnifiedAuditOptions opt;
+    opt.board_audit.fab_profile = jlc_profile();
+    const auto result = run_unified_board_audit(pcb, nullptr, opt);
+    const auto& report = result.board_audit.fab_profile;
+    CHECK(findings(report, "copper_to_board_edge").size() == outline.hits);
+    CHECK(gap(report, "min_copper_to_routed_edge", "a free end or a branch") == nullptr);
+    const auto* g = gap(report, "min_copper_to_routed_edge", outline.reason);
+    REQUIRE((g != nullptr) == (outline.skipped > 0 || !outline.partial));
+    if (g) {
+        CHECK(g->count == outline.skipped);
+        CHECK(g->partial == outline.partial);
+    }
+    const auto& not_run = result.verdict.checks_not_run;
+    CHECK(std::count(not_run.begin(), not_run.end(), "fab_profile.min_copper_to_routed_edge") == (outline.partial ? 0 : 1));
+
+    // The curve of a polygon arc is an edge, not only its ends.
+    const auto near = findings(audit(track(-9.8, 10, -5, 10, 0.2, 1), jlc_profile(), poly(arc + " (xy 20 0) (xy 20 20)")), "copper_to_board_edge");
+    REQUIRE(near.size() == 1);
+    CHECK(near[0].measured_um == Approx(100).margin(0.01));
 }
 
 TEST_CASE("fab_board_limits: pads with the same number are one pad only without a short", "[fab_board_limits]") {

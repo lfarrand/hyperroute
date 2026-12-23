@@ -11,6 +11,7 @@ Use `--max-drill-aspect` and `--min-inside-radius-mm` with the limits from
 your fabricator. The defaults of 8 and 0.25 mm are assumptions. Read the
 **Fabrication advice** section of the HTML report. If the stackup is missing,
 the depth check shows `not_run`. These checks do not change the route or verdict.
+The corner check uses the radius of a rounded rectangle and the arcs of a polygon.
 
 ## Check a fabrication tier
 
@@ -799,6 +800,10 @@ If `partial` is true, the audit checked the other objects. If it is false, the v
 A board file does not identify V-cut edges, so the audit always lists the V-cut limit.
 If an `Edge.Cuts` contour has a free end or a branch, the report lists `min_copper_to_routed_edge`, because part of the board edge can be missing. The audit still compares the copper with the lines that exist.
 `partial` is true only if the bounding box of each such contour is in the bounding box of one closed contour. In each other case, the contour can be the outline of the board, so `partial` is false and the verdict names the limit.
+The audit reads lines, arcs, circles, rectangles with a corner radius, and polygons with arcs. As in KiCad, the largest corner radius is half of the short side.
+If a footprint has an angle that is not a multiple of 90 degrees, KiCad 10.0.9 uses straight lines for the corner arcs of its rectangles. In a test with a radius of 5 mm, KiCad gave a distance that was 0.11 mm too large. HyperRoute uses the arc.
+The audit does not compare copper with a Bezier curve (`gr_curve`, `fp_curve`) or a shape that it cannot read. The report lists these shapes, and the same box rule gives `partial`. The box of a curve contains its control points. If the box is not known, `partial` is false.
+KiCad does not use text, dimensions, tables, barcodes and images on `Edge.Cuts` as a board edge, so the audit ignores them.
 As in KiCad 10.0.9, two line ends join if the gap between them is 0.01 mm or less.
 
 Two pads of one footprint can have the same number. The spacing check uses these rules:
@@ -807,7 +812,7 @@ Two pads of one footprint can have the same number. The spacing check uses these
 - Pads with the same number and two different nets are different copper. A gap below the limit is a finding, unless a net tie connects the pads.
 - If one or two of the pads have no net, or if the two short net names start with `unconnected-(`, there is no finding. The report lists such a pair in `limits_not_checked` if its gap is below the limit.
 
-KiCad 10.0.9 is different in two cases. For a pad with a net and a pad without a net in contact, its result is random.
+KiCad 10.0.9 is different in two cases. For a pad with a net and a pad without a net, its result is random, in contact and with a gap below the limit.
 For two different nets, it reports a short also when the gap is above the limit. The board audit does not report this fault.
 
 The Gerber audit does not check the via ring and the edge distances.

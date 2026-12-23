@@ -27,8 +27,8 @@ struct BoardEdge {
     Vec2 a, b;
     std::optional<Vec2> mid;
 };
-// `skipped` counts the Edge.Cuts items with a shape that the reader does not support.
-std::vector<BoardEdge> board_edges(const KiCadPcb& pcb, int& skipped);
+// `skipped` gets the box of each Edge.Cuts shape that the reader does not support. The box is empty if it is not known.
+std::vector<BoardEdge> board_edges(const KiCadPcb& pcb, std::vector<Box>& skipped);
 
 inline constexpr const char* kNoRingLimit = "The source of the profile gives no ring limit for a board with 1 copper layer";
 // Compare track width, copper spacing, via ring and edge distance with the profile (plan item 329).

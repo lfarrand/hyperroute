@@ -56,7 +56,7 @@ With `--fab-profile`, each of the 9 boards gets the verdict `drc-failed`.
 - **Board outline.** Each `Edge.Cuts` contour of the 29 boards is closed, so no board has an entry for an open outline. KiCad also reports no `invalid_outline`.
 - **Copper to edge.** On `watchy`, KiCad reports a copper drawing of the antenna three times. HyperRoute lists it as not checked.
   On `StickHub`, the two tools report the ground zone on two layers. HyperRoute alone reports pad `JP1-1` at 0.135 mm from the edge.
-  A calculation by hand gives the same distance. The reason that KiCad does not report the pad is not known.
+  A calculation by hand gives the same distance. Pad `1` of `JP1` has the pad type `connect`. KiCad 10.0.9 does not do its edge check for a pad of this type. If a copy of the board has `smd` as the pad type, KiCad also reports 0.1350 mm.
 
 An earlier run used the old limit of 0.127 mm for two layers. It gave 2,383 spacing findings and 1,387 width findings.
 A separate calculation from the text of `fb_t2q_fresh` gave the same 290 pairs of near tracks.
