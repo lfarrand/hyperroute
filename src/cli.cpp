@@ -5489,6 +5489,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (parsed_plan) {
             uopt.board_audit.channels = parsed_plan->channels;
             uopt.board_audit.decoupling_loops = parsed_plan->decoupling_loops;
+            uopt.board_audit.protection_checks = parsed_plan->protection_checks;
         }
         uopt.board_audit.commutation_loops.declared_loops = std::move(declared_commutation_loops);
 
@@ -6579,6 +6580,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 apply_cli_rule_floors_to_audit(true, design_rules, uopt);
                 uopt.board_audit.net_bounds = std::move(net_bounds);
                 if (parsed_plan) uopt.board_audit.channels = parsed_plan->channels;
+                if (parsed_plan) uopt.board_audit.protection_checks = parsed_plan->protection_checks;
                 uopt.board_audit.commutation_loops.declared_loops = std::move(declared_commutation_loops);
                 if (!res.power_planes.resolved_zone_families.empty()) {
                     uopt.board_audit.zone_families = res.power_planes.resolved_zone_families;

@@ -6,17 +6,22 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 325.
 
-- Done: 187.
+- Done: 188.
 
-- Not done: 138.
+- Not done: 137.
 
 - In progress: 22.
 
-- Open: 116.
+- Open: 115.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**22 December 2026.** Item 203 is `done 2026-12-22`. [PR #413](https://github.com/lfarrand/hyperroute/pull/413) adds the optional plan array `protection_checks`.
+The board audit finds copper and part paths that stay closed after a series protection switch opens.
+It checks the normal connection first. Missing part data gives `unassessed`.
+No real board with a protection switch was checked. Default routes and reports do not change.
 
 **22 December 2026.** Item 210 is `in progress` ([PR #411](https://github.com/lfarrand/hyperroute/pull/411)).
 The router selects a GPU variant from the flags of the device, a class test and a short calibration. `--report` gives the device, the driver, the flags and the variant.
@@ -1092,9 +1097,8 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 14. **Wave 14.** Moved into wave 16 on 22 December 2026. No open items.
 
-15. **Wave 15.** Phase AB, circuit protection and bypass capacitors.
+15. **Wave 15.** Phase AB, circuit protection and bypass capacitors. No open items.
     <!-- 203 -->
-    - **203** Check for paths around a series protection switch.
     <!-- 204 -->
     <!-- 205 -->
 
