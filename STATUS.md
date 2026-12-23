@@ -73,6 +73,10 @@ Each caller now makes its own `BoardReader`, so one test module cannot change th
 On the 29 benchmark boards without SWIG, 6039 of 7523 connections routed before the merge of item 231 (5751 without this item), with 6 new violations (17 without it) (PC in use, functional check only, zero speed claims).
 One difference stays: the SWIG-free reader ignores the cut-out of a board rule area, which blocks the outer layers of `glasgow_revC`.
 
+**23 December 2026.** Item 148 stays `in progress`. [PR #327](https://github.com/lfarrand/hyperroute/pull/327) adds the peak memory, the main array sizes and the attempts per connection of each phase to the report and the benchmark history.
+The records `pc/0037`, `krt-boards/0030`, `synthetic-tiled-video/0001` (4x) and `synthetic-tiled-video/0002` (16x) hold the fields (PC in use, no speed claims). All 29 boards have the same sessions as `main` at 1 and 4 threads.
+Exact repeats used 0% of the endgame expansions and 24.81% of the repair expansions on the 29 boards ([sweep](bench/sweeps/2026-12-23_item148-memory-retries/README.md)). The overhead test in an exclusive slot remains.
+
 **23 December 2026.** Item 246 is `done 2026-12-23`. [PR #424](https://github.com/lfarrand/hyperroute/pull/424) adds opt-in `--insulation-domains FILE`.
 The file gives the voltage domains and one insulation record for each pair. The user supplies every value.
 The audit gives pass, fail or unknown for clearance and creepage. A missing input, a conflict or copper that it cannot measure prevents a pass.
@@ -1500,7 +1504,7 @@ Beside the waves: item 7, in a session of its own.
 <!-- plan_graph: end order -->
 
 Items 14, 15, 36, 37, 38, 39, 40 and 53 are complete.
-KiCad counts 2,805 of 2,835 connections in `pc/0036`. Five of the eight demos are complete.
+KiCad counts 2,805 of 2,835 connections in `pc/0037`. Five of the eight demos are complete.
 
 ## What is open, and what each waits for
 
@@ -1528,7 +1532,7 @@ KiCad counts 2,805 of 2,835 connections in `pc/0036`. Five of the eight demos ar
   - **84 (`GPU2`).** The [synthetic screen](bench/sweeps/2026-12-17_gpu2-synthetic/README.md) passed on the RX 9070 XT. KiCad 10.0.9 found zero new errors and zero opens on both 300-net boards. The 5,000-net carrier passed the escape and layer checks only. Full routing, real boards (`W4`) and exclusive Step M2 tests remain open.
   - **94.** [Escape lanes](bench/sweeps/2026-12-19_item94-escape-lanes/README.md) lost 25 connections overall and used 264 more vias. Check OrangeCrab and Glasgow, recovery after smoothing, GND negotiation, pruning and rollback before exclusive PC tests.
   - **96.** [Solver and placement checks](bench/sweeps/2026-12-17_item96-thermal-placement/README.md) reached 2,000 parts and over 250,000 cells. Mesh refinement, independent labels, platform tests and exclusive profiles remain.
-  - **148.** The Windows phase data show no repeat attempts in the endgame. The exclusive M2 overhead check remains open.
+  - **148.** The [new sweep](bench/sweeps/2026-12-23_item148-memory-retries/README.md) shows no repeat attempts in the endgame. The records for the 29 boards and for tiled `video` hold the new fields. The overhead test in an exclusive slot remains open.
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Test local blockers on the 13 pads where the audit found a full-width exit only without the saved copper.
   - **Open pull requests waiting for merge (12 items):** `92` ([#387](https://github.com/lfarrand/hyperroute/pull/387)), `95` ([#382](https://github.com/lfarrand/hyperroute/pull/382)), `123` ([#317](https://github.com/lfarrand/hyperroute/pull/317)), `133` ([#319](https://github.com/lfarrand/hyperroute/pull/319)), `135` ([#384](https://github.com/lfarrand/hyperroute/pull/384)), `137` ([#393](https://github.com/lfarrand/hyperroute/pull/393)), `142` ([#324](https://github.com/lfarrand/hyperroute/pull/324)), `144` ([#325](https://github.com/lfarrand/hyperroute/pull/325)), `146` ([#326](https://github.com/lfarrand/hyperroute/pull/326)), `148` ([#327](https://github.com/lfarrand/hyperroute/pull/327)), `149` ([#383](https://github.com/lfarrand/hyperroute/pull/383)) and `171` ([#336](https://github.com/lfarrand/hyperroute/pull/336)).
     The [plan review](docs/PLAN.md#2026-12-22-review-of-the-plan-and-the-next-100-items-phases-ad-to-an-items-218-to-317) gives the state of each pull request and what remains. Item 218 gives the merge order.

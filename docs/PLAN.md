@@ -11533,7 +11533,19 @@ Sever an annulus, shift drill registration and mislabel an island while leaving 
 
 **Status:** in progress
 
-**22 December 2026.** [PR #327](https://github.com/lfarrand/hyperroute/pull/327) is open and waits for merge. The pull request is a draft. Verify an overhead below 0.1% in an exclusive M2 slot.
+**23 December 2026.** [PR #327](https://github.com/lfarrand/hyperroute/pull/327) is open as a draft on the new base (`main` at `55e43188`).
+The fields are in the records `pc/0037`, `krt-boards/0030`, `synthetic-tiled-video/0001` (4x) and `synthetic-tiled-video/0002` (16x).
+The [sweep](../bench/sweeps/2026-12-23_item148-memory-retries/README.md) has the results.
+
+- Sessions, counts and expansions of all 29 boards equal those of `main` at 1 and 4 threads.
+- A failed memory query and a phase that does not count attempts give `null`. An empty object means zero attempts.
+- Linux reads `VmHWM`. The `getrusage` peak stays across `exec` and can belong to the program that started the router.
+- For item 149: exact repeats used 0% of the endgame expansions, on the 29 boards and on tiled `video`.
+  On the 29 boards they used 24.81% of the repair expansions. The repeats that failed again used 5.60%.
+
+**What remains.** Run the overhead test in an exclusive slot. The command is in the sweep. The first estimate is 0.0018% of the
+router time of the 29 boards. Eight boards with run times below 0.31 s have an estimate above 0.1%, up to 1.8%.
+The project owner must decide if the limit applies to each board or to the total.
 
 **PR review (2026-12-17).** Keep #63’s `pool_tasks`, `pool_stolen`, `worker_busy_seconds` and `conflict_nets` when `tools/bench_history.py` condenses each phase from `src/cli.cpp`. Test zero and absent fields separately. Exclude scheduling and timing fields from route identity. Measure the corridor profile separately in 180.
 

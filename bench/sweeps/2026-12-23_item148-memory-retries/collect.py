@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "tools"))
 import kicad_roundtrip as kr  # noqa: E402
 
-RETRY = ("endgame", "second chance", "repair", "cleanup second chance", "post-via recovery")
+RETRY = ("endgame", "second chance", "repair", "cleanup second chance", "post-via recovery", "conflict repair", "shove")
 MEMORY = ("peak_working_set_bytes", "grid_bytes", "heuristic_bytes", "scratch_bytes", "overlay_bytes")
 SAME = ("ses_sha256", "routed", "vias", "expansions", "searches")
 
@@ -28,13 +28,21 @@ def sha(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def session_sha(path):
+    """The hash of a session without its first line. That line holds the name of the output file."""
+    first, body = Path(path).read_bytes().split(b"\n", 1)
+    if not first.startswith(b"(session "):
+        raise ValueError(f"{path}: not a session file")
+    return hashlib.sha256(body).hexdigest()
+
+
 def facts(ses, report):
     r = json.loads(Path(report).read_text(encoding="utf-8"))
     if r["stopped_early"]:
         raise ValueError(f"{report}: the run stopped early")
     if sum(p["expansions"] for p in r["phases"]) != r["expansions"]:
         raise ValueError(f"{report}: the phases do not add up to the total")
-    return {"ses_sha256": sha(ses), "routed": r["connections_routed"], "vias": Path(ses).read_text(encoding="utf-8").count("(via "),
+    return {"ses_sha256": session_sha(ses), "routed": r["connections_routed"], "vias": Path(ses).read_text(encoding="utf-8").count("(via "),
             "expansions": r["expansions"], "searches": r["searches"], "workers": r["workers"],
             "phase_work": [[p["phase"], p["expansions"], p["searches"]] for p in r["phases"]],
             "attempts": [[p["phase"], p.get("connection_attempts", "absent")] for p in r["phases"]]}
@@ -53,9 +61,12 @@ def route(args):
         ses, report = f"{stem}.ses", f"{stem}.json"
         dsn = next(p for d in args.dsn for p in [Path(d) / (board.stem + ".dsn")] if p.exists())
         _, cmd = kr.router_command(exe, str(dsn), ses, report, kr.project_rules(str(board)), ["--threads", str(threads)])
-        run = subprocess.run(cmd, capture_output=True, text=True)
-        if run.returncode not in (0, 2):
-            raise RuntimeError(f"{board.stem} {name} {threads}: exit {run.returncode}: {run.stderr[-500:]}")
+        done = Path(f"{stem}.done")  # a second call continues a stopped series
+        if not done.exists():
+            run = subprocess.run(cmd, capture_output=True, text=True)
+            if run.returncode not in (0, 2):
+                raise RuntimeError(f"{board.stem} {name} {threads}: exit {run.returncode}: {run.stderr[-500:]}")
+            done.touch()
         print(board.stem, name, threads, "done", flush=True)
         return board.stem, f"{name}-{threads}", {**facts(ses, report), "dsn_sha256": sha(dsn)}
 
@@ -84,6 +95,8 @@ def counters(phases):
     out = {}
     for name in (*RETRY, "all"):
         rows = [p for p in phases if p["phase"] == name or (name == "all" and p["phase"] in RETRY)]
+        if not rows and name in ("conflict repair", "shove"):
+            continue  # these two phases need an option
         hist = [(int(k), n) for p in rows for k, n in (p["connection_attempts"] or {}).items()]
         rep = [p.get("repeats") or {} for p in rows]
         c = {"attempts": sum(k * n for k, n in hist), "repeat_attempts": sum((k - 1) * n for k, n in hist),

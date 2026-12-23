@@ -1,5 +1,8 @@
 # Item 148. Phase memory and connection attempts on Windows
 
+These results use an old base (`main` at `f2ce6a21`) and were not repeated.
+The [sweep of 23 December](../2026-12-23_item148-memory-retries/README.md) has the results on the new base.
+
 On 21 December 2026, all 29 default sessions matched the [reference hashes](../2026-12-19_item94-escape-lanes/results.json).
 The routed counts, via counts and expansions matched `pc/0034` and `krt-boards/0027`.
 KiCad 10.0.9 counted 2,805 of 2,835 connections on the demos and 3,940 of 4,688 on KRT.
