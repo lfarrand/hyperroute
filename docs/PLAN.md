@@ -11758,7 +11758,7 @@ Sever an annulus, shift drill registration and mislabel an island while leaving 
 
 **Status:** in progress
 
-**23 December 2026.** [PR #327](https://github.com/lfarrand/hyperroute/pull/327) is open as a draft on the new base (`main` at `55e43188`).
+**23 December 2026.** [PR #327](https://github.com/lfarrand/hyperroute/pull/327) is open as a draft on the new base (`main` at `8e971e1e`).
 The fields are in the records `pc/0037`, `krt-boards/0030`, `synthetic-tiled-video/0001` (4x) and `synthetic-tiled-video/0002` (16x).
 The [sweep](../bench/sweeps/2026-12-23_item148-memory-retries/README.md) has the results.
 

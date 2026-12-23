@@ -111,8 +111,13 @@ expansions and attempts for both boards.
 ## Overhead
 
 An A/B run cannot show a difference of 0.1%, because the times of one board change by more than that.
-[overhead.py](overhead.py) measures the time of the added work and multiplies it by the counts of each board.
-It also runs `ab_bench.py` with both routers and requires equal sessions, counts and expansions.
+Thus [overhead.py](overhead.py) does two checks:
+
+1. It measures the time of the added work and multiplies it by the counts of each board.
+   The sum of the 29 boards decides the 0.1% limit. The script also gives the share of each board.
+2. It alternates the router of `main` and the router of the branch. A board below 10 s has 8 to 200 pairs, a longer board has one pair,
+   and a board above 100 s has only one run of the branch. All sessions, counts and expansions must agree. The test fails if the 99%
+   interval of the median difference shows a loss that the added work does not explain (1% of the base time plus two times the calculated time).
 
 First estimate, with the PC in use:
 
@@ -126,18 +131,16 @@ The added time is 14 ms in 761 s of router time (0.0018%). But a phase close has
 have run times below 0.31 s. The estimate for them is above 0.1%: `ecc83-pp`, `cap_chain`, `esp_prog`, `qfn_csi_underpad_diff`,
 `qfn_diffpair_escape`, `qfn_interior_pads`, `qfn_underpad_coupling` and `sonde_u`. The largest value is 1.8%
 (0.25 ms of 14 ms) on `qfn_diffpair_escape`. The plan does not say if the limit applies to each board or to the total.
-The script gives both results.
 
-Run this command in an exclusive PC slot. `BASE` is a build of `main` and `NEW` is a build of the branch:
+Run this command on a free PC. `BASE` is a build of `main`, `NEW` is a build of the branch and `DSN` is an output folder of `tools/bench.py`:
 
 ```sh
 python3 bench/sweeps/2026-12-23_item148-memory-retries/overhead.py --base BASE/hyperroute --new NEW/hyperroute \
-    --tests NEW/tests/kr_tests --out DIR --demos --boards bench/corpus/krt
+    --tests NEW/tests/kr_tests --dsn DSN --out DIR
 ```
 
-It makes one warm-up run and three measured runs of each router on 29 boards. One pass of the 29 boards used between
-490 s and 761 s with the PC in use, so eight passes need approximately 65 to 100 minutes.
-A test of the script on `complex_hierarchy` with `--screen --rounds 1` passed. It gives no verdict.
+The return code is 0 for a pass, 1 for a fail, 2 for an error and 3 if other programs used the CPU.
+From the run times above, the test needs approximately 20 to 27 minutes.
 
 ## Method
 
@@ -150,3 +153,6 @@ The 2-hour limit of the shell stopped the first run of `video-4x`, so that board
 [collect.py](collect.py) then ran the router of `main` and the router of the branch on the same DSN files at 1 and 4 threads.
 It compares the session bytes, routed counts, vias, searches and the expansions of each phase.
 The histograms are equal at 1, 4 and 16 threads.
+
+After these runs, the branch merged `main` at `8e971e1e`. That merge changes the board audits and the KiCad reader, and not the routing code.
+The records and the 116 runs were not repeated. The overhead test compares the sessions of the two new builds again.
