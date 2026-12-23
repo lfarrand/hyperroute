@@ -13790,7 +13790,8 @@ Item 171 checks the sequences of preview, cancel and Undo. It does not show the 
 **Status:** done 2026-12-22
 
 **Result.** `tools/review_record.py` ([PR #410](https://github.com/lfarrand/hyperroute/pull/410)) writes one JSON file and one HTML page for a routed board.
-@@RESULT@@
+The tool made a record for each of the 29 boards. Two complete runs gave the same bytes, and each record agrees with the schema.
+KiCad counted 6,745 of 7,523 connections and 0 new DRC violations. The audits gave 29,159 findings.
 The harness now writes `NAME.run.json` with the options and the file hashes. It also seeds the UUIDs that KiCad
 makes in the strip step and in the session import. Before this change, two strips of one board gave different
 bytes on 15 of the 29 boards. A sixteenth board, `cap_chain`, has footprints that share a UUID and changed at times.

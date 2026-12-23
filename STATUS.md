@@ -7,7 +7,9 @@ Of the remaining 144, 22 are in progress, 122 are open and none are blocked.
 **22 December 2026.** Item 277 is `done 2026-12-22`. [PR #410](https://github.com/lfarrand/hyperroute/pull/410) adds `tools/review_record.py`.
 It writes one JSON file and one HTML page for a routed board: hashes, version, options, rules, the result for each net,
 the DRC difference and the findings of each audit. The reviewer's fields are empty, and only a person completes them.
-@@RESULT@@
+The tool made a record for each of the 29 boards. Two complete runs gave the same bytes, and each record agrees with the schema.
+KiCad counted 6,745 of 7,523 connections and 0 new DRC violations. The audits gave 29,159 findings.
+The [record of the 29 boards](bench/sweeps/2026-12-22_item277-review-record/README.md) gives the figures.
 
 **22 December 2026.** The [Copperweft source review](docs/research/copperweft-2026-12-22/NOTES.md) adds items 318 to 320.
 They cover a copper bridge between two pins without a net, paths between grid rows and the identity of copper after a reload.
