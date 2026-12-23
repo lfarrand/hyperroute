@@ -329,4 +329,8 @@ if(Python3_Interpreter_FOUND)
   # Plan item 270: release package manifest and lost-intent refusal.
   add_test(NAME python_release_manifest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_release_manifest.py)
   set_tests_properties(python_release_manifest PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 127: filed continuous-geometry pad-access ledger checks.
+  add_test(NAME python_pad_access_ledger COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_pad_access_ledger.py)
+  # Offline unit tests for the tscircuit autorouter bridge.
+  add_test(NAME python_tscircuit_bridge COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tscircuit_bridge.py)
 endif()
