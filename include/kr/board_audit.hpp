@@ -584,6 +584,7 @@ struct BoardVerdictInput {
     bool strict_escalation_exit = false;  // applies only after the native check passed
     FabRuleCheck rule_checks{};
     std::vector<std::string> checks_not_run;
+    int fab_limits_failed = 0;   // Findings against the limits of the selected fabrication profile.
     int insulation_failed = 0;   // Domain pairs with a failed requirement.
     int insulation_unknown = 0;  // Domain pairs without a result.
 };

@@ -774,6 +774,28 @@ If a list is not confirmed, the audit does not give a clean pass. It reports `vi
 The JSON report gives the status in `profile.via_protection`, and the HTML report shows "Not confirmed".
 Plan item 263 adds dated sources for these lists.
 
+### Board copper against the fabrication profile
+
+The board audit compares the copper of a `.kicad_pcb` file with the fabrication profile:
+
+- `below_min_track_width`: the width of each track segment and each track arc.
+- `copper_spacing_violation`: the gap between tracks, arcs, vias, pads and filled zones of different nets.
+- `below_min_via_annular_ring`: half of the difference between the via diameter and the drill diameter.
+- `copper_to_board_edge`: the distance from copper to each `Edge.Cuts` curve, with the limit for a routed edge.
+
+The project rules do not change these limits. With `--fab-profile`, one finding gives the verdict `drc-failed` and exit code 3.
+Without `--fab-profile`, the profile for the copper layer count is only a reference. The report lists the findings, but the verdict does not change.
+
+| Profile | Via ring | Copper to a routed edge | Copper to a V-cut edge | Source |
+|---|---|---|---|---|
+| `jlcpcb_*` and `2026-standard-*` | 0.05 mm | 0.2 mm | 0.4 mm | [JLCPCB capability page](https://jlcpcb.com/capabilities/pcb-capabilities) without a date, read on 23 December 2026. The via diameter must be 0.1 mm more than the hole. |
+| `oshpark_2l` | 0.127 mm | 0.381 mm | No value | [OSH Park 2-layer page](https://docs.oshpark.com/services/two-layer/) without a date, read on 23 December 2026 |
+| `oshpark_4l` | 0.1016 mm | 0.381 mm | No value | [OSH Park 4-layer page](https://docs.oshpark.com/services/four-layer/) without a date, read on 23 December 2026 |
+
+The JSON report lists each limit that the audit did not check in `limits_not_checked`, with the reason.
+If `partial` is true, the audit checked the other objects. If it is false, the verdict also names the limit in `checks_not_run`.
+A board file does not identify V-cut edges, so the audit always lists the V-cut limit. The Gerber audit does not check the via ring and the edge distances.
+
 All the lists are references. Confirm the via process with the supplier before you order.
 
 ### Know the limits of the fabrication profiles
@@ -808,7 +830,7 @@ These values are **not confirmed**:
 - For a 1-layer board, the page gives the track limit in this table, but it gives no ring limit. It also gives a minimum drill of 0.3 mm, which the profiles do not have.
 - `oshpark_2l` and `oshpark_4l` have OSH Park values only for track, spacing, via drill and via pad. The other limits are not OSH Park values.
 
-The profiles do not change with copper weight, mask color or board thickness. The board audit reports the track and spacing limits, but it does not check them.
+The profiles do not change with copper weight, mask color or board thickness. The board audit [compares the copper](#board-copper-against-the-fabrication-profile) with the track and spacing limits.
 
 ### Check manual copper and remove copper in a box
 
@@ -2216,9 +2238,12 @@ or `status` field is an explanation and has no row.
 | `referee.eco_invalid` | The ECO file does not agree with the reference board. | Component and pad names, old nets, duplicate entries and net balance. | Make the ECO file again from the reference board. |
 | `referee.zone_semantic_drift` | A copper zone changed. | Layers, priority, pad connection, settings, outline and filled copper. The `kind` field gives the specific change. | Find the `kind` in this table and restore that property. |
 | `below_min_pth_annular_ring` | A component plated through-hole annular ring is below the fabrication profile limit. | Radial copper width around the finished drill against the profile minimum. | Enlarge the pad diameter or reduce the finished drill diameter. |
+| `below_min_track_width` | A track segment or a track arc is narrower than the fabrication profile limit. | Width of each segment and arc in the board file against the profile minimum. The check does not measure copper in zones, teardrops or pad necks. | Make the track wider, or select a profile that permits the width. |
+| `below_min_via_annular_ring` | The copper ring of a via is below the fabrication profile limit. | Half of the difference between the via diameter and the drill diameter, against the profile minimum. | Enlarge the via or decrease its drill diameter. |
+| `copper_to_board_edge` | Copper is too close to the edge of the board or of a cut-out. | Distance from tracks, arcs, vias, pads and filled zones to the `Edge.Cuts` curves, against the limit for a routed edge. Castellated pads are not compared. | Move the copper away from the edge. Then refill the zones. |
 | `below_min_via_drill` | A via finished drill diameter is below the fabrication profile hard minimum. | Finished via drill diameter against the profile hard minimum. | Increase the via drill diameter or select a tighter fabrication capability profile. |
 | `below_min_via_pad` | A via copper pad diameter is below the fabrication profile hard minimum. | Outer via pad diameter against the profile hard minimum. | Increase the via pad diameter or select a tighter fabrication capability profile. |
-| `copper_spacing_violation` | Two different-net copper features are closer than the fabrication profile minimum spacing. | Edge-to-edge gap between dark copper features against the profile minimum spacing. | Increase the trace or pour clearance between the two nets. |
+| `copper_spacing_violation` | Two different-net copper features are closer than the fabrication profile minimum spacing. | Edge-to-edge gap between dark copper features of a Gerber package, or between tracks, arcs, vias, pads and filled zones of a board file, against the profile minimum spacing. | Increase the trace or pour clearance between the two nets. |
 | `filled_capped_via_required` | A via sits inside a soldered SMD pad or overlaps a paste aperture and needs an epoxy-filled and capped process. | Overlap between the via hole or pad and soldered SMD pads or paste apertures. | Tent and move the via outside the SMD pad and paste aperture, or order a filled and capped via process. |
 | `via_in_pad_not_permitted` | A via in a soldered pad is not filled and capped, or the profile does not offer such a via. | Overlap of the via and a soldered pad, the IPC-4761 type of the via and the types that the profile offers. | Move the via out of the pad. Alternatively, set the via to filled and capped and select a profile that offers type VII. |
 | `via_protection_not_confirmed` | No dated source confirms that the supplier offers the protection type of these vias. | IPC-4761 type of each via against a profile list that is not confirmed. | Ask the supplier if it offers the type, or select a profile with a confirmed list. |

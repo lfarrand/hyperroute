@@ -73,6 +73,7 @@ add_library(kr_core STATIC
   src/commutation_loop.cpp
   src/board_audit.cpp
   src/fab_profile_audit.cpp
+  src/fab_board_limits.cpp
   src/finding_witness.cpp
   src/copperhead_parity.cpp
   src/net_bounds.cpp

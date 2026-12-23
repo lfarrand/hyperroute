@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include "board_shapes.hpp"
 #include "kr/board_audit.hpp"
 #include "kr/bus_guidance.hpp"
 #include "kr/thermal_dc.hpp"
@@ -5340,7 +5341,8 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
     const bool escalated = input.used_fab_floor_escalation || !out.rule_checks.escalated_nets.empty();
     const bool unchecked = out.rule_checks.pending() || (escalated && !out.rule_checks.original_kicad_violations);
 
-    if (input.drc_violations > 0 || out.rule_checks.failed() || input.insulation_failed > 0) {
+    if (input.drc_violations > 0 || out.rule_checks.failed() || input.insulation_failed > 0 ||
+        input.fab_limits_failed > 0) {
         out.verdict = BoardVerdict::DrcFailed;
         out.exit_code = 2;
         out.exit_code_policy = "drc-failed always exits 2";
@@ -5348,7 +5350,7 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
             out.summary = "Fabrication rule check failed";
             out.reasons.push_back("see rule_checks for original and disclosed findings");
         } else if (input.drc_violations <= 0) {
-            out.summary = "Insulation check failed";
+            out.summary = input.insulation_failed > 0 ? "Insulation check failed" : "Fabrication profile check failed";
         } else {
             out.summary = "DRC failed with " + std::to_string(input.drc_violations) + " violation(s)";
             out.reasons.push_back("drc_violations=" + std::to_string(input.drc_violations));
@@ -5396,6 +5398,8 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
                       "/" + std::to_string(input.total_connections) + " connections)";
     }
 
+    if (input.fab_limits_failed > 0)
+        out.reasons.push_back("fab_limits_failed=" + std::to_string(input.fab_limits_failed));
     if (input.insulation_failed > 0)
         out.reasons.push_back("insulation_failed=" + std::to_string(input.insulation_failed));
     if (input.insulation_unknown > 0)
@@ -5633,6 +5637,18 @@ std::vector<OutlineLoop> outline_loops(const std::vector<OutlineEdge>& edges, in
 }
 
 }  // namespace
+
+std::vector<detail::BoardEdge> detail::board_edges(const KiCadPcb& pcb, int& skipped) {
+    std::vector<OutlineEdge> edges;
+    collect_outline(pcb.root, {}, 0, edges, skipped);
+    for (const auto& fp : pcb.footprints) {
+        if (!fp.top_level_index || fp.top_level_index >= pcb.root.size()) continue;
+        collect_outline(pcb.root.items[fp.top_level_index], fp.position_um, fp.rotation_deg, edges, skipped);
+    }
+    std::vector<BoardEdge> out;
+    for (const auto& e : edges) out.push_back({e.a, e.b, e.mid});
+    return out;
+}
 
 PlacementAudit audit_placement_intent(const KiCadPcb& pcb, const PlacementIntent& intent) {
     PlacementAudit result;

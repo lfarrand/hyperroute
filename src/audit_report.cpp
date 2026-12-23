@@ -16,6 +16,7 @@
 #include <tuple>
 #include <utility>
 
+#include "board_shapes.hpp"
 #include "kr/cli.hpp"
 #include "kr/dru_rules.hpp"
 #include "kr/geometry.hpp"
@@ -124,12 +125,7 @@ Vec2 kicad_rotate_um(Vec2 p, double deg) {
 // Exact pad copper geometry (circle, oval, rect, roundrect, trapezoid, custom)
 // ---------------------------------------------------------------------------
 
-struct ExactPadGeom {
-    const KiCadPad* pad = nullptr;
-    std::vector<Shape> shapes;
-    Box bbox;
-    bool unverified = false;
-};
+using detail::ExactPadGeom;
 
 double read_prim_stroke_width_um(const KiCadSExpr& node) {
     if (const auto* st = node.find("stroke")) {
@@ -1355,6 +1351,10 @@ const char* verdict_badge_class(BoardVerdict v) {
 
 }  // namespace
 
+std::map<const KiCadPad*, ExactPadGeom> detail::exact_pad_geometry(const KiCadPcb& pcb) {
+    return build_exact_pad_geom_map(pcb);
+}
+
 // ---------------------------------------------------------------------------
 // Public API: Connectivity Partitions, Exit Codes, Grading & Unified Pipeline
 // ---------------------------------------------------------------------------
@@ -1695,6 +1695,12 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
     if (std::string_view(res.board_audit.inside_corners.status()) == "not_run") {
         vi.checks_not_run.push_back("inside_corners");
     }
+    const int fab_failures = res.board_audit.fab_profile.board_limit_failures();
+    // Without a selected profile the limits are only a reference, so they do not change the verdict.
+    if (opt.board_audit.fab_profile) vi.fab_limits_failed = fab_failures;
+    for (const auto& gap : res.board_audit.fab_profile.limits_not_checked) {
+        if (!gap.partial) vi.checks_not_run.push_back("fab_profile." + gap.limit);
+    }
     res.verdict = classify_board_verdict(vi);
     // Align unified audit exit codes with HyperRoute's non-overlapping CLI contract:
     // 0 = clean, 2 = incomplete (outputs written), 3 = drc-failed (outputs written),
@@ -1704,6 +1710,9 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
         "0=complete-clean (or non-strict escalated), 2=incomplete (outputs written), "
         "3=drc-failed (outputs written); 1 reserved for hard error (nothing written)";
 
+    if (!opt.board_audit.fab_profile && fab_failures > 0) {
+        res.verdict.reasons.push_back("fab_reference_limit_findings=" + std::to_string(fab_failures));
+    }
     if (res.unverified_pad_shapes) {
         res.verdict.reasons.push_back("unverified_pad_shapes=true");
     }
@@ -3154,6 +3163,16 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << (i ? ", " : "") << via_protection_type_name(fp_aud.profile.via_protection_types[i]);
     o << " &middot; " << (fp_aud.profile.via_protection_confirmed ? "Source: " : "<strong>Not confirmed</strong>: ")
       << html_escape(fp_aud.profile.via_protection_source) << "</p>\n";
+    if (!fp_aud.limits_not_checked.empty()) {
+        o << "<h3>Limits Not Checked</h3>\n"
+          << "<table><thead><tr><th>Limit</th><th>Extent</th><th>Objects</th><th>Reason</th></tr></thead><tbody>\n";
+        for (const auto& g : fp_aud.limits_not_checked) {
+            o << "<tr><td><code>" << html_escape(g.limit) << "</code></td><td>"
+              << (g.partial ? "Partly checked" : "Not checked") << "</td><td class=\"num\">"
+              << (g.count > 0 ? std::to_string(g.count) : "-") << "</td><td>" << html_escape(g.reason) << "</td></tr>\n";
+        }
+        o << "</tbody></table>\n";
+    }
     if (!fp_aud.hard_limit_findings.empty()) {
         o << "<h3>Hard Capability Limits</h3>\n"
           << "<table><thead><tr><th>Code</th><th>Layer</th><th>Subject</th><th>Other</th>"
@@ -3202,7 +3221,7 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
     }
     if (fp_aud.hard_limit_findings.empty() && fp_aud.surcharge_findings.empty() &&
         fp_aud.via_protection_findings.empty()) {
-        o << "<p class=\"empty\">No hole-class hard limits or process surcharges triggered for this profile.</p>\n";
+        o << "<p class=\"empty\">No hard limits or process surcharges triggered for the checks that this audit made.</p>\n";
     }
     o << "</div>\n";
 

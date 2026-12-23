@@ -1,0 +1,469 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+// Plan item 329: compare the copper of a board file with the fabrication profile.
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <filesystem>
+#include <fstream>
+#include <limits>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "kr/audit_report.hpp"
+#include "kr/cli.hpp"
+#include "kr/fab_profile_audit.hpp"
+#include "kr/gerber_reader.hpp"
+#include "kr/kicad_pcb.hpp"
+
+using Catch::Approx;
+using Catch::Matchers::ContainsSubstring;
+using namespace kr;
+
+namespace {
+
+const std::string kEdge = R"((gr_rect (start 0 0) (end 20 20) (stroke (width 0.05) (type solid)) (fill none) (layer "Edge.Cuts")))";
+
+std::string board_text(const std::string& items, const std::string& edge = kEdge) {
+    return R"((kicad_pcb (version 20241229) (generator "test") (general (thickness 1.6))
+ (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user) (1 "F.Mask" user) (3 "B.Mask" user))
+ (setup (pad_to_mask_clearance 0))
+ (net 0 "") (net 1 "A") (net 2 "B")
+)" + edge + "\n" + items + ")\n";
+}
+
+std::string track(double x0, double y0, double x1, double y1, double width, int net, const std::string& layer = "F.Cu") {
+    std::ostringstream o;
+    o << "(segment (start " << x0 << ' ' << y0 << ") (end " << x1 << ' ' << y1 << ") (width " << width
+      << ") (layer \"" << layer << "\") (net " << net << "))\n";
+    return o.str();
+}
+
+std::string via(double x, double y, double size, double drill, int net, const std::string& extra = "") {
+    std::ostringstream o;
+    o.precision(12);
+    o << "(via (at " << x << ' ' << y << ") (size " << size << ") (drill " << drill
+      << ") (layers \"F.Cu\" \"B.Cu\") " << extra << " (net " << net << "))\n";
+    return o.str();
+}
+
+// An arc of net `net` about (cx, cy), from angle a0 to a1 in degrees.
+std::string arc(double cx, double cy, double r, double a0, double a1, double width, int net) {
+    std::ostringstream o;
+    o.precision(12);
+    const auto pt = [&](const char* name, double deg) {
+        const double t = deg * std::acos(-1.0) / 180.0;
+        o << '(' << name << ' ' << cx + r * std::cos(t) << ' ' << cy + r * std::sin(t) << ") ";
+    };
+    o << "(arc ";
+    pt("start", a0);
+    pt("mid", 0.5 * (a0 + a1));
+    pt("end", a1);
+    o << "(width " << width << ") (layer \"F.Cu\") (net " << net << "))\n";
+    return o.str();
+}
+
+std::string footprint(const std::string& ref, double x, double y, const std::string& body) {
+    std::ostringstream o;
+    o << "(footprint \"t:" << ref << "\" (layer \"F.Cu\") (at " << x << ' ' << y << ") (property \"Reference\" \"" << ref
+      << "\" (at 0 0) (layer \"F.SilkS\")) " << body << ")\n";
+    return o.str();
+}
+
+std::string smd(const std::string& number, const std::string& shape, double x, double y, double w, double h, int net,
+                const std::string& extra = "") {
+    std::ostringstream o;
+    o << "(pad \"" << number << "\" smd " << shape << " (at " << x << ' ' << y << ") (size " << w << ' ' << h
+      << ") (layers \"F.Cu\") " << extra;
+    if (net) o << " (net " << net << " \"" << (net == 1 ? "A" : "B") << "\")";
+    o << ")";
+    return o.str();
+}
+
+// A filled square zone from (x0, y0) to (x1, y1).
+std::string zone(double x0, double y0, double x1, double y1, int net, bool filled = true) {
+    std::ostringstream pts, o;
+    pts << "(pts (xy " << x0 << ' ' << y0 << ") (xy " << x1 << ' ' << y0 << ") (xy " << x1 << ' ' << y1 << ") (xy " << x0
+        << ' ' << y1 << "))";
+    o << "(zone (net " << net << ") (net_name \"" << (net == 0 ? "" : net == 1 ? "A" : "B")
+      << "\") (layer \"F.Cu\") (hatch edge 0.5) (connect_pads (clearance 0)) (min_thickness 0.1) (fill yes) (polygon "
+      << pts.str() << ")";
+    if (filled) o << " (filled_polygon (layer \"F.Cu\") " << pts.str() << ")";
+    o << ")\n";
+    return o.str();
+}
+
+FabCapabilityProfile jlc_profile() {
+    // The gaps in the tests are for a limit of 127 um.
+    FabCapabilityProfile p = *lookup_fab_capability_profile("jlcpcb_2l_standard");
+    p.min_track_width_um = 127.0;
+    p.min_copper_spacing_um = 127.0;
+    return p;
+}
+
+FabProfileAuditReport audit(const std::string& items, const FabCapabilityProfile& profile = jlc_profile(),
+                            const std::string& edge = kEdge) {
+    return audit_board_fab_profile(read_kicad_pcb(board_text(items, edge)), profile);
+}
+
+std::vector<FabLimitFinding> findings(const FabProfileAuditReport& report, const std::string& code) {
+    std::vector<FabLimitFinding> out;
+    for (const auto& f : report.hard_limit_findings)
+        if (f.code == code) out.push_back(f);
+    return out;
+}
+
+const FabLimitGap* gap(const FabProfileAuditReport& report, const std::string& limit, const std::string& reason) {
+    for (const auto& g : report.limits_not_checked)
+        if (g.limit == limit && g.reason.find(reason) != std::string::npos) return &g;
+    return nullptr;
+}
+
+const std::vector<std::string> kCodes = {"below_min_track_width", "copper_spacing_violation", "below_min_via_annular_ring",
+                                         "copper_to_board_edge"};
+
+struct CliRun {
+    int rc = 0;
+    std::string out, err, json, html;
+    int count(const std::string& code) const {
+        int n = 0;
+        const std::string key = "\"code\":\"" + code + "\"";
+        for (std::size_t at = json.find(key); at != std::string::npos; at = json.find(key, at + 1)) ++n;
+        return n;
+    }
+};
+
+const std::string kLooseProject =
+    R"({"board":{"design_settings":{"rules":{"min_track_width":0.01,"min_clearance":0.01,"min_via_annular_width":0.0,
+"min_via_diameter":0.1,"min_through_hole_diameter":0.1,"min_copper_edge_clearance":0.0,"min_hole_clearance":0.0,
+"min_hole_to_hole":0.0}},"meta":{"version":3}},"net_settings":{"classes":[{"name":"Default","clearance":0.01,
+"track_width":0.05,"via_diameter":0.45,"via_drill":0.4}]}})";
+// The rules agree with the limits of the profile.
+const std::string kProfileProject =
+    R"({"board":{"design_settings":{"rules":{"min_track_width":0.1,"min_clearance":0.1,"min_via_annular_width":0.05,
+"min_via_diameter":0.45,"min_through_hole_diameter":0.3,"min_copper_edge_clearance":0.2,"min_hole_clearance":0.0,
+"min_hole_to_hole":0.0}},"meta":{"version":3}},"net_settings":{"classes":[{"name":"Default","clearance":0.1,
+"track_width":0.1,"via_diameter":0.45,"via_drill":0.3}]}})";
+
+CliRun run_audit(const std::string& items, const std::string& project,
+                 const std::vector<std::string>& args = {"--fab-profile", "jlcpcb_2l_standard"}) {
+    const auto dir = std::filesystem::temp_directory_path() / "kr_item329_board_limits";
+    std::filesystem::create_directories(dir);
+    const auto pcb = dir / "limits.kicad_pcb", json = dir / "limits.json", html = dir / "limits.html";
+    std::ofstream(pcb, std::ios::binary) << board_text(items);
+    if (!project.empty()) std::ofstream(dir / "limits.kicad_pro", std::ios::binary) << project;
+    std::vector<std::string> all = {"--pcb-in", pcb.string(), "--audit-board", "--audit-json", json.string(),
+                                    "--report-html", html.string()};
+    all.insert(all.end(), args.begin(), args.end());
+    std::ostringstream out, err;
+    CliRun run;
+    run.rc = run_cli(all, out, err);
+    run.out = out.str();
+    run.err = err.str();
+    for (const auto& [path, text] : {std::pair{json, &run.json}, std::pair{html, &run.html}}) {
+        std::ifstream in(path, std::ios::binary);
+        text->assign(std::istreambuf_iterator<char>(in), {});
+    }
+    std::filesystem::remove_all(dir);
+    return run;
+}
+
+// One defect of each type: width 0.05 mm, gap 0.05 mm, via ring 0.025 mm, 0.1 mm to the edge.
+std::string defect_board() {
+    return track(5, 5, 9, 5, 0.05, 1) + track(5, 5.15, 9, 5.15, 0.15, 2) + track(2, 0.175, 9, 0.175, 0.15, 2) +
+           via(5, 15, 0.45, 0.40, 1);
+}
+
+}  // namespace
+
+TEST_CASE("fab_board_limits: a board below four profile limits is not clean", "[fab_board_limits]") {
+    const std::string project = GENERATE(std::string(), kProfileProject, kLooseProject);
+    CAPTURE(project);
+    const auto run = run_audit(defect_board(), project);
+    CAPTURE(run.out, run.err);
+    CHECK(run.rc == kExitDrcFailed);
+    CHECK_THAT(run.out, ContainsSubstring("verdict=drc-failed") && ContainsSubstring("fab_limits=4 (1 not checked)"));
+    for (const auto& code : kCodes) CHECK(run.count(code) == 1);
+    CHECK_THAT(run.json, ContainsSubstring("\"hard_limit_count\":4") && ContainsSubstring("fab_limits_failed=4") &&
+                             ContainsSubstring("\"all_limits_checked\":false") &&
+                             ContainsSubstring("fab_profile.min_copper_to_vcut_edge"));
+    for (const auto& code : kCodes) CHECK_THAT(run.html, ContainsSubstring(code));
+}
+
+TEST_CASE("fab_board_limits: each limit has a pass side and a fail side", "[fab_board_limits]") {
+    struct Side {
+        std::string code, items;
+        double measured;  // 0: no finding
+    };
+    const auto side = GENERATE(
+        Side{"below_min_track_width", track(5, 5, 9, 5, 0.0999, 1), 99.9},
+        Side{"below_min_track_width", track(5, 5, 9, 5, 0.1, 1), 0},
+        Side{"copper_spacing_violation", track(5, 5, 9, 5, 0.15, 1) + track(5, 5.2499, 9, 5.2499, 0.15, 2), 99.9},
+        Side{"copper_spacing_violation", track(5, 5, 9, 5, 0.15, 1) + track(5, 5.25, 9, 5.25, 0.15, 2), 0},
+        Side{"below_min_via_annular_ring", via(5, 15, 0.4998, 0.40, 1), 49.9},
+        Side{"below_min_via_annular_ring", via(5, 15, 0.5, 0.40, 1), 0},
+        Side{"copper_to_board_edge", track(2, 0.2749, 9, 0.2749, 0.15, 2), 199.9},
+        Side{"copper_to_board_edge", track(2, 0.275, 9, 0.275, 0.15, 2), 0});
+    const std::string project = GENERATE(std::string(), kProfileProject, kLooseProject);
+    CAPTURE(side.code, side.items, project);
+    const auto run = run_audit(side.items, project);
+    CAPTURE(run.out);
+    for (const auto& code : kCodes) CHECK(run.count(code) == (code == side.code && side.measured > 0 ? 1 : 0));
+    if (side.measured > 0) {
+        CHECK(run.rc == kExitDrcFailed);
+        const auto report = audit(side.items, *lookup_fab_capability_profile("jlcpcb_2l_standard"));
+        REQUIRE(report.hard_limit_findings.size() == 1);
+        CHECK(report.hard_limit_findings[0].measured_um == Approx(side.measured).margin(1e-3));
+    } else {
+        CHECK(run.rc == kExitOk);
+        CHECK_THAT(run.out, ContainsSubstring("verdict=complete-clean") && ContainsSubstring("fab_limits=0 (1 not checked)"));
+    }
+}
+
+TEST_CASE("fab_board_limits: the default profile is only a reference", "[fab_board_limits]") {
+    const auto run = run_audit(track(5, 5, 9, 5, 0.05, 1), "", {});
+    CHECK(run.rc == kExitOk);
+    CHECK_THAT(run.out, ContainsSubstring("fab_limits=1 (1 not checked)"));
+    CHECK_THAT(run.json, ContainsSubstring("fab_reference_limit_findings=1"));
+}
+
+TEST_CASE("fab_board_limits: spacing uses the exact copper shapes", "[fab_board_limits]") {
+    struct Pair {
+        const char* name;
+        std::string items;
+        double gap;  // um; negative: no finding
+    };
+    const double diagonal = std::sqrt(0.5);
+    const auto pair = GENERATE_COPY(
+        Pair{"track and arc", track(4, 8.1, 12, 8.1, 0.2, 2) + arc(8, 10, 1.6, 180, 360, 0.2, 1), 100},
+        Pair{"arc and via", arc(8, 10, 2, 0, 90, 0.2, 1) + via(8 + 2.4 * diagonal, 10 + 2.4 * diagonal, 0.5, 0.2, 2), 50},
+        Pair{"two arcs", arc(6, 10, 2, -60, 60, 0.2, 1) + arc(10.25, 10, 2, 120, 240, 0.2, 2), 50},
+        Pair{"arc and square pad", arc(8, 10, 2, 0, 90, 0.2, 1) + footprint("U1", 8, 12.65, smd("1", "rect", 0, 0, 1, 1, 2)), 50},
+        Pair{"square pad and arc end inside it",
+             arc(8, 10, 2, 0, 90, 0.2, 1) + footprint("U1", 8, 12, smd("1", "rect", 0, 0, 1, 1, 2)), 0},
+        // The corner of the bounding rectangle is 70.7 um from the track. The round corner is farther.
+        Pair{"track and the round corner of a pad",
+             footprint("U1", 5, 5, smd("1", "roundrect", 0, 0, 1, 1, 1, "(roundrect_rratio 0.25)")) +
+                 track(5.6 + 0.0707, 5.5 + 0.0707, 6.5, 6.4, 0.15, 2), -1},
+        Pair{"track and the square corner of a pad",
+             footprint("U1", 5, 5, smd("1", "rect", 0, 0, 1, 1, 1)) + track(5.65, 5.5, 5.65, 7, 0.2, 2), 50},
+        Pair{"track and zone", zone(2, 2, 6, 6, 1) + track(6.15, 3, 6.15, 5, 0.2, 2), 50},
+        Pair{"two zones", zone(2, 2, 6, 6, 1) + zone(6.05, 2, 9, 6, 2), 50},
+        Pair{"a zone in a zone of a different net", zone(2, 2, 12, 12, 1) + zone(6, 6, 8, 8, 2), 0},
+        Pair{"a via in a zone of a different net", zone(2, 2, 12, 12, 1) + via(7, 7, 0.6, 0.3, 2), 0},
+        Pair{"a via in a zone of its net", zone(2, 2, 12, 12, 1) + via(7, 7, 0.6, 0.3, 1), -1},
+        Pair{"two zones without a net", zone(2, 2, 6, 6, 0) + zone(6.05, 2, 9, 6, 0), 50},
+        Pair{"two tracks without a net", track(5, 5, 9, 5, 0.15, 0) + track(5, 5.2, 9, 5.2, 0.15, 0), 50},
+        Pair{"tracks on two layers", track(5, 5, 9, 5, 0.15, 1) + track(5, 5.2, 9, 5.2, 0.15, 2, "B.Cu"), -1},
+        Pair{"pads with one number", footprint("U1", 5, 5, smd("1", "rect", 0, 0, 1, 1, 0) + smd("1", "rect", 1.05, 0, 1, 1, 0)), -1},
+        Pair{"pads with two numbers", footprint("U1", 5, 5, smd("1", "rect", 0, 0, 1, 1, 0) + smd("2", "rect", 1.05, 0, 1, 1, 0)), 50});
+    CAPTURE(pair.name);
+    const auto report = audit(pair.items);
+    const auto found = findings(report, "copper_spacing_violation");
+    REQUIRE(found.size() == (pair.gap < 0 ? 0 : 1));
+    if (!found.empty()) CHECK(found[0].measured_um == Approx(pair.gap).margin(0.01));
+    CHECK(report.spacing_objects_checked == 2);
+}
+
+TEST_CASE("fab_board_limits: a finding names the objects and the middle of the gap", "[fab_board_limits]") {
+    const auto found = findings(audit(track(5, 5, 9, 5, 0.2, 1) + via(7, 5.45, 0.6, 0.3, 2)), "copper_spacing_violation");
+    REQUIRE(found.size() == 1);
+    CHECK(found[0].subject == "track:A");
+    CHECK(found[0].other == "via:B");
+    CHECK(found[0].layer == "F.Cu");
+    CHECK(found[0].x_um == Approx(7000));
+    CHECK(found[0].y_um == Approx(5125));
+}
+
+TEST_CASE("fab_board_limits: a net tie joins only the nets of its pads", "[fab_board_limits]") {
+    const std::string pads = smd("1", "rect", 0, 0, 1, 1, 1) + smd("2", "rect", 1, 0, 1, 1, 2);
+    const auto tie = audit(footprint("NT1", 5, 5, "(net_tie_pad_groups \"1, 2\") " + pads) + track(5, 5, 6, 5, 0.2, 2));
+    CHECK(findings(tie, "copper_spacing_violation").empty());
+    REQUIRE(gap(tie, "min_copper_spacing", "net tie"));
+    CHECK(gap(tie, "min_copper_spacing", "net tie")->count == 2);
+    CHECK(findings(audit(footprint("NT1", 5, 5, pads)), "copper_spacing_violation").size() == 1);
+    // A track without a net is not a part of the tie.
+    const auto other = audit(footprint("NT1", 5, 5, "(net_tie_pad_groups \"1, 2\") " + pads) + track(5, 5.7, 6, 5.7, 0.3, 0));
+    CHECK(findings(other, "copper_spacing_violation").size() == 2);
+}
+
+TEST_CASE("fab_board_limits: the edge check reads curves, footprint edges and castellated pads", "[fab_board_limits]") {
+    const std::string circle =
+        R"((gr_circle (center 10 10) (end 18 10) (stroke (width 0.05) (type solid)) (fill none) (layer "Edge.Cuts")))";
+    const auto near = findings(audit(via(17.6, 10, 0.6, 0.3, 1), jlc_profile(), circle), "copper_to_board_edge");
+    REQUIRE(near.size() == 1);
+    CHECK(near[0].measured_um == Approx(100).margin(0.01));
+    CHECK(near[0].other == "Edge.Cuts");
+    CHECK(findings(audit(via(17.49, 10, 0.6, 0.3, 1), jlc_profile(), circle), "copper_to_board_edge").empty());
+
+    const std::string slot =
+        footprint("H1", 10, 10, R"((fp_line (start -1 0) (end 1 0) (stroke (width 0.05) (type solid)) (layer "Edge.Cuts")))");
+    CHECK(findings(audit(slot + track(9, 10.2, 11, 10.2, 0.2, 1)), "copper_to_board_edge").size() == 1);
+
+    const std::string pad = footprint("J1", 0, 10, smd("1", "rect", 0, 0, 1, 1, 1, "(property pad_prop_castellated)"));
+    const auto castellated = audit(pad);
+    CHECK(findings(castellated, "copper_to_board_edge").empty());
+    CHECK(gap(castellated, "min_copper_to_routed_edge", "Castellated"));
+
+    const auto no_edge = audit(via(5, 5, 0.6, 0.3, 1), jlc_profile(), "");
+    REQUIRE(gap(no_edge, "min_copper_to_routed_edge", "no supported Edge.Cuts"));
+    CHECK_FALSE(gap(no_edge, "min_copper_to_routed_edge", "no supported Edge.Cuts")->partial);
+}
+
+TEST_CASE("fab_board_limits: a limit without a value is in the list of limits not checked", "[fab_board_limits]") {
+    FabCapabilityProfile empty;
+    CHECK_FALSE(empty.min_via_annular_ring_um);
+    CHECK_FALSE(empty.min_copper_to_routed_edge_um);
+    CHECK_FALSE(empty.min_copper_to_vcut_edge_um);
+    const auto report = audit(defect_board(), empty);
+    CHECK(report.board_limit_failures() == 0);
+    for (const char* limit : {"min_track_width", "min_copper_spacing", "min_via_annular_ring", "min_copper_to_routed_edge",
+                              "min_copper_to_vcut_edge"}) {
+        CAPTURE(limit);
+        REQUIRE(gap(report, limit, "gives no value"));
+        CHECK_FALSE(gap(report, limit, "gives no value")->partial);
+    }
+    const std::string json = format_fab_profile_audit_json(report);
+    CHECK_THAT(json, ContainsSubstring("\"min_via_annular_ring\":null"));
+
+    for (const char* id : {"jlcpcb_2l_standard", "jlcpcb_4l_standard", "jlcpcb_6l_standard", "jlcpcb_8l_hdi",
+                           "2026-standard-2layer", "2026-standard-multilayer"}) {
+        const auto p = *lookup_fab_capability_profile(id);
+        CAPTURE(id);
+        CHECK(p.min_via_annular_ring_um == 50.0);
+        CHECK(p.min_copper_to_routed_edge_um == 200.0);
+        CHECK(p.min_copper_to_vcut_edge_um == 400.0);
+    }
+    const auto osh2 = *lookup_fab_capability_profile("oshpark_2l"), osh4 = *lookup_fab_capability_profile("oshpark_4l");
+    CHECK(osh2.min_via_annular_ring_um == 127.0);
+    CHECK(osh4.min_via_annular_ring_um == 101.6);
+    CHECK(osh2.min_copper_to_routed_edge_um == 381.0);
+    CHECK(osh4.min_copper_to_routed_edge_um == 381.0);
+    CHECK_FALSE(osh2.min_copper_to_vcut_edge_um);
+    CHECK_FALSE(osh4.min_copper_to_vcut_edge_um);
+}
+
+TEST_CASE("fab_board_limits: copper that the audit does not check is in the report", "[fab_board_limits]") {
+    const std::string items =
+        zone(2, 2, 6, 6, 1) + zone(10, 2, 12, 6, 2, false) +
+        R"((gr_text "R1" (at 15 15) (layer "F.Cu") (effects (font (size 1 1) (thickness 0.15)))))" +
+        via(15, 5, 0.6, 0.3, 1, "(remove_unused_layers yes) (keep_end_layers yes)") +
+        footprint("U1", 15, 10, smd("1", "circle", 0, 0, 1, 1, 1, "(padstack (mode front_inner_back) (layer \"B.Cu\" (shape circle) (size 2 2)))"));
+    const auto report = audit(items);
+    CHECK(gap(report, "min_track_width", "zones and teardrops"));
+    for (const char* limit : {"min_copper_spacing", "min_copper_to_routed_edge"}) {
+        for (const char* reason : {"graphics and text", "without a saved fill", "different shape on each layer", "unused lands"}) {
+            CAPTURE(limit, reason);
+            const auto* g = gap(report, limit, reason);
+            REQUIRE(g);
+            CHECK(g->partial);
+            CHECK(g->count == 1);
+        }
+    }
+    CHECK_THAT(format_fab_profile_audit_json(report), ContainsSubstring(R"({"limit":"min_copper_spacing","partial":true,"count":1,)"));
+    UnifiedAuditOptions options;
+    options.board_audit.fab_profile = jlc_profile();
+    const auto result = run_unified_board_audit(read_kicad_pcb(board_text(items)), nullptr, options);
+    CHECK_THAT(render_unified_audit_html(result), ContainsSubstring("Limits Not Checked") &&
+                                                      ContainsSubstring("Copper graphics and text are not checked") &&
+                                                      ContainsSubstring("Partly checked"));
+    // A partial check is not a check that did not run.
+    CHECK(std::find(result.verdict.checks_not_run.begin(), result.verdict.checks_not_run.end(),
+                    "fab_profile.min_copper_spacing") == result.verdict.checks_not_run.end());
+}
+
+TEST_CASE("fab_board_limits: the order of the file does not change the report", "[fab_board_limits]") {
+    std::vector<std::string> items = {
+        track(5, 5, 9, 5, 0.05, 1), track(5, 5.1, 9, 5.1, 0.05, 2), track(5, 5.2, 9, 5.2, 0.1, 1),
+        via(5, 12, 0.45, 0.40, 1), via(5, 15, 0.6, 0.40, 1), via(5.65, 15, 0.6, 0.40, 2), zone(2, 14, 8, 16, 2),
+        arc(12, 12, 2, 0, 90, 0.1, 1), arc(12, 12, 2.15, 0, 90, 0.1, 2),
+        footprint("U1", 12, 5, smd("1", "rect", 0, 0, 1, 1, 1) + smd("2", "rect", 1.05, 0, 1, 1, 2))};
+    const auto text = [&] {
+        std::string all;
+        for (const auto& i : items) all += i;
+        return format_fab_profile_audit_json(audit(all));
+    };
+    const std::string first = text();
+    CHECK_THAT(first, ContainsSubstring("copper_spacing_violation"));
+    for (std::size_t n = 0; n < items.size(); ++n) {
+        std::rotate(items.begin(), items.begin() + 1, items.end());
+        CHECK(text() == first);
+    }
+    std::reverse(items.begin(), items.end());
+    CHECK(text() == first);
+}
+
+TEST_CASE("fab_board_limits: a Gerber export gives the same width and spacing result", "[fab_board_limits]") {
+    const double width = GENERATE(0.05, 0.15), space = GENERATE(0.05, 0.15);
+    CAPTURE(width, space);
+    // A track between two round pads, and a second track beside it.
+    const double y = 5 + 0.5 * width + space + 0.1;
+    const auto pad = [](const char* ref, double x) { return footprint(ref, x, 5, smd("1", "circle", 0, 0, 1, 1, 1)); };
+    const auto board = audit(pad("J1", 5) + pad("J2", 12) + track(5, 5, 12, 5, width, 1) + track(7, y, 10, y, 0.2, 2));
+
+    const auto num = [](double mm) { return std::to_string(std::llround(mm * 1e6)); };
+    GerberPackage pkg;
+    pkg.job_path = "manifest.json";
+    pkg.job_text = R"({"manifest_version": 1, "unit": "mm", "copper_layers": ["F.Cu", "B.Cu"], "files": [
+        {"path": "f.gtl", "role": "copper", "layer": "F.Cu", "copper_index": 0},
+        {"path": "b.gbl", "role": "copper", "layer": "B.Cu", "copper_index": 1},
+        {"path": "p.gm1", "role": "profile"}]})";
+    const std::string head = "%FSLAX46Y46*%\n%MOMM*%\n%TF.SameCoordinates,L329*%\n";
+    pkg.files["p.gm1"] = head + "%TF.FileFunction,Profile,NP*%\n%ADD10C,0.1*%\nD10*\nG01*\nX0Y0D02*\nX20000000Y0D01*\n"
+                                "X20000000Y20000000D01*\nX0Y20000000D01*\nX0Y0D01*\nM02*\n";
+    pkg.files["b.gbl"] = head + "%TF.FileFunction,Copper,L2,Bot*%\n%ADD10C,1.0*%\nM02*\n";
+    std::ostringstream f;
+    f << head << "%TF.FileFunction,Copper,L1,Top*%\n%TA.AperFunction,SMDPad,CuDef*%\n%ADD10C,1.0*%\n"
+      << "%TA.AperFunction,Conductor*%\n%ADD11C," << width << "*%\n%ADD12C,0.2*%\n%LPD*%\n%TO.N,A*%\nD10*\n"
+      << "X5000000Y5000000D03*\nX12000000Y5000000D03*\nD11*\nG01*\nX5000000Y5000000D02*\nX12000000Y5000000D01*\n"
+      << "%TO.N,B*%\nD12*\nX7000000Y" << num(y) << "D02*\nX10000000Y" << num(y) << "D01*\nM02*\n";
+    pkg.files["f.gtl"] = f.str();
+    const auto gerber = audit_gerber_fab_profile(read_gerber_package(pkg), jlc_profile());
+
+    CHECK(findings(board, "below_min_track_width").size() == (width < 0.127 ? 1 : 0));
+    REQUIRE(gerber.eroded_connectivity);
+    CHECK(gerber.eroded_connectivity->passed() == (width > 0.127));
+    const auto a = findings(board, "copper_spacing_violation"), b = findings(gerber, "copper_spacing_violation");
+    REQUIRE(a.size() == (space < 0.127 ? 1 : 0));
+    REQUIRE(b.size() == a.size());
+    if (!a.empty()) CHECK(a[0].measured_um == Approx(b[0].measured_um).margin(0.5));
+    CHECK(gap(gerber, "min_via_annular_ring", "does not make this check"));
+}
+
+TEST_CASE("fab_board_limits: the distance between two arcs is exact", "[fab_board_limits]") {
+    const auto make = [](double cx, double cy, double r, double a0, double sweep) {
+        KiCadArc a;
+        const auto pt = [&](double deg) {
+            const double t = deg * std::acos(-1.0) / 180.0;
+            return Vec2{cx + r * std::cos(t), cy + r * std::sin(t)};
+        };
+        a.start_um = pt(a0);
+        a.mid_um = pt(a0 + 0.5 * sweep);
+        a.end_um = pt(a0 + sweep);
+        return a;
+    };
+    // Facing, crossing, nested, concentric and separate arcs, and arcs of more than 180 degrees.
+    std::vector<KiCadArc> arcs;
+    for (int i = 0; i < 24; ++i)
+        arcs.push_back(make(700.0 * (i % 5), 450.0 * (i % 3), 300.0 + 170.0 * (i % 4), 47.0 * i, (i % 2 ? -1 : 1) * (40.0 + 11.0 * i)));
+    KiCadArc straight;
+    straight.start_um = {0, 0};
+    straight.mid_um = {500, 0};
+    straight.end_um = {1000, 0};
+    arcs.push_back(straight);
+    for (const auto& a : arcs) {
+        for (const auto& b : arcs) {
+            double sampled = std::numeric_limits<double>::infinity();
+            for (int i = 0; i <= 2000; ++i) sampled = std::min(sampled, b.distance_um(a.point_at(i / 2000.0)));
+            const double exact = a.arc_distance_um(b);
+            CHECK(exact <= sampled + 1e-6);
+            CHECK(exact >= sampled - 3.0);  // half the step between samples
+            CHECK(exact == Approx(b.arc_distance_um(a)).margin(1e-6));
+        }
+    }
+}
