@@ -70,6 +70,10 @@ struct FabCapabilityProfile {
     // mask on the plugged face (type IV), and a filled via is always capped (type VII).
     std::vector<ViaProtectionType> via_protection_types = {ViaProtectionType::None, ViaProtectionType::I,
                                                            ViaProtectionType::IV, ViaProtectionType::VII};
+    // Evidence for the list. When no dated supplier page confirms it, the audit reports
+    // via_protection_not_confirmed for each via type that the list contains.
+    bool via_protection_confirmed = true;
+    std::string via_protection_source = "JLCPCB help page, 10 November 2026";
     bool offers(ViaProtectionType type) const;
     // Only a filled and capped via can go in a soldered pad.
     bool permits_via_in_pad(const ViaProtection& resolved) const {
@@ -81,6 +85,9 @@ struct FabCapabilityProfile {
 FabCapabilityProfile standard_multilayer_fab_profile_2026();
 FabCapabilityProfile standard_2layer_fab_profile_2026();
 std::optional<FabCapabilityProfile> lookup_fab_capability_profile(std::string_view id);
+// Set the via protection list of a supplier profile, and the evidence for it, from profile.id.
+// A supplier without a known source is not confirmed.
+void set_supplier_via_protection(FabCapabilityProfile& profile);
 
 struct FabSliverFinding {
     std::string code = "fragile_sliver_connection";
@@ -161,7 +168,7 @@ struct FabSurchargeFinding {
 struct FabViaProtectionFinding {
     std::string code;
     std::string type;  // via_protection_label() of the via
-    double x_um = 0.0;
+    double x_um = 0.0;  // the first via, when the finding is for more than one
     double y_um = 0.0;
     std::string subject;
     std::string overlap_target;

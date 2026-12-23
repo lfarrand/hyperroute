@@ -128,6 +128,16 @@ TEST_CASE("Via protection maps to the IPC-4761 types", "[via_protection]") {
         {{N, N, N, N, N, Y, N, N}, "III-a"}, {{N, N, N, N, Y, Y, N, N}, "III-b"},
         {{Y, Y, N, N, Y, N, N, N}, "IV-a"}, {{Y, Y, N, N, Y, Y, N, N}, "IV-b"},
         {{Y, N, N, N, N, Y, N, N}, "other"}, {{N, N, N, N, N, N, N, Y}, "V"},
+        // Both faces have a plug and only one has a mask, so one plug is open.
+        {{Y, N, N, N, Y, Y, N, N}, "other"}, {{N, Y, N, N, Y, Y, N, N}, "other"},
+        {{N, N, Y, N, Y, Y, N, N}, "other"}, {{N, N, N, Y, Y, Y, N, N}, "other"},
+        {{Y, N, N, Y, Y, Y, N, N}, "IV-b"}, {{N, Y, N, N, N, Y, N, N}, "IV-a"},
+        // Each covered face needs its own tent.
+        {{Y, N, Y, Y, N, N, N, N}, "other"}, {{N, Y, Y, Y, N, N, N, N}, "other"},
+        {{Y, Y, N, Y, N, N, N, N}, "II-a"},
+        // Type VI counts a face once, for a tent, a cover or both.
+        {{Y, N, N, Y, N, N, N, Y}, "VI-b"}, {{N, Y, Y, N, N, N, N, Y}, "VI-b"},
+        {{Y, N, Y, N, N, N, N, Y}, "VI-a"}, {{N, N, N, Y, N, N, N, Y}, "VI-a"},
         {{N, Y, N, N, N, N, N, Y}, "VI-a"}, {{Y, Y, Y, Y, N, N, N, Y}, "VI-b"},
         {{Y, Y, N, N, N, N, Y, Y}, "VII"},  {{N, N, N, N, N, N, Y, N}, "other"},
     };
@@ -287,6 +297,63 @@ TEST_CASE("The profile audit names vias of a type that the profile does not offe
     CHECK_THAT(render_unified_audit_html(result), ContainsSubstring("<code>U1-1</code>"));
 }
 
+TEST_CASE("A profile without a dated source does not give a clean pass", "[via_protection][fab_profile_audit]") {
+    const auto supplier = [](const std::string& id) {
+        auto p = standard_2layer_fab_profile_2026();
+        p.id = id;
+        set_supplier_via_protection(p);
+        return p;
+    };
+    for (const char* id : {"jlcpcb_2l_standard", "jlcpcb_4l_standard", "jlcpcb_6l_standard", "jlcpcb_8l_hdi"}) {
+        CHECK(supplier(id).via_protection_confirmed);
+        CHECK(supplier(id).offers(ViaProtectionType::VII));
+    }
+    for (const char* id : {"oshpark_2l", "oshpark_4l"}) {
+        CHECK_FALSE(supplier(id).via_protection_confirmed);
+        CHECK_FALSE(supplier(id).offers(ViaProtectionType::VII));
+    }
+    CHECK_THAT(supplier("oshpark_4l").via_protection_source, ContainsSubstring("without a date"));
+    CHECK_FALSE(supplier("new_supplier").via_protection_confirmed);
+
+    TempDir t;
+    const auto audit = [&](const std::string& profile, const std::string& vias) {
+        const std::string pcb = t.file("a.kicad_pcb",
+            "(kicad_pcb (version 20260206) (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))"
+            " (gr_rect (start 0 0) (end 20 20) (stroke (width 0.1) (type solid)) (layer \"Edge.Cuts\")) " + vias + ")");
+        const Run r = cli({"--pcb-in", pcb, "--audit-board", "--fab-profile", profile, "--audit-json", t.at("a.json"),
+                           "--report-html", t.at("a.html")});
+        INFO(r.err);
+        REQUIRE(fs::exists(t.at("a.json")));
+        return std::pair{slurp(t.at("a.json")), slurp(t.at("a.html"))};
+    };
+    const auto via = [](const std::string& x, const std::string& fields) {
+        return "(via (at " + x + " 5) (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") " + fields + " (net \"A\"))";
+    };
+    const std::string open = "(tenting (front no) (back no))";
+    for (const auto& [fields, type] : {std::pair{open, "none"}, {std::string(), "I-b"}}) {
+        INFO(type);
+        const auto [json, html] = audit("oshpark_2l", via("5", fields) + via("9", fields));
+        CHECK_THAT(json, ContainsSubstring("\"via_protection\":{\"types\":[\"none\",\"I\"],\"confirmed\":false,"
+                                           "\"source\":\"no source found\"}"));
+        CHECK_THAT(json, ContainsSubstring("\"via_protection_checked\":true,\"via_protection_count\":1}"));
+        CHECK_THAT(json, ContainsSubstring(std::string("\"code\":\"via_protection_not_confirmed\",\"type\":\"") + type +
+                                           "\",\"x_um\":5000"));
+        CHECK_THAT(json, ContainsSubstring("\"subject\":\"2 vias\""));
+        CHECK_THAT(html, ContainsSubstring("<strong>Not confirmed</strong>: no source found"));
+        CHECK_THAT(html, ContainsSubstring("<code>via_protection_not_confirmed</code>"));
+        CHECK_THAT(html, !ContainsSubstring("No hole-class hard limits"));
+
+        const auto [ok_json, ok_html] = audit("jlcpcb_2l_standard", via("5", fields));
+        CHECK_THAT(ok_json, ContainsSubstring("\"confirmed\":true,\"source\":\"JLCPCB help page, 10 November 2026\""));
+        CHECK_THAT(ok_json, ContainsSubstring("\"via_protection_count\":0}"));
+        CHECK_THAT(ok_html, ContainsSubstring("Source: JLCPCB help page, 10 November 2026"));
+    }
+    // One finding for each type, and a type that the list does not have keeps its own code.
+    const std::string mixed = audit("oshpark_2l", via("5", open) + via("9", "") + via("13", "(capping yes) (filling yes)")).first;
+    CHECK_THAT(mixed, ContainsSubstring("\"via_protection_count\":3}"));
+    CHECK_THAT(mixed, ContainsSubstring("\"code\":\"via_protection_not_offered\",\"type\":\"VII\""));
+}
+
 TEST_CASE("The CLI keeps the via protection type and reports a loss", "[via_protection][cli]") {
     for (const auto& [name, type] : {std::pair{"tented_only", "I-b"}, {"filled_capped", "VII"}, {"not_stated", "I-b"}}) {
         INFO(name);
@@ -341,6 +408,8 @@ TEST_CASE("A fabrication profile keeps new vias out of pads", "[via_protection][
         CHECK((r.err.find("no new via goes in a pad") != std::string::npos) ==
               (std::find(extra.begin(), extra.end(), "--fab-profile") != extra.end() &&
                (extra.size() == 2 || extra[1] == "oshpark_2l")));
+        CHECK((r.err.find("no dated source confirms this") != std::string::npos) ==
+              (extra.size() > 1 && extra[1] == "oshpark_2l"));
         const SesData ses = read_ses_file(t.at("o.ses"));
         bool hit = false;
         for (const auto& v : ses.vias)

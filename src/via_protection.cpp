@@ -26,8 +26,9 @@ Classified classify(const ViaProtection& v) {
     if (on(v.filled)) return masks > 0 ? Classified{T::VI, masks} : Classified{T::V, 0};
     if (plugs > 0) {
         if (masks == 0) return {T::III, plugs};
-        const bool same_face = (on(v.plug_front) && mask_front) || (on(v.plug_back) && mask_back);
-        return same_face ? Classified{T::IV, plugs} : Classified{T::Other, 0};
+        // Type IV needs a mask on each plugged face.
+        const bool open_plug = (on(v.plug_front) && !mask_front) || (on(v.plug_back) && !mask_back);
+        return open_plug ? Classified{T::Other, 0} : Classified{T::IV, plugs};
     }
     if (covers > 0) {
         // Type II puts a second mask on top of a tent.

@@ -69,6 +69,18 @@ std::optional<FabCapabilityProfile> lookup_fab_capability_profile(std::string_vi
     return std::nullopt;
 }
 
+void set_supplier_via_protection(FabCapabilityProfile& profile) {
+    // The JLCPCB page gives no layer limit, so the default list applies to each JLCPCB profile.
+    if (profile.id.rfind("jlcpcb", 0) == 0) return;
+    profile.via_protection_confirmed = false;
+    profile.via_protection_source = "no source found";
+    if (profile.id.rfind("oshpark", 0) == 0) {
+        // The 4-layer page says that OSH Park tents vias and does not plug or fill them.
+        profile.via_protection_types = {ViaProtectionType::None, ViaProtectionType::I};
+        if (profile.id == "oshpark_4l") profile.via_protection_source = "OSH Park 4-layer page, old copy without a date";
+    }
+}
+
 namespace {
 
 constexpr double kGeomEpsUm = 1e-4;
@@ -1403,6 +1415,7 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
     };
 
     std::vector<BoardHole> holes;
+    std::map<std::string, std::pair<const KiCadVia*, int>> unconfirmed_types;  // first via and count
     for (std::size_t fi = 0; fi < pcb.footprints.size(); ++fi) {
         const auto& fp = pcb.footprints[fi];
         for (std::size_t pi = 0; pi < fp.pads.size(); ++pi) {
@@ -1527,6 +1540,9 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
             f.subject = bh.subject;
             f.message = "The profile does not offer this via protection type";
             report.via_protection_findings.push_back(std::move(f));
+        } else if (!profile.via_protection_confirmed) {
+            auto& [first, count] = unconfirmed_types[protection_label];
+            if (count++ == 0) first = &v;
         }
         const bool in_pad_permitted = profile.permits_via_in_pad(protection);
 
@@ -1580,6 +1596,18 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
         }
 
         holes.push_back(std::move(bh));
+    }
+
+    for (const auto& [type, vias] : unconfirmed_types) {
+        FabViaProtectionFinding f;
+        f.code = "via_protection_not_confirmed";
+        f.type = type;
+        f.x_um = vias.first->position_um.x;
+        f.y_um = vias.first->position_um.y;
+        f.subject = std::to_string(vias.second) + (vias.second == 1 ? " via" : " vias");
+        f.message = "No dated source confirms that the supplier offers this via protection type (" +
+                    profile.via_protection_source + ")";
+        report.via_protection_findings.push_back(std::move(f));
     }
 
     // Hole-to-hole clearance checks: pth_to_hole and via_to_via.
@@ -2132,6 +2160,14 @@ std::string format_fab_profile_audit_json(const FabProfileAuditReport& report) {
     o << ",\"price_disclaimer\":";
     write_json_str(o, report.profile.price_disclaimer);
     o << ",\"is_live_price_quote\":false";
+    o << ",\"via_protection\":{\"types\":[";
+    for (std::size_t i = 0; i < report.profile.via_protection_types.size(); ++i) {
+        if (i) o << ',';
+        write_json_str(o, via_protection_type_name(report.profile.via_protection_types[i]));
+    }
+    o << "],\"confirmed\":" << (report.profile.via_protection_confirmed ? "true" : "false") << ",\"source\":";
+    write_json_str(o, report.profile.via_protection_source);
+    o << '}';
     o << ",\"limits_um\":{\"min_track_width\":";
     write_json_num(o, report.profile.min_track_width_um, 2);
     o << ",\"min_copper_spacing\":";

@@ -3107,7 +3107,12 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
       << fp_aud.via_holes_checked << " via, " << fp_aud.npth_holes_checked << " NPTH"
       << " &middot; Hard limits: " << fp_aud.hard_limit_findings.size()
       << " &middot; Process surcharges: " << fp_aud.surcharge_findings.size()
-      << " &middot; " << html_escape(fp_aud.profile.price_disclaimer) << "</p>\n";
+      << " &middot; " << html_escape(fp_aud.profile.price_disclaimer) << "</p>\n"
+      << "<p class=\"meta\">Via protection types that the profile lists: ";
+    for (std::size_t i = 0; i < fp_aud.profile.via_protection_types.size(); ++i)
+        o << (i ? ", " : "") << via_protection_type_name(fp_aud.profile.via_protection_types[i]);
+    o << " &middot; " << (fp_aud.profile.via_protection_confirmed ? "Source: " : "<strong>Not confirmed</strong>: ")
+      << html_escape(fp_aud.profile.via_protection_source) << "</p>\n";
     if (!fp_aud.hard_limit_findings.empty()) {
         o << "<h3>Hard Capability Limits</h3>\n"
           << "<table><thead><tr><th>Code</th><th>Layer</th><th>Subject</th><th>Other</th>"

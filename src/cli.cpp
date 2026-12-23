@@ -3128,9 +3128,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                         fab_profile.min_copper_spacing_um = bp.floor.min_clearance_um;
                         fab_profile.min_via_drill_um = bp.floor.min_via_drill_um;
                         fab_profile.min_via_pad_um = bp.floor.min_via_diameter_um;
-                        // OSH Park tents vias. It does not plug or fill them.
-                        if (bp.name.rfind("oshpark", 0) == 0)
-                            fab_profile.via_protection_types = {ViaProtectionType::None, ViaProtectionType::I};
+                        set_supplier_via_protection(fab_profile);
                         fab_profile_name = bp.name;
                         break;
                     }
@@ -5792,7 +5790,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             board.forbid_via_in_pad = true;
             via_in_pad_note = "no new via goes in a pad: a via in a pad must be IPC-4761 type VII. New vias have type " +
                               via_protection_label(new_via) + ", and profile " + fab_profile.id +
-                              (fab_profile.offers(ViaProtectionType::VII) ? " offers" : " does not offer") + " type VII";
+                              (fab_profile.offers(ViaProtectionType::VII) ? " offers" : " does not offer") + " type VII" +
+                              (fab_profile.via_protection_confirmed ? "" : " (no dated source confirms this)");
         }
     }
     std::unique_ptr<CheckpointWriter> ckpt;

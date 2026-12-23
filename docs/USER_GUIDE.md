@@ -682,12 +682,18 @@ The IPC plugin does not: a via that it replaces takes the type of the board.
 With `--fab-profile`, the router puts no new via in a pad unless two conditions are true.
 The profile offers type VII (filled and capped), and the board setup gives new vias that type.
 
-| Profile | Types that it offers |
-|---|---|
-| `oshpark_2l`, `oshpark_4l` | None and I (tented) |
-| All other profiles | None, I (tented), IV (plugged and covered) and VII (filled and capped) |
+| Profile | Types that it lists | Source | Confirmed |
+|---|---|---|---|
+| `jlcpcb_*` | None, I (tented), IV (plugged and covered) and VII (filled and capped) | JLCPCB help page, 10 November 2026. It gives no layer limit. | Yes |
+| `2026-standard-*` | The same types as `jlcpcb_*` | The same page. These profiles do not name a supplier. | Yes |
+| `oshpark_2l` | None and I (tented) | No source was found for the OSH Park 2-layer page. | **No** |
+| `oshpark_4l` | None and I (tented) | An old copy of the OSH Park 4-layer page, without a date. | **No** |
 
-These lists are references. Confirm the via process with the supplier before you order.
+If a list is not confirmed, the audit does not give a clean pass. It reports `via_protection_not_confirmed` for each via type on the board that the list contains.
+The JSON report gives the status in `profile.via_protection`, and the HTML report shows "Not confirmed".
+Plan item 263 adds dated sources for these lists.
+
+All the lists are references. Confirm the via process with the supplier before you order.
 
 ### Check manual copper and remove copper in a box
 
@@ -1658,6 +1664,7 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `copper_spacing_violation` | Two different-net copper features are closer than the fabrication profile minimum spacing. | Edge-to-edge gap between dark copper features against the profile minimum spacing. | Increase the trace or pour clearance between the two nets. |
 | `filled_capped_via_required` | A via sits inside a soldered SMD pad or overlaps a paste aperture and needs an epoxy-filled and capped process. | Overlap between the via hole or pad and soldered SMD pads or paste apertures. | Tent and move the via outside the SMD pad and paste aperture, or order a filled and capped via process. |
 | `via_in_pad_not_permitted` | A via in a soldered pad is not filled and capped, or the profile does not offer such a via. | Overlap of the via and a soldered pad, the IPC-4761 type of the via and the types that the profile offers. | Move the via out of the pad. Alternatively, set the via to filled and capped and select a profile that offers type VII. |
+| `via_protection_not_confirmed` | No dated source confirms that the supplier offers the protection type of these vias. | IPC-4761 type of each via against a profile list that is not confirmed. | Ask the supplier if it offers the type, or select a profile with a confirmed list. |
 | `via_protection_not_offered` | The fabrication profile does not offer the protection type of a via. | IPC-4761 type of the via against the types that the profile offers. | Change the tenting, covering, plugging, capping or filling of the via, or select another profile. |
 | `via_protection_dropped` | The output board does not have the protection type of an input via. | Type of each input via against the output via at the same net, place and layers. | Set the type again on the via that replaces it. |
 | `via_protection_not_carried` | A session file has no field for the protection type of a via. | Vias of the `--pcb-in` board whose type differs from the board default. | Write the board with `--pcb-out`, or set the type again after the import. |

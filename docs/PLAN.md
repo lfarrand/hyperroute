@@ -13615,6 +13615,7 @@ A via that states no value takes the value of the board. The defaults agree with
 - **Python importers.** `tools/kicad_noswig.py` and `tools/kicad_roundtrip.py` do the same for a session.
 - **Losses.** `via_protection_dropped` names each via whose type the output board does not have. `via_protection_not_carried` names each via whose type a session file cannot carry. The cross-format facts list the loss `via_protection`.
 - **Audit.** `via_protection_not_offered` names each via whose type the profile does not offer. `via_in_pad_not_permitted` names each via in a soldered pad that is not type VII, or for which the profile does not offer type VII.
+- **Evidence.** Each profile records if a dated source confirms its list. The `oshpark_2l` and `oshpark_4l` lists are not confirmed, so the audit reports `via_protection_not_confirmed` and does not give a clean pass. Item 263 adds dated sources.
 - **Router.** With `--fab-profile`, the router puts no new via in a pad unless the profile offers type VII and the board gives new vias that type. A run without `--fab-profile` does not change.
 - **Tests.** The fixtures in `tests/fixtures/via_protection/` return without change from the C++ writer, the CLI and both Python importers.
 
