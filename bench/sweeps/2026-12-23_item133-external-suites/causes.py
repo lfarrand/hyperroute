@@ -1,0 +1,96 @@
+"""Give each open connection of a saved external run a cause, with the tools of plan item 127.
+
+Run with the KiCad Python: python3 -I causes.py SCRATCH PROBE OUTPUT.csv
+SCRATCH is the folder of one tools/external_bench.py run. PROBE is the built item 127 probe.cpp.
+The cause comes from tools/gap_report.py. The access comes from the probe. No board is routed.
+"""
+from collections import Counter
+import csv
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE.parent / "2026-12-19_item127-pad-access"), str(HERE.parents[2] / "tools")]
+import replay  # noqa: E402
+import kicad_roundtrip as rt  # noqa: E402
+
+FIELDS = "board net cause how match pads access evidence blockers note".split()
+KINDS = {"no terminal": "no terminal", "static": "static"}
+
+
+def load(path):
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def pad_reasons(report):
+    """The pads that the router explains: {(net, pad): (kind, net name in the DSN)}."""
+    why = {}
+    for detail in report["unrouted_details"]:
+        for e in detail.get("explain") or []:
+            why[rt.plain_net_name(detail["net"]), e["pad"]] = KINDS.get(e["kind"], "no room"), detail["net"]
+    return why
+
+
+def probe(exe, folder, route, why):
+    """Ask for all pads at once. If one request fails, ask for each pad and keep each error."""
+    rules = replay.check_rules(folder / "board.kicad_pcb", route / "board.kicad_pcb")
+    try:
+        return {k: hit for k, (hit, _) in replay.run_probe(exe, route, "board", rules, why).items()}, {}
+    except (ValueError, subprocess.CalledProcessError):
+        hits, failed = {}, {}
+        for key, value in why.items():
+            try:
+                hits[key] = replay.run_probe(exe, route, "board", rules, {key: value})[key][0]
+            except (ValueError, subprocess.CalledProcessError) as exc:
+                failed[key] = f"probe: {(getattr(exc, 'stderr', '') or str(exc)).strip()[-160:]}"
+        return hits, failed
+
+
+def connections(exe, work, row):
+    """One output row for each open connection. A board without a result gets one row with its reason."""
+    folder = work / row["artifact_dir"]
+    route = folder / "route"
+    if "error" in row or not (route / "board.gaps.json").is_file():
+        return [dict(board=row["id"], cause="limit" if row.get("timed_out") else "no result",
+                     note=row.get("error", "no gap report"))]
+    gaps = load(route / "board.gaps.json")
+    report = route / "board.route.json"
+    why = pad_reasons(load(report)) if report.is_file() else {}
+    hits, failed = probe(exe, folder, route, why) if why else ({}, {})
+    out = []
+    for c in gaps["connections"] + gaps["additional_on_board_connections"]:
+        if c["cause"] == "off-board":
+            continue
+        indices = [c["explanation"]] if "explanation" in c else c.get("explanations", c.get("candidates", []))
+        found = [gaps["explanations"][i] for i in indices]
+        keys = [(e["net"], e["pad"]) for e in found]
+        out.append(dict(
+            board=row["id"], net=c.get("net", ""), cause=c["cause"], how=c["how"], match=c["match"],
+            pads="|".join(pad for _, pad in keys),
+            access="|".join(hits[k]["access"] if k in hits else "not checked" for k in keys),
+            evidence="|".join(hits[k]["evidence"] if k in hits else "" for k in keys),
+            blockers="|".join(sorted({rt.plain_net_name(b["net"]) for e in found for b in e.get("blockers") or []})),
+            note="; ".join(failed[k] for k in keys if k in failed)))
+    if len(out) != row["hyperroute"]["unconnected"]:
+        out.append(dict(board=row["id"], cause="count differs",
+                        note=f"{len(out)} rows, KiCad counts {row['hyperroute']['unconnected']}"))
+    return out
+
+
+def main(work, exe, output):
+    results = work / "results.json"
+    rows = load(results if results.is_file() else work / "partial.json")["rows"]
+    open_rows = [r for r in rows if "error" in r or r["hyperroute"]["unconnected"]]
+    out = [c for r in open_rows for c in connections(exe, work, r)]
+    with output.open("w", encoding="utf-8", newline="") as stream:
+        writer = csv.DictWriter(stream, fieldnames=FIELDS, restval="", lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(out)
+    print(json.dumps({"boards": len(open_rows), "rows": len(out), "causes": Counter(r["cause"] for r in out),
+                      "access": Counter(a for r in out for a in r.get("access", "").split("|") if a)}))
+
+
+if __name__ == "__main__":
+    main(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve(), Path(sys.argv[3]))
