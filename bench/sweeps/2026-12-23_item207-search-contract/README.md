@@ -23,9 +23,27 @@ The default search does not change.
 The cause of the loss was not examined. The contract changes the order of equal paths, the limits and the budgets
 at the same time. This comparison does not separate them.
 
+## Cost of the default search
+
+With the option off, the head of this pull request executes 0.07% to 0.25% more instructions than `main`.
+The limit for this check is 1%. The two programs gave the same session and the same number of expansions on each board.
+
+| Board | Suite | Instructions, `main` | Instructions, head | Change |
+|---|---|---:|---:|---:|
+| pic_programmer | demo | 15,126,559,462 | 15,137,731,449 | +0.07% |
+| interf_u | demo | 101,709,756,285 | 101,887,260,284 | +0.17% |
+| splitflap_driver | KRT | 42,410,222,340 | 42,474,043,802 | +0.15% |
+| tigard | KRT | 47,217,282,713 | 47,336,079,026 | +0.25% |
+| kit-dev-coldfire-xilinx_5213 | demo | 824,872,785,652 | 826,204,524,133 | +0.16% |
+
+The count is for user-mode instructions, with 1 thread and `--max-iterations 12`. Each program ran two times on each board.
+The two counts agree to 0.0001% or better. `perf` and `valgrind` are not installed on this computer.
+A small program read the instruction counter of the kernel (`perf_event_open`), which `perf stat -e instructions:u` reads too.
+The count does not show the effect of the memory caches, so it is not a measurement of time.
+
 ## What follows
 
-- Items 214 and 215 and part 2 of item 211 stop, as item 207 says. Part 1 of item 211 does not need the contract.
+- Items 214 and 215 and part 2 of item 211 are closed, because they need the contract. Part 1 of item 211 stays open.
 - `--search-contract` stays in the router as an option for tests. Its default is `off`.
 - Open the item again if a changed contract routes 6,745 connections or more on these boards.
 
@@ -79,6 +97,7 @@ The connection counts exclude pads off the board. No board has a new DRC violati
 
 ## What was not measured
 
-- Speed. Other work used the PC. The stop rule for connections closed the item first.
+- Time. Other work used the PC. The stop rule for connections closed the item first.
+  The instruction counts are for the default search only, not for the contract.
 - The large boards. New baselines are not necessary, because the default does not change.
 - The 29 boards on Windows and macOS.

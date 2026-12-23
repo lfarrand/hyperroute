@@ -981,5 +981,55 @@
     "session_sha256": "9adb8a3068fc833f53020f722b75b14ea23f679e98852b2983ff5067641bf94b"
    }
   }
- ]
+ ],
+ "default_search_instructions": {
+  "counter": "user-mode instructions (perf_event_open, PERF_COUNT_HW_INSTRUCTIONS, no kernel), 2 runs each",
+  "main_commit": "5dc17aeaa88f4a9a274a264f762eace709725e72",
+  "head_commit": "0652d52cba6ab49217a1876cfb53df372496fe64",
+  "build": "clang++-18, -O3 -DNDEBUG -std=c++20 -ffp-contract=off",
+  "threads": 1,
+  "max_iterations": 12,
+  "boards": [
+   {
+    "board": "pic_programmer",
+    "main": 15126559462,
+    "head": 15137731449,
+    "change_percent": 0.074,
+    "expansions": 3247439,
+    "passes": 7
+   },
+   {
+    "board": "interf_u",
+    "main": 101709756285,
+    "head": 101887260284,
+    "change_percent": 0.175,
+    "expansions": 28156842,
+    "passes": 12
+   },
+   {
+    "board": "splitflap_driver",
+    "main": 42410222340,
+    "head": 42474043802,
+    "change_percent": 0.15,
+    "expansions": 9764432,
+    "passes": 12
+   },
+   {
+    "board": "tigard",
+    "main": 47217282713,
+    "head": 47336079026,
+    "change_percent": 0.252,
+    "expansions": 16381098,
+    "passes": 10
+   },
+   {
+    "board": "kit-dev-coldfire-xilinx_5213",
+    "main": 824872785652,
+    "head": 826204524133,
+    "change_percent": 0.161,
+    "expansions": 225843014,
+    "passes": 12
+   }
+  ]
+ }
 }
