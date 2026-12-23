@@ -4,19 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 325.
+- Items in the plan: 327.
 
 - Done: 198.
 
-- Not done: 127.
+- Not done: 129.
 
 - In progress: 22.
 
-- Open: 105.
+- Open: 107.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**23 December 2026.** Phase AR adds items 326 (read the cutouts of a KiCad zone) and 327 (use the KiCad default for via tenting in the SWIG-free path) in wave 31.
 
 **22 December 2026.** Item 315 is `done 2026-12-22`. [PR #427](https://github.com/lfarrand/hyperroute/pull/427) limits the arc-to-chord error to 0.5 um.
 Each clearance test of an arc adds the actual error or uses the exact arc. One million generated pairs give no case that passes with chords and fails with the exact arc.
@@ -1393,6 +1395,12 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **324** Accept a DC terminal that has several pads with one number.
     <!-- 325 -->
     - **325** Check the zone fills before a DC result.
+
+31. **Wave 31.** Phase AR, KiCad zone cutouts and default via tenting.
+    <!-- 326 -->
+    - **326** Read the cutouts of a KiCad zone.
+    <!-- 327 -->
+    - **327** Use the KiCad default for via tenting in the SWIG-free path (follows 267).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->

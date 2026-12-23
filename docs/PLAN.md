@@ -45,6 +45,9 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**23 December 2026, Phase AR, on top of Phase AQ.**
+Review of items 277 and 223 adds items 326 (zone cutouts in the three KiCad readers) and 327 (KiCad default via tenting in the SWIG-free path) in wave 31.
+
 **22 December 2026, Phase AQ, on top of Phase AP ([#425](https://github.com/lfarrand/hyperroute/pull/425)).**
 The [second kicad-pcb-workflow review](research/kicad-pcb-workflow-2026-12-22/NOTES.md) adds items 324 and 325 in wave 30.
 Item 289 now compares with Freerouting 2.6.0. Lee asked for the newest version of each tool in a comparison.
@@ -499,6 +502,13 @@ Numeric targets are proposals for Lee to adjust. Where a line says "hypothesis",
 measured: measure before building on it.
 
 ## 1. Reassessment
+
+### 2026-12-23. KiCad zone cutouts and default via tenting (Phase AR, items 326 and 327)
+
+Two gaps in the KiCad board readers came out of the reviews of item 277 ([#410](https://github.com/lfarrand/hyperroute/pull/410)) and item 223 ([#429](https://github.com/lfarrand/hyperroute/pull/429)).
+First, three readers (`read_kicad_pcb()`, `extract_zone_polygon_um()` and the zone reader in `tools/kicad_noswig.py`) keep only the first `(polygon ...)` of a zone and drop its cutouts, which produces 2,202 false violations in the audit of `glasgow_revC` and blocks its outer layers on the SWIG-free path.
+Second, when a board file omits `tenting`, KiCad 10.0.9 uses tented vias, whereas the SWIG-free reader treats them as not tented.
+Item 326 closes the first gap and item 327 the second.
 
 ### 2026-12-22. Inputs of the DC load check (Phase AQ, items 324 and 325)
 
@@ -1937,6 +1947,8 @@ item's work can be done on a cloud machine.
 | 323 | Make before and after pictures when a pull request changes a route | CI | workflow, tools/visual_report.py, docs | 321 | open |
 | 324 | Accept a DC terminal that has several pads with one number | CI, PC | dc_cases, thermal_dc, USER_GUIDE, tests |  | open |
 | 325 | Check the zone fills before a DC result | CI, PC | dc_cases, USER_GUIDE, tests |  | open |
+| 326 | Read the cutouts of a KiCad zone | CI, PC | src/kicad_pcb.cpp, src/dru_rules.cpp, tools/kicad_noswig.py, tests |  | open |
+| 327 | Use the KiCad default for via tenting in the SWIG-free path | CI | tools/kicad_noswig.py, tests | 267 | open |
 
 
 ### Order of work
@@ -1987,6 +1999,7 @@ than a wave has items, take them in the order the wave lists them.
 | 28 | Phase AO, Copperweft | 318, 319, 320 | |
 | 29 | Phase AP, board comparison | 321, 322, 323 | |
 | 30 | Phase AQ, inputs of the DC load check | 324, 325 | |
+| 31 | Phase AR, KiCad zone cutouts and default via tenting | 326, 327 | |
 | beside | item 7, in a session of its own | 7 | The plugin is merged and checked against a PCB editor with no screen. The check in KiCad's window on the PC remains (move a part and "Re-route selected parts": under 10 s, one undo). The steps are in the item's section. |
 
 
@@ -2329,6 +2342,12 @@ than a wave has items, take them in the order the wave lists them.
     - **324** Accept a DC terminal that has several pads with one number.
     <!-- 325 -->
     - **325** Check the zone fills before a DC result.
+
+31. **Wave 31.** Phase AR, KiCad zone cutouts and default via tenting.
+    <!-- 326 -->
+    - **326** Read the cutouts of a KiCad zone.
+    <!-- 327 -->
+    - **327** Use the KiCad default for via tenting in the SWIG-free path (follows 267).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
@@ -2681,6 +2700,10 @@ flowchart LR
     i317["317 Add Linux aarch64 to the golden-session matrix"]
     %% 318
     i318["318 Detect a copper bridge between two separate N/C pads"]
+    %% 326
+    i326["326 Read the cutouts of a KiCad zone"]
+    %% 327
+    i327["327 Use the KiCad default for via tenting in the SWIG-free path"]
   end
   %% Boards, editor, power, release and demos
   subgraph later ["Boards, editor, power, release and demos"]
@@ -2885,6 +2908,7 @@ flowchart LR
   i321 --> i322
   %% 323 follows 321
   i321 --> i323
+  %% 327 follows 267
 ```
 
 <!-- plan_graph: end graph -->
@@ -3207,7 +3231,7 @@ item 27.
 | evaluation and record | `tools/heldout_corpus.py`, `tools/corpus.py`, `tools/other_routers.py`, `tools/bench_history.py`, `tools/rule_corpus.py`, `bench/corpus/heldout/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md`, `docs/USER_GUIDE.md`, `README.md` | **282**, **283**, **284**, **285**, **286**, **287**, **288**, **289** | Publish results that another person can repeat and compare under one referee. |
 | speed and scale | `src/dru_rules.cpp`, `src/router_search.cpp`, `src/router_negotiate.cpp`, `src/exact_copper_simd.cpp`, `tools/bench.py`, `tools/determinism.py`, `kicad_plugin/hyperroute_ipc/`, `bench/history/`, `bench/corpus/large/` | **290**, **291**, **292**, **293**, **294**, **295**, **296**, **297**, **298** | Measure and remove the costs that the large boards and the native board path show. |
 | placement and physics | `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_airflow.cpp`, `src/thermal_dc.cpp`, `src/thermal_validation.cpp`, `src/dc_cases.cpp`, `src/commutation_loop.cpp`, `src/board_audit.cpp`, `tools/region_agreement.py`, `bench/region_labels/`, `bench/sweeps/` | **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307**, **308**, **324**, **325** | Correct the model errors that the validation items recorded and left open. |
-| inputs and verification | `tools/fab_output_check.py`, `src/altium_reader.cpp`, `src/allegro_reader.cpp`, `src/gerber_reader.cpp`, `src/cross_format.cpp`, `src/length_match.cpp`, `src/verify.cpp`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `fuzz/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml` | **309**, **310**, **311**, **312**, **313**, **314**, **315**, **316**, **317**, **318** | Check the readers and the results with independent tools and on one more platform. |
+| inputs and verification | `tools/fab_output_check.py`, `src/altium_reader.cpp`, `src/allegro_reader.cpp`, `src/gerber_reader.cpp`, `src/cross_format.cpp`, `src/length_match.cpp`, `src/verify.cpp`, `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `tools/kicad_noswig.py`, `fuzz/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml` | **309**, **310**, **311**, **312**, **313**, **314**, **315**, **316**, **317**, **318**, **326**, **327** | Check the readers and the results with independent tools and on one more platform. |
 
 
 A lane's items are the numbers in bold. An item that is done can stay in its lane.
@@ -15623,6 +15647,34 @@ A fill on the same net, a keepout and a fill at the exact clearance must pass.
 The time of the check on the largest board is filed.
 
 **Kill criterion.** If a refilled board gives a false refusal that exact geometry can not explain, change the refusal to a warning and record the case.
+
+### Phase AR (2026-12-23). KiCad zone cutouts and default via tenting (items 326 and 327)
+
+Two gaps in the KiCad board readers came out of the reviews of item 277 ([#410](https://github.com/lfarrand/hyperroute/pull/410)) and item 223 ([#429](https://github.com/lfarrand/hyperroute/pull/429)).
+
+### 326. Read the cutouts of a KiCad zone
+
+**Status:** open
+
+**Why.** A KiCad zone can have more than one `(polygon ...)`. The first one is the outline, and the others are cutouts. Three readers keep only the first one: `read_kicad_pcb()`, `extract_zone_polygon_um()` and the zone reader in `tools/kicad_noswig.py`. On `glasgow_revC`, one rule area is a ring that is 1.7 mm wide. The audit uses its full rectangle, and reports 2,202 false violations (1,923 tracks and 279 vias) and the verdict `drc-failed`. KiCad 10.0.9 finds 0 new violations. It is the only board with a zone cutout in `bench/corpus` and `tests/fixtures` (checked on 23 December 2026). On the SWIG-free path, the false keepout also blocks the two outer layers: the router connects 102 of 879 connections, and 813 with the DSN from `pcbnew` (measured by the agent of item 223, [#429](https://github.com/lfarrand/hyperroute/pull/429)).
+
+**Do.** First, write zones with cutouts in KiCad 10.0.9 and find how KiCad stores and uses them: a cutout, two cutouts, an outline in a cutout, and a zone with two separate outlines. Then keep all the polygons in the three readers. Use them in each audit, in the routing keepouts, in the placement checks and in the zone export. Keep the cutouts when the program writes the board again. Make sure that the DSN of the SWIG-free path is the same as the DSN of KiCad for these boards.
+
+**Tests.** Compare with KiCad DRC: a track in a cutout is legal, and a track in the ring is not. Do this for tracks, vias, pads, footprints and copper pours. `glasgow_revC` must have no false keepout violation. On the SWIG-free path, it must route as many connections as with the DSN from `pcbnew`. The sessions of boards without a cutout must stay byte-identical.
+
+**Done when.** The three readers agree with KiCad 10.0.9 on the test boards, the verdict of `glasgow_revC` has no false violation, and the two export paths route the same number of its connections.
+
+### 327. Use the KiCad default for via tenting in the SWIG-free path
+
+**Status:** open
+
+**Why.** If a board file has no `tenting` entry, KiCad 10.0.9 uses tented vias. The SWIG-free reader uses vias without a tent, so it keeps more distance than necessary. The agent of item 223 found this on 23 December 2026.
+
+**Do.** Find the default of KiCad for each file version, for the board and for one via. Use the same default in the SWIG-free reader and in the C++ reader.
+
+**Tests.** Boards without the entry, with the entry, and with a different value on one via. Compare the DSN of the two export paths, and compare the via types with KiCad.
+
+**Done when.** The two export paths give the same DSN for these boards, and KiCad DRC finds no new violation on the 29 boards.
 
 ## 5. Findings for later stages, and left out on purpose
 
