@@ -6,7 +6,7 @@
 Usage:
   python3 tools/bench_history.py record RESULTS.json --label "PR #5" --commit abc1234 \\
       [--date 2026-11-18] [--settings "..."] [--notes "..."] [--machine "..."] [--kicad 10.0.8] \\
-      [--rename kr-v9=hyperroute] [--version freerouting=2.5.0]
+      [--rename kr-v9=hyperroute] [--version freerouting=2.6.0]
   python3 tools/bench_history.py record RESULTS.json --series lee-boards --label ... --commit ...
   python3 tools/bench_history.py report            # rewrite docs/BENCHMARK_HISTORY.md
   python3 tools/bench_history.py check             # fail if the page is out of date
@@ -112,6 +112,9 @@ def condense(row):
         # field is kept even when 0: a row without it was counted the old way, every pad included.
         if "off_board" in sc:
             out["off_board"] = sc["off_board"]
+        # Plan item 222: the method of each count. An older row does not have the field.
+        if "count_method" in sc:
+            out["count_method"] = sc["count_method"]
     else:
         out["routed"], out["connections"] = rep.get("connections_routed"), rep.get("connections")
         out["measure"] = "router"
@@ -148,7 +151,7 @@ def condense(row):
     if "designer_parity" in row:
         out["designer_parity"] = row["designer_parity"]
     if row.get("original"):  # the routing the board came with (plan item 5); not rendered on the page
-        out["original"] = {k: row["original"][k] for k in ("vias", "tracks", "track_mm", "unconnected")
+        out["original"] = {k: row["original"][k] for k in ("vias", "tracks", "track_mm", "unconnected", "unconnected_source")
                            if k in row["original"]}
     if rep.get("expansions") is not None:
         out["expansions"] = rep["expansions"]

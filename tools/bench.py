@@ -9,7 +9,7 @@ Usage:
   python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600   # extra hyperroute options
   # compare routers (same boards, same time cap, same scoring):
   KR_JAVA=/usr/lib/jvm/java-25-openjdk-amd64/bin/java python3 tools/bench.py --demos --route-timeout 1200 \
-      --router build/hyperroute --router freerouting-2.5.0.jar \
+      --router build/hyperroute --router freerouting-2.6.0.jar \
       --router "fastroute=/opt/fastroute/fastroute -de {dsn} -do {ses} --max-time=1150"
 
 Thread sweep: route one board at several thread counts (hyperroute only); each count is its own

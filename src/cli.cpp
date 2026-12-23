@@ -24,6 +24,7 @@
 #include <unordered_map>
 
 #include "kr/audit_report.hpp"
+#include "kr/gpu_capability.hpp"
 #include "kr/bus_guidance.hpp"
 #include "kr/bus_router.hpp"
 #include "kr/checkpoint.hpp"
@@ -54,9 +55,11 @@
 #include "kr/ses_reader.hpp"
 #include "kr/ses_writer.hpp"
 #include "kr/sexpr.hpp"
+#include "kr/swap_contract.hpp"
 #include "kr/unrouted_explain.hpp"
 #include "kr/version.hpp"
 #include "kr/via_spans.hpp"
+#include "kr/wave_replay.hpp"
 #include "kr/widen_kept.hpp"
 #include "doctor.hpp"
 #include "existing.hpp"
@@ -102,6 +105,8 @@ Usage:
   hyperroute --inspect-gerber PATH [--report out.json]
   hyperroute --input board.kicad_pcb (--tune-diff-pair NAME | --pin-swap REF:PAD,PAD)
              [--output new.kicad_pcb] [--report out.json]
+  hyperroute --input board.kicad_pcb --swap-contract contract.json --swap-permutation moves.json
+             [--report out.json]
   hyperroute --input board.kicad_pcb (--preflight | --infer-currents | --part-data CACHE) [--report out.json]
   hyperroute --match-lengths board.kicad_pcb [--output tuned.kicad_pcb] [--time-matching]
              [--length-group SPEC]... [--length-report out.json]
@@ -113,7 +118,8 @@ Usage:
   hyperroute --pcb-in board.kicad_pcb --floorplan-svg out.svg [--floorplan fp.json] [--report regions.json]
   hyperroute --pcb-in board.kicad_pcb --place missing|all [--place-only]
              [--place-weights inferred|uniform] [--place-seed N] [--floorplan fp.json]
-             [--place-rounds N] [--pcb-out out.kicad_pcb] [--place-report out.json]
+             [--place-rounds N] [--bypass-loops loops.json]
+             [--pcb-out out.kicad_pcb] [--place-report out.json]
   hyperroute --pcb-in new.kicad_pcb --reuse-layout old.kicad_pcb [--reuse-variant keep|pull|ignore]
              [--floorplan fp.json] [--pcb-out out.kicad_pcb] [--place-report delta.json]
   hyperroute --save-plan plan.json [options]
@@ -364,12 +370,16 @@ Options:
   --place-only           run placement and legality checks without routing or thermal solve
   --place-weights MODE   net weights for --place: inferred (default) or uniform
   --place-seed N         deterministic integer seed for --place (1..1000000000, default 1)
+  --bypass-loops FILE    with --place or --floorplan, read decoupling_loops from a JSON file or a routing plan,
+                         and try the loops with reserve_before_routing before the other nets
   --global-route         plan congestion-aware coarse corridors before detailed negotiation
                          (plan item 11, opt-in); --no-global-route turns it off
   --detour-retry         retry flagged routes after verification (default off)
   --detour-ratio N       flag a routed length / airline length above N (default 3)
   --detour-vias N        flag a path with more than N vias (default 2)
   --no-cleanup           skip the clean-up pass that removes vias the routing doesn't need
+  --route-tidy           straighten pad entries after routing and check clearance and connectivity
+                         with a protected-intent guard (default off)
   --via-renegotiate      plan item 87: post-negotiation bounded soft high-via-cost renegotiation
                          (2.5x via cost, falling back to 1.6x on non-improvement; default off)
   --prune-unroutable     plan item 87: probe failing nets on a static-only board after 2 passes,
@@ -396,8 +406,14 @@ Options:
                          repeatable, or @FILE)
   --drop-dangling        remove existing copper of the nets being routed that no longer reaches a
                          pad, back to the first junction (listed in --report)
+  --record-wave FILE     write the frozen state of one negotiation wave, its searches and their
+                         results to FILE. The routes do not change
+  --wave-index N         which wave to record, from 1 (default 1)
+  --replay-wave FILE     run the searches of a recorded wave again and compare the results. Repeat
+                         the other options of the recorded run. Writes no session or report
   --profile-searches N   list the N searches that expanded the most nodes (stderr and --report;
                          default 0 = off); -v also prints the per-phase profile
+  --stage-hashes         record copper and live airline hashes at each stage in --report
   --profile-budget       record the shared expansion pool and per-net admissions in --report
   --profile-residual     record endgame, clean-up decisions and existing replica costs in --report
   --profile-endgame      record the serial seeded and whole-net endgame attempts in --report
@@ -417,6 +433,10 @@ Options:
   --tune-diff-pair NAME  Adjust the skew of a differential pair. Use --output to save the board.
   --pin-swap REF:PADS    Permit pin swaps within one group, for example U1:1,2. Repeat for each group.
                          Use --output to save the board. The JSON report gives the pin changes.
+  --swap-contract FILE   Read the permitted swaps of pins, channels and pairs from a JSON contract.
+                         Use it with --swap-permutation. The board does not change.
+  --swap-permutation FILE  Check the moves in this JSON file against --swap-contract. The JSON
+                         report gives the moves, the inverse and the net changes, or each refusal.
   --preflight            Check the native board and its rules. Write JSON to stdout or --report.
   --infer-currents       Calculate currents and power from the board. Write a JSON report.
   --part-data CACHE      Read the local JSON cache. Report matches and missing parts.
@@ -1093,12 +1113,15 @@ void report_unknown_option(const std::vector<std::string>& args, std::size_t ind
 }
 
 struct NativeAction {
-    std::string pair, cache;
+    std::string pair, cache, swap_contract, swap_permutation;
     std::vector<SwappablePinGroup> groups;
     bool infer = false;
     bool preflight = false;
 
-    bool active() const { return preflight || infer || !cache.empty() || !pair.empty() || !groups.empty(); }
+    bool checks_swap() const { return !swap_contract.empty() || !swap_permutation.empty(); }
+    bool active() const {
+        return preflight || infer || !cache.empty() || !pair.empty() || !groups.empty() || checks_swap();
+    }
 
     bool add_group(const std::string& spec) {
         const auto colon = spec.find(':');
@@ -1152,12 +1175,18 @@ std::string lookup_board_parts(const KiCadPcb& pcb, const std::string& path) {
 int run_native_action(const NativeAction& action, const std::string& input, const std::string& output,
                       const std::string& report, std::ostream& out, std::ostream& err) {
     if (lower_extension(input) != ".kicad_pcb" ||
-        (!output.empty() && (lower_extension(output) != ".kicad_pcb" || action.preflight || action.infer || !action.cache.empty()))) {
+        (!output.empty() && (lower_extension(output) != ".kicad_pcb" || action.preflight || action.infer || !action.cache.empty() ||
+                              action.checks_swap()))) {
         err << "error: Use --input FILE.kicad_pcb. Only a pair or pin change permits --output FILE.kicad_pcb.\n";
         return kExitUsage;
     }
+    if (action.swap_contract.empty() != action.swap_permutation.empty()) {
+        err << "error: Use --swap-contract and --swap-permutation together.\n";
+        return kExitUsage;
+    }
     std::vector<fs::path> paths = {input, fs::path(input).replace_extension(".kicad_pro"),
-                                  fs::path(input).replace_extension(".kicad_dru"), action.cache};
+                                  fs::path(input).replace_extension(".kicad_dru"), action.cache,
+                                  action.swap_contract, action.swap_permutation};
 #ifdef _WIN32
     if (report.ends_with('.') || report.ends_with(' ')) {
         err << "error: --report must not end with a period or space on Windows\n";
@@ -1198,6 +1227,12 @@ int run_native_action(const NativeAction& action, const std::string& input, cons
             json = format_diff_pair_tune_report_json(result);
             ok = result.ok;
             board_text = result.tuned_pcb_text;
+        } else if (action.checks_swap()) {
+            const auto contract = parse_swap_contract_json(read_file(action.swap_contract));
+            const auto moves = parse_swap_permutation_json(read_file(action.swap_permutation));
+            const auto record = verify_swap_permutation(pcb, contract, moves);
+            json = format_swap_record_json(record);
+            ok = record.accepted;
         } else {
             const auto plan = optimize_pin_swaps(pcb, action.groups);
             json = format_pin_swap_eco_json(plan);
@@ -1553,6 +1588,47 @@ std::string parse_converge(const std::string& list, ConvergenceOptions& cv) {
 }
 
 }  // namespace
+
+std::string detail::gpu_json(const gpu::Report& report) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    const auto text_or_null = [](const std::string& s) { return s.empty() ? std::string("null") : json_str(s); };
+    const auto flag = [](gpu::Flag f) { return f == gpu::Flag::Unknown ? "null" : f == gpu::Flag::Yes ? "true" : "false"; };
+    o << "{\"schema_version\": 1, \"status\": " << json_str(report.status)
+      << ", \"reason\": " << text_or_null(report.reason) << ", \"engine\": " << json_str(report.engine)
+      << ", \"device\": ";
+    if (report.device) {
+        const auto& f = report.device->flags;
+        const auto known = [](std::uint64_t n) { return n ? std::to_string(n) : std::string("null"); };
+        o << "{\"name\": " << json_str(report.device->name) << ", \"driver\": " << text_or_null(report.device->driver)
+          << ", \"flags\": {\"unified_memory\": " << flag(f.unified_memory)
+          << ", \"max_buffer_bytes\": " << known(f.max_buffer_bytes) << ", \"ray_traversal\": " << flag(f.ray_traversal)
+          << ", \"int64\": " << flag(f.int64) << ", \"atomics64\": " << flag(f.atomics64)
+          << ", \"float64\": " << flag(f.float64) << ", \"conservative_raster\": " << flag(f.conservative_raster)
+          << ", \"watchdog\": " << flag(f.watchdog) << ", \"watchdog_limit_ms\": " << known(f.watchdog_ms) << "}}";
+    } else {
+        o << "null";
+    }
+    o << ", \"workloads\": [";
+    for (std::size_t i = 0; i < report.workloads.size(); ++i) {
+        const auto& w = report.workloads[i];
+        o << (i ? ", " : "") << "{\"name\": " << json_str(w.name) << ", \"class\": \"" << static_cast<char>(w.result_class)
+          << "\", \"variant\": " << json_str(w.variant) << ", \"selection\": " << json_str(w.selection)
+          << ", \"batches\": " << w.batches << ", \"results_used\": " << w.results_used << ", \"variants\": [";
+        for (std::size_t k = 0; k < w.variants.size(); ++k) {
+            const auto& v = w.variants[k];
+            o << (k ? ", " : "") << "{\"name\": " << json_str(v.name) << ", \"permitted\": " << (v.permitted ? "true" : "false")
+              << ", \"reason\": " << text_or_null(v.reason) << ", \"class_test\": "
+              << (!v.class_test ? "null" : *v.class_test ? "\"passed\"" : "\"failed\"") << ", \"calibration_us\": ";
+            if (v.calibration_us) o << *v.calibration_us;
+            else o << "null";
+            o << "}";
+        }
+        o << "]}";
+    }
+    o << "]}";
+    return o.str();
+}
 
 std::string detail::quality_json(const detail::RouteQuality& quality) {
     std::ostringstream out;
@@ -2443,12 +2519,15 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string commutation_loops_path;
     std::string verify_against_input, eco_in_file;
     bool no_verify_against_input = false;
-    std::string floorplan_file, place_report_path, floorplan_svg;
+    std::string floorplan_file, place_report_path, floorplan_svg, bypass_loops_file;
     std::string_view preview_conflict;
     std::string reuse_file;
     std::string_view reuse_conflict, reuse_duplicate, reuse_missing_path;
     std::optional<ReuseVariant> reuse_variant;
     std::string preroute_file, box_spec;
+    std::string record_wave_file, replay_wave_file;
+    WaveCapture wave_capture;
+    bool wave_index_set = false;
     std::string plan_file, save_plan_file, plan_report_path;
     PlacementMode place_mode = PlacementMode::Off;
     bool place_set = false;
@@ -2681,7 +2760,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             continue;
         }
         double v = 0;
-        const bool native_value = a == "--tune-diff-pair" || a == "--pin-swap" || a == "--part-data";
+        const bool native_value = a == "--tune-diff-pair" || a == "--pin-swap" || a == "--part-data" ||
+                                  a == "--swap-contract" || a == "--swap-permutation";
         if (!native_value && a != "--infer-currents" && a != "--preflight" && a != "--input" && a != "--output" && a != "--report")
             other_options = true;
         // Early exits keep the option chain below the MSVC nesting limit (C1061).
@@ -2693,6 +2773,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             value = args[++i];
             if (a == "--preroute") list_file_inputs.emplace_back(value);
+            continue;
+        }
+        if (a == "--record-wave" || a == "--replay-wave") {
+            auto& value = a == "--record-wave" ? record_wave_file : replay_wave_file;
+            if (!value.empty() || i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with("--")) {
+                err << "error: Specify one file for " << a << ".\n";
+                return kExitUsage;
+            }
+            value = args[++i];
+            if (a == "--replay-wave") list_file_inputs.emplace_back(value);
             continue;
         }
         if (a == "-h" || a == "--help") {
@@ -2751,7 +2841,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             continue;
         }
         if (native_value || a == "--infer-currents" || a == "--preflight") {
-            if (native.active() && !(a == "--pin-swap" && !native.groups.empty())) {
+            // Two operations use more than one option: a repeated --pin-swap, and a contract with its moves.
+            const bool same_operation =
+                (a == "--pin-swap" && !native.groups.empty()) ||
+                (a == "--swap-contract" && native.swap_contract.empty() && native.checks_swap()) ||
+                (a == "--swap-permutation" && native.swap_permutation.empty() && native.checks_swap());
+            if (native.active() && !same_operation) {
                 err << "error: Specify one native board operation.\n";
                 return kExitUsage;
             }
@@ -2766,6 +2861,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 native.pair = args[i];
             } else if (a == "--part-data") {
                 native.cache = args[i];
+            } else if (a == "--swap-contract") {
+                native.swap_contract = args[i];
+            } else if (a == "--swap-permutation") {
+                native.swap_permutation = args[i];
             } else if (!native.add_group(args[i])) {
                 err << "error: Use --pin-swap REF:PAD,PAD with distinct pads.\n";
                 return kExitUsage;
@@ -3411,6 +3510,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             place_report_path = args[++i];
             continue;
         }
+        if (a == "--bypass-loops") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --bypass-loops needs a JSON file path\n";
+                return kExitUsage;
+            }
+            bypass_loops_file = args[++i];
+            continue;
+        }
         if (a == "--place-only") {
             place_only = true;
             continue;
@@ -3469,6 +3576,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         if (a == "--no-cleanup") {
             opt.cleanup = false;
+            continue;
+        }
+        if (a == "--route-tidy") {
+            opt.route_tidy = true;
             continue;
         }
         if (a == "--via-renegotiate") {
@@ -3589,6 +3700,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             opt.portfolio = static_cast<int>(v);
             continue;
         }
+        if (a == "--stage-hashes") {
+            opt.stage_hashes = true;
+            continue;
+        }
         if (a == "--profile-budget") {
             opt.profile_budget = true;
             continue;
@@ -3607,6 +3722,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         if (a == "--profile-corridors") {
             opt.profile_corridors = true;
+            continue;
+        }
+        if (a == "--wave-index") {
+            if (!need(v, 1, 1000000)) return kExitUsage;
+            wave_capture.wave = static_cast<int>(v);
+            wave_index_set = true;
             continue;
         }
         if (a == "--profile-searches") {
@@ -4074,6 +4195,21 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     if (strict_sizes_set && fab_tier_set) {
         err << "error: --strict-sizes cannot be combined with --fab-tier\n";
         return kExitUsage;
+    }
+    if (wave_index_set && record_wave_file.empty()) {
+        err << "error: --wave-index needs --record-wave.\n";
+        return kExitUsage;
+    }
+    if (!record_wave_file.empty() || !replay_wave_file.empty()) {
+        if (!record_wave_file.empty() && !replay_wave_file.empty()) {
+            err << "error: Use --record-wave or --replay-wave, not both.\n";
+            return kExitUsage;
+        }
+        if (input.empty() || output.empty() || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
+            !floorplan_file.empty() || place_mode != PlacementMode::Off || autoroute || !plan_file.empty()) {
+            err << "error: --record-wave and --replay-wave need a DSN input and a session output, and no routing plan.\n";
+            return kExitUsage;
+        }
     }
     if (pour_layer_cost && (input.empty() || output.empty() || !inspect_diff_pair_name.empty() ||
                             !match_lengths_file.empty() || !floorplan_file.empty() || place_mode != PlacementMode::Off)) {
@@ -4768,6 +4904,15 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                "require --place missing|all or --floorplan\n";
         return kExitUsage;
     }
+    if (!bypass_loops_file.empty() && (!place_active || place_only)) {
+        err << "error: --bypass-loops requires --place missing|all or --floorplan, without --place-only\n";
+        return kExitUsage;
+    }
+    const auto print_bypass_trials = [&](const std::vector<BypassTrial>& trials) {
+        for (const auto& t : trials)
+            err << "bypass loop " << detail::single_line(t.loop) << ": " << bypass_outcome_name(t.outcome)
+                << (t.reason.empty() ? "" : ". ") << t.reason << "\n";
+    };
     if (place_active || preview_only) {
         if (pcb_in.empty()) {
             err << "error: " << (reuse ? "--reuse-layout" : "--place") << " requires --pcb-in <board.kicad_pcb>\n";
@@ -4803,6 +4948,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             protected_inputs.push_back(fs::path(reuse_file).replace_extension(".kicad_dru"));
         }
         if (!floorplan_file.empty()) protected_inputs.emplace_back(floorplan_file);
+        if (!bypass_loops_file.empty()) protected_inputs.emplace_back(bypass_loops_file);
         if (!currents_file.empty()) protected_inputs.emplace_back(currents_file);
         if (!plan_file.empty()) protected_inputs.emplace_back(plan_file);
         if (!opt.initial_session.empty()) protected_inputs.emplace_back(opt.initial_session);
@@ -4866,6 +5012,24 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
         }
 
+        std::vector<DecouplingLoopSpec> bypass_loops;
+        if (!bypass_loops_file.empty()) {
+            std::string text;
+            try {
+                text = read_file(bypass_loops_file);
+            } catch (const std::exception& e) {
+                err << "error: --bypass-loops '" << bypass_loops_file << "': " << e.what() << "\n";
+                return fail("input.read", bypass_loops_file, e.what());
+            }
+            std::vector<std::string> errors;
+            if (!parse_decoupling_loops_json(text, bypass_loops, errors)) {
+                for (const auto& e : errors)
+                    err << "error: --bypass-loops '" << detail::single_line(bypass_loops_file) << "': " << e << "\n";
+                fail("input.invalid", bypass_loops_file, errors.front());
+                return kExitUsage;
+            }
+        }
+
         KiCadPcb pcb_doc;
         KiCadDesignRules design_rules;
         try {
@@ -4917,6 +5081,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         lopt.enable_auto_planes = opt.auto_planes;
         lopt.router_options = opt;
         lopt.write_back_pcb = !pcb_out.empty();
+        lopt.decoupling_loops = std::move(bypass_loops);
 
         lopt.capture_floorplan_svg = !floorplan_svg.empty();
         auto write_svg = [&](const std::string& svg) {
@@ -5014,6 +5179,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
         }
 
+        for (const auto& round : lres.rounds) print_bypass_trials(round.bypass_trials);
         out << "place-route " << pcb_in_path.stem().string()
             << ": verdict=" << loop_verdict_name(lres.verdict)
             << ", rounds=" << lres.rounds_run << "/" << lres.max_rounds
@@ -5320,7 +5486,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (hole_head_clear_mm) uopt.board_audit.assembly_placement.hole_head_clear_mm = *hole_head_clear_mm;
         apply_cli_rule_floors_to_audit(false, design_rules, uopt);
         uopt.board_audit.net_bounds = std::move(net_bounds);
-        if (parsed_plan) uopt.board_audit.channels = parsed_plan->channels;
+        if (parsed_plan) {
+            uopt.board_audit.channels = parsed_plan->channels;
+            uopt.board_audit.decoupling_loops = parsed_plan->decoupling_loops;
+            uopt.board_audit.protection_checks = parsed_plan->protection_checks;
+        }
         uopt.board_audit.commutation_loops.declared_loops = std::move(declared_commutation_loops);
 
         UnifiedAuditResult ures;
@@ -5522,12 +5692,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         std::vector<fs::path> forbid_plan_outs = route_protected_inputs;
         forbid_plan_outs.insert(forbid_plan_outs.end(), other_outputs.begin(), other_outputs.end());
         if (!check_no_path_alias(save_plan_file, "--save-plan", forbid_plan_outs, err) ||
-            !check_no_path_alias(plan_report_path, "--plan-report", forbid_plan_outs, err)) {
+            !check_no_path_alias(plan_report_path, "--plan-report", forbid_plan_outs, err) ||
+            !check_no_path_alias(record_wave_file, "--record-wave", forbid_plan_outs, err)) {
             return kExitUsage;
         }
         if (!save_plan_file.empty() && !plan_report_path.empty() &&
             same_file(fs::path(save_plan_file), fs::path(plan_report_path))) {
             err << "error: --save-plan and --plan-report must not name the same file\n";
+            return kExitUsage;
+        }
+        for (const std::string& other : {save_plan_file, plan_report_path}) {
+            if (record_wave_file.empty() || other.empty() || !same_file(fs::path(record_wave_file), fs::path(other))) continue;
+            err << "error: --record-wave must not name the same file as --save-plan or --plan-report\n";
             return kExitUsage;
         }
     }
@@ -5781,6 +5957,30 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::unique_ptr<CheckpointWriter> ckpt;
     RouterOptions route_opt = opt;
     route_opt.initial_session.clear();
+    if (!replay_wave_file.empty()) {
+        try {
+            const WaveRecord wave = decode_wave(read_file(replay_wave_file));
+            const WaveReplay replay = replay_wave(board, route_opt, wave);
+            for (const auto& line : replay.differences) out << line << "\n";
+            if (!replay.grids_match) out << "a map in the file is not the one of the live run\n";
+            out << "wave " << wave.wave << " (pass " << wave.pass + 1 << "): " << replay.searches << " searches, "
+                << replay.expansions << " expansions, " << replay.mismatched << " searches differ\n";
+            return replay.ok() ? kExitOk : kExitError;
+        } catch (const std::exception& e) {
+            err << "error: --replay-wave " << json_str(replay_wave_file) << ": " << e.what() << "\n";
+            return fail("operation.failed", replay_wave_file, e.what());
+        }
+    }
+    if (!record_wave_file.empty()) {
+        wave_capture.sink = [&](const WaveRecord& wave) {
+            if (!write_output(record_wave_file, encode_wave(wave), route_protected_inputs, "wave"))
+                throw std::runtime_error("cannot write the wave file");
+            std::lock_guard<std::mutex> lk(err_mu);
+            err << "wave " << wave.wave << " (pass " << wave.pass + 1 << "): " << wave.searches.size()
+                << " searches recorded\n";
+        };
+        route_opt.wave_capture = &wave_capture;
+    }
     if (opt.checkpoint) {
         std::function<void(const std::string&)> ckpt_info_log;
         if (opt.verbose) {
@@ -5855,6 +6055,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 }
                 prep.result.audit = detail::audit_copper(board, prep.result, route_opt);
             }
+            print_bypass_trials(prep.bypass_trials);
             res = prep.result;
             plan_exec_report = std::move(prep);
         } else {
@@ -6379,6 +6580,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 apply_cli_rule_floors_to_audit(true, design_rules, uopt);
                 uopt.board_audit.net_bounds = std::move(net_bounds);
                 if (parsed_plan) uopt.board_audit.channels = parsed_plan->channels;
+                if (parsed_plan) uopt.board_audit.protection_checks = parsed_plan->protection_checks;
                 uopt.board_audit.commutation_loops.declared_loops = std::move(declared_commutation_loops);
                 if (!res.power_planes.resolved_zone_families.empty()) {
                     uopt.board_audit.zone_families = res.power_planes.resolved_zone_families;
@@ -6546,8 +6748,23 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
           << ",\n  \"phases\": " << phases_json(board, res) << ",\n  \"work\": " << work_json(res.work)
           << ",\n  \"large_pages\": " << pages
           << ",\n  \"scratch_tiles\": " << scratch_tiles_json(res.scratch_tiles)
+          << ",\n  \"gpu\": " << detail::gpu_json(res.gpu)
           << ",\n  \"copper_audit\": " << copper_audit_json(res.audit)
           << ",\n  \"quality\": " << quality_json(detail::route_quality(board, res));
+        if (opt.stage_hashes) {
+#ifdef KR_TEST_HASH_SALT
+            r << ",\n  \"test_hash_salt\": " << KR_TEST_HASH_SALT;
+#endif
+            r << ",\n  \"stage_hashes\": [";
+            bool first_stage = true;
+            for (const auto& h : res.stage_hashes) {
+                r << (first_stage ? "" : ", ") << "{\"stage\": " << json_str(h.stage)
+                  << ", \"pass\": " << h.pass << ", \"copper\": \"" << h.copper
+                  << "\", \"airlines\": \"" << h.airlines << "\"}";
+                first_stage = false;
+            }
+            r << "]";
+        }
         if (pour_layer_cost) r << ",\n  \"pour_layer_cost\": " << pour_json;
         if (res.portfolio.size > 0)
             r << ",\n  \"portfolio\": " << portfolio_json(res.portfolio);
@@ -6570,6 +6787,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             r << ",\n  \"widen_kept\": " << format_widen_kept_json(res.widen_kept);
         if (res.escape_lanes.enabled)
             r << ",\n  \"escape_lanes\": " << escape_lanes_json(board, res.escape_lanes);
+        if (!res.route_tidy_report_json.empty())
+            r << ",\n  \"route_tidy\": " << res.route_tidy_report_json;
         if (opt.rnd_decompose || opt.parallel_endgame)
             r << ",\n  \"rnd_endgame\": " << rnd_endgame_json(opt, res);
         if (opt.shove) {
@@ -6648,6 +6867,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     // Wake any waiting Windows CTRL_CLOSE_EVENT / CTRL_SHUTDOWN_EVENT handler now that
     // all outputs and reports have been flushed to disk.
     notify_stop_flushed();
+    if (!record_wave_file.empty() && !wave_capture.recorded) {
+        err << "error: --record-wave: "
+            << (!wave_capture.error.empty() ? wave_capture.error
+                                            : "the run had " + std::to_string(wave_capture.waves_seen) + " waves, not " +
+                                                  std::to_string(wave_capture.wave))
+            << "\n";
+        return kExitError;
+    }
     if (rule_checks.pending()) return tier_failed ? kExitDrcFailed : kExitPartial;
     // When an audit flag was active in post-route mode, return the unified verdict exit code
     // so CLI exit status matches the emitted JSON/HTML verdict. Legacy runs without audit flags

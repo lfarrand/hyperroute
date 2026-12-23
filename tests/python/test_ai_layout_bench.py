@@ -12,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
@@ -485,6 +486,17 @@ class AiLayoutBenchTests(unittest.TestCase):
         self.assertNotIn(self.tmp.name, serialized)
         self.assertIn("<work>/", serialized)
         self.assertIn("<checkout>/", serialized)
+
+    def test_a_list_that_kicad_cut_short_gives_no_open_count(self):
+        report = os.path.join(self.tmp.name, "drc.json")
+        for listed, count in ((498, 498), (499, None)):
+            def run_hidden(cmd, **kwargs):
+                with open(report, "w", encoding="utf-8") as f:
+                    json.dump({"unconnected_items": [{}] * listed}, f)
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+
+            with mock.patch.object(alb.rt, "run_hidden", run_hidden):
+                self.assertEqual(alb._run_drc_json(self.kicad_cli, "b.kicad_pcb", report)["unconnected"], count)
 
     def test_board_filter_temp_workdir_stdout_and_text_judge_parsers(self):
         _build_synthetic_checkout(self.checkout, git_init=True, text_judges=True)

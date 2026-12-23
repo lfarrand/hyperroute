@@ -1457,7 +1457,8 @@ def open_nets(unconnected_items):
     """{net: connections} from a DRC report's "unconnected_items": the nets KiCad counts a
     connection open on, by the net its first item names. An item whose description names no net
     is filed under "". KiCad cuts the list short on a board with hundreds open (video unrouted:
-    499 of 1458), so on such a board this is some of the nets, never a count to score with."""
+    499 of 1458), so on such a board this is some of the nets, never a count to score with:
+    drc() then sets "unconnected_truncated"."""
     nets = {}
     for u in unconnected_items:
         m = None
@@ -1581,6 +1582,9 @@ def compare_clearances(report, routed, baseline):
 
 def drc(board_path, report=None, refill=False, all_track_errors=False,
         schematic_parity=False, max_schematic_version=None):
+    """Run KiCad's DRC and condense its report. If KiCad can have cut its list of open
+    connections short, "unconnected_truncated" is True and "unconnected" is None:
+    connection_counts() gives the count of such a board."""
     report = report or os.path.splitext(board_path)[0] + ".drc.json"
     _remove(report)  # never read a previous run's report
     sch_schema = None
@@ -1596,6 +1600,7 @@ def drc(board_path, report=None, refill=False, all_track_errors=False,
                 "violation_types": {},
                 "signatures": [],
                 "unconnected": 0,
+                "unconnected_truncated": False,
                 "unconnected_nets": {},
                 "report": report,
                 "refusal_code": noswig.SCHEMATIC_SCHEMA_MISMATCH_CODE,
@@ -1636,6 +1641,8 @@ def drc(board_path, report=None, refill=False, all_track_errors=False,
         error_violations = [v for v in raw_violations if str(v.get("severity", "error")).lower() == "error"]
     else:
         error_violations = raw_violations
+    opens = data.get("unconnected_items", [])
+    open_count = _noswig().open_count(opens)
     by_type = {}
     for v in error_violations:
         by_type[v["type"]] = by_type.get(v["type"], 0) + 1
@@ -1645,8 +1652,9 @@ def drc(board_path, report=None, refill=False, all_track_errors=False,
         "clearances": ([v for v in error_violations if v["type"] == "clearance"]
                        if data.get("coordinate_units") == "mm" else None),
         "signatures": [violation_signature(v) for v in error_violations],
-        "unconnected": len(data.get("unconnected_items", [])),
-        "unconnected_nets": open_nets(data.get("unconnected_items", [])),
+        "unconnected": open_count,
+        "unconnected_truncated": open_count is None,
+        "unconnected_nets": open_nets(opens),
         "report": report,
     }
     if schematic_parity:
@@ -1935,11 +1943,12 @@ def off_board_pads(pcbnew, board):
 def connection_counts(board_path, refill=False, reader=None):
     """A board's unrouted connections (ratsnest edges) as KiCad's connectivity counts them:
     {"unconnected": between pads on the board, "unconnected_all": every pad counted (the count
-    before plan item 36), "off_board_pads": the pads left out}. The pads off the board are
-    taken off their nets in the loaded copy only; nothing is written.
+    before plan item 36), "off_board_pads": the pads left out, "unconnected_source": the method}.
+    The pads off the board are taken off their nets in the loaded copy only; nothing is written.
 
-    KiCad's own count is used instead of the length of the DRC report's unconnected list, which
-    KiCad truncates on big boards (video: 499 listed of 1458)."""
+    The method is "pcbnew" for the count of KiCad's Python module. Without that module it is
+    "kicad-cli" for a complete list in the DRC report. It is "geometry" where KiCad cut that list
+    short (video: 499 listed of 1458) and tools/kicad_noswig.py counted the board's copper."""
     if use_no_swig(reader):
         return _noswig().connection_counts(board_path, refill=refill, run_hidden_fn=run_hidden,
                                            copy_rules_fn=copy_project_rules, pad_place_fn=pad_place)
@@ -1947,7 +1956,7 @@ def connection_counts(board_path, refill=False, reader=None):
     board = pcbnew.LoadBoard(board_path)
     if refill and board.Zones():
         pcbnew.ZONE_FILLER(board).Fill(board.Zones())
-    return count_without_off_board(board, off_board_pads(pcbnew, board))
+    return dict(count_without_off_board(board, off_board_pads(pcbnew, board)), unconnected_source="pcbnew")
 
 
 def count_without_off_board(board, off, per_net=False):
@@ -1980,17 +1989,20 @@ def unconnected_count(board_path, refill=False, off_board=True, reader=None):
     return connection_counts(board_path, refill, reader=reader)["unconnected" if off_board else "unconnected_all"]
 
 
-def score(baseline_unconnected, routed_unconnected, off_board=None):
+def score(baseline_unconnected, routed_unconnected, off_board=None, count_method=None):
     """Routed connections as KiCad counts them: the stripped board's unrouted connections minus
     those left on the routed board. The same measure for every router. `off_board` is the
     number of connections left out of both counts because they end on a pad off the board
-    (plan item 36); a score without the field was counted the old way, every pad included."""
+    (plan item 36); a score without the field was counted the old way, every pad included.
+    `count_method` names the method of each of the two counts (see connection_counts)."""
     out = {"connections": baseline_unconnected, "routed": baseline_unconnected - routed_unconnected,
            "unconnected": routed_unconnected,
            "percent": round(100.0 * (baseline_unconnected - routed_unconnected) / baseline_unconnected, 2)
            if baseline_unconnected else 100.0}
     if off_board is not None:
         out["off_board"] = off_board
+    if count_method is not None:
+        out["count_method"] = count_method
     return out
 
 
@@ -2029,7 +2041,8 @@ def scored(stripped, routed, refill_stripped, refill_routed, report=None, reader
     left_out = base["unconnected_all"] - base["unconnected"]
     off = {"connections": left_out, "pads": base["off_board_pads"]}
     off.update(off_board_agreement(base["off_board_pads"], report) or {})
-    return score(base["unconnected"], after["unconnected"], off_board=left_out), off
+    method = {"connections": base["unconnected_source"], "unconnected": after["unconnected_source"]}
+    return score(base["unconnected"], after["unconnected"], off_board=left_out, count_method=method), off
 
 
 def copper_stats(board_path, reader=None):
@@ -2052,11 +2065,13 @@ def copper_stats(board_path, reader=None):
 def original_routing(board_path, reader=None):
     """The routing the board came with: copper_stats() of the board as given, plus
     "unconnected", the connections KiCad still counts open on it (its pours as the file has
-    them filled). None if the board has no track and no via."""
+    them filled), and "unconnected_source", the method of that count. None if the board has no
+    track and no via."""
     copper = copper_stats(board_path, reader=reader)
     if not copper["tracks"] and not copper["vias"]:
         return None
-    return dict(copper, unconnected=unconnected_count(board_path, reader=reader))
+    counts = connection_counts(board_path, reader=reader)
+    return dict(copper, unconnected=counts["unconnected"], unconnected_source=counts["unconnected_source"])
 
 
 # A net whose tracks total less than this may be all neck-down (a short hop between fine-pitch

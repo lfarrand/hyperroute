@@ -32,6 +32,25 @@ const char* fab_hole_class_name(FabHoleClass kind) {
     return "pth";
 }
 
+const char* fab_finding_code_name(FabFindingCode code) {
+    switch (code) {
+        case FabFindingCode::BelowMinPthAnnularRing: return "below_min_pth_annular_ring";
+        case FabFindingCode::BelowMinViaDrill: return "below_min_via_drill";
+        case FabFindingCode::BelowMinViaPad: return "below_min_via_pad";
+        case FabFindingCode::CopperSpacingViolation: return "copper_spacing_violation";
+        case FabFindingCode::FilledCappedViaRequired: return "filled_capped_via_required";
+        case FabFindingCode::FragileSliverConnection: return "fragile_sliver_connection";
+        case FabFindingCode::NpthToCopper: return "npth_to_copper";
+        case FabFindingCode::PthToCopperInner: return "pth_to_copper_inner";
+        case FabFindingCode::PthToCopperOuter: return "pth_to_copper_outer";
+        case FabFindingCode::PthToHole: return "pth_to_hole";
+        case FabFindingCode::SmallViaSurcharge: return "small_via_surcharge";
+        case FabFindingCode::ViaToCopper: return "via_to_copper";
+        case FabFindingCode::ViaToVia: return "via_to_via";
+    }
+    return "below_min_pth_annular_ring";
+}
+
 FabCapabilityProfile standard_multilayer_fab_profile_2026() {
     return FabCapabilityProfile{};
 }
@@ -1366,7 +1385,7 @@ FabErodedConnectivityReport evaluate_gerber_eroded_connectivity(const GerberRead
             // If fine widest-path verification proves width >= min_track_width_um, do not flag.
             if (bn.width_um >= out.min_track_width_um - 1e-2) continue;
             FabSliverFinding sf;
-            sf.code = "fragile_sliver_connection";
+            sf.code = fab_finding_code_name(FabFindingCode::FragileSliverConnection);
             sf.layer = res.islands[ii].layer_name;
             sf.layer_index = res.islands[ii].layer_index;
             sf.x_um = bn.pos_um.x;
@@ -1447,7 +1466,7 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
                     const double annular = 0.5 * (bh.pad_um - bh.drill_um);
                     if (annular < profile.min_pth_annular_ring_um - kGeomEpsUm) {
                         FabLimitFinding f;
-                        f.code = "below_min_pth_annular_ring";
+                        f.code = fab_finding_code_name(FabFindingCode::BelowMinPthAnnularRing);
                         f.layer = all_copper_layers.empty() ? "F.Cu" : all_copper_layers.front();
                         f.x_um = bh.pos_um.x;
                         f.y_um = bh.pos_um.y;
@@ -1489,7 +1508,7 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
         // Hard capability floor checks for via drill and pad.
         if (v.drill_um < profile.min_via_drill_um - kGeomEpsUm) {
             FabLimitFinding f;
-            f.code = "below_min_via_drill";
+            f.code = fab_finding_code_name(FabFindingCode::BelowMinViaDrill);
             f.layer = primary_layer;
             f.x_um = v.position_um.x;
             f.y_um = v.position_um.y;
@@ -1502,7 +1521,7 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
         }
         if (v.size_um > 0.0 && v.size_um < profile.min_via_pad_um - kGeomEpsUm) {
             FabLimitFinding f;
-            f.code = "below_min_via_pad";
+            f.code = fab_finding_code_name(FabFindingCode::BelowMinViaPad);
             f.layer = primary_layer;
             f.x_um = v.position_um.x;
             f.y_um = v.position_um.y;
@@ -1517,7 +1536,7 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
         // Process surcharge: small via drill/pad class (reported separately from hard limits).
         if (check_small_via_surcharge(v.drill_um, v.size_um, profile)) {
             FabSurchargeFinding sf;
-            sf.code = "small_via_surcharge";
+            sf.code = fab_finding_code_name(FabFindingCode::SmallViaSurcharge);
             sf.process_option = "small_via_drill";
             sf.layer = primary_layer;
             sf.x_um = v.position_um.x;
@@ -1560,7 +1579,7 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
                 if (!boxes_within(via_disk.bbox(), pad_shape.bbox(), kZeroGap)) continue;
                 if (dist_shape_shape(via_disk, pad_shape) <= kZeroGap) {
                     FabSurchargeFinding sf;
-                    sf.code = "filled_capped_via_required";
+                    sf.code = fab_finding_code_name(FabFindingCode::FilledCappedViaRequired);
                     sf.process_option = "epoxy_filled_capped_vippo";
                     sf.layer = overlap_layer;
                     sf.x_um = v.position_um.x;
@@ -1590,7 +1609,7 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
             if (a.kind == FabHoleClass::Pth || b.kind == FabHoleClass::Pth) {
                 if (wall_gap < profile.pth_to_hole_um - kGeomEpsUm) {
                     FabLimitFinding f;
-                    f.code = "pth_to_hole";
+                    f.code = fab_finding_code_name(FabFindingCode::PthToHole);
                     f.layer = all_copper_layers.empty() ? "F.Cu" : all_copper_layers.front();
                     f.x_um = 0.5 * (a.pos_um.x + b.pos_um.x);
                     f.y_um = 0.5 * (a.pos_um.y + b.pos_um.y);
@@ -1605,7 +1624,7 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
             } else if (a.kind == FabHoleClass::Via && b.kind == FabHoleClass::Via) {
                 if (wall_gap < profile.via_to_via_um - kGeomEpsUm) {
                     FabLimitFinding f;
-                    f.code = "via_to_via";
+                    f.code = fab_finding_code_name(FabFindingCode::ViaToVia);
                     f.layer = a.span_layers.empty() ? "F.Cu" : a.span_layers.front();
                     f.x_um = 0.5 * (a.pos_um.x + b.pos_um.x);
                     f.y_um = 0.5 * (a.pos_um.y + b.pos_um.y);
@@ -1691,13 +1710,14 @@ FabProfileAuditReport audit_board_fab_profile(const KiCadPcb& pcb, const FabCapa
             std::string code;
             if (bh.kind == FabHoleClass::Npth) {
                 limit = profile.npth_to_copper_um;
-                code = "npth_to_copper";
+                code = fab_finding_code_name(FabFindingCode::NpthToCopper);
             } else if (bh.kind == FabHoleClass::Pth) {
                 limit = is_inner ? profile.pth_to_copper_inner_um : profile.pth_to_copper_outer_um;
-                code = is_inner ? "pth_to_copper_inner" : "pth_to_copper_outer";
+                code = fab_finding_code_name(is_inner ? FabFindingCode::PthToCopperInner
+                                                      : FabFindingCode::PthToCopperOuter);
             } else {
                 limit = profile.via_to_copper_um;
-                code = "via_to_copper";
+                code = fab_finding_code_name(FabFindingCode::ViaToCopper);
             }
 
             double worst_gap = limit;
@@ -1866,7 +1886,7 @@ FabProfileAuditReport audit_gerber_fab_profile(const GerberReadResult& res, cons
                 const double annular = 0.5 * (hm.pad_um - h.diameter_um);
                 if (annular < profile.min_pth_annular_ring_um - kGeomEpsUm) {
                     FabLimitFinding f;
-                    f.code = "below_min_pth_annular_ring";
+                    f.code = fab_finding_code_name(FabFindingCode::BelowMinPthAnnularRing);
                     f.layer = primary_layer;
                     f.x_um = h.start_um.x;
                     f.y_um = h.start_um.y;
@@ -1884,7 +1904,7 @@ FabProfileAuditReport audit_gerber_fab_profile(const GerberReadResult& res, cons
             ++report.via_holes_checked;
             if (h.diameter_um > 0.0 && h.diameter_um < profile.min_via_drill_um - kGeomEpsUm) {
                 FabLimitFinding f;
-                f.code = "below_min_via_drill";
+                f.code = fab_finding_code_name(FabFindingCode::BelowMinViaDrill);
                 f.layer = primary_layer;
                 f.x_um = h.start_um.x;
                 f.y_um = h.start_um.y;
@@ -1897,7 +1917,7 @@ FabProfileAuditReport audit_gerber_fab_profile(const GerberReadResult& res, cons
             }
             if (hm.pad_um > 0.0 && hm.pad_um < profile.min_via_pad_um - kGeomEpsUm) {
                 FabLimitFinding f;
-                f.code = "below_min_via_pad";
+                f.code = fab_finding_code_name(FabFindingCode::BelowMinViaPad);
                 f.layer = primary_layer;
                 f.x_um = h.start_um.x;
                 f.y_um = h.start_um.y;
@@ -1910,7 +1930,7 @@ FabProfileAuditReport audit_gerber_fab_profile(const GerberReadResult& res, cons
             }
             if (check_small_via_surcharge(h.diameter_um, hm.pad_um, profile)) {
                 FabSurchargeFinding sf;
-                sf.code = "small_via_surcharge";
+                sf.code = fab_finding_code_name(FabFindingCode::SmallViaSurcharge);
                 sf.process_option = "small_via_drill";
                 sf.layer = primary_layer;
                 sf.x_um = h.start_um.x;
@@ -1943,7 +1963,7 @@ FabProfileAuditReport audit_gerber_fab_profile(const GerberReadResult& res, cons
                     if (!boxes_within(via_shape.bbox(), op.shape.bbox(), kZeroGap)) continue;
                     if (dist_shape_shape(via_shape, op.shape) <= kZeroGap) {
                         FabSurchargeFinding sf;
-                        sf.code = "filled_capped_via_required";
+                        sf.code = fab_finding_code_name(FabFindingCode::FilledCappedViaRequired);
                         sf.process_option = "epoxy_filled_capped_vippo";
                         sf.layer = is_bot ? "B.Paste" : "F.Paste";
                         sf.x_um = h.start_um.x;
@@ -1963,7 +1983,7 @@ FabProfileAuditReport audit_gerber_fab_profile(const GerberReadResult& res, cons
             }
             if (!vip_flagged && hm.overlaps_smd_flash) {
                 FabSurchargeFinding sf;
-                sf.code = "filled_capped_via_required";
+                sf.code = fab_finding_code_name(FabFindingCode::FilledCappedViaRequired);
                 sf.process_option = "epoxy_filled_capped_vippo";
                 sf.layer = hm.smd_layer.empty() ? primary_layer : hm.smd_layer;
                 sf.x_um = h.start_um.x;
@@ -1992,7 +2012,7 @@ FabProfileAuditReport audit_gerber_fab_profile(const GerberReadResult& res, cons
             if (hmetas[i].kind == FabHoleClass::Pth || hmetas[j].kind == FabHoleClass::Pth) {
                 if (gap < profile.pth_to_hole_um - kGeomEpsUm) {
                     FabLimitFinding f;
-                    f.code = "pth_to_hole";
+                    f.code = fab_finding_code_name(FabFindingCode::PthToHole);
                     f.layer = res.job.copper_layer_names.empty() ? "F.Cu" : res.job.copper_layer_names.front();
                     f.x_um = 0.5 * (ha.start_um.x + hb.start_um.x);
                     f.y_um = 0.5 * (ha.start_um.y + hb.start_um.y);
@@ -2007,7 +2027,7 @@ FabProfileAuditReport audit_gerber_fab_profile(const GerberReadResult& res, cons
             } else if (hmetas[i].kind == FabHoleClass::Via && hmetas[j].kind == FabHoleClass::Via) {
                 if (gap < profile.via_to_via_um - kGeomEpsUm) {
                     FabLimitFinding f;
-                    f.code = "via_to_via";
+                    f.code = fab_finding_code_name(FabFindingCode::ViaToVia);
                     f.layer = res.job.copper_layer_names.empty() ? "F.Cu" : res.job.copper_layer_names.front();
                     f.x_um = 0.5 * (ha.start_um.x + hb.start_um.x);
                     f.y_um = 0.5 * (ha.start_um.y + hb.start_um.y);
@@ -2035,13 +2055,14 @@ FabProfileAuditReport audit_gerber_fab_profile(const GerberReadResult& res, cons
             std::string code;
             if (hm.kind == FabHoleClass::Npth) {
                 limit = profile.npth_to_copper_um;
-                code = "npth_to_copper";
+                code = fab_finding_code_name(FabFindingCode::NpthToCopper);
             } else if (hm.kind == FabHoleClass::Pth) {
                 limit = is_inner ? profile.pth_to_copper_inner_um : profile.pth_to_copper_outer_um;
-                code = is_inner ? "pth_to_copper_inner" : "pth_to_copper_outer";
+                code = fab_finding_code_name(is_inner ? FabFindingCode::PthToCopperInner
+                                                      : FabFindingCode::PthToCopperOuter);
             } else {
                 limit = profile.via_to_copper_um;
-                code = "via_to_copper";
+                code = fab_finding_code_name(FabFindingCode::ViaToCopper);
             }
 
             double worst_gap = limit;
@@ -2094,7 +2115,7 @@ FabProfileAuditReport audit_gerber_fab_profile(const GerberReadResult& res, cons
                 const ClosestPairResult cp = island_to_island_distance(ia, ib, profile.min_copper_spacing_um);
                 if (cp.dist_um < profile.min_copper_spacing_um - kGeomEpsUm) {
                     FabLimitFinding f;
-                    f.code = "copper_spacing_violation";
+                    f.code = fab_finding_code_name(FabFindingCode::CopperSpacingViolation);
                     f.layer = ia.layer_name;
                     f.x_um = cp.mid_um.x;
                     f.y_um = cp.mid_um.y;
