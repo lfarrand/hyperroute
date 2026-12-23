@@ -531,7 +531,7 @@ Item 47 infers a rule for each capacitor, but the placer does not read it. Item 
 ### 2026-12-23. KiCad zone cutouts and default via tenting (Phase AR, items 326 and 327)
 
 Two gaps in the KiCad board readers came out of the reviews of item 277 ([#410](https://github.com/lfarrand/hyperroute/pull/410)) and item 223 ([#429](https://github.com/lfarrand/hyperroute/pull/429)).
-First, three readers (`read_kicad_pcb()`, `extract_zone_polygon_um()` and the zone reader in `tools/kicad_noswig.py`) keep only the first `(polygon ...)` of a zone and drop its cutouts, which produces 2,202 false violations in the audit of `glasgow_revC` and blocks its outer layers on the SWIG-free path.
+First, three readers (`read_kicad_pcb()`, `extract_zone_polygon_um()` and the zone reader in `tools/kicad_noswig.py`) kept only the first `(polygon ...)` of a zone and dropped its cutouts, which produced 2,202 false violations in the audit of `glasgow_revC` and blocked its outer layers on the SWIG-free path.
 Second, when a board file omits `tenting`, KiCad 10.0.9 uses tented vias, whereas the SWIG-free reader treats them as not tented.
 Item 326 closes the first gap and item 327 the second.
 
@@ -1972,7 +1972,7 @@ item's work can be done on a cloud machine.
 | 323 | Make before and after pictures when a pull request changes a route | CI | workflow, tools/visual_report.py, docs | 321 | open |
 | 324 | Accept a DC terminal that has several pads with one number | CI, PC | dc_cases, thermal_dc, USER_GUIDE, tests |  | open |
 | 325 | Check the zone fills before a DC result | CI, PC | dc_cases, USER_GUIDE, tests |  | open |
-| 326 | Read the cutouts of a KiCad zone | CI, PC | src/kicad_pcb.cpp, src/dru_rules.cpp, tools/kicad_noswig.py, tests |  | open |
+| 326 | Read the cutouts of a KiCad zone | CI, PC | src/kicad_pcb.cpp, src/dru_rules.cpp, tools/kicad_noswig.py, tests |  | in progress |
 | 327 | Use the KiCad default for via tenting in the SWIG-free path | CI | tools/kicad_noswig.py, tests | 267 | open |
 | 328 | Place each decoupling capacitor at its supply pin | CI, PC | region_infer, placer, place_route_loop, placement_eval, CLI, tests | 46, 47, 178 | open |
 | 329 | Compare track width, spacing, via ring and edge distance with the fabrication profile | CI | fab_profile_audit, board_audit, CLI, tests | 190 | open |
@@ -2393,7 +2393,7 @@ than a wave has items, take them in the order the wave lists them.
 
 31. **Wave 31.** Phase AR, KiCad zone cutouts and default via tenting.
     <!-- 326 -->
-    - **326** Read the cutouts of a KiCad zone.
+    - **326** Read the cutouts of a KiCad zone (in progress).
     <!-- 327 -->
     - **327** Use the KiCad default for via tenting in the SWIG-free path (follows 267).
 
@@ -2823,7 +2823,7 @@ flowchart LR
     %% 318
     i318["318 Detect a copper bridge between two separate N/C pads"]
     %% 326
-    i326["326 Read the cutouts of a KiCad zone"]
+    i326["326 Read the cutouts of a KiCad zone (in progress)"]
     %% 327
     i327["327 Use the KiCad default for via tenting in the SWIG-free path"]
     %% 329
@@ -15861,15 +15861,19 @@ Two gaps in the KiCad board readers came out of the reviews of item 277 ([#410](
 
 ### 326. Read the cutouts of a KiCad zone
 
-**Status:** open
+**Status:** in progress
 
-**Why.** A KiCad zone can have more than one `(polygon ...)`. The first one is the outline, and the others are cutouts. Three readers keep only the first one: `read_kicad_pcb()`, `extract_zone_polygon_um()` and the zone reader in `tools/kicad_noswig.py`. On `glasgow_revC`, one rule area is a ring that is 1.7 mm wide. The audit uses its full rectangle, and reports 2,202 false violations (1,923 tracks and 279 vias) and the verdict `drc-failed`. KiCad 10.0.9 finds 0 new violations. It is the only board with a zone cutout in `bench/corpus` and `tests/fixtures` (checked on 23 December 2026). On the SWIG-free path, the false keepout also blocks the two outer layers: the router connects 102 of 879 connections, and 813 with the DSN from `pcbnew` (measured by the agent of item 223, [#429](https://github.com/lfarrand/hyperroute/pull/429)).
+**Why.** A KiCad zone can have more than one `(polygon ...)`. The first one is the outline, and the others are cutouts. Three readers kept only the first one: `read_kicad_pcb()`, `extract_zone_polygon_um()` and the zone reader in `tools/kicad_noswig.py`. The rule areas of footprints had two more readers with the same gap, in `src/placement_io.cpp` and `src/teardrops.cpp`. On `glasgow_revC`, one rule area is a ring that is 1.7 mm wide. The audit used its full rectangle, and reported 2,202 false violations (1,923 tracks and 279 vias) and the verdict `drc-failed`. KiCad 10.0.9 finds 0 new violations. It is the only board with a zone cutout in `bench/corpus` and `tests/fixtures` (checked on 23 December 2026). On the SWIG-free path, the false keepout also blocked the two outer layers: the router connected 102 of 879 connections, and 813 with the DSN from `pcbnew` (measured by the agent of item 223, [#429](https://github.com/lfarrand/hyperroute/pull/429)).
 
 **Do.** First, write zones with cutouts in KiCad 10.0.9 and find how KiCad stores and uses them: a cutout, two cutouts, an outline in a cutout, and a zone with two separate outlines. Then keep all the polygons in the three readers. Use them in each audit, in the routing keepouts, in the placement checks and in the zone export. Keep the cutouts when the program writes the board again. Make sure that the DSN of the SWIG-free path is the same as the DSN of KiCad for these boards.
+
+**What KiCad 10.0.9 does (23 December 2026).** The first polygon that has points is the outline. Each later polygon is a cutout, in the DRC and after a reload. KiCad saves only one outline. A zone with an outline in a cutout loses the inner outline when KiCad saves it: its filled area goes from 563.969 to 499.985 mm². A zone with two separate outlines loses the second one: 719.969 to 359.985 mm². A cutout with fewer than three points has no effect. If the cutouts of a file overlap, cross or nest, the DRC of KiCad and its zone fill do not agree. The program follows the DRC. KiCad does not write such a file.
 
 **Tests.** Compare with KiCad DRC: a track in a cutout is legal, and a track in the ring is not. Do this for tracks, vias, pads, footprints and copper pours. `glasgow_revC` must have no false keepout violation. On the SWIG-free path, it must route as many connections as with the DSN from `pcbnew`. The sessions of boards without a cutout must stay byte-identical.
 
 **Done when.** The three readers agree with KiCad 10.0.9 on the test boards, the verdict of `glasgow_revC` has no false violation, and the two export paths route the same number of its connections.
+
+**Result (23 December 2026).** The first two parts of "Done when" are complete. The third part is not. All readers agree with KiCad 10.0.9 on the test boards, for tracks, vias, pads, footprints and pours. The audit of the routed `glasgow_revC` goes from 2,202 violations to 0. The SWIG-free path connects 807 of 879 connections (102 before), and the path with `pcbnew` connects 813. The cutouts do not cause this difference of 6: with KiCad's pad shapes in the SWIG-free DSN, the router makes the same searches and also connects 813. The two exporters use different polygons for the round corners of pads. The largest difference of a pad edge is 2.7 µm. A correction changes the sessions of boards without a cutout, which this item does not permit. It needs its own item or a different "Done when" text.
 
 ### 327. Use the KiCad default for via tenting in the SWIG-free path
 

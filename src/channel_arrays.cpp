@@ -904,6 +904,19 @@ bool parts_share_side(const PlacerPart& a, const PlacerPart& b) {
     return part_has_through_hole(a) || part_has_through_hole(b);
 }
 
+// A courtyard or a pad in a cutout of the keepout does not hit it.
+bool box_hits_keepout(const Box& b, const PlacerKeepout& ko, const std::vector<Vec2>& poly) {
+    return box_intersects_polygon(b, poly) &&
+           std::none_of(ko.cutouts_um.begin(), ko.cutouts_um.end(),
+                        [&](const auto& ring) { return box_inside_polygon(b, ring, 0.0); });
+}
+
+bool pad_hits_keepout(Vec2 center, double radius, const PlacerKeepout& ko, const std::vector<Vec2>& poly) {
+    return pad_hits_polygon(center, radius, poly) &&
+           std::none_of(ko.cutouts_um.begin(), ko.cutouts_um.end(),
+                        [&](const auto& ring) { return pad_inside_polygon(center, radius, ring); });
+}
+
 bool keepout_applies_to_part(const PlacerKeepout& ko, const PlacerPart& part) {
     if (ko.kind == PlacerKeepoutKind::Cutout) return true;
     if (ko.side == PlacerSidePreference::Any) return true;
@@ -1600,9 +1613,9 @@ bool legalize_hard_channel_array(PlacerBoard& board, const FloorplanSpec& floorp
             for (const auto& ko : board.keepouts) {
                 if (!keepout_applies_to_part(ko, part)) continue;
                 const auto poly = keepout_polygon(ko);
-                if (box_intersects_polygon(cw, poly)) return false;
+                if (box_hits_keepout(cw, ko, poly)) return false;
                 for (const auto& pin : part.pins) {
-                    if (pad_hits_polygon(placer_part_pin_world(part, pin), pin.pad_radius_um, poly)) {
+                    if (pad_hits_keepout(placer_part_pin_world(part, pin), pin.pad_radius_um, ko, poly)) {
                         return false;
                     }
                 }

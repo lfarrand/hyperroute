@@ -276,6 +276,16 @@ TEST_CASE("input: validate typed clearance values before checking support", "[bo
     }
 }
 
+TEST_CASE("input: a zone cutout has the coordinate limits of the outline", "[board_input][zone_cutouts]") {
+    const auto text = [](const std::string& x) {
+        return "(kicad_pcb (version 20260101) (layers (0 F.Cu signal)) (net 0 \"\")"
+               "(zone (net 0) (layer F.Cu) (keepout (tracks not_allowed)) (polygon (pts (xy 0 0) (xy 9 0) (xy 9 9)))"
+               "(polygon (pts (xy 5 1) (xy " + x + " 1) (xy 8 4)))))";
+    };
+    CHECK_NOTHROW(read_kicad_input(text("8"), "board.kicad_pcb"));
+    CHECK_THROWS_WITH(read_kicad_input(text("1e300"), "board.kicad_pcb"), ContainsSubstring("input.geometry"));
+}
+
 TEST_CASE("input: an excessive DSN expansion is a parse error", "[board_input]") {
     std::string text = "(pcb demo (unit um) (structure ";
     for (int i = 0; i < 2000; ++i) text += "(layer L" + std::to_string(i) + ")";

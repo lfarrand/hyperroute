@@ -659,6 +659,23 @@ TEST_CASE("Edge cases: KiCad 10 tenting lists, via-ring mounting holes, headers,
     CHECK(ap.counts.hole_covered == 1);
     CHECK(ap.counts.hole_head_clear == 1);  // only the via at (22, 20) near MH1
     CHECK(ap.counts.solder_heat_near == 1); // R9.2 near unfilled-zone custom pad Q2.1
+    {
+        // Plan item 326: this 5 mm2 pad is only a heat sink when it is in the copper of the zone.
+        std::string text = pcb_text;
+        const auto replace = [&](const std::string& from, const std::string& to) {
+            const auto at = text.find(from);
+            REQUIRE(at != std::string::npos);
+            text.replace(at, from.size(), to);
+        };
+        const auto near = [&] {
+            return run_unified_board_audit(read_kicad_pcb(text)).board_audit.assembly_placement.counts.solder_heat_near;
+        };
+        replace("(xy 2.5 -2.5) (xy 2.5 2.5)", "(xy -1.5 -2.5) (xy -1.5 2.5)");
+        CHECK(near() == 1);
+        const std::string outline = "(polygon (pts (xy 60 40) (xy 80 40) (xy 80 60) (xy 60 60)))";
+        replace(outline, outline + "(polygon (pts (xy 61 41) (xy 79 41) (xy 79 59) (xy 61 59)))");
+        CHECK(near() == 0);
+    }
 
     // Verify circular courtyard overhang: MH1 at (20,20) r=3.0 (pad size 6.0), MOD_C circle center (21,20) r=8.0:
     // depth = 8.0 - 1.0 = 7.0 -> overhang = 3.0 + 7.0 = 10.0 mm.

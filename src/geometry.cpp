@@ -32,6 +32,12 @@ Shape Shape::polygon(std::vector<Vec2> p) {
     return s;
 }
 
+Shape Shape::polygon(std::vector<Vec2> pts, const std::vector<std::vector<Vec2>>& cutouts) {
+    Shape s = polygon(std::move(pts));
+    for (const auto& ring : cutouts) s.holes.push_back(polygon(ring));
+    return s;
+}
+
 Shape Shape::rect(double x0, double y0, double x1, double y1) {
     if (x0 > x1) std::swap(x0, x1);
     if (y0 > y1) std::swap(y0, y1);
@@ -217,6 +223,11 @@ bool point_in_polygon(Vec2 p, const std::vector<Vec2>& poly) {
         }
     }
     return inside;
+}
+
+bool point_in_polygon(Vec2 p, const std::vector<Vec2>& poly, const std::vector<std::vector<Vec2>>& cutouts) {
+    return point_in_polygon(p, poly) &&
+           std::none_of(cutouts.begin(), cutouts.end(), [&](const auto& ring) { return point_in_polygon(p, ring); });
 }
 
 double dist_point_polyline_closed(Vec2 p, const std::vector<Vec2>& poly) {
