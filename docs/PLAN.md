@@ -1842,7 +1842,7 @@ item's work can be done on a cloud machine.
 | 228 | Grow the window of each UNSAT core until a route exists | VM, PC | conflict_sat, unrouted_explain, router_repair | 82 | open |
 | 229 | Name the obstacle class behind each bare-board proof | CI, PC | unrouted_explain, tools/gap_report.py | 227 | open |
 | 230 | Connect power and ground pads in a BGA field before signal routing | VM, PC | power_planes, router_escape, routing_plan | 17, 229 | open |
-| 231 | Correct the four rejected large-board sessions | VM, PC | router_grid, obstacles, verify, bench/corpus/large |  | open |
+| 231 | Correct the four rejected large-board sessions | VM, PC | router_grid, obstacles, verify, bench/corpus/large |  | done 2026-12-22 |
 | 232 | Route the six large boards without a cap | PC | bench/history/large-boards, tools/bench.py | 81, 95, 231 | open |
 | 233 | Test bounded shove with its own budget on the large boards | PC | router_repair, bench/sweeps | 231 | open |
 | 234 | Repeat the pad-access audit on the large boards | PC | tools/gap_report.py, bench/sweeps | 128, 231 | open |
@@ -1881,14 +1881,14 @@ item's work can be done on a cloud machine.
 | 267 | Keep the via protection type through import, routing and export | CI | board model, kicad_pcb, fab_profile_audit, tests |  | open |
 | 268 | Reserve panel edges and fiducials before placement and routing | CI | placer, board_audit, tests |  | open |
 | 269 | Report copper density and layer symmetry | CI | board_audit, audit_report, tests | 142 | open |
-| 270 | Write a manifest for the release package and stop on lost intent | CI | tools/fab_output_check.py, cross_format, tests |  | open |
+| 270 | Write a manifest for the release package and stop on lost intent | CI | tools/fab_output_check.py, cross_format, tests |  | done 2026-12-22 |
 | 271 | Report the features that put a board in a higher price class | CI | fab_profile_audit, audit_report, tests | 263 | open |
 | 272 | Check the board outline in the exported files | CI | gerber_reader, tools/fab_output_check.py, tests |  | open |
 | 273 | Show the cause and the place of each open connection in the editor | CI, PC | plugin, unrouted_explain, route_preview | 92 | open |
 | 274 | Check the stated causes against a reviewed sample | CI, Lee | unrouted_explain, bench sweeps | 229 | open |
 | 275 | Route selected nets in a stated order and list what did not change | VM, PC | plugin, cli, routing_plan | 92 | open |
 | 276 | Show the copper difference of one job and check that Undo restores the board | CI, PC | plugin, tools/session_copper.py, route_preview | 171 | open |
-| 277 | Write a review record for each routed board | CI | audit_report, tools/visual_report.py, docs |  | open |
+| 277 | Write a review record for each routed board | CI | audit_report, tools/visual_report.py, docs |  | done 2026-12-22 |
 | 278 | Draw a guide path in the editor and give it to the router | CI, PC | plugin, routing_plan, route_preview | 275 | open |
 | 279 | Preview a suggested path that has marked conflicts, and never apply it | CI, PC, Lee | plugin, route_preview, verify | 273 | open |
 | 280 | Offer the results of the portfolio as a set by via count | VM, PC, Lee | router_portfolio, plugin, bench sweeps | 135 | open |
@@ -1910,7 +1910,7 @@ item's work can be done on a cloud machine.
 | 296 | Write a timing protocol for Apple hardware and start a `mac` record series | Lee, CI | tools/bench.py, AGENTS.md, bench/history |  | open |
 | 297 | Add NEON kernels for the exact clearance checks | CI, Lee | exact_copper_simd, tests | 296 | open |
 | 298 | Act on the IBS cache-miss profile | PC | router_search, bench sweeps | 82 | open |
-| 299 | Make placement legal on boards with a curved outline or dense parts | VM, PC | placer, placement_eval, tests |  | open |
+| 299 | Make placement legal on boards with a curved outline or dense parts | VM, PC | placer, placement_eval, tests |  | done 2026-12-22 |
 | 300 | Calibrate the inferred net weights on routed results | PC | placer, region_infer, bench sweeps | 299 | open |
 | 301 | Increase region agreement with the designer's groups to 90% | CI, VM | region_infer, tests | 96 | open |
 | 302 | Apply floorplan part rules as forces in the placer | VM | placer, floorplan, tests |  | open |
@@ -2128,7 +2128,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 230 -->
     - **230** Connect power and ground pads in a BGA field before signal routing (follows 17, 229).
     <!-- 231 -->
-    - **231** Correct the four rejected large-board sessions.
     <!-- 232 -->
     - **232** Route the six large boards without a cap (follows 81, 95, 231).
     <!-- 233 -->
@@ -2164,7 +2163,6 @@ than a wave has items, take them in the order the wave lists them.
 
 20. **Wave 20.** Phase AM, placement and physics.
     <!-- 299 -->
-    - **299** Make placement legal on boards with a curved outline or dense parts.
     <!-- 300 -->
     - **300** Calibrate the inferred net weights on routed results (follows 299).
     <!-- 301 -->
@@ -2272,7 +2270,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 269 -->
     - **269** Report copper density and layer symmetry (follows 142).
     <!-- 270 -->
-    - **270** Write a manifest for the release package and stop on lost intent.
     <!-- 271 -->
     - **271** Report the features that put a board in a higher price class (follows 263).
     <!-- 272 -->
@@ -2288,7 +2285,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 276 -->
     - **276** Show the copper difference of one job and check that Undo restores the board (follows 171).
     <!-- 277 -->
-    - **277** Write a review record for each routed board.
     <!-- 278 -->
     - **278** Draw a guide path in the editor and give it to the router (follows 275).
     <!-- 279 -->
@@ -2487,8 +2483,6 @@ flowchart LR
     i229["229 Name the obstacle class behind each bare-board proof"]
     %% 230
     i230["230 Connect power and ground pads in a BGA field before signal routing"]
-    %% 231
-    i231["231 Correct the four rejected large-board sessions"]
     %% 232
     i232["232 Route the six large boards without a cap"]
     %% 233
@@ -2577,8 +2571,6 @@ flowchart LR
     i268["268 Reserve panel edges and fiducials before placement and routing"]
     %% 269
     i269["269 Report copper density and layer symmetry"]
-    %% 270
-    i270["270 Write a manifest for the release package and stop on lost intent"]
     %% 271
     i271["271 Report the features that put a board in a higher price class"]
     %% 272
@@ -2594,8 +2586,6 @@ flowchart LR
     i275["275 Route selected nets in a stated order and list what did not change"]
     %% 276
     i276["276 Show the copper difference of one job and check that Undo restores the board"]
-    %% 277
-    i277["277 Write a review record for each routed board"]
     %% 278
     i278["278 Draw a guide path in the editor and give it to the router"]
     %% 279
@@ -2654,8 +2644,6 @@ flowchart LR
   end
   %% Lane: placement and physics
   subgraph placement_and_physics ["Lane: placement and physics"]
-    %% 299
-    i299["299 Make placement legal on boards with a curved outline or dense parts"]
     %% 300
     i300["300 Calibrate the inferred net weights on routed results"]
     %% 301
@@ -2711,6 +2699,10 @@ flowchart LR
     %% 111
     %% 118
     %% 131
+    %% 231
+    %% 299
+    %% 270
+    %% 277
     %% 7
     i7["7 Plugin on the IPC API, with incremental modes (in progress)"]
   end
@@ -2800,11 +2792,8 @@ flowchart LR
   %% 232 follows 95
   i95 --> i232
   %% 232 follows 231
-  i231 --> i232
   %% 233 follows 231
-  i231 --> i233
   %% 234 follows 231
-  i231 --> i234
   %% 235 follows 133
   i133 --> i235
   %% 237 follows 17
@@ -2873,7 +2862,6 @@ flowchart LR
   %% 284 follows 135
   i135 --> i284
   %% 285 follows 277
-  i277 --> i285
   %% 288 follows 221
   %% 289 follows 133
   i133 --> i289
@@ -2883,7 +2871,6 @@ flowchart LR
   i148 --> i292
   %% 293 follows 131
   %% 293 follows 231
-  i231 --> i293
   %% 294 follows 81
   i81 --> i294
   %% 294 follows 95
@@ -2895,7 +2882,6 @@ flowchart LR
   %% 298 follows 82
   i82 --> i298
   %% 300 follows 299
-  i299 --> i300
   %% 301 follows 96
   i96 --> i301
   %% 316 follows 137
@@ -3221,15 +3207,15 @@ item 27.
 | bypass capacitor routing | `src/place_route_loop.cpp`, `src/routing_plan.cpp`, `src/router.cpp`, `src/sense_tap.cpp`, `tests/test_sense_tap.cpp` | **205** | Reserve the supply and return paths together |
 | GPU for each vendor | `experiments/native_gpu/`, `src/router.cpp`, `src/router_negotiate.cpp`, `src/power_planes.cpp`, `src/thermal_dc.cpp`, `src/placer.cpp`, `bench/sweeps/` | **206**, **207**, **208**, **209**, **210**, **211**, **212**, **213**, **214**, **215**, **216**, **217** | Count the work on StudyPC. Test the search contract. Then use the best variant of each vendor with the same board bytes. |
 | merge queue and release | `tools/plan_graph.py`, `tools/check_findings.py`, `tools/kicad_roundtrip.py`, `tools/kicad_noswig.py`, `tools/connectivity_score.py`, `tests/python/test_briefs.py`, `src/dru_rules.cpp`, `src/diff_pair_inspector.cpp`, `src/escape_lanes.cpp`, `src/input_referee.cpp`, `src/cross_format.cpp`, `.github/workflows/ci.yml`, `.github/workflows/release.yml`, `docs/USER_GUIDE.md` | **218**, **219**, **220**, **221**, **222**, **223**, **224**, **225**, **226** | Merge the open pull requests, stop the document conflicts and release v0.3. |
-| open boards | `tools/gap_report.py`, `tools/compare_routes.py`, `src/unrouted_explain.cpp`, `src/conflict_sat.cpp`, `src/power_planes.cpp`, `src/power_stage_pours.cpp`, `src/router_escape.cpp`, `src/router_repair.cpp`, `src/dsn_reader.cpp`, `src/obstacles.cpp`, `bench/corpus/large/` | **227**, **228**, **229**, **230**, **231**, **232**, **233**, **234**, **235**, **236**, **237** | Find what the model lacks for each open connection. Complete the large boards. |
+| open boards | `tools/gap_report.py`, `tools/compare_routes.py`, `src/unrouted_explain.cpp`, `src/conflict_sat.cpp`, `src/power_planes.cpp`, `src/power_stage_pours.cpp`, `src/router_escape.cpp`, `src/router_repair.cpp`, `src/dsn_reader.cpp`, `src/obstacles.cpp`, `bench/corpus/large/` | **227**, **228**, **229**, **230**, **232**, **233**, **234**, **235**, **236**, **237** | Find what the model lacks for each open connection. Complete the large boards. |
 | free-angle studies | `src/exact_copper_simd.cpp`, `src/verify.cpp`, `src/smooth.cpp`, `src/router_repair.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `tools/other_routers.py`, `tools/gridless_window_replay.py`, `docs/OTHER_ROUTERS.md`, `docs/TOPOR_COMPARISON.md` | **238**, **239**, **240**, **241**, **242**, **243**, **244**, **245**, **319** | Measure if free-angle geometry connects pads that the grid cannot. Build only what the measurement supports. |
 | insulation and high current | `src/dru_rules.cpp`, `src/verify.cpp`, `src/obstacles.cpp`, `src/board_audit.cpp`, `src/finding_witness.cpp`, `src/region_infer.cpp`, `src/thermal_dc.cpp`, `src/commutation_loop.cpp`, `tools/corpus.py`, `bench/corpus/`, `docs/POWER_CURRENT.md` | **246**, **247**, **248**, **249**, **250**, **251**, **252**, **253**, **254**, **255** | Keep air distance and surface distance as two checks. Refuse a pass when an input is unknown. |
 | pin assignment | `src/swap_contract.cpp`, `src/routing_plan.cpp`, `src/bus_guidance.cpp`, `src/ses_writer.cpp`, `src/kicad_pcb.cpp`, `src/router_escape.cpp`, `src/conflict_sat.cpp`, `tests/` | **256**, **257**, **258**, **259**, **260**, **261**, **262** | Find if a permitted change of pins closes an open connection. Keep each change reversible and recorded. |
-| manufacture and test | `src/fab_profile_audit.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/router_search.cpp`, `src/placer.cpp`, `src/gerber_reader.cpp`, `tools/fab_output_check.py`, `tools/rule_corpus.py`, `bench/corpus/` | **263**, **264**, **265**, **266**, **267**, **268**, **269**, **270**, **271**, **272** | Check the board against a named process and report what a test fixture can reach. |
-| editor and review | `kicad_plugin/hyperroute_ipc/hr_kicad.py`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `kicad_plugin/hyperroute_ipc/plugin_tabs.py`, `src/unrouted_explain.cpp`, `src/router_portfolio.cpp`, `src/audit_report.cpp`, `tools/visual_report.py`, `tools/session_copper.py`, `tools/corpus.py`, `src/kicad_pcb.cpp`, `.github/workflows/` | **273**, **274**, **275**, **276**, **277**, **278**, **279**, **280**, **281**, **320**, **321**, **322**, **323** | Let the engineer select the work, see each change and see why a connection stays open. |
+| manufacture and test | `src/fab_profile_audit.cpp`, `src/board_audit.cpp`, `src/audit_report.cpp`, `src/router_search.cpp`, `src/placer.cpp`, `src/gerber_reader.cpp`, `tools/fab_output_check.py`, `tools/rule_corpus.py`, `bench/corpus/` | **263**, **264**, **265**, **266**, **267**, **268**, **269**, **271**, **272** | Check the board against a named process and report what a test fixture can reach. |
+| editor and review | `kicad_plugin/hyperroute_ipc/hr_kicad.py`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `kicad_plugin/hyperroute_ipc/plugin_tabs.py`, `src/unrouted_explain.cpp`, `src/router_portfolio.cpp`, `src/audit_report.cpp`, `tools/visual_report.py`, `tools/session_copper.py`, `tools/corpus.py`, `src/kicad_pcb.cpp`, `.github/workflows/` | **273**, **274**, **275**, **276**, **278**, **279**, **280**, **281**, **320**, **321**, **322**, **323** | Let the engineer select the work, see each change and see why a connection stays open. |
 | evaluation and record | `tools/heldout_corpus.py`, `tools/corpus.py`, `tools/other_routers.py`, `tools/bench_history.py`, `tools/rule_corpus.py`, `bench/corpus/heldout/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md`, `docs/USER_GUIDE.md`, `README.md` | **282**, **283**, **284**, **285**, **286**, **287**, **288**, **289** | Publish results that another person can repeat and compare under one referee. |
 | speed and scale | `src/dru_rules.cpp`, `src/router_search.cpp`, `src/router_negotiate.cpp`, `src/exact_copper_simd.cpp`, `tools/bench.py`, `tools/determinism.py`, `kicad_plugin/hyperroute_ipc/`, `bench/history/`, `bench/corpus/large/` | **290**, **291**, **292**, **293**, **294**, **295**, **296**, **297**, **298** | Measure and remove the costs that the large boards and the native board path show. |
-| placement and physics | `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_airflow.cpp`, `src/thermal_dc.cpp`, `src/thermal_validation.cpp`, `src/dc_cases.cpp`, `src/commutation_loop.cpp`, `src/board_audit.cpp`, `tools/region_agreement.py`, `bench/region_labels/`, `bench/sweeps/` | **299**, **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307**, **308**, **324**, **325** | Correct the model errors that the validation items recorded and left open. |
+| placement and physics | `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_airflow.cpp`, `src/thermal_dc.cpp`, `src/thermal_validation.cpp`, `src/dc_cases.cpp`, `src/commutation_loop.cpp`, `src/board_audit.cpp`, `tools/region_agreement.py`, `bench/region_labels/`, `bench/sweeps/` | **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307**, **308**, **324**, **325** | Correct the model errors that the validation items recorded and left open. |
 | inputs and verification | `tools/fab_output_check.py`, `src/altium_reader.cpp`, `src/allegro_reader.cpp`, `src/gerber_reader.cpp`, `src/cross_format.cpp`, `src/length_match.cpp`, `src/verify.cpp`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `fuzz/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml` | **309**, **310**, **311**, **312**, **313**, **314**, **315**, **316**, **317**, **318** | Check the readers and the results with independent tools and on one more platform. |
 
 
@@ -13780,7 +13766,26 @@ A signal escape can take the via site that a ground pad needs.
 
 ### 231. Correct the four rejected large-board sessions
 
-**Status:** open
+**Status:** done 2026-12-22
+
+**Result.** [PR #419](https://github.com/lfarrand/hyperroute/pull/419) corrects three causes and does not change a board file.
+
+- KiCad's DSN has the land of a pad but not its hole. The holes of J2 and J1 have almost no land around them.
+  A pad now gets a record of its hole when its land does not keep other copper at the hole clearance.
+- The mask opening of Y5 is larger than the copper clearance of PolarFire.
+  Such an opening is now a mask keepout that only the net of the pad can enter.
+- The endgame can keep a connection and drop the one that it ended on. This left the open VDC track end on Kintex.
+  The export now cuts a track end that no pad and no other connection holds.
+
+Four [region copies](../tests/fixtures/large_board_regions/README.md) are the regression fixtures.
+KiCad 10.0.9 reports each recorded clearance and mask error on them. The corrected sessions have no new error,
+pass the verifier and `copper_connected()`, and are equal at one and four threads.
+[large-boards/0003](../bench/history/large-boards/0003_2026-12-22_item-231-corrected-large-board-sessions_02dfa1a.json) has zero new DRC violations on all six boards with the original project limits.
+On the 29 benchmark boards, the routed counts, vias and expansion counts do not change
+([pc/0036](../bench/history/pc/0036_2026-12-23_pr-419-clean-track-ends-on-demos_02dfa1a.json), [krt-boards/0029](../bench/history/krt-boards/0029_2026-12-23_pr-419-clean-track-ends-on-krt-boards_02dfa1a.json)).
+The sessions of coldfire, video and eight KRT boards change. The router cuts free track ends there, and the smoothing step can then move the corners beside a cut.
+Three limits stay. A pad with a mask opening but no copper gets no keepout. The export does not cut a track of a net that owns a plane.
+KiCad's DSN gives a custom pad as its convex hull. A track can end in a notch of such a pad. KiCad reports this as a warning at Jetson Q32-5.
 
 **Why.** The first large-board record rejects four sessions. Jetson J2 and LPDDR4 J1 have hole clearance errors.
 Kintex has an open track end on VDC. PolarFire has a solder mask bridge at Y5.
@@ -14496,7 +14501,21 @@ HyperRoute stores a via as tented or not tented.
 
 ### 270. Write a manifest for the release package and stop on lost intent
 
-**Status:** open
+**Status:** done 2026-12-22
+
+**Result ([PR #417](https://github.com/lfarrand/hyperroute/pull/417)).** `tools/fab_output_check.py --write-package DIR` writes the files and `release-manifest.json`.
+`--package DIR` checks them again. `tools/release_manifest.py` has the manifest and the checks.
+- The tool looks for each special feature of the board in the exported files. A feature is carried only if a file has it at the correct position.
+- If a feature is lost, the tool lists it, writes no package and stops with exit code 4 (`release.lost_intent`). `--accept-lost CODES` accepts named losses.
+- The fixture `tests/fixtures/release_package/` has one of each special feature and the files that KiCad 10.0.9 made from it.
+  With the default formats, KiCad drops eight of its features with no message: a pad backdrill, a microvia label, counterbores and countersinks,
+  the part fields of a variant, and the four types of via protection. The format `via-protection` carries the last four.
+- A removed file, a changed drill tool and a missing manifest each stop the check with exit code 5.
+  A changed drill tool is found from the IPC-D-356 netlist when the manifest has the new hash also.
+- On the 29 benchmark boards, with the format `via-protection` added, the package files agree with each other.
+  Two boards lose the colour of the dielectric layers. The other 27 lose nothing.
+  With the default formats, three `fb_t2q` boards also lose the filling and capping of their vias.
+- `cross_format` did not change. Its losses are about the `.ses` output, not about the fabrication files.
 
 **Why.** Item 147 checks that Gerber and drill files connect the correct pads. It does not check that the package is complete.
 The report states that a format can drop intent, such as via protection, with no message.
@@ -14619,7 +14638,17 @@ Item 171 checks the sequences of preview, cancel and Undo. It does not show the 
 
 ### 277. Write a review record for each routed board
 
-**Status:** open
+**Status:** done 2026-12-22
+
+**Result.** `tools/review_record.py` ([PR #410](https://github.com/lfarrand/hyperroute/pull/410)) writes one JSON file and one HTML page for a routed board.
+The tool made a record for each of the 29 boards. Two complete runs gave the same bytes, and each record agrees with the schema.
+KiCad counted 6,745 of 7,523 connections and 0 new DRC violations. The audits gave 29,159 findings.
+The harness now writes `NAME.run.json` with the options and the file hashes. It also seeds the UUIDs that KiCad
+makes in the strip step and in the session import. Before this change, two strips of one board gave different
+bytes on 15 of the 29 boards. A sixteenth board, `cap_chain`, has footprints that share a UUID and changed at times.
+KiCad cuts long DRC lists, so the totals come from its connectivity and the record names each cut list.
+The [record of the 29 boards](../bench/sweeps/2026-12-22_item277-review-record/README.md) gives the figures.
+The [user guide](USER_GUIDE.md#write-a-review-record) explains each field.
 
 **Why.** Public review lists ask for connection, DRC, stackup and fabrication checks and for approval by a person.
 HyperRoute has these results in separate reports.
@@ -15017,7 +15046,15 @@ The figures come from the pull requests of items 103, 115, 117, 140, 151, 154, 1
 
 ### 299. Make placement legal on boards with a curved outline or dense parts
 
-**Status:** open
+**Status:** done 2026-12-22
+
+**2026-12-22, [PR #423](https://github.com/lfarrand/hyperroute/pull/423).** The legaliser has two new passes. They run only when a part has no position.
+The exact pass solves for the free positions between the courtyards and the outline polygon. It puts an edge connector against the real edge, also on a curve.
+An automatic connector can use another edge. A stated edge does not change. The repack pass puts the movable parts down again in a fixed order.
+The report names each part that has no legal position and gives the reason.
+In the [68 demo placements](../bench/sweeps/2026-12-22_item299-legal-placement/README.md) (PC in use, no speed claims), `multichannel_mixer` is legal in all runs.
+`StickHub` places 93 of 94 parts and names `J8`. In the trial with withheld parts it places 9 of 10 and names `J7`.
+All 45 placements that were legal before keep their bytes. The other 11 runs that failed on `ecc83-pp`, `complex_hierarchy` and `video` are now legal.
 
 **Why.** The placement score of item 178 could not make a legal placement on `StickHub` and `multichannel_mixer`.
 The legaliser leaves overlaps where the outline is curved or where the parts fill most of the area.

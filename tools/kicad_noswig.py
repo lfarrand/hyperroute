@@ -1646,6 +1646,11 @@ def parse_board(text, board_path=None):
         tvb = setup_n.find("tent_vias_back")
         if tvb is not None:
             tent_back = tvb.atom(1) == "yes"
+        tenting = setup_n.find("tenting")
+        if tenting is not None:
+            # KiCad 9 writes (tenting front back) and KiCad 10 (tenting (front yes) (back yes)).
+            faces = dict((c.head, c.atom(1) == "yes") if c.is_list else (c.value, True) for c in tenting.items[1:])
+            tent_front, tent_back = faces.get("front", False), faces.get("back", False)
 
     # Footprints and pads
     footprints = []
@@ -1662,6 +1667,8 @@ def parse_board(text, board_path=None):
         val = _footprint_value(child)
         lib_id = child.atom(1, "")
         allow_sm_bridges = _footprint_allows_mask_bridges(child)
+        fp_sm_n = child.find("solder_mask_margin")
+        fp_sm_exp_nm = _mm_to_nm(fp_sm_n.num(1, 0.0)) if fp_sm_n is not None else sm_expansion_nm
         fp_pads = []
         pin_seen = defaultdict(int)
         for pnode in child.find_all("pad"):
@@ -1684,7 +1691,7 @@ def parse_board(text, board_path=None):
             lclr_n = pnode.find("clearance")
             local_clr_nm = _mm_to_nm(lclr_n.num(1, 0.0)) if lclr_n is not None else 0
             sm_exp_n = pnode.find("solder_mask_margin")
-            pad_sm_exp_nm = _mm_to_nm(sm_exp_n.num(1, 0.0)) if sm_exp_n is not None else sm_expansion_nm
+            pad_sm_exp_nm = _mm_to_nm(sm_exp_n.num(1, 0.0)) if sm_exp_n is not None else fp_sm_exp_nm
             shape_info = _parse_pad_shapes(pnode, wx, wy, prot)
 
             round_keepout = _is_round_keepout(shape_info["shape_kind"], shape_info["size_nm"],
@@ -1929,6 +1936,49 @@ def _node_removal_span(text, node):
 # Graphic keepouts (copper graphics and solder-mask openings, no pcbnew)
 # ---------------------------------------------------------------------------
 
+def _via_mask_reach_nm(ds, cu_layer, expansion, reach):
+    """Pure-Python equivalent of `kicad_roundtrip._via_mask_reach`."""
+    if ds["tent_vias_front"] if cu_layer == "F.Cu" else ds["tent_vias_back"]:
+        return reach
+    return max(reach, max(ds["solder_mask_min_width_nm"], ds["solder_mask_to_copper_clearance_nm"])
+               + expansion + ds["solder_mask_expansion_nm"])
+
+
+def _pad_mask_keepouts(board):
+    """Pure-Python equivalent of `kicad_roundtrip._pad_mask_keepouts`."""
+    ds = board["design_settings"]
+    entries = []
+    for fp in board["footprints"]:
+        if fp["allow_sm_bridges"]:
+            continue
+        for pad in fp["pads"]:
+            size, drill = pad["shape"]["size_nm"], pad["shape"]["drill_nm"]
+            if pad["type"] == "np_thru_hole" and size[0] <= drill[0] and size[1] <= drill[1]:
+                continue  # a bare hole shows no copper
+            floor = max(ds["copper_floor_nm"], pad["local_clearance_nm"])
+            expansion = pad["solder_mask_expansion_nm"]
+            reach = max(0, ds["solder_mask_to_copper_clearance_nm"] + expansion)
+            for mask_layer, cu_layer in (("F.Mask", "F.Cu"), ("B.Mask", "B.Cu")):
+                if mask_layer not in pad["mask_layers"] or cu_layer not in pad["cu_layers"]:
+                    continue
+                via_reach = _via_mask_reach_nm(ds, cu_layer, expansion, reach)
+                if via_reach <= floor:
+                    continue
+                entries.append({
+                    "layer": cu_layer,
+                    "layer_name": board["canonical_to_dsn"].get(cu_layer, cu_layer),
+                    "source_layer_name": board["all_layer_aliases"].get(mask_layer, mask_layer),
+                    "ref": fp["ref"],
+                    "kind": "mask",
+                    "polygons": pad["shape"]["polys"],
+                    "clearance_um": reach / 1000.0,
+                    "via_clearance_um": via_reach / 1000.0,
+                    "allowed_net": pad["net"] or None,
+                    "claimable": False,
+                })
+    return entries
+
+
 def _extract_graphic_keepouts(board, keep_pours=False, keep_tracks=False):
     """Pure-Python equivalent of `kicad_roundtrip.graphic_keepouts`."""
     cu_set = set(board["copper_canonical"])
@@ -1936,7 +1986,6 @@ def _extract_graphic_keepouts(board, keep_pours=False, keep_tracks=False):
     ds = board["design_settings"]
     sm_to_cu = ds["solder_mask_to_copper_clearance_nm"]
     sm_web = ds["solder_mask_min_width_nm"]
-    sm_exp_default = ds["solder_mask_expansion_nm"]
     copper_floor = ds["copper_floor_nm"]
 
     # Collect all candidate graphic nodes: (node, fp_or_None, layers)
@@ -2059,10 +2108,7 @@ def _extract_graphic_keepouts(board, keep_pours=False, keep_tracks=False):
                 allowed_net = next(iter(exposed)) if len(exposed) == 1 else None
                 claimable = not exposed
                 clearance_um = reach / 1000.0
-                via_clearance_um = clearance_um
-                tented = ds["tent_vias_front"] if cu_layer == "F.Cu" else ds["tent_vias_back"]
-                if not tented:
-                    via_clearance_um = max(reach, max(sm_web, sm_to_cu) + sm_exp_default) / 1000.0
+                via_clearance_um = _via_mask_reach_nm(ds, cu_layer, 0, reach) / 1000.0
                 if claimable and not has_nearby_fixed and bbox is not None:
                     box_poly = [(bbox[0], bbox[1]), (bbox[2], bbox[1]), (bbox[2], bbox[3]), (bbox[0], bbox[3])]
                     entries.append(dict(location, kind="copper", polygons=[box_poly], clearance_um=None,
@@ -2076,7 +2122,7 @@ def _extract_graphic_keepouts(board, keep_pours=False, keep_tracks=False):
                 claimable = False
             entries.append(dict(location, kind=kind, polygons=polys, clearance_um=clearance_um,
                                 via_clearance_um=via_clearance_um, allowed_net=allowed_net, claimable=claimable))
-    return entries
+    return entries + _pad_mask_keepouts(board)
 
 
 # ---------------------------------------------------------------------------
@@ -2176,17 +2222,34 @@ def _graphic_keepout_id(entry):
     return label
 
 
-def _pad_clearance_constants(board):
+def _land_covers_hole(pad, copper_layers, margin_nm):
+    """Pure-Python equivalent of `kicad_roundtrip._land_covers_hole`."""
+    sinfo = pad["shape"]
+    if (not set(copper_layers) <= set(pad["cu_layers"]) or pad["node"].find("chamfer") is not None
+            or sinfo["shape_kind"] not in ("circle", "rect", "oval", "roundrect")):
+        return False
+    (sx, sy), (dx, dy), offset = sinfo["size_nm"], sinfo["drill_nm"], sinfo["offset_nm"]
+    return min(sx - dx, sy - dy) / 2 - math.hypot(*offset) >= margin_nm
+
+
+def _pad_clearance_constants(board, hole_clearance_um=0.0):
     """Pure-Python equivalent of `kicad_roundtrip.pad_clearance_constants`."""
     cu_index = {name: idx for idx, name in enumerate(board["copper_canonical"])}
+    ds = board["design_settings"]
+    hole_floor = max(ds["hole_clearance_nm"], int(round(hole_clearance_um * 1000)))
+    hole_margin = hole_floor - ds["copper_floor_nm"]
     records = []
     for pad in board["pads"]:
         floor = pad["local_clearance_nm"]
-        if floor <= 0:
-            continue
-        shapes = []
         sinfo = pad["shape"]
-        for clayer in pad["cu_layers"]:
+        hole_only = floor <= 0
+        if hole_only:
+            if (hole_floor <= 0 or sinfo["hole_seg"] is None
+                    or _land_covers_hole(pad, board["copper_canonical"], hole_margin)):
+                continue
+            floor = hole_floor
+        shapes = []
+        for clayer in [] if hole_only else pad["cu_layers"]:
             idx = cu_index.get(clayer)
             if idx is None:
                 continue
@@ -2216,7 +2279,8 @@ def _via_padstack_name(top_idx, bot_idx, dia_um, drill_um):
     return "Via[%d-%d]_%s:%s_um" % (top_idx, bot_idx, _fmt_num(dia_um, 3), _fmt_num(drill_um, 3))
 
 
-def export_dsn_text(board_text, dsn_name, board_path=None, keep_pours=False, keep_tracks=False):
+def export_dsn_text(board_text, dsn_name, board_path=None, keep_pours=False, keep_tracks=False,
+                    hole_clearance_um=0.0):
     """Export a clean-room Specctra `.dsn` string directly from `.kicad_pcb` text."""
     board = parse_board(board_text, board_path=board_path)
     cu_layers = board["copper_layers"]
@@ -2255,7 +2319,7 @@ def export_dsn_text(board_text, dsn_name, board_path=None, keep_pours=False, kee
         '    (host_cad "HyperRoute")',
         '    (host_version "noswig")',
     ]
-    lines.extend(_pad_clearance_constants(board))
+    lines.extend(_pad_clearance_constants(board, hole_clearance_um))
     lines.append('  )')
     lines.append('  (resolution um 10)')
     lines.append('  (unit um)')
@@ -2513,7 +2577,7 @@ def export_dsn_text(board_text, dsn_name, board_path=None, keep_pours=False, kee
     return "\n".join(lines) + "\n"
 
 
-def prepare(board_path, outdir, keep_pours=False, *, same_file_fn, copy_rules_fn):
+def prepare(board_path, outdir, keep_pours=False, *, same_file_fn, copy_rules_fn, hole_clearance_um=0.0):
     """SWIG-free `kicad_roundtrip.prepare`: strip board + export DSN + copy project rules."""
     os.makedirs(outdir, exist_ok=True)
     name = os.path.splitext(os.path.basename(board_path))[0]
@@ -2527,7 +2591,8 @@ def prepare(board_path, outdir, keep_pours=False, *, same_file_fn, copy_rules_fn
     stripped_text, pour_nets = strip_pcb_text(raw, keep_pours=keep_pours, keep_tracks=False, board_path=board_path)
     with open(stripped, "w", encoding="utf-8", newline="\n") as f:
         f.write(stripped_text)
-    dsn_text = export_dsn_text(stripped_text, dsn, board_path=board_path, keep_pours=keep_pours, keep_tracks=False)
+    dsn_text = export_dsn_text(stripped_text, dsn, board_path=board_path, keep_pours=keep_pours, keep_tracks=False,
+                               hole_clearance_um=hole_clearance_um)
     with open(dsn, "w", encoding="utf-8", newline="\n") as f:
         f.write(dsn_text)
     copy_rules_fn(board_path, stripped)
@@ -2536,14 +2601,15 @@ def prepare(board_path, outdir, keep_pours=False, *, same_file_fn, copy_rules_fn
     return stripped, dsn
 
 
-def export_for_routing(board_path, dsn, keep_pours=True, *, same_file_fn):
+def export_for_routing(board_path, dsn, keep_pours=True, *, same_file_fn, hole_clearance_um=0.0):
     """SWIG-free `kicad_roundtrip.export_for_routing`: keep tracks, optionally keep pours, write DSN."""
     if same_file_fn(dsn, board_path):
         raise SystemExit("refusing to overwrite the input board")
     with open(board_path, encoding="utf-8") as f:
         raw = f.read()
     stripped_text, pour_nets = strip_pcb_text(raw, keep_pours=keep_pours, keep_tracks=True, board_path=board_path)
-    dsn_text = export_dsn_text(stripped_text, dsn, board_path=board_path, keep_pours=keep_pours, keep_tracks=True)
+    dsn_text = export_dsn_text(stripped_text, dsn, board_path=board_path, keep_pours=keep_pours, keep_tracks=True,
+                               hole_clearance_um=hole_clearance_um)
     os.makedirs(os.path.dirname(os.path.abspath(dsn)), exist_ok=True)
     with open(dsn, "w", encoding="utf-8", newline="\n") as f:
         f.write(dsn_text)

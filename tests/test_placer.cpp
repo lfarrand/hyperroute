@@ -2246,9 +2246,30 @@ TEST_CASE("Connector clearance includes the cutout rim and the full outline", "[
         wrong.parts[0].pos_um.y = 10000;
         CHECK_FALSE(verify_placement_legality(wrong, fp, {}, &board).ok);
     }
-    SECTION("A single point at the right extreme cannot support a connector") {
+    SECTION("A single point at the right extreme sets the gap from the slanted sides") {
         board.outline_um = {{0, 0}, {25000, 0}, {30000, 10000}, {25000, 20000}, {0, 20000}};
-        CHECK_FALSE(place_board(board, fp).ok);
+        const auto result = place_board(board, fp);
+        INFO(result.report.to_json());
+        REQUIRE(result.ok);
+        CHECK(result.report.legalizer_pass == "exact");
+        // The straight rule puts the part at 28400. There the copper is too close.
+        auto wrong = result.board;
+        CHECK(wrong.parts[0].pos_um.x < 28400);
+        wrong.parts[0].pos_um.x = 28400;
+        CHECK_FALSE(verify_placement_legality(wrong, fp, {}, &board).ok);
+        wrong.parts[0].pos_um.x = result.board.parts[0].pos_um.x - 10;
+        CHECK_FALSE(verify_placement_legality(wrong, fp, {}, &board).ok);
+    }
+    SECTION("A connector cannot go behind a narrow strip of board") {
+        // A slot from the top leaves a strip of 1000 um at the right edge.
+        board.outline_um = {{0, 0}, {30000, 0}, {30000, 20000}, {29000, 20000},
+                            {29000, 100}, {26000, 100}, {26000, 20000}, {0, 20000}};
+        const auto result = place_board(board, fp);
+        CHECK_FALSE(result.ok);
+        REQUIRE(result.report.no_legal_position.size() == 1);
+        CHECK(result.report.no_legal_position[0].ref == "J1");
+        CHECK(result.report.no_legal_position[0].reason ==
+              "no legal position on the right edge with only the fixed parts");
     }
     SECTION("Equal extensions on two axes do not determine an angle") {
         auto& p = board.parts.front();
@@ -2452,4 +2473,321 @@ TEST_CASE("Local swap passes preserve connector mating faces and edge clearance"
         CHECK(placed.board.parts[1].angle_deg == 0.0);
         CHECK(verify_placement_legality(placed.board, fp, opt, &board).ok);
     }
+}
+
+namespace {
+
+// Plan item 299: a curved outline as a polygon with `n` sides.
+std::vector<Vec2> round_outline(double r, int n = 72) {
+    std::vector<Vec2> out;
+    for (int i = 0; i < n; ++i) {
+        const double a = 2.0 * 3.14159265358979323846 * i / n;
+        out.push_back({r + r * std::cos(a), r + r * std::sin(a)});
+    }
+    return out;
+}
+
+// Check the result without the verifier of the placer.
+void check_fit(const PlacerBoard& board, double margin) {
+    for (std::size_t i = 0; i < board.parts.size(); ++i) {
+        const auto& p = board.parts[i];
+        const Box a = placer_part_courtyard_world(p);
+        CAPTURE(p.ref, a.x0, a.y0, a.x1, a.y1);
+        if (p.ref.front() != 'J') {
+            for (const Vec2 c : {Vec2{a.x0, a.y0}, Vec2{a.x1, a.y0}, Vec2{a.x1, a.y1}, Vec2{a.x0, a.y1}}) {
+                for (std::size_t k = 0; k < board.outline_um.size(); ++k) {
+                    // The outlines in these tests are convex and counterclockwise.
+                    const Vec2 u = board.outline_um[k];
+                    const Vec2 v = board.outline_um[(k + 1) % board.outline_um.size()];
+                    CHECK((v.x - u.x) * (c.y - u.y) - (v.y - u.y) * (c.x - u.x) >= -1.0);
+                }
+            }
+        }
+        for (std::size_t j = i + 1; j < board.parts.size(); ++j) {
+            const auto& q = board.parts[j];
+            if (q.side != p.side) continue;
+            const Box b = placer_part_courtyard_world(q);
+            const double dx = std::max({b.x0 - a.x1, a.x0 - b.x1, 0.0});
+            const double dy = std::max({b.y0 - a.y1, a.y0 - b.y1, 0.0});
+            CAPTURE(q.ref);
+            CHECK((std::max(b.x0 - a.x1, a.x0 - b.x1) >= -1e-3 || std::max(b.y0 - a.y1, a.y0 - b.y1) >= -1e-3));
+            CHECK(std::hypot(dx, dy) >= margin - 1e-3);
+        }
+    }
+}
+
+double copper_gap_to_outline(const PlacerBoard& board, const PlacerPart& part) {
+    double gap = std::numeric_limits<double>::infinity();
+    Box pads{1e18, 1e18, -1e18, -1e18};
+    for (const auto& pin : part.pins) {
+        const Vec2 w = placer_part_pin_world(part, pin);
+        pads.x0 = std::min(pads.x0, w.x - pin.pad_radius_um);
+        pads.y0 = std::min(pads.y0, w.y - pin.pad_radius_um);
+        pads.x1 = std::max(pads.x1, w.x + pin.pad_radius_um);
+        pads.y1 = std::max(pads.y1, w.y + pin.pad_radius_um);
+    }
+    // Sample the outline: a second method that does not use the solver.
+    for (std::size_t k = 0; k < board.outline_um.size(); ++k) {
+        const Vec2 u = board.outline_um[k];
+        const Vec2 v = board.outline_um[(k + 1) % board.outline_um.size()];
+        for (int s = 0; s <= 2000; ++s) {
+            const Vec2 p = u + (v - u) * (s / 2000.0);
+            const double dx = std::max({pads.x0 - p.x, p.x - pads.x1, 0.0});
+            const double dy = std::max({pads.y0 - p.y, p.y - pads.y1, 0.0});
+            gap = std::min(gap, std::hypot(dx, dy));
+        }
+    }
+    return gap;
+}
+
+std::map<std::string, std::vector<double>> poses_by_ref(const PlacerBoard& board) {
+    std::map<std::string, std::vector<double>> out;
+    for (const auto& p : board.parts) {
+        out[p.ref] = {p.pos_um.x, p.pos_um.y, p.angle_deg, p.side == PlacerSide::Back ? 1.0 : 0.0};
+    }
+    return out;
+}
+
+}  // namespace
+
+TEST_CASE("A round board takes its parts and its edge connectors", "[placer][item299]") {
+    PlacerBoard board;
+    board.outline_um = round_outline(10000);
+    for (int i = 0; i < 4; ++i) {
+        auto j = make_two_pin_part("J" + std::to_string(i + 1), 4000, 3000, "N" + std::to_string(i), "GND",
+                                   {30000, 1000.0 * i});
+        j.local_body_um = {-2000, -1500, 3500, 1500};
+        board.parts.push_back(j);
+    }
+    for (int i = 0; i < 9; ++i) {
+        board.parts.push_back(make_two_pin_part("U" + std::to_string(i + 1), 2600, 2000,
+                                                "N" + std::to_string(i % 4), "GND", {30000, 5000}));
+    }
+    const auto placed = place_board(board);
+    INFO(placed.report.to_json());
+    REQUIRE(placed.ok);
+    CHECK(placed.report.legalizer_pass != "nearest");
+    CHECK(placed.report.no_legal_position.empty());
+    CHECK(placed.report.legality.courtyard_overlap_area_um2 == 0.0);
+    CHECK(placed.report.legality.out_of_bounds_count == 0);
+    check_fit(placed.board, 250);
+    REQUIRE(placed.report.connectors.size() == 4);
+    for (std::size_t i = 0; i < 4; ++i) {
+        // The gap is 500 um plus 250 um. A whole micrometre can add one to it.
+        const double gap = copper_gap_to_outline(placed.board, placed.board.parts[i]);
+        CHECK(gap >= 750 - 1e-3);
+        CHECK(gap <= 752);
+    }
+
+    // The order of the parts in the file does not change a pose.
+    auto reversed = board;
+    std::reverse(reversed.parts.begin(), reversed.parts.end());
+    CHECK(poses_by_ref(place_board(reversed).board) == poses_by_ref(placed.board));
+    CHECK(poses_by_ref(place_board(board).board) == poses_by_ref(placed.board));
+}
+
+TEST_CASE("Parts that use 85 percent of the board get legal positions", "[placer][item299]") {
+    PlacerBoard board;
+    board.outline_um = rect_outline(0, 0, 20000, 20000);
+    double area = 0;
+    auto add = [&](int count, double w, double h) {
+        for (int i = 0; i < count; ++i) {
+            const std::size_t n = board.parts.size();
+            board.parts.push_back(make_two_pin_part("U" + std::to_string(n + 1), w, h,
+                                                    "N" + std::to_string(n % 5), "GND", {30000, 0}));
+            area += w * h;
+        }
+    };
+    add(17, 4000, 4000);
+    add(8, 4000, 2000);
+    add(1, 2000, 2000);
+    REQUIRE(area == Approx(0.85 * 20000 * 20000));
+    PlacerOptions opt;
+    opt.courtyard_margin_um = 0;
+    const auto placed = place_board(board, {}, opt);
+    INFO(placed.report.to_json());
+    REQUIRE(placed.ok);
+    CHECK(placed.report.legalizer_pass == "repack");
+    CHECK(placed.report.legality.courtyard_overlap_area_um2 == 0.0);
+    check_fit(placed.board, 0);
+
+    // Four more large parts need more area than the board has. The report names each
+    // part that does not fit and gives the reason.
+    add(4, 4000, 4000);
+    const auto full = place_board(board, {}, opt);
+    CHECK_FALSE(full.ok);
+    REQUIRE_FALSE(full.report.unplaced_parts.empty());
+    REQUIRE(full.report.no_legal_position.size() == full.report.unplaced_parts.size());
+    for (std::size_t i = 0; i < full.report.unplaced_parts.size(); ++i) {
+        CHECK_THAT(full.report.error, ContainsSubstring(full.report.unplaced_parts[i]));
+        CHECK(full.report.no_legal_position[i].reason ==
+              "fits on the board alone, but not with the other movable parts");
+    }
+}
+
+TEST_CASE("An automatic connector can use another edge but a stated one cannot", "[placer][item299]") {
+    PlacerBoard board;
+    board.outline_um = rect_outline(0, 0, 12000, 9000);
+    for (int i = 1; i <= 4; ++i) {
+        auto j = make_two_pin_part("J" + std::to_string(i), 3000, 5000, "", "", {20000, 0});
+        j.local_body_um = {-1500, -2500, 2500, 2500};
+        board.parts.push_back(j);
+    }
+    const auto placed = place_board(board);
+    INFO(placed.report.to_json());
+    REQUIRE(placed.ok);
+    check_fit(placed.board, 250);
+    REQUIRE(placed.report.connectors.size() == 4);
+    std::map<std::string, int> edges;
+    int alternate = 0;
+    for (const auto& c : placed.report.connectors) {
+        ++edges[c.edge];
+        if (c.reason == "alternate_edge") ++alternate;
+    }
+    CHECK(edges.size() > 1);
+    CHECK(alternate > 0);
+    CHECK_THAT(placed.report.to_json(), ContainsSubstring("alternate_edge"));
+
+    FloorplanSpec fp;
+    for (const auto& p : board.parts) fp.connectors.push_back({p.ref, "right", std::nullopt});
+    const auto stated = place_board(board, fp);
+    CHECK_FALSE(stated.ok);
+    REQUIRE(stated.report.no_legal_position.size() == 3);
+    for (const auto& p : stated.report.no_legal_position) {
+        CHECK(p.reason == "fits on the right edge alone, but not with the other movable parts");
+    }
+    for (const auto& c : stated.report.connectors) {
+        CHECK(c.edge == "right");
+        CHECK(c.reason == "explicit");
+    }
+}
+
+TEST_CASE("The exact pass finds a gap that is not on the grid", "[placer][item299]") {
+    // Only one position is free: x = 11337, y = 7411, in a window of 2000 x 2000 um.
+    const Box hole{10337, 6411, 12337, 8411};
+    PlacerBoard board;
+    board.outline_um = rect_outline(0, 0, 20000, 15000);
+    PlacerOptions opt;
+    opt.courtyard_margin_um = 0;
+    FloorplanSpec fp;
+    auto part = make_two_pin_part("U1", 2000, 2000, "A", "B", {30000, 0});
+    const std::vector<Box> walls{{0, 0, hole.x0, 15000}, {hole.x1, 0, 20000, 15000},
+                                 {hole.x0, 0, hole.x1, hole.y0}, {hole.x0, hole.y1, hole.x1, 15000}};
+    auto add_fixed = [&](PlacerSide side) {
+        for (std::size_t i = 0; i < walls.size(); ++i) {
+            PlacerPart f;
+            f.ref = "F" + std::to_string(i);
+            f.locked = true;
+            f.side = side;
+            f.local_courtyard_um = walls[i];
+            board.parts.push_back(f);
+        }
+    };
+    SECTION("Between fixed parts") { add_fixed(PlacerSide::Front); }
+    SECTION("A vertical header between fixed parts") {
+        add_fixed(PlacerSide::Front);
+        part.ref = "J1";
+        part.footprint = "Connector_PinHeader_2.54mm:PinHeader_1x02_Vertical";
+    }
+    SECTION("Between fixed parts on the back side") {
+        add_fixed(PlacerSide::Back);
+        for (auto& f : board.parts) f.local_courtyard_um = {-f.local_courtyard_um.x1, f.local_courtyard_um.y0,
+                                                            -f.local_courtyard_um.x0, f.local_courtyard_um.y1};
+        part.side = PlacerSide::Back;
+    }
+    SECTION("Between board keepouts") {
+        for (std::size_t i = 0; i < walls.size(); ++i) {
+            board.keepouts.push_back(PlacerKeepout::from_box("k" + std::to_string(i), walls[i]));
+        }
+    }
+    SECTION("Between keepouts that a fixed part owns") {
+        PlacerPart f;
+        f.ref = "F1";
+        f.locked = true;
+        f.local_courtyard_um = {0, 0, 1000, 1000};
+        f.local_keepouts_um = walls;
+        board.parts.push_back(f);
+    }
+    SECTION("Between exclusive fences") {
+        for (std::size_t i = 0; i < walls.size(); ++i) {
+            FloorplanBlock b;
+            b.name = "b" + std::to_string(i);
+            b.refs = {"F" + std::to_string(i)};
+            b.hard_fence_um = FloorplanBox{walls[i].x0, walls[i].y0, walls[i].x1, walls[i].y1};
+            b.hard_fence_exclusive = true;
+            fp.blocks.push_back(b);
+            PlacerPart f;
+            f.ref = b.refs.front();
+            f.locked = true;
+            f.pos_um = {(walls[i].x0 + walls[i].x1) / 2, (walls[i].y0 + walls[i].y1) / 2};
+            f.local_courtyard_um = {-100, -100, 100, 100};
+            board.parts.push_back(f);
+        }
+    }
+    SECTION("In a hard fence of the same size") {
+        FloorplanBlock b;
+        b.name = "home";
+        b.refs = {"U1"};
+        b.hard_fence_um = FloorplanBox{hole.x0, hole.y0, hole.x1, hole.y1};
+        fp.blocks.push_back(b);
+    }
+    board.parts.push_back(part);
+    const auto placed = place_board(board, fp, opt);
+    INFO(placed.report.to_json());
+    REQUIRE(placed.ok);
+    CHECK(placed.board.parts.back().pos_um.x == Approx(11337));
+    CHECK(placed.board.parts.back().pos_um.y == Approx(7411));
+
+    // A part that is 2 um too large has no position. The report says so.
+    board.parts.back().local_courtyard_um = {-1001, -1001, 1001, 1001};
+    const auto none = place_board(board, fp, opt);
+    CHECK_FALSE(none.ok);
+    if (none.report.feasibility.ok) {
+        REQUIRE(none.report.no_legal_position.size() == 1);
+        CHECK(none.report.no_legal_position[0].ref == part.ref);
+        CHECK(none.report.no_legal_position[0].reason == "no legal position on the board with only the fixed parts");
+    }
+}
+
+TEST_CASE("The exact pass goes past a pad that hits a cutout in a legal courtyard row", "[placer][item299]") {
+    // The board is 5000 um wide. The pads reach past the courtyard, so that the first
+    // columns of each row are legal for the courtyard and not for the copper.
+    PlacerBoard board;
+    board.outline_um = rect_outline(0, 0, 5000, 2004);
+    auto part = make_two_pin_part("U1", 2000, 2000, "A", "B", {-9000, 0});
+    part.pins[0].local_pos_um = {-1400, 0};
+    part.pins[0].pad_radius_um = 600;
+    board.parts = {part};
+    const auto placed = place_board(board);
+    INFO(placed.report.to_json());
+    REQUIRE(placed.ok);
+    const Vec2 pad = placer_part_pin_world(placed.board.parts[0], placed.board.parts[0].pins[0]);
+    CHECK(pad.x >= 600);
+    CHECK(pad.x <= 4400);
+}
+
+TEST_CASE("The placer report gives the overlap area and the unplaced parts", "[placer][item299]") {
+    PlacerBoard board;
+    board.outline_um = rect_outline(0, 0, 20000, 20000);
+    // The overlap is 500 x 1000 um. The third part is only closer than the margin.
+    board.parts = {make_two_pin_part("U1", 2000, 2000, "", "", {5000, 5000}),
+                   make_two_pin_part("U2", 2000, 2000, "", "", {6500, 6000}),
+                   make_two_pin_part("U3", 2000, 2000, "", "", {8600, 6000})};
+    const auto rep = verify_placement_legality(board);
+    CHECK(rep.courtyard_overlap_count == 2);
+    CHECK(rep.courtyard_overlap_area_um2 == Approx(500.0 * 1000.0));
+
+    board.parts = {make_two_pin_part("U1", 30000, 30000, "", "", {5000, 5000})};
+    const auto placed = place_board(board);
+    CHECK_FALSE(placed.ok);
+    CHECK(placed.report.error == "unable to legally place 1 part(s): U1");
+    const std::string text = placed.report.to_json();
+    INFO(text);
+    detail::JsonValue json;
+    std::string why;
+    REQUIRE(detail::StrictJsonParser(text).parse(json, why));
+    CHECK_THAT(text, ContainsSubstring("\"legalizer_pass\": \"nearest\""));
+    CHECK_THAT(text, ContainsSubstring("\"courtyard_overlap_area_um2\": 0"));
+    CHECK_THAT(text, ContainsSubstring("\"no_legal_position\": [{\"ref\": \"U1\", \"reason\": "
+                                       "\"no legal position on the board with only the fixed parts\"}]"));
 }

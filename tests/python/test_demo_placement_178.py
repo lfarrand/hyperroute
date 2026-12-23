@@ -259,6 +259,19 @@ class HardConstraintAndMultichannelTests(unittest.TestCase):
         self.assertAlmostEqual(boxes["M2"][1][2] - boxes["M2"][1][0], 3.0, places=3)
         self.assertAlmostEqual(boxes["M3"][1][2] - boxes["M3"][1][0], 1.0, places=3)
 
+        # Item 299: a part without a courtyard uses its pads. A saved pad angle includes
+        # the footprint angle, so the pad size turns with it.
+        for angle, width, height in ((0, 4.0, 1.5), (90, 1.5, 4.0), (45, 3.889, 3.889)):
+            pad_pcb = (
+                '(kicad_pcb (version 20241229) (generator "pcbnew")'
+                ' (layers (0 "F.Cu" signal) (44 "Edge.Cuts" user))'
+                f' (footprint "H" (layer "F.Cu") (at 10 10 {angle}) (property "Reference" "H1")'
+                f'   (pad "" np_thru_hole oval (at 0 0 {angle}) (size 4 1.5) (drill oval 4 1.5) (layers "*.Cu"))))'
+            )
+            box = dps.extract_courtyard_boxes(pad_pcb)["H1"][1]
+            self.assertAlmostEqual(box[2] - box[0], width, places=3)
+            self.assertAlmostEqual(box[3] - box[1], height, places=3)
+
         # Invalid trial_mode raises ValueError.
         with self.assertRaises(ValueError):
             dps.select_trial_movable_refs(pcb, trial_mode="invalid_mode")
