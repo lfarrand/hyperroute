@@ -1814,7 +1814,7 @@ item's work can be done on a cloud machine.
 | 200 | Check pick-and-place coordinates against the board | CI, VM | placement_io, board_audit, audit_report, CLI, tests | 107, 199 | done 2026-12-21 |
 | 201 | Check access for a vertical assembly tool | CI, VM | assembly_placement_audit, placement_io, board_audit, tests | 124, 199 | done 2026-12-21 |
 | 202 | Apple Metal, NVIDIA CUDA and Intel GPU backends for surviving scoped-GPU kernels | PC, CI, Lee | CMakeLists.txt, experiments/native_gpu, gpu_mis, gpu_bga_escape, tests | 83, 84, 206, 207, 208, 209, 210 | open |
-| 203 | Check for paths around a series protection switch | CI | kicad_pcb, diff_channel_audit, board_audit, tests | 186, 189 | open |
+| 203 | Check for paths around a series protection switch | CI | kicad_pcb, diff_channel_audit, board_audit, tests | 186, 189 | done 2026-12-22 |
 | 204 | Check input pin voltage limits in each power state | CI | dc_cases, vmin_signoff, audit_report, tests | 117, 188 | done 2026-12-22 |
 | 205 | Reserve both paths of a local bypass capacitor before signal routing | CI, PC | place_route_loop, routing_plan, router, sense_tap, tests | 49, 68, 194 | done 2026-12-22 |
 | 206 | Count waves, searches and phase times on StudyPC for GPU work | PC | bench/sweeps, tools, CLI report |  | open |
@@ -2072,9 +2072,8 @@ than a wave has items, take them in the order the wave lists them.
 
 14. **Wave 14.** Moved into wave 16 on 22 December 2026. No open items.
 
-15. **Wave 15.** Phase AB, circuit protection and bypass capacitors.
+15. **Wave 15.** Phase AB, circuit protection and bypass capacitors. No open items.
     <!-- 203 -->
-    - **203** Check for paths around a series protection switch.
     <!-- 204 -->
     <!-- 205 -->
 
@@ -2436,11 +2435,8 @@ flowchart LR
     i179["179 Validate thermal placement and the closed loop on routed copper"]
   end
   %% Lane: circuit protection
-  subgraph circuit_protection ["Lane: circuit protection"]
     %% 203
-    i203["203 Check for paths around a series protection switch"]
     %% 204
-  end
   %% Lane: bypass capacitor routing
     %% 205
   %% Lane: GPU for each vendor
@@ -12973,7 +12969,18 @@ Keep default routes and reports byte-identical. Require at least 90% coverage of
 
 ### 203. Check for paths around a series protection switch
 
-**Status:** open
+**Status:** done 2026-12-22
+
+**Completed (2026-12-22, [PR #413](https://github.com/lfarrand/hyperroute/pull/413)).** The optional plan array `protection_checks` starts the check in the board audit.
+The code is in `include/kr/protection_audit.hpp` and `src/protection_audit.cpp`.
+The graph uses the physical copper and the part paths in the plan. Net names do not join copper.
+Each contact is certain or possible. A normal connection passes only on a certain path.
+Isolation passes only if the normal connections pass and no possible path stays closed.
+All other results are failures or `unassessed`. The tests in `tests/test_protection_audit.cpp` cover all cases below.
+The JSON and HTML reports are identical at one and four threads and after a change in input order.
+The check also gave the correct results on the USB-C connector of the KiCad demo board `One-Air-Max`.
+That board has no protection switch, so the series resistor `R63` had the role of the switch.
+No real board with a protection switch was checked.
 
 **Why.** A USB data line can have an electrostatic discharge (ESD) clamp and a direct path to the hub.
 The Opus board uses the clamp pins. Its series switches cannot break the data paths.

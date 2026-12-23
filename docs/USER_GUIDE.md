@@ -1019,6 +1019,70 @@ The channel report (`schema_version: 1`) gives these results for each state.
 
 The plugin plan format cannot store `channels`.
 
+## Paths around a series protection switch
+
+Use this check for a connector with a series protection switch, such as a USB-C data line.
+The check opens the switch paths and finds each path that still connects an exposed pin to a protected pin.
+It shows connectivity only. It does not show the trip time, the voltage limit or damage.
+
+Add `protection_checks` to a version 1 pipeline plan. The check is off without this array.
+
+```json
+"protection_checks": [{
+  "name": "USB-C data",
+  "source": "Schematic page 3",
+  "parts": [
+    {"ref": "D1", "kind": "shunt", "source": "Clamp data sheet, table 1"},
+    {"ref": "JP1", "kind": "series", "pairs": [["1", "2"]], "source": "Schematic page 4"}
+  ],
+  "states": [{
+    "state": "plug_a",
+    "exposed": ["J1.A6"],
+    "protected": ["U1.24"],
+    "switches": [{"ref": "SW1", "pairs": [["1", "15"]], "source": "Switch data sheet, table 2"}],
+    "required": [["J1.A6", "U1.24"]]
+  }]
+}]
+```
+
+```bash
+hyperroute --pcb-in board.kicad_pcb --audit-board --plan plan.json --audit-json audit.json --report-html audit.html
+```
+
+Refill the zones and save the board first. The command does not change the board.
+
+1. Give one state for each plug position. Put the active connector contacts in `exposed`.
+2. Put the pins behind the switch in `protected`. Use the form `REF.PIN`.
+3. Give the pad pairs that each switch closes in normal operation. All pairs of a state open at the same time.
+4. Give each connection of normal operation in `required`. The check needs a closed normal path before it can pass.
+5. Put each other part on these nets in `parts`. Give a `source` for each part and switch.
+
+The `kind` of a part gives its internal paths:
+
+- `series`: the `pairs` are always closed if the part is fitted. Use it for resistors, closed jumpers and joined connector contacts.
+- `shunt`: a clamp to ground or a supply. It gives no path. Use `pairs` only for pads that the package joins.
+- `isolated`: the part has no internal path. Use it for an open solder jumper.
+
+The check uses the physical copper. Net names do not join or separate copper, so it also finds net ties and shorts.
+It reads the jumper data in KiCad footprints. A part with the DNP attribute has no internal path, but its copper stays.
+
+Each result is `pass`, `fail` or `unassessed`. These conditions give `unassessed`:
+
+- A fitted part without an entry is on a possible path. The report gives its reference.
+- A switch has no `pairs`, or a pad in `pairs` is not on the board.
+- A pin is not on the board, or two parts have the same reference.
+- A zone on the path has no fill, or the exact shape of a copper object is not known.
+- The normal connection did not pass, or `required` gives no connection for the exposed pin.
+
+A connector or protected part without an entry gives a note. The check assumes no internal path between its pads.
+The check gives no result for pins that you do not list.
+
+The JSON section is `protection_checks`. The HTML section is **Protection Switch Checks**.
+Each result gives the state, both pins, the reason and the path. In a path, `?>` shows a possible link.
+The audit verdict gives the counts `protection_failures` and `protection_unassessed`. They do not change the exit code.
+
+The plugin plan format cannot store `protection_checks`.
+
 ## Copper clearance
 
 To try a larger gap first, use a plan such as this one with `--plan`.
@@ -1718,6 +1782,9 @@ the audit and KiCad DRC again. Check connectivity before you remove copper.
 | `pin_voltage.limit_missing` | One of the two limits is missing. | The `uv` fields of `maximum` and `above_supply`. | Get both limits from the data for the part. |
 | `pin_voltage.limit_source_missing` | A limit has no source. | The `source` fields of `maximum` and `above_supply`. | Name the document and table for each limit. |
 | `pin_voltage.part_not_fitted` | The input, supply, source or pull-up part is not fitted. | DNP flag of each part. | Check the assembly variant or specify the fitted path. |
+| `protection_bypass_path` | A path around the protection switch stays closed. | Copper contacts and declared part paths with the switch paths open. | Remove the bypass, or route the connection only through the switch. |
+| `protection_open_normal_path` | A required connection is open in normal operation. | Copper contacts and declared part paths with the switch paths closed. | Complete the route, or correct the pin map. |
+| `protection_unassessed` | The data cannot prove a pass or a failure. | Pin maps, part entries, zone fills and copper shapes on the possible path. | Supply the data in the reason. Then run the audit again. |
 | `position.unassessed` | The check lacks reliable data. | Profile, board identity, reference and CSV fields. | Supply all conventions and correct the source data. |
 | `position.missing` | An expected reference is absent. | Assembly list after all filters. | Check the variant and export filters. |
 | `position.extra` | The board lacks this reference. | CSV reference. | Check the board revision. |

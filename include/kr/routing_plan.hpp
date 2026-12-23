@@ -32,6 +32,7 @@
 #include "kr/bypass_reserve.hpp"
 #include "kr/diff_channel_audit.hpp"
 #include "kr/gate_loop.hpp"
+#include "kr/protection_audit.hpp"
 #include "kr/router.hpp"
 #include "kr/sense_tap.hpp"
 
@@ -232,6 +233,7 @@ struct RoutingPlan {
     std::vector<DiffChannelSpec> channels;
     std::vector<ZoneFamilySpec> zone_families;
     std::vector<GateLoopSpec> gate_loops;
+    std::vector<ProtectionCheckSpec> protection_checks;
 
     bool operator==(const RoutingPlan&) const = default;
 };

@@ -20,6 +20,7 @@ add_executable(kr_tests
   test_diff_pair_router.cpp
   test_diff_pair_inspector.cpp
   test_diff_channel_audit.cpp
+  test_protection_audit.cpp
   test_diff_pair_tuner.cpp
   test_current_sizing.cpp
   test_current_infer.cpp
