@@ -3055,7 +3055,9 @@ void parse_graphic_node(const KiCadSExpr& node,
 
         const Vec2 anchor = to_world(parse_xy_mm(at));
         // KiCad stores fp_text / property / gr_text rotation angles in absolute board coordinates.
-        const double text_rot = (at->size() >= 4 ? at->number_at(3) : 0.0);
+        // KiCad 7 writes the word `unlocked` after the position, or after the angle.
+        const bool has_angle = at->size() >= 4 && (at->items[3].quoted || at->items[3].atom != "unlocked");
+        const double text_rot = has_angle ? at->number_at(3) : 0.0;
         std::vector<Vec2> corners = {
             anchor + kicad_rotate({x0, y0}, text_rot),
             anchor + kicad_rotate({x1, y0}, text_rot),

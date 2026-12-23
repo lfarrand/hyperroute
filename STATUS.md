@@ -6,13 +6,13 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 382.
 
-- Done: 208.
+- Done: 209.
 
-- Not done: 174.
+- Not done: 173.
 
 - In progress: 20.
 
-- Open: 154.
+- Open: 153.
 
 - Blocked: 0.
 
@@ -20,6 +20,8 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 **23 December 2026.** Item 332 is `done 2026-12-23`. The placer and `--audit-board` obey the KiCad rules `courtyard_clearance` and `physical_clearance`. With a rule of 1 mm, KiCad 10.0.9 finds no gap error on `pic_programmer` (79 before) and `multichannel_mixer` (119 before).
 `--place-gap-um` and `--place-grid-um` set the gap and the grid. The defaults stay at 250 µm, because each other value in the [series](bench/sweeps/2026-12-23_item332-gap-grid/README.md) loses connections on `interf_u`. The PC was in use, so the series makes no speed claims.
+
+**23 December 2026.** Item 381 is `done 2026-12-23`. The audit now reads a KiCad 7 board that has the word `unlocked` in the position of a text. No route changed.
 
 **23 December 2026.** Lee set a new bar to open item 207 again (decision 50 in the [plan](docs/PLAN.md)): the mean and the worst run of six tie orders, no new DRC violation, and no more search work than `main`. Items 214 and 215 and part 2 of item 211 stay closed.
 Items 371 to 382 are new: the pad corners in the SWIG-free DSN, the lower bound of the search contract, four defects of the fabrication audit, the reader of the KiCad rules, the net names in the board fact tool, one list of supply names, the outline readers, a photo-like 3D scene in the local browser viewer, open input pins, the input capacitor of a converter, KiCad 7 text, and the order of the findings. No route changed.
@@ -1566,7 +1568,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 380 -->
     - **380** Report a switching converter whose input capacitor is far or has the wrong type.
     <!-- 381 -->
-    - **381** Read a KiCad 7 board that has unlocked text.
 
 39. **Wave 39.** Phase AX, items that need the first group.
     <!-- 382 -->

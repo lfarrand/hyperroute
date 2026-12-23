@@ -818,6 +818,32 @@ TEST_CASE("placement_io: lossless write-back no-op, atomic preflight, pose/rotat
     }
 }
 
+TEST_CASE("placement_io: write-back keeps the word unlocked of a KiCad 7 text", "[placement_io][unlocked_text]") {
+    const std::string pcb_text = make_basic_board_pcb(
+        make_smd_resistor("R1", "uuid-r1", 10.0, 12.0, 0.0, "F.Cu", "",
+                          "\t\t(fp_text user \"A\" (at 1 2 unlocked) (layer \"F.SilkS\"))\n"
+                          "\t\t(property \"Note\" \"B\" (at 1 -2 90 unlocked) (layer \"F.SilkS\"))\n") +
+        "\t(gr_text \"C\" (at 30 20 unlocked) (layer \"F.SilkS\"))\n"
+        "\t(gr_text \"D\" (at 32 20 90 unlocked) (layer \"F.SilkS\"))\n");
+
+    CHECK(apply_placement_moves_to_pcb_text(pcb_text, {}).pcb_text == pcb_text);
+    const auto same = apply_placement_moves_to_pcb_text(
+        pcb_text, {{"R1", "", 10000.0, 12000.0, 0.0, PlacementSide::Front}});
+    REQUIRE(same.ok);
+    CHECK(same.noop_moves == 1);
+    CHECK(same.pcb_text == pcb_text);
+
+    // A turn changes the two angles of the part and keeps the word. The board texts do not change.
+    const auto turned = apply_placement_moves_to_pcb_text(
+        pcb_text, {{"R1", "", 10000.0, 12000.0, 90.0, PlacementSide::Front}});
+    REQUIRE(turned.ok);
+    for (const char* at : {"\"A\" (at 1 2 90 unlocked)", "\"B\" (at 1 -2 180 unlocked)",
+                           "\"C\" (at 30 20 unlocked)", "\"D\" (at 32 20 90 unlocked)"}) {
+        CAPTURE(at);
+        CHECK(turned.pcb_text.find(at) != std::string::npos);
+    }
+}
+
 TEST_CASE("placement_io: extra edge cases (escaping, degenerate geometries, F&B.Cu, standalone justify, real corpus)",
           "[placement_io]") {
     // 1. JSON escaping with quotes, backslashes, tabs, newlines, and control characters
