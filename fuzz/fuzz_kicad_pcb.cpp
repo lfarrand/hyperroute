@@ -152,6 +152,8 @@ bool same_zone(const KiCadZone& a, const KiCadZone& b) {
            same_double(a.thermal_bridge_width_um, b.thermal_bridge_width_um) &&
            same_double(a.hatch_pitch_um, b.hatch_pitch_um) &&
            same_pred(a.outline_um, b.outline_um, same_vec2) &&
+           same_pred(a.cutouts_um, b.cutouts_um,
+                     [](const auto& x, const auto& y) { return same_pred(x, y, same_vec2); }) &&
            same_pred(a.filled_polygons, b.filled_polygons, polygon);
 }
 
@@ -247,6 +249,7 @@ constexpr std::array kSnippets = {
     R"((zone (net "SIG") (layer "F.Cu") (priority 4) (connect_pads thru_hole_only (clearance 0.15)) (polygon (pts (xy 3 3) (xy 9 3) (xy 9 9) (xy 3 9)))))",
     R"((zone (net "GND") (layer "In1.Cu") (priority 2) (connect_pads (clearance 0.2)) (min_thickness 0.25) (polygon (pts (xy 3 3) (xy 15 3) (xy 15 15) (xy 3 15))) (filled_polygon (layer "In1.Cu") (pts (xy 4 4) (xy 14 4) (xy 14 14) (xy 4 14)))))",
     R"((zone (net "") (layers "F.Cu" "In2.Cu") (keepout (tracks not_allowed) (vias not_allowed) (pads allowed) (copperpour not_allowed) (footprints allowed)) (polygon (pts (xy 6 6) (xy 9 6) (xy 9 9) (xy 6 9)))))",
+    R"((zone (net "") (layer "F.Cu") (keepout (tracks not_allowed) (vias not_allowed) (pads not_allowed) (copperpour not_allowed) (footprints not_allowed)) (polygon (pts (xy 1 1) (xy 17 1) (xy 17 17) (xy 1 17))) (polygon (pts (xy 4 4) (xy 8 4) (xy 8 8) (xy 4 8))) (polygon (pts (arc (start 14 12) (mid 12 14) (end 10 12)) (arc (start 10 12) (mid 12 10) (end 14 12))))))",
     R"((layer "dielectric 4" (type "prepreg") (material "FR4") (thickness 0.15) (epsilon_r 4.2) (loss_tangent 0.018)))",
     R"((layer "F.Mask" (type "Top Solder Mask") (thickness 0.015) (material "LPI") (epsilon_r 3.8) (loss_tangent 0.02)))",
     R"((arc (start 5 7) (mid 7 5) (end 9 7) (width 0.25) (layer "In1.Cu") (net "SIG")))",

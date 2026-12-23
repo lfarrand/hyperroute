@@ -125,6 +125,7 @@ struct PlacerKeepout {
     PlacerKeepoutKind kind = PlacerKeepoutKind::FootprintForbid;
     PlacerSidePreference side = PlacerSidePreference::Any;
     std::vector<Vec2> polygon_um;  // If >= 3 points, polygon is used; otherwise box_um is used.
+    std::vector<std::vector<Vec2>> cutouts_um;  // A part that is in one of these does not collide.
     Box box_um{0.0, 0.0, 0.0, 0.0};
 
     static PlacerKeepout from_box(std::string keepout_name, const Box& box,

@@ -5853,6 +5853,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 pl.layer = li;
                 pl.outline.reserve(kz.outline_um.size());
                 for (const Vec2& p : kz.outline_um) pl.outline.push_back({p.x, -p.y});
+                pl.windows = kz.cutouts_um;
+                for (auto& ring : pl.windows)
+                    for (Vec2& p : ring) p.y = -p.y;
                 board.planes.push_back(std::move(pl));
             }
         }

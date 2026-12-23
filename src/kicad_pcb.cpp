@@ -2509,16 +2509,9 @@ KiCadPcb read_kicad_pcb(std::string_view text, UnknownBoardToken policy) {
                     if (parse_number(irm->items[1].atom, iv)) z.island_removal_mode = static_cast<int>(std::llround(iv));
                 }
             }
-            if (const auto* poly = item.find("polygon")) {
-                if (const auto* pts = poly->find("pts")) {
-                    for (std::size_t k = 1; k < pts->size(); ++k) {
-                        const auto& pt = pts->items[k];
-                        if (pt.is_list && pt.head() == "xy" && pt.size() >= 3) {
-                            z.outline_um.push_back({pt.number_at(1) * 1000.0, pt.number_at(2) * 1000.0});
-                        }
-                    }
-                }
-            }
+            auto rings = read_zone_rings(item);
+            z.outline_um = std::move(rings.outline_um);
+            z.cutouts_um = std::move(rings.cutouts_um);
             for (const auto* fp_node : item.find_all("filled_polygon")) {
                 KiCadFilledPolygon fp;
                 fp.net_name = z.net_name;
@@ -2991,6 +2984,38 @@ void write_kicad_pcb_file(const std::string& path, const KiCadPcb& pcb, const Ki
     if (!os) throw std::runtime_error("failed writing file: " + path);
 }
 
+KiCadZoneRings read_zone_rings(const KiCadSExpr& zone_node) {
+    KiCadZoneRings rings;
+    bool have_outline = false;
+    for (const auto* polygon : zone_node.find_all("polygon")) {
+        const auto* pts = polygon->find("pts");
+        if (!pts || pts->size() < 2) continue;
+        std::vector<Vec2> ring;
+        for (std::size_t k = 1; k < pts->size(); ++k) {
+            const auto& pt = pts->items[k];
+            if (!pt.is_list) continue;
+            if (pt.head() == "xy" && pt.size() >= 3) {
+                ring.push_back({pt.number_at(1) * 1000.0, pt.number_at(2) * 1000.0});
+            } else if (pt.head() == "arc" && have_outline) {
+                // An arc in the outline is not read here. That changes the zones without a cutout.
+                KiCadArc arc;
+                for (const auto& [name, at] : {std::pair{"start", &arc.start_um}, std::pair{"mid", &arc.mid_um},
+                                               std::pair{"end", &arc.end_um}}) {
+                    const auto* node = pt.find(name);
+                    if (!node || node->size() < 3) throw ParseError("incomplete arc in a KiCad zone cutout", pt.line);
+                    *at = {node->number_at(1) * 1000.0, node->number_at(2) * 1000.0};
+                }
+                ring.push_back(arc.start_um);
+                for (const auto& chord : arc.chords()) ring.push_back(chord.end_um);
+            }
+        }
+        if (!have_outline) rings.outline_um = std::move(ring);
+        else if (ring.size() >= 3) rings.cutouts_um.push_back(std::move(ring));
+        have_outline = true;
+    }
+    return rings;
+}
+
 std::string deterministic_zone_uuid(std::string_view net_name, std::string_view layer_spec, std::size_t index) {
     std::ostringstream seed;
     seed << "hyperroute:zone|" << net_name << "|" << layer_spec << "|" << index;
@@ -3056,21 +3081,25 @@ std::string format_kicad_zone(const KiCadZone& zone, std::size_t emit_index,
     os << ind3 << "(thermal_bridge_width " << format_mm(std::max(10.0, zone.thermal_bridge_width_um)) << ")" << nl;
     os << ind3 << "(island_removal_mode " << std::clamp(zone.island_removal_mode, 0, 2) << ")" << nl;
     os << ind2 << ")" << nl;
-    os << ind2 << "(polygon" << nl;
-    os << ind3 << "(pts";
-    if (!zone.outline_um.empty()) {
-        os << nl << ind4;
-        for (std::size_t i = 0; i < zone.outline_um.size(); ++i) {
-            if (i > 0) {
-                if ((i % 4u) == 0u) os << nl << ind4;
-                else os << " ";
+    auto write_ring = [&](const std::vector<Vec2>& ring) {
+        os << ind2 << "(polygon" << nl;
+        os << ind3 << "(pts";
+        if (!ring.empty()) {
+            os << nl << ind4;
+            for (std::size_t i = 0; i < ring.size(); ++i) {
+                if (i > 0) {
+                    if ((i % 4u) == 0u) os << nl << ind4;
+                    else os << " ";
+                }
+                os << "(xy " << format_mm(ring[i].x) << " " << format_mm(ring[i].y) << ")";
             }
-            os << "(xy " << format_mm(zone.outline_um[i].x) << " " << format_mm(zone.outline_um[i].y) << ")";
+            os << nl << ind3;
         }
-        os << nl << ind3;
-    }
-    os << ")" << nl;
-    os << ind2 << ")" << nl;
+        os << ")" << nl;
+        os << ind2 << ")" << nl;
+    };
+    write_ring(zone.outline_um);
+    for (const auto& ring : zone.cutouts_um) write_ring(ring);
     for (const auto& fp : zone.filled_polygons) {
         if (fp.pts_um.size() < 3) continue;
         const std::string& flayer = !fp.layer.empty()

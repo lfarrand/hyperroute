@@ -353,7 +353,21 @@ BoardZoneSignature compute_board_zone_signature(const KiCadPcb& pcb) {
         sig.thermal_bridge_width_um = z.thermal_bridge_width_um;
         sig.island_removal_mode = z.island_removal_mode;
 
-        const OutlineDigestInfo outline_info = compute_outline_digest(z.outline_um);
+        OutlineDigestInfo outline_info = compute_outline_digest(z.outline_um);
+        if (!z.cutouts_um.empty()) {
+            std::vector<std::string> digests;
+            for (const auto& ring : z.cutouts_um) {
+                const OutlineDigestInfo cutout = compute_outline_digest(ring);
+                digests.push_back(cutout.digest);
+                outline_info.vertex_count += cutout.vertex_count;
+                outline_info.area_um2 -= cutout.area_um2;
+            }
+            // The order of the cutouts has no effect.
+            std::sort(digests.begin(), digests.end());
+            std::uint64_t h = fnv1a64_update(14695981039346656037ull, outline_info.digest);
+            for (const auto& digest : digests) h = fnv1a64_update(h, digest);
+            outline_info.digest = fnv1a64_hex(h);
+        }
         sig.outline_digest = outline_info.digest;
         sig.outline_vertex_count = outline_info.vertex_count;
         sig.outline_area_um2 = outline_info.area_um2;

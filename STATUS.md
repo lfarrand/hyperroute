@@ -10,13 +10,17 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Not done: 129.
 
-- In progress: 22.
+- In progress: 23.
 
-- Open: 107.
+- Open: 106.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**23 December 2026.** Item 326 is in progress. The KiCad readers now keep the cutouts of a zone, and the audits, the routing keepouts, the placement checks, the DSN export and the zone writer use them.
+The audit of the routed `glasgow_revC` goes from 2,202 false violations to 0. The SWIG-free path connects 807 of its 879 connections (102 before), and the path with `pcbnew` connects 813.
+The remaining difference comes from the round corners of pads in the SWIG-free DSN, not from the cutouts. It needs its own item.
 
 **23 December 2026.** Phase AR adds items 326 (read the cutouts of a KiCad zone) and 327 (use the KiCad default for via tenting in the SWIG-free path) in wave 31.
 
@@ -1398,7 +1402,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 31. **Wave 31.** Phase AR, KiCad zone cutouts and default via tenting.
     <!-- 326 -->
-    - **326** Read the cutouts of a KiCad zone.
+    - **326** Read the cutouts of a KiCad zone (in progress).
     <!-- 327 -->
     - **327** Use the KiCad default for via tenting in the SWIG-free path (follows 267).
 

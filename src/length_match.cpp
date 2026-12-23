@@ -1292,7 +1292,7 @@ struct MatchBoardContext {
         for (const auto& z : p.zones) {
             if (z.is_keepout && z.outline_um.size() >= 3) {
                 KeepoutObstacle ko;
-                ko.shape = Shape::polygon(z.outline_um);
+                ko.shape = z.area();
                 ko.bbox = ko.shape.bbox();
                 for (const auto& l : z.layers) {
                     auto it = layer_to_idx.find(l);

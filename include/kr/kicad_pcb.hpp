@@ -285,13 +285,27 @@ struct KiCadZone {
     double hatch_pitch_um = 500.0;
     int island_removal_mode = 0;                // 0 = always remove, 1 = never, 2 = below min area
     std::vector<Vec2> outline_um;
+    std::vector<std::vector<Vec2>> cutouts_um;  // see read_zone_rings()
     std::vector<KiCadFilledPolygon> filled_polygons;
     std::size_t top_level_index = 0;
     std::size_t byte_start = 0;
     std::size_t byte_end = 0;
 
     bool on_layer(std::string_view layer) const;
+    // The outline minus its cutouts.
+    Shape area() const { return Shape::polygon(outline_um, cutouts_um); }
+    bool contains(Vec2 p) const { return point_in_polygon(p, outline_um, cutouts_um); }
 };
+
+// The rings of a `(zone ...)` node, with the rules of KiCad 10.0.9. The first polygon that has points is
+// the outline. Each later polygon is a cutout, also where it touches or leaves the outline, or is in
+// another cutout. KiCad has no file format for a second outline: it drops it when it saves the board.
+// A ring with fewer than three points has no area, so that such a cutout is not in the result.
+struct KiCadZoneRings {
+    std::vector<Vec2> outline_um;
+    std::vector<std::vector<Vec2>> cutouts_um;
+};
+KiCadZoneRings read_zone_rings(const KiCadSExpr& zone_node);
 
 // Deterministic RFC-4122 UUIDv5 derived from (net_name, layer_spec, index).
 std::string deterministic_zone_uuid(std::string_view net_name, std::string_view layer_spec,

@@ -946,6 +946,7 @@ PlacerBoard build_placer_board_from_placement(
         else pk.side = PlacerSidePreference::Any;
         if (ko.outline_um.size() >= 3) {
             pk.polygon_um = flip_poly_y(ko.outline_um);
+            for (const auto& ring : ko.cutouts_um) pk.cutouts_um.push_back(flip_poly_y(ring));
         }
         pk.box_um = flip_box_y(ko.bbox_um);
         out.keepouts.push_back(std::move(pk));
@@ -1184,7 +1185,8 @@ static Board build_native_board(
     for (const auto& ko : placement.keepouts) {
         if (!ko.forbid_tracks && !ko.forbid_vias && !ko.forbid_pads) continue;
         if (ko.outline_um.size() < 3) continue;
-        const Shape poly = Shape::polygon(flip_poly_y(ko.outline_um));
+        Shape poly = Shape::polygon(flip_poly_y(ko.outline_um));
+        for (const auto& ring : ko.cutouts_um) poly.holes.push_back(Shape::polygon(flip_poly_y(ring)));
         Keepout::Kind kind = Keepout::Kind::All;
         if (ko.forbid_tracks && !ko.forbid_vias && !ko.forbid_pads) kind = Keepout::Kind::Wire;
         else if (!ko.forbid_tracks && ko.forbid_vias && !ko.forbid_pads) kind = Keepout::Kind::Via;

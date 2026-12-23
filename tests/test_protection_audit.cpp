@@ -384,6 +384,16 @@ TEST_CASE("protection check: copper contacts", "[protection_audit]") {
         const Items ends = {part("J1", 0, 0, pad("1", 0, 0, "N")), part("T1", 5, 2, pad("1", 0, 0, "T")), u_zone};
         CHECK(audit(ends + Items{track(3, 2, 7, 2, "T")}, check).states[0].connections[0].status == kFail);
         CHECK(audit(ends + Items{track(3, 2, 9, 2, "T")}, check).states[0].connections[0].status == kPass);
+        // The two ends are in the cutout of an unfilled pour, or one end is on the pour.
+        const auto ring = [&](double x0, double x1) {
+            const auto box = [](double a, double b, double c, double d) {
+                return " (polygon (pts " + xy("xy", a, b) + xy("xy", c, b) + xy("xy", c, d) + xy("xy", a, d) + "))";
+            };
+            return "(zone (net \"N\") " + f + box(-20, -20, 30, 20) + box(x0, -10, x1, 10) + ")";
+        };
+        CHECK(status(ring(-5, 15)) == kFail);
+        CHECK(status(part("X1", 40, 40, ring(-5, 15))) == kFail);
+        CHECK(status(ring(3, 7)) == kUnassessed);
         const std::string crossing = "(pts (xy 4 -5) (xy 6 -5) (xy 6 3) (xy 4 3))";
         CHECK(audit(ends + Items{"(gr_poly " + crossing + f + ")"}, check).states[0].connections[0].status == kPass);
     }

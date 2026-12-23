@@ -718,6 +718,31 @@ bool polygons_strictly_overlap(const std::vector<Vec2>& a, const std::vector<Vec
     return false;
 }
 
+// Is the shape in the ring? It can touch the ring.
+bool shape_in_polygon(const Shape& s, const std::vector<Vec2>& ring) {
+    const std::size_t n = ring.size();
+    if (s.kind != Shape::Kind::Polygon) {
+        const Vec2 end = s.kind == Shape::Kind::Circle ? s.a : s.b;
+        if (!point_in_polygon(s.a, ring)) return false;
+        for (std::size_t i = 0; i < n; ++i)
+            if (dist_segment_segment(s.a, end, ring[i], ring[(i + 1) % n]) < s.r - kZeroGap) return false;
+        return true;
+    }
+    const auto in_or_on = [&](Vec2 p) {
+        return point_in_polygon(p, ring) || dist_point_polyline_closed(p, ring) <= kZeroGap;
+    };
+    for (const Vec2& p : ring)
+        if (point_strictly_in_polygon(p, s.pts)) return false;
+    for (std::size_t k = 0; k < s.pts.size(); ++k) {
+        const Vec2 a = s.pts[k];
+        const Vec2 b = s.pts[(k + 1) % s.pts.size()];
+        if (!in_or_on(a) || !in_or_on((a + b) * 0.5)) return false;
+        for (std::size_t i = 0; i < n; ++i)
+            if (segments_properly_cross(a, b, ring[i], ring[(i + 1) % n])) return false;
+    }
+    return true;
+}
+
 bool shapes_strictly_overlap(const Shape& s, const Shape& t) {
     const Box bs = s.bbox();
     const Box bt = t.bbox();
@@ -1534,19 +1559,10 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
             }
         }
         if (pk.forbid_footprints) pk.is_placement_rule_area = true;
-        if (const auto* poly = item.find("polygon")) {
-            if (const auto* pts = poly->find("pts")) {
-                for (std::size_t k = 1; k < pts->size(); ++k) {
-                    if (pts->items[k].is_list && pts->items[k].head() == "xy") {
-                        Vec2 p;
-                        if (read_xy_um(&pts->items[k], p)) {
-                            pk.bbox_um.add(p);
-                            pk.outline_um.push_back(p);
-                        }
-                    }
-                }
-            }
-        }
+        auto rings = read_zone_rings(item);
+        pk.outline_um = std::move(rings.outline_um);
+        pk.cutouts_um = std::move(rings.cutouts_um);
+        for (const Vec2& p : pk.outline_um) pk.bbox_um.add(p);
         board.keepouts.push_back(std::move(pk));
     }
 
@@ -1811,13 +1827,18 @@ PlacementLegalityReport check_placement_legality(const PlacementBoard& board) {
     for (const auto& ko : board.keepouts) {
         if (!ko.forbid_footprints || ko.outline_um.size() < 3) continue;
         const Shape ko_shape = Shape::polygon(ko.outline_um);
+        const auto hits = [&](const Shape& s) {
+            return shapes_strictly_overlap(s, ko_shape) &&
+                   std::none_of(ko.cutouts_um.begin(), ko.cutouts_um.end(),
+                                [&](const auto& ring) { return shape_in_polygon(s, ring); });
+        };
         for (const auto& part : board.parts) {
             if (!ko.applies_to_side(part.side)) continue;
             bool collides = false;
             const auto& cy = part.active_courtyard();
             if (!cy.empty() && !cy.shapes_world.empty()) {
                 for (const auto& s : cy.shapes_world) {
-                    if (shapes_strictly_overlap(s, ko_shape)) {
+                    if (hits(s)) {
                         collides = true;
                         break;
                     }
@@ -1825,7 +1846,7 @@ PlacementLegalityReport check_placement_legality(const PlacementBoard& board) {
             } else if (!part.pads.empty()) {
                 for (const auto& pad : part.pads) {
                     for (const auto& s : pad.copper_shapes_world) {
-                        if (shapes_strictly_overlap(s, ko_shape)) {
+                        if (hits(s)) {
                             collides = true;
                             break;
                         }
@@ -1833,7 +1854,8 @@ PlacementLegalityReport check_placement_legality(const PlacementBoard& board) {
                     if (collides) break;
                 }
             } else {
-                collides = point_strictly_in_polygon({part.x_um, part.y_um}, ko.outline_um);
+                collides = point_strictly_in_polygon({part.x_um, part.y_um}, ko.outline_um) &&
+                           point_in_polygon({part.x_um, part.y_um}, ko.outline_um, ko.cutouts_um);
             }
             if (collides) {
                 report.legal = false;

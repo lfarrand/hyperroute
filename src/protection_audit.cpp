@@ -398,7 +398,7 @@ bool copper_touches(const Copper& a, const Copper& b) {
     const bool s_polygon = s.kind == Shape::Kind::Polygon;
     const bool t_polygon = t.kind == Shape::Kind::Polygon;
     if (!s_polygon && t_polygon) return copper_touches(b, a);
-    if (!s_polygon || !t.holes.empty()) return dist_shape_shape(s, t) <= kContactTolUm;
+    if (!s_polygon || !s.holes.empty() || !t.holes.empty()) return dist_shape_shape(s, t) <= kContactTolUm;
     // A zone fill can have many thousand sides. Compare only the sides near the other shape.
     const auto near_s = sides_near(s.pts, b.box);
     if (!t_polygon) {
@@ -614,7 +614,7 @@ private:
             if (mask({layer}) & filled) continue;
             Node n = object(ObjectType::Zone, z.net_name, z.uuid);
             n.unfilled_zone = true;
-            n.add(Shape::polygon(z.outline_um), mask({layer}), false);
+            n.add(z.area(), mask({layer}), false);
             keep(std::move(n));
         }
     }
@@ -643,7 +643,9 @@ private:
                     if (const auto p = point_um(xy)) pts.push_back(*p);
             return pts;
         };
-        z.outline_um = read_points(item.find("polygon"));
+        auto rings = read_zone_rings(item);
+        z.outline_um = std::move(rings.outline_um);
+        z.cutouts_um = std::move(rings.cutouts_um);
         for (const KiCadSExpr* record : item.find_all("filled_polygon")) {
             KiCadFilledPolygon f;
             if (const KiCadSExpr* layer = record->find("layer")) f.layer = atom_text(*layer, 1);

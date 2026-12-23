@@ -1051,3 +1051,25 @@ TEST_CASE("Atomic pair rip-up repair succeeds when ripping blocker pair frees co
         CHECK(pr.metrics.violations.empty());
     }
 }
+
+TEST_CASE("The pair router uses the cutouts of a keepout", "[diff_pair][zone_cutouts]") {
+    SyntheticBoardOpts board;
+    board.four_layer = false;
+    board.include_stackup = false;
+    board.load_on_back = false;
+    const std::string plain = make_synthetic_pair_pcb(board);
+    // The board is in the cutout of a keepout, so that the result is that of the board without the keepout.
+    const std::string outer = "(polygon (pts (xy -90 -90) (xy 190 -90) (xy 190 190) (xy -90 190)))";
+    const std::string cutout = "(polygon (pts (xy -80 -80) (xy 180 -80) (xy 180 180) (xy -80 180)))";
+    const auto with_keepout = [&](const std::string& polygons) {
+        std::string text = plain;
+        text.insert(text.rfind(')'), "(zone (net 0) (net_name \"\") (layers \"F.Cu\" \"In1.Cu\" \"In2.Cu\" \"B.Cu\")"
+                                     " (uuid \"ring\") (keepout (tracks not_allowed) (vias not_allowed)) " + polygons + ")\n");
+        return read_kicad_pcb(text);
+    };
+    DiffPairRouteOptions opts;
+    opts.strategy = DiffPairStrategy::Joint;
+    const KiCadDesignRules rules;
+    CHECK_FALSE(route_diff_pair(with_keepout(outer), make_pair_intent(), rules, opts).routed);
+    CHECK(route_diff_pair(with_keepout(outer + cutout), make_pair_intent(), rules, opts).routed);
+}

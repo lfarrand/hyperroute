@@ -404,7 +404,7 @@ CopperBoardModel build_model_from_kicad(const KiCadPcb& pcb) {
                 cz.zone_name = z.name;
                 cz.layer = li;
                 cz.pts = z.outline_um;
-                cz.shape = Shape::polygon(z.outline_um);
+                cz.shape = z.area();
                 cz.filled_copper = false;
                 cz.connects_pads = connects;
                 cz.thermal_connect_tol_um = pad_tol;

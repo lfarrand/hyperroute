@@ -3161,22 +3161,6 @@ const KiCadSExpr* zone_node(const KiCadPcb& pcb, const KiCadZone& z) {
         ? &pcb.root.items[z.top_level_index] : nullptr;
 }
 
-Shape pour_outline(const KiCadPcb& pcb, const KiCadZone& z) {
-    Shape shape = Shape::polygon(z.outline_um);
-    if (const auto* node = zone_node(pcb, z)) {
-        const auto rings = node->find_all("polygon");
-        for (std::size_t i = 1; i < rings.size(); ++i) {
-            const auto* pts = rings[i]->find("pts");
-            if (!pts) continue;
-            std::vector<Vec2> hole;
-            for (const auto* pt : pts->find_all("xy"))
-                hole.push_back({1000 * pt->number_at(1), 1000 * pt->number_at(2)});
-            if (hole.size() >= 3) shape.holes.push_back(Shape::polygon(std::move(hole)));
-        }
-    }
-    return shape;
-}
-
 bool blocks_pour(const KiCadPcb& pcb, const KiCadZone& other, const KiCadZone& z) {
     if (!other.is_keepout) return other.priority > z.priority && other.net_name != z.net_name;
     const auto* node = zone_node(pcb, other);
@@ -3226,10 +3210,10 @@ PourRegion pour_region(const KiCadPcb& pcb, const KiCadZone& z, const std::strin
         if (fp.layer == layer && fp.pts_um.size() >= 3)
             region.islands.push_back(Shape::polygon(fp.pts_um));
     if (region.islands.empty()) {
-        region.islands.push_back(pour_outline(pcb, z));
+        region.islands.push_back(z.area());
         for (const auto& other : pcb.zones)
             if (other.on_layer(layer) && other.outline_um.size() >= 3 && blocks_pour(pcb, other, z))
-                region.exclusions.push_back(pour_outline(pcb, other));
+                region.exclusions.push_back(other.area());
     }
     for (const auto& island : region.islands) region.box.add(island.bbox());
 
