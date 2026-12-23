@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 327.
 
-- Done: 198.
+- Done: 199.
 
-- Not done: 129.
+- Not done: 128.
 
-- In progress: 22.
+- In progress: 21.
 
 - Open: 107.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**23 December 2026.** Item 210 is `done 2026-12-23`. [PR #437](https://github.com/lfarrand/hyperroute/pull/437) adds the Metal checks from Lee's MacBook Pro M5 Max.
+The forced variant `metal-shared` gives the same `.ses` bytes as the CPU on all 29 benchmark boards, and `--report` gives the device, the driver, the flags and the variant.
+The [record](bench/sweeps/2026-12-23_item210-metal-m5-max/README.md) makes no speed claim. Item 217 can now start. Default routing does not change.
 
 **23 December 2026.** `gcc-werror (13)` and `gcc-werror (14)` are now required checks on `main`. There are ten required checks.
 
@@ -1154,7 +1158,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **208** Bound tests on the CPU for wave tables and exact distance tables (follows 206).
     <!-- 209 -->
     <!-- 210 -->
-    - **210** GPU capability probe, variant selection and provenance in the report (in progress).
     <!-- 211 -->
     - **211** Run the explanation of unrouted pads in the worker pool, then as a GPU batch (follows 207).
     <!-- 212 -->
