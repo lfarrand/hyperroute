@@ -10,13 +10,18 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Not done: 138.
 
-- In progress: 21.
+- In progress: 22.
 
-- Open: 117.
+- Open: 116.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**22 December 2026.** Item 210 is `in progress` ([PR #411](https://github.com/lfarrand/hyperroute/pull/411)).
+The router selects a GPU variant from the flags of the device, a class test and a short calibration. `--report` gives the device, the driver, the flags and the variant.
+Emulated Metal and HIP modules give the same `.ses` file as the CPU for each forced variant and each failure.
+On the RX 9070 XT, both HIP variants also give the same `.ses` file as the CPU on three boards. The checks on the Apple M5 Max remain. A standard build has no GPU code, and its default routing does not change.
 
 **22 December 2026.** Item 227 is `done 2026-12-22`. [PR #409](https://github.com/lfarrand/hyperroute/pull/409) adds `tools/designer_replay.py`.
 The tool finds the designer's path for each connection that the router leaves open, checks it with the exact verifier and gives it classes.
@@ -1102,7 +1107,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **208** Bound tests on the CPU for wave tables and exact distance tables (follows 206).
     <!-- 209 -->
     <!-- 210 -->
-    - **210** GPU capability probe, variant selection and provenance in the report.
+    - **210** GPU capability probe, variant selection and provenance in the report (in progress).
     <!-- 211 -->
     - **211** Run the explanation of unrouted pads in the worker pool, then as a GPU batch (follows 207).
     <!-- 212 -->

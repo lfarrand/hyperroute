@@ -1212,6 +1212,7 @@ void GridRouter::finish_profile(RouteResult& res) {
 #ifdef KR_NATIVE_GPU
     std::cerr << "native GPU prices " << gpu_prices_.submitted << " batches, "
               << gpu_prices_.consumed << " consumed\n";
+    res.gpu = gpu_prices_.report();
 #endif
     phase("");
     res.phases = phases_;

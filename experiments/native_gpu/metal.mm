@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #import <Metal/Metal.h>
 #include "plugin.hpp"
+#include <cstring>
 #include <stdexcept>
 
 namespace {
@@ -36,11 +37,33 @@ struct Metal {
         sample_pending = false;
     }
 #endif
-    void init(unsigned capacity, Queue& result) {
+    void select(Device& result) {
         @autoreleasepool {
             device = MTLCreateSystemDefaultDevice();
             if (!device || ![device supportsFamily:MTLGPUFamilyApple1])
                 throw std::runtime_error("Apple GPU unavailable");
+            std::snprintf(result.name,sizeof(result.name),"%s",device.name.UTF8String);
+            // Metal has no driver version of its own. The driver is a part of macOS.
+            std::snprintf(result.driver,sizeof(result.driver),"macOS %s",
+                          NSProcessInfo.processInfo.operatingSystemVersionString.UTF8String);
+            auto& flags = result.flags;
+            flags.unified_memory = flag(device.hasUnifiedMemory);
+            flags.max_buffer_bytes = device.maxBufferLength;
+            // supportsRaytracing is also true where the API runs without ray hardware.
+            // The hardware starts with family Apple9 (M3), which older SDKs do not name.
+            constexpr auto apple9 = static_cast<MTLGPUFamily>(1009);
+            flags.ray_traversal = flag(device.supportsRaytracing && [device supportsFamily:apple9]);
+            flags.int64 = Flag::Yes;
+            // The atomic functions of the language take 32-bit types. It has no double.
+            flags.atomics64 = Flag::No;
+            flags.float64 = Flag::No;
+        }
+    }
+    void init(unsigned capacity, const char* variant, Queue& result) {
+        if (std::strcmp(variant, "metal-shared") != 0) throw std::runtime_error("unknown Metal variant");
+        Device selected;
+        select(selected);
+        @autoreleasepool {
             MTLCompileOptions* opts = [MTLCompileOptions new];
             opts.fastMathEnabled = NO;
             NSError* error = nil;
@@ -52,10 +75,8 @@ struct Metal {
             input = [device newBufferWithLength:capacity*sizeof(Cell) options:MTLResourceStorageModeShared];
             output = [device newBufferWithLength:capacity*sizeof(float) options:MTLResourceStorageModeShared];
             if (!queue || !input || !output) throw std::runtime_error("Metal allocation failed");
-            result.integrated = device.hasUnifiedMemory;
             result.input = static_cast<Cell*>(input.contents);
             result.output = static_cast<const float*>(output.contents);
-            std::snprintf(result.device,sizeof(result.device),"%s", device.name.UTF8String);
         }
     }
     bool submit(unsigned n, float pressure) {
@@ -93,11 +114,9 @@ struct Metal {
         [work waitUntilCompleted];
 #ifdef KR_NATIVE_GPU_PROFILE
         collect_sample();
-        std::fprintf(stderr,"native Metal device launches=%u samples=%u command_ms=%.6f\n",launches,samples,kernel_ms);
+        if (launches) std::fprintf(stderr,"native Metal device launches=%u samples=%u command_ms=%.6f\n",launches,samples,kernel_ms);
 #endif
     }
 };
 }
-extern "C" HR_GPU_EXPORT bool hr_open_gpu_v1(unsigned n, kr::gpu::Queue* q, char* error, unsigned size) noexcept {
-    return kr::gpu::open_driver<Metal>(n,q,error,size);
-}
+HR_GPU_MODULE(Metal)

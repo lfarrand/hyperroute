@@ -21,6 +21,7 @@
 #include "kr/board.hpp"
 #include "kr/bus_guidance.hpp"
 #include "kr/gate_loop.hpp"
+#include "kr/gpu_capability.hpp"
 #include "kr/current_sizing.hpp"
 #include "kr/dru_rules.hpp"
 #include "kr/power_planes.hpp"
@@ -1116,6 +1117,7 @@ struct RouteResult {
     WorkProfile work;
     LargePagesReport large_pages;
     ScratchTilesReport scratch_tiles;
+    gpu::Report gpu;                        // plan item 210: the device and the variant that ran
     CopperAudit audit;
     PortfolioReport portfolio;
     PowerPlanePlanReport power_planes;
