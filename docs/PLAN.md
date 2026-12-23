@@ -45,6 +45,9 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**23 December 2026, Phase AS, on top of Phase AR.**
+A question from Lee adds item 328 (place each decoupling capacitor at its supply pin) in wave 32.
+
 **23 December 2026, items 207, 211, 214 and 215.**
 [Item 207](#207-search-contract-one-path-for-each-search-independent-of-the-order-of-expansion) ([PR #430](https://github.com/lfarrand/hyperroute/pull/430)) is `done 2026-12-23`. It closed at its stop rule.
 Items 214 and 215 and part 2 of item 211 need the contract, so they are closed too. Part 1 of item 211 stays open.
@@ -506,6 +509,11 @@ Numeric targets are proposals for Lee to adjust. Where a line says "hypothesis",
 measured: measure before building on it.
 
 ## 1. Reassessment
+
+### 2026-12-23. Decoupling capacitors at the supply pin (Phase AS, item 328)
+
+Lee asked if the program places decoupling capacitors as near to the IC pins as possible. It does not.
+Item 47 infers a rule for each capacitor, but the placer does not read it. Item 328 closes this gap.
 
 ### 2026-12-23. KiCad zone cutouts and default via tenting (Phase AR, items 326 and 327)
 
@@ -1953,6 +1961,7 @@ item's work can be done on a cloud machine.
 | 325 | Check the zone fills before a DC result | CI, PC | dc_cases, USER_GUIDE, tests |  | open |
 | 326 | Read the cutouts of a KiCad zone | CI, PC | src/kicad_pcb.cpp, src/dru_rules.cpp, tools/kicad_noswig.py, tests |  | open |
 | 327 | Use the KiCad default for via tenting in the SWIG-free path | CI | tools/kicad_noswig.py, tests | 267 | open |
+| 328 | Place each decoupling capacitor at its supply pin | CI, PC | region_infer, placer, place_route_loop, placement_eval, CLI, tests | 46, 47, 178 | open |
 
 
 ### Order of work
@@ -2004,6 +2013,7 @@ than a wave has items, take them in the order the wave lists them.
 | 29 | Phase AP, board comparison | 321, 322, 323 | |
 | 30 | Phase AQ, inputs of the DC load check | 324, 325 | |
 | 31 | Phase AR, KiCad zone cutouts and default via tenting | 326, 327 | |
+| 32 | Phase AS, decoupling capacitors at the supply pin | 328 | |
 | beside | item 7, in a session of its own | 7 | The plugin is merged and checked against a PCB editor with no screen. The check in KiCad's window on the PC remains (move a part and "Re-route selected parts": under 10 s, one undo). The steps are in the item's section. |
 
 
@@ -2348,6 +2358,10 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 327 -->
     - **327** Use the KiCad default for via tenting in the SWIG-free path (follows 267).
 
+32. **Wave 32.** Phase AS, decoupling capacitors at the supply pin.
+    <!-- 328 -->
+    - **328** Place each decoupling capacitor at its supply pin.
+
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
 - **7** Plugin on the IPC API, with incremental modes (in progress).
@@ -2673,6 +2687,8 @@ flowchart LR
     i324["324 Accept a DC terminal that has several pads with one number"]
     %% 325
     i325["325 Check the zone fills before a DC result"]
+    %% 328
+    i328["328 Place each decoupling capacitor at its supply pin"]
   end
   %% Lane: inputs and verification
   subgraph inputs_and_verification ["Lane: inputs and verification"]
@@ -3210,7 +3226,7 @@ item 27.
 | editor and review | `kicad_plugin/hyperroute_ipc/hr_kicad.py`, `kicad_plugin/hyperroute_ipc/route_preview.py`, `kicad_plugin/hyperroute_ipc/plugin_tabs.py`, `src/unrouted_explain.cpp`, `src/router_portfolio.cpp`, `src/audit_report.cpp`, `tools/visual_report.py`, `tools/session_copper.py`, `tools/corpus.py`, `src/kicad_pcb.cpp`, `.github/workflows/` | **273**, **274**, **275**, **276**, **278**, **279**, **280**, **281**, **320**, **321**, **322**, **323** | Let the engineer select the work, see each change and see why a connection stays open. |
 | evaluation and record | `tools/heldout_corpus.py`, `tools/corpus.py`, `tools/other_routers.py`, `tools/bench_history.py`, `tools/rule_corpus.py`, `bench/corpus/heldout/`, `docs/BENCHMARKS.md`, `docs/OTHER_ROUTERS.md`, `docs/USER_GUIDE.md`, `README.md` | **282**, **283**, **284**, **285**, **286**, **287**, **288**, **289** | Publish results that another person can repeat and compare under one referee. |
 | speed and scale | `src/dru_rules.cpp`, `src/router_search.cpp`, `src/router_negotiate.cpp`, `src/exact_copper_simd.cpp`, `tools/bench.py`, `tools/determinism.py`, `kicad_plugin/hyperroute_ipc/`, `bench/history/`, `bench/corpus/large/` | **290**, **291**, **292**, **293**, **294**, **295**, **296**, **297**, **298** | Measure and remove the costs that the large boards and the native board path show. |
-| placement and physics | `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_airflow.cpp`, `src/thermal_dc.cpp`, `src/thermal_validation.cpp`, `src/dc_cases.cpp`, `src/commutation_loop.cpp`, `src/board_audit.cpp`, `tools/region_agreement.py`, `bench/region_labels/`, `bench/sweeps/` | **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307**, **308**, **324**, **325** | Correct the model errors that the validation items recorded and left open. |
+| placement and physics | `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_airflow.cpp`, `src/thermal_dc.cpp`, `src/thermal_validation.cpp`, `src/dc_cases.cpp`, `src/commutation_loop.cpp`, `src/board_audit.cpp`, `tools/region_agreement.py`, `bench/region_labels/`, `bench/sweeps/` | **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307**, **308**, **324**, **325**, **328** | Correct the model errors that the validation items recorded and left open. |
 | inputs and verification | `tools/fab_output_check.py`, `src/altium_reader.cpp`, `src/allegro_reader.cpp`, `src/gerber_reader.cpp`, `src/cross_format.cpp`, `src/length_match.cpp`, `src/verify.cpp`, `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `tools/kicad_noswig.py`, `fuzz/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml` | **309**, **310**, **311**, **312**, **313**, **314**, **315**, **316**, **317**, **318**, **326**, **327** | Check the readers and the results with independent tools and on one more platform. |
 
 
@@ -15690,6 +15706,50 @@ Two gaps in the KiCad board readers came out of the reviews of item 277 ([#410](
 **Tests.** Boards without the entry, with the entry, and with a different value on one via. Compare the DSN of the two export paths, and compare the via types with KiCad.
 
 **Done when.** The two export paths give the same DSN for these boards, and KiCad DRC finds no new violation on the 29 boards.
+
+### Phase AS (2026-12-23). Decoupling capacitors at the supply pin (item 328)
+
+A question from Lee on 23 December 2026 showed that an inferred placement rule has no effect.
+
+### 328. Place each decoupling capacitor at its supply pin
+
+**Status:** open
+
+**Why.** Item 47 asked for "a decoupling capacitor near the pin it serves, with a largest distance".
+`src/region_infer.cpp` makes a `RegionDecouplingRule` for each capacitor, but only the JSON report reads it. The placer does not.
+The rule also names an IC and not a supply pin. The inferred net weights add to the problem: a shared power or ground net has the weight 0.15, and a signal has 1.0.
+
+On 23 December 2026, `--place missing --place-only` placed the eight capacitors of the [USB-C test board](../tests/fixtures/protection_switch/README.md) with three seeds.
+The distance is from the supply pad of the capacitor to the nearest supply pin that it serves.
+
+| Capacitors | Placed by hand | Inferred weights (default) | Uniform weights |
+|---|---|---|---|
+| C2, C3, C4 and C8 on the shared 3.3 V net | 1.9 to 5.4 mm | 7.6 to 15.7 mm | 2.0 to 8.5 mm |
+| C1 on its own net | 1.6 mm | 1.6 mm | 1.6 mm |
+
+This is one small board. It shows the defect, but it gives no general figure.
+
+**Do.**
+- Give each decoupling capacitor one supply pin of one IC. Use the net, the value, the package and the number of supply pins.
+  Give each supply pin a capacitor before a pin gets a second one. Put the smallest values nearest to the pins. Keep bulk capacitors as a separate group with a larger limit.
+- Add the rule to the placement objective: the distance from the supply pad to its pin, and the distance from the ground pad to the nearest ground pin or thermal pad of the IC.
+  Use the rule in the global step, the legalizer and the local refinement. Include the rotation of the capacitor.
+- Do not move fixed parts. Do not take the space that the escape of a fine-pitch part needs. Do not break a hard constraint for this rule.
+- Let a floorplan or a plan file give the pin and the limit for a capacitor. A user value replaces the inferred value.
+- Report each capacitor with its pin, distance and limit. Report each supply pin without a capacitor. Give the reason when a limit is not met.
+- Add an option that turns the rule off.
+
+**Tests.** One fixture for each part of the assignment: one capacitor for each pin, more pins than capacitors, more capacitors than pins, two ICs on one rail, bulk and small values, and an IC with two rails.
+A capacitor with an unknown value, an unfitted capacitor, a fixed capacitor and a full area round the IC must give a legal result and a report.
+A signal capacitor, a crystal load capacitor and a bootstrap capacitor must not get the rule.
+The result is the same at one and four threads and for each input order. With the rule off, the placement is byte-identical to `main`. Routing without `--place` does not change.
+
+**Done when.** On the USB-C board, each capacitor on the 3.3 V net is inside its limit, or the report gives the reason, with each of three seeds.
+On the eight KiCad demo boards, with the method of item 178, the median and the largest decoupling distance are smaller than on `main`.
+No board routes fewer connections, breaks a hard constraint or has a new KiCad 10.0.9 DRC violation.
+The rule is on by default only if all these conditions pass. If not, it stays an option, and the figures are filed.
+
+**Kill criterion.** If the rule loses connections on two or more demo boards after one correction of its weight, keep it off by default and record the boards.
 
 ## 5. Findings for later stages, and left out on purpose
 

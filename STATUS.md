@@ -4,19 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 327.
+- Items in the plan: 328.
 
 - Done: 203.
 
-- Not done: 124.
+- Not done: 125.
 
 - In progress: 20.
 
-- Open: 104.
+- Open: 105.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**23 December 2026.** Phase AS adds item 328 (place each decoupling capacitor at its supply pin) in wave 32. Item 47 infers this rule, but the placer does not read it.
 
 **23 December 2026.** Item 203 has a routed test board with a real protection switch, the TI TPD6S300A ([folder](tests/fixtures/protection_switch/README.md)).
 HyperRoute routed all 72 connections, and KiCad 10.0.9 found no unconnected items and two silkscreen warnings.
@@ -1417,6 +1419,10 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **326** Read the cutouts of a KiCad zone.
     <!-- 327 -->
     - **327** Use the KiCad default for via tenting in the SWIG-free path (follows 267).
+
+32. **Wave 32.** Phase AS, decoupling capacitors at the supply pin.
+    <!-- 328 -->
+    - **328** Place each decoupling capacitor at its supply pin.
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
