@@ -18,6 +18,11 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: end counts -->
 
+**23 December 2026.** Item 377 gives all tools the same reader for the shapes of the board edge. Before, ten readers ignored the corner radius of a rectangle, the arcs of a polygon, a curve, or a full circle that is one arc.
+On small test boards, KiCad 10.0.9 then reported copper and parts outside the board edge after placement, routing, length tuning and teardrops. It now reports none.
+None of 134 public boards has these shapes. The two memory tester boards and two KiCad demos have board edge lines in a footprint. `placement_eval.py`, the length tuner, the pair router and the pair tuner now read them.
+If a tool cannot read a shape, `--plan`, `--place`, `--reuse-layout`, `--match-lengths` and `--add-teardrops` print a warning.
+
 **23 December 2026.** Item 381 is `done 2026-12-23`. The audit now reads a KiCad 7 board that has the word `unlocked` in the position of a text. No route changed.
 
 **23 December 2026.** Lee set a new bar to open item 207 again (decision 50 in the [plan](docs/PLAN.md)): the mean and the worst run of six tie orders, no new DRC violation, and no more search work than `main`. Items 214 and 215 and part 2 of item 211 stay closed.

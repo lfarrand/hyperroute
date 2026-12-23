@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include "board_shapes.hpp"
 #include "kr/teardrops.hpp"
 #include "kr/finding_witness.hpp"
 #include "kr/via_spans.hpp"
@@ -186,6 +187,30 @@ void sample_arc_edges(Vec2 start, Vec2 mid, Vec2 end, double radius,
     append_polyline_edges(pts, false, radius + sagitta, layer, out);
 }
 
+void append_circle_edges(Vec2 c, double r, double stroke_r, const std::string& layer,
+                         std::vector<GraphicObstacle>& out) {
+    constexpr int kSteps = 32;
+    const double sagitta = r * (1.0 - std::cos(kPi / static_cast<double>(kSteps)));
+    std::vector<Vec2> pts;
+    pts.reserve(kSteps);
+    for (int i = 0; i < kSteps; ++i) {
+        const double ang = (2.0 * kPi * static_cast<double>(i)) / static_cast<double>(kSteps);
+        pts.push_back({c.x + r * std::cos(ang), c.y + r * std::sin(ang)});
+    }
+    append_polyline_edges(pts, true, stroke_r + sagitta, layer, out);
+}
+
+// The board edge has no width. The capsules of arcs and curves enclose the true edge.
+void extract_edge_item(const KiCadSExpr& item, const std::function<Vec2(Vec2)>& world,
+                       std::vector<GraphicObstacle>& edge_cuts, std::vector<Box>& skipped) {
+    static const std::string kLayer = "Edge.Cuts";
+    const auto shape = detail::read_outline_shape(item, world);
+    if (shape.kind == detail::OutlineShape::Kind::Unsupported) skipped.push_back(shape.box);
+    for (const auto& s : detail::outline_segments(shape, 0.0)) {
+        edge_cuts.push_back({kLayer, Shape::capsule(s.a, s.b, s.half_stroke_um), s.bbox});
+    }
+}
+
 double read_stroke_width_um(const KiCadSExpr& node) {
     if (const auto* st = node.find("stroke")) {
         if (const auto* w = st->find("width"); w && w->size() >= 2) {
@@ -207,8 +232,7 @@ bool node_is_filled(const KiCadSExpr& node) {
 }
 
 void extract_graphic_item(const KiCadSExpr& item, bool is_fp_local, Vec2 fp_pos, double fp_rot,
-                          std::vector<GraphicObstacle>& edge_cuts,
-                          std::vector<GraphicObstacle>& copper_graphics,
+                          std::vector<GraphicObstacle>& dst,
                           const std::set<std::string>& copper_layers) {
     const std::string& h = item.head();
     const bool is_line = (h == "gr_line" || h == "fp_line");
@@ -221,15 +245,12 @@ void extract_graphic_item(const KiCadSExpr& item, bool is_fp_local, Vec2 fp_pos,
     const auto* ln = item.find("layer");
     if (!ln || ln->size() < 2 || ln->items[1].is_list) return;
     const std::string& layer = ln->items[1].atom;
-    const bool is_edge = (layer == "Edge.Cuts");
-    const bool is_copper = copper_layers.count(layer) > 0;
-    if (!is_edge && !is_copper) return;
+    if (!copper_layers.count(layer)) return;
 
     auto xform = [&](Vec2 p) -> Vec2 {
         return is_fp_local ? (fp_pos + kicad_rotate(p, fp_rot)) : p;
     };
-    auto& dst = is_edge ? edge_cuts : copper_graphics;
-    const double stroke_r = is_edge ? 0.0 : 0.5 * read_stroke_width_um(item);
+    const double stroke_r = 0.5 * read_stroke_width_um(item);
 
     if (is_line) {
         const auto* st = item.find("start");
@@ -251,7 +272,7 @@ void extract_graphic_item(const KiCadSExpr& item, bool is_fp_local, Vec2 fp_pos,
             std::vector<Vec2> corners = {
                 xform({x0, y0}), xform({x1, y0}), xform({x1, y1}), xform({x0, y1}),
             };
-            if (!is_edge && node_is_filled(item)) {
+            if (node_is_filled(item)) {
                 Shape sh = Shape::polygon(corners);
                 dst.push_back({layer, sh, sh.bbox()});
                 if (stroke_r > 0.0) {
@@ -272,7 +293,7 @@ void extract_graphic_item(const KiCadSExpr& item, bool is_fp_local, Vec2 fp_pos,
                 }
             }
             if (pts.size() >= 3) {
-                if (!is_edge && node_is_filled(item)) {
+                if (node_is_filled(item)) {
                     Shape sh = Shape::polygon(pts);
                     dst.push_back({layer, sh, sh.bbox()});
                     if (stroke_r > 0.0) {
@@ -301,19 +322,11 @@ void extract_graphic_item(const KiCadSExpr& item, bool is_fp_local, Vec2 fp_pos,
             const Vec2 e = xform({en->number_at(1) * 1000.0, en->number_at(2) * 1000.0});
             const double r = norm(e - c);
             if (r > 1e-6) {
-                if (!is_edge && node_is_filled(item)) {
+                if (node_is_filled(item)) {
                     Shape sh = Shape::circle(c, r + stroke_r);
                     dst.push_back({layer, sh, sh.bbox()});
                 } else {
-                    constexpr int kSteps = 32;
-                    const double sagitta = r * (1.0 - std::cos(kPi / static_cast<double>(kSteps)));
-                    std::vector<Vec2> pts;
-                    pts.reserve(kSteps);
-                    for (int i = 0; i < kSteps; ++i) {
-                        const double ang = (2.0 * kPi * static_cast<double>(i)) / static_cast<double>(kSteps);
-                        pts.push_back({c.x + r * std::cos(ang), c.y + r * std::sin(ang)});
-                    }
-                    append_polyline_edges(pts, true, stroke_r + sagitta, layer, dst);
+                    append_circle_edges(c, r, stroke_r, layer, dst);
                 }
             }
         }
@@ -322,7 +335,8 @@ void extract_graphic_item(const KiCadSExpr& item, bool is_fp_local, Vec2 fp_pos,
 
 void collect_graphics(const KiCadPcb& pcb,
                       std::vector<GraphicObstacle>& edge_cuts,
-                      std::vector<GraphicObstacle>& copper_graphics) {
+                      std::vector<GraphicObstacle>& copper_graphics,
+                      std::vector<Box>& skipped_edges) {
     std::set<std::string> copper_layers;
     for (const auto& l : pcb.copper_layer_names()) copper_layers.insert(l);
 
@@ -338,15 +352,16 @@ void collect_graphics(const KiCadPcb& pcb,
                     parse_number_strict(at->items[3].atom, fp_rot);
                 }
             }
+            const auto world = [&](Vec2 p) { return fp_pos + kicad_rotate(p, fp_rot); };
             for (std::size_t k = 1; k < item.size(); ++k) {
                 if (item.items[k].is_list) {
-                    extract_graphic_item(item.items[k], true, fp_pos, fp_rot,
-                                         edge_cuts, copper_graphics, copper_layers);
+                    extract_edge_item(item.items[k], world, edge_cuts, skipped_edges);
+                    extract_graphic_item(item.items[k], true, fp_pos, fp_rot, copper_graphics, copper_layers);
                 }
             }
         } else {
-            extract_graphic_item(item, false, {0.0, 0.0}, 0.0,
-                                 edge_cuts, copper_graphics, copper_layers);
+            extract_edge_item(item, [](Vec2 p) { return p; }, edge_cuts, skipped_edges);
+            extract_graphic_item(item, false, {0.0, 0.0}, 0.0, copper_graphics, copper_layers);
         }
     }
 }
@@ -1048,6 +1063,7 @@ struct ClearanceContext {
     const TeardropOptions& opt;
     const KiCadDesignRules* rules = nullptr;
     std::vector<GraphicObstacle> edge_cuts;
+    std::vector<std::string> outline_notes;
     std::vector<GraphicObstacle> copper_graphics;
     std::vector<RoutedArcObstacle> routed_arcs;
 
@@ -1097,7 +1113,9 @@ struct ClearanceContext {
 
     ClearanceContext(const KiCadPcb& p, const TeardropOptions& o, const KiCadDesignRules* r)
         : pcb(p), opt(o), rules(r) {
-        collect_graphics(pcb, edge_cuts, copper_graphics);
+        std::vector<Box> skipped_edges;
+        collect_graphics(pcb, edge_cuts, copper_graphics, skipped_edges);
+        outline_notes = detail::outline_notes(skipped_edges);
         collect_routed_arcs(pcb, routed_arcs);
         for (const auto& fp : pcb.footprints) {
             const KiCadSExpr* fp_node = nullptr;
@@ -2121,6 +2139,7 @@ TeardropPlanResult plan_teardrops(const KiCadPcb& pcb,
     }
 
     ClearanceContext clr_ctx(pcb, opt, rules);
+    res.notes = clr_ctx.outline_notes;
 
     auto record_skip = [&](TeardropAnchorKind kind, const std::string& fp_ref,
                            const std::string& pad_num, const std::string& anchor_uuid,
@@ -3121,7 +3140,12 @@ std::string format_teardrop_and_pi_report_json(const TeardropPlanResult* teardro
                << "}";
         }
         if (!teardrops->skipped.empty()) os << "\n    ";
-        os << "]\n";
+        os << "]";
+        for (std::size_t i = 0; i < teardrops->notes.size(); ++i) {
+            os << (i ? ", " : ",\n    \"notes\": [") << json_escape(teardrops->notes[i]);
+            if (i + 1 == teardrops->notes.size()) os << "]";
+        }
+        os << "\n";
         os << "  },\n";
     }
 

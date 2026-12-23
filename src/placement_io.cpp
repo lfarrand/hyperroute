@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include "board_shapes.hpp"
 #include "kr/placement_io.hpp"
 #include "kr/placement_reuse.hpp"
 #include "kr/thermal_dc.hpp"
@@ -432,6 +433,43 @@ void collect_graphic_node(const KiCadSExpr& node, bool transform_world, Vec2 fp_
             }
         }
     }
+}
+
+// Extract one shape of the board edge. Arcs and curves become chords with an error of at most
+// kArcSagittaUm. A cutout from a full circle stays exact.
+void collect_edge_node(const KiCadSExpr& node, bool transform_world, Vec2 fp_pos, double fp_rot_deg,
+                       std::vector<std::vector<Vec2>>& open_polylines,
+                       std::vector<GraphicLoopCandidate>& closed_candidates, std::vector<Box>& skipped) {
+    using Kind = detail::OutlineShape::Kind;
+    const auto shape = detail::read_outline_shape(
+        node, [&](Vec2 p) { return transform_world ? local_to_world(fp_pos, fp_rot_deg, p) : p; });
+    if (shape.kind == Kind::NotEdge) return;
+    const std::size_t before = open_polylines.size() + closed_candidates.size();
+    if (shape.kind == Kind::Curve) {
+        double error = 0.0;
+        open_polylines.push_back(detail::curve_points(shape.control, kArcSagittaUm, error));
+    } else if (shape.kind == Kind::Circle) {
+        closed_candidates.push_back({tessellate_circle(shape.center, shape.radius_um),
+                                     Shape::circle(shape.center, shape.radius_um),
+                                     kPi * shape.radius_um * shape.radius_um});
+    } else if (shape.kind == Kind::Unsupported) {
+        if (detail::is_old_arc(node))
+            collect_graphic_node(node, transform_world, fp_pos, fp_rot_deg, open_polylines, closed_candidates);
+    } else {
+        std::vector<Vec2> pts;
+        for (const auto& e : shape.edges) {
+            const auto part = e.mid ? tessellate_arc_3pt(e.a, *e.mid, e.b) : std::vector<Vec2>{e.a, e.b};
+            pts.insert(pts.end(), part.begin(), part.end());
+        }
+        if (shape.kind == Kind::Open) {
+            open_polylines.push_back(std::move(pts));
+        } else {
+            pts = dedup_ring(pts);
+            const double area = polygon_abs_area(pts);
+            if (pts.size() >= 3 && area > 1e-3) closed_candidates.push_back({std::move(pts), std::nullopt, area});
+        }
+    }
+    if (open_polylines.size() + closed_candidates.size() == before) skipped.push_back(shape.box);
 }
 
 bool is_courtyard_layer(std::string_view layer, PlacementSide& out_side) {
@@ -1279,16 +1317,12 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
     // 2. Edge.Cuts collection (top-level gr_* plus footprint-level fp_* on Edge.Cuts)
     std::vector<std::vector<Vec2>> edge_open;
     std::vector<GraphicLoopCandidate> edge_closed;
+    std::vector<Box> edge_skipped;
 
     for (std::size_t idx = 1; idx < pcb.root.size(); ++idx) {
         const auto& item = pcb.root.items[idx];
         if (!item.is_list) continue;
-        const std::string& h = item.head();
-        if (h == "gr_line" || h == "gr_arc" || h == "gr_rect" || h == "gr_poly" || h == "gr_circle") {
-            if (read_node_layer(item) == "Edge.Cuts") {
-                collect_graphic_node(item, false, {0.0, 0.0}, 0.0, edge_open, edge_closed);
-            }
-        }
+        collect_edge_node(item, false, {0.0, 0.0}, 0.0, edge_open, edge_closed, edge_skipped);
     }
 
     // 3. Footprints -> PlacementPart (with pads, courtyards, text fields, sheet path)
@@ -1425,6 +1459,7 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
             const auto& child = fp_node.items[i];
             if (!child.is_list) continue;
             const std::string& ch = child.head();
+            collect_edge_node(child, true, fp.position_um, fp.rotation_deg, edge_open, edge_closed, edge_skipped);
             if (ch != "fp_line" && ch != "fp_rect" && ch != "fp_poly" &&
                 ch != "fp_circle" && ch != "fp_arc") {
                 continue;
@@ -1441,8 +1476,6 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
                 collect_graphic_node(child, false, {}, 0.0, body_lines, body_loops);
                 collect_graphic_node(child, true, fp.position_um, fp.rotation_deg,
                                      body_world_open, body_world_closed);
-            } else if (layer == "Edge.Cuts") {
-                collect_graphic_node(child, true, fp.position_um, fp.rotation_deg, edge_open, edge_closed);
             }
         }
         for (const auto& line : body_lines) {
@@ -1471,6 +1504,7 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
     if (!edge_chained.open_polylines.empty()) {
         board.warnings.push_back("Edge.Cuts contains unclosed graphic segment(s)");
     }
+    for (auto& note : detail::outline_notes(edge_skipped)) board.warnings.push_back(std::move(note));
     std::stable_sort(edge_closed.begin(), edge_closed.end(),
                      [](const GraphicLoopCandidate& a, const GraphicLoopCandidate& b) {
                          return a.area > b.area;
