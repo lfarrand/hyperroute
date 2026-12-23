@@ -1284,12 +1284,13 @@ bool GridRouter::trim_free_ends(int net, const std::vector<Conn>& conns, std::ve
             if (k + 1 < c.nodes.size()) count_via(c, k, +1);
         }
     }
-    auto touches_pad = [&](Vec2 pos, double radius, auto&& on_layer) {
+    // KiCad also reports an end that only touches the edge of a pad, so the end must be in the pad.
+    auto in_pad = [&](Vec2 pos, auto&& on_layer) {
         const auto& pads = b_.nets[static_cast<std::size_t>(net)].pads;
         for (std::size_t k = 0; k < pads.size(); ++k) {
             if (p.off(k)) continue;
             for (const auto& cs : b_.pads[static_cast<std::size_t>(pads[k])].copper)
-                if (on_layer(cs.layer) && dist_point_shape(pos, cs.shape) <= radius + 1e-6) return true;
+                if (on_layer(cs.layer) && point_in_shape(pos, cs.shape)) return true;
         }
         return false;
     };
@@ -1298,20 +1299,17 @@ bool GridRouter::trim_free_ends(int net, const std::vector<Conn>& conns, std::ve
         const int n = c.nodes[end], l = node_l(n);
         if (pad_nodes.contains(n) || uses[n] > 1) return true;
         const Vec2 pos = center(node_x(n), node_y(n));
-        if (!is_via(c, step)) {
-            const bool narrow = (c.narrow[end] || c.narrow[next]) && !policy_.is_neckdown_forbidden(net);
-            const double w = narrow ? w_def_ : net_layer_width(net, l, false);
-            return touches_pad(pos, w / 2, [&](int pl) { return pl == -1 || pl == l; });
-        }
+        if (!is_via(c, step)) return in_pad(pos, [&](int pl) { return pl == -1 || pl == l; });
         const ViaPadstack* via = via_of(c, step);
         if (!via) return true;
+        // The via must join its track to copper on another layer.
+        const int from = node_l(c.nodes[next]);
         const LayerSpan span = effective_via_span(b_, *via);
         for (int vl = 0; vl < nl_; ++vl) {
             const int m = static_cast<int>(idx(vl, node_x(n), node_y(n)));
-            if (vl != node_l(c.nodes[next]) && via_touches_layer(span, vl) && (pad_nodes.contains(m) || uses[m] > 1))
-                return true;
+            if (vl != from && via_touches_layer(span, vl) && (pad_nodes.contains(m) || uses[m] > 1)) return true;
         }
-        return touches_pad(pos, via->diameter / 2, [&](int pl) { return via_touches_layer(span, pl); });
+        return in_pad(pos, [&](int pl) { return pl != from && via_touches_layer(span, pl); });
     };
     bool cut = false;
     for (bool again = true; again;) {

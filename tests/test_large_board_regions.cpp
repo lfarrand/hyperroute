@@ -308,6 +308,17 @@ TEST_CASE("Large-board regions: only a free end is cut", "[large_regions][free_e
     const Conn lone = path({{back, 183000, -186000}, {back, 183500, -186000}});
     REQUIRE(cut({tree, lone, path({{back, 183250, -186000}, {back, 183250, -186500}})}));
     CHECK(out == std::vector<Conn>{tree});
+    // KiCad reports an end that only touches the edge of a pad. C314-1 ends at x = 185700.
+    const Conn graze = path({{back, 185600, -183000}, {back, 185900, -182700}, {back, 185900, -182000}, {back, 185750, -181850}});
+    REQUIRE(cut({graze}));
+    REQUIRE(out.size() == 1);
+    CHECK(out[0].nodes.size() + 14 < graze.nodes.size());
+    // It also reports a via that has copper on one layer only, when its land touches the pad of its track.
+    const Conn land = path({{back, 185500, -181850}, {back, 185750, -181850}, {0, 185750, -181850}});
+    REQUIRE(cut({land}));
+    REQUIRE(out.size() == 1);
+    CHECK(out[0].nodes.size() + 2 <= land.nodes.size());
+    CHECK(std::equal(out[0].nodes.begin(), out[0].nodes.end(), land.nodes.begin()));
     // A connection of one node makes no copper. It stays as it is.
     const Conn dot = path({{back, 185650, -182200}});
     REQUIRE(cut({tree, dot, lone}));
