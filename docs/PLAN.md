@@ -1767,7 +1767,7 @@ item's work can be done on a cloud machine.
 | 139 | Transactional post-route tidy passes with a protected-intent guard | VM, PC | router_cleanup, smooth, verify, CLI, tests | 138 | done 2026-12-21 |
 | 140 | Return-via audit at signal layer transitions | CI, VM | board_audit, audit_report, tests | | done 2026-12-20 |
 | 141 | Pin-pair topology and delay constraints (fly-by, T and star) | VM, PC | routing_plan, length_match, board_audit, router, tests | | done 2026-12-20 |
-| 142 | Coverage ledger for the round's signal-integrity, power and manufacturing checks | CI | docs, test_board_audit, test_audit_report | | in progress |
+| 142 | Coverage ledger for the round's signal-integrity, power and manufacturing checks | CI | docs, test_checks, test_board_audit, test_audit_report | | done 2026-12-22 |
 | 143 | Independent exact-boundary clearance oracle at ±1 nm | CI | tests, geometry, exact_copper_simd | | done 2026-12-20 |
 | 144 | Cross-machine route-identity matrix with a first-differing-stage report | CI, PC | determinism, CI workflow, router report | | in progress |
 | 145 | Structure-aware fuzzing of the native `.kicad_pcb` reader with semantic assertions | CI | fuzz harness, kicad_pcb, CI workflow | 88 | done 2026-12-21 |
@@ -2057,7 +2057,6 @@ than a wave has items, take them in the order the wave lists them.
     - **137** Signed and attested distribution: KiCad PCM package, Windows signing, macOS notarisation, SBOM and provenance (in progress; follows 7, 20).
     <!-- 139 -->
     <!-- 142 -->
-    - **142** Coverage ledger for the round's signal-integrity, power and manufacturing checks (in progress).
     <!-- 144 -->
     - **144** Cross-machine route-identity matrix with a first-differing-stage report (in progress).
     <!-- 146 -->
@@ -2419,7 +2418,6 @@ flowchart LR
     i137["137 Signed and attested distribution: KiCad PCM package, Windows signing, macOS notarisation, SBOM and provenance (in progress)"]
     %% 139
     %% 142
-    i142["142 Coverage ledger for the round's signal-integrity, power and manufacturing checks (in progress)"]
     %% 144
     i144["144 Cross-machine route-identity matrix with a first-differing-stage report (in progress)"]
     %% 146
@@ -2814,7 +2812,6 @@ flowchart LR
   %% 245 follows 240
   i240 --> i245
   %% 247 follows 142
-  i142 --> i247
   %% 247 follows 246
   %% 248 follows 247
   i247 --> i248
@@ -2835,13 +2832,11 @@ flowchart LR
   %% 262 follows 258
   i258 --> i262
   %% 263 follows 142
-  i142 --> i263
   %% 264 follows 263
   i263 --> i264
   %% 265 follows 264
   i264 --> i265
   %% 269 follows 142
-  i142 --> i269
   %% 271 follows 263
   i263 --> i271
   %% 273 follows 92
@@ -11155,13 +11150,17 @@ byte-identical `.ses` files and identical expansion counts against `origin/main`
 
 ### 142. Coverage ledger for the round's signal-integrity, power and manufacturing checks
 
-**Status:** in progress
+**Status:** done 2026-12-22
 
-**22 December 2026.** [PR #324](https://github.com/lfarrand/hyperroute/pull/324) is open and waits for merge. Resolve the conflicts with `main`.
+**Result (2026-12-22, [PR #324](https://github.com/lfarrand/hyperroute/pull/324)).** The [ledger](AUDIT_COVERAGE.md) maps the eleven recommendations to source, tests and gaps.
+It also gives a fault case, a clean control, the report formats and a limit for each audit function, report field and finding code.
+An offline test compares the ledger with the source and the user guide. A new code without a row makes the test fail.
+Items 140 and 141 cover the reference transitions and the pin constraints. Items 246 and 247 cover insulation, item 263 covers process profiles and item 269 covers copper balance.
+The remaining proposals need a decision from Lee. No audit rule and no default route changed.
 
 **22 December 2026.** The [hub review](research/ai-pcb-layout-boards-2026-12-22/NOTES.md) identifies 0.20 mm wide surface pads.
-Check the minimum pad dimensions separately from pad clearance and via diameter.
-Use a dated process limit and a rotated pad fixture. Leave acceptance open without a limit.
+A rotated pad fixture shows that no check examines the pad width. The ledger proposes this check for item 263.
+Acceptance of the pad check stays open, because no dated process limit is available.
 
 **Why.** [REPORT-04](research/parallel-deep-research-2026-12-16/REPORT-04-si-pi-emc-constraints.md) makes eleven recommendations. Much of the ground is built (item 71's impedance solver and audits, via span and stub metadata, the decoupling audit, a creepage margin in region inference). This review confirmed two gaps, which are items 140 and 141, and did not establish which of the other nine are met in full. Building any of them before knowing would repeat shipped work.
 

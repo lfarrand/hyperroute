@@ -642,6 +642,9 @@ TEST_CASE("Unequal launches, package die_length/die_delay, and in-budget stripli
         // Both length_skew and delay_skew exceed budgets, and mixed package delay source is recorded.
         CHECK(rep.check_length_skew.status == CheckStatus::Fail);
         CHECK(rep.check_delay_skew.status == CheckStatus::Fail);
+        CHECK_THAT(format_diff_pair_report_json(rep), ContainsSubstring("\"kind\": \"uncoupled_run_exceeded\""));
+        CHECK_THAT(format_diff_pair_report_json(rep), ContainsSubstring("\"kind\": \"length_skew_exceeded\""));
+        CHECK_THAT(format_diff_pair_report_json(rep), ContainsSubstring("\"kind\": \"delay_skew_exceeded\""));
         CHECK(rep.delay_p.package_delay_source == "mixed");
         REQUIRE(rep.end_to_end_delay_skew_ps.has_value());
         CHECK(*rep.end_to_end_delay_skew_ps > 12.0);
@@ -923,6 +926,7 @@ TEST_CASE("Pair passing uncoupled-length limit while leaving impedance band repo
     CHECK(z_findings == 2);
 
     const std::string json = format_diff_pair_report_json(rep);
+    CHECK_THAT(json, ContainsSubstring("\"kind\": \"impedance_out_of_band\""));
     CHECK_THAT(json, ContainsSubstring("\"out_of_band_spans\": ["));
     CHECK_THAT(json, ContainsSubstring("\"start_x_mm\": 15.125"));
     CHECK_THAT(json, ContainsSubstring("\"end_x_mm\": 24.875"));
@@ -1005,6 +1009,8 @@ TEST_CASE("Reference-copper gap, split plane, and layer changes with and without
         CHECK_THAT(json, ContainsSubstring("\"reference_layer\": \"In1.Cu\""));
         CHECK_THAT(json, ContainsSubstring("\"gap_length_mm\": 4"));
         CHECK_THAT(json, ContainsSubstring("\"return_via_found\": false"));
+        CHECK_THAT(json, ContainsSubstring("\"kind\": \"reference_copper_gap\""));
+        CHECK_THAT(json, ContainsSubstring("\"kind\": \"missing_return_via\""));
     }
 
     // 2. Far GND return via (6 mm away > 2.5 mm limit) still fails and reports exact distance!
@@ -1033,6 +1039,16 @@ TEST_CASE("Reference-copper gap, split plane, and layer changes with and without
         CHECK(rep.layer_transitions[0].return_via_found);
         CHECK(rep.layer_transitions[0].nearest_return_via_net == "GND");
         CHECK(rep.layer_transitions[0].nearest_return_via_um.value() == Approx(1000.0));
+        CHECK(rep.findings.empty());
+
+        // The same copper fails if the intent permits only a blind via between the outer and the first inner layer.
+        intent.permitted_transitions.push_back({"F.Cu", "In1.Cu", "blind", 300.0, 150.0});
+        b_ok.props = {encode_pair_intent_property(intent)};
+        const auto refused = inspect_diff_pair_by_name(read_kicad_pcb(b_ok.build()), "VIA_PAIR");
+        CHECK(refused.check_return_vias.status == CheckStatus::Fail);
+        REQUIRE(refused.findings.size() == 2);
+        for (const auto& f : refused.findings) CHECK(f.kind == "unpermitted_via_transition");
+        CHECK_THAT(format_diff_pair_report_json(refused), ContainsSubstring("\"kind\": \"unpermitted_via_transition\""));
     }
 
     // 4. Split reference plane (GND + VCC_3V3 on In1.Cu) populates split_reference_findings.

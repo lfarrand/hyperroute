@@ -887,6 +887,9 @@ TEST_CASE("Hard slots respect both flip permissions and permitted rotations", "[
         CHECK(feasibility.diagnostics.front().fatal);
         CHECK_FALSE(kr::place_board(board, fp, opts).ok);
         part.allow_side_flip = true;
+        const auto permitted = kr::check_floorplan_feasibility(board, fp, opts);
+        CHECK(permitted.ok);
+        CHECK(permitted.diagnostics.empty());
         REQUIRE(kr::resolve_channel_arrays(board, fp, opts, arrays, &err));
         REQUIRE(kr::legalize_hard_channel_array(board, fp, opts, arrays.front(), {}, &err));
         CHECK(part.side == kr::PlacerSide::Front);

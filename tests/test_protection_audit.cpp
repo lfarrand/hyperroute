@@ -611,6 +611,7 @@ TEST_CASE("protection check: JSON and HTML reports", "[protection_audit][cli]") 
     CHECK_THAT(broken.first, ContainsSubstring("\"code\":\"protection_open_normal_path\""));
     CHECK_THAT(broken.first, ContainsSubstring("\"path_text\":\"\",\"path\":[]"));
     CHECK_THAT(broken.first, ContainsSubstring("protection_unassessed=1"));
+    CHECK_THAT(broken.first, ContainsSubstring("\"code\":\"protection_unassessed\""));
     CHECK_THAT(broken.second, ContainsSubstring("protection_open_normal_path"));
 
     // Without a check the reports have no new text.
