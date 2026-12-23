@@ -176,7 +176,7 @@ A clean control applies only to the check in its row. Skipped, unknown and unass
 
 | Check and identifiers | Fault | Clean control | Report | Limit |
 |---|---|---|---|---|
-| Fabricator selection `dru.fab_profile_layer_mismatch` `dru.fab_profile_unknown` `dru.fab_profile_unsupported_layers` | `copperhead_parity:fab profile layer gate` | Same | API `fab_profile_audit:CLI --fab-profile` | The catalog has a finite set of layer counts. |
+| Fabricator selection `dru.fab_profile_layer_mismatch` `dru.fab_profile_unknown` `dru.fab_profile_unsupported_layers` | `copperhead_parity:fab profile layer gate` | Same | API `fab_profile_audit:CLI --fab-profile` | The catalog has a finite set of layer counts. The audit uses `2026-standard-multilayer` for the other counts, and the report gives that name. |
 | Drill range `audit_fab_drills` `fab-rules.min-drill` `min_drill` `pth_pad` `npth_pad` `via` | `audit_report:Unified reports separate` | Same | JSON/HTML Fault | A drill limit alone gives no ring width. |
 | Maximum hole `fab-rules.max-drill` `max_drill` | `audit_report:read-only unified` | `audit_report:Unified reports separate` | JSON/HTML Fault | The diameter limit applies to holes on the input board. |
 | Depth and inside radius `audit_inside_corners` `@inside_corners` `fab-rules.max-drill-aspect` `fab-rules.min-inside-radius` | `audit_report:Fabrication advice` | `audit_report:Inside corners` | JSON/HTML Fault | A missing depth or an open contour limits the result. |

@@ -78,28 +78,44 @@ struct FabLimits {
 };
 
 // The only table with the limits of the built-in profiles (um).
+//
+// Source of the jlcpcb_* and 2026-standard-* rows: https://jlcpcb.com/capabilities/pcb-capabilities, read on
+// 2026-12-23. The page shows no date. Each value is a minimum for a rigid FR-4 board with 1 oz copper:
+//   track, spacing        0.10 mm on 1 and 2 layers, 0.09 mm on more layers (3 mil only in a BGA fan-out)
+//   PTH to copper         "PTH to Track" 0.28 mm (0.35 mm recommended). Inner layer PTH pad hole to copper 0.3 mm
+//   NPTH to copper        "NPTH to Track" 0.2 mm
+//   PTH to hole           "Pad Hole-to-Hole Spacing" 0.45 mm
+//   via to via            "Via Hole-to-Hole Spacing" 0.2 mm
+//   via to copper         "Via hole to Track" and "Inner layer via hole to copper clearance" 0.2 mm
+//   via drill, via pad    0.15 mm and 0.25 mm on 2 or more layers. The page gives 0.1 mm and 0.2 mm only for a board of
+//                         1 mm or less with an ENIG or OSP finish, so the table does not use them
+//   PTH ring              0.18 mm on 2 layers (0.25 mm recommended), 0.15 mm on more layers (0.20 mm recommended)
+//   extra cost            a via drill of 0.1 or 0.15 mm, or a drill of 0.2 or 0.25 mm with a pad below 0.45 mm
 constexpr FabLimits kFabLimits[] = {
     // id, date, description
     //  track, spacing | PTH-copper outer, inner, NPTH-copper, PTH-hole, via-via, via-copper | via drill, pad, PTH ring
     //  | extra cost: drill below, drill to, pad below
-    {"2026-standard-multilayer", "2026-12-16",
+    {"2026-standard-multilayer", "2026-12-23",
      "Standard multilayer rigid PCB reference profile (dated reference, not a live vendor quote)",
      90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450},
-    {"2026-standard-2layer", "2026-12-16",
+    {"2026-standard-2layer", "2026-12-23",
      "Standard 2-layer rigid PCB reference profile (dated reference, not a live vendor quote)",
-     127, 127, 280, 300, 200, 450, 200, 200, 200, 350, 150, 300, 300, 450},
-    {"jlcpcb_2l_standard", "2026-12-16",
-     "Standard 2-layer rigid PCB reference profile (dated reference, not a live vendor quote)",
-     127, 127, 280, 300, 200, 450, 200, 200, 300, 450, 150, 300, 300, 450},
-    {"jlcpcb_4l_standard", "2026-12-16",
-     "Standard multilayer rigid PCB reference profile (dated reference, not a live vendor quote)",
-     90, 90, 280, 300, 200, 450, 200, 200, 200, 400, 150, 200, 250, 450},
-    {"jlcpcb_6l_standard", "2026-12-16",
-     "Standard multilayer rigid PCB reference profile (dated reference, not a live vendor quote)",
-     90, 90, 280, 300, 200, 450, 200, 200, 200, 400, 150, 200, 250, 450},
-    {"jlcpcb_8l_hdi", "2026-12-16",
-     "Standard multilayer rigid PCB reference profile (dated reference, not a live vendor quote)",
-     75, 75, 280, 300, 200, 450, 200, 200, 150, 300, 150, 200, 250, 450},
+     100, 100, 280, 300, 200, 450, 200, 200, 150, 250, 180, 200, 250, 450},
+    {"jlcpcb_2l_standard", "2026-12-23",
+     "JLCPCB capability page, 2 layers, 1 oz copper (dated reference, not a live vendor quote)",
+     100, 100, 280, 300, 200, 450, 200, 200, 150, 250, 180, 200, 250, 450},
+    {"jlcpcb_4l_standard", "2026-12-23",
+     "JLCPCB capability page, multilayer, 1 oz copper (dated reference, not a live vendor quote)",
+     90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450},
+    {"jlcpcb_6l_standard", "2026-12-23",
+     "JLCPCB capability page, multilayer, 1 oz copper (dated reference, not a live vendor quote)",
+     90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450},
+    // Not confirmed: the track and the spacing. The capability page gives 0.09 mm, and the HDI page gives 3 mil
+    // (https://jlcpcb.com/help/article/hdi-pcb-capabilities-faq). The two pages agree on the via drill and the via pad.
+    {"jlcpcb_8l_hdi", "2026-12-23",
+     "JLCPCB capability page, multilayer, 1 oz copper. The track and spacing limits are not confirmed "
+     "(dated reference, not a live vendor quote)",
+     75, 75, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450},
     // The track, spacing, via drill and via pad are OSH Park values. The other values are from the profiles above, and
     // OSH Park does not confirm them.
     {"oshpark_2l", "2026-12-16",

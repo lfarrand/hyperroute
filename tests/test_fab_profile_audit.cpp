@@ -9,8 +9,10 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <sstream>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -158,7 +160,7 @@ TEST_CASE("fab_profile_audit: profile catalog and disclaimer metadata", "[fab_pr
     const auto ml = kr::lookup_fab_capability_profile("2026-standard-multilayer");
     REQUIRE(ml.has_value());
     CHECK(ml->id == "2026-standard-multilayer");
-    CHECK(ml->effective_date == "2026-12-16");
+    CHECK(ml->effective_date == "2026-12-23");
     CHECK(ml->min_track_width_um == Approx(90.0));
     CHECK(ml->pth_to_copper_outer_um == Approx(280.0));
     CHECK(ml->pth_to_copper_inner_um == Approx(300.0));
@@ -169,7 +171,7 @@ TEST_CASE("fab_profile_audit: profile catalog and disclaimer metadata", "[fab_pr
 
     const auto two_l = kr::lookup_fab_capability_profile("2026-standard-2layer");
     REQUIRE(two_l.has_value());
-    CHECK(two_l->min_track_width_um == Approx(127.0));
+    CHECK(two_l->min_track_width_um == Approx(100.0));
     CHECK(!kr::lookup_fab_capability_profile("nonexistent-profile").has_value());
 
     CHECK(std::string(kr::fab_hole_class_name(kr::FabHoleClass::Pth)) == "pth");
@@ -705,12 +707,12 @@ TEST_CASE("fab_profile_audit: each value of each built-in profile", "[fab_profil
     // track, spacing, PTH-copper outer, inner, NPTH-copper, PTH-hole, via-via, via-copper, via drill, via pad, PTH ring,
     // extra cost: drill below, drill to, pad below
     const std::vector<std::pair<std::string, std::vector<double>>> expected = {
-        {"2026-standard-2layer", {127, 127, 280, 300, 200, 450, 200, 200, 200, 350, 150, 300, 300, 450}},
+        {"2026-standard-2layer", {100, 100, 280, 300, 200, 450, 200, 200, 150, 250, 180, 200, 250, 450}},
         {"2026-standard-multilayer", {90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450}},
-        {"jlcpcb_2l_standard", {127, 127, 280, 300, 200, 450, 200, 200, 300, 450, 150, 300, 300, 450}},
-        {"jlcpcb_4l_standard", {90, 90, 280, 300, 200, 450, 200, 200, 200, 400, 150, 200, 250, 450}},
-        {"jlcpcb_6l_standard", {90, 90, 280, 300, 200, 450, 200, 200, 200, 400, 150, 200, 250, 450}},
-        {"jlcpcb_8l_hdi", {75, 75, 280, 300, 200, 450, 200, 200, 150, 300, 150, 200, 250, 450}},
+        {"jlcpcb_2l_standard", {100, 100, 280, 300, 200, 450, 200, 200, 150, 250, 180, 200, 250, 450}},
+        {"jlcpcb_4l_standard", {90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450}},
+        {"jlcpcb_6l_standard", {90, 90, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450}},
+        {"jlcpcb_8l_hdi", {75, 75, 280, 300, 200, 450, 200, 200, 150, 250, 150, 200, 250, 450}},
         {"oshpark_2l", {152.4, 152.4, 280, 300, 200, 450, 200, 200, 254, 508, 150, 300, 300, 450}},
         {"oshpark_4l", {127, 127, 280, 300, 200, 450, 200, 200, 254, 457.2, 150, 200, 250, 450}},
     };
@@ -719,6 +721,7 @@ TEST_CASE("fab_profile_audit: each value of each built-in profile", "[fab_profil
         const auto p = kr::lookup_fab_capability_profile(name);
         REQUIRE(p);
         CHECK(p->id == name);
+        CHECK(p->effective_date == (name.starts_with("oshpark") ? "2026-12-16" : "2026-12-23"));
         CHECK(std::vector<double>{p->min_track_width_um, p->min_copper_spacing_um, p->pth_to_copper_outer_um,
                                   p->pth_to_copper_inner_um, p->npth_to_copper_um, p->pth_to_hole_um, p->via_to_via_um,
                                   p->via_to_copper_um, p->min_via_drill_um, p->min_via_pad_um, p->min_pth_annular_ring_um,
@@ -733,6 +736,67 @@ TEST_CASE("fab_profile_audit: each value of each built-in profile", "[fab_profil
         INFO(spec.name);
         CHECK(std::any_of(expected.begin(), expected.end(), [&](const auto& e) { return e.first == spec.name; }));
     }
+}
+
+TEST_CASE("fab_profile_audit: JLCPCB limits for vias, rings and extra cost", "[fab_profile_audit][item330]") {
+    using V = std::vector<std::string>;
+    const auto codes = [](int layers, const std::string& item) {
+        std::string text = empty_board_text(layers);
+        text.insert(text.size() - 1, item);
+        const auto rep = kr::audit_board_fab_profile(kr::read_kicad_pcb(text), kr::default_fab_capability_profile(layers));
+        V out;
+        for (const auto& f : rep.hard_limit_findings) out.push_back(f.code);
+        for (const auto& f : rep.surcharge_findings) out.push_back(f.code);
+        return out;
+    };
+    const auto via = [](const std::string& drill, const std::string& pad) {
+        return " (via (at 5 5) (size " + pad + ") (drill " + drill + ") (layers \"F.Cu\" \"B.Cu\") (net \"A\"))";
+    };
+    const auto pin = [](const std::string& pad) {
+        return " (footprint \"T\" (layer \"F.Cu\") (at 5 5) (property \"Reference\" \"J1\") (pad \"1\" thru_hole circle (at 0 0)"
+               " (size " + pad + " " + pad + ") (drill 0.8) (layers \"*.Cu\") (net \"A\")))";
+    };
+    for (const int layers : {2, 4, 6, 8}) {
+        INFO(layers);
+        CHECK(codes(layers, via("0.15", "0.25")) == V{"small_via_surcharge"});
+        CHECK(codes(layers, via("0.149", "0.25")) == V{"below_min_via_drill", "small_via_surcharge"});
+        CHECK(codes(layers, via("0.15", "0.249")) == V{"below_min_via_pad", "small_via_surcharge"});
+        CHECK(codes(layers, via("0.15", "0.6")) == V{"small_via_surcharge"});
+        CHECK(codes(layers, via("0.2", "0.45")).empty());
+        CHECK(codes(layers, via("0.25", "0.449")) == V{"small_via_surcharge"});
+        CHECK(codes(layers, via("0.3", "0.4")).empty());
+    }
+    // The ring is (pad - 0.8 mm) / 2: 0.180, 0.179, 0.150 and 0.149 mm.
+    CHECK(codes(2, pin("1.16")).empty());
+    CHECK(codes(2, pin("1.158")) == V{"below_min_pth_annular_ring"});
+    CHECK(codes(4, pin("1.1")).empty());
+    CHECK(codes(4, pin("1.098")) == V{"below_min_pth_annular_ring"});
+}
+
+TEST_CASE("fab_profile_audit: the JLCPCB limits accept the small vias of public boards", "[fab_profile_audit][item330]") {
+    // The old limits rejected `vias` vias on these boards.
+    const auto [board, vias, rings] = GENERATE(std::tuple{"fb_t2q_human", 119, 0}, std::tuple{"fb_t2q_fresh", 9, 0},
+                                               std::tuple{"orangecrab_ext_pll", 77, 2});
+    INFO(board);
+    std::ifstream in(std::string(KR_SOURCE_DIR) + "/bench/corpus/krt/" + board + ".kicad_pcb", std::ios::binary);
+    REQUIRE(in);
+    std::ostringstream text;
+    text << in.rdbuf();
+    const auto pcb = kr::read_kicad_pcb(text.str());
+    auto profile = kr::default_fab_capability_profile(static_cast<int>(pcb.copper_layer_names().size()));
+    const auto count = [&] {
+        std::set<std::string> rejected;
+        int small_rings = 0;
+        for (const auto& f : kr::audit_board_fab_profile(pcb, profile).hard_limit_findings) {
+            if (f.code == "below_min_via_drill" || f.code == "below_min_via_pad") rejected.insert(f.subject);
+            small_rings += f.code == "below_min_pth_annular_ring";
+        }
+        return std::pair{static_cast<int>(rejected.size()), small_rings};
+    };
+    CHECK(count() == std::pair{0, rings});
+    profile.min_via_drill_um = pcb.copper_layer_names().size() == 2 ? 300 : 200;
+    profile.min_via_pad_um = pcb.copper_layer_names().size() == 2 ? 450 : 400;
+    CHECK(count() == std::pair{vias, rings});
 }
 
 TEST_CASE("fab_profile_audit: the report names the profile that the audit used", "[fab_profile_audit][item330]") {
