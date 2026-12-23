@@ -651,3 +651,23 @@ TEST_CASE("fab_profile_audit: CLI --fab-profile validation", "[fab_profile_audit
     CHECK(kr::run_cli({"--fab-profile", "unknown-profile"}, out, err) == kr::kExitUsage);
     CHECK_THAT(err.str(), ContainsSubstring("unknown --fab-profile"));
 }
+
+TEST_CASE("fab_profile_audit: via protection findings break ties by type", "[fab_profile_audit][via_protection]") {
+    const auto audit = [](const std::string& first, const std::string& second) {
+        const std::string text =
+            "(kicad_pcb (version 20260206) (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))"
+            " (via (at 1 2) (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") " + first + " (net \"A\"))"
+            " (via (at 1 2) (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") " + second + " (net \"A\")))";
+        return kr::audit_board_fab_profile(kr::read_kicad_pcb(text), kr::standard_multilayer_fab_profile_2026());
+    };
+    const std::string type_ii = "(tenting (front yes) (back yes)) (covering (front yes) (back yes))";
+    const std::string type_vi = "(filling yes)";
+    const auto a = audit(type_vi, type_ii);
+    const auto b = audit(type_ii, type_vi);
+    REQUIRE(a.via_protection_findings.size() == 2);
+    REQUIRE(b.via_protection_findings.size() == 2);
+    CHECK(a.via_protection_findings[0].type == "II-b");
+    CHECK(a.via_protection_findings[1].type == "VI-b");
+    CHECK(b.via_protection_findings[0].type == "II-b");
+    CHECK(b.via_protection_findings[1].type == "VI-b");
+}

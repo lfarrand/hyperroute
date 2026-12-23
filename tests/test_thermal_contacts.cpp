@@ -114,6 +114,7 @@ TEST_CASE("ThermalContacts: series resistance chain matches exact analytical hea
     REQUIRE(cr.ok);
     REQUIRE(cr.sinks.size() == 1);
     REQUIRE(cr.contacts.size() == 1);
+    CHECK(cr.diagnostics.empty());
 
     const double q = 4.0;
     const double r_tim = (1000.0 * 0.229) / (1.6 * 100.0);

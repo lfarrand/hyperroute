@@ -62,7 +62,7 @@ jobs:
   gcc-werror:
     # GCC 13 and GCC 14 at -O3 with each warning an error, in the library, the program, the tests
     # and the fuzz harnesses (plan item 220). ubuntu-latest has a newer GCC, so build-test does not
-    # see the diagnostics of these two. Not a required check. ubuntu-24.04 has both compilers.
+    # see the diagnostics of these two. Required on main since 2026-12-23. ubuntu-24.04 has both compilers.
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:

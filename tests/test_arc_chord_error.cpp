@@ -300,6 +300,19 @@ TEST_CASE("Audits fail an arc that only its plain chords pass", "[arc_chords]") 
         CHECK(slivers.size() == expected);
         for (const auto& f : slivers) CHECK(f.gap_um < 200.0);
     }
+
+    // The middle chord is parallel to the Y axis. The box of the plain chords is then too far from the hole.
+    const NearMiss axis{make_arc(20000.0, -0.5, 1.0, 200.0)};
+    REQUIRE(axis.arc.chords().size() % 2 == 1);
+    for (const double shift : {-axis.error / 2, 1.5}) {
+        CAPTURE(shift);
+        const Vec2 hole = axis.disk_center(1600.0, 200.0 + shift);
+        CHECK_THAT(hole.y, WithinAbs(0.0, 0.01));
+        const auto fab = audit_board_fab_profile(axis.board(hole_text(hole)));
+        CHECK(std::count_if(fab.hard_limit_findings.begin(), fab.hard_limit_findings.end(), [](const FabLimitFinding& f) {
+                  return f.code == "npth_to_copper";
+              }) == (shift < 0 ? 1 : 0));
+    }
 }
 
 TEST_CASE("Rounded pad shapes have no corner error", "[arc_chords]") {

@@ -599,6 +599,40 @@ TEST_CASE("Pre-placement floorplan feasibility rejects unresolved refs, overfull
     }
 }
 
+TEST_CASE("An edge connector to place needs copper pads", "[placer][item142]") {
+    PlacerBoard b;
+    b.outline_um = rect_outline(0.0, 0.0, 40000.0, 30000.0);
+    b.parts.push_back(make_two_pin_part("J1", 4000.0, 4000.0, "N1", "N2", {10000.0, 10000.0}));
+    FloorplanSpec fp;
+    fp.connectors.push_back({"J1", "right", std::nullopt});
+    PlacerOptions opts;
+    opts.mode = PlacerMode::All;
+    const auto good = check_floorplan_feasibility(b, fp, opts);
+    CHECK(good.ok);
+    CHECK(good.diagnostics.empty());
+
+    b.parts[0].pins.clear();
+    const auto bad = check_floorplan_feasibility(b, fp, opts);
+    CHECK_FALSE(bad.ok);
+    REQUIRE(bad.diagnostics.size() == 1);
+    CHECK(bad.diagnostics[0].code == "missing_copper");
+    CHECK(bad.diagnostics[0].fatal);
+    const auto placed = place_board(b, fp, opts);
+    CHECK_FALSE(placed.ok);
+    CHECK_THAT(placed.report.to_json(), ContainsSubstring("missing_copper"));
+
+    // The check applies only to a connector that the placer moves to an edge.
+    opts.mode = PlacerMode::Missing;
+    CHECK(check_floorplan_feasibility(b, fp, opts).ok);
+    b.parts[0].pos_um = {-10000.0, 10000.0};
+    CHECK_FALSE(check_floorplan_feasibility(b, fp, opts).ok);
+    b.parts[0].locked = true;
+    CHECK(check_floorplan_feasibility(b, fp, opts).ok);
+    b.parts[0].locked = false;
+    fp.connectors[0].edge = "none";
+    CHECK(check_floorplan_feasibility(b, fp, opts).ok);
+}
+
 TEST_CASE("Hard-constraint legality verifier detects every violation kind accurately", "[placer]") {
     PlacerBoard base;
     base.outline_um = rect_outline(0.0, 0.0, 30000.0, 20000.0);

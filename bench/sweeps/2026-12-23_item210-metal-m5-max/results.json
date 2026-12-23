@@ -1,0 +1,3934 @@
+{
+ "summary": {
+  "boards": 29,
+  "runs": 97,
+  "device_runs": 53,
+  "failures": [],
+  "batches": 6132,
+  "prices_used": 7945154,
+  "prices_verified": 6550450,
+  "device_runs_with_prices": 38
+ },
+ "dsn_sha256_without_line_1": {
+  "StickHub": "696e9b45b3382b372d1545dd70f9754dcfefabb9ab9ee54880a00eebdf2cbd43",
+  "cap_chain": "60beb2fde6a0b9c826f62923973b0ff0d5e6c3085f0af4c5686f0fe2dc22b37b",
+  "complex_hierarchy": "896561f151fd179301eed8a09df8edf8c7b8f7d9fd96e55e168b3e4cd9ee36ac",
+  "ecc83-pp": "3e2f93fc365c66bdb7f4ce710e607e026222db38cbbe3510705d838c4b319b19",
+  "esp_prog": "2a9803953818ed22d5edcd7dde9a28fc555a39b2eb863b69311ce4144e1deec7",
+  "fb_t2q_fresh": "9640a9cfca32b0a130b40f5fba3fde87f63861d19f438c3759ee29c072f2d996",
+  "fb_t2q_human": "c34583ae812f1a762f76cf50dabe8382a52a49c3d40b7379348097e00769a90e",
+  "fb_t2q_pairs": "9640a9cfca32b0a130b40f5fba3fde87f63861d19f438c3759ee29c072f2d996",
+  "fb_t2q_pairs2": "a475c958492d03a228f08daa175fb7b40256174052dd6b7bcc69b228966a7e56",
+  "flat_hierarchy": "0bb76665c00dc2b1d51938ae1049ae27ccb1f34a61f269b6f61c48657b9cb6aa",
+  "glasgow_revC": "b7f5b06626a3cbc96aa87d7527abb22865ee8b57bbddd642cda383f1ab70ce88",
+  "haasoscope_pro_max_test": "d44a4b527002d48d8ed8d31d866290e3df308655ba20e2de51572f4ed1861101",
+  "interf_u": "cef71323cec385d2321b3ba25ef106f1407512a4d32b52df956cedd266aa1155",
+  "kit-dev-coldfire-xilinx_5213": "cd20508e9ee80fe72b6f9fe7a368d6dd12e881550b0e3ace9b2360f2849647d5",
+  "lvds_converter_dualclk": "514cd7f0efedc22d1ee18a56024fc85ef7a6112edde0804c9b72987d4ef42bea",
+  "multichannel_mixer-unrouted": "5bf97ff045f6229fc53a19ace0f948123561fd827b40cd41d4afa045505a3a2a",
+  "orangecrab_ext_pll": "85e3d11c9f4f56d8e13dc05e9e775d44b26ebc14dacd1c3e343437e3ba3a9075",
+  "pic_programmer": "08c3960e701e26be5c06f8d3f7dada208223c1d467e7626dde8a139071fa78b3",
+  "qfn_csi_underpad_diff": "f45ff2f442fbce90fc6bec575f2db32dc3618f81d9f8752c05e0c582b90487d7",
+  "qfn_diffpair_escape": "f393c6619779dcc75cbf22e7c117de5fcf722b0c698df8a46f4cc5befd590248",
+  "qfn_interior_pads": "27c30f257f181eeb0abaeb71a898061d2cd150d942f761360a0f4aac787f627d",
+  "qfn_underpad_coupling": "2791048c6e7e0dee3763caf947dd90d9909f083809e953e0d241706fbc8f0fdb",
+  "rp2350_fpga_eensy_prePlane": "045fe95c3c688aa6e03a8f293ff5c9358de4a3a831f0a7823337bfbad0345f7d",
+  "sonde_u": "9837ba621c8ecebc0f5ab6d7e6b110db87f4c50ac6e53a3cf294b4f9b8e2edd3",
+  "splitflap_driver": "39870734e848e4bca2a17ddf3482b65b65ef1a3456ccc1ed9e3133648f4b5e55",
+  "tigard": "b34346648a4526ad5a87d2b241e7a7607e7e8aaa4fbfbd16d62f42fbb4e76428",
+  "ulx3s": "bb5b2d8caa06ac342428779ba9cb662b4555bc144d43c7fcdadd1823392cdaa0",
+  "video": "b19964132203f71c33f8aad5e3a5420db152bac3d144ccd7e5b871c309bc7008",
+  "watchy": "1ad3b094f1ce2b2c8d1d43a498877e7d595cde4f650a20229231405ab99d7e0d"
+ },
+ "runs": [
+  {
+   "board": "ecc83-pp",
+   "threads": 1,
+   "arm": "default-build",
+   "exit": 0,
+   "ses_sha256": "38b6ed58c9452468934f3d6ce6deaae1c04dba02bdb081be45c80b861277fa81",
+   "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+   "expansions": 51955,
+   "routed": 20,
+   "connections": 20,
+   "gpu": {
+    "schema_version": 1,
+    "status": "not_built",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": []
+   }
+  },
+  {
+   "board": "ecc83-pp",
+   "threads": 1,
+   "arm": "cpu",
+   "exit": 0,
+   "ses_sha256": "38b6ed58c9452468934f3d6ce6deaae1c04dba02bdb081be45c80b861277fa81",
+   "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+   "expansions": 51955,
+   "routed": 20,
+   "connections": 20,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "ecc83-pp",
+   "threads": 1,
+   "arm": "auto",
+   "exit": 0,
+   "ses_sha256": "38b6ed58c9452468934f3d6ce6deaae1c04dba02bdb081be45c80b861277fa81",
+   "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+   "expansions": 51955,
+   "routed": 20,
+   "connections": 20,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "only",
+      "batches": 12,
+      "results_used": 0,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 161.584
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "ecc83-pp",
+   "threads": 1,
+   "arm": "forced",
+   "exit": 0,
+   "ses_sha256": "38b6ed58c9452468934f3d6ce6deaae1c04dba02bdb081be45c80b861277fa81",
+   "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+   "expansions": 51955,
+   "routed": 20,
+   "connections": 20,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 12,
+      "results_used": 0,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 154.25
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "ecc83-pp",
+   "threads": 1,
+   "arm": "forced-verify",
+   "exit": 0,
+   "ses_sha256": "38b6ed58c9452468934f3d6ce6deaae1c04dba02bdb081be45c80b861277fa81",
+   "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+   "expansions": 51955,
+   "routed": 20,
+   "connections": 20,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 11,
+      "results_used": 0,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 165.375
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "ecc83-pp",
+   "threads": 4,
+   "arm": "default-build",
+   "exit": 0,
+   "ses_sha256": "38b6ed58c9452468934f3d6ce6deaae1c04dba02bdb081be45c80b861277fa81",
+   "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+   "expansions": 51955,
+   "routed": 20,
+   "connections": 20,
+   "gpu": {
+    "schema_version": 1,
+    "status": "not_built",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": []
+   }
+  },
+  {
+   "board": "ecc83-pp",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 0,
+   "ses_sha256": "38b6ed58c9452468934f3d6ce6deaae1c04dba02bdb081be45c80b861277fa81",
+   "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+   "expansions": 51955,
+   "routed": 20,
+   "connections": 20,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "ecc83-pp",
+   "threads": 4,
+   "arm": "auto",
+   "exit": 0,
+   "ses_sha256": "38b6ed58c9452468934f3d6ce6deaae1c04dba02bdb081be45c80b861277fa81",
+   "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+   "expansions": 51955,
+   "routed": 20,
+   "connections": 20,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "only",
+      "batches": 7,
+      "results_used": 5075,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 150.708
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "ecc83-pp",
+   "threads": 4,
+   "arm": "forced",
+   "exit": 0,
+   "ses_sha256": "38b6ed58c9452468934f3d6ce6deaae1c04dba02bdb081be45c80b861277fa81",
+   "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+   "expansions": 51955,
+   "routed": 20,
+   "connections": 20,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 5,
+      "results_used": 0,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 156.916
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "ecc83-pp",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 0,
+   "ses_sha256": "38b6ed58c9452468934f3d6ce6deaae1c04dba02bdb081be45c80b861277fa81",
+   "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+   "expansions": 51955,
+   "routed": 20,
+   "connections": 20,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 6,
+      "results_used": 0,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 147.583
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "ecc83-pp",
+   "threads": 18,
+   "arm": "default-build",
+   "exit": 0,
+   "ses_sha256": "38b6ed58c9452468934f3d6ce6deaae1c04dba02bdb081be45c80b861277fa81",
+   "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+   "expansions": 51955,
+   "routed": 20,
+   "connections": 20,
+   "gpu": {
+    "schema_version": 1,
+    "status": "not_built",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": []
+   }
+  },
+  {
+   "board": "ecc83-pp",
+   "threads": 18,
+   "arm": "cpu",
+   "exit": 0,
+   "ses_sha256": "38b6ed58c9452468934f3d6ce6deaae1c04dba02bdb081be45c80b861277fa81",
+   "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+   "expansions": 51955,
+   "routed": 20,
+   "connections": 20,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "ecc83-pp",
+   "threads": 18,
+   "arm": "auto",
+   "exit": 0,
+   "ses_sha256": "38b6ed58c9452468934f3d6ce6deaae1c04dba02bdb081be45c80b861277fa81",
+   "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+   "expansions": 51955,
+   "routed": 20,
+   "connections": 20,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "only",
+      "batches": 6,
+      "results_used": 0,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 157.542
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "ecc83-pp",
+   "threads": 18,
+   "arm": "forced",
+   "exit": 0,
+   "ses_sha256": "38b6ed58c9452468934f3d6ce6deaae1c04dba02bdb081be45c80b861277fa81",
+   "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+   "expansions": 51955,
+   "routed": 20,
+   "connections": 20,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 6,
+      "results_used": 0,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 150.25
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "ecc83-pp",
+   "threads": 18,
+   "arm": "forced-verify",
+   "exit": 0,
+   "ses_sha256": "38b6ed58c9452468934f3d6ce6deaae1c04dba02bdb081be45c80b861277fa81",
+   "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+   "expansions": 51955,
+   "routed": 20,
+   "connections": 20,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 6,
+      "results_used": 0,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 149.125
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "StickHub",
+   "threads": 1,
+   "arm": "default-build",
+   "exit": 2,
+   "ses_sha256": "a0cec0fc48700e27c912616abb147ada0cc1eacc317d2e023719497e3afe6fca",
+   "session_sha256": "4efeca3b3f513e5ec8f6b30fa0a52c21aa815dbc8df6de33c8d49ed09cdb5ce5",
+   "expansions": 8840897,
+   "routed": 222,
+   "connections": 226,
+   "gpu": {
+    "schema_version": 1,
+    "status": "not_built",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": []
+   }
+  },
+  {
+   "board": "StickHub",
+   "threads": 1,
+   "arm": "cpu",
+   "exit": 2,
+   "ses_sha256": "a0cec0fc48700e27c912616abb147ada0cc1eacc317d2e023719497e3afe6fca",
+   "session_sha256": "4efeca3b3f513e5ec8f6b30fa0a52c21aa815dbc8df6de33c8d49ed09cdb5ce5",
+   "expansions": 8840897,
+   "routed": 222,
+   "connections": 226,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "StickHub",
+   "threads": 1,
+   "arm": "auto",
+   "exit": 2,
+   "ses_sha256": "a0cec0fc48700e27c912616abb147ada0cc1eacc317d2e023719497e3afe6fca",
+   "session_sha256": "4efeca3b3f513e5ec8f6b30fa0a52c21aa815dbc8df6de33c8d49ed09cdb5ce5",
+   "expansions": 8840897,
+   "routed": 222,
+   "connections": 226,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "only",
+      "batches": 224,
+      "results_used": 71351,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 150.583
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "StickHub",
+   "threads": 1,
+   "arm": "forced",
+   "exit": 2,
+   "ses_sha256": "a0cec0fc48700e27c912616abb147ada0cc1eacc317d2e023719497e3afe6fca",
+   "session_sha256": "4efeca3b3f513e5ec8f6b30fa0a52c21aa815dbc8df6de33c8d49ed09cdb5ce5",
+   "expansions": 8840897,
+   "routed": 222,
+   "connections": 226,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 206,
+      "results_used": 71981,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 160.292
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "StickHub",
+   "threads": 1,
+   "arm": "forced-verify",
+   "exit": 2,
+   "ses_sha256": "a0cec0fc48700e27c912616abb147ada0cc1eacc317d2e023719497e3afe6fca",
+   "session_sha256": "4efeca3b3f513e5ec8f6b30fa0a52c21aa815dbc8df6de33c8d49ed09cdb5ce5",
+   "expansions": 8840897,
+   "routed": 222,
+   "connections": 226,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 227,
+      "results_used": 68787,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 128.333
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "StickHub",
+   "threads": 4,
+   "arm": "default-build",
+   "exit": 2,
+   "ses_sha256": "a0cec0fc48700e27c912616abb147ada0cc1eacc317d2e023719497e3afe6fca",
+   "session_sha256": "4efeca3b3f513e5ec8f6b30fa0a52c21aa815dbc8df6de33c8d49ed09cdb5ce5",
+   "expansions": 8840897,
+   "routed": 222,
+   "connections": 226,
+   "gpu": {
+    "schema_version": 1,
+    "status": "not_built",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": []
+   }
+  },
+  {
+   "board": "StickHub",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 2,
+   "ses_sha256": "a0cec0fc48700e27c912616abb147ada0cc1eacc317d2e023719497e3afe6fca",
+   "session_sha256": "4efeca3b3f513e5ec8f6b30fa0a52c21aa815dbc8df6de33c8d49ed09cdb5ce5",
+   "expansions": 8840897,
+   "routed": 222,
+   "connections": 226,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "StickHub",
+   "threads": 4,
+   "arm": "auto",
+   "exit": 2,
+   "ses_sha256": "a0cec0fc48700e27c912616abb147ada0cc1eacc317d2e023719497e3afe6fca",
+   "session_sha256": "4efeca3b3f513e5ec8f6b30fa0a52c21aa815dbc8df6de33c8d49ed09cdb5ce5",
+   "expansions": 8840897,
+   "routed": 222,
+   "connections": 226,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "only",
+      "batches": 175,
+      "results_used": 66791,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 127.458
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "StickHub",
+   "threads": 4,
+   "arm": "forced",
+   "exit": 2,
+   "ses_sha256": "a0cec0fc48700e27c912616abb147ada0cc1eacc317d2e023719497e3afe6fca",
+   "session_sha256": "4efeca3b3f513e5ec8f6b30fa0a52c21aa815dbc8df6de33c8d49ed09cdb5ce5",
+   "expansions": 8840897,
+   "routed": 222,
+   "connections": 226,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 189,
+      "results_used": 71590,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 109.5
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "StickHub",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 2,
+   "ses_sha256": "a0cec0fc48700e27c912616abb147ada0cc1eacc317d2e023719497e3afe6fca",
+   "session_sha256": "4efeca3b3f513e5ec8f6b30fa0a52c21aa815dbc8df6de33c8d49ed09cdb5ce5",
+   "expansions": 8840897,
+   "routed": 222,
+   "connections": 226,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 166,
+      "results_used": 64587,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 128.583
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "StickHub",
+   "threads": 18,
+   "arm": "default-build",
+   "exit": 2,
+   "ses_sha256": "a0cec0fc48700e27c912616abb147ada0cc1eacc317d2e023719497e3afe6fca",
+   "session_sha256": "4efeca3b3f513e5ec8f6b30fa0a52c21aa815dbc8df6de33c8d49ed09cdb5ce5",
+   "expansions": 8840897,
+   "routed": 222,
+   "connections": 226,
+   "gpu": {
+    "schema_version": 1,
+    "status": "not_built",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": []
+   }
+  },
+  {
+   "board": "StickHub",
+   "threads": 18,
+   "arm": "cpu",
+   "exit": 2,
+   "ses_sha256": "a0cec0fc48700e27c912616abb147ada0cc1eacc317d2e023719497e3afe6fca",
+   "session_sha256": "4efeca3b3f513e5ec8f6b30fa0a52c21aa815dbc8df6de33c8d49ed09cdb5ce5",
+   "expansions": 8840897,
+   "routed": 222,
+   "connections": 226,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "StickHub",
+   "threads": 18,
+   "arm": "auto",
+   "exit": 2,
+   "ses_sha256": "a0cec0fc48700e27c912616abb147ada0cc1eacc317d2e023719497e3afe6fca",
+   "session_sha256": "4efeca3b3f513e5ec8f6b30fa0a52c21aa815dbc8df6de33c8d49ed09cdb5ce5",
+   "expansions": 8840897,
+   "routed": 222,
+   "connections": 226,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "only",
+      "batches": 148,
+      "results_used": 28960,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 144.25
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "StickHub",
+   "threads": 18,
+   "arm": "forced",
+   "exit": 2,
+   "ses_sha256": "a0cec0fc48700e27c912616abb147ada0cc1eacc317d2e023719497e3afe6fca",
+   "session_sha256": "4efeca3b3f513e5ec8f6b30fa0a52c21aa815dbc8df6de33c8d49ed09cdb5ce5",
+   "expansions": 8840897,
+   "routed": 222,
+   "connections": 226,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 146,
+      "results_used": 44155,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 142.542
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "StickHub",
+   "threads": 18,
+   "arm": "forced-verify",
+   "exit": 2,
+   "ses_sha256": "a0cec0fc48700e27c912616abb147ada0cc1eacc317d2e023719497e3afe6fca",
+   "session_sha256": "4efeca3b3f513e5ec8f6b30fa0a52c21aa815dbc8df6de33c8d49ed09cdb5ce5",
+   "expansions": 8840897,
+   "routed": 222,
+   "connections": 226,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 145,
+      "results_used": 32093,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 140.833
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "interf_u",
+   "threads": 1,
+   "arm": "default-build",
+   "exit": 2,
+   "ses_sha256": "45101b736cc801d0eb55eae1d829516ab39ad5a582b8280476fb8268785e16c0",
+   "session_sha256": "1fd2e2cc3201e81cc94b9b6e90b0d25f0a5e05d87cb77b1146e732337a71da32",
+   "expansions": 32889047,
+   "routed": 198,
+   "connections": 200,
+   "gpu": {
+    "schema_version": 1,
+    "status": "not_built",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": []
+   }
+  },
+  {
+   "board": "interf_u",
+   "threads": 1,
+   "arm": "cpu",
+   "exit": 2,
+   "ses_sha256": "45101b736cc801d0eb55eae1d829516ab39ad5a582b8280476fb8268785e16c0",
+   "session_sha256": "1fd2e2cc3201e81cc94b9b6e90b0d25f0a5e05d87cb77b1146e732337a71da32",
+   "expansions": 32889047,
+   "routed": 198,
+   "connections": 200,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "interf_u",
+   "threads": 1,
+   "arm": "auto",
+   "exit": 2,
+   "ses_sha256": "45101b736cc801d0eb55eae1d829516ab39ad5a582b8280476fb8268785e16c0",
+   "session_sha256": "1fd2e2cc3201e81cc94b9b6e90b0d25f0a5e05d87cb77b1146e732337a71da32",
+   "expansions": 32889047,
+   "routed": 198,
+   "connections": 200,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "only",
+      "batches": 343,
+      "results_used": 323646,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 153.542
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "interf_u",
+   "threads": 1,
+   "arm": "forced",
+   "exit": 2,
+   "ses_sha256": "45101b736cc801d0eb55eae1d829516ab39ad5a582b8280476fb8268785e16c0",
+   "session_sha256": "1fd2e2cc3201e81cc94b9b6e90b0d25f0a5e05d87cb77b1146e732337a71da32",
+   "expansions": 32889047,
+   "routed": 198,
+   "connections": 200,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 341,
+      "results_used": 344437,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 160.083
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "interf_u",
+   "threads": 1,
+   "arm": "forced-verify",
+   "exit": 2,
+   "ses_sha256": "45101b736cc801d0eb55eae1d829516ab39ad5a582b8280476fb8268785e16c0",
+   "session_sha256": "1fd2e2cc3201e81cc94b9b6e90b0d25f0a5e05d87cb77b1146e732337a71da32",
+   "expansions": 32889047,
+   "routed": 198,
+   "connections": 200,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 344,
+      "results_used": 345141,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 161.875
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "interf_u",
+   "threads": 4,
+   "arm": "default-build",
+   "exit": 2,
+   "ses_sha256": "45101b736cc801d0eb55eae1d829516ab39ad5a582b8280476fb8268785e16c0",
+   "session_sha256": "1fd2e2cc3201e81cc94b9b6e90b0d25f0a5e05d87cb77b1146e732337a71da32",
+   "expansions": 32889047,
+   "routed": 198,
+   "connections": 200,
+   "gpu": {
+    "schema_version": 1,
+    "status": "not_built",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": []
+   }
+  },
+  {
+   "board": "interf_u",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 2,
+   "ses_sha256": "45101b736cc801d0eb55eae1d829516ab39ad5a582b8280476fb8268785e16c0",
+   "session_sha256": "1fd2e2cc3201e81cc94b9b6e90b0d25f0a5e05d87cb77b1146e732337a71da32",
+   "expansions": 32889047,
+   "routed": 198,
+   "connections": 200,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "interf_u",
+   "threads": 4,
+   "arm": "auto",
+   "exit": 2,
+   "ses_sha256": "45101b736cc801d0eb55eae1d829516ab39ad5a582b8280476fb8268785e16c0",
+   "session_sha256": "1fd2e2cc3201e81cc94b9b6e90b0d25f0a5e05d87cb77b1146e732337a71da32",
+   "expansions": 32889047,
+   "routed": 198,
+   "connections": 200,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "only",
+      "batches": 265,
+      "results_used": 115726,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 152.041
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "interf_u",
+   "threads": 4,
+   "arm": "forced",
+   "exit": 2,
+   "ses_sha256": "45101b736cc801d0eb55eae1d829516ab39ad5a582b8280476fb8268785e16c0",
+   "session_sha256": "1fd2e2cc3201e81cc94b9b6e90b0d25f0a5e05d87cb77b1146e732337a71da32",
+   "expansions": 32889047,
+   "routed": 198,
+   "connections": 200,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 266,
+      "results_used": 137166,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 147
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "interf_u",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 2,
+   "ses_sha256": "45101b736cc801d0eb55eae1d829516ab39ad5a582b8280476fb8268785e16c0",
+   "session_sha256": "1fd2e2cc3201e81cc94b9b6e90b0d25f0a5e05d87cb77b1146e732337a71da32",
+   "expansions": 32889047,
+   "routed": 198,
+   "connections": 200,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 248,
+      "results_used": 77875,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 187.708
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "interf_u",
+   "threads": 18,
+   "arm": "default-build",
+   "exit": 2,
+   "ses_sha256": "45101b736cc801d0eb55eae1d829516ab39ad5a582b8280476fb8268785e16c0",
+   "session_sha256": "1fd2e2cc3201e81cc94b9b6e90b0d25f0a5e05d87cb77b1146e732337a71da32",
+   "expansions": 32889047,
+   "routed": 198,
+   "connections": 200,
+   "gpu": {
+    "schema_version": 1,
+    "status": "not_built",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": []
+   }
+  },
+  {
+   "board": "interf_u",
+   "threads": 18,
+   "arm": "cpu",
+   "exit": 2,
+   "ses_sha256": "45101b736cc801d0eb55eae1d829516ab39ad5a582b8280476fb8268785e16c0",
+   "session_sha256": "1fd2e2cc3201e81cc94b9b6e90b0d25f0a5e05d87cb77b1146e732337a71da32",
+   "expansions": 32889047,
+   "routed": 198,
+   "connections": 200,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "interf_u",
+   "threads": 18,
+   "arm": "auto",
+   "exit": 2,
+   "ses_sha256": "45101b736cc801d0eb55eae1d829516ab39ad5a582b8280476fb8268785e16c0",
+   "session_sha256": "1fd2e2cc3201e81cc94b9b6e90b0d25f0a5e05d87cb77b1146e732337a71da32",
+   "expansions": 32889047,
+   "routed": 198,
+   "connections": 200,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "only",
+      "batches": 241,
+      "results_used": 58569,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 131.125
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "interf_u",
+   "threads": 18,
+   "arm": "forced",
+   "exit": 2,
+   "ses_sha256": "45101b736cc801d0eb55eae1d829516ab39ad5a582b8280476fb8268785e16c0",
+   "session_sha256": "1fd2e2cc3201e81cc94b9b6e90b0d25f0a5e05d87cb77b1146e732337a71da32",
+   "expansions": 32889047,
+   "routed": 198,
+   "connections": 200,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 244,
+      "results_used": 55257,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 142.333
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "interf_u",
+   "threads": 18,
+   "arm": "forced-verify",
+   "exit": 2,
+   "ses_sha256": "45101b736cc801d0eb55eae1d829516ab39ad5a582b8280476fb8268785e16c0",
+   "session_sha256": "1fd2e2cc3201e81cc94b9b6e90b0d25f0a5e05d87cb77b1146e732337a71da32",
+   "expansions": 32889047,
+   "routed": 198,
+   "connections": 200,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 232,
+      "results_used": 51483,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 153.875
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "haasoscope_pro_max_test",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 2,
+   "ses_sha256": "376a191b6c85f85ef8cd81f1f49a363f9bb4b6a535bb1c5bbf202f20b7a1c9a1",
+   "session_sha256": "e7cd5516f322e4d02edc96812665561bd03194f457572ebbc682087ec8fa05b6",
+   "expansions": 2043978323,
+   "routed": 336,
+   "connections": 544,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "haasoscope_pro_max_test",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 2,
+   "ses_sha256": "376a191b6c85f85ef8cd81f1f49a363f9bb4b6a535bb1c5bbf202f20b7a1c9a1",
+   "session_sha256": "e7cd5516f322e4d02edc96812665561bd03194f457572ebbc682087ec8fa05b6",
+   "expansions": 2043978323,
+   "routed": 336,
+   "connections": 544,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 77,
+      "results_used": 602216,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 128.459
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "video",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 2,
+   "ses_sha256": "5d9cc823464847b291953a6b584b9feac38e17edc47fa58cd93799753b038e56",
+   "session_sha256": "f2f16651a7fdff407cac0d3b2d9cdd3fcb87fe32d2eb6c32d0d19d193d522dcc",
+   "expansions": 1003230893,
+   "routed": 1434,
+   "connections": 1458,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "video",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 2,
+   "ses_sha256": "5d9cc823464847b291953a6b584b9feac38e17edc47fa58cd93799753b038e56",
+   "session_sha256": "f2f16651a7fdff407cac0d3b2d9cdd3fcb87fe32d2eb6c32d0d19d193d522dcc",
+   "expansions": 1003230893,
+   "routed": 1434,
+   "connections": 1458,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 315,
+      "results_used": 677419,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 127.125
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "kit-dev-coldfire-xilinx_5213",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 0,
+   "ses_sha256": "930fffe7585ab188b26c9303192be459cf773c612ae1e83373507710b69a4e7f",
+   "session_sha256": "b47fc08700192e3650cf062b31ba11352dae2151889964ec3332d402ebc16c7c",
+   "expansions": 251654514,
+   "routed": 534,
+   "connections": 534,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "kit-dev-coldfire-xilinx_5213",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 0,
+   "ses_sha256": "930fffe7585ab188b26c9303192be459cf773c612ae1e83373507710b69a4e7f",
+   "session_sha256": "b47fc08700192e3650cf062b31ba11352dae2151889964ec3332d402ebc16c7c",
+   "expansions": 251654514,
+   "routed": 534,
+   "connections": 534,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 2,
+      "results_used": 0,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 140.333
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "glasgow_revC",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 2,
+   "ses_sha256": "3db00a4cdc626b9d46ac62ab8bec4e59f6bd97a6d4938ec002cbc8c1071005ff",
+   "session_sha256": "204e93ba726f5aa7a5f3fdbfcb90521f39ac9a4a0888c45b8c4d04478b3878c8",
+   "expansions": 221876514,
+   "routed": 813,
+   "connections": 879,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "glasgow_revC",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 2,
+   "ses_sha256": "3db00a4cdc626b9d46ac62ab8bec4e59f6bd97a6d4938ec002cbc8c1071005ff",
+   "session_sha256": "204e93ba726f5aa7a5f3fdbfcb90521f39ac9a4a0888c45b8c4d04478b3878c8",
+   "expansions": 221876514,
+   "routed": 813,
+   "connections": 879,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 297,
+      "results_used": 469610,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 138.958
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "ulx3s",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 2,
+   "ses_sha256": "d5088817e20c7d0b64adfa79718c0d7306e97e424968a0cf806ff8876fd1eab0",
+   "session_sha256": "9db5e7bc78815f18cffd6f5490bc4d72f107f75027e6d325ba9778102137caae",
+   "expansions": 578770111,
+   "routed": 695,
+   "connections": 831,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "ulx3s",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 2,
+   "ses_sha256": "d5088817e20c7d0b64adfa79718c0d7306e97e424968a0cf806ff8876fd1eab0",
+   "session_sha256": "9db5e7bc78815f18cffd6f5490bc4d72f107f75027e6d325ba9778102137caae",
+   "expansions": 578770111,
+   "routed": 695,
+   "connections": 831,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 358,
+      "results_used": 568567,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 145.5
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "fb_t2q_fresh",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 2,
+   "ses_sha256": "dc4751fcbcb8376a3545b362e32361c58bcb4959c32269246f090a061467894f",
+   "session_sha256": "8d2a9bb07b489c5dd52a1be0254e66d7755e17819e874eb86acea86edeb5554a",
+   "expansions": 155665937,
+   "routed": 115,
+   "connections": 139,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "fb_t2q_fresh",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 2,
+   "ses_sha256": "dc4751fcbcb8376a3545b362e32361c58bcb4959c32269246f090a061467894f",
+   "session_sha256": "8d2a9bb07b489c5dd52a1be0254e66d7755e17819e874eb86acea86edeb5554a",
+   "expansions": 155665937,
+   "routed": 115,
+   "connections": 139,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 24,
+      "results_used": 4849,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 143.667
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "fb_t2q_pairs",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 2,
+   "ses_sha256": "f9b5a6077cfa4b5008648361a30fdb92f626cdd3151fcd84cfc8938b367740c3",
+   "session_sha256": "8d2a9bb07b489c5dd52a1be0254e66d7755e17819e874eb86acea86edeb5554a",
+   "expansions": 155665937,
+   "routed": 115,
+   "connections": 139,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "fb_t2q_pairs",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 2,
+   "ses_sha256": "f9b5a6077cfa4b5008648361a30fdb92f626cdd3151fcd84cfc8938b367740c3",
+   "session_sha256": "8d2a9bb07b489c5dd52a1be0254e66d7755e17819e874eb86acea86edeb5554a",
+   "expansions": 155665937,
+   "routed": 115,
+   "connections": 139,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 23,
+      "results_used": 4503,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 142.25
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "orangecrab_ext_pll",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 2,
+   "ses_sha256": "5fab7ab9ce9de399e873c58da30af893f73a47d988ed924fdb67f03687bcb2e5",
+   "session_sha256": "c1754e6facfd333cd52a0b43bd56dc151bd07681d3271d68e5049d0e9e6459c8",
+   "expansions": 249558079,
+   "routed": 553,
+   "connections": 740,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "orangecrab_ext_pll",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 2,
+   "ses_sha256": "5fab7ab9ce9de399e873c58da30af893f73a47d988ed924fdb67f03687bcb2e5",
+   "session_sha256": "c1754e6facfd333cd52a0b43bd56dc151bd07681d3271d68e5049d0e9e6459c8",
+   "expansions": 249558079,
+   "routed": 553,
+   "connections": 740,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 87,
+      "results_used": 379440,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 116.083
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "rp2350_fpga_eensy_prePlane",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 2,
+   "ses_sha256": "c5f1ff1ad875c57a4829c496a58be8d207e589d2624063ac1e160a4bcbbe90a1",
+   "session_sha256": "abfd5d3d1dec4f000811ec7a9ed8bbc6943c1e18b62909ae6c1e670fa4cf1dcf",
+   "expansions": 109520446,
+   "routed": 195,
+   "connections": 241,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "rp2350_fpga_eensy_prePlane",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 2,
+   "ses_sha256": "c5f1ff1ad875c57a4829c496a58be8d207e589d2624063ac1e160a4bcbbe90a1",
+   "session_sha256": "abfd5d3d1dec4f000811ec7a9ed8bbc6943c1e18b62909ae6c1e670fa4cf1dcf",
+   "expansions": 109520446,
+   "routed": 195,
+   "connections": 241,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 43,
+      "results_used": 800215,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 145.083
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "fb_t2q_human",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 2,
+   "ses_sha256": "abd3c0110d27d512e7ff066f113a0228079918192187e55a62372ae810880b83",
+   "session_sha256": "50414c751572a124aef76466c879a8384a12889099af392e1f4e6d23443f7565",
+   "expansions": 127439869,
+   "routed": 118,
+   "connections": 139,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "fb_t2q_human",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 2,
+   "ses_sha256": "abd3c0110d27d512e7ff066f113a0228079918192187e55a62372ae810880b83",
+   "session_sha256": "50414c751572a124aef76466c879a8384a12889099af392e1f4e6d23443f7565",
+   "expansions": 127439869,
+   "routed": 118,
+   "connections": 139,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 16,
+      "results_used": 8162,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 136.125
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "fb_t2q_pairs2",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 2,
+   "ses_sha256": "16bbdfe9d7322946264a8a5ce9625709b3c881acde31dd2c56c0ecd5c5bc721a",
+   "session_sha256": "a58942811c72621c20e46e883c6633bab6f4ca971f7affd52c22243144764517",
+   "expansions": 117590150,
+   "routed": 118,
+   "connections": 139,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "fb_t2q_pairs2",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 2,
+   "ses_sha256": "16bbdfe9d7322946264a8a5ce9625709b3c881acde31dd2c56c0ecd5c5bc721a",
+   "session_sha256": "a58942811c72621c20e46e883c6633bab6f4ca971f7affd52c22243144764517",
+   "expansions": 117590150,
+   "routed": 118,
+   "connections": 139,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 31,
+      "results_used": 41427,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 173.167
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "cap_chain",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 0,
+   "ses_sha256": "9cc741dd9be783c94d1cd1112feb49e349bbe0ee17446019c41720256743a0a1",
+   "session_sha256": "e47d30e3761c0c978463745b3cf39a356d2ce19fa074775a5f9097581558ac31",
+   "expansions": 3252,
+   "routed": 4,
+   "connections": 4,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "cap_chain",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 0,
+   "ses_sha256": "9cc741dd9be783c94d1cd1112feb49e349bbe0ee17446019c41720256743a0a1",
+   "session_sha256": "e47d30e3761c0c978463745b3cf39a356d2ce19fa074775a5f9097581558ac31",
+   "expansions": 3252,
+   "routed": 4,
+   "connections": 4,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 1,
+      "results_used": 0,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 185.5
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "complex_hierarchy",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 0,
+   "ses_sha256": "18bf6b85b85ae98391f00e45120fe8ad5671b0e56857b5cc6678f0941f704e04",
+   "session_sha256": "76cb6a891b3eb42b6e4814eee0d1484f56e0d847b29bf1527b2e06261cf04edb",
+   "expansions": 1029658,
+   "routed": 112,
+   "connections": 112,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "complex_hierarchy",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 0,
+   "ses_sha256": "18bf6b85b85ae98391f00e45120fe8ad5671b0e56857b5cc6678f0941f704e04",
+   "session_sha256": "76cb6a891b3eb42b6e4814eee0d1484f56e0d847b29bf1527b2e06261cf04edb",
+   "expansions": 1029658,
+   "routed": 112,
+   "connections": 112,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 8,
+      "results_used": 59276,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 133.25
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "esp_prog",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 2,
+   "ses_sha256": "2967a0146fa077fb4af9c0ec11d751820fb0dae0a629d9d85ec018c5ced2f265",
+   "session_sha256": "c25af9e7a8af127b21d03da8026ff4a5b5db19bbf34daebe41d8a7f3e370d260",
+   "expansions": 880948,
+   "routed": 45,
+   "connections": 46,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "esp_prog",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 2,
+   "ses_sha256": "2967a0146fa077fb4af9c0ec11d751820fb0dae0a629d9d85ec018c5ced2f265",
+   "session_sha256": "c25af9e7a8af127b21d03da8026ff4a5b5db19bbf34daebe41d8a7f3e370d260",
+   "expansions": 880948,
+   "routed": 45,
+   "connections": 46,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 57,
+      "results_used": 178719,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 138.875
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "flat_hierarchy",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 0,
+   "ses_sha256": "eb8872bfda8d0c60dc1446f6fb811f539309723470bdf6917b4c0cb2bf233bc9",
+   "session_sha256": "4b195c91bff0f70840dca758a6b372dd9e0e18903bde02036964abe0ee41419f",
+   "expansions": 5283358,
+   "routed": 127,
+   "connections": 127,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "flat_hierarchy",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 0,
+   "ses_sha256": "eb8872bfda8d0c60dc1446f6fb811f539309723470bdf6917b4c0cb2bf233bc9",
+   "session_sha256": "4b195c91bff0f70840dca758a6b372dd9e0e18903bde02036964abe0ee41419f",
+   "expansions": 5283358,
+   "routed": 127,
+   "connections": 127,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 111,
+      "results_used": 407689,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 126.834
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "lvds_converter_dualclk",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 0,
+   "ses_sha256": "ef068026c5dca6e3127e8ce4430e835cedfe39ca5c5d75fac95d9b942a3c9d1b",
+   "session_sha256": "91b4c81f05e22851f40e4c199ab0682943167165c0eb831dcad5775e604e62d4",
+   "expansions": 1547820,
+   "routed": 54,
+   "connections": 54,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "lvds_converter_dualclk",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 0,
+   "ses_sha256": "ef068026c5dca6e3127e8ce4430e835cedfe39ca5c5d75fac95d9b942a3c9d1b",
+   "session_sha256": "91b4c81f05e22851f40e4c199ab0682943167165c0eb831dcad5775e604e62d4",
+   "expansions": 1547820,
+   "routed": 54,
+   "connections": 54,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 21,
+      "results_used": 43428,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 147.291
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "multichannel_mixer-unrouted",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 0,
+   "ses_sha256": "d7e23d618894c6c20368239687bc760bf9a38780d64b4d4881c5a57b94c7e89d",
+   "session_sha256": "ebe314f5269b58de035b6a7326e558313450f504a23380818cfeefe3ef4a5f12",
+   "expansions": 4342918,
+   "routed": 160,
+   "connections": 160,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "multichannel_mixer-unrouted",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 0,
+   "ses_sha256": "d7e23d618894c6c20368239687bc760bf9a38780d64b4d4881c5a57b94c7e89d",
+   "session_sha256": "ebe314f5269b58de035b6a7326e558313450f504a23380818cfeefe3ef4a5f12",
+   "expansions": 4342918,
+   "routed": 160,
+   "connections": 160,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 124,
+      "results_used": 861793,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 137.167
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "pic_programmer",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 0,
+   "ses_sha256": "7dd7c9e4cdb1a4d6036a27b8150ff5007213bdc31f8883ed784db55f9e7d40cb",
+   "session_sha256": "7410d1a32a1484f87bc89f265fc295d6418907034a60399c86ed6149d69af0d1",
+   "expansions": 3247439,
+   "routed": 125,
+   "connections": 125,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "pic_programmer",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 0,
+   "ses_sha256": "7dd7c9e4cdb1a4d6036a27b8150ff5007213bdc31f8883ed784db55f9e7d40cb",
+   "session_sha256": "7410d1a32a1484f87bc89f265fc295d6418907034a60399c86ed6149d69af0d1",
+   "expansions": 3247439,
+   "routed": 125,
+   "connections": 125,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 37,
+      "results_used": 233874,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 144.542
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "qfn_csi_underpad_diff",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 0,
+   "ses_sha256": "445b95bd775778d181e7415fb9b1a8d97a1136f79f3f1b63f01c6397d7b52171",
+   "session_sha256": "c10228942541cd812b256f3484c44a1ba04a950e7af97a0d8ad3ed289887f07c",
+   "expansions": 1511886,
+   "routed": 4,
+   "connections": 4,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "qfn_csi_underpad_diff",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 0,
+   "ses_sha256": "445b95bd775778d181e7415fb9b1a8d97a1136f79f3f1b63f01c6397d7b52171",
+   "session_sha256": "c10228942541cd812b256f3484c44a1ba04a950e7af97a0d8ad3ed289887f07c",
+   "expansions": 1511886,
+   "routed": 4,
+   "connections": 4,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 0,
+      "results_used": 0,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 145.792
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "qfn_diffpair_escape",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 0,
+   "ses_sha256": "13f540c38a54af175135e64357d41351137284ab808d06a097bc94c24cb88ade",
+   "session_sha256": "161ee78f642c1e563e4ef797aec867d0512fedb0bd18d9cd14ad082cc73aadb6",
+   "expansions": 4,
+   "routed": 1,
+   "connections": 1,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "qfn_diffpair_escape",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 0,
+   "ses_sha256": "13f540c38a54af175135e64357d41351137284ab808d06a097bc94c24cb88ade",
+   "session_sha256": "161ee78f642c1e563e4ef797aec867d0512fedb0bd18d9cd14ad082cc73aadb6",
+   "expansions": 4,
+   "routed": 1,
+   "connections": 1,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 1,
+      "results_used": 0,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 141.917
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "qfn_interior_pads",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 0,
+   "ses_sha256": "f8ac64f4dd62aae70bf63b773b637791a9adf7eda8ec2e6a9a3493ac244823f8",
+   "session_sha256": "949f6fa61885bc21110a7e23b6bc0c8f44711fb2a15265a995450bc5d875df2a",
+   "expansions": 38,
+   "routed": 3,
+   "connections": 3,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "qfn_interior_pads",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 0,
+   "ses_sha256": "f8ac64f4dd62aae70bf63b773b637791a9adf7eda8ec2e6a9a3493ac244823f8",
+   "session_sha256": "949f6fa61885bc21110a7e23b6bc0c8f44711fb2a15265a995450bc5d875df2a",
+   "expansions": 38,
+   "routed": 3,
+   "connections": 3,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 1,
+      "results_used": 0,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 156.917
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "qfn_underpad_coupling",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 0,
+   "ses_sha256": "2d91c6d2db9b805da3d7492264989c8bb0a0a2be59eedb04dc4edb56772065bb",
+   "session_sha256": "79f21e7192b4685b752a0af17246980db8ddcb1d23fde26c1098fd5327c382a6",
+   "expansions": 0,
+   "routed": 0,
+   "connections": 0,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "qfn_underpad_coupling",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 0,
+   "ses_sha256": "2d91c6d2db9b805da3d7492264989c8bb0a0a2be59eedb04dc4edb56772065bb",
+   "session_sha256": "79f21e7192b4685b752a0af17246980db8ddcb1d23fde26c1098fd5327c382a6",
+   "expansions": 0,
+   "routed": 0,
+   "connections": 0,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 0,
+      "results_used": 0,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 143.25
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "sonde_u",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 0,
+   "ses_sha256": "a733931264de53a59eb8b271aaf0829498c8d29913e4479e08d4b6b841eedc65",
+   "session_sha256": "39f5114ad71ce4fc423308e7c04d40a28590e36ebb811130b8c67524068c9ca9",
+   "expansions": 1221785,
+   "routed": 66,
+   "connections": 66,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "sonde_u",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 0,
+   "ses_sha256": "a733931264de53a59eb8b271aaf0829498c8d29913e4479e08d4b6b841eedc65",
+   "session_sha256": "39f5114ad71ce4fc423308e7c04d40a28590e36ebb811130b8c67524068c9ca9",
+   "expansions": 1221785,
+   "routed": 66,
+   "connections": 66,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 27,
+      "results_used": 42956,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 140.833
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "splitflap_driver",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 0,
+   "ses_sha256": "54456aa4e3f04c444e2c0042ffba492cab20a2a7b6affce005dd9f2fdb26bcf8",
+   "session_sha256": "bca1b8a4a8bbd547a9860948fab479045a901b5ee30feb86501ab197b1024100",
+   "expansions": 9764432,
+   "routed": 201,
+   "connections": 201,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "splitflap_driver",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 0,
+   "ses_sha256": "54456aa4e3f04c444e2c0042ffba492cab20a2a7b6affce005dd9f2fdb26bcf8",
+   "session_sha256": "bca1b8a4a8bbd547a9860948fab479045a901b5ee30feb86501ab197b1024100",
+   "expansions": 9764432,
+   "routed": 201,
+   "connections": 201,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 225,
+      "results_used": 486407,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 142.625
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "tigard",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 0,
+   "ses_sha256": "abf9a18502833fb52e032181e43b15b9c1f549a83a7f37a9958cd6cc59508a71",
+   "session_sha256": "23ceac9e7fbd01232121628f6600d382dd7ac08842938f9b04c74f815cdd4e09",
+   "expansions": 16381098,
+   "routed": 311,
+   "connections": 311,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "tigard",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 0,
+   "ses_sha256": "abf9a18502833fb52e032181e43b15b9c1f549a83a7f37a9958cd6cc59508a71",
+   "session_sha256": "23ceac9e7fbd01232121628f6600d382dd7ac08842938f9b04c74f815cdd4e09",
+   "expansions": 16381098,
+   "routed": 311,
+   "connections": 311,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 14,
+      "results_used": 0,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 111.833
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "board": "watchy",
+   "threads": 4,
+   "arm": "cpu",
+   "exit": 2,
+   "ses_sha256": "1b8c778895614058c55aaba55627bc225335bee5c42b3ec82246ba7115f2200f",
+   "session_sha256": "83ce2421bb80c4e511ab5ed03c307bd4d167da1fa1230f4d8ee2244331308bbe",
+   "expansions": 7169693,
+   "routed": 178,
+   "connections": 192,
+   "gpu": {
+    "schema_version": 1,
+    "status": "cpu_selected",
+    "reason": null,
+    "engine": "cpu",
+    "device": null,
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "cpu",
+      "selection": "none",
+      "batches": 0,
+      "results_used": 0,
+      "variants": []
+     }
+    ]
+   }
+  },
+  {
+   "board": "watchy",
+   "threads": 4,
+   "arm": "forced-verify",
+   "exit": 2,
+   "ses_sha256": "1b8c778895614058c55aaba55627bc225335bee5c42b3ec82246ba7115f2200f",
+   "session_sha256": "83ce2421bb80c4e511ab5ed03c307bd4d167da1fa1230f4d8ee2244331308bbe",
+   "expansions": 7169693,
+   "routed": 178,
+   "connections": 192,
+   "gpu": {
+    "schema_version": 1,
+    "status": "active",
+    "reason": null,
+    "engine": "metal",
+    "device": {
+     "name": "Apple M5 Max",
+     "driver": "macOS Version 27.3 (Build 26C62)",
+     "flags": {
+      "unified_memory": true,
+      "max_buffer_bytes": 86586540032,
+      "ray_traversal": true,
+      "int64": true,
+      "atomics64": false,
+      "float64": false,
+      "conservative_raster": null,
+      "watchdog": null,
+      "watchdog_limit_ms": null
+     }
+    },
+    "workloads": [
+     {
+      "name": "cell_prices",
+      "class": "A",
+      "variant": "metal-shared",
+      "selection": "forced",
+      "batches": 11,
+      "results_used": 39934,
+      "variants": [
+       {
+        "name": "metal-shared",
+        "permitted": true,
+        "reason": null,
+        "class_test": "passed",
+        "calibration_us": 146.042
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -294,7 +294,10 @@ One device with one driver and one input gives one placement. The route of one p
 **Apple Metal** ([report](research/parallel-deep-research-2026-12-22-gpu/REPORT-01-apple-metal.md)).
 The M5 Max is the one device here with a measured probe. The current `metal` module passes `hr_gpu_check` bit for bit.
 Metal has no `double`, `long long` or `long double` (checked). The atomic functions are given for `atomic_int` and `atomic_uint` (checked).
-Thus a kernel that needs 64-bit atomics needs a different design on Apple. `MPSRayIntersector` is deprecated (report); use the Metal ray tracing API.
+The M5 Max also has a 64-bit atomic minimum and maximum for `atomic_ulong`, without a return value
+([probe of 23 December 2026](../bench/sweeps/2026-12-23_item210-metal-m5-max/README.md#the-flags)).
+The compiler of macOS 27.3 refuses a 64-bit atomic add and compare-exchange, although Apple's feature tables list the full set from family Apple9.
+Thus a kernel that needs those two operations needs a different design on Apple today. `MPSRayIntersector` is deprecated (report); use the Metal ray tracing API.
 The report found a study in which sparse matrix products on Metal gave little gain on the M1. Do not start with the sparse solve on Apple.
 
 **AMD Radeon** ([report](research/parallel-deep-research-2026-12-22-gpu/REPORT-02-amd-radeon.md)).

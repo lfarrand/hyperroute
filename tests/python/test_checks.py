@@ -3,6 +3,7 @@
 """Offline checks for options, finding codes, home paths, versions and release archives."""
 import io
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -304,6 +305,88 @@ class FindingCodes(unittest.TestCase):
     def test_this_repository(self):
         code, out = run_main(cf, [])
         self.assertEqual(code, 0, out)
+
+
+class AuditCoverage(unittest.TestCase):
+    """Item 142. Keep the ledger in step with the guide, report fields and test cases."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.root = Path(ROOT)
+        cls.ledger = (cls.root / "docs/AUDIT_COVERAGE.md").read_text(encoding="utf-8")
+        evidence = cls.ledger.split("## Evidence by check\n", 1)[1]
+        cls.rows = [[cell.strip() for cell in line[1:-1].split("|")]
+                    for line in evidence.splitlines()
+                    if line.startswith("| ") and not line.startswith("| Check and identifiers |")]
+
+    def test_inventory(self):
+        # FindingCodes.test_this_repository already compares the guide with every source file.
+        expected = cf.guide_codes((self.root / cf.GUIDE).read_text(encoding="utf-8"))
+        headers = self.root / "include/kr"
+        for path in headers.rglob("*.hpp"):
+            text = path.read_text(encoding="utf-8")
+            expected.update(re.findall(r"^[\w:<>]+\s+(audit_\w+)\s*\(", text, re.M))
+
+        for file, name in [("board_audit", "BoardAuditReport"), ("board_audit", "SiAuditReport"),
+                           ("fab_profile_audit", "FabProfileAuditReport"), ("fab_profile_audit", "FabCapabilityProfile")]:
+            header = (headers / (file + ".hpp")).read_text(encoding="utf-8")
+            body = header.split(f"struct {name} {{", 1)[1].split("\n};", 1)[0]
+            fields = set(re.findall(r"^\s*[\w:<>]+\s+(\w+)\s*(?:=[^;]*|\{[^;]*\})?;", body, re.M))
+            if name == "FabCapabilityProfile":  # The other fields are limits.
+                fields = {field for field in fields if field.startswith("via_protection_")}
+            metadata = {"schema_version", "read_only", "audited_net_count", "audited_segment_count",
+                        "audited_transition_count", "impedance_unavailable_reasons",
+                        "check_impedance", "check_reference_planes", "check_return_vias",
+                        "profile", "pth_holes_checked", "via_holes_checked", "npth_holes_checked"}
+            expected.update("@" + field for field in fields - metadata)
+
+        # These writers use measurement and limit names. They are not codes, so the guide does not list them.
+        for file, pattern in [
+            ("board_audit", r'"(\w+)"'),
+            ("net_bounds", r'\bcheck\("(\w+)"'),
+        ]:
+            source = (self.root / "src" / (file + ".cpp")).read_text(encoding="utf-8")
+            if file == "board_audit":
+                source = source.split("PlacementAudit audit_placement_intent(", 1)[1].split("\n}", 1)[0]
+                source = "\n".join(re.findall(r"\badd\(([^,]+),", source))
+            expected.update(re.findall(pattern, source))
+
+        listed = [key for row in self.rows for key in re.findall(r'`([^`]+)`', row[0])]
+        self.assertCountEqual(listed, expected)
+
+    def test_evidence(self):
+        ranks = re.findall(r"^\| (\d+)\. ", self.ledger, re.M)
+        self.assertEqual(ranks, [str(n) for n in range(1, 12)])
+        for row in self.rows:
+            with self.subTest(check=row[0]):
+                self.assertEqual(len(row), 5)
+                check, fault, clean, report, limit = row
+                self.assertTrue(check and limit)
+                fault_case = self.case(fault)
+                clean_case = fault_case if clean == "Same" else self.case(clean)
+                formats, ref = report.split(" ", 1)
+                self.assertIn(formats, ("JSON/HTML", "JSON", "API"))
+                case = {"Fault": fault_case, "Clean": clean_case}.get(ref)
+                if case is None:
+                    case = self.case(ref)
+                if formats != "API":
+                    for fmt in formats.split("/"):
+                        # CLI cases can assert literal JSON key/value pairs on stdout.
+                        pattern = r'json|"[^"]+":' if fmt == "JSON" else "html"
+                        self.assertTrue(re.search(pattern, case, re.I), report)
+
+    def case(self, ref):
+        stem, title = ref.strip("`").split(":", 1)
+        if stem.startswith("py/"):
+            path = self.root / "tests/python" / ("test_" + stem[3:] + ".py")
+            pattern = r"^    def test_(\w+)\("
+        else:
+            path = self.root / "tests" / ("test_" + stem + ".cpp")
+            pattern = r'^TEST_CASE\("([^"]+)"'
+        parts = re.split(pattern, path.read_text(encoding="utf-8"), flags=re.M)
+        matches = [body for name, body in zip(parts[1::2], parts[2::2]) if title in name]
+        self.assertEqual(len(matches), 1, ref)
+        return matches[0]
 
 
 class VersionParsing(unittest.TestCase):
