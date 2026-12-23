@@ -765,7 +765,7 @@ class NoSwigBoardPipeline(unittest.TestCase):
         # A count below the length of the cut list is wrong. It must not become a score.
         with mock.patch.object(kr, "run_hidden", side_effect=fake_cli_capped):
             with self.assertRaisesRegex(SystemExit, "KiCad lists 499"):
-                kr.connection_counts(self.pcb9, refill=False)
+                kr.connection_counts(self.pcb9, refill=False, reader=reader)
 
         # The second CLI call can also hit the cap after we exclude off-board pads.
         def capped_onboard_only(cmd, **kwargs):
@@ -1330,7 +1330,6 @@ class OpenConnections(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.addCleanup(kr.set_no_swig, None)
 
     def test_each_kind_of_copper(self):
         for what, copper, opens in OPEN_CASES:
@@ -1369,18 +1368,18 @@ class OpenConnections(unittest.TestCase):
                 json.dump({"violations": [], "unconnected_items": [{}] * listed["n"]}, f)
             return subprocess.CompletedProcess(cmd, 0, "", "")
 
-        kr.set_no_swig(True)
+        reader = kr.BoardReader(True)
         with mock.patch.object(kr, "run_hidden", side_effect=cli):
-            counts, checked = kr.connection_counts(path), kr.drc(path)
+            counts, checked = kr.connection_counts(path, reader=reader), kr.drc(path)
             self.assertEqual((counts["unconnected"], counts["unconnected_all"], counts["unconnected_source"]),
                              (601, 601, "geometry"))
             self.assertEqual((checked["unconnected"], checked["unconnected_truncated"]), (None, True))
-            score, _ = kr.scored(path, path, False, False)
+            score, _ = kr.scored(path, path, False, False, reader=reader)
             self.assertEqual(score["count_method"], {"connections": "geometry", "unconnected": "geometry"})
             self.assertEqual((score["connections"], score["routed"]), (601, 0))
             # One entry below the limit is a complete list.
             listed["n"] -= 1
-            counts, checked = kr.connection_counts(path), kr.drc(path)
+            counts, checked = kr.connection_counts(path, reader=reader), kr.drc(path)
         self.assertEqual((counts["unconnected"], counts["unconnected_source"]), (498, "kicad-cli"))
         self.assertEqual((checked["unconnected"], checked["unconnected_truncated"]), (498, False))
 
@@ -1401,25 +1400,21 @@ class OpenConnectionsLive(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.addCleanup(kr.set_no_swig, None)
 
     def test_each_kind_of_copper_matches_pcbnew(self):
-        kr.set_no_swig(False)
         for i, (what, copper, opens) in enumerate(OPEN_CASES):
             path = os.path.join(self.tmp.name, f"case{i}.kicad_pcb")
             with open(path, "w", encoding="utf-8", newline="\n") as f:
                 f.write(_copper_board(copper))
             with self.subTest(what):
-                counts = kr.connection_counts(path)
+                counts = kr.connection_counts(path, reader=kr.BoardReader(False))
                 self.assertEqual((counts["unconnected"], counts["unconnected_source"]), (opens, "pcbnew"))
 
     def test_600_opens_and_an_island_without_a_pad(self):
         path = _write_600_open(self.tmp.name)
-        kr.set_no_swig(False)
-        native = kr.connection_counts(path)
+        native = kr.connection_counts(path, reader=kr.BoardReader(False))
         self.assertEqual(kr.drc(path)["unconnected_truncated"], True)
-        kr.set_no_swig(True)
-        counts = kr.connection_counts(path)
+        counts = kr.connection_counts(path, reader=kr.BoardReader(True))
         self.assertEqual((native["unconnected"], counts["unconnected"]), (601, 601))
         self.assertEqual((native["unconnected_source"], counts["unconnected_source"]), ("pcbnew", "geometry"))
 
