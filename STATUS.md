@@ -18,6 +18,12 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: end counts -->
 
+**23 December 2026.** [PR #442](https://github.com/lfarrand/hyperroute/pull/442) explains the connections that `--search-contract straight` loses ([record](bench/sweeps/2026-12-23_item207-straight-loss/README.md)).
+The loss of 11 is inside the variation of the tie order, but the budgets cause a true loss on two boards.
+A path now has a charge by its length. With this charge, KiCad 10.0.9 counted 6,788 of 7,523 connections on the 29 boards, against 6,745 on `main`, with no new DRC violation.
+The search expands 2.1 times the cells of `main`, and one large board loses 1 connection.
+Item 207 stays `done 2026-12-23`, and its bar does not change. The default search does not change.
+
 **23 December 2026.** Item 330 corrects the JLCPCB limits of the fabrication audit. The report now names the profile that the audit used.
 On the 29 boards, the `jlcpcb_*` profiles rejected 245 vias and now reject none. The audit reports 27 more small rings on `complex_hierarchy`. No verdict changed, and default routing did not change.
 

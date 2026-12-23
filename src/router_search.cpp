@@ -2889,7 +2889,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
         }
     }
     // The limit on expansions as a limit on cost. The charge of the search goes to cx.expansions
-    // when it ends: from its cost, or from the limit, or the constant charge of a failure.
+    // when it ends: from the length of its path, or the constant charge of a failure.
     const long long window_cells = static_cast<long long>(rx1 - rx0 + 1) * (ry1 - ry0 + 1) * nl_;
     const uint32_t max_cost =
         Contract && cx.exp_limit > 0 ? detail::cost_limit(cx.exp_limit, contract_base, window_cells) : detail::kNoCost;
@@ -3058,7 +3058,6 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
                     const int m = static_cast<int>(static_cast<uint32_t>(ties.pop()) ^ flip);
                     if (m < goal && (rec_of(m).flags & kFlagGoal)) goal = m;
                 }
-                cx.expansions += detail::search_charge(gn_u, contract_base, window_cells) - fail_charge;
                 cx.limit_hit = false;
             }
             path.clear();
@@ -3068,6 +3067,8 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
                 for (int c = goal; c >= 0; c = nodes_flat[c].parent) path.push_back(c);
             }
             std::reverse(path.begin(), path.end());
+            if constexpr (Contract)
+                cx.expansions += detail::path_charge(static_cast<long long>(path.size()), window_cells) - fail_charge;
             if (partial_vias_active_) {
                 std::vector<int> exp_path;
                 std::vector<int> exp_vias;
