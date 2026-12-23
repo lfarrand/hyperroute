@@ -3188,7 +3188,9 @@ KiCadDesignRules parse_kicad_project_rules(std::string_view json_text) {
                 read_opt_mm(r, "min_track_width", rules.board_rules.min_track_width_um);
                 read_opt_mm(r, "min_clearance", rules.board_rules.min_clearance_um);
                 read_opt_mm(r, "min_via_diameter", rules.board_rules.min_via_diameter_um);
+                // KiCad writes min_through_hole_diameter and does not read min_via_drill.
                 read_opt_mm(r, "min_via_drill", rules.board_rules.min_via_drill_um);
+                read_opt_mm(r, "min_through_hole_diameter", rules.board_rules.min_via_drill_um);
                 read_opt_mm(r, "min_via_annular_width", rules.board_rules.min_via_annular_width_um);
                 read_opt_mm(r, "min_microvia_diameter", rules.board_rules.min_microvia_diameter_um);
                 read_opt_mm(r, "min_microvia_drill", rules.board_rules.min_microvia_drill_um);

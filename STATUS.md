@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 370.
 
-- Done: 205.
+- Done: 206.
 
-- Not done: 165.
+- Not done: 164.
 
 - In progress: 21.
 
-- Open: 144.
+- Open: 143.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**23 December 2026.** Item 353 corrects three input errors of the native board path (`--pcb-in`).
+A paste aperture no longer closes the pad below it, a rule with `A.Net != B.Net` loads, and the KiCad drill minimum applies to vias.
+The default sessions of the 29 boards are byte-identical to the base (`dd72f69`). With `--pcb-in`, sessions change on boards that have pads without copper.
 
 **23 December 2026.** Phase AU adds items 353 to 370 (waves 35 and 36) from work on Lee's first private board.
 They correct the native board input, the cost of its rules in the search, and plans with pairs, planes and kept copper in one job. No route or benchmark changed.
@@ -1498,7 +1502,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 35. **Wave 35.** Phase AU, native input and search on large boards.
     <!-- 353 -->
-    - **353** Read pads without copper, `A.Net` conditions and the KiCad drill minimum correctly.
     <!-- 354 -->
     - **354** Find and remove the search cost of the native rule queries (follows 353).
     <!-- 355 -->

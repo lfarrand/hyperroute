@@ -1052,6 +1052,34 @@ TEST_CASE("Atomic pair rip-up repair succeeds when ripping blocker pair frees co
     }
 }
 
+TEST_CASE("The drill minimum of the KiCad project sets the drill of pair vias", "[diff_pair][item353]") {
+    SyntheticBoardOpts opts;
+    opts.load_on_back = true;
+    opts.include_ref_planes = true;
+    const KiCadPcb pcb = read_kicad_pcb(make_synthetic_pair_pcb(opts));
+    DiffPairIntent intent = make_pair_intent();
+    intent.allowed_layers = {"F.Cu", "B.Cu"};
+    auto drill = [&](const std::string& keys, const std::string& via_class) {
+        const KiCadDesignRules rules = parse_kicad_project_rules(
+            "{\"board\": {\"design_settings\": {\"rules\": {\"min_via_diameter\": 0.3" + keys +
+            "}}}, \"net_settings\": {\"classes\": [{\"name\": \"Default\"" + via_class + "}]}}");
+        const RoutedDiffPairResult res = route_diff_pair(pcb, intent, rules, DiffPairRouteOptions{});
+        REQUIRE(res.routed);
+        REQUIRE_FALSE(res.paired_vias.empty());
+        for (const auto* leg : {&res.vias_p, &res.vias_n}) {
+            REQUIRE_FALSE(leg->empty());
+            for (const auto& v : *leg) CHECK(v.drill_um == Approx(res.paired_vias.front().drill_um));
+        }
+        return res.paired_vias.front().drill_um;
+    };
+    const std::string via_class = ", \"via_diameter\": 0.4, \"via_drill\": 0.2";
+    CHECK(drill(", \"min_through_hole_diameter\": 0.15", via_class) == Approx(200.0));
+    CHECK(drill(", \"min_through_hole_diameter\": 0.15", "") == Approx(150.0));
+    CHECK(drill(", \"min_through_hole_diameter\": 0.25", via_class) == Approx(250.0));
+    // Without a key, the KiCad default of 0.3 mm stays the minimum.
+    CHECK(drill("", via_class) == Approx(300.0));
+}
+
 TEST_CASE("The pair router uses the cutouts of a keepout", "[diff_pair][zone_cutouts]") {
     SyntheticBoardOpts board;
     board.four_layer = false;

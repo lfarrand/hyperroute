@@ -1539,6 +1539,28 @@ becomes `--class-clearance-um HV=2500 --class-width-um POWER=800`. A net with a 
 never necked down below it, so it may not reach a pad that is narrower than the floor: keep
 such a rule to the nets that need it.
 
+### Conditions that the native board path reads
+
+With `--pcb-in`, HyperRoute reads the `.kicad_dru` file itself. A condition can use these attributes of `A` and `B`:
+
+| Attribute | Use |
+|---|---|
+| `NetClass`, `NetName`, `Type`, `Layer`, `Reference` | Compare with a text or with the same attribute of the other item. |
+| `Net` | Compare only `A.Net` with `B.Net`. The result is the result of `A.NetName` and `B.NetName`. |
+
+KiCad gives `A.Net` as a number. `A.Net == 'GND'` is thus never true in KiCad, and KiCad gives no message.
+HyperRoute stops with an error for this use. Write `A.NetName == 'GND'`.
+
+KiCad 10.0.9 also accepts each property of a board item in a condition, for example `Via_Type`, `Pad_Type`, `Width`, `Hole_Size_X`,
+`Component_Class`, `Net_Class`, `Library_Link` and `Locked`. HyperRoute does not evaluate these properties. It stops with the message
+`unrecognized attribute`, because a rule that it ignores could permit copper that KiCad refuses.
+
+KiCad also has the variable `L` for the layer of the check. HyperRoute does not evaluate it: a rule with the condition
+`L == 'F.Cu'` loads, but it never applies. Write `A.Layer == 'F.Cu'` for a track rule.
+
+The smallest hole of the project (`min_through_hole_diameter`) is the minimum for each via drill on this path.
+A pad that has no copper and no hole, for example a paste aperture, is not an obstacle.
+
 ## Compare thermal edits in C++
 
 All temperatures are simulated. The report gives the decision 39 warning

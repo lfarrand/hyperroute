@@ -2032,3 +2032,63 @@ TEST_CASE("Narrow-gap recovery handles horizontal slots, routed blockers, dogleg
     res.nets[static_cast<std::size_t>(kelvin)].connections_routed = 1;
     CHECK(kr::detail::recover_narrow_gaps(b, res, opt) == 0);
 }
+
+TEST_CASE("DRU router: a paste-only pad does not close the pad below it, and A.Net loads", "[dru_router][item353]") {
+    TempDir d("item353");
+    d.write("t.dsn", R"DSN(
+(pcb "t.dsn"
+  (parser (string_quote ") (space_in_quoted_tokens on) (host_cad "KiCad") (host_version "10.0"))
+  (resolution um 10)
+  (unit um)
+  (structure
+    (layer F.Cu (type signal))
+    (layer B.Cu (type signal))
+    (boundary (path pcb 0 0 0 20000 0 20000 -12000 0 -12000 0 0))
+    (via "Via[0-1]_600:300_um")
+    (rule (width 200) (clearance 200))
+  )
+  (placement
+    (component "P" (place D1 5000 -6000 front 0))
+    (component "P" (place D2 15000 -6000 front 0))
+  )
+  (library
+    (image "P" (pin "Rect" 1 0 0))
+    (padstack "Rect" (shape (rect F.Cu -150 -250 150 250)))
+    (padstack "Via[0-1]_600:300_um" (shape (circle F.Cu 600)) (shape (circle B.Cu 600)))
+  )
+  (network
+    (net "SIG" (pins D1-1 D2-1))
+    (class kicad_default "SIG" (circuit (use_via "Via[0-1]_600:300_um")) (rule (width 200) (clearance 200)))
+  )
+  (wiring)
+)
+)DSN");
+    auto pcb = [](const std::string& extra) {
+        std::string s =
+            "(kicad_pcb (version 20260206) (generator \"pcbnew\")\n"
+            " (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user) (35 \"F.Paste\" user))\n"
+            " (net 0 \"\") (net 1 \"SIG\")\n"
+            " (gr_rect (start 0 0) (end 20 12) (stroke (width 0.1)) (fill none) (layer \"Edge.Cuts\"))\n";
+        for (const char* part : {"\"D1\") (at 5 6)", "\"D2\") (at 15 6)"}) {
+            s += std::string(" (footprint \"Test:P\" (layer \"F.Cu\") (property \"Reference\" ") + part +
+                 "\n  (pad \"1\" smd rect (at 0 0) (size 0.3 0.5) (layers \"F.Cu\") (net 1 \"SIG\"))\n" + extra + " )\n";
+        }
+        return s + ")\n";
+    };
+    auto route = [&](const std::string& extra, const std::string& condition) {
+        d.write("t.kicad_pcb", pcb(extra));
+        d.write("t.kicad_dru", "(version 1)\n(rule \"different nets\" (constraint hole_to_hole (min 0.5mm))\n"
+                               "  (condition \"" + condition + "\"))\n");
+        std::ostringstream out, err;
+        const int code = kr::run_cli({"--input", d.at("t.dsn"), "--output", d.at("t.ses"), "--pcb-in",
+                                      d.at("t.kicad_pcb"), "--report", d.at("r.json"), "--threads", "1"}, out, err);
+        INFO(out.str() << err.str());
+        CHECK(code == kr::kExitOk);
+        CHECK_THAT(d.read("r.json"), ContainsSubstring("\"connections_routed\": 1"));
+        return d.read("t.ses");
+    };
+    const std::string plain = route("", "A.NetName != B.NetName");
+    CHECK(route("", "A.Net != B.Net") == plain);
+    CHECK(route("  (pad \"\" smd rect (at 0 0) (size 0.36 0.56) (layers \"F.Paste\"))\n",
+                "A.NetName != B.NetName") == plain);
+}

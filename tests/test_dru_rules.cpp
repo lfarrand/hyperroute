@@ -2698,3 +2698,112 @@ TEST_CASE("Keep-away groups separate nets whose rule signatures differ in one po
     REQUIRE(plain.ok());
     CHECK(hard(plain, "SIG_A", "SIG_B") == 0.0);
 }
+
+TEST_CASE("A pad without copper and without a hole is not an obstacle", "[dru_rules][item353]") {
+    // KiCad footprints put paste apertures in pads of their own: no net, no copper, no drill.
+    auto board = [](const std::string& pads) {
+        return "(kicad_pcb (version 20260206) (generator \"pcbnew\")\n"
+               " (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (35 \"F.Paste\" user) (37 \"F.Mask\" user))\n"
+               " (net 0 \"\") (net 1 \"SIG\")\n"
+               " (footprint \"Test:D\" (layer \"F.Cu\") (at 5 5) (property \"Reference\" \"D1\")\n"
+               "  (pad \"1\" smd rect (at 0 0) (size 0.3 0.5) (layers \"F.Cu\" \"F.Mask\") (net 1 \"SIG\"))\n" +
+               pads + " ))\n";
+    };
+    auto compile = [&](const std::string& pads) {
+        DruEngineConfig cfg;
+        cfg.raw_dru_text = "(version 1)";
+        return DruRuleEngine::compile(read_kicad_pcb(board(pads)), make_test_rules(), cfg);
+    };
+    const Vec2 center{5000.0, 5000.0};
+    auto clear_at = [&](const DruRuleEngine& eng, const char* layer) {
+        return eng.check_netless_pad_and_hole_clearance(center, center, 50.0, eng.layer_index(layer),
+                                                        eng.net_index("SIG"));
+    };
+
+    for (const char* layers : {"\"F.Paste\"", "\"F.Mask\"", "\"F.Paste\" \"F.Mask\""}) {
+        INFO("layers " << layers);
+        const auto eng = compile(std::string("  (pad \"\" smd rect (at 0 0) (size 0.36 0.56) (layers ") + layers + "))\n");
+        REQUIRE(eng.ok());
+        CHECK(eng.netless_pad_obstacles().empty());
+        CHECK(clear_at(eng, "F.Cu").clear);
+        CHECK(clear_at(eng, "B.Cu").clear);
+    }
+
+    // Copper on one layer blocks that layer only.
+    const auto copper = compile("  (pad \"\" smd rect (at 0 0) (size 0.36 0.56) (layers \"F.Cu\" \"F.Paste\"))\n");
+    REQUIRE(copper.netless_pad_obstacles().size() == 1);
+    CHECK(copper.netless_pad_obstacles()[0].has_copper);
+    CHECK_FALSE(clear_at(copper, "F.Cu").clear);
+    CHECK(clear_at(copper, "B.Cu").clear);
+
+    // A hole blocks each layer, with or without copper around it.
+    for (const char* type : {"thru_hole", "np_thru_hole"}) {
+        INFO("type " << type);
+        const auto hole = compile(std::string("  (pad \"\" ") + type +
+                                  " circle (at 0 0) (size 1 1) (drill 1) (layers \"*.Mask\"))\n");
+        REQUIRE(hole.netless_pad_obstacles().size() == 1);
+        CHECK_FALSE(hole.netless_pad_obstacles()[0].has_copper);
+        for (const char* layer : {"F.Cu", "B.Cu"}) {
+            const auto hit = clear_at(hole, layer);
+            CHECK_FALSE(hit.clear);
+            CHECK_THAT(hit.obstacle_label, ContainsSubstring("mounting_hole:D1."));
+        }
+    }
+}
+
+TEST_CASE("A.Net and B.Net compare nets as A.NetName and B.NetName do", "[dru_rules][item353]") {
+    const KiCadPcb pcb = read_kicad_pcb(make_test_pcb());
+    auto compile = [&](const std::string& condition) {
+        DruEngineConfig cfg;
+        cfg.raw_dru_text = "(version 1)\n(rule \"r\" (condition \"" + condition +
+                           "\") (constraint clearance (min 0.9mm)) (constraint hole_to_hole (min 0.8mm)))";
+        return DruRuleEngine::compile(pcb, make_test_rules(), cfg);
+    };
+    const std::pair<const char*, const char*> same[] = {
+        {"A.Net != B.Net", "A.NetName != B.NetName"},
+        {"A.Net == B.Net", "A.NetName == B.NetName"},
+        {"B.Net != A.Net", "B.NetName != A.NetName"},
+        {"!(A.Net == B.Net)", "!(A.NetName == B.NetName)"},
+        {"a.net != b.NET", "A.NetName != B.NetName"},
+        {"A.Net != B.Net && A.NetClass == 'HV'", "A.NetName != B.NetName && A.NetClass == 'HV'"},
+    };
+    for (const auto& [code, name] : same) {
+        INFO(code);
+        const auto a = compile(code), b = compile(name);
+        REQUIRE(a.ok());
+        REQUIRE(b.ok());
+        const int fcu = a.layer_index("F.Cu");
+        for (const char* na : {"SIG_A", "SIG_B", "HV_RAIL"}) {
+            for (const char* nb : {"SIG_A", "SIG_B", "HV_RAIL"}) {
+                ClearanceQuery q;
+                q.net_a = a.net_index(na);
+                q.net_b = a.net_index(nb);
+                q.layer_idx = fcu;
+                CHECK(a.query_clearance(q).effective_um == b.query_clearance(q).effective_um);
+            }
+        }
+        CHECK(a.query_hole_to_hole(fcu).effective_um == b.query_hole_to_hole(fcu).effective_um);
+    }
+
+    // The rule applies to two nets and not to one net.
+    const auto diff = compile("A.Net != B.Net");
+    ClearanceQuery q;
+    q.net_a = diff.net_index("SIG_A");
+    q.net_b = diff.net_index("SIG_B");
+    q.layer_idx = diff.layer_index("F.Cu");
+    CHECK(diff.query_clearance(q).effective_um == Approx(900.0));
+    q.net_b = q.net_a;
+    CHECK(diff.query_clearance(q).effective_um < 900.0);
+
+    // In KiCad, A.Net is a number. It never equals a name, so each other use is an error here.
+    for (const char* bad : {"A.Net == 'SIG_A'", "'SIG_A' != B.Net", "A.Net == B.NetName", "A.NetName != B.Net",
+                            "A.Net == A.Net", "A.Net == B.NetClass"}) {
+        INFO(bad);
+        const auto eng = compile(bad);
+        CHECK_FALSE(eng.ok());
+        REQUIRE_FALSE(eng.errors().empty());
+        CHECK_THAT(eng.errors().front(), ContainsSubstring("NetName"));
+    }
+    CHECK(extract_dru_condition_net_selectors("A.Net != B.Net").empty());
+    CHECK(extract_dru_condition_net_selectors("A.Net == 'SIG_A'").empty());
+}
