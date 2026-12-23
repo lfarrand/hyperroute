@@ -229,6 +229,49 @@ class FindingCodes(unittest.TestCase):
                 self.assertEqual(code, 1)
                 self.assertIn(problem, out)
 
+    def test_new_code_names_the_code_and_the_file(self):
+        # One new code for each way that the source can write it.
+        for folder, text, new in [
+            ("src", 'const char* new_code_name(New n) { return "new.name"; }', "new.name"),
+            ("include", 'constexpr const char* new_code_name(New n) { return "new.header"; }', "new.header"),
+            ("include", 'struct Hazard { std::string finding_code = "NewHazard"; };', "NewHazard"),
+            ("include", 'inline constexpr const char* kRefCodeNew = "referee.new";', "referee.new"),
+            ("src", 'out.refusal_code = "ses.new";', "ses.new"),
+            ("src", 'code = inner ? narrow : "new_outer";', "new_outer"),
+            ("src", 'res.findings.push_back({"vmin.new", "error", pad});', "vmin.new"),
+            ("src", 'add_violation("referee.new", ref, "message");', "referee.new"),
+            ("src", 'ChannelFinding f;\nf.kind = "channel_new";', "channel_new"),
+            ("src", 'const char* new_audit_class_name(New n) { return "new-class"; }', "new-class"),
+        ]:
+            with self.subTest(source=text):
+                path = self.root / folder / "fixture.hpp"
+                path.parent.mkdir(exist_ok=True)
+                path.write_text(text, encoding="utf-8")
+                code, out = self.check_tree()
+                self.assertEqual(code, 1)
+                self.assertEqual(out, f"FAIL: {folder}/fixture.hpp: {new} is missing from docs/USER_GUIDE.md\n")
+                path.unlink()
+
+    def test_literal_of_a_known_family_requires_a_row(self):
+        self.source.write_text(
+            '#include "ses.hpp"\n'
+            'const char* ses_code_name(int) { return "ses.known"; }\n'
+            'void write() { emit(Level::Error, "ses.hidden"); open("board.dsn"); }',
+            encoding="utf-8")
+        self.guide.write_text(self.HEADER + self.ROW.replace("plane_void", "ses.known"), encoding="utf-8")
+        code, out = self.check_tree()
+        self.assertEqual(code, 1)
+        self.assertEqual(out, "FAIL: src/audit.cpp: ses.hidden is missing from docs/USER_GUIDE.md\n")
+
+    def test_comparisons_and_other_kinds_are_not_codes(self):
+        self.source.write_text(
+            self.SOURCE + 'if (issue.code == "compared") return;\n'
+            'StubMeasurement m;\nm.kind = "dangling_stub";\n'
+            'exit_code = failed ? 1 : 0;\n'
+            'const char* fab_hole_class_name(FabHoleClass c) { return "pth"; }',
+            encoding="utf-8")
+        self.assertEqual(cf.source_codes(self.source), {"plane_void"})
+
     def test_unreadable_definitions_do_not_pass_silently(self):
         for text in ["", 'auto audit_kind_name() { return "plane_void";',
                      self.SOURCE.replace("switch (k)", "if (k) return variable; switch (k)")]:

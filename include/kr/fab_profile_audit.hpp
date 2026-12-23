@@ -35,6 +35,24 @@ enum class FabHoleClass {
 
 const char* fab_hole_class_name(FabHoleClass kind);
 
+enum class FabFindingCode {
+    BelowMinPthAnnularRing,
+    BelowMinViaDrill,
+    BelowMinViaPad,
+    CopperSpacingViolation,
+    FilledCappedViaRequired,
+    FragileSliverConnection,
+    NpthToCopper,
+    PthToCopperInner,
+    PthToCopperOuter,
+    PthToHole,
+    SmallViaSurcharge,
+    ViaToCopper,
+    ViaToVia,
+};
+
+const char* fab_finding_code_name(FabFindingCode code);
+
 struct FabCapabilityProfile {
     std::string id = "2026-standard-multilayer";
     std::string effective_date = "2026-12-16";
@@ -72,7 +90,7 @@ FabCapabilityProfile standard_2layer_fab_profile_2026();
 std::optional<FabCapabilityProfile> lookup_fab_capability_profile(std::string_view id);
 
 struct FabSliverFinding {
-    std::string code = "fragile_sliver_connection";
+    std::string code = fab_finding_code_name(FabFindingCode::FragileSliverConnection);
     std::string layer;
     int layer_index = -1;
     double x_um = 0.0;
