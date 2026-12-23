@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 325.
 
-- Done: 194.
+- Done: 195.
 
-- Not done: 131.
+- Not done: 130.
 
 - In progress: 22.
 
-- Open: 109.
+- Open: 108.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**22 December 2026.** Item 267 is `done 2026-12-22`. [PR #426](https://github.com/lfarrand/hyperroute/pull/426) keeps the IPC-4761 protection type of each via through import, routing and export.
+The router reports each via whose type an output does not carry. The fabrication audit names the vias whose type the profile does not offer, and reports `via_protection_not_confirmed` for unconfirmed supplier lists (`oshpark_2l`, `oshpark_4l`).
+With `--fab-profile`, the router puts no new via in a pad unless the profile and the via type permit it. Default routing does not change.
 
 **22 December 2026.** Item 277 is `done 2026-12-22`. [PR #410](https://github.com/lfarrand/hyperroute/pull/410) adds `tools/review_record.py`. It writes one JSON file and one HTML page for a routed board: hashes, version, options, rules, the result for each net, the DRC difference and the findings of each audit. The reviewer's fields are empty, and only a person completes them. The tool made a record for each of the 29 boards. Two complete runs gave the same bytes, and each record agrees with the schema. KiCad counted 6,745 of 7,523 connections and 0 new DRC violations. The audits gave 29,159 findings. The [record of the 29 boards](bench/sweeps/2026-12-22_item277-review-record/README.md) gives the figures.
 
@@ -1308,7 +1312,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 266 -->
     - **266** Check equal track entry at the two pads of a small passive part.
     <!-- 267 -->
-    - **267** Keep the via protection type through import, routing and export.
     <!-- 268 -->
     - **268** Reserve panel edges and fiducials before placement and routing.
     <!-- 269 -->

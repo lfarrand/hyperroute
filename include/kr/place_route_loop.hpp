@@ -364,6 +364,7 @@ struct PlaceRouteLoopResult {
     RouteResult final_route_result;
     ThermalDcReport final_thermal_dc;
     std::string final_pcb_text;
+    std::vector<std::string> notes;  // "code: message" for each via protection type that final_pcb_text loses.
 
     std::optional<PlaceRouteLoopComparison> comparison;
     std::string floorplan_svg;  // Input poses. Excluded from the loop report.

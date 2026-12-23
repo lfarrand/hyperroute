@@ -4038,7 +4038,7 @@ void GridRouter::build_partial_via_tables() {
             it.span = layer_to_span(c.layer);
             it.net = pad.net;
             it.clearance = detail::net_clearance(b_, pad.net, opt_);
-            it.multilayer = cnt > 1;
+            it.multilayer = cnt > 1 || b_.forbid_via_in_pad;
             it.shape = c.shape;
             it.pad_index = static_cast<int>(pi);
             partial_statics_.push_back(std::move(it));

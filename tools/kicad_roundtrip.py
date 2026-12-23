@@ -632,10 +632,54 @@ def export_for_routing(board_path, dsn, keep_pours=True):
     return pour_nets
 
 
+# The IPC-4761 protection modes of a via, and the board setting that each one can take.
+VIA_PROTECTION = (("FrontTenting", "m_TentViasFront"), ("BackTenting", "m_TentViasBack"),
+                  ("FrontCovering", "m_CoverViasFront"), ("BackCovering", "m_CoverViasBack"),
+                  ("FrontPlugging", "m_PlugViasFront"), ("BackPlugging", "m_PlugViasBack"),
+                  ("Capping", "m_CapVias"), ("Filling", "m_FillVias"))
+
+
+def import_session(pcbnew, board, ses):
+    """Import a Specctra session. KiCad replaces every unlocked via and drops its protection type,
+    so give the type back to the via at the same net, place and layers. Report each other loss.
+    Returns False if KiCad refuses the session."""
+    def vias():
+        return [t for t in board.GetTracks() if t.Type() == pcbnew.PCB_VIA_T]
+
+    def key(via):
+        return via.GetNetname(), via.TopLayer(), via.BottomLayer()
+
+    before = []
+    for via in vias():
+        modes = [getattr(via, f"Get{name}Mode")() for name, _ in VIA_PROTECTION]
+        if any(modes):  # 0 = from board, 1 = yes, 2 = no
+            before.append((key(via), via.GetPosition().x, via.GetPosition().y, modes))
+    if not pcbnew.ImportSpecctraSES(board, ses):
+        return False
+    if not before:
+        return True
+    after = {}
+    for via in vias():
+        after.setdefault(key(via), []).append(via)
+    design = board.GetDesignSettings()
+    lost = []
+    for place, x, y, modes in before:
+        via = next((v for v in after.get(place, ())
+                    if abs(v.GetPosition().x - x) <= 1000 and abs(v.GetPosition().y - y) <= 1000), None)
+        if via is not None:
+            for (name, _), mode in zip(VIA_PROTECTION, modes):
+                getattr(via, f"Set{name}Mode")(mode)
+        elif any(mode and (mode == 1) != bool(getattr(design, field))
+                 for (_, field), mode in zip(VIA_PROTECTION, modes)):
+            lost.append((place[0], x, y))
+    _noswig().warn_lost_vias(lost)
+    return True
+
+
 def apply_session(pcbnew, board, ses, refill=True):
     """Import a Specctra session into `board` (which may be the board open in the editor),
     drop any temporary keepouts, and refill the copper pours."""
-    if not pcbnew.ImportSpecctraSES(board, ses):
+    if not import_session(pcbnew, board, ses):
         raise RuntimeError("ImportSpecctraSES failed")
     for zone in list(board.Zones()):
         if _temporary_graphic_zone(zone):
@@ -1510,7 +1554,7 @@ def import_ses(board_path, ses_path, out_path):
         raise SystemExit("refusing to overwrite an input file")
     with seeded_uuids(pcbnew, board_path, ses_path):  # each imported track and via is a new item
         board = pcbnew.LoadBoard(board_path)
-        imported = pcbnew.ImportSpecctraSES(board, ses_path)
+        imported = import_session(pcbnew, board, ses_path)
     if not imported:
         raise SystemExit("ImportSpecctraSES failed")
     for zone in list(board.Zones()):
