@@ -526,7 +526,7 @@ PartFloorplanCheckReport evaluate_part_floorplan_rules(
     const Box obb = board.outline_bbox();
 
     for (const auto& rule : spec.part_rules) {
-        ++report.rules_checked;
+        const auto rule_index = static_cast<std::size_t>(report.rules_checked++);
         const auto pit = part_by_ref.find(rule.ref);
         if (pit == part_by_ref.end()) {
             PartFloorplanCheckFinding f;
@@ -541,6 +541,7 @@ PartFloorplanCheckReport evaluate_part_floorplan_rules(
 
         if (rule.fixed_point_um.has_value()) {
             const double dist_mm = norm(part.pos_um - *rule.fixed_point_um) / 1000.0;
+            report.measurements.push_back({rule_index, "fixed_point", dist_mm, fixed_point_tolerance_mm});
             if (dist_mm > fixed_point_tolerance_mm + 1e-9) {
                 PartFloorplanCheckFinding f;
                 f.code = "placement.part_rule_violation";
@@ -567,6 +568,7 @@ PartFloorplanCheckReport evaluate_part_floorplan_rules(
             else if (edge == "east") edge_dist_mm = d_east;
             else if (edge == "south") edge_dist_mm = d_south;
             else if (edge == "north") edge_dist_mm = d_north;
+            report.measurements.push_back({rule_index, "board_edge", edge_dist_mm, rule.edge_margin_mm});
 
             if (edge_dist_mm > rule.edge_margin_mm + 1e-9) {
                 PartFloorplanCheckFinding f;
@@ -594,16 +596,28 @@ PartFloorplanCheckReport evaluate_part_floorplan_rules(
                 report.ok = false;
             } else {
                 const PlacerPart& anchor = *ait->second;
+                const auto distance_mm = [&](Vec2 point) {
+                    double best = norm(part.pos_um - point) / 1000.0;
+                    for (const auto& pp : part.pins) {
+                        best = std::min(best, norm(placer_part_pin_world(part, pp) - point) / 1000.0);
+                    }
+                    return best;
+                };
                 Vec2 anchor_pt = anchor.pos_um;
                 bool found_pin = rule.attach_to_pin.empty();
+                double nearest_mm = std::numeric_limits<double>::infinity();
+                if (found_pin) nearest_mm = distance_mm(anchor_pt);
                 if (!rule.attach_to_pin.empty()) {
                     const std::string want_pin = to_upper_ascii(rule.attach_to_pin);
                     for (const auto& pin : anchor.pins) {
                         if (to_upper_ascii(pin.name) == want_pin ||
                             to_upper_ascii(pin.net_name) == want_pin) {
-                            anchor_pt = placer_part_pin_world(anchor, pin);
+                            // The placer search uses the first pad. The measurement uses the
+                            // nearest one, because a net or a pad number can have several pads.
+                            const Vec2 pad = placer_part_pin_world(anchor, pin);
+                            if (!found_pin) anchor_pt = pad;
                             found_pin = true;
-                            break;
+                            nearest_mm = std::min(nearest_mm, distance_mm(pad));
                         }
                     }
                 }
@@ -617,11 +631,8 @@ PartFloorplanCheckReport evaluate_part_floorplan_rules(
                     report.findings.push_back(std::move(f));
                     report.ok = false;
                 } else {
-                    double best_dist_mm = norm(part.pos_um - anchor_pt) / 1000.0;
-                    for (const auto& pp : part.pins) {
-                        const double d = norm(placer_part_pin_world(part, pp) - anchor_pt) / 1000.0;
-                        best_dist_mm = std::min(best_dist_mm, d);
-                    }
+                    report.measurements.push_back({rule_index, "max_distance", nearest_mm, rule.max_distance_mm});
+                    const double best_dist_mm = distance_mm(anchor_pt);
                     if (best_dist_mm > rule.max_distance_mm + 1e-9) {
                         PartFloorplanCheckFinding f;
                         f.code = "placement.part_rule_violation";

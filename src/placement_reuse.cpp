@@ -10,6 +10,7 @@
 #include <tuple>
 #include <utility>
 
+#include "kr/floorplan_check.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/placement_io.hpp"
 
@@ -354,6 +355,7 @@ LayoutReuseResult reuse_layout(const KiCadPcb& reference, const KiCadPcb& target
         result.error = native.violations.front().part_ref + ": " + native.violations.front().detail;
         return result;
     }
+    if (!floorplan.empty()) result.floorplan_rules = check_floorplan_rules(pcb, floorplan, rules);
     result.pcb_text = std::move(written.pcb_text);
     return result;
 }

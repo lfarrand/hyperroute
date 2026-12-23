@@ -1992,7 +1992,7 @@ item's work can be done on a cloud machine.
 | 343 | Report the impedance of each supply rail from the placed capacitors | CI, PC | new pdn_impedance module, part_data, commutation_loop, audit_report, tests | 205, 328, 342 | open |
 | 344 | Check where separate ground nets join | CI | protection_audit, routing_plan, audit_report, tests | 203 | open |
 | 345 | Check part heights against height limits | CI | placement_io, placer, assembly_placement_audit, CLI, tests | 102, 264 | open |
-| 346 | Check each floorplan rule on any board and name each rule without a check | CI | placer, copperhead_parity, place_route_loop, CLI, tests | 46, 102 | open |
+| 346 | Check each floorplan rule on any board and name each rule without a check | CI | placer, copperhead_parity, place_route_loop, CLI, tests | 46, 102 | done 2026-12-23 |
 | 347 | Write the inferred blocks as a floorplan file that a user can edit | CI | placer, place_route_loop, region_infer, CLI, tests | 47, 346 | open |
 | 348 | Use KiCad placement rule areas as block regions | CI | placement_io, place_route_loop, placer, CLI, tests | 346 | open |
 | 349 | Show pin groups and buses in the floorplan picture and report | CI | floorplan_svg, bus_guidance, placement report, tests | 125, 175 | open |
@@ -2425,7 +2425,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 344 -->
     - **344** Check where separate ground nets join (follows 203).
     <!-- 346 -->
-    - **346** Check each floorplan rule on any board and name each rule without a check.
     <!-- 349 -->
     - **349** Show pin groups and buses in the floorplan picture and report.
     <!-- 351 -->
@@ -2793,7 +2792,6 @@ flowchart LR
     %% 345
     i345["345 Check part heights against height limits"]
     %% 346
-    i346["346 Check each floorplan rule on any board and name each rule without a check"]
     %% 347
     i347["347 Write the inferred blocks as a floorplan file that a user can edit"]
     %% 348
@@ -3073,9 +3071,7 @@ flowchart LR
   %% 345 follows 264
   i264 --> i345
   %% 347 follows 346
-  i346 --> i347
   %% 348 follows 346
-  i346 --> i348
   %% 350 follows 300
   i300 --> i350
   %% 350 follows 349
@@ -16286,7 +16282,25 @@ Item 264 needs the part height for its distance rule, but no item supplies it.
 
 ### 346. Check each floorplan rule on any board and name each rule without a check
 
-**Status:** open
+**Status:** done 2026-12-23
+
+**Result (2026-12-23).** `--check-floorplan FILE` gives each rule of the file the state `met`, `not_met` or `not_checked`, and writes no board.
+`--place`, `--floorplan` and `--reuse-layout` make the same check on the new board (`src/floorplan_check.cpp`).
+On the USB-C test board, C1 is 1.751 mm from pin 1 of U1. The 0.01 mm rule gives `not_met` and exit code 3. Before, the command gave `ok: true` and exit code 0.
+
+- **Legality and rules stay separate.** We did not extend `verify_placement_legality()`. The bus pair, thermal and reuse searches call it, so more rules there would select different positions.
+  The report gives `legality` and `floorplan_rules`.
+- **Exit codes.** The check includes only the rules in the file of the user. It never includes an inferred block.
+  If a hard rule is `not_met`, `--place` writes the board, sets `ok` to false and gives exit code 3. A soft rule does not change the exit code.
+  A hard rule that is `not_checked` gives a message from `--place` and exit code 2 from `--check-floorplan`. Thus a run that works today does not stop for a rule without a result.
+  `floorplan_rules.ok` is true only if all hard rules are `met`, because a rule without a result is not a pass.
+- **What is hard.** Part rules, connector edges and angles, fences, `keep_away` with `hard`, channel arrays with the mode `hard`, and `intent` limits.
+  Target boxes, preferred sides, adjacency distances and array origins are soft. A rule without a limit is `not_checked` and is not hard.
+- **No result.** An unknown part, a reference that two parts share (item 352), an unknown pin, or a selector without parts gives `not_checked` and the reason.
+- **Members.** The region inference now gets the parts of a block by reference, glob, sheet and group. The user block and an inferred block no longer have the same part.
+- **Same bytes.** The board files of the base and this change are equal for `--place missing` and `--place all`, with no floorplan, with a connector rule and with the 0.01 mm rule.
+
+One defect stays open. The connector search uses the first pad that `attach_to_pin` names, but the new check uses the nearest one. A net on many pads can thus give two different distances.
 
 **Why.** A floorplan rule can have no effect, and the command gives no message.
 We gave the USB-C test board an impossible rule: C1 within 0.01 mm of a pin of U1. `--place` returned `ok: true`.

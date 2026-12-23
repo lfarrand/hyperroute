@@ -37,6 +37,7 @@
 #include "kr/diff_pair_tuner.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/gerber_reader.hpp"
+#include "kr/floorplan_check.hpp"
 #include "kr/input_referee.hpp"
 #include "kr/thermal_dc.hpp"
 #include "dc_cases.hpp"
@@ -116,6 +117,7 @@ Usage:
   hyperroute --pcb-in after.kicad_pcb --verify-against-input before.kicad_pcb [--eco-in eco.json]
              [--report out.json]
   hyperroute --pcb-in board.kicad_pcb --floorplan-svg out.svg [--floorplan fp.json] [--report regions.json]
+  hyperroute --pcb-in board.kicad_pcb --check-floorplan fp.json [--report out.json]
   hyperroute --pcb-in board.kicad_pcb --place missing|all [--place-only]
              [--place-weights inferred|uniform] [--place-seed N] [--floorplan fp.json]
              [--place-rounds N] [--bypass-loops loops.json]
@@ -374,7 +376,10 @@ Options:
   --reuse-layout FILE    place unlocked parts of --pcb-in from a reference board without routing
   --reuse-variant MODE   keep legal poses (default), pull toward them, or ignore the reference
   --floorplan-svg FILE   draw input poses and regions. Without --place, stop before placement.
-  --floorplan FILE       JSON floorplan for --reuse-layout or --place (default mode missing)
+  --floorplan FILE       JSON floorplan for --reuse-layout or --place (default mode missing).
+                         Exit code 3 also shows that the new board breaks a hard rule of the file.
+  --check-floorplan FILE measure each rule of a JSON floorplan on --pcb-in and write no board.
+                         Exit code 3: a hard rule is not met. 2: a hard rule has no result.
   --place-rounds N       max closed-loop place-route-verify correction rounds (1..20, default 4)
   --place-report FILE    write the placement report or the layout reuse delta as JSON
   --place-only           run placement and legality checks without routing or thermal solve
@@ -2538,6 +2543,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool no_verify_against_input = false;
     std::string floorplan_file, place_report_path, floorplan_svg, bypass_loops_file;
     std::string_view preview_conflict;
+    std::string check_floorplan_file;
+    std::string_view check_floorplan_conflict;
     std::string reuse_file;
     std::string_view reuse_conflict, reuse_duplicate, reuse_missing_path;
     std::optional<ReuseVariant> reuse_variant;
@@ -2621,6 +2628,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         // Record option names here so a path or a channel name cannot act as a switch.
         if (a != "--input" && a != "--plan" && a != "--report" && a != "--inspect-channel")
             channel_conflict = a;
+        if (a != "--check-floorplan" && a != "--pcb-in" && a != "--report") check_floorplan_conflict = a;
         if (a != "--floorplan-svg" && a != "--pcb-in" && a != "--floorplan" && a != "--report" &&
             a != "--currents-file" && a != "--net-current" && a != "--temp-rise-c" &&
             a != "--threads" && a != "--place" && a != "--place-only" &&
@@ -2834,6 +2842,15 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             inspect_channel_spec = args[++i];
+            continue;
+        }
+        if (a == "--check-floorplan") {
+            if (!check_floorplan_file.empty() || ++i >= args.size() || args[i].empty() ||
+                args[i].starts_with('-')) {
+                err << "error: specify --check-floorplan once with a file path\n";
+                return kExitUsage;
+            }
+            check_floorplan_file = args[i];
             continue;
         }
         if (a == "--floorplan-svg") {
@@ -4081,6 +4098,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return kExitUsage;
         }
     }
+    if (!check_floorplan_file.empty()) {
+        if (!check_floorplan_conflict.empty()) {
+            err << "error: Do not use " << check_floorplan_conflict << " with --check-floorplan.\n";
+            return kExitUsage;
+        }
+        if (!native_path_error.empty() || !reuse_duplicate.empty() || !reuse_missing_path.empty()) {
+            err << "error: --check-floorplan: specify each path once\n";
+            return kExitUsage;
+        }
+    }
     const bool preview_only = !floorplan_svg.empty() && !place_set;
     if (!floorplan_svg.empty()) {
         if (!preview_conflict.empty() || !reuse_duplicate.empty() || !reuse_missing_path.empty() ||
@@ -4868,6 +4895,51 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         return true;
     };
 
+    if (!check_floorplan_file.empty()) {
+        if (lower_extension(fs::path(pcb_in)) != ".kicad_pcb") {
+            err << "error: --check-floorplan requires --pcb-in <board.kicad_pcb>\n";
+            return kExitUsage;
+        }
+        const std::vector<fs::path> protected_inputs = {
+            fs::path(pcb_in), fs::path(pcb_in).replace_extension(".kicad_pro"),
+            fs::path(pcb_in).replace_extension(".kicad_dru"), fs::path(check_floorplan_file)};
+#ifdef _WIN32
+        if (report.ends_with('.') || report.ends_with(' ')) {
+            err << "error: --report must not end with a period or space on Windows\n";
+            return kExitUsage;
+        }
+#endif
+        if (!check_no_path_alias(report, "--report", protected_inputs, err)) return kExitUsage;
+        FloorplanSpec floorplan;
+        std::string text, problem;
+        try {
+            text = read_file(check_floorplan_file);
+        } catch (const std::exception& e) {
+            err << "error: --check-floorplan '" << detail::single_line(check_floorplan_file) << "': " << e.what() << "\n";
+            return fail("input.read", check_floorplan_file, e.what());
+        }
+        if (!parse_floorplan_json(text, floorplan, &problem)) {
+            err << "error: --check-floorplan '" << detail::single_line(check_floorplan_file) << "': " << problem << "\n";
+            fail("input.invalid", check_floorplan_file, problem);
+            return kExitUsage;
+        }
+        FloorplanRuleReport result;
+        try {
+            const KiCadPcb board = read_board(pcb_in);
+            const KiCadDesignRules rules = load_kicad_design_rules(pcb_in);
+            result = check_floorplan_rules(board, floorplan, &rules);
+        } catch (const std::exception& e) {
+            err << "error: --pcb-in '" << detail::single_line(pcb_in) << "': " << e.what() << "\n";
+            return fail(board_error, pcb_in, e.what());
+        }
+        const std::string json = "{\"schema_version\": 1, \"floorplan_rules\": " + result.to_json() + "}\n";
+        if (report.empty()) out << json;
+        else if (!write_atomic_bytes(report, json, protected_inputs, "report", err)) return kExitError;
+        err << floorplan_rule_messages(result);
+        if (result.hard_rule_broken()) return kExitDrcFailed;
+        return result.ok() ? kExitOk : kExitPartial;
+    }
+
     const bool pre_audit_or_mutate = audit_board_flag || !audit_json_path.empty() ||
                                      !report_html_path.empty() || add_teardrops || repair_hygiene;
     const bool pre_place_active = reuse || place_mode != PlacementMode::Off || !floorplan_file.empty();
@@ -4962,6 +5034,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         for (const auto& t : trials)
             err << "bypass loop " << detail::single_line(t.loop) << ": " << bypass_outcome_name(t.outcome)
                 << (t.reason.empty() ? "" : ". ") << t.reason << "\n";
+    };
+    const auto print_floorplan_rules = [&](const FloorplanRuleReport& rules) {
+        if (!rules.rules.empty()) err << floorplan_rule_messages(rules);
     };
     if (place_active || preview_only) {
         if (pcb_in.empty()) {
@@ -5115,7 +5190,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             if (!pcb_out.empty() && !write_atomic_bytes(pcb_out, result.pcb_text, protected_inputs, "output", err)) {
                 return kExitError;
             }
-            return kExitOk;
+            print_floorplan_rules(result.floorplan_rules);
+            return result.floorplan_rules.hard_rule_broken() ? kExitDrcFailed : kExitOk;
         }
 
         PlaceRouteLoopOptions lopt;
@@ -5187,6 +5263,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             for (const auto& part : pres.placer.report.no_legal_position) {
                 err << "place-only: " << part.ref << ": " << part.reason << "\n";
             }
+            print_floorplan_rules(pres.placer.report.floorplan_rules);
             return pres.ok ? kExitOk : kExitDrcFailed;
         }
         PlaceRouteLoopResult lres;
@@ -5243,6 +5320,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (!place_report_path.empty()) out << ", place_report=" << place_report_path;
         out << "\nnote: " << kPlaceRouteLoopSimulationNote << "\n";
         for (const auto& n : lres.notes) err << "note: " << n << "\n";
+        print_floorplan_rules(lres.floorplan_rules);
         return lres.verdict == LoopVerdict::Converged ? kExitOk : kExitDrcFailed;
     }
 

@@ -6,17 +6,20 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 352.
 
-- Done: 203.
+- Done: 204.
 
-- Not done: 149.
+- Not done: 148.
 
 - In progress: 20.
 
-- Open: 129.
+- Open: 128.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**23 December 2026.** Item 346 is done. `--check-floorplan FILE` measures each rule of a floorplan file on a placed board, and `--place` reports the same check.
+A hard rule that is not met now gives exit code 3. Before, a part rule away from an edge connector had no effect and gave no message. Placement and routing did not change.
 
 **23 December 2026.** A review of [design guides and designer advice](docs/research/pcb-design-advice-2026-12-23/NOTES.md) adds items 329 to 351 (Phase AT, waves 33 and 34).
 They cover fabrication limits, floorplan rules, placement at the pins, parallel runs and part ratings. Item 352 corrects a stop of `--place` on boards with a shared reference. No route or benchmark changed.
@@ -1451,7 +1454,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 344 -->
     - **344** Check where separate ground nets join (follows 203).
     <!-- 346 -->
-    - **346** Check each floorplan rule on any board and name each rule without a check.
     <!-- 349 -->
     - **349** Show pin groups and buses in the floorplan picture and report.
     <!-- 351 -->

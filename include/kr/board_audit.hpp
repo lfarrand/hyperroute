@@ -26,6 +26,7 @@
 #include "kr/tool_access_audit.hpp"
 #include "kr/assembly_variant.hpp"
 #include "kr/pick_and_place_audit.hpp"
+#include "kr/placement_intent.hpp"
 #include "kr/assembly_placement_audit.hpp"
 #include "kr/board.hpp"
 #include "kr/diff_channel_audit.hpp"
@@ -606,37 +607,6 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input);
 // ---------------------------------------------------------------------------
 
 // The caller specifies the design limits. An empty request leaves the report unchanged.
-struct LoopContact {
-    std::string reference{};
-    std::string net{};
-};
-
-struct HotLoopIntent {
-    std::string name{};
-    std::vector<LoopContact> contacts{};  // Pad centres in current path order.
-    double max_area_mm2 = -1;  // A missing limit skips the check.
-};
-
-struct ChainIntent {
-    std::string name{};
-    std::vector<std::string> references{};  // Source, intermediate parts, load.
-    double max_detour_ratio = -1;
-};
-
-struct BlockIntent {
-    std::string name{};
-    std::vector<std::string> members{};
-    std::vector<std::string> foreign_parts{};
-};
-
-struct PlacementIntent {
-    std::vector<HotLoopIntent> hot_loops{};
-    std::vector<ChainIntent> chains{};
-    std::vector<std::pair<std::string, double>> crystal_min_edge_mm{};
-    std::vector<std::pair<std::string, double>> radio_max_edge_mm{};
-    std::vector<BlockIntent> blocks{};
-};
-
 struct PlacementMeasurement {
     std::string check{};
     std::string subject{};
