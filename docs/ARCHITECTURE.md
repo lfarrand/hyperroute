@@ -1920,7 +1920,6 @@ merges with Git on a plan of five items, and on neighbouring items of the real p
 - About 1.8 to 2.8 M A* expansions/s per thread (plan item 8; 1.5 to 2.1 M before); large 4-layer boards
   still take minutes, so they are where multithreading and later the GPU matter most.
 
-
 ### Experimental native GPU cost calculation (item 19)
 
 The opt-in build links the C++ router to the host interface in
@@ -1941,6 +1940,19 @@ It selects the fastest variant that passed. An unknown flag does not satisfy a n
 The time measurement can select a different variant in a different run. The result stays the same,
 because each permitted variant first gave the same bits as the CPU in the class test.
 The class test uses samples, so it cannot prove each input. `HR_GPU_VERIFY=1` compares each price that the router uses.
+
+## Small cases for defect reports (item 281)
+
+`tools/reduce_case.py` reduces a failing board to a small DSN that a user can share.
+`Design` reads only the DSN fields that `src/dsn_reader.cpp` uses, and drops all other fields.
+It writes generated names in the byte order of the original names, because the router sorts by name in some places.
+A part on the back has its own copy of the image and pads, so that a removed layer does not move its copper.
+`Reducer` tries to keep only the objects nearest to the failure. Then it removes groups, and halves the group size to one.
+Trials run at the same time, but the first passing trial in the fixed order wins. Thus `--jobs` does not change the case.
+The failure is the same if the same pad of the same net is open for the same cause, with or without blockers as before.
+For a run without a result, the exit code and the `input.*` fault code must be the same.
+Before it writes a file, the tool checks each word of the case against the keywords, numbers and generated names.
+`tests/python/test_reduce_case.py` checks these rules and reduces a board of 500 nets with one walled pad.
 
 ## Optional mode qualification (item 182)
 
