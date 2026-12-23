@@ -1633,8 +1633,11 @@ ThermalPlacementResult refine_from_start_board(
 
     const ThermalSuperpositionResult init_eval = evaluate_thermal_superposition(
         work, part_specs, kernel, thermal_options, &corr);
-    const double init_hpwl = compute_weighted_hpwl(work);
-    out.report.initial_hpwl_um = init_hpwl;
+    // The decoupling rule keeps its strength while the thermal search moves the parts.
+    const auto wire_cost = [&](const PlacerBoard& b) {
+        return compute_weighted_hpwl(b) + compute_decoupling_cost(b, floorplan);
+    };
+    out.report.initial_hpwl_um = compute_weighted_hpwl(work);
     out.report.initial_peak_rise_c = init_eval.peak_rise_c;
     out.report.initial_peak_limited_rise_c = init_eval.peak_limited_rise_c;
     out.report.initial_thermal_penalty = init_eval.thermal_penalty;
@@ -1666,7 +1669,7 @@ ThermalPlacementResult refine_from_start_board(
     int rots_accepted = 0;
 
     if (base_ok && !movable_canon.empty() && placer_options.mode != PlacerMode::Off) {
-        double best_hpwl = init_hpwl;
+        double best_hpwl = wire_cost(work);
         double best_pen = init_eval.thermal_penalty;
         double best_obj = combined_obj(best_hpwl, best_pen);
 
@@ -1700,7 +1703,7 @@ ThermalPlacementResult refine_from_start_board(
                     steps_since_full = 0;
                     const ThermalSuperpositionResult re = evaluate_thermal_superposition(
                         work, part_specs, kernel, thermal_options, &corr);
-                    best_hpwl = compute_weighted_hpwl(work);
+                    best_hpwl = wire_cost(work);
                     best_pen = re.thermal_penalty;
                     best_obj = combined_obj(best_hpwl, best_pen);
                 }
@@ -1782,7 +1785,7 @@ ThermalPlacementResult refine_from_start_board(
                         const PlacerLegalityReport leg = verify_placement_legality(
                             local, floorplan, placer_options, &reference_board);
                         if (!leg.ok) continue;
-                        const double h = compute_weighted_hpwl(local);
+                        const double h = wire_cost(local);
                         const ThermalSuperpositionResult sp = evaluate_thermal_superposition(
                             local, part_specs, kernel, eval_single_opt, &corr);
                         if (!sp.ok) continue;
@@ -1850,7 +1853,7 @@ ThermalPlacementResult refine_from_start_board(
                         const PlacerLegalityReport leg = verify_placement_legality(
                             cand, floorplan, placer_options, &reference_board);
                         if (!leg.ok) continue;
-                        const double h = compute_weighted_hpwl(cand);
+                        const double h = wire_cost(cand);
                         const ThermalSuperpositionResult sp = evaluate_thermal_superposition(
                             cand, part_specs, kernel, thermal_options, &corr);
                         if (!sp.ok) continue;
@@ -1901,7 +1904,7 @@ ThermalPlacementResult refine_from_start_board(
                         const PlacerLegalityReport leg = verify_placement_legality(
                             cand, floorplan, placer_options, &reference_board);
                         if (!leg.ok) continue;
-                        const double h = compute_weighted_hpwl(cand);
+                        const double h = wire_cost(cand);
                         const ThermalSuperpositionResult sp = evaluate_thermal_superposition(
                             cand, part_specs, kernel, thermal_options, &corr);
                         if (!sp.ok) continue;
@@ -1941,7 +1944,7 @@ ThermalPlacementResult refine_from_start_board(
                         steps_since_full = 0;
                         const ThermalSuperpositionResult re = evaluate_thermal_superposition(
                             work, part_specs, kernel, thermal_options, &corr);
-                        best_hpwl = compute_weighted_hpwl(work);
+                        best_hpwl = wire_cost(work);
                         best_pen = re.thermal_penalty;
                         best_obj = combined_obj(best_hpwl, best_pen);
                     }
@@ -1967,6 +1970,12 @@ ThermalPlacementResult refine_from_start_board(
     const PlacerLegalityReport final_legality =
         verify_placement_legality(work, floorplan, placer_options, &reference_board);
     const double final_hpwl = compute_weighted_hpwl(work);
+    if (auto& decoupling = out.report.placer_report.decoupling) {
+        const bool released = decoupling->released;
+        decoupling = evaluate_decoupling(work, floorplan, placer_options,
+                                         base_placer_report.unplaced_parts, &reference_board);
+        decoupling->released = released;
+    }
 
     out.board = std::move(work);
     out.final_correction = corr;

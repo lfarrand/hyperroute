@@ -632,6 +632,46 @@ Add `--place-only` to run placement and legality checks without routing or therm
 simulation. Use `--place-weights uniform` to hold all net weights at `1.0` instead of
 using inferred region weights, and use `--place-seed N` to select a deterministic seed.
 
+### Place decoupling capacitors at the supply pins
+
+```bash
+hyperroute --pcb-in board.kicad_pcb --place missing --place-only --place-decoupling on \
+  --pcb-out placed.kicad_pcb --place-report placement.json
+```
+
+This option is off by default. With `on`, the placer gives each decoupling capacitor one supply pin
+of one IC, and then holds the capacitor near that pin. The assignment has these rules:
+
+- Each supply pin gets a capacitor before a pin gets a second one.
+- The smallest values go to the pins first. The bulk capacitors follow as a separate group.
+- An IC on the same schematic sheet comes before an IC on a different sheet.
+- If the board file gives pin types, only the power pins of an IC count as supply pins.
+- A fixed part does not move. A capacitor that is not fitted gets no pin.
+
+The limit is 3 mm for an IC with a pitch of 0.65 mm or less, or with 32 pads or more.
+It is 5 mm for a different IC and 6 mm for a bulk capacitor.
+The distance goes from the center of the supply pad of the capacitor to the center of the supply pin.
+The placer also keeps space for the escape vias of a fine-pitch IC.
+
+To select the pin or the limit, add a part rule to the floorplan:
+
+```json
+{
+  "schema_version": 1,
+  "part_rules": [
+    {"ref": "C4", "attach_to_part": "U2", "attach_to_pin": "13", "max_distance_mm": 2.5}
+  ]
+}
+```
+
+A loop in the `--bypass-loops` file also gives the pin of its capacitor.
+
+Look at `decoupling` in the report. `--place-only` writes it at the top level, and the
+closed loop writes it for each round. `capacitors` gives the pin, `distance_mm`, `limit_mm` and `met` for each capacitor.
+If `met` is false, `reason` tells you why. `skipped` gives each capacitor without a pin and the reason.
+`pins_without_capacitor` gives each supply pin that has no capacitor.
+If `released` is true, the board had no legal placement with this rule, and the placer placed the parts without it.
+
 ### Compare two board revisions
 
 Use `hyperroute --board-facts board.kicad_pcb` to read a board without changing it.

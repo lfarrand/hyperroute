@@ -331,6 +331,8 @@ struct DecouplingAuditReport {
     bool passed() const { return findings.empty(); }
 };
 
+bool is_active_ic_reference(std::string_view ref);  // U1, IC1
+bool is_capacitor_reference(std::string_view ref);  // C1
 bool is_canonical_ground_net(std::string_view net_name);
 bool is_canonical_supply_net(std::string_view net_name);
 

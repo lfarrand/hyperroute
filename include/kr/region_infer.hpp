@@ -265,6 +265,39 @@ struct RegionDecouplingRule {
     double max_distance_mm = 5.0;
 };
 
+// The strength and the limit of the pull of one capacitor.
+struct DecouplingStrength {
+    double weight = 4.0;
+    double max_distance_mm = 5.0;
+};
+DecouplingStrength decoupling_strength(bool bulk, bool fine_ic);
+
+// One capacitor between a power rail and a ground rail (item 328).
+struct DecouplingCapacitorFact {
+    std::string ref;
+    std::string supply_net;
+    std::string ground_net;
+    std::optional<double> value_uf;
+    bool bulk = false;
+    bool fitted = true;
+    std::string target_ic_ref;  // the IC of its RegionDecouplingRule; empty if it has none
+};
+
+// One supply pin of an IC that the decoupling audit also accepts.
+struct SupplyPinFact {
+    std::string ic_ref;
+    std::string pin;
+    std::string net;
+    bool fine_ic = false;     // fine pitch or many pads: use the short limit
+    bool fine_pitch = false;  // the pads need space for their escape
+};
+
+// The input of the decoupling placement rule. The JSON report does not contain it.
+struct DecouplingFacts {
+    std::vector<DecouplingCapacitorFact> capacitors;
+    std::vector<SupplyPinFact> supply_pins;
+};
+
 struct RegionCohesionRule {
     std::string region_name;
     RegionKind kind = RegionKind::Digital;
@@ -343,6 +376,7 @@ struct RegionInferReport {
     std::vector<InferNetClassification> nets;
     std::vector<DiscoveredRegion> regions;
     PlacementRuleSet placement_rules;
+    DecouplingFacts decoupling_facts;
     std::vector<BootstrapRelation> bootstrap;
     std::vector<InferredCommutationLoop> commutation_loops;
     std::string winning_partition_source;

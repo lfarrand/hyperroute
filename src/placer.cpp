@@ -16,6 +16,7 @@
 #include <optional>
 #include <set>
 #include <sstream>
+#include <tuple>
 #include <utility>
 
 #include "kr/board.hpp"
@@ -817,6 +818,114 @@ int mating_face(const Box& body, const Box& copper) {
 
 using ConnectorRules = std::map<std::size_t, ConnectorRule>;
 
+// One decoupling rule with its parts and pads. All indices are in the board order.
+struct DecouplingTerm {
+    int rule = 0;
+    int cap = 0;
+    int ic = 0;
+    double weight = 0.0;
+    double limit_um = 0.0;
+    double escape_um = 0.0;
+    std::vector<int> cap_supply, cap_ground, ic_supply;
+    std::vector<int> ic_ground;  // nearest to the supply pin first
+};
+
+struct DecouplingDistance {
+    double supply = std::numeric_limits<double>::infinity();
+    double ground = std::numeric_limits<double>::infinity();
+    Vec2 pull{0.0, 0.0};  // from the pin to the supply pad
+};
+
+// Skip a rule if the board does not have its parts or pads.
+std::vector<DecouplingTerm> resolve_decoupling(const PlacerBoard& board, const FloorplanSpec& floorplan) {
+    std::vector<DecouplingTerm> terms;
+    if (floorplan.decoupling.rules.empty()) return terms;
+    std::map<std::string, int> index;
+    for (std::size_t i = 0; i < board.parts.size(); ++i) index.emplace(board.parts[i].ref, static_cast<int>(i));
+    for (std::size_t r = 0; r < floorplan.decoupling.rules.size(); ++r) {
+        const DecouplingRule& rule = floorplan.decoupling.rules[r];
+        const auto cap = index.find(rule.cap_ref);
+        const auto ic = index.find(rule.ic_ref);
+        if (cap == index.end() || ic == index.end()) continue;
+        DecouplingTerm term;
+        term.rule = static_cast<int>(r);
+        term.cap = cap->second;
+        term.ic = ic->second;
+        term.weight = rule.weight;
+        term.limit_um = rule.limit_um;
+        term.escape_um = rule.escape_um;
+        const auto& cap_pins = board.parts[static_cast<std::size_t>(term.cap)].pins;
+        for (std::size_t p = 0; p < cap_pins.size(); ++p) {
+            if (cap_pins[p].net_name == rule.supply_net) term.cap_supply.push_back(static_cast<int>(p));
+            if (cap_pins[p].net_name == rule.ground_net) term.cap_ground.push_back(static_cast<int>(p));
+        }
+        const auto& ic_pins = board.parts[static_cast<std::size_t>(term.ic)].pins;
+        for (std::size_t p = 0; p < ic_pins.size(); ++p) {
+            if (ic_pins[p].name == rule.pin && ic_pins[p].net_name == rule.supply_net) {
+                term.ic_supply.push_back(static_cast<int>(p));
+            }
+            if (ic_pins[p].net_name == rule.ground_net) term.ic_ground.push_back(static_cast<int>(p));
+        }
+        if (term.cap_supply.empty() || term.ic_supply.empty()) continue;
+        const auto from_pin = [&](int g) {
+            const PlacerPin& ground = ic_pins[static_cast<std::size_t>(g)];
+            double best = std::numeric_limits<double>::infinity();
+            for (int s : term.ic_supply) {
+                best = std::min(best, norm(ground.local_pos_um - ic_pins[static_cast<std::size_t>(s)].local_pos_um));
+            }
+            return std::tuple(std::round(best), ground.local_pos_um.y, ground.local_pos_um.x);
+        };
+        std::sort(term.ic_ground.begin(), term.ic_ground.end(),
+                  [&](int a, int b) { return from_pin(a) < from_pin(b); });
+        // A large package can have hundreds of ground pads. Only the pads near the pin matter.
+        constexpr std::size_t kMaxGroundPads = 8;
+        if (term.ic_ground.size() > kMaxGroundPads) term.ic_ground.resize(kMaxGroundPads);
+        terms.push_back(std::move(term));
+    }
+    return terms;
+}
+
+DecouplingDistance decoupling_distance(const PlacerBoard& board, const DecouplingTerm& term) {
+    const PlacerPart& cap = board.parts[static_cast<std::size_t>(term.cap)];
+    const PlacerPart& ic = board.parts[static_cast<std::size_t>(term.ic)];
+    DecouplingDistance out;
+    for (int c : term.cap_supply) {
+        const Vec2 pad = placer_part_pin_world(cap, cap.pins[static_cast<std::size_t>(c)]);
+        for (int s : term.ic_supply) {
+            const Vec2 d = pad - placer_part_pin_world(ic, ic.pins[static_cast<std::size_t>(s)]);
+            if (norm(d) < out.supply) {
+                out.supply = norm(d);
+                out.pull = d;
+            }
+        }
+    }
+    for (int c : term.cap_ground) {
+        const Vec2 pad = placer_part_pin_world(cap, cap.pins[static_cast<std::size_t>(c)]);
+        for (int g : term.ic_ground) {
+            out.ground = std::min(
+                out.ground, norm(pad - placer_part_pin_world(ic, ic.pins[static_cast<std::size_t>(g)])));
+        }
+    }
+    return out;
+}
+
+// The weight has the same unit as a net weight, so 1 is the cost of 1 um of wirelength.
+double decoupling_cost(const PlacerBoard& board, const DecouplingTerm& term) {
+    if (term.weight <= 0.0) return 0.0;
+    const DecouplingDistance d = decoupling_distance(board, term);
+    double cost = d.supply + 2.0 * std::max(0.0, d.supply - term.limit_um);
+    if (std::isfinite(d.ground)) cost += 0.5 * d.ground;
+    const PlacerPart& cap = board.parts[static_cast<std::size_t>(term.cap)];
+    const PlacerPart& ic = board.parts[static_cast<std::size_t>(term.ic)];
+    if (term.escape_um > 0.0 && cap.side == ic.side) {
+        // Keep the vias of a fine-pitch part free. This cost is larger than the gain in distance.
+        const double gap = box_box_distance(placer_part_courtyard_world(cap),
+                                            transform_local_box(ic, connector_copper(ic)));
+        cost += 4.0 * std::max(0.0, term.escape_um - gap);
+    }
+    return term.weight * cost;
+}
+
 struct CanonicalProblem {
     ConnectorRules connectors;
     std::set<std::size_t> fixed_connectors;
@@ -835,6 +944,15 @@ struct CanonicalProblem {
     double board_span = 1000.0;
     std::map<std::string, double> clearance;
     double collision_margin = 0.0;
+    std::vector<DecouplingTerm> decoupling;
+    std::vector<int> part_decoupling;  // the index in `decoupling`, or -1; empty without rules
+
+    // The rule that pulls this part, or null.
+    const DecouplingTerm* pull_of(int ci) const {
+        if (part_decoupling.empty()) return nullptr;
+        const int k = part_decoupling[static_cast<std::size_t>(ci)];
+        return k < 0 ? nullptr : &decoupling[static_cast<std::size_t>(k)];
+    }
 };
 
 // Set the angle, the side and the normal position for one board edge.
@@ -1029,6 +1147,15 @@ CanonicalProblem build_canonical_problem(const PlacerBoard& board, const Floorpl
         }
     }
 
+    cp.decoupling = resolve_decoupling(board, floorplan);
+    if (!cp.decoupling.empty()) cp.part_decoupling.assign(static_cast<std::size_t>(n), -1);
+    for (std::size_t k = 0; k < cp.decoupling.size(); ++k) {
+        DecouplingTerm& term = cp.decoupling[k];
+        const auto ci = static_cast<std::size_t>(cp.orig_to_canon[static_cast<std::size_t>(term.cap)]);
+        if (!cp.movable[ci]) term.weight = 0.0;
+        if (term.weight > 0.0) cp.part_decoupling[ci] = static_cast<int>(k);
+    }
+
     // Build canonical sorted net map (explicit nets + pin-referenced nets).
     std::map<std::string, CanonicalNet> net_map;
     for (const auto& net : board.nets) {
@@ -1197,6 +1324,7 @@ double evaluate_full_objective(
     const PlacerBoard& board, const FloorplanSpec& floorplan, const CanonicalProblem& cp,
     const std::vector<ResolvedChannelArray>* resolved_arrays = nullptr) {
     double obj = compute_weighted_hpwl_canon(board, cp);
+    for (const DecouplingTerm& term : cp.decoupling) obj += decoupling_cost(board, term);
 
     // Block cohesion, soft target region pull, and preferred side penalty.
     std::vector<Vec2> block_centroids(cp.blocks.size(), Vec2{0.0, 0.0});
@@ -1999,6 +2127,76 @@ LegalPoseCandidate find_exact_slot(PlacerBoard& board, const FloorplanSpec& floo
         if (best.found) break;
     }
     return best;
+}
+
+// Find the legal pose with the lowest cost of the decoupling rule. Try the grid positions round the
+// supply pin, the lowest cost first. The part keeps its pose. Ignore a pose that costs
+// `max_cost` or more, or that is farther than `max_distance` from the pin.
+LegalPoseCandidate find_decoupling_slot(PlacerBoard& board, const FloorplanSpec& floorplan,
+                                        const PlacerOptions& options, const CanonicalProblem& cp,
+                                        int ci, const std::vector<std::uint8_t>& active_mask,
+                                        PlacementGrid* index, PlacementPairCounts* counts,
+                                        double max_cost = std::numeric_limits<double>::infinity(),
+                                        double max_distance = std::numeric_limits<double>::infinity()) {
+    const DecouplingTerm& term = *cp.pull_of(ci);
+    PlacerPart& cap = board.parts[static_cast<std::size_t>(term.cap)];
+    const PlacerPart& ic = board.parts[static_cast<std::size_t>(term.ic)];
+    const PoseGuard guard(cap);
+    const Box bounds = feasible_search_bounds(board, floorplan, cp, ci);
+    if (bounds.empty()) return {};
+    const double grid = options.placement_grid_um > kCoordEps ? options.placement_grid_um : 1.0;
+    const Box& cy = cap.local_courtyard_um;
+    const double cap_size = std::max(cy.x1 - cy.x0, cy.y1 - cy.y0);
+    const Box ic_box = placer_part_courtyard_world(ic);
+
+    std::vector<LegalPoseCandidate> poses;
+    std::set<std::pair<double, double>> seen;
+    for (int s : term.ic_supply) {
+        const Vec2 pin = placer_part_pin_world(ic, ic.pins[static_cast<std::size_t>(s)]);
+        // The search must reach past the nearest side of the IC.
+        const double to_side = std::max(0.0, std::min({pin.x - ic_box.x0, ic_box.x1 - pin.x,
+                                                       pin.y - ic_box.y0, ic_box.y1 - pin.y}));
+        const double reach = std::max(term.limit_um, to_side + term.escape_um) + cap_size + options.courtyard_margin_um;
+        const int rings = static_cast<int>(std::min(64.0, std::ceil(reach / grid)));
+        const Vec2 center{snap_to_grid(pin.x, grid), snap_to_grid(pin.y, grid)};
+        for (int dy = -rings; dy <= rings; ++dy) {
+            for (int dx = -rings; dx <= rings; ++dx) {
+                const Vec2 pos{center.x + dx * grid, center.y + dy * grid};
+                if (pos.x < bounds.x0 || pos.x > bounds.x1 || pos.y < bounds.y0 || pos.y > bounds.y1) continue;
+                if (term.ic_supply.size() > 1 && !seen.insert({pos.x, pos.y}).second) continue;
+                cap.pos_um = pos;
+                for (PlacerSide side : effective_allowed_sides(cap, options)) {
+                    cap.side = side;
+                    for (int angle : effective_allowed_rotations(cap)) {
+                        cap.angle_deg = static_cast<double>(angle);
+                        if (parts_share_side(cap, ic) &&
+                            boxes_strictly_overlap(placer_part_courtyard_world(cap), ic_box)) {
+                            continue;
+                        }
+                        const DecouplingDistance d = decoupling_distance(board, term);
+                        const double cost = decoupling_cost(board, term);
+                        if (cost >= max_cost || d.supply > max_distance) continue;
+                        poses.push_back({true, pos, cap.angle_deg, side, cost, d.supply});
+                    }
+                }
+            }
+        }
+    }
+    std::sort(poses.begin(), poses.end(), [](const LegalPoseCandidate& a, const LegalPoseCandidate& b) {
+        // Round the cost, because candidate_better() has a tolerance and is not a strict order.
+        const auto key = [](const LegalPoseCandidate& c) {
+            return std::tuple(std::round(c.cost * 1e3), std::round(c.disp * 1e3), static_cast<int>(c.side),
+                              c.angle, c.pos.y, c.pos.x);
+        };
+        return key(a) < key(b);
+    });
+    for (const LegalPoseCandidate& pose : poses) {
+        cap.pos_um = pose.pos;
+        cap.angle_deg = pose.angle;
+        cap.side = pose.side;
+        if (is_part_pose_legal(board, floorplan, options, cp, ci, active_mask, index, counts)) return pose;
+    }
+    return {};
 }
 
 LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec& floorplan,
@@ -3346,6 +3544,12 @@ void withhold_movable_coordinates(PlacerBoard& board, PlacerMode mode) {
     }
 }
 
+double compute_decoupling_cost(const PlacerBoard& board, const FloorplanSpec& floorplan) {
+    double cost = 0.0;
+    for (const DecouplingTerm& term : resolve_decoupling(board, floorplan)) cost += decoupling_cost(board, term);
+    return cost;
+}
+
 double compute_weighted_hpwl(const PlacerBoard& board) {
     PlacerOptions dummy_opts;
     FloorplanSpec empty_fp;
@@ -3753,6 +3957,15 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
             }
         }
 
+        // Start a decoupling capacitor at its pin if the IC cannot move.
+        if (const DecouplingTerm* pull = cp.pull_of(ci); pull && !anchored) {
+            const auto ic_ci = static_cast<std::size_t>(cp.orig_to_canon[static_cast<std::size_t>(pull->ic)]);
+            const PlacerPart& ic = board.parts[static_cast<std::size_t>(pull->ic)];
+            if (!cp.movable[ic_ci]) {
+                init_pos = placer_part_pin_world(ic, ic.pins[static_cast<std::size_t>(pull->ic_supply.front())]);
+            }
+        }
+
         // Apply preferred side if side flip is permitted.
         if (options.allow_side_flip && part.allow_side_flip) {
             for (int bi : cp.part_blocks[static_cast<std::size_t>(ci)]) {
@@ -4088,6 +4301,16 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
             }
         }
 
+        // 4c. Pull each decoupling capacitor to its supply pin. The IC does not move.
+        for (const DecouplingTerm& term : cp.decoupling) {
+            if (term.weight <= 0.0) continue;
+            const Vec2 diff = decoupling_distance(board, term).pull;
+            const double scale = term.weight / (norm(diff) + 0.05 * cp.board_span);
+            Vec2& g = grad[static_cast<std::size_t>(cp.orig_to_canon[static_cast<std::size_t>(term.cap)])];
+            g.x += diff.x * scale;
+            g.y += diff.y * scale;
+        }
+
         // 5. Smooth pairwise courtyard-density spreading (ramping up across iterations).
         const double density_scale = options.density_weight * (0.25 + 2.75 * progress * progress);
         const double pad_inflate = 0.5 * options.courtyard_margin_um + 150.0 * (1.0 - progress);
@@ -4242,11 +4465,15 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
                     cp.canon_to_orig[static_cast<std::size_t>(ci)])];
                 const auto rots = effective_allowed_rotations(part);
                 if (rots.size() <= 1) continue;
+                const DecouplingTerm* pull = cp.pull_of(ci);
+                const auto cost = [&] {
+                    return compute_incident_hpwl(board, cp, ci) + (pull ? decoupling_cost(board, *pull) : 0.0);
+                };
                 double best_ang = part.angle_deg;
-                double best_hpwl = compute_incident_hpwl(board, cp, ci);
+                double best_hpwl = cost();
                 for (int ang : rots) {
                     part.angle_deg = static_cast<double>(ang);
-                    const double h = compute_incident_hpwl(board, cp, ci);
+                    const double h = cost();
                     if (h + 1e-6 < best_hpwl) {
                         best_hpwl = h;
                         best_ang = static_cast<double>(ang);
@@ -4283,6 +4510,7 @@ struct LegalizeDetails {
     ConnectorRules connectors;  // the rules that the poses obey
     std::vector<ResolvedChannelArray> arrays;
     std::vector<PlacerUnplacedPart> no_position;
+    bool decoupling_released = false;
 };
 
 bool legalize_pass(PlacerBoard& board, const FloorplanSpec& floorplan,
@@ -4406,6 +4634,18 @@ bool legalize_pass(PlacerBoard& board, const FloorplanSpec& floorplan,
                 .local_courtyard_um;
         return (cw.x1 - cw.x0) * (cw.y1 - cw.y0);
     };
+    // A decoupling capacitor comes directly after its IC, before other parts use the space.
+    // A capacitor that is larger than the IC keeps its own position in the order.
+    auto order_area = [&](int ci) {
+        const DecouplingTerm* pull = cp.pull_of(ci);
+        if (!pull) return part_area(ci);
+        return std::max(part_area(ci), part_area(cp.orig_to_canon[static_cast<std::size_t>(pull->ic)]));
+    };
+    auto order_group = [&](int ci) {
+        const DecouplingTerm* pull = cp.pull_of(ci);
+        return pull ? std::pair(cp.orig_to_canon[static_cast<std::size_t>(pull->ic)], pull->rule + 1)
+                    : std::pair(ci, 0);
+    };
     std::sort(movable_order.begin(), movable_order.end(), [&](int a, int b) {
         const bool fa = is_hard_fenced(a);
         const bool fb = is_hard_fenced(b);
@@ -4415,10 +4655,10 @@ bool legalize_pass(PlacerBoard& board, const FloorplanSpec& floorplan,
         const bool fixed_a = edge_a != cp.connectors.end() && !edge_a->second.report.edge.empty();
         const bool fixed_b = edge_b != cp.connectors.end() && !edge_b->second.report.edge.empty();
         if (fixed_a != fixed_b) return fixed_a;
-        const double aa = part_area(a);
-        const double ab = part_area(b);
+        const double aa = order_area(a);
+        const double ab = order_area(b);
         if (std::abs(aa - ab) > 1e-6) return aa > ab;
-        return a < b;
+        return order_group(a) < order_group(b);
     });
 
     bool exact = stage != LegalizeStage::Nearest;
@@ -4427,6 +4667,10 @@ bool legalize_pass(PlacerBoard& board, const FloorplanSpec& floorplan,
         const auto i = static_cast<std::size_t>(id);
         LegalPoseCandidate slot;
         if (stage != LegalizeStage::Repack) {
+            if (cp.pull_of(id)) {
+                slot = find_decoupling_slot(board, floorplan, options, cp, id, active_mask, &index, counts);
+                if (slot.found) return slot;
+            }
             slot = find_best_legal_slot(board, floorplan, options, cp, id, target_pos[i], target_ang[i],
                                         target_side[i], active_mask, index, counts);
         }
@@ -4613,6 +4857,27 @@ bool legalize_placement_impl(PlacerBoard& board, const FloorplanSpec& floorplan,
         if (error) *error = trial_error;
         details = std::move(trial_details);
         ok = trial_ok;
+    }
+    // The decoupling rule must not cost a part its position. Try again without the rule.
+    if (!unplaced.empty() && !floorplan.decoupling.rules.empty()) {
+        FloorplanSpec plain = floorplan;
+        plain.decoupling = {};
+        PlacerBoard trial = targets;
+        std::vector<std::string> trial_unplaced;
+        int trial_relocated = 0;
+        std::string trial_error = prior_error;
+        LegalizeDetails trial_details;
+        const bool trial_ok = legalize_placement_impl(trial, plain, options, staged_reference, &trial_unplaced,
+                                                      &trial_relocated, &trial_error, nullptr, &trial_details);
+        if (trial_unplaced.size() < unplaced.size()) {
+            board = std::move(trial);
+            unplaced = std::move(trial_unplaced);
+            relocated = trial_relocated;
+            if (error) *error = trial_error;
+            details = std::move(trial_details);
+            details.decoupling_released = true;
+            ok = trial_ok;
+        }
     }
     if (unplaced_parts) *unplaced_parts = std::move(unplaced);
     if (blockers_relocated) *blockers_relocated = relocated;
@@ -4906,6 +5171,12 @@ PlacerRefineStats refine_placement_impl(
                 }
             }
 
+            if (const DecouplingTerm* pull = cp.pull_of(ci)) {
+                const LegalPoseCandidate slot = find_decoupling_slot(
+                    board, floorplan, options, cp, ci, all_active, nullptr, nullptr, decoupling_cost(board, *pull));
+                if (slot.found) probes.push_back(slot.pos);
+            }
+
             Vec2 best_pos = orig_pos;
             double best_ang = orig_ang;
             double best_obj = cur_obj;
@@ -5123,6 +5394,59 @@ void populate_block_and_keepaway_reports(const PlacerBoard& board, const Floorpl
 
 }  // namespace
 
+DecouplingReport evaluate_decoupling(const PlacerBoard& board, const FloorplanSpec& floorplan,
+                                     const PlacerOptions& options,
+                                     const std::vector<std::string>& unplaced_parts,
+                                     const PlacerBoard* reference_board) {
+    DecouplingReport rep;
+    rep.skipped = floorplan.decoupling.skipped;
+    rep.pins_without_capacitor = floorplan.decoupling.pins_without_capacitor;
+    std::sort(rep.skipped.begin(), rep.skipped.end(),
+              [](const DecouplingSkip& a, const DecouplingSkip& b) { return a.cap_ref < b.cap_ref; });
+    const CanonicalProblem cp = build_canonical_problem(board, floorplan, options, reference_board);
+    PlacerBoard work = board;
+    const auto unplaced = [&](const std::string& ref) {
+        return std::find(unplaced_parts.begin(), unplaced_parts.end(), ref) != unplaced_parts.end();
+    };
+    for (const DecouplingTerm& term : cp.decoupling) {
+        DecouplingPlacement row;
+        row.rule = floorplan.decoupling.rules[static_cast<std::size_t>(term.rule)];
+        const DecouplingDistance d = decoupling_distance(board, term);
+        row.distance_um = d.supply;
+        if (std::isfinite(d.ground)) row.ground_distance_um = d.ground;
+        const int ci = cp.orig_to_canon[static_cast<std::size_t>(term.cap)];
+        const auto placed = [&] { return !unplaced(row.rule.cap_ref) && !unplaced(row.rule.ic_ref); };
+        row.met = placed() && d.supply <= term.limit_um + kCoordEps;
+        if (row.met) {
+        } else if (!placed()) {
+            row.reason = (unplaced(row.rule.cap_ref) ? row.rule.cap_ref : row.rule.ic_ref) + " has no legal position";
+        } else if (!cp.pull_of(ci)) {
+            row.reason = "the capacitor is fixed";
+        } else {
+            // Search for a position inside the limit. First use all the parts, then only
+            // the fixed parts and the IC.
+            std::vector<std::uint8_t> active(board.parts.size(), std::uint8_t{1});
+            const auto free_slot = [&] {
+                return find_decoupling_slot(work, floorplan, options, cp, ci, active, nullptr, nullptr,
+                                            std::numeric_limits<double>::infinity(), term.limit_um).found;
+            };
+            if (free_slot()) {
+                row.reason = "each free position inside the limit has a higher placement cost";
+            } else {
+                for (std::size_t j = 0; j < active.size(); ++j) active[j] = static_cast<std::uint8_t>(!cp.movable[j]);
+                active[static_cast<std::size_t>(cp.orig_to_canon[static_cast<std::size_t>(term.ic)])] = std::uint8_t{1};
+                row.reason = free_slot() ? "other movable parts use the space inside the limit"
+                                         : "no legal position is inside the limit";
+            }
+        }
+        rep.capacitors.push_back(std::move(row));
+    }
+    std::sort(rep.capacitors.begin(), rep.capacitors.end(), [](const DecouplingPlacement& a, const DecouplingPlacement& b) {
+        return a.rule.cap_ref < b.rule.cap_ref;
+    });
+    return rep;
+}
+
 PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorplan,
                          const PlacerOptions& options) {
     PlacerResult res;
@@ -5167,6 +5491,9 @@ PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorpla
         res.report.final_objective = res.report.initial_objective;
         res.report.legality = verify_placement_legality(res.board, floorplan, options, &board);
         populate_block_and_keepaway_reports(res.board, floorplan, cp, res.report);
+        if (floorplan.decoupling.enabled) {
+            res.report.decoupling = evaluate_decoupling(res.board, floorplan, options, {}, &board);
+        }
         res.report.placed_parts = movable_cnt;
         res.report.ok = (options.mode == PlacerMode::Off) ? true : res.report.legality.ok;
         res.ok = res.report.ok;
@@ -5241,6 +5568,10 @@ PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorpla
 
     res.report.legality = verify_placement_legality(res.board, floorplan, options, &board);
     populate_block_and_keepaway_reports(res.board, floorplan, cp, res.report);
+    if (floorplan.decoupling.enabled) {
+        res.report.decoupling = evaluate_decoupling(res.board, floorplan, options, unplaced, &board);
+        res.report.decoupling->released = details.decoupling_released;
+    }
 
     res.report.ok = all_legalized && res.report.legality.ok;
     if (!all_legalized && res.report.error.empty()) {
@@ -5347,6 +5678,43 @@ std::string connector_placements_json(const std::vector<ConnectorPlacement>& dec
     return os.str();
 }
 
+std::string DecouplingReport::to_json() const {
+    std::ostringstream os;
+    os.imbue(std::locale::classic());
+    const auto pin_json = [&](const std::string& ic, const std::string& pin, const std::string& net) {
+        os << "\"ic\":" << json_escape(ic) << ",\"pin\":" << json_escape(pin) << ",\"net\":" << json_escape(net);
+    };
+    os << "{\"released\":" << (released ? "true" : "false") << ",\"capacitors\":[";
+    for (std::size_t i = 0; i < capacitors.size(); ++i) {
+        const DecouplingPlacement& c = capacitors[i];
+        os << (i ? "," : "") << "{\"ref\":" << json_escape(c.rule.cap_ref) << ",";
+        pin_json(c.rule.ic_ref, c.rule.pin, c.rule.supply_net);
+        os << ",\"group\":\"" << (c.rule.bulk ? "bulk" : "small") << "\",\"source\":" << json_escape(c.rule.source)
+           << ",\"rank\":" << c.rule.rank << ",\"distance_mm\":";
+        write_json_double(os, c.distance_um / 1000.0);
+        os << ",\"ground_distance_mm\":";
+        if (c.ground_distance_um) write_json_double(os, *c.ground_distance_um / 1000.0);
+        else os << "null";
+        os << ",\"limit_mm\":";
+        write_json_double(os, c.rule.limit_um / 1000.0);
+        os << ",\"met\":" << (c.met ? "true" : "false") << ",\"reason\":" << json_escape(c.reason) << "}";
+    }
+    os << "],\"skipped\":[";
+    for (std::size_t i = 0; i < skipped.size(); ++i) {
+        os << (i ? "," : "") << "{\"ref\":" << json_escape(skipped[i].cap_ref)
+           << ",\"reason\":" << json_escape(skipped[i].reason) << "}";
+    }
+    os << "],\"pins_without_capacitor\":[";
+    for (std::size_t i = 0; i < pins_without_capacitor.size(); ++i) {
+        const DecouplingPin& p = pins_without_capacitor[i];
+        os << (i ? "," : "") << "{";
+        pin_json(p.ic_ref, p.pin, p.net);
+        os << "}";
+    }
+    os << "]}";
+    return os.str();
+}
+
 std::string PlacerReport::to_json() const {
     std::ostringstream os;
     os.imbue(std::locale::classic());
@@ -5360,6 +5728,7 @@ std::string PlacerReport::to_json() const {
     os << "  \"movable_parts\": " << movable_parts << ",\n";
     os << "  \"placed_parts\": " << placed_parts << ",\n";
     os << "  \"connectors\": " << connector_placements_json(connectors) << ",\n";
+    if (decoupling) os << "  \"decoupling\": " << decoupling->to_json() << ",\n";
     os << "  \"unplaced_parts\": [";
     for (std::size_t i = 0; i < unplaced_parts.size(); ++i) {
         if (i > 0) os << ", ";

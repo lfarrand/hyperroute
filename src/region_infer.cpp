@@ -3,6 +3,7 @@
 #include "kr/region_infer.hpp"
 #include "kr/copperhead_parity.hpp"
 #include "kr/operating_power.hpp"
+#include "kr/teardrops.hpp"
 
 #include <algorithm>
 #include <array>
@@ -795,6 +796,10 @@ bool is_fuse_or_protection(const InferPart& part) {
     if (pre == "F" || pre == "PTC" || pre == "RV" || pre == "MOV") return true;
     const std::string text = to_upper_ascii(part.value + " " + part.footprint_lib_id);
     return contains_sv(text, "FUSE") || contains_sv(text, "POLYFUSE") || contains_sv(text, "PTC");
+}
+
+bool has_fine_pitch(const InferPart& part) {
+    return part.min_pad_pitch_um > 0.0 && part.min_pad_pitch_um <= 650.0;
 }
 
 bool is_bulk_capacitor(const InferPart& part) {
@@ -2121,6 +2126,12 @@ InferNetClassification classify_infer_net(const InferBoard& board, std::size_t n
 // Full functional-region discovery and placement rule synthesis
 // ---------------------------------------------------------------------------
 
+DecouplingStrength decoupling_strength(bool bulk, bool fine_ic) {
+    if (bulk) return {4.5, 6.0};
+    if (fine_ic) return {5.0, 3.0};
+    return {4.0, 5.0};
+}
+
 RegionInferReport discover_functional_regions(const InferBoard& board,
                                               const RegionInferOptions& options) {
     RegionInferReport report;
@@ -3206,6 +3217,50 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
         rules.net_weights.push_back(std::move(nw));
     }
 
+    // The capacitors and the supply pins for the placement rule (item 328). The canonical
+    // part order makes the result independent of the input order.
+    const auto collect_decoupling_facts = [&] {
+        for (std::size_t cp = 0; cp < n_parts; ++cp) {
+            const InferPart& part = board.parts[canon_to_orig_part[cp]];
+            if (is_decoupling_cap[cp]) {
+                DecouplingCapacitorFact cap;
+                cap.ref = part.refdes;
+                cap.supply_net = canon_nets[part_power_nets[cp].front()].cls.net_name;
+                cap.ground_net = canon_nets[part_ground_nets[cp].front()].cls.net_name;
+                cap.value_uf = parse_capacitance_uf(part.value);
+                cap.bulk = is_bulk_capacitor(part);
+                cap.fitted = !part.is_dnp;
+                for (const RegionDecouplingRule& rule : rules.decoupling_rules) {
+                    if (rule.cap_ref == cap.ref && rule.rail_name == cap.supply_net) {
+                        cap.target_ic_ref = rule.target_ic_ref;
+                        break;
+                    }
+                }
+                report.decoupling_facts.capacitors.push_back(std::move(cap));
+            }
+            if (part.is_dnp || !is_active_ic_reference(part.refdes) ||
+                part.pad_count < DecouplingAuditOptions{}.min_ic_pins) {
+                continue;
+            }
+            for (std::size_t cni : part_power_nets[cp]) {
+                const std::string& net = canon_nets[cni].cls.net_name;
+                // Some parts have an input that the board ties to the rail. Use the pin type if
+                // the board file has it.
+                std::set<std::string> typed, all;
+                for (const InferPinIncidence& pin : part.pins) {
+                    if (pin.net_name != net || pin.pad_number.empty()) continue;
+                    all.insert(pin.pad_number);
+                    if (pin.pin_type.starts_with("power_")) typed.insert(pin.pad_number);
+                }
+                for (const std::string& pin : typed.empty() ? all : typed) {
+                    report.decoupling_facts.supply_pins.push_back(
+                        {part.refdes, pin, net, has_fine_pitch(part) || part.pad_count >= 32,
+                         has_fine_pitch(part)});
+                }
+            }
+        }
+    };
+
     // 6c. Decoupling-capacitor-to-IC attraction rules.
     std::sort(decoupling_attachments.begin(), decoupling_attachments.end(),
               [&](const DecouplingAttachment& a, const DecouplingAttachment& b) {
@@ -3222,12 +3277,14 @@ RegionInferReport discover_functional_regions(const InferBoard& board,
         dr.cap_ref = cap.refdes;
         dr.target_ic_ref = ic.refdes;
         dr.rail_name = da.rail_name;
-        const bool bulk = is_bulk_capacitor(cap);
-        const bool fine_ic = (ic.min_pad_pitch_um > 0.0 && ic.min_pad_pitch_um <= 650.0) || ic.pad_count >= 32;
-        dr.attraction_weight = bulk ? 4.5 : (fine_ic ? 5.0 : 4.0);
-        dr.max_distance_mm = bulk ? 6.0 : (fine_ic ? 3.0 : 5.0);
+        const DecouplingStrength pull =
+            decoupling_strength(is_bulk_capacitor(cap), has_fine_pitch(ic) || ic.pad_count >= 32);
+        dr.attraction_weight = pull.weight;
+        dr.max_distance_mm = pull.max_distance_mm;
         rules.decoupling_rules.push_back(std::move(dr));
     }
+
+    collect_decoupling_facts();
 
     // 6d. Inter-region keep_away rules (explicit floorplan hints first, then automatic noisy vs sensitive isolation).
     std::map<std::pair<std::string, std::string>, RegionKeepAwayRule> keep_away_map;
