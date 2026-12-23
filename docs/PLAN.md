@@ -45,6 +45,9 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**23 December 2026, Phase AU, on top of Phase AT.**
+Work on Lee's first private board (item 5) adds items 353 to 370 in waves 35 and 36.
+
 **23 December 2026, Phase AT, on top of Phase AS.**
 A review of [nine design documents, four web pages and ten designer comments](research/pcb-design-advice-2026-12-23/NOTES.md) adds items 329 to 351 in waves 33 and 34.
 Item 352 corrects a placement defect that the review found.
@@ -513,6 +516,13 @@ Numeric targets are proposals for Lee to adjust. Where a line says "hypothesis",
 measured: measure before building on it.
 
 ## 1. Reassessment
+
+### 2026-12-23. Large boards from the native file (Phase AU, items 353 to 370)
+
+HyperRoute was difficult to use on Lee's first private board (item 5) with all its project rules.
+The native board path stopped on valid input, closed pads that were free and slowed the search.
+A plan could not route pairs, plane connections and the other nets in one job.
+Items 17, 81, 82, 95, 149, 235, 237, 294, 312, 325, 326 and 351 already cover a part of this work. The new items cover the rest.
 
 ### 2026-12-23. Advice of design guides and designers (Phase AT, items 329 to 352)
 
@@ -1999,6 +2009,24 @@ item's work can be done on a cloud machine.
 | 350 | Try a crossing term and a pin-side term in the placement refiner | CI, PC | placer, bus_guidance, placement_eval, tests | 300, 349 | open |
 | 351 | List the KiCad custom rules that a native job did not apply | CI | rule_coverage, cross_format, dru_rules, place_route_loop, audit_report, tests | 187 | open |
 | 352 | Place a board where parts share a reference or have none | CI | placer, place_route_loop, placement_io, CLI, tests | 42, 46 | open |
+| 353 | Read pads without copper, `A.Net` conditions and the KiCad drill minimum correctly | CI | dru_rules, kicad_pcb, tests | 56, 67 | open |
+| 354 | Find and remove the search cost of the native rule queries | CI, PC | dru_rules, obstacles, bench sweeps, tests | 353 | open |
+| 355 | Read a filled board with more than four million records | CI | kicad_pcb, tests, fuzz | 56 | open |
+| 356 | Do not use the fill of a zone as a fixed obstacle for pairs | CI, PC | diff_pair_router, tests | 57 | open |
+| 357 | Keep each good pair and name each violation of a pair stage | CI | native_plan, routing_plan, tests | 174 | open |
+| 358 | Apply one hole distance for one net and a different distance for two nets in the search | CI, PC | dru_rules, router_grid, router_negotiate, router_search, obstacles, tests | 353 | open |
+| 359 | Protect an area of a layer from other nets | CI | board, dsn_reader, dru_rules, CLI, tests | 67 | open |
+| 360 | Include each phase in `--time-limit-s` | CI | router, router_negotiate, router_escape, CLI, tests | 86 | open |
+| 361 | Do not leave dangling tracks from escape lanes | CI, PC | router_escape, escape_lanes, router_cleanup, tests | 55 | open |
+| 362 | Give the commit of the build in `--version` and in the report | CI | CMake, CLI, tools/check_version.py, tests |  | open |
+| 363 | Complete a pair that has more than two pads on each net | CI, PC | diff_pair_router, routing_plan, native_plan, USER_GUIDE, tests | 356, 357 | open |
+| 364 | Permit native stages with skipped nets and existing copper | CI, PC | native_plan, routing_plan, CLI, tests | 356, 357, 363 | open |
+| 365 | Refill the zones and check them in a routing plan | CI, PC | routing_plan, native_plan, tools/kicad_roundtrip.py, tests | 364 | open |
+| 366 | Tune the length from the driver to each receiver | CI, PC | length_match, routing_plan, tests | 69, 141, 312 | open |
+| 367 | Use return vias and solid reference planes in the search | CI, PC | router_search, router_negotiate, router_repair, diff_pair_router, tests | 140, 341 | open |
+| 368 | Obey the trunk width, breakout length and leg limits of a pair | CI, PC | diff_pair_router, routing_plan, tests | 363 | open |
+| 369 | Write checkpoints for a native plan | CI | cli, native_plan, routing_plan, tests | 86, 364 | open |
+| 370 | Route from the board file without a DSN | CI, PC | kicad_pcb, board_input, CLI, tests | 353, 364 | open |
 
 
 ### Order of work
@@ -2053,6 +2081,8 @@ than a wave has items, take them in the order the wave lists them.
 | 32 | Phase AS, decoupling capacitors at the supply pin | 328 | |
 | 33 | Phase AT, checks and placement rules from design advice | 329, 330, 332, 334, 335, 337, 338, 340, 341, 342, 344, 346, 349, 351, 352 | |
 | 34 | Phase AT, items that need the first group | 331, 333, 336, 339, 343, 345, 347, 348, 350 | |
+| 35 | Phase AU, native input and search on large boards | 353, 354, 355, 356, 357, 358, 359, 360, 361, 362 | |
+| 36 | Phase AU, items that need the first group | 363, 364, 365, 366, 367, 368, 369, 370 | |
 | beside | item 7, in a session of its own | 7 | The plugin is merged and checked against a PCB editor with no screen. The check in KiCad's window on the PC remains (move a part and "Re-route selected parts": under 10 s, one undo). The steps are in the item's section. |
 
 
@@ -2449,6 +2479,46 @@ than a wave has items, take them in the order the wave lists them.
     - **348** Use KiCad placement rule areas as block regions (follows 346).
     <!-- 350 -->
     - **350** Try a crossing term and a pin-side term in the placement refiner (follows 300, 349).
+
+35. **Wave 35.** Phase AU, native input and search on large boards.
+    <!-- 353 -->
+    - **353** Read pads without copper, `A.Net` conditions and the KiCad drill minimum correctly.
+    <!-- 354 -->
+    - **354** Find and remove the search cost of the native rule queries (follows 353).
+    <!-- 355 -->
+    - **355** Read a filled board with more than four million records.
+    <!-- 356 -->
+    - **356** Do not use the fill of a zone as a fixed obstacle for pairs.
+    <!-- 357 -->
+    - **357** Keep each good pair and name each violation of a pair stage.
+    <!-- 358 -->
+    - **358** Apply one hole distance for one net and a different distance for two nets in the search (follows 353).
+    <!-- 359 -->
+    - **359** Protect an area of a layer from other nets.
+    <!-- 360 -->
+    - **360** Include each phase in `--time-limit-s`.
+    <!-- 361 -->
+    - **361** Do not leave dangling tracks from escape lanes.
+    <!-- 362 -->
+    - **362** Give the commit of the build in `--version` and in the report.
+
+36. **Wave 36.** Phase AU, items that need the first group.
+    <!-- 363 -->
+    - **363** Complete a pair that has more than two pads on each net (follows 356, 357).
+    <!-- 364 -->
+    - **364** Permit native stages with skipped nets and existing copper (follows 356, 357, 363).
+    <!-- 365 -->
+    - **365** Refill the zones and check them in a routing plan (follows 364).
+    <!-- 366 -->
+    - **366** Tune the length from the driver to each receiver (follows 312).
+    <!-- 367 -->
+    - **367** Use return vias and solid reference planes in the search (follows 341).
+    <!-- 368 -->
+    - **368** Obey the trunk width, breakout length and leg limits of a pair (follows 363).
+    <!-- 369 -->
+    - **369** Write checkpoints for a native plan (follows 364).
+    <!-- 370 -->
+    - **370** Route from the board file without a DSN (follows 353, 364).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
@@ -2848,6 +2918,45 @@ flowchart LR
     %% 351
     i351["351 List the KiCad custom rules that a native job did not apply"]
   end
+  %% Lane: native large boards
+  subgraph native_large_boards ["Lane: native large boards"]
+    %% 353
+    i353["353 Read pads without copper, A.Net conditions and the KiCad drill minimum correctly"]
+    %% 354
+    i354["354 Find and remove the search cost of the native rule queries"]
+    %% 355
+    i355["355 Read a filled board with more than four million records"]
+    %% 356
+    i356["356 Do not use the fill of a zone as a fixed obstacle for pairs"]
+    %% 357
+    i357["357 Keep each good pair and name each violation of a pair stage"]
+    %% 358
+    i358["358 Apply one hole distance for one net and a different distance for two nets in the search"]
+    %% 359
+    i359["359 Protect an area of a layer from other nets"]
+    %% 360
+    i360["360 Include each phase in --time-limit-s"]
+    %% 361
+    i361["361 Do not leave dangling tracks from escape lanes"]
+    %% 362
+    i362["362 Give the commit of the build in --version and in the report"]
+    %% 363
+    i363["363 Complete a pair that has more than two pads on each net"]
+    %% 364
+    i364["364 Permit native stages with skipped nets and existing copper"]
+    %% 365
+    i365["365 Refill the zones and check them in a routing plan"]
+    %% 366
+    i366["366 Tune the length from the driver to each receiver"]
+    %% 367
+    i367["367 Use return vias and solid reference planes in the search"]
+    %% 368
+    i368["368 Obey the trunk width, breakout length and leg limits of a pair"]
+    %% 369
+    i369["369 Write checkpoints for a native plan"]
+    %% 370
+    i370["370 Route from the board file without a DSN"]
+  end
   %% Boards, editor, power, release and demos
   subgraph later ["Boards, editor, power, release and demos"]
     %% 17
@@ -3070,6 +3179,34 @@ flowchart LR
   i300 --> i350
   %% 350 follows 349
   i349 --> i350
+  %% 354 follows 353
+  i353 --> i354
+  %% 358 follows 353
+  i353 --> i358
+  %% 363 follows 356
+  i356 --> i363
+  %% 363 follows 357
+  i357 --> i363
+  %% 364 follows 356
+  i356 --> i364
+  %% 364 follows 357
+  i357 --> i364
+  %% 364 follows 363
+  i363 --> i364
+  %% 365 follows 364
+  i364 --> i365
+  %% 366 follows 312
+  i312 --> i366
+  %% 367 follows 341
+  i341 --> i367
+  %% 368 follows 363
+  i363 --> i368
+  %% 369 follows 364
+  i364 --> i369
+  %% 370 follows 353
+  i353 --> i370
+  %% 370 follows 364
+  i364 --> i370
 ```
 
 <!-- plan_graph: end graph -->
@@ -3393,6 +3530,7 @@ item 27.
 | speed and scale | `src/dru_rules.cpp`, `src/router_search.cpp`, `src/router_negotiate.cpp`, `src/exact_copper_simd.cpp`, `tools/bench.py`, `tools/determinism.py`, `kicad_plugin/hyperroute_ipc/`, `bench/history/`, `bench/corpus/large/` | **290**, **291**, **292**, **293**, **294**, **295**, **296**, **297**, **298** | Measure and remove the costs that the large boards and the native board path show. |
 | placement and physics | `src/placer.cpp`, `src/region_infer.cpp`, `src/thermal_airflow.cpp`, `src/thermal_dc.cpp`, `src/thermal_validation.cpp`, `src/dc_cases.cpp`, `src/commutation_loop.cpp`, `src/board_audit.cpp`, `tools/region_agreement.py`, `bench/region_labels/`, `bench/sweeps/` | **300**, **301**, **302**, **303**, **304**, **305**, **306**, **307**, **308**, **324**, **325**, **328**, **332**, **335**, **336**, **337**, **343**, **345**, **346**, **347**, **348**, **349**, **350**, **352** | Correct the model errors that the validation items recorded and left open. |
 | inputs and verification | `tools/fab_output_check.py`, `src/altium_reader.cpp`, `src/allegro_reader.cpp`, `src/gerber_reader.cpp`, `src/cross_format.cpp`, `src/length_match.cpp`, `src/verify.cpp`, `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `tools/determinism.py`, `tools/kicad_roundtrip.py`, `tools/kicad_noswig.py`, `fuzz/`, `.github/workflows/ci.yml`, `.github/workflows/release.yml` | **309**, **310**, **311**, **312**, **313**, **314**, **315**, **316**, **317**, **318**, **326**, **327**, **329**, **330**, **331**, **333**, **334**, **338**, **339**, **340**, **341**, **342**, **344**, **351** | Check the readers and the results with independent tools and on one more platform. |
+| native large boards | `src/kicad_pcb.cpp`, `src/dru_rules.cpp`, `src/diff_pair_router.cpp`, `src/native_plan.cpp`, `src/routing_plan.cpp`, `src/length_match.cpp`, `src/router_negotiate.cpp`, `src/router_escape.cpp`, `src/cli.cpp` | **353**, **354**, **355**, **356**, **357**, **358**, **359**, **360**, **361**, **362**, **363**, **364**, **365**, **366**, **367**, **368**, **369**, **370** | Route a large board from its native file, with all its rules, in one job. |
 
 
 A lane's items are the numbers in bold. An item that is done can stay in its lane.
@@ -16469,6 +16607,286 @@ The order of the parts in the file must not change the result, at one thread and
 
 **Done when.** No board stops for this reason in either mode. Each moved part keeps its nets, pads and UUID after a KiCad 10.0.9 load.
 KiCad reports no new violation because of a part that was moved in place of its duplicate. Boards with unique references are byte-identical to `main`.
+
+### Phase AU (2026-12-23). Large boards from the native file (items 353 to 370)
+
+The causes come from work on Lee's first private board. The board, its names and its reports stay outside this repository (decision 1).
+Each test uses a synthetic board. Decide the priority of items 81, 82, 95 and 149 for this board after item 354, with a run that has no short time limit.
+No item changes a default route before its own test supports the change.
+
+### 353. Read pads without copper, `A.Net` conditions and the KiCad drill minimum correctly
+
+**Status:** open
+
+**Why.** Three input errors stop or limit a job that reads the native board.
+- The custom rule engine adds each pad without a net as an obstacle. It does not check if the pad has copper. A paste aperture then closes the pad below it, and the router reports "no legal grid terminal".
+- KiCad 10.0.9 accepts the condition `A.Net != B.Net`. The parser knows only `A.NetName`, and the job stops with exit code 1.
+- The project reader reads only `min_via_drill`. KiCad writes `min_through_hole_diameter`. The pair router then uses its default of 0.3 mm.
+
+**Do.**
+- Do not add a pad that has no copper and no hole. Keep a pad that has only a hole.
+- Accept `A.Net` compared with `B.Net`, with the result of the net names. In KiCad, `A.Net` is a number and never equals a name, so report each other use as an error.
+- Read the KiCad key. Keep the old key for a project that does not have the KiCad key.
+- List each other attribute that KiCad 10.0.9 accepts and the parser refuses. Add an attribute only if its result is exact.
+
+**Tests.** Paste and mask apertures, copper on one layer, a hole without copper, both `A.Net` operators, each refused use, both project keys in each order, and the drill of a pair via. One command-line job for each input.
+
+**Done when.** The three synthetic boards route 1/1 in KiCad 10.0.9. Default sessions are byte-identical to `main`.
+
+### 354. Find and remove the search cost of the native rule queries
+
+**Status:** open
+
+**Why.** On a large board, a job with `--pcb-in` does far fewer expansions in the same time than a job without it. This was a screen on a PC in use, not a benchmark.
+`check_netless_pad_and_hole_clearance()` in `src/dru_rules.cpp` examines each obstacle for each query. It resolves two rule clearances before the box test. This is a probable cause, not a proved one.
+Width rules for each net also increase the time to build the static map.
+
+**Do.**
+- Make a profile first. Count the obstacles that each query examines and the rule evaluations that each query makes.
+- Correct the measured cause, for example with a spatial index or with a box test that uses a safe maximum clearance.
+- Keep each result, each report label and each session byte-identical.
+
+**Tests.** Compare the new query with the linear query on random and hostile inputs, with a custom rule wider than each default. Count the rule evaluations in a test.
+
+**Done when.** The counts show the cost before and after the change, and all sessions are byte-identical. A run under the PC timing protocol shows the cost of `--pcb-in` before and after the change.
+
+**Kill criterion.** If the profile shows a different cause that needs a new design, record the profile and make an item for that cause.
+
+### 355. Read a filled board with more than four million records
+
+**Status:** open
+
+**Why.** The native reader stops at 4,000,000 records (`src/kicad_pcb.cpp`). A large board with filled zones can have more.
+
+**Do.**
+- Set the record limit from the size of the file. Keep an absolute limit and the depth limit against hostile input.
+- Name the limit and the measured size in the error.
+
+**Tests.** A synthetic board above the old limit, a file of only opening brackets, and the fuzz corpus. Record the peak memory for each megabyte.
+
+**Done when.** A filled synthetic board above the old limit loads with a stated peak memory, and hostile input still stops at a limit.
+
+### 356. Do not use the fill of a zone as a fixed obstacle for pairs
+
+**Status:** open
+
+**Why.** `src/diff_pair_router.cpp` rejects a pair track on the fill of a zone of a different net. KiCad moves that fill after the route.
+A pair on a board with filled ground zones on the outer layers thus finds no route.
+
+**Do.**
+- Ignore the fill of a zone that KiCad can refill. Keep a zone without a refill, a keepout and all other copper as obstacles.
+- Keep the fills for the check of the reference plane.
+
+**Tests.** A pair across a ground fill, a pair near a keepout, and a refill in KiCad 10.0.9 with zero new violations.
+
+**Done when.** The pair routes across the fill, and the refilled board has zero new DRC violations. The existing pair fixtures do not change.
+
+### 357. Keep each good pair and name each violation of a pair stage
+
+**Status:** open
+
+**Why.** `src/native_plan.cpp` stops the pair stage if one pair fails, and all pairs are lost. When the check removes a stage, the report does not name the violations.
+
+**Do.**
+- Keep each pair that passes its own check. Report each pair that failed with its reason.
+- For each violation, report its type, both nets, the layer and the position.
+- Give the stage a result that shows a partial success. Keep the fields of `--plan-report` that exist.
+
+**Tests.** Three pairs of which one cannot route, two good pairs that conflict, and the same result for each order of the pairs and each thread count.
+
+**Done when.** One failed pair does not remove a good pair, and the report names each violation.
+
+### 358. Apply one hole distance for one net and a different distance for two nets in the search
+
+**Status:** open
+
+**Why.** A custom rule can set a larger hole distance for different nets than for one net. `--hole-to-hole-um` has one value for both.
+The search uses that value, and the final check then removes nets for the distance between via holes. Item 5 recorded such removals in each run.
+
+**Do.**
+- Read both values from the custom rules when the board file is available. Add an option for a job without it.
+- Use the correct value in each place that the search tests a via against a via or a hole.
+- Without a rule for different nets, keep each session byte-identical.
+
+**Tests.** Two vias of one net and of two nets at a distance between the two values. The search, the verifier and KiCad 10.0.9 agree.
+
+**Done when.** The verifier removes no net for a hole distance that the rules gave to the search. The 29 boards have byte-identical default sessions and zero new DRC violations.
+
+### 359. Protect an area of a layer from other nets
+
+**Status:** open
+
+**Why.** A supply island can need free space around it on one layer. `--net-layers` can only close the full layer.
+`Keepout` in `include/kr/board.hpp` has an `allowed_net` field, but the user cannot set it for an area.
+
+**Do.**
+- Find if a KiCad rule area or a custom rule can set the field exactly. If not, add an option that names the zone and the net.
+- Keep tracks, vias and generated pours of other nets out of the area.
+
+**Tests.** A net that crosses the area, the permitted net in the area, and an unknown zone name.
+
+**Done when.** No other net enters the area on that layer, and other layers do not change.
+
+### 360. Include each phase in `--time-limit-s`
+
+**Status:** open
+
+**Why.** The time limit starts in `negotiate()`. The static map, escape planning and other earlier phases do not count. A job can run much longer than its limit.
+
+**Do.**
+- Start the clock at the start of the job. Give the remaining time to each phase.
+- Write the time of each phase and the phase that reached the limit in the report.
+- Always write the best legal result, with the exit codes of today.
+
+**Tests.** A limit that ends in each phase. A job without a limit stays byte-identical.
+
+**Done when.** A job stops within a stated margin of its limit in each phase and writes a legal result.
+
+### 361. Do not leave dangling tracks from escape lanes
+
+**Status:** open
+
+**Why.** On a large board, escape lanes left tracks that do not connect to other copper. KiCad reports them as dangling.
+
+**Do.** Find the lanes that the final route does not use. Remove them, or do not make them. Do not remove a lane that connects a pad.
+
+**Tests.** A lane whose net did not route, a lane that the route joins in its middle, and a lane of kept copper.
+
+**Done when.** A job with escape lanes has zero new dangling tracks in KiCad 10.0.9 and does not lose a connection. Default sessions do not change.
+
+### 362. Give the commit of the build in `--version` and in the report
+
+**Status:** open
+
+**Why.** `--version` gives only the release version. A result cannot name the build that made it.
+
+**Do.**
+- Add the commit to the build, and a mark if the source had local changes. Write "unknown" for a source archive without Git data.
+- Keep the first line of `--version` as it is. Add the commit on a second line and in the JSON report.
+- Do not break the reproducible release build of item 316.
+
+**Tests.** A build in a clone, a build with a local change and a build without Git data.
+
+**Done when.** The program and the report give the commit of the build.
+
+### 363. Complete a pair that has more than two pads on each net
+
+**Status:** open
+
+**Why.** A pair can have a connector with two rows or a protection part between its ends. A plan cannot name the endpoints of such a pair.
+The board property `hyperroute.diff_pair.NAME` can, but the user guide does not describe it. The stage also fails if a pad of a pair net stays open.
+
+**Do.**
+- Add the endpoints and the pads between them to the plan format. Describe the board property in the user guide.
+- Route the pair through the named pads in order. Connect the other pads of the pair nets.
+- Report the rule or the obstacle that stopped the search.
+
+**Tests.** A pair with a protection part, a connector with two rows, a wrong pad name and a blocked corridor.
+
+**Done when.** Each synthetic pair connects all its pads with zero new DRC violations, and each failure names its cause.
+
+### 364. Permit native stages with skipped nets and existing copper
+
+**Status:** open
+
+**Why.** A native plan refuses `--skip-net` and refuses tracks and vias in the input. A large board needs pairs, plane connections and other nets in one job.
+
+**Do.**
+- Accept existing tracks, arcs and vias as fixed copper. Do not change them unless the plan names them.
+- Accept skipped nets, and count them as skipped.
+- Connect a plane net with vias to its plane. Do not put its tracks on a plane layer.
+
+**Tests.** Kept copper stays byte-identical. A skipped net stays open and does not fail the stage. A plane net connects through vias only.
+
+**Done when.** One job routes the pairs, the plane connections and the other nets of a synthetic board with kept copper and zero new DRC violations.
+
+### 365. Refill the zones and check them in a routing plan
+
+**Status:** open
+
+**Why.** The `verify` stage refuses `refill_zones=true` unless a program registers a handler (`src/routing_plan.cpp`). No handler exists.
+
+**Do.**
+- Add a handler that refills and checks the board with KiCad 10.0.9. Name the KiCad version in the report.
+- Use the refilled copper for the connection count. Items 17 and 237 connect the pour nets, and item 325 checks old fills.
+- Start a bounded repair after a failed check. Keep the last board that passed.
+
+**Tests.** A track that divides a ground pour, a missing KiCad program, a different KiCad version and a repair that fails.
+
+**Done when.** A plan with `refill_zones=true` gives the same open count as a separate KiCad check, and a failed check starts the repair.
+
+### 366. Tune the length from the driver to each receiver
+
+**Status:** open
+
+**Why.** The length matcher adds all copper of a net. For a net with branches, this is not the length to one receiver.
+Item 141 checks an order and a delay for each pin pair, but it does not tune.
+
+**Do.**
+- Measure the path from the driver to each receiver. Include series parts with two pads, as the matcher does today.
+- Accept a maximum difference in mm for a group. Tune the branch that is too short, and do not change the other branches.
+- Use the delay model of item 312 when the limit is a time.
+
+**Tests.** A net with two and with three branches, a series resistor, a shared trunk and a group that cannot reach its limit.
+
+**Done when.** Each receiver of the synthetic groups is in its limit, and an independent walk of the copper gives the same lengths.
+
+### 367. Use return vias and solid reference planes in the search
+
+**Status:** open
+
+**Why.** The audit reports a layer change without a return via and a signal over a gap in its plane. The router does not use these results.
+
+**Do.**
+- Add an opt-in cost for a layer change without a near return via and for a track over a plane gap.
+- Add a repair that puts a return via at a legal position near a signal via.
+- Report each finding that stays, with its cause.
+
+**Tests.** A free position for a return via, no free position, and a detour around a plane gap.
+
+**Done when.** The option removes findings on the boards that have them, loses no connection and adds zero DRC violations. Default sessions do not change.
+
+### 368. Obey the trunk width, breakout length and leg limits of a pair
+
+**Status:** open
+
+**Why.** The width of a pair sets its impedance. Near its pads, a pair must often be narrower.
+A plan cannot limit where the narrow part is permitted.
+
+**Do.**
+- Accept the width and gap of the trunk, the maximum distance of a breakout from a pad or a via, and the layers that permit a narrow leg.
+- Accept a maximum share of narrow legs in the trunk length. Keep the legs short.
+- Report the length for each width and layer.
+
+**Tests.** A breakout at its limit, a leg on a layer that does not permit it and a leg that is too long.
+
+**Done when.** Each routed pair obeys its limits, or the report names the limit that stopped it.
+
+### 369. Write checkpoints for a native plan
+
+**Status:** open
+
+**Why.** `src/cli.cpp` refuses checkpoints for a native plan. A long job that stops loses all its work.
+
+**Do.** Write the native board and the state of the plan after each completed stage. Resume from them after a check that the inputs and the options are the same.
+
+**Tests.** A stop after each stage, a changed input, and a resumed job that gives the bytes of a job without a stop.
+
+**Done when.** A resumed native plan gives the same board as a job that did not stop.
+
+### 370. Route from the board file without a DSN
+
+**Status:** open
+
+**Why.** `--pcb-in` also needs a DSN of the same board. The second file adds a conversion that rounds positions and does not carry some rules.
+
+**Do.**
+- Make the router model from the native board: outline, pads, padstacks, net classes, zones and kept copper.
+- Compare the model with the DSN model on the 29 boards, and explain each difference.
+
+**Tests.** The 29 boards, a board without an outline and a board with custom pads.
+
+**Done when.** A job with only `--pcb-in` gives the routed count of the DSN job on the 29 boards, with zero new DRC violations.
 
 ## 5. Findings for later stages, and left out on purpose
 
