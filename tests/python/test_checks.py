@@ -327,13 +327,17 @@ class AuditCoverage(unittest.TestCase):
             text = path.read_text(encoding="utf-8")
             expected.update(re.findall(r"^[\w:<>]+\s+(audit_\w+)\s*\(", text, re.M))
 
-        header = (headers / "board_audit.hpp").read_text(encoding="utf-8")
-        for name in ("BoardAuditReport", "SiAuditReport"):
+        for file, name in [("board_audit", "BoardAuditReport"), ("board_audit", "SiAuditReport"),
+                           ("fab_profile_audit", "FabProfileAuditReport"), ("fab_profile_audit", "FabCapabilityProfile")]:
+            header = (headers / (file + ".hpp")).read_text(encoding="utf-8")
             body = header.split(f"struct {name} {{", 1)[1].split("\n};", 1)[0]
-            fields = set(re.findall(r"^\s*[\w:<>]+\s+(\w+)\s*(?:=[^;]*)?;", body, re.M))
+            fields = set(re.findall(r"^\s*[\w:<>]+\s+(\w+)\s*(?:=[^;]*|\{[^;]*\})?;", body, re.M))
+            if name == "FabCapabilityProfile":  # The other fields are limits.
+                fields = {field for field in fields if field.startswith("via_protection_")}
             metadata = {"schema_version", "read_only", "audited_net_count", "audited_segment_count",
                         "audited_transition_count", "impedance_unavailable_reasons",
-                        "check_impedance", "check_reference_planes", "check_return_vias"}
+                        "check_impedance", "check_reference_planes", "check_return_vias",
+                        "profile", "pth_holes_checked", "via_holes_checked", "npth_holes_checked"}
             expected.update("@" + field for field in fields - metadata)
 
         # These writers use measurement and limit names. They are not codes, so the guide does not list them.
