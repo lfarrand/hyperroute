@@ -3584,6 +3584,50 @@ TEST_CASE("cli: report operating watts and refuse a conflicting alias", "[operat
     CHECK_THAT(failed.err, ContainsSubstring("R1: conflicting PowerDissipation '500 mW' and FYTA_POWER '0.4'"));
 }
 
+TEST_CASE("cli: --place-decoupling places a capacitor at its supply pin only when it is on", "[cli][item328]") {
+    TempDir d;
+    const std::string pcb = R"((kicad_pcb (version 20241229) (generator "pcbnew")
+        (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (39 "F.CrtYd" user) (44 "Edge.Cuts" user))
+        (net 0 "") (net 1 "+3V3") (net 2 "GND") (net 3 "A") (net 4 "B")
+        (gr_rect (start 0 0) (end 40 30) (stroke (width 0.1)) (layer "Edge.Cuts"))
+        (footprint "SO4" (locked yes) (layer "F.Cu") (at 20 15)
+          (property "Reference" "U1") (property "Value" "MCU")
+          (fp_rect (start -3 -3) (end 3 3) (layer "F.CrtYd"))
+          (pad "1" smd rect (at -2.2 -1.5) (size 1 0.6) (layers "F.Cu") (net 1 "+3V3"))
+          (pad "2" smd rect (at -2.2 1.5) (size 1 0.6) (layers "F.Cu") (net 2 "GND"))
+          (pad "3" smd rect (at 2.2 1.5) (size 1 0.6) (layers "F.Cu") (net 3 "A"))
+          (pad "4" smd rect (at 2.2 -1.5) (size 1 0.6) (layers "F.Cu") (net 4 "B")))
+        (footprint "Cap" (layer "F.Cu") (at 60 15)
+          (property "Reference" "C1") (property "Value" "100nF")
+          (fp_rect (start -1 -0.6) (end 1 0.6) (layer "F.CrtYd"))
+          (pad "1" smd rect (at -0.5 0) (size 0.6 0.6) (layers "F.Cu") (net 1 "+3V3"))
+          (pad "2" smd rect (at 0.5 0) (size 0.6 0.6) (layers "F.Cu") (net 2 "GND")))))";
+    const auto input = d.file("decoupling.kicad_pcb", pcb);
+
+    CHECK(cli({"--pcb-in", input, "--place-decoupling", "on"}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", input, "--place", "missing", "--place-decoupling"}).code == kExitUsage);
+    const auto bad = cli({"--pcb-in", input, "--place", "missing", "--place-decoupling", "yes"});
+    CHECK(bad.code == kExitUsage);
+    CHECK_THAT(bad.err, ContainsSubstring("--place-decoupling must be on or off (got 'yes')"));
+
+    const auto place = [&](const std::string& name, std::vector<std::string> extra) {
+        std::vector<std::string> args{"--pcb-in", input, "--place", "missing", "--place-only", "--pcb-out",
+                                      d.at(name + ".kicad_pcb"), "--place-report", d.at(name + ".json")};
+        args.insert(args.end(), extra.begin(), extra.end());
+        const auto r = cli(args);
+        INFO(r.err);
+        REQUIRE(r.code == kExitOk);
+        return std::pair{read_file(d.at(name + ".kicad_pcb")), read_file(d.at(name + ".json"))};
+    };
+    const auto absent = place("absent", {});
+    const auto off = place("off", {"--place-decoupling", "off"});
+    const auto on = place("on", {"--place-decoupling", "on"});
+    CHECK(absent == off);
+    CHECK_THAT(off.second, !ContainsSubstring("\"decoupling\""));
+    CHECK_THAT(on.second, ContainsSubstring("\"decoupling\""));
+    CHECK_THAT(on.second, ContainsSubstring("\"met\":true"));
+}
+
 TEST_CASE("cli: --place-only supports uniform and inferred weights and deterministic seeds", "[cli][item178]") {
     TempDir d;
     const std::string pcb = R"((kicad_pcb (version 20241229) (generator "pcbnew")

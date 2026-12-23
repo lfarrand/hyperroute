@@ -18,6 +18,9 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: end counts -->
 
+**23 December 2026.** Item 328 is `done 2026-12-23`. The new option `--place-decoupling on` places each decoupling capacitor at one supply pin and reports the pin, the distance and the limit.
+The option is off by default. On the [eight demo boards](bench/sweeps/2026-12-23_item328-decoupling-placement/README.md) it reduces most decoupling distances, but four boards lose connections in one or more trials.
+
 **23 December 2026.** Item 377 gives all tools the same reader for the shapes of the board edge. Before, ten readers ignored the corner radius of a rectangle, the arcs of a polygon, a curve, or a full circle that is one arc.
 On small test boards, KiCad 10.0.9 then reported copper and parts outside the board edge after placement, routing, length tuning and teardrops. It now reports none.
 None of 134 public boards has these shapes. The two memory tester boards and two KiCad demos have board edge lines in a footprint. `placement_eval.py`, the length tuner, the pair router and the pair tuner now read them.
@@ -1462,7 +1465,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 32. **Wave 32.** Phase AS, decoupling capacitors at the supply pin.
     <!-- 328 -->
-    - **328** Place each decoupling capacitor at its supply pin.
     <!-- 376 -->
     - **376** Use one list of supply and ground net names for the placer and the decoupling audit (follows 328).
 

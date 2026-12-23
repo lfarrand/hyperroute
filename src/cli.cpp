@@ -120,8 +120,8 @@ Usage:
   hyperroute --pcb-in board.kicad_pcb --floorplan-svg out.svg [--floorplan fp.json] [--report regions.json]
   hyperroute --pcb-in board.kicad_pcb --check-floorplan fp.json [--report out.json]
   hyperroute --pcb-in board.kicad_pcb --place missing|all [--place-only]
-             [--place-weights inferred|uniform] [--place-seed N] [--floorplan fp.json]
-             [--place-rounds N] [--bypass-loops loops.json]
+             [--place-weights inferred|uniform] [--place-decoupling on|off] [--place-seed N]
+             [--floorplan fp.json] [--place-rounds N] [--bypass-loops loops.json]
              [--pcb-out out.kicad_pcb] [--place-report out.json]
   hyperroute --pcb-in new.kicad_pcb --reuse-layout old.kicad_pcb [--reuse-variant keep|pull|ignore]
              [--floorplan fp.json] [--pcb-out out.kicad_pcb] [--place-report delta.json]
@@ -388,6 +388,7 @@ Options:
   --place-report FILE    write the placement report or the layout reuse delta as JSON
   --place-only           run placement and legality checks without routing or thermal solve
   --place-weights MODE   net weights for --place: inferred (default) or uniform
+  --place-decoupling V   place each decoupling capacitor at one supply pin: off (default) or on
   --place-seed N         deterministic integer seed for --place (1..1000000000, default 1)
   --bypass-loops FILE    with --place or --floorplan, read decoupling_loops from a JSON file or a routing plan,
                          and try the loops with reserve_before_routing before the other nets
@@ -2569,6 +2570,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool place_only = false;
     bool place_weights_inferred = true;
     bool place_weights_set = false;
+    bool place_decoupling = false;
+    bool place_decoupling_set = false;
     std::uint64_t place_seed = 1;
     bool place_seed_set = false;
     int place_rounds = 4;
@@ -2642,7 +2645,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (a != "--floorplan-svg" && a != "--pcb-in" && a != "--floorplan" && a != "--report" &&
             a != "--currents-file" && a != "--net-current" && a != "--temp-rise-c" &&
             a != "--threads" && a != "--place" && a != "--place-only" &&
-            a != "--place-weights" && a != "--place-seed" &&
+            a != "--place-weights" && a != "--place-decoupling" && a != "--place-seed" &&
             a != "--place-rounds" && a != "--place-report" && a != "--pcb-out") preview_conflict = a;
         if ((a == "--currents-file" && (!currents_file.empty() || i + 1 >= args.size() ||
                                        args[i + 1].empty() || args[i + 1].starts_with('-'))) ||
@@ -3552,6 +3555,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             place_weights_set = true;
+            continue;
+        }
+        if (a == "--place-decoupling") {
+            const std::string value = i + 1 < args.size() ? to_lower_ascii(args[++i]) : std::string();
+            if (value != "on" && value != "off") {
+                err << "error: --place-decoupling must be on or off (got '" << detail::single_line(value) << "')\n";
+                return kExitUsage;
+            }
+            place_decoupling = value == "on";
+            place_decoupling_set = true;
             continue;
         }
         if (a == "--place-seed") {
@@ -5002,8 +5015,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
     const bool place_active = reuse || place_mode != PlacementMode::Off;
     if (!place_active &&
-        (!place_report_path.empty() || place_rounds_set || place_only || place_weights_set || place_seed_set)) {
-        err << "error: --place-rounds, --place-report, --place-only, --place-weights, and --place-seed "
+        (!place_report_path.empty() || place_rounds_set || place_only || place_weights_set || place_seed_set ||
+         place_decoupling_set)) {
+        err << "error: --place-rounds, --place-report, --place-only, --place-weights, --place-decoupling, and --place-seed "
                "require --place missing|all or --floorplan\n";
         return kExitUsage;
     }
@@ -5181,6 +5195,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         lopt.max_rounds = place_rounds;
         lopt.threads = opt.threads;
         lopt.enable_region_inference = place_weights_inferred;
+        lopt.place_decoupling = place_decoupling;
         lopt.placer_options.seed = place_seed;
         lopt.floorplan = std::move(fp_spec);
         lopt.design_rules = std::move(design_rules);
