@@ -263,6 +263,19 @@ bool parts_share_side(const PlacerPart& a, const PlacerPart& b) {
     return part_has_through_hole(a) || part_has_through_hole(b);
 }
 
+// A courtyard or a pad in a cutout of the keepout does not hit it.
+bool box_hits_keepout(const Box& b, const PlacerKeepout& ko, const std::vector<Vec2>& poly) {
+    return box_intersects_polygon(b, poly) &&
+           std::none_of(ko.cutouts_um.begin(), ko.cutouts_um.end(),
+                        [&](const auto& ring) { return box_inside_polygon(b, ring, 0.0); });
+}
+
+bool pad_hits_keepout(Vec2 center, double radius, const PlacerKeepout& ko, const std::vector<Vec2>& poly) {
+    return pad_hits_polygon(center, radius, poly) &&
+           std::none_of(ko.cutouts_um.begin(), ko.cutouts_um.end(),
+                        [&](const auto& ring) { return pad_inside_polygon(center, radius, ring); });
+}
+
 bool keepout_applies_to_part(const PlacerKeepout& ko, const PlacerPart& part) {
     if (ko.kind == PlacerKeepoutKind::Cutout) return true;
     if (ko.side == PlacerSidePreference::Any) return true;
@@ -1590,9 +1603,9 @@ bool is_part_pose_legal(const PlacerBoard& board, const FloorplanSpec& floorplan
     for (const auto& ko : board.keepouts) {
         if (!keepout_applies_to_part(ko, part)) continue;
         const auto poly = keepout_polygon(ko);
-        if (box_intersects_polygon(cw, poly)) return false;
+        if (box_hits_keepout(cw, ko, poly)) return false;
         for (const auto& pin : part.pins) {
-            if (pad_hits_polygon(placer_part_pin_world(part, pin), pin.pad_radius_um, poly)) {
+            if (pad_hits_keepout(placer_part_pin_world(part, pin), pin.pad_radius_um, ko, poly)) {
                 return false;
             }
         }
@@ -1901,7 +1914,9 @@ LegalPoseCandidate find_exact_slot(PlacerBoard& board, const FloorplanSpec& floo
             };
             for (const auto& cut : board.cutouts_um) add_wall(cut);
             for (const auto& ko : board.keepouts) {
-                if (keepout_applies_to_part(ko, part)) add_wall(keepout_polygon(ko));
+                if (!keepout_applies_to_part(ko, part)) continue;
+                add_wall(keepout_polygon(ko));
+                for (const auto& ring : ko.cutouts_um) add_wall(ring);
             }
             for (const auto& o : obstacles) touch(o.box.y0, o.box.y1, o.margin);
             if (contained) {
@@ -3319,6 +3334,11 @@ bool validate_placer_board(const PlacerBoard& board, const PlacerOptions& option
         }
     }
     for (const auto& ko : board.keepouts) {
+        for (const auto& ring : ko.cutouts_um) {
+            if (ring.size() < 3 || !std::all_of(ring.begin(), ring.end(), is_finite_vec)) {
+                return fail("keepout '" + ko.name + "' has an invalid cutout");
+            }
+        }
         if (ko.polygon_um.size() >= 3) {
             for (const Vec2& p : ko.polygon_um) {
                 if (!is_finite_vec(p)) return fail("keepout polygon contains non-finite coordinate");
@@ -3606,10 +3626,10 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
         for (const auto& ko : board.keepouts) {
             if (!keepout_applies_to_part(ko, part)) continue;
             const auto poly = keepout_polygon(ko);
-            bool hit = box_intersects_polygon(cw, poly);
+            bool hit = box_hits_keepout(cw, ko, poly);
             if (!hit) {
                 for (const auto& pin : part.pins) {
-                    if (pad_hits_polygon(placer_part_pin_world(part, pin), pin.pad_radius_um, poly)) {
+                    if (pad_hits_keepout(placer_part_pin_world(part, pin), pin.pad_radius_um, ko, poly)) {
                         hit = true;
                         break;
                     }
@@ -3919,6 +3939,7 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
     struct ObstacleBox {
         Box box;
         PlacerSidePreference side;
+        const std::vector<std::vector<Vec2>>* cutouts = nullptr;
     };
     std::vector<ObstacleBox> obstacle_boxes;
     for (const auto& cut : board.cutouts_um) {
@@ -3927,7 +3948,7 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
     for (const auto& ko : board.keepouts) {
         obstacle_boxes.push_back(
             {polygon_bbox(keepout_polygon(ko)),
-             ko.kind == PlacerKeepoutKind::Cutout ? PlacerSidePreference::Any : ko.side});
+             ko.kind == PlacerKeepoutKind::Cutout ? PlacerSidePreference::Any : ko.side, &ko.cutouts_um});
     }
     std::sort(obstacle_boxes.begin(), obstacle_boxes.end(), [](const ObstacleBox& a, const ObstacleBox& b) {
         if (a.box.x0 != b.box.x0) return a.box.x0 < b.box.x0;
@@ -4268,6 +4289,11 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
                 }
                 if (obs.side == PlacerSidePreference::Back && part.side != PlacerSide::Back &&
                     !part_has_through_hole(part)) {
+                    continue;
+                }
+                if (obs.cutouts && std::any_of(obs.cutouts->begin(), obs.cutouts->end(), [&](const auto& ring) {
+                        return box_inside_polygon(b, ring, 0.0);
+                    })) {
                     continue;
                 }
                 const double ox = std::min(b.x1, obs.box.x1) - std::max(b.x0, obs.box.x0);

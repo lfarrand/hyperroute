@@ -2237,6 +2237,21 @@ TEST_CASE("ses_reader: bounded large-diagonal spatial index, zero-clearance shor
             }
         }
         CHECK_FALSE(straight_through_zone);
+
+        // The same wire is legal in the cutout of a larger zone.
+        const std::string ring_in = d.file(
+            "obs_ring.kicad_pcb",
+            "(kicad_pcb (version 20260206) (generator \"pcbnew\") (generator_version \"10.0\")\n"
+            "(general (thickness 1.6)) (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (25 \"Edge.Cuts\" user))\n"
+            "(net 0 \"\") (net 1 \"A\") (net 2 \"GND\") (zone (net 2) (net_name \"GND\") (layer \"F.Cu\")\n"
+            "(polygon (pts (xy 1 -1) (xy 23 -1) (xy 23 -15) (xy 1 -15)))\n"
+            "(polygon (pts (xy 2 -5) (xy 22 -5) (xy 22 -11) (xy 2 -11)))))\n");
+        const CliRun ring = run_cli_capture(
+            {"--input", dsn_path, "--output", out_ses, "--pcb-in", ring_in, "--initial-session", init_ses,
+             "--obstacle-zones", "--edge-clearance-um", "300", "--watchdog-s", "0"});
+        INFO(ring.err);
+        REQUIRE(ring.code == kExitOk);
+        CHECK(ring.err.find("rejected against current board") == std::string::npos);
     }
 }
 

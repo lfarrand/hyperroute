@@ -1119,11 +1119,11 @@ std::vector<MergedPlaneAntipadSlotFinding> audit_merged_plane_antipad_slots(
         if (has_filled) grid = FilledPolyGrid::build(grp.filled_polys);
 
         // Compute zone footprint test (outline polygons if present, else filled-polygon bbox).
-        std::vector<const std::vector<Vec2>*> outlines;
+        std::vector<Shape> outlines;
         Box zone_bbox;
         for (const KiCadZone* z : grp.zones) {
             if (z->outline_um.size() >= 3) {
-                outlines.push_back(&z->outline_um);
+                outlines.push_back(z->area());
                 for (const Vec2& p : z->outline_um) zone_bbox.add(p);
             }
         }
@@ -1137,12 +1137,8 @@ std::vector<MergedPlaneAntipadSlotFinding> audit_merged_plane_antipad_slots(
                 return false;
             }
             if (outlines.empty()) return true;
-            for (const auto* poly : outlines) {
-                if (point_in_polygon(c, *poly) || dist_point_polyline_closed(c, *poly) <= r_ap) {
-                    return true;
-                }
-            }
-            return false;
+            return std::any_of(outlines.begin(), outlines.end(),
+                               [&](const Shape& zone) { return dist_point_shape(c, zone) <= r_ap; });
         };
 
         struct AntipadHole {

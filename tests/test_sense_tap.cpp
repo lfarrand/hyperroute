@@ -3,6 +3,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <sstream>
 #include <stdexcept>
@@ -412,6 +413,17 @@ TEST_CASE("QuietZoneViolation catches same-layer and vertical/adjacent-layer SW 
     sw_ka.min_clearance_um = 600.0;
     sw_ka.adjacent_layer_guard = true;
     c.quiet_keep_away = {sw_ka};
+
+    SECTION("An SW pour without a fill has no copper in its cutout") {
+        KiCadPcb pcb = make_buck_kicad_pcb(true, false, /*fb_over_sw_same_layer=*/true, false);
+        const auto sw = std::find_if(pcb.zones.begin(), pcb.zones.end(), [](const auto& z) { return z.net_name == "/SW"; });
+        REQUIRE(sw != pcb.zones.end());
+        sw->filled_polygons.clear();
+        CHECK_FALSE(audit_sense_taps_kicad(pcb, {c}).passed());
+        sw->outline_um = {{-1e5, -1e5}, {1e5, -1e5}, {1e5, 1e5}, {-1e5, 1e5}};
+        sw->cutouts_um = {{{-9e4, -9e4}, {9e4, -9e4}, {9e4, 9e4}, {-9e4, 9e4}}};
+        CHECK(audit_sense_taps_kicad(pcb, {c}).total_quiet_violations() == 0);
+    }
 
     SECTION("Same-layer FB trace within min_clearance_um of SW pour triggers QuietZoneViolation") {
         const KiCadPcb pcb = make_buck_kicad_pcb(true, false, /*fb_over_sw_same_layer=*/true, false);

@@ -464,7 +464,8 @@ void evaluate_candidate_dru_and_copper_violations(
         const std::string zkey = stable_entity_key(z.uuid, zi);
         const int ni = eng.net_index(z.net_name);
         const bool is_td = zone_is_teardrop(pcb, z);
-        auto push_poly = [&](const std::string& layer, const std::vector<Vec2>& pts) {
+        auto push_poly = [&](const std::string& layer, const std::vector<Vec2>& pts,
+                             const std::vector<std::vector<Vec2>>& cutouts = {}) {
             if (pts.size() < 3) return;
             ZonePolyInfo info;
             info.zone_idx = zi;
@@ -475,7 +476,7 @@ void evaluate_candidate_dru_and_copper_violations(
             info.layer_idx = eng.layer_index(layer);
             info.is_teardrop = is_td;
             info.pts = &pts;
-            info.shape = Shape::polygon(pts);
+            info.shape = Shape::polygon(pts, cutouts);
             info.bbox = info.shape.bbox();
             Vec2 c{0.0, 0.0};
             for (const auto& p : pts) c = c + p;
@@ -485,7 +486,7 @@ void evaluate_candidate_dru_and_copper_violations(
         if (!z.filled_polygons.empty()) {
             for (const auto& fp : z.filled_polygons) push_poly(fp.layer, fp.pts_um);
         } else if (z.outline_um.size() >= 3) {
-            for (const auto& l : expand_zone_layers(pcb, z.layers)) push_poly(l, z.outline_um);
+            for (const auto& l : expand_zone_layers(pcb, z.layers)) push_poly(l, z.outline_um, z.cutouts_um);
         }
     }
 
@@ -507,7 +508,7 @@ void evaluate_candidate_dru_and_copper_violations(
             }
         };
 
-        check_zone_point(zp.centroid);
+        if (zp.shape.holes.empty() || point_in_shape(zp.centroid, zp.shape)) check_zone_point(zp.centroid);
         for (std::size_t k = 0; k < pts.size(); ++k) {
             const Vec2 a = pts[k];
             const Vec2 b = pts[(k + 1) % pts.size()];

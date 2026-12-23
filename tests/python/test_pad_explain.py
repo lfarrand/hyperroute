@@ -1095,6 +1095,107 @@ class NativeFactVerificationHarnessTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.d = self.tmp.name
 
+    @staticmethod
+    def zone_facts(polygons, *items, extra=""):
+        """Facts of a board with a GND zone on In1.Cu, and with pad A of GND in that zone."""
+        def rect(x0, y0, x1, y1):
+            return "(polygon (pts (xy %s %s) (xy %s %s) (xy %s %s) (xy %s %s)))" % (x0, y0, x1, y0, x1, y1, x0, y1)
+        def pad(ref, x, y, layer="In1.Cu"):
+            return ('(footprint "T:P" (layer "F.Cu") (at %s %s) (property "Reference" "%s") (pad "1" smd rect '
+                    '(at 0 0) (size 1 1) (layers "%s") (net 1 "GND") (uuid "%s")))' % (x, y, ref, layer, ref))
+        def track(x0, y0, x1, y1, net=1, layer="In1.Cu"):
+            return ('(segment (start %s %s) (end %s %s) (width 0.25) (layer "%s") (net %d))'
+                    % (x0, y0, x1, y1, layer, net))
+        made = {"pad": pad, "track": track, "sig": lambda *p: track(*p, net=2, layer="F.Cu"),
+                "via": lambda x, y: '(via (at %s %s) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))' % (x, y),
+                "rule": lambda *p: '(zone (net 0) (layer "In1.Cu") (keepout (copperpour not_allowed)) %s)'
+                                   % " ".join(rect(*r) for r in p),
+                "zone": lambda *p: '(zone (net 1) (net_name "GND") (layer "In1.Cu") %s)'
+                                   % " ".join(rect(*r) for r in p)}
+        return bfv.extract_native_board_facts(pcb_text=(
+            '(kicad_pcb (layers (0 "F.Cu" signal) (1 "In1.Cu" power) (2 "In2.Cu" signal) (31 "B.Cu" signal)) '
+            '(net 0 "") (net 1 "GND") (net 2 "SIG") %s (zone (net 1) (net_name "GND") (layer "In1.Cu") %s %s))' % (
+                " ".join(made[kind](*args) for kind, *args in (("pad", "A", 12, 12), *items)),
+                " ".join(rect(*p) for p in polygons), extra)))
+
+    OUTLINE, CUTOUT = (10, 10, 40, 40), (18, 18, 32, 32)
+
+    def test_a_pad_in_a_zone_cutout_is_not_connected_to_the_zone(self):
+        ring, front = [self.OUTLINE, self.CUTOUT], "F.Cu"
+        cases = {
+            # name: (polygons, items, number of groups)
+            "pad in the cutout": (ring, [("pad", "B", 25, 25)], 2),
+            "pad near the edge": (ring, [("pad", "B", 18.6, 25)], 2),
+            "pad reaches the ring": (ring, [("pad", "B", 18.4, 25)], 1),
+            "pad on the edge": (ring, [("pad", "B", 18, 25)], 1),
+            "pad in the ring": (ring, [("pad", "B", 14, 25)], 1),
+            "pad larger than the cutout": ([self.OUTLINE, (24.8, 24.8, 25.2, 25.2)], [("pad", "B", 25, 25)], 1),
+            "track in the cutout": (ring, [("pad", "B", 25, 25), ("track", 25, 25, 31, 25)], 2),
+            "track reaches the ring": (ring, [("pad", "B", 25, 25), ("track", 25, 25, 31.9, 25)], 1),
+            "track goes into the ring": (ring, [("pad", "B", 25, 25), ("track", 25, 25, 36, 25)], 1),
+            "track between two cutouts": ([self.OUTLINE, (12, 15, 22, 35), (28, 15, 38, 35)],
+                                          [("pad", "B", 17, 25), ("track", 17, 25, 33, 25)], 1),
+            "via in the cutout": (ring, [("pad", "B", 25, 25, front), ("via", 25, 25)], 2),
+            "via reaches the ring": (ring, [("pad", "B", 18.2, 25, front), ("via", 18.2, 25)], 1),
+            "adjacent cutouts": ([self.OUTLINE, (18, 18, 25, 32), (25, 18, 32, 32)], [("pad", "B", 25, 25)], 2),
+            "overlapping cutouts": ([self.OUTLINE, (14, 14, 28, 28), (22, 22, 36, 36)], [("pad", "B", 28, 25)], 2),
+            "cutout across the outline": ([self.OUTLINE, (30, 20, 46, 30)], [("pad", "B", 39.8, 25)], 2),
+        }
+        for name, (polygons, items, groups) in cases.items():
+            with self.subTest(name):
+                found = self.zone_facts(polygons, *items)["pad_groups_by_net"]["GND"]
+                self.assertEqual(len(found), groups, found)
+                without = self.zone_facts([self.OUTLINE], *items)["pad_groups_by_net"]["GND"]
+                self.assertEqual(len(without), 1, without)
+        # The center of this pad is not in the outline. A cutout does not connect it.
+        found = self.zone_facts([self.OUTLINE, (30, 20, 46, 30)], ("pad", "B", 40.3, 20))["pad_groups_by_net"]["GND"]
+        self.assertEqual(len(found), 2, found)
+        # A polygon that has no points is not the outline, and a round cutout has arcs.
+        arcs = "(polygon (pts (arc (start 32 25) (mid 25 32) (end 18 25)) (arc (start 18 25) (mid 25 18) (end 32 25))))"
+        for polygons, extra in (([], "(polygon (pts)) (polygon (pts (xy 10 10) (xy 40 10) (xy 40 40) (xy 10 40)))" + arcs),
+                                ([self.OUTLINE], arcs)):
+            for x, y, groups in ((29, 29, 2), (30.5, 30.5, 1)):
+                found = self.zone_facts(polygons, ("pad", "B", x, y), extra=extra)["pad_groups_by_net"]["GND"]
+                self.assertEqual(len(found), groups, found)
+
+    def test_a_track_across_a_zone_cutout_has_no_reference_plane(self):
+        ring, across = [self.OUTLINE, self.CUTOUT], (12, 25, 38, 25)
+        rule = ("rule", (16, 16, 34, 34), self.CUTOUT)
+        cases = {
+            # name: (polygons, other zones, track, covered)
+            "across the cutout": (ring, [], across, False),
+            "across a small cutout": ([self.OUTLINE, (25.2, 24, 25.3, 26)], [], across, False),
+            "in the ring": (ring, [], (12, 14, 38, 14), True),
+            "along the edge": (ring, [], (12, 18, 38, 18), True),
+            "to the edge": (ring, [], (12, 25, 18, 25), True),
+            "to an edge that is not on a micrometer": ([self.OUTLINE, (18.0004, 18, 32, 32)], [],
+                                                       (12, 25, 18.0004, 25), True),
+            "through a corner": (ring, [], (14, 22, 22, 14), True),
+            "a second zone in the cutout": (ring, [("zone", self.CUTOUT)], across, True),
+            "across a rule area": ([self.OUTLINE], [rule], across, False),
+            "in the cutout of a rule area": ([self.OUTLINE], [rule], (20, 25, 30, 25), True),
+            "across a thin rule area": ([self.OUTLINE], [("rule", (20.1, 20, 29.9, 30), (20.4, 20.4, 29.6, 29.6))],
+                                        across, False),
+        }
+        for name, (polygons, zones, track, covered) in cases.items():
+            with self.subTest(name):
+                facts = json.loads(json.dumps(self.zone_facts(polygons, *zones, ("sig", *track))))
+                found = bfv.check_reference_plane_coverage(facts, "SIG", expected_ref_layer="In1.Cu")
+                self.assertEqual(found["covered"], covered, found)
+                without = self.zone_facts([self.OUTLINE], ("sig", *track))
+                self.assertTrue(bfv.check_reference_plane_coverage(without, "SIG", expected_ref_layer="In1.Cu")["covered"])
+        facts = self.zone_facts([self.OUTLINE, (25.2, 24, 25.3, 26)], ("sig", *across))
+        self.assertEqual(bfv.check_reference_plane_coverage(facts, "SIG", expected_ref_layer="In1.Cu")
+                         ["uncovered_points_mm"], [{"x_mm": 25.25, "y_mm": 25.0}])
+
+    def test_only_a_zone_with_a_cutout_has_the_cutout_member(self):
+        outline = [(10.0, 10.0), (40.0, 10.0), (40.0, 40.0), (10.0, 40.0)]
+        plain = {"net": "GND", "layer": "In1.Cu", "is_rule_area": False, "polygon_mm": outline}
+        self.assertEqual(self.zone_facts([self.OUTLINE])["zones"], [plain])
+        self.assertEqual(self.zone_facts([self.OUTLINE], extra="(polygon (pts (xy 18 18) (xy 32 32)))")["zones"], [plain])
+        self.assertEqual(self.zone_facts([self.OUTLINE, self.CUTOUT])["zones"], [
+            {**plain, "cutouts_mm": [[(18.0, 18.0), (32.0, 18.0), (32.0, 32.0), (18.0, 32.0)]]}])
+
     def test_replayable_positive_and_negative_suite_and_score_separation(self):
         facts, questions, rq_partial = bfv.build_replayable_benchmark_fixtures()
         rep_a = bfv.evaluate_suite(questions, facts, routing_quality=rq_partial)

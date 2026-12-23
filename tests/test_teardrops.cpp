@@ -1270,6 +1270,34 @@ TEST_CASE("Teardrops round-2 regression: footprint-nested keepout zones enforced
     REQUIRE(plan.skipped[0].reason == kr::TeardropSkipReason::ClearanceKeepout);
 }
 
+TEST_CASE("Teardrops use the cutouts of keepouts and of teardrop zones without a fill", "[teardrops][zone_cutouts]") {
+    const std::string outer = "(polygon (pts (xy -90 -90) (xy 190 -90) (xy 190 190) (xy -90 190)))";
+    const std::string cutout = "(polygon (pts (xy -80 -80) (xy 180 -80) (xy 180 180) (xy -80 180)))";
+    const std::string keepout = "(zone (layers \"F&B.Cu\") (uuid \"94000000-0000-4000-8000-000000000013\")"
+                                "(keepout (tracks allowed) (vias allowed) (pads allowed) (copperpour not_allowed)"
+                                " (footprints allowed)) ";
+    const std::string part = "(footprint \"Test:K\" (layer \"F.Cu\") (uuid \"94000000-0000-4000-8000-000000000011\")"
+                             " (at 7.5 13.9) (property \"Reference\" \"J9\") ";
+    const auto skipped = [](const std::string& extra) {
+        return kr::plan_teardrops(kr::read_kicad_pcb(make_synthetic_teardrop_board_v10(extra))).skipped_for_clearance;
+    };
+    const auto none = skipped("");
+    CHECK(skipped(keepout + outer + ")") > none);
+    CHECK(skipped(keepout + outer + cutout + ")") == none);
+    CHECK(skipped(part + keepout + outer + "))") > none);
+    CHECK(skipped(part + keepout + outer + cutout + "))") == none);
+
+    // A teardrop zone that KiCad did not fill yet counts as a teardrop only where it has copper.
+    const std::string teardrop = "(zone (net \"SIG\") (layers \"F&B.Cu\") (name \"$teardrop_padvia$\")"
+                                 " (uuid \"94000000-0000-4000-8000-000000000014\") ";
+    const auto existing = [](const std::string& extra) {
+        return kr::plan_teardrops(kr::read_kicad_pcb(make_synthetic_teardrop_board_v10(extra))).skipped_existing;
+    };
+    CHECK(existing("") == 0);
+    CHECK(existing(teardrop + outer + ")") > 0);
+    CHECK(existing(teardrop + outer + cutout + ")") == 0);
+}
+
 TEST_CASE("Decoupling round-2 regression: intermediate same-net PTH pad layer transition (Finding 6)",
           "[teardrops][decoupling][review]") {
     // +3V3 routes on F.Cu from U1:1 (10, 10) down 6 mm to intermediate connector PTH pad J1:1 (10, 16),

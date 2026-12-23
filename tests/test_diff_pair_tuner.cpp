@@ -973,3 +973,23 @@ TEST_CASE("D5 edge cases: gr_line/gr_arc outline, individual obstacles, local/re
         CHECK_FALSE(r_badz.refusal_reasons.empty());
     }
 }
+
+TEST_CASE("The pair tuner uses the cutouts of a keepout", "[diff_pair_tuner][zone_cutouts]") {
+    const std::string plain = make_asymmetric_launch_board(0.60, 25.0).build();
+    // The board is in the cutout of a keepout, so that the result is that of the board without the keepout.
+    const std::string outer = "(polygon (pts (xy -90 -90) (xy 190 -90) (xy 190 190) (xy -90 190)))";
+    const std::string cutout = "(polygon (pts (xy -80 -80) (xy 180 -80) (xy 180 180) (xy -80 180)))";
+    const auto with_keepout = [&](const std::string& polygons) {
+        std::string text = plain;
+        text.insert(text.rfind(')'), "(zone (net 0) (net_name \"\") (layers \"F.Cu\" \"In1.Cu\" \"In2.Cu\" \"B.Cu\")"
+                                     " (uuid \"ring\") (keepout (tracks not_allowed) (vias not_allowed)) " + polygons + ")\n");
+        return read_kicad_pcb(text);
+    };
+    const auto rules = make_default_rules();
+    DiffPairTuneOptions opts;
+    opts.skew_limit_um = 50.0;
+    opts.check_em_effective_skew = false;
+    const auto tuned = [&](const KiCadPcb& pcb) { return tune_diff_pair_skew(pcb, make_dp_intent(), &rules, opts).modified; };
+    CHECK_FALSE(tuned(with_keepout(outer)));
+    CHECK(tuned(with_keepout(outer + cutout)));
+}

@@ -398,6 +398,16 @@ When `thermal_contacts` is empty or omitted, the solver runs the unchanged Item 
   residual, explicit assumptions, diagnostics, and simulated temperature rises with and without
   the sink. Every value is a simulation result.
 
+## Cutouts of KiCad zones
+
+A KiCad zone can have more than one `(polygon ...)`. The first one that has points is the outline.
+Each later one is a cutout. KiCad 10.0.9 writes only one outline for a zone, and its DRC uses the
+same rule (plan item 326). A cutout with fewer than three points has no effect.
+`read_zone_rings()` in `src/kicad_pcb.cpp` is the C++ reader of these rings, and `_zone_rings()` in
+`tools/kicad_noswig.py` is the Python reader. `KiCadZone::area()` and `KiCadZone::contains()` use the
+outline minus the cutouts. `KiCadZone::outline_um` has the outline only: do not use it as the area.
+The two DSN exporters write a cutout as a `(window ...)`.
+
 ## Native board readback checks
 
 `fuzz/fuzz_kicad_pcb.cpp` checks native boards in two modes.
@@ -406,7 +416,7 @@ property and the first pad's zone connection three times. Each readback must
 match the expected model, including the pad positions, nets and copper geometry.
 The check excludes byte offsets and element indices because the edits can
 change them. It compares all model fields for vias, stackup layers, zone
-outlines and filled polygons.
+outlines, zone cutouts and filled polygons.
 
 Use `--copies BOARD NEW_DIR` to save the three edited files. The directory
 must be new. Exit code 3 identifies an input parse refusal. A parse error
@@ -456,6 +466,9 @@ The other pads, nets, vias and zones must stay the same.
 `nul-byte-root-token.kicad_pcb`, `empty-pad-zone-connect.kicad_pcb`,
 `empty-pad-thermal.kicad_pcb`, `net-id-exhausted.kicad_pcb`, `incomplete-arc.kicad_pcb`
 and `wildcard-copper-layer.kicad_pcb`.
+`tests/test_zone_cutouts.cpp` checks `zone-polygons.kicad_pcb`, `zone-cutout-arc.kicad_pcb` and
+`zone-cutout-arc-point.kicad_pcb`, which have malformed zone polygons.
+`tests/python/test_zone_cutouts.py` checks the last two files with the reader of `tools/kicad_noswig.py`.
 
 The feature counts for the movement checks come from the 29 public
 entries in `fuzz/native-board-2026-12-19.txt`. KiCad found a part with pads

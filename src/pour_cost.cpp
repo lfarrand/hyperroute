@@ -158,7 +158,6 @@ void add_native(Sweep& sweep, const Board& board, const KiCadPcb& pcb) {
         if (z.is_keepout || z.outline_um.size() < 3) continue;
         auto outer = z.outline_um;
         for (auto& p : outer) p.y = -p.y;
-        const auto polygons = pcb.root.items.at(z.top_level_index).find_all("polygon");
         for (const auto& name : z.layers) {
             int l = board.layer_index(name);
             if (l < 0) {
@@ -168,12 +167,8 @@ void add_native(Sweep& sweep, const Board& board, const KiCadPcb& pcb) {
             if (l < 0) continue;
             sweep.regions.push_back({l});
             sweep.add(outer);
-            // The native reader stores only the first polygon in outline_um.
-            for (std::size_t i = 1; i < polygons.size(); ++i) {
-                std::vector<Vec2> hole;
-                if (const auto* pts = polygons[i]->find("pts"))
-                    for (const auto* p : pts->find_all("xy"))
-                        hole.push_back({p->number_at(1) * 1000, -p->number_at(2) * 1000});
+            for (auto hole : z.cutouts_um) {
+                for (auto& p : hole) p.y = -p.y;
                 sweep.add(hole, true);
             }
         }
