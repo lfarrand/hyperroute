@@ -888,7 +888,7 @@ A board file does not identify V-cut edges, so the audit always lists the V-cut 
 If an `Edge.Cuts` contour has a free end or a branch, the report lists `min_copper_to_routed_edge`, because part of the board edge can be missing. The audit still compares the copper with the lines that exist.
 `partial` is true only if the bounding box of each such contour is in the bounding box of one closed contour. In each other case, the contour can be the outline of the board, so `partial` is false and the verdict names the limit.
 The audit reads lines, arcs, circles, rectangles with a corner radius, and polygons with arcs. As in KiCad, the largest corner radius is half of the short side.
-If a footprint has an angle that is not a multiple of 90 degrees, KiCad 10.0.9 uses straight lines for the corner arcs of its rectangles. In a test with a radius of 5 mm, KiCad gave a distance that was 0.11 mm too large. HyperRoute uses the arc.
+The distance that KiCad 10.0.9 prints for the round corner of a rectangle can be too large. In tests with a radius of 5 mm, it was less than 0.2 mm too large. The decision of KiCad was correct in each test, and HyperRoute measures to the arc.
 The audit does not compare copper with a Bezier curve (`gr_curve`, `fp_curve`) or a shape that it cannot read. The report lists these shapes, and the same box rule gives `partial`. The box of a curve contains its control points. If the box is not known, `partial` is false.
 KiCad does not use text, dimensions, tables, barcodes and images on `Edge.Cuts` as a board edge, so the audit ignores them.
 As in KiCad 10.0.9, two line ends join if the gap between them is 0.01 mm or less.
@@ -1102,6 +1102,37 @@ A gap that is less than 1 µm above the limit can fail the check. Increase the g
 KiCad and other tools write chords in the DSN file. HyperRoute cannot see the initial arc in that file.
 The safety margin of 10 µm (`--clearance-margin-um`) includes this error. KiCad permits 5 µm.
 HyperRoute also routes Altium and Allegro boards with chords. The same margin includes that error of 0.5 µm.
+
+### Shapes of the board edge
+
+All tools of HyperRoute read these shapes on `Edge.Cuts`, on the board and in a footprint: line, arc, circle, rectangle with a corner radius, polygon with arcs, and Bezier curve.
+As in KiCad, the largest corner radius is half of the short side. Text, dimensions, tables, barcodes and images are not a board edge.
+
+A tool that needs straight lines divides the arcs and the curves. This table gives the largest error.
+
+| Tool | Largest error | Direction |
+|---|---|---|
+| Length tuner, pair router, pair tuner, teardrops | 0.5 µm | The tool adds the error to the edge clearance, so copper cannot use it. |
+| Placer | 1 µm | A chord is on the inner side of its arc. A part can be at most 1 µm too near to a round cutout or notch. |
+| DSN export without `pcbnew` | 5 µm, as in KiCad | A chord is on the inner side of its arc. The router adds a margin of 10 µm (`--clearance-margin-um`). |
+| Finding locations in the HTML report | 0.5 µm | This is only a picture. |
+| `visual_report.py` | 5 µm for a curve. An arc has one chord for each 10 degrees or less. | This is only a picture. |
+| `placement_eval.py` | 5 µm for a curve and for an arc in a rectangle or a polygon | It divides a single arc into 8 chords and a circle into 16. |
+
+KiCad 10.0.9 also uses many short lines for the arcs of these shapes, at each angle of a footprint. In the tests, its outline was at most 5.5 µm from the outline of the DSN export.
+
+KiCad writes a full circle as an arc with equal `start` and `end` points. The tools read this arc as a circle.
+
+A tool cannot read each shape. For example, an old file can have an arc without a middle point, or the points of an arc can give no center. The tool then gives a message with the number of these shapes:
+
+- `--plan`, `--place`, `--reuse-layout`, `--match-lengths` and `--add-teardrops` print it as a `warning:` line on the error output. The return code does not change.
+- The report of `--plan-report` has it in the note of each stage that uses the board edge. The reports of the length tuner, the pair tools and the teardrops have it in their notes or warnings.
+- `--preflight` gives a `preflight.outline` fault with the message.
+- The JSON and HTML reports have the fields `outline_note` and `outline_warning`.
+- The Python tools print `outline_shape_skipped` on the error output.
+
+The placer can read an old arc that has a center and an angle, so `--place`, `--reuse-layout` and `--preflight` do not count it.
+Correct the shape in KiCad before you use the result, because part of the board edge is missing.
 
 ## Kelvin sense-tap and quiet-zone contracts
 

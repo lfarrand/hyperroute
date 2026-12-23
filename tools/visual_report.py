@@ -42,11 +42,17 @@ import tempfile
 from typing import Optional
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+if HERE not in sys.path:
+    sys.path.insert(0, HERE)
+
+import kicad_noswig as ns  # noqa: E402
 
 MUTED_COPPER = "#c8ccd0"
 MUTED_ZONE = "#d7dbe0"
 MUTED_PAD = "#b8bec6"
 OUTLINE_STROKE = "#334155"
+OUTLINE_CURVE_ERR_MM = 0.005
+OUTLINE_HEADS = ("line", "arc", "rect", "poly", "circle", "curve")
 SUBSTRATE_FILL = "#f4f6f8"
 RING_RED = "#dc2626"
 
@@ -506,63 +512,45 @@ class BoardData:
     zones: list = field(default_factory=list)
     uuid_index: dict = field(default_factory=dict)
     is_empty: bool = False
+    outline_warning: str = ""
 
 
-def _parse_edge_item(item, fx=0.0, fy=0.0, frot=0.0):
+def _parse_edge_item(item, fx=0.0, fy=0.0, frot=0.0, skipped=None):
     """Parse a single `gr_*` or `fp_*` graphic item on `Edge.Cuts`.
 
     Returns `(paths, circles)` where `paths` is a list of polyline point lists and
-    `circles` is a list of `(cx, cy, r)` tuples.
+    `circles` is a list of `(cx, cy, r)` tuples. `skipped` gets the name of a shape that has no result.
     """
-    head = item[0]
-    layer_n = _child(item, "layer")
-    if not layer_n or len(layer_n) < 2 or str(layer_n[1]) != "Edge.Cuts":
+    shape = ns.outline_shape(item)
+    if shape is None:
         return [], []
-    xf = lambda x, y: _transform_pt(x, y, fx, fy, frot)
-
-    if head in ("gr_line", "fp_line"):
-        s_n, e_n = _child(item, "start"), _child(item, "end")
-        if s_n and e_n and len(s_n) >= 3 and len(e_n) >= 3:
-            return [[xf(_float(s_n[1]), _float(s_n[2])), xf(_float(e_n[1]), _float(e_n[2]))]], []
-    elif head in ("gr_rect", "fp_rect"):
-        s_n, e_n = _child(item, "start"), _child(item, "end")
-        if s_n and e_n and len(s_n) >= 3 and len(e_n) >= 3:
-            x1, y1 = _float(s_n[1]), _float(s_n[2])
-            x2, y2 = _float(e_n[1]), _float(e_n[2])
-            pts = [xf(x1, y1), xf(x2, y1), xf(x2, y2), xf(x1, y2), xf(x1, y1)]
-            return [pts], []
-    elif head in ("gr_poly", "fp_poly"):
-        pts_n = _child(item, "pts")
-        pts = [xf(x, y) for x, y in _extract_pts(pts_n)]
-        if len(pts) >= 2:
-            if pts[0] != pts[-1]:
-                pts.append(pts[0])
-            return [pts], []
-    elif head in ("gr_arc", "fp_arc"):
-        s_n, m_n, e_n = _child(item, "start"), _child(item, "mid"), _child(item, "end")
-        a_n = _child(item, "angle")
-        if s_n and m_n and e_n and len(s_n) >= 3 and len(m_n) >= 3 and len(e_n) >= 3:
-            pts = _tessellate_arc_3pt(
-                xf(_float(s_n[1]), _float(s_n[2])),
-                xf(_float(m_n[1]), _float(m_n[2])),
-                xf(_float(e_n[1]), _float(e_n[2])),
-            )
-            return [pts], []
-        if s_n and e_n and a_n and len(s_n) >= 3 and len(e_n) >= 3 and len(a_n) >= 2:
-            pts = _tessellate_arc_legacy(
-                xf(_float(s_n[1]), _float(s_n[2])),
-                xf(_float(e_n[1]), _float(e_n[2])),
+    xf = lambda p: _transform_pt(p[0], p[1], fx, fy, frot)
+    kind, parts = shape
+    points = []
+    for part, *p in parts:
+        p = [xf(v) for v in p]
+        if part == "circle":
+            r = math.hypot(p[1][0] - p[0][0], p[1][1] - p[0][1])
+            if r > 0.0:
+                return [], [(*p[0], r)]
+            continue
+        if part == "arc":
+            p = _tessellate_arc_3pt(*p)
+        elif part == "curve":
+            p = ns.curve_points(*p, OUTLINE_CURVE_ERR_MM)
+        points += p[1:] if points and points[-1] == p[0] else p
+    s_n, e_n, a_n = _child(item, "start"), _child(item, "end"), _child(item, "angle")
+    if kind == "unsupported" and item[0] in ("gr_arc", "fp_arc") and s_n and e_n and a_n:
+        if len(s_n) >= 3 and len(e_n) >= 3 and len(a_n) >= 2:
+            points = _tessellate_arc_legacy(
+                xf((_float(s_n[1]), _float(s_n[2]))),
+                xf((_float(e_n[1]), _float(e_n[2]))),
                 _float(a_n[1]),
             )
-            return [pts], []
-    elif head in ("gr_circle", "fp_circle"):
-        c_n, e_n = _child(item, "center"), _child(item, "end")
-        if c_n and e_n and len(c_n) >= 3 and len(e_n) >= 3:
-            cx, cy = xf(_float(c_n[1]), _float(c_n[2]))
-            ex, ey = xf(_float(e_n[1]), _float(e_n[2]))
-            r = math.hypot(ex - cx, ey - cy)
-            if r > 0.0:
-                return [], [(cx, cy, r)]
+    if points:
+        return [points], []
+    if skipped is not None:
+        skipped.append(str(item[0]))
     return [], []
 
 
@@ -678,9 +666,10 @@ def parse_kicad_pcb(pcb_text, board_name="board"):
 
     outline_paths = []
     outline_circles = []
-    for head in ("gr_line", "gr_arc", "gr_rect", "gr_poly", "gr_circle"):
-        for item in _children(root, head):
-            ps, cs = _parse_edge_item(item)
+    outline_skipped = []
+    for head in OUTLINE_HEADS:
+        for item in _children(root, "gr_" + head):
+            ps, cs = _parse_edge_item(item, skipped=outline_skipped)
             outline_paths.extend(ps)
             outline_circles.extend(cs)
 
@@ -716,9 +705,9 @@ def parse_kicad_pcb(pcb_text, board_name="board"):
         if fp_uid:
             uuid_index[fp_uid] = {"kind": "footprint", "ref": ref, "layer": fp_layer, "layers": [fp_layer], "x": fx, "y": fy, "net": ""}
 
-        for head in ("fp_line", "fp_arc", "fp_rect", "fp_poly", "fp_circle"):
-            for item in _children(fp, head):
-                ps, cs = _parse_edge_item(item, fx, fy, frot)
+        for head in OUTLINE_HEADS:
+            for item in _children(fp, "fp_" + head):
+                ps, cs = _parse_edge_item(item, fx, fy, frot, outline_skipped)
                 outline_paths.extend(ps)
                 outline_circles.extend(cs)
 
@@ -887,6 +876,7 @@ def parse_kicad_pcb(pcb_text, board_name="board"):
         zones=zones,
         uuid_index=uuid_index,
         is_empty=is_empty,
+        outline_warning=ns.outline_warning(outline_skipped),
     )
 
 
@@ -2461,6 +2451,7 @@ def build_report_html(
             '</section>'
         )
 
+    outline_html = f'<p class="outline-warning">{_esc(board.outline_warning)}</p>\n' if board.outline_warning else ""
     return (
         '<!DOCTYPE html>\n'
         '<html lang="en">\n'
@@ -2476,6 +2467,7 @@ def build_report_html(
         f'<h1>{_esc(report_title)}</h1>\n'
         f'<div class="meta-row">{"".join(pills)}</div>\n'
         '</header>\n'
+        f'{outline_html}'
         f'{panel1_html}\n'
         f'{panel2_html}\n'
         f'{panel3_html}\n'
@@ -2601,6 +2593,8 @@ def generate_visual_report(
         ],
         "html_sha256": html_sha256,
     }
+    if board.outline_warning:
+        summary["outline_warning"] = board.outline_warning
     if before_board is not None:
         summary["diff"] = {
             "before_board": before_board.board_name,

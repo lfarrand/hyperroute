@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include "board_shapes.hpp"
 #include "kr/finding_witness.hpp"
 
 #include <algorithm>
@@ -129,11 +130,6 @@ Vec2 kicad_rotate_vec(Vec2 p, double deg) {
     return {p.x * c + p.y * s, -p.x * s + p.y * c};
 }
 
-Vec2 parse_xy_um(const KiCadSExpr* node) {
-    if (!node || node->size() < 3) return {0.0, 0.0};
-    return {node->number_at(1) * 1000.0, node->number_at(2) * 1000.0};
-}
-
 std::vector<Vec2> sample_arc_chord_pts(Vec2 a, Vec2 mid, Vec2 b) {
     const Vec2 u = mid - a;
     const Vec2 v = b - a;
@@ -175,86 +171,13 @@ std::vector<Vec2> sample_arc_chord_pts(Vec2 a, Vec2 mid, Vec2 b) {
     return pts;
 }
 
-struct OutlineEdgeLocal {
-    Vec2 a;
-    Vec2 b;
-    std::optional<Vec2> mid;
-
-    Vec2 incoming() const { return mid ? tangent(a) : (b - a); }
-    Vec2 outgoing() const { return mid ? tangent(b) : (b - a); }
-
-    Vec2 tangent(Vec2 pt) const {
-        const Vec2 u = *mid - a;
-        const Vec2 v = b - a;
-        const double det = 2.0 * cross(u, v);
-        if (std::abs(det) <= 1e-12) return b - a;
-        const Vec2 c{(dot(u, u) * v.y - dot(v, v) * u.y) / det,
-                     (dot(v, v) * u.x - dot(u, u) * v.x) / det};
-        const Vec2 r = (pt - a) - c;
-        return det > 0.0 ? Vec2{-r.y, r.x} : Vec2{r.y, -r.x};
-    }
-};
-
-void collect_outline_edges_local(const KiCadSExpr& parent,
-                                 Vec2 origin,
-                                 double rotation_deg,
-                                 std::vector<OutlineEdgeLocal>& edges) {
-    auto world = [&](Vec2 p) { return origin + kicad_rotate_vec(p, rotation_deg); };
-    for (const auto& node : parent.items) {
-        if (!node.is_list) continue;
-        const auto* layer = node.find("layer");
-        if (!layer || layer->size() < 2 || layer->atom_at(1) != "Edge.Cuts") continue;
-        const std::string& h = node.head();
-        const auto* st = node.find("start");
-        const auto* en = node.find("end");
-        std::vector<Vec2> points;
-        if (h == "gr_poly" || h == "fp_poly") {
-            if (const auto* pts = node.find("pts")) {
-                for (std::size_t i = 1; i < pts->size(); ++i) {
-                    if (pts->items[i].head() != "xy") {
-                        points.clear();
-                        break;
-                    }
-                    points.push_back(world(parse_xy_um(&pts->items[i])));
-                }
-            }
-        } else if ((h == "gr_circle" || h == "fp_circle") && node.find("center") && en) {
-            const Vec2 center = world(parse_xy_um(node.find("center")));
-            const Vec2 r = world(parse_xy_um(en)) - center;
-            const Vec2 y{-r.y, r.x};
-            edges.push_back({center + r, center - r, center + y});
-            edges.push_back({center - r, center + r, center - y});
-            continue;
-        } else if (st && en) {
-            const Vec2 a = parse_xy_um(st);
-            const Vec2 b = parse_xy_um(en);
-            if (h == "gr_line" || h == "fp_line") {
-                edges.push_back({world(a), world(b), std::nullopt});
-                continue;
-            }
-            if ((h == "gr_arc" || h == "fp_arc") && node.find("mid")) {
-                edges.push_back({world(a), world(b), world(parse_xy_um(node.find("mid")))});
-                continue;
-            }
-            if (h == "gr_rect" || h == "fp_rect") {
-                points = {world(a), world({b.x, a.y}), world(b), world({a.x, b.y})};
-            }
-        }
-        if (points.size() < 3) continue;
-        if (norm(points.back() - points.front()) < 1e-6) points.pop_back();
-        for (std::size_t i = 0; i < points.size(); ++i) {
-            edges.push_back({points[i], points[(i + 1) % points.size()], std::nullopt});
-        }
-    }
-}
-
 struct BuiltOutlineLoop {
-    std::vector<OutlineEdgeLocal> edges;
+    std::vector<detail::BoardEdge> edges;
     std::vector<Vec2> polygon;
     bool is_cutout = false;
 };
 
-std::vector<BuiltOutlineLoop> build_outline_loops_local(const std::vector<OutlineEdgeLocal>& edges) {
+std::vector<BuiltOutlineLoop> build_outline_loops_local(const std::vector<detail::BoardEdge>& edges) {
     auto key = [](Vec2 v) {
         return std::pair<std::int64_t, std::int64_t>{quantize_um_to_nm(v.x), quantize_um_to_nm(v.y)};
     };
@@ -272,7 +195,7 @@ std::vector<BuiltOutlineLoop> build_outline_loops_local(const std::vector<Outlin
         std::size_t j = i;
         while (!used[j]) {
             used[j] = true;
-            OutlineEdgeLocal e = edges[j];
+            detail::BoardEdge e = edges[j];
             if (key(e.a) != cursor) std::swap(e.a, e.b);
             cursor = key(e.b);
             const auto& next = at.at(cursor);
@@ -874,14 +797,9 @@ BoardGeometrySnapshot build_board_geometry_snapshot(const KiCadPcb& pcb, bool in
     };
 
     // 1. Closed Edge.Cuts outlines, cutouts, and concave corner vertices/arcs.
-    std::vector<OutlineEdgeLocal> edges;
-    collect_outline_edges_local(pcb.root, {0.0, 0.0}, 0.0, edges);
-    for (const auto& fp : pcb.footprints) {
-        if (fp.top_level_index > 0 && fp.top_level_index < pcb.root.size()) {
-            collect_outline_edges_local(pcb.root.items[fp.top_level_index],
-                                        fp.position_um, fp.rotation_deg, edges);
-        }
-    }
+    std::vector<Box> skipped;
+    const auto edges = detail::board_edges(pcb, skipped, kArcChordErrorUm);
+    snap.notes = detail::outline_notes(skipped);
     const auto loops = build_outline_loops_local(edges);
     snap.has_closed_outline = !loops.empty();
     for (const auto& loop : loops) {
@@ -905,7 +823,8 @@ BoardGeometrySnapshot build_board_geometry_snapshot(const KiCadPcb& pcb, bool in
             for (const auto& edge : loop.edges) {
                 const Vec2 u = prev->outgoing();
                 const Vec2 v = edge.incoming();
-                if (side * cross(u, v) < -1e-4 * norm(u) * norm(v)) {
+                // Two chords of a curve make no corner.
+                if (!(edge.curve && prev->curve) && side * cross(u, v) < -1e-4 * norm(u) * norm(v)) {
                     BoardGeometryObject obj;
                     obj.object_type = "outline_corner";
                     obj.layer = "Edge.Cuts";
@@ -2267,6 +2186,7 @@ std::string format_finding_witness_bundle_json(const FindingWitnessBundle& bundl
       << "\"verified\":" << verified_cnt << ","
       << "\"violated\":" << violated_cnt
       << "},\n";
+    for (const auto& note : bundle.geometry.notes) o << "    \"outline_note\": " << json_escape(note) << ",\n";
     o << "    \"primary_witness_id\": "
       << (bundle.primary_witness_id.empty() ? "null" : json_escape(bundle.primary_witness_id)) << ",\n";
     o << "    \"schema_version\": " << bundle.schema_version << ",\n";
@@ -2477,6 +2397,7 @@ std::string render_finding_witness_html_section(const FindingWitnessBundle& bund
     const double vb_h = span_y + 2.0 * pad;
     const double marker_r = std::max(0.35, 0.025 * std::max(span_x, span_y));
 
+    for (const auto& note : bundle.geometry.notes) o << "<p class=\"hr-w-note\">" << html_escape(note) << "</p>\n";
     o << "<div class=\"hr-w-grid\">\n<div class=\"hr-w-viewer\">\n";
     o << "<svg class=\"hr-w-svg\" viewBox=\"" << html_num(vb_x, 3) << " " << html_num(vb_y, 3)
       << " " << html_num(vb_w, 3) << " " << html_num(vb_h, 3)
