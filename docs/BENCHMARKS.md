@@ -167,12 +167,14 @@ KiCad 10.0.9 counted 548 opens. Removal of any one via from a fresh copy gave 54
 Removal of all four gave 544. The controls did not refill zones. A second check with
 refill enabled gave the same counts. Both controls still skip the incomplete design in `gold`.
 
-The CLI listed 499 opens on each copy of the original design. At this limit, the reader
-uses copper geometry to count gaps between pad groups. New control reports put this estimate
-in `geometry_open` and set `kicad_open` to `null`. A zero estimate cannot prove that the design
-is complete. The `gold` check fails in that case. The snapshot keeps the numeric
-`kicad_unconnected` field for compatibility and marks the estimate with `unconnected_source`
-set to `geometry`. Replay of older reports keeps their original fields.
+The CLI listed 499 opens on each copy of the original design. KiCad can cut a list of this length
+short, so it gives no count. The reader then counts the copper of the board itself. The count includes
+tracks, vias and copper graphics without a pad. For this design it also gives 548.
+New control reports put this count in `geometry_open` and set `kicad_open` to `null`.
+The snapshot keeps the numeric `kicad_unconnected` field and names the method in `unconnected_source`:
+`pcbnew`, `kicad-cli` or `geometry`. In a benchmark row, `score.count_method` names the method of the
+count before the route (`connections`) and after it (`unconnected`).
+Replay of older reports keeps their original fields.
 
 To repeat the check, put KiCad 10.0.9 on PATH and use its Python interpreter from the repository root.
 
@@ -544,7 +546,7 @@ Workers can use the full mask or a complete domain.
 
 The Python reader supplies pad groups for `connectivity_score.py` and direct copper contacts for `compare_routes.py`.
 The contact graph for route comparisons excludes pours.
-KiCad CLI supplies the open count. The geometry count replaces a truncated DRC list at 499 entries.
+KiCad CLI supplies the open count. If its list has 499 entries, the reader counts the copper of the board instead.
 The optional KiCad 10 adapter supplies the editor API and the native DSN reference export.
 
 Use `score-bench --compact-nets` for a report without pad groups.

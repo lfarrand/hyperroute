@@ -1833,7 +1833,7 @@ item's work can be done on a cloud machine.
 | 219 | Generate the plan's counts, order and graph from the item table | CI | tools, tests, docs |  | done 2026-12-22 |
 | 220 | Build with GCC 13 and GCC 14 at `-O3 -Werror` in CI | CI | dru_rules, diff_pair_inspector, escape_lanes, tests, CI |  | done 2026-12-22 |
 | 221 | Check all refusal and violation codes against the user guide | CI | tools/check_findings.py, input_referee, cross_format, fab_profile_audit, docs |  | open |
-| 222 | Count open connections exactly when KiCad truncates its report | CI, VM | tools/kicad_roundtrip.py, tools/kicad_noswig.py, tools/connectivity_score.py, tests |  | open |
+| 222 | Count open connections exactly when KiCad truncates its report | CI, VM | tools/kicad_roundtrip.py, tools/kicad_noswig.py, tools/connectivity_score.py, tests |  | done 2026-12-22 |
 | 223 | Correct two SWIG-free import differences and isolate the reader state | CI, VM | tools/kicad_noswig.py, tests/python |  | open |
 | 224 | Make the route-identity job a required check after 20 green runs | CI, Lee | CI, AGENTS.md | 144 | open |
 | 225 | Select the default options for v0.3 from one combined check | VM, PC, Lee | router options, bench records, docs | 135, 218 | open |
@@ -2113,7 +2113,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 221 -->
     - **221** Check all refusal and violation codes against the user guide.
     <!-- 222 -->
-    - **222** Count open connections exactly when KiCad truncates its report.
     <!-- 223 -->
     - **223** Correct two SWIG-free import differences and isolate the reader state.
     <!-- 224 -->
@@ -2480,7 +2479,6 @@ flowchart LR
     %% 221
     i221["221 Check all refusal and violation codes against the user guide"]
     %% 222
-    i222["222 Count open connections exactly when KiCad truncates its report"]
     %% 223
     i223["223 Correct two SWIG-free import differences and isolate the reader state"]
     %% 224
@@ -13520,7 +13518,24 @@ A user who gets one of these codes finds no row in the user guide.
 
 ### 222. Count open connections exactly when KiCad truncates its report
 
-**Status:** open
+**Status:** done 2026-12-22
+
+**Result.** [PR #407](https://github.com/lfarrand/hyperroute/pull/407) corrects the open count of the reader without SWIG.
+`kicad-cli` lists at most 499 open connections. A list of 499 no longer gives a count in any tool.
+The reader then counts the copper of the board itself, including tracks, vias and copper graphics without a pad.
+KiCad does not count a zone island that touches nothing, so the reader does not count it.
+Each benchmark row names the method of its two counts in `score.count_method`: `pcbnew`, `kicad-cli` or `geometry`.
+The fixture has 601 pads on one net, one track without a pad and one zone island. Both methods give 601.
+On the 29 benchmark boards and the six large boards, the count is the same as the count of KiCad 10.0.9 `pcbnew`.
+This applies to the boards without copper and to the boards as filed.
+
+The copper count uses the contact rules of KiCad 10.0.9 for pads, curved tracks and vias without a ring.
+A second test compared only the copper count, without the lists, in five states of each board (175 cases).
+In three of the states, a third or a half of the tracks and vias are deleted.
+171 cases are the same. Four cases differ by 2 or 3: `lpddr4` as filed, and three states of `polarfire` with deleted copper.
+In these cases a track or via touches copper of a second net, and KiCad moves it to that net.
+The list of `lpddr4` is complete, so the reader uses the list and not the copper count.
+For the `polarfire` states, KiCad itself gives different counts for the same file (3169 to 3171 for one state).
 
 **Why.** `kicad-cli` stops its DRC report at 499 entries. The geometric fallback excludes isolated copper that has no pad.
 The two counts can then disagree on a board that has many open connections, such as a large board with a cap.

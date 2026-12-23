@@ -6,17 +6,23 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 325.
 
-- Done: 185.
+- Done: 186.
 
-- Not done: 140.
+- Not done: 139.
 
 - In progress: 21.
 
-- Open: 119.
+- Open: 118.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**22 December 2026.** Item 222 is `done 2026-12-22`. [PR #407](https://github.com/lfarrand/hyperroute/pull/407) corrects the open count when KiCad cuts its list short at 499 entries.
+The reader without SWIG then counts the copper of the board itself, including tracks and vias without a pad.
+Each benchmark row names the method of its two counts in `score.count_method`.
+The counts agree with KiCad 10.0.9 `pcbnew` on the 29 benchmark boards and the six large boards, without copper and as filed
+(PC in use, functional check only, zero speed claims).
 
 **22 December 2026.** Item 220 is `done 2026-12-22`. [PR #420](https://github.com/lfarrand/hyperroute/pull/420) adds the optional `gcc-werror` job.
 It builds the library, the program, the tests and the fuzz harnesses with GCC 13 and GCC 14 at `-O3`, with each warning an error.
@@ -1115,7 +1121,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 221 -->
     - **221** Check all refusal and violation codes against the user guide.
     <!-- 222 -->
-    - **222** Count open connections exactly when KiCad truncates its report.
     <!-- 223 -->
     - **223** Correct two SWIG-free import differences and isolate the reader state.
     <!-- 224 -->

@@ -38,6 +38,7 @@ if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
 import ipc2152_calibration as ipc  # noqa: E402
+import kicad_noswig as ns  # noqa: E402
 
 DEFAULT_OUTER_THICKNESS_UM = 35.0
 DEFAULT_INNER_THICKNESS_UM = 17.5
@@ -1398,7 +1399,9 @@ def _evaluate_board_state(
     unconn_sigs = _unconnected_signatures(drc_json) if drc_json else []
     base_unconn_sigs = _unconnected_signatures(baseline_drc_json) if baseline_drc_json else []
     new_unconn_counter = Counter(unconn_sigs) - Counter(base_unconn_sigs) if baseline_drc_json else Counter(unconn_sigs)
-    new_unconnected_count = sum(new_unconn_counter.values())
+    # KiCad can cut a long list short. The number of new items is then not known, and the check fails.
+    complete = all(ns.open_count(sigs) is not None for sigs in (unconn_sigs, base_unconn_sigs))
+    new_unconnected_count = sum(new_unconn_counter.values()) if complete else None
 
     drc_starved = _extract_drc_starved_thermals(drc_json) if drc_json else []
     drc_starved_pad_idx: dict[int, int | None] = {
@@ -1925,7 +1928,7 @@ def _evaluate_board_state(
             "drc_checked": drc_checked,
             "drc_errors_total": len(drc_errors),
             "new_drc_errors": new_drc_error_count,
-            "unconnected_items": len(unconnected_items),
+            "unconnected_items": ns.open_count(unconnected_items),
             "new_unconnected_items": new_unconnected_count,
             "zone_count": len(zone_summaries),
             "unfilled_zones": sum(1 for z in zone_summaries if z["filled_polygon_count"] == 0),

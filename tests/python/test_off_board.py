@@ -295,7 +295,7 @@ class KicadSide(unittest.TestCase):
         self.fake.boards["n.kicad_pcb"] = board
         self.assertEqual(kr.off_board_pads(self.fake, board), [])
         self.assertEqual(kr.connection_counts("n.kicad_pcb"),
-                         {"unconnected": 6, "unconnected_all": 6, "off_board_pads": []})
+                         {"unconnected": 6, "unconnected_all": 6, "off_board_pads": [], "unconnected_source": "pcbnew"})
         self.assertEqual(board.built, 1)
 
     def test_counts_with_and_without_the_pads_off_the_board(self):
@@ -329,7 +329,8 @@ class KicadSide(unittest.TestCase):
         score_p, off_p = kr.scored("s", "p", False, False)
         score_g, off_g = kr.scored("s", "g", False, False)
         self.assertEqual(score_p, score_g)
-        self.assertEqual(score_p, {"connections": 1, "routed": 1, "unconnected": 0, "percent": 100.0, "off_board": 5})
+        self.assertEqual(score_p, {"connections": 1, "routed": 1, "unconnected": 0, "percent": 100.0, "off_board": 5,
+                                   "count_method": {"connections": "pcbnew", "unconnected": "pcbnew"}})
         self.assertEqual((off_p["connections"], off_g["connections"]), (5, 5))
         self.assertEqual(len(off_p["pads"]), 6)
         self.assertNotIn("router_agrees", off_p)  # no router report: nothing to compare with
@@ -440,7 +441,8 @@ class Pipeline(unittest.TestCase):
             every = 0 if path.endswith(".routed.kicad_pcb") else 3
             # the routed board still shows the two connections to the pads off the board open
             return {"unconnected": 0 if path.endswith(".routed.kicad_pcb") else 1,
-                    "unconnected_all": every + (2 if path.endswith(".routed.kicad_pcb") else 0), "off_board_pads": pads}
+                    "unconnected_all": every + (2 if path.endswith(".routed.kicad_pcb") else 0), "off_board_pads": pads,
+                    "unconnected_source": "kicad-cli" if path.endswith(".routed.kicad_pcb") else "geometry"}
 
         kr.prepare, kr.drc, kr.connection_counts = prepare, drc, connection_counts
         kr.import_ses = lambda b, s, o: open(o, "w").close() or o
@@ -462,7 +464,8 @@ class Pipeline(unittest.TestCase):
 
     def test_another_router_is_scored_by_the_same_count(self):
         r = kr.run("/boards/b.kicad_pcb", self.out, f"{sys.executable} {self.script} {{dsn}} {{ses}} none", [])
-        self.assertEqual(r["score"], {"connections": 1, "routed": 1, "unconnected": 0, "percent": 100.0, "off_board": 2})
+        self.assertEqual(r["score"], {"connections": 1, "routed": 1, "unconnected": 0, "percent": 100.0, "off_board": 2,
+                                      "count_method": {"connections": "geometry", "unconnected": "kicad-cli"}})
         self.assertEqual(r["off_board"]["connections"], 2)
         self.assertEqual([p["pad"] for p in r["off_board"]["pads"]], ["X-1", "U1-MP"])
         self.assertNotIn("router_agrees", r["off_board"])
@@ -488,7 +491,7 @@ class Pipeline(unittest.TestCase):
         del old["off_board"]
         self.asked.clear()
         new = kr.rescore([old, {"board": "no boards kept"}])
-        self.assertEqual(new[0]["score"], {"connections": 1, "routed": 1, "unconnected": 0, "percent": 100.0, "off_board": 2})
+        self.assertEqual(new[0]["score"], r["score"])
         self.assertEqual(new[0]["off_board"]["router_agrees"], True)
         self.assertEqual(new[1], {"board": "no boards kept"})
         self.assertEqual(self.asked, [("b.kicad_pcb", False), ("b.routed.kicad_pcb", False)])
@@ -796,7 +799,8 @@ class Live(unittest.TestCase):
         self.assertEqual(r["off_board"]["router_agrees"], True, r["off_board"])
         self.assertEqual((report["connections"], report["connections_routed"], report["connections_off_board"]), (1, 1, 8))
         self.assertEqual(r["router_exit"], 0)  # every pad on the board is joined: complete
-        self.assertEqual(r["score"], {"connections": 1, "routed": 1, "unconnected": 0, "percent": 100.0, "off_board": 8})
+        self.assertEqual(r["score"], {"connections": 1, "routed": 1, "unconnected": 0, "percent": 100.0, "off_board": 8,
+                                      "count_method": {"connections": "pcbnew", "unconnected": "pcbnew"}})
         self.assertEqual(r["off_board"]["connections"], 8)
         self.assertEqual(r["new_violations"], [])
         self.assertEqual(bench.routed_cell(r), "1/1 (8 off-board not counted)")
