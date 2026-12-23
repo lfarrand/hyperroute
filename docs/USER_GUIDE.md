@@ -1103,6 +1103,33 @@ KiCad and other tools write chords in the DSN file. HyperRoute cannot see the in
 The safety margin of 10 µm (`--clearance-margin-um`) includes this error. KiCad permits 5 µm.
 HyperRoute also routes Altium and Allegro boards with chords. The same margin includes that error of 0.5 µm.
 
+### Shapes of the board edge
+
+All tools of HyperRoute read these shapes on `Edge.Cuts`, on the board and in a footprint: line, arc, circle, rectangle with a corner radius, polygon with arcs, and Bezier curve.
+As in KiCad, the largest corner radius is half of the short side. Text, dimensions, tables, barcodes and images are not a board edge.
+
+A tool that needs straight lines divides the arcs and the curves. This table gives the largest error.
+
+| Tool | Largest error | Direction |
+|---|---|---|
+| Length tuner, pair router, pair tuner, teardrops | 0.5 µm | The tool adds the error to the edge clearance, so copper cannot use it. |
+| Placer | 1 µm | A chord is on the inner side of its arc. A part can be at most 1 µm too near to a round cutout or notch. |
+| DSN export without `pcbnew` | 5 µm, as in KiCad | A chord is on the inner side of its arc. The router adds a margin of 10 µm (`--clearance-margin-um`). |
+| Finding locations in the HTML report | 0.5 µm | This is only a picture. |
+| `visual_report.py` | 5 µm for a curve. An arc has one chord for each 10 degrees or less. | This is only a picture. |
+| `placement_eval.py` | 5 µm for a curve and for an arc in a rectangle or a polygon | It divides a single arc into 8 chords and a circle into 16. |
+
+If a footprint has an angle that is not a multiple of 90 degrees, KiCad 10.0.9 uses straight lines for the corner arcs of its rectangles. HyperRoute uses the arc. The two outlines are then different.
+
+A tool cannot read each shape. For example, an old file can have an arc without a middle point. The tool then gives a message with the number of these shapes:
+
+- The length tuner, the pair tools and the teardrop report add it to their notes or warnings.
+- The placer gives a `preflight.outline` fault.
+- The JSON and HTML reports have the fields `outline_note` and `outline_warning`.
+- The Python tools print `outline_shape_skipped` on the error output.
+
+Correct the shape in KiCad before you use the result, because part of the board edge is missing.
+
 ## Kelvin sense-tap and quiet-zone contracts
 
 Add `sense_taps` and `decoupling_loops` to a version 1 pipeline plan (`--plan`) when a feedback or

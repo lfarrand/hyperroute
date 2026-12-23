@@ -18,6 +18,10 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: end counts -->
 
+**23 December 2026.** Item 377 gives all tools the same reader for the shapes of the board edge. Before, ten readers ignored the corner radius of a rectangle, the arcs of a polygon or a curve.
+On small test boards, KiCad 10.0.9 then reported copper and parts outside the board edge after placement, routing, length tuning and teardrops. It now reports none.
+None of 134 public boards has these shapes. The two memory tester boards and two KiCad demos have board edge lines in a footprint, and `placement_eval.py` now reads them.
+
 **23 December 2026.** Lee set a new bar to open item 207 again (decision 50 in the [plan](docs/PLAN.md)): the mean and the worst run of six tie orders, no new DRC violation, and no more search work than `main`. Items 214 and 215 and part 2 of item 211 stay closed.
 Items 371 to 382 are new: the pad corners in the SWIG-free DSN, the lower bound of the search contract, four defects of the fabrication audit, the reader of the KiCad rules, the net names in the board fact tool, one list of supply names, the outline readers, a photo-like 3D scene in the local browser viewer, open input pins, the input capacitor of a converter, KiCad 7 text, and the order of the findings. No route changed.
 
