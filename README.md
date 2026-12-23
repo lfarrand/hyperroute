@@ -69,6 +69,7 @@ From the repository root, use Python 3 with KiCad 10.0.9's `pcbnew` module and
 ```bash
 python3 tools/kicad_roundtrip.py run bench/corpus/krt/cap_chain.kicad_pcb out build/hyperroute
 python3 tools/visual_report.py --pcb out/cap_chain.routed.kicad_pcb --before out/cap_chain.kicad_pcb --drc-json out/cap_chain.routed.drc.json --out out/review.html
+python3 tools/review_record.py out/cap_chain.run.json --router build/hyperroute
 ```
 
 The harness removes tracks, vias and zones from a **copy**, routes it, imports
@@ -76,6 +77,9 @@ the session, then compares KiCad's checks before and after. On this sample, expe
 `score.routed` and `score.connections` to be 4 and `new_violations` to be empty.
 Open `out/review.html` to compare copper or open `out/cap_chain.routed.kicad_pcb`
 in KiCad. Use the editor or an incremental DSN for a board whose tracks you want to keep.
+The last command writes a review record as `out/cap_chain.review.json` and `out/cap_chain.review.html`:
+the file hashes, options, rules, result for each net, DRC difference and audit findings, with empty fields
+for the reviewer. The user guide explains each field.
 
 ## Use with KiCad
 
