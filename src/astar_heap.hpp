@@ -44,6 +44,8 @@ public:
     void clear() { v_.clear(); }
     bool empty() const { return v_.empty(); }
     std::size_t size() const { return v_.size(); }
+    // The smallest key. The heap must not be empty.
+    uint64_t top() const { return v_.front(); }
     void push(uint64_t k) {
         std::size_t i = v_.size();
         v_.push_back(k);
@@ -188,6 +190,15 @@ public:
         } else {
             insert_gt(k);
         }
+    }
+
+    // The smallest key, which stays in the heap. The heap must not be empty.
+    uint64_t top() const {
+        if (!low_.empty()) return low_.top();
+        if (b0_count_ != 0) return last_;
+        const unsigned c = static_cast<unsigned>(std::countr_zero(static_cast<unsigned>(chunk_mask_)));
+        const unsigned d = static_cast<unsigned>(std::countr_zero(static_cast<unsigned>(digit_mask_[c])));
+        return buckets_[c][d].min_key;
     }
 
     // The smallest key, removed. The heap must not be empty.

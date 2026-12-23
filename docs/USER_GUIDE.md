@@ -1357,8 +1357,8 @@ Wave 1 is the full first pass. Subsequent passes have a maximum of four waves ea
 keep-away rule applies. Use the same DSN file and the same options for the two commands.
 A replay checks this and refuses a file from another board. It checks `--output` but does not write it.
 The file is the same for each thread count and operating system.
-A wave cannot be recorded with `--no-wide-batch`, `--parallel-astar`, `--allow-partial-vias`,
-`--portfolio`, gate loops or a routing plan.
+A wave cannot be recorded or replayed with `--no-wide-batch`, `--parallel-astar`, `--allow-partial-vias`,
+`--portfolio`, `--search-contract index` or `straight`, gate loops or a routing plan.
 
 The file contains the routes of the board. Do not publish a wave of a private board.
 
@@ -1372,6 +1372,16 @@ route. The counts are in `-v` and under `work.legality` in the report.
 to count how many failures end within 1k, 10k and 100k cells (`work.target_failures` in `-v` and
 the report), without changing any route. `--pin-order` selects the pad chaining order within a net
 (`prim`, `farthest`, or `dsn`; default `prim`).
+
+`--search-contract index` and `--search-contract straight` are for tests of the search (plan item 207).
+**Do not use them to route a board: they route fewer connections.** On the 29 benchmark boards,
+KiCad 10.0.9 counted 6,711 connections with `index` and 6,734 with `straight`, of 7,523.
+Without the option it counted 6,745. The
+[record](../bench/sweeps/2026-12-23_item207-search-contract/README.md) gives the result of each board.
+With a rule, the path of each search is the path of least integer cost. It does not depend on the
+order in which the search expands cells. The default is `off`.
+In the report, `expansions` is then a charge that follows from the cost of each path.
+`work.contract_nodes` gives the number of expanded cells.
 
 ## Custom design rules
 

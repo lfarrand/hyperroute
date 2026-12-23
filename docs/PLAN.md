@@ -45,6 +45,10 @@ done (`pc/0018` and `krt-boards/0011` are the latest default PC records), and th
 waves 1–3 under a dedicated `multicore compute` lane (section 1, "2026-12-14: multicore compute
 utilization"). No existing item (1 to 72) is renumbered.
 
+**23 December 2026, items 207, 211, 214 and 215.**
+[Item 207](#207-search-contract-one-path-for-each-search-independent-of-the-order-of-expansion) ([PR #430](https://github.com/lfarrand/hyperroute/pull/430)) is `done 2026-12-23`. It closed at its stop rule.
+Items 214 and 215 and part 2 of item 211 need the contract, so they are closed too. Part 1 of item 211 stays open.
+
 **23 December 2026, Phase AR, on top of Phase AQ.**
 Review of items 277 and 223 adds items 326 (zone cutouts in the three KiCad readers) and 327 (KiCad default via tenting in the SWIG-free path) in wave 31.
 
@@ -1828,15 +1832,15 @@ item's work can be done on a cloud machine.
 | 204 | Check input pin voltage limits in each power state | CI | dc_cases, vmin_signoff, audit_report, tests | 117, 188 | done 2026-12-22 |
 | 205 | Reserve both paths of a local bypass capacitor before signal routing | CI, PC | place_route_loop, routing_plan, router, sense_tap, tests | 49, 68, 194 | done 2026-12-22 |
 | 206 | Count waves, searches and phase times on StudyPC for GPU work | PC | bench/sweeps, tools, CLI report |  | open |
-| 207 | Search contract: one path for each search, independent of the order of expansion | CI, PC | router search, router negotiation, bench/history, tests |  | open |
+| 207 | Search contract: one path for each search, independent of the order of expansion | CI, PC | router search, router negotiation, bench/history, tests |  | done 2026-12-23 |
 | 208 | Bound tests on the CPU for wave tables and exact distance tables | PC, CI | router search, bench/sweeps, tests | 206 | open |
 | 209 | Record a wave and replay it against a kernel | CI, VM | router negotiation, tools, tests | 185 | done 2026-12-23 |
 | 210 | GPU capability probe, variant selection and provenance in the report | CI, PC | experiments/native_gpu, CLI report, tests |  | done 2026-12-23 |
 | 211 | Run the explanation of unrouted pads in the worker pool, then as a GPU batch | CI, PC | router explain, experiments/native_gpu, tests | 207 | open |
 | 212 | Static build and zone raster with exact integers on the GPU | PC, CI | router static build, power_planes, experiments/native_gpu, tests | 206, 210 | open |
 | 213 | Wave tables on Metal shared memory and on HIP | PC, CI | experiments/native_gpu, router negotiation, bench/sweeps, tests | 208, 209, 210 | open |
-| 214 | Parallel search for one long window on Metal and HIP | PC, CI | experiments/native_gpu, router search, bench/sweeps, tests | 206, 207, 209, 210 | open |
-| 215 | Pattern routes for pass 1 with a fixed tie rule | CI, PC | router negotiation, experiments/native_gpu, tests | 207 | open |
+| 214 | Parallel search for one long window on Metal and HIP | PC, CI | experiments/native_gpu, router search, bench/sweeps, tests | 206, 207, 209, 210 | done 2026-12-23 |
+| 215 | Pattern routes for pass 1 with a fixed tie rule | CI, PC | router negotiation, experiments/native_gpu, tests | 207 | done 2026-12-23 |
 | 216 | Hardware BVH filter for batch checks, and solver tiers for each vendor | PC, CI | verify, thermal_dc, experiments/native_gpu, tests | 206, 210 | open |
 | 217 | Placement on a GPU with a result for each device | PC, CI | placer, experiments/native_gpu, CLI report, tests | 46, 210 | open |
 | 218 | Merge the open pull requests in a fixed order | CI, PC, Lee | pull requests, bench records, docs |  | open |
@@ -2094,7 +2098,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 206 -->
     - **206** Count waves, searches and phase times on StudyPC for GPU work.
     <!-- 207 -->
-    - **207** Search contract: one path for each search, independent of the order of expansion.
     <!-- 208 -->
     - **208** Bound tests on the CPU for wave tables and exact distance tables (follows 206).
     <!-- 209 -->
@@ -2106,9 +2109,7 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 213 -->
     - **213** Wave tables on Metal shared memory and on HIP (follows 208, 209, 210).
     <!-- 214 -->
-    - **214** Parallel search for one long window on Metal and HIP (follows 206, 207, 209, 210).
     <!-- 215 -->
-    - **215** Pattern routes for pass 1 with a fixed tie rule (follows 207).
     <!-- 216 -->
     - **216** Hardware BVH filter for batch checks, and solver tiers for each vendor (follows 206, 210).
     <!-- 217 -->
@@ -2452,7 +2453,6 @@ flowchart LR
     %% 206
     i206["206 Count waves, searches and phase times on StudyPC for GPU work"]
     %% 207
-    i207["207 Search contract: one path for each search, independent of the order of expansion"]
     %% 208
     i208["208 Bound tests on the CPU for wave tables and exact distance tables"]
     %% 209
@@ -2464,9 +2464,7 @@ flowchart LR
     %% 213
     i213["213 Wave tables on Metal shared memory and on HIP"]
     %% 214
-    i214["214 Parallel search for one long window on Metal and HIP"]
     %% 215
-    i215["215 Pattern routes for pass 1 with a fixed tie rule"]
     %% 216
     i216["216 Hardware BVH filter for batch checks, and solver tiers for each vendor"]
     %% 217
@@ -2745,7 +2743,6 @@ flowchart LR
   %% 202 follows 206
   i206 --> i202
   %% 202 follows 207
-  i207 --> i202
   %% 202 follows 208
   i208 --> i202
   %% 202 follows 209
@@ -2753,7 +2750,6 @@ flowchart LR
   %% 208 follows 206
   i206 --> i208
   %% 211 follows 207
-  i207 --> i211
   %% 212 follows 206
   i206 --> i212
   %% 212 follows 210
@@ -2762,13 +2758,10 @@ flowchart LR
   %% 213 follows 209
   %% 213 follows 210
   %% 214 follows 206
-  i206 --> i214
   %% 214 follows 207
-  i207 --> i214
   %% 214 follows 209
   %% 214 follows 210
   %% 215 follows 207
-  i207 --> i215
   %% 216 follows 206
   i206 --> i216
   %% 216 follows 210
@@ -13111,7 +13104,15 @@ It names the three phases with the largest share on each board. It states the ca
 
 ### 207. Search contract: one path for each search, independent of the order of expansion
 
-**Status:** open
+**Status:** done 2026-12-23
+
+**Result.** Closed at its stop rule on 23 December 2026 with a [record of the loss](../bench/sweeps/2026-12-23_item207-search-contract/README.md) ([PR #430](https://github.com/lfarrand/hyperroute/pull/430)).
+KiCad 10.0.9 counted 6,711 (`index`) and 6,734 (`straight`) of 7,523 connections, against 6,745 on `main`.
+No board has a new DRC violation. Each rule gave the same session at `1t == 4t == 16t` on all 29 boards.
+The default search does not change. `--search-contract index|straight` stays as an option for tests.
+Items 214 and 215 and part 2 of item 211 are closed too. Part 1 of item 211 can start.
+Speed was not measured. New baselines are not necessary.
+Open the item again if a changed contract routes 6,745 connections or more on the 29 boards.
 
 **Why.** Lee approved this test on 22 December 2026 (decision 46).
 Exact A* gives its path by the order of its heap. A GPU cannot keep that order.
@@ -13253,6 +13254,10 @@ Read the flags of the Apple M5 Max and of the RX 9070 XT on actual hardware.
 
 **Status:** open
 
+**Part 2 is closed.** It closed at its stop rule on 23 December 2026, because item 207 is closed ([record of item 207](../bench/sweeps/2026-12-23_item207-search-contract/README.md), [PR #430](https://github.com/lfarrand/hyperroute/pull/430)).
+Part 1 stays open and can start now. It does not need the contract.
+Open part 2 again if a changed contract routes 6,745 connections or more on the 29 boards.
+
 **Why.** The `explain` phase took 277.8 s of 631.0 s on the controller board of item 5.
 It made 1,099 searches in sequence. The board does not change in this phase, and the output goes to the report.
 
@@ -13320,7 +13325,12 @@ The host is StudyPC for HIP and the MacBook Pro M5 Max for Metal (decision 48).
 
 ### 214. Parallel search for one long window on Metal and HIP
 
-**Status:** open
+**Status:** done 2026-12-23
+
+**Result.** Closed at its stop rule on 23 December 2026, because item 207 is closed ([record of item 207](../bench/sweeps/2026-12-23_item207-search-contract/README.md), [PR #430](https://github.com/lfarrand/hyperroute/pull/430)).
+KiCad 10.0.9 counted 6,711 (`index`) and 6,734 (`straight`) of 7,523 connections with the contract, against 6,745 on `main`.
+The kernel needs the tie rule of the contract. No kernel was written and nothing was measured for this item.
+Open this item again if a changed contract routes 6,745 connections or more on the 29 boards.
 
 **Why.** One worker sets the time of most negotiation phases in the census. One long search is a possible cause.
 A published A* with cost buckets from the two ends is 8.56 times faster than one CPU thread (geometric mean, from the report, not checked).
@@ -13344,7 +13354,12 @@ A record from the MacBook Pro M5 Max gives the same for the Metal variant (decis
 
 ### 215. Pattern routes for pass 1 with a fixed tie rule
 
-**Status:** open
+**Status:** done 2026-12-23
+
+**Result.** Closed by the stop rule of item 207 on 23 December 2026 ([record of item 207](../bench/sweeps/2026-12-23_item207-search-contract/README.md), [PR #430](https://github.com/lfarrand/hyperroute/pull/430)).
+KiCad 10.0.9 counted 6,711 (`index`) and 6,734 (`straight`) of 7,523 connections with the contract, against 6,745 on `main`.
+The pattern paths need the tie rule of the contract. No pattern code was written and nothing was measured for this item.
+Open this item again if a changed contract routes 6,745 connections or more on the 29 boards.
 
 **Why.** Pass 1 routes each net on a board without other routes. Most connections need a simple path.
 Pass 1 was 14.2% of the `polarfire-som` census run and 1.5% of the `lpddr4-test-board` run. Thus the gain has a low limit.

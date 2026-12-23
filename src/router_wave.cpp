@@ -13,7 +13,10 @@ namespace kr {
 namespace grid_router {
 
 void check_wave_options(const RouterOptions& opt) {
+    // With a search contract, NodeRec::g holds integer units and the expansions are a charge.
+    // wave_result() reads a float cost and a count of cells.
     const char* what = !opt.wide_batch           ? "routing without wide batches"
+                       : opt.search_contract != SearchContract::Off ? "a search contract"
                        : opt.parallel_astar      ? "the parallel A* search"
                        : opt.allow_partial_vias  ? "partial vias"
                        : opt.portfolio > 1       ? "a portfolio"

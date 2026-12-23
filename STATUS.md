@@ -6,17 +6,22 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 327.
 
-- Done: 199.
+- Done: 202.
 
-- Not done: 128.
+- Not done: 125.
 
 - In progress: 21.
 
-- Open: 107.
+- Open: 104.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**23 December 2026.** Item 207 is `done 2026-12-23`. [PR #430](https://github.com/lfarrand/hyperroute/pull/430) tests the search contract and closes it at its stop rule.
+KiCad 10.0.9 counted 6,711 (`index`) and 6,734 (`straight`) of 7,523 connections on the [29 boards](bench/sweeps/2026-12-23_item207-search-contract/README.md), against 6,745 on `main`, with no new DRC violation.
+The default search does not change. `--search-contract` stays as an option for tests.
+Items 214 and 215 are `done 2026-12-23` for the same reason, because they need the contract. Part 2 of item 211 is closed. Part 1 stays open and can start.
 
 **23 December 2026.** Item 210 is `done 2026-12-23`. [PR #437](https://github.com/lfarrand/hyperroute/pull/437) adds the Metal checks from Lee's MacBook Pro M5 Max.
 The forced variant `metal-shared` gives the same `.ses` bytes as the CPU on all 29 benchmark boards, and `--report` gives the device, the driver, the flags and the variant.
@@ -1153,7 +1158,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 206 -->
     - **206** Count waves, searches and phase times on StudyPC for GPU work.
     <!-- 207 -->
-    - **207** Search contract: one path for each search, independent of the order of expansion.
     <!-- 208 -->
     - **208** Bound tests on the CPU for wave tables and exact distance tables (follows 206).
     <!-- 209 -->
@@ -1165,9 +1169,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 213 -->
     - **213** Wave tables on Metal shared memory and on HIP (follows 208, 209, 210).
     <!-- 214 -->
-    - **214** Parallel search for one long window on Metal and HIP (follows 206, 207, 209, 210).
     <!-- 215 -->
-    - **215** Pattern routes for pass 1 with a fixed tie rule (follows 207).
     <!-- 216 -->
     - **216** Hardware BVH filter for batch checks, and solver tiers for each vendor (follows 206, 210).
     <!-- 217 -->
@@ -1452,7 +1454,7 @@ KiCad counts 2,805 of 2,835 connections in `pc/0036`. Five of the eight demos ar
   - **Phase X (`177, 179`).** Items 177 and 179 can use the private boards. They still need independent reference data.
   - **Scoped GPU ports (202).** Apple Metal, NVIDIA CUDA and Intel Level Zero need kernels that pass the StudyPC checks.
   - **Phase AB (203).** Items 204 and 205 are done. The protection switch check can start independently.
-  - **Phase AC (206 to 217), wave 16.** GPU work for each vendor. Items 206, 207, 209 and 210 can start now and need no GPU.
+  - **Phase AC (206 to 217), wave 16.** GPU work for each vendor. Items 206, part 1 of item 211 and item 217 can start now. Items 209 and 210 are done. Items 207, 214 and 215 and part 2 of item 211 are closed.
   - **Phase AD (218 to 226), wave 17.** Merge the open pull requests, stop the document conflicts and release v0.3.
   - **Phase AE (227 to 237), wave 18.** Find what the model lacks for each open connection. Complete the large boards.
   - **Phase AL (290 to 298), wave 19.** Measure and remove the costs that the large boards and the native board path show.

@@ -2017,6 +2017,35 @@ TEST_CASE("cli: --wide-batch routes cleanly and is byte-identical across thread 
     CHECK_THAT(read_file(plan_ovr), ContainsSubstring("\"max_iterations\": 20"));
 }
 
+TEST_CASE("cli: --search-contract takes a rule and reports the cells it expanded", "[cli][search_contract]") {
+    TempDir d;
+    krtest::BoardSpec s;
+    s.comps = {{"TP1", "A", 3000, 3000}, {"TP1", "B", 17000, 7000}};
+    s.nets = {{"N", {"A-1", "B-1"}}};
+    const std::string dsn = d.file("sc.dsn", krtest::make_dsn(s));
+    const std::string out = d.at("sc.ses");
+    const std::string rep = d.at("sc.json");
+    for (const std::string rule : {"off", "index", "straight"}) {
+        CAPTURE(rule);
+        const Run r = cli({"--input", dsn, "--output", out, "--report", rep, "--search-contract", rule});
+        INFO(r.err);
+        CHECK(r.code == kExitOk);
+        CHECK((read_file(rep).find("\"contract_nodes\"") != std::string::npos) == (rule != "off"));
+    }
+    const Run bad = cli({"--input", dsn, "--output", out, "--search-contract", "fast"});
+    CHECK(bad.code != kExitOk);
+    CHECK_THAT(bad.err, ContainsSubstring("--search-contract"));
+    CHECK(cli({"--input", dsn, "--output", out, "--search-contract"}).code != kExitOk);
+    // The usage text must warn that the option loses connections, with the result of the 29 boards.
+    const std::string help = cli({"--help"}).out;
+    const std::size_t at = help.find("  --search-contract RULE ");
+    REQUIRE(at != std::string::npos);
+    const std::string entry = help.substr(at, help.find("\n  --", at) - at);
+    CHECK_THAT(entry, ContainsSubstring("for tests only") && ContainsSubstring("routes fewer connections"));
+    CHECK_THAT(entry, ContainsSubstring("6711 (index)") && ContainsSubstring("6734 (straight)") &&
+                          ContainsSubstring("7523") && ContainsSubstring("6745"));
+}
+
 TEST_CASE("cli: --parallel-astar parses cleanly standalone and with --wide-batch", "[cli][parallel_astar]") {
     TempDir d;
     krtest::BoardSpec s;
