@@ -2042,7 +2042,7 @@ item's work can be done on a cloud machine.
 | 376 | Use one list of supply and ground net names for the placer and the decoupling audit | CI | region_infer, teardrops, decoupling_placement, tests | 328 | open |
 | 377 | Read round corners, polygon arcs and curves in each outline reader | CI | board_audit, placement_io, finding_witness, teardrops, length_match, diff_pair_router, diff_pair_tuner, tools/kicad_noswig.py, other Python tools, tests | 329 | open |
 | 378 | Show the finished board as a photo-like 3D scene in the local browser viewer | PC, CI | live_view, live_view_3d, cli, kicad_pcb, tests, docs | 85 | open |
-| 379 | Report an input pin that has no connection | CI | board_audit, finding_witness, audit_report, tools/review_record.py, tests | 170, 277 | open |
+| 379 | Report an input pin that has no connection | CI | board_audit, finding_witness, audit_report, tools/review_record.py, tests | 170, 277 | in progress |
 | 380 | Report a switching converter whose input capacitor is far or has the wrong type | CI | commutation_loop, region_infer, decoupling_review, audit_report, tests | 196 | open |
 | 381 | Read a KiCad 7 board that has unlocked text | CI | kicad_pcb, Python board readers, tests |  | done 2026-12-23 |
 | 382 | Show the findings that can stop the circuit first, with one picture for each | CI | audit_report, finding_witness, tools/review_record.py, tests | 379, 380 | open |
@@ -2561,7 +2561,7 @@ than a wave has items, take them in the order the wave lists them.
 
 38. **Wave 38.** Phase AX, faults that a design review finds.
     <!-- 379 -->
-    - **379** Report an input pin that has no connection (follows 277).
+    - **379** Report an input pin that has no connection (in progress; follows 277).
     <!-- 380 -->
     - **380** Report a switching converter whose input capacitor is far or has the wrong type.
     <!-- 381 -->
@@ -3038,7 +3038,7 @@ flowchart LR
     %% 378
     i378["378 Show the finished board as a photo-like 3D scene in the local browser viewer"]
     %% 379
-    i379["379 Report an input pin that has no connection"]
+    i379["379 Report an input pin that has no connection (in progress)"]
     %% 380
     i380["380 Report a switching converter whose input capacitor is far or has the wrong type"]
     %% 381
@@ -17225,7 +17225,12 @@ The coordinator ran HyperRoute (`main` with item 329) and KiCad 10.0.9 on the sa
 
 ### 379. Report an input pin that has no connection
 
-**Status:** open
+**Status:** in progress
+
+**Progress on 23 December 2026.** The check, the ERC in the review record and the tests are complete.
+The check finds pin 3 of U506 on REV10 and gives no open input on REV10A.
+The [record](../bench/sweeps/2026-12-23_item379-open-pins/README.md) has 162 findings on the 29 boards, all on one design that its author cut down. Each has the decision `true open input`.
+An agent made these decisions. The item stays in progress until a person agrees with them.
 
 **Why.** An open input has no defined level. On the Bus Pirate 5 REV10, this fault makes a voltage reading always 5 V. The router and the DRC accept the board, because a pad that is alone on its net has no missing connection.
 The board file has the type of each pin (`pintype`). `src/kicad_pcb.cpp` reads it, but no check uses it for this purpose.

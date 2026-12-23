@@ -465,6 +465,144 @@ class Audits(Run):
         self.fails("not of this routed board")
 
 
+def sheet(*names, version=20260306):
+    return (f'(kicad_sch (version {version}) (generator "eeschema") (generator_version "10.0")'
+            + "".join(f'(sheet (property "Sheetname" "s") (property "Sheetfile" "{n}"))' for n in names) + ")\n")
+
+
+def erc_message(kind, *pins, **more):
+    return dict({"type": kind, "severity": "error", "description": "Pin not connected",
+                 "items": [{"description": p, "uuid": "u"} for p in pins]}, **more)
+
+
+OPEN_PINS = {
+    "status": "complete", "reason": "", "pins_checked": 4, "pins_without_type": 0,
+    "findings": [{"code": "pin.open_input", "reference": "U1", "pad_name": "3", "pin_function": "-",
+                  "pin_type": "input", "position_mm": [1, 2]}],
+    "notes": [{"code": "pin.open_output", "reference": "A1", "pad_name": "4", "pin_function": "Y",
+               "pin_type": "tri_state", "position_mm": [3, 4]}]}
+ERC = {"kicad_version": "10.0.9", "ignored_checks": [{"key": "pin_not_driven"}, {"key": "footprint_link_issues"}],
+       "sheets": [
+           {"path": "/", "violations": [
+               erc_message("pin_not_connected", "Symbol U1 Pin 3 [-, Input, Line]"),
+               erc_message("lib_symbol_issues", "Symbol U9 [X]", severity="warning"),
+               erc_message("pin_not_connected", "Symbol U7 Pin 1 [A, Input, Line]", excluded=True)]},
+           {"path": "/sub/", "violations": [
+               erc_message("pin_not_driven", "Symbol U1 Pin 3 [-, Input, Line]"),
+               erc_message("pin_not_connected", "Symbol U1 Pin 5 [+, Input, Line]"),
+               erc_message("pin_not_driven", "Symbol B2 Hidden pin A1 [EN, Input, Line]"),
+               erc_message("pin_not_connected", "a new text of KiCad")]}]}
+
+
+class OpenPins(Run):
+    """The pins without a connection, from the board audit and from the ERC of the schematic."""
+
+    def setUp(self):
+        super().setUp()
+        self.board = os.path.join(self.tmp.name, "project", "demo.kicad_pcb")
+        os.makedirs(os.path.dirname(self.board))
+        for name, text in (("demo.kicad_pcb", board_text(True)), ("demo.kicad_pro", "{}"),
+                           ("demo.kicad_sch", sheet("sub.kicad_sch")), ("sub.kicad_sch", sheet())):
+            self.put(name, text, os.path.dirname(self.board))
+
+    def keep(self):
+        return kr.keep_schematic(self.board, self.dir, "demo")
+
+    def erc(self, report=ERC, code=0):
+        """The record with a stand-in for kicad-cli."""
+        def run(cmd, **_):
+            self.command = cmd
+            if report is not None:
+                with open(cmd[cmd.index("--output") + 1], "w", encoding="utf-8") as f:
+                    json.dump(report, f)
+            return subprocess.CompletedProcess(cmd, code, "", "no " + HOME + "/x.kicad_sch")
+        self.put("audit.json", dict(self.load("audit.json"), open_pins=OPEN_PINS))
+        with mock.patch.object(kr, "run_hidden", side_effect=run) as self.cli:
+            record = self.record()
+        self.assertEqual(schema_errors(json.loads(rr.record_json(record)), SCHEMA), [])
+        return record
+
+    def not_run(self, text, **kwargs):
+        record = self.erc(**kwargs)
+        erc = record["open_pins"]["erc"]
+        self.assertEqual((erc["status"], erc["messages"]), ("not run", None))
+        self.assertIn(text, erc["reason"])
+        self.assertNotIn("/home/", erc["reason"])
+        self.assertTrue(any("(ERC) of the schematic did not run" in row for row in record["not_shown"]))
+        self.assertIn("The ERC of the schematic did not run: ", rr.record_html(record))
+        # The findings of the board audit stay.
+        self.assertEqual([p["board"] for p in record["open_pins"]["pins"]], ["pin.open_input", "pin.open_output"])
+
+    def test_one_pin_has_one_row(self):
+        self.keep()
+        record = self.erc()
+        rows = record["open_pins"]["pins"]
+        self.assertEqual([(r["reference"], r["pin"], r["board"], [e["type"] for e in r["erc"]]) for r in rows],
+                         [("U1", "3", "pin.open_input", ["pin_not_connected", "pin_not_driven"]),
+                          ("", "", None, ["pin_not_connected"]), ("B2", "A1", None, ["pin_not_driven"]),
+                          ("U1", "5", None, ["pin_not_connected"]),
+                          ("A1", "4", "pin.open_output", [])])
+        self.assertEqual((rows[0]["pin_name"], rows[0]["x_mm"], rows[0]["y_mm"]), ("-", 1, 2))
+        self.assertIn("a new text of KiCad", rows[1]["erc"][0]["description"])
+        self.assertEqual(rows[2]["erc"][0]["sheet"], "/sub/")
+        page = rr.record_html(record)
+        self.assertIn("<h2>Pins without a connection</h2>", page)
+        self.assertIn("Symbol B2 Hidden pin A1 [EN, Input, Line] (sheet /sub/)", page)
+
+    def test_the_erc_counts_each_message_that_is_not_excluded(self):
+        self.keep()
+        record = self.erc()
+        erc = record["open_pins"]["erc"]
+        self.assertEqual((erc["status"], erc["kicad"], erc["messages"]), ("complete", "10.0.9", 6))
+        self.assertEqual(erc["types"], {"lib_symbol_issues": 1, "pin_not_connected": 3, "pin_not_driven": 2})
+        self.assertEqual([s["name"] for s in erc["sheets"]], ["demo.kicad_sch", "sub.kicad_sch"])
+        self.assertEqual(erc["checks_off"], ["pin_not_driven"])
+        self.assertIn("KiCad check that is off in the schematic: pin_not_driven.", record["not_shown"])
+        self.assertEqual(self.command[-1], kr.schematic_copy(self.dir, "demo")[:-len("pcb")] + "sch")
+
+    def test_an_erc_that_cannot_run_is_not_a_pass(self):
+        self.not_run("no schematic")
+        self.keep()
+        self.not_run("exit 3", code=3)
+        self.not_run("exit 0", report=None)
+        with mock.patch.object(rr.noswig, "inspect_schematic_schema", return_value=dict(
+                rr.noswig.inspect_schematic_schema(self.board), refusal_code="x", detail="too new")):
+            self.not_run("too new")
+        with mock.patch.object(kr, "run_hidden", side_effect=FileNotFoundError(2, "No such file")):
+            erc = self.record()["open_pins"]["erc"]
+        self.assertEqual((erc["status"], erc["reason"]), ("not run", "cannot run kicad-cli: No such file"))
+
+    def test_the_erc_does_not_run_without_all_sheets(self):
+        self.put("sub.kicad_sch", sheet("../other/far.kicad_sch", "gone.kicad_sch"), os.path.dirname(self.board))
+        self.keep()
+        self.not_run("does not have these sheets: ../other/far.kicad_sch, gone.kicad_sch")
+        self.cli.assert_not_called()
+
+    def test_a_new_run_does_not_keep_an_old_sheet(self):
+        self.assertEqual([os.path.basename(p) for p in self.keep()],
+                         ["demo.kicad_sch", "sub.kicad_sch", "demo.kicad_pro"])
+        os.remove(os.path.join(os.path.dirname(self.board), "sub.kicad_sch"))
+        self.keep()
+        self.not_run("does not have these sheets: sub.kicad_sch")
+        os.remove(self.board[:-len("pcb")] + "sch")
+        self.assertEqual(self.keep(), [])
+        self.not_run("no schematic")
+
+    def test_the_source_schematic_is_safe(self):
+        with mock.patch.object(kr, "schematic_copy", return_value=self.board), self.assertRaises(SystemExit):
+            self.keep()
+        self.assertTrue(os.path.isfile(self.board[:-len("pcb")] + "sch"))
+
+    def test_a_sheet_that_changed_after_the_run(self):
+        kr.write_run_file(self.path("x.run.json"), self.board, self.path("router.exe"), [], [],
+                          {"board": "demo", "router_exit": 0, "timed_out": False, "refill_baseline": False,
+                           "refill_routed": False, "score": {}}, self.keep())
+        self.assertIn("demo.schematic/sub.kicad_sch", rr.load_run(self.path("x.run.json"))["files"])
+        self.put("demo.schematic/sub.kicad_sch", sheet() + " ")
+        with self.assertRaisesRegex(rr.ReviewRecordError, "sub.kicad_sch"):
+            rr.load_run(self.path("x.run.json"))
+
+
 class Files(Run):
     def test_a_file_that_changed_after_the_run(self):
         self.put("demo.routed.kicad_pcb", board_text(False))

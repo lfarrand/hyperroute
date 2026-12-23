@@ -3424,6 +3424,7 @@ def inspect_schematic_schema(board_path, max_schema_version=KICAD10_MAX_SCHEMATI
             "sheets": [],
             "mismatched_sheets": [],
             "missing_sheets": [],
+            "outside_sheets": [],
             "detail": "",
         }
 
@@ -3433,6 +3434,7 @@ def inspect_schematic_schema(board_path, max_schema_version=KICAD10_MAX_SCHEMATI
     sheets = []
     mismatched = []
     missing = []
+    outside = []
     observed_max = None
 
     while queue:
@@ -3479,6 +3481,7 @@ def inspect_schematic_schema(board_path, max_schema_version=KICAD10_MAX_SCHEMATI
             except ValueError:
                 common = ""
             if common != root_dir:
+                outside.append(sub)
                 continue
             if os.path.isfile(cand):
                 if cand not in visited:
@@ -3504,6 +3507,7 @@ def inspect_schematic_schema(board_path, max_schema_version=KICAD10_MAX_SCHEMATI
             "sheets": sheets,
             "mismatched_sheets": mismatched,
             "missing_sheets": sorted(missing),
+            "outside_sheets": sorted(set(outside)),
             "detail": detail,
         }
 
@@ -3517,6 +3521,7 @@ def inspect_schematic_schema(board_path, max_schema_version=KICAD10_MAX_SCHEMATI
         "sheets": sheets,
         "mismatched_sheets": [],
         "missing_sheets": sorted(missing),
+        "outside_sheets": sorted(set(outside)),
         "detail": "",
     }
 

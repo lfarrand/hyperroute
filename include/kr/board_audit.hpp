@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "kr/antipad_sliver_audit.hpp"
+#include "kr/open_pin_audit.hpp"
 #include "kr/tool_access_audit.hpp"
 #include "kr/assembly_variant.hpp"
 #include "kr/pick_and_place_audit.hpp"
@@ -699,6 +700,7 @@ struct BoardAuditReport {
     PlacementAudit placement_intent;
     AssemblyPlacementAuditReport assembly_placement;
     InsideCornerReport inside_corners;
+    OpenPinReport open_pins;
     FindingWitnessBundle finding_witnesses;
     BoardZoneSignature zone_signature;
     FabProfileAuditReport fab_profile;
@@ -725,6 +727,7 @@ ZoneComparisonReport audit_zone_conversion_parity(const KiCadPcb& before_pcb,
 
 // Deterministic, versioned JSON serialization (schema_version = 1).
 std::string format_semantic_silkscreen_json(const SemanticSilkscreenReport& ss);
+std::string format_open_pins_json(const OpenPinReport& report);
 std::string format_board_audit_json(const BoardAuditReport& report);
 
 // Convert native copper arcs to chords for the read-only audits. Each chord keeps the arc UUID.

@@ -2609,6 +2609,31 @@ def router_sha256(router):
     return file_sha256(router) or file_sha256(shutil.which(router))
 
 
+def schematic_copy(outdir, name):
+    """The board path that has the schematic of the run `name` next to it. No board is there. The folder
+    is for one board, because two projects can have different sheets with one file name."""
+    return os.path.join(outdir, name + ".schematic", name + ".kicad_pcb")
+
+
+def keep_schematic(board_path, outdir, name):
+    """Copy the schematic next to `board_path`, with its sheets and project, for a review record.
+    Return the paths of the copied sheets and project."""
+    target = schematic_copy(outdir, name)
+    folder, stem = os.path.dirname(target), os.path.splitext(target)[0]
+
+    def sheets():
+        return [os.path.join(folder, s["file"]) for s in _noswig().inspect_schematic_schema(target)["sheets"]]
+
+    if same_file(os.path.splitext(board_path)[0] + ".kicad_sch", stem + ".kicad_sch"):
+        raise SystemExit("refusing to overwrite the source schematic")
+    for path in sheets():  # an old sheet must not replace one that the project does not have now
+        _remove(path)
+    if not _noswig().copy_companion_schematics(board_path, target):
+        return []
+    copy_project_rules(board_path, target)
+    return sheets() + [stem + ".kicad_pro"]
+
+
 def write_run_file(path, board_path, router, rule_options, router_options, result, files):
     """Save what a review record needs and the router's report does not have (plan item 277): the
     options, KiCad's connection counts, the hash of the router, and the hash of each file of the
@@ -2635,7 +2660,8 @@ def write_run_file(path, board_path, router, rule_options, router_options, resul
         "score": {k: result["score"].get(k) for k in ("connections", "routed", "unconnected", "off_board")},
         "refill_baseline": result["refill_baseline"],
         "refill_routed": result["refill_routed"],
-        "files": {os.path.basename(f): file_sha256(f) for f in files if os.path.isfile(f)},
+        "files": {os.path.relpath(f, os.path.dirname(path)).replace(os.sep, "/"): file_sha256(f)
+                  for f in files if os.path.isfile(f)},
     }
     with open(path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(data, f, indent=2, sort_keys=True)
@@ -2755,10 +2781,11 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
     if tier:
         result["fab_check"] = evaluate_fab_rules(result, tier, same_project_rules(board_path, stripped, routed))
     if kind == "hyperroute":
+        schematic = keep_schematic(board_path, outdir, name)
         stems = [os.path.splitext(p)[0] for p in (stripped, routed)]
         write_run_file(run_file, board_path, router, rule_options, skip + list(router_args), result,
                        [stripped, dsn, ses, report, routed, baseline.get("report", ""), result["drc"].get("report", "")]
-                       + [stem + ext for stem in stems for ext in (".kicad_pro", ".kicad_dru")])
+                       + [stem + ext for stem in stems for ext in (".kicad_pro", ".kicad_dru")] + schematic)
     return result
 
 

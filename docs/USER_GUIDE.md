@@ -13,6 +13,31 @@ your fabricator. The defaults of 8 and 0.25 mm are assumptions. Read the
 the depth check shows `not_run`. These checks do not change the route or verdict.
 The corner check uses the radius of a rounded rectangle and the arcs of a polygon.
 
+## Find an input pin without a connection
+
+An open input can float and change the function of the circuit. The board audit finds such a pin:
+
+```bash
+build/hyperroute --pcb-in board.kicad_pcb --audit-board --audit-json audit.json --report-html audit.html
+```
+
+Read **Pins without a connection** in the HTML report, or `open_pins` in the JSON file.
+
+- `findings` has each `input` or `power_in` pin that is alone on its net or has no net.
+- `notes` has each open pin that can drive: output, tri-state, bidirectional, open collector, open emitter or power output.
+- A passive pin gives no message.
+- Each row has the part, the pin number, the pin name, the pin type, the net, the layer and the position.
+
+The pads with one number in one part are one pin. A pin with a no-connect mark in the schematic is not a finding.
+A part with the DNP flag is not a finding, but its pads count as a connection for the other pins.
+
+The pin types come from the schematic. A board without pin types gives the status `not_run`. This is not a pass.
+The status `partial` means that some fitted pins have no type, and `pins_without_type` gives their number.
+
+These rows do not change the verdict or the exit code. `verdict.reasons` has `open_input_pins=N`.
+The check reads the net list. It does not read the copper: a pin that the router left open has a net with other pins.
+The [review record](#write-a-review-record) also has the messages of KiCad's electrical rules check for the same pins.
+
 ## Check a fabrication tier
 
 The default route uses strict sizes. A fabrication tier can decrease the width or clearance
@@ -2143,6 +2168,8 @@ or `status` field is an explanation and has no row.
 | `pin_voltage.limit_missing` | One of the two limits is missing. | The `uv` fields of `maximum` and `above_supply`. | Get both limits from the data for the part. |
 | `pin_voltage.limit_source_missing` | A limit has no source. | The `source` fields of `maximum` and `above_supply`. | Name the document and table for each limit. |
 | `pin_voltage.part_not_fitted` | The input, supply, source or pull-up part is not fitted. | DNP flag of each part. | Check the assembly variant or specify the fitted path. |
+| `pin.open_input` | An input pin or a power input pin of a fitted part has no connection. | Pin type and net of each pad: the pin is alone on its net or has no net, and has no no-connect mark. | Connect the pin. If the data sheet lets the pin stay open, add a no-connect mark in the schematic and update the board. |
+| `pin.open_output` | A pin that can drive has no connection. This is a note. | Pin type and net of each pad, as for `pin.open_input`. | Make sure that the design does not use the pin. Then add a no-connect mark. |
 | `protection_bypass_path` | A path around the protection switch stays closed. | Copper contacts and declared part paths with the switch paths open. | Remove the bypass, or route the connection only through the switch. |
 | `protection_open_normal_path` | A required connection is open in normal operation. | Copper contacts and declared part paths with the switch paths closed. | Complete the route, or correct the pin map. |
 | `protection_unassessed` | The data cannot prove a pass or a failure. | Pin maps, part entries, zone fills and copper shapes on the possible path. | Supply the data in the reason. Then run the audit again. |
@@ -2471,6 +2498,10 @@ with more options, such as `--plan` or `--net-bounds`, make the audit file first
 The tool stops with an error if a file changed after the run, if the router program is not that of
 the run, or if the audit file is of another board. In these cases, route the board again.
 
+If a schematic is next to the board, `kicad_roundtrip.py run` copies it with its sheets into `out/my_board.schematic/`.
+The tool then runs KiCad's electrical rules check (ERC) on this copy. The record joins the ERC errors for open pins with the
+findings of the board audit. If the ERC cannot run, or if a sheet is absent, the record gives the reason. This is not a pass.
+
 The same files give the same bytes. Two runs with the same board, router and options also give the
 same record. The record has no date, no duration and no local path.
 
@@ -2516,6 +2547,13 @@ The [schema](../tools/review_record.schema.json) gives the type of each field. T
 | `drc.new`, `drc.removed`, `drc.unchanged` | The difference between the two reports. A violation is the same if its type and its items are the same. |
 | `drc.input.types_at_limit`, `drc.output.types_at_limit` | Types for which KiCad possibly cut its list. |
 | `drc.severities`, `drc.checks_off` | The severities in the reports, and the checks that the project sets to ignore. |
+| `open_pins.erc.status`, `open_pins.erc.reason` | `complete`, or `not run` with the reason. |
+| `open_pins.erc.kicad`, `open_pins.erc.sheets` | The version of KiCad that made the ERC, and the name and SHA-256 of each sheet. |
+| `open_pins.erc.messages`, `open_pins.erc.types` | The number of ERC errors and warnings, and a count for each type. Excluded messages do not count. |
+| `open_pins.erc.checks_off` | The checks for open pins that the project sets to ignore. |
+| `open_pins.pins` | One row for each pin that the board audit or the ERC names, with the inputs first. |
+| `open_pins.pins[].board` | The code of the board audit, or null if only the ERC names the pin. |
+| `open_pins.pins[].erc` | The ERC messages of the types `pin_not_connected` and `pin_not_driven` for this pin. |
 | `stackup.copper_layers` | The copper layers from top to bottom. |
 | `stackup.impedance_inputs` | For each layer, if the board file has the data for an impedance formula. |
 | `audit.source` | `router of this run`, or `file` for `--audit-json`. |
