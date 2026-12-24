@@ -10,13 +10,19 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Not done: 162.
 
-- In progress: 17.
+- In progress: 20.
 
-- Open: 145.
+- Open: 142.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**24 December 2026.** Items 384, 386 and 387 are in progress. Three faults are corrected:
+
+- Item 384: the DSN export no longer closes a path that KiCad permits at a small hole or at a mask opening. The DSN files of nine KRT boards change, and the [record](bench/sweeps/2026-12-24_item384-permitted-keepouts/README.md) gives the reason. The sum of the routed connections of these boards decreases by 16 with SWIG and increases by 21 without SWIG. [krt-boards/0031](bench/history/krt-boards/0031_2026-12-24_item-384-permitted-keepouts-on-krt-boards_ec92aa9.json) has the full series: 3,924 of 4,688 connections (3,940 in 0030) and no new violation.
+- Item 386: the pair tuner and the length matcher can enter a zone fill that KiCad fills again.
+- Item 387: `--explain-unrouted` gives a local cause for 25 of the 30 open pads of the demo boards (15 before).
 
 **24 December 2026.** Item 382 is `done 2026-12-24`. The HTML report, the JSON report and the review record now put the findings that can stop the circuit first, and `--finding-page` writes one SVG page about one finding.
 Lee accepted the five rendered finding pages and keeping `copper_spacing_violation` in Group 2 (separate touching-copper code tracked as follow-up).
@@ -1657,13 +1663,13 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 383 -->
     - **383** Name a custom rule that the audit cannot read, and do not count it as a violation (follows 351).
     <!-- 384 -->
-    - **384** Correct seven faults in the board readers and the DSN export (follows 133).
+    - **384** Correct seven faults in the board readers and the DSN export (in progress; follows 133).
     <!-- 385 -->
     - **385** Correct four faults between the router and the KiCad check (follows 133, 374).
     <!-- 386 -->
-    - **386** Route and tune pairs on a large board with a fine local grid and fills that can move (follows 356, 363).
+    - **386** Route and tune pairs on a large board with a fine local grid and fills that can move (in progress; follows 356, 363).
     <!-- 387 -->
-    - **387** Report each open connection with its correct state and cause (follows 231, 364).
+    - **387** Report each open connection with its correct state and cause (in progress; follows 231, 364).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
