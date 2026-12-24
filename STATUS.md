@@ -4,19 +4,22 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 382.
+- Items in the plan: 385.
 
 - Done: 213.
 
-- Not done: 169.
+- Not done: 172.
 
 - In progress: 20.
 
-- Open: 149.
+- Open: 152.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**24 December 2026.** Items 383, 384 and 385 are new, and they are open. Item 383 separates a rule that the audit cannot read from a violation of the board.
+Items 384 and 385 have nine faults that the external benchmark runs of item 133 found in the board readers, the DSN export and the router.
 
 **23 December 2026.** Item 380 is done. The audit of a board file gives a warning when a step-down converter has no ceramic capacitor near its input pin. It puts an external diode in the loop and shows the loop on the board in the HTML report.
 On the ESP32-PoE-ISO Rev. N1, it names U5, C27 and D5 and gives 10.8 mm. The 29 boards have no finding. Only one of these boards has a step-down stage with pin functions, thus the result does not show that the check has no wrong findings. No route or exit code changed.
@@ -33,7 +36,7 @@ On the 29 boards it gives 162 open inputs, all on one design that its author cut
 The review record now also has the errors of KiCad's electrical rules check for open pins. No verdict, exit code or route changed.
 
 **23 December 2026.** Item 353 corrects three input errors of the native board path (`--pcb-in`).
-A paste aperture no longer closes the pad below it, and a clearance rule with `A.Net != B.Net` applies as in KiCad, also to an item without a net.
+A paste aperture no longer closes the pad below it, and a clearance rule with `A.Net != B.Net` applies as in KiCad, also to a pad without a net. It does not apply to a track, via or graphic without a net (item 374).
 The pair router obeys the KiCad drill minimum. The main router gives a warning if the via drill of a net class is smaller.
 A `hole_to_hole` or `hole_clearance` rule that compares two nets still has no effect. The job now gives a warning for it.
 The default sessions of the 29 boards are byte-identical to the base (`dd72f69`). With `--pcb-in`, sessions change on boards that have pads without copper.
@@ -1593,6 +1596,14 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 39. **Wave 39.** Phase AX, items that need the first group.
     <!-- 382 -->
     - **382** Show the findings that can stop the circuit first, with one picture for each (follows 379, 380).
+
+40. **Wave 40.** Phase AY, follow-ups of the audit and of the external benchmark runs.
+    <!-- 383 -->
+    - **383** Name a custom rule that the audit cannot read, and do not count it as a violation (follows 351).
+    <!-- 384 -->
+    - **384** Correct five faults in the board readers and the DSN export (follows 133).
+    <!-- 385 -->
+    - **385** Correct four faults between the router and the KiCad check (follows 133, 374).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
