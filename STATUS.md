@@ -4,19 +4,32 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 385.
+- Items in the plan: 387.
 
 - Done: 219.
 
-- Not done: 166.
+- Not done: 168.
 
 - In progress: 19.
 
-- Open: 147.
+- Open: 149.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**24 December 2026.** Items 386 and 387 are new, and they are open: pairs on large boards, and the report of open connections. Item 384 has two more faults of the DSN export, the keepouts of mask openings and small holes and the track arcs.
+
+**24 December 2026.** Item 148 is `done 2026-12-24`. [PR #327](https://github.com/lfarrand/hyperroute/pull/327) adds the peak memory, the main array sizes and the attempts per connection of each phase to the report and the benchmark history.
+The records `pc/0037`, `krt-boards/0030`, `synthetic-tiled-video/0001` (4x) and `synthetic-tiled-video/0002` (16x) hold the fields (PC in use, no speed claims). All 29 boards have the same sessions as `main` at 1 and 4 threads.
+The overhead limit of 0.1% applies to the total of the 29 boards (decision of the project owner, 23 December 2026). The [sweep](bench/sweeps/2026-12-23_item148-memory-retries/README.md) has the two tests in an exclusive slot:
+
+- The first test failed. The total passed (0.0027%), but `qfn_underpad_coupling` lost more time than the calculation explained (0.524 ms against 0.168 ms). The cause is the memory query, which costs more at the first call and after real work.
+- After this result, the cost model in `overhead.py` changed. The router and the limits did not change.
+- The second test passed: 0.013% for the 29 boards, no loss without an explanation, and the same sessions and counts.
+
+**24 December 2026.** Item 149 is `done 2026-12-24`, closed at its Kill gate as not kept (decision of the project owner). On the 29 boards, 0% of the endgame expansions are repeats without a change near them, and the limit is 20%.
+In the second chance, only 1.27% are repeats that failed again. This is the upper limit of the gain there. [PR #383](https://github.com/lfarrand/hyperroute/pull/383) does not merge, and no route changed.
 
 **23 December 2026.** [Item 41](bench/sweeps/2026-12-23_item41-via-access/README.md) adds local vias to the optional `--c10-pad-recovery` pass.
 With the option, KiCad 10.0.9 counted 2,812 of 2,835 connections on the demos (2,805 without it) and 3,945 of 4,688 on the KRT boards (3,940), with no new DRC violation.
@@ -24,7 +37,7 @@ With the option, KiCad 10.0.9 counted 2,812 of 2,835 connections on the demos (2
 The option stays off by default. Default routing did not change, and item 41 stays in progress.
 
 **24 December 2026.** Lee confirmed that the shadow flicker in item 378 is gone.
-The viewer now checks model paths after an inline `#`. It also retries temporary folder removal on Windows.
+The viewer now gives KiCad a private copy of the board that HyperRoute writes from the records that it read, and it checks each model path in this copy. It also retries temporary folder removal on Windows.
 
 **24 December 2026.** Items 383, 384 and 385 are new, and they are open. Item 383 separates a rule that the audit cannot read from a violation of the board.
 Items 384 and 385 have nine faults that the external benchmark runs of item 133 found in the board readers, the DSN export and the router.
@@ -135,17 +148,6 @@ It also adds the outline width of copper polygons.
 Each caller now makes its own `BoardReader`, so one test module cannot change the reader of the next.
 On the 29 benchmark boards without SWIG, 6039 of 7523 connections routed before the merge of item 231 (5751 without this item), with 6 new violations (17 without it) (PC in use, functional check only, zero speed claims).
 One difference stays: the SWIG-free reader ignores the cut-out of a board rule area, which blocks the outer layers of `glasgow_revC`.
-
-**24 December 2026.** Item 148 is `done 2026-12-24`. [PR #327](https://github.com/lfarrand/hyperroute/pull/327) adds the peak memory, the main array sizes and the attempts per connection of each phase to the report and the benchmark history.
-The records `pc/0037`, `krt-boards/0030`, `synthetic-tiled-video/0001` (4x) and `synthetic-tiled-video/0002` (16x) hold the fields (PC in use, no speed claims). All 29 boards have the same sessions as `main` at 1 and 4 threads.
-The overhead limit of 0.1% applies to the total of the 29 boards (decision of the project owner, 23 December 2026). The [sweep](bench/sweeps/2026-12-23_item148-memory-retries/README.md) has the two tests in an exclusive slot:
-
-- The first test failed. The total passed (0.0027%), but `qfn_underpad_coupling` lost more time than the calculation explained (0.524 ms against 0.168 ms). The cause is the memory query, which costs more at the first call and after real work.
-- After this result, the cost model in `overhead.py` changed. The router and the limits did not change.
-- The second test passed: 0.013% for the 29 boards, no loss without an explanation, and the same sessions and counts.
-
-**24 December 2026.** Item 149 is `done 2026-12-24`, closed at its Kill gate as not kept (decision of the project owner). On the 29 boards, 0% of the endgame expansions are repeats without a change near them, and the limit is 20%.
-In the second chance, only 1.27% are repeats that failed again. This is the upper limit of the gain there. [PR #383](https://github.com/lfarrand/hyperroute/pull/383) does not merge, and no route changed.
 
 **23 December 2026.** Item 246 is `done 2026-12-23`. [PR #424](https://github.com/lfarrand/hyperroute/pull/424) adds opt-in `--insulation-domains FILE`.
 The file gives the voltage domains and one insulation record for each pair. The user supplies every value.
@@ -1638,9 +1640,13 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 383 -->
     - **383** Name a custom rule that the audit cannot read, and do not count it as a violation (follows 351).
     <!-- 384 -->
-    - **384** Correct five faults in the board readers and the DSN export (follows 133).
+    - **384** Correct seven faults in the board readers and the DSN export (follows 133).
     <!-- 385 -->
     - **385** Correct four faults between the router and the KiCad check (follows 133, 374).
+    <!-- 386 -->
+    - **386** Route and tune pairs on a large board with a fine local grid and fills that can move (follows 356, 363).
+    <!-- 387 -->
+    - **387** Report each open connection with its correct state and cause (follows 231, 364).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->

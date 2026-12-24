@@ -50,7 +50,7 @@ Lee closed item 326 on the zone cutouts and set a new bar for item 207 (decision
 Items 371 and 375 go in wave 31, item 372 in wave 16, item 376 in wave 32, and items 373, 374 and 377 in wave 33.
 Phase AW has one item: 378 (a photo-like 3D scene in the local browser viewer). It goes in wave 37.
 Phase AX has four items from a review of two public design reviews: 379 (open input pins), 380 (input capacitor of a converter), 381 (KiCad 7 text) and 382 (order and pictures of findings). They go in waves 38 and 39.
-Phase AY has three items: 383 (rules that the audit cannot read), 384 (board readers and DSN export) and 385 (router and KiCad check). They go in wave 40.
+Phase AY has five items: 383 (rules that the audit cannot read), 384 (board readers and DSN export), 385 (router and KiCad check), 386 (pairs on large boards) and 387 (reports of open connections). They go in wave 40.
 
 **23 December 2026, Phase AU, on top of Phase AT.**
 Work on Lee's first private board (item 5) adds items 353 to 370 in waves 35 and 36.
@@ -2050,8 +2050,10 @@ item's work can be done on a cloud machine.
 | 381 | Read a KiCad 7 board that has unlocked text | CI | kicad_pcb, Python board readers, tests |  | done 2026-12-23 |
 | 382 | Show the findings that can stop the circuit first, with one picture for each | CI | audit_report, finding_witness, tools/review_record.py, tests | 379, 380 | open |
 | 383 | Name a custom rule that the audit cannot read, and do not count it as a violation | CI | audit_report, kicad_rule_support, tests | 351 | open |
-| 384 | Correct five faults in the board readers and the DSN export | CI, VM | outline_shapes, dsn_reader, tools/kicad_noswig.py, tools/kicad_roundtrip.py, tests | 133 | open |
+| 384 | Correct seven faults in the board readers and the DSN export | CI, VM | outline_shapes, dsn_reader, tools/kicad_noswig.py, tools/kicad_roundtrip.py, tests | 133 | open |
 | 385 | Correct four faults between the router and the KiCad check | CI, VM | router, dsn_reader, rule_coverage, tests | 133, 374 | open |
+| 386 | Route and tune pairs on a large board with a fine local grid and fills that can move | CI, PC | diff_pair_router, diff_pair_tuner, length_match, tests | 356, 363 | open |
+| 387 | Report each open connection with its correct state and cause | CI | router, router_repair, routing_plan, CLI, tests | 231, 364 | open |
 
 
 ### Order of work
@@ -2111,7 +2113,7 @@ than a wave has items, take them in the order the wave lists them.
 | 37 | Phase AW, the local browser viewer | 378 | |
 | 38 | Phase AX, faults that a design review finds | 379, 380, 381 | |
 | 39 | Phase AX, items that need the first group | 382 | |
-| 40 | Phase AY, follow-ups of the audit and of the external benchmark runs | 383, 384, 385 | |
+| 40 | Phase AY, follow-ups of the audit and of the external benchmark runs | 383, 384, 385, 386, 387 | |
 | beside | item 7, in a session of its own | 7 | The plugin is merged and checked against a PCB editor with no screen. The check in KiCad's window on the PC remains (move a part and "Re-route selected parts": under 10 s, one undo). The steps are in the item's section. |
 
 
@@ -2570,9 +2572,13 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 383 -->
     - **383** Name a custom rule that the audit cannot read, and do not count it as a violation (follows 351).
     <!-- 384 -->
-    - **384** Correct five faults in the board readers and the DSN export (follows 133).
+    - **384** Correct seven faults in the board readers and the DSN export (follows 133).
     <!-- 385 -->
     - **385** Correct four faults between the router and the KiCad check (follows 133, 374).
+    <!-- 386 -->
+    - **386** Route and tune pairs on a large board with a fine local grid and fills that can move (follows 356, 363).
+    <!-- 387 -->
+    - **387** Report each open connection with its correct state and cause (follows 231, 364).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
@@ -3040,9 +3046,13 @@ flowchart LR
     %% 383
     i383["383 Name a custom rule that the audit cannot read, and do not count it as a violation"]
     %% 384
-    i384["384 Correct five faults in the board readers and the DSN export"]
+    i384["384 Correct seven faults in the board readers and the DSN export"]
     %% 385
     i385["385 Correct four faults between the router and the KiCad check"]
+    %% 386
+    i386["386 Route and tune pairs on a large board with a fine local grid and fills that can move"]
+    %% 387
+    i387["387 Report each open connection with its correct state and cause"]
     %% 7
     i7["7 Plugin on the IPC API, with incremental modes (in progress)"]
   end
@@ -3282,6 +3292,12 @@ flowchart LR
   %% 385 follows 133
   %% 385 follows 374
   i374 --> i385
+  %% 386 follows 356
+  %% 386 follows 363
+  i363 --> i386
+  %% 387 follows 231
+  %% 387 follows 364
+  i364 --> i387
 ```
 
 <!-- plan_graph: end graph -->
@@ -17456,9 +17472,9 @@ HyperRoute has the position of each finding (item 170) and a review record (item
 
 **Done when.** The open input of the Bus Pirate 5 REV10 is in the first group and in the first ten findings of the report. Its page shows U506 and pin 3. Lee reads the pages of five findings and accepts them. The JSON fields that exist now do not change.
 
-### Phase AY (2026-12-24). Follow-ups of the audit and of the external benchmark runs (items 383 to 385)
+### Phase AY (2026-12-24). Follow-ups of the audit and of the external benchmark runs (items 383 to 387)
 
-Item 383 comes from the review of item 351. Items 384 and 385 come from the runs of three external board suites (item 133). Lee approved the three items on 23 and 24 December 2026. No agent works on them. They are in wave 40.
+Item 383 comes from the review of item 351. Items 384 and 385 come from the runs of three external board suites (item 133). Items 386 and 387 come from the work on large boards and from the review of item 41. Lee approved the five items on 23 and 24 December 2026. No agent works on them. They are in wave 40.
 
 ### 383. Name a custom rule that the audit cannot read, and do not count it as a violation
 
@@ -17479,11 +17495,11 @@ A user then looks for a fault on the board that is not there. A true violation c
 
 **Done when.** Each case above has the expected verdict. The verdicts of the 29 benchmark boards are the same, or the record names each board that changes and its rule. Default routes are byte-identical.
 
-### 384. Correct five faults in the board readers and the DSN export
+### 384. Correct seven faults in the board readers and the DSN export
 
 **Status:** open
 
-**Why.** The external benchmark runs of item 133 (23 December 2026, 362 public boards) showed five faults in the way HyperRoute reads a board or writes the DSN file. In four of them, the router gets a board that is different from the board that KiCad has, and gives no message. In the first one, pads are counted as off the board.
+**Why.** The external benchmark runs of item 133 (23 December 2026, 362 public boards) showed six faults in the way HyperRoute reads a board or writes the DSN file. The work on item 364 showed the seventh one, the track arcs. In most of them, the router gets a board that is different from the board that KiCad has, and gives no message. In the first one, pads are counted as off the board.
 
 | Fault | Evidence |
 | --- | --- |
@@ -17492,6 +17508,8 @@ A user then looks for a fault on the board that is not there. A true violation c
 | The DSN export without SWIG reverses a trapezoid pad | D3 boards 0078 and 0093. The track ends 0.16 mm from the copper |
 | The DSN export without SWIG omits the line width of a filled shape in a custom pad | Six short circuits on `tzarc__keyboards__ghoul`. The shape is 0.150 mm too small on each side |
 | The DSN export omits the pads of a footprint without a reference | Four boards, and seven short circuits on `fxkuehl__mantis__mantis` |
+| The DSN export adds keepouts around solder mask openings and small holes that close paths which KiCad permits | D3 board 0077: without the keepouts of the mask, 23 of 23 connections and no new KiCad error. `beekeeb__piantor__keyboard_pcb` has the same with small holes |
+| KiCad 10.0.9 writes a track arc as one straight line in the DSN, so a new route can cross the true arc | Item 364 corrects this only for a plan with native stages |
 
 **Do.**
 - Make a small board for each fault first, and show the fault on `main`. Do not put a board of another project in the repository.
@@ -17500,11 +17518,13 @@ A user then looks for a fault on the board that is not there. A true violation c
 - Write the trapezoid pad with the same corners as KiCad (`rect_delta`), also with a rotation and on the back side.
 - Add the line width to a filled shape of a custom pad, as KiCad does.
 - Write the pads of a footprint without a reference. Give each such footprint a stable and unique name, and show in the message which name it has. Two footprints with the same reference must also keep all pads.
+- Compare each keepout of a mask opening or a hole with the KiCad 10.0.9 check. Make it smaller or remove it only where KiCad finds no error for the new copper. Step 15 (#104) and items 223 and 231 added keepouts to prevent real errors, thus show for each changed type that no new solder mask bridge, hole or clearance error occurs.
+- Replace the straight line of a track arc with the chords of the true arc in each job that has the board file. Use the code of item 364, and do not make a second one. A job with only a DSN file gives a message in the guide, because the file has no arc.
 - Do the same check for each fault in the native board path (`--pcb-in`), and correct it there if it has the fault.
 
-**Tests.** The five small boards. For each, compare the DSN of the reader without SWIG with the KiCad export, and check the routed board with KiCad 10.0.9. Trapezoid pads with four rotations on two sides. A filled shape with a width of 0 and of 0.3 mm. A net that is in a member list and in a project pattern.
+**Tests.** The seven small boards. For each, compare the DSN of the reader without SWIG with the KiCad export, and check the routed board with KiCad 10.0.9. Trapezoid pads with four rotations on two sides. A filled shape with a width of 0 and of 0.3 mm. A net that is in a member list and in a project pattern.
 
-**Done when.** The five small boards pass, and the evidence boards in the table no longer have the errors with that cause. The DSN files of the 29 benchmark boards are byte-identical, or the record names each board that changes and the reason. Default routes from an unchanged DSN file are byte-identical.
+**Done when.** The seven small boards pass, and the evidence boards in the table no longer have the errors with that cause. The DSN files of the 29 benchmark boards are byte-identical, or the record names each board that changes and the reason. Default routes from an unchanged DSN file are byte-identical.
 
 Item 235 has the clearance of a footprint, item 237 has the separate pour parts, item 377 has curves in an outline, and item 371 changes the same exporter.
 
@@ -17530,6 +17550,49 @@ Item 235 has the clearance of a footprint, item 237 has the separate pour parts,
 **Tests.** Small boards for each connection case, checked with KiCad 10.0.9. A net class below each of the four minimums, and one equal to the minimum. A rule file with three rules, of which the DSN can carry one. The reduced plane window, and a damaged one.
 
 **Done when.** For each connection case, the router and KiCad give the same answer. The three messages name the class, the rule or the window. The `i2c-moist-sensor` board routes, or the record gives the reason why the stop is correct. Default routes of the 29 benchmark boards are byte-identical, or the record names each board that changes and the connection that KiCad does not accept.
+
+### 386. Route and tune pairs on a large board with a fine local grid and fills that can move
+
+**Status:** open
+
+**Why.** The work on large boards (items 353 to 364) showed two limits of the pair tools. Each one stops a pair that KiCad permits.
+
+| Limit | Cause in the code |
+| --- | --- |
+| The pair search uses one grid for the whole board. On a large board the grid is too coarse for pads with a fine pitch | `src/diff_pair_router.cpp` increases the grid step until the board has 45,000 cells or fewer |
+| The pair tuner and the length matcher use the fill of a zone as a fixed obstacle, although KiCad can fill the zone again | `src/diff_pair_tuner.cpp` and `src/length_match.cpp` read the filled polygons. Item 356 corrected only the pair router |
+
+**Do.**
+- Use a fine grid in a window around the pads of the pair, and make the window larger in steps if there is no path. Keep a fixed limit for the work of each pair, and give the last window and its grid step in the reason of a failure.
+- A board that already gets the finest grid must give the same bytes as before.
+- In the tuner and the matcher, use the rule of item 356 for a fill that KiCad can fill again. A locked fill, a keepout, a pad, a track and a zone outline of the same priority stay obstacles as they are today.
+- The reference plane under a tuned track must stay complete. If a new shape cuts the fill of the reference net into two parts, refuse the shape or name it in the report.
+
+**Tests.** A synthetic large board with a pair on fine pads: it fails on `main` and routes after the change. Two pads near the edge of the window. A tuned pair and a matched net next to a fill of another net, checked with KiCad 10.0.9 after a refill. A locked fill stays an obstacle. The result is the same with 1, 4 and 16 threads.
+
+**Done when.** The cases above pass, and KiCad finds no new violation after a refill. Default routes of the 29 benchmark boards are byte-identical.
+
+Item 365 has the refill and the check of the zones in a routing plan. Item 366 has the length from the driver to each receiver.
+
+### 387. Report each open connection with its correct state and cause
+
+**Status:** open
+
+**Why.** The report gives a wrong or an incomplete answer about open connections in two cases. The routes are correct in both cases.
+
+| Fault | Evidence |
+| --- | --- |
+| `--explain-unrouted` gives a local cause for fewer pads than before | 15 of 30 open pads on the demo boards, and 25 of 30 before item 231 (commit `52840834`). `trim_free_ends()` in `export_copper()` changes the copper that the search for a cause uses. A trial correction in the review of item 41 gave 25 again, with the same sessions |
+| A plan without native stages counts the open connections of a net in `--skip-net` as incomplete | A direct route and a plan with native stages (item 364) do not count them. The same job thus has different results |
+
+**Do.**
+- Search for the cause before the free track ends are removed, or keep a copy of the copper for this search. The session must stay the same.
+- Use one rule for skipped nets in the direct route and in each type of plan. The report names each open skipped net and its number of open connections, so that a complete result does not hide an open net.
+- Describe the rule and the exit code in the guide.
+
+**Tests.** The 30 open pads of the demo boards have 25 local causes or more. A small board with a track that has a free end near a closed pad. One job with a skipped net as a direct route, as a plan without native stages and as a plan with native stages: the same counts and the same exit code.
+
+**Done when.** The cases above pass, and each count of the report agrees with KiCad 10.0.9. Default routes of the 29 benchmark boards are byte-identical.
 
 ## 5. Findings for later stages, and left out on purpose
 
