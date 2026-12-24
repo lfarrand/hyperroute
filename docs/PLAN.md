@@ -2027,8 +2027,8 @@ item's work can be done on a cloud machine.
 | 360 | Include each phase in `--time-limit-s` | CI | router, router_negotiate, router_escape, CLI, tests | 86 | open |
 | 361 | Do not leave dangling tracks from escape lanes | CI, PC | router_escape, escape_lanes, router_cleanup, tests | 55 | open |
 | 362 | Give the commit of the build in `--version` and in the report | CI | CMake, CLI, tools/check_version.py, tests |  | open |
-| 363 | Complete a pair that has more than two pads on each net | CI, PC | diff_pair_router, routing_plan, native_plan, USER_GUIDE, tests | 356, 357 | open |
-| 364 | Permit native stages with skipped nets and existing copper | CI, PC | native_plan, routing_plan, CLI, tests | 356, 357, 363 | open |
+| 363 | Complete a pair that has more than two pads on each net | CI, PC | diff_pair_router, routing_plan, native_plan, USER_GUIDE, tests | 356, 357 | done 2026-12-23 |
+| 364 | Permit native stages with skipped nets and existing copper | CI, PC | native_plan, routing_plan, CLI, tests | 356, 357, 363 | done 2026-12-23 |
 | 365 | Refill the zones and check them in a routing plan | CI, PC | routing_plan, native_plan, tools/kicad_roundtrip.py, tests | 364 | open |
 | 366 | Tune the length from the driver to each receiver | CI, PC | length_match, routing_plan, tests | 69, 141, 312 | open |
 | 367 | Use return vias and solid reference planes in the search | CI, PC | router_search, router_negotiate, router_repair, diff_pair_router, tests | 140, 341 | open |
@@ -2538,9 +2538,7 @@ than a wave has items, take them in the order the wave lists them.
 
 36. **Wave 36.** Phase AU, items that need the first group.
     <!-- 363 -->
-    - **363** Complete a pair that has more than two pads on each net (follows 356, 357).
     <!-- 364 -->
-    - **364** Permit native stages with skipped nets and existing copper (follows 356, 357, 363).
     <!-- 365 -->
     - **365** Refill the zones and check them in a routing plan (follows 364).
     <!-- 366 -->
@@ -2989,9 +2987,7 @@ flowchart LR
     %% 362
     i362["362 Give the commit of the build in --version and in the report"]
     %% 363
-    i363["363 Complete a pair that has more than two pads on each net"]
     %% 364
-    i364["364 Permit native stages with skipped nets and existing copper"]
     %% 365
     i365["365 Refill the zones and check them in a routing plan"]
     %% 366
@@ -3257,20 +3253,15 @@ flowchart LR
   %% 364 follows 356
   %% 364 follows 357
   %% 364 follows 363
-  i363 --> i364
   %% 365 follows 364
-  i364 --> i365
   %% 366 follows 312
   i312 --> i366
   %% 367 follows 341
   i341 --> i367
   %% 368 follows 363
-  i363 --> i368
   %% 369 follows 364
-  i364 --> i369
   %% 370 follows 353
   %% 370 follows 364
-  i364 --> i370
   %% 371 follows 326
   %% 372 follows 207
   %% 373 follows 329
@@ -16932,7 +16923,16 @@ The search uses that value, and the final check then removes nets for the distan
 
 ### 363. Complete a pair that has more than two pads on each net
 
-**Status:** open
+**Status:** done 2026-12-23
+
+**Completed (2026-12-23).** A plan can name the pads of a pair in order, and the pair stage connects all pads of the two nets.
+
+- An entry of `pair_rules` has a new optional list `path` with the pads `[P, N]` from the source to the load. Plans without it have the same text and the same result as before. The plan check refuses a pad that is not on the net.
+- The pair router makes one coupled path from each entry to the next. If one part fails, no part stays.
+- After the tuning, the main router connects the other pads of the pair nets. The copper of all pairs stays in place. If a pad stays open, the reason names the pad and the nets that block it.
+- A failed search names the obstacle nearest to the load, its place, the number of expansions and the grid. If the pads have no exit, the reason names the obstacle there.
+- The guide describes the board property `hyperroute.diff_pair.NAME`.
+- The tests have a protection part, a connector with two rows in the opposite order, a wrong pad name, a closed second row and a blocked corridor. The two complete boards have all 4 connections and no violation.
 
 **Why.** A pair can have a connector with two rows or a protection part between its ends. A plan cannot name the endpoints of such a pair.
 The board property `hyperroute.diff_pair.NAME` can, but the user guide does not describe it. The stage also fails if a pad of a pair net stays open.
@@ -16948,7 +16948,18 @@ The board property `hyperroute.diff_pair.NAME` can, but the user guide does not 
 
 ### 364. Permit native stages with skipped nets and existing copper
 
-**Status:** open
+**Status:** done 2026-12-23
+
+**Completed (2026-12-23).** One native job can route pairs, plane connections and other nets around kept copper.
+
+- A native plan accepts tracks, arcs and vias in the input. The PCB and the DSN must have the same ones, and the plan check names the first difference. The output board has the same text for each of them.
+- KiCad 10.0.9 writes a track arc as one straight line in the DSN. The native job replaces this line with the chords of the true arc, so no route goes through the arc.
+- No stage changes input copper. If the skew tuner, the length matcher or a cleanup must change it, the stage fails and names the net. A plan has no parameter that names a track to change.
+- The pair stage does not route a pair that the input already connects.
+- The pair stage uses only the layers that `--net-layers` permits. Before, it could use each layer, and the plan then removed the pair because of the violations.
+- A native plan accepts `--skip-net`. The open connections of a skipped net are not counted, and `nets_skipped` counts the net. A skipped net with a pour gets its vias from the usual fan-out, and its open pads are counted.
+- A plan without a native stage keeps its count: there, an open skipped net still makes the plan incomplete.
+- Synthetic board with four layers, a pair with three stops and a second connector row, a ground pour, kept copper and a skipped net: all 10 connections, and KiCad 10.0.9 finds no violation after a refill. Before, the plan check refused this job.
 
 **Why.** A native plan refuses `--skip-net` and refuses tracks and vias in the input. A large board needs pairs, plane connections and other nets in one job.
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
@@ -2796,8 +2797,8 @@ TEST_CASE("Native plans validate stage order, units and input identity before ex
     board.layers.pop_back();
     CHECK(has_error_at(runner.run(board, plan).validation_errors, "stages", "layer counts"));
     board = bare_plan_board();
-    board.fixed_wires.emplace_back();
-    CHECK(has_error_at(runner.run(board, plan).validation_errors, "stages", "tracks"));
+    board.fixed_wires.push_back({0, 0, 250, {{1000, -2000}, {11000, -2000}}});
+    CHECK(has_error_at(runner.run(board, plan).validation_errors, "stages", "Only the DSN has a track of net"));
     board = bare_plan_board();
     board.pads.emplace_back();
     board.pads.back().net = 0;
@@ -2955,7 +2956,7 @@ TEST_CASE("Via reduction and native output reject incompatible requests before r
     options.native = &inputs;
     options.use_route_via_reduction = true;
     options.base_options.cleanup = false;
-    options.base_options.skip_nets = {"CLK"};
+    options.base_options.only_nets = {"CLK"};
     RouteStageParams route;
     route.protect_nets = {"DATA"};
     RoutingPlan plan;
@@ -2965,7 +2966,7 @@ TEST_CASE("Via reduction and native output reject incompatible requests before r
     };
     const auto report = RoutingPlanRunner(options).run(bare_plan_board(), plan);
     CHECK(report.stages_executed == 0);
-    CHECK(has_error_at(report.validation_errors, "stages", "net filters"));
+    CHECK(has_error_at(report.validation_errors, "stages", "net selection"));
     CHECK(has_error_at(report.validation_errors, "stages[1]", "protected"));
     CHECK(has_error_at(report.validation_errors, "stages[1].params.via_reduce", "cleanup"));
     options.base_options.cleanup = true;
@@ -3057,6 +3058,520 @@ PlanExecutionReport run_pair_stage(const StagePairBoard& b, const std::vector<st
     return RoutingPlanRunner(options).run(b.board, plan);
 }
 }  // namespace
+
+namespace {
+struct PathPad {
+    std::string ref, pin;
+    int leg;  // 0 = P, 1 = N
+    double x, y;
+};
+
+// One pair A_P / A_N with 0.2 mm tracks and gap. The DSN board and the KiCad board have the same pads.
+StagePairBoard path_board(const std::vector<PathPad>& pads, const std::string& extra = {}) {
+    StagePairBoard out;
+    out.gap_um["A"] = 200;
+    out.board.layers = {{"F.Cu"}, {"B.Cu"}};
+    out.board.vias.push_back({"Via[0-1]_600:300_um", 600, 300, 0, 1});
+    for (const auto* name : {"A_P", "A_N"}) {
+        Net net;
+        net.name = name;
+        net.width = 200;
+        net.clearance = 150;
+        net.via = 0;
+        out.board.nets.push_back(net);
+    }
+    std::ostringstream body;
+    for (const auto& pad : pads) {
+        const Vec2 at{pad.x * 1000, -pad.y * 1000};
+        const std::vector<Vec2> box = {{at.x - 100, at.y - 100}, {at.x + 100, at.y - 100},
+                                       {at.x + 100, at.y + 100}, {at.x - 100, at.y + 100}};
+        out.board.nets[pad.leg].pads.push_back(static_cast<int>(out.board.pads.size()));
+        out.board.pads.push_back({pad.ref, pad.pin, pad.leg, at, {{0, Shape::polygon(box)}}});
+        body << "(footprint \"T\" (layer \"F.Cu\") (at " << pad.x << " " << pad.y << ") (property \"Reference\" \"" << pad.ref
+             << "\" (at 0 0) (layer \"F.SilkS\")) (pad \"" << pad.pin << "\" smd rect (at 0 0) (size 0.2 0.2) (layers \"F.Cu\") (net "
+             << pad.leg + 1 << " \"" << out.board.nets[pad.leg].name << "\")))\n";
+    }
+    out.pcb = "(kicad_pcb (version 20260101) (generator \"test\") (layers (0 \"F.Cu\" signal) (31 \"B.Cu\" signal))\n"
+              "(net 1 \"A_P\") (net 2 \"A_N\")\n" + body.str() + extra +
+              "(gr_rect (start 0 0) (end 30 20) (layer \"Edge.Cuts\")))\n";
+    return out;
+}
+
+using PairPath = std::vector<std::array<std::string, 2>>;
+
+PlanExecutionReport run_path(const StagePairBoard& b, const PairPath& path, int threads = 1,
+                             DiffPairStageMode mode = DiffPairStageMode::Joint) {
+    const auto pcb = read_kicad_pcb(b.pcb);
+    NativePlanInputs inputs{pcb, {}, {}, {}};
+    RoutingPlanRunnerOptions options;
+    options.native = &inputs;
+    options.threads_override = threads;
+    DiffPairsStageParams params;
+    params.mode = mode;
+    params.pair_rules.emplace_back();
+    params.pair_rules[0].name = "A";
+    params.pair_rules[0].width_um = params.pair_rules[0].gap_um = 200;
+    params.pair_rules[0].path = path;
+    RoutingPlan plan;
+    plan.stages = {{"pairs", PlanStageKind::DiffPairs, true, true, false, params},
+                   {"verify", PlanStageKind::Verify, true, true, false, VerifyStageParams{}}};
+    return RoutingPlanRunner(options).run(b.board, plan);
+}
+
+bool track_ends_at(const KiCadPcb& pcb, const std::string& net, double x, double y) {
+    const auto tracks = pcb.segments_on_net(net);
+    return std::any_of(tracks.begin(), tracks.end(), [&](const auto* s) {
+        return norm(s->start_um - Vec2{x * 1000, y * 1000}) < 1 || norm(s->end_um - Vec2{x * 1000, y * 1000}) < 1;
+    });
+}
+
+// A protection part D1 is away from the direct line between U1 and J1.
+const std::vector<PathPad> kProtection = {{"U1", "1", 0, 5, 5},  {"U1", "2", 1, 5, 5.6},  {"D1", "1", 0, 15, 11},
+                                          {"D1", "2", 1, 15, 11.6}, {"J1", "1", 0, 25, 5}, {"J1", "2", 1, 25, 5.6}};
+const PairPath kProtectionPath = {{"U1-1", "U1-2"}, {"D1-1", "D1-2"}, {"J1-1", "J1-2"}};
+}  // namespace
+
+TEST_CASE("A pair goes through the named pads in order", "[plan_contract][item363]") {
+    const auto b = path_board(kProtection);
+    for (const auto mode : {DiffPairStageMode::Joint, DiffPairStageMode::LeadAndFollow}) {
+        const auto report = run_path(b, kProtectionPath, 1, mode);
+        REQUIRE(report.validation_errors.empty());
+        INFO(report.stages.at(0).error);
+        CHECK(report.stages.at(0).ok);
+        CHECK(report.verdict == PlanVerdict::CompleteClean);
+        CHECK(report.final_metrics.connections_routed == 4);
+        CHECK(report.final_metrics.drc_violations == 0);
+        const auto pcb = read_kicad_pcb(report.native_pcb_text);
+        CHECK(track_ends_at(pcb, "A_P", 15, 11));
+        CHECK(track_ends_at(pcb, "A_N", 15, 11.6));
+        const auto other = run_path(b, kProtectionPath, 4, mode);
+        CHECK(other.native_pcb_text == report.native_pcb_text);
+        CHECK(format_plan_report_json(other, false) == format_plan_report_json(report, false));
+    }
+    // Without the path, the plan cannot know the ends of the pair.
+    const auto report = run_path(b, {});
+    CHECK(report.stages.at(0).rolled_back);
+    CHECK_THAT(report.stages.at(0).pairs.at(0).reason, ContainsSubstring("explicit source and load endpoints are required"));
+}
+
+TEST_CASE("The pair stage connects the second row of a connector", "[plan_contract][item363]") {
+    // Row B of J1 has the two nets in the opposite order.
+    const auto b = path_board({{"U1", "1", 0, 5, 5}, {"U1", "2", 1, 5, 5.6}, {"J1", "A6", 0, 22, 5}, {"J1", "A7", 1, 22, 5.6},
+                               {"J1", "B7", 1, 25, 5}, {"J1", "B6", 0, 25, 5.6}});
+    const PairPath path = {{"U1-1", "U1-2"}, {"J1-A6", "J1-A7"}};
+    const auto report = run_path(b, path);
+    INFO(report.stages.at(0).error);
+    CHECK(report.stages.at(0).ok);
+    CHECK(report.verdict == PlanVerdict::CompleteClean);
+    CHECK(report.final_metrics.connections_routed == 4);
+    CHECK(report.final_metrics.drc_violations == 0);
+    // The board file has the same copper as the result.
+    const auto pcb = read_kicad_pcb(report.native_pcb_text);
+    for (int net : {0, 1}) {
+        std::size_t segments = 0;
+        for (const auto& w : report.result.nets.at(net).wires) segments += w.pts.size() - 1;
+        CHECK(pcb.segments_on_net(b.board.nets[net].name).size() == segments);
+        CHECK(pcb.vias_on_net(b.board.nets[net].name).size() == report.result.nets.at(net).vias.size());
+    }
+    CHECK(run_path(b, path, 4).native_pcb_text == report.native_pcb_text);
+}
+
+TEST_CASE("A pair stage names the pad that it cannot connect", "[plan_contract][item363]") {
+    // A rule area closes the second row.
+    const auto b = path_board({{"U1", "1", 0, 5, 5}, {"U1", "2", 1, 5, 5.6}, {"J1", "A6", 0, 22, 5}, {"J1", "A7", 1, 22, 5.6},
+                               {"J1", "B6", 0, 25, 5}});
+    auto closed = b;
+    for (int layer : {0, 1}) {
+        Keepout ko;
+        ko.layer = layer;
+        ko.shape = Shape::polygon({{24000, -4000}, {26000, -4000}, {26000, -6000}, {24000, -6000}});
+        closed.board.keepouts.push_back(ko);
+    }
+    CHECK(run_path(b, {{"U1-1", "U1-2"}, {"J1-A6", "J1-A7"}}).verdict == PlanVerdict::CompleteClean);
+    const auto report = run_path(closed, {{"U1-1", "U1-2"}, {"J1-A6", "J1-A7"}});
+    CHECK(report.stages.at(0).rolled_back);
+    CHECK_THAT(report.stages.at(0).pairs.at(0).reason, ContainsSubstring("Incomplete native connection on A_P: pad J1-B6: no terminal"));
+    CHECK(report.native_pcb_text == b.pcb);
+}
+
+TEST_CASE("The plan refuses a wrong pad name in a pair path", "[plan_contract][item363]") {
+    const auto b = path_board(kProtection);
+    auto path = kProtectionPath;
+    path[1][1] = "D1-9";
+    auto report = run_path(b, path);
+    REQUIRE(report.validation_errors.size() == 1);
+    CHECK(report.validation_errors[0].path == "stages[0].params.pair_rules[0].path[1]");
+    CHECK_THAT(report.validation_errors[0].message, ContainsSubstring("Net A_N has no pad D1-9"));
+    path[1] = {"D1-2", "D1-1"};  // The legs are exchanged.
+    CHECK(run_path(b, path).validation_errors.size() == 1);
+}
+
+TEST_CASE("A blocked pair names the obstacle and the place", "[plan_contract][item363]") {
+    const std::string wall = "(zone (net 0) (net_name \"\") (layers \"F.Cu\" \"B.Cu\") (keepout (tracks not_allowed) (vias not_allowed)) "
+                             "(polygon (pts (xy 19 0) (xy 20 0) (xy 20 20) (xy 19 20))))\n";
+    const auto b = path_board(kProtection, wall);
+    for (const auto mode : {DiffPairStageMode::Joint, DiffPairStageMode::LeadAndFollow}) {
+        const auto report = run_path(b, kProtectionPath, 1, mode);
+        CHECK(report.stages.at(0).rolled_back);
+        const auto& reason = report.stages.at(0).pairs.at(0).reason;
+        INFO(reason);
+        CHECK_THAT(reason, ContainsSubstring("a rule area stopped it at (18") && ContainsSubstring("(from D1 to J1)"));
+        CHECK(report.native_pcb_text == b.pcb);
+    }
+    // The pads of the source have no exit.
+    const std::string box = "(zone (net 0) (net_name \"\") (layers \"F.Cu\" \"B.Cu\") (keepout (tracks not_allowed) (vias not_allowed)) "
+                            "(polygon (pts (xy 4 4) (xy 6 4) (xy 6 6.6) (xy 4 6.6))))\n";
+    for (const auto mode : {DiffPairStageMode::Joint, DiffPairStageMode::LeadAndFollow}) {
+        const auto report = run_path(path_board(kProtection, box), kProtectionPath, 1, mode);
+        const auto& reason = report.stages.at(0).pairs.at(0).reason;
+        INFO(reason);
+        CHECK_THAT(reason, ContainsSubstring("no legal exit from U1-") && ContainsSubstring("stopped by a rule area"));
+    }
+}
+
+TEST_CASE("A pair path stays the same after a write and a read", "[plan_contract][item363]") {
+    RoutingPlan plan;
+    DiffPairsStageParams params;
+    params.pair_rules.push_back({"A", 200, 200, {}, 5.0, kProtectionPath});
+    params.pair_rules.push_back({"B", 200, 200, {}, {}, {}});
+    plan.stages = {{"pairs", PlanStageKind::DiffPairs, true, true, false, params}};
+    const auto text = serialize_routing_plan_json(plan);
+    const auto read = parse_routing_plan_json(text);
+    REQUIRE(read.ok);
+    CHECK(std::get<DiffPairsStageParams>(read.plan.stages.at(0).params) == params);
+
+    for (const auto* bad : {R"([])", R"([["U1-1", "U1-2"]])", R"([["U1-1", "U1-2"], ["J1-1"]])", R"([["U1-1", "U1-2"], ["J1-1", ""]])",
+                            R"([["U1-1", "U1-2"], ["U1-1", "J1-2"]])", R"("U1-1")"}) {
+        INFO(bad);
+        const auto result = parse_routing_plan_json(
+            std::string(R"({"schema_version": 1, "stages": [{"stage": "diff_pairs", "params": {"pair_rules": [{"name": "A", "path": )") +
+            bad + "}]}}]}");
+        const bool refused = !result.ok || !validate_routing_plan(result.plan).empty();
+        CHECK(refused);
+    }
+}
+
+namespace {
+// Four layers and a GND pour on In1.Cu. The DSN board gets its tracks and vias from the PCB text.
+StagePairBoard job_board(const std::string& copper) {
+    struct JobPad {
+        const char* ref;
+        const char* pin;
+        int net;
+        double x, y;
+    };
+    const std::vector<std::string> names = {"A_P", "A_N", "S", "K", "GND", "X"};
+    const std::vector<JobPad> pads = {
+        {"U1", "1", 0, 5, 5},   {"U1", "2", 1, 5, 5.6},  {"J1", "1", 0, 25, 5},  {"J1", "2", 1, 25, 5.6}, {"R1", "1", 2, 5, 10},
+        {"R1", "2", 2, 25, 10}, {"R2", "1", 3, 5, 13},   {"R2", "2", 3, 25, 13}, {"C1", "1", 4, 8, 16},   {"C2", "1", 4, 22, 16},
+        {"C3", "1", 4, 15, 17}, {"R3", "1", 5, 5, 18.5}, {"R3", "2", 5, 25, 18.5}};
+    StagePairBoard out;
+    out.gap_um["A"] = 200;
+    out.board.layers = {{"F.Cu"}, {"In1.Cu"}, {"In2.Cu"}, {"B.Cu"}};
+    out.board.vias.push_back({"Via[0-3]_600:300_um", 600, 300, 0, 3});
+    std::ostringstream body;
+    for (std::size_t i = 0; i < names.size(); ++i) {
+        Net net;
+        net.name = names[i];
+        net.width = 200;
+        net.clearance = 150;
+        net.via = 0;
+        out.board.nets.push_back(net);
+        body << "(net " << i + 1 << " \"" << names[i] << "\")\n";
+    }
+    std::string_view part;
+    for (const auto& pad : pads) {
+        const Vec2 at{pad.x * 1000, -pad.y * 1000};
+        const std::vector<Vec2> box = {{at.x - 100, at.y - 100}, {at.x + 100, at.y - 100},
+                                       {at.x + 100, at.y + 100}, {at.x - 100, at.y + 100}};
+        out.board.nets[pad.net].pads.push_back(static_cast<int>(out.board.pads.size()));
+        out.board.pads.push_back({pad.ref, pad.pin, pad.net, at, {{0, Shape::polygon(box)}}});
+        // The pads of one part are next to each other in the list.
+        if (std::string_view(pad.ref) != part) {
+            body << (part.empty() ? "" : ")\n") << "(footprint \"T\" (layer \"F.Cu\") (at 0 0) (property \"Reference\" \"" << pad.ref
+                 << "\" (at 0 0) (layer \"F.SilkS\"))";
+            part = pad.ref;
+        }
+        body << " (pad \"" << pad.pin << "\" smd rect (at " << pad.x << " " << pad.y << ") (size 0.2 0.2) (layers \"F.Cu\") (net "
+             << pad.net + 1 << " \"" << names[pad.net] << "\"))";
+    }
+    body << ")\n";
+    out.board.planes.push_back({4, 1, {{500, -500}, {29500, -500}, {29500, -19500}, {500, -19500}}, {}});
+    out.pcb = "(kicad_pcb (version 20260101) (generator \"test\") (layers (0 \"F.Cu\" signal) (4 \"In1.Cu\" power) "
+              "(6 \"In2.Cu\" signal) (2 \"B.Cu\" signal))\n" + body.str() + copper +
+              "(gr_rect (start 0 0) (end 30 20) (layer \"Edge.Cuts\")))\n";
+    const auto pcb = read_kicad_pcb(out.pcb);
+    const auto layers = pcb.copper_layer_names();
+    auto add = [&](const KiCadSegment& s) {
+        const int layer = static_cast<int>(std::find(layers.begin(), layers.end(), s.layer) - layers.begin());
+        out.board.fixed_wires.push_back({out.board.net_index(s.net_name), layer, s.width_um,
+                                         {{s.start_um.x, -s.start_um.y}, {s.end_um.x, -s.end_um.y}}});
+    };
+    for (const auto& s : pcb.segments) add(s);
+    for (const auto& arc : pcb.arcs)
+        for (const auto& s : arc.chords(true)) add(s);
+    for (const auto& v : pcb.vias) {
+        FixedVia via;
+        via.net = out.board.net_index(v.net_name);
+        via.padstack = 0;
+        via.pos = {v.position_um.x, -v.position_um.y};
+        out.board.fixed_vias.push_back(via);
+    }
+    return out;
+}
+
+// Net K has a track, a via, an arc and a second track on B.Cu, but R2-2 is open.
+const std::string kKept =
+    "(segment (start 5 13) (end 15 13) (width 0.25) (layer \"F.Cu\") (net 4) (uuid \"00000000-0000-0000-0000-000000000001\"))\n"
+    "(via (at 15 13) (size 0.6) (drill 0.3) (layers \"F.Cu\" \"B.Cu\") (net 4) (uuid \"00000000-0000-0000-0000-000000000002\"))\n"
+    "(arc (start 15 13) (mid 16 14) (end 17 13) (width 0.25) (layer \"B.Cu\") (net 4) (uuid \"00000000-0000-0000-0000-000000000003\"))\n"
+    "(segment (start 17 13) (end 20 13) (width 0.25) (layer \"B.Cu\") (net 4) (uuid \"00000000-0000-0000-0000-000000000004\"))\n";
+const std::string kPairTracks =
+    "(segment (start 5 5) (end 25 5) (width 0.2) (layer \"F.Cu\") (net 1) (uuid \"00000000-0000-0000-0000-000000000005\"))\n"
+    "(segment (start 5 5.6) (end 25 5.6) (width 0.2) (layer \"F.Cu\") (net 2) (uuid \"00000000-0000-0000-0000-000000000006\"))\n";
+
+PlanExecutionReport run_job(const StagePairBoard& b, std::vector<PlanStage> stages, const std::vector<std::string>& skip, int threads = 1,
+                            std::vector<NetLayerRestriction> layers = {}) {
+    const auto pcb = read_kicad_pcb(b.pcb);
+    NativePlanInputs inputs{pcb, {}, {}, {}};
+    RoutingPlanRunnerOptions options;
+    options.native = &inputs;
+    options.threads_override = threads;
+    options.base_options.skip_nets = skip;
+    options.base_options.net_layer_restrictions = std::move(layers);
+    RoutingPlan plan;
+    plan.stages = std::move(stages);
+    plan.stages.push_back({"verify", PlanStageKind::Verify, true, true, false, VerifyStageParams{}});
+    return RoutingPlanRunner(options).run(b.board, plan);
+}
+
+const PlanStage kPairStage{"pairs", PlanStageKind::DiffPairs, true, true, false, DiffPairsStageParams{}};
+const PlanStage kRouteStage{"route", PlanStageKind::Route, true, true, false, RouteStageParams{}};
+}  // namespace
+
+TEST_CASE("One native job routes pairs, a plane net and other nets around kept copper", "[plan_contract][item364]") {
+    const auto b = job_board(kKept);
+    const auto report = run_job(b, {kPairStage, kRouteStage}, {"GND", "X"});
+    for (const auto& e : report.validation_errors) INFO(e.format());
+    REQUIRE(report.validation_errors.empty());
+    for (const auto& stage : report.stages) {
+        INFO(stage.id << ": " << stage.error << stage.rollback_reason);
+        CHECK(stage.ok);
+        CHECK_FALSE(stage.rolled_back);
+    }
+    CHECK(report.verdict == PlanVerdict::CompleteClean);
+    CHECK(report.final_metrics.drc_violations == 0);
+    CHECK(report.final_metrics.connections == 6);
+    CHECK(report.final_metrics.connections_routed == 6);
+    CHECK(report.result.connections == 6);
+    CHECK(report.result.connections_routed == 6);
+    CHECK(report.result.nets_skipped == 2);
+    CHECK(report.result.nets_to_route == 5);
+    CHECK(report.result.nets_complete == 5);
+
+    // The kept copper has the same bytes, in the same place.
+    CHECK(report.native_pcb_text.find(kKept) == b.pcb.find(kKept));
+    const auto pcb = read_kicad_pcb(report.native_pcb_text);
+    CHECK(pcb.arcs.size() == 1);
+    // Net X stays open. Net GND has vias to its pour and no track on the layer of the pour.
+    CHECK(pcb.segments_on_net("X").empty());
+    CHECK(pcb.vias_on_net("X").empty());
+    CHECK(pcb.vias_on_net("GND").size() == 3);
+    for (const auto* s : pcb.segments_on_net("GND")) CHECK(s->layer == "F.Cu");
+    // The native board has the new copper only one time.
+    std::size_t segments = 3;
+    for (const auto& net : report.result.nets)
+        for (const auto& w : net.wires) segments += w.pts.size() - 1;
+    CHECK(pcb.segments.size() == segments - 1);
+
+    const auto other = run_job(b, {kPairStage, kRouteStage}, {"X", "GND"}, 4);
+    CHECK(other.native_pcb_text == report.native_pcb_text);
+    CHECK(format_plan_report_json(other, false) == format_plan_report_json(report, false));
+}
+
+TEST_CASE("Only the open connections of a skipped net are not counted", "[plan_contract][item364]") {
+    const auto b = job_board(kKept);
+    SECTION("a net that is not skipped") {
+        const auto report = run_job(b, {kPairStage}, {"X"});
+        CHECK(report.verdict == PlanVerdict::Incomplete);
+        CHECK(report.final_metrics.connections == 6);
+        CHECK(report.final_metrics.connections_routed == 2);
+        CHECK(report.result.nets_skipped == 1);
+    }
+    SECTION("a plane net without its vias") {
+        const auto report = run_job(b, {kPairStage}, {"GND", "X"});
+        CHECK(report.verdict == PlanVerdict::Incomplete);
+        CHECK(report.final_metrics.connections == 6);
+    }
+    SECTION("a skipped net with a kept connection") {
+        const auto closed = job_board(kKept + "(segment (start 5 18.5) (end 25 18.5) (width 0.2) (layer \"F.Cu\") (net 6))\n");
+        const auto report = run_job(closed, {kPairStage}, {"X"});
+        CHECK(report.final_metrics.connections == 7);
+        CHECK(report.final_metrics.connections_routed == 3);
+        CHECK(report.result.connections == 7);
+    }
+}
+
+TEST_CASE("Kept copper that connects a pair stays as it is", "[plan_contract][item364]") {
+    const auto b = job_board(kPairTracks);
+    auto stage = kPairStage;
+    const auto report = run_job(b, {stage}, {"S", "K", "GND", "X"});
+    REQUIRE(report.validation_errors.empty());
+    INFO(report.stages.at(0).error);
+    CHECK(report.stages.at(0).ok);
+    CHECK_THAT(report.stages.at(0).note, ContainsSubstring("connected before=1"));
+    REQUIRE(report.stages.at(0).pairs.size() == 1);
+    CHECK(report.stages.at(0).pairs[0].ok);
+    CHECK(read_kicad_pcb(report.native_pcb_text).segments.size() == 2);
+    CHECK(report.result.nets.at(0).wires.empty());
+
+    // The tuner must add length to a leg, but it cannot change the kept tracks.
+    const auto uneven = job_board("(segment (start 5 5) (end 5 3) (width 0.2) (layer \"F.Cu\") (net 1))\n"
+                                  "(segment (start 5 3) (end 25 3) (width 0.2) (layer \"F.Cu\") (net 1))\n"
+                                  "(segment (start 25 3) (end 25 5) (width 0.2) (layer \"F.Cu\") (net 1))\n"
+                                  "(segment (start 5 5.6) (end 25 5.6) (width 0.2) (layer \"F.Cu\") (net 2))\n");
+    std::get<DiffPairsStageParams>(stage.params).skew_budget_mm = 0.5;
+    const auto tuned = run_job(uneven, {stage}, {"S", "K", "GND", "X"});
+    CHECK(tuned.stages.at(0).rolled_back);
+    INFO(tuned.stages.at(0).pairs.at(0).reason);
+    CHECK_THAT(tuned.stages.at(0).pairs.at(0).reason, ContainsSubstring("The skew tuner cannot change the input tracks of A_N"));
+    CHECK(tuned.native_pcb_text == uneven.pcb);
+}
+
+TEST_CASE("A native stage cannot change kept copper", "[plan_contract][item364]") {
+    const auto b = job_board(kKept);
+    SECTION("a cleanup that removes dangling copper") {
+        CleanupHygieneStageParams cleanup;
+        cleanup.drop_dangling = true;
+        const auto report = run_job(b, {kPairStage, kRouteStage, {"clean", PlanStageKind::CleanupHygiene, true, true, false, cleanup}}, {"GND", "X"});
+        REQUIRE(report.validation_errors.empty());
+        CHECK_THAT(report.native_pcb_text, ContainsSubstring(kKept));
+
+        // Without a route, the end of the kept copper is open.
+        const auto open = run_job(b, {kPairStage, {"clean", PlanStageKind::CleanupHygiene, true, true, false, cleanup}}, {"GND", "X"});
+        CHECK(open.stages.at(1).rolled_back);
+        CHECK_THAT(open.stages.at(1).rollback_reason, ContainsSubstring("cannot remove or widen input tracks or vias"));
+        CHECK_THAT(open.native_pcb_text, ContainsSubstring(kKept));
+        CHECK(std::count(open.result.fixed_wire_removed.begin(), open.result.fixed_wire_removed.end(), 1) == 0);
+    }
+    SECTION("a length match of kept tracks") {
+        LengthMatchStageParams match;
+        PlanLengthMatchGroupSpec group;
+        group.name = "g";
+        group.net_patterns = {"A_P", "S"};
+        group.target_mm = 24.0;
+        group.tolerance_mm = 0.2;
+        match.groups.push_back(group);
+        const auto kept = job_board(kPairTracks + "(segment (start 5 10) (end 25 10) (width 0.2) (layer \"F.Cu\") (net 3))\n");
+        const auto report = run_job(kept, {{"match", PlanStageKind::LengthMatch, true, true, false, match}}, {"K", "GND", "X"});
+        REQUIRE(report.validation_errors.empty());
+        CHECK(report.stages.at(0).rolled_back);
+        CHECK_THAT(report.stages.at(0).rollback_reason, ContainsSubstring("cannot change the input tracks of"));
+        CHECK(report.native_pcb_text == kept.pcb);
+    }
+}
+
+TEST_CASE("The PCB and the DSN of a native job have the same copper", "[plan_contract][item364]") {
+    const auto b = job_board(kKept);
+    auto difference = [&](auto&& change) {
+        auto other = b;
+        change(other.board);
+        const auto report = run_job(other, {kPairStage}, {});
+        CHECK(report.stages_executed == 0);
+        return report.validation_errors.empty() ? std::string{} : report.validation_errors.front().message;
+    };
+    CHECK_THAT(difference([](Board& d) { d.fixed_wires.erase(d.fixed_wires.begin()); }), Catch::Matchers::StartsWith("Only the PCB has a track of net K on F.Cu"));
+    CHECK_THAT(difference([](Board& d) { d.fixed_wires.pop_back(); }), Catch::Matchers::StartsWith("Only the PCB has a track of net K on B.Cu"));
+    CHECK_THAT(difference([](Board& d) { d.fixed_wires[0].pts[1].x += 500; }), Catch::Matchers::StartsWith("Only the DSN has a track of net K on F.Cu"));
+    CHECK_THAT(difference([](Board& d) { d.fixed_wires[0].layer = 2; }), Catch::Matchers::StartsWith("Only the PCB has a track"));
+    CHECK_THAT(difference([](Board& d) { d.fixed_vias.clear(); }), Catch::Matchers::StartsWith("Only the PCB has a via of net K"));
+    CHECK_THAT(difference([](Board& d) { d.fixed_vias.push_back(d.fixed_vias[0]); }), Catch::Matchers::StartsWith("Only the DSN has a via of net K"));
+    CHECK_THAT(difference([](Board& d) { d.fixed_vias[0].pos.y += 20; }), Catch::Matchers::StartsWith("Only the PCB has a via of net K"));
+}
+
+TEST_CASE("A straight line of the DSN gets the chords of its arc", "[plan_contract][item364]") {
+    auto b = job_board(kKept);
+    const auto pcb = read_kicad_pcb(b.pcb);
+    const int net = b.board.net_index("K");
+    const Vec2 start{15000, -13000}, end{17000, -13000};
+    // KiCad joins the arc and the next track into one wire. Net S has the same line, but no arc.
+    std::erase_if(b.board.fixed_wires, [](const FixedWire& w) { return w.layer == 3; });
+    const bool reversed = GENERATE(false, true);
+    std::vector<Vec2> line{start, end, {20000, -13000}};
+    if (reversed) std::reverse(line.begin(), line.end());
+    b.board.fixed_wires.push_back({b.board.net_index("S"), 3, 250, {start, end}});
+    b.board.fixed_wires.push_back({net, 3, 250, line});
+    auto errors = [&] {
+        NativePlanInputs inputs{pcb, {}, {}, {}};
+        RoutingPlan plan;
+        plan.stages = {kPairStage};
+        std::vector<PlanValidationError> out;
+        validate_native_plan(b.board, plan, inputs, out);
+        return out;
+    };
+    REQUIRE(errors().size() == 1);
+    CHECK_THAT(errors()[0].message, Catch::Matchers::StartsWith("Only the PCB has a track of net K on B.Cu"));
+
+    restore_track_arcs(b.board, pcb);
+    CHECK(b.board.fixed_wires[b.board.fixed_wires.size() - 2].pts.size() == 2);
+    const auto& pts = b.board.fixed_wires.back().pts;
+    REQUIRE(pts.size() > 5);
+    CHECK(norm(pts.front() - line.front()) == 0);
+    CHECK(norm(pts.back() - line.back()) == 0);
+    double length = 0;
+    for (std::size_t i = 1; i < pts.size(); ++i) length += norm(pts[i] - pts[i - 1]);
+    CHECK(std::abs(length - (3141.6 + 3000)) < 5);
+    b.board.fixed_wires.erase(b.board.fixed_wires.end() - 2);
+    CHECK(errors().empty());
+}
+
+TEST_CASE("A pair that kept copper stops names the net of the copper", "[plan_contract][item363][item364]") {
+    std::string wall;
+    for (const char* layer : {"F.Cu", "In1.Cu", "In2.Cu", "B.Cu"})
+        wall += std::string("(segment (start 15 0.3) (end 15 19.7) (width 0.25) (layer \"") + layer + "\") (net 4))\n";
+    auto stage = kPairStage;
+    for (const auto mode : {DiffPairStageMode::Joint, DiffPairStageMode::LeadAndFollow}) {
+        std::get<DiffPairsStageParams>(stage.params).mode = mode;
+        const auto report = run_job(job_board(wall), {stage}, {"S", "K", "GND", "X"});
+        REQUIRE(report.validation_errors.empty());
+        REQUIRE(report.stages.at(0).pairs.size() == 1);
+        CHECK_THAT(report.stages.at(0).pairs[0].reason, ContainsSubstring("a track of net K stopped it at (14"));
+    }
+}
+
+TEST_CASE("The pair stage uses only the layers that the job permits", "[plan_contract][item364]") {
+    // Kept copper closes F.Cu, so the pair must change its layer.
+    auto b = job_board("(segment (start 15 0.3) (end 15 19.7) (width 0.25) (layer \"F.Cu\") (net 4))\n");
+    b.board.vias[0] = {"Via[0-3]_500:300_um", 500, 300, 0, 3};  // the KiCad minimum, because the board has no net class
+    const std::vector<std::string> skip = {"S", "K", "GND", "X"};
+    for (const std::string other : {"In2.Cu", "B.Cu"}) {
+        const auto report = run_job(b, {kPairStage}, skip, 1, {{NetLayerRestriction::Target::Net, "A_*", {"F.Cu", other}}});
+        INFO(other << ": " << report.stages.at(0).error);
+        REQUIRE(report.validation_errors.empty());
+        CHECK(report.stages.at(0).ok);
+        CHECK(report.stages.at(0).violations.empty());
+        std::set<std::string> used;
+        const auto pcb = read_kicad_pcb(report.native_pcb_text);
+        for (const char* net : {"A_P", "A_N"})
+            for (const auto* s : pcb.segments_on_net(net)) used.insert(s->layer);
+        CHECK(used == std::set<std::string>{"F.Cu", other});
+    }
+    // Each net has a layer, but the two nets have no common layer.
+    const auto none = run_job(b, {kPairStage}, skip, 1, {{NetLayerRestriction::Target::Net, "A_P", {"F.Cu"}},
+                                                         {NetLayerRestriction::Target::Net, "A_N", {"B.Cu"}}});
+    CHECK(none.stages.at(0).rolled_back);
+    CHECK_THAT(none.stages.at(0).rollback_reason, ContainsSubstring("no copper layer for pair A"));
+}
+
+TEST_CASE("The pair stage leaves out a skipped pair", "[plan_contract][item364]") {
+    const auto b = job_board("");
+    auto stage = kPairStage;
+    auto report = run_job(b, {stage, kRouteStage}, {"A_N", "GND", "X"});
+    CHECK_THAT(report.stages.at(0).rollback_reason, ContainsSubstring("The board has no differential pairs."));
+    std::get<DiffPairsStageParams>(stage.params).pair_rules.push_back({"A", 200, 200, {}, {}, {}});
+    report = run_job(b, {stage, kRouteStage}, {"A_N", "GND", "X"});
+    CHECK_THAT(report.stages.at(0).rollback_reason, ContainsSubstring("The job skips a net of pair A"));
+}
 
 TEST_CASE("A pair without a route does not remove the good pairs", "[plan_contract][item357]") {
     const auto b = stage_pair_board({{"A", 2}, {"B", 8, true}, {"C", 14}});

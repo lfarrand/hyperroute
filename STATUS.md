@@ -6,13 +6,13 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 385.
 
-- Done: 216.
+- Done: 218.
 
-- Not done: 169.
+- Not done: 167.
 
 - In progress: 20.
 
-- Open: 149.
+- Open: 147.
 
 - Blocked: 0.
 
@@ -20,6 +20,9 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 **24 December 2026.** Items 383, 384 and 385 are new, and they are open. Item 383 separates a rule that the audit cannot read from a violation of the board.
 Items 384 and 385 have nine faults that the external benchmark runs of item 133 found in the board readers, the DSN export and the router.
+
+**23 December 2026.** Items 363 and 364 are done. A plan can name the pads of a pair in order, and the pair stage then connects all pads of the two nets.
+A failed pair search names the obstacle, its place and the grid. A native job accepts tracks, arcs and vias in the input, and it accepts `--skip-net`. It does not change the input copper.
 
 **23 December 2026.** Items 355, 356 and 357 are done. The native reader loads a filled board with more than four million records, and its limit follows the size of the file.
 A pair can cross the fill of a zone that KiCad can fill again. Fill the zones again before you check DRC.
@@ -1569,9 +1572,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 36. **Wave 36.** Phase AU, items that need the first group.
     <!-- 363 -->
-    - **363** Complete a pair that has more than two pads on each net (follows 356, 357).
     <!-- 364 -->
-    - **364** Permit native stages with skipped nets and existing copper (follows 356, 357, 363).
     <!-- 365 -->
     - **365** Refill the zones and check them in a routing plan (follows 364).
     <!-- 366 -->

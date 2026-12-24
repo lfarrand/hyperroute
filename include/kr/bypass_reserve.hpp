@@ -80,6 +80,9 @@ namespace detail {
 
 Board board_with_held(const Board& board, const BypassCopper& held);
 
+// Keep the rules of the caller, route only `nets`, and drop what selects, plans or reports other work.
+RouterOptions reserve_options(const RouterOptions& opt, std::vector<std::string> nets);
+
 // Move held copper from the work board into the routed copper of the original board.
 // Return the cause if the router removed some of it.
 std::string adopt_held(const Board& board, const BypassCopper& held, RouteResult& result);
