@@ -1057,6 +1057,7 @@ struct EndgameOverlayRun {
     SearchRepeats rep;
     LegalityCounts legality;
     TargetFailureCounts target_failures;
+    ConnectionAttempts connections;
     std::vector<SpecSeen> seen;
     std::vector<SearchRec> top;
 };
@@ -1133,6 +1134,7 @@ void GridRouter::settle_conflicts_parallel(Ctx& cx, const std::vector<int>& orde
         wcx.rep = {};
         wcx.legality = {};
         wcx.target_failures = {};
+        wcx.spec_attempts.counts.clear();
         wcx.spec_seen.clear();
         wcx.spec_top.clear();
         wcx.spec_record = true;
@@ -1272,6 +1274,7 @@ void GridRouter::settle_conflicts_parallel(Ctx& cx, const std::vector<int>& orde
         out.stats.rep = wcx.rep;
         out.stats.legality = wcx.legality;
         out.stats.target_failures = wcx.target_failures;
+        out.stats.connections = std::move(wcx.spec_attempts);
         out.stats.seen.swap(wcx.spec_seen);
         out.stats.top.swap(wcx.spec_top);
         return out;
@@ -1373,6 +1376,7 @@ void GridRouter::settle_conflicts_parallel(Ctx& cx, const std::vector<int>& orde
             if (!s.completed) continue;
             for (std::size_t i = 0; i < kSpecCountN; ++i) cx.*kSpecCounts[i] += s.counts[i];
             wave_exp += s.counts[0] + s.counts[4];
+            cx.attempts.merge(s.connections);
             cx.rep += s.rep;
             cx.legality += s.legality;
             cx.target_failures += s.target_failures;
@@ -1544,6 +1548,7 @@ void GridRouter::second_chance_parallel(Ctx& cx, const std::vector<int>& order, 
         wcx.rep = {};
         wcx.legality = {};
         wcx.target_failures = {};
+        wcx.spec_attempts.counts.clear();
         wcx.spec_seen.clear();
         wcx.spec_top.clear();
         wcx.spec_record = true;
@@ -1618,6 +1623,7 @@ void GridRouter::second_chance_parallel(Ctx& cx, const std::vector<int>& order, 
         out.stats.rep = wcx.rep;
         out.stats.legality = wcx.legality;
         out.stats.target_failures = wcx.target_failures;
+        out.stats.connections = std::move(wcx.spec_attempts);
         out.stats.seen.swap(wcx.spec_seen);
         out.stats.top.swap(wcx.spec_top);
         return out;
@@ -1625,6 +1631,7 @@ void GridRouter::second_chance_parallel(Ctx& cx, const std::vector<int>& order, 
 
     auto replay_sc_stats = [&](OvStats& s) -> long long {
         for (std::size_t i = 0; i < kSpecCountN; ++i) cx.*kSpecCounts[i] += s.counts[i];
+        cx.attempts.merge(s.connections);
         cx.rep += s.rep;
         cx.legality += s.legality;
         cx.target_failures += s.target_failures;

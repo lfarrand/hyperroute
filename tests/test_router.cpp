@@ -1514,6 +1514,28 @@ TEST_CASE("router: explain-unrouted on plane fan-out pads", "[router][explain]")
     for (const auto& e : r.nets[0].explain) CHECK(e.kind == "plane fan-out");
 }
 
+TEST_CASE("router: a failed connection to a plane counts as an attempt", "[router][phase-telemetry]") {
+    // No via is possible near U1, so the negotiation cannot connect it to the pour below. The second chance
+    // tries it again. GND is the only net, so all counts come from the search for a plane.
+    for (const bool planned : {false, true}) {
+        BoardSpec s;
+        s.comps = {{"SMD1", "U1", 6000, 5000}, {"SMD1", "U2", 16000, 5000}};
+        s.nets = {{"GND", {"U1-1", "U2-1"}}};
+        s.extra_structure = "    (via_keepout \"\" (rect signal 0 0 12000 10000))\n";
+        if (!planned) s.extra_structure += "    (plane GND (polygon B.Cu 0  0 0 20000 0 20000 10000 0 10000))\n";
+        const Board b = read_dsn(make_dsn(s));
+        RouterOptions o = opts();
+        if (planned) o.plane_specs = {"GND:B.Cu"};
+        else o.skip_nets = {"GND"};
+        const RouteResult r = route_board(b, o);
+        INFO("planned plane: " << planned);
+        const auto sc = std::find_if(r.phases.begin(), r.phases.end(), [](const auto& p) { return p.name == "second chance"; });
+        REQUIRE(sc != r.phases.end());
+        REQUIRE(sc->connection_attempts.has_value());
+        CHECK_FALSE(sc->connection_attempts->empty());
+    }
+}
+
 TEST_CASE("router: rip-up repair only ever adds connections and stays clean", "[router][repair]") {
     // Dense random boards with little negotiation leave incomplete nets behind; with repair
     // on, each board routes at least as much as without, some strictly more, all clean.

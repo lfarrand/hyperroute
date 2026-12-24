@@ -73,6 +73,7 @@ void check_bit_identical(const Board& b, const RouteResult& want, const RouteRes
         CHECK(got.phases[i].name == want.phases[i].name);
         CHECK(got.phases[i].expansions == want.phases[i].expansions);
         CHECK(got.phases[i].searches == want.phases[i].searches);
+        CHECK(got.phases[i].connection_attempts == want.phases[i].connection_attempts);
         CHECK(got.phases[i].coarse_expansions == want.phases[i].coarse_expansions);
         CHECK(got.phases[i].batches == want.phases[i].batches);
         CHECK(got.phases[i].batched_nets == want.phases[i].batched_nets);
@@ -246,6 +247,11 @@ TEST_CASE("parallel endgame: 1t == 4t == 8t == 16t bit-identical with 0 violatio
     CHECK(eg1->parallel_endgame_waves >= 1);
     CHECK(eg1->parallel_endgame_nets > eg1->parallel_endgame_waves);
     CHECK(eg1->parallel_endgame_conflicts_deferred > 0);
+    // The nets that the workers routed count their attempts too.
+    REQUIRE(eg1->connection_attempts.has_value());
+    std::size_t tries = 0;
+    for (const auto& [n, connections] : *eg1->connection_attempts) tries += n * connections;
+    CHECK(tries >= static_cast<std::size_t>(eg1->parallel_endgame_nets));
     // A stale candidate gets one more search at its turn.
     CHECK(*std::max_element(attempts.begin(), attempts.end()) == 2);
     REQUIRE(eg1->endgame_attempts.has_value());
@@ -674,6 +680,11 @@ TEST_CASE("rnd_decompose + parallel_endgame: replan, trimmed/removed endgame, se
     CHECK(eg->parallel_endgame_nets >= 2);
     CHECK(sc->parallel_endgame_waves >= 1);
     CHECK(sc->parallel_endgame_nets >= 2);
+    // Each net of these waves makes at least one attempt, and its count must come back from the worker.
+    REQUIRE(sc->connection_attempts.has_value());
+    std::size_t sc_tries = 0;
+    for (const auto& [n, connections] : *sc->connection_attempts) sc_tries += n * connections;
+    CHECK(sc_tries >= static_cast<std::size_t>(sc->parallel_endgame_nets));
 
     // Regression (PR #245 thread #6): every admitted budget_unit in a multi-net penalised wave
     // receives its own per-net expansion cost (never 0 for earlier nets + whole wave on back()).

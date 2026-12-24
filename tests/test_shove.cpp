@@ -459,6 +459,12 @@ TEST_CASE("cli: bounded shove closes a blocked corridor without moving locked co
     REQUIRE_FALSE(shove_json_1.empty());
     CHECK(shove_json_1 == shove_json_4);
     CHECK(shove_json_1.find("\"verified_recoveries\": 1") != std::string::npos);
+    for (const auto* report : {&rep_sh1, &rep_sh4}) {
+        const auto at = report->find("{\"phase\": \"shove\"");
+        REQUIRE(at != std::string::npos);
+        const auto phase = report->substr(at, report->find('\n', at) - at);
+        CHECK(phase.find("\"connection_attempts\": {\"1\": 1}") != std::string::npos);
+    }
     const std::string locked_def = extract_net_block(ses_def1, "locked");
     const std::string blocker_def = extract_net_block(ses_def1, "blocker");
     const std::string blocker_sh = extract_net_block(ses_sh1, "blocker");

@@ -986,8 +986,8 @@ python tools/tiled_video.py /usr/share/kicad/demos/video ../tiled-video-inputs
 The generator checks SHA-256 pins for the board and project after normalising line endings
 and refuses an additional custom rule file. The output contains a board and matching project
 per size and a synthetic `corpus.json` for `tools/bench.py --boards`. Only the generator
-and tests are distributed here. Keep generated demo derivatives local. Future records use
-the separate series `synthetic-tiled-video`.
+and tests are distributed here. Keep generated demo derivatives local. The records use
+the separate series `synthetic-tiled-video`. Its first two records (item 148) are the 4x and the 16x board.
 
 | Copies of video | Columns × rows | Footprints | Unrouted connections |
 |---:|:---:|---:|---:|

@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -24,6 +25,11 @@
 #include <thread>
 #include <tuple>
 #include <vector>
+
+#if defined(__linux__)
+#include <sys/wait.h>
+#include <unistd.h>
+#endif
 
 #include "fixtures.hpp"
 #include "kr/cli.hpp"
@@ -570,6 +576,76 @@ TEST_CASE("pages: boundary sizes around the large-page threshold record exact ev
         CHECK(pool.stats().bytes == 0);
     }
 }
+
+namespace {
+
+// Resident memory for the peak tests. Clang removes a std::vector that the program only fills, so
+// each page is written and read through a volatile pointer.
+class ResidentMemory {
+public:
+    explicit ResidentMemory(std::size_t bytes) : data_(bytes) {
+        volatile char* p = data_.data();
+        for (std::size_t i = 0; i < data_.size(); i += kStep) p[i] = 1;
+    }
+    std::size_t size() const { return data_.size(); }
+    // Call this after the measurement, so that the memory must exist until then.
+    bool intact() const {
+        const volatile char* p = data_.data();
+        std::size_t pages = 0;
+        for (std::size_t i = 0; i < data_.size(); i += kStep) pages += p[i] == 1;
+        return pages == (data_.size() + kStep - 1) / kStep;
+    }
+
+private:
+    static constexpr std::size_t kStep = 4096;  // no supported system has a smaller page
+    std::vector<char> data_;
+};
+
+}  // namespace
+
+TEST_CASE("pages: a failed peak query has no value", "[pages][phase-telemetry]") {
+    {
+        const kr::detail::ScopedPeakQueryFailure fail;
+        CHECK_FALSE(kr::detail::process_peak_working_set_bytes().has_value());
+    }
+#if defined(_WIN32) || defined(__linux__) || defined(__APPLE__)
+    const ResidentMemory touched(32 * kMiB);
+    const auto peak = kr::detail::process_peak_working_set_bytes();
+    REQUIRE(peak.has_value());
+    CHECK(*peak >= touched.size());
+    CHECK(touched.intact());
+#endif
+}
+
+#if defined(__linux__)
+// Linux keeps the getrusage peak across exec. The Python tools start the router, so a small board
+// would then report the memory of Python. The test starts itself from a large process.
+TEST_CASE("pages: the peak excludes the program that started the process", "[pages][phase-telemetry]") {
+    constexpr const char* kLimit = "KR_TEST_PEAK_LIMIT";
+    if (const char* limit = std::getenv(kLimit)) {
+        const auto peak = kr::detail::process_peak_working_set_bytes();
+        REQUIRE(peak.has_value());
+        CHECK(*peak < std::strtoull(limit, nullptr, 10));
+        return;
+    }
+    const ResidentMemory ballast(384 * kMiB);
+    char self[4096] = {};
+    REQUIRE(::readlink("/proc/self/exe", self, sizeof self - 1) > 0);
+    REQUIRE(::setenv(kLimit, std::to_string(ballast.size()).c_str(), 1) == 0);
+    const pid_t child = ::fork();
+    if (child == 0) {
+        ::execl(self, self, "pages: the peak excludes the program that started the process", nullptr);
+        ::_exit(127);
+    }
+    ::unsetenv(kLimit);
+    REQUIRE(child > 0);
+    int status = 0;
+    REQUIRE(::waitpid(child, &status, 0) == child);
+    REQUIRE(WIFEXITED(status));
+    CHECK(WEXITSTATUS(status) == 0);
+    CHECK(ballast.intact());
+}
+#endif
 
 TEST_CASE("pages: allocation order, cumulative live bytes, last_page_stats and reconfigure reset",
           "[pages][page_alloc]") {

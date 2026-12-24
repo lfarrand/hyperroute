@@ -178,6 +178,7 @@ void check_same(const Board& b, const RouteResult& want, const RouteResult& r) {
         INFO("phase " << r.phases[p].name);
         CHECK(r.phases[p].name == want.phases[p].name);
         CHECK(r.phases[p].expansions == want.phases[p].expansions);
+        CHECK(r.phases[p].connection_attempts == want.phases[p].connection_attempts);
         CHECK(r.phases[p].searches == want.phases[p].searches);
         CHECK(r.phases[p].coarse_expansions == want.phases[p].coarse_expansions);
         CHECK(r.phases[p].repeats == want.phases[p].repeats);

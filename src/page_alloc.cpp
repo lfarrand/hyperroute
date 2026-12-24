@@ -10,6 +10,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <utility>
 
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN
@@ -23,6 +24,9 @@
 #elif defined(__linux__)
 #include <sys/mman.h>
 #endif
+#if defined(__APPLE__)
+#include <sys/resource.h>
+#endif
 
 namespace kr::detail {
 
@@ -30,6 +34,7 @@ namespace {
 
 thread_local std::optional<PageStats> g_last_page_stats;
 thread_local bool g_force_refuse = false;
+thread_local bool g_fail_peak_query = false;
 thread_local std::uint32_t g_force_refuse_error = PagePool::kTestRefusalError;
 
 // Rounds up to a multiple of `to`; 0 when that does not fit.
@@ -408,6 +413,37 @@ std::optional<std::size_t> process_peak_private_bytes() {
     if (K32GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters))) return counters.PeakPagefileUsage;
 #endif
     return std::nullopt;
+}
+
+ScopedPeakQueryFailure::ScopedPeakQueryFailure() noexcept : prev_(std::exchange(g_fail_peak_query, true)) {}
+
+ScopedPeakQueryFailure::~ScopedPeakQueryFailure() { g_fail_peak_query = prev_; }
+
+std::optional<std::uint64_t> process_peak_working_set_bytes() noexcept {
+    std::uint64_t peak = 0;
+#if defined(_WIN32)
+    PROCESS_MEMORY_COUNTERS counters{};
+    if (K32GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof(counters))) peak = counters.PeakWorkingSetSize;
+#elif defined(__linux__)
+    // Do not use getrusage here. Its peak stays across exec, so it can be the peak of the program
+    // that started this process. VmHWM is the peak of this address space.
+    if (std::FILE* f = std::fopen("/proc/self/status", "re")) {
+        char line[256];
+        unsigned long long kib = 0;
+        while (std::fgets(line, sizeof line, f)) {
+            if (std::strncmp(line, "VmHWM:", 6) != 0) continue;
+            if (std::sscanf(line + 6, "%llu kB", &kib) == 1) peak = static_cast<std::uint64_t>(kib) * 1024;
+            break;
+        }
+        std::fclose(f);
+    }
+#elif defined(__APPLE__)
+    struct rusage usage {};
+    if (getrusage(RUSAGE_SELF, &usage) == 0 && usage.ru_maxrss > 0) peak = static_cast<std::uint64_t>(usage.ru_maxrss);
+#endif
+    if (g_fail_peak_query) peak = 0;
+    if (peak == 0) return std::nullopt;  // a process that runs has a peak above 0: the query failed
+    return peak;
 }
 
 PageStats PagePool::stats() const {
