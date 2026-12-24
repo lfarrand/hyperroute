@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 387.
 
-- Done: 221.
+- Done: 222.
 
-- Not done: 166.
+- Not done: 165.
 
-- In progress: 19.
+- In progress: 18.
 
 - Open: 147.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**24 December 2026.** Item 354 is `done 2026-12-24`. With the index of the rule queries, a job with `--pcb-in` is 3.7 times faster on `tigard` and 2.1 times faster on `watchy`, with the same sessions.
+The default route of five boards passes the limit of 3%. On `rp2350_fpga_eensy_prePlane`, a slowdown of approximately 1% is possible (1.010 [1.002 to 1.027]).
+The first run gave no result for three blocks, and a second and last run passed for them. The [sweep](bench/sweeps/2026-12-24_item354-rule-query-speed/README.md) is a screen of 5 of the 29 boards in WSL2.
 
 **24 December 2026.** Items 363 and 364, corrections after a code reading. The plan check of a native job compares the full length of each track, so it finds a gap. It also compares track widths, via sizes, drills and layer spans, and it finds copper without a net.
 It refuses an arc that exceeds the board limit. `--time-limit-s` applies when the pair stage connects other pads. A note names each open skipped net, and each pour that a rule area without copper fill covers in part.
@@ -1596,7 +1600,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 35. **Wave 35.** Phase AU, native input and search on large boards.
     <!-- 353 -->
     <!-- 354 -->
-    - **354** Find and remove the search cost of the native rule queries (in progress; follows 353).
     <!-- 355 -->
     <!-- 356 -->
     <!-- 357 -->
