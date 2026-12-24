@@ -62,6 +62,7 @@
 #include "kr/via_spans.hpp"
 #include "kr/wave_replay.hpp"
 #include "kr/widen_kept.hpp"
+#include "board_shapes.hpp"
 #include "doctor.hpp"
 #include "existing.hpp"
 #include "name_hint.hpp"
@@ -113,14 +114,14 @@ Usage:
              [--length-group SPEC]... [--length-report out.json]
   hyperroute --pcb-in board.kicad_pcb --audit-board [--pcb-out out.kicad_pcb] [--add-teardrops]
              [--repair-hygiene] [--max-drill-mm N] [--return-via-mm N] [--solder-heat-near-mm N]
-             [--hole-head-clear-mm N] [--audit-json out.json] [--report-html out.html]
+             [--hole-head-clear-mm N] [--converter-input-cap-mm N] [--audit-json out.json] [--report-html out.html]
   hyperroute --pcb-in after.kicad_pcb --verify-against-input before.kicad_pcb [--eco-in eco.json]
              [--report out.json]
   hyperroute --pcb-in board.kicad_pcb --floorplan-svg out.svg [--floorplan fp.json] [--report regions.json]
   hyperroute --pcb-in board.kicad_pcb --check-floorplan fp.json [--report out.json]
   hyperroute --pcb-in board.kicad_pcb --place missing|all [--place-only]
-             [--place-weights inferred|uniform] [--place-seed N] [--floorplan fp.json]
-             [--place-rounds N] [--bypass-loops loops.json]
+             [--place-weights inferred|uniform] [--place-decoupling on|off] [--place-seed N]
+             [--floorplan fp.json] [--place-rounds N] [--bypass-loops loops.json]
              [--pcb-out out.kicad_pcb] [--place-report out.json]
   hyperroute --pcb-in new.kicad_pcb --reuse-layout old.kicad_pcb [--reuse-variant keep|pull|ignore]
              [--floorplan fp.json] [--pcb-out out.kicad_pcb] [--place-report delta.json]
@@ -225,6 +226,9 @@ Options:
                          (default 2.7, implies --audit-board)
   --hole-head-clear-mm N screw-head clearance radius in mm around mounting holes
                          (default auto-scaled by metric drill with M3=3.3, implies --audit-board)
+  --converter-input-cap-mm N
+                         maximum copper path in mm from the input pin of a step-down converter to a
+                         ceramic input capacitor (default 5, 0 = no check, implies --audit-board)
   --max-drill-aspect N   maximum drill depth divided by diameter (assumed 8)
   --min-inside-radius-mm N  minimum inside radius in mm (assumed 0.25)
   --max-drill-mm N       maximum allowed drill diameter in mm for fab-drill audit (default 6.3)
@@ -387,6 +391,7 @@ Options:
   --place-report FILE    write the placement report or the layout reuse delta as JSON
   --place-only           run placement and legality checks without routing or thermal solve
   --place-weights MODE   net weights for --place: inferred (default) or uniform
+  --place-decoupling V   place each decoupling capacitor at one supply pin: off (default) or on
   --place-seed N         deterministic integer seed for --place (1..1000000000, default 1)
   --bypass-loops FILE    with --place or --floorplan, read decoupling_loops from a JSON file or a routing plan,
                          and try the loops with reserve_before_routing before the other nets
@@ -856,6 +861,10 @@ void print_audit_summary(std::ostream& out,
         << " (" << ures.fab_drills.aspect_status() << ")"
         << ", inside_corners=" << ures.board_audit.inside_corners.findings.size()
         << " (" << ures.board_audit.inside_corners.status() << ")"
+        << ", open_inputs=" << ures.board_audit.open_pins.findings.size()
+        << " (" << ures.board_audit.open_pins.status();
+    if (const int n = ures.board_audit.open_pins.pins_without_type) out << ", " << n << " pins without a type";
+    out << ")"
         << ", decoupling=" << ures.decoupling.findings.size();
     const auto& fab = ures.board_audit.fab_profile;
     out << ", fab_limits=" << fab.board_limit_failures() << " (" << fab.unchecked_limits() << " not checked)";
@@ -882,6 +891,8 @@ void print_audit_summary(std::ostream& out,
     if (!ures.board_audit.commutation_loops.loops.empty()) {
         out << ", commutation_loops=" << ures.board_audit.commutation_loops.loops.size()
             << ", commutation_slot_crossings=" << ures.board_audit.commutation_loops.loops_with_slot_crossings;
+        if (const int n = ures.board_audit.commutation_loops.input_capacitor_findings; n > 0)
+            out << ", converter_input_capacitor_findings=" << n;
     }
     if (ures.hygiene_repair) {
         out << ", hygiene_removed="
@@ -1174,6 +1185,11 @@ struct NativeAction {
         return true;
     }
 };
+
+// Each command that uses the board edge says which shapes it cannot read (plan item 377).
+void print_outline_warnings(const KiCadPcb& pcb, std::ostream& err, bool placement = false) {
+    for (const auto& w : detail::outline_warnings(pcb, placement)) err << "warning: " << w << "\n";
+}
 
 std::string lookup_board_parts(const KiCadPcb& pcb, const std::string& path) {
     PartDataCache cache, matches;
@@ -2587,6 +2603,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool place_only = false;
     bool place_weights_inferred = true;
     bool place_weights_set = false;
+    bool place_decoupling = false;
+    bool place_decoupling_set = false;
     std::uint64_t place_seed = 1;
     bool place_seed_set = false;
     int place_rounds = 4;
@@ -2604,6 +2622,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::optional<double> transition_limit_um;
     std::optional<double> solder_heat_near_mm;
     std::optional<double> hole_head_clear_mm;
+    std::optional<double> converter_input_cap_mm;
     std::vector<std::string> length_group_args;
     bool progress = false;
     RouterOptions opt;
@@ -2660,7 +2679,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (a != "--floorplan-svg" && a != "--pcb-in" && a != "--floorplan" && a != "--report" &&
             a != "--currents-file" && a != "--net-current" && a != "--temp-rise-c" &&
             a != "--threads" && a != "--place" && a != "--place-only" &&
-            a != "--place-weights" && a != "--place-seed" &&
+            a != "--place-weights" && a != "--place-decoupling" && a != "--place-seed" &&
             a != "--place-rounds" && a != "--place-report" && a != "--pcb-out") preview_conflict = a;
         if ((a == "--currents-file" && (!currents_file.empty() || i + 1 >= args.size() ||
                                        args[i + 1].empty() || args[i + 1].starts_with('-'))) ||
@@ -3232,6 +3251,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             audit_board_flag = true;
             continue;
         }
+        if (a == "--converter-input-cap-mm") {
+            if (!need(v, 0.0, 1000.0)) return kExitUsage;
+            converter_input_cap_mm = v;
+            audit_board_flag = true;
+            continue;
+        }
         if (a == "--max-drill-aspect" || a == "--min-inside-radius-mm") {
             if (!need(v, 0.0, 1000.0)) return kExitUsage;
             if (v <= 0.0) {
@@ -3570,6 +3595,16 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             place_weights_set = true;
+            continue;
+        }
+        if (a == "--place-decoupling") {
+            const std::string value = i + 1 < args.size() ? to_lower_ascii(args[++i]) : std::string();
+            if (value != "on" && value != "off") {
+                err << "error: --place-decoupling must be on or off (got '" << detail::single_line(value) << "')\n";
+                return kExitUsage;
+            }
+            place_decoupling = value == "on";
+            place_decoupling_set = true;
             continue;
         }
         if (a == "--place-seed") {
@@ -4760,7 +4795,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
 
         LengthMatchResult lm_res;
         try {
-            lm_res = match_board_lengths_with_project(read_board(match_lengths_file), match_lengths_file, lm_opts);
+            const auto lm_board = read_board(match_lengths_file);
+            print_outline_warnings(lm_board, err);
+            lm_res = match_board_lengths_with_project(lm_board, match_lengths_file, lm_opts);
         } catch (const std::exception& e) {
             err << "error: " << e.what() << "\n";
             return fail(board_error, match_lengths_file, e.what());
@@ -5018,8 +5055,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     }
     const bool place_active = reuse || place_mode != PlacementMode::Off;
     if (!place_active &&
-        (!place_report_path.empty() || place_rounds_set || place_only || place_weights_set || place_seed_set)) {
-        err << "error: --place-rounds, --place-report, --place-only, --place-weights, and --place-seed "
+        (!place_report_path.empty() || place_rounds_set || place_only || place_weights_set || place_seed_set ||
+         place_decoupling_set)) {
+        err << "error: --place-rounds, --place-report, --place-only, --place-weights, --place-decoupling, and --place-seed "
                "require --place missing|all or --floorplan\n";
         return kExitUsage;
     }
@@ -5161,6 +5199,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             err << "error: --pcb-in '" << pcb_in << "': " << e.what() << "\n";
             return fail(board_error, pcb_in, e.what());
         }
+        print_outline_warnings(pcb_doc, err, true);
 
         if (reuse) {
             LayoutReuseResult result;
@@ -5196,6 +5235,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         lopt.max_rounds = place_rounds;
         lopt.threads = opt.threads;
         lopt.enable_region_inference = place_weights_inferred;
+        lopt.place_decoupling = place_decoupling;
         lopt.placer_options.seed = place_seed;
         lopt.floorplan = std::move(fp_spec);
         lopt.design_rules = std::move(design_rules);
@@ -5621,6 +5661,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             uopt.board_audit.protection_checks = parsed_plan->protection_checks;
         }
         uopt.board_audit.commutation_loops.declared_loops = std::move(declared_commutation_loops);
+        uopt.board_audit.commutation_loops.input_cap_max_mm = converter_input_cap_mm;
 
         UnifiedAuditResult ures;
         try {
@@ -5632,6 +5673,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 if (!tool_access_path.empty()) uopt.board_audit.tool_access_json = read_file(tool_access_path);
                 uopt.board_audit.assembly_variant = std::move(assembly);
             }
+            if (add_teardrops) print_outline_warnings(pcb_doc, err);
             ures = run_unified_board_audit(pcb_doc, &design_rules, uopt);
         } catch (const std::exception& e) {
             err << "error: audit failed: " << e.what() << "\n";
@@ -6176,6 +6218,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             if (fab_profile) runner_opt.fab_profile = fab_profile->id;
             std::optional<NativePlanInputs> native_inputs;
             if (native_plan) {
+                print_outline_warnings(*pcb_in_doc, err);
                 auto rules = load_kicad_design_rules(pcb_in);
                 UnifiedAuditOptions audit;
                 apply_cli_rule_floors_to_audit(true, rules, audit);
@@ -6730,6 +6773,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 if (parsed_plan) uopt.board_audit.channels = parsed_plan->channels;
                 if (parsed_plan) uopt.board_audit.protection_checks = parsed_plan->protection_checks;
                 uopt.board_audit.commutation_loops.declared_loops = std::move(declared_commutation_loops);
+                uopt.board_audit.commutation_loops.input_cap_max_mm = converter_input_cap_mm;
                 if (!res.power_planes.resolved_zone_families.empty()) {
                     uopt.board_audit.zone_families = res.power_planes.resolved_zone_families;
                 } else if (parsed_plan && !parsed_plan->zone_families.empty()) {
@@ -6747,6 +6791,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 vi.rule_checks = rule_checks;
                 uopt.board_audit.verdict_input = vi;
 
+                if (add_teardrops) print_outline_warnings(routed_pcb, err);
                 UnifiedAuditResult ures = run_unified_board_audit(routed_pcb, &design_rules, uopt);
                 if (!board.pins_not_found.empty()) {
                     const std::string pnf_reason = "pins_not_found=" + std::to_string(board.pins_not_found.size());

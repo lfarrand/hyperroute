@@ -5,7 +5,7 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "schema_version", "board", "versions", "files", "options", "rules", "result", "nets", "drc",
-               "stackup", "audit", "not_shown", "reviewer"],
+               "open_pins", "stackup", "audit", "not_shown", "reviewer"],
   "properties": {
     "schema": {"const": "hyperroute-review-record"},
     "schema_version": {"const": 1},
@@ -179,6 +179,58 @@
         "new": {"type": "array", "items": {"$ref": "#/$defs/violation"}},
         "removed": {"type": "array", "items": {"$ref": "#/$defs/violation"}},
         "unchanged": {"type": "integer", "minimum": 0}
+      }
+    },
+    "open_pins": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["erc", "pins"],
+      "properties": {
+        "erc": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "reason", "kicad", "sheets", "messages", "types", "checks_off"],
+          "properties": {
+            "status": {"enum": ["complete", "not run"]},
+            "reason": {"type": "string"},
+            "kicad": {"type": ["string", "null"]},
+            "sheets": {"type": "array", "items": {"$ref": "#/$defs/file"}},
+            "messages": {"type": ["integer", "null"], "minimum": 0},
+            "types": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 1}},
+            "checks_off": {"$ref": "#/$defs/strings"}
+          }
+        },
+        "pins": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["reference", "pin", "pin_name", "pin_type", "board", "x_mm", "y_mm", "erc"],
+            "properties": {
+              "reference": {"type": "string"},
+              "pin": {"type": "string"},
+              "pin_name": {"type": ["string", "null"]},
+              "pin_type": {"type": ["string", "null"]},
+              "board": {"enum": ["pin.open_input", "pin.open_output", null]},
+              "x_mm": {"type": ["number", "null"]},
+              "y_mm": {"type": ["number", "null"]},
+              "erc": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["type", "severity", "description", "sheet"],
+                  "properties": {
+                    "type": {"type": "string"},
+                    "severity": {"type": "string"},
+                    "description": {"type": "string"},
+                    "sheet": {"type": "string"}
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "stackup": {

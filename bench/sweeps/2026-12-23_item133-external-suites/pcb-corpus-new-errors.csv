@@ -1,0 +1,268 @@
+board,type,class,rule,errors
+0xjmux__ESP-PROG-Adapter__ESPPROG-Adapter,track_width,routed,board setup constraints min width,90
+10-X-eng__KiChad__interf_u,starved_thermal,pour,,1
+10-X-eng__KiChad__interf_u,starved_thermal,pour,layer bottom_copper; zone min spoke count 2,6
+CIRCUITSTATE__Mitayi-Pico-D1__Mitayi-Pico-D1,clearance,routed,clearance,2
+CRImier__MyKiCad__protoesp,solder_mask_bridge,cut list,,199
+CRImier__MyKiCad__protoesp,starved_thermal,pour,layer F.Cu; zone min spoke count 2,4
+CRImier__MyKiCad__vaio_re,clearance,routed,footprint U17 clearance,14
+ChrisChrisLoLo__bancouver40__bancouver40_cfx,starved_thermal,pour,,1
+ChrisChrisLoLo__bancouver40__bancouver40_cfx,starved_thermal,pour,layer B.Cu; zone min spoke count 2,1
+ChrisChrisLoLo__bancouver40__dogema48_cfx,starved_thermal,pour,,1
+ChrisChrisLoLo__bancouver40__dogema48_cfx,starved_thermal,pour,layer B.Cu; zone min spoke count 2,1
+ChrisChrisLoLo__loongcat40__loongcat40,starved_thermal,pour,,2
+Chrismettal__ESP-Hiro__ESP-Hiro,solder_mask_bridge,input copper,,5
+Chrismettal__ESP-Hiro__ESP-Hiro,solder_mask_bridge,routed,,6
+Chrismettal__ESP-Hiro__ESP-Hiro,starved_thermal,pour,layer F.Cu; zone min spoke count 2,9
+Chrismettal__ESP-Hiro__USB-CP2102-only,starved_thermal,pour,layer F.Cu; zone min spoke count 2,4
+DuBento__puffer__puffer,isolated_copper,pour,,19
+Envious-Data__EnvOpenPico__EnvOpenPico2350,drill_out_of_range,routed,board setup constraints min hole,20
+Envious-Data__EnvOpenPico__EnvOpenPico2350,solder_mask_bridge,routed,,1
+Gekkio__gb-hardware__GB-BENCH-G1,starved_thermal,pour,,1
+Gekkio__gb-hardware__GB-BENCH-G1,starved_thermal,pour,layer F.Cu; zone min spoke count 2,1
+Gekkio__gb-hardware__GB-BENCH-G1,starved_thermal,pour,layer In1.Cu; zone min spoke count 2,1
+Gekkio__gb-hardware__GB-BENCH-G1,starved_thermal,pour,layer In2.Cu; zone min spoke count 2,1
+Gekkio__gb-hardware__GB-CARTPP-DIY,starved_thermal,pour,,2
+Gekkio__gb-hardware__GB-CARTPP-DIY,starved_thermal,pour,layer F.Cu; zone min spoke count 2,2
+GuitarML__FunBox__funbox_v2,starved_thermal,pour,,6
+GuitarML__FunBox__funbox_v2,starved_thermal,pour,layer B.Cu; zone min spoke count 2,3
+GuitarML__FunBox__funbox_v2,starved_thermal,pour,layer F.Cu; zone min spoke count 2,1
+GuitarML__FunBox__funbox_v3,starved_thermal,pour,,3
+GuitarML__FunBox__funbox_v3,starved_thermal,pour,layer B.Cu; zone min spoke count 2,3
+GuitarML__FunBox__funbox_v3,starved_thermal,pour,layer F.Cu; zone min spoke count 2,8
+GuitarML__GuitarPedalSTM32__STM32H7_GuitarPedal,starved_thermal,pour,layer F.Cu; zone min spoke count 2,13
+GuitarML__GuitarPedalSTM32__STM32H7_GuitarPedal,starved_thermal,pour,layer In1.Cu; zone min spoke count 2,2
+Hydra-Designs__project-hydra-meshtastic-pcb__Hydra_Base,starved_thermal,pour,,2
+Hydra-Designs__project-hydra-meshtastic-pcb__meshtastic-diy,starved_thermal,pour,layer F.Cu; zone min spoke count 2,1
+Jana-Marie__EF-S-Adapter__lensmount-v1.1,starved_thermal,pour,layer B.Cu; zone min spoke count 2,3
+Jana-Marie__LAEMP-Prism__laemp_wall,starved_thermal,pour,layer B.Cu; zone min spoke count 2,2
+Jana-Marie__LAEMP-Prism__laemp_wall_usb,starved_thermal,pour,layer B.Cu; zone min spoke count 2,1
+Jana-Marie__USB-I2C-BRIDGE__USB-I2C-BRIDGE,starved_thermal,pour,layer F.Cu; zone min spoke count 2,1
+Jana-Marie__mini-motor-controller__mini-motor-controller,starved_thermal,pour,layer F.Cu; zone min spoke count 2,2
+JordanAceto__micro-pico__micro_pico,starved_thermal,pour,layer B.Cu; zone min spoke count 2,1
+JordanAceto__micro-pico__micro_pico,starved_thermal,pour,layer In1.Cu; zone min spoke count 2,1
+KabukiFlux__Duplicanator-Scart-Duplicator__scart_duplicator,starved_thermal,pour,layer B.Cu; zone min spoke count 2,1
+KabukiFlux__JAMMA_2player_xbox360__Jamma_rgbuntu_xbox360,solder_mask_bridge,cut list,,106
+KabukiFlux__JAMMA_2player_xbox360__Jamma_rgbuntu_xbox360,starved_thermal,pour,layer B.Cu; zone min spoke count 2,1
+KabukiFlux__JAMMA_2player_xbox360__Jamma_rgbuntu_xbox360,starved_thermal,pour,layer F.Cu; zone min spoke count 2,2
+KabukiFlux__NES-IO-Board-nessionator__Nes_xieles,starved_thermal,pour,layer B.Cu; zone min spoke count 2,1
+KabukiFlux__NES-IO-Board-nessionator__Nes_xieles,starved_thermal,pour,layer F.Cu; zone min spoke count 2,1
+Kampi__BeeLight__BeeLight,starved_thermal,pour,layer F.Cu; zone min spoke count 2,1
+LibreSolar__uext-esp32-c3__uext-esp32-c3,starved_thermal,pour,layer F.Cu; zone min spoke count 2,4
+Miceuz__i2c-moisture-sensor__i2c-moist-sensor,clearance,routed,netclass 'excitation' clearance,6
+Miceuz__i2c-moisture-sensor__i2c-moist-sensor,starved_thermal,pour,layer F.Cu; zone min spoke count 2,2
+Miceuz__rs485-moist-sensor__rs485-moist-sensor,starved_thermal,pour,layer F.Cu; zone min spoke count 2,1
+OpenLightingProject__rp2040-dmxsun__baseboard_2slots,starved_thermal,pour,layer B.Cu; zone min spoke count 2,3
+OpenLightingProject__rp2040-dmxsun__baseboard_2slots,starved_thermal,pour,layer F.Cu; zone min spoke count 2,4
+OpenLightingProject__rp2040-dmxsun__baseboard_4slots,solder_mask_bridge,input copper,,1
+OpenLightingProject__rp2040-dmxsun__baseboard_4slots,solder_mask_bridge,routed,,2
+OpenLightingProject__rp2040-dmxsun__baseboard_4slots,starved_thermal,pour,,1
+OpenLightingProject__rp2040-dmxsun__baseboard_4slots,starved_thermal,pour,layer B.Cu; zone min spoke count 2,2
+OpenLightingProject__rp2040-dmxsun__baseboard_4slots,starved_thermal,pour,layer F.Cu; zone min spoke count 2,8
+Ottercast__OtterCastAudioV2__OtterCastAudioV2,clearance,routed,clearance,1
+Ottercast__OtterCastAudioV2__OtterCastAudioV2,solder_mask_bridge,routed,,1
+Ottercast__OtterCastAudioV2__OtterCastAudioV2,starved_thermal,pour,layer B.Cu; zone min spoke count 2,1
+Ottercast__OtterCastAudioV2__OtterCastAudioV2,starved_thermal,pour,layer F.Cu; zone min spoke count 2,19
+Pakequis__Bad-Thing-of-the-Edge-keyboard__Bad_Thing_of_the_Edge_Keyboard,annular_width,routed,board setup constraints min annular width,23
+Pakequis__Bad-Thing-of-the-Edge-keyboard__Bad_Thing_of_the_Edge_Keyboard,starved_thermal,pour,,2
+Pakequis__Bad-Thing-of-the-Edge-keyboard__Bad_Thing_of_the_Edge_Keyboard,starved_thermal,pour,layer B.Cu; zone min spoke count 2,6
+Pakequis__Bad-Thing-of-the-Edge-keyboard__Bad_Thing_of_the_Edge_Keyboard,starved_thermal,pour,layer F.Cu; zone min spoke count 2,5
+Pakequis__ProtoConn__ProtoConn,copper_edge_clearance,routed,board setup constraints edge clearance,6
+Pakequis__ProtoConn__ProtoConn,starved_thermal,pour,,1
+Pakequis__ProtoConn__ProtoConn,starved_thermal,pour,layer F.Cu; zone min spoke count 2,1
+Pippadi__combadge__Combadge,starved_thermal,pour,layer B.Cu; zone min spoke count 2,2
+PlummersSoftwareLLC__PongPCB__Pong,starved_thermal,pour,,4
+PlummersSoftwareLLC__PongPCB__Pong,starved_thermal,pour,layer F.Cu; zone min spoke count 2,1
+RainbowLabsDE__USB2Speakon__USB2Speakon_PCB,drill_out_of_range,routed,board setup constraints min hole,19
+RobertGawron__IonizationChamber__DataProcessingUnit,starved_thermal,pour,layer F.Cu; zone min spoke count 2,2
+Spaceboards__SpaceboardsHardware__Pancake_v8,starved_thermal,pour,layer B.Cu; zone min spoke count 2,7
+Spaceflight-Rocketry-Giessen-e-V__Telemetry__TelemetryGroundstationMB,starved_thermal,pour,,7
+Spaceflight-Rocketry-Giessen-e-V__Telemetry__TelemetryGroundstationMB,starved_thermal,pour,layer B.Cu; zone min spoke count 2,1
+Spaceflight-Rocketry-Giessen-e-V__Telemetry__TelemetryGroundstationMB,starved_thermal,pour,layer F.Cu; zone min spoke count 2,12
+TweetyDaBird__Little-Big-Scroll__Little_Big_Scroll_6,starved_thermal,pour,,1
+TweetyDaBird__Little-Big-Scroll__Little_Big_Scroll_6,starved_thermal,pour,layer B.Cu; zone min spoke count 2,7
+TweetyDaBird__Little-Big-Scroll__Little_Big_Scroll_6,starved_thermal,pour,layer F.Cu; zone min spoke count 2,2
+UzixLS__atfblast__atfblast,starved_thermal,pour,layer B.Cu; zone min spoke count 2,3
+UzixLS__atfblast__atfblast,starved_thermal,pour,layer F.Cu; zone min spoke count 2,1
+UzixLS__pc-kharon-386__kharon386_top,starved_thermal,pour,,4
+UzixLS__pc-kharon-386__kharon386_top,starved_thermal,pour,layer B.Cu; zone min spoke count 2,11
+UzixLS__pc-kharon-386__kharon386_top,starved_thermal,pour,layer In1.Cu; zone min spoke count 2,1
+UzixLS__rgb2svideo__rgb2svideo,starved_thermal,pour,layer B.Cu; zone min spoke count 2,4
+UzixLS__rgb2svideo__rgb2svideo_a55bdc,starved_thermal,pour,layer B.Cu; zone min spoke count 2,4
+UzixLS__zx-multisound__zx-multisound,solder_mask_bridge,cut list,,16
+UzixLS__zx-multisound__zx-multisound,starved_thermal,pour,,3
+UzixLS__zx-multisound__zx-multisound,starved_thermal,pour,layer B.Cu; zone min spoke count 2,19
+UzixLS__zx-multisound__zx-multisound,starved_thermal,pour,layer F.Cu; zone min spoke count 2,20
+UzixLS__zx-multisound__zx-multisound_7e5c86,solder_mask_bridge,cut list,,23
+UzixLS__zx-multisound__zx-multisound_7e5c86,starved_thermal,pour,,2
+UzixLS__zx-multisound__zx-multisound_7e5c86,starved_thermal,pour,layer B.Cu; zone min spoke count 2,22
+UzixLS__zx-multisound__zx-multisound_7e5c86,starved_thermal,pour,layer F.Cu; zone min spoke count 2,19
+UzixLS__zx-sizif-128__sizif128,zones_intersect,cut list,,14
+UzixLS__zx-sizif-512-ext__sizif512ext,starved_thermal,pour,,4
+UzixLS__zx-sizif-512-ext__sizif512ext,starved_thermal,pour,layer B.Cu; zone min spoke count 2,16
+UzixLS__zx-sizif-512-ext__sizif512ext,starved_thermal,pour,layer F.Cu; zone min spoke count 2,11
+UzixLS__zx-sizif-xxs__sizif-xxs,starved_thermal,pour,,1
+UzixLS__zx-sizif-xxs__sizif-xxs,starved_thermal,pour,layer B.Cu; zone min spoke count 2,11
+UzixLS__zx-sizif-xxs__sizif-xxs,starved_thermal,pour,layer F.Cu; zone min spoke count 2,8
+Vaaarad07__PCB_Designs__MVCU_F407,starved_thermal,pour,layer In1.Cu; zone min spoke count 2,1
+YC-Lam__IP5328P-powerbank_design__usbpd_powerbank,starved_thermal,pour,,1
+YC-Lam__IP5328P-powerbank_design__usbpd_powerbank,starved_thermal,pour,layer F.Cu; zone min spoke count 2,11
+ZSWatch__Watch-DevKit-HW__ZSWatch-Watch-DevKit,shorting_items,routed,,2
+ZSWatch__Watch-DevKit-HW__ZSWatch-Watch-DevKit,solder_mask_bridge,routed,,2
+ZSWatch__Watch-DevKit-HW__ZSWatch-Watch-DevKit,starved_thermal,pour,layer F.Cu; zone min spoke count 2,2
+angelnu__esphome__pcb-power-usb,starved_thermal,pour,,1
+angelnu__esphome__pcb-power-usb,starved_thermal,pour,layer F.Cu; zone min spoke count 2,2
+angelnu__esphome__siedle-bus,starved_thermal,pour,,1
+angelnu__esphome__siedle-bus,starved_thermal,pour,layer B.Cu; zone min spoke count 2,1
+atoomnetmarc__IoT12__IoT12_Control_Board,starved_thermal,pour,layer B.Cu; zone min spoke count 2,1
+atoomnetmarc__IoT12__IoT12_Control_Board,starved_thermal,pour,layer F.Cu; zone min spoke count 2,2
+atoomnetmarc__IoT12__IoT12_Power_Supply,starved_thermal,pour,layer B.Cu; zone min spoke count 2,1
+atoomnetmarc__IoT12__IoT12_Power_Supply,starved_thermal,pour,layer F.Cu; zone min spoke count 2,3
+badjeff__paw3395-pcb__paw3395,starved_thermal,pour,layer B.Cu; zone min spoke count 2,2
+badjeff__paw3395-pcb__paw3395,starved_thermal,pour,layer F.Cu; zone min spoke count 2,3
+bbogush__nand_programmer__nand_programmator,starved_thermal,pour,,1
+bbogush__nand_programmer__nand_programmator,starved_thermal,pour,layer F.Cu; zone min spoke count 2,7
+beekeeb__piantor__keyboard_pcb,clearance,routed,netclass 'PWR' clearance,21
+beekeeb__piantor__keyboard_pcb,starved_thermal,pour,,3
+beekeeb__piantor__keyboard_pcb,starved_thermal,pour,layer B.Cu; zone min spoke count 2,2
+beekeeb__piantor__keyboard_pcb,starved_thermal,pour,layer F.Cu; zone min spoke count 2,6
+beekeeb__piantor__keyboard_pcb_eaa4ba,clearance,routed,netclass 'PWR' clearance,14
+beekeeb__piantor__keyboard_pcb_eaa4ba,starved_thermal,pour,,2
+beekeeb__piantor__keyboard_pcb_eaa4ba,starved_thermal,pour,layer B.Cu; zone min spoke count 2,1
+beekeeb__piantor__keyboard_pcb_eaa4ba,starved_thermal,pour,layer F.Cu; zone min spoke count 2,8
+buildwithtrace__trace__One-Air-Max,clearance,routed,clearance,3
+buildwithtrace__trace__One-Air-Max,drill_out_of_range,routed,board setup constraints min hole,78
+buildwithtrace__trace__multichannel_mixer,annular_width,routed,board setup constraints min annular width,30
+buildwithtrace__trace__multichannel_mixer,starved_thermal,pour,,1
+buildwithtrace__trace__multichannel_mixer,track_width,routed,board setup constraints min width,199
+buildwithtrace__trace__multichannel_mixer,via_diameter,routed,board setup constraints min diameter,30
+byrantech__byrandev__nrf52840,starved_thermal,pour,layer F.Cu; zone min spoke count 2,9
+byrantech__laptop__power,annular_width,routed,board setup constraints min annular width,87
+byrantech__laptop__power,hole_to_hole,routed,rule 'hole to hole clearance (different nets)' min,1
+byrantech__laptop__power,track_width,routed,rule 'Minimum Trace Width (outer layer)' min width,199
+camrbuss__pinci__pinci,starved_thermal,pour,,3
+camrbuss__pinci__pinci,starved_thermal,pour,layer B.Cu; zone min spoke count 2,28
+camrbuss__pinci__pinci,starved_thermal,pour,layer F.Cu; zone min spoke count 2,14
+crmaykish__mackerel-68k__mackerel-08-v1,starved_thermal,pour,,2
+crmaykish__mackerel-68k__mackerel-08-v1,starved_thermal,pour,layer In1.Cu; zone min spoke count 2,4
+crmaykish__mackerel-68k__mackerel-08-v1,starved_thermal,pour,layer In2.Cu; zone min spoke count 2,2
+daneski13__Junco__Junco,clearance,routed,rule 'VIA_CLEAR_TO_TRACK' clearance,2
+daneski13__Junco__Junco,hole_clearance,cut list,board setup constraints hole clearance,35
+daneski13__Junco__Junco,hole_to_hole,routed,board setup constraints min,2
+daneski13__Junco__Junco,starved_thermal,pour,layer B.Cu; zone min spoke count 2,36
+daneski13__Junco__Junco,starved_thermal,pour,layer F.Cu; zone min spoke count 2,8
+diminDDL__PiUPS__PiUPS,starved_thermal,pour,,1
+duckyb__eternal-keypad__eternal-keypad,hole_clearance,cut list,board setup constraints hole clearance,17
+duckyb__eternal-keypad__eternal-keypad,starved_thermal,pour,layer F.Cu; zone min spoke count 2,3
+espena__dual-button-doorbell__door_bell,hole_to_hole,routed,board setup constraints min,4
+espena__dual-button-doorbell__door_bell,starved_thermal,pour,layer F.Cu; zone min spoke count 2,3
+ezxzeng__sweep_squared_rot__board,starved_thermal,pour,layer B.Cu; zone min spoke count 2,4
+ezxzeng__sweep_squared_rot__board,starved_thermal,pour,layer F.Cu; zone min spoke count 2,2
+ezxzeng__sweep_squared_rot__board_10ea1c,starved_thermal,pour,layer F.Cu; zone min spoke count 2,5
+flypie__Ace-2019__acez180,starved_thermal,pour,,1
+flypie__Ace-2019__acez180,starved_thermal,pour,layer Bottom; zone min spoke count 2,17
+flypie__Ace-2019__acez180,starved_thermal,pour,layer Top; zone min spoke count 2,27
+fxkuehl__mantis__mantis,shorting_items,routed,,7
+fxkuehl__mantis__mantis,solder_mask_bridge,routed,,7
+fxkuehl__mantis__mantis,starved_thermal,pour,layer B.Cu; zone min spoke count 2,1
+fxkuehl__mantis__mantis_raised_leds,starved_thermal,pour,layer B.Cu; zone min spoke count 2,6
+gcormier__megadesk__megadesk,starved_thermal,pour,layer B.Cu; zone min spoke count 2,1
+gcormier__megadesk__megadesk,starved_thermal,pour,layer F.Cu; zone min spoke count 2,1
+jasonsbeer__Amiga-2000-EATX__TICK,starved_thermal,pour,,1
+jeffqchen__Saturn8DINMod__Saturn_8pin_mini_DIN_mod,starved_thermal,pour,,1
+jeffqchen__Saturn8DINMod__Saturn_8pin_mini_DIN_mod,starved_thermal,pour,layer B.Cu; zone min spoke count 2,1
+jkramarz__TheTick__Tick,starved_thermal,pour,layer B.Cu; zone min spoke count 2,1
+jkramarz__TheTick__Tick,starved_thermal,pour,layer F.Cu; zone min spoke count 2,3
+justbuchanan__oasis__ledboard,copper_edge_clearance,routed,rule 'Edge (routed) to track clearance' clearance,2
+justbuchanan__oasis__pcb,clearance,routed,rule 'Clearance: track to pad' clearance,12
+justbuchanan__oasis__pcb,starved_thermal,pour,layer B.Cu; zone min spoke count 2,2
+k0swe__mountaineer__mountaineer,starved_thermal,pour,layer F.Cu; zone min spoke count 2,8
+lambdakb__trackball-lt6c__lt6c-pcb,starved_thermal,pour,layer F.Cu; zone min spoke count 2,1
+m1geo__Pi5_PCIe__Pi5_PCIe,via_diameter,routed,board setup constraints min diameter,3
+maxlab-io__tokay-lite-pcb__ai-camera,starved_thermal,pour,layer F.Cu; zone min spoke count 2,4
+mecparts__RetroWiFiModem__RetroWiFiModem,starved_thermal,pour,,1
+mecparts__RetroWiFiModem__RetroWiFiModem,starved_thermal,pour,layer F.Cu; zone min spoke count 2,2
+mlab-modules__ISM01__ISM01,starved_thermal,pour,,1
+mlab-modules__ISM01__ISM01,starved_thermal,pour,layer B.Cu; zone min spoke count 2,2
+mlab-modules__USBI2C01__USBI2C01,starved_thermal,pour,,1
+mlab-modules__USBI2C01__USBI2C01,starved_thermal,pour,layer B.Cu; zone min spoke count 2,1
+mohamedboubaker__Battery-Powered-STM32-Board-With-USB__ORBIT,starved_thermal,pour,layer F.Cu; zone min spoke count 2,7
+mprosk__mtg_life_counter__mtg_life_counter,starved_thermal,pour,,4
+mprosk__mtg_life_counter__mtg_life_counter,starved_thermal,pour,layer B.Cu; zone min spoke count 2,2
+mprosk__mtg_life_counter__mtg_life_counter,starved_thermal,pour,layer F.Cu; zone min spoke count 2,11
+mzuelch__CATs-Eurosynth__Rectifier_Main,starved_thermal,pour,layer B.Cu; zone min spoke count 2,1
+mzuelch__CATs-Eurosynth__Rectifier_Main,starved_thermal,pour,layer F.Cu; zone min spoke count 2,3
+mzuelch__CATs-Eurosynth__Slimline_Clock_Divider_SMD_Main,starved_thermal,pour,layer F.Cu; zone min spoke count 2,1
+nandfarm__PowerRiser__PowerRiser_v2.2,starved_thermal,pour,,2
+nandfarm__PowerRiser__PowerRiser_v2.2,starved_thermal,pour,layer B.Cu; zone min spoke count 2,3
+niw__mfk60__mfk60,starved_thermal,pour,layer B.Cu; zone min spoke count 2,13
+ojg__thatmicpre__thatmicpre_v1,starved_thermal,pour,,1
+ojg__thatmicpre__thatmicpre_v1,starved_thermal,pour,layer B.Cu; zone min spoke count 2,1
+openeew__openeew-sensor__pcb,starved_thermal,pour,,1
+openeew__openeew-sensor__pcb,starved_thermal,pour,layer F.Cu; zone min spoke count 2,7
+overset__trackball__trackball,starved_thermal,pour,layer B.Cu; zone min spoke count 2,1
+pcbcupid__Kicad-7-Series__Schematics,starved_thermal,pour,layer F.Cu; zone min spoke count 2,1
+pcbcupid__Kicad-7-Series__Schematics_d1e5bd,starved_thermal,pour,layer F.Cu; zone min spoke count 2,1
+raeedcho__temper__temper,isolated_copper,pour,,18
+raeedcho__temper__temper,starved_thermal,pour,layer F.Cu; zone min spoke count 2,1
+rhaamo__kicad-amiga2000__amiga2000,starved_thermal,pour,,39
+rhaamo__kicad-amiga2000__amiga2000,starved_thermal,pour,layer B.Cu; zone min spoke count 2,70
+rhaamo__kicad-amiga2000__amiga2000,starved_thermal,pour,layer F.Cu; zone min spoke count 2,77
+rschenk__re-gret__regret,starved_thermal,pour,layer F.Cu; zone min spoke count 2,1
+siderakb__calcite__Calcite52,starved_thermal,pour,layer B.Cu; zone min spoke count 2,6
+siderakb__ergo-snm-keyboard__ErgoSNM_keyboard,clearance,routed,netclass 'Power' clearance,3
+siderakb__ergo-snm-keyboard__ErgoSNM_keyboard,starved_thermal,pour,,1
+siderakb__ergo-snm-keyboard__ErgoSNM_keyboard,starved_thermal,pour,layer B.Cu; zone min spoke count 2,3
+siderakb__ergo-snm-keyboard__ErgoSNM_right,clearance,routed,rule 'Pad to Track Clearance' clearance,164
+siderakb__ergo-snm-keyboard__ErgoSNM_right,starved_thermal,pour,,2
+siderakb__ergo-snm-keyboard__ErgoSNM_right,starved_thermal,pour,layer B.Cu; zone min spoke count 2,7
+siderakb__mdbt-micro__MDBTMicro_50Q,starved_thermal,pour,,1
+siderakb__mdbt-micro__MDBTMicro_50Q,starved_thermal,pour,layer B.Cu; zone min spoke count 2,3
+siderakb__mdbt-micro__MDBTMicro_50Q,starved_thermal,pour,layer F.Cu; zone min spoke count 2,6
+siderakb__rp-micro__rp-micro,clearance,routed,netclass 'Power' clearance,1
+siderakb__rp-micro__rp-micro,clearance,routed,rule 'Pad to Track Clearance' clearance,23
+siderakb__rp-micro__rp-micro,copper_edge_clearance,routed,rule 'Min Trace to Outline' clearance,3
+siderakb__rp-micro__rp-micro,starved_thermal,pour,layer B.Cu; zone min spoke count 2,3
+siderakb__rp-micro__rp-micro,starved_thermal,pour,layer F.Cu; zone min spoke count 2,8
+sssata__fluxpad__Fluxpad,starved_thermal,pour,,1
+sssata__fluxpad__Fluxpad,starved_thermal,pour,layer B.Cu; zone min spoke count 2,3
+sssata__fluxpad__Fluxpad,starved_thermal,pour,layer F.Cu; zone min spoke count 2,3
+stas2k__galspanic__galspanic,solder_mask_bridge,cut list,,1
+stas2k__galspanic__galspanic,starved_thermal,pour,layer F.Cu; zone min spoke count 2,4
+sufst__pcb__16Ch-Sensor-Hub,starved_thermal,pour,layer B.Cu; zone min spoke count 2,5
+sufst__pcb__16Ch-Sensor-Hub,starved_thermal,pour,layer F.Cu; zone min spoke count 2,17
+sufst__pcb__8Ch-Sensor-Hub,starved_thermal,pour,layer B.Cu; zone min spoke count 2,3
+sufst__pcb__8Ch-Sensor-Hub,starved_thermal,pour,layer F.Cu; zone min spoke count 2,10
+techy-robot__Mighty-Micro-Motors__stm32g070_and_DRV8311_single_motor_board_-_V1_Alpha,starved_thermal,pour,layer B.Cu; zone min spoke count 2,2
+tjko__fanpico__fanpico,starved_thermal,pour,,1
+tjko__fanpico__fanpico,starved_thermal,pour,layer B.Cu; zone min spoke count 2,1
+tjko__fanpico__fanpico,starved_thermal,pour,layer F.Cu; zone min spoke count 2,28
+transistorfet__computie__68k-SMT,starved_thermal,pour,,3
+transistorfet__computie__68k-SMT,starved_thermal,pour,layer B.Cu; zone min spoke count 2,4
+transistorfet__computie__68k-SMT,starved_thermal,pour,layer F.Cu; zone min spoke count 2,9
+transistorfet__computie__k30-SBC,starved_thermal,pour,,6
+transistorfet__computie__k30-SBC,starved_thermal,pour,layer B.Cu; zone min spoke count 2,4
+transistorfet__computie__k30-SBC,starved_thermal,pour,layer F.Cu; zone min spoke count 2,7
+transistorfet__computie__k30-SBC,starved_thermal,pour,layer In1.Cu; zone min spoke count 2,2
+transistorfet__computie__k30-SBC,starved_thermal,pour,layer In2.Cu; zone min spoke count 2,6
+transistorfet__z280__Z280-SBC,starved_thermal,pour,,1
+transistorfet__z280__Z280-SBC,starved_thermal,pour,layer B.Cu; zone min spoke count 2,2
+transistorfet__z280__Z280-SBC,starved_thermal,pour,layer F.Cu; zone min spoke count 2,8
+transistorfet__z280__Z280-SBC,starved_thermal,pour,layer In2.Cu; zone min spoke count 2,4
+tzarc__keyboards__Kobold,clearance,routed,rule 'Clearance: track to pad' clearance,61
+tzarc__keyboards__Kobold,copper_edge_clearance,routed,rule 'Edge (routed) to track clearance' clearance,17
+tzarc__keyboards__ghoul,clearance,routed,clearance,271
+tzarc__keyboards__ghoul,hole_clearance,routed,board setup constraints hole clearance,2
+tzarc__keyboards__ghoul,shorting_items,routed,,6
+tzarc__keyboards__ghoul,starved_thermal,pour,layer B.Cu; pad min spoke count 2,15
+tzarc__keyboards__ghoul,starved_thermal,pour,layer B.Cu; zone min spoke count 2,21
+tzarc__keyboards__ghoul,starved_thermal,pour,layer F.Cu; zone min spoke count 2,3
+w4b-zero__ESP32_mini_8Port_WLED__ESP32_mini_8Port_WLED,starved_thermal,pour,,1
+w4b-zero__ESP32_mini_8Port_WLED__ESP32_mini_8Port_WLED,starved_thermal,pour,layer F.Cu; zone min spoke count 2,1
+waterloo-rocketry__canhw__altimeter,starved_thermal,pour,layer F.Cu; zone min spoke count 2,10
+ytmytm__c128-mmu-256k-exp__c128-mmu-exp,starved_thermal,pour,,2
+ytmytm__c128-mmu-256k-exp__c128-mmu-exp,starved_thermal,pour,layer B.Cu; zone min spoke count 2,6
+ytmytm__c128-mmu-256k-exp__c128-mmu-exp,starved_thermal,pour,layer F.Cu; zone min spoke count 2,2
+ziteh__moco__moco-rd501,starved_thermal,pour,layer B.Cu; zone min spoke count 2,3
+ziteh__moco__moco-rd501,starved_thermal,pour,layer F.Cu; zone min spoke count 2,13
+ziteh__moco__moco-rd501,starved_thermal,pour,layer In1.Cu; zone min spoke count 2,1

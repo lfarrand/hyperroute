@@ -3598,3 +3598,49 @@ TEST_CASE("board_audit: arc rim marker and escaped pour summaries in the HTML re
                                 "&lt;error&gt;", "A&amp;B", "&lt;pin&gt;"})
         CHECK_THAT(html, ContainsSubstring(escaped));
 }
+
+TEST_CASE("board_audit: a KiCad 7 text position can contain the word unlocked", "[board_audit][unlocked_text]") {
+    // The text is 5.25 mm long and 1.15 mm high. Without an angle it covers P_H, and at 90 degrees it covers P_V.
+    const auto board = [](const std::string& kind, const std::string& tail) {
+        MiniPcbBuilder bb;
+        bb.num_layers = 2;
+        const std::string at = kind == "gr_text" ? "10 10" : "0 0";
+        const std::string text = "(" + kind + " \"ABCDEF\" (at " + at + tail +
+                                 ") (layer \"F.SilkS\") (effects (font (size 1 1) (thickness 0.15))))\n";
+        bb.add_smd_pad_fp("U1", 10, 10, 0.4, 0.4, "B.Cu", "N_A", "rect", 0, kind == "gr_text" ? "" : text);
+        bb.add_smd_pad_fp("P_H", 12, 10, 0.5, 0.5, "F.Cu", "N_H");
+        bb.add_smd_pad_fp("P_V", 10, 12, 0.5, 0.5, "F.Cu", "N_V");
+        if (kind == "gr_text") bb.graphics.push_back(text);
+        return bb.build();
+    };
+    const auto findings = [](const std::string& text) {
+        std::vector<std::string> out;
+        for (const auto& f : audit_board_hygiene(read_kicad_pcb(text)).findings)
+            out.push_back(f.net_name + "|" + f.reference + "|" + f.reason);
+        return out;
+    };
+    const auto nets = [](const std::string& text) {
+        std::string out;
+        for (const auto& f : audit_board_hygiene(read_kicad_pcb(text)).findings)
+            if (f.kind == HygieneKind::SilkscreenHazard) out += f.net_name + " ";
+        return out;
+    };
+
+    for (const std::string kind : {"fp_text user", "property \"Note\"", "gr_text"}) {
+        CAPTURE(kind);
+        CHECK(nets(board(kind, " unlocked")) == "N_H ");
+        CHECK(nets(board(kind, " 90 unlocked")) == "N_V ");
+        CHECK(findings(board(kind, " unlocked")) == findings(board(kind, "")));
+        CHECK(findings(board(kind, " 90 unlocked")) == findings(board(kind, " 90")));
+
+        // A different word, and the word in quotation marks, stay an error with the line number.
+        for (const std::string word : {"locked", "\"unlocked\""}) {
+            CAPTURE(word);
+            const std::string bad = board(kind, " " + word);
+            const auto line = 1 + std::count(bad.begin(), bad.begin() + static_cast<std::ptrdiff_t>(
+                                                                 bad.find("ABCDEF")), '\n');
+            CHECK_THROWS_WITH(audit_board_hygiene(read_kicad_pcb(bad)),
+                              ContainsSubstring("line " + std::to_string(line) + ": 'at' expected a number"));
+        }
+    }
+}

@@ -229,9 +229,6 @@ struct KiCadArc : KiCadSegment {
     std::vector<KiCadSegment> chords(bool enclose_copper = false) const;
 };
 
-// Chords that enclose the stroke of a gr_arc or a gr_circle. Empty if a point is missing.
-std::vector<KiCadSegment> graphic_stroke_chords(const KiCadSExpr& graphic, double stroke_um);
-
 // Append solid shapes whose union is exactly a rounded rectangle, without corner chords.
 void append_rounded_rect_shapes(Vec2 center, Vec2 size_um, double radius_um, double rotation_deg,
                                 std::vector<Shape>& out);

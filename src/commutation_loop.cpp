@@ -19,7 +19,9 @@
 #include <utility>
 
 #include "kr/board_audit.hpp"
+#include "kr/finding_witness.hpp"
 #include "kr/region_infer.hpp"
+#include "kr/teardrops.hpp"
 #include "strict_json.hpp"
 
 namespace kr {
@@ -1120,6 +1122,7 @@ std::vector<const KiCadPad*> resolve_terminal_pads(const KiCadPcb& pcb,
                                                    std::string_view net_name,
                                                    std::string_view pad_override) {
     std::vector<const KiCadPad*> pads;
+    if (refdes.empty()) return pads;  // a stage without an input capacitor
     const KiCadFootprint* fp = pcb.find_footprint(refdes);
     if (!fp) return pads;
     for (const auto& pad : fp->pads) {
@@ -1218,8 +1221,9 @@ CommutationLoopResult evaluate_single_loop(
         res.geometry_ok = false;
         std::ostringstream why;
         why << "missing loop terminal pads:";
-        if (cap_pos.empty()) why << " " << res.input_cap_ref << "(" << res.supply_net << ")";
-        if (cap_neg.empty()) why << " " << res.input_cap_ref << "(" << res.return_net << ")";
+        const std::string cap_name = res.input_cap_ref.empty() ? "input capacitor" : res.input_cap_ref;
+        if (cap_pos.empty()) why << " " << cap_name << "(" << res.supply_net << ")";
+        if (cap_neg.empty()) why << " " << cap_name << "(" << res.return_net << ")";
         if (hi_in.empty()) why << " " << res.high_switch_ref << "(" << res.supply_net << ")";
         if (lo_ret.empty()) why << " " << res.low_switch_ref << "(" << res.return_net << ")";
         if (!res.switch_bridge_internal && hi_sw.empty()) {
@@ -1652,7 +1656,495 @@ CommutationLoopResult evaluate_single_loop(
     return res;
 }
 
+// ---------------------------------------------------------------------------
+// Input capacitor of a step-down converter (plan item 380)
+// ---------------------------------------------------------------------------
+
+std::string mm_text(double mm) { return fmt_fixed(mm, 1) + " mm"; }
+
+// Find the nearest capacitor of each kind between the supply net and the return net. Compare its
+// distance along the copper with the limit.
+InputCapacitorCheck check_input_capacitor(
+    const KiCadPcb& pcb,
+    const std::vector<KiCadSegment>& all_arc_segs,
+    const CommutationLoopSpec& spec,
+    const CommutationLoopResult& loop,
+    ConverterInputEvidence evidence,
+    const std::string& evidence_reason,
+    const std::vector<std::string>& stage_pads,
+    const CommutationLoopAuditOptions& options,
+    const AntipadSliverAuditReport* antipad_report) {
+    InputCapacitorCheck out;
+    out.converter_ref = loop.high_switch_ref;
+    if (!loop.switch_bridge_internal) out.external_diode_ref = loop.low_switch_ref;
+    out.limit_mm = spec.input_cap_max_mm.value_or(options.input_cap_max_mm.value_or(kDefaultConverterInputCapMm));
+    out.limit_source = spec.input_cap_max_mm ? "user" : (options.input_cap_max_mm ? "option" : "default");
+    out.rule = !spec.input_cap_rule.empty()
+                   ? spec.input_cap_rule
+                   : "Put a ceramic capacitor between the input and the return of a step-down converter, "
+                     "as near as possible to its pins.";
+    if (out.limit_mm <= 0.0) {
+        out.reason = "the option sets the limit to 0";
+        return out;
+    }
+    if (evidence != ConverterInputEvidence::StepDownInput) {
+        out.state = evidence == ConverterInputEvidence::NotKnown ? InputCapacitorState::NotKnown
+                                                                 : InputCapacitorState::NotChecked;
+        out.reason = evidence_reason;
+        return out;
+    }
+
+    // Use the pins that name the power input. An enable pin on the same net is not the input.
+    std::vector<const KiCadPad*> input_pads;
+    int best_rank = 0;
+    for (const KiCadPad* pad : resolve_terminal_pads(pcb, loop.high_switch_ref, loop.supply_net,
+                                                     stage_pads.empty() ? spec.high_in_pad : std::string())) {
+        // The other input pads of the converter are the inputs of its other stages.
+        if (!stage_pads.empty() && !std::binary_search(stage_pads.begin(), stage_pads.end(), pad->pad_number)) continue;
+        const int rank = converter_input_pin_rank(pad->pin_function, pad->pad_number);
+        if (rank > best_rank) input_pads.clear();
+        if (rank >= best_rank) {
+            best_rank = rank;
+            input_pads.push_back(pad);
+        }
+    }
+    const KiCadFootprint* converter = pcb.find_footprint(loop.high_switch_ref);
+    if (input_pads.empty() || !converter) {
+        out.state = InputCapacitorState::NotKnown;
+        out.reason = loop.high_switch_ref + " has no pad on " + loop.supply_net;
+        return out;
+    }
+
+    struct Found {
+        InputCapacitorCandidate cand;
+        std::vector<const KiCadPad*> supply_pads;
+    };
+    std::map<CapacitorKind, std::vector<Found>> by_kind;
+    std::string other_return;  // a near capacitor that returns to a different ground net
+    std::string near_array;    // a near capacitor with more than two nets
+    for (const auto& fp : pcb.footprints) {
+        if (fp.dnp || !is_capacitor_part(fp.reference, fp.library_id)) continue;
+        Found f;
+        std::set<std::string> other_nets;
+        double straight_um = std::numeric_limits<double>::infinity();
+        for (const auto& pad : fp.pads) {
+            if (pad.pad_type == "np_thru_hole" || pad.net_name.empty()) continue;
+            if (pad.net_name != loop.supply_net) {
+                other_nets.insert(pad.net_name);
+                continue;
+            }
+            f.supply_pads.push_back(&pad);
+            for (const KiCadPad* in : input_pads) straight_um = std::min(straight_um, norm(pad.position_um - in->position_um));
+        }
+        if (f.supply_pads.empty() || other_nets.empty()) continue;
+        if (other_nets.size() > 1) {
+            if (other_nets.count(loop.return_net) && straight_um * 1e-3 <= out.limit_mm &&
+                (near_array.empty() || fp.reference < near_array)) {
+                near_array = fp.reference;
+            }
+            continue;
+        }
+        f.cand.reference = fp.reference;
+        f.cand.kind = classify_capacitor_kind(fp, &f.cand.kind_evidence);
+        f.cand.straight_mm = straight_um * 1e-3;
+        f.cand.other_side = fp.layer != converter->layer;
+        if (*other_nets.begin() != loop.return_net) {
+            if (is_canonical_ground_net(*other_nets.begin()) && f.cand.kind != CapacitorKind::Electrolytic &&
+                f.cand.straight_mm <= out.limit_mm && (other_return.empty() || fp.reference < other_return)) {
+                other_return = fp.reference;
+            }
+            continue;
+        }
+        ++out.capacitors_found;
+        by_kind[f.cand.kind].push_back(std::move(f));
+    }
+
+    // A copper path is never shorter than the straight line between the pads. Thus trace in the order
+    // of the straight distance, and stop when no other capacitor can be nearer.
+    const auto measure = [&](const std::vector<const KiCadPad*>& from, const std::vector<const KiCadPad*>& to,
+                             InputCapacitorCandidate& cand, Vec2& end_um) {
+        const CopperBranchPath path = trace_copper_branch(
+            pcb, all_arc_segs, loop.supply_net, from, to, options.default_copper_thickness_um);
+        if (!path.connected) return false;
+        double length_um = 0.0;
+        bool in_via = false;
+        for (const auto& s : path.segments) {
+            if (s.kind != "via") length_um += norm(s.end_um - s.start_um);
+            else if (!in_via) ++cand.path_via_count;
+            in_via = s.kind == "via";
+        }
+        cand.path_mm = length_um * 1e-3;
+        end_um = path.end_pad_um;
+        return true;
+    };
+    std::map<CapacitorKind, InputCapacitorCandidate> nearest;
+    std::string near_without_path;
+    Vec2 path_end_um = input_pads.front()->position_um;
+    std::map<std::string, Vec2> path_ends;
+    for (auto& [kind, list] : by_kind) {
+        std::sort(list.begin(), list.end(), [](const Found& a, const Found& b) {
+            return std::tie(a.cand.straight_mm, a.cand.reference) < std::tie(b.cand.straight_mm, b.cand.reference);
+        });
+        for (auto& f : list) {
+            const auto it = nearest.find(kind);
+            if (it != nearest.end() && f.cand.straight_mm >= it->second.distance_mm() &&
+                (it->second.path_mm || f.cand.straight_mm > out.limit_mm)) {
+                break;
+            }
+            Vec2 end_um;
+            if (measure(f.supply_pads, input_pads, f.cand, end_um)) {
+                path_ends[f.cand.reference] = end_um;
+            } else if (kind != CapacitorKind::Electrolytic && f.cand.straight_mm <= out.limit_mm &&
+                       near_without_path.empty()) {
+                near_without_path = f.cand.reference;
+            }
+            if (it == nearest.end() || (f.cand.path_mm && !it->second.path_mm) ||
+                (f.cand.path_mm && f.cand.distance_mm() < it->second.distance_mm())) {
+                nearest[kind] = f.cand;
+            }
+        }
+    }
+
+    const auto get = [&](CapacitorKind kind) -> const InputCapacitorCandidate* {
+        const auto it = nearest.find(kind);
+        return it == nearest.end() ? nullptr : &it->second;
+    };
+    const InputCapacitorCandidate* ceramic = get(CapacitorKind::Ceramic);
+    const InputCapacitorCandidate* unknown = get(CapacitorKind::NotKnown);
+    const InputCapacitorCandidate* electrolytic = get(CapacitorKind::Electrolytic);
+    const auto within = [&](const InputCapacitorCandidate* c) {
+        return c && c->path_mm && *c->path_mm <= out.limit_mm + 1e-6;
+    };
+    // Each input pin must have a near ceramic capacitor. The board does not show if the pins have a
+    // connection inside the part. The pads of a transistor are one terminal.
+    const auto pin_without_ceramic = [&]() -> std::string {
+        if (best_rank == 0 && loop.high_switch_ref.starts_with("Q")) return {};
+        std::map<std::string, std::vector<const KiCadPad*>> pins;
+        for (const KiCadPad* pad : input_pads) pins[pad->pad_number].push_back(pad);
+        if (pins.size() < 2) return {};
+        const std::vector<Found>& list = by_kind[CapacitorKind::Ceramic];
+        for (const auto& pin : pins) {
+            const std::vector<const KiCadPad*>& pads = pin.second;
+            const bool near = std::any_of(list.begin(), list.end(), [&](const Found& f) {
+                double straight_um = std::numeric_limits<double>::infinity();
+                for (const KiCadPad* a : f.supply_pads)
+                    for (const KiCadPad* b : pads) straight_um = std::min(straight_um, norm(a->position_um - b->position_um));
+                InputCapacitorCandidate cand;
+                Vec2 end_um;
+                return straight_um * 1e-3 <= out.limit_mm && measure(f.supply_pads, pads, cand, end_um) && within(&cand);
+            });
+            if (!near) return pin.first;
+        }
+        return {};
+    };
+    const InputCapacitorCandidate* shown = nullptr;
+    if (within(ceramic)) {
+        const std::string far_pin = pin_without_ceramic();
+        out.state = far_pin.empty() ? InputCapacitorState::Pass : InputCapacitorState::NotKnown;
+        if (!far_pin.empty()) {
+            out.reason = ceramic->reference + " is near one input pin of " + loop.high_switch_ref + ", but pad " + far_pin +
+                         " has no ceramic capacitor within " + mm_text(out.limit_mm);
+        }
+        shown = ceramic;
+    } else if (within(unknown)) {
+        out.state = InputCapacitorState::NotKnown;
+        out.reason = "the kind of " + unknown->reference + " is not known";
+        shown = unknown;
+    } else if (!near_without_path.empty()) {
+        out.state = InputCapacitorState::NotKnown;
+        out.reason = "no copper path goes from " + near_without_path + " to " + loop.high_switch_ref;
+        shown = ceramic ? ceramic : unknown;
+    } else if (!other_return.empty()) {
+        out.state = InputCapacitorState::NotKnown;
+        out.reason = other_return + " is near, but it returns to a different ground net";
+        shown = ceramic ? ceramic : (unknown ? unknown : electrolytic);
+    } else if (!near_array.empty()) {
+        out.state = InputCapacitorState::NotKnown;
+        out.reason = near_array + " is near, but it has more than two nets, thus its capacitors are not known";
+        shown = ceramic ? ceramic : (unknown ? unknown : electrolytic);
+    } else {
+        out.state = InputCapacitorState::Warning;
+        shown = ceramic ? ceramic : (unknown ? unknown : electrolytic);
+        out.code = (ceramic || unknown) ? "converter-review.input-capacitor-too-far"
+                                        : "converter-review.no-ceramic-input-capacitor";
+    }
+    if (shown) out.capacitor = *shown;
+
+    if (shown) {
+        const auto end = path_ends.find(shown->reference);
+        if (end != path_ends.end()) path_end_um = end->second;
+    }
+    const KiCadPad* at = input_pads.front();
+    for (const KiCadPad* pad : input_pads) {
+        if (norm(pad->position_um - path_end_um) < norm(at->position_um - path_end_um)) at = pad;
+    }
+    out.input_pad = at->pad_number;
+    out.input_pad_pos_um = at->position_um;
+    out.input_pad_layer = at->copper_layers.empty() ? converter->layer : at->copper_layers.front();
+
+    // Measure the loop through the capacitor of the message.
+    if (shown) {
+        if (shown->reference == loop.input_cap_ref) {
+            if (loop.geometry_ok) out.loop_length_mm = loop.total_copper_path_length_mm;
+        } else {
+            CommutationLoopSpec other = spec;
+            other.input_cap_ref = shown->reference;
+            other.cap_pos_pad.clear();
+            other.cap_neg_pad.clear();
+            if (!stage_pads.empty()) other.high_in_pad = out.input_pad;
+            const CommutationLoopResult r = evaluate_single_loop(
+                pcb, all_arc_segs, other, loop.source, options, antipad_report);
+            if (r.geometry_ok) {
+                out.loop_length_mm = r.total_copper_path_length_mm;
+                out.loop_segments = r.copper_segments;
+            }
+        }
+    }
+
+    if (out.state != InputCapacitorState::Warning) return out;
+    const auto distance = [&](const InputCapacitorCandidate& c) {
+        // Show sufficient decimals to see that the distance is more than the limit.
+        int decimals = 1;
+        while (decimals < 6 && c.distance_mm() > out.limit_mm &&
+               fmt_fixed(c.distance_mm(), decimals) == fmt_fixed(out.limit_mm, decimals)) {
+            ++decimals;
+        }
+        std::string text = fmt_fixed(c.distance_mm(), decimals) +
+                           (c.path_mm ? " mm along the copper" : " mm in a straight line, without a copper path");
+        if (c.path_via_count > 0)
+            text += " with " + std::to_string(c.path_via_count) + (c.path_via_count == 1 ? " layer change" : " layer changes");
+        if (c.other_side) text += ", on the other side of the board";
+        return text;
+    };
+    std::string& m = out.message;
+    m = out.converter_ref + " has no ceramic capacitor between " + loop.supply_net + " and " + loop.return_net +
+        " within " + mm_text(out.limit_mm) + " of its input (pad " + out.input_pad + ").";
+    if (!shown) {
+        m += " These nets have no capacitor between them.";
+    } else {
+        const char* noun = shown == ceramic ? "ceramic capacitor" : "capacitor";
+        m += std::string(" The nearest ") + noun + " is " + shown->reference;
+        if (shown == unknown) m += " (kind not known)";
+        if (shown == electrolytic) m += " (electrolytic)";
+        m += ", " + distance(*shown) + ".";
+        if (shown != electrolytic && electrolytic && electrolytic->distance_mm() < shown->distance_mm())
+            m += " The electrolytic capacitor " + electrolytic->reference + " is nearer, " + distance(*electrolytic) + ".";
+    }
+    if (out.loop_length_mm) {
+        m += " The loop of " + shown->reference + ", " + out.converter_ref +
+             (out.external_diode_ref.empty() ? "" : " and " + out.external_diode_ref) + " has " +
+             mm_text(*out.loop_length_mm) + " of copper.";
+    }
+    m += " Rule: " + out.rule;
+    if (out.limit_source == "default") {
+        m += " The limit is the default of HyperRoute, not a value from the datasheet of " + out.converter_ref + ".";
+    } else if (out.limit_source == "option") {
+        m += " The limit comes from --converter-input-cap-mm.";
+    } else {
+        m += " The limit comes from the declared loop.";
+    }
+    return out;
+}
+
+// ---------------------------------------------------------------------------
+// Drawing of a loop on the board
+// ---------------------------------------------------------------------------
+
+struct LoopView {
+    double x0 = 0.0, y0 = 0.0, x1 = 0.0, y1 = 0.0;
+};
+
+std::string loop_view_svg(const std::vector<LoopFilamentSegment>& segments, const BoardGeometrySnapshot& geometry,
+                          const std::set<std::string>& parts, const LoopView& v, bool detail, const std::string& title) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    const auto mm = [](double value) { return fmt_fixed(value, 3); };
+    const double span = std::max(v.x1 - v.x0, v.y1 - v.y0);
+    o << "<svg class=\"hr-w-svg hr-loop-svg\" role=\"img\" data-view=\"" << (detail ? "detail" : "board")
+      << "\" viewBox=\"" << mm(v.x0) << " " << mm(v.y0) << " " << mm(v.x1 - v.x0) << " " << mm(v.y1 - v.y0)
+      << "\"><title>" << html_escape(title) << "</title>\n";
+    for (const auto& c : geometry.outlines) {
+        o << "<polygon points=\"";
+        for (const Vec2& p : c.polygon_um) o << mm(p.x * 1e-3) << "," << mm(p.y * 1e-3) << " ";
+        o << "\" fill=\"" << (c.is_cutout ? "#0b1220" : "#1e293b") << "\" stroke=\"#eab308\" stroke-width=\""
+          << mm(span * 0.004) << "\"/>\n";
+    }
+    std::map<std::string, Vec2> labels;
+    if (detail) {
+        for (const auto& obj : geometry.objects) {
+            const Vec2 a = obj.pos_um * 1e-3;
+            const Vec2 b = obj.end_um.value_or(obj.pos_um) * 1e-3;
+            if (std::max(a.x, b.x) < v.x0 || std::min(a.x, b.x) > v.x1 || std::max(a.y, b.y) < v.y0 ||
+                std::min(a.y, b.y) > v.y1) {
+                continue;
+            }
+            if (obj.object_type == "track" && obj.end_um) {
+                o << "<line x1=\"" << mm(a.x) << "\" y1=\"" << mm(a.y) << "\" x2=\"" << mm(b.x) << "\" y2=\""
+                  << mm(b.y) << "\" stroke=\"#64748b\" stroke-opacity=\"0.35\" stroke-width=\""
+                  << mm(std::max(0.1, obj.width_um * 1e-3)) << "\" stroke-linecap=\"round\"/>\n";
+            } else if (obj.object_type == "pad") {
+                const std::string ref = obj.reference.substr(0, obj.reference.rfind(':'));
+                const bool of_loop = parts.count(ref) > 0;
+                double size_um = obj.height_um > 0.0 ? std::min(obj.width_um, obj.height_um) : obj.width_um;
+                size_um = std::max(size_um, obj.diameter_um);
+                o << "<circle cx=\"" << mm(a.x) << "\" cy=\"" << mm(a.y) << "\" r=\""
+                  << mm(std::max(0.1, size_um * 0.5e-3)) << "\" fill=\"" << (of_loop ? "#f8fafc" : "#64748b")
+                  << "\" fill-opacity=\"" << (of_loop ? "0.8" : "0.35") << "\"/>\n";
+                if (of_loop && !labels.count(ref)) labels[ref] = a;
+            }
+        }
+    }
+    // Forward copper is red and return copper is blue. A dashed line is the path inside a part.
+    const std::string return_net = segments.empty() ? std::string() : [&] {
+        for (auto it = segments.rbegin(); it != segments.rend(); ++it) {
+            if (it->kind != "terminal_closure") return it->net_name;
+        }
+        return std::string();
+    }();
+    for (const auto& s : segments) {
+        const bool inside = s.kind == "terminal_closure";
+        const char* color = inside ? "#facc15" : (s.net_name == return_net ? "#38bdf8" : "#f87171");
+        if (s.kind == "via") {
+            o << "<circle cx=\"" << mm(s.start_mm.x) << "\" cy=\"" << mm(s.start_mm.y) << "\" r=\"" << mm(span * 0.012)
+              << "\" fill=\"none\" stroke=\"" << color << "\" stroke-width=\"" << mm(span * 0.005) << "\"/>\n";
+            continue;
+        }
+        o << "<line class=\"hr-loop-seg\" data-kind=\"" << html_escape(s.kind) << "\" x1=\"" << mm(s.start_mm.x)
+          << "\" y1=\"" << mm(s.start_mm.y) << "\" x2=\"" << mm(s.end_mm.x) << "\" y2=\"" << mm(s.end_mm.y)
+          << "\" stroke=\"" << color << "\" stroke-width=\"" << mm(span * (detail ? 0.012 : 0.008))
+          << "\" stroke-linecap=\"round\"";
+        if (inside) o << " stroke-dasharray=\"" << mm(span * 0.02) << " " << mm(span * 0.02) << "\"";
+        o << "/>\n";
+    }
+    for (const auto& [ref, pos] : labels) {
+        o << "<text x=\"" << mm(pos.x) << "\" y=\"" << mm(pos.y - span * 0.02) << "\" fill=\"#f8fafc\" font-size=\""
+          << mm(span * 0.045) << "\">" << html_escape(ref) << "</text>\n";
+    }
+    o << "</svg>\n";
+    return o.str();
+}
+
+// The complete board with the loop, and the area of the loop.
+std::string loop_figure(const CommutationLoopResult& r, const std::string& cap_ref,
+                        const std::vector<LoopFilamentSegment>& segments, const BoardGeometrySnapshot& geometry,
+                        double length_mm, bool open) {
+    if (segments.empty()) return {};
+    LoopView zoom{segments.front().start_mm.x, segments.front().start_mm.y,
+                  segments.front().start_mm.x, segments.front().start_mm.y};
+    const auto add = [](LoopView& v, Vec2 p) {
+        v.x0 = std::min(v.x0, p.x); v.x1 = std::max(v.x1, p.x);
+        v.y0 = std::min(v.y0, p.y); v.y1 = std::max(v.y1, p.y);
+    };
+    for (const auto& s : segments) {
+        add(zoom, s.start_mm);
+        add(zoom, s.end_mm);
+    }
+    LoopView board = zoom;
+    for (const auto& c : geometry.outlines) {
+        for (const Vec2& p : c.polygon_um) add(board, p * 1e-3);
+    }
+    const auto grow = [](LoopView& v, double factor, double least) {
+        const double by = std::max(least, factor * std::max(v.x1 - v.x0, v.y1 - v.y0));
+        v.x0 -= by; v.y0 -= by; v.x1 += by; v.y1 += by;
+    };
+    grow(zoom, 0.15, 1.5);
+    grow(board, 0.05, 1.0);
+    std::set<std::string> parts = {cap_ref, r.high_switch_ref, r.low_switch_ref};
+    const std::string names = r.high_switch_ref + (r.switch_bridge_internal ? "" : ", " + r.low_switch_ref) + ", " + cap_ref;
+    std::ostringstream o;
+    o << "<details class=\"hr-loop-figure\" data-loop=\"" << html_escape(r.name) << "\" data-parts=\""
+      << html_escape(names) << "\"" << (open ? " open" : "") << "><summary>Loop on the board: " << html_escape(names) << " ("
+      << fmt_fixed(length_mm, 1) << " mm of copper)</summary>\n<div class=\"hr-w-grid\">\n"
+      << loop_view_svg(segments, geometry, parts, board, false, "Loop " + names + " on the complete board")
+      << loop_view_svg(segments, geometry, parts, zoom, true, "Loop " + names + ", near view")
+      << "</div>\n<p class=\"meta\">Red: supply and switching copper. Blue: return copper. "
+         "Dashed yellow: the path through a part. Pads are circles.</p></details>\n";
+    return o.str();
+}
+
 }  // namespace
+
+const char* capacitor_kind_str(CapacitorKind kind) {
+    switch (kind) {
+        case CapacitorKind::Ceramic: return "ceramic";
+        case CapacitorKind::Electrolytic: return "electrolytic";
+        case CapacitorKind::NotKnown: break;
+    }
+    return "not_known";
+}
+
+const char* input_capacitor_state_str(InputCapacitorState state) {
+    switch (state) {
+        case InputCapacitorState::NotKnown: return "not_known";
+        case InputCapacitorState::Pass: return "pass";
+        case InputCapacitorState::Warning: return "warning";
+        case InputCapacitorState::NotChecked: break;
+    }
+    return "not_checked";
+}
+
+CapacitorKind classify_capacitor_kind(const KiCadFootprint& footprint, std::string* evidence) {
+    const auto upper = [](std::string_view s) {
+        std::string t(s);
+        for (char& c : t) {
+            if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+        }
+        return t;
+    };
+    const auto words = [](const std::string& s) {
+        std::vector<std::string> list(1);
+        for (char c : s) {
+            if ((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) list.back() += c;
+            else if (!list.back().empty()) list.emplace_back();
+        }
+        return list;
+    };
+    // Dielectric codes of EIA-198 class 1 and class 2, and words for the type.
+    static const std::set<std::string> kCeramic = {
+        "C0G", "COG", "NP0", "NPO", "U2J", "X5R", "X5S", "X5T", "X6R", "X6S", "X6T", "X7R", "X7S", "X7T",
+        "X7U", "X8G", "X8L", "X8M", "X8R", "Y5U", "Y5V", "Z5U", "Z5V", "MLCC", "CERAMIC"};
+    static const std::set<std::string> kElectrolytic = {
+        "ELECTROLYTIC", "ELEC", "ELKO", "TANTALUM", "TANTAL", "TANT", "POLYMER", "ALUMINUM", "ALUMINIUM"};
+
+    std::string ceramic, electrolytic;
+    for (const auto& w : words(upper(footprint.value))) {
+        if (kCeramic.count(w) && ceramic.empty()) ceramic = "value " + w;
+        if (kElectrolytic.count(w) && electrolytic.empty()) electrolytic = "value " + w;
+    }
+    const std::string lib = upper(footprint.library_id);
+    const std::string leaf = lib.substr(lib.rfind(':') + 1);
+    const auto lib_words = words(lib);
+    for (const auto& w : lib_words) {
+        if ((w == "MLCC" || w == "CERAMIC") && ceramic.empty()) ceramic = "footprint " + footprint.library_id;
+        if ((kElectrolytic.count(w) || w == "CAPAE" || w == "CAPMP") && electrolytic.empty())
+            electrolytic = "footprint " + footprint.library_id;
+    }
+    if (leaf.starts_with("C_DISC") && ceramic.empty()) ceramic = "footprint " + footprint.library_id;
+    if ((leaf.starts_with("CP_") || leaf.starts_with("CPOL") || leaf.starts_with("CAPPR") || leaf.starts_with("CAPAE") ||
+         leaf.starts_with("CAPMP")) && electrolytic.empty()) {
+        electrolytic = "footprint " + footprint.library_id;
+    }
+    for (const auto& pad : footprint.pads) {
+        std::string f = pad.pin_function;
+        const std::string suffix = "_" + pad.pad_number;
+        if (f.size() > suffix.size() && f.ends_with(suffix)) f.resize(f.size() - suffix.size());
+        if ((f == "+" || f == "-") && electrolytic.empty()) electrolytic = "polarity of pad " + pad.pad_number;
+    }
+
+    CapacitorKind kind = CapacitorKind::NotKnown;
+    std::string why = "the value, the footprint and the pins do not show the kind";
+    if (!ceramic.empty() && !electrolytic.empty()) {
+        why = "conflict: " + ceramic + " and " + electrolytic;
+    } else if (!ceramic.empty()) {
+        kind = CapacitorKind::Ceramic;
+        why = ceramic;
+    } else if (!electrolytic.empty()) {
+        kind = CapacitorKind::Electrolytic;
+        why = electrolytic;
+    }
+    if (evidence) *evidence = why;
+    return kind;
+}
 
 // ---------------------------------------------------------------------------
 // Public API Implementations
@@ -1933,7 +2425,7 @@ std::vector<CommutationLoopSpec> parse_commutation_loops_json(std::string_view t
         "name", "topology", "input_cap_ref", "high_switch_ref", "low_switch_ref",
         "supply_net", "switch_net", "return_net",
         "cap_pos_pad", "cap_neg_pad", "high_in_pad", "high_sw_pad", "low_sw_pad", "low_ret_pad",
-        "di_dt_a_per_ns", "l_pkg_nh",
+        "di_dt_a_per_ns", "l_pkg_nh", "input_cap_max_mm", "input_cap_rule",
     };
 
     std::vector<CommutationLoopSpec> out;
@@ -2002,6 +2494,8 @@ std::vector<CommutationLoopSpec> parse_commutation_loops_json(std::string_view t
         spec.low_ret_pad = opt_str("low_ret_pad");
         spec.di_dt_a_per_ns = opt_num("di_dt_a_per_ns", false);
         spec.l_pkg_nh = opt_num("l_pkg_nh", true);
+        spec.input_cap_max_mm = opt_num("input_cap_max_mm", false);
+        spec.input_cap_rule = opt_str("input_cap_rule");
         out.push_back(std::move(spec));
     }
     return out;
@@ -2028,15 +2522,22 @@ CommutationLoopAuditReport audit_commutation_loops(
     }
 
     // Track already-declared (high_switch, low_switch, supply_net, return_net) tuples so
-    // topology-inferred loops never duplicate an explicitly declared loop.
-    std::set<std::tuple<std::string, std::string, std::string, std::string>> seen_stages;
+    // topology-inferred loops never duplicate an explicitly declared loop. A converter can have more
+    // than one stage with the same parts and rails, thus keep the switching nets of each tuple.
+    std::map<std::tuple<std::string, std::string, std::string, std::string>, std::set<std::string>> seen_stages;
 
     // 1. Evaluate explicitly declared loops first.
     for (const auto& spec : options.declared_loops) {
         const std::string lo = spec.low_switch_ref.empty() ? spec.high_switch_ref : spec.low_switch_ref;
-        seen_stages.emplace(spec.high_switch_ref, lo, spec.supply_net, spec.return_net);
+        seen_stages[{spec.high_switch_ref, lo, spec.supply_net, spec.return_net}].insert(spec.switch_net);
         report.loops.push_back(evaluate_single_loop(
             pcb, all_arc_segs, spec, "declared", options, effective_antipad));
+        // The user names the supply net and the converter. A limit in the declaration requests the check.
+        const bool step_down = spec.input_cap_max_mm || spec.topology.starts_with("buck");
+        report.loops.back().input_capacitor = check_input_capacitor(
+            pcb, all_arc_segs, spec, report.loops.back(),
+            step_down ? ConverterInputEvidence::StepDownInput : ConverterInputEvidence::NotAnInput,
+            step_down ? "" : "the declared stage is not a step-down stage", {}, options, effective_antipad);
         ++report.declared_loops_evaluated;
     }
 
@@ -2045,10 +2546,16 @@ CommutationLoopAuditReport audit_commutation_loops(
         const InferBoard ib = build_infer_board_from_kicad_pcb(pcb, rules);
         const RegionInferReport reg = discover_functional_regions(ib);
         for (const auto& inf : reg.commutation_loops) {
-            if (seen_stages.count({inf.high_switch_ref, inf.low_switch_ref, inf.supply_net, inf.return_net})) {
-                continue;
-            }
-            seen_stages.emplace(inf.high_switch_ref, inf.low_switch_ref, inf.supply_net, inf.return_net);
+            // A stage without an inductor, or a declared loop without a switching net, gives one loop.
+            const auto seen = [&](const std::string& low_ref) {
+                const auto it = seen_stages.find({inf.high_switch_ref, low_ref, inf.supply_net, inf.return_net});
+                return it != seen_stages.end() &&
+                       (inf.inductor_ref.empty() || it->second.count("") || it->second.count(inf.switch_net));
+            };
+            if (seen(inf.low_switch_ref)) continue;
+            // A declared loop without a diode replaces the inferred loop with an external diode.
+            if (inf.topology == "buck_external_diode" && seen(inf.high_switch_ref)) continue;
+            seen_stages[{inf.high_switch_ref, inf.low_switch_ref, inf.supply_net, inf.return_net}].insert(inf.switch_net);
 
             // Among candidate bypass caps bridging (supply_net, return_net), pick the physically
             // closest fitted capacitor to the switching stage (deterministic tie-break by refdes).
@@ -2078,9 +2585,25 @@ CommutationLoopAuditReport audit_commutation_loops(
             spec.supply_net = inf.supply_net;
             spec.switch_net = inf.switch_net;
             spec.return_net = inf.return_net;
+            // The loop starts at the input pad of this stage that is the nearest to the capacitor.
+            const KiCadFootprint* cap_fp = pcb.find_footprint(chosen_cap);
+            double pad_dist = std::numeric_limits<double>::infinity();
+            for (const std::string& number : inf.input_pads) {
+                for (const KiCadPad* pad : resolve_terminal_pads(pcb, inf.high_switch_ref, inf.supply_net, number)) {
+                    const double d = cap_fp ? norm(pad->position_um - cap_fp->position_um) : 0.0;
+                    if (d < pad_dist) {
+                        pad_dist = d;
+                        spec.high_in_pad = number;
+                    }
+                }
+            }
 
             report.loops.push_back(evaluate_single_loop(
                 pcb, all_arc_segs, spec, "topology_discovered", options, effective_antipad));
+            report.loops.back().low_switch_evidence = inf.low_switch_evidence;
+            report.loops.back().input_capacitor = check_input_capacitor(
+                pcb, all_arc_segs, spec, report.loops.back(), inf.input_evidence, inf.input_evidence_reason,
+                inf.input_pads, options, effective_antipad);
             ++report.topology_loops_evaluated;
         }
     }
@@ -2095,6 +2618,8 @@ CommutationLoopAuditReport audit_commutation_loops(
     for (const auto& lr : report.loops) {
         if (!lr.slot_crossings.empty()) ++report.loops_with_slot_crossings;
         if (lr.pulsed_forward_via_count > 0) ++report.loops_with_pulsed_vias;
+        if (lr.input_capacitor.state == InputCapacitorState::Warning) ++report.input_capacitor_findings;
+        if (lr.input_capacitor.state == InputCapacitorState::NotKnown) ++report.input_capacitors_not_known;
         if (lr.overshoot_status != CommutationOvershootStatus::EstimatedOnlyNotValidated) {
             ++report.overshoot_refusals;
         }
@@ -2114,6 +2639,8 @@ std::string format_commutation_loop_audit_json(const CommutationLoopAuditReport&
     o << "{\n";
     o << p1 << "\"decision_39_disclaimer\": " << json_escape(report.decision_39_disclaimer) << ",\n";
     o << p1 << "\"declared_loops_evaluated\": " << report.declared_loops_evaluated << ",\n";
+    o << p1 << "\"input_capacitor_findings\": " << report.input_capacitor_findings << ",\n";
+    o << p1 << "\"input_capacitors_not_known\": " << report.input_capacitors_not_known << ",\n";
     o << p1 << "\"loops\": [";
     for (std::size_t i = 0; i < report.loops.size(); ++i) {
         const auto& r = report.loops[i];
@@ -2131,12 +2658,35 @@ std::string format_commutation_loop_audit_json(const CommutationLoopAuditReport&
         o << p3 << "\"inductance_ok\": " << (r.inductance_ok ? "true" : "false") << ",\n";
         o << p3 << "\"inductance_refusal_reason\": " << json_escape(r.inductance_refusal_reason) << ",\n";
         o << p3 << "\"input_cap_ref\": " << json_escape(r.input_cap_ref) << ",\n";
+        const InputCapacitorCheck& ic = r.input_capacitor;
+        const InputCapacitorCandidate* cap = ic.capacitor ? &*ic.capacitor : nullptr;
+        o << p3 << "\"input_capacitor\": {"
+          << "\"capacitor_kind\":" << (cap ? json_escape(capacitor_kind_str(cap->kind)) : "null") << ","
+          << "\"capacitor_ref\":" << (cap ? json_escape(cap->reference) : "null") << ","
+          << "\"capacitors_found\":" << ic.capacitors_found << ","
+          << "\"code\":" << json_escape(ic.code) << ","
+          << "\"converter_ref\":" << json_escape(ic.converter_ref) << ","
+          << "\"external_diode_ref\":" << json_escape(ic.external_diode_ref) << ","
+          << "\"input_pad\":" << json_escape(ic.input_pad) << ","
+          << "\"kind_evidence\":" << json_escape(cap ? cap->kind_evidence : "") << ","
+          << "\"limit_mm\":" << json_num(ic.limit_mm, 4) << ","
+          << "\"limit_source\":" << json_escape(ic.limit_source) << ","
+          << "\"loop_length_mm\":" << json_opt_num(ic.loop_length_mm, 4) << ","
+          << "\"message\":" << json_escape(ic.message) << ","
+          << "\"other_side\":" << (cap && cap->other_side ? "true" : "false") << ","
+          << "\"path_length_mm\":" << json_opt_num(cap ? cap->path_mm : std::nullopt, 4) << ","
+          << "\"path_via_count\":" << (cap ? cap->path_via_count : 0) << ","
+          << "\"reason\":" << json_escape(ic.reason) << ","
+          << "\"rule\":" << json_escape(ic.rule) << ","
+          << "\"state\":" << json_escape(input_capacitor_state_str(ic.state)) << ","
+          << "\"straight_distance_mm\":" << (cap ? json_num(cap->straight_mm, 4) : "null") << "},\n";
         o << p3 << "\"l_pcb_nh\": " << json_opt_num(r.l_pcb_nh, 4) << ",\n";
         o << p3 << "\"l_pcb_planar_or_microstrip_nh\": " << json_num(r.l_pcb_planar_or_microstrip_nh, 4) << ",\n";
         o << p3 << "\"l_pcb_slot_detour_nh\": " << json_num(r.l_pcb_slot_detour_nh, 4) << ",\n";
         o << p3 << "\"l_pcb_via_nh\": " << json_num(r.l_pcb_via_nh, 4) << ",\n";
         o << p3 << "\"l_pkg_nh\": " << json_opt_num(r.l_pkg_nh, 4) << ",\n";
         o << p3 << "\"l_total_nh\": " << json_opt_num(r.l_total_nh, 4) << ",\n";
+        o << p3 << "\"low_switch_evidence\": " << json_escape(r.low_switch_evidence) << ",\n";
         o << p3 << "\"low_switch_ref\": " << json_escape(r.low_switch_ref) << ",\n";
         o << p3 << "\"name\": " << json_escape(r.name) << ",\n";
         o << p3 << "\"overshoot_refusal_reason\": " << json_escape(r.overshoot_refusal_reason) << ",\n";
@@ -2225,7 +2775,8 @@ std::string format_commutation_loop_audit_json(const CommutationLoopAuditReport&
     return o.str();
 }
 
-std::string render_commutation_loop_audit_html(const CommutationLoopAuditReport& report) {
+std::string render_commutation_loop_audit_html(const CommutationLoopAuditReport& report,
+                                               const BoardGeometrySnapshot* geometry) {
     std::ostringstream o;
     o.imbue(std::locale::classic());
     o << "<h2>Switching Commutation-Loop Audit (Unvalidated Closed-Form Estimate)</h2>\n"
@@ -2248,7 +2799,7 @@ std::string render_commutation_loop_audit_html(const CommutationLoopAuditReport&
           << "<th>L_pcb (nH)</th><th>L_pkg (nH)</th><th>Equation Family</th>"
           << "<th>Overshoot Status</th></tr></thead><tbody>\n";
         for (const auto& r : report.loops) {
-            const std::string parts = html_escape(r.input_cap_ref) + " &rarr; " +
+            const std::string parts = html_escape(r.input_cap_ref.empty() ? "none" : r.input_cap_ref) + " &rarr; " +
                                       html_escape(r.high_switch_ref) +
                                       (r.switch_bridge_internal ? "" : (" &rarr; " + html_escape(r.low_switch_ref)));
             const std::string plane_str =
@@ -2272,7 +2823,40 @@ std::string render_commutation_loop_audit_html(const CommutationLoopAuditReport&
             }
             o << "</td></tr>\n";
         }
+        o << "</tbody></table>\n"
+          << "<h3>Input Capacitors of Step-Down Converters</h3>\n"
+          << "<table><thead><tr><th>Converter</th><th>External Diode</th><th>Capacitor</th><th>Kind</th>"
+          << "<th>Path (mm)</th><th>Limit (mm)</th><th>Loop (mm)</th><th>State</th><th>Message</th></tr></thead><tbody>\n";
+        for (const auto& r : report.loops) {
+            const InputCapacitorCheck& ic = r.input_capacitor;
+            const InputCapacitorCandidate* cap = ic.capacitor ? &*ic.capacitor : nullptr;
+            const bool warning = ic.state == InputCapacitorState::Warning;
+            const char* pill = warning ? "pill-err" : (ic.state == InputCapacitorState::Pass ? "pill-ok" : "pill-warn");
+            o << "<tr><td>" << html_escape(ic.converter_ref) << "</td><td>"
+              << html_escape(ic.external_diode_ref.empty() ? "none" : ic.external_diode_ref) << "</td><td>"
+              << html_escape(cap ? cap->reference : "none") << "</td><td>"
+              << (cap ? capacitor_kind_str(cap->kind) : "") << "</td><td class=\"num\">"
+              << html_opt_num(cap ? cap->path_mm : std::nullopt, 3) << "</td><td class=\"num\">"
+              << fmt_fixed(ic.limit_mm, 3) << " (" << html_escape(ic.limit_source) << ")</td><td class=\"num\">"
+              << html_opt_num(ic.loop_length_mm, 3) << "</td><td><span class=\"pill " << pill << "\">"
+              << input_capacitor_state_str(ic.state) << "</span></td><td>";
+            if (!ic.code.empty()) o << "<code>" << html_escape(ic.code) << "</code> ";
+            o << html_escape(warning ? ic.message : ic.reason) << "</td></tr>\n";
+        }
         o << "</tbody></table>\n";
+        if (geometry) {
+            for (const auto& r : report.loops) {
+                const InputCapacitorCheck& ic = r.input_capacitor;
+                const bool warning = ic.state == InputCapacitorState::Warning;
+                if (r.geometry_ok) {
+                    o << loop_figure(r, r.input_cap_ref, r.copper_segments, *geometry, r.total_copper_path_length_mm,
+                                     warning && ic.loop_segments.empty());
+                }
+                if (!ic.loop_segments.empty() && ic.capacitor && ic.loop_length_mm) {
+                    o << loop_figure(r, ic.capacitor->reference, ic.loop_segments, *geometry, *ic.loop_length_mm, warning);
+                }
+            }
+        }
     }
     o << "</div>\n";
     return o.str();

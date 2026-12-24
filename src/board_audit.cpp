@@ -3055,7 +3055,9 @@ void parse_graphic_node(const KiCadSExpr& node,
 
         const Vec2 anchor = to_world(parse_xy_mm(at));
         // KiCad stores fp_text / property / gr_text rotation angles in absolute board coordinates.
-        const double text_rot = (at->size() >= 4 ? at->number_at(3) : 0.0);
+        // KiCad 7 writes the word `unlocked` after the position, or after the angle.
+        const bool has_angle = at->size() >= 4 && (at->items[3].quoted || at->items[3].atom != "unlocked");
+        const double text_rot = has_angle ? at->number_at(3) : 0.0;
         std::vector<Vec2> corners = {
             anchor + kicad_rotate({x0, y0}, text_rot),
             anchor + kicad_rotate({x1, y0}, text_rot),
@@ -5502,127 +5504,15 @@ Points block_hull(Points points) {
 
 // Use chords only for contour orientation and nesting. The original arc gives
 // the radius and the two tangents, so a smooth join has no artificial corner.
-struct OutlineEdge {
-    Vec2 a, b;
-    std::optional<Vec2> mid;
-    Vec2 incoming() const { return mid ? tangent(a) : b - a; }
-    Vec2 outgoing() const { return mid ? tangent(b) : b - a; }
-
-    Vec2 tangent(Vec2 point) const {
-        const Vec2 u = *mid - a, v = b - a;
-        const double det = 2 * cross(u, v);
-        const Vec2 c{(dot(u, u) * v.y - dot(v, v) * u.y) / det,
-                     (dot(v, v) * u.x - dot(u, u) * v.x) / det};
-        const Vec2 r = (point - a) - c;
-        return det > 0 ? Vec2{-r.y, r.x} : Vec2{r.y, -r.x};
-    }
-};
-
 struct OutlineLoop {
-    std::vector<OutlineEdge> edges;
+    std::vector<detail::BoardEdge> edges;
     std::vector<Vec2> polygon;
 };
 
-// KiCad coordinates have nanometer resolution.
-std::pair<double, double> outline_key(Vec2 v) { return {std::round(v.x * 1000), std::round(v.y * 1000)}; }
-
-// The corner arcs of a rectangle. A radius of 0 gives the four corners.
-std::vector<OutlineEdge> rectangle_corners(Vec2 a, Vec2 b, double radius) {
-    const std::array<Vec2, 4> c = {a, Vec2{b.x, a.y}, b, Vec2{a.x, b.y}};
-    // KiCad limits the radius to half of the short side, in whole nanometers.
-    const double side = std::min(std::abs(b.x - a.x), std::abs(b.y - a.y));
-    radius = std::clamp(radius, 0.0, std::floor(std::round(side * 1000) / 2) / 1000);
-    if (!(radius > 0)) return {{c[0], c[0], {}}, {c[1], c[1], {}}, {c[2], c[2], {}}, {c[3], c[3], {}}};
-    std::array<Vec2, 4> from, to;  // the ends of the straight part of each side
-    for (std::size_t i = 0; i < 4; ++i) {
-        const Vec2 d = c[(i + 1) % 4] - c[i];
-        const Vec2 step = d * (radius / norm(d));
-        from[i] = c[i] + step;
-        to[i] = norm(d) - 2 * radius < 0.0005 ? from[i] : c[(i + 1) % 4] - step;
-    }
-    std::vector<OutlineEdge> arcs;
-    for (std::size_t i = 0; i < 4; ++i) {
-        const Vec2 p = to[(i + 3) % 4], q = from[i];
-        arcs.push_back({p, q, c[i] + (p - c[i] + q - c[i]) * (1 - std::sqrt(0.5))});
-    }
-    return arcs;
-}
-
-// `skipped` gets the box of each shape that the reader does not support. The box is empty if it is not known.
-void collect_outline(const KiCadSExpr& parent, Vec2 origin, double rotation,
-                     std::vector<OutlineEdge>& edges, std::vector<Box>& skipped) {
-    auto world = [&](Vec2 p) { return origin + kicad_rotate(p, rotation); };
-    for (const auto& node : parent.items) {
-        const auto* layer = node.find("layer");
-        if (!layer || layer->size() < 2 || layer->atom_at(1) != "Edge.Cuts") continue;
-        const auto& h = node.head();
-        // As in KiCad, only a shape is a board edge. Text, dimensions, tables, barcodes and images are not.
-        if (!(h.starts_with("gr_") || h.starts_with("fp_")) || h.compare(3, 4, "text") == 0) continue;
-        const auto* start = node.find("start");
-        const auto* end = node.find("end");
-        const auto* pts = node.find("pts");
-        // The arcs and the points (a == b) of a closed path. Straight lines connect them.
-        std::vector<OutlineEdge> path;
-        Box box;
-        if (pts && (h == "gr_poly" || h == "fp_poly")) {
-            for (std::size_t i = 1; i < pts->size(); ++i) {
-                const auto& item = pts->items[i];
-                if (item.head() == "xy") {
-                    const Vec2 p = world(parse_xy_mm(&item));
-                    path.push_back({p, p, std::nullopt});
-                } else if (item.head() == "arc" && item.find("start") && item.find("mid") && item.find("end")) {
-                    path.push_back({world(parse_xy_mm(item.find("start"))), world(parse_xy_mm(item.find("end"))),
-                                    world(parse_xy_mm(item.find("mid")))});
-                } else {
-                    path.clear();
-                    break;
-                }
-            }
-            for (const auto& e : path) box.add(e.a);
-        } else if (pts && (h == "gr_curve" || h == "fp_curve")) {
-            // A Bezier curve stays in the box of its control points.
-            for (const auto* p : pts->find_all("xy")) box.add(world(parse_xy_mm(p)));
-        } else if ((h == "gr_circle" || h == "fp_circle") && node.find("center") && end) {
-            const Vec2 center = world(parse_xy_mm(node.find("center")));
-            const Vec2 r = world(parse_xy_mm(end)) - center;
-            const Vec2 y{-r.y, r.x};
-            edges.push_back({center + r, center - r, center + y});
-            edges.push_back({center - r, center + r, center - y});
-            continue;
-        } else if (start && end) {
-            const Vec2 a = parse_xy_mm(start), b = parse_xy_mm(end);
-            if (h == "gr_line" || h == "fp_line") {
-                edges.push_back({world(a), world(b), std::nullopt});
-                continue;
-            }
-            if ((h == "gr_arc" || h == "fp_arc") && node.find("mid")) {
-                edges.push_back({world(a), world(b), world(parse_xy_mm(node.find("mid")))});
-                continue;
-            }
-            if (h == "gr_rect" || h == "fp_rect") {
-                const auto* radius = node.find("radius");
-                path = rectangle_corners(a, b, radius && radius->size() > 1 ? radius->number_at(1) * 1000 : 0);
-                for (auto& e : path) {
-                    e = {world(e.a), world(e.b), e.mid ? std::optional(world(*e.mid)) : std::nullopt};
-                }
-            }
-        }
-        if (path.size() < 3 && std::none_of(path.begin(), path.end(), [](const auto& e) { return e.mid.has_value(); })) {
-            skipped.push_back(box);
-            continue;
-        }
-        for (std::size_t i = 0; i < path.size(); ++i) {
-            const Vec2 next = path[(i + 1) % path.size()].a;
-            if (path[i].mid) edges.push_back(path[i]);
-            if (outline_key(path[i].b) != outline_key(next)) edges.push_back({path[i].b, next, std::nullopt});
-        }
-    }
-}
-
 // Join at the resolution of KiCad, in either direction, and
 // reject open and branched contours instead of guessing the side to mill.
-std::vector<OutlineLoop> outline_loops(const std::vector<OutlineEdge>& edges, int& skipped) {
-    const auto& key = outline_key;
+std::vector<OutlineLoop> outline_loops(const std::vector<detail::BoardEdge>& edges, int& skipped) {
+    const auto& key = detail::outline_key;
     std::map<std::pair<double, double>, std::vector<std::size_t>> at;
     for (std::size_t i = 0; i < edges.size(); ++i) {
         at[key(edges[i].a)].push_back(i);
@@ -5664,18 +5554,6 @@ std::vector<OutlineLoop> outline_loops(const std::vector<OutlineEdge>& edges, in
 }
 
 }  // namespace
-
-std::vector<detail::BoardEdge> detail::board_edges(const KiCadPcb& pcb, std::vector<Box>& skipped) {
-    std::vector<OutlineEdge> edges;
-    collect_outline(pcb.root, {}, 0, edges, skipped);
-    for (const auto& fp : pcb.footprints) {
-        if (!fp.top_level_index || fp.top_level_index >= pcb.root.size()) continue;
-        collect_outline(pcb.root.items[fp.top_level_index], fp.position_um, fp.rotation_deg, edges, skipped);
-    }
-    std::vector<BoardEdge> out;
-    for (const auto& e : edges) out.push_back({e.a, e.b, e.mid});
-    return out;
-}
 
 PlacementAudit audit_placement_intent(const KiCadPcb& pcb, const PlacementIntent& intent) {
     PlacementAudit result;
@@ -5815,13 +5693,11 @@ InsideCornerReport audit_inside_corners(const KiCadPcb& pcb, double min_radius_u
         }
     };
 
-    std::vector<OutlineEdge> edges;
     std::vector<Box> skipped;
-    collect_outline(pcb.root, {}, 0, edges, skipped);
+    const auto edges = detail::board_edges(pcb, skipped);
     for (const auto& fp : pcb.footprints) {
         if (!fp.top_level_index || fp.top_level_index >= pcb.root.size()) continue;
         const auto& node = pcb.root.items[fp.top_level_index];
-        collect_outline(node, fp.position_um, fp.rotation_deg, edges, skipped);
         const auto pads = node.find_all("pad");
         for (std::size_t i = 0; i < std::min(pads.size(), fp.pads.size()); ++i) {
             const auto* drill = pads[i]->find("drill");
@@ -5900,6 +5776,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     }
     report.assembly_placement = audit_assembly_placement(pcb, options.assembly_placement);
     report.inside_corners = audit_inside_corners(pcb, options.min_inside_radius_um);
+    report.open_pins = audit_open_pins(pcb);
     report.fab_profile = audit_board_fab_profile(
         pcb, options.fab_profile ? *options.fab_profile
                                  : default_fab_capability_profile(static_cast<int>(pcb.copper_layer_names().size())));
@@ -6129,6 +6006,30 @@ std::string format_inside_corners_json(const InsideCornerReport& report) {
           << ",\"units\":\"mm\"}";
     }
     o << "]}";
+    return o.str();
+}
+
+std::string format_open_pins_json(const OpenPinReport& report) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << "{\"status\":" << json_escape(report.status()) << ",\"reason\":" << json_escape(report.reason())
+      << ",\"pins_checked\":" << report.pins_checked << ",\"pins_without_type\":" << report.pins_without_type;
+    for (const auto& [name, list] : {std::pair{"findings", &report.findings}, std::pair{"notes", &report.notes}}) {
+        o << ",\"" << name << "\":[";
+        for (const auto& f : *list) {
+            if (&f != &list->front()) o << ",";
+            o << "\n    {\"code\":" << json_escape(open_pin_code_name(f.issue))
+              << ",\"reference\":" << json_escape(f.reference) << ",\"value\":" << json_escape(f.value)
+              << ",\"pad_name\":" << json_escape(f.pad_number)
+              << ",\"pin_function\":" << json_escape(f.pin_function)
+              << ",\"pin_type\":" << json_escape(f.pin_type) << ",\"net\":" << json_escape(f.net_name)
+              << ",\"layer\":" << json_escape(f.layer) << ",\"position_mm\":["
+              << json_num(f.position_um.x / 1000, 4) << "," << json_num(f.position_um.y / 1000, 4)
+              << "],\"pin_uuid\":" << json_escape(f.pin_uuid) << "}";
+        }
+        o << "]";
+    }
+    o << "}";
     return o.str();
 }
 
@@ -6427,6 +6328,7 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
     if (!report.placement_intent.empty())
         o << "  \"placement_intent\": " << format_placement_audit_json(report.placement_intent) << ",\n";
     o << "  \"inside_corners\": " << format_inside_corners_json(report.inside_corners) << ",\n";
+    o << "  \"open_pins\": " << format_open_pins_json(report.open_pins) << ",\n";
     o << "  \"fab_profile\": " << format_fab_profile_audit_json(report.fab_profile) << ",\n";
     o << "  \"finding_witnesses\": " << format_finding_witness_bundle_json(report.finding_witnesses) << ",\n";
     if (!report.net_bounds.empty())

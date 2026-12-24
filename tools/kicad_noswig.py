@@ -806,6 +806,147 @@ def _parse_at(node):
     return _mm_to_nm(at.num(1)), _mm_to_nm(at.num(2)), at.num(3, 0.0)
 
 
+# ---------------------------------------------------------------------------
+# Shapes of the board outline (Edge.Cuts)
+# ---------------------------------------------------------------------------
+
+def plain_node(node):
+    """A nested list of strings for one S-expression node: the input of `outline_shape`."""
+    is_list = getattr(node, "is_list", hasattr(node, "items"))
+    return [plain_node(item) for item in node.items] if is_list else node.value
+
+
+def outline_shape(node):
+    """Read one Edge.Cuts drawing of a board or a footprint, as KiCad 10 does.
+
+    `node` is a nested list of strings. The result is None if the item is not a board edge: another
+    layer, or text, a dimension, a table, a barcode or an image. Else it is `(kind, parts)`, in the mm
+    frame of the drawing. The kind is "open", "closed" or "unsupported". The parts are
+    ("line", a, b), ("arc", start, mid, end), ("circle", center, end) and ("curve", p0, p1, p2, p3).
+    A caller must report an unsupported shape.
+    """
+    head = str(node[0])
+    if head[:3] not in ("gr_", "fp_") or head[3:7] == "text":
+        return None
+    subs = {}
+    for item in node[1:]:
+        if isinstance(item, list) and item:
+            subs.setdefault(str(item[0]), item)
+    if str((subs.get("layer") or ["", ""])[1]) != "Edge.Cuts":
+        return None
+
+    def point(item):
+        return float(item[1]), float(item[2])
+
+    kind = head[3:]
+    try:
+        if kind == "line":
+            return "open", [("line", point(subs["start"]), point(subs["end"]))]
+        if kind == "arc":
+            a, mid, b = point(subs["start"]), point(subs["mid"]), point(subs["end"])
+            if _nm(a) == _nm(b) != _nm(mid):  # a full circle: `mid` is opposite to `start`
+                return "closed", [("circle", ((a[0] + mid[0]) / 2, (a[1] + mid[1]) / 2), a)]
+            if _nm(a) != _nm(b) and _arc_is_clear(a, mid, b):
+                return "open", [("arc", a, mid, b)]
+        if kind == "circle":
+            return "closed", [("circle", point(subs["center"]), point(subs["end"]))]
+        if kind == "curve":
+            points = [point(item) for item in subs["pts"][1:] if item[0] == "xy"]
+            if len(points) == 4 and len(subs["pts"]) == 5:
+                return "open", [("curve", *points)]
+        elif kind == "rect":
+            radius = float(subs["radius"][1]) if "radius" in subs else 0.0
+            return "closed", _joined(_rectangle_path(point(subs["start"]), point(subs["end"]), radius))
+        elif kind == "poly":
+            path = []
+            for item in subs["pts"][1:]:
+                if item[0] == "xy":
+                    path.append((point(item),))
+                else:
+                    arc = {str(sub[0]): sub for sub in item[1:]}
+                    path.append((point(arc["start"]), point(arc["mid"]), point(arc["end"])))
+                    if not _arc_is_clear(*path[-1]):
+                        return "unsupported", []
+            if len(path) >= 3 or any(len(step) == 3 for step in path):
+                return "closed", _joined(path)
+    except (KeyError, IndexError, TypeError, ValueError):
+        pass
+    return "unsupported", []
+
+
+def _arc_is_clear(a, mid, b):
+    """False if the three points do not give a center.
+
+    KiCad cannot use such an arc, or, for a full circle, does not store the direction. The limit of
+    10 nm permits the very small arcs that rounding makes.
+    """
+    (ax, ay), (mx, my), (bx, by) = _nm(a), _nm(mid), _nm(b)
+    ux, uy, vx, vy = mx - ax, my - ay, bx - mx, by - my
+    one_line = abs(ux * vy - uy * vx) <= 0.5 * math.hypot(bx - ax, by - ay)
+    return not one_line or ux * vx + uy * vy > 0 or max(math.hypot(ux, uy), math.hypot(vx, vy)) <= 10
+
+
+def _rectangle_path(a, b, radius):
+    """The four corners of a rectangle, or its four corner arcs."""
+    corners = [a, (b[0], a[1]), b, (a[0], b[1])]
+    # KiCad limits the radius to half of the short side, in whole nanometers.
+    side = min(abs(_mm_to_nm(b[0]) - _mm_to_nm(a[0])), abs(_mm_to_nm(b[1]) - _mm_to_nm(a[1])))
+    radius = min(max(radius, 0.0), side // 2 / 1e6)
+    if not radius > 0:
+        return [(c,) for c in corners]
+
+    def toward(p, q):
+        length = math.hypot(q[0] - p[0], q[1] - p[1])
+        return p[0] + (q[0] - p[0]) * radius / length, p[1] + (q[1] - p[1]) * radius / length
+
+    path = []
+    for i, c in enumerate(corners):
+        p, q = toward(c, corners[i - 1]), toward(c, corners[(i + 1) % 4])
+        k = 1 - math.sqrt(0.5)
+        path.append((p, (c[0] + (p[0] + q[0] - 2 * c[0]) * k, c[1] + (p[1] + q[1] - 2 * c[1]) * k), q))
+    return path
+
+
+def _joined(path):
+    """The lines and arcs of a closed path of points and arcs."""
+    parts = []
+    for i, step in enumerate(path):
+        if len(step) == 3:
+            parts.append(("arc", *step))
+        a, b = step[-1], path[(i + 1) % len(path)][0]
+        if _nm(a) != _nm(b):
+            parts.append(("line", a, b))
+    return parts
+
+
+def _nm(p):
+    return _mm_to_nm(p[0]), _mm_to_nm(p[1])
+
+
+def curve_points(p0, p1, p2, p3, max_err):
+    """Points on a cubic Bezier curve. No chord is more than `max_err` from the curve, unless the curve
+    needs more than 4096 chords."""
+    # The second derivative is at most 6 * bend, so equal steps give an error of 6 * bend / (8 * n**2).
+    bend = max(math.hypot(a[0] - 2 * b[0] + c[0], a[1] - 2 * b[1] + c[1]) for a, b, c in ((p0, p1, p2), (p1, p2, p3)))
+    n = min(max(1, math.ceil(math.sqrt(0.75 * bend / max_err))), 4096)
+    points = [p0]
+    for k in range(1, n):
+        t = k / n
+        s = 1 - t
+        w = (s * s * s, 3 * s * s * t, 3 * s * t * t, t * t * t)
+        points.append(tuple(sum(f * p[i] for f, p in zip(w, (p0, p1, p2, p3))) for i in (0, 1)))
+    points.append(p3)
+    return points
+
+
+def outline_warning(skipped):
+    """The message for the Edge.Cuts shapes that `outline_shape` cannot read, or an empty string."""
+    if not skipped:
+        return ""
+    heads = ", ".join(sorted(set(skipped)))
+    return f"{len(skipped)} shape(s) on Edge.Cuts cannot be read ({heads}). The board edge is not complete."
+
+
 def _parse_pts_nm(pts_node):
     out = []
     if pts_node is None:
@@ -1324,70 +1465,69 @@ def _chain_edge_cuts(closed_rings, open_polylines, tol_nm=_CHAIN_TOL_NM):
 
 
 def _collect_edge_cuts(root):
-    """Extract (outers, holes) in nm from board and footprint Edge.Cuts drawings."""
+    """Extract (outers, holes, heads of unreadable shapes) from board and footprint Edge.Cuts drawings.
+
+    The rings are in nm. A chord is at most GRAPHIC_ARC_NM from its arc or curve. This is less than
+    the 10 um that the router adds to the edge clearance, so copper cannot use the difference.
+    """
     closed = []
     opens = []
+    skipped = []
 
     def take_node(node, fx=0, fy=0, frot=0.0, is_fp=False):
-        layer_n = node.find("layer")
-        if layer_n is None or layer_n.atom(1) != "Edge.Cuts":
+        layer = node.find("layer")
+        shape = outline_shape(plain_node(node)) if layer is not None and layer.atom(1) == "Edge.Cuts" else None
+        if shape is None:
             return
-        tag = node.head
 
-        def tw(x, y):
+        def tw(p):
+            x, y = _nm(p)
             if not is_fp:
-                return (int(round(x)), int(round(y)))
+                return x, y
             rx, ry = kicad_rotate(x, y, frot)
             return (int(round(fx + rx)), int(round(fy + ry)))
 
-        if tag in ("gr_rect", "fp_rect"):
-            s, e = node.find("start"), node.find("end")
-            if s and e:
-                x0, y0 = _mm_to_nm(s.num(1)), _mm_to_nm(s.num(2))
-                x1, y1 = _mm_to_nm(e.num(1)), _mm_to_nm(e.num(2))
-                closed.append([tw(x, y) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1))])
-        elif tag in ("gr_poly", "fp_poly"):
-            pts = [tw(x, y) for x, y in _parse_pts_nm(node.find("pts"))]
-            if len(pts) >= 3:
-                closed.append(pts)
-        elif tag in ("gr_circle", "fp_circle"):
-            c, e = node.find("center"), node.find("end")
-            if c and e:
-                cw = tw(_mm_to_nm(c.num(1)), _mm_to_nm(c.num(2)))
-                ew = tw(_mm_to_nm(e.num(1)), _mm_to_nm(e.num(2)))
-                rad = math.hypot(ew[0] - cw[0], ew[1] - cw[1])
-                poly = _circle_polygon_nm(cw[0], cw[1], rad, OFF_BOARD_ARC_NM, outside=False)
-                if len(poly) >= 3:
-                    closed.append(poly)
-        elif tag in ("gr_line", "fp_line"):
-            s, e = node.find("start"), node.find("end")
-            if s and e:
-                a = tw(_mm_to_nm(s.num(1)), _mm_to_nm(s.num(2)))
-                b = tw(_mm_to_nm(e.num(1)), _mm_to_nm(e.num(2)))
-                if a != b:
-                    opens.append([a, b])
-        elif tag in ("gr_arc", "fp_arc"):
-            s, m, e = node.find("start"), node.find("mid"), node.find("end")
-            if s and m and e:
-                a = tw(_mm_to_nm(s.num(1)), _mm_to_nm(s.num(2)))
-                mid = tw(_mm_to_nm(m.num(1)), _mm_to_nm(m.num(2)))
-                b = tw(_mm_to_nm(e.num(1)), _mm_to_nm(e.num(2)))
-                pts = _arc_points_nm(a, mid, b, GRAPHIC_ARC_NM)
-                if len(pts) >= 2:
-                    opens.append(pts)
+        kind, parts = shape
+        points = []
+        for part, *p in parts:
+            p = [tw(v) for v in p]
+            if part == "circle":
+                (cx, cy), (ex, ey) = p
+                dx, dy = ex - cx, ey - cy
+                rad = math.hypot(dx, dy)
+                points = _circle_polygon_nm(cx, cy, rad, OFF_BOARD_ARC_NM, outside=False)
+                if rad * (1 - math.cos(math.pi / max(len(points), 1))) > GRAPHIC_ARC_NM:
+                    # The limit of 128 chords is too low for this circle, so use two half circles.
+                    left, right = (cx - dx, cy - dy), (ex, ey)
+                    points = (_arc_points_nm(right, (cx - dy, cy + dx), left, GRAPHIC_ARC_NM)
+                              + _arc_points_nm(left, (cx + dy, cy - dx), right, GRAPHIC_ARC_NM)[1:-1])
+                continue
+            step = p
+            if part == "arc":
+                step = _arc_points_nm(*p, GRAPHIC_ARC_NM)
+            elif part == "curve":
+                step = [(int(round(x)), int(round(y))) for x, y in curve_points(*p, GRAPHIC_ARC_NM)]
+            points += step[1:] if points and points[-1] == step[0] else step
+        if kind == "open":
+            if len(points) > 2 or points[0] != points[-1]:  # a line without length has no effect
+                opens.append(points)
+        elif len(points) >= 3:
+            closed.append(points)
+        else:
+            skipped.append(node.head)
 
     for child in root.items[1:]:
         if not child.is_list:
             continue
-        if child.head in ("gr_line", "gr_rect", "gr_arc", "gr_circle", "gr_poly"):
-            take_node(child)
-        elif child.head in ("footprint", "module"):
+        if child.head in ("footprint", "module"):
             fx, fy, frot = _parse_at(child)
             for fc in child.items[1:]:
-                if fc.is_list and fc.head in ("fp_line", "fp_rect", "fp_arc", "fp_circle", "fp_poly"):
+                if fc.is_list:
                     take_node(fc, fx, fy, frot, is_fp=True)
+        else:
+            take_node(child)
 
-    return _chain_edge_cuts(closed, opens)
+    return (*_chain_edge_cuts(closed, opens), skipped)
 
 
 def _footprint_reference(fp_node):
@@ -1888,7 +2028,7 @@ def parse_board(text, board_path=None):
             "filled_polygons": filled,
         })
 
-    outers, holes = _collect_edge_cuts(root)
+    outers, holes, outline_skipped = _collect_edge_cuts(root)
     default_cls, net_to_classes, classes_by_name = _parse_net_classes(pro, sorted(n for n in seen_nets if n))
     min_class_clr_nm = min((int(round(c["clearance_um"] * 1000.0)) for c in classes_by_name.values()), default=0)
     copper_floor_nm = max(min_clearance_nm, min_class_clr_nm)
@@ -1914,6 +2054,7 @@ def parse_board(text, board_path=None):
         "zones": zones,
         "outers": outers,
         "holes": holes,
+        "outline_skipped": outline_skipped,
         "pro": pro,
         "default_class": default_cls,
         "net_to_classes": net_to_classes,
@@ -2332,6 +2473,8 @@ def export_dsn_text(board_text, dsn_name, board_path=None, keep_pours=False, kee
                     hole_clearance_um=0.0):
     """Export a clean-room Specctra `.dsn` string directly from `.kicad_pcb` text."""
     board = parse_board(board_text, board_path=board_path)
+    if board["outline_skipped"]:
+        print(f"warning: outline_shape_skipped: {outline_warning(board['outline_skipped'])}", file=sys.stderr)
     cu_layers = board["copper_layers"]
     if not cu_layers:
         raise ValueError("board has no copper layers")
@@ -3424,6 +3567,7 @@ def inspect_schematic_schema(board_path, max_schema_version=KICAD10_MAX_SCHEMATI
             "sheets": [],
             "mismatched_sheets": [],
             "missing_sheets": [],
+            "outside_sheets": [],
             "detail": "",
         }
 
@@ -3433,6 +3577,7 @@ def inspect_schematic_schema(board_path, max_schema_version=KICAD10_MAX_SCHEMATI
     sheets = []
     mismatched = []
     missing = []
+    outside = []
     observed_max = None
 
     while queue:
@@ -3479,6 +3624,7 @@ def inspect_schematic_schema(board_path, max_schema_version=KICAD10_MAX_SCHEMATI
             except ValueError:
                 common = ""
             if common != root_dir:
+                outside.append(sub)
                 continue
             if os.path.isfile(cand):
                 if cand not in visited:
@@ -3504,6 +3650,7 @@ def inspect_schematic_schema(board_path, max_schema_version=KICAD10_MAX_SCHEMATI
             "sheets": sheets,
             "mismatched_sheets": mismatched,
             "missing_sheets": sorted(missing),
+            "outside_sheets": sorted(set(outside)),
             "detail": detail,
         }
 
@@ -3517,6 +3664,7 @@ def inspect_schematic_schema(board_path, max_schema_version=KICAD10_MAX_SCHEMATI
         "sheets": sheets,
         "mismatched_sheets": [],
         "missing_sheets": sorted(missing),
+        "outside_sheets": sorted(set(outside)),
         "detail": "",
     }
 

@@ -45,6 +45,7 @@ if HERE not in sys.path:
 import bench  # noqa: E402
 import connectivity_score as cs  # noqa: E402
 import corpus  # noqa: E402
+import kicad_noswig as ns  # noqa: E402
 import kicad_roundtrip as rt  # noqa: E402
 
 SCHEMA_VERSION = 1
@@ -187,25 +188,31 @@ def _outline_points_from_graphic(node, fx=0.0, fy=0.0, frot=0.0):
     """Extract board-frame sample points from an Edge.Cuts graphic primitive."""
     pts = []
     tag = node[0]
-    if tag in ("gr_line", "fp_line", "gr_rect", "fp_rect"):
+    # These shapes can go outside the box of their corners. A chord is at most 5 um from the curve.
+    parts = (ns.outline_shape(node) or ("", []))[1]
+    curved = any(part[0] in ("arc", "curve") for part in parts)
+    if curved and (tag.endswith(("_poly", "_curve")) or tag == "fp_rect" and frot % 90):
+        for part, *p in parts:
+            if part == "curve":
+                p = ns.curve_points(*p, 0.005)
+            elif part == "arc":
+                p = [(x / 1e6, y / 1e6) for x, y in ns._arc_points_nm(*((x * 1e6, y * 1e6) for x, y in p), 5000)]
+            pts.extend(_transform_point(fx, fy, frot, x, y) for x, y in p)
+    elif tag in ("gr_line", "fp_line", "gr_rect", "fp_rect"):
         for key in ("start", "end"):
             sub = _sexpr_first(node, key)
             if sub and len(sub) >= 3:
                 pts.append(_transform_point(fx, fy, frot, _float(sub[1]), _float(sub[2])))
+    elif parts and parts[0][0] == "circle":
+        (cx, cy), (ex, ey) = parts[0][1:]
+        r = math.hypot(ex - cx, ey - cy)
+        for dx, dy in ((-r, 0.0), (r, 0.0), (0.0, -r), (0.0, r)):
+            pts.append(_transform_point(fx, fy, frot, cx + dx, cy + dy))
     elif tag in ("gr_arc", "fp_arc"):
         for key in ("start", "mid", "end"):
             sub = _sexpr_first(node, key)
             if sub and len(sub) >= 3:
                 pts.append(_transform_point(fx, fy, frot, _float(sub[1]), _float(sub[2])))
-    elif tag in ("gr_circle", "fp_circle"):
-        center = _sexpr_first(node, "center")
-        end = _sexpr_first(node, "end")
-        if center and end and len(center) >= 3 and len(end) >= 3:
-            cx, cy = _float(center[1]), _float(center[2])
-            ex, ey = _float(end[1]), _float(end[2])
-            r = math.hypot(ex - cx, ey - cy)
-            for dx, dy in ((-r, 0.0), (r, 0.0), (0.0, -r), (0.0, r)):
-                pts.append(_transform_point(fx, fy, frot, cx + dx, cy + dy))
     elif tag in ("gr_poly", "fp_poly"):
         pts_node = _sexpr_first(node, "pts")
         if pts_node:
@@ -297,10 +304,13 @@ def extract_board_geometry(pcb_text, *, sha256=None, board_name=""):
     copper_layers = len(copper_layer_names)
 
     outline_pts = []
-    for tag in ("gr_line", "gr_rect", "gr_arc", "gr_circle", "gr_poly"):
+    outline_skipped = []
+    for tag in ("gr_line", "gr_rect", "gr_arc", "gr_circle", "gr_poly", "gr_curve"):
         for node in _sexpr_children(root, tag):
             if _layer_of(node) == "Edge.Cuts":
-                outline_pts.extend(_outline_points_from_graphic(node))
+                pts = _outline_points_from_graphic(node)
+                outline_pts.extend(pts)
+                outline_skipped += [] if pts else [tag]
 
     pad_coords = []
     net_pad_counts = Counter()
@@ -312,10 +322,12 @@ def extract_board_geometry(pcb_text, *, sha256=None, board_name=""):
     footprints = _sexpr_children(root, "footprint") + _sexpr_children(root, "module")
     for fp in footprints:
         fx, fy, frot = _parse_at(fp)
-        for tag in ("fp_line", "fp_rect", "fp_arc", "fp_circle", "fp_poly"):
+        for tag in ("fp_line", "fp_rect", "fp_arc", "fp_circle", "fp_poly", "fp_curve"):
             for node in _sexpr_children(fp, tag):
                 if _layer_of(node) == "Edge.Cuts":
-                    outline_pts.extend(_outline_points_from_graphic(node, fx, fy, frot))
+                    pts = _outline_points_from_graphic(node, fx, fy, frot)
+                    outline_pts.extend(pts)
+                    outline_skipped += [] if pts else [tag]
 
         fp_pads = []
         for pad in _sexpr_children(fp, "pad"):
@@ -340,6 +352,8 @@ def extract_board_geometry(pcb_text, *, sha256=None, board_name=""):
         if fp_bga:
             has_bga_like = True
 
+    if outline_skipped:
+        print(f"warning: outline_shape_skipped: {ns.outline_warning(outline_skipped)}", file=sys.stderr)
     bbox_pts = outline_pts or pad_coords
     if bbox_pts:
         xs = [p[0] for p in bbox_pts]

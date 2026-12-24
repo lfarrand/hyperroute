@@ -136,6 +136,7 @@ struct BoardGeometrySnapshot {
     std::vector<OutlineContourGeom> outlines;
     std::vector<std::string> layers;
     std::vector<BoardGeometryObject> objects;
+    std::vector<std::string> notes;  // for example, a board edge that is not complete
 
     const BoardGeometryObject* find_object(std::string_view object_id) const;
 };

@@ -67,11 +67,13 @@ add_library(kr_core STATIC
   src/semantic_silkscreen.cpp
   src/antipad_sliver_audit.cpp
   src/tool_access_audit.cpp
+  src/open_pin_audit.cpp
   src/assembly_variant.cpp
   src/pick_and_place_audit.cpp
   src/assembly_placement_audit.cpp
   src/commutation_loop.cpp
   src/board_audit.cpp
+  src/outline_shapes.cpp
   src/fab_profile_audit.cpp
   src/fab_board_limits.cpp
   src/finding_witness.cpp
@@ -83,6 +85,7 @@ add_library(kr_core STATIC
   src/conflict_sat.cpp
   src/unrouted_explain.cpp
   src/region_infer.cpp
+  src/decoupling_placement.cpp
   src/floorplan_svg.cpp
   src/thermal_placement.cpp
   src/place_route_loop.cpp

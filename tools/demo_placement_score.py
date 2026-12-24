@@ -22,6 +22,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import statistics
 import sys
 import tempfile
 
@@ -690,6 +691,7 @@ def compute_digital_decoupling_distance_mm(pcb_text, label_entry=None):
         return {
             "cap_count": 0,
             "mean_distance_mm": None,
+            "median_distance_mm": None,
             "max_distance_mm": None,
             "caps": [],
         }
@@ -697,9 +699,15 @@ def compute_digital_decoupling_distance_mm(pcb_text, label_entry=None):
     return {
         "cap_count": len(entries),
         "mean_distance_mm": round(sum(dists) / len(dists), 4),
+        "median_distance_mm": round(statistics.median(dists), 4),
         "max_distance_mm": round(max(dists), 4),
         "caps": entries,
     }
+
+
+def compute_all_ic_decoupling_distance_mm(pcb_text, label_entry=None):
+    """Measure the same distance to the power pins of all ICs, not only of the labelled digital ICs."""
+    return compute_digital_decoupling_distance_mm(pcb_text, {"nets": (label_entry or {}).get("nets", {})})
 
 
 # ---------------------------------------------------------------------------
@@ -755,6 +763,7 @@ def run_hyperroute_place_only(
     seed=1,
     source_board_path=None,
     floorplan_dict=None,
+    place_decoupling=None,
     timeout=180,
 ):
     """Run `hyperroute --place missing|all --place-only` with hidden window and return result."""
@@ -778,6 +787,8 @@ def run_hyperroute_place_only(
             "--pcb-out", out_pcb,
             "--place-report", rep_json,
         ]
+        if place_decoupling is not None:
+            cmd += ["--place-decoupling", str(place_decoupling)]
         if floorplan_dict is not None:
             fp_path = os.path.join(tmp, "floorplan.json")
             with open(fp_path, "w", encoding="utf-8", newline="\n") as f:
@@ -1037,6 +1048,7 @@ def place_and_check_candidate(
     seed,
     label_entry,
     floorplan_dict=None,
+    place_decoupling=None,
     place_timeout=300,
 ):
     """Run placement, hard-constraint checks, and Item 47 geometric metrics (no routing)."""
@@ -1048,6 +1060,7 @@ def place_and_check_candidate(
         seed=seed,
         source_board_path=source_board_path,
         floorplan_dict=floorplan_dict,
+        place_decoupling=place_decoupling,
         timeout=place_timeout,
     )
     placed_text = place_res["placed_pcb_text"]
@@ -1118,7 +1131,10 @@ def place_and_check_candidate(
         },
         "power_loop": power_loop,
         "decoupling": decoupling,
+        "decoupling_all_ics": compute_all_ic_decoupling_distance_mm(placed_text, label_entry),
     }
+    if "decoupling" in prep_rep:
+        cand["decoupling_rule"] = prep_rep["decoupling"]
     return cand, placed_text
 
 
@@ -1189,6 +1205,8 @@ def run_all_demos(
     place_timeout=600,
     route_timeout=420,
     place_workers=1,
+    route_workers=1,
+    place_decoupling=None,
     boards_filter=None,
 ):
     """Run all Plan Item 178 placement trials across the eight KiCad demos."""
@@ -1268,6 +1286,7 @@ def run_all_demos(
             weights=wmode,
             seed=sd,
             label_entry=label_entry,
+            place_decoupling=place_decoupling,
             place_timeout=place_timeout,
         )
         print(
@@ -1290,17 +1309,30 @@ def run_all_demos(
                 fut.result()
 
     # Phase 2 (under serial route.lock): route controls and placed candidates under identical rules.
-    with serial_route_lock(route_lock):
-        for bp, stem, src_text, native_off, control_loop, control_dec, control_ov, staged_trials in staged_boards:
-            print(f"[item178][route] board={stem}: routing designer control...", flush=True)
-            control_route = route_candidate_identical_rules(
-                src_text,
-                board_name=f"{stem}_control",
+    with serial_route_lock(route_lock), ThreadPoolExecutor(max_workers=max(1, int(route_workers))) as pool:
+        def _start_route(text, name, bp):
+            return pool.submit(
+                route_candidate_identical_rules,
+                text,
+                board_name=name,
                 source_board_path=bp,
                 router=router,
                 router_args=router_args,
                 route_timeout=route_timeout,
             )
+
+        # One worker routes the boards in this order, one at a time.
+        routes = {}
+        for bp, stem, src_text, *_, staged_trials in staged_boards:
+            routes[f"{stem}_control"] = _start_route(src_text, f"{stem}_control", bp)
+            for _trial_key, _prep_meta, placed_cands in staged_trials:
+                for _key_name, cand, placed_text in placed_cands:
+                    name = f"{stem}_{cand['candidate_id']}"
+                    routes[name] = _start_route(placed_text, name, bp)
+
+        for bp, stem, src_text, native_off, control_loop, control_dec, control_ov, staged_trials in staged_boards:
+            print(f"[item178][route] board={stem}: routing designer control...", flush=True)
+            control_route = routes[f"{stem}_control"].result()
             print(
                 f"[item178][route] board={stem} control: routed={control_route['routed']}/{control_route['connections']}"
                 f" off={control_route['off_board_connections']} len={control_route['track_mm']:.1f}mm"
@@ -1316,6 +1348,7 @@ def run_all_demos(
                     "route": control_route,
                     "power_loop": control_loop,
                     "decoupling": control_dec,
+                    "decoupling_all_ics": compute_all_ic_decoupling_distance_mm(src_text, labels_by_stem.get(stem)),
                     "courtyard_overlaps": control_ov,
                 },
                 "trials": {},
@@ -1323,15 +1356,8 @@ def run_all_demos(
             for trial_key, prep_meta, placed_cands in staged_trials:
                 candidates = {}
                 seed_list = []
-                for key_name, cand, placed_text in placed_cands:
-                    cand["route"] = route_candidate_identical_rules(
-                        placed_text,
-                        board_name=f"{stem}_{cand['candidate_id']}",
-                        source_board_path=bp,
-                        router=router,
-                        router_args=router_args,
-                        route_timeout=route_timeout,
-                    )
+                for key_name, cand, _placed_text in placed_cands:
+                    cand["route"] = routes[f"{stem}_{cand['candidate_id']}"].result()
                     candidates[key_name] = cand
                     if key_name.startswith("inferred_s"):
                         seed_list.append(cand)
@@ -1622,6 +1648,11 @@ def main(argv=None):
     parser.add_argument("--place-timeout", type=int, default=600, help="Per-candidate placement timeout in seconds.")
     parser.add_argument("--route-timeout", type=int, default=420, help="Per-board route timeout in seconds.")
     parser.add_argument("--place-workers", type=int, default=1, help="Parallel workers for Phase 1 placement only.")
+    parser.add_argument("--route-workers", type=int, default=1,
+                        help="Boards that Phase 2 routes at the same time. Use this for counts only, not for times.")
+    parser.add_argument("--router-args", default="", help="Router options for Phase 2, for example '--threads 1'.")
+    parser.add_argument("--place-decoupling", choices=("on", "off"), default=None,
+                        help="Decoupling placement rule (item 328). Default: use the router default.")
     parser.add_argument("--boards", default=None, help="Optional comma-separated board stem filter.")
     args = parser.parse_args(argv)
 
@@ -1636,6 +1667,9 @@ def main(argv=None):
         place_timeout=args.place_timeout,
         route_timeout=args.route_timeout,
         place_workers=args.place_workers,
+        route_workers=args.route_workers,
+        router_args=args.router_args.split(),
+        place_decoupling=args.place_decoupling,
         boards_filter=boards_filter,
     )
     out_dir = Path(args.out_dir)

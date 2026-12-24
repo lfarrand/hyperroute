@@ -6,7 +6,8 @@
 `tools/kicad_roundtrip.py run` leaves its files in one folder. This tool reads them, runs the
 read-only board audit, and joins the results for a person who must approve the board. The record
 has the file hashes, the versions, the options, the rules, the result for each net, the DRC
-difference against the input, and the findings of each audit.
+difference against the input, and the findings of each audit. If the board had a schematic next to it,
+the tool also runs the electrical rules check (ERC) of KiCad (plan item 379).
 
 The same input files give the same bytes. The record has no date, no duration and no local path.
 The reviewer's fields are always empty: only a person completes them. The tool does not replace a
@@ -23,9 +24,11 @@ each field. It needs no `pcbnew`.
 """
 import argparse
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 import json
 import math
 import os
+import re
 import sys
 import tempfile
 
@@ -33,6 +36,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 if HERE not in sys.path:
     sys.path.insert(0, HERE)
 
+import kicad_noswig as noswig  # noqa: E402
 import kicad_roundtrip as kr  # noqa: E402
 import visual_report as vr  # noqa: E402
 
@@ -60,6 +64,7 @@ AUDITS = {
     "fab_profile": ("Fabrication profile", ("hard_limit_findings", "surcharge_findings", "via_protection_findings")),
     "hygiene": ("Copper hygiene", ("findings",)),
     "inside_corners": ("Inside corners of the outline", ("findings",)),
+    "open_pins": ("Pins without a connection", ("findings",)),
     "pick_and_place": ("Pick-and-place coordinates", ("findings",)),
     "semantic_silkscreen": ("Pin-1 and polarity marks", ("findings",)),
     "signal_integrity": ("Signal integrity",
@@ -77,6 +82,11 @@ FINISHED = {"clean", "complete", "fail", "failed", "ok", "pass", "passed"}
 # its drc_engine.cpp). A list of this length can be incomplete.
 DRC_LIMIT = 199
 DRC_LIMITS = {"clearance": 499, "unconnected_items": 499}
+# The ERC messages about a pin without a connection or without a driver. The other messages of the ERC
+# (most are about libraries) give a count only.
+ERC_PIN_TYPES = ("pin_not_connected", "pin_not_driven")
+MAX_KICAD_PROCESSES = 4
+ERC_PIN = re.compile(r"^Symbol (\S+) (?:Hidden pin|Pin) (\S+) \[")
 
 NOT_SHOWN = (
     "Impedance: the audit uses formulas and the stackup in the board file. It is not a field solution "
@@ -230,6 +240,86 @@ def drc_difference(before, after):
     }
 
 
+# ---- Pins without a connection ----
+
+def run_erc(board_path):
+    """The ERC of the schematic next to `board_path`. KiCad gives no error for a sheet that it cannot
+    find or cannot load below the first sheet. So this function examines the list of the sheets, and
+    then runs the ERC on each sheet file alone, where KiCad gives an exit code."""
+    erc = {"status": "not run", "reason": "", "kicad": None, "sheets": [], "messages": None, "types": {},
+           "checks_off": [], "errors": []}
+    info = noswig.inspect_schematic_schema(board_path)
+    lost = info["missing_sheets"] + info["outside_sheets"]
+    if not info["present"]:
+        erc["reason"] = "the run has no schematic, because none was next to the board or it was not readable"
+    elif info["refusal_code"]:
+        erc["reason"] = info["detail"]
+    elif lost:
+        erc["reason"] = "the run does not have these sheets: " + ", ".join(sorted(lost))
+    if erc["reason"]:
+        return erc
+    folder = os.path.dirname(board_path)
+    names = [s["file"] for s in info["sheets"]]  # The first one is the root. Its report has all sheets.
+    erc["sheets"] = [{"name": name, "sha256": kr.file_sha256(os.path.join(folder, name))} for name in sorted(names)]
+    with tempfile.TemporaryDirectory(prefix="hr_erc_") as tmp:
+        reports = [os.path.join(tmp, f"{i}.json") for i in range(len(names))]
+
+        def check(name, out):
+            # --severity-all also gives the messages that the designer excluded.
+            return kr.run_hidden(["kicad-cli", "sch", "erc", "--format", "json", "--units", "mm", "--severity-error",
+                                  "--severity-warning", "--output", out, os.path.join(folder, name)],
+                                 capture_output=True, text=True)
+
+        try:
+            with ThreadPoolExecutor(MAX_KICAD_PROCESSES) as pool:
+                done = list(pool.map(check, names, reports))
+        except OSError as exc:
+            erc["reason"] = f"cannot run kicad-cli: {exc.strerror}"
+            return erc
+        refused = [f"{name} (exit {proc.returncode}): " + vr._sanitize_text((proc.stderr or "").strip()[-300:])
+                   for name, out, proc in zip(names, reports, done) if proc.returncode != 0 or not os.path.isfile(out)]
+        if refused:
+            erc["reason"] = "kicad-cli failed for " + "; ".join(sorted(refused))
+            return erc
+        data = _read_json(reports[0], "ERC report")
+    messages = [(str(sheet.get("path", "")), v) for sheet in data["sheets"] for v in sheet["violations"]
+                if not v.get("excluded")]
+    for sheet, v in messages:
+        for item in v.get("items", []) if v["type"] in ERC_PIN_TYPES else []:
+            text = str(item.get("description", ""))
+            found = ERC_PIN.match(text)
+            erc["errors"].append({"reference": found[1] if found else "", "pin": found[2] if found else "",
+                                  "type": v["type"], "severity": str(v.get("severity", "")),
+                                  "description": f"{v.get('description', '')}: {text}", "sheet": sheet})
+    erc.update(status="complete", kicad=data.get("kicad_version"), messages=len(messages),
+               types=dict(sorted(Counter(v["type"] for _, v in messages).items())),
+               checks_off=sorted(c["key"] for c in data.get("ignored_checks", []) if c.get("key") in ERC_PIN_TYPES))
+    erc["errors"].sort(key=_order)
+    return erc
+
+
+def open_pin_rows(audit, errors):
+    """One row for each pin that the board audit or the ERC names. The part and the pin number join them."""
+    section = audit.get("open_pins") or {}
+    rows = []
+
+    def add(reference, pin, **values):
+        rows.append(dict({"reference": reference, "pin": pin, "pin_name": None, "pin_type": None, "board": None,
+                          "x_mm": None, "y_mm": None, "erc": []}, **values))
+        return rows[-1:]
+
+    for f in (section.get("findings") or []) + (section.get("notes") or []):
+        add(f["reference"], f["pad_name"], pin_name=f["pin_function"], pin_type=f["pin_type"], board=f["code"],
+            x_mm=f["position_mm"][0], y_mm=f["position_mm"][1])
+    for e in errors:
+        # Two parts can share a reference. The ERC does not say which part it means, so each row gets the error.
+        same = [r for r in rows if (r["reference"], r["pin"]) == (e["reference"], e["pin"])]
+        for row in same or add(e["reference"], e["pin"]):
+            row["erc"].append({k: e[k] for k in ("type", "severity", "description", "sheet")})
+    rank = {"pin.open_input": 0, None: 1}
+    return sorted(rows, key=lambda r: (rank.get(r["board"], 2), r["reference"], r["pin"], _order(r)))
+
+
 # ---- Nets ----
 
 def net_rows(board, after, route, kicad_checks_opens):
@@ -327,7 +417,7 @@ def audit_rows(audit):
     return rows
 
 
-def not_shown(audit, drc, kicad_checks_opens):
+def not_shown(audit, drc, kicad_checks_opens, erc):
     """What a reader must not conclude from the record: the fixed limits, then those of this board."""
     rows = list(NOT_SHOWN)
     if drc["severities"] == ["error"]:
@@ -339,6 +429,9 @@ def not_shown(audit, drc, kicad_checks_opens):
         rows.append("The nets that KiCad finds open: the project does not report them as errors.")
     rows += [f"Audit check that did not run: {name}." for name in sorted((audit.get("verdict") or {}).get(
         "checks_not_run", []))]
+    if erc["status"] != "complete":
+        rows.append(f"The electrical rules check (ERC) of the schematic did not run: {erc['reason']}.")
+    rows += [f"KiCad check that is off in the schematic: {name}." for name in erc["checks_off"]]
     obligations = (audit.get("finding_witnesses") or {}).get("electrical_intent_obligations", [])
     rows += sorted({o["message"] for o in obligations if o.get("status") == "unassessed"})
     return rows
@@ -385,6 +478,8 @@ def build_record(run_path, *, router=None, audit_path=None):
 
     rules, kicad_checks_opens = rules_section(stem, run, audit)
     drc = drc_difference(before, after)
+    erc = run_erc(kr.schematic_copy(folder, name))
+    errors = erc.pop("errors")
     nets = net_rows(board, after, route, kicad_checks_opens)
     verdict = audit.get("verdict") or {}
     score = run["score"]
@@ -411,6 +506,7 @@ def build_record(run_path, *, router=None, audit_path=None):
         },
         "nets": nets,
         "drc": drc,
+        "open_pins": {"erc": erc, "pins": open_pin_rows(audit, errors)},
         "stackup": {"copper_layers": list(board.copper_layers),
                     "impedance_inputs": [{"layer": s.get("layer"), "topology": s.get("topology"),
                                           "ready": s.get("stackup_ready"), "missing": s.get("missing_fields", []),
@@ -419,7 +515,7 @@ def build_record(run_path, *, router=None, audit_path=None):
         "audit": {"source": "file" if audit_path else "router of this run",
                   "verdict": verdict.get("verdict"), "reasons": verdict.get("reasons", []),
                   "unverified_pad_shapes": audit.get("unverified_pad_shapes"), "sections": audit_rows(audit)},
-        "not_shown": not_shown(audit, drc, kicad_checks_opens),
+        "not_shown": not_shown(audit, drc, kicad_checks_opens, erc),
         "reviewer": {"name": "", "date": "", "decision": "", "comments": ""},
     }
 
@@ -476,6 +572,17 @@ def _violation_rows(rows):
     return [(v["type"], v["description"],
              "; ".join(f"{i['description']} at ({_text(i['x_mm'])}, {_text(i['y_mm'])}) mm" for i in v["items"]))
             for v in rows]
+
+
+def _open_pins_html(record):
+    erc = record["open_pins"]["erc"]
+    text = (f"The ERC of the schematic gives {erc['messages']} messages. The table has those about an open pin."
+            if erc["status"] == "complete" else f"The ERC of the schematic did not run: {erc['reason']}.")
+    return (f"<h2>Pins without a connection</h2><p>{vr._esc(text)}</p>"
+            + _capped(("Part", "Pin", "Name", "Type", "Board audit", "ERC of the schematic", "X (mm)", "Y (mm)"),
+                      [(r["reference"], r["pin"], r["pin_name"], r["pin_type"], r["board"],
+                        "; ".join(f"{e['severity']}: {e['description']} (sheet {e['sheet']})" for e in r["erc"]) or None,
+                        r["x_mm"], r["y_mm"]) for r in record["open_pins"]["pins"]]))
 
 
 def _audit_html(section):
@@ -564,6 +671,7 @@ def record_html(record):
         f"Removed: {len(drc['removed'])}. Unchanged: {drc['unchanged']}.</p>",
         "<h3>New</h3>", _capped(("Type", "Description", "Items"), _violation_rows(drc["new"])),
         "<h3>Removed</h3>", _capped(("Type", "Description", "Items"), _violation_rows(drc["removed"])),
+        _open_pins_html(record),
         "<h2>Stackup</h2>", f"<p>Copper layers: {vr._esc(', '.join(record['stackup']['copper_layers']))}.</p>",
         _table(("Layer", "Topology", "Data ready", "Missing data", "Reason"),
                [(s["layer"], s["topology"], s["ready"], s["missing"], s["refusal"])

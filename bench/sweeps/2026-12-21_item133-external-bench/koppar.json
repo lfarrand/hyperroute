@@ -1,0 +1,945 @@
+{
+  "suite": "koppar",
+  "expected": 8,
+  "cap_seconds": 1200,
+  "cap_source": "upstream harness",
+  "sources": {
+    "Koppar-AI/autorouter-bench": "ac4b16dadfe6750e19af892acbb10242c1d2c8e9"
+  },
+  "checkers": {
+    "kicad-cli": "10.0.9",
+    "pcbnew": "10.0.9-10.0.9~ubuntu24.04.1"
+  },
+  "rules": "suite project and custom rules",
+  "attempts_per_board": 1,
+  "router_sha256": "991ab44f3a51a239066125e80935a7a96c445dea3416dd5d83aa6a0b81975349",
+  "adapter_sha256": "e6578a86f7b7226191428f9bc5dc7729bb15cd3554e252137a67e8a01cb4f9eb",
+  "replay_argv": [
+    "python3",
+    "tools/external_bench.py",
+    "koppar",
+    "--scratch",
+    "SCRATCH",
+    "--router",
+    "HYPERROUTE",
+    "--kicad-python",
+    "KICAD_PYTHON"
+  ],
+  "router_args": [
+    "--threads",
+    "16",
+    "--explain-unrouted"
+  ],
+  "pages": "ordinary",
+  "host": "PC in use (functional/DRC score record, zero wall-clock speed claims)",
+  "router_commit": "ad4943b67a350b010247bcc6f5a18c2979c7de3d",
+  "status": "complete",
+  "rows": [
+    {
+      "id": "pic-programmer",
+      "source": "https://gitlab.com/kicad/code/kicad/-/tree/10.0.4/demos/pic_programmer",
+      "licence": "GPL-3.0-or-later (KiCad demos)",
+      "artifact_dir": "0",
+      "input_sha256": {
+        "board.kicad_pcb": "1ca70b620506818eb0227e2863bbd573d1fec1672072dc43d0dbe8475e69c8fb",
+        "board.kicad_pro": "2df225fec07987c7665c41c46f6c2f391575e68b1ca90299a049adaf8719cea9"
+      },
+      "board_sha256": "1ca70b620506818eb0227e2863bbd573d1fec1672072dc43d0dbe8475e69c8fb",
+      "rules_sha256": "2585a01fbd9120b5b26ffb817901147b6513d08e6acf09b71c4b0c8e7d87c39b",
+      "content_sha256": "e68d805190e9e03d31994861007f5843cb1297fdd599612006f29ad8f1cb51ce",
+      "timed_out": false,
+      "router_exit": 0,
+      "stripped_sha256": "18837ea444499e6bf3c62a7b58126d2b72e6bc3a4dcc9dd6671b5f873109a9af",
+      "suite_score": {
+        "connections": 125,
+        "open": 0,
+        "errors": 2,
+        "completion_pct": 100.0,
+        "added_by_type": {
+          "clearance": 2
+        },
+        "net_new": 2,
+        "pass": false
+      },
+      "hyperroute": {
+        "connections": 125,
+        "routed": 125,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "new_violations": [
+          "clearance|3acb5a29-7227-4ce2-8aa0-d92094ccdfdc|a1e5507a-0b51-5fd2-b713-3220f5679963",
+          "clearance|3acb5a29-7227-4ce2-8aa0-d92094ccdfdc|d8ae91be-2931-5bb3-bf2f-9e288c2bbfd4"
+        ],
+        "pass": false
+      },
+      "dev_overlap": [
+        {
+          "board": "pic_programmer",
+          "suite": "demo",
+          "matched_by": [
+            "board_name",
+            "sha256"
+          ]
+        }
+      ],
+      "pad_audit": {
+        "ses_sha256": "0f2a8b6b1a60c5db8a34b7a38ae60424d935acaee6c0ebb950d90ce6887d2006",
+        "workers": 16,
+        "expansions": 5611440,
+        "router_open": 0,
+        "kicad_all_open": 0,
+        "kicad_on_board_open": 0,
+        "gap_counts": {},
+        "gap_groups": {
+          "stripped_pour": 0,
+          "pad_access": 0,
+          "congestion": 0,
+          "cap_timeout": 0,
+          "other": 0
+        },
+        "access_counts": {},
+        "evidence": [],
+        "unmatched": []
+      },
+      "drc_by_type": {
+        "reference": {
+          "starved_thermal": 4
+        },
+        "stripped": {},
+        "routed": {
+          "clearance": 2
+        }
+      }
+    },
+    {
+      "id": "rp2040-minimal",
+      "source": "https://www.raspberrypi.com/documentation/microcontrollers/silicon.html#minimal-design-example",
+      "licence": "Raspberry Pi design files (revision 3 of the same design is MIT)",
+      "artifact_dir": "1",
+      "input_sha256": {
+        "board.kicad_pcb": "1885f896b26a4ba3ee52273452d3a86b3f88d6e27a722021e45a418b391ef8de",
+        "board.kicad_pro": "a1051d198bf2bfa223c726a3eae40bff0a96bee38197dbec7d8fd34ab2fb2fe3"
+      },
+      "board_sha256": "1885f896b26a4ba3ee52273452d3a86b3f88d6e27a722021e45a418b391ef8de",
+      "rules_sha256": "ea77a4e41d6e30acb586e3675f645d894c4db5d35fd663a97698ad104e09a4ac",
+      "content_sha256": "66956098d9820f437307bb90912df938f3303e112dbd4f00aaabd55c7bd6ea39",
+      "timed_out": false,
+      "router_exit": 0,
+      "stripped_sha256": "2ea95f870b7042a94a440aa45744af6717c3a7f55f1e17468627dd83732a176f",
+      "suite_score": {
+        "connections": 150,
+        "open": 0,
+        "errors": 0,
+        "completion_pct": 100.0,
+        "added_by_type": {},
+        "net_new": 0,
+        "pass": true
+      },
+      "hyperroute": {
+        "connections": 150,
+        "routed": 150,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "new_violations": [],
+        "pass": true
+      },
+      "pad_audit": {
+        "ses_sha256": "5f44d766cee0abd8054308680c5cbf1724be63ceef2b938d71b6267518e413e1",
+        "workers": 16,
+        "expansions": 2930299,
+        "router_open": 0,
+        "kicad_all_open": 0,
+        "kicad_on_board_open": 0,
+        "gap_counts": {},
+        "gap_groups": {
+          "stripped_pour": 0,
+          "pad_access": 0,
+          "congestion": 0,
+          "cap_timeout": 0,
+          "other": 0
+        },
+        "access_counts": {},
+        "evidence": [],
+        "unmatched": []
+      },
+      "drc_by_type": {
+        "reference": {
+          "zones_intersect": 1
+        },
+        "stripped": {},
+        "routed": {}
+      }
+    },
+    {
+      "id": "pico-vga",
+      "source": "https://datasheets.raspberrypi.com/rp2040/hardware-design-with-rp2040.pdf",
+      "licence": "Raspberry Pi design files (revision 3 of the same design is MIT)",
+      "artifact_dir": "2",
+      "input_sha256": {
+        "board.kicad_pcb": "28b4306a4a148768e6feb4da734529ce72a6cbe85a860773b4ed5a63063835cd",
+        "board.kicad_pro": "ac90085f7446f5acb1620918e0377bf985794f1797aa2ef989233bf596fadc2f"
+      },
+      "board_sha256": "28b4306a4a148768e6feb4da734529ce72a6cbe85a860773b4ed5a63063835cd",
+      "rules_sha256": "dd84f585549ebae1c2ea5f1d999ad440dffce3756965c1920a4f40a2ecee3d12",
+      "content_sha256": "1b766f7258230dd80b648f7892ff2120dad011c2544f5b97d054ad43d218cf0c",
+      "timed_out": false,
+      "router_exit": 0,
+      "stripped_sha256": "386a9b8742fe143d78e62a236bc523c144486fd6b7e59f0accc1739170eec6e5",
+      "suite_score": {
+        "connections": 180,
+        "open": 0,
+        "errors": 6,
+        "completion_pct": 100.0,
+        "added_by_type": {
+          "hole_clearance": 3
+        },
+        "net_new": 3,
+        "pass": false
+      },
+      "hyperroute": {
+        "connections": 180,
+        "routed": 180,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "new_violations": [
+          "hole_clearance|34926964-ea93-4300-9f44-5a0087a361d5|46f31681-284b-5617-91b9-71f831e0ad35",
+          "hole_clearance|110c8d92-8f9d-41fc-b3fb-9c55933c88ef|3190679b-bf4f-5d9a-be9c-3524493f2574",
+          "hole_clearance|02c6a335-7f8c-51be-ac88-c7ab80a18799|d4b28553-2830-4596-b083-de684e502f67"
+        ],
+        "pass": false
+      },
+      "pad_audit": {
+        "ses_sha256": "1a24842fcdfea3b105d6eac7876cca9f1633af4670ac8287b7e863e68889dabc",
+        "workers": 16,
+        "expansions": 13483419,
+        "router_open": 0,
+        "kicad_all_open": 0,
+        "kicad_on_board_open": 0,
+        "gap_counts": {},
+        "gap_groups": {
+          "stripped_pour": 0,
+          "pad_access": 0,
+          "congestion": 0,
+          "cap_timeout": 0,
+          "other": 0
+        },
+        "access_counts": {},
+        "evidence": [],
+        "unmatched": []
+      },
+      "drc_by_type": {
+        "reference": {
+          "starved_thermal": 13,
+          "invalid_outline": 1,
+          "copper_edge_clearance": 2
+        },
+        "stripped": {
+          "invalid_outline": 1,
+          "copper_edge_clearance": 2
+        },
+        "routed": {
+          "invalid_outline": 1,
+          "copper_edge_clearance": 2,
+          "hole_clearance": 3
+        }
+      }
+    },
+    {
+      "id": "cm5io",
+      "source": "https://pip.raspberrypi.com/categories/1098-design-files",
+      "licence": "Raspberry Pi design files, see the Product Information Portal terms",
+      "artifact_dir": "3",
+      "input_sha256": {
+        "board.kicad_pcb": "52915499ce1a599f5336551e58ec76b0a71dc1c60d845267950dc8cfa190d4af",
+        "board.kicad_pro": "2ac1535ddd688ae2bbfd57f9c0847daae00d2a09d1f4e39ee8c23cb437d37a61"
+      },
+      "board_sha256": "52915499ce1a599f5336551e58ec76b0a71dc1c60d845267950dc8cfa190d4af",
+      "rules_sha256": "16d35e873e5018a43f5f22b847500bf7c50aa9d7c05397b98fb4fda982d56b0f",
+      "content_sha256": "75eab04dc7cfc3e89e84fe23d846d791e8817c95b09d0e7214d80104f4613637",
+      "timed_out": false,
+      "router_exit": 2,
+      "stripped_sha256": "3a117472cf89e53a30bea65c8a160fcca4ccc5fb25c2f8eb93bb2dfa2b847088",
+      "suite_score": {
+        "connections": 431,
+        "open": 5,
+        "errors": 19,
+        "completion_pct": 98.84,
+        "added_by_type": {
+          "hole_clearance": 19
+        },
+        "net_new": 19,
+        "pass": false
+      },
+      "hyperroute": {
+        "connections": 431,
+        "routed": 426,
+        "unconnected": 5,
+        "percent": 98.84,
+        "off_board": 0,
+        "new_violations": [
+          "hole_clearance|359cdc0c-3a05-58ef-a9b4-3cd209775e49|71ecf46d-04f1-4de7-9c19-52fb36fd1de7",
+          "hole_clearance|71ecf46d-04f1-4de7-9c19-52fb36fd1de7|dac89b4d-96b8-5130-b485-d43570d0ea69",
+          "hole_clearance|2cf938ee-ace9-591a-831a-ee168ef8dd43|71ecf46d-04f1-4de7-9c19-52fb36fd1de7",
+          "hole_clearance|665333dc-9837-518b-b731-e0ea8cfb9488|8c0a33ab-158e-4a43-aba6-6479875d4cc5",
+          "hole_clearance|7d64a98e-4125-5323-b455-ef3f04b73b81|8c0a33ab-158e-4a43-aba6-6479875d4cc5",
+          "hole_clearance|6e116a1c-69f4-5680-8f27-57e099a755cb|8c0a33ab-158e-4a43-aba6-6479875d4cc5",
+          "hole_clearance|4c692145-f342-519e-92b1-28838315d094|8c0a33ab-158e-4a43-aba6-6479875d4cc5",
+          "hole_clearance|8c0a33ab-158e-4a43-aba6-6479875d4cc5|c0ff4dd5-3d58-5cd4-a32c-ad5329a65f29",
+          "hole_clearance|8c0a33ab-158e-4a43-aba6-6479875d4cc5|dbe8b931-b7b1-53d0-a753-a93a7e0b7e8a",
+          "hole_clearance|624fd44b-8444-5325-9e01-a3059f5d71a4|8c0a33ab-158e-4a43-aba6-6479875d4cc5",
+          "hole_clearance|498b409c-ebcd-5909-941a-85b6d536408b|8c0a33ab-158e-4a43-aba6-6479875d4cc5",
+          "hole_clearance|84281c52-5a7b-5766-965f-7e83b1d0dff5|8c0a33ab-158e-4a43-aba6-6479875d4cc5",
+          "hole_clearance|9cff2226-dfa9-5632-8c83-d8699b272a0e|b1a658db-bd7c-46fc-8c31-bd3f7b10bd6c",
+          "hole_clearance|5a57b4ab-c0e6-5f6e-8c6e-ea69b94d9f8e|b1a658db-bd7c-46fc-8c31-bd3f7b10bd6c",
+          "hole_clearance|3a12d6cd-e3c4-52fe-9cda-43d019ac73f9|b1a658db-bd7c-46fc-8c31-bd3f7b10bd6c",
+          "hole_clearance|43b274b9-bfd6-49fc-bc24-a19596e85af3|7960ab3e-f51f-5692-a376-d55e0745db00",
+          "hole_clearance|1bbabc9e-3cd8-54aa-b7b8-c1dfd5929bda|43b274b9-bfd6-49fc-bc24-a19596e85af3",
+          "hole_clearance|43b274b9-bfd6-49fc-bc24-a19596e85af3|517b8286-6ff1-5d7f-864c-d3a2c74d8daa",
+          "hole_clearance|25e20df3-ef53-5b90-911f-fc5c642058a9|b1a658db-bd7c-46fc-8c31-bd3f7b10bd6c"
+        ],
+        "pass": false
+      },
+      "pad_audit": {
+        "ses_sha256": "c517534743a483d34b03f746d2adf0327df9131a3eacd63dba996de07db77005",
+        "workers": 16,
+        "expansions": 786227653,
+        "router_open": 5,
+        "kicad_all_open": 5,
+        "kicad_on_board_open": 5,
+        "gap_counts": {
+          "fine-pitch": 4,
+          "congestion": 1
+        },
+        "gap_groups": {
+          "stripped_pour": 0,
+          "pad_access": 4,
+          "congestion": 1,
+          "cap_timeout": 0,
+          "other": 0
+        },
+        "access_counts": {
+          "other": 5
+        },
+        "evidence": [
+          {
+            "net": "/CM5_HighSpeed/DPHY0_D0_P",
+            "pad": "Module1-117",
+            "kind": "blocked by other nets",
+            "cause": "fine-pitch",
+            "how": "inferred",
+            "conflict_cells": 10,
+            "reverse_cells": 9,
+            "blockers": [
+              "GND",
+              "/CM5_HighSpeed/HDMI0_CEC"
+            ],
+            "width_um": "127",
+            "access": "other",
+            "evidence": "full-width",
+            "layer": "F.Cu"
+          },
+          {
+            "net": "Net-(J16-Pin_17)",
+            "pad": "R8-2",
+            "kind": "blocked by other nets",
+            "cause": "congestion",
+            "how": "inferred",
+            "conflict_cells": 6,
+            "reverse_cells": 6,
+            "blockers": [
+              "/+3.3v"
+            ],
+            "width_um": "130",
+            "access": "other",
+            "evidence": "full-width",
+            "layer": "F.Cu"
+          },
+          {
+            "net": "/CM5_HighSpeed/PCIE_nWAKE",
+            "pad": "Module1-104",
+            "kind": "blocked by other nets",
+            "cause": "fine-pitch",
+            "how": "inferred",
+            "conflict_cells": 22,
+            "reverse_cells": 22,
+            "blockers": [
+              "GND",
+              "/CM5_HighSpeed/PCIE_RX_N"
+            ],
+            "width_um": "130",
+            "access": "other",
+            "evidence": "full-width",
+            "layer": "F.Cu"
+          },
+          {
+            "net": "/CM5_HighSpeed/USB3-0-D_P",
+            "pad": "Module1-134",
+            "kind": "blocked by other nets",
+            "cause": "fine-pitch",
+            "how": "inferred",
+            "conflict_cells": 10,
+            "reverse_cells": 30,
+            "blockers": [
+              "/CM5_GPIO ( Ethernet, GPIO, SDCARD)/USBOTG",
+              "/CM5_HighSpeed/DPHY0_D0_N",
+              "GND"
+            ],
+            "width_um": "147",
+            "access": "other",
+            "evidence": "full-width",
+            "layer": "F.Cu"
+          },
+          {
+            "net": "/CM5_HighSpeed/USB3-0-RX_P",
+            "pad": "Module1-130",
+            "kind": "blocked by other nets",
+            "cause": "fine-pitch",
+            "how": "inferred",
+            "conflict_cells": 21,
+            "reverse_cells": 11,
+            "blockers": [
+              "/CM5_HighSpeed/USB3-0-RX_N",
+              "/CM5_HighSpeed/USB3-0-TX_N"
+            ],
+            "width_um": "147",
+            "access": "other",
+            "evidence": "full-width",
+            "layer": "F.Cu"
+          }
+        ],
+        "unmatched": []
+      },
+      "drc_by_type": {
+        "reference": {},
+        "stripped": {},
+        "routed": {
+          "hole_clearance": 19
+        }
+      }
+    },
+    {
+      "id": "rk3328-som-evb",
+      "source": "https://github.com/OLIMEX/RK3328-SOM-EBV/tree/0b6bb8aefd9b1f46acbfe0997752294316314ef4",
+      "licence": "GPL-3.0 / CERN-OHL-1.2",
+      "artifact_dir": "4",
+      "input_sha256": {
+        "board.kicad_pcb": "af1afe2e20c884121102e7e93f0b445ddff5cf55cedb84ad0d5e024e3a93cdd6",
+        "board.kicad_pro": "065086c0b7b2e6191d8ec41e473601f49b3b3be204974cecad3eeb99dbf8c89e"
+      },
+      "board_sha256": "af1afe2e20c884121102e7e93f0b445ddff5cf55cedb84ad0d5e024e3a93cdd6",
+      "rules_sha256": "d96642c88f661d79a2580a561106ac19ef8f8e129bbf761b46c7f95716e6f841",
+      "content_sha256": "cddbd62709e87eb65df0d058a5381fa9debf5013ac252347f65201bfcef8848c",
+      "timed_out": false,
+      "router_exit": 2,
+      "stripped_sha256": "190b7ce5900539bb64dd7cd3b453785cd483b42a117960df4ed76847bec5fe4d",
+      "drc_truncated": {
+        "reference": [
+          "zones_intersect"
+        ]
+      },
+      "suite_score": {
+        "connections": 462,
+        "open": 3,
+        "errors": 0,
+        "completion_pct": 99.35,
+        "added_by_type": {},
+        "net_new": 0,
+        "pass": false,
+        "drc_truncated": [
+          "zones_intersect"
+        ]
+      },
+      "hyperroute": {
+        "connections": 462,
+        "routed": 459,
+        "unconnected": 3,
+        "percent": 99.35,
+        "off_board": 0,
+        "new_violations": [],
+        "pass": false
+      },
+      "pad_audit": {
+        "ses_sha256": "87e31ce19b004ecfef5e721b897de480019620ba3c6cf4cb2ceed45753d733d8",
+        "workers": 16,
+        "expansions": 69568531,
+        "router_open": 3,
+        "kicad_all_open": 3,
+        "kicad_on_board_open": 3,
+        "gap_counts": {
+          "fine-pitch": 3
+        },
+        "gap_groups": {
+          "stripped_pour": 2,
+          "pad_access": 1,
+          "congestion": 0,
+          "cap_timeout": 0,
+          "other": 0
+        },
+        "access_counts": {
+          "other": 3
+        },
+        "evidence": [
+          {
+            "net": "Net-(RM1-Pad4.2)",
+            "pad": "U9-27",
+            "kind": "blocked by other nets",
+            "cause": "fine-pitch",
+            "how": "inferred",
+            "conflict_cells": 9,
+            "reverse_cells": 11,
+            "blockers": [
+              "Net-(RM1-Pad3.2)"
+            ],
+            "width_um": "200",
+            "access": "other",
+            "evidence": "full-width",
+            "layer": "F.Cu"
+          },
+          {
+            "net": "/eMMC_D6",
+            "pad": "Flash_Con1-16",
+            "kind": "blocked by other nets",
+            "cause": "fine-pitch",
+            "how": "inferred",
+            "conflict_cells": 11,
+            "reverse_cells": 14,
+            "blockers": [
+              "GND",
+              "/eMMC_D7"
+            ],
+            "width_um": "200",
+            "access": "other",
+            "evidence": "full-width",
+            "layer": "F.Cu"
+          },
+          {
+            "net": "/eMMC_D4",
+            "pad": "Flash_Con1-24",
+            "kind": "blocked by other nets",
+            "cause": "fine-pitch",
+            "how": "inferred",
+            "conflict_cells": 22,
+            "reverse_cells": 26,
+            "blockers": [
+              "GND",
+              "/eMMC_D5",
+              "/eMMC_D7"
+            ],
+            "width_um": "200",
+            "access": "other",
+            "evidence": "full-width",
+            "layer": "F.Cu"
+          }
+        ],
+        "unmatched": []
+      },
+      "drc_by_type": {
+        "reference": {
+          "starved_thermal": 7,
+          "zones_intersect": 199
+        },
+        "stripped": {},
+        "routed": {}
+      }
+    },
+    {
+      "id": "scalenode-cm4",
+      "source": "https://github.com/antmicro/scalenode-cm4-baseboard/tree/77f5bf281d13e43154cac9645f7cc22a82e56971",
+      "licence": "Apache-2.0",
+      "artifact_dir": "5",
+      "input_sha256": {
+        "board.kicad_pcb": "f39a5bff39302ed4f350d57c0a9fa5ffe1a7680e782da9c0b206badeb4270b60",
+        "board.kicad_pro": "ad6f9afa092c2394f356a58b4006b5c9e5671f74c61108199956790d0d52c1a9"
+      },
+      "board_sha256": "f39a5bff39302ed4f350d57c0a9fa5ffe1a7680e782da9c0b206badeb4270b60",
+      "rules_sha256": "8700b7521e3e8e81fd679d57188f519681f776d9561112a42f1aadab0a96277d",
+      "content_sha256": "61a75ee35ba2a25c37c523202870831dde5c79b2297d20015c5ecaf465d74aaa",
+      "timed_out": false,
+      "router_exit": 0,
+      "stripped_sha256": "b102dbeb259665e578c43b6e5c01db4c37e3c7066f1e72742b90b72001d2c86e",
+      "suite_score": {
+        "connections": 446,
+        "open": 0,
+        "errors": 32,
+        "completion_pct": 100.0,
+        "added_by_type": {
+          "hole_clearance": 8
+        },
+        "net_new": 8,
+        "pass": false
+      },
+      "hyperroute": {
+        "connections": 446,
+        "routed": 446,
+        "unconnected": 0,
+        "percent": 100.0,
+        "off_board": 0,
+        "new_violations": [
+          "hole_clearance|4c1598c5-a56e-55e1-921c-56ea1998fa1c|df767f69-f671-46b2-a564-69c75d74b8c5",
+          "hole_clearance|3c29ba6e-ac75-547b-b6e0-ffe233e3a8c9|ef844781-f86f-4fa2-a21f-502b704097c4",
+          "hole_clearance|b8b23a5e-6536-5461-9c43-281a493bd42c|ef844781-f86f-4fa2-a21f-502b704097c4",
+          "hole_clearance|dad8d7b6-c7fd-506c-a8d8-288c7a13a3f5|ef844781-f86f-4fa2-a21f-502b704097c4",
+          "hole_clearance|1361ebab-7486-53b2-b43b-c195e13c9a7b|ef844781-f86f-4fa2-a21f-502b704097c4",
+          "hole_clearance|3eb56687-5a64-583a-9708-6cbb9ea08d7b|ef844781-f86f-4fa2-a21f-502b704097c4",
+          "hole_clearance|df767f69-f671-46b2-a564-69c75d74b8c5|f47f1eab-58b9-52a0-97ee-c813f1166e24",
+          "hole_clearance|df767f69-f671-46b2-a564-69c75d74b8c5|ebbe5f6a-8ca6-565d-9f95-b6f54860b1e9"
+        ],
+        "pass": false
+      },
+      "pad_audit": {
+        "ses_sha256": "bd83bfce40b44bfba822cfeec496d6e2ef88c51d81c37c93b5325d1ad8cb1172",
+        "workers": 16,
+        "expansions": 98227104,
+        "router_open": 0,
+        "kicad_all_open": 0,
+        "kicad_on_board_open": 0,
+        "gap_counts": {},
+        "gap_groups": {
+          "stripped_pour": 0,
+          "pad_access": 0,
+          "congestion": 0,
+          "cap_timeout": 0,
+          "other": 0
+        },
+        "access_counts": {},
+        "evidence": [],
+        "unmatched": []
+      },
+      "drc_by_type": {
+        "reference": {
+          "solder_mask_bridge": 2,
+          "starved_thermal": 1,
+          "courtyards_overlap": 4,
+          "pth_inside_courtyard": 12,
+          "shorting_items": 16,
+          "clearance": 1
+        },
+        "stripped": {
+          "solder_mask_bridge": 2,
+          "courtyards_overlap": 4,
+          "pth_inside_courtyard": 12,
+          "shorting_items": 5,
+          "clearance": 1
+        },
+        "routed": {
+          "solder_mask_bridge": 2,
+          "courtyards_overlap": 4,
+          "pth_inside_courtyard": 12,
+          "hole_clearance": 8,
+          "shorting_items": 5,
+          "clearance": 1
+        }
+      }
+    },
+    {
+      "id": "stmp157-som-evb",
+      "source": "https://github.com/OLIMEX/STMP157-BASE-SOM-EVB/tree/75648b2100a4b125dc0a1575a7d5913c11e080d4",
+      "licence": "GPL-3.0",
+      "artifact_dir": "6",
+      "input_sha256": {
+        "board.kicad_pcb": "9380c9c8fc1a09938cc7feda8da2229bf3cee4a8e483ba973978dcddb3c1d5db",
+        "board.kicad_pro": "ae3db9cf846329d58d7f7241606bd99b1aa796dc7c33616a3fd32b96eec897eb"
+      },
+      "board_sha256": "9380c9c8fc1a09938cc7feda8da2229bf3cee4a8e483ba973978dcddb3c1d5db",
+      "rules_sha256": "d24e23c011a4fee58f8c18ab46a390476f3b4719e8f274e45ffd1e7c7faa1a0a",
+      "content_sha256": "4c1c05411ed3a02a44068dd57732aeaf26e5f807a09eeaa4dce326062af9f976",
+      "timed_out": false,
+      "router_exit": 2,
+      "stripped_sha256": "d03c4047011bcac20cafe48319724e9ebc97a4bf4f3622206ab8553fa3f7f0aa",
+      "suite_score": {
+        "connections": 905,
+        "open": 2,
+        "errors": 14,
+        "completion_pct": 99.78,
+        "added_by_type": {},
+        "net_new": 0,
+        "pass": false
+      },
+      "hyperroute": {
+        "connections": 905,
+        "routed": 903,
+        "unconnected": 2,
+        "percent": 99.78,
+        "off_board": 0,
+        "new_violations": [],
+        "pass": false
+      },
+      "pad_audit": {
+        "ses_sha256": "7ce86ebb0389983d6065423f913d3416463b3c20d20dc5b219f5ecae38e43d88",
+        "workers": 16,
+        "expansions": 437836561,
+        "router_open": 2,
+        "kicad_all_open": 2,
+        "kicad_on_board_open": 2,
+        "gap_counts": {
+          "fine-pitch": 1,
+          "congestion": 1
+        },
+        "gap_groups": {
+          "stripped_pour": 0,
+          "pad_access": 1,
+          "congestion": 1,
+          "cap_timeout": 0,
+          "other": 0
+        },
+        "access_counts": {
+          "other": 2
+        },
+        "evidence": [
+          {
+            "net": "PJ7\\LCD_G0",
+            "pad": "U6-52",
+            "kind": "blocked by other nets",
+            "cause": "fine-pitch",
+            "how": "inferred",
+            "conflict_cells": 22,
+            "reverse_cells": 17,
+            "blockers": [
+              "PI8\\HDMI_INT",
+              "PI14\\LCD_CLK",
+              "PK6\\LCD_B7"
+            ],
+            "width_um": "200",
+            "access": "other",
+            "evidence": "full-width",
+            "layer": "F.Cu"
+          },
+          {
+            "net": "PA9\\EMMC_D5",
+            "pad": "GPIO4-24",
+            "kind": "blocked by other nets",
+            "cause": "congestion",
+            "how": "inferred",
+            "conflict_cells": 23,
+            "reverse_cells": 22,
+            "blockers": [
+              "PA8\\EMMC_D4",
+              "GND"
+            ],
+            "width_um": "200",
+            "access": "other",
+            "evidence": "full-width",
+            "layer": "F.Cu"
+          }
+        ],
+        "unmatched": []
+      },
+      "drc_by_type": {
+        "reference": {
+          "solder_mask_bridge": 4,
+          "starved_thermal": 15,
+          "shorting_items": 7,
+          "clearance": 1,
+          "hole_clearance": 6,
+          "zones_intersect": 61
+        },
+        "stripped": {
+          "solder_mask_bridge": 4,
+          "hole_clearance": 6,
+          "shorting_items": 4
+        },
+        "routed": {
+          "solder_mask_bridge": 4,
+          "hole_clearance": 6,
+          "shorting_items": 4
+        }
+      }
+    },
+    {
+      "id": "imx8mp-som-evb",
+      "source": "https://github.com/OLIMEX/iMX8MP-SOM-EVB/tree/54724b6c9ba75aaab09046f3e3a27aca5d20024d",
+      "licence": "GPL-3.0",
+      "artifact_dir": "7",
+      "input_sha256": {
+        "board.kicad_pcb": "fbb3464b2c36c0f9b4f933e0478f688bda4402480060d4e0d8109276ccbf4c29",
+        "board.kicad_pro": "62e3d98dea91faea83f097fc4ae5ce897415f4f728f21bce2c6089cbc8ace007"
+      },
+      "board_sha256": "fbb3464b2c36c0f9b4f933e0478f688bda4402480060d4e0d8109276ccbf4c29",
+      "rules_sha256": "92534037f15fe76dbf80fd03a20fdba3dac6ef5c7693f786ad52d2f146557217",
+      "content_sha256": "31f8ccc50bcc6464b227de37256a4c9b196961617adf8b8ad5863b8d7771e54e",
+      "timed_out": false,
+      "router_exit": 2,
+      "stripped_sha256": "b5210fcd214ba082d2fa11c7a7f856d53f9b511fa138beca9c2389e4f82cdbc4",
+      "suite_score": {
+        "connections": 997,
+        "open": 5,
+        "errors": 0,
+        "completion_pct": 99.5,
+        "added_by_type": {},
+        "net_new": 0,
+        "pass": false
+      },
+      "hyperroute": {
+        "connections": 997,
+        "routed": 992,
+        "unconnected": 5,
+        "percent": 99.5,
+        "off_board": 0,
+        "new_violations": [],
+        "pass": false
+      },
+      "pad_audit": {
+        "ses_sha256": "3bded24f0c1ca95bffc99156b7b788648ecdbe837b5ef7b33e4ef9652daa9977",
+        "workers": 16,
+        "expansions": 386824143,
+        "router_open": 5,
+        "kicad_all_open": 5,
+        "kicad_on_board_open": 5,
+        "gap_counts": {
+          "fine-pitch": 5
+        },
+        "gap_groups": {
+          "stripped_pour": 3,
+          "pad_access": 2,
+          "congestion": 0,
+          "cap_timeout": 0,
+          "other": 0
+        },
+        "access_counts": {
+          "other": 5
+        },
+        "evidence": [
+          {
+            "net": "/SD3_DATA7",
+            "pad": "Flash_Con1-12",
+            "kind": "blocked by other nets",
+            "cause": "fine-pitch",
+            "how": "inferred",
+            "conflict_cells": 16,
+            "reverse_cells": 30,
+            "blockers": [
+              "/ENET_TD1",
+              "GND",
+              "/SD3_DATA2"
+            ],
+            "width_um": "200",
+            "access": "other",
+            "evidence": "full-width",
+            "layer": "F.Cu"
+          },
+          {
+            "net": "Net-(RM1-Pad3.2)",
+            "pad": "RM1-3.2",
+            "kind": "blocked by other nets",
+            "cause": "fine-pitch",
+            "how": "inferred",
+            "conflict_cells": 12,
+            "reverse_cells": 10,
+            "blockers": [
+              "Net-(RM1-Pad4.2)"
+            ],
+            "width_um": "200",
+            "access": "other",
+            "evidence": "full-width",
+            "layer": "F.Cu"
+          },
+          {
+            "net": "/SAI1_RXD2\\ENET1_MDC",
+            "pad": "U4-36",
+            "kind": "blocked by other nets",
+            "cause": "fine-pitch",
+            "how": "inferred",
+            "conflict_cells": 18,
+            "reverse_cells": 18,
+            "blockers": [
+              "/SAI1_TXFS\\ENET1_RX_CTL",
+              "/SAI1_RXD7\\ENET1_RD3"
+            ],
+            "width_um": "200",
+            "access": "other",
+            "evidence": "full-width",
+            "layer": "F.Cu"
+          },
+          {
+            "net": "/SAI1_RXD4\\ENET1_RD0",
+            "pad": "RM5-1.2",
+            "kind": "blocked by other nets",
+            "cause": "fine-pitch",
+            "how": "inferred",
+            "conflict_cells": 9,
+            "reverse_cells": 9,
+            "blockers": [
+              "/SAI1_RXD3\\ENET1_MDIO"
+            ],
+            "width_um": "200",
+            "access": "other",
+            "evidence": "full-width",
+            "layer": "F.Cu"
+          },
+          {
+            "net": "Net-(RM4-Pad2.2)",
+            "pad": "RM4-2.2",
+            "kind": "blocked by other nets",
+            "cause": "fine-pitch",
+            "how": "inferred",
+            "conflict_cells": 23,
+            "reverse_cells": 24,
+            "blockers": [
+              "Net-(R11-Pad2)",
+              "Net-(R12-Pad2)",
+              "Net-(RM4-Pad1.2)"
+            ],
+            "width_um": "200",
+            "access": "other",
+            "evidence": "full-width",
+            "layer": "F.Cu"
+          }
+        ],
+        "unmatched": []
+      },
+      "drc_by_type": {
+        "reference": {
+          "starved_thermal": 18,
+          "clearance": 2,
+          "zones_intersect": 27
+        },
+        "stripped": {},
+        "routed": {}
+      }
+    }
+  ],
+  "identities": {
+    "dev_board_count": 29,
+    "exact_duplicates": [],
+    "same_board_different_rules": [],
+    "same_source": [],
+    "dev_overlaps": [
+      {
+        "id": "pic-programmer",
+        "matches": [
+          {
+            "board": "pic_programmer",
+            "suite": "demo",
+            "matched_by": [
+              "board_name",
+              "sha256"
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "totals": {
+    "expected": 8,
+    "attempts": 8,
+    "missing_expected": 0,
+    "unique_boards": 8,
+    "duplicate_boards": 0,
+    "dev_overlap_boards": 1,
+    "disjoint_unique_boards": 7,
+    "unscored": 0,
+    "truncated_drc": 1,
+    "timed_out": 0,
+    "suite_pass": 1,
+    "identity_pass": 1,
+    "disjoint_suite_pass": 1,
+    "disjoint_identity_pass": 1,
+    "raw_suite_pass": 1,
+    "raw_identity_pass": 1
+  },
+  "adapter_commit": "ad4943b67a350b010247bcc6f5a18c2979c7de3d",
+  "environment": "Ubuntu 24.04 on WSL2, Clang 18.1.3, Ninja Release, KR_WERROR=ON"
+}

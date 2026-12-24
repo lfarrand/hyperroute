@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "native_plan.hpp"
+#include "board_shapes.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -397,6 +398,7 @@ void apply_native_stage(const PlanStage& stage, PlanStageContext& ctx, const Nat
                         Names& keep, std::string& text, PlanStageOutcome& out) {
     if (stage.kind == PlanStageKind::Escape || stage.kind == PlanStageKind::Verify) return;
     auto pcb = read_kicad_pcb(text);
+    const auto warnings = detail::outline_warnings(pcb);
     if (stage.kind == PlanStageKind::DiffPairs) {
         route_pairs(std::get<DiffPairsStageParams>(stage.params), ctx, inputs, pcb, keep, out);
         text = std::move(pcb.raw_text);
@@ -406,13 +408,13 @@ void apply_native_stage(const PlanStage& stage, PlanStageContext& ctx, const Nat
     } else {
         text = export_tracks(ctx, pcb, keep);
         const auto* cleanup = std::get_if<CleanupHygieneStageParams>(&stage.params);
-        if (cleanup && cleanup->teardrops) {
-            TeardropPlanResult result;
-            text = apply_teardrops_to_pcb_text(read_kicad_pcb(text), inputs.teardrops, &inputs.rules, &result);
-            out.note += ", teardrops=" + std::to_string(result.teardrops_generated) +
-                        ", junctions=" + std::to_string(result.junctions_evaluated);
-        }
+        if (!cleanup || !cleanup->teardrops) return;
+        TeardropPlanResult result;
+        text = apply_teardrops_to_pcb_text(read_kicad_pcb(text), inputs.teardrops, &inputs.rules, &result);
+        out.note += ", teardrops=" + std::to_string(result.teardrops_generated) +
+                    ", junctions=" + std::to_string(result.junctions_evaluated);
     }
+    for (const auto& warning : warnings) out.note += "; " + warning;
 }
 
 }  // namespace kr

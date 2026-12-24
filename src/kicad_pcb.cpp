@@ -1715,34 +1715,6 @@ void append_rounded_rect_shapes(Vec2 center, Vec2 size_um, double radius_um, dou
     out.push_back(Shape::polygon({world(-hx, -y), world(hx, -y), world(hx, y), world(-hx, y)}));
 }
 
-std::vector<KiCadSegment> graphic_stroke_chords(const KiCadSExpr& graphic, double stroke_um) {
-    const bool circle = graphic.head() == "gr_circle";
-    const auto* a = graphic.find(circle ? "center" : "start");
-    const auto* m = graphic.find(circle ? "end" : "mid");
-    const auto* b = graphic.find("end");
-    if (!a || !m || !b || a->size() < 3 || m->size() < 3 || b->size() < 3) return {};
-    auto point = [](const KiCadSExpr& n) { return Vec2{n.number_at(1) * 1000.0, n.number_at(2) * 1000.0}; };
-    KiCadArc arc;
-    arc.width_um = stroke_um;
-    arc.start_um = point(*a);
-    arc.mid_um = point(*m);
-    arc.end_um = point(*b);
-    if (!circle) return arc.chords(true);
-    // Three points cannot give a full circle. Use two halves with common ends.
-    const Vec2 center = point(*a);
-    const Vec2 r = point(*b) - center;
-    const Vec2 up{-r.y, r.x};
-    arc.start_um = center + r;
-    arc.mid_um = center + up;
-    arc.end_um = center - r;
-    auto out = arc.chords(true);
-    std::swap(arc.start_um, arc.end_um);
-    arc.mid_um = center - up;
-    const auto half = arc.chords(true);
-    out.insert(out.end(), half.begin(), half.end());
-    return out;
-}
-
 bool KiCadVia::spans_layer(std::string_view layer) const {
     return std::find(span_layers.begin(), span_layers.end(), layer) != span_layers.end();
 }

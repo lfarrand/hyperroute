@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/length_match.hpp"
 
+#include "board_shapes.hpp"
 #include "edge_blocks.hpp"
 
 #include <algorithm>
@@ -952,12 +953,7 @@ void compute_via_barrel_contribution(const KiCadPcb& pcb, const BoardDelayModel&
 // Live mutable obstacle & exact clearance context
 // ---------------------------------------------------------------------------
 
-struct EdgeSegment {
-    Vec2 a;
-    Vec2 b;
-    double half_stroke_um = 0.0;
-    Box bbox;
-};
+using detail::EdgeSegment;
 
 struct PadObstacle {
     Shape shape;
@@ -1009,126 +1005,6 @@ struct ZoneObstacle {
 
 bool int_vec_contains(const std::vector<int>& v, int x) {
     return std::find(v.begin(), v.end(), x) != v.end();
-}
-
-void extract_edge_cuts(const KiCadPcb& pcb, std::vector<EdgeSegment>& edges,
-                       std::vector<Vec2>& outline_poly) {
-    edges.clear();
-    outline_poly.clear();
-    auto get_half_stroke = [](const KiCadSExpr& node) -> double {
-        if (const auto* st = node.find("stroke")) {
-            if (const auto* w = st->find("width"); w && w->size() >= 2) {
-                return std::max(0.0, w->number_at(1) * 500.0);
-            }
-        }
-        if (const auto* w = node.find("width"); w && w->size() >= 2) {
-            return std::max(0.0, w->number_at(1) * 500.0);
-        }
-        return 0.0;
-    };
-    auto add_seg = [&](Vec2 a, Vec2 b, double hs) {
-        if (norm(b - a) < 1e-6) return;
-        edges.push_back({a, b, hs, Shape::capsule(a, b, hs).bbox()});
-    };
-
-    for (std::size_t idx = 1; idx < pcb.root.size(); ++idx) {
-        const auto& item = pcb.root.items[idx];
-        if (!item.is_list) continue;
-        const auto* ln = item.find("layer");
-        if (!ln || ln->size() < 2 || ln->items[1].is_list || ln->items[1].atom != "Edge.Cuts") continue;
-        const std::string& h = item.head();
-        const double hs = get_half_stroke(item);
-        if (h == "gr_line") {
-            const auto* st = item.find("start");
-            const auto* en = item.find("end");
-            if (st && en && st->size() >= 3 && en->size() >= 3) {
-                add_seg({st->number_at(1) * 1000.0, st->number_at(2) * 1000.0},
-                        {en->number_at(1) * 1000.0, en->number_at(2) * 1000.0}, hs);
-            }
-        } else if (h == "gr_rect") {
-            const auto* st = item.find("start");
-            const auto* en = item.find("end");
-            if (st && en && st->size() >= 3 && en->size() >= 3) {
-                const double x0 = st->number_at(1) * 1000.0;
-                const double y0 = st->number_at(2) * 1000.0;
-                const double x1 = en->number_at(1) * 1000.0;
-                const double y1 = en->number_at(2) * 1000.0;
-                add_seg({x0, y0}, {x1, y0}, hs);
-                add_seg({x1, y0}, {x1, y1}, hs);
-                add_seg({x1, y1}, {x0, y1}, hs);
-                add_seg({x0, y1}, {x0, y0}, hs);
-            }
-        } else if (h == "gr_poly") {
-            if (const auto* pts = item.find("pts")) {
-                std::vector<Vec2> poly;
-                for (std::size_t k = 1; k < pts->size(); ++k) {
-                    const auto& pt = pts->items[k];
-                    if (pt.is_list && pt.head() == "xy" && pt.size() >= 3) {
-                        poly.push_back({pt.number_at(1) * 1000.0, pt.number_at(2) * 1000.0});
-                    }
-                }
-                for (std::size_t k = 0; k < poly.size(); ++k) {
-                    add_seg(poly[k], poly[(k + 1) % poly.size()], hs);
-                }
-            }
-        } else if (h == "gr_arc" || h == "gr_circle") {
-            for (const auto& c : graphic_stroke_chords(item, 2.0 * hs)) add_seg(c.start_um, c.end_um, 0.5 * c.width_um);
-        }
-    }
-
-    if (edges.size() >= 3) {
-        std::vector<bool> used(edges.size(), false);
-        double best_area = -1.0;
-        for (std::size_t start_i = 0; start_i < edges.size(); ++start_i) {
-            if (used[start_i]) continue;
-            std::vector<Vec2> chain;
-            used[start_i] = true;
-            chain.push_back(edges[start_i].a);
-            Vec2 cur = edges[start_i].b;
-            bool closed = false;
-            for (std::size_t step = 0; step < edges.size(); ++step) {
-                if (chain.size() >= 3 && norm(cur - chain.front()) <= 50.0) {
-                    closed = true;
-                    break;
-                }
-                std::size_t best_j = edges.size();
-                bool flip = false;
-                double best_d = 50.0;
-                for (std::size_t j = 0; j < edges.size(); ++j) {
-                    if (used[j]) continue;
-                    const double da = norm(edges[j].a - cur);
-                    if (da < best_d) {
-                        best_d = da;
-                        best_j = j;
-                        flip = false;
-                    }
-                    const double db = norm(edges[j].b - cur);
-                    if (db < best_d) {
-                        best_d = db;
-                        best_j = j;
-                        flip = true;
-                    }
-                }
-                if (best_j == edges.size()) break;
-                used[best_j] = true;
-                chain.push_back(cur);
-                cur = flip ? edges[best_j].a : edges[best_j].b;
-            }
-            if (closed && chain.size() >= 3) {
-                double area2 = 0.0;
-                for (std::size_t k = 0; k < chain.size(); ++k) {
-                    const Vec2 p = chain[k];
-                    const Vec2 q = chain[(k + 1) % chain.size()];
-                    area2 += p.x * q.y - q.x * p.y;
-                }
-                const double abs_area = std::abs(area2) * 0.5;
-                if (abs_area > best_area) {
-                    best_area = abs_area;
-                    outline_poly = std::move(chain);
-                }
-            }
-        }
-    }
 }
 
 struct NetClearanceInfo {
@@ -1215,6 +1091,7 @@ struct MatchBoardContext {
     std::vector<EdgeSegment> edge_segments;
     std::vector<Box> edge_boxes;
     std::vector<Vec2> board_outline;
+    std::vector<std::string> outline_notes;
     bool has_outline = false;
 
     std::vector<PadObstacle> pads;
@@ -1233,7 +1110,10 @@ struct MatchBoardContext {
         for (int i = 0; i < static_cast<int>(copper_layers.size()); ++i) {
             layer_to_idx[copper_layers[static_cast<std::size_t>(i)]] = i;
         }
-        extract_edge_cuts(p, edge_segments, board_outline);
+        auto edge_cuts = detail::read_edge_cuts(p);
+        edge_segments = std::move(edge_cuts.segments);
+        board_outline = std::move(edge_cuts.outline);
+        outline_notes = std::move(edge_cuts.notes);
         edge_boxes = detail::edge_blocks(edge_segments);
         has_outline = !board_outline.empty();
 
@@ -2656,6 +2536,7 @@ LengthMatchResult match_board_lengths(const KiCadPcb& pcb, const KiCadDesignRule
 
     // 4. Build live mutable obstacle context.
     MatchBoardContext ctx(pcb, rules, options.use_kicad_default_floors);
+    res.warnings.insert(res.warnings.end(), ctx.outline_notes.begin(), ctx.outline_notes.end());
     std::set<std::size_t> replaced_top_indices;
 
     // 5. Process each matching group deterministically.
@@ -3219,6 +3100,7 @@ NativeCleanupResult cleanup_native_length_matched(const KiCadPcb& pcb, const KiC
 
     // Simplify only unlocked, unprotected collinear adjacent segment pairs (preserving all locked meanders).
     MatchBoardContext ctx(pcb, rules, options.use_kicad_default_floors);
+    res.notes = ctx.outline_notes;
     std::set<std::size_t> consumed;
 
     for (std::size_t i = 0; i < pcb.segments.size(); ++i) {

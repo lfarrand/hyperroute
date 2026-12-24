@@ -1,0 +1,871 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+// Plan item 328: give each decoupling capacitor a supply pin and place it there.
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
+#include <limits>
+#include <map>
+#include <set>
+#include <sstream>
+#include <string>
+#include <vector>
+
+#include "kr/decoupling_placement.hpp"
+#include "kr/place_route_loop.hpp"
+#include "kr/teardrops.hpp"
+#include "kr/thermal_placement.hpp"
+
+using namespace kr;
+using Catch::Approx;
+using Catch::Matchers::ContainsSubstring;
+
+namespace {
+
+constexpr double kOffBoard = 100.0;
+
+struct Part {
+    std::string ref;
+    std::string value;
+    std::vector<std::string> nets;  // the first half is the left column of pads
+    double x = kOffBoard, y = 5.0;
+    double pitch = 1.27;
+    bool dnp = false;
+    std::string sheet;
+    std::string pin_types;  // one letter for each pad: i = power_in, p = passive
+    std::string footprint = "Test:Part";
+};
+
+Part ic(const std::string& ref, double x, double y, std::vector<std::string> nets, double pitch = 1.27) {
+    Part p;
+    p.ref = ref;
+    p.value = "MCU";
+    p.nets = std::move(nets);
+    p.x = x;
+    p.y = y;
+    p.pitch = pitch;
+    return p;
+}
+
+Part cap(const std::string& ref, const std::string& value, const std::string& supply, double x = kOffBoard) {
+    Part p;
+    p.ref = ref;
+    p.value = value;
+    p.nets = {supply, "GND"};
+    p.x = x;
+    return p;
+}
+
+std::string pcb_text(const std::vector<Part>& parts, double width = 60.0, double height = 40.0) {
+    std::ostringstream os;
+    os << "(kicad_pcb (version 20241229) (generator \"pcbnew\")\n"
+          " (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (31 \"F.CrtYd\" user) (25 \"Edge.Cuts\" user))\n"
+       << " (gr_rect (start 0 0) (end " << width << " " << height
+       << ") (stroke (width 0.1) (type solid)) (fill no) (layer \"Edge.Cuts\"))\n";
+    std::map<std::string, int> ids;
+    for (const Part& p : parts) {
+        for (const auto& net : p.nets) ids.emplace(net, static_cast<int>(ids.size()) + 1);
+    }
+    os << " (net 0 \"\")\n";
+    for (const auto& [name, id] : ids) os << " (net " << id << " \"" << name << "\")\n";
+    int serial = 0;
+    for (const Part& p : parts) {
+        const std::size_t rows = (p.nets.size() + 1) / 2;
+        const bool two_pads = p.nets.size() == 2;
+        const double dx = two_pads ? 0.5 : 2.5, half_pad = two_pads ? 0.25 : 0.15;
+        const double hy = two_pads ? 0.5 : 0.5 * static_cast<double>(rows) * p.pitch + 0.5;
+        // Each off-board part has a row of its own, so that the parts do not overlap there.
+        const double y = p.x >= kOffBoard ? 5.0 + 5.0 * serial : p.y;
+        os << " (footprint \"" << p.footprint << "\" (layer \"F.Cu\") (uuid \"00000000-0000-0000-0000-"
+           << 100000000000LL + ++serial << "\") (at " << p.x << " " << y << ")\n";
+        if (!p.sheet.empty()) os << "  (sheetname \"" << p.sheet << "\")\n";
+        if (p.dnp) os << "  (attr smd dnp)\n";
+        os << "  (property \"Reference\" \"" << p.ref << "\" (at 0 0) (layer \"F.SilkS\"))\n"
+           << "  (property \"Value\" \"" << p.value << "\" (at 0 0) (layer \"F.Fab\"))\n"
+           << "  (fp_rect (start " << -dx - 0.5 << " " << -hy << ") (end " << dx + 0.5 << " " << hy
+           << ") (stroke (width 0.05) (type solid)) (fill no) (layer \"F.CrtYd\"))\n";
+        for (std::size_t i = 0; i < p.nets.size(); ++i) {
+            const bool left = i < rows;
+            const double row = static_cast<double>(left ? i : i - rows);
+            const double py = two_pads ? 0.0 : (row - 0.5 * static_cast<double>(rows - 1)) * p.pitch;
+            os << "  (pad \"" << i + 1 << "\" smd rect (at " << (left ? -dx : dx) << " " << py << ") (size "
+               << 2 * half_pad << " " << 2 * half_pad << ") (layers \"F.Cu\") (net " << ids[p.nets[i]] << " \""
+               << p.nets[i] << "\")";
+            if (i < p.pin_types.size()) os << " (pintype \"" << (p.pin_types[i] == 'i' ? "power_in" : "passive") << "\")";
+            os << ")\n";
+        }
+        os << " )\n";
+    }
+    os << ")\n";
+    return os.str();
+}
+
+struct Prepared {
+    PlacerBoard board;
+    DecouplingFacts facts;
+};
+
+// Do the same steps as the loop with `--place missing`.
+Prepared prepare(const std::vector<Part>& parts) {
+    const KiCadPcb pcb = read_kicad_pcb(pcb_text(parts));
+    Prepared out;
+    out.board = build_placer_board_from_placement(extract_placement_board(pcb), pcb);
+    for (auto& part : out.board.parts) part.locked = is_part_on_board(out.board, part);
+    out.facts = discover_functional_regions(build_infer_board_from_kicad_pcb(pcb)).decoupling_facts;
+    return out;
+}
+
+DecouplingPlan assign(const std::vector<Part>& parts, const FloorplanSpec& user = {},
+                      const std::vector<DecouplingLoopSpec>& loops = {}) {
+    const Prepared p = prepare(parts);
+    return assign_decoupling_capacitors(p.board, p.facts, user, loops, 1000.0);
+}
+
+// The pin of each capacitor, for example {"C1": "U1:3"}.
+std::map<std::string, std::string> pins(const DecouplingPlan& plan) {
+    std::map<std::string, std::string> out;
+    for (const auto& rule : plan.rules) out[rule.cap_ref] = rule.ic_ref + ":" + rule.pin;
+    return out;
+}
+
+const DecouplingRule& rule_of(const DecouplingPlan& plan, const std::string& ref) {
+    const auto it = std::find_if(plan.rules.begin(), plan.rules.end(), [&](const auto& r) { return r.cap_ref == ref; });
+    REQUIRE(it != plan.rules.end());
+    return *it;
+}
+
+std::string skip_reason(const std::vector<DecouplingSkip>& skipped, const std::string& ref) {
+    for (const auto& skip : skipped) {
+        if (skip.cap_ref == ref) return skip.reason;
+    }
+    return {};
+}
+
+PlaceOnlyResult place(const std::string& text, bool decoupling, int threads = 1, bool inferred = true) {
+    PlaceRouteLoopOptions options;
+    options.placement_mode = PlacementMode::Missing;
+    options.place_decoupling = decoupling;
+    options.threads = threads;
+    options.enable_region_inference = inferred;
+    return run_place_only(read_kicad_pcb(text), options);
+}
+
+const DecouplingPlacement& row_of(const PlaceOnlyResult& res, const std::string& ref) {
+    REQUIRE(res.placer.report.decoupling.has_value());
+    const auto& rows = res.placer.report.decoupling->capacitors;
+    const auto it = std::find_if(rows.begin(), rows.end(), [&](const auto& r) { return r.rule.cap_ref == ref; });
+    REQUIRE(it != rows.end());
+    return *it;
+}
+
+// Pads 1 and 5 are on the left side, pads 6 and 10 are on the right side.
+const std::vector<std::string> kTwoSupplyPins = {"+3V3", "A", "B", "D", "GND", "+3V3", "E", "F", "G", "GND"};
+
+}  // namespace
+
+TEST_CASE("Each supply pin gets one capacitor", "[decoupling_placement]") {
+    const auto plan = assign({ic("U1", 30, 20, kTwoSupplyPins), cap("C1", "100n", "+3V3"), cap("C2", "100n", "+3V3")});
+    CHECK(plan.enabled);
+    CHECK(pins(plan) == std::map<std::string, std::string>{{"C1", "U1:1"}, {"C2", "U1:6"}});
+    CHECK(plan.skipped.empty());
+    CHECK(plan.pins_without_capacitor.empty());
+    const auto& rule = rule_of(plan, "C1");
+    CHECK(rule.supply_net == "+3V3");
+    CHECK(rule.ground_net == "GND");
+    CHECK(rule.source == "inferred");
+    CHECK(rule.rank == 0);
+    CHECK(rule.weight == 2.0);
+    CHECK(rule.limit_um == 5000.0);
+    CHECK(rule.escape_um == 0.0);  // the pitch is 1.27 mm
+}
+
+TEST_CASE("A pin without a capacitor is reported", "[decoupling_placement]") {
+    const auto plan = assign({ic("U1", 30, 20, {"+3V3", "+3V3", "+3V3", "GND"}), cap("C1", "100n", "+3V3"),
+                              cap("C2", "100n", "+3V3")});
+    // Pin 3 is on the other side of the part. It is farther from pin 1 than pin 2.
+    CHECK(pins(plan) == std::map<std::string, std::string>{{"C1", "U1:1"}, {"C2", "U1:3"}});
+    REQUIRE(plan.pins_without_capacitor.size() == 1);
+    CHECK(plan.pins_without_capacitor[0].ic_ref == "U1");
+    CHECK(plan.pins_without_capacitor[0].pin == "2");
+    CHECK(plan.pins_without_capacitor[0].net == "+3V3");
+}
+
+TEST_CASE("The smallest value comes first and a second round shares the pins", "[decoupling_placement]") {
+    const auto plan = assign({ic("U1", 30, 20, kTwoSupplyPins), cap("C1", "1u", "+3V3"), cap("C2", "2u2", "+3V3"),
+                              cap("C3", "100n", "+3V3"), cap("C4", "10n", "+3V3"), cap("C10", "100n", "+3V3"),
+                              cap("C5", "", "+3V3")});
+    std::vector<std::string> order;
+    for (const auto& rule : plan.rules) order.push_back(rule.cap_ref);
+    // C3 comes before C10, and the unknown value is last.
+    CHECK(order == std::vector<std::string>{"C4", "C3", "C10", "C1", "C2", "C5"});
+    CHECK(pins(plan) == std::map<std::string, std::string>{{"C4", "U1:1"}, {"C3", "U1:6"}, {"C10", "U1:1"},
+                                                           {"C1", "U1:6"}, {"C2", "U1:1"}, {"C5", "U1:6"}});
+    CHECK(rule_of(plan, "C4").weight == 2.0);
+    CHECK(rule_of(plan, "C10").rank == 1);
+    CHECK(rule_of(plan, "C10").weight == 1.0);
+    CHECK(rule_of(plan, "C2").rank == 2);
+}
+
+TEST_CASE("Two parts on one rail each get a capacitor", "[decoupling_placement]") {
+    const auto u1 = ic("U1", 15, 20, kTwoSupplyPins);
+    const auto u2 = ic("U2", 45, 20, {"+3V3", "A", "B", "GND"});
+    const auto plan = assign({u1, u2, cap("C1", "100n", "+3V3"), cap("C2", "100n", "+3V3")});
+    CHECK(pins(plan) == std::map<std::string, std::string>{{"C1", "U1:1"}, {"C2", "U2:1"}});
+
+    // The schematic sheet of the capacitor has priority.
+    auto a = u1, b = u2, c1 = cap("C1", "100n", "+3V3"), c2 = cap("C2", "100n", "+3V3");
+    a.sheet = c2.sheet = "/mcu/";
+    b.sheet = c1.sheet = "/radio/";
+    CHECK(pins(assign({a, b, c1, c2})) == std::map<std::string, std::string>{{"C1", "U2:1"}, {"C2", "U1:1"}});
+
+    // A free pin on a different sheet comes before a second capacitor at a pin on the same sheet.
+    c1.sheet = "/mcu/";
+    auto c3 = cap("C3", "100n", "+3V3");
+    c3.sheet = "/mcu/";
+    const auto shared = assign({a, b, c1, c2, c3});
+    CHECK(pins(shared) == std::map<std::string, std::string>{{"C1", "U1:1"}, {"C2", "U1:6"}, {"C3", "U2:1"}});
+    CHECK(shared.pins_without_capacitor.empty());
+}
+
+TEST_CASE("A bulk capacitor does not take the place of a small one", "[decoupling_placement]") {
+    const auto plan = assign({ic("U1", 30, 20, kTwoSupplyPins), cap("C1", "10u", "+3V3"), cap("C2", "100n", "+3V3"),
+                              cap("C3", "100n", "+3V3")});
+    CHECK(rule_of(plan, "C1").bulk);
+    CHECK(rule_of(plan, "C1").rank == 0);
+    CHECK(rule_of(plan, "C1").weight == 2.25);
+    CHECK(rule_of(plan, "C1").limit_um == 6000.0);
+    CHECK_FALSE(rule_of(plan, "C2").bulk);
+    CHECK(rule_of(plan, "C2").rank == 0);
+    CHECK(rule_of(plan, "C3").rank == 0);
+    CHECK(rule_of(plan, "C2").pin != rule_of(plan, "C3").pin);
+    CHECK(plan.rules.back().cap_ref == "C1");
+}
+
+TEST_CASE("A capacitor serves a pin on its own rail", "[decoupling_placement]") {
+    const auto plan = assign({ic("U1", 30, 20, {"+3V3", "A", "+1V8", "GND"}), cap("C1", "100n", "+1V8"),
+                              cap("C2", "100n", "+3V3"), cap("C3", "100n", "+5V")});
+    CHECK(pins(plan) == std::map<std::string, std::string>{{"C1", "U1:3"}, {"C2", "U1:1"}});
+    CHECK(skip_reason(plan.skipped, "C3") == "no IC has a supply pin on net +5V");
+}
+
+TEST_CASE("The pin type selects the supply pins", "[decoupling_placement]") {
+    auto u1 = ic("U1", 30, 20, {"+3V3", "+3V3", "A", "GND"});
+    u1.pin_types = "pipi";  // pin 1 is an input that the board ties to the rail
+    const auto plan = assign({u1, cap("C1", "100n", "+3V3")});
+    CHECK(pins(plan) == std::map<std::string, std::string>{{"C1", "U1:2"}});
+    CHECK(plan.pins_without_capacitor.empty());
+}
+
+TEST_CASE("Fine pitch gives a short limit and an escape space", "[decoupling_placement]") {
+    const auto plan = assign({ic("U1", 30, 20, kTwoSupplyPins, 0.5), cap("C1", "100n", "+3V3")});
+    CHECK(rule_of(plan, "C1").weight == 2.5);
+    CHECK(rule_of(plan, "C1").limit_um == 3000.0);
+    CHECK(rule_of(plan, "C1").escape_um == 1000.0);
+}
+
+TEST_CASE("Signal, crystal and bootstrap capacitors do not get the rule", "[decoupling_placement]") {
+    auto u1 = ic("U1", 30, 20, {"+3V3", "XTAL_IN", "BOOT", "SW", "ADC_IN", "GND"});
+    auto boot = cap("C3", "100n", "BOOT");
+    boot.nets = {"BOOT", "SW"};
+    Part crystal = cap("Y1", "8MHz", "XTAL_IN", 10);
+    Part series = cap("C4", "100n", "+3V3");
+    series.nets = {"+3V3", "ADC_IN"};
+    const auto plan = assign({u1, crystal, cap("C1", "18p", "XTAL_IN"), cap("C2", "1n", "ADC_IN"), boot, series,
+                              cap("C9", "100n", "+3V3")});
+    CHECK(pins(plan) == std::map<std::string, std::string>{{"C9", "U1:1"}});
+    CHECK(plan.skipped.empty());
+}
+
+TEST_CASE("Unfitted parts do not take part", "[decoupling_placement]") {
+    auto c1 = cap("C1", "100n", "+3V3");
+    c1.dnp = true;
+    auto u2 = ic("U2", 45, 20, {"+3V3", "A", "B", "GND"});
+    u2.dnp = true;
+    const auto plan = assign({ic("U1", 15, 20, kTwoSupplyPins), u2, c1, cap("C2", "100n", "+3V3")});
+    CHECK(pins(plan) == std::map<std::string, std::string>{{"C2", "U1:1"}});
+    CHECK(skip_reason(plan.skipped, "C1") == "the capacitor is not fitted");
+    REQUIRE(plan.pins_without_capacitor.size() == 1);
+    CHECK(plan.pins_without_capacitor[0].ic_ref == "U1");
+}
+
+TEST_CASE("A fixed capacitor serves its nearest pin", "[decoupling_placement]") {
+    const auto u1 = ic("U1", 30, 20, kTwoSupplyPins);
+    // Pin 6 is at x = 32.5 mm. A capacitor at x = 36 mm is in its limit.
+    auto near = cap("C1", "100n", "+3V3", 36);
+    near.y = 17.5;
+    const auto plan = assign({u1, near, cap("C2", "100n", "+3V3")});
+    CHECK(pins(plan) == std::map<std::string, std::string>{{"C1", "U1:6"}, {"C2", "U1:1"}});
+    CHECK(rule_of(plan, "C1").weight == 0.0);
+    CHECK(rule_of(plan, "C2").rank == 0);
+
+    // A fixed capacitor outside its limit does not serve the pin.
+    auto far = near;
+    far.x = 55;
+    const auto wide = assign({u1, far, cap("C2", "100n", "+3V3"), cap("C3", "100n", "+3V3")});
+    CHECK(pins(wide) == std::map<std::string, std::string>{{"C1", "U1:6"}, {"C2", "U1:1"}, {"C3", "U1:6"}});
+    CHECK(rule_of(wide, "C3").rank == 0);
+
+    // The function does not read a position that the placer will discard.
+    auto loose = u1;
+    loose.x = kOffBoard;
+    const auto skipped = assign({loose, near});
+    CHECK(skipped.rules.empty());
+    CHECK(skip_reason(skipped.skipped, "C1") == "the capacitor is fixed and each IC on net +3V3 can move");
+}
+
+TEST_CASE("A user value replaces the inferred pin and limit", "[decoupling_placement]") {
+    const std::vector<Part> parts = {ic("U1", 30, 20, {"+3V3", "A", "VBIAS", "GND", "+3V3", "GND"}),
+                                     cap("C1", "100n", "+3V3"), cap("C2", "100n", "+3V3"), cap("C3", "100n", "VBIAS"),
+                                     cap("R1", "10k", "+3V3")};
+    CHECK(pins(assign(parts)) == std::map<std::string, std::string>{{"C1", "U1:1"}, {"C2", "U1:5"}});
+
+    FloorplanSpec user;
+    const auto attach = [&](const std::string& ref, const std::string& part, const std::string& pin, double limit) {
+        FloorplanPartRule rule;
+        rule.ref = ref;
+        rule.attach_to_part = part;
+        rule.attach_to_pin = pin;
+        rule.max_distance_mm = limit;
+        user.part_rules.push_back(rule);
+    };
+    attach("C1", "U1", "5", 1.5);
+    attach("C3", "U1", "3", 0.0);   // the inference does not know this net
+    attach("R1", "U1", "1", 1.0);   // not a capacitor
+    const auto plan = assign(parts, user);
+    CHECK(pins(plan) == std::map<std::string, std::string>{{"C1", "U1:5"}, {"C2", "U1:1"}, {"C3", "U1:3"}});
+    CHECK(rule_of(plan, "C1").source == "part_rule");
+    CHECK(rule_of(plan, "C1").limit_um == 1500.0);
+    CHECK(rule_of(plan, "C3").ground_net == "GND");
+    CHECK(rule_of(plan, "C3").limit_um == 5000.0);
+
+    SECTION("the net name or only the part") {
+        user.part_rules.clear();
+        attach("C1", "U1", "+3V3", 0.0);
+        attach("C2", "U1", "", 2.0);
+        const auto named = assign(parts, user);
+        CHECK(pins(named) == std::map<std::string, std::string>{{"C1", "U1:1"}, {"C2", "U1:5"}});
+        CHECK(rule_of(named, "C2").limit_um == 2000.0);
+    }
+    SECTION("a rule that does not fit the netlist") {
+        user.part_rules.clear();
+        attach("C1", "U7", "1", 1.0);
+        attach("C2", "U1", "2", 1.0);
+        const auto bad = assign(parts, user);
+        CHECK(bad.rules.empty());
+        CHECK(skip_reason(bad.skipped, "C1") == "the user rule names U7:1, but this part is not on the board");
+        CHECK(skip_reason(bad.skipped, "C2") == "the user rule names U1:2, but no net joins it to the capacitor");
+    }
+    SECTION("a bypass loop") {
+        DecouplingLoopSpec loop;
+        loop.ic_supply_pin = "U1:5";
+        loop.cap_supply_pad = "C1:1";
+        const auto from_loop = assign(parts, {}, {loop});
+        CHECK(pins(from_loop) == std::map<std::string, std::string>{{"C1", "U1:5"}, {"C2", "U1:1"}});
+        CHECK(rule_of(from_loop, "C1").source == "bypass_loop");
+        CHECK(rule_of(from_loop, "C1").limit_um == 5000.0);
+    }
+}
+
+FloorplanPartRule attach(const std::string& ref, const std::string& part, const std::string& pin, double limit_mm = 0.0) {
+    FloorplanPartRule rule;
+    rule.ref = ref;
+    rule.attach_to_part = part;
+    rule.attach_to_pin = pin;
+    rule.max_distance_mm = limit_mm;
+    return rule;
+}
+
+DecouplingLoopSpec bypass(const std::string& ic_pin, const std::string& cap_pad) {
+    DecouplingLoopSpec loop;
+    loop.ic_supply_pin = ic_pin;
+    loop.cap_supply_pad = cap_pad;
+    return loop;
+}
+
+TEST_CASE("A user rule selects the shared net or gives the true reason", "[decoupling_placement]") {
+    // The inference does not know the nets VBIAS and VREF.
+    const auto u1 = ic("U1", 30, 20, {"+3V3", "VREF", "VBIAS", "GND", "+3V3", "GND"});
+    auto wide = cap("C4", "100n", "+3V3");
+    wide.nets = {"+3V3", "GND", "X"};
+    auto open = cap("C5", "100n", "VBIAS");
+    open.nets = {"VBIAS", "X", "Y"};
+    auto both = cap("C6", "100n", "VBIAS");
+    both.nets = {"VBIAS", "VREF"};
+    auto closed = cap("C7", "100n", "+3V3");
+    closed.nets = {"+3V3", "+3V3"};
+    const std::vector<Part> parts = {u1, cap("C1", "100n", "+3V3"), cap("C3", "100n", "VBIAS"), wide, open, both, closed};
+    const auto with = [&](const FloorplanPartRule& rule) {
+        FloorplanSpec user;
+        user.part_rules.push_back(rule);
+        return assign(parts, user);
+    };
+    const auto pin_of = [&](const std::string& ref, const std::string& pin) {
+        const auto plan = with(attach(ref, "U1", pin));
+        return rule_of(plan, ref).pin + " " + rule_of(plan, ref).ground_net;
+    };
+    const auto reason = [&](const std::string& ref, const std::string& pin) {
+        const auto plan = with(attach(ref, "U1", pin));
+        CHECK_FALSE(pins(plan).contains(ref));
+        return skip_reason(plan.skipped, ref);
+    };
+
+    // Without a pin, the rule uses the only shared net that is not a ground net.
+    CHECK(pin_of("C3", "") == "3 GND");
+    CHECK(reason("C6", "") == "the user rule names U1, but more than one net joins it to the capacitor. "
+                              "Add attach_to_pin to the rule");
+    CHECK(pin_of("C6", "3") == "3 VREF");
+    // The letter case has no effect.
+    CHECK(pin_of("C3", "vbias") == "3 GND");
+    CHECK(pin_of("C1", "+3v3") == "1 GND");
+
+    for (const char* ref : {"C1", "C3"}) {
+        CAPTURE(ref);
+        CHECK(reason(ref, "4") == "the user rule names U1:4, but only a ground net joins it to the capacitor");
+        CHECK(reason(ref, "GND") == "the user rule names U1:GND, but only a ground net joins it to the capacitor");
+        CHECK(reason(ref, "2") == "the user rule names U1:2, but no net joins it to the capacitor");
+    }
+
+    // A capacitor with three nets.
+    CHECK(pin_of("C4", "5") == "5 GND");
+    CHECK(pin_of("C5", "3") == "3 ");
+    CHECK(reason("C7", "1") == "the user rule names U1:1, but the capacitor has fewer than two nets");
+
+    // The pad of a bypass loop must be on the net of the pin.
+    CHECK(pins(assign(parts, {}, {bypass("U1:3", "C3:1")})).at("C3") == "U1:3");
+    const auto wrong = assign(parts, {}, {bypass("U1:3", "C3:2")});
+    CHECK(skip_reason(wrong.skipped, "C3") == "the user rule names U1:3, but pad 2 of the capacitor has a different net");
+}
+
+TEST_CASE("A user rule does not give a pin to an unfitted capacitor", "[decoupling_placement]") {
+    const auto u1 = ic("U1", 30, 20, {"+3V3", "A", "VBIAS", "GND"});
+    auto c1 = cap("C1", "100n", "VBIAS");
+    c1.dnp = true;
+    const std::vector<Part> parts = {u1, c1, cap("C5", "100n", "VBIAS")};
+    const auto check = [](const DecouplingPlan& plan) {
+        CHECK(pins(plan) == std::map<std::string, std::string>{{"C5", "U1:3"}});
+        CHECK(rule_of(plan, "C5").rank == 0);
+        CHECK(skip_reason(plan.skipped, "C1") == "the capacitor is not fitted");
+    };
+    FloorplanSpec user;
+    user.part_rules = {attach("C1", "U1", "3"), attach("C5", "U1", "3")};
+    check(assign(parts, user));
+    check(assign(parts, {}, {bypass("U1:3", "C1:1"), bypass("U1:3", "C5:1")}));
+
+    // The user can name an IC that is not fitted. Without the rule, this IC gets no capacitor.
+    auto u2 = ic("U2", 45, 20, {"+3V3", "A", "B", "GND"});
+    u2.dnp = true;
+    user.part_rules = {attach("C2", "U2", "1")};
+    const std::vector<Part> variant = {u1, u2, cap("C2", "100n", "+3V3")};
+    CHECK(pins(assign(variant, user)) == std::map<std::string, std::string>{{"C2", "U2:1"}});
+    CHECK(pins(assign(variant)) == std::map<std::string, std::string>{{"C2", "U1:1"}});
+}
+
+TEST_CASE("The assignment does not depend on the input order", "[decoupling_placement]") {
+    std::vector<Part> parts = {ic("U1", 15, 20, kTwoSupplyPins), ic("U2", 45, 20, {"+3V3", "A", "+1V8", "GND"})};
+    for (int i = 1; i <= 7; ++i) parts.push_back(cap("C" + std::to_string(i), i % 3 ? "100n" : "10u", i % 2 ? "+3V3" : "+1V8"));
+    const auto first = assign(parts);
+    std::reverse(parts.begin(), parts.end());
+    const auto second = assign(parts);
+    REQUIRE(first.rules.size() == second.rules.size());
+    CHECK(first.rules.size() == 7);
+    for (std::size_t i = 0; i < first.rules.size(); ++i) {
+        CHECK(first.rules[i].cap_ref == second.rules[i].cap_ref);
+        CHECK(first.rules[i].pin == second.rules[i].pin);
+        CHECK(first.rules[i].weight == second.rules[i].weight);
+    }
+}
+
+TEST_CASE("The placer puts each capacitor at its pin", "[decoupling_placement][placer]") {
+    std::vector<Part> parts = {ic("U1", 20, 20, kTwoSupplyPins, 0.5), ic("U2", 45, 20, {"+3V3", "A", "B", "GND"})};
+    for (int i = 1; i <= 5; ++i) parts.push_back(cap("C" + std::to_string(i), i == 5 ? "10u" : "100n", "+3V3"));
+    for (int i = 1; i <= 4; ++i) parts.push_back(cap("R" + std::to_string(i), "10k", i % 2 ? "A" : "B"));
+    const std::string text = pcb_text(parts);
+    for (const bool inferred : {true, false}) {
+        CAPTURE(inferred);
+        const auto on = place(text, true, 1, inferred);
+        INFO(on.error);
+        REQUIRE(on.ok);
+        CHECK(on.kicad_legality.legal);
+        REQUIRE(on.placer.report.decoupling.has_value());
+        CHECK_FALSE(on.placer.report.decoupling->released);
+        CHECK(on.placer.report.decoupling->capacitors.size() == 5);
+        for (const auto& row : on.placer.report.decoupling->capacitors) {
+            CAPTURE(row.rule.cap_ref, row.distance_um, row.reason);
+            CHECK(row.met);
+            CHECK(row.reason.empty());
+            CHECK(row.distance_um <= row.rule.limit_um);
+            CHECK(row.ground_distance_um.has_value());
+        }
+        // Fixed parts do not move.
+        for (const auto& part : on.placer.board.parts) {
+            if (part.ref == "U1") CHECK((part.pos_um.x == 20000.0 && part.pos_um.y == -20000.0));
+        }
+        // A fine-pitch part keeps the space for one via.
+        for (const auto& row : on.placer.report.decoupling->capacitors) {
+            if (row.rule.ic_ref != "U1" || row.rule.bulk) continue;
+            for (const auto& part : on.placer.board.parts) {
+                if (part.ref != row.rule.cap_ref) continue;
+                const Box box = placer_part_courtyard_world(part);
+                const double gap = std::max({17350.0 - box.x1, box.x0 - 22650.0, box.y0 + 18850.0, -21150.0 - box.y1});
+                CHECK(gap >= row.rule.escape_um - 1.0);
+            }
+        }
+
+        // The result is the same for each thread count and each input order.
+        CHECK(place(text, true, 4, inferred).placed_pcb_text == on.placed_pcb_text);
+        auto reversed = parts;
+        std::reverse(reversed.begin(), reversed.end());
+        const auto other = place(pcb_text(reversed), true, 1, inferred);
+        std::map<std::string, Vec2> where;
+        for (const auto& part : on.placer.board.parts) where[part.ref] = part.pos_um;
+        for (const auto& part : other.placer.board.parts) {
+            CAPTURE(part.ref);
+            CHECK((part.pos_um.x == where[part.ref].x && part.pos_um.y == where[part.ref].y));
+        }
+
+        const auto off = place(text, false, 1, inferred);
+        REQUIRE(off.ok);
+        CHECK_FALSE(off.placer.report.decoupling.has_value());
+        CHECK_THAT(off.placer.report.to_json(), !ContainsSubstring("decoupling"));
+        CHECK_THAT(on.placer.report.to_json(), ContainsSubstring("\"decoupling\": {\"released\":false,\"capacitors\":[{\"ref\":\"C1\""));
+    }
+}
+
+TEST_CASE("The cost has the rotation, the ground pad and the escape space", "[decoupling_placement][placer]") {
+    auto p = prepare({ic("U1", 30, 20, kTwoSupplyPins), cap("C1", "100n", "+3V3")});
+    FloorplanSpec fp;
+    fp.decoupling = assign_decoupling_capacitors(p.board, p.facts, {}, {}, 1000.0);
+    REQUIRE(fp.decoupling.rules.size() == 1);
+    auto& c1 = *std::find_if(p.board.parts.begin(), p.board.parts.end(), [](const auto& q) { return q.ref == "C1"; });
+    // Pin 1 is at (27.5, -17.46) mm and the ground pin 5 is at (27.5, -22.54) mm.
+    const auto cost = [&](double x, double y, double angle) {
+        c1.pos_um = {x, y};
+        c1.angle_deg = angle;
+        return compute_decoupling_cost(p.board, fp);
+    };
+    // The supply pad is 1 mm from the pin. The ground pad is 1 mm farther in the same direction.
+    const double beside = cost(27500.0 - 1500.0, -17460.0, 180.0);
+    CHECK(beside == Approx(2.0 * (1000.0 + 0.5 * std::hypot(2000.0, 5080.0))));
+    CHECK(cost(27500.0 - 1500.0, -17460.0, 0.0) > beside);  // the ground pad is nearer to the pin
+    // Each micrometer above the limit of 5 mm costs three times as much.
+    const double at_limit = cost(27500.0 - 5500.0, -17460.0, 180.0);
+    const double past = cost(27500.0 - 6500.0, -17460.0, 180.0);
+    CHECK(past - at_limit == Approx(2.0 * (3000.0 + 0.5 * (std::hypot(7000.0, 5080.0) - std::hypot(6000.0, 5080.0)))));
+
+    fp.decoupling.rules[0].escape_um = 1000.0;
+    CHECK(cost(27500.0 - 6500.0, -17460.0, 180.0) == Approx(past));  // the gap is large
+    CHECK(cost(27500.0 - 1500.0, -17460.0, 180.0) > beside);
+    c1.side = PlacerSide::Back;  // no conflict with the vias of the other side
+    const double back = compute_decoupling_cost(p.board, fp);
+    fp.decoupling.rules[0].escape_um = 0.0;
+    CHECK(compute_decoupling_cost(p.board, fp) == Approx(back));
+    CHECK(compute_decoupling_cost(p.board, {}) == 0.0);
+
+    // A rule for a part that is not on the board has no effect.
+    fp.decoupling.rules[0].ic_ref = "U9";
+    CHECK(compute_decoupling_cost(p.board, fp) == 0.0);
+    fp.decoupling.rules[0].ic_ref = "U1";
+    fp.decoupling.rules[0].pin = "99";
+    CHECK(compute_decoupling_cost(p.board, fp) == 0.0);
+}
+
+TEST_CASE("A movable IC and its capacitors stay together", "[decoupling_placement][placer]") {
+    std::vector<Part> parts = {ic("U1", kOffBoard, 5, kTwoSupplyPins), ic("U2", 50, 30, {"A", "B", "D", "GND"})};
+    for (int i = 1; i <= 3; ++i) parts.push_back(cap("C" + std::to_string(i), "100n", "+3V3"));
+    const auto res = place(pcb_text(parts), true);
+    INFO(res.error);
+    REQUIRE(res.ok);
+    for (const char* ref : {"C1", "C2", "C3"}) {
+        const auto& row = row_of(res, ref);
+        CAPTURE(ref, row.distance_um, row.reason);
+        CHECK(row.met);
+    }
+}
+
+TEST_CASE("The report gives the reason for a missed limit", "[decoupling_placement][placer]") {
+    SECTION("fixed capacitor") {
+        const auto res = place(pcb_text({ic("U1", 15, 20, kTwoSupplyPins), cap("C1", "100n", "+3V3", 50),
+                                         cap("C2", "100n", "+3V3")}), true);
+        REQUIRE(res.ok);
+        CHECK_FALSE(row_of(res, "C1").met);
+        CHECK(row_of(res, "C1").reason == "the capacitor is fixed");
+        CHECK(row_of(res, "C2").met);
+    }
+    SECTION("all parts fixed") {
+        const auto res = place(pcb_text({ic("U1", 15, 20, kTwoSupplyPins), cap("C1", "100n", "+3V3", 50)}), true);
+        REQUIRE(res.ok);
+        CHECK(row_of(res, "C1").reason == "the capacitor is fixed");
+    }
+    SECTION("fixed parts use all the space round the IC") {
+        std::vector<Part> parts = {ic("U1", 30, 20, kTwoSupplyPins)};
+        int n = 0;
+        for (double x = 20.0; x <= 40.0; x += 2.25) {
+            for (double y = 10.0; y <= 30.0; y += 1.25) {
+                if (std::abs(x - 30.0) < 5.0 && std::abs(y - 20.0) < 4.8) continue;
+                auto r = cap("R" + std::to_string(++n), "10k", "A", x);
+                r.y = y;
+                parts.push_back(r);
+            }
+        }
+        parts.push_back(cap("C1", "100n", "+3V3"));
+        parts.push_back(cap("C2", "100n", "+3V3"));
+        FloorplanSpec user;
+        const auto text = pcb_text(parts);
+        PlaceRouteLoopOptions options;
+        options.placement_mode = PlacementMode::Missing;
+        options.place_decoupling = true;
+        FloorplanPartRule tight;
+        tight.ref = "C1";
+        tight.attach_to_part = "U1";
+        tight.attach_to_pin = "1";
+        tight.max_distance_mm = 0.2;  // the courtyard of the IC is wider
+        options.floorplan.part_rules.push_back(tight);
+        const auto res = run_place_only(read_kicad_pcb(text), options);
+        INFO(res.error);
+        CHECK(res.placer.report.legality.courtyard_overlap_count == 0);
+        CHECK(row_of(res, "C1").rule.limit_um == Approx(200.0));
+        CHECK_FALSE(row_of(res, "C1").met);
+        CHECK(row_of(res, "C1").reason == "no legal position is inside the limit");
+    }
+    SECTION("a small board has no space for all the parts") {
+        std::vector<Part> parts = {ic("U1", 5, 5, kTwoSupplyPins)};
+        for (int i = 1; i <= 14; ++i) parts.push_back(cap("C" + std::to_string(i), "100n", "+3V3"));
+        const auto res = run_place_only(read_kicad_pcb(pcb_text(parts, 11.5, 10)), [] {
+            PlaceRouteLoopOptions options;
+            options.placement_mode = PlacementMode::Missing;
+            options.place_decoupling = true;
+            return options;
+        }());
+        CHECK_FALSE(res.ok);
+        REQUIRE_FALSE(res.placer.report.unplaced_parts.empty());
+        const std::string& ref = res.placer.report.unplaced_parts.front();
+        CHECK(row_of(res, ref).reason == ref + " has no legal position");
+        CHECK(res.placer.report.legality.courtyard_overlap_count == 0);
+    }
+}
+
+TEST_CASE("A capacitor gets its position before the other movable parts", "[decoupling_placement][placer]") {
+    // U2 is smaller than U1 and larger than C1. Its best position covers pin 1 of U1.
+    auto p = prepare({ic("U1", 30, 20, kTwoSupplyPins), ic("U2", kOffBoard, 5, {"A", "B", "D", "GND"}),
+                      cap("C1", "100n", "+3V3")});
+    FloorplanSpec user;
+    user.part_rules.push_back(attach("C1", "U1", "1", 1.5));
+    FloorplanSpec fp;
+    fp.decoupling = assign_decoupling_capacitors(p.board, p.facts, user, {}, 0.0);
+    PlacerOptions options;
+    options.mode = PlacerMode::All;
+    for (auto& part : p.board.parts) {
+        if (part.ref == "U2") part.pos_um = {24000.0, -17460.0};
+        if (part.ref == "C1") part.pos_um = {50000.0, -30000.0};
+    }
+    const auto before = evaluate_decoupling(p.board, fp, options, {});
+    REQUIRE(before.capacitors.size() == 1);
+    CHECK(before.capacitors[0].reason == "other movable parts use the space inside the limit");
+
+    const PlacerBoard staged = p.board;
+    REQUIRE(legalize_placement(p.board, fp, options, staged));
+    const auto after = evaluate_decoupling(p.board, fp, options, {});
+    CAPTURE(after.capacitors[0].distance_um, after.capacitors[0].reason);
+    CHECK(after.capacitors[0].met);
+}
+
+TEST_CASE("The rule does not change a block of the user", "[decoupling_placement][place_route_loop]") {
+    PlaceRouteLoopOptions options;
+    options.placement_mode = PlacementMode::Missing;
+    options.place_decoupling = true;
+    FloorplanBlock block;
+    block.name = "mine";
+    block.refs = {"C1", "R1"};
+    options.floorplan.blocks.push_back(block);
+    const auto res = run_place_only(read_kicad_pcb(pcb_text({ic("U1", 20, 20, kTwoSupplyPins), cap("C1", "100n", "+3V3"),
+                                                             cap("R1", "10k", "A")})), options);
+    REQUIRE(res.ok);
+    CHECK(row_of(res, "C1").rule.ic_ref == "U1");
+    const auto& blocks = res.placer.report.blocks;
+    const auto mine = std::find_if(blocks.begin(), blocks.end(), [](const auto& b) { return b.name == "mine"; });
+    REQUIRE(mine != blocks.end());
+    CHECK(mine->member_count == 2);
+}
+
+TEST_CASE("An inferred block keeps one part", "[decoupling_placement][place_route_loop]") {
+    // The sheet of the capacitors is a block. The rule moves the capacitors to the block of U1.
+    std::vector<Part> parts = {ic("U1", 20, 20, kTwoSupplyPins), ic("U2", 45, 20, {"A", "B", "D", "GND"}),
+                               cap("C1", "100n", "+3V3"), cap("C2", "100n", "+3V3"), cap("R1", "10k", "A"),
+                               cap("R2", "10k", "B")};
+    for (auto& part : parts) part.sheet = part.ref[0] == 'C' ? "caps" : "mcu";
+    const auto members = [&](bool decoupling) {
+        const auto res = place(pcb_text(parts), decoupling);
+        REQUIRE(res.ok);
+        std::map<std::string, int> out;
+        for (const auto& block : res.placer.report.blocks) out[block.name] = block.member_count;
+        return out;
+    };
+    CHECK(members(false) == std::map<std::string, int>{{"__kr_reg_caps", 2}, {"__kr_reg_mcu", 4}});
+    CHECK(members(true) == std::map<std::string, int>{{"__kr_reg_caps", 1}, {"__kr_reg_mcu", 6}});
+}
+
+TEST_CASE("The two reports agree on a rule with a pin", "[decoupling_placement][place_route_loop][item346]") {
+    for (const char* pin : {"1", "+3v3"}) {
+        CAPTURE(pin);
+        PlaceRouteLoopOptions options;
+        options.placement_mode = PlacementMode::Missing;
+        options.place_decoupling = true;
+        options.floorplan.part_rules.push_back(attach("C1", "U1", pin, 2.0));
+        const auto res = run_place_only(
+            read_kicad_pcb(pcb_text({ic("U1", 20, 20, kTwoSupplyPins), cap("C1", "100n", "+3V3")})), options);
+        INFO(res.error);
+        CHECK(res.ok);
+        CHECK(row_of(res, "C1").rule.source == "part_rule");
+        CHECK(row_of(res, "C1").met);
+        const auto& rules = res.placer.report.floorplan_rules.rules;
+        REQUIRE(rules.size() == 1);
+        CHECK(rules[0].state == FloorplanRuleState::Met);
+        REQUIRE(rules[0].measured.has_value());
+        CHECK(*rules[0].measured == Approx(row_of(res, "C1").distance_um / 1000.0).margin(0.001));
+    }
+}
+
+TEST_CASE("The rule does not cost a part its position", "[decoupling_placement][placer]") {
+    // Find the smallest board that holds all the parts without the rule. The rule must hold them too.
+    std::vector<Part> parts = {ic("U1", 6, 6, kTwoSupplyPins)};
+    for (int i = 1; i <= 8; ++i) parts.push_back(cap("C" + std::to_string(i), "100n", "+3V3"));
+    for (int i = 1; i <= 2; ++i) parts.push_back(ic("U" + std::to_string(i + 1), kOffBoard, 5, {"A", "B", "D", "GND"}));
+    int checked = 0;
+    for (double width = 12.0; width <= 26.0; width += 1.0) {
+        CAPTURE(width);
+        const std::string text = pcb_text(parts, width, 12.0);
+        const auto off = place(text, false);
+        const auto on = place(text, true);
+        CHECK(on.placer.report.unplaced_parts.size() <= off.placer.report.unplaced_parts.size());
+        CHECK(on.placer.report.legality.courtyard_overlap_count == 0);
+        if (off.ok) ++checked;
+    }
+    CHECK(checked > 0);
+
+    // On this board the capacitors take the space that U3 needs. The placer then places all parts without the rule.
+    parts = {ic("U1", 5, 6, kTwoSupplyPins)};
+    for (int i = 1; i <= 4; ++i) parts.push_back(cap("C" + std::to_string(i), "100n", "+3V3"));
+    for (const char* ref : {"U2", "U3"}) parts.push_back(ic(ref, kOffBoard, 5, {"A", "B", "D", "GND"}));
+    const auto released = place(pcb_text(parts, 13, 14), true);
+    CHECK(released.ok);
+    CHECK(released.placer.report.unplaced_parts.empty());
+    REQUIRE(released.placer.report.decoupling.has_value());
+    CHECK(released.placer.report.decoupling->released);
+}
+
+TEST_CASE("The capacitors keep the space at the pins on a crowded board", "[decoupling_placement][placer]") {
+    std::vector<Part> parts = {ic("U1", 7, 6, kTwoSupplyPins)};
+    for (int i = 1; i <= 4; ++i) parts.push_back(cap("C" + std::to_string(i), "100n", "+3V3"));
+    parts.push_back(ic("U2", kOffBoard, 5, {"A", "B", "D", "GND"}));
+    const auto res = place(pcb_text(parts, 11, 12), true);
+    for (const char* ref : {"C1", "C2", "C3", "C4"}) {
+        const auto& row = row_of(res, ref);
+        CAPTURE(ref, row.distance_um, row.reason);
+        CHECK(row.met);
+    }
+}
+
+TEST_CASE("The USB-C board meets each limit on the 3.3 V net", "[decoupling_placement][placer]") {
+    const auto path = std::filesystem::path(KR_SOURCE_DIR) / "tests/fixtures/protection_switch/usb_c.kicad_pcb";
+    std::ifstream is(path, std::ios::binary);
+    REQUIRE(is.good());
+    const std::string text((std::istreambuf_iterator<char>(is)), {});
+    const KiCadPcb pcb = read_kicad_pcb(text);
+    const PlacementBoard placement = extract_placement_board(pcb);
+    PlacerBoard board = build_placer_board_from_placement(placement, pcb);
+    const auto facts = discover_functional_regions(build_infer_board_from_kicad_pcb(pcb)).decoupling_facts;
+    PlacerOptions options;
+    for (auto& part : board.parts) part.locked = !is_capacitor_reference(part.ref);
+    withhold_movable_coordinates(board);
+    FloorplanSpec fp;
+    fp.decoupling = assign_decoupling_capacitors(board, facts, {}, {}, 1000.0);
+    // C1 is on VBIAS, and C5 and C6 are on the signals CC1 and CC2.
+    std::set<std::string> refs;
+    for (const auto& rule : fp.decoupling.rules) refs.insert(rule.cap_ref);
+    CHECK(refs == std::set<std::string>{"C2", "C3", "C4", "C7", "C8"});
+    for (std::uint64_t seed : {1, 2, 3}) {
+        options.seed = seed;
+        const auto res = place_board(board, fp, options);
+        REQUIRE(res.ok);
+        REQUIRE(res.report.decoupling.has_value());
+        for (const auto& row : res.report.decoupling->capacitors) {
+            CAPTURE(seed, row.rule.cap_ref, row.distance_um, row.reason);
+            if (row.rule.supply_net == "+3V3") CHECK(row.met);
+            CHECK(row.met == row.reason.empty());
+        }
+    }
+}
+
+TEST_CASE("The inferred regions do not push a capacitor away from its IC", "[decoupling_placement][place_route_loop]") {
+    KiCadPcb pcb = read_kicad_pcb_file((std::filesystem::path(KR_SOURCE_DIR) /
+                                        "tests/fixtures/protection_switch/usb_c.kicad_pcb").string());
+    for (auto& part : pcb.footprints) part.locked = !is_capacitor_reference(part.reference);
+    PlaceRouteLoopOptions options;
+    options.placement_mode = PlacementMode::All;
+    options.place_decoupling = true;
+    const auto res = run_place_only(pcb, options);
+    REQUIRE(res.ok);
+    for (const char* ref : {"C2", "C3", "C4", "C8"}) {
+        const auto& row = row_of(res, ref);
+        CAPTURE(ref, row.distance_um, row.reason);
+        CHECK(row.met);
+    }
+}
+
+TEST_CASE("The loop reports a released rule after the thermal search", "[decoupling_placement][place_route_loop]") {
+    // The capacitors take the space that U3 needs, so the placer uses its result without the rule.
+    std::vector<Part> parts = {ic("U1", 5, 6, kTwoSupplyPins)};
+    for (int i = 1; i <= 4; ++i) parts.push_back(cap("C" + std::to_string(i), "100n", "+3V3"));
+    for (const char* ref : {"U2", "U3"}) parts.push_back(ic(ref, kOffBoard, 5, {"A", "B", "D", "GND"}));
+    PlaceRouteLoopOptions options;
+    options.placement_mode = PlacementMode::Missing;
+    options.max_rounds = 1;
+    options.place_decoupling = true;
+    options.enable_region_inference = false;  // the inference uses the heat, and other blocks can prevent the release
+    ThermalPartSpec heat;
+    heat.ref = "U1";
+    heat.power_w = 0.5;
+    options.part_thermal_specs.push_back(heat);
+    const auto res = run_place_route_verify_loop(read_kicad_pcb(pcb_text(parts, 13, 14)), options);
+    REQUIRE_FALSE(res.rounds.empty());
+    REQUIRE(res.rounds.front().decoupling.has_value());
+    CHECK(res.rounds.front().decoupling->released);
+}
+
+TEST_CASE("The loop uses the rule and reports it for each round", "[decoupling_placement][place_route_loop]") {
+    std::vector<Part> parts = {ic("U1", 20, 20, kTwoSupplyPins), ic("U2", 45, 20, {"+3V3", "A", "B", "GND"}),
+                               cap("C1", "100n", "+3V3"), cap("C2", "100n", "+3V3"), cap("C3", "100n", "+3V3")};
+    const KiCadPcb pcb = read_kicad_pcb(pcb_text(parts));
+    PlaceRouteLoopOptions options;
+    options.placement_mode = PlacementMode::Missing;
+    options.max_rounds = 1;
+    options.place_decoupling = true;
+    // Heat makes the thermal search move the parts after the placer.
+    for (const char* ref : {"U1", "C1"}) {
+        ThermalPartSpec heat;
+        heat.ref = ref;
+        heat.power_w = 0.5;
+        options.part_thermal_specs.push_back(heat);
+    }
+    const auto on = run_place_route_verify_loop(pcb, options);
+    REQUIRE_FALSE(on.rounds.empty());
+    REQUIRE(on.rounds.front().decoupling.has_value());
+    CHECK(on.rounds.front().decoupling->capacitors.size() == 3);
+    for (const auto& row : on.rounds.front().decoupling->capacitors) {
+        CAPTURE(row.rule.cap_ref, row.distance_um, row.reason);
+        CHECK(row.met);
+    }
+    CHECK_THAT(format_place_route_loop_json(on), ContainsSubstring("\"decoupling\":{\"released\":false"));
+    options.threads = 4;
+    CHECK(run_place_route_verify_loop(pcb, options).final_pcb_text == on.final_pcb_text);
+
+    options.place_decoupling = false;
+    const auto off = run_place_route_verify_loop(pcb, options);
+    REQUIRE_FALSE(off.rounds.empty());
+    CHECK_FALSE(off.rounds.front().decoupling.has_value());
+}

@@ -13,6 +13,31 @@ your fabricator. The defaults of 8 and 0.25 mm are assumptions. Read the
 the depth check shows `not_run`. These checks do not change the route or verdict.
 The corner check uses the radius of a rounded rectangle and the arcs of a polygon.
 
+## Find an input pin without a connection
+
+An open input can float and change the function of the circuit. The board audit finds such a pin:
+
+```bash
+build/hyperroute --pcb-in board.kicad_pcb --audit-board --audit-json audit.json --report-html audit.html
+```
+
+Read **Pins without a connection** in the HTML report, or `open_pins` in the JSON file.
+
+- `findings` has each `input` or `power_in` pin that is alone on its net or has no net.
+- `notes` has each open pin that can drive: output, tri-state, bidirectional, open collector, open emitter or power output.
+- A passive pin gives no message.
+- Each row has the part, the pin number, the pin name, the pin type, the net, the layer and the position.
+
+The pads with one number in one part are one pin. The check does not examine or count a pad without a number. A pin with a no-connect mark in the schematic is not a finding.
+A part with the DNP flag is not a finding, but its pads count as a connection for the other pins.
+
+The pin types come from the schematic. A board without pin types gives the status `not_run`. This is not a pass.
+The status `partial` means that some fitted pins have no type, and `pins_without_type` gives their number. The text report also gives this number.
+
+These rows do not change the verdict or the exit code. `verdict.reasons` has `open_input_pins=N`.
+The check reads the net list. It does not read the copper: a pin that the router left open has a net with other pins.
+The [review record](#write-a-review-record) also has the messages of KiCad's electrical rules check for the same pins.
+
 ## Check a fabrication tier
 
 The default route uses strict sizes. A fabrication tier can decrease the width or clearance
@@ -634,6 +659,55 @@ Add `--place-only` to run placement and legality checks without routing or therm
 simulation. Use `--place-weights uniform` to hold all net weights at `1.0` instead of
 using inferred region weights, and use `--place-seed N` to select a deterministic seed.
 
+### Place decoupling capacitors at the supply pins
+
+```bash
+hyperroute --pcb-in board.kicad_pcb --place missing --place-only --place-decoupling on \
+  --pcb-out placed.kicad_pcb --place-report placement.json
+```
+
+This option is off by default, because the router connected fewer nets on some of the [eight demo boards](../bench/sweeps/2026-12-23_item328-decoupling-placement/README.md).
+The loss was largest on `video` with `--place all`. Route the board with the option off and on, and compare the results.
+With `on`, the placer gives each decoupling capacitor one supply pin
+of one IC, and then holds the capacitor near that pin. The assignment has these rules:
+
+- Each supply pin gets a capacitor before a pin gets a second one.
+- The smallest values go to the pins first. The bulk capacitors follow as a separate group.
+- An IC on the same schematic sheet comes before an IC on a different sheet.
+- If the board file gives pin types, only the power pins of an IC count as supply pins.
+- A fixed part does not move. A capacitor that is not fitted gets no pin, also if a rule names it.
+- An IC that is not fitted gets a capacitor only if a rule of the user names this IC. Its pads stay on the board, and a different assembly variant can use them.
+
+The limit is 3 mm for an IC with a pitch of 0.65 mm or less, or with 32 pads or more.
+It is 5 mm for a different IC and 6 mm for a bulk capacitor.
+The distance goes from the center of the supply pad of the capacitor to the center of the supply pin.
+The placer also keeps space for the escape vias of a fine-pitch IC.
+
+To select the pin or the limit, add a part rule to the floorplan:
+
+```json
+{
+  "schema_version": 1,
+  "part_rules": [
+    {"ref": "C4", "attach_to_part": "U2", "attach_to_pin": "13", "max_distance_mm": 2.5}
+  ]
+}
+```
+
+`attach_to_pin` is a pin name or a net name. The letter case has no effect.
+Always give `attach_to_pin` together with `max_distance_mm`. Without it, the placer selects a pin on the net that the two parts share,
+but the [check of the floorplan rules](#check-each-floorplan-rule-on-a-placed-board) measures to the origin of the IC. The two reports can then disagree.
+If the two parts share more than one net that is not a ground net, `attach_to_pin` is necessary.
+
+A loop in the `--bypass-loops` file also gives the pin of its capacitor.
+
+Look at `decoupling` in the report. `--place-only` writes it at the top level, and the
+closed loop writes it for each round. `capacitors` gives the pin, `distance_mm`, `limit_mm` and `met` for each capacitor.
+If `met` is false, `reason` tells you why. `skipped` gives each capacitor without a pin and the reason.
+`pins_without_capacitor` gives each supply pin that has no capacitor.
+If `released` is true, the placer did not use this rule. It does this if some parts have no legal position with the rule,
+and a second try without the rule gives more parts a legal position.
+
 ### Check each floorplan rule on a placed board
 
 ```bash
@@ -888,7 +962,7 @@ A board file does not identify V-cut edges, so the audit always lists the V-cut 
 If an `Edge.Cuts` contour has a free end or a branch, the report lists `min_copper_to_routed_edge`, because part of the board edge can be missing. The audit still compares the copper with the lines that exist.
 `partial` is true only if the bounding box of each such contour is in the bounding box of one closed contour. In each other case, the contour can be the outline of the board, so `partial` is false and the verdict names the limit.
 The audit reads lines, arcs, circles, rectangles with a corner radius, and polygons with arcs. As in KiCad, the largest corner radius is half of the short side.
-If a footprint has an angle that is not a multiple of 90 degrees, KiCad 10.0.9 uses straight lines for the corner arcs of its rectangles. In a test with a radius of 5 mm, KiCad gave a distance that was 0.11 mm too large. HyperRoute uses the arc.
+The distance that KiCad 10.0.9 prints for the round corner of a rectangle can be too large. In tests with a radius of 5 mm, it was less than 0.2 mm too large. The decision of KiCad was correct in each test, and HyperRoute measures to the arc.
 The audit does not compare copper with a Bezier curve (`gr_curve`, `fp_curve`) or a shape that it cannot read. The report lists these shapes, and the same box rule gives `partial`. The box of a curve contains its control points. If the box is not known, `partial` is false.
 KiCad does not use text, dimensions, tables, barcodes and images on `Edge.Cuts` as a board edge, so the audit ignores them.
 As in KiCad 10.0.9, two line ends join if the gap between them is 0.01 mm or less.
@@ -1114,6 +1188,37 @@ A gap that is less than 1 µm above the limit can fail the check. Increase the g
 KiCad and other tools write chords in the DSN file. HyperRoute cannot see the initial arc in that file.
 The safety margin of 10 µm (`--clearance-margin-um`) includes this error. KiCad permits 5 µm.
 HyperRoute also routes Altium and Allegro boards with chords. The same margin includes that error of 0.5 µm.
+
+### Shapes of the board edge
+
+All tools of HyperRoute read these shapes on `Edge.Cuts`, on the board and in a footprint: line, arc, circle, rectangle with a corner radius, polygon with arcs, and Bezier curve.
+As in KiCad, the largest corner radius is half of the short side. Text, dimensions, tables, barcodes and images are not a board edge.
+
+A tool that needs straight lines divides the arcs and the curves. This table gives the largest error.
+
+| Tool | Largest error | Direction |
+|---|---|---|
+| Length tuner, pair router, pair tuner, teardrops | 0.5 µm | The tool adds the error to the edge clearance, so copper cannot use it. |
+| Placer | 1 µm | A chord is on the inner side of its arc. A part can be at most 1 µm too near to a round cutout or notch. |
+| DSN export without `pcbnew` | 5 µm, as in KiCad | A chord is on the inner side of its arc. The router adds a margin of 10 µm (`--clearance-margin-um`). |
+| Finding locations in the HTML report | 0.5 µm | This is only a picture. |
+| `visual_report.py` | 5 µm for a curve. An arc has one chord for each 10 degrees or less. | This is only a picture. |
+| `placement_eval.py` | 5 µm for a curve and for an arc in a rectangle or a polygon | It divides a single arc into 8 chords and a circle into 16. |
+
+KiCad 10.0.9 also uses many short lines for the arcs of these shapes, at each angle of a footprint. In the tests, its outline was at most 5.5 µm from the outline of the DSN export.
+
+KiCad writes a full circle as an arc with equal `start` and `end` points. The tools read this arc as a circle.
+
+A tool cannot read each shape. For example, an old file can have an arc without a middle point, or the points of an arc can give no center. The tool then gives a message with the number of these shapes:
+
+- `--plan`, `--place`, `--reuse-layout`, `--match-lengths` and `--add-teardrops` print it as a `warning:` line on the error output. The return code does not change.
+- The report of `--plan-report` has it in the note of each stage that uses the board edge. The reports of the length tuner, the pair tools and the teardrops have it in their notes or warnings.
+- `--preflight` gives a `preflight.outline` fault with the message.
+- The JSON and HTML reports have the fields `outline_note` and `outline_warning`.
+- The Python tools print `outline_shape_skipped` on the error output.
+
+The placer can read an old arc that has a center and an angle, so `--place`, `--reuse-layout` and `--preflight` do not count it.
+Correct the shape in KiCad before you use the result, because part of the board edge is missing.
 
 ## Kelvin sense-tap and quiet-zone contracts
 
@@ -1604,7 +1709,8 @@ With `--pcb-in`, HyperRoute reads the `.kicad_dru` file itself. A condition can 
 | `NetClass`, `NetName`, `Type`, `Layer`, `Reference` | Compare with a text or with the same attribute of the other item. |
 | `Net` | Compare only `A.Net` with `B.Net`. The result is the result of `A.NetName` and `B.NetName`. |
 
-An item without a net is different from each net, and it is equal to a different item without a net. This is the KiCad result.
+A pad without a net is different from each net, and it is equal to a different pad without a net. This is the KiCad result.
+HyperRoute does not apply a custom clearance rule to a track, a via or a copper graphic without a net, and it gives no message. KiCad applies the rule (item 374).
 
 A `clearance` rule can compare the nets of `A` and `B`. The queries for holes do not have the net of each hole.
 Thus HyperRoute does not apply a `hole_to_hole` or `hole_clearance` rule where the result depends on `A.Net != B.Net`, `A.NetName != B.NetName`
@@ -1624,6 +1730,7 @@ The pair router obeys the smallest hole of the project (`min_through_hole_diamet
 If that drill is smaller than the minimum, the job gives a warning with the net class, the drill and the minimum. Correct the net class in KiCad.
 
 A pad without a net is an obstacle on each layer where KiCad gives it copper. A plated hole has copper on each layer.
+Two rare types are not obstacles on the inner layers: an unplated hole with a copper ring that has `*In.Cu` or no layer list, and an SMD pad of the type `custom` with `*In.Cu` (item 374).
 A pad with a layer list that names no copper layer, for example a paste aperture, is not an obstacle if it has no hole.
 
 ## Compare thermal edits in C++
@@ -2186,6 +2293,8 @@ or `status` field is an explanation and has no row.
 | `pin_voltage.limit_missing` | One of the two limits is missing. | The `uv` fields of `maximum` and `above_supply`. | Get both limits from the data for the part. |
 | `pin_voltage.limit_source_missing` | A limit has no source. | The `source` fields of `maximum` and `above_supply`. | Name the document and table for each limit. |
 | `pin_voltage.part_not_fitted` | The input, supply, source or pull-up part is not fitted. | DNP flag of each part. | Check the assembly variant or specify the fitted path. |
+| `pin.open_input` | An input pin or a power input pin of a fitted part has no connection. | Pin type and net of each pad: the pin is alone on its net or has no net, and has no no-connect mark. | Connect the pin. If the data sheet lets the pin stay open, add a no-connect mark in the schematic and update the board. |
+| `pin.open_output` | A pin that can drive has no connection. This is a note. | Pin type and net of each pad, as for `pin.open_input`. | Make sure that the design does not use the pin. Then add a no-connect mark. |
 | `protection_bypass_path` | A path around the protection switch stays closed. | Copper contacts and declared part paths with the switch paths open. | Remove the bypass, or route the connection only through the switch. |
 | `protection_open_normal_path` | A required connection is open in normal operation. | Copper contacts and declared part paths with the switch paths closed. | Complete the route, or correct the pin map. |
 | `protection_unassessed` | The data cannot prove a pass or a failure. | Pin maps, part entries, zone fills and copper shapes on the possible path. | Supply the data in the reason. Then run the audit again. |
@@ -2300,6 +2409,8 @@ or `status` field is an explanation and has no row.
 | `electrical-intent.kelvin-sense-tap` | A Kelvin sense-tap contract is verified, violated or unassessed. | Distance in mm from the sense copper to the target tap pad, or the missing assumptions. | Tap the sense net directly at the target pad outside the high-current path. |
 | `electrical-intent.commutation-loop` | A switching commutation-loop inductance contract is verified, violated or unassessed. | Calibrated partial inductance in nH against the limit, or the missing assumptions. | Run calibrated partial-inductance checks and shorten the switching loop. |
 | `electrical-intent.thermal-dc-signoff` | Thermal temperature rise and DC IR-drop sign-off is verified, violated or unassessed. | Temperature rise in C and IR drop in mV against limits, or the missing assumptions. | Supply stackup data, DC loads and cooling boundary data, then run the thermal-DC check. |
+| `converter-review.input-capacitor-too-far` | A step-down converter has no ceramic capacitor near its input pin. The nearest ceramic capacitor, or the nearest one of a kind that is not known, is too far. | Path along the copper in mm against the limit. Without a copper path, the message gives the distance in a straight line. | Put a ceramic capacitor near the input pin and the return pin, on the same side. If the datasheet gives a different distance, set it with `--converter-input-cap-mm` or `input_cap_max_mm`. |
+| `converter-review.no-ceramic-input-capacitor` | The input of a step-down converter has only electrolytic capacitors or no capacitor. | Path along the copper in mm to the nearest electrolytic capacitor against the limit, or no measurement without a capacitor. | Read the datasheet of the converter. Add a ceramic capacitor near the input pin and the return pin. |
 | `pth_pad` | The drill finding identifies a plated through-hole pad. | Pad drill dimensions. | Check the pad drill and plating allowance. |
 | `npth_pad` | The drill finding identifies a non-plated hole. | Mechanical hole dimensions. | Check the hole against the mechanical drawing. |
 | `via` | The drill check or teardrop operation identifies a via. | Drill size or teardrop geometry at the via. | Use the reported limit or skip reason to adjust the via or track. |
@@ -2514,6 +2625,12 @@ with more options, such as `--plan` or `--net-bounds`, make the audit file first
 The tool stops with an error if a file changed after the run, if the router program is not that of
 the run, or if the audit file is of another board. In these cases, route the board again.
 
+If a schematic is next to the board, `kicad_roundtrip.py run` copies it with its sheets into `out/my_board.schematic/`.
+The tool then runs KiCad's electrical rules check (ERC) on this copy. The record joins the ERC errors for open pins with the
+findings of the board audit. If the ERC cannot run, or if a sheet is absent, the record gives the reason. This is not a pass.
+KiCad gives no error when it cannot load a sheet below the first one. The tool thus runs the ERC on each sheet file, with not more than four
+KiCad programs at one time. If KiCad refuses a sheet, the ERC has the status `not run`, and the reason gives the name of the sheet.
+
 The same files give the same bytes. Two runs with the same board, router and options also give the
 same record. The record has no date, no duration and no local path.
 
@@ -2559,6 +2676,13 @@ The [schema](../tools/review_record.schema.json) gives the type of each field. T
 | `drc.new`, `drc.removed`, `drc.unchanged` | The difference between the two reports. A violation is the same if its type and its items are the same. |
 | `drc.input.types_at_limit`, `drc.output.types_at_limit` | Types for which KiCad possibly cut its list. |
 | `drc.severities`, `drc.checks_off` | The severities in the reports, and the checks that the project sets to ignore. |
+| `open_pins.erc.status`, `open_pins.erc.reason` | `complete`, or `not run` with the reason. |
+| `open_pins.erc.kicad`, `open_pins.erc.sheets` | The version of KiCad that made the ERC, and the name and SHA-256 of each sheet. |
+| `open_pins.erc.messages`, `open_pins.erc.types` | The number of ERC errors and warnings, and a count for each type. Excluded messages do not count. |
+| `open_pins.erc.checks_off` | The checks for open pins that the project sets to ignore. |
+| `open_pins.pins` | One row for each pin that the board audit or the ERC names, with the inputs first. |
+| `open_pins.pins[].board` | The code of the board audit, or null if only the ERC names the pin. |
+| `open_pins.pins[].erc` | The ERC messages of the types `pin_not_connected` and `pin_not_driven` for this pin. |
 | `stackup.copper_layers` | The copper layers from top to bottom. |
 | `stackup.impedance_inputs` | For each layer, if the board file has the data for an impedance formula. |
 | `audit.source` | `router of this run`, or `file` for `--audit-json`. |
@@ -2857,6 +2981,41 @@ The whole-board audit (`--audit-board`, `--audit-json`, `--report-html`) runs a 
 - **Stage 2 (closed-form partial inductance):** calculates PCB partial inductance (`l_pcb_nh`) separately from unmodeled component package inductance (`l_pkg_nh`) with Grover/Neumann coplanar strip-loop equations, Hammerstad-Jensen microstrip image-return equations with fringing, and via-pair loop equations with stated validity bounds.
 
 Under plan decision 39, every electromagnetic value has the status `unvalidated_closed_form_estimate` and compares layouts under identical assumptions only. When `di_dt_a_per_ns` or `l_pkg_nh` is absent, the audit outputs `overshoot_status = "unassessed_missing_edge_rate_or_pkg_inductance"`, `v_overshoot_estimate_v = null`, and `ringing_signoff_verdict = "refused"`. Even when both values are present, the audit emits no hardware pass or fail verdict. These findings do not change routed copper or exit codes.
+
+### Input capacitor of a step-down converter
+
+For each step-down converter in this audit, HyperRoute looks for a ceramic capacitor near the input pin. The result is `input_capacitor` in each loop of the audit JSON. The HTML report has a table and a drawing of each measured loop on the board.
+
+- **Step-down stage.** A finding or a pass needs evidence of a step-down stage. If the evidence is not sufficient, the result is `not_known` with the reason. In a step-down stage, the inductor is the only path from the switching net to an output. The result is `not_checked` in these conditions:
+  - The inductor connects the switching net to the supply net (step-up stage) or to a ground net (inverting stage).
+  - The anode of a diode is on the switching net.
+  - An output pin (`OUT`, `VOUT`, `PVOUT`, `VO`) is on a supply net, or on a net with a capacitor to the return net, that the inductor does not have. This shows a step-up stage with a filter in its input. If the net has no such evidence, or if one part connects it to the net of the inductor (a sense net), the result is `not_known`.
+- **Capacitor on the switching net.** A capacitor from the switching net to a net with an inductor or a diode gives `not_known`, and `reason` names it. This can be the coupling capacitor of a SEPIC or Ćuk stage. A bootstrap capacitor, the capacitor of an RC snubber, and a capacitor to the supply net, to a ground net or across the inductor do not change the result.
+- **Other parts on the switching net.** A transistor or a different part of an unknown function gives `not_known`. A stage with two external transistors can be a step-down stage or a step-up stage, thus it also gives `not_known`. Declare its loop to request the check.
+- **Input pin.** The function of the pin selects the input (`PVIN`, `VIN`, `IN`). The name of the net does not. If the board has no pin functions, the supply net must be the only possible input of the part. If not, the result is `not_known`.
+- **More than one input pin.** A number connects an input pin to its stage: `PVIN2` is the input of `SW2`. Each stage has its own result. If the input pins of one stage are on different nets, the result is `not_known`. If they are on one net, each pin must have a near ceramic capacitor for a `pass`. If only some of them have one, the result is `not_known`, and `reason` names the pad.
+- **External diode.** A diode is in the loop when its cathode is on the switching net, its anode is on the return net and its type is a rectifier. The pin functions or the pad names `K` and `A` must show the polarity. The value must show the type, for example `Schottky`, `SS34` or `1N5819`. A TVS diode, a Zener diode or an LED is not in the loop. If the type or the polarity is not known, or if two rectifiers are possible, no diode is in the loop and the result is `not_known`. `low_switch_evidence` names each diode and gives the reason.
+- **Kind of the capacitor.** A dielectric code such as `X7R` or `C0G` in the value shows a ceramic capacitor. A polarized footprint, the pins `+` and `-`, or a word such as `tantalum` shows an electrolytic one. A tantalum or polymer capacitor is in the electrolytic group. A chip footprint or a capacitance value alone is not evidence, thus the kind is `not_known`.
+- **Distance.** The distance is the planar length of the copper path between the pad centers. It does not include the height of a via. The message gives the layer changes and a capacitor on the other side of the board. If more than one path is possible, the audit uses the path with the lowest impedance. A narrow path can be shorter. Thus the distance can be longer than the shortest path, but never shorter.
+- **Capacitor array.** The check does not examine the capacitors in a part with more than two nets. If such a part is near and no other capacitor is sufficient, the result is `not_known`, and `reason` names the part.
+
+| `state` | Meaning |
+|---|---|
+| `pass` | A ceramic capacitor is within the limit. |
+| `warning` | No ceramic capacitor is within the limit. The result has a finding code. |
+| `not_known` | The evidence is not sufficient. `reason` gives the cause, for example a near capacitor of an unknown kind. This is not a pass. |
+| `not_checked` | The evidence shows that the stage is not a step-down stage, or the option is `0`. `reason` gives the cause. |
+
+The default limit of 5 mm is a choice of HyperRoute, and each message says so. Manufacturers say "as close as possible" and usually give no distance. For example, Texas Instruments SLYT614, page 11, step 1, says: "Place the input capacitor as close to the IC as allowed by manufacturing rules." Change the limit for all converters with `--converter-input-cap-mm N`. For one converter, declare its loop in `--commutation-loops FILE` with `input_cap_max_mm` and `input_cap_rule`, the sentence that the finding shows:
+
+```json
+[{"input_cap_ref": "C1", "high_switch_ref": "U1", "supply_net": "VIN", "return_net": "GND",
+  "topology": "buck_monolithic", "input_cap_max_mm": 3, "input_cap_rule": "Datasheet of U1, layout section."}]
+```
+
+The tests of this check on real boards are limited. Only one of the 29 test boards has a step-down stage with pin functions, thus these boards do not show that the check has no wrong findings.
+
+A finding is a warning and not a DRC fault. Some datasheets accept an electrolytic input capacitor. Read the datasheet before you change the board.
 
 ## Power-stage polygon bridges and nested zone families
 

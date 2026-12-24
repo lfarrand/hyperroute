@@ -61,6 +61,14 @@ struct TempDir {
     }
     std::string at(const std::string& name) const { return (path / name).string(); }
 };
+// An arc on Edge.Cuts without a middle point. No tool can read it.
+const std::string kOpenArc = "(gr_arc (start 2 2) (end 3 3) (layer \"Edge.Cuts\"))";
+const std::string kOutlineMessage = "HyperRoute cannot read 1 shape on Edge.Cuts. The board edge is not complete";
+long outline_warnings(const Run& run) {
+    long count = 0;
+    for (std::size_t at = 0; (at = run.err.find("warning: " + kOutlineMessage, at)) != std::string::npos; ++at) ++count;
+    return count;
+}
 std::string good_dsn() {
     krtest::BoardSpec s;
     s.comps = {{"THT2", "R1", 5000, 5000}, {"THT2", "R2", 15000, 5000}};
@@ -446,7 +454,7 @@ TEST_CASE("cli: each option consumes its arguments and leaves the next option fo
               "--plane-share", "100", "--plane-solid-nets", "GND,VCC", "--temp-rise-c", "10",
               "--stitch-spacing-mm", "2", "--auto-stitch", "--power-width-fallback", "--obstacle-zones"},
              {"--return-via-mm", "1", "--solder-heat-near-mm", "0.5", "--hole-head-clear-mm", "1",
-              "--max-drill-aspect", "10", "--min-inside-radius-mm", "0.1", "--max-drill-mm", "6",
+              "--converter-input-cap-mm", "3", "--max-drill-aspect", "10", "--min-inside-radius-mm", "0.1", "--max-drill-mm", "6",
               "--fab-profile", "2026-standard-2layer", "--strict-sizes"},
              {"--fab-profile", "jlcpcb_2l_standard", "--fab-tier", "standard", "--layer-cost", "F.Cu:2",
               "--net-layers", "GND:F.Cu,B.Cu", "--keep-away", "GND:VCC:1", "--no-neckdown-classes", "Power"},
@@ -2878,6 +2886,33 @@ TEST_CASE("cli: item 174 runs native stages from a saved plan with deterministic
     CHECK_THAT(pcb1_bytes, ContainsSubstring("hyperroute.length_matched_nets"));
     CHECK_THAT(pcb1_bytes, ContainsSubstring("(teardrops "));
 
+    // A shape that the outline reader cannot use gives one warning and a note for each stage. It does not
+    // change the return code or the copper.
+    {
+        CHECK(r1.err.find("Edge.Cuts") == std::string::npos);
+        CHECK(rep1_json.find("Edge.Cuts") == std::string::npos);
+        std::string text = pcb_text;
+        text.insert(text.find("\t(gr_rect "), kOpenArc);
+        fs::create_directories(d.path / "bad");
+        const std::string broken = d.file("broken.kicad_pcb", text);
+        d.file("broken.kicad_pro", pro_text);
+        const Run r = cli({"--input", dsn_in, "--output", d.at("bad/routed.ses"), "--pcb-in", broken, "--pcb-out",
+                           d.at("broken-out.kicad_pcb"), "--plan", full_plan, "--plan-report", d.at("broken.json"),
+                           "--threads", "1"});
+        INFO(r.err);
+        CHECK(r.code == kExitOk);
+        CHECK(outline_warnings(r) == 1);
+        CHECK(read_file(d.at("bad/routed.ses")) == ses1_bytes);
+        const std::string notes = read_file(d.at("broken.json"));
+        for (const auto* stage : {"USB tuned; ", "bus meanders=1 ; ", "junctions=6; "})
+            CHECK_THAT(notes, ContainsSubstring(stage + kOutlineMessage));
+        // The same for teardrops after a route without a plan.
+        const Run drops = cli({"--input", dsn_in, "--output", d.at("bad/drops.ses"), "--pcb-in", broken, "--pcb-out",
+                               d.at("drops-out.kicad_pcb"), "--add-teardrops", "--threads", "1"});
+        INFO(drops.err);
+        CHECK(outline_warnings(drops) == 1);
+    }
+
     // Session copper connects every net with zero verifier violations.
     {
         Board check_board = read_dsn(dsn_text);
@@ -3547,6 +3582,50 @@ TEST_CASE("cli: report operating watts and refuse a conflicting alias", "[operat
     const auto failed = cli({"--input", d.file("bad.kicad_pcb", bad), "--infer-currents"});
     CHECK(failed.code == kExitError);
     CHECK_THAT(failed.err, ContainsSubstring("R1: conflicting PowerDissipation '500 mW' and FYTA_POWER '0.4'"));
+}
+
+TEST_CASE("cli: --place-decoupling places a capacitor at its supply pin only when it is on", "[cli][item328]") {
+    TempDir d;
+    const std::string pcb = R"((kicad_pcb (version 20241229) (generator "pcbnew")
+        (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (39 "F.CrtYd" user) (44 "Edge.Cuts" user))
+        (net 0 "") (net 1 "+3V3") (net 2 "GND") (net 3 "A") (net 4 "B")
+        (gr_rect (start 0 0) (end 40 30) (stroke (width 0.1)) (layer "Edge.Cuts"))
+        (footprint "SO4" (locked yes) (layer "F.Cu") (at 20 15)
+          (property "Reference" "U1") (property "Value" "MCU")
+          (fp_rect (start -3 -3) (end 3 3) (layer "F.CrtYd"))
+          (pad "1" smd rect (at -2.2 -1.5) (size 1 0.6) (layers "F.Cu") (net 1 "+3V3"))
+          (pad "2" smd rect (at -2.2 1.5) (size 1 0.6) (layers "F.Cu") (net 2 "GND"))
+          (pad "3" smd rect (at 2.2 1.5) (size 1 0.6) (layers "F.Cu") (net 3 "A"))
+          (pad "4" smd rect (at 2.2 -1.5) (size 1 0.6) (layers "F.Cu") (net 4 "B")))
+        (footprint "Cap" (layer "F.Cu") (at 60 15)
+          (property "Reference" "C1") (property "Value" "100nF")
+          (fp_rect (start -1 -0.6) (end 1 0.6) (layer "F.CrtYd"))
+          (pad "1" smd rect (at -0.5 0) (size 0.6 0.6) (layers "F.Cu") (net 1 "+3V3"))
+          (pad "2" smd rect (at 0.5 0) (size 0.6 0.6) (layers "F.Cu") (net 2 "GND")))))";
+    const auto input = d.file("decoupling.kicad_pcb", pcb);
+
+    CHECK(cli({"--pcb-in", input, "--place-decoupling", "on"}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", input, "--place", "missing", "--place-decoupling"}).code == kExitUsage);
+    const auto bad = cli({"--pcb-in", input, "--place", "missing", "--place-decoupling", "yes"});
+    CHECK(bad.code == kExitUsage);
+    CHECK_THAT(bad.err, ContainsSubstring("--place-decoupling must be on or off (got 'yes')"));
+
+    const auto place = [&](const std::string& name, std::vector<std::string> extra) {
+        std::vector<std::string> args{"--pcb-in", input, "--place", "missing", "--place-only", "--pcb-out",
+                                      d.at(name + ".kicad_pcb"), "--place-report", d.at(name + ".json")};
+        args.insert(args.end(), extra.begin(), extra.end());
+        const auto r = cli(args);
+        INFO(r.err);
+        REQUIRE(r.code == kExitOk);
+        return std::pair{read_file(d.at(name + ".kicad_pcb")), read_file(d.at(name + ".json"))};
+    };
+    const auto absent = place("absent", {});
+    const auto off = place("off", {"--place-decoupling", "off"});
+    const auto on = place("on", {"--place-decoupling", "on"});
+    CHECK(absent == off);
+    CHECK_THAT(off.second, !ContainsSubstring("\"decoupling\""));
+    CHECK_THAT(on.second, ContainsSubstring("\"decoupling\""));
+    CHECK_THAT(on.second, ContainsSubstring("\"met\":true"));
 }
 
 TEST_CASE("cli: --place-only supports uniform and inferred weights and deterministic seeds", "[cli][item178]") {
@@ -4230,4 +4309,68 @@ TEST_CASE("board facts include keepouts in footprints", "[cli][board-facts]") {
     CHECK(after[3] != before[3]);
     after[3] = before[3];
     CHECK(after == before);
+}
+
+TEST_CASE("cli: each command that uses the board edge says which shapes it cannot read", "[cli][outline_shapes]") {
+    TempDir d;
+    const auto with_arc = [&](const std::string& name, std::string text, const std::string& arc = kOpenArc) {
+        text.insert(text.rfind(')'), arc);
+        return d.file(name, text);
+    };
+    const std::string fixtures = KR_SOURCE_DIR "/tests/fixtures/";
+    const std::string reference = read_file(fixtures + "reuse-reference.kicad_pcb");
+    const std::string target = read_file(fixtures + "reuse-target.kicad_pcb");
+    const std::string tracks = R"((kicad_pcb (version 20241229) (generator "pcbnew") (general (thickness 1.6))
+        (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (44 "Edge.Cuts" user))
+        (net 0 "") (net 1 "M0") (net 2 "M1")
+        (gr_rect (start 0 0) (end 40 30) (stroke (width 0.1)) (layer "Edge.Cuts"))
+        (footprint "P" (layer "F.Cu") (at 5 10) (property "Reference" "J1")
+          (pad "1" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu") (net 1 "M0"))
+          (pad "2" thru_hole circle (at 0 8) (size 1.6 1.6) (drill 0.8) (layers "*.Cu") (net 2 "M1")))
+        (footprint "P" (layer "F.Cu") (at 30 10) (property "Reference" "J2")
+          (pad "1" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu") (net 1 "M0"))
+          (pad "2" thru_hole circle (at 0 8) (size 1.6 1.6) (drill 0.8) (layers "*.Cu") (net 2 "M1")))
+        (segment (start 5 10) (end 30 10) (width 0.25) (layer "F.Cu") (net 1))
+        (segment (start 5 18) (end 30 18) (width 0.25) (layer "F.Cu") (net 2))))";
+    const auto old = d.file("old.kicad_pcb", reference);
+    struct Command {
+        std::string name, text;
+        std::vector<std::string> args;  // the board goes after the first one
+    };
+    const std::vector<Command> commands{
+        {"place-only", target, {"--pcb-in", "--place", "all", "--place-only", "--threads", "1"}},
+        {"place", target, {"--pcb-in", "--place", "all", "--place-rounds", "1", "--threads", "1"}},
+        {"reuse", target, {"--pcb-in", "--reuse-layout", old, "--threads", "1"}},
+        {"match", tracks, {"--match-lengths", "--length-group", "g:M*;tol=1mm"}},
+        {"teardrops", tracks, {"--pcb-in", "--audit-board", "--add-teardrops", "--pcb-out", d.at("drops.kicad_pcb")}},
+    };
+    for (const auto& c : commands) {
+        CAPTURE(c.name);
+        auto run = [&](const std::string& path) {
+            auto args = c.args;
+            args.insert(args.begin() + 1, path);
+            return cli(args);
+        };
+        const Run good = run(d.file(c.name + "-good.kicad_pcb", c.text));
+        const Run bad = run(with_arc(c.name + "-bad.kicad_pcb", c.text));
+        INFO(good.err);
+        INFO(bad.err);
+        CHECK(good.err.find("Edge.Cuts") == std::string::npos);
+        CHECK(outline_warnings(bad) == 1);
+        CHECK(bad.code == good.code);
+        // A full circle that is one arc is not refused.
+        const Run round = run(with_arc(c.name + "-round.kicad_pcb", c.text,
+                                       "(gr_arc (start 3 3) (mid 2.5 3) (end 3 3) (layer \"Edge.Cuts\"))"));
+        CHECK(round.err.find("Edge.Cuts") == std::string::npos);
+    }
+    // The placer can read an arc of an old file, so it does not refuse it.
+    const std::string old_arc = "(gr_arc (start 3 3) (end 4 3) (angle 180) (layer \"Edge.Cuts\"))"
+                                "(gr_line (start 4 3) (end 2 3) (layer \"Edge.Cuts\"))";
+    CHECK(outline_warnings(cli({"--pcb-in", with_arc("a.kicad_pcb", target, old_arc), "--place", "all", "--place-only"})) == 0);
+    CHECK(outline_warnings(cli({"--match-lengths", with_arc("b.kicad_pcb", tracks, old_arc), "--length-group", "g:M*;tol=1mm"})) == 1);
+
+    // Preflight gives the same text in its fault.
+    const Run fault = cli({"--preflight", "--input", with_arc("c.kicad_pcb", tracks)});
+    CHECK_THAT(fault.out + fault.err, ContainsSubstring("preflight.outline"));
+    CHECK_THAT(fault.out + fault.err, ContainsSubstring(kOutlineMessage));
 }
