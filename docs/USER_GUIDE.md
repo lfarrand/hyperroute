@@ -1882,6 +1882,74 @@ becomes `--class-clearance-um HV=2500 --class-width-um POWER=800`. A net with a 
 never necked down below it, so it may not reach a pad that is narrower than the floor: keep
 such a rule to the nets that need it.
 
+### Custom rules in a native job
+
+A job with `--pcb-in` reads the `.kicad_dru` file next to the board. No stage applies all the rule types of KiCad 10.
+Before placement, routing or an audit starts, HyperRoute compares each rule with one table of rule types and stages.
+
+| Rule type | Placement | Routing | Audit |
+|---|---|---|---|
+| `clearance` | no | `min`, between tracks and in part for pads | `min`, for tracks, vias and pads, and in part for zones |
+| `track_width` | no | `min`, `opt`, `max` | no |
+| `via_diameter` | no | `min` | no |
+| `disallow` | no | tracks and vias, but not `buried_via` alone | tracks, vias and zones, but in part for a rule that names some via types |
+| `hole_clearance` | no | `min`, in full only at the holes of pads without a net | `min`, only with `--add-teardrops` |
+| `hole_to_hole` | no | `min`, in full only at the holes of pads without a net | no |
+| `edge_clearance` | no | no | `min`, only with `--add-teardrops` |
+| `diff_pair_gap` | no | only in the differential pair stage of a plan | as the target gap of a channel without `coupled_gap_um` in the plan. This is not a check of the gap |
+| `courtyard_clearance` | `min` | no | `min` |
+| `physical_clearance` | `min`, in part: only between two courtyards, and between a courtyard and `Edge.Cuts` | no | `min`, in part, as for placement |
+| Each other type of KiCad 10 | no | no | no |
+
+Five rows need more information:
+
+- For `courtyard_clearance` and `physical_clearance`, HyperRoute reads the conditions, the layers and the values that [Set the gap between the parts](#set-the-gap-between-the-parts) gives. If it cannot evaluate a condition or a layer clause for a pair of items, placement keeps the largest gap that is possible, and the audit gives `rule_not_evaluated`. The rule is then not `applied`.
+- KiCad also compares pads, copper, holes and other drawings with a `physical_clearance` rule. Thus each such rule gives a warning, and `--stop-on-ignored-rule` stops the job. The exception is a rule with `severity ignore` that HyperRoute can read: it gives no warning and does not stop the job.
+- For `clearance`, `hole_clearance` and `hole_to_hole`, KiCad uses only `min`. If a rule has `opt` and no `min`, HyperRoute uses `opt` as the limit. The state is then `applied_in_part`.
+- A `disallow` rule for `blind_via` also stops buried vias in routing. A rule that names only `buried_via` has no effect there.
+- The audit does not read the via type. A `disallow` rule for `blind_via`, `buried_via` or `micro_via` also gives findings for through vias. A rule for `through_via` also gives findings for the other types, if the board has them.
+
+The router also reads the types `via_drill` (`min`) and `via_span`. KiCad does not have these types or the type `uncoupled_length`, and it refuses a rule file that contains one of them. A `note:` line names them.
+
+The router in the loop of `--place` and the router of `--cross-format-report` do not read the rule file.
+For `--cross-format-report`, only the terminal gives the warnings.
+This command accepts each rule type of KiCad 10. It refuses `min_length`, `max_length`, `copper_finish`, `solder_mask_clearance` and `paste_margin`, because KiCad does not have these types.
+
+HyperRoute stops with an error if the `.kicad_dru` file exists and cannot be read. An absent file is not an error.
+
+The terminal gives a `warning:` line for each rule that no stage of the job applies in full. The line gives the rule, its line in the file and the reason:
+
+```text
+warning: rule 'hole_gap' (line 2): placement ignored physical_hole_clearance: it does not use this type
+```
+
+A `note:` line gives other information:
+
+- the condition of a rule matches no net of the board. This rule is not an ignored rule;
+- the `layer` clause of a rule selects no copper layer of the board, for example `inner` on a board with two layers, or `F.SilkS`. This rule is not an ignored rule;
+- a `courtyard_clearance` rule applies to no two courtyards of the board, or it has no `min`. This rule is not an ignored rule;
+- the rule types that KiCad 10 does not have;
+- the `layer` clauses that KiCad 10 refuses, but that HyperRoute uses. Examples are `(layer "all")`, `(layer "f.cu")` and `(layer "outer")`. KiCad accepts `outer` and `inner` only without quotation marks;
+- the rule types that concern silkscreen, text, mask, paste or assertions, with the number of rules. One line gives all these types;
+- the rule types that concern only a stage that the job does not run.
+
+KiCad accepts its own layer names and the names in the layer table of the board. It refuses a rule file with a different name.
+HyperRoute reads only the KiCad names of the copper layers, for example `In1.Cu`. It ignores a rule that uses the board name of a copper layer, for example `GND`, and gives a warning. Use the KiCad name in the rule.
+If no copper layer agrees with a name and KiCad also refuses the name, HyperRoute ignores that rule, gives a warning and applies the other rules.
+A `courtyard_clearance` or `physical_clearance` rule with `severity ignore` permits a gap that an earlier rule refuses. HyperRoute gives a warning if it cannot read such a rule. It gives no line for a rule of a different type with `severity ignore`.
+
+KiCad refuses a rule file if a rule has two `layer` clauses, or a `layer`, `condition` or `severity` clause without a text. HyperRoute gives a note. If a rule has two `layer` clauses, or a list in a clause, for example `(layer (F.Cu))`, HyperRoute also gives a warning, and the state of the rule is not `applied`.
+If a rule has two `condition` or two `severity` clauses, KiCad uses the last one. The router and the copper checks use the first one, so a rule with different clauses gives a warning.
+If a list is in place of the name of a rule, the job stops with an error.
+
+The placement report, the routing report and the audit report contain the member `kicad_rules`.
+It gives the state of each rule for each stage: `applied`, `applied_in_part` or `ignored`. The HTML audit report shows the same warnings.
+A board without a rule does not have this member.
+
+Use `--stop-on-ignored-rule` to stop the job before its work if there is a warning. The default is off.
+The option is for placement, routing and a board audit. Other jobs, such as `--cross-format-report` and `--dc-cases`, refuse it.
+KiCad's DRC still checks each rule after the job.
+
 ### Conditions that the native board path reads
 
 With `--pcb-in`, HyperRoute reads the `.kicad_dru` file itself. A condition can use these attributes of `A` and `B`:

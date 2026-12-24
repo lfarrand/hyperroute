@@ -20,6 +20,7 @@
 #include <string>
 #include <tuple>
 
+#include "kr/dru_rules.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/placement_rules.hpp"
 #include "kr/via_spans.hpp"
@@ -3385,15 +3386,9 @@ KiCadDesignRules load_kicad_design_rules(const std::string& pcb_path) {
             rules = parse_kicad_project_rules(ss.str());
         }
     }
-    {
-        std::ifstream f(stem + ".kicad_dru", std::ios::binary);
-        if (f) {
-            std::ostringstream ss;
-            ss << f.rdbuf();
-            rules.custom_rules = parse_kicad_dru_rules(ss.str(), &rules.warnings);
-            rules.placement_rules = parse_placement_rules(ss.str());
-        }
-    }
+    const std::string dru = load_companion_dru_text(pcb_path);
+    rules.custom_rules = parse_kicad_dru_rules(dru, &rules.warnings);
+    rules.placement_rules = parse_placement_rules(dru);
     return rules;
 }
 

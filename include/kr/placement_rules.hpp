@@ -5,10 +5,12 @@
 // KiCad custom rules for the gap between two parts and between a part and the board edge
 // (plan item 332): courtyard_clearance and physical_clearance. KiCad 10.0.9 is the reference.
 
+#include <array>
 #include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -104,5 +106,21 @@ private:
     std::unique_ptr<const Impl> impl_;
     double reach_um_ = 0.0;
 };
+
+// What the table and the checker do with one constraint of a gap rule on one board (plan item 351).
+struct PlacementRuleUse {
+    bool applies = false;            // to two courtyards, or to a courtyard and the board edge
+    bool condition_unknown = false;  // the condition has no result for two such items
+    bool layer_unknown = false;      // the layer clause has no result for two such items
+    // The result of the layer clause on the front and on the back. Empty: no result.
+    std::array<std::optional<bool>, 2> layer{};
+};
+struct PlacementRuleUses {
+    PlacementRuleUse courtyard, physical;
+};
+// One entry for each rule of `rules.placement_rules`. A rule with a `problem` has no use.
+// `both_sides`: each part can also move to the other side of the board.
+std::vector<PlacementRuleUses> placement_rule_uses(const PlacementBoard& board, const KiCadDesignRules& rules,
+                                                   bool both_sides);
 
 }  // namespace kr

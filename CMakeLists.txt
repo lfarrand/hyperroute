@@ -141,6 +141,7 @@ add_library(kr_core STATIC
   src/cli.cpp
   src/preflight.cpp
   src/rule_coverage.cpp
+  src/kicad_rule_support.cpp
   src/zone_signature.cpp
   src/input_referee.cpp
   src/workflow_parity.cpp

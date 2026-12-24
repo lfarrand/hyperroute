@@ -6,17 +6,22 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 387.
 
-- Done: 223.
+- Done: 224.
 
-- Not done: 164.
+- Not done: 163.
 
 - In progress: 17.
 
-- Open: 147.
+- Open: 146.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**24 December 2026.** Item 351 is `done 2026-12-23`. A job with `--pcb-in` gives a warning for each rule of the `.kicad_dru` file that it does not apply in full. The placement, routing and audit reports list each rule.
+One table gives the stages that apply each of the 34 KiCad 10 rule types. Placement and the audit apply `courtyard_clearance`, and `physical_clearance` in part (item 332).
+`--cross-format-report` uses the same table. It now accepts KiCad types such as `length` and `hole_size` with a warning, and refuses five names that KiCad does not have, such as `min_length`.
+No route and no placement changed.
 
 **24 December 2026.** Item 378 is `done 2026-12-24` (approved by Lee on the AMD Radeon RX 9070 XT pass).
 In the [exclusive 3D viewer test](bench/sweeps/2026-12-24_item378-3d-frame-rate/README.md) (`rc=0`, KiCad 10.0.9, 1,920 by 1,080, High performance power plan on AC power), all four boards (`ecc83-pp`, `StickHub`, `pic_programmer` and `synthetic-1024`) met both limits: mean 58.23 to 58.93 fps (limit >= 30 fps), slowest 1% 27.73 to 29.85 fps (no limit) and release to 96 samples 1,630.9 to 1,708.6 ms (limit <= 3,000 ms).
@@ -1572,7 +1577,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 349 -->
     - **349** Show pin groups and buses in the floorplan picture and report.
     <!-- 351 -->
-    - **351** List the KiCad custom rules that a native job did not apply.
     <!-- 352 -->
     - **352** Place a board where parts share a reference or have none.
     <!-- 373 -->

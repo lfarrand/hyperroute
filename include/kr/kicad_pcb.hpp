@@ -592,6 +592,7 @@ std::vector<KiCadDruRule> parse_kicad_dru_rules(std::string_view dru_text,
                                                 std::vector<std::string>* warnings = nullptr);
 
 // Load companion <stem>.kicad_pro and <stem>.kicad_dru next to `pcb_path` if present.
+// Throws std::exception if the .kicad_dru file exists and cannot be read.
 KiCadDesignRules load_kicad_design_rules(const std::string& pcb_path);
 
 // ---------------------------------------------------------------------------
