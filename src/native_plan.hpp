@@ -3,6 +3,8 @@
 #pragma once
 
 #include <set>
+#include <string>
+#include <utility>
 
 #include "kr/routing_plan.hpp"
 #include "kr/teardrops.hpp"
@@ -18,10 +20,16 @@ struct NativePlanInputs {
 
 // Resolve saved limits against board intent before the pair search.
 std::vector<DiffPairIntent> native_pair_requests(const DiffPairsStageParams& params, const Board& board,
-                                                const KiCadPcb& pcb, const std::set<std::string>& keep);
+                                                const KiCadPcb& pcb, const std::set<std::string>& keep,
+                                                const std::vector<std::string>& skipped = {});
 bool needs_native_board(const RoutingPlan& plan);
+// KiCad writes a track arc as one straight line in the DSN. Put the chords of the arc in its place.
+void restore_track_arcs(Board& board, const KiCadPcb& pcb);
 void validate_native_plan(const Board& board, const RoutingPlan& plan, const NativePlanInputs& inputs,
-                          std::vector<PlanValidationError>& errors);
+                          double clearance_margin_um, std::vector<PlanValidationError>& errors);
+// The pours (net and layer) that a rule area without copper fill covers in part. The estimate of the
+// fill does not know these areas.
+std::set<std::pair<std::string, std::string>> pours_with_rule_areas(const KiCadPcb& pcb);
 void apply_native_stage(const PlanStage& stage, PlanStageContext& ctx, const NativePlanInputs& inputs,
                         std::set<std::string>& keep, std::string& text, PlanStageOutcome& out);
 

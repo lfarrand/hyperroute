@@ -1217,6 +1217,31 @@ routes the other nets and adds teardrops. Change the example limit to the design
   `name` and optional `width_um` and `gap_um` preferences. A zero uses the board preference.
   The tuner checks `skew_budget_mm` and `skew_budget_ps` when specified. A pair value
   overrides the stage value for that unit. The board limit still applies.
+- A pair net can have more than two pads, for example at a protection part or a connector with two
+  rows. For such a pair, put the pads in order into `path` in its `pair_rules` entry:
+
+  ```json
+  {"name": "USB_D", "width_um": 200, "gap_um": 150,
+   "path": [["U1-1", "U1-2"], ["D1-1", "D1-2"], ["J1-A6", "J1-A7"]]}
+  ```
+
+  Each entry has the pad of the P net and the pad of the N net, as `REF-PIN`. The first entry is the
+  source and the last entry is the load. The pair goes through each entry in order. Then the usual
+  router connects all other pads of the two nets, without the pair gap. The pair fails if one pad stays
+  open. The plan refuses a pad that is not on the net.
+- A board property can also give the two ends of a pair. Use it if you do not have a `path`. The
+  name of the property is `hyperroute.diff_pair.NAME`, and the value is one text:
+
+  ```text
+  (hr_diff_pair (version 1) (name "USB_D") (net_p "USB_D_P") (net_n "USB_D_N")
+    (source_p (ref "U1") (pad "1")) (source_n (ref "U1") (pad "2"))
+    (load_p (ref "J1") (pad "A6")) (load_n (ref "J1") (pad "A7")))
+  ```
+
+  Optional entries are `preferred_width_um`, `preferred_gap_um`, `allowed_layers`, `reference_nets`,
+  `skew_limit_um` and `skew_limit_ps`. The property cannot give pads between the two ends.
+- If the router finds no path for a pair, the reason gives the obstacle nearest to the load, its place
+  in the frame of the board file, and the grid of the search. It also says if the search used its full budget.
 - The `diff_pairs` stage keeps each pair that passes its own check. The order of `pair_rules` has
   no effect: if two pairs conflict, the pair with the first name stays. If a pair fails, the
   stage has `ok` false and `partial` true, `error` gives each reason, and the plan is incomplete.
@@ -1237,8 +1262,29 @@ routes the other nets and adds teardrops. Change the example limit to the design
   Refill zones and check DRC in KiCad. Use the PCB output for teardrop zones,
   locks and tuning properties. The SES file carries the tracks and vias.
 
-Use inputs without tracks, arcs or vias. Do not combine native board stages with
-generated planes, CLI net filters, current sizing, a starting session, checkpoints,
+The input can have tracks, arcs and vias. The PCB and the DSN must have the same ones, so export the
+DSN from the same board file. The plan compares the full length of each track. It refuses a gap, and a
+different position, layer, track width, via size, drill or layer span. A track can have other division
+points in the two files. A track position can differ by 10 µm, or by the clearance margin if this is
+smaller. A difference of 1 µm is always permitted, because the DSN rounds positions. KiCad does not
+write a track or a via without a net to the DSN, so the plan also refuses such copper: give it a net or
+remove it. The input copper stays as it is: a stage that must change it fails and names the net. If the
+input already connects a pair, the pair stage keeps that pair.
+The pair stage uses only the copper layers that `--net-layers` permits for the two nets.
+The search of the pairs has a fixed budget and does not stop at `--time-limit-s`. If this limit ends before the
+stage connects the other pads of a pair, the pair fails and the reason names the limit.
+
+You can use `--skip-net` with native stages. A skipped net can stay open, and the report counts it in
+`nets_skipped`. The job can then be complete, and a note gives the name of each open skipped net.
+To connect a plane net to its pour, skip the net: each pad away from the pour gets a
+via (`--plane-fanout-um`), with a short track if necessary, and the net gets no track on the layer of
+the pour. If such a pad stays open, the plan is incomplete. This is also true if tracks divide the pour. HyperRoute
+estimates the fill for this count, so refill the zones and check the open connections in KiCad.
+The estimate ignores a rule area that does not permit copper fill. If such an area cuts the pour, the net can be
+open and the job can be complete. A note names the pour that a rule area covers in part.
+
+Do not combine native board stages with
+generated planes, other CLI net filters, current sizing, a starting session, checkpoints,
 normalization, fab escalation or separate board repairs. Use route stage patterns
 to select nets. Do not combine explicit net protection with teardrops.
 
@@ -1307,6 +1353,8 @@ A gap that is less than 1 µm above the limit can fail the check. Increase the g
 
 KiCad and other tools write chords in the DSN file. HyperRoute cannot see the initial arc in that file.
 The safety margin of 10 µm (`--clearance-margin-um`) includes this error. KiCad permits 5 µm.
+But KiCad 10 writes a track arc as one straight line from its start to its end. A job with native stages
+takes the true arc from the board file. Other jobs use the straight line, so check DRC if the input has track arcs.
 HyperRoute also routes Altium and Allegro boards with chords. The same margin includes that error of 0.5 µm.
 
 ### Shapes of the board edge

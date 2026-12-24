@@ -46,51 +46,6 @@ std::string closed_net(const Board& board, const RouterOptions& opt, int net) {
     return "Net " + name + " is not selected";
 }
 
-// Keep the rules of the caller. Drop what selects, plans or reports other work.
-RouterOptions reserve_options(const RouterOptions& opt, std::vector<std::string> nets) {
-    RouterOptions r = opt;
-    r.only_nets = std::move(nets);
-    r.only_parts.clear();
-    r.skip_nets.clear();
-    r.protected_nets.clear();
-    r.reroute_nets.clear();
-    r.reroute_box.reset();
-    r.drop_dangling = false;
-    r.incremental = 0;  // Old copper can join the pads by a long path. Find the direct one.
-    r.auto_planes = false;
-    r.power_stage_pours = false;
-    r.zone_families.clear();
-    r.plane_specs.clear();
-    r.stitch_spacing_mm = 0;
-    r.auto_stitch_pitch = false;
-    r.power_width_fallback = false;
-    r.pin_trees.clear();
-    r.sense_taps.clear();  // The checks on the complete trial apply these contracts.
-    r.gate_loops.clear();
-    r.guide_polylines.clear();
-    r.bus_net_order_override.clear();
-    r.escalation = {};
-    r.escape_planner = false;
-    r.escape_lanes = false;
-    r.bus_lane_orders = false;
-    r.widen_kept.clear();
-    r.global_route = false;
-    // A fixed budget needs one thread. The result then does not depend on the thread count.
-    r.threads = 1;
-    r.portfolio = 1;
-    r.speculate = 1;
-    r.max_expansions = kBypassReserveExpansions;
-    r.time_limit_s = 0;
-    r.initial_session.clear();
-    r.checkpoint = false;
-    r.on_checkpoint = nullptr;
-    r.live = false;
-    r.live_view = nullptr;
-    r.progress = nullptr;
-    r.verify = true;
-    return r;
-}
-
 std::string fixed4(double value) {
     std::ostringstream o;
     o.imbue(std::locale::classic());
@@ -181,7 +136,7 @@ BypassReservation reserve_bypass_paths(const Board& board, const RouterOptions& 
     set_pair(ret, pads[2], pads[3]);
     std::erase_if(pair_board.planes, [&](const Plane& p) { return p.net == supply || p.net == ret; });
     const auto routed = route_board(
-        pair_board, reserve_options(opt, {board.nets[static_cast<std::size_t>(supply)].name,
+        pair_board, detail::reserve_options(opt, {board.nets[static_cast<std::size_t>(supply)].name,
                                           board.nets[static_cast<std::size_t>(ret)].name}));
     out.expansions = routed.expansions;
 
@@ -214,6 +169,50 @@ BypassReservation reserve_bypass_paths(const Board& board, const RouterOptions& 
     }
     out.ok = true;
     return out;
+}
+
+RouterOptions detail::reserve_options(const RouterOptions& opt, std::vector<std::string> nets) {
+    RouterOptions r = opt;
+    r.only_nets = std::move(nets);
+    r.only_parts.clear();
+    r.skip_nets.clear();
+    r.protected_nets.clear();
+    r.reroute_nets.clear();
+    r.reroute_box.reset();
+    r.drop_dangling = false;
+    r.incremental = 0;  // Old copper can join the pads by a long path. Find the direct one.
+    r.auto_planes = false;
+    r.power_stage_pours = false;
+    r.zone_families.clear();
+    r.plane_specs.clear();
+    r.stitch_spacing_mm = 0;
+    r.auto_stitch_pitch = false;
+    r.power_width_fallback = false;
+    r.pin_trees.clear();
+    r.sense_taps.clear();  // The checks on the complete trial apply these contracts.
+    r.gate_loops.clear();
+    r.guide_polylines.clear();
+    r.bus_net_order_override.clear();
+    r.escalation = {};
+    r.escape_planner = false;
+    r.escape_lanes = false;
+    r.bus_lane_orders = false;
+    r.widen_kept.clear();
+    r.global_route = false;
+    // A fixed budget needs one thread. The result then does not depend on the thread count.
+    r.threads = 1;
+    r.portfolio = 1;
+    r.speculate = 1;
+    r.max_expansions = kBypassReserveExpansions;
+    r.time_limit_s = 0;
+    r.initial_session.clear();
+    r.checkpoint = false;
+    r.on_checkpoint = nullptr;
+    r.live = false;
+    r.live_view = nullptr;
+    r.progress = nullptr;
+    r.verify = true;
+    return r;
 }
 
 Board detail::board_with_held(const Board& board, const BypassCopper& held) {

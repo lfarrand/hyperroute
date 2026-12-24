@@ -4,15 +4,18 @@
 #include "board_shapes.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <map>
 #include <stdexcept>
+#include <tuple>
 #include <utility>
 
 #include "kr/bypass_reserve.hpp"
 #include "kr/diff_pair_router.hpp"
 #include "kr/diff_pair_tuner.hpp"
 #include "kr/length_match.hpp"
+#include "obstacles.hpp"
 
 namespace kr {
 namespace {
@@ -28,9 +31,175 @@ double um(double mm) {
     return value;
 }
 
+// The tracks and vias of the input board. No stage changes them, and the DSN already has them.
+class InputCopper {
+public:
+    explicit InputCopper(const KiCadPcb& pcb) {
+        for (const auto& s : pcb.segments) tracks_.insert(key(s));
+        for (const auto& v : pcb.vias) vias_.insert(key(v));
+        for (const auto& a : pcb.arcs) ++arcs_[a.net_name];
+    }
+    bool has(const KiCadSegment& s) const { return tracks_.count(key(s)) > 0; }
+    bool has(const KiCadVia& v) const { return vias_.count(key(v)) > 0; }
+    std::size_t arcs(const std::string& net) const {
+        const auto it = arcs_.find(net);
+        return it == arcs_.end() ? 0 : it->second;
+    }
+    // Give the net of an input track or via that the edits remove. Empty if there is none.
+    std::string removed_by(const KiCadEditSet& edits, const KiCadPcb& pcb) const {
+        const std::set<std::size_t> out(edits.remove_top_level_indices.begin(), edits.remove_top_level_indices.end());
+        for (const auto& s : pcb.segments)
+            if (out.count(s.top_level_index) && has(s)) return s.net_name;
+        for (const auto& v : pcb.vias)
+            if (out.count(v.top_level_index) && has(v)) return v.net_name;
+        return {};
+    }
+
+private:
+    using Track = std::tuple<std::string, std::string, double, double, double, double, double>;
+    using Via = std::tuple<std::string, std::string, std::string, double, double, double, double>;
+    static Track key(const KiCadSegment& s) {
+        return {s.net_name, s.layer, s.start_um.x, s.start_um.y, s.end_um.x, s.end_um.y, s.width_um};
+    }
+    static Via key(const KiCadVia& v) {
+        return {v.net_name, v.start_layer, v.end_layer, v.position_um.x, v.position_um.y, v.size_um, v.drill_um};
+    }
+    std::set<Track> tracks_;
+    std::set<Via> vias_;
+    std::map<std::string, std::size_t> arcs_;
+};
+
+// The part of the line a-b that is at most r from the line c-d, as distances from a. Empty if first > second.
+std::pair<double, double> part_near(Vec2 a, Vec2 b, Vec2 c, Vec2 d, double r) {
+    const double len = norm(b - a), other = norm(d - c);
+    const Vec2 u = len > 0 ? (b - a) * (1 / len) : Vec2{1, 0};
+    double from = 1e300, to = -1e300;
+    // The area near c-d is two circles and a rectangle. It is convex, so the line crosses it one time.
+    for (const Vec2 end : {c, d}) {
+        const double along = dot(end - a, u), side = cross(u, end - a);
+        if (std::abs(side) > r) continue;
+        const double half = std::sqrt(r * r - side * side);
+        from = std::min(from, along - half);
+        to = std::max(to, along + half);
+    }
+    if (other > 0) {
+        const Vec2 v = (d - c) * (1 / other);
+        double lo = -1e300, hi = 1e300;
+        auto limit = [&](double at, double step, double low, double high) {
+            if (std::abs(step) < 1e-12) {
+                if (at < low || at > high) hi = -1e300;
+                return;
+            }
+            const double x = (low - at) / step, y = (high - at) / step;
+            lo = std::max(lo, std::min(x, y));
+            hi = std::min(hi, std::max(x, y));
+        };
+        limit(dot(a - c, v), dot(u, v), 0, other);
+        limit(cross(v, a - c), cross(v, u), -r, r);
+        if (lo <= hi) {
+            from = std::min(from, lo);
+            to = std::max(to, hi);
+        }
+    }
+    return {std::max(from, 0.0), std::min(to, len)};
+}
+
+// True if the parts include each point from 0 to len.
+bool cover(std::vector<std::pair<double, double>> parts, double len) {
+    constexpr double kRounding = 1e-3;
+    std::sort(parts.begin(), parts.end());
+    double end = 0;
+    for (const auto& [from, to] : parts) {
+        if (from > end + kRounding) return false;
+        end = std::max(end, to);
+    }
+    return !parts.empty() && end >= len - kRounding;
+}
+
+// Find copper that only one of the PCB and the DSN has, or that has a different size. Empty if they agree.
+// The router sees only the copper of the DSN.
+std::string copper_difference(const Board& board, const KiCadPcb& pcb, double clearance_margin_um) {
+    // A different tool can use other chords for an arc. The clearance margin contains this error.
+    // The DSN rounds positions, so 1 um is always permitted.
+    const double tol = std::clamp(clearance_margin_um, 1.0, 10.0);
+    constexpr double kSizeTol = 2.0;  // The DSN can round a size, and chords can include the error of the arc.
+    struct Piece {
+        Vec2 a, b;
+        double width;
+    };
+    using Key = std::pair<std::string, int>;  // net and layer
+    std::map<Key, std::vector<Piece>> dsn, native;
+    const auto layers = pcb.copper_layer_names();
+    auto dsn_net = [&](int net) { return net < 0 ? std::string{} : board.nets.at(net).name; };
+    auto text = [](const std::string& net) { return net.empty() ? std::string(" without a net") : " of net " + net; };
+    auto add_native = [&](const KiCadSegment& s) {
+        const auto it = std::find(layers.begin(), layers.end(), s.layer);
+        if (it != layers.end())
+            native[{s.net_name, static_cast<int>(it - layers.begin())}].push_back({flip(s.start_um), flip(s.end_um), s.width_um});
+    };
+    for (const auto& s : pcb.segments) add_native(s);
+    for (const auto& arc : pcb.arcs)
+        for (const auto& s : arc.chords()) add_native(s);
+    for (const auto& w : board.fixed_wires)
+        for (std::size_t i = 1; i < w.pts.size(); ++i) dsn[{dsn_net(w.net), w.layer}].push_back({w.pts[i - 1], w.pts[i], w.width});
+    auto compare = [&](const auto& from, const auto& in, const char* side) -> std::string {
+        for (const auto& [key, pieces] : from) {
+            const auto it = in.find(key);
+            const std::string track = " track" + text(key.first) + " on " + layers.at(key.second);
+            for (const auto& p : pieces) {
+                // A track can have other division points, so find the parts that all pieces of the other file cover.
+                // A wider piece also covers a narrow one. The second call finds a piece that is too wide.
+                std::vector<std::pair<double, double>> place, size;
+                for (std::size_t i = 0; it != in.end() && i < it->second.size(); ++i) {
+                    const Piece& q = it->second[i];
+                    const auto part = part_near(p.a, p.b, q.a, q.b, tol);
+                    if (part.first > part.second) continue;
+                    place.push_back(part);
+                    if (q.width >= p.width - kSizeTol) size.push_back(part);
+                }
+                const double len = norm(p.b - p.a);
+                if (!cover(place, len)) return std::string("Only the ") + side + " has a" + track;
+                if (!cover(size, len)) return "The PCB and the DSN have different widths for a" + track;
+            }
+        }
+        return {};
+    };
+    if (auto what = compare(native, dsn, "PCB"); !what.empty()) return what;
+    if (auto what = compare(dsn, native, "DSN"); !what.empty()) return what;
+
+    std::multimap<std::pair<std::string, long long>, const FixedVia*> vias;
+    for (const auto& v : board.fixed_vias) vias.emplace(std::make_pair(dsn_net(v.net), std::llround(v.pos.x)), &v);
+    auto same_size = [&](const FixedVia& f, const KiCadVia& v) {
+        const auto& stack = board.vias.at(f.padstack);
+        const auto d = make_kicad_via(board, f.net, f.padstack, f.pos, true, &pcb);
+        // A DSN of a different tool can have no drill.
+        return std::minmax(d.start_layer, d.end_layer) == std::minmax(v.start_layer, v.end_layer) &&
+               std::abs(d.size_um - v.size_um) <= kSizeTol && (stack.drill <= 0 || std::abs(d.drill_um - v.drill_um) <= kSizeTol);
+    };
+    for (const auto& v : pcb.vias) {
+        const Vec2 pos = flip(v.position_um);
+        bool place = false, size = false;
+        for (long long x = std::llround(pos.x) - 1; !size && x <= std::llround(pos.x) + 1; ++x) {
+            const auto [first, last] = vias.equal_range({v.net_name, x});
+            for (auto it = first; it != last; ++it) {
+                if (norm(it->second->pos - pos) > 1.0) continue;
+                place = true;
+                if (!same_size(*it->second, v)) continue;
+                size = true;
+                vias.erase(it);
+                break;
+            }
+        }
+        if (!place) return "Only the PCB has a via" + text(v.net_name);
+        if (!size) return "The PCB and the DSN have a different size, drill or layer span for a via" + text(v.net_name);
+    }
+    if (!vias.empty()) return "Only the DSN has a via" + text(vias.begin()->first.first);
+    return {};
+}
+
 // Import only the nets that the native operation owns. Keep the route records
 // and via padstacks of all other nets, including their original wire order.
-void import_tracks(PlanStageContext& ctx, const KiCadPcb& pcb, const Names& nets, bool import_vias) {
+void import_tracks(PlanStageContext& ctx, const KiCadPcb& pcb, const InputCopper& input, const Names& nets, bool import_vias) {
     const auto layers = pcb.copper_layer_names();
     ctx.result.nets.resize(ctx.board.nets.size());
     for (const auto& name : nets) {
@@ -39,16 +208,18 @@ void import_tracks(PlanStageContext& ctx, const KiCadPcb& pcb, const Names& nets
         auto& dst = ctx.result.nets.at(net);
         dst.wires.clear();
         for (const auto* seg : pcb.segments_on_net(name)) {
+            if (input.has(*seg)) continue;
             const auto it = std::find(layers.begin(), layers.end(), seg->layer);
             if (it == layers.end()) throw std::invalid_argument("Unknown layer " + seg->layer);
             dst.wires.push_back({static_cast<int>(it - layers.begin()), seg->width_um,
                                  {flip(seg->start_um), flip(seg->end_um)}});
         }
-        if (!pcb.arcs_on_net(name).empty())
+        if (pcb.arcs_on_net(name).size() != input.arcs(name))
             throw std::invalid_argument("The session cannot represent arcs on " + name);
         if (!import_vias) continue;
         dst.vias.clear();
         for (const auto* via : pcb.vias_on_net(name)) {
+            if (input.has(*via)) continue;
             int index = -1;
             for (std::size_t i = 0; i < ctx.board.vias.size(); ++i) {
                 const auto v = make_kicad_via(ctx.board, net, static_cast<int>(i), {}, true, &pcb);
@@ -66,43 +237,106 @@ void import_tracks(PlanStageContext& ctx, const KiCadPcb& pcb, const Names& nets
     }
 }
 
+// Add routed copper of one net to the native board.
+void add_tracks(KiCadEditSet& edits, const Board& board, const KiCadPcb& pcb, int net, const NetRoute& copper) {
+    const auto layers = pcb.copper_layer_names();
+    for (const auto& wire : copper.wires) {
+        for (std::size_t j = 1; j < wire.pts.size(); ++j) {
+            KiCadSegment s;
+            s.start_um = flip(wire.pts[j - 1]);
+            s.end_um = flip(wire.pts[j]);
+            s.width_um = wire.width;
+            s.layer = layers.at(wire.layer);
+            s.net_name = board.nets.at(net).name;
+            edits.add_segments.push_back(std::move(s));
+        }
+    }
+    for (const auto& via : copper.vias) edits.add_vias.push_back(make_kicad_via(board, net, via.padstack, via.pos, true, &pcb));
+}
+
 // Replace only the nets that routing or pull-tight could change. Retain the
 // native locks, properties and exact geometry of accepted pairs and meanders.
-std::string export_tracks(const PlanStageContext& ctx, const KiCadPcb& pcb, const Names& keep) {
+std::string export_tracks(const PlanStageContext& ctx, const KiCadPcb& pcb, const InputCopper& input, const Names& keep) {
     KiCadEditSet edits;
-    const auto layers = pcb.copper_layer_names();
     for (const auto& s : pcb.segments)
-        if (!keep.count(s.net_name)) edits.remove_top_level_indices.push_back(s.top_level_index);
+        if (!keep.count(s.net_name) && !input.has(s)) edits.remove_top_level_indices.push_back(s.top_level_index);
     for (const auto& v : pcb.vias)
-        if (!keep.count(v.net_name)) edits.remove_top_level_indices.push_back(v.top_level_index);
+        if (!keep.count(v.net_name) && !input.has(v)) edits.remove_top_level_indices.push_back(v.top_level_index);
     for (std::size_t i = 0; i < ctx.result.nets.size(); ++i) {
-        const auto& name = ctx.board.nets.at(i).name;
-        if (keep.count(name)) continue;
-        for (const auto& wire : ctx.result.nets[i].wires) {
-            for (std::size_t j = 1; j < wire.pts.size(); ++j) {
-                KiCadSegment s;
-                s.start_um = flip(wire.pts[j - 1]);
-                s.end_um = flip(wire.pts[j]);
-                s.width_um = wire.width;
-                s.layer = layers.at(wire.layer);
-                s.net_name = name;
-                edits.add_segments.push_back(std::move(s));
-            }
-        }
-        for (const auto& via : ctx.result.nets[i].vias)
-            edits.add_vias.push_back(make_kicad_via(ctx.board, static_cast<int>(i), via.padstack, via.pos, true, &pcb));
+        if (!keep.count(ctx.board.nets.at(i).name))
+            add_tracks(edits, ctx.board, pcb, static_cast<int>(i), ctx.result.nets[i]);
     }
     return edits.empty() ? pcb.raw_text : pcb.write_with_edits(edits);
+}
+
+// Connect the pads that the coupled path does not reach. The routed copper does not move.
+// Return the cause of each open pad. A time limit of 0 is no limit.
+std::map<int, std::string> connect_other_pads(PlanStageContext& ctx, const Names& nets, KiCadPcb& pcb, PlanStageOutcome& out,
+                                              double time_limit_s) {
+    BypassCopper held;
+    for (std::size_t i = 0; i < ctx.result.nets.size(); ++i) {
+        const int net = static_cast<int>(i);
+        for (const auto& w : ctx.result.nets[i].wires) held.wires.push_back({net, w.layer, w.width, w.pts, true});
+        for (const auto& v : ctx.result.nets[i].vias) {
+            FixedVia via;
+            via.net = net;
+            via.padstack = v.padstack;
+            via.pos = v.pos;
+            via.locked = true;
+            held.vias.push_back(via);
+        }
+    }
+    auto opt = detail::reserve_options(ctx.options, {nets.begin(), nets.end()});
+    opt.incremental = 1;
+    opt.explain_unrouted = true;
+    opt.time_limit_s = time_limit_s;
+    const auto extra = route_board(detail::board_with_held(ctx.board, held), opt);
+    out.expansions += extra.expansions;
+    out.stopped_early |= extra.stopped_early;
+    std::map<int, std::string> causes;
+    KiCadEditSet edits;
+    for (const auto& name : nets) {
+        const int net = ctx.board.net_index(name);
+        const auto& add = extra.nets.at(net);
+        for (const auto& open : add.explain) {
+            auto& text = causes[net];
+            text += (text.empty() ? "pad " : "; pad ") + open.pad + ": " + open.kind;
+            for (const auto& blocker : open.blockers) text += " " + blocker.net;
+        }
+        auto& dst = ctx.result.nets.at(net);
+        dst.wires.insert(dst.wires.end(), add.wires.begin(), add.wires.end());
+        dst.vias.insert(dst.vias.end(), add.vias.begin(), add.vias.end());
+        add_tracks(edits, ctx.board, pcb, net, add);
+    }
+    if (!edits.empty()) pcb = read_kicad_pcb(pcb.write_with_edits(edits));
+    return causes;
+}
+
+std::map<std::string, DiffPairIntent> available_pairs(const KiCadPcb& pcb, std::vector<std::string>& warnings) {
+    std::map<std::string, DiffPairIntent> pairs;
+    for (const auto& pair : discover_diff_pairs_by_name(pcb)) pairs.emplace(pair.name, pair);
+    for (const auto& pair : read_pair_intents_from_pcb(pcb, &warnings)) pairs[pair.name] = pair;
+    return pairs;
+}
+
+DiffPairEndpoint path_pad(const KiCadPcb& pcb, const std::string& net, const std::string& name) {
+    for (const auto* pad : pcb.pads_on_net(net)) {
+        if (pad->footprint_ref + "-" + pad->pad_number != name) continue;
+        DiffPairEndpoint out;
+        out.footprint_ref = pad->footprint_ref;
+        out.pad_number = pad->pad_number;
+        return out;
+    }
+    throw std::invalid_argument("Net " + net + " has no pad " + name);
 }
 
 }  // namespace
 
 std::vector<DiffPairIntent> native_pair_requests(const DiffPairsStageParams& p, const Board& board,
-                                                const KiCadPcb& pcb, const Names& keep) {
-    std::map<std::string, DiffPairIntent> available;
-    for (const auto& pair : discover_diff_pairs_by_name(pcb)) available.emplace(pair.name, pair);
+                                                const KiCadPcb& pcb, const Names& keep,
+                                                const std::vector<std::string>& skipped) {
     std::vector<std::string> warnings;
-    for (const auto& pair : read_pair_intents_from_pcb(pcb, &warnings)) available[pair.name] = pair;
+    const auto available = available_pairs(pcb, warnings);
     if (!warnings.empty()) throw std::invalid_argument(warnings.front());
 
     Names legs;
@@ -114,6 +348,19 @@ std::vector<DiffPairIntent> native_pair_requests(const DiffPairsStageParams& p, 
         }
         if (spec.width_um > 0) pair.preferred_width_um = spec.width_um;
         if (spec.gap_um > 0) pair.preferred_gap_um = spec.gap_um;
+        for (std::size_t j = 0; j < spec.path.size(); ++j) {
+            const auto pos = path_pad(pcb, pair.net_p, spec.path[j][0]);
+            const auto neg = path_pad(pcb, pair.net_n, spec.path[j][1]);
+            if (j == 0) {
+                pair.source_p = pos;
+                pair.source_n = neg;
+            } else if (j + 1 == spec.path.size()) {
+                pair.load_p = pos;
+                pair.load_n = neg;
+            } else {
+                pair.between.emplace_back(pos, neg);
+            }
+        }
         const auto mm = spec.skew_budget_mm ? spec.skew_budget_mm : p.skew_budget_mm;
         const auto ps = spec.skew_budget_ps ? spec.skew_budget_ps : p.skew_budget_ps;
         auto tighten = [](std::optional<double>& limit, double v) {
@@ -123,12 +370,18 @@ std::vector<DiffPairIntent> native_pair_requests(const DiffPairsStageParams& p, 
         if (ps) tighten(pair.budgets.skew_limit_ps, *ps);
         pairs.push_back(std::move(pair));
     };
+    auto is_skipped = [&](const DiffPairIntent& pair) {
+        return std::any_of(skipped.begin(), skipped.end(),
+                           [&](const std::string& net) { return net == pair.net_p || net == pair.net_n; });
+    };
     if (p.pair_rules.empty()) {
-        for (const auto& entry : available) select(entry.second, {});
+        for (const auto& [name, pair] : available)
+            if (!is_skipped(pair)) select(pair, {});
     } else {
         for (const auto& spec : p.pair_rules) {
             const auto it = available.find(spec.name);
             if (it == available.end()) throw std::invalid_argument("Unknown differential pair " + spec.name);
+            if (is_skipped(it->second)) throw std::invalid_argument("The job skips a net of pair " + spec.name);
             select(it->second, spec);
         }
     }
@@ -138,22 +391,54 @@ std::vector<DiffPairIntent> native_pair_requests(const DiffPairsStageParams& p, 
 
 namespace {
 
+// Give each pair only the copper layers that the job permits for its nets.
+void limit_pair_layers(std::vector<DiffPairIntent>& pairs, const PlanStageContext& ctx, const KiCadPcb& pcb) {
+    const auto policy = detail::PolicyContext::build(ctx.board, ctx.options);
+    if (!policy.net_layers_active) return;
+    const auto layers = pcb.copper_layer_names();
+    for (auto& pair : pairs) {
+        const auto mask = policy.net_allowed_layers.at(ctx.board.net_index(pair.net_p)) &
+                          policy.net_allowed_layers.at(ctx.board.net_index(pair.net_n));
+        const auto own = std::exchange(pair.allowed_layers, {});
+        for (std::size_t i = 0; i < layers.size(); ++i)
+            if ((mask >> i & 1) && (own.empty() || std::find(own.begin(), own.end(), layers[i]) != own.end()))
+                pair.allowed_layers.push_back(layers[i]);
+        if (pair.allowed_layers.empty()) throw std::invalid_argument("The job permits no copper layer for pair " + pair.name);
+    }
+}
+
 // Keep each pair that passes its own check. A pair that fails does not remove a good pair.
 void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const NativePlanInputs& inputs,
                  KiCadPcb& pcb, Names& keep, PlanStageOutcome& out) {
-    auto pairs = native_pair_requests(p, ctx.board, pcb, keep);
+    const auto start = std::chrono::steady_clock::now();
+    const InputCopper input(inputs.pcb);
+    auto pairs = native_pair_requests(p, ctx.board, pcb, keep, ctx.options.skip_nets);
+    limit_pair_layers(pairs, ctx, pcb);
     // The order of the names decides which pair stays, so that the order of the request has no effect.
     std::sort(pairs.begin(), pairs.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
+    // Input copper can already connect a pair. Put such pairs last, and do not route them.
+    std::set<int> open_nets;
+    {
+        const auto groups = detail::joined_pad_groups(ctx.board, ctx.result);
+        std::map<int, int> joined;
+        for (std::size_t k = 0; k < groups.size(); ++k)
+            if (groups[k] >= 0 && joined.emplace(ctx.board.pads[k].net, groups[k]).first->second != groups[k])
+                open_nets.insert(ctx.board.pads[k].net);
+    }
+    const auto connected = std::stable_partition(pairs.begin(), pairs.end(), [&](const DiffPairIntent& pair) {
+        return open_nets.count(ctx.board.net_index(pair.net_p)) || open_nets.count(ctx.board.net_index(pair.net_n));
+    });
     DiffPairRouteOptions opt;
     opt.strategy = p.mode == DiffPairStageMode::Joint ? DiffPairStrategy::Joint : DiffPairStrategy::LeadAndFollow;
     opt.static_margin_um = std::max(opt.static_margin_um, ctx.options.clearance_margin_um);
-    auto routed = route_diff_pairs(pcb, pairs, inputs.rules, opt);
+    auto routed = route_diff_pairs(pcb, {pairs.begin(), connected}, inputs.rules, opt);
     out.expansions = routed.total_expansions;
 
     std::map<int, std::size_t> owner;  // net to pair
     for (std::size_t i = 0; i < pairs.size(); ++i) {
-        out.pairs.push_back({pairs[i].name, pairs[i].net_p, pairs[i].net_n, routed.pairs[i].routed, {}});
-        if (!routed.pairs[i].routed)
+        const bool ok = i >= routed.pairs.size() || routed.pairs[i].routed;
+        out.pairs.push_back({pairs[i].name, pairs[i].net_p, pairs[i].net_n, ok, {}});
+        if (!ok)
             out.pairs[i].reason = routed.pairs[i].refusal_reasons.empty() ? "The pair router found no route."
                                                                          : routed.pairs[i].refusal_reasons.front();
         for (const auto& name : {pairs[i].net_p, pairs[i].net_n}) owner[ctx.board.net_index(name)] = i;
@@ -164,6 +449,9 @@ void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const Nat
         out.pairs[i].ok = false;
         out.pairs[i].reason = std::move(why);
         rejected = true;
+    };
+    auto sort_pairs = [&] {
+        std::sort(out.pairs.begin(), out.pairs.end(), [](const auto& a, const auto& b) { return a.name < b.name; });
     };
     auto failures = [&] {
         std::string text;
@@ -179,8 +467,10 @@ void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const Nat
     std::vector<bool> tuned(pairs.size());
     // Remove the pairs that fail and do the check again, because a removed pair can change the tuning of a different pair.
     while (rejected) {
-        if (std::none_of(out.pairs.begin(), out.pairs.end(), [](const StagePair& pair) { return pair.ok; }))
+        if (std::none_of(out.pairs.begin(), out.pairs.end(), [](const StagePair& pair) { return pair.ok; })) {
+            sort_pairs();
             throw std::invalid_argument(failures());
+        }
         rejected = false;
         ctx.result = before;
         candidate = read_kicad_pcb(routed.routed_pcb_text);
@@ -192,10 +482,13 @@ void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const Nat
             tune.skew_limit_ps = pair.budgets.skew_limit_ps;
             tune.static_margin_um = opt.static_margin_um;
             const auto result = tune_diff_pair_skew(candidate, pair, &inputs.rules, tune);
+            const auto changed = input.removed_by(result.edits, candidate);
             if (!result.ok)
                 reject(i, result.refusal_reasons.empty() ? "Cannot meet the skew budget." : result.refusal_reasons.front());
             else if (tune.skew_limit_ps && !result.final_inspect.end_to_end_abs_delay_skew_ps)
                 reject(i, "Cannot verify the delay budget.");
+            else if (!changed.empty())
+                reject(i, "The skew tuner cannot change the input tracks of " + changed);
             else if (result.modified)
                 candidate = read_kicad_pcb(result.tuned_pcb_text);
             tuned[i] = result.modified;
@@ -203,19 +496,45 @@ void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const Nat
         for (std::size_t i = 0; i < pairs.size(); ++i) {
             if (!out.pairs[i].ok) continue;
             try {
-                import_tracks(ctx, candidate, {pairs[i].net_p, pairs[i].net_n}, true);
+                import_tracks(ctx, candidate, input, {pairs[i].net_p, pairs[i].net_n}, true);
             } catch (const std::invalid_argument& e) {
                 reject(i, e.what());
             }
         }
-        const auto groups = detail::joined_pad_groups(ctx.board, ctx.result);
-        std::map<int, int> joined;  // net to its first group
-        for (std::size_t k = 0; k < groups.size(); ++k) {
-            const int net = ctx.board.pads[k].net;
-            const auto it = owner.find(net);
-            if (groups[k] >= 0 && it != owner.end() && joined.emplace(net, groups[k]).first->second != groups[k])
-                reject(it->second, "Incomplete native connection on " + ctx.board.nets[net].name);
+        // Give the first open pad of each routed pair net.
+        auto open_pads = [&] {
+            const auto groups = detail::joined_pad_groups(ctx.board, ctx.result);
+            std::map<int, int> joined;  // net to its first group
+            std::map<int, std::size_t> open;
+            for (std::size_t k = 0; k < groups.size(); ++k) {
+                const int net = ctx.board.pads[k].net;
+                const auto it = owner.find(net);
+                if (groups[k] >= 0 && it != owner.end() && out.pairs[it->second].ok &&
+                    joined.emplace(net, groups[k]).first->second != groups[k])
+                    open.emplace(net, k);
+            }
+            return open;
+        };
+        auto open = open_pads();
+        std::map<int, std::string> causes;
+        if (!open.empty()) {
+            Names nets;
+            for (const auto& [net, pad] : open) nets.insert(ctx.board.nets[net].name);
+            // The pair search has a fixed budget. The limit of the job includes its time.
+            const double limit = ctx.options.time_limit_s;
+            const double left = limit - std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+            if (limit > 0 && left <= 0) {
+                out.stopped_early = true;
+                for (const auto& [net, pad] : open) causes[net] = "the time limit of the job stopped the search";
+            } else {
+                causes = connect_other_pads(ctx, nets, candidate, out, limit > 0 ? left : 0);
+                open = open_pads();
+            }
         }
+        for (const auto& [net, pad] : open)
+            reject(owner.at(net), "Incomplete native connection on " + ctx.board.nets[net].name + ": " +
+                                      (causes[net].empty() ? "pad " + ctx.board.pads[pad].ref + "-" + ctx.board.pads[pad].pin + " is open"
+                                                           : causes[net]));
         std::vector<Violation> now;
         compute_stage_metrics(ctx.board, ctx.result, ctx.options, &now);
         if (detail::count_new_violations(old, now) > 0) {
@@ -253,7 +572,9 @@ void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const Nat
             out.note += ", " + pairs[i].name + (tuned[i] ? " tuned" : " within budget");
         keep.insert({pairs[i].net_p, pairs[i].net_n});
     }
+    if (connected != pairs.end()) out.note += ", connected before=" + std::to_string(pairs.end() - connected);
     ctx.has_routed = true;
+    sort_pairs();
     out.error = failures();
     out.partial = !out.error.empty();
     out.ok = !out.partial;
@@ -299,8 +620,11 @@ void match_lengths(const LengthMatchStageParams& p, PlanStageContext& ctx, const
         changed.insert(s.net_name);
     }
     if (result.modified) {
+        const InputCopper input(inputs.pcb);
+        if (const auto net = input.removed_by(result.edits, pcb); !net.empty())
+            throw std::invalid_argument("The length matcher cannot change the input tracks of " + net);
         pcb = read_kicad_pcb(result.tuned_pcb_text);
-        import_tracks(ctx, pcb, changed, false);
+        import_tracks(ctx, pcb, input, changed, false);
     }
     keep.insert(result.protected_nets.begin(), result.protected_nets.end());
     keep.insert(changed.begin(), changed.end());
@@ -317,13 +641,74 @@ bool needs_native_board(const RoutingPlan& plan) {
     });
 }
 
+void restore_track_arcs(Board& board, const KiCadPcb& pcb) {
+    const auto layers = pcb.copper_layer_names();
+    auto same = [](Vec2 a, Vec2 b) { return norm(a - b) <= 1.0; };  // The DSN rounds positions.
+    for (const auto& arc : pcb.arcs) {
+        const int net = board.net_index(arc.net_name);
+        const int layer = static_cast<int>(std::find(layers.begin(), layers.end(), arc.layer) - layers.begin());
+        std::vector<Vec2> inside;
+        for (const auto& chord : arc.chords()) inside.push_back(flip(chord.end_um));
+        inside.pop_back();  // The line already has both ends.
+        const Vec2 start = flip(arc.start_um), end = flip(arc.end_um);
+        bool found = net < 0;
+        for (auto& wire : board.fixed_wires) {
+            if (found) break;
+            if (wire.net != net || wire.layer != layer) continue;
+            for (std::size_t i = 1; !found && i < wire.pts.size(); ++i) {
+                const auto at = wire.pts.begin() + static_cast<std::ptrdiff_t>(i);
+                if (same(wire.pts[i - 1], start) && same(wire.pts[i], end)) wire.pts.insert(at, inside.begin(), inside.end());
+                else if (same(wire.pts[i - 1], end) && same(wire.pts[i], start)) wire.pts.insert(at, inside.rbegin(), inside.rend());
+                else continue;
+                found = true;
+            }
+        }
+    }
+}
+
+std::set<std::pair<std::string, std::string>> pours_with_rule_areas(const KiCadPcb& pcb) {
+    struct Area {
+        std::vector<std::string> layers;
+        Shape shape;
+    };
+    std::vector<Area> areas;
+    auto add = [&](const KiCadSExpr& zone) {
+        const auto* rules = zone.find("keepout");
+        const auto* fill = rules ? rules->find("copperpour") : nullptr;
+        if (!fill || fill->size() < 2 || fill->atom_at(1) != "not_allowed") return;
+        auto rings = read_zone_rings(zone);
+        if (rings.outline_um.size() < 3) return;
+        Area area{{}, Shape::polygon(std::move(rings.outline_um), std::move(rings.cutouts_um))};
+        for (const auto* key : {"layer", "layers"})
+            if (const auto* list = zone.find(key))
+                for (std::size_t i = 1; i < list->size(); ++i) area.layers.push_back(list->atom_at(i));
+        areas.push_back(std::move(area));
+    };
+    for (const auto* zone : pcb.root.find_all("zone")) add(*zone);
+    for (const auto* part : pcb.root.find_all("footprint"))
+        for (const auto* zone : part->find_all("zone")) add(*zone);
+
+    auto on_layer = [](const std::vector<std::string>& names, const std::string& layer) {
+        return std::any_of(names.begin(), names.end(), [&](const std::string& name) {
+            return name == layer || name == "*.Cu" || (name == "F&B.Cu" && (layer == "F.Cu" || layer == "B.Cu"));
+        });
+    };
+    std::set<std::pair<std::string, std::string>> out;
+    for (const auto& zone : pcb.zones) {
+        if (zone.is_keepout || zone.net_name.empty() || zone.outline_um.size() < 3) continue;
+        for (const auto& layer : pcb.copper_layer_names())
+            if (on_layer(zone.layers, layer) && std::any_of(areas.begin(), areas.end(), [&](const Area& area) {
+                    return on_layer(area.layers, layer) && dist_shape_shape(area.shape, zone.area()) <= 0;
+                }))
+                out.emplace(zone.net_name, layer);
+    }
+    return out;
+}
+
 void validate_native_plan(const Board& board, const RoutingPlan& plan, const NativePlanInputs& inputs,
-                          std::vector<PlanValidationError>& errors) {
+                          double clearance_margin_um, std::vector<PlanValidationError>& errors) {
     const auto& pcb = inputs.pcb;
     auto reject = [&](std::string path, std::string why) { errors.push_back({std::move(path), std::move(why)}); };
-    if (!board.fixed_wires.empty() || !board.fixed_vias.empty() ||
-        !pcb.segments.empty() || !pcb.vias.empty() || !pcb.arcs.empty())
-        reject("stages", "Native stages require inputs without tracks, arcs or vias.");
     const auto layers = pcb.copper_layer_names();
     if (layers.size() != board.layers.size()) {
         reject("stages", "The PCB and DSN copper layer counts differ.");
@@ -333,6 +718,15 @@ void validate_native_plan(const Board& board, const RoutingPlan& plan, const Nat
             if (board.layers[i].name != layers[i] && (!layer || layer->user_name != board.layers[i].name))
                 reject("stages", "The PCB and DSN layer names or order differ at " + layers[i]);
         }
+        for (const auto& arc : pcb.arcs) {
+            const auto chords = arc.chords();
+            if (std::any_of(chords.begin(), chords.end(), [](const KiCadSegment& s) {
+                    return !valid_length_um(std::abs(s.end_um.x)) || !valid_length_um(std::abs(s.end_um.y));
+                }))
+                reject("stages", "The arc of net " + arc.net_name + " on " + arc.layer + " exceeds the board limit. Correct its middle point");
+        }
+        if (const auto what = copper_difference(board, pcb, clearance_margin_um); !what.empty())
+            reject("stages", what + ". The PCB and the DSN must have the same tracks and vias.");
     }
     // DSN export rounds positions. Match each connected pad once, in the same frame.
     std::multimap<std::pair<std::string, std::string>, const KiCadPad*> pads;
@@ -369,6 +763,23 @@ void validate_native_plan(const Board& board, const RoutingPlan& plan, const Nat
         const std::string path = "stages[" + std::to_string(i) + "]";
         if (drops) reject(path, "Only verification can follow teardrops.");
         if (s.kind == PlanStageKind::AutoPlanes) reject(path, "Native stages cannot use generated planes.");
+        if (s.kind == PlanStageKind::DiffPairs) {
+            std::vector<std::string> warnings;
+            const auto pairs = available_pairs(pcb, warnings);
+            const auto& rules = std::get<DiffPairsStageParams>(s.params).pair_rules;
+            for (std::size_t j = 0; j < rules.size(); ++j) {
+                const auto pair = pairs.find(rules[j].name);
+                if (pair == pairs.end()) continue;  // The stage reports an unknown pair.
+                for (std::size_t k = 0; k < rules[j].path.size(); ++k) {
+                    try {
+                        path_pad(pcb, pair->second.net_p, rules[j].path[k][0]);
+                        path_pad(pcb, pair->second.net_n, rules[j].path[k][1]);
+                    } catch (const std::invalid_argument& e) {
+                        reject(path + ".params.pair_rules[" + std::to_string(j) + "].path[" + std::to_string(k) + "]", e.what());
+                    }
+                }
+            }
+        }
         if (s.kind == PlanStageKind::DiffPairs && copper)
             reject(path, "Use one differential pair stage before routing and matching.");
         if (s.kind == PlanStageKind::Route) {
@@ -397,6 +808,9 @@ void validate_native_plan(const Board& board, const RoutingPlan& plan, const Nat
 void apply_native_stage(const PlanStage& stage, PlanStageContext& ctx, const NativePlanInputs& inputs,
                         Names& keep, std::string& text, PlanStageOutcome& out) {
     if (stage.kind == PlanStageKind::Escape || stage.kind == PlanStageKind::Verify) return;
+    auto any = [](const auto& removed) { return std::any_of(removed.begin(), removed.end(), [](auto r) { return r != 0; }); };
+    if (any(ctx.result.fixed_wire_removed) || any(ctx.result.fixed_via_removed))
+        throw std::invalid_argument("A native plan cannot remove or widen input tracks or vias.");
     auto pcb = read_kicad_pcb(text);
     const auto warnings = detail::outline_warnings(pcb);
     if (stage.kind == PlanStageKind::DiffPairs) {
@@ -406,7 +820,7 @@ void apply_native_stage(const PlanStage& stage, PlanStageContext& ctx, const Nat
         match_lengths(std::get<LengthMatchStageParams>(stage.params), ctx, inputs, pcb, keep, out);
         text = std::move(pcb.raw_text);
     } else {
-        text = export_tracks(ctx, pcb, keep);
+        text = export_tracks(ctx, pcb, InputCopper(inputs.pcb), keep);
         const auto* cleanup = std::get_if<CleanupHygieneStageParams>(&stage.params);
         if (!cleanup || !cleanup->teardrops) return;
         TeardropPlanResult result;

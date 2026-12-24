@@ -329,8 +329,17 @@ struct NativeBoardContext {
     bool segment_clear(int layer, Vec2 a, Vec2 b, double half_w, std::string_view net,
                        const PairRoutingRules& r,
                        const std::vector<DynamicSeg>* extra_segs = nullptr,
-                       const std::vector<DynamicVia>* extra_vias = nullptr) const {
-        if (!segment_inside_edges(a, b, half_w, r.edge_clearance_um, r.static_margin_um)) return false;
+                       const std::vector<DynamicVia>* extra_vias = nullptr,
+                       std::string* blocker = nullptr) const {
+        // Only a failed search asks for the name of the obstacle.
+        auto blocked = [&](const char* what, std::string_view owner) {
+            if (blocker) {
+                *blocker = what;
+                if (!owner.empty()) *blocker += " of net " + std::string(owner);
+            }
+            return false;
+        };
+        if (!segment_inside_edges(a, b, half_w, r.edge_clearance_um, r.static_margin_um)) return blocked("the board edge", {});
 
         const Box sbb = Shape::capsule(a, b, 0.0).bbox();
         const double static_clr = half_w + r.clearance_um + r.static_margin_um;
@@ -346,7 +355,7 @@ struct NativeBoardContext {
                 sbb.y1 + static_clr < pad.bbox.y0 || sbb.y0 - static_clr > pad.bbox.y1) {
                 continue;
             }
-            if (segment_closer_than(a, b, pad.shape, static_clr)) return false;
+            if (segment_closer_than(a, b, pad.shape, static_clr)) return blocked("a pad", pad.net_name);
         }
 
         // 2. Static drills (hole clearance against foreign copper)
@@ -357,7 +366,7 @@ struct NativeBoardContext {
                 sbb.y1 + req < dr.pos.y || sbb.y0 - req > dr.pos.y) {
                 continue;
             }
-            if (dist_point_segment(dr.pos, a, b) + kEpsUm < req) return false;
+            if (dist_point_segment(dr.pos, a, b) + kEpsUm < req) return blocked("a hole", dr.net_name);
         }
 
         // 3. Static segments
@@ -368,7 +377,7 @@ struct NativeBoardContext {
                 sbb.y1 + req < s.bbox.y0 || sbb.y0 - req > s.bbox.y1) {
                 continue;
             }
-            if (dist_segment_segment(a, b, s.a, s.b) + kEpsUm < req) return false;
+            if (dist_segment_segment(a, b, s.a, s.b) + kEpsUm < req) return blocked("a track", s.net_name);
         }
 
         // 4. Static vias
@@ -376,7 +385,7 @@ struct NativeBoardContext {
             if (v.net_name == net) continue;
             if (layer_list_contains(v.span_layers, layer)) {
                 const double req = v.copper_r + static_clr;
-                if (dist_point_segment(v.pos, a, b) + kEpsUm < req) return false;
+                if (dist_point_segment(v.pos, a, b) + kEpsUm < req) return blocked("a via", v.net_name);
             }
         }
 
@@ -388,7 +397,7 @@ struct NativeBoardContext {
                 sbb.y1 + req < ko.bbox.y0 || sbb.y0 - req > ko.bbox.y1) {
                 continue;
             }
-            if (segment_closer_than(a, b, ko.shape, req)) return false;
+            if (segment_closer_than(a, b, ko.shape, req)) return blocked("a rule area", {});
         }
 
         // 6. Fixed fills of foreign nets on the same layer
@@ -398,7 +407,7 @@ struct NativeBoardContext {
                 sbb.y1 + static_clr < z.bbox.y0 || sbb.y0 - static_clr > z.bbox.y1) {
                 continue;
             }
-            if (segment_closer_than(a, b, z.shape, static_clr)) return false;
+            if (segment_closer_than(a, b, z.shape, static_clr)) return blocked("a fixed fill", z.net_name);
         }
 
         // 7. Dynamic committed & extra segments
@@ -410,7 +419,7 @@ struct NativeBoardContext {
                     sbb.y1 + req < s.bbox.y0 || sbb.y0 - req > s.bbox.y1) {
                     continue;
                 }
-                if (dist_segment_segment(a, b, s.a, s.b) + kEpsUm < req) return false;
+                if (dist_segment_segment(a, b, s.a, s.b) + kEpsUm < req) return blocked("a track", s.net_name);
             }
             return true;
         };
@@ -424,7 +433,7 @@ struct NativeBoardContext {
                 const double req_hole = v.drill_r + routed_hole_clr;
                 const double req_cu = layer_list_contains(v.span_layers, layer) ? (v.copper_r + routed_clr) : 0.0;
                 const double req = std::max(req_hole, req_cu);
-                if (dist_point_segment(v.pos, a, b) + kEpsUm < req) return false;
+                if (dist_point_segment(v.pos, a, b) + kEpsUm < req) return blocked("a via", v.net_name);
             }
             return true;
         };
@@ -865,6 +874,29 @@ bool extract_fly_by(const KiCadPcb& pcb, const DiffPairIntent& intent, std::vect
     for (const auto& [distance, ref] : stations) {
         hop.load_p = endpoint(*pos.at(ref));
         hop.load_n = endpoint(*neg.at(ref));
+        hops.push_back(hop);
+        hop.source_p = hop.load_p;
+        hop.source_n = hop.load_n;
+    }
+    hop.load_p = intent.load_p;
+    hop.load_n = intent.load_n;
+    hops.push_back(std::move(hop));
+    return true;
+}
+
+// Make one hop to each pad pair of `between`, and one to the load.
+bool make_hops(const KiCadPcb& pcb, const DiffPairIntent& intent, std::vector<DiffPairIntent>& hops,
+               std::vector<std::string>& errors) {
+    DiffPairIntent hop = intent;
+    hop.between.clear();
+    for (const auto& [p, n] : intent.between) {
+        hop.load_p = p;
+        hop.load_n = n;
+        if (!resolve_pair_endpoints(pcb, hop, &errors)) return false;
+        if (norm(hop.load_p->position_um - hop.load_n->position_um) < 1.0) {
+            errors.push_back("differential pair '" + intent.name + "' has coincident P and N pads at " + p.footprint_ref);
+            return false;
+        }
         hops.push_back(hop);
         hop.source_p = hop.load_p;
         hop.source_n = hop.load_n;
@@ -1436,6 +1468,40 @@ bool build_best_terminal_connector(const NativeBoardContext& board, const DiffPa
     return found;
 }
 
+// Name the obstacle that stops most of the eight straight exits of the pads.
+std::string pad_exit_blocker(const NativeBoardContext& board, const PairRoutingRules& r, const std::vector<int>& layers,
+                             const std::vector<std::pair<const DiffPairEndpoint*, std::string_view>>& pads, double reach_um) {
+    std::map<std::string, int> count;
+    std::string name;
+    for (const auto& [pad, net] : pads)
+        for (int layer : layers)
+            for (int dir = 0; dir < 8; ++dir)
+                if (!board.segment_clear(layer, pad->position_um, pad->position_um + dir_unit(dir) * reach_um, r.half_w_um,
+                                         net, r, nullptr, nullptr, &name))
+                    ++count[name];
+    std::string text;
+    for (const auto& [pad, net] : pads) text += (text.empty() ? "" : " and ") + pad->footprint_ref + "-" + pad->pad_number;
+    text = "no legal exit from " + text;
+    const auto most = std::max_element(count.begin(), count.end(), [](const auto& a, const auto& b) { return a.second < b.second; });
+    return most == count.end() ? text : text + ", stopped by " + most->first;
+}
+
+// The place nearest to the load where an obstacle stopped the search.
+struct SearchStop {
+    double distance_um = std::numeric_limits<double>::infinity();
+    Vec2 at;
+    int layer = 0;
+    std::string blocker;
+
+    std::string text(const NativeBoardContext& board, double grid_um, int expansions, bool budget_used) const {
+        std::string out = (budget_used ? "used the full budget of " : "exhausted search after ") +
+                          std::to_string(expansions) + " expansions on a grid of " + format_um_clean(grid_um) + " um";
+        if (blocker.empty()) return out;
+        return out + "; nearest to the load, " + blocker + " stopped it at (" + format_um_clean(at.x / 1000) + ", " +
+               format_um_clean(at.y / 1000) + ") mm on " + board.copper_layers[static_cast<std::size_t>(layer)];
+    }
+};
+
 // ---------------------------------------------------------------------------
 // Strategy 1: Joint Coupled Ribbon State-Space A*
 // ---------------------------------------------------------------------------
@@ -1597,9 +1663,12 @@ bool route_single_pair_joint(const NativeBoardContext& board, const DiffPairInte
     const auto landings =
         collect_terminals(dst_layers, intent.load_p->position_um, intent.load_n->position_um, false);
     if (launches.empty() || landings.empty()) {
-        out.notes.push_back("joint search: no legal coupled pin-escape terminal found (" +
-                            std::to_string(launches.size()) + " launches, " + std::to_string(landings.size()) +
-                            " landings)");
+        const bool at_source = launches.empty();
+        const auto& p = at_source ? *intent.source_p : *intent.load_p;
+        const auto& n = at_source ? *intent.source_n : *intent.load_n;
+        out.notes.push_back("joint search: " + pad_exit_blocker(board, r, at_source ? src_layers : dst_layers,
+                                                                {{&p, intent.net_p}, {&n, intent.net_n}},
+                                                                grid_pitch + r.pitch_um));
         return false;
     }
 
@@ -1843,7 +1912,23 @@ bool route_single_pair_joint(const NativeBoardContext& board, const DiffPairInte
 
     out.expansions += expansions;
     if (best_goal_st == UINT32_MAX) {
-        out.notes.push_back("joint search: exhausted search after " + std::to_string(expansions) + " expansions");
+        const Vec2 load = (intent.load_p->position_um + intent.load_n->position_um) * 0.5;
+        SearchStop stop;
+        std::string name;
+        for (std::uint32_t st = 0; st < state_count; ++st) {
+            if (!std::isfinite(g_cost[st])) continue;
+            int l = 0, gx = 0, gy = 0, d = 0, side_idx = 0;
+            unpack(st, l, gx, gy, d, side_idx);
+            const Vec2 c0 = gf.to_world(gx, gy);
+            const double distance = norm(c0 - load);
+            if (distance >= stop.distance_um) continue;
+            const Vec2 step = dir_unit(d) * grid_pitch;
+            const Vec2 side = dir_left(d) * ((side_idx == 1 ? 1.0 : -1.0) * r.half_pitch_um);
+            if (!board.segment_clear(l, c0 + side, c0 + side + step, r.half_w_um, intent.net_p, r, nullptr, nullptr, &name) ||
+                !board.segment_clear(l, c0 - side, c0 - side + step, r.half_w_um, intent.net_n, r, nullptr, nullptr, &name))
+                stop = {distance, c0, l, name};
+        }
+        out.notes.push_back("joint search: " + stop.text(board, grid_pitch, expansions, expansions >= options.max_expansions));
         return false;
     }
 
@@ -2057,7 +2142,7 @@ bool route_single_leg_astar(const NativeBoardContext& board, const DiffPairInten
                             const DiffPairEndpoint& src_ep, const DiffPairEndpoint& dst_ep,
                             const LeadGuide* follow_guide, double lead_room_margin_um, int prefer_layer,
                             std::vector<KiCadSegment>& out_segs, std::vector<KiCadVia>& out_vias,
-                            int& expansions_out, std::vector<int>* lead_layers = nullptr) {
+                            int& expansions_out, std::string& cause, std::vector<int>* lead_layers = nullptr) {
     out_segs.clear();
     out_vias.clear();
 
@@ -2073,17 +2158,24 @@ bool route_single_leg_astar(const NativeBoardContext& board, const DiffPairInten
     if (follow_guide) {
         const auto& layers = follow_guide->layers;
         if (!layer_list_contains(src_layers, layers.front()) || !layer_list_contains(dst_layers, layers.back())) {
+            cause = "a pad is not on the layer of the other leg";
             return false;
         }
         src_layers = {layers.front()};
         dst_layers = {layers.back()};
     }
-    if (src_layers.empty() || dst_layers.empty()) return false;
+    if (src_layers.empty() || dst_layers.empty()) {
+        cause = "a pad has no allowed copper layer";
+        return false;
+    }
 
     const std::size_t n_cells =
         (follow_guide ? follow_guide->layers.size() : static_cast<std::size_t>(gf.n_layers)) *
         static_cast<std::size_t>(gf.nx) * static_cast<std::size_t>(gf.ny);
-    if (n_cells > UINT32_MAX / 9U) return false;
+    if (n_cells > UINT32_MAX / 9U) {
+        cause = "the search grid is too large";
+        return false;
+    }
     const std::size_t state_count = n_cells * 9U;  // prev_dir in 0..8 (8 = launch)
 
     auto pack = [&](int l, int gx, int gy, int pdir) -> std::uint32_t {
@@ -2163,7 +2255,11 @@ bool route_single_leg_astar(const NativeBoardContext& board, const DiffPairInten
 
     const auto starts = collect_stubs(src_layers, src_ep, true);
     const auto goals = collect_stubs(dst_layers, dst_ep, false);
-    if (starts.empty() || goals.empty()) return false;
+    if (starts.empty() || goals.empty()) {
+        cause = pad_exit_blocker(board, r, starts.empty() ? src_layers : dst_layers,
+                                 {{starts.empty() ? &src_ep : &dst_ep, net_name}}, 2.0 * gf.pitch);
+        return false;
+    }
 
     std::map<std::uint64_t, std::size_t> goal_by_cell;
     auto cell_key = [](int l, int gx, int gy) -> std::uint64_t {
@@ -2317,7 +2413,24 @@ bool route_single_leg_astar(const NativeBoardContext& board, const DiffPairInten
     }
 
     expansions_out += expansions;
-    if (best_goal_st == UINT32_MAX) return false;
+    if (best_goal_st == UINT32_MAX) {
+        SearchStop stop;
+        std::string name;
+        for (std::uint32_t st = 0; st < state_count; ++st) {
+            if (!std::isfinite(g_cost[st])) continue;
+            int stage = 0, gx = 0, gy = 0, pdir = 0;
+            unpack(st, stage, gx, gy, pdir);
+            const int l = follow_guide ? follow_guide->layers[stage] : stage;
+            const Vec2 p0 = gf.to_world(gx, gy);
+            const double distance = norm(p0 - dst_ep.position_um);
+            for (int nd = 0; nd < 8 && distance < stop.distance_um; ++nd)
+                if (!board.segment_clear(l, p0, p0 + dir_unit(nd) * gf.pitch, r.half_w_um, net_name, r, extra_segs,
+                                         extra_vias, &name))
+                    stop = {distance, p0, l, name};
+        }
+        cause = stop.text(board, gf.pitch, expansions, expansions >= exp_cap);
+        return false;
+    }
 
     std::vector<std::uint32_t> chain;
     for (std::uint32_t st = best_goal_st; st != UINT32_MAX; st = parent[st]) chain.push_back(st);
@@ -2413,12 +2526,14 @@ bool route_single_pair_lead_and_follow(const NativeBoardContext& board, const Di
         std::vector<KiCadVia> lead_vias, follow_vias;
 
         LeadGuide guide;
+        std::string cause;
         // Stage 1: Route lead leg.
         const bool lead_ok = route_single_leg_astar(board, intent, r, options, gf, lead_net, lead_src, lead_dst,
                                                     nullptr, cfg.room_margin, cfg.prefer_layer, lead_segs, lead_vias,
-                                                    out.expansions, &guide.layers);
+                                                    out.expansions, cause, &guide.layers);
         if (!lead_ok) {
             ++rollbacks_out;
+            out.notes.push_back("lead-and-follow attempt " + std::to_string(attempt + 1) + ": leg '" + lead_net + "': " + cause);
             continue;
         }
 
@@ -2443,12 +2558,13 @@ bool route_single_pair_lead_and_follow(const NativeBoardContext& board, const Di
         }
 
         const bool follow_ok = route_single_leg_astar(board, intent, r, options, gf, follow_net, follow_src, follow_dst,
-                                                      &guide, 0.0, -1, follow_segs, follow_vias, out.expansions);
+                                                      &guide, 0.0, -1, follow_segs, follow_vias, out.expansions, cause);
         if (!follow_ok) {
             // Atomic rollback: discard lead leg as well — never leave an orphan leg!
             ++rollbacks_out;
             out.notes.push_back("lead-and-follow attempt " + std::to_string(attempt + 1) +
-                                ": follower failed; rolled back lead leg '" + lead_net + "' atomically");
+                                ": leg '" + follow_net + "': " + cause + "; rolled back lead leg '" + lead_net +
+                                "' atomically");
             continue;
         }
 
@@ -2876,7 +2992,10 @@ DiffPairBoardRouteResult route_diff_pairs(const KiCadPcb& pcb, const std::vector
     for (std::size_t i = 0; i < intents.size(); ++i) {
         valid_for_search[i] =
             prepare_pair_rules_and_validate(board, resolved_intents[i], rules, options, pair_rules[i], result.pairs[i]);
-        if (valid_for_search[i] && options.route_fly_by && !extract_fly_by(pcb, resolved_intents[i], hops[i])) {
+        if (valid_for_search[i] && !resolved_intents[i].between.empty()) {
+            valid_for_search[i] = make_hops(pcb, resolved_intents[i], hops[i], result.pairs[i].refusal_reasons);
+            result.pairs[i].refused_hard_limit = !valid_for_search[i];
+        } else if (valid_for_search[i] && options.route_fly_by && !extract_fly_by(pcb, resolved_intents[i], hops[i])) {
             valid_for_search[i] = false;
             result.pairs[i].refused_hard_limit = true;
             result.pairs[i].refusal_reasons.push_back("The fly-by route requires one pad pair per footprint in a unique order.");
@@ -2910,6 +3029,8 @@ DiffPairBoardRouteResult route_diff_pairs(const KiCadPcb& pcb, const std::vector
             target.attempts += part.attempts;
             target.notes.insert(target.notes.end(), part.notes.begin(), part.notes.end());
             if (!ok) {
+                if (!target.notes.empty())
+                    target.notes.back() += " (from " + hop.source_p->footprint_ref + " to " + hop.load_p->footprint_ref + ")";
                 remove_pair_from_board(board, static_cast<int>(idx));
                 ++result.total_rollbacks;
                 return false;
@@ -2996,7 +3117,8 @@ DiffPairBoardRouteResult route_diff_pairs(const KiCadPcb& pcb, const std::vector
         if (!repaired && !result.pairs[i].routed && result.pairs[i].refusal_reasons.empty()) {
             result.pairs[i].refusal_reasons.push_back("no legal coupled route found for pair '" +
                                                       result.pairs[i].pair_name +
-                                                      "' within hard rules and expansion budget");
+                                                      "' within hard rules and expansion budget" +
+                                                      (result.pairs[i].notes.empty() ? "" : ": " + result.pairs[i].notes.back()));
         }
     }
 

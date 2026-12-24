@@ -1697,6 +1697,24 @@ void parse_escape_params(const JsonValue& obj, const std::string& path, EscapeSt
     }
 }
 
+void read_pair_path(const JsonValue& v, const std::string& path, std::vector<std::array<std::string, 2>>& out,
+                    std::vector<PlanValidationError>& errors) {
+    out.clear();
+    if (v.kind != JsonValue::Kind::Array || v.arr_val.size() < 2) {
+        push_err(errors, path, "expected an array of 2 or more [P pad, N pad] entries, from the source to the load", &v);
+        return;
+    }
+    for (std::size_t i = 0; i < v.arr_val.size(); ++i) {
+        const std::string ip = index_path(path, i);
+        std::vector<std::string> pads;
+        read_string_array(v.arr_val[i], ip, pads, errors);
+        if (pads.size() != 2 || pads[0].empty() || pads[1].empty())
+            push_err(errors, ip, "expected [P pad, N pad], for example [\"U1-1\", \"U1-2\"]", &v.arr_val[i]);
+        else
+            out.push_back({pads[0], pads[1]});
+    }
+}
+
 void parse_diff_pairs_params(const JsonValue& obj, const std::string& path, DiffPairsStageParams& out,
                              std::vector<PlanValidationError>& errors) {
     for (std::size_t oi = 0; oi < obj.obj_keys.size(); ++oi) {
@@ -1741,9 +1759,11 @@ void parse_diff_pairs_params(const JsonValue& obj, const std::string& path, Diff
                         read_opt_double(rval, rkp, rule.skew_budget_mm, errors);
                     } else if (rk == "skew_budget_ps") {
                         read_opt_double(rval, rkp, rule.skew_budget_ps, errors);
+                    } else if (rk == "path") {
+                        read_pair_path(rval, rkp, rule.path, errors);
                     } else {
                         push_unknown_key(errors, rkp, rval, "pair_rule parameter", rk,
-                                         {"name", "width_um", "gap_um", "skew_budget_mm", "skew_budget_ps"});
+                                         {"name", "width_um", "gap_um", "skew_budget_mm", "skew_budget_ps", "path"});
                     }
                 }
                 out.pair_rules.push_back(std::move(rule));
@@ -3304,7 +3324,7 @@ PlanStageOutcome run_builtin_stage(const PlanStage& stage, PlanStageContext& ctx
         case PlanStageKind::Verify: {
             const auto& p = std::get<VerifyStageParams>(stage.params);
             std::vector<Violation> violations;
-            const StageMetrics m = compute_stage_metrics(ctx.board, ctx.result, ctx.options, &violations);
+            const StageMetrics m = compute_stage_metrics(ctx.board, ctx.result, ctx.options, &violations, ctx.skipped);
             std::vector<std::string> failures;
             if (p.require_zero_drc && m.drc_violations > 0) {
                 failures.push_back("DRC violations: " + std::to_string(m.drc_violations));
@@ -3596,6 +3616,12 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) 
                     }
                     check_non_negative_opt(r.skew_budget_mm, join_path(rp, "skew_budget_mm"), errors);
                     check_non_negative_opt(r.skew_budget_ps, join_path(rp, "skew_budget_ps"), errors);
+                    if (r.path.size() == 1) push_err(errors, join_path(rp, "path"), "path must have a source and a load");
+                    std::set<std::string> stops;
+                    for (std::size_t j = 0; j < r.path.size(); ++j)
+                        for (const auto& pad : r.path[j])
+                            if (!stops.insert(pad).second)
+                                push_err(errors, index_path(join_path(rp, "path"), j), "duplicate pad '" + pad + "'");
                 }
                 break;
             }
@@ -4829,6 +4855,9 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
                     os << "            \"gap_um\": " << json_double(r.gap_um);
                     if (r.skew_budget_mm) os << ",\n            \"skew_budget_mm\": " << json_double(*r.skew_budget_mm);
                     if (r.skew_budget_ps) os << ",\n            \"skew_budget_ps\": " << json_double(*r.skew_budget_ps);
+                    for (std::size_t j = 0; j < r.path.size(); ++j)
+                        os << (j ? ", [" : ",\n            \"path\": [[") << json_escape(r.path[j][0]) << ", "
+                           << json_escape(r.path[j][1]) << (j + 1 < r.path.size() ? "]" : "]]");
                     os << "\n          }" << (k + 1 < p.pair_rules.size() ? ",\n" : "\n");
                 }
                 os << (p.pair_rules.empty() ? "]" : "        ]");
@@ -5298,7 +5327,7 @@ std::vector<int> detail::joined_pad_groups(const Board& board, const RouteResult
 }
 
 StageMetrics compute_stage_metrics(const Board& board, const RouteResult& result, const RouterOptions& verify_opt,
-                                   std::vector<Violation>* out_violations) {
+                                   std::vector<Violation>* out_violations, const std::vector<std::string>& skipped) {
     StageMetrics m;
     std::vector<Violation> violations = verify_routes(board, result, verify_opt);
     std::vector<Violation> existing_viols = check_retained_existing_violations(board, result, verify_opt);
@@ -5306,7 +5335,10 @@ StageMetrics compute_stage_metrics(const Board& board, const RouteResult& result
     m.drc_violations = static_cast<int>(violations.size());
     if (out_violations) *out_violations = std::move(violations);
 
-    const auto [total_conn, total_routed] = measure_board_connectivity(board, result);
+    std::vector<int> conn, routed;
+    auto [total_conn, total_routed] = measure_board_connectivity(board, result, &conn, &routed);
+    for (const auto& name : skipped)
+        if (const int net = board.net_index(name); net >= 0) total_conn -= conn[net] - routed[net];
     m.connections = total_conn;
     m.connections_routed = total_routed;
     m.unrouted_connections = std::max(0, m.connections - m.connections_routed);
@@ -5507,15 +5539,24 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
     if (native) {
         // Native stages can edit copper before a route or session write checks the DSN.
         require_routing_input(board);
-        validate_native_plan(board, plan, *native, report.validation_errors);
-        if (!active_options.skip_nets.empty() || !active_options.only_nets.empty() ||
-            !active_options.only_parts.empty() || !active_options.reroute_nets.empty() ||
+        validate_native_plan(board, plan, *native, active_options.clearance_margin_um, report.validation_errors);
+        if (!active_options.only_nets.empty() || !active_options.only_parts.empty() || !active_options.reroute_nets.empty() ||
             !active_options.net_currents.empty())
-            push_err(report.validation_errors, "stages", "Native stages cannot use CLI net filters or current sizing.");
+            push_err(report.validation_errors, "stages", "Native stages cannot use a CLI net selection or current sizing.");
         for (const auto& stage : plan.stages) {
             const auto* cleanup = std::get_if<CleanupHygieneStageParams>(&stage.params);
             if (stage.enabled && cleanup && cleanup->teardrops && !active_options.protected_nets.empty())
                 push_err(report.validation_errors, "stages", "Teardrops cannot edit protected nets.");
+        }
+    }
+    // The router gives a skipped net with a pour its vias. Each other skipped net can stay open.
+    std::vector<std::string> skipped;
+    if (native) {
+        for (const auto& name : active_options.skip_nets) {
+            const int net = board.net_index(name);
+            const bool vias = active_options.plane_fanout_um > 0 &&
+                std::any_of(board.planes.begin(), board.planes.end(), [&](const Plane& plane) { return plane.net == net; });
+            if (net >= 0 && !vias && std::find(skipped.begin(), skipped.end(), name) == skipped.end()) skipped.push_back(name);
         }
     }
     bool route_available = false;
@@ -5616,7 +5657,7 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
     bool has_routed = false;
     std::set<std::string> protected_nets(active_options.protected_nets.begin(), active_options.protected_nets.end());
     std::vector<Violation> current_violations;
-    StageMetrics current_metrics = compute_stage_metrics(board, active_result, active_options, &current_violations);
+    StageMetrics current_metrics = compute_stage_metrics(board, active_result, active_options, &current_violations, skipped);
 
     bool any_rolled_back = false;
     bool any_escalated = false;
@@ -5660,7 +5701,7 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
         const bool snapshot_has_routed = has_routed;
         std::set<std::string> snapshot_protected = protected_nets;
 
-        PlanStageContext ctx{board, active_options, active_result, has_routed, static_cast<int>(i)};
+        PlanStageContext ctx{board, active_options, active_result, has_routed, static_cast<int>(i), skipped};
         const auto st_start = std::chrono::steady_clock::now();
         PlanStageOutcome outcome;
         std::string candidate = report.native_pcb_text;
@@ -5695,7 +5736,7 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
         has_routed = ctx.has_routed;
 
         std::vector<Violation> after_violations;
-        StageMetrics after_metrics = compute_stage_metrics(board, active_result, active_options, &after_violations);
+        StageMetrics after_metrics = compute_stage_metrics(board, active_result, active_options, &after_violations, skipped);
         if (outcome.drc_violations_override && *outcome.drc_violations_override > after_metrics.drc_violations) {
             after_metrics.drc_violations = *outcome.drc_violations_override;
         }
@@ -5805,6 +5846,39 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
         current_metrics = compute_stage_metrics(input, active_result, active_options, &current_violations);
     }
     sync_result_connectivity_counts(input, active_result);
+    if (native) {
+        // Count a skipped net as the direct router does. The count replaces the count of a route stage.
+        active_result.nets_skipped = 0;
+        std::set<int> nets;
+        for (const auto& name : active_options.skip_nets) nets.insert(input.net_index(name));
+        for (const int net : nets) {
+            if (net < 0 || active_result.nets[net].connections == 0) continue;
+            ++active_result.nets_skipped;
+            if (std::find(skipped.begin(), skipped.end(), input.nets[net].name) == skipped.end()) continue;
+            auto& nr = active_result.nets[net];
+            const int open = nr.connections - nr.connections_routed;
+            if (open == 0) continue;
+            active_result.notes.push_back("Skipped net " + input.nets[net].name + " has " + std::to_string(open) + " open connection" +
+                                          (open == 1 ? "" : "s") + ". The connection counts do not include " + (open == 1 ? "it." : "them."));
+            active_result.connections -= open;
+            nr.connections = nr.connections_routed;
+            if (nr.connections > 0) ++active_result.nets_complete;
+            else --active_result.nets_to_route;
+        }
+        // Item 365: the count of the connections uses an estimate of the fill, without the rule areas.
+        if (const auto pours = pours_with_rule_areas(native->pcb); !pours.empty()) {
+            Board without = input;
+            without.planes.clear();
+            std::vector<int> conn, routed;
+            measure_board_connectivity(without, active_result, &conn, &routed);
+            for (const auto& [name, layer] : pours) {
+                const int net = input.net_index(name);
+                if (net < 0 || active_result.nets[net].connections_routed <= routed[net]) continue;
+                active_result.notes.push_back("A rule area without copper fill covers a part of the pour of net " + name + " on " + layer +
+                                              ". The connection count does not include this. Fill the zones and check the net in KiCad.");
+            }
+        }
+    }
     report.stopped_early = active_result.stopped_early || any_stopped_early;
     report.final_metrics = current_metrics;
     report.result = std::move(active_result);

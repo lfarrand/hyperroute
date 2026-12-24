@@ -2679,7 +2679,7 @@ TEST_CASE("cli: a saved native plan checks both inputs before any stage", "[cli]
             CHECK(result.err.find("No members") == std::string::npos);
         } else {
             CHECK(result.code == kExitUsage);
-            CHECK_THAT(result.err, ContainsSubstring("without tracks, arcs or vias"));
+            CHECK_THAT(result.err, ContainsSubstring("The PCB and the DSN must have the same tracks and vias."));
         }
         CHECK(read_file(ses) == "old session");
         CHECK(read_file(board) == "old board");

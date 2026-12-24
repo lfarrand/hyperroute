@@ -648,6 +648,8 @@ struct DiffPairIntent {
     std::optional<DiffPairEndpoint> load_p;
     std::optional<DiffPairEndpoint> source_n;
     std::optional<DiffPairEndpoint> load_n;
+    // P and N pads between the source and the load, in route order. The board property does not hold them.
+    std::vector<std::pair<DiffPairEndpoint, DiffPairEndpoint>> between;
 
     std::optional<double> preferred_width_um;
     std::optional<double> preferred_gap_um;

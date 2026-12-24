@@ -6308,6 +6308,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             std::optional<NativePlanInputs> native_inputs;
             if (native_plan) {
                 print_outline_warnings(*pcb_in_doc, err);
+                restore_track_arcs(board, *pcb_in_doc);
                 auto rules = load_kicad_design_rules(pcb_in);
                 UnifiedAuditOptions audit;
                 apply_cli_rule_floors_to_audit(true, rules, audit);
