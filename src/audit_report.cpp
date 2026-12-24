@@ -1782,6 +1782,7 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
             std::to_string(res.board_audit.antipad_sliver.same_net_etch_slivers.size()));
     }
 
+    res.finding_order = build_finding_order(res, state.pcb, vi.unrouted_connections, final_grade.drc_violations);
     res.pcb_modified = state.modified;
     res.read_only = !state.modified;
     if (state.modified) {
@@ -2036,6 +2037,7 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     o << "]\n";
     o << "  },\n";
 
+    o << "  \"finding_order\": " << format_finding_order_json(res.finding_order) << ",\n";
     // finding_witnesses (Item 170 object-linked locations + electrical-intent obligations)
     o << "  \"finding_witnesses\": " << format_finding_witness_bundle_json(res.finding_witnesses) << ",\n";
 
@@ -2466,7 +2468,7 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "</div>\n";
     }
     o << "</div>\n<div><span class=\"badge " << verdict_badge_class(res.verdict.verdict) << "\">"
-      << html_escape(vname) << "</span></div>\n</header>\n";
+      << html_escape(vname) << "</span></div>\n</header>\n" << render_finding_order_html(res.finding_order);
 
     // Summary Cards
     o << "<section class=\"cards\">\n";

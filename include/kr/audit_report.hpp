@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "kr/board_audit.hpp"
+#include "kr/finding_order.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/kicad_rule_support.hpp"
 #include "kr/teardrops.hpp"
@@ -91,6 +92,7 @@ struct UnifiedAuditResult {
     BoardVerdictReport verdict;
     FindingWitnessBundle finding_witnesses;
     std::optional<KiCadRuleReport> kicad_rules;  // set by the caller when the board has custom rules
+    FindingOrder finding_order;  // The findings of all the audits, with the worst ones first (plan item 382).
 
     // Populated only when apply_hygiene_repairs or apply_teardrops mutates
     // the PCB and passes ImprovementGate.

@@ -118,6 +118,7 @@ Usage:
   hyperroute --pcb-in board.kicad_pcb --audit-board [--pcb-out out.kicad_pcb] [--add-teardrops]
              [--repair-hygiene] [--max-drill-mm N] [--return-via-mm N] [--solder-heat-near-mm N]
              [--hole-head-clear-mm N] [--converter-input-cap-mm N] [--audit-json out.json] [--report-html out.html]
+             [--finding-page N=page.svg]...
   hyperroute --pcb-in after.kicad_pcb --verify-against-input before.kicad_pcb [--eco-in eco.json]
              [--report out.json]
   hyperroute --pcb-in board.kicad_pcb --floorplan-svg out.svg [--floorplan fp.json] [--report regions.json]
@@ -218,6 +219,8 @@ Options:
   --net-bounds FILE      check the final copper against JSON net limits (implies --audit-board)
   --insulation-domains FILE  check JSON insulation records between voltage domains (implies --audit-board)
   --report-html FILE     write HTML for --dc-cases or an audit (otherwise implies --audit-board)
+  --finding-page N=FILE  write one SVG page about finding N of the --pcb-in audit; N.M selects
+                         joined finding M; repeat for more pages (implies --audit-board)
   --dc-cases FILE        simulate named loads on --pcb-in and write JSON to --report or stdout
                          (exit 0 on success or 4 for a bad input or failed simulation)
   --add-teardrops        apply clearance-verified native KiCad 8/9/10 teardrops gated by
@@ -2617,6 +2620,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::vector<std::string> via_spans;
     detail::NetScopeFilter protection;
     std::string audit_json_path, report_html_path;
+    std::vector<std::pair<FindingNumber, std::string>> finding_pages;
     std::string bounds_path;
     std::string insulation_path;
     std::string tool_access_path;
@@ -3266,6 +3270,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             report_html_path = args[++i];
+            audit_board_flag = true;
+            continue;
+        }
+        if (a == "--finding-page") {
+            const std::string value = i + 1 < args.size() ? args[++i] : std::string();
+            const auto equals = value.find('=');
+            const auto number = parse_finding_number(std::string_view(value).substr(0, equals));
+            if (!number || equals == std::string::npos || lower_extension(fs::path(value.substr(equals + 1))) != ".svg") {
+                err << "error: --finding-page needs N=FILE.svg or N.M=FILE.svg, such as 1=page.svg\n";
+                return kExitUsage;
+            }
+            finding_pages.emplace_back(*number, value.substr(equals + 1));
             audit_board_flag = true;
             continue;
         }
@@ -5693,6 +5709,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 !check_no_path_alias(report_html_path, "--report-html", inputs, err)) return kExitUsage;
         }
         const fs::path pcb_in_path(pcb_in);
+        if (!finding_pages.empty() && !input.empty()) {
+            err << "error: --finding-page requires a standalone audit with --pcb-in, not a route\n";
+            return kExitUsage;
+        }
         if (lower_extension(pcb_in_path) != ".kicad_pcb") {
             err << "error: --pcb-in must end in .kicad_pcb for audit/teardrop operations\n";
             return kExitUsage;
@@ -5741,6 +5761,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             same_file(fs::path(audit_json_path), fs::path(report_html_path))) {
             err << "error: --audit-json and --report-html must not name the same file\n";
             return kExitUsage;
+        }
+        for (std::size_t i = 0; i < finding_pages.size(); ++i) {
+            std::vector<fs::path> others = {plan_file, audit_json_path, report_html_path};
+            for (std::size_t j = 0; j < i; ++j) others.emplace_back(finding_pages[j].second);
+            if (!check_report_alias(finding_pages[i].second, "--finding-page") ||
+                !check_no_path_alias(finding_pages[i].second, "--finding-page", others, err)) return kExitUsage;
         }
     }
 
@@ -5835,6 +5861,13 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             err << "error: audit failed: " << e.what() << "\n";
             return fail("operation.failed", pcb_in, e.what());
         }
+        // Check each number before the program writes a file.
+        for (const auto& [number, path] : finding_pages) {
+            if (find_finding(ures.finding_order, number)) continue;
+            err << "error: --finding-page " << number.number << "." << number.member << ": the report has "
+                << ures.finding_order.rows.size() << " rows and no finding with this number\n";
+            return kExitUsage;
+        }
 
         fs::path cpro(pcb_in);
         cpro.replace_extension(".kicad_pro");
@@ -5864,6 +5897,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             const std::string html_bytes = render_unified_audit_html(ures);
             if (!write_output(report_html_path, html_bytes, protected_inputs, "HTML report")) {
                 return fail("output.write", report_html_path, "Cannot write the HTML report.");
+            }
+        }
+        if (!finding_pages.empty()) {
+            const KiCadPcb audited = ures.pcb_modified ? read_kicad_pcb(ures.updated_pcb_text) : std::move(pcb_doc);
+            for (const auto& [number, path] : finding_pages) {
+                const std::string svg = render_finding_page_svg(audited, ures.finding_order, number, ures.board_name);
+                if (!write_output(path, svg, protected_inputs, "finding page"))
+                    return fail("output.write", path, "Cannot write the finding page.");
             }
         }
         print_audit_summary(out, ures, pcb_out, audit_json_path, report_html_path);

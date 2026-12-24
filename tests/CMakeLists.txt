@@ -121,6 +121,7 @@ add_executable(kr_tests
   test_floorplan_check.cpp
   test_tool_access_audit.cpp
   test_open_pin_audit.cpp
+  test_finding_order.cpp
   test_assembly_variant.cpp
   test_pick_and_place_audit.cpp
   test_assembly_placement_audit.cpp

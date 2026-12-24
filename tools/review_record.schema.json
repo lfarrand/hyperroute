@@ -5,7 +5,7 @@
   "type": "object",
   "additionalProperties": false,
   "required": ["schema", "schema_version", "board", "versions", "files", "options", "rules", "result", "nets", "drc",
-               "open_pins", "stackup", "audit", "not_shown", "reviewer"],
+               "finding_order", "open_pins", "stackup", "audit", "not_shown", "reviewer"],
   "properties": {
     "schema": {"const": "hyperroute-review-record"},
     "schema_version": {"const": 1},
@@ -288,6 +288,10 @@
         }
       }
     },
+    "finding_order": {
+      "description": "The `finding_order` of the audit file. Null if the audit file does not have it.",
+      "anyOf": [{"type": "null"}, {"$ref": "#/$defs/finding_order"}]
+    },
     "not_shown": {"$ref": "#/$defs/strings"},
     "reviewer": {
       "description": "The program writes four empty strings. Only a person completes them.",
@@ -304,6 +308,77 @@
   },
   "$defs": {
     "strings": {"type": "array", "items": {"type": "string"}},
+    "group": {"enum": ["circuit_cannot_work", "circuit_can_be_unreliable", "quality_or_cost"]},
+    "finding_order": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["groups", "rows", "without_code"],
+      "properties": {
+        "groups": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["group", "title", "rows", "findings"],
+            "properties": {
+              "group": {"$ref": "#/$defs/group"},
+              "title": {"type": "string"},
+              "rows": {"type": "integer", "minimum": 0},
+              "findings": {"type": "integer", "minimum": 0}
+            }
+          }
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["number", "group", "code", "object", "count", "findings"],
+            "properties": {
+              "number": {"type": "integer", "minimum": 1},
+              "group": {"$ref": "#/$defs/group"},
+              "code": {"type": "string"},
+              "object": {"type": "string"},
+              "count": {"type": "integer", "minimum": 1},
+              "findings": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["check", "severity", "reference", "pad", "net", "layer", "other", "position_mm", "end_mm",
+                               "measured", "limit", "limit_kind", "units", "message"],
+                  "properties": {
+                    "check": {"type": "string"},
+                    "severity": {"type": "string"},
+                    "reference": {"type": "string"},
+                    "pad": {"type": "string"},
+                    "net": {"type": "string"},
+                    "layer": {"type": "string"},
+                    "other": {"type": "string"},
+                    "position_mm": {"type": ["array", "null"], "items": {"type": "number"}},
+                    "end_mm": {"type": ["array", "null"], "items": {"type": "number"}},
+                    "measured": {"type": ["number", "null"]},
+                    "limit": {"type": ["number", "null"]},
+                    "limit_kind": {"type": "string"},
+                    "units": {"type": "string"},
+                    "message": {"type": "string"}
+                  }
+                }
+              }
+            }
+          }
+        },
+        "without_code": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["check", "failed"],
+            "properties": {"check": {"type": "string"}, "failed": {"type": "integer", "minimum": 1}}
+          }
+        }
+      }
+    },
     "file": {
       "type": "object",
       "additionalProperties": false,

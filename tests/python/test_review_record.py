@@ -134,6 +134,21 @@ AUDIT = {
         {"status": "unassessed", "message": "Loads not supplied."}, {"status": "verified", "message": "no"}]},
 }
 
+FINDING = {"check": "open_pins", "severity": "", "reference": "U1", "pad": "3", "net": "<b>N</b>", "layer": "F.Cu",
+           "other": "", "position_mm": [10, 8.5], "end_mm": None, "measured": None, "limit": None, "limit_kind": "",
+           "units": "", "message": "Pin 3 <i>is</i> open."}
+ORDER = {
+    "groups": [{"group": "circuit_cannot_work", "title": "The circuit cannot work", "rows": 1, "findings": 1},
+               {"group": "circuit_can_be_unreliable", "title": "The circuit can be unreliable", "rows": 0, "findings": 0},
+               {"group": "quality_or_cost", "title": "Quality or cost", "rows": 1, "findings": 2}],
+    "rows": [{"number": 1, "group": "circuit_cannot_work", "code": "pin.open_input", "object": "U1 pin 3", "count": 1,
+              "findings": [FINDING]},
+             {"number": 2, "group": "quality_or_cost", "code": "silkscreen_hazard", "object": "R1", "count": 2,
+              "findings": [dict(FINDING, message="first", measured=0.12, limit=0.15, limit_kind="minimum", units="mm"),
+                           dict(FINDING, message="second", position_mm=None)]}],
+    "without_code": [{"check": "net_bounds", "failed": 2}],
+}
+
 PROJECT = {"board": {"design_settings": {"rules": {"min_clearance": 0.2, "min_track_width": 0.15,
                                                    "use_height_for_length_calcs": True, "text": "x"}}},
            "net_settings": {"classes": [{"name": "Default", "clearance": 0.2, "track_width": 0.25,
@@ -413,6 +428,33 @@ class Audits(Run):
         self.assertEqual(rows["fab_profile"]["finding_count"], 1)
         self.assertEqual(rows["fab_profile"]["findings"][0]["list"], "via_protection_findings")
         self.assertEqual(rows["fab_profile"]["other_lists"], {})
+
+    def test_the_order_of_the_findings(self):
+        # An older audit file does not have the order. The record says so.
+        record = self.record()
+        self.assertIsNone(record["finding_order"])
+        self.assertTrue(any("The order of the findings" in row for row in record["not_shown"]))
+        self.assertIn("The audit file does not have this order.", rr.record_html(record))
+
+        self.put("audit.json", dict(self.load("audit.json"), finding_order=ORDER))
+        record = self.record()
+        self.assertEqual(record["finding_order"], ORDER)
+        self.assertFalse(any("The order of the findings" in row for row in record["not_shown"]))
+        self.assertNotIn("finding_order", [s["key"] for s in record["audit"]["sections"]])
+        self.assertEqual(schema_errors(json.loads(rr.record_json(record)), SCHEMA), [])
+        page = rr.record_html(record)
+        for text in ("<tr><td>Findings: The circuit cannot work</td><td>1</td></tr>",
+                     "<details open><summary>The circuit cannot work: 1 finding(s) in 1 row(s)</summary>",
+                     "<details><summary>Quality or cost: 2 finding(s) in 1 row(s)</summary>",
+                     "<td>1</td><td>U1 pin 3</td><td>1</td><td>Pin 3 &lt;i&gt;is&lt;/i&gt; open.</td>",
+                     "<td>0.12 mm</td><td>minimum 0.15 mm</td><td>10, 8.5</td><td>silkscreen_hazard</td>",
+                     "net_bounds: 2 failed result(s) have no finding code"):
+            self.assertIn(text, page)
+        self.assertLess(page.index("The circuit cannot work"), page.index("Nets connected"))
+        self.assertNotIn("<i>is</i>", page)
+        self.assertEqual([page.count(f"<summary>{g['title']}") for g in ORDER["groups"]], [1, 1, 1])
+        self.assertLess(page.index("<summary>The circuit cannot work"), page.index("<summary>The circuit can be"))
+        self.assertLess(page.index("<summary>The circuit can be"), page.index("<summary>Quality or cost"))
 
     def test_the_sections_agree_with_the_program(self):
         with open(os.path.join(ROOT, "src", "audit_report.cpp"), encoding="utf-8") as f:

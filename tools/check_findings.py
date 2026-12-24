@@ -1,6 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
-"""Check finding, violation and refusal codes against the table in docs/USER_GUIDE.md."""
+"""Check finding, violation and refusal codes against the table in docs/USER_GUIDE.md.
+
+Each code must also have a group in src/finding_groups.cpp, and the group tables of the guide must agree."""
 import argparse
 from pathlib import Path
 import re
@@ -8,6 +10,8 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDE = "docs/USER_GUIDE.md"
+# The table of groups is not a source of codes. If it were, a code that no check writes could stay in it.
+GROUPS = "src/finding_groups.cpp"
 
 # These describe inputs, methods or objects outside the finding reports.
 # Check new *_kind_name functions by default, including those in new files.
@@ -35,6 +39,9 @@ RECORD = re.compile(
     r'|add_(?:diag|violation)\s*\()\s*"([^"]+)"')
 # Ignore the names in #include lines.
 DOTTED = re.compile(r'"([a-z][a-z0-9-]*)\.(?!hpp")([a-z][a-z0-9_-]*)"')
+GROUP_ROW = re.compile(r'\{"([^"]+)",\s*G::(\w+)\}')
+GROUP_TITLES = {"The circuit cannot work": "CannotWork", "The circuit can be unreliable": "Unreliable",
+                "Quality or cost": "QualityOrCost"}
 TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|[{}]')
 
 
@@ -86,7 +93,7 @@ def tree_codes(root):
     """Map each code to the files that contain it."""
     files = {}
     paths = [path for folder in ("src", "include") for path in sorted((root / folder).rglob("*"))
-             if path.suffix in {".cpp", ".hpp"} and path.is_file()]
+             if path.suffix in {".cpp", ".hpp"} and path.is_file() and path != root / GROUPS]
     for path in paths:
         for code in source_codes(path):
             files.setdefault(code, set()).add(path.relative_to(root).as_posix())
@@ -120,6 +127,46 @@ def guide_codes(text):
     return codes
 
 
+def unique(rows, where):
+    """Make a map from (code, group) rows. A code with two rows is an error."""
+    groups = {}
+    for code, group in rows:
+        if code in groups:
+            raise ValueError(f"{where}: {code} has two groups")
+        groups[code] = group
+    return groups
+
+
+def source_groups(root):
+    return unique(GROUP_ROW.findall(read_source(root / GROUPS)), GROUPS)
+
+
+def guide_groups(text):
+    """Read the three group tables. One row gives one reason for one or more codes."""
+    rows, group, table = [], None, False
+    for number, line in enumerate(text.splitlines(), 1):
+        if line.startswith("#"):
+            group, table = GROUP_TITLES.get(line.lstrip("#").strip()), False
+        elif group and line.startswith("| Codes of this group |"):
+            table = True
+        elif group and table and line.startswith("|") and not re.fullmatch(r"[|:\- ]+", line):
+            cells = [cell.strip() for cell in line[1:].removesuffix("|").split("|")]
+            codes = re.findall(r"`([^`]+)`", cells[0])
+            if len(cells) != 2 or not cells[1] or ", ".join(f"`{code}`" for code in codes) != cells[0]:
+                raise ValueError(f"{GUIDE}:{number}: expected codes and one reason")
+            rows += [(code, group) for code in codes]
+    return unique(rows, GUIDE)
+
+
+def group_errors(files, source, guide):
+    """Compare the codes of the source with their groups in the program and in the guide."""
+    errors = [f"{', '.join(sorted(files[code]))}: {code} has no group in {GROUPS}" for code in sorted(set(files) - set(source))]
+    errors += [f"{code} is in {GROUPS} but has no source in src or include" for code in sorted(set(source) - set(files))]
+    errors += [f"{code} has the group {source.get(code)} in {GROUPS} and {guide.get(code)} in {GUIDE}"
+               for code in sorted(set(source) | set(guide)) if source.get(code) != guide.get(code)]
+    return errors
+
+
 def main(argv):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=ROOT, help="repository root")
@@ -128,7 +175,9 @@ def main(argv):
         files = tree_codes(root)
         if not files:
             raise ValueError("no finding codes found in src or include")
-        rows = guide_codes((root / GUIDE).read_text(encoding="utf-8"))
+        guide = (root / GUIDE).read_text(encoding="utf-8")
+        rows = guide_codes(guide)
+        errors = group_errors(files, source_groups(root), guide_groups(guide))
     except (OSError, ValueError) as error:
         print("FAIL:", error)
         return 1
@@ -137,9 +186,11 @@ def main(argv):
         print(f"FAIL: {', '.join(sorted(files[code]))}: {code} is missing from {GUIDE}")
     for code in sorted(rows - names):
         print(f"FAIL: {code} is in {GUIDE} but has no source in src or include")
-    if names != rows:
+    for error in errors:
+        print("FAIL:", error)
+    if names != rows or errors:
         return 1
-    print(f"{len(names)} codes, all in the source and {GUIDE}")
+    print(f"{len(names)} codes, all in the source and {GUIDE}, each with a group")
     return 0
 
 

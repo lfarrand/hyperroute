@@ -69,6 +69,9 @@ add_library(kr_core STATIC
   src/antipad_sliver_audit.cpp
   src/tool_access_audit.cpp
   src/open_pin_audit.cpp
+  src/finding_groups.cpp
+  src/finding_order.cpp
+  src/finding_page.cpp
   src/assembly_variant.cpp
   src/pick_and_place_audit.cpp
   src/assembly_placement_audit.cpp
