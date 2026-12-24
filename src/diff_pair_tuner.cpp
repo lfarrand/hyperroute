@@ -4,6 +4,7 @@
 
 #include "board_shapes.hpp"
 #include "edge_blocks.hpp"
+#include "kr/movable_fills.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -227,7 +228,8 @@ struct TunerBoardContext {
     std::vector<ViaObstacle> static_vias;
     std::vector<DrillObstacle> static_drills;
     std::vector<KeepoutObstacle> keepouts;
-    std::vector<ZoneObstacle> filled_zones;
+    std::vector<ZoneObstacle> filled_zones;  // only the fills that KiCad does not move
+    MovableFills movable_fills;
 
     void add_obstacle(const KiCadSegment& seg) {
         const int li = layer_index(seg.layer);
@@ -237,7 +239,7 @@ struct TunerBoardContext {
         static_segs.push_back({seg.start_um, seg.end_um, hw, bb, li, seg.net_name, seg.top_level_index});
     }
 
-    explicit TunerBoardContext(const KiCadPcb& p) {
+    explicit TunerBoardContext(const KiCadPcb& p) : movable_fills(p) {
         copper_layers = p.copper_layer_names();
         for (int i = 0; i < static_cast<int>(copper_layers.size()); ++i) {
             layer_to_idx[copper_layers[static_cast<std::size_t>(i)]] = i;
@@ -304,7 +306,7 @@ struct TunerBoardContext {
                     }
                 }
                 if (!ko.layers.empty() && ko.block_tracks) keepouts.push_back(std::move(ko));
-            } else if (!z.is_keepout) {
+            } else if (!z.is_keepout && !MovableFills::moves(p, z)) {
                 for (const auto& fp : z.filled_polygons) {
                     auto it = layer_to_idx.find(fp.layer);
                     if (it == layer_to_idx.end() || fp.pts_um.size() < 3) continue;
@@ -1300,6 +1302,14 @@ MeanderCandidateReport build_and_evaluate_candidate(MeanderCandidateKind kind, c
                         all_clear = false;
                     }
                 }
+                if (all_clear) {
+                    const std::string cut = ctx.movable_fills.cut_by(sp.routed_span->layer, gp.full_pts, half_w,
+                                                                     tuned_net, clr.clearance_um);
+                    if (!cut.empty()) {
+                        all_clear = false;
+                        blocker = "the shape cuts the zone fill of net '" + cut + "' into two parts";
+                    }
+                }
                 if (!all_clear) {
                     last_failure = blocker;
                     continue;
@@ -1565,6 +1575,12 @@ DiffPairTuneResult tune_diff_pair_skew(const KiCadPcb& pcb, const DiffPairIntent
     res.notes.insert(res.notes.end(), ctx.outline_notes.begin(), ctx.outline_notes.end());
     const std::string tuned_net = (res.earlier_leg == "P") ? res.net_p : res.net_n;
     const std::string mate_net = (res.earlier_leg == "P") ? res.net_n : res.net_p;
+    // KiCad fills a zone again with the larger one of this clearance and the clearance of the zone.
+    const auto fill_clearance_um = [&](const std::string& layer) {
+        return resolve_clearance_rules(pcb, res.baseline_inspect.intent, rules, layer, options.static_margin_um,
+                                       options.routed_margin_um, options.use_kicad_default_floors)
+            .clearance_um;
+    };
     const bool target_delay_matching = budgets.skew_limit_ps.has_value();
     const auto spans = collect_candidate_spans(pcb, view, res.baseline_inspect, ctx, res.earlier_leg,
                                                res.skew_onset_distance_um, target_delay_matching, options);
@@ -1605,7 +1621,11 @@ DiffPairTuneResult tune_diff_pair_skew(const KiCadPcb& pcb, const DiffPairIntent
                     run.target_deficit_um = remaining / (count - j);
                     auto part = propose(board, {run}, &uuids);
                     if (!part.generated) break;
-                    for (const auto& s : part.edits.add_segments) board.add_obstacle(s);
+                    for (const auto& s : part.edits.add_segments) {
+                        board.add_obstacle(s);
+                        board.movable_fills.add_copper(s.layer, s.start_um, s.end_um, s.width_um * 0.5, s.net_name,
+                                                       fill_clearance_um(s.layer));
+                    }
                     remaining -= part.geometry.added_length_um;
                     if (j == 0) {
                         trial = std::move(part);
@@ -1696,6 +1716,14 @@ DiffPairTuneResult tune_diff_pair_skew(const KiCadPcb& pcb, const DiffPairIntent
     res.selected_kind = chosen.kind;
     res.modified = chosen.geometry.modified;
     res.edits = chosen.edits;
+    std::set<std::string> entered;
+    for (const auto& s : res.edits.add_segments) {
+        for (auto& net : ctx.movable_fills.entered(s.layer, {s.start_um, s.end_um}, s.width_um * 0.5, s.net_name,
+                                                   fill_clearance_um(s.layer))) {
+            entered.insert(std::move(net));
+        }
+    }
+    for (const auto& net : entered) res.notes.push_back(MovableFills::refill_note(net));
     res.final_inspect = chosen.inspect;
     res.tuned_pcb_text = res.modified ? pcb.write_with_edits(res.edits) : pcb.serialize();
     return res;
@@ -1851,6 +1879,7 @@ NativeCleanupResult cleanup_native_diff_pair(const KiCadPcb& pcb, const DiffPair
     res.notes.insert(res.notes.end(), ctx.outline_notes.begin(), ctx.outline_notes.end());
     std::set<std::size_t> removed_indices;
     std::vector<KiCadSegment> added_segments;
+    std::set<std::string> entered;  // the nets of the zone fills that need a new fill
     int emit_seq = 0;
 
     auto process_leg = [&](const RoutedPairLeg& leg, const std::string& mate_net) {
@@ -1901,9 +1930,16 @@ NativeCleanupResult cleanup_native_diff_pair(const KiCadPcb& pcb, const DiffPair
                         pcb, view.intent, rules, chain[i].span->layer, options.static_margin_um,
                         options.routed_margin_um, options.use_kicad_default_floors);
                     if (ctx.segment_clear(lidx, a, b, chain[i].span->width_um * 0.5, leg.net_name, mate_net, skip,
-                                          clr, {})) {
+                                          clr, {}) &&
+                        ctx.movable_fills.cut_by(chain[i].span->layer, {a, b}, chain[i].span->width_um * 0.5,
+                                                 leg.net_name, clr.clearance_um).empty()) {
                         for (std::size_t k = i; k < j; ++k) {
                             removed_indices.insert(chain[k].seg->top_level_index);
+                        }
+                        for (auto& net : ctx.movable_fills.entered(chain[i].span->layer, {a, b},
+                                                                   chain[i].span->width_um * 0.5, leg.net_name,
+                                                                   clr.clearance_um)) {
+                            entered.insert(std::move(net));
                         }
                         KiCadSegment rep;
                         rep.start_um = a;
@@ -1930,6 +1966,7 @@ NativeCleanupResult cleanup_native_diff_pair(const KiCadPcb& pcb, const DiffPair
 
     process_leg(view.leg_p, view.leg_n.net_name);
     process_leg(view.leg_n, view.leg_p.net_name);
+    for (const auto& net : entered) res.notes.push_back(MovableFills::refill_note(net));
 
     if (!removed_indices.empty()) {
         res.modified = true;

@@ -1249,6 +1249,10 @@ routes the other nets and adds teardrops. Change the example limit to the design
 - A pair can cross the fill of a zone, because KiCad fills the zone again. The output board keeps
   the old fill, so fill all zones again before you check DRC. The fill of a teardrop, the fill of a
   zone without an outline and a keepout stay obstacles.
+- A shape of the pair tuner and of `length_match` can also enter the fill of a zone. The report names
+  each zone that needs a new fill. The fill of a locked zone stays an obstacle. If a shape cuts a fill
+  into two parts, the router refuses the shape. A small part between the turns of the shape, without a
+  pad or a via, does not count. The router does not calculate the new fill, so check DRC after the refill.
 - Put `length_match` after routing and before cleanup. Each entry in `groups` needs
   `name` and `net_patterns`. Use `target_mm` and `tolerance_mm` for length.
   For delay, set `time_matching` to true and use `target_ps` and `tolerance_ps`.

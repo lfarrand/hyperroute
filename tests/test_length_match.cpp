@@ -18,6 +18,7 @@
 #include "kr/board.hpp"
 #include "kr/cli.hpp"
 #include "kr/length_match.hpp"
+#include "kr/movable_fills.hpp"
 #include "kr/router.hpp"
 #include "route_checks.hpp"
 
@@ -63,6 +64,7 @@ struct LmForeignZone {
     double x0, y0, x1, y1;
     std::string layer = "F.Cu";
     std::string net = "AUX";
+    bool locked = false;
 };
 
 struct LmBoardBuilder {
@@ -201,7 +203,8 @@ struct LmBoardBuilder {
         for (std::size_t i = 0; i < foreign_zones.size(); ++i) {
             const auto& z = foreign_zones[i];
             os << "\t(zone (net " << net_id(z.net) << ") (net_name " << quote_kicad_string(z.net)
-               << ") (layer " << quote_kicad_string(z.layer) << ") (uuid \"fz-" << i << "\")\n";
+               << ") (layer " << quote_kicad_string(z.layer) << ") (uuid \"fz-" << i << "\")"
+               << (z.locked ? " (locked yes)" : "") << "\n";
             os << "\t\t(polygon (pts (xy " << z.x0 << " " << z.y0 << ") (xy " << z.x1 << " " << z.y0 << ") (xy "
                << z.x1 << " " << z.y1 << ") (xy " << z.x0 << " " << z.y1 << ")))\n";
             os << "\t\t(filled_polygon (layer " << quote_kicad_string(z.layer) << ") (pts (xy " << z.x0 << " "
@@ -657,6 +660,39 @@ TEST_CASE("length_match: impossible-room area-bounded fixture reports exact shor
     // Zero DRC violations on the resulting board!
     const KiCadPcb tuned = read_kicad_pcb(res.tuned_pcb_text);
     verify_native_with_core_verifier(tuned, 200.0, {"TIGHT0", "TIGHT1"});
+}
+
+TEST_CASE("length_match: a meander enters a zone fill that can move but does not cut it", "[length_match]") {
+    // N1 needs 6 mm more. A keepout closes its lower side, and a zone fill of AUX is on its upper side.
+    const auto match = [](double top, bool locked) {
+        LmBoardBuilder bb;
+        bb.pads.push_back({"U1", "1", 5.0, 6.0, "F.Cu", "N0"});
+        bb.pads.push_back({"U2", "1", 35.0, 6.0, "F.Cu", "N0"});
+        bb.segs.push_back({5.0, 6.0, 35.0, 6.0, 0.20, "F.Cu", "N0"});
+        bb.pads.push_back({"U1", "2", 8.0, 20.0, "F.Cu", "N1"});
+        bb.pads.push_back({"U2", "2", 32.0, 20.0, "F.Cu", "N1"});
+        bb.segs.push_back({8.0, 20.0, 32.0, 20.0, 0.20, "F.Cu", "N1"});
+        bb.keepouts.push_back({6.0, 16.0, 34.0, 19.6, "F.Cu"});
+        if (top > 0.0) bb.foreign_zones.push_back({6.0, 20.4, 34.0, top, "F.Cu", "AUX", locked});
+        LengthMatchOptions opts;
+        LengthMatchGroupSpec g;
+        REQUIRE(parse_length_group_spec("fill:N*;tol=0.20mm", g));
+        opts.groups.push_back(g);
+        return match_board_lengths(read_kicad_pcb(bb.build()), nullptr, opts);
+    };
+    const auto notes = [](const LengthMatchResult& res) {
+        const auto& n = res.groups.at(0).members.at(1).notes;
+        return std::count(n.begin(), n.end(), MovableFills::refill_note("AUX"));
+    };
+    const LengthMatchResult free = match(0.0, false), wide = match(28.0, false);
+    REQUIRE(free.all_matched);
+    CHECK(notes(free) == 0);
+    REQUIRE(wide.all_matched);
+    CHECK(notes(wide) == 1);
+    CHECK(wide.edits.add_segments.size() == free.edits.add_segments.size());
+    // A locked fill is an obstacle, and a narrow fill would be cut into two parts.
+    CHECK_FALSE(match(28.0, true).all_matched);
+    CHECK_FALSE(match(20.9, false).all_matched);
 }
 
 TEST_CASE("length_match: pair-to-group matching matches differential pair mean against single-ended nets", "[length_match]") {

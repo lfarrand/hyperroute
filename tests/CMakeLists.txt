@@ -38,6 +38,7 @@ add_executable(kr_tests
   test_sense_tap.cpp
   test_bypass_reserve.cpp
   test_length_match.cpp
+  test_movable_fills.cpp
   test_antipad_sliver_audit.cpp
   test_commutation_loop.cpp
   test_converter_input_cap.cpp
