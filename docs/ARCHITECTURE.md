@@ -795,6 +795,10 @@ obstacles owned by the pad's net. They add no terminals and do not depend on ima
 KiCad's DSN has the land of a pad but not its hole. A pad without a local clearance thus gets a
 record with only its `path hole` when its land does not keep other copper at the hole clearance
 (plan item 231). The floor of that record is the project's hole clearance, custom rules included.
+KiCad also writes a circle keepout around a round hole that has no copper ring. Its size includes the
+full hole clearance, and a router adds the clearance of the net class to it. Both export paths thus give
+the circle only the part of the hole clearance that the smallest net class does not give, and each such
+hole gets a `path hole` record for the exact rule (plan item 384).
 
 - Placement: `world = R(rot) · (mirror_x if back) · pin + (x, y)`. Mirroring is applied
   before rotation, rotation is counter-clockwise, and y points up. This was checked against
@@ -921,6 +925,9 @@ The reference route cannot write a session or change the live view.
   strokes remain available for routing.
   The mask opening of a pad gets the same type of keepout when it is larger than the copper
   clearance around the pad (plan item 231). Only the net of the pad can enter that opening.
+  No mask opening is written when the project gives solder mask bridges the severity `ignore`,
+  because KiCad then permits copper there (plan item 384). A bare hole shows no copper, so a track
+  can be in its opening. A via that is not tented can not: its opening must not touch that of the hole.
   A footprint's
   explicit bridge permission exempts its mask openings. The board-wide permission applies only
   within each footprint. Copper graphics retain their explicitly assigned net where one exists.

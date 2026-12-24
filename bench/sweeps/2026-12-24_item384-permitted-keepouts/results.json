@@ -1,0 +1,346 @@
+{
+ "date": "2026-12-24",
+ "plan_item": 384,
+ "base_commit": "8014f37860bf50616cea9e7aa3ebbb79b9573eeb",
+ "environment": {
+  "slot": "PC in use: counts only, no speed claim",
+  "os": "WSL2 Ubuntu 24.04",
+  "kicad": "10.0.9",
+  "router_threads": 4
+ },
+ "dsn_unchanged_boards": 20,
+ "boards": [
+  {
+   "board": "esp_prog",
+   "circles": 4,
+   "diameter_um_before": [
+    1100.0
+   ],
+   "diameter_um_after": [
+    700.0
+   ],
+   "both_paths_same_sizes": true,
+   "connections": 46,
+   "before_swig": {
+    "routed": 45,
+    "kicad_open": 1,
+    "new_kicad_violations": {}
+   },
+   "before_noswig": {
+    "routed": 45,
+    "kicad_open": 1,
+    "new_kicad_violations": {}
+   },
+   "after_swig": {
+    "routed": 45,
+    "kicad_open": 1,
+    "new_kicad_violations": {}
+   },
+   "after_noswig": {
+    "routed": 45,
+    "kicad_open": 1,
+    "new_kicad_violations": {}
+   }
+  },
+  {
+   "board": "flat_hierarchy",
+   "circles": 2,
+   "diameter_um_before": [
+    4800.0
+   ],
+   "diameter_um_after": [
+    4400.0
+   ],
+   "both_paths_same_sizes": true,
+   "connections": 127,
+   "before_swig": {
+    "routed": 127,
+    "kicad_open": 0,
+    "new_kicad_violations": {}
+   },
+   "before_noswig": {
+    "routed": 127,
+    "kicad_open": 0,
+    "new_kicad_violations": {}
+   },
+   "after_swig": {
+    "routed": 127,
+    "kicad_open": 0,
+    "new_kicad_violations": {}
+   },
+   "after_noswig": {
+    "routed": 127,
+    "kicad_open": 0,
+    "new_kicad_violations": {}
+   }
+  },
+  {
+   "board": "glasgow_revC",
+   "circles": 16,
+   "diameter_um_before": [
+    1150.0,
+    1260.0
+   ],
+   "diameter_um_after": [
+    750.0,
+    860.0
+   ],
+   "both_paths_same_sizes": true,
+   "connections": 879,
+   "before_swig": {
+    "routed": 813,
+    "kicad_open": 66,
+    "new_kicad_violations": {}
+   },
+   "before_noswig": {
+    "routed": 807,
+    "kicad_open": 72,
+    "new_kicad_violations": {}
+   },
+   "after_swig": {
+    "routed": 807,
+    "kicad_open": 72,
+    "new_kicad_violations": {}
+   },
+   "after_noswig": {
+    "routed": 807,
+    "kicad_open": 72,
+    "new_kicad_violations": {}
+   }
+  },
+  {
+   "board": "orangecrab_ext_pll",
+   "circles": 6,
+   "diameter_um_before": [
+    3040.0
+   ],
+   "diameter_um_after": [
+    2640.0
+   ],
+   "both_paths_same_sizes": true,
+   "connections": 740,
+   "before_swig": {
+    "routed": 553,
+    "kicad_open": 187,
+    "new_kicad_violations": {}
+   },
+   "before_noswig": {
+    "routed": 544,
+    "kicad_open": 196,
+    "new_kicad_violations": {}
+   },
+   "after_swig": {
+    "routed": 547,
+    "kicad_open": 193,
+    "new_kicad_violations": {}
+   },
+   "after_noswig": {
+    "routed": 546,
+    "kicad_open": 194,
+    "new_kicad_violations": {}
+   }
+  },
+  {
+   "board": "rp2350_fpga_eensy_prePlane",
+   "circles": 30,
+   "diameter_um_before": [
+    1150.0,
+    1490.6
+   ],
+   "diameter_um_after": [
+    750.0,
+    1090.6
+   ],
+   "both_paths_same_sizes": true,
+   "connections": 241,
+   "before_swig": {
+    "routed": 195,
+    "kicad_open": 46,
+    "new_kicad_violations": {}
+   },
+   "before_noswig": {
+    "routed": 199,
+    "kicad_open": 42,
+    "new_kicad_violations": {}
+   },
+   "after_swig": {
+    "routed": 193,
+    "kicad_open": 48,
+    "new_kicad_violations": {}
+   },
+   "after_noswig": {
+    "routed": 200,
+    "kicad_open": 41,
+    "new_kicad_violations": {}
+   }
+  },
+  {
+   "board": "splitflap_driver",
+   "circles": 2,
+   "diameter_um_before": [
+    1652.0
+   ],
+   "diameter_um_after": [
+    1252.0
+   ],
+   "both_paths_same_sizes": true,
+   "connections": 201,
+   "before_swig": {
+    "routed": 201,
+    "kicad_open": 0,
+    "new_kicad_violations": {}
+   },
+   "before_noswig": {
+    "routed": 201,
+    "kicad_open": 0,
+    "new_kicad_violations": {}
+   },
+   "after_swig": {
+    "routed": 201,
+    "kicad_open": 0,
+    "new_kicad_violations": {}
+   },
+   "after_noswig": {
+    "routed": 201,
+    "kicad_open": 0,
+    "new_kicad_violations": {}
+   }
+  },
+  {
+   "board": "tigard",
+   "circles": 12,
+   "diameter_um_before": [
+    1150.0,
+    3700.0
+   ],
+   "diameter_um_after": [
+    750.0,
+    3300.0
+   ],
+   "both_paths_same_sizes": true,
+   "connections": 311,
+   "before_swig": {
+    "routed": 311,
+    "kicad_open": 0,
+    "new_kicad_violations": {}
+   },
+   "before_noswig": {
+    "routed": 311,
+    "kicad_open": 0,
+    "new_kicad_violations": {}
+   },
+   "after_swig": {
+    "routed": 311,
+    "kicad_open": 0,
+    "new_kicad_violations": {}
+   },
+   "after_noswig": {
+    "routed": 311,
+    "kicad_open": 0,
+    "new_kicad_violations": {}
+   }
+  },
+  {
+   "board": "ulx3s",
+   "circles": 8,
+   "diameter_um_before": [
+    2200.0
+   ],
+   "diameter_um_after": [
+    1800.0
+   ],
+   "both_paths_same_sizes": true,
+   "connections": 831,
+   "before_swig": {
+    "routed": 695,
+    "kicad_open": 136,
+    "new_kicad_violations": {}
+   },
+   "before_noswig": {
+    "routed": 687,
+    "kicad_open": 144,
+    "new_kicad_violations": {
+     "solder_mask_bridge": 7
+    }
+   },
+   "after_swig": {
+    "routed": 693,
+    "kicad_open": 138,
+    "new_kicad_violations": {}
+   },
+   "after_noswig": {
+    "routed": 705,
+    "kicad_open": 126,
+    "new_kicad_violations": {
+     "solder_mask_bridge": 8
+    }
+   }
+  },
+  {
+   "board": "watchy",
+   "circles": 16,
+   "diameter_um_before": [
+    1250.0
+   ],
+   "diameter_um_after": [
+    850.0
+   ],
+   "both_paths_same_sizes": true,
+   "connections": 192,
+   "before_swig": {
+    "routed": 178,
+    "kicad_open": 14,
+    "new_kicad_violations": {}
+   },
+   "before_noswig": {
+    "routed": 178,
+    "kicad_open": 14,
+    "new_kicad_violations": {}
+   },
+   "after_swig": {
+    "routed": 178,
+    "kicad_open": 14,
+    "new_kicad_violations": {}
+   },
+   "after_noswig": {
+    "routed": 178,
+    "kicad_open": 14,
+    "new_kicad_violations": {}
+   }
+  }
+ ],
+ "routed_with_larger_circles_swig": {
+  "glasgow_revC": {
+   "0": 807,
+   "50": 807,
+   "100": 807,
+   "200": 807,
+   "300": 807,
+   "400": 813
+  },
+  "orangecrab_ext_pll": {
+   "0": 547,
+   "50": 556,
+   "100": 543,
+   "200": 552,
+   "300": 552,
+   "400": 553
+  },
+  "rp2350_fpga_eensy_prePlane": {
+   "0": 193,
+   "50": 193,
+   "100": 192,
+   "200": 196,
+   "300": 195,
+   "400": 195
+  },
+  "ulx3s": {
+   "0": 693,
+   "50": 693,
+   "100": 693,
+   "200": 693,
+   "300": 693,
+   "400": 695
+  }
+ }
+}

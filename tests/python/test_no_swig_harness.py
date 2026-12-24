@@ -975,10 +975,11 @@ class KeepoutsAndDefaults(unittest.TestCase):
     def test_keepouts_of_front_and_back_footprints(self):
         got = dsn_geometry(ns.export_dsn_text(keepout_board(), "k.dsn"))
         # A round pad with no copper ring, or on no copper layer, is no pin. It is a circle of the
-        # hole and 0.25 mm on each side, on all copper layers. The shape offset does not move it.
+        # hole and 0.05 mm on each side, on all copper layers: the net class gives the other 0.2 mm
+        # of the hole clearance (plan item 384). The shape offset does not move it. The paste pad has
+        # no hole, so it has no circle.
         circles = {(x, y, d) for x, y, d in (
-            (15, -15, 1150), (21, -15, 1200), (15, -11, 1300), (18, -10, 500),
-            (40, -30, 1150), (40, -24, 1200), (36, -30, 1300), (35, -27, 500))}
+            (15, -15, 750), (21, -15, 800), (15, -11, 900), (40, -30, 750), (40, -24, 800), (36, -30, 900))}
         found = [k for k in got["keepouts"] if k[0] == "keepout" and k[2][3] > -39000]
         self.assertEqual(len(found), 4 * len(circles))
         self.assertEqual({(layer, round((b[0] + b[2]) / 2000, 3), round((b[1] + b[3]) / 2000, 3), round(b[2] - b[0], 3))
@@ -1000,8 +1001,7 @@ class KeepoutsAndDefaults(unittest.TestCase):
     def test_the_project_sets_the_hole_clearance(self):
         with tempfile.TemporaryDirectory() as tmp:
             path = os.path.join(tmp, "k.kicad_pcb")
-            # The paste pad has no drill. With no clearance its circle has no size, and is not written.
-            for clearance, diameters in ((0.0, {650, 700, 800}), (0.4, {1450, 1500, 1600, 800})):
+            for clearance, diameters in ((0.0, {650, 700, 800}), (0.1, {650, 700, 800}), (0.4, {1050, 1100, 1200})):
                 with open(os.path.join(tmp, "k.kicad_pro"), "w", encoding="utf-8") as f:
                     json.dump({"board": {"design_settings": {"rules": {"min_hole_clearance": clearance}}}}, f)
                 got = dsn_geometry(ns.export_dsn_text(keepout_board(), "k.dsn", board_path=path))
@@ -1184,14 +1184,14 @@ class LiveSwigParity(unittest.TestCase):
             board = os.path.join(tmp, "k.kicad_pcb")
             with open(board, "w", encoding="utf-8") as f:
                 f.write(keepout_board())
-            self.check_board(board, 8 * 4 + 3, 16)
+            self.check_board(board, 6 * 4 + 3, 16)
             # The project gives the hole clearance, and class HV gives only its own clearance.
             default = {"name": "Default", "track_width": 0.35, "clearance": 0.21, "via_diameter": 0.7, "via_drill": 0.35}
             with open(os.path.join(tmp, "k.kicad_pro"), "w", encoding="utf-8") as f:
                 json.dump({"board": {"design_settings": {"rules": {"min_hole_clearance": 0.4}}},
                            "net_settings": {"classes": [{"name": "HV", "clearance": 1.0, "priority": 0}, default],
                                             "netclass_patterns": [{"netclass": "HV", "pattern": "A"}]}}, f)
-            self.check_board(board, 8 * 4 + 3, 16)
+            self.check_board(board, 6 * 4 + 3, 16)
 
     def test_graphic_outlines(self):
         script = ("import json, sys, pcbnew\n"

@@ -550,6 +550,19 @@ def _project_hole_clearance_um(board_path):
     return float(args[args.index("--hole-clearance-um") + 1]) if "--hole-clearance-um" in args else 0.0
 
 
+def fit_hole_keepouts(dsn_text, hole_clearance_nm, class_clearance_nm):
+    """Give the circles that ExportSpecctraDSN writes around holes without a copper ring the size of
+    `kicad_noswig.hole_keepout_nm`. Such a circle is the only image keepout without a name that is
+    a circle. Its diameter is the drill and the hole clearance on each side."""
+    def fit(m):
+        drill_nm = round(float(m[2]) * 1000) - 2 * hole_clearance_nm
+        size = _noswig().hole_keepout_nm(drill_nm, hole_clearance_nm, class_clearance_nm)
+        return m[1] + "%.12g" % (size / 1000) + m[3] if size > 0 else ""
+
+    return re.sub(r'(?m)^([ \t]*\(keepout "" \(circle (?:"[^"\n]*"|[^\s()"]+) )([0-9.eE+-]+)((?: [0-9.eE+-]+){0,2}\)\)\n)',
+                  fit, dsn_text)
+
+
 def export_dsn(pcbnew, board, dsn, hole_clearance_um=0.0):
     """Export a DSN with partial rule areas (tracks only, or vias only) written as
     wire_keepout/via_keepout and graphic keepouts written with real polygon outlines and
@@ -561,9 +574,11 @@ def export_dsn(pcbnew, board, dsn, hole_clearance_um=0.0):
     if not pcbnew.ExportSpecctraDSN(board, dsn):
         raise SystemExit("ExportSpecctraDSN failed")
     extra = partial + graphics
-    if extra or pad_floors:
-        with open(dsn, encoding="utf-8") as f:
-            text = f.read()
+    ds = board.GetDesignSettings()
+    with open(dsn, encoding="utf-8") as f:
+        raw = f.read()
+    text = fit_hole_keepouts(raw, ds.m_HoleClearance, ds.GetSmallestClearanceValue())
+    if extra or pad_floors or text != raw:
         if pad_floors:
             # Match a section line, never a substring of the design's filename.
             text, count = re.subn(r"(?m)^([ \t]*\(parser[ \t]*)$", lambda m: m[1] + "\n" + "\n".join(pad_floors),
@@ -1273,6 +1288,13 @@ def _via_mask_reach(pcbnew, ds, cu_layer, expansion, reach):
                + expansion + ds.m_SolderMaskExpansion)
 
 
+def _is_bare_hole(pcbnew, pad):
+    if pad.GetAttribute() != pcbnew.PAD_ATTRIB_NPTH:
+        return False
+    size, drill = pad.GetSize(pcbnew.F_Cu), pad.GetDrillSize()
+    return size.x <= drill.x and size.y <= drill.y
+
+
 def _pad_mask_keepouts(pcbnew, board, mask_to_cu):
     """Mask openings of pads that expose more than the copper clearance keeps free.
 
@@ -1287,12 +1309,29 @@ def _pad_mask_keepouts(pcbnew, board, mask_to_cu):
         for pad in fp.Pads():
             on = pad.GetLayerSet().Seq()
             floor = max(_copper_floor(ds), pad.GetLocalClearance() or 0)
+            if _is_bare_hole(pcbnew, pad):
+                # A bare hole shows no copper, so a track can be in its opening. But KiCad reports a bridge
+                # when the opening of a via that is not tented touches it, also if the pad has no mask layer.
+                for mask_layer, cu_layer in mask_to_cu.items():
+                    via_reach = pad.GetSolderMaskExpansion(cu_layer) + ds.m_SolderMaskExpansion
+                    if (pad.GetShape(cu_layer) == pcbnew.PAD_SHAPE_CIRCLE and via_reach > ds.m_HoleClearance
+                            and not (ds.m_TentViasFront if cu_layer == pcbnew.F_Cu else ds.m_TentViasBack)):
+                        entries.append({
+                            "layer": cu_layer,
+                            "layer_name": board.GetLayerName(cu_layer),
+                            "source_layer_name": board.GetLayerName(mask_layer),
+                            "ref": fp.GetReference(),
+                            "kind": "mask",
+                            "polygons": _item_polygons_nm(pcbnew, pad, cu_layer),
+                            "clearance_um": 0.0,
+                            "via_clearance_um": via_reach / 1000.0,
+                            "allowed_net": None,
+                            "claimable": False,
+                        })
+                continue
             for mask_layer, cu_layer in mask_to_cu.items():
                 if mask_layer not in on or not pad.CanFlashLayer(cu_layer):
                     continue
-                size, drill = pad.GetSize(cu_layer), pad.GetDrillSize()
-                if pad.GetAttribute() == pcbnew.PAD_ATTRIB_NPTH and size.x <= drill.x and size.y <= drill.y:
-                    continue  # a bare hole shows no copper
                 expansion = pad.GetSolderMaskExpansion(cu_layer)
                 reach = max(0, ds.m_SolderMaskToCopperClearance + expansion)
                 via_reach = _via_mask_reach(pcbnew, ds, cu_layer, expansion, reach)
@@ -1324,8 +1363,11 @@ def graphic_keepouts(pcbnew, board):
       clearance and exempt the sole owning net. An isolated aperture also reserves its bounding
       box at copper clearance. Footprints that allow solder-mask bridges skip this handling.
     - The mask opening of a pad is added when it is larger than the pad's copper clearance.
+    - No mask opening is added when the project tells KiCad to ignore solder mask bridges.
     - Non-copper, non-mask layers (silkscreen, fab, courtyard, paste, user) are ignored."""
     mask_to_cu = {pcbnew.F_Mask: pcbnew.F_Cu, pcbnew.B_Mask: pcbnew.B_Cu}
+    if _noswig().mask_bridges_ignored(_noswig()._read_project_json(board.GetFileName())):
+        mask_to_cu = {}
     entries = []
     graphics = list(_graphic_items(pcbnew, board))
     copper = {}
