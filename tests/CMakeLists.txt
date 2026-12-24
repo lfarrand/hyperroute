@@ -39,6 +39,7 @@ add_executable(kr_tests
   test_length_match.cpp
   test_antipad_sliver_audit.cpp
   test_commutation_loop.cpp
+  test_converter_input_cap.cpp
   test_board_audit.cpp
   test_semantic_silkscreen.cpp
   test_fab_board_limits.cpp

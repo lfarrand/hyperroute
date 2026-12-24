@@ -6,17 +6,20 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 382.
 
-- Done: 212.
+- Done: 213.
 
-- Not done: 170.
+- Not done: 169.
 
 - In progress: 20.
 
-- Open: 150.
+- Open: 149.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**23 December 2026.** Item 380 is done. The audit of a board file gives a warning when a step-down converter has no ceramic capacitor near its input pin. It puts an external diode in the loop and shows the loop on the board in the HTML report.
+On the ESP32-PoE-ISO Rev. N1, it names U5, C27 and D5 and gives 10.8 mm. The 29 boards have no finding. Only one of these boards has a step-down stage with pin functions, thus the result does not show that the check has no wrong findings. No route or exit code changed.
 
 **23 December 2026.** Item 133 is `done 2026-12-23`. Three external suites have a [complete run](bench/sweeps/2026-12-23_item133-external-suites/README.md) at pinned commits.
 HyperRoute passes 3 of 8 Koppar boards, 14 of 235 `pcb-corpus` boards and 105 of 119 PCBWorld D3 boards under the rule of each suite. Under our rule the counts are 3, 23 and 109.
@@ -1582,10 +1585,9 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 378 -->
     - **378** Show the finished board as a photo-like 3D scene in the local browser viewer.
 
-38. **Wave 38.** Phase AX, faults that a design review finds.
+38. **Wave 38.** Phase AX, faults that a design review finds. No open items.
     <!-- 379 -->
     <!-- 380 -->
-    - **380** Report a switching converter whose input capacitor is far or has the wrong type.
     <!-- 381 -->
 
 39. **Wave 39.** Phase AX, items that need the first group.
