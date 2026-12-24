@@ -82,7 +82,8 @@ bool library_variable(std::string_view name) {
 // A drive letter is only valid in an absolute path.
 bool local_path(std::string_view path) {
     if (path.empty() || static_cast<unsigned char>(path.front()) <= ' ' || path.starts_with("//") ||
-        path.find_first_of("$%\r\n\t") != std::string_view::npos || path.find('\0') != std::string_view::npos)
+        path.starts_with("/??") || path.find_first_of("$%\r\n\t") != std::string_view::npos ||
+        path.find('\0') != std::string_view::npos)
         return false;
     const bool drive = path.size() >= 3 && path.substr(1, 2) == ":/" &&
                        ((path[0] >= 'a' && path[0] <= 'z') || (path[0] >= 'A' && path[0] <= 'Z'));
@@ -149,7 +150,8 @@ std::string read_limited(const fs::path& path, std::size_t limit) {
 
 struct Scratch {
     fs::path dir;
-    Scratch() {
+    std::ostream& log;
+    explicit Scratch(std::ostream& diagnostics) : log(diagnostics) {
         std::random_device random;
         dir = fs::temp_directory_path() / ("hyperroute-scene-" + std::to_string(random()) + "-" + std::to_string(random()));
 #ifdef _WIN32
@@ -159,10 +161,7 @@ struct Scratch {
 #endif
             throw std::runtime_error("Cannot create the temporary folder.");
     }
-    ~Scratch() {
-        std::error_code ec;
-        fs::remove_all(dir, ec);
-    }
+    ~Scratch() { remove_scene_folder(dir, log); }
 };
 
 // Resolve a bare executable ourselves. CreateProcess searches the current
@@ -383,9 +382,33 @@ std::string report_missing(const std::set<std::string>& missing) {
 
 }  // namespace
 
-SceneSource prepare_scene(const std::string& board, const fs::path& project) {
-    if (board.size() > max_board) throw std::runtime_error("Board exceeds the size limit.");
-    const auto root = parse_kicad_sexpr(board);
+void remove_scene_folder(const fs::path& dir, std::ostream& log) {
+    std::error_code ec;
+#ifdef _WIN32
+    // A scanner can keep a file open briefly after KiCad exits.
+    const auto deadline = std::chrono::steady_clock::now() + 2s;
+    do {
+        fs::remove_all(dir, ec);
+        if (!ec) return;
+        std::this_thread::sleep_for(50ms);
+    } while (std::chrono::steady_clock::now() < deadline);
+#else
+    fs::remove_all(dir, ec);
+    if (!ec) return;
+#endif
+    log << "Cannot remove the temporary scene folder " << single_line(portable_path(dir))
+        << " (error " << ec.value() << ").\n";
+}
+
+SceneSource prepare_scene(const std::string& input, const fs::path& project) {
+    if (input.size() > max_board) throw std::runtime_error("Board exceeds the size limit.");
+    // Keep byte offsets stable when we remove comments. Avoid another copy
+    // for boards that have no comment characters.
+    std::string copy;
+    const bool hashes = input.find('#') != std::string::npos;
+    if (hashes) copy = input;
+    const auto root = hashes ? parse_kicad_export_copy(copy) : parse_kicad_sexpr(input);
+    const auto& board = hashes ? copy : input;
     if (root.head() != "kicad_pcb") throw std::runtime_error("Expected a KiCad board.");
     SceneSource result;
     const auto* setup = root.find("setup");
@@ -517,7 +540,7 @@ void hold_viewer(LiveViewServer& server, const std::string& board, const fs::pat
     try {
         if (!board.empty()) {
             source = prepare_scene(board, project);
-            Scratch scratch;
+            Scratch scratch(log);
             std::ofstream out(scratch.dir / "board.kicad_pcb", std::ios::binary);
             out << source.board;
             out.close();

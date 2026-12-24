@@ -18,6 +18,9 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: end counts -->
 
+**24 December 2026.** Lee confirmed that the shadow flicker in item 378 is gone.
+The viewer now checks model paths after an inline `#`. It also retries temporary folder removal on Windows.
+
 **23 December 2026.** Item 381 is `done 2026-12-23`. The audit now reads a KiCad 7 board that has the word `unlocked` in the position of a text. No route changed.
 
 **23 December 2026.** Item 378 is in progress. The local viewer shows the KiCad assembly and can save a PNG.

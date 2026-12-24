@@ -23,6 +23,7 @@ struct SceneSource {
     std::map<std::string, std::string> hidden;
 };
 
+void remove_scene_folder(const std::filesystem::path& dir, std::ostream& log);
 SceneSource prepare_scene(const std::string& board, const std::filesystem::path& project);
 std::string filter_scene(std::string glb, const SceneSource& source, int exit_code, std::ostream& log);
 

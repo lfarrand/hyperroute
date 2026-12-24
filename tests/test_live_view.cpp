@@ -1862,7 +1862,7 @@ TEST_CASE("live_view: report a missing exporter and keep the regular views", "[l
 TEST_CASE("live_view: cancel and clean the KiCad export. Keep a usable partial scene", "[live_view][scene]") {
     TempDir tmp;
     const auto original = tmp.file("test.glb", triangle_glb());
-    for (const auto& mode : {"partial", "failure", "cancel", "oversize"}) {
+    for (const auto& mode : {"partial", "failure", "cancel", "oversize", "log"}) {
         CAPTURE(mode);
         LiveViewServer server;
         server.prepare_scene();
@@ -1874,6 +1874,7 @@ TEST_CASE("live_view: cancel and clean the KiCad export. Keep a usable partial s
             "case " + mode + " in\n"
             "partial) cp '" + original + "' \"$2\";;\n"
             "cancel) exec sleep 15;;\n"
+            "log) dd if=/dev/zero bs=1048576 count=5 && exec sleep 2;;\n"
             "oversize) dd if=/dev/zero of=\"$2\" bs=1 count=1 seek=268435456 && exec sleep 2;;\n"
             "esac\necho 'No model for filename /private/file' >&2\nexit 2\n");
         fs::permissions(script, fs::perms::owner_exec, fs::perm_options::add);
@@ -1892,10 +1893,8 @@ TEST_CASE("live_view: cancel and clean the KiCad export. Keep a usable partial s
         const auto response = server.handle_http_request(request);
         CHECK(response.find("/private/") == std::string::npos);
         CHECK(response == server.handle_http_request(request));
-        if (cancel) {
-            CHECK_THAT(log.str(), ContainsSubstring("export stopped"));
-        } else if (std::string_view(mode) == "oversize") {
-            // KiCad is still running when the file exceeds the limit.
+        if (cancel || std::string_view(mode) == "oversize" || std::string_view(mode) == "log") {
+            // KiCad is still running when the scene or log exceeds the limit.
             CHECK_THAT(log.str(), ContainsSubstring("export stopped"));
         } else {
             CHECK_THAT(response, ContainsSubstring("KiCad could not find a model."));
@@ -1966,7 +1965,9 @@ TEST_CASE("live_view: use only an absolute PATH directory to start KiCad", "[liv
     const auto path = L";.;relative;" + bin.native() + L"\\";
 #else
     const auto program = "kicad-cli";
-    const auto path = ":.:relative:" + bin.native() + "/";
+    fs::create_directory(tmp.path / "no-execute");
+    std::ofstream(tmp.path / "no-execute" / program) << "Not executable";
+    const auto path = ":.:relative:" + (tmp.path / "no-execute").native() + ":" + bin.native() + "/";
 #endif
     fs::copy_file(KR_SCENE_CLI, bin / program);
     fs::copy_file(KR_SCENE_DECOY, tmp.path / program);
@@ -2029,7 +2030,8 @@ TEST_CASE("live_view: remove network models from the actual board copy", "[live_
     TestVariable remote("HR_SCENE_REMOTE", fs::path("//remote/share").native());
     for (const auto* path : {R"(\\remote\share\x.step)", "//remote/share/x.step", R"(\/remote\share\x.step)",
                             R"(/\remote\share\x.step)", R"(\\?\UNC\remote\share\x.step)", "file://remote/share/x.step",
-                            "FILE:////remote/share/x.step", "https://remote/x.step", "smb://remote/share/x.step",
+                            "/?" "?/UNC/remote/share/x.step", " //remote/share/x.step", "FILE:////remote/share/x.step",
+                            "https://remote/x.step", "smb://remote/share/x.step",
                             "${HR_SCENE_REMOTE}/x.step", "$(HR_SCENE_REMOTE)/x.step", "%HR_SCENE_REMOTE%/x.step",
                             ":HR_SCENE_REMOTE:x.step", " \t//remote/share/x.step", "${KIPRJMOD}///remote/a.step"}) {
         CAPTURE(path);
@@ -2167,4 +2169,55 @@ TEST_CASE("live_view: renew the scene deadline only while data moves", "[live_vi
             CHECK(result.find_first_not_of('S', header + 4) == std::string::npos);
         }
     }
+}
+
+#ifdef _WIN32
+TEST_CASE("live_view: remove the scene folder after Windows releases a file", "[live_view][scene]") {
+    TempDir tmp;
+    const auto file = CreateFileW((tmp.path / "board.glb").c_str(), GENERIC_WRITE, FILE_SHARE_READ,
+                                  nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    REQUIRE(file != INVALID_HANDLE_VALUE);
+    std::jthread release([file] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        CloseHandle(file);
+    });
+    std::ostringstream log;
+    detail::remove_scene_folder(tmp.path, log);
+    release.join();
+    CHECK_FALSE(fs::exists(tmp.path));
+    CHECK(log.str().empty());
+}
+
+TEST_CASE("live_view: report a scene folder that Windows cannot remove", "[live_view][scene]") {
+    TempDir tmp;
+    const auto file = CreateFileW((tmp.path / "board.kicad_pcb").c_str(), GENERIC_WRITE, FILE_SHARE_READ,
+                                  nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    REQUIRE(file != INVALID_HANDLE_VALUE);
+    std::ostringstream log;
+    detail::remove_scene_folder(tmp.path, log);
+    CloseHandle(file);
+    CHECK(fs::is_directory(tmp.path));
+    CHECK_THAT(log.str(), ContainsSubstring("Cannot remove the temporary scene folder"));
+    CHECK_THAT(log.str(), ContainsSubstring(tmp.path.filename().string()));
+}
+#endif
+
+TEST_CASE("live_view: read model paths after a hash as KiCad does", "[live_view][scene]") {
+    const std::string start = R"((kicad_pcb (footprint "A" (property "Reference" "U1") )";
+    for (const auto* records : {
+             "(descr # ) (model \"//remote/share/x.step\") (descr\n\"x\")",
+             "(descr a#b) (tags #c) (model \"//remote/share/x.step\") (descr\n\"x\")",
+             "(tags # )\r(model \"//remote/share/x.step\") (descr\n\"x\")",
+             " (tags # ) (model \"//remote/share/x.step\") (descr\n\"x\")"}) {
+        CAPTURE(records);
+        const auto scene = detail::prepare_scene(start + records + "))", "project");
+        CHECK(scene.board.find("remote") == std::string::npos);
+        CHECK(scene.without_model.contains("U1"));
+    }
+    const auto scene = detail::prepare_scene(start + "\n# (model \"ignored.step\")\n"
+        "(descr \"A # tag\") (model \"part#1.step\")))", "project");
+    CHECK_THAT(scene.board, ContainsSubstring(R"((descr "A # tag"))"));
+    CHECK_THAT(scene.board, ContainsSubstring("project/part#1.step"));
+    CHECK(scene.board.find("ignored.step") == std::string::npos);
+    CHECK(scene.without_model.empty());
 }

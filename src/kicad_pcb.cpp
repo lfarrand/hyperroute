@@ -215,7 +215,8 @@ public:
         }
     }
 
-    KiCadSExpr read_one() {
+    KiCadSExpr read_one(char* export_copy = nullptr) {
+        export_copy_ = export_copy;
         reject_nul();
         skip_ws_and_comments();
         if (pos_ >= text_.size()) throw ParseError("empty KiCad S-expression input", line_);
@@ -240,6 +241,7 @@ public:
 
 private:
     std::string_view text_;
+    char* export_copy_ = nullptr;
     std::size_t pos_ = 0;
     int line_ = 1;
     int depth_ = 0;
@@ -252,7 +254,12 @@ private:
                 if (c == '\n') ++line_;
                 ++pos_;
             } else if (c == '#') {
+                // In KiCad 10 only column one starts a comment. A bare CR
+                // is whitespace, so it does not start a new line.
+                if (export_copy_ && pos_ && text_[pos_ - 1] != '\n') break;
+                const auto start = pos_;
                 while (pos_ < text_.size() && text_[pos_] != '\n') ++pos_;
+                if (export_copy_) std::fill(export_copy_ + start, export_copy_ + pos_, ' ');
             } else {
                 break;
             }
@@ -1411,6 +1418,10 @@ double KiCadSExpr::number_at(std::size_t i) const {
 }
 
 KiCadSExpr parse_kicad_sexpr(std::string_view text) { return KiCadSExprReader(text).read_one(); }
+
+KiCadSExpr parse_kicad_export_copy(std::string& copy) {
+    return KiCadSExprReader(copy).read_one(copy.data());
+}
 
 std::vector<KiCadSExpr> parse_kicad_sexpr_list(std::string_view text) {
     return KiCadSExprReader(text).read_many();

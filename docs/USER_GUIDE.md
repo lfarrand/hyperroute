@@ -295,7 +295,9 @@ With only a DSN, the regular views stay available. Without `--live-hold`, the se
 Use trusted boards and model files. Add the absolute path of the KiCad program folder to `PATH`.
 The viewer gives KiCad a private copy of the board. It keeps embedded models and maps old library names to KiCad 10 STEP files.
 It removes network model paths, URLs and unknown variables from the copy. If you open a project on a share, use relative model paths below the project folder.
-The viewer removes the temporary files after export. The server keeps the scene in memory for reloads. Restart it to see changes.
+The viewer removes the temporary files after export. On Windows, it tries again for up to two seconds if a file is in use.
+If the folder stays, the terminal shows the path and the error code. Close the program that holds the file before you remove the folder.
+The server keeps the scene in memory for reloads. Restart it to see changes.
 
 The size limits are 128 MiB for the board, 256 MiB for the GLB file and 48 MiB for its JSON data.
 The viewer stops an export after five minutes or if the log exceeds 4 MiB.

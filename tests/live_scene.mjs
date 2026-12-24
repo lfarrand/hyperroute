@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 // Start tests/python/test_live_scene.py --serve with KR_ROUTER set.
 // Run node tests/live_scene.mjs <printed URL> <Chrome executable> with Node 22+.
-import {keepFrames,motionFrames,checkShadows} from './live_scene_motion.mjs';
+import {keepFrames,motionFrames,checkShadows,checkCameraInputs} from './live_scene_motion.mjs';
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {existsSync, mkdtempSync, readFileSync, rmSync} from 'node:fs';
@@ -126,6 +126,8 @@ async function test() {
   await ready();
   assert.deepEqual(await capture(),image);
   checkShadows(await motionFrames(send,evaluate));
+  await checkCameraInputs(send,evaluate);
+  await ready();
   await send('Page.addScriptToEvaluateOnNewDocument',{source:`
     window.noWebGLTest=true;
     const context=HTMLCanvasElement.prototype.getContext;

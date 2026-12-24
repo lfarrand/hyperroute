@@ -39,7 +39,7 @@ async function sampleMotion() {
                                                clientX:x,clientY:180,bubbles:true}));
   }
   // Start at a low angle. A real mouse press has captured the pointer.
-  for (const gap of [0,1,2,3,0,1,2,3]) {
+  for (const gap of [0,1,2,3,40,0,1,2,3]) {
     x++;
     pointer('pointermove');
     await frame();
@@ -63,8 +63,60 @@ export async function motionFrames(send,evaluate) {
     e=>{window.dragId=e.pointerId},{once:true})`);
   await send('Input.dispatchMouseEvent',{type:'mousePressed',x:300,y:255,button:'left',buttons:1,clickCount:1});
   const frames=await evaluate('('+sampleMotion.toString()+')()');
-  await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:308,y:180,button:'left',buttons:0,clickCount:1});
+  await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:309,y:180,button:'left',buttons:0,clickCount:1});
   return frames;
+}
+
+// The first four exposure samples look just like the preview. Check the
+// exposure counter too, with a controlled clock independent of GPU speed.
+async function checkInputGaps() {
+  const panel=document.querySelector('#scene-viewer');
+  const canvas=panel.querySelector('canvas'), status=panel.querySelector('output');
+  const frame=()=>new Promise(requestAnimationFrame);
+  const clock=performance.now;
+  let now=performance.now()-400;
+  performance.now=()=>now;
+  try {
+    for (const event of [
+      new WheelEvent('wheel',{deltaY:2,bubbles:true,cancelable:true}),
+      new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true,cancelable:true})
+    ]) {
+      canvas.dispatchEvent(event);
+      if (!event.defaultPrevented) throw Error('No handler for '+event.type);
+      await frame();
+      now+=100;
+      for (let i=0;i<6;++i) {
+        await frame();
+        if (status.value!=='0/96') throw Error(event.type+' advanced during motion');
+      }
+      now+=100;
+      await frame();
+      if (status.value!=='1/96') throw Error(event.type+' did not resume the exposure');
+    }
+  } finally {
+    performance.now=clock;
+  }
+}
+
+export async function checkCameraInputs(send,evaluate) {
+  await evaluate('('+checkInputGaps.toString()+')()');
+  await send('Input.dispatchMouseEvent',{type:'mousePressed',x:300,y:180,button:'left',buttons:1,clickCount:1});
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:320,y:180,button:'left',buttons:1});
+  await evaluate(`(async()=>{
+    const canvas=document.querySelector('#scene-viewer canvas');
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    canvas.releasePointerCapture(window.dragId);
+  })()`);
+  // The next event delivers lostpointercapture while the button is still down.
+  await send('Input.dispatchMouseEvent',{type:'mouseMoved',x:321,y:180,button:'left',buttons:1});
+  const resumed=await evaluate(`(async()=>{
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    return document.querySelector('#scene-viewer output').value!=='0/96';
+  })()`);
+  await send('Input.dispatchMouseEvent',{type:'mouseReleased',x:321,y:180,button:'left',buttons:0,clickCount:1});
+  assert.ok(resumed,'The exposure must resume on loss of pointer capture.');
 }
 
 export function checkShadows(frames) {
