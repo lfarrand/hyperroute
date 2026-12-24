@@ -50,6 +50,7 @@ Lee closed item 326 on the zone cutouts and set a new bar for item 207 (decision
 Items 371 and 375 go in wave 31, item 372 in wave 16, item 376 in wave 32, and items 373, 374 and 377 in wave 33.
 Phase AW has one item: 378 (a photo-like 3D scene in the local browser viewer). It goes in wave 37.
 Phase AX has four items from a review of two public design reviews: 379 (open input pins), 380 (input capacitor of a converter), 381 (KiCad 7 text) and 382 (order and pictures of findings). They go in waves 38 and 39.
+Phase AY has three items: 383 (rules that the audit cannot read), 384 (board readers and DSN export) and 385 (router and KiCad check). They go in wave 40.
 
 **23 December 2026, Phase AU, on top of Phase AT.**
 Work on Lee's first private board (item 5) adds items 353 to 370 in waves 35 and 36.
@@ -2046,6 +2047,9 @@ item's work can be done on a cloud machine.
 | 380 | Report a switching converter whose input capacitor is far or has the wrong type | CI | commutation_loop, region_infer, decoupling_review, audit_report, tests | 196 | done 2026-12-23 |
 | 381 | Read a KiCad 7 board that has unlocked text | CI | kicad_pcb, Python board readers, tests |  | done 2026-12-23 |
 | 382 | Show the findings that can stop the circuit first, with one picture for each | CI | audit_report, finding_witness, tools/review_record.py, tests | 379, 380 | open |
+| 383 | Name a custom rule that the audit cannot read, and do not count it as a violation | CI | audit_report, kicad_rule_support, tests | 351 | open |
+| 384 | Correct five faults in the board readers and the DSN export | CI, VM | outline_shapes, dsn_reader, tools/kicad_noswig.py, tools/kicad_roundtrip.py, tests | 133 | open |
+| 385 | Correct four faults between the router and the KiCad check | CI, VM | router, dsn_reader, rule_coverage, tests | 133, 374 | open |
 
 
 ### Order of work
@@ -2105,6 +2109,7 @@ than a wave has items, take them in the order the wave lists them.
 | 37 | Phase AW, the local browser viewer | 378 | |
 | 38 | Phase AX, faults that a design review finds | 379, 380, 381 | |
 | 39 | Phase AX, items that need the first group | 382 | |
+| 40 | Phase AY, follow-ups of the audit and of the external benchmark runs | 383, 384, 385 | |
 | beside | item 7, in a session of its own | 7 | The plugin is merged and checked against a PCB editor with no screen. The check in KiCad's window on the PC remains (move a part and "Re-route selected parts": under 10 s, one undo). The steps are in the item's section. |
 
 
@@ -2564,6 +2569,14 @@ than a wave has items, take them in the order the wave lists them.
 39. **Wave 39.** Phase AX, items that need the first group.
     <!-- 382 -->
     - **382** Show the findings that can stop the circuit first, with one picture for each (follows 379, 380).
+
+40. **Wave 40.** Phase AY, follow-ups of the audit and of the external benchmark runs.
+    <!-- 383 -->
+    - **383** Name a custom rule that the audit cannot read, and do not count it as a violation (follows 351).
+    <!-- 384 -->
+    - **384** Correct five faults in the board readers and the DSN export (follows 133).
+    <!-- 385 -->
+    - **385** Correct four faults between the router and the KiCad check (follows 133, 374).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
@@ -3034,6 +3047,12 @@ flowchart LR
     %% 381
     %% 382
     i382["382 Show the findings that can stop the circuit first, with one picture for each"]
+    %% 383
+    i383["383 Name a custom rule that the audit cannot read, and do not count it as a violation"]
+    %% 384
+    i384["384 Correct five faults in the board readers and the DSN export"]
+    %% 385
+    i385["385 Correct four faults between the router and the KiCad check"]
     %% 7
     i7["7 Plugin on the IPC API, with incremental modes (in progress)"]
   end
@@ -3275,6 +3294,12 @@ flowchart LR
   %% 379 follows 277
   %% 382 follows 379
   %% 382 follows 380
+  %% 383 follows 351
+  i351 --> i383
+  %% 384 follows 133
+  %% 385 follows 133
+  %% 385 follows 374
+  i374 --> i385
 ```
 
 <!-- plan_graph: end graph -->
@@ -17106,6 +17131,11 @@ The reader accepts what KiCad refuses, or gives no message:
 15. A condition with `A.Footprint` has an effect. KiCad 10 does not have this property.
 16. A layer name that the board gives to a copper layer, such as `GND` for `In1.Cu`, has no effect in a `layer` clause. KiCad applies such a rule. A board name also replaces the name that KiCad shows. Examine the same names in a condition with `A.Layer` (item 351).
 
+The review of item 353 found two more differences, also on `main` before that item:
+
+17. A custom clearance rule does not apply to a track, a via or a copper graphic without a net, and there is no message. KiCad applies it.
+18. An NPTH pad with a copper ring that has `*In.Cu` or no layer list, and a `custom` SMD pad with `*In.Cu`, are not obstacles on the inner layers. A route can thus make a short circuit there.
+
 **Do.**
 - First, repeat each difference with a small board and KiCad 10.0.9. Keep each one as a test. If a difference does not occur, record that and make no change for it.
 - Correct group 1 first, then group 2, then group 3. Make one commit for each correction, so that each one can be examined alone.
@@ -17116,7 +17146,7 @@ The reader accepts what KiCad refuses, or gives no message:
 **Tests.** For each point, one board that obeys the rule and one that does not. Compare the findings with `kicad-cli pcb drc`. Boards with 2 and 4 copper layers, and with through, blind, buried and micro vias.
 A rule file that has only correct rules of the present types gives the same result as before.
 
-**Done when.** Each of the 16 points has a correction, a stop with a clear message, or a record that it does not occur. The table of item 351 agrees with the behavior of each stage.
+**Done when.** Each of the 18 points has a correction, a stop with a clear message, or a record that it does not occur. The table of item 351 agrees with the behavior of each stage.
 Boards without a `.kicad_dru` file are byte-identical to `main`. The record lists each benchmark board with a rule file whose route or verdict changes, and the reason.
 
 ### 375. Read a net that has only a name in the board fact tool
@@ -17281,7 +17311,7 @@ Count the findings on the 29 boards, and read each one. A person must agree that
 
 **Completed (2026-12-23).** The loop audit now looks for a ceramic capacitor near the input pin of each step-down converter.
 - A rectifier diode with its cathode on the switching net and its anode on the return net is in the loop. The pin function, and not the net name, selects the supply net.
-- A finding or a pass needs evidence of a step-down stage, of the type of the diode and of the input pin. Without it, the loop stays as in item 196, and the result is `not known` with the reason. A TVS or Zener diode is not in the loop. An inverting stage and a step-up stage with a filter in the input have the result `not checked`. A SEPIC or Ćuk stage has the result `not known` or `not checked`. Each stage of a converter with two inputs has its own result.
+- A finding or a pass needs evidence of a step-down stage, of the type of the diode and of the input pin. Without it, the loop stays as in item 196, and the result is `not known` with the reason. A TVS or Zener diode is not in the loop. An inverting stage and a step-up stage with a filter in the input have the result `not checked`. A SEPIC or Ćuk stage has the result `not known` or `not checked`. There is one known exception: a Ćuk stage with a coupled inductor (two windings in one part) can get a pass or a warning when its input pin is not on the net of the inductor. The check then reads the coupling capacitor as a capacitor across the inductor. Each stage of a converter with two inputs has its own result.
 - The kind of a capacitor is ceramic, electrolytic or not known. A chip footprint or a value alone is not evidence.
 - The codes are `converter-review.input-capacitor-too-far` and `converter-review.no-ceramic-input-capacitor`. The default limit is 5 mm along the copper. `--converter-input-cap-mm N` or `input_cap_max_mm` in a declared loop changes it. No datasheet that we read gives a distance in mm, thus the message says that the limit is a default.
 - On the original file `ESP32-PoE-ISO_Rev_N1.kicad_pcb` (Olimex, `c19307ec`), the finding names U5, C27 (electrolytic) and D5, with a path of 10.8 mm and a loop of 66.3 mm. The second converter, U7, passes with C6 at 1.9 mm. The corrected copy, without the word `unlocked`, gives the same values.
@@ -17342,6 +17372,81 @@ HyperRoute has the position of each finding (item 170) and a review record (item
 **Tests.** Each finding code has a group, and a new code without a group fails a test. Two runs give the same bytes. The mark is on the correct pad for a rotated part on each side of the board. A finding without a position gives a page that says so.
 
 **Done when.** The open input of the Bus Pirate 5 REV10 is in the first group and in the first ten findings of the report. Its page shows U506 and pin 3. Lee reads the pages of five findings and accepts them. The JSON fields that exist now do not change.
+
+### Phase AY (2026-12-24). Follow-ups of the audit and of the external benchmark runs (items 383 to 385)
+
+Item 383 comes from the review of item 351. Items 384 and 385 come from the runs of three external board suites (item 133). Lee approved the three items on 23 and 24 December 2026. No agent works on them. They are in wave 40.
+
+### 383. Name a custom rule that the audit cannot read, and do not count it as a violation
+
+**Status:** open
+
+**Why.** The board audit counts each error of the rule reader as a DRC violation (`evaluate_candidate_dru_and_copper_violations()` in `src/audit_report.cpp`). On 23 December 2026, an empty board had the verdict `complete-clean`. With one `courtyard_clearance` rule that uses `A.getField()`, the same board had `drc-failed`, 2 violations and the exit code 3. The text line and the JSON file did not name the rule.
+The steward confirmed the same result for `courtyard_clearance`, `hole_size` and `silk_clearance` rules with `getField()`, `memberOfSheet()`, `A.Orientation == 90 deg` or a negative value. These rules are correct in KiCad, or do not apply to copper.
+A user then looks for a fault on the board that is not there. A true violation can also hide behind this number.
+
+**Do.**
+- Keep the errors of the rule reader separate from the violations of the board. A reader error does not change the count of violations.
+- For each rule that the reader refuses, give the name of the rule, the line in the file, the constraint type and the reason, in the text, JSON and HTML reports. Use the table of item 351 (`src/kicad_rule_support.cpp`), and do not make a second list.
+- If the audit does not apply a rule, the verdict is `incomplete`, with its present exit code. A violation from a different check still gives `drc-failed`.
+- Do not make the check weaker for routing. A job that stops today because of a rule still stops.
+- Item 374 corrects how the rules are read. This item changes only what the audit reports for a rule that stays unread.
+
+**Tests.** An empty board with one refused rule of each type and condition above: `incomplete`, no violation, and the name of the rule. The same rule together with a true clearance violation: `drc-failed`, with the correct count and the name of the rule. A rule name with HTML characters. A rule file without a refused rule gives the same bytes as before.
+
+**Done when.** Each case above has the expected verdict. The verdicts of the 29 benchmark boards are the same, or the record names each board that changes and its rule. Default routes are byte-identical.
+
+### 384. Correct five faults in the board readers and the DSN export
+
+**Status:** open
+
+**Why.** The external benchmark runs of item 133 (23 December 2026, 362 public boards) showed five faults in the way HyperRoute reads a board or writes the DSN file. In four of them, the router gets a board that is different from the board that KiCad has, and gives no message. In the first one, pads are counted as off the board.
+
+| Fault | Evidence |
+| --- | --- |
+| The outline reader loses a main outline that has gaps of 0.01 to 0.05 mm | Two boards of `pcb-corpus`. KiCad exports a full outline for each |
+| The reader without SWIG ignores the member list of a KiCad 6 net class | 22 boards. With the KiCad export, two keyboards go from 14 and 21 clearance errors to 0 |
+| The DSN export without SWIG reverses a trapezoid pad | D3 boards 0078 and 0093. The track ends 0.16 mm from the copper |
+| The DSN export without SWIG omits the line width of a filled shape in a custom pad | Six short circuits on `tzarc__keyboards__ghoul`. The shape is 0.150 mm too small on each side |
+| The DSN export omits the pads of a footprint without a reference | Four boards, and seven short circuits on `fxkuehl__mantis__mantis` |
+
+**Do.**
+- Make a small board for each fault first, and show the fault on `main`. Do not put a board of another project in the repository.
+- Find the largest gap that KiCad 10.0.9 closes in a board outline, and use the same limit in each outline reader (`src/outline_shapes.cpp` and `tools/kicad_noswig.py`). A larger gap gives a message with its position.
+- Read the member list of a KiCad 6 net class. If the project file also assigns the net, use the same order as KiCad.
+- Write the trapezoid pad with the same corners as KiCad (`rect_delta`), also with a rotation and on the back side.
+- Add the line width to a filled shape of a custom pad, as KiCad does.
+- Write the pads of a footprint without a reference. Give each such footprint a stable and unique name, and show in the message which name it has. Two footprints with the same reference must also keep all pads.
+- Do the same check for each fault in the native board path (`--pcb-in`), and correct it there if it has the fault.
+
+**Tests.** The five small boards. For each, compare the DSN of the reader without SWIG with the KiCad export, and check the routed board with KiCad 10.0.9. Trapezoid pads with four rotations on two sides. A filled shape with a width of 0 and of 0.3 mm. A net that is in a member list and in a project pattern.
+
+**Done when.** The five small boards pass, and the evidence boards in the table no longer have the errors with that cause. The DSN files of the 29 benchmark boards are byte-identical, or the record names each board that changes and the reason. Default routes from an unchanged DSN file are byte-identical.
+
+Item 235 has the clearance of a footprint, item 237 has the separate pour parts, item 377 has curves in an outline, and item 371 changes the same exporter.
+
+### 385. Correct four faults between the router and the KiCad check
+
+**Status:** open
+
+**Why.** The external benchmark runs of item 133 (23 December 2026, 362 public boards) showed four cases in which the result of the router does not agree with KiCad, or in which the router stops without a clear cause.
+
+| Fault | Evidence |
+| --- | --- |
+| The router counts two tracks as connected when only their edges touch | Both `UzixLS__zx-multisound` boards. KiCad shows the connection as open |
+| The router uses a net class size below the board minimum and gives no message | Eight boards were compared. The project contradicts itself, so the board has a part in this fault |
+| Custom rules of `.kicad_dru` do not reach the router on the DSN path | Track to pad, routed edge and via rules on several boards |
+| The router refuses the KiCad export of `Miceuz__i2c-moisture-sensor__i2c-moist-sensor` | `input.geometry: GND: Invalid plane window` (`src/dsn_reader.cpp`) |
+
+**Do.**
+- Find when KiCad 10.0.9 counts two items as connected, with small boards: an end point in the copper of the other track, an overlap without an end point, and edges that only touch. Use the same rule in each connection check of the router. A connection that KiCad does not accept is open in the report.
+- If a net class has a track width, clearance, via size or via drill below the board minimum, give one message with the class, the two values and the value in use. Do not change the value without a decision of Lee, because this can change routes.
+- For custom rules on the DSN path, show in the message which rules the router did not get, with the name of each rule. Then list which rule types the DSN can carry, and propose the next step in the record. Item 374 has the reader of these rules, and this item does not make a second reader.
+- Find the cause of `Invalid plane window` with a reduced board. If KiCad accepts the window, read it. If the window is damaged, give its position and ignore only this window, but only if the plane stays safe. If not, keep the stop.
+
+**Tests.** Small boards for each connection case, checked with KiCad 10.0.9. A net class below each of the four minimums, and one equal to the minimum. A rule file with three rules, of which the DSN can carry one. The reduced plane window, and a damaged one.
+
+**Done when.** For each connection case, the router and KiCad give the same answer. The three messages name the class, the rule or the window. The `i2c-moist-sensor` board routes, or the record gives the reason why the stop is correct. Default routes of the 29 benchmark boards are byte-identical, or the record names each board that changes and the connection that KiCad does not accept.
 
 ## 5. Findings for later stages, and left out on purpose
 

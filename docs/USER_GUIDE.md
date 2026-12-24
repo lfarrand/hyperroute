@@ -1697,7 +1697,8 @@ With `--pcb-in`, HyperRoute reads the `.kicad_dru` file itself. A condition can 
 | `NetClass`, `NetName`, `Type`, `Layer`, `Reference` | Compare with a text or with the same attribute of the other item. |
 | `Net` | Compare only `A.Net` with `B.Net`. The result is the result of `A.NetName` and `B.NetName`. |
 
-An item without a net is different from each net, and it is equal to a different item without a net. This is the KiCad result.
+A pad without a net is different from each net, and it is equal to a different pad without a net. This is the KiCad result.
+HyperRoute does not apply a custom clearance rule to a track, a via or a copper graphic without a net, and it gives no message. KiCad applies the rule (item 374).
 
 A `clearance` rule can compare the nets of `A` and `B`. The queries for holes do not have the net of each hole.
 Thus HyperRoute does not apply a `hole_to_hole` or `hole_clearance` rule where the result depends on `A.Net != B.Net`, `A.NetName != B.NetName`
@@ -1717,6 +1718,7 @@ The pair router obeys the smallest hole of the project (`min_through_hole_diamet
 If that drill is smaller than the minimum, the job gives a warning with the net class, the drill and the minimum. Correct the net class in KiCad.
 
 A pad without a net is an obstacle on each layer where KiCad gives it copper. A plated hole has copper on each layer.
+Two rare types are not obstacles on the inner layers: an unplated hole with a copper ring that has `*In.Cu` or no layer list, and an SMD pad of the type `custom` with `*In.Cu` (item 374).
 A pad with a layer list that names no copper layer, for example a paste aperture, is not an obstacle if it has no hole.
 
 ## Compare thermal edits in C++
