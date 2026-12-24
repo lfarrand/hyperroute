@@ -154,6 +154,7 @@ class _Pad:
     def GetNetCode(self): return self._code
     def GetLocalClearance(self): return None
     def HasHole(self): return False
+    def GetAttribute(self): return 1  # an SMD pad
 
 
 class _Footprint:
@@ -232,6 +233,7 @@ class _Board:
             "m_AllowSoldermaskBridgesInFPs": allow_fp_smb,
         })()
 
+    def GetFileName(self): return ""
     def GetTracks(self): return []
     def GetDrawings(self): return list(self._drawings)
     def GetFootprints(self): return list(self._footprints)
@@ -245,6 +247,7 @@ class _Board:
 
 
 class _Pcbnew:
+    PAD_ATTRIB_NPTH = 3
     class PCB_TEXT:
         pass
 

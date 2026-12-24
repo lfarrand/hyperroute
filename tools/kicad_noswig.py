@@ -1596,6 +1596,25 @@ def _is_round_keepout(shape_kind, size_nm, drill_nm, cu_layers):
     return shape_kind == "circle" and (drill_nm[0] >= size_nm[0] or not cu_layers)
 
 
+def hole_keepout_nm(drill_nm, hole_clearance_nm, class_clearance_nm):
+    """Diameter of the DSN keepout around a hole that has no copper ring, or 0 for no keepout.
+
+    KiCad's own circle contains the full hole clearance, but a router adds the clearance of its net
+    class to a keepout. The sum closes paths that KiCad permits (plan item 384). So the circle has
+    only the part of the hole clearance that the smallest net class does not give. The HR_PAD_V1
+    record of the hole gives HyperRoute the exact rule. A pad without a drill has no hole."""
+    return drill_nm + 2 * max(0, hole_clearance_nm - class_clearance_nm) if drill_nm > 0 else 0
+
+
+def mask_bridges_ignored(pro):
+    """True if the project tells KiCad to ignore solder mask bridges. Then no copper at a mask
+    opening is an error, and a mask keepout only closes paths (plan item 384)."""
+    node = pro
+    for key in ("board", "design_settings", "rule_severities"):
+        node = node.get(key) if isinstance(node, dict) else None
+    return isinstance(node, dict) and node.get("solder_mask_bridge") == "ignore"
+
+
 def _zone_layers(zone_node, copper_canonical):
     ln = zone_node.find("layers")
     if ln is not None:
@@ -2064,6 +2083,8 @@ def parse_board(text, board_path=None):
             "solder_mask_min_width_nm": sm_min_web_nm,
             "solder_mask_expansion_nm": sm_expansion_nm,
             "copper_floor_nm": copper_floor_nm,
+            "class_clearance_nm": min_class_clr_nm,
+            "mask_bridges_ignored": mask_bridges_ignored(pro),
             "hole_clearance_nm": hole_clearance_nm,
             "tent_vias_front": tent_front,
             "tent_vias_back": tent_back,
@@ -2132,13 +2153,33 @@ def _pad_mask_keepouts(board):
     """Pure-Python equivalent of `kicad_roundtrip._pad_mask_keepouts`."""
     ds = board["design_settings"]
     entries = []
+    if ds["mask_bridges_ignored"]:
+        return entries
     for fp in board["footprints"]:
         if fp["allow_sm_bridges"]:
             continue
         for pad in fp["pads"]:
             size, drill = pad["shape"]["size_nm"], pad["shape"]["drill_nm"]
             if pad["type"] == "np_thru_hole" and size[0] <= drill[0] and size[1] <= drill[1]:
-                continue  # a bare hole shows no copper
+                # A bare hole shows no copper, so a track can be in its opening. But KiCad reports a bridge
+                # when the opening of a via that is not tented touches it, also if the pad has no mask layer.
+                for cu_layer, tented in (("F.Cu", ds["tent_vias_front"]), ("B.Cu", ds["tent_vias_back"])):
+                    via_reach = pad["solder_mask_expansion_nm"] + ds["solder_mask_expansion_nm"]
+                    if pad["round_keepout"] and not tented and via_reach > ds["hole_clearance_nm"]:
+                        mask_layer = cu_layer[0] + ".Mask"
+                        entries.append({
+                            "layer": cu_layer,
+                            "layer_name": board["canonical_to_dsn"].get(cu_layer, cu_layer),
+                            "source_layer_name": board["all_layer_aliases"].get(mask_layer, mask_layer),
+                            "ref": fp["ref"],
+                            "kind": "mask",
+                            "polygons": pad["shape"]["polys"],
+                            "clearance_um": 0.0,
+                            "via_clearance_um": via_reach / 1000.0,
+                            "allowed_net": None,
+                            "claimable": False,
+                        })
+                continue
             floor = max(ds["copper_floor_nm"], pad["local_clearance_nm"])
             expansion = pad["solder_mask_expansion_nm"]
             reach = max(0, ds["solder_mask_to_copper_clearance_nm"] + expansion)
@@ -2166,8 +2207,8 @@ def _pad_mask_keepouts(board):
 def _extract_graphic_keepouts(board, keep_pours=False, keep_tracks=False):
     """Pure-Python equivalent of `kicad_roundtrip.graphic_keepouts`."""
     cu_set = set(board["copper_canonical"])
-    mask_to_cu = {"F.Mask": "F.Cu", "B.Mask": "B.Cu"}
     ds = board["design_settings"]
+    mask_to_cu = {} if ds["mask_bridges_ignored"] else {"F.Mask": "F.Cu", "B.Mask": "B.Cu"}
     sm_to_cu = ds["solder_mask_to_copper_clearance_nm"]
     sm_web = ds["solder_mask_min_width_nm"]
     copper_floor = ds["copper_floor_nm"]
@@ -2415,7 +2456,8 @@ def _graphic_keepout_id(entry):
 def _land_covers_hole(pad, copper_layers, margin_nm):
     """Pure-Python equivalent of `kicad_roundtrip._land_covers_hole`."""
     sinfo = pad["shape"]
-    if (not set(copper_layers) <= set(pad["cu_layers"]) or pad["node"].find("chamfer") is not None
+    if (pad["round_keepout"] or not set(copper_layers) <= set(pad["cu_layers"])
+            or pad["node"].find("chamfer") is not None
             or sinfo["shape_kind"] not in ("circle", "rect", "oval", "roundrect")):
         return False
     (sx, sy), (dx, dy), offset = sinfo["size_nm"], sinfo["drill_nm"], sinfo["offset_nm"]
@@ -2657,7 +2699,8 @@ def export_dsn_text(board_text, dsn_name, board_path=None, keep_pours=False, kee
             if pad["round_keepout"]:
                 # Keep all copper layers clear of the bare hole, at the pad position: the
                 # shape offset does not move the drill.
-                dia_nm = pad["shape"]["drill_nm"][0] + 2 * board["design_settings"]["hole_clearance_nm"]
+                ds = board["design_settings"]
+                dia_nm = hole_keepout_nm(pad["shape"]["drill_nm"][0], ds["hole_clearance_nm"], ds["class_clearance_nm"])
                 px, py = pad["pos_nm"]
                 if dia_nm > 0:
                     keepouts.extend('      (keepout "" (circle %s %s %s %s))' % (
