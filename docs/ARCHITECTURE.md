@@ -1525,6 +1525,8 @@ A clean connection can end on a connection that step 3 drops. `trim_free_ends()`
 cuts such a free end when the copper is exported, back to the last node that a pad or another
 connection holds (plan item 231). It does not change the router's state, so the search does not
 change. It skips fan-out nets and nets that own a plane, because the pour can hold the end.
+`--explain-unrouted` exports the path of an open pad without this cut, because the path can end on
+a track that is not in the trial (plan item 387).
 
 **Parallel endgame (item 81).** Either `--parallel-endgame` or `--rnd-decompose` enables the waves.
 Each worker tries a net on a sparse overlay. The current copper areas limit the nets in a wave.

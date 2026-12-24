@@ -3071,7 +3071,8 @@ void GridRouter::explain_scoped_window_core(int net,
             if (existing.conns == st.conns) return false;
         }
         NetRoute route;
-        export_copper(zn.net_id, st, route);
+        // The path of the open pad ends on the tree of its net, and the tree is not in this state.
+        export_copper(zn.net_id, st, route, /*trim=*/zn.net_id != net);
         if (route.wires.empty() && route.vias.empty()) return false;
         zn.candidates.push_back(
             CandidateRoute{static_cast<int>(v.size()), std::move(route.wires), std::move(route.vias), routed_val});
