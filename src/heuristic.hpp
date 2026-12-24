@@ -285,6 +285,11 @@ public:
         stop_f_ = 0.0f;
     }
 
+    std::size_t table_bytes() const noexcept {
+        return corners_.capacity() * sizeof(Corner) + sq_eval_.capacity() * sizeof(SqEval) +
+               via_eval_.capacity() * sizeof(ViaEval) + sq_h_.capacity() * sizeof(SqH) +
+               sq_goal_.capacity() * sizeof(uint32_t);
+    }
     int shift() const { return shift_; }
     int sx() const { return sx_; }
     int sy() const { return sy_; }
@@ -645,6 +650,7 @@ public:
     bool met_window_edge() const { return met_window_edge_; }
     float stop_f() const noexcept { return stop_f_; }
     std::size_t allocated_tiles() const noexcept { return cells_.allocated_tiles(); }
+    std::size_t table_bytes() const noexcept { return cells_.storage_bytes(); }
     std::size_t slab_bytes() const noexcept { return cells_.slab_bytes(); }
     std::size_t slab_allocs() const noexcept { return cells_.slab_allocs(); }
     std::size_t slab_frees() const noexcept { return cells_.slab_frees(); }

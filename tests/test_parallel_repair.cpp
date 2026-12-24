@@ -101,6 +101,7 @@ void check_identical(const Board& b, const RouteResult& want, const RouteResult&
         INFO("phase " << r.phases[i].name);
         CHECK(r.phases[i].name == want.phases[i].name);
         CHECK(r.phases[i].expansions == want.phases[i].expansions);
+        CHECK(r.phases[i].connection_attempts == want.phases[i].connection_attempts);
         CHECK(r.phases[i].searches == want.phases[i].searches);
         CHECK(r.phases[i].coarse_expansions == want.phases[i].coarse_expansions);
         CHECK(r.phases[i].batches == want.phases[i].batches);
@@ -143,6 +144,7 @@ TEST_CASE("parallel repair: byte-identical sessions, work and self-check across 
           "[router][parallel_repair]") {
     bool saw_repair_work = false;
     bool saw_repair_win = false;
+    bool saw_parallel_attempts = false;
     for (int seed = 0; seed < 4; ++seed) {
         const bool classes = (seed % 2) == 1;
         const Board b = crowded_board(seed, classes);
@@ -156,6 +158,14 @@ TEST_CASE("parallel repair: byte-identical sessions, work and self-check across 
             CHECK(rep1.batches > 0);
             CHECK(rep1.batched_nets >= rep1.batches);
             CHECK(rep1.parallel_expansions <= rep1.expansions);
+        }
+        // Each net of a parallel batch makes at least one attempt, and its count must come back from the worker.
+        if (rep1.parallel_expansions > 0) {
+            saw_parallel_attempts = true;
+            REQUIRE(rep1.connection_attempts.has_value());
+            std::size_t tries = 0;
+            for (const auto& [n, connections] : *rep1.connection_attempts) tries += n * connections;
+            CHECK(tries >= static_cast<std::size_t>(rep1.batched_nets));
         }
         for (const auto& note : r1.notes)
             if (note.find("completed further by ripping up") != std::string::npos) saw_repair_win = true;
@@ -175,6 +185,7 @@ TEST_CASE("parallel repair: byte-identical sessions, work and self-check across 
     }
     CHECK(saw_repair_work);
     CHECK(saw_repair_win);
+    CHECK(saw_parallel_attempts);
 }
 
 TEST_CASE("parallel repair: exact overlay paths with bar_locked, heuristics, soft-margin and target failures",

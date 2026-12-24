@@ -524,6 +524,11 @@ TEST_CASE("cli: only --conflict-repair adds the joint repair report", "[cli][con
     args.push_back("--conflict-repair");
     REQUIRE(cli(args).code == kExitOk);
     CHECK_THAT(read_file(report), ContainsSubstring("\"conflict_repair\": {\"probes\": 0, \"zones\": 0"));
+    // The phase counts attempts and made none. That is not the null of a phase that does not count.
+    const std::string text = read_file(report);
+    const auto at = text.find("{\"phase\": \"conflict repair\"");
+    REQUIRE(at != std::string::npos);
+    CHECK_THAT(text.substr(at, text.find('\n', at) - at), ContainsSubstring("\"connection_attempts\": {}"));
     CHECK(read_file(ses) == base);
 }
 
@@ -1648,6 +1653,23 @@ TEST_CASE("cli: the report has the pool's figures, and --profile-nets adds every
                   "--no-wide-batch"});
     REQUIRE(r0.code == kExitOk);
     const std::string report0 = read_file(plain);
+    for (const char* key : {"\"memory\": {\"peak_working_set_bytes\": ", "\"grid_bytes\": ", "\"heuristic_bytes\": ",
+                            "\"scratch_bytes\": ", "\"overlay_bytes\": ", "\"connection_attempts\": null",
+                            "\"connection_attempts\": {}"})
+        CHECK_THAT(report0, ContainsSubstring(key));
+    CHECK_THAT(report0, !ContainsSubstring("\"peak_working_set_bytes\": 0,"));
+    {
+        // A failed memory query gives null. It does not give 0, and it does not change the route.
+        const kr::detail::ScopedPeakQueryFailure fail;
+        const std::string blind = d.at("blind.json"), session = d.at("plain.ses"), before = read_file(session);
+        REQUIRE(cli({"--input", dsn, "--output", session, "--report", blind, "--edge-clearance-um", "300",
+                     "--no-wide-batch"}).code == kExitOk);
+        CHECK(read_file(session) == before);
+        const std::string text = read_file(blind);
+        CHECK_THAT(text, ContainsSubstring("\"peak_working_set_bytes\": null, \"grid_bytes\": "));
+        for (char digit = '0'; digit <= '9'; ++digit)
+            CHECK_THAT(text, !ContainsSubstring(std::string("\"peak_working_set_bytes\": ") + digit));
+    }
     // Plan item 27: tasks, steals and each worker's busy time, per phase, always.
     for (const char* key : {"\"pool_tasks\": 1", "\"pool_stolen\": 0", "\"worker_busy_seconds\": [", "\"pool_tasks\": 0"})
         CHECK_THAT(report0, ContainsSubstring(key));

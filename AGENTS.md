@@ -354,7 +354,10 @@ When reading the second suite:
   Lee's PC: `two-phase`, `decay`, `spread`, `order`, `soft-margin`, `handoff=N`, `tail-partial=N`,
   `big-partial=N` and pairs of them; every one that halves pic_programmer's expansions loses
   StickHub connections, and every one that loses none stays above half, the best `tail-partial=8`
-  at 0.611x; see `bench/sweeps/2026-11-23_item28-screen/`).
+  at 0.611x; see `bench/sweeps/2026-11-23_item28-screen/`),
+  and a versioned retry queue for the endgame and repair (item 149, 2026-12-24: 0% of the endgame
+  expansions on the 29 boards are repeats without a change near them, and the limit is 20%; see
+  `bench/sweeps/2026-12-23_item148-memory-retries/`).
 
 ## Environment
 

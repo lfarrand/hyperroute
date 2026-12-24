@@ -1664,6 +1664,20 @@ router skipped because they could only fail (each phase's `repeats` in the repor
 that expanded the most nodes, with their net and phase. Both are in the `--report` JSON too
 (`phases`, `work`, `top_searches`). A long run is usually a few nets: the list names them.
 
+Each phase in `--report` has a `memory` object. `peak_working_set_bytes` is the highest
+resident memory use since the process started. A later phase can show the same peak.
+On Linux it can also be a little lower, because the page counts of the kernel are approximate.
+The value is `null` if the operating system did not give it.
+The other byte counts give the capacity of selected arrays when the phase ended.
+Do not add these counts to the process peak.
+
+In `connection_attempts`, each key is the number of attempts. The value is the number
+of connections with that many attempts in the phase. For example, `{"1": 8, "3": 2}`
+means that the router tried eight connections once and two connections three times each.
+An empty object means that the phase made no attempts. `null` means that the phase does not
+count attempts. The endgame, second chance and repair phases count them, and so do the
+`--conflict-repair` and `--shove` phases.
+
 `--record-wave FILE` and `--replay-wave FILE` are for the developers of search kernels.
 Negotiation routes the nets in waves. All searches of a wave read the same frozen maps.
 The first command writes the maps, the searches and their results of one wave to a file.

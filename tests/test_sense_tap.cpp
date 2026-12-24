@@ -1339,8 +1339,12 @@ struct SenseTapRepairTest {
         router.begin_forbid(cx);
         const auto generation = cx.forbid_gen;
         REQUIRE(generation != 0);
+        cx.count_attempts = true;
         router.route_net(cx, net);
         CHECK(router.state_of(cx, net).routed == static_cast<int>(b.nets[net].pads.size()) - 1);
+        // The load and the sense branches count one attempt for each pad.
+        CHECK(cx.attempts.counts.size() == b.nets[net].pads.size() - 1);
+        for (const auto& [key, tries] : cx.attempts.counts) CHECK(tries == 1);
         CHECK(cx.forbid_on);
         CHECK(cx.forbid_gen == generation);
         // The rail has two independent guards, one for each routing phase.

@@ -501,6 +501,7 @@ void GridRouter::spec_prepare() {
     RouteResult res;
     if (!prepare(res)) throw std::logic_error("a replica of the router has no grid");
     ctx_[0].spec_record = true;
+    ctx_[0].count_attempts = true;
 }
 
 void GridRouter::spec_sync(const GridRouter& m) {
@@ -596,6 +597,7 @@ void GridRouter::spec_record_call(Ctx& cx, int net, std::vector<Conn> seed, std:
     cx.rep = {};
     cx.legality = {};
     cx.target_failures = {};
+    cx.spec_attempts.counts.clear();
     cx.spec_seen.clear();
     cx.spec_top.clear();
     route_net_work(cx, net, std::move(seed), std::move(pads));
@@ -610,6 +612,7 @@ void GridRouter::spec_record_call(Ctx& cx, int net, std::vector<Conn> seed, std:
     cx.rep += rep0;
     cx.legality += leg0;
     cx.target_failures += tf0;
+    c.connections = std::move(cx.spec_attempts);
     c.seen.swap(cx.spec_seen);
     c.top.swap(cx.spec_top);
     record_->calls.push_back(std::move(c));
@@ -637,6 +640,7 @@ bool GridRouter::spec_replay_call(Ctx& cx, int net, const std::vector<Conn>& see
     st.connections = c.after.connections;
     st.routed = c.after.routed;
     for (std::size_t i = 0; i < kSpecCountN; ++i) cx.*kSpecCounts[i] += c.counts[i];
+    cx.attempts.merge(c.connections);
     cx.rep += c.rep;
     cx.legality += c.legality;
     cx.target_failures += c.target_failures;
