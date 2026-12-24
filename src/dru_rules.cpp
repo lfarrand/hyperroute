@@ -1269,6 +1269,32 @@ struct DruRuleEngine::Impl {
     // Netless pads & mounting holes
     std::vector<NetlessPadObstacle> netless_obstacles;
 
+    // Search index of netless_obstacles. The reach of an obstacle is its box plus the largest
+    // clearance that a query can give, so an obstacle that a query misses has no effect.
+    struct ObstacleReach {
+        Box copper, hole;
+    };
+    std::vector<ObstacleReach> obstacle_reach;
+    Box obstacle_area;
+    int obstacle_cells = 0;  // cells for each side of the grid
+    double hole_to_hole_bound_um = 0.0;
+    std::vector<std::vector<int>> obstacle_grid;
+
+    int obstacle_cell(double v, double lo, double hi) const {
+        const double f = hi > lo ? (v - lo) / (hi - lo) * obstacle_cells : 0.0;
+        return static_cast<int>(std::clamp(f, 0.0, obstacle_cells - 1.0));
+    }
+
+    // The obstacles that a query box can touch, in the order of netless_obstacles. A box in
+    // one cell uses the list of that cell. A larger box uses the full list, the last one.
+    const std::vector<int>& obstacles_near(const Box& q) const {
+        const int x = obstacle_cell(q.x0, obstacle_area.x0, obstacle_area.x1);
+        const int y = obstacle_cell(q.y0, obstacle_area.y0, obstacle_area.y1);
+        const bool one_cell = x == obstacle_cell(q.x1, obstacle_area.x0, obstacle_area.x1) &&
+                              y == obstacle_cell(q.y1, obstacle_area.y0, obstacle_area.y1);
+        return one_cell ? obstacle_grid[static_cast<std::size_t>(y * obstacle_cells + x)] : obstacle_grid.back();
+    }
+
     // Compiled .kicad_dru custom rules (sorted by priority DESC, source_order DESC)
     std::vector<CompiledRule> compiled_rules;
     std::vector<std::size_t> area_rule_indices;
@@ -2293,9 +2319,9 @@ struct DruRuleEngine::Impl {
         const double board_min = board_rules.min_clearance_um.value_or(0.0);
 
         // 1. Base clearance from pre-compiled O(1) table (BoardMinimum -> NetClass -> LayerConstraint).
-        const ResolvedScalarRule base_a = base_clearance_table[table_idx(q.net_a, q.layer_idx)];
-        const ResolvedScalarRule base_b = base_clearance_table[table_idx(q.net_b, q.layer_idx)];
-        ResolvedScalarRule base = (base_b.effective_um > base_a.effective_um + kEpsUm) ? base_b : base_a;
+        const ResolvedScalarRule& base_a = base_clearance_table[table_idx(q.net_a, q.layer_idx)];
+        const ResolvedScalarRule& base_b = base_clearance_table[table_idx(q.net_b, q.layer_idx)];
+        const ResolvedScalarRule& base = (base_b.effective_um > base_a.effective_um + kEpsUm) ? base_b : base_a;
 
         // 2. Pad / footprint local clearance overrides (highest precedence ahead of custom rules,
         //    while still enforcing board minimum and hard keep-away floors).
@@ -3921,6 +3947,49 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
     }
     d.active_fab_floor = floor;
 
+    // 14. Index the netless obstacles. No clearance can be larger than the bounds below.
+    auto bound_um = [&](const std::vector<ResolvedScalarRule>& table, std::string_view kind) {
+        double bound = 0.0;
+        for (const auto& entry : table) bound = std::max(bound, entry.effective_um);
+        for (const auto& rule : d.compiled_rules) {
+            for (const auto& c : rule.raw.constraints) {
+                if (c.kind == kind) bound = std::max({bound, c.min_um.value_or(0.0), c.opt_um.value_or(0.0)});
+            }
+        }
+        return bound;
+    };
+    const double clearance_bound = std::max(board_min_clr, bound_um(d.base_clearance_table, "clearance"));
+    const double hole_bound = std::max(board_hole_clr, bound_um(d.base_hole_clearance_table, "hole_clearance"));
+    d.hole_to_hole_bound_um = std::max(d.board_rules.min_hole_to_hole_um.value_or(0.0),
+                                       bound_um(d.base_hole_to_hole_table, "hole_to_hole"));
+    constexpr double kSlackUm = 1.0;  // more than the rounding of the box tests
+    for (const auto& obs : d.netless_obstacles) {
+        Impl::ObstacleReach r;
+        if (obs.has_copper && !obs.copper_bbox_um.empty())
+            r.copper = obs.copper_bbox_um.inflated(std::max(clearance_bound, obs.copper_clearance_um) + kSlackUm);
+        const Box hole = obs.hole_bbox_um.empty() ? obs.hole_shape.bbox() : obs.hole_bbox_um;
+        if (obs.drill_um > 0.0 && !hole.empty())
+            r.hole = hole.inflated(std::max(hole_bound, obs.hole_clearance_um) + kSlackUm);
+        d.obstacle_area.add(r.copper);
+        d.obstacle_area.add(r.hole);
+        d.obstacle_reach.push_back(r);
+    }
+    const std::size_t obstacle_count = d.obstacle_reach.size();
+    d.obstacle_cells = std::clamp(static_cast<int>(std::sqrt(static_cast<double>(obstacle_count))), 1, 64);
+    d.obstacle_grid.resize(static_cast<std::size_t>(d.obstacle_cells * d.obstacle_cells) + 1);
+    for (std::size_t i = 0; i < obstacle_count; ++i) {
+        Box both = d.obstacle_reach[i].copper;
+        both.add(d.obstacle_reach[i].hole);
+        if (both.empty()) continue;
+        const int id = static_cast<int>(i);
+        const Box& area = d.obstacle_area;
+        for (int y = d.obstacle_cell(both.y0, area.y0, area.y1); y <= d.obstacle_cell(both.y1, area.y0, area.y1); ++y) {
+            for (int x = d.obstacle_cell(both.x0, area.x0, area.x1); x <= d.obstacle_cell(both.x1, area.x0, area.x1); ++x)
+                d.obstacle_grid[static_cast<std::size_t>(y * d.obstacle_cells + x)].push_back(id);
+        }
+        d.obstacle_grid.back().push_back(id);
+    }
+
     return eng;
 }
 
@@ -4487,11 +4556,15 @@ HoleClearanceCheck DruRuleEngine::check_netless_pad_and_hole_clearance(Vec2 a, V
                                    ? (std::uint64_t{1} << layer_idx)
                                    : 0;
 
-    for (const auto& obs : d.netless_obstacles) {
-        if (obs.has_copper && (lbit == 0 || (obs.layer_mask & lbit) != 0)) {
+    if (d.obstacle_reach.empty()) return res;
+    const Box query_box = segment_bbox(a, b).inflated(hw + kEpsUm);
+    for (const int id : d.obstacles_near(query_box)) {
+        const auto& obs = d.netless_obstacles[static_cast<std::size_t>(id)];
+        const auto& reach = d.obstacle_reach[static_cast<std::size_t>(id)];
+        if (boxes_overlap(query_box, reach.copper) && (lbit == 0 || (obs.layer_mask & lbit) != 0)) {
             // Resolve full custom-rule clearance (retaining footprint_ref_b for condition matching
             // WITHOUT letting either pad or footprint local override suppress a wider HV rule!),
-            // then combine with the local pad/footprint override and netless-pad clearance floor.
+            // then combine with obs.copper_clearance_um: it has the local override and the floor.
             ClearanceQuery cq;
             cq.net_a = net_idx;
             cq.net_b = -1;
@@ -4503,8 +4576,8 @@ HoleClearanceCheck DruRuleEngine::check_netless_pad_and_hole_clearance(Vec2 a, V
             cq.footprint_ref_b = obs.footprint_ref;
             cq.pad_uuid_b = obs.uuid;
             const double custom_clr = d.resolve_clearance_impl(cq, /*apply_local_overrides=*/false).effective_um;
-            const double pad_clr = d.resolve_clearance_impl(cq, /*apply_local_overrides=*/true).effective_um;
-            const double req = std::max({obs.copper_clearance_um, custom_clr, pad_clr});
+            ++res.rule_queries;
+            const double req = std::max(obs.copper_clearance_um, custom_clr);
 
             if (boxes_overlap(segment_bbox(a, b).inflated(hw + req + kEpsUm), obs.copper_bbox_um)) {
                 const double gap = dist_segment_shape(a, b, obs.copper_shape) - hw;
@@ -4517,12 +4590,13 @@ HoleClearanceCheck DruRuleEngine::check_netless_pad_and_hole_clearance(Vec2 a, V
                 }
             }
         }
-        if (obs.drill_um > 0.0) {
+        if (boxes_overlap(query_box, reach.hole)) {
             const DruItemType htype = (obs.pad_type == "np_thru_hole") ? DruItemType::NPTH : DruItemType::PTH;
             const double dyn_hole_clr =
                 query_hole_clearance(net_idx, layer_idx, obs.hole_position_um, htype,
                                      std::nullopt, std::make_pair(a, b))
                     .effective_um;
+            ++res.rule_queries;
             const double req = std::max(obs.hole_clearance_um, dyn_hole_clr);
             const Box hbb = obs.hole_bbox_um.empty() ? obs.hole_shape.bbox() : obs.hole_bbox_um;
             if (boxes_overlap(segment_bbox(a, b).inflated(hw + req + kEpsUm), hbb)) {
@@ -4540,6 +4614,8 @@ HoleClearanceCheck DruRuleEngine::check_netless_pad_and_hole_clearance(Vec2 a, V
     }
     return res;
 }
+
+double DruRuleEngine::hole_to_hole_bound_um() const { return impl_->hole_to_hole_bound_um; }
 
 HoleClearanceCheck DruRuleEngine::check_hole_to_hole_spacing(Vec2 hole_a, double drill_a_um,
                                                              Vec2 hole_b, double drill_b_um,

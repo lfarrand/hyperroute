@@ -2128,8 +2128,11 @@ bool PolicyContext::check_dru_via(int net, Vec2 pos, double diameter_um, double 
             }
         }
         if (drill_um > 0.0) {
+            const double bound = dru->hole_to_hole_bound_um() + 1.0;
             for (const auto& obs : dru->netless_pad_obstacles()) {
                 if (obs.drill_um <= 0.0) continue;
+                const double hole_radii = 0.5 * (drill_um + 2.0 * margin_um + obs.drill_um);
+                if (norm(obs.hole_position_um - kpos) > hole_radii + bound) continue;
                 const HoleClearanceCheck h2h =
                     dru->check_hole_to_hole_spacing(kpos, drill_um + 2.0 * margin_um, obs.hole_position_um,
                                                     obs.drill_um, dl0);
