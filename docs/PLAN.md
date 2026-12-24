@@ -2048,7 +2048,7 @@ item's work can be done on a cloud machine.
 | 379 | Report an input pin that has no connection | CI | board_audit, finding_witness, audit_report, tools/review_record.py, tests | 170, 277 | done 2026-12-23 |
 | 380 | Report a switching converter whose input capacitor is far or has the wrong type | CI | commutation_loop, region_infer, decoupling_review, audit_report, tests | 196 | done 2026-12-23 |
 | 381 | Read a KiCad 7 board that has unlocked text | CI | kicad_pcb, Python board readers, tests |  | done 2026-12-23 |
-| 382 | Show the findings that can stop the circuit first, with one picture for each | CI | audit_report, finding_witness, tools/review_record.py, tests | 379, 380 | open |
+| 382 | Show the findings that can stop the circuit first, with one picture for each | CI | audit_report, finding_witness, tools/review_record.py, tests | 379, 380 | done 2026-12-24 |
 | 383 | Name a custom rule that the audit cannot read, and do not count it as a violation | CI | audit_report, kicad_rule_support, tests | 351 | open |
 | 384 | Correct seven faults in the board readers and the DSN export | CI, VM | outline_shapes, dsn_reader, tools/kicad_noswig.py, tools/kicad_roundtrip.py, tests | 133 | open |
 | 385 | Correct four faults between the router and the KiCad check | CI, VM | router, dsn_reader, rule_coverage, tests | 133, 374 | open |
@@ -2559,9 +2559,8 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 380 -->
     <!-- 381 -->
 
-39. **Wave 39.** Phase AX, items that need the first group.
+39. **Wave 39.** Phase AX, items that need the first group. No open items.
     <!-- 382 -->
-    - **382** Show the findings that can stop the circuit first, with one picture for each (follows 379, 380).
 
 40. **Wave 40.** Phase AY, follow-ups of the audit and of the external benchmark runs.
     <!-- 383 -->
@@ -3032,7 +3031,6 @@ flowchart LR
     %% 380
     %% 381
     %% 382
-    i382["382 Show the findings that can stop the circuit first, with one picture for each"]
     %% 383
     i383["383 Name a custom rule that the audit cannot read, and do not count it as a violation"]
     %% 384
@@ -17478,7 +17476,12 @@ KiCad 10.0.9 accepts the word on a footprint text and a property, but refuses it
 
 ### 382. Show the findings that can stop the circuit first, with one picture for each
 
-**Status:** open
+**Status:** done 2026-12-24
+
+**Result (2026-12-24).** Lee read and accepted the pages of five findings on 24 December 2026, and accepted Group 2 for `copper_spacing_violation` (with a separate touching-copper code as follow-up work).
+Each of the 314 codes has a group: 32 can stop the circuit, 212 can make it unreliable, and 70 are about quality or cost. `tools/check_findings.py` finds the codes in the source and fails if a code has no group.
+The open input of the Bus Pirate 5 REV10 (U506 pin 3) is finding 1, and it is the only finding of the first group. On the two boards that were compared, the JSON fields from before did not change.
+`--finding-page N=FILE.svg` writes the page of one finding. The review record has the same order.
 
 **Why.** The audit of the Bus Pirate 5 REV10 gives more than 3,000 findings. The largest groups are 578 tracks that are not on the grid and 499 silkscreen gaps. A designer does not find one important fault in this list.
 Each Copperhead picture shows one fault on one page: the board with the part marked, the copper near it with pin numbers, the correct and the present circuit, and one line with the check and its severity. A person understands it in a few seconds.

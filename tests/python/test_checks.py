@@ -161,8 +161,42 @@ class FindingCodes(unittest.TestCase):
         self.guide = self.root / "docs" / "USER_GUIDE.md"
         self.guide.write_text(self.HEADER + self.ROW, encoding="utf-8")
 
-    def check_tree(self):
+    def check_tree(self, groups=None, titles=None):
+        """Give each code a group, so that a test about the code table has only the errors of that table."""
+        if groups is None:
+            try:
+                groups = [(code, "Unreliable") for code in sorted(cf.tree_codes(self.root))]
+            except ValueError:
+                groups = []
+        (self.root / cf.GROUPS).write_text("".join(f'    {{"{code}", G::{group}}},\n' for code, group in groups),
+                                           encoding="utf-8")
+        text = self.guide.read_text(encoding="utf-8").split("\n\n## Groups\n")[0] + "\n\n## Groups\n"
+        for title, group in cf.GROUP_TITLES.items():
+            text += f"\n### {title}\n\n| Codes of this group | Reason |\n| --- | --- |\n"
+            text += "".join(f"| `{code}` | It is a test. |\n" for code, g in (titles or groups) if g == group)
+        self.guide.write_text(text, encoding="utf-8")
         return run_main(cf, ["--root", str(self.root)])
+
+    def test_each_code_has_one_group(self):
+        good = [("plane_void", "Unreliable")]
+        self.assertEqual(self.check_tree(good)[0], 0)
+        for groups, titles, problem in [
+            ([], [("", "")], "src/audit.cpp: plane_void has no group in src/finding_groups.cpp"),
+            (good + [("stale", "CannotWork")], None, "stale is in src/finding_groups.cpp but has no source"),
+            (good * 2, good, "src/finding_groups.cpp: plane_void has two groups"),
+            (good, good * 2, "docs/USER_GUIDE.md: plane_void has two groups"),
+            (good, [("plane_void", "CannotWork")],
+             "plane_void has the group Unreliable in src/finding_groups.cpp and CannotWork in docs/USER_GUIDE.md"),
+        ]:
+            with self.subTest(problem=problem):
+                code, out = self.check_tree(groups, titles)
+                self.assertEqual(code, 1)
+                self.assertIn(problem, out)
+
+    def test_each_group_row_has_codes_and_a_reason(self):
+        for row in ("| `plane_void` | |", "| plane_void | It is a test. |", "| `plane_void` `b` | It is a test. |"):
+            with self.subTest(row=row), self.assertRaisesRegex(ValueError, "expected codes and one reason"):
+                cf.guide_groups("### Quality or cost\n\n| Codes of this group | Reason |\n| --- | --- |\n" + row)
 
     def test_added_name_requires_a_row(self):
         self.assertEqual(self.check_tree()[0], 0)

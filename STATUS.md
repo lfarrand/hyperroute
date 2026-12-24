@@ -6,17 +6,20 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 387.
 
-- Done: 224.
+- Done: 225.
 
-- Not done: 163.
+- Not done: 162.
 
 - In progress: 17.
 
-- Open: 146.
+- Open: 145.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**24 December 2026.** Item 382 is `done 2026-12-24`. The HTML report, the JSON report and the review record now put the findings that can stop the circuit first, and `--finding-page` writes one SVG page about one finding.
+Lee accepted the five rendered finding pages and keeping `copper_spacing_violation` in Group 2 (separate touching-copper code tracked as follow-up).
 
 **24 December 2026.** Item 351 is `done 2026-12-23`. A job with `--pcb-in` gives a warning for each rule of the `.kicad_dru` file that it does not apply in full. The placement, routing and audit reports list each rule.
 One table gives the stages that apply each of the 34 KiCad 10 rule types. Placement and the audit apply `courtyard_clearance`, and `physical_clearance` in part (item 332).
@@ -1647,9 +1650,8 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 380 -->
     <!-- 381 -->
 
-39. **Wave 39.** Phase AX, items that need the first group.
+39. **Wave 39.** Phase AX, items that need the first group. No open items.
     <!-- 382 -->
-    - **382** Show the findings that can stop the circuit first, with one picture for each (follows 379, 380).
 
 40. **Wave 40.** Phase AY, follow-ups of the audit and of the external benchmark runs.
     <!-- 383 -->

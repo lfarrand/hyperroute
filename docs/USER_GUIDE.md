@@ -2524,6 +2524,129 @@ If the sources conflict or give no polarity, the result is `unassessed`.
 This prevents a pass for this check and adds no DRC violation.
 Check the symbol and footprint against the component data sheet.
 
+## Finding order and finding pages
+
+The board audit puts its findings in the order of their effect on the circuit. Read `finding_order` in `--audit-json`,
+or the first section of `--report-html`. The review record has the same order.
+
+Each finding code is in one of three groups: **the circuit cannot work**, **the circuit can be unreliable**, and
+**quality or cost**. The report shows the number of findings of each group at the top. The tables below give the reason for
+the group of each code. In a group, the codes are in the order of the table. Findings with one code are in the order
+of their severity, and then of their distance from the limit.
+
+A group does not change a severity, the verdict or the exit code. A finding in the last group can thus have the severity
+`error`, and a finding in the first group can have no effect on the exit code. The groups come from the code only. The
+program does not know your circuit, so read each finding before you act.
+
+**Joined findings.** One row joins the findings that have one code on one object. The object is a pin, a part, a via, or a
+pair of pads. Tracks and zones have no name, so for these the object is the net on one layer. The first finding of a row is
+the worst one. `count` gives the number of findings, and the row has the facts of each of them.
+
+**Findings without a position.** The verdict counts open connections and violations of the clearance rules. These two
+counts are findings of the object `board`, without a position. Some checks give a failed result without a finding code.
+`finding_order.without_code` gives the number of these results and the name of the check.
+
+### Make a page of one finding
+
+Give the number of the finding and the name of an SVG file. Repeat the option for more pages:
+
+```bash
+hyperroute --pcb-in board.kicad_pcb --audit-json audit.json --finding-page 1=first.svg --finding-page 12.3=other.svg
+```
+
+`12` is the first finding of row 12. `12.3` is the third finding of that row. A number is correct only for the same board,
+options and program version, because a change can move the rows. If the report has no finding with this number, the exit
+code is 64 and the program writes no file. `--finding-page` does not operate together with a route.
+
+The page has two pictures. The left picture shows the board with a mark. The right picture shows the copper near the
+finding with pad numbers, part references and a scale in mm. Red shows the finding. Orange shows the copper on the net of
+the finding. Both pictures are a view from the front of the board, also for a part on the back. The page then gives the
+measured value, the limit, and the name of the check. If the check does not give one of these, the page says so. A
+finding on the solder mask or the silkscreen shows the copper of the same side.
+
+The page uses only the finding and the board file. The same input files give the same bytes. The page has no script and no
+link. If a finding has no position, the page says so and has no picture.
+
+### The circuit cannot work
+
+The board has this fault now: a connection, a part or a level that the circuit needs is absent or incorrect.
+
+| Codes of this group | Reason |
+| --- | --- |
+| `unrouted_connection` | A pin has no copper to its net, so its signal or its supply is absent. |
+| `pin.open_input` | The input has no defined level, or the part has no supply. |
+| `protection_open_normal_path` | A connection that normal operation needs is open. |
+| `open_leg`, `channel_open_leg` | One net of the pair has no complete path, so the link has no signal. |
+| `polarity_crossing` | The two nets of the pair touch on one layer. This is a short circuit. |
+| `power_stage.terminal_unconnected`, `power_stage.terminal_disconnected`, `power_stage.missing_zone`, `power_stage.unfilled_zone` | The copper that must supply a power pin is absent. |
+| `backdrill_cuts_copper` | The backdrill removes a connection that the net needs. |
+| `pin_voltage.definite_excess` | Each permitted input voltage is above the limit of the pin, so the part can fail at once. |
+| `vmin.pin_undervoltage` | The supply at the pin is below the minimum of the part. |
+| `channel_polarity_inversion` | P and N change places, so the receiver gets the opposite signal. |
+| `referee.net_partition_changed`, `swap.not_permutation`, `swap.outside_contract`, `swap.crosses_groups`, `swap.role_changed`, `swap.channel_split`, `swap.pair_split`, `swap.polarity_reversed`, `swap.inverse_failed` | A pin is on an incorrect net, so the board is not the circuit of the schematic. |
+| `referee.component_missing`, `referee.pad_missing` | A part or a pad of the circuit is absent. |
+| `referee.footprint_mirrored`, `referee.pad_pose_mismatch` | The pads do not agree with the pins of the part, so the part cannot connect correctly. |
+| `zone_missing` | The copper area of a net is absent. |
+| `assembly.missing`, `position.missing` | The assembly files do not have the part, so nobody fits it. |
+| `position.package`, `position.side` | The assembly files put an incorrect package or an incorrect side on the pads. |
+
+### The circuit can be unreliable
+
+The circuit can operate, but production, heat, noise or time can stop it. A check without a result is also here if it looks for such a fault.
+
+| Codes of this group | Reason |
+| --- | --- |
+| `insulation.clearance-low` | The gap between two voltage domains is too small, so a voltage peak can cross it. |
+| `protection_bypass_path` | A fault current has a path around the protection switch. |
+| `drc_violation`, `copper_spacing_violation`, `clearance_violation` | Copper of two nets is too close, so a small production error makes a short circuit. |
+| `via_to_copper`, `via_to_via`, `pth_to_copper_inner`, `pth_to_copper_outer`, `pth_to_hole`, `npth_to_copper` | Copper is too near a hole. A small drill error can make a short circuit or cut the copper. |
+| `copper_to_board_edge`, `mounting_hole_clearance`, `hole-head-clear` | The edge tool, a screw or its head can touch the copper. |
+| `solder_mask_hazard` | Solder can join two nets, because the solder mask between them is too narrow or absent. |
+| `fragile_sliver_connection`, `below_min_track_width` | The copper is too narrow, so production can break the connection. |
+| `below_min_pth_annular_ring`, `below_min_via_annular_ring`, `below_min_via_pad`, `below_min_via_drill`, `preflight.annular`, `min_drill`, `fab-rules.min-drill`, `fab-rules.max-drill-aspect` | The ring or the plating of the hole can be bad, so the connection can open later. |
+| `pin_voltage.possible_excess` | A part of the permitted input range is above the limit of the pin. |
+| `MisplacedPin1Marker`, `MissingPin1Marker`, `HiddenPin1Marker`, `PolarityLabelMismatch` | A person can fit the part or the plug in the wrong direction. |
+| `position.rotation`, `position.x`, `position.y`, `position.duplicate`, `position.extra`, `position.excluded` | The machine can put the part at an incorrect position or angle. |
+| `assembly.fit`, `assembly.alternate`, `assembly.duplicate`, `assembly.extra`, `assembly.quantity` | The parts list and the board disagree, so an incorrect part can be on the board. |
+| `converter-review.no-ceramic-input-capacitor`, `converter-review.input-capacitor-too-far` | The input current of the converter makes voltage peaks at its input pin. |
+| `decoupling-review.net-uncoupled`, `net_uncoupled`, `decoupling-review.decoupling-too-far`, `decoupling_too_far` | The supply at the pin falls when the part switches quickly. |
+| `copper_current`, `dc.via_barrel_current`, `vmin.power_track_ampacity`, `vmin.series_pour_neck`, `vmin.via_cluster_ampacity`, `series_track_neck`, `split_pour_bridge`, `pour_constriction`, `power_stage.neck_too_narrow`, `power_stage.transfer_via_shortfall`, `power_stage.load_via_exceeded`, `part_thermal` | The copper or the part becomes too hot, or the voltage loss is too large. |
+| `vmin.kelvin_sense_resistance`, `SenseTapViolation`, `QuietZoneViolation`, `electrical-intent.kelvin-sense-tap` | The measured voltage or current has an error, so the regulation is not correct. |
+| `GateLoopHazard`, `electrical-intent.gate-return-loop`, `electrical-intent.commutation-loop`, `electrical-intent.power-stage-bridge`, `electrical-intent.thermal-dc-signoff` | The switch stage can have voltage peaks, incorrect switching or too much heat. |
+| `channel_esd_pad_disconnected` | The protection part or the test pad has no effect. |
+| `no_reference_copper`, `channel_reference_plane_gap`, `reference_copper_gap`, `plane_net_split`, `split_reference_plane`, `channel_split_reference_plane`, `plane_void`, `merged_plane_antipad_slot`, `si.return-via-proximity`, `missing_return_via` | The return current has a long path, so there is more noise and radiation. |
+| `si.impedance-deviation`, `impedance_out_of_band`, `uncoupled_run_exceeded`, `uncompensated_uncoupled_launch`, `channel_esd_stub_exceeded`, `stub_length`, `stub_span` | The impedance changes along the signal, so there are reflections at high data rates. |
+| `channel_delay_skew_exceeded`, `channel_length_skew_exceeded`, `channel_barrel_skew_exceeded`, `delay_skew_exceeded`, `length_skew_exceeded`, `channel_via_asymmetry`, `unpermitted_via_transition` | The two signals of the pair do not arrive at the same time or by the same path. |
+| `orphan_stub`, `dangling_via`, `pour_intrusion` | Copper has a free end or cuts a power area. The net can get noise or a longer return path. |
+| `via_in_pad`, `via_in_pad_not_permitted`, `via_protection_dropped`, `solder-heat-near` | A solder joint can be bad, because solder or heat goes away from it. |
+| `courtyard_overlap`, `referee.courtyard_overlap`, `cutout_collision`, `keepout_collision`, `footprint_keepout_collision`, `outside_board_outline`, `out_of_bounds`, `locked_part_moved`, `referee.locked_part_moved`, `placement_legality`, `missing_copper`, `referee.assembly_side_violation` | The part possibly does not fit on the board or in its product. |
+| `via_diameter_too_small`, `via_drill_too_small`, `forbidden_drill_pair`, `forbidden_layer_jump`, `microvia_stack_depth`, `microvia_stack_forbidden`, `microvia_stagger`, `backdrill_forbidden`, `invalid_backdrill`, `invalid_span`, `invalid_rule`, `invalid_padstack` | The via does not obey the rules of the stackup, so its connection can be bad. |
+| `power_stage.priority_order`, `zone_extra`, `layers_dropped`, `layers_changed`, `outline_changed`, `filled_area_drift`, `pad_contact_drift`, `connect_pads_changed`, `priority_changed`, `settings_changed`, `referee.zone_semantic_drift` | A copper area is not the area of the reference. A pin can have less copper than the design needs. |
+| `referee.component_extra`, `referee.duplicate_reference`, `referee.pad_extra`, `referee.pad_layers`, `referee.pad_drill`, `referee.pad_plating`, `referee.pad_shape`, `referee.pad_size`, `referee.pad_corner_radius`, `referee.copper_layer_count`, `referee.outline_changed`, `referee.cutout_changed`, `referee.eco_invalid` | The board is different from its reference board, and the effect is not known. |
+| `pin_voltage.drive_path_incomplete`, `pin_voltage.drive_state_unknown`, `pin_voltage.input_bounds_missing`, `pin_voltage.limit_missing`, `pin_voltage.limit_source_missing`, `pin_voltage.part_not_fitted`, `pin_voltage.pull_up_load_unknown`, `pin_voltage.reference_missing`, `pin_voltage.supply_bounds_missing`, `pin_voltage.supply_pin_missing`, `pin_voltage.unassessed`, `insulation.input-missing`, `insulation.not-measured`, `insulation.record-conflict`, `protection_unassessed` | The check has no result, so a voltage or protection fault can stay on the board. |
+| `thermal_contact.gap_blocked`, `thermal_contact.zero_overlap`, `thermal_contact.partial_overlap`, `thermal_contact.unconfirmed`, `thermal_contact.uncertain_geometry`, `thermal_contact.curve_extrapolated`, `thermal_contact.airflow_deferred`, `thermal_contact.lumped_chassis_limit`, `thermal_contact.invalid_parameter`, `thermal_contact.invalid_units`, `thermal_contact.missing_target`, `thermal_dc_solver` | The heat path is bad or not known, so a part can become too hot. |
+| `assembly.unassessed`, `position.unassessed`, `swap.pad_ambiguous`, `swap.pad_missing`, `unsupported_custom_rule` | The check has no result, so an incorrect part, position or connection can stay on the board. |
+| `preflight.unconnected-pin`, `preflight.parity`, `preflight.unmatched-netclass-pattern`, `preflight.unmatched-dru-selector`, `rule_coverage.shadowed-netclass-pattern`, `dru.fab_profile_layer_mismatch`, `dru.fab_profile_unknown`, `dru.fab_profile_unsupported_layers` | A rule or a net does not apply where the designer expects it, so the checks can miss a fault. |
+| `input.fills`, `input.geometry`, `input.invalid`, `input.locks`, `input.materials`, `input.nets`, `input.read`, `input.spans`, `input.units`, `preflight.outline`, `preflight.pad-count`, `preflight.rules`, `preflight.stack`, `verify.input`, `verdict.board_digest_mismatch`, `operation.failed`, `output.write`, `ses.inspection_only`, `ses.invalid_identifier`, `ses.lossy_mapping`, `ses.parse_error`, `ses.stale_supplement`, `ses.unsupported_constraint`, `ses.unsupported_via` | The program stopped or did not use a part of the input. The state of the board is not known. |
+
+### Quality or cost
+
+The circuit does not need a change. The finding is about appearance, assembly, price or information.
+
+| Codes of this group | Reason |
+| --- | --- |
+| `pin.open_output` | An output without a load does no damage. It can show a signal that the designer forgot. |
+| `max_drill`, `fab-rules.max-drill`, `fab-rules.min-inside-radius`, `small_via_surcharge`, `filled_capped_via_required`, `via_protection_not_confirmed`, `via_protection_not_offered`, `via_protection_not_carried` | The supplier can ask for more money, more time or a different process. |
+| `same_net_etch_sliver`, `acute_acid_trap`, `redundant_loop`, `soft_sliver_joint`, `awkward_pad_entry`, `long_off_grid_segment` | The copper is on one net and its connection is complete. The shape is not clean. |
+| `silkscreen_hazard` | The text or a line on the board is not easy to read, or the supplier cuts it. |
+| `hole-covered`, `tool.fixed`, `tool.before`, `tool.cycle`, `tool.unassessed` | The parts need a special order of assembly. |
+| `courtyard_gap`, `edge_gap`, `rule_not_evaluated`, `referee.courtyard_deleted`, `referee.courtyard_shrunk`, `preflight.courtyard` | The space around a part is less than the rule or is not known. The parts do not touch. |
+| `unmodeled_package_delay` | This is information about the data that the check used. |
+| `rule_coverage.unused-net-class`, `preflight.editor-lock` | The rule or the file has no effect on the copper. |
+| `placement.part_rule_violation`, `placement.utilization_refuse`, `placement.utilization_warn`, `preflight.utilisation`, `floorplan`, `hard_fence_violation`, `overfull_hard_fence`, `contradictory_hard_fences`, `member_too_large_for_fence`, `fixed_part_fence_conflict`, `fence_outside_outline`, `unresolved_ref`, `unresolved_group`, `unresolved_glob`, `unresolved_sheet`, `no_board_outline`, `invalid_channel_array` | The placer cannot obey an instruction of the floorplan. The circuit does not need the instruction. |
+| `clearance_board_edge`, `clearance_foreign_pad`, `clearance_foreign_track`, `clearance_foreign_via`, `clearance_foreign_zone`, `clearance_graphic_copper`, `clearance_hole`, `clearance_keepout`, `too_short`, `filter_ratio`, `invalid_geometry`, `existing_teardrop`, `disabled` | The program did not add a teardrop. The connection is complete without it. |
+| `board-probe.location`, `diff_pair`, `net_class`, `net_name`, `npth_pad`, `pth_pad`, `pad`, `via`, `power`, `sense` | This is a name for an object or for a selector. It is not a fault. |
+
 ## Finding and refusal codes
 
 Find the name from the report in the first column. Use the reported net, layer,
@@ -2936,6 +3059,7 @@ The [schema](../tools/review_record.schema.json) gives the type of each field. T
 | `drc.new`, `drc.removed`, `drc.unchanged` | The difference between the two reports. A violation is the same if its type and its items are the same. |
 | `drc.input.types_at_limit`, `drc.output.types_at_limit` | Types for which KiCad possibly cut its list. |
 | `drc.severities`, `drc.checks_off` | The severities in the reports, and the checks that the project sets to ignore. |
+| `finding_order` | The `finding_order` of the audit file: the count of each group, the rows with all joined findings, and the checks without a code. Null if the audit file does not have it. See [Finding order and finding pages](#finding-order-and-finding-pages). |
 | `open_pins.erc.status`, `open_pins.erc.reason` | `complete`, or `not run` with the reason. |
 | `open_pins.erc.kicad`, `open_pins.erc.sheets` | The version of KiCad that made the ERC, and the name and SHA-256 of each sheet. |
 | `open_pins.erc.messages`, `open_pins.erc.types` | The number of ERC errors and warnings, and a count for each type. Excluded messages do not count. |

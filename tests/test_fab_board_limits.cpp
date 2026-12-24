@@ -140,10 +140,13 @@ const std::vector<std::string> kCodes = {"below_min_track_width", "copper_spacin
 struct CliRun {
     int rc = 0;
     std::string out, err, json, html;
+    // The section finding_order has each finding of the other sections again.
     int count(const std::string& code) const {
         int n = 0;
         const std::string key = "\"code\":\"" + code + "\"";
-        for (std::size_t at = json.find(key); at != std::string::npos; at = json.find(key, at + 1)) ++n;
+        const auto order = json.find("\"finding_order\": "), next = json.find("\"finding_witnesses\": ");
+        for (std::size_t at = json.find(key); at != std::string::npos; at = json.find(key, at + 1))
+            if (at < order || at > next) ++n;
         return n;
     }
 };

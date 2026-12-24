@@ -74,7 +74,7 @@ AUDITS = {
 }
 # Parts of the audit file that are not an audit of the board, or that the record gives elsewhere.
 NOT_AUDITS = {
-    "board_name", "drc_counts", "finding_witnesses", "gate_history", "input_board_sha256",
+    "board_name", "drc_counts", "finding_order", "finding_witnesses", "gate_history", "input_board_sha256",
     "output_board_sha256", "pcb_modified", "read_only", "report_meta", "rule_coverage",
     "schema_version", "stackup_impedances", "teardrops", "unverified_pad_shapes", "verdict",
 }
@@ -433,6 +433,9 @@ def not_shown(audit, drc, kicad_checks_opens, erc):
     if erc["status"] != "complete":
         rows.append(f"The electrical rules check (ERC) of the schematic did not run: {erc['reason']}.")
     rows += [f"KiCad check that is off in the schematic: {name}." for name in erc["checks_off"]]
+    if "finding_order" not in audit:
+        rows.append("The order of the findings: the audit file does not have it. Make the audit file again with "
+                    "this version of HyperRoute.")
     obligations = (audit.get("finding_witnesses") or {}).get("electrical_intent_obligations", [])
     rows += sorted({o["message"] for o in obligations if o.get("status") == "unassessed"})
     return rows
@@ -507,6 +510,7 @@ def build_record(run_path, *, router=None, audit_path=None):
         },
         "nets": nets,
         "drc": drc,
+        "finding_order": audit.get("finding_order"),
         "open_pins": {"erc": erc, "pins": open_pin_rows(audit, errors)},
         "stackup": {"copper_layers": list(board.copper_layers),
                     "impedance_inputs": [{"layer": s.get("layer"), "topology": s.get("topology"),
@@ -575,6 +579,37 @@ def _violation_rows(rows):
             for v in rows]
 
 
+def _value_and_units(value, units):
+    return None if value is None else f"{_text(value)} {'' if units == 'ratio' else units}".rstrip()
+
+
+def _order_html(order):
+    """The findings by their effect on the circuit, in the order of the board audit."""
+    title = "<h2>Findings in the order of their effect</h2>"
+    if order is None:
+        return title + "<p>The audit file does not have this order.</p>"
+    parts = [title, "<p>The group does not change the severity, the verdict or the exit code. A row joins the findings "
+             "that have one code and one object. To get a page with a picture of one row, give its number to "
+             "<code>--finding-page</code>.</p>"]
+    parts += [f"<p>{vr._esc(c['check'])}: {c['failed']} failed result(s) have no finding code and are not in this "
+              "list.</p>" for c in order["without_code"]]
+    for group in order["groups"]:
+        rows = []
+        for row in order["rows"]:
+            if row["group"] != group["group"]:
+                continue
+            f = row["findings"][0]
+            limit = _value_and_units(f["limit"], f["units"])
+            rows.append((row["number"], row["object"], row["count"], f["message"],
+                         _value_and_units(f["measured"], f["units"]), limit and f"{f['limit_kind']} {limit}",
+                         f["position_mm"] and ", ".join(_text(v) for v in f["position_mm"]), row["code"], f["check"]))
+        parts.append(f"<details{' open' if group is order['groups'][0] else ''}><summary>{vr._esc(group['title'])}: "
+                     f"{group['findings']} finding(s) in {group['rows']} row(s)</summary>"
+                     + _capped(("No.", "Object", "Findings", "First finding", "Measured", "Limit", "Position (mm)",
+                                "Code", "Check"), rows) + "</details>")
+    return "\n".join(parts)
+
+
 def _open_pins_html(record):
     erc = record["open_pins"]["erc"]
     text = (f"The ERC of the schematic gives {erc['messages']} messages. The table has those about an open pin."
@@ -618,6 +653,7 @@ def record_html(record):
         f'<p class="{"bad" if open_nets else ""}">Nets that are open: {open_nets}.</p>',
         f'<p class="{"bad" if new else ""}">New DRC violations: {new}.</p>',
         _table(("Result", "Value"), [
+            *((f"Findings: {g['title']}", g["findings"]) for g in (record["finding_order"] or {}).get("groups", [])),
             ("Nets connected", result["nets"]["connected"]), ("Nets not checked", result["nets"]["not checked"]),
             ("Nets with one pad", result["nets"]["one pad"]),
             ("Connections that KiCad counts", result["kicad_connections"]),
@@ -635,6 +671,7 @@ def record_html(record):
                 [[p.get(k) for k in ("net", "pad", "why", "x_mm", "y_mm")] for p in result["off_board_pads"]]),
         f"<details><summary>Notes of the router: {len(result['router_notes'])}</summary>"
         + _list(result["router_notes"]) + "</details>",
+        _order_html(record["finding_order"]),
         "<h2>Reviewer</h2>", "<p>The program never completes these fields.</p>",
         _table(("Field", "Completed by the reviewer"),
                [(k.capitalize(), record["reviewer"][k]) for k in ("name", "date", "decision", "comments")], "box"),
