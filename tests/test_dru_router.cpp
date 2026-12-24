@@ -1402,6 +1402,53 @@ TEST_CASE("DRU router: verifier catches policy, DRU via, span-aware, keep-away, 
     CHECK_FALSE(r_bad_pol.notes.empty());
 }
 
+TEST_CASE("The via check gives the result of a hole-to-hole lookup for each hole", "[dru_router][item354]") {
+    const std::string pcb_text = R"PCB((kicad_pcb (version 20241229) (generator "pcbnew") (generator_version "9.0")
+  (general (thickness 1.6)) (paper "A4")
+  (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+  (net 0 "") (net 1 "A")
+  (gr_rect (start 0 0) (end 40 40) (stroke (width 0.1) (type default)) (fill none) (layer "Edge.Cuts"))
+  (footprint "Test:Hole" (layer "F.Cu") (at 10 20) (property "Reference" "H1")
+    (pad "" np_thru_hole circle (at 0 0) (size 1 1) (drill 1) (layers "*.Cu" "*.Mask")))
+  (footprint "Test:Hole" (layer "F.Cu") (at 30 20) (property "Reference" "H2")
+    (pad "" np_thru_hole circle (at 0 0) (size 2 2) (drill 2) (layers "*.Cu" "*.Mask")))
+))PCB";
+    kr::KiCadDesignRules rules;
+    rules.board_rules.min_hole_to_hole_um = 250.0;
+    kr::DruEngineConfig cfg;
+    cfg.default_mounting_hole_ring_um = 0.0;
+    // The rule is wider than the default, and its preferred value is wider than its minimum.
+    cfg.raw_dru_text = R"DRU((version 1)
+        (rule "wide" (constraint hole_to_hole (min 1.5mm) (opt 2.5mm))))DRU";
+    const kr::DruRuleEngine eng = kr::DruRuleEngine::compile(kr::read_kicad_pcb(pcb_text), rules, cfg);
+    REQUIRE(eng.ok());
+    REQUIRE(eng.netless_pad_obstacles().size() == 2);
+
+    kr::Board b = make_rect_board(2, 40.0, 40.0, 200.0, 200.0, -40.0);
+    const int net = add_net(b, "A");
+    kr::RouterOptions opt;
+    opt.dru_engine = &eng;
+    const auto policy = kr::detail::PolicyContext::build(b, opt);
+    REQUIRE(policy.dru_active);
+    const double drill = 300.0, margin = 5.0;
+    int blocked = 0, clear = 0;
+    for (double x = 500.0; x < 39500.0; x += 50.0) {
+        const kr::Vec2 at{x, 20000.0};
+        bool expected = true;
+        for (const auto& hole : eng.netless_pad_obstacles()) {
+            expected = expected && eng.check_hole_to_hole_spacing(at, drill + 2.0 * margin, hole.hole_position_um,
+                                                                  hole.drill_um, 0).clear;
+        }
+        // The small pad has more space than the hole rule needs, so only the holes decide.
+        std::string reason;
+        INFO("x = " << x);
+        REQUIRE(policy.check_dru_via(net, {x, -20000.0}, 310.0, drill, 0, 1, kr::ViaKind::Through, margin, &reason) == expected);
+        ++(expected ? clear : blocked);
+    }
+    CHECK(blocked > 100);
+    CHECK(clear > 100);
+}
+
 TEST_CASE("DRU router: CLI policy flags end-to-end, Kelvin auto-load, and invalid DRU errors", "[dru_router]") {
     TempDir d("kr_dru_cli_e2e");
     auto run = [&](std::vector<std::string> args) {
