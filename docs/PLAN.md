@@ -611,8 +611,8 @@ The states in this table are from GitHub on 22 December 2026.
 | 143 | [#322](https://github.com/lfarrand/hyperroute/pull/322) | merged | done | Merged on 22 December 2026. Item 315 takes the arc-to-chord error. |
 | 144 | [#325](https://github.com/lfarrand/hyperroute/pull/325) | ready, conflicts with `main` | open, now in progress | The `route-identity` and `compare-routes` jobs must complete on `main`. Item 224 takes the required-check decision. |
 | 146 | [#326](https://github.com/lfarrand/hyperroute/pull/326) | ready, conflicts with `main` | open, now in progress | The four `quality.yml` jobs must run on `main`. |
-| 148 | [#327](https://github.com/lfarrand/hyperroute/pull/327) | draft, conflicts with `main` | open, now in progress | Verify an overhead below 0.1% in an exclusive M2 slot. |
-| 149 | [#383](https://github.com/lfarrand/hyperroute/pull/383) | draft, conflicts with `main` | open, now in progress | It follows item 148. Measure the repeat expansions on 29 boards and on `video` at 4x and 16x. |
+| 148 | [#327](https://github.com/lfarrand/hyperroute/pull/327) | ready | done | The overhead test in an exclusive slot passed on 24 December 2026 (0.013%, limit 0.1%). |
+| 149 | [#383](https://github.com/lfarrand/hyperroute/pull/383) | not kept, no merge | done | Closed at its Kill gate on 24 December 2026: 0% of the endgame expansions are repeats without a change near them (limit 20%). |
 | 171 | [#336](https://github.com/lfarrand/hyperroute/pull/336) | draft, conflicts with `main` | open, now in progress | Check Apply, Discard, Cancel and Undo in the visible KiCad editor. |
 | 181 | [#343](https://github.com/lfarrand/hyperroute/pull/343) | merged | done | Merged on 22 December 2026. |
 | 183 | [#355](https://github.com/lfarrand/hyperroute/pull/355) | merged | done | Merged on 22 December 2026. |
@@ -1811,8 +1811,8 @@ item's work can be done on a cloud machine.
 | 145 | Structure-aware fuzzing of the native `.kicad_pcb` reader with semantic assertions | CI | fuzz harness, kicad_pcb, CI workflow | 88 | done 2026-12-21 |
 | 146 | Static analysis, hardened standard library and targeted mutation testing in CI | CI | CI workflows, build files, tests | | in progress |
 | 147 | Fabrication-output connectivity check: Gerber and drill against the IPC-D-356 netlist | VM | tools, Python tests, BENCHMARK_HISTORY | 107, 167 | done 2026-12-20 |
-| 148 | Per-phase peak-memory and endgame retry telemetry in the report | CI, PC | page_alloc, router report, CLI, bench_history | | in progress |
-| 149 | Versioned dirty queue with bounded attempts for endgame and repair | VM, PC | router_endgame, router_repair, tests | 148 | in progress |
+| 148 | Per-phase peak-memory and endgame retry telemetry in the report | CI, PC | page_alloc, router report, CLI, bench_history | | done 2026-12-24 |
+| 149 | Versioned dirty queue with bounded attempts for endgame and repair | VM, PC | router_endgame, router_repair, tests | 148 | done 2026-12-24 |
 | 150 | Thermal verification cases, independent trace comparison and routed-demo resources | CI, VM, PC | tests, thermal_dc, bench, docs | 45 | done 2026-12-21 |
 | 151 | Sub-layers through thick dielectric in the thermal solver | CI, VM | thermal_dc, tests | 45, 150 | done 2026-12-20 |
 | 152 | Junction and case nodes from θJC and θJB, with heat entering through the pads | CI, VM | thermal_dc, thermal_placement, place_route_loop, part_data, tests | 43, 45, 48 | done 2026-12-20 |
@@ -2163,9 +2163,7 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 146 -->
     - **146** Static analysis, hardened standard library and targeted mutation testing in CI (in progress).
     <!-- 148 -->
-    - **148** Per-phase peak-memory and endgame retry telemetry in the report (in progress).
     <!-- 149 -->
-    - **149** Versioned dirty queue with bounded attempts for endgame and repair (in progress; follows 148).
     <!-- 162 -->
     - **162** Move to KiCad 11.0.0 when it is released: pins, harness, baselines and records.
 
@@ -2645,9 +2643,7 @@ flowchart LR
     %% 146
     i146["146 Static analysis, hardened standard library and targeted mutation testing in CI (in progress)"]
     %% 148
-    i148["148 Per-phase peak-memory and endgame retry telemetry in the report (in progress)"]
     %% 149
-    i149["149 Versioned dirty queue with bounded attempts for endgame and repair (in progress)"]
     %% 162
     i162["162 Move to KiCad 11.0.0 when it is released: pins, harness, baselines and records"]
   end
@@ -3059,7 +3055,6 @@ flowchart LR
   %% 137 follows 20
   i20 --> i137
   %% 149 follows 148
-  i148 --> i149
   %% 179 follows 17
   i17 --> i179
   %% 179 follows 177
@@ -3192,7 +3187,6 @@ flowchart LR
   %% 292 follows 123
   i123 --> i292
   %% 292 follows 148
-  i148 --> i292
   %% 293 follows 131
   %% 293 follows 231
   %% 294 follows 81
@@ -3663,7 +3657,7 @@ The longest chains, which set how soon each gap can close:
 - KRT feature parity: 56, 65, 66, 70, 72 (and 17, 68, 71, 72; and 56–60, 69, 72).
 - Placement with thermals: 42, 43, 44, then 47 or 48, then 49; and 49 also waits for 17.
 - Items 88 to 91, 93 and 97 are complete. Items 92 and 94 to 96 follow their parent items.
-- The research round (Phase U, items 127–149): item 128 closed at its first Kill gate; item 131 is done. Items 135 and 139 can start. Item 149 follows 148. Items 128, 129, 130, 131, 132, 134, 136, 138, 143, 145 and 147 are done. Item 137 follows 20 and 7. Item 162 stays on hold (decision 42). Seven Phase U items have no open dependency.
+- The research round (Phase U, items 127–149): item 128 closed at its first Kill gate; item 131 is done. Items 135 and 139 can start. Item 148 is done, and item 149 closed at its Kill gate. Items 128, 129, 130, 131, 132, 134, 136, 138, 143, 145 and 147 are done. Item 137 follows 20 and 7. Item 162 stays on hold (decision 42). Four Phase U items have no open dependency.
 - The FYTA and Sculta trawl (Phase V, items 150–161): all items are done.
 - Board inputs and review (Phase W). Items 163, 164, 165, 166, 167, 168, 169 and 170 are done. Start 171 independently.
 - PR follow-ups (Phase X). Items 174, 175, 176, 178, 180, 181, 182 and 183 are done. The current and placement checks meet at 179. Item 177 waits only for 5. Items 89 and 91 are complete. Item 179 waits for 17 and 177.
@@ -11754,9 +11748,9 @@ Sever an annulus, shift drill registration and mislabel an island while leaving 
 
 ### 148. Per-phase peak-memory and endgame retry telemetry in the report
 
-**Status:** in progress
+**Status:** done 2026-12-24
 
-**23 December 2026.** [PR #327](https://github.com/lfarrand/hyperroute/pull/327) is open as a draft on the new base (`main` at `dcdaee33`).
+**Completed (2026-12-24, [PR #327](https://github.com/lfarrand/hyperroute/pull/327)).** The report and the benchmark history give the peak memory, the array sizes and the attempts per connection of each phase.
 The fields are in the records `pc/0037`, `krt-boards/0030`, `synthetic-tiled-video/0001` (4x) and `synthetic-tiled-video/0002` (16x).
 The [sweep](../bench/sweeps/2026-12-23_item148-memory-retries/README.md) has the results.
 
@@ -11775,9 +11769,12 @@ The [sweep](../bench/sweeps/2026-12-23_item148-memory-retries/README.md) has the
 
 **24 December 2026. The first overhead test failed.** The 0.1% limit passed (0.0027% of the router time of the 29 boards), but `qfn_underpad_coupling`
 lost 0.524 ms of 8 ms, and the calculation gave 0.168 ms. The cause is the memory query: it costs more at the first call and after real work than in a loop.
-The router did not change. The model in `overhead.py` now contains these costs, and the limits did not change. The sweep has the numbers and the changes.
+The router did not change.
 
-**What remains.** Run the overhead test again in an exclusive slot. The command is in the sweep. The new estimate for the total is approximately 0.02%.
+**The rule changed after this result.** The model in `overhead.py` now contains these costs. The limits of 0.1%, 1% and 25% and the factor of two did not change. The review accepted the model before the next test.
+
+**24 December 2026. The second overhead test passed.** The total is 46.078 ms in 354.635 s, or 0.013% (limit 0.1%). No board has a loss that the calculation does not explain, and all sessions and counts agree.
+19 boards ran again. The ten boards above 10 s come from the first test with the same router files. The sweep has the results of the two tests.
 
 **PR review (2026-12-17).** Keep #63’s `pool_tasks`, `pool_stolen`, `worker_busy_seconds` and `conflict_nets` when `tools/bench_history.py` condenses each phase from `src/cli.cpp`. Test zero and absent fields separately. Exclude scheduling and timing fields from route identity. Measure the corridor profile separately in 180.
 
@@ -11794,14 +11791,17 @@ The router did not change. The model in `overhead.py` now contains these costs, 
 
 ### 149. Versioned dirty queue with bounded attempts for endgame and repair
 
-**Status:** in progress
+**Status:** done 2026-12-24
 
-**22 December 2026.** [PR #383](https://github.com/lfarrand/hyperroute/pull/383) is open and waits for merge. The pull request is a draft. It follows item 148. Measure the repeat expansions on 29 boards and on `video` at 4x and 16x.
+**Closed at the Kill gate as not kept (24 December 2026, decision of the project owner).** The [sweep of item 148](../bench/sweeps/2026-12-23_item148-memory-retries/README.md) measured the repeats on the 29 boards (PC in use, counts only).
+A repeat is an attempt after a failure of the same connection, with no change near it since then.
 
-**23 December 2026. Open decision.** Item 148 measured the attempts with no change near the connection since it last failed, on the 29 boards.
-They used 0% of the endgame expansions, and 39.20% of the endgame and second chance expansions together (2.11% with the same search mode).
-The kill condition below names only the endgame, and the "Why" text also names the second chance. The project owner decides if the condition includes the second chance.
-The [sweep of item 148](../bench/sweeps/2026-12-23_item148-memory-retries/README.md) has the two definitions of a repeat.
+- **Endgame: 0% of the expansions.** The kill limit is 20%. No connection had a failure before its attempt in the endgame.
+- **Second chance:** 46.87% of the expansions are such repeats, but almost all of them use a different search mode, and many find a path. Only 1.27% are repeats that failed again. This is the upper limit of the gain there, and the review confirmed it.
+- **Repair:** 54.04% of the expansions (0.58% with the same search mode). Exact repeats that failed again used 5.60%.
+- **Tiled `video` at 4x and 16x:** exact repeats used 0% of the endgame expansions. The definition above was not measured on these two boards.
+
+[PR #383](https://github.com/lfarrand/hyperroute/pull/383) has a version of the queue. It does not merge. The router does not change.
 
 **Why.** Step S14 (PR `#205`) found 60.8% to 70.6% of router time on tiled `video` in the serial endgame and second chance. Item 81 has since merged parallel endgame waves that no switch turns on, so today's share is not known: item 148 measures it. [REPORT-10](research/parallel-deep-research-2026-12-16/REPORT-10-very-large-boards.md) points to queue-based rip-up and re-route with bounded attempts in a detailed router for chips, which reports a third less run time; that figure is not ours. The hypothesis here: the endgame tries a connection again although nothing near it has changed since it last failed. Item 148's histogram tests it.
 
@@ -17331,6 +17331,7 @@ HyperRoute has the position of each finding (item 170) and a review record (item
 ## 5. Findings for later stages, and left out on purpose
 
 - **Transactional bounded shove as a default repair move (item 129, 2026-12-20, not kept).** Tested `--shove` across all 29 benchmark boards (`8` KiCad `10.0.9` demos and `21` KRT boards, `PC in use`, ordinary pages; [sweep](../bench/sweeps/2026-12-20_item129-bounded-shove/README.md)): `2,805/2,835` -> `2,805/2,835` on the demos (`70` attempts, `0` verified recoveries, `70` rollbacks, `56,074` shove expansions on `interf_u` and `StickHub`) and `3,940/4,688` -> `3,940/4,688` on KRT (`0` attempts because the shared repair allowance was already exhausted or no legal terminal existed), total `6,745/7,523` -> `6,745/7,523` (`+0` net KiCad-clean connections, `0` losses, `0/29` new KiCad `10.0.9` DRC violations, `29/29` byte-identical `.ses`). This triggered the Kill gate (`0 < 10`), so `--shove` stays off by default. Per `AGENTS.md`, this does not rule out bounded shove on larger boards: it targets larger designs with sparse single-open corridors and remaining or dedicated shove budget. Measure it on item 132's large-board corpus or with an independent shove budget before revisiting.
+- **Versioned dirty queue for the endgame and repair (item 149, 2026-12-24, not kept).** On the 29 boards, 0% of the endgame expansions are repeats without a change near them (limit 20%). In the second chance, only 1.27% are repeats that failed again ([sweep](../bench/sweeps/2026-12-23_item148-memory-retries/README.md)). [PR #383](https://github.com/lfarrand/hyperroute/pull/383) has the code. Measure again if a change of the router gives connections more than one attempt in the endgame.
 - **Curved, any-angle and arc traces.** Left out on purpose (also TopoR gap 1, decision 41;
   requires a topological/taut-string geometry engine). Differential pairs (items 56–60), partial-span
   blind/buried/micro vias (item 66) and single-ended/bus length matching (item 69) are now

@@ -289,6 +289,22 @@ def conclude(result, screen=False, expected=ALL_BOARDS):
     return out
 
 
+def board_result(board, costs, code_same):
+    """The result of one board, with the CPU use of other programs during its runs."""
+    return {**evaluate(board.first, board.rows, costs, code_same), "foreign_cpu": board.foreign(),
+            "earlier": hasattr(board, "earlier")}
+
+
+def table_row(name, r):
+    """One row of the table. A mark shows a board that comes from an earlier run."""
+    ms = lambda x: "-" if x is None else f"{x * 1e3:.3f}"  # noqa: E731
+    span = " to ".join(ms(x) for x in r["difference_interval"]) if r["difference_interval"] else "-"
+    return (f"| {name}{' (earlier run)' if r['earlier'] else ''} | {r['pairs']} | {r['phases']} | {r['attempts']} | "
+            f"{ms(r['low_added_seconds'])} to {ms(r['added_seconds'])} | "
+            f"{r['router_seconds']:.3f} | {r['share']:.4%} | {ms(r['difference'])} | {span} | "
+            f"{'yes' if r['same'] else 'NO'} | {'yes' if r['checked'] else 'NO'} | {r['foreign_cpu']:.1%} |")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--base", required=True, help="hyperroute built from main")
@@ -335,12 +351,8 @@ def main():
     print("|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|---:|")
     result = {}
     for name, b in runs.items():
-        r = result[name] = {**evaluate(b.first, b.rows, costs, code["same"]), "foreign_cpu": b.foreign()}
-        ms = lambda x: "-" if x is None else f"{x * 1e3:.3f}"  # noqa: E731
-        span = " to ".join(ms(x) for x in r["difference_interval"]) if r["difference_interval"] else "-"
-        print(f"| {name} | {r['pairs']} | {r['phases']} | {r['attempts']} | {ms(r['low_added_seconds'])} to {ms(r['added_seconds'])} | "
-              f"{r['router_seconds']:.3f} | {r['share']:.4%} | {ms(r['difference'])} | {span} | "
-              f"{'yes' if r['same'] else 'NO'} | {'yes' if r['checked'] else 'NO'} | {r['foreign_cpu']:.1%} |")
+        result[name] = board_result(b, costs, code["same"])
+        print(table_row(name, result[name]))
     total = conclude(result, args.screen)
     summary = {"limit": LIMIT, "ab_limit": AB_LIMIT, "few_pairs_limit": FEW_PAIRS_LIMIT, "unit_costs_ns": costs,
                "threads": args.threads, "screen": args.screen, "programs": programs,

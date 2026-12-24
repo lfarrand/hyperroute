@@ -6,11 +6,11 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 382.
 
-- Done: 208.
+- Done: 210.
 
-- Not done: 174.
+- Not done: 172.
 
-- In progress: 20.
+- In progress: 18.
 
 - Open: 154.
 
@@ -84,13 +84,16 @@ Each caller now makes its own `BoardReader`, so one test module cannot change th
 On the 29 benchmark boards without SWIG, 6039 of 7523 connections routed before the merge of item 231 (5751 without this item), with 6 new violations (17 without it) (PC in use, functional check only, zero speed claims).
 One difference stays: the SWIG-free reader ignores the cut-out of a board rule area, which blocks the outer layers of `glasgow_revC`.
 
-**23 December 2026.** Item 148 stays `in progress`. [PR #327](https://github.com/lfarrand/hyperroute/pull/327) adds the peak memory, the main array sizes and the attempts per connection of each phase to the report and the benchmark history.
+**24 December 2026.** Item 148 is `done 2026-12-24`. [PR #327](https://github.com/lfarrand/hyperroute/pull/327) adds the peak memory, the main array sizes and the attempts per connection of each phase to the report and the benchmark history.
 The records `pc/0037`, `krt-boards/0030`, `synthetic-tiled-video/0001` (4x) and `synthetic-tiled-video/0002` (16x) hold the fields (PC in use, no speed claims). All 29 boards have the same sessions as `main` at 1 and 4 threads.
-Exact repeats (the same window, sources, targets, limits and mode) used 0% of the endgame expansions and 24.81% of the repair expansions on the 29 boards ([sweep](bench/sweeps/2026-12-23_item148-memory-retries/README.md)).
-Item 149 has a wider definition: the connection failed before, in any phase, and nothing near it changed. These attempts used 0% of the endgame expansions, and 39.20% of the endgame and second chance expansions together (2.11% with the same search mode). Item 149 stays open. The project owner decides if its kill condition includes the second chance.
-The project owner decided on 23 December 2026 that the overhead limit of 0.1% applies to the total of the 29 boards. The report still lists each board.
+The overhead limit of 0.1% applies to the total of the 29 boards (decision of the project owner, 23 December 2026). The [sweep](bench/sweeps/2026-12-23_item148-memory-retries/README.md) has the two tests in an exclusive slot:
 
-**24 December 2026.** The first exclusive overhead test of item 148 failed. The total passed (0.0027% of the router time, limit 0.1%), but `qfn_underpad_coupling` lost more time than the calculation explains (0.524 ms against 0.168 ms). The cause is the memory query, which costs more at the first call and after real work. The router did not change, and the model in `overhead.py` now contains this cost ([sweep](bench/sweeps/2026-12-23_item148-memory-retries/README.md)). Item 148 stays `in progress` until a new exclusive test passes.
+- The first test failed. The total passed (0.0027%), but `qfn_underpad_coupling` lost more time than the calculation explained (0.524 ms against 0.168 ms). The cause is the memory query, which costs more at the first call and after real work.
+- After this result, the cost model in `overhead.py` changed. The router and the limits did not change.
+- The second test passed: 0.013% for the 29 boards, no loss without an explanation, and the same sessions and counts.
+
+**24 December 2026.** Item 149 is `done 2026-12-24`, closed at its Kill gate as not kept (decision of the project owner). On the 29 boards, 0% of the endgame expansions are repeats without a change near them, and the limit is 20%.
+In the second chance, only 1.27% are repeats that failed again. This is the upper limit of the gain there. [PR #383](https://github.com/lfarrand/hyperroute/pull/383) does not merge, and no route changed.
 
 **23 December 2026.** Item 246 is `done 2026-12-23`. [PR #424](https://github.com/lfarrand/hyperroute/pull/424) adds opt-in `--insulation-domains FILE`.
 The file gives the voltage domains and one insulation record for each pair. The user supplies every value.
@@ -1172,9 +1175,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 146 -->
     - **146** Static analysis, hardened standard library and targeted mutation testing in CI (in progress).
     <!-- 148 -->
-    - **148** Per-phase peak-memory and endgame retry telemetry in the report (in progress).
     <!-- 149 -->
-    - **149** Versioned dirty queue with bounded attempts for endgame and repair (in progress; follows 148).
     <!-- 162 -->
     - **162** Move to KiCad 11.0.0 when it is released: pins, harness, baselines and records.
 
@@ -1614,9 +1615,8 @@ KiCad counts 2,805 of 2,835 connections in `pc/0037`. Five of the eight demos ar
   - **84 (`GPU2`).** The [synthetic screen](bench/sweeps/2026-12-17_gpu2-synthetic/README.md) passed on the RX 9070 XT. KiCad 10.0.9 found zero new errors and zero opens on both 300-net boards. The 5,000-net carrier passed the escape and layer checks only. Full routing, real boards (`W4`) and exclusive Step M2 tests remain open.
   - **94.** [Escape lanes](bench/sweeps/2026-12-19_item94-escape-lanes/README.md) lost 25 connections overall and used 264 more vias. Check OrangeCrab and Glasgow, recovery after smoothing, GND negotiation, pruning and rollback before exclusive PC tests.
   - **96.** [Solver and placement checks](bench/sweeps/2026-12-17_item96-thermal-placement/README.md) reached 2,000 parts and over 250,000 cells. Mesh refinement, independent labels, platform tests and exclusive profiles remain.
-  - **148.** The [new sweep](bench/sweeps/2026-12-23_item148-memory-retries/README.md) shows no repeat attempts in the endgame. It gives the numbers for the two definitions of a repeat, and item 149 stays open. The records for the 29 boards and for tiled `video` hold the new fields. The first overhead test in an exclusive slot failed on 24 December 2026, and a second test remains open.
   - **Step `K2`.** After #269, 748 KRT connections remain open. The four `fb_t2q_*` boards still have 90 open connections. Test local blockers on the 13 pads where the audit found a full-width exit only without the saved copper.
-  - **Open pull requests waiting for merge (12 items):** `92` ([#387](https://github.com/lfarrand/hyperroute/pull/387)), `95` ([#382](https://github.com/lfarrand/hyperroute/pull/382)), `123` ([#317](https://github.com/lfarrand/hyperroute/pull/317)), `133` ([#319](https://github.com/lfarrand/hyperroute/pull/319)), `135` ([#384](https://github.com/lfarrand/hyperroute/pull/384)), `137` ([#393](https://github.com/lfarrand/hyperroute/pull/393)), `142` ([#324](https://github.com/lfarrand/hyperroute/pull/324)), `144` ([#325](https://github.com/lfarrand/hyperroute/pull/325)), `146` ([#326](https://github.com/lfarrand/hyperroute/pull/326)), `148` ([#327](https://github.com/lfarrand/hyperroute/pull/327)), `149` ([#383](https://github.com/lfarrand/hyperroute/pull/383)) and `171` ([#336](https://github.com/lfarrand/hyperroute/pull/336)).
+  - **Open pull requests waiting for merge (10 items):** `92` ([#387](https://github.com/lfarrand/hyperroute/pull/387)), `95` ([#382](https://github.com/lfarrand/hyperroute/pull/382)), `123` ([#317](https://github.com/lfarrand/hyperroute/pull/317)), `133` ([#319](https://github.com/lfarrand/hyperroute/pull/319)), `135` ([#384](https://github.com/lfarrand/hyperroute/pull/384)), `137` ([#393](https://github.com/lfarrand/hyperroute/pull/393)), `142` ([#324](https://github.com/lfarrand/hyperroute/pull/324)), `144` ([#325](https://github.com/lfarrand/hyperroute/pull/325)), `146` ([#326](https://github.com/lfarrand/hyperroute/pull/326)) and `171` ([#336](https://github.com/lfarrand/hyperroute/pull/336)).
     The [plan review](docs/PLAN.md#2026-12-22-review-of-the-plan-and-the-next-100-items-phases-ad-to-an-items-218-to-317) gives the state of each pull request and what remains. Item 218 gives the merge order.
 - **Open**
 

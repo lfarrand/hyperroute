@@ -14,7 +14,7 @@ The fields are now in four records:
 and [16x](../../history/synthetic-tiled-video/0002_2026-12-23_pr-327-phase-memory-and-attempts-on-tiled-video-16x_92830d5.json).
 [results.json](results.json) has the same counters without times.
 
-**PC in use.** These measurements support no speed claim. The exclusive test of the 0.1% limit did not run.
+**PC in use.** These measurements support no speed claim. Only the two overhead tests of 24 December 2026 ran on a free PC: the first failed, and the second passed.
 
 This sweep replaces the [Windows sweep](../2026-12-21_item148-memory-retries/README.md) of 21 December.
 That sweep used an older base. It was not repeated on Windows.
@@ -51,8 +51,8 @@ Two definitions of such a repeat are possible, and they give very different numb
 - The changed router gave the same sessions, expansions, searches and attempt counts as the branch on all 29 boards.
 - The tiled boards have no measurement with this definition.
 
-**The decision for item 149 is open.** Its kill condition names only the endgame expansions (0%). Its "Why" text also names the second chance (39.20% together).
-The project owner decides if the condition includes the second chance.
+**Item 149 is closed as not kept** (decision of the project owner, 24 December 2026). Its kill condition needs at least 20% of the endgame expansions, and the result is 0%.
+In the second chance, the 1.27% of repeats that failed again are the upper limit of the gain, if no connection is lost. The review confirmed this number.
 
 The attempt counts of the report start again in each phase. Thus they do not show that a connection failed in an earlier phase.
 
@@ -163,22 +163,26 @@ It alternates the router of `main` and the router of the branch. All sessions, c
 | Above 10 s | 1 to 7 pairs, and the same search code in the two programs | The median of new / base is above 1.25 |
 
 One to seven pairs do not give a 99% interval. Their limit of 25% finds only a large loss, for example 50%.
-**On the boards above 10 s, which have 97.1% of the router time, a loss below 25% outside the 13 search functions stays hidden.**
+**On the boards above 10 s, which have 94% of the router time (94.0% in the first test, 94.3% in the second), a loss below 25% outside the 13 search functions stays hidden.**
 Thus the script also compares the machine code of 13 search functions, which expand the nodes, without the addresses.
 Only one difference is permitted: all changed field offsets move by the same number of bytes, because a structure has a new field.
 If the code is different, a board with fewer than eight pairs is "not checked".
+
+**The factor of two is larger than necessary.** It was selected for the first cost model, which was too low. With the new costs, it permits an additional loss
+equal to the known cost, for example 0.3 ms on `qfn_underpad_coupling`. In the second test, the limits of the five smallest boards were 5.0% to 7.8% of the run time.
+The factor did not change, because a changed limit needs a new test.
 
 A board is also "not checked" without a base run, or if its interval extends above 25% of the base time.
 A run with fewer than 29 boards cannot pass.
 The summary gives the number of these boards and their part of the router time, and the return code is then 4 and not 0.
 `tests/python/test_item148_overhead.py` checks that a loss of 50% does not pass for a short board, a board with few pairs and a board without a base run.
 
-### The test of 24 December 2026 failed
+### The first test of 24 December 2026 failed
 
 The first exclusive test ran at 03:05 UTC on 24 December 2026, on a free PC, with `main` at `dcdaee33` and the branch at `f3524e99`.
 It used 40 minutes and gave **return code 1**.
 
-- The 0.1% limit passed: 9.541 ms added in 355.991 s for the 29 boards (0.0027%). All sessions and counts agreed, no other program used the CPU, and all boards were checked.
+- The 0.1% limit passed: 9.541 ms added in 355.991 s for the 29 boards (0.0027%). All sessions and counts agreed, other programs used a maximum of 0.9% of the CPU, and all boards were checked.
 - The A/B comparison failed on `qfn_underpad_coupling`. The lower end of its interval was 0.417 ms, and the limit was 0.409 ms.
 - All five smallest boards had a loss above the calculated time:
 
@@ -214,16 +218,68 @@ Clocks inside the router gave these times on 12 boards (PC in use):
 **The router did not change.** The cost is usual for this query and necessary for one peak in each phase. A file that stays open saves approximately 5 µs
 of each query, and not the expensive part. `getrusage` needs less than 2 µs, but its peak stays across `exec`.
 
-**This changed after the result, in `overhead.py` only:**
+**This changed after the result, only in `overhead.py` and in the cost test that it starts (`tests/test_endgame_budget.cpp`):**
 
 1. The script now measures three costs of a close: the first close, a close after 32 MiB of new memory, and a close in a loop. It uses the median of 11 processes.
 2. The A/B comparison uses a low estimate: the first close, one expensive close for each later phase of 1 ms or more, and the loop value for all others.
-   This estimate was 12% below to 11% above the time inside the router on the 12 boards.
+   The review measured the time inside the router on 12 boards: the low estimate was 7% to 31% below it on all of them. Thus it does not hide a loss behind a cost that is too high.
+   An earlier measurement of the author gave 12% below to 11% above.
 3. The 0.1% limit uses a high estimate: the highest cost for each close.
 4. The 1% limit, the factor of two and the 25% limit did not change.
 
 With the new costs (PC in use), the data of the failed test would pass: the limit for `qfn_underpad_coupling` is 0.83 ms, and the total is 73 ms in 356 s (0.021%).
-**This is a calculation after the result, and not a pass.** A new exclusive test must decide.
+**This is a calculation after the result, and not a pass.**
+
+### The second test of 24 December 2026 passed
+
+The rule changed after the first result, so new data from a free PC had to decide. The review accepted the changed script before the test.
+The test ran from 04:46 to 04:56 UTC with `--earlier` and gave **return code 0**. [The complete result](overhead-2026-12-24-pass.json) is in this folder,
+and also [the result of the failed test](overhead-2026-12-24-failed.json).
+
+- Total of the 29 boards: 46.078 ms added in 354.635 s = **0.013%** (limit 0.1%). This is the high estimate.
+- No loss that the calculation does not explain. For `qfn_underpad_coupling`, the lower end of the interval was 0.392 ms and the limit was 0.563 ms.
+- All sessions, counts and expansions agreed. The 13 search functions were the same. All 29 boards were checked.
+- 19 boards ran again. The ten boards above 10 s come from the failed test, which used the same two router files (same SHA-256). They have the mark "earlier run".
+- **Disturbance:** short jobs of other agents and Git commands ran between 04:47 and 04:50, on the boards `interf_u` to `complex_hierarchy`.
+  Other programs used a maximum of 0.7% of the CPU on each board (limit 5%).
+
+The loss of a board is a failure if the lower end of its interval is above the limit. Boards with fewer than eight pairs have the median of new / base.
+The script gave the mark in its table only after this test. The change does not change a number or the verdict.
+
+| Board | Pairs | Router (s) | Added, low to high (ms) | Share | 99% interval of the difference (ms) | Limit (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| `ecc83-pp` | 200 | 0.016 | 0.318 to 0.993 | 6.1176% | 0.298 to 0.674 | 0.794 |
+| `interf_u` | 8 | 3.026 | 1.089 to 1.879 | 0.0621% | -137.750 to 531.060 | 32.662 |
+| `pic_programmer` | 17 | 0.588 | 0.647 to 1.304 | 0.2217% | -28.669 to 19.087 | 7.249 |
+| `StickHub` | 8 | 1.263 | 1.256 to 2.123 | 0.1681% | -14.700 to 30.110 | 15.028 |
+| `multichannel_mixer-unrouted` | 20 | 0.547 | 0.805 to 1.614 | 0.2951% | -21.293 to 12.731 | 7.152 |
+| `complex_hierarchy` | 45 | 0.230 | 0.525 to 1.180 | 0.5128% | -6.268 to -0.162 | 3.379 |
+| `kit-dev-coldfire-xilinx_5213` (earlier run) | 3 | 28.683 | 1.272 to 2.115 | 0.0074% | ratio 0.992 | ratio 1.25 |
+| `video` (earlier run) | 2 | 83.642 | 1.301 to 2.194 | 0.0026% | ratio 1.007 | ratio 1.25 |
+| `cap_chain` | 200 | 0.010 | 0.282 to 0.931 | 9.0271% | 0.149 to 0.347 | 0.664 |
+| `esp_prog` | 78 | 0.130 | 0.574 to 1.304 | 1.0024% | -0.772 to 2.266 | 2.444 |
+| `fb_t2q_fresh` (earlier run) | 4 | 15.965 | 1.194 to 2.034 | 0.0127% | ratio 0.987 | ratio 1.25 |
+| `fb_t2q_human` (earlier run) | 4 | 12.422 | 1.015 to 1.728 | 0.0139% | ratio 1.032 | ratio 1.25 |
+| `fb_t2q_pairs` (earlier run) | 4 | 15.797 | 1.194 to 2.034 | 0.0129% | ratio 1.028 | ratio 1.25 |
+| `fb_t2q_pairs2` | 8 | 9.507 | 0.970 to 1.707 | 0.0180% | -1,027.200 to 304.560 | 98.761 |
+| `flat_hierarchy` | 8 | 1.383 | 0.586 to 1.242 | 0.0898% | -106.110 to -26.140 | 15.546 |
+| `glasgow_revC` (earlier run) | 3 | 23.015 | 1.460 to 2.378 | 0.0103% | ratio 0.983 | ratio 1.25 |
+| `haasoscope_pro_max_test` (earlier run) | 2 | 103.287 | 1.254 to 2.120 | 0.0021% | ratio 0.996 | ratio 1.25 |
+| `lvds_converter_dualclk` | 50 | 0.201 | 0.501 to 1.180 | 0.5880% | -2.544 to 1.812 | 3.006 |
+| `orangecrab_ext_pll` (earlier run) | 4 | 16.540 | 1.389 to 2.307 | 0.0139% | ratio 0.992 | ratio 1.25 |
+| `qfn_csi_underpad_diff` | 62 | 0.161 | 0.440 to 1.117 | 0.6924% | -0.995 to 2.061 | 2.481 |
+| `qfn_diffpair_escape` | 200 | 0.008 | 0.257 to 0.931 | 11.4719% | 0.189 to 0.400 | 0.593 |
+| `qfn_interior_pads` | 200 | 0.009 | 0.257 to 0.931 | 9.8296% | 0.192 to 0.449 | 0.606 |
+| `qfn_underpad_coupling` | 200 | 0.008 | 0.245 to 0.869 | 11.2164% | 0.392 to 0.559 | 0.563 |
+| `rp2350_fpga_eensy_prePlane` (earlier run) | 4 | 12.275 | 1.387 to 2.305 | 0.0188% | ratio 1.022 | ratio 1.25 |
+| `sonde_u` | 56 | 0.190 | 0.464 to 1.117 | 0.5869% | -4.267 to -0.016 | 2.852 |
+| `splitflap_driver` | 10 | 1.056 | 0.829 to 1.614 | 0.1528% | -87.940 to 14.260 | 12.337 |
+| `tigard` | 9 | 1.165 | 0.756 to 1.490 | 0.1279% | -53.510 to 44.000 | 13.358 |
+| `ulx3s` (earlier run) | 3 | 22.843 | 1.221 to 2.088 | 0.0091% | ratio 0.997 | ratio 1.25 |
+| `watchy` | 16 | 0.665 | 0.690 to 1.248 | 0.1876% | -29.469 to 17.599 | 7.970 |
+
+The share of 16 boards is above 0.1%, because a phase close has a fixed time. The largest is 11.5% on `qfn_diffpair_escape` (0.9 ms of 8 ms, high estimate).
+This is information and not a failure (decision of 23 December).
 
 ### First estimate
 
@@ -258,10 +314,10 @@ python3 bench/sweeps/2026-12-23_item148-memory-retries/overhead.py --base BASE/h
 | 4 | the evidence is not sufficient: a board is not checked, or one of the 29 boards is missing |
 
 Each board first gets one pair. Then the script adds pairs to the boards above 10 s while the calculated end stays below 40 minutes
-(`--max-minutes`). The complete test used 40 minutes on the free PC.
+(`--max-minutes`). On the free PC, the complete test used 40 minutes, and the test with `--earlier` used 10 minutes.
 
 `--earlier DIR` takes the boards above 10 s from an earlier run. This is permitted only if the SHA-256 values of the two router programs are the same.
-All boards below 10 s run again. The summary gives the names of the boards from the earlier run.
+All boards below 10 s run again. The table marks each board from the earlier run, and the summary gives their names.
 
 ## Method
 

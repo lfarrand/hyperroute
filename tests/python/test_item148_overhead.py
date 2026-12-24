@@ -124,6 +124,19 @@ class Earlier(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     ov.read_earlier(folder, programs, stated, threads)
 
+    def test_cpu_use_of_other_programs_stays_in_the_result(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = self.folder(Path(tmp))
+            for share, code_ in ((0.01, 0), (0.06, 3)):
+                (folder / "summary.json").write_text(json.dumps({"threads": "16", "boards": {"long": {"foreign_cpu": share}}}),
+                                                     encoding="utf-8")
+                earlier = ov.read_earlier(folder, ["x", "y"], ["x", "y"], "16")["long"]
+                result = ov.board_result(earlier, COSTS, True)
+                self.assertEqual(result["foreign_cpu"], share)
+                self.assertEqual(ov.conclude({"long": result}, expected=1)["return_code"], code_)
+                self.assertIn("| long (earlier run) | 2 |", ov.table_row("long", result))
+                self.assertIn("| long | 2 |", ov.table_row("long", {**result, "earlier": False}))
+
     def test_the_run_gives_its_programs(self):
         with tempfile.TemporaryDirectory() as tmp:
             folder = self.folder(Path(tmp), programs=["x", "y"])
