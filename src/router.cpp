@@ -1503,11 +1503,11 @@ bool GridRouter::trim_free_ends(int net, const std::vector<Conn>& conns, std::ve
 }
 
 // Candidate routes and the final session must use the same neck-downs, via spans and junctions.
-void GridRouter::export_copper(std::size_t ni, const NetState& st, NetRoute& out) const {
+void GridRouter::export_copper(std::size_t ni, const NetState& st, NetRoute& out, bool trim) const {
     const NetPlan& p = plans_[ni];
     std::set<int> keep(st.junctions.begin(), st.junctions.end());
     std::vector<Conn> trimmed;
-    const bool cut = trim_free_ends(static_cast<int>(ni), st.conns, trimmed);
+    const bool cut = trim && trim_free_ends(static_cast<int>(ni), st.conns, trimmed);
     for (const auto& c : cut ? trimmed : st.conns) {
         std::vector<int> run;
         std::vector<uint8_t> nar;

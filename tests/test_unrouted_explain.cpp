@@ -438,6 +438,53 @@ TEST_CASE("unrouted_explain: live routed 3-net bottleneck reports exact 3-net co
     CHECK(verify_route_result_wording(b, exp_1t, true).empty());
 }
 
+TEST_CASE("unrouted_explain: a path that ends on a track of its net gives a local cause", "[unrouted_explain][router]") {
+    // Two tracks fit in the slot (x = 9000 to 15000, y = 5050 to 6150), and three nets need it. R3 and R4 of N3
+    // have a long track between them, so the path of the open pad L3 ends on that track and not on a pad.
+    krtest::BoardSpec s;
+    s.w = 24000;
+    s.h = 16000;
+    s.layers = 1;
+    s.with_via = false;
+    s.width = 200;
+    s.clearance = 150;
+    s.comps = {
+        {"SMD1", "L1", 3000, 4200},  {"SMD1", "L5", 3000, 1000},  {"SMD1", "R1", 17000, 4200}, {"SMD1", "R5", 17000, 1000},
+        {"SMD1", "L2", 3000, 7000},  {"SMD1", "L6", 3000, 15000}, {"SMD1", "R2", 17000, 7000}, {"SMD1", "R6", 17000, 15000},
+        {"SMD1", "L3", 3000, 5600},  {"SMD1", "R3", 20000, 1600}, {"SMD1", "R4", 20000, 9600},
+    };
+    s.nets = {{"N1", {"L1-1", "R1-1", "L5-1", "R5-1"}}, {"N2", {"L2-1", "R2-1", "L6-1", "R6-1"}}, {"N3", {"R3-1", "R4-1", "L3-1"}}};
+    s.extra_structure =
+        "    (keepout \"\" (polygon F.Cu 0  9000 0 15000 0 15000 5050 9000 5050))\n"
+        "    (keepout \"\" (polygon F.Cu 0  9000 6150 15000 6150 15000 16000 9000 16000))\n";
+    const Board b = read_dsn(krtest::make_dsn(s));
+
+    RouterOptions opt = base_opts();
+    const RouteResult plain = route_board(b, opt);
+    REQUIRE(verify_routes(b, plain, opt).empty());
+    REQUIRE(plain.connections == 8);
+    REQUIRE(plain.connections_routed == 7);
+    REQUIRE_FALSE(plain.nets[2].complete());
+    REQUIRE(plain.nets[2].wires.size() == 1);
+
+    opt.explain_unrouted = true;
+    std::string first;
+    for (const int threads : {1, 4, 16}) {
+        CAPTURE(threads);
+        opt.threads = threads;
+        const RouteResult r = route_board(b, opt);
+        CHECK(session_of(b, r) == session_of(b, plain));
+        REQUIRE(r.nets[2].explain.size() == 1);
+        const UnroutedExplain& e = r.nets[2].explain[0];
+        CHECK(e.pad == "L3-1");
+        REQUIRE(e.scoped_core.has_core);
+        CHECK(e.scoped_core.core_nets == std::vector<std::string>{"N1", "N2", "N3"});
+        CHECK(verify_route_result_wording(b, r, true).empty());
+        if (first.empty()) first = scoped_core_to_json(e.scoped_core);
+        CHECK(scoped_core_to_json(e.scoped_core) == first);
+    }
+}
+
 TEST_CASE("unrouted_explain: CI wording gate scans --report and --explain-unrouted and rejects unproved claims",
           "[unrouted_explain][wording][cli]") {
     TempDir td;
