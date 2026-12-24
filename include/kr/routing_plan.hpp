@@ -19,6 +19,7 @@
 //    vias, track_um_quantized) and roll back cleanly to the pre-stage
 //    RouteResult snapshot on regression.
 
+#include <array>
 #include <cstddef>
 #include <functional>
 #include <map>
@@ -112,6 +113,8 @@ struct DiffPairRuleSpec {
     double gap_um = 0.0;
     std::optional<double> skew_budget_mm;
     std::optional<double> skew_budget_ps;
+    // The P pad and the N pad ("REF-PIN") of each stop, from the source to the load.
+    std::vector<std::array<std::string, 2>> path{};
 
     bool operator==(const DiffPairRuleSpec&) const = default;
 };
@@ -311,7 +314,8 @@ StageMetrics compute_stage_metrics(
     const Board& board,
     const RouteResult& result,
     const RouterOptions& verify_opt,
-    std::vector<Violation>* out_violations = nullptr);
+    std::vector<Violation>* out_violations = nullptr,
+    const std::vector<std::string>& skipped = {});  // Do not count the open connections of these nets.
 
 struct PlanStageContext {
     const Board& board;
@@ -319,6 +323,7 @@ struct PlanStageContext {
     RouteResult& result;
     bool has_routed = false;
     int stage_index = 0;
+    std::vector<std::string> skipped{};  // The stage does not count the open connections of these nets.
 };
 
 // A violation that a stage candidate adds. The position uses the frame of the DSN, as in the run report.

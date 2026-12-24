@@ -6,17 +6,23 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 387.
 
-- Done: 219.
+- Done: 221.
 
-- Not done: 168.
+- Not done: 166.
 
 - In progress: 19.
 
-- Open: 149.
+- Open: 147.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**24 December 2026.** Items 363 and 364, corrections after a code reading. The plan check of a native job compares the full length of each track, so it finds a gap. It also compares track widths, via sizes, drills and layer spans, and it finds copper without a net.
+It refuses an arc that exceeds the board limit. `--time-limit-s` applies when the pair stage connects other pads. A note names each open skipped net, and each pour that a rule area without copper fill covers in part.
+
+**23 December 2026.** Items 363 and 364 are done. A plan can name the pads of a pair in order, and the pair stage then connects all pads of the two nets.
+A failed pair search names the obstacle, its place and the grid. A native job accepts tracks, arcs and vias in the input, and it accepts `--skip-net`. It does not change the input copper.
 
 **24 December 2026.** Items 386 and 387 are new, and they are open: pairs on large boards, and the report of open connections. Item 384 has two more faults of the DSN export, the keepouts of mask openings and small holes and the track arcs.
 
@@ -1607,9 +1613,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 36. **Wave 36.** Phase AU, items that need the first group.
     <!-- 363 -->
-    - **363** Complete a pair that has more than two pads on each net (follows 356, 357).
     <!-- 364 -->
-    - **364** Permit native stages with skipped nets and existing copper (follows 356, 357, 363).
     <!-- 365 -->
     - **365** Refill the zones and check them in a routing plan (follows 364).
     <!-- 366 -->
