@@ -2138,6 +2138,7 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
         }
         o << "],\n";
     }
+    if (res.kicad_rules) o << "  \"kicad_rules\": " << res.kicad_rules->to_json() << ",\n";
     if (!res.board_audit.sense_tap_audit.empty())
         o << "  \"sense_tap_audit\": " << format_sense_tap_audit_json(res.board_audit.sense_tap_audit) << ",\n";
     o << "  \"pcb_modified\": " << (res.pcb_modified ? "true" : "false") << ",\n";
@@ -2760,6 +2761,14 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
               << "<td>" << html_escape(diag.message) << "</td></tr>\n";
         }
         o << "</tbody></table>\n</div>\n";
+    }
+
+    if (res.kicad_rules && !(res.kicad_rules->ignored.empty() && res.kicad_rules->notes.empty())) {
+        o << "<h2>Custom rules that this job did not apply</h2>\n<div class=\"panel\">\n<ul>\n";
+        for (const auto& line : res.kicad_rules->ignored)
+            o << "<li><strong>Warning:</strong> " << html_escape(line) << "</li>\n";
+        for (const auto& line : res.kicad_rules->notes) o << "<li>" << html_escape(line) << "</li>\n";
+        o << "</ul>\n<p>KiCad can check these rules. The audit JSON has the full list.</p>\n</div>\n";
     }
 
     if (!res.board_audit.net_bounds.empty()) {

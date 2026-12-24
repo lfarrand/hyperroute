@@ -17,6 +17,7 @@
 
 #include "kr/dsn_reader.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/kicad_rule_support.hpp"
 #include "kr/operating_power.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/placement_io.hpp"
@@ -411,30 +412,6 @@ void attach_kicad_existing_copper(Board& board, const KiCadPcb& pcb) {
         fv.layer_to = l1;
         board.fixed_vias.push_back(std::move(fv));
     }
-}
-
-std::vector<std::string> detect_unsupported_kicad_dru_constraints(std::string_view dru_text) {
-    std::vector<std::string> out;
-    if (dru_text.empty()) return out;
-    static const std::set<std::string> kKnownConstraints = {
-        "clearance",      "track_width",     "via_diameter",   "via_drill",        "hole_clearance",
-        "hole_to_hole",   "edge_clearance",  "silk_clearance", "annular_width",    "disallow",
-        "diff_pair_gap",  "diff_pair_uncoupled", "min_length", "max_length",       "skew",
-        "physical_clearance", "courtyard_clearance", "thermal_relief_gap", "thermal_spoke_width",
-        "copper_finish",  "solder_mask_clearance", "paste_margin",
-    };
-    const SNode root = parse_sexpr("(" + std::string(dru_text) + ")");
-    for (const SNode* rule : root.find_all("rule")) {
-        const std::string rname = rule->size() > 1 && !rule->items[1].is_list ? rule->items[1].atom : "<unnamed>";
-        for (const SNode* con : rule->find_all("constraint")) {
-            if (con->size() < 2 || con->items[1].is_list) continue;
-            const std::string ctype = to_lower_ascii(con->items[1].atom);
-            if (kKnownConstraints.find(ctype) == kKnownConstraints.end()) {
-                out.push_back(rname + ":" + ctype);
-            }
-        }
-    }
-    return out;
 }
 
 std::map<std::string, std::string> parse_extracta_declared_digests(std::string_view text) {
@@ -996,7 +973,7 @@ LoadedCrossFormatBoard load_cross_format_file(const fs::path& path, const CrossF
         if (has_pro) inf.supplements.push_back({pro_path.filename().string(), facts.file_hashes[pro_path.filename().string()], "kicad_pro"});
         if (has_dru) inf.supplements.push_back({dru_path.filename().string(), facts.file_hashes[dru_path.filename().string()], "kicad_dru"});
 
-        for (const auto& unk : detect_unsupported_kicad_dru_constraints(dru_text)) {
+        for (const auto& unk : unknown_kicad_rule_types(dru_text)) {
             inf.states[F::Rules] = S::Unsupported;
             inf.issues.push_back({F::Rules, S::Unsupported, unk, "Unknown enabled DRU constraint"});
         }

@@ -19,6 +19,7 @@
 #include "kr/board_audit.hpp"
 #include "kr/cli.hpp"
 #include "kr/diff_channel_audit.hpp"
+#include "kr/kicad_rule_support.hpp"
 #include "kr/routing_plan.hpp"
 
 using namespace kr;
@@ -1019,6 +1020,53 @@ TEST_CASE("RoutingPlan channels schema round-trips, validates strictly, and inte
         CHECK(html.find("D<1>") == std::string::npos);
         CHECK(html.find("USB<3>") == std::string::npos);
         CHECK(html.find("No signal-integrity findings.") == std::string::npos);
+    }
+
+    // Item 351: the table of custom rules says which types change the audit of a channel.
+    {
+        const TempDir rules_dir("rules");
+        const std::string board = rules_dir.write("usbc.kicad_pcb", pcb_bytes);
+        auto open_gap = plan;
+        open_gap.channels[0].coupled_gap_um.reset();
+        const std::string open_plan = rules_dir.write("plan.json", serialize_routing_plan_json(open_gap));
+        std::string messages;
+        auto channel_result = [&](const std::string& constraint, const std::string& used_plan) {
+            rules_dir.write("usbc.kicad_dru", "(rule \"r\" (constraint " + constraint + "))");
+            const std::string json = rules_dir.at("audit.json");
+            messages = std::get<2>(run_args({"--pcb-in", board, "--audit-board", "--plan", used_plan, "--audit-json", json}));
+            const std::string text = read_text(json);
+            const auto from = text.find("\"diff_channels\": [");
+            REQUIRE(from != std::string::npos);
+            int depth = 0;
+            std::size_t to = text.find('[', from);
+            do {
+                depth += (text[to] == '[') - (text[to] == ']');
+            } while (++to < text.size() && depth > 0);
+            return text.substr(from, to - from);
+        };
+        const std::string base = channel_result("silk_clearance (min 1mm)", open_plan);
+        const std::string fixed = channel_result("silk_clearance (min 1mm)", plan_path);
+        // `max` is the limit of a requested gap, so it needs one. The tracks have a gap of 0.127 mm,
+        // and the channel has a tolerance of 0.06 mm.
+        CHECK((channel_result("diff_pair_gap (opt 3mm) (max 0.18mm)", open_plan) !=
+               channel_result("diff_pair_gap (opt 3mm)", open_plan)));
+        // The gap in the plan has priority over the rule.
+        CHECK(channel_result("diff_pair_gap (opt 3mm)", plan_path) == fixed);
+        CHECK_THAT(messages, ContainsSubstring("only a channel without coupled_gap_um in the plan uses this type"));
+        channel_result("diff_pair_gap (opt 3mm)", open_plan);
+        CHECK_THAT(messages, ContainsSubstring("audit applied diff_pair_gap in part"));
+        for (const auto& row : kicad_rule_support_table()) {
+            if (row.type == "disallow" || row.type == "zone_connection" || row.type == "via_span") continue;
+            for (const char* arg : {"min", "opt", "max"}) {
+                const std::string value = std::string(arg) == "max" ? "0.01mm" : "3mm";
+                INFO(row.type << " " << arg);
+                const auto& cell = row.cell(RuleStage::Audit);
+                if (cell.applied.find(arg) != std::string_view::npos) continue;  // the audit test covers it
+                if (row.type == "diff_pair_gap" && std::string(arg) == "max") continue;  // see above
+                CHECK((channel_result(std::string(row.type) + " (" + arg + " " + value + ")", open_plan) != base) ==
+                      (cell.feature == RuleFeature::Channels && cell.feature_applied.find(arg) != std::string_view::npos));
+            }
+        }
     }
 
     // A conflict must fail before either mode reads input or writes output.

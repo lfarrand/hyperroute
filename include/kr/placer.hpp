@@ -23,6 +23,7 @@
 
 #include "kr/channel_arrays.hpp"
 #include "kr/geometry.hpp"
+#include "kr/kicad_rule_support.hpp"
 #include "kr/placement_intent.hpp"
 #include "kr/placement_rules.hpp"
 
@@ -601,6 +602,7 @@ struct PlacerReport {
     std::vector<PlacerBusSwap> bus_swap_eco;
     std::vector<ChannelArrayReport> channel_arrays;
     std::optional<ChannelArrayComparisonReport> channel_array_comparison;
+    std::optional<KiCadRuleReport> kicad_rules;  // set by the caller when the board has custom rules
 
     std::string to_json() const;
 };

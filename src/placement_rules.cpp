@@ -411,6 +411,28 @@ struct Evaluator {
         return limit.rule < 0 || rules[static_cast<std::size_t>(limit.rule)].severity != "warning";
     }
 
+    Tri condition_match(std::size_t rule, const Query& q) const {
+        if (rules[rule].condition.empty()) return Tri::True;
+        const Query swapped{q.b, q.a, q.layer};
+        return tri_or(evaluate(conditions[rule], q, classes), evaluate(conditions[rule], swapped, classes));
+    }
+
+    static Tri layer_match(const KiCadPlacementRule& rule, std::string_view layer, bool physical) {
+        if (rule.layer == "outer" || rule.layer == "inner") return physical ? Tri::Unknown : tri(rule.layer == "outer");
+        return rule.layer.empty() ? Tri::True : layer_is(layer, rule.layer);
+    }
+
+    // What the conditions can see of a part. The placer can move it to the other side with its courtyard.
+    std::string describe_part(const PlacementPart& part) const {
+        std::string text;
+        for (int k = 0; k < 4; ++k) {
+            const Item item{&part, (k & 1) ? Form::CourtyardLine : Form::Footprint, (k & 2) != 0, false};
+            text += '|';
+            for (const auto& node : conditions) describe(node, {item, item, item.layer()}, classes, text);
+        }
+        return text;
+    }
+
     // A later rule replaces the name and the severity. It replaces the minimum only if it has one.
     void resolve(const Query& q, bool physical, double extra_um, Limits& out) const {
         out.assign(1, {});
@@ -418,16 +440,7 @@ struct Evaluator {
         for (std::size_t i = 0; i < rules.size(); ++i) {
             const auto& rule = rules[i];
             if (!rule.problem.empty() || !(physical ? rule.physical : rule.courtyard)) continue;
-            Tri match = Tri::True;
-            if (!rule.condition.empty()) {
-                const Query swapped{q.b, q.a, q.layer};
-                match = tri_or(evaluate(conditions[i], q, classes), evaluate(conditions[i], swapped, classes));
-            }
-            if (rule.layer == "outer" || rule.layer == "inner") {
-                match = tri_and(match, physical ? Tri::Unknown : tri(rule.layer == "outer"));
-            } else if (!rule.layer.empty()) {
-                match = tri_and(match, layer_is(q.layer, rule.layer));
-            }
+            const Tri match = tri_and(condition_match(i, q), layer_match(rule, q.layer, physical));
             if (match == Tri::False) continue;
             const auto& value = physical ? rule.physical_um : rule.courtyard_um;
             const std::size_t before = out.size();
@@ -459,35 +472,49 @@ struct Evaluator {
         }
     }
 
-    // Call `check(limits)` for each check that KiCad does for two courtyards on one side.
-    template <class Check>
-    void pair(const PlacementPart& a, bool other_a, const PlacementPart& b, bool other_b, bool back,
-              Limits& limits, const Check& check) const {
+    // Call `visit(query, physical, extra_um)` for each check that KiCad does for two courtyards on one side.
+    template <class Visit>
+    static void pair_queries(const PlacementPart& a, bool other_a, const PlacementPart& b, bool other_b, bool back,
+                             const Visit& visit) {
         const auto& cy_a = courtyard(a, other_a);
         const auto& cy_b = courtyard(b, other_b);
         const double slack = kKiCadCourtyardSlackUm;
         const Item fa{&a, Form::Footprint, back, other_a}, fb{&b, Form::Footprint, back, other_b};
-        resolve({fa, fb, back ? "B.Cu" : "F.Cu"}, false, -2 * slack, limits);
-        check(limits);
+        visit(Query{fa, fb, back ? "B.Cu" : "F.Cu"}, false, -2 * slack);
         for (Form form_a : {Form::Footprint, Form::CourtyardLine}) {
             for (Form form_b : {Form::Footprint, Form::CourtyardLine}) {
                 const double extra = (form_a == Form::Footprint ? -slack : 0.5 * cy_a.line_width_um) +
                                      (form_b == Form::Footprint ? -slack : 0.5 * cy_b.line_width_um);
-                resolve({{&a, form_a, back, other_a}, {&b, form_b, back, other_b}, back ? "B.CrtYd" : "F.CrtYd"},
-                        true, extra, limits);
-                check(limits);
+                visit(Query{{&a, form_a, back, other_a}, {&b, form_b, back, other_b}, back ? "B.CrtYd" : "F.CrtYd"},
+                      true, extra);
             }
         }
     }
 
-    template <class Check>
-    void edge(const PlacementPart& part, bool other_side, bool back, Limits& limits, const Check& check) const {
+    template <class Visit>
+    void edge_queries(const PlacementPart& part, bool other_side, bool back, const Visit& visit) const {
         for (Form form : {Form::Footprint, Form::CourtyardLine}) {
             const double extra = edge_half_um + (form == Form::Footprint
                 ? -kKiCadCourtyardSlackUm : 0.5 * courtyard(part, other_side).line_width_um);
-            resolve({{&part, form, back, other_side}, {}, back ? "B.CrtYd" : "F.CrtYd"}, true, extra, limits);
-            check(limits);
+            visit(Query{{&part, form, back, other_side}, {}, back ? "B.CrtYd" : "F.CrtYd"}, true, extra);
         }
+    }
+
+    // Call `check(limits)` for each of these checks.
+    template <class Check>
+    void pair(const PlacementPart& a, bool other_a, const PlacementPart& b, bool other_b, bool back,
+              Limits& limits, const Check& check) const {
+        pair_queries(a, other_a, b, other_b, back, [&](const Query& q, bool physical, double extra_um) {
+            resolve(q, physical, extra_um, limits);
+            check(limits);
+        });
+    }
+    template <class Check>
+    void edge(const PlacementPart& part, bool other_side, bool back, Limits& limits, const Check& check) const {
+        edge_queries(part, other_side, back, [&](const Query& q, bool physical, double extra_um) {
+            resolve(q, physical, extra_um, limits);
+            check(limits);
+        });
     }
 };
 
@@ -569,13 +596,7 @@ std::shared_ptr<const PlacementRuleTable> PlacementRuleTable::build(const Placem
     std::vector<const PlacementPart*> sample;
     for (const auto& part : board.parts) {
         const auto& cy = Evaluator::courtyard(part, false);
-        std::string text = cy.empty() ? "none" : std::to_string(cy.line_width_um);
-        // The placer can move a part to the other side with its courtyard.
-        for (int k = 0; k < 4; ++k) {
-            const Item item{&part, (k & 1) ? Form::CourtyardLine : Form::Footprint, (k & 2) != 0, false};
-            text += '|';
-            for (const auto& node : eval.conditions) describe(node, {item, item, item.layer()}, eval.classes, text);
-        }
+        std::string text = (cy.empty() ? "none" : std::to_string(cy.line_width_um)) + eval.describe_part(part);
         const auto [it, added] = known.emplace(std::move(text), static_cast<int>(sample.size()));
         if (added) sample.push_back(&part);
         table->part_class_.push_back(it->second);
@@ -626,6 +647,69 @@ std::shared_ptr<const PlacementRuleTable> PlacementRuleTable::build(const Placem
     }
     for (const double gap : table->class_widest_) table->widest_ = std::max(table->widest_, gap);
     return table;
+}
+
+std::vector<PlacementRuleUses> placement_rule_uses(const PlacementBoard& board, const KiCadDesignRules& rules,
+                                                   bool both_sides) {
+    const Evaluator eval(board, rules);
+    std::vector<PlacementRuleUses> out(eval.rules.size());
+    for (std::size_t i = 0; i < out.size(); ++i) {
+        for (const bool physical : {false, true}) {
+            auto& use = physical ? out[i].physical : out[i].courtyard;
+            for (const bool back : {false, true}) {
+                const char* layer = physical ? (back ? "B.CrtYd" : "F.CrtYd") : (back ? "B.Cu" : "F.Cu");
+                const Tri match = Evaluator::layer_match(eval.rules[i], layer, physical);
+                if (match != Tri::Unknown) use.layer[back ? 1 : 0] = match == Tri::True;
+            }
+        }
+    }
+    const auto visit = [&](const Query& q, bool physical, double) {
+        for (std::size_t i = 0; i < out.size(); ++i) {
+            const auto& rule = eval.rules[i];
+            if (!rule.problem.empty() || !(physical ? rule.physical : rule.courtyard)) continue;
+            auto& use = physical ? out[i].physical : out[i].courtyard;
+            const Tri condition = eval.condition_match(i, q), layer = Evaluator::layer_match(rule, q.layer, physical);
+            if (condition == Tri::False || layer == Tri::False) continue;
+            use.condition_unknown = use.condition_unknown || condition == Tri::Unknown;
+            use.layer_unknown = use.layer_unknown || layer == Tri::Unknown;
+            use.applies = use.applies || (condition == Tri::True && layer == Tri::True);
+        }
+    };
+
+    // Two parts of each class are sufficient, because the conditions see no difference in one class.
+    std::map<std::string, std::size_t> known;
+    std::vector<std::vector<const PlacementPart*>> classes;
+    for (const auto& part : board.parts) {
+        const std::string text = std::to_string(static_cast<int>(part.side)) + (part.front_courtyard.empty() ? "-" : "f") +
+                                 (part.back_courtyard.empty() ? "-" : "b") + eval.describe_part(part);
+        const auto [it, added] = known.emplace(text, classes.size());
+        if (added) classes.emplace_back();
+        if (classes[it->second].size() < 2) classes[it->second].push_back(&part);
+    }
+    // The courtyards of a part on one side of the board: false is the one on the side of the footprint.
+    const auto courtyards = [&](const PlacementPart& part, bool back) {
+        std::vector<bool> other;
+        const bool own_side = (part.side == PlacementSide::Back) == back;
+        if ((own_side || both_sides) && !Evaluator::courtyard(part, false).empty()) other.push_back(false);
+        if (!own_side && !Evaluator::courtyard(part, true).empty()) other.push_back(true);
+        return other;
+    };
+    const bool has_edge = !board.outlines.empty() || !board.cutouts.empty();
+    for (const bool back : {false, true}) {
+        for (std::size_t a = 0; a < classes.size(); ++a) {
+            const auto& part = *classes[a].front();
+            for (const bool other : courtyards(part, back)) {
+                if (has_edge) eval.edge_queries(part, other, back, visit);
+                for (std::size_t b = a; b < classes.size(); ++b) {
+                    if (b == a && classes[a].size() < 2) continue;
+                    const auto& next = *classes[b].back();
+                    for (const bool other_b : courtyards(next, back))
+                        Evaluator::pair_queries(part, other, next, other_b, back, visit);
+                }
+            }
+        }
+    }
+    return out;
 }
 
 }  // namespace kr

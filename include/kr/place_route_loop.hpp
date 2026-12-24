@@ -36,6 +36,7 @@
 #include "kr/current_sizing.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/kicad_rule_support.hpp"
 #include "kr/part_data.hpp"
 #include "kr/placement_io.hpp"
 #include "kr/placer.hpp"
@@ -373,6 +374,7 @@ struct PlaceRouteLoopResult {
     std::vector<std::string> notes;  // "code: message" for each via protection type that final_pcb_text loses.
 
     std::optional<PlaceRouteLoopComparison> comparison;
+    std::optional<KiCadRuleReport> kicad_rules;  // set by the caller when the board has custom rules
     std::string floorplan_svg;  // Input poses. Excluded from the loop report.
 };
 

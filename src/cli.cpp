@@ -43,6 +43,7 @@
 #include "dc_cases.hpp"
 #include "kr/vmin_signoff.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/kicad_rule_support.hpp"
 #include "kr/length_match.hpp"
 #include "kr/live_view.hpp"
 #include "scene_export.hpp"
@@ -395,6 +396,8 @@ Options:
   --place-rounds N       max closed-loop place-route-verify correction rounds (1..20, default 4)
   --place-report FILE    write the placement report or the layout reuse delta as JSON
   --place-only           run placement and legality checks without routing or thermal solve
+  --stop-on-ignored-rule  with --pcb-in and placement, routing or an audit: stop before the job when a
+                         copper or placement rule of the .kicad_dru file is not applied in full
   --place-weights MODE   net weights for --place: inferred (default) or uniform
   --place-decoupling V   place each decoupling capacitor at one supply pin: off (default) or on
   --place-seed N         deterministic integer seed for --place (1..1000000000, default 1)
@@ -2439,6 +2442,12 @@ std::string off_board_json(const Board& board, const RouteResult& res) {
     return o.str();
 }
 
+// A custom rule for the pair gap has an effect only on a channel that gives no gap (item 351).
+bool uses_channel_gap_rule(const RoutingPlan& plan) {
+    return std::any_of(plan.channels.begin(), plan.channels.end(),
+                       [](const DiffChannelSpec& c) { return !c.coupled_gap_um; });
+}
+
 }  // namespace
 
 std::string detail::violations_json(const Board& board, const std::vector<Violation>& v) {
@@ -2633,6 +2642,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     PlacementMode place_mode = PlacementMode::Off;
     bool place_set = false;
     bool place_only = false;
+    bool stop_on_ignored_rule = false;
     bool place_weights_inferred = true;
     bool place_weights_set = false;
     bool place_decoupling = false;
@@ -3632,6 +3642,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             place_only = true;
             continue;
         }
+        if (a == "--stop-on-ignored-rule") {
+            stop_on_ignored_rule = true;
+            continue;
+        }
         if (a == "--place-weights") {
             if (i + 1 >= args.size() || args[i + 1].empty()) {
                 err << "error: --place-weights needs inferred or uniform\n";
@@ -4375,6 +4389,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: --pour-layer-cost needs a DSN input and a session output.\n";
         return kExitUsage;
     }
+    if (stop_on_ignored_rule &&
+        (pcb_in.empty() || reuse || preview_only || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
+         !cross_format_report.empty() ||
+         (input.empty() && place_mode == PlacementMode::Off && floorplan_file.empty() && !audit_board_flag &&
+          audit_json_path.empty() && report_html_path.empty() && !add_teardrops && !repair_hygiene))) {
+        err << "error: --stop-on-ignored-rule needs --pcb-in and placement, routing or a board audit.\n";
+        return kExitUsage;
+    }
     // Some readers run before the mode-specific path checks. An error report
     // must never replace a primary input, a companion, or an earlier output.
     InputReport status{!match_lengths_file.empty() ? match_lengths_file :
@@ -4401,6 +4423,30 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             if (arg.starts_with('@')) paths.emplace_back(arg.substr(1));
         if (!check_no_path_alias(report, "--report", paths, err)) return kExitUsage;
         return status.fail(report, err, code, object, message);
+    };
+    // Item 351: name the custom rules that this job does not apply. Returns false when the job must stop.
+    std::optional<KiCadRuleReport> kicad_rules;
+    auto check_custom_rules = [&](const std::string& path, const KiCadPcb& pcb, const RuleJob& job) {
+        KiCadRuleReport rule_report =
+            analyze_kicad_rules(load_companion_dru_text(path), pcb, load_kicad_design_rules(path), job);
+        if (rule_report.empty()) return true;
+        for (const auto& line : rule_report.ignored) err << "warning: " << detail::single_line(line) << "\n";
+        for (const auto& line : rule_report.notes) err << "note: " << detail::single_line(line) << "\n";
+        kicad_rules = std::move(rule_report);
+        if (!stop_on_ignored_rule || kicad_rules->ignored.empty()) return true;
+        err << "error: --stop-on-ignored-rule: this job does not apply " << kicad_rules->ignored.size()
+            << (kicad_rules->ignored.size() == 1 ? " custom rule" : " custom rules") << " in full\n";
+        return false;
+    };
+    // The exit code if the job must stop: a rule that is not applied with the option, or a file that cannot be read.
+    auto stop_for_custom_rules = [&](const KiCadPcb& pcb, const RuleJob& job) -> std::optional<int> {
+        try {
+            if (check_custom_rules(pcb_in, pcb, job)) return std::nullopt;
+            return fail("preflight.rules", pcb_in, kicad_rules->ignored.front());
+        } catch (const std::exception& e) {
+            err << "error: cannot read the rules of '" << pcb_in << "': " << e.what() << "\n";
+            return fail("preflight.rules", pcb_in, e.what());
+        }
     };
     // A misspelled required key can also cause a missing-field error.
     // Show the first unknown key and retain all parser errors for other callers.
@@ -4764,6 +4810,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         cf_opts.expected_truth_path = truth_manifest;
         CrossFormatRunReport cf_rep;
         try {
+            if (lower_extension(fs::path(input)) == ".kicad_pcb" && !load_companion_dru_text(input).empty()) {
+                RuleJob rule_job;
+                rule_job.stages = {RuleStage::Routing};
+                rule_job.router_reads_rules = false;
+                check_custom_rules(input, read_kicad_pcb_file(input), rule_job);
+            }
             cf_rep = run_cross_format_pipeline(fs::path(input), cf_opts, opt);
         } catch (const std::exception& e) {
             err << "error: " << e.what() << "\n";
@@ -5333,6 +5385,13 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             err << "error: --floorplan-svg requires --place-weights inferred\n";
             return kExitUsage;
         }
+        if (!preview_only) {
+            RuleJob rule_job;
+            rule_job.stages = {RuleStage::Placement};
+            if (!place_only) rule_job.stages.push_back(RuleStage::Routing);
+            rule_job.router_reads_rules = false;
+            if (const auto code = stop_for_custom_rules(pcb_doc, rule_job)) return *code;
+        }
         if (place_only) {
             PlaceOnlyResult pres;
             try {
@@ -5357,6 +5416,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                     return fail("output.write", pcb_out, "Cannot write the board.");
                 }
             }
+            pres.placer.report.kicad_rules = kicad_rules;
             const std::string pjson =
                 (!place_report_path.empty() || !report.empty()) ? pres.placer.report.to_json() : std::string();
             if (!place_report_path.empty()) {
@@ -5421,6 +5481,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return fail("output.write", pcb_out, "Cannot write the board.");
             }
         }
+        lres.kicad_rules = kicad_rules;
         const std::string json_report =
             (!place_report_path.empty() || !report.empty()) ? format_place_route_loop_json(lres) : std::string();
         if (!place_report_path.empty()) {
@@ -5718,6 +5779,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
         }
 
+        RuleJob rule_job;
+        rule_job.stages = {RuleStage::Audit};
+        if (add_teardrops) rule_job.features.push_back(RuleFeature::Teardrops);
+        if (parsed_plan && uses_channel_gap_rule(*parsed_plan)) rule_job.features.push_back(RuleFeature::Channels);
+        if (const auto code = stop_for_custom_rules(pcb_doc, rule_job)) return *code;
+
         int cur_rc = kExitOk;
         if (!load_currents_json_into_options(currents_file, temp_rise_set, opt, err, cur_rc)) return cur_rc;
         UnifiedAuditOptions uopt;
@@ -5763,6 +5830,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             }
             if (add_teardrops) print_outline_warnings(pcb_doc, err);
             ures = run_unified_board_audit(pcb_doc, &design_rules, uopt);
+            ures.kicad_rules = kicad_rules;
         } catch (const std::exception& e) {
             err << "error: audit failed: " << e.what() << "\n";
             return fail("operation.failed", pcb_in, e.what());
@@ -6169,6 +6237,17 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::unique_ptr<DruRuleEngine> compiled_dru;
     if (pcb_in_doc) {
         warn_small_via_drills(board, pcb_in, err);
+        RuleJob rule_job;
+        rule_job.stages = {RuleStage::Routing};
+        rule_job.adds_partial_vias = opt.allow_partial_vias;
+        if (audit_or_mutate) rule_job.stages.push_back(RuleStage::Audit);
+        if (add_teardrops) rule_job.features.push_back(RuleFeature::Teardrops);
+        if (parsed_plan && uses_channel_gap_rule(*parsed_plan)) rule_job.features.push_back(RuleFeature::Channels);
+        if (parsed_plan && std::any_of(parsed_plan->stages.begin(), parsed_plan->stages.end(), [](const PlanStage& s) {
+                return s.enabled && s.kind == PlanStageKind::DiffPairs;
+            }))
+            rule_job.features.push_back(RuleFeature::DiffPairStage);
+        if (const auto code = stop_for_custom_rules(*pcb_in_doc, rule_job)) return *code;
         const std::string raw_dru = load_companion_dru_text(pcb_in);
         bool has_kelvin_group = false;
         bool has_keepout_zone = false;
@@ -6883,6 +6962,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
 
                 if (add_teardrops) print_outline_warnings(routed_pcb, err);
                 UnifiedAuditResult ures = run_unified_board_audit(routed_pcb, &design_rules, uopt);
+                ures.kicad_rules = kicad_rules;
                 if (!board.pins_not_found.empty()) {
                     const std::string pnf_reason = "pins_not_found=" + std::to_string(board.pins_not_found.size());
                     if (std::find(ures.verdict.reasons.begin(), ures.verdict.reasons.end(), pnf_reason) ==
@@ -7071,6 +7151,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         r.precision(old_precision);
         if (res.current_sizing.enabled)
             r << ",\n  \"current_sizing\": " << current_sizing_json(res.current_sizing);
+        if (kicad_rules) r << ",\n  \"kicad_rules\": " << kicad_rules->to_json();
         if (res.widen_kept.enabled)
             r << ",\n  \"widen_kept\": " << format_widen_kept_json(res.widen_kept);
         if (res.escape_lanes.enabled)
