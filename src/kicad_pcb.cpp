@@ -215,8 +215,8 @@ public:
         }
     }
 
-    KiCadSExpr read_one(char* export_copy = nullptr) {
-        export_copy_ = export_copy;
+    KiCadSExpr read_one(bool for_export = false) {
+        for_export_ = for_export;
         reject_nul();
         skip_ws_and_comments();
         if (pos_ >= text_.size()) throw ParseError("empty KiCad S-expression input", line_);
@@ -241,7 +241,7 @@ public:
 
 private:
     std::string_view text_;
-    char* export_copy_ = nullptr;
+    bool for_export_ = false;
     std::size_t pos_ = 0;
     int line_ = 1;
     int depth_ = 0;
@@ -251,15 +251,18 @@ private:
         while (pos_ < text_.size()) {
             char c = text_[pos_];
             if (is_ws(c)) {
+                if (for_export_ && (c == '\f' || c == '\v'))
+                    throw ParseError("invalid control character in KiCad export", line_);
                 if (c == '\n') ++line_;
                 ++pos_;
             } else if (c == '#') {
-                // In KiCad 10 only column one starts a comment. A bare CR
-                // is whitespace, so it does not start a new line.
-                if (export_copy_ && pos_ && text_[pos_ - 1] != '\n') break;
-                const auto start = pos_;
+                // KiCad 10 starts a comment at the first nonblank character
+                // of a line. Only LF starts a new line.
+                if (for_export_ && pos_) {
+                    const auto before = text_.find_last_not_of(" \t\r", pos_ - 1);
+                    if (before != std::string_view::npos && text_[before] != '\n') break;
+                }
                 while (pos_ < text_.size() && text_[pos_] != '\n') ++pos_;
-                if (export_copy_) std::fill(export_copy_ + start, export_copy_ + pos_, ' ');
             } else {
                 break;
             }
@@ -305,6 +308,9 @@ private:
             std::string val;
             while (pos_ < text_.size() && text_[pos_] != '"') {
                 char c = text_[pos_++];
+                if (for_export_ && (c == '\n' || c == '\r' ||
+                    (c == '\\' && pos_ < text_.size() && (text_[pos_] == '\n' || text_[pos_] == '\r'))))
+                    throw ParseError("line end in quoted KiCad string", line_);
                 if (c == '\\') {
                     if (pos_ >= text_.size()) throw ParseError("unterminated escape sequence", line_);
                     char e = text_[pos_++];
@@ -329,6 +335,15 @@ private:
         }
         std::size_t start = pos_;
         while (pos_ < text_.size() && !is_ws(text_[pos_]) && text_[pos_] != '(' && text_[pos_] != ')') {
+            if (for_export_) {
+                // A bar delimits embedded data in recent board formats.
+                if (text_[pos_] == '|') {
+                    if (pos_ == start) ++pos_;
+                    break;
+                }
+                if (text_[pos_] == '"' || static_cast<unsigned char>(text_[pos_]) < 32 || text_[pos_] == '\x7f')
+                    throw ParseError("invalid character in unquoted KiCad atom", line_);
+            }
             ++pos_;
         }
         node.byte_end = pos_;
@@ -1419,8 +1434,8 @@ double KiCadSExpr::number_at(std::size_t i) const {
 
 KiCadSExpr parse_kicad_sexpr(std::string_view text) { return KiCadSExprReader(text).read_one(); }
 
-KiCadSExpr parse_kicad_export_copy(std::string& copy) {
-    return KiCadSExprReader(copy).read_one(copy.data());
+KiCadSExpr parse_kicad_for_export(std::string_view text) {
+    return KiCadSExprReader(text).read_one(true);
 }
 
 std::vector<KiCadSExpr> parse_kicad_sexpr_list(std::string_view text) {

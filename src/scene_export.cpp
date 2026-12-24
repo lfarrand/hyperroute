@@ -131,9 +131,11 @@ std::string model_file(std::string name, const fs::path& project) {
     if (relative.is_absolute()) return name;
     // Only the user can supply the share root. Do not let the board leave it.
     const auto base = portable_path(project);
-    if (base.starts_with("//") &&
-        (relative.has_root_path() || std::find(relative.begin(), relative.end(), "..") != relative.end()))
-        return {};
+    if (base.starts_with("//")) {
+        if (relative.has_root_path() || std::find(relative.begin(), relative.end(), "..") != relative.end())
+            return {};
+        return "${KR_SCENE_PROJECT}/" + name;
+    }
     return portable_path(project / relative);
 }
 
@@ -216,14 +218,21 @@ struct ViewerHangup {
 #endif
 
 // Launch with an argument vector. Never put a board path in a shell command.
-int export_glb(const fs::path& dir, const std::string& command, const std::function<bool()>& cancel) {
+int export_glb(const fs::path& dir, const fs::path& project, const std::string& command,
+               const std::function<bool()>& cancel) {
     const auto deadline = std::chrono::steady_clock::now() + 5min;
     const auto output = dir / "board.glb";
     const auto log = dir / "export.log";
     const auto program = executable(command);
-    const std::vector<fs::path> args{program, "pcb", "export", "glb", "--no-dnp", "--subst-models",
+    std::vector<fs::path> args{program, "pcb", "export", "glb", "--no-dnp", "--subst-models",
         "--cut-vias-in-body", "--include-tracks", "--include-pads", "--include-zones", "--include-silkscreen",
-        "--include-soldermask", "-o", output, dir / "board.kicad_pcb"};
+        "--include-soldermask"};
+    // Only the caller can name the project share. Keep it out of the board.
+    if (portable_path(project).starts_with("//")) {
+        args.emplace_back("--define-var");
+        args.emplace_back(fs::path("KR_SCENE_PROJECT=").native() + project.native());
+    }
+    args.insert(args.end(), {"-o", output, dir / "board.kicad_pcb"});
     const char* missing = "Cannot start kicad-cli. Check the KiCad installation and PATH.";
     if (program.empty()) throw std::runtime_error(missing);
     const auto abort = [&] {
@@ -400,15 +409,65 @@ void remove_scene_folder(const fs::path& dir, std::ostream& log) {
         << " (error " << ec.value() << ").\n";
 }
 
-SceneSource prepare_scene(const std::string& input, const fs::path& project) {
-    if (input.size() > max_board) throw std::runtime_error("Board exceeds the size limit.");
-    // Keep byte offsets stable when we remove comments. Avoid another copy
-    // for boards that have no comment characters.
-    std::string copy;
-    const bool hashes = input.find('#') != std::string::npos;
-    if (hashes) copy = input;
-    const auto root = hashes ? parse_kicad_export_copy(copy) : parse_kicad_sexpr(input);
-    const auto& board = hashes ? copy : input;
+namespace {
+
+bool data_bar(const KiCadSExpr& item) {
+    return !item.is_list && !item.quoted && item.atom == "|";
+}
+
+// Rebuild the copy from tokens. Never send an unparsed span to KiCad.
+void write_scene_record(std::string& out, const KiCadSExpr& node, std::size_t& line_start) {
+    if (!node.is_list) {
+        if (data_bar(node)) throw ParseError("unexpected '|' outside embedded KiCad data", node.line);
+        if (node.quoted || node.atom.find_first_of("#\\") != std::string::npos)
+            out += quote_kicad_string(node.atom);
+        else
+            out += node.atom;
+    } else if (node.head() == "data" && !node.items.front().quoted && node.size() >= 3 &&
+               data_bar(node.items[1]) && data_bar(node.items.back())) {
+        // KiCad encloses the base64 text of an embedded file in two bars.
+        out += "(data |";
+        for (std::size_t i = 2; i + 1 < node.size(); ++i) {
+            const auto& chunk = node.items[i];
+            if (chunk.is_list || chunk.quoted || chunk.atom.find_first_not_of(
+                    "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=") != std::string::npos)
+                throw ParseError("invalid embedded KiCad data", chunk.line);
+            if (i != 2) out += '\n';
+            out += chunk.atom;
+        }
+        out += "|)";
+    } else {
+        out += '(';
+        for (std::size_t i = 0; i < node.size(); ++i) {
+            if (i && node.items[i].is_list && out.size() - line_start >= 1024) {
+                out += '\n';
+                line_start = out.size();
+            } else if (i) {
+                out += ' ';
+            }
+            write_scene_record(out, node.items[i], line_start);
+        }
+        out += ')';
+    }
+    if (out.size() > max_board) throw std::runtime_error("Export copy exceeds the size limit.");
+}
+
+bool footprint(const KiCadSExpr& node) {
+    return node.head() == "footprint" || node.head() == "module";
+}
+
+void check_scene_models(const KiCadSExpr& node, int depth = 0, bool in_part = false) {
+    if (node.head() == "model") {
+        const auto& path = node.atom_at(1);
+        if (!in_part || !node.items[1].quoted || path.find_first_not_of("/\\") >= 2)
+            throw ParseError("unsafe model path in KiCad export", node.line);
+    }
+    const bool part = depth == 1 && footprint(node);
+    for (const auto& item : node.items)
+        if (item.is_list) check_scene_models(item, depth + 1, part);
+}
+
+SceneSource filtered_scene(KiCadSExpr root, const fs::path& project) {
     if (root.head() != "kicad_pcb") throw std::runtime_error("Expected a KiCad board.");
     SceneSource result;
     const auto* setup = root.find("setup");
@@ -419,9 +478,9 @@ SceneSource prepare_scene(const std::string& input, const fs::path& project) {
                 result.mask = color->atom_at(1);
         }
     }
-    std::size_t offset = 0;
-    for (const auto& part : root.items) {
-        if (part.head() != "footprint" && part.head() != "module") continue;
+    std::size_t path_bytes_left = max_board;
+    for (auto& part : root.items) {
+        if (!footprint(part)) continue;
         bool dnp = false;
         if (const auto* attr = part.find("attr")) {
             for (const auto& item : attr->items)
@@ -439,31 +498,40 @@ SceneSource prepare_scene(const std::string& input, const fs::path& project) {
         for (const auto* field : part.find_all("fp_text"))
             if (field->atom_at(1) == "reference" && ref.empty()) ref = field->atom_at(2);
         // Filter every model, even if the exporter should omit the footprint.
-        const auto models = part.find_all("model");
-        bool refused = false;
-        for (const auto* model : models) {
-            const auto& name = model->atom_at(1);
-            const auto updated = model_file(name, project);
-            if (updated.empty()) {
-                result.board.append(board, offset, model->byte_start - offset);
-                offset = model->byte_end;
-                refused = true;
-            } else if (updated != name) {
-                const auto& token = model->items[1];
-                result.board.append(board, offset, token.byte_start - offset);
-                result.board += quote_kicad_string(updated);
-                offset = token.byte_end;
-            }
+        bool has_model = false;
+        for (auto& model : part.items) {
+            if (model.head() != "model") continue;
+            auto path = model_file(model.atom_at(1), project);
+            // Many short names can expand to the same long project path.
+            if (path.size() > path_bytes_left) throw std::runtime_error("Export copy exceeds the size limit.");
+            path_bytes_left -= path.size();
+            model.items[1].atom = std::move(path);
+            model.items[1].quoted = true;
+            has_model = true;
         }
+        const auto refused = std::erase_if(part.items, [](const KiCadSExpr& item) {
+            return item.head() == "model" && item.atom_at(1).empty();
+        });
         if (dnp) continue;
         if (!display_name(ref) || ref.starts_with("Hidden reference ")) {
             const auto label = "Hidden reference " + std::to_string(result.hidden.size() + 1);
             ref = result.hidden.emplace(ref, label).first->second;
         }
         result.references.insert(ref);
-        if (models.empty() || refused) result.without_model.insert(ref);
+        if (!has_model || refused) result.without_model.insert(ref);
     }
-    result.board.append(board, offset);
+    std::size_t line_start = 0;
+    write_scene_record(result.board, root, line_start);
+    return result;
+}
+
+}  // namespace
+
+SceneSource prepare_scene(const std::string& input, const fs::path& project) {
+    if (input.size() > max_board) throw std::runtime_error("Board exceeds the size limit.");
+    auto result = filtered_scene(parse_kicad_for_export(input), project);
+    // Release the source tree before reading the exact bytes for the exporter.
+    check_scene_models(parse_kicad_for_export(result.board));
     return result;
 }
 
@@ -545,7 +613,7 @@ void hold_viewer(LiveViewServer& server, const std::string& board, const fs::pat
             out << source.board;
             out.close();
             if (!out) throw std::runtime_error("Cannot write the temporary board.");
-            code = export_glb(scratch.dir, command, stopped);
+            code = export_glb(scratch.dir, project, command, stopped);
             if (code != 0) {
                 log << "kicad-cli returned " << code << ".\n";
                 std::ifstream diagnostics(scratch.dir / "export.log", std::ios::binary);

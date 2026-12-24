@@ -23,8 +23,11 @@ int main(int argc, char** argv) {
     const auto folder = fs::path(argv[0]).parent_path();
     if (argc < 8 || fs::path(argv[argc - 3]) != "-o") return 11;
     bool omit_dnp = false;
-    for (int i = 1; i < argc; ++i)
+    for (int i = 1; i < argc; ++i) {
         if (fs::path(argv[i]) == "--no-dnp") omit_dnp = true;
+        if (fs::path(argv[i]) == "--define-var" && i + 1 < argc)
+            std::ofstream(folder / "project-var") << fs::path(argv[i + 1]).string();
+    }
     if (!omit_dnp) return 12;
     const fs::path board(argv[argc - 1]);
 #ifndef _WIN32

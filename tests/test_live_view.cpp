@@ -14,6 +14,7 @@
 #include <fstream>
 #include <limits>
 #include <mutex>
+#include <random>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -1768,7 +1769,7 @@ TEST_CASE("live_view: a finished board can show KiCad parts and silkscreen", "[l
     CHECK(html.find("gl.drawElements(") != std::string::npos);
 }
 
-TEST_CASE("live_view: prepare only model tokens and keep project models", "[live_view][scene]") {
+TEST_CASE("live_view: keep project models and other properties in the export", "[live_view][scene]") {
     const std::string input = R"pcb((kicad_pcb
         (setup (stackup (layer "F.Mask" (color "Purple"))))
         (footprint "A" (property "Reference" "U1") (property "Value" "${KISYS3DMOD}/a.wrl")
@@ -2046,8 +2047,37 @@ TEST_CASE("live_view: remove network models from the actual board copy", "[live_
     TestVariable library("KICAD10_3DMODEL_DIR", fs::path("//remote/share").native());
     CHECK(detail::prepare_scene(one_model("${KISYS3DMOD}/x.wrl"), "project").without_model.contains("U2"));
     const auto shared = detail::prepare_scene(one_model("${KIPRJMOD}/models/x.step"), "//trusted/share/project");
-    CHECK_THAT(shared.board, ContainsSubstring("//trusted/share/project/models/x.step"));
+    CHECK_THAT(shared.board, ContainsSubstring("${KR_SCENE_PROJECT}/models/x.step"));
+    CHECK(shared.board.find("//trusted") == std::string::npos);
     CHECK(detail::prepare_scene(one_model("../outside.step"), "//trusted/share/project").without_model.contains("U2"));
+}
+
+TEST_CASE("live_view: only the caller can supply a project share to the exporter", "[live_view][scene]") {
+    // The fixture records arguments. It does not open a model or the share.
+    TempDir tmp;
+#ifdef _WIN32
+    const auto program = tmp.path / "kicad-cli.exe";
+#else
+    const auto program = tmp.path / "kicad-cli";
+#endif
+    fs::copy_file(KR_SCENE_CLI, program);
+    std::ofstream(tmp.path / "mesh", std::ios::binary) << triangle_glb();
+    TestVariable directories("PATH", tmp.path.native());
+    LiveViewServer server;
+    server.prepare_scene();
+    std::ostringstream log;
+    const auto request = scene_request(server);
+    detail::hold_viewer(server, one_model("models/x.step"), "//trusted/share/a project", log, [&] {
+        return !server.handle_http_request(request).starts_with("HTTP/1.1 202");
+    });
+    INFO(log.str());
+    REQUIRE(server.handle_http_request(request).starts_with("HTTP/1.1 200"));
+    std::string value;
+    REQUIRE(std::getline(std::ifstream(tmp.path / "project-var"), value));
+    CHECK(value == "KR_SCENE_PROJECT=//trusted/share/a project");
+    REQUIRE(std::getline(std::ifstream(tmp.path / "exported"), value));
+    CHECK_THAT(value, ContainsSubstring("${KR_SCENE_PROJECT}/models/x.step"));
+    CHECK(value.find("//trusted") == std::string::npos);
 }
 
 TEST_CASE("live_view: keep embedded models and translate a legacy library alias", "[live_view][scene]") {
@@ -2220,4 +2250,132 @@ TEST_CASE("live_view: read model paths after a hash as KiCad does", "[live_view]
     CHECK_THAT(scene.board, ContainsSubstring("project/part#1.step"));
     CHECK(scene.board.find("ignored.step") == std::string::npos);
     CHECK(scene.without_model.empty());
+}
+
+TEST_CASE("live_view: skip indented KiCad comments before and after model records", "[live_view][scene]") {
+    const std::string start = R"((kicad_pcb (footprint "A" (property "Reference" "U1") )";
+    for (const std::string indent : {"\t", "  ", "\r"}) {
+        CAPTURE(indent);
+        const auto scene = detail::prepare_scene(start + "\n" + indent + "# x \"\n(model //remote/share/x.step)\n" +
+                                                 indent + "# \"\n))", "project");
+        CHECK(scene.board.find("remote") == std::string::npos);
+        CHECK(scene.board.find('#') == std::string::npos);
+        CHECK(scene.without_model.contains("U1"));
+    }
+    const auto expected = start + "(model \"project/local.step\")))";
+    const auto local = start + "(model local.step)))";
+    for (const auto& board : {" \t# first (\n" + local, local + "\n  # last (",
+                              start + "\n\t# old value (see note\n(model local.step)))"}) {
+        CAPTURE(board);
+        CHECK(detail::prepare_scene(board, "project").board == expected);
+    }
+}
+
+TEST_CASE("live_view: reject ambiguous tokens in the KiCad export only", "[live_view][scene]") {
+    const std::string start = "(kicad_pcb (version 20240706) (footprint \"A\" ";
+    for (const std::string prefix : {"\f", "\v", "x|", "x", "\x01"}) {
+        const auto text = start + "(descr " + prefix + "\") (model //remote/share/x.step) (tags " + prefix + "\")))";
+        CAPTURE(text);
+        CHECK_THROWS_AS(detail::prepare_scene(text, "project"), ParseError);
+    }
+    for (const std::string end : {"\n", "\r", "\\\n", "\\\r"}) {
+        const auto text = start + "(descr \"x" + end + "y\")))";
+        CAPTURE(text);
+        CHECK_NOTHROW(parse_kicad_sexpr(text));
+        CHECK_THROWS_AS(detail::prepare_scene(text, "project"), ParseError);
+    }
+    const std::string file = "(kicad_pcb (embedded_files (file (data |YWJj\n  ZA==|))))";
+    CHECK_THAT(detail::prepare_scene(file, "project").board, ContainsSubstring("|YWJj\nZA==|"));
+    CHECK_THROWS_AS(detail::prepare_scene("(kicad_pcb (data |abc|def|))", "project"), ParseError);
+    CHECK_THROWS_AS(detail::prepare_scene("(kicad_pcb (data |abc (model //remote/x) def|))", "project"), ParseError);
+    // A model outside a footprint must also pass the last check.
+    CHECK_THROWS_WITH(detail::prepare_scene("(kicad_pcb (other (model //remote/share/x)))", "project"),
+                      ContainsSubstring("model path"));
+}
+
+namespace {
+
+// Independent scanner for the KiCad 10 board syntax used below. Keep delimiters
+// and token types so a model inside a string cannot count as a model record.
+std::vector<std::string> scene_tokens(std::string_view text) {
+    std::vector<std::string> tokens;
+    bool first = true;
+    while (!text.empty()) {
+        const char c = text.front();
+        text.remove_prefix(1);
+        if (c == '\n') first = true;
+        if (c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\0') continue;
+        if (first && c == '#') {
+            while (!text.empty() && text.front() != '\n') text.remove_prefix(1);
+            continue;
+        }
+        first = false;
+        if (c == '(' || c == ')' || c == '|') {
+            tokens.emplace_back(1, c);
+        } else if (c == '"') {
+            std::string value = "string ";
+            while (!text.empty() && text.front() != '"') {
+                char ch = text.front();
+                text.remove_prefix(1);
+                if (ch == '\\') {
+                    REQUIRE_FALSE(text.empty());
+                    const auto index = std::string_view("\"\\nrt").find(text.front());
+                    REQUIRE(index != std::string_view::npos);
+                    ch = "\"\\\n\r\t"[index];
+                    text.remove_prefix(1);
+                } else {
+                    REQUIRE(ch != '\r');
+                    REQUIRE(ch != '\n');
+                }
+                value += ch;
+            }
+            REQUIRE_FALSE(text.empty());
+            text.remove_prefix(1);
+            tokens.push_back(value);
+        } else {
+            std::string atom(1, c);
+            while (!text.empty() && std::string_view(" \t\r\n()|").find(text.front()) == std::string_view::npos) {
+                atom += text.front();
+                text.remove_prefix(1);
+            }
+            tokens.push_back("atom " + atom);
+        }
+    }
+    return tokens;
+}
+
+}  // namespace
+
+TEST_CASE("live_view: an independent reader finds the same filtered KiCad records", "[live_view][scene]") {
+    std::mt19937 random(378);
+    const std::vector<std::string> spaces{" ", "\t", " \r", "\n", "\n # \"(\n", "\r\n\t# ) \\\r\n", "\n\r# \"\n"};
+    const std::vector<std::string> punctuation{"#", "a#b", "x\\y", "x|\"", "\f\"", "\v\"", "\x03", "a\"b"};
+    int valid = 0;
+    for (int i = 0; i < 512; ++i) {
+        const auto& token = punctuation[random() % punctuation.size()];
+        const auto remote = random() % 2 ? "\"//remote/share/x.step\"" : "//remote/share/x.step";
+        const auto local = random() % 2 ? "\"x.step\"" : "x.step";
+        std::string board;
+        for (const auto* field : {"(kicad_pcb", "(footprint", "\"A\"", "(descr", token.c_str(), ")",
+                                  "(model", remote, ")", R"((tags "a\"b\\c\n\r\t|#"))", "(model", local, "))",
+                                  "(data |YWJj", "ZA==|))"}) {
+            // Keep a bare hash on the same line as the keyword.
+            board += std::string_view(field) == "#" ? " " : spaces[random() % spaces.size()];
+            board += field;
+        }
+        CAPTURE(i, board);
+        if (token.find_first_of("\"\x03") != std::string::npos) {
+            REQUIRE_THROWS_AS(detail::prepare_scene(board, "project"), ParseError);
+            continue;
+        }
+        const std::vector<std::string> expected{
+            "(", "atom kicad_pcb", "(", "atom footprint", "string A", "(", "atom descr", "string " + token,
+            ")", "(", "atom tags", "string a\"b\\c\n\r\t|#", ")", "(", "atom model", "string project/x.step",
+            ")", ")", "(", "atom data", "|", "atom YWJj", "atom ZA==", "|", ")", ")"};
+        const auto scene = detail::prepare_scene(board, "project");
+        REQUIRE(scene_tokens(scene.board) == expected);
+        REQUIRE(scene.board.find("remote") == std::string::npos);
+        ++valid;
+    }
+    CHECK(valid > 100);
 }
