@@ -6,17 +6,22 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 387.
 
-- Done: 222.
+- Done: 223.
 
-- Not done: 165.
+- Not done: 164.
 
-- In progress: 18.
+- In progress: 17.
 
 - Open: 147.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**24 December 2026.** Item 378 is `done 2026-12-24` (approved by Lee on the AMD Radeon RX 9070 XT pass).
+In the [exclusive 3D viewer test](bench/sweeps/2026-12-24_item378-3d-frame-rate/README.md) (`rc=0`, KiCad 10.0.9, 1,920 by 1,080, High performance power plan on AC power), all four boards (`ecc83-pp`, `StickHub`, `pic_programmer` and `synthetic-1024`) met both limits: mean 58.23 to 58.93 fps (limit >= 30 fps), slowest 1% 27.73 to 29.85 fps (no limit) and release to 96 samples 1,630.9 to 1,708.6 ms (limit <= 3,000 ms).
+The first exclusive run (07:19 UTC, `rc=3`) also met both limits on all four boards but returned not valid under the old 10% other-CPU rule because of routine Windows background load; Lee approved keeping passes at any load, and the passing run followed an 08:02 UTC slot timeout (`rc=2`).
+Chrome did not switch to integrated Radeon under `--force-low-power-gpu` and D3D11, so integrated graphics was not tested.
 
 **24 December 2026.** Item 354 is `done 2026-12-24`. With the index of the rule queries, a job with `--pcb-in` is 3.7 times faster on `tigard` and 2.1 times faster on `watchy`, with the same sessions.
 The default route of five boards passes the limit of 3%. On `rp2350_fpga_eensy_prePlane`, a slowdown of approximately 1% is possible (1.010 [1.002 to 1.027]).
@@ -1630,9 +1635,8 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 370 -->
     - **370** Route from the board file without a DSN (follows 353, 364).
 
-37. **Wave 37.** Phase AW, the local browser viewer.
+37. **Wave 37.** Phase AW, the local browser viewer. No open items.
     <!-- 378 -->
-    - **378** Show the finished board as a photo-like 3D scene in the local browser viewer (in progress).
 
 38. **Wave 38.** Phase AX, faults that a design review finds. No open items.
     <!-- 379 -->

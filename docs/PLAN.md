@@ -2044,7 +2044,7 @@ item's work can be done on a cloud machine.
 | 375 | Read a net that has only a name in the board fact tool | CI | tools/board_fact_verify.py, tests |  | open |
 | 376 | Use one list of supply and ground net names for the placer and the decoupling audit | CI | region_infer, teardrops, decoupling_placement, tests | 328 | open |
 | 377 | Read round corners, polygon arcs and curves in each outline reader | CI | board_audit, placement_io, finding_witness, teardrops, length_match, diff_pair_router, diff_pair_tuner, tools/kicad_noswig.py, other Python tools, tests | 329 | open |
-| 378 | Show the finished board as a photo-like 3D scene in the local browser viewer | PC, CI | live_view, live_view_3d, cli, kicad_pcb, tests, docs | 85 | in progress |
+| 378 | Show the finished board as a photo-like 3D scene in the local browser viewer | PC, CI | live_view, live_view_3d, cli, kicad_pcb, tests, docs | 85 | done 2026-12-24 |
 | 379 | Report an input pin that has no connection | CI | board_audit, finding_witness, audit_report, tools/review_record.py, tests | 170, 277 | done 2026-12-23 |
 | 380 | Report a switching converter whose input capacitor is far or has the wrong type | CI | commutation_loop, region_infer, decoupling_review, audit_report, tests | 196 | done 2026-12-23 |
 | 381 | Read a KiCad 7 board that has unlocked text | CI | kicad_pcb, Python board readers, tests |  | done 2026-12-23 |
@@ -2552,9 +2552,8 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 370 -->
     - **370** Route from the board file without a DSN (follows 353, 364).
 
-37. **Wave 37.** Phase AW, the local browser viewer.
+37. **Wave 37.** Phase AW, the local browser viewer. No open items.
     <!-- 378 -->
-    - **378** Show the finished board as a photo-like 3D scene in the local browser viewer (in progress).
 
 38. **Wave 38.** Phase AX, faults that a design review finds. No open items.
     <!-- 379 -->
@@ -3031,7 +3030,6 @@ flowchart LR
     %% 377
     i377["377 Read round corners, polygon arcs and curves in each outline reader"]
     %% 378
-    i378["378 Show the finished board as a photo-like 3D scene in the local browser viewer (in progress)"]
     %% 379
     %% 380
     %% 381
@@ -17329,13 +17327,16 @@ Lee asked for this item on 23 December 2026, after a video of the 3D viewer of a
 
 ### 378. Show the finished board as a photo-like 3D scene in the local browser viewer
 
-**Status:** in progress
+**Status:** done 2026-12-24
 
 **Result.** The local viewer can show a board with `--live-board` or the output of a route with `--live --live-hold`.
 It draws the KiCad triangles with WebGL2. It combines 96 samples for the still picture and PNG.
 Lee approved the look from the pictures on 23 December 2026. He then found a flicker during rotation.
 The viewer now keeps the shadow stable during motion. It blends the preview into the still picture.
-Lee confirmed that the flicker is gone. The exclusive frame rate test and the test on integrated graphics remain open.
+Lee confirmed that the flicker is gone.
+On 24 December 2026, the [exclusive frame-rate test](../bench/sweeps/2026-12-24_item378-3d-frame-rate/README.md) passed (`rc=0`) on all four boards (`ecc83-pp`, `StickHub`, `pic_programmer` and `synthetic-1024`) on the AMD Radeon RX 9070 XT at 1,920 by 1,080: mean 58.23 to 58.93 fps (limit >= 30 fps), slowest 1% 27.73 to 29.85 fps (no separate limit), and release to 96 samples 1,630.9 to 1,708.6 ms (limit <= 3,000 ms).
+An earlier exclusive run at 07:19 UTC met both limits on all four boards but returned `rc=3` under the old 10% other-CPU rule because routine Windows background programs exceeded 10%; Lee approved changing the CPU rule on 24 December 2026 (a board that meets both limits passes at any load, while a missed limit is not valid above 10% and fails at 10% or less). A second attempt at 08:02 UTC timed out waiting for an exclusive slot (`rc=2`, no board measured).
+Chrome did not switch to the integrated Radeon under the low-power flag and D3D11 without changing Windows graphics settings, so integrated graphics was not tested. Lee approved marking item 378 `done 2026-12-24` on the RX 9070 XT pass.
 
 **Why.** The 3D view of `--live` (item 85) traces rays through a flat board. It shows copper, solder mask, pads, drill holes and cutouts. It has no parts, no silkscreen, no open air around a part and no focus, so a designer cannot judge the finished board.
 Lee gave a video of a viewer with these properties as the goal:
