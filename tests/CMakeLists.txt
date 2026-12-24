@@ -17,6 +17,7 @@ add_executable(kr_tests
   test_placement_io.cpp
   test_operating_power.cpp
   test_placement_reuse.cpp
+  test_placement_rules.cpp
   test_diff_pair_router.cpp
   test_diff_pair_inspector.cpp
   test_diff_channel_audit.cpp
@@ -335,6 +336,9 @@ if(Python3_Interpreter_FOUND)
   # Plan item 178: eight-demo missing and full placement scorer.
   add_test(NAME python_demo_placement_178 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_demo_placement_178.py)
   set_tests_properties(python_demo_placement_178 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Plan item 332: KiCad gap rules and the gap and grid options of the placer.
+  add_test(NAME python_placement_rules_332 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_placement_rules_332.py)
+  set_tests_properties(python_placement_rules_332 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 328: decoupling capacitors at the supply pins of the USB-C board.
   add_test(NAME python_decoupling_placement_328 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_decoupling_placement_328.py)
   set_tests_properties(python_decoupling_placement_328 PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")

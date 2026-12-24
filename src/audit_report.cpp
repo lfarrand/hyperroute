@@ -1682,6 +1682,9 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
                              res.board_audit.sense_tap_audit.total_quiet_violations() +
                              res.board_audit.sense_tap_audit.total_decoupling_failures();
     }
+    vi.drc_violations += res.board_audit.placement_rules.failed();
+    vi.gap_rules_unknown = res.board_audit.placement_rules.not_evaluated();
+    if (vi.gap_rules_unknown > 0) vi.checks_not_run.push_back("placement_rules");
     vi.insulation_failed = res.board_audit.insulation.count(InsulationResult::Fail);
     vi.insulation_unknown = res.board_audit.insulation.count(InsulationResult::Unknown);
     if (res.board_audit.si.check_impedance == CheckStatus::Unavailable) {
@@ -2116,6 +2119,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
         o << "  \"diff_channels\": " << format_diff_channels_array_json(res.board_audit.diff_channels) << ",\n";
     if (!res.board_audit.protection_checks.empty())
         o << "  \"protection_checks\": " << format_protection_checks_json(res.board_audit.protection_checks) << ",\n";
+    if (!res.board_audit.placement_rules.empty())
+        o << "  \"placement_rules\": " << format_placement_rules_json(res.board_audit.placement_rules) << ",\n";
     if (!res.board_audit.placement_intent.empty())
         o << "  \"placement_intent\": " << format_placement_audit_json(res.board_audit.placement_intent) << ",\n";
     if (!res.board_audit.net_bounds.empty())
@@ -2712,6 +2717,20 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
             o << "</tbody></table>\n";
         }
         o << "</div>\n";
+    }
+
+    if (const auto& gaps = res.board_audit.placement_rules; !gaps.empty()) {
+        o << "<h2>Gap rules of the board</h2>\n<div class=\"panel\">\n<p>" << gaps.rule_count
+          << " rules, " << gaps.failed() << " failures, " << gaps.not_evaluated() << " rules without a result.</p>\n"
+          << "<table><thead><tr><th>Code</th><th>Part</th><th>Other part</th><th>Side</th><th>Severity</th>"
+          << "<th>Message</th></tr></thead><tbody>\n";
+        for (const auto& f : gaps.findings) {
+            o << "<tr><td><code>" << placement_violation_kind_to_string(f.kind) << "</code></td><td>"
+              << html_escape(f.part_ref) << "</td><td>" << html_escape(f.other_ref) << "</td><td>"
+              << html_escape(f.side) << "</td><td>" << html_escape(f.severity) << "</td><td>"
+              << html_escape(f.detail) << "</td></tr>\n";
+        }
+        o << "</tbody></table>\n</div>\n";
     }
 
     if (!res.board_audit.placement_intent.empty()) {

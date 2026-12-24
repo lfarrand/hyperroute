@@ -6,13 +6,13 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 385.
 
-- Done: 215.
+- Done: 216.
 
-- Not done: 170.
+- Not done: 169.
 
 - In progress: 19.
 
-- Open: 151.
+- Open: 150.
 
 - Blocked: 0.
 
@@ -28,6 +28,9 @@ The viewer now checks model paths after an inline `#`. It also retries temporary
 
 **24 December 2026.** Items 383, 384 and 385 are new, and they are open. Item 383 separates a rule that the audit cannot read from a violation of the board.
 Items 384 and 385 have nine faults that the external benchmark runs of item 133 found in the board readers, the DSN export and the router.
+
+**23 December 2026.** Item 332 is `done 2026-12-23`. The placer and `--audit-board` obey the KiCad rules `courtyard_clearance` and `physical_clearance`. With a rule of 1 mm, KiCad 10.0.9 finds no gap error on `pic_programmer` (79 before) and `multichannel_mixer` (119 before).
+`--place-gap-um` and `--place-grid-um` set the gap and the grid. The defaults stay at 250 µm, because each other value in the [series](bench/sweeps/2026-12-23_item332-gap-grid/README.md) loses connections on `interf_u`. The PC was in use, so the series makes no speed claims.
 
 **23 December 2026.** Item 380 is done. The audit of a board file gives a warning when a step-down converter has no ceramic capacitor near its input pin. It puts an external diode in the loop and shows the loop on the board in the HTML report.
 On the ESP32-PoE-ISO Rev. N1, it names U5, C27 and D5 and gives 10.8 mm. The 29 boards have no finding. Only one of these boards has a step-down stage with pin functions, thus the result does not show that the check has no wrong findings. No route or exit code changed.
@@ -1528,7 +1531,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 329 -->
     <!-- 330 -->
     <!-- 332 -->
-    - **332** Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option (follows 299).
     <!-- 334 -->
     - **334** Report ceramic capacitors that a board break or a screw can crack (follows 268).
     <!-- 335 -->

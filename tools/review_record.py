@@ -66,6 +66,7 @@ AUDITS = {
     "inside_corners": ("Inside corners of the outline", ("findings",)),
     "open_pins": ("Pins without a connection", ("findings",)),
     "pick_and_place": ("Pick-and-place coordinates", ("findings",)),
+    "placement_rules": ("Gaps between parts and to the board edge", ("findings",)),
     "semantic_silkscreen": ("Pin-1 and polarity marks", ("findings",)),
     "signal_integrity": ("Signal integrity",
                          ("gate_loop_hazards", "impedance_deviations", "reference_splits", "return_via_findings")),

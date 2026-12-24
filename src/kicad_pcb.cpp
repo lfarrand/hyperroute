@@ -21,6 +21,7 @@
 #include <tuple>
 
 #include "kr/dsn_reader.hpp"
+#include "kr/placement_rules.hpp"
 #include "kr/via_spans.hpp"
 
 namespace kr {
@@ -3249,6 +3250,20 @@ KiCadDesignRules parse_kicad_project_rules(std::string_view json_text) {
         }
     }
 
+    if (const auto* cs = root.get("component_class_settings")) {
+        if (const auto* sheets = cs->get("sheet_component_classes")) {
+            if (const auto* on = sheets->get("enabled")) on->as_bool(rules.sheet_component_classes);
+        }
+        if (const auto* added = cs->get("assignments"); added && added->type == JsonVal::Type::Array) {
+            for (const auto& entry : added->arr) {
+                std::string name;
+                if (const auto* v = entry.get("component_class"); v && v->as_string(name) && !name.empty()) {
+                    rules.project_component_classes.push_back(name);
+                }
+            }
+        }
+    }
+
     if (const auto* ns = root.get("net_settings")) {
         if (const auto* classes = ns->get("classes"); classes && classes->type == JsonVal::Type::Array) {
             for (const auto& c : classes->arr) {
@@ -3365,6 +3380,7 @@ KiCadDesignRules load_kicad_design_rules(const std::string& pcb_path) {
             std::ostringstream ss;
             ss << f.rdbuf();
             rules.custom_rules = parse_kicad_dru_rules(ss.str(), &rules.warnings);
+            rules.placement_rules = parse_placement_rules(ss.str());
         }
     }
     return rules;

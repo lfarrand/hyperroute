@@ -5345,14 +5345,15 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
             out.reasons.push_back("unrouted_connections=" + std::to_string(effective_unrouted));
         }
     } else if (effective_unrouted > 0 || input.connections_not_attempted > 0 || unchecked ||
-               input.insulation_unknown > 0) {
+               input.insulation_unknown > 0 || input.gap_rules_unknown > 0) {
         out.verdict = BoardVerdict::Incomplete;
         out.exit_code = 1;
         out.exit_code_policy = "incomplete routing or checks exit 1";
         out.summary = "routing incomplete (" + std::to_string(effective_unrouted) + " unrouted, " +
                       std::to_string(input.connections_not_attempted) + " not attempted)";
         if (effective_unrouted == 0 && input.connections_not_attempted <= 0)
-            out.summary = "Insulation requirements have unknown results";
+            out.summary = input.insulation_unknown > 0 ? "Insulation requirements have unknown results"
+                                                       : "Gap rules of the board have no result";
         if (effective_unrouted > 0) {
             out.reasons.push_back("unrouted_connections=" + std::to_string(effective_unrouted));
         }
@@ -5390,6 +5391,8 @@ BoardVerdictReport classify_board_verdict(const BoardVerdictInput& input) {
         out.reasons.push_back("insulation_failed=" + std::to_string(input.insulation_failed));
     if (input.insulation_unknown > 0)
         out.reasons.push_back("insulation_unknown=" + std::to_string(input.insulation_unknown));
+    if (input.gap_rules_unknown > 0)
+        out.reasons.push_back("gap_rules_without_result=" + std::to_string(input.gap_rules_unknown));
     out.verdict_name = board_verdict_name(out.verdict);
     if (!input.checks_not_run.empty()) {
         std::set<std::string> dedup(input.checks_not_run.begin(), input.checks_not_run.end());
@@ -5554,6 +5557,44 @@ std::vector<OutlineLoop> outline_loops(const std::vector<detail::BoardEdge>& edg
 }
 
 }  // namespace
+
+int PlacementRulesAudit::failed() const {
+    return static_cast<int>(std::count_if(findings.begin(), findings.end(), [](const auto& f) {
+        return f.kind != PlacementViolationKind::RuleNotEvaluated && f.severity != "warning";
+    }));
+}
+
+int PlacementRulesAudit::not_evaluated() const {
+    return static_cast<int>(std::count_if(findings.begin(), findings.end(), [](const auto& f) {
+        return f.kind == PlacementViolationKind::RuleNotEvaluated;
+    }));
+}
+
+PlacementRulesAudit audit_placement_rules(const KiCadPcb& pcb, const KiCadDesignRules& rules) {
+    PlacementRulesAudit audit;
+    audit.rule_count = rules.placement_rules.size();
+    if (audit.empty()) return audit;
+    audit.findings = check_placement_legality(extract_placement_board(pcb), &rules).violations;
+    // The other placement checks do not use these rules.
+    std::erase_if(audit.findings, [](const auto& f) {
+        return f.rule.empty() && f.kind != PlacementViolationKind::CourtyardOverlap;
+    });
+    return audit;
+}
+
+std::string format_placement_rules_json(const PlacementRulesAudit& audit) {
+    std::ostringstream o;
+    o << "{\"failed\":" << audit.failed() << ",\"findings\":[";
+    for (std::size_t i = 0; i < audit.findings.size(); ++i) {
+        const auto& f = audit.findings[i];
+        o << (i ? "," : "") << "\n    {\"code\":" << json_escape(placement_violation_kind_to_string(f.kind))
+          << ",\"detail\":" << json_escape(f.detail) << ",\"part\":" << json_escape(f.part_ref)
+          << ",\"other_part\":" << json_escape(f.other_ref) << ",\"rule\":" << json_escape(f.rule)
+          << ",\"severity\":" << json_escape(f.severity) << ",\"side\":" << json_escape(f.side) << "}";
+    }
+    o << "],\"not_evaluated\":" << audit.not_evaluated() << ",\"rules\":" << audit.rule_count << "}";
+    return o.str();
+}
 
 PlacementAudit audit_placement_intent(const KiCadPcb& pcb, const PlacementIntent& intent) {
     PlacementAudit result;
@@ -5775,6 +5816,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
         report.tool_access = audit_tool_access(*report.assembly_variant, *options.tool_access_json);
     }
     report.assembly_placement = audit_assembly_placement(pcb, options.assembly_placement);
+    if (rules != nullptr) report.placement_rules = audit_placement_rules(pcb, *rules);
     report.inside_corners = audit_inside_corners(pcb, options.min_inside_radius_um);
     report.open_pins = audit_open_pins(pcb);
     report.fab_profile = audit_board_fab_profile(
@@ -6325,6 +6367,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
       << format_assembly_placement_audit_json(report.assembly_placement) << ",\n";
     o << "  \"commutation_loop_audit\": "
       << format_commutation_loop_audit_json(report.commutation_loops, 2) << ",\n";
+    if (!report.placement_rules.empty())
+        o << "  \"placement_rules\": " << format_placement_rules_json(report.placement_rules) << ",\n";
     if (!report.placement_intent.empty())
         o << "  \"placement_intent\": " << format_placement_audit_json(report.placement_intent) << ",\n";
     o << "  \"inside_corners\": " << format_inside_corners_json(report.inside_corners) << ",\n";

@@ -123,6 +123,7 @@ Usage:
   hyperroute --pcb-in board.kicad_pcb --check-floorplan fp.json [--report out.json]
   hyperroute --pcb-in board.kicad_pcb --place missing|all [--place-only]
              [--place-weights inferred|uniform] [--place-decoupling on|off] [--place-seed N]
+             [--place-gap-um N] [--place-grid-um N]
              [--floorplan fp.json] [--place-rounds N] [--bypass-loops loops.json]
              [--pcb-out out.kicad_pcb] [--place-report out.json]
   hyperroute --pcb-in new.kicad_pcb --reuse-layout old.kicad_pcb [--reuse-variant keep|pull|ignore]
@@ -397,6 +398,9 @@ Options:
   --place-weights MODE   net weights for --place: inferred (default) or uniform
   --place-decoupling V   place each decoupling capacitor at one supply pin: off (default) or on
   --place-seed N         deterministic integer seed for --place (1..1000000000, default 1)
+  --place-gap-um N       minimum gap between two courtyards for --place (0..10000, default 250).
+                         A larger courtyard_clearance or physical_clearance rule of the board applies.
+  --place-grid-um N      grid for the part positions for --place (1..10000, default 250)
   --bypass-loops FILE    with --place or --floorplan, read decoupling_loops from a JSON file or a routing plan,
                          and try the loops with reserve_before_routing before the other nets
   --global-route         plan congestion-aware coarse corridors before detailed negotiation
@@ -882,6 +886,9 @@ void print_audit_summary(std::ostream& out,
         out << ", insulation_passed=" << insulation.count(InsulationResult::Pass)
             << ", insulation_failed=" << insulation.count(InsulationResult::Fail)
             << ", insulation_unknown=" << insulation.count(InsulationResult::Unknown);
+    }
+    if (const auto& gaps = ures.board_audit.placement_rules; !gaps.empty()) {
+        out << ", gap_rule_failures=" << gaps.failed() << ", gap_rules_without_result=" << gaps.not_evaluated();
     }
     if (ures.board_audit.pick_and_place) {
         const auto& pos = *ures.board_audit.pick_and_place;
@@ -2632,6 +2639,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     bool place_decoupling_set = false;
     std::uint64_t place_seed = 1;
     bool place_seed_set = false;
+    std::optional<double> place_gap_um, place_grid_um;
     int place_rounds = 4;
     bool place_rounds_set = false;
     bool autoroute = false;
@@ -2705,6 +2713,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             a != "--currents-file" && a != "--net-current" && a != "--temp-rise-c" &&
             a != "--threads" && a != "--place" && a != "--place-only" &&
             a != "--place-weights" && a != "--place-decoupling" && a != "--place-seed" &&
+            a != "--place-gap-um" && a != "--place-grid-um" &&
             a != "--place-rounds" && a != "--place-report" && a != "--pcb-out") preview_conflict = a;
         if ((a == "--currents-file" && (!currents_file.empty() || i + 1 >= args.size() ||
                                        args[i + 1].empty() || args[i + 1].starts_with('-'))) ||
@@ -3638,6 +3647,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             place_weights_set = true;
+            continue;
+        }
+        if (a == "--place-gap-um" || a == "--place-grid-um") {
+            const bool gap = a == "--place-gap-um";
+            if (!need(v, gap ? 0 : 1, 10000)) return kExitUsage;
+            (gap ? place_gap_um : place_grid_um) = v;
             continue;
         }
         if (a == "--place-decoupling") {
@@ -5111,8 +5126,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     const bool place_active = reuse || place_mode != PlacementMode::Off;
     if (!place_active &&
         (!place_report_path.empty() || place_rounds_set || place_only || place_weights_set || place_seed_set ||
-         place_decoupling_set)) {
-        err << "error: --place-rounds, --place-report, --place-only, --place-weights, --place-decoupling, and --place-seed "
+         place_decoupling_set || place_gap_um || place_grid_um)) {
+        err << "error: --place-rounds, --place-report, --place-only, --place-weights, --place-decoupling, "
+               "--place-seed, --place-gap-um, and --place-grid-um "
                "require --place missing|all or --floorplan\n";
         return kExitUsage;
     }
@@ -5292,6 +5308,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         lopt.enable_region_inference = place_weights_inferred;
         lopt.place_decoupling = place_decoupling;
         lopt.placer_options.seed = place_seed;
+        if (place_gap_um) {
+            lopt.placer_options.courtyard_margin_um = *place_gap_um;
+            lopt.placer_options.courtyard_margin_source = "option";
+        }
+        if (place_grid_um) {
+            lopt.placer_options.placement_grid_um = *place_grid_um;
+            lopt.placer_options.placement_grid_source = "option";
+        }
         lopt.floorplan = std::move(fp_spec);
         lopt.design_rules = std::move(design_rules);
         lopt.net_currents = opt.net_currents;
@@ -5354,6 +5378,15 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 << ", seed=" << place_seed << "\n";
             for (const auto& part : pres.placer.report.no_legal_position) {
                 err << "place-only: " << part.ref << ": " << part.reason << "\n";
+            }
+            for (const auto& finding : pres.placer.report.spacing.board_rule_findings) {
+                err << "place-only: " << finding << "\n";
+            }
+            // An overlap that no rule and no message above explains, for example on the side
+            // opposite to the footprint.
+            if (const auto* found = pres.kicad_legality.first_error();
+                found && found->rule.empty() && pres.placer.report.no_legal_position.empty()) {
+                err << "place-only: " << found->detail << "\n";
             }
             print_floorplan_rules(pres.placer.report.floorplan_rules);
             return pres.ok ? kExitOk : kExitDrcFailed;
