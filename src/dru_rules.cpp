@@ -1282,7 +1282,8 @@ struct DruRuleEngine::Impl {
 
     int obstacle_cell(double v, double lo, double hi) const {
         const double f = hi > lo ? (v - lo) / (hi - lo) * obstacle_cells : 0.0;
-        return static_cast<int>(std::clamp(f, 0.0, obstacle_cells - 1.0));
+        // With an infinite area, f is zero or not a number, and each box is in the first cell.
+        return f > 0.0 ? static_cast<int>(std::min(f, obstacle_cells - 1.0)) : 0;
     }
 
     // The obstacles that a query box can touch, in the order of netless_obstacles. A box in

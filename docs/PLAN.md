@@ -16754,6 +16754,7 @@ The counts are for complete jobs with `--pcb-in`. The number of queries and the 
 
 - **Sessions.** The default sessions of the 29 boards are byte-identical. With `--pcb-in`, all 29 boards are byte-identical with 1, 2 and 4 threads.
 - **Width rules.** The extra time for the width of each net has a different cause: `build_class_tests` makes one dense array for each width class. It needs its own design, so this item does not change it.
+- **Extreme clearances (2026-12-24).** A clearance of approximately 9e304 mm or more made the grid of the index invalid. The router then ignored the pad or stopped. KiCad cannot write such a value. The index now puts each obstacle of such a board in one cell, and such a pad blocks each track.
 - **Open.** The run under the PC timing protocol needs a PC with no other work.
 
 **Why.** On a large board, a job with `--pcb-in` does far fewer expansions in the same time than a job without it. This was a screen on a PC in use, not a benchmark.
