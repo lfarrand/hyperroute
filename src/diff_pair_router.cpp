@@ -131,6 +131,7 @@ struct ZoneObstacle {
     Box bbox;
     int layer = -1;
     std::string net_name;
+    bool fixed = false;  // see zone_fill_is_fixed()
 };
 
 struct DynamicSeg {
@@ -291,11 +292,12 @@ struct NativeBoardContext {
                     keepouts.push_back(std::move(ko));
                 }
             } else if (!z.is_keepout) {
+                const bool fixed = zone_fill_is_fixed(p, z);
                 for (const auto& fp : z.filled_polygons) {
                     auto it = layer_to_idx.find(fp.layer);
                     if (it == layer_to_idx.end() || fp.pts_um.size() < 3) continue;
                     Shape sh = Shape::polygon(fp.pts_um);
-                    filled_zones.push_back({std::move(sh), fp.bbox_um, it->second, fp.net_name});
+                    filled_zones.push_back({std::move(sh), fp.bbox_um, it->second, fp.net_name, fixed});
                 }
             }
         }
@@ -389,9 +391,9 @@ struct NativeBoardContext {
             if (segment_closer_than(a, b, ko.shape, req)) return false;
         }
 
-        // 6. Existing filled copper zones of foreign nets on the same layer
+        // 6. Fixed fills of foreign nets on the same layer
         for (const auto& z : filled_zones) {
-            if (z.layer != layer || z.net_name == net) continue;
+            if (!z.fixed || z.layer != layer || z.net_name == net) continue;
             if (sbb.x1 + static_clr < z.bbox.x0 || sbb.x0 - static_clr > z.bbox.x1 ||
                 sbb.y1 + static_clr < z.bbox.y0 || sbb.y0 - static_clr > z.bbox.y1) {
                 continue;
@@ -517,12 +519,12 @@ struct NativeBoardContext {
             if (dist_point_shape(pos, ko.shape) + kEpsUm < req) return false;
         }
 
-        // 6. Filled copper zones on entry/exit signal layers: reject sites colliding with
+        // 6. Fixed fills on entry/exit signal layers: reject sites colliding with
         //    foreign filled copper on the via's entry or exit signal layers, while allowing
         //    through vias to pass through intermediate reference-plane layers (where KiCad's
         //    zone filler carves antipads around through vias).
         for (const auto& z : filled_zones) {
-            if (z.net_name == net || !layer_list_contains(span_layers, z.layer)) continue;
+            if (!z.fixed || z.net_name == net || !layer_list_contains(span_layers, z.layer)) continue;
             if (entry_layer >= 0 && exit_layer >= 0 && z.layer != entry_layer && z.layer != exit_layer) {
                 continue;
             }
@@ -2846,6 +2848,13 @@ bool atomic_rip_up_pair_by_net(DiffPairBoardRouteResult& state, const KiCadPcb& 
         }
     }
     return false;
+}
+
+bool zone_fill_is_fixed(const KiCadPcb& pcb, const KiCadZone& zone) {
+    if (zone.outline_um.size() < 3 || zone.name == "$teardrop_padvia$") return true;
+    const auto* attr = zone.top_level_index < pcb.root.items.size()
+                           ? pcb.root.items[zone.top_level_index].find("attr") : nullptr;
+    return attr && attr->find("teardrop");
 }
 
 DiffPairBoardRouteResult route_diff_pairs(const KiCadPcb& pcb, const std::vector<DiffPairIntent>& intents,

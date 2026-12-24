@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <sstream>
 #include <string>
 
@@ -2284,4 +2285,43 @@ TEST_CASE("The reader expands the inner layer wildcard of a pad and keeps a miss
     CHECK(pads[1].has_layer_list);
     CHECK(pads[2].copper_layers.empty());
     CHECK_FALSE(pads[2].has_layer_list);
+}
+
+TEST_CASE("The size of a KiCad file sets its record limit", "[kicad_pcb][item355]") {
+    CHECK(kicad_record_limit(0) == 4'000'000);
+    CHECK(kicad_record_limit(12'000'000) == 4'000'000);
+    CHECK(kicad_record_limit(30'000'000) == 10'000'000);
+    CHECK(kicad_record_limit(std::numeric_limits<std::size_t>::max()) == 16'000'000);
+
+    // A filled zone with more records than the fixed limit of 4,000,000. Each point has 4 records.
+    constexpr std::size_t kPoints = 1'000'100;
+    std::string text =
+        "(kicad_pcb (version 20260206) (generator \"pcbnew\")\n"
+        " (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))\n (net 0 \"\") (net 1 \"GND\")\n"
+        " (zone (net 1) (net_name \"GND\") (layer \"F.Cu\") (fill yes)\n"
+        "  (polygon (pts (xy 0 0) (xy 90 0) (xy 90 90) (xy 0 90)))\n  (filled_polygon (layer \"F.Cu\") (pts\n";
+    text.reserve(text.size() + kPoints * 16 + 10);
+    for (std::size_t i = 0; i < kPoints; ++i) {
+        text += "(xy ";
+        text += std::to_string(10 + i % 80);
+        text += ".25 ";
+        text += std::to_string(10 + i / 12'600);
+        text += ".5)\n";
+    }
+    text += "))))\n";
+    const KiCadPcb pcb = read_kicad_pcb(text);
+    REQUIRE(pcb.zones.size() == 1);
+    REQUIRE(pcb.zones[0].filled_polygons.size() == 1);
+    CHECK(pcb.zones[0].filled_polygons[0].pts_um.size() == kPoints);
+}
+
+TEST_CASE("Hostile KiCad input stops at a limit", "[kicad_pcb][item355]") {
+    // Two bytes for each record: more records than the limit for this size.
+    std::string dense = "(kicad_pcb";
+    for (int i = 0; i < 4'000'001; ++i) dense += " a";
+    dense += ")";
+    CHECK_THROWS_WITH(parse_kicad_sexpr(dense),
+                      ContainsSubstring("input.limit: more than 4000000 records in a KiCad file of " +
+                                        std::to_string(dense.size()) + " bytes"));
+    CHECK_THROWS_WITH(parse_kicad_sexpr(std::string(20'000'000, '(')), ContainsSubstring("nesting too deep"));
 }

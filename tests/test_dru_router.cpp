@@ -1414,13 +1414,17 @@ TEST_CASE("The via check gives the result of a hole-to-hole lookup for each hole
   (footprint "Test:Hole" (layer "F.Cu") (at 30 20) (property "Reference" "H2")
     (pad "" np_thru_hole circle (at 0 0) (size 2 2) (drill 2) (layers "*.Cu" "*.Mask")))
 ))PCB";
+    // Each source of the distance alone: a rule minimum, a wider preferred value, and the default of the engine.
+    const int source = GENERATE(0, 1, 2);
+    CAPTURE(source);
     kr::KiCadDesignRules rules;
-    rules.board_rules.min_hole_to_hole_um = 250.0;
+    if (source != 2) rules.board_rules.min_hole_to_hole_um = 250.0;
     kr::DruEngineConfig cfg;
     cfg.default_mounting_hole_ring_um = 0.0;
-    // The rule is wider than the default, and its preferred value is wider than its minimum.
-    cfg.raw_dru_text = R"DRU((version 1)
-        (rule "wide" (constraint hole_to_hole (min 1.5mm) (opt 2.5mm))))DRU";
+    cfg.raw_dru_text = "(version 1)";
+    if (source == 0) cfg.raw_dru_text += "\n(rule \"wide\" (constraint hole_to_hole (min 1.5mm)))";
+    if (source == 1) cfg.raw_dru_text += "\n(rule \"wide\" (constraint hole_to_hole (min 1.5mm) (opt 2.5mm)))";
+    if (source == 2) cfg.default_hole_to_hole_um = 1500.0;
     const kr::DruRuleEngine eng = kr::DruRuleEngine::compile(kr::read_kicad_pcb(pcb_text), rules, cfg);
     REQUIRE(eng.ok());
     REQUIRE(eng.netless_pad_obstacles().size() == 2);
@@ -1433,7 +1437,17 @@ TEST_CASE("The via check gives the result of a hole-to-hole lookup for each hole
     REQUIRE(policy.dru_active);
     const double drill = 300.0, margin = 5.0;
     int blocked = 0, clear = 0;
-    for (double x = 500.0; x < 39500.0; x += 50.0) {
+    std::vector<double> places;
+    for (double x = 500.0; x < 39500.0; x += 50.0) places.push_back(x);
+    // Small steps across the limit of each hole, where a margin or a drill makes a difference.
+    for (const auto& hole : eng.netless_pad_obstacles()) {
+        const double limit = 0.5 * (drill + 2.0 * margin + hole.drill_um) + 1500.0;
+        for (double d = limit - 20.0; d <= limit + 20.0; d += 0.5) {
+            places.push_back(hole.hole_position_um.x - d);
+            places.push_back(hole.hole_position_um.x + d);
+        }
+    }
+    for (const double x : places) {
         const kr::Vec2 at{x, 20000.0};
         bool expected = true;
         for (const auto& hole : eng.netless_pad_obstacles()) {
