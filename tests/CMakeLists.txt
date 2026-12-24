@@ -154,6 +154,7 @@ if(Python3_Interpreter_FOUND)
   target_include_directories(kr_verify_fixture PRIVATE ${CMAKE_SOURCE_DIR}/src)
   add_test(NAME python_route_identity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_route_identity.py)
   add_test(NAME python_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tools.py)
+  add_test(NAME python_external_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_external_bench.py)
   set_tests_properties(python_tools PROPERTIES ENVIRONMENT
     "KR_VERIFY_FIXTURE=$<TARGET_FILE:kr_verify_fixture>;KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Plan item 205: choose between a control and a bypass trial after a refill (KiCad is replaced by a stub).

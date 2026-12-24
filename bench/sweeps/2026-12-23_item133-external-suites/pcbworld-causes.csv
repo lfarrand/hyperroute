@@ -1,0 +1,31 @@
+board,connections,net,group,cause,how,match,pads,kind,access,evidence,blockers,note
+0024_memsarray_mems_modules,1,DVDD,off-board,off-board,shown,off-board endpoint,,,,,,
+0024_memsarray_mems_modules,1,DGND,off-board,off-board,shown,off-board endpoint,,,,,,
+0024_memsarray_mems_modules,1,/CLK,off-board,off-board,shown,off-board endpoint,,,,,,
+0024_memsarray_mems_modules,1,/OUT,off-board,off-board,shown,off-board endpoint,,,,,,
+0034_NavigationThing_NavigationThingBacklight,1,Net-(D1-Pad1),off-board,off-board,shown,off-board endpoint,,,,,,
+0034_NavigationThing_NavigationThingBacklight,1,Net-(P1-Pad1),off-board,off-board,shown,off-board endpoint,,,,,,
+0035_KiCad-Like-a-Pro-Tutorial_rf24-breakout-v1,1,GND,off-board,off-board,shown,off-board endpoint,,,,,,
+0043_breakout-boards_swd-and-uart,1,,no result,no result,,,,,,,,ValueError: Refused: swd_uart is a held-out board (plan item 134)
+0057_tepmachcha_tepmachcha,1,,no result,no result,,,,,,,,ValueError: Refused: tepmachcha is a held-out board (plan item 134)
+0067_radio_saw_dcc6c,8,GND,off-board,off-board,shown,off-board endpoint,,,,,,
+0067_radio_saw_dcc6c,1,Net-(C1-Pad1),off-board,off-board,shown,off-board endpoint,,,,,,
+0067_radio_saw_dcc6c,1,Net-(P2-Pad1),off-board,off-board,shown,off-board endpoint,,,,,,
+0077_HaveSome_PCB_HaveSomePCB,1,Net-(PINS1-Pad1),boxed-in,boxed-in,shown,endpoint,SOT323-1,static,other,full-width,,
+0078_Hardware_Playground_buck_led_driver,1,GND,router connected,indeterminate,unknown,KiCad only,,,,,,
+0093_kitspace_nunchuk_breakout,1,GND,router connected,indeterminate,unknown,KiCad only,,,,,,
+0203_MOD-MPU9150_mod-mpu9150,1,VDD,off-board,off-board,shown,off-board endpoint,,,,,,
+0203_MOD-MPU9150_mod-mpu9150,1,GND,off-board,off-board,shown,off-board endpoint,,,,,,
+0203_MOD-MPU9150_mod-mpu9150,1,/SCL,off-board,off-board,shown,off-board endpoint,,,,,,
+0203_MOD-MPU9150_mod-mpu9150,1,/SCL,boxed-in,boxed-in,shown,endpoint,U1-23,static,other,full-width,,
+0203_MOD-MPU9150_mod-mpu9150,1,/SDA,off-board,off-board,shown,off-board endpoint,,,,,,
+0203_MOD-MPU9150_mod-mpu9150,1,Net-(C1-Pad1),boxed-in,boxed-in,shown,endpoint,U1-10,static,other,full-width,,
+0344_mavbridge_mavbridge,1,,no result,no result,,,,,,,,ValueError: Refused: mavbridge is a held-out board (plan item 134)
+0473_data-manager_data-manager,1,,no result,no result,,,,,,,,ValueError: PCBWorld preparation failed for 0473_data-manager_data-manager (npth_inside_courtyard=2)
+0496_kitspace_f-91w,1,/LCD_SEG5,fine-pitch,fine-pitch,inferred,endpoint,U1-29,blocked by other nets,other,full-width,/IR_PWR|/LCD_SEG2|/LCD_SEG4,
+0496_kitspace_f-91w,1,/LCD_COM1,fine-pitch,fine-pitch,inferred,endpoint,U1-12,blocked by other nets,other,full-width,/LCD_COM2|/LCD_COM3,
+0496_kitspace_f-91w,1,/LED_2,fine-pitch,fine-pitch,inferred,endpoint,R3-2,blocked by other nets,other,full-width,/B_LIGHT,
+0496_kitspace_f-91w,1,Net-(C6-Pad1),fine-pitch,fine-pitch,inferred,endpoint,U4-4,blocked by other nets,other,bare only,/SCL,
+0599_RGBMatrixPanelCPLD-PhotonBackpack_RGBMatrixPanel_CPLD,1,GND,off-board,off-board,shown,off-board endpoint,,,,,,
+0599_RGBMatrixPanelCPLD-PhotonBackpack_RGBMatrixPanel_CPLD,1,/R1,no-blocker,no-blocker,shown,endpoint,U2-30,blocked by other nets,other,full-width,,
+0599_RGBMatrixPanelCPLD-PhotonBackpack_RGBMatrixPanel_CPLD,1,/R2,no-blocker,no-blocker,shown,endpoint,U2-25,blocked by other nets,other,full-width,,
