@@ -2050,10 +2050,10 @@ item's work can be done on a cloud machine.
 | 381 | Read a KiCad 7 board that has unlocked text | CI | kicad_pcb, Python board readers, tests |  | done 2026-12-23 |
 | 382 | Show the findings that can stop the circuit first, with one picture for each | CI | audit_report, finding_witness, tools/review_record.py, tests | 379, 380 | done 2026-12-24 |
 | 383 | Name a custom rule that the audit cannot read, and do not count it as a violation | CI | audit_report, kicad_rule_support, tests | 351 | open |
-| 384 | Correct seven faults in the board readers and the DSN export | CI, VM | outline_shapes, dsn_reader, tools/kicad_noswig.py, tools/kicad_roundtrip.py, tests | 133 | open |
+| 384 | Correct seven faults in the board readers and the DSN export | CI, VM | outline_shapes, dsn_reader, tools/kicad_noswig.py, tools/kicad_roundtrip.py, tests | 133 | in progress |
 | 385 | Correct four faults between the router and the KiCad check | CI, VM | router, dsn_reader, rule_coverage, tests | 133, 374 | open |
-| 386 | Route and tune pairs on a large board with a fine local grid and fills that can move | CI, PC | diff_pair_router, diff_pair_tuner, length_match, tests | 356, 363 | open |
-| 387 | Report each open connection with its correct state and cause | CI | router, router_repair, routing_plan, CLI, tests | 231, 364 | open |
+| 386 | Route and tune pairs on a large board with a fine local grid and fills that can move | CI, PC | diff_pair_router, diff_pair_tuner, length_match, tests | 356, 363 | in progress |
+| 387 | Report each open connection with its correct state and cause | CI | router, router_repair, routing_plan, CLI, tests | 231, 364 | in progress |
 
 
 ### Order of work
@@ -2566,13 +2566,13 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 383 -->
     - **383** Name a custom rule that the audit cannot read, and do not count it as a violation (follows 351).
     <!-- 384 -->
-    - **384** Correct seven faults in the board readers and the DSN export (follows 133).
+    - **384** Correct seven faults in the board readers and the DSN export (in progress; follows 133).
     <!-- 385 -->
     - **385** Correct four faults between the router and the KiCad check (follows 133, 374).
     <!-- 386 -->
-    - **386** Route and tune pairs on a large board with a fine local grid and fills that can move (follows 356, 363).
+    - **386** Route and tune pairs on a large board with a fine local grid and fills that can move (in progress; follows 356, 363).
     <!-- 387 -->
-    - **387** Report each open connection with its correct state and cause (follows 231, 364).
+    - **387** Report each open connection with its correct state and cause (in progress; follows 231, 364).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
@@ -3034,13 +3034,13 @@ flowchart LR
     %% 383
     i383["383 Name a custom rule that the audit cannot read, and do not count it as a violation"]
     %% 384
-    i384["384 Correct seven faults in the board readers and the DSN export"]
+    i384["384 Correct seven faults in the board readers and the DSN export (in progress)"]
     %% 385
     i385["385 Correct four faults between the router and the KiCad check"]
     %% 386
-    i386["386 Route and tune pairs on a large board with a fine local grid and fills that can move"]
+    i386["386 Route and tune pairs on a large board with a fine local grid and fills that can move (in progress)"]
     %% 387
-    i387["387 Report each open connection with its correct state and cause"]
+    i387["387 Report each open connection with its correct state and cause (in progress)"]
     %% 7
     i7["7 Plugin on the IPC API, with incremental modes (in progress)"]
   end
@@ -17522,7 +17522,12 @@ A user then looks for a fault on the board that is not there. A true violation c
 
 ### 384. Correct seven faults in the board readers and the DSN export
 
-**Status:** open
+**Status:** in progress
+
+**Progress (24 December 2026).** One of the seven faults is corrected: the keepouts at mask openings and small holes.
+A circle at a hole without copper now has only the part of the hole clearance that the net class does not give, and the pad record gives the exact rule. If the project ignores solder mask bridges, the export writes no keepout for a mask opening.
+With this, D3 board 0077 has 23 of 23 connections, and `beekeeb__piantor__keyboard_pcb` has 139 of 139 without SWIG. The [record](../bench/sweeps/2026-12-24_item384-permitted-keepouts/README.md) names the nine benchmark boards with a changed DSN file. No board has a new violation from this change.
+The other six faults are open. Two more were found and are not corrected: the export without SWIG gives a line on a mask layer in a footprint no mask expansion (mask bridges on `ulx3s`), and the native board path uses no mask openings as obstacles.
 
 **Why.** The external benchmark runs of item 133 (23 December 2026, 362 public boards) showed six faults in the way HyperRoute reads a board or writes the DSN file. The work on item 364 showed the seventh one, the track arcs. In most of them, the router gets a board that is different from the board that KiCad has, and gives no message. In the first one, pads are counted as off the board.
 
@@ -17578,7 +17583,11 @@ Item 235 has the clearance of a footprint, item 237 has the separate pour parts,
 
 ### 386. Route and tune pairs on a large board with a fine local grid and fills that can move
 
-**Status:** open
+**Status:** in progress
+
+**Progress (24 December 2026).** The fault of the tuner and the matcher is corrected (`src/movable_fills.cpp`). Both ignore a fill that KiCad can fill again, and the report names each zone that needs a new fill.
+A shape that cuts a fill into two parts is refused. A small part between the turns of the shape does not count, if it has no pad and no via. The fill of a locked zone stays an obstacle.
+A test with KiCad 10.0.9 tunes a pair and matches a net in a fill. After the refill there is no error. The fine grid for the pair search is open.
 
 **Why.** The work on large boards (items 353 to 364) showed two limits of the pair tools. Each one stops a pair that KiCad permits.
 
@@ -17601,7 +17610,10 @@ Item 365 has the refill and the check of the zones in a routing plan. Item 366 h
 
 ### 387. Report each open connection with its correct state and cause
 
-**Status:** open
+**Status:** in progress
+
+**Progress (24 December 2026).** The first fault is corrected, and the 30 open pads of the demo boards have 25 local causes again. The sessions are the same.
+The cause was not the copper of the board. `export_copper()` also cut the trial path of the open pad, because the path ended on a track that is not in the trial. The rule for `--skip-net` is open.
 
 **Why.** The report gives a wrong or an incomplete answer about open connections in two cases. The routes are correct in both cases.
 
