@@ -321,6 +321,24 @@ struct PlanStageContext {
     int stage_index = 0;
 };
 
+// A violation that a stage candidate adds. The position uses the frame of the DSN, as in the run report.
+struct StageViolation {
+    std::string type;
+    std::string net;
+    std::string other;  // empty for an obstacle without a net
+    std::string layer;  // "*.Cu" for a via or a hole
+    Vec2 where;
+};
+
+// The result of one differential pair of a native pair stage.
+struct StagePair {
+    std::string name;
+    std::string net_p;
+    std::string net_n;
+    bool ok = false;
+    std::string reason;  // empty for a pair that passes
+};
+
 struct PlanStageOutcome {
     bool ok = true;
     bool escalated = false;
@@ -332,7 +350,17 @@ struct PlanStageOutcome {
     // Optional floor override for tests/external checks that add simulated DRC violations
     // beyond exact verify_routes() findings. Never lowers real measured violations.
     std::optional<int> drc_violations_override;
+    // With `ok` false: a part of the request passed. The runner keeps that part, and the plan is incomplete.
+    bool partial = false;
+    std::vector<StagePair> pairs;
+    std::vector<StageViolation> violations;
 };
+
+namespace detail {
+// Names and the layer for the plan report. `result` holds the copper that `violations` describes.
+std::vector<StageViolation> describe_violations(const Board& board, const RouteResult& result,
+                                                const std::vector<Violation>& violations);
+}  // namespace detail
 
 using PlanStageHandler = std::function<PlanStageOutcome(const PlanStage& stage, PlanStageContext& ctx)>;
 
@@ -362,6 +390,9 @@ struct StageExecutionReport {
     long long delta_track_um = 0;
     std::string note;
     std::string error;
+    bool partial = false;
+    std::vector<StagePair> pairs;
+    std::vector<StageViolation> violations;  // of the candidate, also if the runner removed it
 };
 
 struct PinAudit {

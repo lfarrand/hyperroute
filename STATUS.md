@@ -6,13 +6,13 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 385.
 
-- Done: 216.
+- Done: 219.
 
-- Not done: 169.
+- Not done: 166.
 
 - In progress: 19.
 
-- Open: 150.
+- Open: 147.
 
 - Blocked: 0.
 
@@ -28,6 +28,10 @@ The viewer now checks model paths after an inline `#`. It also retries temporary
 
 **24 December 2026.** Items 383, 384 and 385 are new, and they are open. Item 383 separates a rule that the audit cannot read from a violation of the board.
 Items 384 and 385 have nine faults that the external benchmark runs of item 133 found in the board readers, the DSN export and the router.
+
+**23 December 2026.** Items 355, 356 and 357 are done. The native reader loads a filled board with more than four million records, and its limit follows the size of the file.
+A pair can cross the fill of a zone that KiCad can fill again. Fill the zones again before you check DRC.
+A pair stage now keeps each good pair, also if a different pair fails, and the plan report names each failed pair and each violation. The default sessions of the 29 boards are byte-identical.
 
 **23 December 2026.** Item 332 is `done 2026-12-23`. The placer and `--audit-board` obey the KiCad rules `courtyard_clearance` and `physical_clearance`. With a rule of 1 mm, KiCad 10.0.9 finds no gap error on `pic_programmer` (79 before) and `multichannel_mixer` (119 before).
 `--place-gap-um` and `--place-grid-um` set the gap and the grid. The defaults stay at 250 µm, because each other value in the [series](bench/sweeps/2026-12-23_item332-gap-grid/README.md) loses connections on `interf_u`. The PC was in use, so the series makes no speed claims.
@@ -1586,11 +1590,8 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 354 -->
     - **354** Find and remove the search cost of the native rule queries (in progress; follows 353).
     <!-- 355 -->
-    - **355** Read a filled board with more than four million records.
     <!-- 356 -->
-    - **356** Do not use the fill of a zone as a fixed obstacle for pairs.
     <!-- 357 -->
-    - **357** Keep each good pair and name each violation of a pair stage.
     <!-- 358 -->
     - **358** Apply one hole distance for one net and a different distance for two nets in the search (follows 353).
     <!-- 359 -->

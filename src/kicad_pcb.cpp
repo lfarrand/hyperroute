@@ -204,7 +204,8 @@ Vec2 kicad_rotate_point(Vec2 p, double deg) {
 
 class KiCadSExprReader {
 public:
-    explicit KiCadSExprReader(std::string_view text) : text_(text) {}
+    explicit KiCadSExprReader(std::string_view text)
+        : text_(text), record_limit_(kicad_record_limit(text.size())), nodes_left_(record_limit_) {}
 
     void reject_nul() const {
         if (const std::size_t nul = text_.find('\0'); nul != std::string_view::npos) {
@@ -246,7 +247,8 @@ private:
     std::size_t pos_ = 0;
     int line_ = 1;
     int depth_ = 0;
-    std::size_t nodes_left_ = 4000000;
+    std::size_t record_limit_;
+    std::size_t nodes_left_;
 
     void skip_ws_and_comments() {
         while (pos_ < text_.size()) {
@@ -289,7 +291,11 @@ private:
                 --depth_;
                 return node;
             }
-            if (!nodes_left_) throw ParseError("input.limit: too many records", line_);
+            if (!nodes_left_) {
+                throw ParseError("input.limit: more than " + std::to_string(record_limit_) +
+                                     " records in a KiCad file of " + std::to_string(text_.size()) + " bytes",
+                                 line_);
+            }
             --nodes_left_;
             if (c == '(') {
                 node.items.push_back(read_list());
@@ -1435,6 +1441,11 @@ double KiCadSExpr::number_at(std::size_t i) const {
         throw ParseError("'" + head() + "' expected a number, got '" + s + "'", items[i].line);
     }
     return v;
+}
+
+std::size_t kicad_record_limit(std::size_t bytes) {
+    // KiCad 10 writes approximately 7 bytes for each record. A file with less than 3 is not a board.
+    return std::clamp<std::size_t>(bytes / 3, 4'000'000, 16'000'000);
 }
 
 KiCadSExpr parse_kicad_sexpr(std::string_view text) { return KiCadSExprReader(text).read_one(); }

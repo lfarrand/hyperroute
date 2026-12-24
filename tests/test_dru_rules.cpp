@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <cmath>
@@ -3056,6 +3057,37 @@ TEST_CASE("The obstacle index gives the result of the linear check with fewer ru
     CHECK(clear > 1000);
     INFO("rule lookups: " << indexed << " with the index, " << linear << " without");
     CHECK(indexed * 20 < linear);
+}
+
+TEST_CASE("An obstacle with an extreme clearance blocks each track", "[dru_rules][item354]") {
+    // Four pads with usual clearances and one with an extreme value. 1e306 mm is infinite in um.
+    const std::string value = GENERATE("8e304", "1e305", "1.7e305", "1e306", "1e308");
+    const bool rule = GENERATE(false, true);
+    if (rule && value.back() != '5' && value != "8e304") return;  // The rule reader refuses an infinite value.
+    std::ostringstream os;
+    os << "(kicad_pcb (version 20260206) (generator \"pcbnew\")\n (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal))\n"
+          " (net 0 \"\") (net 1 \"SIG\")\n";
+    for (int i = 0; i < 5; ++i)
+        os << " (footprint \"T:P\" (layer \"F.Cu\") (at " << 10 + 20 * i << " 10) (property \"Reference\" \"" << (i == 3 ? "J" : "U")
+           << i << "\")\n  (pad \"1\" smd rect (at 0 0) (size 1 1) (layers \"F.Cu\")"
+           << (i == 3 && !rule ? " (clearance " + value + ")" : "") << "))\n";
+    DruEngineConfig cfg;
+    cfg.raw_dru_text = "(version 1)";
+    if (rule) cfg.raw_dru_text += "\n(rule \"far\" (condition \"B.memberOfFootprint('J*')\") (constraint clearance (min " + value + "mm)))";
+    const auto eng = DruRuleEngine::compile(read_kicad_pcb(os.str() + ")\n"), make_test_rules(), cfg);
+    INFO(value << " rule " << rule);
+    REQUIRE(eng.ok());
+    REQUIRE(eng.netless_pad_obstacles().size() == 5);
+    const double inf = std::numeric_limits<double>::infinity();
+    for (const Vec2 at : {Vec2{20000, 10000}, {0, 0}, {95000, 40000}, {-1e8, 3e7}, {1e12, -1e12}, {inf, 0}}) {
+        const auto got = eng.check_netless_pad_and_hole_clearance(at, at, 100.0, 0, 1);
+        const auto want = linear_obstacle_check(eng, at, at, 100.0, 0, 1);
+        INFO(at.x << ' ' << at.y);
+        CHECK(got.clear == want.clear);
+        CHECK(got.obstacle_label == want.obstacle_label);
+        CHECK(got.required_um == want.required_um);
+        if (std::isfinite(at.x)) CHECK(got.obstacle_label == "netless_pad:J3.1");
+    }
 }
 
 TEST_CASE("An obstacle outside its reach needs no rule lookup", "[dru_rules][item354]") {
