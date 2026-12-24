@@ -17,9 +17,9 @@ namespace detail {
 std::vector<double> pour_cover(const Board& board, const KiCadPcb* pcb = nullptr);
 
 // Post-export narrow-corridor off-grid recovery for open signal connections when poured inner
-// layer costs are active. Finds deterministic, exact-clearance-verified octilinear paths through
-// sub-grid gaps without changing existing routed wires. Returns the number of newly closed
-// connections.
+// layer costs are active or C10 pad recovery is on. Finds deterministic, exact-clearance-verified octilinear paths through
+// sub-grid gaps without changing existing routed wires. C10 can also change layers at new vias.
+// Returns the number of newly closed connections.
 int recover_narrow_gaps(const Board& board, RouteResult& result, const RouterOptions& opt);
 
 // Foreign-pour via-piercing cost for one via transition [layer_a, layer_b] at `pos_dsn_um`.

@@ -1,0 +1,3292 @@
+{
+ "date": "2026-12-23",
+ "plan_item": 41,
+ "status": "in progress",
+ "source_commit": "3eb3ff2",
+ "base_commit": "55e4318817656a3a3fc8e3d142af841195f78df9",
+ "environment": {
+  "slot": "PC in use: counts only, no speed claim",
+  "os": "WSL2 Ubuntu 24.04",
+  "kicad": "10.0.9",
+  "compiler": "Clang 18.1.3, -O3, KR_WERROR=ON"
+ },
+ "previous_record": "2026-12-21_item41-c10-recovery/results.json",
+ "demos": [
+  {
+   "board": "kit-dev-coldfire-xilinx_5213",
+   "connections": 534,
+   "default_routed": 534,
+   "option_routed": 534,
+   "previous_pad_pairs": 12961,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 0,
+   "vias_added": 0,
+   "joined": [],
+   "default_ses_sha256": "fd9dd9c00b290018a0db06fbb14e659c19832421bb28bd404beae37df4bb627b",
+   "option_ses_sha256": "fd9dd9c00b290018a0db06fbb14e659c19832421bb28bd404beae37df4bb627b"
+  },
+  {
+   "board": "complex_hierarchy",
+   "connections": 112,
+   "default_routed": 112,
+   "option_routed": 112,
+   "previous_pad_pairs": 473,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 0,
+   "vias_added": 0,
+   "joined": [],
+   "default_ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+   "option_ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12"
+  },
+  {
+   "board": "ecc83-pp",
+   "connections": 20,
+   "default_routed": 20,
+   "option_routed": 20,
+   "previous_pad_pairs": 41,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 0,
+   "vias_added": 0,
+   "joined": [],
+   "default_ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+   "option_ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+  },
+  {
+   "board": "interf_u",
+   "connections": 200,
+   "default_routed": 198,
+   "option_routed": 198,
+   "previous_pad_pairs": 1279,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 0,
+   "vias_added": 0,
+   "joined": [],
+   "default_ses_sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6",
+   "option_ses_sha256": "acfec6d2b7447ee7eec0afc693abca068ea70e0c1b4ac123f5441219284c36d6"
+  },
+  {
+   "board": "multichannel_mixer-unrouted",
+   "connections": 160,
+   "default_routed": 160,
+   "option_routed": 160,
+   "previous_pad_pairs": 612,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 0,
+   "vias_added": 0,
+   "joined": [],
+   "default_ses_sha256": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37",
+   "option_ses_sha256": "bd5b21a2693ccf05f82347b5b6854a089439d74c1c428cff0442d41ac82b3f37"
+  },
+  {
+   "board": "pic_programmer",
+   "connections": 125,
+   "default_routed": 125,
+   "option_routed": 125,
+   "previous_pad_pairs": 1030,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 0,
+   "vias_added": 0,
+   "joined": [],
+   "default_ses_sha256": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733",
+   "option_ses_sha256": "345190042fa4d77b45ff681b85cda00bf90a39ec5bc523bfa543c538407d2733"
+  },
+  {
+   "board": "StickHub",
+   "connections": 226,
+   "default_routed": 222,
+   "option_routed": 224,
+   "previous_pad_pairs": 4693,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 5,
+   "vias_added": 0,
+   "joined": [
+    {
+     "net": "+1V8",
+     "pads": [
+      "C11-1",
+      "C12-1",
+      "C13-1",
+      "C4-1",
+      "U1-21",
+      "U1-25",
+      "U1-28",
+      "U1-6"
+     ]
+    }
+   ],
+   "default_ses_sha256": "f8c04f4f5d41801b7f97befa82d56eb0fc3ead3e77fca68db3276e8ad8aeb365",
+   "option_ses_sha256": "ae1a227b0763fb265f276b51314cbe80be7702589966e90cfafab9f22fd31f0b"
+  },
+  {
+   "board": "video",
+   "connections": 1458,
+   "default_routed": 1434,
+   "option_routed": 1439,
+   "previous_pad_pairs": 44618,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 108,
+   "vias_added": 25,
+   "joined": [
+    {
+     "net": "/graphic/HDOUT",
+     "pads": [
+      "U24-7",
+      "U7-1"
+     ]
+    },
+    {
+     "net": "/graphic/HDREFOUT",
+     "pads": [
+      "U24-6",
+      "U7-2"
+     ]
+    },
+    {
+     "net": "/TVG6",
+     "pads": [
+      "U10-68",
+      "U22-80",
+      "U8-34",
+      "U9-59"
+     ]
+    },
+    {
+     "net": "/ADR6",
+     "pads": [
+      "U11-132",
+      "U23-39",
+      "U24-143"
+     ]
+    },
+    {
+     "net": "/X_CLK",
+     "pads": [
+      "U22-74",
+      "U23-86",
+      "U24-119"
+     ]
+    }
+   ],
+   "default_ses_sha256": "4024c19201b064073a83d26a1b5118e659d054664e07fd8c53c13f3d3568102c",
+   "option_ses_sha256": "a4679d1a94e50bd2f761f74b6e139c840e9363a0808787d8ba97d1d6f1ffd7f3"
+  }
+ ],
+ "demo_totals": {
+  "connections": 2835,
+  "default_routed": 2805,
+  "option_routed": 2812,
+  "previous_pad_pairs": 65707,
+  "lost_pad_pairs": 0,
+  "new_kicad_drc_default": 0,
+  "new_kicad_drc_option": 0,
+  "class_width_issues": 0,
+  "verifier_violations": 0,
+  "copper_removed": 0,
+  "tracks_added": 113,
+  "vias_added": 25
+ },
+ "krt": [
+  {
+   "board": "cap_chain",
+   "connections": 4,
+   "default_routed": 4,
+   "option_routed": 4,
+   "previous_pad_pairs": 4,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 0,
+   "vias_added": 0,
+   "joined": [],
+   "default_ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+   "option_ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2"
+  },
+  {
+   "board": "esp_prog",
+   "connections": 46,
+   "default_routed": 45,
+   "option_routed": 45,
+   "previous_pad_pairs": 184,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 0,
+   "vias_added": 0,
+   "joined": [],
+   "default_ses_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+   "option_ses_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c"
+  },
+  {
+   "board": "fb_t2q_fresh",
+   "connections": 139,
+   "default_routed": 115,
+   "option_routed": 115,
+   "previous_pad_pairs": 1254,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 0,
+   "vias_added": 0,
+   "joined": [],
+   "default_ses_sha256": "e1fd92c3fc4c095ac18464ccbda4bc870cc4a1fde9b3d64a1bbc71309e0705ac",
+   "option_ses_sha256": "e1fd92c3fc4c095ac18464ccbda4bc870cc4a1fde9b3d64a1bbc71309e0705ac"
+  },
+  {
+   "board": "fb_t2q_human",
+   "connections": 139,
+   "default_routed": 118,
+   "option_routed": 118,
+   "previous_pad_pairs": 1347,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 0,
+   "vias_added": 0,
+   "joined": [],
+   "default_ses_sha256": "98089c7208d0875003f425fcbcbc15f185f1c5da6c92851d645d8c5dc7023b25",
+   "option_ses_sha256": "98089c7208d0875003f425fcbcbc15f185f1c5da6c92851d645d8c5dc7023b25"
+  },
+  {
+   "board": "fb_t2q_pairs",
+   "connections": 139,
+   "default_routed": 115,
+   "option_routed": 115,
+   "previous_pad_pairs": 1254,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 0,
+   "vias_added": 0,
+   "joined": [],
+   "default_ses_sha256": "3b735e01b3d17ab30002f87fae3f5ac78c1cbae3214049ebc65c2b124ccc5a5c",
+   "option_ses_sha256": "3b735e01b3d17ab30002f87fae3f5ac78c1cbae3214049ebc65c2b124ccc5a5c"
+  },
+  {
+   "board": "fb_t2q_pairs2",
+   "connections": 139,
+   "default_routed": 118,
+   "option_routed": 119,
+   "previous_pad_pairs": 1438,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 20,
+   "vias_added": 4,
+   "joined": [
+    {
+     "net": "/DDR3 16x1/SBA2",
+     "pads": [
+      "DU1-M3",
+      "U1-V17"
+     ]
+    }
+   ],
+   "default_ses_sha256": "fca99a0493f5fddaff2610e2e88647fee7fafc41613d2c771f2db7ff1c2d9e43",
+   "option_ses_sha256": "330054ee012d7fbafb5f793fc33ae66f13d98d3b06b765d72171660c34bca055"
+  },
+  {
+   "board": "flat_hierarchy",
+   "connections": 127,
+   "default_routed": 127,
+   "option_routed": 127,
+   "previous_pad_pairs": 1085,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 0,
+   "vias_added": 0,
+   "joined": [],
+   "default_ses_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+   "option_ses_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729"
+  },
+  {
+   "board": "glasgow_revC",
+   "connections": 811,
+   "default_routed": 745,
+   "option_routed": 745,
+   "previous_pad_pairs": 49196,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 0,
+   "vias_added": 0,
+   "joined": [],
+   "default_ses_sha256": "4f01423edd0a10a5cff4fb074770bcbea7e46e157b19671783bf794bf30cff19",
+   "option_ses_sha256": "4f01423edd0a10a5cff4fb074770bcbea7e46e157b19671783bf794bf30cff19"
+  },
+  {
+   "board": "haasoscope_pro_max_test",
+   "connections": 544,
+   "default_routed": 336,
+   "option_routed": 336,
+   "previous_pad_pairs": 23891,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 0,
+   "vias_added": 0,
+   "joined": [],
+   "default_ses_sha256": "fbd9323e009e3a0591e79858c4e69dce3fa22ff7af5ef5e4747190166c1135fd",
+   "option_ses_sha256": "fbd9323e009e3a0591e79858c4e69dce3fa22ff7af5ef5e4747190166c1135fd"
+  },
+  {
+   "board": "lvds_converter_dualclk",
+   "connections": 54,
+   "default_routed": 54,
+   "option_routed": 54,
+   "previous_pad_pairs": 284,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 0,
+   "vias_added": 0,
+   "joined": [],
+   "default_ses_sha256": "ec5ed63eec89738741caa6ab6c67c9dc868bd15b068e88f1bfe9559ed45a2798",
+   "option_ses_sha256": "ec5ed63eec89738741caa6ab6c67c9dc868bd15b068e88f1bfe9559ed45a2798"
+  },
+  {
+   "board": "orangecrab_ext_pll",
+   "connections": 735,
+   "default_routed": 548,
+   "option_routed": 549,
+   "previous_pad_pairs": 45760,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 20,
+   "vias_added": 3,
+   "joined": [
+    {
+     "net": "SD0_DAT3",
+     "pads": [
+      "J4-2",
+      "U3-M1"
+     ]
+    }
+   ],
+   "default_ses_sha256": "6b0520d3ceacd61e03d938c27ca285a4fbb83d6911852dae6e54d10a7254364f",
+   "option_ses_sha256": "ee48b8a70e88a938f2ddb0c12f5ecb04878624d7834c5ebe1b381ce627924ccd"
+  },
+  {
+   "board": "qfn_csi_underpad_diff",
+   "connections": 4,
+   "default_routed": 4,
+   "option_routed": 4,
+   "previous_pad_pairs": 4,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 0,
+   "vias_added": 0,
+   "joined": [],
+   "default_ses_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+   "option_ses_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc"
+  },
+  {
+   "board": "qfn_diffpair_escape",
+   "connections": 1,
+   "default_routed": 1,
+   "option_routed": 1,
+   "previous_pad_pairs": 1,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 0,
+   "vias_added": 0,
+   "joined": [],
+   "default_ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+   "option_ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489"
+  },
+  {
+   "board": "qfn_interior_pads",
+   "connections": 3,
+   "default_routed": 3,
+   "option_routed": 3,
+   "previous_pad_pairs": 4,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 0,
+   "vias_added": 0,
+   "joined": [],
+   "default_ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+   "option_ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9"
+  },
+  {
+   "board": "qfn_underpad_coupling",
+   "connections": 0,
+   "default_routed": 0,
+   "option_routed": 0,
+   "previous_pad_pairs": 0,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 0,
+   "vias_added": 0,
+   "joined": [],
+   "default_ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+   "option_ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770"
+  },
+  {
+   "board": "rp2350_fpga_eensy_prePlane",
+   "connections": 227,
+   "default_routed": 181,
+   "option_routed": 183,
+   "previous_pad_pairs": 4581,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 7,
+   "vias_added": 0,
+   "joined": [
+    {
+     "net": "Net-(J1-D+-PadA6)",
+     "pads": [
+      "J1-A6",
+      "J1-B6",
+      "U3-6"
+     ]
+    }
+   ],
+   "default_ses_sha256": "e0b2ace47daf56dfc697573b6fd93b230a83ce9b4d72e62d29aa9171d5ad13c3",
+   "option_ses_sha256": "28ccf249c75d7fc3b9c6b58f0415f39ea4396f9f3d7c0ba64ff27a3b16f10d7e"
+  },
+  {
+   "board": "sonde_u",
+   "connections": 66,
+   "default_routed": 66,
+   "option_routed": 66,
+   "previous_pad_pairs": 330,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 0,
+   "vias_added": 0,
+   "joined": [],
+   "default_ses_sha256": "a315ee5c1b6e642b4c8b11f451d309a6b61aaa2231d87c1b7104ceff47097d4d",
+   "option_ses_sha256": "a315ee5c1b6e642b4c8b11f451d309a6b61aaa2231d87c1b7104ceff47097d4d"
+  },
+  {
+   "board": "splitflap_driver",
+   "connections": 201,
+   "default_routed": 201,
+   "option_routed": 201,
+   "previous_pad_pairs": 2446,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 0,
+   "vias_added": 0,
+   "joined": [],
+   "default_ses_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438",
+   "option_ses_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438"
+  },
+  {
+   "board": "tigard",
+   "connections": 290,
+   "default_routed": 290,
+   "option_routed": 290,
+   "previous_pad_pairs": 5283,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 0,
+   "vias_added": 0,
+   "joined": [],
+   "default_ses_sha256": "f8433e52bb31421dbadc5867f66496d16199b8170bf4ec9bb82ff3b95471585e",
+   "option_ses_sha256": "f8433e52bb31421dbadc5867f66496d16199b8170bf4ec9bb82ff3b95471585e"
+  },
+  {
+   "board": "ulx3s",
+   "connections": 827,
+   "default_routed": 691,
+   "option_routed": 692,
+   "previous_pad_pairs": 33968,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 2,
+   "vias_added": 0,
+   "joined": [
+    {
+     "net": "SDRAM_nCS",
+     "pads": [
+      "U1-P20",
+      "U2-19"
+     ]
+    }
+   ],
+   "default_ses_sha256": "f7ee4cf42f71361447f3437b49d2f806890975d44957e1f2ab1e2d585b79afca",
+   "option_ses_sha256": "8225fda270c7d77982d28e9f2d9564c13ff90a14ca4eb6999ea977517098cf4d"
+  },
+  {
+   "board": "watchy",
+   "connections": 192,
+   "default_routed": 178,
+   "option_routed": 178,
+   "previous_pad_pairs": 2382,
+   "lost_pad_pairs": 0,
+   "new_kicad_drc_default": 0,
+   "new_kicad_drc_option": 0,
+   "class_width_issues": 0,
+   "verifier_violations": [],
+   "copper_removed": 0,
+   "tracks_added": 0,
+   "vias_added": 0,
+   "joined": [],
+   "default_ses_sha256": "7a25e6d79247e5c33b7814d07e54fc31476a3b854cd6d0b32c5ad2f8a09a408a",
+   "option_ses_sha256": "7a25e6d79247e5c33b7814d07e54fc31476a3b854cd6d0b32c5ad2f8a09a408a"
+  }
+ ],
+ "krt_totals": {
+  "connections": 4688,
+  "default_routed": 3940,
+  "option_routed": 3945,
+  "previous_pad_pairs": 174696,
+  "lost_pad_pairs": 0,
+  "new_kicad_drc_default": 0,
+  "new_kicad_drc_option": 0,
+  "class_width_issues": 0,
+  "verifier_violations": 0,
+  "copper_removed": 0,
+  "tracks_added": 49,
+  "vias_added": 7
+ },
+ "threads_compared": [
+  1,
+  4,
+  16
+ ],
+ "open_on_demos": [
+  {
+   "board": "interf_u",
+   "net": "/DONE",
+   "missing": 1,
+   "closed_groups": [
+    {
+     "pad": "U8-20",
+     "points": 9943,
+     "via_sites": 1442,
+     "nets_in_the_way": [
+      "/PC-A10",
+      "/D0",
+      "/PC-A3",
+      "/PC-A1",
+      "/PROG-",
+      "/ENBBUF"
+     ]
+    }
+   ],
+   "other": [],
+   "local_cores": [
+    {
+     "pad": "U9-L11",
+     "core_nets": [
+      "/DONE",
+      "/LED1"
+     ],
+     "reason": null,
+     "bare_board_proven": false
+    }
+   ]
+  },
+  {
+   "board": "interf_u",
+   "net": "/PC-A5",
+   "missing": 1,
+   "closed_groups": [
+    {
+     "pad": "BUS1-57",
+     "points": 1049,
+     "via_sites": 0,
+     "nets_in_the_way": [
+      "/PC-A6",
+      "/PC-A4",
+      "/PC-A0",
+      "/PC-A3",
+      "/PC-A7",
+      "/8MH-OUT"
+     ]
+    }
+   ],
+   "other": [],
+   "local_cores": [
+    {
+     "pad": "BUS1-57",
+     "core_nets": [
+      "/PC-A3",
+      "/PC-A5"
+     ],
+     "reason": null,
+     "bare_board_proven": false
+    }
+   ]
+  },
+  {
+   "board": "StickHub",
+   "net": "/U3D-",
+   "missing": 1,
+   "closed_groups": [
+    {
+     "pad": "U1-13",
+     "points": 121,
+     "via_sites": 0,
+     "nets_in_the_way": [
+      "GND",
+      "/U3D+"
+     ]
+    },
+    {
+     "pad": "D5-2",
+     "points": 1512,
+     "via_sites": 0,
+     "nets_in_the_way": [
+      "/U3D+",
+      "+5V",
+      "Net-(D17-1)",
+      "GND",
+      "/U7D-",
+      "/LED1"
+     ]
+    }
+   ],
+   "other": [],
+   "local_cores": [
+    {
+     "pad": "U1-13",
+     "core_nets": [
+      "GND",
+      "/U3D-"
+     ],
+     "reason": null,
+     "bare_board_proven": false
+    }
+   ]
+  },
+  {
+   "board": "StickHub",
+   "net": "/U7D-",
+   "missing": 1,
+   "closed_groups": [
+    {
+     "pad": "U1-37",
+     "points": 97,
+     "via_sites": 0,
+     "nets_in_the_way": [
+      "GND",
+      "/U7D+"
+     ]
+    },
+    {
+     "pad": "J8-2",
+     "points": 1735,
+     "via_sites": 11,
+     "nets_in_the_way": [
+      "GND",
+      "Net-(D21-1)",
+      "Net-(D20-1)",
+      "/U7D+",
+      "Net-(D19-1)",
+      "+3.3V"
+     ]
+    }
+   ],
+   "other": [],
+   "local_cores": [
+    {
+     "pad": "U1-37",
+     "core_nets": [
+      "+3.3V",
+      "/U7D-"
+     ],
+     "reason": null,
+     "bare_board_proven": false
+    }
+   ]
+  },
+  {
+   "board": "video",
+   "net": "/IRQ_SRL",
+   "missing": 1,
+   "closed_groups": [
+    {
+     "pad": "U24-134",
+     "points": 91,
+     "via_sites": 0,
+     "nets_in_the_way": [
+      "/SELECT-",
+      "/{slash}PCRD",
+      "/buspci.sch/EA1",
+      "/DQ26"
+     ]
+    }
+   ],
+   "other": [],
+   "local_cores": [
+    {
+     "pad": "U24-134",
+     "core_nets": [
+      "/buspci.sch/P_INTA#",
+      "/IRQ_SRL"
+     ],
+     "reason": null,
+     "bare_board_proven": false
+    }
+   ]
+  },
+  {
+   "board": "video",
+   "net": "/buspci.sch/EA9",
+   "missing": 1,
+   "closed_groups": [
+    {
+     "pad": "U11-113",
+     "points": 234,
+     "via_sites": 0,
+     "nets_in_the_way": [
+      "/PTRDY-",
+      "/DQ1",
+      "+5V",
+      "/DQ21",
+      "/PTBURST"
+     ]
+    }
+   ],
+   "other": [],
+   "local_cores": [
+    {
+     "pad": "U11-113",
+     "core_nets": [
+      "/buspci.sch/EA9",
+      "/X_IRQ"
+     ],
+     "reason": null,
+     "bare_board_proven": false
+    }
+   ]
+  },
+  {
+   "board": "video",
+   "net": "/DQ1",
+   "missing": 2,
+   "closed_groups": [
+    {
+     "pad": "U10-93",
+     "points": 888,
+     "via_sites": 0,
+     "nets_in_the_way": [
+      "+5V",
+      "/TVB1",
+      "GND",
+      "/TVB6",
+      "/BLANK-",
+      "/TVR1"
+     ]
+    },
+    {
+     "pad": "U24-22",
+     "points": 64,
+     "via_sites": 0,
+     "nets_in_the_way": [
+      "/PTNUM1",
+      "+5V",
+      "/DQ0",
+      "/DQ10",
+      "Net-(U8-GIN)",
+      "/DQ2"
+     ]
+    }
+   ],
+   "other": [],
+   "local_cores": [
+    {
+     "pad": "U10-93",
+     "core_nets": [
+      "/DQ1",
+      "/DQ2"
+     ],
+     "reason": null,
+     "bare_board_proven": false
+    },
+    {
+     "pad": "U24-22",
+     "core_nets": [],
+     "reason": "window_candidate_cap_exceeded",
+     "bare_board_proven": false
+    }
+   ]
+  },
+  {
+   "board": "video",
+   "net": "/DQ5",
+   "missing": 1,
+   "closed_groups": [
+    {
+     "pad": "U10-97",
+     "points": 1317,
+     "via_sites": 0,
+     "nets_in_the_way": [
+      "+5V",
+      "/DQ4",
+      "/TVB1",
+      "/DQ6",
+      "/DQ3",
+      "GND"
+     ]
+    }
+   ],
+   "other": [],
+   "local_cores": [
+    {
+     "pad": "U10-97",
+     "core_nets": [
+      "/DQ1",
+      "/DQ2"
+     ],
+     "reason": null,
+     "bare_board_proven": false
+    }
+   ]
+  },
+  {
+   "board": "video",
+   "net": "/DQ12",
+   "missing": 1,
+   "closed_groups": [
+    {
+     "pad": "U4-6",
+     "points": 348,
+     "via_sites": 0,
+     "nets_in_the_way": [
+      "/X_PROG-",
+      "/DQ13",
+      "/DQ14",
+      "/DQ20",
+      "+5V",
+      "/WRCAD-"
+     ]
+    }
+   ],
+   "other": [],
+   "local_cores": [
+    {
+     "pad": "U4-6",
+     "core_nets": [],
+     "reason": "window_candidate_cap_exceeded",
+     "bare_board_proven": false
+    }
+   ]
+  },
+  {
+   "board": "video",
+   "net": "/TVG4",
+   "missing": 1,
+   "closed_groups": [
+    {
+     "pad": "U10-70",
+     "points": 118,
+     "via_sites": 0,
+     "nets_in_the_way": [
+      "/TVR4",
+      "/TVB6",
+      "/TVG2",
+      "/TVG6",
+      "/CSYNC-OUT",
+      "/DQ2"
+     ]
+    }
+   ],
+   "other": [],
+   "local_cores": [
+    {
+     "pad": "U10-70",
+     "core_nets": [],
+     "reason": "window_candidate_cap_exceeded",
+     "bare_board_proven": false
+    }
+   ]
+  },
+  {
+   "board": "video",
+   "net": "/TVG3",
+   "missing": 1,
+   "closed_groups": [
+    {
+     "pad": "U10-71",
+     "points": 118,
+     "via_sites": 0,
+     "nets_in_the_way": [
+      "/TVG2",
+      "/TVB6",
+      "/TVG6",
+      "/TVR6",
+      "/TVR4",
+      "/GREEN_IN"
+     ]
+    }
+   ],
+   "other": [],
+   "local_cores": [
+    {
+     "pad": "U10-71",
+     "core_nets": [],
+     "reason": "window_candidate_cap_exceeded",
+     "bare_board_proven": false
+    }
+   ]
+  },
+  {
+   "board": "video",
+   "net": "/TVR5",
+   "missing": 1,
+   "closed_groups": [
+    {
+     "pad": "U10-60",
+     "points": 65,
+     "via_sites": 0,
+     "nets_in_the_way": [
+      "/TVR4",
+      "/TVG4",
+      "/TVG0",
+      "/TVR3",
+      "/TVG1",
+      "/TVR6"
+     ]
+    }
+   ],
+   "other": [],
+   "local_cores": [
+    {
+     "pad": "U10-60",
+     "core_nets": [],
+     "reason": "window_candidate_cap_exceeded",
+     "bare_board_proven": false
+    }
+   ]
+  },
+  {
+   "board": "video",
+   "net": "/TVR1",
+   "missing": 1,
+   "closed_groups": [
+    {
+     "pad": "U10-64",
+     "points": 550,
+     "via_sites": 0,
+     "nets_in_the_way": [
+      "GND",
+      "/TVR6",
+      "/TVR2",
+      "/TVG5",
+      "/TVR3",
+      "/TVB2"
+     ]
+    }
+   ],
+   "other": [],
+   "local_cores": [
+    {
+     "pad": "U10-64",
+     "core_nets": [
+      "/TVR6",
+      "/TVR1"
+     ],
+     "reason": null,
+     "bare_board_proven": false
+    }
+   ]
+  },
+  {
+   "board": "video",
+   "net": "/TVR0",
+   "missing": 1,
+   "closed_groups": [
+    {
+     "pad": "U10-65",
+     "points": 558,
+     "via_sites": 0,
+     "nets_in_the_way": [
+      "GND",
+      "/TVR6",
+      "/TVR2",
+      "/TVG5",
+      "/TVR4",
+      "/TVG6"
+     ]
+    }
+   ],
+   "other": [],
+   "local_cores": [
+    {
+     "pad": "U10-65",
+     "core_nets": [],
+     "reason": "window_candidate_cap_exceeded",
+     "bare_board_proven": false
+    }
+   ]
+  },
+  {
+   "board": "video",
+   "net": "/CSYNC-OUT",
+   "missing": 1,
+   "closed_groups": [
+    {
+     "pad": "U24-13",
+     "points": 66,
+     "via_sites": 0,
+     "nets_in_the_way": [
+      "/PTADR-",
+      "/PTWR",
+      "/TVR3",
+      "Net-(U10-R{slash}2)",
+      "+5V",
+      "/TVG4"
+     ]
+    }
+   ],
+   "other": [],
+   "local_cores": [
+    {
+     "pad": "U24-13",
+     "core_nets": [],
+     "reason": "window_candidate_cap_exceeded",
+     "bare_board_proven": false
+    }
+   ]
+  },
+  {
+   "board": "video",
+   "net": "/BT812_WR-",
+   "missing": 1,
+   "closed_groups": [
+    {
+     "pad": "U10-83",
+     "points": 2437,
+     "via_sites": 0,
+     "nets_in_the_way": [
+      "/TVG0",
+      "/pal-ntsc.sch/VAF",
+      "/TVG2",
+      "/TVR2",
+      "/TVR6",
+      "/CLKCDA"
+     ]
+    }
+   ],
+   "other": [],
+   "local_cores": [
+    {
+     "pad": "U23-70",
+     "core_nets": [],
+     "reason": "window_cell_limit_exceeded",
+     "bare_board_proven": false
+    }
+   ]
+  },
+  {
+   "board": "video",
+   "net": "/F_PALIN",
+   "missing": 1,
+   "closed_groups": [
+    {
+     "pad": "U10-104",
+     "points": 1179,
+     "via_sites": 0,
+     "nets_in_the_way": [
+      "/TVG7",
+      "+5V",
+      "/TVB2",
+      "GND",
+      "/TVR1",
+      "Net-(U10-XTAL1_IN)"
+     ]
+    },
+    {
+     "pad": "U24-43",
+     "points": 730,
+     "via_sites": 0,
+     "nets_in_the_way": [
+      "/{slash}PCRD",
+      "/DQ10",
+      "+5V",
+      "/DQ12",
+      "/VD_PAL-",
+      "/DQ4"
+     ]
+    }
+   ],
+   "other": [],
+   "local_cores": [
+    {
+     "pad": "U24-43",
+     "core_nets": [
+      "/DQ15",
+      "/F_PALIN"
+     ],
+     "reason": null,
+     "bare_board_proven": false
+    }
+   ]
+  },
+  {
+   "board": "video",
+   "net": "/BE-2",
+   "missing": 1,
+   "closed_groups": [
+    {
+     "pad": "U11-62",
+     "points": 796,
+     "via_sites": 0,
+     "nets_in_the_way": [
+      "/DQ16",
+      "/DQ12",
+      "/DQ25",
+      "/RED_OUT",
+      "/buspci.sch/EA1",
+      "/RDCDA-"
+     ]
+    },
+    {
+     "pad": "U23-36",
+     "points": 1153,
+     "via_sites": 0,
+     "nets_in_the_way": [
+      "/BE-3",
+      "/BE-1",
+      "+5V",
+      "/ADR3",
+      "/DQ8",
+      "/WRCDA-"
+     ]
+    }
+   ],
+   "other": [],
+   "local_cores": [
+    {
+     "pad": "U11-62",
+     "core_nets": [
+      "GND",
+      "/BE-2"
+     ],
+     "reason": null,
+     "bare_board_proven": false
+    }
+   ]
+  },
+  {
+   "board": "video",
+   "net": "/ADR4",
+   "missing": 1,
+   "closed_groups": [
+    {
+     "pad": "U11-66",
+     "points": 111,
+     "via_sites": 0,
+     "nets_in_the_way": [
+      "/ADR5",
+      "/BE-1",
+      "/ADR3",
+      "/ADR2",
+      "/DQ17"
+     ]
+    }
+   ],
+   "other": [],
+   "local_cores": [
+    {
+     "pad": "U11-66",
+     "core_nets": [
+      "GND",
+      "/buspci.sch/EA5"
+     ],
+     "reason": null,
+     "bare_board_proven": false
+    }
+   ]
+  },
+  {
+   "board": "video",
+   "net": "/PTWR",
+   "missing": 1,
+   "closed_groups": [
+    {
+     "pad": "U11-108",
+     "points": 1080,
+     "via_sites": 0,
+     "nets_in_the_way": [
+      "/DQ5",
+      "/X_IRQ",
+      "/PTADR-",
+      "+5V",
+      "/DQ0",
+      "/BLUE_IN"
+     ]
+    }
+   ],
+   "other": [],
+   "local_cores": [
+    {
+     "pad": "U23-16",
+     "core_nets": [
+      "GND",
+      "/PTWR"
+     ],
+     "reason": null,
+     "bare_board_proven": false
+    }
+   ]
+  },
+  {
+   "board": "video",
+   "net": "/PTBE-1",
+   "missing": 2,
+   "closed_groups": [
+    {
+     "pad": "U11-118",
+     "points": 622,
+     "via_sites": 0,
+     "nets_in_the_way": [
+      "/DQ1",
+      "/PTBE-2",
+      "/BLUE_OUT",
+      "/PTRDY-",
+      "/PTBE-0",
+      "/DQ20"
+     ]
+    },
+    {
+     "pad": "U23-21",
+     "points": 169,
+     "via_sites": 0,
+     "nets_in_the_way": [
+      "/DQ2",
+      "/PTBE-3",
+      "/PTBE-0",
+      "/PTBE-2"
+     ]
+    },
+    {
+     "pad": "U24-157",
+     "points": 117,
+     "via_sites": 0,
+     "nets_in_the_way": [
+      "/DQ7",
+      "/PTBE-2",
+      "/PTBE-0",
+      "GND",
+      "/SYSRST-"
+     ]
+    }
+   ],
+   "other": [],
+   "local_cores": [
+    {
+     "pad": "U23-21",
+     "core_nets": [
+      "/PTBE-0",
+      "/PTBE-1"
+     ],
+     "reason": null,
+     "bare_board_proven": false
+    },
+    {
+     "pad": "U24-157",
+     "core_nets": [
+      "/PTRDY-",
+      "/PTBE-1"
+     ],
+     "reason": null,
+     "bare_board_proven": false
+    }
+   ]
+  }
+ ],
+ "lattice_checks": [
+  {
+   "board": "StickHub",
+   "pitch_um": 80,
+   "limit_million_points": 2,
+   "via_on_pad": false,
+   "net_left_out": null,
+   "connections_routed": 224,
+   "open_nets": {
+    "/U3D-": [
+     {
+      "pad": "U1-13",
+      "points": 121,
+      "via_sites": 0
+     },
+     {
+      "pad": "D5-2",
+      "points": 1512,
+      "via_sites": 0
+     }
+    ],
+    "/U7D-": [
+     {
+      "pad": "U1-37",
+      "points": 97,
+      "via_sites": 0
+     },
+     {
+      "pad": "J8-2",
+      "points": 1735,
+      "via_sites": 11
+     }
+    ]
+   }
+  },
+  {
+   "board": "StickHub",
+   "pitch_um": 40,
+   "limit_million_points": 2,
+   "via_on_pad": false,
+   "net_left_out": null,
+   "connections_routed": 224,
+   "open_nets": {
+    "/U3D-": [
+     {
+      "pad": "U1-13",
+      "points": 486,
+      "via_sites": 0
+     },
+     {
+      "pad": "D5-2",
+      "points": 6015,
+      "via_sites": 0
+     }
+    ],
+    "/U7D-": [
+     {
+      "pad": "U1-37",
+      "points": 368,
+      "via_sites": 0
+     },
+     {
+      "pad": "J8-2",
+      "points": 6988,
+      "via_sites": 70
+     }
+    ]
+   }
+  },
+  {
+   "board": "StickHub",
+   "pitch_um": 26.7,
+   "limit_million_points": 2,
+   "via_on_pad": false,
+   "net_left_out": null,
+   "connections_routed": 224,
+   "open_nets": {
+    "/U3D-": [
+     {
+      "pad": "U1-13",
+      "points": 1095,
+      "via_sites": 0
+     },
+     {
+      "pad": "D5-2",
+      "points": 13389,
+      "via_sites": 0
+     }
+    ],
+    "/U7D-": [
+     {
+      "pad": "U1-37",
+      "points": 826,
+      "via_sites": 0
+     },
+     {
+      "pad": "J8-2",
+      "points": 15955,
+      "via_sites": 172
+     }
+    ]
+   }
+  },
+  {
+   "board": "StickHub",
+   "pitch_um": 73.7,
+   "limit_million_points": 60,
+   "via_on_pad": false,
+   "net_left_out": null,
+   "connections_routed": 224,
+   "open_nets": {
+    "/U3D-": [
+     {
+      "pad": "U1-13",
+      "points": 142,
+      "via_sites": 0
+     },
+     {
+      "pad": "D5-2",
+      "points": 1744,
+      "via_sites": 0
+     }
+    ],
+    "/U7D-": [
+     {
+      "pad": "U1-37",
+      "points": 110,
+      "via_sites": 0
+     },
+     {
+      "pad": "J8-2",
+      "points": 2094,
+      "via_sites": 22
+     }
+    ]
+   }
+  },
+  {
+   "board": "StickHub",
+   "pitch_um": 36.9,
+   "limit_million_points": 60,
+   "via_on_pad": false,
+   "net_left_out": null,
+   "connections_routed": 224,
+   "open_nets": {
+    "/U3D-": [
+     {
+      "pad": "U1-13",
+      "points": 563,
+      "via_sites": 0
+     },
+     {
+      "pad": "D5-2",
+      "points": 7041,
+      "via_sites": 0
+     }
+    ],
+    "/U7D-": [
+     {
+      "pad": "U1-37",
+      "points": 431,
+      "via_sites": 0
+     },
+     {
+      "pad": "J8-2",
+      "points": 8263,
+      "via_sites": 100
+     }
+    ]
+   }
+  },
+  {
+   "board": "StickHub",
+   "pitch_um": 24.6,
+   "limit_million_points": 60,
+   "via_on_pad": false,
+   "net_left_out": null,
+   "connections_routed": 224,
+   "open_nets": {
+    "/U3D-": [
+     {
+      "pad": "U1-13",
+      "points": 1273,
+      "via_sites": 0
+     },
+     {
+      "pad": "D5-2",
+      "points": 15793,
+      "via_sites": 0
+     }
+    ],
+    "/U7D-": [
+     {
+      "pad": "U1-37",
+      "points": 951,
+      "via_sites": 0
+     },
+     {
+      "pad": "J8-2",
+      "points": 18680,
+      "via_sites": 187
+     }
+    ]
+   }
+  },
+  {
+   "board": "StickHub",
+   "pitch_um": 80,
+   "limit_million_points": 2,
+   "via_on_pad": true,
+   "net_left_out": null,
+   "connections_routed": 224,
+   "open_nets": {
+    "/U3D-": [
+     {
+      "pad": "U1-13",
+      "points": 3001,
+      "via_sites": 557
+     },
+     {
+      "pad": "D5-2",
+      "points": 1512,
+      "via_sites": 0
+     }
+    ],
+    "/U7D-": [
+     {
+      "pad": "U1-37",
+      "points": 542,
+      "via_sites": 2
+     },
+     {
+      "pad": "J8-2",
+      "points": 1735,
+      "via_sites": 11
+     }
+    ]
+   }
+  },
+  {
+   "board": "interf_u",
+   "pitch_um": 150,
+   "limit_million_points": 2,
+   "via_on_pad": false,
+   "net_left_out": null,
+   "connections_routed": 198,
+   "open_nets": {
+    "/DONE": [
+     {
+      "pad": "U8-20",
+      "points": 9943,
+      "via_sites": 1442
+     }
+    ],
+    "/PC-A5": [
+     {
+      "pad": "BUS1-57",
+      "points": 1049,
+      "via_sites": 0
+     }
+    ]
+   }
+  },
+  {
+   "board": "interf_u",
+   "pitch_um": 75,
+   "limit_million_points": 2,
+   "via_on_pad": false,
+   "net_left_out": null,
+   "connections_routed": 198,
+   "open_nets": {
+    "/DONE": [
+     {
+      "pad": "U8-20",
+      "points": 52322,
+      "via_sites": 6410
+     }
+    ],
+    "/PC-A5": [
+     {
+      "pad": "BUS1-57",
+      "points": 20920,
+      "via_sites": 825
+     }
+    ]
+   }
+  },
+  {
+   "board": "interf_u",
+   "pitch_um": 50,
+   "limit_million_points": 2,
+   "via_on_pad": false,
+   "net_left_out": null,
+   "connections_routed": 198,
+   "open_nets": {
+    "/DONE": [
+     {
+      "pad": "U8-20",
+      "points": 124985,
+      "via_sites": 14649
+     }
+    ],
+    "/PC-A5": [
+     {
+      "pad": "BUS1-57",
+      "points": 9730,
+      "via_sites": 0
+     }
+    ]
+   }
+  },
+  {
+   "board": "interf_u",
+   "pitch_um": 150,
+   "limit_million_points": 2,
+   "via_on_pad": true,
+   "net_left_out": null,
+   "connections_routed": 198,
+   "open_nets": {
+    "/DONE": [
+     {
+      "pad": "U8-20",
+      "points": 9943,
+      "via_sites": 1442
+     }
+    ],
+    "/PC-A5": [
+     {
+      "pad": "BUS1-57",
+      "points": 1049,
+      "via_sites": 0
+     }
+    ]
+   }
+  },
+  {
+   "board": "video",
+   "pitch_um": 90.7,
+   "limit_million_points": 60,
+   "via_on_pad": false,
+   "net_left_out": null,
+   "connections_routed": 1439,
+   "open_nets": {
+    "/IRQ_SRL": [
+     {
+      "pad": "U24-134",
+      "points": 91,
+      "via_sites": 0
+     }
+    ],
+    "/buspci.sch/EA9": [
+     {
+      "pad": "U11-113",
+      "points": 234,
+      "via_sites": 0
+     }
+    ],
+    "/DQ1": [
+     {
+      "pad": "U10-93",
+      "points": 888,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-22",
+      "points": 64,
+      "via_sites": 0
+     }
+    ],
+    "/DQ5": [
+     {
+      "pad": "U10-97",
+      "points": 1317,
+      "via_sites": 0
+     }
+    ],
+    "/DQ12": [
+     {
+      "pad": "U4-6",
+      "points": 348,
+      "via_sites": 0
+     }
+    ],
+    "/TVG4": [
+     {
+      "pad": "U10-70",
+      "points": 118,
+      "via_sites": 0
+     }
+    ],
+    "/TVG3": [
+     {
+      "pad": "U10-71",
+      "points": 118,
+      "via_sites": 0
+     }
+    ],
+    "/TVR5": [
+     {
+      "pad": "U10-60",
+      "points": 65,
+      "via_sites": 0
+     }
+    ],
+    "/TVR1": [
+     {
+      "pad": "U10-64",
+      "points": 550,
+      "via_sites": 0
+     }
+    ],
+    "/TVR0": [
+     {
+      "pad": "U10-65",
+      "points": 558,
+      "via_sites": 0
+     }
+    ],
+    "/CSYNC-OUT": [
+     {
+      "pad": "U24-13",
+      "points": 66,
+      "via_sites": 0
+     }
+    ],
+    "/BT812_WR-": [
+     {
+      "pad": "U10-83",
+      "points": 2437,
+      "via_sites": 0
+     }
+    ],
+    "/F_PALIN": [
+     {
+      "pad": "U10-104",
+      "points": 1179,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-43",
+      "points": 730,
+      "via_sites": 0
+     }
+    ],
+    "/BE-2": [
+     {
+      "pad": "U11-62",
+      "points": 796,
+      "via_sites": 0
+     },
+     {
+      "pad": "U23-36",
+      "points": 1153,
+      "via_sites": 0
+     }
+    ],
+    "/ADR4": [
+     {
+      "pad": "U11-66",
+      "points": 111,
+      "via_sites": 0
+     }
+    ],
+    "/PTWR": [
+     {
+      "pad": "U11-108",
+      "points": 1080,
+      "via_sites": 0
+     }
+    ],
+    "/PTBE-1": [
+     {
+      "pad": "U11-118",
+      "points": 622,
+      "via_sites": 0
+     },
+     {
+      "pad": "U23-21",
+      "points": 169,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-157",
+      "points": 117,
+      "via_sites": 0
+     }
+    ]
+   }
+  },
+  {
+   "board": "video",
+   "pitch_um": 45.4,
+   "limit_million_points": 60,
+   "via_on_pad": false,
+   "net_left_out": null,
+   "connections_routed": 1439,
+   "open_nets": {
+    "/IRQ_SRL": [
+     {
+      "pad": "U24-134",
+      "points": 414,
+      "via_sites": 0
+     }
+    ],
+    "/buspci.sch/EA9": [
+     {
+      "pad": "U11-113",
+      "points": 950,
+      "via_sites": 0
+     }
+    ],
+    "/DQ1": [
+     {
+      "pad": "U10-93",
+      "points": 3651,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-22",
+      "points": 297,
+      "via_sites": 0
+     }
+    ],
+    "/DQ5": [
+     {
+      "pad": "U10-97",
+      "points": 5278,
+      "via_sites": 0
+     }
+    ],
+    "/DQ12": [
+     {
+      "pad": "U4-6",
+      "points": 1376,
+      "via_sites": 0
+     }
+    ],
+    "/TVG4": [
+     {
+      "pad": "U10-70",
+      "points": 500,
+      "via_sites": 0
+     }
+    ],
+    "/TVG3": [
+     {
+      "pad": "U10-71",
+      "points": 523,
+      "via_sites": 0
+     }
+    ],
+    "/TVR5": [
+     {
+      "pad": "U10-60",
+      "points": 293,
+      "via_sites": 0
+     }
+    ],
+    "/TVR1": [
+     {
+      "pad": "U10-64",
+      "points": 2215,
+      "via_sites": 0
+     }
+    ],
+    "/TVR0": [
+     {
+      "pad": "U10-65",
+      "points": 2257,
+      "via_sites": 0
+     }
+    ],
+    "/CSYNC-OUT": [
+     {
+      "pad": "U24-13",
+      "points": 293,
+      "via_sites": 0
+     }
+    ],
+    "/BT812_WR-": [
+     {
+      "pad": "U10-83",
+      "points": 9915,
+      "via_sites": 0
+     }
+    ],
+    "/F_PALIN": [
+     {
+      "pad": "U10-104",
+      "points": 4645,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-43",
+      "points": 2989,
+      "via_sites": 0
+     }
+    ],
+    "/BE-2": [
+     {
+      "pad": "U11-62",
+      "points": 3167,
+      "via_sites": 0
+     },
+     {
+      "pad": "U23-36",
+      "points": 4625,
+      "via_sites": 0
+     }
+    ],
+    "/ADR4": [
+     {
+      "pad": "U11-66",
+      "points": 479,
+      "via_sites": 0
+     }
+    ],
+    "/PTWR": [
+     {
+      "pad": "U11-108",
+      "points": 4324,
+      "via_sites": 0
+     }
+    ],
+    "/PTBE-1": [
+     {
+      "pad": "U11-118",
+      "points": 2439,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-157",
+      "points": 498,
+      "via_sites": 0
+     }
+    ]
+   }
+  },
+  {
+   "board": "video",
+   "pitch_um": 30.2,
+   "limit_million_points": 60,
+   "via_on_pad": false,
+   "net_left_out": null,
+   "connections_routed": 1438,
+   "open_nets": {
+    "/IRQ_SRL": [
+     {
+      "pad": "U24-134",
+      "points": 868,
+      "via_sites": 0
+     }
+    ],
+    "/buspci.sch/EA9": [
+     {
+      "pad": "U11-113",
+      "points": 2093,
+      "via_sites": 0
+     }
+    ],
+    "/DQ1": [
+     {
+      "pad": "U10-93",
+      "points": 8132,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-22",
+      "points": 579,
+      "via_sites": 0
+     }
+    ],
+    "/DQ5": [
+     {
+      "pad": "U10-97",
+      "points": 11835,
+      "via_sites": 0
+     }
+    ],
+    "/DQ12": [
+     {
+      "pad": "U4-6",
+      "points": 3078,
+      "via_sites": 0
+     }
+    ],
+    "/TVG4": [
+     {
+      "pad": "U10-70",
+      "points": 1381,
+      "via_sites": 0
+     }
+    ],
+    "/TVG3": [
+     {
+      "pad": "U10-71",
+      "points": 1406,
+      "via_sites": 0
+     }
+    ],
+    "/TVR5": [
+     {
+      "pad": "U10-60",
+      "points": 596,
+      "via_sites": 0
+     }
+    ],
+    "/TVR1": [
+     {
+      "pad": "U10-64",
+      "points": 4891,
+      "via_sites": 0
+     }
+    ],
+    "/TVR0": [
+     {
+      "pad": "U10-65",
+      "points": 4994,
+      "via_sites": 0
+     }
+    ],
+    "/CSYNC-OUT": [
+     {
+      "pad": "U24-13",
+      "points": 584,
+      "via_sites": 0
+     }
+    ],
+    "/BT812_WR-": [
+     {
+      "pad": "U10-83",
+      "points": 22247,
+      "via_sites": 0
+     }
+    ],
+    "/F_PALIN": [
+     {
+      "pad": "U10-104",
+      "points": 10363,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-43",
+      "points": 6716,
+      "via_sites": 0
+     }
+    ],
+    "/BE-2": [
+     {
+      "pad": "U11-62",
+      "points": 7132,
+      "via_sites": 0
+     },
+     {
+      "pad": "U23-36",
+      "points": 10758,
+      "via_sites": 0
+     }
+    ],
+    "/ADR4": [
+     {
+      "pad": "U11-66",
+      "points": 1023,
+      "via_sites": 0
+     }
+    ],
+    "/PTWR": [
+     {
+      "pad": "U11-108",
+      "points": 9749,
+      "via_sites": 0
+     }
+    ],
+    "/PTBE-1": [
+     {
+      "pad": "U11-118",
+      "points": 5323,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-157",
+      "points": 1059,
+      "via_sites": 0
+     }
+    ],
+    "/ADR6": [
+     {
+      "pad": "U23-39",
+      "points": 5556,
+      "via_sites": 0
+     }
+    ]
+   }
+  },
+  {
+   "board": "video",
+   "pitch_um": 100,
+   "limit_million_points": 60,
+   "via_on_pad": false,
+   "net_left_out": null,
+   "connections_routed": 1438,
+   "open_nets": {
+    "/IRQ_SRL": [
+     {
+      "pad": "U24-134",
+      "points": 78,
+      "via_sites": 0
+     }
+    ],
+    "/buspci.sch/EA9": [
+     {
+      "pad": "U11-113",
+      "points": 198,
+      "via_sites": 0
+     }
+    ],
+    "/DQ1": [
+     {
+      "pad": "U10-93",
+      "points": 752,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-22",
+      "points": 56,
+      "via_sites": 0
+     }
+    ],
+    "/DQ5": [
+     {
+      "pad": "U10-97",
+      "points": 1123,
+      "via_sites": 0
+     }
+    ],
+    "/DQ12": [
+     {
+      "pad": "U4-6",
+      "points": 278,
+      "via_sites": 0
+     }
+    ],
+    "/TVG4": [
+     {
+      "pad": "U10-70",
+      "points": 94,
+      "via_sites": 0
+     }
+    ],
+    "/TVG3": [
+     {
+      "pad": "U10-71",
+      "points": 101,
+      "via_sites": 0
+     }
+    ],
+    "/TVR5": [
+     {
+      "pad": "U10-60",
+      "points": 63,
+      "via_sites": 0
+     }
+    ],
+    "/TVR1": [
+     {
+      "pad": "U10-64",
+      "points": 52,
+      "via_sites": 0
+     }
+    ],
+    "/TVR0": [
+     {
+      "pad": "U10-65",
+      "points": 457,
+      "via_sites": 0
+     }
+    ],
+    "/CSYNC-OUT": [
+     {
+      "pad": "U24-13",
+      "points": 60,
+      "via_sites": 0
+     }
+    ],
+    "/BT812_WR-": [
+     {
+      "pad": "U10-83",
+      "points": 2044,
+      "via_sites": 0
+     }
+    ],
+    "/F_PALIN": [
+     {
+      "pad": "U10-104",
+      "points": 955,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-43",
+      "points": 600,
+      "via_sites": 0
+     }
+    ],
+    "/BE-2": [
+     {
+      "pad": "U11-62",
+      "points": 689,
+      "via_sites": 0
+     },
+     {
+      "pad": "U23-36",
+      "points": 958,
+      "via_sites": 0
+     }
+    ],
+    "/ADR4": [
+     {
+      "pad": "U11-66",
+      "points": 95,
+      "via_sites": 0
+     }
+    ],
+    "/PTWR": [
+     {
+      "pad": "U11-108",
+      "points": 967,
+      "via_sites": 0
+     }
+    ],
+    "/PTBE-1": [
+     {
+      "pad": "U11-118",
+      "points": 479,
+      "via_sites": 0
+     },
+     {
+      "pad": "U23-21",
+      "points": 167,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-157",
+      "points": 105,
+      "via_sites": 0
+     }
+    ],
+    "/ADR6": [
+     {
+      "pad": "U23-39",
+      "points": 487,
+      "via_sites": 0
+     }
+    ]
+   }
+  },
+  {
+   "board": "video",
+   "pitch_um": 33.3,
+   "limit_million_points": 40,
+   "via_on_pad": false,
+   "net_left_out": null,
+   "connections_routed": 1439,
+   "open_nets": {
+    "/IRQ_SRL": [
+     {
+      "pad": "U24-134",
+      "points": 744,
+      "via_sites": 0
+     }
+    ],
+    "/buspci.sch/EA9": [
+     {
+      "pad": "U11-113",
+      "points": 1743,
+      "via_sites": 0
+     }
+    ],
+    "/DQ1": [
+     {
+      "pad": "U24-22",
+      "points": 512,
+      "via_sites": 0
+     }
+    ],
+    "/DQ12": [
+     {
+      "pad": "U4-6",
+      "points": 2551,
+      "via_sites": 0
+     }
+    ],
+    "/TVG4": [
+     {
+      "pad": "U10-70",
+      "points": 1186,
+      "via_sites": 0
+     }
+    ],
+    "/TVG3": [
+     {
+      "pad": "U10-71",
+      "points": 1224,
+      "via_sites": 0
+     }
+    ],
+    "/TVR5": [
+     {
+      "pad": "U10-60",
+      "points": 532,
+      "via_sites": 0
+     }
+    ],
+    "/TVR1": [
+     {
+      "pad": "U10-64",
+      "points": 4112,
+      "via_sites": 0
+     }
+    ],
+    "/TVR0": [
+     {
+      "pad": "U10-65",
+      "points": 4193,
+      "via_sites": 0
+     }
+    ],
+    "/CSYNC-OUT": [
+     {
+      "pad": "U24-13",
+      "points": 522,
+      "via_sites": 0
+     }
+    ],
+    "/BT812_WR-": [
+     {
+      "pad": "U10-83",
+      "points": 18361,
+      "via_sites": 0
+     },
+     {
+      "pad": "U23-70",
+      "points": 7111,
+      "via_sites": 0
+     }
+    ],
+    "/F_PALIN": [
+     {
+      "pad": "U10-104",
+      "points": 8522,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-43",
+      "points": 5541,
+      "via_sites": 0
+     }
+    ],
+    "/BE-2": [
+     {
+      "pad": "U11-62",
+      "points": 5874,
+      "via_sites": 0
+     },
+     {
+      "pad": "U23-36",
+      "points": 8686,
+      "via_sites": 0
+     }
+    ],
+    "/ADR4": [
+     {
+      "pad": "U11-66",
+      "points": 877,
+      "via_sites": 0
+     }
+    ],
+    "/PTWR": [
+     {
+      "pad": "U11-108",
+      "points": 8219,
+      "via_sites": 0
+     }
+    ],
+    "/PTBE-1": [
+     {
+      "pad": "U11-118",
+      "points": 4473,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-157",
+      "points": 902,
+      "via_sites": 0
+     }
+    ],
+    "/ADR6": [
+     {
+      "pad": "U23-39",
+      "points": 4601,
+      "via_sites": 0
+     }
+    ]
+   }
+  },
+  {
+   "board": "video",
+   "pitch_um": 25,
+   "limit_million_points": 60,
+   "via_on_pad": false,
+   "net_left_out": null,
+   "connections_routed": 1438,
+   "open_nets": {
+    "/IRQ_SRL": [
+     {
+      "pad": "U24-134",
+      "points": 1245,
+      "via_sites": 0
+     }
+    ],
+    "/buspci.sch/EA9": [
+     {
+      "pad": "U11-113",
+      "points": 3047,
+      "via_sites": 0
+     }
+    ],
+    "/DQ1": [
+     {
+      "pad": "U10-93",
+      "points": 11835,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-22",
+      "points": 861,
+      "via_sites": 0
+     }
+    ],
+    "/DQ5": [
+     {
+      "pad": "U10-97",
+      "points": 17357,
+      "via_sites": 0
+     }
+    ],
+    "/DQ12": [
+     {
+      "pad": "U4-6",
+      "points": 4610,
+      "via_sites": 0
+     }
+    ],
+    "/TVG4": [
+     {
+      "pad": "U10-70",
+      "points": 2080,
+      "via_sites": 0
+     }
+    ],
+    "/TVG3": [
+     {
+      "pad": "U10-71",
+      "points": 2141,
+      "via_sites": 0
+     }
+    ],
+    "/TVR5": [
+     {
+      "pad": "U10-60",
+      "points": 871,
+      "via_sites": 0
+     }
+    ],
+    "/TVR1": [
+     {
+      "pad": "U10-64",
+      "points": 7141,
+      "via_sites": 0
+     }
+    ],
+    "/TVR0": [
+     {
+      "pad": "U10-65",
+      "points": 7332,
+      "via_sites": 0
+     }
+    ],
+    "/CSYNC-OUT": [
+     {
+      "pad": "U24-13",
+      "points": 853,
+      "via_sites": 0
+     }
+    ],
+    "/BT812_WR-": [
+     {
+      "pad": "U10-83",
+      "points": 32601,
+      "via_sites": 0
+     },
+     {
+      "pad": "U23-70",
+      "points": 12358,
+      "via_sites": 0
+     }
+    ],
+    "/F_PALIN": [
+     {
+      "pad": "U10-104",
+      "points": 15006,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-43",
+      "points": 9785,
+      "via_sites": 0
+     }
+    ],
+    "/BE-2": [
+     {
+      "pad": "U11-62",
+      "points": 10446,
+      "via_sites": 0
+     },
+     {
+      "pad": "U23-36",
+      "points": 15396,
+      "via_sites": 0
+     }
+    ],
+    "/ADR4": [
+     {
+      "pad": "U11-66",
+      "points": 1455,
+      "via_sites": 0
+     }
+    ],
+    "/PTWR": [
+     {
+      "pad": "U11-108",
+      "points": 14424,
+      "via_sites": 0
+     }
+    ],
+    "/PTBE-1": [
+     {
+      "pad": "U11-118",
+      "points": 7804,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-157",
+      "points": 1556,
+      "via_sites": 0
+     }
+    ],
+    "/ADR6": [
+     {
+      "pad": "U23-39",
+      "points": 8270,
+      "via_sites": 0
+     }
+    ]
+   }
+  },
+  {
+   "board": "video",
+   "pitch_um": 100,
+   "limit_million_points": 2,
+   "via_on_pad": true,
+   "net_left_out": null,
+   "connections_routed": 1438,
+   "open_nets": {
+    "/IRQ_SRL": [
+     {
+      "pad": "U24-134",
+      "points": 78,
+      "via_sites": 0
+     }
+    ],
+    "/buspci.sch/EA9": [
+     {
+      "pad": "U11-113",
+      "points": 198,
+      "via_sites": 0
+     }
+    ],
+    "/DQ1": [
+     {
+      "pad": "U10-93",
+      "points": 752,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-22",
+      "points": 56,
+      "via_sites": 0
+     }
+    ],
+    "/DQ5": [
+     {
+      "pad": "U10-97",
+      "points": 1123,
+      "via_sites": 0
+     }
+    ],
+    "/DQ12": [
+     {
+      "pad": "U4-6",
+      "points": 278,
+      "via_sites": 0
+     }
+    ],
+    "/TVG4": [
+     {
+      "pad": "U10-70",
+      "points": 94,
+      "via_sites": 0
+     }
+    ],
+    "/TVG3": [
+     {
+      "pad": "U10-71",
+      "points": 101,
+      "via_sites": 0
+     }
+    ],
+    "/TVR5": [
+     {
+      "pad": "U10-60",
+      "points": 63,
+      "via_sites": 0
+     }
+    ],
+    "/TVR1": [
+     {
+      "pad": "U10-64",
+      "points": 52,
+      "via_sites": 0
+     }
+    ],
+    "/TVR0": [
+     {
+      "pad": "U10-65",
+      "points": 457,
+      "via_sites": 0
+     }
+    ],
+    "/CSYNC-OUT": [
+     {
+      "pad": "U24-13",
+      "points": 60,
+      "via_sites": 0
+     }
+    ],
+    "/BT812_WR-": [
+     {
+      "pad": "U10-83",
+      "points": 2044,
+      "via_sites": 0
+     }
+    ],
+    "/F_PALIN": [
+     {
+      "pad": "U10-104",
+      "points": 955,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-43",
+      "points": 600,
+      "via_sites": 0
+     }
+    ],
+    "/BE-2": [
+     {
+      "pad": "U11-62",
+      "points": 689,
+      "via_sites": 0
+     },
+     {
+      "pad": "U23-36",
+      "points": 958,
+      "via_sites": 0
+     }
+    ],
+    "/ADR4": [
+     {
+      "pad": "U11-66",
+      "points": 95,
+      "via_sites": 0
+     }
+    ],
+    "/PTWR": [
+     {
+      "pad": "U11-108",
+      "points": 967,
+      "via_sites": 0
+     }
+    ],
+    "/PTBE-1": [
+     {
+      "pad": "U11-118",
+      "points": 479,
+      "via_sites": 0
+     },
+     {
+      "pad": "U23-21",
+      "points": 167,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-157",
+      "points": 105,
+      "via_sites": 0
+     }
+    ],
+    "/ADR6": [
+     {
+      "pad": "U23-39",
+      "points": 487,
+      "via_sites": 0
+     }
+    ]
+   }
+  },
+  {
+   "board": "video",
+   "pitch_um": 90.7,
+   "limit_million_points": 60,
+   "via_on_pad": false,
+   "net_left_out": "/TVG6",
+   "connections_routed": 1439,
+   "open_nets": {
+    "/IRQ_SRL": [
+     {
+      "pad": "U24-134",
+      "points": 91,
+      "via_sites": 0
+     }
+    ],
+    "/buspci.sch/EA9": [
+     {
+      "pad": "U11-113",
+      "points": 234,
+      "via_sites": 0
+     }
+    ],
+    "/DQ1": [
+     {
+      "pad": "U10-93",
+      "points": 888,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-22",
+      "points": 64,
+      "via_sites": 0
+     }
+    ],
+    "/DQ5": [
+     {
+      "pad": "U10-97",
+      "points": 1317,
+      "via_sites": 0
+     }
+    ],
+    "/DQ12": [
+     {
+      "pad": "U4-6",
+      "points": 348,
+      "via_sites": 0
+     }
+    ],
+    "/TVG6": [],
+    "/TVG3": [
+     {
+      "pad": "U10-71",
+      "points": 114,
+      "via_sites": 0
+     }
+    ],
+    "/TVR5": [
+     {
+      "pad": "U10-60",
+      "points": 65,
+      "via_sites": 0
+     }
+    ],
+    "/TVR1": [
+     {
+      "pad": "U10-64",
+      "points": 550,
+      "via_sites": 0
+     }
+    ],
+    "/TVR0": [
+     {
+      "pad": "U10-65",
+      "points": 558,
+      "via_sites": 0
+     }
+    ],
+    "/CSYNC-OUT": [
+     {
+      "pad": "U24-13",
+      "points": 66,
+      "via_sites": 0
+     }
+    ],
+    "/BT812_WR-": [
+     {
+      "pad": "U10-83",
+      "points": 2437,
+      "via_sites": 0
+     }
+    ],
+    "/F_PALIN": [
+     {
+      "pad": "U10-104",
+      "points": 1179,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-43",
+      "points": 730,
+      "via_sites": 0
+     }
+    ],
+    "/BE-2": [
+     {
+      "pad": "U11-62",
+      "points": 796,
+      "via_sites": 0
+     },
+     {
+      "pad": "U23-36",
+      "points": 1153,
+      "via_sites": 0
+     }
+    ],
+    "/ADR4": [
+     {
+      "pad": "U11-66",
+      "points": 111,
+      "via_sites": 0
+     }
+    ],
+    "/PTWR": [
+     {
+      "pad": "U11-108",
+      "points": 1080,
+      "via_sites": 0
+     }
+    ],
+    "/PTBE-1": [
+     {
+      "pad": "U11-118",
+      "points": 622,
+      "via_sites": 0
+     },
+     {
+      "pad": "U23-21",
+      "points": 169,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-157",
+      "points": 117,
+      "via_sites": 0
+     }
+    ]
+   }
+  },
+  {
+   "board": "video",
+   "pitch_um": 45.4,
+   "limit_million_points": 60,
+   "via_on_pad": false,
+   "net_left_out": "/TVG6",
+   "connections_routed": 1439,
+   "open_nets": {
+    "/IRQ_SRL": [
+     {
+      "pad": "U24-134",
+      "points": 414,
+      "via_sites": 0
+     }
+    ],
+    "/buspci.sch/EA9": [
+     {
+      "pad": "U11-113",
+      "points": 950,
+      "via_sites": 0
+     }
+    ],
+    "/DQ1": [
+     {
+      "pad": "U10-93",
+      "points": 3651,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-22",
+      "points": 297,
+      "via_sites": 0
+     }
+    ],
+    "/DQ5": [
+     {
+      "pad": "U10-97",
+      "points": 5278,
+      "via_sites": 0
+     }
+    ],
+    "/DQ12": [
+     {
+      "pad": "U4-6",
+      "points": 1376,
+      "via_sites": 0
+     }
+    ],
+    "/TVG6": [],
+    "/TVG3": [
+     {
+      "pad": "U10-71",
+      "points": 508,
+      "via_sites": 0
+     }
+    ],
+    "/TVR5": [
+     {
+      "pad": "U10-60",
+      "points": 293,
+      "via_sites": 0
+     }
+    ],
+    "/TVR1": [
+     {
+      "pad": "U10-64",
+      "points": 2215,
+      "via_sites": 0
+     }
+    ],
+    "/TVR0": [
+     {
+      "pad": "U10-65",
+      "points": 2257,
+      "via_sites": 0
+     }
+    ],
+    "/CSYNC-OUT": [
+     {
+      "pad": "U24-13",
+      "points": 293,
+      "via_sites": 0
+     }
+    ],
+    "/BT812_WR-": [
+     {
+      "pad": "U10-83",
+      "points": 9915,
+      "via_sites": 0
+     }
+    ],
+    "/F_PALIN": [
+     {
+      "pad": "U10-104",
+      "points": 4645,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-43",
+      "points": 2989,
+      "via_sites": 0
+     }
+    ],
+    "/BE-2": [
+     {
+      "pad": "U11-62",
+      "points": 3167,
+      "via_sites": 0
+     },
+     {
+      "pad": "U23-36",
+      "points": 4625,
+      "via_sites": 0
+     }
+    ],
+    "/ADR4": [
+     {
+      "pad": "U11-66",
+      "points": 479,
+      "via_sites": 0
+     }
+    ],
+    "/PTWR": [
+     {
+      "pad": "U11-108",
+      "points": 4324,
+      "via_sites": 0
+     }
+    ],
+    "/PTBE-1": [
+     {
+      "pad": "U11-118",
+      "points": 2439,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-157",
+      "points": 498,
+      "via_sites": 0
+     }
+    ]
+   }
+  },
+  {
+   "board": "video",
+   "pitch_um": 30.2,
+   "limit_million_points": 60,
+   "via_on_pad": false,
+   "net_left_out": "/TVG6",
+   "connections_routed": 1438,
+   "open_nets": {
+    "/IRQ_SRL": [
+     {
+      "pad": "U24-134",
+      "points": 868,
+      "via_sites": 0
+     }
+    ],
+    "/buspci.sch/EA9": [
+     {
+      "pad": "U11-113",
+      "points": 2093,
+      "via_sites": 0
+     }
+    ],
+    "/DQ1": [
+     {
+      "pad": "U10-93",
+      "points": 8132,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-22",
+      "points": 579,
+      "via_sites": 0
+     }
+    ],
+    "/DQ5": [
+     {
+      "pad": "U10-97",
+      "points": 11835,
+      "via_sites": 0
+     }
+    ],
+    "/DQ12": [
+     {
+      "pad": "U4-6",
+      "points": 3078,
+      "via_sites": 0
+     }
+    ],
+    "/TVG6": [],
+    "/TVG3": [
+     {
+      "pad": "U10-71",
+      "points": 1079,
+      "via_sites": 0
+     }
+    ],
+    "/TVR5": [
+     {
+      "pad": "U10-60",
+      "points": 596,
+      "via_sites": 0
+     }
+    ],
+    "/TVR1": [
+     {
+      "pad": "U10-64",
+      "points": 4891,
+      "via_sites": 0
+     }
+    ],
+    "/TVR0": [
+     {
+      "pad": "U10-65",
+      "points": 4994,
+      "via_sites": 0
+     }
+    ],
+    "/CSYNC-OUT": [
+     {
+      "pad": "U24-13",
+      "points": 584,
+      "via_sites": 0
+     }
+    ],
+    "/BT812_WR-": [
+     {
+      "pad": "U10-83",
+      "points": 22247,
+      "via_sites": 0
+     }
+    ],
+    "/F_PALIN": [
+     {
+      "pad": "U10-104",
+      "points": 10363,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-43",
+      "points": 6716,
+      "via_sites": 0
+     }
+    ],
+    "/BE-2": [
+     {
+      "pad": "U11-62",
+      "points": 7132,
+      "via_sites": 0
+     },
+     {
+      "pad": "U23-36",
+      "points": 10758,
+      "via_sites": 0
+     }
+    ],
+    "/ADR4": [
+     {
+      "pad": "U11-66",
+      "points": 1023,
+      "via_sites": 0
+     }
+    ],
+    "/PTWR": [
+     {
+      "pad": "U11-108",
+      "points": 9749,
+      "via_sites": 0
+     }
+    ],
+    "/PTBE-1": [
+     {
+      "pad": "U11-118",
+      "points": 5323,
+      "via_sites": 0
+     },
+     {
+      "pad": "U24-157",
+      "points": 1059,
+      "via_sites": 0
+     }
+    ],
+    "/ADR6": [
+     {
+      "pad": "U23-39",
+      "points": 5556,
+      "via_sites": 0
+     }
+    ]
+   }
+  }
+ ],
+ "open_nets_routed_alone": [
+  {
+   "board": "StickHub",
+   "connections": 4,
+   "connections_routed": 4,
+   "verifier_violations": 0
+  },
+  {
+   "board": "interf_u",
+   "connections": 3,
+   "connections_routed": 3,
+   "verifier_violations": 0
+  },
+  {
+   "board": "video",
+   "connections": 49,
+   "connections_routed": 49,
+   "verifier_violations": 0
+  }
+ ]
+}

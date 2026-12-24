@@ -18,6 +18,11 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: end counts -->
 
+**23 December 2026.** [Item 41](bench/sweeps/2026-12-23_item41-via-access/README.md) adds local vias to the optional `--c10-pad-recovery` pass.
+With the option, KiCad 10.0.9 counted 2,812 of 2,835 connections on the demos (2,805 without it) and 3,945 of 4,688 on the KRT boards (3,940), with no new DRC violation.
+`--report` now names the closed pads and the nets in the way for each net that this pass cannot connect. 23 demo connections stay open, and the record gives the cause of each.
+The option stays off by default. Default routing did not change, and item 41 stays in progress.
+
 **24 December 2026.** Lee confirmed that the shadow flicker in item 378 is gone.
 The viewer now checks model paths after an inline `#`. It also retries temporary folder removal on Windows.
 
@@ -341,6 +346,17 @@ Items 1 to 202 keep their numbers, order and status.
 Item 184 is `done 2026-12-20`. [PR #353](https://github.com/lfarrand/hyperroute/pull/353) adds `tools/ai_layout_bench.py`, offline unit tests in `tests/python/test_ai_layout_bench.py`, and replay commands for both `place-route-pour` and `route-only` tracks in [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) without copying any unlicensed files.
 The default router completed 15 of 29 boards. KiCad 10.0.9 counted 30 open
 connections on the demos and 748 on the KRT boards, with no new DRC violations.
+
+**21 December 2026.** [Item 41](bench/sweeps/2026-12-21_item41-c10-recovery/README.md) adds the optional `--c10-pad-recovery` pass.
+It connected C13-1 and U1-28 on StickHub without a loss of previous connections.
+KiCad 10.0.9 counted 28 open connections across the eight demos and no new DRC violations.
+All eight sessions matched byte for byte at 1, 4 and 16 threads.
+The default router still has 30 open connections. Item 41 stays in progress.
+
+**20 December 2026.** [Item 41](bench/sweeps/2026-12-19_c10-demo-access/README.md) checked all 30 open demo connections and traced the saved copper diffs.
+Targeted reroutes connected two more pads on StickHub (`+1V8` via a `22.1 um` X-grid phase shift) and three on video (`/graphic/HDREFOUT`, `/TVG3`, `/X_CLK`) without a loss on any net.
+In the wider video trial, `/CSYNC-OUT` and `/DQ1` displaced `/PTWR`, while `/ADR4`, `/BE-2` and `/DQ5` (`U11-94`, `U24-26`) lost connections as `static` barriers with zero copper intrusion near their pads (`/DQ5` also closed `U10-97`).
+KiCad 10.0.9 found no new DRC violations. The default router and the gate limits did not change.
 
 **22 December 2026.** [PR #311](https://github.com/lfarrand/hyperroute/pull/311) completes item 122 (`done 2026-12-21`) and adds `--preroute` to check and lock manual copper and `--reroute-box` to limit copper removal to unlocked items strictly inside a box on one net.
 
