@@ -1726,6 +1726,9 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
         res.verdict.reasons.push_back("decoupling_findings=" +
                                       std::to_string(res.decoupling.findings.size()));
     }
+    if (const int n = res.board_audit.commutation_loops.input_capacitor_findings; n > 0) {
+        res.verdict.reasons.push_back("converter_input_capacitor_findings=" + std::to_string(n));
+    }
     if (!res.board_audit.sense_tap_audit.empty() && !res.board_audit.sense_tap_audit.passed()) {
         if (res.board_audit.sense_tap_audit.total_tap_violations() > 0) {
             res.verdict.reasons.push_back("sense_tap_violations=" +
@@ -3081,7 +3084,7 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
     o << render_antipad_sliver_audit_html(res.board_audit.antipad_sliver);
 
     // 4c. Switching Commutation-Loop Copper Geometry & Partial Inductance
-    o << render_commutation_loop_audit_html(res.board_audit.commutation_loops);
+    o << render_commutation_loop_audit_html(res.board_audit.commutation_loops, &res.finding_witnesses.geometry);
 
     // 5. Fab Drill Violations
     o << "<h2>Fab Drill Audit</h2>\n<div class=\"panel\">\n"

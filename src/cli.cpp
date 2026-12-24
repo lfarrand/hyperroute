@@ -114,7 +114,7 @@ Usage:
              [--length-group SPEC]... [--length-report out.json]
   hyperroute --pcb-in board.kicad_pcb --audit-board [--pcb-out out.kicad_pcb] [--add-teardrops]
              [--repair-hygiene] [--max-drill-mm N] [--return-via-mm N] [--solder-heat-near-mm N]
-             [--hole-head-clear-mm N] [--audit-json out.json] [--report-html out.html]
+             [--hole-head-clear-mm N] [--converter-input-cap-mm N] [--audit-json out.json] [--report-html out.html]
   hyperroute --pcb-in after.kicad_pcb --verify-against-input before.kicad_pcb [--eco-in eco.json]
              [--report out.json]
   hyperroute --pcb-in board.kicad_pcb --floorplan-svg out.svg [--floorplan fp.json] [--report regions.json]
@@ -226,6 +226,9 @@ Options:
                          (default 2.7, implies --audit-board)
   --hole-head-clear-mm N screw-head clearance radius in mm around mounting holes
                          (default auto-scaled by metric drill with M3=3.3, implies --audit-board)
+  --converter-input-cap-mm N
+                         maximum copper path in mm from the input pin of a step-down converter to a
+                         ceramic input capacitor (default 5, 0 = no check, implies --audit-board)
   --max-drill-aspect N   maximum drill depth divided by diameter (assumed 8)
   --min-inside-radius-mm N  minimum inside radius in mm (assumed 0.25)
   --max-drill-mm N       maximum allowed drill diameter in mm for fab-drill audit (default 6.3)
@@ -888,6 +891,8 @@ void print_audit_summary(std::ostream& out,
     if (!ures.board_audit.commutation_loops.loops.empty()) {
         out << ", commutation_loops=" << ures.board_audit.commutation_loops.loops.size()
             << ", commutation_slot_crossings=" << ures.board_audit.commutation_loops.loops_with_slot_crossings;
+        if (const int n = ures.board_audit.commutation_loops.input_capacitor_findings; n > 0)
+            out << ", converter_input_capacitor_findings=" << n;
     }
     if (ures.hygiene_repair) {
         out << ", hygiene_removed="
@@ -2617,6 +2622,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::optional<double> transition_limit_um;
     std::optional<double> solder_heat_near_mm;
     std::optional<double> hole_head_clear_mm;
+    std::optional<double> converter_input_cap_mm;
     std::vector<std::string> length_group_args;
     bool progress = false;
     RouterOptions opt;
@@ -3242,6 +3248,12 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (a == "--hole-head-clear-mm") {
             if (!need(v, 0.0, 1000.0)) return kExitUsage;
             hole_head_clear_mm = v;
+            audit_board_flag = true;
+            continue;
+        }
+        if (a == "--converter-input-cap-mm") {
+            if (!need(v, 0.0, 1000.0)) return kExitUsage;
+            converter_input_cap_mm = v;
             audit_board_flag = true;
             continue;
         }
@@ -5649,6 +5661,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             uopt.board_audit.protection_checks = parsed_plan->protection_checks;
         }
         uopt.board_audit.commutation_loops.declared_loops = std::move(declared_commutation_loops);
+        uopt.board_audit.commutation_loops.input_cap_max_mm = converter_input_cap_mm;
 
         UnifiedAuditResult ures;
         try {
@@ -6759,6 +6772,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 if (parsed_plan) uopt.board_audit.channels = parsed_plan->channels;
                 if (parsed_plan) uopt.board_audit.protection_checks = parsed_plan->protection_checks;
                 uopt.board_audit.commutation_loops.declared_loops = std::move(declared_commutation_loops);
+                uopt.board_audit.commutation_loops.input_cap_max_mm = converter_input_cap_mm;
                 if (!res.power_planes.resolved_zone_families.empty()) {
                     uopt.board_audit.zone_families = res.power_planes.resolved_zone_families;
                 } else if (parsed_plan && !parsed_plan->zone_families.empty()) {
