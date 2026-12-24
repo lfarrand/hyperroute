@@ -18,6 +18,7 @@
 
 #include "kr/decoupling_placement.hpp"
 #include "kr/place_route_loop.hpp"
+#include "kr/placement_rules.hpp"
 #include "kr/teardrops.hpp"
 #include "kr/thermal_placement.hpp"
 
@@ -647,6 +648,48 @@ TEST_CASE("The report gives the reason for a missed limit", "[decoupling_placeme
         CHECK(row_of(res, ref).reason == ref + " has no legal position");
         CHECK(res.placer.report.legality.courtyard_overlap_count == 0);
     }
+}
+
+TEST_CASE("A gap rule of the board applies to the capacitors", "[decoupling_placement][placement_rules][placer]") {
+    const std::string text = pcb_text({ic("U1", 30, 20, kTwoSupplyPins), cap("C1", "100n", "+3V3"), cap("C2", "100n", "+3V3")});
+    const auto place_with = [&](const std::string& rules, double grid_um) {
+        PlaceRouteLoopOptions options;
+        options.placement_mode = PlacementMode::Missing;
+        options.place_decoupling = true;
+        options.placer_options.placement_grid_um = grid_um;
+        options.design_rules.emplace().placement_rules = parse_placement_rules(rules);
+        return run_place_only(read_kicad_pcb(text), options);
+    };
+    // The supply pad can be 1 mm farther from the pin than the gap. The limit is 5 mm.
+    for (const double gap_mm : {2.0, 4.5, 18.0}) {
+        for (const double grid_um : {250.0, 25.0}) {
+            CAPTURE(gap_mm, grid_um);
+            const auto res = place_with("(rule far (constraint courtyard_clearance (min " + std::to_string(gap_mm) +
+                                            "mm)) (condition \"A.Reference == 'U1' && B.Reference == 'C*'\"))", grid_um);
+            INFO(res.error);
+            REQUIRE(res.ok);
+            CHECK(res.kicad_legality.legal);
+            CHECK(res.placer.report.spacing.board_rule_findings.empty());
+            const auto& parts = res.placer.board.parts;
+            const auto box = [&](const std::string& ref) {
+                return placer_part_courtyard_world(*std::find_if(parts.begin(), parts.end(), [&](const auto& p) { return p.ref == ref; }));
+            };
+            for (const char* ref : {"C1", "C2"}) {
+                const Box a = box("U1"), b = box(ref);
+                CHECK(std::max({a.x0 - b.x1, b.x0 - a.x1, a.y0 - b.y1, b.y0 - a.y1}) >= 1000.0 * gap_mm - 0.1);
+                const auto& row = row_of(res, ref);
+                CAPTURE(ref, row.distance_um);
+                CHECK(row.distance_um <= 1000.0 * gap_mm + 1000.0 + 500.0);
+                CHECK(row.met == (gap_mm < 4.0));
+                CHECK(row.reason == (row.met ? "" : "a gap rule of the board keeps the capacitor outside the limit"));
+            }
+        }
+    }
+    // A rule for other parts does not change the positions.
+    const auto other = place_with("(rule other (constraint courtyard_clearance (min 9mm)) (condition \"A.Reference == 'R*'\"))", 250.0);
+    CHECK(other.placed_pcb_text == place_with("", 250.0).placed_pcb_text);
+    // A small grid without a rule: the search must reach past the side of the IC.
+    CHECK(row_of(place_with("", 10.0), "C1").met);
 }
 
 TEST_CASE("A capacitor gets its position before the other movable parts", "[decoupling_placement][placer]") {

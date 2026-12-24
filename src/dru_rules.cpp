@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/dru_rules.hpp"
+#include "dru_condition.hpp"
 
 #include <algorithm>
 #include <array>
@@ -507,11 +508,7 @@ struct CompiledExpr {
     std::vector<std::unique_ptr<CompiledExpr>> children;  // N-ary children for And / Or
 };
 
-struct DruToken {
-    enum class Kind { End, Ident, String, LParen, RParen, And, Or, Not, Eq, Neq, Comma, Invalid };
-    Kind kind = Kind::End;
-    std::string text;
-};
+}  // namespace
 
 bool compares_two_nets(const CompiledExpr& e) {
     if (e.op == CompiledExpr::Op::AttrCompareAttr)
@@ -603,6 +600,8 @@ std::vector<DruToken> tokenize_condition(std::string_view cond) {
     toks.push_back({DruToken::Kind::End, ""});
     return toks;
 }
+
+namespace {
 
 struct CompiledRuleArea {
     int id = -1;

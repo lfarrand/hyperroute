@@ -1998,7 +1998,7 @@ item's work can be done on a cloud machine.
 | 329 | Compare track width, spacing, via ring and edge distance with the fabrication profile | CI | fab_profile_audit, board_audit, CLI, tests | 190 | done 2026-12-23 |
 | 330 | Correct the JLCPCB profile values and use the profile that the report names | CI | copperhead_parity, fab_profile_audit, CLI, audit_report, tests | 190 | done 2026-12-23 |
 | 331 | Select the fabrication limits from copper weight, mask color and margin level | CI | fab_profile_audit, dru_rules, kicad_pcb, CLI, tests | 263, 329, 330 | open |
-| 332 | Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option | CI, PC | placer, place_route_loop, dru_rules, kicad_pcb, channel_arrays, thermal_placement, CLI, tests | 46, 299 | open |
+| 332 | Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option | CI, PC | placer, place_route_loop, dru_rules, kicad_pcb, channel_arrays, thermal_placement, CLI, tests | 46, 299 | done 2026-12-23 |
 | 333 | Check the gap between package types against a named assembler profile | CI | assembly_placement_audit, fab_profile_audit, tests | 124, 263, 332 | open |
 | 334 | Report ceramic capacitors that a board break or a screw can crack | CI | assembly_placement_audit, board_audit, CLI, tests | 124, 268 | open |
 | 335 | Give the inferred distances between regions a source and an option | CI | region_infer, placement report, CLI, tests | 47 | open |
@@ -2467,7 +2467,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 329 -->
     <!-- 330 -->
     <!-- 332 -->
-    - **332** Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option (follows 299).
     <!-- 334 -->
     - **334** Report ceramic capacitors that a board break or a screw can crack (follows 268).
     <!-- 335 -->
@@ -2902,7 +2901,6 @@ flowchart LR
     i325["325 Check the zone fills before a DC result"]
     %% 328
     %% 332
-    i332["332 Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option"]
     %% 335
     i335["335 Give the inferred distances between regions a source and an option"]
     %% 336
@@ -3230,7 +3228,6 @@ flowchart LR
   %% 333 follows 263
   i263 --> i333
   %% 333 follows 332
-  i332 --> i333
   %% 334 follows 268
   i268 --> i334
   %% 336 follows 328
@@ -3282,7 +3279,6 @@ flowchart LR
   %% 373 follows 329
   %% 373 follows 330
   %% 374 follows 332
-  i332 --> i374
   %% 374 follows 351
   i351 --> i374
   %% 376 follows 328
@@ -16330,7 +16326,14 @@ Suppliers also give a minimum and a recommended value. The audit has one level o
 
 ### 332. Obey the KiCad rules for part gap and board edge in the placer, and make the grid an option
 
-**Status:** open
+**Status:** done 2026-12-23
+
+**2026-12-23.** The placer obeys `courtyard_clearance` and `physical_clearance` for each pair of parts and for the board edge. The search, the array legalizer and the thermal search use one table with the largest gap for each pair. The final check, the closed loop and `--audit-board` compare each rule separately, with its own severity, as KiCad does.
+`--place-gap-um` and `--place-grid-um` set the two values. The report gives the values, their source and each finding.
+With the 1 mm rule, KiCad 10.0.9 finds no gap error on `pic_programmer` and `multichannel_mixer`. Without a rule, the eight demos keep their bytes at one thread and at four threads.
+The defaults stay. In the [series of 459 placements and 201 routes](../bench/sweeps/2026-12-23_item332-gap-grid/README.md), each other value loses connections on `interf_u`. No value changes the number of legal parts.
+If a condition without a result can change what KiCad reports, the report has `rule_not_evaluated` and the audit verdict is `incomplete`. The placer uses the largest possible gap. A later rule without `min` keeps the previous minimum and gives its own severity, as in KiCad.
+A comparison of 400 random boards (seeds 332 to 731) with KiCad 10.0.9 found one type of difference: on 5 boards, KiCad does not find a gap that HyperRoute reports, because its search distance uses only the `physical_clearance` rules without a condition. The other findings, severities and exit codes agree. On 200 random placements, KiCad found no error on a board that the placer passed. `KR_RANDOM_BOARDS=400` repeats it with `tests/python/test_placement_rules_332.py`.
 
 **Why.** The placer keeps 250 µm between all courtyards and puts parts on a 250 µm grid (`include/kr/placer.hpp:162`).
 No option changes the values, and the code gives no source. The KiCad default gap is 0.

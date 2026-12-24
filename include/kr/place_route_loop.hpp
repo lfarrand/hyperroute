@@ -362,6 +362,7 @@ struct PlaceRouteLoopResult {
     PlaceRouteLoopAssumptions assumptions;
     std::vector<LoopRoundRecord> rounds;
     std::vector<PlaceRouteLoopUnmetRequirement> unmet_requirements;
+    std::optional<PlacerSpacingReport> placement_spacing;  // of the last placement
     FloorplanRuleReport floorplan_rules;  // The rules of the user on the last placement.
 
     PlacementBoard final_placement;

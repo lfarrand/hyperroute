@@ -3655,6 +3655,16 @@ TEST_CASE("cli: --place-decoupling places a capacitor at its supply pin only whe
     CHECK_THAT(off.second, !ContainsSubstring("\"decoupling\""));
     CHECK_THAT(on.second, ContainsSubstring("\"decoupling\""));
     CHECK_THAT(on.second, ContainsSubstring("\"met\":true"));
+
+    // The options for the capacitors, the gap and the grid work together.
+    const auto both = place("both", {"--place-decoupling", "on", "--place-gap-um", "600", "--place-grid-um", "25"});
+    CHECK_THAT(both.second, ContainsSubstring("\"met\":true") && ContainsSubstring("\"gap_um\": 600") &&
+                                ContainsSubstring("\"grid_um\": 25"));
+    const auto alone = cli({"--pcb-in", input, "--place-gap-um", "600"});
+    CHECK(alone.code == kExitUsage);
+    for (const char* name : {"--place-decoupling", "--place-seed", "--place-gap-um", "--place-grid-um"}) {
+        CHECK_THAT(alone.err, ContainsSubstring(name));
+    }
 }
 
 TEST_CASE("cli: --place-only supports uniform and inferred weights and deterministic seeds", "[cli][item178]") {

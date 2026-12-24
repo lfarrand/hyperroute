@@ -41,6 +41,7 @@
 #include "kr/zone_signature.hpp"
 #include "kr/insulation.hpp"
 #include "kr/net_bounds.hpp"
+#include "kr/placement_io.hpp"
 #include "kr/protection_audit.hpp"
 #include "kr/router.hpp"
 #include "kr/rule_coverage.hpp"
@@ -589,6 +590,7 @@ struct BoardVerdictInput {
     int fab_limits_failed = 0;   // Findings against the limits of the selected fabrication profile.
     int insulation_failed = 0;   // Domain pairs with a failed requirement.
     int insulation_unknown = 0;  // Domain pairs without a result.
+    int gap_rules_unknown = 0;   // Gap rules of the board without a result.
 };
 
 struct BoardVerdictReport {
@@ -682,6 +684,19 @@ struct BoardAuditOptions {
     std::string raw_dru_text{};
 };
 
+// Courtyard and board edge gaps compared with the custom rules (plan item 332).
+struct PlacementRulesAudit {
+    std::size_t rule_count = 0;  // rules with courtyard_clearance or physical_clearance
+    std::vector<PlacementLegalityViolation> findings;
+
+    bool empty() const { return rule_count == 0; }
+    int failed() const;         // gaps that KiCad reports as an error
+    int not_evaluated() const;  // rules without a result
+};
+
+PlacementRulesAudit audit_placement_rules(const KiCadPcb& pcb, const KiCadDesignRules& rules);
+std::string format_placement_rules_json(const PlacementRulesAudit& audit);
+
 struct BoardAuditReport {
     int schema_version = kBoardAuditReportSchemaVersion;
     bool read_only = true;
@@ -698,6 +713,7 @@ struct BoardAuditReport {
     std::vector<DiffChannelAuditReport> diff_channels;
     std::vector<ProtectionCheckReport> protection_checks;
     PlacementAudit placement_intent;
+    PlacementRulesAudit placement_rules{};
     AssemblyPlacementAuditReport assembly_placement;
     InsideCornerReport inside_corners;
     OpenPinReport open_pins;
