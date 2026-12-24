@@ -24,7 +24,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `fab_board_limits.cpp`, `board_shapes.hpp` | Item 329. Track width, copper spacing, via ring and edge distance of a board file against the fabrication profile (`below_min_track_width`, `copper_spacing_violation`, `below_min_via_annular_ring`, `copper_to_board_edge`), with the exact pad shapes of the board verifier and a list of the limits that the audit did not check. |
 | `dsn_reader` | Clean-room DSN → `Board`: layers (index 0 = top), outline, rules, net classes, padstacks, images, placement, network, wiring. A pin a net names that no placed part has is counted (`Board::pins_not_found`, `connections_not_attempted`), never only warned of. |
 | `board` | `Board` helpers, and rule floors (`apply_rule_floors`): widths and clearances the DSN can't carry, raised on the matched nets before routing, so the grid, the static obstacles and the verifier all see them. |
-| `pour_cost` | `src/pour_cost.cpp` and `src/pour_cost.hpp` measure the union of the pour outlines on each copper layer for `--pour-layer-cost` and run post-export off-grid narrow-gap recovery (`recover_narrow_gaps`) for open signal connections when poured inner-layer costs are active. |
+| `pour_cost` | `src/pour_cost.cpp` and `src/pour_cost.hpp` measure the union of the pour outlines on each copper layer for `--pour-layer-cost` and run post-export off-grid narrow-gap recovery (`recover_narrow_gaps`) for open signal connections when poured inner-layer costs are active or the operator selects `--c10-pad-recovery`. |
 | `via_spans` | Blind, buried and micro-via span data model (`include/kr/via_spans.hpp`, `src/via_spans.cpp`; plan item 66): `ViaKind`, `LayerSpan`, `DrillPairRule`, `ViaInPadPolicy`, `ViaSpanRules`, deterministic `parse_via_span_spec()`, `validate_via_span_rules()`, backdrill/stub-span checks, and `spans_overlap()` / `via_touches_layer()` helpers. |
 | `via_protection` | Item 267. IPC-4761 via protection (`include/kr/via_protection.hpp`, `src/via_protection.cpp`): the three states of each KiCad 10 field, the board default and the type (none, I to VII, or other). `KiCadPcb::write_with_edits()` carries the stored fields to a new via at the same net, place and layers. `lost_via_protection()` and `uncarried_via_protection()` name each loss. `Board::forbid_via_in_pad` makes the router and the verifier refuse a new via on any pad. |
 | `geometry` | Circles, capsules (tracks, ovals, paths) and polygons, with exact point/segment/shape distances. Micrometres, y up. |
@@ -1754,6 +1754,37 @@ The `post-via recovery` phase uses only the remaining reserve after at least one
 removal. It skips guided nets, plane fan-out and nets with more than one open connection.
 The exact search must complete the net without a new conflict.
 It does not move other nets. `--no-cleanup` disables cleanup, via reduction and this search.
+
+**Off-grid pad access (item 41, C10).** With `--c10-pad-recovery`, the router tries the narrow-gap search after pull-tight and escape export.
+For each layer and connection, the router tries up to 64 pairs of anchors on a common diagonal.
+It checks the direct track first. It then tries up to 32 quarter-pitch offsets per side on each axis.
+Each offset moves both ends of the diagonal. Two short tracks connect the ends to the anchors.
+
+If these trials fail, the grid search adds local coordinates a quarter pitch on each side of the nearest terminals.
+The pitch for this offset is the grid pitch with limits of 80 and 150 µm.
+The board grid and the previous copper stay fixed.
+This grid search uses one layer per path and adds no vias.
+
+The two anchors must be at most 12 mm apart. The search adds a margin of 3 mm, then 6 mm.
+It skips windows with more than 1,024 obstacles or 220 anchor coordinates per axis.
+Each search stops at 40,000 expansions.
+
+**Local via access (item 41).** If no path on one layer connects two pad groups, C10 searches all layers together.
+The points of a square lattice are the candidates for corners and vias. The lattice has the grid pitch and a point at the center of a pad in the group.
+The search covers the board. It uses the through via of the net class, and only on nets with that via.
+Each step and each via must pass the exact checks against pads, fixed copper, routed copper and holes. A new via cannot touch a pad of its own net.
+Costs are integers, and equal costs take the smaller point index. One thread does the search, so `--threads` cannot change the result.
+
+A search of at most 100,000 points starts from each pad group. A group is closed if its search ends before this limit without a path.
+The net then stays open, because each group must connect. `unrouted_details[].reasons` in `--report` names the pad,
+the number of points and via sites in the closed region, and up to six nets with routed copper that refused a step.
+If no group is closed and no path is found, the search tries again with a limit of 2,000,000 points from the smallest group and then from the largest group.
+All searches for one net can use at most 8,000,000 points. The search does not start if the lattice for the board has more than 40,000,000 points.
+A closed group is a result for this lattice, this via and the copper on the board. It does not prove that the board has no legal route.
+
+The router adds the trial wires and vias to the obstacle index only after all pads on the net connect and the board passes exact verification.
+If either check fails, the router discards all trial copper for that net and restores its count.
+`--no-cleanup` disables C10. If you select C10 and `--pour-layer-cost` together, C10 applies its checks to the narrow-gap search.
 
 The parallel pass can propose two changes to different paths on the same net in one wave.
 Before the router accepts a second path without vias, it splits the current tree again at the proposed cut.

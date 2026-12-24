@@ -1280,8 +1280,10 @@ that closes the gap and passes them, with Opus 5.5 implementing in several sessi
 it was written he added three requirements, taken up below: use the cores, let an idle core take
 work from the others, and never repeat a search already done.
 
-**Demo gap at default settings (17 December 2026, item 41).**
-KiCad 10.0.9 counts 2,805 of 2,835 connections in `pc/0027`.
+**Demo gap at default settings (19 December 2026, item 41).**
+KiCad 10.0.9 counted 2,805 of 2,835 connections in `pc/0034`.
+The [counts by net](../bench/sweeps/2026-12-19_item94-escape-lanes/results.json) on the three incomplete demos agree with the C10 list.
+There are 27 nets. Each of `+1V8`, `/DQ1` and `/PTBE-1` has two open connections.
 The [pad list](../bench/sweeps/2026-12-17_c10-final-access/demo_pads.csv) gives all 30 open connections.
 
 | Board | Connections | Open |
@@ -7492,6 +7494,35 @@ or the reason it cannot be emptied is recorded with a count.
 ### 41. Every demo complete, or each open connection accounted for; then held by the gate
 
 **Status:** in progress
+
+**Step C10 (23 December 2026).** The [29-board check](../bench/sweeps/2026-12-23_item41-via-access/README.md) repeated the count on `main` at `55e4318` and added local vias to `--c10-pad-recovery`.
+The default count and the 30 open pads did not change: 2,805 of 2,835.
+With the option, KiCad 10.0.9 counted 2,812 on the demos (5 more on video, 2 on StickHub) and 3,945 of 4,688 on the KRT boards (3,940 without it).
+All previous pad pairs and copper stay in place, and no board has a new DRC violation.
+23 connections stay open on the demos: 19 on video, two on StickHub and two on interf_u. The record gives the closed pads and the evidence for each.
+The router connects all of these nets if no other net has copper. The evidence is local and does not prove that a connection is impossible.
+A finer lattice did not help. `/DQ5` has a legal path on a different lattice, and `/TVG4` competes with `/TVG6`.
+The next correction must move copper of other nets. Keep the option off by default and C10 open. The C11 limits and decision 33 stay in effect.
+
+**Step C10 (21 December 2026).** The [eight-demo check](../bench/sweeps/2026-12-21_item41-c10-recovery/README.md) tested `--c10-pad-recovery` after cleanup.
+The router moved a diagonal between rotated pads and added five tracks on the back of StickHub.
+This connected C13-1 and U1-28 on `+1V8` and kept all previous pad pairs.
+KiCad 10.0.9 counted 2,807 of 2,835 connections with no new DRC violations.
+
+The [pad list](../bench/sweeps/2026-12-21_item41-c10-recovery/results.json) gives the item 130 explanation for each of the 30 default gaps.
+With the option on, 24 gaps remain on video, two on StickHub and two on interf_u.
+The local cores do not prove that these boards have no legal route.
+Check local via access on video with the previous copper fixed.
+Keep the option off by default and C10 open. The C11 limits and decision 33 stay in effect.
+
+**Step C10 (19–20 December 2026).** The [targeted checks and copper-diff trace](../bench/sweeps/2026-12-19_c10-demo-access/README.md)
+connected all 27 target nets when the router omitted the other nets.
+With other copper fixed, one group on StickHub gained two connections on `+1V8` (`C13-1` and `U1-28`) with zero copper conflicts; the gain came from a `22.1 um` X-grid phase shift under `--only-nets`.
+A smaller group on video gained three connections (`U24-6` on `/graphic/HDREFOUT`, `U10-71` on `/TVG3` and `U23-86` on `/X_CLK`) without a loss on any net.
+A wider video run closed those three pads plus `U24-13` on `/CSYNC-OUT` and `U10-97` on `/DQ5`, but lost five previously connected pads (net `-1` each on `/PTWR`, `/ADR4`, `/BE-2` and `/DQ5`).
+The copper diff showed two loss causes: direct displacement on `/PTWR` by rerouted `/CSYNC-OUT` and `/DQ1` (`-231.6 um`), and `static` blocking of removed routes on `/ADR4`, `/BE-2` and `/DQ5` (`U11-94`, `U24-26`) where no copper intruded near the pads.
+Check each net before accepting a group.
+The default still has 30 gaps. Keep C10 open and the C11 limits unchanged.
 
 **Step C10 (2026-12-17, [PR #274](https://github.com/lfarrand/hyperroute/pull/274)).**
 After via removal, the router uses the remainder of the item 39 reserve to try one last connection per net.

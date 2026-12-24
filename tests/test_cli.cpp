@@ -1057,6 +1057,13 @@ TEST_CASE("cli: missing or malformed input fails without writing", "[cli]") {
     CHECK_FALSE(fs::exists(d.at("o.ses")));
 }
 
+TEST_CASE("cli: C10 and plane options leave the next argument for the parser", "[cli][c10]") {
+    Run r = cli({"--c10-pad-recovery", "--plane-fanout-um", "100", "--plane", "GND:In1.Cu",
+                 "--threads", "4", "--unknown-after-plane"});
+    CHECK(r.code == kExitUsage);
+    CHECK_THAT(r.err, ContainsSubstring("unknown option '--unknown-after-plane'"));
+}
+
 TEST_CASE("cli: routes a board, writes the session and a report", "[cli]") {
     TempDir d;
     std::string dsn = d.file("board.dsn", good_dsn());
