@@ -2042,7 +2042,7 @@ item's work can be done on a cloud machine.
 | 375 | Read a net that has only a name in the board fact tool | CI | tools/board_fact_verify.py, tests |  | open |
 | 376 | Use one list of supply and ground net names for the placer and the decoupling audit | CI | region_infer, teardrops, decoupling_placement, tests | 328 | open |
 | 377 | Read round corners, polygon arcs and curves in each outline reader | CI | board_audit, placement_io, finding_witness, teardrops, length_match, diff_pair_router, diff_pair_tuner, tools/kicad_noswig.py, other Python tools, tests | 329 | open |
-| 378 | Show the finished board as a photo-like 3D scene in the local browser viewer | PC, CI | live_view, live_view_3d, cli, kicad_pcb, tests, docs | 85 | open |
+| 378 | Show the finished board as a photo-like 3D scene in the local browser viewer | PC, CI | live_view, live_view_3d, cli, kicad_pcb, tests, docs | 85 | in progress |
 | 379 | Report an input pin that has no connection | CI | board_audit, finding_witness, audit_report, tools/review_record.py, tests | 170, 277 | done 2026-12-23 |
 | 380 | Report a switching converter whose input capacitor is far or has the wrong type | CI | commutation_loop, region_infer, decoupling_review, audit_report, tests | 196 | done 2026-12-23 |
 | 381 | Read a KiCad 7 board that has unlocked text | CI | kicad_pcb, Python board readers, tests |  | done 2026-12-23 |
@@ -2559,7 +2559,7 @@ than a wave has items, take them in the order the wave lists them.
 
 37. **Wave 37.** Phase AW, the local browser viewer.
     <!-- 378 -->
-    - **378** Show the finished board as a photo-like 3D scene in the local browser viewer.
+    - **378** Show the finished board as a photo-like 3D scene in the local browser viewer (in progress).
 
 38. **Wave 38.** Phase AX, faults that a design review finds. No open items.
     <!-- 379 -->
@@ -3041,7 +3041,7 @@ flowchart LR
     %% 377
     i377["377 Read round corners, polygon arcs and curves in each outline reader"]
     %% 378
-    i378["378 Show the finished board as a photo-like 3D scene in the local browser viewer"]
+    i378["378 Show the finished board as a photo-like 3D scene in the local browser viewer (in progress)"]
     %% 379
     %% 380
     %% 381
@@ -17222,7 +17222,13 @@ Lee asked for this item on 23 December 2026, after a video of the 3D viewer of a
 
 ### 378. Show the finished board as a photo-like 3D scene in the local browser viewer
 
-**Status:** open
+**Status:** in progress
+
+**Result.** The local viewer can show a board with `--live-board` or the output of a route with `--live --live-hold`.
+It draws the KiCad triangles with WebGL2. It combines 96 samples for the still picture and PNG.
+Lee approved the look from the pictures on 23 December 2026. He then found a flicker during rotation.
+The viewer now keeps the shadow stable during motion. It blends the preview into the still picture.
+Lee confirmed that the flicker is gone. The exclusive frame rate test and the test on integrated graphics remain open.
 
 **Why.** The 3D view of `--live` (item 85) traces rays through a flat board. It shows copper, solder mask, pads, drill holes and cutouts. It has no parts, no silkscreen, no open air around a part and no focus, so a designer cannot judge the finished board.
 Lee gave a video of a viewer with these properties as the goal:
@@ -17260,7 +17266,8 @@ Lee gave a video of a viewer with these properties as the goal:
 - The server stays on `127.0.0.1`, with the present checks of the host, the origin and the token. It gives no path of the user's PC to the page.
 - The scene is read-only. Routes, reports and the search are byte-identical with and without the viewer.
 
-**Tests.** The scene data of a synthetic board: outline, cutout, silkscreen, one part on each side, a part without a model, a damaged file and a file above the size limit. A missing `kicad-cli`, a return code that is not 0 and a job that the user stops. No process and no temporary folder stays.
+**Tests.** The scene data of a synthetic board: outline, cutout, silkscreen, one part on each side, a part without a model, a damaged file and a file above the size limit. A missing `kicad-cli`, a return code that is not 0 and a job that the user stops. Check that the exporter stops and the viewer removes the temporary folder.
+On Windows, hold a file open briefly. Then keep a file open until the retry limit and check the warning.
 A browser test opens the page, waits for the clean picture and compares areas of it: a part, the silkscreen, a gold pad, a cutout and the board edge. It also clicks, turns, reloads and writes a PNG. The present `[live_view]` tests stay green.
 Record the time to the first picture, the frame rate and the memory on a small board, `StickHub`, `pic_programmer` and one board with more than 1,000 parts, on the PC and on a computer without a separate graphics card.
 

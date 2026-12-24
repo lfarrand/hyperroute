@@ -7,6 +7,7 @@
 // single lightweight background thread and serves:
 //   - GET /          : self-contained single-page HTML5 Canvas UI
 //   - GET /api/state : current board geometry, routed copper, airlines, pass metrics, logs
+//   - GET /api/scene : optional finished board, with the same token check as Stop
 //   - POST /api/stop : authenticated with a per-run CSRF token and loopback Host/Origin checks;
 //                      sets an atomic stop flag checked cleanly at deterministic pass boundaries
 //
@@ -19,6 +20,7 @@
 #include <condition_variable>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <string>
 #include <thread>
@@ -110,6 +112,10 @@ public:
 
     // Thread-safe state publication from the routing thread at pass/phase boundaries.
     void publish(const LiveSnapshot& snapshot);
+    // The server caches the path-free GLB for all clients until the next start.
+    void prepare_scene();
+    void scene_error(std::string message);
+    void publish_scene(std::string glb);
     void append_log(const std::string& line);
 
     // Interactive stop flag (set by authenticated POST /api/stop or request_stop()).
@@ -118,14 +124,15 @@ public:
 
     // JSON snapshot and embedded HTML page (also used by HTTP handlers and tests).
     std::string state_json() const;
-    static std::string index_html(const std::string& stop_token = "");
+    static std::string index_html(const std::string& stop_token = "", bool scene = false);
 
     // Parse and dispatch a single HTTP/1.x request string into a full HTTP/1.1 response.
     std::string handle_http_request(const std::string& raw_request);
 
 private:
     void serve_loop();
-    std::string dispatch_http_request(const std::string& raw_request, bool* served_done_state);
+    std::string dispatch_http_request(const std::string& raw_request, bool* served_done_state,
+                                      std::shared_ptr<const std::string>* shared = nullptr);
     bool valid_loopback_host(const std::string& host) const;
     bool valid_loopback_origin(const std::string& origin) const;
     static std::string generate_token();
@@ -134,6 +141,9 @@ private:
 
     mutable std::mutex mu_;
     std::condition_variable done_cv_;
+    bool scene_pending_ = false;
+    std::shared_ptr<const std::string> scene_response_;
+    std::string scene_error_;
     std::string static_json_;
     std::string dynamic_json_;
     std::vector<LivePassMetric> history_;

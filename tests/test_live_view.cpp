@@ -8,11 +8,13 @@
 #include <cmath>
 #include <condition_variable>
 #include <cstdint>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <limits>
 #include <mutex>
+#include <random>
 #include <sstream>
 #include <string>
 #include <thread>
@@ -28,6 +30,7 @@
 #endif
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#include <windows.h>
 #else
 #include <arpa/inet.h>
 #include <netinet/in.h>
@@ -40,9 +43,11 @@
 #include "kr/cli.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/live_view.hpp"
+#include "kr/kicad_pcb.hpp"
 #include "kr/router.hpp"
 #include "kr/ses_writer.hpp"
 #include "route_checks.hpp"
+#include "scene_export.hpp"
 
 using namespace kr;
 using Catch::Matchers::ContainsSubstring;
@@ -1706,6 +1711,11 @@ TEST_CASE("live_view: CLI --live and --live-port options and byte-identical outp
     CHECK(read_file(ses_port) == read_file(ses_base));
 
     // Usage validation.
+    CHECK(std::get<0>(run({"--live-board"})) == kExitUsage);
+    CHECK(std::get<0>(run({"--live-board", dsn})) == kExitUsage);
+    CHECK(std::get<0>(run({"--live-board", "a.kicad_pcb", "--output", ses_live})) == kExitUsage);
+    CHECK(std::get<0>(run({"--live-board", d.at("missing.kicad_pcb")})) == kExitError);
+    CHECK(std::get<0>(run({"--live-hold"})) == kExitUsage);
     CHECK(std::get<0>(run({"--live-port", "-1"})) == kExitUsage);
     CHECK(std::get<0>(run({"--live-port", "70000"})) == kExitUsage);
     CHECK(std::get<0>(run({"--live-port", "1.5"})) == kExitUsage);
@@ -1724,4 +1734,648 @@ TEST_CASE("live_view: CLI --live and --live-port options and byte-identical outp
     CHECK(cb == kExitError);
     CHECK_THAT(eb, ContainsSubstring("live viewer failed to start"));
     busy.stop();
+}
+
+TEST_CASE("live_view: a finished board can show KiCad parts and silkscreen", "[live_view][scene]") {
+    LiveViewServer server;
+    const auto get = [&](const std::string& path, const std::string& headers = "") {
+        return server.handle_http_request("GET " + path + " HTTP/1.1\r\nHost: 127.0.0.1\r\n" + headers + "\r\n");
+    };
+    const auto token = "X-HyperRoute-Token: " + server.stop_token() + "\r\n";
+    CHECK(get("/").find("createScene(") == std::string::npos);
+    CHECK(get("/api/scene", token).starts_with("HTTP/1.1 404"));
+    server.prepare_scene();
+    CHECK(get("/api/scene", token).starts_with("HTTP/1.1 202"));
+    CHECK(get("/").find("createScene(") != std::string::npos);
+    server.scene_error("No board");
+    CHECK(get("/api/scene", token).starts_with("HTTP/1.1 422"));
+    CHECK(get("/api/scene", token).ends_with("No board"));
+    const std::string binary("glTF\0data", 9);
+    server.publish_scene(binary);
+    CHECK(server.handle_http_request("POST /api/scene HTTP/1.1\r\nHost: 127.0.0.1\r\n" + token + "\r\n")
+              .starts_with("HTTP/1.1 405"));
+    CHECK(get("/api/scene").starts_with("HTTP/1.1 403"));
+    CHECK(get("/api/scene", token + "Origin: https://example.com\r\n").starts_with("HTTP/1.1 403"));
+    CHECK(get("/api/scene", token + "Host: example.com\r\n").starts_with("HTTP/1.1 403"));
+    const auto response = get("/api/scene", token);
+    CHECK(response.starts_with("HTTP/1.1 200"));
+    CHECK(response.ends_with(binary));
+    CHECK(response.find("Content-Type: model/gltf-binary") != std::string::npos);
+    const auto html = get("/");
+    CHECK(html.find("openSceneViewer(STOP_TOKEN)") != std::string::npos);
+    CHECK(html.find(binary) == std::string::npos);
+    CHECK(html.find("createScene(") != std::string::npos);
+    CHECK(html.find("silkscreen") != std::string::npos);
+    CHECK(html.find("gl.drawElements(") != std::string::npos);
+}
+
+TEST_CASE("live_view: keep project models and other properties in the export", "[live_view][scene]") {
+    const std::string input = R"pcb((kicad_pcb
+        (setup (stackup (layer "F.Mask" (color "Purple"))))
+        (footprint "A" (property "Reference" "U1") (property "Value" "${KISYS3DMOD}/a.wrl")
+            (model "${KISYS3DMOD}/a.wrl") (model "${KICAD6_3DMODEL_DIR}/b.wrl"))
+        (footprint "B" (property "Reference" "U2")
+            (model "${KIPRJMOD}/my parts/c.step") (model "d.wrl"))
+        (footprint "C" (property "Reference" "U3") (attr smd dnp))
+        (footprint "D" (property "Reference" "U4") (attr smd))))pcb";
+    const auto scene = detail::prepare_scene(input, "project");
+    CHECK(scene.references == std::set<std::string>{"U1", "U2", "U4"});
+    CHECK(scene.mask == "Purple");
+    CHECK_THAT(scene.board, ContainsSubstring(R"((property "Value" "${KISYS3DMOD}/a.wrl"))"));
+    CHECK_THAT(scene.board, ContainsSubstring(R"((model "${KICAD10_3DMODEL_DIR}/a.step"))"));
+    CHECK_THAT(scene.board, ContainsSubstring(R"((model "${KICAD10_3DMODEL_DIR}/b.step"))"));
+    CHECK_THAT(scene.board, ContainsSubstring("project/my parts/c.step"));
+    CHECK_THAT(scene.board, ContainsSubstring("project/d.wrl"));
+    CHECK_THROWS(detail::prepare_scene("(not_a_board)", "project"));
+}
+
+namespace {
+
+std::string triangle_glb() {
+    std::string json = R"({
+        "asset":{"version":"2.0","generator":"/private/path"},
+        "scene":0,"scenes":[{"nodes":[0,1]}],
+        "nodes":[{"name":"board","mesh":0},{"name":"U1","children":[2]},{"name":"private","mesh":1}],
+        "meshes":[{"name":"private_PCB","primitives":[{"attributes":{"POSITION":0,"NORMAL":1},"indices":2,"material":0}]},
+                  {"name":"private_part","primitives":[{"attributes":{"POSITION":0,"NORMAL":1},"indices":2,"material":0}]}],
+        "materials":[{"name":"private","pbrMetallicRoughness":{"baseColorFactor":[1,1,1,1]}}],
+        "buffers":[{"byteLength":80}],
+        "bufferViews":[{"buffer":0,"byteLength":80}],
+        "accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3"},
+                     {"bufferView":0,"byteOffset":36,"componentType":5126,"count":3,"type":"VEC3"},
+                     {"bufferView":0,"byteOffset":72,"componentType":5123,"count":3,"type":"SCALAR"}]})";
+    while (json.size() % 4) json += ' ';
+    const auto word = [](std::size_t n) {
+        std::string bytes;
+        for (int i = 0; i < 4; ++i) bytes += static_cast<char>((n >> (8 * i)) & 255);
+        return bytes;
+    };
+    const std::string payload = word(0) + word(0) + word(0) + word(0x3f800000) + word(0) + word(0) +
+        word(0) + word(0) + word(0x3f800000) + std::string(36, '\0') + word(65536) + word(2);
+    return "glTF" + word(2) + word(28 + json.size() + payload.size()) + word(json.size()) + "JSON" + json +
+           word(payload.size()) + std::string("BIN\0", 4) + payload;
+}
+
+}  // namespace
+
+TEST_CASE("live_view: strip private model data and reject damaged GLB files", "[live_view][scene]") {
+    std::ostringstream log;
+    const auto glb = triangle_glb();
+    const detail::SceneSource source{"", {"U1", "U2", "U3"}, "Green", {}, {}, {}};
+    const auto scene = detail::filter_scene(glb, source, 2, log);
+    CHECK(scene.ends_with(glb.substr(glb.size() - 88)));
+    CHECK(scene.find("private") == std::string::npos);
+    CHECK_THAT(scene, ContainsSubstring(R"("name":"U1")"));
+    CHECK_THAT(scene, ContainsSubstring(R"("missing":["U2","U3"])"));
+    CHECK_THAT(scene, ContainsSubstring(R"("exitCode":2)"));
+    CHECK_THAT(log.str(), ContainsSubstring("U2, U3"));
+    for (const auto offset : {0u, 4u, 8u, 12u, 16u, 20u}) {
+        auto bad = glb;
+        bad[offset] = '!';
+        CHECK_THROWS(detail::filter_scene(bad, source, 0, log));
+    }
+    CHECK_THROWS(detail::filter_scene("glTF", source, 0, log));
+    CHECK_THROWS(detail::filter_scene(glb.substr(0, glb.size() - 1), source, 0, log));
+    auto bad = glb;
+    bad[bad.size() - 4 - 80] = 'X';
+    CHECK_THROWS(detail::filter_scene(bad, source, 0, log));
+}
+
+TEST_CASE("live_view: report a missing exporter and keep the regular views", "[live_view][scene]") {
+    LiveViewServer server;
+    std::ostringstream log;
+    TempDir tmp;
+    for (const auto& board : {std::string("(kicad_pcb)"), std::string()}) {
+        server.prepare_scene();
+        int calls = 0;
+        detail::hold_viewer(server, board, tmp.path, log, [&] { return ++calls > 1; }, tmp.at("no-cli"));
+        const auto response = server.handle_http_request("GET /api/scene HTTP/1.1\r\nHost: 127.0.0.1\r\n"
+            "X-HyperRoute-Token: " + server.stop_token() + "\r\n\r\n");
+        CHECK(response.starts_with("HTTP/1.1 422"));
+        CHECK_THAT(response, ContainsSubstring(board.empty() ? "--pcb-in" : "kicad-cli"));
+        CHECK(response.find(tmp.path.string()) == std::string::npos);
+    }
+    server.request_stop();
+    detail::hold_viewer(server, "", tmp.path, log, [] { return false; });
+}
+
+#ifndef _WIN32
+TEST_CASE("live_view: cancel and clean the KiCad export. Keep a usable partial scene", "[live_view][scene]") {
+    TempDir tmp;
+    const auto original = tmp.file("test.glb", triangle_glb());
+    for (const auto& mode : {"partial", "failure", "cancel", "oversize", "log"}) {
+        CAPTURE(mode);
+        LiveViewServer server;
+        server.prepare_scene();
+        std::ostringstream log;
+        const auto marker = tmp.at("marker-" + std::string(mode));
+        const auto script = tmp.file("fake-cli", "#!/bin/sh\n"
+            "while [ \"$1\" != -o ]; do shift; done\n"
+            "echo \"$2\" > '" + marker + "'\n"
+            "case " + mode + " in\n"
+            "partial) cp '" + original + "' \"$2\";;\n"
+            "cancel) exec sleep 15;;\n"
+            "log) dd if=/dev/zero bs=1048576 count=5 && exec sleep 2;;\n"
+            "oversize) dd if=/dev/zero of=\"$2\" bs=1 count=1 seek=268435456 && exec sleep 2;;\n"
+            "esac\necho 'No model for filename /private/file' >&2\nexit 2\n");
+        fs::permissions(script, fs::perms::owner_exec, fs::perm_options::add);
+        const auto request = "GET /api/scene HTTP/1.1\r\nHost: 127.0.0.1\r\nX-HyperRoute-Token: " +
+                             server.stop_token() + "\r\n\r\n";
+        const bool cancel = std::string_view(mode) == "cancel";
+        detail::hold_viewer(server, R"((kicad_pcb (footprint "A" (property "Reference" "U2"))))",
+                            tmp.path, log, [&] {
+            return (cancel && fs::exists(marker) && fs::file_size(marker) > 0) ||
+                   !server.handle_http_request(request).starts_with("HTTP/1.1 202");
+        }, script);
+        std::string output;
+        std::getline(std::ifstream(marker), output);
+        REQUIRE(!output.empty());
+        CHECK_FALSE(fs::exists(fs::path(output).parent_path()));
+        const auto response = server.handle_http_request(request);
+        CHECK(response.find("/private/") == std::string::npos);
+        CHECK(response == server.handle_http_request(request));
+        if (cancel || std::string_view(mode) == "oversize" || std::string_view(mode) == "log") {
+            // KiCad is still running when the scene or log exceeds the limit.
+            CHECK_THAT(log.str(), ContainsSubstring("export stopped"));
+        } else {
+            CHECK_THAT(response, ContainsSubstring("KiCad could not find a model."));
+            CHECK_THAT(response, ContainsSubstring("U2"));
+            CHECK_THAT(log.str(), ContainsSubstring("U2"));
+            CHECK_THAT(log.str(), ContainsSubstring("returned 2"));
+        }
+        CHECK(response.starts_with(std::string_view(mode) == "partial" ? "HTTP/1.1 200" : "HTTP/1.1 422"));
+    }
+}
+#endif
+
+namespace {
+
+struct TestVariable {
+    using String = fs::path::string_type;
+    String name, previous;
+    bool had_value;
+
+    TestVariable(const char* key, const String& value) : name(fs::path(key).native()) {
+#ifdef _WIN32
+        wchar_t* original = nullptr;
+        std::size_t length = 0;
+        had_value = _wdupenv_s(&original, &length, name.c_str()) == 0 && original;
+        if (had_value) previous = original;
+        std::free(original);
+#else
+        const auto* original = std::getenv(name.c_str());
+        had_value = original != nullptr;
+        if (original) previous = original;
+#endif
+        set(value, !value.empty());
+    }
+    void set(const String& value, bool present) const {
+#ifdef _WIN32
+        _wputenv_s(name.c_str(), present ? value.c_str() : L"");
+#else
+        if (present) setenv(name.c_str(), value.c_str(), 1);
+        else unsetenv(name.c_str());
+#endif
+    }
+    ~TestVariable() { set(previous, had_value); }
+};
+
+struct TestDirectory {
+    fs::path original = fs::current_path();
+    explicit TestDirectory(const fs::path& dir) { fs::current_path(dir); }
+    ~TestDirectory() { fs::current_path(original); }
+};
+
+std::string scene_request(const LiveViewServer& server) {
+    return "GET /api/scene HTTP/1.1\r\nHost: 127.0.0.1\r\nX-HyperRoute-Token: " + server.stop_token() + "\r\n\r\n";
+}
+
+std::string one_model(const std::string& path) {
+    return "(kicad_pcb (footprint \"A\" (property \"Reference\" \"U2\") (model " + quote_kicad_string(path) + ")))";
+}
+
+}  // namespace
+
+TEST_CASE("live_view: use only an absolute PATH directory to start KiCad", "[live_view][scene]") {
+    TempDir tmp;
+    auto bin = tmp.path / "KiCad station";
+    fs::create_directory(bin);
+#ifdef _WIN32
+    const auto program = "kicad-cli.exe";
+    TestVariable search("NoDefaultCurrentDirectoryInExePath", {});
+    const auto path = L";.;relative;" + bin.native() + L"\\";
+#else
+    const auto program = "kicad-cli";
+    fs::create_directory(tmp.path / "no-execute");
+    std::ofstream(tmp.path / "no-execute" / program) << "Not executable";
+    const auto path = ":.:relative:" + (tmp.path / "no-execute").native() + ":" + bin.native() + "/";
+#endif
+    fs::copy_file(KR_SCENE_CLI, bin / program);
+    fs::copy_file(KR_SCENE_DECOY, tmp.path / program);
+    fs::create_directory(tmp.path / "relative");
+    fs::copy_file(KR_SCENE_DECOY, tmp.path / "relative" / program);
+    std::ofstream(bin / "mesh", std::ios::binary) << triangle_glb();
+    TestDirectory current(tmp.path);
+    TestVariable directories("PATH", path);
+    LiveViewServer server;
+    REQUIRE(server.start(read_dsn(crossing_board_dsn())));
+    std::ofstream(bin / "port") << server.port();
+    server.prepare_scene();
+    std::ostringstream log;
+    const auto request = scene_request(server);
+    detail::hold_viewer(server, one_model("part.step"), tmp.path, log, [&] {
+        return !server.handle_http_request(request).starts_with("HTTP/1.1 202");
+    });
+    INFO(log.str());
+    CHECK_THAT(log.str(), ContainsSubstring("returned 2"));
+    CHECK(log.str().find('\033') == std::string::npos);
+    CHECK(fs::is_regular_file(bin / "exported"));
+    CHECK(server.handle_http_request(request).starts_with("HTTP/1.1 200"));
+}
+
+TEST_CASE("live_view: export in a Unicode project and temporary directory", "[live_view][scene]") {
+    TempDir tmp;
+    const auto project = tmp.path / u8"\u00e9\u6f22";
+    fs::create_directory(project);
+#ifdef _WIN32
+    const auto program = "kicad-cli.exe";
+    TestVariable temp("TEMP", project.native());
+    TestVariable temp2("TMP", project.native());
+#else
+    const auto program = "kicad-cli";
+    TestVariable temp("TMPDIR", project.native());
+#endif
+    fs::copy_file(KR_SCENE_CLI, project / program);
+    std::ofstream(project / "mesh", std::ios::binary) << triangle_glb();
+    TestVariable directories("PATH", project.native());
+    LiveViewServer server;
+    server.prepare_scene();
+    std::ostringstream log;
+    const auto request = scene_request(server);
+    const auto board = one_model("${KIPRJMOD}/part.step");
+    const auto bytes = (project / "part.step").generic_u8string();
+    const std::string expected(bytes.begin(), bytes.end());
+    CHECK_THAT(detail::prepare_scene(board, project).board, ContainsSubstring(expected));
+    detail::hold_viewer(server, board, project, log, [&] {
+        return !server.handle_http_request(request).starts_with("HTTP/1.1 202");
+    });
+    INFO(log.str());
+    REQUIRE(server.handle_http_request(request).starts_with("HTTP/1.1 200"));
+    std::ifstream file(project / "exported", std::ios::binary);
+    std::string line;
+    std::getline(file, line);
+    CHECK_THAT(line, ContainsSubstring(expected));
+}
+
+TEST_CASE("live_view: remove network models from the actual board copy", "[live_view][scene]") {
+    TestVariable remote("HR_SCENE_REMOTE", fs::path("//remote/share").native());
+    for (const auto* path : {R"(\\remote\share\x.step)", "//remote/share/x.step", R"(\/remote\share\x.step)",
+                            R"(/\remote\share\x.step)", R"(\\?\UNC\remote\share\x.step)", "file://remote/share/x.step",
+                            "/?" "?/UNC/remote/share/x.step", " //remote/share/x.step", "FILE:////remote/share/x.step",
+                            "https://remote/x.step", "smb://remote/share/x.step",
+                            "${HR_SCENE_REMOTE}/x.step", "$(HR_SCENE_REMOTE)/x.step", "%HR_SCENE_REMOTE%/x.step",
+                            ":HR_SCENE_REMOTE:x.step", " \t//remote/share/x.step", "${KIPRJMOD}///remote/a.step"}) {
+        CAPTURE(path);
+        const auto scene = detail::prepare_scene(one_model(path), "project");
+        CHECK(scene.board.find("(model ") == std::string::npos);
+        CHECK(scene.board.find("remote") == std::string::npos);
+        CHECK(scene.without_model.contains("U2"));
+        std::ostringstream log;
+        CHECK_THAT(detail::filter_scene(triangle_glb(), scene, 0, log), ContainsSubstring(R"("missing":["U2"])"));
+        CHECK_THAT(log.str(), ContainsSubstring("U2"));
+    }
+    TestVariable library("KICAD10_3DMODEL_DIR", fs::path("//remote/share").native());
+    CHECK(detail::prepare_scene(one_model("${KISYS3DMOD}/x.wrl"), "project").without_model.contains("U2"));
+    const auto shared = detail::prepare_scene(one_model("${KIPRJMOD}/models/x.step"), "//trusted/share/project");
+    CHECK_THAT(shared.board, ContainsSubstring("${KR_SCENE_PROJECT}/models/x.step"));
+    CHECK(shared.board.find("//trusted") == std::string::npos);
+    CHECK(detail::prepare_scene(one_model("../outside.step"), "//trusted/share/project").without_model.contains("U2"));
+}
+
+TEST_CASE("live_view: only the caller can supply a project share to the exporter", "[live_view][scene]") {
+    // The fixture records arguments. It does not open a model or the share.
+    TempDir tmp;
+#ifdef _WIN32
+    const auto program = tmp.path / "kicad-cli.exe";
+#else
+    const auto program = tmp.path / "kicad-cli";
+#endif
+    fs::copy_file(KR_SCENE_CLI, program);
+    std::ofstream(tmp.path / "mesh", std::ios::binary) << triangle_glb();
+    TestVariable directories("PATH", tmp.path.native());
+    LiveViewServer server;
+    server.prepare_scene();
+    std::ostringstream log;
+    const auto request = scene_request(server);
+    detail::hold_viewer(server, one_model("models/x.step"), "//trusted/share/a project", log, [&] {
+        return !server.handle_http_request(request).starts_with("HTTP/1.1 202");
+    });
+    INFO(log.str());
+    REQUIRE(server.handle_http_request(request).starts_with("HTTP/1.1 200"));
+    std::string value;
+    REQUIRE(std::getline(std::ifstream(tmp.path / "project-var"), value));
+    CHECK(value == "KR_SCENE_PROJECT=//trusted/share/a project");
+    REQUIRE(std::getline(std::ifstream(tmp.path / "exported"), value));
+    CHECK_THAT(value, ContainsSubstring("${KR_SCENE_PROJECT}/models/x.step"));
+    CHECK(value.find("//trusted") == std::string::npos);
+}
+
+TEST_CASE("live_view: keep embedded models and translate a legacy library alias", "[live_view][scene]") {
+    TempDir tmp;
+    TestVariable local("HR_SCENE_LOCAL", tmp.path.native());
+    const auto custom = detail::prepare_scene(one_model(":HR_SCENE_LOCAL:lib/x.step"), "project");
+    CHECK_THAT(custom.board, ContainsSubstring((tmp.path / "lib/x.step").generic_string()));
+    auto board = one_model("kicad-embed://x.step");
+    CHECK(detail::prepare_scene(board, "project").board == board);
+    const auto alias = detail::prepare_scene(one_model(":KICAD6_3DMODEL_DIR:lib/x.wrl"), "project");
+    CHECK_THAT(alias.board, ContainsSubstring("${KICAD10_3DMODEL_DIR}/lib/x.step"));
+}
+
+TEST_CASE("live_view: count hidden references without sending paths to the page", "[live_view][scene]") {
+    std::string board = "(kicad_pcb";
+    for (const char* ref : {"J1/2", "A\\B", "R:1", "R\"1"})
+        board += " (footprint \"P\" (property \"Reference\" " + quote_kicad_string(ref) + "))";
+    const auto scene = detail::prepare_scene(board + ")", "project");
+    std::ostringstream log;
+    const auto glb = detail::filter_scene(triangle_glb(), scene, 0, log);
+    CHECK_THAT(glb, ContainsSubstring("Hidden reference 4"));
+    CHECK_THAT(log.str(), ContainsSubstring("Hidden reference 4"));
+    CHECK(glb.find("J1/2") == std::string::npos);
+    CHECK(log.str().find("J1/2") == std::string::npos);
+    // The exporter can supply the model for a reference that we must hide.
+    const auto fitted = detail::prepare_scene(R"((kicad_pcb
+        (module "A" (fp_text reference "J/") (model "part.step"))
+        (footprint "B" (property "Reference" "U4") (property "DNP" "yes"))))", "project");
+    auto mesh = triangle_glb();
+    mesh.replace(mesh.find("U1"), 2, "J/");
+    const auto filtered = detail::filter_scene(mesh, fitted, 0, log);
+    CHECK_THAT(filtered, ContainsSubstring(R"("name":"Hidden reference 1")"));
+    CHECK_THAT(filtered, ContainsSubstring(R"("missing":[])"));
+}
+
+TEST_CASE("live_view: reject an oversized board before parsing or starting a viewer", "[live_view][scene]") {
+    TempDir tmp;
+    const auto input = tmp.file("large.kicad_pcb", "(kicad_pcb)");
+    fs::resize_file(input, 128u * 1024 * 1024 + 1);
+    std::ostringstream log;
+    CHECK(detail::view_board(input, 0, log) == kExitError);
+    CHECK_THAT(log.str(), ContainsSubstring("size limit"));
+}
+
+TEST_CASE("live_view: do not forward exception text or local paths to the page", "[live_view][scene]") {
+    TempDir tmp;
+#ifdef _WIN32
+    TestVariable temp("TEMP", (tmp.path / "private-directory").native());
+    TestVariable temp2("TMP", (tmp.path / "private-directory").native());
+#else
+    TestVariable temp("TMPDIR", (tmp.path / "private-directory").native());
+#endif
+    LiveViewServer server;
+    server.prepare_scene();
+    const auto request = scene_request(server);
+    std::ostringstream log;
+    detail::hold_viewer(server, "(kicad_pcb)", tmp.path, log, [&] {
+        return !server.handle_http_request(request).starts_with("HTTP/1.1 202");
+    }, tmp.at("no-cli"));
+    const auto response = server.handle_http_request(request);
+    CHECK(response.starts_with("HTTP/1.1 422"));
+    CHECK_THAT(response, ContainsSubstring("Cannot load the KiCad scene."));
+    CHECK(response.find("private-directory") == std::string::npos);
+}
+
+TEST_CASE("live_view: renew the scene deadline only while data moves", "[live_view][scene]") {
+    std::atomic<int> elapsed_ms{0};
+    LiveViewServer server([&] {
+        return std::chrono::steady_clock::time_point{} + std::chrono::milliseconds(elapsed_ms.load());
+    });
+    REQUIRE(server.start(read_dsn(crossing_board_dsn())));
+    constexpr int mib = 1024 * 1024;
+    constexpr int bytes = 24 * mib;
+    server.publish_scene(std::string(bytes, 'S'));
+    const auto request = scene_request(server);
+    for (bool stalled : {false, true}) {
+        CAPTURE(stalled);
+        const auto s = connect_loopback(server.port());
+        const int buffer = 64 * 1024;
+        REQUIRE(setsockopt(s, SOL_SOCKET, SO_RCVBUF, reinterpret_cast<const char*>(&buffer), sizeof(buffer)) == 0);
+        REQUIRE(::send(s, request.data(), static_cast<int>(request.size()), 0) > 0);
+        auto sync = [&] {
+            REQUIRE(loopback_http(server.port(), "GET /api/state HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+                        .starts_with("HTTP/1.1 200"));
+        };
+        // Wait until the response has started without reading any data.
+        fd_set readable;
+        FD_ZERO(&readable);
+        FD_SET(s, &readable);
+        timeval limit{5, 0};
+#ifdef _WIN32
+        REQUIRE(::select(0, &readable, nullptr, nullptr, &limit) == 1);
+#else
+        REQUIRE(::select(s + 1, &readable, nullptr, nullptr, &limit) == 1);
+#endif
+        sync();
+        if (stalled) {
+            elapsed_ms += 2500;
+            sync();
+        }
+        std::string result;
+        char block[16384];
+        int next = mib;
+        while (true) {
+            const auto n = ::recv(s, block, sizeof(block), 0);
+            if (n <= 0) break;
+            result.append(block, static_cast<std::size_t>(n));
+            if (!stalled && static_cast<int>(result.size()) >= next) {
+                elapsed_ms += 160;
+                next += mib;
+            }
+        }
+        close_client_sock(s);
+        const auto header = result.find("\r\n\r\n");
+        REQUIRE(header != std::string::npos);
+        if (stalled) CHECK(result.size() < bytes);
+        else {
+            CHECK(result.size() == header + 4 + bytes);
+            CHECK(result.find_first_not_of('S', header + 4) == std::string::npos);
+        }
+    }
+}
+
+#ifdef _WIN32
+TEST_CASE("live_view: remove the scene folder after Windows releases a file", "[live_view][scene]") {
+    TempDir tmp;
+    const auto file = CreateFileW((tmp.path / "board.glb").c_str(), GENERIC_WRITE, FILE_SHARE_READ,
+                                  nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    REQUIRE(file != INVALID_HANDLE_VALUE);
+    std::jthread release([file] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(200));
+        CloseHandle(file);
+    });
+    std::ostringstream log;
+    detail::remove_scene_folder(tmp.path, log);
+    release.join();
+    CHECK_FALSE(fs::exists(tmp.path));
+    CHECK(log.str().empty());
+}
+
+TEST_CASE("live_view: report a scene folder that Windows cannot remove", "[live_view][scene]") {
+    TempDir tmp;
+    const auto file = CreateFileW((tmp.path / "board.kicad_pcb").c_str(), GENERIC_WRITE, FILE_SHARE_READ,
+                                  nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+    REQUIRE(file != INVALID_HANDLE_VALUE);
+    std::ostringstream log;
+    detail::remove_scene_folder(tmp.path, log);
+    CloseHandle(file);
+    CHECK(fs::is_directory(tmp.path));
+    CHECK_THAT(log.str(), ContainsSubstring("Cannot remove the temporary scene folder"));
+    CHECK_THAT(log.str(), ContainsSubstring(tmp.path.filename().string()));
+}
+#endif
+
+TEST_CASE("live_view: read model paths after a hash as KiCad does", "[live_view][scene]") {
+    const std::string start = R"((kicad_pcb (footprint "A" (property "Reference" "U1") )";
+    for (const auto* records : {
+             "(descr # ) (model \"//remote/share/x.step\") (descr\n\"x\")",
+             "(descr a#b) (tags #c) (model \"//remote/share/x.step\") (descr\n\"x\")",
+             "(tags # )\r(model \"//remote/share/x.step\") (descr\n\"x\")",
+             " (tags # ) (model \"//remote/share/x.step\") (descr\n\"x\")"}) {
+        CAPTURE(records);
+        const auto scene = detail::prepare_scene(start + records + "))", "project");
+        CHECK(scene.board.find("remote") == std::string::npos);
+        CHECK(scene.without_model.contains("U1"));
+    }
+    const auto scene = detail::prepare_scene(start + "\n# (model \"ignored.step\")\n"
+        "(descr \"A # tag\") (model \"part#1.step\")))", "project");
+    CHECK_THAT(scene.board, ContainsSubstring(R"((descr "A # tag"))"));
+    CHECK_THAT(scene.board, ContainsSubstring("project/part#1.step"));
+    CHECK(scene.board.find("ignored.step") == std::string::npos);
+    CHECK(scene.without_model.empty());
+}
+
+TEST_CASE("live_view: skip indented KiCad comments before and after model records", "[live_view][scene]") {
+    const std::string start = R"((kicad_pcb (footprint "A" (property "Reference" "U1") )";
+    for (const std::string indent : {"\t", "  ", "\r"}) {
+        CAPTURE(indent);
+        const auto scene = detail::prepare_scene(start + "\n" + indent + "# x \"\n(model //remote/share/x.step)\n" +
+                                                 indent + "# \"\n))", "project");
+        CHECK(scene.board.find("remote") == std::string::npos);
+        CHECK(scene.board.find('#') == std::string::npos);
+        CHECK(scene.without_model.contains("U1"));
+    }
+    const auto expected = start + "(model \"project/local.step\")))";
+    const auto local = start + "(model local.step)))";
+    for (const auto& board : {" \t# first (\n" + local, local + "\n  # last (",
+                              start + "\n\t# old value (see note\n(model local.step)))"}) {
+        CAPTURE(board);
+        CHECK(detail::prepare_scene(board, "project").board == expected);
+    }
+}
+
+TEST_CASE("live_view: reject ambiguous tokens in the KiCad export only", "[live_view][scene]") {
+    const std::string start = "(kicad_pcb (version 20240706) (footprint \"A\" ";
+    for (const std::string prefix : {"\f", "\v", "x|", "x", "\x01"}) {
+        const auto text = start + "(descr " + prefix + "\") (model //remote/share/x.step) (tags " + prefix + "\")))";
+        CAPTURE(text);
+        CHECK_THROWS_AS(detail::prepare_scene(text, "project"), ParseError);
+    }
+    for (const std::string end : {"\n", "\r", "\\\n", "\\\r"}) {
+        const auto text = start + "(descr \"x" + end + "y\")))";
+        CAPTURE(text);
+        CHECK_NOTHROW(parse_kicad_sexpr(text));
+        CHECK_THROWS_AS(detail::prepare_scene(text, "project"), ParseError);
+    }
+    const std::string file = "(kicad_pcb (embedded_files (file (data |YWJj\n  ZA==|))))";
+    CHECK_THAT(detail::prepare_scene(file, "project").board, ContainsSubstring("|YWJj\nZA==|"));
+    CHECK_THROWS_AS(detail::prepare_scene("(kicad_pcb (data |abc|def|))", "project"), ParseError);
+    CHECK_THROWS_AS(detail::prepare_scene("(kicad_pcb (data |abc (model //remote/x) def|))", "project"), ParseError);
+    // A model outside a footprint must also pass the last check.
+    CHECK_THROWS_WITH(detail::prepare_scene("(kicad_pcb (other (model //remote/share/x)))", "project"),
+                      ContainsSubstring("model path"));
+}
+
+namespace {
+
+// Independent scanner for the KiCad 10 board syntax used below. Keep delimiters
+// and token types so a model inside a string cannot count as a model record.
+std::vector<std::string> scene_tokens(std::string_view text) {
+    std::vector<std::string> tokens;
+    bool first = true;
+    while (!text.empty()) {
+        const char c = text.front();
+        text.remove_prefix(1);
+        if (c == '\n') first = true;
+        if (c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\0') continue;
+        if (first && c == '#') {
+            while (!text.empty() && text.front() != '\n') text.remove_prefix(1);
+            continue;
+        }
+        first = false;
+        if (c == '(' || c == ')' || c == '|') {
+            tokens.emplace_back(1, c);
+        } else if (c == '"') {
+            std::string value = "string ";
+            while (!text.empty() && text.front() != '"') {
+                char ch = text.front();
+                text.remove_prefix(1);
+                if (ch == '\\') {
+                    REQUIRE_FALSE(text.empty());
+                    const auto index = std::string_view("\"\\nrt").find(text.front());
+                    REQUIRE(index != std::string_view::npos);
+                    ch = "\"\\\n\r\t"[index];
+                    text.remove_prefix(1);
+                } else {
+                    REQUIRE(ch != '\r');
+                    REQUIRE(ch != '\n');
+                }
+                value += ch;
+            }
+            REQUIRE_FALSE(text.empty());
+            text.remove_prefix(1);
+            tokens.push_back(value);
+        } else {
+            std::string atom(1, c);
+            while (!text.empty() && std::string_view(" \t\r\n()|").find(text.front()) == std::string_view::npos) {
+                atom += text.front();
+                text.remove_prefix(1);
+            }
+            tokens.push_back("atom " + atom);
+        }
+    }
+    return tokens;
+}
+
+}  // namespace
+
+TEST_CASE("live_view: an independent reader finds the same filtered KiCad records", "[live_view][scene]") {
+    std::mt19937 random(378);
+    const std::vector<std::string> spaces{" ", "\t", " \r", "\n", "\n # \"(\n", "\r\n\t# ) \\\r\n", "\n\r# \"\n"};
+    const std::vector<std::string> punctuation{"#", "a#b", "x\\y", "x|\"", "\f\"", "\v\"", "\x03", "a\"b"};
+    int valid = 0;
+    for (int i = 0; i < 512; ++i) {
+        const auto& token = punctuation[random() % punctuation.size()];
+        const auto remote = random() % 2 ? "\"//remote/share/x.step\"" : "//remote/share/x.step";
+        const auto local = random() % 2 ? "\"x.step\"" : "x.step";
+        std::string board;
+        for (const auto* field : {"(kicad_pcb", "(footprint", "\"A\"", "(descr", token.c_str(), ")",
+                                  "(model", remote, ")", R"((tags "a\"b\\c\n\r\t|#"))", "(model", local, "))",
+                                  "(data |YWJj", "ZA==|))"}) {
+            // Keep a bare hash on the same line as the keyword.
+            board += std::string_view(field) == "#" ? " " : spaces[random() % spaces.size()];
+            board += field;
+        }
+        CAPTURE(i, board);
+        if (token.find_first_of("\"\x03") != std::string::npos) {
+            REQUIRE_THROWS_AS(detail::prepare_scene(board, "project"), ParseError);
+            continue;
+        }
+        const std::vector<std::string> expected{
+            "(", "atom kicad_pcb", "(", "atom footprint", "string A", "(", "atom descr", "string " + token,
+            ")", "(", "atom tags", "string a\"b\\c\n\r\t|#", ")", "(", "atom model", "string project/x.step",
+            ")", ")", "(", "atom data", "|", "atom YWJj", "atom ZA==", "|", ")", ")"};
+        const auto scene = detail::prepare_scene(board, "project");
+        REQUIRE(scene_tokens(scene.board) == expected);
+        REQUIRE(scene.board.find("remote") == std::string::npos);
+        ++valid;
+    }
+    CHECK(valid > 100);
 }
