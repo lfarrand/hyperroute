@@ -1775,18 +1775,27 @@ static bool is_output_pin(const InferPinIncidence& pin) {
     return words.size() == 1 && (words[0] == "OUT" || words[0] == "VOUT" || words[0] == "PVOUT" || words[0] == "VO");
 }
 
-// A pin that controls or measures. It never gives power to the output.
+// A pin that controls, measures or has the internal supply. It never gives power to the output.
 static bool is_control_pin(const InferPinIncidence& pin) {
     static const std::set<std::string> kWords = {
         "EN",   "ENA",  "ENABLE", "INH",  "SHDN", "RUN",  "ON",   "OFF",   "UVLO", "FB",   "VFB",  "VOS",
         "SNS",  "SENSE", "ADJ",   "PG",   "PGOOD", "POK", "OK",   "SS",    "TR",   "TRK",  "COMP", "VC",
         "ITH",  "RT",   "FREQ",   "FSW",  "SYNC", "CLK",  "MODE", "PFM",   "ILIM", "ISET", "BIAS", "REF",
         "VREF", "REG",  "VREG",   "INTVCC", "SCL", "SDA", "BS",   "CB",    "NC",   "DNC",
+        "DRVCC", "VL",  "LDO",    "CSS",  "DIM",
     };
     for (const std::string& word : pin_function_words(pin)) {
         if (kWords.count(word)) return true;
     }
     return false;
+}
+
+static bool is_bootstrap_pin(const InferPinIncidence& pin) {
+    const std::vector<std::string> words = pin_function_words(pin);
+    return std::any_of(words.begin(), words.end(), [](const std::string& w) {
+        return w == "BS" || w == "BST" || w == "VBST" || w == "BOOT" || w == "CBOOT" || w == "VBOOT" || w == "BOOST" ||
+               w == "CB" || w == "VB" || w == "HB";
+    });
 }
 
 bool is_capacitor_part(std::string_view refdes, std::string_view footprint_lib_id) {
@@ -2065,6 +2074,52 @@ static std::vector<InferredCommutationLoop> infer_commutation_loops(
             if (open_part.empty() || part.refdes < open_part) open_part = part.refdes;
         }
 
+        // The coupling capacitor of a SEPIC or Cuk stage takes energy from the switching net to a second net
+        // with an inductor or a diode. A bootstrap capacitor and the capacitor of an RC snubber do not.
+        const auto coupling_capacitor = [&](const std::string& supply_net) {
+            std::string ref, text;
+            for (const auto& cap : board.parts) {
+                if (cap.is_dnp || !is_capacitor_part(cap.refdes, cap.footprint_lib_id) || (!ref.empty() && ref <= cap.refdes)) continue;
+                const std::set<std::string> cap_nets = part_nets_set(cap);
+                if (!cap_nets.count(sw_net)) continue;
+                for (const std::string& n : cap_nets) {
+                    if (n == sw_net || n == supply_net || is_ground(n) || is_bootstrap_net(n) || inductor_other_nets.count(n)) continue;
+                    std::string load;
+                    bool bootstrap = false;
+                    for (const auto& part : board.parts) {
+                        if (part.is_dnp) continue;
+                        const std::string pre = refdes_prefix(part.refdes);
+                        const bool energy_part = is_power_inductor(part) || pre == "D" || pre == "CR" || pre == "VD";
+                        for (const auto& pin : part.pins) {
+                            if (pin.net_name != n) continue;
+                            bootstrap |= is_bootstrap_pin(pin);
+                            if (energy_part && (load.empty() || part.refdes < load)) load = part.refdes;
+                        }
+                    }
+                    if (bootstrap || load.empty()) continue;
+                    ref = cap.refdes;
+                    text = ref + " connects the switching net to " + n + ", which has " + load +
+                           ", thus energy can go to an output without the inductor of the step-down stage";
+                    break;
+                }
+            }
+            return text;
+        };
+        // A part with two terminals between `net` and the inductor, for example the resistor of a sense net
+        // or the inductor of a second filter.
+        const auto connects_to_inductor = [&](const std::string& net) {
+            for (const auto& part : board.parts) {
+                const std::string pre = refdes_prefix(part.refdes);
+                if (part.is_dnp || pre == "D" || pre == "CR" || pre == "VD" || is_capacitor_part(part.refdes, part.footprint_lib_id)) continue;
+                const std::set<std::string> nets_of_part = part_nets_set(part);
+                if (nets_of_part.size() != 2 || !nets_of_part.count(net)) continue;
+                for (const std::string& n : nets_of_part) {
+                    if (n != net && inductor_other_nets.count(n)) return true;
+                }
+            }
+            return false;
+        };
+
         // The input pins of a converter for this stage. "PVIN2" is the input of "SW2".
         struct InputPins {
             int rank = 0;
@@ -2153,6 +2208,7 @@ static std::vector<InferredCommutationLoop> infer_commutation_loops(
             if (step_up_diode)
                 return set(ConverterInputEvidence::NotAnInput,
                            "the anode of " + step_up_diode->ref + " is on the switching net, thus this is a step-up stage");
+            std::string open_output_pin;
             for (const InferPart* reg : regs) {
                 const std::set<std::string> numbers = stage_numbers(*reg);
                 for (const auto& pin : reg->pins) {
@@ -2162,11 +2218,17 @@ static std::vector<InferredCommutationLoop> infer_commutation_loops(
                         (!numbers.empty() && !number.empty() && !numbers.count(number))) {
                         continue;
                     }
-                    return set(ConverterInputEvidence::NotAnInput,
-                               "the output pin " + pin.pad_number + " of " + reg->refdes + " is on " + pin.net_name +
-                                   ", but the inductor is not, thus this is not a step-down stage");
+                    const std::string text = "the output pin " + pin.pad_number + " of " + reg->refdes + " is on " +
+                                             pin.net_name + ", but the inductor is not";
+                    // The output of a step-up stage is a supply net or has a capacitor. A sense net is not an output.
+                    const bool rail = net_roles.count(pin.net_name) && net_roles.at(pin.net_name) == RegionNetRole::PowerRail;
+                    if ((rail || !input_caps(pin.net_name, loop.return_net).empty()) && !connects_to_inductor(pin.net_name))
+                        return set(ConverterInputEvidence::NotAnInput, text + ", thus this is not a step-down stage");
+                    if (open_output_pin.empty()) open_output_pin = text;
                 }
             }
+            if (!open_output_pin.empty()) return set(ConverterInputEvidence::NotKnown, open_output_pin);
+            if (const std::string text = coupling_capacitor(sn); !text.empty()) return set(ConverterInputEvidence::NotKnown, text);
             if (!open_diode.empty()) return set(ConverterInputEvidence::NotKnown, open_diode);
             if (catch_diode && catch_diode->other_net != loop.return_net)
                 return set(ConverterInputEvidence::NotKnown, catch_diode->ref + " returns to " + catch_diode->other_net +

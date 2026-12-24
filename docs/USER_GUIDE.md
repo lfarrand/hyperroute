@@ -2824,7 +2824,8 @@ For each step-down converter in this audit, HyperRoute looks for a ceramic capac
 - **Step-down stage.** A finding or a pass needs evidence of a step-down stage. If the evidence is not sufficient, the result is `not_known` with the reason. In a step-down stage, the inductor is the only path from the switching net to an output. The result is `not_checked` in these conditions:
   - The inductor connects the switching net to the supply net (step-up stage) or to a ground net (inverting stage).
   - The anode of a diode is on the switching net.
-  - An output pin (`OUT`, `VOUT`, `PVOUT`, `VO`) is on a net that the inductor does not have. This shows a step-up stage with a filter in its input.
+  - An output pin (`OUT`, `VOUT`, `PVOUT`, `VO`) is on a supply net, or on a net with a capacitor to the return net, that the inductor does not have. This shows a step-up stage with a filter in its input. If the net has no such evidence, or if one part connects it to the net of the inductor (a sense net), the result is `not_known`.
+- **Capacitor on the switching net.** A capacitor from the switching net to a net with an inductor or a diode gives `not_known`, and `reason` names it. This can be the coupling capacitor of a SEPIC or Ćuk stage. A bootstrap capacitor, the capacitor of an RC snubber, and a capacitor to the supply net, to a ground net or across the inductor do not change the result.
 - **Other parts on the switching net.** A transistor or a different part of an unknown function gives `not_known`. A stage with two external transistors can be a step-down stage or a step-up stage, thus it also gives `not_known`. Declare its loop to request the check.
 - **Input pin.** The function of the pin selects the input (`PVIN`, `VIN`, `IN`). The name of the net does not. If the board has no pin functions, the supply net must be the only possible input of the part. If not, the result is `not_known`.
 - **More than one input pin.** A number connects an input pin to its stage: `PVIN2` is the input of `SW2`. Each stage has its own result. If the input pins of one stage are on different nets, the result is `not_known`. If they are on one net, each pin must have a near ceramic capacitor for a `pass`. If only some of them have one, the result is `not_known`, and `reason` names the pad.
@@ -2846,6 +2847,8 @@ The default limit of 5 mm is a choice of HyperRoute, and each message says so. M
 [{"input_cap_ref": "C1", "high_switch_ref": "U1", "supply_net": "VIN", "return_net": "GND",
   "topology": "buck_monolithic", "input_cap_max_mm": 3, "input_cap_rule": "Datasheet of U1, layout section."}]
 ```
+
+The tests of this check on real boards are limited. Only one of the 29 test boards has a step-down stage with pin functions, thus these boards do not show that the check has no wrong findings.
 
 A finding is a warning and not a DRC fault. Some datasheets accept an electrolytic input capacitor. Read the datasheet before you change the board.
 
