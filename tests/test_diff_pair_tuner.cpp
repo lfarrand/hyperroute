@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 #include <sstream>
@@ -11,6 +12,7 @@
 #include <vector>
 
 #include "kr/diff_pair_tuner.hpp"
+#include "kr/movable_fills.hpp"
 
 using namespace kr;
 using Catch::Approx;
@@ -51,6 +53,7 @@ struct ForeignZoneRect {
     double x0, y0, x1, y1;
     std::string layer = "F.Cu";
     std::string net = "AUX";
+    bool locked = false;
 };
 
 struct TunerBoardBuilder {
@@ -190,7 +193,8 @@ struct TunerBoardBuilder {
         for (std::size_t i = 0; i < foreign_zones.size(); ++i) {
             const auto& z = foreign_zones[i];
             os << "\t(zone (net " << net_id(z.net) << ") (net_name " << quote_kicad_string(z.net)
-               << ") (layer " << quote_kicad_string(z.layer) << ") (uuid \"fzone-" << i << "\")\n";
+               << ") (layer " << quote_kicad_string(z.layer) << ") (uuid \"fzone-" << i << "\")"
+               << (z.locked ? " (locked yes)" : "") << "\n";
             os << "\t\t(polygon (pts (xy " << z.x0 << " " << z.y0 << ") (xy " << z.x1 << " " << z.y0 << ") (xy "
                << z.x1 << " " << z.y1 << ") (xy " << z.x0 << " " << z.y1 << ")))\n";
             os << "\t\t(filled_polygon (layer " << quote_kicad_string(z.layer) << ") (pts (xy " << z.x0 << " "
@@ -341,6 +345,18 @@ KiCadDesignRules make_default_rules() {
     return rules;
 }
 
+// Move the straight track of N to a gap of 0.7 mm, so that the pair can have a clearance above 0.2 mm.
+KiCadDesignRules widen_pair(TunerBoardBuilder& builder, double clearance_um) {
+    for (auto& pad : builder.pads) pad.y += pad.net == "DP_N" ? 0.5 : 0.0;
+    for (auto& seg : builder.segs) {
+        if (seg.net == "DP_N") seg.y0 = seg.y1 = 15.0;
+    }
+    KiCadDesignRules rules = make_default_rules();
+    rules.net_classes.front().clearance_um = clearance_um;
+    rules.net_classes.front().diff_pair_gap_um = 700.0;
+    return rules;
+}
+
 const MeanderCandidateReport* find_candidate(const DiffPairTuneResult& res, MeanderCandidateKind kind) {
     for (const auto& c : res.candidates) {
         if (c.kind == kind) return &c;
@@ -403,6 +419,97 @@ TEST_CASE("The tuner divides a semicircle deficit between two straight spans", "
         locked_board.segments.back().locked = true;
         CHECK_FALSE(tune(locked_board).modified);
     }
+}
+
+TEST_CASE("The tuner names a fill that is inside the clearance of the pair only", "[diff_pair_tuner][movable_fills]") {
+    // The pair needs 0.5 mm. A zone of this board has 0.2 mm, so KiCad keeps the fill 0.5 mm away.
+    auto intent = make_dp_intent();
+    intent.preferred_gap_um = 700.0;
+    intent.budgets = {};
+    DiffPairTuneOptions options;
+    options.skew_limit_um = 50.0;
+    options.check_em_effective_skew = false;
+    const auto tune = [&](std::optional<double> fill_y_um) {
+        TunerBoardBuilder builder = make_asymmetric_launch_board(0.65, 16.0);
+        const KiCadDesignRules rules = widen_pair(builder, 500.0);
+        if (fill_y_um) builder.foreign_zones.push_back({1.0, *fill_y_um / 1000.0, 44.0, 25.0, "F.Cu", "AUX"});
+        const KiCadPcb pcb = read_kicad_pcb(builder.build());
+        for (const auto& zone : pcb.zones) CHECK(zone.clearance_um == 200.0);
+        return tune_diff_pair_skew(pcb, intent, &rules, options);
+    };
+    const auto free = tune(std::nullopt);
+    for (const auto& reason : free.refusal_reasons) UNSCOPED_INFO(reason);
+    REQUIRE(free.ok);
+    REQUIRE(free.modified);
+    double edge_um = 0.0;
+    for (const auto& s : free.edits.add_segments) edge_um = std::max({edge_um, s.start_um.y + 150.0, s.end_um.y + 150.0});
+    REQUIRE(edge_um > 15200.0);
+
+    const auto notes = [&](double distance_um) {
+        const auto result = tune(edge_um + distance_um);
+        REQUIRE(result.ok);
+        CHECK(result.edits.add_segments.size() == free.edits.add_segments.size());
+        return std::count(result.notes.begin(), result.notes.end(), MovableFills::refill_note("AUX"));
+    };
+    CHECK(notes(100.0) == 1);  // in the clearance of the zone
+    CHECK(notes(350.0) == 1);  // in the clearance of the pair only
+    CHECK(notes(550.0) == 0);
+}
+
+TEST_CASE("The tuner keeps the clearance of the pair at the shape of an earlier span",
+          "[diff_pair_tuner][movable_fills]") {
+    auto text = read_kicad_pcb_file(std::string(KR_SOURCE_DIR) + "/tests/fixtures/arc-pair.kicad_pcb").raw_text;
+    auto intent = make_dp_intent();
+    intent.budgets = {};
+    auto rules = make_default_rules();
+    rules.net_classes.front().clearance_um = 250.0;
+    DiffPairTuneOptions options;
+    options.skew_limit_um = 1.0;
+    options.lead_margin_um = 550.0;
+    options.max_amplitude_um = 1200.0;
+    options.evaluate_controls = false;
+    // AUX has a fill with the form of a ring, and a via in the strip between the shapes of the two spans.
+    // One shape can cut the strip, because the ring is a way around. Two shapes cut the via off.
+    const auto tune = [&](const std::string& strip_end) {
+        std::string raw = text;
+        raw.insert(raw.rfind(')'), "(zone (net \"AUX\") (layer \"F.Cu\") (uuid \"ring\") (connect_pads (clearance 0.05))"
+                   " (min_thickness 0.1) (fill yes)\n (polygon (pts (xy 5.6 15.2) (xy 20.4 15.2) (xy 20.4 18.4) (xy 5.6 18.4)))"
+                   "\n (filled_polygon (layer \"F.Cu\") (pts (xy 5.6 15.2) (xy 20.4 15.2) (xy 20.4 18.4) (xy 13 18.4) (xy 13 17.4)"
+                   " (xy 19.4 17.4) (xy 19.4 " + strip_end + ") (xy 6.6 " + strip_end + ") (xy 6.6 17.4) (xy 13 17.4)"
+                   " (xy 13 18.4) (xy 5.6 18.4))))\n"
+                   "(via (at 13 15.7) (size 0.4) (drill 0.2) (layers \"F.Cu\" \"B.Cu\") (net \"AUX\"))\n");
+        return tune_diff_pair_skew(read_kicad_pcb(raw), intent, &rules, options);
+    };
+    // The shapes end at 15.848 mm. The fill needs its minimum width of 0.1 mm beside the clearance.
+    const auto wide = tune("16.35");
+    REQUIRE(wide.ok);
+    CHECK(wide.edits.remove_top_level_indices.size() == 2);
+    CHECK(std::count(wide.notes.begin(), wide.notes.end(), MovableFills::refill_note("AUX")) == 1);
+    // The strip is wide enough for the clearance of the zone (0.05 mm), but not for the pair (0.25 mm).
+    const auto narrow = tune("16.1");
+    CHECK_FALSE(narrow.ok);
+    CHECK(narrow.edits.empty());
+}
+
+TEST_CASE("The cleanup of a pair names each fill that a new track enters", "[diff_pair_tuner][movable_fills]") {
+    // P has a jog away from N. The new straight track is 0.25 mm from the fill. The pair needs 0.3 mm, the zone 0.2 mm.
+    const auto clean = [](double fill_x0, double fill_x1) {
+        TunerBoardBuilder builder = make_asymmetric_launch_board(0.65, 24.0);
+        const KiCadDesignRules rules = widen_pair(builder, 300.0);
+        builder.segs.erase(builder.segs.end() - 2);
+        const std::vector<Vec2> path = {{12.0, 14.0}, {20.0, 14.0}, {21.0, 13.0}, {25.0, 13.0}, {26.0, 14.0}, {36.0, 14.0}};
+        for (std::size_t i = 0; i + 1 < path.size(); ++i) {
+            builder.segs.push_back({path[i].x, path[i].y, path[i + 1].x, path[i + 1].y, 0.3, "F.Cu", "DP_P"});
+        }
+        builder.foreign_zones.push_back({fill_x0, 13.45, fill_x1, 13.6, "F.Cu", "AUX"});
+        return cleanup_native_diff_pair(read_kicad_pcb(builder.build()), make_dp_intent(), &rules);
+    };
+    const auto inside = clean(22.0, 24.0);
+    REQUIRE(inside.modified);
+    CHECK(std::count(inside.notes.begin(), inside.notes.end(), MovableFills::refill_note("AUX")) == 1);
+    const auto away = clean(2.0, 4.0);
+    REQUIRE(away.modified);
+    CHECK(std::count(away.notes.begin(), away.notes.end(), MovableFills::refill_note("AUX")) == 0);
 }
 
 TEST_CASE("D5 tuner leaves in-budget differential pairs byte-identically untouched", "[diff_pair_tuner]") {
@@ -922,11 +1029,37 @@ TEST_CASE("D5 edge cases: gr_line/gr_arc outline, individual obstacles, local/re
         });
         CHECK_FALSE(r_drill.ok);
 
-        // Foreign filled zone on F.Cu along outward side of N
+        // Foreign filled zone on F.Cu along outward side of N. A locked fill stays an obstacle.
         const auto r_zone = run_with_blocker([](TunerBoardBuilder& bb) {
-            bb.foreign_zones.push_back({7.5, 14.9, 29.0, 20.0, "F.Cu", "AUX"});
+            bb.foreign_zones.push_back({7.5, 14.9, 29.0, 20.0, "F.Cu", "AUX", true});
         });
         CHECK_FALSE(r_zone.ok);
+
+        // KiCad fills an unlocked zone again, so the same shape as without the zone is legal (plan item 386).
+        const auto r_free = run_with_blocker([](TunerBoardBuilder&) {});
+        const auto r_movable = run_with_blocker([](TunerBoardBuilder& bb) {
+            bb.foreign_zones.push_back({7.5, 14.9, 29.0, 20.0, "F.Cu", "AUX"});
+        });
+        REQUIRE(r_free.ok);
+        CHECK(r_movable.ok);
+        CHECK(r_movable.edits.add_segments.size() == r_free.edits.add_segments.size());
+        CHECK(std::count(r_movable.notes.begin(), r_movable.notes.end(), MovableFills::refill_note("AUX")) == 1);
+        CHECK(std::count(r_free.notes.begin(), r_free.notes.end(), MovableFills::refill_note("AUX")) == 0);
+
+        // A strip of fill along the pair is legal while its minimum width stays free beside the shape.
+        const auto r_wide_strip = run_with_blocker([](TunerBoardBuilder& bb) {
+            bb.foreign_zones.push_back({1.0, 14.9, 44.0, 15.4, "F.Cu", "AUX"});
+        });
+        CHECK(r_wide_strip.ok);
+
+        // Each shape would cut a narrower strip into two parts, so each shape is refused.
+        const auto r_strip = run_with_blocker([](TunerBoardBuilder& bb) {
+            bb.foreign_zones.push_back({1.0, 14.9, 44.0, 15.2, "F.Cu", "AUX"});
+        });
+        CHECK_FALSE(r_strip.ok);
+        CHECK(std::any_of(r_strip.refusal_reasons.begin(), r_strip.refusal_reasons.end(), [](const std::string& s) {
+            return s.find("the shape cuts the zone fill of net 'AUX' into two parts") != std::string::npos;
+        }));
 
         // Caller extra_keepout_boxes_um blocking outward side of N
         TunerBoardBuilder bb = make_asymmetric_launch_board(0.65, 16.0);

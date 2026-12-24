@@ -4,6 +4,7 @@
 
 #include "board_shapes.hpp"
 #include "edge_blocks.hpp"
+#include "kr/movable_fills.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -1099,13 +1100,14 @@ struct MatchBoardContext {
     std::vector<ViaObstacle> vias;
     std::vector<DrillObstacle> drills;
     std::vector<KeepoutObstacle> keepouts;
-    std::vector<ZoneObstacle> filled_zones;
+    std::vector<ZoneObstacle> filled_zones;  // only the fills that KiCad does not move
+    MovableFills movable_fills;
     std::map<std::string, double> net_clr_cache;
     const KiCadDesignRules* rules = nullptr;
     bool use_kicad_defaults = true;
 
     MatchBoardContext(const KiCadPcb& p, const KiCadDesignRules* r, bool use_defaults)
-        : rules(r), use_kicad_defaults(use_defaults) {
+        : movable_fills(p), rules(r), use_kicad_defaults(use_defaults) {
         copper_layers = p.copper_layer_names();
         for (int i = 0; i < static_cast<int>(copper_layers.size()); ++i) {
             layer_to_idx[copper_layers[static_cast<std::size_t>(i)]] = i;
@@ -1186,7 +1188,7 @@ struct MatchBoardContext {
                     }
                 }
                 if (!ko.layers.empty() && ko.block_tracks) keepouts.push_back(std::move(ko));
-            } else if (!z.is_keepout) {
+            } else if (!z.is_keepout && !MovableFills::moves(p, z)) {
                 for (const auto& fp : z.filled_polygons) {
                     auto it = layer_to_idx.find(fp.layer);
                     if (it == layer_to_idx.end() || fp.pts_um.size() < 3) continue;
@@ -1622,6 +1624,8 @@ std::optional<std::pair<TromboneSpec, GeneratedTrombone>> try_place_delta_l_on_r
                         all_clear = false;
                     }
                 }
+                all_clear = all_clear && ctx.movable_fills.cut_by(run.seg->layer, gp.full_pts, half_w,
+                                                                  run.seg->net_name, clr.clearance_um).empty();
                 if (all_clear) {
                     return std::make_pair(spec, gp);
                 }
@@ -1821,6 +1825,7 @@ struct LegTuneOutcome {
     double added_delay_ps = 0.0;
     std::vector<MeanderRunRecord> runs;
     std::vector<std::string> locked_uuids;
+    std::set<std::string> entered_fills;  // nets of the zone fills that need a new fill
     std::vector<std::string> notes;
 };
 
@@ -1894,6 +1899,11 @@ LegTuneOutcome tune_chain_deficit(const KiCadPcb& pcb, const NetChainSpec& chain
         const auto& [spec, gp] = *placed;
         if (gp.added_length_um < 5.0) continue;
 
+        for (auto& fill : ctx.movable_fills.entered(run.seg->layer, gp.full_pts, run.seg->width_um * 0.5,
+                                                    run.seg->net_name, clr.clearance_um)) {
+            out.entered_fills.insert(std::move(fill));
+        }
+
         // Commit to live context and KiCadEditSet!
         ctx.deactivate_segment(run.seg->top_level_index);
         newly_replaced.insert(run.seg->top_level_index);
@@ -1930,6 +1940,8 @@ LegTuneOutcome tune_chain_deficit(const KiCadPcb& pcb, const NetChainSpec& chain
                 out.locked_uuids.push_back(nseg.uuid);
             }
             ctx.add_live_segment(run.layer_idx, nseg.start_um, nseg.end_um, nseg.width_um, nseg.net_name);
+            ctx.movable_fills.add_copper(nseg.layer, nseg.start_um, nseg.end_um, nseg.width_um * 0.5, nseg.net_name,
+                                         clr.clearance_um);
             edits.add_segments.push_back(std::move(nseg));
             ++rec.emitted_segment_count;
         }
@@ -2749,6 +2761,7 @@ LengthMatchResult match_board_lengths(const KiCadPcb& pcb, const KiCadDesignRule
                 mr.chain.total_length_um += outcome.added_length_um;
                 mr.chain.total_delay_ps += outcome.added_delay_ps;
                 mr.meander_runs = std::move(outcome.runs);
+                for (const auto& fill : outcome.entered_fills) mr.notes.push_back(MovableFills::refill_note(fill));
                 mr.meander_count = static_cast<int>(mr.meander_runs.size());
                 gr.total_meanders += mr.meander_count;
                 if (mr.meander_count > 0) res.modified = true;
@@ -2881,6 +2894,8 @@ LengthMatchResult match_board_lengths(const KiCadPcb& pcb, const KiCadDesignRule
                 mr.achieved_length_um = 0.5 * (mr.leg_p->total_length_um + mr.leg_n->total_length_um);
                 mr.achieved_delay_ps = 0.5 * (mr.leg_p->total_delay_ps + mr.leg_n->total_delay_ps);
 
+                out_p.entered_fills.merge(out_n.entered_fills);
+                for (const auto& fill : out_p.entered_fills) mr.notes.push_back(MovableFills::refill_note(fill));
                 for (auto& r : out_p.runs) mr.meander_runs.push_back(std::move(r));
                 for (auto& r : out_n.runs) mr.meander_runs.push_back(std::move(r));
                 mr.meander_count = static_cast<int>(mr.meander_runs.size());

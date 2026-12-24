@@ -63,6 +63,7 @@ add_library(kr_core STATIC
   src/sense_tap.cpp
   src/bypass_reserve.cpp
   src/length_match.cpp
+  src/movable_fills.cpp
   src/channel_arrays.cpp
   src/placer.cpp
   src/semantic_silkscreen.cpp
