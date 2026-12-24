@@ -45,6 +45,7 @@
 #include "kr/kicad_pcb.hpp"
 #include "kr/length_match.hpp"
 #include "kr/live_view.hpp"
+#include "scene_export.hpp"
 #include "kr/part_data.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/placement_reuse.hpp"
@@ -94,6 +95,7 @@ const char* kUsage = "hyperroute " KR_VERSION R"( - HyperRoute: hyper-accelerate
 
 Usage:
   hyperroute --doctor[=json]
+  hyperroute --live-board FILE.kicad_pcb [--live-port N]
   hyperroute --input board.dsn --output board.ses [options]
   hyperroute --board-facts [--] FILE
   hyperroute --input board.dsn --query-point NET@X,Y,LAYER
@@ -198,7 +200,7 @@ Options:
                          --verify-against-input.
   --no-verify-against-input  Skip the automatic input board check before --pcb-out write-back
                          in --autoroute and --plan.
-  --audit-board          run read-only whole-board stackup impedance, SI, hygiene, fab-drill, and
+)" R"(  --audit-board          run read-only whole-board stackup impedance, SI, hygiene, fab-drill, and
                          decoupling audit on --pcb-in (standalone or post-route) and print verdict
   --audit-json FILE      write deterministic schema_version=1 unified audit JSON (implies --audit-board)
   --position-csv FILE    check a KiCad position CSV against the selected assembly
@@ -311,7 +313,7 @@ Options:
                          meanwhile (default 1 = off; 0 = --threads, at most 8, within 8 GB of
                          copies). The same routes for any N; each copy takes about a one-thread
                          run's memory
-  --portfolio N          opt-in deterministic parallel portfolio (plan item 78, 1..16, default 1 = off):
+)" R"(  --portfolio N          opt-in deterministic parallel portfolio (plan item 78, 1..16, default 1 = off):
                          run N independent deterministic routing strategies concurrently across CPU
                          cores (attempt 0 is always the unmodified baseline) and keep the single
                          best legal result (fewest verifier violations, most routed, fewest vias,
@@ -337,6 +339,8 @@ Options:
                          "nets_in_conflict": N, "seconds": S}
   --live                 start an embedded local browser viewer on 127.0.0.1 (ephemeral port by
                          default, or --live=PORT / --live-port N; routes identically unless Stop is pressed)
+  --live-board FILE      open a KiCad board in the local viewer without routing. Stop or Ctrl+C closes the server.
+  --live-hold            keep --live open after routing. Use --pcb-in and --pcb-out for the finished 3D scene.
   --live-port N          start the live viewer on 127.0.0.1:N (0..65535, default 0 = ephemeral port; implies --live)
   --cancel-file PATH     stop early (keeping what is routed) once PATH exists
   --checkpoint           atomically write the best routed session so far to --output after escape
@@ -410,7 +414,7 @@ Options:
                          once all reachable connections are routed (default off)
   --pass-rollback        plan item 87: roll back negotiation passes that trigger a severe conflict
                          or unrouted explosion while retaining accumulated history (default off)
-  --incremental          existing copper (the DSN's wiring) joins the pads it touches: those
+)" R"(  --incremental          existing copper (the DSN's wiring) joins the pads it touches: those
                          connections count as routed, and new ones may end on that copper; the
                          default when the DSN has wiring. --no-incremental routes every
                          connection again, with existing copper only as an obstacle
@@ -2564,6 +2568,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return detail::report_doctor(detail::check_host(), out, a == "--doctor=json");
         }
     }
+    std::string live_board, finished_board;
+    bool live_hold = false;
+    std::size_t viewer_args = 0;
     std::string input, output, report, cancel_file, inspect_diff_pair_name, inspect_gerber_path, pcb_in, pcb_out, currents_file;
     std::string inspect_channel_spec, channel_conflict;
     std::string match_lengths_file, length_report;
@@ -3340,6 +3347,19 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             progress = true;
             continue;
         }
+        if (a == "--live-board") {
+            if (i + 1 == args.size() || !live_board.empty() || args[i + 1].empty() || args[i + 1].starts_with('-')) {
+                err << "error: --live-board needs one board file.\n";
+                return kExitUsage;
+            }
+            live_board = args[++i];
+            viewer_args += 2;
+            continue;
+        }
+        if (a == "--live-hold") {
+            live_hold = true;
+            continue;
+        }
         if (a == "--live") {
             opt.live = true;
             continue;
@@ -3355,6 +3375,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             continue;
         }
         if (a == "--live-port") {
+            viewer_args += 2;
             if (!need(v, 0, 65535)) return kExitUsage;
             if (std::floor(v) != v) {
                 err << "error: --live-port must be an integer between 0 and 65535\n";
@@ -4104,6 +4125,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         const auto message = "unknown option '" + detail::single_line(a) + "'" + option_hint(a);
         err << "error: " << message << "\n";
         report_unknown_option(args, i, report, message, err);
+        return kExitUsage;
+    }
+    if (!live_board.empty()) {
+        const fs::path path(std::u8string(live_board.begin(), live_board.end()));
+        if (viewer_args != args.size() || lower_extension(path) != ".kicad_pcb") {
+            err << "error: Use --live-board FILE.kicad_pcb with an optional --live-port N only.\n";
+            return kExitUsage;
+        }
+        return detail::view_board(path, opt.live_port, err);
+    }
+    if (live_hold && (!opt.live || input.empty() || output.empty())) {
+        err << "error: --live-hold needs --live and a routing job.\n";
         return kExitUsage;
     }
     if (!query_spec.empty()) {
@@ -6072,6 +6105,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             err << "error: live viewer failed to start on 127.0.0.1:" << opt.live_port << ": " << live_err << "\n";
             return fail("operation.failed", "live viewer", live_err);
         }
+        if (live_hold) live_server.prepare_scene();
         err << "Live viewer: " << live_server.url() << "\n";
         opt.live = false;
         opt.live_view = &live_server;
@@ -6837,6 +6871,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             if (!write_output(pcb_out, pcb_bytes, protected_inputs, "output")) {
                 return fail("output.write", pcb_out, "Cannot write the board.");
             }
+            if (live_hold) finished_board = std::move(pcb_bytes);
         }
     }
 
@@ -7082,6 +7117,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                                                   std::to_string(wave_capture.wave))
             << "\n";
         return kExitError;
+    }
+    if (live_hold) {
+        out.flush();
+        detail::hold_viewer(live_server, finished_board, pcb_in.empty() ? fs::path{} : fs::absolute(pcb_in).parent_path(), err, opt.cancel);
     }
     if (rule_checks.pending()) return tier_failed ? kExitDrcFailed : kExitPartial;
     // When an audit flag was active in post-route mode, return the unified verdict exit code

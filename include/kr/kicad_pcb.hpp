@@ -52,6 +52,9 @@ struct KiCadSExpr {
 // Parse one top-level KiCad S-expression list (e.g. a .kicad_pcb file).
 KiCadSExpr parse_kicad_sexpr(std::string_view text);
 
+// Use the KiCad 10 token rules for the private 3D export only.
+KiCadSExpr parse_kicad_for_export(std::string_view text);
+
 // Parse zero or more top-level KiCad S-expression lists (e.g. a .kicad_dru file).
 std::vector<KiCadSExpr> parse_kicad_sexpr_list(std::string_view text);
 

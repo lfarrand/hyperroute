@@ -10,13 +10,16 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Not done: 172.
 
-- In progress: 20.
+- In progress: 21.
 
-- Open: 152.
+- Open: 151.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**24 December 2026.** Lee confirmed that the shadow flicker in item 378 is gone.
+The viewer now checks model paths after an inline `#`. It also retries temporary folder removal on Windows.
 
 **24 December 2026.** Items 383, 384 and 385 are new, and they are open. Item 383 separates a rule that the audit cannot read from a violation of the board.
 Items 384 and 385 have nine faults that the external benchmark runs of item 133 found in the board readers, the DSN export and the router.
@@ -50,6 +53,12 @@ None of 134 public boards has these shapes. The two memory tester boards and two
 If a tool cannot read a shape, `--plan`, `--place`, `--reuse-layout`, `--match-lengths` and `--add-teardrops` print a warning.
 
 **23 December 2026.** Item 381 is `done 2026-12-23`. The audit now reads a KiCad 7 board that has the word `unlocked` in the position of a text. No route changed.
+
+**23 December 2026.** Item 378 is in progress. The local viewer shows the KiCad assembly and can save a PNG.
+On the PC in use, the RX 9070 XT showed 57.5 frames per second on StickHub and 57.9 on pic_programmer at 1920 × 1080.
+Both pictures reached 96 samples in 1.73 seconds. These results are preliminary.
+Lee approved the look from the pictures. He found a shadow flicker when he turned the board.
+The preview now uses a fixed soft shadow. The exclusive frame rate test and the test on integrated graphics remain open.
 
 **23 December 2026.** Lee set a new bar to open item 207 again (decision 50 in the [plan](docs/PLAN.md)): the mean and the worst run of six tie orders, no new DRC violation, and no more search work than `main`. Items 214 and 215 and part 2 of item 211 stay closed.
 Items 371 to 382 are new: the pad corners in the SWIG-free DSN, the lower bound of the search contract, four defects of the fabrication audit, the reader of the KiCad rules, the net names in the board fact tool, one list of supply names, the outline readers, a photo-like 3D scene in the local browser viewer, open input pins, the input capacitor of a converter, KiCad 7 text, and the order of the findings. No route changed.
@@ -1586,7 +1595,7 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 
 37. **Wave 37.** Phase AW, the local browser viewer.
     <!-- 378 -->
-    - **378** Show the finished board as a photo-like 3D scene in the local browser viewer.
+    - **378** Show the finished board as a photo-like 3D scene in the local browser viewer (in progress).
 
 38. **Wave 38.** Phase AX, faults that a design review finds. No open items.
     <!-- 379 -->

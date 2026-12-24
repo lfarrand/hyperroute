@@ -139,6 +139,16 @@ add_executable(kr_tests
   test_arc_chord_error.cpp
   test_outline_shapes.cpp
 )
+add_executable(kr_scene_cli scene_cli_fixture.cpp)
+add_executable(kr_scene_decoy scene_cli_fixture.cpp)
+target_compile_definitions(kr_scene_decoy PRIVATE KR_SCENE_DECOY)
+if(MINGW)
+  target_link_options(kr_scene_cli PRIVATE -municode)
+endif()
+add_dependencies(kr_tests kr_scene_cli kr_scene_decoy)
+set_property(SOURCE test_live_view.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+  "KR_SCENE_CLI=\"$<TARGET_FILE:kr_scene_cli>\""
+  "KR_SCENE_DECOY=\"$<TARGET_FILE:kr_scene_decoy>\"")
 target_link_libraries(kr_tests PRIVATE kr_core Catch2::Catch2WithMain)
 target_include_directories(kr_tests PRIVATE ${CMAKE_SOURCE_DIR}/src)
 # Forward slashes: a Windows CMAKE_SOURCE_DIR in a C string would treat \t and \b as escapes.
@@ -153,6 +163,8 @@ if(Python3_Interpreter_FOUND)
   add_executable(kr_verify_fixture verify_fixture.cpp)
   target_link_libraries(kr_verify_fixture PRIVATE kr_core)
   target_include_directories(kr_verify_fixture PRIVATE ${CMAKE_SOURCE_DIR}/src)
+  add_test(NAME python_live_scene COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_live_scene.py)
+  set_tests_properties(python_live_scene PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>" TIMEOUT 25)
   add_test(NAME python_route_identity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_route_identity.py)
   add_test(NAME python_tools COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tools.py)
   add_test(NAME python_external_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_external_bench.py)

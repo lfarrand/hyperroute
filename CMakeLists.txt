@@ -134,6 +134,8 @@ add_library(kr_core STATIC
   src/checkpoint.cpp
   src/live_view.cpp
   src/live_view_3d.cpp
+  src/live_scene.cpp
+  src/scene_export.cpp
   src/doctor.cpp
   src/cli.cpp
   src/preflight.cpp
@@ -155,7 +157,7 @@ if(NOT KR_TEST_HASH_SALT STREQUAL "")
   target_compile_definitions(kr_core PUBLIC KR_TEST_HASH_SALT=${KR_TEST_HASH_SALT})
 endif()
 if(WIN32)
-  target_link_libraries(kr_core PRIVATE ws2_32)
+  target_link_libraries(kr_core PRIVATE ws2_32 shell32)
 endif()
 
 # Step MC6(a) (plan item 78): compile x86-64 AVX2 and AVX-512 exact-copper kernels in isolated
