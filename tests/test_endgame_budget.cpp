@@ -105,6 +105,8 @@ struct PhaseProfileTest {
     }
 
     // The time of the added work, with 32 workers: one memory query, one phase close, one attempt.
+    // A close costs more after other work, because the caches hold different data. The first close of
+    // the process costs most. Thus the program measures these two cases also.
     static void cost() {
         Board board;
         RouterOptions options;
@@ -114,6 +116,19 @@ struct PhaseProfileTest {
             cx.nodes.init(2, 256, 256);
             cx.repair_ov = std::make_unique<GridRouter::RepairOverlay>();
         }
+        const auto close_after = [&](std::size_t bytes) {
+            // A phase writes new memory. The volatile writes keep this work in the program.
+            const auto work = std::make_unique_for_overwrite<char[]>(bytes);
+            volatile char* data = work.get();
+            for (std::size_t i = 0; i < bytes; i += 64) data[i] = static_cast<char>(i >> 6);
+            const auto t0 = std::chrono::steady_clock::now();
+            router.close_phase_profile();
+            return std::chrono::duration<double, std::nano>(std::chrono::steady_clock::now() - t0).count();
+        };
+        const double first_close = close_after(1);
+        std::vector<double> after_work;
+        for (int i = 0; i < 15; ++i) after_work.push_back(close_after(std::size_t{32} << 20));
+        std::nth_element(after_work.begin(), after_work.begin() + 7, after_work.end());
         auto median_ns = [](int runs, int per_run, auto&& work) {
             std::vector<double> ns;
             for (int i = 0; i < runs; ++i) {
@@ -134,7 +149,9 @@ struct PhaseProfileTest {
         cx.count_attempts = true;
         const double attempt = median_ns(101, 10000, [&](int k) { cx.note_attempt(k % 5000, k % 7); });
         CHECK(sum > 0);
-        std::printf("{\"query_ns\": %.1f, \"close_ns\": %.1f, \"attempt_ns\": %.1f}\n", query, close, attempt);
+        std::printf("{\"query_ns\": %.1f, \"close_ns\": %.1f, \"close_after_work_ns\": %.1f, \"first_close_ns\": %.1f, "
+                    "\"attempt_ns\": %.1f}\n",
+                    query, close, after_work[7], first_close, attempt);
     }
 };
 

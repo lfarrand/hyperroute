@@ -11773,8 +11773,11 @@ The [sweep](../bench/sweeps/2026-12-23_item148-memory-retries/README.md) has the
 
 **Decision, 23 December 2026.** The project owner decided that the overhead limit of 0.1% applies to the total of the 29 boards. The report still lists each board.
 
-**What remains.** Run the overhead test in an exclusive slot. The command is in the sweep. The first estimate is 0.0018% of the
-router time of the 29 boards. Eight boards with run times below 0.31 s have an estimate above 0.1%, up to 1.8%.
+**24 December 2026. The first overhead test failed.** The 0.1% limit passed (0.0027% of the router time of the 29 boards), but `qfn_underpad_coupling`
+lost 0.524 ms of 8 ms, and the calculation gave 0.168 ms. The cause is the memory query: it costs more at the first call and after real work than in a loop.
+The router did not change. The model in `overhead.py` now contains these costs, and the limits did not change. The sweep has the numbers and the changes.
+
+**What remains.** Run the overhead test again in an exclusive slot. The command is in the sweep. The new estimate for the total is approximately 0.02%.
 
 **PR review (2026-12-17).** Keep #63’s `pool_tasks`, `pool_stolen`, `worker_busy_seconds` and `conflict_nets` when `tools/bench_history.py` condenses each phase from `src/cli.cpp`. Test zero and absent fields separately. Exclude scheduling and timing fields from route identity. Measure the corridor profile separately in 180.
 

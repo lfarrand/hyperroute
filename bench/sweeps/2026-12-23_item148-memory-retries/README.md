@@ -149,6 +149,7 @@ An A/B run cannot show a difference of 0.1%, because the times of one board chan
 Thus [overhead.py](overhead.py) does two separate checks.
 
 **1. The 0.1% limit.** The script measures the time of the added work and multiplies it by the counts of each board.
+It uses the highest cost for each phase close: the first close of a process, or a close after a phase that did much work.
 **Decision of the project owner, 23 December 2026: the limit of 0.1% applies to the total of the 29 boards.**
 The report still lists the result of each board. A board above 0.1% is information and not a failure.
 The calculated time does not contain the attempts of speculative work that the router did not accept, and the merge of the worker counts. These costs are small.
@@ -162,15 +163,71 @@ It alternates the router of `main` and the router of the branch. All sessions, c
 | Above 10 s | 1 to 7 pairs, and the same search code in the two programs | The median of new / base is above 1.25 |
 
 One to seven pairs do not give a 99% interval. Their limit of 25% finds only a large loss, for example 50%.
+**On the boards above 10 s, which have 97.1% of the router time, a loss below 25% outside the 13 search functions stays hidden.**
 Thus the script also compares the machine code of 13 search functions, which expand the nodes, without the addresses.
 Only one difference is permitted: all changed field offsets move by the same number of bytes, because a structure has a new field.
 If the code is different, a board with fewer than eight pairs is "not checked".
 
 A board is also "not checked" without a base run, or if its interval extends above 25% of the base time.
+A run with fewer than 29 boards cannot pass.
 The summary gives the number of these boards and their part of the router time, and the return code is then 4 and not 0.
 `tests/python/test_item148_overhead.py` checks that a loss of 50% does not pass for a short board, a board with few pairs and a board without a base run.
 
-First estimate, with the PC in use:
+### The test of 24 December 2026 failed
+
+The first exclusive test ran at 03:05 UTC on 24 December 2026, on a free PC, with `main` at `dcdaee33` and the branch at `f3524e99`.
+It used 40 minutes and gave **return code 1**.
+
+- The 0.1% limit passed: 9.541 ms added in 355.991 s for the 29 boards (0.0027%). All sessions and counts agreed, no other program used the CPU, and all boards were checked.
+- The A/B comparison failed on `qfn_underpad_coupling`. The lower end of its interval was 0.417 ms, and the limit was 0.409 ms.
+- All five smallest boards had a loss above the calculated time:
+
+| Board (200 pairs) | Router time | Median loss | 99% interval | Calculated then |
+|---|---:|---:|---:|---:|
+| `qfn_underpad_coupling` | 8 ms | 0.524 ms | 0.417 to 0.605 ms | 0.168 ms |
+| `qfn_diffpair_escape` | 8 ms | 0.358 ms | 0.237 to 0.450 ms | 0.180 ms |
+| `qfn_interior_pads` | 9 ms | 0.329 ms | 0.169 to 0.500 ms | 0.180 ms |
+| `cap_chain` | 12 ms | 0.343 ms | 0.129 to 0.488 ms | 0.180 ms |
+| `ecc83-pp` | 16 ms | 0.385 ms | 0.258 to 0.537 ms | 0.192 ms |
+
+**The cause is the memory query, which reads `/proc/self/status` at the end of each phase.** Four routers ran `qfn_underpad_coupling`
+500 times each in a random order (PC in use):
+
+| Router | Median difference from `main` | 99% interval |
+|---|---:|---:|
+| `main`, a second copy | 0.037 ms | -0.041 to 0.142 ms |
+| Branch | 0.521 ms | 0.417 to 0.635 ms |
+| Branch without the memory query | 0.008 ms | -0.080 to 0.094 ms |
+| Branch without the complete added work of a phase close | -0.016 ms | -0.077 to 0.075 ms |
+
+The query is not always as fast as in the first calculation. That calculation used the median of 2,001 calls in a loop, with warm caches (11 µs on the free PC).
+Clocks inside the router gave these times on 12 boards (PC in use):
+
+| Phase close | Time of one close |
+|---|---:|
+| First close of the process | 67 to 95 µs |
+| After a phase of 10 ms or more | 52 to 78 µs |
+| After a phase of 1 to 10 ms | 46 to 69 µs |
+| After a phase of 20 µs to 1 ms | 24 to 63 µs |
+| After a phase below 20 µs | 17 to 29 µs |
+
+**The router did not change.** The cost is usual for this query and necessary for one peak in each phase. A file that stays open saves approximately 5 µs
+of each query, and not the expensive part. `getrusage` needs less than 2 µs, but its peak stays across `exec`.
+
+**This changed after the result, in `overhead.py` only:**
+
+1. The script now measures three costs of a close: the first close, a close after 32 MiB of new memory, and a close in a loop. It uses the median of 11 processes.
+2. The A/B comparison uses a low estimate: the first close, one expensive close for each later phase of 1 ms or more, and the loop value for all others.
+   This estimate was 12% below to 11% above the time inside the router on the 12 boards.
+3. The 0.1% limit uses a high estimate: the highest cost for each close.
+4. The 1% limit, the factor of two and the 25% limit did not change.
+
+With the new costs (PC in use), the data of the failed test would pass: the limit for `qfn_underpad_coupling` is 0.83 ms, and the total is 73 ms in 356 s (0.021%).
+**This is a calculation after the result, and not a pass.** A new exclusive test must decide.
+
+### First estimate
+
+This estimate is from 23 December 2026, before the failed test, with the PC in use. It uses only the loop value, so it is too low:
 
 | Work | Time of one call | Calls on the 29 boards |
 |---|---:|---:|
@@ -182,6 +239,8 @@ The added time is 14 ms in 761 s of router time (0.0018%). But a phase close has
 have run times below 0.31 s. The estimate for them is above 0.1%: `ecc83-pp`, `cap_chain`, `esp_prog`, `qfn_csi_underpad_diff`,
 `qfn_diffpair_escape`, `qfn_interior_pads`, `qfn_underpad_coupling` and `sonde_u`. The largest value is 1.8%
 (0.25 ms of 14 ms) on `qfn_diffpair_escape`.
+
+### The command
 
 Run this command on a free PC. `BASE` is a build of `main`, `NEW` is a build of the branch and `DSN` is an output folder of `tools/bench.py`:
 
@@ -196,10 +255,13 @@ python3 bench/sweeps/2026-12-23_item148-memory-retries/overhead.py --base BASE/h
 | 1 | fail: the 0.1% limit, a loss, or different sessions or counts |
 | 2 | error |
 | 3 | not valid: other programs used the CPU |
-| 4 | the evidence is not sufficient: a board is not checked |
+| 4 | the evidence is not sufficient: a board is not checked, or one of the 29 boards is missing |
 
 Each board first gets one pair. Then the script adds pairs to the boards above 10 s while the calculated end stays below 40 minutes
-(`--max-minutes`). With the run times above, which are from a PC in use, the first pairs need approximately 32 minutes. A free PC is faster.
+(`--max-minutes`). The complete test used 40 minutes on the free PC.
+
+`--earlier DIR` takes the boards above 10 s from an earlier run. This is permitted only if the SHA-256 values of the two router programs are the same.
+All boards below 10 s run again. The summary gives the names of the boards from the earlier run.
 
 ## Method
 
