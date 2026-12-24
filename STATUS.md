@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 382.
 
-- Done: 209.
+- Done: 212.
 
-- Not done: 173.
+- Not done: 170.
 
-- In progress: 21.
+- In progress: 20.
 
-- Open: 153.
+- Open: 150.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**23 December 2026.** Item 133 is `done 2026-12-23`. Three external suites have a [complete run](bench/sweeps/2026-12-23_item133-external-suites/README.md) at pinned commits.
+HyperRoute passes 3 of 8 Koppar boards, 14 of 235 `pcb-corpus` boards and 105 of 119 PCBWorld D3 boards under the rule of each suite. Under our rule the counts are 3, 23 and 109.
+Most open connections on `pcb-corpus` are on pour nets (item 237). The runs also show faults of the DSN export that have no item. No route changed.
 
 **23 December 2026.** Item 354 is in progress. A job with `--pcb-in` now examines only the obstacles near a query, and it resolves the rules only for an obstacle that the query can touch.
 On `tigard`, the rule lookups go from 1,608,798,503 to 10,096, and the session does not change. The run under the PC timing protocol is open.
@@ -1173,7 +1177,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
 7. **Wave 7.** Phase U, the research round of 2026-12-16.
     <!-- 131 -->
     <!-- 133 -->
-    - **133** External benchmark adapters (Koppar `autorouter-bench`, `pcb-corpus`, PCBWorld-Bench) (in progress).
     <!-- 135 -->
     - **135** Verified incumbent-plus-variant portfolio and conservative selector (in progress).
     <!-- 137 -->

@@ -16,6 +16,106 @@ brought back into KiCad and judged by KiCad:
 The latest results are in [BENCHMARKS.md](BENCHMARKS.md#comparison-with-other-autorouters)
 and, per version, in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
 
+## External suites (item 133)
+
+These suites are separate from the 29 regression boards. Each row uses one attempt per board.
+A dash means no complete measurement. Each suite is at a pinned commit, with KiCad 10.0.9 as the judge.
+
+| Suite and test set | Boards | Router cap | Suite pass | Fully connected with no new violation by identity |
+|---|---:|---:|---:|---:|
+| [Koppar](https://github.com/Koppar-AI/autorouter-bench/tree/ac4b16dadfe6750e19af892acbb10242c1d2c8e9) placement | 8 | 1,200 s | 3/8 | 3/8 |
+| Koppar zap25 placement | 25 | 1,200 s | - | - |
+| [pcb-corpus](https://github.com/punkfab/pcb-corpus/tree/1e999b4eefd5fdfcc90dc376d2882390245a8e0d) full manifest | 235 | 600 s | 14/235 | 23/235 |
+| [PCBWorld](https://github.com/LGAI-Research/PCBWorld/tree/b3d62f5c37e7528670d112e03d9a90029f23f4f3) D3 test | 119 | 1,200 s (local) | 105/119 | 109/119 |
+| D3 easy / medium / hard | 99 / 10 / 10 | 1,200 s (local) | 90 / 8 / 7 | 94 / 8 / 7 |
+
+**23 December 2026.** The [record](../bench/sweeps/2026-12-23_item133-external-suites/README.md) has each board, each cause, the replay commands and the licences.
+The router was built from commit `fcb12b54`. The PC was in use, so there is no speed claim.
+
+- Failed, refused and rejected boards stay in the totals. D3 has four without a score: three held-out boards and one that the suite's script rejects.
+- On `pcb-corpus`, 7,660 of 37,694 connections on the board are open. 6,437 connections are on nets that the harness gives to a copper pour.
+  After the refill, these pours have separate parts. [Item 237](PLAN.md#237-bridge-power-pour-islands-and-connect-the-pour-nets) owns them.
+- On six `pcb-corpus` boards, HyperRoute did not find the main outline, so it routed nothing. They count as failures.
+- One corpus board stopped at the limit. It needs a repeat on a free PC.
+- D3 has no new error. Our rule does not count a pad outside the board outline. The suites do, and this makes the difference of four D3 boards.
+
+The [first Koppar run](../bench/sweeps/2026-12-21_item133-external-bench/README.md) of 21 December gave 1/8 on an older commit.
+
+- Koppar removes pours. It counts the increase in each error type from the human board.
+  A pass needs all connections and no increase in any type. The MIT licence covers the code only.
+  Each manifest gives the source and licence for each board.
+- pcb-corpus keeps pours. Use the timeout from its baseline script. The 30 s TraceMaker example
+  has a separate router budget. Each board keeps its source licence. See its SOURCE.json and licence file.
+- PCBWorld has 679 source boards. The split file lists 678 eligible boards and 119 test boards.
+  Use the test lists as written. The public protocol does not set a common router time limit.
+  The benchmark code uses BSD-3-Clause. The separate GPLv3 engine stays out of process.
+  Check each PCBench design's terms before use. No permission to redistribute boards is implied.
+- For pcb-corpus and PCBWorld, a clean pass needs all connections and zero error-level violations.
+  For HyperRoute, compare error identities with the stripped board. Count repeated identities separately.
+  A new error can replace an old error of the same type. The identity check detects that change.
+
+### Run a set
+
+Use a new scratch directory outside the repository for each set. Check the source terms first.
+The adapter downloads source archives by commit. For Koppar and D3, it runs the pinned
+preparation scripts in that directory. Koppar checks its board downloads against its checksums.
+D3 uses [PCBench](https://github.com/PCBench/PCBench/tree/dec3be75cbdef74787625f9043c7391cd473bb64)
+and the two KiCad 10 patches from Koppar. The adapter selects all three D3 test lists.
+It puts the refill helper in the scratch tree. It does not load the GPL engine or a model.
+
+Use KiCad 10.0.9 on PATH. In PowerShell, set `$router` to the executable and `$py` to the KiCad Python interpreter.
+Set `$scratch` to a directory outside the repository. Use a new subdirectory for each replay.
+Run one command at a time in the assigned router slot.
+
+```powershell
+& $py -I tools/external_bench.py koppar --scratch "$scratch/k8" --router $router --kicad-python $py
+& $py -I tools/external_bench.py zap25 --scratch "$scratch/k25" --router $router --kicad-python $py
+& $py -I tools/external_bench.py pcb-corpus --scratch "$scratch/corpus" --router $router
+& $py -I tools/external_bench.py pcbworld --scratch "$scratch/d3" --router $router --kicad-python $py --cap 1200
+```
+
+The router gets 16 threads for each board. Change this with `--threads`. `--jobs` routes more than one board at a time.
+Use `--prepare-only` to download and prepare the boards without a route. `--part-minutes N` starts no new board after `N` minutes.
+Then continue with the same command and `--resume`. The adapter refuses to continue with a different router, adapter or limit.
+It refuses the held-out boards of [item 134](BENCHMARKS.md) and keeps them in the total.
+
+The D3 example uses a local 1,200 s limit. Each limit covers the router process only.
+The pcb-corpus reference script limits its entire tool command. Do not compare times.
+The adapter uses the SWIG-free harness for DSN export and session import.
+It applies the project rules and leaves pour nets to the pours when it keeps them.
+Koppar and D3 use KiCad Python in separate processes for preparation and scoring.
+
+| Set | Connection score | DRC score |
+|---|---|---|
+| Koppar and zap25 | Percentage of the stripped ratsnest removed, all pads | Sum of positive error count changes by type after refill |
+| pcb-corpus | Fraction closed, with a lower bound of zero. Count the supplied unfilled input and the refilled output | Total errors. Use `clean_reference` to select the 77 clean designs |
+| PCBWorld D3 | On each net count connected groups that contain pads. Divide the total decrease by the initial number of groups minus the number of nets | Total errors for clean pass. Exclude the warnings used in the training reward |
+| HyperRoute | Connections between on-board pads only | New error identities, by type and item UUID or description |
+
+D3 uses one deterministic attempt. KiCad 10.0.9 differs from PCBWorld's KiCad 9.0.8.
+Treat the result as a local check of the clean-pass rule. It cannot reproduce the paper's
+checker or its potential reward. KiCad truncates DRC lists at 199 errors per type and 499
+unconnected items. The adapter records truncated DRC reports in `drc_truncated`. A truncated
+violation check or a timed-out run cannot record a pass. A board without a connection
+inside its outline cannot record a pass under the HyperRoute rule.
+
+The adapter validates board names across all four sets and rejects case collisions or
+duplicate PCBWorld design names before preparation. It hashes staged inputs and stripped
+boards to detect exact duplicates within a suite. Exact duplicates stay in `rows`, but
+`totals` excludes them from `unique_boards`, `suite_pass` and `identity_pass`. The adapter
+also compares each board against the 29 development boards (eight KiCad demos and 21 KRT
+boards) by file hash, source repository and board name. `totals` reports both unique passes
+and disjoint passes that exclude development-board overlap.
+
+The adapter writes `row.json` after each board and `partial.json` at the end of a part.
+It writes `results.json` only when the row count equals the expected suite count, and refuses
+to overwrite an existing `results.json`. Keep failures in the denominator. An exit code
+of 1 indicates unscored boards or a truncated run. Check the errors and keep the numbered
+scratch folders for diagnosis. A partial file does not qualify as a run.
+Copy only the final JSON and a run note into a new directory under `bench/sweeps/`.
+Record the HyperRoute commit, replay command, limits, checker versions and item 127 causes.
+Keep the boards, licences and working files together outside the repository.
+
 ## The alternatives
 
 | router | licence | how it runs | input / output | benchmarked |

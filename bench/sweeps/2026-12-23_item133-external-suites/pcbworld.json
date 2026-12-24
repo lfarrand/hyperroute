@@ -1,0 +1,6265 @@
+{
+ "suite": "pcbworld",
+ "expected": 119,
+ "cap_seconds": 1200,
+ "cap_source": "local",
+ "sources": {
+  "LGAI-Research/PCBWorld": "b3d62f5c37e7528670d112e03d9a90029f23f4f3",
+  "PCBench/PCBench": "dec3be75cbdef74787625f9043c7391cd473bb64",
+  "Koppar-AI/autorouter-bench": "ac4b16dadfe6750e19af892acbb10242c1d2c8e9"
+ },
+ "checkers": {
+  "kicad-cli": "10.0.9",
+  "pcbnew": "10.0.9-10.0.9~ubuntu24.04.1"
+ },
+ "rules": "suite project and custom rules",
+ "attempts_per_board": 1,
+ "router_sha256": "7eccdb5cf4b1b81977767bd4ba823268aa78319d93c54ae505d88da129a6f67c",
+ "adapter_sha256": "1240f18e7f0b4f61add9114a9683f791edba012b7b5ccfe554e24c5fb5609f1c",
+ "replay_argv": [
+  "KICAD_PYTHON",
+  "tools/external_bench.py",
+  "pcbworld",
+  "--scratch",
+  "SCRATCH",
+  "--router",
+  "HYPERROUTE",
+  "--kicad-python",
+  "KICAD_PYTHON",
+  "--cap",
+  "1200",
+  "--jobs",
+  "3",
+  "--threads",
+  "4"
+ ],
+ "status": "complete",
+ "rows": [
+  {
+   "id": "0001_rufs__autosave-simple_kicad_schema_and_pcb_v1",
+   "split": "easy",
+   "source": "PCBench/PCBs/rufs__autosave-simple_kicad_schema_and_pcb_v1",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "0",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "b23c8cf400b8ccbf0d36a0c7290b71e8524bb03b1b3084f9df12f65f76a96349",
+    "board.kicad_pro": "ef82b6cf24349c8a11d573b13b52f64e62cbfd3e9c6d26eb487a07549c7c1b1c"
+   },
+   "board_sha256": "b23c8cf400b8ccbf0d36a0c7290b71e8524bb03b1b3084f9df12f65f76a96349",
+   "rules_sha256": "096abeb76e468aee19bce56946df52a6b9fe28f69e2a56bc60d24270956c126b",
+   "content_sha256": "05f661aacad2c8192485a7f1819b60bce97e11bfc07db0aa29c7a852619f0bed",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "ba63ac12a6a3e03dbc74c8a60b2ca2ba37d58b30d5709b0f098079c377e15141",
+   "stripped_sha256": "4c9bddeb5a9e30607f111b172078b10edfbbc0286e57776d1a0e2ef40ed3ff65",
+   "suite_score": {
+    "required": 3,
+    "made": 3,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 3,
+    "routed": 3,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    52.3,
+    58.6
+   ]
+  },
+  {
+   "id": "0002_rufs_simple_kicad_schema_and_pcb_v1",
+   "split": "easy",
+   "source": "PCBench/PCBs/rufs_simple_kicad_schema_and_pcb_v1",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "1",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "5a0cec0f18b0d0c56b14ff324584851f2670654d82e4d0e72065f6ba8cf74eb3",
+    "board.kicad_pro": "ef82b6cf24349c8a11d573b13b52f64e62cbfd3e9c6d26eb487a07549c7c1b1c"
+   },
+   "board_sha256": "5a0cec0f18b0d0c56b14ff324584851f2670654d82e4d0e72065f6ba8cf74eb3",
+   "rules_sha256": "096abeb76e468aee19bce56946df52a6b9fe28f69e2a56bc60d24270956c126b",
+   "content_sha256": "a2c56efb9982fa16258e492b24b92ff57a4afb88de2b78f8f09d6d901fa641da",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "ba63ac12a6a3e03dbc74c8a60b2ca2ba37d58b30d5709b0f098079c377e15141",
+   "stripped_sha256": "231f3fd5b7ebc8ad86d314097d7c3a35dd347749a1846ce5729ea84afc88be9a",
+   "suite_score": {
+    "required": 3,
+    "made": 3,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 3,
+    "routed": 3,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    52.3,
+    58.6
+   ]
+  },
+  {
+   "id": "0003_kitspace_grove_adaptor",
+   "split": "easy",
+   "source": "PCBench/PCBs/kitspace_grove_adaptor",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "2",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "6f339665b129be77fa9473bdad71057613a3788d99dcad397df363caf81b05d2",
+    "board.kicad_pro": "3086004b9ddcd97e8b244ccfa0c9ec197a0a18cc43e09f6884693dace8a3b1d8"
+   },
+   "board_sha256": "6f339665b129be77fa9473bdad71057613a3788d99dcad397df363caf81b05d2",
+   "rules_sha256": "fe8070d638a5d1513f8a806d148ee89e966eef86924061c068523419d27f1f56",
+   "content_sha256": "b67b3ef0d3ab4f51bd161221b5ea89bfbbb12d18ea073809a8ce2c97d0e03398",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "53f1c10fbb361a91cfb8433bcbb33edfdb434e6a1f442695d2124dd3a81e8b32",
+   "stripped_sha256": "1a37efd5a4401a5537efc6670602c0e6956588cdfe56e24cc331250e3706014a",
+   "suite_score": {
+    "required": 4,
+    "made": 4,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 4,
+    "routed": 4,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    52.3,
+    58.6
+   ]
+  },
+  {
+   "id": "0004_S1G-Mod_JST_Adapter",
+   "split": "easy",
+   "source": "PCBench/PCBs/S1G-Mod_JST_Adapter",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "3",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "d34615a7293898d5116096e1ee16028504e7ac5c250a071ea0391c6fa74c17a9",
+    "board.kicad_pro": "aa7f44e22ba000d86fd56f9d5e470d0b662c7201c46683c1f220506a1fcdf016"
+   },
+   "board_sha256": "d34615a7293898d5116096e1ee16028504e7ac5c250a071ea0391c6fa74c17a9",
+   "rules_sha256": "dc3a550fba6686717ba81100215e410d25be05d6208b44b546f790cbf4169452",
+   "content_sha256": "b0b99521097848430250a0dc30c52e39462306091fb140cfbfa1e7e60a53f8bd",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "563b8c6b3ef096a22ddc48ca0aa76b73c2b9af817540379cc412e232b9c673c0",
+   "stripped_sha256": "9a55bff17bc4d54ee88835aa111d9f8fb395897703223130311378f2494b0d44",
+   "suite_score": {
+    "required": 4,
+    "made": 4,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 4,
+    "routed": 4,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    58.6,
+    58.6
+   ]
+  },
+  {
+   "id": "0005_AVR-Playground_hello_world",
+   "split": "easy",
+   "source": "PCBench/PCBs/AVR-Playground_hello_world",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "4",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "27ebb0bb5570173ab425aa2deda1de49bf357cf99ad6a567f5ae3e2d20f33ec5",
+    "board.kicad_pro": "c672378cc917c3b7aa1640baac16b0a5b2852bf857de6e6a2ace046139676753"
+   },
+   "board_sha256": "27ebb0bb5570173ab425aa2deda1de49bf357cf99ad6a567f5ae3e2d20f33ec5",
+   "rules_sha256": "49b88546fe33c1f0ca25a63fcae9b9bb1d9e1fe656254c9ddbef8256a55d6429",
+   "content_sha256": "1b67f932d4494c44441c174afd3c56b3c9dbd9b7aa733557cdb2aecce0321518",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "762024b61c3f49e94e0ef9dbf263dc13944511a77268609482c9410608e43203",
+   "stripped_sha256": "6bed2979f973bd0bdef18273751da7b2e4ad7035ebe6836a37436534714ba60d",
+   "suite_score": {
+    "required": 5,
+    "made": 5,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 5,
+    "routed": 5,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    58.6,
+    59.7
+   ]
+  },
+  {
+   "id": "0006_raspberry_pi_pullup_button_pullup_shutdown_button",
+   "split": "easy",
+   "source": "PCBench/PCBs/raspberry_pi_pullup_button_pullup_shutdown_button",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "5",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "50fdeae5fa967ad4750f41fe36657bf3ca9f9904085133a3f9cda17f76171b96",
+    "board.kicad_pro": "938f955d7fd5e5389f53ad0600f2984b8b2ef4ce66675299eece4c4d1f95b9f2"
+   },
+   "board_sha256": "50fdeae5fa967ad4750f41fe36657bf3ca9f9904085133a3f9cda17f76171b96",
+   "rules_sha256": "817541a568e4acf7b98be245c07fd633c43eb9f5cfa1e8262c261df38ddae7a3",
+   "content_sha256": "9614d383b2a9fe6ba45452b2ed3e09bbade8a4df5e87c3bb04f558332fb3e8f0",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "389638473238e609c411e8df09115328d53936827787676d2643861a2f0d8d9d",
+   "stripped_sha256": "1d98e62f58082ea123c19ead5056516d3ce50a65410885fee33fbb024b064e6c",
+   "suite_score": {
+    "required": 5,
+    "made": 5,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 5,
+    "routed": 5,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    58.6,
+    58.6
+   ]
+  },
+  {
+   "id": "0007_raspberry_pi_pullup_button_pullup_shutdown_button(revB)",
+   "split": "easy",
+   "source": "PCBench/PCBs/raspberry_pi_pullup_button_pullup_shutdown_button(revB)",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "6",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "25f96b733bd4f565891faac44ed99f883ed84e3edc2631695493871bff8b2374",
+    "board.kicad_pro": "938f955d7fd5e5389f53ad0600f2984b8b2ef4ce66675299eece4c4d1f95b9f2"
+   },
+   "board_sha256": "25f96b733bd4f565891faac44ed99f883ed84e3edc2631695493871bff8b2374",
+   "rules_sha256": "817541a568e4acf7b98be245c07fd633c43eb9f5cfa1e8262c261df38ddae7a3",
+   "content_sha256": "9c9141ba50cdb1e823601c6e34b83f99366087ff1fd1994747ec98955ac36191",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "3e6673cbcde1902ed35c47806c7e4eba2b7877e489e87c41c069e3f81a3981c6",
+   "stripped_sha256": "32c4156dd8ae30c5e5d3da418099acec55b1c8bf2fb6842dc653caf94f65f3ce",
+   "suite_score": {
+    "required": 5,
+    "made": 5,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 5,
+    "routed": 5,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    59.7,
+    60.9
+   ]
+  },
+  {
+   "id": "0008_CapPCB_CapPcb",
+   "split": "easy",
+   "source": "PCBench/PCBs/CapPCB_CapPcb",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "7",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "985c68f39517d5f53541a565da28eb9769bee0c9b84118086fecf8614458d6d1",
+    "board.kicad_pro": "662c849fcaaf236ca894225c69b82d44b1b50e4f4c8d8947a75d60287bafe44e"
+   },
+   "board_sha256": "985c68f39517d5f53541a565da28eb9769bee0c9b84118086fecf8614458d6d1",
+   "rules_sha256": "4cffffeff87cd4d8ec756229caa97f5904019223e33fa1df678d1a8c49bdcefc",
+   "content_sha256": "73b0e6ffeee90ed1f63ce8bc56687b1b5091a8360e76da035d961f96c0cf336f",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "86b10ec1d53b4c82e71aa2964dbff33650248724ebee9c86de031d12db7806d2",
+   "stripped_sha256": "67bb1e9de44df7ffa9ad2698a1eb67a67d0cad303bac21c645174106275afd16",
+   "suite_score": {
+    "required": 8,
+    "made": 8,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 8,
+    "routed": 8,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    58.6,
+    60.9
+   ]
+  },
+  {
+   "id": "0009_SmartLaserCO2-PCB_WaterCool",
+   "split": "easy",
+   "source": "PCBench/PCBs/SmartLaserCO2-PCB_WaterCool",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "8",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "b8c6a35df370c330a7b730994f659acc570d94ba03b9c966356e5bbf3d042884",
+    "board.kicad_pro": "738e70f91267952a5a8597302d715b479ef4085eb47bb9661f54219405443e30"
+   },
+   "board_sha256": "b8c6a35df370c330a7b730994f659acc570d94ba03b9c966356e5bbf3d042884",
+   "rules_sha256": "e5c3c0fafa017db3dbd7695e331bdf383f15ec92932a5029908037522ff77c9b",
+   "content_sha256": "63dfc49d7f099711affc6e6f0833212e3d18494b680f0bec6d01b3a72fdfe322",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "8e75a8eba463b3acc12b70c3bebf51eac5f87f75bd26a7e5e20ecf3c14a28deb",
+   "stripped_sha256": "24cf46ecb33b081120a875eca223aaaae1e8fd63bd22f7878a48e436624f9c02",
+   "suite_score": {
+    "required": 8,
+    "made": 8,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 8,
+    "routed": 8,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    58.6,
+    60.9
+   ]
+  },
+  {
+   "id": "0010_SmartLaserCO2-PCB_OptAdjust",
+   "split": "easy",
+   "source": "PCBench/PCBs/SmartLaserCO2-PCB_OptAdjust",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "9",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "83f45aa04d4b8d831ad6b0546d306457180afd392e3c44ca68f25271c747e310",
+    "board.kicad_pro": "2f4eda3ee4da62151d0c779eb76a29a2921e8f57bd82d406f4c4fecb20764b1a"
+   },
+   "board_sha256": "83f45aa04d4b8d831ad6b0546d306457180afd392e3c44ca68f25271c747e310",
+   "rules_sha256": "28e1d3727f1696238599128cd3dc320ba74b9cfcf46034ce75630d6016bd9729",
+   "content_sha256": "2d7b8573e2852134cbfa359c4610fdfce486bbf4322ce685c82c4d826bf56ce3",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "80368fc20100a57e3400a5f1ff6148cc57bf0c218565c8836c0a1344f95c27d4",
+   "stripped_sha256": "a0da20f29fe49c6be65574bc9879c251b45242ecb1204bd5a5257902d8c715db",
+   "suite_score": {
+    "required": 6,
+    "made": 6,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 6,
+    "routed": 6,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    60.9,
+    57.8
+   ]
+  },
+  {
+   "id": "0011_PixyWirelessShield_Shield PIXY",
+   "split": "easy",
+   "source": "PCBench/PCBs/PixyWirelessShield_Shield PIXY",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "10",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "c6affe9a4b99b54a269ada21e8665b61caa778ea09dd053064c140a481fa9eab",
+    "board.kicad_pro": "57b596593ff85d29de27fc6aefc2d28edf32fcc79d0a48341a34532b8b80dcec"
+   },
+   "board_sha256": "c6affe9a4b99b54a269ada21e8665b61caa778ea09dd053064c140a481fa9eab",
+   "rules_sha256": "19a3f7ee241488c912fd78eab6bee3ad00ff1416b5cfda0dfd819e6a4d4c6b85",
+   "content_sha256": "8af74585c3bf963447cf64744de9bfba104a6e4dd2f50009653fab1a6ef8a95d",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "e8090ec71ecd17566c44d9244306f21f31c1c933b169046f789af5903df48003",
+   "stripped_sha256": "6fab5f2d6f2c2790d34866caae261868b7d218a8ef665d413f3a0fa8905fe268",
+   "suite_score": {
+    "required": 5,
+    "made": 5,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 5,
+    "routed": 5,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    60.9,
+    56.7
+   ]
+  },
+  {
+   "id": "0012_kitspace_ir_sensor",
+   "split": "easy",
+   "source": "PCBench/PCBs/kitspace_ir_sensor",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "11",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "0f33aae92f8ef2e52dce507e625ffa2daf2bb6e5940c93a72a809a42d08c7e65",
+    "board.kicad_pro": "bf3ac4b32783bd5e0d876ce9b1c2aa784a2dc915a399866307c3343504650818"
+   },
+   "board_sha256": "0f33aae92f8ef2e52dce507e625ffa2daf2bb6e5940c93a72a809a42d08c7e65",
+   "rules_sha256": "47be49c3470f27443dd3a06064c2fae677b117e913c29d786a756d74d9347f64",
+   "content_sha256": "5769bdf1ca51041bc44c0d083e977281b4f6e5b04d2b78cfef9ee424c220014c",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "482237aa50afa0c98a77b52f100818d6fd17f21ade28089722a4bdc6c98bc7e3",
+   "stripped_sha256": "12ace1b1975e8f893696320722fb15b7edbc8e67fb30ffaae0ba83340388436e",
+   "suite_score": {
+    "required": 7,
+    "made": 7,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 7,
+    "routed": 7,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    60.9,
+    56.7
+   ]
+  },
+  {
+   "id": "0013_crossover-schiit-stack_xover4schiit",
+   "split": "easy",
+   "source": "PCBench/PCBs/crossover-schiit-stack_xover4schiit",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "12",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "a9a5c6aab6873b104d69acf5542991619d18507a10301c8037609bf6eca34887",
+    "board.kicad_pro": "ab82fd69aaf9ffa7b9cad4950d3cd004b498e759ed2e2f2b2a4c10312fd1fda4"
+   },
+   "board_sha256": "a9a5c6aab6873b104d69acf5542991619d18507a10301c8037609bf6eca34887",
+   "rules_sha256": "37b379c5348fdf2450a8f36690a2494c769ae36b21e9c82f7722730725b308b1",
+   "content_sha256": "7b2d7a4bca29fcb17935f877b7452d0d27d8ad93511551da6da8cd24a6b1255e",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "1f5124c19df5b513146ba94a5326ab0c95dadb816d06a6e8ecef210325881a72",
+   "stripped_sha256": "b3bb037d194150266940c3fd2453f51f4d613ca1b957abf8ebf88e27e7315bf3",
+   "suite_score": {
+    "required": 9,
+    "made": 9,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 9,
+    "routed": 9,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    57.8,
+    57.3
+   ]
+  },
+  {
+   "id": "0014_hardware-designs_m-trigger",
+   "split": "easy",
+   "source": "PCBench/PCBs/hardware-designs_m-trigger",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "13",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "8402375cc0f5f5ccddf91ac7f66dcc2e830ad95a8a0b14751661f38bbed35e03",
+    "board.kicad_pro": "2f81d7d4e3f95a13952f2a381b57936679c97121986284e9dc1218d55e8b1030"
+   },
+   "board_sha256": "8402375cc0f5f5ccddf91ac7f66dcc2e830ad95a8a0b14751661f38bbed35e03",
+   "rules_sha256": "3c82a0ff6a3195ead7d38c1779b46e54113a75ade8c38b0d6178d01d59592bcd",
+   "content_sha256": "c9b304725fcde440b8b31848cc0ecafacf404ba291bbed05bb2124db89808628",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "a1d6b8fecfa2aab8080d18cd4a34dd800c617d63c80bde96d46b9c434bc99b78",
+   "stripped_sha256": "98caefc38ea7e6e68c5142360026c516bea7e2d8ad143ae11063acd33640bc5f",
+   "suite_score": {
+    "required": 8,
+    "made": 8,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 8,
+    "routed": 8,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    56.7,
+    57.3
+   ]
+  },
+  {
+   "id": "0015_kitspace_tt_opt101_module_b1",
+   "split": "easy",
+   "source": "PCBench/PCBs/kitspace_tt_opt101_module_b1",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "14",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "9cef793e8f58f10774d1ffeeb8d92769e62df198e11f11777727f6cb0236bd81",
+    "board.kicad_pro": "7733b08597ef894ac320a2369068ba11a4f0441fde49fd6256dd3360f8168edd"
+   },
+   "board_sha256": "9cef793e8f58f10774d1ffeeb8d92769e62df198e11f11777727f6cb0236bd81",
+   "rules_sha256": "a5dc3f428fe7ec4da1e6a113b7cd0d72d54c472c3f2c56dfad867fa4d90e8ccc",
+   "content_sha256": "7e59853fac554347087e871be111cd1732b65aa45b3d20a533453194d56fb030",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "236b10346916f55452b1334b4a21e1289d2472f24c0a84d312508360b62c9b4a",
+   "stripped_sha256": "5ea9e3f15a41be84f2e5245a16c9833519629b5dff898bd994ee747f290a3a76",
+   "suite_score": {
+    "required": 7,
+    "made": 7,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 7,
+    "routed": 7,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    56.7,
+    58.7
+   ]
+  },
+  {
+   "id": "0016_breakout-boards_avr-isp-x2",
+   "split": "easy",
+   "source": "PCBench/PCBs/breakout-boards_avr-isp-x2",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "15",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "e5db68e2dee09a072d8b864f058acc3cdfb196e40eaf9168976149f6c4b6d094",
+    "board.kicad_pro": "74f1bafb5bc7152a3447e223568768f5141ae3c9fe24ec0bfaf3bb8e18f7f06e"
+   },
+   "board_sha256": "e5db68e2dee09a072d8b864f058acc3cdfb196e40eaf9168976149f6c4b6d094",
+   "rules_sha256": "cf101603afd91d23065c6e45308afeb1f6ba0c06772819bee0b30d6155b93c92",
+   "content_sha256": "149f90b7d582aae1abe76a61033055fea74405163b3afc862d510c6e91cc680e",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "8d882806247aeb0d5938d0b87cb34603670b0b9c1b7945cc844f9ea470a86aaf",
+   "stripped_sha256": "dccd558f66f3f9ecdc4b8ce05e69cad7e5bf309787700b8fd35ded3c81ecf4d9",
+   "suite_score": {
+    "required": 6,
+    "made": 6,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 6,
+    "routed": 6,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    57.3,
+    58.0
+   ]
+  },
+  {
+   "id": "0017_Blink-Eras_AVR_ISP_Pogo",
+   "split": "easy",
+   "source": "PCBench/PCBs/Blink-Eras_AVR_ISP_Pogo",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "16",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "babb51bfd7c333476d5372ea3732640675b9f31ebd38e2224116c72b9c2d6da3",
+    "board.kicad_pro": "b0de799a2e526e914cb1d9aac556ffa61a718fbc6b9242391db4b94f48a78df0"
+   },
+   "board_sha256": "babb51bfd7c333476d5372ea3732640675b9f31ebd38e2224116c72b9c2d6da3",
+   "rules_sha256": "fc25e1b1660e1fcde5df7432dd8cf1bd8870679d26a88089c5d55160b13a2956",
+   "content_sha256": "f1095f2d439e58c7f6a88f2d00df74315577bc606b009baa346bf083411118b2",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "70d88861e3795c58d2346482ea2fc123559ae4c83154b764c3b0526e1acf883d",
+   "stripped_sha256": "91ecc39e89de00749a27bcf864516e6e2a2adb692a39744b1af06ba1dcdd990a",
+   "suite_score": {
+    "required": 6,
+    "made": 6,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 6,
+    "routed": 6,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    57.3,
+    54.2
+   ]
+  },
+  {
+   "id": "0018_Hardware_Playground_hy_adapter",
+   "split": "easy",
+   "source": "PCBench/PCBs/Hardware_Playground_hy_adapter",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "17",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "cb1b6c5997d6e7a6caec73ea9231f437a2fa6e0477719dcc598c2d02dc931e99",
+    "board.kicad_pro": "7744ca068d78644a06cdaf4c4292c00759c9b15d49cafa43d31aea5a90140740"
+   },
+   "board_sha256": "cb1b6c5997d6e7a6caec73ea9231f437a2fa6e0477719dcc598c2d02dc931e99",
+   "rules_sha256": "e506e319bd29f30d3dcf6a03610eaab5a386a57698db169ba7f1e3946f486e03",
+   "content_sha256": "7a6caf77932656ed0453de46ecaad895808236c41441c7b87136ffd178cb20ad",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "10a789d4ae896f65354d70e55e734f96424f9508652279dc76351e5049506aa9",
+   "stripped_sha256": "89a55361e199eee89c8117413de2c1e3ac4ffc12460723868761baa071ce2240",
+   "suite_score": {
+    "required": 6,
+    "made": 6,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 6,
+    "routed": 6,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    58.7,
+    54.2
+   ]
+  },
+  {
+   "id": "0019_CubeSAT-Reaction-Wheel_Edison_Motor_Servo",
+   "split": "easy",
+   "source": "PCBench/PCBs/CubeSAT-Reaction-Wheel_Edison_Motor_Servo",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "18",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "d934bedb1eadeec9f1a32de409e2bcc69e32af33b27434abfd76348a035bfae3",
+    "board.kicad_pro": "aa33d39c7a8c994719aa0b16f66fd7f309310823951ed54884312eb4227077db"
+   },
+   "board_sha256": "d934bedb1eadeec9f1a32de409e2bcc69e32af33b27434abfd76348a035bfae3",
+   "rules_sha256": "a77f0b75fd3a8d011c02a0ab9ff1a4378c271cbcaeb904ff85d8b11291d8a103",
+   "content_sha256": "14287d605f3c20421ea17c756a6d612bc1827d88fcd5b160ff275f028384e3cd",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "5c67f441df2efabd5e01b49f957014712248a4ab79798da80a44b2e235dbbf13",
+   "stripped_sha256": "40789e1a3d374730b225fa40aec5180d0617918db5713cbbd73422fff1e1cbba",
+   "suite_score": {
+    "required": 8,
+    "made": 8,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 8,
+    "routed": 8,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    58.0,
+    52.4
+   ]
+  },
+  {
+   "id": "0020_Cherry-Mx-Bitboard_Cherry Mx Bitboard",
+   "split": "easy",
+   "source": "PCBench/PCBs/Cherry-Mx-Bitboard_Cherry Mx Bitboard",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "19",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "6b4529beaa5244095f6796ed6b13f98a991e6a0056c93fb4f0dc6a3fecd18307",
+    "board.kicad_pro": "0347f6eb7c057c5c8d00c42efa15462c2bb95ba3ac73146eb8273cb0f04787c4"
+   },
+   "board_sha256": "6b4529beaa5244095f6796ed6b13f98a991e6a0056c93fb4f0dc6a3fecd18307",
+   "rules_sha256": "39730a1ea6f684a638b75ef651e06dda1c19ddfba0f18f836066a50c46402b36",
+   "content_sha256": "acd2688c5a9232e5b94035f905f4b4aafb679a4be7b1c50582336e9e62ad439f",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "295069da2d191d98d1f2a8af19e86ad921d2de53ebb5e6eae1f36564c8d4539d",
+   "stripped_sha256": "bfb8a3983a1a807246cf1493e86dc100d93b01d772f5d5accf28a576e8b07bfb",
+   "suite_score": {
+    "required": 11,
+    "made": 11,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 11,
+    "routed": 11,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    54.2,
+    52.4
+   ]
+  },
+  {
+   "id": "0021_RPi-PWM-Fan-interface_RPi PWM Fan interface",
+   "split": "easy",
+   "source": "PCBench/PCBs/RPi-PWM-Fan-interface_RPi PWM Fan interface",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "20",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "f2dbd710faae8b5a28bdd227069c5e03258db731bb193ef0e270903be6327ccc",
+    "board.kicad_pro": "f67cd6b90ff7577e365d359f5d16602372d9d35037fa0e957808b070b9081716"
+   },
+   "board_sha256": "f2dbd710faae8b5a28bdd227069c5e03258db731bb193ef0e270903be6327ccc",
+   "rules_sha256": "536b2c567d36b5183993f5f0c7cfc6511c5d90591b1e5a985e72e6c1731a4ac5",
+   "content_sha256": "c397706e5e25789e25d21d21e1fd9faaee543df64a75ff8d634d0a281ba84367",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "5fed8ee18ca842e2b86d3ca403c52c35abe71b84aa4aafb9f8a0b95660e1a4b4",
+   "stripped_sha256": "ec38590184bea93d8500087879c43a3af49b7ee7785fb3394e7f42e9e0e906df",
+   "suite_score": {
+    "required": 10,
+    "made": 10,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 10,
+    "routed": 10,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    54.2,
+    50.5
+   ]
+  },
+  {
+   "id": "0022_OpenVNAVI_motor unit",
+   "split": "easy",
+   "source": "PCBench/PCBs/OpenVNAVI_motor unit",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "21",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "e9c04f1d778ff53b8fd7790267b4a312de8e17d1e5ae5a558cdb885ed8c83fb7",
+    "board.kicad_pro": "7510205410a286087dfad8f784c23c1e30a556250288b72f2ceaec44b418414d"
+   },
+   "board_sha256": "e9c04f1d778ff53b8fd7790267b4a312de8e17d1e5ae5a558cdb885ed8c83fb7",
+   "rules_sha256": "4f4568a3689b2dacf3bfc744e45806d2635f994994a70f3dc6ba82adff2061a4",
+   "content_sha256": "4c182e2e5a12ca3646f61b7aff9cb779f91e262e32d33e681a2e87080b0040e4",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "c87073df589aa72319b35665f6087cc02d54ac36507be4a4b894929d35f1a5e7",
+   "stripped_sha256": "4ed6245c884caff8118aee451042b9b89d9149eac193864081b8414e903143ec",
+   "suite_score": {
+    "required": 10,
+    "made": 10,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 10,
+    "routed": 10,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    52.4,
+    51.8
+   ]
+  },
+  {
+   "id": "0023_hardware-designs_si7021-board",
+   "split": "easy",
+   "source": "PCBench/PCBs/hardware-designs_si7021-board",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "22",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "040e8eff1d9b0952740d61424e21c99408a3cf737745121e2f526b8123f2b0f2",
+    "board.kicad_pro": "aa5e7699cf71bd98a0ea89c4d8d31490854f9162b4c0cd3583ef65b15c314fb7"
+   },
+   "board_sha256": "040e8eff1d9b0952740d61424e21c99408a3cf737745121e2f526b8123f2b0f2",
+   "rules_sha256": "034c712b1f056732b5ff80a6623b1894bcb01ea8cdb8dfa0fcc2010e31853e63",
+   "content_sha256": "2ef4ed56ef0e84a93ef26a2737a53452afe95b90fa60a9ab7fa120610284f795",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "a35336ab56365719a406db2b78c1ce43205a3ad92e558a15abd4f61a56ca69fd",
+   "stripped_sha256": "7fb39193a5ee346a78e50c2e760ac55065b8812bd0bd180953d484c328171527",
+   "suite_score": {
+    "required": 10,
+    "made": 10,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 10,
+    "routed": 10,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    52.4,
+    51.8
+   ]
+  },
+  {
+   "id": "0024_memsarray_mems_modules",
+   "split": "easy",
+   "source": "PCBench/PCBs/memsarray_mems_modules",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "23",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "4b6659039df8f7b20563322226639337b9db34205b19799164535cb4309391d0",
+    "board.kicad_pro": "7faf7a0d46a0fdf28faeae6e69b3979eeadbdd5b2ab02ca9159e93a69db59c07"
+   },
+   "board_sha256": "4b6659039df8f7b20563322226639337b9db34205b19799164535cb4309391d0",
+   "rules_sha256": "258176fa469da6a8a115b2b305f6a9cb544d19d067c466671835d68752adfc76",
+   "content_sha256": "7bea38e89203e521160db9b05474af516d796d630cca81a9ba9f2d46063a9980",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {
+    "off-board": 4
+   },
+   "gap_excluded": 4,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "46cffd419c68910756bbf6b7b4066f6db2d23ce9f73cdb148aba2aec781ca319",
+   "stripped_sha256": "93ee615e7d8da88ccbdd0074d2029c2a6256a3bd75406fbd84d062490f59e87b",
+   "suite_score": {
+    "required": 10,
+    "made": 6,
+    "routability": 0.6,
+    "errors": 0,
+    "pass": false
+   },
+   "hyperroute": {
+    "connections": 6,
+    "routed": 6,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 4,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    50.5,
+    50.2
+   ]
+  },
+  {
+   "id": "0025_kitspace_hum_temp_sensor",
+   "split": "easy",
+   "source": "PCBench/PCBs/kitspace_hum_temp_sensor",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "24",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "8b7a9bf8ef4c6d90bccd621dbbd604841eb359b2e434e3aa82ecac251b240fed",
+    "board.kicad_pro": "e11e7d2fbbebcdf87fab2eab5fcb7df58cb5356e72ab8a4cda9cbb394fc0652b"
+   },
+   "board_sha256": "8b7a9bf8ef4c6d90bccd621dbbd604841eb359b2e434e3aa82ecac251b240fed",
+   "rules_sha256": "e432913e14e91e562e1429b3f4b92f6228b6010bb3d5216eadaf0062ac8d9ab5",
+   "content_sha256": "8a6311e8ddd4bc11e27c6270fb79b8305fdb4e7e3317a8f252d622da75dd3fae",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "8d6880a429cceb69db84cfad92313d6d5379393ae3ee10527022d16cb8df5bc2",
+   "stripped_sha256": "1e56d1844260d653333fa083b402371e821fed44b94acd77f733d89b6ab955c3",
+   "suite_score": {
+    "required": 10,
+    "made": 10,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 10,
+    "routed": 10,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    51.8,
+    51.6
+   ]
+  },
+  {
+   "id": "0026_PCB_constant_current_ac_hv",
+   "split": "easy",
+   "source": "PCBench/PCBs/PCB_constant_current_ac_hv",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "25",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "9650ed6e66ccf08636cffb745b8d6bb54bd074d25fbd27ef779c85544abfc279",
+    "board.kicad_pro": "5a4a3cb9ab87d1f203c61318dfbfb46fb40897469c445f92568b2308899d54f7"
+   },
+   "board_sha256": "9650ed6e66ccf08636cffb745b8d6bb54bd074d25fbd27ef779c85544abfc279",
+   "rules_sha256": "f0635254ddda191c75cad52d75bc8b7d2d87f7f2b64ac6adfed6727b1a317818",
+   "content_sha256": "865d10644f191aac962d200e677778bc68579946cae48f0f1d1c37d12cb178c0",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "e62cb40752cc24e034f5d45af60473af48216b5f614ac5ee50024d0dbc00fed2",
+   "stripped_sha256": "db288ed3f16b4fdc282a02d3ac015659703fa805393176096638049cf72126b5",
+   "suite_score": {
+    "required": 9,
+    "made": 9,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 9,
+    "routed": 9,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    51.8,
+    54.9
+   ]
+  },
+  {
+   "id": "0027_ID-FIX_scanConnect",
+   "split": "easy",
+   "source": "PCBench/PCBs/ID-FIX_scanConnect",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "26",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "cfc35c26c48c0e5c881dde90782f0b280d188527b260ed6385b433db7123f72a",
+    "board.kicad_pro": "080e5525591c7611c0c12396b44fe210f6b15c7caf8106dd97987fafa58741d0"
+   },
+   "board_sha256": "cfc35c26c48c0e5c881dde90782f0b280d188527b260ed6385b433db7123f72a",
+   "rules_sha256": "6fe2133a6d76bec3eef9e964eb68fa06dc7bb19225bb48cdee7bef73147cbbb7",
+   "content_sha256": "3cf12943bc4fadb10d40f092930aeb326b334247f44838ded5cc6cd4fef6fb5a",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "4a5c3cb5bc5fce56224b808e940028db549b8a6ff902091290483e5a8dc14f30",
+   "stripped_sha256": "9a503f4e16de75f405fc09649083e9508b143bec2918170c2c651666dae51667",
+   "suite_score": {
+    "required": 8,
+    "made": 8,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 8,
+    "routed": 8,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    50.2,
+    54.7
+   ]
+  },
+  {
+   "id": "0028_hardware-designs_c-trigger",
+   "split": "easy",
+   "source": "PCBench/PCBs/hardware-designs_c-trigger",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "27",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "f2082331e6acb47868357bd1e9c6edc89fd834b0bac6ded362d58c5c5554ef88",
+    "board.kicad_pro": "aec1ecb1c4724726068f72801e83e877c35fb9682cd168999d38a25e285da4c2"
+   },
+   "board_sha256": "f2082331e6acb47868357bd1e9c6edc89fd834b0bac6ded362d58c5c5554ef88",
+   "rules_sha256": "a9f03fe464ff731ff16a1aebc65d628fe395e98ee407045797eab8487a151333",
+   "content_sha256": "3bfd1ca65761bd6275015a8c982ba08e98dbf3d463f8f0fd08d05e1510c275af",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "71e136d3bd26f23d47d3dfc9bb19beb96f7b872d6a77c0e951dda678dcf12abf",
+   "stripped_sha256": "5e31f2fa1fddfb08504814ff37b0e67d12ffc36d8e715331b0bd0f05ab6c8f9e",
+   "suite_score": {
+    "required": 9,
+    "made": 9,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 9,
+    "routed": 9,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    51.6,
+    52.9
+   ]
+  },
+  {
+   "id": "0029_espeverywhere__autosave-espeverywhere_breakout",
+   "split": "easy",
+   "source": "PCBench/PCBs/espeverywhere__autosave-espeverywhere_breakout",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "28",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "1a20fd35733ba78377dc64805228109f15a7581b201b27702d48639dc4e4b1c1",
+    "board.kicad_pro": "c1572df5453cfa6aad9e2ca12a3a10ba6a2a10aedf6609c6f6e1cb758f5927d5"
+   },
+   "board_sha256": "1a20fd35733ba78377dc64805228109f15a7581b201b27702d48639dc4e4b1c1",
+   "rules_sha256": "1e2cffb85d204139d6b5f2d818a5eec1585a6d7fdc41322690501a30c3c67fba",
+   "content_sha256": "091e6772ef783d14bd2b8833711e4b326f16b0ac783d68bd22f983f46ad1923e",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "7a1aa03f3e27e4ba2b74bc2989f0159c6c9b33aa327c5811906257ec0502b26c",
+   "stripped_sha256": "a7767257feb715441b9549c88e1c683bde4f2b3e479ce55d47c30470d682fa1d",
+   "suite_score": {
+    "required": 8,
+    "made": 8,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 8,
+    "routed": 8,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    54.9,
+    52.9
+   ]
+  },
+  {
+   "id": "0030_kitspace_sop8breakout",
+   "split": "easy",
+   "source": "PCBench/PCBs/kitspace_sop8breakout",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "29",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "51834eaee3a3cf738326dac20497f4ca4530a61a289c29c9c3cf289f09f6b9be",
+    "board.kicad_pro": "116b68f379eb881cb06cda3bfbcc0f717fe05fc0e3421fc50b6b5df25cc155bb"
+   },
+   "board_sha256": "51834eaee3a3cf738326dac20497f4ca4530a61a289c29c9c3cf289f09f6b9be",
+   "rules_sha256": "999d19757f824c01d1a586f99fecd0487d9743ddcc288cfc8e3a881f9e333a3b",
+   "content_sha256": "59a7090623e6f1951a23e5441a7967a62c3a255e078368d53011aac5f622f43a",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "c7648da583e1eb526f55c3f046bc9a1489fba13a804fce332cd7d3ed16c02aea",
+   "stripped_sha256": "8d6d97a4f498865d07b18a0e7e660e7b23b874b673e7014ab1103f1f62557b9f",
+   "suite_score": {
+    "required": 8,
+    "made": 8,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 8,
+    "routed": 8,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    54.7,
+    53.3
+   ]
+  },
+  {
+   "id": "0031_kitspace_Potentiometer_mount_4LED",
+   "split": "easy",
+   "source": "PCBench/PCBs/kitspace_Potentiometer_mount_4LED",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "30",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "465daf06a0f09edf67ff3dfc83f01d8059713f4d4400651f6b2273ae324fc784",
+    "board.kicad_pro": "7239cfef107f95f45d4d3188fcf6f2cbad6218dff3d9c4fa195b0331435954cd"
+   },
+   "board_sha256": "465daf06a0f09edf67ff3dfc83f01d8059713f4d4400651f6b2273ae324fc784",
+   "rules_sha256": "b4766409989f4d29234787dc2d3e97fab1c01abcd7593771a07585dfe7be8c5e",
+   "content_sha256": "bc60ccc87726cff4b820fd2c0c2ce59ce01657995d84a7be32f0c369d14a8a95",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "20fab4118c8c0b5a50e9f7c49a54986a7146f541fc703a8a24b0685de9e3c6c2",
+   "stripped_sha256": "61bf13c296a1f4f98eb060247adbe92c26d5615ef3a53cfd9194bfab8934564c",
+   "suite_score": {
+    "required": 8,
+    "made": 8,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 8,
+    "routed": 8,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    52.9,
+    53.3
+   ]
+  },
+  {
+   "id": "0032_kitspace_Potentiometer_mount_8LED",
+   "split": "easy",
+   "source": "PCBench/PCBs/kitspace_Potentiometer_mount_8LED",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "31",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "38bf39ff361dce7f7e13e7ef4e0d8bc880568a9a8a43cdfad933fc1d5b841f48",
+    "board.kicad_pro": "2a77df6bf04cd4c95b74b7c4451077ca743f9ad264c4cd18e8917554792f83e0"
+   },
+   "board_sha256": "38bf39ff361dce7f7e13e7ef4e0d8bc880568a9a8a43cdfad933fc1d5b841f48",
+   "rules_sha256": "c65ae0d4c3d01e716cb8df54310ec3990ca8a95279090392ba551bd2d888e246",
+   "content_sha256": "73e5b7e370587de6d81fe4da355b0a77cfe59687def2702805e0c2f034072b53",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "e1b4296cd1b8ee76fefed4c537d88a6330d78db6063ff575b1f369ab681aedac",
+   "stripped_sha256": "cdc7e7763927579cfea4dd9ad12c5c44b40dbf67a6366f02803a6161b87808c7",
+   "suite_score": {
+    "required": 8,
+    "made": 8,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 8,
+    "routed": 8,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    52.9,
+    54.5
+   ]
+  },
+  {
+   "id": "0033_breakout-boards_swd-to-wires",
+   "split": "easy",
+   "source": "PCBench/PCBs/breakout-boards_swd-to-wires",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "32",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "b36c318b7b9caaee4ceb04fd2580116f55341ede026e31fa8ed15fda471b513a",
+    "board.kicad_pro": "3d1bb9576fdd83360b6f2669ec8f267c081b0a8a82365ee22801d4545b2abb9a"
+   },
+   "board_sha256": "b36c318b7b9caaee4ceb04fd2580116f55341ede026e31fa8ed15fda471b513a",
+   "rules_sha256": "d0c9141b055b45c72da9783eca6ba5c568598bdc69eed6119b650bde01796cab",
+   "content_sha256": "21b618457fc66cfeeed40eee315e483a29cd363c139b5664e9250e5e50060669",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "b2f6f3fd0e92d3a174403881424eb1aad75b9020010f43d6dc2c2ec8f3d90d72",
+   "stripped_sha256": "bc659b1e68fc5f442a343e409e3150a567608569d035ec1bebddb48d926097cf",
+   "suite_score": {
+    "required": 9,
+    "made": 9,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 9,
+    "routed": 9,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    53.3,
+    54.0
+   ]
+  },
+  {
+   "id": "0034_NavigationThing_NavigationThingBacklight",
+   "split": "easy",
+   "source": "PCBench/PCBs/NavigationThing_NavigationThingBacklight",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "33",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "40a90a6120d0bd264f2420f0903a7a79583ec67b90037a9efcee15037ed0d4d9",
+    "board.kicad_pro": "047dc86b5743830926eb4cf384cff5f063131a0a51bd92f77ff79b32064508a4"
+   },
+   "board_sha256": "40a90a6120d0bd264f2420f0903a7a79583ec67b90037a9efcee15037ed0d4d9",
+   "rules_sha256": "083a2699d49f37d24ff927e3ad27a6035c5df1b4bc7fd5e522e6864fd0e9d08a",
+   "content_sha256": "9d9464ec8b158b6c5269590593adff386886fa8895af5a573704bb7f865c077f",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {
+    "off-board": 2
+   },
+   "gap_excluded": 2,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "8c10f53576fada71acd8e4829232ad00edb7d7ac6359992e9400194608916dfa",
+   "stripped_sha256": "f2072e6c9691385b7a9fe4f0d5b2875967eca7190dd1f92cd05c8f8020ba0eb1",
+   "suite_score": {
+    "required": 14,
+    "made": 12,
+    "routability": 0.8571428571428571,
+    "errors": 0,
+    "pass": false
+   },
+   "hyperroute": {
+    "connections": 12,
+    "routed": 12,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 2,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    53.3,
+    50.0
+   ]
+  },
+  {
+   "id": "0035_KiCad-Like-a-Pro-Tutorial_rf24-breakout-v1",
+   "split": "easy",
+   "source": "PCBench/PCBs/KiCad-Like-a-Pro-Tutorial_rf24-breakout-v1",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "34",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "ab33b4384168b09b2aef5fef77ef1d720e5e6982ed4f4d82133febc0444b8a02",
+    "board.kicad_pro": "300b6e6966f36cc99b9220e9205aa6ccff6e5dd18ab47deddc51085edf6a7412"
+   },
+   "board_sha256": "ab33b4384168b09b2aef5fef77ef1d720e5e6982ed4f4d82133febc0444b8a02",
+   "rules_sha256": "638ca749b8b30687358da4043f51de2399b691e9a3a86815e290538979c57909",
+   "content_sha256": "6b9befd8ade8f46de8f40dc1b5765fc25751793d10cca54bd0beb5c5272db095",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {
+    "off-board": 1
+   },
+   "gap_excluded": 1,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "7c2698dbcb02407d45cce5657d0ccb3624ad1cbfb6925bb9facd1ef4213f5eb0",
+   "stripped_sha256": "3041899727f5b9d0c11a9d79c53e5fffc2bbe872c0141fc810fc9891c30abe5a",
+   "suite_score": {
+    "required": 10,
+    "made": 9,
+    "routability": 0.9,
+    "errors": 0,
+    "pass": false
+   },
+   "hyperroute": {
+    "connections": 9,
+    "routed": 9,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 1,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    54.5,
+    50.7
+   ]
+  },
+  {
+   "id": "0036_nRF24breakoutBoard_nRF24-breakout",
+   "split": "easy",
+   "source": "PCBench/PCBs/nRF24breakoutBoard_nRF24-breakout",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "35",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "635d49a0df2b0a3ad6263e63e0d06cc0f1c879865302c75382b3876c1ee6330c",
+    "board.kicad_pro": "9d4d89c717483ea81a6293bc3f30617a165457d464d7d6e139094c79a81d04da"
+   },
+   "board_sha256": "635d49a0df2b0a3ad6263e63e0d06cc0f1c879865302c75382b3876c1ee6330c",
+   "rules_sha256": "412249406c8c02a4f7e09b66b91d436f65aa8c37f7f5ec02c85e0b718e398665",
+   "content_sha256": "43b196bc2a37fbafbfff3aad52544e289b6c20e1d331a26aa8aef9b67cd1b598",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "7afd38a5b6d76b37f41b98280901edbf1bc8e2a4158e69eb88005f16274a956f",
+   "stripped_sha256": "35df87b23ed708ac60b63534c994fdc726eaa1c5c2e0aedce1132cbde2ab8de7",
+   "suite_score": {
+    "required": 10,
+    "made": 10,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 10,
+    "routed": 10,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    54.0,
+    50.7
+   ]
+  },
+  {
+   "id": "0037_hardware-designs_spsgrf-board",
+   "split": "easy",
+   "source": "PCBench/PCBs/hardware-designs_spsgrf-board",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "36",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "ca0b087967307801fb3f3b6df576609e14bda70f34729967eb92674f3a10e5a1",
+    "board.kicad_pro": "70694eebc052bf98f831f87508fd41fb5310d3e08b87fe74b5cadd87bbcbe646"
+   },
+   "board_sha256": "ca0b087967307801fb3f3b6df576609e14bda70f34729967eb92674f3a10e5a1",
+   "rules_sha256": "f6f416cfe55ab725831c53c1433d1374b5e30f7020934f97e3385b95ea87717b",
+   "content_sha256": "08bb84bb9c9f6e39f288530e69aae5c8b9cb246e0087cebb8e1ef5699b91b452",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "75baf21200de2356b5834170b2aa8a671a71ecca96a9f3be857305af4486edbf",
+   "stripped_sha256": "20ffa101ef9e119e466e233d8dd2bd859229c591d8425a601746551955f2cfdd",
+   "suite_score": {
+    "required": 10,
+    "made": 10,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 10,
+    "routed": 10,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    50.0,
+    47.3
+   ]
+  },
+  {
+   "id": "0038_PCB_serie_led_strip",
+   "split": "easy",
+   "source": "PCBench/PCBs/PCB_serie_led_strip",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "37",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "9602f80400b7cad40a3ebd0a72b9eb9887927194ed11629261221dc80b5e7476",
+    "board.kicad_pro": "c43ecef33dc05472776009354f7d027bb57bd8a7e3b96115b5e137b78837f5f7"
+   },
+   "board_sha256": "9602f80400b7cad40a3ebd0a72b9eb9887927194ed11629261221dc80b5e7476",
+   "rules_sha256": "a7e26225c063bf70ac9837dc56184b9878b1881eaee79d9621173038689a159d",
+   "content_sha256": "076806d6b39a72f16d56be091cb4982b47506ceab9841973960ca095149092f8",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "d22614bc3809c7f4d43a910da0b8df10693483de4b8e9802affa1f70cbbc9b52",
+   "stripped_sha256": "653c56560468e8a0e06893e661caa023f286dbe637366deac9d5c8e04b826684",
+   "suite_score": {
+    "required": 9,
+    "made": 9,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 9,
+    "routed": 9,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    50.7,
+    47.3
+   ]
+  },
+  {
+   "id": "0039_drawduino_drawduino",
+   "split": "easy",
+   "source": "PCBench/PCBs/drawduino_drawduino",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "38",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "0f837c4714963c24077af1e7d21acb7720ba36267745787935592a0f373f36bd",
+    "board.kicad_pro": "8b6aea1618725f4cc36591b5eb73825c470a3bdb2cddaed609296ed424a1e400"
+   },
+   "board_sha256": "0f837c4714963c24077af1e7d21acb7720ba36267745787935592a0f373f36bd",
+   "rules_sha256": "67c090b20fb6fc7fe87019c270b9217b0071234abd09d345c99163417f2465ad",
+   "content_sha256": "ef68fe836ca09346fcff16e00641943d1307189e719fe674b63c6db5f3f95031",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "6332e3bfc1360b1e04d5606bd80915b12fb6a84b49429b1352065dd16805274e",
+   "stripped_sha256": "3ef2a572d7426ecaf004555035990d343fa4728ecea59aaadf18b6ba28572f56",
+   "suite_score": {
+    "required": 14,
+    "made": 14,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 14,
+    "routed": 14,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    50.7,
+    47.3
+   ]
+  },
+  {
+   "id": "0040_oshtimer_transponder",
+   "split": "easy",
+   "source": "PCBench/PCBs/oshtimer_transponder",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "39",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "d6b59231d681718897e4b143b6683389e4290318cfa8526cc835b984fe8581c7",
+    "board.kicad_pro": "88d7a62cc7105cfcff3e813afdaff0dec77ae2b4c3edbfa3ed501e018214e5c9"
+   },
+   "board_sha256": "d6b59231d681718897e4b143b6683389e4290318cfa8526cc835b984fe8581c7",
+   "rules_sha256": "5eba74202e8d0e675337e5c626bd67f1d30582f44265981fc1f7f8fb2286cc47",
+   "content_sha256": "0f002980f6da2d41315a93919c73b1f9c796ceb6afccf6499fd00cb5a21a5a99",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "f3d9ecf9207322d2d76db808d7343f8a414c8dcbe9c86ba14cfb7ae9209611b4",
+   "stripped_sha256": "3cfde813c4857e3e420ffcc7918f3db6b9127542255c0cac9ba4dd36b2c5335d",
+   "suite_score": {
+    "required": 12,
+    "made": 12,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 12,
+    "routed": 12,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    47.3,
+    52.9
+   ]
+  },
+  {
+   "id": "0041_FogDrive_attiny45_slim",
+   "split": "easy",
+   "source": "PCBench/PCBs/FogDrive_attiny45_slim",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "40",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "3fbd31ba929974973d0761185c769d72fd20c3c2313d1fb398c4f8773697e164",
+    "board.kicad_pro": "6539748bd5a157f62a758ce09821fb97b345fc66502dd025e5f7aaeacf8df1c6"
+   },
+   "board_sha256": "3fbd31ba929974973d0761185c769d72fd20c3c2313d1fb398c4f8773697e164",
+   "rules_sha256": "9fe884fe9d02f4aefc5c19e5497fe6bd4b5803ad8fbe0b00a4201bcd553714ee",
+   "content_sha256": "4168fd91a55743ed98ce8bbb396df87a2bdfc99eebda86804b7381f74a997b36",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "71203037911a39ec46bb85caf60d169b337e9ce337c43c13d2e83ac7f36ab541",
+   "stripped_sha256": "a1daea0a0a9ba8af5b8e7bf57fabbc49c2ca01ed500ae0dd409f6792af301412",
+   "suite_score": {
+    "required": 12,
+    "made": 12,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 12,
+    "routed": 12,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    47.3,
+    52.9
+   ]
+  },
+  {
+   "id": "0042_starsynctrackers_reset_switch",
+   "split": "easy",
+   "source": "PCBench/PCBs/starsynctrackers_reset_switch",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "41",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "802e24146d924b2541b0945bc9f5d9313fb6e3a2dbf1400e93675efccb26535e",
+    "board.kicad_pro": "2f34d582661183adf1e0772b210bfb6bf0eaf4cacaf4800abd2fe89c09f7a2be"
+   },
+   "board_sha256": "802e24146d924b2541b0945bc9f5d9313fb6e3a2dbf1400e93675efccb26535e",
+   "rules_sha256": "21d27e686cf796b2399d3623366aac68cdd2c4a40b9a52aef80304391dcc1433",
+   "content_sha256": "41322b0b647c6b6ff06b62262bcc94128695c7777882cd739dc20a798bc703cb",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "ec846899253728795661c4ec9033b113ccb33d7419bd83d954894cd5e554b050",
+   "stripped_sha256": "fde6dce1671cbd6752f4efaba7ad86469e22e92efe89386dc9165c8a1f1740d7",
+   "suite_score": {
+    "required": 12,
+    "made": 12,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 12,
+    "routed": 12,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    47.3,
+    52.9
+   ]
+  },
+  {
+   "id": "0043_breakout-boards_swd-and-uart",
+   "split": "easy",
+   "source": "PCBench/PCBs/breakout-boards_swd-and-uart",
+   "licence": "Check the original design terms in PCBench",
+   "sealed": "swd_uart",
+   "artifact_dir": "42",
+   "threads": 4,
+   "error": "ValueError: Refused: swd_uart is a held-out board (plan item 134)",
+   "host_load": [
+    52.9,
+    52.9
+   ]
+  },
+  {
+   "id": "0044_blink-errr_blink-errr",
+   "split": "easy",
+   "source": "PCBench/PCBs/blink-errr_blink-errr",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "43",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "e29920a807c7c486782a602779402721377f3eec1a77e1e0fec372e70e6b2521",
+    "board.kicad_pro": "f5daaefa0211f1d23241a4adbb07ccb14ae7e5f5fb95e726df902cacebdb4902"
+   },
+   "board_sha256": "e29920a807c7c486782a602779402721377f3eec1a77e1e0fec372e70e6b2521",
+   "rules_sha256": "95eb2787bea3f3e8fcad2f12a1ac9d5986e15b263c40a211ea4d58eb569bda9d",
+   "content_sha256": "18a09b810f2da3f5230082f92badc8a882ac9193af2899a477dfbc28d1f1fecd",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "2ba1ec51b5dd3414d45de6e7c58ccfd0d049db181dd5198e6fd64f888d3868b2",
+   "stripped_sha256": "6943d4cb3867dda48a186ac3a2d440fa9187228ce153f89b9d3b16a68a89ea89",
+   "suite_score": {
+    "required": 15,
+    "made": 15,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 15,
+    "routed": 15,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    52.9,
+    56.2
+   ]
+  },
+  {
+   "id": "0045_retroreflectors_TANGOFLOCK",
+   "split": "easy",
+   "source": "PCBench/PCBs/retroreflectors_TANGOFLOCK",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "44",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "b140b0a8352c2b7cf49a8e41640e14b9703e9f996721be5a4ed2de72d8f87b8c",
+    "board.kicad_pro": "4b10dc228c267c3c6b1003ab5403cb258d119a421d2020fe032b02ef6e2e34a7"
+   },
+   "board_sha256": "b140b0a8352c2b7cf49a8e41640e14b9703e9f996721be5a4ed2de72d8f87b8c",
+   "rules_sha256": "c6d6a2a83ecb4157eb6bdb3d811ea495bb0d9eb3e677c90f6a0ffded811f91f6",
+   "content_sha256": "7fa5ab005d1256feabc1eae411dad633cd9722ceaefb8b7bdf85a998d8b28899",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "8616fabff68a4db329cc61df34ba7821f535754e0262392e32f1618de92834c1",
+   "stripped_sha256": "4fefa4c93771ba9262672a0fa157cbbd8831db2e0f4256af50c4cdfb5d0a52c8",
+   "suite_score": {
+    "required": 14,
+    "made": 14,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 14,
+    "routed": 14,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    52.9,
+    56.2
+   ]
+  },
+  {
+   "id": "0046_mearm-base-pcb_ServoPCB",
+   "split": "easy",
+   "source": "PCBench/PCBs/mearm-base-pcb_ServoPCB",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "45",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "603f52857a2fd64b847658736ffe59350fb8869d28d0ff27bb88836e742df789",
+    "board.kicad_pro": "7c1736a692cab1b735b44283e290d922df303b496daad884123e460df9c61f8b"
+   },
+   "board_sha256": "603f52857a2fd64b847658736ffe59350fb8869d28d0ff27bb88836e742df789",
+   "rules_sha256": "3f14a93b87c474a287527c69106423d7aae257dc2e7bc043cdf8f6d372e0f424",
+   "content_sha256": "6b254958e4570f3940ea8dceb2419b3eed7d097de2de96e29263f9ea6d54c476",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "046f8504f3530572ce91c131ddc3957cac0e3fc70b2785a5bbf738d4e2584a2b",
+   "stripped_sha256": "a3bdead303746cafb5fea6b4b481cefb8fa89cf581749544b5e076d8682592aa",
+   "suite_score": {
+    "required": 14,
+    "made": 14,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 14,
+    "routed": 14,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    52.9,
+    56.2
+   ]
+  },
+  {
+   "id": "0047_LoLin_Designs_LoLin",
+   "split": "easy",
+   "source": "PCBench/PCBs/LoLin_Designs_LoLin",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "46",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "bcdd0420ac1ce6aeaf3f0dc5432ed9b4c524a1dd4ebf52f94d8101c34a300f67",
+    "board.kicad_pro": "5c0fee7ffe54314d4904e1db719764684309a4a13da2dd9f20a9f32b91d3a62a"
+   },
+   "board_sha256": "bcdd0420ac1ce6aeaf3f0dc5432ed9b4c524a1dd4ebf52f94d8101c34a300f67",
+   "rules_sha256": "4d686e96d82ffa3c535dfb1bbda2018345d16efe4b41066e3f21fb291df07d4a",
+   "content_sha256": "7aa0e2ad777f959a13b36f5810a4588c7de051434b6d1e01039fb9c08671f50d",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "342b35d8c7ba21ac2a7ec03b87f88896e2c5d46836b0731600e50d0d469629e6",
+   "stripped_sha256": "a492077ba57c93a9586600e27508c39b96414f34ad98b319c5f5c25caacb7ad9",
+   "suite_score": {
+    "required": 14,
+    "made": 14,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 14,
+    "routed": 14,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    56.2,
+    54.4
+   ]
+  },
+  {
+   "id": "0048_MySRaspiGW_MySRaspiGW",
+   "split": "easy",
+   "source": "PCBench/PCBs/MySRaspiGW_MySRaspiGW",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "47",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "53bd2ff30a60de2f4fe52e384e9ad24fc1a63773ae7cf8bd8f1c3d5fb9ed4825",
+    "board.kicad_pro": "8d8193e756565b31c82e0003bcd92b8457bc762acc6a0f9f2b8443eec3c67537"
+   },
+   "board_sha256": "53bd2ff30a60de2f4fe52e384e9ad24fc1a63773ae7cf8bd8f1c3d5fb9ed4825",
+   "rules_sha256": "5c3348dfdda444909a8c9c9a2ddbf191acbaf21672d9bf80cd10a50bf948aab0",
+   "content_sha256": "ff4b34772ee0d94e8abfa94bd2989f6f53544fab4972dc32142a33242f0c2fbe",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "6a4872f67c8705efb550e7053967772faeb053576348ea811229352d27041c1f",
+   "stripped_sha256": "bb5f75d4cbd69d306c4f5e7d5f842e5a1bcfa1644ad896ae372553c98290b70b",
+   "suite_score": {
+    "required": 13,
+    "made": 13,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 13,
+    "routed": 13,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    56.2,
+    54.4
+   ]
+  },
+  {
+   "id": "0049_MySRaspiGW_MySRaspiGW_PA_LNA",
+   "split": "easy",
+   "source": "PCBench/PCBs/MySRaspiGW_MySRaspiGW_PA_LNA",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "48",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "457bbd2345b2f8f244c9aa9f9f458cfb6ca1af74036bd0a561c74317539b3aa8",
+    "board.kicad_pro": "8d8193e756565b31c82e0003bcd92b8457bc762acc6a0f9f2b8443eec3c67537"
+   },
+   "board_sha256": "457bbd2345b2f8f244c9aa9f9f458cfb6ca1af74036bd0a561c74317539b3aa8",
+   "rules_sha256": "5c3348dfdda444909a8c9c9a2ddbf191acbaf21672d9bf80cd10a50bf948aab0",
+   "content_sha256": "f6e220cf278b07fae9d3d5649149b1b99321996549002767fd5606ed019b6635",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "bdeceab7b4c35b4e0bc2070a4f24280027c76462bc5910dd05a855edf52ae214",
+   "stripped_sha256": "63a15e0da1758bcfa2fff9d0e9cf26328b3a8efcd32a7abeb3d188ae4fc4eab6",
+   "suite_score": {
+    "required": 13,
+    "made": 13,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 13,
+    "routed": 13,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    56.2,
+    54.4
+   ]
+  },
+  {
+   "id": "0050_MySRaspiGW_MySRaspiGW_PA_LNA_Pimoroni",
+   "split": "easy",
+   "source": "PCBench/PCBs/MySRaspiGW_MySRaspiGW_PA_LNA_Pimoroni",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "49",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "181ec0a2cfed28b054d35ddef90ed30619cc79e2da4a888003b95d79f7b5da1a",
+    "board.kicad_pro": "8d8193e756565b31c82e0003bcd92b8457bc762acc6a0f9f2b8443eec3c67537"
+   },
+   "board_sha256": "181ec0a2cfed28b054d35ddef90ed30619cc79e2da4a888003b95d79f7b5da1a",
+   "rules_sha256": "5c3348dfdda444909a8c9c9a2ddbf191acbaf21672d9bf80cd10a50bf948aab0",
+   "content_sha256": "d99af874fc8b7d55627e54301cd5e471d9064fde3795ebc68a8f2c1bc9c75a50",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "e0eb109b989f3c19fd6ca8bfeabaa121dca602358f6804ee16ee32be4d6ce79b",
+   "stripped_sha256": "6d5043110db05303e294fc9ed254d5ee72fd845699da25450fafd1d268ca9dc5",
+   "suite_score": {
+    "required": 13,
+    "made": 13,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 13,
+    "routed": 13,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    54.4,
+    56.3
+   ]
+  },
+  {
+   "id": "0051_MySRaspiGW_MySRaspiGW_Pimoroni",
+   "split": "easy",
+   "source": "PCBench/PCBs/MySRaspiGW_MySRaspiGW_Pimoroni",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "50",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "804c0869817378376c68335ae1961ac2b00a8eaaeea48f980ad2ae1ef1a0eb14",
+    "board.kicad_pro": "8d8193e756565b31c82e0003bcd92b8457bc762acc6a0f9f2b8443eec3c67537"
+   },
+   "board_sha256": "804c0869817378376c68335ae1961ac2b00a8eaaeea48f980ad2ae1ef1a0eb14",
+   "rules_sha256": "5c3348dfdda444909a8c9c9a2ddbf191acbaf21672d9bf80cd10a50bf948aab0",
+   "content_sha256": "cb858179bacdad26c3864759ae6b7971ec34ec95b900105256aee88df90ecaca",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "c9e6b96801a0f943ae397d49e562ff6355caf6743efa78019c07661e7e2b3d2b",
+   "stripped_sha256": "07bf47ac084d20130a369a4e599a55388ddfa8ccbaff03f950b23d0c566480ea",
+   "suite_score": {
+    "required": 13,
+    "made": 13,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 13,
+    "routed": 13,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    54.4,
+    56.3
+   ]
+  },
+  {
+   "id": "0052_breakout-boards_50-to-100",
+   "split": "easy",
+   "source": "PCBench/PCBs/breakout-boards_50-to-100",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "51",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "8f93efa968c5dd5a1fb588e43e9905bcd0bb167ab5490ff74ffa1ca98e734f6a",
+    "board.kicad_pro": "836c3dd3e91bae5e4ed83897e7cdcfe9a5faf9928fd122e67004f4b380387381"
+   },
+   "board_sha256": "8f93efa968c5dd5a1fb588e43e9905bcd0bb167ab5490ff74ffa1ca98e734f6a",
+   "rules_sha256": "db8f4fab0467c6477077742fc0e4c04a9924590018108b1b264ebd94c7505643",
+   "content_sha256": "fce7772244707b941960d1cb72ca0ecff5e14f2a3b33f34d389eb958f60c510a",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "b537cb247609bb4911bf4938a418297a7c410de6a8c5bb985e20a71f6e3599dd",
+   "stripped_sha256": "63ead27c3a9ce825c1c3d96f15a7e64ad6d4cbf59b749b5d89564b13ad4dd8a5",
+   "suite_score": {
+    "required": 10,
+    "made": 10,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 10,
+    "routed": 10,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    54.4,
+    56.3
+   ]
+  },
+  {
+   "id": "0053_mechkeys_lfk78-jtag",
+   "split": "easy",
+   "source": "PCBench/PCBs/mechkeys_lfk78-jtag",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "52",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "a7cdb72b7ecf03e7bab6b1edea0651b377ff0c1d3c92f7e4ee3f2ba46c5e374c",
+    "board.kicad_pro": "de16a4bb28be30b391be1ebf3b9e0db848eb17c1ca332d530bbd7bccb4760f4a"
+   },
+   "board_sha256": "a7cdb72b7ecf03e7bab6b1edea0651b377ff0c1d3c92f7e4ee3f2ba46c5e374c",
+   "rules_sha256": "5830c5b48d4b3af160713c6016ac5611f219006338986e6f1c4cc4238c2eeead",
+   "content_sha256": "9aa8b0b34173359e66650ade013853a6eb37d3e9713de9992cacf37796346bda",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "40caca9819a57444404ecb93e195eb22a7b0674f6a79017a11a2761f466ffd91",
+   "stripped_sha256": "d959a834906baeba252667ad983a13263377e15026a0b14121afb5be8f4a11dc",
+   "suite_score": {
+    "required": 10,
+    "made": 10,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 10,
+    "routed": 10,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    56.3,
+    58.9
+   ]
+  },
+  {
+   "id": "0054_induction-hob_temperature-sensor",
+   "split": "easy",
+   "source": "PCBench/PCBs/induction-hob_temperature-sensor",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "53",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "35e78bbeecb5ae5da89736be2e64fb708dbeb93d86cf94c0f2ac91f099c2ec42",
+    "board.kicad_pro": "8ed4cafabc6058d4ce6ea4ab43e704f8edb7b46e47c16b2fc3e39b0f77987910"
+   },
+   "board_sha256": "35e78bbeecb5ae5da89736be2e64fb708dbeb93d86cf94c0f2ac91f099c2ec42",
+   "rules_sha256": "3f99b7bc833ec062f71bd878d2d7e0673a7c0ea4b621e7a2d5445d388d2254c6",
+   "content_sha256": "2d28920c0e19fdf8b05dfe1695d6b77cc96b5c108035f9dc694f0e87cf919831",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "598ea9aca2c0ac7f2ff8678694fd58db9a1f33424475b665b6745ab3d0761557",
+   "stripped_sha256": "b7cb809a1178b5374fb612c48ae514a4a468c1b01e8309efcee06b69b0bda23b",
+   "suite_score": {
+    "required": 15,
+    "made": 15,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 15,
+    "routed": 15,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    56.3,
+    58.9
+   ]
+  },
+  {
+   "id": "0055_dustbox_Dustbox",
+   "split": "easy",
+   "source": "PCBench/PCBs/dustbox_Dustbox",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "54",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "e6481bbd1e7e3c36cbd18ca46ae1bd9b5a88c739c46b1faf893b437ce18fecc5",
+    "board.kicad_pro": "bc0ef46b4d0273a3062ee76fee5cf7a759b64ff60a9cd2022344344ca1efe3b0"
+   },
+   "board_sha256": "e6481bbd1e7e3c36cbd18ca46ae1bd9b5a88c739c46b1faf893b437ce18fecc5",
+   "rules_sha256": "3c7765a23f21a176ee09134af7c503a75af80b0236e08f25045f93f160163618",
+   "content_sha256": "34ad4e06575f76b26337a01441498663bb4f930a61e133d7d21f1a4808b32d5a",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "fbaced9c0e2fe34d5f414f0ca6e0fcf7e1b5f285c834e5e17cf261266f88af4c",
+   "stripped_sha256": "68edf7fc32163e134ed0acd538eb27b67c1a99cbfb5a33195ed1de0c22062aff",
+   "suite_score": {
+    "required": 14,
+    "made": 14,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 14,
+    "routed": 14,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    56.3,
+    57.8
+   ]
+  },
+  {
+   "id": "0056_nrf2rfm69_nrf2rfm69",
+   "split": "easy",
+   "source": "PCBench/PCBs/nrf2rfm69_nrf2rfm69",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "55",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "aebdb9aad4ae985710f313354140c193989d11faff73897f9ac8ba7d788fd01b",
+    "board.kicad_pro": "11b0832b0e41b25695e9231483a36f4d428838ece0b942379df2f1b92b53cada"
+   },
+   "board_sha256": "aebdb9aad4ae985710f313354140c193989d11faff73897f9ac8ba7d788fd01b",
+   "rules_sha256": "4c114d04c8f1465c60f464467d6af6d66d1d56ba138e70c85e923d8764ad17b6",
+   "content_sha256": "1ca0b1d9c8eb424d0ab84bd9cfe4ef8d330faa1357905a6bad63b074de6744ac",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "fcb4fb3f1c83007ea2bae88b5ca9668e8ac33d927935f653da1a84b97be2c78d",
+   "stripped_sha256": "5ff7af2255e4417898b3b38d2782b5a28668512066267b216f59fd230ee7d92e",
+   "suite_score": {
+    "required": 12,
+    "made": 12,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 12,
+    "routed": 12,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    58.9,
+    58.3
+   ]
+  },
+  {
+   "id": "0057_tepmachcha_tepmachcha",
+   "split": "easy",
+   "source": "PCBench/PCBs/tepmachcha_tepmachcha",
+   "licence": "Check the original design terms in PCBench",
+   "sealed": "tepmachcha",
+   "artifact_dir": "56",
+   "threads": 4,
+   "error": "ValueError: Refused: tepmachcha is a held-out board (plan item 134)",
+   "host_load": [
+    58.9,
+    58.9
+   ]
+  },
+  {
+   "id": "0058_scimpy_powersupply",
+   "split": "easy",
+   "source": "PCBench/PCBs/scimpy_powersupply",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "57",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "46ab3ff650a517a054f827c1d1e4acdf378c490a616c4bfcfdcd78a4239300c4",
+    "board.kicad_pro": "c75a0190bb06f5c253855ea405139973f3fd7d68541b60193b7af43f6ab348dc"
+   },
+   "board_sha256": "46ab3ff650a517a054f827c1d1e4acdf378c490a616c4bfcfdcd78a4239300c4",
+   "rules_sha256": "ddeda5a7fd8a0161ee789845330a4b02323d75a4095e695e54446b89b3839d47",
+   "content_sha256": "f609c85203c2e3feb94090061102bb513cdb54810aec252520bfdca510511045",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "7135e4036e96d5a35d2b5f1dbf84c03a90d2f304282e6ea7cd58cdcd0b4f2a68",
+   "stripped_sha256": "d139e15d3a5db7304b5297ffae59b8708a8e42c9b09488d8158af1f95b19ecc7",
+   "suite_score": {
+    "required": 17,
+    "made": 17,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 17,
+    "routed": 17,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    58.9,
+    58.3
+   ]
+  },
+  {
+   "id": "0059_marlin-neopixel-bridge_ATtiny85_Marneo",
+   "split": "easy",
+   "source": "PCBench/PCBs/marlin-neopixel-bridge_ATtiny85_Marneo",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "58",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "f43908f53b47bdf28f127115d5eb6598d4598b4a3ea3de4601160b2f13717e79",
+    "board.kicad_pro": "17de630cd59de2427472f276acc1838c2afbf2b62a5bfb5c05b1b17f1e258190"
+   },
+   "board_sha256": "f43908f53b47bdf28f127115d5eb6598d4598b4a3ea3de4601160b2f13717e79",
+   "rules_sha256": "0dc875ef0a3eb689d5b7776582d4b24f7d5122b307b8d1af910f0073e32a0462",
+   "content_sha256": "e61cd38a88a919bd7c1565c59460aecd290a0a3665db0863671d8c677a2bac51",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "475b30c20eb63856b2b97e6065e4e35bc341ee4a28839d6bd5239833d2906214",
+   "stripped_sha256": "6b88500bcf5dee9692d9f473dd8afa2b3cbd439ed2c4b4cf229c63ab942315f9",
+   "suite_score": {
+    "required": 16,
+    "made": 16,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 16,
+    "routed": 16,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    57.8,
+    54.9
+   ]
+  },
+  {
+   "id": "0060_Paperino_HW_paperino_breakout",
+   "split": "easy",
+   "source": "PCBench/PCBs/Paperino_HW_paperino_breakout",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "59",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "62c3ee4d3a85045eeaca56f8fa0dec7a8d6078173cfcf841a7e6cb5928408c6d",
+    "board.kicad_pro": "8c2af4202e03750956df2c793a8c2a57ded9af4935132c204aa96086a90f4668"
+   },
+   "board_sha256": "62c3ee4d3a85045eeaca56f8fa0dec7a8d6078173cfcf841a7e6cb5928408c6d",
+   "rules_sha256": "63174d22e27fc9864483740a48fa96e56c57c162cfa01762d45d26b3d99d27f2",
+   "content_sha256": "d3ee60b53598013c4091f36ac30d0499c4a882660912f400b5683f5c4e9f015f",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "c37816f6c57bd557cabbe6b5e865f70a23721713283c7106adec7d32a5edddfc",
+   "stripped_sha256": "e2b0bd6e5458160ffc3b3a7818e5e9aec28a12d2766945b14f22673e6efb4070",
+   "suite_score": {
+    "required": 11,
+    "made": 11,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 11,
+    "routed": 11,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    58.3,
+    61.7
+   ]
+  },
+  {
+   "id": "0061_kitspace_temp_breakout",
+   "split": "easy",
+   "source": "PCBench/PCBs/kitspace_temp_breakout",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "60",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "72f301377097aee93db39a6547f3d271954eaf1b5ee1c3fa7b45862e934b6839",
+    "board.kicad_pro": "b454f47a9c2ba61745110a7690b692d1a7b5630c1ff81574e93567cade698e0a"
+   },
+   "board_sha256": "72f301377097aee93db39a6547f3d271954eaf1b5ee1c3fa7b45862e934b6839",
+   "rules_sha256": "76d226a3636c946bf86d84a32b40a2b972d0e197ea9dd74d8d8ebc0fd09e95e7",
+   "content_sha256": "6df8299a1795074b4f6769e2e170d4d620d98e0373082c44fbe17d37121f967c",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "16d155e7c5591d1c7460058ecb894234155088ad60dff49f1fb41478931f4362",
+   "stripped_sha256": "9b3fb67c07a9642b7dbb8438d71eefcd22a8d7bbf854b4bcc44a8e719aad797e",
+   "suite_score": {
+    "required": 20,
+    "made": 20,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 20,
+    "routed": 20,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    58.3,
+    59.8
+   ]
+  },
+  {
+   "id": "0062_I2CTempsensor_sensors",
+   "split": "easy",
+   "source": "PCBench/PCBs/I2CTempsensor_sensors",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "61",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "9e217916aeeea901a560542ff4894ace9daa3cf26263718be64026cca9d72eca",
+    "board.kicad_pro": "9df274cd67d305389f66829a1acb28809476afcd430c889b818353c5fdbbd6d0"
+   },
+   "board_sha256": "9e217916aeeea901a560542ff4894ace9daa3cf26263718be64026cca9d72eca",
+   "rules_sha256": "1b1e5deec88f9d9aad402a1fba9b5f70c05eaef55b9f514f4455aafba2aec2cd",
+   "content_sha256": "72ebd0df2f36c5f18bdb78fd58014e788d7d60c379847d334f36e3415301c851",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "046838d70ae8b75772572a5d331114e1787f13788842f3d8cd05fa43edee9b63",
+   "stripped_sha256": "1459bb6cbe3d9fd274de4b0eeff8eff2a3e5c1b9ef7b36ca59068acfdcea5046",
+   "suite_score": {
+    "required": 18,
+    "made": 18,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 18,
+    "routed": 18,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    54.9,
+    59.8
+   ]
+  },
+  {
+   "id": "0063_stlinkv2_breakout_stlink_breakout",
+   "split": "easy",
+   "source": "PCBench/PCBs/stlinkv2_breakout_stlink_breakout",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "62",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "a2362fb910e27bc224f60fa0c9b7611e29097c0b320b38a2d9c9110c832a0293",
+    "board.kicad_pro": "14401a8d1907bf9de0fb3a81253fdd7855e217941de4e8db3bc0f0e5125a59f1"
+   },
+   "board_sha256": "a2362fb910e27bc224f60fa0c9b7611e29097c0b320b38a2d9c9110c832a0293",
+   "rules_sha256": "1bfd3505aa5816ac30269084ebd306a22e2924a675479ee444f87be1684786c8",
+   "content_sha256": "0a010f9409fda86aa56cdb88631f549a96a9b197447baf9c73902771486beb4b",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "f9c8351514c95557650fc9fef0b4e36c5b876a9bdb82f815e88b1ccc9caa9a1a",
+   "stripped_sha256": "393d6d63125037ea1bb67fee086343041d1f5c1f1bec16d87b99adf6361e85ce",
+   "suite_score": {
+    "required": 17,
+    "made": 17,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 17,
+    "routed": 17,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    61.7,
+    51.6
+   ]
+  },
+  {
+   "id": "0064_kicad-guitar-preamp_Preamp-Instructables",
+   "split": "easy",
+   "source": "PCBench/PCBs/kicad-guitar-preamp_Preamp-Instructables",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "63",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "c09d0be712cafff8778a403633fecd21a7f7830f02b8716ac50729ce3887e348",
+    "board.kicad_pro": "6fdf30fea2da22557115fabe09d30fd75f3a46aeb10a780a152b3646b599cf1c"
+   },
+   "board_sha256": "c09d0be712cafff8778a403633fecd21a7f7830f02b8716ac50729ce3887e348",
+   "rules_sha256": "61b08546410f15a547aff7117c72381593c649fc6b250402a366821d8e5c0f0b",
+   "content_sha256": "3200050d094d2c00fb65a052b2b97a06717858bb4aa2431c7af67fcc5410696d",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "517368a9477d6234e6e79c9af5cdf76c09d83d77d02e0c491e5fcb5d64078aca",
+   "stripped_sha256": "cd8177134f27704e5a85eb825c43b11ce18509089d00a929c5e0651763e2359e",
+   "suite_score": {
+    "required": 17,
+    "made": 17,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 17,
+    "routed": 17,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    59.8,
+    51.6
+   ]
+  },
+  {
+   "id": "0065_DiscoDanceFloorV1_BusTerminator",
+   "split": "easy",
+   "source": "PCBench/PCBs/DiscoDanceFloorV1_BusTerminator",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "64",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "6978181716117dc792c46d48f8a2f656690581d95dc3ce8ab282a5ece9cb2998",
+    "board.kicad_pro": "ca9dad95ad1872e3ff10f1eae0297e74e9ec3098f1c16fd8b82e74970b067b7d"
+   },
+   "board_sha256": "6978181716117dc792c46d48f8a2f656690581d95dc3ce8ab282a5ece9cb2998",
+   "rules_sha256": "a186cbf7d3dfa3be4ecc0987b2eece9276dcbc7ee8d57365b232c606c2442d59",
+   "content_sha256": "6a8969ed493b9a5a3b66860b5d120e2e4828b60689bbb58d5b890454ac4f9b9f",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "d4bd0b7978c64acacbd1dc6346aec01f741b5c87bd5be938533e7e638347e552",
+   "stripped_sha256": "d20aa7f4798b7900fc1c60a2dac0ccfb5233580bdfaaf3ac4b6d326a5a196c7c",
+   "suite_score": {
+    "required": 16,
+    "made": 16,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 16,
+    "routed": 16,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    59.8,
+    51.2
+   ]
+  },
+  {
+   "id": "0066_ESP8266-WS2811-LEDs_ws2811controller_panels",
+   "split": "easy",
+   "source": "PCBench/PCBs/ESP8266-WS2811-LEDs_ws2811controller_panels",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "65",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "6f24f20a50504b9ac48a9cbc19cc372fa2d714b8f4065876ae403075ca3dcc41",
+    "board.kicad_pro": "5bec56a76556e2cea4bb2730a21c142b85d5c41687d8fcbd5f030febd4549856"
+   },
+   "board_sha256": "6f24f20a50504b9ac48a9cbc19cc372fa2d714b8f4065876ae403075ca3dcc41",
+   "rules_sha256": "df904f40b76ef1485d9925c617ecb6334b9bdaf67340981bc41920c3e23b539b",
+   "content_sha256": "3a828e32d6a6e4d0cdba049caddee81562f25a9b8de133b04498b77256002a1f",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "00bb19f47a6cad63f53f951142d6fc0972174d8d55642363737030ec95a6bb71",
+   "stripped_sha256": "2f980fc3afd3664518275a5b58e88102bef2047484a1ccd75b44f36b2190f124",
+   "suite_score": {
+    "required": 15,
+    "made": 15,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 15,
+    "routed": 15,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    51.6,
+    50.4
+   ]
+  },
+  {
+   "id": "0067_radio_saw_dcc6c",
+   "split": "easy",
+   "source": "PCBench/PCBs/radio_saw_dcc6c",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "66",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "341abe9b715d74271c4f63dbd8f7aabc4c1bfa4cf4151c6c9aee2e1fefb5201e",
+    "board.kicad_pro": "7936a0306a9fca8375c233abad06a85cf23c47c4dfe5d60751e8f9bfda172bcc"
+   },
+   "board_sha256": "341abe9b715d74271c4f63dbd8f7aabc4c1bfa4cf4151c6c9aee2e1fefb5201e",
+   "rules_sha256": "08e9b394ba7176d93263d3117a45f335267fbc0ad35f45724bac4caafd12e699",
+   "content_sha256": "e5292658ff72dda1fd52c889275d28a8cf47b34cb9cad02839275868d7bf0349",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {
+    "off-board": 10
+   },
+   "gap_excluded": 10,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "528a9c7990741bb333c78239aa4d16a4fd882430e7c6f5ba37dadbbc9eda0654",
+   "stripped_sha256": "cab0ca354886d44034064dc35914494afcb2ecc4c7310a00a09354c5ed3a20ff",
+   "suite_score": {
+    "required": 19,
+    "made": 9,
+    "routability": 0.47368421052631576,
+    "errors": 0,
+    "pass": false
+   },
+   "hyperroute": {
+    "connections": 9,
+    "routed": 9,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 10,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    51.6,
+    51.0
+   ]
+  },
+  {
+   "id": "0068_AVR-ISP_pogo-plug_1.27mm_AVR-ISP_pogo-plug_1.27mm",
+   "split": "easy",
+   "source": "PCBench/PCBs/AVR-ISP_pogo-plug_1.27mm_AVR-ISP_pogo-plug_1.27mm",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "67",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "b69d9ab197cf7626fb6132536891a38e13d26934fa2a6be73746a18a9b5c7fc7",
+    "board.kicad_pro": "65778323696f21396974d251e596a0dbd26c764fd0f793797588e67caf01a25d"
+   },
+   "board_sha256": "b69d9ab197cf7626fb6132536891a38e13d26934fa2a6be73746a18a9b5c7fc7",
+   "rules_sha256": "e173dc4ee44f8fd0a02387170e5dced91707cad4c1b089ef4ff641652b90b669",
+   "content_sha256": "6e61cf30a4a1a1926ffcee678180b569f14aa8292f74abdcea9edf160222ab14",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "02e60fc3cc7f47751dce4699c1e8ddb023f5ca4a6c8db1163349f661cb02d93e",
+   "stripped_sha256": "7221c3c4c5c65f44fc8605478d1f5f4467b1b8b1f29705a05d3261618a318b10",
+   "suite_score": {
+    "required": 6,
+    "made": 6,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 6,
+    "routed": 6,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    51.2,
+    49.6
+   ]
+  },
+  {
+   "id": "0069_C-BISCUIT_crowbar",
+   "split": "easy",
+   "source": "PCBench/PCBs/C-BISCUIT_crowbar",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "68",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "373ff69b080b31c775bc6a3628fea4abbe4e761de7a423098430ef472e6fc39d",
+    "board.kicad_pro": "fe8c571f10ce9094d9fdbbe16f5826bc896e82330d38603482ae05742b227073"
+   },
+   "board_sha256": "373ff69b080b31c775bc6a3628fea4abbe4e761de7a423098430ef472e6fc39d",
+   "rules_sha256": "6c14ccb6a3f571f87ea10548581d8ad1dd7ffda4368fa7d9c3afc1ffd11e8b09",
+   "content_sha256": "14298626a1a1f04c72eeb25e285f912827b1d7476f068220a5540349b7f047be",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "ca5f88fa16233d3d0b445150994342e985ab63694927a81de3b4e84484e5d773",
+   "stripped_sha256": "d788e457687c834be2c722250712e222aecca1d562ee6c428799b5333aea8478",
+   "suite_score": {
+    "required": 18,
+    "made": 18,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 18,
+    "routed": 18,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    50.4,
+    49.5
+   ]
+  },
+  {
+   "id": "0070_Raspberry-Pi-Soft-Power-Controller_Switching Supply TPS563208 MCI",
+   "split": "easy",
+   "source": "PCBench/PCBs/Raspberry-Pi-Soft-Power-Controller_Switching Supply TPS563208 MCI",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "69",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "9f96685e63de8eecc93efe62ab1eecba8e41bebff905f71d0e915eb75a312e94",
+    "board.kicad_pro": "0aab4d0f1b9e7cde8117eee9d99d884d9653c8057e324779d1726cd3493dae51"
+   },
+   "board_sha256": "9f96685e63de8eecc93efe62ab1eecba8e41bebff905f71d0e915eb75a312e94",
+   "rules_sha256": "38f28d0e08651e7a57dbb4b43ade054ead1cdfa7eb62b001b4df8f401d891911",
+   "content_sha256": "7fc5afa95340abff755930c99d362104decf8828161a46f695e3878ce43b3a37",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "1fd2d7dd2d2e14ad4680b84cf2e42c1a5801be3a15bf8fbaa83bd33fb21db2ed",
+   "stripped_sha256": "a03f356ab073b95d768812dd6057217e3e29083b891bcf00d3f45a181b3a9560",
+   "suite_score": {
+    "required": 17,
+    "made": 17,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 17,
+    "routed": 17,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    49.6,
+    50.1
+   ]
+  },
+  {
+   "id": "0071_hackyflasher_Flasher",
+   "split": "easy",
+   "source": "PCBench/PCBs/hackyflasher_Flasher",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "70",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "3fe0d251301234e29c813a17f7c4b78abccc4b0862ef50ed8e9c99ac169b9431",
+    "board.kicad_pro": "38a695800268cf590ea2062e4972f5728ed22160d4a780b9493d6b7ac508a71e"
+   },
+   "board_sha256": "3fe0d251301234e29c813a17f7c4b78abccc4b0862ef50ed8e9c99ac169b9431",
+   "rules_sha256": "70ee077e033bad79ad2745dc5886014abc0e1e39a56ae053ebe72fd6314ab498",
+   "content_sha256": "9a9a66f2398638801ed7dbbb0cf36a852058fb6df2452a9e873e4794cf53fce4",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "7dca5a7b0935e01a8994a4f7cddbf52bf10bc60c816fb3364fd1169bb6a14e3d",
+   "stripped_sha256": "55fe224e98db5fd57e58dbd294bf121e5b9da2271d439754459944f045fb4330",
+   "suite_score": {
+    "required": 16,
+    "made": 16,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 16,
+    "routed": 16,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    51.0,
+    53.3
+   ]
+  },
+  {
+   "id": "0072_esp8266_wi07_3_adapter_esp",
+   "split": "easy",
+   "source": "PCBench/PCBs/esp8266_wi07_3_adapter_esp",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "71",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "ae0793b6013bb027168acc0f092a83d851f18e9bb01f1567dd5d5e43bb6063bc",
+    "board.kicad_pro": "1b6f36103695a5c407989a5976003dcb024093926cda995a911d1ff0eb96cbb0"
+   },
+   "board_sha256": "ae0793b6013bb027168acc0f092a83d851f18e9bb01f1567dd5d5e43bb6063bc",
+   "rules_sha256": "062c52d4b5e2f822a6cef5854aec1425f851a44b11ba83817d3c368c9098ca2f",
+   "content_sha256": "05d60d5c6fb26bb853f60db67b54ac6626e398f61c724ea0c27cb01f185280b4",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "554999d745482b40296478c297a6e97c06a19370004badeee98982c8e2af510d",
+   "stripped_sha256": "200e023de86b59e959189781841b27898290e934fd5f0698307f3a584de9ace0",
+   "suite_score": {
+    "required": 15,
+    "made": 15,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 15,
+    "routed": 15,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    49.5,
+    56.0
+   ]
+  },
+  {
+   "id": "0073_z2amiller_sensorboard_programmer",
+   "split": "easy",
+   "source": "PCBench/PCBs/z2amiller_sensorboard_programmer",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "72",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "ff1f9594523ff6621641e6ac7a235f7886430fcabd2974da4972f5014c3f5c87",
+    "board.kicad_pro": "7ad9e85bd65a8d141620bccac2663e51c3de07a500ef5010906d0d05d9673642"
+   },
+   "board_sha256": "ff1f9594523ff6621641e6ac7a235f7886430fcabd2974da4972f5014c3f5c87",
+   "rules_sha256": "3c6d028ab372c5540c893c3bd61493fa61ed509732f716090169368381db66a9",
+   "content_sha256": "e98125e86b98ec383db4b5f72a323a41980f53c64f05a243cb3369e285f3fde5",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "06fcbcdd4e84667453e2787a8a6ee150bdd5b8461e40fb208d364848e7e71f8f",
+   "stripped_sha256": "8849aa43979ed4c867c97e6a3f8d400a299a51f635da3a6c8df718a8254ae25c",
+   "suite_score": {
+    "required": 15,
+    "made": 15,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 15,
+    "routed": 15,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    50.1,
+    56.0
+   ]
+  },
+  {
+   "id": "0074_kitspace_12V5A_breakout",
+   "split": "easy",
+   "source": "PCBench/PCBs/kitspace_12V5A_breakout",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "73",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "ee31c3060d3d9ada6baf84268a1ea9bfd08e280591dc447c965a3a918de45683",
+    "board.kicad_pro": "e2b504d5b6830cdfd0c31c017027825e96a66f8f4dc4c7b3e5312af44f22946a"
+   },
+   "board_sha256": "ee31c3060d3d9ada6baf84268a1ea9bfd08e280591dc447c965a3a918de45683",
+   "rules_sha256": "8ba704f38e507b97c5647b5bea3aae0562b7e9d40e3f88543f26ab0a8b4249be",
+   "content_sha256": "2294add914c1e56acd0976550739cd8d573c8e82aebcfa9601b48c7de7218792",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "7464ed7c4bf72ecc7889ff228cd515c5ea9a5060aead844a2286a718d0e3ab13",
+   "stripped_sha256": "1f17a29bd44ea44c084934d4f657a935988b571acb8e4cb4bc7f201bd3c9d17a",
+   "suite_score": {
+    "required": 22,
+    "made": 22,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 22,
+    "routed": 22,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    53.3,
+    55.8
+   ]
+  },
+  {
+   "id": "0075_RPi-ATtiny85-Programmer_rpi_attiny85_programmer",
+   "split": "easy",
+   "source": "PCBench/PCBs/RPi-ATtiny85-Programmer_rpi_attiny85_programmer",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "74",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "30fc4959a0a71073aae1602b83704a5155dc74888af5d3b087719b42e68c271b",
+    "board.kicad_pro": "7603d849d5f0f88af7a7b0a1f466b887de7e8b8f748cfed4a1d98c9cec75f2af"
+   },
+   "board_sha256": "30fc4959a0a71073aae1602b83704a5155dc74888af5d3b087719b42e68c271b",
+   "rules_sha256": "5a456db7c6801aedae2da3ca170aa7b0e96df08f30bb1dd726eadd17c7107779",
+   "content_sha256": "a3322f1141b92f2b9e366e4cf446908981865be4726087770114d019ceb49850",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "9533e8ce0f9ea99e2d26d720da00879a85d2797dd86e67db4961c9cd7c49d5d4",
+   "stripped_sha256": "32335965e3212e4d260895f5011d4f7789ed6df8dcb48adc5ef28531f776bb35",
+   "suite_score": {
+    "required": 13,
+    "made": 13,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 13,
+    "routed": 13,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    56.0,
+    58.0
+   ]
+  },
+  {
+   "id": "0076_breakout-boards_usb-5v-3v3",
+   "split": "easy",
+   "source": "PCBench/PCBs/breakout-boards_usb-5v-3v3",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "75",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "88dadce346d7c7ffd4352538e9cbf5df59ce0ce954fc2d4aaf64c282d0ada097",
+    "board.kicad_pro": "30a2fa8fd3ea6702b94f6611d142f3b038b0d0a36b9df9970ddc8c87b9a46097"
+   },
+   "board_sha256": "88dadce346d7c7ffd4352538e9cbf5df59ce0ce954fc2d4aaf64c282d0ada097",
+   "rules_sha256": "40bfb708cdc75e510bee9674833db351c4bde9d671bbf8c388fd6b197facf725",
+   "content_sha256": "e44f684e60d86805a39257d36388a84ff1556ac831d2b6e3e026eb48ca6ccaad",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "69d5b5aaecebc54d976d3f07400c01e4b9c1a2106df3ed9896baa66d30c44ed1",
+   "stripped_sha256": "c73a8a20abbafd7a96a3e3582364f25b8d09da76d53212024c14c1f2fa95aaec",
+   "suite_score": {
+    "required": 22,
+    "made": 22,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 22,
+    "routed": 22,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    56.0,
+    58.0
+   ]
+  },
+  {
+   "id": "0077_HaveSome_PCB_HaveSomePCB",
+   "split": "easy",
+   "source": "PCBench/PCBs/HaveSome_PCB_HaveSomePCB",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "76",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "cc31d9ea7fca151f90566de175175581eba5f5f4470c1826a81b55d093499a8d",
+    "board.kicad_pro": "9a33efc987173b8a77ccce651c1cb23115d2bb1b59227975e28b19005ce67193"
+   },
+   "board_sha256": "cc31d9ea7fca151f90566de175175581eba5f5f4470c1826a81b55d093499a8d",
+   "rules_sha256": "5bb41c14a762c755202dd1888cdf3b6c88b516d1910e1e3d62996582eb8ed1e1",
+   "content_sha256": "038472fcbba713714811c3355538787e523ad969a883e279658caeadc2bd283e",
+   "timed_out": false,
+   "router_exit": 2,
+   "gap_counts": {
+    "boxed-in": 1
+   },
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 1,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "70de983c9223fb6623a572677b36e33c47467917ab80c281cd4679231c796bde",
+   "stripped_sha256": "f1ce939782a4f2b085913738f16f943bd90de2dfaddff04c48c0218213628e7a",
+   "suite_score": {
+    "required": 19,
+    "made": 18,
+    "routability": 0.9473684210526315,
+    "errors": 0,
+    "pass": false
+   },
+   "hyperroute": {
+    "connections": 19,
+    "routed": 18,
+    "unconnected": 1,
+    "percent": 94.74,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": false
+   },
+   "host_load": [
+    55.8,
+    55.5
+   ]
+  },
+  {
+   "id": "0078_Hardware_Playground_buck_led_driver",
+   "split": "easy",
+   "source": "PCBench/PCBs/Hardware_Playground_buck_led_driver",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "77",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "3ed3ac05c8e9dbfbeb81dfb4575723ee0be25f98bc97532bf7704927d2c8610c",
+    "board.kicad_pro": "1d1e320ef2ae71a5f9fb0193662411d7400367c5c9345a7f3720751ada8d9794"
+   },
+   "board_sha256": "3ed3ac05c8e9dbfbeb81dfb4575723ee0be25f98bc97532bf7704927d2c8610c",
+   "rules_sha256": "8c2a43c444fd8bcae7df4561addca2d91054e7dc35f3ec083b29538a00403ba4",
+   "content_sha256": "4fa1b13143195007bfa3d802ad4ced1bbd8955c0ae41742e5ffcfa207f00a59d",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {
+    "indeterminate": 1
+   },
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 1
+   },
+   "session_sha256": "ef8dd456f7a2a480d24c1c1b61b8bf11ed546f8eee53c598f73c635476b0e713",
+   "stripped_sha256": "ad8a6f2d84564d27844b11cf6de1f7f7d8522130343b7ac5fecb29c5d4a9b35e",
+   "suite_score": {
+    "required": 15,
+    "made": 14,
+    "routability": 0.9333333333333333,
+    "errors": 0,
+    "pass": false
+   },
+   "hyperroute": {
+    "connections": 15,
+    "routed": 14,
+    "unconnected": 1,
+    "percent": 93.33,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": false
+   },
+   "host_load": [
+    58.0,
+    54.2
+   ]
+  },
+  {
+   "id": "0079_Inkjet_InkjetBreakout",
+   "split": "easy",
+   "source": "PCBench/PCBs/Inkjet_InkjetBreakout",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "78",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "a7a1fd2a6244b78474e0f220a9771c463f7a461e66290dc8d93ded6e6efb8cb3",
+    "board.kicad_pro": "0dc3fb3ff1856263f91f86ddc40e7c33c20bc5a48f9f6e4607cfa6d1ecee9425"
+   },
+   "board_sha256": "a7a1fd2a6244b78474e0f220a9771c463f7a461e66290dc8d93ded6e6efb8cb3",
+   "rules_sha256": "9953edd64d01b8bba0cc369c22aa557c01ddc59b05ef7d26fd3fcbb841a60127",
+   "content_sha256": "2b092c773d04d8b06e6549910f59d369a6ea9a8595609dae2121a4d1a42fc5d8",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "c872abfd9e6f8d4f37fc3791a29e350238e2d8c60faf2645d246bcaa810d2cf6",
+   "stripped_sha256": "2054c51360633c2cb8814e685ce7726bbfee985d7cf031d873260d8042e405d2",
+   "suite_score": {
+    "required": 13,
+    "made": 13,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 13,
+    "routed": 13,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    58.0,
+    54.2
+   ]
+  },
+  {
+   "id": "0080_kitspace_RPi_shield",
+   "split": "easy",
+   "source": "PCBench/PCBs/kitspace_RPi_shield",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "79",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "5d168308a1a848964d4c89524549c346df28651b4be8e54724e83692a87e6f39",
+    "board.kicad_pro": "ba0708a48b3dd8125ac904b95b9c728454a601fe80100adb82bdd45c85af5887"
+   },
+   "board_sha256": "5d168308a1a848964d4c89524549c346df28651b4be8e54724e83692a87e6f39",
+   "rules_sha256": "f2b9c0aef7353fb9f8c0c5db30a25235d37d770962ac2ed261bd6866638d49da",
+   "content_sha256": "7c9ca06489405d351ed444e8704c009803a2a5570311b9a77f603db524050e31",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "6f6c1fd91d757dcc743cd6c0b7ed0d9f5eaf341699217f0f91893bbb2fafb6ff",
+   "stripped_sha256": "65484a70e6122fe6de66480153fcb2273a833fd0dc7545d6b83f6cd8e12a228d",
+   "suite_score": {
+    "required": 22,
+    "made": 22,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 22,
+    "routed": 22,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    55.5,
+    56.8
+   ]
+  },
+  {
+   "id": "0081_everled_everled",
+   "split": "easy",
+   "source": "PCBench/PCBs/everled_everled",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "80",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "893fe9ec83cbe755a758691bdabd186da06624128f213be301d500842c7dae7b",
+    "board.kicad_pro": "2fb57a67bcf0987f2912eac414f6a3560d3ef15ecc10175fa4b1161b933c1de9"
+   },
+   "board_sha256": "893fe9ec83cbe755a758691bdabd186da06624128f213be301d500842c7dae7b",
+   "rules_sha256": "87494c884f114822babdd9ac63a9c4a0dedbe967e01e03d152b1f7f4c48575ec",
+   "content_sha256": "b7a2b023dcb9157d3ad54d72b779e0f1bac74a6368a8d61f1da8673287c39981",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "7a9baf304899846535be536183ed7f05dc5bc83132e76a508ade940b97763219",
+   "stripped_sha256": "737c8c981d788cab7cb6c4cb24ed5e8f9e768cd9e6a6d56b3bf518d91e089498",
+   "suite_score": {
+    "required": 20,
+    "made": 20,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 20,
+    "routed": 20,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    54.2,
+    55.3
+   ]
+  },
+  {
+   "id": "0082_firefly-jar_solar_lamp",
+   "split": "easy",
+   "source": "PCBench/PCBs/firefly-jar_solar_lamp",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "81",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "e73ea23f393e977e1b808bef8ec56d5018da085eef12aea6f839ba9e82b28af0",
+    "board.kicad_pro": "c3ca22a51bb7e1ec80ca8c91cae6af7f4323502c09517f9c74887ebef169b350"
+   },
+   "board_sha256": "e73ea23f393e977e1b808bef8ec56d5018da085eef12aea6f839ba9e82b28af0",
+   "rules_sha256": "7f62588527a094fcc0c3f86314519a40d7b0779510e345f9ecf7f05667f7fb8e",
+   "content_sha256": "d47a1a8f9c259fe6f04f4bb6e02fe471955b54f4b1a98a3225140fb8b43348c4",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "c6ffa41c437133ece65284f6858a35e8be4ca6222fc77b4e7791dd1f0c86fb9f",
+   "stripped_sha256": "c9b540556c091d4d6bd33edec8da943803cc310a1cda4ec0d7234a0c278dc6e7",
+   "suite_score": {
+    "required": 20,
+    "made": 20,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 20,
+    "routed": 20,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    54.2,
+    55.3
+   ]
+  },
+  {
+   "id": "0083_DustSensorShield_DustSensorShield",
+   "split": "easy",
+   "source": "PCBench/PCBs/DustSensorShield_DustSensorShield",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "82",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "68c87fad4895e9970ce92a288874c55dd0dcde191deb4d91b5102239082c008a",
+    "board.kicad_pro": "81d85777c91afa510db7b78f02b71f034ca269ca64e8b7773ad51f3a9795b021"
+   },
+   "board_sha256": "68c87fad4895e9970ce92a288874c55dd0dcde191deb4d91b5102239082c008a",
+   "rules_sha256": "9a7f9c550dda9c3ec6ebaee9be0e9fe5c79236f6b86a43a7a6d4bd6ff39cd058",
+   "content_sha256": "94c66d9c98df9767a7bcc7fc05a39adf56cbf152a8004329360776779f184652",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "8cfd311af5ba87de2690a07c7811c1b4547740d6da91ef8141613464a4798c48",
+   "stripped_sha256": "67f535e8c9ef653da71a6312050e50b7db85194a53eb486986ca1b8e04b7a85c",
+   "suite_score": {
+    "required": 17,
+    "made": 17,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 17,
+    "routed": 17,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    56.8,
+    52.8
+   ]
+  },
+  {
+   "id": "0084_kitspace__autosave-nunchuk_breakout",
+   "split": "easy",
+   "source": "PCBench/PCBs/kitspace__autosave-nunchuk_breakout",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "83",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "0045c6abb7f02e62163f63ade40f0b329ba4dbcef7043bd118c7f180d3715d4d",
+    "board.kicad_pro": "dba9f6ba2163c08e72c9e3861bd2230e4aef1edd87c4b4450c27899522c87209"
+   },
+   "board_sha256": "0045c6abb7f02e62163f63ade40f0b329ba4dbcef7043bd118c7f180d3715d4d",
+   "rules_sha256": "b4e36024c5e2c7efcc4e1ecdec93e860d30dfbad1256d77625009869be3aaabf",
+   "content_sha256": "1e60a82071d8b0faad47070559530815db9b98ae2b19eda32b9080bcccf73a63",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "0e07e1a2bf68587352bf0d2948f0f6fde0043c34c4a3ab4bf867dda66053f14c",
+   "stripped_sha256": "85e0d8ec4680c14a858ffeaf15036763aae4a91ca40e291b0963ed48eff8fe5d",
+   "suite_score": {
+    "required": 21,
+    "made": 21,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 21,
+    "routed": 21,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    55.3,
+    48.2
+   ]
+  },
+  {
+   "id": "0085_mini-whip_mini-whip-power-feed",
+   "split": "easy",
+   "source": "PCBench/PCBs/mini-whip_mini-whip-power-feed",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "84",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "f074064fcf8798be0d22a8dabbef17df9b8eb4f3908a867ab7ea0576470caaaa",
+    "board.kicad_pro": "005a9f46c8a5e47b35a211abab8735729b9a49542223947ee43e3f9efa9f3db3"
+   },
+   "board_sha256": "f074064fcf8798be0d22a8dabbef17df9b8eb4f3908a867ab7ea0576470caaaa",
+   "rules_sha256": "bb76afa7fdaed87f757a857942219fb0beff47c4d119ca8f009ead9a82e231ac",
+   "content_sha256": "aa572025e21274d6480fcfbcb150dfb3075c8dedcfceceda4af731b8048c92e6",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "168fdf9b2a20c40f2fc0e1cf2c4867c13b1fb24b9e45bee4fcb5195195a756ba",
+   "stripped_sha256": "32decd150b83454a5b98ca11fe63725f2a3983cd841c768859e1f500c2596a29",
+   "suite_score": {
+    "required": 23,
+    "made": 23,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 23,
+    "routed": 23,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    55.3,
+    48.2
+   ]
+  },
+  {
+   "id": "0086_BB-PWR-8009_BB-PWR-8009_revA",
+   "split": "easy",
+   "source": "PCBench/PCBs/BB-PWR-8009_BB-PWR-8009_revA",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "85",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "8943c8a68e86f169906b1d57893314e47619f75f40140abc4140cffafd1ed068",
+    "board.kicad_pro": "fc8dcea27b7e990781feb8ddf69d2005bc46843c83cdd42bcc3ef7a8142d49c0"
+   },
+   "board_sha256": "8943c8a68e86f169906b1d57893314e47619f75f40140abc4140cffafd1ed068",
+   "rules_sha256": "1447b861261c7cf34f049417a89a9ff11727d08a32b14ead1a98cbe4af5fbd0b",
+   "content_sha256": "90b7aa5cfa55d9434a200d5c839ff66d5071cf4f1bee4bceab50b6f376a41866",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "b15e5797993e002908b6a95f515722922f966826f93fd2868647304bbf7a6beb",
+   "stripped_sha256": "7e2941099f3bbebba2bd3aaae4fc67c4b408b0cb86346f5e6db578dab64ea40f",
+   "suite_score": {
+    "required": 22,
+    "made": 22,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 22,
+    "routed": 22,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    52.8,
+    44.8
+   ]
+  },
+  {
+   "id": "0087_solar-lanterns_proto1",
+   "split": "easy",
+   "source": "PCBench/PCBs/solar-lanterns_proto1",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "86",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "b49a29ec1d716afb016f7b484b7bc0e158c35a6e9fde079d13f51f868fd4ac17",
+    "board.kicad_pro": "ea1fc05ae3ea072c9f3768e3b81bb4ab4e46d2fdcd622ebe411f6687e0092cd6"
+   },
+   "board_sha256": "b49a29ec1d716afb016f7b484b7bc0e158c35a6e9fde079d13f51f868fd4ac17",
+   "rules_sha256": "54e63fae1941581e1d2ed08abf789194d8daf7538b1b7e801bd86cdceb10144a",
+   "content_sha256": "7a9f4fd1250b7a8a20d08189e0b947bd8b2a0f8cca5e4bf401df07e26e954f8d",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "eb54372b563543a8b4471bade729b354e1954ca437201f69715b57071b2c6ef9",
+   "stripped_sha256": "3e95798f4ee8c4e3eb0f71fc082e38fce1328f970ade6ed3aece312ab02e0a4f",
+   "suite_score": {
+    "required": 21,
+    "made": 21,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 21,
+    "routed": 21,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    48.2,
+    46.5
+   ]
+  },
+  {
+   "id": "0088_DA_Lamp_attiny44a_servo_i2c",
+   "split": "easy",
+   "source": "PCBench/PCBs/DA_Lamp_attiny44a_servo_i2c",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "87",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "1d68adc61768589e026961819f491f252f37a0a5df7f12f42fa15c91dd8085c8",
+    "board.kicad_pro": "de8b4b815d0fb0fa8e8f721e0d1d54a759814037bf25001650cde74b84d17ff0"
+   },
+   "board_sha256": "1d68adc61768589e026961819f491f252f37a0a5df7f12f42fa15c91dd8085c8",
+   "rules_sha256": "3dfc63acffa6dec5f590928e29a3291960c1fc8678dd393bb4557104ef5b7575",
+   "content_sha256": "751fe30fcfa5db7bdbd67e51113dd0c4747558561b1dc39df918fa2bdbb663a9",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "9e90104c0d99b8a409f710c7262f98562e9cd819dedfe387189d3f2f75678895",
+   "stripped_sha256": "2f5b131fe0aafe48876da1fdf38acaee7d64b989d2e8e13a90e9c93e863168e3",
+   "suite_score": {
+    "required": 20,
+    "made": 20,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 20,
+    "routed": 20,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    48.2,
+    45.9
+   ]
+  },
+  {
+   "id": "0089_cobwebb-junction-box_CobwebbJunctionBox",
+   "split": "easy",
+   "source": "PCBench/PCBs/cobwebb-junction-box_CobwebbJunctionBox",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "88",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "1d65e609f6e0ccdf6bc0023c24fcf8020d0b8ec881f18a86d74bf08eb1b1e160",
+    "board.kicad_pro": "98c53d268538932809d7702adcd489ce0188a185b93e64f0ad65a7ea10285081"
+   },
+   "board_sha256": "1d65e609f6e0ccdf6bc0023c24fcf8020d0b8ec881f18a86d74bf08eb1b1e160",
+   "rules_sha256": "5a482b64217812a919f6802ff5435fadf0839fcbd744bf78bb86d76f37e65c27",
+   "content_sha256": "b99befc565a8b02fb2700bf58a9e49839c99574f3805d0f0b452006135b28029",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "3c2a2303bfe0346b211ca20037c1fc9542f4814f9f28e347ec78d0dbd47e62bf",
+   "stripped_sha256": "dc2d5f934b835d2f1aca1eb088b41aaf2c0ea9d6efc6a3cb78d83acdf4e67754",
+   "suite_score": {
+    "required": 20,
+    "made": 20,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 20,
+    "routed": 20,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    44.8,
+    46.6
+   ]
+  },
+  {
+   "id": "0090_keyboard_converter_adapter_ibm4704_converter_adapter_ibm4704",
+   "split": "easy",
+   "source": "PCBench/PCBs/keyboard_converter_adapter_ibm4704_converter_adapter_ibm4704",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "89",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "3ccee06525bc655b2580814e8a72e888f73c4929accb4f00e3f0c72b3a364731",
+    "board.kicad_pro": "3c2ab911802988574756845403106ddc4ee3c147c50910ec7deaffda930700d2"
+   },
+   "board_sha256": "3ccee06525bc655b2580814e8a72e888f73c4929accb4f00e3f0c72b3a364731",
+   "rules_sha256": "e05c98101d1da8a8ffd0d781986833d48c52c73f4a544c69ebbf5d374ebc33d8",
+   "content_sha256": "ecb386972521170e88d3de5f391381b0d5461b91ed5fd0427290814ab4182001",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "f3a730cc091ac4356f8d4c0abf6ff74322a8c3c6c5d05c3eca925929eeb695a5",
+   "stripped_sha256": "87f3596719501dbcc74c9fb62aaa7df2ea7f23204eb92bff95f38df384295f85",
+   "suite_score": {
+    "required": 19,
+    "made": 19,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 19,
+    "routed": 19,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    46.5,
+    48.0
+   ]
+  },
+  {
+   "id": "0091_rufs_dra818v_breakout_board",
+   "split": "easy",
+   "source": "PCBench/PCBs/rufs_dra818v_breakout_board",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "90",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "67a7454f69b341f591228d83e801138bb0553d993cb230f701742932f80514de",
+    "board.kicad_pro": "c1542b6856192e13b9234cca99301b238fe8746af841f7d9e2a6e0c639ddc464"
+   },
+   "board_sha256": "67a7454f69b341f591228d83e801138bb0553d993cb230f701742932f80514de",
+   "rules_sha256": "278e3c54ad2230f12ca611b9dc7cc22a57e0d41cd0738b1dc7510172c35a2a04",
+   "content_sha256": "09118f35bf9a7542fbb1df43bca3380c86a0b3cf2f447e329fb069df6df77666",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "669587c0b080064ad04309c906e5495d91ccb1ce8f20d420238a3b9a8a82f328",
+   "stripped_sha256": "0d6bb702af1ca034b27e70cac4cd1793d446031a9b74d420268c49f214a95830",
+   "suite_score": {
+    "required": 18,
+    "made": 18,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 18,
+    "routed": 18,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    45.9,
+    48.0
+   ]
+  },
+  {
+   "id": "0092_DerKnopf_power-supply",
+   "split": "easy",
+   "source": "PCBench/PCBs/DerKnopf_power-supply",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "91",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "1132ae8007684142122a0cb56a22939005e59432643245d2e495376e3e09f875",
+    "board.kicad_pro": "d02c6b44480a3d0f0bdbfe0057e0382f5b6e88e17d9b2790b1b64b56a842bd82"
+   },
+   "board_sha256": "1132ae8007684142122a0cb56a22939005e59432643245d2e495376e3e09f875",
+   "rules_sha256": "c06748da00ccfa03f64313b5dce31372eaf6b8ec0d769ff408ef63c407e9c2b6",
+   "content_sha256": "cd955adbc333838b8fe76b942b9bc1da0a4f05898526a21376d2a48bd63af830",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "d5172b751882263e246d2f07adbf13c66f430477889cba0e613b31f446d21351",
+   "stripped_sha256": "983edcc7666e985df1da1317f67be8a7798c770bbb8f64a653c4aa8adc7665e8",
+   "suite_score": {
+    "required": 20,
+    "made": 20,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 20,
+    "routed": 20,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    46.6,
+    42.6
+   ]
+  },
+  {
+   "id": "0093_kitspace_nunchuk_breakout",
+   "split": "easy",
+   "source": "PCBench/PCBs/kitspace_nunchuk_breakout",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "92",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "eed67c6fab8113d721476f47f58f01ae6b01df39dd06fadbe4981d991438b52a",
+    "board.kicad_pro": "0683960cf1f7391b1b948a0bb90dbb35cd083ffe294f8e1c2561b54b86cc3dff"
+   },
+   "board_sha256": "eed67c6fab8113d721476f47f58f01ae6b01df39dd06fadbe4981d991438b52a",
+   "rules_sha256": "7d6e806030e5f5d9df479d67beec938de511fe72cfbd0bd402987a5d3da50822",
+   "content_sha256": "16f314d479acee79b280dbaa680fddd0a33f470ff047ba28b4ea59563edaaeba",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {
+    "indeterminate": 1
+   },
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 1
+   },
+   "session_sha256": "916e09bb1b7ba394ddca0bfa40de80ae2edcbcaf503c5b67c434841c399bf024",
+   "stripped_sha256": "4069bce71616d943dc1ae7a0aaf5bf1f00f760880f854c57cc5ab691f74e3594",
+   "suite_score": {
+    "required": 21,
+    "made": 20,
+    "routability": 0.9523809523809523,
+    "errors": 0,
+    "pass": false
+   },
+   "hyperroute": {
+    "connections": 21,
+    "routed": 20,
+    "unconnected": 1,
+    "percent": 95.24,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": false
+   },
+   "host_load": [
+    42.6,
+    45.5
+   ]
+  },
+  {
+   "id": "0094_kitspace_gas_sensor",
+   "split": "easy",
+   "source": "PCBench/PCBs/kitspace_gas_sensor",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "93",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "964531a324d3cc6c5a2f0eb20032505c3c7d7b0c46d20abf1068076beec0385c",
+    "board.kicad_pro": "0d85aed3c9bf10de40906cc74eb95810e3f8ffb99b14668de6baf77ba66a55e3"
+   },
+   "board_sha256": "964531a324d3cc6c5a2f0eb20032505c3c7d7b0c46d20abf1068076beec0385c",
+   "rules_sha256": "5747591b2100f898c9ccc3010e7197a5d97384469fa832a93af9c25b2684376e",
+   "content_sha256": "869d5d2ca8a351cb9cfdd7683ef8313b38d4d382adb9d331d1a706c469fb6665",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "ae259c562cd2f73a112c02249be5f20b0b053c2b2fa72b901a0e1569876f1428",
+   "stripped_sha256": "5c0c14c0c2ebe62b09485e3a74c1e816f8949b9a3b4870d98439c9c53640fe82",
+   "suite_score": {
+    "required": 23,
+    "made": 23,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 23,
+    "routed": 23,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    42.6,
+    45.5
+   ]
+  },
+  {
+   "id": "0095_PsuFanController_FanController",
+   "split": "easy",
+   "source": "PCBench/PCBs/PsuFanController_FanController",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "94",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "8801c2b6360817d9885b106fa1b27930c84d46a07b2cb11d41b1e76938276fad",
+    "board.kicad_pro": "990f26e03b2efb41ad1ab0c3a2acec05f05b22a29da68b4acf901a5c80ac6c28"
+   },
+   "board_sha256": "8801c2b6360817d9885b106fa1b27930c84d46a07b2cb11d41b1e76938276fad",
+   "rules_sha256": "38cfa3c5203412c9cec78cf1ee17fec810abedd78bb316d45cc62b066f347dec",
+   "content_sha256": "e5db255921b95ec68605448e1467328b1b2cf8722d84b2fbb20c99f8724383b5",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "c9a936f51d5cb30efc235ddc441905f8ccb7b84da9a31549c50a2deb40ca76fb",
+   "stripped_sha256": "bf7fda66dad11afcea20b184a17825416ba7cf78f97e0d10f4068cfda63b327d",
+   "suite_score": {
+    "required": 22,
+    "made": 22,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 22,
+    "routed": 22,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    42.6,
+    44.0
+   ]
+  },
+  {
+   "id": "0097_bristle_bot_light_follow_bristle_bot",
+   "split": "easy",
+   "source": "PCBench/PCBs/bristle_bot_light_follow_bristle_bot",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "95",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "aa2d8ec9aa0bade86ffa309d3e513f24de53367dc88c9df0e3d686949d8920f6",
+    "board.kicad_pro": "40b4da0796b548e4504dab62cf845b0456de2ce512e1a7ff94a8b342c5adc1ee"
+   },
+   "board_sha256": "aa2d8ec9aa0bade86ffa309d3e513f24de53367dc88c9df0e3d686949d8920f6",
+   "rules_sha256": "7d67e13c9fef30ba288feab08bbdaad061bfa98519cbd861641c5d4dafa10c2e",
+   "content_sha256": "b6e31567a16525ce288dc5728c51cce732349d7d0157ca5ee18b7c9bd92ac4f7",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "3928ed8eec788ca439ba6d151dbd064b02e137c48a958489f53ccff22de7b031",
+   "stripped_sha256": "0636a91fbefb888ce874e1d353f9afbff68ef8c628495fac9709acd3942157ac",
+   "suite_score": {
+    "required": 21,
+    "made": 21,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 21,
+    "routed": 21,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    44.0,
+    48.3
+   ]
+  },
+  {
+   "id": "0098_MSGEQ7-Breakout-Board_MSGEQ7_Breakout_Board",
+   "split": "easy",
+   "source": "PCBench/PCBs/MSGEQ7-Breakout-Board_MSGEQ7_Breakout_Board",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "96",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "62724d68c2856dd29d2cf4a59c488bd27be5fabf5110325a6943c3098d020fc3",
+    "board.kicad_pro": "52a0ff83cf0b2457cd9f0f90ad53ef5a0820061f9e08a542992b12112fa6fdd2"
+   },
+   "board_sha256": "62724d68c2856dd29d2cf4a59c488bd27be5fabf5110325a6943c3098d020fc3",
+   "rules_sha256": "c6002412d1c64b26958e0d4474a1935e6eadc61fb504086472e3c6233961f7d2",
+   "content_sha256": "6d6898520748bdbd6898a2db871af42a754ce4ab0e0905b010fd2fece2b3f749",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "9f4de84c11e6881be35f5a0429f4d12660205ad21bc3af9d62bb17394c017d47",
+   "stripped_sha256": "1f33abf280e3131a756a9e46cba245d4af8d36140c97ad94c33c405274896d28",
+   "suite_score": {
+    "required": 19,
+    "made": 19,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 19,
+    "routed": 19,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    45.5,
+    48.3
+   ]
+  },
+  {
+   "id": "0099_SparkSwitch_SparkProtectionSwitch",
+   "split": "easy",
+   "source": "PCBench/PCBs/SparkSwitch_SparkProtectionSwitch",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "97",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "38e5c3844baa7eb8be1164829bf513c09aafd605304790bcc43bb7988e79e4df",
+    "board.kicad_pro": "d6f0f27c25e456815e49209ee8a37031799f195515a88081fa4e2a1208806b2d"
+   },
+   "board_sha256": "38e5c3844baa7eb8be1164829bf513c09aafd605304790bcc43bb7988e79e4df",
+   "rules_sha256": "d88f0f29c2a5195df16d9963af642c39fd47d9ad624eebb53bdbe4d4c420336a",
+   "content_sha256": "fe6eaebef7aa85fd50974ab803622b3fbd6f448a640184e7423b473028a4df49",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "dadf6ec11c3a3e58f9d77edec3dead7ae75f4e88b5029c9be9657d253ae512a1",
+   "stripped_sha256": "adf74081c53700af33a2a0ad525d197c7972514e831afd21977709d9b0a6dc82",
+   "suite_score": {
+    "required": 24,
+    "made": 24,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 24,
+    "routed": 24,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    45.5,
+    48.3
+   ]
+  },
+  {
+   "id": "0100_smt-zvs-driver_IH10-mc",
+   "split": "easy",
+   "source": "PCBench/PCBs/smt-zvs-driver_IH10-mc",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "98",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "2a97c85af952b7d32ba474f47577931a7795108d40f314b314943cb2cdcf3514",
+    "board.kicad_pro": "d54c08d96a00f07b9e2ae82fe69781232f912866b171733f0d67c1ec4854935e"
+   },
+   "board_sha256": "2a97c85af952b7d32ba474f47577931a7795108d40f314b314943cb2cdcf3514",
+   "rules_sha256": "144f77f752dd1114e75624c0321e1107ad3037bed87d615131dda13d947ad212",
+   "content_sha256": "9855bfb1f0026e23cc3e45b795afb195fea11b1a44757813ad6361c0d1654fa8",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "5e4d2901abddaaff260f6d7319bd9620a0c3e7228c85d606cc3b67c2f3b65757",
+   "stripped_sha256": "508789ffb5e0687405acb1a31ccab67885a721c03ebd53a9cad937938ad077ba",
+   "suite_score": {
+    "required": 14,
+    "made": 14,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 14,
+    "routed": 14,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    48.3,
+    48.7
+   ]
+  },
+  {
+   "id": "0113_maytal_Maytal",
+   "split": "medium",
+   "source": "PCBench/PCBs/maytal_Maytal",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "99",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "be3bda89451983e98dbdf7d20678e0d59810eda251533e2a913e5161dc1b5193",
+    "board.kicad_pro": "ec270319a63dfaa7d45a297ed3949b239a8ee2cae688b9760bccd1ffb1e67c79"
+   },
+   "board_sha256": "be3bda89451983e98dbdf7d20678e0d59810eda251533e2a913e5161dc1b5193",
+   "rules_sha256": "3f7cf302e72a0f208c82a1ab36fd6903b63ce18d985b97f2c438fc8c3f83d325",
+   "content_sha256": "10775a29d2cec81cbb16ca7864a692b043f29c119d57d7fa52c29c30cad31e96",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "9dced41ab55c8d6c3e2423163b3c5f7c93149767d1ffe4368293db19e6d2a0d3",
+   "stripped_sha256": "4bdbb337efdbb04125f8fbfe340deccb09a9c9b9be16a2c258e035b9eb3db4d4",
+   "suite_score": {
+    "required": 20,
+    "made": 20,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 20,
+    "routed": 20,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    48.3,
+    46.8
+   ]
+  },
+  {
+   "id": "0144_ottawa-badges-2016_ottawa-badge-tagger-2016",
+   "split": "medium",
+   "source": "PCBench/PCBs/ottawa-badges-2016_ottawa-badge-tagger-2016",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "100",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "828b4b8263dc4ffe8c6a647cf5b36160ccdf6c49fda0d44ccc3f6c66352f4579",
+    "board.kicad_pro": "3da6c7e197217fd1616a790f7b47cac8ff59e6bf38b615a3bbbe57e0375bd785"
+   },
+   "board_sha256": "828b4b8263dc4ffe8c6a647cf5b36160ccdf6c49fda0d44ccc3f6c66352f4579",
+   "rules_sha256": "007d4d3330647b1e8ae232fd913b08471f2b0c5c08f1279d23d83092e175b3b0",
+   "content_sha256": "97dcdc691a425fb58f858e9b4be30cf605a82803952a8018e34cf1c327d55007",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "52818044bca5d4803a568bd890807f1bdffa5396b9aac9a57cc03bf52aa390db",
+   "stripped_sha256": "4e1d6778c022c3fed8f45615c84419ea204a16294389cf5bd87007ed4216ed3f",
+   "suite_score": {
+    "required": 30,
+    "made": 30,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 30,
+    "routed": 30,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    48.3,
+    46.8
+   ]
+  },
+  {
+   "id": "0174_sensorboard_DiffIR",
+   "split": "medium",
+   "source": "PCBench/PCBs/sensorboard_DiffIR",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "101",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "fd5cac555a12903bee64daa63df333ce6ce14db8747fee6cdf536a69cb2fecdb",
+    "board.kicad_pro": "306f8741bd65e39f7c4b02f6854f71c440e69e580dd1344e3872843dad349662"
+   },
+   "board_sha256": "fd5cac555a12903bee64daa63df333ce6ce14db8747fee6cdf536a69cb2fecdb",
+   "rules_sha256": "deceb47359f88ee03e97e7a9675517626af60245358fa6bd5c287e3863f016be",
+   "content_sha256": "c610b297c349a858cf263d6c014aa6222fad8fed5fc546af3185957d25537e27",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "2c3854c816a54f173b3609dd80c2dad8da273193d610b0d45075cbffd584fe4b",
+   "stripped_sha256": "061f5904eae4565fc4f70477f4e88c4d24a9f32022a47ff35b60ea37403d5623",
+   "suite_score": {
+    "required": 32,
+    "made": 32,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 32,
+    "routed": 32,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    48.7,
+    49.8
+   ]
+  },
+  {
+   "id": "0203_MOD-MPU9150_mod-mpu9150",
+   "split": "medium",
+   "source": "PCBench/PCBs/MOD-MPU9150_mod-mpu9150",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "102",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "f5fb1280fb1dbec8995035462c0195e3a8165dd453335dd28696385980a3583a",
+    "board.kicad_pro": "bd544b2adea21d13f2e23e13d7487b9c2b59fec6f60b543ceae90e14a24c46af"
+   },
+   "board_sha256": "f5fb1280fb1dbec8995035462c0195e3a8165dd453335dd28696385980a3583a",
+   "rules_sha256": "6a3ebd4b304900a7441bdb9d99ab1bc1f489efe097ddcb90bbf4d0d3336f0c6a",
+   "content_sha256": "43beef8806b887bfae488b36e7150f337ad27994c7546caaff338e2279288b82",
+   "timed_out": false,
+   "router_exit": 2,
+   "gap_counts": {
+    "off-board": 4,
+    "boxed-in": 2
+   },
+   "gap_excluded": 4,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 2,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "360b6a4b2621503f87748f832d8b9811c4baec3b8be940f1ff5480ff6c1ae9ea",
+   "stripped_sha256": "6aed55081330bcf2f0f344a1ff8e9fc984daf98321c0bb518beaa190a684be40",
+   "suite_score": {
+    "required": 38,
+    "made": 32,
+    "routability": 0.8421052631578947,
+    "errors": 0,
+    "pass": false
+   },
+   "hyperroute": {
+    "connections": 34,
+    "routed": 32,
+    "unconnected": 2,
+    "percent": 94.12,
+    "off_board": 4,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": false
+   },
+   "host_load": [
+    46.8,
+    51.2
+   ]
+  },
+  {
+   "id": "0232_ATtiny461Breakout_ATTiny461DevBoard",
+   "split": "medium",
+   "source": "PCBench/PCBs/ATtiny461Breakout_ATTiny461DevBoard",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "103",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "b0eadad30d25cce91f2657c3e1832fe30b8842ca7af1e76026e1e571e6ebe329",
+    "board.kicad_pro": "9dad7701fb39c2f6deb27b104b4a79ed064c77f05709a755cdbea9d56ffe92b8"
+   },
+   "board_sha256": "b0eadad30d25cce91f2657c3e1832fe30b8842ca7af1e76026e1e571e6ebe329",
+   "rules_sha256": "0ac757f96942b595d7806fc83478b9eec26f2d3e59d3214ab992ef1e6b7632c5",
+   "content_sha256": "b3db143b4cb05016aa94f01a9d1ed8f0d1c5a7212d7534c98bf3a1f6e57088f0",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "9ea9f7478ff29ed623ee2206166b09ca77a2712916fb84f28a2b1278962763b0",
+   "stripped_sha256": "94eb9f08407c8897362fadcd8ce313c2f080d96271ee94a3f1364280169031d7",
+   "suite_score": {
+    "required": 38,
+    "made": 38,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 38,
+    "routed": 38,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    46.8,
+    49.8
+   ]
+  },
+  {
+   "id": "0260_NiMH-Charger_NiMH Charger",
+   "split": "medium",
+   "source": "PCBench/PCBs/NiMH-Charger_NiMH Charger",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "104",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "2a81f537ef90cbf15f8f78e2da44833cf01c354922ca4a538a2b53e3fa99e2da",
+    "board.kicad_pro": "9be450ab3530f92627576db48d4d3b5b2c7154e0e35cc3a2c62ed3afa77db1c0"
+   },
+   "board_sha256": "2a81f537ef90cbf15f8f78e2da44833cf01c354922ca4a538a2b53e3fa99e2da",
+   "rules_sha256": "6cef514cf96a32d96778748712681852aca15745feef7cea5343c6daa65ebe63",
+   "content_sha256": "4e546f65cf54c9414cd28bd7ad09d225e0024806a1fe6a18b27dbac370c2105e",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "6bd0d1bf3cf6d78c73381994641ea8a60adc26f400c720bc54da207c90e640d9",
+   "stripped_sha256": "51699ed46914de6078d11741afb1fc95226ced6e4402f0e301829d02171cdcc0",
+   "suite_score": {
+    "required": 45,
+    "made": 45,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 45,
+    "routed": 45,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    49.8,
+    58.5
+   ]
+  },
+  {
+   "id": "0288_raspberrypi-3-usb-hub_usb_hub",
+   "split": "medium",
+   "source": "PCBench/PCBs/raspberrypi-3-usb-hub_usb_hub",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "105",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "0867cebc71f5abe7127948576e8c8f98619ad2d65971d312b705e86e1bf244bc",
+    "board.kicad_pro": "256e810aa09f87d05651fb3d0bcd1540a896ddc56dda644938b4b59fcee3036c"
+   },
+   "board_sha256": "0867cebc71f5abe7127948576e8c8f98619ad2d65971d312b705e86e1bf244bc",
+   "rules_sha256": "fd883e288700d37f79f346a9c34b18a05b101ec5611631b78877cfbabc790f44",
+   "content_sha256": "0cb2d4409735e40554633bcff2c3ab08004c056af7bed5873de7ee9db4dedad4",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "5daef4958cad5b705e21a3cf9556d9a9230889fe8ea61dfafcb6775d8ac3fc5a",
+   "stripped_sha256": "990b7828056558a35e158fbe3662224560e47788cbba974029c28a23e112b396",
+   "suite_score": {
+    "required": 56,
+    "made": 56,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 56,
+    "routed": 56,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    49.8,
+    57.2
+   ]
+  },
+  {
+   "id": "0316_kicad-workshop_fancyboard",
+   "split": "medium",
+   "source": "PCBench/PCBs/kicad-workshop_fancyboard",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "106",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "926d0a399eaa00585e236e0f0c0f585953d3319d71317511d9e25f68aa651b8e",
+    "board.kicad_pro": "506f37f9cf11e760b2d47b4da5516beb7166304c90e6a00c9dfeec43179e5248"
+   },
+   "board_sha256": "926d0a399eaa00585e236e0f0c0f585953d3319d71317511d9e25f68aa651b8e",
+   "rules_sha256": "24bee5b603599473701fbdfa68359c3b5f1ec462e76941c43a77fcfafb949e52",
+   "content_sha256": "4331e4033cf5c05c0fe20572761f5f88d65522d5d357098dc0bd1f445de12b16",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "addab7e692cf0a8676afecfa0aa5df7740f737c181c1cbacda9d884931be95cf",
+   "stripped_sha256": "8eca2fd796e658507fdcfa1370838307fcc1dec4faa0d822bd167de7f16a8715",
+   "suite_score": {
+    "required": 55,
+    "made": 55,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 55,
+    "routed": 55,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    51.2,
+    56.2
+   ]
+  },
+  {
+   "id": "0344_mavbridge_mavbridge",
+   "split": "medium",
+   "source": "PCBench/PCBs/mavbridge_mavbridge",
+   "licence": "Check the original design terms in PCBench",
+   "sealed": "mavbridge",
+   "artifact_dir": "107",
+   "threads": 4,
+   "error": "ValueError: Refused: mavbridge is a held-out board (plan item 134)",
+   "host_load": [
+    58.5,
+    58.5
+   ]
+  },
+  {
+   "id": "0376_cat-trainer_teensy_base_pcb",
+   "split": "medium",
+   "source": "PCBench/PCBs/cat-trainer_teensy_base_pcb",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "108",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "615f4e67ff224f58b207aa760b8a59b3768afd2b4b48ce7af8eca4182c252fb8",
+    "board.kicad_pro": "40679731485c33f610177c97bf6ec26f507b2b07c128fbe6f195364f685374f2"
+   },
+   "board_sha256": "615f4e67ff224f58b207aa760b8a59b3768afd2b4b48ce7af8eca4182c252fb8",
+   "rules_sha256": "611a7343afbd659f0de5f60be6b2a8c4e138cfefdb4bc7c933b6e68c7efbc85d",
+   "content_sha256": "56feb3f4507a09073a6040892ca36a1c5764877d67a89604133af430066a84c6",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "176c76670b476110873e20e8366484988c826ee46fa6897cccb92bf070143a66",
+   "stripped_sha256": "2530b391deb847baf35618051e5a44d28906669751e26e02038d04db35639f24",
+   "suite_score": {
+    "required": 67,
+    "made": 67,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 67,
+    "routed": 67,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    58.5,
+    77.8
+   ]
+  },
+  {
+   "id": "0400_laptimer58_Chickadee",
+   "split": "hard",
+   "source": "PCBench/PCBs/laptimer58_Chickadee",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "109",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "3102dc638ab56a6858eeaa09519e1187f1e4d3d6a760c64b0d1a05a4ed471a73",
+    "board.kicad_pro": "bb7b6de93a0955e195bce264ebae55b7ff88a0b35bb934e73c032371301590ea"
+   },
+   "board_sha256": "3102dc638ab56a6858eeaa09519e1187f1e4d3d6a760c64b0d1a05a4ed471a73",
+   "rules_sha256": "550e1d9a2b1d2369739a0be59772fe0888d62e3267dbefd62ca330d8855e295c",
+   "content_sha256": "ce01b563b3500ae5f7355b0bbd935c83dbd1e33ad0fac076ad7e0007a39bfa40",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "8591569202fae08139e1697faa9cbdb222ae86e1776f076275de82d8cb3e35c2",
+   "stripped_sha256": "095f67d78e7e55a1effbd5ee0ef1f154836efb4dae0e17dc273112fdcfabffbf",
+   "suite_score": {
+    "required": 79,
+    "made": 79,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 79,
+    "routed": 79,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    57.2,
+    77.8
+   ]
+  },
+  {
+   "id": "0423_induction-hob_temperature-sender",
+   "split": "hard",
+   "source": "PCBench/PCBs/induction-hob_temperature-sender",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "110",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "f966ac6ac3795e3a8503888f0d5cd311009503031fb238a2ab19a3dea0cb8141",
+    "board.kicad_pro": "625b56ce9245c647251fdfc074a286649142df4a62170fc978224dcd4ae6257b"
+   },
+   "board_sha256": "f966ac6ac3795e3a8503888f0d5cd311009503031fb238a2ab19a3dea0cb8141",
+   "rules_sha256": "4397011de0c79ac55fb08d8145d3ba009f1f60794272947306200303e54c7d2f",
+   "content_sha256": "1733e96c2ca36bb7f0692c7b04ffb9483768240d3664fdb7eac28b41d32cda41",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "716061e73b73b187b942c4641c2b73940f96caf42736ceb96e15990c4c179c45",
+   "stripped_sha256": "3224ce2a40cab97d95ff93c9875e89b8c800008eb223d245516313428f3f12ee",
+   "suite_score": {
+    "required": 86,
+    "made": 86,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 86,
+    "routed": 86,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    56.2,
+    80.5
+   ]
+  },
+  {
+   "id": "0448_uedaino_uedaino",
+   "split": "hard",
+   "source": "PCBench/PCBs/uedaino_uedaino",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "111",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "f7875b03d1baa8ead2d61731d6afba6a977cd0b331296db6b0d1a1566e078e91",
+    "board.kicad_pro": "861539fdf5372aa5e840fe1a82032026c4151cce1faef0e6d6751f682c0b2da8"
+   },
+   "board_sha256": "f7875b03d1baa8ead2d61731d6afba6a977cd0b331296db6b0d1a1566e078e91",
+   "rules_sha256": "89de38ae3b0963f19b58f6a6fb2f2fcd76e64524e14f52de3ec5043e5fa66f6f",
+   "content_sha256": "af785099abedf668cf1df994eb0ebabfff731f8e5f8170bb44a161f2841f0c14",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "915427ab9ac634d82ac447458676256b0d6c4c23e732985f7976bfcc2c5fb588",
+   "stripped_sha256": "bb1b6d35c5f553d2e76fc5631fafddaab4decf59eeba86978f66f3800a572bab",
+   "suite_score": {
+    "required": 96,
+    "made": 96,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 96,
+    "routed": 96,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    77.8,
+    74.8
+   ]
+  },
+  {
+   "id": "0473_data-manager_data-manager",
+   "split": "hard",
+   "source": "PCBench/PCBs/data-manager_data-manager",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "112",
+   "threads": 4,
+   "error": "ValueError: PCBWorld preparation failed for 0473_data-manager_data-manager (npth_inside_courtyard=2)",
+   "host_load": [
+    77.8,
+    77.8
+   ]
+  },
+  {
+   "id": "0496_kitspace_f-91w",
+   "split": "hard",
+   "source": "PCBench/PCBs/kitspace_f-91w",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "113",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "700a529b82bc9651373c7938e198d96f87a9e2f8baa326b300f1d63f1dcfce53",
+    "board.kicad_pro": "4f65ba55a0ca6b220144ac3f476457210a6658b47a5001c270477fdff4226830"
+   },
+   "board_sha256": "700a529b82bc9651373c7938e198d96f87a9e2f8baa326b300f1d63f1dcfce53",
+   "rules_sha256": "e92642179620e7a13ec28c9ae290204c2378ad92398c50022949116c3bbc5aae",
+   "content_sha256": "bec6f478098cba6a2789007608da94c756982fab3e454f73b9bb26cfee2d8396",
+   "timed_out": false,
+   "router_exit": 2,
+   "gap_counts": {
+    "fine-pitch": 4
+   },
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 4,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "fca42de3658cc84557d3c029fe6efc8d215301dfdb89bc41469943fdd8298e31",
+   "stripped_sha256": "7373ca44a404017d07200943d21007fad8c03ddc52b05227fe362b253373acb4",
+   "suite_score": {
+    "required": 83,
+    "made": 79,
+    "routability": 0.9518072289156626,
+    "errors": 0,
+    "pass": false
+   },
+   "hyperroute": {
+    "connections": 83,
+    "routed": 79,
+    "unconnected": 4,
+    "percent": 95.18,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": false
+   },
+   "host_load": [
+    77.8,
+    74.8
+   ]
+  },
+  {
+   "id": "0520_RGBMatrixPanelCPLD-PhotonBackpack_RGBMatrixPanel_CPLD_negative",
+   "split": "hard",
+   "source": "PCBench/PCBs/RGBMatrixPanelCPLD-PhotonBackpack_RGBMatrixPanel_CPLD_negative",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "114",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "43cebc8d5fed0a66094c378198e83e65341d899a1933411042b45056fc6710aa",
+    "board.kicad_pro": "29bce879a88d3872ad94ba0c4a19078c0d04d00a8aad4253faef5af7214d5427"
+   },
+   "board_sha256": "43cebc8d5fed0a66094c378198e83e65341d899a1933411042b45056fc6710aa",
+   "rules_sha256": "f9ef4974acbd077d3053505614bbda41811918209885dd041b5875fb517a53ef",
+   "content_sha256": "0d95a82a4fc3862ebcc228277a1be1524d574d14021c940e3fad95f080196db8",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "19b473ccfd5abab1fdc61b44aef0aa14e0560cb2eb90417cb217cc87f6332a5d",
+   "stripped_sha256": "197af8b42ba9accf7377791931694147550d8b5c5f3607caf7097a5f2e58e784",
+   "suite_score": {
+    "required": 85,
+    "made": 85,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 85,
+    "routed": 85,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    80.5,
+    71.8
+   ]
+  },
+  {
+   "id": "0546_ozinverter_ozinverterkicad",
+   "split": "hard",
+   "source": "PCBench/PCBs/ozinverter_ozinverterkicad",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "115",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "32cbac50ee3eb872d28ddfac1546b5c4544f26b001f9789df49a54bf1e098bf6",
+    "board.kicad_pro": "b9e44d8ff7ed96ad225bbc2d40187027e870a3465b717537f9b4e35c29543bb0"
+   },
+   "board_sha256": "32cbac50ee3eb872d28ddfac1546b5c4544f26b001f9789df49a54bf1e098bf6",
+   "rules_sha256": "b74c5af66798a6bf4d0a3648fb0a4d1d2cfeea9ae2ccf936b5b74f8d3bd18188",
+   "content_sha256": "59b8d01b7b9f439203533267e9827e315ee44f06072b7ba409fbda32fadfe66d",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "ebf9ed26e9ab62a334036786fad1131a00e85066bda7dfacf6036f13bb94aa0b",
+   "stripped_sha256": "626d8f2d0e616fa20e998202cba8fbe6c46e36862a8267c046b23388e4342812",
+   "suite_score": {
+    "required": 144,
+    "made": 144,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 144,
+    "routed": 144,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    74.8,
+    65.5
+   ]
+  },
+  {
+   "id": "0571_Brushless_ESC_Brushless_ESC",
+   "split": "hard",
+   "source": "PCBench/PCBs/Brushless_ESC_Brushless_ESC",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "116",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "78dc4001d1a571051165e4f0ff4283791502798d9f474f14d4e0558a8c6050e4",
+    "board.kicad_pro": "2139a444ec55728f57f1594cd48edab75153cd4067292a775bdd107bd8129c92"
+   },
+   "board_sha256": "78dc4001d1a571051165e4f0ff4283791502798d9f474f14d4e0558a8c6050e4",
+   "rules_sha256": "fea77a1f75994cac0441a465cca81d754eec34c6b2f7a6c4acea3bb2c9fe58a7",
+   "content_sha256": "ccacf88cec3fceae628f2799851d9c730721a37072c9ebc29c0670affecce5d5",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "7d6ea19070d209a2e8e54538259474d7b711f8d10e2b089bb1a831c7c40cd6ed",
+   "stripped_sha256": "8d81e47cb63e777173e90fad909a53b94f1474b33236b132be14b239f404fa90",
+   "suite_score": {
+    "required": 162,
+    "made": 162,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 162,
+    "routed": 162,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    71.8,
+    61.5
+   ]
+  },
+  {
+   "id": "0599_RGBMatrixPanelCPLD-PhotonBackpack_RGBMatrixPanel_CPLD",
+   "split": "hard",
+   "source": "PCBench/PCBs/RGBMatrixPanelCPLD-PhotonBackpack_RGBMatrixPanel_CPLD",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "117",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "37b7f7feabe22cbbb9e21aa237c9b71bee057e4d12ecd1e1907333c3de413e0a",
+    "board.kicad_pro": "6c66606027ead337a46b45846223faaeee9a4279337a2a33e810e80f8fc284b2"
+   },
+   "board_sha256": "37b7f7feabe22cbbb9e21aa237c9b71bee057e4d12ecd1e1907333c3de413e0a",
+   "rules_sha256": "9b8b9619bc9ecb224a40dcd9b4d8762209f36a5c90046626c6da79dc3526d48c",
+   "content_sha256": "c6a8ba030d8eb87fc8c724337137e75d596f47bd5173e5ab0eb6c6b02f7d2ef4",
+   "timed_out": false,
+   "router_exit": 2,
+   "gap_counts": {
+    "off-board": 1,
+    "no-blocker": 2
+   },
+   "gap_excluded": 1,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 2,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "59894cba905301637f101f0928689dc1eb39b826c7141923cff16683a1d1de02",
+   "stripped_sha256": "2c4eaae6df99061f0b9bbba55de9dd68d64bf53116f055f2c40053ef6b37a2f8",
+   "suite_score": {
+    "required": 141,
+    "made": 138,
+    "routability": 0.9787234042553191,
+    "errors": 0,
+    "pass": false
+   },
+   "hyperroute": {
+    "connections": 139,
+    "routed": 137,
+    "unconnected": 2,
+    "percent": 98.56,
+    "off_board": 2,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": false
+   },
+   "host_load": [
+    71.8,
+    56.5
+   ]
+  },
+  {
+   "id": "0626_TOBS_HybridChargeController",
+   "split": "hard",
+   "source": "PCBench/PCBs/TOBS_HybridChargeController",
+   "licence": "Check the original design terms in PCBench",
+   "artifact_dir": "118",
+   "threads": 4,
+   "input_sha256": {
+    "board.kicad_pcb": "e1710de92cbc4a83afe2d7b96ca397a8e5230cda597a575f17732b4f5b927c59",
+    "board.kicad_pro": "2eea28f3d28344de2cc8f9add9c302a8fcda30c01450d49e5712017d532fc392"
+   },
+   "board_sha256": "e1710de92cbc4a83afe2d7b96ca397a8e5230cda597a575f17732b4f5b927c59",
+   "rules_sha256": "814d9d1391f766403213aafeab243a1911dc84f44a8e9bd9fa3d648bc3f7f076",
+   "content_sha256": "c8803aecbae15d53c098a37ee7f4d2fa15927c5a3260dbc0ecf497f5be4bdfe4",
+   "timed_out": false,
+   "router_exit": 0,
+   "gap_counts": {},
+   "gap_excluded": 0,
+   "gap_congestion": {},
+   "gap_groups": {
+    "stripped_pour": 0,
+    "pad_access": 0,
+    "congestion": 0,
+    "cap_timeout": 0,
+    "other": 0
+   },
+   "session_sha256": "4b62db07fa31316a1209db0da308e7b86a638a6b1ab6b5f9b2bc1f33e7ccfc65",
+   "stripped_sha256": "d2def61cb0cf8d34e9529b9741473eb15f78acffa021a564820030d6362d9dd9",
+   "suite_score": {
+    "required": 210,
+    "made": 210,
+    "routability": 1.0,
+    "errors": 0,
+    "pass": true
+   },
+   "hyperroute": {
+    "connections": 210,
+    "routed": 210,
+    "unconnected": 0,
+    "percent": 100.0,
+    "off_board": 0,
+    "count_method": {
+     "connections": "kicad-cli",
+     "unconnected": "kicad-cli"
+    },
+    "new_violations": [],
+    "pass": true
+   },
+   "host_load": [
+    65.5,
+    63.9
+   ]
+  }
+ ],
+ "identities": {
+  "dev_board_count": 29,
+  "exact_duplicates": [],
+  "same_board_different_rules": [],
+  "same_source": [],
+  "dev_overlaps": []
+ },
+ "totals": {
+  "expected": 119,
+  "attempts": 119,
+  "missing_expected": 0,
+  "unique_boards": 119,
+  "duplicate_boards": 0,
+  "dev_overlap_boards": 0,
+  "disjoint_unique_boards": 119,
+  "unscored": 4,
+  "refused_sealed": 3,
+  "truncated_drc": 0,
+  "timed_out": 0,
+  "no_connection_on_board": 0,
+  "not_complete": 10,
+  "suite_pass": 105,
+  "identity_pass": 109,
+  "disjoint_suite_pass": 105,
+  "disjoint_identity_pass": 109,
+  "raw_suite_pass": 105,
+  "raw_identity_pass": 109
+ },
+ "router_commit": "fcb12b54cc50c7817df1080b6541ea6ae5286781",
+ "adapter_commit": "fcb12b54cc50c7817df1080b6541ea6ae5286781",
+ "pages": "ordinary",
+ "host": "PC in use (counts only, no speed claim)",
+ "environment": "Ubuntu 24.04 on WSL2, Clang 18.1.3, Ninja Release, KR_WERROR=ON",
+ "totals_as_run": {
+  "expected": 119,
+  "attempts": 119,
+  "missing_expected": 0,
+  "unique_boards": 119,
+  "duplicate_boards": 0,
+  "dev_overlap_boards": 0,
+  "disjoint_unique_boards": 119,
+  "unscored": 4,
+  "refused_sealed": 3,
+  "truncated_drc": 0,
+  "timed_out": 0,
+  "not_complete": 10,
+  "suite_pass": 105,
+  "identity_pass": 109,
+  "disjoint_suite_pass": 105,
+  "disjoint_identity_pass": 109,
+  "raw_suite_pass": 105,
+  "raw_identity_pass": 109
+ },
+ "totals_note": "After the run, a board with 0 connections on the board stopped to count as a pass or as complete. No board was routed again. Changed from pass to fail: none"
+}
