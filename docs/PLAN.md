@@ -51,6 +51,7 @@ Items 371 and 375 go in wave 31, item 372 in wave 16, item 376 in wave 32, and i
 Phase AW has one item: 378 (a photo-like 3D scene in the local browser viewer). It goes in wave 37.
 Phase AX has four items from a review of two public design reviews: 379 (open input pins), 380 (input capacitor of a converter), 381 (KiCad 7 text) and 382 (order and pictures of findings). They go in waves 38 and 39.
 Phase AY has five items: 383 (rules that the audit cannot read), 384 (board readers and DSN export), 385 (router and KiCad check), 386 (pairs on large boards) and 387 (reports of open connections). They go in wave 40.
+Phase AZ has one item: 388 (look up IC datasheet layout examples and replicate the suggested layout). It goes in wave 41.
 
 **23 December 2026, Phase AU, on top of Phase AT.**
 Work on Lee's first private board (item 5) adds items 353 to 370 in waves 35 and 36.
@@ -2054,6 +2055,7 @@ item's work can be done on a cloud machine.
 | 385 | Correct four faults between the router and the KiCad check | CI, VM | router, dsn_reader, rule_coverage, tests | 133, 374 | open |
 | 386 | Route and tune pairs on a large board with a fine local grid and fills that can move | CI, PC | diff_pair_router, diff_pair_tuner, length_match, tests | 356, 363 | in progress |
 | 387 | Report each open connection with its correct state and cause | CI | router, router_repair, routing_plan, CLI, tests | 231, 364 | in progress |
+| 388 | Look up IC datasheet layout examples and replicate the suggested layout | CI, PC | part_data, tools/part_data_fetch.py, region_infer, placer, place_route_loop, routing_plan, CLI, tests | 157, 176, 328, 346 | open |
 
 
 ### Order of work
@@ -2114,6 +2116,7 @@ than a wave has items, take them in the order the wave lists them.
 | 38 | Phase AX, faults that a design review finds | 379, 380, 381 | |
 | 39 | Phase AX, items that need the first group | 382 | |
 | 40 | Phase AY, follow-ups of the audit and of the external benchmark runs | 383, 384, 385, 386, 387 | |
+| 41 | Phase AZ, datasheet reference layouts | 388 | |
 | beside | item 7, in a session of its own | 7 | The plugin is merged and checked against a PCB editor with no screen. The check in KiCad's window on the PC remains (move a part and "Re-route selected parts": under 10 s, one undo). The steps are in the item's section. |
 
 
@@ -2573,6 +2576,10 @@ than a wave has items, take them in the order the wave lists them.
     - **386** Route and tune pairs on a large board with a fine local grid and fills that can move (in progress; follows 356, 363).
     <!-- 387 -->
     - **387** Report each open connection with its correct state and cause (in progress; follows 231, 364).
+
+41. **Wave 41.** Phase AZ, datasheet reference layouts.
+    <!-- 388 -->
+    - **388** Look up IC datasheet layout examples and replicate the suggested layout (follows 328, 346).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
@@ -3041,6 +3048,8 @@ flowchart LR
     i386["386 Route and tune pairs on a large board with a fine local grid and fills that can move (in progress)"]
     %% 387
     i387["387 Report each open connection with its correct state and cause (in progress)"]
+    %% 388
+    i388["388 Look up IC datasheet layout examples and replicate the suggested layout"]
     %% 7
     i7["7 Plugin on the IPC API, with incremental modes (in progress)"]
   end
@@ -3277,6 +3286,8 @@ flowchart LR
   %% 386 follows 363
   %% 387 follows 231
   %% 387 follows 364
+  %% 388 follows 328
+  %% 388 follows 346
 ```
 
 <!-- plan_graph: end graph -->
@@ -17630,6 +17641,30 @@ The cause was not the copper of the board. `export_copper()` also cut the trial 
 **Tests.** The 30 open pads of the demo boards have 25 local causes or more. A small board with a track that has a free end near a closed pad. One job with a skipped net as a direct route, as a plan without native stages and as a plan with native stages: the same counts and the same exit code.
 
 **Done when.** The cases above pass, and each count of the report agrees with KiCad 10.0.9. Default routes of the 29 benchmark boards are byte-identical.
+
+### Phase AZ (2026-12-24). Datasheet reference layouts (item 388)
+
+Lee requested item 388 on 24 December 2026. It goes in wave 41.
+
+### 388. Look up IC datasheet layout examples and replicate the suggested layout
+
+**Status:** open
+
+**Why.** IC manufacturers test and validate the suggested PCB layouts in their datasheets (switching regulators, LDOs, amplifiers, gate drivers, oscillators, and high-speed interfaces).
+Generic placement rules in `src/region_infer.cpp` and `src/placer.cpp` do not capture the exact relative part positions, pin-side orientations, copper pour shapes, return paths, thermal via arrays, and keepouts that a manufacturer recommends for a specific IC.
+Replicating the manufacturer's suggested layout as closely as board constraints permit produces more reliable boards than generic heuristics alone.
+
+**Do.**
+- Extend the part-data pipeline (`tools/part_data_fetch.py` and the cache of items 157 and 176) to look up IC datasheets from `--datasheet-dir` (offline) or opt-in network lookup when not `--offline`, locate the PCB layout guidelines and example layout section, and store a deterministic, versioned JSON layout template per MPN and package. Keep explicit citations (file or source, page, figure number, and source text) and never invent unverified geometry.
+- Match each datasheet example circuit against the user's board using pin numbers, pin functions, and net topology (not reference designators alone) to identify the IC and its supporting parts (inductors, input/output/bootstrap capacitors, feedback dividers, diodes/FETs, crystals, and termination parts). Handle partial matches cleanly when the user's circuit differs from the example.
+- Add an opt-in layout replication step for placement and routing that turns each matched template into relative placement targets, orientations, and local copper/pour/via guidance (short high-current loops, Kelvin/star feedback connections, thermal via arrays, and keepouts) while obeying board outlines, fixed or locked parts, courtyard and edge rules (item 332), and KiCad custom rules. Keep default placement and routing byte-identical when the option is off.
+- Report every matched IC, citation, matched and unmatched supporting parts, measured deviations from the suggested layout, and every board constraint that prevented exact replication.
+
+**Tests.** Synthetic datasheet layout templates (switching converter, LDO, and amplifier or oscillator) covering exact match, rotated and mirrored ICs on front and back sides, partial subcircuit match, missing or ambiguous datasheet, and conflicts with a fixed part or board edge. Offline determinism check (cached templates give byte-identical placement, routing, and report across runs and thread counts). Default-off identity check (byte-identical to `main`). Live KiCad 10.0.9 DRC check on at least three real public IC datasheets applied to test or demo boards.
+
+**Done when.** HyperRoute looks up and caches structured layout templates with citations from at least three real manufacturer IC datasheets (from `--datasheet-dir` and cache), replicates the suggested placement and copper guidance on front and back sides with clear deviation reports, produces zero new KiCad 10.0.9 DRC violations on all test and benchmark boards, stays deterministic, and leaves default routes and placements byte-identical when the option is off.
+
+Item 336 covers generic pin-proximity rules for crystals, protection parts, termination resistors, and feedback dividers when no datasheet layout template is available.
 
 ## 5. Findings for later stages, and left out on purpose
 

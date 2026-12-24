@@ -4,19 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 387.
+- Items in the plan: 388.
 
 - Done: 225.
 
-- Not done: 162.
+- Not done: 163.
 
 - In progress: 20.
 
-- Open: 142.
+- Open: 143.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**24 December 2026.** Item 388 is new, and it is open: look up example circuits from IC datasheets and replicate the manufacturer's suggested layout in placement and routing.
 
 **24 December 2026.** Items 384, 386 and 387 are in progress. Three faults are corrected:
 
@@ -1670,6 +1672,10 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     - **386** Route and tune pairs on a large board with a fine local grid and fills that can move (in progress; follows 356, 363).
     <!-- 387 -->
     - **387** Report each open connection with its correct state and cause (in progress; follows 231, 364).
+
+41. **Wave 41.** Phase AZ, datasheet reference layouts.
+    <!-- 388 -->
+    - **388** Look up IC datasheet layout examples and replicate the suggested layout (follows 328, 346).
 
 Beside the waves: item 7, in a session of its own.
 <!-- 7 -->
