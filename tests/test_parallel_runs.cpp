@@ -597,6 +597,7 @@ TEST_CASE("parallel_runs: routing plan JSON round-trip, unified JSON/HTML report
     CHECK(rc == 0);
     std::ifstream jf(json_path);
     const std::string cli_json((std::istreambuf_iterator<char>(jf)), {});
+    jf.close();
     CHECK(cli_json.find("parallel-run.length-exceeded") != std::string::npos);
 
     // Invalid --max-parallel rejected with usage error.
