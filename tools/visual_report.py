@@ -1449,11 +1449,13 @@ def _pad_pts_for_net(board, net):
 
 _DIFF_SCOPE = (
     "Compare segments, arcs, vias, zone outlines, saved zone fills and pad nets by net. "
-    "Use integer nanometres for track, via and zone geometry. Compare other board records by kind, "
-    "including pads, footprints, setup, graphics and items without a net. "
+    "Use integer nanometres for track, via and zone geometry. "
+    "Before comparison, join touching or overlapping collinear straight tracks with equal net, "
+    "layer, width and saved flags with zero tolerance, and report track count changes separately. "
+    "Compare other board records by kind, including pads, footprints, setup, graphics and items without a net. "
     "Ignore UUIDs. Compare DRC counts only with two DRC files. Exclude external project files. "
     "The pictures show selected layers and can omit small changes. "
-    "A divided track or a different vertex order can give a difference."
+    "A different vertex order can give a difference."
 )
 
 
@@ -1505,11 +1507,102 @@ def _changed_points(key):
                 yield from _changed_points(field)
 
 
+def _segment_geometry(layers, key):
+    """Return `(layer, width_nm, extra, p1, p2)` in integer nanometres, or `None`."""
+    if len(layers) != 1 or len(key) < 4:
+        return None
+    p1, p2 = key[0], key[1]
+    if not (isinstance(p1, tuple) and len(p1) == 3 and p1[0] == "xy"
+            and isinstance(p1[1], int) and isinstance(p1[2], int)
+            and isinstance(p2, tuple) and len(p2) == 3 and p2[0] == "xy"
+            and isinstance(p2[1], int) and isinstance(p2[2], int)):
+        return None
+    width_nm = None
+    layer_name = None
+    extra = []
+    for field in key[2:]:
+        if isinstance(field, tuple) and field and field[0] == "xy":
+            return None
+        if isinstance(field, tuple) and len(field) == 2 and field[0] == "width" and isinstance(field[1], int):
+            if width_nm is not None:
+                return None
+            width_nm = field[1]
+        elif isinstance(field, tuple) and len(field) == 2 and field[0] == "layer" and isinstance(field[1], str):
+            if layer_name is not None:
+                return None
+            layer_name = field[1]
+        else:
+            extra.append(field)
+    if width_nm is None or layer_name != layers[0]:
+        return None
+    a = (p1[1], p1[2])
+    b = (p2[1], p2[2])
+    if b < a:
+        a, b = b, a
+    return layer_name, width_nm, tuple(extra), a, b
+
+
+def _join_segments(counter):
+    """Join touching or overlapping collinear straight tracks with zero tolerance in integer nm."""
+    groups = defaultdict(list)
+    zeros = defaultdict(set)
+    out = Counter()
+    for (layers, key), count in counter.items():
+        geom = _segment_geometry(layers, key)
+        if geom is None:
+            out[(layers, key)] += count
+            continue
+        layer_name, width_nm, extra, a, b = geom
+        group_key = (layer_name, width_nm, extra)
+        if a == b:
+            zeros[group_key].add(a)
+        else:
+            groups[group_key].append((a, b))
+
+    for group_key in set(groups) | set(zeros):
+        layer_name, width_nm, extra = group_key
+        by_line = defaultdict(list)
+        for a, b in groups.get(group_key, ()):
+            dx = b[0] - a[0]
+            dy = b[1] - a[1]
+            g = math.gcd(abs(dx), abs(dy))
+            ux, uy = dx // g, dy // g
+            by_line[(ux, uy, ux * a[1] - uy * a[0])].append((a, b))
+        merged_lines = {}
+        for line_key, intervals in by_line.items():
+            intervals.sort()
+            merged = []
+            for a, b in intervals:
+                if merged and a <= merged[-1][1]:
+                    if b > merged[-1][1]:
+                        merged[-1] = (merged[-1][0], b)
+                else:
+                    merged.append((a, b))
+            merged_lines[line_key] = merged
+            for a, b in merged:
+                seg_key = (("xy", a[0], a[1]), ("xy", b[0], b[1]),
+                           ("width", width_nm), ("layer", layer_name)) + extra
+                out[((layer_name,), seg_key)] += 1
+        for q in sorted(zeros.get(group_key, ())):
+            covered = any(
+                ux * q[1] - uy * q[0] == c and any(a <= q <= b for a, b in segs)
+                for (ux, uy, c), segs in merged_lines.items()
+            )
+            if not covered:
+                seg_key = (("xy", q[0], q[1]), ("xy", q[0], q[1]),
+                           ("width", width_nm), ("layer", layer_name)) + extra
+                out[((layer_name,), seg_key)] += 1
+    return out
+
+
 def _comparison_records(board):
     """Group the saved records by net or, for other board data, by record kind."""
     root, nets = board._root, board.nets
     records = defaultdict(lambda: defaultdict(Counter))
     other = defaultdict(Counter)
+    netless_segments = defaultdict(Counter)
+    raw_tracks_by_net = Counter()
+    raw_tracks_total = 0
     for node in root[1:]:
         if not isinstance(node, list) or not node or node[0] in ("uuid", "tstamp", "tstamps", "footprint", "module"):
             continue
@@ -1530,14 +1623,29 @@ def _comparison_records(board):
                     other[kind][(net, settings)] += 1
                 continue
             if kind in ("segment", "arc", "via"):
-                # Rendering uses defaults and skips incomplete records. Keep all saved fields.
-                if not net:
-                    other[kind][(_record(_child(node, "net") or []), _track_key(node))] += 1
-                    continue
                 layer = _child(node, "layer") or _child(node, "layers") or ["layer"]
+                # Rendering uses defaults and skips incomplete records. Keep all saved fields.
+                if kind == "segment":
+                    raw_tracks_total += 1
+                    if net:
+                        raw_tracks_by_net[net] += 1
+                if not net:
+                    if kind == "segment":
+                        net_rec = _record(_child(node, "net") or [])
+                        netless_segments[net_rec][(tuple(layer[1:]), _track_key(node))] += 1
+                    else:
+                        other[kind][(_record(_child(node, "net") or []), _track_key(node))] += 1
+                    continue
                 records[net][kind + "s"][(tuple(layer[1:]), _track_key(node))] += 1
                 continue
         other[kind][_record(node)] += 1
+
+    for by_kind in records.values():
+        if "segments" in by_kind:
+            by_kind["segments"] = _join_segments(by_kind["segments"])
+    for net_rec, segs in netless_segments.items():
+        for (_layers, seg_key), count in _join_segments(segs).items():
+            other["segment"][(net_rec, seg_key)] += count
 
     for fp, model in zip(_children(root, "footprint") + _children(root, "module"), board.footprints):
         other["footprint"][_record(fp, ("pad",))] += 1
@@ -1550,7 +1658,7 @@ def _comparison_records(board):
                 # Duplicate pad numbers need a location to distinguish net exchanges.
                 position = _record(_child(pad, "at") or [], geometry=True) if numbers[pad[1]] > 1 else ()
                 records[net]["pad nets"][((model.layer,), (model.ref, pad[1], position))] += 1
-    return dict(records), dict(other)
+    return dict(records), dict(other), (raw_tracks_total, dict(raw_tracks_by_net))
 
 
 @dataclass
@@ -1580,8 +1688,14 @@ def compute_board_diff(before_board, after_board, diff_nets=None, max_diffs=4,
     b_viol, b_unconn = _drc_counts_by_net(before_drc, before_board)
     a_viol, a_unconn = _drc_counts_by_net(after_drc, after_board)
 
-    b_records, b_other = _comparison_records(before_board)
-    a_records, a_other = _comparison_records(after_board)
+    b_records, b_other, (b_tracks_total, b_tracks_by_net) = _comparison_records(before_board)
+    a_records, a_other, (a_tracks_total, a_tracks_by_net) = _comparison_records(after_board)
+    track_count_changes = {}
+    for net in sorted(set(b_tracks_by_net) | set(a_tracks_by_net)):
+        nb = b_tracks_by_net.get(net, 0)
+        na = a_tracks_by_net.get(net, 0)
+        if nb != na:
+            track_count_changes[net] = {"before": nb, "after": na, "delta": na - nb}
     all_nets = sorted(
         set(b_records) | set(a_records)
         | set(b_viol.keys()) | set(a_viol.keys())
@@ -1713,6 +1827,10 @@ def compute_board_diff(before_board, after_board, diff_nets=None, max_diffs=4,
         "scope": _DIFF_SCOPE,
         "segments_before": len(before_board.segments) + len(before_board.arcs),
         "segments_after": len(after_board.segments) + len(after_board.arcs),
+        "track_count_before": b_tracks_total,
+        "track_count_after": a_tracks_total,
+        "track_count_delta": a_tracks_total - b_tracks_total,
+        "track_count_changes": track_count_changes,
         "vias_before": len(before_board.vias),
         "vias_after": len(after_board.vias),
         "zones_before": sum(len(z.polygons) for z in before_board.zones),
@@ -2492,7 +2610,23 @@ def build_report_html(
         )
         changes = totals.get("net_changes", {})
         other = totals.get("other_board_data", [])
+        track_delta = totals.get("track_count_delta", 0)
+        track_changes = totals.get("track_count_changes", {})
         summary_bar += f'<p class="panel-sub">{_esc(_DIFF_SCOPE)}</p>'
+        if track_delta or track_changes:
+            net_parts = [
+                f"{_esc(net)} ({info['before']} &rarr; {info['after']})"
+                for net, info in list(track_changes.items())[:8]
+            ]
+            if len(track_changes) > 8:
+                net_parts.append(f"and {len(track_changes) - 8} more nets")
+            detail = f" ({', '.join(net_parts)})" if net_parts else ""
+            summary_bar += (
+                f'<p class="panel-sub" data-track-count-change="true">'
+                f'<strong>Track count changed:</strong> '
+                f'{_delta_str(totals.get("track_count_before", 0), totals.get("track_count_after", 0))}'
+                f'{detail}.</p>'
+            )
         if other:
             summary_bar += f'<p class="outline-warning"><strong>other board data differs</strong> ({_esc(", ".join(other))})</p>'
         if changes:

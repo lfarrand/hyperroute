@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 284.
+- Done: 285.
 
-- Not done: 130.
+- Not done: 129.
 
 - In progress: 29.
 
-- Open: 101.
+- Open: 100.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 322 is `done 2026-12-25`. `tools/visual_report.py` now joins touching or overlapping collinear straight tracks with equal net, layer, width and saved flags in integer nanometres with zero tolerance before board comparison, and reports track count changes separately in JSON and HTML. `--board-facts` is unchanged.
+Dividing all `24,566` straight tracks at exact integer midpoints across all 29 routed benchmark boards (KiCad 10.0.9, WSL2, PC in use, no speed claims) gives `0` changed nets (`1,909` before) and `0` other board data differences.
+On the three primary real route pairs (`default` vs `--route-tidy` on `watchy`, `kit-dev-coldfire-xilinx_5213` and `video`), `1` changed net disappears (`PREVGH` on `watchy`: `43 -> 42`), so the kill criterion does not fire ([sweep record](bench/sweeps/2026-12-25_item322-divided-track-join/README.md)). No route changed.
 
 **25 December 2026.** Item 399 is `done 2026-12-25`. `FabCapabilityProfile` adds optional plated slot minimum width and minimum length-to-width ratio with dated sources (`0.50 mm` and ratio `2.0` confirmed on JLCPCB two-layer profiles; width reported as conflicting on JLCPCB multilayer profiles while ratio `2.0` stays confirmed; both reported as missing on OSH Park profiles). `parse_excellon_drill` preserves cut boundaries across `G85` and `M15`..`M16`/`M17` cuts without substituting round holes. `audit_gerber_fab_profile` checks straight plated slots before rounding (`below_min_plated_slot_width`, `below_min_plated_slot_length_ratio`), excludes round holes and known unplated slots, and reports unknown plating and compound cuts as unassessed. `tools/fab_output_check.py` fails the profile verdict only on confirmed breaches when `--fab-profile` is set, and leaves the verdict unchanged without a profile. Default routing does not change.
 
@@ -1822,7 +1826,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 321 -->
     - **321** Show each kind of board change, or name it as not compared (in progress).
     <!-- 322 -->
-    - **322** Do not report a divided track as a copper change (follows 321).
     <!-- 323 -->
     - **323** Make before and after pictures when a pull request changes a route (follows 321).
 
