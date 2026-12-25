@@ -937,6 +937,11 @@ AllegroInput read_allegro_input(std::string_view bytes, std::string source, Inpu
         // 4. Decode padstacks and per-layer geometry.
         std::unordered_map<std::uint32_t, std::size_t> padstack_by_id;
         std::unordered_map<std::uint32_t, int> via_padstack_board_idx;
+        struct PendingViaPadstack {
+            std::uint32_t object_id = 0;
+            ViaPadstack vp;
+        };
+        std::vector<PendingViaPadstack> pending_vias;
         for (std::uint32_t cid = head_padstack; cid != 0;) {
             const ObjDirEntry& ent = require_entry(cid, AllegroRecordType::Padstack);
             BinCursor c = make_cursor(ent);
@@ -1054,8 +1059,7 @@ AllegroInput read_allegro_input(std::string_view bytes, std::string source, Inpu
                     vp.kind = ps.via_kind;
                     vp.layer_from = ps.start_layer;
                     vp.layer_to = ps.end_layer;
-                    via_padstack_board_idx[ps.object_id] = static_cast<int>(board.vias.size());
-                    board.vias.push_back(std::move(vp));
+                    pending_vias.push_back({ps.object_id, std::move(vp)});
                 }
             } else if (ps.hole_shape != AllegroHoleShape::None) {
                 if (ps.start_layer < 0 || ps.end_layer < ps.start_layer || ps.end_layer >= num_copper) {
@@ -1066,6 +1070,17 @@ AllegroInput read_allegro_input(std::string_view bytes, std::string source, Inpu
             padstack_by_id[ps.object_id] = rec.padstacks.size();
             rec.padstacks.push_back(std::move(ps));
             cid = next_id;
+        }
+        // Populate board.vias in canonical sorted order so padstack declaration order cannot
+        // change default_via_idx or SES library_out ordering.
+        std::sort(pending_vias.begin(), pending_vias.end(),
+                  [](const PendingViaPadstack& a, const PendingViaPadstack& b) {
+                      return std::tie(a.vp.name, a.vp.top, a.vp.bot, a.vp.drill, a.vp.diameter, a.object_id) <
+                             std::tie(b.vp.name, b.vp.top, b.vp.bot, b.vp.drill, b.vp.diameter, b.object_id);
+                  });
+        for (auto& pv : pending_vias) {
+            via_padstack_board_idx[pv.object_id] = static_cast<int>(board.vias.size());
+            board.vias.push_back(std::move(pv.vp));
         }
 
         // 5. Decode component definitions.
@@ -1114,9 +1129,14 @@ AllegroInput read_allegro_input(std::string_view bytes, std::string source, Inpu
         }
         if (default_via_idx < 0 && !board.vias.empty()) default_via_idx = 0;
 
-        // 6. Decode nets and bind rules.
+        // 6. Decode nets and bind rules, then populate board.nets in canonical sorted name order.
         std::unordered_map<std::uint32_t, int> net_board_idx_by_id;
         std::set<std::string> seen_net_names;
+        struct PendingNet {
+            std::uint32_t object_id = 0;
+            Net bnet;
+        };
+        std::vector<PendingNet> pending_nets;
         for (std::uint32_t cid = head_net; cid != 0;) {
             const ObjDirEntry& ent = require_entry(cid, AllegroRecordType::Net);
             BinCursor c = make_cursor(ent);
@@ -1183,13 +1203,33 @@ AllegroInput read_allegro_input(std::string_view bytes, std::string source, Inpu
             bnet.clearance = clr;
             bnet.via = default_via_idx;
 
-            net_board_idx_by_id[net.object_id] = static_cast<int>(board.nets.size());
-            board.nets.push_back(std::move(bnet));
+            pending_nets.push_back({net.object_id, std::move(bnet)});
             rec.nets.push_back(std::move(net));
             cid = next_id;
         }
+        std::sort(pending_nets.begin(), pending_nets.end(), [](const PendingNet& a, const PendingNet& b) {
+            return std::tie(a.bnet.name, a.object_id) < std::tie(b.bnet.name, b.object_id);
+        });
+        for (auto& pn : pending_nets) {
+            net_board_idx_by_id[pn.object_id] = static_cast<int>(board.nets.size());
+            board.nets.push_back(std::move(pn.bnet));
+        }
 
-        // 7. Decode components and pins.
+        // 7. Decode components and pins, then populate board.pads in canonical sorted order.
+        struct PendingPinBoard {
+            std::string refdes;
+            std::string pin_number;
+            Vec2 pos_um{};
+            std::string padstack_name;
+            std::string net_name;
+            std::uint32_t object_id = 0;
+            int board_net = -1;
+            bool has_bpad = false;
+            Pad bpad;
+            bool has_pc = false;
+            PadClearance pc;
+        };
+        std::vector<PendingPinBoard> pending_pins;
         for (std::uint32_t cid = head_comp_inst; cid != 0;) {
             const ObjDirEntry& ent = require_entry(cid, AllegroRecordType::CompInst);
             BinCursor c = make_cursor(ent);
@@ -1264,6 +1304,15 @@ AllegroInput read_allegro_input(std::string_view bytes, std::string source, Inpu
                     const double brot = rec.y_down ? -pin.rotation_deg : pin.rotation_deg;
                     const Transform tf{bpos, brot, false};
 
+                    PendingPinBoard entry;
+                    entry.refdes = pin.refdes;
+                    entry.pin_number = pin.pin_number;
+                    entry.pos_um = bpos;
+                    entry.padstack_name = ps.name;
+                    entry.net_name = pin.net_name;
+                    entry.object_id = pin.object_id;
+                    entry.board_net = board_net;
+
                     Pad bpad;
                     bpad.ref = pin.refdes;
                     bpad.pin = pin.pin_number;
@@ -1274,27 +1323,43 @@ AllegroInput read_allegro_input(std::string_view bytes, std::string source, Inpu
                         if (pl.copper_layer < 0 || pl.copper_layer >= num_copper) continue;
                         bpad.copper.push_back({pl.copper_layer, tf.apply(make_pad_local_shape(pl.regular))});
                     }
-                    const int pad_idx = static_cast<int>(board.pads.size());
+                    std::sort(bpad.copper.begin(), bpad.copper.end(),
+                              [](const LayerShape& a, const LayerShape& b) { return a.layer < b.layer; });
                     if (!bpad.copper.empty() || board_net >= 0) {
-                        board.pads.push_back(std::move(bpad));
-                        if (board_net >= 0) board.nets[static_cast<std::size_t>(board_net)].pads.push_back(pad_idx);
+                        entry.has_bpad = true;
+                        entry.bpad = std::move(bpad);
                     }
                     if (ps.hole_shape != AllegroHoleShape::None && ps.drill_width_um > 0.0 &&
                         (ps.plating == AllegroDrillPlating::Unplated ||
                          ps.hole_shape == AllegroHoleShape::OvalSlot ||
                          ps.hole_shape == AllegroHoleShape::RectSlot)) {
-                        PadClearance pc_item;
-                        pc_item.uuid = "pin:" + std::to_string(pin.object_id);
-                        pc_item.net = ps.plating == AllegroDrillPlating::Unplated ? -1 : board_net;
-                        pc_item.holes.push_back(make_hole_shape(ps, bpos, brot));
-                        board.pad_clearances.push_back(std::move(pc_item));
+                        entry.has_pc = true;
+                        entry.pc.uuid = "pin:" + std::to_string(pin.object_id);
+                        entry.pc.net = ps.plating == AllegroDrillPlating::Unplated ? -1 : board_net;
+                        entry.pc.holes.push_back(make_hole_shape(ps, bpos, brot));
                     }
+                    pending_pins.push_back(std::move(entry));
                 }
                 rec.pins.push_back(std::move(pin));
                 pin_id = pin_next;
             }
             rec.components.push_back(std::move(comp));
             cid = next_id;
+        }
+        std::sort(pending_pins.begin(), pending_pins.end(),
+                  [](const PendingPinBoard& a, const PendingPinBoard& b) {
+                      return std::tie(a.refdes, a.pin_number, a.pos_um.x, a.pos_um.y, a.padstack_name, a.net_name,
+                                      a.object_id) <
+                             std::tie(b.refdes, b.pin_number, b.pos_um.x, b.pos_um.y, b.padstack_name, b.net_name,
+                                      b.object_id);
+                  });
+        for (auto& pp : pending_pins) {
+            if (pp.has_bpad) {
+                const int pad_idx = static_cast<int>(board.pads.size());
+                board.pads.push_back(std::move(pp.bpad));
+                if (pp.board_net >= 0) board.nets[static_cast<std::size_t>(pp.board_net)].pads.push_back(pad_idx);
+            }
+            if (pp.has_pc) board.pad_clearances.push_back(std::move(pp.pc));
         }
 
         // 8. Decode shapes and voids.
@@ -1590,6 +1655,48 @@ AllegroInput read_allegro_input(std::string_view bytes, std::string source, Inpu
             rec.vias.push_back(std::move(via));
             cid = next_id;
         }
+
+        // Canonicalize board-level geometry and existing copper order so linked-list declaration
+        // order cannot affect routing or session output.
+        auto poly_key = [](const std::vector<Vec2>& pts) {
+            Box bb;
+            for (const Vec2& p : pts) bb.add(p);
+            return std::tuple<double, double, double, double, std::size_t>{bb.x0, bb.y0, bb.x1, bb.y1, pts.size()};
+        };
+        std::sort(board.boundaries.begin(), board.boundaries.end(),
+                  [&](const auto& a, const auto& b) { return poly_key(a) < poly_key(b); });
+        std::sort(board.cutouts.begin(), board.cutouts.end(), [](const Shape& a, const Shape& b) {
+            const Box ba = a.bbox(), bb = b.bbox();
+            return std::tie(ba.x0, ba.y0, ba.x1, ba.y1) < std::tie(bb.x0, bb.y0, bb.x1, bb.y1);
+        });
+        std::sort(board.planes.begin(), board.planes.end(), [&](const Plane& a, const Plane& b) {
+            const auto ka = poly_key(a.outline), kb = poly_key(b.outline);
+            return std::tuple<int, int, decltype(ka), std::size_t>{a.net, a.layer, ka, a.windows.size()} <
+                   std::tuple<int, int, decltype(kb), std::size_t>{b.net, b.layer, kb, b.windows.size()};
+        });
+        std::sort(board.keepouts.begin(), board.keepouts.end(), [](const Keepout& a, const Keepout& b) {
+            const Box ba = a.shape.bbox(), bb = b.shape.bbox();
+            return std::tuple<int, int, int, double, double, double, double>{
+                       a.layer, static_cast<int>(a.kind), a.allowed_net, ba.x0, ba.y0, ba.x1, ba.y1} <
+                   std::tuple<int, int, int, double, double, double, double>{
+                       b.layer, static_cast<int>(b.kind), b.allowed_net, bb.x0, bb.y0, bb.x1, bb.y1};
+        });
+        std::sort(board.fixed_wires.begin(), board.fixed_wires.end(), [](const FixedWire& a, const FixedWire& b) {
+            const Vec2 af = a.pts.empty() ? Vec2{} : a.pts.front();
+            const Vec2 al = a.pts.empty() ? Vec2{} : a.pts.back();
+            const Vec2 bf = b.pts.empty() ? Vec2{} : b.pts.front();
+            const Vec2 bl = b.pts.empty() ? Vec2{} : b.pts.back();
+            return std::tuple<int, int, double, double, double, double, double, std::size_t>{
+                       a.net, a.layer, a.width, af.x, af.y, al.x, al.y, a.pts.size()} <
+                   std::tuple<int, int, double, double, double, double, double, std::size_t>{
+                       b.net, b.layer, b.width, bf.x, bf.y, bl.x, bl.y, b.pts.size()};
+        });
+        std::sort(board.fixed_vias.begin(), board.fixed_vias.end(), [](const FixedVia& a, const FixedVia& b) {
+            return std::tuple<int, int, int, int, double, double>{
+                       a.net, a.padstack, a.layer_from, a.layer_to, a.pos.x, a.pos.y} <
+                   std::tuple<int, int, int, int, double, double>{
+                       b.net, b.padstack, b.layer_from, b.layer_to, b.pos.x, b.pos.y};
+        });
 
         facts.states[F::Geometry] = S::Supplied;
         facts.states[F::Outline] = board.boundaries.empty() ? S::Absent : S::Supplied;

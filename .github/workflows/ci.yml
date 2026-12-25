@@ -484,6 +484,7 @@ jobs:
           run_bg test_layout_template 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_layout_template.py || rc=1'
           run_bg test_release_manifest 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_release_manifest.py || rc=1'
           run_bg test_netlist_check 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_netlist_check.py || rc=1'
+          run_bg test_native_declaration_order 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_native_declaration_order.py || rc=1'
           run_bg test_fab_output_check 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_fab_output_check.py || rc=1'
           run_bg test_tutorial 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tutorial.py || rc=1'
           run_bg test_bench_repeat 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_bench_repeat.py || rc=1'

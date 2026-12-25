@@ -380,7 +380,18 @@ void attach_kicad_existing_copper(Board& board, const KiCadPcb& pcb) {
         return static_cast<int>(board.vias.size()) - 1;
     };
 
-    for (const auto& seg : pcb.segments) {
+    std::vector<std::size_t> seg_order(pcb.segments.size());
+    for (std::size_t i = 0; i < seg_order.size(); ++i) seg_order[i] = i;
+    std::sort(seg_order.begin(), seg_order.end(), [&](std::size_t a, std::size_t b) {
+        const auto& sa = pcb.segments[a];
+        const auto& sb = pcb.segments[b];
+        return std::tie(sa.net_name, sa.layer, sa.start_um.x, sa.start_um.y, sa.end_um.x, sa.end_um.y, sa.width_um,
+                        sa.uuid) <
+               std::tie(sb.net_name, sb.layer, sb.start_um.x, sb.start_um.y, sb.end_um.x, sb.end_um.y, sb.width_um,
+                        sb.uuid);
+    });
+    for (std::size_t si : seg_order) {
+        const auto& seg = pcb.segments[si];
         const int ni = board.net_index(seg.net_name);
         auto lit = layer_idx.find(seg.layer);
         if (lit == layer_idx.end()) continue;
@@ -391,7 +402,19 @@ void attach_kicad_existing_copper(Board& board, const KiCadPcb& pcb) {
         fw.pts = {{seg.start_um.x, -seg.start_um.y}, {seg.end_um.x, -seg.end_um.y}};
         board.fixed_wires.push_back(std::move(fw));
     }
-    for (const auto& via : pcb.vias) {
+
+    std::vector<std::size_t> via_order(pcb.vias.size());
+    for (std::size_t i = 0; i < via_order.size(); ++i) via_order[i] = i;
+    std::sort(via_order.begin(), via_order.end(), [&](std::size_t a, std::size_t b) {
+        const auto& va = pcb.vias[a];
+        const auto& vb = pcb.vias[b];
+        return std::tie(va.net_name, va.start_layer, va.end_layer, va.position_um.x, va.position_um.y, va.size_um,
+                        va.drill_um, va.via_type, va.uuid) <
+               std::tie(vb.net_name, vb.start_layer, vb.end_layer, vb.position_um.x, vb.position_um.y, vb.size_um,
+                        vb.drill_um, vb.via_type, vb.uuid);
+    });
+    for (std::size_t vi : via_order) {
+        const auto& via = pcb.vias[vi];
         const int ni = board.net_index(via.net_name);
         auto it0 = layer_idx.find(via.start_layer);
         auto it1 = layer_idx.find(via.end_layer);
@@ -1796,6 +1819,11 @@ CrossFormatRunReport run_cross_format_pipeline(const fs::path& path, const Cross
     rep.connections_routed = res.connections_routed;
     rep.nets_to_route = res.nets_to_route;
     rep.nets_complete = res.nets_complete;
+    rep.vias = res.audit.vias;
+    rep.track_mm = res.audit.track_mm;
+    rep.expansions = res.expansions;
+    rep.searches = res.searches;
+    rep.stopped_early = res.stopped_early;
     rep.route_sha256 = hash_route_result(loaded.board, res);
 
     // Verify all locked/fixed copper was preserved.
@@ -1919,6 +1947,9 @@ std::string format_cross_format_report_json(const CrossFormatRunReport& rep) {
     os << "  \"routing\": {\"routed\": " << (rep.routed ? "true" : "false")
        << ", \"connections\": " << rep.connections << ", \"connections_routed\": " << rep.connections_routed
        << ", \"nets_to_route\": " << rep.nets_to_route << ", \"nets_complete\": " << rep.nets_complete
+       << ", \"vias\": " << rep.vias << ", \"track_mm\": " << fmt_num(rep.track_mm)
+       << ", \"expansions\": " << rep.expansions << ", \"searches\": " << rep.searches
+       << ", \"stopped_early\": " << (rep.stopped_early ? "true" : "false")
        << ", \"verify_violations\": " << rep.verify_violations
        << ", \"preserved_copper_ok\": " << (rep.preserved_copper_ok ? "true" : "false")
        << ", \"all_nets_connected\": " << (rep.all_nets_connected ? "true" : "false")

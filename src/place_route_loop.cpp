@@ -1260,6 +1260,13 @@ static Board build_native_board(
             board.boundaries.push_back(flip_poly_y(outline));
         }
     }
+    auto poly_key = [](const std::vector<Vec2>& pts) {
+        Box bb;
+        for (const Vec2& p : pts) bb.add(p);
+        return std::tuple<double, double, double, double, std::size_t>{bb.x0, bb.y0, bb.x1, bb.y1, pts.size()};
+    };
+    std::sort(board.boundaries.begin(), board.boundaries.end(),
+              [&](const auto& a, const auto& b) { return poly_key(a) < poly_key(b); });
     for (const Shape& cut : placement.cutouts) {
         Shape flipped = flip_shape_y(cut);
         board.cutouts.push_back(flipped);
@@ -1270,6 +1277,10 @@ static Board build_native_board(
         ko.name = "board_cutout";
         board.keepouts.push_back(std::move(ko));
     }
+    std::sort(board.cutouts.begin(), board.cutouts.end(), [](const Shape& a, const Shape& b) {
+        const Box ba = a.bbox(), bb = b.bbox();
+        return std::tie(ba.x0, ba.y0, ba.x1, ba.y1) < std::tie(bb.x0, bb.y0, bb.x1, bb.y1);
+    });
     for (const auto& ko : placement.keepouts) {
         if (!ko.forbid_tracks && !ko.forbid_vias) continue;
         if (ko.outline_um.size() < 3) continue;
@@ -1289,6 +1300,8 @@ static Board build_native_board(
             const auto it = layer_idx_map.find(ln);
             if (it != layer_idx_map.end()) layer_ids.push_back(it->second);
         }
+        std::sort(layer_ids.begin(), layer_ids.end());
+        layer_ids.erase(std::unique(layer_ids.begin(), layer_ids.end()), layer_ids.end());
         if (all_layers) {
             Keepout out_ko;
             out_ko.kind = kind;
@@ -1309,6 +1322,13 @@ static Board build_native_board(
             }
         }
     }
+    std::sort(board.keepouts.begin(), board.keepouts.end(), [](const Keepout& a, const Keepout& b) {
+        const Box ba = a.shape.bbox(), bb = b.shape.bbox();
+        return std::tuple<int, int, int, const std::string&, double, double, double, double>{
+                   a.layer, static_cast<int>(a.kind), a.allowed_net, a.name, ba.x0, ba.y0, ba.x1, ba.y1} <
+               std::tuple<int, int, int, const std::string&, double, double, double, double>{
+                   b.layer, static_cast<int>(b.kind), b.allowed_net, b.name, bb.x0, bb.y0, bb.x1, bb.y1};
+    });
 
     // 4. Nets (canonical sorted by name, skipping unnamed net 0).
     std::vector<std::string> sorted_nets;
@@ -1362,21 +1382,29 @@ static Board build_native_board(
         board.nets.push_back(std::move(n));
     }
 
-    // 5. Pads (canonical footprint order by reference, then pad order).
+    // 5. Pads (canonical footprint order by reference, then canonical pad order within footprint).
     std::vector<std::size_t> fp_order(pcb.footprints.size());
     for (std::size_t i = 0; i < fp_order.size(); ++i) fp_order[i] = i;
     std::sort(fp_order.begin(), fp_order.end(), [&](std::size_t a, std::size_t b) {
-        if (pcb.footprints[a].reference != pcb.footprints[b].reference) {
-            return pcb.footprints[a].reference < pcb.footprints[b].reference;
-        }
-        return pcb.footprints[a].uuid < pcb.footprints[b].uuid;
+        const auto& fa = pcb.footprints[a];
+        const auto& fb = pcb.footprints[b];
+        return std::tie(fa.reference, fa.uuid, fa.position_um.x, fa.position_um.y) <
+               std::tie(fb.reference, fb.uuid, fb.position_um.x, fb.position_um.y);
     });
 
     for (std::size_t fi : fp_order) {
         const auto& fp = pcb.footprints[fi];
         const auto nodes = fp.top_level_index < pcb.root.items.size()
                                ? pcb.root.items[fp.top_level_index].find_all("pad") : std::vector<const KiCadSExpr*>{};
-        for (std::size_t i = 0; i < fp.pads.size(); ++i) {
+        std::vector<std::size_t> pad_order(fp.pads.size());
+        for (std::size_t i = 0; i < pad_order.size(); ++i) pad_order[i] = i;
+        std::sort(pad_order.begin(), pad_order.end(), [&](std::size_t a, std::size_t b) {
+            const auto& pa = fp.pads[a];
+            const auto& pb = fp.pads[b];
+            return std::tie(pa.pad_number, pa.position_um.x, pa.position_um.y, pa.pad_type, pa.uuid) <
+                   std::tie(pb.pad_number, pb.position_um.x, pb.position_um.y, pb.pad_type, pb.uuid);
+        });
+        for (std::size_t i : pad_order) {
             const auto& kpad = fp.pads[i];
             if (kpad.pad_type == "np_thru_hole") {
                 if (kpad.drill_um > 0.0) {
@@ -1405,7 +1433,8 @@ static Board build_native_board(
             const auto nit = net_idx_map.find(kpad.net_name);
             pad.net = (nit != net_idx_map.end() && kpad.pad_type != "np_thru_hole") ? nit->second : -1;
 
-            // Pad numbers can repeat. The parser preserves the source order.
+            // Pad numbers can repeat; sort by number, position, type and UUID so reader
+            // declaration order cannot reach routing decisions.
             const Shape world_yup = flip_shape_y(verify_import && kpad.pad_shape == "roundrect"
                 ? verifier_pad_shape(kpad, *nodes.at(i)) : kpad.copper_shape_world());
             if (ring_all) {
@@ -1427,6 +1456,8 @@ static Board build_native_board(
                     for (const auto& shape : primitives) pad.copper.push_back({lit->second, flip_shape_y(shape)});
                 }
             }
+            std::sort(pad.copper.begin(), pad.copper.end(),
+                      [](const LayerShape& a, const LayerShape& b) { return a.layer < b.layer; });
             if (pad.copper.empty()) continue;
 
             // The new placement can change routes even far from the IC. Keep local pad
@@ -1522,9 +1553,21 @@ ThermalDcBoard build_thermal_dc_board_from_routed(
         cp.center_um = p.pos;
         auto& matches = physical[{p.ref, p.pin}];
         if (!matches.empty()) {
-            cp.exposed = matches.back()->exposed;
-            cp.drill_um = matches.back()->drill_um;
-            matches.pop_back();
+            std::size_t best_idx = matches.size() - 1;
+            double best_d2 = std::numeric_limits<double>::infinity();
+            for (std::size_t mi = 0; mi < matches.size(); ++mi) {
+                const Vec2 mpos = flip_y(matches[mi]->position_um);
+                const double dx = mpos.x - p.pos.x;
+                const double dy = mpos.y - p.pos.y;
+                const double d2 = dx * dx + dy * dy;
+                if (d2 < best_d2) {
+                    best_d2 = d2;
+                    best_idx = mi;
+                }
+            }
+            cp.exposed = matches[best_idx]->exposed;
+            cp.drill_um = matches[best_idx]->drill_um;
+            matches.erase(matches.begin() + static_cast<std::ptrdiff_t>(best_idx));
         }
         if (cp.drill_um <= 0.0 && max_l > min_l) {
             const Box bb = cp.shape_um.bbox();

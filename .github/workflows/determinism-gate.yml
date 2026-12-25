@@ -1,0 +1,91 @@
+name: determinism-gate
+# Weekly native declaration-order check (docs/PLAN.md item 309). Permutes the declaration order of
+# nets, parts, pads, tracks, and vias across three distinct seeds on small native boards in each
+# supported native format (KiCad .kicad_pcb, Altium .PcbDoc, Allegro .brd), routes each variant,
+# and fails unless every declaration order produces the exact same routed session, connection
+# count, via count, track length, expansion count, and search count. Weekly, by hand, and on a
+# pull request that edits the native readers, the permuter, the fixtures, or this file. It is not
+# a required check.
+on:
+  schedule:
+    - cron: "47 6 * * 1"  # Mondays 06:47 UTC, after netlist-gate
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/determinism-gate.yml
+      - tools/determinism.py
+      - include/kr/cross_format.hpp
+      - src/cross_format.cpp
+      - src/place_route_loop.cpp
+      - src/kicad_pcb.cpp
+      - src/altium_reader.cpp
+      - src/allegro_reader.cpp
+      - tests/test_native_order.cpp
+      - tests/python/test_native_declaration_order.py
+      - tests/fixtures/cross_format/**
+      - tests/fixtures/native_order/**
+concurrency:
+  group: determinism-gate-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  native-declaration-order:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build --target hyperroute kr_tests --parallel 4
+      - name: Run C++ native declaration-order tests
+        run: build/tests/kr_tests "[native-order]"
+      - name: Run Python native declaration-order tests
+        env:
+          KR_ROUTER: ${{ github.workspace }}/build/hyperroute
+        run: python3 tests/python/test_native_declaration_order.py
+      - name: Measure three declaration orders across KiCad, Altium, and Allegro
+        run: |
+          python3 tools/determinism.py --router build/hyperroute \
+            --permutations 3 --seed 0 --require-identical --threads 4 \
+            --out-dir native-order-out --json native-order.json \
+            tests/fixtures/native_order/kicad/native_order_cross.kicad_pcb \
+            tests/fixtures/native_order/altium/native_order_cross.PcbDoc \
+            tests/fixtures/native_order/allegro/native_order_cross.brd \
+            tests/fixtures/cross_format/kicad/hr_crossfmt_4l.kicad_pcb \
+            tests/fixtures/cross_format/altium/hr_crossfmt_4l.PcbDoc \
+            tests/fixtures/cross_format/allegro/hr_crossfmt_4l.brd
+      - name: Report
+        if: always()
+        run: |
+          python3 - native-order.json >> "$GITHUB_STEP_SUMMARY" <<'PY'
+          import json, os, sys
+          path = sys.argv[1]
+          print("### Native declaration-order check (item 309)\n")
+          if not os.path.isfile(path):
+              print("native-order.json was not written.")
+              sys.exit(0)
+          data = json.load(open(path, encoding="utf-8"))
+          print("| Board | Format | Routed | Vias | Track (mm) | Unique `.ses` |")
+          print("|---|---|---:|---:|---:|---:|")
+          for row in data.get("rows", []):
+              r = row.get("ranges", {})
+              shas = {run.get("sha256") for run in row.get("runs", []) if "sha256" in run}
+              def rng(k):
+                  lo, hi = r[k]
+                  return f"{lo}" if lo == hi else f"{lo}..{hi}"
+              if r:
+                  print(f"| {row['board']} | {row['format']} | {rng('connections_routed')} | "
+                        f"{rng('vias')} | {rng('track_mm')} | {len(shas)} |")
+          if data.get("failures"):
+              print("\nFailures:")
+              for msg in data["failures"]:
+                  print(f"- {msg}")
+          PY
+      - name: Keep the results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: determinism-gate
+          path: native-order.json

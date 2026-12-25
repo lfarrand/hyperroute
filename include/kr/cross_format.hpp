@@ -242,6 +242,11 @@ struct CrossFormatRunReport {
     int connections_routed = 0;
     int nets_to_route = 0;
     int nets_complete = 0;
+    int vias = 0;
+    double track_mm = 0.0;
+    long long expansions = 0;
+    long long searches = 0;
+    bool stopped_early = false;
     int verify_violations = 0;
     bool preserved_copper_ok = false;
     bool all_nets_connected = false;
