@@ -472,11 +472,13 @@ Then check each list of moves against the contract before you use it.
 
 ```text
 hyperroute --input bank.kicad_pcb --swap-contract contract.json --swap-permutation moves.json --report record.json
+hyperroute --input bank.kicad_pcb --swap-contract contract.json --swap-channels --output swapped.kicad_pcb --report record.json
 ```
 
-The command does not route and does not change the board. It returns 0 if it accepts the permutation,
-2 if it refuses the permutation and 1 if it cannot read a file. A refusal gives a
-[code](#finding-and-refusal-codes) for each fault.
+Without `--swap-channels`, the command checks the moves and does not change the board.
+With `--swap-channels`, the command selects minimum-length swaps among equal channels, or checks `--swap-permutation` if you supply it, and writes `--output` after the input integrity check passes.
+It returns 0 if it accepts the permutation, 2 if it refuses the permutation and 1 if it cannot read a file.
+A refusal gives a [code](#finding-and-refusal-codes) for each fault.
 
 This contract has one group of each type:
 
@@ -485,9 +487,10 @@ This contract has one group of each type:
   "schema_version": 1,
   "groups": [
     {"name": "data", "type": "pins", "ref": "U1", "pins": ["3", "4", "5"]},
-    {"name": "buffer", "type": "channels", "ref": "U2", "channels": [
-      {"name": "A", "terminals": {"in": "2", "out": "18"}},
-      {"name": "B", "terminals": {"in": "4", "out": "16"}}
+    {"name": "buffer", "type": "channels", "ref": "U2", "shared_pins": ["1", "7", "14"], "channels": [
+      {"name": "A", "equal": true, "terminals": {"in": "2", "out": "18"}},
+      {"name": "B", "equal": true, "terminals": {"in": "4", "out": "16"}},
+      {"name": "D", "equal": false, "terminals": {"in": "8", "out": "12"}}
     ]},
     {"name": "lanes", "type": "pairs", "ref": "J1", "allow_polarity_reversal": false, "pairs": [
       {"name": "L0", "p": "1", "n": "2"},
@@ -504,7 +507,12 @@ This contract has one group of each type:
 - `pairs` lists differential pairs. The two pins move together. The polarity can change only if
   `allow_polarity_reversal` is `true`. The default is `false`.
 - Each group needs a minimum of two entries. A group that permits a reversal can have one pair.
-- Do not list shared pins, for example an enable pin. The check refuses each move of a pad that is not in the contract.
+- `shared_pins` (optional on a `channels` group) lists shared pins on `ref`, for example an enable pin or supply pins.
+  These pins stay fixed in place. Any move that touches a shared pin is refused with `swap.shared_pin_moved`.
+- `equal` (optional boolean on a channel, default `true`) and `class` (optional string on a channel) mark which channels are equal.
+  Two channels in a group can swap only if both have `equal` set to `true` and the same `class`.
+  A swap between unequal channels is refused with `swap.channel_unequal`.
+- Do not put shared pins in a channel terminal list. List them in `shared_pins`, or omit them from the contract.
 - Use each group name once, each entry name once in a group and each pad once in the contract.
   Write pad numbers as strings. The reader refuses unknown keys.
 
@@ -3311,7 +3319,7 @@ The board has this fault now: a connection, a part or a level that the circuit n
 | `passive_rating.voltage_exceeded`, `passive_rating.power_exceeded`, `passive_rating.current_exceeded` | The working voltage, power or current of a passive part is above its rated limit, so the part can fail. |
 | `vmin.pin_undervoltage` | The supply at the pin is below the minimum of the part. |
 | `channel_polarity_inversion` | P and N change places, so the receiver gets the opposite signal. |
-| `referee.net_partition_changed`, `swap.not_permutation`, `swap.outside_contract`, `swap.crosses_groups`, `swap.role_changed`, `swap.channel_split`, `swap.pair_split`, `swap.polarity_reversed`, `swap.inverse_failed` | A pin is on an incorrect net, so the board is not the circuit of the schematic. |
+| `referee.net_partition_changed`, `swap.not_permutation`, `swap.outside_contract`, `swap.crosses_groups`, `swap.role_changed`, `swap.channel_split`, `swap.channel_unequal`, `swap.shared_pin_moved`, `swap.pair_split`, `swap.polarity_reversed`, `swap.inverse_failed` | A pin is on an incorrect net, so the board is not the circuit of the schematic. |
 | `referee.component_missing`, `referee.pad_missing` | A part or a pad of the circuit is absent. |
 | `referee.footprint_mirrored`, `referee.pad_pose_mismatch` | The pads do not agree with the pins of the part, so the part cannot connect correctly. |
 | `zone_missing` | The copper area of a net is absent. |
@@ -3477,6 +3485,8 @@ or `status` field is an explanation and has no row.
 | [`swap.outside_contract`](troubleshooting/changed-nets-after-import.md) | A move uses a pad that the contract does not list. | Each pad in the permutation file. | Remove the move. Add the pad to a group only if the circuit permits the swap. |
 | [`swap.crosses_groups`](troubleshooting/changed-nets-after-import.md) | A move goes from one group to a different group. | The group of the two pads. | Keep the move in one group. |
 | [`swap.channel_split`](troubleshooting/changed-nets-after-import.md) | The terminals of a channel do not go to the same channel. | The destination of each terminal. | Move all terminals of the channel together. |
+| [`swap.channel_unequal`](troubleshooting/changed-nets-after-import.md) | A move exchanges channels that the contract does not mark as equal. | The `equal` flag and `class` of the source and destination channels. | Swap only channels that have `equal` set to `true` and the same `class`. |
+| [`swap.shared_pin_moved`](troubleshooting/changed-nets-after-import.md) | A move touches a shared pin declared fixed in the contract. | Each move against the `shared_pins` list of the channel group. | Remove the move and keep all shared enable and supply pins in place. |
 | [`swap.pair_split`](troubleshooting/changed-nets-after-import.md) | The two pins of a differential pair do not go to the same pair. | The destination of the positive and negative pins. | Move the two pins together. |
 | [`swap.role_changed`](troubleshooting/changed-nets-after-import.md) | A net goes to a terminal with a different role. | The role of each terminal before and after the move. | Move each net to the terminal with the same role. |
 | [`swap.polarity_reversed`](troubleshooting/changed-nets-after-import.md) | The positive and negative nets of a pair change places. | The role of the two pins before and after the move. | Keep the polarity. Permit a reversal in the contract only if the device can correct it. |

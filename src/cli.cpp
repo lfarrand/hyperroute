@@ -113,6 +113,8 @@ Usage:
              [--output new.kicad_pcb] [--report out.json]
   hyperroute --input board.kicad_pcb --swap-contract contract.json --swap-permutation moves.json
              [--report out.json]
+  hyperroute --input board.kicad_pcb --swap-contract contract.json --swap-channels
+             [--swap-permutation moves.json] [--output new.kicad_pcb] [--report out.json]
   hyperroute --input board.kicad_pcb (--preflight | --infer-currents | --part-data CACHE) [--report out.json]
   hyperroute --match-lengths board.kicad_pcb [--output tuned.kicad_pcb] [--time-matching]
              [--length-group SPEC]... [--length-report out.json]
@@ -517,9 +519,11 @@ Options:
   --pin-swap REF:PADS    Permit pin swaps within one group, for example U1:1,2. Repeat for each group.
                          Use --output to save the board. The JSON report gives the pin changes.
   --swap-contract FILE   Read the permitted swaps of pins, channels and pairs from a JSON contract.
-                         Use it with --swap-permutation. The board does not change.
+                         Use it with --swap-permutation or --swap-channels.
   --swap-permutation FILE  Check the moves in this JSON file against --swap-contract. The JSON
                          report gives the moves, the inverse and the net changes, or each refusal.
+  --swap-channels        Select or apply complete-channel swaps from --swap-contract on a native board.
+                         Use --output to write the board after verification and --report for JSON.
   --preflight            Check the native board and its rules. Write JSON to stdout or --report.
   --infer-currents       Calculate currents and power from the board. Write a JSON report.
   --part-data CACHE      Read the local JSON cache. Report matches and missing parts.
@@ -1256,8 +1260,9 @@ struct NativeAction {
     std::vector<SwappablePinGroup> groups;
     bool infer = false;
     bool preflight = false;
+    bool swap_channels = false;
 
-    bool checks_swap() const { return !swap_contract.empty() || !swap_permutation.empty(); }
+    bool checks_swap() const { return !swap_contract.empty() || !swap_permutation.empty() || swap_channels; }
     bool active() const {
         return preflight || infer || !cache.empty() || !pair.empty() || !groups.empty() || checks_swap();
     }
@@ -1320,11 +1325,16 @@ int run_native_action(const NativeAction& action, const std::string& input, cons
                       const std::string& report, std::ostream& out, std::ostream& err) {
     if (lower_extension(input) != ".kicad_pcb" ||
         (!output.empty() && (lower_extension(output) != ".kicad_pcb" || action.preflight || action.infer || !action.cache.empty() ||
-                              action.checks_swap()))) {
-        err << "error: Use --input FILE.kicad_pcb. Only a pair or pin change permits --output FILE.kicad_pcb.\n";
+                              (action.checks_swap() && !action.swap_channels)))) {
+        err << "error: Use --input FILE.kicad_pcb. Only a pair, pin or channel change permits --output FILE.kicad_pcb.\n";
         return kExitUsage;
     }
-    if (action.swap_contract.empty() != action.swap_permutation.empty()) {
+    if (action.swap_channels) {
+        if (action.swap_contract.empty()) {
+            err << "error: Use --swap-channels with --swap-contract.\n";
+            return kExitUsage;
+        }
+    } else if (action.swap_contract.empty() != action.swap_permutation.empty()) {
         err << "error: Use --swap-contract and --swap-permutation together.\n";
         return kExitUsage;
     }
@@ -1374,6 +1384,24 @@ int run_native_action(const NativeAction& action, const std::string& input, cons
             json = format_diff_pair_tune_report_json(result);
             ok = result.ok;
             board_text = result.tuned_pcb_text;
+        } else if (action.swap_channels) {
+            const auto contract = parse_swap_contract_json(read_file(action.swap_contract));
+            SwapRecord record;
+            if (!action.swap_permutation.empty()) {
+                const auto moves = parse_swap_permutation_json(read_file(action.swap_permutation));
+                record = verify_swap_permutation(pcb, contract, moves);
+            } else {
+                record = optimize_channel_swaps(pcb, contract);
+            }
+            json = format_swap_record_json(record);
+            ok = record.accepted;
+            if (ok && !output.empty()) {
+                const auto applied = apply_verified_swap_to_pcb(pcb, contract, record.moves);
+                if (!applied.referee_report.passed) {
+                    throw std::runtime_error("The swapped board did not pass the input integrity check.");
+                }
+                board_text = applied.swapped_pcb_text;
+            }
         } else if (action.checks_swap()) {
             const auto contract = parse_swap_contract_json(read_file(action.swap_contract));
             const auto moves = parse_swap_permutation_json(read_file(action.swap_permutation));
@@ -3002,7 +3030,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         double v = 0;
         const bool native_value = a == "--tune-diff-pair" || a == "--pin-swap" || a == "--part-data" ||
                                   a == "--swap-contract" || a == "--swap-permutation";
-        if (!native_value && a != "--infer-currents" && a != "--preflight" && a != "--input" && a != "--output" && a != "--report")
+        if (!native_value && a != "--infer-currents" && a != "--preflight" && a != "--swap-channels" &&
+            a != "--input" && a != "--output" && a != "--report")
             other_options = true;
         // Early exits keep the option chain below the MSVC nesting limit (C1061).
         if (a == "--preroute" || a == "--reroute-box") {
@@ -3101,12 +3130,13 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             path = value;
             continue;
         }
-        if (native_value || a == "--infer-currents" || a == "--preflight") {
-            // Two operations use more than one option: a repeated --pin-swap, and a contract with its moves.
+        if (native_value || a == "--infer-currents" || a == "--preflight" || a == "--swap-channels") {
+            // Two operations use more than one option: a repeated --pin-swap, and a contract with its moves or channels.
             const bool same_operation =
                 (a == "--pin-swap" && !native.groups.empty()) ||
                 (a == "--swap-contract" && native.swap_contract.empty() && native.checks_swap()) ||
-                (a == "--swap-permutation" && native.swap_permutation.empty() && native.checks_swap());
+                (a == "--swap-permutation" && native.swap_permutation.empty() && native.checks_swap()) ||
+                (a == "--swap-channels" && !native.swap_channels && native.checks_swap());
             if (native.active() && !same_operation) {
                 err << "error: Specify one native board operation.\n";
                 return kExitUsage;
@@ -3115,6 +3145,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 native.preflight = true;
             } else if (a == "--infer-currents") {
                 native.infer = true;
+            } else if (a == "--swap-channels") {
+                native.swap_channels = true;
             } else if (++i >= args.size() || args[i].empty() || args[i].starts_with("--")) {
                 err << "error: " << a << " needs a value.\n";
                 return kExitUsage;

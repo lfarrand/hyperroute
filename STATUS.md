@@ -6,17 +6,19 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 414.
 
-- Done: 274.
+- Done: 275.
 
-- Not done: 140.
+- Not done: 139.
 
 - In progress: 26.
 
-- Open: 114.
+- Open: 113.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 259 is `done 2026-12-25`. `src/swap_contract.cpp` now supports `shared_pins`, per-channel `equal`, and per-channel `class` in version 1 channel groups, with distinct refusal codes `swap.channel_split`, `swap.shared_pin_moved`, and `swap.channel_unequal`. `optimize_channel_swaps()`, `apply_verified_swap_to_pcb()`, and `--swap-channels` move complete equal channels together, keep shared pins and unequal channels fixed, and make a lossless round trip through `.kicad_pcb` verified by the input referee. Default routing does not change.
 
 **25 December 2026.** Item 352 is `done 2026-12-25`. The placer, closed loop and placement write-back now identify each part by its footprint UUID and keep the reference as a label.
 If a board has no UUID or two equal UUIDs, a deterministic key from reference and file order is recorded in `identity_notes`.
@@ -1705,7 +1707,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 258 -->
     - **258** Select a bus pin assignment by matching and a bounded search (follows 257).
     <!-- 259 -->
-    - **259** Swap complete channels of a multi-channel part (follows 256).
     <!-- 260 -->
     - **260** Write each accepted swap as a change record that KiCad can apply (follows 256).
     <!-- 261 -->

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #pragma once
-// Pin-swap contract and permutation verifier (plan item 256).
+// Pin-swap contract, channel-swap selector and permutation verifier (plan items 256, 259).
 //
 // The designer lists the permitted swaps in a contract file. KiCad does not
-// check that two pins are equivalent, and this code cannot know it. The
-// contract is the only source of permission.
+// check that two pins or channels are equivalent, and this code cannot know it.
+// The contract is the only source of permission.
 //
 // A permutation is a list of moves between pads. The net on `from` goes to
 // `to`. A pad that no move names keeps its net.
@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "kr/bus_guidance.hpp"
+#include "kr/input_referee.hpp"
 #include "kr/kicad_pcb.hpp"
 
 namespace kr {
@@ -28,6 +29,8 @@ enum class SwapUnitType { Pins, Channels, Pairs };
 struct SwapUnit {
     std::string name;
     std::map<std::string, std::string> terminals;  // role -> pad number
+    bool equal = true;                             // Channels only: false marks this channel as different.
+    std::string channel_class;                     // Channels only: optional class for equal channels.
 };
 
 struct SwapContractGroup {
@@ -35,6 +38,7 @@ struct SwapContractGroup {
     SwapUnitType type = SwapUnitType::Pins;
     std::string ref;
     bool allow_polarity_reversal = false;  // Pairs only.
+    std::vector<std::string> shared_pins;  // Channels only: fixed shared pins (enable, supply, ground).
     std::vector<SwapUnit> units;
 };
 
@@ -61,6 +65,8 @@ enum class SwapRefusalCode {
     RoleChanged,
     PolarityReversed,
     InverseFailed,
+    SharedPinMoved,
+    ChannelUnequal,
 };
 
 const char* swap_refusal_code_name(SwapRefusalCode code);
@@ -84,10 +90,23 @@ struct SwapRecord {
 
 using PadNetlist = std::map<SwapPad, std::string>;
 
+// True when two channels in one group can exchange places.
+bool channels_are_equal(const SwapUnit& a, const SwapUnit& b);
+
 // Read a version 1 contract or permutation file. These functions reject unknown
 // keys. They throw std::invalid_argument and name the bad field.
 SwapContract parse_swap_contract_json(std::string_view text);
 std::vector<SwapMove> parse_swap_permutation_json(std::string_view text);
+
+// Expand a channel-level permutation (from channel name -> to channel name)
+// into atomic terminal moves that keep each terminal role.
+std::vector<SwapMove> make_channel_permutation_moves(
+    const SwapContract& contract, std::string_view group_name,
+    const std::vector<std::pair<std::string, std::string>>& channel_moves);
+
+// Expand a swap between two channels into atomic terminal moves.
+std::vector<SwapMove> make_channel_swap_moves(const SwapContract& contract, std::string_view group_name,
+                                              std::string_view channel_a, std::string_view channel_b);
 
 // Move the nets. All moves read the netlist as it was before the first move.
 // Throws std::out_of_range if a move names a pad that is not in the netlist.
@@ -96,6 +115,24 @@ PadNetlist apply_swap_moves(const PadNetlist& netlist, const std::vector<SwapMov
 // Check the permutation against the contract and the board. The board does not change.
 SwapRecord verify_swap_permutation(const KiCadPcb& pcb, const SwapContract& contract,
                                    const std::vector<SwapMove>& permutation);
+
+// Select minimum-length swaps among equal channels in the contract.
+// Shared pins, unequal channels and (unless allow_routed_pads) channels with
+// attached copper stay in place. Verifies the selected permutation against the contract.
+SwapRecord optimize_channel_swaps(const KiCadPcb& pcb, const SwapContract& contract,
+                                  bool allow_routed_pads = false);
+
+struct AppliedSwapResult {
+    SwapRecord record;
+    std::string swapped_pcb_text;       // Empty when refused.
+    InputRefereeReport referee_report;  // Independent board comparison with record as ECO.
+};
+
+// Verify the permutation, apply accepted swaps losslessly to the board text,
+// and check the written board against the input with the input referee.
+AppliedSwapResult apply_verified_swap_to_pcb(const KiCadPcb& pcb, const SwapContract& contract,
+                                             const std::vector<SwapMove>& permutation,
+                                             bool allow_routed_pads = false);
 
 // Write the record as JSON. "permutation" and "inverse" are complete permutation
 // files. "final_assignments" has the form that parse_eco_swap_json() reads.

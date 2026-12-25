@@ -37,6 +37,8 @@ constexpr FindingGroupRow kGroups[] = {
     {"swap.crosses_groups", G::CannotWork, "changed-nets-after-import"},
     {"swap.role_changed", G::CannotWork, "changed-nets-after-import"},
     {"swap.channel_split", G::CannotWork, "changed-nets-after-import"},
+    {"swap.channel_unequal", G::CannotWork, "changed-nets-after-import"},
+    {"swap.shared_pin_moved", G::CannotWork, "changed-nets-after-import"},
     {"swap.pair_split", G::CannotWork, "changed-nets-after-import"},
     {"swap.polarity_reversed", G::CannotWork, "changed-nets-after-import"},
     {"swap.inverse_failed", G::CannotWork, "changed-nets-after-import"},
