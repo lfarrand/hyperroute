@@ -389,6 +389,8 @@ TEST_CASE("The CLI keeps the via protection type and reports a loss", "[via_prot
         // The via moves by 2 mm.
         const std::string moved = route(session("Via[0-1]_600:300_um", 12000), t.at("o.kicad_pcb"));
         CHECK((moved.find("via_protection_dropped") != std::string::npos) == own);
+        CHECK((moved.find("docs/troubleshooting/blocked-pad-entry.md") != std::string::npos) == own);
+        CHECK_THAT(slurp(t.at("r.json")), !ContainsSubstring("troubleshooting"));
         CHECK((slurp(t.at("r.json")).find("\"code\": \"via_protection_dropped\"") != std::string::npos) == own);
         // A session file alone cannot carry the type.
         const std::string alone = route(session("Via[0-1]_600:300_um", 10000), "");

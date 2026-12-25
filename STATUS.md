@@ -6,17 +6,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 399.
 
-- Done: 232.
+- Done: 233.
 
-- Not done: 167.
+- Not done: 166.
 
 - In progress: 18.
 
-- Open: 149.
+- Open: 148.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 288 adds [seven troubleshooting pages](docs/USER_GUIDE.md#troubleshooting).
+Each code in the guide links to a page. The first table of findings in the HTML report links to the same advice offline.
+The CLI gives links on standard error. The JSON fields do not change.
 
 **25 December 2026.** The review of item 389 corrected the copper of custom pads and the dimensions of narrow tracks and small vias. The board fact tool now asks for a refill when it cannot establish a connection because the saved copper extends beyond its zone.
 
@@ -1554,7 +1558,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 287 -->
     - **287** Write a first-run tutorial with three example projects.
     <!-- 288 -->
-    - **288** Add a troubleshooting page for each symptom (follows 221).
     <!-- 289 -->
     - **289** Compare with Freerouting 2.6.0 on the PCBench boards under one referee (follows 133).
 

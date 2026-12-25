@@ -3734,7 +3734,10 @@ TEST_CASE("cli: input errors identify the revision and leave no session", "[cli]
     const auto session = d.at("new.ses");
     const auto input = d.at("bad.dsn");
     const std::vector<std::string> args{"--input", input, "--output", session, "--report", report};
-    REQUIRE(cli(args).code == kExitError);
+    const auto refusal = cli(args);
+    REQUIRE(refusal.code == kExitError);
+    CHECK_THAT(refusal.err, ContainsSubstring("input.read: https://github.com/lfarrand/hyperroute/blob/main/docs/troubleshooting/no-route.md"));
+    CHECK(read_file(report).find("troubleshooting") == std::string::npos);
     const auto missing = check_json(read_file(report)).obj_val;
     CHECK(missing.at("code").str_val == "input.read");
     CHECK(missing.at("input_revision").kind == detail::JsonValue::Kind::Null);
@@ -3887,6 +3890,8 @@ TEST_CASE("cli: preflight accepts named nets and checks explicit stack order", "
     const auto bad = cli(args);
     REQUIRE(bad.code == kExitError);
     CHECK(check_json(bad.out).obj_val.at("code").str_val == "preflight.stack");
+    CHECK_THAT(bad.err, ContainsSubstring("docs/troubleshooting/rule-not-supported.md"));
+    CHECK(bad.out.find("troubleshooting") == std::string::npos);
 }
 
 TEST_CASE("cli: report operating watts and refuse a conflicting alias", "[operating_power]") {

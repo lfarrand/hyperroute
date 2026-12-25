@@ -247,6 +247,8 @@ TEST_CASE("cross_format: headless CLI routes, verifies, and round-trips SES for 
         CHECK(rc == 1);
         CHECK_FALSE(fs::exists(refused_ses));
         CHECK_THAT(err.str(), ContainsSubstring("ses.inspection_only"));
+        CHECK_THAT(err.str(), ContainsSubstring("docs/troubleshooting/rule-not-supported.md"));
+        CHECK_THAT(slurp(refused_rep), !ContainsSubstring("troubleshooting"));
     }
 }
 

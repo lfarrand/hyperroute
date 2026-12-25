@@ -29,12 +29,14 @@ const char* finding_group_title(FindingGroup group);  // "The circuit cannot wor
 struct FindingGroupRow {
     std::string_view code;
     FindingGroup group;
+    std::string_view symptom;  // File name without .md in docs/troubleshooting.
 };
 // Every finding code, in the order of the report.
 std::span<const FindingGroupRow> finding_group_table();
-// Both functions throw std::logic_error for a code that has no group.
+// These functions throw std::logic_error for a code that has no group.
 std::size_t finding_code_rank(std::string_view code);
 FindingGroup finding_group(std::string_view code);
+std::string_view finding_symptom(std::string_view code);
 
 // The facts of one finding. An empty text or value means that the finding does not give it.
 struct FindingRecord {

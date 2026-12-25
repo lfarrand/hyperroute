@@ -150,6 +150,17 @@ add_library(kr_core STATIC
   src/input_referee.cpp
   src/workflow_parity.cpp
 )
+# Keep the HTML report usable offline. Reconfigure when a page changes.
+file(GLOB symptom_pages CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/docs/troubleshooting/*.md")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${symptom_pages})
+set(symptom_rows "")
+foreach(page IN LISTS symptom_pages)
+  get_filename_component(symptom "${page}" NAME_WE)
+  file(READ "${page}" advice)
+  string(APPEND symptom_rows "{\"${symptom}\", R\"advice(${advice})advice\"},\n")
+endforeach()
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/kr/troubleshooting.inc" CONTENT "${symptom_rows}")
+
 # The version, written once (project() above), reaches the code through a generated header.
 configure_file(include/kr/version.hpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/kr/version.hpp @ONLY)
 target_include_directories(kr_core PUBLIC include ${CMAKE_CURRENT_BINARY_DIR}/generated PRIVATE src)

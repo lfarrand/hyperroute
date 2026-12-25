@@ -141,6 +141,26 @@ TEST_CASE("Each finding code has one group and the groups are in order", "[findi
     CHECK_THROWS_AS(kr::order_findings({record("no.such_code", "U1")}), std::logic_error);
 }
 
+TEST_CASE("Each code links to a symptom in the offline report only", "[finding-order]") {
+    std::vector<FindingRecord> records;
+    for (const auto& row : kr::finding_group_table()) records.push_back(record(std::string(row.code), "U1"));
+    const auto order = order_of(records);
+    const auto html = kr::render_finding_order_html(order);
+    CHECK(html.find("https://") == std::string::npos);
+    CHECK(kr::format_finding_order_json(order).find("troubleshooting") == std::string::npos);
+    std::set<std::string> pages;
+    for (const auto& row : kr::finding_group_table()) {
+        const std::string slug(row.symptom);
+        pages.insert(slug);
+        CHECK(html.find("<a href=\"#troubleshooting-" + slug + "\"><code>" + std::string(row.code) + "</code></a>") != std::string::npos);
+        const auto target = "id=\"troubleshooting-" + slug + "\"";
+        REQUIRE(html.find(target) != std::string::npos);
+        CHECK(html.find(target) == html.rfind(target));
+    }
+    CHECK(pages.size() == 7);
+    CHECK(html.find("Safe next step") != std::string::npos);
+}
+
 TEST_CASE("The group comes before the severity and the distance from the limit", "[finding-order]") {
     std::vector<FindingRecord> records = {
         record("silkscreen_hazard", "R1", "error"),
@@ -580,6 +600,7 @@ TEST_CASE("A finding page has the numbers, the scale and the facts", "[finding-p
     second.measured = 99;
     const auto order = order_of({f, second});
     const auto svg = kr::render_finding_page_svg(pcb, order, {1, 2}, "amp");
+    CHECK(svg.find("docs/troubleshooting/more-drc-errors.md") != std::string::npos);
     for (const auto* text : {">1</text>", ">2</text>", ">3</text>", ">U1</text>", ">2 mm</text>", ">99 um</text>", ">100 um (minimum)</text>",
                              ">solder_mask_hazard</text>", ">test</text>", ">error</text>", ">F.Mask</text>", ">x 10 mm, y 9 mm</text>",
                              "layer F.Cu</text>", ">Finding 1.2 of 1</text>", ">Board: amp</text>", ">The circuit can be unreliable</text>",

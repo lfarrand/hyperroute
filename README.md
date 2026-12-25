@@ -36,6 +36,8 @@ the highest connected count on both suites, completed 15 boards and added no DRC
 The run summary lists individual board results, timeouts and failures.
 
 See the [user guide](docs/USER_GUIDE.md) for installation and project rules.
+For troubleshooting, select a code in the first table of findings in the HTML report.
+The report includes the advice. To start with a symptom, see Troubleshooting in `docs/USER_GUIDE.md`.
 The CLI archive includes this README and the binary. The examples that use `tools/`
 or `bench/` need the source checkout. For development, read `AGENTS.md`, `STATUS.md`
 and `docs/PLAN.md`.

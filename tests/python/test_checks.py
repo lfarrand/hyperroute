@@ -137,7 +137,7 @@ class OptionParsing(unittest.TestCase):
 
 class FindingCodes(unittest.TestCase):
     HEADER = "| Code | Meaning | Measurement | Correction |\n| --- | --- | --- | --- |\n"
-    ROW = "| `plane_void` | Gap | Length | Refill |\n"
+    ROW = "| [`plane_void`](troubleshooting/zone-conflict.md) | Gap | Length | Refill |\n"
     SOURCE = """
         // const char* old_kind_name() { return "old"; }
         const char* split_kind_name(Kind k) {
@@ -160,6 +160,12 @@ class FindingCodes(unittest.TestCase):
         self.source.write_text(self.SOURCE, encoding="utf-8")
         self.guide = self.root / "docs" / "USER_GUIDE.md"
         self.guide.write_text(self.HEADER + self.ROW, encoding="utf-8")
+        self.pages = self.root / "docs" / "troubleshooting"
+        self.pages.mkdir()
+        for page, title in cf.SYMPTOMS.items():
+            (self.pages / f"{page}.md").write_text(
+                f"# {title}\n\n## Evidence\n\nA.\n\n## Probable causes\n\nB.\n\n## Safe next step\n\nC.\n",
+                encoding="utf-8")
 
     def check_tree(self, groups=None, titles=None):
         """Give each code a group, so that a test about the code table has only the errors of that table."""
@@ -168,14 +174,54 @@ class FindingCodes(unittest.TestCase):
                 groups = [(code, "Unreliable") for code in sorted(cf.tree_codes(self.root))]
             except ValueError:
                 groups = []
-        (self.root / cf.GROUPS).write_text("".join(f'    {{"{code}", G::{group}}},\n' for code, group in groups),
+        (self.root / cf.GROUPS).write_text("".join(f'    {{"{code}", G::{group}, "zone-conflict"}},\n' for code, group in groups),
                                            encoding="utf-8")
         text = self.guide.read_text(encoding="utf-8").split("\n\n## Groups\n")[0] + "\n\n## Groups\n"
         for title, group in cf.GROUP_TITLES.items():
             text += f"\n### {title}\n\n| Codes of this group | Reason |\n| --- | --- |\n"
             text += "".join(f"| `{code}` | It is a test. |\n" for code, g in (titles or groups) if g == group)
+        text += "".join(f"\n- [{title}](troubleshooting/{page}.md)" for page, title in cf.SYMPTOMS.items())
         self.guide.write_text(text, encoding="utf-8")
         return run_main(cf, ["--root", str(self.root)])
+
+    def test_code_requires_a_link_to_the_same_symptom_as_the_program(self):
+        for link in ("`plane_void`", "[`plane_void`](troubleshooting/other.md)",
+                     "[`plane_void`](../zone-conflict.md)", "[`plane_void`](troubleshooting/no-route.md)"):
+            with self.subTest(link=link):
+                row = self.ROW.replace("[`plane_void`](troubleshooting/zone-conflict.md)", link)
+                self.guide.write_text(self.HEADER + row, encoding="utf-8")
+                code, out = self.check_tree()
+                self.assertEqual(code, 1)
+                self.assertIn("plane_void", out)
+                self.assertIn("troubleshooting", out)
+
+    def test_symptom_index_cannot_omit_a_page(self):
+        self.assertEqual(self.check_tree()[0], 0)
+        text = self.guide.read_text(encoding="utf-8")
+        self.guide.write_text(text.replace("no-route.md", "zone-conflict.md"), encoding="utf-8")
+        code, out = run_main(cf, ["--root", str(self.root)])
+        self.assertEqual(code, 1)
+        self.assertIn("no-route.md", out)
+
+    def test_program_requires_a_page_even_when_the_guide_has_one(self):
+        self.assertEqual(self.check_tree()[0], 0)
+        path = self.root / cf.GROUPS
+        path.write_text('{"plane_void", G::Unreliable},\n', encoding="utf-8")
+        code, out = run_main(cf, ["--root", str(self.root)])
+        self.assertEqual(code, 1)
+        self.assertIn("plane_void", out)
+
+    def test_all_seven_pages_are_required_and_have_advice(self):
+        self.assertEqual(len(cf.SYMPTOMS), 7)
+        page = self.pages / "no-route.md"
+        page.unlink()
+        for contents in (None, "", "# No route\n", "# No route\n\n## Evidence\n\n## Probable causes\n\nB.\n\n## Safe next step\n\nC.\n"):
+            with self.subTest(contents=contents):
+                if contents is not None:
+                    page.write_text(contents, encoding="utf-8")
+                code, out = self.check_tree()
+                self.assertEqual(code, 1)
+                self.assertIn("no-route.md", out)
 
     def test_each_code_has_one_group(self):
         good = [("plane_void", "Unreliable")]
@@ -248,6 +294,7 @@ class FindingCodes(unittest.TestCase):
         path = self.root / "src" / "cli.cpp"
         for text, expected in [
             ('return fail("preflight.rules", "board.kicad_dru", "input.read");', {"preflight.rules"}),
+            ('report_failure("input.invalid", plan, message);', {"input.invalid"}),
             ('return status.fail(report, err, "output.write", output, "Cannot write the board.");',
              {"output.write"}),
             ('const std::string code = parsed ? "operation.failed" :\n'

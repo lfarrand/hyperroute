@@ -731,6 +731,27 @@ std::string format_finding_order_json(const FindingOrder& order) {
     return o + "]\n  }";
 }
 
+// The checked pages contain headings and plain paragraphs. Escape all text, including examples.
+static std::string troubleshooting_html() {
+    static constexpr std::pair<Text, Text> pages[] = {
+#include "kr/troubleshooting.inc"
+    };
+    std::string html;
+    for (const auto& [slug, page] : pages) {
+        std::istringstream lines{std::string(page)};
+        std::string line;
+        std::getline(lines, line);
+        html += "<details><summary>" + finding_text(line.substr(2)) + "</summary><div id=\"troubleshooting-" +
+                finding_text(slug) + "\">\n";
+        while (std::getline(lines, line)) {
+            if (line.starts_with("## ")) html += "<h4>" + finding_text(line.substr(3)) + "</h4>\n";
+            else if (!line.empty()) html += finding_text(line) + " ";
+        }
+        html += "</div></details>\n";
+    }
+    return html;
+}
+
 std::string render_finding_order_html(const FindingOrder& order) {
     const auto place_text = [](const FindingRecord& f) { return f.position_um ? point_text(*f.position_um) : std::string("-"); };
     const auto or_dash = [](const std::string& s) { return s.empty() ? std::string("-") : finding_text(s); };
@@ -772,10 +793,12 @@ std::string render_finding_order_html(const FindingOrder& order) {
             }
             o += "</td><td>" + or_dash(f.net) + "</td><td>" + or_dash(f.layer) + "</td><td class=\"num\">" + place_text(f) +
                  "</td><td class=\"num\">" + or_dash(measured(f)) + "</td><td class=\"num\">" + or_dash(limit_text(f)) +
-                 "</td><td><code>" + finding_text(f.code) + "</code></td><td>" + finding_text(f.check) + "</td></tr>\n";
+                 "</td><td><a href=\"#troubleshooting-" + finding_text(finding_symptom(f.code)) + "\"><code>" +
+                 finding_text(f.code) + "</code></a></td><td>" + finding_text(f.check) + "</td></tr>\n";
         }
         o += "</tbody></table></div></details>\n";
     }
+    if (!order.rows.empty()) o += "<h3>Troubleshooting</h3>\n" + troubleshooting_html();
     return o + "</section>\n";
 }
 

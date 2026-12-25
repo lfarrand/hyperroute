@@ -1958,7 +1958,7 @@ item's work can be done on a cloud machine.
 | 285 | Measure review time on machine routes against the designer's routes | Lee | docs, bench sweeps | 277 | open |
 | 286 | Show by test that the engine and the plugin use no network | CI | CI, tools, docs |  | open |
 | 287 | Write a first-run tutorial with three example projects | CI | docs, examples, tests |  | open |
-| 288 | Add a troubleshooting page for each symptom | CI | docs, tools/check_findings.py | 221 | open |
+| 288 | Add a troubleshooting page for each symptom | CI | docs, tools/check_findings.py | 221 | done 2026-12-25 |
 | 289 | Compare with Freerouting 2.6.0 on the PCBench boards under one referee | VM, PC | tools/other_routers.py, bench history, OTHER_ROUTERS | 133 | open |
 | 290 | Measure and reduce the cost of custom rules for each search edge | VM, PC | dru_rules, router_search, bench sweeps |  | open |
 | 291 | Record corridor profiles in the wide-batch path | VM, PC | router_negotiate, router_internal, bench sweeps |  | open |
@@ -2444,7 +2444,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 287 -->
     - **287** Write a first-run tutorial with three example projects.
     <!-- 288 -->
-    - **288** Add a troubleshooting page for each symptom (follows 221).
     <!-- 289 -->
     - **289** Compare with Freerouting 2.6.0 on the PCBench boards under one referee (follows 133).
 
@@ -2896,7 +2895,6 @@ flowchart LR
     %% 287
     i287["287 Write a first-run tutorial with three example projects"]
     %% 288
-    i288["288 Add a troubleshooting page for each symptom"]
     %% 289
     i289["289 Compare with Freerouting 2.6.0 on the PCBench boards under one referee"]
   end
@@ -15447,7 +15445,11 @@ The report proposes three examples that show real limits: a simple board, a two-
 
 ### 288. Add a troubleshooting page for each symptom
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Result.** The [guide](USER_GUIDE.md#troubleshooting) lists seven symptoms. Each code links to one page.
+The CLI gives the web address. The HTML report includes the advice for offline use.
+The SVG gives the file path. `tools/check_findings.py` checks the pages and compares the links with the program.
 
 **Why.** After item 221 each code has a row. A user starts from a symptom, such as an open connection or more DRC errors, and not from a code.
 

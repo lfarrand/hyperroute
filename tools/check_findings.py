@@ -2,7 +2,7 @@
 # Copyright (C) 2026 Lee Farrand
 """Check finding, violation and refusal codes against the table in docs/USER_GUIDE.md.
 
-Each code must also have a group in src/finding_groups.cpp, and the group tables of the guide must agree."""
+Each code must have the same group and troubleshooting page in the program and the guide."""
 import argparse
 from pathlib import Path
 import re
@@ -39,7 +39,17 @@ RECORD = re.compile(
     r'|add_(?:diag|violation)\s*\()\s*"([^"]+)"')
 # Ignore the names in #include lines.
 DOTTED = re.compile(r'"([a-z][a-z0-9-]*)\.(?!hpp")([a-z][a-z0-9_-]*)"')
-GROUP_ROW = re.compile(r'\{"([^"]+)",\s*G::(\w+)\}')
+GROUP_ROW = re.compile(r'\{"([^"]+)",\s*G::(\w+)(?:,\s*"([^"]*)")?\}')
+SYMPTOMS = {
+    "open-connection": "Open connection",
+    "blocked-pad-entry": "Blocked pad entry",
+    "no-route": "No route",
+    "more-drc-errors": "More DRC errors",
+    "rule-not-supported": "Rule not supported",
+    "zone-conflict": "Zone conflict",
+    "changed-nets-after-import": "Changed nets after import",
+}
+CODE_LINK = re.compile(r"\[`([^`]+)`\]\(troubleshooting/([a-z-]+)\.md\)")
 GROUP_TITLES = {"The circuit cannot work": "CannotWork", "The circuit can be unreliable": "Unreliable",
                 "Quality or cost": "QualityOrCost"}
 TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|[{}]')
@@ -83,8 +93,8 @@ def source_codes(path):
     # Some audit writers put a literal rule ID directly in the JSON string.
     codes.update(re.findall(r'\\"rule_id\\"\s*:\s*\\"([^"\\]+)\\"', text))
     if path.name == "cli.cpp":
-        # fail takes the code first. InputReport::fail takes it after the report and stream.
-        codes.update(re.findall(r'\bfail\s*\(\s*"([^"]+)"', text))
+        # The CLI lambdas take the code first. InputReport::fail takes it after the report and stream.
+        codes.update(re.findall(r'\b(?:fail|report_failure)\s*\(\s*"([^"]+)"', text))
         codes.update(re.findall(r'\bstatus\s*\.\s*fail\s*\(\s*\w+\s*,\s*\w+\s*,\s*"([^"]+)"', text))
     return codes
 
@@ -106,25 +116,47 @@ def tree_codes(root):
     return files
 
 
-def guide_codes(text):
+def guide_pages(text):
     lines = text.splitlines()
     start = next((i for i, line in enumerate(lines) if re.match(r"\|\s*Code\s*\|", line)), None)
     if start is None:
         raise ValueError(f"{GUIDE}: missing '| Code |' table")
     if start + 1 >= len(lines) or not re.fullmatch(r"\|(?:\s*:?-+:?\s*\|){4}", lines[start + 1]):
         raise ValueError(f"{GUIDE}: expected a four-column table separator")
-    codes = set()
+    pages = {}
     for number, line in enumerate(lines[start + 2:], start + 3):
         if not line.startswith("|"):
             break
         cells = [cell.strip() for cell in line[1:].removesuffix("|").split("|")]
-        if len(cells) != 4 or not all(cells) or not re.fullmatch(r"`[^`]+`", cells[0]):
+        if len(cells) != 4 or not all(cells):
             raise ValueError(f"{GUIDE}:{number}: expected a code and three non-empty fields")
-        code = cells[0][1:-1]
-        if code in codes:
+        link = CODE_LINK.fullmatch(cells[0])
+        if not link or link[2] not in SYMPTOMS:
+            raise ValueError(f"{GUIDE}:{number}: expected a troubleshooting link for {cells[0]}")
+        code = link[1]
+        if code in pages:
             raise ValueError(f"{GUIDE}:{number}: duplicate code {code}")
-        codes.add(code)
-    return codes
+        pages[code] = link[2]
+    return pages
+
+
+def guide_codes(text):
+    return set(guide_pages(text))
+
+
+def check_pages(root, guide):
+    """Check all seven pages, including those with no code yet."""
+    for slug, title in SYMPTOMS.items():
+        path = root / "docs" / "troubleshooting" / f"{slug}.md"
+        if f"[{title}](troubleshooting/{slug}.md)" not in guide:
+            raise ValueError(f"{GUIDE}: missing troubleshooting link to {slug}.md for '{title}'")
+        sections = path.read_text(encoding="utf-8").split("\n## ")
+        if sections[0].strip() != f"# {title}" or len(sections) != 4:
+            raise ValueError(f"{path}: expected '{title}' and three sections")
+        for section, heading in zip(sections[1:], ("Evidence", "Probable causes", "Safe next step")):
+            name, _, body = section.partition("\n")
+            if name != heading or not body.strip():
+                raise ValueError(f"{path}: expected advice under '{heading}'")
 
 
 def unique(rows, where):
@@ -137,8 +169,13 @@ def unique(rows, where):
     return groups
 
 
-def source_groups(root):
-    return unique(GROUP_ROW.findall(read_source(root / GROUPS)), GROUPS)
+def source_groups(root, pages):
+    rows = GROUP_ROW.findall(read_source(root / GROUPS))
+    groups = unique(((code, group) for code, group, _ in rows), GROUPS)
+    for code, _, page in rows:
+        if page not in SYMPTOMS or (code in pages and page != pages[code]):
+            raise ValueError(f"{GROUPS}: {code} has troubleshooting page '{page}', expected '{pages.get(code)}' in {GUIDE}")
+    return groups
 
 
 def guide_groups(text):
@@ -176,8 +213,10 @@ def main(argv):
         if not files:
             raise ValueError("no finding codes found in src or include")
         guide = (root / GUIDE).read_text(encoding="utf-8")
-        rows = guide_codes(guide)
-        errors = group_errors(files, source_groups(root), guide_groups(guide))
+        pages = guide_pages(guide)
+        rows = set(pages)
+        check_pages(root, guide)
+        errors = group_errors(files, source_groups(root, pages), guide_groups(guide))
     except (OSError, ValueError) as error:
         print("FAIL:", error)
         return 1
@@ -190,7 +229,7 @@ def main(argv):
         print("FAIL:", error)
     if names != rows or errors:
         return 1
-    print(f"{len(names)} codes, all in the source and {GUIDE}, each with a group")
+    print(f"{len(names)} codes, all in the source and {GUIDE}, each with a group and a troubleshooting page")
     return 0
 
 
