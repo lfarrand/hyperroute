@@ -1,0 +1,1917 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include "kr/gui_options.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <charconv>
+#include <cmath>
+#include <cstdio>
+#include <filesystem>
+#include <iomanip>
+#include <limits>
+#include <locale>
+#include <sstream>
+#include <utility>
+
+#include "strict_json.hpp"
+
+namespace fs = std::filesystem;
+
+namespace kr {
+
+namespace {
+
+constexpr int kPresetSchemaVersion = 1;
+constexpr double kMaxLengthUm = 1e6;
+constexpr double kMaxCount = 1e6;
+constexpr double kMaxSeconds = 1e7;
+
+std::string ascii_lower(std::string_view sv) {
+    std::string out;
+    out.reserve(sv.size());
+    for (unsigned char ch : sv) {
+        if (ch >= 'A' && ch <= 'Z') out.push_back(static_cast<char>(ch - 'A' + 'a'));
+        else out.push_back(static_cast<char>(ch));
+    }
+    return out;
+}
+
+std::string trim_copy(std::string_view sv) {
+    std::size_t b = 0;
+    while (b < sv.size() && std::isspace(static_cast<unsigned char>(sv[b]))) ++b;
+    std::size_t e = sv.size();
+    while (e > b && std::isspace(static_cast<unsigned char>(sv[e - 1]))) --e;
+    return std::string(sv.substr(b, e - b));
+}
+
+std::string lower_ext(std::string_view path) {
+    return ascii_lower(fs::path(path).extension().string());
+}
+
+std::string format_double_clean(double v) {
+    if (!std::isfinite(v)) return "0";
+    if (std::abs(v) < 1e-12) return "0";
+    const double rounded = std::round(v);
+    if (std::abs(v - rounded) < 1e-9 && std::abs(rounded) < 1e12) {
+        return std::to_string(static_cast<std::int64_t>(rounded));
+    }
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << std::fixed << std::setprecision(6) << v;
+    std::string s = o.str();
+    while (!s.empty() && s.back() == '0') s.pop_back();
+    if (!s.empty() && s.back() == '.') s.pop_back();
+    return s;
+}
+
+bool parse_double_strict(std::string_view s, double& out) {
+    if (s.empty()) return false;
+    const auto res = std::from_chars(s.data(), s.data() + s.size(), out);
+    return res.ec == std::errc{} && res.ptr == s.data() + s.size() && std::isfinite(out);
+}
+
+bool parse_int64_strict(std::string_view s, std::int64_t& out) {
+    if (s.empty()) return false;
+    const auto res = std::from_chars(s.data(), s.data() + s.size(), out);
+    return res.ec == std::errc{} && res.ptr == s.data() + s.size();
+}
+
+std::string json_escape(std::string_view sv) {
+    std::string out;
+    out.reserve(sv.size() + 2);
+    out.push_back('"');
+    for (unsigned char ch : sv) {
+        switch (ch) {
+            case '"':  out += "\\\""; break;
+            case '\\': out += "\\\\"; break;
+            case '\b': out += "\\b";  break;
+            case '\f': out += "\\f";  break;
+            case '\n': out += "\\n";  break;
+            case '\r': out += "\\r";  break;
+            case '\t': out += "\\t";  break;
+            default:
+                if (ch < 0x20u) {
+                    char buf[8];
+                    std::snprintf(buf, sizeof(buf), "\\u%04x", static_cast<unsigned int>(ch));
+                    out += buf;
+                } else {
+                    out.push_back(static_cast<char>(ch));
+                }
+                break;
+        }
+    }
+    out.push_back('"');
+    return out;
+}
+
+struct SpecBuilder {
+    GuiOptionSpec s;
+
+    SpecBuilder(std::string id, std::string flag, std::string label, GuiCategory cat,
+                std::string group, GuiOptionType type) {
+        s.id = std::move(id);
+        s.flag = std::move(flag);
+        s.label = std::move(label);
+        s.category = cat;
+        s.group = std::move(group);
+        s.type = type;
+    }
+    SpecBuilder& alias(std::string a) { s.alias_flag = std::move(a); return *this; }
+    SpecBuilder& neg(std::string n) { s.negate_flag = std::move(n); return *this; }
+    SpecBuilder& desc(std::string sum, std::string h = {}) {
+        s.summary = std::move(sum);
+        s.help = h.empty() ? s.summary : std::move(h);
+        return *this;
+    }
+    SpecBuilder& adv() { s.advanced = true; return *this; }
+    SpecBuilder& out_path() { s.is_output_path = true; return *this; }
+    SpecBuilder& filter(std::string f) { s.file_filter = std::move(f); return *this; }
+    SpecBuilder& unit(std::string u) { s.unit = std::move(u); return *this; }
+    SpecBuilder& hint(std::string p) { s.placeholder = std::move(p); return *this; }
+    SpecBuilder& def_bool(bool b) { s.default_bool = b; return *this; }
+    SpecBuilder& def_int(std::int64_t v, double lo, double hi) {
+        s.default_int = v;
+        s.has_min = true;
+        s.has_max = true;
+        s.min_val = lo;
+        s.max_val = hi;
+        return *this;
+    }
+    SpecBuilder& def_dbl(double v, double lo, double hi, bool excl_min = false) {
+        s.default_double = v;
+        s.has_min = true;
+        s.has_max = true;
+        s.min_exclusive = excl_min;
+        s.min_val = lo;
+        s.max_val = hi;
+        return *this;
+    }
+    SpecBuilder& choices(std::vector<std::string> ch, std::string def = {}) {
+        s.choices = std::move(ch);
+        s.default_string = std::move(def);
+        return *this;
+    }
+    GuiOptionSpec build() { return std::move(s); }
+};
+
+std::vector<GuiOptionSpec> build_catalog() {
+    std::vector<GuiOptionSpec> out;
+    out.reserve(205);
+    auto add = [&](SpecBuilder& b) { out.push_back(b.build()); };
+
+    using C = GuiCategory;
+    using T = GuiOptionType;
+
+    // -----------------------------------------------------------------------
+    // 1. Quick Start & Inputs
+    // -----------------------------------------------------------------------
+    add(SpecBuilder("input", "--input", "Primary Board / DSN Input", C::QuickStart, "Board Inputs & Outputs", T::FilePath)
+            .filter("Specctra DSN (*.dsn);;KiCad PCB (*.kicad_pcb);;Altium/Allegro (*.PcbDoc;*.PrjPcb;*.brd);;Gerber Job (*.gbrjob)")
+            .hint("board.dsn or board.kicad_pcb")
+            .desc("Specctra DSN to route, or native board for pair inspection, tuning, swaps, or preflight.",
+                  "Primary input file: .dsn for routing, .kicad_pcb for pair/channel inspection, tuning, pin swaps, "
+                  "preflight, current inference, or cross-format inspection (.PcbDoc, .PrjPcb, .brd, .gbrjob)."));
+    add(SpecBuilder("output", "--output", "Session / Board Output", C::QuickStart, "Board Inputs & Outputs", T::FilePath)
+            .out_path()
+            .filter("Specctra Session (*.ses);;KiCad PCB (*.kicad_pcb)")
+            .hint("board.ses or tuned.kicad_pcb")
+            .desc("Output .ses session file for routing, or new .kicad_pcb for tuning, swaps, or length matching."));
+    add(SpecBuilder("pcb_in", "--pcb-in", "Native KiCad PCB Input", C::QuickStart, "Board Inputs & Outputs", T::FilePath)
+            .filter("KiCad PCB (*.kicad_pcb)")
+            .hint("board.kicad_pcb")
+            .desc("Native .kicad_pcb for stackup weights, lossless write-back, placement, audits, or DC cases."));
+    add(SpecBuilder("pcb_out", "--pcb-out", "Native KiCad PCB Output", C::QuickStart, "Board Inputs & Outputs", T::FilePath)
+            .out_path()
+            .filter("KiCad PCB (*.kicad_pcb)")
+            .hint("routed.kicad_pcb")
+            .desc("Write a lossless native .kicad_pcb with generated planes, routed copper, and gated repairs (requires --pcb-in)."));
+    add(SpecBuilder("report", "--report", "JSON Summary Report", C::QuickStart, "Board Inputs & Outputs", T::FilePath)
+            .out_path()
+            .filter("JSON Report (*.json)")
+            .hint("route.json")
+            .desc("Write structured JSON telemetry, route metrics, or native command results to FILE."));
+
+    add(SpecBuilder("autoroute", "--autoroute", "Multi-Stage Autoroute Plan", C::QuickStart, "Workflow Orchestration", T::BoolFlag)
+            .desc("Run the deterministic multi-stage RoutingPlan pipeline with improvement gates and rollback."));
+    add(SpecBuilder("plan", "--plan", "Load Routing Plan JSON", C::QuickStart, "Workflow Orchestration", T::FilePath)
+            .filter("Routing Plan JSON (*.json)")
+            .hint("plan.json")
+            .desc("Load and strictly validate a versioned JSON routing plan and run it via the orchestrator."));
+    add(SpecBuilder("save_plan", "--save-plan", "Save Routing Plan JSON", C::QuickStart, "Workflow Orchestration", T::FilePath)
+            .adv().out_path().filter("Routing Plan JSON (*.json)").hint("plan.json")
+            .desc("Atomically export the active versioned routing plan JSON (works standalone without --input)."));
+    add(SpecBuilder("plan_report", "--plan-report", "Plan Execution Report", C::QuickStart, "Workflow Orchestration", T::FilePath)
+            .adv().out_path().filter("JSON Report (*.json)").hint("stages.json")
+            .desc("Write deterministic multi-stage plan execution JSON report (requires --autoroute or --plan)."));
+
+    add(SpecBuilder("verbose", "--verbose", "Verbose Console Output", C::QuickStart, "Run Control & Diagnostics", T::BoolFlag)
+            .alias("-v")
+            .desc("Emit detailed routing progress and per-phase summary messages on stderr."));
+    add(SpecBuilder("progress", "--progress", "JSON Progress Stream", C::QuickStart, "Run Control & Diagnostics", T::BoolFlag)
+            .desc("Emit machine-readable JSON progress lines on stderr at each pass and stage."));
+    add(SpecBuilder("checkpoint", "--checkpoint", "Save Best-So-Far Checkpoints", C::QuickStart, "Run Control & Diagnostics", T::BoolFlag)
+            .desc("Atomically write the best session so far to --output whenever a pass improves the score."));
+    add(SpecBuilder("initial_session", "--initial-session", "Resume Initial Session", C::QuickStart, "Run Control & Diagnostics", T::FilePath)
+            .adv().filter("Specctra Session (*.ses)").hint("best.ses")
+            .desc("Load wires and vias from an existing .ses file as starting copper to resume routing."));
+    add(SpecBuilder("cancel_file", "--cancel-file", "Cancel Sentinel File", C::QuickStart, "Run Control & Diagnostics", T::FilePath)
+            .adv().hint("stop.flag")
+            .desc("Stop routing gracefully (keeping best copper) as soon as this file path exists."));
+    add(SpecBuilder("watchdog_s", "--watchdog-s", "Stage Watchdog Interval", C::QuickStart, "Run Control & Diagnostics", T::Double)
+            .adv().unit("s").def_dbl(30.0, 0.0, kMaxSeconds)
+            .desc("Emit progress messages when a routing stage runs longer than N seconds (0 = off)."));
+
+    add(SpecBuilder("doctor", "--doctor", "Environment Doctor Check", C::QuickStart, "Standalone Utilities", T::EnumChoice)
+            .choices({"", "text", "json"}, "")
+            .desc("Inspect local CPU, SIMD, memory, and KiCad installation and exit (standalone mode)."));
+    add(SpecBuilder("board_facts", "--board-facts", "Board Facts Git Summary", C::QuickStart, "Standalone Utilities", T::FilePath)
+            .adv().filter("KiCad PCB (*.kicad_pcb)").hint("board.kicad_pcb")
+            .desc("Print a deterministic text summary of a KiCad board for Git diffing (standalone mode)."));
+    add(SpecBuilder("version", "--version", "Print CLI Version", C::QuickStart, "Standalone Utilities", T::BoolFlag)
+            .adv()
+            .desc("Print the HyperRoute version string and exit."));
+    add(SpecBuilder("help", "--help", "Print CLI Usage Text", C::QuickStart, "Standalone Utilities", T::BoolFlag)
+            .adv().alias("-h")
+            .desc("Print full command-line usage documentation and exit."));
+
+    // -----------------------------------------------------------------------
+    // 2. Routing & Search
+    // -----------------------------------------------------------------------
+    add(SpecBuilder("grid_um", "--grid-um", "Routing Grid Pitch", C::RoutingSearch, "Grid & Clearances", T::Double)
+            .unit("um").def_dbl(0.0, 0.0, kMaxLengthUm)
+            .desc("Routing grid pitch in micrometres (0 = automatic from track/clearance and pad pitch)."));
+    add(SpecBuilder("edge_clearance_um", "--edge-clearance-um", "Copper to Board Edge", C::RoutingSearch, "Grid & Clearances", T::Double)
+            .unit("um").def_dbl(500.0, 0.0, kMaxLengthUm)
+            .desc("Minimum clearance from copper to board outline edge in micrometres."));
+    add(SpecBuilder("min_clearance_um", "--min-clearance-um", "Board Minimum Clearance", C::RoutingSearch, "Grid & Clearances", T::Double)
+            .unit("um").def_dbl(0.0, 0.0, kMaxLengthUm)
+            .desc("Board-wide minimum copper clearance floor in micrometres."));
+    add(SpecBuilder("hole_clearance_um", "--hole-clearance-um", "Hole to Copper Clearance", C::RoutingSearch, "Grid & Clearances", T::Double)
+            .adv().unit("um").def_dbl(250.0, 0.0, kMaxLengthUm)
+            .desc("Minimum clearance from via/pad drills to foreign copper in micrometres."));
+    add(SpecBuilder("hole_to_hole_um", "--hole-to-hole-um", "Hole to Hole Clearance", C::RoutingSearch, "Grid & Clearances", T::Double)
+            .adv().unit("um").def_dbl(250.0, 0.0, kMaxLengthUm)
+            .desc("Minimum drill-to-drill spacing between vias and holes in micrometres."));
+    add(SpecBuilder("clearance_margin_um", "--clearance-margin-um", "Static Clearance Margin", C::RoutingSearch, "Grid & Clearances", T::Double)
+            .adv().unit("um").def_dbl(10.0, 0.0, kMaxLengthUm)
+            .desc("Safety margin added against pads, keepouts, pours, existing copper, edges, and holes."));
+    add(SpecBuilder("routed_margin_um", "--routed-margin-um", "Routed Copper Margin", C::RoutingSearch, "Grid & Clearances", T::Double)
+            .adv().unit("um").def_dbl(1.0, 0.0, kMaxLengthUm)
+            .desc("Safety margin between newly routed tracks and vias of different nets (capped at static margin)."));
+    add(SpecBuilder("neckdown_um", "--neckdown-um", "Pad Neckdown Radius", C::RoutingSearch, "Grid & Clearances", T::Double)
+            .unit("um").def_dbl(1000.0, 0.0, kMaxLengthUm)
+            .desc("Allow wide nets to narrow to minimum class width within N um of unreachable pads (0 = off)."));
+
+    add(SpecBuilder("wide_batch", "--wide-batch", "Wide-Batch Jacobi Routing", C::RoutingSearch, "Negotiation Engine", T::BoolFlag)
+            .neg("--no-wide-batch").def_bool(true)
+            .desc("True Jacobi wide-batch CPU routing (default on; disabling restores 40-pass sequential mode)."));
+    add(SpecBuilder("max_iterations", "--max-iterations", "Max Negotiation Passes", C::RoutingSearch, "Negotiation Engine", T::Int)
+            .def_int(20, 1.0, kMaxCount)
+            .desc("Maximum negotiated congestion passes (default 20 with wide-batch, 40 without)."));
+    add(SpecBuilder("stall_iterations", "--stall-iterations", "Stall Stop Passes", C::RoutingSearch, "Negotiation Engine", T::Int)
+            .adv().def_int(6, 0.0, kMaxCount)
+            .desc("Stop negotiating after N passes without fewer conflicts and enter endgame (0 = never)."));
+    add(SpecBuilder("via_cost", "--via-cost", "Via Cost Weight", C::RoutingSearch, "Negotiation Engine", T::Double)
+            .def_dbl(0.0, 0.0, kMaxLengthUm)
+            .desc("Via traversal cost in grid steps (0 = automatic)."));
+    add(SpecBuilder("time_limit_s", "--time-limit-s", "Negotiation Time Limit", C::RoutingSearch, "Negotiation Engine", T::Double)
+            .unit("s").def_dbl(0.0, 0.0, kMaxSeconds)
+            .desc("Stop negotiation after N seconds (0 = unlimited for deterministic runs)."));
+    add(SpecBuilder("layer_direction_cost", "--layer-direction-cost", "Wrong-Way Layer Penalty", C::RoutingSearch, "Negotiation Engine", T::Double)
+            .adv().def_dbl(0.0, 0.0, 10.0)
+            .desc("Extra cost multiplier for routing against a layer's preferred H/V direction."));
+    add(SpecBuilder("global_route", "--global-route", "Coarse Global Router", C::RoutingSearch, "Negotiation Engine", T::BoolFlag)
+            .neg("--no-global-route").def_bool(false)
+            .desc("Plan congestion-aware coarse corridors before detailed A* negotiation."));
+
+    add(SpecBuilder("escape_planner", "--escape-planner", "Fine-Pitch Escape Planner", C::RoutingSearch, "Fanout & Vias", T::BoolFlag)
+            .neg("--no-escape-planner").def_bool(true)
+            .desc("Reserve alternating outward/inward stubs and vias on fine-pitch parts before routing."));
+    add(SpecBuilder("escape_lanes", "--escape-lanes", "Directional BGA Escape Lanes", C::RoutingSearch, "Fanout & Vias", T::BoolFlag)
+            .neg("--no-escape-lanes").def_bool(false)
+            .desc("Plan directional escape lanes and ordered bus fan-outs for regular BGA arrays and connectors."));
+    add(SpecBuilder("qfn_escape", "--qfn-escape", "QFN Under-Pad Escape", C::RoutingSearch, "Fanout & Vias", T::BoolFlag)
+            .adv()
+            .desc("Enable QFN under-pad and paired-channel escape fan-out parity."));
+    add(SpecBuilder("allow_partial_vias", "--allow-partial-vias", "Allow Blind/Buried/Micro Vias", C::RoutingSearch, "Fanout & Vias", T::BoolFlag)
+            .desc("Enable span-aware blind, buried, microvia, and via-in-pad routing when padstacks allow."));
+    add(SpecBuilder("via_span", "--via-span", "Via Span Rules", C::RoutingSearch, "Fanout & Vias", T::RepeatableList)
+            .adv().hint("F.Cu:In1.Cu:micro:250:125")
+            .desc("Add FROM:TO:KIND[:DIAM_UM:DRILL_UM] span rules (through, blind, buried, micro; implies --allow-partial-vias)."));
+
+    add(SpecBuilder("incremental", "--incremental", "Incremental Existing Copper", C::RoutingSearch, "Incremental Scope & Protection", T::TriStateFlag)
+            .neg("--no-incremental")
+            .desc("Auto uses existing DSN copper when present; On joins existing copper; Off routes all connections fresh."));
+    add(SpecBuilder("only_nets", "--only-nets", "Route Only Nets", C::RoutingSearch, "Incremental Scope & Protection", T::RepeatableList)
+            .hint("CLK,SDA or @nets.txt")
+            .desc("Restrict routing to listed nets (comma-separated, repeatable, or @FILE)."));
+    add(SpecBuilder("only_parts", "--only-parts", "Route Only Parts", C::RoutingSearch, "Incremental Scope & Protection", T::RepeatableList)
+            .hint("U1,J1 or @parts.txt")
+            .desc("Route only nets attached to pads of listed component references (comma-separated or @FILE)."));
+    add(SpecBuilder("reroute_nets", "--reroute-nets", "Reroute Selected Nets", C::RoutingSearch, "Incremental Scope & Protection", T::RepeatableList)
+            .hint("NET_A,NET_B or @nets.txt")
+            .desc("Remove existing copper on listed nets and route them fresh."));
+    add(SpecBuilder("reroute_box", "--reroute-box", "Reroute Box Region", C::RoutingSearch, "Incremental Scope & Protection", T::String)
+            .adv().hint("DPA_P@1000,2000,9000,8000")
+            .desc("Reroute one net by removing unlocked copper strictly inside NET@X0,Y0,X1,Y1 (DSN um)."));
+    add(SpecBuilder("preroute", "--preroute", "Lock Preroute JSON", C::RoutingSearch, "Incremental Scope & Protection", T::FilePath)
+            .adv().filter("Preroute JSON (*.json)").hint("hand.json")
+            .desc("Verify and lock manual tracks and vias from a version 1 JSON file before routing."));
+    add(SpecBuilder("drop_dangling", "--drop-dangling", "Drop Dangling Existing Copper", C::RoutingSearch, "Incremental Scope & Protection", T::BoolFlag)
+            .desc("Prune existing copper on selected nets that no longer connects to any pad."));
+    add(SpecBuilder("skip_net", "--skip-net", "Skip Routing Nets", C::RoutingSearch, "Incremental Scope & Protection", T::RepeatableList)
+            .hint("GND")
+            .desc("Exclude specific nets from trace routing (e.g. nets connected by copper pours)."));
+    add(SpecBuilder("protect_nets", "--protect-nets", "Protect Net Copper", C::RoutingSearch, "Incremental Scope & Protection", T::RepeatableList)
+            .adv().hint("USB* or @protected.txt")
+            .desc("Protect matching nets from routing, removal, and plane assignment."));
+    add(SpecBuilder("normalize_existing", "--normalize-existing", "Normalize Existing Copper", C::RoutingSearch, "Incremental Scope & Protection", T::BoolFlag)
+            .adv()
+            .desc("With --pcb-in, align wire ends and split T-junctions on existing copper before routing."));
+    add(SpecBuilder("edge_pad_windows", "--edge-pad-windows", "Edge Pad Access Windows", C::RoutingSearch, "Incremental Scope & Protection", T::BoolFlag)
+            .adv()
+            .desc("Permit local track access to board-edge pads on their own net and layer."));
+    add(SpecBuilder("without_parts", "--without-parts", "What-If Exclude Parts", C::RoutingSearch, "Incremental Scope & Protection", T::RepeatableList)
+            .adv().hint("U3,R7 or @parts.txt")
+            .desc("Compare routes with and without these parts (JSON comparison output only, no session written)."));
+    add(SpecBuilder("without_dnp", "--without-dnp", "What-If Exclude DNP Parts", C::RoutingSearch, "Incremental Scope & Protection", T::BoolFlag)
+            .adv()
+            .desc("Also omit DNP footprints from --pcb-in during a what-if route comparison."));
+
+    add(SpecBuilder("strict_sizes", "--strict-sizes", "Enforce Strict Sizes", C::RoutingSearch, "Design Rules & Escalation", T::BoolFlag)
+            .desc("Explicitly forbid fab-floor escalation and enforce board/DRU sizes (conflicts with --fab-tier)."));
+    add(SpecBuilder("fab_tier", "--fab-tier", "Disclosed Fab Tier Escalation", C::RoutingSearch, "Design Rules & Escalation", T::EnumChoice)
+            .choices({"", "standard", "advanced", "hdi"}, "")
+            .desc("Try smaller disclosed fabrication sizes on incomplete nets (conflicts with --strict-sizes)."));
+    add(SpecBuilder("stop_on_ignored_rule", "--stop-on-ignored-rule", "Stop On Ignored DRU Rule", C::RoutingSearch, "Design Rules & Escalation", T::BoolFlag)
+            .adv()
+            .desc("With --pcb-in, stop before the job when a custom .kicad_dru rule is not applied in full."));
+    add(SpecBuilder("class_width_um", "--class-width-um", "Net-Class Width Floors", C::RoutingSearch, "Design Rules & Escalation", T::RepeatableList)
+            .unit("um").hint("POWER=400")
+            .desc("Enforce minimum track width CLASS=UM across matching net classes (wildcards * and ? allowed)."));
+    add(SpecBuilder("class_clearance_um", "--class-clearance-um", "Net-Class Clearance Floors", C::RoutingSearch, "Design Rules & Escalation", T::RepeatableList)
+            .unit("um").hint("HV=500")
+            .desc("Enforce minimum clearance CLASS=UM across matching net classes."));
+    add(SpecBuilder("net_width_um", "--net-width-um", "Per-Net Width Floors", C::RoutingSearch, "Design Rules & Escalation", T::RepeatableList)
+            .unit("um").hint("+5V=500")
+            .desc("Enforce minimum track width NET=UM on individual nets."));
+    add(SpecBuilder("net_clearance_um", "--net-clearance-um", "Per-Net Clearance Floors", C::RoutingSearch, "Design Rules & Escalation", T::RepeatableList)
+            .unit("um").hint("SW=300")
+            .desc("Enforce minimum clearance NET=UM on individual nets."));
+    add(SpecBuilder("widen_kept", "--widen-kept", "Widen Kept Segments", C::RoutingSearch, "Design Rules & Escalation", T::RepeatableList)
+            .adv().unit("um").hint("+5V=600")
+            .desc("Widen kept and routed segments on NET up to UM without moving endpoints."));
+    add(SpecBuilder("layer_cost", "--layer-cost", "Per-Layer Cost Multipliers", C::RoutingSearch, "Design Rules & Escalation", T::RepeatableList)
+            .adv().hint("In1.Cu:4.0")
+            .desc("Scale planar routing cost on a copper layer using LAYER:MULT (finite MULT > 0)."));
+    add(SpecBuilder("pour_layer_cost", "--pour-layer-cost", "Penalize Poured Inner Layers", C::RoutingSearch, "Design Rules & Escalation", T::BoolFlag)
+            .adv()
+            .desc("Set track cost multiplier to 3 on inner layers with >= 80% copper pour coverage."));
+    add(SpecBuilder("net_layers", "--net-layers", "Allowed Layers Per Net/Class", C::RoutingSearch, "Design Rules & Escalation", T::RepeatableList)
+            .adv().hint("CLK*:F.Cu,B.Cu or class:RF:F.Cu")
+            .desc("Restrict matching nets or classes to listed copper layers (PATTERN:L1,L2,...)."));
+    add(SpecBuilder("keep_away", "--keep-away", "Pairwise Keep-Away Rules", C::RoutingSearch, "Design Rules & Escalation", T::RepeatableList)
+            .adv().hint("class:HV:class:LV:1.5")
+            .desc("Symmetric pairwise clearance rule GROUPA:GROUPB:MM[:SOFT_MM:PENALTY]."));
+    add(SpecBuilder("no_neckdown_classes", "--no-neckdown-classes", "Forbid Neckdown Classes", C::RoutingSearch, "Design Rules & Escalation", T::RepeatableList)
+            .adv().hint("RF*,HV")
+            .desc("Comma-separated net-class patterns forbidden from track neckdown narrowing."));
+
+    add(SpecBuilder("repair_rounds", "--repair-rounds", "Rip-Up Repair Rounds", C::RoutingSearch, "Repair, Recovery & Cleanup", T::Int)
+            .adv().def_int(3, 0.0, kMaxCount)
+            .desc("Post-endgame rip-up repair passes pushing blocking nets aside (0 = off)."));
+    add(SpecBuilder("repair_bar_locked", "--repair-bar-locked", "Bar Locked Nets In Repair", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
+            .adv()
+            .desc("Keep repair searches from crossing nets already relocated in the same repair step."));
+    add(SpecBuilder("shove", "--shove", "Local Track Shove", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
+            .adv()
+            .desc("Try moving up to two blocking tracks within remaining repair budget to close opens."));
+    add(SpecBuilder("conflict_repair", "--conflict-repair", "Joint SAT Conflict Repair", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
+            .desc("Run joint multi-net conflict-zone repair on 5 to 20 nets after cleanup."));
+    add(SpecBuilder("no_cleanup", "--no-cleanup", "Skip Cleanup & Pull-Tight", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
+            .adv()
+            .desc("Skip post-route via reduction and octilinear pull-tight straightening."));
+    add(SpecBuilder("route_tidy", "--route-tidy", "Tidy Pad Entries", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
+            .desc("Straighten pad entries after routing with exact clearance and protected-copper guards."));
+    add(SpecBuilder("c10_pad_recovery", "--c10-pad-recovery", "Off-Grid Pad Recovery", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
+            .adv()
+            .desc("Attempt off-grid local pad access and legal vias after cleanup without removing copper."));
+    add(SpecBuilder("detour_retry", "--detour-retry", "Retry Detoured Routes", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
+            .adv()
+            .desc("Retry flagged high-detour or high-via connections after verification."));
+    add(SpecBuilder("detour_ratio", "--detour-ratio", "Detour Length Ratio Limit", C::RoutingSearch, "Repair, Recovery & Cleanup", T::Double)
+            .adv().def_dbl(3.0, 0.0, kMaxCount)
+            .desc("Flag connections whose routed length divided by airline distance exceeds N."));
+    add(SpecBuilder("detour_vias", "--detour-vias", "Detour Via Count Limit", C::RoutingSearch, "Repair, Recovery & Cleanup", T::Int)
+            .adv().def_int(2, 0.0, kMaxCount)
+            .desc("Flag connections using more than N vias for detour retry."));
+    add(SpecBuilder("via_renegotiate", "--via-renegotiate", "Soft Via Renegotiation", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
+            .adv()
+            .desc("Post-negotiation bounded high-via-cost renegotiation to reduce total via count."));
+    add(SpecBuilder("prune_unroutable", "--prune-unroutable", "Prune Proven Unroutable Pads", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
+            .adv()
+            .desc("Probe failing nets on static obstacles after 2 passes and cap rip-up cascades."));
+    add(SpecBuilder("pass_rollback", "--pass-rollback", "Rollback Exploding Passes", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
+            .adv()
+            .desc("Roll back negotiation passes that cause severe conflict explosions while keeping history."));
+    add(SpecBuilder("explain_unrouted", "--explain-unrouted", "Explain Unrouted Pads", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
+            .desc("Report blockers, congestion, and minimal UNSAT cores for every pad left unrouted."));
+
+    // -----------------------------------------------------------------------
+    // 3. Diff Pairs, Buses & Length Matching
+    // -----------------------------------------------------------------------
+    add(SpecBuilder("inspect_diff_pair", "--inspect-diff-pair", "Inspect Differential Pair", C::DiffPairsLength, "Differential Pairs & Channels", T::String)
+            .hint("USB_D")
+            .desc("Read-only inspection of one declared differential pair on --input .kicad_pcb."));
+    add(SpecBuilder("tune_diff_pair", "--tune-diff-pair", "Tune Differential Pair Skew", C::DiffPairsLength, "Differential Pairs & Channels", T::String)
+            .hint("USB_D")
+            .desc("Adjust intra-pair skew on a native .kicad_pcb (use --output to save tuned board)."));
+    add(SpecBuilder("inspect_channel", "--inspect-channel", "Inspect Multi-Span Channel", C::DiffPairsLength, "Differential Pairs & Channels", T::String)
+            .hint("all or channel.json")
+            .desc("Read-only inspection of multi-span differential channels on --input .kicad_pcb."));
+
+    add(SpecBuilder("match_lengths", "--match-lengths", "Length Matching Target PCB", C::DiffPairsLength, "Length & Delay Matching", T::FilePath)
+            .filter("KiCad PCB (*.kicad_pcb)").hint("board.kicad_pcb")
+            .desc("Run single-ended and bus/group length matching on a native .kicad_pcb."));
+    add(SpecBuilder("time_matching", "--time-matching", "Propagation Delay Matching", C::DiffPairsLength, "Length & Delay Matching", T::BoolFlag)
+            .desc("Match propagation delay in picoseconds (microstrip/stripline, via barrel, die delay)."));
+    add(SpecBuilder("length_group", "--length-group", "Length Matching Groups", C::DiffPairsLength, "Length & Delay Matching", T::RepeatableList)
+            .hint("data:D0,D1;tol=0.1mm or auto")
+            .desc("Specify matching groups: auto, profiles, NAME:PAT1,PAT2[;tol=...][;target=...], or @FILE.json."));
+    add(SpecBuilder("length_report", "--length-report", "Length Matching JSON Report", C::DiffPairsLength, "Length & Delay Matching", T::FilePath)
+            .out_path().filter("JSON Report (*.json)").hint("lengths.json")
+            .desc("Write structured versioned JSON length-matching results to FILE."));
+
+    add(SpecBuilder("bus_corridors", "--bus-corridors", "Parallel Bus Corridors", C::DiffPairsLength, "Bus Routing & Guides", T::BoolFlag)
+            .desc("Cluster co-located signal buses into parallel corridors with middle-out routing."));
+    add(SpecBuilder("bus_lane_orders", "--bus-lane-orders", "Evaluate Bus Lane Orders", C::DiffPairsLength, "Bus Routing & Guides", T::BoolFlag)
+            .adv()
+            .desc("Evaluate five deterministic bus lane orders within budget (conflicts with --portfolio > 1)."));
+    add(SpecBuilder("guide_layer", "--guide-layer", "User Guide Polyline Layers", C::DiffPairsLength, "Bus Routing & Guides", T::RepeatableList)
+            .adv().hint("User.Drawings")
+            .desc("Parse KiCad User.* guide polylines from --pcb-in to steer matched nets."));
+    add(SpecBuilder("guide_mode", "--guide-mode", "Guide Corridor Adherence", C::DiffPairsLength, "Bus Routing & Guides", T::EnumChoice)
+            .adv().choices({"soft", "hard"}, "soft")
+            .desc("Use soft penalty outside user guide corridors or hard rejection beyond limits."));
+
+    add(SpecBuilder("pin_swap", "--pin-swap", "Interactive Pin Swap Groups", C::DiffPairsLength, "Pin & Channel Swaps", T::RepeatableList)
+            .adv().hint("U1:3,4")
+            .desc("Permit pin swaps within REF:PAD,PAD groups on --input .kicad_pcb (repeatable)."));
+    add(SpecBuilder("swap_contract", "--swap-contract", "Swap Contract JSON", C::DiffPairsLength, "Pin & Channel Swaps", T::FilePath)
+            .adv().filter("Swap Contract JSON (*.json)").hint("contract.json")
+            .desc("Read permitted pin, channel, and pair swaps from a JSON contract."));
+    add(SpecBuilder("swap_permutation", "--swap-permutation", "Swap Permutation Moves JSON", C::DiffPairsLength, "Pin & Channel Swaps", T::FilePath)
+            .adv().filter("Swap Moves JSON (*.json)").hint("moves.json")
+            .desc("Verify a JSON list of swap moves against --swap-contract without editing the board."));
+
+    // -----------------------------------------------------------------------
+    // 4. Power Planes & Pours
+    // -----------------------------------------------------------------------
+    add(SpecBuilder("auto_planes", "--auto-planes", "Auto-Detect Power & GND Planes", C::PowerPlanes, "Plane Synthesis", T::BoolFlag)
+            .desc("Auto-detect 4+ layer inner planes and island-verified 2-layer B.Cu GND pours."));
+    add(SpecBuilder("power_stage_pours", "--power-stage-pours", "Power-Stage Polygon Bridges", C::PowerPlanes, "Plane Synthesis", T::BoolFlag)
+            .desc("Synthesize priority-nested switching power-stage pours (SW, VIN, VOUT, GND)."));
+    add(SpecBuilder("plane", "--plane", "Explicit Plane Assignments", C::PowerPlanes, "Plane Synthesis", T::RepeatableList)
+            .hint("GND:In1.Cu")
+            .desc("Assign NET:LAYER power planes explicitly (repeatable or comma-separated; overrides --auto-planes)."));
+    add(SpecBuilder("plane_fanout_um", "--plane-fanout-um", "Pour Pad Fanout Radius", C::PowerPlanes, "Vias & Thermal Relief", T::Double)
+            .unit("um").def_dbl(3000.0, 0.0, kMaxLengthUm)
+            .desc("Max stub and via radius connecting off-layer pads into a skipped pour net (0 = off)."));
+    add(SpecBuilder("plane_share", "--plane-share", "Plane Via Sharing Radius", C::PowerPlanes, "Vias & Thermal Relief", T::Double)
+            .adv().unit("um").def_dbl(0.0, 0.0, kMaxLengthUm)
+            .desc("Hierarchical leader/follower plane-via sharing radius in um (0 = dedicated via per pad)."));
+    add(SpecBuilder("plane_solid_nets", "--plane-solid-nets", "Solid-Connect Plane Nets", C::PowerPlanes, "Vias & Thermal Relief", T::RepeatableList)
+            .adv().hint("GND,+5V")
+            .desc("Nets emitted with solid pad connections instead of thermal relief spokes."));
+    add(SpecBuilder("stitch_spacing_mm", "--stitch-spacing-mm", "Stitching Via Grid Spacing", C::PowerPlanes, "Stitching & Pour Discipline", T::Double)
+            .unit("mm").def_dbl(0.0, 0.0, 1000.0)
+            .desc("Deterministic plane stitching via pitch in mm (0 = off, or 0.5..1000 mm)."));
+    add(SpecBuilder("auto_stitch", "--auto-stitch", "Automatic Ground Stitching", C::PowerPlanes, "Stitching & Pour Discipline", T::BoolFlag)
+            .desc("Compute automatic 2-5 mm ground stitching pitch while avoiding foreign copper pours."));
+    add(SpecBuilder("power_width_fallback", "--power-width-fallback", "Power Net Width Fallback", C::PowerPlanes, "Stitching & Pour Discipline", T::BoolFlag)
+            .adv()
+            .desc("Retry incomplete wide power nets at netclass width and report nets left narrow."));
+    add(SpecBuilder("obstacle_zones", "--obstacle-zones", "Foreign Pours As Hard Obstacles", C::PowerPlanes, "Stitching & Pour Discipline", T::BoolFlag)
+            .desc("Treat pre-existing foreign copper pour zones as hard obstacles during signal routing."));
+
+    // -----------------------------------------------------------------------
+    // 5. Placement & Floorplan
+    // -----------------------------------------------------------------------
+    add(SpecBuilder("place", "--place", "Closed-Loop Placement Mode", C::PlacementFloorplan, "Placement Engine", T::EnumChoice)
+            .choices({"off", "missing", "all"}, "off")
+            .desc("Place unlocked components on --pcb-in: off, missing (off-board parts), or all."));
+    add(SpecBuilder("place_only", "--place-only", "Placement Only (Skip Routing)", C::PlacementFloorplan, "Placement Engine", T::BoolFlag)
+            .desc("Run placement and legality checks without routing or thermal simulation."));
+    add(SpecBuilder("place_rounds", "--place-rounds", "Closed-Loop Correction Rounds", C::PlacementFloorplan, "Placement Engine", T::Int)
+            .def_int(4, 1.0, 20.0)
+            .desc("Maximum closed-loop place-route-verify correction rounds (1..20)."));
+    add(SpecBuilder("place_decoupling", "--place-decoupling", "Attach Decoupling Capacitors", C::PlacementFloorplan, "Placement Engine", T::EnumChoice)
+            .choices({"off", "on"}, "off")
+            .desc("Place each decoupling capacitor next to one supply pin of its IC."));
+    add(SpecBuilder("place_weights", "--place-weights", "Placement Net Weights", C::PlacementFloorplan, "Placement Engine", T::EnumChoice)
+            .adv().choices({"inferred", "uniform"}, "inferred")
+            .desc("Use inferred functional-region weights or uniform 1.0 net weights."));
+    add(SpecBuilder("place_seed", "--place-seed", "Deterministic Placement Seed", C::PlacementFloorplan, "Placement Engine", T::Int)
+            .adv().def_int(1, 1.0, 1000000000.0)
+            .desc("Deterministic integer seed for analytical placement (1..1000000000)."));
+    add(SpecBuilder("place_gap_um", "--place-gap-um", "Minimum Courtyard Gap", C::PlacementFloorplan, "Placement Engine", T::Double)
+            .unit("um").def_dbl(250.0, 0.0, 10000.0)
+            .desc("Minimum gap between two courtyards on one side (0..10000 um)."));
+    add(SpecBuilder("place_grid_um", "--place-grid-um", "Placement Position Grid", C::PlacementFloorplan, "Placement Engine", T::Double)
+            .unit("um").def_dbl(250.0, 1.0, 10000.0)
+            .desc("Coordinate snap grid for placed part origins (1..10000 um)."));
+    add(SpecBuilder("place_report", "--place-report", "Placement / Reuse JSON Report", C::PlacementFloorplan, "Placement Engine", T::FilePath)
+            .out_path().filter("JSON Report (*.json)").hint("place_report.json")
+            .desc("Write placement result, simulated temperatures, or layout-reuse delta as JSON."));
+
+    add(SpecBuilder("floorplan", "--floorplan", "Floorplan Constraints JSON", C::PlacementFloorplan, "Floorplan & Layout Reuse", T::FilePath)
+            .filter("Floorplan JSON (*.json)").hint("floorplan.json")
+            .desc("Supply a versioned JSON floorplan for --place or --reuse-layout."));
+    add(SpecBuilder("floorplan_svg", "--floorplan-svg", "Floorplan Region Preview SVG", C::PlacementFloorplan, "Floorplan & Layout Reuse", T::FilePath)
+            .out_path().filter("SVG Graphic (*.svg)").hint("regions.svg")
+            .desc("Render board outlines, input poses, and inferred regions to an SVG file."));
+    add(SpecBuilder("check_floorplan", "--check-floorplan", "Check Floorplan Rules", C::PlacementFloorplan, "Floorplan & Layout Reuse", T::FilePath)
+            .filter("Floorplan JSON (*.json)").hint("floorplan.json")
+            .desc("Measure every rule of a JSON floorplan on --pcb-in without modifying the board."));
+    add(SpecBuilder("bypass_loops", "--bypass-loops", "Bypass Decoupling Loops JSON", C::PlacementFloorplan, "Floorplan & Layout Reuse", T::FilePath)
+            .adv().filter("Bypass Loops JSON (*.json)").hint("loops.json")
+            .desc("Read decoupling_loops to reserve bypass copper before routing other nets."));
+    add(SpecBuilder("reuse_layout", "--reuse-layout", "Reference Board For Reuse", C::PlacementFloorplan, "Floorplan & Layout Reuse", T::FilePath)
+            .filter("KiCad PCB (*.kicad_pcb)").hint("old_board.kicad_pcb")
+            .desc("Place unlocked parts of --pcb-in from a reference .kicad_pcb revision without routing."));
+    add(SpecBuilder("reuse_variant", "--reuse-variant", "Layout Reuse Strategy", C::PlacementFloorplan, "Floorplan & Layout Reuse", T::EnumChoice)
+            .choices({"keep", "pull", "ignore"}, "keep")
+            .desc("Choose keep (preserve legal reference poses), pull (bias toward reference), or ignore."));
+
+    // -----------------------------------------------------------------------
+    // 6. Audits & Electrical Sign-Off
+    // -----------------------------------------------------------------------
+    add(SpecBuilder("audit_board", "--audit-board", "Run Whole-Board Audit", C::AuditsSignoff, "Board Audit & Reports", T::BoolFlag)
+            .desc("Run read-only impedance, SI, hygiene, fab-drill, open-pin, and decoupling audit on --pcb-in."));
+    add(SpecBuilder("audit_json", "--audit-json", "Unified Audit JSON Output", C::AuditsSignoff, "Board Audit & Reports", T::FilePath)
+            .out_path().filter("JSON Report (*.json)").hint("audit.json")
+            .desc("Write deterministic versioned unified audit JSON (implies --audit-board)."));
+    add(SpecBuilder("report_html", "--report-html", "HTML Audit / DC Report", C::AuditsSignoff, "Board Audit & Reports", T::FilePath)
+            .out_path().filter("HTML Report (*.html)").hint("audit.html")
+            .desc("Write self-contained HTML audit report or DC current/temperature maps."));
+    add(SpecBuilder("finding_page", "--finding-page", "Finding Evidence SVG Pages", C::AuditsSignoff, "Board Audit & Reports", T::RepeatableList)
+            .adv().hint("1=finding1.svg")
+            .desc("Write one zoomed SVG evidence page for audit finding N=FILE.svg (repeatable)."));
+    add(SpecBuilder("preflight", "--preflight", "Pre-Route Board Preflight", C::AuditsSignoff, "Board Audit & Reports", T::BoolFlag)
+            .desc("Check --input .kicad_pcb, .kicad_pro, and .kicad_dru for faults before routing."));
+
+    add(SpecBuilder("verify_against_input", "--verify-against-input", "Verify Against Reference PCB", C::AuditsSignoff, "Integrity & Contracts", T::FilePath)
+            .filter("KiCad PCB (*.kicad_pcb)").hint("before.kicad_pcb")
+            .desc("Compare --pcb-in or written board against reference input for untouched geometry and netlist."));
+    add(SpecBuilder("eco_in", "--eco-in", "Authorized ECO Swaps JSON", C::AuditsSignoff, "Integrity & Contracts", T::FilePath)
+            .adv().filter("ECO JSON (*.json)").hint("eco.json")
+            .desc("Provide authorized pin or equal-part swaps for --verify-against-input."));
+    add(SpecBuilder("no_verify_against_input", "--no-verify-against-input", "Skip Auto Write-Back Check", C::AuditsSignoff, "Integrity & Contracts", T::BoolFlag)
+            .adv()
+            .desc("Disable automatic reference-board verification before --pcb-out in --autoroute / --plan."));
+    add(SpecBuilder("commutation_loops", "--commutation-loops", "Switching Commutation Loops", C::AuditsSignoff, "Integrity & Contracts", T::FilePath)
+            .adv().filter("Commutation Loops JSON (*.json)").hint("loops.json")
+            .desc("Audit switching commutation loop copper geometry and partial inductance (implies --audit-board)."));
+    add(SpecBuilder("net_bounds", "--net-bounds", "Net Copper Bounds JSON", C::AuditsSignoff, "Integrity & Contracts", T::FilePath)
+            .filter("Net Bounds JSON (*.json)").hint("limits.json")
+            .desc("Check final copper length, width, and area against JSON net limits (implies --audit-board)."));
+    add(SpecBuilder("insulation_domains", "--insulation-domains", "Voltage Insulation Domains", C::AuditsSignoff, "Integrity & Contracts", T::FilePath)
+            .adv().filter("Insulation JSON (*.json)").hint("domains.json")
+            .desc("Check clearance and creepage between declared voltage domains (implies --audit-board)."));
+
+    add(SpecBuilder("return_via_mm", "--return-via-mm", "Advisory Return-Via Distance", C::AuditsSignoff, "Signal Integrity & Repairs", T::Double)
+            .unit("mm").def_dbl(2.5, 0.0, 1000.0, true)
+            .desc("Maximum distance in mm from signal layer transition to a ground return via (implies --audit-board)."));
+    add(SpecBuilder("converter_input_cap_mm", "--converter-input-cap-mm", "Buck Input Cap Distance", C::AuditsSignoff, "Signal Integrity & Repairs", T::Double)
+            .adv().unit("mm").def_dbl(5.0, 0.0, 1000.0)
+            .desc("Max copper path from step-down converter input pin to ceramic input cap (0 = off)."));
+    add(SpecBuilder("add_teardrops", "--add-teardrops", "Add Clearance-Checked Teardrops", C::AuditsSignoff, "Signal Integrity & Repairs", T::BoolFlag)
+            .desc("Apply native KiCad 8/9/10 teardrops behind ImprovementGate when writing --pcb-out."));
+    add(SpecBuilder("repair_hygiene", "--repair-hygiene", "Repair Stub & Via Hygiene", C::AuditsSignoff, "Signal Integrity & Repairs", T::BoolFlag)
+            .desc("Prune orphan stubs and dangling vias behind ImprovementGate when writing --pcb-out."));
+
+    add(SpecBuilder("query_point", "--query-point", "Query Point Obstacles", C::AuditsSignoff, "Read-Only Geometry Probes", T::String)
+            .adv().hint("GND@5700,5000,F.Cu")
+            .desc("Query track clearance and obstacles at NET@X,Y,LAYER (DSN um; JSON stdout)."));
+    add(SpecBuilder("query_via_sites", "--query-via-sites", "Query Legal Via Sites", C::AuditsSignoff, "Read-Only Geometry Probes", T::String)
+            .adv().hint("GND@5700,5000,1000")
+            .desc("List legal through-via sites inside disk NET@X,Y,R (DSN um; JSON stdout)."));
+
+    // -----------------------------------------------------------------------
+    // 7. Thermal & DC
+    // -----------------------------------------------------------------------
+    add(SpecBuilder("dc_cases", "--dc-cases", "DC Load & Vmin Cases JSON", C::ThermalDc, "DC & Thermal Simulation", T::FilePath)
+            .filter("DC Cases JSON (*.json)").hint("dc_cases.json")
+            .desc("Simulate named DC loads, via barrel currents, and per-pin Vmin sign-off on --pcb-in."));
+    add(SpecBuilder("net_current", "--net-current", "Per-Net Continuous Currents", C::ThermalDc, "Current Sizing (IPC-2152)", T::RepeatableList)
+            .unit("A").hint("+5V:3.0A or +12V:5.0A@20C")
+            .desc("Declare net currents for IPC-2152 per-layer copper sizing and multi-via taps."));
+    add(SpecBuilder("currents_file", "--currents-file", "Currents Mapping JSON", C::ThermalDc, "Current Sizing (IPC-2152)", T::FilePath)
+            .filter("Currents JSON (*.json)").hint("currents.json")
+            .desc("JSON file mapping nets/connections to continuous currents and temperature overrides."));
+    add(SpecBuilder("temp_rise_c", "--temp-rise-c", "Allowed Copper Temp Rise", C::ThermalDc, "Current Sizing (IPC-2152)", T::Double)
+            .unit("C").def_dbl(10.0, 1.0, 100.0)
+            .desc("Default allowed IPC-2152 copper temperature rise in degrees Celsius (1..100)."));
+    add(SpecBuilder("infer_currents", "--infer-currents", "Infer Currents & Power Loss", C::ThermalDc, "Part & Circuit Estimates", T::BoolFlag)
+            .desc("Estimate circuit currents and operating power dissipation on --input .kicad_pcb."));
+    add(SpecBuilder("part_data", "--part-data", "Local Part Datasheet Cache", C::ThermalDc, "Part & Circuit Estimates", T::FilePath)
+            .filter("Part Cache JSON (*.json)").hint("parts.json")
+            .desc("Read local datasheet JSON cache for part-data matching or --dc-cases Vmin lookup."));
+
+    // -----------------------------------------------------------------------
+    // 8. Fabrication & Release
+    // -----------------------------------------------------------------------
+    add(SpecBuilder("fab_profile", "--fab-profile", "Fabrication Capability Profile", C::FabAssembly, "Fabrication Limits", T::EnumChoice)
+            .choices({"", "2026-standard-multilayer", "2026-standard-2layer", "jlcpcb_2l_standard",
+                      "jlcpcb_4l_standard", "jlcpcb_6l_standard", "jlcpcb_8l_hdi", "oshpark_2l", "oshpark_4l"}, "")
+            .desc("Reference fabricator profile for clearances, track/ring limits, via protection, and surcharges."));
+    add(SpecBuilder("max_drill_mm", "--max-drill-mm", "Max Allowed Drill Diameter", C::FabAssembly, "Fabrication Limits", T::Double)
+            .unit("mm").def_dbl(6.3, 0.0, 1000.0, true)
+            .desc("Maximum allowed drill diameter in mm for fabrication drill audits."));
+    add(SpecBuilder("max_drill_aspect", "--max-drill-aspect", "Max Drill Aspect Ratio", C::FabAssembly, "Fabrication Limits", T::Double)
+            .adv().def_dbl(8.0, 0.0, 1000.0, true)
+            .desc("Advisory limit on board thickness divided by finished drill diameter."));
+    add(SpecBuilder("min_inside_radius_mm", "--min-inside-radius-mm", "Min Inside Corner Radius", C::FabAssembly, "Fabrication Limits", T::Double)
+            .adv().unit("mm").def_dbl(0.25, 0.0, 1000.0, true)
+            .desc("Advisory minimum routed inside corner radius on outlines, slots, and cutouts."));
+    add(SpecBuilder("solder_heat_near_mm", "--solder-heat-near-mm", "Solder Heat Sink Clearance", C::FabAssembly, "Fabrication Limits", T::Double)
+            .adv().unit("mm").def_dbl(2.7, 0.0, 1000.0)
+            .desc("Min clearance from small SMT parts to heavy thermal pads (0 = off; implies --audit-board)."));
+    add(SpecBuilder("hole_head_clear_mm", "--hole-head-clear-mm", "Mounting Screw-Head Clearance", C::FabAssembly, "Fabrication Limits", T::Double)
+            .adv().unit("mm").def_dbl(3.3, 0.0, 1000.0)
+            .desc("Screw-head clearance radius around mounting holes (0 = off; implies --audit-board)."));
+
+    add(SpecBuilder("inspect_gerber", "--inspect-gerber", "Inspect Gerber / Drill Output", C::FabAssembly, "Gerber & Cross-Format", T::DirPath)
+            .hint("gerbers/ or board.gbrjob")
+            .desc("Read Gerber and Excellon drill folder or .gbrjob to verify physical copper islands and holes."));
+    add(SpecBuilder("cross_format_report", "--cross-format-report", "Cross-Format Inspection Report", C::FabAssembly, "Gerber & Cross-Format", T::FilePath)
+            .out_path().filter("JSON Report (*.json)").hint("cross_format.json")
+            .desc("Run headless cross-format inspection, routing, and SES round-trip checks on --input."));
+    add(SpecBuilder("input_supplement", "--input-supplement", "Format Supplement File", C::FabAssembly, "Gerber & Cross-Format", T::FilePath)
+            .adv().filter("Supplement (*.json;*.txt)").hint("supplement.json")
+            .desc("Attach a Gerber JSON supplement or Allegro Extracta file with SHA-256 verification."));
+    add(SpecBuilder("truth_manifest", "--truth-manifest", "Expected Truth Manifest JSON", C::FabAssembly, "Gerber & Cross-Format", T::FilePath)
+            .adv().filter("Manifest JSON (*.json)").hint("expected_truth.json")
+            .desc("Compare extracted canonical facts against an independent expected-truth manifest."));
+
+    add(SpecBuilder("assembly_list", "--assembly-list", "Audit Assembly Variant List", C::FabAssembly, "Assembly, BOM & Pick-and-Place", T::BoolFlag)
+            .desc("List base or selected assembly parts in a read-only audit on --pcb-in."));
+    add(SpecBuilder("assembly_variant", "--assembly-variant", "Assembly Variant Name", C::FabAssembly, "Assembly, BOM & Pick-and-Place", T::String)
+            .hint("VariantA")
+            .desc("Select a named KiCad assembly variant instead of the base assembly."));
+    add(SpecBuilder("assembly_bom", "--assembly-bom", "Compare Schematic BOM CSV", C::FabAssembly, "Assembly, BOM & Pick-and-Place", T::FilePath)
+            .filter("BOM CSV (*.csv)").hint("parts.csv")
+            .desc("Compare the selected PCB assembly against a KiCad schematic BOM CSV."));
+    add(SpecBuilder("bom_variant", "--bom-variant", "Expected BOM Variant", C::FabAssembly, "Assembly, BOM & Pick-and-Place", T::String)
+            .adv().hint("VariantA")
+            .desc("Verify that the BOM CSV export matches this variant name (requires --assembly-bom)."));
+    add(SpecBuilder("bom_revision", "--bom-revision", "Expected BOM Revision", C::FabAssembly, "Assembly, BOM & Pick-and-Place", T::String)
+            .adv().hint("C")
+            .desc("Verify BOM revision against the board title block (requires --assembly-bom)."));
+    add(SpecBuilder("bom_exclude_dnp", "--bom-exclude-dnp", "Exclude DNP In BOM Compare", C::FabAssembly, "Assembly, BOM & Pick-and-Place", T::BoolFlag)
+            .desc("Omit DNP footprints from both assembly and BOM export comparison sets."));
+    add(SpecBuilder("position_csv", "--position-csv", "Verify Pick-and-Place CSV", C::FabAssembly, "Assembly, BOM & Pick-and-Place", T::FilePath)
+            .filter("Position CSV (*.csv;*.pos)").hint("unit.pos")
+            .desc("Verify a KiCad 10 position CSV against the selected assembly on --pcb-in."));
+    add(SpecBuilder("position_profile", "--position-profile", "Position CSV Format Profile", C::FabAssembly, "Assembly, BOM & Pick-and-Place", T::String)
+            .adv().hint("mm,all,board,normal,all,include,include")
+            .desc("Seven comma-separated fields: units,side,origin,bottom-x,smd,through-hole,dnp."));
+    add(SpecBuilder("tool_access", "--tool-access", "Vertical Tool Access JSON", C::FabAssembly, "Assembly, BOM & Pick-and-Place", T::FilePath)
+            .adv().filter("Tool Access JSON (*.json)").hint("tools.json")
+            .desc("Check vertical assembly tool clearance and ordering on one board side."));
+
+    // -----------------------------------------------------------------------
+    // 9. Live 2D/3D Viewer & Reports
+    // -----------------------------------------------------------------------
+    add(SpecBuilder("live", "--live", "Enable Live Browser Viewer", C::LiveReports, "Interactive 2D & 3D Viewer", T::BoolFlag)
+            .desc("Start embedded 127.0.0.1 HTML5 2D / WebGL2 3D live routing viewer with Stop button."));
+    add(SpecBuilder("live_port", "--live-port", "Live Viewer Loopback Port", C::LiveReports, "Interactive 2D & 3D Viewer", T::Int)
+            .def_int(0, 0.0, 65535.0)
+            .desc("Loopback port on 127.0.0.1 for the live viewer (0 = ephemeral OS port; implies --live)."));
+    add(SpecBuilder("live_board", "--live-board", "View Native PCB Without Routing", C::LiveReports, "Interactive 2D & 3D Viewer", T::FilePath)
+            .filter("KiCad PCB (*.kicad_pcb)").hint("board.kicad_pcb")
+            .desc("Open a .kicad_pcb directly in the local 2D/3D browser viewer (standalone with --live-port)."));
+    add(SpecBuilder("live_hold", "--live-hold", "Hold Viewer Open After Route", C::LiveReports, "Interactive 2D & 3D Viewer", T::BoolFlag)
+            .desc("Keep the --live browser server open after routing finishes until Stop or Ctrl+C."));
+
+    // -----------------------------------------------------------------------
+    // 10. Advanced & Performance
+    // -----------------------------------------------------------------------
+    add(SpecBuilder("threads", "--threads", "Worker Threads", C::AdvancedPerf, "Parallelism & Memory", T::Int)
+            .def_int(0, 0.0, 1024.0)
+            .desc("Worker thread count (0 = automatic all cores; output is byte-identical for any count)."));
+    add(SpecBuilder("max_scratch_mb", "--max-scratch-mb", "Worker Scratch Memory Budget", C::AdvancedPerf, "Parallelism & Memory", T::Double)
+            .unit("MiB").def_dbl(2048.0, 1.0, 1e7)
+            .desc("Maximum memory for worker search arrays in MiB (caps active worker count on large boards)."));
+    add(SpecBuilder("batch_size", "--batch-size", "Nets Per Negotiation Batch", C::AdvancedPerf, "Parallelism & Memory", T::Int)
+            .adv().def_int(32, 1.0, 4096.0)
+            .desc("Maximum nets routed together per non-overlapping batch (1 = strictly sequential)."));
+    add(SpecBuilder("parallel_astar", "--parallel-astar", "Deterministic Parallel A*", C::AdvancedPerf, "Parallelism & Memory", T::BoolFlag)
+            .desc("Sharded-ownership single-CCD parallel A* for slow solo searches (> 100k expansions)."));
+    add(SpecBuilder("portfolio", "--portfolio", "Deterministic Parallel Portfolio", C::AdvancedPerf, "Parallelism & Memory", T::Int)
+            .def_int(1, 1.0, 16.0)
+            .desc("Run N independent deterministic routing strategies concurrently and keep the best (1..16)."));
+    add(SpecBuilder("speculate", "--speculate", "Speculative Lookahead Replicas", C::AdvancedPerf, "Parallelism & Memory", T::Int)
+            .adv().def_int(1, 0.0, 256.0)
+            .desc("Run N-1 upcoming second-chance/repair attempts on router replicas (1 = off, 0 = auto up to 8)."));
+    add(SpecBuilder("large_pages", "--large-pages", "Request OS Large Pages", C::AdvancedPerf, "Parallelism & Memory", T::BoolFlag)
+            .adv()
+            .desc("Request large pages (Windows MEM_LARGE_PAGES / Linux THP advice) for grid arrays."));
+    add(SpecBuilder("rnd_decompose", "--rnd-decompose", "Region-Based Net Decomposition", C::AdvancedPerf, "Parallelism & Memory", T::BoolFlag)
+            .adv()
+            .desc("Opt-in fixed-tree region decomposition with exact-clearance seam portals on >= 500-net boards."));
+    add(SpecBuilder("parallel_endgame", "--parallel-endgame", "Parallel Endgame Waves", C::AdvancedPerf, "Parallelism & Memory", T::BoolFlag)
+            .adv()
+            .desc("Opt-in deterministic parallel waves (up to 32 nets) for endgame and second chance."));
+    add(SpecBuilder("first_pass_at_once", "--first-pass-at-once", "First Pass All At Once", C::AdvancedPerf, "Parallelism & Memory", T::BoolFlag)
+            .adv()
+            .desc("Route every net of pass 1 in one parallel run instead of sequential batches."));
+
+    add(SpecBuilder("pres_growth", "--pres-growth", "Present Congestion Growth", C::AdvancedPerf, "Search & Convergence Tuning", T::Double)
+            .adv().def_dbl(1.7, 1.0, 100.0)
+            .desc("Per-pass growth factor of present-sharing congestion cost (1..100)."));
+    add(SpecBuilder("hist_increment", "--hist-increment", "History Cost Increment", C::AdvancedPerf, "Search & Convergence Tuning", T::Double)
+            .adv().def_dbl(0.5, 0.0, 100.0)
+            .desc("History cost added per conflicting cell per negotiation pass (0..100)."));
+    add(SpecBuilder("astar_weight", "--astar-weight", "A* Heuristic Weight", C::AdvancedPerf, "Search & Convergence Tuning", T::Double)
+            .adv().def_dbl(1.0, 0.5, 10.0)
+            .desc("Weighted A* heuristic multiplier (1.0 = optimal; > 1 faster, less optimal)."));
+    add(SpecBuilder("partial_negotiation", "--partial-negotiation", "Partial Connection Reroute", C::AdvancedPerf, "Search & Convergence Tuning", T::BoolFlag)
+            .adv()
+            .desc("Reroute only conflicting connections of a net during negotiation passes."));
+    add(SpecBuilder("converge", "--converge", "Convergence Experiments", C::AdvancedPerf, "Search & Convergence Tuning", T::String)
+            .adv().hint("order,handoff=8,two-phase")
+            .desc("Comma-separated experiments: order, handoff=N, tail-partial=N, big-partial=N, two-phase, spread, decay, soft-margin."));
+    add(SpecBuilder("pin_order", "--pin-order", "Pad Chaining Order", C::AdvancedPerf, "Search & Convergence Tuning", T::EnumChoice)
+            .adv().choices({"prim", "farthest", "dsn"}, "prim")
+            .desc("Pad chaining order within each net: prim (default), farthest, or dsn."));
+    add(SpecBuilder("search_contract", "--search-contract", "Deterministic Search Contract", C::AdvancedPerf, "Search & Convergence Tuning", T::EnumChoice)
+            .adv().choices({"off", "index", "straight"}, "off")
+            .desc("Test-only canonical tie-breaking contract: off, index, or straight."));
+    add(SpecBuilder("snapshot_batch", "--snapshot-batch", "Snapshot Batch Size", C::AdvancedPerf, "Search & Convergence Tuning", T::Int)
+            .adv().def_int(0, 0.0, 100000.0)
+            .desc("Experimental fixed-size snapshot batching in negotiation (0 = off)."));
+    add(SpecBuilder("snapshot_halve_every", "--snapshot-halve-every", "Snapshot Halve Interval", C::AdvancedPerf, "Search & Convergence Tuning", T::Int)
+            .adv().def_int(0, 0.0, 100000.0)
+            .desc("With --snapshot-batch, halve the batch size every P passes (0 = never)."));
+    add(SpecBuilder("snapshot_apart", "--snapshot-apart", "Snapshot Box Margin Cells", C::AdvancedPerf, "Search & Convergence Tuning", T::Int)
+            .adv().def_int(-1, -1.0, 100000.0)
+            .desc("With --snapshot-batch, separate nets whose route boxes overlap within M cells (-1 = off)."));
+    add(SpecBuilder("self_check", "--self-check", "Verify Cached Routing State", C::AdvancedPerf, "Search & Convergence Tuning", T::BoolFlag)
+            .adv()
+            .desc("Compare cached routing maps with fresh recalculations and stop write on mismatch."));
+    add(SpecBuilder("yield_stop_exp", "--yield-stop-exp", "Marginal-Yield Expansion Cap", C::AdvancedPerf, "Search & Convergence Tuning", T::Int)
+            .adv().def_int(40000000, 0.0, 9.0e18)
+            .desc("With --no-wide-batch, limit expansions per conflict removed (0 = disabled)."));
+
+    add(SpecBuilder("record_wave", "--record-wave", "Record Negotiation Wave File", C::AdvancedPerf, "Wave Replay & Profiling", T::FilePath)
+            .adv().out_path().filter("Wave File (*.bin;*.wave)").hint("wave1.bin")
+            .desc("Write frozen occupancy maps, searches, and results of one wave to FILE."));
+    add(SpecBuilder("wave_index", "--wave-index", "Recorded Wave Index", C::AdvancedPerf, "Wave Replay & Profiling", T::Int)
+            .adv().def_int(1, 1.0, 1000000.0)
+            .desc("1-based wave index to capture with --record-wave."));
+    add(SpecBuilder("replay_wave", "--replay-wave", "Replay Recorded Wave File", C::AdvancedPerf, "Wave Replay & Profiling", T::FilePath)
+            .adv().filter("Wave File (*.bin;*.wave)").hint("wave1.bin")
+            .desc("Replay searches of a recorded wave file and compare results against CPU."));
+    add(SpecBuilder("profile_searches", "--profile-searches", "Top Slowest Searches Count", C::AdvancedPerf, "Wave Replay & Profiling", T::Int)
+            .adv().def_int(0, 0.0, 10000.0)
+            .desc("List the N searches with the highest A* expansion counts in --report and stderr."));
+    add(SpecBuilder("stage_hashes", "--stage-hashes", "Record Per-Stage Copper Hashes", C::AdvancedPerf, "Wave Replay & Profiling", T::BoolFlag)
+            .adv()
+            .desc("Include copper and airline hashes at every pipeline stage in --report."));
+    add(SpecBuilder("profile_budget", "--profile-budget", "Profile Expansion Budget", C::AdvancedPerf, "Wave Replay & Profiling", T::BoolFlag)
+            .adv()
+            .desc("Record shared expansion pool and per-net admission statistics in --report."));
+    add(SpecBuilder("profile_residual", "--profile-residual", "Profile Endgame Residual", C::AdvancedPerf, "Wave Replay & Profiling", T::BoolFlag)
+            .adv()
+            .desc("Record endgame, cleanup decisions, and replica costs in --report."));
+    add(SpecBuilder("profile_endgame", "--profile-endgame", "Profile Serial Endgame Attempts", C::AdvancedPerf, "Wave Replay & Profiling", T::BoolFlag)
+            .adv()
+            .desc("Record serial seeded and whole-net endgame attempts in --report."));
+    add(SpecBuilder("profile_nets", "--profile-nets", "Profile Per-Net Pass Activity", C::AdvancedPerf, "Wave Replay & Profiling", T::BoolFlag)
+            .adv()
+            .desc("Record window, batch, and expansions for every routed net in each pass."));
+    add(SpecBuilder("profile_corridors", "--profile-corridors", "Profile Disjoint Corridors", C::AdvancedPerf, "Wave Replay & Profiling", T::BoolFlag)
+            .adv()
+            .desc("Record padded search corridors and 8-worker disjoint-corridor speedup bounds."));
+    add(SpecBuilder("count_cost_first", "--count-cost-first", "Count Cost-First Legality Skips", C::AdvancedPerf, "Wave Replay & Profiling", T::BoolFlag)
+            .adv()
+            .desc("Measure A* legality tests skippable by a prior cost check (no route change)."));
+    add(SpecBuilder("count_target_failures", "--count-target-failures", "Count Failed Target Floods", C::AdvancedPerf, "Wave Replay & Profiling", T::BoolFlag)
+            .adv()
+            .desc("Flood from failed targets inside their search windows to bucket blocked searches."));
+
+    return out;
+}
+
+GuiOptionValue make_default_value(const GuiOptionSpec& spec) {
+    GuiOptionValue v;
+    v.is_set = false;
+    v.bool_val = spec.default_bool;
+    v.tri_val = GuiTriState::Auto;
+    v.int_val = spec.default_int;
+    v.double_val = spec.default_double;
+    v.str_val = spec.default_string;
+    return v;
+}
+
+bool value_equals_default(const GuiOptionSpec& spec, const GuiOptionValue& val) {
+    switch (spec.type) {
+        case GuiOptionType::BoolFlag:
+            return val.bool_val == spec.default_bool;
+        case GuiOptionType::TriStateFlag:
+            return val.tri_val == GuiTriState::Auto;
+        case GuiOptionType::EnumChoice:
+        case GuiOptionType::FilePath:
+        case GuiOptionType::DirPath:
+        case GuiOptionType::String:
+            return val.str_val == spec.default_string;
+        case GuiOptionType::Int:
+            return !val.is_set || val.int_val == spec.default_int;
+        case GuiOptionType::Double:
+            return !val.is_set || std::abs(val.double_val - spec.default_double) <= 1e-12;
+        case GuiOptionType::RepeatableList:
+            return val.list_val.empty();
+    }
+    return true;
+}
+
+int substring_match_score(std::string_view needle_lower, std::string_view hay_lower) {
+    if (needle_lower.empty()) return 1;
+    if (hay_lower == needle_lower) return 1000;
+    const std::size_t pos = hay_lower.find(needle_lower);
+    if (pos == std::string_view::npos) return 0;
+    if (pos == 0) return 600;
+    if (hay_lower[pos - 1] == '-' || hay_lower[pos - 1] == ' ' || hay_lower[pos - 1] == '_') return 450;
+    return 300;
+}
+
+int fuzzy_match_score(std::string_view needle_lower, std::string_view hay_lower) {
+    const int sub = substring_match_score(needle_lower, hay_lower);
+    if (sub > 0) return sub;
+    // Subsequence fuzzy match (all query characters appear in order).
+    std::size_t ni = 0;
+    int consecutive = 0;
+    int max_consecutive = 0;
+    for (std::size_t hi = 0; hi < hay_lower.size() && ni < needle_lower.size(); ++hi) {
+        if (hay_lower[hi] == needle_lower[ni]) {
+            ++ni;
+            ++consecutive;
+            max_consecutive = std::max(max_consecutive, consecutive);
+        } else {
+            consecutive = 0;
+        }
+    }
+    if (ni == needle_lower.size()) {
+        return 80 + max_consecutive * 15;
+    }
+    return 0;
+}
+
+int score_option_against_query(const GuiOptionSpec& spec, const std::vector<std::string>& terms) {
+    int total = 0;
+    const std::string flag_l = ascii_lower(spec.flag);
+    const std::string flag_bare = flag_l.size() > 2 && flag_l[0] == '-' && flag_l[1] == '-' ? flag_l.substr(2) : flag_l;
+    const std::string alias_l = ascii_lower(spec.alias_flag);
+    const std::string neg_l = ascii_lower(spec.negate_flag);
+    const std::string label_l = ascii_lower(spec.label);
+    const std::string sum_l = ascii_lower(spec.summary);
+    const std::string help_l = ascii_lower(spec.help);
+    const std::string group_l = ascii_lower(spec.group);
+    const std::string cat_l = ascii_lower(gui_category_label(spec.category));
+    const std::string unit_l = ascii_lower(spec.unit);
+
+    for (const auto& term : terms) {
+        int best = 0;
+        best = std::max(best, fuzzy_match_score(term, flag_l) * 3);
+        best = std::max(best, fuzzy_match_score(term, flag_bare) * 3);
+        if (!alias_l.empty()) best = std::max(best, fuzzy_match_score(term, alias_l) * 3);
+        if (!neg_l.empty()) best = std::max(best, fuzzy_match_score(term, neg_l) * 2);
+        best = std::max(best, fuzzy_match_score(term, label_l) * 2);
+        // Require substring match on prose/group/category to avoid noisy subsequence matches.
+        best = std::max(best, substring_match_score(term, group_l));
+        best = std::max(best, substring_match_score(term, cat_l));
+        best = std::max(best, substring_match_score(term, sum_l));
+        best = std::max(best, substring_match_score(term, help_l) / 2);
+        if (!unit_l.empty() && unit_l == term) best = std::max(best, 500);
+        if (best == 0) return 0;
+        total += best;
+    }
+    return total;
+}
+
+}  // namespace
+
+const std::vector<GuiOptionSpec>& gui_option_catalog() {
+    static const std::vector<GuiOptionSpec> kCatalog = build_catalog();
+    return kCatalog;
+}
+
+const GuiOptionSpec* gui_find_option(std::string_view id) {
+    for (const auto& spec : gui_option_catalog()) {
+        if (spec.id == id) return &spec;
+    }
+    return nullptr;
+}
+
+const GuiOptionSpec* gui_find_option_by_flag(std::string_view flag) {
+    for (const auto& spec : gui_option_catalog()) {
+        if (spec.flag == flag || (!spec.alias_flag.empty() && spec.alias_flag == flag) ||
+            (!spec.negate_flag.empty() && spec.negate_flag == flag)) {
+            return &spec;
+        }
+    }
+    return nullptr;
+}
+
+std::set<std::string> gui_catalog_cli_flags() {
+    std::set<std::string> flags;
+    for (const auto& spec : gui_option_catalog()) {
+        if (!spec.flag.empty()) flags.insert(spec.flag);
+        if (!spec.alias_flag.empty()) flags.insert(spec.alias_flag);
+        if (!spec.negate_flag.empty()) flags.insert(spec.negate_flag);
+    }
+    return flags;
+}
+
+const char* gui_category_label(GuiCategory cat) {
+    switch (cat) {
+        case GuiCategory::QuickStart:         return "Quick Start & Inputs";
+        case GuiCategory::RoutingSearch:      return "Routing & Search";
+        case GuiCategory::DiffPairsLength:    return "Diff Pairs & Length Match";
+        case GuiCategory::PowerPlanes:        return "Power Planes & Pours";
+        case GuiCategory::PlacementFloorplan: return "Placement & Floorplan";
+        case GuiCategory::AuditsSignoff:      return "Audits & Sign-Off";
+        case GuiCategory::ThermalDc:          return "Thermal & DC";
+        case GuiCategory::FabAssembly:        return "Fabrication & Release";
+        case GuiCategory::LiveReports:        return "Live 2D/3D Viewer";
+        case GuiCategory::AdvancedPerf:       return "Advanced & Performance";
+    }
+    return "Quick Start & Inputs";
+}
+
+const char* gui_category_short_label(GuiCategory cat) {
+    switch (cat) {
+        case GuiCategory::QuickStart:         return "Quick Start";
+        case GuiCategory::RoutingSearch:      return "Routing";
+        case GuiCategory::DiffPairsLength:    return "Diff Pairs";
+        case GuiCategory::PowerPlanes:        return "Power Planes";
+        case GuiCategory::PlacementFloorplan: return "Placement";
+        case GuiCategory::AuditsSignoff:      return "Audits";
+        case GuiCategory::ThermalDc:          return "Thermal & DC";
+        case GuiCategory::FabAssembly:        return "Fab & Release";
+        case GuiCategory::LiveReports:        return "Live 2D/3D";
+        case GuiCategory::AdvancedPerf:       return "Advanced";
+    }
+    return "Quick Start";
+}
+
+const char* gui_category_description(GuiCategory cat) {
+    switch (cat) {
+        case GuiCategory::QuickStart:
+            return "Select board inputs, session outputs, routing plans, checkpoints, and run diagnostics.";
+        case GuiCategory::RoutingSearch:
+            return "Configure grid pitch, clearances, negotiation passes, fanout, incremental scope, rules, and repair.";
+        case GuiCategory::DiffPairsLength:
+            return "Inspect or tune differential pairs, match net/group lengths or delays, guide buses, and verify swaps.";
+        case GuiCategory::PowerPlanes:
+            return "Synthesize automatic or explicit power planes, power-stage pours, via sharing, and ground stitching.";
+        case GuiCategory::PlacementFloorplan:
+            return "Run closed-loop placement, decoupling attachment, floorplan checks, previews, and revision reuse.";
+        case GuiCategory::AuditsSignoff:
+            return "Run whole-board electrical, SI, hygiene, net-bounds, insulation, and reference-board audits.";
+        case GuiCategory::ThermalDc:
+            return "Simulate loaded DC power rails, via currents, Vmin sign-off, and IPC-2152 current-driven sizing.";
+        case GuiCategory::FabAssembly:
+            return "Check fabricator capability profiles, Gerber connectivity, cross-format boards, BOMs, and pick-and-place.";
+        case GuiCategory::LiveReports:
+            return "Launch the embedded local 2D canvas and WebGL2 3D ray-traced PCB viewer during or after routing.";
+        case GuiCategory::AdvancedPerf:
+            return "Control worker threads, memory limits, parallel A*, portfolios, convergence tuning, and profiling.";
+    }
+    return "";
+}
+
+const char* gui_option_type_label(GuiOptionType type) {
+    switch (type) {
+        case GuiOptionType::BoolFlag:       return "bool";
+        case GuiOptionType::TriStateFlag:   return "tristate";
+        case GuiOptionType::EnumChoice:     return "enum";
+        case GuiOptionType::Int:            return "int";
+        case GuiOptionType::Double:         return "double";
+        case GuiOptionType::FilePath:       return "file";
+        case GuiOptionType::DirPath:        return "dir";
+        case GuiOptionType::String:         return "string";
+        case GuiOptionType::RepeatableList: return "list";
+    }
+    return "string";
+}
+
+const std::vector<GuiPresetSpec>& gui_presets() {
+    static const std::vector<GuiPresetSpec> kPresets = {
+        {"default_route", "Default Route", "Standard wide-batch DSN to SES route", GuiCategory::QuickStart},
+        {"board_audit", "Board Audit & Sign-Off", "Whole-board impedance, SI, hygiene & HTML report", GuiCategory::AuditsSignoff},
+        {"placement_route", "Placement + Route", "Closed-loop placement with decoupling & report", GuiCategory::PlacementFloorplan},
+        {"diff_pairs_length", "Diff Pairs & Length Match", "Bus corridors & picosecond delay matching", GuiCategory::DiffPairsLength},
+        {"thermal_dc", "Thermal & DC Analysis", "Current inference & IPC-2152 thermal sizing", GuiCategory::ThermalDc},
+        {"live_3d_viewer", "Live 3D Viewer", "Interactive 2D/3D browser inspection session", GuiCategory::LiveReports},
+    };
+    return kPresets;
+}
+
+GuiOptionState::GuiOptionState() {
+    reset_all();
+}
+
+void GuiOptionState::reset_all() {
+    values_.clear();
+    for (const auto& spec : gui_option_catalog()) {
+        values_.emplace(spec.id, make_default_value(spec));
+    }
+    active_preset_ = "default_route";
+}
+
+void GuiOptionState::reset_option(std::string_view id) {
+    const auto* spec = gui_find_option(id);
+    if (!spec) return;
+    values_[spec->id] = make_default_value(*spec);
+}
+
+const GuiOptionValue& GuiOptionState::value(std::string_view id) const {
+    static const GuiOptionValue kEmpty{};
+    const auto it = values_.find(id);
+    return it == values_.end() ? kEmpty : it->second;
+}
+
+GuiOptionValue& GuiOptionState::mutable_value(std::string_view id) {
+    auto it = values_.find(id);
+    if (it != values_.end()) return it->second;
+    const auto* spec = gui_find_option(id);
+    auto [ins, ok] = values_.emplace(std::string(id), spec ? make_default_value(*spec) : GuiOptionValue{});
+    return ins->second;
+}
+
+void GuiOptionState::set_bool(std::string_view id, bool v) {
+    auto& dst = mutable_value(id);
+    dst.bool_val = v;
+    const auto* spec = gui_find_option(id);
+    dst.is_set = spec ? (v != spec->default_bool) : v;
+}
+
+void GuiOptionState::set_tri(std::string_view id, GuiTriState v) {
+    auto& dst = mutable_value(id);
+    dst.tri_val = v;
+    dst.is_set = (v != GuiTriState::Auto);
+}
+
+void GuiOptionState::set_int(std::string_view id, std::int64_t v) {
+    auto& dst = mutable_value(id);
+    dst.int_val = v;
+    const auto* spec = gui_find_option(id);
+    dst.is_set = spec ? (v != spec->default_int) : true;
+}
+
+void GuiOptionState::set_double(std::string_view id, double v) {
+    auto& dst = mutable_value(id);
+    dst.double_val = v;
+    const auto* spec = gui_find_option(id);
+    dst.is_set = spec ? (std::abs(v - spec->default_double) > 1e-12) : true;
+}
+
+void GuiOptionState::set_string(std::string_view id, std::string v) {
+    auto& dst = mutable_value(id);
+    dst.str_val = std::move(v);
+    const auto* spec = gui_find_option(id);
+    dst.is_set = spec ? (dst.str_val != spec->default_string) : !dst.str_val.empty();
+}
+
+void GuiOptionState::set_list(std::string_view id, std::vector<std::string> items) {
+    auto& dst = mutable_value(id);
+    dst.list_val = std::move(items);
+    dst.is_set = !dst.list_val.empty();
+}
+
+void GuiOptionState::add_list_item(std::string_view id, std::string item) {
+    std::string cleaned = trim_copy(item);
+    if (cleaned.empty()) return;
+    auto& dst = mutable_value(id);
+    dst.list_val.push_back(std::move(cleaned));
+    dst.is_set = true;
+}
+
+void GuiOptionState::remove_list_item(std::string_view id, std::size_t index) {
+    auto& dst = mutable_value(id);
+    if (index >= dst.list_val.size()) return;
+    dst.list_val.erase(dst.list_val.begin() + static_cast<std::ptrdiff_t>(index));
+    dst.is_set = !dst.list_val.empty();
+}
+
+bool GuiOptionState::is_modified(std::string_view id) const {
+    const auto* spec = gui_find_option(id);
+    if (!spec) return false;
+    return !value_equals_default(*spec, value(id));
+}
+
+std::size_t GuiOptionState::modified_count() const {
+    std::size_t n = 0;
+    for (const auto& spec : gui_option_catalog()) {
+        if (!value_equals_default(spec, value(spec.id))) ++n;
+    }
+    return n;
+}
+
+std::size_t GuiOptionState::modified_count_in_category(GuiCategory cat) const {
+    std::size_t n = 0;
+    for (const auto& spec : gui_option_catalog()) {
+        if (spec.category == cat && !value_equals_default(spec, value(spec.id))) ++n;
+    }
+    return n;
+}
+
+bool GuiOptionState::apply_preset(std::string_view preset_id) {
+    // Preserve user's selected board paths across preset switches so switching modes stays effortless.
+    const std::string kept_in = value("input").str_val;
+    const std::string kept_out = value("output").str_val;
+    const std::string kept_pcb_in = value("pcb_in").str_val;
+    const std::string kept_pcb_out = value("pcb_out").str_val;
+
+    if (preset_id == "default_route") {
+        reset_all();
+        if (!kept_in.empty()) set_string("input", kept_in);
+        if (!kept_out.empty()) set_string("output", kept_out);
+        set_bool("progress", true);
+        active_preset_ = "default_route";
+        return true;
+    }
+    if (preset_id == "board_audit") {
+        reset_all();
+        if (!kept_pcb_in.empty()) set_string("pcb_in", kept_pcb_in);
+        set_bool("audit_board", true);
+        set_string("audit_json", "audit.json");
+        set_string("report_html", "audit.html");
+        active_preset_ = "board_audit";
+        return true;
+    }
+    if (preset_id == "placement_route") {
+        reset_all();
+        if (!kept_pcb_in.empty()) set_string("pcb_in", kept_pcb_in);
+        if (!kept_pcb_out.empty()) set_string("pcb_out", kept_pcb_out);
+        set_string("place", "missing");
+        set_string("place_decoupling", "on");
+        set_int("place_rounds", 4);
+        set_string("place_report", "place_report.json");
+        active_preset_ = "placement_route";
+        return true;
+    }
+    if (preset_id == "diff_pairs_length") {
+        reset_all();
+        if (!kept_in.empty()) set_string("input", kept_in);
+        if (!kept_out.empty()) set_string("output", kept_out);
+        set_bool("bus_corridors", true);
+        set_bool("time_matching", true);
+        add_list_item("length_group", "auto");
+        set_string("length_report", "lengths.json");
+        active_preset_ = "diff_pairs_length";
+        return true;
+    }
+    if (preset_id == "thermal_dc") {
+        reset_all();
+        if (!kept_pcb_in.empty()) set_string("pcb_in", kept_pcb_in);
+        set_bool("infer_currents", true);
+        set_double("temp_rise_c", 10.0);
+        set_string("report", "currents.json");
+        active_preset_ = "thermal_dc";
+        return true;
+    }
+    if (preset_id == "live_3d_viewer") {
+        reset_all();
+        if (!kept_in.empty()) set_string("input", kept_in);
+        if (!kept_out.empty()) set_string("output", kept_out);
+        if (!kept_pcb_in.empty()) set_string("pcb_in", kept_pcb_in);
+        if (!kept_pcb_out.empty()) set_string("pcb_out", kept_pcb_out);
+        set_bool("live", true);
+        set_bool("live_hold", true);
+        set_bool("progress", true);
+        active_preset_ = "live_3d_viewer";
+        return true;
+    }
+    return false;
+}
+
+std::vector<GuiFilterMatch> gui_filter_options(const GuiOptionState& state,
+                                               std::string_view query,
+                                               bool filter_by_category,
+                                               GuiCategory category,
+                                               bool show_advanced,
+                                               bool modified_only) {
+    const std::string q_clean = ascii_lower(trim_copy(query));
+    std::vector<std::string> terms;
+    {
+        std::istringstream iss(q_clean);
+        std::string tok;
+        while (iss >> tok) terms.push_back(std::move(tok));
+    }
+    const bool has_query = !terms.empty();
+    const auto& catalog = gui_option_catalog();
+    std::vector<GuiFilterMatch> matches;
+    matches.reserve(catalog.size());
+
+    for (std::size_t idx = 0; idx < catalog.size(); ++idx) {
+        const auto& spec = catalog[idx];
+        const bool mod = state.is_modified(spec.id);
+        if (modified_only && !mod) continue;
+        if (!has_query) {
+            if (filter_by_category && spec.category != category) continue;
+            if (!show_advanced && spec.advanced && !mod) continue;
+            matches.push_back({idx, 1});
+        } else {
+            const int sc = score_option_against_query(spec, terms);
+            if (sc > 0) matches.push_back({idx, sc});
+        }
+    }
+
+    if (has_query) {
+        std::stable_sort(matches.begin(), matches.end(), [](const GuiFilterMatch& a, const GuiFilterMatch& b) {
+            if (a.score != b.score) return a.score > b.score;
+            return a.option_index < b.option_index;
+        });
+    }
+    return matches;
+}
+
+std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) {
+    std::vector<GuiValidationIssue> issues;
+    auto add_err = [&](std::string id, std::string msg) {
+        issues.push_back({GuiIssueSeverity::Error, std::move(id), std::move(msg)});
+    };
+    auto add_warn = [&](std::string id, std::string msg) {
+        issues.push_back({GuiIssueSeverity::Warning, std::move(id), std::move(msg)});
+    };
+
+    const auto& catalog = gui_option_catalog();
+    for (const auto& spec : catalog) {
+        const auto& val = state.value(spec.id);
+        if (spec.type == GuiOptionType::Int && val.is_set) {
+            const double dv = static_cast<double>(val.int_val);
+            if (spec.has_min && dv < spec.min_val) {
+                add_err(spec.id, spec.flag + " must be >= " + format_double_clean(spec.min_val));
+            }
+            if (spec.has_max && dv > spec.max_val) {
+                add_err(spec.id, spec.flag + " must be <= " + format_double_clean(spec.max_val));
+            }
+        } else if (spec.type == GuiOptionType::Double && val.is_set) {
+            if (!std::isfinite(val.double_val)) {
+                add_err(spec.id, spec.flag + " must be a finite number");
+            } else {
+                if (spec.has_min && (spec.min_exclusive ? val.double_val <= spec.min_val : val.double_val < spec.min_val)) {
+                    add_err(spec.id, spec.flag + (spec.min_exclusive ? " must be > " : " must be >= ") +
+                                         format_double_clean(spec.min_val));
+                }
+                if (spec.has_max && val.double_val > spec.max_val) {
+                    add_err(spec.id, spec.flag + " must be <= " + format_double_clean(spec.max_val));
+                }
+            }
+        } else if (spec.type == GuiOptionType::EnumChoice && !val.str_val.empty()) {
+            if (std::find(spec.choices.begin(), spec.choices.end(), val.str_val) == spec.choices.end()) {
+                add_err(spec.id, spec.flag + " has unsupported choice '" + val.str_val + "'");
+            }
+        }
+    }
+
+    // Special numeric constraints from src/cli.cpp
+    const auto& stitch = state.value("stitch_spacing_mm");
+    if (stitch.is_set && stitch.double_val > 0.0 && stitch.double_val < 0.5) {
+        add_err("stitch_spacing_mm", "--stitch-spacing-mm must be 0 (off) or in [0.5, 1000]");
+    }
+
+    // Format checks on structured list / string entries
+    for (const auto& entry : state.value("plane").list_val) {
+        if (entry.find(':') == std::string::npos) {
+            add_err("plane", "--plane entry '" + entry + "' must use NET:LAYER format");
+        }
+    }
+    for (const auto& entry : state.value("net_current").list_val) {
+        if (entry.find(':') == std::string::npos) {
+            add_err("net_current", "--net-current entry '" + entry + "' must use NET:CURRENT[A] format");
+        }
+    }
+    for (const char* eq_id : {"class_width_um", "class_clearance_um", "net_width_um", "net_clearance_um", "widen_kept"}) {
+        const auto* spec = gui_find_option(eq_id);
+        for (const auto& entry : state.value(eq_id).list_val) {
+            const auto eq = entry.rfind('=');
+            double num = 0.0;
+            if (eq == std::string::npos || eq == 0 || !parse_double_strict(entry.substr(eq + 1), num) || num <= 0.0) {
+                add_err(eq_id, spec->flag + " entry '" + entry + "' must use NAME=POSITIVE_UM format");
+            }
+        }
+    }
+    for (const auto& entry : state.value("layer_cost").list_val) {
+        const auto col = entry.rfind(':');
+        double mult = 0.0;
+        if (col == std::string::npos || col == 0 || !parse_double_strict(entry.substr(col + 1), mult) || !(mult > 0.0)) {
+            add_err("layer_cost", "--layer-cost entry '" + entry + "' must use LAYER:POSITIVE_MULT");
+        }
+    }
+    for (const auto& entry : state.value("finding_page").list_val) {
+        const auto eq = entry.find('=');
+        if (eq == std::string::npos || eq == 0 || lower_ext(entry.substr(eq + 1)) != ".svg") {
+            add_err("finding_page", "--finding-page entry '" + entry + "' must use N=FILE.svg");
+        }
+    }
+    if (!state.value("reroute_box").str_val.empty()) {
+        const auto& bx = state.value("reroute_box").str_val;
+        if (bx.rfind('@') == std::string::npos || std::count(bx.begin(), bx.end(), ',') != 3) {
+            add_err("reroute_box", "--reroute-box must use NET@X0,Y0,X1,Y1 in micrometres");
+        }
+    }
+
+    // Mutually exclusive flags & dependencies matching src/cli.cpp
+    const bool strict_sizes = state.value("strict_sizes").bool_val;
+    const bool fab_tier_set = !state.value("fab_tier").str_val.empty();
+    if (strict_sizes && fab_tier_set) {
+        add_err("fab_tier", "--strict-sizes cannot be combined with --fab-tier");
+    }
+    if (state.value("bus_lane_orders").bool_val && state.value("portfolio").int_val > 1) {
+        add_err("bus_lane_orders", "Do not combine --bus-lane-orders with --portfolio > 1");
+    }
+    const bool has_record_wave = !state.value("record_wave").str_val.empty();
+    const bool has_replay_wave = !state.value("replay_wave").str_val.empty();
+    if (has_record_wave && has_replay_wave) {
+        add_err("replay_wave", "Use --record-wave or --replay-wave, not both");
+    }
+    if (state.is_modified("wave_index") && !has_record_wave) {
+        add_err("wave_index", "--wave-index requires --record-wave");
+    }
+    if (!state.value("plan_report").str_val.empty() &&
+        !state.value("autoroute").bool_val && state.value("plan").str_val.empty()) {
+        add_err("plan_report", "--plan-report requires --autoroute or --plan");
+    }
+    if (state.is_modified("reuse_variant") && state.value("reuse_layout").str_val.empty()) {
+        add_err("reuse_variant", "--reuse-variant requires --reuse-layout");
+    }
+    if (!state.value("position_profile").str_val.empty() && state.value("position_csv").str_val.empty()) {
+        add_err("position_profile", "--position-profile requires --position-csv");
+    }
+    if ((!state.value("bom_variant").str_val.empty() || !state.value("bom_revision").str_val.empty()) &&
+        state.value("assembly_bom").str_val.empty()) {
+        add_err("assembly_bom", "--bom-variant and --bom-revision require --assembly-bom");
+    }
+
+    const std::string& input = state.value("input").str_val;
+    const std::string& output = state.value("output").str_val;
+    const std::string& pcb_in = state.value("pcb_in").str_val;
+    const std::string& pcb_out = state.value("pcb_out").str_val;
+    const std::string& report = state.value("report").str_val;
+
+    if (!pcb_out.empty() && pcb_in.empty()) {
+        add_err("pcb_out", "--pcb-out requires --pcb-in");
+    }
+    if ((state.value("add_teardrops").bool_val || state.value("repair_hygiene").bool_val) &&
+        (pcb_in.empty() || pcb_out.empty())) {
+        add_err("pcb_out", "--add-teardrops and --repair-hygiene require both --pcb-in and --pcb-out");
+    }
+    if (!state.value("guide_layer").list_val.empty() && pcb_in.empty()) {
+        add_err("guide_layer", "--guide-layer requires --pcb-in");
+    }
+    if (state.value("normalize_existing").bool_val && pcb_in.empty()) {
+        add_err("normalize_existing", "--normalize-existing requires --pcb-in");
+    }
+    if (state.value("place_only").bool_val && !state.value("bypass_loops").str_val.empty()) {
+        add_err("bypass_loops", "Do not combine --bypass-loops with --place-only");
+    }
+
+    const bool doctor_mode = !state.value("doctor").str_val.empty();
+    const bool version_mode = state.value("version").bool_val;
+    const bool help_mode = state.value("help").bool_val;
+    const bool facts_mode = !state.value("board_facts").str_val.empty();
+    const bool live_board_mode = !state.value("live_board").str_val.empty();
+    const bool gerber_mode = !state.value("inspect_gerber").str_val.empty();
+    const bool match_mode = !state.value("match_lengths").str_val.empty();
+    const bool save_plan_only = !state.value("save_plan").str_val.empty() && input.empty() && pcb_in.empty();
+
+    if (doctor_mode && state.modified_count() > 1) {
+        add_err("doctor", "Use --doctor alone without other options");
+    }
+    if (facts_mode && state.modified_count() > 1) {
+        add_err("board_facts", "Use --board-facts alone without other options");
+    }
+    if (live_board_mode && lower_ext(state.value("live_board").str_val) != ".kicad_pcb") {
+        add_err("live_board", "--live-board requires a .kicad_pcb file");
+    }
+
+    const bool audit_implied = state.value("audit_board").bool_val ||
+                               !state.value("audit_json").str_val.empty() ||
+                               !state.value("report_html").str_val.empty() ||
+                               !state.value("commutation_loops").str_val.empty() ||
+                               !state.value("net_bounds").str_val.empty() ||
+                               !state.value("insulation_domains").str_val.empty() ||
+                               !state.value("finding_page").list_val.empty() ||
+                               state.value("assembly_list").bool_val ||
+                               !state.value("assembly_bom").str_val.empty() ||
+                               !state.value("position_csv").str_val.empty() ||
+                               !state.value("tool_access").str_val.empty();
+    const bool dc_mode = !state.value("dc_cases").str_val.empty();
+    const bool place_active = state.value("place").str_val != "off" ||
+                              !state.value("floorplan").str_val.empty() ||
+                              !state.value("floorplan_svg").str_val.empty() ||
+                              !state.value("check_floorplan").str_val.empty() ||
+                              !state.value("reuse_layout").str_val.empty();
+    const bool native_input_op = state.value("preflight").bool_val ||
+                                 state.value("infer_currents").bool_val ||
+                                 !state.value("part_data").str_val.empty() ||
+                                 !state.value("inspect_diff_pair").str_val.empty() ||
+                                 !state.value("tune_diff_pair").str_val.empty() ||
+                                 !state.value("inspect_channel").str_val.empty() ||
+                                 !state.value("pin_swap").list_val.empty() ||
+                                 !state.value("swap_contract").str_val.empty() ||
+                                 !state.value("cross_format_report").str_val.empty() ||
+                                 !state.value("query_point").str_val.empty() ||
+                                 !state.value("query_via_sites").str_val.empty() ||
+                                 !state.value("without_parts").list_val.empty() ||
+                                 state.value("without_dnp").bool_val;
+
+    if (!doctor_mode && !version_mode && !help_mode && !facts_mode && !live_board_mode &&
+        !gerber_mode && !match_mode && !save_plan_only) {
+        if ((audit_implied || dc_mode || place_active) && pcb_in.empty() && input.empty()) {
+            add_err("pcb_in", "Select a native --pcb-in (.kicad_pcb) board for this workflow");
+        } else if (native_input_op && input.empty()) {
+            add_err("input", "Select --input board file for this native operation");
+        } else if (!audit_implied && !dc_mode && !place_active && !native_input_op) {
+            if (input.empty()) {
+                add_warn("input", "Select a Specctra .dsn file in --input before running a route");
+            }
+            if (output.empty()) {
+                add_warn("output", "Select a destination .ses file in --output before running a route");
+            } else if (!input.empty() && lower_ext(input) == ".dsn" && lower_ext(output) != ".ses") {
+                add_err("output", "DSN routing requires --output to end with .ses");
+            }
+        }
+    }
+
+    if (!input.empty() && !output.empty() && input == output) {
+        add_err("output", "--output must differ from --input");
+    }
+    if (!input.empty() && !report.empty() && input == report) {
+        add_err("report", "--report must differ from --input");
+    }
+    if (!pcb_in.empty() && !pcb_out.empty() && pcb_in == pcb_out) {
+        add_err("pcb_out", "--pcb-out must differ from --pcb-in");
+    }
+
+    return issues;
+}
+
+bool gui_has_validation_errors(const std::vector<GuiValidationIssue>& issues) {
+    for (const auto& iss : issues) {
+        if (iss.severity == GuiIssueSeverity::Error) return true;
+    }
+    return false;
+}
+
+std::vector<std::string> gui_build_cli_args(const GuiOptionState& state) {
+    std::vector<std::string> args;
+    for (const auto& spec : gui_option_catalog()) {
+        const auto& val = state.value(spec.id);
+        if (spec.id == "doctor") {
+            if (val.str_val == "text") args.push_back("--doctor");
+            else if (val.str_val == "json") args.push_back("--doctor=json");
+            continue;
+        }
+        if (spec.id == "board_facts") {
+            if (!val.str_val.empty()) {
+                args.push_back("--board-facts");
+                args.push_back(val.str_val);
+            }
+            continue;
+        }
+        if (value_equals_default(spec, val)) continue;
+
+        switch (spec.type) {
+            case GuiOptionType::BoolFlag:
+                if (val.bool_val) {
+                    args.push_back(spec.flag);
+                } else if (!spec.negate_flag.empty()) {
+                    args.push_back(spec.negate_flag);
+                }
+                break;
+            case GuiOptionType::TriStateFlag:
+                if (val.tri_val == GuiTriState::On) args.push_back(spec.flag);
+                else if (val.tri_val == GuiTriState::Off && !spec.negate_flag.empty()) args.push_back(spec.negate_flag);
+                break;
+            case GuiOptionType::EnumChoice:
+            case GuiOptionType::FilePath:
+            case GuiOptionType::DirPath:
+            case GuiOptionType::String:
+                if (!val.str_val.empty()) {
+                    args.push_back(spec.flag);
+                    args.push_back(val.str_val);
+                }
+                break;
+            case GuiOptionType::Int:
+                if (spec.id == "threads" && val.int_val <= 0) break;
+                args.push_back(spec.flag);
+                args.push_back(std::to_string(val.int_val));
+                break;
+            case GuiOptionType::Double:
+                args.push_back(spec.flag);
+                args.push_back(format_double_clean(val.double_val));
+                break;
+            case GuiOptionType::RepeatableList:
+                for (const auto& item : val.list_val) {
+                    if (!item.empty()) {
+                        args.push_back(spec.flag);
+                        args.push_back(item);
+                    }
+                }
+                break;
+        }
+    }
+    return args;
+}
+
+std::string gui_quote_arg(std::string_view arg, GuiShellStyle shell) {
+    auto is_plain = [](std::string_view s) {
+        if (s.empty()) return false;
+        for (unsigned char c : s) {
+            const bool ok = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                            (c >= '0' && c <= '9') || c == '-' || c == '_' ||
+                            c == '.' || c == '/' || c == '\\' || c == ':' ||
+                            c == '=' || c == ',' || c == '@' || c == '+';
+            if (!ok) return false;
+        }
+        return true;
+    };
+    if (is_plain(arg)) return std::string(arg);
+
+    std::string out;
+    if (shell == GuiShellStyle::Posix) {
+        out.push_back('\'');
+        for (char c : arg) {
+            if (c == '\'') out += "'\\''";
+            else out.push_back(c);
+        }
+        out.push_back('\'');
+        return out;
+    }
+    if (shell == GuiShellStyle::PowerShell) {
+        out.push_back('\'');
+        for (char c : arg) {
+            if (c == '\'') out += "''";
+            else out.push_back(c);
+        }
+        out.push_back('\'');
+        return out;
+    }
+    // Windows cmd quoting
+    out.push_back('"');
+    for (char c : arg) {
+        if (c == '"') out += "\\\"";
+        else out.push_back(c);
+    }
+    out.push_back('"');
+    return out;
+}
+
+std::string gui_format_cli_command(std::string_view binary,
+                                   const std::vector<std::string>& args,
+                                   GuiShellStyle shell) {
+    std::string cmd = gui_quote_arg(binary.empty() ? "hyperroute" : binary, shell);
+    for (const auto& a : args) {
+        cmd.push_back(' ');
+        cmd += gui_quote_arg(a, shell);
+    }
+    return cmd;
+}
+
+bool gui_split_command_line(std::string_view cmdline, std::vector<std::string>& out_tokens, std::string& error) {
+    out_tokens.clear();
+    error.clear();
+    std::size_t i = 0;
+    const std::size_t n = cmdline.size();
+    while (i < n) {
+        while (i < n && std::isspace(static_cast<unsigned char>(cmdline[i]))) ++i;
+        if (i >= n) break;
+        std::string tok;
+        bool in_single = false;
+        bool in_double = false;
+        while (i < n) {
+            const char c = cmdline[i];
+            if (in_single) {
+                if (c == '\'') {
+                    if (i + 1 < n && cmdline[i + 1] == '\'') {
+                        tok.push_back('\'');
+                        i += 2;
+                    } else {
+                        in_single = false;
+                        ++i;
+                    }
+                } else {
+                    tok.push_back(c);
+                    ++i;
+                }
+            } else if (in_double) {
+                if (c == '\\' && i + 1 < n && (cmdline[i + 1] == '"' || cmdline[i + 1] == '\\')) {
+                    tok.push_back(cmdline[i + 1]);
+                    i += 2;
+                } else if (c == '"') {
+                    in_double = false;
+                    ++i;
+                } else {
+                    tok.push_back(c);
+                    ++i;
+                }
+            } else {
+                if (std::isspace(static_cast<unsigned char>(c))) break;
+                if (c == '\'') {
+                    in_single = true;
+                    ++i;
+                } else if (c == '"') {
+                    in_double = true;
+                    ++i;
+                } else {
+                    tok.push_back(c);
+                    ++i;
+                }
+            }
+        }
+        if (in_single || in_double) {
+            error = "unclosed quote in command line";
+            return false;
+        }
+        out_tokens.push_back(std::move(tok));
+    }
+    return true;
+}
+
+bool gui_parse_cli_args(const std::vector<std::string>& args,
+                        GuiOptionState& out_state,
+                        std::vector<std::string>& errors) {
+    errors.clear();
+    GuiOptionState parsed;
+    std::size_t start = 0;
+    if (!args.empty() && !args[0].empty() && args[0][0] != '-') {
+        // Allow leading executable name ("hyperroute", "hyperroute.exe", path/to/hyperroute)
+        const std::string lower0 = ascii_lower(fs::path(args[0]).filename().string());
+        if (lower0 == "hyperroute" || lower0 == "hyperroute.exe") {
+            start = 1;
+        }
+    }
+
+    for (std::size_t i = start; i < args.size(); ++i) {
+        const std::string& a = args[i];
+        if (a == "--doctor") {
+            parsed.set_string("doctor", "text");
+            continue;
+        }
+        if (a == "--doctor=json") {
+            parsed.set_string("doctor", "json");
+            continue;
+        }
+        if (a.rfind("--live=", 0) == 0) {
+            std::int64_t port = 0;
+            if (!parse_int64_strict(a.substr(7), port) || port < 0 || port > 65535) {
+                errors.push_back("invalid port in " + a);
+            } else {
+                parsed.set_bool("live", true);
+                parsed.set_int("live_port", port);
+            }
+            continue;
+        }
+        if (a == "--board-facts") {
+            if (i + 1 < args.size() && args[i + 1] == "--") ++i;
+            if (i + 1 >= args.size()) {
+                errors.push_back("--board-facts requires a file path");
+            } else {
+                parsed.set_string("board_facts", args[++i]);
+            }
+            continue;
+        }
+
+        const GuiOptionSpec* spec = gui_find_option_by_flag(a);
+        if (!spec) {
+            errors.push_back("unknown option '" + a + "'");
+            continue;
+        }
+        const bool is_neg = (!spec->negate_flag.empty() && a == spec->negate_flag);
+        switch (spec->type) {
+            case GuiOptionType::BoolFlag:
+                parsed.set_bool(spec->id, !is_neg);
+                break;
+            case GuiOptionType::TriStateFlag:
+                parsed.set_tri(spec->id, is_neg ? GuiTriState::Off : GuiTriState::On);
+                break;
+            case GuiOptionType::EnumChoice:
+            case GuiOptionType::FilePath:
+            case GuiOptionType::DirPath:
+            case GuiOptionType::String:
+                if (i + 1 >= args.size()) {
+                    errors.push_back(a + " requires a value");
+                } else {
+                    parsed.set_string(spec->id, args[++i]);
+                }
+                break;
+            case GuiOptionType::Int:
+                if (i + 1 >= args.size()) {
+                    errors.push_back(a + " requires an integer");
+                } else {
+                    std::int64_t iv = 0;
+                    if (!parse_int64_strict(args[++i], iv)) {
+                        errors.push_back(a + " requires an integer value");
+                    } else {
+                        parsed.set_int(spec->id, iv);
+                    }
+                }
+                break;
+            case GuiOptionType::Double:
+                if (i + 1 >= args.size()) {
+                    errors.push_back(a + " requires a number");
+                } else {
+                    double dv = 0.0;
+                    if (!parse_double_strict(args[++i], dv)) {
+                        errors.push_back(a + " requires a finite numeric value");
+                    } else {
+                        parsed.set_double(spec->id, dv);
+                    }
+                }
+                break;
+            case GuiOptionType::RepeatableList:
+                if (i + 1 >= args.size()) {
+                    errors.push_back(a + " requires a value");
+                } else {
+                    parsed.add_list_item(spec->id, args[++i]);
+                }
+                break;
+        }
+    }
+
+    if (errors.empty()) {
+        out_state = std::move(parsed);
+        return true;
+    }
+    return false;
+}
+
+std::string gui_serialize_preset_json(const GuiOptionState& state) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    o << "{\n"
+      << "  \"schema_version\": " << kPresetSchemaVersion << ",\n"
+      << "  \"preset\": " << json_escape(state.active_preset()) << ",\n"
+      << "  \"options\": {";
+
+    bool first = true;
+    for (const auto& spec : gui_option_catalog()) {
+        const auto& val = state.value(spec.id);
+        if (value_equals_default(spec, val)) continue;
+        o << (first ? "\n" : ",\n");
+        first = false;
+        o << "    " << json_escape(spec.id) << ": ";
+        switch (spec.type) {
+            case GuiOptionType::BoolFlag:
+                o << (val.bool_val ? "true" : "false");
+                break;
+            case GuiOptionType::TriStateFlag:
+                o << json_escape(val.tri_val == GuiTriState::On ? "on" :
+                                 val.tri_val == GuiTriState::Off ? "off" : "auto");
+                break;
+            case GuiOptionType::EnumChoice:
+            case GuiOptionType::FilePath:
+            case GuiOptionType::DirPath:
+            case GuiOptionType::String:
+                o << json_escape(val.str_val);
+                break;
+            case GuiOptionType::Int:
+                o << val.int_val;
+                break;
+            case GuiOptionType::Double:
+                o << format_double_clean(val.double_val);
+                break;
+            case GuiOptionType::RepeatableList:
+                o << "[";
+                for (std::size_t idx = 0; idx < val.list_val.size(); ++idx) {
+                    if (idx > 0) o << ", ";
+                    o << json_escape(val.list_val[idx]);
+                }
+                o << "]";
+                break;
+        }
+    }
+    if (!first) o << "\n  ";
+    o << "}\n}\n";
+    return o.str();
+}
+
+bool gui_parse_preset_json(std::string_view json_text, GuiOptionState& out_state, std::string& error) {
+    detail::JsonValue root;
+    detail::StrictJsonParser parser(json_text);
+    if (!parser.parse(root, error)) return false;
+    if (root.kind != detail::JsonValue::Kind::Object) {
+        error = "preset root must be a JSON object";
+        return false;
+    }
+
+    GuiOptionState parsed;
+    bool has_version = false;
+    for (const auto& [k, v] : root.obj_val) {
+        if (k == "schema_version") {
+            if (v.kind != detail::JsonValue::Kind::Number ||
+                v.num_val != static_cast<double>(kPresetSchemaVersion)) {
+                error = "unsupported preset schema_version";
+                return false;
+            }
+            has_version = true;
+        } else if (k == "preset") {
+            if (v.kind != detail::JsonValue::Kind::String) {
+                error = "preset field must be a string";
+                return false;
+            }
+        } else if (k == "options") {
+            if (v.kind != detail::JsonValue::Kind::Object) {
+                error = "options field must be a JSON object";
+                return false;
+            }
+            for (const auto& [oid, oval] : v.obj_val) {
+                const GuiOptionSpec* spec = gui_find_option(oid);
+                if (!spec) {
+                    error = "unknown option id '" + oid + "'";
+                    return false;
+                }
+                switch (spec->type) {
+                    case GuiOptionType::BoolFlag:
+                        if (oval.kind != detail::JsonValue::Kind::Bool) {
+                            error = "option '" + oid + "' must be a boolean";
+                            return false;
+                        }
+                        parsed.set_bool(oid, oval.bool_val);
+                        break;
+                    case GuiOptionType::TriStateFlag:
+                        if (oval.kind != detail::JsonValue::Kind::String) {
+                            error = "option '" + oid + "' must be auto, on, or off";
+                            return false;
+                        }
+                        if (oval.str_val == "auto") parsed.set_tri(oid, GuiTriState::Auto);
+                        else if (oval.str_val == "on") parsed.set_tri(oid, GuiTriState::On);
+                        else if (oval.str_val == "off") parsed.set_tri(oid, GuiTriState::Off);
+                        else {
+                            error = "option '" + oid + "' must be auto, on, or off";
+                            return false;
+                        }
+                        break;
+                    case GuiOptionType::EnumChoice:
+                    case GuiOptionType::FilePath:
+                    case GuiOptionType::DirPath:
+                    case GuiOptionType::String:
+                        if (oval.kind != detail::JsonValue::Kind::String) {
+                            error = "option '" + oid + "' must be a string";
+                            return false;
+                        }
+                        parsed.set_string(oid, oval.str_val);
+                        break;
+                    case GuiOptionType::Int:
+                        if (oval.kind != detail::JsonValue::Kind::Number || std::floor(oval.num_val) != oval.num_val) {
+                            error = "option '" + oid + "' must be an integer";
+                            return false;
+                        }
+                        parsed.set_int(oid, static_cast<std::int64_t>(oval.num_val));
+                        break;
+                    case GuiOptionType::Double:
+                        if (oval.kind != detail::JsonValue::Kind::Number) {
+                            error = "option '" + oid + "' must be a number";
+                            return false;
+                        }
+                        parsed.set_double(oid, oval.num_val);
+                        break;
+                    case GuiOptionType::RepeatableList:
+                        if (oval.kind != detail::JsonValue::Kind::Array) {
+                            error = "option '" + oid + "' must be an array of strings";
+                            return false;
+                        }
+                        {
+                            std::vector<std::string> items;
+                            for (const auto& elem : oval.arr_val) {
+                                if (elem.kind != detail::JsonValue::Kind::String) {
+                                    error = "option '" + oid + "' elements must be strings";
+                                    return false;
+                                }
+                                items.push_back(elem.str_val);
+                            }
+                            parsed.set_list(oid, std::move(items));
+                        }
+                        break;
+                }
+            }
+        } else {
+            error = "unknown preset key '" + k + "'";
+            return false;
+        }
+    }
+    if (!has_version) {
+        error = "missing schema_version in preset JSON";
+        return false;
+    }
+    out_state = std::move(parsed);
+    return true;
+}
+
+}  // namespace kr

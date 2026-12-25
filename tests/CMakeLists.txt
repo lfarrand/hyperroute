@@ -161,6 +161,7 @@ add_executable(kr_tests
   test_arc_chord_error.cpp
   test_outline_shapes.cpp
   test_time_limit.cpp
+  test_gui_model.cpp
 )
 add_executable(kr_scene_cli scene_cli_fixture.cpp)
 add_executable(kr_scene_decoy scene_cli_fixture.cpp)
@@ -431,4 +432,6 @@ if(Python3_Interpreter_FOUND)
   # Plan item 309: three declaration orders for KiCad, Altium, and Allegro native inputs.
   add_test(NAME python_native_declaration_order COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_native_declaration_order.py)
   set_tests_properties(python_native_declaration_order PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  # Anti-drift check: 100% of CLI options in src/cli.cpp appear in src/gui_options.cpp.
+  add_test(NAME python_gui_options COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gui_options.py)
 endif()

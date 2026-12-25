@@ -110,6 +110,34 @@ ctest --test-dir build --parallel 8   # optional: the test suite
 
 The binary is `build/hyperroute` (`build/Release/hyperroute.exe` with Visual Studio).
 
+## Desktop GUI (`hyperroute-gui`)
+
+HyperRoute includes an optional native C++20 desktop GUI that exposes all 205 CLI options with live validation, real-time command preview, and streaming execution output.
+
+### Build the desktop GUI
+
+Configure CMake with `-DKR_BUILD_GUI=ON`. The GUI target uses vendored Dear ImGui sources under `third_party/imgui` (MIT license) and builds offline.
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_GUI=ON
+cmake --build build --config Release --target hyperroute hyperroute-gui --parallel
+```
+
+- **Windows:** links built-in Win32, DirectX 11, DWM, and Shell COM libraries from the Windows SDK.
+- **Linux and macOS:** uses local `glfw3` and OpenGL packages (`libglfw3-dev` on Debian/Ubuntu, `glfw` on Homebrew).
+
+### Use the desktop GUI
+
+1. **Choose a theme.** Switch between **Dark**, **Light**, and **Auto** (OS system theme) in the lower-left Appearance control. The GUI saves your theme preference and recent paths in your local OS user configuration directory (never inside the repository).
+2. **Select a preset or section.** Pick one of the six **Quick Presets** (Default Route, Board Audit & Sign-Off, Placement + Route, Diff Pairs & Length Match, Thermal & DC Analysis, or Live 3D Viewer) or browse the ten workspace sections in the left rail. Modified counts appear as badges beside each section.
+3. **Search and filter all 205 options.** Press `Ctrl+K` or type in the top search bar to fuzzy-search across option labels, CLI flags, descriptions, groups, and units. Use **Basic / Advanced** to focus on common settings or expand every expert flag, and click **Modified** to review every changed option.
+4. **Import, save, and load settings.** Click **Import CLI** to paste an existing `hyperroute` command line directly into the GUI controls. Click **Save** or **Load** to store versioned JSON GUI presets.
+5. **Validate and run.** Review the inline validation banner for missing paths, out-of-range numbers, or conflicting flags. Copy the live command preview for PowerShell, POSIX, or cmd, or click **Run HyperRoute** to run the `hyperroute` executable asynchronously with live log streaming, **Stop HyperRoute** cancellation, **Open HTML** report launching, and **Live 3D** viewer integration.
+
+### Automated screenshots and options
+
+`hyperroute-gui` accepts `--theme dark|light|system`, `--router PATH`, `--width N`, `--height N`, `--exit-after-frames N`, and deterministic PNG capture flags (`--screenshot-dark`, `--screenshot-light`, `--screenshot-search`, `--screenshot-run`, and `--demo-board PATH`).
+
 ## Check the installation
 
 Use `hyperroute --doctor` alone. Each line gives a status, a capability and a reason.
