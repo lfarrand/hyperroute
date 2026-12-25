@@ -236,6 +236,7 @@ struct FloorplanBlock {
     double cohesion_weight = 1.0;
     double region_weight = 1.0;
     PlacerSidePreference preferred_side = PlacerSidePreference::Any;
+    std::string source;  // Optional provenance: "user", "kicad_group", "sheet", or "inferred". Ignored by the placer.
 };
 
 struct FloorplanKeepAway {
@@ -244,6 +245,7 @@ struct FloorplanKeepAway {
     double min_distance_um = 0.0;
     double weight = 2.0;
     bool hard = false;
+    std::string source;  // Optional provenance: "user", "kicad_group", "sheet", or "inferred". Ignored by the placer.
 };
 
 struct FloorplanAdjacency {
@@ -251,12 +253,14 @@ struct FloorplanAdjacency {
     std::string block_b;
     double weight = 1.0;
     double max_distance_um = 0.0;
+    std::string source;  // Optional provenance: "user", "kicad_group", "sheet", or "inferred". Ignored by the placer.
 };
 
 struct FloorplanConnector {
     std::string ref;
     std::string edge;  // right, top, left, bottom, or none to disable automatic placement
     std::optional<int> angle_deg;
+    std::string source;  // Optional provenance: "user", "kicad_group", "sheet", or "inferred". Ignored by the placer.
 };
 
 struct FloorplanPartRule {
@@ -268,6 +272,7 @@ struct FloorplanPartRule {
     std::string attach_to_pin;
     double max_distance_mm = 0.0;  // > 0 enforces distance to anchor part/pin
     int source_page = 0;           // Optional datasheet page citation
+    std::string source;            // Optional provenance: "user", "kicad_group", "sheet", or "inferred". Ignored by the placer.
 };
 
 // The supply pin of one decoupling capacitor (item 328). assign_decoupling_capacitors() makes
@@ -378,9 +383,15 @@ struct FloorplanFeasibilityResult {
     std::vector<std::vector<std::string>> resolved_block_members;
 };
 
+// True if `source` is one of "user", "kicad_group", "sheet", or "inferred" (plan item 347).
+bool is_valid_floorplan_source(std::string_view source);
+
 // Strict RFC 8259 JSON parser (unknown-key, duplicate-key, type, and range rejection).
 bool parse_floorplan_json(std::string_view json_text, FloorplanSpec& out,
                           std::string* error = nullptr);
+
+// Deterministic, locale-independent RFC 8259 JSON serializer for schema_version = 1 floorplans (plan item 347).
+std::string format_floorplan_json(const FloorplanSpec& spec);
 
 // Structural and range validation of a FloorplanSpec independent of a board.
 bool validate_floorplan(const FloorplanSpec& spec, std::string* error = nullptr);

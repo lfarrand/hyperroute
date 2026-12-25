@@ -325,6 +325,7 @@ For a movable connector, the placer selects the nearest edge from the block
 region and turns an asymmetric mating face out. Use the optional `connectors`
 array in the floorplan to set the edge and angle or disable the rule.
 Check `rounds[].connectors` in the report. See `docs/USER_GUIDE.md` for an example.
+Use `--floorplan-out fp.json` to write the inferred blocks and rules as an editable JSON floorplan.
 Use `--check-floorplan rules.json` to measure each floorplan rule on a placed board.
 
 Reuse takes an unrouted target and a reference. `keep` preserves legal reference
@@ -633,7 +634,8 @@ compare saved zone fills, arcs, zone outlines, pad nets and other board data.
 | `--reuse-variant MODE` | `keep` | With `--reuse-layout`, keep legal reference poses (`keep`), move parts toward the reference before legalization (`pull`), or use only the target for placement (`ignore`). |
 | `--floorplan-svg FILE` | | Draw the input board, functional regions, pin groups and bus net counts in an SVG file. Requires `--pcb-in`. Without `--place`, stop before placement. Use `--report FILE` for the region JSON in this mode. |
 | `--no-floorplan-signals` | | Hide the pin groups and buses in `--floorplan-svg`. The report and placement stay the same. |
-| `--floorplan FILE` | | Use a `schema_version = 1` JSON floorplan with `--reuse-layout` or `--place`. Without a mode or `--floorplan-svg`, this option selects `--place missing`. It requires `--pcb-in` and conflicts with `--place off`. |
+| `--floorplan-out FILE` | | Write the inferred blocks, keep-away, adjacency and part rules as an editable `schema_version = 1` JSON floorplan (plan item 347). Each block and rule carries a `source` (`user`, `kicad_group`, `sheet` or `inferred`), and no position or box comes from a movable part. Requires `--pcb-in` and `--place-weights inferred`. Without `--place`, stop before placement. Refuses to write if an active rule cannot be held without loss. |
+| `--floorplan FILE` | | Use a `schema_version = 1` JSON floorplan with `--reuse-layout` or `--place`. Without a mode, `--floorplan-svg` or `--floorplan-out`, this option selects `--place missing`. It requires `--pcb-in` and conflicts with `--place off`. |
 | `--check-floorplan FILE` | | Measure each rule of a `schema_version = 1` JSON floorplan on the board of `--pcb-in` and write no board (plan item 346). Give each rule the state `met`, `not_met` or `not_checked`. Use `--report FILE` for the JSON. Exit code 3 shows that a hard rule is not met. Exit code 2 shows that a hard rule has no result. In these two cases, `ok` in the JSON is `false`. |
 | `--place-rounds N` | 4 | Maximum bounded closed-loop place-route-verify correction rounds (`1..20`; requires `--place missing\|all` or `--floorplan`). |
 | `--place-report FILE` | | Write the deterministic JSON report to `FILE` atomically. For `--reuse-layout`, the report gives the revision delta. For `--place-only`, it gives the placer JSON report. For `--place missing\|all` or `--floorplan`, it gives the closed-loop result with simulated temperatures. |

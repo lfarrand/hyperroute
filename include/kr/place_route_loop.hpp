@@ -311,6 +311,7 @@ struct PlaceRouteLoopOptions {
     bool initial_current_sizing = true;
     bool capture_floorplan_svg = false;
     bool draw_floorplan_signals = true;
+    bool capture_floorplan_export = false;
     // Automatically add clearance-verified parallel transition vias when via_count < required_via_count.
     bool enable_parallel_via_escalation = true;
     int max_parallel_vias_per_transition = 8;
@@ -356,6 +357,19 @@ struct PlaceRouteLoopComparison {
     std::optional<PlaceRouteLoopBaselineMetrics> non_thermal_baseline;
 };
 
+// Editable schema_version = 1 floorplan export (plan item 347).
+// Never writes a position or a box from a movable part (plan item 46).
+// If an active rule cannot be held without loss, `ok` is false, `json` is empty,
+// and `unrepresentable_rules` + `error` name each such rule.
+struct FloorplanExportResult {
+    bool ok = false;
+    FloorplanSpec floorplan;
+    std::string json;
+    std::string error;
+    std::vector<std::string> unrepresentable_rules;
+    RegionInferReport regions;
+};
+
 struct PlaceRouteLoopResult {
     int schema_version = kPlaceRouteLoopSchemaVersion;
     LoopVerdict verdict = LoopVerdict::Uncorrectable;
@@ -385,6 +399,7 @@ struct PlaceRouteLoopResult {
     std::optional<KiCadRuleReport> kicad_rules;  // set by the caller when the board has custom rules
     std::string floorplan_svg;  // Input poses. Excluded from the loop report.
     std::optional<FloorplanSignals> input_signals;
+    std::optional<FloorplanExportResult> floorplan_export;  // Set when capture_floorplan_export is true.
 };
 
 // ---------------------------------------------------------------------------
@@ -413,6 +428,8 @@ Board build_router_board_from_kicad_pcb(
     double default_clearance_um = 200.0,
     double default_via_diameter_um = 600.0,
     double default_via_drill_um = 300.0);
+
+FloorplanExportResult export_floorplan(const KiCadPcb& pcb, const PlaceRouteLoopOptions& options);
 
 // Read the input poses and the same assignments used for placement. Never route or solve.
 struct FloorplanPreview {
@@ -446,6 +463,7 @@ struct PlaceOnlyResult {
     PlacementLegalityReport kicad_legality;
     std::string placed_pcb_text;
     std::string floorplan_svg;
+    std::optional<FloorplanExportResult> floorplan_export;
     std::string error;
     int region_count = 0;
     int region_other_parts = 0;

@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <cstdint>
 #include <cstdlib>
@@ -2793,7 +2794,61 @@ bool floorplan_block_selects(const FloorplanBlock& block, const std::string& ref
                        [&](const std::string& name) { return matches(block.group_names, name); });
 }
 
+bool is_valid_floorplan_source(std::string_view source) {
+    return source == "user" || source == "kicad_group" || source == "sheet" || source == "inferred";
+}
+
 namespace {
+
+bool parse_floorplan_source(const JsonVal& obj, const std::string& ctx, std::string& dst, std::string& err) {
+    const JsonVal* src = obj.find("source");
+    if (!src) return true;
+    if (src->type != JsonVal::Type::String || !is_valid_floorplan_source(src->str_val)) {
+        err = ctx + ".source must be 'user', 'kicad_group', 'sheet', or 'inferred'";
+        return false;
+    }
+    dst = src->str_val;
+    return true;
+}
+
+void write_exact_json_double(std::ostringstream& os, double v) {
+    if (!std::isfinite(v)) {
+        os << "0";
+        return;
+    }
+    if (v == 0.0) v = 0.0;  // avoid -0
+    char buf[64];
+    const auto [ptr, ec] = std::to_chars(buf, buf + sizeof(buf), v);
+    if (ec == std::errc{}) {
+        os.write(buf, ptr - buf);
+        return;
+    }
+    std::ostringstream fb;
+    fb.imbue(std::locale::classic());
+    fb << std::setprecision(17) << v;
+    os << fb.str();
+}
+
+void write_json_string_array(std::ostringstream& os, const std::vector<std::string>& items) {
+    os << "[";
+    for (std::size_t i = 0; i < items.size(); ++i) {
+        if (i > 0) os << ", ";
+        os << json_escape(items[i]);
+    }
+    os << "]";
+}
+
+void write_json_box(std::ostringstream& os, const FloorplanBox& box) {
+    os << "{\"x0\": ";
+    write_exact_json_double(os, box.x0_um);
+    os << ", \"y0\": ";
+    write_exact_json_double(os, box.y0_um);
+    os << ", \"x1\": ";
+    write_exact_json_double(os, box.x1_um);
+    os << ", \"y1\": ";
+    write_exact_json_double(os, box.y1_um);
+    os << "}";
+}
 
 // The `intent` object of a floorplan file (plan item 346). A missing limit is permitted:
 // the check then reports the rule as not checked.
@@ -2955,9 +3010,11 @@ bool parse_floorplan_json(std::string_view json_text, FloorplanSpec& out, std::s
 
     if (const auto* connectors = root.find("connectors")) {
         if (connectors->type != JsonVal::Type::Array) return fail("'connectors' must be an array");
-        for (const auto& entry : connectors->arr_val) {
+        for (std::size_t i = 0; i < connectors->arr_val.size(); ++i) {
+            const auto& entry = connectors->arr_val[i];
+            const std::string ctx = "connectors[" + std::to_string(i) + "]";
             if (entry.type != JsonVal::Type::Object) return fail("connector must be an object");
-            if (!check_allowed_keys(entry, {"ref", "edge", "angle_deg"}, "connector", err)) {
+            if (!check_allowed_keys(entry, {"ref", "edge", "angle_deg", "source"}, "connector", err)) {
                 return fail(err);
             }
             const auto* ref = entry.find("ref");
@@ -2966,13 +3023,14 @@ bool parse_floorplan_json(std::string_view json_text, FloorplanSpec& out, std::s
                 !edge || edge->type != JsonVal::Type::String) {
                 return fail("connector requires string fields 'ref' and 'edge'");
             }
-            FloorplanConnector c{ref->str_val, edge->str_val, std::nullopt};
+            FloorplanConnector c{ref->str_val, edge->str_val, std::nullopt, {}};
             if (const auto* angle = entry.find("angle_deg")) {
                 if (!angle->is_int || angle->int_val < 0 || angle->int_val > 270) {
                     return fail("connector angle_deg must be 0, 90, 180 or 270");
                 }
                 c.angle_deg = static_cast<int>(angle->int_val);
             }
+            if (!parse_floorplan_source(entry, ctx, c.source, err)) return fail(err);
             spec.connectors.push_back(std::move(c));
         }
     }
@@ -2989,7 +3047,7 @@ bool parse_floorplan_json(std::string_view json_text, FloorplanSpec& out, std::s
                                     {"name", "domain", "refs", "ref_globs", "sheet_names",
                                      "group_names", "target_box_um", "hard_fence_um", "hard_fence",
                                      "hard_fence_exclusive", "cohesion_weight", "region_weight",
-                                     "preferred_side"},
+                                     "preferred_side", "source"},
                                     ctx, err)) {
                 return fail(err);
             }
@@ -3071,6 +3129,7 @@ bool parse_floorplan_json(std::string_view json_text, FloorplanSpec& out, std::s
                     return fail(ctx + ".preferred_side must be 'any', 'front', or 'back'");
                 }
             }
+            if (!parse_floorplan_source(bv, ctx, blk.source, err)) return fail(err);
             spec.blocks.push_back(std::move(blk));
         }
     }
@@ -3081,7 +3140,7 @@ bool parse_floorplan_json(std::string_view json_text, FloorplanSpec& out, std::s
             const JsonVal& item = ka_v->arr_val[i];
             const std::string ctx = "keep_away[" + std::to_string(i) + "]";
             if (item.type != JsonVal::Type::Object) return fail(ctx + " must be an object");
-            if (!check_allowed_keys(item, {"block_a", "block_b", "min_distance_um", "weight", "hard"},
+            if (!check_allowed_keys(item, {"block_a", "block_b", "min_distance_um", "weight", "hard", "source"},
                                     ctx, err)) {
                 return fail(err);
             }
@@ -3111,6 +3170,7 @@ bool parse_floorplan_json(std::string_view json_text, FloorplanSpec& out, std::s
                 if (h->type != JsonVal::Type::Bool) return fail(ctx + ".hard must be a boolean");
                 ka.hard = h->bool_val;
             }
+            if (!parse_floorplan_source(item, ctx, ka.source, err)) return fail(err);
             spec.keep_away.push_back(std::move(ka));
         }
     }
@@ -3121,7 +3181,7 @@ bool parse_floorplan_json(std::string_view json_text, FloorplanSpec& out, std::s
             const JsonVal& item = adj_v->arr_val[i];
             const std::string ctx = "adjacency[" + std::to_string(i) + "]";
             if (item.type != JsonVal::Type::Object) return fail(ctx + " must be an object");
-            if (!check_allowed_keys(item, {"block_a", "block_b", "weight", "max_distance_um"},
+            if (!check_allowed_keys(item, {"block_a", "block_b", "weight", "max_distance_um", "source"},
                                     ctx, err)) {
                 return fail(err);
             }
@@ -3148,6 +3208,7 @@ bool parse_floorplan_json(std::string_view json_text, FloorplanSpec& out, std::s
                 }
                 adj.max_distance_um = md->num_val;
             }
+            if (!parse_floorplan_source(item, ctx, adj.source, err)) return fail(err);
             spec.adjacency.push_back(std::move(adj));
         }
     }
@@ -3163,7 +3224,7 @@ bool parse_floorplan_json(std::string_view json_text, FloorplanSpec& out, std::s
             if (!check_allowed_keys(rv,
                                     {"ref", "fixed_point", "fixed_point_mm", "board_edge",
                                      "edge_margin_mm", "attach_to_part", "attach_to_pin",
-                                     "max_distance_mm", "source_page"},
+                                     "max_distance_mm", "source_page", "source"},
                                     ctx, err)) {
                 return fail(err);
             }
@@ -3221,6 +3282,7 @@ bool parse_floorplan_json(std::string_view json_text, FloorplanSpec& out, std::s
                 }
                 pr.source_page = static_cast<int>(sp->int_val);
             }
+            if (!parse_floorplan_source(rv, ctx, pr.source, err)) return fail(err);
             spec.part_rules.push_back(std::move(pr));
         }
     }
@@ -3262,7 +3324,7 @@ bool parse_floorplan_json(std::string_view json_text, FloorplanSpec& out, std::s
             if (!check_allowed_keys(item,
                                     {"name", "mode", "layout", "columns", "pitch_x_um",
                                      "pitch_y_um", "origin_um", "soft_weight", "auto_discover",
-                                     "anchor_ref", "min_channels", "roles", "slices"},
+                                     "anchor_ref", "min_channels", "roles", "slices", "source"},
                                     ctx, err)) {
                 return fail(err);
             }
@@ -3410,6 +3472,7 @@ bool parse_floorplan_json(std::string_view json_text, FloorplanSpec& out, std::s
                     ca.slices.push_back(std::move(sl));
                 }
             }
+            if (!parse_floorplan_source(item, ctx, ca.source, err)) return fail(err);
             spec.channel_arrays.push_back(std::move(ca));
         }
     }
@@ -3421,6 +3484,295 @@ bool parse_floorplan_json(std::string_view json_text, FloorplanSpec& out, std::s
     if (!validate_floorplan(spec, &err)) return fail(err);
     out = std::move(spec);
     return true;
+}
+
+std::string format_floorplan_json(const FloorplanSpec& spec) {
+    std::ostringstream os;
+    os.imbue(std::locale::classic());
+    os << "{\n";
+    os << "  \"schema_version\": " << spec.schema_version << ",\n";
+
+    os << "  \"blocks\": [";
+    for (std::size_t i = 0; i < spec.blocks.size(); ++i) {
+        const FloorplanBlock& blk = spec.blocks[i];
+        os << (i == 0 ? "\n" : ",\n") << "    {\n";
+        os << "      \"name\": " << json_escape(blk.name);
+        if (!blk.domain.empty()) {
+            os << ",\n      \"domain\": " << json_escape(blk.domain);
+        }
+        if (!blk.source.empty()) {
+            os << ",\n      \"source\": " << json_escape(blk.source);
+        }
+        if (!blk.refs.empty()) {
+            os << ",\n      \"refs\": ";
+            write_json_string_array(os, blk.refs);
+        }
+        if (!blk.ref_globs.empty()) {
+            os << ",\n      \"ref_globs\": ";
+            write_json_string_array(os, blk.ref_globs);
+        }
+        if (!blk.sheet_names.empty()) {
+            os << ",\n      \"sheet_names\": ";
+            write_json_string_array(os, blk.sheet_names);
+        }
+        if (!blk.group_names.empty()) {
+            os << ",\n      \"group_names\": ";
+            write_json_string_array(os, blk.group_names);
+        }
+        os << ",\n      \"cohesion_weight\": ";
+        write_exact_json_double(os, blk.cohesion_weight);
+        if (blk.region_weight != 1.0) {
+            os << ",\n      \"region_weight\": ";
+            write_exact_json_double(os, blk.region_weight);
+        }
+        if (blk.preferred_side != PlacerSidePreference::Any) {
+            os << ",\n      \"preferred_side\": " << json_escape(placer_side_preference_name(blk.preferred_side));
+        }
+        if (blk.target_box_um) {
+            os << ",\n      \"target_box_um\": ";
+            write_json_box(os, *blk.target_box_um);
+        }
+        if (blk.hard_fence_um) {
+            os << ",\n      \"hard_fence_um\": ";
+            write_json_box(os, *blk.hard_fence_um);
+            if (!blk.hard_fence_exclusive) {
+                os << ",\n      \"hard_fence_exclusive\": false";
+            }
+        }
+        os << "\n    }";
+    }
+    os << (spec.blocks.empty() ? "],\n" : "\n  ],\n");
+
+    os << "  \"keep_away\": [";
+    for (std::size_t i = 0; i < spec.keep_away.size(); ++i) {
+        const FloorplanKeepAway& ka = spec.keep_away[i];
+        os << (i == 0 ? "\n" : ",\n") << "    {";
+        os << "\"block_a\": " << json_escape(ka.block_a)
+           << ", \"block_b\": " << json_escape(ka.block_b)
+           << ", \"min_distance_um\": ";
+        write_exact_json_double(os, ka.min_distance_um);
+        os << ", \"weight\": ";
+        write_exact_json_double(os, ka.weight);
+        os << ", \"hard\": " << (ka.hard ? "true" : "false");
+        if (!ka.source.empty()) {
+            os << ", \"source\": " << json_escape(ka.source);
+        }
+        os << "}";
+    }
+    os << (spec.keep_away.empty() ? "],\n" : "\n  ],\n");
+
+    os << "  \"adjacency\": [";
+    for (std::size_t i = 0; i < spec.adjacency.size(); ++i) {
+        const FloorplanAdjacency& adj = spec.adjacency[i];
+        os << (i == 0 ? "\n" : ",\n") << "    {";
+        os << "\"block_a\": " << json_escape(adj.block_a)
+           << ", \"block_b\": " << json_escape(adj.block_b)
+           << ", \"weight\": ";
+        write_exact_json_double(os, adj.weight);
+        if (adj.max_distance_um > 0.0) {
+            os << ", \"max_distance_um\": ";
+            write_exact_json_double(os, adj.max_distance_um);
+        }
+        if (!adj.source.empty()) {
+            os << ", \"source\": " << json_escape(adj.source);
+        }
+        os << "}";
+    }
+    os << (spec.adjacency.empty() ? "],\n" : "\n  ],\n");
+
+    os << "  \"part_rules\": [";
+    for (std::size_t i = 0; i < spec.part_rules.size(); ++i) {
+        const FloorplanPartRule& pr = spec.part_rules[i];
+        os << (i == 0 ? "\n" : ",\n") << "    {";
+        os << "\"ref\": " << json_escape(pr.ref);
+        if (!pr.source.empty()) {
+            os << ", \"source\": " << json_escape(pr.source);
+        }
+        if (pr.fixed_point_um) {
+            os << ", \"fixed_point_mm\": [";
+            write_exact_json_double(os, pr.fixed_point_um->x / 1000.0);
+            os << ", ";
+            write_exact_json_double(os, pr.fixed_point_um->y / 1000.0);
+            os << "]";
+        }
+        if (!pr.board_edge.empty()) {
+            os << ", \"board_edge\": " << json_escape(pr.board_edge);
+        }
+        if (!pr.board_edge.empty() || pr.edge_margin_mm != 2.0) {
+            os << ", \"edge_margin_mm\": ";
+            write_exact_json_double(os, pr.edge_margin_mm);
+        }
+        if (!pr.attach_to_part.empty()) {
+            os << ", \"attach_to_part\": " << json_escape(pr.attach_to_part);
+        }
+        if (!pr.attach_to_pin.empty()) {
+            os << ", \"attach_to_pin\": " << json_escape(pr.attach_to_pin);
+        }
+        if (pr.max_distance_mm > 0.0) {
+            os << ", \"max_distance_mm\": ";
+            write_exact_json_double(os, pr.max_distance_mm);
+        }
+        if (pr.source_page > 0) {
+            os << ", \"source_page\": " << pr.source_page;
+        }
+        os << "}";
+    }
+    os << (spec.part_rules.empty() ? "]" : "\n  ]");
+
+    if (!spec.connectors.empty()) {
+        os << ",\n  \"connectors\": [";
+        for (std::size_t i = 0; i < spec.connectors.size(); ++i) {
+            const FloorplanConnector& c = spec.connectors[i];
+            os << (i == 0 ? "\n" : ",\n") << "    {";
+            os << "\"ref\": " << json_escape(c.ref) << ", \"edge\": " << json_escape(c.edge);
+            if (c.angle_deg) os << ", \"angle_deg\": " << *c.angle_deg;
+            if (!c.source.empty()) os << ", \"source\": " << json_escape(c.source);
+            os << "}";
+        }
+        os << "\n  ]";
+    }
+
+    if (!spec.channel_arrays.empty()) {
+        os << ",\n  \"channel_arrays\": [";
+        for (std::size_t i = 0; i < spec.channel_arrays.size(); ++i) {
+            const FloorplanChannelArray& ca = spec.channel_arrays[i];
+            os << (i == 0 ? "\n" : ",\n") << "    {\n";
+            os << "      \"name\": " << json_escape(ca.name)
+               << ",\n      \"mode\": " << json_escape(channel_array_mode_name(ca.mode))
+               << ",\n      \"layout\": " << json_escape(channel_array_layout_name(ca.layout))
+               << ",\n      \"columns\": " << ca.columns
+               << ",\n      \"pitch_x_um\": ";
+            write_exact_json_double(os, ca.pitch_x_um);
+            os << ",\n      \"pitch_y_um\": ";
+            write_exact_json_double(os, ca.pitch_y_um);
+            if (ca.origin_um) {
+                os << ",\n      \"origin_um\": [";
+                write_exact_json_double(os, ca.origin_um->x);
+                os << ", ";
+                write_exact_json_double(os, ca.origin_um->y);
+                os << "]";
+            }
+            os << ",\n      \"soft_weight\": ";
+            write_exact_json_double(os, ca.soft_weight);
+            os << ",\n      \"auto_discover\": " << (ca.auto_discover ? "true" : "false");
+            if (!ca.anchor_ref.empty()) {
+                os << ",\n      \"anchor_ref\": " << json_escape(ca.anchor_ref);
+            }
+            os << ",\n      \"min_channels\": " << ca.min_channels;
+            if (!ca.source.empty()) {
+                os << ",\n      \"source\": " << json_escape(ca.source);
+            }
+            os << ",\n      \"roles\": [";
+            for (std::size_t ri = 0; ri < ca.roles.size(); ++ri) {
+                const auto& r = ca.roles[ri];
+                os << (ri == 0 ? "\n" : ",\n") << "        {\"role\": " << json_escape(r.role)
+                   << ", \"offset_um\": [";
+                write_exact_json_double(os, r.offset_um.x);
+                os << ", ";
+                write_exact_json_double(os, r.offset_um.y);
+                os << "], \"rotation_deg\": ";
+                write_exact_json_double(os, r.rotation_deg);
+                os << ", \"side\": " << json_escape(channel_array_side_name(r.side)) << "}";
+            }
+            os << (ca.roles.empty() ? "],\n" : "\n      ],\n");
+            os << "      \"slices\": [";
+            for (std::size_t si = 0; si < ca.slices.size(); ++si) {
+                const auto& sl = ca.slices[si];
+                os << (si == 0 ? "\n" : ",\n") << "        {\"channel\": " << sl.channel_index
+                   << ", \"refs\": ";
+                write_json_string_array(os, sl.refs);
+                if (!sl.anchor_ref.empty()) os << ", \"anchor_ref\": " << json_escape(sl.anchor_ref);
+                if (!sl.anchor_pin.empty()) os << ", \"anchor_pin\": " << json_escape(sl.anchor_pin);
+                os << "}";
+            }
+            os << (ca.slices.empty() ? "]\n    }" : "\n      ]\n    }");
+        }
+        os << "\n  ]";
+    }
+
+    if (!spec.intent.empty()) {
+        os << ",\n  \"intent\": {\n";
+        bool first_intent = true;
+        auto sep = [&]() {
+            if (!first_intent) os << ",\n";
+            first_intent = false;
+        };
+        if (!spec.intent.hot_loops.empty()) {
+            sep();
+            os << "    \"hot_loops\": [";
+            for (std::size_t i = 0; i < spec.intent.hot_loops.size(); ++i) {
+                const auto& l = spec.intent.hot_loops[i];
+                os << (i == 0 ? "\n" : ",\n") << "      {\"name\": " << json_escape(l.name)
+                   << ", \"contacts\": [";
+                for (std::size_t k = 0; k < l.contacts.size(); ++k) {
+                    if (k > 0) os << ", ";
+                    os << "{\"ref\": " << json_escape(l.contacts[k].reference)
+                       << ", \"net\": " << json_escape(l.contacts[k].net) << "}";
+                }
+                os << "]";
+                if (l.max_area_mm2 >= 0.0) {
+                    os << ", \"max_area_mm2\": ";
+                    write_exact_json_double(os, l.max_area_mm2);
+                }
+                os << "}";
+            }
+            os << "\n    ]";
+        }
+        if (!spec.intent.chains.empty()) {
+            sep();
+            os << "    \"chains\": [";
+            for (std::size_t i = 0; i < spec.intent.chains.size(); ++i) {
+                const auto& ch = spec.intent.chains[i];
+                os << (i == 0 ? "\n" : ",\n") << "      {\"name\": " << json_escape(ch.name)
+                   << ", \"refs\": ";
+                write_json_string_array(os, ch.references);
+                if (ch.max_detour_ratio >= 0.0) {
+                    os << ", \"max_detour_ratio\": ";
+                    write_exact_json_double(os, ch.max_detour_ratio);
+                }
+                os << "}";
+            }
+            os << "\n    ]";
+        }
+        if (!spec.intent.crystal_min_edge_mm.empty()) {
+            sep();
+            os << "    \"crystal_min_edge_mm\": {";
+            for (std::size_t i = 0; i < spec.intent.crystal_min_edge_mm.size(); ++i) {
+                if (i > 0) os << ", ";
+                os << json_escape(spec.intent.crystal_min_edge_mm[i].first) << ": ";
+                write_exact_json_double(os, spec.intent.crystal_min_edge_mm[i].second);
+            }
+            os << "}";
+        }
+        if (!spec.intent.radio_max_edge_mm.empty()) {
+            sep();
+            os << "    \"radio_max_edge_mm\": {";
+            for (std::size_t i = 0; i < spec.intent.radio_max_edge_mm.size(); ++i) {
+                if (i > 0) os << ", ";
+                os << json_escape(spec.intent.radio_max_edge_mm[i].first) << ": ";
+                write_exact_json_double(os, spec.intent.radio_max_edge_mm[i].second);
+            }
+            os << "}";
+        }
+        if (!spec.intent.blocks.empty()) {
+            sep();
+            os << "    \"blocks\": [";
+            for (std::size_t i = 0; i < spec.intent.blocks.size(); ++i) {
+                const auto& b = spec.intent.blocks[i];
+                os << (i == 0 ? "\n" : ",\n") << "      {\"name\": " << json_escape(b.name)
+                   << ", \"refs\": ";
+                write_json_string_array(os, b.members);
+                os << ", \"foreign_refs\": ";
+                write_json_string_array(os, b.foreign_parts);
+                os << "}";
+            }
+            os << "\n    ]";
+        }
+        os << "\n  }";
+    }
+
+    os << "\n}\n";
+    return os.str();
 }
 
 bool validate_floorplan(const FloorplanSpec& spec, std::string* error) {
@@ -3444,12 +3796,18 @@ bool validate_floorplan(const FloorplanSpec& spec, std::string* error) {
                             *c.angle_deg > 270 || *c.angle_deg % 90 != 0)) {
             return fail("invalid connector angle for '" + c.ref + "'");
         }
+        if (!c.source.empty() && !is_valid_floorplan_source(c.source)) {
+            return fail("connector '" + c.ref + "' has invalid source '" + c.source + "'");
+        }
     }
     std::set<std::string> names;
     for (const auto& blk : spec.blocks) {
         if (blk.name.empty()) return fail("floorplan block has empty name");
         if (!names.insert(blk.name).second) {
             return fail("duplicate floorplan block name '" + blk.name + "'");
+        }
+        if (!blk.source.empty() && !is_valid_floorplan_source(blk.source)) {
+            return fail("block '" + blk.name + "' has invalid source '" + blk.source + "'");
         }
         if (!std::isfinite(blk.cohesion_weight) || blk.cohesion_weight < 0.0) {
             return fail("block '" + blk.name + "' has invalid cohesion_weight");
@@ -3488,6 +3846,10 @@ bool validate_floorplan(const FloorplanSpec& spec, std::string* error) {
             return fail("keep_away between '" + ka.block_a + "' and '" + ka.block_b +
                         "' requires weight >= 0");
         }
+        if (!ka.source.empty() && !is_valid_floorplan_source(ka.source)) {
+            return fail("keep_away between '" + ka.block_a + "' and '" + ka.block_b +
+                        "' has invalid source '" + ka.source + "'");
+        }
     }
     for (const auto& adj : spec.adjacency) {
         if (adj.block_a == adj.block_b) {
@@ -3507,6 +3869,10 @@ bool validate_floorplan(const FloorplanSpec& spec, std::string* error) {
             return fail("adjacency between '" + adj.block_a + "' and '" + adj.block_b +
                         "' requires max_distance_um >= 0");
         }
+        if (!adj.source.empty() && !is_valid_floorplan_source(adj.source)) {
+            return fail("adjacency between '" + adj.block_a + "' and '" + adj.block_b +
+                        "' has invalid source '" + adj.source + "'");
+        }
     }
     for (const auto& pr : spec.part_rules) {
         if (pr.ref.empty()) return fail("part_rules entry requires non-empty ref");
@@ -3521,6 +3887,14 @@ bool validate_floorplan(const FloorplanSpec& spec, std::string* error) {
         }
         if (!std::isfinite(pr.max_distance_mm) || pr.max_distance_mm < 0.0) {
             return fail("part_rules '" + pr.ref + "' requires max_distance_mm >= 0");
+        }
+        if (!pr.source.empty() && !is_valid_floorplan_source(pr.source)) {
+            return fail("part_rules '" + pr.ref + "' has invalid source '" + pr.source + "'");
+        }
+    }
+    for (const auto& ca : spec.channel_arrays) {
+        if (!ca.source.empty() && !is_valid_floorplan_source(ca.source)) {
+            return fail("channel_array '" + ca.name + "' has invalid source '" + ca.source + "'");
         }
     }
 

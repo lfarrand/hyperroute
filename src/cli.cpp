@@ -124,6 +124,8 @@ Usage:
   hyperroute --pcb-in after.kicad_pcb --verify-against-input before.kicad_pcb [--eco-in eco.json]
              [--report out.json]
   hyperroute --pcb-in board.kicad_pcb --floorplan-svg out.svg [--floorplan fp.json] [--report regions.json]
+  hyperroute --pcb-in board.kicad_pcb --floorplan-out out.json [--floorplan fp.json] [--floorplan-svg out.svg]
+             [--report regions.json]
   hyperroute --pcb-in board.kicad_pcb --check-floorplan fp.json [--report out.json]
   hyperroute --pcb-in board.kicad_pcb --place missing|all [--place-only]
              [--place-weights inferred|uniform] [--place-decoupling on|off] [--place-seed N]
@@ -409,6 +411,8 @@ Options:
   --reuse-variant MODE   keep legal poses (default), pull toward them, or ignore the reference
   --floorplan-svg FILE   draw input poses and regions. Without --place, stop before placement.
   --no-floorplan-signals hide pin groups and buses in --floorplan-svg
+  --floorplan-out FILE   write inferred blocks and rules as an editable JSON floorplan.
+                         Without --place, stop before placement.
   --floorplan FILE       JSON floorplan for --reuse-layout or --place (default mode missing).
                          Exit code 3 also shows that the new board breaks a hard rule of the file.
   --check-floorplan FILE measure each rule of a JSON floorplan on --pcb-in and write no board.
@@ -2699,7 +2703,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::string commutation_loops_path;
     std::string verify_against_input, eco_in_file;
     bool no_verify_against_input = false;
-    std::string floorplan_file, place_report_path, floorplan_svg, bypass_loops_file, layout_templates_file;
+    std::string floorplan_file, place_report_path, floorplan_svg, floorplan_out, bypass_loops_file, layout_templates_file;
     bool draw_floorplan_signals = true;
     std::string_view preview_conflict;
     std::string check_floorplan_file;
@@ -2801,7 +2805,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (a != "--input" && a != "--plan" && a != "--report" && a != "--inspect-channel")
             channel_conflict = a;
         if (a != "--check-floorplan" && a != "--pcb-in" && a != "--report") check_floorplan_conflict = a;
-        if (a != "--no-floorplan-signals" && a != "--floorplan-svg" && a != "--pcb-in" && a != "--floorplan" && a != "--report" &&
+        if (a != "--no-floorplan-signals" && a != "--floorplan-svg" && a != "--floorplan-out" && a != "--pcb-in" && a != "--floorplan" && a != "--report" &&
             a != "--currents-file" && a != "--net-current" && a != "--temp-rise-c" &&
             a != "--threads" && a != "--place" && a != "--place-only" &&
             a != "--place-weights" && a != "--place-decoupling" && a != "--place-seed" &&
@@ -3039,6 +3043,14 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return kExitUsage;
             }
             floorplan_svg = args[i];
+            continue;
+        }
+        if (a == "--floorplan-out") {
+            if (!floorplan_out.empty() || ++i >= args.size() || args[i].empty() || args[i].starts_with('-')) {
+                err << "error: specify --floorplan-out once with a file path\n";
+                return kExitUsage;
+            }
+            floorplan_out = args[i];
             continue;
         }
         if (a == "--input" || a == "--output" || a == "--report") {
@@ -4411,21 +4423,22 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         err << "error: --no-floorplan-signals requires --floorplan-svg\n";
         return kExitUsage;
     }
-    const bool preview_only = !floorplan_svg.empty() && !place_set;
+    const bool preview_only = (!floorplan_svg.empty() || !floorplan_out.empty()) && !place_set;
     if (!region_options.explicit_gaps.empty() &&
         (!place_weights_inferred || !reuse_file.empty() || preview_only ||
          (place_mode == PlacementMode::Off && (place_set || floorplan_file.empty())))) {
         err << "error: region distances require --place missing|all or --floorplan with inferred weights\n";
         return kExitUsage;
     }
-    if (!floorplan_svg.empty()) {
+    if (!floorplan_svg.empty() || !floorplan_out.empty()) {
         if (!preview_conflict.empty() || !reuse_duplicate.empty() || !reuse_missing_path.empty() ||
             !native_path_error.empty() || (place_set && place_mode == PlacementMode::Off) ||
             (preview_only && (!pcb_out.empty() || !place_report_path.empty() || place_rounds_set))) {
-            err << "error: --floorplan-svg needs unique paths and a board preview or active placement\n";
+            err << "error: " << (!floorplan_out.empty() ? "--floorplan-out" : "--floorplan-svg")
+                << " needs unique paths and a board preview or active placement\n";
             return kExitUsage;
         }
-        if (lower_extension(floorplan_svg) != ".svg") {
+        if (!floorplan_svg.empty() && lower_extension(floorplan_svg) != ".svg") {
             err << "error: --floorplan-svg needs a .svg file\n";
             return kExitUsage;
         }
@@ -4618,7 +4631,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         std::vector<fs::path> paths = list_file_inputs;
         for (const auto& p : {input, pcb_in, match_lengths_file, plan_file, currents_file, floorplan_file,
                               opt.initial_session, cancel_file, output, pcb_out, audit_json_path, report_html_path,
-                              save_plan_file, plan_report_path, place_report_path, reuse_file})
+                              save_plan_file, plan_report_path, place_report_path, reuse_file, floorplan_svg,
+                              floorplan_out})
             if (!p.empty()) paths.emplace_back(p);
         for (const auto& p : {input, pcb_in, match_lengths_file}) {
             if (p.empty() || lower_extension(p) != ".kicad_pcb") continue;
@@ -5442,7 +5456,11 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     };
     if (place_active || preview_only) {
         if (pcb_in.empty()) {
-            err << "error: " << (reuse ? "--reuse-layout" : "--place") << " requires --pcb-in <board.kicad_pcb>\n";
+            const char* mode_flag = reuse ? "--reuse-layout"
+                                          : (!place_active && !floorplan_out.empty()) ? "--floorplan-out"
+                                          : (!place_active && !floorplan_svg.empty()) ? "--floorplan-svg"
+                                                                                      : "--place";
+            err << "error: " << mode_flag << " requires --pcb-in <board.kicad_pcb>\n";
             return kExitUsage;
         }
         if (!output.empty()) {
@@ -5485,7 +5503,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
 
         if (!floorplan_svg.empty()) {
             if (!check_no_path_alias(floorplan_svg, "--floorplan-svg", protected_inputs, err)) return kExitUsage;
-            for (const auto* path : {&pcb_out, &place_report_path, &report}) {
+            for (const auto* path : {&pcb_out, &place_report_path, &report, &floorplan_out}) {
 #ifdef _WIN32
                 if (path->ends_with('.') || path->ends_with(' ')) {
                     err << "error: output paths must not end with a period or space on Windows\n";
@@ -5494,6 +5512,27 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
 #endif
                 if (!path->empty() && (same_file(floorplan_svg, *path) || same_output_name(floorplan_svg, *path))) {
                     err << "error: --floorplan-svg must not alias another output\n";
+                    return kExitUsage;
+                }
+            }
+        }
+        if (!floorplan_out.empty()) {
+#ifdef _WIN32
+            if (floorplan_out.ends_with('.') || floorplan_out.ends_with(' ')) {
+                err << "error: --floorplan-out must not end with a period or space on Windows\n";
+                return kExitUsage;
+            }
+#endif
+            if (!check_no_path_alias(floorplan_out, "--floorplan-out", protected_inputs, err)) return kExitUsage;
+            for (const auto* path : {&pcb_out, &place_report_path, &report, &floorplan_svg}) {
+#ifdef _WIN32
+                if (path->ends_with('.') || path->ends_with(' ')) {
+                    err << "error: output paths must not end with a period or space on Windows\n";
+                    return kExitUsage;
+                }
+#endif
+                if (!path->empty() && (same_file(floorplan_out, *path) || same_output_name(floorplan_out, *path))) {
+                    err << "error: --floorplan-out must not alias another output\n";
                     return kExitUsage;
                 }
             }
@@ -5646,11 +5685,19 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
 
         lopt.draw_floorplan_signals = draw_floorplan_signals;
         lopt.capture_floorplan_svg = !floorplan_svg.empty();
+        lopt.capture_floorplan_export = !floorplan_out.empty();
         auto write_svg = [&](const std::string& svg) {
             return write_atomic_bytes(floorplan_svg, svg, protected_inputs, "floorplan SVG", err);
         };
+        auto write_floorplan = [&](const std::string& fp_json) {
+            return write_atomic_bytes(floorplan_out, fp_json, protected_inputs, "floorplan JSON", err);
+        };
         if (!floorplan_svg.empty() && !place_weights_inferred) {
             err << "error: --floorplan-svg requires --place-weights inferred\n";
+            return kExitUsage;
+        }
+        if (!floorplan_out.empty() && !place_weights_inferred) {
+            err << "error: --floorplan-out requires --place-weights inferred\n";
             return kExitUsage;
         }
         if (!preview_only) {
@@ -5672,6 +5719,10 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return fail("input.invalid", pcb_in, pres.error);
             }
             if (lopt.capture_floorplan_svg && !pres.floorplan_svg.empty() && !write_svg(pres.floorplan_svg)) {
+                return kExitError;
+            }
+            if (lopt.capture_floorplan_export && pres.floorplan_export && pres.floorplan_export->ok &&
+                !write_floorplan(pres.floorplan_export->json)) {
                 return kExitError;
             }
             if (!pcb_out.empty()) {
@@ -5722,10 +5773,26 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         PlaceRouteLoopResult lres;
         try {
             if (preview_only) {
-                const auto preview = preview_floorplan(pcb_doc, lopt);
-                if (!write_svg(preview.svg)) return kExitError;
-                if (!report.empty() && !write_atomic_bytes(report, preview.regions.to_json(),
-                                                           protected_inputs, "region report", err)) return kExitError;
+                const RegionInferReport* regions_for_report = nullptr;
+                std::optional<FloorplanPreview> preview;
+                std::optional<FloorplanExportResult> exp;
+                if (!floorplan_out.empty()) {
+                    exp = export_floorplan(pcb_doc, lopt);
+                    if (!exp->ok) {
+                        err << "error: --floorplan-out: " << exp->error << "\n";
+                        return fail("input.invalid", pcb_in, exp->error);
+                    }
+                    regions_for_report = &exp->regions;
+                }
+                if (!floorplan_svg.empty()) {
+                    preview = preview_floorplan(pcb_doc, lopt);
+                    if (!write_svg(preview->svg)) return kExitError;
+                    regions_for_report = &preview->regions;
+                }
+                if (exp && !write_floorplan(exp->json)) return kExitError;
+                if (!report.empty() && regions_for_report != nullptr &&
+                    !write_atomic_bytes(report, regions_for_report->to_json(),
+                                        protected_inputs, "region report", err)) return kExitError;
                 return kExitOk;
             }
             lres = run_place_route_verify_loop(pcb_doc, lopt);
@@ -5740,6 +5807,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
 
         if (lopt.capture_floorplan_svg && !write_svg(lres.floorplan_svg)) return kExitError;
+        if (lopt.capture_floorplan_export && lres.floorplan_export && lres.floorplan_export->ok &&
+            !write_floorplan(lres.floorplan_export->json)) return kExitError;
         if (!pcb_out.empty()) {
             if (!verify_against_input.empty()) {
                 int ref_rc = kExitOk;
