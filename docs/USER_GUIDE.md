@@ -2005,6 +2005,46 @@ The JSON section is `protection_checks`. The HTML section is **Protection Switch
 Each result gives the state, both pins, the reason and the path. In a path, `?>` shows a possible link.
 The audit verdict gives the counts `protection_failures` and `protection_unassessed`. They do not change the exit code.
 
+## Check where separate ground nets join
+
+Use this check when a board has two or more separate ground nets, such as `GND`, `PGND`, `AGND` or `CHASSIS`.
+The check reuses the physical copper contact graph and path search of the protection switch check.
+A join is a net tie, a fitted part below a stated impedance (such as a 0 ohm resistor or a ferrite bead), a mounting hole that connects a shield, or a direct copper short.
+A capacitor or an unfitted part does not count as a DC join.
+
+Add `ground_joins` to a version 1 pipeline plan to enforce the permitted joins and their count.
+
+```json
+"ground_joins": {
+  "ground_nets": ["GND", "PGND"],
+  "max_join_impedance_ohm": 1.0,
+  "permitted_joins": [
+    {"net_a": "GND", "net_b": "PGND", "expected_count": 1, "allowed_parts": ["FB1"]}
+  ]
+}
+```
+
+```bash
+hyperroute --pcb-in board.kicad_pcb --audit-board --plan plan.json --audit-json audit.json --report-html audit.html
+```
+
+Without `ground_joins` in the plan, `--audit-board` detects the ground nets automatically when the board has two or more ground nets.
+It lists each detected join, its position, and the distance from each signal between two ground nets to the nearest join, and gives no pass or fail verdict (`informational`).
+On a board with one ground net and no plan specification, the check is inactive (`not_applicable`).
+
+The check runs for the base assembly and for each assembly variant on the board.
+With a plan specification, each variant gets a status of `pass`, `fail` or `unassessed`:
+
+- `ground_join.missing`: fewer permitted joins than `expected_count`.
+- `ground_join.extra`: more joins than `expected_count`, an unpermitted part or kind, or a direct copper short.
+- `ground_join.unassessed`: a declared ground net has no copper on the board, a declared part reference is duplicated, or a possible join lacks exact copper or fill data.
+
+Optional `parts` entries can declare explicit part kinds (`resistor`, `ferrite`, `net_tie`, `mounting_hole`, `jumper`, `capacitor`, `isolated`), DC impedance (`impedance_ohm`), pad `pairs`, a shared `shield` name for mounting holes, and a `source`.
+
+The JSON section is `ground_joins`. The HTML section is **Ground Net Joins**.
+The audit verdict gives the counts `ground_join_failures` and `ground_join_unassessed`. They do not change the exit code.
+The plugin plan format cannot store `ground_joins`.
+
 The plugin plan format cannot store `protection_checks`.
 
 ## Copper clearance
@@ -3160,6 +3200,7 @@ The board has this fault now: a connection, a part or a level that the circuit n
 | `unrouted_connection` | A pin has no copper to its net, so its signal or its supply is absent. |
 | `pin.open_input` | The input has no defined level, or the part has no supply. |
 | `protection_open_normal_path` | A connection that normal operation needs is open. |
+| `ground_join.missing` | A required connection between two separate ground nets is absent. |
 | `open_leg`, `channel_open_leg` | One net of the pair has no complete path, so the link has no signal. |
 | `polarity_crossing` | The two nets of the pair touch on one layer. This is a short circuit. |
 | `power_stage.terminal_unconnected`, `power_stage.terminal_disconnected`, `power_stage.missing_zone`, `power_stage.unfilled_zone` | The copper that must supply a power pin is absent. |
@@ -3183,6 +3224,7 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | --- | --- |
 | `insulation.clearance-low` | The gap between two voltage domains is too small, so a voltage peak can cross it. |
 | `protection_bypass_path` | A fault current has a path around the protection switch. |
+| `ground_join.extra` | An extra or unpermitted connection joins two separate ground nets. |
 | `drc_violation`, `copper_spacing_violation`, `clearance_violation` | Copper of two nets is too close, so a small production error makes a short circuit. |
 | `via_to_copper`, `via_to_via`, `pth_to_copper_inner`, `pth_to_copper_outer`, `pth_to_hole`, `npth_to_copper` | Copper is too near a hole. A small drill error can make a short circuit or cut the copper. |
 | `copper_to_board_edge`, `mounting_hole_clearance`, `hole-head-clear` | The edge tool, a screw or its head can touch the copper. |
@@ -3209,7 +3251,7 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | `via_diameter_too_small`, `via_drill_too_small`, `forbidden_drill_pair`, `forbidden_layer_jump`, `microvia_stack_depth`, `microvia_stack_forbidden`, `microvia_stagger`, `backdrill_forbidden`, `invalid_backdrill`, `invalid_span`, `invalid_rule`, `invalid_padstack` | The via does not obey the rules of the stackup, so its connection can be bad. |
 | `power_stage.priority_order`, `zone_extra`, `layers_dropped`, `layers_changed`, `outline_changed`, `filled_area_drift`, `pad_contact_drift`, `connect_pads_changed`, `priority_changed`, `settings_changed`, `referee.zone_semantic_drift` | A copper area is not the area of the reference. A pin can have less copper than the design needs. |
 | `referee.component_extra`, `referee.duplicate_reference`, `referee.pad_extra`, `referee.pad_layers`, `referee.pad_drill`, `referee.pad_plating`, `referee.pad_shape`, `referee.pad_size`, `referee.pad_corner_radius`, `referee.copper_layer_count`, `referee.outline_changed`, `referee.cutout_changed`, `referee.eco_invalid` | The board is different from its reference board, and the effect is not known. |
-| `pin_voltage.drive_path_incomplete`, `pin_voltage.drive_state_unknown`, `pin_voltage.input_bounds_missing`, `pin_voltage.limit_missing`, `pin_voltage.limit_source_missing`, `pin_voltage.part_not_fitted`, `pin_voltage.pull_up_load_unknown`, `pin_voltage.reference_missing`, `pin_voltage.supply_bounds_missing`, `pin_voltage.supply_pin_missing`, `pin_voltage.unassessed`, `passive_rating.unknown`, `insulation.input-missing`, `insulation.not-measured`, `insulation.record-conflict`, `protection_unassessed` | The check has no result, so a voltage or protection fault can stay on the board. |
+| `pin_voltage.drive_path_incomplete`, `pin_voltage.drive_state_unknown`, `pin_voltage.input_bounds_missing`, `pin_voltage.limit_missing`, `pin_voltage.limit_source_missing`, `pin_voltage.part_not_fitted`, `pin_voltage.pull_up_load_unknown`, `pin_voltage.reference_missing`, `pin_voltage.supply_bounds_missing`, `pin_voltage.supply_pin_missing`, `pin_voltage.unassessed`, `passive_rating.unknown`, `insulation.input-missing`, `insulation.not-measured`, `insulation.record-conflict`, `protection_unassessed`, `ground_join.unassessed` | The check has no result, so a voltage, protection or ground-join fault can stay on the board. |
 | `thermal_contact.gap_blocked`, `thermal_contact.zero_overlap`, `thermal_contact.partial_overlap`, `thermal_contact.unconfirmed`, `thermal_contact.uncertain_geometry`, `thermal_contact.curve_extrapolated`, `thermal_contact.airflow_deferred`, `thermal_contact.lumped_chassis_limit`, `thermal_contact.invalid_parameter`, `thermal_contact.invalid_units`, `thermal_contact.missing_target`, `thermal_dc_solver` | The heat path is bad or not known, so a part can become too hot. |
 | `assembly.unassessed`, `position.unassessed`, `swap.pad_ambiguous`, `swap.pad_missing`, `unsupported_custom_rule` | The check has no result, so an incorrect part, position or connection can stay on the board. |
 | `preflight.unconnected-pin`, `preflight.parity`, `preflight.unmatched-netclass-pattern`, `preflight.unmatched-dru-selector`, `rule_coverage.shadowed-netclass-pattern`, `dru.fab_profile_layer_mismatch`, `dru.fab_profile_unknown`, `dru.fab_profile_unsupported_layers` | A rule or a net does not apply where the designer expects it, so the checks can miss a fault. |
@@ -3285,6 +3327,9 @@ or `status` field is an explanation and has no row.
 | [`protection_bypass_path`](troubleshooting/more-drc-errors.md) | A path around the protection switch stays closed. | Copper contacts and declared part paths with the switch paths open. | Remove the bypass, or route the connection only through the switch. |
 | [`protection_open_normal_path`](troubleshooting/open-connection.md) | A required connection is open in normal operation. | Copper contacts and declared part paths with the switch paths closed. | Complete the route, or correct the pin map. |
 | [`protection_unassessed`](troubleshooting/rule-not-supported.md) | The data cannot prove a pass or a failure. | Pin maps, part entries, zone fills and copper shapes on the possible path. | Supply the data in the reason. Then run the audit again. |
+| [`ground_join.missing`](troubleshooting/open-connection.md) | Fewer permitted joins than expected connect two separate ground nets. | Count of fitted permitted joins across each assembly variant against `expected_count`. | Fit or add the permitted join part or net tie between the two ground nets. |
+| [`ground_join.extra`](troubleshooting/more-drc-errors.md) | An extra, unpermitted or direct-copper join connects two separate ground nets. | Detected joins, part kinds, impedance limits and copper contacts against `permitted_joins`. | Remove the extra join or copper short, or update `permitted_joins` in the plan. |
+| [`ground_join.unassessed`](troubleshooting/rule-not-supported.md) | The check lacks complete data to verify the ground joins. | Declared ground nets, part references and certainty of copper contacts on possible joins. | Fix the missing ground net, duplicate reference or unknown copper shape and run the audit again. |
 | [`position.unassessed`](troubleshooting/rule-not-supported.md) | The check lacks reliable data. | Profile, board identity, reference and CSV fields. | Supply all conventions and correct the source data. |
 | [`position.missing`](troubleshooting/more-drc-errors.md) | An expected reference is absent. | Assembly list after all filters. | Check the variant and export filters. |
 | [`position.extra`](troubleshooting/more-drc-errors.md) | The board lacks this reference. | CSV reference. | Check the board revision. |

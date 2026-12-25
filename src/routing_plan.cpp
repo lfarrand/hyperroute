@@ -1418,6 +1418,134 @@ void validate_passive_plan_fields(const RoutingPlan& plan, std::vector<PlanValid
     }
 }
 
+void parse_ground_joins(const JsonValue& obj, std::optional<GroundJoinSpec>& out,
+                        std::vector<PlanValidationError>& errors) {
+    if (obj.kind != JsonValue::Kind::Object) {
+        push_err(errors, "ground_joins", "expected an object", &obj);
+        return;
+    }
+    GroundJoinSpec spec;
+    const auto read_permitted = [&](const JsonValue& v, const std::string& path) {
+        parse_object_array(v, path, "permitted ground join",
+                           {"net_a", "net_b", "expected_count", "allowed_parts", "allowed_kinds"}, errors, [&] {
+                               spec.permitted_joins.emplace_back();
+                               return [&](const std::string& key, const JsonValue& val, const std::string& kp) {
+                                   auto& pj = spec.permitted_joins.back();
+                                   if (key == "net_a") read_string(val, kp, pj.net_a, errors);
+                                   else if (key == "net_b") read_string(val, kp, pj.net_b, errors);
+                                   else if (key == "expected_count") read_int(val, kp, pj.expected_count, errors);
+                                   else if (key == "allowed_parts") read_string_array(val, kp, pj.allowed_parts, errors);
+                                   else if (key == "allowed_kinds") read_string_array(val, kp, pj.allowed_kinds, errors);
+                                   else return false;
+                                   return true;
+                               };
+                           });
+    };
+    const auto read_parts = [&](const JsonValue& v, const std::string& path) {
+        parse_object_array(v, path, "ground join part",
+                           {"ref", "kind", "impedance_ohm", "pairs", "shield", "source"}, errors, [&] {
+                               spec.parts.emplace_back();
+                               return [&](const std::string& key, const JsonValue& val, const std::string& kp) {
+                                   auto& p = spec.parts.back();
+                                   if (key == "ref") read_string(val, kp, p.ref, errors);
+                                   else if (key == "kind") read_string(val, kp, p.kind, errors);
+                                   else if (key == "impedance_ohm") {
+                                       double ohm = 0.0;
+                                       if (read_double(val, kp, ohm, errors)) p.impedance_ohm = ohm;
+                                   } else if (key == "pairs") parse_string_pairs(val, kp, p.pairs, errors);
+                                   else if (key == "shield") read_string(val, kp, p.shield, errors);
+                                   else if (key == "source") read_string(val, kp, p.source, errors);
+                                   else return false;
+                                   return true;
+                               };
+                           });
+    };
+    for (std::size_t i = 0; i < obj.obj_keys.size(); ++i) {
+        const std::string& k = obj.obj_keys[i];
+        const JsonValue& v = obj.obj_vals[i];
+        const std::string kp = join_path("ground_joins", k);
+        if (k == "ground_nets") read_string_array(v, kp, spec.ground_nets, errors);
+        else if (k == "max_join_impedance_ohm") read_double(v, kp, spec.max_join_impedance_ohm, errors);
+        else if (k == "permitted_joins") read_permitted(v, kp);
+        else if (k == "parts") read_parts(v, kp);
+        else push_unknown_key(errors, kp, v, "ground_joins field", k,
+                              {"ground_nets", "max_join_impedance_ohm", "permitted_joins", "parts"});
+    }
+    out = std::move(spec);
+}
+
+void validate_ground_joins(const std::optional<GroundJoinSpec>& opt, std::vector<PlanValidationError>& errors) {
+    if (!opt) return;
+    const auto& spec = *opt;
+    std::set<std::string> ground_set;
+    if (spec.ground_nets.size() < 2) {
+        push_err(errors, "ground_joins.ground_nets", "at least two ground nets are required");
+    }
+    for (std::size_t i = 0; i < spec.ground_nets.size(); ++i) {
+        const std::string& g = spec.ground_nets[i];
+        const std::string gp = index_path("ground_joins.ground_nets", i);
+        if (g.empty()) push_err(errors, gp, "ground net name must not be empty");
+        else if (!ground_set.insert(g).second) push_err(errors, gp, "duplicate ground net '" + g + "'");
+    }
+    if (!std::isfinite(spec.max_join_impedance_ohm) || spec.max_join_impedance_ohm < 0.0) {
+        push_err(errors, "ground_joins.max_join_impedance_ohm", "must be a finite number >= 0");
+    }
+    static const std::set<std::string> kAllowedJoinKinds = {
+        "net_tie", "low_impedance_part", "resistor", "ferrite", "jumper", "mounting_hole", "copper_short"};
+    std::set<std::pair<std::string, std::string>> seen_pairs;
+    for (std::size_t i = 0; i < spec.permitted_joins.size(); ++i) {
+        const auto& pj = spec.permitted_joins[i];
+        const std::string pp = index_path("ground_joins.permitted_joins", i);
+        if (pj.net_a.empty()) push_err(errors, join_path(pp, "net_a"), "net_a must not be empty");
+        else if (!ground_set.empty() && !ground_set.count(pj.net_a))
+            push_err(errors, join_path(pp, "net_a"), "'" + pj.net_a + "' is not in ground_nets");
+        if (pj.net_b.empty()) push_err(errors, join_path(pp, "net_b"), "net_b must not be empty");
+        else if (!ground_set.empty() && !ground_set.count(pj.net_b))
+            push_err(errors, join_path(pp, "net_b"), "'" + pj.net_b + "' is not in ground_nets");
+        if (!pj.net_a.empty() && pj.net_a == pj.net_b)
+            push_err(errors, join_path(pp, "net_b"), "net_b must differ from net_a");
+        if (!pj.net_a.empty() && !pj.net_b.empty() && pj.net_a != pj.net_b) {
+            const auto pair = std::minmax(pj.net_a, pj.net_b);
+            if (!seen_pairs.insert(pair).second)
+                push_err(errors, pp, "duplicate permitted_joins entry for '" + pair.first + "' and '" + pair.second + "'");
+        }
+        if (pj.expected_count < 0)
+            push_err(errors, join_path(pp, "expected_count"), "expected_count must be >= 0");
+        for (std::size_t k = 0; k < pj.allowed_parts.size(); ++k) {
+            if (pj.allowed_parts[k].empty())
+                push_err(errors, index_path(join_path(pp, "allowed_parts"), k), "part reference must not be empty");
+        }
+        for (std::size_t k = 0; k < pj.allowed_kinds.size(); ++k) {
+            if (!kAllowedJoinKinds.count(pj.allowed_kinds[k]))
+                push_err(errors, index_path(join_path(pp, "allowed_kinds"), k),
+                         "expected net_tie, low_impedance_part, resistor, ferrite, jumper, mounting_hole or copper_short");
+        }
+    }
+    static const std::set<std::string> kPartKinds = {
+        "resistor", "ferrite", "net_tie", "mounting_hole", "jumper", "capacitor", "isolated"};
+    std::set<std::string> part_refs;
+    for (std::size_t i = 0; i < spec.parts.size(); ++i) {
+        const auto& p = spec.parts[i];
+        const std::string pp = index_path("ground_joins.parts", i);
+        if (p.ref.empty()) push_err(errors, join_path(pp, "ref"), "ref must not be empty");
+        else if (!part_refs.insert(p.ref).second)
+            push_err(errors, join_path(pp, "ref"), "duplicate ref '" + p.ref + "'");
+        if (!kPartKinds.count(p.kind)) {
+            push_err(errors, join_path(pp, "kind"),
+                     "expected resistor, ferrite, net_tie, mounting_hole, jumper, capacitor or isolated");
+        } else if ((p.kind == "isolated" || p.kind == "capacitor") && !p.pairs.empty()) {
+            push_err(errors, join_path(pp, "pairs"), "an isolated or capacitor part has no pairs");
+        }
+        if (p.impedance_ohm && (!std::isfinite(*p.impedance_ohm) || *p.impedance_ohm < 0.0)) {
+            push_err(errors, join_path(pp, "impedance_ohm"), "impedance_ohm must be a finite number >= 0");
+        }
+        for (std::size_t k = 0; k < p.pairs.size(); ++k) {
+            if (p.pairs[k].first.empty() || p.pairs[k].second.empty() || p.pairs[k].first == p.pairs[k].second)
+                push_err(errors, index_path(join_path(pp, "pairs"), k), "expected two different pad names");
+        }
+    }
+}
+
 void validate_protection_checks(const std::vector<ProtectionCheckSpec>& checks,
                                 std::vector<PlanValidationError>& errors) {
     const auto need = [&](const std::string& text, const std::string& path, std::string_view key) {
@@ -3617,6 +3745,7 @@ std::vector<PlanValidationError> validate_routing_plan(const RoutingPlan& plan) 
     validate_channels(plan.channels, errors);
     validate_protection_checks(plan.protection_checks, errors);
     validate_passive_plan_fields(plan, errors);
+    validate_ground_joins(plan.ground_joins, errors);
     validate_zone_families(plan, errors);
     if (plan.schema_version != kRoutingPlanSchemaVersion) {
         push_err(errors, "schema_version",
@@ -4456,6 +4585,8 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
             parse_rail_voltages(v, res.plan, res.errors);
         } else if (k == "passive_margins") {
             parse_passive_margins(v, res.plan, res.errors);
+        } else if (k == "ground_joins") {
+            parse_ground_joins(v, res.plan.ground_joins, res.errors);
         } else if (k == "zone_families") {
             parse_zone_families(v, res.plan, res.errors);
         } else if (k == "no_neckdown_classes") {
@@ -4471,7 +4602,7 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
             push_unknown_key(res.errors, k, v, "top-level key", k,
                              {"schema_version", "kind", "name", "description", "fab_tier", "pin_constraints",
                               "sense_taps", "decoupling_loops", "channels", "zone_families",
-                              "no_neckdown_classes", "gate_loops", "protection_checks",
+                              "no_neckdown_classes", "gate_loops", "protection_checks", "ground_joins",
                               "rail_voltages", "passive_margins", "fail_fast", "stages"});
         }
     }
@@ -4848,6 +4979,56 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
         });
         os << ",\n";
     }
+    if (plan.ground_joins) {
+        const auto& gj = *plan.ground_joins;
+        const auto list = [&](const auto& items, const auto& write) {
+            os << "[";
+            for (std::size_t i = 0; i < items.size(); ++i) {
+                if (i) os << ", ";
+                write(items[i]);
+            }
+            os << "]";
+        };
+        const auto text = [&](const std::string& s) { os << json_escape(s); };
+        const auto pair = [&](const std::pair<std::string, std::string>& p) {
+            os << "[" << json_escape(p.first) << ", " << json_escape(p.second) << "]";
+        };
+        os << "  \"ground_joins\": {\"ground_nets\": ";
+        list(gj.ground_nets, text);
+        os << ", \"max_join_impedance_ohm\": " << json_double(gj.max_join_impedance_ohm);
+        if (!gj.permitted_joins.empty()) {
+            os << ", \"permitted_joins\": ";
+            list(gj.permitted_joins, [&](const GroundJoinPermittedSpec& pj) {
+                os << "{\"net_a\": " << json_escape(pj.net_a)
+                   << ", \"net_b\": " << json_escape(pj.net_b)
+                   << ", \"expected_count\": " << pj.expected_count;
+                if (!pj.allowed_parts.empty()) {
+                    os << ", \"allowed_parts\": ";
+                    list(pj.allowed_parts, text);
+                }
+                if (!pj.allowed_kinds.empty()) {
+                    os << ", \"allowed_kinds\": ";
+                    list(pj.allowed_kinds, text);
+                }
+                os << "}";
+            });
+        }
+        if (!gj.parts.empty()) {
+            os << ", \"parts\": ";
+            list(gj.parts, [&](const GroundJoinPartSpec& p) {
+                os << "{\"ref\": " << json_escape(p.ref) << ", \"kind\": " << json_escape(p.kind);
+                if (p.impedance_ohm) os << ", \"impedance_ohm\": " << json_double(*p.impedance_ohm);
+                if (!p.pairs.empty()) {
+                    os << ", \"pairs\": ";
+                    list(p.pairs, pair);
+                }
+                if (!p.shield.empty()) os << ", \"shield\": " << json_escape(p.shield);
+                if (!p.source.empty()) os << ", \"source\": " << json_escape(p.source);
+                os << "}";
+            });
+        }
+        os << "},\n";
+    }
     if (!plan.gate_loops.empty()) {
         os << "  \"gate_loops\": [\n";
         for (std::size_t gi = 0; gi < plan.gate_loops.size(); ++gi) {
@@ -5094,6 +5275,8 @@ std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
         throw std::invalid_argument("the plugin plan cannot represent channels");
     if (!plan.protection_checks.empty())
         throw std::invalid_argument("the plugin plan cannot represent protection_checks");
+    if (plan.ground_joins)
+        throw std::invalid_argument("the plugin plan cannot represent ground_joins");
     if (!plan.zone_families.empty())
         throw std::invalid_argument("the plugin plan cannot represent zone_families");
     AutoPlanesStageParams ap;

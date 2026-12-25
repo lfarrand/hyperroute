@@ -6217,6 +6217,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             uopt.board_audit.channels = parsed_plan->channels;
             uopt.board_audit.decoupling_loops = parsed_plan->decoupling_loops;
             uopt.board_audit.protection_checks = parsed_plan->protection_checks;
+            uopt.board_audit.ground_joins = parsed_plan->ground_joins;
         }
         uopt.board_audit.commutation_loops.declared_loops = std::move(declared_commutation_loops);
         uopt.board_audit.commutation_loops.input_cap_max_mm = converter_input_cap_mm;
@@ -7419,6 +7420,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 uopt.board_audit.insulation = std::move(insulation);
                 if (parsed_plan) uopt.board_audit.channels = parsed_plan->channels;
                 if (parsed_plan) uopt.board_audit.protection_checks = parsed_plan->protection_checks;
+                if (parsed_plan) uopt.board_audit.ground_joins = parsed_plan->ground_joins;
                 uopt.board_audit.commutation_loops.declared_loops = std::move(declared_commutation_loops);
                 uopt.board_audit.commutation_loops.input_cap_max_mm = converter_input_cap_mm;
                 std::optional<PartDataCache> post_part_cache;

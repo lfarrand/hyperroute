@@ -39,6 +39,7 @@
 #include "kr/finding_witness.hpp"
 #include "kr/gate_loop.hpp"
 #include "kr/geometry.hpp"
+#include "kr/ground_join_audit.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/zone_fill_check.hpp"
 #include "kr/zone_signature.hpp"
@@ -713,6 +714,7 @@ struct BoardAuditOptions {
     std::vector<DecouplingLoopSpec> decoupling_loops;
     std::vector<DiffChannelSpec> channels{};
     std::vector<ProtectionCheckSpec> protection_checks{};  // From the plan. Empty: no check.
+    std::optional<GroundJoinSpec> ground_joins{};          // From the plan. Absent: list joins with no verdict.
     SemanticSilkscreenOptions semantic_silkscreen{};
     std::string raw_dru_text{};
     std::optional<PanelProfile> panel_profile;
@@ -749,6 +751,7 @@ struct BoardAuditReport {
     InsulationReport insulation{};
     std::vector<DiffChannelAuditReport> diff_channels;
     std::vector<ProtectionCheckReport> protection_checks;
+    GroundJoinAuditReport ground_joins;
     PlacementAudit placement_intent;
     PlacementRulesAudit placement_rules{};
     AssemblyPlacementAuditReport assembly_placement;

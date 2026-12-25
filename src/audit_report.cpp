@@ -1799,6 +1799,11 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
         if (pr.unknown_count > 0)
             res.verdict.reasons.push_back("passive_rating_unknown=" + std::to_string(pr.unknown_count));
     }
+    if (const auto n = count_ground_join_findings(res.board_audit.ground_joins, GroundJoinFindingKind::MissingJoin) +
+                       count_ground_join_findings(res.board_audit.ground_joins, GroundJoinFindingKind::ExtraJoin))
+        res.verdict.reasons.push_back("ground_join_failures=" + std::to_string(n));
+    if (const auto n = count_ground_join_findings(res.board_audit.ground_joins, GroundJoinFindingKind::Unassessed))
+        res.verdict.reasons.push_back("ground_join_unassessed=" + std::to_string(n));
     if (res.board_audit.rule_coverage && res.board_audit.rule_coverage->has_findings()) {
         res.verdict.reasons.push_back("rule_coverage_findings=" +
                                       std::to_string(res.board_audit.rule_coverage->diagnostics.size()));
@@ -2179,6 +2184,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
         o << "  \"diff_channels\": " << format_diff_channels_array_json(res.board_audit.diff_channels) << ",\n";
     if (!res.board_audit.protection_checks.empty())
         o << "  \"protection_checks\": " << format_protection_checks_json(res.board_audit.protection_checks) << ",\n";
+    if (res.board_audit.ground_joins.active())
+        o << "  \"ground_joins\": " << format_ground_joins_json(res.board_audit.ground_joins) << ",\n";
     if (!res.board_audit.placement_rules.empty())
         o << "  \"placement_rules\": " << format_placement_rules_json(res.board_audit.placement_rules) << ",\n";
     if (!res.board_audit.placement_intent.empty())
@@ -2974,6 +2981,10 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
     if (!res.board_audit.protection_checks.empty()) {
         o << "<h2>Protection Switch Checks</h2>\n<div class=\"panel\">\n"
           << render_protection_checks_html(res.board_audit.protection_checks) << "</div>\n";
+    }
+    if (res.board_audit.ground_joins.active()) {
+        o << "<h2>Ground Net Joins</h2>\n<div class=\"panel\">\n"
+          << render_ground_joins_html(res.board_audit.ground_joins) << "</div>\n";
     }
 
     // 3. Signal Integrity Findings
