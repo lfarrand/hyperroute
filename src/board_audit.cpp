@@ -5809,6 +5809,7 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     report.commutation_loops =
         audit_commutation_loops(pcb, rules, options.commutation_loops, &report.antipad_sliver);
     report.placement_intent = audit_placement_intent(pcb, options.placement_intent);
+    if (options.panel_profile) report.panel = audit_panel(pcb, *options.panel_profile);
     if (options.assembly_variant)
         report.assembly_variant = audit_assembly_variant(pcb, *options.assembly_variant);
     if (options.pick_and_place) {
@@ -6372,6 +6373,8 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
       << format_assembly_placement_audit_json(report.assembly_placement) << ",\n";
     o << "  \"commutation_loop_audit\": "
       << format_commutation_loop_audit_json(report.commutation_loops, 2) << ",\n";
+    if (report.panel)
+        o << "  \"panel\": " << format_panel_audit_json(*report.panel) << ",\n";
     if (!report.placement_rules.empty())
         o << "  \"placement_rules\": " << format_placement_rules_json(report.placement_rules) << ",\n";
     if (!report.placement_intent.empty())

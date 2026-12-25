@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/protection_audit.hpp"
+#include "board_shapes.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -1155,6 +1156,18 @@ void write_results(std::ostringstream& os, const std::vector<ProtectionResult>& 
 }
 
 }  // namespace
+
+bool detail::copper_graphic_shapes(const KiCadSExpr& item, const KiCadFootprint* fp, std::vector<Shape>& shapes) {
+    const Frame frame = fp ? Frame{fp->position_um, fp->rotation_deg} : Frame{};
+    Node graphic;
+    if (!add_exact_graphic(graphic, item, frame, 1)) return false;
+    bool exact = true;
+    for (auto& piece : graphic.copper) {
+        exact = exact && piece.certain;
+        shapes.push_back(std::move(piece.shape));
+    }
+    return exact;
+}
 
 // ---------------------------------------------------------------------------
 // Public functions

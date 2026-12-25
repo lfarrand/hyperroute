@@ -1852,6 +1852,21 @@ UnifiedAuditResult run_unified_board_audit(const KiCadPcb& pcb,
 // Public API: Deterministic schema_version = 1 JSON Serializer
 // ---------------------------------------------------------------------------
 
+std::string format_panel_audit_json(const PanelAuditReport& report) {
+    std::ostringstream o;
+    o << "{\"conflicts\":[";
+    for (std::size_t i = 0; i < report.conflicts.size(); ++i) {
+        const auto& f = report.conflicts[i];
+        o << (i ? "," : "") << "{\"feature\":" << json_escape(f.feature)
+          << ",\"object\":" << json_escape(f.object) << ",\"kind\":" << json_escape(f.kind) << "}";
+    }
+    o << "],\"unchecked\":[";
+    for (std::size_t i = 0; i < report.unchecked.size(); ++i)
+        o << (i ? "," : "") << json_escape(report.unchecked[i]);
+    o << "]}";
+    return o.str();
+}
+
 std::string format_tool_access_json(const ToolAccessReport& report) {
     std::ostringstream o;
     o.imbue(std::locale::classic());
@@ -1962,6 +1977,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
       << format_antipad_sliver_audit_json(res.board_audit.antipad_sliver, 2) << ",\n";
     if (res.board_audit.pick_and_place)
         o << "  \"pick_and_place\": " << format_pick_and_place_json(*res.board_audit.pick_and_place) << ",\n";
+    if (res.board_audit.panel)
+        o << "  \"panel\": " << format_panel_audit_json(*res.board_audit.panel) << ",\n";
     if (res.board_audit.tool_access)
         o << "  \"tool_access\": " << format_tool_access_json(*res.board_audit.tool_access) << ",\n";
     if (res.board_audit.assembly_variant)
@@ -2666,6 +2683,15 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
         o << "</tbody></table></div>\n";
     }
 
+    if (res.board_audit.panel) {
+        o << "<h2>Panel clearance</h2><p>Conflicts " << res.board_audit.panel->conflicts.size()
+          << ". Items not checked " << res.board_audit.panel->unchecked.size() << ".</p>\n";
+        for (const auto& f : res.board_audit.panel->conflicts)
+            o << "<p>" << html_escape(f.feature) << " touches " << html_escape(f.kind)
+              << " " << html_escape(f.object) << "</p>\n";
+        for (const auto& s : res.board_audit.panel->unchecked)
+            o << "<p>Not checked " << html_escape(s) << "</p>\n";
+    }
     if (res.board_audit.tool_access) {
         const auto& tool = *res.board_audit.tool_access;
         o << "<h2>Vertical tool access</h2><div class=\"panel\"><p>"

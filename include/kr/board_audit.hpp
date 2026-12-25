@@ -24,6 +24,7 @@
 
 #include "kr/antipad_sliver_audit.hpp"
 #include "kr/open_pin_audit.hpp"
+#include "kr/panel.hpp"
 #include "kr/tool_access_audit.hpp"
 #include "kr/assembly_variant.hpp"
 #include "kr/pick_and_place_audit.hpp"
@@ -685,6 +686,7 @@ struct BoardAuditOptions {
     std::vector<ProtectionCheckSpec> protection_checks{};  // From the plan. Empty: no check.
     SemanticSilkscreenOptions semantic_silkscreen{};
     std::string raw_dru_text{};
+    std::optional<PanelProfile> panel_profile;
 };
 
 // Courtyard and board edge gaps compared with the custom rules (plan item 332).
@@ -730,6 +732,7 @@ struct BoardAuditReport {
     std::vector<VminCaseSignoffResult> vmin_signoff;
     SenseTapBoardAuditReport sense_tap_audit;
     std::optional<RuleCoverageReport> rule_coverage{};
+    std::optional<PanelAuditReport> panel;
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,

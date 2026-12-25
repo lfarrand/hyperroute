@@ -1938,7 +1938,7 @@ item's work can be done on a cloud machine.
 | 265 | Add test points for nets without access, inside a fixed limit | VM, PC | router, routing_plan, board_audit | 264 | open |
 | 266 | Check equal track entry at the two pads of a small passive part | CI, VM | board_audit, router_cleanup, tests |  | open |
 | 267 | Keep the via protection type through import, routing and export | CI | board model, kicad_pcb, fab_profile_audit, tests |  | done 2026-12-22 |
-| 268 | Reserve panel edges and fiducials before placement and routing | CI | placer, board_audit, tests |  | open |
+| 268 | Reserve panel edges and fiducials before placement and routing | CI | panel, placer, board_audit, tests |  | done 2026-12-25 |
 | 269 | Report copper density and layer symmetry | CI | board_audit, audit_report, tests | 142 | open |
 | 270 | Write a manifest for the release package and stop on lost intent | CI | tools/fab_output_check.py, cross_format, tests |  | done 2026-12-22 |
 | 271 | Report the features that put a board in a higher price class | CI | fab_profile_audit, audit_report, tests | 263 | open |
@@ -2403,7 +2403,6 @@ than a wave has items, take them in the order the wave lists them.
     - **266** Check equal track entry at the two pads of a small passive part.
     <!-- 267 -->
     <!-- 268 -->
-    - **268** Reserve panel edges and fiducials before placement and routing.
     <!-- 269 -->
     - **269** Report copper density and layer symmetry (follows 142).
     <!-- 270 -->
@@ -2836,7 +2835,6 @@ flowchart LR
     i266["266 Check equal track entry at the two pads of a small passive part"]
     %% 267
     %% 268
-    i268["268 Reserve panel edges and fiducials before placement and routing"]
     %% 269
     i269["269 Report copper density and layer symmetry"]
     %% 271
@@ -3270,7 +3268,6 @@ flowchart LR
   i263 --> i333
   %% 333 follows 332
   %% 334 follows 268
-  i268 --> i334
   %% 336 follows 328
   %% 338 follows 142
   %% 339 follows 338
@@ -15064,7 +15061,7 @@ A via that states no value takes the value of the board. The defaults agree with
 
 ### 268. Reserve panel edges and fiducials before placement and routing
 
-**Status:** open
+**Status:** done 2026-12-25
 
 **Why.** The report cites supplier guidance of a 5 mm panel border and three panel fiducials. A connector that overhangs the edge can collide with a rail or a tab.
 
@@ -15076,6 +15073,17 @@ A via that states no value takes the value of the board. The defaults agree with
 **Tests.** Use one board with an overhanging connector, once with V-score and once with tabs. The two keepouts must be different.
 
 **Done when.** The audit reports each conflict with the panel profile. A board without a panel profile gives the same results as before.
+
+**25 December 2026.** The [C++ panel profile](USER_GUIDE.md#check-panel-clearance) gives the position
+of each rail, adjacent board and panel fiducial. The placer, router and audit use the same limits.
+The audit checks the fabrication drawing before it uses the courtyard. It lists each conflict and
+each object that needs a manual check. The supplier sets the gaps, rail width and number of marks.
+
+The synthetic tests in `tests/test_panel.cpp` include a connector with a body that extends
+2 mm beyond the board. A score line touches the body. A tab away from the connector clears it.
+A closed mark inside an open outline must keep all three findings for J3 at the score, rail and adjacent board.
+Without a profile, the board and unified JSON reports, HTML report and placement results on the
+synthetic examples were byte-identical to those at `8df7a18c`. This check did not run the router.
 
 ### 269. Report copper density and layer symmetry
 

@@ -1764,6 +1764,17 @@ bool connector_pose_ok(const PlacerBoard& board, const PlacerPart& part,
            copper_bounds_inside(board, part, d.gap_um);
 }
 
+// Check the same envelope in the move test and the final legality report.
+bool part_hits_keepout(const PlacerPart& part, const Box& courtyard, const PlacerKeepout& ko) {
+    if (const auto hit = ko.panel_overlap(part)) return *hit;
+    const auto poly = keepout_polygon(ko);
+    if (box_hits_keepout(courtyard, ko, poly)) return true;
+    for (const auto& pin : part.pins) {
+        if (pad_hits_keepout(placer_part_pin_world(part, pin), pin.pad_radius_um, ko, poly)) return true;
+    }
+    return false;
+}
+
 // Single-part exact hard-constraint check against outline, cutouts, keepouts, hard fences,
 // hard keep_away, placed parts' courtyards/keepouts, and inter-net pad clearances.
 bool is_part_pose_legal(const PlacerBoard& board, const FloorplanSpec& floorplan,
@@ -1827,13 +1838,7 @@ bool is_part_pose_legal(const PlacerBoard& board, const FloorplanSpec& floorplan
     // 4. Courtyard and pads clear of board keepouts on matching side.
     for (const auto& ko : board.keepouts) {
         if (!keepout_applies_to_part(ko, part)) continue;
-        const auto poly = keepout_polygon(ko);
-        if (box_hits_keepout(cw, ko, poly)) return false;
-        for (const auto& pin : part.pins) {
-            if (pad_hits_keepout(placer_part_pin_world(part, pin), pin.pad_radius_um, ko, poly)) {
-                return false;
-            }
-        }
+        if (part_hits_keepout(part, cw, ko)) return false;
     }
 
     // 5. Hard fences (member must stay inside; non-member must stay outside exclusive fence).
@@ -2717,6 +2722,8 @@ const char* placer_keepout_kind_name(PlacerKeepoutKind kind) {
         case PlacerKeepoutKind::FootprintForbid: return "footprint_forbid";
         case PlacerKeepoutKind::Cutout: return "cutout";
         case PlacerKeepoutKind::Antenna: return "antenna";
+        case PlacerKeepoutKind::PanelBody: return "panel_body";
+        case PlacerKeepoutKind::PanelCopper: return "panel_copper";
     }
     return "footprint_forbid";
 }
@@ -2733,6 +2740,17 @@ const char* placer_violation_kind_name(PlacerViolationKind kind) {
         case PlacerViolationKind::ClearanceViolation: return "clearance_violation";
     }
     return "out_of_bounds";
+}
+
+std::optional<bool> PlacerKeepout::panel_overlap(const PlacerPart& part) const {
+    if (kind != PlacerKeepoutKind::PanelBody && kind != PlacerKeepoutKind::PanelCopper)
+        return std::nullopt;
+    const Box local = kind == PlacerKeepoutKind::PanelBody
+                          ? (part.local_body_um.empty() ? part.local_courtyard_um : part.local_body_um)
+                          : connector_copper(part);
+    if (local.empty()) return false;
+    const Box b = transform_local_box(part, local).inflated(kZeroGap);
+    return b.x0 <= box_um.x1 && b.x1 >= box_um.x0 && b.y0 <= box_um.y1 && b.y1 >= box_um.y0;
 }
 
 PlacerKeepout PlacerKeepout::from_box(std::string keepout_name, const Box& box,
@@ -4144,17 +4162,7 @@ PlacerLegalityReport verify_placement_legality(const PlacerBoard& board,
         }
         for (const auto& ko : board.keepouts) {
             if (!keepout_applies_to_part(ko, part)) continue;
-            const auto poly = keepout_polygon(ko);
-            bool hit = box_hits_keepout(cw, ko, poly);
-            if (!hit) {
-                for (const auto& pin : part.pins) {
-                    if (pad_hits_keepout(placer_part_pin_world(part, pin), pin.pad_radius_um, ko, poly)) {
-                        hit = true;
-                        break;
-                    }
-                }
-            }
-            if (hit) {
+            if (part_hits_keepout(part, cw, ko)) {
                 add_v(PlacerViolationKind::KeepoutCollision, part.ref, ko.name,
                       "part '" + part.ref + "' collides with keepout '" + ko.name + "'");
             }
