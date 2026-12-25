@@ -51,6 +51,7 @@ add_executable(kr_tests
   test_antipad_sliver_audit.cpp
   test_parallel_runs.cpp
   test_commutation_loop.cpp
+  test_emc_audit.cpp
   test_panel.cpp
   test_converter_input_cap.cpp
   test_board_audit.cpp

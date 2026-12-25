@@ -3144,7 +3144,7 @@ item's work can be done on a cloud machine.
 | 403 | Extract post-layout parasitic R, L and C networks to SPICE subcircuits | CI, PC | new pex_extract module, commutation_loop, length_match, kicad_pcb, cli, tests | 196, 312 | done 2026-12-25 |
 | 404 | Run deterministic SPICE DC, AC, transient and noise simulation on schematics and extracted nets | CI, PC | new spice_sim module, cli, audit_report, tools, tests | 400, 403 | open |
 | 405 | Accelerate large PEX transient SPICE with cross-GPU Vulkan compute and optional CUDA cuDSS | PC, CI | experiments/native_gpu, gpu_capability, new spice_gpu module, cli, tests | 206, 210, 404 | open |
-| 406 | Run unified EMC pre-compliance risk analysis for FCC Part 15, CISPR 32 and CISPR 25 | CI | new emc_audit module, board_audit, commutation_loop, audit_report, cli, tests | 193, 196, 338, 340, 341, 344 | open |
+| 406 | Run unified EMC pre-compliance risk analysis for FCC Part 15, CISPR 32 and CISPR 25 | CI | new emc_audit module, board_audit, commutation_loop, audit_report, cli, tests | 193, 196, 338, 340, 341, 344 | done 2026-12-25 |
 | 407 | Analyse AC PDN plane-cavity resonance and step-load transient voltage droop | CI, PC | new pdn_cavity module, board_audit, audit_report, cli, tests | 343, 403, 404 | open |
 | 408 | Support first-class named xSignals through series passives and differential pairs | CI, PC | new xsignal module, length_match, routing_plan, diff_pair_router, diff_pair_tuner, board_audit, cli, tests | 141, 189, 312 | open |
 | 409 | Read-only local MCP server, bounded design queries and claim verification | CI | tools/kicad_noswig.py, tools/review_record.py, CLI, tests | 109, 198, 277 | open |
@@ -3655,7 +3655,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 405 -->
     - **405** Accelerate large PEX transient SPICE with cross-GPU Vulkan compute and optional CUDA cuDSS (follows 206, 210, 404).
     <!-- 406 -->
-    - **406** Run unified EMC pre-compliance risk analysis for FCC Part 15, CISPR 32 and CISPR 25 (follows 338, 340, 341, 344).
     <!-- 407 -->
     - **407** Analyse AC PDN plane-cavity resonance and step-load transient voltage droop (follows 343, 403, 404).
     <!-- 408 -->
@@ -4069,7 +4068,6 @@ flowchart LR
     %% 405
     i405["405 Accelerate large PEX transient SPICE with cross-GPU Vulkan compute and optional CUDA cuDSS"]
     %% 406
-    i406["406 Run unified EMC pre-compliance risk analysis for FCC Part 15, CISPR 32 and CISPR 25"]
     %% 407
     i407["407 Analyse AC PDN plane-cavity resonance and step-load transient voltage droop"]
     %% 408
@@ -19677,7 +19675,7 @@ These nine open items come from Lee's 11-item capability audit and the [primary-
 
 ### 406. Run unified EMC pre-compliance risk analysis for FCC Part 15, CISPR 32 and CISPR 25
 
-**Status:** open
+**Status:** done 2026-12-25
 
 **Why.** HyperRoute already plans or performs individual layout checks: return-path vias (item 140), plane slots (item 191), gate and commutation loops (items 193 and 196), parallel runs (item 338), via stubs (item 340), fast signals near plane edges (item 341) and separate ground joins (item 344). Engineers still have no unified EMC pre-compliance risk view tied to FCC Part 15, CISPR 32 or CISPR 25 with clock/switching harmonics, edge radiation and I/O filtering checks.
 

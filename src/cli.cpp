@@ -243,6 +243,12 @@ Options:
   --bom-revision REV     check the BOM revision against the board title block
   --bom-exclude-dnp      omit DNP parts from the two export sets
   --commutation-loops FILE  audit declared switching commutation loops from JSON (implies --audit-board)
+  --emc-profile NAME     select EMC pre-compliance regulatory profile: fcc_part15_b (default),
+                         fcc_part15_a, cispr32_b, cispr32_a, or cispr25 (implies --audit-board)
+  --emc-config FILE      read EMC pre-compliance clock/switching frequencies, rise times, and I/O
+                         connector inputs from JSON (implies --audit-board)
+  --emc-json FILE        write standalone deterministic EMC pre-compliance JSON report (implies --audit-board)
+  --emc-html FILE        write standalone offline HTML EMC pre-compliance report (implies --audit-board)
   --density-profile FILE  compare saved copper with JSON density limits (implies --audit-board)
   --net-bounds FILE      check the final copper against JSON net limits (implies --audit-board)
   --insulation-domains FILE  check JSON insulation records between voltage domains (implies --audit-board)
@@ -3281,6 +3287,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
     std::vector<std::string> via_spans;
     detail::NetScopeFilter protection;
     std::string audit_json_path, report_html_path;
+    std::string emc_config_path, emc_json_path, emc_html_path;
+    std::optional<EmcProfile> emc_profile_override;
     std::vector<std::pair<FindingNumber, std::string>> finding_pages;
     std::string density_path;
     std::string bounds_path;
@@ -3609,6 +3617,54 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             other_options = true;
             commutation_loops_path = args[++i];
             list_file_inputs.emplace_back(commutation_loops_path);
+            audit_board_flag = true;
+            continue;
+        }
+        if (a == "--emc-profile") {
+            if (i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with("--")) {
+                err << "error: specify a profile for --emc-profile (fcc_part15_b, fcc_part15_a, cispr32_b, cispr32_a, cispr25)\n";
+                return kExitUsage;
+            }
+            const auto parsed_profile = parse_emc_profile(args[++i]);
+            if (!parsed_profile) {
+                err << "error: unknown --emc-profile '" << args[i]
+                    << "' (expected fcc_part15_b, fcc_part15_a, cispr32_b, cispr32_a, or cispr25)\n";
+                return kExitUsage;
+            }
+            other_options = true;
+            emc_profile_override = *parsed_profile;
+            audit_board_flag = true;
+            continue;
+        }
+        if (a == "--emc-config") {
+            if (!emc_config_path.empty() || i + 1 >= args.size() || args[i + 1].empty() ||
+                args[i + 1].starts_with("--")) {
+                err << "error: specify one path for --emc-config\n";
+                return kExitUsage;
+            }
+            other_options = true;
+            emc_config_path = args[++i];
+            list_file_inputs.emplace_back(emc_config_path);
+            audit_board_flag = true;
+            continue;
+        }
+        if (a == "--emc-json") {
+            if (i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with("--")) {
+                err << "error: --emc-json needs a path\n";
+                return kExitUsage;
+            }
+            other_options = true;
+            emc_json_path = args[++i];
+            audit_board_flag = true;
+            continue;
+        }
+        if (a == "--emc-html") {
+            if (i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with("--")) {
+                err << "error: --emc-html needs a path\n";
+                return kExitUsage;
+            }
+            other_options = true;
+            emc_html_path = args[++i];
             audit_board_flag = true;
             continue;
         }
@@ -5819,6 +5875,32 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
             return fail("input.read", commutation_loops_path, e.what());
         }
     }
+    EmcAuditOptions cli_emc_options;
+    if (!emc_config_path.empty()) {
+        if (pcb_in.empty() || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
+            place_mode != PlacementMode::Off || !floorplan_file.empty()) {
+            err << "error: --emc-config requires a standalone or post-route audit with --pcb-in\n";
+            return kExitUsage;
+        }
+        if (!check_no_path_alias(emc_config_path, "--emc-config",
+                                 {pcb_out, output, report, audit_json_path, report_html_path,
+                                  emc_json_path, emc_html_path, save_plan_file, plan_report_path},
+                                 err)) {
+            return kExitUsage;
+        }
+        try {
+            cli_emc_options = parse_emc_config_json(read_file(emc_config_path));
+        } catch (const std::invalid_argument& e) {
+            err << "error: --emc-config '" << emc_config_path << "': " << e.what() << "\n";
+            return kExitUsage;
+        } catch (const std::exception& e) {
+            err << "error: --emc-config '" << emc_config_path << "': " << e.what() << "\n";
+            return fail("input.read", emc_config_path, e.what());
+        }
+    }
+    if (emc_profile_override) {
+        cli_emc_options.profile = *emc_profile_override;
+    }
     if (!max_iterations_set) opt.max_iterations = opt.wide_batch ? 20 : 40;
     if (ipc_density_override && gen_footprint_spec.empty()) {
         err << "error: --ipc-density requires --gen-footprint\n";
@@ -7630,6 +7712,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         }
         uopt.board_audit.commutation_loops.declared_loops = std::move(declared_commutation_loops);
         uopt.board_audit.commutation_loops.input_cap_max_mm = converter_input_cap_mm;
+        uopt.board_audit.emc = cli_emc_options;
 
         std::optional<PartDataCache> audit_part_cache;
         if (!audit_part_data_path.empty()) {
@@ -7750,6 +7833,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 return fail("output.write", report_html_path, "Cannot write the HTML report.");
             }
         }
+        if (!emc_json_path.empty()) {
+            const std::string emc_json_bytes = format_emc_audit_json(ures.board_audit.emc, 0) + "\n";
+            if (!write_output(emc_json_path, emc_json_bytes, protected_inputs, "EMC JSON report")) {
+                return fail("output.write", emc_json_path, "Cannot write the EMC JSON report.");
+            }
+        }
+        if (!emc_html_path.empty()) {
+            const std::string emc_html_bytes = render_emc_report_html(ures.board_audit.emc, ures.board_name);
+            if (!write_output(emc_html_path, emc_html_bytes, protected_inputs, "EMC HTML report")) {
+                return fail("output.write", emc_html_path, "Cannot write the EMC HTML report.");
+            }
+        }
         if (!finding_pages.empty()) {
             const KiCadPcb audited = ures.pcb_modified ? read_kicad_pcb(ures.updated_pcb_text) : std::move(pcb_doc);
             for (const auto& [number, path] : finding_pages) {
@@ -7851,7 +7946,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (same_file(init_path, in_path) || (!report.empty() && same_file(init_path, fs::path(report))) ||
             (!pcb_out.empty() && same_file(init_path, fs::path(pcb_out))) ||
             (!audit_json_path.empty() && same_file(init_path, fs::path(audit_json_path))) ||
-            (!report_html_path.empty() && same_file(init_path, fs::path(report_html_path)))) {
+            (!report_html_path.empty() && same_file(init_path, fs::path(report_html_path))) ||
+            (!emc_json_path.empty() && same_file(init_path, fs::path(emc_json_path))) ||
+            (!emc_html_path.empty() && same_file(init_path, fs::path(emc_html_path)))) {
             err << "error: --initial-session must not alias --input, --report, --pcb-out, --audit-json, or --report-html\n";
             return kExitUsage;
         }
@@ -7897,7 +7994,9 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if ((!pcb_out.empty() && same_file(fs::path(pcb_out), pf)) ||
             (!report.empty() && same_file(fs::path(report), pf)) ||
             (!audit_json_path.empty() && same_file(fs::path(audit_json_path), pf)) ||
-            (!report_html_path.empty() && same_file(fs::path(report_html_path), pf))) {
+            (!report_html_path.empty() && same_file(fs::path(report_html_path), pf)) ||
+            (!emc_json_path.empty() && same_file(fs::path(emc_json_path), pf)) ||
+            (!emc_html_path.empty() && same_file(fs::path(emc_html_path), pf))) {
             err << "error: outputs must not overwrite --plan input file\n";
             return kExitUsage;
         }
@@ -7913,6 +8012,8 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
         if (!report.empty()) other_outputs.emplace_back(report);
         if (!audit_json_path.empty()) other_outputs.emplace_back(audit_json_path);
         if (!report_html_path.empty()) other_outputs.emplace_back(report_html_path);
+        if (!emc_json_path.empty()) other_outputs.emplace_back(emc_json_path);
+        if (!emc_html_path.empty()) other_outputs.emplace_back(emc_html_path);
         std::vector<fs::path> forbid_plan_outs = route_protected_inputs;
         forbid_plan_outs.insert(forbid_plan_outs.end(), other_outputs.begin(), other_outputs.end());
         if (!check_no_path_alias(save_plan_file, "--save-plan", forbid_plan_outs, err) ||
@@ -8692,6 +8793,7 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                 }
                 uopt.board_audit.commutation_loops.declared_loops = std::move(declared_commutation_loops);
                 uopt.board_audit.commutation_loops.input_cap_max_mm = converter_input_cap_mm;
+                uopt.board_audit.emc = cli_emc_options;
                 std::optional<PartDataCache> post_part_cache;
                 if (!audit_part_data_path.empty()) {
                     PartDataCache loaded;
@@ -8802,6 +8904,18 @@ int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostrea
                     const std::string html_bytes = render_unified_audit_html(ures);
                     if (!write_output(report_html_path, html_bytes, protected_inputs, "HTML report")) {
                         return fail("output.write", report_html_path, "Cannot write the HTML report.");
+                    }
+                }
+                if (!emc_json_path.empty()) {
+                    const std::string emc_json_bytes = format_emc_audit_json(ures.board_audit.emc, 0) + "\n";
+                    if (!write_output(emc_json_path, emc_json_bytes, protected_inputs, "EMC JSON report")) {
+                        return fail("output.write", emc_json_path, "Cannot write the EMC JSON report.");
+                    }
+                }
+                if (!emc_html_path.empty()) {
+                    const std::string emc_html_bytes = render_emc_report_html(ures.board_audit.emc, ures.board_name);
+                    if (!write_output(emc_html_path, emc_html_bytes, protected_inputs, "EMC HTML report")) {
+                        return fail("output.write", emc_html_path, "Cannot write the EMC HTML report.");
                     }
                 }
                 post_route_audit = std::move(ures);

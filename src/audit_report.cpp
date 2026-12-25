@@ -2029,6 +2029,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
     if (!res.board_audit.connector_mating.findings.empty()) {
         o << "  \"connector_mating\": " << format_connector_mating_json(res.board_audit.connector_mating) << ",\n";
     }
+    o << "  \"emc_audit\": "
+      << format_emc_audit_json(res.board_audit.emc, 2) << ",\n";
 
     // decoupling_review
     o << "  \"decoupling_review\": {\n";
@@ -2618,6 +2620,11 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
       << res.board_audit.commutation_loops.loops.size() << "</div><div class=\"s\">Slots "
       << res.board_audit.commutation_loops.loops_with_slot_crossings << " &middot; Fwd Vias "
       << res.board_audit.commutation_loops.loops_with_pulsed_vias << "</div></div>\n";
+
+    o << "<div class=\"card\"><div class=\"k\">EMC Screening</div><div class=\"v\">"
+      << res.board_audit.emc.findings.size() << "</div><div class=\"s\">"
+      << html_escape(emc_profile_name(res.board_audit.emc.profile)) << " &middot; Unassessed "
+      << res.board_audit.emc.unassessed_count << "</div></div>\n";
 
     o << "<div class=\"card\"><div class=\"k\">Fab Drill Violations</div><div class=\"v\">"
       << fab_viols.size() << "</div><div class=\"s\">" << res.fab_drills.total_drills_checked
@@ -3487,6 +3494,9 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
 
     // 4c. Switching Commutation-Loop Copper Geometry & Partial Inductance
     o << render_commutation_loop_audit_html(res.board_audit.commutation_loops, &res.finding_witnesses.geometry);
+
+    // 4d. Unified EMC Pre-Compliance Screening (plan item 406)
+    o << render_emc_audit_html(res.board_audit.emc);
 
     // 5. Fab Drill Violations
     o << "<h2>Fab Drill Audit</h2>\n<div class=\"panel\">\n"

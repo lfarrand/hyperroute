@@ -594,6 +594,18 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("commutation_loops", "--commutation-loops", "Switching Commutation Loops", C::AuditsSignoff, "Integrity & Contracts", T::FilePath)
             .adv().filter("Commutation Loops JSON (*.json)").hint("loops.json")
             .desc("Audit switching commutation loop copper geometry and partial inductance (implies --audit-board)."));
+    add(SpecBuilder("emc_profile", "--emc-profile", "EMC Pre-Compliance Profile", C::AuditsSignoff, "Board Audit & Reports", T::EnumChoice)
+            .choices({"", "fcc_part15_b", "fcc_part15_a", "cispr32_b", "cispr32_a", "cispr25"}, "")
+            .desc("Select the EMC pre-compliance regulatory profile for frequency band screening (implies --audit-board)."));
+    add(SpecBuilder("emc_config", "--emc-config", "EMC Configuration JSON", C::AuditsSignoff, "Board Audit & Reports", T::FilePath)
+            .adv().filter("EMC Config JSON (*.json)").hint("emc_config.json")
+            .desc("Read EMC clock/switching frequencies, rise times, and external I/O connector settings (implies --audit-board)."));
+    add(SpecBuilder("emc_json", "--emc-json", "EMC Pre-Compliance JSON Output", C::AuditsSignoff, "Board Audit & Reports", T::FilePath)
+            .out_path().filter("JSON Report (*.json)").hint("emc_report.json")
+            .desc("Write standalone deterministic EMC pre-compliance JSON report (implies --audit-board)."));
+    add(SpecBuilder("emc_html", "--emc-html", "EMC Pre-Compliance HTML Output", C::AuditsSignoff, "Board Audit & Reports", T::FilePath)
+            .out_path().filter("HTML Report (*.html)").hint("emc_report.html")
+            .desc("Write standalone offline HTML EMC pre-compliance report (implies --audit-board)."));
     add(SpecBuilder("net_bounds", "--net-bounds", "Net Copper Bounds JSON", C::AuditsSignoff, "Integrity & Contracts", T::FilePath)
             .filter("Net Bounds JSON (*.json)").hint("limits.json")
             .desc("Check final copper length, width, and area against JSON net limits (implies --audit-board)."));

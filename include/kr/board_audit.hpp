@@ -38,6 +38,7 @@
 #include "kr/board.hpp"
 #include "kr/diff_channel_audit.hpp"
 #include "kr/commutation_loop.hpp"
+#include "kr/emc_audit.hpp"
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/fab_profile_audit.hpp"
 #include "kr/finding_witness.hpp"
@@ -737,6 +738,7 @@ struct BoardAuditOptions {
     std::optional<PanelProfile> panel_profile;
     PassiveEntryProfile passive_entry{};
     ViaStubOptions via_stubs{};
+    EmcAuditOptions emc{};
 };
 
 // Courtyard and board edge gaps compared with the custom rules (plan item 332).
@@ -794,6 +796,7 @@ struct BoardAuditReport {
     std::optional<PanelAuditReport> panel;
     PassiveEntryReport passive_entry;
     ViaStubReport via_stubs{};
+    EmcAuditReport emc{};
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,

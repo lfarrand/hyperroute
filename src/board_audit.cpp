@@ -6514,6 +6514,17 @@ BoardAuditReport audit_board(const KiCadPcb& pcb,
     if (!options.zone_families.empty()) {
         report.power_stage_pours = audit_power_stage_pours(pcb, options.zone_families, rules);
     }
+    {
+        EmcAuditInputs emc_inputs;
+        emc_inputs.si = &report.si;
+        emc_inputs.antipad_sliver = &report.antipad_sliver;
+        emc_inputs.commutation_loops = &report.commutation_loops;
+        emc_inputs.parallel_runs = &report.parallel_runs;
+        emc_inputs.via_stubs = &report.via_stubs;
+        emc_inputs.signal_boundaries = &report.signal_boundaries;
+        emc_inputs.ground_joins = &report.ground_joins;
+        report.emc = audit_emc(pcb, rules, options.emc, &emc_inputs);
+    }
     if (options.verdict_input) {
         BoardVerdictInput input = *options.verdict_input;
         input.insulation_failed = report.insulation.count(InsulationResult::Fail);

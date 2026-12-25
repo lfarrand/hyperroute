@@ -3546,6 +3546,7 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | `no_reference_copper`, `channel_reference_plane_gap`, `reference_copper_gap`, `plane_net_split`, `split_reference_plane`, `channel_split_reference_plane`, `plane_void`, `merged_plane_antipad_slot`, `si.return-via-proximity`, `missing_return_via`, `si.plane-edge-proximity`, `si.board-edge-proximity`, `si.foreign-region-crossing` | The return current has a long path or enters another functional area, so there is more noise and radiation. A foreign region crossing is a review point and not an error. |
 | `si.impedance-deviation`, `impedance_out_of_band`, `trunk_width_violation`, `breakout_length_exceeded`, `narrow_leg_layer_forbidden`, `narrow_leg_share_exceeded`, `uncoupled_run_exceeded`, `uncompensated_uncoupled_launch`, `channel_esd_stub_exceeded`, `stub_length`, `stub_span` | The impedance changes along the signal, so there are reflections at high data rates. |
 | `parallel-run.length-exceeded`, `parallel-run.coupling-exceeded`, `parallel-run.unassessed` | Two nets run together for too long or with high coupling, or the stackup data is absent for a coupling limit. |
+| `emc.clock-plane-split`, `emc.return-path-discontinuity`, `emc.switching-loop-area`, `emc.harmonic-band-exposure`, `emc.edge-radiation-perimeter`, `emc.slot-antenna-resonance`, `emc.io-esd-distance`, `emc.crosstalk-coupling`, `emc.via-stub-resonance`, `emc.ground-join-risk`, `emc.unassessed` | Pre-compliance EMC geometry screening found a radiator, a distant ESD filter, an aggregated return-path hazard or missing clock or switching timing inputs. This screening does not replace chamber testing. |
 | `channel_delay_skew_exceeded`, `channel_length_skew_exceeded`, `channel_barrel_skew_exceeded`, `delay_skew_exceeded`, `length_skew_exceeded`, `channel_via_asymmetry`, `unpermitted_via_transition` | The two signals of the pair do not arrive at the same time or by the same path. |
 | `orphan_stub`, `dangling_via`, `pour_intrusion` | Copper has a free end or cuts a power area. The net can get noise or a longer return path. |
 | `via_in_pad`, `via_in_pad_not_permitted`, `via_protection_dropped`, `solder-heat-near` | A solder joint can be bad, because solder or heat goes away from it. |
@@ -3755,6 +3756,17 @@ or `status` field is an explanation and has no row.
 | [`parallel-run.length-exceeded`](troubleshooting/more-drc-errors.md) | Two nets run in parallel for more than a declared class or plan length limit. | Total unshielded parallel length in mm within the rule gap, across segments, arcs and adjacent layers without a plane between them. | Increase the gap between the two nets, shorten the parallel run or add a reference plane between the layers. |
 | [`parallel-run.coupling-exceeded`](troubleshooting/more-drc-errors.md) | Estimated backward coupling between two nets exceeds the declared plan limit. | Saturated backward coupling coefficient `Kb = 0.25 * (kC + kL)` from the 2D quasi-TEM electrostatic model against the limit. | Increase the gap, move the traces closer to a reference plane or place a reference plane between adjacent layers. |
 | [`parallel-run.unassessed`](troubleshooting/rule-not-supported.md) | The check cannot evaluate a declared backward-coupling limit. | Stackup dielectric thickness, permittivity, copper thickness and reference plane presence. | Add complete stackup data and reference plane fills to the board, then run the audit again. |
+| [`emc.clock-plane-split`](troubleshooting/zone-conflict.md) | A clock or fast signal track crosses a reference-plane split, plane void or area without reference copper. | Split crossing length in mm against a zero-split target. | Route the clock or fast signal over an unbroken reference plane, or close the plane split. |
+| [`emc.return-path-discontinuity`](troubleshooting/more-drc-errors.md) | A signal layer transition lacks a nearby reference return via in the unified EMC screening model. | Distance in mm from the signal via to the nearest reference return via against the limit. | Place a reference return via beside the signal layer transition. |
+| [`emc.switching-loop-area`](troubleshooting/more-drc-errors.md) | A switching commutation loop or gate-drive loop has large copper area or crosses a plane slot. | Planar copper loop area in mm^2 against the screening limit (default 25 mm^2). | Move the ceramic input capacitor next to the switching stage and close the loop on an unbroken return plane. |
+| [`emc.harmonic-band-exposure`](troubleshooting/more-drc-errors.md) | Fundamental and odd harmonics of a clock or switching regulator up to `f_knee = 0.5 / t_r` fall inside active FCC Part 15, CISPR 32 or CISPR 25 bands. | Knee frequency `f_knee` in MHz and odd harmonic count mapped to active profile bands. | Control layout radiators on the source net, slow edge rates if permitted and verify harmonic peaks in the lab. |
+| [`emc.edge-radiation-perimeter`](troubleshooting/more-drc-errors.md) | A clock or fast signal runs near `Edge.Cuts` or a reference-plane edge without ground edge stitching vias at `<= lambda / 20`. | Maximum stitching-via gap in mm against `lambda / 20`, or edge distance in multiples of dielectric height `H`. | Move the fast track inward from the board edge or add perimeter ground stitching vias spaced at `<= lambda / 20`. |
+| [`emc.slot-antenna-resonance`](troubleshooting/zone-conflict.md) | A plane slot or merged antipad slot forms a half-wave slot radiator near active regulatory bands. | Slot length in mm and estimated half-wave resonant frequency in MHz with explicit permittivity uncertainty. | Restore plane web copper by increasing via pitch or removing the slot under fast tracks. |
+| [`emc.io-esd-distance`](troubleshooting/more-drc-errors.md) | An external I/O connector lacks ESD or common-mode filtering near its pins, or the protection return via is too far away. | Copper path distance in mm from the connector pin to the TVS, common-mode choke or ferrite bead (default limit 10 mm) and return distance (default 5 mm). | Place the TVS, common-mode choke or ferrite bead within 10 mm of the connector pins with a local ground or chassis return via. |
+| [`emc.crosstalk-coupling`](troubleshooting/more-drc-errors.md) | A parallel-run length or backward-coupling failure can couple noise onto nearby nets or external cables. | Measured parallel length in mm or saturated backward coupling `Kb` against the declared limit. | Increase track spacing or place a reference plane between adjacent signal layers. |
+| [`emc.via-stub-resonance`](troubleshooting/more-drc-errors.md) | An unused via stub exceeds its length limit and adds a quarter-wave resonant stub. | Residual via stub length in mm and estimated quarter-wave frequency in GHz. | Backdrill the unused via stub or route on a layer near the far side of the board. |
+| [`emc.ground-join-risk`](troubleshooting/more-drc-errors.md) | Separate ground domains have a missing or extra join that can drive common-mode voltage across cables. | Detected join count against the declared ground-join contract. | Restore the single controlled star join between the separate ground domains. |
+| [`emc.unassessed`](troubleshooting/rule-not-supported.md) | Missing clock frequency or rise time prevents bounding a harmonic or wavelength radiation formula. | Required input names (`frequency_mhz`, `rise_time_ns`) that are absent for a clock or switching net. | Supply `frequency_mhz` and `rise_time_ns` in `--emc-config` and run the audit again. |
 | [`electrical-intent.power-stage-bridge`](troubleshooting/more-drc-errors.md) | A power-stage copper bridge contract is verified, violated or unassessed. | Bridge copper width in mm against the contract minimum, or the missing assumptions. | Supply operating current loads and keep bridge copper at or above the minimum width. |
 | [`electrical-intent.gate-return-loop`](troubleshooting/more-drc-errors.md) | A gate-drive and switching-return loop contract is verified, violated or unassessed. | Routed gate-return length in mm against the contract limit, or the missing assumptions. | Shorten the gate-return path and keep the return copper close to the gate track. |
 | [`electrical-intent.kelvin-sense-tap`](troubleshooting/more-drc-errors.md) | A Kelvin sense-tap contract is verified, violated or unassessed. | Distance in mm from the sense copper to the target tap pad, or the missing assumptions. | Tap the sense net directly at the target pad outside the high-current path. |
@@ -5097,3 +5109,46 @@ Every JSON response echoes exact SHA-256 digests of the input files (`input_file
 and `input_manifest_sha256`), marks every truncated or unavailable response
 explicitly, and escapes untrusted board text. The stdio MCP wrapper remains
 subject to the Item 409 coding-agent raw-vs-MCP false-claim benchmark.
+
+## Unified EMC pre-compliance screening
+
+`--audit-board` runs read-only EMC pre-compliance geometry screening (plan item 406)
+and writes the `emc_audit` section into `--audit-json` and `--report-html`. Use
+`--emc-profile`, `--emc-config`, `--emc-json` and `--emc-html` to select a regulatory
+profile, supply clock and switching parameters, and write standalone deterministic
+JSON and offline HTML reports (with zero external scripts or network URLs).
+
+```bash
+hyperroute --pcb-in board.kicad_pcb --emc-profile cispr32_b --emc-config emc_config.json \
+           --emc-json emc_report.json --emc-html emc_report.html
+```
+
+Supported profiles for `--emc-profile`:
+
+- `fcc_part15_b` (default): FCC Part 15 Class B (conducted 0.15-30 MHz, radiated 30 MHz-40 GHz at 3 m).
+- `fcc_part15_a`: FCC Part 15 Class A (conducted 0.15-30 MHz, radiated 30 MHz-40 GHz at 10 m).
+- `cispr32_b`: CISPR 32 Class B (conducted 0.15-30 MHz, radiated 30 MHz-6 GHz).
+- `cispr32_a`: CISPR 32 Class A (conducted 0.15-30 MHz, radiated 30 MHz-6 GHz).
+- `cispr25`: CISPR 25 automotive bands (conducted 0.15-30 MHz, radiated 30-2500 MHz at 1 m ALSE).
+
+The audit aggregates findings from items 140 (return-path vias and plane splits),
+191 (merged antipad slots), 193 (gate-drive loops), 196 (switching commutation loops),
+338 (parallel runs), 340 (via stubs), 341 (fast signals near plane or board edges)
+and 344 (separate ground joins) into one severity-ranked EMC risk model. It also adds:
+
+- Clock and switching-regulator fundamental plus odd harmonic frequency estimation up
+  to `f_knee = 0.5 / t_r`, mapped to the active regulatory bands.
+- Board-edge perimeter radiation and edge stitching via spacing (`<= lambda / 20`)
+  plus half-wave plane-slot antenna resonance estimation.
+- External I/O connector filtering and ESD protection proximity (TVS, common-mode
+  choke or ferrite bead distance from connector pins and local ground return).
+- An ordered pre-compliance lab test plan (near-field H/E scans, cable current clamp,
+  LISN conducted sweep and radiated chamber sweep).
+
+**Limits and kill criterion.** This audit is pre-compliance geometry screening only
+(`chamber_compliance_claim: false`). It states explicit analytical uncertainty bounds
+(`+/- 10 to 15 dB` equivalent field uncertainty; excludes enclosure shielding, attached
+cable harnesses, IC drive impedance and chamber calibration) and never replaces
+accredited chamber testing. EMC findings never change `BoardVerdict` or the CLI exit
+code. If a clock or switching net lacks `frequency_mhz` or `rise_time_ns`, the check
+reports `emc.unassessed` and names the missing input rather than inventing a pass.
