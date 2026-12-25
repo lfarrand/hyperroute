@@ -20,15 +20,17 @@ from collections import defaultdict
 import csv
 import hashlib
 import json
+import math
 import os
 import re
 from typing import Any, Callable
 
+import fab_outline
 from kicad_noswig import SExpr, kicad_rotate, parse_sexpr
 
 MANIFEST_NAME = "release-manifest.json"
 MANIFEST_KIND = "hyperroute-release-manifest"
-MANIFEST_SCHEMA_VERSION = 1
+MANIFEST_SCHEMA_VERSION = 2
 
 REQUIRED_FORMATS = ("gerber", "excellon", "ipcd356")
 OPTIONAL_FORMATS = ("position", "via-protection")
@@ -459,6 +461,7 @@ def read_board(path: str, variant: str | None = None) -> dict[str, Any]:
         "variant": variant,
         "dnp": sorted(dnp),
         "origin_mm": (origin.num(1), origin.num(2)) if origin else (0.0, 0.0),
+        "outline_draws_um": fab_outline.board_draws(root),
         "features": features,
     }
 
@@ -637,7 +640,7 @@ def build_manifest(directory: str, board: dict[str, Any], pkg: dict[str, Any],
         "kind": MANIFEST_KIND,
         "generator": " ".join(str(software[k]) for k in ("Vendor", "Version") if k in software),
         "board": {**{key: board[key] for key in ("file", "sha256", "title", "revision", "date",
-                                                  "thickness_mm", "copper_layers")},
+                                                  "thickness_mm", "copper_layers", "outline_draws_um")},
                   "outline_bbox_um": outline_bbox_um},
         "stackup": board["stackup"],
         "assembly": {"variant": board["variant"], "dnp": board["dnp"]},
@@ -662,10 +665,17 @@ def _load_manifest(path: str) -> dict[str, Any]:
             raise ValueError(f"the manifest has no valid {what}")
 
     need(isinstance(manifest, dict) and manifest.get("kind") == MANIFEST_KIND, "kind")
-    need(manifest.get("schema_version") == MANIFEST_SCHEMA_VERSION, "schema_version")
+    version = manifest.get("schema_version")
+    need(type(version) is int and version in (1, MANIFEST_SCHEMA_VERSION), "schema_version")
     board, files, intent = manifest.get("board"), manifest.get("files"), manifest.get("intent")
     need(isinstance(board, dict) and isinstance(board.get("copper_layers"), list), "board")
     need(board.get("revision") is None or isinstance(board["revision"], str), "revision")
+    if version == MANIFEST_SCHEMA_VERSION or "outline_draws_um" in board:
+        draws = board.get("outline_draws_um")
+        need(isinstance(draws, list) and bool(draws) and all(
+            isinstance(row, list) and len(row) in (4, 7)
+            and all(type(v) in (int, float) and abs(v) < 1e12 and math.isfinite(v) for v in row)
+            and (len(row) == 4 or row[6] in (-1, 1)) for row in draws), "outline draws")
     bbox = board.get("outline_bbox_um")
     need(isinstance(bbox, list) and len(bbox) == 4
          and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in bbox), "outline")

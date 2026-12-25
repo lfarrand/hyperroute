@@ -236,9 +236,9 @@ class PackageCheck(unittest.TestCase):
     def path(self, name):
         return os.path.join(self.dir, name)
 
-    def write_manifest(self, accepted=frozenset(ALWAYS_LOST.split(","))):
+    def write_manifest(self, accepted=frozenset(ALWAYS_LOST.split(",")), board_path=BOARD):
         names = [n for n in os.listdir(self.dir) if n != rm.MANIFEST_NAME]
-        board = rm.read_board(BOARD, "Lite")
+        board = rm.read_board(board_path, "Lite")
         pkg = rm.read_package(self.dir, names)
         manifest = rm.build_manifest(self.dir, board, pkg, rm.compare_intent(board, pkg), accepted,
                                      rm.parse_formats(ALL_FORMATS), OUTLINE)
@@ -258,6 +258,65 @@ class PackageCheck(unittest.TestCase):
 
     def test_correct_package_passes(self):
         self.assertEqual(self.check(), [])
+
+    @unittest.skipUnless(ROUTER, "hyperroute is not built")
+    def test_profile_matching_with_current_file_hashes(self):
+        name = f"{STEM}-Edge_Cuts.gm1"
+        with open(self.path(name), encoding="utf-8") as f:
+            original = f.read()
+
+        def slot(x, y=200):
+            x, y = round(x * 1000), round(y * 1000)
+            return (f"X{x}Y{y}D02*\nX{x+400}Y{y}D01*\nX{x+400}Y{y+3000}D01*\n"
+                    f"X{x}Y{y+3000}D01*\nX{x}Y{y}D01*\n")
+
+        def verify(text, positions, expected, version=2, circle=False):
+            with open(self.path(name), "w", encoding="utf-8", newline="\n") as f:
+                f.write(text)
+            # Apply the fixture's drill origin (100, 80 mm) and invert Y.
+            shapes = [f'(gr_rect (start {100+x/1000:.6f} 79.8) (end {100+(x+.4)/1000:.6f} 79.797)'
+                      ' (layer "Edge.Cuts"))' for x in positions]
+            if circle:
+                shapes.append('(gr_circle (center 105 75) (end 106 75) (layer "Edge.Cuts"))')
+            with tempfile.TemporaryDirectory() as work:
+                source = os.path.join(work, os.path.basename(BOARD))
+                shutil.copyfile(BOARD, source)
+                edit(source, "(gr_rect", "\n".join(shapes) + "\n(gr_rect")
+                manifest = self.write_manifest(board_path=source)
+            self.assertEqual(manifest["schema_version"], 2)
+            if version == 1:
+                def old(manifest):
+                    manifest["schema_version"] = 1
+                    del manifest["board"]["outline_draws_um"]
+                self.change_manifest(old)
+            self.assertEqual(self.check(), [])
+            report = foc.check_release_package(self.dir, hyperroute_bin=ROUTER, second_checker_mode="none")
+            self.assertEqual(report["verdict"], "fail" if expected else "pass", report["findings"])
+            self.assertEqual(codes(report["findings"]), [expected] if expected else [])
+            self.assertEqual(report["connectivity"]["outline_reference_available"], version == 2)
+            if expected:
+                self.assertEqual(len(report["findings"][0]["position_um"]), 2)
+
+        mismatch = "release.outline_mismatch"
+        # The package fixture is 40 mm wide. Put the first slot beside the opposite edge.
+        for draws, positions, expected in (
+            (slot(39999.4), [.2], mismatch), (slot(.2, 7200), [.2], mismatch),
+            (slot(5000, 7200), [.2], mismatch), ("", [.2], mismatch), (slot(.2), [], mismatch),
+            (slot(1.2), [.2], None), (slot(1.201), [.2], mismatch),
+            (slot(100.7) + slot(99.4), [100, 101.4], None),
+            (slot(100.1) + slot(100.6) + slot(110.2), [100, 110, 110.5], mismatch),
+        ):
+            with self.subTest(draws=draws, positions=positions):
+                verify(original.replace("M02*", draws + "M02*"), positions, expected)
+        # Reverse and split the top edge. Plot the circle before the slot as two arcs.
+        reverse = original.replace("X0Y30000000D02*\nX40000000Y30000000D01*",
+                                   "X40000000Y30000000D02*\nX20000000Y30000000D01*\n"
+                                   "X0Y30000000D01*\nX40000000Y30000000D02*")
+        arcs = ("G75*\nG02*\nX6000000Y5000000D02*\nX4000000Y5000000I-1000000J0D01*\n"
+                "X6000000Y5000000I1000000J0D01*\nG01*\n")
+        verify(reverse.replace("M02*", arcs + slot(.2) + "M02*"), [.2], None, circle=True)
+        verify(original, [], None, version=1)
+        verify(original.replace("X0Y30000000D01*", "X0Y29995000D01*"), [], "release.outline_gap", version=1)
 
     def test_manifest_is_the_same_for_the_same_files(self):
         first = rm.manifest_text(self.write_manifest())
@@ -285,9 +344,12 @@ class PackageCheck(unittest.TestCase):
             return lambda m: m["files"][0].update(path=value)
 
         for change in (
-            lambda m: m.update(kind="other"), lambda m: m.update(schema_version=2), lambda m: m.update(files=[]),
+            lambda m: m.update(kind="other"), lambda m: m.update(schema_version=3), lambda m: m.update(files=[]),
             lambda m: m["files"].append(dict(m["files"][0])), lambda m: m.update(intent={}),
             lambda m: m["board"].update(outline_bbox_um=[0, 0, True, 1]), lambda m: m["board"].update(revision=3),
+            lambda m: m["board"].pop("outline_draws_um"),
+            lambda m: m["board"].update(outline_draws_um=[[0, 0, 1, 1, 0, 0, 0]]),
+            lambda m: m["board"].update(outline_draws_um=[[0, 0, 1, float("nan")]]),
             lambda m: m.update(drill_tools=None),
             lambda m: m.update(drill_tools=[{"file": [], "tool": 1}]),
             set_path("../x.gbr"), set_path("a\\b"), set_path(".."),
@@ -299,6 +361,16 @@ class PackageCheck(unittest.TestCase):
         with open(self.path(rm.MANIFEST_NAME), "w", encoding="utf-8") as f:
             f.write("{")
         self.assertEqual(codes(self.check()), ["release.manifest_invalid"])
+
+    def test_old_manifest_has_no_board_edges(self):
+        self.write_manifest()
+
+        def old(manifest):
+            manifest["schema_version"] = 1
+            del manifest["board"]["outline_draws_um"]
+
+        self.change_manifest(old)
+        self.assertEqual(self.check(), [])
 
     def test_removed_file(self):
         os.remove(self.path(f"{STEM}-In1_Cu.g1"))
@@ -472,6 +544,96 @@ class CommandLine(unittest.TestCase):
         os.remove(os.path.join(self.pkg, rm.MANIFEST_NAME))
         rc, report, _ = self.run_tool("--package", self.pkg)
         self.assertEqual((rc, codes(report["findings"])), (5, ["release.manifest_missing"]))
+
+    @unittest.skipUnless(ROUTER, "hyperroute is not built")
+    def test_open_profile_stops_the_write(self):
+        def gap(cmd, **kwargs):
+            done = fake_kicad(cmd, **kwargs)
+            if "gerbers" in cmd:
+                path = os.path.join(cmd[cmd.index("--output") + 1], f"{STEM}-Edge_Cuts.gm1")
+                edit(path, "X0Y30000000D01*", "X0Y29995000D01*")
+            return done
+
+        rc, report, err = self.write("--formats", ALL_FORMATS, "--accept-lost", ALWAYS_LOST, run=gap)
+        self.assertEqual((rc, codes(report["findings"])), (5, ["release.outline_gap"]))
+        self.assertIn("[0.0, 29995.0] um", err)
+        self.assertFalse(os.path.exists(self.pkg))
+
+    @unittest.skipUnless(ROUTER, "hyperroute is not built")
+    def test_cutout_with_unchanged_extent_and_updated_hash(self):
+        rc, _, err = self.write("--formats", ALL_FORMATS, "--accept-lost", ALWAYS_LOST)
+        self.assertEqual((rc, err), (0, ""))
+        name = f"{STEM}-Edge_Cuts.gm1"
+        outline = os.path.join(self.pkg, name)
+        edit(outline, "M02*", "G75*\nX3000000Y2000000D02*\nG03*\nX3000000Y2000000I-1000000J0D01*\nM02*")
+        path = os.path.join(self.pkg, rm.MANIFEST_NAME)
+        with open(path, encoding="utf-8") as f:
+            manifest = json.load(f)
+        with open(outline, "rb") as f:
+            data = f.read()
+        entry = next(e for e in manifest["files"] if e["path"] == name)
+        entry.update(sha256=hashlib.sha256(data).hexdigest(), bytes=len(data))
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(manifest, f)
+        rc, report, _ = self.run_tool("--package", self.pkg)
+        self.assertEqual((rc, codes(report["findings"])), (5, ["release.outline_mismatch"]))
+        self.assertIn("position_um", report["findings"][0])
+        self.assertEqual(report["connectivity"]["outline_bbox_um"], OUTLINE)
+
+    @unittest.skipUnless(ROUTER, "hyperroute is not built")
+    def test_moved_cutout_and_v1_manifest_exit_codes(self):
+        rc, _, err = self.write("--formats", ALL_FORMATS, "--accept-lost", ALWAYS_LOST)
+        self.assertEqual((rc, err), (0, ""))
+        name = f"{STEM}-Edge_Cuts.gm1"
+        outline = os.path.join(self.pkg, name)
+        path = os.path.join(self.pkg, rm.MANIFEST_NAME)
+        with open(path, encoding="utf-8") as f:
+            manifest = json.load(f)
+        with open(outline, encoding="utf-8") as f:
+            base = f.read()
+
+        def slot(x, y):
+            x, y = round(x * 1000), round(y * 1000)
+            return (f"X{x}Y{y}D02*\nX{x+400}Y{y}D01*\nX{x+400}Y{y+3000}D01*\n"
+                    f"X{x}Y{y+3000}D01*\nX{x}Y{y}D01*\n")
+
+        def run_with(text, updater):
+            data = text.encode("utf-8")
+            with open(outline, "wb") as f:
+                f.write(data)
+            updated = json.loads(json.dumps(manifest))
+            next(e for e in updated["files"] if e["path"] == name).update(
+                sha256=hashlib.sha256(data).hexdigest(), bytes=len(data))
+            updater(updated)
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(updated, f)
+            return self.run_tool("--package", self.pkg)
+
+        board_slot = [[.2, 200, .6, 200], [.6, 200, .6, 203], [.6, 203, .2, 203], [.2, 203, .2, 200]]
+        for case, x, y, expected_rc in (
+            ("control", .2, 200, 0),
+            ("far_edge", 39999.4, 200, 5),
+            ("same_edge_7mm", .2, 7200, 5),
+            ("interior", 20000, 7200, 5),
+        ):
+            with self.subTest(case=case):
+                rc, report, _ = run_with(
+                    base.replace("M02*", slot(x, y) + "M02*"),
+                    lambda m: m["board"]["outline_draws_um"].extend(board_slot),
+                )
+                self.assertEqual(rc, expected_rc)
+                self.assertEqual(report["verdict"], "pass" if expected_rc == 0 else "fail")
+                self.assertEqual(codes(report["findings"]), [] if expected_rc == 0 else ["release.outline_mismatch"])
+
+        def to_v1(m):
+            m["schema_version"] = 1
+            del m["board"]["outline_draws_um"]
+
+        rc, report, _ = run_with(base, to_v1)
+        self.assertEqual((rc, report["verdict"], report["findings"]), (0, "pass", []))
+        self.assertFalse(report["connectivity"]["outline_reference_available"])
+        rc, report, _ = run_with(base.replace("X0Y30000000D01*", "X0Y29995000D01*"), to_v1)
+        self.assertEqual((rc, report["verdict"], codes(report["findings"])), (5, "fail", ["release.outline_gap"]))
 
     @unittest.skipUnless(ROUTER, "hyperroute is not built")
     def test_board_that_fails_a_check_gives_no_package(self):

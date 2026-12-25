@@ -2774,6 +2774,35 @@ The manifest keeps the list of lost features and shows that you accepted them.
 The check of the dielectric constant and the loss tangent applies only to a board with impedance control.
 The tool does not look for other features, such as text notes on a drawing layer.
 
+### Exported board outline
+
+Use `tools/fab_output_check.py --pcb` to check the Gerber profile against the board.
+The profile must have one closed outer loop. Each cutout must be closed and fully inside that loop.
+Edges must meet at their endpoints. Even a gap smaller than 1 um fails this check.
+
+The tool compares the outer edge with the outer edge of `Edge.Cuts`. Each cutout must match a different
+cutout on the board. The distance between the centre lines must be 1 um or less in both directions.
+The check includes lines, arcs, circles, rectangles and polygons on the board and in footprints.
+The tool stops if it cannot read a shape, for example a Bézier curve.
+
+With `--write-package`, the tool puts the board edges in the version 2 manifest.
+With `--package`, it uses those edges again. The checks of the job size, outline box and file hashes still apply.
+A version 1 package or a Gerber folder alone has no board edges. The tool checks the profile itself
+and sets `outline_reference_available` to false.
+
+Read `outline_findings` in the report. For a package, see `connectivity.outline_findings`.
+Each position is in um from the plot origin, with positive Y up. A missing file can have no position.
+
+| Outline finding | Action |
+|---|---|
+| [`release.outline_gap`](https://github.com/lfarrand/hyperroute/blob/main/docs/troubleshooting/more-drc-errors.md) | Close the gap in the outer loop. |
+| [`release.outline_duplicate`](https://github.com/lfarrand/hyperroute/blob/main/docs/troubleshooting/more-drc-errors.md) | Remove the repeated edge or the edge of zero length. |
+| [`release.outline_open_cutout`](https://github.com/lfarrand/hyperroute/blob/main/docs/troubleshooting/more-drc-errors.md) | Close the cutout. |
+| [`release.outline_wrong_layer`](https://github.com/lfarrand/hyperroute/blob/main/docs/troubleshooting/more-drc-errors.md) | Check that one file has the Profile function in the file and in the job. |
+| [`release.outline_crossing`](https://github.com/lfarrand/hyperroute/blob/main/docs/troubleshooting/more-drc-errors.md) | Keep the loops apart. Remove crossings and branches. |
+| [`release.outline_containment`](https://github.com/lfarrand/hyperroute/blob/main/docs/troubleshooting/more-drc-errors.md) | Keep one outer loop. Do not put one cutout inside another. |
+| [`release.outline_mismatch`](https://github.com/lfarrand/hyperroute/blob/main/docs/troubleshooting/more-drc-errors.md) | Compare the plot with the board edges, the job size and the manifest. |
+
 ### Package findings
 
 | Package finding | Meaning |
@@ -2786,13 +2815,13 @@ The tool does not look for other features, such as text notes on a drawing layer
 | `release.revision_mismatch` | A file is from a different revision or project. |
 | `release.layer_count_mismatch` | The number of copper layers is different. |
 | `release.drill_tool_mismatch`, `release.drill_hit_mismatch` | A drill diameter or position does not agree with the manifest or the netlist. |
-| `release.outline_mismatch` | The outline does not agree with the job file or the manifest. |
+| `release.outline_*` | See [Exported board outline](#exported-board-outline). |
 
 | Exit code | Meaning |
 |---|---|
 | `0` | The check passed. With `--write-package`, the package is in the folder. |
 | `1` | A program or a file is not available. |
-| `2` | The connectivity check failed, or copper in the Gerber files is narrower than the minimum track width. |
+| `2` | The connectivity check failed, the outline check failed, or copper in the Gerber files is narrower than the minimum track width. |
 | `3` | `--strict-labels` found a label mismatch. |
 | `4` | The formats lose board intent. There is no package. |
 | `5` | A package finding is present. |

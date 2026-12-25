@@ -94,6 +94,12 @@ struct GerberProfileSegment {
     Vec2 b;
 };
 
+// Keep the plot commands for the export check. A chord can hide a gap or a tangent.
+struct GerberProfileDraw {
+    Vec2 a, b, center;
+    int direction = 0;  // 0 line, +1 counterclockwise, -1 clockwise
+};
+
 struct GerberLayerData {
     std::string name;
     std::string path;
@@ -108,6 +114,7 @@ struct GerberLayerData {
     std::vector<GerberShapeOp> ops;
     // Centerline segments recorded for Profile layers (straight draws and discretized arcs).
     std::vector<GerberProfileSegment> profile_segments;
+    std::vector<GerberProfileDraw> profile_draws;
     // Closed region contours recorded for Profile layers.
     std::vector<std::vector<Vec2>> profile_regions;
     Box bbox_um;
@@ -274,7 +281,8 @@ struct GerberPhysicalConnectivity {
 };
 
 GerberJobSpec parse_gerber_job(std::string_view json_text, std::string source_name = "job.gbrjob");
-GerberLayerData parse_gerber_layer(std::string_view text, std::string source_name, InputBudget& budget);
+GerberLayerData parse_gerber_layer(std::string_view text, std::string source_name, InputBudget& budget,
+                                   bool keep_profile = false);
 GerberDrillData parse_excellon_drill(std::string_view text, std::string source_name, InputBudget& budget,
                                      int num_copper_layers = 0);
 GerberDesignSupplement parse_gerber_supplement(std::string_view json_text,

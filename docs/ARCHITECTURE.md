@@ -790,6 +790,18 @@ files without KiCad.
   and no time or path, so the same files give the same bytes. `--package` checks the files against
   the manifest and against each other: layer count, revision, purpose, outline and drill tools. The
   IPC-D-356 netlist gives an independent diameter for each hole.
+- **Exported board outline (item 272).** The Gerber reader keeps each profile draw before it
+  divides arcs into chords or joins nearby endpoints. In the inspection JSON, each row of
+  `profile_draws_um` gives the start and end coordinates. An arc adds the centre coordinates
+  and direction (+1 for counterclockwise, -1 for clockwise). `tools/fab_outline.py` checks
+  endpoint connections, intersections and containment. It reads board and footprint edges
+  with `kicad_noswig.py` and uses the drill origin and positive Y up. It compares the outer
+  loops separately. Each plot cutout must match a different board cutout. If two cutouts
+  can use the same match, the tool searches for a path that lets it reassign earlier matches.
+  For each pair, it checks both directions. It divides each edge where it meets the boundary
+  of a 1 um band around a reference edge. It checks the endpoints and one point in each
+  interval. The package check
+  uses the board draws in `board.outline_draws_um` of the version 2 release manifest.
 - **Second netlist checker (item 310).** `tools/netlist_check.py` plots a board to Gerber and drill
   files, extracts the copper nets with KLayout's Python module (no display) and finds the extracted
   net at each pad, track, via and zone fill. It compares each open and each short with the KiCad DRC

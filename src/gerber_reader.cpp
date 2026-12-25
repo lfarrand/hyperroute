@@ -2064,7 +2064,8 @@ GerberJobSpec parse_gerber_job(std::string_view json_text, std::string source_na
 // 2. Parse RS-274X + X2/X3 Gerber layer
 // ---------------------------------------------------------------------------
 
-GerberLayerData parse_gerber_layer(std::string_view text, std::string source_name, InputBudget& budget) {
+GerberLayerData parse_gerber_layer(std::string_view text, std::string source_name, InputBudget& budget,
+                                   bool keep_profile) {
     budget.member(text.size(), text.size());
     GerberLayerData out;
     out.path = std::move(source_name);
@@ -2134,6 +2135,7 @@ GerberLayerData parse_gerber_layer(std::string_view text, std::string source_nam
     double sr_dx_um = 0.0, sr_dy_um = 0.0;
     std::vector<GerberShapeOp> sr_ops;
     std::vector<GerberProfileSegment> sr_prof_segs;
+    std::vector<GerberProfileDraw> sr_draws;
     std::vector<std::vector<Vec2>> sr_prof_regs;
 
     auto emit_op = [&](GerberShapeOp op) {
@@ -2170,7 +2172,8 @@ GerberLayerData parse_gerber_layer(std::string_view text, std::string source_nam
         if (sr_x == 0 || sr_y == 0 || sr_x > max_sz / sr_y)
             throw std::length_error("input.limit: step-and-repeat count overflow");
         const std::size_t repeats = sr_x * sr_y;
-        const std::size_t per_repeat = std::max<std::size_t>(1, sr_ops.size() + sr_prof_segs.size() + sr_prof_regs.size());
+        const std::size_t per_repeat = std::max<std::size_t>(
+            1, sr_ops.size() + sr_prof_segs.size() + sr_prof_regs.size() + sr_draws.size());
         budget.expand(repeats, per_repeat);
         for (std::size_t ix = 0; ix < sr_x; ++ix) {
             for (std::size_t iy = 0; iy < sr_y; ++iy) {
@@ -2192,6 +2195,9 @@ GerberLayerData parse_gerber_layer(std::string_view text, std::string source_nam
                     out.bbox_um.add(bb);
                     out.ops.push_back(std::move(copy));
                 }
+                for (const auto& draw : sr_draws)
+                    out.profile_draws.push_back({snap_vec(draw.a + off), snap_vec(draw.b + off),
+                                                 snap_vec(draw.center + off), draw.direction});
                 for (const auto& seg : sr_prof_segs)
                     out.profile_segments.push_back({snap_vec(seg.a + off), snap_vec(seg.b + off)});
                 for (const auto& reg : sr_prof_regs) {
@@ -2204,6 +2210,7 @@ GerberLayerData parse_gerber_layer(std::string_view text, std::string source_nam
         }
         sr_ops.clear();
         sr_prof_segs.clear();
+        sr_draws.clear();
         sr_prof_regs.clear();
     };
 
@@ -2539,13 +2546,24 @@ GerberLayerData parse_gerber_layer(std::string_view text, std::string source_nam
             cur_pos = target;
             if (in_region) region_pts = {cur_pos};
         } else if (d_op == 1 || (d_op < 0 && (has_x || has_y || has_i || has_j))) {
+            ArcSpec arc;
+            const bool ccw = interp == Interp::ArcCCW;
+            if (interp != Interp::Linear)
+                arc = resolve_gerber_arc(cur_pos, target, iv, jv, ccw, multi_quadrant);
+            if (keep_profile) {
+                GerberProfileDraw draw{cur_pos, target, {}};
+                if (interp != Interp::Linear) {
+                    if (!arc.valid) throw std::invalid_argument("input.geometry: invalid Gerber profile arc");
+                    draw.center = arc.center;
+                    draw.direction = ccw ? 1 : -1;
+                }
+                (sr_active ? sr_draws : out.profile_draws).push_back(draw);
+            }
             if (in_region) {
                 if (region_pts.empty()) region_pts.push_back(cur_pos);
                 if (interp == Interp::Linear) {
                     region_pts.push_back(target);
                 } else {
-                    const ArcSpec arc =
-                        resolve_gerber_arc(cur_pos, target, iv, jv, interp == Interp::ArcCCW, multi_quadrant);
                     if (arc.valid) {
                         auto pts = sample_arc_points(arc, cur_pos, target);
                         for (std::size_t k = 1; k < pts.size(); ++k) region_pts.push_back(pts[k]);
@@ -2592,8 +2610,6 @@ GerberLayerData parse_gerber_layer(std::string_view text, std::string source_nam
                         }
                     }
                 } else {
-                    const ArcSpec arc =
-                        resolve_gerber_arc(cur_pos, target, iv, jv, interp == Interp::ArcCCW, multi_quadrant);
                     if (!arc.valid) throw std::invalid_argument("input.geometry: invalid Gerber circular arc");
                     auto pts = sample_arc_points(arc, cur_pos, target);
                     for (std::size_t k = 0; k + 1 < pts.size(); ++k) emit_profile_seg(pts[k], pts[k + 1]);
@@ -3298,7 +3314,7 @@ GerberReadResult read_gerber_package(const GerberPackage& pkg) {
             }
             res.drills.push_back(std::move(dd));
         } else {
-            auto ld = parse_gerber_layer(it_file->second, mf.path, budget);
+            auto ld = parse_gerber_layer(it_file->second, mf.path, budget, mf.role == GerberFileRole::Profile);
             ld.role = mf.role;
             if (mf.role == GerberFileRole::Copper) {
                 if (ld.copper_index >= 0 && mf.copper_index >= 0 && ld.copper_index != mf.copper_index) {
@@ -4326,6 +4342,32 @@ static std::string format_gerber_inspection(const GerberReadResult& res, const F
         write_json_num(os, l.precision_um);
         os << ",\"op_count\":" << l.ops.size() << ",\"bbox_um\":";
         write_json_box(os, l.bbox_um);
+        if (auto it = l.file_attributes.find(".FileFunction"); it != l.file_attributes.end()) {
+            os << ",\"file_function\":";
+            write_json_string(os, it->second);
+        }
+        if (!l.profile_segments.empty()) {
+            const Vec2 p = l.profile_segments.front().a;
+            os << ",\"first_draw_um\":[" << p.x << ',' << p.y << ']';
+        }
+        if (l.role == GerberFileRole::Profile) {
+            const bool invalid = l.file_polarity_negative ||
+                std::any_of(l.ops.begin(), l.ops.end(), [](const auto& op) {
+                    return op.is_flash || op.polarity == GerberPolarity::Clear;
+                });
+            os << ",\"invalid_profile_ink\":" << (invalid ? "true" : "false");
+            const auto precision = os.precision(6);  // Keep the reader's snap_um resolution.
+            os << ",\"profile_draws_um\":[";
+            for (std::size_t k = 0; k < l.profile_draws.size(); ++k) {
+                const auto& d = l.profile_draws[k];
+                if (k) os << ',';
+                os << '[' << d.a.x << ',' << d.a.y << ',' << d.b.x << ',' << d.b.y;
+                if (d.direction) os << ',' << d.center.x << ',' << d.center.y << ',' << d.direction;
+                os << ']';
+            }
+            os << ']';
+            os.precision(precision);
+        }
         os << '}';
     }
     os << ']';
