@@ -1464,6 +1464,8 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
             pp.drill_um = kpad.drill_um;
             pp.zone_connect = kpad.zone_connect;
             pp.copper_layers = kpad.copper_layers;
+            pp.has_layer_list = kpad.has_layer_list;
+            pp.pin_type = kpad.pin_type;
             pp.copper_shapes_world = extract_pad_copper_shapes(kpad, matched_ast, pp.copper_bounds_complete);
             part.pads.push_back(std::move(pp));
         }

@@ -4051,6 +4051,43 @@ const RegionNetWeight* RegionInferReport::find_net_weight(std::string_view net_n
     return nullptr;
 }
 
+std::string FloorplanSignals::to_json() const {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    auto strings = [&](const std::vector<std::string>& values) {
+        out << '[';
+        for (std::size_t i = 0; i < values.size(); ++i) {
+            if (i) out << ',';
+            out << json_escape(values[i]);
+        }
+        out << ']';
+    };
+    out << '[';
+    for (std::size_t i = 0; i < buses.size(); ++i) {
+        const auto& bus = buses[i];
+        for (std::size_t end = 0; end < 2; ++end) {
+            const auto& g = bus.ends[end];
+            const auto& peer = bus.ends[1 - end];
+            if (i || end) out << ',';
+            out << "{\"bus_id\":" << i + 1 << ",\"part\":" << json_escape(g.part)
+                << ",\"part_index\":" << g.part_index
+                << ",\"connected_part\":" << json_escape(peer.part)
+                << ",\"connected_part_index\":" << peer.part_index << ",\"pins\":";
+            strings(g.pins);
+            out << ",\"nets\":";
+            strings(bus.nets);
+            out << ",\"net_count\":" << bus.nets.size()
+                << ",\"package_side\":" << (g.package_side.empty() ? "null" : json_escape(g.package_side))
+                << ",\"angle_deg\":";
+            if (g.angle_deg) out << *g.angle_deg;
+            else out << "null";
+            out << ",\"crossings\":" << bus.crossings << ",\"width_um\":" << bus.width_um << '}';
+        }
+    }
+    out << ']';
+    return out.str();
+}
+
 std::string RegionInferReport::to_json() const {
     std::ostringstream oss;
     oss.imbue(std::locale::classic());
@@ -4062,6 +4099,7 @@ std::string RegionInferReport::to_json() const {
     oss << "  \"total_parts\": " << total_parts << ",\n";
     oss << "  \"total_nets\": " << total_nets << ",\n";
     oss << "  \"other_parts\": " << other_parts << ",\n";
+    if (input_signals) oss << "  \"input_pin_groups\": " << input_signals->to_json() << ",\n";
     oss << "  \"region_count\": " << regions.size() << ",\n";
 
     if (!bootstrap.empty()) {

@@ -25,6 +25,7 @@
 #include <vector>
 
 #include "kr/channel_arrays.hpp"
+#include "kr/floorplan_signals.hpp"
 #include "kr/gate_loop.hpp"
 #include "kr/kicad_pcb.hpp"
 
@@ -415,6 +416,8 @@ struct RegionInferReport {
     std::vector<PartitionVariantSummary> partition_competition;
     std::vector<GateLoopSpec> gate_loops;
     std::vector<FloorplanChannelArray> channel_arrays;
+
+    std::optional<FloorplanSignals> input_signals;
 
     // Lookup helpers (return nullptr if not found).
     const DiscoveredRegion* find_region(std::string_view name) const;

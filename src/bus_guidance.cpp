@@ -861,6 +861,10 @@ bool operator<(Signed128 a, Signed128 b) {
 // 1. Deterministic Endpoint-Clustered Bus Corridors
 // ===========================================================================
 
+bool is_bus_power_pin_type(std::string_view pin_type) {
+    return is_power_pin_type(pin_type);
+}
+
 bool is_power_or_ground_net_name(std::string_view net_name) {
     std::string_view leaf = net_name;
     const std::size_t slash = leaf.find_last_of('/');

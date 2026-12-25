@@ -22,6 +22,7 @@
 #include <vector>
 
 #include "kr/channel_arrays.hpp"
+#include "kr/floorplan_signals.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_rule_support.hpp"
 #include "kr/placement_intent.hpp"
@@ -613,6 +614,7 @@ struct PlacerReport {
     // The rules of the user on the written board. The caller of place_board() fills this,
     // because the check needs the board file. Empty without a floorplan.
     FloorplanRuleReport floorplan_rules;
+    std::optional<FloorplanSignals> input_signals;
     std::vector<ConnectorPlacement> connectors;
     std::optional<DecouplingReport> decoupling;  // set only if the rule is on
     std::vector<PlacerCandidateSummary> candidates;

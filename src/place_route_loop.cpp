@@ -2347,6 +2347,7 @@ struct PreparedPlacement {
     std::vector<ThermalPartSpec> part_specs;
     std::optional<RegionInferReport> regions;
     DecouplingFacts decoupling;
+    std::optional<FloorplanSignals> signals;
     std::string svg;
 };
 
@@ -2403,8 +2404,15 @@ PreparedPlacement prepare_placement(const KiCadPcb& pcb, const PlacementBoard& p
         }
         data.regions = discover_functional_regions(ib, options.region_infer_options);
         data.decoupling = data.regions->decoupling_facts;
-        if (draw) data.svg = format_floorplan_svg(placement, ib, *data.regions, options.floorplan);
+        data.regions->input_signals = floorplan_signals(placement, ib, &*data.regions);
+        if (draw) data.svg = format_floorplan_svg(placement, ib, *data.regions, options.floorplan,
+                                                   options.draw_floorplan_signals);
+        data.signals = std::move(data.regions->input_signals);
         if (!options.enable_region_inference) data.regions.reset();
+    } else if (options.placement_mode != PlacementMode::Off) {
+        // Uniform placement weights do not need region discovery.
+        const auto ib = build_infer_board_from_kicad_pcb(pcb, options.design_rules ? &*options.design_rules : nullptr);
+        data.signals = floorplan_signals(placement, ib, nullptr);
     }
     return data;
 }
@@ -2442,6 +2450,7 @@ FloorplanPreview preview_floorplan(const KiCadPcb& pcb, const PlaceRouteLoopOpti
     if (!options.enable_region_inference) throw std::invalid_argument("Preview requires region inference");
     PlaceRouteLoopAssumptions assumptions;
     auto data = prepare_placement(pcb, extract_placement_board(pcb), options, assumptions, true);
+    data.regions->input_signals = std::move(data.signals);
     return {std::move(*data.regions), std::move(data.svg)};
 }
 
@@ -2520,6 +2529,7 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
         report_region_gaps(res.placer.report.spacing, options, *data.regions,
                            res.placer.board, res.placer.report);
     }
+    res.placer.report.input_signals = std::move(data.signals);
     const std::vector<PlacementMove> moves =
         extract_placement_moves(initial_placement, res.placer.board);
     const PlacementWriteResult pwr = apply_placement_moves_to_pcb_text(pcb.raw_text, moves);
@@ -2654,6 +2664,7 @@ PlaceRouteLoopResult run_place_route_verify_loop(
     auto data = prepare_placement(pcb, initial_placement, options, res.assumptions,
                                   options.capture_floorplan_svg && options.placement_mode != PlacementMode::Off);
     res.floorplan_svg = std::move(data.svg);
+    res.input_signals = std::move(data.signals);
     const auto& infer_report = data.currents;
     const auto& effective_currents = data.net_specs;
     const auto& base_part_specs = data.part_specs;
@@ -3420,6 +3431,7 @@ std::string format_place_route_loop_json(const PlaceRouteLoopResult& result) {
     os << "\"rounds_run\":" << result.rounds_run << ",";
     os << "\"max_rounds\":" << result.max_rounds << ",";
     if (result.placement_spacing) os << "\"spacing\":" << result.placement_spacing->to_json() << ",";
+    if (result.input_signals) os << "\"input_pin_groups\":" << result.input_signals->to_json() << ",";
     os << "\"region_count\":" << result.region_count << ",";
     os << "\"region_other_parts\":" << result.region_other_parts << ",";
 

@@ -2697,6 +2697,7 @@ TEST_CASE("cli: floorplan SVG is a read-only operation and protects other paths"
            "hard_fence_um":{"x0":16000,"y0":-24000,"x1":34000,"y1":-6000}}]})");
     const std::vector<std::string> args{"--pcb-in", pcb, "--floorplan-svg", svg, "--report", report,
                                         "--floorplan", fp};
+    CHECK(cli({"--pcb-in", pcb, "--no-floorplan-signals"}).code == kExitUsage);
     CHECK(cli({"--floorplan-svg", svg, "--pcb-in", pcb, "--report", svg}).code == kExitUsage);
     CHECK_FALSE(fs::exists(svg));
 #ifdef _WIN32
@@ -2793,6 +2794,16 @@ TEST_CASE("cli: --floorplan-svg with --place matches preview-off placement, boar
     CHECK(read_file(regions_standalone) == read_file(regions_standalone2));
     CHECK_THAT(read_file(svg_on), ContainsSubstring("class=\"fence\""));
     CHECK(read_file(pcb) == text);
+
+    CHECK_THAT(read_file(rep_on), ContainsSubstring("\"input_pin_groups\":[{\"bus_id\":1"));
+    CHECK_THAT(read_file(svg_on), ContainsSubstring("class=\"pin-group\""));
+    const auto hidden = cli({"--pcb-in", pcb, "--place", "missing", "--floorplan", fp, "--place-rounds", "2",
+                             "--pcb-out", out_on2, "--place-report", rep_on2, "--floorplan-svg", svg_on2,
+                             "--no-floorplan-signals", "--threads", "1"});
+    REQUIRE(hidden.code == kExitOk);
+    CHECK(read_file(out_on2) == read_file(out_on));
+    CHECK(read_file(rep_on2) == read_file(rep_on));
+    CHECK(read_file(svg_on2).find("class=\"signals\"") == std::string::npos);
 
     // Repeat preview OFF vs ON check for --place all.
     const auto all_off = d.at("all_off.kicad_pcb");
@@ -4078,6 +4089,7 @@ TEST_CASE("cli: --place-only supports uniform and inferred weights and determini
     CHECK(read_file(rep_u1) == read_file(rep_u2));
     CHECK_THAT(read_file(rep_u1), ContainsSubstring("\"seed\": 2"));
     CHECK_THAT(read_file(rep_u1), ContainsSubstring("\"final_objective\":"));
+    CHECK_THAT(read_file(rep_u1), ContainsSubstring("\"nets\":[\"SW\"]"));
 
     // Inferred weights, full placement, with floorplan SVG.
     const auto svg_inf = d.at("inf.svg");
@@ -4088,6 +4100,7 @@ TEST_CASE("cli: --place-only supports uniform and inferred weights and determini
     REQUIRE(r_inf.code == kExitOk);
     CHECK_THAT(r_inf.out, ContainsSubstring("weights=inferred"));
     CHECK_FALSE(read_file(svg_inf).empty());
+    CHECK_THAT(read_file(rep_inf), ContainsSubstring("\"nets\":[\"SW\"]"));
 
     // Infeasible floorplan returns input.invalid error.
     const auto bad_fp = d.file("bad_fp.json", R"({

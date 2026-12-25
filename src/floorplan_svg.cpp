@@ -65,6 +65,54 @@ Box bounds(const PlacementPart& part) {
     return b.inflated(100);
 }
 
+std::size_t draw_buses(std::ostream& out, const FloorplanSignals& signals, double row) {
+    // Largest first. Keep space around both marks and the count, even at a crossing.
+    struct Line {
+        Vec2 a, b, label;
+        double radius;
+    };
+    std::vector<Line> shown;
+    out << "<g class=\"signals\" fill=\"#873509\" text-anchor=\"middle\">\n";
+    for (const auto& bus : signals.buses) {
+        if (shown.size() == 12) break;
+        const auto a = bus.ends[0].mark_um;
+        const auto b = bus.ends[1].mark_um;
+        const auto label = (a + b) * .5;
+        const auto count = std::to_string(bus.nets.size());
+        const double radius = row * (.26 + .17 * static_cast<double>(count.size()));
+        if (norm(b - a) < 2 * (radius + .27 * row)) continue;
+        const auto clashes = [&](const Line& line) {
+            return norm(label - line.label) < radius + line.radius ||
+                   dist_point_segment(label, line.a, line.b) < radius + .22 * row ||
+                   dist_point_segment(line.label, a, b) < line.radius + .22 * row ||
+                   dist_segment_segment(a, b, line.a, line.b) < .45 * row;
+        };
+        if (std::any_of(shown.begin(), shown.end(), clashes)) continue;
+        shown.push_back({a, b, label, radius});
+
+        out << "<g class=\"bus\"><title>" << xml(bus.ends[0].part) << " to " << xml(bus.ends[1].part)
+            << " (" << count << ")</title>\n"
+            << "<line x1=\"" << coord(a.x) << "\" y1=\"" << coord(a.y)
+            << "\" x2=\"" << coord(b.x) << "\" y2=\"" << coord(b.y)
+            << "\" stroke=\"#ad490d\" stroke-width=\"" << coord(row * .095) << "\"/>\n";
+        for (const auto& end : bus.ends) {
+            out << "<circle class=\"pin-group\" cx=\"" << coord(end.mark_um.x)
+                << "\" cy=\"" << coord(end.mark_um.y) << "\" r=\"" << coord(row * .18)
+                << "\" stroke=\"white\" stroke-width=\"" << coord(row * .04) << "\"><title>"
+                << xml(end.part);
+            for (const auto& pin : end.pins) out << " " << xml(pin);
+            out << "</title></circle>\n";
+        }
+        out << "<circle cx=\"" << coord(label.x) << "\" cy=\"" << coord(label.y)
+            << "\" r=\"" << coord(radius) << "\" fill=\"#fff3da\" stroke=\"#ad490d\" stroke-width=\""
+            << coord(row * .05) << "\"/>\n<text class=\"net-count\" x=\"" << coord(label.x)
+            << "\" y=\"" << coord(label.y + .2 * row) << "\" font-size=\"" << coord(row * .56)
+            << "\" font-weight=\"bold\">" << count << "</text></g>\n";
+    }
+    out << "</g>\n";
+    return 2 * (signals.buses.size() - shown.size());
+}
+
 const char* colour(RegionKind kind) {
     switch (kind) {
         case RegionKind::Power: return "#b94418";
@@ -79,7 +127,8 @@ const char* colour(RegionKind kind) {
 }  // namespace
 
 std::string format_floorplan_svg(const PlacementBoard& placement, const InferBoard& board,
-                                 const RegionInferReport& regions, const FloorplanSpec& floorplan) {
+                                 const RegionInferReport& regions, const FloorplanSpec& floorplan,
+                                 bool draw_signals) {
     // Both adapters preserve footprint order. References alone need not be unique.
     if (board.parts.size() != placement.parts.size()) throw std::invalid_argument("Preview part count mismatch");
     Box page = placement.outline_bbox();
@@ -107,7 +156,13 @@ std::string format_floorplan_svg(const PlacementBoard& placement, const InferBoa
     }
     const double row = std::max(2400.0, (page.x1 - page.x0) / 40);
     const double x = page.x1 + row;
-    const double height = std::max(page.y1 - page.y0, row * static_cast<double>(domains.size() + regions.regions.size() + 3));
+    // The preview has already made the groups. Direct callers can pass a plain region report.
+    std::optional<FloorplanSignals> local;
+    if (draw_signals && !regions.input_signals) local = floorplan_signals(placement, board, &regions);
+    const auto& layer = local ? local : regions.input_signals;
+    const bool signals = draw_signals && layer && !layer->buses.empty();
+    const auto rows = domains.size() + regions.regions.size() + (signals ? 5 : 3);
+    const double height = std::max(page.y1 - page.y0, row * static_cast<double>(rows));
     std::ostringstream out;
     out.imbue(std::locale::classic());
     out << std::fixed << std::setprecision(0);
@@ -183,7 +238,13 @@ std::string format_floorplan_svg(const PlacementBoard& placement, const InferBoa
             if (pad.drill_um > 0) shape(out, Shape::circle(pad.position_um, pad.drill_um / 2));
         }
     }
-    out << "</g>\n</svg>\n";
+    out << "</g>\n";
+    if (signals) {
+        const auto hidden = draw_buses(out, *layer, row);
+        legend("Dots = pin groups   Number = nets", "#873509");
+        if (hidden) legend(std::to_string(hidden) + " pin groups hidden", "#873509");
+    }
+    out << "</svg>\n";
     return out.str();
 }
 

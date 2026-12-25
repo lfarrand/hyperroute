@@ -846,6 +846,62 @@ TEST_CASE("floorplan SVG preserves mixed assignments, weights and placement", "[
     }
 }
 
+TEST_CASE("floorplan signals use electrical copper pads only", "[region_infer][floorplan_signals]") {
+    const std::string clean = R"pcb((kicad_pcb (version 20260101) (generator "pcbnew")
+      (layers (0 "F.Cu" signal) (31 "B.Cu" signal) (44 "Edge.Cuts" user))
+      (gr_rect (start 0 0) (end 40 20) (stroke (width 0.1) (type default)) (layer "Edge.Cuts"))
+      (footprint "Test:IC" (layer "F.Cu") (at 10 10 0)
+        (property "Reference" "U1" (at 0 0) (layer "F.SilkS"))
+        (pad "1" smd rect (at 2 -1) (size 0.4 0.4) (layers "F.Cu") (net "D0"))
+        (pad "2" smd rect (at 2 1) (size 0.4 0.4) (layers "F.Cu") (net "D1"))
+        (pad "3" smd rect (at -2 0) (size 0.4 0.4) (layers "F.Cu") (net "GND")))
+      (footprint "Test:IC" (layer "F.Cu") (at 28 10 0)
+        (property "Reference" "J1" (at 0 0) (layer "F.SilkS"))
+        (pad "1" smd rect (at -2 1) (size 0.4 0.4) (layers "F.Cu") (net "D0"))
+        (pad "2" smd rect (at -2 -1) (size 0.4 0.4) (net "D1"))
+        (pad "3" smd rect (at 2 0) (size 0.4 0.4) (layers "F.Cu") (net "GND"))
+        (pad "4" smd rect (at 0 0) (size 0.4 0.4) (layers "F.Cu") (net "PASTE_ONLY")))))pcb";
+    std::string with_apertures = clean;
+    const auto pos = with_apertures.find("(net \"GND\")))");
+    REQUIRE(pos != std::string::npos);
+    with_apertures.insert(pos + std::string("(net \"GND\"))").size(), R"pcb(
+        (pad "" smd rect (at 6 0) (size 1 1) (layers "F.Paste"))
+        (pad "" smd rect (at 6 1) (size 1 1) (layers "F.Mask"))
+        (pad "" np_thru_hole circle (at 6 -1) (size 1 1) (drill 1) (layers "*.Cu" "*.Mask"))
+        (pad "1" smd rect (at -2 1) (size 0.4 0.4) (layers "F.Paste") (net "D0") (pintype "power_in"))
+        (pad "4" smd rect (at 0 2) (size 0.4 0.4) (layers "F.Paste") (net "PASTE_ONLY")))pcb");
+
+    const auto pcb_clean = read_kicad_pcb(clean);
+    const auto placement_clean = extract_placement_board(pcb_clean);
+    const auto board_clean = build_infer_board_from_kicad_pcb(pcb_clean);
+    const auto regions_clean = discover_functional_regions(board_clean);
+
+    const auto pcb = read_kicad_pcb(with_apertures);
+    const auto placement = extract_placement_board(pcb);
+    const auto board = build_infer_board_from_kicad_pcb(pcb);
+    const auto regions = discover_functional_regions(board);
+
+    for (bool use_regions : {true, false}) {
+        const auto expected = floorplan_signals(placement_clean, board_clean, use_regions ? &regions_clean : nullptr);
+        const auto sig = floorplan_signals(placement, board, use_regions ? &regions : nullptr);
+        CHECK(sig.to_json() == expected.to_json());
+        REQUIRE(sig.buses.size() == 1);
+        const auto& bus = sig.buses.front();
+        CHECK(bus.nets == std::vector<std::string>{"D0", "D1"});
+        CHECK(bus.crossings == 1);
+        CHECK(bus.ends[0].part == "U1");
+        CHECK(bus.ends[0].pins == std::vector<std::string>{"1", "2"});
+        CHECK(bus.ends[0].package_side == "right");
+        REQUIRE(bus.ends[0].angle_deg.has_value());
+        CHECK(*bus.ends[0].angle_deg == Catch::Approx(0.0).margin(1e-6));
+        CHECK(bus.ends[1].part == "J1");
+        CHECK(bus.ends[1].pins == std::vector<std::string>{"1", "2"});
+        CHECK(bus.ends[1].package_side == "left");
+        REQUIRE(bus.ends[1].angle_deg.has_value());
+        CHECK(*bus.ends[1].angle_deg == Catch::Approx(0.0).margin(1e-6));
+    }
+}
+
 TEST_CASE("region_infer real-board KRT corpus sanity, determinism, and permutation invariance",
           "[region_infer]") {
     const std::filesystem::path krt_dir = std::filesystem::path(KR_SOURCE_DIR) / "bench" / "corpus" / "krt";

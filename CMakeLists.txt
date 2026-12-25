@@ -91,6 +91,7 @@ add_library(kr_core STATIC
   src/unrouted_explain.cpp
   src/region_infer.cpp
   src/decoupling_placement.cpp
+  src/floorplan_signals.cpp
   src/floorplan_svg.cpp
   src/thermal_placement.cpp
   src/place_route_loop.cpp
