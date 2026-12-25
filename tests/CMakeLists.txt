@@ -372,6 +372,8 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_protected_areas PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   # Step P4 (item 18): SWIG-free harness (pure-Python + kicad-cli, no import pcbnew).
   add_test(NAME python_no_swig_harness COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_no_swig_harness.py)
+  # Plan item 371: geometric DSN comparator and KiCad 10.0.9 pad-corner parity.
+  add_test(NAME python_dsn_compare COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_dsn_compare.py)
   add_test(NAME python_outline_shapes COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_outline_shapes.py)
   set_tests_properties(python_outline_shapes PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   set_tests_properties(python_no_swig_harness PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")

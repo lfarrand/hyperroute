@@ -270,6 +270,19 @@ def kicad_rotate(x, y, deg):
     return x * c + y * s, -x * s + y * c
 
 
+def _kicad_arc_segments(radius_nm, max_err_nm=GRAPHIC_ARC_NM):
+    """Full-circle segment count for a round corner in KiCad 10.0.9."""
+    if radius_nm <= max_err_nm or radius_nm <= 0 or max_err_nm <= 0:
+        return 16
+    return max(16, int(round(math.pi / math.acos(1.0 - max_err_nm / radius_nm))))
+
+
+def _kicad_circle_segments(radius_nm, max_err_nm=GRAPHIC_ARC_NM, max_segs=4096):
+    """Full-circle segment count for circles and ovals in KiCad 10.0.9 (multiple of 8)."""
+    n = _kicad_arc_segments(radius_nm, max_err_nm)
+    return min(max_segs, ((n + 7) // 8) * 8)
+
+
 def _circle_segments(radius_nm, max_err_nm=OFF_BOARD_ARC_NM, min_segs=16, max_segs=128):
     if radius_nm <= max_err_nm or radius_nm <= 0:
         return min_segs
@@ -282,14 +295,14 @@ def _circle_segments(radius_nm, max_err_nm=OFF_BOARD_ARC_NM, min_segs=16, max_se
 
 
 def _circle_polygon_nm(cx, cy, radius_nm, max_err_nm=OFF_BOARD_ARC_NM, outside=True):
-    """Regular polygon approximating a circle (circumscribed when `outside=True`)."""
+    """Regular polygon for a circle using KiCad 10.0.9's multiple-of-8 and half-step rule."""
     if radius_nm <= 0:
         return []
-    n = _circle_segments(radius_nm, max_err_nm)
+    n = _kicad_circle_segments(radius_nm, max_err_nm)
     r = radius_nm / math.cos(math.pi / n) if outside else radius_nm
     pts = []
     for k in range(n):
-        a = 2.0 * math.pi * k / n
+        a = (2 * k + 1) * math.pi / n
         pts.append((int(round(cx + r * math.cos(a))), int(round(cy + r * math.sin(a)))))
     return pts
 
@@ -356,23 +369,28 @@ def _capsule_polygon_nm(a, b, radius_nm, max_err_nm=GRAPHIC_ARC_NM):
 
 
 def _roundrect_local_nm(w_nm, h_nm, rratio, chamfer_ratio=0.0, chamfers=(), max_err_nm=OFF_BOARD_ARC_NM):
-    """Local-frame polygon of a KiCad roundrect (centred at 0, 0) in nm."""
+    """Local-frame polygon of a KiCad 10.0.9 roundrect pad centred at (0, 0) in nm."""
     hw, hh = w_nm / 2.0, h_nm / 2.0
     r = min(w_nm, h_nm) * max(0.0, min(0.5, rratio))
     c = min(w_nm, h_nm) * max(0.0, min(0.5, chamfer_ratio))
     chamf_set = set(chamfers)
     if r < 1.0 and not chamf_set:
         return [(-hw, -hh), (hw, -hh), (hw, hh), (-hw, hh)]
-    n_quad = max(4, _circle_segments(max(r, 1.0), max_err_nm, min_segs=16, max_segs=64) // 4)
-    # Corners in CW order in Y-down frame: top-left, top-right, bottom-right, bottom-left
+    n = _kicad_arc_segments(r, max_err_nm) if r >= 1.0 else 16
+    rad_out = r / math.cos(math.pi / n) if r >= 1.0 else 0.0
+    step = 2.0 * math.pi / n
+    interior_count = (n - 1) // 4
+    # Corners in CW order in the Y-down frame: top-left, top-right, bottom-right, bottom-left.
+    # Each rounded corner places `interior_count` circumscribed vertices symmetrically around its
+    # diagonal bisector and clips the first and last chords against the pad edges.
     corners = [
-        ("top_left", -hw, -hh, 1, 1, math.pi, 1.5 * math.pi),
-        ("top_right", hw, -hh, -1, 1, 1.5 * math.pi, 2.0 * math.pi),
-        ("bottom_right", hw, hh, -1, -1, 0.0, 0.5 * math.pi),
-        ("bottom_left", -hw, hh, 1, -1, 0.5 * math.pi, math.pi),
+        ("top_left",     -hw, -hh,  1,  1, math.pi,       1.5 * math.pi, "x", -hw, "y", -hh),
+        ("top_right",     hw, -hh, -1,  1, 1.5 * math.pi, 2.0 * math.pi, "y", -hh, "x",  hw),
+        ("bottom_right",  hw,  hh, -1, -1, 0.0,           0.5 * math.pi, "x",  hw, "y",  hh),
+        ("bottom_left",  -hw,  hh,  1, -1, 0.5 * math.pi, math.pi,       "y",  hh, "x", -hw),
     ]
     pts = []
-    for name, vx, vy, sx, sy, a0, a1 in corners:
+    for name, vx, vy, sx, sy, a0, a1, axis0, edge0, axis1, edge1 in corners:
         if name in chamf_set and c > 0:
             if name == "top_left":
                 pts.extend([(vx, vy + c), (vx + c, vy)])
@@ -384,26 +402,134 @@ def _roundrect_local_nm(w_nm, h_nm, rratio, chamfer_ratio=0.0, chamfers=(), max_
                 pts.extend([(vx + c, vy), (vx, vy - c)])
         elif r >= 1.0:
             cx, cy = vx + sx * r, vy + sy * r
-            rr = r / math.cos((a1 - a0) / (2.0 * n_quad))
-            for k in range(n_quad + 1):
-                a = a0 + (a1 - a0) * (k / n_quad)
-                pts.append((cx + rr * math.cos(a), cy + rr * math.sin(a)))
+            mid = 0.5 * (a0 + a1)
+            angs = [mid + (k - (interior_count - 1) / 2.0) * step for k in range(interior_count)]
+            int_pts = [(cx + rad_out * math.cos(a), cy + rad_out * math.sin(a)) for a in angs]
+            p_a0 = (cx + rad_out * math.cos(a0), cy + rad_out * math.sin(a0))
+            p_a1 = (cx + rad_out * math.cos(a1), cy + rad_out * math.sin(a1))
+            q0 = int_pts[0]
+            if axis0 == "x":
+                t0 = (edge0 - p_a0[0]) / (q0[0] - p_a0[0])
+                p_start = (edge0, p_a0[1] + t0 * (q0[1] - p_a0[1]))
+            else:
+                t0 = (edge0 - p_a0[1]) / (q0[1] - p_a0[1])
+                p_start = (p_a0[0] + t0 * (q0[0] - p_a0[0]), edge0)
+            q1 = int_pts[-1]
+            if axis1 == "x":
+                t1 = (edge1 - q1[0]) / (p_a1[0] - q1[0])
+                p_end = (edge1, q1[1] + t1 * (p_a1[1] - q1[1]))
+            else:
+                t1 = (edge1 - q1[1]) / (p_a1[1] - q1[1])
+                p_end = (q1[0] + t1 * (p_a1[0] - q1[0]), edge1)
+            pts.append(p_start)
+            pts.extend(int_pts)
+            pts.append(p_end)
         else:
             pts.append((vx, vy))
-    return pts
+    dedup = []
+    for pt in pts:
+        if not dedup or math.hypot(pt[0] - dedup[-1][0], pt[1] - dedup[-1][1]) > 0.5:
+            dedup.append(pt)
+    if len(dedup) > 1 and math.hypot(dedup[0][0] - dedup[-1][0], dedup[0][1] - dedup[-1][1]) <= 0.5:
+        dedup.pop()
+    return dedup
 
 
 def _oval_local_nm(w_nm, h_nm, max_err_nm=OFF_BOARD_ARC_NM):
-    """Local-frame polygon of a KiCad oval/stadium pad centred at (0, 0)."""
+    """Local-frame polygon of a KiCad 10.0.9 oval pad centred at (0, 0) in nm."""
     if abs(w_nm - h_nm) < 1.0:
         return _circle_polygon_nm(0, 0, w_nm / 2.0, max_err_nm, outside=True)
+    r = min(w_nm, h_nm) / 2.0
+    if r <= 0:
+        return []
+    n = _kicad_circle_segments(r, max_err_nm)
+    rad_out = r / math.cos(math.pi / n)
+    half_n = n // 2
+    half_span = abs(w_nm - h_nm) / 2.0
+    pts = []
     if w_nm > h_nm:
-        r = h_nm / 2.0
-        half_span = (w_nm - h_nm) / 2.0
-        return _capsule_polygon_nm((-half_span, 0), (half_span, 0), r, max_err_nm)
-    r = w_nm / 2.0
-    half_span = (h_nm - w_nm) / 2.0
-    return _capsule_polygon_nm((0, -half_span), (0, half_span), r, max_err_nm)
+        for k in range(half_n):
+            a = -math.pi / 2.0 + (2 * k + 1) * math.pi / n
+            pts.append((half_span + rad_out * math.cos(a), rad_out * math.sin(a)))
+        for k in range(half_n):
+            a = math.pi / 2.0 + (2 * k + 1) * math.pi / n
+            pts.append((-half_span + rad_out * math.cos(a), rad_out * math.sin(a)))
+    else:
+        for k in range(half_n):
+            a = (2 * k + 1) * math.pi / n
+            pts.append((rad_out * math.cos(a), half_span + rad_out * math.sin(a)))
+        for k in range(half_n):
+            a = math.pi + (2 * k + 1) * math.pi / n
+            pts.append((rad_out * math.cos(a), -half_span + rad_out * math.sin(a)))
+    return pts
+
+
+def _inflate_convex_polygon_nm(corners, radius_nm, error_nm=GRAPHIC_ARC_NM):
+    """Return one circumscribed offset polygon for a filled convex polygon, or None if non-convex."""
+    pts = []
+    for p in corners:
+        if not pts or p != pts[-1]:
+            pts.append(p)
+    if len(pts) > 1 and pts[0] == pts[-1]:
+        pts.pop()
+    if len(pts) < 3 or radius_nm <= 0:
+        return None
+    area2 = sum(pts[i][0] * pts[(i + 1) % len(pts)][1] - pts[(i + 1) % len(pts)][0] * pts[i][1]
+                for i in range(len(pts)))
+    if abs(area2) < 1:
+        return None
+    if area2 < 0:
+        pts.reverse()
+    clean = []
+    n = len(pts)
+    for i in range(n):
+        a, b, c = pts[i - 1], pts[i], pts[(i + 1) % n]
+        cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])
+        if cross < 0:
+            return None
+        if cross > 0:
+            clean.append(b)
+    if len(clean) < 3:
+        return None
+    full_n = _kicad_circle_segments(radius_nm, error_nm)
+    out = []
+    m = len(clean)
+    for i in range(m):
+        a, b, c = clean[i - 1], clean[i], clean[(i + 1) % m]
+        dx1, dy1 = float(b[0] - a[0]), float(b[1] - a[1])
+        dx2, dy2 = float(c[0] - b[0]), float(c[1] - b[1])
+        a0 = math.atan2(-dx1, dy1)
+        a1 = math.atan2(-dx2, dy2)
+        sweep = (a1 - a0) % (2.0 * math.pi)
+        steps = max(2, int(math.ceil(sweep / (2.0 * math.pi) * full_n)))
+        step = sweep / steps
+        rad_out = radius_nm / math.cos(step / 2.0)
+        p_first = (int(round(b[0] + radius_nm * math.cos(a0))), int(round(b[1] + radius_nm * math.sin(a0))))
+        if not out or out[-1] != p_first:
+            out.append(p_first)
+        for k in range(steps):
+            ang = a0 + (k + 0.5) * step
+            pt = (int(round(b[0] + rad_out * math.cos(ang))), int(round(b[1] + rad_out * math.sin(ang))))
+            if out[-1] != pt:
+                out.append(pt)
+        p_last = (int(round(b[0] + radius_nm * math.cos(a1))), int(round(b[1] + radius_nm * math.sin(a1))))
+        if out[-1] != p_last:
+            out.append(p_last)
+    if len(out) > 1 and out[0] == out[-1]:
+        out.pop()
+    return out
+
+
+def _annulus_polygon_nm(cx, cy, r_outer_nm, r_inner_nm, error_nm=GRAPHIC_ARC_NM):
+    """Single fractured polygon for a hollow circular ring (outer circumscribed, inner inscribed)."""
+    outer = _circle_polygon_nm(cx, cy, r_outer_nm, error_nm, outside=True)
+    if r_inner_nm <= 1.0:
+        return outer
+    inner = list(reversed(_circle_polygon_nm(cx, cy, r_inner_nm, error_nm, outside=False)))
+    if len(outer) < 3 or len(inner) < 3:
+        return outer
+    bridged = _join_cutouts(outer, [inner])
+    return [(int(round(x)), int(round(y))) for x, y in bridged]
 
 
 def _transform_local_pts_nm(pts, cx, cy, rot_deg):
@@ -1104,7 +1230,7 @@ def _extract_net_from_node(node, nets_by_id, inline_nets):
     return ""
 
 
-def _parse_pad_shapes(pad_node, pad_x, pad_y, pad_rot, max_err_nm=OFF_BOARD_ARC_NM):
+def _parse_pad_shapes(pad_node, pad_x, pad_y, pad_rot, max_err_nm=OFF_BOARD_ARC_NM, dsn_err_nm=GRAPHIC_ARC_NM):
     """Compute pad shape metadata: world polygons (nm), offset (nm), drill info, and DSN descriptors."""
     shape_kind = pad_node.atom(3, "circle")
     sz = pad_node.find("size")
@@ -1199,7 +1325,9 @@ def _parse_pad_shapes(pad_node, pad_x, pad_y, pad_rot, max_err_nm=OFF_BOARD_ARC_
                 polys.append(wpts)
                 if chamfers:
                     parts.append(("polys", [wpts]))
-                rel_um = [((px - pad_x) / 1000.0, -(py - pad_y) / 1000.0) for px, py in wpts]
+                dsn_local = _roundrect_local_nm(local_w, local_h, rratio, chamf_ratio, chamfers, dsn_err_nm)
+                dsn_wpts = _transform_local_pts_nm([(x + cx_l, y + cy_l) for x, y in dsn_local], pad_x, pad_y, pad_rot)
+                rel_um = [((px - pad_x) / 1000.0, -(py - pad_y) / 1000.0) for px, py in dsn_wpts]
                 dsn_shapes.append(("polygon", rel_um))
         elif kind == "trapezoid":
             delta = pad_node.find("rect_delta")
@@ -1348,7 +1476,11 @@ def _graphic_to_polygons_nm(node, fx=0, fy=0, frot=0.0, error_nm=GRAPHIC_ARC_NM)
     half_sw = sw / 2.0
 
     def with_outline(corners):
-        """The filled area, if any, and one capsule for each edge of the outline."""
+        """The filled area, if any, and its stroke. Inflate a filled convex polygon into one ring."""
+        if filled and sw > 0:
+            inflated = _inflate_convex_polygon_nm(corners, half_sw, error_nm)
+            if inflated is not None:
+                return [inflated]
         polys = [corners] if filled else []
         if sw:
             polys += [_capsule_polygon_nm(a, b, half_sw, error_nm) for a, b in zip(corners, corners[1:] + corners[:1])
@@ -1406,17 +1538,12 @@ def _graphic_to_polygons_nm(node, fx=0, fy=0, frot=0.0, error_nm=GRAPHIC_ARC_NM)
         cw = to_world(_mm_to_nm(c.num(1)), _mm_to_nm(c.num(2)))
         ew = to_world(_mm_to_nm(e.num(1)), _mm_to_nm(e.num(2)))
         rad = math.hypot(ew[0] - cw[0], ew[1] - cw[1])
-        if filled:
+        if filled or rad <= half_sw:
             poly = _circle_polygon_nm(cw[0], cw[1], rad + half_sw, error_nm, outside=True)
             return [poly] if poly else []
-        # Stroked hollow circle: approximate with ring of capsules so interior stays open
-        pts = _circle_polygon_nm(cw[0], cw[1], rad, error_nm, outside=False)
-        polys = []
-        for i in range(len(pts)):
-            cap = _capsule_polygon_nm(pts[i], pts[(i + 1) % len(pts)], half_sw, error_nm)
-            if cap:
-                polys.append(cap)
-        return polys
+        # Stroked hollow circle: emit one fractured annulus polygon as KiCad 10.0.9 does.
+        poly = _annulus_polygon_nm(cw[0], cw[1], rad + half_sw, rad - half_sw, error_nm)
+        return [poly] if poly else []
 
     if tag in ("gr_text", "gr_text_box", "fp_text", "property"):
         if tag == "gr_text_box":
@@ -1977,6 +2104,9 @@ def parse_board(text, board_path=None):
     sm_expansion_nm = _setup_nm("pad_to_mask_clearance", 0.0)
     min_clearance_nm = _rule_nm("min_clearance", None, 0.0)
     hole_clearance_nm = _rule_nm("min_hole_clearance", None, DEFAULT_HOLE_CLEARANCE_MM)
+    max_error_nm = _rule_nm("max_error", "max_error", 0.005)
+    if max_error_nm <= 0:
+        max_error_nm = GRAPHIC_ARC_NM
     via_defaults = _board_via_defaults(setup_n, version)
     tent_front = via_defaults["tenting", "front"]
     tent_back = via_defaults["tenting", "back"]
@@ -2026,7 +2156,7 @@ def parse_board(text, board_path=None):
             local_clr_nm = pad_clr_nm if pad_clr_nm > 0 else fp_clr_nm
             sm_exp_n = pnode.find("solder_mask_margin")
             pad_sm_exp_nm = _mm_to_nm(sm_exp_n.num(1, 0.0)) if sm_exp_n is not None else fp_sm_exp_nm
-            shape_info = _parse_pad_shapes(pnode, wx, wy, prot)
+            shape_info = _parse_pad_shapes(pnode, wx, wy, prot, dsn_err_nm=max_error_nm)
 
             round_keepout = _is_round_keepout(shape_info["shape_kind"], shape_info["size_nm"],
                                               shape_info["drill_nm"], cu_layers)
@@ -2788,6 +2918,7 @@ def export_dsn_text(board_text, dsn_name, board_path=None, keep_pours=False, kee
     lines.append('    (rule')
     lines.append(f'      (width {_fmt_num(default_cls["track_width_um"], 3)})')
     lines.append(f'      (clearance {_fmt_num(default_cls["clearance_um"], 3)})')
+    lines.append(f'      (clearance {_fmt_num(default_cls["clearance_um"] / 4.0, 3)} (type smd_smd))')
     lines.append('    )')
     lines.append('  )')
 
