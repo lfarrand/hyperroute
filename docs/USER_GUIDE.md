@@ -2792,6 +2792,36 @@ The check replays each proposed order with all fixed bodies and each part alread
 A cycle, a fixed obstruction or incomplete data prevents an order.
 The result applies only to the specified dimensions and direction. The audit does not change the board.
 
+## Track entry at a small passive part
+
+Refill the zones in KiCad and save the board. Run `--audit-board` with `--pcb-in` and
+`--audit-json` or `--report-html`. See `passive_entry` in JSON or **Small passive parts** in HTML.
+Unequal copper can heat one pad faster than the other. The part can lift during reflow.
+Check the current and thermal limits before you change a wide track.
+
+The check selects fitted two-pad SMD parts with a reference of R, C, L or FB and digits.
+It measures the longer side of the local F.Fab or B.Fab drawing. The default limit is
+1.6 mm, inclusive. The default ratio limit is 1.5. These are screening values. The C++
+process profile `BoardAuditOptions::passive_entry` sets `max_body_mm` and `max_ratio`.
+This profile is independent of the fabrication limits. The check does not change copper
+or the board verdict.
+
+- One track centreline that leaves a pad counts as one entry. A track through the pad
+  counts twice. The check uses the pad net and side. It uses chords for arcs.
+- The check follows the track for 0.25 mm from the pad edge. It stops at the track end
+  or at the first branch. This includes a junction inside a segment on the same net
+  and layer. It compares the minimum widths and the maximum widths
+  of the two runs. For equal counts it also compares the entry widths in ascending order.
+- A ratio above the limit for width or count gives one finding for the part. One pad with
+  no entry and one with an entry always give a finding. The width ratio is `null` when
+  either pad has no track. Two empty pads alone do not give a finding.
+  Use the connectivity check to find an open circuit.
+- A difference in solid or thermal contact also gives a finding. The check uses saved
+  fill polygons and the connection settings. It does not count thermal spokes.
+- `missing_body` and `unsupported_pads` give the numbers of parts without a usable body
+  drawing and with unsupported pads, respectively. If either pad has a chamfer or
+  a chamfer ratio, the check skips the pair. A skipped part has no result.
+
 ## Pin-1 marks and polarity
 
 Use `--audit-json` or `--report-html` with `--pcb-in`. The audit checks marks on both sides of the board.

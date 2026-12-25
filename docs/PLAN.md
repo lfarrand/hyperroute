@@ -1936,7 +1936,7 @@ item's work can be done on a cloud machine.
 | 263 | Give each process profile a version, its conditions and a source | CI | fab_profile_audit, tools/rule_corpus.py, tests | 142 | in progress |
 | 264 | Report test access for each net | CI | board_audit, audit_report, tests | 263 | open |
 | 265 | Add test points for nets without access, inside a fixed limit | VM, PC | router, routing_plan, board_audit | 264 | open |
-| 266 | Check equal track entry at the two pads of a small passive part | CI, VM | board_audit, router_cleanup, tests |  | open |
+| 266 | Check equal track entry at the two pads of a small passive part | CI, VM | board_audit, router_cleanup, tests |  | done 2026-12-25 |
 | 267 | Keep the via protection type through import, routing and export | CI | board model, kicad_pcb, fab_profile_audit, tests |  | done 2026-12-22 |
 | 268 | Reserve panel edges and fiducials before placement and routing | CI | panel, placer, board_audit, tests |  | done 2026-12-25 |
 | 269 | Report copper density and layer symmetry | CI | board_audit, audit_report, tests | 142 | done 2026-12-25 |
@@ -2400,7 +2400,6 @@ than a wave has items, take them in the order the wave lists them.
     <!-- 265 -->
     - **265** Add test points for nets without access, inside a fixed limit (follows 264).
     <!-- 266 -->
-    - **266** Check equal track entry at the two pads of a small passive part.
     <!-- 267 -->
     <!-- 268 -->
     <!-- 269 -->
@@ -2831,7 +2830,6 @@ flowchart LR
     %% 265
     i265["265 Add test points for nets without access, inside a fixed limit"]
     %% 266
-    i266["266 Check equal track entry at the two pads of a small passive part"]
     %% 267
     %% 268
     %% 269
@@ -15023,7 +15021,13 @@ The report ranks this as large work with a risk of new stubs and lost connection
 
 ### 266. Check equal track entry at the two pads of a small passive part
 
-**Status:** open
+**Status:** done 2026-12-25
+
+**Result.** The read-only audit found 51 unequal pairs on the original boards and 305 after routing.
+It checked 544 parts in each set. The [29-board record](../bench/sweeps/2026-12-25_item266-passive-entry/README.md)
+gives the limits and the counts. Eight original boards with 402 of these parts had no tracks or arcs.
+The default benchmark removes pours. These counts do not establish the effect on assembly.
+The audit changes no track, cost or verdict.
 
 **Why.** The report cites supplier guidance: connect both pads of a small passive with tracks of equal width, and keep that width for 0.25 mm or more.
 Unequal copper heats the pads at different rates, and the part can lift at one end.

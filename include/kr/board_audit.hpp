@@ -28,6 +28,7 @@
 #include "kr/tool_access_audit.hpp"
 #include "kr/assembly_variant.hpp"
 #include "kr/pick_and_place_audit.hpp"
+#include "kr/passive_entry_audit.hpp"
 #include "kr/placement_intent.hpp"
 #include "kr/assembly_placement_audit.hpp"
 #include "kr/board.hpp"
@@ -691,6 +692,7 @@ struct BoardAuditOptions {
     SemanticSilkscreenOptions semantic_silkscreen{};
     std::string raw_dru_text{};
     std::optional<PanelProfile> panel_profile;
+    PassiveEntryProfile passive_entry{};
 };
 
 // Courtyard and board edge gaps compared with the custom rules (plan item 332).
@@ -738,6 +740,7 @@ struct BoardAuditReport {
     SenseTapBoardAuditReport sense_tap_audit;
     std::optional<RuleCoverageReport> rule_coverage{};
     std::optional<PanelAuditReport> panel;
+    PassiveEntryReport passive_entry;
 };
 
 BoardAuditReport audit_board(const KiCadPcb& pcb,

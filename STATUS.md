@@ -6,17 +6,22 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 399.
 
-- Done: 239.
+- Done: 240.
 
-- Not done: 160.
+- Not done: 159.
 
 - In progress: 21.
 
-- Open: 139.
+- Open: 138.
 
 - Blocked: 0.
 
 <!-- plan_graph: end counts -->
+
+**25 December 2026.** Item 266 checks track entry at small passive parts. The
+[29-board record](bench/sweeps/2026-12-25_item266-passive-entry/README.md) gives 51 findings on the original boards
+and 305 after routing, with 544 parts checked in each set. Eight boards with 402 of these parts
+had no tracks or arcs before routing. The audit is advisory.
 
 **25 December 2026.** Item 263 is in progress. The [versioned fabrication profiles](docs/USER_GUIDE.md#version-and-conditions-of-the-process)
 list their sources and conditions. A selected profile that disagrees with the board gives an incomplete result unless another check fails.
@@ -1552,7 +1557,6 @@ The plan's section 4 gives the reasons, a note for some waves, the graph and the
     <!-- 265 -->
     - **265** Add test points for nets without access, inside a fixed limit (follows 264).
     <!-- 266 -->
-    - **266** Check equal track entry at the two pads of a small passive part.
     <!-- 267 -->
     <!-- 268 -->
     <!-- 269 -->
