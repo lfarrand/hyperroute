@@ -1769,6 +1769,71 @@ TEST_CASE("live_view: a finished board can show KiCad parts and silkscreen", "[l
     CHECK(html.find("gl.drawElements(") != std::string::npos);
 }
 
+TEST_CASE("live_view: 3D studio viewer exposes all 14 graphical projections, PBR stage, and offline PNG/video export",
+          "[live_view][scene]") {
+    LiveViewServer server;
+    server.prepare_scene();
+    const auto resp = server.handle_http_request("GET / HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+    REQUIRE(resp.starts_with("HTTP/1.1 200 OK"));
+    const auto body_pos = resp.find("\r\n\r\n");
+    REQUIRE(body_pos != std::string::npos);
+    const std::string html = resp.substr(body_pos + 4);
+
+    // Every graphical projection button in both the KiCad 3D scene and the ray-traced 3D view.
+    for (const char* proj : {"plan", "elevation", "first-angle", "third-angle", "isometric", "dimetric", "trimetric",
+                             "cabinet", "cavalier", "military", "1-point", "2-point", "3-point", "curvilinear"}) {
+        CAPTURE(proj);
+        CHECK_THAT(html, ContainsSubstring(std::string("data-proj=\"") + proj + "\""));
+        CHECK_THAT(html, ContainsSubstring(std::string("data-proj3d=\"") + proj + "\""));
+    }
+    for (const char* group : {"Multiview", "Axonometric", "Oblique", "Perspective"}) {
+        CAPTURE(group);
+        CHECK_THAT(html, ContainsSubstring(group));
+    }
+
+    // Projection math uniforms and shaders (orthographic, oblique shear, architectural shift, curvilinear fisheye).
+    CHECK_THAT(html, ContainsSubstring("isOrtho"));
+    CHECK_THAT(html, ContainsSubstring("shear"));
+    CHECK_THAT(html, ContainsSubstring("lensShift"));
+    CHECK_THAT(html, ContainsSubstring("sampleUv("));
+    CHECK_THAT(html, ContainsSubstring("uProjMode"));
+    CHECK_THAT(html, ContainsSubstring("uShear"));
+    CHECK_THAT(html, ContainsSubstring("uCurve"));
+
+    // Studio stage presets (Studio Gray, Lightbox White, Studio Dark), PBR micro-roughness, filmic tone mapping, and grid toggle.
+    CHECK_THAT(html, ContainsSubstring("studioBackdrop"));
+    CHECK_THAT(html, ContainsSubstring("Studio Gray"));
+    CHECK_THAT(html, ContainsSubstring("Lightbox White"));
+    CHECK_THAT(html, ContainsSubstring("Studio Dark"));
+    CHECK_THAT(html, ContainsSubstring("id=\"scene-stage\""));
+    CHECK_THAT(html, ContainsSubstring("id=\"sel-stage\""));
+    CHECK_THAT(html, ContainsSubstring("fbm("));
+    CHECK_THAT(html, ContainsSubstring("vec3 aces("));
+    CHECK_THAT(html, ContainsSubstring("Studio Red"));
+    CHECK_THAT(html, ContainsSubstring("id=\"scene-grid\""));
+
+    // Offline PNG, turntable video, and bottom-up fly-through playback/video export (zero external URLs).
+    CHECK_THAT(html, ContainsSubstring("id=\"scene-save\""));
+    CHECK_THAT(html, ContainsSubstring("id=\"scene-video\""));
+    CHECK_THAT(html, ContainsSubstring("id=\"scene-flythrough\""));
+    CHECK_THAT(html, ContainsSubstring("id=\"scene-flythrough-video\""));
+    CHECK_THAT(html, ContainsSubstring("id=\"btn-3d-png\""));
+    CHECK_THAT(html, ContainsSubstring("id=\"btn-3d-video\""));
+    CHECK_THAT(html, ContainsSubstring("id=\"btn-3d-flythrough\""));
+    CHECK_THAT(html, ContainsSubstring("id=\"btn-3d-flythrough-video\""));
+    CHECK_THAT(html, ContainsSubstring("setFlythrough"));
+    CHECK_THAT(html, ContainsSubstring("drawFlySurface"));
+    CHECK_THAT(html, ContainsSubstring("partOffset"));
+    CHECK_THAT(html, ContainsSubstring("flyGlass"));
+    CHECK_THAT(html, ContainsSubstring("uFly"));
+    CHECK_THAT(html, ContainsSubstring("uCompTex"));
+    CHECK_THAT(html, ContainsSubstring("HyperRoute-flythrough."));
+    CHECK_THAT(html, ContainsSubstring("captureStream"));
+    CHECK_THAT(html, ContainsSubstring("MediaRecorder"));
+    CHECK(html.find("http://") == std::string::npos);
+    CHECK(html.find("https://") == std::string::npos);
+}
+
 TEST_CASE("live_view: keep project models and other properties in the export", "[live_view][scene]") {
     const std::string input = R"pcb((kicad_pcb
         (setup (stackup (layer "F.Mask" (color "Purple"))))

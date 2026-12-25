@@ -368,12 +368,19 @@ With only a DSN, the regular views stay available. Without `--live-hold`, the se
 
 - Drag to turn. Hold Shift and drag to move. Use the wheel or a touch pad to zoom.
 - Use the arrow keys to turn. Hold Shift with an arrow key to move. Use **+** and **−** to zoom.
-- Select **Top**, **Bottom**, or **3/4** to fit the assembly in the window.
+- Select a graphical projection to fit the assembly in the window:
+  - **Multiview (Orthographic):** **Plan**, **Elevation**, **First-angle** (ISO 3-view), and **Third-angle** (ASME 3-view).
+  - **Axonometric (Orthographic):** **Isometric**, **Dimetric**, and **Trimetric**.
+  - **Oblique (Parallel shear):** **Cabinet** (0.5 depth at 45°), **Cavalier** (1.0 depth at 45°), and **Military** (45° true-scale plan with vertical axis).
+  - **Perspective (Central):** **1-point**, **2-point** (level horizon with parallel vertical edges), **3-point**, and **Curvilinear** (fisheye lens warp), plus **Bottom** for the back side.
 - Click a surface to set the focus. Click a part to see its reference. Set **Blur** to zero for a sharp view at all distances.
-- Use **Parts** to hide or show the parts. **Mask** starts with the front mask color if the file specifies a supported color.
+- Use **Parts** to hide or show the parts. Use **Grid** to show or hide the cutting-mat grid on the studio floor. **Mask** starts with the front mask color if the file specifies a supported color. Use **Stage** to select **Studio Gray** (default), **Lightbox White**, or **Studio Dark**.
 - Press **H** to hide or show the controls. Use **Layers / X-ray** for the layer switches, net selection and X-ray view.
 - Select a size and click **Save PNG**. The viewer keeps the proportions and waits for 96 samples before it writes the picture.
   The size is the length of the longer side. The picture has a limit of 4,096 pixels per side and 10 million pixels in all.
+- Click **Save Video** to record an offline 360° turntable video (`HyperRoute.webm` or `.mp4`) with the local browser `MediaRecorder` API and no network access. Click **Stop Video** to finish early.
+- Click **Fly-through** to play a bottom-up assembly sequence that shows the bare substrate, each copper layer with traces and vias from the bottom layer upward, solder mask and silkscreen, and the components descending onto their pads.
+- Click **Fly-through Video** to record and download the full offline fly-through sequence (`HyperRoute-flythrough.webm` or `.mp4`) with no network access.
 
 Use trusted boards and model files. Add the absolute path of the KiCad program folder to `PATH`.
 The viewer gives KiCad a private copy of the board. It keeps embedded models and maps old library names to KiCad 10 STEP files.

@@ -112,6 +112,70 @@ async function test() {
   await mouse('mousePressed',620,540);
   await mouse('mouseReleased',620,540);
   assert.equal(await evaluate("document.querySelector('#scene-ref').textContent"),'C2');
+  // Verify all 14 graphical projection buttons update active state and render cleanly.
+  const allProjections=['plan','elevation','first-angle','third-angle','isometric','dimetric','trimetric',
+                        'cabinet','cavalier','military','1-point','2-point','3-point','curvilinear'];
+  for (const proj of allProjections) {
+    await click(`[data-proj="${proj}"]`);
+    assert.equal(await evaluate(`document.querySelector('#scene-viewer [data-proj="${proj}"]').getAttribute('aria-pressed')`),'true',proj);
+  }
+  await click('[data-proj="plan"]');
+  await ready();
+  const planImg=await capture();
+  assert.notDeepEqual(planImg,image,'plan differs from 3-point');
+  await click('[data-proj="cabinet"]');
+  await ready();
+  const cabImg=await capture();
+  assert.notDeepEqual(cabImg,planImg,'cabinet differs from plan');
+  await click('[data-proj="curvilinear"]');
+  await ready();
+  assert.notDeepEqual(await capture(),cabImg,'curvilinear differs from cabinet');
+  assert.ok(await evaluate("!!document.querySelector('#scene-video')"),'video export button present');
+  assert.ok(await evaluate("!!document.querySelector('#scene-flythrough')"),'fly-through button present');
+  assert.ok(await evaluate("!!document.querySelector('#scene-flythrough-video')"),'fly-through video button present');
+  // Verify fly-through layer reveal (bottom-up), component drop progression, live toggle, and offline video recording.
+  const flyBare=await evaluate(`(()=>{
+    const p=document.querySelector('#scene-viewer'), s=p.__scene.setFlythrough(0.06);
+    p.__scene.render(0); return {activeLayers:s.activeLayers,placedParts:s.placedParts,totalParts:s.totalParts};
+  })()`);
+  assert.equal(flyBare.activeLayers,0,'bare substrate hides copper layers');
+  assert.equal(flyBare.placedParts,0,'bare substrate hides parts');
+  const bareShot=await capture();
+  const flyMid=await evaluate(`(()=>{
+    const p=document.querySelector('#scene-viewer'), s=p.__scene.setFlythrough(0.50);
+    p.__scene.render(0); return {activeLayers:s.activeLayers,placedParts:s.placedParts};
+  })()`);
+  assert.ok(flyMid.activeLayers>=1,'mid fly-through reveals copper layers');
+  assert.equal(flyMid.placedParts,0,'parts wait until after layers and mask');
+  const flyDrop=await evaluate(`(()=>{
+    const p=document.querySelector('#scene-viewer'), s=p.__scene.setFlythrough(0.76);
+    p.__scene.render(0); return {placedParts:s.placedParts,totalParts:s.totalParts};
+  })()`);
+  assert.ok(flyDrop.placedParts>=1,'component drop places parts');
+  const flyEnd=await evaluate(`(()=>{
+    const p=document.querySelector('#scene-viewer'), s=p.__scene.setFlythrough(0.98);
+    p.__scene.render(0); return {placedParts:s.placedParts,totalParts:s.totalParts};
+  })()`);
+  assert.equal(flyEnd.placedParts,flyEnd.totalParts,'all parts land by end of fly-through');
+  assert.notDeepEqual(await capture(),bareShot,'assembled fly-through differs from bare substrate');
+  await evaluate("document.querySelector('#scene-viewer').__scene.setFlythrough(null)");
+  await click('#scene-flythrough');
+  assert.equal(await evaluate("document.querySelector('#scene-flythrough').getAttribute('aria-pressed')"),'true','fly-through plays');
+  await pause(120);
+  await click('#scene-flythrough');
+  assert.equal(await evaluate("document.querySelector('#scene-flythrough').getAttribute('aria-pressed')"),'false','fly-through stops');
+  // Verify stage backdrop switcher (Studio Gray, Lightbox White, Studio Dark).
+  assert.equal(await evaluate("document.querySelector('#scene-stage').value"),'0','default stage is Studio Gray');
+  await evaluate("{const s=document.querySelector('#scene-stage'); s.value='1'; s.dispatchEvent(new Event('change'));}");
+  await ready();
+  const whiteImg=await capture();
+  assert.notDeepEqual(whiteImg,image,'Lightbox White differs from Studio Gray');
+  await evaluate("{const s=document.querySelector('#scene-stage'); s.value='2'; s.dispatchEvent(new Event('change'));}");
+  await ready();
+  assert.notDeepEqual(await capture(),whiteImg,'Studio Dark differs from Lightbox White');
+  await evaluate("{const s=document.querySelector('#scene-stage'); s.value='0'; s.dispatchEvent(new Event('change'));}");
+  await click('[data-proj="3-point"]');
+  await ready();
   await mouse('mousePressed',900,500);
   await mouse('mouseMoved',1040,650);
   await mouse('mouseReleased',1040,650);
@@ -125,6 +189,14 @@ async function test() {
   await until(()=>evaluate("document.querySelector('#scene-viewer')?.open"));
   await ready();
   assert.deepEqual(await capture(),image);
+  // Record and download offline fly-through video in a fresh document (first download on page).
+  await evaluate("document.querySelector('#scene-flythrough-video').dataset.frames='48'");
+  await click('#scene-flythrough-video');
+  const flyVid=join(profile,'HyperRoute-flythrough.webm');
+  await until(()=>existsSync(flyVid) || existsSync(join(profile,'HyperRoute-flythrough.mp4')));
+  const vidPath=existsSync(flyVid)?flyVid:join(profile,'HyperRoute-flythrough.mp4');
+  assert.ok(readFileSync(vidPath).length>1000,'fly-through video contains real frames');
+  await ready();
   checkShadows(await motionFrames(send,evaluate));
   await checkCameraInputs(send,evaluate);
   await ready();
